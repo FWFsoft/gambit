@@ -46,6 +46,7 @@ SfxSystem::SfxSystem(const ClientPrediction* prediction)
     const char* name = AbilitySounds::tintName(static_cast<VfxTheme>(t));
     if (name) load(tints[t], std::string("assets/sfx/ability/tint_") + name);
   }
+  load(helpPing, "assets/sfx/help_ping");
   ready = true;
 
   EventBus::instance().subscribe<NetworkPacketReceivedEvent>(
@@ -109,8 +110,23 @@ void SfxSystem::onPacket(const NetworkPacketReceivedEvent& e) {
     onMatchState(deserializeMatchState(e.data, e.size));
     return;
   }
+  if (type == PacketType::HelpPing) {
+    onHelpPing(deserializeHelpPing(e.data, e.size));
+    return;
+  }
   if (type != PacketType::GameEvent) return;
   onGameEvent(deserializeGameEvent(e.data, e.size));
+}
+
+void SfxSystem::onHelpPing(const HelpPingPacket& ping) {
+  // Heard by the whole crew at full volume wherever the caller is, panned
+  // toward them so the ear already knows which way to look.
+  float pan = 0.0f;
+  if (clientPrediction) {
+    const Player& local = clientPrediction->getLocalPlayer();
+    pan = std::max(-1.0f, std::min(1.0f, (ping.x - local.x) / 700.0f));
+  }
+  play(helpPing, 0.0f, 2, 0.9f, pan);
 }
 
 void SfxSystem::onMatchState(const MatchStatePacket& match) {

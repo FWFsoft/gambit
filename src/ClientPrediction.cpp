@@ -50,6 +50,10 @@ ClientPrediction::ClientPrediction(NetworkClient* client,
   EventBus::instance().subscribe<LocalInputEvent>(
       [this](const LocalInputEvent& e) { onLocalInput(e); });
 
+  // A crew frame clicked (ArenaCrewHud, #89 D2) selects that ally (D1).
+  EventBus::instance().subscribe<AllyFrameClickedEvent>(
+      [this](const AllyFrameClickedEvent& e) { selectAlly(e.playerId); });
+
   // Subscribe to network packet events
   EventBus::instance().subscribe<NetworkPacketReceivedEvent>(
       [this](const NetworkPacketReceivedEvent& e) {

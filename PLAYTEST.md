@@ -97,6 +97,8 @@ repeats until you give another order.
 | R | Ready up (night / end screen) |
 | U | Upgrade the ship with banked scrap (night only: 30 to dig it out, 50 more to fortify it) |
 | O (hold) | Full scoreboard |
+| G | "I need help": the whole crew sees an arrow to you, your frame lights up, and a chime plays (once per 3 s) |
+| Click a crew frame | Select that crewmate (frames down the left; the target plate shows them) |
 | Esc | Pause |
 | F3 | Fog of war on / off (for comparing) |
 
@@ -111,7 +113,18 @@ pack near you, F8 god mode, F9 kill everything, F10 spawn the boss, F11
 spawn a swarm of Toxliths where you are aiming.
 F12 opens the effect lab: training allies plus number keys that
 poison, amplify, spread, detonate, empower, corrupt and purify (see
-`docs/design/EFFECT_VISUALS.md`).
+`docs/design/EFFECT_VISUALS.md`); Backspace wounds every other crewmate
+to 30%, to see the crew frames and the edge arrows.
+
+**Reading the crew** (issue #89): each crewmate has a frame down the left
+(portrait, role colour, health, effects; it flashes red on a big hit).
+By each hero a red "-n" and green "+n" add up the damage taken and healing
+received while a fight lasts and fade 1.5 s after it goes quiet. Isaac's
+Blessing is a gold column of light on the blessed ally (and a gold star on
+their frame), sparkling when a heal echoes to them; while Lifeline is held
+light runs along the bond with a bar for the channel. A crewmate off
+screen who is low (40% or less), down, or calling for help gets an arrow
+at the screen edge with their health and effects.
 
 ## Playable characters
 

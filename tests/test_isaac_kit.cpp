@@ -22,7 +22,7 @@
 namespace {
 
 constexpr float TICK_MS = 1000.0f / 60.0f;
-constexpr uint8_t LMB = 1 << 0, RMB = 1 << 1;
+constexpr uint8_t LMB = 1 << 0, RMB = 1 << 1, SPECIAL = 1 << 2;
 constexpr uint32_t ISAAC_ID = 1;
 constexpr uint32_t WADE_ID = 2;
 
@@ -113,6 +113,32 @@ void test_Ray_SlowsAndHealsButDealsNoDamage() {
   assert(w.enemy(a).health == 5000.0f);
   assert(w.effects.getEnemyEffects(a).getStacks(EffectType::Slow) == 1);
   assert(w.wade().health > 50.0f);
+}
+
+void test_Blessing_IsReplicatedAndEchoesAreMarked() {
+  World w;
+  w.addWade(-60.0f, 0.0f);
+  w.wade().health = 50.0f;
+  w.isaac().health = 50.0f;
+  w.aimX = -60.0f;  // on Wade
+  w.tap(SPECIAL);
+  w.run(700.0f, 0);  // the cast's animation lock
+  // Every client can show who carries it (PlayerState::linkId).
+  assert(w.isaac().linkId == WADE_ID);
+  // Isaac's heals pass part on to Wade, and the event says so.
+  w.events.clear();
+  w.aimX = 100.0f;
+  w.foe(100.0f, 0.0f);
+  w.tap(LMB);
+  w.run(100.0f, 0);
+  bool echoed = false, plain = false;
+  for (const GameEventPacket& e : w.events) {
+    if (e.kind != GameEventKind::Heal) continue;
+    assert(e.extraId == ISAAC_ID);
+    if (e.sourceId == WADE_ID && e.param == 1) echoed = true;
+    if (e.sourceId == ISAAC_ID && e.param == 0) plain = true;
+  }
+  assert(echoed && plain);
 }
 
 void test_Lifeline_BondsToTheRockAndPullsToItsFace() {
@@ -321,6 +347,7 @@ int main() {
   Logger::init();
   test_TerrainQueries();
   test_Ray_SlowsAndHealsButDealsNoDamage();
+  test_Blessing_IsReplicatedAndEchoesAreMarked();
   test_Lifeline_BondsToTheRockAndPullsToItsFace();
   test_Lifeline_TerrainHealsIsaacMoreThanAnAlly();
   test_Lifeline_BondsToTheShipHull();

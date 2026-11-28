@@ -100,6 +100,10 @@ void ArenaView::renderHud() {
   drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O));
   drawTargetPlate();
   drawAbilityBar();
+  if (phase != MatchPhase::Lobby) {
+    drawCrewFrames();
+    drawCrewEdgeCues();
+  }
   drawPrompts();
   drawCameraHud();
   drawEffectLabPanel();
@@ -163,6 +167,11 @@ void ArenaView::handleHotkeys() {
     prediction->sendToServer(serialize(packet));
   }
   if (ImGui::IsKeyPressed(ImGuiKey_B, false)) suitScreenOpen = !suitScreenOpen;
+  // G: "I need help". The server stamps who and where and tells the crew.
+  if (ImGui::IsKeyPressed(ImGuiKey_G, false) && arena->hasMatch() &&
+      arena->phase() != MatchPhase::Lobby) {
+    prediction->sendToServer(serialize(HelpPingPacket()));
+  }
   // U: spend the crew's banked scrap on the ship's next tier (intermission).
   if (ImGui::IsKeyPressed(ImGuiKey_U, false) && canUpgradeShip()) {
     prediction->sendToServer(serialize(ShipUpgradePacket()));
@@ -266,6 +275,7 @@ void ArenaView::handleHotkeys() {
         {ImGuiKey_0, EffectLabAction::Corrupt},
         {ImGuiKey_Minus, EffectLabAction::AfflictAllies},
         {ImGuiKey_Equal, EffectLabAction::Purify},
+        {ImGuiKey_Backspace, EffectLabAction::WoundAllies},
         {ImGuiKey_F12, EffectLabAction::SpawnAllies},
     };
     for (const auto& [key, action] : LAB_KEYS) {
@@ -288,12 +298,14 @@ void ArenaView::drawEffectLabPanel() {
       "8  share it with allies",
       "9  enrage an enemy   0  corrupt it",
       "-  afflict allies    =  purify them",
+      "Backspace  wound allies to 30%",
   };
   ImDrawList* dl = ImGui::GetForegroundDrawList();
-  float x = 14.0f, y = 120.0f;
-  dl->AddRectFilled(ImVec2(x - 6, y - 6), ImVec2(x + 236, y + 8 * 15 + 4),
+  // Below the crew frames down the left (drawCrewFrames).
+  float x = 14.0f, y = 372.0f;
+  dl->AddRectFilled(ImVec2(x - 6, y - 6), ImVec2(x + 236, y + 9 * 15 + 4),
                     IM_COL32(10, 12, 20, 190), 4.0f);
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 9; i++) {
     text(dl, ImVec2(x, y + i * 15.0f),
          i == 0 ? IM_COL32(255, 220, 120, 255) : IM_COL32(220, 225, 235, 255),
          12.0f, LINES[i], false);
@@ -1112,6 +1124,15 @@ void ArenaView::drawMinimap() {
                                     : IM_COL32(110, 200, 255, 255));
     dl->AddCircleFilled(p, id == me ? 4.0f : 3.5f, colour);
     dl->AddCircle(p, id == me ? 4.0f : 3.5f, IM_COL32(0, 0, 0, 255), 12, 1.0f);
+  }
+  // Calls for help (G): rings on the map where the caller stood.
+  for (const ArenaClient::HelpPing& ping : arena->helpPings()) {
+    ImVec2 p = toMap(ping.x, ping.y, true);
+    float t = std::fmod(ping.ageMs / 900.0f, 1.0f);
+    float fade = 1.0f - ping.ageMs / ArenaClient::HELP_PING_LIFE_MS;
+    dl->AddCircle(p, 4.0f + 10.0f * t, IM_COL32(255, 150, 60,
+                  static_cast<int>(255 * fade * (1.0f - t))), 16, 2.0f);
+    dl->AddCircleFilled(p, 2.5f, IM_COL32(255, 170, 70, static_cast<int>(255 * fade)));
   }
 
   // Compass labels: which genus lives in which direction (the prototype

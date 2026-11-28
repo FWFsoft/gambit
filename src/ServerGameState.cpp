@@ -354,6 +354,7 @@ void ServerGameState::onClientDisconnected(const ClientDisconnectedEvent& e) {
   uint32_t playerId = e.clientId;
 
   players.erase(playerId);
+  lastHelpPingTick.erase(playerId);
   director->onPlayerLeft(playerId);
   effectManager->clearEntity(playerId, false);
 
@@ -458,6 +459,29 @@ void ServerGameState::onNetworkPacketReceived(
       if (playerIt != players.end()) {
         director->onBuildFieldStation(playerIt->second);
       }
+      break;
+    }
+
+    case PacketType::HelpPing: {
+      // The sender and where they stand come from the server, never from
+      // the packet; a player calling again too soon is ignored.
+      auto playerIt = players.find(e.clientId);
+      if (playerIt == players.end() || playerIt->second.characterId == 0) {
+        break;
+      }
+      const uint32_t cooldownTicks = static_cast<uint32_t>(
+          HELP_PING_COOLDOWN_MS / (1000.0f / 60.0f));
+      auto last = lastHelpPingTick.find(e.clientId);
+      if (last != lastHelpPingTick.end() &&
+          serverTick - last->second < cooldownTicks) {
+        break;
+      }
+      lastHelpPingTick[e.clientId] = serverTick;
+      HelpPingPacket ping;
+      ping.playerId = e.clientId;
+      ping.x = playerIt->second.x;
+      ping.y = playerIt->second.y;
+      server->broadcastPacket(serialize(ping));
       break;
     }
 
@@ -737,6 +761,7 @@ void ServerGameState::broadcastStateUpdate() {
     ps.propX = player.propX;
     ps.propY = player.propY;
     ps.kitMode = player.kitMode;
+    ps.linkId = player.linkId;
     packet.players.push_back(ps);
   }
 

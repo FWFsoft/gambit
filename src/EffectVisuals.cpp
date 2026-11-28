@@ -693,7 +693,7 @@ void EffectVisuals::drawPips(ImDrawList *dl, ImVec2 centre,
 void EffectVisuals::drawBadges(ImDrawList *dl, uint32_t id, bool isEnemy,
                                ImVec2 centre,
                                const std::vector<EffectInstance> &effects,
-                               int limit) {
+                               int limit, bool alignLeft) {
   if (effects.empty())
     return;
   std::vector<const EffectInstance *> order;
@@ -711,7 +711,7 @@ void EffectVisuals::drawBadges(ImDrawList *dl, uint32_t id, bool isEnemy,
   int shown = std::min<int>(limit, static_cast<int>(order.size()));
   const float size = 15.0f, gap = 3.0f;
   float width = shown * size + (shown - 1) * gap;
-  float x = std::floor(centre.x - width * 0.5f);
+  float x = std::floor(alignLeft ? centre.x : centre.x - width * 0.5f);
   for (int k = 0; k < shown; k++) {
     const EffectInstance &e = *order[k];
     Look lk = look(e.type);

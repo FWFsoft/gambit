@@ -373,6 +373,27 @@ class ArenaView {
   void drawPrompts();
   void drawCameraHud();
   void handleHotkeys();
+  // ---- The crew (ArenaCrewHud.cpp, issues #103-#105) ---------------------
+  // A frame per crewmate down the left: portrait, name, archetype colour,
+  // health, effects; red flash on a big hit. Clicking one publishes
+  // AllyFrameClickedEvent.
+  void drawCrewFrames();
+  // An arrow at the screen edge toward each off-screen crewmate who is low,
+  // down or calling for help, with their health and effects.
+  void drawCrewEdgeCues();
+  // World layer: Isaac's Blessing (a gold column on the blessed ally, a
+  // sparkle on each echoed heal), Lifeline's bond (pulses along it), and
+  // help calls where they were made.
+  void drawCrewWorld(ImDrawList* dl);
+  // Overhead layer: rolling damage / heal counters by each hero, and
+  // Lifeline's channel bar on the bond.
+  void drawCrewOverhead(ImDrawList* dl);
+  // Where the crew frames were drawn this frame (top-left, bottom-right) so
+  // other HUD pieces can stay clear; empty when none were drawn.
+  float crewFramesBottom = 0.0f;
+  // The frame last clicked, and when (a brief outline confirms the click).
+  uint32_t frameClickedId = 0;
+  float frameClickedAt = -100.0f;
 
   // Helpers
   // World layers are laid out at 1x and then magnified as a whole

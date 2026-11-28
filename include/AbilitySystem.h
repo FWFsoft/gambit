@@ -238,9 +238,10 @@ class AbilitySystem {
                   uint32_t flags = DamageFlag::None);
   float damagePlayer(Player& player, float amount, uint32_t sourceEnemyId,
                      uint32_t flags = DamageFlag::None);
-  // healerId == 0 for environment heals.
+  // healerId == 0 for environment heals. `isEcho`: this heal is part of
+  // another passed on (Isaac's Blessing); clients mark it with a sparkle.
   float healPlayer(uint32_t healerId, Player& target, float amount,
-                   bool allowEcho = true);
+                   bool allowEcho = true, bool isEcho = false);
   // durationMs < 0 uses the effect's base duration.
   void applyToEnemy(Enemy& enemy, EffectType type, int stacks,
                     uint32_t sourceId, float durationMs = -1.0f);

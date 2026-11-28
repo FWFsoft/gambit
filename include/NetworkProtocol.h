@@ -38,7 +38,8 @@ enum class PacketType : uint8_t {
   ShipUpgrade = 29,        // Client → Server (spend banked scrap on a tier)
   InfusionCombine = 30,    // Client → Server (two infusions → next grade)
   AbandonMatch = 31,       // Client → Server (left to the menu for good)
-  BuildFieldStation = 32   // Client → Server (spend scrap: suit in the wild)
+  BuildFieldStation = 32,  // Client → Server (spend scrap: suit in the wild)
+  HelpPing = 33            // Both ways: "I need help" (server stamps who/where)
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -125,8 +126,11 @@ struct PlayerState {
   float kitX = 0.0f, kitY = 0.0f;
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
+  // Another player the kit is joined to, 0 = none (Isaac: the ally carrying
+  // his Blessing, so every client can show who is blessed).
+  uint32_t linkId = 0;
 };
-constexpr size_t PLAYER_STATE_BYTES = 83;
+constexpr size_t PLAYER_STATE_BYTES = 87;
 
 struct StateUpdatePacket {
   PacketType type = PacketType::StateUpdate;
@@ -356,7 +360,9 @@ enum class GameEventKind : uint8_t {
   // Damage number at x,y: value amount. param: 1 = crit, 2 = to a player.
   // sourceId/sourceIsEnemy identify the victim (for hit flash).
   Damage = 15,
-  // Heal number at x,y: value amount. sourceId = healed player.
+  // Heal number at x,y: value amount. sourceId = healed player, extraId =
+  // the healer (0 = none). param 1 = an echo of another heal (Isaac's
+  // Blessing passing part of a heal on to the blessed ally).
   Heal = 16,
   // Floating status text at x,y. param = EffectType.
   EffectText = 17,
@@ -558,6 +564,18 @@ struct AbandonMatchPacket {
   PacketType type = PacketType::AbandonMatch;
 };
 
+// "I need help" (one key). The client sends it bare; the server stamps the
+// sender and where they stand, rate-limits it, and sends it to everyone,
+// so the whole crew sees and hears the call.
+struct HelpPingPacket {
+  PacketType type = PacketType::HelpPing;
+  uint32_t playerId = 0;
+  float x = 0.0f, y = 0.0f;
+};
+constexpr size_t HELP_PING_BYTES = 13;
+// One call per player per this long; more is noise, not information.
+constexpr float HELP_PING_COOLDOWN_MS = 3000.0f;
+
 // Set up a field station where you camped (intermission, away from the
 // ship). The server places it at your position and takes the scrap.
 struct BuildFieldStationPacket {
@@ -595,7 +613,8 @@ enum class EffectLabAction : uint8_t {
   EnrageEnemy = 10,    // stack big buffs on the enemy nearest the cursor
   Corrupt = 11,        // flip that enemy's buffs into debuffs
   AfflictAllies = 12,  // debuff your allies
-  Purify = 13          // flip your allies' debuffs into buffs
+  Purify = 13,         // flip your allies' debuffs into buffs
+  WoundAllies = 14     // every other crewmate down to 30% health (one hit)
 };
 
 struct DebugCommandPacket {
@@ -621,6 +640,8 @@ AbandonMatchPacket deserializeAbandonMatch(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const BuildFieldStationPacket& packet);
 BuildFieldStationPacket deserializeBuildFieldStation(const uint8_t* data,
                                                      size_t size);
+std::vector<uint8_t> serialize(const HelpPingPacket& packet);
+HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const InfusionCombinePacket& packet);
 InfusionCombinePacket deserializeInfusionCombine(const uint8_t* data,
                                                  size_t size);
