@@ -33,6 +33,14 @@ class InputSystem {
     overlayCloser = std::move(closer);
   }
 
+  // Classic (the default): League-style click-to-move. RMB moves, or attacks
+  // the enemy under the cursor; A then LMB attack-moves; S stops; W casts
+  // the ability that used to be on RMB; WASD does not walk.
+  // Modern: WASD walks, LMB auto-attacks, RMB is the second ability.
+  // Follows ControlSchemeChangedEvent; tests and the headless client set it.
+  void setModernControls(bool modern);
+  bool modernControls() const { return modern; }
+
  private:
   bool moveLeft;
   bool moveRight;
@@ -40,6 +48,13 @@ class InputSystem {
   bool moveDown;
   bool interactHeld;    // F key held for objective interaction
   uint8_t buttons = 0;  // InputButtons bitmask: LMB, RMB, Q, LSHIFT, E
+  bool modern = false;
+  // Classic: the click to report on the next update (Orders::Click), RMB
+  // held (the move point follows the cursor), and A waiting for its click.
+  uint8_t pendingOrder = 0;
+  bool rmbHeld = false;
+  bool attackMoveArmed = false;
+  void clearHeld();
   int mouseX = 0;
   int mouseY = 0;
   uint32_t inputSequence;

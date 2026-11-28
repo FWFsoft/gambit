@@ -57,6 +57,18 @@ struct Player : public Animatable {
   float chargeMs = 0.0f;      // time held so far
   float channelTimerMs = 0.0f;
   float actionLockMs = 0.0f;  // brief lock after a cast
+  // Auto-attack (slot 0 for kits with Arena::hasAutoAttack). The client
+  // names the enemy to attack each input; the server swings at it whenever
+  // it is in range and the attack is ready, until the client clears it.
+  uint32_t attackTargetId = 0;
+  uint8_t controlFlags = 0;  // ControlFlags from the last input
+  // Time left until the swing in progress releases (its hit lands). While it
+  // runs the swing can be cancelled and the attack is not spent.
+  float swingReleaseMs = 0.0f;
+  uint32_t swingTarget = 0;  // what the swing in progress is aimed at
+  uint32_t swingId = 0;      // the swing in progress (AbilitySystem's serial)
+  // Modern controls: movement is locked until the swing ends.
+  float swingLockMs = 0.0f;
   // Hitstop: the swing holds on a melee hit. While it runs, cooldowns, the
   // action lock and channel rhythm stand still (movement does not, so
   // client prediction stays in step).
@@ -263,6 +275,10 @@ inline void applyInput(
   }
   if (input.moveLeft) {
     dx -= 1;  // Left on screen = decrease worldX
+  }
+  if (input.dirX != 0.0f || input.dirY != 0.0f) {
+    dx = input.dirX;
+    dy = input.dirY;
   }
 
   float len = std::sqrt(dx * dx + dy * dy);

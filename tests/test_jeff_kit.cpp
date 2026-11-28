@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "auto_attack_support.h"
 #include "ArenaData.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
@@ -74,7 +75,7 @@ struct World {
 
   void run(float ms, uint8_t buttons) {
     for (float t = 0.0f; t < ms; t += TICK_MS) {
-      combat.setInput(jeff(), buttons, aimX, aimY);
+      setTestInput(combat, enemies, jeff(), buttons, aimX, aimY);
       combat.update(TICK_MS);
       enemies.update(TICK_MS, players, &effects);
       // As the server does (ServerGameState::handleEnemyDeaths).
@@ -158,6 +159,7 @@ void test_Beam_Overheats_ThenReloads() {
 
 void test_Heat_DrainsWhenNotFiring() {
   World w;
+  w.foe(200.0f, 0.0f, 1e6f);  // an auto-attack needs something to hit
   w.run(600.0f, LMB);
   uint8_t hot = w.jeff().resource;
   assert(hot > 0 && !Arena::JeffMode::overheated(w.jeff().kitMode));

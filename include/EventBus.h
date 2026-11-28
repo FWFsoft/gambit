@@ -50,6 +50,23 @@ struct LocalInputEvent {
   uint8_t buttons = 0;  // InputButtons bitmask (LMB, RMB, Q, SHIFT, E)
   int mouseX = 0;       // cursor in window pixels
   int mouseY = 0;
+  // Classic (click-to-move) controls: what was clicked this frame
+  // (Orders::Click), and whether A is waiting for the click that aims an
+  // attack-move.
+  uint8_t order = 0;
+  bool attackMoveArmed = false;
+  // Modern (WASD) controls; false = classic.
+  bool modernControls = false;
+  // Filled by ClientPrediction: the analog steering it sent with this input
+  // (MovementInput::toPacketAxis), so a replay moves the same way.
+  int8_t moveX = 0;
+  int8_t moveY = 0;
+};
+
+// The control scheme changed (settings loaded or toggled). UISystem
+// publishes it; InputSystem follows it.
+struct ControlSchemeChangedEvent {
+  bool modern;
 };
 
 struct AttackInputEvent {};

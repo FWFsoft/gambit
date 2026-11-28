@@ -275,6 +275,13 @@ class ArenaView {
   // World
   void renderWorld(ImDrawList* dl);
   void drawGround(ImDrawList* dl);
+  // Classic controls on the ground: where a click sent you (green: move,
+  // red: attack) and a ring under the enemy you are attacking.
+  void drawOrders(ImDrawList* dl);
+  // A cursor reticle while A waits for the click that aims an attack-move.
+  void drawAttackMoveCursor(ImDrawList* dl);
+  uint32_t lastClickSerial = 0;
+  float clickShownAt = -10.0f;
   void drawEntities(ImDrawList* dl);
   void drawAir(ImDrawList* dl);
   void drawOverhead(ImDrawList* dl);
@@ -339,6 +346,14 @@ class ArenaView {
   // HUD
   void renderHud();
   void drawAbilityBar();
+  // The selected target (#89 D1): name, health, and every effect on it
+  // with its stacks and a clock running down.
+  void drawTargetPlate();
+  // Longest time left seen for each effect on the plate's target: the
+  // clock's full turn (an effect can outlast its base duration).
+  uint32_t plateTargetId = 0;
+  bool plateTargetIsEnemy = true;
+  std::unordered_map<uint8_t, float> plateEffectMs;
   void drawStatusBar();
   void drawScoreboard(bool expanded);
   void drawBanners();

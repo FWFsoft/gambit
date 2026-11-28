@@ -40,6 +40,9 @@ class ArenaClient {
     bool hasPosition = false;
     float castMs = 0;       // time left in the cast animation
     float castTotalMs = 0;
+    // Auto-attack wind-up left (until the hit lands). Classic orders hold
+    // still and keep the target through it, as the server commits to it.
+    float swingHoldMs = 0;
     float castDirX = 1, castDirY = 0;
     int castSlot = 0;
     uint32_t castCount = 0;  // increments on every cast (alternating anims)

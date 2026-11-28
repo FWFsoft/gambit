@@ -77,6 +77,11 @@ public:
   // Icons with stack counts above the head (overhead layer, final pixels).
   void drawBadges(ImDrawList *dl, uint32_t id, bool isEnemy, ImVec2 centre,
                   const std::vector<EffectInstance> &effects, int limit);
+  // One effect's icon, `size` across, with its stack count and a clock that
+  // sweeps away as it runs out (`left`: 1 just applied .. 0 gone; < 0 for
+  // no clock). For the target plate.
+  void drawIcon(ImDrawList *dl, ImVec2 centre, float size, EffectType type,
+                int stacks, float left) const;
   // Compact coloured pips for ordinary enemies, so packs stay readable.
   void drawPips(ImDrawList *dl, ImVec2 centre,
                 const std::vector<EffectInstance> &effects, int limit);

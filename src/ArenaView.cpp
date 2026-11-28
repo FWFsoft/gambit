@@ -981,6 +981,7 @@ void ArenaView::renderWorld(ImDrawList* dl) {
   int firstVertex = dl->VtxBuffer.Size;
   effectFx.beginFrame(timeSeconds);
   drawGround(dl);
+  drawOrders(dl);
   drawEntities(dl);
   drawAir(dl);
   drawFog(dl);
@@ -1024,6 +1025,114 @@ void ArenaView::renderWorld(ImDrawList* dl) {
     look.layer = nullptr;
   }
   drawOverhead(dl);
+  drawAttackMoveCursor(dl);
+}
+
+void ArenaView::drawOrders(ImDrawList* dl) {
+  const ImU32 moveColor = IM_COL32(110, 255, 160, 255);
+  const ImU32 attackColor = IM_COL32(255, 80, 70, 255);
+
+  // The click: a ring that shrinks onto the spot, then a short-lived dot.
+  const ClientPrediction::ClickMarker& click = prediction->lastClick();
+  if (click.serial != lastClickSerial) {
+    lastClickSerial = click.serial;
+    clickShownAt = timeSeconds;
+  }
+  const float age = timeSeconds - clickShownAt;
+  constexpr float CLICK_S = 0.45f;
+  if (age >= 0.0f && age < CLICK_S) {
+    float t = age / CLICK_S;
+    ImU32 color = withAlpha(click.attack ? attackColor : moveColor, 1.0f - t);
+    ImVec2 at = toScreen(click.x, click.y);
+    float r = 22.0f * (1.0f - 0.7f * t);
+    dl->AddEllipse(at, ImVec2(r, r * 0.45f), color, 0.0f, 24, 2.5f);
+    dl->AddEllipseFilled(at, ImVec2(4.0f, 2.0f), color);
+  }
+
+  // A walk still in progress keeps a faint mark at its end.
+  const Orders::Order& order = prediction->currentOrder();
+  if (order.kind == Orders::Kind::Move ||
+      (order.kind == Orders::Kind::AttackMove && order.targetId == 0)) {
+    bool attack = order.kind == Orders::Kind::AttackMove;
+    ImVec2 at = toScreen(order.x, order.y);
+    dl->AddEllipse(at, ImVec2(7.0f, 3.2f),
+                   withAlpha(attack ? attackColor : moveColor, 0.55f), 0.0f,
+                   16, 1.5f);
+  }
+
+  // The selected target (#89 D1): a bright ring with four ticks, gold on
+  // an enemy, green on an ally. The attack ring below sits inside it.
+  const ClientPrediction::Selection& sel = prediction->selected();
+  if (sel.id != 0) {
+    float sx = 0.0f, sy = 0.0f, radius = 0.0f;
+    bool found = false;
+    if (sel.isEnemy) {
+      auto foe = arena->enemies().find(sel.id);
+      if (foe != arena->enemies().end() && !foe->second.dying) {
+        sx = foe->second.x;
+        sy = foe->second.y;
+        radius = Arena::enemyDef(
+                     static_cast<Arena::EnemyKind>(foe->second.state.type))
+                     .radius;
+        found = true;
+      }
+    } else {
+      auto ally = arena->players().find(sel.id);
+      if (ally != arena->players().end()) {
+        sx = ally->second.x;
+        sy = ally->second.y;
+        radius = Arena::Tuning::PLAYER_RADIUS;
+        found = true;
+      }
+    }
+    if (found) {
+      ImU32 color = sel.isEnemy ? IM_COL32(255, 215, 90, 235)
+                                : IM_COL32(110, 255, 160, 235);
+      ImVec2 at = toScreen(sx, sy);
+      float rx = radius + 16.0f, ry = rx * 0.45f;
+      dl->AddEllipse(at, ImVec2(rx, ry), color, 0.0f, 32, 1.5f);
+      for (int k = 0; k < 4; k++) {
+        float ang = PI * 0.5f * static_cast<float>(k) + PI * 0.25f;
+        ImVec2 dir(std::cos(ang), std::sin(ang));
+        dl->AddLine(ImVec2(at.x + dir.x * rx, at.y + dir.y * ry),
+                    ImVec2(at.x + dir.x * (rx + 6.0f), at.y + dir.y * (ry + 3.0f)),
+                    color, 2.0f);
+      }
+    }
+  }
+
+  // The enemy you are going for: a ring at its feet, solid once you are
+  // swinging at it.
+  uint32_t targetId = prediction->attackTargetId();
+  bool swinging = targetId != 0;
+  if (targetId == 0 && (order.kind == Orders::Kind::Attack ||
+                        order.kind == Orders::Kind::AttackMove)) {
+    targetId = order.targetId;
+  }
+  auto it = arena->enemies().find(targetId);
+  if (targetId != 0 && it != arena->enemies().end() && !it->second.dying) {
+    const ArenaClient::EnemyView& foe = it->second;
+    float radius =
+        Arena::enemyDef(static_cast<Arena::EnemyKind>(foe.state.type)).radius;
+    ImVec2 at = toScreen(foe.x, foe.y);
+    float rx = radius + 10.0f;
+    float pulse = swinging ? 1.0f : 0.6f + 0.25f * std::sin(timeSeconds * 8.0f);
+    dl->AddEllipse(at, ImVec2(rx, rx * 0.45f), withAlpha(attackColor, pulse),
+                   0.0f, 28, swinging ? 3.0f : 2.0f);
+  }
+}
+
+void ArenaView::drawAttackMoveCursor(ImDrawList* dl) {
+  if (!prediction->attackMoveArmed()) return;
+  ImVec2 m = ImGui::GetIO().MousePos;
+  const ImU32 color = IM_COL32(255, 80, 70, 235);
+  dl->AddCircle(m, 14.0f, color, 24, 2.0f);
+  for (int i = 0; i < 4; i++) {
+    float a = PI * 0.5f * static_cast<float>(i);
+    ImVec2 dir(std::cos(a), std::sin(a));
+    dl->AddLine(ImVec2(m.x + dir.x * 9.0f, m.y + dir.y * 9.0f),
+                ImVec2(m.x + dir.x * 19.0f, m.y + dir.y * 19.0f), color, 2.0f);
+  }
 }
 
 void ArenaView::setPresentation(PresentationLayer* layer) {
@@ -2114,7 +2223,13 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     aimDX = state.kitX - worldX;
     aimDY = state.kitY - worldY;
   }
-  if (acting && std::abs(aimDX) + std::abs(aimDY) >= 1.0f) {
+  // An auto-attack faces its target (the cast carries it), not the cursor.
+  if (!dead && view.castMs > 0.0f && view.castSlot == 0 &&
+      Arena::hasAutoAttack(state.characterId)) {
+    aimDX = view.castDirX;
+    aimDY = view.castDirY;
+  }
+  if (acting && std::abs(aimDX) + std::abs(aimDY) >= 0.5f) {
     facing.faceX = aimDX;
     facing.faceY = aimDY;
   } else if (moving) {

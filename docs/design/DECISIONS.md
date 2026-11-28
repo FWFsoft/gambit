@@ -21,6 +21,84 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: League-style controls: auto-attacks, click to move, attack-move, a selected target
+- **Decision** (builds the human's 2026-11-27 "Core gameplay direction",
+  item 2, and the targeting part of item 3; issues #88 C1/C2 and parts of
+  C3/C4, #89 D1):
+  - **Auto-attack framework (server).** For kits with an auto-attack, slot
+    0 no longer fires on the button: the client names an enemy
+    (`ClientInput.attackTargetId`) and the server swings at it whenever it
+    is in range (plus 30 px of slack) and ready, until the target changes.
+    Each kit says when its hit lands (`Kit::attackReleaseMs`: Gravon's
+    sweep, Nolan's frame-2 kick; the rest land at once). Before that point
+    a new target, a stun or (classic) a move order cancels the swing: what
+    it scheduled is dropped, the attack is not spent, clients cut the
+    animation (`AttackCancelled`). Shots and lobs aim where the target
+    will be (`Kit::attackTravelMs`). The swing faces its target, not the
+    cursor; abilities still aim at the cursor.
+  - **Nine kits converted** with ranges a little inside what each LMB
+    reaches: Suds 380, Gravon 115, Isaac 215, Jeff 420, Zephyr 330, Mina
+    400, Volgore 90, Nolan 100, Wade 72. Their attack code is unchanged.
+  - **Not converted: Kade, El Presidente, Nyx.** They keep the pressed,
+    cursor-aimed LMB in both schemes until #101 (C5) is approved by a human.
+  - **Classic controls (default)**, with League as the baseline: RMB walks
+    (held: steers) or attacks the enemy under it; A then LMB attack-moves
+    (fights the nearest enemy within range + 110 on the way, then carries
+    on); S stops; W is the old RMB ability; WASD does nothing. Moving right
+    after a swing lands is free (the animation cancel). A walk that makes no
+    progress for 0.75 s is dropped (no path finding yet). Through its own
+    wind-up the hero holds still and keeps the target, so a target stepping
+    away does not cancel a committed swing.
+  - **Modern controls**: WASD, LMB attacks the enemy under the cursor, the
+    selected one, or the nearest in reach; a swing roots you until 150 ms
+    after it lands (no cancelling). Esc → Settings → Controls switches;
+    saved in settings.ini.
+  - **Targeting (D1)**: a selected target with a gold ring (green on an
+    ally), a target plate under the status bar (name, health and shield,
+    every effect with stacks and a clock sweeping down). Classic: LMB
+    selects (ground clears) and attacking selects. Modern: LMB selects what
+    it attacks. Tab cycles the enemies within 700 px, nearest first; in
+    modern it also moves the attack. Selection alone never attacks.
+  - **Feedback**: a green (move) or red (attack) ring where you click, a
+    faint mark at the end of a walk, a red ring under the enemy you are
+    going for (solid while swinging), a red reticle while A waits for its
+    click. The HUD key caps follow the scheme (AUTO / W in classic).
+  - **The scoreboard moved from Tab to O** (Tab is targeting now).
+  - **CPUs** (ArenaSim bots) fight through the same orders, target id and
+    server swing as a classic player.
+- **Pillars:**
+  - **Clarity** decided most of it: a selected target, a plate with effect
+    timers, a ring on what you are attacking and click markers make the
+    fight readable; every swing still has its hit feedback.
+  - **Crunch:** serves. Positioning and animation cancelling become the
+    skill; modern mode trades the cancel for simpler movement.
+  - **Comradery:** neutral. Nothing here lets one player block another.
+  - **Creative Builds:** neutral. Kits keep their attack code, so infusions
+    and effects on basic hits work as before.
+  - **Trades / risks:** (1) Melee auto-attackers must stand in range to
+    swing. In ArenaSim (Suds, Gravon, Isaac, Zephyr, victory, no team
+    wipes) the slow Gravon spent 95% of his fighting time chasing and swung
+    22 times in nine minutes, against 200+ for the ranged heroes. Bots
+    chase the nearest enemy, which is often running at someone else; a
+    player who lets enemies come to them will fare better, but slow melee
+    heroes need a playtest and maybe range or speed. (2) Tab no longer
+    opens the scoreboard. (3) Without path finding, a click behind a rock
+    walks into the rock and gives up. (4) Ally selection only feeds the
+    plate; whether ally abilities use it is still open (#103).
+- **Why:** the human chose League's controls as the on-ramp for their
+  group. Kits keep their own timing (the release hook) instead of a generic
+  wind-up, so the forge clips stay in sync with the hit. Classic controls
+  steer on the client and send an analog direction plus the target id, so
+  prediction and the server agree, and the CPUs can use the same path.
+  Kade, El Presidente and Nyx wait for a human's approval of #101 rather
+  than getting a guessed design.
+- **Status:** Built, needs review
+- **Where:** `include/ClickOrders.h`, `src/AbilitySystem.cpp`
+  (`updateAutoAttack`, `cancelSwing`), `src/ClientPrediction.cpp`
+  (`steer`), `src/InputSystem.cpp`, `src/ArenaHud.cpp`
+  (`drawTargetPlate`), `src/ArenaView.cpp` (`drawOrders`),
+  `tests/test_auto_attack.cpp`; branch `click-move-auto-attacks`
+
 ## 2026-11-28: Venoxarid civilians flee in the city; the boss gets the Overlord body
 - **Decision:** Three new enemy kinds, the city's civilians: Venoxarid
   Grandma (30 hp, 95 speed, two grocery bags), Kid (20 hp, 190 speed,

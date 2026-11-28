@@ -129,6 +129,8 @@ int main(int argc, char* argv[]) {
   // Note: Headless mode doesn't use CollisionDebugRenderer or
   // MusicZoneDebugRenderer
   InputSystem inputSystem(&clientPrediction, nullptr, nullptr);
+  // Scripted input walks with WASD: modern controls.
+  inputSystem.setModernControls(true);
 
   // Initialize animation system
   AnimationSystem animationSystem;

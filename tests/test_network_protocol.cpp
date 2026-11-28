@@ -12,9 +12,13 @@ TEST(ClientInputSerialization) {
   original.buttons = InputButtons::Primary | InputButtons::Mobility;
   original.aimX = -123.5f;
   original.aimY = 456.25f;
+  original.moveX = -127;
+  original.moveY = 64;
+  original.attackTargetId = 0xDEADBEEF;
+  original.controlFlags = ControlFlags::Modern;
 
   auto serialized = serialize(original);
-  assert(serialized.size() == 15);
+  assert(serialized.size() == CLIENT_INPUT_BYTES);
 
   auto deserialized =
       deserializeClientInput(serialized.data(), serialized.size());
@@ -27,6 +31,9 @@ TEST(ClientInputSerialization) {
          (InputButtons::Primary | InputButtons::Mobility));
   assert(deserialized.aimX == -123.5f);
   assert(deserialized.aimY == 456.25f);
+  assert(deserialized.moveX == -127 && deserialized.moveY == 64);
+  assert(deserialized.attackTargetId == 0xDEADBEEF);
+  assert(deserialized.controlFlags == ControlFlags::Modern);
 }
 
 TEST(ArenaPlayerStateRoundTrip) {

@@ -504,7 +504,7 @@ void ServerGameState::onNetworkPacketReceived(
 
 void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
                                          size_t size) {
-  if (size < 15) {
+  if (size < CLIENT_INPUT_BYTES) {
     Logger::info("Invalid ClientInput packet size");
     return;
   }
@@ -525,6 +525,8 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 
   // Aim and ability buttons are consumed by AbilitySystem on the next tick.
   abilitySystem->setInput(player, input.buttons, input.aimX, input.aimY);
+  abilitySystem->setAttackOrder(player, input.attackTargetId,
+                                input.controlFlags);
 
   // No walking while dead, still choosing a character, or mid-dash.
   if (player.isDead() || player.characterId == 0 || player.forcedMs > 0.0f ||
@@ -535,6 +537,16 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   MovementInput movementInput(input.moveLeft, input.moveRight, input.moveUp,
                               input.moveDown, Config::Timing::TARGET_DELTA_MS,
                               worldWidth, worldHeight, collisionSystem);
+  movementInput.setAnalog(input.moveX, input.moveY);
+
+  // Classic controls: moving before a swing releases cancels it (its attack
+  // is not spent); after the release it skips the follow-through. Modern
+  // controls are planted instead (AbilitySystem sets speedMult to 0).
+  bool moving = input.moveLeft || input.moveRight || input.moveUp ||
+                input.moveDown || input.moveX != 0 || input.moveY != 0;
+  if (moving && (input.controlFlags & ControlFlags::Modern) == 0) {
+    abilitySystem->cancelSwing(player);
+  }
 
   // speedMult already folds in effects, kit and infusion bonuses; the same
   // value is sent to the client so prediction matches.

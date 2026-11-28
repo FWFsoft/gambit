@@ -88,6 +88,10 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   float groundY = flatY;
   for (int i = 0; i < 3; i++) groundY = flatY + lift(aimX, groundY);
   aimY = groundY + AIM_HEIGHT;
+  // Walking goes to the ground under the cursor itself; AIM_HEIGHT is for
+  // picking out bodies.
+  groundX = aimX;
+  this->groundY = groundY;
   // Shift targets a mirror globally. Minimap coordinates are already ground
   // coordinates: neither camera zoom nor terrain lift / AIM_HEIGHT applies.
   if (arena && arena->hasMatch() &&
@@ -102,16 +106,31 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   localPlayer.aimX = aimX;
   localPlayer.aimY = aimY;
 
+  ClientInputPacket packet;
+  packet.moveLeft = e.moveLeft;
+  packet.moveRight = e.moveRight;
+  packet.moveUp = e.moveUp;
+  packet.moveDown = e.moveDown;
+  steer(e, packet);
+
   LocalInputEvent inputCopy = e;
   inputCopy.inputSequence = localInputSequence++;
+  inputCopy.moveLeft = packet.moveLeft;
+  inputCopy.moveRight = packet.moveRight;
+  inputCopy.moveUp = packet.moveUp;
+  inputCopy.moveDown = packet.moveDown;
+  inputCopy.moveX = packet.moveX;
+  inputCopy.moveY = packet.moveY;
 
   // Predict movement only when the server would also move us: alive, in the
   // match, and not mid-dash.
   bool canPredict = localPlayer.isAlive() && localPlayer.characterId != 0 &&
                     (localPlayer.stateFlags & PlayerFlags::MoveLocked) == 0;
   if (canPredict) {
-    MovementInput input(e.moveLeft, e.moveRight, e.moveUp, e.moveDown, 16.67f,
+    MovementInput input(inputCopy.moveLeft, inputCopy.moveRight,
+                        inputCopy.moveUp, inputCopy.moveDown, 16.67f,
                         worldWidth, worldHeight, collisionSystem);
+    input.setAnalog(inputCopy.moveX, inputCopy.moveY);
     applyInput(localPlayer, input, modifiersFor(localPlayer));
 
     inputHistory.push_back(inputCopy);
@@ -123,16 +142,200 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   }
 
   // Inputs are sent even while dead so aim and buttons stay current.
-  ClientInputPacket packet;
   packet.inputSequence = inputCopy.inputSequence;
-  packet.moveLeft = e.moveLeft;
-  packet.moveRight = e.moveRight;
-  packet.moveUp = e.moveUp;
-  packet.moveDown = e.moveDown;
   packet.buttons = e.buttons;
   packet.aimX = aimX;
   packet.aimY = aimY;
   client->send(serialize(packet));
+}
+
+std::vector<Orders::Foe> ClientPrediction::visibleFoes() const {
+  std::vector<Orders::Foe> foes;
+  if (!arena) return foes;
+  constexpr uint8_t DEAD = 3;  // EnemyState::Dead
+  for (const auto& [id, view] : arena->enemies()) {
+    if (!view.hasPosition || view.dying || view.state.state == DEAD ||
+        view.state.health <= 0.0f) {
+      continue;
+    }
+    float radius =
+        Arena::enemyDef(static_cast<Arena::EnemyKind>(view.state.type)).radius;
+    foes.push_back({id, view.x, view.y, radius});
+  }
+  return foes;
+}
+
+uint32_t ClientPrediction::allyAt(float x, float y) const {
+  if (!arena) return 0;
+  uint32_t best = 0;
+  float bestGap = Orders::PICK_SLOP;
+  for (const auto& [id, view] : arena->players()) {
+    if (id == localPlayerId || view.state.characterId == 0 ||
+        !view.hasPosition) {
+      continue;
+    }
+    float gap = Orders::distance(x, y, view.x, view.y) -
+                Arena::Tuning::PLAYER_RADIUS;
+    if (gap <= bestGap) {
+      bestGap = gap;
+      best = id;
+    }
+  }
+  return best;
+}
+
+void ClientPrediction::selectAlly(uint32_t playerId) {
+  selection = Selection{playerId, false};
+}
+
+void ClientPrediction::steer(const LocalInputEvent& e,
+                             ClientInputPacket& packet) {
+  using Orders::Click;
+  const Click clicked = static_cast<Click>(e.order);
+  const bool alive = localPlayer.isAlive() && localPlayer.characterId != 0;
+  if (e.modernControls != modern) {
+    modern = e.modernControls;
+    order = Orders::Order{};
+    attackTarget = 0;
+  }
+  armed = e.attackMoveArmed;
+  packet.controlFlags = modern ? ControlFlags::Modern : 0;
+  packet.moveX = packet.moveY = 0;
+  packet.attackTargetId = 0;
+
+  const std::vector<Orders::Foe> foes = visibleFoes();
+  // A selected enemy that died or went out of sight is let go; so is an
+  // ally who left.
+  if (selection.id != 0) {
+    bool present =
+        selection.isEnemy
+            ? Orders::findFoe(foes, selection.id) != nullptr
+            : arena && arena->players().count(selection.id) != 0;
+    if (!present) selection = Selection{};
+  }
+
+  // Tab, in both schemes: the next enemy near the hero.
+  if (clicked == Click::CycleTarget) {
+    uint32_t current = selection.isEnemy ? selection.id : 0;
+    uint32_t next = Orders::cycleFoe(foes, localPlayer.x, localPlayer.y,
+                                     current, TAB_REACH);
+    if (next != 0) selection = Selection{next, true};
+  }
+
+  if (!alive) {
+    order = Orders::Order{};
+    attackTarget = 0;
+    return;
+  }
+
+  const float range = Arena::attackRange(localPlayer.characterId);
+  auto mark = [this](float x, float y, bool attack) {
+    click.x = x;
+    click.y = y;
+    click.attack = attack;
+    click.serial++;
+  };
+  const uint32_t selectedFoe = selection.isEnemy ? selection.id : 0;
+
+  if (modern) {
+    // WASD walks. LMB attacks the enemy under the cursor, else the selected
+    // one, else the one nearest the hero within reach, and selects it. The
+    // attack stays on until it dies or gets well away; Tab moves it to the
+    // next enemy.
+    if (clicked == Click::Primary && range > 0.0f) {
+      uint32_t foe = Orders::foeAt(foes, aimX, aimY);
+      if (foe == 0) foe = selectedFoe;
+      if (foe == 0) {
+        foe = Orders::nearestFoe(foes, localPlayer.x, localPlayer.y,
+                                 range + Arena::Tuning::ATTACK_MOVE_ACQUIRE);
+      }
+      attackTarget = foe;
+      if (foe != 0) selection = Selection{foe, true};
+    }
+    if (clicked == Click::CycleTarget && attackTarget != 0 &&
+        selectedFoe != 0) {
+      attackTarget = selectedFoe;
+    }
+    const Orders::Foe* locked = Orders::findFoe(foes, attackTarget);
+    if (!locked ||
+        Orders::distance(localPlayer.x, localPlayer.y, locked->x, locked->y) -
+                locked->radius >
+            range + Orders::ATTACK_MOVE_LEASH) {
+      attackTarget = 0;
+    }
+    packet.attackTargetId = attackTarget;
+    return;
+  }
+
+  // Classic: clicks give orders, the orders steer. Attacking something
+  // selects it too, so the target plate follows the fight.
+  switch (clicked) {
+    case Click::Smart: {
+      uint32_t foe = Orders::foeAt(foes, aimX, aimY);
+      order = foe != 0 ? Orders::attack(foe) : Orders::moveTo(groundX, groundY);
+      if (foe != 0) selection = Selection{foe, true};
+      mark(groundX, groundY, foe != 0);
+      break;
+    }
+    case Click::MoveHold:
+      if (order.kind == Orders::Kind::Move) {
+        order.x = groundX;
+        order.y = groundY;
+        order.bestDist = 1e9f;
+        order.stalledTicks = 0;
+      }
+      break;
+    case Click::AttackMove: {
+      uint32_t foe = Orders::foeAt(foes, aimX, aimY);
+      order = foe != 0 ? Orders::attack(foe)
+                       : Orders::attackMoveTo(groundX, groundY);
+      if (foe != 0) selection = Selection{foe, true};
+      mark(groundX, groundY, true);
+      break;
+    }
+    case Click::Primary: {
+      // League: LMB selects (an enemy, or an ally), ground clears it.
+      uint32_t foe = Orders::foeAt(foes, aimX, aimY);
+      uint32_t ally = foe == 0 ? allyAt(aimX, aimY) : 0;
+      if (foe != 0) {
+        selection = Selection{foe, true};
+      } else if (ally != 0) {
+        selection = Selection{ally, false};
+      } else {
+        selection = Selection{};
+      }
+      break;
+    }
+    case Click::Stop:
+      order = Orders::Order{};
+      break;
+    case Click::CycleTarget:
+    case Click::None:
+      break;
+  }
+  // Attack-move's pick of the moment shows on the plate as well.
+  if (order.kind == Orders::Kind::AttackMove && order.targetId != 0 &&
+      order.targetId != selectedFoe && selection.id == 0) {
+    selection = Selection{order.targetId, true};
+  }
+  // Forced motion (a dash) carries the hero; the order resumes after it.
+  Orders::Steer steering =
+      Orders::step(order, localPlayer.x, localPlayer.y, range, foes);
+  if (arena) {
+    auto me = arena->players().find(localPlayerId);
+    if (me != arena->players().end() && me->second.swingHoldMs > 0.0f) {
+      Orders::holdForSwing(order, steering);
+    }
+  }
+  packet.moveX = MovementInput::toPacketAxis(steering.dirX);
+  packet.moveY = MovementInput::toPacketAxis(steering.dirY);
+  // A tiny steer would quantise to nothing: nudge it so it still moves.
+  if (steering.moving() && packet.moveX == 0 && packet.moveY == 0) {
+    packet.moveX = steering.dirX >= 0.0f ? 1 : -1;
+  }
+  packet.moveLeft = packet.moveRight = packet.moveUp = packet.moveDown = false;
+  attackTarget = steering.attackTargetId;
+  packet.attackTargetId = attackTarget;
 }
 
 void ClientPrediction::resetCharacterSelection() {
@@ -331,6 +534,7 @@ void ClientPrediction::reconcile(const StateUpdatePacket& stateUpdate) {
     MovementInput input(inputEvent.moveLeft, inputEvent.moveRight,
                         inputEvent.moveUp, inputEvent.moveDown, 16.67f,
                         worldWidth, worldHeight, collisionSystem);
+    input.setAnalog(inputEvent.moveX, inputEvent.moveY);
     applyInput(localPlayer, input, modifiers);
   }
 

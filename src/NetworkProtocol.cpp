@@ -77,8 +77,12 @@ std::vector<uint8_t> serialize(const ClientInputPacket& packet) {
   writeUint8(buffer, packet.buttons);
   writeFloat(buffer, packet.aimX);
   writeFloat(buffer, packet.aimY);
+  writeUint8(buffer, static_cast<uint8_t>(packet.moveX));
+  writeUint8(buffer, static_cast<uint8_t>(packet.moveY));
+  writeUint32(buffer, packet.attackTargetId);
+  writeUint8(buffer, packet.controlFlags);
 
-  assert(buffer.size() == 15);  // 1 + 4 + 1 + 1 + 4 + 4 = 15 bytes
+  assert(buffer.size() == CLIENT_INPUT_BYTES);
   return buffer;
 }
 
@@ -172,7 +176,7 @@ std::vector<uint8_t> serialize(const PlayerRespawnedPacket& packet) {
 // Deserialization
 
 ClientInputPacket deserializeClientInput(const uint8_t* data, size_t size) {
-  assert(size >= 15);
+  assert(size >= CLIENT_INPUT_BYTES);
   assert(data[0] == static_cast<uint8_t>(PacketType::ClientInput));
 
   ClientInputPacket packet;
@@ -186,6 +190,10 @@ ClientInputPacket deserializeClientInput(const uint8_t* data, size_t size) {
   packet.buttons = readUint8(data + 6);
   packet.aimX = readFloat(data + 7);
   packet.aimY = readFloat(data + 11);
+  packet.moveX = static_cast<int8_t>(readUint8(data + 15));
+  packet.moveY = static_cast<int8_t>(readUint8(data + 16));
+  packet.attackTargetId = readUint32(data + 17);
+  packet.controlFlags = readUint8(data + 21);
 
   return packet;
 }

@@ -33,6 +33,15 @@ constexpr float SCREEN_H = static_cast<float>(Config::Screen::HEIGHT);
 
 const char* SLOT_KEYS[Arena::SLOT_COUNT] = {"LMB", "RMB", "Q", "SHIFT", "E"};
 
+// The key a slot is on in the current control scheme. Classic: the
+// auto-attack has no key (RMB on an enemy, or A then LMB), and the second
+// ability moved to W.
+const char* slotKey(int slot, bool modern, uint32_t characterId) {
+  if (!modern && slot == 0 && Arena::hasAutoAttack(characterId)) return "AUTO";
+  if (!modern && slot == 1) return "W";
+  return SLOT_KEYS[slot];
+}
+
 const char* characterName(uint32_t characterId) {
   const CharacterDefinition* def =
       CharacterRegistry::instance().getCharacter(characterId);
@@ -87,7 +96,9 @@ void ArenaView::renderHud() {
   MatchPhase phase = arena->phase();
   drawStatusBar();
   drawMinimap();
-  drawScoreboard(ImGui::IsKeyDown(ImGuiKey_Tab));
+  // Held O (Tab cycles targets now, #89 D1).
+  drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O));
+  drawTargetPlate();
   drawAbilityBar();
   drawPrompts();
   drawCameraHud();
@@ -293,6 +304,117 @@ void ArenaView::drawEffectLabPanel() {
 // Ability bar + own health
 // ---------------------------------------------------------------------------
 
+void ArenaView::drawTargetPlate() {
+  const ClientPrediction::Selection& sel = prediction->selected();
+  if (sel.id != plateTargetId || sel.isEnemy != plateTargetIsEnemy) {
+    plateTargetId = sel.id;
+    plateTargetIsEnemy = sel.isEnemy;
+    plateEffectMs.clear();
+  }
+  if (sel.id == 0) return;
+
+  // What to show: a name, a line under it, health and shield.
+  char name[64];
+  const char* detail = "";
+  float health = 0.0f, maxHealth = 1.0f, shield = 0.0f;
+  ImU32 accent = IM_COL32(255, 80, 70, 255);  // enemies: the attack red
+  if (sel.isEnemy) {
+    auto it = arena->enemies().find(sel.id);
+    if (it == arena->enemies().end()) return;
+    const NetworkEnemyState& st = it->second.state;
+    auto kind = static_cast<Arena::EnemyKind>(st.type);
+    bool elite = (st.flags & EnemyFlags::Elite) != 0;
+    std::snprintf(name, sizeof(name), "%s%s", elite ? "Elite " : "",
+                  Arena::enemyDef(kind).name);
+    detail = Arena::genusName(Arena::enemyDef(kind).genus);
+    health = st.health;
+    maxHealth = std::max(1.0f, st.maxHealth);
+  } else {
+    auto it = arena->players().find(sel.id);
+    if (it == arena->players().end()) return;
+    const PlayerState& st = it->second.state;
+    const Arena::KitInfo* kit = Arena::kitInfo(st.characterId);
+    std::snprintf(name, sizeof(name), "%s", kit ? kit->name : "Crewmate");
+    detail = kit ? Arena::archetypeName(kit->archetype) : "";
+    health = st.health;
+    maxHealth = std::max(1.0f, st.maxHealth);
+    shield = st.shield;
+    accent = IM_COL32(110, 255, 160, 255);  // allies: the move green
+  }
+
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  const float w = 300.0f;
+  ImVec2 a(SCREEN_W * 0.5f - w * 0.5f, 78.0f);
+  const std::vector<EffectInstance>& fx =
+      effects ? effects->getEffects(sel.id, sel.isEnemy)
+              : std::vector<EffectInstance>{};
+  const float iconSize = 26.0f, iconGap = 4.0f;
+  const int perRow = static_cast<int>((w - 16.0f + iconGap) / (iconSize + iconGap));
+  int rows = fx.empty() ? 0 : (static_cast<int>(fx.size()) + perRow - 1) / perRow;
+  ImVec2 b(a.x + w, a.y + 50.0f + rows * (iconSize + iconGap));
+  dl->AddRectFilled(a, b, IM_COL32(12, 10, 18, 215), 6.0f);
+  dl->AddRect(a, b, withAlpha(accent, 0.8f), 6.0f, 0, 1.5f);
+
+  text(dl, ImVec2(a.x + 10.0f, a.y + 6.0f), IM_COL32(240, 240, 248, 255),
+       15.0f, name, false);
+  text(dl, ImVec2(b.x - 10.0f - ImGui::GetFont()->CalcTextSizeA(
+                                    11.0f, 1e4f, 0.0f, detail).x,
+                  a.y + 9.0f),
+       IM_COL32(170, 170, 185, 255), 11.0f, detail, false);
+
+  // Health, with any shield laid over its end.
+  ImVec2 barA(a.x + 10.0f, a.y + 27.0f), barB(b.x - 10.0f, a.y + 41.0f);
+  float frac = std::clamp(health / maxHealth, 0.0f, 1.0f);
+  dl->AddRectFilled(barA, barB, IM_COL32(40, 36, 48, 255), 3.0f);
+  dl->AddRectFilled(barA, ImVec2(barA.x + (barB.x - barA.x) * frac, barB.y),
+                    sel.isEnemy ? IM_COL32(210, 60, 55, 255)
+                                : IM_COL32(80, 200, 120, 255),
+                    3.0f);
+  if (shield > 0.0f) {
+    float s = std::clamp(shield / maxHealth, 0.0f, 1.0f - frac);
+    float x0 = barA.x + (barB.x - barA.x) * frac;
+    dl->AddRectFilled(ImVec2(x0, barA.y),
+                      ImVec2(x0 + (barB.x - barA.x) * s, barB.y),
+                      IM_COL32(150, 200, 255, 230), 3.0f);
+  }
+  char hp[32];
+  std::snprintf(hp, sizeof(hp), "%d / %d", static_cast<int>(std::ceil(health)),
+                static_cast<int>(maxHealth));
+  text(dl, ImVec2((barA.x + barB.x) * 0.5f, barA.y), IM_COL32(255, 255, 255, 255),
+       11.0f, hp);
+
+  // Effects: icon, stacks, and the clock (its full turn is the longest time
+  // left we have seen for it, so a refresh winds it back up).
+  for (size_t k = 0; k < fx.size(); k++) {
+    const EffectInstance& e = fx[k];
+    float& full = plateEffectMs[static_cast<uint8_t>(e.type)];
+    float base = EffectRegistry::get(e.type).baseDuration;
+    if (full <= 0.0f) full = std::max(base, e.remainingDuration);
+    if (e.remainingDuration > full) full = e.remainingDuration;
+    float left = full > 0.0f && e.remainingDuration > 0.0f
+                     ? e.remainingDuration / full
+                     : -1.0f;
+    int row = static_cast<int>(k) / perRow, col = static_cast<int>(k) % perRow;
+    ImVec2 c(a.x + 10.0f + iconSize * 0.5f + col * (iconSize + iconGap),
+             a.y + 50.0f + iconSize * 0.5f + row * (iconSize + iconGap));
+    effectFx.drawIcon(dl, c, iconSize, e.type, e.stacks, left);
+    ImVec2 m = ImGui::GetIO().MousePos;
+    if (std::abs(m.x - c.x) <= iconSize * 0.5f &&
+        std::abs(m.y - c.y) <= iconSize * 0.5f) {
+      ImGui::SetTooltip("%s x%d  %.1fs", EffectRegistry::get(e.type).name,
+                        e.stacks, e.remainingDuration / 1000.0f);
+    }
+  }
+  // Effects that ended let go of their clocks.
+  for (auto it = plateEffectMs.begin(); it != plateEffectMs.end();) {
+    bool still = false;
+    for (const EffectInstance& e : fx) {
+      still |= static_cast<uint8_t>(e.type) == it->first;
+    }
+    it = still ? std::next(it) : plateEffectMs.erase(it);
+  }
+}
+
 void ArenaView::drawAbilityBar() {
   auto it = arena->players().find(localId());
   if (it == arena->players().end()) return;
@@ -491,13 +613,15 @@ void ArenaView::drawAbilityBar() {
 
     // Key cap
     text(dl, ImVec2(a.x + box * 0.5f, b.y + 4.0f), IM_COL32(230, 230, 240, 255),
-         12.0f, SLOT_KEYS[slot]);
+         12.0f, slotKey(slot, prediction->modernControls(), state.characterId));
 
     if (mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y) {
       ImGui::BeginTooltip();
       ImGui::PushTextWrapPos(320.0f);
       ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s  [%s]",
-                         ability.name, SLOT_KEYS[slot]);
+                         ability.name,
+                         slotKey(slot, prediction->modernControls(),
+                                 state.characterId));
       ImGui::TextUnformatted(ability.description);
       if (ability.cooldownMs > 0.0f) {
         ImGui::TextDisabled("Cooldown %.1fs", ability.cooldownMs / 1000.0f);
@@ -548,7 +672,7 @@ void ArenaView::drawAbilityBar() {
                          : IM_COL32(170, 170, 180, 255),
            12.0f, buffer, false);
       text(dl, ImVec2(a.x + 8.0f, a.y + 36.0f), IM_COL32(150, 150, 165, 255),
-           11.0f, "[B] suit   [TAB] scores", false);
+           11.0f, "[B] suit   [O] scores", false);
     }
   }
 }
@@ -727,7 +851,7 @@ void ArenaView::drawScoreboard(bool expanded) {
     return;
   }
 
-  // Expanded (hold TAB)
+  // Expanded (hold O)
   ImGui::SetNextWindowPos(ImVec2(SCREEN_W * 0.5f, SCREEN_H * 0.5f),
                           ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowBgAlpha(0.92f);

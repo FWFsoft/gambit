@@ -174,6 +174,15 @@ struct KitInfo {
 // nullptr when the character has no playable kit yet.
 const KitInfo* kitInfo(uint32_t characterId);
 bool isPlayable(uint32_t characterId);
+// How far the character's auto-attack (slot 0, League-style: locked on a
+// target and repeated until cancelled) reaches, from their centre to the
+// target's edge. 0: the character's LMB is not an auto-attack yet (Kade, El
+// Presidente and Nyx keep their cursor-aimed LMB until their design, issue
+// #101, is approved). docs/design/DECISIONS.md, 2026-11-28.
+float attackRange(uint32_t characterId);
+inline bool hasAutoAttack(uint32_t characterId) {
+  return attackRange(characterId) > 0.0f;
+}
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
@@ -737,6 +746,21 @@ constexpr float HITSTOP_MAX_MS = 250.0f;
 constexpr float HITSTOP_HASTE_CUT = 0.3f;
 // The boss barely flinches, so four players cannot pin it in place.
 constexpr float HITSTOP_BOSS_TARGET_SCALE = 0.25f;
+
+// Auto-attacks (League of Legends as the baseline).
+// The server starts a swing on a target this much beyond the attack range,
+// so a client that stopped at the edge of range (seeing enemies a little
+// late) is never refused.
+constexpr float ATTACK_RANGE_SLACK = 30.0f;
+// Clients stop chasing this far inside the range, so a step by the target
+// does not end the swing streak.
+constexpr float ATTACK_RANGE_MARGIN = 8.0f;
+// Modern (WASD) controls: after the release the hero stays planted this long
+// (the follow-through). Classic controls can move at once: that is the
+// animation cancel.
+constexpr float ATTACK_FOLLOW_THROUGH_MS = 150.0f;
+// Attack-move picks up the nearest enemy within the attack range plus this.
+constexpr float ATTACK_MOVE_ACQUIRE = 110.0f;
 }  // namespace Tuning
 
 }  // namespace Arena

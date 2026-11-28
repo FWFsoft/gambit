@@ -17,6 +17,10 @@ struct Settings {
   bool fullscreen = false;
   bool vsync = true;
 
+  // Controls: false = classic (League-style click to move, the default),
+  // true = modern (WASD; a swing roots you until it ends).
+  bool modernControls = false;
+
   // What the audio systems apply (0..1): the sliders through a perceptual
   // curve, master times the channel, 0 when muted. docs/design/SFX.md.
   float musicGain() const { return gain(musicVolume); }

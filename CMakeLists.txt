@@ -557,6 +557,23 @@ add_executable(test_wade_kit
 target_include_directories(test_wade_kit PRIVATE include tests)
 target_link_libraries(test_wade_kit PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_auto_attack
+    tests/test_auto_attack.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_auto_attack PRIVATE include tests)
+target_link_libraries(test_auto_attack PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_infusions
     tests/test_infusions.cpp
     src/Logger.cpp
@@ -869,6 +886,7 @@ add_test(NAME AnimationController COMMAND test_animation_controller)
 add_test(NAME AnimationSystem COMMAND test_animation_system)
 add_test(NAME GameLoop COMMAND test_gameloop)
 add_test(NAME WadeKit COMMAND test_wade_kit)
+add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME Infusions COMMAND test_infusions)
 add_test(NAME RoofTurrets COMMAND test_roof_turrets)
 add_test(NAME Camping COMMAND test_camping)

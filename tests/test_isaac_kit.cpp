@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "auto_attack_support.h"
 #include "ArenaData.h"
 #include "CollisionSystem.h"
 #include "EffectManager.h"
@@ -91,7 +92,7 @@ struct World {
 
   void run(float ms, uint8_t buttons, bool moveEnemies = false) {
     for (float t = 0.0f; t < ms; t += TICK_MS) {
-      combat.setInput(isaac(), buttons, aimX, aimY);
+      setTestInput(combat, enemies, isaac(), buttons, aimX, aimY);
       combat.update(TICK_MS);
       if (moveEnemies) enemies.update(TICK_MS, players, &effects);
     }

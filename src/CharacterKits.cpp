@@ -90,12 +90,20 @@ class SudsKit : public Kit {
 
   static void tossBrew(AbilitySystem& sys, Player& self, float x, float y,
                        uint32_t flags) {
-    const float flightMs = 300.0f;
+    const float flightMs = BREW_FLIGHT_MS;
     sys.fxLob(self.x, self.y, x, y, 70.0f, flightMs, VfxTheme::Brew, 2);
     AbilitySystem* s = &sys;
     uint32_t sudsId = self.id;
     sys.schedule(flightMs,
                  [s, sudsId, x, y, flags]() { brewSplash(*s, sudsId, x, y, flags); });
+  }
+
+  static constexpr float BREW_FLIGHT_MS = 300.0f;
+
+  // The brew splashes where the target will be when it comes down.
+  float attackTravelMs(float distance) const override {
+    (void)distance;
+    return BREW_FLIGHT_MS;
   }
 
   void cast(AbilityContext& ctx, int slot) override {
@@ -312,6 +320,23 @@ class GravonKit : public Kit {
       self.kitCounter[2] |= FULL_SHOWN;
       ctx.sys.fxRing(self.x, self.y, 70.0f, VfxTheme::Blood);
     }
+  }
+
+  // Titan's Slash lands mid-sweep, after the wind-up of the swing he chose.
+  float attackReleaseMs(const Player& self) const override {
+    float windup = SLASH_WINDUP_MS;
+    if (self.castVariant == Arena::GravonForm::SlashHeave) {
+      windup = HEAVE_WINDUP_MS;
+    } else if (self.castVariant == Arena::GravonForm::SlashHeaveRun) {
+      windup = HEAVE_RUN_WINDUP_MS;
+    }
+    return windup - SLASH_SWEEP_MS * 0.5f;
+  }
+
+  // Cancelled before the blade came round: he is not stuck in the swing.
+  void onAttackCancelled(AbilitySystem& sys, Player& self) override {
+    (void)sys;
+    if (!isBlade(self)) self.kitTimer[3] = 0.0f;
   }
 
   void cast(AbilityContext& ctx, int slot) override {
@@ -1783,6 +1808,13 @@ class JeffKit : public Kit {
 // ===========================================================================
 class ZephyrKit : public Kit {
  public:
+  static constexpr float GUST_SPEED = 640.0f;
+
+  // The gust flies to where the target will be.
+  float attackTravelMs(float distance) const override {
+    return distance / GUST_SPEED * 1000.0f;
+  }
+
   // Wind's Favor: +1 Haste the first time an ability connects.
   static void windsFavor(AbilitySystem& sys, uint32_t zephyrId,
                          const std::shared_ptr<bool>& granted) {
@@ -1824,8 +1856,8 @@ class ZephyrKit : public Kit {
       gust.ownerId = selfId;
       gust.x = self.x + ctx.dirX * 18.0f;
       gust.y = self.y + ctx.dirY * 18.0f;
-      gust.vx = ctx.dirX * 640.0f;
-      gust.vy = ctx.dirY * 640.0f;
+      gust.vx = ctx.dirX * GUST_SPEED;
+      gust.vy = ctx.dirY * GUST_SPEED;
       gust.radius = 24.0f;
       gust.lifeMs = 580.0f;
       gust.pierce = true;
@@ -1912,6 +1944,13 @@ class ZephyrKit : public Kit {
 // ===========================================================================
 class MinaKit : public Kit {
  public:
+  static constexpr float BALL_SPEED = 560.0f;
+
+  // The pass goes to where the target will be.
+  float attackTravelMs(float distance) const override {
+    return distance / BALL_SPEED * 1000.0f;
+  }
+
   static void explode(AbilitySystem& sys, uint32_t minaId, float x, float y,
                       float radius, float damage, uint32_t flags) {
     sys.fxBurst(x, y, radius, VfxTheme::Fire);
@@ -1939,8 +1978,8 @@ class MinaKit : public Kit {
       ball.ownerId = selfId;
       ball.x = self.x + ctx.dirX * 16.0f;
       ball.y = self.y + ctx.dirY * 16.0f;
-      ball.vx = ctx.dirX * 560.0f;
-      ball.vy = ctx.dirY * 560.0f;
+      ball.vx = ctx.dirX * BALL_SPEED;
+      ball.vy = ctx.dirY * BALL_SPEED;
       ball.radius = 13.0f;
       ball.lifeMs = 800.0f;
       ball.theme = VfxTheme::Fire;
@@ -2156,6 +2195,12 @@ class NolanKit : public Kit {
     x = enemy.x + enemy.knockVx * t;
     y = enemy.y + enemy.knockVy * t;
     sys.clampToWorld(x, y);
+  }
+
+  // The sweep lands on frame 2 of its clip.
+  float attackReleaseMs(const Player& self) const override {
+    (void)self;
+    return KICK_MS;
   }
 
   bool canCast(AbilitySystem& sys, const Player& self, int slot) override {

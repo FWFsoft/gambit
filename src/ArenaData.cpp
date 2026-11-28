@@ -488,6 +488,33 @@ const KitInfo* kitInfo(uint32_t characterId) {
 
 bool isPlayable(uint32_t characterId) { return kitInfo(characterId) != nullptr; }
 
+float attackRange(uint32_t characterId) {
+  // A little inside what each LMB actually reaches (CharacterKits.cpp), so a
+  // swing started at the edge of range still lands.
+  switch (characterId) {
+    case CharacterId::Suds:
+      return 380.0f;  // Brew Toss lobs up to 420
+    case CharacterId::Gravon:
+      return 115.0f;  // Titan's Slash, 135
+    case CharacterId::Isaac:
+      return 215.0f;  // Ray of Benevolence, 235
+    case CharacterId::Jeff:
+      return 420.0f;  // Thermal Disassembly, 470
+    case CharacterId::Zephyr:
+      return 330.0f;  // Wind Slash flies about 370
+    case CharacterId::Mina:
+      return 400.0f;  // Pass the Ball flies about 450
+    case CharacterId::Volgore:
+      return 90.0f;  // Hamstring, 108
+    case CharacterId::Nolan:
+      return 100.0f;  // Lower Limb Devastation, 120
+    case CharacterId::Wade:
+      return 72.0f;  // Simple Punches, 88
+    default:
+      return 0.0f;  // Kade, El Presidente, Nyx: issue #101
+  }
+}
+
 const char* treeName(InfusionTree t) {
   switch (t) {
     case InfusionTree::Offense:

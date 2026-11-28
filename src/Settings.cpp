@@ -55,6 +55,10 @@ bool Settings::load(const std::string& filename) {
     } else if (key == "vsync") {
       vsync = (value == "true" || value == "1");
     }
+    // Controls
+    else if (key == "controls") {
+      modernControls = (value == "modern");
+    }
   }
 
   // A hand-edited file must not push audio out of range.
@@ -85,7 +89,10 @@ bool Settings::save(const std::string& filename) const {
   file << "windowWidth=" << windowWidth << "\n";
   file << "windowHeight=" << windowHeight << "\n";
   file << "fullscreen=" << (fullscreen ? "true" : "false") << "\n";
-  file << "vsync=" << (vsync ? "true" : "false") << "\n";
+  file << "vsync=" << (vsync ? "true" : "false") << "\n\n";
+
+  file << "# Controls: classic (click to move) or modern (WASD)\n";
+  file << "controls=" << (modernControls ? "modern" : "classic") << "\n";
 
   Logger::info("Settings saved to: " + filename);
   return true;

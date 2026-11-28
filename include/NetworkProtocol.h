@@ -50,6 +50,14 @@ constexpr uint8_t Mobility = 0x08;   // LSHIFT
 constexpr uint8_t Core = 0x10;       // E
 }  // namespace InputButtons
 
+// ClientInputPacket::controlFlags
+namespace ControlFlags {
+// Modern (WASD / controller) controls: a swing roots the hero until it ends
+// and cannot be cancelled. Without it (classic, click-to-move), moving before
+// the release cancels the swing and moving after it skips the follow-through.
+constexpr uint8_t Modern = 0x01;
+}  // namespace ControlFlags
+
 // PlayerState::flags
 namespace PlayerFlags {
 constexpr uint8_t Dead = 0x01;
@@ -81,8 +89,16 @@ struct ClientInputPacket {
   uint8_t buttons = 0;  // InputButtons bitmask (held state)
   float aimX = 0.0f;    // cursor position in world space
   float aimY = 0.0f;
+  // Analog movement (click-to-move steering), -127..127 per axis. When
+  // either is non-zero it replaces the four direction flags.
+  int8_t moveX = 0;
+  int8_t moveY = 0;
+  // The enemy to auto-attack (0 = none). See Player::attackTargetId.
+  uint32_t attackTargetId = 0;
+  uint8_t controlFlags = 0;  // ControlFlags
 };
-// Size: 15 bytes (1 + 4 + 1 + 1 + 4 + 4)
+// Size: 22 bytes (1 + 4 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1)
+constexpr size_t CLIENT_INPUT_BYTES = 22;
 
 struct PlayerState {
   uint32_t playerId;
@@ -305,7 +321,8 @@ struct ShipLocationPacket {
 // depends on `kind` (see comments).
 enum class GameEventKind : uint8_t {
   // sourceId = caster. param = slot, param2 = theme. x2,y2 = aim point.
-  // value = animation lock in ms.
+  // value = animation lock in ms. value2 (auto-attacks) = ms until the hit
+  // lands: the swing's release point.
   AbilityCast = 1,
   // Melee arc: x,y origin; x2,y2 direction; value radius; value2 arc degrees.
   // sourceId = the swinging player (0 = none): the trail holds with their
@@ -370,6 +387,9 @@ enum class GameEventKind : uint8_t {
   Reveal = 25,
   // Refused ability: sourceId = caster, param = slot, x,y = caster position.
   CannotCast = 26,
+  // An auto-attack swing was cancelled before its hit landed (a move order,
+  // a new target, a stun). sourceId = the player: clients cut the swing.
+  AttackCancelled = 27,
   // Client-only (never sent): impact flash where a hit landed.
   HitSpark = 200
 };

@@ -183,6 +183,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       PlayerView& view = it->second;
       view.castMs = view.castTotalMs = std::max(80.0f, p.value);
       view.castSlot = p.param;
+      view.swingHoldMs = p.param == 0 ? p.value2 : 0.0f;
       view.castCount++;
       view.castVariant = static_cast<uint8_t>(p.extraId);
       view.castAlt = view.state.resource >= 200;
@@ -192,6 +193,16 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       if (d > 0.001f) {
         view.castDirX = dx / d;
         view.castDirY = dy / d;
+      }
+      break;
+    }
+
+    case GameEventKind::AttackCancelled: {
+      // The swing was cancelled before its hit: cut the animation short.
+      auto it = playerViews.find(p.sourceId);
+      if (it != playerViews.end() && it->second.castSlot == 0) {
+        it->second.castMs = 0.0f;
+        it->second.swingHoldMs = 0.0f;
       }
       break;
     }
@@ -525,6 +536,7 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
     view.hitStopMs -= heldMs;
     view.actionSeconds += (dtMs - heldMs) / 1000.0f;
     view.castMs = std::max(0.0f, view.castMs - (dtMs - heldMs));
+    view.swingHoldMs = std::max(0.0f, view.swingHoldMs - dtMs);
     view.hitMs += dtMs;
     if (view.state.health <= 0.0f) {
       view.deadMs += dtMs;

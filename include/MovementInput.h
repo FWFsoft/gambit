@@ -11,6 +11,11 @@ struct MovementInput {
   bool moveRight;
   bool moveUp;
   bool moveDown;
+  // Analog direction (click-to-move steering), each axis -1..1. When either
+  // is non-zero it is used instead of the four flags. Always built from the
+  // packet's quantised bytes (fromPacketAxis) so client and server agree.
+  float dirX = 0.0f;
+  float dirY = 0.0f;
 
   // Simulation context
   float deltaTime;
@@ -39,4 +44,15 @@ struct MovementInput {
         worldWidth(ww),
         worldHeight(wh),
         collisionSystem(cs) {}
+
+  // A steering direction to the bytes ClientInputPacket carries, and back.
+  static int8_t toPacketAxis(float v) {
+    float c = v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v);
+    return static_cast<int8_t>(c * 127.0f + (c >= 0.0f ? 0.5f : -0.5f));
+  }
+  static float fromPacketAxis(int8_t v) { return static_cast<float>(v) / 127.0f; }
+  void setAnalog(int8_t x, int8_t y) {
+    dirX = fromPacketAxis(x);
+    dirY = fromPacketAxis(y);
+  }
 };

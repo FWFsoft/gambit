@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "ClickOrders.h"
 #include "EventBus.h"
 #include "NetworkProtocol.h"
 #include "Objective.h"
@@ -75,6 +76,35 @@ class ClientPrediction {
   // Send any packet to the server (HUD actions: ready, infusions, debug).
   void sendToServer(const std::vector<uint8_t>& data);
 
+  // Classic controls: the order being carried out, and where the last
+  // click landed (for the marker). The enemy named as the auto-attack
+  // target in the last input (0 = none), in either scheme.
+  const Orders::Order& currentOrder() const { return order; }
+  uint32_t attackTargetId() const { return attackTarget; }
+  bool attackMoveArmed() const { return armed; }
+  bool modernControls() const { return modern; }
+  struct ClickMarker {
+    float x = 0.0f, y = 0.0f;
+    bool attack = false;  // attack-move or attack (red), else move (green)
+    uint32_t serial = 0;  // bumped on every click
+  };
+  const ClickMarker& lastClick() const { return click; }
+
+  // The selected target (#89 D1): what the target plate shows. Classic: LMB
+  // on an enemy or ally selects it, on the ground clears it; attacking an
+  // enemy selects it. Modern: LMB selects what it attacks. Tab cycles the
+  // enemies near the hero in both. Selection alone never attacks.
+  struct Selection {
+    uint32_t id = 0;       // enemy id or player id; 0 = none
+    bool isEnemy = true;
+  };
+  const Selection& selected() const { return selection; }
+  // Select an ally (the ally frames, #89 D2).
+  void selectAlly(uint32_t playerId);
+  void clearSelection() { selection = Selection{}; }
+  // How far Tab looks for enemies, from the hero.
+  static constexpr float TAB_REACH = 700.0f;
+
   // Height above the feet that the cursor is assumed to point at, so that
   // clicking on an enemy's body aims at the ground point it stands on.
   static constexpr float AIM_HEIGHT = 26.0f;
@@ -105,6 +135,23 @@ class ClientPrediction {
   const Camera* camera = nullptr;  // not owned; may be null
   float aimX = 0.0f;
   float aimY = 0.0f;
+
+  // The ground point under the cursor (aim without AIM_HEIGHT).
+  float groundX = 0.0f;
+  float groundY = 0.0f;
+  Orders::Order order;
+  uint32_t attackTarget = 0;  // the auto-attack target last sent
+  bool armed = false;
+  bool modern = false;
+  ClickMarker click;
+  Selection selection;
+  // The ally whose body is under (x, y), not the local player. 0 if none.
+  uint32_t allyAt(float x, float y) const;
+  // Enemies the orders can see (alive, in view), from the ArenaClient.
+  std::vector<Orders::Foe> visibleFoes() const;
+  // Turn this frame's click (classic) or LMB (modern) into an order or a
+  // target, and steer. Fills the movement and target of `packet`.
+  void steer(const LocalInputEvent& e, ClientInputPacket& packet);
 
   // Character selection state
   bool sentCharacterSelection;

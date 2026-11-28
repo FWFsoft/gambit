@@ -54,15 +54,40 @@ win, we win".
 
 ## Controls
 
+Two schemes, switched under Esc → Settings → Controls (saved). Kade, El
+Presidente and Nyx still cast their LMB at the cursor in both schemes; the
+other nine heroes' LMB is an auto-attack that locks onto an enemy and
+repeats until you give another order.
+
+**Classic (default): click to move**, League of Legends style.
+
+| Input | Action |
+| --- | --- |
+| RMB | Walk there (hold to steer), or attack the enemy under the cursor |
+| A, then LMB | Attack-move: walk there, fighting whatever comes in reach |
+| S | Stop |
+| LMB | Select an enemy or ally (shows the target plate); ground clears |
+| W | Second ability (the old RMB: hold, release to fire) |
+| Move before a swing lands | Cancels it (not spent). Moving right after it lands skips the follow-through |
+
+**Modern: WASD**
+
 | Input | Action |
 | --- | --- |
 | WASD | Move |
-| Mouse | Aim (you always face the cursor) |
-| LMB / Space | Basic attack (hold to keep attacking). Space only attacks while the camera is locked |
+| LMB | Auto-attack the enemy under the cursor, the selected one, or the nearest. A swing roots you until it ends |
+| RMB | Second ability (hold, release to fire) |
+
+**Both**
+
+| Input | Action |
+| --- | --- |
+| Tab | Select the next enemy near you |
+| Mouse | Aim abilities (they fire at the cursor) |
+| Space | Basic attack for heroes without an auto-attack, while the camera is locked |
 | Y | Lock / unlock the camera. Locked follows your hero |
 | Cursor at a screen edge | Pan the camera (unlocked only) |
 | Space (hold) | Bring the camera back to your hero (unlocked only) |
-| RMB | Charged ability (hold, release to fire) |
 | Q | Special |
 | Left Shift | Mobility |
 | E | Core ability (needs a core infusion) |
@@ -71,7 +96,7 @@ win, we win".
 | I | Pack: a quick look at your infusions and what is installed; hover to read, B opens the suit |
 | R | Ready up (night / end screen) |
 | U | Upgrade the ship with banked scrap (night only: 30 to dig it out, 50 more to fortify it) |
-| Tab (hold) | Full scoreboard |
+| O (hold) | Full scoreboard |
 | Esc | Pause |
 | F3 | Fog of war on / off (for comparing) |
 
