@@ -21,6 +21,204 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: El Splash de Rana: he stays down; what he hits stays up
+- **Decision:** Landing the empty-handed splash now holds Presidente flat
+  for `SPLASH_RECOVER_MS` = 700 ms (he cannot move or act), and every
+  enemy in the 110 px splash circle is knocked airborne for the same
+  700 ms (a real knock-up, drawn in the air) instead of Stunned for
+  600 ms. Brutes and bosses keep the existing knock-up cut (x0.6, x0.25),
+  so they come down while he is still getting up. Damage, radius and
+  cooldown are unchanged; Grande Rana Bomba (holding a foe) is unchanged.
+  The clip grows from 14 to 24 frames: belly-flop, a still beat flat on
+  the floor, then a push-up, knees, crouch, standing by the window's end.
+- **Pillars:** Strategic Crunch serves: a real trade-off. Land on the
+  pack and they hang helpless while you rise; whiff, and anything you
+  missed gets 700 ms on you. Clarity serves: the knock-up now matches
+  the tooltip ("knocking up"), and lying flat shows he is open. Creative
+  Builds serves a little: airborne foes are set up for allies' follow-ups
+  (Nolan's Black-out Kick hits airborne targets).
+- **Why:** Asked for by the human, replacing the instant pop-up. Equal
+  durations make the read simple: his downtime is their downtime. 700 ms
+  is a first number (the old stun was 600); tune it in
+  src/CharacterKits.cpp with the clip (frames 11-23 at 18 fps). Not
+  checked in a match or in ArenaSim: the game did not build here (vcpkg
+  setup was blocked); the changed files compile on their own.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (PresidenteKit), `src/ArenaData.cpp`
+  (tooltip), `art/models/Presidente.anim.json`
+
+---
+
+## 2026-11-28: El Splash de Rana keyed by hand against reference poses
+- **Decision:** Presidente's empty-handed LSHIFT ("splash", 14 frames at
+  18 fps, landing 0.6 s in as the server expects) is now keyed as data
+  (art/models/Presidente.anim.json). A human posed four keys in the pose
+  editor against four reference models (jump squat f0, initial leap f3,
+  mid-air tuck f6, splash spread f10). In-betweens added: a deeper load
+  (f1), a push-off with the feet still planted (f2), rising into the tuck
+  on the jump's arc (f4-5), tipping forward (f7), unfolding to the spread
+  (f8-9), a flat belly-flop impact (f11), and a snap back up to a crouch
+  (f12-13) so he is ready to run when the game frees him. As he tips
+  forward the root slides back, so the flat body (not his feet) lands on
+  the target. His cell is wider and deeper below the feet (144x196 to
+  210x250) so the flat splash fits; his sheet is now 5460x5365 (under
+  the 8192 limit, over the ~4096 hero guideline).
+- **Pillars:** Clarity serves: a big readable wind-up (the squat), a
+  cannonball at the top, and the whole body landing on the spot the
+  telegraph circle marks. Strategic Crunch: neutral, timing unchanged.
+- **Why:** The human asked to key it from reference poses. The landing
+  pops him up in two frames rather than leaving him flat, because the
+  empty-handed splash has no recovery time on the server: lying down
+  while he can already move would misreport his state.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/presidente.py`,
+  `art/models/Presidente.anim.json`, `art/models/refs/`,
+  `docs/prototype/presidente_splash.gif`
+
+---
+
+## 2026-11-28: Mordryn (both forms) and Fagan get generated bodies
+- **Decision:** Mordryn's Guardian and Demon forms are two generated
+  models, each with its own actor and sheet (`Mordryn`, `MordrynDemon`),
+  swapped the way Jeff's legs and treads are; the demon is 2.3 tall
+  against his 1.95. Fagan is a generated model with his knife (right
+  hand) and lantern (left hip; raised in front at head height for his
+  relic moves) as separate props. Clips follow the Character Concepts
+  kits under the generic names (attack, secondary, special, mobility).
+  Both Mordryn models were remeshed on Meshy (10 credits, approved by a
+  human): their original download links had expired.
+- **Pillars:** Clarity serves: Mordryn's red demon leg foreshadows the
+  transformation and the demon's single wing makes it unmistakable;
+  Fagan's glowing lantern marks his relic. Creative Builds: neutral.
+- **Why:** Lane B: every hero on a generated model. Fagan's lantern is
+  raised in front, not overhead, because a full overhead raise dragged
+  his duster's upper panel with the shoulder. Neither hero is in the
+  arena yet, and Fagan has two of his three relics without models; only
+  previews were checked. The demon's wing and Mordryn's cape pulled the
+  automatic centring off their bodies; both actors carry CENTRE_X.
+  Also: the `floors` skinning rule now gives the wrist twice the
+  radius, because a thumb tip counted as cloth stretched a strip from
+  hand to hip; Lilith, Zephyr and Presidente were rebaked with it.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/{mordryn,mordryn_demon,fagan}.py`,
+  `tools/sprite_forge/skin.py`, `art/models/`, issue FWFsoft/gambit#99
+
+---
+
+## 2026-11-28: Namora, Volgore and Zephyr get generated bodies; Presidente and Suds swap theirs
+- **Decision:** Namora, Volgore and Zephyr are generated models on
+  human-placed fits with new actors shaped after their kits (generic
+  clip names). Presidente and Suds keep every clip they had (the game
+  asks them for their own names) and swap the code-built body for their
+  generated models. Props on their own joints: Zephyr's speaker pack and
+  Suds' cooler (at his hip, as in his old design); Suds' can is still
+  built in code, because the model's hands are empty. Namora's tail is a
+  separate model straightened in code and bound to an eight-joint chain
+  off her hips: it trails along the floor, sways in the run and sweeps a
+  full circle in Rebuke the Infirm. Heights: Namora 1.85, Volgore 2.2,
+  Zephyr 1.95, Presidente 2.2, Suds 2.0.
+- **Pillars:** Clarity serves: each keeps one signature piece (Namora's
+  tail, Volgore's width, Zephyr's pack, Presidente's cape and fists at the
+  belt, Suds' raised can and cooler). The tail's sweep shows the area
+  Rebuke the Infirm hits. Creative Builds: neutral, no kit changed.
+- **Why:** Lane B: every hero on a generated model. Presidente's old idle
+  folded the forearms to the hips by rolling the elbows; on the skinned
+  arm a roll swings the other way, so his idle now bends the elbows and
+  his other elbow rolls were flipped and scaled (0.8). His fists now sit
+  at his belt, not on his hips; a human should check his grapple clips in
+  a match, since only previews were checked. The cape, robe and coat hems
+  that hang beside hands (Presidente, Zephyr) use the `floors` skinning
+  rule. Volgore and Zephyr, both in the arena, get their new art by name.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/{namora,volgore,zephyr,presidente,suds,_tail}.py`,
+  `art/models/`, `docs/design/ART_DIRECTION.md`, issue FWFsoft/gambit#99
+
+---
+
+## 2026-11-27: Mina, MILES, Stitches, Eliana, Lilith and Valthor get generated bodies
+- **Decision:** Five heroes are now generated models (made on Meshy by a
+  human, fitted by a human in the joint editor) with forge actors and
+  baked sheets. Their props are separate models on their own joints:
+  Mina's big bomb on her back (it comes off for the Long Shot) and small
+  ball (at her foot for the pass, under her arm for Handball), MILES's
+  keyboard held at his belly, Stitches' bag across his back, Lilith's
+  fruit (a crimson orb) in her right hand, raised for Forbidden Fruit.
+  Heights: Mina 1.8, MILES 1.85, Stitches 2.05, Eliana 1.9, Lilith 1.95,
+  Valthor 2.0. Valthor has no movement ability; his "mobility" clip is
+  Judgment of the Sovereign (a fist raised and brought down). Clips are
+  idle, run, hit, death and one per ability under the generic names the
+  game asks for (attack, secondary, special, mobility), each shaped after
+  the kit in the Character Concepts doc. Mina is the only one of the five
+  in the arena; the game picks her new sheet up by name.
+- **Pillars:** Clarity serves: each has one signature piece that breaks
+  the outline (Mina's bomb, MILES's keyboard, Stitches' bag, Eliana's
+  hair, Lilith's hat brim), and ability clips show the ability (the Long
+  Shot's bomb set down and kicked, MILES plunging forward into a target).
+  Creative Builds: neutral; no kit changed.
+- **Why:** Lane B of the plan: every hero on a generated model. Choices a
+  human should check: MILES holding the keyboard at his belly all the
+  time (it makes his outline, but no doc says how he carries it); Mina's
+  Long Shot has no held charge pose (the game plays generic clips on
+  release); Lilith's apple is not attached yet (her Forbidden Fruit raise
+  is empty-handed until it lands). Eliana's and Lilith's long coats are
+  on the body, so the tails follow the legs instead of swinging (the
+  model README prefers loose cloth off the body); regenerating without
+  them would cost credits. Lilith's hem hung beside her hands and tore
+  with them; a new skinning option (`floors` in skin.prepare) gives the
+  hem to her hips instead. These are first-pass motions, verified in
+  previews only, not in a match.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/{mina,miles,stitches,eliana,lilith,_hero}.py`,
+  `art/models/`, `docs/design/ART_DIRECTION.md` (Shape briefs), issue
+  FWFsoft/gambit#99
+
+---
+
+## 2026-11-27: Five Venoxarid role enemies get their bodies and motion
+- **Decision:** The Diver, Warden, Prisoner, Behemoth and Channeler are
+  generated models (made on Meshy by a human, fetched and shrunk for free),
+  fitted by a human in the joint editor and animated in the sprite forge.
+  Baked sheets: `assets/sprites/actors/Venoxarid<Role>.png`. Sizes: Diver
+  1.85, Warden 2.6, Prisoner 1.4, Channeler 1.85, Behemoth 4.2 (a hero is
+  1.95). Clips follow the brief's poses: Diver idle/run/attack (wind-up,
+  spread leap, land)/maul/caught; Warden run (dragging)/attack
+  (yank)/exposed; Prisoner idle (cower)/run (dragged)/freed/flee and no
+  attack; Behemoth run (lumber)/attack (two-fist smash)/blocked/braced;
+  Channeler run/plant/channel/interrupted/rally. All have idle, hit and
+  death. The model file named `alien_assassin` on Meshy is the Diver.
+- **Pillars:** Clarity serves: each role reads by pose and body plan (the
+  Diver's spread leap, the Warden's clamped fist, the Prisoner folding
+  inward so nobody wastes hits on it, the Behemoth's raised fists as the
+  smash telegraph, the Channeler's V of arms). Attack wind-ups are the
+  first 45% of `attack`, as for the thugs, so the client can hold them
+  for the server telegraph. Comradery serves: one body per role archetype
+  so each archetype gets its moment.
+- **Why:** Two models differ from the brief and a human kept both
+  (2026-11-27): the Channeler is a robed priest with a halo, not a hype
+  man with a megaphone (it still reads "caster"; no prop to drop when
+  interrupted, so the interrupt reads from the stagger and code's
+  INTERRUPTED alone); the Behemoth is an upright gorilla, not a low
+  knuckle-walker (its arms still swing near the ground). The human asked
+  for the Behemoth "way bigger" than a hero: 4.2 makes it about 2.15x a
+  hero's height and roughly 3x the width, past the brief's 2.7x width.
+  That works against Clarity in a crowd (the brief's open question 6:
+  it can hide the crew); the per-player outline is more urgent now. It is
+  drawn at PIXEL_SCALE 2 to fit the sheet under 8192 px and to keep a
+  hero's pixel density. silhouette.py first flagged the Channeler's plain
+  upright idle against the Grunt (0.83), Kade and Jeff; its idle is now a
+  preacher's wide A of arms, claws spread, and none of those pairs is
+  flagged. Two shape-only flags remain and were accepted: Prisoner/Jeff
+  and Behemoth/Isaac, whose real-size overlap is 0.42 and 0.18 (size
+  tells them apart). No game code uses these sheets yet: the roles'
+  behaviour is separate work, and the clip names here are what it should
+  ask for.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_{diver,warden,prisoner,behemoth,channeler}.py`,
+  `art/models/Venoxarid*.{glb,fit.json}`, `docs/design/ART_DIRECTION.md`
+  (Enemies), issue FWFsoft/gambit#98
+
+---
+
 ## 2026-11-25: Field stations: the suit opens at a wild camp for 8 scrap
 - **Decision:** At night, a player camped away from the ship can spend 8
   carried scrap to set up a **field station** at their camp. Until dawn,

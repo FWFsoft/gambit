@@ -297,9 +297,71 @@ side.
 
 ![The forge cast](../prototype/silhouettes_cast.png)
 
+**Mina: the bombs.** A street footballer in tactical kit: bandaged and
+armoured legs, grenade canisters on her shoulders, a high ponytail. The
+oversized soccer bomb on her back is the signature piece and rounds off
+her outline from every side. She waits like a player for the pass, hands
+on hips, right foot out. Her small ball appears at her instep for the
+pass and under her arm for Handball; the big one comes off her back for
+the Long Shot.
+
+**MILES: the keyboard.** A hooded hacker in an oversized cream parka and
+respirator. He holds his keyboard in front of his belly like a tray and is
+always typing: a flat slab at the waist nobody else has. Head down,
+shoulders hunched over the keys.
+
+**Stitches: the bag.** A hulking, grinning medic in a ragged,
+blood-spattered white coat. The duffle bag slung across his back widens
+his shoulders from behind and the side; huge bare hands hang open in
+front. Wide, loose stance.
+
+**Eliana: the hair.** A gothic witch in violet: a great mass of curly
+purple hair tops her outline and a long ragged coat flares from the hips.
+Hip cocked, one hand on it, the other raised at her chest mid-hex.
+
+**Lilith: the hat.** A crimson witch-hunter: the wide black hat brim is
+her top edge, puffed red sleeves square the shoulders, a flared red coat
+widens her to the ankles. Poised and still, hand on hip.
+
+**Valthor: the greatcoat.** A white-haired commander in a long,
+high-collared royal blue greatcoat with gold buttons, a glowing visor and
+armoured gauntlets. Chest out, chin up, the left elbow jutting out with
+the fist at his belt: a one-sided outline, the right gauntlet clenched.
+
+**Namora: the tail.** A dragon monk: gold horned crown, long dark hair,
+red wraps and sash, baggy white trousers, clawed green dragon feet. Her
+green-scaled tail with its ridge of spines and arrow fin drops from the
+small of her back to the floor and trails behind her: a long curve no
+one else has from any side. It is its own model on a chain of eight
+joints (`actors/_tail.py` straightens the curled model), so it sways in
+the run and sweeps a full circle in Rebuke the Infirm. Low monk's stance,
+palm forward, fist chambered.
+
+**Volgore: the triangle of muscle.** The widest human in the cast: blue
+war paint over orange skin, a short mohawk, camo cargo pants and boots.
+Hunched forward, arms hanging wide, mouth open in a roar.
+
+**Zephyr: the speaker pack.** A white-haired wind monk in goggles, a
+high-collared navy vest, turbine gauntlets and a long ragged violet robe.
+The pack of six orange turbine speakers on his back is a square block
+behind him from the side and the back. Weight forward, one gauntlet
+raised.
+
+**Mordryn: the red leg.** A masked shadow-fighter in a long dark red
+scarf and a torn black cape, a mechanical pauldron and teal bracers. His
+left leg is already the demon's: swollen, raw red and clawed below the
+knee, so the transformation is waiting in his silhouette. In Demon form
+(a separate sheet) he becomes a hunched, many-eyed brute with molten
+claws and a single burning bat wing off one shoulder: lopsided from
+every side, and about a head and a half taller (2.3 against 1.95).
+
+**Fagan: the lantern.** A grinning relic hunter in goggles, a blue scarf
+and a long tan duster. The caged hourglass lantern (the Time Crystal
+relic) glows at his left hip, and his knife is always in his right hand.
+He leans back on his heels like he is about to sell you something.
+
 **For the rest of the cast**, start from their concept art; most of it
-already has strong outline hooks:
-- Zephyr: a ragged, flowing cloak.
+already has strong outline hooks.
 
 ## Enemies
 
@@ -332,6 +394,37 @@ genus colours of acid green skin and purple cloth.
 They differ from heroes by colour first (no hero is acid green on purple)
 and from each other by size and the tank. The crowd problem below is worse
 with hero-sized enemies and is still open.
+
+**The Venoxarid roles** (2026-11-27; briefs in the "New Enemy Models:
+Brief" doc, roles in `specs/enemy-roles.md`). Five more generated models,
+one per role, each told apart by body plan and pose, not just size:
+
+- **Diver: the pouncer.** 0.9x a hero but all limbs: skinny, long arms and
+  clawed toes, hood up with the crest through it. Always crouched low,
+  never upright like the grunt. Its leap, every limb spread and claws
+  forward, is the most recognisable shape in the roster: it is seen
+  mostly in the air.
+- **Warden: the jailer.** A head taller than a hero, broad and upright.
+  Riveted armoured coat to mid-thigh and a ring of big brass keys on the
+  belt; walks tall, one fist clamped at the hip on the chains (code
+  draws the chains). When its prisoners are gone it hunches with its
+  guard down.
+- **Prisoner: not an enemy.** 0.7x a hero, withered and pale, collar and
+  shackles, a torn smock. Every pose folds inward (cowering, dragged by
+  the neck); it never squares up. Freed, it stands up straight for the
+  first time and runs.
+- **Behemoth: the ship-breaker.** The biggest thing in a fight: about
+  twice a hero's height and three times as wide (HEIGHT 4.2, drawn at
+  PIXEL_SCALE 2 so it has a hero's pixel density). A spiked, harnessed
+  gorilla with pillar arms and the head carried low and forward like a
+  ram. Upright, not the knuckle-walker the brief asked for: the model
+  was kept, and the low arm swing carries that read.
+- **Channeler: the priest.** Hero-sized, robed, standing tall behind the
+  pack. The spiked iron halo behind its head is the signature piece and
+  tops its outline from every side; the glowing canisters on its back
+  carry the genus glow. Channelling, its arms open in a wide V either
+  side of the halo. (The brief's hype man with a megaphone was dropped
+  for this model.)
 
 ## Beyond silhouettes: finding yourself in a crowd
 
