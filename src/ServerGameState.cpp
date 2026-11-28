@@ -622,7 +622,8 @@ void ServerGameState::handleEnemyDeaths() {
       abilitySystem->onEnemyDied(*enemy, death.killerId);
       // A camp guard counts for the place it guards, wherever it fell,
       // even after it was provoked into chasing someone out of the camp.
-      if (objectiveSystem) {
+      // Civilians are not camp guards: they never count toward clearing one.
+      if (objectiveSystem && !Arena::isCivilian(enemy->type)) {
         objectiveSystem->onEnemyDeath(
             enemy->fromCamp ? enemy->homeX : enemy->x,
             enemy->fromCamp ? enemy->homeY : enemy->y, death.killerId);
