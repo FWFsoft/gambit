@@ -60,6 +60,7 @@ MAPS = REPO / "assets" / "maps"
 
 TILE = 64
 HALF_W, QUARTER_H = 32.0, 16.0
+CIVILIANS = 14              # street crossings in the city with a civilian (some get two)
 
 # Real-world scale. Must match Config::World (include/config/WorldScale.h):
 # a hero is ~100 world px and ~1.8 m tall, so a metre is 55 world px, and a
@@ -841,6 +842,27 @@ def build(seed: int, size: int, site_index: int):
                                                       "tall": round(tall),
                                                       "variant": rng.randrange(4)}))
 
+    # Civilians: Venoxarid going about their day (a grandma with her
+    # shopping, a kid, a businessman) who run from the crew instead of
+    # fighting. They stand at street crossings that no building covers.
+    # Their own RNG, so adding them leaves the rest of the planet as it was.
+    civilians = []
+    crng = random.Random(9071)
+    crossings = []
+    for by in range(0, size, pitch):
+        for bx in range(0, size, pitch):
+            tx, ty = bx + street // 2, by + street // 2
+            if 0 <= tx < size and 0 <= ty < size and city[ty, tx] and not blocked[ty, tx]:
+                crossings.append((tx, ty))
+    crng.shuffle(crossings)
+    kinds = ["venoxarid_grandma", "venoxarid_kid", "venoxarid_businessman"]
+    for n, (tx, ty) in enumerate(crossings[:CIVILIANS]):
+        for k in range(1 + (crng.random() < 0.35)):   # sometimes a pair
+            jx, jy = crng.uniform(-1.5, 1.5), crng.uniform(-1.5, 1.5)
+            wx_ = (tx + jx - (ty + jy)) * HALF_W
+            wy_ = (tx + jx + ty + jy) * QUARTER_H - QUARTER_H - g.cy
+            civilians.append((kinds[(n + k) % 3] if k else crng.choice(kinds), wx_, wy_))
+
     # The skyline: the real city, out past the shore. Drawn, never reached.
     if city.any():
         placed = 0
@@ -1054,7 +1076,8 @@ def build(seed: int, size: int, site_index: int):
                  blocked=blocked, material=material, city=city, lakes=lakes,
                  river=river, trench=trench, peaks=peaks, ridge=ridge,
                  near_water=near_water | marsh | tidepool, props=props,
-                 city_id=city_id, city_blocks=city_blocks, slope=slope,
+                 city_id=city_id, city_blocks=city_blocks, civilians=civilians,
+                 slope=slope,
                  crash=crash_dirs[site_index], ship=(ship_x, ship_y), sites=sites,
                  site_xy=site_xy, crash_dirs=crash_dirs,
                  site_index=site_index, sea_dist=sea_dist, marsh=marsh,
@@ -1829,6 +1852,12 @@ def write_tmx(w, path, seed, size_arg):
         names = ",".join(f"{BIOMES[b][0]}:{mix[b]:.2f}" for b in BIOMES if mix[b] >= 0.05)
         add("CrashSites", point_object(next_id, f"Site_{i}", x, y, cy, [
             ("biomes", "string", names)]))
+        next_id += 1
+
+    # Civilians last, so the ids of everything above stay as they were.
+    for i, (kind, x, y) in enumerate(w["civilians"]):
+        add("EnemySpawns", point_object(next_id, f"Civilian_{i + 1}", x, y, cy, [
+            ("enemy_type", "string", kind)]))
         next_id += 1
 
     order = ["Ship", "PlayerSpawns", "Objectives", "EnemySpawns", "Collision", "Terrain",

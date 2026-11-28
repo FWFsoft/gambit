@@ -144,6 +144,10 @@ class EnemySystem {
   Target pickTarget(const Enemy& enemy,
                     const std::unordered_map<uint32_t, Player>& players,
                     bool confused) const;
+  // City civilians: flee players, never attack.
+  void updateCivilian(Enemy& enemy,
+                      const std::unordered_map<uint32_t, Player>& players,
+                      bool canMove, float speedMultiplier, float dt);
   void beginAttack(Enemy& enemy, const Target& target);
   void resolveAttack(Enemy& enemy,
                      std::unordered_map<uint32_t, Player>& players,

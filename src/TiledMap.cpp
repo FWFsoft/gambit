@@ -284,6 +284,12 @@ void TiledMap::extractEnemySpawns() {
           type = EnemyType::VenoxaridGrunt;
         } else if (enemyTypeStr == "skeleton") {
           type = EnemyType::VenoxaridGrunt;
+        } else if (enemyTypeStr == "venoxarid_grandma") {
+          type = EnemyType::VenoxaridGrandma;
+        } else if (enemyTypeStr == "venoxarid_kid") {
+          type = EnemyType::VenoxaridKid;
+        } else if (enemyTypeStr == "venoxarid_businessman") {
+          type = EnemyType::VenoxaridBusinessman;
         } else {
           Logger::info("Unknown enemy_type: " + enemyTypeStr + ", skipping");
           continue;

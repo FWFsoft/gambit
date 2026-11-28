@@ -77,7 +77,12 @@ enum class EnemyKind : uint8_t {
   Pyroclast = 10,
   Lavaforge = 11,
   Boss = 12,
-  Count = 13
+  // City civilians: never attack, flee from players, drop loot as normal
+  // (docs/design/DECISIONS.md, 2026-11-28).
+  VenoxaridGrandma = 13,
+  VenoxaridKid = 14,
+  VenoxaridBusinessman = 15,
+  Count = 16
 };
 
 struct EnemyKindDef {
@@ -99,6 +104,8 @@ const EnemyKindDef& enemyDef(EnemyKind kind);
 // The kind a genus fields for a tier. A simplified genus fields its grunt
 // for every tier.
 EnemyKind enemyKindFor(Genus genus, EnemyTier tier);
+// A civilian never attacks; it runs from players.
+bool isCivilian(EnemyKind kind);
 // True for a genus on the simplified roster (a grunt and its elite).
 bool hasThugRoster(Genus genus);
 

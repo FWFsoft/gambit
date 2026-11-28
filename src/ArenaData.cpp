@@ -73,6 +73,15 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
 
     {"The Matriarch", Genus::None, EnemyTier::Boss, 4200, 92, 62, 55, 130, 1100,
      2300, 500, 2.0f},
+
+    // City civilians. No damage and no reach: they cannot attack. Frail,
+    // and worth little score, so they are never the efficient kill.
+    {"Venoxarid Grandma", Genus::Venoxarid, EnemyTier::Swarmer, 30, 95, 14, 0,
+     0, 0, 0, 5, 1.0f},
+    {"Venoxarid Kid", Genus::Venoxarid, EnemyTier::Swarmer, 20, 190, 11, 0, 0,
+     0, 0, 5, 1.0f},
+    {"Venoxarid Businessman", Genus::Venoxarid, EnemyTier::Swarmer, 40, 150,
+     15, 0, 0, 0, 0, 5, 1.0f},
 };
 
 const EnemyKindDef& enemyDef(EnemyKind kind) {
@@ -86,6 +95,12 @@ EnemyKind enemyKindFor(Genus genus, EnemyTier tier) {
   if (genus == Genus::Venoxarid) return EnemyKind::VenoxaridGrunt;
   int index = (static_cast<int>(genus) - 1) * 3 + static_cast<int>(tier);
   return static_cast<EnemyKind>(index);
+}
+
+bool isCivilian(EnemyKind kind) {
+  return kind == EnemyKind::VenoxaridGrandma ||
+         kind == EnemyKind::VenoxaridKid ||
+         kind == EnemyKind::VenoxaridBusinessman;
 }
 
 bool hasThugRoster(Genus genus) { return genus == Genus::Venoxarid; }
@@ -106,7 +121,18 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
   if (kind == EnemyKind::VenoxaridGrunt) {
     return elite ? "VenoxaridElite" : "VenoxaridGrunt";
   }
-  return enemyDef(kind).name;
+  switch (kind) {
+    case EnemyKind::Boss:
+      return "VenoxaridOverlord";
+    case EnemyKind::VenoxaridGrandma:
+      return "VenoxaridGrandma";
+    case EnemyKind::VenoxaridKid:
+      return "VenoxaridKid";
+    case EnemyKind::VenoxaridBusinessman:
+      return "VenoxaridBusinessman";
+    default:
+      return enemyDef(kind).name;
+  }
 }
 
 const char* archetypeName(Archetype a) {

@@ -891,8 +891,9 @@ void drawNaniteCloud(ImDrawList* dl, ImVec2 at, float t, int count,
 
 const ArenaView::EnemySprite* ArenaView::enemySprite(Arena::EnemyKind kind) {
   loadManifest();
-  // The boss borrows the largest Cerebrian body until it has its own art.
-  // (Kinds drawn by a forge actor have no cut-out here and return nullptr.)
+  // The boss falls back on the largest Cerebrian body if its forge sheet
+  // (VenoxaridOverlord) is missing. (Kinds drawn by a forge actor have no
+  // cut-out here and return nullptr.)
   const char* name = kind == Arena::EnemyKind::Boss
                          ? "Synaptogon"
                          : Arena::enemyDef(kind).name;
@@ -2744,18 +2745,23 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool stunned = (view.state.flags & EnemyFlags::Stunned) != 0;
   bool confused = (view.state.flags & EnemyFlags::Confused) != 0;
   bool boss = kind == Arena::EnemyKind::Boss;
-  // An elite with its own sheet is already drawn at elite size.
+  const ActorSheet* actor = actorFor(Arena::enemyActorName(kind, elite));
+  // An elite with its own sheet is already drawn at elite size, and a forge
+  // sheet is baked at its in-game size (drawScale is for cut-outs).
   bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
-  float scale = def.drawScale * (elite && !ownEliteArt ? 1.22f : 1.0f);
+  float baseScale = actor ? 1.0f : def.drawScale;
+  float scale = baseScale * (elite && !ownEliteArt ? 1.22f : 1.0f);
   // How much wider the body is on the ground than the kind's radius.
   float girth = (ownEliteArt ? Arena::eliteTuning(kind).size : 1.0f) * scale /
-                def.drawScale;
+                baseScale;
   float speed = std::sqrt(view.state.vx * view.state.vx +
                           view.state.vy * view.state.vy);
 
   float scaleX = scale, scaleY = scale, rotation = 0.0f;
   float offsetX = 0.0f, offsetY = 0.0f;
-  ImU32 tint = boss ? IM_COL32(200, 130, 255, 255) : IM_COL32(255, 255, 255, 255);
+  // The purple tint only marks the borrowed fallback body.
+  ImU32 tint = boss && !actor ? IM_COL32(200, 130, 255, 255)
+                              : IM_COL32(255, 255, 255, 255);
   int row = 0, frame = 0;
 
   if (sprite) {
@@ -2818,8 +2824,6 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   }
 
   ImVec2 at(feet.x + offsetX, feet.y + offsetY);
-  const ActorSheet* actor =
-      boss ? nullptr : actorFor(Arena::enemyActorName(kind, elite));
   // Grappled: in El Presidente's hands. Pinned to the carry socket his
   // animation exports, so the foe rises with his leaps, whirls with the
   // Látigo and is driven down by the powerbomb.
@@ -3603,13 +3607,11 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     }
     bool elite = (view.state.flags & EnemyFlags::Elite) != 0;
     const ActorSheet* enemyActor =
-        kind == Arena::EnemyKind::Boss
-            ? nullptr
-            : actorFor(Arena::enemyActorName(kind, elite));
+        actorFor(Arena::enemyActorName(kind, elite));
     bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
     float spriteHeight = enemyActor ? enemyActor->pivotY * enemyActor->scale * 0.72f
                                     : (sprite ? sprite->cellH : 40);
-    float height = spriteHeight * def.drawScale *
+    float height = spriteHeight * (enemyActor ? 1.0f : def.drawScale) *
                    (elite && !ownEliteArt ? 1.22f : 1.0f) * camera->zoom;
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;

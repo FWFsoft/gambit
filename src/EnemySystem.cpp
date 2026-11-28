@@ -20,6 +20,10 @@ constexpr float DEAD_LINGER_MS = 1200.0f;  // corpse stays for the death anim
 constexpr float ENEMY_TERRAIN_RADIUS = 16.0f;  // body size against terrain
 constexpr float AGGRO_RANGE = 620.0f;
 constexpr float CAMP_AGGRO_RANGE = 300.0f;
+// Civilians run from players inside this range, farther once hurt.
+constexpr float CIVILIAN_FEAR_RANGE = 280.0f;
+constexpr float CIVILIAN_PANIC_RANGE = 520.0f;
+constexpr float CIVILIAN_HOME_SLACK = 40.0f;  // close enough to home
 constexpr float SHIP_REACH = 60.0f;  // from the centre (a map with no hull)
 constexpr float HULL_REACH = 24.0f;  // from the face of the hull
 constexpr float PI = 3.14159265f;
@@ -354,6 +358,12 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     return;
   }
 
+  if (Arena::isCivilian(enemy.type)) {
+    updateCivilian(enemy, players, mods.canMove, mods.movementSpeedMultiplier,
+                   dt);
+    return;
+  }
+
   Target target = pickTarget(enemy, players, confused);
   if (!target.valid) {
     enemy.state = EnemyState::Idle;
@@ -425,6 +435,69 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (combat) {
     combat->clampToWorld(enemy.x, enemy.y);
     // Terrain is solid for them too: they slide off its faces.
+    if (const CollisionSystem* solid = combat->collisionSystem()) {
+      solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
+    }
+  }
+}
+
+// City civilians never attack. They run from any player who comes close
+// (farther once they have been hurt) and drift home when the street is
+// quiet again.
+void EnemySystem::updateCivilian(
+    Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    bool canMove, float speedMultiplier, float dt) {
+  assert(Arena::isCivilian(enemy.type));
+  enemy.state = EnemyState::Idle;
+  enemy.targetPlayerId = 0;
+  float fear = enemy.lastHitBy != 0 ? CIVILIAN_PANIC_RANGE
+                                    : CIVILIAN_FEAR_RANGE;
+  float awayX = 0.0f, awayY = 0.0f;
+  for (const auto& [id, player] : players) {
+    if (player.isDead()) continue;
+    float dx = enemy.x - player.x;
+    float dy = enemy.y - player.y;
+    float d = std::sqrt(dx * dx + dy * dy);
+    if (d >= fear) continue;
+    // Closer players push harder; a player standing on it still counts.
+    float push = (fear - d) / fear;
+    if (d > 0.001f) {
+      awayX += dx / d * push;
+      awayY += dy / d * push;
+    } else {
+      awayX += push;
+    }
+  }
+  float moveX = 0.0f, moveY = 0.0f, speed = 0.0f;
+  float pushLength = std::sqrt(awayX * awayX + awayY * awayY);
+  if (pushLength > 0.001f) {
+    enemy.state = EnemyState::Chase;  // the client plays the run clip
+    moveX = awayX / pushLength;
+    moveY = awayY / pushLength;
+    speed = enemy.speed;
+  } else {
+    float hx = enemy.homeX - enemy.x;
+    float hy = enemy.homeY - enemy.y;
+    float home = std::sqrt(hx * hx + hy * hy);
+    if (home > CIVILIAN_HOME_SLACK) {
+      moveX = hx / home;
+      moveY = hy / home;
+      speed = enemy.speed * 0.4f;
+    }
+  }
+  if (speed <= 0.0f || !canMove) {
+    enemy.vx = 0.0f;
+    enemy.vy = 0.0f;
+  } else {
+    speed *= speedMultiplier;
+    enemy.vx = moveX * speed;
+    enemy.vy = moveY * speed;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+  }
+  separate(enemy);
+  if (combat) {
+    combat->clampToWorld(enemy.x, enemy.y);
     if (const CollisionSystem* solid = combat->collisionSystem()) {
       solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
     }

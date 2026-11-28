@@ -21,6 +21,80 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Venoxarid civilians flee in the city; the boss gets the Overlord body
+- **Decision:** Three new enemy kinds, the city's civilians: Venoxarid
+  Grandma (30 hp, 95 speed, two grocery bags), Kid (20 hp, 190 speed,
+  lollipop) and Businessman (40 hp, 150 speed, phone and briefcase). They
+  never attack (0 damage, 0 reach). Any living player within 280 px makes
+  them run directly away (520 px once hurt); with the street quiet they
+  walk home at 40% speed. They are Venoxarid swarmers, so loot is the
+  thug rule unchanged: 0.16 infusion chance, counted toward the round's
+  pity drop. 5 score each. Their kills do not count toward clearing a camp
+  or salvage objective. The map generator puts them at 14 seeded street
+  crossings in the city, a third of them in pairs (18 in all). The final
+  boss (still named The Matriarch) now draws with the user's generated
+  VenoxaridOverlord model, 4.8 tall (about 2.5x a hero, above the
+  Behemoth's 4.2), baked at full size with 2x pixels instead of drawn at
+  the kind's 2.0 drawScale (forge sheets now ignore drawScale; only the
+  boss had one). Its purple tint stays only on the fallback Synaptogon
+  cut-out used while that sheet is missing. One "attack" clip (rear up,
+  claws high, drive down) telegraphs all four boss moves, because the
+  client is not told which move is coming.
+- **Pillars:** Clarity: a civilian has no telegraph, no attack and holds
+  props instead of weapons, so it reads as harmless at a glance; the
+  fleeing crowd is a readable sign of where players are. Creative Builds &
+  Dynamic Play: a few panicking bystanders make the city streets feel
+  different from the wild camps. **Trade-off with Strategic Crunch:**
+  with the same 0.16 chance as a grunt and a third to a half of the
+  health, a civilian is a cheaper infusion per hit than a grunt. Chasing
+  one down (the Kid outruns most heroes) is the cost that keeps that from
+  becoming a farm; if playtests show players farming the city, lower
+  their chance rather than drop the loot. Also flagged: they stand in the
+  same faint Venoxarid ground pool as hostile enemies.
+- **Why:** The user asked for it: a tongue-in-cheek hint that the
+  players, landing and attacking everything, may not be on the right
+  side. Fleeing (not cowering in place) was chosen so they are not free
+  kills and so the reveal is something you see happen as you walk in.
+- **Status:** Built, needs review. The civilian sprites wait on
+  human-placed fits; until then they draw as plain circles.
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`,
+  `src/EnemySystem.cpp` (`updateCivilian`), `src/TiledMap.cpp`,
+  `src/ServerGameState.cpp`, `src/ArenaView.cpp`,
+  `tools/maps/generate_planet.py`, `assets/maps/planet.tmx`
+
+## 2026-11-28: Juggernaut, hex totem and Magnarok Burner bodies; the Bruiser is the Elite
+- **Decision:** The Bruiser role uses the existing Venoxarid Elite (the
+  brief's open question 2). New generated models, fitted by a human:
+  the Venoxarid Juggernaut (3.3 tall) and its breached form (chest slab
+  gone, veins bare) as two sheets the game swaps between; the hex totem
+  as a static prop; the Magnarok Burner (1.6 tall, squat) and its
+  quenched form, the same mesh in cold stone, sharing one fit. Clips:
+  Juggernaut idle/march/overhead swing; breached adds stagger and a
+  looped regenerate; Burner idle (heat sway)/trudge/swipe/ignite;
+  quenched quench (steam flinch into a crouch)/idle (stiff crouch)/stiff
+  shuffle. Named MagnarokBurner, as in the brief (the human called it a
+  Magnarok Bruiser).
+- **Also decided by the human (design, not built):** the Venoxarid Warden
+  can drag a captured Magnarok Burner as a prisoner. It starts chained and
+  quenched; freed, it ignites and gains Burning, and starts with high
+  threat on the nearby Venoxarid, fighting them until they are dead, then
+  the players; a taunt or pulled threat turns it on the players sooner.
+  Noted on FWFsoft/gambit#108 with what it needs: a threat system and
+  taunt, enemy-vs-enemy targeting, and a prisoner kind on the Warden.
+- **Pillars:** Clarity serves: the breached and quenched states are
+  separate sheets, so the damage window and the vulnerable state read at
+  a glance. Comradery and Creative Builds serve (the prisoner idea):
+  freeing a Burner turns a hazard into a temporary ally the crew chooses
+  when to fight.
+- **Why:** The Elite already is a 1.5x enforcer, and one model fewer keeps
+  the roster readable. The Burner keeps its brief name so "Bruiser" stays
+  the Elite's role.
+- **Status:** Built, needs review (art); Proposed (the prisoner design)
+- **Where:** `tools/sprite_forge/actors/{venoxarid_juggernaut,venoxarid_juggernaut_breached,venoxarid_hex_totem,magnarok_burner,magnarok_burner_quenched}.py`,
+  `art/models/`, issues FWFsoft/gambit#87, #108
+
+---
+
 ## 2026-11-28: El Splash de Rana: he stays down; what he hits stays up
 - **Decision:** Landing the empty-handed splash now holds Presidente flat
   for `SPLASH_RECOVER_MS` = 700 ms (he cannot move or act), and every

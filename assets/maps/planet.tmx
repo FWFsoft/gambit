@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="800" height="800" tilewidth="64" tileheight="64" infinite="0" nextlayerid="14" nextobjectid="5396">
+<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="800" height="800" tilewidth="64" tileheight="64" infinite="0" nextlayerid="14" nextobjectid="5414">
   <properties>
     <property name="generator" value="tools/maps/generate_planet.py --seed 3 --size 800 --site 0" />
     <property name="zone_scale" type="float" value="1.75" />
@@ -2931,6 +2931,114 @@ eNrt3c1y29YShVG+/4PYQmS9Y0apxEnZAQGcPv2zdtU3zaXoSa8LUXy9zMzMzMzMzMzMzMzMzMzMzMzM
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
         <property name="sites" type="string" value="0,1,2,3" />
         <property name="elite" type="bool" value="true" />
+      </properties>
+    </object>
+    <object id="5396" name="Civilian_1" x="6518.3" y="9974.4">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_kid" />
+      </properties>
+    </object>
+    <object id="5397" name="Civilian_2" x="11942.6" y="9456.2">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_kid" />
+      </properties>
+    </object>
+    <object id="5398" name="Civilian_3" x="7586.2" y="9418.8">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_businessman" />
+      </properties>
+    </object>
+    <object id="5399" name="Civilian_4" x="10925.4" y="11052.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grandma" />
+      </properties>
+    </object>
+    <object id="5400" name="Civilian_5" x="6517.8" y="11092.7">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grandma" />
+      </properties>
+    </object>
+    <object id="5401" name="Civilian_6" x="6522.9" y="11053.4">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_businessman" />
+      </properties>
+    </object>
+    <object id="5402" name="Civilian_7" x="8704.4" y="11013.6">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_kid" />
+      </properties>
+    </object>
+    <object id="5403" name="Civilian_8" x="8647.9" y="11073.8">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grandma" />
+      </properties>
+    </object>
+    <object id="5404" name="Civilian_9" x="9865.0" y="8342.8">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_businessman" />
+      </properties>
+    </object>
+    <object id="5405" name="Civilian_10" x="9792.9" y="10498.7">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_kid" />
+      </properties>
+    </object>
+    <object id="5406" name="Civilian_11" x="6567.9" y="8857.6">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grandma" />
+      </properties>
+    </object>
+    <object id="5407" name="Civilian_12" x="6526.2" y="8881.2">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grandma" />
+      </properties>
+    </object>
+    <object id="5408" name="Civilian_13" x="7634.4" y="7276.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grandma" />
+      </properties>
+    </object>
+    <object id="5409" name="Civilian_14" x="7672.7" y="7237.4">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_kid" />
+      </properties>
+    </object>
+    <object id="5410" name="Civilian_15" x="12058.5" y="8334.3">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grandma" />
+      </properties>
+    </object>
+    <object id="5411" name="Civilian_16" x="9802.6" y="11565.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_businessman" />
+      </properties>
+    </object>
+    <object id="5412" name="Civilian_17" x="7593.8" y="12720.5">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grandma" />
+      </properties>
+    </object>
+    <object id="5413" name="Civilian_18" x="7627.1" y="8329.6">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_businessman" />
       </properties>
     </object>
   </objectgroup>
