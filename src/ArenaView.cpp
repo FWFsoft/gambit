@@ -75,6 +75,9 @@ void matteCallback(const ImDrawList*, const ImDrawCmd*) {
 void resolveCallback(const ImDrawList*, const ImDrawCmd* cmd) {
   static_cast<PresentationLayer*>(cmd->UserCallbackData)->resolve();
 }
+// Rim light on the selected target (enemy or crewmate): soft white.
+constexpr ImU32 SELECTED_LIGHT = IM_COL32(215, 230, 255, 95);
+
 void addCallback(const ImDrawList*, const ImDrawCmd*) {
   PresentationLayer::blendAdd();
 }
@@ -2526,10 +2529,14 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     }
     if (clip) {
       // A crewmate under the cursor gets a cool rim light (LMB selects).
-      const ImU32 allyLight =
-          !isLocal && !dead && prediction->hoveredAlly() == state.playerId
-              ? IM_COL32(110, 255, 170, 110)
-              : 0;
+      const ClientPrediction::Selection& selected = prediction->selected();
+      ImU32 allyLight = 0;
+      if (!isLocal && !dead && prediction->hoveredAlly() == state.playerId) {
+        allyLight = IM_COL32(110, 255, 170, 110);
+      } else if (!isLocal && !dead && !selected.isEnemy &&
+                 selected.id == state.playerId) {
+        allyLight = SELECTED_LIGHT;
+      }
       drawActorFrame(dl, *actor, *clip, anim.direction, elapsed, feet, 1.0f,
                      tint, true, -1, 0.0f, !dead && !hidden, allyLight);
       // Carriers (Presidente) publish where their hands are this frame.
@@ -2885,11 +2892,17 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool stunned = (view.state.flags & EnemyFlags::Stunned) != 0;
   // Under the cursor: a warm rim light, so you see what a click would pick
   // (ClientPrediction::hoveredFoe). It breathes a little to read as live.
-  const ImU32 hoverLight =
-      !view.dying && prediction->hoveredFoe() == view.state.id
-          ? IM_COL32(255, 96, 70,
-                     static_cast<int>(120 + 40 * std::sin(timeSeconds * 7.0f)))
-          : 0;
+  // The selected target: a soft white rim light (hover's red wins while
+  // the cursor is on it).
+  const ClientPrediction::Selection& selected = prediction->selected();
+  ImU32 hoverLight = 0;
+  if (!view.dying && prediction->hoveredFoe() == view.state.id) {
+    hoverLight = IM_COL32(
+        255, 96, 70, static_cast<int>(120 + 40 * std::sin(timeSeconds * 7.0f)));
+  } else if (!view.dying && selected.isEnemy &&
+             selected.id == view.state.id) {
+    hoverLight = SELECTED_LIGHT;
+  }
   bool confused = (view.state.flags & EnemyFlags::Confused) != 0;
   bool boss = kind == Arena::EnemyKind::Boss;
   const ActorSheet* actor = actorFor(Arena::enemyActorName(kind, elite));

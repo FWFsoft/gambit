@@ -459,6 +459,8 @@ void test_Orders_BodyPicking() {
   assert(Orders::pickFoe(foes, 4.0f, -35.0f) == 1);   // chest
   assert(Orders::pickFoe(foes, 0.0f, -60.0f) == 1);   // head
   assert(Orders::pickFoe(foes, 30.0f, -20.0f) == 1);  // just beside: generous
+  // Between outstretched arms, at the corner of its box: still it.
+  assert(Orders::pickFoe(foes, 45.0f, -75.0f) == 1);
   assert(Orders::pickFoe(foes, 0.0f, -110.0f) == 0);  // well above it
   assert(Orders::pickFoe(foes, 90.0f, 0.0f) == 0);    // well beside it
   // Two side by side: the nearer body wins.

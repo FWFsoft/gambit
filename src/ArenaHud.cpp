@@ -140,6 +140,9 @@ void ArenaView::renderHud() {
   // enemy it becomes a sword (a click there attacks it); while A waits for
   // its click the attack-move reticle replaces it (drawAttackMoveCursor).
   ImGuiIO& io = ImGui::GetIO();
+  // Over the world the game draws its own cursor: hide the system one (the
+  // SDL backend shows it again over the HUD and in menus).
+  if (!io.WantCaptureMouse) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
   if (!io.WantCaptureMouse && !prediction->attackMoveArmed()) {
     ImDrawList* fg = ImGui::GetForegroundDrawList();
     ImVec2 m = io.MousePos;

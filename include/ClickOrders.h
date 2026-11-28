@@ -77,11 +77,16 @@ constexpr float ARRIVE_DISTANCE = 6.0f;
 // Clicks this close to an enemy's edge count as clicking the enemy (screen
 // pixels at the default zoom are about world units).
 constexpr float PICK_SLOP = 22.0f;
-// Body picking (pickFoe): how far beyond the body's outline a click still
-// means that creature, sideways and above/below. Generous on purpose: a
-// click near an enemy means the enemy, not the ground beside it.
-constexpr float PICK_BODY_SLOP_X = 26.0f;
-constexpr float PICK_BODY_SLOP_Y = 18.0f;
+// Body picking (pickFoe): the clickable box is bigger than the body. A body
+// stands up from its feet, PICK_BODY_HEIGHT radii tall (at least
+// PICK_MIN_HEIGHT); the box adds PICK_BODY_SLOP_X either side and
+// PICK_BODY_SLOP_Y above and below. It is a box, not an ellipse, so clicks
+// between outstretched arms and in the corners count. Generous on purpose:
+// a click near an enemy means the enemy, not the ground beside it.
+constexpr float PICK_BODY_HEIGHT = 4.5f;
+constexpr float PICK_MIN_HEIGHT = 70.0f;
+constexpr float PICK_BODY_SLOP_X = 40.0f;
+constexpr float PICK_BODY_SLOP_Y = 24.0f;
 // Waypoints count as reached this close; a chased target that moved this far
 // from where the path leads gets a new path (no sooner than REPLAN_TICKS).
 constexpr float WAYPOINT_REACHED = 10.0f;
@@ -123,21 +128,23 @@ inline uint32_t foeAt(const std::vector<Foe> &foes, float x, float y) {
 }
 
 // The enemy whose body the cursor is on. (x, y) is the ground point under
-// the cursor; a body stands up from its feet (radius * 3.5 tall, at least 50
-// world units), so a click on its chest or head counts as well as one at
-// its feet, with PICK_BODY_SLOP_* around it. Nearest body centre wins. 0 if
-// none. What the cursor highlights is what a click picks.
+// the cursor. A click on its chest, head or arms counts as well as one at
+// its feet (see PICK_BODY_*). 0 if none. What the cursor highlights is what
+// a click picks.
 inline uint32_t pickFoe(const std::vector<Foe> &foes, float x, float y) {
   uint32_t best = 0;
-  float bestScore = 1.0f;
+  float bestScore = 1e9f;
   for (const Foe &foe : foes) {
-    float height = std::max(50.0f, foe.radius * 3.5f);
+    float height = std::max(PICK_MIN_HEIGHT, foe.radius * PICK_BODY_HEIGHT);
     float halfW = foe.radius + PICK_BODY_SLOP_X;
     float halfH = height * 0.5f + PICK_BODY_SLOP_Y;
     float cx = foe.x, cy = foe.y - height * 0.5f;
     float nx = (x - cx) / halfW, ny = (y - cy) / halfH;
+    if (std::abs(nx) > 1.0f || std::abs(ny) > 1.0f)
+      continue; // outside its box
+    // Inside several boxes (a crowd): the body whose centre is nearest.
     float score = nx * nx + ny * ny;
-    if (score <= bestScore) {
+    if (score < bestScore) {
       bestScore = score;
       best = foe.id;
     }

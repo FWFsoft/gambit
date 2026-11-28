@@ -21,6 +21,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Playtest two: a bigger click box, one cursor, a white rim on the target
+- **Decision** (from a human's second playtest):
+  - **The click box is bigger than the body**, and a box rather than an
+    ellipse: 4.5 radii tall (at least 70), plus 40 px either side and 24 px
+    above and below. Clicks in the gaps between an enemy's arms attack it.
+    In a crowd the body whose centre is nearest wins.
+  - **One cursor.** Over the world the system cursor is hidden while the
+    game draws its own (reticle, sword, attack-move reticle); it comes back
+    over the HUD and in menus.
+  - **The selected target gets a soft white rim light** (enemy or
+    crewmate), on top of the gold ring at its feet, which was too subtle.
+    The red hover light wins while the cursor is on it.
+- **Pillars:** Clarity decided all three. Trade: with a box this generous,
+  an RMB meant for the ground right beside an enemy attacks the enemy.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `include/ClickOrders.h` (`pickFoe`, `PICK_*`),
+  `src/ArenaHud.cpp` (cursor), `src/ArenaView.cpp` (`SELECTED_LIGHT`)
+
 ## 2026-11-28: Click-to-move after the first playtest: paths, minimap, hover, generous picking
 - **Decision** (from a human's playtest of the controls below):
   - **Path finding.** Click orders walk around the ship, rocks and cliffs:
