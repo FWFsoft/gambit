@@ -302,6 +302,12 @@ anim VenoxaridJuggernautBreached hit 224 4 16 0
 anim VenoxaridJuggernautBreached death 256 9 12 0
 anim VenoxaridJuggernautBreached stagger 328 10 12 0
 anim VenoxaridJuggernautBreached regenerate 408 8 8 1
+actor VenoxaridOverlord assets/sprites/actors/VenoxaridOverlord.png 220 200 110 160 18 2 smooth
+anim VenoxaridOverlord idle 0 8 5 1
+anim VenoxaridOverlord run 64 8 8 1
+anim VenoxaridOverlord attack 128 12 12 0
+anim VenoxaridOverlord hit 224 4 16 0
+anim VenoxaridOverlord death 256 9 12 0
 actor VenoxaridPrisoner assets/sprites/actors/VenoxaridPrisoner.png 136 124 68 100 19 1 smooth
 anim VenoxaridPrisoner idle 0 8 8 1
 anim VenoxaridPrisoner run 64 8 10 1
