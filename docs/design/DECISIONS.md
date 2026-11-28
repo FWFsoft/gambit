@@ -33,8 +33,13 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   or salvage objective. The map generator puts them at 14 seeded street
   crossings in the city, a third of them in pairs (18 in all). The final
   boss (still named The Matriarch) now draws with the user's generated
-  VenoxaridOverlord model; its purple tint stays only on the fallback
-  Synaptogon cut-out used while that sheet is missing.
+  VenoxaridOverlord model, 4.8 tall (about 2.5x a hero, above the
+  Behemoth's 4.2), baked at full size with 2x pixels instead of drawn at
+  the kind's 2.0 drawScale (forge sheets now ignore drawScale; only the
+  boss had one). Its purple tint stays only on the fallback Synaptogon
+  cut-out used while that sheet is missing. One "attack" clip (rear up,
+  claws high, drive down) telegraphs all four boss moves, because the
+  client is not told which move is coming.
 - **Pillars:** Clarity: a civilian has no telegraph, no attack and holds
   props instead of weapons, so it reads as harmless at a glance; the
   fleeing crowd is a readable sign of where players are. Creative Builds &
@@ -50,9 +55,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   players, landing and attacking everything, may not be on the right
   side. Fleeing (not cowering in place) was chosen so they are not free
   kills and so the reveal is something you see happen as you walk in.
-- **Status:** Built, needs review. Civilian and Overlord sprites wait on
-  human-placed fits; until then the civilians have no sheet and the boss
-  uses its old body.
+- **Status:** Built, needs review. The civilian sprites wait on
+  human-placed fits; until then they draw as plain circles.
 - **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`,
   `src/EnemySystem.cpp` (`updateCivilian`), `src/TiledMap.cpp`,
   `src/ServerGameState.cpp`, `src/ArenaView.cpp`,
