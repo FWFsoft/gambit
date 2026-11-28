@@ -425,6 +425,23 @@ one per role, each told apart by body plan and pose, not just size:
   carry the genus glow. Channelling, its arms open in a wide V either
   side of the halo. (The brief's hype man with a megaphone was dropped
   for this model.)
+- **Bruiser: the Elite.** The Bruiser role uses the existing Elite body
+  (decided 2026-11-28); no new model.
+- **Juggernaut: the wall.** Twice a hero, upright and top-heavy, in purple
+  riot plate bolted from scrap: a chest slab with the gang's glyph, stacked
+  square pauldrons, plated shins, flat where the Elite is spiked. A second
+  sheet, **breached**, has the chest slab gone and the glowing venom veins
+  bare: the armour-down state reads from across the arena.
+- **Hex totem: a curse you can clean.** A gang shrine on a rubble cairn:
+  horned iron crown, glowing acid-green core and canisters, chains and a
+  glyph banner. Narrow and tall (0.9x a hero), static, no skeleton.
+
+**Magnarok, the first one.** The **Burner** sets the genus's look:
+hunched, rocky and heavy, dark basalt blocks split by molten orange
+cracks, huge fists, a small head sunk between the shoulders. Squat (1.6
+tall, a hero's width). Its **quenched** sheet is the same mesh in cold
+grey stone; a Burner captured by the Venoxarid Warden starts quenched and
+ignites when freed.
 
 ## Beyond silhouettes: finding yourself in a crowd
 

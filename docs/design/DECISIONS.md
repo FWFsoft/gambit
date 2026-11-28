@@ -21,6 +21,39 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Juggernaut, hex totem and Magnarok Burner bodies; the Bruiser is the Elite
+- **Decision:** The Bruiser role uses the existing Venoxarid Elite (the
+  brief's open question 2). New generated models, fitted by a human:
+  the Venoxarid Juggernaut (3.3 tall) and its breached form (chest slab
+  gone, veins bare) as two sheets the game swaps between; the hex totem
+  as a static prop; the Magnarok Burner (1.6 tall, squat) and its
+  quenched form, the same mesh in cold stone, sharing one fit. Clips:
+  Juggernaut idle/march/overhead swing; breached adds stagger and a
+  looped regenerate; Burner idle (heat sway)/trudge/swipe/ignite;
+  quenched quench (steam flinch into a crouch)/idle (stiff crouch)/stiff
+  shuffle. Named MagnarokBurner, as in the brief (the human called it a
+  Magnarok Bruiser).
+- **Also decided by the human (design, not built):** the Venoxarid Warden
+  can drag a captured Magnarok Burner as a prisoner. It starts chained and
+  quenched; freed, it ignites and gains Burning, and starts with high
+  threat on the nearby Venoxarid, fighting them until they are dead, then
+  the players; a taunt or pulled threat turns it on the players sooner.
+  Noted on FWFsoft/gambit#108 with what it needs: a threat system and
+  taunt, enemy-vs-enemy targeting, and a prisoner kind on the Warden.
+- **Pillars:** Clarity serves: the breached and quenched states are
+  separate sheets, so the damage window and the vulnerable state read at
+  a glance. Comradery and Creative Builds serve (the prisoner idea):
+  freeing a Burner turns a hazard into a temporary ally the crew chooses
+  when to fight.
+- **Why:** The Elite already is a 1.5x enforcer, and one model fewer keeps
+  the roster readable. The Burner keeps its brief name so "Bruiser" stays
+  the Elite's role.
+- **Status:** Built, needs review (art); Proposed (the prisoner design)
+- **Where:** `tools/sprite_forge/actors/{venoxarid_juggernaut,venoxarid_juggernaut_breached,venoxarid_hex_totem,magnarok_burner,magnarok_burner_quenched}.py`,
+  `art/models/`, issues FWFsoft/gambit#87, #108
+
+---
+
 ## 2026-11-28: El Splash de Rana: he stays down; what he hits stays up
 - **Decision:** Landing the empty-handed splash now holds Presidente flat
   for `SPLASH_RECOVER_MS` = 700 ms (he cannot move or act), and every
