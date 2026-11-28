@@ -332,11 +332,6 @@ void ClientPrediction::steer(const LocalInputEvent& e,
     case Click::None:
       break;
   }
-  // Attack-move's pick of the moment shows on the plate as well.
-  if (order.kind == Orders::Kind::AttackMove && order.targetId != 0 &&
-      order.targetId != selectedFoe && selection.id == 0) {
-    selection = Selection{order.targetId, true};
-  }
   // Forced motion (a dash) carries the hero; the order resumes after it.
   // Walks go around the ship, rocks and cliffs.
   if (!walkBlocker && collisionSystem) {
@@ -363,6 +358,11 @@ void ClientPrediction::steer(const LocalInputEvent& e,
     packet.moveX = steering.dirX >= 0.0f ? 1 : -1;
   }
   packet.moveLeft = packet.moveRight = packet.moveUp = packet.moveDown = false;
+  // Starting on a new enemy selects it, so its rim marks what you are
+  // hitting (attack-move pickups included).
+  if (steering.attackTargetId != 0 && steering.attackTargetId != attackTarget) {
+    selection = Selection{steering.attackTargetId, true};
+  }
   attackTarget = steering.attackTargetId;
   packet.attackTargetId = attackTarget;
 }

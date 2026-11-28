@@ -202,7 +202,8 @@ class ArenaView {
                       const ActorAnim& anim, int direction, float elapsed,
                       ImVec2 feet, float scale, unsigned int tint, bool hold = true,
                       int forcedFrame = -1, float rotation = 0.0f,
-                      bool castShadow = false, unsigned int light = 0);
+                      bool castShadow = false, unsigned int light = 0,
+                      unsigned int outline = 0);
 
   // Fog of war (FogOfWar.h): shared crew sight. The model is rebuilt each
   // frame; drawFog lays it over the finished world.
