@@ -171,21 +171,16 @@ std::vector<Orders::Foe> ClientPrediction::visibleFoes() const {
 
 uint32_t ClientPrediction::allyAt(float x, float y) const {
   if (!arena) return 0;
-  uint32_t best = 0;
-  float bestGap = Orders::PICK_SLOP;
+  // The same body picking as enemies, at a hero's size.
+  std::vector<Orders::Foe> crew;
   for (const auto& [id, view] : arena->players()) {
     if (id == localPlayerId || view.state.characterId == 0 ||
         !view.hasPosition) {
       continue;
     }
-    float gap = Orders::distance(x, y, view.x, view.y) -
-                Arena::Tuning::PLAYER_RADIUS;
-    if (gap <= bestGap) {
-      bestGap = gap;
-      best = id;
-    }
+    crew.push_back({id, view.x, view.y, Arena::Tuning::PLAYER_RADIUS});
   }
-  return best;
+  return Orders::pickFoe(crew, x, y);
 }
 
 void ClientPrediction::selectAlly(uint32_t playerId) {
@@ -208,6 +203,22 @@ void ClientPrediction::steer(const LocalInputEvent& e,
   packet.attackTargetId = 0;
 
   const std::vector<Orders::Foe> foes = visibleFoes();
+
+  // The minimap is a second view of the ground: RMB there walks to that
+  // spot (A-click attack-moves there). Nothing on it is picked.
+  const bool onMinimap = arena && arena->hasMatch() &&
+                         ArenaMinimap::contains(e.mouseX, e.mouseY);
+  float destX = groundX, destY = groundY;
+  if (onMinimap) {
+    const auto map = arenaMinimap(arena->match(), localPlayer.x, localPlayer.y,
+                                  arena->zones());
+    destX = map.worldX(e.mouseX);
+    destY = map.worldY(e.mouseY);
+  }
+  // What the cursor is on: its body, not just its feet. The same pick is
+  // highlighted (ArenaView) and used by the clicks below.
+  hoverFoe = onMinimap ? 0 : Orders::pickFoe(foes, groundX, groundY);
+  hoverAlly = (onMinimap || hoverFoe != 0) ? 0 : allyAt(groundX, groundY);
   // A selected enemy that died or went out of sight is let go; so is an
   // ally who left.
   if (selection.id != 0) {
@@ -247,7 +258,7 @@ void ClientPrediction::steer(const LocalInputEvent& e,
     // attack stays on until it dies or gets well away; Tab moves it to the
     // next enemy.
     if (clicked == Click::Primary && range > 0.0f) {
-      uint32_t foe = Orders::foeAt(foes, aimX, aimY);
+      uint32_t foe = hoverFoe;
       if (foe == 0) foe = selectedFoe;
       if (foe == 0) {
         foe = Orders::nearestFoe(foes, localPlayer.x, localPlayer.y,
@@ -275,32 +286,36 @@ void ClientPrediction::steer(const LocalInputEvent& e,
   // selects it too, so the target plate follows the fight.
   switch (clicked) {
     case Click::Smart: {
-      uint32_t foe = Orders::foeAt(foes, aimX, aimY);
-      order = foe != 0 ? Orders::attack(foe) : Orders::moveTo(groundX, groundY);
+      uint32_t foe = hoverFoe;
+      order = foe != 0 ? Orders::attack(foe) : Orders::moveTo(destX, destY);
       if (foe != 0) selection = Selection{foe, true};
-      mark(groundX, groundY, foe != 0);
+      mark(destX, destY, foe != 0);
       break;
     }
     case Click::MoveHold:
-      if (order.kind == Orders::Kind::Move) {
-        order.x = groundX;
-        order.y = groundY;
+      // Dragging the move point: a new path only once it has moved a bit.
+      if (order.kind == Orders::Kind::Move &&
+          Orders::distance(order.x, order.y, destX, destY) > 24.0f) {
+        order.x = destX;
+        order.y = destY;
         order.bestDist = 1e9f;
         order.stalledTicks = 0;
       }
       break;
     case Click::AttackMove: {
-      uint32_t foe = Orders::foeAt(foes, aimX, aimY);
+      uint32_t foe = hoverFoe;
       order = foe != 0 ? Orders::attack(foe)
-                       : Orders::attackMoveTo(groundX, groundY);
+                       : Orders::attackMoveTo(destX, destY);
       if (foe != 0) selection = Selection{foe, true};
-      mark(groundX, groundY, true);
+      mark(destX, destY, true);
       break;
     }
     case Click::Primary: {
-      // League: LMB selects (an enemy, or an ally), ground clears it.
-      uint32_t foe = Orders::foeAt(foes, aimX, aimY);
-      uint32_t ally = foe == 0 ? allyAt(aimX, aimY) : 0;
+      // League: LMB selects (an enemy, or an ally), ground clears it. A
+      // click on the minimap is not a click on the ground.
+      if (onMinimap) break;
+      uint32_t foe = hoverFoe;
+      uint32_t ally = hoverAlly;
       if (foe != 0) {
         selection = Selection{foe, true};
       } else if (ally != 0) {
@@ -323,8 +338,18 @@ void ClientPrediction::steer(const LocalInputEvent& e,
     selection = Selection{order.targetId, true};
   }
   // Forced motion (a dash) carries the hero; the order resumes after it.
-  Orders::Steer steering =
-      Orders::step(order, localPlayer.x, localPlayer.y, range, foes);
+  // Walks go around the ship, rocks and cliffs.
+  if (!walkBlocker && collisionSystem) {
+    walkBlocker = std::make_unique<WalkBlocker>(
+        collisionSystem, Config::Player::RADIUS + PATH_CLEARANCE);
+  }
+  Path::BlockedFn blocked;
+  if (walkBlocker) {
+    blocked = [this](float x, float y) { return (*walkBlocker)(x, y); };
+  }
+  Orders::Steer steering = Orders::step(order, localPlayer.x, localPlayer.y,
+                                        range, foes,
+                                        walkBlocker ? &blocked : nullptr);
   if (arena) {
     auto me = arena->players().find(localPlayerId);
     if (me != arena->players().end() && me->second.swingHoldMs > 0.0f) {

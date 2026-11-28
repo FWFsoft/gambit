@@ -468,6 +468,10 @@ void PresentationLayer::blendGlow() {
                       GL_ONE_MINUS_SRC_ALPHA);
 }
 
+void PresentationLayer::blendAdd() {
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
 void PresentationLayer::blendMatte() {
   // Normal alpha blend; what it covers stops being light.
   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO,

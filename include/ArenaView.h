@@ -202,7 +202,7 @@ class ArenaView {
                       const ActorAnim& anim, int direction, float elapsed,
                       ImVec2 feet, float scale, unsigned int tint, bool hold = true,
                       int forcedFrame = -1, float rotation = 0.0f,
-                      bool castShadow = false);
+                      bool castShadow = false, unsigned int light = 0);
 
   // Fog of war (FogOfWar.h): shared crew sight. The model is rebuilt each
   // frame; drawFog lays it over the finished world.
@@ -280,6 +280,8 @@ class ArenaView {
   void drawOrders(ImDrawList* dl);
   // A cursor reticle while A waits for the click that aims an attack-move.
   void drawAttackMoveCursor(ImDrawList* dl);
+  // The cursor over an enemy: a sword, tip on the hotspot.
+  static void drawSwordCursor(ImDrawList* dl, ImVec2 tip);
   uint32_t lastClickSerial = 0;
   float clickShownAt = -10.0f;
   void drawEntities(ImDrawList* dl);

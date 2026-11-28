@@ -39,6 +39,12 @@ class InputSystem {
   // Modern: WASD walks, LMB auto-attacks, RMB is the second ability.
   // Follows ControlSchemeChangedEvent; tests and the headless client set it.
   void setModernControls(bool modern);
+
+  // True while the mouse is over the HUD (ImGui wants it): a click there is
+  // not an order in the world. Optional (tests and headless have no HUD).
+  void setMouseOverHud(std::function<bool()> overHud) {
+    mouseOverHud = std::move(overHud);
+  }
   bool modernControls() const { return modern; }
 
  private:
@@ -64,6 +70,7 @@ class InputSystem {
   ObjectiveDebugRenderer* objectiveDebugRenderer;
   Camera* camera = nullptr;
   OverlayCloser overlayCloser;
+  std::function<bool()> mouseOverHud;
 
   void onKeyDown(const KeyDownEvent& e);
   void onKeyUp(const KeyUpEvent& e);

@@ -136,15 +136,49 @@ void ArenaView::renderHud() {
     drawDownedOverlay();
   }
 
-  // Reticle: the cursor is the aim point, so make it easy to track.
+  // Reticle: the cursor is the aim point, so make it easy to track. Over an
+  // enemy it becomes a sword (a click there attacks it); while A waits for
+  // its click the attack-move reticle replaces it (drawAttackMoveCursor).
   ImGuiIO& io = ImGui::GetIO();
-  if (!io.WantCaptureMouse) {
+  if (!io.WantCaptureMouse && !prediction->attackMoveArmed()) {
     ImDrawList* fg = ImGui::GetForegroundDrawList();
     ImVec2 m = io.MousePos;
-    fg->AddCircle(m, 9.0f, IM_COL32(0, 0, 0, 200), 20, 3.5f);
-    fg->AddCircle(m, 9.0f, IM_COL32(255, 255, 255, 235), 20, 1.5f);
-    fg->AddCircleFilled(m, 2.0f, IM_COL32(255, 255, 255, 255));
+    if (prediction->hoveredFoe() != 0) {
+      drawSwordCursor(fg, m);
+    } else {
+      ImU32 ring = prediction->hoveredAlly() != 0
+                       ? IM_COL32(110, 255, 170, 240)
+                       : IM_COL32(255, 255, 255, 235);
+      fg->AddCircle(m, 9.0f, IM_COL32(0, 0, 0, 200), 20, 3.5f);
+      fg->AddCircle(m, 9.0f, ring, 20, 1.5f);
+      fg->AddCircleFilled(m, 2.0f, ring);
+    }
   }
+}
+
+// A sword pointing up and left, its tip on the hotspot: inked outline, steel
+// blade, red grip so it reads as "attack" over any ground.
+void ArenaView::drawSwordCursor(ImDrawList* dl, ImVec2 tip) {
+  const ImVec2 dir(0.7071f, 0.7071f);    // from the tip toward the pommel
+  const ImVec2 side(-0.7071f, 0.7071f);  // across the blade
+  auto at = [&](float along, float across) {
+    return ImVec2(tip.x + dir.x * along + side.x * across,
+                  tip.y + dir.y * along + side.y * across);
+  };
+  const ImU32 ink = IM_COL32(10, 8, 14, 235);
+  const ImU32 steel = IM_COL32(235, 238, 245, 255);
+  const ImU32 red = IM_COL32(230, 70, 60, 255);
+  ImVec2 poly[5] = {at(0, 0), at(4, 2.6f), at(17, 2.6f), at(17, -2.6f),
+                    at(4, -2.6f)};
+  dl->AddConvexPolyFilled(poly, 5, steel);
+  dl->AddPolyline(poly, 5, ink, ImDrawFlags_Closed, 2.0f);
+  // Crossguard, grip, pommel.
+  dl->AddLine(at(17.5f, -7.0f), at(17.5f, 7.0f), ink, 5.5f);
+  dl->AddLine(at(17.5f, -6.0f), at(17.5f, 6.0f), red, 3.0f);
+  dl->AddLine(at(18.5f, 0), at(25.0f, 0), ink, 5.0f);
+  dl->AddLine(at(19.0f, 0), at(24.5f, 0), red, 2.5f);
+  dl->AddCircleFilled(at(26.5f, 0), 3.2f, ink);
+  dl->AddCircleFilled(at(26.5f, 0), 2.0f, steel);
 }
 
 void ArenaView::handleHotkeys() {

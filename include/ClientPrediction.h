@@ -1,6 +1,7 @@
 #pragma once
 
 #include <deque>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -9,6 +10,7 @@
 #include "NetworkProtocol.h"
 #include "Objective.h"
 #include "Player.h"
+#include "WalkBlocker.h"
 #include "WorldConfig.h"
 #include "WorldItem.h"
 
@@ -102,6 +104,10 @@ class ClientPrediction {
   // Select an ally (the ally frames, #89 D2).
   void selectAlly(uint32_t playerId);
   void clearSelection() { selection = Selection{}; }
+  // The enemy (or, if none, the ally) whose body the cursor is on: what a
+  // click would pick. 0 if none. ArenaView highlights it.
+  uint32_t hoveredFoe() const { return hoverFoe; }
+  uint32_t hoveredAlly() const { return hoverAlly; }
   // How far Tab looks for enemies, from the hero.
   static constexpr float TAB_REACH = 700.0f;
 
@@ -145,6 +151,12 @@ class ClientPrediction {
   bool modern = false;
   ClickMarker click;
   Selection selection;
+  uint32_t hoverFoe = 0;
+  uint32_t hoverAlly = 0;
+  // Collision for path finding, built on first use (needs the map).
+  std::unique_ptr<WalkBlocker> walkBlocker;
+  // Paths keep this much room around the hero beyond its body.
+  static constexpr float PATH_CLEARANCE = 4.0f;
   // The ally whose body is under (x, y), not the local player. 0 if none.
   uint32_t allyAt(float x, float y) const;
   // Enemies the orders can see (alive, in view), from the ArenaClient.

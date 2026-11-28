@@ -247,6 +247,9 @@ void InputSystem::onMouseButton(const MouseButtonEvent& e) {
   bool left = e.button == SDL_BUTTON_LEFT;
   bool right = e.button == SDL_BUTTON_RIGHT;
   if (!left && !right) return;
+  // A press on the HUD (a crew frame, a menu) is the HUD's, not an order.
+  // Releases always go through, so nothing stays held.
+  if (e.down && mouseOverHud && mouseOverHud()) return;
 
   if (!modern && right) {
     // Classic RMB: move, or attack the enemy under the cursor. Held, the

@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "ArenaData.h"
+#include "PathFinder.h"
 
 namespace Orders {
 
@@ -52,8 +53,14 @@ struct Order {
   float x = 0.0f, y = 0.0f; // Move / AttackMove destination
   uint32_t targetId = 0;    // Attack / AttackMove's current enemy
   bool engaged = false;     // standing in range, attacking
-  // Stuck detection: a walk that makes no progress (a rock in the way; there
-  // is no path finding) is dropped instead of pushing forever.
+  // The way around whatever is in the line (PathFinder.h): waypoints still
+  // to reach, and where they lead. Empty: the straight line is clear.
+  std::vector<Path::Point> path;
+  float pathGoalX = 0.0f, pathGoalY = 0.0f;
+  bool planned = false;   // a path was made for the current goal
+  int replanTicks = 0;    // ticks until a moving goal may be planned again
+  // Stuck detection, measured toward the current waypoint: a walk that
+  // makes no progress is dropped instead of pushing forever.
   float bestDist = 1e9f;
   int stalledTicks = 0;
 };
@@ -70,6 +77,16 @@ constexpr float ARRIVE_DISTANCE = 6.0f;
 // Clicks this close to an enemy's edge count as clicking the enemy (screen
 // pixels at the default zoom are about world units).
 constexpr float PICK_SLOP = 22.0f;
+// Body picking (pickFoe): how far beyond the body's outline a click still
+// means that creature, sideways and above/below. Generous on purpose: a
+// click near an enemy means the enemy, not the ground beside it.
+constexpr float PICK_BODY_SLOP_X = 26.0f;
+constexpr float PICK_BODY_SLOP_Y = 18.0f;
+// Waypoints count as reached this close; a chased target that moved this far
+// from where the path leads gets a new path (no sooner than REPLAN_TICKS).
+constexpr float WAYPOINT_REACHED = 10.0f;
+constexpr float REPLAN_DISTANCE = 48.0f;
+constexpr int REPLAN_TICKS = 20;
 constexpr int STALL_TICKS = 45;        // 0.75 s without getting closer
 constexpr float STALL_PROGRESS = 1.0f; // closer than the best by this much
 // An attack-move gives up on an enemy that gets this far beyond its reach.
@@ -99,6 +116,29 @@ inline uint32_t foeAt(const std::vector<Foe> &foes, float x, float y) {
     float gap = distance(x, y, foe.x, foe.y) - foe.radius;
     if (gap <= bestGap) {
       bestGap = gap;
+      best = foe.id;
+    }
+  }
+  return best;
+}
+
+// The enemy whose body the cursor is on. (x, y) is the ground point under
+// the cursor; a body stands up from its feet (radius * 3.5 tall, at least 50
+// world units), so a click on its chest or head counts as well as one at
+// its feet, with PICK_BODY_SLOP_* around it. Nearest body centre wins. 0 if
+// none. What the cursor highlights is what a click picks.
+inline uint32_t pickFoe(const std::vector<Foe> &foes, float x, float y) {
+  uint32_t best = 0;
+  float bestScore = 1.0f;
+  for (const Foe &foe : foes) {
+    float height = std::max(50.0f, foe.radius * 3.5f);
+    float halfW = foe.radius + PICK_BODY_SLOP_X;
+    float halfH = height * 0.5f + PICK_BODY_SLOP_Y;
+    float cx = foe.x, cy = foe.y - height * 0.5f;
+    float nx = (x - cx) / halfW, ny = (y - cy) / halfH;
+    float score = nx * nx + ny * ny;
+    if (score <= bestScore) {
+      bestScore = score;
       best = foe.id;
     }
   }
@@ -183,15 +223,68 @@ inline bool stalled(Order &order, float remaining) {
   return ++order.stalledTicks >= STALL_TICKS;
 }
 
+inline void forgetPath(Order &order) {
+  order.path.clear();
+  order.planned = false;
+  order.replanTicks = 0;
+}
+
+// Head for (toX, toY), around anything in the way when `blocked` is given.
+// Returns false when a planned path has run out short of the goal (it cannot
+// be reached: the hero is as close as the ground allows).
+inline bool walkTo(Order &order, Steer &steer, float selfX, float selfY,
+                   float toX, float toY, const Path::BlockedFn *blocked,
+                   bool goalMoves) {
+  if (!blocked) {
+    walkToward(steer, selfX, selfY, toX, toY);
+    return true;
+  }
+  if (order.replanTicks > 0)
+    order.replanTicks--;
+  bool goalMoved = distance(order.pathGoalX, order.pathGoalY, toX, toY) >
+                   (goalMoves ? REPLAN_DISTANCE : 0.5f);
+  if (!order.planned || (goalMoved && order.replanTicks == 0)) {
+    order.path = Path::find(selfX, selfY, toX, toY, *blocked);
+    order.pathGoalX = toX;
+    order.pathGoalY = toY;
+    order.planned = true;
+    order.replanTicks = goalMoves ? REPLAN_TICKS : 0;
+    order.bestDist = 1e9f;
+    order.stalledTicks = 0;
+  }
+  while (!order.path.empty() &&
+         distance(selfX, selfY, order.path.front().x, order.path.front().y) <=
+             WAYPOINT_REACHED) {
+    order.path.erase(order.path.begin());
+    order.bestDist = 1e9f;  // a new leg: progress is measured afresh
+    order.stalledTicks = 0;
+  }
+  if (order.path.empty()) {
+    if (goalMoves) {
+      // A chase: the target is near or the path ran out; plan again soon.
+      order.planned = false;
+      walkToward(steer, selfX, selfY, toX, toY);
+      return true;
+    }
+    if (distance(selfX, selfY, toX, toY) <= WAYPOINT_REACHED) {
+      walkToward(steer, selfX, selfY, toX, toY);  // the last few steps
+      return true;
+    }
+    return false;  // the path ended short: as close as the ground allows
+  }
+  walkToward(steer, selfX, selfY, order.path.front().x, order.path.front().y);
+  return true;
+}
+
 // Close on `foe` and attack it once in range. attackRange 0 (an LMB that is
 // not an auto-attack yet): follow it to arm's length instead.
 inline Steer engage(Order &order, const Foe &foe, float selfX, float selfY,
-                    float attackRange) {
+                    float attackRange, const Path::BlockedFn *blocked) {
   Steer steer;
   float gap = distance(selfX, selfY, foe.x, foe.y) - foe.radius;
   if (attackRange <= 0.0f) {
     if (gap > Arena::Tuning::PLAYER_RADIUS) {
-      walkToward(steer, selfX, selfY, foe.x, foe.y);
+      walkTo(order, steer, selfX, selfY, foe.x, foe.y, blocked, true);
     }
     return steer;
   }
@@ -200,10 +293,11 @@ inline Steer engage(Order &order, const Foe &foe, float selfX, float selfY,
   float stopAt = attackRange - Arena::Tuning::ATTACK_RANGE_MARGIN;
   if (order.engaged ? gap > attackRange : gap > stopAt) {
     order.engaged = false;
-    walkToward(steer, selfX, selfY, foe.x, foe.y);
+    walkTo(order, steer, selfX, selfY, foe.x, foe.y, blocked, true);
     return steer;
   }
   order.engaged = true;
+  forgetPath(order);
   steer.attackTargetId = foe.id;
   return steer;
 }
@@ -211,9 +305,12 @@ inline Steer engage(Order &order, const Foe &foe, float selfX, float selfY,
 } // namespace detail
 
 // Carry out `order` for one tick from (selfX, selfY). Ends the order (kind
-// None) when it is done: arrived, target gone, or stuck.
+// None) when it is done: arrived (or as close as the ground allows), target
+// gone (an attack on an enemy that died stops right there), or stuck. With
+// `blocked`, walks go around solid things (PathFinder.h); without, straight.
 inline Steer step(Order &order, float selfX, float selfY, float attackRange,
-                  const std::vector<Foe> &foes) {
+                  const std::vector<Foe> &foes,
+                  const Path::BlockedFn *blocked = nullptr) {
   Steer steer;
   switch (order.kind) {
   case Kind::None:
@@ -225,7 +322,7 @@ inline Steer step(Order &order, float selfX, float selfY, float attackRange,
       order = Order{}; // dead or out of sight: stand where you are
       return steer;
     }
-    return detail::engage(order, *foe, selfX, selfY, attackRange);
+    return detail::engage(order, *foe, selfX, selfY, attackRange, blocked);
   }
 
   case Kind::AttackMove: {
@@ -236,17 +333,24 @@ inline Steer step(Order &order, float selfX, float selfY, float attackRange,
         foe = nullptr; // it got away: back to the walk
       }
       if (!foe) {
+        uint32_t before = order.targetId;
         order.targetId =
             nearestFoe(foes, selfX, selfY,
                        attackRange + Arena::Tuning::ATTACK_MOVE_ACQUIRE);
         order.engaged = false;
+        if (order.targetId != before)
+          detail::forgetPath(order);
         foe = findFoe(foes, order.targetId);
       }
       if (foe) {
         // Fighting is progress: the walk's stall clock starts over.
         order.bestDist = 1e9f;
         order.stalledTicks = 0;
-        return detail::engage(order, *foe, selfX, selfY, attackRange);
+        return detail::engage(order, *foe, selfX, selfY, attackRange, blocked);
+      }
+      if (order.planned &&
+          distance(order.pathGoalX, order.pathGoalY, order.x, order.y) > 0.5f) {
+        detail::forgetPath(order); // was chasing: back to the walk's own path
       }
     }
     [[fallthrough]];
@@ -254,11 +358,20 @@ inline Steer step(Order &order, float selfX, float selfY, float attackRange,
 
   case Kind::Move: {
     float remaining = distance(selfX, selfY, order.x, order.y);
-    if (remaining <= ARRIVE_DISTANCE || detail::stalled(order, remaining)) {
+    if (remaining <= ARRIVE_DISTANCE) {
       order = Order{};
       return steer;
     }
-    detail::walkToward(steer, selfX, selfY, order.x, order.y);
+    bool reachable = detail::walkTo(order, steer, selfX, selfY, order.x,
+                                    order.y, blocked, false);
+    const float leg = order.path.empty()
+                          ? remaining
+                          : distance(selfX, selfY, order.path.front().x,
+                                     order.path.front().y);
+    if (!reachable || detail::stalled(order, leg)) {
+      order = Order{};
+      return Steer{};
+    }
     return steer;
   }
   }

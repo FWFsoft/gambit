@@ -20,6 +20,7 @@
 #include "GameLoop.h"
 #include "GameStateManager.h"
 #include "InputSystem.h"
+#include "imgui.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
 #include "MapSelectionState.h"
@@ -142,6 +143,8 @@ int main(int argc, char* argv[]) {
   InputSystem inputSystem(&clientPrediction, &collisionDebugRenderer,
                           &musicZoneDebugRenderer, &objectiveDebugRenderer);
   inputSystem.setCamera(&camera);
+  inputSystem.setMouseOverHud(
+      [] { return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse; });
   clientPrediction.setCamera(&camera);
 
   // Initialize animation system first

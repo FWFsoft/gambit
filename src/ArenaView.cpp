@@ -75,6 +75,18 @@ void matteCallback(const ImDrawList*, const ImDrawCmd*) {
 void resolveCallback(const ImDrawList*, const ImDrawCmd* cmd) {
   static_cast<PresentationLayer*>(cmd->UserCallbackData)->resolve();
 }
+void addCallback(const ImDrawList*, const ImDrawCmd*) {
+  PresentationLayer::blendAdd();
+}
+// Light added over what was just drawn, then back to the scene's blend.
+void beginAdd(ImDrawList* dl) { dl->AddCallback(addCallback, nullptr); }
+void endAdd(ImDrawList* dl) {
+  if (look.layer) {
+    dl->AddCallback(glowCallback, nullptr);
+  } else {
+    dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+  }
+}
 void beginMatte(ImDrawList* dl) {
   if (look.layer) dl->AddCallback(matteCallback, nullptr);
 }
@@ -106,9 +118,10 @@ struct ShadowScope {
 
 // Draw a sprite cell standing on `feet`. The quad is scaled and rotated
 // around the feet so characters can lean, squash and fall over.
+// `light` (if not 0) is added over the sprite afterwards: a rim light.
 void drawSprite(ImDrawList* dl, const Texture* texture, int srcX, int srcY,
                 int srcW, int srcH, ImVec2 feet, float scaleX, float scaleY,
-                float rotation, bool flipX, ImU32 color) {
+                float rotation, bool flipX, ImU32 color, ImU32 light = 0) {
   float w = srcW * scaleX;
   float h = srcH * scaleY;
   float cosR = std::cos(rotation);
@@ -135,6 +148,13 @@ void drawSprite(ImDrawList* dl, const Texture* texture, int srcX, int srcY,
                    bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0), ImVec2(u1, v1),
                    ImVec2(u0, v1), color);
   endMatte(dl);
+  if (light != 0) {
+    beginAdd(dl);
+    dl->AddImageQuad(textureId(texture), topLeft, topRight, bottomRight,
+                     bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0),
+                     ImVec2(u1, v1), ImVec2(u0, v1), light);
+    endAdd(dl);
+  }
 }
 
 // The sprite's own silhouette, laid on the ground away from the key light
@@ -509,7 +529,7 @@ void ArenaView::drawActorFrame(ImDrawList* dl, const ActorSheet& sheet,
                                const ActorAnim& anim, int direction,
                                float elapsed, ImVec2 feet, float scale,
                                ImU32 tint, bool hold, int forcedFrame,
-                               float rotation, bool castShadow) {
+                               float rotation, bool castShadow, ImU32 light) {
   int frame = actorFrameIndex(anim, elapsed, hold, forcedFrame);
   scale *= sheet.scale;
   int cell = anim.start + direction * anim.frames + frame;
@@ -525,7 +545,7 @@ void ArenaView::drawActorFrame(ImDrawList* dl, const ActorSheet& sheet,
   }
   drawSprite(dl, sheet.texture, col * sheet.cellW, row * sheet.cellH,
              sheet.cellW, sheet.cellH, base, scale, scale, rotation, false,
-             tint);
+             tint, light);
 }
 
 namespace {
@@ -2505,8 +2525,13 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       elapsed = view.animTime;
     }
     if (clip) {
+      // A crewmate under the cursor gets a cool rim light (LMB selects).
+      const ImU32 allyLight =
+          !isLocal && !dead && prediction->hoveredAlly() == state.playerId
+              ? IM_COL32(110, 255, 170, 110)
+              : 0;
       drawActorFrame(dl, *actor, *clip, anim.direction, elapsed, feet, 1.0f,
-                     tint, true, -1, 0.0f, !dead && !hidden);
+                     tint, true, -1, 0.0f, !dead && !hidden, allyLight);
       // Carriers (Presidente) publish where their hands are this frame.
       if (!clip->sockets.empty() && state.resource >= 200 && !dead) {
         int frame = actorFrameIndex(*clip, elapsed, true, -1);
@@ -2858,6 +2883,13 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
 
   bool elite = (view.state.flags & EnemyFlags::Elite) != 0;
   bool stunned = (view.state.flags & EnemyFlags::Stunned) != 0;
+  // Under the cursor: a warm rim light, so you see what a click would pick
+  // (ClientPrediction::hoveredFoe). It breathes a little to read as live.
+  const ImU32 hoverLight =
+      !view.dying && prediction->hoveredFoe() == view.state.id
+          ? IM_COL32(255, 96, 70,
+                     static_cast<int>(120 + 40 * std::sin(timeSeconds * 7.0f)))
+          : 0;
   bool confused = (view.state.flags & EnemyFlags::Confused) != 0;
   bool boss = kind == Arena::EnemyKind::Boss;
   const ActorSheet* actor = actorFor(Arena::enemyActorName(kind, elite));
@@ -3029,7 +3061,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       if (clip) {
         drawActorFrame(dl, *actor, *clip, anim.direction, elapsed, feet, scale,
                        actorTint, true, forced, liftRotation,
-                       !view.dying && !lifted && !airborne);
+                       !view.dying && !lifted && !airborne, hoverLight);
       }
     }
   } else if (sprite && sprite->texture) {
@@ -3040,7 +3072,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     }
     drawSprite(dl, sprite->texture, frame * sprite->cellW, row * sprite->cellH,
                sprite->cellW, sprite->cellH, at, scaleX, scaleY,
-               rotation + liftRotation, view.faceLeft, tint);
+               rotation + liftRotation, view.faceLeft, tint, hoverLight);
   } else {
     dl->AddCircleFilled(ImVec2(at.x, at.y - def.radius), def.radius,
                         themeColor(genusTheme(def.genus), 1.0f));

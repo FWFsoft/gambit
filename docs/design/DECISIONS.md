@@ -21,6 +21,47 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Click-to-move after the first playtest: paths, minimap, hover, generous picking
+- **Decision** (from a human's playtest of the controls below):
+  - **Path finding.** Click orders walk around the ship, rocks and cliffs:
+    a grid A* (24 px cells, capped search) run only when the straight line
+    is blocked, pulled tight to a few corners. A click on something solid
+    walks to the nearest open ground. Chases re-plan at most every 20
+    ticks once the target has moved 48 px. CPU players use the same paths.
+  - **RMB on the minimap** walks to that spot; A then a minimap click
+    attack-moves there. Nothing on the minimap is picked or selected.
+  - **Hover feedback.** The creature under the cursor gets a warm red rim
+    light (a crewmate a green one), and over an enemy the cursor becomes a
+    sword. What is highlighted is exactly what a click picks.
+  - **Generous picking.** Clicks pick a creature's whole body (from its
+    feet up about 3.5 radii, plus 26 px either side and 18 px above and
+    below), not a small circle at its feet, so a click near an enemy means
+    the enemy, not the ground beside it.
+  - **Your target dies, you stop.** (It already ended the attack order;
+    the misses the playtest saw were clicks that fell on the ground next
+    to the enemy, so this is fixed by the picking.)
+  - **HUD clicks stay on the HUD**: a press while the mouse is over HUD
+    (crew frames, menus) is no longer also an order in the world.
+- **Pillars:**
+  - **Clarity** decided it: you see what you are about to click, and the
+    cursor says "attack" before you do.
+  - **Crunch:** serves. No dead time pushing into the ship's hull.
+  - **Comradery, Creative Builds:** neutral.
+  - **Trades:** the rim light is additive brightening, not a true outline
+    (sprites go through ImGui's fixed shader); a real outline needs a
+    shader. Picking a whole body means a click into a crowd picks the
+    nearest body, not the ground behind it.
+- **Why:** the human's playtest: straight-line walks into the ship, no
+  minimap clicks, no hover feedback, and clicks near enemies that walked
+  instead of attacking. In the bot match Gravon went from 22 swings and 7
+  kills to 62 swings and 35 kills once paths stopped him snagging on
+  terrain.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `include/PathFinder.h`, `include/WalkBlocker.h`,
+  `include/ClickOrders.h` (`pickFoe`, `walkTo`), `src/ClientPrediction.cpp`,
+  `src/ArenaView.cpp` (rim light), `src/ArenaHud.cpp` (`drawSwordCursor`);
+  branch `playtest-controls-clarity`
+
 ## 2026-11-28: League-style controls: auto-attacks, click to move, attack-move, a selected target
 - **Decision** (builds the human's 2026-11-27 "Core gameplay direction",
   item 2, and the targeting part of item 3; issues #88 C1/C2 and parts of

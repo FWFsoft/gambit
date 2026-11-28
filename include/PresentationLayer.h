@@ -84,6 +84,9 @@ class PresentationLayer {
   // also writes coverage to the emissive mask; matte erases the mask.
   static void blendGlow();
   static void blendMatte();
+  // Light added on top (a hovered creature's rim light): adds colour and
+  // emissive coverage, so it also blooms. Works with the look off too.
+  static void blendAdd();
 
  private:
   struct Target {

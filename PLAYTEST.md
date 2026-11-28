@@ -63,7 +63,7 @@ repeats until you give another order.
 
 | Input | Action |
 | --- | --- |
-| RMB | Walk there (hold to steer), or attack the enemy under the cursor |
+| RMB | Walk there (around obstacles; hold to steer), or attack the enemy under the cursor (it glows and the cursor becomes a sword). Works on the minimap too |
 | A, then LMB | Attack-move: walk there, fighting whatever comes in reach |
 | S | Stop |
 | LMB | Select an enemy or ally (shows the target plate); ground clears |

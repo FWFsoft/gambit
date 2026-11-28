@@ -34,6 +34,7 @@
 #include "AbilitySystem.h"
 #include "ArenaData.h"
 #include "ClickOrders.h"
+#include "WalkBlocker.h"
 #include "CollisionSystem.h"
 #include "EnemySystem.h"
 #include "EventBus.h"
@@ -178,6 +179,8 @@ class Simulation {
   std::unique_ptr<NetworkServer> server;
   TiledMap map;
   std::unique_ptr<CollisionSystem> collision;
+  // The same path finding a classic player's clicks get.
+  std::unique_ptr<WalkBlocker> walkBlocker;
   std::unique_ptr<ServerGameState> state;
   std::vector<Bot> bots;
   std::mt19937 rng;
@@ -470,8 +473,16 @@ class Simulation {
                       bot.order.targetId != target->id)) {
           bot.order = Orders::attack(target->id);
         }
-        Orders::Steer steer =
-            Orders::step(bot.order, me.x, me.y, range, foes);
+        if (!walkBlocker && collision) {
+          walkBlocker = std::make_unique<WalkBlocker>(
+              collision.get(), Config::Player::RADIUS + 4.0f);
+        }
+        Path::BlockedFn blocked;
+        if (walkBlocker) {
+          blocked = [this](float x, float y) { return (*walkBlocker)(x, y); };
+        }
+        Orders::Steer steer = Orders::step(bot.order, me.x, me.y, range, foes,
+                                           walkBlocker ? &blocked : nullptr);
         if (me.swingReleaseMs > 0.0f) Orders::holdForSwing(bot.order, steer);
         input.moveLeft = input.moveRight = input.moveUp = input.moveDown =
             false;

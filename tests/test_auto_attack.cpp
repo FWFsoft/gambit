@@ -392,6 +392,91 @@ void test_Orders_HoldThroughTheWindUp() {
   assert(s.moving() && s.attackTargetId == 0);
 }
 
+// A wall from y = -200 to 200 at x = 100..140 between the hero and the
+// goal: the path goes round its end, and every leg is walkable.
+bool wallBlocked(float x, float y) {
+  const float r = 20.0f;
+  return x + r > 100.0f && x - r < 140.0f && y + r > -200.0f && y - r < 200.0f;
+}
+
+void test_Path_GoesAroundAWall() {
+  Path::BlockedFn blocked = wallBlocked;
+  std::vector<Path::Point> path = Path::find(0.0f, 0.0f, 300.0f, 0.0f, blocked);
+  assert(!path.empty());
+  assert(std::abs(path.back().x - 300.0f) < 1.0f &&
+         std::abs(path.back().y) < 1.0f);
+  float x = 0.0f, y = 0.0f;
+  bool rounded = false;
+  for (const Path::Point &p : path) {
+    assert(Path::clearLine(x, y, p.x, p.y, blocked));
+    if (std::abs(p.y) > 200.0f) rounded = true;
+    x = p.x;
+    y = p.y;
+  }
+  assert(rounded);
+  // Pulled tight: a couple of corners, not a staircase of cells.
+  assert(path.size() <= 4);
+
+  // A clear line is a single leg straight to the goal.
+  std::vector<Path::Point> straight =
+      Path::find(0.0f, 300.0f, 300.0f, 300.0f, blocked);
+  assert(straight.size() == 1);
+}
+
+// Clicking on something solid walks to the nearest open ground instead.
+void test_Path_UnreachableGoalGetsAsCloseAsItCan() {
+  Path::BlockedFn blocked = wallBlocked;
+  std::vector<Path::Point> path = Path::find(0.0f, 0.0f, 120.0f, 0.0f, blocked);
+  assert(!path.empty());
+  assert(!blocked(path.back().x, path.back().y));
+  assert(Orders::distance(path.back().x, path.back().y, 120.0f, 0.0f) < 70.0f);
+}
+
+// A move order with collision walks round the wall and arrives, through
+// the same steering a player's click uses.
+void test_Orders_MoveWalksAroundAWall() {
+  Path::BlockedFn blocked = wallBlocked;
+  Orders::Order order = Orders::moveTo(300.0f, 0.0f);
+  std::vector<Orders::Foe> none;
+  float x = 0.0f, y = 0.0f;
+  int ticks = 0;
+  while (order.kind != Orders::Kind::None && ticks < 2000) {
+    Orders::Steer s = Orders::step(order, x, y, 80.0f, none, &blocked);
+    float nx = x + s.dirX * 4.0f, ny = y + s.dirY * 4.0f;
+    assert(!blocked(nx, ny));  // it never walks into the wall
+    x = nx;
+    y = ny;
+    ticks++;
+  }
+  assert(Orders::distance(x, y, 300.0f, 0.0f) <= Orders::ARRIVE_DISTANCE + 4.0f);
+}
+
+// A click on the body counts, not just at the feet: the cursor's ground
+// point is above the feet (the screen's up) when you click a chest.
+void test_Orders_BodyPicking() {
+  std::vector<Orders::Foe> foes = {{1, 0.0f, 0.0f, 12.0f}};
+  assert(Orders::pickFoe(foes, 0.0f, 0.0f) == 1);     // feet
+  assert(Orders::pickFoe(foes, 4.0f, -35.0f) == 1);   // chest
+  assert(Orders::pickFoe(foes, 0.0f, -60.0f) == 1);   // head
+  assert(Orders::pickFoe(foes, 30.0f, -20.0f) == 1);  // just beside: generous
+  assert(Orders::pickFoe(foes, 0.0f, -110.0f) == 0);  // well above it
+  assert(Orders::pickFoe(foes, 90.0f, 0.0f) == 0);    // well beside it
+  // Two side by side: the nearer body wins.
+  foes.push_back({2, 40.0f, 0.0f, 12.0f});
+  assert(Orders::pickFoe(foes, 34.0f, -25.0f) == 2);
+}
+
+// RMB on an enemy, it dies: you stop where you are.
+void test_Orders_AttackEndsWhenTheTargetDies() {
+  std::vector<Orders::Foe> foes = {{5, 400.0f, 0.0f, 12.0f}};
+  Orders::Order order = Orders::attack(5);
+  Orders::Steer s = Orders::step(order, 0.0f, 0.0f, 80.0f, foes);
+  assert(s.moving());
+  foes.clear();  // killed by someone else on the way
+  s = Orders::step(order, 40.0f, 0.0f, 80.0f, foes);
+  assert(!s.moving() && order.kind == Orders::Kind::None);
+}
+
 } // namespace
 
 int main() {
@@ -412,6 +497,11 @@ int main() {
   test_Orders_FoePicking();
   test_Orders_TabCyclesByDistance();
   test_Orders_HoldThroughTheWindUp();
+  test_Path_GoesAroundAWall();
+  test_Path_UnreachableGoalGetsAsCloseAsItCan();
+  test_Orders_MoveWalksAroundAWall();
+  test_Orders_BodyPicking();
+  test_Orders_AttackEndsWhenTheTargetDies();
   std::cout << "Auto-attack tests passed" << std::endl;
   return 0;
 }
