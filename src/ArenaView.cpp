@@ -1389,8 +1389,10 @@ void ArenaView::drawGround(ImDrawList* dl) {
   if (arena->hasMatch()) {
     ImVec2 ship = toScreen(match.shipX, match.shipY);
 
-    // Around the ship: where you need to be when the round ends.
-    if (phase == Arena::MatchPhase::Round) {
+    // Around the ship: where you need to be when the round ends, and in
+    // the lobby the edge you can't walk past.
+    if (phase == Arena::MatchPhase::Round ||
+        phase == Arena::MatchPhase::Lobby) {
       float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 2.0f);
       dl->AddCircle(ship,
                     Arena::Tuning::SHIP_TIER_SAFE_RADIUS[std::min<int>(

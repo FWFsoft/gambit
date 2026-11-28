@@ -21,6 +21,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: The lobby keeps the crew inside the ship's ring
+- **Decision:** While the match is in the lobby (heroes being picked),
+  anyone who has picked a hero can walk freely but cannot leave the
+  ship's safe ring: `LOBBY_LEASH_RADIUS` = the tier-0 safe radius,
+  420 px around the ship. Walking into the edge stops you on it. The
+  green ring that marks "home" during a round is now also drawn in the
+  lobby, so the edge can be seen. The server and client prediction share
+  the clamp (`applyInput`), so there is no rubber-banding at the edge.
+- **Pillars:** Clarity serves: before this, a player who had picked
+  could wander out to a camp and meet enemies with abilities still
+  switched off, which reads as the game being broken; now the lobby
+  has a visible edge. Strategic Crunch neutral: the lobby was never
+  meant to have stakes, and it lasts only until the last player picks.
+  Comradery neutral: nobody can get ahead before the drop. Creative
+  Builds neutral.
+- **Why:** Requested by a human after couch co-op testing. Rejected:
+  turning abilities on in the lobby (enemies could still be fought and
+  scored before the match started) and locking movement completely
+  (players like to walk around while the others choose). 420 px is the
+  existing ring rather than a new number, so the same circle keeps one
+  meaning: around the ship. Not yet seen in a running game.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/MovementInput.h`, `include/Player.h` (`applyInput`),
+  `include/ArenaData.h`, `src/ServerGameState.cpp`,
+  `src/ClientPrediction.cpp`, `src/ArenaView.cpp`, `tests/test_player.cpp`
+
 ## 2026-11-28: Venoxarid civilians flee in the city; the boss gets the Overlord body
 - **Decision:** Three new enemy kinds, the city's civilians: Venoxarid
   Grandma (30 hp, 95 speed, two grocery bags), Kid (20 hp, 190 speed,
