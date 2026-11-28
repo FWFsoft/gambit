@@ -965,7 +965,7 @@ class IsaacKit : public Kit {
     uint32_t blessed = static_cast<uint32_t>(self.kitCounter[0]);
     if (blessed == 0 || blessed == target.id) return;
     if (Player* ally = sys.findPlayer(blessed)) {
-      sys.healPlayer(self.id, *ally, amount * 0.5f, false);
+      sys.healPlayer(self.id, *ally, amount * 0.5f, false, true);
     }
   }
 
@@ -975,6 +975,7 @@ class IsaacKit : public Kit {
 
   void tick(AbilitySystem& sys, Player& self, float) override {
     self.resource = self.kitCounter[0] != 0 ? 255 : 0;
+    self.linkId = static_cast<uint32_t>(self.kitCounter[0]);
     if (self.chargeSlot != 1) {
       AbilityContext ctx{sys, self, self.aimX, self.aimY, 0.0f, 0.0f, 0.0f};
       selectAnchor(ctx);

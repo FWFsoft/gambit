@@ -269,6 +269,7 @@ add_executable(Client
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
+    src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
     src/ArenaWorld.cpp
 )
@@ -861,6 +862,19 @@ add_executable(test_arena_minimap tests/test_arena_minimap.cpp)
 target_include_directories(test_arena_minimap PRIVATE include)
 add_test(NAME ArenaMinimap COMMAND test_arena_minimap)
 
+# Crew clarity cues on the client (issue #89, lane D)
+add_executable(test_crew_clarity
+    tests/test_crew_clarity.cpp
+    src/ArenaClient.cpp
+    src/ArenaData.cpp
+    src/Effect.cpp
+    src/Logger.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_crew_clarity PRIVATE include tests)
+target_link_libraries(test_crew_clarity PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME CrewClarity COMMAND test_crew_clarity)
+
 add_test(NAME LifelineAnchors COMMAND test_lifeline_anchors)
 add_test(NAME CameraAndFogOfWar COMMAND test_camera_fog)
 add_test(NAME MusicZone COMMAND test_music_zone)
@@ -1078,6 +1092,7 @@ set(WASM_CLIENT_SOURCES
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
+    src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
     src/ArenaWorld.cpp
 )

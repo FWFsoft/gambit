@@ -118,6 +118,7 @@ std::vector<uint8_t> serialize(const StateUpdatePacket& packet) {
     writeFloat(buffer, player.propX);
     writeFloat(buffer, player.propY);
     writeUint8(buffer, player.kitMode);
+    writeUint32(buffer, player.linkId);
   }
 
   assert(buffer.size() == 7 + packet.players.size() * PLAYER_STATE_BYTES);
@@ -257,6 +258,8 @@ StateUpdatePacket deserializeStateUpdate(const uint8_t* data, size_t size) {
     offset += 4;
     player.kitMode = readUint8(data + offset);
     offset += 1;
+    player.linkId = readUint32(data + offset);
+    offset += 4;
 
     packet.players.push_back(player);
   }
@@ -1165,6 +1168,27 @@ AbandonMatchPacket deserializeAbandonMatch(const uint8_t* data, size_t size) {
   assert(data[0] == static_cast<uint8_t>(PacketType::AbandonMatch));
   (void)size;
   return AbandonMatchPacket();
+}
+
+std::vector<uint8_t> serialize(const HelpPingPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint32(buffer, packet.playerId);
+  writeFloat(buffer, packet.x);
+  writeFloat(buffer, packet.y);
+  assert(buffer.size() == HELP_PING_BYTES);
+  return buffer;
+}
+
+HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size) {
+  assert(size >= HELP_PING_BYTES);
+  assert(data[0] == static_cast<uint8_t>(PacketType::HelpPing));
+  (void)size;
+  HelpPingPacket packet;
+  packet.playerId = readUint32(data + 1);
+  packet.x = readFloat(data + 5);
+  packet.y = readFloat(data + 9);
+  return packet;
 }
 
 std::vector<uint8_t> serialize(const BuildFieldStationPacket& packet) {

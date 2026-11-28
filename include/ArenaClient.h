@@ -56,7 +56,35 @@ class ArenaClient {
     float shieldBubbleMs = 0;
     uint8_t shieldTheme = 0;
     float lastSeenMs = 0;
+    // Rolling counters by the hero (issue #104): damage taken and healing
+    // received since the fight started, summed while it goes on. Each
+    // resets once it has been quiet for ROLL_QUIET_MS and faded out.
+    // `Shown` values count up toward the totals so a burst reads as one.
+    float rollTaken = 0, rollTakenShown = 0, rollTakenQuietMs = 1e9f;
+    float rollHealed = 0, rollHealedShown = 0, rollHealedQuietMs = 1e9f;
+    // Since the last hit worth flagging on the crew frame (BIG_HIT_FRACTION
+    // of max health in one blow), and since the last heal Isaac's Blessing
+    // echoed to them.
+    float bigHitMs = 1e9f;
+    float echoMs = 1e9f;
   };
+  // Rolling counters stay up this long after the last number, then fade
+  // over ROLL_FADE_MS.
+  static constexpr float ROLL_QUIET_MS = 1500.0f;
+  static constexpr float ROLL_FADE_MS = 450.0f;
+  // A single hit of at least this share of max health flashes the frame.
+  static constexpr float BIG_HIT_FRACTION = 0.12f;
+
+  // "I need help" calls from the crew (HelpPingPacket), newest last.
+  struct HelpPing {
+    uint32_t playerId = 0;
+    float x = 0, y = 0;  // where they stood when they called
+    float ageMs = 0;
+  };
+  static constexpr float HELP_PING_LIFE_MS = 6000.0f;
+  const std::vector<HelpPing>& helpPings() const { return pings; }
+  // The newest call from this player still showing, or nullptr.
+  const HelpPing* helpPingFrom(uint32_t playerId) const;
 
   struct EnemyView {
     NetworkEnemyState state;
@@ -160,6 +188,7 @@ class ArenaClient {
   std::vector<Zone> groundZones;
   std::vector<FloatText> texts;
   std::vector<Banner> bannerQueue;
+  std::vector<HelpPing> pings;
   float timeMs = 0.0f;
   std::vector<Reveal> reveals;
   uint32_t eventCount = 0;

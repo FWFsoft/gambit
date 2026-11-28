@@ -116,6 +116,7 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.kitY = player.y;
   player.propX = player.propY = 0.0f;
   player.kitMode = 0;
+  player.linkId = 0;
   player.kitAnchored = false;
   Infusions::resetForRound(player);
   player.reviveProgress = 0.0f;
@@ -673,7 +674,7 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
 }
 
 float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
-                                bool allowEcho) {
+                                bool allowEcho, bool isEcho) {
   if (target.isDead() || amount <= 0.0f) return 0.0f;
   float applied = std::min(target.maxHealth - target.health, amount);
   target.health += applied;
@@ -685,6 +686,8 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
     number.x = target.x;
     number.y = target.y;
     number.value = applied;
+    number.extraId = healerId;
+    number.param = isEcho ? 1 : 0;
     emit(number);
   }
 

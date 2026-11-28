@@ -85,6 +85,12 @@ struct ItemPickedUpEvent {
 
 struct InteractInputEvent {};
 
+// The player clicked a crewmate's frame on the HUD (issue #103). Target
+// selection listens for it; the HUD only reports the click.
+struct AllyFrameClickedEvent {
+  uint32_t playerId;
+};
+
 // Event fired when an objective's state or progress changes (client-side)
 struct ObjectiveUpdatedEvent {
   uint32_t objectiveId;

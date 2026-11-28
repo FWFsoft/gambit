@@ -3265,6 +3265,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
 void ArenaView::drawAir(ImDrawList* dl) {
   drawKadeBarriers(dl);
   drawKadeHolograms(dl);
+  drawCrewWorld(dl);  // Blessing, Lifeline, help calls (ArenaCrewHud.cpp)
   effectFx.drawVerbs(
       dl, [this](float x, float y) { return toScreen(x, y); },
       [this](uint32_t id, bool isEnemy, float& x, float& y) {
@@ -3713,6 +3714,9 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
            load);
     }
   }
+
+  // Rolling counters, help calls, Lifeline's channel (ArenaCrewHud.cpp).
+  drawCrewOverhead(dl);
 
   // Floating numbers and status words
   for (const ArenaClient::FloatText& t : arena->floatTexts()) {

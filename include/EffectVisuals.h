@@ -75,8 +75,10 @@ public:
   // Multiply into the sprite's tint.
   ImU32 bodyTint(const std::vector<EffectInstance> &effects) const;
   // Icons with stack counts above the head (overhead layer, final pixels).
+  // `alignLeft`: the row starts at centre.x instead of centring on it.
   void drawBadges(ImDrawList *dl, uint32_t id, bool isEnemy, ImVec2 centre,
-                  const std::vector<EffectInstance> &effects, int limit);
+                  const std::vector<EffectInstance> &effects, int limit,
+                  bool alignLeft = false);
   // Compact coloured pips for ordinary enemies, so packs stay readable.
   void drawPips(ImDrawList *dl, ImVec2 centre,
                 const std::vector<EffectInstance> &effects, int limit);

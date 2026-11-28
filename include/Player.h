@@ -78,6 +78,11 @@ struct Player : public Animatable {
   float kitX = 0.0f, kitY = 0.0f;
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
+  // Effect lab: a training ally wounded on purpose keeps its health (until
+  // healed full) instead of being topped up every tick.
+  bool labWounded = false;
+  // Mirrored: another player the kit is joined to (Isaac: who is blessed).
+  uint32_t linkId = 0;
   // The kit holds the player in place (Nyx riding a target as a swarm):
   // input does not move them, but unlike forced motion they can still act.
   bool kitAnchored = false;

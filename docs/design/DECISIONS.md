@@ -21,6 +21,93 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Crew frames down the left, clickable (issue #103, D2)
+- **Decision:** A frame per crew member down the left of the HUD (x 10,
+  from y 92, 214 x 56 px each): select-screen portrait (head crop), name,
+  archetype word and colour (Defender steel blue, Striker red-orange,
+  Winger aqua, Playmaker violet, as a strip down the frame's edge and the
+  portrait ring), health with numbers and shield, up to 7 effect badges.
+  The bar is green, yellow at 65% and red at 40% (the same line as "low" in
+  D4). A single hit of 12% of max health or more flashes the frame red for
+  0.45 s. Downed: grey portrait, "DOWN", revive progress. **You are in the
+  list too** (first), so a self-cast ally ability has a frame to click.
+  Clicking a frame publishes `AllyFrameClickedEvent{playerId}` and shows a
+  white outline; it selects nothing yet: target selection is #102 (D1,
+  another session), which will subscribe to the event. The F12 effect-lab
+  panel moved below the frames.
+- **Pillars:** Clarity (the crew's state at a glance; big hits flagged) and
+  Comradery (you can only help a crewmate you can see is in trouble).
+- **Why:** Frames for everyone including yourself follow the issue's "all
+  four crew frames"; your own frame duplicates the health on the ability
+  bar, which is the cost. **Open question for a human (left open on
+  purpose):** do ally abilities (Isaac's Blessing and Lifeline, Nyx's
+  swarm) use the selected ally before the cursor? Nothing changes how they
+  aim yet.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaCrewHud.cpp`, `include/EventBus.h`
+
+## 2026-11-28: Rolling counters, Blessing column, Lifeline bond (issue #104, D3)
+- **Decision:** Beside each hero's overhead health bar, a red "-n" (damage
+  taken) and a green "+n" (healing received) that add up while hits keep
+  coming, count up toward the total, stay 1.5 s after the last number and
+  fade over 0.45 s. Isaac's Blessing is now replicated (`PlayerState::linkId`)
+  and drawn as a soft gold column of light (about twice the hero's height)
+  with a ring at the feet and rising motes on the blessed ally, plus a
+  gold star on their crew frame; each heal the Blessing echoes to them
+  (Heal events now carry `param 1` for an echo and the healer in
+  `extraId`) bursts gold sparkles from the body and the frame. While
+  Lifeline is held, everyone sees a gold line with three pulses running
+  along the bond (outward to an ally, inward from a rock) and a channel
+  bar labelled LIFELINE at its middle. Rocks in reach were already rimmed
+  by #54's work and are unchanged.
+- **Pillars:** Clarity (who Isaac blessed and how much each hero is taking
+  and getting healed, from one screenshot), Comradery (a Winger's work is
+  visible to the crew, not just to the Winger).
+- **Why:** The column is kept faint (15% / 26% alpha) because a strong veil
+  washed out the blessed hero's ink in the first screenshots; heroes must
+  stay the brightest thing on screen (ART_DIRECTION.md). The existing
+  floating numbers stay; the counters are the sum, the floaters the beat.
+  Design review: Clarity is weakened slightly in a crowded fight, where
+  the counters, the overhead names and the existing floating numbers
+  share the space above a hero; if playtests find it busy, the first
+  thing to cut is the per-heal floaters on crewmates, not the counters.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaCrewHud.cpp`, `src/ArenaClient.cpp`,
+  `src/CharacterKits.cpp`, `src/AbilitySystem.cpp`,
+  `include/NetworkProtocol.h`
+
+## 2026-11-28: Edge arrows to a crewmate in trouble; G calls for help (issue #105, D4)
+- **Decision:** A crewmate off screen who is at 40% health or less, down,
+  or calling for help gets an arrow at the screen edge pointing to them,
+  with a card: name, LOW / DOWN / HELP!, health bar and up to 5 effect
+  badges. Red for low or down, orange for a help call; cards to the same
+  side stack instead of covering each other, and never sit under the crew
+  frames. **G** sends a new `HelpPing` packet; the server stamps who and
+  where, allows one per player per 3 s, and sends it to everyone. Each
+  client shows it for 6 s: rings on the ground where they called, "HELP!"
+  over their head ("HELP CALLED" over your own), an orange pulsing outline
+  on their frame, a ring on the minimap, the edge arrow, and a two-note
+  rising chime panned toward the caller (synthesised,
+  `tools/sfx/make_help_ping.sh`). The effect lab gained Backspace: wound
+  every other crewmate to 30% (training allies keep it until healed full)
+  to show these cues.
+- **Pillars:** Comradery (gives Wingers the vision half of their job, and
+  a way to ask for help that is never a way to deny anyone's fun),
+  Clarity (one cue per reason, each with its own colour). Crunch: a call
+  pulls a teammate away from what they were doing, a real trade-off, and
+  the 3 s limit keeps it from becoming noise.
+- **Why:** The issue also asks for the cue when "a Diver is on them";
+  **no Diver enemy exists yet**, so that trigger is not built (add it to
+  the low / down / help test in `drawCrewEdgeCues` when it does). G was
+  chosen because it is free and is the ping key players know from other
+  games; H and S were avoided so the click-to-move work (#88) can use them
+  for hold / stop. The chime could not be heard in testing (no audio
+  device on the test machine); the code path and the file were checked.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaCrewHud.cpp`, `src/ServerGameState.cpp`,
+  `src/SfxSystem.cpp`, `src/ArenaHud.cpp`, `include/NetworkProtocol.h`,
+  `assets/sfx/help_ping_1.ogg`
+
 ## 2026-11-28: Venoxarid civilians flee in the city; the boss gets the Overlord body
 - **Decision:** Three new enemy kinds, the city's civilians: Venoxarid
   Grandma (30 hp, 95 speed, two grocery bags), Kid (20 hp, 190 speed,
