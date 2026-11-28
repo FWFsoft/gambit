@@ -307,6 +307,7 @@ void UISystem::renderTitleScreen() {
   ImGui::SameLine();
 
   if (ImGui::Button("Quit", ImVec2(100, 30))) {
+    Logger::info("Quit: the Quit button (title screen)");
     window->close();
   }
 #endif
@@ -694,6 +695,7 @@ void UISystem::renderMainMenu() {
 
   // Quit button (not in the browser: see renderTitleScreen)
   if (ImGui::Button("Quit", ImVec2(-1, 40))) {
+    Logger::info("Quit: the Quit button");
     window->close();
   }
 #endif
@@ -911,6 +913,7 @@ void UISystem::renderPauseMenu() {
 
   // Quit button (not in the browser: see renderTitleScreen)
   if (ImGui::Button("Quit", ImVec2(-1, 40))) {
+    Logger::info("Quit: the Quit button");
     window->close();
   }
 #endif

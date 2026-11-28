@@ -75,8 +75,10 @@ void matteCallback(const ImDrawList*, const ImDrawCmd*) {
 void resolveCallback(const ImDrawList*, const ImDrawCmd* cmd) {
   static_cast<PresentationLayer*>(cmd->UserCallbackData)->resolve();
 }
-// Rim light on the selected target (enemy or crewmate): soft white.
-constexpr ImU32 SELECTED_LIGHT = IM_COL32(215, 230, 255, 95);
+// Rim light on the selected target (enemy or crewmate): white, strong
+// enough to show on the dark Venoxarid bodies (additive light scales with
+// the sprite's own colour, so it has to be bright).
+constexpr ImU32 SELECTED_LIGHT = IM_COL32(225, 235, 255, 215);
 
 void addCallback(const ImDrawList*, const ImDrawCmd*) {
   PresentationLayer::blendAdd();
@@ -1109,17 +1111,19 @@ void ArenaView::drawOrders(ImDrawList* dl) {
       }
     }
     if (found) {
-      ImU32 color = sel.isEnemy ? IM_COL32(255, 215, 90, 235)
-                                : IM_COL32(110, 255, 160, 235);
+      ImU32 color = sel.isEnemy ? IM_COL32(255, 245, 225, 255)
+                                : IM_COL32(150, 255, 190, 255);
       ImVec2 at = toScreen(sx, sy);
       float rx = radius + 16.0f, ry = rx * 0.45f;
-      dl->AddEllipse(at, ImVec2(rx, ry), color, 0.0f, 32, 1.5f);
+      dl->AddEllipse(at, ImVec2(rx, ry), IM_COL32(0, 0, 0, 160), 0.0f, 32,
+                     5.0f);
+      dl->AddEllipse(at, ImVec2(rx, ry), color, 0.0f, 32, 2.5f);
       for (int k = 0; k < 4; k++) {
         float ang = PI * 0.5f * static_cast<float>(k) + PI * 0.25f;
         ImVec2 dir(std::cos(ang), std::sin(ang));
         dl->AddLine(ImVec2(at.x + dir.x * rx, at.y + dir.y * ry),
                     ImVec2(at.x + dir.x * (rx + 6.0f), at.y + dir.y * (ry + 3.0f)),
-                    color, 2.0f);
+                    color, 3.0f);
       }
     }
   }

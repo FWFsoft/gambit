@@ -136,25 +136,17 @@ void ArenaView::renderHud() {
     drawDownedOverlay();
   }
 
-  // Reticle: the cursor is the aim point, so make it easy to track. Over an
-  // enemy it becomes a sword (a click there attacks it); while A waits for
-  // its click the attack-move reticle replaces it (drawAttackMoveCursor).
+  // The cursor is the system arrow, except over an enemy, where the game
+  // draws a sword (a click there attacks it), and while A waits for its
+  // click, when it draws the attack-move reticle (drawAttackMoveCursor).
+  // Those hide the arrow so only one cursor shows.
   ImGuiIO& io = ImGui::GetIO();
-  // Over the world the game draws its own cursor: hide the system one (the
-  // SDL backend shows it again over the HUD and in menus).
-  if (!io.WantCaptureMouse) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
-  if (!io.WantCaptureMouse && !prediction->attackMoveArmed()) {
-    ImDrawList* fg = ImGui::GetForegroundDrawList();
-    ImVec2 m = io.MousePos;
-    if (prediction->hoveredFoe() != 0) {
-      drawSwordCursor(fg, m);
-    } else {
-      ImU32 ring = prediction->hoveredAlly() != 0
-                       ? IM_COL32(110, 255, 170, 240)
-                       : IM_COL32(255, 255, 255, 235);
-      fg->AddCircle(m, 9.0f, IM_COL32(0, 0, 0, 200), 20, 3.5f);
-      fg->AddCircle(m, 9.0f, ring, 20, 1.5f);
-      fg->AddCircleFilled(m, 2.0f, ring);
+  if (!io.WantCaptureMouse) {
+    if (prediction->attackMoveArmed()) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+    } else if (prediction->hoveredFoe() != 0) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+      drawSwordCursor(ImGui::GetForegroundDrawList(), io.MousePos);
     }
   }
 }

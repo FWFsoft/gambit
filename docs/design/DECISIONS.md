@@ -21,18 +21,23 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
-## 2026-11-28: Playtest two: a bigger click box, one cursor, a white rim on the target
+## 2026-11-28: Playtest two: a bigger click box, a standard cursor, a white rim on the target
 - **Decision** (from a human's second playtest):
   - **The click box is bigger than the body**, and a box rather than an
     ellipse: 4.5 radii tall (at least 70), plus 40 px either side and 24 px
     above and below. Clicks in the gaps between an enemy's arms attack it.
     In a crowd the body whose centre is nearest wins.
-  - **One cursor.** Over the world the system cursor is hidden while the
-    game draws its own (reticle, sword, attack-move reticle); it comes back
-    over the HUD and in menus.
-  - **The selected target gets a soft white rim light** (enemy or
-    crewmate), on top of the gold ring at its feet, which was too subtle.
-    The red hover light wins while the cursor is on it.
+  - **One standard cursor.** The circular reticle is gone: the cursor is
+    the system arrow, replaced by the game's sword over an enemy and by the
+    attack-move reticle while A waits for its click (the arrow is hidden
+    then, so only one cursor shows).
+  - **The selected target gets a strong white rim light** (enemy or
+    crewmate; additive, alpha 215, because additive light scales with the
+    sprite's own colour and the Venoxarid bodies are dark), and its ring at
+    the feet is white with a dark edge instead of a thin gold line. The red
+    hover light wins while the cursor is on it.
+  - **Quits are logged** (window closed, or a Quit button), so a window
+    that vanishes can be told apart from a crash.
 - **Pillars:** Clarity decided all three. Trade: with a box this generous,
   an RMB meant for the ground right beside an enemy attacks the enemy.
 - **Status:** Accepted (requested by a human); built, needs review
