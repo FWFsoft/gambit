@@ -60,6 +60,7 @@ class InputSystem {
   uint8_t pendingOrder = 0;
   bool rmbHeld = false;
   bool attackMoveArmed = false;
+  bool lmbHeld = false;
   void clearHeld();
   int mouseX = 0;
   int mouseY = 0;

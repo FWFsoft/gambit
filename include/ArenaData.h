@@ -176,13 +176,25 @@ const KitInfo* kitInfo(uint32_t characterId);
 bool isPlayable(uint32_t characterId);
 // How far the character's auto-attack (slot 0, League-style: locked on a
 // target and repeated until cancelled) reaches, from their centre to the
-// target's edge. 0: the character's LMB is not an auto-attack yet (Kade, El
-// Presidente and Nyx keep their cursor-aimed LMB until their design, issue
-// #101, is approved). docs/design/DECISIONS.md, 2026-11-28.
-float attackRange(uint32_t characterId);
+// target's edge. 0: the character's LMB is not an auto-attack yet (Nyx keeps
+// her cursor-aimed LMB until her design, issue #101, is settled).
+// docs/design/DECISIONS.md, 2026-11-28; specs/autoattack-presidente-kade.md.
+// `resource` is the hero's kit meter (Player::resource, mirrored to the
+// client), for kits whose reach depends on what they are doing: El
+// Presidente grabs at arm's length empty-handed and throws from range while
+// holding a foe (resource 255).
+float attackRange(uint32_t characterId, uint8_t resource = 0);
 inline bool hasAutoAttack(uint32_t characterId) {
   return attackRange(characterId) > 0.0f;
 }
+// Attack-move is a cast for this hero right now (its LMB press goes to
+// Kit::primaryPress with the clicked point as the aim) instead of a walk:
+// Kade sets a mirror there; El Presidente, holding a foe, throws it there.
+bool attackMoveCasts(uint32_t characterId, uint8_t resource);
+// A move the HUD shows in place of a slot's own (El Presidente's forms
+// while holding a foe). nullptr: the slot's own.
+const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
+                                    uint8_t resource);
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
@@ -228,6 +240,13 @@ inline uint8_t pack(uint8_t swarm, uint8_t self) {
 // Kade's mirrored state (Player::kitMode). His mirrors are zones of
 // variant KadeMode::MirrorZone owned by him; the barrier joins them in the
 // order they were set down (oldest to newest).
+// El Presidente's mirrored state (Player::kitMode): what clients need to
+// pose him and his foe.
+namespace PresidenteMode {
+constexpr uint8_t Running = 0x01;   // Pesado: running
+constexpr uint8_t Carrying = 0x02;  // carrying a foe (the run's spear carry)
+}  // namespace PresidenteMode
+
 namespace KadeMode {
 constexpr uint8_t Ready = 0;
 constexpr uint8_t Releasing = 1;  // Full Release: the beam is running
@@ -761,6 +780,8 @@ constexpr float ATTACK_RANGE_MARGIN = 8.0f;
 constexpr float ATTACK_FOLLOW_THROUGH_MS = 150.0f;
 // Attack-move picks up the nearest enemy within the attack range plus this.
 constexpr float ATTACK_MOVE_ACQUIRE = 110.0f;
+// Kade: how far from him a mirror can be set (attack-move's preview ring).
+constexpr float KADE_MIRROR_RANGE = 240.0f;
 }  // namespace Tuning
 
 }  // namespace Arena

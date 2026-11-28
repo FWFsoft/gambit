@@ -105,14 +105,22 @@ bool AbilitySystem::cancelSwing(Player& player) {
   return true;
 }
 
-Enemy* AbilitySystem::attackableTarget(const Player& player) {
-  if (player.attackTargetId == 0) return nullptr;
-  Enemy* enemy = findEnemy(player.attackTargetId);
-  if (!enemy || enemy->state == EnemyState::Dead) return nullptr;
-  float reach = Arena::attackRange(player.characterId) + enemy->radius +
-                Arena::Tuning::ATTACK_RANGE_SLACK;
-  if (length(enemy->x - player.x, enemy->y - player.y) > reach) return nullptr;
-  return enemy;
+bool AbilitySystem::attackableTarget(const Player& player, AttackTarget& out) {
+  if (player.attackTargetId == 0) return false;
+  if ((player.controlFlags & ControlFlags::TargetMirror) != 0) {
+    // One of Kade's mirrors (any Kade's: they all reflect).
+    const Zone* zone = findZone(player.attackTargetId);
+    if (!zone || zone->variant != Arena::KadeMode::MirrorZone) return false;
+    out = AttackTarget{zone->x, zone->y, 0.0f, 0.0f, zone->radius, zone->id};
+  } else {
+    Enemy* enemy = findEnemy(player.attackTargetId);
+    if (!enemy || enemy->state == EnemyState::Dead) return false;
+    out = AttackTarget{enemy->x, enemy->y, enemy->vx, enemy->vy, enemy->radius,
+                       enemy->id};
+  }
+  float reach = Arena::attackRange(player.characterId, player.resource) +
+                out.radius + Arena::Tuning::ATTACK_RANGE_SLACK;
+  return length(out.x - player.x, out.y - player.y) <= reach;
 }
 
 void AbilitySystem::updateAutoAttack(Player& player, Kit& kit, bool ready) {
@@ -122,28 +130,40 @@ void AbilitySystem::updateAutoAttack(Player& player, Kit& kit, bool ready) {
     if (player.attackTargetId != player.swingTarget) cancelSwing(player);
     return;
   }
-  if (!ready || player.chargeSlot >= 0) return;
-  Enemy* target = attackableTarget(player);
-  if (!target || !kit.canCast(*this, player, 0)) return;
+  if (!ready) return;
+  if (player.chargeSlot >= 0 &&
+      !kit.castsDuringChannel(player, player.chargeSlot, 0)) {
+    return;
+  }
+  AttackTarget target;
+  if (!attackableTarget(player, target) || !kit.canCast(*this, player, 0)) {
+    return;
+  }
 
   // Aim where the target will be when the attack gets there.
-  float d = length(target->x - player.x, target->y - player.y);
+  float d = length(target.x - player.x, target.y - player.y);
   float leadS = std::max(0.0f, kit.attackTravelMs(d)) / 1000.0f;
-  float aimX = target->x + target->vx * leadS;
-  float aimY = target->y + target->vy * leadS;
+  float aimX = target.x + target.vx * leadS;
+  float aimY = target.y + target.vy * leadS;
   clampToWorld(aimX, aimY);
-  const uint32_t targetId = target->id;
+  const uint32_t targetId = target.id;
 
   // The kit reads the aim from the player: point it at the target for the
   // cast (the cast event carries it, so clients face the swing that way),
-  // then give the cursor back to the other abilities.
+  // then give the cursor back to the other abilities. It can also see
+  // exactly what it was aimed at.
   const float cursorX = player.aimX, cursorY = player.aimY;
   player.aimX = aimX;
   player.aimY = aimY;
+  player.castTargetId = targetId;
+  player.castTargetIsMirror =
+      (player.controlFlags & ControlFlags::TargetMirror) != 0;
   const uint32_t swingId = nextSwingId++;
   schedulingSwing = swingId;
   fire(player, 0, 0.0f);
   schedulingSwing = 0;
+  player.castTargetId = 0;
+  player.castTargetIsMirror = false;
   player.aimX = cursorX;
   player.aimY = cursorY;
 
@@ -421,14 +441,25 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
     switch (ability.mode) {
       case Arena::AbilityMode::Tap: {
         if (slot == 0 && Arena::hasAutoAttack(player.characterId)) {
-          // An auto-attack: driven by the target, not the button.
+          // An auto-attack: driven by the target, not the button. A press
+          // of the button is the kit's own (an attack-move cast).
+          if ((pressed & bit) != 0 &&
+              (player.chargeSlot < 0 ||
+               kit->castsDuringChannel(player, player.chargeSlot, 0))) {
+            AbilityContext ctx = makeContext(player, 0.0f);
+            kit->primaryPress(ctx);
+          }
           updateAutoAttack(player, *kit, ready);
           break;
         }
         bool wants = (pressed & bit) != 0;
         // The basic attack repeats while the button is held.
         if (slot == 0 && (held & bit) != 0) wants = true;
-        if (!wants || player.chargeSlot >= 0) break;
+        if (!wants) break;
+        if (player.chargeSlot >= 0 &&
+            !kit->castsDuringChannel(player, player.chargeSlot, slot)) {
+          break;
+        }
         bool recast = (pressed & bit) != 0 &&
                       (isCore ? Infusions::canRecastCore(player)
                               : kit->canRecast(player, slot));

@@ -144,7 +144,8 @@ void ArenaView::renderHud() {
   if (!io.WantCaptureMouse) {
     if (prediction->attackMoveArmed()) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_None);
-    } else if (prediction->hoveredFoe() != 0) {
+    } else if (prediction->hoveredFoe() != 0 ||
+               prediction->hoveredMirror() != 0) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_None);
       drawSwordCursor(ImGui::GetForegroundDrawList(), io.MousePos);
     }
@@ -530,8 +531,15 @@ void ArenaView::drawAbilityBar() {
   ImVec2 mouse = ImGui::GetIO().MousePos;
   for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
     bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
+    // A hero's alternate forms (El Presidente holding a foe) show their own
+    // name and description.
+    const Arena::AbilityInfo* alternate =
+        isCore ? nullptr
+               : Arena::alternateAbility(state.characterId, slot,
+                                         state.resource);
     const Arena::AbilityInfo& ability =
-        isCore ? Arena::coreAbility(core) : kit->abilities[slot];
+        isCore ? Arena::coreAbility(core)
+               : (alternate ? *alternate : kit->abilities[slot]);
     bool available = !isCore || core != Genus::None;
 
     ImVec2 a(left + slot * (box + gap), top);

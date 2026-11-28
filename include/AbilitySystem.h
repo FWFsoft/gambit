@@ -183,6 +183,20 @@ class Kit {
     (void)sys;
     (void)self;
   }
+  // A deliberate LMB press for a kit with an auto-attack (the client sends
+  // one only for attack-move casts, Arena::attackMoveCasts, and modern
+  // controls' LMB on open ground). ctx aims at the clicked point.
+  virtual void primaryPress(AbilityContext& ctx) { (void)ctx; }
+  // While `channelSlot` is being channelled, may `slot` (0 = the
+  // auto-attack, or the LMB press) still be used? Casting it is then up to
+  // the kit, which ends the channel if it should.
+  virtual bool castsDuringChannel(const Player& self, int channelSlot,
+                                  int slot) const {
+    (void)self;
+    (void)channelSlot;
+    (void)slot;
+    return false;
+  }
 };
 
 // Defined in CharacterKits.cpp. nullptr for characters without a kit.
@@ -445,7 +459,13 @@ class AbilitySystem {
   void updateAutoAttack(Player& player, Kit& kit, bool ready);
   // The enemy a swing would aim at, if it may: alive, visible, and in range
   // (with ATTACK_RANGE_SLACK).
-  Enemy* attackableTarget(const Player& player);
+  // Where the auto-attack target is, if it may be swung at. A mirror target
+  // (ControlFlags::TargetMirror) is one of Kade's mirror zones.
+  struct AttackTarget {
+    float x = 0, y = 0, vx = 0, vy = 0, radius = 0;
+    uint32_t id = 0;
+  };
+  bool attackableTarget(const Player& player, AttackTarget& out);
   void updateForcedMotion(Player& player, float dtMs);
   void updateProjectiles(float dtMs);
   void updateZones(float dtMs);

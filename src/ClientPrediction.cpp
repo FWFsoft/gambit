@@ -150,6 +150,26 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   packet.buttons = e.buttons;
   packet.aimX = aimX;
   packet.aimY = aimY;
+  // Heroes with an auto-attack: their LMB button means only what steer
+  // decided this frame (an attack-move cast, at the clicked point).
+  // A cast held down (Kade turning his mirror's glass) keeps the button
+  // and follows the cursor until LMB comes up.
+  if (Arena::hasAutoAttack(localPlayer.characterId)) {
+    packet.buttons &= static_cast<uint8_t>(~InputButtons::Primary);
+    if (castPrimary) {
+      packet.buttons |= InputButtons::Primary;
+      packet.aimX = castAimX;
+      packet.aimY = castAimY;
+      castHolding = e.lmbHeld;
+    } else if (castHolding && e.lmbHeld) {
+      packet.buttons |= InputButtons::Primary;
+      packet.aimX = groundX;
+      packet.aimY = groundY;
+    } else {
+      castHolding = false;
+    }
+  }
+  castPrimary = false;
   client->send(serialize(packet));
 }
 
@@ -162,6 +182,8 @@ std::vector<Orders::Foe> ClientPrediction::visibleFoes() const {
         view.state.health <= 0.0f) {
       continue;
     }
+    // Held by someone (El Presidente's grapple): not a target of its own.
+    if ((view.state.flags & EnemyFlags::Grappled) != 0) continue;
     float radius =
         Arena::enemyDef(static_cast<Arena::EnemyKind>(view.state.type)).radius;
     foes.push_back({id, view.x, view.y, radius});
@@ -219,6 +241,25 @@ void ClientPrediction::steer(const LocalInputEvent& e,
   // highlighted (ArenaView) and used by the clicks below.
   hoverFoe = onMinimap ? 0 : Orders::pickFoe(foes, groundX, groundY);
   hoverAlly = (onMinimap || hoverFoe != 0) ? 0 : allyAt(groundX, groundY);
+  // Kade: one of his mirrors under the cursor is a target too (his shot
+  // bounces off it into the nearest enemy). Mirrors go into the orders'
+  // target list with MIRROR_TARGET set on their zone id.
+  std::vector<Orders::Foe> targets = foes;
+  hoverMirror = 0;
+  if (arena && localPlayer.characterId == Arena::CharacterId::Kade) {
+    for (const ArenaClient::Zone& zone : arena->zones()) {
+      if (zone.variant != Arena::KadeMode::MirrorZone ||
+          zone.ownerId != localPlayerId) {
+        continue;
+      }
+      targets.push_back({zone.id | MIRROR_TARGET, zone.x, zone.y, zone.radius});
+      if (!onMinimap && hoverFoe == 0 &&
+          Orders::distance(groundX, groundY, zone.x, zone.y) <=
+              zone.radius + Orders::PICK_SLOP) {
+        hoverMirror = zone.id | MIRROR_TARGET;
+      }
+    }
+  }
   // A selected enemy that died or went out of sight is let go; so is an
   // ally who left.
   if (selection.id != 0) {
@@ -243,7 +284,10 @@ void ClientPrediction::steer(const LocalInputEvent& e,
     return;
   }
 
-  const float range = Arena::attackRange(localPlayer.characterId);
+  const float range =
+      Arena::attackRange(localPlayer.characterId, localPlayer.resource);
+  const bool attackMoveCasts =
+      Arena::attackMoveCasts(localPlayer.characterId, localPlayer.resource);
   auto mark = [this](float x, float y, bool attack) {
     click.x = x;
     click.y = y;
@@ -286,9 +330,9 @@ void ClientPrediction::steer(const LocalInputEvent& e,
   // selects it too, so the target plate follows the fight.
   switch (clicked) {
     case Click::Smart: {
-      uint32_t foe = hoverFoe;
+      uint32_t foe = hoverFoe != 0 ? hoverFoe : hoverMirror;
       order = foe != 0 ? Orders::attack(foe) : Orders::moveTo(destX, destY);
-      if (foe != 0) selection = Selection{foe, true};
+      if (hoverFoe != 0) selection = Selection{foe, true};
       mark(destX, destY, foe != 0);
       break;
     }
@@ -303,6 +347,15 @@ void ClientPrediction::steer(const LocalInputEvent& e,
       }
       break;
     case Click::AttackMove: {
+      if (attackMoveCasts) {
+        // Not a walk: the hero's own cast at that point (Kade's mirror, El
+        // Presidente's throw), sent as a press of the LMB button.
+        castPrimary = true;
+        castAimX = destX;
+        castAimY = destY;
+        mark(destX, destY, true);
+        break;
+      }
       uint32_t foe = hoverFoe;
       order = foe != 0 ? Orders::attack(foe)
                        : Orders::attackMoveTo(destX, destY);
@@ -343,7 +396,7 @@ void ClientPrediction::steer(const LocalInputEvent& e,
     blocked = [this](float x, float y) { return (*walkBlocker)(x, y); };
   }
   Orders::Steer steering = Orders::step(order, localPlayer.x, localPlayer.y,
-                                        range, foes,
+                                        range, targets,
                                         walkBlocker ? &blocked : nullptr);
   if (arena) {
     auto me = arena->players().find(localPlayerId);
@@ -359,12 +412,15 @@ void ClientPrediction::steer(const LocalInputEvent& e,
   }
   packet.moveLeft = packet.moveRight = packet.moveUp = packet.moveDown = false;
   // Starting on a new enemy selects it, so its rim marks what you are
-  // hitting (attack-move pickups included).
-  if (steering.attackTargetId != 0 && steering.attackTargetId != attackTarget) {
+  // hitting (attack-move pickups included). Not a mirror.
+  const bool mirror = (steering.attackTargetId & MIRROR_TARGET) != 0;
+  if (steering.attackTargetId != 0 && !mirror &&
+      steering.attackTargetId != attackTarget) {
     selection = Selection{steering.attackTargetId, true};
   }
   attackTarget = steering.attackTargetId;
-  packet.attackTargetId = attackTarget;
+  packet.attackTargetId = attackTarget & ~MIRROR_TARGET;
+  if (mirror) packet.controlFlags |= ControlFlags::TargetMirror;
 }
 
 void ClientPrediction::resetCharacterSelection() {

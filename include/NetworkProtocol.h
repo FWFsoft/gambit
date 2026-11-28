@@ -57,6 +57,8 @@ namespace ControlFlags {
 // and cannot be cancelled. Without it (classic, click-to-move), moving before
 // the release cancels the swing and moving after it skips the follow-through.
 constexpr uint8_t Modern = 0x01;
+// attackTargetId is one of Kade's mirrors (a zone id), not an enemy.
+constexpr uint8_t TargetMirror = 0x02;
 }  // namespace ControlFlags
 
 // PlayerState::flags
@@ -78,6 +80,9 @@ constexpr uint8_t AttackingShip = 0x08;
 constexpr uint8_t Grappled = 0x10;  // held by a player: drawn lifted
 constexpr uint8_t HeldLow = 0x20;   // held at chest height (bear hug)
 constexpr uint8_t Airborne = 0x40;  // knocked up: drawn in the air
+// With Grappled: locked in a tie-up on the ground in front of the holder
+// (El Presidente's Lucha Libre), not lifted.
+constexpr uint8_t TiedUp = 0x80;
 }  // namespace EnemyFlags
 
 struct ClientInputPacket {

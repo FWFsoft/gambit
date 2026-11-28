@@ -57,6 +57,7 @@ void InputSystem::clearHeld() {
   moveLeft = moveRight = moveUp = moveDown = false;
   buttons = 0;
   rmbHeld = false;
+  lmbHeld = false;
   attackMoveArmed = false;
   if (camera) camera->recentreHeld = false;
 }
@@ -250,6 +251,7 @@ void InputSystem::onMouseButton(const MouseButtonEvent& e) {
   // A press on the HUD (a crew frame, a menu) is the HUD's, not an order.
   // Releases always go through, so nothing stays held.
   if (e.down && mouseOverHud && mouseOverHud()) return;
+  if (left) lmbHeld = e.down && playing;
 
   if (!modern && right) {
     // Classic RMB: move, or attack the enemy under the cursor. Held, the
@@ -308,6 +310,7 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
   input.mouseY = mouseY;
   input.modernControls = modern;
   input.attackMoveArmed = attackMoveArmed;
+  input.lmbHeld = lmbHeld;
   input.order = pendingOrder;
   if (input.order == 0 && rmbHeld && !modern) {
     input.order = static_cast<uint8_t>(Orders::Click::MoveHold);

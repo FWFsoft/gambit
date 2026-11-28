@@ -54,10 +54,19 @@ win, we win".
 
 ## Controls
 
-Two schemes, switched under Esc → Settings → Controls (saved). Kade, El
-Presidente and Nyx still cast their LMB at the cursor in both schemes; the
-other nine heroes' LMB is an auto-attack that locks onto an enemy and
-repeats until you give another order.
+Two schemes, switched under Esc → Settings → Controls (saved). Nyx still
+casts her LMB at the cursor in both schemes; every other hero's LMB is an
+auto-attack that locks onto an enemy and repeats until you give another
+order.
+
+- **El Presidente:** RMB on an enemy grabs it (a tie-up). Holding a foe,
+  RMB another enemy or attack-move to a spot to throw it (Latigo). W is a
+  run: hold it to run at the cursor, scooping up the first enemy; let go
+  while carrying to throw them ahead. Q is a chop on the enemy under the
+  cursor.
+- **Kade:** RMB on an enemy blasts it; RMB on one of your mirrors bounces
+  the shot off it. Attack-move (A) shows where a mirror would go: hold LMB
+  to pin it and turn its glass, let go to set it.
 
 **Classic (default): click to move**, League of Legends style.
 

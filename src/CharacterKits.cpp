@@ -1198,7 +1198,7 @@ class KadeKit : public Kit {
 
   bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
     if (self.kitMode != Arena::KadeMode::Ready) return false;
-    if (slot == 0) return self.kitCounter[3] < Arena::KadeMode::MAX_MIRRORS;
+    if (slot == 0) return true;  // the auto-attack shot
     if (slot == 3) {
       // Mirror Step needs a mirror to step to.
       for (int i = 0; i < Arena::KadeMode::MAX_MIRRORS; i++) {
@@ -1217,12 +1217,109 @@ class KadeKit : public Kit {
     return slot >= 0 && slot <= 3;
   }
 
-  // Refraction Wall held: the press pins the mirror at the target.
-  void chargeTick(AbilityContext& ctx, int slot, float dtMs) override {
-    if (slot != 0) return;
-    if (ctx.self.chargeMs <= dtMs + 0.01f) {
-      aimPoint(ctx, MIRROR_RANGE, ctx.self.kitX, ctx.self.kitY);
+  // Attack-move (A, then LMB down): pin a Refraction Wall mirror at the
+  // click. While LMB stays down the cursor turns its glass (the hologram
+  // shows it: chargeSlot 0); letting go sets it (tick, placeHeldMirror)
+  // and fires a shot off it. Needs a charge.
+  void primaryPress(AbilityContext& ctx) override {
+    Player& self = ctx.self;
+    AbilitySystem& sys = ctx.sys;
+    if (self.kitMode != Arena::KadeMode::Ready ||
+        self.kitCounter[3] >= Arena::KadeMode::MAX_MIRRORS) {
+      GameEventPacket denied;
+      denied.kind = GameEventKind::CannotCast;
+      denied.sourceId = self.id;
+      denied.x = self.x;
+      denied.y = self.y;
+      denied.param = 0;
+      sys.emit(denied);
+      return;
     }
+    aimPoint(ctx, MIRROR_RANGE, self.kitX, self.kitY);
+    self.chargeSlot = 0;
+    self.chargeMs = 0.0f;
+  }
+
+  // LMB let go while pinning: the mirror stands up, then a shot off it.
+  void placeHeldMirror(AbilitySystem& sys, Player& self) {
+    self.chargeSlot = -1;
+    self.chargeMs = 0.0f;
+    float dx = self.aimX - self.x, dy = self.aimY - self.y;
+    float d = std::sqrt(dx * dx + dy * dy);
+    AbilityContext ctx{sys,
+                       self,
+                       self.aimX,
+                       self.aimY,
+                       d > 0.001f ? dx / d : 1.0f,
+                       d > 0.001f ? dy / d : 0.0f,
+                       0.0f};
+    // Tell clients (the slap clip and its sound), as a cast would.
+    GameEventPacket cast;
+    cast.kind = GameEventKind::AbilityCast;
+    cast.sourceId = self.id;
+    cast.x = self.x;
+    cast.y = self.y;
+    cast.x2 = self.kitX;
+    cast.y2 = self.kitY;
+    cast.value = 280.0f;
+    cast.param = 0;
+    sys.emit(cast);
+    refractionWall(ctx);
+    const uint32_t selfId = self.id;
+    const float mx = self.kitX, my = self.kitY;
+    AbilitySystem* s = &sys;
+    sys.schedule(DEPLOY_DELAY_MS + 60.0f, [s, selfId, mx, my]() {
+      Player* me = s->findPlayer(selfId);
+      if (!me || me->isDead()) return;
+      for (const Mirror& m : mirrors(*s, *me)) {
+        if (dist(m.x, m.y, mx, my) < 1.0f) {
+          shotOffMirror(*s, *me, m);
+          return;
+        }
+      }
+    });
+  }
+
+  // The auto-attack: an uncharged Focused Blast at the target, or, aimed
+  // at one of his mirrors, a shot to it that leaps on to the nearest enemy.
+  // (It does not follow the glass: an auto-attack finds its own target.)
+  void autoShot(AbilityContext& ctx) {
+    Player& self = ctx.self;
+    if (self.castTargetIsMirror) {
+      if (const AbilitySystem::Zone* zone = ctx.sys.findZone(self.castTargetId)) {
+        shotOffMirror(ctx.sys, self, Mirror{zone->id, zone->x, zone->y});
+      }
+      return;
+    }
+    focusedBlast(ctx);  // ctx.charge is 0: uncharged
+  }
+
+  // A beam from Kade to the mirror, then from the mirror to the nearest
+  // enemy within an uncharged blast's reach of it (if any).
+  static void shotOffMirror(AbilitySystem& sys, Player& self, const Mirror& m) {
+    const uint32_t selfId = self.id;
+    sys.fxBeam(self.x, self.y, m.x, m.y, BLAST_HALF_WIDTH_MIN, 260.0f,
+               VfxTheme::Optic);
+    sys.fxBurst(m.x, m.y, 22.0f, VfxTheme::Optic);
+    Enemy* best = nullptr;
+    float bestD = BLAST_REACH_MIN;
+    sys.enemiesInCircle(m.x, m.y, BLAST_REACH_MIN, [&](Enemy& enemy) {
+      float d = dist(m.x, m.y, enemy.x, enemy.y) - enemy.radius;
+      if (d < bestD) {
+        bestD = d;
+        best = &enemy;
+      }
+    });
+    if (!best) return;
+    sys.fxBeam(m.x, m.y, best->x, best->y, BLAST_HALF_WIDTH_MIN, 260.0f,
+               VfxTheme::Optic);
+    sys.fxBurst(best->x, best->y, 22.0f, VfxTheme::Optic);
+    float dx = best->x - m.x, dy = best->y - m.y;
+    float d = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+    sys.knockbackEnemy(*best, best->x - dx / d * 10.0f, best->y - dy / d * 10.0f,
+                       BLAST_PUSH_MIN);
+    // Playmakers deal no base damage (ARCHETYPES.md); still a hit.
+    sys.touchEnemy(selfId, *best, DamageFlag::Basic);
   }
 
   float speedMultiplier(const Player& self) const override {
@@ -1241,7 +1338,7 @@ class KadeKit : public Kit {
   void cast(AbilityContext& ctx, int slot) override {
     switch (slot) {
       case 0:
-        refractionWall(ctx);
+        autoShot(ctx);
         break;
       case 1:
         focusedBlast(ctx);
@@ -1259,6 +1356,11 @@ class KadeKit : public Kit {
 
   void tick(AbilitySystem& sys, Player& self, float dtMs) override {
     using namespace Arena::KadeMode;
+    // Pinning a mirror: set it when LMB comes up.
+    if (self.chargeSlot == 0 && (self.buttons & InputButtons::Primary) == 0 &&
+        (self.pressedLatch & InputButtons::Primary) == 0) {
+      placeHeldMirror(sys, self);
+    }
     // Refraction Wall's charges come back one at a time.
     if (self.kitCounter[3] > 0) {
       self.kitTimer[4] -= dtMs;
@@ -2581,24 +2683,60 @@ public:
 };
 
 // ===========================================================================
-// El Presidente (Playmaker)
+// El Presidente (Playmaker). specs/autoattack-presidente-kade.md.
 //   kitTarget     the foe he is holding (0 = hands free)
 //   kitTimer[0]   how much longer he can hold them
 //   kitTimer[1]   Abrazo de Oso cooldown (separate from Grande Cajones)
-// While holding a foe he has Resonance and every move uses its alternate
-// form. The held foe is Grappled: carried overhead, helpless.
+//   kitTimer[2]   Pesado: current run speed
+//   kitTimer[3]   Pesado: run heading (radians)
+//   kitCounter[0] Pesado: running (1) or not (0)
+//   kitMode       Arena::PresidenteMode bits, mirrored for clients
+// Lucha Libre is his auto-attack: he walks up and locks the foe in a
+// tie-up (both slowed). Holding a foe gives Resonance and every move its
+// alternate form. Pesado is a Sion-style run on W; Látigo is an Irish whip.
 // ===========================================================================
 class PresidenteKit : public Kit {
  public:
   static constexpr float HOLD_MS = 3800.0f;
   static constexpr float LEAP_MS = 600.0f;   // matches the forge clips
-  static constexpr float BOMBA_MS = 620.0f;
-  static constexpr float SITOUT_MS = 260.0f;  // seated after the powerbomb
   // El Splash de Rana (empty-handed): he lies flat after the belly-flop
   // and everything he landed on is knocked airborne for exactly as long.
-  // Hit them and they are helpless while he gets up; miss, and whatever
-  // he missed gets a free window on him.
   static constexpr float SPLASH_RECOVER_MS = 700.0f;  // matches the forge clip
+
+  // Lucha Libre: the tie-up.
+  static constexpr float GRAB_REACH = 70.0f;      // beyond the foe's edge
+  static constexpr float TIE_UP_SPEED = 0.55f;    // both shuffle along
+  static constexpr float TIE_UP_REACH = 30.0f;    // foe stands this far ahead
+
+  // Látigo: a whirl, then the Irish whip.
+  static constexpr float SPIN_MS = 240.0f;
+  static constexpr float SPIN_RADIUS = 120.0f;
+  static constexpr float SPIN_PUSH = 120.0f;
+  static constexpr float SPIN_DAMAGE = 18.0f;
+  static constexpr float WHIP_SPEED = 520.0f;     // px/s, running on its feet
+  static constexpr float WHIP_MAX = 420.0f;
+  static constexpr float WHIP_PAST = 40.0f;       // runs a little past a spot
+  static constexpr float WHIP_STUN_MS = 1200.0f;  // the first thing it hits
+  static constexpr float WHIP_HIT_DAMAGE = 30.0f;
+  static constexpr float FLIP_RADIUS = 90.0f;     // the flip's landing
+  static constexpr float FLIP_AIR_MS = 700.0f;
+  static constexpr float FLIP_DAMAGE = 28.0f;
+  static constexpr float FLIP_SELF_DAMAGE = 35.0f;
+
+  // Pesado: the run.
+  static constexpr float RUN_START_SPEED = 230.0f;
+  static constexpr float RUN_MAX_SPEED = 540.0f;
+  static constexpr float RUN_RAMP_MS = 1300.0f;        // to full speed
+  static constexpr float RUN_RAMP_CARRY_MS = 2400.0f;  // ...under a load
+  static constexpr float RUN_PICKUP_KEEP = 0.6f;       // speed kept on pick-up
+  static constexpr float RUN_TURN_DEG_PER_S = 150.0f;
+  static constexpr float RUN_KNOCKUP_MS = 650.0f;
+  static constexpr float RUN_HIT_DAMAGE = 14.0f;
+  static constexpr float RUN_REHIT_MS = 800.0f;
+
+  // Grande Cajones: the chop.
+  static constexpr float CHOP_REACH = 120.0f;     // beyond the foe's edge
+  static constexpr float CHOP_PICK = 70.0f;       // cursor this near a foe
 
   static Enemy* held(AbilitySystem& sys, Player& self) {
     if (self.kitTarget == 0) return nullptr;
@@ -2611,7 +2749,8 @@ class PresidenteKit : public Kit {
     return e;
   }
 
-  static bool grab(AbilitySystem& sys, Player& self, Enemy& enemy) {
+  static bool grab(AbilitySystem& sys, Player& self, Enemy& enemy,
+                   bool carried) {
     sys.applyToEnemy(enemy, EffectType::Grappled, 1, self.id, HOLD_MS + 500.0f);
     if (!sys.effects().getEnemyEffects(enemy.id).hasEffect(
             EffectType::Grappled)) {
@@ -2620,6 +2759,8 @@ class PresidenteKit : public Kit {
     self.kitTarget = enemy.id;
     self.kitTimer[0] = HOLD_MS;
     enemy.knockMs = 0.0f;
+    enemy.tiedUp = !carried;
+    enemy.heldLow = carried;
     sys.applyToPlayer(self, EffectType::Resonance, 1, self.id, HOLD_MS + 500.0f);
     return true;
   }
@@ -2628,10 +2769,26 @@ class PresidenteKit : public Kit {
     if (Enemy* e = sys.findEnemy(self.kitTarget)) {
       sys.effects().removeEffect(e->id, true, EffectType::Grappled);
       e->heldLow = false;
+      e->tiedUp = false;
     }
     sys.effects().removeEffect(self.id, false, EffectType::Resonance);
     self.kitTarget = 0;
     self.kitTimer[0] = 0.0f;
+  }
+
+  static bool running(const Player& self) { return self.kitCounter[0] != 0; }
+
+  // Stop the run. `endChannel`: the run ends because of another move, so
+  // the W channel ends too (without its Látigo).
+  static void stopRun(Player& self, bool endChannel) {
+    self.kitCounter[0] = 0;
+    self.kitTimer[2] = 0.0f;
+    self.kitAnchored = false;
+    self.vx = self.vy = 0.0f;
+    if (endChannel && self.chargeSlot == 1) {
+      self.chargeSlot = -1;
+      self.chargeMs = 0.0f;
+    }
   }
 
   // Leap toward (x, y); `land` runs where he comes down.
@@ -2678,6 +2835,183 @@ class PresidenteKit : public Kit {
     });
   }
 
+  // The thrown foe has stopped (it hit something, or reached the spot): it
+  // flips forward and lands, knocking up everyone around it except
+  // `struck`, the first thing it hit (Stunned already).
+  static void whipLand(AbilitySystem& sys, uint32_t selfId, uint32_t foeId,
+                       uint32_t struck) {
+    Enemy* foe = sys.findEnemy(foeId);
+    if (!foe || foe->state == EnemyState::Dead) return;
+    foe->knockMs = 0.0f;
+    float lx = foe->x, ly = foe->y;
+    sys.fxBurst(lx, ly, FLIP_RADIUS, VfxTheme::Holy);
+    sys.fxRing(lx, ly, FLIP_RADIUS + 20.0f, VfxTheme::Holy);
+    sys.knockUpEnemy(*foe, FLIP_AIR_MS * 0.6f);  // the flip itself
+    if (Enemy* f = sys.findEnemy(foeId)) {
+      sys.damageEnemy(selfId, *f, FLIP_SELF_DAMAGE, DamageFlag::Explosion);
+    }
+    sys.enemiesInCircle(lx, ly, FLIP_RADIUS, [&](Enemy& other) {
+      if (other.id == foeId || other.id == struck) return;
+      uint32_t oid = other.id;
+      sys.damageEnemy(selfId, other, FLIP_DAMAGE, DamageFlag::Explosion);
+      if (Enemy* still = sys.findEnemy(oid)) {
+        sys.knockUpEnemy(*still, FLIP_AIR_MS);
+      }
+    });
+  }
+
+  // One tick of the Irish whip: has the runner hit anything yet?
+  static void whipStep(AbilitySystem* sys, uint32_t selfId, uint32_t foeId,
+                       float msLeft) {
+    Enemy* foe = sys->findEnemy(foeId);
+    if (!foe || foe->state == EnemyState::Dead) return;
+    Enemy* hit = nullptr;
+    float best = 1e9f;
+    sys->enemiesInCircle(foe->x, foe->y, foe->radius + 6.0f, [&](Enemy& other) {
+      if (other.id == foeId) return;
+      float d = dist(foe->x, foe->y, other.x, other.y);
+      if (d < best) {
+        best = d;
+        hit = &other;
+      }
+    });
+    if (hit) {
+      uint32_t struck = hit->id;
+      sys->damageEnemy(selfId, *hit, WHIP_HIT_DAMAGE, DamageFlag::Melee);
+      if (Enemy* still = sys->findEnemy(struck)) {
+        sys->applyToEnemy(*still, EffectType::Stunned, 1, selfId, WHIP_STUN_MS);
+      }
+      whipLand(*sys, selfId, foeId, struck);
+      return;
+    }
+    if (msLeft <= 0.0f) {
+      whipLand(*sys, selfId, foeId, 0);
+      return;
+    }
+    const float tick = 1000.0f / 60.0f;
+    sys->schedule(tick, [sys, selfId, foeId, msLeft, tick]() {
+      whipStep(sys, selfId, foeId, msLeft - tick);
+    });
+  }
+
+  // Látigo: whirl with the foe (knocking everyone near away), then whip it
+  // toward (aimX, aimY). The spot is only a heading and a distance: it runs
+  // until it hits something or has gone that far.
+  static void latigo(AbilitySystem& sys, Player& self, float aimX,
+                     float aimY) {
+    Enemy* foe = held(sys, self);
+    if (!foe) return;
+    if (running(self)) stopRun(self, true);
+    const uint32_t selfId = self.id, foeId = foe->id;
+    float dx = aimX - self.x, dy = aimY - self.y;
+    float d = std::sqrt(dx * dx + dy * dy);
+    if (d < 1.0f) {
+      float h = self.kitTimer[3];
+      dx = std::cos(h);
+      dy = std::sin(h);
+      d = WHIP_MAX - WHIP_PAST;
+    } else {
+      dx /= d;
+      dy /= d;
+    }
+    const float distance = std::min(WHIP_MAX, d + WHIP_PAST);
+    self.castVariant = 1;  // Látigo (clients: the whirl, then the whip)
+    sys.fxRing(self.x, self.y, SPIN_RADIUS, VfxTheme::Holy);
+    sys.fxSlash(self.x, self.y, dx, dy, SPIN_RADIUS, 340.0f, VfxTheme::Holy,
+                selfId);
+    sys.enemiesInCircle(self.x, self.y, SPIN_RADIUS, [&](Enemy& enemy) {
+      if (enemy.id == foeId) return;
+      sys.knockbackEnemy(enemy, self.x, self.y, SPIN_PUSH);
+      sys.damageEnemy(selfId, enemy, SPIN_DAMAGE);
+    });
+    self.kitTimer[0] = std::max(self.kitTimer[0], SPIN_MS + 100.0f);
+    self.actionLockMs = std::max(self.actionLockMs, SPIN_MS);
+    AbilitySystem* s = &sys;
+    sys.schedule(SPIN_MS, [s, selfId, foeId, dx, dy, distance]() {
+      Player* me = s->findPlayer(selfId);
+      if (!me || me->kitTarget != foeId) return;
+      Enemy* thrown = held(*s, *me);
+      if (!thrown) return;
+      release(*s, *me);
+      thrown->x = me->x + dx * 30.0f;
+      thrown->y = me->y + dy * 30.0f;
+      float runMs = distance / WHIP_SPEED * 1000.0f;
+      s->enemySystem().pushEnemy(*thrown, dx, dy, distance, runMs);
+      s->fxDashTrail(thrown->x, thrown->y, thrown->x + dx * distance,
+                     thrown->y + dy * distance, VfxTheme::Holy);
+      whipStep(s, selfId, foeId, runMs);
+    });
+  }
+
+  // Grande Cajones' target: the enemy nearest the cursor, else the one he
+  // is attacking, within reach.
+  static Enemy* chopTarget(AbilitySystem& sys, const Player& self) {
+    Enemy* best = nullptr;
+    float bestD = CHOP_PICK;
+    sys.enemiesInCircle(self.aimX, self.aimY, CHOP_PICK, [&](Enemy& enemy) {
+      float d = dist(enemy.x, enemy.y, self.aimX, self.aimY) - enemy.radius;
+      if (d < bestD && enemy.id != self.kitTarget) {
+        bestD = d;
+        best = &enemy;
+      }
+    });
+    if (!best && self.attackTargetId != 0 &&
+        (self.controlFlags & ControlFlags::TargetMirror) == 0) {
+      best = sys.findEnemy(self.attackTargetId);
+    }
+    if (!best || best->state == EnemyState::Dead) return nullptr;
+    if (dist(self.x, self.y, best->x, best->y) - best->radius > CHOP_REACH) {
+      return nullptr;
+    }
+    return best;
+  }
+
+  bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
+    if (slot == 2 && self.kitTarget == 0 && !chopTarget(sys, self)) {
+      // Nobody to chop: say so, and keep the cooldown.
+      GameEventPacket denied;
+      denied.kind = GameEventKind::CannotCast;
+      denied.sourceId = self.id;
+      denied.x = self.x;
+      denied.y = self.y;
+      denied.param = static_cast<uint8_t>(slot);
+      sys.emit(denied);
+      return false;
+    }
+    return true;
+  }
+
+  // Running, he can still throw (RMB, attack-move) and Rana Bomba.
+  bool castsDuringChannel(const Player& self, int channelSlot,
+                          int slot) const override {
+    (void)self;
+    return channelSlot == 1 && (slot == 0 || slot == 3);
+  }
+
+  // Látigo thrown outside an auto-attack's cast (attack-move, letting go
+  // of W): tell clients, as a cast would, so it animates and sounds.
+  static void announceLatigo(AbilitySystem& sys, Player& self, float aimX,
+                             float aimY) {
+    GameEventPacket cast;
+    cast.kind = GameEventKind::AbilityCast;
+    cast.sourceId = self.id;
+    cast.x = self.x;
+    cast.y = self.y;
+    cast.x2 = aimX;
+    cast.y2 = aimY;
+    cast.value = 180.0f;
+    cast.param = 0;
+    cast.extraId = 1;
+    sys.emit(cast);
+  }
+
+  // Attack-move while holding: throw the foe at the spot.
+  void primaryPress(AbilityContext& ctx) override {
+    if (!held(ctx.sys, ctx.self)) return;
+    announceLatigo(ctx.sys, ctx.self, ctx.aimX, ctx.aimY);
+    latigo(ctx.sys, ctx.self, ctx.aimX, ctx.aimY);
+  }
+
   void cast(AbilityContext& ctx, int slot) override {
     AbilitySystem& sys = ctx.sys;
     Player& self = ctx.self;
@@ -2686,129 +3020,37 @@ class PresidenteKit : public Kit {
 
     if (slot == 0) {
       if (foe) {
-        // Látigo: whirl, scattering everyone, then hurl the foe.
-        const float radius = 120.0f;
-        uint32_t foeId = foe->id;
-        sys.fxRing(self.x, self.y, radius, VfxTheme::Holy);
-        sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, radius, 340.0f,
-                    VfxTheme::Holy, self.id);
-        sys.enemiesInCircle(self.x, self.y, radius, [&](Enemy& enemy) {
-          if (enemy.id == foeId) return;
-          sys.knockbackEnemy(enemy, self.x, self.y, 120.0f);
-          sys.damageEnemy(selfId, enemy, 18.0f);
-        });
-        release(sys, self);
-        if (Enemy* thrown = sys.findEnemy(foeId)) {
-          thrown->x = self.x + ctx.dirX * 30.0f;
-          thrown->y = self.y + ctx.dirY * 30.0f;
-          sys.enemySystem().pushEnemy(*thrown, ctx.dirX, ctx.dirY, 300.0f,
-                                      280.0f);
-          sys.fxDashTrail(thrown->x, thrown->y, thrown->x + ctx.dirX * 300.0f,
-                          thrown->y + ctx.dirY * 300.0f, VfxTheme::Holy);
-        }
-        AbilitySystem* s = &sys;
-        sys.schedule(280.0f, [s, selfId, foeId]() {
-          Enemy* landed = s->findEnemy(foeId);
-          if (!landed || landed->state == EnemyState::Dead) return;
-          float lx = landed->x, ly = landed->y;
-          s->fxBurst(lx, ly, 80.0f, VfxTheme::Holy);
-          s->enemiesInCircle(lx, ly, 80.0f, [&](Enemy& other) {
-            float dmg = other.id == foeId ? 35.0f : 28.0f;
-            s->damageEnemy(selfId, other, dmg, DamageFlag::Explosion);
-            if (Enemy* still = s->findEnemy(other.id)) {
-              s->applyToEnemy(*still, EffectType::Stunned, 1, selfId, 900.0f);
-            }
-          });
-        });
+        // Látigo at the enemy he attacked.
+        latigo(sys, self, ctx.aimX, ctx.aimY);
         return;
       }
-      // Lucha Libre: grab the closest foe in front.
-      Enemy* best = nullptr;
-      float bestDist = 1e9f;
-      sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, 100.0f, 55.0f,
-                        [&](Enemy& enemy) {
-                          float d = dist(self.x, self.y, enemy.x, enemy.y);
-                          if (d < bestDist) {
-                            bestDist = d;
-                            best = &enemy;
-                          }
-                        });
+      // Lucha Libre: lock the enemy he walked up to in a tie-up.
+      Enemy* target = self.castTargetId && !self.castTargetIsMirror
+                          ? sys.findEnemy(self.castTargetId)
+                          : nullptr;
+      if (target && dist(self.x, self.y, target->x, target->y) - target->radius >
+                        GRAB_REACH) {
+        target = nullptr;
+      }
       sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, 100.0f, 90.0f,
                   VfxTheme::Holy, self.id);
-      if (best) {
-        uint32_t id = best->id;
-        sys.damageEnemy(selfId, *best, 10.0f, DamageFlag::Basic |
-                                                  DamageFlag::Melee);
-        if (Enemy* still = sys.findEnemy(id)) grab(sys, self, *still);
+      if (target) {
+        uint32_t id = target->id;
+        sys.damageEnemy(selfId, *target, 10.0f, DamageFlag::Basic |
+                                                    DamageFlag::Melee);
+        if (Enemy* still = sys.findEnemy(id)) grab(sys, self, *still, false);
       }
     } else if (slot == 1) {
+      // Pesado: start the run (its steering is in tick). Holding a foe from
+      // Lucha Libre, he picks them up first.
       if (foe) {
-        // Bomba: a leaping sit-out powerbomb. He comes down seated with
-        // the foe driven into the ground just in front of him.
-        float range = 170.0f + 250.0f * ctx.charge;
-        float x = self.x + ctx.dirX * range, y = self.y + ctx.dirY * range;
-        sys.clampToWorld(x, y);
-        float radius = 90.0f + 70.0f * ctx.charge;
-        float damage = 40.0f + 40.0f * ctx.charge;
-        float fx = ctx.dirX, fy = ctx.dirY;
-        sys.fxTelegraphCircle(x, y, radius, BOMBA_MS, VfxTheme::Holy);
-        self.kitTimer[0] = std::max(self.kitTimer[0], BOMBA_MS + 200.0f);
-        leap(sys, self, x, y, BOMBA_MS,
-             [&sys, radius, damage, fx, fy](Player& p) {
-          AbilitySystem& s2 = sys;
-          slam(s2, p, radius, damage, 1000.0f, VfxTheme::Holy);
-          // Sit out for a beat before getting up.
-          p.forcedVx = p.forcedVy = 0.0f;
-          p.forcedMs = SITOUT_MS;
-          if (Enemy* victim = held(s2, p)) {
-            uint32_t vid = victim->id;
-            victim->x = p.x + fx * 30.0f;
-            victim->y = p.y + fy * 30.0f;
-            release(s2, p);
-            if (Enemy* v = s2.findEnemy(vid)) {
-              s2.damageEnemy(p.id, *v, damage * 1.5f, DamageFlag::Explosion);
-              if (Enemy* still = s2.findEnemy(vid)) {
-                s2.applyToEnemy(*still, EffectType::Stunned, 1, p.id, 1500.0f);
-              }
-            }
-          }
-        });
-        return;
+        foe->tiedUp = false;
+        foe->heldLow = true;
       }
-      // Pesado: shoulder charge. First foe in the way is scooped up.
-      float distance = 160.0f + 260.0f * ctx.charge;
-      float endX = self.x + ctx.dirX * distance;
-      float endY = self.y + ctx.dirY * distance;
-      sys.clampToWorld(endX, endY);
-      sys.fxDashTrail(self.x, self.y, endX, endY, VfxTheme::Blood);
-      Enemy* first = nullptr;
-      float firstDist = 1e9f;
-      sys.enemiesInLine(self.x, self.y, endX, endY, 40.0f, [&](Enemy& enemy) {
-        float d = dist(self.x, self.y, enemy.x, enemy.y);
-        if (d < firstDist) {
-          firstDist = d;
-          first = &enemy;
-        }
-      });
-      uint32_t firstId = first ? first->id : 0;
-      float sx = self.x, sy = self.y;
-      sys.enemiesInLine(self.x, self.y, endX, endY, 40.0f, [&](Enemy& enemy) {
-        if (enemy.id == firstId) return;
-        // Knock everyone else aside.
-        float side = ((enemy.x - sx) * -ctx.dirY + (enemy.y - sy) * ctx.dirX) >= 0
-                         ? 1.0f : -1.0f;
-        sys.enemySystem().pushEnemy(enemy, -ctx.dirY * side, ctx.dirX * side,
-                                    90.0f, 200.0f);
-        sys.damageEnemy(selfId, enemy, 20.0f, DamageFlag::Melee);
-        if (Enemy* still = sys.findEnemy(enemy.id)) {
-          sys.applyToEnemy(*still, EffectType::Stunned, 1, selfId, 500.0f);
-        }
-      });
-      if (first) {
-        sys.damageEnemy(selfId, *first, 15.0f, DamageFlag::Melee);
-        if (Enemy* still = sys.findEnemy(firstId)) grab(sys, self, *still);
-      }
-      sys.dashPlayer(self, ctx.dirX, ctx.dirY, distance, 330.0f, true);
+      self.kitCounter[0] = 1;
+      self.kitTimer[2] = RUN_START_SPEED;
+      self.kitTimer[3] = std::atan2(ctx.dirY, ctx.dirX);
+      self.kitAnchored = true;
     } else if (slot == 2) {
       if (foe) {
         // Abrazo de Oso: three crushing squeezes, then drop them stunned.
@@ -2816,7 +3058,8 @@ class PresidenteKit : public Kit {
         self.kitTimer[1] = 7000.0f;
         self.cooldownMs[2] = std::max(0.0f, self.cooldownMs[2] - 9000.0f);
         self.kitTimer[0] = std::max(self.kitTimer[0], 1200.0f);
-        foe->heldLow = true;  // brought down to chest height for the hug
+        foe->heldLow = true;  // brought up to chest height for the hug
+        foe->tiedUp = false;
         AbilitySystem* s = &sys;
         for (int i = 0; i < 3; i++) {
           sys.schedule(180.0f + i * 230.0f, [s, selfId, i]() {
@@ -2837,21 +3080,24 @@ class PresidenteKit : public Kit {
         }
         return;
       }
-      // Grande Cajones: a flex that strips their nerve.
-      const float range = 230.0f;
-      sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 120.0f,
-                 VfxTheme::Holy);
-      sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 60.0f,
-                        [&](Enemy& enemy) {
-                          sys.effects().mutableEffects(enemy.id, true)
-                              .removeAllBuffs();
-                          sys.applyToEnemy(enemy, EffectType::Vulnerable, 2,
-                                           selfId);
-                          sys.applyToEnemy(enemy, EffectType::Weakened, 1,
-                                           selfId);
-                        });
+      // Grande Cajones: a chest chop that slaps the buffs off one enemy.
+      Enemy* target = chopTarget(sys, self);
+      if (!target) return;  // canCast refused it already
+      float cdx = target->x - self.x, cdy = target->y - self.y;
+      float cd = std::max(1.0f, std::sqrt(cdx * cdx + cdy * cdy));
+      sys.fxSlash(self.x, self.y, cdx / cd, cdy / cd, cd + target->radius,
+                  50.0f, VfxTheme::Holy, self.id);
+      sys.fxBurst(target->x, target->y, 26.0f, VfxTheme::Holy);
+      uint32_t tid = target->id;
+      sys.effects().mutableEffects(tid, true).removeAllBuffs();
+      sys.damageEnemy(selfId, *target, 12.0f, DamageFlag::Melee);
+      if (Enemy* still = sys.findEnemy(tid)) {
+        sys.applyToEnemy(*still, EffectType::Vulnerable, 2, selfId);
+        sys.applyToEnemy(*still, EffectType::Weakened, 1, selfId);
+      }
       sys.applyToPlayer(self, EffectType::Fortified, 2, selfId, 4000.0f);
     } else if (slot == 3) {
+      if (running(self)) stopRun(self, true);
       // El Splash de Rana / Grande Rana Bomba: leap to the cursor.
       float x, y;
       aimPoint(ctx, 460.0f, x, y);
@@ -2883,6 +3129,20 @@ class PresidenteKit : public Kit {
     }
   }
 
+  // W let go: the run ends; carrying, it ends in a Látigo straight ahead.
+  void channelEnd(AbilitySystem& sys, Player& self, int slot) override {
+    if (slot != 1) return;
+    bool wasRunning = running(self);
+    float h = self.kitTimer[3];
+    stopRun(self, false);
+    if (wasRunning && held(sys, self)) {
+      float ax = self.x + std::cos(h) * (WHIP_MAX - WHIP_PAST);
+      float ay = self.y + std::sin(h) * (WHIP_MAX - WHIP_PAST);
+      announceLatigo(sys, self, ax, ay);
+      latigo(sys, self, ax, ay);
+    }
+  }
+
   bool canRecast(const Player& self, int slot) const override {
     // Abrazo de Oso has its own cooldown, separate from Grande Cajones.
     return slot == 2 && self.kitTarget != 0 && self.kitTimer[1] <= 0.0f;
@@ -2890,26 +3150,51 @@ class PresidenteKit : public Kit {
 
   void tick(AbilitySystem& sys, Player& self, float dtMs) override {
     self.kitTimer[1] = std::max(0.0f, self.kitTimer[1] - dtMs);
+    if (running(self) && (self.chargeSlot != 1 || self.isDead() ||
+                          self.forcedMs > 0.0f)) {
+      stopRun(self, false);  // interrupted (stunned, downed, knocked)
+    }
+    if (running(self)) run(sys, self, dtMs);
+
     Enemy* foe = held(sys, self);
     if (!foe) {
       if (self.kitTarget != 0) release(sys, self);
       self.resource = 0;
-      return;
+    } else {
+      self.kitTimer[0] -= dtMs;
+      if (self.kitTimer[0] <= 0.0f) {
+        // They wriggle free.
+        release(sys, self);
+        self.resource = 0;
+        foe = nullptr;
+      }
     }
-    self.kitTimer[0] -= dtMs;
-    if (self.kitTimer[0] <= 0.0f) {
-      // They wriggle free.
-      release(sys, self);
-      self.resource = 0;
-      return;
-    }
+    uint8_t mode = 0;
+    if (running(self)) mode |= Arena::PresidenteMode::Running;
+    if (foe && foe->heldLow) mode |= Arena::PresidenteMode::Carrying;
+    self.kitMode = mode;
+    if (!foe) return;
     self.resource = 255;
-    // Carry the foe overhead, a little in front, facing the cursor.
-    float dx = self.aimX - self.x, dy = self.aimY - self.y;
-    float d = std::sqrt(dx * dx + dy * dy);
-    float fx = d > 1.0f ? dx / d : 0.0f;
-    float fy = d > 1.0f ? dy / d : 1.0f;
-    float reach = foe->heldLow ? 26.0f : 14.0f;
+    // Keep the foe in front: standing in the tie-up (facing the way he
+    // walks, else the cursor), or carried at his chest on the run.
+    float fx, fy;
+    if (running(self)) {
+      fx = std::cos(self.kitTimer[3]);
+      fy = std::sin(self.kitTimer[3]);
+    } else {
+      float vx = self.vx, vy = self.vy;
+      float sp = std::sqrt(vx * vx + vy * vy);
+      float dx = self.aimX - self.x, dy = self.aimY - self.y;
+      float d = std::sqrt(dx * dx + dy * dy);
+      if (sp > 10.0f) {
+        fx = vx / sp;
+        fy = vy / sp;
+      } else {
+        fx = d > 1.0f ? dx / d : 0.0f;
+        fy = d > 1.0f ? dy / d : 1.0f;
+      }
+    }
+    float reach = foe->tiedUp ? TIE_UP_REACH : (foe->heldLow ? 26.0f : 14.0f);
     foe->x = self.x + fx * reach;
     foe->y = self.y + fy * reach + 2.0f;
     foe->vx = foe->vy = 0.0f;
@@ -2917,12 +3202,98 @@ class PresidenteKit : public Kit {
   }
 
   float speedMultiplier(const Player& self) const override {
-    return self.kitTarget != 0 ? 0.85f : 1.0f;
+    return self.kitTarget != 0 ? TIE_UP_SPEED : 1.0f;
   }
 
   void onRoundStart(Player& self) override {
     self.kitTarget = 0;
     self.kitTimer[0] = self.kitTimer[1] = 0.0f;
+    stopRun(self, true);
+    self.kitMode = 0;
+  }
+
+ private:
+  // When each enemy was last run through, per runner.
+  std::unordered_map<uint64_t, float> lastRunHit;
+
+  // One tick of Pesado: steer toward the cursor, speed up, move, and see
+  // what he runs into.
+  void run(AbilitySystem& sys, Player& self, float dtMs) {
+    self.kitAnchored = true;
+    Enemy* foe = held(sys, self);
+    if (foe) {
+      foe->tiedUp = false;
+      foe->heldLow = true;
+    }
+    // Turn toward the cursor at a rate a player can read (Sion's run).
+    float want = std::atan2(self.aimY - self.y, self.aimX - self.x);
+    if (dist(self.x, self.y, self.aimX, self.aimY) > 8.0f) {
+      float diff = want - self.kitTimer[3];
+      while (diff > 3.14159265f) diff -= 6.2831853f;
+      while (diff < -3.14159265f) diff += 6.2831853f;
+      float step = RUN_TURN_DEG_PER_S * 3.14159265f / 180.0f * dtMs / 1000.0f;
+      self.kitTimer[3] += std::max(-step, std::min(step, diff));
+    }
+    // Build up speed; slower under a load.
+    float ramp = foe ? RUN_RAMP_CARRY_MS : RUN_RAMP_MS;
+    float accel = (RUN_MAX_SPEED - RUN_START_SPEED) / ramp;
+    self.kitTimer[2] = std::min(RUN_MAX_SPEED, self.kitTimer[2] + accel * dtMs);
+    float speed = self.kitTimer[2];
+    float hx = std::cos(self.kitTimer[3]), hy = std::sin(self.kitTimer[3]);
+    float oldX = self.x, oldY = self.y;
+    float newX = self.x + hx * speed * dtMs / 1000.0f;
+    float newY = self.y + hy * speed * dtMs / 1000.0f;
+    if (const CollisionSystem* c = sys.collisionSystem()) {
+      c->checkMovement(oldX, oldY, newX, newY, Config::Player::RADIUS);
+    }
+    sys.clampToWorld(newX, newY);
+    self.x = newX;
+    self.y = newY;
+    self.vx = hx * speed;
+    self.vy = hy * speed;
+
+    // Who is in the way.
+    const float now = sys.nowMs();
+    const uint32_t heldId = self.kitTarget;
+    Enemy* first = nullptr;
+    float firstD = 1e9f;
+    sys.enemiesInCircle(self.x + hx * 12.0f, self.y + hy * 12.0f,
+                        Arena::Tuning::PLAYER_RADIUS + 6.0f, [&](Enemy& e) {
+      if (e.id == heldId) return;
+      float d = dist(self.x, self.y, e.x, e.y);
+      if (d < firstD) {
+        firstD = d;
+        first = &e;
+      }
+    });
+    if (!first) return;
+    if (!foe) {
+      // Empty-handed: scoop up the first one (and lose some speed).
+      uint32_t id = first->id;
+      sys.damageEnemy(self.id, *first, RUN_HIT_DAMAGE, DamageFlag::Melee);
+      if (Enemy* still = sys.findEnemy(id)) {
+        if (grab(sys, self, *still, true)) self.kitTimer[2] *= RUN_PICKUP_KEEP;
+      }
+      return;
+    }
+    // Carrying: everyone in the way is knocked up, each once in a while.
+    sys.enemiesInCircle(self.x + hx * 12.0f, self.y + hy * 12.0f,
+                        Arena::Tuning::PLAYER_RADIUS + 6.0f, [&](Enemy& e) {
+      if (e.id == heldId) return;
+      uint64_t key = (static_cast<uint64_t>(self.id) << 32) | e.id;
+      auto it = lastRunHit.find(key);
+      if (it != lastRunHit.end() && now - it->second < RUN_REHIT_MS) return;
+      lastRunHit[key] = now;
+      uint32_t eid = e.id;
+      sys.damageEnemy(self.id, e, RUN_HIT_DAMAGE, DamageFlag::Melee);
+      if (Enemy* still = sys.findEnemy(eid)) {
+        sys.knockUpEnemy(*still, RUN_KNOCKUP_MS);
+        float side = ((still->x - self.x) * -hy + (still->y - self.y) * hx) >= 0
+                         ? 1.0f : -1.0f;
+        sys.knockbackEnemy(*still, self.x - hy * side * 10.0f,
+                           self.y + hx * side * 10.0f, 50.0f);
+      }
+    });
   }
 };
 

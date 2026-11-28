@@ -1118,6 +1118,34 @@ void ArenaView::drawOrders(ImDrawList* dl) {
   // The selected target and the enemy being attacked are shown on the
   // bodies themselves (rim and glow, drawEnemy / drawPlayer), not with
   // rings at their feet.
+
+  // Kade with attack-move armed: where his mirror would go. A ring for his
+  // reach and a ghost of the mirror under the cursor (pulled in to the
+  // ring when the cursor is past it).
+  const Player& me = prediction->getLocalPlayer();
+  if (prediction->attackMoveArmed() &&
+      me.characterId == Arena::CharacterId::Kade) {
+    const ImU32 optic = themeColor(VfxTheme::Optic, 0.85f);
+    const float reach = Arena::Tuning::KADE_MIRROR_RANGE;
+    ImVec2 c = toScreen(me.x, me.y);
+    dl->AddEllipse(c, ImVec2(reach, reach * 0.5f), withAlpha(optic, 0.45f),
+                   0.0f, 64, 1.5f);
+    float gx = prediction->getGroundX(), gy = prediction->getGroundY();
+    float dx = gx - me.x, dy = gy - me.y;
+    float d = std::sqrt(dx * dx + dy * dy);
+    if (d > reach && d > 0.001f) {
+      gx = me.x + dx / d * reach;
+      gy = me.y + dy / d * reach;
+    }
+    ImVec2 m = toScreen(gx, gy);
+    dl->AddEllipse(m, ImVec2(26.0f, 11.0f), withAlpha(optic, 0.6f), 0.0f, 24,
+                   2.0f);
+    // The glass: a pane standing up out of the floor.
+    dl->AddRectFilled(ImVec2(m.x - 14.0f, m.y - 46.0f), ImVec2(m.x + 14.0f, m.y),
+                      withAlpha(optic, 0.22f), 2.0f);
+    dl->AddRect(ImVec2(m.x - 14.0f, m.y - 46.0f), ImVec2(m.x + 14.0f, m.y),
+                withAlpha(optic, 0.8f), 2.0f, 0, 1.5f);
+  }
 }
 
 void ArenaView::drawAttackMoveCursor(ImDrawList* dl) {
@@ -2174,7 +2202,10 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
 
   bool dead = (state.flags & PlayerFlags::Dead) != 0 || state.health <= 0.0f;
   bool hidden = (state.flags & PlayerFlags::Hidden) != 0;
-  bool charging = (state.flags & PlayerFlags::Charging) != 0;
+  // El Presidente's Pesado is a W hold, but it is a run, not a charge.
+  bool charging = (state.flags & PlayerFlags::Charging) != 0 &&
+                  !(state.characterId == Arena::CharacterId::Presidente &&
+                    (state.kitMode & Arena::PresidenteMode::Running) != 0);
   bool stunned = (state.flags & PlayerFlags::Stunned) != 0;
 
   float vx = state.vx, vy = state.vy;
@@ -2967,7 +2998,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   // Grappled: in El Presidente's hands. Pinned to the carry socket his
   // animation exports, so the foe rises with his leaps, whirls with the
   // Látigo and is driven down by the powerbomb.
-  bool lifted = (view.state.flags & EnemyFlags::Grappled) != 0;
+  // Grappled foes are lifted, except in a tie-up, where they stand.
+  bool lifted = (view.state.flags & EnemyFlags::Grappled) != 0 &&
+                (view.state.flags & EnemyFlags::TiedUp) == 0;
   float liftRotation = 0.0f;
   const CarryPoint* carrier = lifted ? carrierNear(view.x, view.y) : nullptr;
   if (carrier) {

@@ -271,6 +271,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     enemy.netFlags |= EnemyFlags::Grappled;
     enemy.netFlags &= ~EnemyFlags::Stunned;
     if (enemy.heldLow) enemy.netFlags |= EnemyFlags::HeldLow;
+    if (enemy.tiedUp) enemy.netFlags |= EnemyFlags::TiedUp;
   }
 
   // Hitstop: held mid-flinch. Everything waits (windup, knockback, time in

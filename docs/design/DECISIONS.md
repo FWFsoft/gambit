@@ -21,6 +21,61 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: El Presidente and Kade become auto-attackers (issue #101)
+- **Decision** (a human's design notes from playtesting, captured in full in
+  `specs/autoattack-presidente-kade.md`):
+  - **El Presidente.** Lucha Libre is his auto-attack: RMB on an enemy, he
+    walks up and locks it in a tie-up (standing, not lifted overhead; both
+    move at 55% speed). Holding a foe, RMB on another enemy or attack-move
+    to a spot throws it with **Látigo**: a whirl that knocks back everyone
+    near (240 ms), then an Irish whip: the foe runs (520 px/s, up to 420
+    px) until it hits something. The first creature hit is Stunned 1.2 s;
+    the foe flips and knocks up everyone else within 90 px.
+  - **Pesado (W)** is a Sion-style run: held, he runs toward the cursor
+    (turning 150°/s), building from 230 to 540 px/s over 1.3 s (2.4 s when
+    carrying). No cooldown, held as long as you like. The first enemy he
+    runs into is picked up (keeping 60% of his speed); carrying, everyone
+    he runs through is knocked up. Letting go while carrying throws them
+    straight ahead (Látigo). W while holding a foe from Lucha Libre picks
+    them up and runs. While running he can still throw (RMB, attack-move)
+    and Grande Rana Bomba (LSHIFT). The old Bomba is gone.
+  - **Grande Cajones (Q)** is a chest chop on one enemy (under the cursor,
+    else his attack target, within 120 px) instead of a cone; it refuses
+    with nobody there. Abrazo de Oso, El Splash de Rana and Grande Rana
+    Bomba are unchanged.
+  - **The action bar shows the form**: holding a foe, each button's name
+    and tooltip are the move it now does.
+  - **Kade.** His auto-attack is an uncharged Focused Blast at the enemy;
+    RMB on one of his mirrors bounces it off into the nearest enemy (it
+    does not follow the glass). Mirrors are set with attack-move: A shows
+    his reach and a ghost mirror; LMB down pins it, holding turns the glass
+    (the old hologram), letting go sets it and fires a shot off it into an
+    enemy in reach. Charges unchanged.
+- **Pillars:**
+  - **Creative Builds** decided most of it: both kits keep what made them
+    distinct (Presidente's grapple chain, Kade's mirror geometry) inside
+    the auto-attack controls instead of flattening into a basic hit.
+  - **Clarity:** serves. The tie-up and carry read as wrestling holds, the
+    whip shows where the foe is going, Kade's ghost mirror shows where it
+    will stand.
+  - **Crunch:** serves. Pesado's ramp makes committing to a run a choice;
+    Kade spends charges for each mirror.
+  - **Comradery:** neutral. Playmaker setups (stuns, knock-ups) are for the
+    crew to cash in.
+  - **Trades / open:** the tie-up and the run carry use placeholder poses
+    until the human adds the wrestling animations (the foe stands in front
+    in the tie-up; chest height while carried). The hold timer (3.8 s)
+    still runs while carrying, so a long run can lose its foe. Kade's
+    leap-back idea is not built (spec, open questions). In ArenaSim
+    (Presidente, Kade, Suds, Wade): victory, no deaths; Presidente top
+    scorer with 43 kills; Kade 0 kills, as a Playmaker without base damage.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `src/CharacterKits.cpp` (`PresidenteKit`, `KadeKit`),
+  `src/ArenaData.cpp` (`attackRange`, `attackMoveCasts`,
+  `alternateAbility`), `src/AbilitySystem.cpp` (`primaryPress`, mirror
+  targets, casts during a channel), `src/ClientPrediction.cpp`,
+  `tests/test_auto_attack.cpp`
+
 ## 2026-11-28: Playtest three: the target is outlined, hover glows, both can show
 - **Decision** (from a human's third playtest):
   - **The selected target has a true outline**: a white line of light

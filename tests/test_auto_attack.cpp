@@ -8,6 +8,7 @@
 #include <cmath>
 #include <iostream>
 #include <unordered_map>
+#include <string>
 #include <vector>
 
 #include "AbilitySystem.h"
@@ -70,6 +71,20 @@ struct World {
       combat.setAttackOrder(hero(), target, controlFlags);
       combat.update(TICK_MS);
     }
+  }
+
+  // Buttons held and aimed, enemies moving too (throws and knockbacks
+  // travel), for `ms`.
+  void drive(float ms, uint8_t buttons, float aimX, float aimY) {
+    for (float t = 0.0f; t < ms; t += TICK_MS) {
+      combat.setInput(hero(), buttons, aimX, aimY);
+      combat.setAttackOrder(hero(), target, controlFlags);
+      combat.update(TICK_MS);
+      enemies.update(TICK_MS, players, &effects);
+    }
+  }
+  bool has(uint32_t id, EffectType type) {
+    return effects.getEnemyEffects(id).hasEffect(type);
   }
 
   int count(GameEventKind kind, int slot = -1) const {
@@ -253,16 +268,182 @@ void test_Shots_LeadAMovingTarget() {
 
 // Kade, El Presidente and Nyx keep their pressed LMB until issue #101.
 void test_UnconvertedKitsKeepThePressedLmb() {
-  assert(!Arena::hasAutoAttack(Arena::CharacterId::Kade));
-  assert(!Arena::hasAutoAttack(Arena::CharacterId::Presidente));
   assert(!Arena::hasAutoAttack(Arena::CharacterId::Nyx));
   for (uint32_t id : {Arena::CharacterId::Suds, Arena::CharacterId::Gravon,
+                      Arena::CharacterId::Kade, Arena::CharacterId::Presidente,
                       Arena::CharacterId::Isaac, Arena::CharacterId::Jeff,
                       Arena::CharacterId::Zephyr, Arena::CharacterId::Mina,
                       Arena::CharacterId::Volgore, Arena::CharacterId::Nolan,
                       Arena::CharacterId::Wade}) {
     assert(Arena::hasAutoAttack(id));
   }
+}
+
+// ---- El Presidente (specs/autoattack-presidente-kade.md) -------------------
+
+constexpr uint8_t PRIMARY = InputButtons::Primary;
+constexpr uint8_t W_KEY = InputButtons::Secondary;
+constexpr uint8_t SHIFT_KEY = InputButtons::Mobility;
+constexpr uint8_t Q_KEY = InputButtons::Special;
+
+// RMB on an enemy: he grabs it into a tie-up. Both slow down, it stands
+// (not lifted), and his reach becomes a throw's.
+void test_Presidente_AutoAttackGrabsIntoATieUp() {
+  World w(Arena::CharacterId::Presidente);
+  uint32_t foe = w.foe(60.0f, 0.0f);
+  float walk = Arena::attackRange(Arena::CharacterId::Presidente, 0);
+  w.target = foe;
+  w.run(TICK_MS * 3);
+  assert(w.hero().kitTarget == foe);
+  assert(w.has(foe, EffectType::Grappled));
+  assert(w.enemy(foe).tiedUp && !w.enemy(foe).heldLow);
+  assert(w.hero().resource == 255);
+  assert(w.hero().speedMult < 0.6f);
+  assert(Arena::attackRange(Arena::CharacterId::Presidente, 255) > walk * 4.0f);
+  // His action bar shows the holding forms.
+  const Arena::AbilityInfo* alt =
+      Arena::alternateAbility(Arena::CharacterId::Presidente, 0, 255);
+  assert(alt && std::string(alt->name) == "Latigo");
+  assert(!Arena::alternateAbility(Arena::CharacterId::Presidente, 0, 0));
+}
+
+// RMB on another enemy while holding: a whirl, then the Irish whip. The
+// first thing the thrown foe runs into is Stunned; the flip knocks up the
+// rest around it.
+void test_Presidente_LatigoWhipsIntoTheTarget() {
+  World w(Arena::CharacterId::Presidente);
+  uint32_t held = w.foe(60.0f, 0.0f);
+  w.target = held;
+  w.run(TICK_MS * 3);
+  assert(w.hero().kitTarget == held);
+  uint32_t mark = w.foe(260.0f, 0.0f);
+  uint32_t near = w.foe(290.0f, 50.0f);
+  // Named until the throw (it shares the auto-attack's clock with the grab).
+  w.target = mark;
+  bool sawStun = false, sawAir = false;
+  for (int i = 0; i < 120 && !(sawStun && sawAir); i++) {
+    w.drive(TICK_MS, 0, 0.0f, -300.0f);
+    if (w.hero().kitTarget == 0) w.target = 0;
+    sawStun |= w.has(mark, EffectType::Stunned);
+    sawAir |= w.enemy(near).airborne();
+  }
+  assert(w.hero().kitTarget == 0);
+  assert(!w.has(held, EffectType::Grappled));
+  assert(sawStun);
+  assert(sawAir);
+}
+
+// Attack-move while holding: the foe is whipped toward the clicked spot.
+void test_Presidente_AttackMoveThrowsAtTheSpot() {
+  World w(Arena::CharacterId::Presidente);
+  uint32_t held = w.foe(60.0f, 0.0f);
+  w.target = held;
+  w.run(TICK_MS * 3);
+  w.target = 0;
+  w.drive(TICK_MS, PRIMARY, 0.0f, 300.0f);  // the attack-move cast
+  w.drive(600.0f, 0, 0.0f, 300.0f);
+  assert(w.hero().kitTarget == 0);
+  assert(w.enemy(held).y > 120.0f);  // ran off south, toward the spot
+}
+
+// W held: a Sion-style run toward the cursor that builds up speed; the
+// first enemy in the way is picked up (costing speed); carrying, the run
+// knocks up everyone it goes through; letting go throws the foe ahead.
+void test_Presidente_PesadoRunsGrabsAndCarries() {
+  World w(Arena::CharacterId::Presidente);
+  w.drive(TICK_MS * 2, W_KEY, 2000.0f, 0.0f);
+  assert(w.hero().kitAnchored);
+  float early = w.hero().kitTimer[2];
+  w.drive(500.0f, W_KEY, 2000.0f, 0.0f);
+  float later = w.hero().kitTimer[2];
+  assert(later > early + 50.0f);  // building up, not full speed at once
+  assert(w.hero().x > 100.0f);
+  assert(w.hero().cooldownMs[1] == 0.0f);  // no cooldown
+
+  uint32_t scooped = w.foe(w.hero().x + 60.0f, 0.0f);
+  w.drive(200.0f, W_KEY, 2000.0f, 0.0f);
+  assert(w.hero().kitTarget == scooped);
+  assert(w.enemy(scooped).heldLow);  // carried, not tied up
+  assert(w.hero().kitTimer[2] < later);  // the pick-up cost him speed
+
+  uint32_t bystander = w.foe(w.hero().x + 80.0f, 5.0f);
+  bool knocked = false;
+  for (int i = 0; i < 30 && !knocked; i++) {
+    w.drive(TICK_MS, W_KEY, 2000.0f, 0.0f);
+    knocked = w.enemy(bystander).airborne();
+  }
+  assert(knocked);
+
+  // Let go: Látigo straight ahead.
+  w.drive(TICK_MS, 0, 2000.0f, 0.0f);
+  assert(!w.hero().kitAnchored);
+  w.drive(400.0f, 0, 2000.0f, 0.0f);
+  assert(w.hero().kitTarget == 0);
+}
+
+// Running with a foe, LSHIFT is still a Grande Rana Bomba (the run ends).
+void test_Presidente_RanaBombaOutOfTheRun() {
+  World w(Arena::CharacterId::Presidente);
+  uint32_t held = w.foe(60.0f, 0.0f);
+  w.target = held;
+  w.run(TICK_MS * 3);
+  w.target = 0;
+  w.drive(150.0f, 0, 2000.0f, 0.0f);  // past the grab's brief action lock
+  w.drive(200.0f, W_KEY, 2000.0f, 0.0f);
+  assert((w.hero().kitMode & Arena::PresidenteMode::Running) != 0);
+  assert((w.hero().kitMode & Arena::PresidenteMode::Carrying) != 0);
+  int leaps = w.count(GameEventKind::AbilityCast, 3);
+  w.drive(TICK_MS * 2, W_KEY | SHIFT_KEY, 2000.0f, 0.0f);
+  assert(w.count(GameEventKind::AbilityCast, 3) == leaps + 1);
+  assert((w.hero().kitMode & Arena::PresidenteMode::Running) == 0);
+}
+
+// Q: a chop on the enemy under the cursor; with nobody there it refuses.
+void test_Presidente_ChopIsTargeted() {
+  World w(Arena::CharacterId::Presidente);
+  w.drive(TICK_MS * 2, Q_KEY, 500.0f, 500.0f);
+  assert(w.count(GameEventKind::CannotCast) == 1);
+  assert(w.hero().cooldownMs[2] == 0.0f);
+  w.drive(TICK_MS * 2, 0, 500.0f, 500.0f);
+  uint32_t foe = w.foe(90.0f, 0.0f);
+  uint32_t other = w.foe(0.0f, 100.0f);
+  w.drive(TICK_MS * 2, Q_KEY, 90.0f, 0.0f);
+  assert(w.has(foe, EffectType::Vulnerable));
+  assert(!w.has(other, EffectType::Vulnerable));  // one target, not a cone
+}
+
+// ---- Kade ---------------------------------------------------------------
+
+// RMB on an enemy: an uncharged Focused Blast at it (it is pushed).
+void test_Kade_AutoAttackIsAnUnchargedBlast() {
+  World w(Arena::CharacterId::Kade);
+  uint32_t foe = w.foe(150.0f, 0.0f);
+  w.target = foe;
+  w.drive(TICK_MS * 3, 0, 0.0f, -300.0f);
+  assert(w.swings() == 1);
+  assert(w.enemy(foe).x > 155.0f);
+}
+
+// Attack-move: LMB down pins a mirror, up sets it, and a shot leaps off it
+// into an enemy near it. RMB on the mirror bounces his shot off it too.
+void test_Kade_MirrorFromAttackMove_AndShotsOffIt() {
+  World w(Arena::CharacterId::Kade);
+  w.drive(TICK_MS * 3, PRIMARY, 150.0f, 0.0f);   // pin
+  w.drive(TICK_MS * 3, PRIMARY, 150.0f, -100.0f);  // turn the glass
+  uint32_t near = w.foe(150.0f, 120.0f);
+  float before = w.enemy(near).y;
+  w.drive(400.0f, 0, 150.0f, -100.0f);  // let go: it stands, the shot fires
+  uint32_t mirror = static_cast<uint32_t>(w.hero().kitCounter[0]);
+  assert(mirror != 0 && w.combat.findZone(mirror));
+  assert(w.enemy(near).y > before + 20.0f);
+
+  float second = w.enemy(near).y;
+  int casts = w.swings();  // setting the mirror counts as a cast too
+  w.target = mirror;
+  w.controlFlags = ControlFlags::TargetMirror;
+  w.drive(TICK_MS * 3, 0, 0.0f, -300.0f);
+  assert(w.swings() == casts + 1);
+  assert(w.enemy(near).y > second + 20.0f);
 }
 
 // ---- click orders ---------------------------------------------------------
@@ -492,6 +673,14 @@ int main() {
   test_ModernControls_RootUntilTheSwingEnds();
   test_Shots_LeadAMovingTarget();
   test_UnconvertedKitsKeepThePressedLmb();
+  test_Presidente_AutoAttackGrabsIntoATieUp();
+  test_Presidente_LatigoWhipsIntoTheTarget();
+  test_Presidente_AttackMoveThrowsAtTheSpot();
+  test_Presidente_PesadoRunsGrabsAndCarries();
+  test_Presidente_RanaBombaOutOfTheRun();
+  test_Presidente_ChopIsTargeted();
+  test_Kade_AutoAttackIsAnUnchargedBlast();
+  test_Kade_MirrorFromAttackMove_AndShotsOffIt();
   test_Orders_MoveArrivesAndEnds();
   test_Orders_AttackChasesThenStandsAndNamesTheTarget();
   test_Orders_AttackMovePicksUpFoesOnTheWay();

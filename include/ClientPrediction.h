@@ -108,6 +108,11 @@ class ClientPrediction {
   // click would pick. 0 if none. ArenaView highlights it.
   uint32_t hoveredFoe() const { return hoverFoe; }
   uint32_t hoveredAlly() const { return hoverAlly; }
+  // The ground point under the cursor (where a click walks to).
+  float getGroundX() const { return groundX; }
+  float getGroundY() const { return groundY; }
+  // Kade: the mirror zone under the cursor (a click there shoots off it).
+  uint32_t hoveredMirror() const { return hoverMirror & ~MIRROR_TARGET; }
   // How far Tab looks for enemies, from the hero.
   static constexpr float TAB_REACH = 700.0f;
 
@@ -153,6 +158,15 @@ class ClientPrediction {
   Selection selection;
   uint32_t hoverFoe = 0;
   uint32_t hoverAlly = 0;
+  // Kade's mirror under the cursor (zone id | MIRROR_TARGET), or 0.
+  uint32_t hoverMirror = 0;
+  // Marks a zone id among enemy ids in the orders' target list.
+  static constexpr uint32_t MIRROR_TARGET = 0x80000000u;
+  // An attack-move cast to send with this input (Arena::attackMoveCasts):
+  // the LMB button, aimed at the clicked point.
+  bool castPrimary = false;
+  bool castHolding = false;  // ...and LMB is still down since
+  float castAimX = 0.0f, castAimY = 0.0f;
   // Collision for path finding, built on first use (needs the map).
   std::unique_ptr<WalkBlocker> walkBlocker;
   // Paths keep this much room around the hero beyond its body.

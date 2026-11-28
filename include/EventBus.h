@@ -55,6 +55,9 @@ struct LocalInputEvent {
   // attack-move.
   uint8_t order = 0;
   bool attackMoveArmed = false;
+  // LMB is down right now (an attack-move cast that is held: Kade turning
+  // his mirror's glass).
+  bool lmbHeld = false;
   // Modern (WASD) controls; false = classic.
   bool modernControls = false;
   // Filled by ClientPrediction: the analog steering it sent with this input

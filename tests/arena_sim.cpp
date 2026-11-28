@@ -83,6 +83,8 @@ uint32_t characterIdByName(const std::string& name) {
       {"Nolan", Arena::CharacterId::Nolan},
       {"Nyx", Arena::CharacterId::Nyx},
       {"Presidente", Arena::CharacterId::Presidente},
+      {"Kade", Arena::CharacterId::Kade},
+      {"Jeff", Arena::CharacterId::Jeff},
   };
   auto it = ids.find(name);
   return it == ids.end() ? 0 : it->second;
@@ -380,7 +382,7 @@ class Simulation {
       }
 
       const bool autoAttack = Arena::hasAutoAttack(me.characterId);
-      float range = autoAttack ? Arena::attackRange(me.characterId)
+      float range = autoAttack ? Arena::attackRange(me.characterId, me.resource)
                                : preferredRange(me.characterId);
       float goalX = me.x, goalY = me.y;
       bool hasGoal = false;

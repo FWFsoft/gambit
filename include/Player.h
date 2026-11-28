@@ -67,6 +67,10 @@ struct Player : public Animatable {
   float swingReleaseMs = 0.0f;
   uint32_t swingTarget = 0;  // what the swing in progress is aimed at
   uint32_t swingId = 0;      // the swing in progress (AbilitySystem's serial)
+  // During an auto-attack's cast: what it was aimed at (an enemy id, or a
+  // mirror zone id with castTargetIsMirror). 0 outside the cast.
+  uint32_t castTargetId = 0;
+  bool castTargetIsMirror = false;
   // Modern controls: movement is locked until the swing ends.
   float swingLockMs = 0.0f;
   // Hitstop: the swing holds on a melee hit. While it runs, cooldowns, the
