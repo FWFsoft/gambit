@@ -21,6 +21,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Playtest three: the target is outlined, hover glows, both can show
+- **Decision** (from a human's third playtest):
+  - **The selected target has a true outline**: a white line of light
+    around its silhouette, drawn by an edge shader that lights only the
+    band just outside the sprite (`PresentationLayer::outlineCallback`).
+    The body itself is untouched. Last round's whole-body white light read
+    as "biofluorescent" and is gone.
+  - **Hover and selection are separate and can show together.** Under the
+    cursor an enemy's whole body glows red (a crewmate's green); the
+    selected one has the rim. Hovering your target shows both.
+  - **No rings at the feet** for the target or the enemy being attacked:
+    noise once the rim exists. Attacking a new enemy (RMB, attack-move's
+    pickups) selects it, so the rim always marks what you are hitting.
+- **Pillars:** Clarity decided it: one glance tells you what a click would
+  hit (red glow) and what you are on (rim), without extra marks on the
+  ground.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `src/PresentationLayer.cpp` (`outlineCallback`),
+  `src/ArenaView.cpp` (`drawSprite`, `SELECTED_RIM`),
+  `src/ClientPrediction.cpp` (attacking selects)
+
 ## 2026-11-28: Playtest two: a bigger click box, a standard cursor, a white rim on the target
 - **Decision** (from a human's second playtest):
   - **The click box is bigger than the body**, and a box rather than an
