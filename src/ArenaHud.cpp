@@ -9,6 +9,7 @@
 #include "PadState.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -23,6 +24,7 @@
 #include "PadAim.h"
 #include "Effect.h"
 #include "EffectTracker.h"
+#include "Enemy.h"
 #include "MatchReadiness.h"
 #include "config/ScreenConfig.h"
 
@@ -505,7 +507,10 @@ void ArenaView::drawTargetPlate() {
   const float iconSize = 26.0f, iconGap = 4.0f;
   const int perRow = static_cast<int>((w - 16.0f + iconGap) / (iconSize + iconGap));
   int rows = fx.empty() ? 0 : (static_cast<int>(fx.size()) + perRow - 1) / perRow;
-  ImVec2 b(a.x + w, a.y + 50.0f + rows * (iconSize + iconGap));
+  // Enemies get an aggro row (#118 E2): who it is on, and your threat.
+  const float aggroRow = sel.isEnemy ? 22.0f : 0.0f;
+  const float fxTop = 50.0f + aggroRow;
+  ImVec2 b(a.x + w, a.y + fxTop + rows * (iconSize + iconGap));
   dl->AddRectFilled(a, b, IM_COL32(12, 10, 18, 215), 6.0f);
   dl->AddRect(a, b, withAlpha(accent, 0.8f), 6.0f, 0, 1.5f);
 
@@ -537,6 +542,9 @@ void ArenaView::drawTargetPlate() {
   text(dl, ImVec2((barA.x + barB.x) * 0.5f, barA.y), IM_COL32(255, 255, 255, 255),
        11.0f, hp);
 
+  if (sel.isEnemy) drawPlateAggro(dl, sel.id, ImVec2(a.x + 10.0f, a.y + 47.0f),
+                                  w - 20.0f);
+
   // Effects: icon, stacks, and the clock (its full turn is the longest time
   // left we have seen for it, so a refresh winds it back up).
   for (size_t k = 0; k < fx.size(); k++) {
@@ -550,7 +558,7 @@ void ArenaView::drawTargetPlate() {
                      : -1.0f;
     int row = static_cast<int>(k) / perRow, col = static_cast<int>(k) % perRow;
     ImVec2 c(a.x + 10.0f + iconSize * 0.5f + col * (iconSize + iconGap),
-             a.y + 50.0f + iconSize * 0.5f + row * (iconSize + iconGap));
+             a.y + fxTop + iconSize * 0.5f + row * (iconSize + iconGap));
     effectFx.drawIcon(dl, c, iconSize, e.type, e.stacks, left);
     ImVec2 m = ImGui::GetIO().MousePos;
     if (std::abs(m.x - c.x) <= iconSize * 0.5f &&
@@ -567,6 +575,83 @@ void ArenaView::drawTargetPlate() {
     }
     it = still ? std::next(it) : plateEffectMs.erase(it);
   }
+}
+
+// The target plate's aggro row (#118 E2): "ON <hero>" in that hero's crew
+// colour (red "ON YOU" when it is you), and your threat on it as a bar. The
+// bar fills toward what it takes to pull it (its holder's threat x the
+// switch margin, the tick); when you hold it the tick is the runner-up.
+void ArenaView::drawPlateAggro(ImDrawList* dl, uint32_t enemyId, ImVec2 at,
+                               float width) {
+  auto it = arena->enemies().find(enemyId);
+  if (it == arena->enemies().end()) return;
+  const NetworkEnemyState& st = it->second.state;
+  uint32_t me = localId();
+  bool fighting = st.state == static_cast<uint8_t>(EnemyState::Chase) ||
+                  st.state == static_cast<uint8_t>(EnemyState::Attack);
+  bool confused = (st.flags & EnemyFlags::Confused) != 0;
+
+  char on[48];
+  ImU32 onColour = IM_COL32(170, 170, 185, 255);
+  if (!fighting) {
+    std::snprintf(on, sizeof(on), "IDLE");
+  } else if (st.targetId == me) {
+    std::snprintf(on, sizeof(on), "ON YOU");
+    onColour = IM_COL32(255, 90, 70, 255);
+  } else if (st.targetId != 0) {
+    auto p = arena->players().find(st.targetId);
+    uint32_t character = p != arena->players().end() ? p->second.state.characterId : 0;
+    const Arena::KitInfo* kit = Arena::kitInfo(character);
+    std::snprintf(on, sizeof(on), "ON %s", kit ? kit->name : "A CREWMATE");
+    for (char* c = on; *c; c++) *c = static_cast<char>(std::toupper(*c));
+    onColour = rgba(crewRgb(character), 1.0f);
+  } else {
+    std::snprintf(on, sizeof(on), confused ? "CONFUSED" : "ON THE SHIP");
+  }
+  const float labelW = 118.0f;
+  if (fighting && st.targetId != 0) {
+    // A chip in the holder's colour, as over the enemy.
+    ImVec2 c(at.x + 5.0f, at.y + 7.0f);
+    dl->AddQuadFilled(ImVec2(c.x, c.y - 5), ImVec2(c.x + 5, c.y),
+                      ImVec2(c.x, c.y + 5), ImVec2(c.x - 5, c.y), onColour);
+  }
+  text(dl, ImVec2(at.x + (fighting && st.targetId != 0 ? 14.0f : 0.0f), at.y),
+       onColour, 12.0f, on, false);
+
+  // Your threat.
+  float mine = st.threatOf(me);
+  bool holding = fighting && st.targetId == me;
+  float holder = st.targetId != 0 ? st.threatOf(st.targetId) : 0.0f;
+  float runnerUp = 0.0f;
+  for (int i = 0; i < st.threatCount; i++) {
+    if (st.threatPlayer[i] != me) runnerUp = std::max(runnerUp, static_cast<float>(st.threat[i]));
+  }
+  float pull = holding ? runnerUp : holder * Arena::Tuning::THREAT_SWITCH;
+  float scale = std::max({mine, pull, 1.0f});
+  ImVec2 barA(at.x + labelW, at.y + 3.0f), barB(at.x + width, at.y + 12.0f);
+  const PlayerState* local = nullptr;
+  if (auto p = arena->players().find(me); p != arena->players().end()) {
+    local = &p->second.state;
+  }
+  ImU32 mineColour = rgba(crewRgb(local ? local->characterId : 0), 1.0f);
+  dl->AddRectFilled(barA, barB, IM_COL32(40, 36, 48, 255), 2.0f);
+  if (mine > 0.0f) {
+    dl->AddRectFilled(barA,
+                      ImVec2(barA.x + (barB.x - barA.x) * mine / scale, barB.y),
+                      mineColour, 2.0f);
+  }
+  if (pull > 0.0f) {
+    float x = barA.x + (barB.x - barA.x) * pull / scale;
+    dl->AddLine(ImVec2(x, barA.y - 3.0f), ImVec2(x, barB.y + 3.0f),
+                IM_COL32(255, 255, 255, 230), 2.0f);
+  }
+  const char* label = holding ? "YOU HOLD IT"
+                      : mine <= 0.0f ? "NO THREAT"
+                                     : "THREAT";
+  if (!holding && mine > 0.0f && pull > 0.0f && mine >= pull) label = "PULLING";
+  text(dl, ImVec2(barA.x - 6.0f - ImGui::GetFont()->CalcTextSizeA(10.0f, 1e4f, 0.0f, label).x,
+                  at.y + 1.0f),
+       IM_COL32(200, 200, 215, 255), 10.0f, label, false);
 }
 
 void ArenaView::drawAbilityBar() {

@@ -352,6 +352,7 @@ class ArenaView {
   // The selected target (#89 D1): name, health, and every effect on it
   // with its stacks and a clock running down.
   void drawTargetPlate();
+  void drawPlateAggro(ImDrawList* dl, uint32_t enemyId, ImVec2 at, float width);
   // Longest time left seen for each effect on the plate's target: the
   // clock's full turn (an effect can outlast its base duration).
   uint32_t plateTargetId = 0;

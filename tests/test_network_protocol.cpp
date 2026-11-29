@@ -606,10 +606,19 @@ TEST(NetworkProtocol_AllPacketTypes_RoundTrip) {
       enemy.vy = 2.0f;
       enemy.health = 50.0f;
       enemy.maxHealth = 100.0f;
+      // Aggro: enemy i is on hero 7 with i threat entries.
+      enemy.targetId = 7;
+      enemy.threatCount = static_cast<uint8_t>(i);
+      for (int t = 0; t < i; t++) {
+        enemy.threatPlayer[t] = 7 + t;
+        enemy.threat[t] = static_cast<uint16_t>(300 - t * 100);
+      }
       original.enemies.push_back(enemy);
     }
 
     auto serialized = serialize(original);
+    assert(serialized.size() ==
+           3 + 3 * ENEMY_STATE_BYTES + 3 * ENEMY_THREAT_BYTES);
     auto deserialized =
         deserializeEnemyStateUpdate(serialized.data(), serialized.size());
 
@@ -617,6 +626,12 @@ TEST(NetworkProtocol_AllPacketTypes_RoundTrip) {
     assert(deserialized.enemies[0].id == 0);
     assert(floatEqual(deserialized.enemies[1].x, 10.0f));
     assert(floatEqual(deserialized.enemies[2].health, 50.0f));
+    assert(deserialized.enemies[0].threatCount == 0);
+    assert(deserialized.enemies[2].targetId == 7);
+    assert(deserialized.enemies[2].threatCount == 2);
+    assert(deserialized.enemies[2].threatPlayer[1] == 8);
+    assert(deserialized.enemies[2].threat[1] == 200);
+    assert(deserialized.enemies[2].threatOf(7) == 300.0f);
   };
 
   auto testEnemyDied = []() {
