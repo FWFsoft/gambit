@@ -1120,6 +1120,26 @@ void ArenaView::drawOrders(ImDrawList* dl) {
   // rings at their feet.
 
   const Player& me = prediction->getLocalPlayer();
+  // Kade: how far a shot carries on from each of his mirrors (the same
+  // reach the server uses), so he can see who a mirror would let him hit.
+  // Faint all the time, bright on the mirror under the cursor (RMB there
+  // shoots through it) and while attack-move is armed.
+  if (me.characterId == Arena::CharacterId::Kade) {
+    const float reach = Arena::Tuning::KADE_SHOT_RANGE;
+    const uint32_t hovered = prediction->hoveredMirror();
+    for (const ArenaClient::Zone& zone : arena->zones()) {
+      if (zone.variant != Arena::KadeMode::MirrorZone ||
+          zone.ownerId != localId()) {
+        continue;
+      }
+      bool bright = zone.id == hovered || prediction->attackMoveArmed();
+      ImVec2 c = toScreen(zone.x, zone.y);
+      dl->AddEllipse(c, ImVec2(reach, reach * 0.5f),
+                     themeColor(VfxTheme::Optic, bright ? 0.75f : 0.32f), 0.0f,
+                     64, bright ? 2.0f : 1.2f);
+    }
+  }
+
   // El Presidente holding a foe with attack-move armed: how far the throw
   // goes (a click past the ring throws that far toward it).
   if (prediction->attackMoveArmed() &&

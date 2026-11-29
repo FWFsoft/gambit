@@ -42,6 +42,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     muzzle flash; the human could not see it before.
   - Kept from the last round: a hero's own dash does not cancel its swing;
     El Presidente gets a throw-range ring for attack-move.
+  - Each of his mirrors shows its reach (240 px) as a ring around it, for
+    the Kade player only: faint always, bright on the mirror under the
+    cursor and while attack-move is armed, so he can see who a mirror lets
+    him shoot.
 - **Pillars:**
   - **Strategic Crunch** decided the recharge: with 12 s charges, where
     to drop a mirror is a choice.

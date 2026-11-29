@@ -93,7 +93,8 @@ ranged auto, then hops. (Human's correction, 2026-11-28: the earlier
 - **RMB on a mirror**: just (2): plant, blast the mirror, and the shot
   carries on to the nearest enemy within the mirror's reach (300 ms stun).
   A mirror's reach equals his own (240 px), so mirror then enemy is about
-  twice his range.
+  twice his range. Each mirror shows that reach as a ring (faint, bright
+  when hovered or with attack-move armed), so he can see who it reaches.
 - Like Kalista: a ground right-click during the wind-up does not cancel
   the attack; it sets which way he hops. With none he hops straight back
   from what he shot.
