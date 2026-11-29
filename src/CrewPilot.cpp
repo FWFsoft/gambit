@@ -39,6 +39,12 @@ float preferredRange(uint32_t characterId) {
 }
 
 bool hostile(const Enemy& enemy) {
+  // A Diver can't be hurt; it is only worth going for once it lands on
+  // someone (issue #107), and then only to catch it.
+  if (enemy.type == Arena::EnemyKind::VenoxaridDiver &&
+      enemy.dive != Enemy::Dive::Latched) {
+    return false;
+  }
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
 
@@ -288,6 +294,13 @@ ClientInputPacket CrewPilot::drive(
               (enemy.channeling || enemy.plantMs >= 0.0f))
             score += 1250.0f;
           if (raid) score += 2400.0f;
+          // A Diver mauling a crewmate is caught by control: the Playmaker
+          // goes for it from far, a Defender or Winger from near, a
+          // Striker (no control) leaves it.
+          if (enemy.type == Arena::EnemyKind::VenoxaridDiver) {
+            if (striker || (!playmaker && distance > 450.0f)) continue;
+            score += playmaker ? 1500.0f : 900.0f;
+          }
 
           const auto victim = players.find(enemy.targetPlayerId);
           if ((playmaker || defender) && victim != players.end() &&
@@ -338,6 +351,7 @@ ClientInputPacket CrewPilot::drive(
         target && (target->id == match.bossId || shipEmergency ||
                    (useTactics && target->id == focusId &&
                     (target->targetShip || target->channeling ||
+                     target->type == Arena::EnemyKind::VenoxaridDiver ||
                      (striker &&
                       target->type == Arena::EnemyKind::VenoxaridJuggernaut))));
 

@@ -21,6 +21,9 @@
 //            [--behemoth]   (issue #109: the same for a Behemoth, 900 px
 //                            from the ship; the Defender bot body-blocks
 //                            it; reports ship damage and hold time)
+//            [--diver]      (issue #107: a Diver 900 px out each round,
+//                            the next 6 s after one is caught; reports
+//                            leaps, catches and heroes it downed)
 //            [--channeler]  (issue #110: a Channeler and four grunts 500 px
 //                            out each round; the Playmaker bot goes for
 //                            its cast; reports rallies stopped/finished)
@@ -365,6 +368,9 @@ struct JuggernautTrial {
   float heldSec = 0.0f;     // Behemoth: time a blocker held it
   // Channeler: its rallies.
   int casts = 0, interrupted = 0, completed = 0;
+  // Diver: leaps begun and landed, heroes it put down, damage it dealt.
+  int dives = 0, landed = 0, downed = 0;
+  float mauled = 0.0f;
   // F6: which question, and whether it came with a ship raid.
   Arena::EnemyKind kind = Arena::EnemyKind::Count;
   bool raid = false;
@@ -516,6 +522,10 @@ void questionTick(Simulation& sim, RunStats& out) {
       continue;
     }
     t.heldSec = e->heldTotalMs / 1000.0f;
+    t.dives = e->divesStarted;
+    t.landed = e->divesLanded;
+    t.downed = e->victimsDowned;
+    t.mauled = e->mauled;
     t.casts = e->castsStarted;
     t.interrupted = e->castsInterrupted;
     t.completed = e->castsCompleted;
@@ -576,6 +586,16 @@ void printQuestions(const std::vector<RunStats>& runs) {
       std::printf(", held %.1f s each", held / seen);
     }
     std::printf("\n");
+    if (q.kind == Arena::EnemyKind::VenoxaridDiver) {
+      int downed = 0;
+      for (const RunStats& r : runs) {
+        for (const JuggernautTrial& t : r.questions) {
+          if (t.kind == q.kind) downed += t.downed;
+        }
+      }
+      std::printf("      caught %d of %d; it downed %.2f heroes per match\n",
+                  killed, seen, downed / n);
+    }
     if (q.kind == Arena::EnemyKind::VenoxaridChanneler && casts > 0) {
       std::printf("      rallies: %d begun, %d%% interrupted, %d%% finished\n",
                   casts, static_cast<int>(100.0f * interrupted / casts),
@@ -605,6 +625,10 @@ void juggernautTick(Simulation& sim, Arena::MatchPhase phase,
     t.shipDamage = (enemies.shipDamageBy(kind) - t.shipDamageAtSpawn) *
                    Arena::Tuning::SHIP_DAMAGE_SCALE;
     if (e) {
+      t.dives = e->divesStarted;
+      t.landed = e->divesLanded;
+      t.downed = e->victimsDowned;
+      t.mauled = e->mauled;
       t.heldSec = e->heldTotalMs / 1000.0f;
       t.casts = e->castsStarted;
       t.interrupted = e->castsInterrupted;
@@ -646,7 +670,9 @@ void juggernautTick(Simulation& sim, Arena::MatchPhase phase,
   if (channeler) away = 500.0f;
   static const float LANES[4] = {0.0f, 0.785f, 2.356f, -0.785f};
   float lane = LANES[out.juggernauts.size() % 4];
-  bool laned = behemoth || channeler;
+  bool diver = kind == Arena::EnemyKind::VenoxaridDiver;
+  if (diver) away = 900.0f;
+  bool laned = behemoth || channeler || diver;
   float x = sim.game().getShipX() + (laned ? std::cos(lane) * away : 0.0f);
   float y = sim.game().getShipY() + (laned ? std::sin(lane) * away : away);
   sim.game().getAbilitySystem()->clampToWorld(x, y);
@@ -679,15 +705,23 @@ void printJuggernauts(const std::vector<RunStats>& runs,
   }
   bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
   bool channeler = kind == Arena::EnemyKind::VenoxaridChanneler;
+  bool diver = kind == Arena::EnemyKind::VenoxaridDiver;
   const char* plural = behemoth    ? "Behemoths"
+                       : diver     ? "Divers"
                        : channeler ? "Channelers"
                                    : "Juggernauts";
   float killTime = 0.0f, survivorLowest = 0.0f;
   float shipDamage = 0.0f, held = 0.0f;
   int casts = 0, interrupted = 0, completed = 0;
+  int dives = 0, landed = 0, downed = 0;
+  float mauled = 0.0f;
   for (const RunStats& r : runs) {
     for (const JuggernautTrial& t : r.juggernauts) {
       spawned++;
+      dives += t.dives;
+      landed += t.landed;
+      downed += t.downed;
+      mauled += t.mauled;
       casts += t.casts;
       interrupted += t.interrupted;
       completed += t.completed;
@@ -715,6 +749,12 @@ void printJuggernauts(const std::vector<RunStats>& runs,
                 "and was held %.1f s\n",
                 shipDamage / spawned, Arena::Tuning::SHIP_TIER_MAX_HEALTH[0],
                 held / spawned);
+  }
+  if (diver) {
+    std::printf("  caught %d of %zu; leaps: %d begun, %d landed; it downed %d "
+                "heroes (%.2f per match) and dealt %.0f damage per match\n",
+                killed, static_cast<size_t>(spawned), dives, landed, downed,
+                static_cast<float>(downed) / runs.size(), mauled / runs.size());
   }
   if (channeler && casts > 0) {
     int other = casts - interrupted - completed;
@@ -1372,6 +1412,9 @@ int main(int argc, char** argv) {
     else if (arg == "--behemoth") {
       opts.juggernaut = true;
       opts.trialKind = Arena::EnemyKind::VenoxaridBehemoth;
+    } else if (arg == "--diver") {
+      opts.juggernaut = true;
+      opts.trialKind = Arena::EnemyKind::VenoxaridDiver;
     } else if (arg == "--channeler") {
       opts.juggernaut = true;
       opts.trialKind = Arena::EnemyKind::VenoxaridChanneler;

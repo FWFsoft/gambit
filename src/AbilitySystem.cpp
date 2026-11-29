@@ -635,6 +635,24 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
                                  float amount, uint32_t flags) {
   if (enemy.state == EnemyState::Dead || amount <= 0.0f) return 0.0f;
 
+  // The Diver (issue #107): hits do nothing. Say so ("IMMUNE"), throttled
+  // so damage over time does not flood it; it still notes who swung.
+  if (enemy.type == Arena::EnemyKind::VenoxaridDiver) {
+    enemies->damageEnemy(enemy.id, 0.0f, attackerId);
+    if (!(flags & DamageFlag::Dot)) {
+      GameEventPacket immune;
+      immune.kind = GameEventKind::Damage;
+      immune.sourceId = enemy.id;
+      immune.sourceIsEnemy = true;
+      immune.x = enemy.x;
+      immune.y = enemy.y;
+      immune.value = 0.0f;
+      immune.param = 16;  // immune
+      emit(immune);
+    }
+    return 0.0f;
+  }
+
   Player* attacker = findPlayer(attackerId);
   float damage = amount;
   bool crit = false;
@@ -920,6 +938,14 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
   if (enemy.state == EnemyState::Dead || stacks <= 0) return;
   const EffectDefinition& def = EffectRegistry::get(type);
   float duration = durationMs >= 0.0f ? durationMs : def.baseDuration;
+
+  // The Diver (issue #107) takes only what catches it: a stun, snare,
+  // slow or grab (EnemySystem kills it next tick). Nothing else sticks.
+  if (enemy.type == Arena::EnemyKind::VenoxaridDiver &&
+      type != EffectType::Stunned && type != EffectType::Snared &&
+      type != EffectType::Slow && type != EffectType::Grappled) {
+    return;
+  }
 
   // The boss cannot be turned on its own brood and shrugs off most control.
   if (enemy.type == Arena::EnemyKind::Boss) {

@@ -183,6 +183,14 @@ class EnemySystem {
   std::vector<Enemy*> channelerPack(const Enemy& channeler);
   void interruptChannel(Enemy& enemy);
   void finishRally(Enemy& enemy, EffectManager* effectManager);
+  // The Diver (issue #107): stalk, mark, leap, maul; caught by control.
+  void updateDiver(Enemy& enemy, std::unordered_map<uint32_t, Player>& players,
+                   EffectManager* effectManager, float deltaTime);
+  // The control that has caught it, and who did it; 0 if none.
+  bool diverCaughtBy(const Enemy& enemy, EffectManager* effectManager,
+                     uint32_t& catcher) const;
+  const Player* pickDiveVictim(const Enemy& enemy,
+                               const std::unordered_map<uint32_t, Player>& players) const;
   float lastChannelStartMs = -1e9f;
   void beginAttack(Enemy& enemy, const Target& target);
   void resolveAttack(Enemy& enemy,

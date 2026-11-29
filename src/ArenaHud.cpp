@@ -378,8 +378,12 @@ void ArenaView::handleHotkeys() {
     debug(shift ? DebugCommandKind::SpawnBehemoth
                 : DebugCommandKind::SpawnJuggernaut);
   }
-  if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
-    debug(DebugCommandKind::RoofTurrets);
+  // F2: the roof turrets; Shift+F2: a Diver where you aim (issue #107).
+  if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
+    bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
+                 ImGui::IsKeyDown(ImGuiKey_RightShift);
+    debug(shift ? DebugCommandKind::SpawnDiver : DebugCommandKind::RoofTurrets);
+  }
   if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) debug(DebugCommandKind::SkipPhase);
   if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) debug(DebugCommandKind::GiveInfusions);
   // F7: a pack around you; Shift+F7: a Channeler and its pack where you aim.
