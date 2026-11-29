@@ -535,6 +535,11 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   MovementInput movementInput(input.moveLeft, input.moveRight, input.moveUp,
                               input.moveDown, Config::Timing::TARGET_DELTA_MS,
                               worldWidth, worldHeight, collisionSystem);
+  if (director && director->phase() == Arena::MatchPhase::Lobby) {
+    movementInput.leashX = director->shipPosX();
+    movementInput.leashY = director->shipPosY();
+    movementInput.leashRadius = Arena::Tuning::LOBBY_LEASH_RADIUS;
+  }
 
   // speedMult already folds in effects, kit and infusion bonuses; the same
   // value is sent to the client so prediction matches.

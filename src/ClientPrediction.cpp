@@ -24,6 +24,17 @@ MovementModifiers modifiersFor(const Player& player) {
   bool rooted = (player.stateFlags & PlayerFlags::Rooted) != 0;
   return MovementModifiers(player.speedMult, !rooted);
 }
+
+// The lobby leash, as the server applies it (ServerGameState::processClientInput).
+void leashFor(const ArenaClient* arena, MovementInput& input) {
+  if (!arena || !arena->hasMatch() ||
+      arena->phase() != Arena::MatchPhase::Lobby) {
+    return;
+  }
+  input.leashX = arena->match().shipX;
+  input.leashY = arena->match().shipY;
+  input.leashRadius = Arena::Tuning::LOBBY_LEASH_RADIUS;
+}
 }  // namespace
 
 ClientPrediction::ClientPrediction(NetworkClient* client,
@@ -128,6 +139,7 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   if (canPredict) {
     MovementInput input(e.moveLeft, e.moveRight, e.moveUp, e.moveDown, 16.67f,
                         worldWidth, worldHeight, collisionSystem);
+    leashFor(arena, input);
     applyInput(localPlayer, input, modifiersFor(localPlayer));
 
     inputHistory.push_back(inputCopy);
@@ -348,6 +360,7 @@ void ClientPrediction::reconcile(const StateUpdatePacket& stateUpdate) {
     MovementInput input(inputEvent.moveLeft, inputEvent.moveRight,
                         inputEvent.moveUp, inputEvent.moveDown, 16.67f,
                         worldWidth, worldHeight, collisionSystem);
+    leashFor(arena, input);
     applyInput(localPlayer, input, modifiers);
   }
 

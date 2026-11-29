@@ -678,6 +678,9 @@ constexpr float SHIP_TIER_SAFE_RADIUS[SHIP_TIER_COUNT] = {420.0f, 480.0f,
                                                           560.0f};
 // Standing by the ship patches you up (fraction of max health a second),
 // at the cost of time on the clock.
+// In the lobby the crew waits at the wreck: nobody walks out of the
+// (tier 0) safe ring before the drop, so camps can't be reached early.
+constexpr float LOBBY_LEASH_RADIUS = SHIP_TIER_SAFE_RADIUS[0];
 constexpr float SHIP_TIER_HEAL_PER_SECOND[SHIP_TIER_COUNT] = {0.04f, 0.05f,
                                                               0.06f};
 // The match opens just after the crash: the hull is badly damaged and
