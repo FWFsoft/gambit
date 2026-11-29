@@ -18,6 +18,7 @@ constexpr float SMOOTHING_RATE = 18.0f;     // per second, toward server pos
 constexpr uint32_t COLOR_DAMAGE = 0xFFFFFFFF;
 constexpr uint32_t COLOR_CRIT = 0xFF40D8FF;
 constexpr uint32_t COLOR_DOT = 0xA078D878;  // dimmed
+constexpr uint32_t COLOR_GLANCE = 0xFFC0C0C0;  // grey: bounced off armour
 constexpr uint32_t COLOR_PLAYER_HURT = 0xFF5050FF;
 constexpr uint32_t COLOR_HEAL = 0xFF90FF90;
 constexpr uint32_t COLOR_BUFF = 0xFFFFE080;
@@ -309,6 +310,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       bool onPlayer = (p.param & 2) != 0;
       bool crit = (p.param & 1) != 0;
       bool dot = (p.param & 4) != 0;
+      bool glanced = (p.param & 8) != 0;
       if (p.sourceIsEnemy) {
         auto it = enemyViews.find(p.sourceId);
         if (it != enemyViews.end()) {
@@ -355,6 +357,12 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         text.color = COLOR_CRIT;
         text.size = 24.0f;
         text.lifeMs = 1100.0f;
+      } else if (glanced) {
+        // Bounced off the Juggernaut's hide: small and grey, so the crew
+        // reads "this isn't working" and looks for the Striker or a stun.
+        text.color = COLOR_GLANCE;
+        text.size = 14.0f;
+        text.lifeMs = 600.0f;
       } else if (dot) {
         // Ticks are the background hum of a build: keep them quiet so the
         // big moments (detonations, crits) stand out.

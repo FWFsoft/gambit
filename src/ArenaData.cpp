@@ -84,8 +84,8 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
      15, 0, 0, 0, 0, 5, 1.0f},
 
     // The Juggernaut: twice a hero, slow, a big telegraphed overhead slam.
-    // Its health is a wall that only steady hitting gets through
-    // (Tuning::JUGGERNAUT_*).
+    // Its hide turns everyone but a Striker until it is staggered, and it
+    // heals whenever nobody is really hurting it (Tuning::JUGGERNAUT_*).
     {"Venoxarid Juggernaut", Genus::Venoxarid, EnemyTier::Brute, 1600, 70, 30,
      30, 90, 1000, 2800, 150, 1.0f},
 };

@@ -337,7 +337,8 @@ enum class GameEventKind : uint8_t {
   TelegraphCone = 13,
   // Trail from x,y to x2,y2.
   DashTrail = 14,
-  // Damage number at x,y: value amount. param: 1 = crit, 2 = to a player.
+  // Damage number at x,y: value amount. param: 1 = crit, 2 = to a player,
+  // 8 = glanced off armour.
   // sourceId/sourceIsEnemy identify the victim (for hit flash).
   Damage = 15,
   // Heal number at x,y: value amount. sourceId = healed player.

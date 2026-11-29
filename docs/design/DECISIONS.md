@@ -21,38 +21,44 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
-## 2026-11-28: The Venoxarid Juggernaut, as the spec has it (F5, issue #111)
+## 2026-11-28: The Venoxarid Juggernaut: only a Striker cuts it (F5, issue #111)
 - **Decision:** A new enemy kind, the Venoxarid Juggernaut (`specs/enemy-roles.md`,
   on the plan branch): 1600 health, slow (70), radius 30, a telegraphed
   overhead slam (30 damage, 1 s wind-up, 2.8 s cooldown), 150 score.
-  **Armour:** it takes half damage unless it is staggered (stunned,
-  grappled or in the air). **Regeneration:** once nothing has damaged it
-  for 1 s it heals 6% of its health a second. It draws with its own
-  generated body; while its armour is open it switches to the breached
-  sheet (chest slab gone; the stagger clip while stunned), and while it
-  regenerates it glows Venoxarid green with rising motes. Its health bar
-  always shows. Nothing spawns it in a normal match yet (raids mixing
-  questions is F6, #119); F1 spawns one where you aim, and
-  `ArenaSim --juggernaut [--idle Name]` runs trials.
-- **Pillars:** Clarity serves: the breached body and the green glow say
-  "hit it now" and "you stopped hitting it". Creative Builds serves: a
-  stun or knock-up from a Playmaker opens the armour for everyone.
-  **Against the spec's goal (Comradery / the archetype question):** it is
-  not yet the Striker's question. In ArenaSim (10 seeds, Juggernauts near
-  the ship all match long) the full crew kills 88%, in 16 s; with the
-  Striker (Gravon) idle, still 81%, in 26 s; with the Defender (Suds)
-  idle, 65%, in 39 s. Damage against it splits Gravon 37%, Zephyr
-  (Playmaker) 32%, Suds 29%, Isaac 1%, and any hit stops regeneration, so
-  any steady damage dealer answers it.
-- **Why:** A human chose to ship it as the spec says and fix the Striker
-  gap in the kits (lanes G and I), not in the enemy. Rejected for now:
-  only Striker hits pausing regeneration; constant regeneration; Strikers
-  ignoring armour.
-- **Status:** Accepted (requested by a human); the Striker gap needs a
-  decision in the kit lanes
+  **Armour (departs from the spec):** a Striker's hits land in full;
+  everyone else's glance off for 15% unless it is staggered (stunned,
+  grappled or in the air), when the whole crew hits it in full. Glancing
+  hits show as small grey numbers. **Regeneration:** once nothing has
+  *really* hurt it for 1 s (glancing hits don't count) it heals 6% of its
+  health a second. It draws with its own generated body; while its armour
+  is open it switches to the breached sheet (chest slab gone; the stagger
+  clip while stunned), and while it regenerates it glows Venoxarid green
+  with rising motes. Its health bar always shows. Nothing spawns it in a
+  normal match yet (raids mixing questions is F6, #119); F1 spawns one
+  where you aim, and `ArenaSim --juggernaut [--idle Name]` runs trials.
+- **Pillars:** Comradery serves: it is now the Striker's question, and
+  the Playmaker's stun is how the rest of the crew gets to help. ArenaSim
+  (10 seeds, Juggernauts near the ship all match long): full crew kills
+  82% in 24 s, damage Gravon 60%, Zephyr 20%, Suds 18%; Striker (Gravon)
+  idle, 0 of 10 killed (the crew's stun windows get it to 28% at best,
+  then it heals back); Defender idle, 50% in 85 s; Playmaker idle, 67%
+  in 32 s. Clarity mostly serves: breached body, green glow and grey
+  glancing numbers say "hit it now", "you stopped hurting it" and "this
+  isn't working"; the grey numbers are small (1 to 2 damage) and easy to
+  miss on its busy body, so the glow and a health bar that won't move do
+  most of the telling. **Weakens Creative Builds:** a hard archetype check
+  means no build lets a non-Striker answer it except through staggers.
+- **Why:** The spec's rule (half damage, any hit stops regeneration) let
+  any steady damage dealer answer it: with the Striker idle the crew still
+  killed 81%. A human said F5 could leave the spec to meet its "done
+  when". Rejected: flat per-hit armour (punishes fast-hitting Strikers
+  like Jeff and Mina); only Striker hits pausing regeneration (the others
+  would still deal half damage through stun windows and between pauses).
+- **Status:** Accepted (requested by a human)
 - **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`,
-  `src/EnemySystem.cpp`, `src/AbilitySystem.cpp`, `src/ArenaView.cpp`,
-  `src/MatchDirector.cpp`, `src/ArenaHud.cpp`, `tests/arena_sim.cpp`
+  `src/EnemySystem.cpp`, `src/AbilitySystem.cpp`, `src/ArenaClient.cpp`,
+  `src/ArenaView.cpp`, `src/MatchDirector.cpp`, `src/ArenaHud.cpp`,
+  `include/NetworkProtocol.h`, `tests/arena_sim.cpp`
 
 ## 2026-11-28: The lobby keeps the crew inside the ship's ring
 - **Decision:** While the match is in the lobby (heroes being picked),
