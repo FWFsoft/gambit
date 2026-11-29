@@ -60,8 +60,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     Low-DMG Defender's biggest damage output. The crew can still add
     more, and Judgment rewards them for it.)
   - **LSHIFT, Judgment of the Sovereign:** cooldown 20 s. Stuns every
-    enemy inside his domain, and every enemy anywhere on the map that
-    carries Vulnerable. The stun lasts 0.6 s plus 0.3 s per Vulnerable
+    enemy inside his domain, and every enemy on his screen (within about
+    1100 px of him) that carries Vulnerable. Map-wide only if something
+    enhances it (an infusion or a signature talent, later); a human chose
+    this on 2026-11-29 rather than the concept's global stun. The stun lasts 0.6 s plus 0.3 s per Vulnerable
     stack (at most 1.5 s), and it **consumes** the Vulnerable on every
     enemy it stuns.
 - **Departs from concept:** (1) Dominion Pulse becomes a targeted
@@ -118,19 +120,18 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   - **Clarity:** at risk. Which side of the barrier blocks needs a clear
     front face, and a map-wide stun needs a "JUDGMENT" mark on every enemy
     it hits.
+- **Answered by a human (2026-11-29):** Judgment reaches his domain or his
+  screen, not the whole map, unless something enhances it. Dominion Pulse
+  **does** shield the crew. Mordryn's "rage doubled while shielded" counts
+  **any** shield, so Valthor beside Mordryn is an intended combo.
 - **Open questions:** Should Judgment consume Vulnerable (my proposal), or
-  keep it as written in the concept? Should it be truly global, or limited
-  to the screen or the fog of war? Do taunted enemies attack the barrier
+  keep it as written in the concept? What enhances it to map-wide? Do taunted enemies attack the barrier
   or Valthor? Should allies' Vulnerable also be Purified while they stand
   in his domain (more Defender support, but it overlaps the Winger's
-  Purifier)? Should Dominion Pulse shield the crew at all (12 each), or
-  only Valthor, leaving the crew's sustain to the Winger? Beside Valthor
-  any shield keeps Mordryn's "rage doubled while shielded" on almost all
-  the time; is that the combo we want, or should Mordryn's doubling count
-  only his own Midnight Ward? Judgment is a map-wide stun of up to 1.5 s
-  every 20 s on a Mid-CC Defender: with a Vulnerable-heavy crew (Mina,
-  El Presidente, Fagan, Eliana, Lilith) it may out-control the
-  Playmaker. Watch it in the sim.
+  Purifier)? Even limited to the screen, a stun of up to 1.5 s every 20 s
+  on a Mid-CC Defender may out-control the Playmaker with a
+  Vulnerable-heavy crew (Mina, El Presidente, Fagan, Eliana, Lilith).
+  Watch it in the sim.
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
@@ -158,7 +159,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     (into Weakened) and allies hit, Namora included, have their Vulnerable
     Purified (into Fortified). In Open Hand she **Inhales**: every enemy
     within 200 to 340 px is pulled to 50 px from her and **taunted** for 3 s,
-    and she enters Closed Fist. At full charge she gains +1 Guard per enemy
+    and she enters Closed Fist. Exhale also gives a **minor taunt** (1.5 s)
+    to what it shoves (a human's call, 2026-11-29), so a taunt is never
+    more than one breath away. At full charge she gains +1 Guard per enemy
     pulled. Either breath resets Rebuke the Infirm's cooldown.
   - **Q, Rebuke the Infirm:** cooldown 8 s, reset by Dragon Breath. In
     Closed Fist: a tail sweep of radius 150 for 20 damage. It Stuns
@@ -219,11 +222,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Open questions:** Does the alternating RMB read well, or does she need
   explicit Inhale and Exhale (for example, by charge direction)? Should the
   8x against Berserk stay? It is the one big damage number on a Defender.
-  Should Guard count as a "shield" for Mordryn's rage passive? Her taunt
-  only comes from Inhale, so if she is in Closed Fist when the crew needs
-  a taunt, it is one Exhale and up to 7 s away (up to 14 s from her last
-  taunt): is a taunt she must plan for acceptable, or should Exhale also
-  taunt (shorter, say 1.5 s)?
+  Should Guard count as a "shield" for Mordryn's rage passive? (Answered:
+  Exhale gets a 1.5 s minor taunt, so she taunts every breath.)
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
@@ -306,10 +306,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     read at a glance; the demon model makes the form unmistakable.
 - **Open questions:** Should the Demon form be capped at 16 s, or
   unbounded while he keeps hitting? Can he end it early? Does Guard count
-  as a "shield" for rage? Does Stealth drop all threat? Beside Valthor (a
-  shield on every pulse), "rage doubled while shielded" is
-  on almost all the time: count any shield (the concept, more Comradery)
-  or only Midnight Ward (a choice he makes)?
+  as a "shield" for rage? Does Stealth drop all threat? (Answered by a
+  human, 2026-11-29: any shield counts, as in the concept; Valthor beside
+  him is an intended combo.)
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114

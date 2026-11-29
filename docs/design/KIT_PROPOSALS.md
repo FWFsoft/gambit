@@ -17,6 +17,22 @@ open questions. The source is `docs/design/CHARACTER_CONCEPTS.md`.
 | [Lilith](DECISIONS.md#2026-11-29-proposed-kit-lilith-i1-issue-114) | Winger | Allies heal by hurting debuffed enemies; healed enemies are Cursed; snapping her bond Corrupts a pack | Warden; backup for Channeler | M | Is dropping Wound on enemies (a Winger may deal no damage) acceptable? |
 | [MILES](DECISIONS.md#2026-11-29-proposed-kit-miles-i1-issue-114) | Winger | Pings enemies to bank Mend, then uploads into an ally anywhere to deliver it, doubled | Channeler (backup); Warden only if Mend frees prisoners | L | Is a global jump acceptable for a Winger, given the mobility limits? |
 
+## Answers from a human (2026-11-29)
+
+1. **Mobility:** it is fine for now that one character (Fagan, the
+   Playmaker) is slower than the mobile Wingers. The Winger mobility stays
+   as proposed.
+2. **Wingers:** "we should have more Wingers." Stitches as a crew's only
+   Winger heals one ally at a time, well under Isaac; more Winger choices
+   (Lilith, Eliana, MILES) are wanted, so their build waves may move up.
+   Not settled: whether Stitches needs more healing on his own.
+3. **Valthor's Judgment:** his domain or his screen, not map-wide, unless
+   something enhances it.
+4. **Shields:** Dominion Pulse shields the crew, and Mordryn's rage counts
+   any shield.
+5. **Fagan's Box knife:** asked to clarify (see the Fagan entry).
+6. **Namora:** Exhale gets a minor taunt (1.5 s).
+
 ## Questions that cut across kits
 
 1. **Do Mend ticks free Warden prisoners?** Today only direct heals
