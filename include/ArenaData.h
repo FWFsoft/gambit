@@ -641,6 +641,15 @@ constexpr uint32_t Medkit = 2001;
 // Scrap is a count: a pickup's id carries how much is in the pile,
 // ScrapBase + amount (1 .. SCRAP_PICKUP_MAX).
 constexpr uint32_t ScrapBase = 2100;
+// Decorative world items use the same spawn and removal messages as loot.
+constexpr uint32_t GrandmaBagA = 2400;
+constexpr uint32_t GrandmaBagB = 2401;
+constexpr uint32_t KidLollipop = 2402;
+constexpr uint32_t BusinessmanBriefcase = 2403;
+constexpr uint32_t BusinessmanPhone = 2404;
+inline bool isCivilianProp(uint32_t id) {
+  return id >= GrandmaBagA && id <= BusinessmanPhone;
+}
 constexpr int SCRAP_PICKUP_MAX = 255;
 inline uint32_t scrap(int amount) {
   assert(amount >= 1 && amount <= SCRAP_PICKUP_MAX);

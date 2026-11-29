@@ -2138,8 +2138,24 @@ bool ArenaView::scrapSprite(const ActorSheet** sheet, const ActorAnim** idle) {
 
 void ArenaView::drawPickup(ImDrawList* dl, uint32_t itemId, float worldX,
                            float worldY) {
-  float bob = std::sin(timeSeconds * 4.0f + worldX * 0.05f) * 3.0f;
   ImVec2 feet = toScreen(worldX, worldY);
+  if (Arena::PickupId::isCivilianProp(itemId)) {
+    if (!inView(feet, 44, 44, 44, 44)) return;
+    static constexpr const char* names[] = {
+        "GrandmaBagA", "GrandmaBagB", "KidLollipop", "BusinessmanBriefcase",
+        "BusinessmanPhone"};
+    const ActorSheet* sheet = actorFor("CivilianProps");
+    if (sheet) {
+      const ActorAnim* clip = sheet->find(names[itemId - Arena::PickupId::GrandmaBagA]);
+      if (clip) {
+        drawShadow(dl, feet, 9.0f, 0.3f);
+        drawActorFrame(dl, *sheet, *clip, 0, 0.0f, feet, 1.0f,
+                       IM_COL32_WHITE);
+      }
+    }
+    return;
+  }
+  float bob = std::sin(timeSeconds * 4.0f + worldX * 0.05f) * 3.0f;
   ImVec2 centre(feet.x, feet.y - 14.0f + bob);
   drawShadow(dl, feet, 9.0f, 0.3f);
   const ActorSheet* sheet = nullptr;
@@ -3229,6 +3245,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     if (std::abs(faceX) + std::abs(faceY) > 0.5f) {
       anim.direction = directionFrame(faceX, faceY);
     }
+    const bool carryingProps =
+        Arena::isCivilian(kind) &&
+        (view.state.flags2 & EnemyFlags2::DroppedCivilianProps) == 0;
     const ActorAnim* clip = nullptr;
     float elapsed = view.animTime;
     int forced = -1;
@@ -3248,7 +3267,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
           forced = static_cast<int>(windup + p * (clip->frames - windup));
         }
       }
-    } else if (view.hitMs < 180.0f) {
+    } else if (view.hitMs < 180.0f && !carryingProps) {
       clip = actor->find("hit");
       elapsed = view.hitMs / 1000.0f;
     } else if (breached && stunned) {
@@ -3271,12 +3290,13 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
                view.state.state == static_cast<uint8_t>(EnemyState::Chase)) {
       clip = actor->find("blocked");
     }
+    if (!clip && carryingProps) clip = actor->find("carry");
     if (!clip) clip = actor->find(speed > 8.0f && !stunned ? "run" : "idle");
     if (clip) {
       ImU32 actorTint = tint;
       if (view.hitFlashMs > 0.0f) actorTint = IM_COL32(255, 150, 150, 255);
       if (lifted || airborne) {
-        clip = actor->find("hit");
+        clip = actor->find(carryingProps ? "carry" : "hit");
         forced = 1;
       }
       if (clip) {

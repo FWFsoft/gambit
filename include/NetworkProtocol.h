@@ -99,6 +99,7 @@ constexpr uint8_t Rallying = 0x08;
 constexpr uint8_t OnShip = 0x10;
 // Taunted: held on its holder whatever the threat (#106 taunts).
 constexpr uint8_t Taunted = 0x20;
+constexpr uint8_t DroppedCivilianProps = 0x40;
 }  // namespace EnemyFlags2
 
 struct ClientInputPacket {

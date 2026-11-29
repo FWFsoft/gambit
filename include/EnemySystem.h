@@ -66,6 +66,10 @@ class EnemySystem {
     onShipDamaged = std::move(callback);
   }
 
+  void setCivilianDropCallback(std::function<void(const Enemy&)> callback) {
+    onCivilianDrop = std::move(callback);
+  }
+
   // Update all enemy AI (called every frame). deltaTime in milliseconds.
   void update(float deltaTime, std::unordered_map<uint32_t, Player>& players,
               EffectManager* effectManager);
@@ -123,6 +127,7 @@ class EnemySystem {
   }
 
  private:
+  std::function<void(const Enemy&)> onCivilianDrop;
   float damageMultiplier = 1.0f;
   struct DisabledZone {
     float x, y, radius;
