@@ -71,8 +71,9 @@ void doubleStacks(AbilitySystem& sys, uint32_t entityId, bool isEnemy,
 // ===========================================================================
 class SudsKit : public Kit {
  public:
+  // tauntMs > 0: the brew also taunts what it splashes (Round's On Me!).
   static void brewSplash(AbilitySystem& sys, uint32_t sudsId, float x, float y,
-                         uint32_t flags) {
+                         uint32_t flags, float tauntMs = 0.0f) {
     const float radius = 70.0f;
     sys.fxBurst(x, y, radius, VfxTheme::Brew);
     sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
@@ -81,6 +82,7 @@ class SudsKit : public Kit {
       // Damage first, then the suds: the Guard is for the *next* hit.
       if (Enemy* still = sys.findEnemy(enemyId)) {
         sys.applyToEnemy(*still, EffectType::Guard, 3, sudsId);
+        if (tauntMs > 0.0f) sys.tauntEnemy(sudsId, *still, tauntMs);
       }
     });
     sys.playersInCircle(x, y, radius, [&](Player& ally) {
@@ -89,13 +91,14 @@ class SudsKit : public Kit {
   }
 
   static void tossBrew(AbilitySystem& sys, Player& self, float x, float y,
-                       uint32_t flags) {
+                       uint32_t flags, float tauntMs = 0.0f) {
     const float flightMs = BREW_FLIGHT_MS;
     sys.fxLob(self.x, self.y, x, y, 70.0f, flightMs, VfxTheme::Brew, 2);
     AbilitySystem* s = &sys;
     uint32_t sudsId = self.id;
-    sys.schedule(flightMs,
-                 [s, sudsId, x, y, flags]() { brewSplash(*s, sudsId, x, y, flags); });
+    sys.schedule(flightMs, [s, sudsId, x, y, flags, tauntMs]() {
+      brewSplash(*s, sudsId, x, y, flags, tauntMs);
+    });
   }
 
   static constexpr float BREW_FLIGHT_MS = 300.0f;
@@ -153,7 +156,9 @@ class SudsKit : public Kit {
         sys.schedule(i * 130.0f, [s, selfId, x, y, ox, oy]() {
           Player* suds = s->findPlayer(selfId);
           if (!suds || suds->isDead()) return;
-          tossBrew(*s, *suds, x + ox, y + oy, DamageFlag::None);
+          // The round is on Suds: everyone it splashes comes for him.
+          tossBrew(*s, *suds, x + ox, y + oy, DamageFlag::None,
+                   Arena::Tuning::DEFENDER_TAUNT_MS);
         });
       }
     } else if (slot == 3) {
@@ -2396,6 +2401,8 @@ class VolgoreKit : public Kit {
           sys.applyToEnemy(enemy, EffectType::Doomed, 1, selfId);
         }
         sys.applyToEnemy(enemy, EffectType::Snared, 1, selfId, 2500.0f);
+        // The bellow is a challenge: they come for Volgore (snared, slowly).
+        sys.tauntEnemy(selfId, enemy, Arena::Tuning::DEFENDER_TAUNT_MS);
       });
     } else if (slot == 3) {
       // Rage Unending

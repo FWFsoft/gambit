@@ -195,7 +195,10 @@ static const KitInfo KITS[] = {
           "Hold: belch in a cone. Cleanses Wound and purges Guard. Allies go "
           "Berserk, enemies are Stunned.",
           6000.0f, AbilityMode::Charge, 900.0f},
-         {"Round's On Me!", "Toss six brews in quick succession.", 10000.0f,
+         {"Round's On Me!",
+          "Toss six brews in quick succession. Everything splashed is "
+          "taunted: it fights Suds for 3s.",
+          10000.0f,
           AbilityMode::Tap, 0.0f},
          {"What's In This Stuff?",
           "Double Guard and Wound stacks nearby. Allies gain Fortified, "
@@ -412,8 +415,8 @@ static const KitInfo KITS[] = {
          {"Hooked", "Hold: drag every enemy in a cone toward you.", 8000.0f,
           AbilityMode::Charge, 1100.0f},
          {"Ferocious Bellow",
-          "Snare enemies in a wide area. Enemies that were already Snared "
-          "are Doomed.",
+          "Snare and taunt enemies in a wide area (they fight Volgore for "
+          "3s). Enemies that were already Snared are Doomed.",
           12000.0f, AbilityMode::Tap, 0.0f},
          {"Rage Unending",
           "Go Berserk. Tap again to end it early and turn your Wounds into "

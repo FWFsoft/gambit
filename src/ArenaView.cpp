@@ -4089,9 +4089,13 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
         ImVec2 c(feet.x - width * 0.5f - 8.0f, top + 2.0f);
         const float s = 5.0f;
         ImU32 colour = rgba(crewRgb(holder->second.state.characterId), 1.0f);
-        dl->AddQuadFilled(ImVec2(c.x, c.y - s - 1.5f), ImVec2(c.x + s + 1.5f, c.y),
-                          ImVec2(c.x, c.y + s + 1.5f), ImVec2(c.x - s - 1.5f, c.y),
-                          IM_COL32(10, 8, 14, 230));
+        // Taunted: a white edge, so a Defender sees what their taunt holds.
+        bool taunted = (view.state.flags2 & EnemyFlags2::Taunted) != 0;
+        float edge = taunted ? 2.5f : 1.5f;
+        dl->AddQuadFilled(ImVec2(c.x, c.y - s - edge), ImVec2(c.x + s + edge, c.y),
+                          ImVec2(c.x, c.y + s + edge), ImVec2(c.x - s - edge, c.y),
+                          taunted ? IM_COL32(255, 255, 255, 240)
+                                  : IM_COL32(10, 8, 14, 230));
         dl->AddQuadFilled(ImVec2(c.x, c.y - s), ImVec2(c.x + s, c.y),
                           ImVec2(c.x, c.y + s), ImVec2(c.x - s, c.y), colour);
       }

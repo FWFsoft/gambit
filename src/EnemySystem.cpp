@@ -374,6 +374,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
       enemy.tauntMs = std::max(0.0f, enemy.tauntMs - deltaTime);
       if (enemy.tauntMs <= 0.0f) enemy.tauntedBy = 0;
     }
+    if (enemy.tauntMs > 0.0f) enemy.netFlags2 |= EnemyFlags2::Taunted;
   }
 
   // The Channeler's timers, and confusion breaks its concentration.

@@ -104,6 +104,8 @@ constexpr uint8_t OnShip = 0x10;
 constexpr uint8_t DiverLeaping = 0x02;
 constexpr uint8_t DiverLatched = 0x04;
 constexpr uint8_t DiverCaught = 0x08;
+// Taunted: held on its holder whatever the threat (#106 taunts).
+constexpr uint8_t Taunted = 0x20;
 }  // namespace EnemyFlags2
 
 struct ClientInputPacket {
