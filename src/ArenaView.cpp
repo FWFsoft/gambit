@@ -1119,10 +1119,22 @@ void ArenaView::drawOrders(ImDrawList* dl) {
   // bodies themselves (rim and glow, drawEnemy / drawPlayer), not with
   // rings at their feet.
 
+  const Player& me = prediction->getLocalPlayer();
+  // El Presidente holding a foe with attack-move armed: how far the throw
+  // goes (a click past the ring throws that far toward it).
+  if (prediction->attackMoveArmed() &&
+      me.characterId == Arena::CharacterId::Presidente &&
+      Arena::attackMoveCasts(me.characterId, me.resource)) {
+    const float reach = Arena::Tuning::PRESIDENTE_THROW_RANGE;
+    ImVec2 c = toScreen(me.x, me.y);
+    dl->AddEllipse(c, ImVec2(reach, reach * 0.5f),
+                   withAlpha(themeColor(VfxTheme::Holy, 0.85f), 0.45f), 0.0f,
+                   64, 1.5f);
+  }
+
   // Kade with attack-move armed: where his mirror would go. A ring for his
   // reach and a ghost of the mirror under the cursor (pulled in to the
   // ring when the cursor is past it).
-  const Player& me = prediction->getLocalPlayer();
   if (prediction->attackMoveArmed() &&
       me.characterId == Arena::CharacterId::Kade) {
     const ImU32 optic = themeColor(VfxTheme::Optic, 0.85f);

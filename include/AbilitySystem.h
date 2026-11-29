@@ -183,6 +183,13 @@ class Kit {
     (void)sys;
     (void)self;
   }
+  // While this swing winds up, a (classic) move order aims it instead of
+  // cancelling it: the hero stays put and the direction is kept in
+  // Player::swingSteerX/Y (Kade's leap, like Kalista's hop).
+  virtual bool swingSteeredByMoves(const Player& self) const {
+    (void)self;
+    return false;
+  }
   // A deliberate LMB press for a kit with an auto-attack (the client sends
   // one only for attack-move casts, Arena::attackMoveCasts, and modern
   // controls' LMB on open ground). ctx aims at the clicked point.
@@ -225,6 +232,10 @@ class AbilitySystem {
   // Cancel the swing in progress if it has not released yet (a move order
   // in classic controls). Returns true if there was one to cancel.
   bool cancelSwing(Player& player);
+  // A classic move order arrived while a swing winds up. Returns true if
+  // the swing took it as its direction (the hero must not move), false if
+  // it cancelled the swing (or there was none).
+  bool steerOrCancelSwing(Player& player, float dirX, float dirY);
   // Apply kit stats (health, speed) after a character is chosen.
   void applyKitStats(Player& player);
   // Clear cooldowns / transient state at the start of a round.

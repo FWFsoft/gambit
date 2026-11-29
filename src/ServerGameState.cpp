@@ -569,7 +569,18 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   bool moving = input.moveLeft || input.moveRight || input.moveUp ||
                 input.moveDown || input.moveX != 0 || input.moveY != 0;
   if (moving && (input.controlFlags & ControlFlags::Modern) == 0) {
-    abilitySystem->cancelSwing(player);
+    // A move during a steerable wind-up (Kade's leap) aims it; the hero
+    // stays put until the swing releases. Otherwise it cancels the swing.
+    float dx = MovementInput::fromPacketAxis(input.moveX);
+    float dy = MovementInput::fromPacketAxis(input.moveY);
+    if (input.moveX == 0 && input.moveY == 0) {
+      dx = (input.moveRight ? 1.0f : 0.0f) - (input.moveLeft ? 1.0f : 0.0f);
+      dy = (input.moveDown ? 1.0f : 0.0f) - (input.moveUp ? 1.0f : 0.0f);
+    }
+    if (abilitySystem->steerOrCancelSwing(player, dx, dy)) {
+      player.vx = player.vy = 0.0f;
+      return;
+    }
   }
 
   // speedMult already folds in effects, kit and infusion bonuses; the same

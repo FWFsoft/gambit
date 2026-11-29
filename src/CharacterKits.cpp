@@ -1029,6 +1029,7 @@ class IsaacKit : public Kit {
 //   resource          charges and recharge, mirrored (KadeMode::charges)
 //   kitMode           Arena::KadeMode (Ready / Releasing / Spent)
 //   kitX/kitY         Refraction Wall held: where the mirror is pinned
+//   kitTimer[5]       this auto-attack's release (the leap's wind-up, or 0)
 // Mirrors are zones (variant KadeMode::MirrorZone) so every client sees and
 // draws them; the barrier between them is drawn by the client from the
 // same zones, and enforced here on the pulse.
@@ -1076,6 +1077,15 @@ class KadeKit : public Kit {
 
   // Mirror Step.
   static constexpr float STEP_LAND_PAST = 34.0f;  // lands just through it
+
+  // The auto-attack and its leap (Kalista-style).
+  static constexpr float AUTO_STUN_MS = 250.0f;   // the plain shot's mini-stun
+  static constexpr float LEAP_STUN_MS = 600.0f;   // the ricochet's stun
+  static constexpr float MIRROR_SPACING = 180.0f; // no leap near a mirror
+  static constexpr float LEAP_WINDUP_MS = 250.0f; // mirror down, then leap
+  static constexpr float LEAP_DISTANCE = 160.0f;
+  static constexpr float LEAP_MS = 220.0f;
+  static constexpr float LEAP_DROP_PUSH = 50.0f;  // the mirror's slam
 
   struct Mirror {
     uint32_t id;
@@ -1280,18 +1290,109 @@ class KadeKit : public Kit {
     });
   }
 
-  // The auto-attack: an uncharged Focused Blast at the target, or, aimed
-  // at one of his mirrors, a shot to it that leaps on to the nearest enemy.
-  // (It does not follow the glass: an auto-attack finds its own target.)
+  // The auto-attack (its own shot, like an uncharged Focused Blast, with a
+  // mini-stun). With a charge ready and none of his mirrors near the
+  // target, it is the Kalista-style leap instead: drop a mirror at its
+  // feet, leap back off it, and ricochet the shot off the mirror into it.
+  // Aimed at one of his mirrors, the shot bounces off it into the nearest
+  // enemy (it does not follow the glass). specs/autoattack-presidente-kade.md.
   void autoShot(AbilityContext& ctx) {
     Player& self = ctx.self;
+    AbilitySystem& sys = ctx.sys;
+    self.kitTimer[5] = 0.0f;  // this swing's release (attackReleaseMs)
     if (self.castTargetIsMirror) {
-      if (const AbilitySystem::Zone* zone = ctx.sys.findZone(self.castTargetId)) {
-        shotOffMirror(ctx.sys, self, Mirror{zone->id, zone->x, zone->y});
+      if (const AbilitySystem::Zone* zone = sys.findZone(self.castTargetId)) {
+        shotOffMirror(sys, self, Mirror{zone->id, zone->x, zone->y});
       }
       return;
     }
-    focusedBlast(ctx);  // ctx.charge is 0: uncharged
+    Enemy* target = sys.findEnemy(self.castTargetId);
+    if (!target) return;
+    if (canLeap(sys, self, *target)) {
+      leapShot(sys, self, *target);
+      return;
+    }
+    sys.fxBeam(self.x, self.y, target->x, target->y, BLAST_HALF_WIDTH_MIN,
+               260.0f, VfxTheme::Optic);
+    autoHit(sys, self.id, *target, self.x, self.y, AUTO_STUN_MS);
+  }
+
+  // The leap when: a charge is ready, and none of his mirrors stands near
+  // the target already (so it cannot be spammed into one spot).
+  static bool canLeap(AbilitySystem& sys, Player& self, const Enemy& target) {
+    if (self.kitCounter[3] >= Arena::KadeMode::MAX_MIRRORS) return false;
+    for (const Mirror& m : mirrors(sys, self)) {
+      if (dist(m.x, m.y, target.x, target.y) < MIRROR_SPACING) return false;
+    }
+    return true;
+  }
+
+  // The leap: the mirror slams down at the target's feet (it is knocked
+  // back a little), then after the wind-up he leaps off it, away (or the
+  // way the last move click said: Kalista), and the shot ricochets off the
+  // mirror into the target for a real stun.
+  void leapShot(AbilitySystem& sys, Player& self, Enemy& target) {
+    if (self.kitCounter[3] == 0) self.kitTimer[4] = Arena::KadeMode::CHARGE_MS;
+    self.kitCounter[3]++;
+    float tx = target.x, ty = target.y;
+    float bx = self.x - tx, by = self.y - ty;  // from the mirror back to him
+    float bd = std::max(1.0f, std::sqrt(bx * bx + by * by));
+    bx /= bd;
+    by /= bd;
+    Mirror m = placeMirror(sys, self, tx, ty, bx, by);
+    sys.fxBurst(tx, ty, 26.0f, VfxTheme::Optic);
+    sys.fxRing(tx, ty, 46.0f, VfxTheme::Optic);
+    sys.knockbackEnemy(target, self.x, self.y, LEAP_DROP_PUSH);
+    self.castVariant = Arena::KadeMode::LeapShot;
+    self.kitTimer[5] = LEAP_WINDUP_MS;
+    const uint32_t selfId = self.id, targetId = target.id;
+    AbilitySystem* s = &sys;
+    sys.schedule(LEAP_WINDUP_MS, [s, selfId, targetId, m, bx, by]() {
+      Player* me = s->findPlayer(selfId);
+      if (!me || me->isDead()) return;
+      float lx = bx, ly = by;
+      if (me->swingSteered) {
+        lx = me->swingSteerX;
+        ly = me->swingSteerY;
+      }
+      s->fxDashTrail(me->x, me->y, me->x + lx * LEAP_DISTANCE,
+                     me->y + ly * LEAP_DISTANCE, VfxTheme::Optic);
+      // The shot leaves as he leaves: to the mirror, off it into the foe.
+      s->fxBeam(me->x, me->y, m.x, m.y, BLAST_HALF_WIDTH_MIN, 260.0f,
+                VfxTheme::Optic);
+      if (Enemy* foe = s->findEnemy(targetId)) {
+        if (foe->state != EnemyState::Dead &&
+            dist(m.x, m.y, foe->x, foe->y) <= BLAST_REACH_MIN) {
+          s->fxBeam(m.x, m.y, foe->x, foe->y, BLAST_HALF_WIDTH_MIN, 260.0f,
+                    VfxTheme::Optic);
+          autoHit(*s, selfId, *foe, m.x, m.y, LEAP_STUN_MS);
+        }
+      }
+      s->dashPlayer(*me, lx, ly, LEAP_DISTANCE, LEAP_MS, true);
+    });
+  }
+
+  // A move click during the leap's wind-up aims the leap instead of
+  // cancelling it (AbilitySystem: Kit::swingSteeredByMoves).
+  bool swingSteeredByMoves(const Player& self) const override {
+    return self.kitTimer[5] > 0.0f;
+  }
+
+  float attackReleaseMs(const Player& self) const override {
+    return self.kitTimer[5];
+  }
+
+  // The shot lands: pushed along it, a hit for infusions (Playmakers deal no
+  // base damage, ARCHETYPES.md), and Stunned for `stunMs`.
+  static void autoHit(AbilitySystem& sys, uint32_t selfId, Enemy& enemy,
+                      float fromX, float fromY, float stunMs) {
+    uint32_t id = enemy.id;
+    sys.fxBurst(enemy.x, enemy.y, 22.0f, VfxTheme::Optic);
+    sys.knockbackEnemy(enemy, fromX, fromY, BLAST_PUSH_MIN);
+    sys.touchEnemy(selfId, enemy, DamageFlag::Basic);
+    if (Enemy* still = sys.findEnemy(id)) {
+      sys.applyToEnemy(*still, EffectType::Stunned, 1, selfId, stunMs);
+    }
   }
 
   // A beam from Kade to the mirror, then from the mirror to the nearest
@@ -1313,13 +1414,7 @@ class KadeKit : public Kit {
     if (!best) return;
     sys.fxBeam(m.x, m.y, best->x, best->y, BLAST_HALF_WIDTH_MIN, 260.0f,
                VfxTheme::Optic);
-    sys.fxBurst(best->x, best->y, 22.0f, VfxTheme::Optic);
-    float dx = best->x - m.x, dy = best->y - m.y;
-    float d = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
-    sys.knockbackEnemy(*best, best->x - dx / d * 10.0f, best->y - dy / d * 10.0f,
-                       BLAST_PUSH_MIN);
-    // Playmakers deal no base damage (ARCHETYPES.md); still a hit.
-    sys.touchEnemy(selfId, *best, DamageFlag::Basic);
+    autoHit(sys, selfId, *best, m.x, m.y, AUTO_STUN_MS);
   }
 
   float speedMultiplier(const Player& self) const override {
@@ -2714,7 +2809,7 @@ class PresidenteKit : public Kit {
   static constexpr float SPIN_PUSH = 120.0f;
   static constexpr float SPIN_DAMAGE = 18.0f;
   static constexpr float WHIP_SPEED = 520.0f;     // px/s, running on its feet
-  static constexpr float WHIP_MAX = 420.0f;
+  static constexpr float WHIP_MAX = Arena::Tuning::PRESIDENTE_THROW_RANGE;
   static constexpr float WHIP_PAST = 40.0f;       // runs a little past a spot
   static constexpr float WHIP_STUN_MS = 1200.0f;  // the first thing it hits
   static constexpr float WHIP_HIT_DAMAGE = 30.0f;

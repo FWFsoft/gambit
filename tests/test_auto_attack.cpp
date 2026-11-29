@@ -414,14 +414,71 @@ void test_Presidente_ChopIsTargeted() {
 
 // ---- Kade ---------------------------------------------------------------
 
-// RMB on an enemy: an uncharged Focused Blast at it (it is pushed).
-void test_Kade_AutoAttackIsAnUnchargedBlast() {
+// No mirrors: the auto-attack is the leap. A mirror slams down at the
+// target's feet (spending a charge), and after the wind-up he leaps back
+// off it while the shot ricochets into the target (a real stun).
+void test_Kade_NoMirrors_AutoAttackLeaps() {
   World w(Arena::CharacterId::Kade);
   uint32_t foe = w.foe(150.0f, 0.0f);
   w.target = foe;
-  w.drive(TICK_MS * 3, 0, 0.0f, -300.0f);
+  w.drive(TICK_MS, 0, 0.0f, -300.0f);
   assert(w.swings() == 1);
-  assert(w.enemy(foe).x > 155.0f);
+  uint32_t mirror = static_cast<uint32_t>(w.hero().kitCounter[0]);
+  assert(mirror != 0 && w.combat.findZone(mirror));
+  assert(w.hero().kitCounter[3] == 1);  // a charge spent
+  assert(w.hero().swingReleaseMs > 0.0f);
+  // The target stays named through the wind-up (the client holds it).
+  bool stunned = false;
+  for (int i = 0; i < 30; i++) {
+    w.drive(TICK_MS, 0, 0.0f, -300.0f);
+    if (w.hero().swingReleaseMs <= 0.0f) w.target = 0;
+    stunned |= w.has(foe, EffectType::Stunned);
+  }
+  assert(stunned);
+  assert(w.hero().x < -60.0f);  // leapt back, away from the mirror
+}
+
+// A move click during the leap's wind-up aims the leap instead of
+// cancelling it (Kalista).
+void test_Kade_MoveDuringWindUpAimsTheLeap() {
+  World w(Arena::CharacterId::Kade);
+  uint32_t foe = w.foe(150.0f, 0.0f);
+  w.target = foe;
+  w.drive(TICK_MS, 0, 0.0f, -300.0f);
+  assert(w.hero().swingReleaseMs > 0.0f);
+  assert(w.combat.steerOrCancelSwing(w.hero(), 0.0f, 1.0f));  // south
+  assert(w.hero().swingReleaseMs > 0.0f);  // not cancelled
+  assert(w.count(GameEventKind::AttackCancelled) == 0);
+  w.drive(500.0f, 0, 0.0f, -300.0f);
+  assert(w.hero().y > 100.0f && std::abs(w.hero().x) < 20.0f);
+}
+
+// With a mirror near the target already, the auto-attack is the plain shot:
+// pushed, and a mini-stun.
+void test_Kade_MirrorNearby_PlainShot() {
+  World w(Arena::CharacterId::Kade);
+  uint32_t foe = w.foe(150.0f, 0.0f);
+  w.target = foe;
+  w.drive(600.0f, 0, 0.0f, -300.0f);  // the leap: a mirror at its feet
+  // Back in range, beside the mirror that is now there.
+  const AbilitySystem::Zone* m =
+      w.combat.findZone(static_cast<uint32_t>(w.hero().kitCounter[0]));
+  assert(m);
+  w.enemy(foe).x = m->x + 20.0f;
+  w.enemy(foe).y = m->y;
+  w.hero().x = m->x - 130.0f;
+  w.hero().y = m->y;
+  w.hero().forcedMs = 0.0f;
+  w.hero().actionLockMs = 0.0f;
+  w.effects.clearEntity(foe, true);  // the leap's stun gone, to see the shot's
+  w.hero().cooldownMs[0] = 0.0f;
+  int charges = w.hero().kitCounter[3];
+  int casts = w.swings();
+  w.drive(TICK_MS, 0, 0.0f, -300.0f);
+  assert(w.swings() == casts + 1);
+  assert(w.hero().kitCounter[3] == charges);  // no charge spent
+  assert(w.hero().swingReleaseMs == 0.0f);    // lands at once
+  assert(w.has(foe, EffectType::Stunned));
 }
 
 // Attack-move: LMB down pins a mirror, up sets it, and a shot leaps off it
@@ -679,7 +736,9 @@ int main() {
   test_Presidente_PesadoRunsGrabsAndCarries();
   test_Presidente_RanaBombaOutOfTheRun();
   test_Presidente_ChopIsTargeted();
-  test_Kade_AutoAttackIsAnUnchargedBlast();
+  test_Kade_NoMirrors_AutoAttackLeaps();
+  test_Kade_MoveDuringWindUpAimsTheLeap();
+  test_Kade_MirrorNearby_PlainShot();
   test_Kade_MirrorFromAttackMove_AndShotsOffIt();
   test_Orders_MoveArrivesAndEnds();
   test_Orders_AttackChasesThenStandsAndNamesTheTarget();

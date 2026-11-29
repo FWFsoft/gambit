@@ -248,6 +248,8 @@ constexpr uint8_t Carrying = 0x02;  // carrying a foe (the run's spear carry)
 }  // namespace PresidenteMode
 
 namespace KadeMode {
+// Player::castVariant of an auto-attack that leaps (clients: the leap clip).
+constexpr uint8_t LeapShot = 1;
 constexpr uint8_t Ready = 0;
 constexpr uint8_t Releasing = 1;  // Full Release: the beam is running
 constexpr uint8_t Spent = 2;      // after it: hunched, recovering
@@ -782,6 +784,8 @@ constexpr float ATTACK_FOLLOW_THROUGH_MS = 150.0f;
 constexpr float ATTACK_MOVE_ACQUIRE = 110.0f;
 // Kade: how far from him a mirror can be set (attack-move's preview ring).
 constexpr float KADE_MIRROR_RANGE = 240.0f;
+// El Presidente: how far Látigo's whip runs at most (attack-move's ring).
+constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
 }  // namespace Tuning
 
 }  // namespace Arena

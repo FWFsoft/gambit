@@ -64,9 +64,12 @@ order.
   run: hold it to run at the cursor, scooping up the first enemy; let go
   while carrying to throw them ahead. Q is a chop on the enemy under the
   cursor.
-- **Kade:** RMB on an enemy blasts it; RMB on one of your mirrors bounces
-  the shot off it. Attack-move (A) shows where a mirror would go: hold LMB
-  to pin it and turn its glass, let go to set it.
+- **Kade:** RMB on an enemy shoots it (a short stun). With no mirror near
+  it, the shot is a leap: a mirror slams down at its feet and you leap back
+  off it (right-click the ground during the wind-up to choose which way),
+  ricocheting a longer stun into it. RMB on one of your mirrors bounces the
+  shot off it. Attack-move (A) shows where a mirror would go: hold LMB to
+  pin it and turn its glass, let go to set it.
 
 **Classic (default): click to move**, League of Legends style.
 

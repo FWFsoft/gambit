@@ -21,6 +21,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Kade's auto-attack leaps (Kalista-style); range rings for attack-move casts
+- **Decision** (the human's answer to the open question in
+  `specs/autoattack-presidente-kade.md`):
+  - Kade's auto-attack is its own shot (like an uncharged Focused Blast)
+    with a 250 ms stun.
+  - With no mirror within 180 px of the target and a charge ready, it is
+    the leap: a mirror slams down at the target's feet (knockback 50,
+    spends a charge), then after a 250 ms wind-up he leaps 160 px back off
+    it and the shot ricochets off the mirror into the target (600 ms stun).
+  - Like Kalista, a ground right-click during the wind-up aims the leap
+    instead of cancelling the attack (`Kit::swingSteeredByMoves`); the
+    hero stays put until it releases.
+  - El Presidente, holding a foe, gets a ring for his throw's reach (420
+    px) while attack-move is armed, as Kade has for his mirror's (240 px).
+- **Pillars:**
+  - **Creative Builds** decided the leap: Kade's mirrors come from his
+    basic play, so his barrier and Full Release bounces are always in
+    reach, and his mobility is a skill (aiming the leap).
+  - **Clarity:** serves. The rings show where an attack-move cast lands.
+  - **Comradery:** serves. Stuns on his autos are setup for the crew.
+  - **Trades:** a stun on every auto-attack (250 ms every 700 ms) is a lot
+    of control on one target; the spacing rule keeps the 600 ms leap stun
+    to new spots. Worth watching in playtests against single tough
+    enemies.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `src/CharacterKits.cpp` (`KadeKit::autoShot`, `leapShot`),
+  `src/AbilitySystem.cpp` (`steerOrCancelSwing`), `src/ArenaView.cpp`
+
 ## 2026-11-28: El Presidente and Kade become auto-attackers (issue #101)
 - **Decision** (a human's design notes from playtesting, captured in full in
   `specs/autoattack-presidente-kade.md`):

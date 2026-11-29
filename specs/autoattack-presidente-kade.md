@@ -76,37 +76,37 @@ the third, LSHIFT the fourth.
 
 His LMB placed a Refraction Wall mirror, which does not fit an auto-attack.
 
-### Auto-attack: an uncharged Focused Blast
-- RMB on an enemy: an uncharged Focused Blast straight at it, repeating
-  like any auto-attack.
-- RMB on one of his mirrors: the blast goes to the mirror and reflects off
-  it into the closest enemy. The reflection does not follow the mirror's
-  angle: an auto-attack just finds its target from the mirror.
+### Auto-attack: a shot, and the leap (Kalista-style)
+- His auto-attack is its own shot: like an uncharged Focused Blast, plus a
+  short stun (250 ms).
+- With no mirrors up it is the leap, like Kalista's auto in League: blast
+  and leap are the whole auto animation. The mirror slams down at the
+  target's feet (knocking it back a little, spending a charge); after a
+  250 ms wind-up he leaps back off it (160 px) and the shot ricochets off
+  the mirror into the target for a real stun (600 ms).
+- The leap needs a charge, and happens whenever none of his mirrors stands
+  within 180 px of the target (the human's suggestion: no dropping
+  several mirrors in one spot). With a mirror there already, the auto is
+  the plain shot.
+- Like Kalista: a right-click on the ground during the wind-up does not
+  cancel it; it sets which way he leaps. With no click, he leaps straight
+  back from the mirror.
+- RMB on one of his mirrors: the shot goes to the mirror and leaps on to
+  the closest enemy. It does not follow the mirror's angle.
 
 ### Placing mirrors: attack-move
 - Placing a mirror no longer has a button of its own. Attack-move (A) for
-  Kade shows a mirror under the cursor and a ring for the maximum range.
+  Kade shows a mirror under the cursor and a ring for the maximum range
+  (El Presidente, holding a foe, gets a ring for his throw's reach the
+  same way).
 - LMB with that preview up places a Refraction Wall there (charges as
   before), and if an enemy is within range of the new mirror he shoots a
   blast off it into that enemy.
 - Modern controls: LMB on the ground (no enemy under the cursor) places
   the mirror; LMB on an enemy attacks it.
 
-### An idea from the same notes, not built yet (open)
-The first version of the idea, before Focused Blast took its place:
-- RMB an enemy: Kade runs at it, and in range drops a refract wall at its
-  feet (knocking it back a little), leaps backwards off the wall and fires
-  a blast that ricochets off the wall into the enemy for a mini stun (like
-  Full Release's, but shorter).
-- Like Kalista in League: once the attack animation has started, the last
-  RMB on the ground before he leaps sets which way he leaps.
-The notes settled on the uncharged Focused Blast plus attack-move mirrors
-above; whether this leap should also exist (for example when he attacks
-with mirrors already up) is a question for the human.
-
 ## Open questions
-- Kade: should RMB on an enemy while mirrors are up ever route through a
-  mirror, or always blast straight? Built: straight.
-- Kade: is the leap-back variant above wanted as well?
+- Kade: with a mirror near the target, the plain shot goes straight at the
+  target rather than through that mirror.
 - El Presidente: Q's chop picks the enemy under the cursor, else his
   current attack target, within 120 px; it does not walk him into range.

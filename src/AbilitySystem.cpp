@@ -105,6 +105,23 @@ bool AbilitySystem::cancelSwing(Player& player) {
   return true;
 }
 
+bool AbilitySystem::steerOrCancelSwing(Player& player, float dirX,
+                                       float dirY) {
+  if (player.swingReleaseMs <= 0.0f) return false;
+  Kit* kit = kitFor(player);
+  if (kit && kit->swingSteeredByMoves(player)) {
+    float d = length(dirX, dirY);
+    if (d > 0.001f) {
+      player.swingSteered = true;
+      player.swingSteerX = dirX / d;
+      player.swingSteerY = dirY / d;
+    }
+    return true;
+  }
+  cancelSwing(player);
+  return false;
+}
+
 bool AbilitySystem::attackableTarget(const Player& player, AttackTarget& out) {
   if (player.attackTargetId == 0) return false;
   if ((player.controlFlags & ControlFlags::TargetMirror) != 0) {
@@ -155,6 +172,7 @@ void AbilitySystem::updateAutoAttack(Player& player, Kit& kit, bool ready) {
   const float cursorX = player.aimX, cursorY = player.aimY;
   player.aimX = aimX;
   player.aimY = aimY;
+  player.swingSteered = false;
   player.castTargetId = targetId;
   player.castTargetIsMirror =
       (player.controlFlags & ControlFlags::TargetMirror) != 0;

@@ -130,6 +130,15 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   // match, and not mid-dash.
   bool canPredict = localPlayer.isAlive() && localPlayer.characterId != 0 &&
                     (localPlayer.stateFlags & PlayerFlags::MoveLocked) == 0;
+  // Kade's leap winding up: the server holds him still and takes a move
+  // click as the leap's direction, so do not walk him here meanwhile.
+  if (arena && localPlayer.characterId == Arena::CharacterId::Kade) {
+    auto me = arena->players().find(localPlayerId);
+    if (me != arena->players().end() && me->second.swingHoldMs > 0.0f &&
+        me->second.castVariant == Arena::KadeMode::LeapShot) {
+      canPredict = false;
+    }
+  }
   if (canPredict) {
     MovementInput input(inputCopy.moveLeft, inputCopy.moveRight,
                         inputCopy.moveUp, inputCopy.moveDown, 16.67f,
