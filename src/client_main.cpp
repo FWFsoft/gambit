@@ -59,13 +59,18 @@ int main(int argc, char* argv[]) {
   //                       (default), 1 = second, ... or "none". Passing it
   //                       also keeps the controller working while the
   //                       window is in the background (couch co-op).
-  //   --window-pos <x> <y>  where to put the window (couch co-op: two
-  //                       clients side by side, see scripts/couch.sh)
+  //   --window-pos <x> <y>  where to put the window
+  //   --window-size <w> <h> window size; the game is scaled to fit
+  //   --couch-slot <n>    couch co-op: size and place this window as tile n
+  //                       (0 = left, 1 = right) of two side by side across
+  //                       the screen (see scripts/couch.sh)
   bool embeddedMode = false;
   int controllerIndex = 0;
   bool controllerChosen = false;
   bool hasWindowPos = false;
   int windowX = 0, windowY = 0;
+  int windowW = 0, windowH = 0;
+  int couchSlot = -1;
   std::string serverAddress = Config::Network::SERVER_ADDRESS;
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
@@ -92,6 +97,19 @@ int main(int argc, char* argv[]) {
       hasWindowPos = true;
       windowX = std::atoi(argv[++i]);
       windowY = std::atoi(argv[++i]);
+    } else if (arg == "--window-size" && i + 2 < argc) {
+      windowW = std::atoi(argv[++i]);
+      windowH = std::atoi(argv[++i]);
+      if (windowW <= 0 || windowH <= 0) {
+        Logger::error("--window-size takes a width and height above 0");
+        return EXIT_FAILURE;
+      }
+    } else if (arg == "--couch-slot" && i + 1 < argc) {
+      couchSlot = std::atoi(argv[++i]);
+      if (couchSlot < 0 || couchSlot > 1) {
+        Logger::error("--couch-slot takes 0 (left) or 1 (right)");
+        return EXIT_FAILURE;
+      }
     } else if (arg == "--connect" && i + 1 < argc) {
       serverAddress = argv[++i];
     } else if (arg == "--map" && i + 1 < argc) {
@@ -143,9 +161,18 @@ int main(int argc, char* argv[]) {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
   }
 
-  Window window("Gambit Client", Config::Screen::WIDTH, Config::Screen::HEIGHT);
+  // A resized window draws at full pixel density, so the scaled picture
+  // stays sharp on Retina displays.
+  const bool resized = couchSlot >= 0 || windowW > 0;
+  Window window("Gambit Client", Config::Screen::WIDTH, Config::Screen::HEIGHT,
+                resized);
   window.bindController(controllerIndex);
   window.initImGui();
+  if (couchSlot >= 0) {
+    window.tileSideBySide(couchSlot, 2);
+  } else if (windowW > 0) {
+    window.setSize(windowW, windowH);
+  }
   if (hasWindowPos) window.setPosition(windowX, windowY);
   GameLoop gameLoop;
 

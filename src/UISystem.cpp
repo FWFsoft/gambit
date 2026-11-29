@@ -28,6 +28,7 @@
 #include "Window.h"
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
+#include "config/ScreenConfig.h"
 
 UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
                    NetworkClient* client, DamageNumberSystem* damageNumbers,
@@ -168,6 +169,20 @@ void UISystem::render() {
   // Start ImGui frame
   ImGui_ImplOpenGL3_NewFrame();
   ImGui_ImplSDL2_NewFrame();
+  // The UI is laid out at the game's fixed size. A window of another size
+  // (couch co-op tiles) gets the same picture scaled to its pixels.
+  if (SDL_Window* sdlWindow = SDL_GL_GetCurrentWindow()) {
+    int drawW = 0, drawH = 0;
+    SDL_GL_GetDrawableSize(sdlWindow, &drawW, &drawH);
+    if (drawW > 0 && drawH > 0) {
+      ImGuiIO& frameIo = ImGui::GetIO();
+      frameIo.DisplaySize = ImVec2(static_cast<float>(Config::Screen::WIDTH),
+                                   static_cast<float>(Config::Screen::HEIGHT));
+      frameIo.DisplayFramebufferScale =
+          ImVec2(drawW / static_cast<float>(Config::Screen::WIDTH),
+                 drawH / static_cast<float>(Config::Screen::HEIGHT));
+    }
+  }
   ImGui::NewFrame();
 
   // Render UI based on game state

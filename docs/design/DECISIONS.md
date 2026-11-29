@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Couch co-op windows split the screen and scale the game
+- **Decision:** `scripts/couch.sh` now opens each client with
+  `--couch-slot 0|1`: the window takes half the desktop's usable width at
+  16:9 (864x486 on a 16" MacBook Pro), left and right. The game still lays
+  everything out at 1280x720 (camera, HUD, aim); the picture and the
+  mouse are scaled to the window. Resized windows draw at full Retina
+  density so the smaller picture stays sharp. `--window-size <w> <h>`
+  does the same for any size. A normal single client is unchanged.
+- **Pillars:** Comradery serves: two players on one screen can both see
+  their game, which is what couch co-op needs. **Trade-off with Clarity:**
+  everything is drawn at about two-thirds size on a laptop, so HUD text
+  and small effects are harder to read; the world view is not wider, just
+  smaller. Crunch and Creative Builds neutral.
+- **Why:** Requested by a human: on a laptop the two 1280x720 windows
+  overlapped and only one could be seen. Scaling the whole frame was the
+  smallest change that works everywhere. Rejected for now: one window
+  drawing a real split screen (sharper and no title bars, but the client
+  would have to draw two views); a bigger HUD in small windows is a
+  follow-up if the text proves too small in play.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/Window.cpp`, `include/Window.h`, `src/UISystem.cpp`,
+  `src/client_main.cpp`, `src/imgui_backends/imgui_impl_sdl2.*`,
+  `scripts/couch.sh`
+
 ## 2026-11-28: The lobby keeps the crew inside the ship's ring
 - **Decision:** While the match is in the lobby (heroes being picked),
   anyone who has picked a hero can walk freely but cannot leave the
@@ -2498,7 +2522,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   - **Movement is 8-way**, not analog: the input packet carries four
     direction flags. Analog would be a protocol change.
   - **Each window is 1280x720**, so both only fit side by side on a
-    desktop at least 2560 wide.
+    desktop at least 2560 wide. (Since fixed: the windows now split the
+    screen; see "Couch co-op windows split the screen" above.)
   - **Not tested on a real controller yet.** The mapping and menu rules
     are covered by unit tests; the SDL device layer and the feel of the
     aim numbers need a human with a controller.

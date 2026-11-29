@@ -6,7 +6,11 @@
 
 class Window {
  public:
-  Window(const std::string& title, int width, int height);
+  // highDpi: draw at the display's full pixel density (Retina). Used for
+  // windows smaller than the game's layout size, so the scaled-down
+  // picture stays sharp.
+  Window(const std::string& title, int width, int height,
+         bool highDpi = false);
   ~Window();
 
   void pollEvents();
@@ -33,11 +37,23 @@ class Window {
   // Move the window (screen coordinates), for side-by-side clients.
   void setPosition(int x, int y);
 
+  // Resize the window. The game keeps drawing and reading the mouse at
+  // Config::Screen::WIDTH x HEIGHT; the picture is scaled to fit.
+  void setSize(int width, int height);
+
+  // Couch co-op: size this window to one of `count` 16:9 tiles side by
+  // side across the desktop's usable area, and put it in tile `slot`.
+  void tileSideBySide(int slot, int count);
+
  private:
   SDL_Window* sdlWindow;
   SDL_GLContext glContext;
   bool open;
   bool imguiReady = false;
+  // Window coordinates to the game's layout coordinates.
+  float mouseScaleX = 1.0f;
+  float mouseScaleY = 1.0f;
+  void updateScale();
   int controllerIndex = -1;
   bool controllerEverBound = false;
   SDL_GameController* controller = nullptr;

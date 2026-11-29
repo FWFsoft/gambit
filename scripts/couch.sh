@@ -6,16 +6,12 @@
 #   Player 2: right window, second controller (silent, so the music and
 #             effects are not doubled)
 #
-# Each window is 1280x720, so both fit side by side only on a desktop at
-# least 2560 wide. On a smaller one the windows overlap: drag them where you
-# want them, or pass the second window's position:
+# Each window takes half of the screen at 16:9 and draws the game scaled to
+# fit, so both fit side by side on any display.
 #
-#   ./scripts/couch.sh [P2_X] [P2_Y]      (default 1280 60)
+#   ./scripts/couch.sh
 
 set -e
-
-P2_X="${1:-1280}"
-P2_Y="${2:-60}"
 
 PIDS=()
 
@@ -48,11 +44,11 @@ echo ""
 PIDS+=($!)
 sleep 1
 
-./build/Client --controller 0 --window-pos 0 60 &
+./build/Client --controller 0 --couch-slot 0 &
 PIDS+=($!)
 sleep 1
 
-SDL_AUDIODRIVER=dummy ./build/Client --controller 1 --window-pos "$P2_X" "$P2_Y" &
+SDL_AUDIODRIVER=dummy ./build/Client --controller 1 --couch-slot 1 &
 PIDS+=($!)
 
 echo ""
