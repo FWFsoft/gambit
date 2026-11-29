@@ -21,6 +21,647 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-29: Proposed kit: Valthor (I1, issue #114)
+- **Decision (the kit):** Valthor, the Sovereign, Defender. 330 health,
+  240 speed (the Defender norm: Suds 320/240, Volgore 340/240). He claims
+  ground, makes anything that strikes his crew there Vulnerable, then cashes
+  that Vulnerable in as a stun.
+  - **Passive, Dreadnaught:** whenever Valthor gains Vulnerable, it is
+    Purified into the same number of Fortified stacks (Vulnerable x3 becomes
+    Fortified x3).
+  - **LMB, Dominion Pulse (auto-attack):** attack range 130. Every 650 ms a
+    pulse from his gauntlet hits the target and enemies within 70 px of it
+    for 12 damage (about 18 DPS; Volgore's Hamstring is about 31). Valthor
+    and allies within 150 px of him gain a 6-point shield for 2 s, stacking
+    to 24.
+  - **RMB (hold), Aegis of Retribution:** charge 0.4 to 1.5 s, cooldown 9 s.
+    A barrier 60 px in front of him, 160 to 280 px wide, with 120 to 300
+    health, lasting 4 s. When it goes up it shoves every enemy in front of
+    it back 80 to 160 px and **taunts** them for 3 s (`DEFENDER_TAUNT_MS`).
+    Enemy hits and shots that cross it from the far side land on the
+    barrier instead of the hero behind it, and 30% of what it absorbs is
+    dealt back to the attacker. Once it has settled, enemies can walk
+    through it (as in the concept).
+  - **Q, Sovereign Domain:** cooldown 16 s. A domain ring of radius 220 at
+    the cursor (up to 400 px away), lasting 8 s. Each second Valthor
+    stands inside it he gains +1 Fortified (at most 3 stacks from the
+    domain) and +1 Mend (at most 2 stacks from the domain, so 10 health a
+    second). Any enemy that attacks a hero inside it gains +1 Vulnerable
+    (5 s).
+  - **LSHIFT, Judgment of the Sovereign:** cooldown 20 s. Stuns every
+    enemy inside his domain, and every enemy anywhere on the map that
+    carries Vulnerable. The stun lasts 0.6 s plus 0.3 s per Vulnerable
+    stack (at most 1.5 s), and it **consumes** the Vulnerable on every
+    enemy it stuns.
+- **Departs from concept:** (1) Dominion Pulse becomes a targeted
+  auto-attack centred on the target. The concept's pulse radiates from
+  him; the shield half still does. (2) The taunt goes on Aegis: a wall
+  that shoves enemies back and dares them to hit it fits "Retribution",
+  and their taunted hits land on the barrier and get reflected. (3) The
+  domain's Fortified and Mend are capped. Uncapped, +1 Mend a second
+  stacks to 10 (50 health a second, more than any Winger) and Fortified
+  stacks to 5 (50% damage taken off, permanently). (4) Judgment consumes
+  Vulnerable and its stun scales with stacks. As written, a global stun
+  on every Vulnerable enemy on a 20 s cooldown is more crowd control than
+  any Playmaker has. Consuming the Vulnerable makes the crew choose
+  between the stun and the damage bonus (Crunch).
+- **Archetype check:** No mobility: none (the barrier and the domain stay
+  where he puts them). CC is Mid: one shove and taunt every 9 s, and one
+  stun every 20 s that depends on the crew having applied Vulnerable,
+  less than Zephyr's 9 s Vortex or Kade's stuns. DMG is Low: 18 DPS plus
+  the reflect, below Volgore. Healing is Mid: at most 10 health a second,
+  self only, and only in his domain (Isaac is around 20 or more to every
+  ally). Resilience is Very High: shields, Fortified and Purify.
+- **Answers:** **Behemoth** (hold it back). Inside his domain he stands
+  firm with Fortified x3 and Mend, and the barrier soaks its smashes for
+  the crew behind. He is also the future **Bruiser**'s answer: Dreadnaught
+  turns its Vulnerable into Fortified. Backup answers: Judgment
+  interrupts a Vulnerable **Channeler** from anywhere, and the Aegis
+  shove interrupts one nearby and catches a **Diver** (a real shove).
+- **Combos:** Thornwall (`specs/infusion-builds.md`): the domain makes
+  attackers Vulnerable and Hides fire on them. Glacier Turret and the
+  Anchor signature talent: the domain is a place to stand still. Lightning
+  Rod (Marked) pulls hits into the domain. Mina's GOAL!!!! and Grande
+  Cajones (Vulnerable) feed a map-wide Judgment, and a Striker gets to
+  choose whether Valthor spends that Vulnerable. Mordryn gains extra rage
+  while shielded, so Dominion Pulse's shields feed his rage. Valthor
+  never shares a crew with Namora, Suds or Volgore (one per archetype).
+- **Engine work:** The barrier is new: a segment test in `damagePlayer`
+  and projectile collision for "hit from the far side", a pool of
+  barrier health, the reflect, and pass-through once it settles (**M/L**).
+  The domain reuses the domain-ring zone (variant 2) (**S**). Purifying
+  one effect type (only purifying all of them exists) (**S**). A global
+  query for Vulnerable enemies (**S**). Overall **M**, with the barrier as
+  the risk.
+- **Pillars:**
+  - **Crunch:** serves. Spend the crew's Vulnerable on a stun, or keep it
+    for the damage.
+  - **Comradery:** serves. The barrier and taunt protect the crew, and
+    Judgment turns everyone's Vulnerable into his play.
+  - **Creative Builds:** serves. He reads what the crew applies.
+  - **Clarity:** at risk. Which side of the barrier blocks needs a clear
+    front face, and a map-wide stun needs a "JUDGMENT" mark on every enemy
+    it hits.
+- **Open questions:** Should Judgment consume Vulnerable (my proposal), or
+  keep it as written in the concept? Should it be truly global, or limited
+  to the screen or the fog of war? Do taunted enemies attack the barrier
+  or Valthor? Should allies' Vulnerable also be Purified while they stand
+  in his domain (more Defender support, but it overlaps the Winger's
+  Purifier)?
+- **Status:** Proposed
+- **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
+  issue #114
+
+## 2026-11-29: Proposed kit: Namora (I1, issue #114)
+- **Decision (the kit):** Namora, the Dragon Monk, Defender (spelled
+  "Nemora" in the Doc). 320 health, 240 speed. She switches between two
+  stances with her breath. **Closed Fist** is melee and builds Guard.
+  **Open Hand** is ranged and spreads Vulnerable. She ends her combos by
+  handing her Guard to the ally who needs it.
+  - **Passive, Defensive Stance:** each hit on a target within 140 px
+    gives her +1 Guard, or +2 if 3 or more enemies are within 200 px (Guard
+    is capped at 5).
+  - **LMB, Expel Soul (auto-attack):** In Closed Fist: range 100, every
+    600 ms, 10 damage and +1 Vulnerable. In Open Hand: a wind blast with
+    range 360, every 700 ms, 8 damage. Open Hand builds Guard only when
+    the target is within 140 px.
+  - **RMB (hold), Dragon Breath:** charge 0.3 to 1.2 s, cooldown 7 s. The
+    breath depends on her stance. In Closed Fist she **Exhales**: every
+    enemy within 160 to 260 px is shoved 120 to 220 px away, and she enters
+    Open Hand. At full charge, enemies hit have their Empowered Corrupted
+    (into Weakened) and allies hit, Namora included, have their Vulnerable
+    Purified (into Fortified). In Open Hand she **Inhales**: every enemy
+    within 200 to 340 px is pulled to 50 px from her and **taunted** for 3 s,
+    and she enters Closed Fist. At full charge she gains +1 Guard per enemy
+    pulled. Either breath resets Rebuke the Infirm's cooldown.
+  - **Q, Rebuke the Infirm:** cooldown 8 s, reset by Dragon Breath. In
+    Closed Fist: a tail sweep of radius 150 for 20 damage. It Stuns
+    Vulnerable targets for 1.2 s and takes away 1 of their Vulnerable.
+    Against Berserk targets it does 8x damage, at most 160 each. In Open
+    Hand: a downdraft in a line 400 long and 60 wide, for 15 damage and +1
+    Vulnerable.
+  - **LSHIFT, Ward the Innocent:** cooldown 10 s. Radiates all her Guard to
+    the lowest-health ally within 600 px, and clears it from herself.
+- **Departs from concept:** (1) The concept doesn't say how she picks
+  Exhale or Inhale. Proposal: one RMB that alternates with her stance
+  (Closed Fist exhales, Open Hand inhales), so the stance is the choice
+  and the button is simple. (2) The taunt goes on Inhale: "come here" is
+  a pull, as with Volgore's Hooked and Bellow. Because Inhale only comes
+  every other breath, she can taunt about every 14 s, close to Volgore's
+  12 s. (3) Concrete numbers, Guard per hit capped at +2, and the 8x
+  capped at 160. (4) The Stun removes 1 Vulnerable, so Rebuke cannot stun
+  the same pack again and again.
+- **Archetype check:** No mobility: none (the push and pull move enemies,
+  not her). CC is Mid-high: one push or pull every 7 s, plus a stun that
+  depends on Vulnerable. That is more than Volgore (pull 8 s, snare 12 s),
+  but each piece is conditional; watch it in the sim. DMG is Low: 15 to
+  17 DPS, with a 160 spike only against Berserk targets. Healing is
+  Mid-low: no heals, Guard instead. Resilience is Very High through Guard.
+- **Answers:** **Behemoth.** Guard means she stands firm. Ward gives the
+  ally holding it Guard, and Guard counts as standing firm, so she can
+  hand off the hold. **Channeler** (backup): Exhale's shove interrupts the
+  rally, and if the rally goes off, Rebuke's 8x against Berserk punishes
+  the enraged pack. **Diver** (backup): Exhale and Inhale displace for real,
+  so they catch it.
+- **Combos:** Pressure Keg (Cauterize; the spec names her for her Guard
+  stances). The Bastion signature talent regenerates the Guard she hands
+  out. Corrupting Empowered on a rallied pack, together with the
+  Inversion core, unpicks a whole rally. Zephyr's Vortex followed by
+  Inhale gathers a whole screen. Mina's GOAL!!!! and El Presidente's
+  Vulnerable set up Rebuke's stun. Mordryn's shield rage: does Guard
+  count? (open question below).
+- **Engine work:** Stance swap with alternate HUD names, using the
+  `alternateAbility` and form-sprite precedents from El Presidente and
+  Jeff (**S/M**). A Radiate verb that moves effects to an ally (**S**).
+  Corrupting or Purifying one effect type (**S**). Six abilities' worth of
+  clips; the tail sweep clip already exists. Overall **M**.
+- **Pillars:**
+  - **Crunch:** serves. Which breath, and whether to spend Guard on an
+    ally or keep it.
+  - **Comradery:** serves. Ward turns her tanking into someone else's
+    survival.
+  - **Creative Builds:** serves. Guard, Berserk and Vulnerable all
+    interact with her.
+  - **Clarity:** risk. The stance must show on her body and on the action
+    bar, as El Presidente's forms do.
+- **Open questions:** Does the alternating RMB read well, or does she need
+  explicit Inhale and Exhale (for example, by charge direction)? Should the
+  8x against Berserk stay? It is the one big damage number on a Defender.
+  Should Guard count as a "shield" for Mordryn's rage passive?
+- **Status:** Proposed
+- **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
+  issue #114
+
+## 2026-11-29: Proposed kit: Mordryn (I1, issue #114)
+- **Decision (the kit):** Mordryn, the Shadowguard, Striker. 250 health,
+  215 speed (Gravon: 240/205). The Guardian form builds Demonic Rage, and
+  at full rage he becomes the Demon, a damage spike he keeps up for as
+  long as he keeps hitting. Uptime is the skill.
+  - **Passive, Demonic Rage:** a bar from 0 to 100. In Guardian form he
+    gains 1 rage per 10 damage dealt and 1 per 5 damage taken (doubled
+    while he has a shield). At 100 he becomes the **Demon**. In Demon form
+    the bar drains 10 a second (10 s), and he reverts at 0. The Demon form
+    lasts at most 16 s. Outside combat (no hit for 4 s), Guardian rage
+    decays 5 a second.
+  - **Guardian form:**
+    - **LMB, Shadow Slash (auto-attack):** range 120, a 120° arc, 22
+      damage, every 700 ms (about 31 DPS; Gravon's Titan's Slash is 38
+      every 1000 ms). A kill grants Stealth for 2 s.
+    - **RMB (hold), Nightfall Strike:** charge 0.3 to 1.4 s, cooldown 6 s.
+      A cone 160 to 240 px long, 60° to 110° wide, for 40 to 110 damage.
+    - **Q, Midnight Ward:** cooldown 12 s. A 60-point shield for 3 s.
+      While shielded, rage from hits taken is doubled.
+    - **LSHIFT, Phantom Assault:** cooldown 8 s. He leaps to a target enemy
+      up to 420 px away, dealing 30 damage to every enemy along the path
+      (40 px wide) and to the target, and gains +8 rage per enemy hit.
+  - **Demon form:**
+    - **LMB, Infernal Cleave (auto-attack):** range 140, a 160° arc, 40
+      damage, every 800 ms (about 50 DPS to everything in front of him).
+    - **RMB (hold), Hellfire Burst:** charge 0.3 to 1.2 s, cooldown 5 s.
+      Radius 140 to 240 around him, 50 to 140 damage.
+    - **Q, Demonic Frenzy:** cooldown 10 s. +2 Haste for 4 s. While
+      Hasted, each hit gives +2 rage, which extends the form (still capped
+      at 16 s).
+    - **LSHIFT, Abyssal Eruption:** cooldown 7 s. A 120 px dash forward,
+      then an eruption in a line 420 long and 60 wide, for 80 damage.
+- **Departs from concept:** (1) **Abyssal Eruption loses its uppercut
+  knock-up**, because Strikers have no crowd control; it is a damage line.
+  Hellfire Burst does not push anything back either. (2) The concept
+  gives no rage rates, cap or decay; the numbers above are mine. The 16 s
+  cap keeps the Demon form a window to set up, not a permanent state.
+  (3) "While Hasted, more rage on hit" works with Haste from anyone, not
+  only Frenzy (see Combos).
+- **Archetype check:** No CC: none (Stealth is not CC, and nothing
+  knocks enemies up or back). DMG is Very High: in Guardian form a little
+  under Gravon, in Demon form above him, for 10 to 16 s. Mobility is Mid:
+  a targeted 420 px leap every 8 s (Gravon's Blade Rush is 7 s), plus
+  Haste only in Demon form. Resilience is Mid: a 60-point shield every
+  12 s (Zephyr hands out 70). Healing is Low: none.
+- **Answers:** **Juggernaut** (keep the pressure on). Only a Striker's
+  hits land in full, and the Demon form rewards never letting up, because
+  hits extend it. The Juggernaut's slams also build his rage. The
+  **Swarm**: Infernal Cleave and Hellfire Burst. Divers are not his
+  question (he has no control): he needs his Playmaker.
+- **Combos:** Glass Comet (Stealth as i-frames; the spec names him).
+  Haymaker: a full-charge RMB counts as three hits. Momentum: Frenzy's
+  Haste. The Overclock signature talent: always Vulnerable means more hits
+  taken, so more rage. Comradery hooks: a Winger's Haste (MILES' Exploit,
+  Eliana's totem, Lilith's Veil) and a Defender's or Playmaker's shields
+  (Valthor's Dominion Pulse, Zephyr's Gale's Embrace) feed his rage, so
+  "when you help me, I transform".
+- **Engine work:** Rage meter in `Player::resource`, replicated and drawn
+  (**S**). Two forms with swapped abilities and sprites (`Mordryn` and
+  `MordrynDemon` sheets exist; Jeff's legs and treads and El Presidente's
+  `alternateAbility` are the precedents) (**M**). Stealth on a player
+  dropping their threat (**S**, to check). Overall **M**.
+- **Pillars:**
+  - **Crunch:** serves. When to spend Frenzy to stretch the form.
+  - **Comradery:** serves. Allies' Haste and shields extend his demon.
+  - **Creative Builds:** serves. Two kits in one, plus rage hooks.
+  - **Clarity:** risk. The form, the rage bar and the time left must
+    read at a glance; the demon model makes the form unmistakable.
+- **Open questions:** Should the Demon form be capped at 16 s, or
+  unbounded while he keeps hitting? Can he end it early? Does Guard count
+  as a "shield" for rage? Does Stealth drop all threat?
+- **Status:** Proposed
+- **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
+  issue #114
+
+## 2026-11-29: Proposed kit: Fagan (I1, issue #114)
+- **Decision (the kit):** Fagan, Purveyor of Relics, Playmaker (a human's
+  decision: relics are short-lived tools). 240 health, 265 speed. A
+  con-man with a knife that does nothing, a sack of sand and three relics,
+  each pulled out for a few seconds and cashed in.
+  - **Passive, Curator:** Hold RMB and tap LMB, Q or LSHIFT to pull out
+    that relic (as in the concept). A relic lasts **6 s**, and its Q ends it
+    early as a finisher. When a relic is put away, it goes on cooldown for
+    **18 s**; the other two stay available. Only one relic can be out at
+    a time.
+  - **Base kit:**
+    - **LMB, I'll Knife Ya! (auto-attack):** range 90, every 550 ms. **No
+      damage.** It counts as a hit, so on-hit infusions still fire. Each jab
+      adds +1 Expose, and every 4th jab on the same target pins it
+      (Snared, 0.6 s). "What did you think would happen?"
+    - **Q:** empty in the base kit (as in the concept). It is the active
+      relic's finisher.
+    - **LSHIFT, Pocket Sand:** cooldown 6 s. A cone 220 long and 60° wide:
+      +2 Expose on enemies, and Fagan **hops back 180 px**.
+  - **Time Crystal (Winger relic):**
+    - **LMB, I'll Fix Ya!:** his jab can target an ally: +1 Mend (at most 2
+      stacks from Fagan).
+    - **RMB, Instant Gratification:** radius 120 to 260. Every over-time
+      effect resolves at once: Mend on allies becomes an instant heal.
+      Wound and Poison on enemies resolve as damage **credited to whoever
+      applied them**.
+    - **Q, Superposition (finisher):** Fagan and allies within 200 px gain
+      +2 Haste and pass through units for 2.5 s.
+    - **LSHIFT, Magic Sand:** the sand applies Expose and Slow.
+  - **Horn of the Druids (Defender relic):**
+    - **LMB, That's Not a Knife!:** a staff arc (range 120, 100°): Dulled,
+      and Confused enemies are toppled (Stunned 1 s).
+    - **RMB, Call Vines:** radius 220 for 4 s. Enemies are Slowed and
+      Exposed; allies gain +2 Fortified.
+    - **Q, A Grand Stampede (finisher):** spirits charge forward in a band
+      300 long and 200 wide, shoving enemies 150 px. Each enemy hit gives
+      Fagan and his allies Inspired.
+    - **LSHIFT, Weird Sand:** Expose and Confused (2 s).
+  - **Box of Living Metal (Striker relic, as a setup):**
+    - **LMB, Now That's a Knife!:** range 200. Each hit adds 1 s to Wound on
+      the target (Wound the crew applied).
+    - **RMB (channel), Rivet Gun:** rivets that deal no damage, faster the
+      longer he fires. Each rivet adds +1 Slow, and at 5 Slow the target is
+      Snared for 1.5 s.
+    - **Q, Ballistic Space Magic (finisher):** a shrapnel grenade, radius
+      120: +2 Vulnerable and Marked.
+    - **LSHIFT, Sharp Sand:** Expose and Vulnerable.
+- **Departs from concept:** (1) **No damage anywhere**, as the
+  Playmaker's limits require. The knife, the Stampede, the minigun and the
+  Wound grenade lose their damage; the Box of Living Metal becomes a
+  relic that sets up the Strikers (Vulnerable, longer Wound, rivet
+  Snare). (2) The relic is a **6 s tool**, not a stance (the human's
+  decision). (3) Pocket Sand gains a backstep: Playmakers are Very High
+  mobility, and the concept gives Fagan none outside Superposition.
+  (4) Superposition passes through units only, not terrain (terrain
+  pass-through is new collision work; it can come later). (5) The Doc's
+  base list names "Vial of Stardust" for the Defender relic, but its
+  section is "Horn of the Druids". This proposal uses the Horn.
+- **Archetype check:** No DMG: none of his own. Instant Gratification only
+  resolves the crew's Wound, credited to them (see open questions). CC is
+  Very High: Snare, Slow, Confused, topple, shove, rivets. Mobility is
+  Very High: a backstep every 6 s, plus Superposition Haste. Healing is
+  Mid at most: +1 Mend per jab capped at 2, and resolving others' Mend
+  (less than Isaac). Resilience is Mid: Vines give Fortified.
+- **Answers:** **Diver.** Magic Sand's Slow, the 4th jab's Snare, the
+  Stampede's shove and the rivets' Snare all catch it, whatever relic is
+  out. **Channeler.** Weird Sand's Confusion, the topple's stun and the
+  Stampede's shove all interrupt it.
+- **Combos:** Expose and Vulnerable set up Haymaker, Glass Comet and
+  Mordryn's Demon. Instant Gratification with Stitches' or Lilith's Mend,
+  and with Wound from any Striker, is a Cauterize in his kit. That
+  overlaps the Magnarok core (a Creative Builds risk: Cauterize on Fagan
+  is redundant, or a double dip). Superposition fits Courier and the
+  Stasis core. Confused plus the Puppet Master build.
+- **Engine work:** The relic system: four ability sets, a timed swap,
+  per-relic cooldowns, a HUD that shows the relic and its time left
+  (**L**). Credited over-time resolution (**S/M**; Cauterize exists in
+  `Infusions.cpp`). Ghosting through units (`dashPlayer` has ghost)
+  (**S**). Rivet channel (**S**). **Art:** two of his three relics have no
+  model ("Mordryn (both forms) and Fagan get generated bodies",
+  2026-11-28), which is a human's Meshy spend. Overall **L**. Suggested
+  build order: the base kit plus one relic, then the other two.
+- **Pillars:**
+  - **Crunch:** serves. Which relic, when, and when to cash it in with Q.
+  - **Comradery:** serves. Every relic sets up someone else.
+  - **Creative Builds:** serves strongly (three toolkits), with the risk
+    of overlapping Cauterize.
+  - **Clarity:** risk. 15 abilities is the most of any kit. The lantern
+    and an icon must show which relic is out, and the sands need distinct
+    colours.
+- **Open questions:** Keep the Box of Living Metal as a no-damage setup
+  relic, or cut Fagan to two relics? Vial of Stardust or Horn of the
+  Druids? Should base Q stay empty? Should Instant Gratification resolve
+  enemy Wound at all? Is 6 s out and 18 s cooldown right?
+- **Status:** Proposed
+- **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
+  issue #114; "Fagan is a Playmaker whose relics are short-lived tools"
+  (2026-11-29)
+
+## 2026-11-29: Proposed kit: Eliana (I1, issue #114)
+- **Decision (the kit):** Eliana, the Witch, Winger. 220 health, 265 speed
+  (Isaac: 220/260). She weakens the pack so that the crew's hits on it heal
+  her, and passes the overflow on. Her totem is a gift she hands to a
+  teammate, and she can follow it.
+  - **Passive, Catharsis:** 20% of the damage that Weakened enemies within
+    300 px of her take heals her, at most 30 health a second. Healing past
+    her full health is split among allies within 250 px.
+  - **LMB, Hex (auto-attack):** range 320, every 650 ms, no damage (it
+    counts as a hit). +1 Weakened on the target and on enemies within 60
+    px of it. Hex stacks at most 3 Weakened (45% less damage dealt).
+  - **RMB (hold), Weft and Weave:** charge 0.3 to 1.5 s, cooldown 8 s.
+    Radius 160 to 320. Allies gain Anchored and +1 Empowered (+2 at full
+    charge). Enemies gain +1 Vulnerable (+2 at full charge).
+  - **Q, Unmake:** cooldown 12 s, on an enemy within 400 px. It Corrupts
+    every buff on the target into its opposite debuff, then Contaminates
+    all its debuffs onto enemies within 200 px, at **half** the stacks
+    (at least 1).
+  - **LSHIFT, Sanctuary Totem:** cooldown 14 s. Throw a totem up to 400
+    px. An ally who walks over it picks it up and carries it for up to 8 s:
+    +3 Haste, and a pulse that heals the holder and allies within 120 px
+    for 6 every second. Press again to teleport to the totem, wherever it
+    is (up to 1400 px), and reclaim it: a 25 heal within 150 px. Reclaiming
+    resets the cooldown **only if an ally carried it for 1.5 s or more**.
+- **Departs from concept:** (1) Catharsis returns 20% (capped), not all
+  the damage. All of it would make her the strongest healer by far behind
+  any Striker. (2) Hex's own Weakened is capped at 3 stacks, so she can't
+  hold a pack at 75% less damage by herself. (3) Unmake spreads half
+  stacks. At full stacks it is the Inversion and Outbreak cores in one
+  button, which would make those cores pointless on her. (4) The totem
+  heals (the holder's pulse and the reclaim burst), and resets only after
+  a real carry. Without that rule, drop, reclaim, drop is an endless
+  teleport loop. The heals are also how she answers the Warden (below).
+- **Archetype check:** No DMG: none (Hex and the totem only touch).
+  Vulnerable on enemies counts as a DMG trait in the infusion spec. It is
+  a setup for others, as Kade's Expose is, but it is flagged. Healing is
+  Very High but conditional: 10 to 30 a second from the crew's hits, plus
+  6 a second from the totem and a 25 burst. That is around Isaac's level,
+  never above his 5-enemy Ray. Mobility is High: the totem teleport. Up
+  to 1400 px is a lot, but it only goes where an ally took it. CC is Mid:
+  none of her own. Resilience is Mid: Weakened and Anchored.
+- **Answers:** **Warden.** Hand the totem to the Striker beside the
+  Warden: its heal pulse frees a prisoner each second. Or teleport in and
+  reclaim it for a burst. Her other answer: Weakened packs that the crew
+  beats on keep her alive in a **Bruiser** fight.
+- **Combos:** Plague Doctor (`specs/infusion-builds.md`, built for her):
+  Outbreak copies Weakened to the pack. Courier: the totem's Haste with
+  Stasis. Unmake after a Channeler's rally turns the rallied buffs into
+  debuffs (Berserk into Stunned, Empowered into Weakened) and spreads
+  them. Volgore's Hamstring and Suds' What's In This Stuff? add Weakened
+  that Catharsis reads. Weft and Weave's Empowered with Gravon or
+  Mordryn. Anchored keeps an ally's buffs safe from Purge.
+- **Engine work:** Catharsis through `Kit::onCreatureDamaged` (**S**). A
+  carried totem: Gravon's blade, carried on an ally's back, is the
+  precedent (**M**). A blink to a moving point (**S**). Unmake: the
+  existing `corruptBuffs` and `spreadEffect` (**S**). Overall **M**.
+- **Pillars:**
+  - **Crunch:** serves. Who gets the totem, and when to reclaim it.
+  - **Comradery:** serves strongly. The crew's damage is her healing, and
+    her totem is their speed.
+  - **Creative Builds:** serves. She is the Weakened hub; watch the
+    overlap with Outbreak.
+  - **Clarity:** risk. Who is holding the totem must show on the map and
+    the crew frames, and the source of a Catharsis heal must read.
+- **Open questions:** Is 20% Catharsis right? Can an enemy pick up the
+  totem? (No, proposed.) Should Unmake work on an ally (Corrupt would hurt
+  them; no, proposed)? Is a 1400 px teleport too much for a Winger
+  (Playmakers are meant to be the fastest)?
+- **Status:** Proposed
+- **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
+  issue #114
+
+## 2026-11-29: Proposed kit: Stitches (I1, issue #114)
+- **Decision (the kit):** Stan "Stitches" Stanislofsky, the Stowaway,
+  Winger. 230 health, 255 speed. A field medic who takes the pain himself.
+  Wound on him is his fuel: it makes his heals stronger and his feet
+  faster, and it is killing him.
+  - **Passive, Flesh Wound:** +10% healing done per Wound stack on himself
+    (Wound tops out at 10 stacks, so at most +100%).
+  - **LMB, Shrug Off (auto-attack):** he flicks a scalpel at the target
+    enemy. Range 300, every 700 ms, no damage (it counts as a hit). Each
+    hit heals Stitches for 10 and gives him +1 Wound. Shrug Off stops
+    adding Wound at 3 stacks. At 3 stacks his healing (about 14 a second)
+    and the Wound (15 a second) roughly cancel out, so auto-attacking holds
+    him at +30% healing.
+  - **RMB (hold), I'll Patch You Up:** charge 0.3 to 1.5 s, cooldown 8 s.
+    He leaps to the ally nearest the cursor, 200 to 450 px, and heals them
+    for 25 to 60 on landing. They gain Wound for half of that: 1 stack (30
+    over 6 s) at 30 healed or more. At full charge they get a bonus 20 heal
+    that adds no Wound. On himself: no leap, the same heal and Wound.
+  - **Q, Let Me See That:** cooldown 9 s, on an ally within 300 px.
+    Every Wound stack on them moves onto Stitches.
+  - **LSHIFT, Bloody Blur:** cooldown 10 s. +1 Haste per Wound stack on
+    himself (at most 5, so +100%) for 3 s.
+- **Departs from concept:** (1) **Shrug Off becomes his auto-attack.** The
+  concept's LMB is a self-heal. Here each scalpel hit is a Shrug Off, so
+  it still feels like an attack (the core direction named his LMB as one
+  to adapt). The self-Wound cap of 3 keeps a repeating attack from killing
+  him. (2) "A Wound equal to the amount healed" becomes stacks: 1 Wound
+  stack deals 30 over 6 s, so each heal is paid back over time.
+  (3) Concrete leap and heal numbers.
+- **Archetype check:** No DMG: none. Healing is Very High: a single-target
+  burst of 25 to 80 every 8 s, boosted up to +100% by his Wound, plus the
+  Wound he takes off allies (up to 300 damage prevented per Q). Sustained
+  healing on others is about 10 to 20 a second, under Isaac's area heal.
+  Mobility is High: a 450 px leap to an ally every 8 s, plus Bloody Blur.
+  CC: none. Resilience: low; he trades health for power.
+- **Answers:** **Warden.** Shrug Off is a direct heal on every hit, so
+  standing within 160 px of a chained prisoner frees one every 0.7 s. The
+  leap gets him there. The future **Bruiser**: he takes the Wound it
+  stacks on the Defender.
+- **Combos:** Plague Doctor (the spec names him, with Wound). The
+  Inversion core Purifies his banked Wound into Mend (10 Wound becomes 50
+  healing a second). Suds' Frothy Cleanse can clear his Wound: a
+  Defender plus Winger pair. Volgore's Berserk gains Wound, which
+  Stitches can take off him. Cauterize detonates Wound into a blast on
+  enemies. Fagan's Instant Gratification resolves it. Wound on Stitches
+  is a reason for crewmates to heal the healer.
+- **Engine work:** A "take this effect onto me" transfer verb (**S**). A
+  leap to an ally (Isaac's Lifeline pull and `dashPlayer` exist) (**S**).
+  Heal scaling from Wound (**S**). Overall **S**: the smallest of the
+  eight.
+- **Pillars:**
+  - **Crunch:** serves strongly. How much Wound he can carry before he
+    drops is his whole game.
+  - **Comradery:** serves. He takes his crewmates' pain on purpose.
+  - **Creative Builds:** serves. Wound becomes a resource.
+  - **Clarity:** risk. A heal that also puts Wound on an ally can read as
+    "Stitches hurt me". The Wound he gives needs his own colour or
+    sparkle.
+- **Open questions:** Should Let Me See That also take Poison (Venoxarid
+  venom), not just Wound? Is self-Wound capped at 3 on Shrug Off right?
+  Is putting Wound on allies acceptable at all (Comradery), given the
+  heal is always a net gain?
+- **Status:** Proposed
+- **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
+  issue #114
+
+## 2026-11-29: Proposed kit: Lilith (I1, issue #114)
+- **Decision (the kit):** Lilith, Winger. 220 health, 265 speed. A
+  temptress whose blessings ride on sin: allies heal by hurting debuffed
+  enemies, and enemies who are healed are Cursed. Her bond turns an ally's
+  hits into Weakened, and snapping it tears the buffs off a pack.
+  - **Passive, Original Sin:** range 350. An ally who damages a debuffed
+    enemy gains +1 Mend (once a second per ally, at most 2 stacks from
+    Original Sin, so 10 health a second). An enemy who is healed gains
+    Cursed (it blocks buffs), at most once every 2 s per enemy.
+  - **LMB, Serpent's Whisper (auto-attack):** a wave toward the target.
+    Range 260, a 50° cone, every 650 ms. It heals the lowest-health ally in
+    the cone or within 200 px of her for 10, and enemies hit gain +1
+    Vulnerable (Lilith adds at most 2 stacks).
+  - **RMB (hold), Forbidden Fruit:** charge 0.3 to 1.5 s, cooldown 9 s.
+    Radius 140 to 300. Allies gain +2 Mend, and Blessed for 2 s at full
+    charge. Enemies gain Cursed (3 s) and Doomed (4 s).
+  - **Q, The Lovers:** cooldown 14 s, on an ally within 500 px, an 8 s
+    bond. 50% of healing either of them receives echoes to the other.
+    The bonded ally's hits give the enemy +1 Weakened (once a second).
+    Lilith's hits give the ally +1 Empowered (once a second, at most 3).
+    **Reactivate:** every enemy on the line between them (60 px wide) has
+    its buffs Corrupted, and the bond breaks.
+  - **LSHIFT, Veil of Night:** cooldown 10 s. For 2 s she is untargetable,
+    with +80% speed, and leaves a trail that lasts 2.5 s. Allies who enter
+    it gain Stealth for 2 s, and enemies gain +1 Slow. When she
+    reappears, allies within 200 px gain +1 Mend.
+- **Departs from concept:** (1) **No Wound on enemies.** The concept's
+  passive and Forbidden Fruit Wound enemies, and Wound on an enemy is
+  damage, which a Winger may not have. The passive's enemy side becomes
+  Cursed (on a healed enemy, which blocks the rally's buffs), and the
+  Fruit gives enemies Cursed and Doomed instead of Wound. (2) Caps on the
+  passive's Mend: uncapped, three allies could stack 10 Mend each (50 a
+  second), far above Isaac. (3) Serpent's Whisper also heals near her,
+  not only in the cone, because allies are rarely in a cone aimed at
+  enemies. (4) Blessed is 2 s and only at full charge: the base 8 s
+  blocks every debuff, which is far too strong.
+- **Archetype check:** No DMG: none. Vulnerable (at most 2 stacks) is a
+  DMG-tagged setup, flagged as with Eliana. Healing is Very High: about 15
+  a second to one ally from LMB, 10 a second to each ally from the
+  passive while they attack debuffed enemies, a 60 Mend burst and the
+  shared heals. That is close to Isaac, not above his 5-enemy Ray.
+  Mobility is High: Veil covers about 550 px in 2 s. CC is Mid: the
+  trail's Slow and the Corrupt on the snap (Berserk becomes Stunned).
+- **Answers:** **Warden.** Serpent's Whisper is a direct heal, so it frees
+  prisoners. Mend ticks do not, today (see engine work). **Channeler**
+  (backup): Cursed blocks a finished rally's buffs if the heal lands first,
+  and snapping The Lovers through a rallied pack Corrupts its Berserk into
+  Stunned. **Diver** (backup): the trail's Slow catches it, which counts
+  as long as Slow does.
+- **Combos:** Battery (the spec names her): Conduit and The Lovers' shared
+  heals. Original Sin pays off when the crew applies debuffs: Mina's
+  Vulnerable, Nyx's Weakened. Doomed from the Fruit keeps them on, and it
+  pairs with Volgore's Bellow. The Lovers bonded to Mordryn gives Weakened
+  on every cleave and Empowered from her. The Inversion core also
+  Corrupts, so the snap is a mini Inversion.
+- **Engine work:** The bond is close to existing code: Isaac's Blessing
+  already echoes 50% of heals, and `fxTether` and `linkId` exist (**S**).
+  Corrupt along a line (`enemiesInLine` plus `corruptBuffs`) (**S**).
+  Untargetable movement, using Wade's intangible state (**S**). The trail
+  as chained zones (**M**). Overall **M**.
+- **Pillars:**
+  - **Crunch:** serves. When to snap the bond.
+  - **Comradery:** serves. Allies heal by fighting, and the bond rewards
+    both of them.
+  - **Creative Builds:** serves. She reads debuffs and can be Cursed.
+  - **Clarity:** risk. **She plays a little like Isaac** (a cone at
+    enemies that heals allies). Her single lowest-health target and
+    Vulnerable must read as different from his area heal and Slow.
+- **Open questions:** Is dropping Wound on enemies acceptable, or should
+  it come back on the condition that it only follows enemy heals? Should
+  The Lovers work on any ally, or only one within sight? Should Mend
+  ticks free Warden prisoners (an engine rule that affects all Mend
+  kits)?
+- **Status:** Proposed
+- **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
+  issue #114
+
+## 2026-11-29: Proposed kit: MILES (I1, issue #114)
+- **Decision (the kit):** MILES (Multifunctional Intelligent Logistical
+  Entity for Security), the Overmind, Winger. 210 health, 260 speed. A
+  network intelligence that pings enemies to bank Mend, then uploads
+  itself into an ally anywhere on the map to deliver it, doubled.
+  - **Passive, Overclock:** Mend on allies within 300 px of MILES ticks
+    twice as fast (every 0.5 s, for half the time). It heals the same
+    total, sooner.
+  - **LMB, Black Hat (auto-attack):** a data ping at the target enemy.
+    Range 340, every 650 ms, no damage (it counts as a hit). Each hit
+    gives MILES +1 Mend (at most 3 stacks from pings). Every 4th ping on the
+    same enemy Confuses it for 1 s.
+  - **RMB (hold), Exploit:** charge 0.4 s per stack, up to 2.0 s, cooldown
+    9 s. The ally nearest the cursor (within 450 px), or himself, gains +1
+    to +5 Haste and +1 to +5 Mend by charge.
+  - **Q, Man-in-the-Middle:** cooldown 14 s, on an ally within 450 px.
+    It doubles their Mend (at most 8 stacks) and their Haste, and MILES
+    gains Resonance. Passive: with Resonance, his next Radiate moves all
+    his buffs (Empowered, Fortified, Guard...), not only Mend, then uses
+    up the Resonance.
+  - **LSHIFT, XSS / White Hat:** cooldown 18 s. **Global**, on an ally
+    picked by the cursor or by clicking their crew frame. A 0.6 s upload
+    (he can be interrupted), then MILES enters the ally and rides them for
+    up to 4 s (press again to leave early). He is untargetable while
+    inside. On entry he Radiates all his Mend to them. Each second inside,
+    they gain +1 Mend (at most 3 stacks from this) and 1 debuff is
+    cleansed. He comes out beside them.
+- **Departs from concept:** (1) **Possession moves from LMB to LSHIFT**
+  and merges with XSS. A possession on a repeating auto-attack does not
+  work, and XSS ("enters the network and exits near an ally") and White
+  Hat (enter an ally) are the same fantasy, so XSS becomes a global White
+  Hat. (2) **Black Hat on enemies becomes the auto-attack**: pings,
+  with a Confuse every 4th hit. "Overclock applies to Wound on the
+  target" is dropped: speeding up Wound is damage. (3) Leaving no longer
+  Radiates the ally's Mend back to him. Taking the heal away works
+  against Comradery. (4) Caps (8 Mend from Man-in-the-Middle, 3 from
+  pings), and an upload time on the global jump.
+- **Archetype check:** No DMG: none. Healing is Very High, with the
+  biggest single-target burst in the cast: Exploit's 5 Mend doubled to 8
+  is 40 a second for 6 s (80 a second for 3 s with Overclock), 240 total,
+  on 9 s and 14 s cooldowns, using both buttons on one ally. That is above
+  Isaac's burst but below his sustained area heal. Watch it in the sim.
+  **Mobility** is the conflict: a global jump makes him faster across the
+  map than any Playmaker (Very High). The 18 s cooldown, the 0.6 s upload
+  and "only to an ally" are the mitigations; this is flagged as an
+  archetype risk. CC is Mid: a 1 s Confuse every 2.6 s on one target.
+- **Answers:** **Channeler** (backup): the Confuse interrupts a rally.
+  **Warden:** weak today. All his healing is Mend, and **Mend ticks do not
+  free prisoners** (only `healPlayer` heals do). He needs either that rule
+  changed or a direct heal: proposed, Exploit's release heals 5 per stack
+  directly. Divers: he has no answer (Confused does not catch one).
+- **Combos:** Battery and Courier (the spec names him for both): Radiate
+  and doubling. Nyx: her kit has unbuilt "Miles clauses" in Plague Bringer
+  and Nanite Cloud, waiting for someone who can possess. A Playmaker and
+  a Winger can share a crew, so those clauses can be built with him.
+  Exploit's Haste extends Mordryn's Demon. The Stasis core freezes Mend
+  timers, which works against Overclock (a real choice). Fagan's Instant
+  Gratification resolves the banked Mend at once.
+- **Engine work:** The global ally ride: Nyx's Become the Swarm is the
+  precedent, plus picking a target from the crew frames (**M**). A
+  per-area Mend tick rate in `EffectManager` (**S/M**). Radiate, and
+  Radiate everything with Resonance (**S**). Overall **L** (the global
+  jump, the ride and the network UI).
+- **Pillars:**
+  - **Crunch:** serves. Who to upload into, on an 18 s cooldown.
+  - **Comradery:** serves strongly. The cross-map rescue is the Winger
+    "arrive in time" moment from `specs/enemy-roles.md`.
+  - **Creative Builds:** serves. Doubling and Radiate hooks.
+  - **Clarity:** risk. Where MILES is while he is inside an ally must
+    show on the ally and on the crew frames. **Name clash:** "Overclock"
+    is also the Striker signature talent in `specs/infusion-builds.md`;
+    one of them needs renaming (suggested: the talent becomes "Redline").
+- **Open questions:** Is a global jump acceptable for a Winger given the
+  mobility maxima? Should Mend ticks free Warden prisoners? Which keeps
+  the name "Overclock"? Does riding inside an ally overlap Nyx too much
+  (she rides allies and enemies too)?
+- **Status:** Proposed
+- **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
+  issue #114
+
+
 ## 2026-11-29: Fagan is a Playmaker whose relics are short-lived tools
 - **Decision:** The concept (`docs/design/CHARACTER_CONCEPTS.md`) has Fagan
   swap between three relic stances, each in a different archetype, and
