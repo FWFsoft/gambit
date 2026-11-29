@@ -392,8 +392,10 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   if (canAct) {
     updateAbilityInput(player, dtMs, actionDtMs);
   } else {
-    // Interrupted: a swing that has not landed is lost, not spent.
-    cancelSwing(player);
+    // Interrupted (stunned, or combat off): a swing that has not landed is
+    // lost, not spent. The hero's own dash is not an interruption (Kade's
+    // auto-attack leaps in as part of its swing).
+    if (!mods.canAct || !combatEnabled) cancelSwing(player);
     if (player.chargeSlot >= 0) {
       // The charge is lost but the cooldown is not spent.
       player.chargeSlot = -1;

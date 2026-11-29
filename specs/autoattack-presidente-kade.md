@@ -76,23 +76,23 @@ the third, LSHIFT the fourth.
 
 His LMB placed a Refraction Wall mirror, which does not fit an auto-attack.
 
-### Auto-attack: a shot, and the leap (Kalista-style)
-- His auto-attack is its own shot: like an uncharged Focused Blast, plus a
-  short stun (250 ms).
-- With no mirrors up it is the leap, like Kalista's auto in League: blast
-  and leap are the whole auto animation. The mirror slams down at the
-  target's feet (knocking it back a little, spending a charge); after a
-  250 ms wind-up he leaps back off it (160 px) and the shot ricochets off
-  the mirror into the target for a real stun (600 ms).
-- The leap needs a charge, and happens whenever none of his mirrors stands
-  within 180 px of the target (the human's suggestion: no dropping
-  several mirrors in one spot). With a mirror there already, the auto is
-  the plain shot.
-- Like Kalista: a right-click on the ground during the wind-up does not
-  cancel it; it sets which way he leaps. With no click, he leaps straight
-  back from the mirror.
-- RMB on one of his mirrors: the shot goes to the mirror and leaps on to
-  the closest enemy. It does not follow the mirror's angle.
+### Auto-attack: two leaps, every time (Kalista-style)
+Blast and leap are the whole auto animation, the same in every case:
+1. **Leap in and slam a mirror on them.** With no mirror of his within 180
+   px of the target, a new mirror slams down at its feet (spending a
+   charge, knocking it back a little). With one already there, or when he
+   targets one of his mirrors with RMB, he slams that one instead (no
+   charge).
+2. **Leap away and blast the mirror.** The shot ricochets off the mirror
+   into the target and Stuns it (500 ms). Aimed at a mirror, it goes on to
+   the nearest enemy (a shorter stun). It does not follow the glass.
+- Like Kalista: a right-click on the ground during the wind-up (even while
+  leaping in) does not cancel the attack; it sets which way he leaps away.
+  With no click, he leaps straight back from the mirror.
+- With no charge and no mirror near, he still leaps in and away, and the
+  shot goes straight at the target.
+- Timing: in at once (150 ms), slam at 180 ms, away and blast at 300 ms
+  (the release: before it, a new target or a stun cancels the attack).
 
 ### Placing mirrors: attack-move
 - Placing a mirror no longer has a button of its own. Attack-move (A) for

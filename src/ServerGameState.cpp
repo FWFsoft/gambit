@@ -552,6 +552,19 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   abilitySystem->setAttackOrder(player, input.attackTargetId,
                                 input.controlFlags);
 
+  // Mid-dash, a classic move order can still aim a steerable swing (Kade
+  // leaping in: where he leaps away to).
+  if (player.forcedMs > 0.0f && player.swingReleaseMs > 0.0f &&
+      (input.controlFlags & ControlFlags::Modern) == 0 &&
+      (input.moveX != 0 || input.moveY != 0)) {
+    Kit* kit = abilitySystem->kitFor(player);
+    if (kit && kit->swingSteeredByMoves(player)) {
+      abilitySystem->steerOrCancelSwing(
+          player, MovementInput::fromPacketAxis(input.moveX),
+          MovementInput::fromPacketAxis(input.moveY));
+    }
+  }
+
   // No walking while dead, still choosing a character, or mid-dash.
   if (player.isDead() || player.characterId == 0 || player.forcedMs > 0.0f ||
       player.kitAnchored) {

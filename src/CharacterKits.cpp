@@ -1079,10 +1079,11 @@ class KadeKit : public Kit {
   static constexpr float STEP_LAND_PAST = 34.0f;  // lands just through it
 
   // The auto-attack and its leap (Kalista-style).
-  static constexpr float AUTO_STUN_MS = 250.0f;   // the plain shot's mini-stun
-  static constexpr float LEAP_STUN_MS = 600.0f;   // the ricochet's stun
-  static constexpr float MIRROR_SPACING = 180.0f; // no leap near a mirror
-  static constexpr float LEAP_WINDUP_MS = 250.0f; // mirror down, then leap
+  static constexpr float AUTO_STUN_MS = 250.0f;   // a bounce off a mirror
+  static constexpr float LEAP_STUN_MS = 500.0f;   // the ricochet's stun
+  static constexpr float MIRROR_SPACING = 180.0f; // reuse a mirror this near
+  static constexpr float LEAP_SLAM_MS = 180.0f;   // in, and the mirror slams
+  static constexpr float LEAP_RELEASE_MS = 300.0f;  // away, and the blast
   static constexpr float LEAP_DISTANCE = 160.0f;
   static constexpr float LEAP_MS = 220.0f;
   static constexpr float LEAP_DROP_PUSH = 50.0f;  // the mirror's slam
@@ -1290,83 +1291,116 @@ class KadeKit : public Kit {
     });
   }
 
-  // The auto-attack (its own shot, like an uncharged Focused Blast, with a
-  // mini-stun). With a charge ready and none of his mirrors near the
-  // target, it is the Kalista-style leap instead: drop a mirror at its
-  // feet, leap back off it, and ricochet the shot off the mirror into it.
-  // Aimed at one of his mirrors, the shot bounces off it into the nearest
-  // enemy (it does not follow the glass). specs/autoattack-presidente-kade.md.
+  // The auto-attack, the same two leaps every time (Kalista-style), as the
+  // human set out (specs/autoattack-presidente-kade.md):
+  //   1. leap in and slam a mirror down: a new one at the target's feet
+  //      (spending a charge, knocking it back), or, if one of his mirrors
+  //      already stands near the target (or he aimed at a mirror), that one;
+  //   2. leap away (the way the last ground click during the wind-up said,
+  //      else straight back) and blast the mirror: the shot ricochets into
+  //      the target (or, aimed at a mirror, the nearest enemy) and Stuns.
+  // With no charge and no mirror near, he still leaps in and away and the
+  // shot goes straight at the target.
   void autoShot(AbilityContext& ctx) {
     Player& self = ctx.self;
     AbilitySystem& sys = ctx.sys;
-    self.kitTimer[5] = 0.0f;  // this swing's release (attackReleaseMs)
-    if (self.castTargetIsMirror) {
-      if (const AbilitySystem::Zone* zone = sys.findZone(self.castTargetId)) {
-        shotOffMirror(sys, self, Mirror{zone->id, zone->x, zone->y});
-      }
-      return;
-    }
-    Enemy* target = sys.findEnemy(self.castTargetId);
-    if (!target) return;
-    if (canLeap(sys, self, *target)) {
-      leapShot(sys, self, *target);
-      return;
-    }
-    sys.fxBeam(self.x, self.y, target->x, target->y, BLAST_HALF_WIDTH_MIN,
-               260.0f, VfxTheme::Optic);
-    autoHit(sys, self.id, *target, self.x, self.y, AUTO_STUN_MS);
-  }
-
-  // The leap when: a charge is ready, and none of his mirrors stands near
-  // the target already (so it cannot be spammed into one spot).
-  static bool canLeap(AbilitySystem& sys, Player& self, const Enemy& target) {
-    if (self.kitCounter[3] >= Arena::KadeMode::MAX_MIRRORS) return false;
-    for (const Mirror& m : mirrors(sys, self)) {
-      if (dist(m.x, m.y, target.x, target.y) < MIRROR_SPACING) return false;
-    }
-    return true;
-  }
-
-  // The leap: the mirror slams down at the target's feet (it is knocked
-  // back a little), then after the wind-up he leaps off it, away (or the
-  // way the last move click said: Kalista), and the shot ricochets off the
-  // mirror into the target for a real stun.
-  void leapShot(AbilitySystem& sys, Player& self, Enemy& target) {
-    if (self.kitCounter[3] == 0) self.kitTimer[4] = Arena::KadeMode::CHARGE_MS;
-    self.kitCounter[3]++;
-    float tx = target.x, ty = target.y;
-    float bx = self.x - tx, by = self.y - ty;  // from the mirror back to him
-    float bd = std::max(1.0f, std::sqrt(bx * bx + by * by));
-    bx /= bd;
-    by /= bd;
-    Mirror m = placeMirror(sys, self, tx, ty, bx, by);
-    sys.fxBurst(tx, ty, 26.0f, VfxTheme::Optic);
-    sys.fxRing(tx, ty, 46.0f, VfxTheme::Optic);
-    sys.knockbackEnemy(target, self.x, self.y, LEAP_DROP_PUSH);
     self.castVariant = Arena::KadeMode::LeapShot;
-    self.kitTimer[5] = LEAP_WINDUP_MS;
-    const uint32_t selfId = self.id, targetId = target.id;
+    self.kitTimer[5] = LEAP_RELEASE_MS;  // this swing's release
+
+    // What to slam, and where.
+    const uint32_t targetId = self.castTargetIsMirror ? 0 : self.castTargetId;
+    float ax = ctx.aimX, ay = ctx.aimY;  // the anchor: mirror or target
+    uint32_t anchorMirror = 0;
+    if (self.castTargetIsMirror) {
+      anchorMirror = self.castTargetId;
+    } else if (Enemy* target = sys.findEnemy(targetId)) {
+      ax = target->x;
+      ay = target->y;
+      for (const Mirror& m : mirrors(sys, self)) {
+        if (dist(m.x, m.y, target->x, target->y) < MIRROR_SPACING) {
+          anchorMirror = m.id;
+          break;
+        }
+      }
+    }
+    if (const AbilitySystem::Zone* z =
+            anchorMirror ? sys.findZone(anchorMirror) : nullptr) {
+      ax = z->x;
+      ay = z->y;
+    }
+    const bool newMirror = anchorMirror == 0 && targetId != 0 &&
+                           self.kitCounter[3] < Arena::KadeMode::MAX_MIRRORS;
+
+    // 1. Leap in, to arm's length of the slam.
+    float dx = ax - self.x, dy = ay - self.y;
+    float d = std::sqrt(dx * dx + dy * dy);
+    if (d > SLAP_REACH + 1.0f) {
+      sys.fxDashTrail(self.x, self.y, self.x + dx / d * (d - SLAP_REACH),
+                      self.y + dy / d * (d - SLAP_REACH), VfxTheme::Optic);
+      sys.dashPlayer(self, dx / d, dy / d, d - SLAP_REACH, SLAP_DASH_MS, true);
+    }
+    const uint32_t selfId = self.id;
     AbilitySystem* s = &sys;
-    sys.schedule(LEAP_WINDUP_MS, [s, selfId, targetId, m, bx, by]() {
+    sys.schedule(LEAP_SLAM_MS, [s, selfId, targetId, newMirror, ax, ay]() {
       Player* me = s->findPlayer(selfId);
       if (!me || me->isDead()) return;
-      float lx = bx, ly = by;
+      if (newMirror) {
+        float sx = ax, sy = ay;
+        if (Enemy* t = s->findEnemy(targetId)) {
+          sx = t->x;
+          sy = t->y;
+        }
+        if (me->kitCounter[3] == 0) {
+          me->kitTimer[4] = Arena::KadeMode::CHARGE_MS;
+        }
+        me->kitCounter[3]++;
+        float bx = me->x - sx, by = me->y - sy;
+        float bd = std::max(1.0f, std::sqrt(bx * bx + by * by));
+        placeMirror(*s, *me, sx, sy, bx / bd, by / bd);
+        if (Enemy* t = s->findEnemy(targetId)) {
+          s->knockbackEnemy(*t, me->x, me->y, LEAP_DROP_PUSH);
+        }
+      }
+      s->fxBurst(ax, ay, 26.0f, VfxTheme::Optic);
+      s->fxRing(ax, ay, 46.0f, VfxTheme::Optic);
+    });
+    // 2. Leap away and blast the mirror.
+    sys.schedule(LEAP_RELEASE_MS, [s, selfId, targetId, ax, ay]() {
+      Player* me = s->findPlayer(selfId);
+      if (!me || me->isDead()) return;
+      // The mirror standing where he slammed (new or old), if any.
+      std::vector<Mirror> live = mirrors(*s, *me);
+      const Mirror* slammed = nullptr;
+      for (const Mirror& m : live) {
+        if (dist(m.x, m.y, ax, ay) < 60.0f) slammed = &m;
+      }
+      float bx = me->x - ax, by = me->y - ay;
+      float bd = std::max(1.0f, std::sqrt(bx * bx + by * by));
+      float lx = bx / bd, ly = by / bd;
       if (me->swingSteered) {
         lx = me->swingSteerX;
         ly = me->swingSteerY;
       }
       s->fxDashTrail(me->x, me->y, me->x + lx * LEAP_DISTANCE,
                      me->y + ly * LEAP_DISTANCE, VfxTheme::Optic);
-      // The shot leaves as he leaves: to the mirror, off it into the foe.
-      s->fxBeam(me->x, me->y, m.x, m.y, BLAST_HALF_WIDTH_MIN, 260.0f,
-                VfxTheme::Optic);
-      if (Enemy* foe = s->findEnemy(targetId)) {
-        if (foe->state != EnemyState::Dead &&
-            dist(m.x, m.y, foe->x, foe->y) <= BLAST_REACH_MIN) {
-          s->fxBeam(m.x, m.y, foe->x, foe->y, BLAST_HALF_WIDTH_MIN, 260.0f,
-                    VfxTheme::Optic);
-          autoHit(*s, selfId, *foe, m.x, m.y, LEAP_STUN_MS);
+      Enemy* foe = targetId ? s->findEnemy(targetId) : nullptr;
+      if (foe && foe->state == EnemyState::Dead) foe = nullptr;
+      if (slammed) {
+        if (foe && dist(slammed->x, slammed->y, foe->x, foe->y) <=
+                       BLAST_REACH_MIN + foe->radius) {
+          s->fxBeam(me->x, me->y, slammed->x, slammed->y,
+                    BLAST_HALF_WIDTH_MIN, 260.0f, VfxTheme::Optic);
+          s->fxBeam(slammed->x, slammed->y, foe->x, foe->y,
+                    BLAST_HALF_WIDTH_MIN, 260.0f, VfxTheme::Optic);
+          autoHit(*s, selfId, *foe, slammed->x, slammed->y, LEAP_STUN_MS);
+        } else {
+          shotOffMirror(*s, *me, *slammed);  // on to the nearest enemy
         }
+      } else if (foe) {
+        // No mirror to bounce off (no charge): straight at it.
+        s->fxBeam(me->x, me->y, foe->x, foe->y, BLAST_HALF_WIDTH_MIN, 260.0f,
+                  VfxTheme::Optic);
+        autoHit(*s, selfId, *foe, me->x, me->y, LEAP_STUN_MS);
       }
       s->dashPlayer(*me, lx, ly, LEAP_DISTANCE, LEAP_MS, true);
     });
