@@ -126,7 +126,7 @@ F1 spawn a Venoxarid Juggernaut where you are aiming (Shift+F1 a Behemoth), F2 s
 and bank 80 scrap (enough for both ship tiers),
 F5 skip phase, F6 one of every infusion item at every grade, F7 spawn a
 pack near you (Shift+F7 a Channeler and its pack where you aim), F8 god mode, F9 kill everything, F10 spawn the boss, F11
-spawn a swarm of Toxliths where you are aiming.
+spawn a swarm of Toxliths where you are aiming (Shift+F11 a Warden and its prisoners).
 F12 opens the effect lab: training allies plus number keys that
 poison, amplify, spread, detonate, empower, corrupt and purify (see
 `docs/design/EFFECT_VISUALS.md`); Backspace wounds every other crewmate

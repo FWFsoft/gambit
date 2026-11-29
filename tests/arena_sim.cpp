@@ -21,6 +21,9 @@
 //            [--behemoth]   (issue #109: the same for a Behemoth, 900 px
 //                            from the ship; the Defender bot body-blocks
 //                            it; reports ship damage and hold time)
+//            [--warden]     (issue #108: a Warden and three prisoners
+//                            500 px out each round; reports prisoners
+//                            freed, time to expose it and to kill it)
 //            [--diver]      (issue #107: a Diver 900 px out each round,
 //                            the next 6 s after one is caught; reports
 //                            leaps, catches and heroes it downed)
@@ -368,6 +371,10 @@ struct JuggernautTrial {
   float heldSec = 0.0f;     // Behemoth: time a blocker held it
   // Channeler: its rallies.
   int casts = 0, interrupted = 0, completed = 0;
+  // Warden: prisoners freed, and seconds from spawn until exposed (<0 =
+  // never).
+  int freed = 0;
+  float exposedSec = -1.0f;
   // Diver: leaps begun and landed, heroes it put down, damage it dealt.
   int dives = 0, landed = 0, downed = 0;
   float mauled = 0.0f;
@@ -522,6 +529,10 @@ void questionTick(Simulation& sim, RunStats& out) {
       continue;
     }
     t.heldSec = e->heldTotalMs / 1000.0f;
+    t.freed = e->prisonersFreed;
+    if (e->exposedAtMs >= 0.0f && t.exposedSec < 0.0f) {
+      t.exposedSec = now - t.spawnedAt;
+    }
     t.dives = e->divesStarted;
     t.landed = e->divesLanded;
     t.downed = e->victimsDowned;
@@ -625,6 +636,10 @@ void juggernautTick(Simulation& sim, Arena::MatchPhase phase,
     t.shipDamage = (enemies.shipDamageBy(kind) - t.shipDamageAtSpawn) *
                    Arena::Tuning::SHIP_DAMAGE_SCALE;
     if (e) {
+      t.freed = e->prisonersFreed;
+      if (e->exposedAtMs >= 0.0f && t.exposedSec < 0.0f) {
+        t.exposedSec = now - t.spawnedAt;
+      }
       t.dives = e->divesStarted;
       t.landed = e->divesLanded;
       t.downed = e->victimsDowned;
@@ -671,12 +686,18 @@ void juggernautTick(Simulation& sim, Arena::MatchPhase phase,
   static const float LANES[4] = {0.0f, 0.785f, 2.356f, -0.785f};
   float lane = LANES[out.juggernauts.size() % 4];
   bool diver = kind == Arena::EnemyKind::VenoxaridDiver;
+  bool warden = kind == Arena::EnemyKind::VenoxaridWarden;
   if (diver) away = 900.0f;
-  bool laned = behemoth || channeler || diver;
+  if (warden) away = 500.0f;
+  bool laned = behemoth || channeler || diver || warden;
   float x = sim.game().getShipX() + (laned ? std::cos(lane) * away : 0.0f);
   float y = sim.game().getShipY() + (laned ? std::sin(lane) * away : away);
   sim.game().getAbilitySystem()->clampToWorld(x, y);
-  t.id = enemies.spawn(kind, x, y);
+  {
+    EnemySystem::SpawnOptions options;
+    options.prisoners = 3;
+    t.id = enemies.spawn(kind, x, y, options);
+  }
   if (channeler) {
     // Its pack stands between it and the ship.
     for (int i = 0; i < 4; i++) {
@@ -706,18 +727,25 @@ void printJuggernauts(const std::vector<RunStats>& runs,
   bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
   bool channeler = kind == Arena::EnemyKind::VenoxaridChanneler;
   bool diver = kind == Arena::EnemyKind::VenoxaridDiver;
+  bool warden = kind == Arena::EnemyKind::VenoxaridWarden;
   const char* plural = behemoth    ? "Behemoths"
                        : diver     ? "Divers"
+                       : warden    ? "Wardens"
                        : channeler ? "Channelers"
                                    : "Juggernauts";
   float killTime = 0.0f, survivorLowest = 0.0f;
   float shipDamage = 0.0f, held = 0.0f;
   int casts = 0, interrupted = 0, completed = 0;
-  int dives = 0, landed = 0, downed = 0;
-  float mauled = 0.0f;
+  int dives = 0, landed = 0, downed = 0, freed = 0, exposed = 0;
+  float mauled = 0.0f, exposedSec = 0.0f;
   for (const RunStats& r : runs) {
     for (const JuggernautTrial& t : r.juggernauts) {
       spawned++;
+      freed += t.freed;
+      if (t.exposedSec >= 0.0f) {
+        exposed++;
+        exposedSec += t.exposedSec;
+      }
       dives += t.dives;
       landed += t.landed;
       downed += t.downed;
@@ -749,6 +777,12 @@ void printJuggernauts(const std::vector<RunStats>& runs,
                 "and was held %.1f s\n",
                 shipDamage / spawned, Arena::Tuning::SHIP_TIER_MAX_HEALTH[0],
                 held / spawned);
+  }
+  if (warden) {
+    std::printf("  %d prisoners freed (%.1f per Warden); %d of %d exposed",
+                freed, static_cast<float>(freed) / spawned, exposed, spawned);
+    if (exposed) std::printf(", %.1f s after it came", exposedSec / exposed);
+    std::printf("\n");
   }
   if (diver) {
     std::printf("  caught %d of %zu; leaps: %d begun, %d landed; it downed %d "
@@ -1412,6 +1446,9 @@ int main(int argc, char** argv) {
     else if (arg == "--behemoth") {
       opts.juggernaut = true;
       opts.trialKind = Arena::EnemyKind::VenoxaridBehemoth;
+    } else if (arg == "--warden") {
+      opts.juggernaut = true;
+      opts.trialKind = Arena::EnemyKind::VenoxaridWarden;
     } else if (arg == "--diver") {
       opts.juggernaut = true;
       opts.trialKind = Arena::EnemyKind::VenoxaridDiver;

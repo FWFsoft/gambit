@@ -21,6 +21,51 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-29: The Venoxarid Warden and its prisoners: free them (F2, issue #108)
+- **Decision:** Two new kinds, drawn with their baked sheets (no new art
+  spend): the **Warden** (1400 health, slow, a chain-yank swing) and its
+  **withered prisoners** (2 / 3 / 4 by round), which trail it on chains
+  drawn link by link from its hip to their collars. Prisoners are not
+  enemies: nothing targets, hits, selects or counts them, and they are
+  never hurt (not even by the damage over time they carry). While any
+  prisoner is chained the Warden takes **5%** of every hit (grey
+  "glanced" numbers, "CHAINED" over it) and **every debuff put on it moves
+  down a chain onto a prisoner** (a tether shows where). **A hero's heal
+  frees a prisoner**: a heal that lands on anyone (the healer included)
+  within 160 px of a chained prisoner frees the nearest one, one per heal;
+  pickups don't count. A freed prisoner drops 4 scrap and, 35% of the
+  time, an infusion of the territory's genus, then flees for 2.6 s and is
+  gone (a human's answer: "drop something and flee"); its freer scores
+  20. With no prisoners left the Warden is **EXPOSED**: debuffs stick and
+  hits land in full. If the Warden dies first, its prisoners flee with no
+  gift. It is the Winger's question in F6 from round 1, so every
+  archetype now has one. Shift+F11 spawns one where you aim; `ArenaSim
+  --warden` runs trials; a Winger bot walks to the nearest prisoner and
+  heals there.
+- **Pillars:** Comradery serves strongly: the Winger opens it and the
+  crew's damage finishes it. Done when met (ArenaSim, 10 seeds,
+  `--warden`): with the full crew 88% of Wardens were killed, in 16 s,
+  exposed 7 s after they came; with Isaac idle only 19% were killed, in
+  55 s, exposed after 49 s. Crunch serves (free them or chip at 5%).
+  Clarity serves (chains, CHAINED / EXPOSED, glanced numbers, the tether
+  as debuffs move; checked in the client). Creative Builds: any healing
+  infusion lets another archetype answer it.
+- **Why (departures from the spec):** **Buffs do not free prisoners**,
+  only heals: with buffs counting, Suds' auto-attack (+3 Guard on allies
+  in each splash) freed 80% of prisoners with no Winger, so the Warden
+  was no longer the Winger's question. **One prisoner per heal**: they
+  trail 40 px apart, so a heal splash freed all of them at once.
+  **Prisoners are immune to their debuffs' damage**: the moved Wound and
+  Poison killed them, which exposed the Warden without anyone freeing it.
+  Purifying a prisoner (the spec's second answer) is not built: no kit
+  can target one yet. The damage reduction went from the first guess of
+  85% to 95%: at 85% the crew killed most Wardens without exposing them.
+- **Status:** Built, needs review
+- **Where:** `EnemySystem` (prisoners, `freePrisonersNear`),
+  `AbilitySystem` (shield, debuff transfer, heal hook), `EffectManager`,
+  `MatchDirector::onPrisonerFreed`, `ArenaView.cpp` (chains, clips,
+  labels), `CrewPilot.cpp`, `tests/test_warden.cpp`, `ArenaSim --warden`
+
 ## 2026-11-29: The Venoxarid Diver: catch it (F1, issue #107)
 - **Decision:** A new enemy kind, the Venoxarid Diver, drawn with its baked
   sheet (`VenoxaridDiver`, from the assassin model; no new art spend). It

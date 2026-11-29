@@ -525,6 +525,10 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
           pushBanner("A DIVER", "Catch it: any stun, snare, slow, grab or shove kills it",
                      0xFFFF80C8, 3200.0f);
           break;
+        case Announcement::QuestionWarden:
+          pushBanner("A WARDEN", "Heal beside its prisoners to free them",
+                     0xFFA0F0B0, 3200.0f);
+          break;
         case Announcement::QuestionJuggernaut:
           pushBanner("A JUGGERNAUT", "Strikers cut its armour. Stagger it for everyone",
                      0xFF5A6CFF, 3200.0f);

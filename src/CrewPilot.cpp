@@ -45,6 +45,7 @@ bool hostile(const Enemy& enemy) {
       enemy.dive != Enemy::Dive::Latched) {
     return false;
   }
+  if (Arena::isPrisoner(enemy.type)) return false;  // not an enemy (#108)
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
 
@@ -380,6 +381,29 @@ ClientInputPacket CrewPilot::drive(
           dist(me.x, me.y, behemoth->x, behemoth->y) - behemoth->radius;
     }
 
+    // The Winger frees a Warden's prisoners (issue #108): stand beside the
+    // nearest and heal there (Isaac's light heals him too, which frees it),
+    // aiming at the Warden.
+    const Enemy* prisonerNear = nullptr;
+    const Enemy* prisonerWarden = nullptr;
+    if (winger && !idle && useTactics) {
+      float best = 900.0f;
+      for (const auto& [id, e] : enemies) {
+        if (!Arena::isPrisoner(e.type) || e.freed ||
+            e.state == EnemyState::Dead) {
+          continue;
+        }
+        auto w = enemies.find(e.wardenId);
+        if (w == enemies.end() || w->second.state == EnemyState::Dead) continue;
+        const float d = dist(me.x, me.y, e.x, e.y);
+        if (d < best) {
+          best = d;
+          prisonerNear = &e;
+          prisonerWarden = &w->second;
+        }
+      }
+    }
+
     bool mustReturn = phase == Arena::MatchPhase::Round &&
                       (match.timeRemaining < 12.0f + shipDist / 200.0f ||
                        shipDist > match.zoneRadius - 110.0f ||
@@ -409,6 +433,13 @@ ClientInputPacket CrewPilot::drive(
       goalX = downed->x;
       goalY = downed->y;
       hasGoal = !reviving && downedDist > 30.0f;
+    } else if (prisonerNear) {
+      goalX = prisonerNear->x;
+      goalY = prisonerNear->y;
+      hasGoal = dist(me.x, me.y, goalX, goalY) > 50.0f;
+      target = prisonerWarden;
+      targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
+      engaging = true;
     } else if (winger && patient && patient->id != me.id &&
                dist(me.x, me.y, patient->x, patient->y) > 260.0f &&
                missingHealth(*patient) > 22.0f) {
@@ -471,7 +502,8 @@ ClientInputPacket CrewPilot::drive(
       // Attack order on the target: the steering replaces the walk.
       std::vector<Orders::Foe> foes;
       for (const auto& [id, enemy] : enemies) {
-        if (enemy.state == EnemyState::Dead) continue;
+        if (enemy.state == EnemyState::Dead || Arena::isPrisoner(enemy.type))
+          continue;
         foes.push_back({id, enemy.x, enemy.y, enemy.radius});
       }
       // Stay on the enemy being fought while it lives and is in reach, as
