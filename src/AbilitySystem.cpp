@@ -635,6 +635,26 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
                                  float amount, uint32_t flags) {
   if (enemy.state == EnemyState::Dead || amount <= 0.0f) return 0.0f;
 
+  if (Arena::isPrisoner(enemy.type)) return 0.0f;  // never hit (#108)
+
+  // The Diver (issue #107): hits do nothing. Say so ("IMMUNE"), throttled
+  // so damage over time does not flood it; it still notes who swung.
+  if (enemy.type == Arena::EnemyKind::VenoxaridDiver) {
+    enemies->damageEnemy(enemy.id, 0.0f, attackerId);
+    if (!(flags & DamageFlag::Dot)) {
+      GameEventPacket immune;
+      immune.kind = GameEventKind::Damage;
+      immune.sourceId = enemy.id;
+      immune.sourceIsEnemy = true;
+      immune.x = enemy.x;
+      immune.y = enemy.y;
+      immune.value = 0.0f;
+      immune.param = 16;  // immune
+      emit(immune);
+    }
+    return 0.0f;
+  }
+
   Player* attacker = findPlayer(attackerId);
   float damage = amount;
   bool crit = false;
@@ -687,6 +707,13 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
       damage *= Arena::Tuning::JUGGERNAUT_ARMOUR;
       glanced = true;
     }
+  }
+  // A Warden with prisoners on its chains shrugs off most of every hit
+  // (issue #108): the grey "glanced" numbers say so.
+  if (enemy.type == Arena::EnemyKind::VenoxaridWarden &&
+      !enemies->chainedPrisoners(enemy.id).empty()) {
+    damage *= Arena::Tuning::WARDEN_CHAINED_DAMAGE_TAKEN;
+    glanced = true;
   }
   // A winded Behemoth is wide open (issue #109).
   if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth &&
@@ -880,6 +907,12 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
                                 bool allowEcho, bool isEcho) {
   if ((!playerHealingEnabled && healerId != 0) || target.isDead() ||
       amount <= 0.0f) return 0.0f;
+  // A hero's heal splashes onto any Warden's prisoner near the one healed
+  // and frees it (issue #108), even at full health. Pickups don't count.
+  if (healerId != 0 && enemies && findPlayer(healerId)) {
+    enemies->freePrisonersNear(target.x, target.y,
+                               Arena::Tuning::PRISONER_FREE_REACH, healerId);
+  }
   float applied = std::min(target.maxHealth - target.health, amount);
   target.health += applied;
 
@@ -920,6 +953,39 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
   if (enemy.state == EnemyState::Dead || stacks <= 0) return;
   const EffectDefinition& def = EffectRegistry::get(type);
   float duration = durationMs >= 0.0f ? durationMs : def.baseDuration;
+
+  if (Arena::isPrisoner(enemy.type)) return;
+  // A Warden with prisoners passes every debuff down a chain onto one of
+  // them (issue #108): a tether shows where it went.
+  if (enemy.type == Arena::EnemyKind::VenoxaridWarden &&
+      def.category == EffectCategory::Debuff) {
+    std::vector<Enemy*> chained = enemies->chainedPrisoners(enemy.id);
+    if (!chained.empty()) {
+      Enemy& prisoner = *chained[static_cast<size_t>(
+          random01() * static_cast<float>(chained.size())) % chained.size()];
+      effectManager->applyEffect(prisoner.id, type,
+                                 static_cast<uint8_t>(std::min(stacks, 255)),
+                                 duration, sourceId, enemies->getEnemies());
+      GameEventPacket chain;
+      chain.kind = GameEventKind::Tether;
+      chain.x = enemy.x;
+      chain.y = enemy.y;
+      chain.x2 = prisoner.x;
+      chain.y2 = prisoner.y;
+      chain.value2 = 300.0f;
+      chain.param2 = static_cast<uint8_t>(VfxTheme::Poison);
+      emit(chain);
+      return;
+    }
+  }
+
+  // The Diver (issue #107) takes only what catches it: a stun, snare,
+  // slow or grab (EnemySystem kills it next tick). Nothing else sticks.
+  if (enemy.type == Arena::EnemyKind::VenoxaridDiver &&
+      type != EffectType::Stunned && type != EffectType::Snared &&
+      type != EffectType::Slow && type != EffectType::Grappled) {
+    return;
+  }
 
   // The boss cannot be turned on its own brood and shrugs off most control.
   if (enemy.type == Arena::EnemyKind::Boss) {
@@ -1249,6 +1315,7 @@ void AbilitySystem::tauntEnemy(uint32_t playerId, Enemy& enemy,
                                float durationMs) {
   assert(durationMs > 0.0f);
   if (!enemies || enemy.state == EnemyState::Dead) return;
+  if (Arena::isPrisoner(enemy.type)) return;  // chained, it fights no one
   enemies->taunt(enemy.id, playerId, durationMs);
 }
 
@@ -1282,6 +1349,7 @@ std::vector<uint32_t> AbilitySystem::enemyIdsNear(float x, float y,
   std::vector<uint32_t> ids;
   for (const auto& [id, enemy] : enemies->getEnemies()) {
     if (enemy.state == EnemyState::Dead) continue;
+    if (Arena::isPrisoner(enemy.type)) continue;  // not an enemy (#108)
     float reach = radius + enemy.radius;
     float dx = enemy.x - x;
     float dy = enemy.y - y;

@@ -41,6 +41,7 @@ class EnemySystem {
     bool campGuard = false;
     float healthScale = 1.0f;
     float damageScale = 1.0f;
+    int prisoners = 3;  // a Warden: how many it drags (issue #108)
   };
 
   // Spawn one enemy on demand. Returns its id.
@@ -111,6 +112,22 @@ class EnemySystem {
     return pendingDeaths;
   }
 
+  // A Warden's prisoners (issue #108). A hero's heal landing at (x, y)
+  // frees the nearest chained prisoner within reach.
+  struct PrisonerFreed {
+    uint32_t prisonerId, wardenId, freerId;
+    float x, y;
+  };
+  int freePrisonersNear(float x, float y, float reach, uint32_t freerId);
+  // Freed since the last call: the director drops their gifts.
+  std::vector<PrisonerFreed> takeFreed() {
+    std::vector<PrisonerFreed> out;
+    out.swap(pendingFreed);
+    return out;
+  }
+  // A Warden's chained prisoners (living, not freed).
+  std::vector<Enemy*> chainedPrisoners(uint32_t wardenId);
+
   // Record an enemy death (for DoT and other non-combat deaths)
   void recordDeath(uint32_t enemyId, uint32_t killerId) {
     pendingDeaths.push_back({enemyId, killerId});
@@ -139,6 +156,7 @@ class EnemySystem {
   std::unordered_map<uint32_t, Enemy> enemies;  // enemyId -> Enemy
   uint32_t nextEnemyId;
   std::vector<EnemyDeath> pendingDeaths;
+  std::vector<PrisonerFreed> pendingFreed;
   float accumulatedTime;  // Milliseconds since server start
 
   AbilitySystem* combat = nullptr;
@@ -188,6 +206,16 @@ class EnemySystem {
   std::vector<Enemy*> channelerPack(const Enemy& channeler);
   void interruptChannel(Enemy& enemy);
   void finishRally(Enemy& enemy, EffectManager* effectManager);
+  // The Diver (issue #107): stalk, mark, leap, maul; caught by control.
+  void updateDiver(Enemy& enemy, std::unordered_map<uint32_t, Player>& players,
+                   EffectManager* effectManager, float deltaTime);
+  // The control that has caught it, and who did it; 0 if none.
+  bool diverCaughtBy(const Enemy& enemy, EffectManager* effectManager,
+                     uint32_t& catcher) const;
+  // A prisoner trails its Warden, or flees once free (issue #108).
+  void updatePrisoner(Enemy& enemy, float deltaTime);
+  const Player* pickDiveVictim(const Enemy& enemy,
+                               const std::unordered_map<uint32_t, Player>& players) const;
   float lastChannelStartMs = -1e9f;
   void beginAttack(Enemy& enemy, const Target& target);
   void resolveAttack(Enemy& enemy,

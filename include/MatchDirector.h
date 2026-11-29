@@ -134,6 +134,9 @@ class MatchDirector {
   // Enemy questions in raids and stray packs (F6, #119). ArenaSim's
   // single-kind trials turn them off so they measure one kind alone.
   void setQuestionsEnabled(bool on) { questionsEnabled = on; }
+  // A Warden's prisoner broke free at (x, y) (issue #108): it drops scrap
+  // and maybe an infusion, and whoever freed it scores.
+  void onPrisonerFreed(float x, float y, uint32_t freerId);
 
  private:
   std::unordered_map<uint32_t, Player>& players;

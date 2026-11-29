@@ -41,6 +41,95 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/sprite_forge/actors/_civilian.py`, `EnemySystem.cpp`,
   `ServerGameState.cpp`, `ArenaView.cpp`. [In-game frames](../prototype/civilian_props.png).
 
+## 2026-11-29: The Venoxarid Warden and its prisoners: free them (F2, issue #108)
+- **Decision:** Two new kinds, drawn with their baked sheets (no new art
+  spend): the **Warden** (1400 health, slow, a chain-yank swing) and its
+  **withered prisoners** (2 / 3 / 4 by round), which trail it on chains
+  drawn link by link from its hip to their collars. Prisoners are not
+  enemies: nothing targets, hits, selects or counts them, and they are
+  never hurt (not even by the damage over time they carry). While any
+  prisoner is chained the Warden takes **5%** of every hit (grey
+  "glanced" numbers, "CHAINED" over it) and **every debuff put on it moves
+  down a chain onto a prisoner** (a tether shows where). **A hero's heal
+  frees a prisoner**: a heal that lands on anyone (the healer included)
+  within 160 px of a chained prisoner frees the nearest one, one per heal;
+  pickups don't count. A freed prisoner drops 4 scrap and, 35% of the
+  time, an infusion of the territory's genus, then flees for 2.6 s and is
+  gone (a human's answer: "drop something and flee"); its freer scores
+  20. With no prisoners left the Warden is **EXPOSED**: debuffs stick and
+  hits land in full. If the Warden dies first, its prisoners flee with no
+  gift. It is the Winger's question in F6 from round 1, so every
+  archetype now has one. Shift+F11 spawns one where you aim; `ArenaSim
+  --warden` runs trials; a Winger bot walks to the nearest prisoner and
+  heals there.
+- **Pillars:** Comradery serves strongly: the Winger opens it and the
+  crew's damage finishes it. Done when met (ArenaSim, 10 seeds,
+  `--warden`): with the full crew 88% of Wardens were killed, in 16 s,
+  exposed 7 s after they came; with Isaac idle only 19% were killed, in
+  55 s, exposed after 49 s. Crunch serves (free them or chip at 5%).
+  Clarity serves (chains, CHAINED / EXPOSED, glanced numbers, the tether
+  as debuffs move; checked in the client). Creative Builds: any healing
+  infusion lets another archetype answer it.
+- **Why (departures from the spec):** **Buffs do not free prisoners**,
+  only heals: with buffs counting, Suds' auto-attack (+3 Guard on allies
+  in each splash) freed 80% of prisoners with no Winger, so the Warden
+  was no longer the Winger's question. **One prisoner per heal**: they
+  trail 40 px apart, so a heal splash freed all of them at once.
+  **Prisoners are immune to their debuffs' damage**: the moved Wound and
+  Poison killed them, which exposed the Warden without anyone freeing it.
+  Purifying a prisoner (the spec's second answer) is not built: no kit
+  can target one yet. The damage reduction went from the first guess of
+  85% to 95%: at 85% the crew killed most Wardens without exposing them.
+- **Status:** Built, needs review
+- **Where:** `EnemySystem` (prisoners, `freePrisonersNear`),
+  `AbilitySystem` (shield, debuff transfer, heal hook), `EffectManager`,
+  `MatchDirector::onPrisonerFreed`, `ArenaView.cpp` (chains, clips,
+  labels), `CrewPilot.cpp`, `tests/test_warden.cpp`, `ArenaSim --warden`
+
+## 2026-11-29: The Venoxarid Diver: catch it (F1, issue #107)
+- **Decision:** A new enemy kind, the Venoxarid Diver, drawn with its baked
+  sheet (`VenoxaridDiver`, from the assassin model; no new art spend). It
+  **stalks** 780 px beyond the crew (past a hero's 640 px sight), circling
+  slowly. Every 7 s (5 s for the first) it picks the hero within 1150 px
+  who is most alone (distance to the nearest crewmate, up to 800 px) or
+  most hurt, **marks** them for 1 s (a red ring closing on their feet and
+  "! DIVER !" over them, drawn even when the Diver is in the fog), then
+  **leaps** (0.45 s, homing) and **mauls**: 20 on landing, then 22 every
+  second on their back until it is caught or they go down; then it slinks
+  off to stalk again. **Hits and effects do nothing** ("IMMUNE" in grey;
+  nothing but a catching effect even applies). **Any control catches it**,
+  killing it on the spot ("CAUGHT!", credited to whoever did it): stun,
+  snare, grab, knock-up, a real shove or pull (a hit's nudge does not, as
+  for the Channeler), and **Slow** (a human's answer, "for now": easy to
+  reverse in `EnemySystem::diverCaughtBy` and `AbilitySystem::applyToEnemy`).
+  It joins F6's questions from round 2 (the Playmaker's, with raids and
+  strays). Shift+F2 spawns one where you aim; `ArenaSim --diver` runs
+  trials. Bots: a Playmaker goes for a Diver on a crewmate from 900 px,
+  a Defender or Winger from 450 px, Strikers leave it; nobody swings at a
+  stalking Diver.
+- **Pillars:** Comradery serves strongly: it punishes wandering off alone
+  and is answered by a teammate, mostly the Playmaker. Done when met
+  (ArenaSim, 10 seeds, `--diver`): with the full crew, Divers downed 0.2
+  heroes a match and dealt 954 damage; with Zephyr idle, 2.9 heroes and
+  2116. With the role-aware CPUs merged since (#140, much better healing)
+  the gap in downs shrinks (0 vs 0.2 a match) but the damage gap holds
+  (640 vs 1478); with all four questions the crew won 10/10 (F6 had been
+  7/10 with the old bots). Crunch serves (a 1 s warning to group up or get control ready).
+  Clarity serves (mark, warning, IMMUNE, CAUGHT, all checked in the
+  client). Creative Builds: any control from any kit or infusion answers
+  it; with Slow counting, many builds do, which **weakens** it as a
+  Playmaker question (the human's trade-off, noted to revisit).
+- **Why:** Spec departures: it marks the most alone **or** most hurt as
+  the spec says, but by one score; it shreds on a 1 s tick with a landing
+  hit; it has 200 health only for display. In full matches (F6) it came
+  2.7 times a match, was always caught, and downed 0.1 heroes a match:
+  with a full crew it is a scare more than a threat, which is right for a
+  question the crew can answer. Its stalk does not path around terrain.
+- **Status:** Built, needs review
+- **Where:** `EnemySystem::updateDiver`, `AbilitySystem` (immune hits,
+  effect filter), `ArenaView.cpp` (clips, mark, CAUGHT), `CrewPilot.cpp`,
+  `tests/test_diver.cpp`, `ArenaSim --diver`
+
 ## 2026-11-29: Every Defender has a taunt
 - **Decision:** A human asked that every Defender have a taunt. Each
   Defender's taunt goes on an existing ability that already fits it, not a

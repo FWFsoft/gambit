@@ -97,6 +97,18 @@ constexpr uint8_t Interrupted = 0x04;
 constexpr uint8_t Rallying = 0x08;
 // Going for the ship (a raider), not a hero (#118: the target plate says so).
 constexpr uint8_t OnShip = 0x10;
+// A Diver (issue #107) reuses the Channeler's bits (it never channels):
+// mid-leap, latched on its victim (mauling), or caught (killed by control).
+// While it marks a victim it is in Attack with the windup byte filling and
+// targetId = the victim.
+constexpr uint8_t DiverLeaping = 0x02;
+constexpr uint8_t DiverLatched = 0x04;
+constexpr uint8_t DiverCaught = 0x08;
+// A Warden (issue #108) reuses them too: its prisoners are all free
+// (exposed). A prisoner: freed (fleeing); while chained, its targetId is
+// its Warden's id (for the chain drawn between them).
+constexpr uint8_t WardenExposed = 0x02;
+constexpr uint8_t PrisonerFreed = 0x02;
 // Taunted: held on its holder whatever the threat (#106 taunts).
 constexpr uint8_t Taunted = 0x20;
 constexpr uint8_t DroppedCivilianProps = 0x40;
@@ -489,7 +501,9 @@ enum class Announcement : uint8_t {
   // An enemy question arrives (F6, #119): what it is and who answers it.
   QuestionBehemoth = 17,
   QuestionChanneler = 18,
-  QuestionJuggernaut = 19
+  QuestionJuggernaut = 19,
+  QuestionDiver = 20,
+  QuestionWarden = 21
 };
 
 struct GameEventPacket {
@@ -647,7 +661,9 @@ enum class DebugCommandKind : uint8_t {
   RoofTurrets = 8,  // stand up both roof turrets and knock 60% off the hull
   SpawnJuggernaut = 9,  // a Juggernaut where the player is aiming
   SpawnBehemoth = 10,   // a Behemoth where the player is aiming
-  SpawnChanneler = 11   // a Channeler and its pack where the player aims
+  SpawnChanneler = 11,  // a Channeler and its pack where the player aims
+  SpawnDiver = 12,      // a Diver where the player aims (issue #107)
+  SpawnWarden = 13      // a Warden and its prisoners (issue #108)
 };
 
 // Effect lab: drive each effect verb by hand to judge how it looks.

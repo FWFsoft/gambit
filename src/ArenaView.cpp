@@ -3031,6 +3031,42 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool interrupted =
       channeler && (view.state.flags2 & EnemyFlags2::Interrupted) != 0;
   bool rallying = channeler && (view.state.flags2 & EnemyFlags2::Rallying) != 0;
+  // The Warden and its prisoners (issue #108).
+  bool prisoner = kind == Arena::EnemyKind::VenoxaridPrisoner;
+  bool prisonerFreed =
+      prisoner && (view.state.flags2 & EnemyFlags2::PrisonerFreed) != 0;
+  bool wardenExposed = kind == Arena::EnemyKind::VenoxaridWarden && !view.dying &&
+                       (view.state.flags2 & EnemyFlags2::WardenExposed) != 0;
+  if (prisoner && !prisonerFreed && view.state.targetId != 0) {
+    // The chain: from the Warden's hip to the prisoner's collar, in links.
+    auto warden = arena->enemies().find(view.state.targetId);
+    if (warden != arena->enemies().end() && !warden->second.dying) {
+      ImVec2 a = toScreen(warden->second.x, warden->second.y);
+      a.y -= 62.0f * camera->zoom;
+      ImVec2 b(feet.x, feet.y - 30.0f * camera->zoom);
+      float dx = b.x - a.x, dy = b.y - a.y;
+      float len = std::sqrt(dx * dx + dy * dy);
+      int links = std::max(3, static_cast<int>(len / (9.0f * camera->zoom)));
+      for (int i = 0; i <= links; i++) {
+        float t = static_cast<float>(i) / links;
+        // A little slack: the chain sags in the middle.
+        float sag = 14.0f * camera->zoom * 4.0f * t * (1.0f - t);
+        ImVec2 c(a.x + dx * t, a.y + dy * t + sag);
+        dl->AddCircle(c, 3.2f * camera->zoom, IM_COL32(18, 16, 20, 255), 8, 2.6f);
+        dl->AddCircle(c, 3.2f * camera->zoom, IM_COL32(150, 150, 160, 255), 8, 1.2f);
+      }
+    }
+  }
+  // The Diver (issue #107): marking its victim (crouched), leaping,
+  // mauling on their back, or caught.
+  bool diver = kind == Arena::EnemyKind::VenoxaridDiver;
+  bool diverCaught = diver && (view.state.flags2 & EnemyFlags2::DiverCaught) != 0;
+  bool diverLatched =
+      diver && !view.dying && (view.state.flags2 & EnemyFlags2::DiverLatched) != 0;
+  bool diverLeaping =
+      diver && !view.dying && (view.state.flags2 & EnemyFlags2::DiverLeaping) != 0;
+  bool diverMarking = diver && !view.dying && !diverLatched &&
+                      view.state.state == static_cast<uint8_t>(EnemyState::Attack);
   const ActorSheet* actor =
       actorFor(breached ? "VenoxaridJuggernautBreached"
                         : Arena::enemyActorName(kind, elite));
@@ -3251,7 +3287,47 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     const ActorAnim* clip = nullptr;
     float elapsed = view.animTime;
     int forced = -1;
-    if (view.dying) {
+    if (diverCaught || diverLatched || diverLeaping || diverMarking) {
+      // One-shots from their start: the leap and the caught burst; the
+      // crouch follows the mark's windup; the maul loops.
+      const char* phase = diverCaught    ? "caught"
+                          : diverLatched ? "maul"
+                          : diverLeaping ? "leap"
+                                         : "mark";
+      if (anim.clip != phase) {
+        anim.clip = phase;
+        anim.startSeconds = timeSeconds;
+      }
+      elapsed = timeSeconds - anim.startSeconds;
+      if (diverCaught) {
+        clip = actor->find("caught");
+      } else if (diverLatched) {
+        clip = actor->find("maul");
+      } else {
+        clip = actor->find("attack");
+        if (clip) {
+          // Crouch through the first 55% while marking, then the leap
+          // (55-75%) over the leap's 0.45 s, landing at the end.
+          float frames = static_cast<float>(clip->frames);
+          float p = diverLeaping
+                        ? 0.55f + 0.45f * std::min(1.0f, elapsed /
+                                         (Arena::Tuning::DIVER_LEAP_MS / 1000.0f))
+                        : 0.55f * (view.state.windup / 255.0f);
+          forced = std::min(clip->frames - 1, static_cast<int>(p * frames));
+        }
+      }
+    } else if (prisonerFreed) {
+      // Free: the chains fall (one-shot), then it runs for it.
+      if (anim.clip != "freed") {
+        anim.clip = "freed";
+        anim.startSeconds = timeSeconds;
+      }
+      elapsed = timeSeconds - anim.startSeconds;
+      clip = actor->find("freed");
+      if (clip && elapsed * clip->fps >= clip->frames) {
+        clip = actor->find("flee");
+      }
+    } else if (view.dying) {
       clip = actor->find("death");
       elapsed = view.deathMs / 1000.0f;
     } else if (view.attackMs > 0.0f || view.strikeMs > 0.0f) {
@@ -3286,6 +3362,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       }
       clip = actor->find(name);
       elapsed = timeSeconds - anim.startSeconds;
+    } else if (wardenExposed && speed <= 8.0f) {
+      clip = actor->find("exposed");
     } else if (behemoth && !stunned && speed <= 8.0f &&
                view.state.state == static_cast<uint8_t>(EnemyState::Chase)) {
       clip = actor->find("blocked");
@@ -3981,6 +4059,50 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
          15.0f, "POND");
   }
 
+  // The Diver (issue #107), wherever it is (it stalks in the fog): a red
+  // mark on the hero it is about to leap on, and "CAUGHT!" when control
+  // kills it.
+  for (const auto& [id, view] : arena->enemies()) {
+    if (view.state.type != static_cast<uint8_t>(Arena::EnemyKind::VenoxaridDiver)) {
+      continue;
+    }
+    if ((view.state.flags2 & EnemyFlags2::DiverCaught) != 0 && view.dying) {
+      float u = std::min(1.0f, view.deathMs / Arena::Tuning::DIVER_CAUGHT_MS);
+      ImVec2 at = toZoomedScreen(view.x, view.y);
+      text(dl, ImVec2(at.x, at.y - 70.0f - 18.0f * u),
+           withAlpha(IM_COL32(255, 255, 255, 255), 1.0f - u * u), 20.0f,
+           "CAUGHT!");
+      continue;
+    }
+    if (view.dying || view.state.targetId == 0) continue;
+    bool marking = view.state.state == static_cast<uint8_t>(EnemyState::Attack) &&
+                   (view.state.flags2 & EnemyFlags2::DiverLatched) == 0;
+    bool leaping = (view.state.flags2 & EnemyFlags2::DiverLeaping) != 0;
+    if (!marking && !leaping) continue;
+    auto victim = arena->players().find(view.state.targetId);
+    if (victim == arena->players().end()) continue;
+    float vx = victim->second.x, vy = victim->second.y;
+    if (view.state.targetId == me) {
+      vx = local.x;
+      vy = local.y;
+    }
+    ImVec2 feet = toZoomedScreen(vx, vy);
+    float p = marking ? view.state.windup / 255.0f : 1.0f;
+    float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 18.0f);
+    // A ring that closes on them as the leap nears, and a warning over them.
+    float r = (70.0f - 36.0f * p) * camera->zoom;
+    dl->AddCircleFilled(feet, r, IM_COL32(255, 40, 40, static_cast<int>(40 + 60 * p)), 32);
+    dl->AddCircle(feet, r, IM_COL32(255, 60, 50, static_cast<int>(170 + 85 * pulse)),
+                  32, 3.0f);
+    // Above their name and effect badges (as the hero overlay places them).
+    const CharacterDefinition* heroDef =
+        CharacterRegistry::instance().getCharacter(victim->second.state.characterId);
+    const ActorSheet* heroActor = heroDef ? actorFor(heroDef->name) : nullptr;
+    float height = (heroActor ? heroActor->pivotY * 0.82f : 60.0f) * camera->zoom;
+    text(dl, ImVec2(feet.x, feet.y - height - 12.0f - 46.0f),
+         IM_COL32(255, 70, 60, 255), 17.0f, "! DIVER !");
+  }
+
   // Enemies: health bar once hurt (always for elites and the boss)
   for (const auto& [id, view] : arena->enemies()) {
     if (view.dying) continue;
@@ -4006,9 +4128,23 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                    (elite && !ownEliteArt ? 1.22f : 1.0f) * camera->zoom;
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
+    // A prisoner shows only the debuffs moved onto it (pips below).
+    bool isPrisoner = Arena::isPrisoner(kind);
     bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut ||
                       kind == Arena::EnemyKind::VenoxaridBehemoth ||
-                      kind == Arena::EnemyKind::VenoxaridChanneler;
+                      kind == Arena::EnemyKind::VenoxaridChanneler ||
+                      kind == Arena::EnemyKind::VenoxaridWarden;
+    if (isPrisoner) {
+      hurt = false;
+    }
+    // The Warden: "CHAINED" while its prisoners shield it, "EXPOSED" once
+    // they are all free (issue #108).
+    if (kind == Arena::EnemyKind::VenoxaridWarden) {
+      bool exposed = (view.state.flags2 & EnemyFlags2::WardenExposed) != 0;
+      text(dl, ImVec2(feet.x, top - 26.0f),
+           exposed ? IM_COL32(255, 150, 70, 255) : IM_COL32(175, 175, 190, 255),
+           exposed ? 14.0f : 11.0f, exposed ? "EXPOSED" : "CHAINED");
+    }
     if (hurt || elite || juggernaut) {
       float width = std::max(26.0f, def.radius * 2.2f);
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,

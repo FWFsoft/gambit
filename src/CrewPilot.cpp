@@ -39,6 +39,13 @@ float preferredRange(uint32_t characterId) {
 }
 
 bool hostile(const Enemy& enemy) {
+  // A Diver can't be hurt; it is only worth going for once it lands on
+  // someone (issue #107), and then only to catch it.
+  if (enemy.type == Arena::EnemyKind::VenoxaridDiver &&
+      enemy.dive != Enemy::Dive::Latched) {
+    return false;
+  }
+  if (Arena::isPrisoner(enemy.type)) return false;  // not an enemy (#108)
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
 
@@ -288,6 +295,13 @@ ClientInputPacket CrewPilot::drive(
               (enemy.channeling || enemy.plantMs >= 0.0f))
             score += 1250.0f;
           if (raid) score += 2400.0f;
+          // A Diver mauling a crewmate is caught by control: the Playmaker
+          // goes for it from far, a Defender or Winger from near, a
+          // Striker (no control) leaves it.
+          if (enemy.type == Arena::EnemyKind::VenoxaridDiver) {
+            if (striker || (!playmaker && distance > 450.0f)) continue;
+            score += playmaker ? 1500.0f : 900.0f;
+          }
 
           const auto victim = players.find(enemy.targetPlayerId);
           if ((playmaker || defender) && victim != players.end() &&
@@ -338,6 +352,7 @@ ClientInputPacket CrewPilot::drive(
         target && (target->id == match.bossId || shipEmergency ||
                    (useTactics && target->id == focusId &&
                     (target->targetShip || target->channeling ||
+                     target->type == Arena::EnemyKind::VenoxaridDiver ||
                      (striker &&
                       target->type == Arena::EnemyKind::VenoxaridJuggernaut))));
 
@@ -364,6 +379,29 @@ ClientInputPacket CrewPilot::drive(
       target = behemoth;
       targetDist =
           dist(me.x, me.y, behemoth->x, behemoth->y) - behemoth->radius;
+    }
+
+    // The Winger frees a Warden's prisoners (issue #108): stand beside the
+    // nearest and heal there (Isaac's light heals him too, which frees it),
+    // aiming at the Warden.
+    const Enemy* prisonerNear = nullptr;
+    const Enemy* prisonerWarden = nullptr;
+    if (winger && !idle && useTactics) {
+      float best = 900.0f;
+      for (const auto& [id, e] : enemies) {
+        if (!Arena::isPrisoner(e.type) || e.freed ||
+            e.state == EnemyState::Dead) {
+          continue;
+        }
+        auto w = enemies.find(e.wardenId);
+        if (w == enemies.end() || w->second.state == EnemyState::Dead) continue;
+        const float d = dist(me.x, me.y, e.x, e.y);
+        if (d < best) {
+          best = d;
+          prisonerNear = &e;
+          prisonerWarden = &w->second;
+        }
+      }
     }
 
     bool mustReturn = phase == Arena::MatchPhase::Round &&
@@ -395,6 +433,13 @@ ClientInputPacket CrewPilot::drive(
       goalX = downed->x;
       goalY = downed->y;
       hasGoal = !reviving && downedDist > 30.0f;
+    } else if (prisonerNear) {
+      goalX = prisonerNear->x;
+      goalY = prisonerNear->y;
+      hasGoal = dist(me.x, me.y, goalX, goalY) > 50.0f;
+      target = prisonerWarden;
+      targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
+      engaging = true;
     } else if (winger && patient && patient->id != me.id &&
                dist(me.x, me.y, patient->x, patient->y) > 260.0f &&
                missingHealth(*patient) > 22.0f) {
@@ -457,7 +502,8 @@ ClientInputPacket CrewPilot::drive(
       // Attack order on the target: the steering replaces the walk.
       std::vector<Orders::Foe> foes;
       for (const auto& [id, enemy] : enemies) {
-        if (enemy.state == EnemyState::Dead) continue;
+        if (enemy.state == EnemyState::Dead || Arena::isPrisoner(enemy.type))
+          continue;
         foes.push_back({id, enemy.x, enemy.y, enemy.radius});
       }
       // Stay on the enemy being fought while it lives and is in reach, as

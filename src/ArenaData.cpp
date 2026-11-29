@@ -96,6 +96,17 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
     // (Tuning::CHANNELER_*); the rally is what it is for.
     {"Venoxarid Channeler", Genus::Venoxarid, EnemyTier::Caster, 480, 120, 16,
      8, 300, 700, 2600, 80, 1.0f},
+    // The Diver: a lean runner that is never hurt, only caught
+    // (Tuning::DIVER_*). Health is for the bar; damage does nothing.
+    {"Venoxarid Diver", Genus::Venoxarid, EnemyTier::Caster, 200, 210, 15,
+     22, 60, 1000, 1000, 120, 1.0f},
+    // The Warden: a jailer one and a half heroes big, slow under its load,
+    // a chain-yank swing (Tuning::WARDEN_*).
+    {"Venoxarid Warden", Genus::Venoxarid, EnemyTier::Brute, 1400, 85, 34, 26,
+     95, 900, 2600, 160, 1.0f},
+    // A withered prisoner: dragged on a chain; never fights.
+    {"Withered prisoner", Genus::Venoxarid, EnemyTier::Swarmer, 60, 170, 13, 0,
+     0, 1000, 1000, 0, 1.0f},
 };
 
 const EnemyKindDef& enemyDef(EnemyKind kind) {
@@ -150,6 +161,12 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
       return "VenoxaridBehemoth";
     case EnemyKind::VenoxaridChanneler:
       return "VenoxaridChanneler";
+    case EnemyKind::VenoxaridDiver:
+      return "VenoxaridDiver";
+    case EnemyKind::VenoxaridWarden:
+      return "VenoxaridWarden";
+    case EnemyKind::VenoxaridPrisoner:
+      return "VenoxaridPrisoner";
     default:
       return enemyDef(kind).name;
   }
