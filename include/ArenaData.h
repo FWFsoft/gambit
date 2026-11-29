@@ -93,7 +93,12 @@ enum class EnemyKind : uint8_t {
   // The Playmaker's question (issue #110): plants behind its pack and
   // channels a rally that heals and enrages it, unless it is interrupted.
   VenoxaridChanneler = 18,
-  Count = 19
+  // The Playmaker's clutch question (issue #107): stalks out of sight,
+  // leaps on the most isolated hero and mauls them. Damage and effects do
+  // nothing; any control (stun, snare, slow, grab, knock-up, a real shove
+  // or pull) catches it and kills it on the spot.
+  VenoxaridDiver = 19,
+  Count = 20
 };
 
 struct EnemyKindDef {
@@ -203,6 +208,7 @@ constexpr QuestionDef QUESTIONS[] = {
     {EnemyKind::VenoxaridBehemoth, Archetype::Defender, false, 2},
     {EnemyKind::VenoxaridChanneler, Archetype::Playmaker, true, 1},
     {EnemyKind::VenoxaridJuggernaut, Archetype::Striker, true, 1},
+    {EnemyKind::VenoxaridDiver, Archetype::Playmaker, true, 2},
 };
 constexpr int QUESTION_COUNT = sizeof(QUESTIONS) / sizeof(QUESTIONS[0]);
 // The table entry for a kind, or null if it is not a question.
@@ -760,6 +766,23 @@ constexpr int CHANNELER_RALLY_HASTE = 1;
 constexpr float CHANNELER_INTERRUPTED_MS = 900.0f;  // the stagger it shows
 // A shove shorter than this is a hit's nudge, not displacement.
 constexpr float CHANNELER_NUDGE_PX = 30.0f;
+
+// The Diver (issue #107). It stalks STALK_RANGE beyond the crew (past a
+// hero's 640 px sight), and every STALK_MS (FIRST_MS for the first) picks
+// the hero within POUNCE_RANGE who is most alone (or most hurt), marks
+// them for TELEGRAPH_MS, leaps (LEAP_MS) and mauls them: LAND_DAMAGE, then
+// SHRED_DAMAGE every SHRED_MS until it is caught or they go down.
+constexpr float DIVER_STALK_RANGE = 780.0f;
+constexpr float DIVER_POUNCE_RANGE = 1150.0f;
+constexpr float DIVER_FIRST_MS = 5000.0f;
+constexpr float DIVER_STALK_MS = 7000.0f;
+constexpr float DIVER_TELEGRAPH_MS = 1000.0f;
+constexpr float DIVER_LEAP_MS = 450.0f;
+constexpr float DIVER_LAND_DAMAGE = 20.0f;
+constexpr float DIVER_SHRED_MS = 1000.0f;
+constexpr float DIVER_SHRED_DAMAGE = 22.0f;
+// How long the "CAUGHT" pose shows before it is gone.
+constexpr float DIVER_CAUGHT_MS = 900.0f;
 // Threat (issue #106): each enemy keeps a table of threat per hero. Damage
 // adds its amount times the hero's threat multiplier (DEFENDER for a
 // Defender, times Player::threatBonus); healing adds HEAL_RATE of the

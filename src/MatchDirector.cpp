@@ -828,6 +828,8 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
       says = Announcement::QuestionChanneler;
     } else if (kind == EnemyKind::VenoxaridBehemoth) {
       says = Announcement::QuestionBehemoth;
+    } else if (kind == EnemyKind::VenoxaridDiver) {
+      says = Announcement::QuestionDiver;
     }
     abilities->clampToWorld(qx, qy);
     EnemySystem::SpawnOptions options;
@@ -1668,6 +1670,12 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
       float x = player.aimX, y = player.aimY;
       abilities->clampToWorld(x, y);
       enemies->spawn(EnemyKind::VenoxaridBehemoth, x, y);
+      break;
+    }
+    case DebugCommandKind::SpawnDiver: {
+      float x = player.aimX, y = player.aimY;
+      abilities->clampToWorld(x, y);
+      enemies->spawn(EnemyKind::VenoxaridDiver, x, y);
       break;
     }
     case DebugCommandKind::SpawnChanneler: {

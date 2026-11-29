@@ -344,6 +344,20 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       bool crit = (p.param & 1) != 0;
       bool dot = (p.param & 4) != 0;
       bool glanced = (p.param & 8) != 0;
+      bool immune = (p.param & 16) != 0;  // a Diver (issue #107)
+      if (immune) {
+        FloatText text;
+        float jitter = static_cast<float>((eventCount * 37) % 41) - 20.0f;
+        text.x = p.x + jitter;
+        text.y = p.y - 46.0f;
+        text.driftX = jitter * 0.6f;
+        text.text = "IMMUNE";
+        text.color = COLOR_GLANCE;
+        text.size = 13.0f;
+        text.lifeMs = 550.0f;
+        texts.push_back(text);
+        break;
+      }
       if (p.sourceIsEnemy) {
         auto it = enemyViews.find(p.sourceId);
         if (it != enemyViews.end()) {
@@ -506,6 +520,10 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         case Announcement::QuestionChanneler:
           pushBanner("A CHANNELER", "Interrupt its rally: stun, shove, grab",
                      0xFF70D8FF, 3200.0f);
+          break;
+        case Announcement::QuestionDiver:
+          pushBanner("A DIVER", "Catch it: any stun, snare, slow, grab or shove kills it",
+                     0xFFFF80C8, 3200.0f);
           break;
         case Announcement::QuestionJuggernaut:
           pushBanner("A JUGGERNAUT", "Strikers cut its armour. Stagger it for everyone",

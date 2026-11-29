@@ -97,6 +97,13 @@ constexpr uint8_t Interrupted = 0x04;
 constexpr uint8_t Rallying = 0x08;
 // Going for the ship (a raider), not a hero (#118: the target plate says so).
 constexpr uint8_t OnShip = 0x10;
+// A Diver (issue #107) reuses the Channeler's bits (it never channels):
+// mid-leap, latched on its victim (mauling), or caught (killed by control).
+// While it marks a victim it is in Attack with the windup byte filling and
+// targetId = the victim.
+constexpr uint8_t DiverLeaping = 0x02;
+constexpr uint8_t DiverLatched = 0x04;
+constexpr uint8_t DiverCaught = 0x08;
 }  // namespace EnemyFlags2
 
 struct ClientInputPacket {
@@ -486,7 +493,8 @@ enum class Announcement : uint8_t {
   // An enemy question arrives (F6, #119): what it is and who answers it.
   QuestionBehemoth = 17,
   QuestionChanneler = 18,
-  QuestionJuggernaut = 19
+  QuestionJuggernaut = 19,
+  QuestionDiver = 20
 };
 
 struct GameEventPacket {
@@ -644,7 +652,8 @@ enum class DebugCommandKind : uint8_t {
   RoofTurrets = 8,  // stand up both roof turrets and knock 60% off the hull
   SpawnJuggernaut = 9,  // a Juggernaut where the player is aiming
   SpawnBehemoth = 10,   // a Behemoth where the player is aiming
-  SpawnChanneler = 11   // a Channeler and its pack where the player aims
+  SpawnChanneler = 11,  // a Channeler and its pack where the player aims
+  SpawnDiver = 12       // a Diver where the player aims (issue #107)
 };
 
 // Effect lab: drive each effect verb by hand to judge how it looks.

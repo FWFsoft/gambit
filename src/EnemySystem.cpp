@@ -312,6 +312,13 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (confused) enemy.netFlags |= EnemyFlags::Confused;
   if (enemy.elite) enemy.netFlags |= EnemyFlags::Elite;
   if (enemy.targetShip) enemy.netFlags |= EnemyFlags::AttackingShip;
+
+  // The Diver plays by its own rules: nothing hurts it, any control kills
+  // it (issue #107).
+  if (enemy.type == EnemyKind::VenoxaridDiver) {
+    updateDiver(enemy, players, effectManager, deltaTime);
+    return;
+  }
   if (effectManager &&
       effectManager->getEnemyEffects(enemy.id).hasEffect(EffectType::Grappled)) {
     enemy.netFlags |= EnemyFlags::Grappled;
@@ -1189,6 +1196,13 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
   Enemy& enemy = it->second;
   if (enemy.state == EnemyState::Dead) return;
 
+  // The Diver is never hurt (issue #107), but it knows who swung at it:
+  // whoever catches it with a shove gets the kill.
+  if (enemy.type == EnemyKind::VenoxaridDiver) {
+    if (attackerId != 0) enemy.lastHitBy = attackerId;
+    return;
+  }
+
   enemy.health -= damage;
   enemy.sinceHurtMs = 0.0f;
   if (attackerId != 0) {
@@ -1197,6 +1211,235 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
     enemy.campGuard = false;  // provoked: leave the camp and give chase
   }
   if (enemy.health <= 0.0f) kill(enemy, attackerId);
+}
+
+// ---------------------------------------------------------------------------
+// The Diver (issue #107)
+// ---------------------------------------------------------------------------
+
+bool EnemySystem::diverCaughtBy(const Enemy& enemy,
+                                EffectManager* effectManager,
+                                uint32_t& catcher) const {
+  catcher = 0;
+  // Stun, snare, slow (a human's call, for now) or a grab.
+  if (effectManager) {
+    for (const EffectInstance& e :
+         effectManager->getEnemyEffects(enemy.id).effects) {
+      if (e.type == EffectType::Stunned || e.type == EffectType::Snared ||
+          e.type == EffectType::Slow || e.type == EffectType::Grappled) {
+        catcher = e.sourceId;
+        return true;
+      }
+    }
+  }
+  // Knocked up, or shoved or pulled for real (a hit's nudge is not enough).
+  if (enemy.airMs > 0.0f || (enemy.knockMs > 0.0f && !enemy.knockSoft)) {
+    catcher = enemy.lastHitBy;
+    return true;
+  }
+  return false;
+}
+
+const Player* EnemySystem::pickDiveVictim(
+    const Enemy& enemy,
+    const std::unordered_map<uint32_t, Player>& players) const {
+  // The most alone, or the most hurt: how far to the nearest crewmate
+  // (up to 800 px counts) plus how much health is missing.
+  const Player* best = nullptr;
+  float bestScore = -1.0f;
+  for (const auto& [id, p] : players) {
+    if (p.isDead() || p.characterId == 0) continue;
+    if (combat && !combat->isTargetable(p)) continue;
+    if (distance(enemy.x, enemy.y, p.x, p.y) > Arena::Tuning::DIVER_POUNCE_RANGE) {
+      continue;
+    }
+    float nearest = 800.0f;
+    for (const auto& [otherId, other] : players) {
+      if (otherId == id || other.isDead() || other.characterId == 0) continue;
+      nearest = std::min(nearest, distance(p.x, p.y, other.x, other.y));
+    }
+    float hurt = 1.0f - p.health / std::max(1.0f, p.maxHealth);
+    float score = nearest / 800.0f + hurt;
+    if (score > bestScore) {
+      bestScore = score;
+      best = &p;
+    }
+  }
+  return best;
+}
+
+void EnemySystem::updateDiver(Enemy& enemy,
+                              std::unordered_map<uint32_t, Player>& players,
+                              EffectManager* effectManager, float deltaTime) {
+  namespace T = Arena::Tuning;
+  const float dt = deltaTime / 1000.0f;
+
+  uint32_t catcher = 0;
+  if (diverCaughtBy(enemy, effectManager, catcher)) {
+    enemy.caught = true;
+    enemy.netFlags2 |= EnemyFlags2::DiverCaught;
+    enemy.airMs = 0.0f;
+    enemy.knockMs = 0.0f;
+    if (combat) combat->fxBurst(enemy.x, enemy.y, 60.0f, VfxTheme::Steel);
+    kill(enemy, catcher);
+    return;
+  }
+  // Nothing else sticks: hits, damage over time, buffs and debuffs.
+  if (effectManager) {
+    effectManager->mutableEffects(enemy.id, true).effects.clear();
+  }
+  enemy.knockMs = 0.0f;  // a nudge does not move it either
+  enemy.hitStopMs = 0.0f;
+  enemy.health = enemy.maxHealth;
+
+  auto victimIt = players.find(enemy.diveVictim);
+  Player* victim = victimIt != players.end() ? &victimIt->second : nullptr;
+  bool victimGone = !victim || victim->isDead() ||
+                    (combat && !combat->isTargetable(*victim));
+
+  switch (enemy.dive) {
+    case Enemy::Dive::Stalk: {
+      enemy.state = EnemyState::Chase;
+      enemy.targetPlayerId = 0;
+      // Out past the crew's sight, circling slowly.
+      float cx = 0.0f, cy = 0.0f;
+      int n = 0;
+      for (const auto& [id, p] : players) {
+        if (p.isDead() || p.characterId == 0) continue;
+        cx += p.x;
+        cy += p.y;
+        n++;
+      }
+      if (n == 0) {
+        enemy.state = EnemyState::Idle;
+        enemy.vx = enemy.vy = 0.0f;
+        return;
+      }
+      cx /= n;
+      cy /= n;
+      float spread = 0.0f;
+      for (const auto& [id, p] : players) {
+        if (p.isDead() || p.characterId == 0) continue;
+        spread = std::max(spread, distance(cx, cy, p.x, p.y));
+      }
+      if (enemy.diveCdMs < 0.0f) {
+        enemy.diveCdMs = T::DIVER_FIRST_MS;
+        enemy.stalkAngle = std::atan2(enemy.y - cy, enemy.x - cx);
+      }
+      enemy.stalkAngle += 0.15f * dt;
+      float gx = cx + std::cos(enemy.stalkAngle) * (spread + T::DIVER_STALK_RANGE);
+      float gy = cy + std::sin(enemy.stalkAngle) * (spread + T::DIVER_STALK_RANGE);
+      if (combat) combat->clampToWorld(gx, gy);
+      float dx = gx - enemy.x, dy = gy - enemy.y;
+      float d = std::sqrt(dx * dx + dy * dy);
+      if (d > 12.0f) {
+        enemy.vx = dx / d * enemy.speed;
+        enemy.vy = dy / d * enemy.speed;
+        enemy.x += enemy.vx * dt;
+        enemy.y += enemy.vy * dt;
+        if (combat) {
+          combat->clampToWorld(enemy.x, enemy.y);
+          if (const CollisionSystem* solid = combat->collisionSystem()) {
+            solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
+          }
+        }
+      } else {
+        enemy.vx = enemy.vy = 0.0f;
+      }
+      enemy.diveCdMs = std::max(0.0f, enemy.diveCdMs - deltaTime);
+      if (enemy.diveCdMs > 0.0f) return;
+      const Player* pick = pickDiveVictim(enemy, players);
+      if (!pick) return;
+      enemy.dive = Enemy::Dive::Mark;
+      enemy.diveVictim = pick->id;
+      enemy.diveMs = 0.0f;
+      enemy.divesStarted++;
+      return;
+    }
+
+    case Enemy::Dive::Mark: {
+      // Crouched, marking its victim (the client draws the mark on them).
+      if (victimGone) {
+        enemy.dive = Enemy::Dive::Stalk;
+        enemy.diveCdMs = 1500.0f;
+        return;
+      }
+      enemy.state = EnemyState::Attack;
+      enemy.targetPlayerId = victim->id;
+      enemy.windupTotalMs = T::DIVER_TELEGRAPH_MS;
+      enemy.diveMs += deltaTime;
+      enemy.windupMs = std::max(0.0f, T::DIVER_TELEGRAPH_MS - enemy.diveMs);
+      enemy.vx = enemy.vy = 0.0f;
+      if (enemy.diveMs < T::DIVER_TELEGRAPH_MS) return;
+      enemy.dive = Enemy::Dive::Leap;
+      enemy.diveMs = 0.0f;
+      enemy.diveFromX = enemy.x;
+      enemy.diveFromY = enemy.y;
+      return;
+    }
+
+    case Enemy::Dive::Leap: {
+      // Homing on the victim: wherever they ran, it lands on them.
+      if (victimGone) {
+        enemy.dive = Enemy::Dive::Stalk;
+        enemy.diveCdMs = 1500.0f;
+        return;
+      }
+      enemy.state = EnemyState::Chase;
+      enemy.targetPlayerId = victim->id;
+      enemy.netFlags2 |= EnemyFlags2::DiverLeaping;
+      enemy.diveMs += deltaTime;
+      float t = std::min(1.0f, enemy.diveMs / T::DIVER_LEAP_MS);
+      float px = enemy.x, py = enemy.y;
+      enemy.x = enemy.diveFromX + (victim->x - enemy.diveFromX) * t;
+      enemy.y = enemy.diveFromY + (victim->y - enemy.diveFromY) * t;
+      enemy.vx = (enemy.x - px) / std::max(0.001f, dt);
+      enemy.vy = (enemy.y - py) / std::max(0.001f, dt);
+      if (t < 1.0f) return;
+      enemy.dive = Enemy::Dive::Latched;
+      enemy.diveMs = 0.0f;
+      enemy.divesLanded++;
+      if (combat) {
+        enemy.mauled += combat->damagePlayer(*victim, T::DIVER_LAND_DAMAGE,
+                                             enemy.id);
+        combat->fxBurst(victim->x, victim->y, 50.0f, VfxTheme::Blood);
+      }
+      return;
+    }
+
+    case Enemy::Dive::Latched: {
+      if (victimGone) {
+        if (victim && victim->isDead()) enemy.victimsDowned++;
+        enemy.dive = Enemy::Dive::Stalk;
+        enemy.diveVictim = 0;
+        enemy.diveCdMs = T::DIVER_STALK_MS;
+        return;
+      }
+      // On their back, mauling, until someone catches it.
+      enemy.state = EnemyState::Attack;
+      enemy.targetPlayerId = victim->id;
+      enemy.windupMs = 0.0f;
+      enemy.windupTotalMs = 0.0f;
+      enemy.netFlags2 |= EnemyFlags2::DiverLatched;
+      enemy.x = victim->x + 8.0f;
+      enemy.y = victim->y + 4.0f;
+      enemy.vx = victim->vx;
+      enemy.vy = victim->vy;
+      enemy.diveMs += deltaTime;
+      if (enemy.diveMs >= T::DIVER_SHRED_MS && combat) {
+        enemy.diveMs -= T::DIVER_SHRED_MS;
+        enemy.mauled += combat->damagePlayer(*victim, T::DIVER_SHRED_DAMAGE,
+                                             enemy.id);
+        if (victim->isDead()) enemy.victimsDowned++;
+      }
+      if (victim->isDead()) {
+        enemy.dive = Enemy::Dive::Stalk;
+        enemy.diveVictim = 0;
+        enemy.diveCdMs = T::DIVER_STALK_MS;
+      }
+      return;
+    }
+  }
 }
 
 void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {

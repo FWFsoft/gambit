@@ -104,6 +104,9 @@ ClientInputPacket CrewPilot::drive(
     for (const auto &[id, enemy] : enemies) {
       if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type))
         continue;
+      // A Diver can't be hurt; it is only worth going for once it lands.
+      if (enemy.type == Arena::EnemyKind::VenoxaridDiver)
+        continue;
       float d = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
       if (d < targetDist) {
         targetDist = d;
@@ -137,6 +140,27 @@ ClientInputPacket CrewPilot::drive(
         if (d < 900.0f) {
           target = &enemy;
           targetDist = d;
+        }
+      }
+    }
+
+    // A Diver mauling a crewmate (issue #107) is caught by control: the
+    // Playmaker goes for it from far, anyone else with control from near.
+    // Strikers have none, so they leave it.
+    if (playKit && playKit->archetype != Arena::Archetype::Striker) {
+      float reach =
+          playKit->archetype == Arena::Archetype::Playmaker ? 900.0f : 450.0f;
+      for (const auto &[id, enemy] : enemies) {
+        if (enemy.state == EnemyState::Dead ||
+            enemy.type != Arena::EnemyKind::VenoxaridDiver ||
+            enemy.dive != Enemy::Dive::Latched) {
+          continue;
+        }
+        float d = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
+        if (d < reach) {
+          target = &enemy;
+          targetDist = d;
+          reach = d;
         }
       }
     }
