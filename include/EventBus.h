@@ -66,11 +66,31 @@ struct LocalInputEvent {
   uint8_t buttons = 0;  // InputButtons bitmask (LMB, RMB, Q, SHIFT, E)
   int mouseX = 0;       // cursor in window pixels
   int mouseY = 0;
+  // Classic (click-to-move) controls: what was clicked this frame
+  // (Orders::Click), and whether A is waiting for the click that aims an
+  // attack-move.
+  uint8_t order = 0;
+  bool attackMoveArmed = false;
+  // LMB is down right now (an attack-move cast that is held: Kade turning
+  // his mirror's glass).
+  bool lmbHeld = false;
+  // Modern (WASD) controls; false = classic.
+  bool modernControls = false;
+  // Filled by ClientPrediction: the analog steering it sent with this input
+  // (MovementInput::toPacketAxis), so a replay moves the same way.
+  int8_t moveX = 0;
+  int8_t moveY = 0;
   // Controller aiming: the aim point is an offset from the hero (world
   // pixels) instead of the cursor position.
   bool padAim = false;
   float padAimX = 0.0f;
   float padAimY = 0.0f;
+};
+
+// The control scheme changed (settings loaded or toggled). UISystem
+// publishes it; InputSystem follows it.
+struct ControlSchemeChangedEvent {
+  bool modern;
 };
 
 struct AttackInputEvent {};
@@ -105,6 +125,12 @@ struct ItemPickedUpEvent {
 };
 
 struct InteractInputEvent {};
+
+// The player clicked a crewmate's frame on the HUD (issue #103). Target
+// selection listens for it; the HUD only reports the click.
+struct AllyFrameClickedEvent {
+  uint32_t playerId;
+};
 
 // Event fired when an objective's state or progress changes (client-side)
 struct ObjectiveUpdatedEvent {

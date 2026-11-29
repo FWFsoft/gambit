@@ -299,15 +299,16 @@ static const KitInfo KITS[] = {
      "Deploys reflective prismatic mirrors that remain active until "
      "destroyed or replaced (maximum 3 active).",
      {
-         {"Refraction Wall",
-          "Hold: a hologram of the mirror appears at the target; circle the "
-          "cursor around it to turn the glass. Release: dash to it and slap "
-          "the floor, and the mirror stands up. "
-          "Anything that strikes a mirror leaves straight out of its glass. "
-          "If another mirror exists, a beam joins them into a barrier of "
-          "light: Knockback, and +1 Expose to enemies crossing it. "
-          "3 charges, each back 5s after use.",
-          350.0f, AbilityMode::Charge, 2500.0f, "Refract Wall"},
+         {"Refracting Shot",
+          "Auto-attack: plant, shoot (a short Stun), hop. An enemy no mirror "
+          "reaches: leap in and slam a mirror at its feet first, then shoot "
+          "the mirror into it for a longer Stun. On one of your mirrors: the "
+          "shot carries on from it to the nearest enemy. Attack-move (A, then "
+          "LMB) sets a mirror where you choose. Mirrors turn anything that "
+          "strikes them out of their glass and are joined by a barrier of "
+          "light (Knockback, +1 Expose). 3 mirror charges, each back 12s "
+          "after use.",
+          700.0f, AbilityMode::Tap, 0.0f, "Refract Shot"},
          {"Focused Blast",
           "Hold: charge an optic blast from the visor and release it toward "
           "the target. Its reach, width and knockback grow with the charge. "
@@ -357,19 +358,19 @@ static const KitInfo KITS[] = {
      "slips free.",
      {
          {"Lucha Libre",
-          "Grab the foe in front of you and lift it overhead. Holding a foe: "
-          "Latigo - whirl, knocking enemies back, then throw your foe at the "
-          "cursor.",
+          "Auto-attack: walk up to the enemy and lock it in a tie-up. You both "
+          "move slowly while you hold it (Resonance: your moves change).",
           600.0f, AbilityMode::Tap, 0.0f},
          {"Pesado",
-          "Hold: charge forward shoulder-first, scattering enemies and grabbing "
-          "the first one. Holding a foe: Bomba - a leaping sit-out powerbomb "
-          "that drives them into the ground. Charge for distance and size.",
-          6500.0f, AbilityMode::Charge, 1000.0f},
+          "Hold: run toward the cursor, building up speed, for as long as you "
+          "hold it. The first enemy you run into is picked up and carried, "
+          "which costs you some speed. Let go while carrying to Latigo them "
+          "straight ahead.",
+          0.0f, AbilityMode::Channel, 1.0e9f},
          {"Grande Cajones",
-          "Flex. Enemies in front lose their buffs and become Vulnerable; you "
-          "gain Fortified. Holding a foe: Abrazo de Oso - crushing bear hug "
-          "that Stuns (separate cooldown).",
+          "A chest chop on one enemy (under the cursor, or your target): it "
+          "loses its buffs and becomes Vulnerable and Weakened; you gain "
+          "Fortified.",
           9000.0f, AbilityMode::Tap, 0.0f},
          {"El Splash de Rana",
           "Leap to the cursor and body-splash. Foes you land on are knocked "
@@ -495,6 +496,71 @@ const KitInfo* kitInfo(uint32_t characterId) {
 }
 
 bool isPlayable(uint32_t characterId) { return kitInfo(characterId) != nullptr; }
+
+float attackRange(uint32_t characterId, uint8_t resource) {
+  // A little inside what each LMB actually reaches (CharacterKits.cpp), so a
+  // swing started at the edge of range still lands.
+  switch (characterId) {
+    case CharacterId::Suds:
+      return 380.0f;  // Brew Toss lobs up to 420
+    case CharacterId::Gravon:
+      return 115.0f;  // Titan's Slash, 135
+    case CharacterId::Isaac:
+      return 215.0f;  // Ray of Benevolence, 235
+    case CharacterId::Jeff:
+      return 420.0f;  // Thermal Disassembly, 470
+    case CharacterId::Zephyr:
+      return 330.0f;  // Wind Slash flies about 370
+    case CharacterId::Mina:
+      return 400.0f;  // Pass the Ball flies about 450
+    case CharacterId::Volgore:
+      return 90.0f;  // Hamstring, 108
+    case CharacterId::Nolan:
+      return 100.0f;  // Lower Limb Devastation, 120
+    case CharacterId::Wade:
+      return 72.0f;  // Simple Punches, 88
+    case CharacterId::Presidente:
+      // Lucha Libre grabs at arm's length; Látigo throws from range.
+      return resource >= 200 ? 360.0f : 60.0f;
+    case CharacterId::Kade:
+      return Tuning::KADE_SHOT_RANGE - 10.0f;
+    default:
+      return 0.0f;  // Nyx: issue #101
+  }
+}
+
+bool attackMoveCasts(uint32_t characterId, uint8_t resource) {
+  if (characterId == CharacterId::Kade) return true;
+  return characterId == CharacterId::Presidente && resource >= 200;
+}
+
+const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
+                                    uint8_t resource) {
+  if (characterId != CharacterId::Presidente || resource < 200) return nullptr;
+  // El Presidente holding a foe (Resonance).
+  static const AbilityInfo FORMS[4] = {
+      {"Latigo",
+       "Whirl, knocking back everyone near you, then Irish-whip your foe at "
+       "an enemy (RMB) or a spot (attack-move). They run until they hit "
+       "something: the first thing hit is Stunned, then they flip and knock "
+       "up everyone else there.",
+       600.0f, AbilityMode::Tap, 0.0f},
+      {"Pesado",
+       "Hold: pick your foe up and run with them toward the cursor, building "
+       "speed more slowly under the weight. Everyone you run through is "
+       "knocked up. Let go to Latigo them straight ahead.",
+       0.0f, AbilityMode::Channel, 1.0e9f},
+      {"Abrazo de Oso",
+       "A crushing bear hug: three squeezes, then drop them Stunned. Its "
+       "own cooldown, separate from Grande Cajones.",
+       7000.0f, AbilityMode::Tap, 0.0f, "Abrazo"},
+      {"Grande Rana Bomba",
+       "Leap to the cursor and land on your foe for a huge slam.", 9000.0f,
+       AbilityMode::Tap, 0.0f, "Rana Bomba"},
+  };
+  if (slot < 0 || slot > 3) return nullptr;
+  return &FORMS[slot];
+}
 
 const char* treeName(InfusionTree t) {
   switch (t) {

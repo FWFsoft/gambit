@@ -354,6 +354,7 @@ void ServerGameState::onClientDisconnected(const ClientDisconnectedEvent& e) {
   uint32_t playerId = e.clientId;
 
   players.erase(playerId);
+  lastHelpPingTick.erase(playerId);
   director->onPlayerLeft(playerId);
   effectManager->clearEntity(playerId, false);
 
@@ -461,6 +462,29 @@ void ServerGameState::onNetworkPacketReceived(
       break;
     }
 
+    case PacketType::HelpPing: {
+      // The sender and where they stand come from the server, never from
+      // the packet; a player calling again too soon is ignored.
+      auto playerIt = players.find(e.clientId);
+      if (playerIt == players.end() || playerIt->second.characterId == 0) {
+        break;
+      }
+      const uint32_t cooldownTicks = static_cast<uint32_t>(
+          HELP_PING_COOLDOWN_MS / (1000.0f / 60.0f));
+      auto last = lastHelpPingTick.find(e.clientId);
+      if (last != lastHelpPingTick.end() &&
+          serverTick - last->second < cooldownTicks) {
+        break;
+      }
+      lastHelpPingTick[e.clientId] = serverTick;
+      HelpPingPacket ping;
+      ping.playerId = e.clientId;
+      ping.x = playerIt->second.x;
+      ping.y = playerIt->second.y;
+      server->broadcastPacket(serialize(ping));
+      break;
+    }
+
     case PacketType::AbandonMatch: {
       auto playerIt = players.find(e.clientId);
       if (playerIt != players.end()) director->onAbandon(playerIt->second);
@@ -504,7 +528,7 @@ void ServerGameState::onNetworkPacketReceived(
 
 void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
                                          size_t size) {
-  if (size < 15) {
+  if (size < CLIENT_INPUT_BYTES) {
     Logger::info("Invalid ClientInput packet size");
     return;
   }
@@ -525,6 +549,21 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 
   // Aim and ability buttons are consumed by AbilitySystem on the next tick.
   abilitySystem->setInput(player, input.buttons, input.aimX, input.aimY);
+  abilitySystem->setAttackOrder(player, input.attackTargetId,
+                                input.controlFlags);
+
+  // Mid-dash, a classic move order can still aim a steerable swing (Kade
+  // leaping in: where he leaps away to).
+  if (player.forcedMs > 0.0f && player.swingReleaseMs > 0.0f &&
+      (input.controlFlags & ControlFlags::Modern) == 0 &&
+      (input.moveX != 0 || input.moveY != 0)) {
+    Kit* kit = abilitySystem->kitFor(player);
+    if (kit && kit->swingSteeredByMoves(player)) {
+      abilitySystem->steerOrCancelSwing(
+          player, MovementInput::fromPacketAxis(input.moveX),
+          MovementInput::fromPacketAxis(input.moveY));
+    }
+  }
 
   // No walking while dead, still choosing a character, or mid-dash.
   if (player.isDead() || player.characterId == 0 || player.forcedMs > 0.0f ||
@@ -539,6 +578,27 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
     movementInput.leashX = director->shipPosX();
     movementInput.leashY = director->shipPosY();
     movementInput.leashRadius = Arena::Tuning::LOBBY_LEASH_RADIUS;
+  }
+  movementInput.setAnalog(input.moveX, input.moveY);
+
+  // Classic controls: moving before a swing releases cancels it (its attack
+  // is not spent); after the release it skips the follow-through. Modern
+  // controls are planted instead (AbilitySystem sets speedMult to 0).
+  bool moving = input.moveLeft || input.moveRight || input.moveUp ||
+                input.moveDown || input.moveX != 0 || input.moveY != 0;
+  if (moving && (input.controlFlags & ControlFlags::Modern) == 0) {
+    // A move during a steerable wind-up (Kade's leap) aims it; the hero
+    // stays put until the swing releases. Otherwise it cancels the swing.
+    float dx = MovementInput::fromPacketAxis(input.moveX);
+    float dy = MovementInput::fromPacketAxis(input.moveY);
+    if (input.moveX == 0 && input.moveY == 0) {
+      dx = (input.moveRight ? 1.0f : 0.0f) - (input.moveLeft ? 1.0f : 0.0f);
+      dy = (input.moveDown ? 1.0f : 0.0f) - (input.moveUp ? 1.0f : 0.0f);
+    }
+    if (abilitySystem->steerOrCancelSwing(player, dx, dy)) {
+      player.vx = player.vy = 0.0f;
+      return;
+    }
   }
 
   // speedMult already folds in effects, kit and infusion bonuses; the same
@@ -730,6 +790,7 @@ void ServerGameState::broadcastStateUpdate() {
     ps.propX = player.propX;
     ps.propY = player.propY;
     ps.kitMode = player.kitMode;
+    ps.linkId = player.linkId;
     packet.players.push_back(ps);
   }
 
@@ -761,6 +822,7 @@ void ServerGameState::broadcastStateUpdate() {
       state.health = enemy.health;
       state.maxHealth = enemy.maxHealth;
       state.flags = enemy.netFlags;
+      state.flags2 = enemy.netFlags2;
       state.windup = 0;
       if (enemy.state == EnemyState::Attack && enemy.windupTotalMs > 0.0f) {
         float progress = 1.0f - enemy.windupMs / enemy.windupTotalMs;
@@ -775,6 +837,7 @@ void ServerGameState::broadcastStateUpdate() {
           sent->second.health == state.health &&
           sent->second.maxHealth == state.maxHealth &&
           sent->second.flags == state.flags &&
+          sent->second.flags2 == state.flags2 &&
           sent->second.windup == state.windup &&
           sent->second.type == state.type;
       if (unchanged && (serverTick + id) % ENEMY_RESEND_TICKS != 0) continue;

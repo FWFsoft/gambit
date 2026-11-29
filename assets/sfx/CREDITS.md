@@ -8,3 +8,7 @@
 Converted to mono and levelled by `tools/sfx/make_hit_sounds.py` and
 `tools/sfx/make_ability_sounds.py`. Placeholders until the game has its
 own sound design.
+
+`help_ping_1.ogg` (the crew's "I need help" call) is synthesised by
+`tools/sfx/make_help_ping.sh` from sine tones; it is original to this
+project and owes no credit.

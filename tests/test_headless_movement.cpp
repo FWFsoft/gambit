@@ -90,6 +90,8 @@ TEST(HeadlessMovement_RightMovement) {
   window.setInputScript(&inputScript);
 
   InputSystem inputSystem(&clientPrediction, nullptr, nullptr);
+  // Scripted input walks with WASD: modern controls.
+  inputSystem.setModernControls(true);
   AnimationSystem animationSystem;
   MusicSystem musicSystem(&clientPrediction, &map);
   RemotePlayerInterpolation remoteInterpolation(localPlayerId,
@@ -190,6 +192,8 @@ TEST(HeadlessMovement_DiagonalMovement) {
   window.setInputScript(&inputScript);
 
   InputSystem inputSystem(&clientPrediction, nullptr, nullptr);
+  // Scripted input walks with WASD: modern controls.
+  inputSystem.setModernControls(true);
   AnimationSystem animationSystem;
   MusicSystem musicSystem(&clientPrediction, &map);
   RemotePlayerInterpolation remoteInterpolation(localPlayerId,

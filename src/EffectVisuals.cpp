@@ -693,7 +693,7 @@ void EffectVisuals::drawPips(ImDrawList *dl, ImVec2 centre,
 void EffectVisuals::drawBadges(ImDrawList *dl, uint32_t id, bool isEnemy,
                                ImVec2 centre,
                                const std::vector<EffectInstance> &effects,
-                               int limit) {
+                               int limit, bool alignLeft) {
   if (effects.empty())
     return;
   std::vector<const EffectInstance *> order;
@@ -711,7 +711,7 @@ void EffectVisuals::drawBadges(ImDrawList *dl, uint32_t id, bool isEnemy,
   int shown = std::min<int>(limit, static_cast<int>(order.size()));
   const float size = 15.0f, gap = 3.0f;
   float width = shown * size + (shown - 1) * gap;
-  float x = std::floor(centre.x - width * 0.5f);
+  float x = std::floor(alignLeft ? centre.x : centre.x - width * 0.5f);
   for (int k = 0; k < shown; k++) {
     const EffectInstance &e = *order[k];
     Look lk = look(e.type);
@@ -750,6 +750,38 @@ void EffectVisuals::drawBadges(ImDrawList *dl, uint32_t id, bool isEnemy,
                   static_cast<int>(order.size()) - shown);
     ArenaDraw::text(dl, ImVec2(x + 4.0f, centre.y - 6.0f),
                     IM_COL32(220, 220, 220, 220), 10.0f, more);
+  }
+}
+
+void EffectVisuals::drawIcon(ImDrawList *dl, ImVec2 c, float size,
+                             EffectType type, int stacks, float left) const {
+  Look lk = look(type);
+  float half = size * 0.5f;
+  float i = intensity(type, static_cast<float>(stacks));
+  bool buff = EffectRegistry::getCategory(type) == EffectCategory::Buff;
+  float rounding = buff ? size * 0.25f : 2.0f;
+  ImVec2 a(c.x - half, c.y - half), b(c.x + half, c.y + half);
+  dl->AddRectFilled(a, b, rgba(dark(lk.base, 0.28f), 0.95f), rounding);
+  drawGlyph(dl, lk.glyph, c, half * 0.62f, rgba(lk.hot, 1.0f), type);
+  if (left >= 0.0f && left < 1.0f) {
+    // The clock: the time already gone is shaded, sweeping clockwise from
+    // twelve, so the lit wedge shrinks to nothing as it runs out.
+    float gone = 1.0f - std::max(0.0f, left);
+    float start = -PI * 0.5f;
+    dl->PushClipRect(a, b, true);
+    dl->PathLineTo(c);
+    dl->PathArcTo(c, size, start, start + 2.0f * PI * gone,
+                  std::max(4, static_cast<int>(32 * gone)));
+    dl->PathFillConvex(IM_COL32(0, 0, 0, 150));
+    dl->PopClipRect();
+  }
+  dl->AddRect(a, b, rgba(mix(lk.base, lk.hot, i), 1.0f), rounding, 0,
+              1.0f + i);
+  if (stacks > 1) {
+    char n[8];
+    std::snprintf(n, sizeof(n), "%d", stacks);
+    ArenaDraw::text(dl, ImVec2(b.x - 2.0f, b.y - 11.0f),
+                    IM_COL32(255, 255, 255, 255), 11.0f, n);
   }
 }
 

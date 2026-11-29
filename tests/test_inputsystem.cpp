@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Camera.h"
+#include "ClickOrders.h"
 #include "GameStateManager.h"
 #include "InputSystem.h"
 #include "Logger.h"
@@ -31,6 +32,7 @@ TEST(InputSystem_KeyBindings) {
   for (const auto& keyTest : keys) {
     resetEventBus();
     InputSystem inputSystem(nullptr, nullptr, nullptr);
+    inputSystem.setModernControls(true);  // WASD walks in modern only
 
     LocalInputEvent downEvent =
         publishKeyAndUpdate(inputSystem, keyTest.sdlKey, true);
@@ -38,6 +40,7 @@ TEST(InputSystem_KeyBindings) {
 
     resetEventBus();
     InputSystem inputSystem2(nullptr, nullptr, nullptr);
+    inputSystem2.setModernControls(true);
     LocalInputEvent upEvent =
         publishKeyAndUpdate(inputSystem2, keyTest.sdlKey, false);
     assert(*keyTest.flagPtr(upEvent) == false);
@@ -48,6 +51,7 @@ TEST(InputSystem_AllDirections) {
   resetEventBus();
   GameStateManager::instance().transitionTo(GameState::Playing);
   InputSystem inputSystem(nullptr, nullptr, nullptr);
+  inputSystem.setModernControls(true);
 
   EventBus::instance().publish(KeyDownEvent{SDLK_w});
   EventBus::instance().publish(KeyDownEvent{SDLK_a});
@@ -62,6 +66,83 @@ TEST(InputSystem_AllDirections) {
 
   assert(capturedEvent.moveUp && capturedEvent.moveDown &&
          capturedEvent.moveLeft && capturedEvent.moveRight);
+}
+
+// Classic (the default): the mouse walks. WASD does not; A arms an
+// attack-move for the next LMB, S stops, W is the second ability, RMB is a
+// smart click and then drags the move point while held.
+TEST(InputSystem_ClassicClickToMove) {
+  resetEventBus();
+  GameStateManager::instance().transitionTo(GameState::Playing);
+  InputSystem inputSystem(nullptr, nullptr, nullptr);
+  assert(!inputSystem.modernControls());
+
+  LocalInputEvent last;
+  EventBus::instance().subscribe<LocalInputEvent>(
+      [&](const LocalInputEvent& e) { last = e; });
+  auto update = [] { EventBus::instance().publish(UpdateEvent{16.67f, 1}); };
+  using Orders::Click;
+  auto order = [&] { return static_cast<Click>(last.order); };
+
+  EventBus::instance().publish(KeyDownEvent{SDLK_d});
+  update();
+  assert(!last.moveRight && !last.modernControls);
+
+  // W: the ability that used to be on RMB.
+  EventBus::instance().publish(KeyDownEvent{SDLK_w});
+  update();
+  assert(!last.moveUp && (last.buttons & InputButtons::Secondary) != 0);
+  EventBus::instance().publish(KeyUpEvent{SDLK_w});
+  update();
+  assert((last.buttons & InputButtons::Secondary) == 0);
+
+  // RMB: a smart click, then the move point follows while it is held. It
+  // is not an ability button any more.
+  EventBus::instance().publish(MouseButtonEvent{SDL_BUTTON_RIGHT, true, 10, 10});
+  update();
+  assert(order() == Click::Smart && last.buttons == 0);
+  update();
+  assert(order() == Click::MoveHold);
+  EventBus::instance().publish(MouseButtonEvent{SDL_BUTTON_RIGHT, false, 10, 10});
+  update();
+  assert(order() == Click::None);
+
+  // A, then LMB: an attack-move, not a cast.
+  EventBus::instance().publish(KeyDownEvent{SDLK_a});
+  update();
+  assert(last.attackMoveArmed && !last.moveLeft);
+  EventBus::instance().publish(MouseButtonEvent{SDL_BUTTON_LEFT, true, 10, 10});
+  update();
+  assert(order() == Click::AttackMove && !last.attackMoveArmed);
+  assert((last.buttons & InputButtons::Primary) == 0);
+  EventBus::instance().publish(MouseButtonEvent{SDL_BUTTON_LEFT, false, 10, 10});
+
+  // A then RMB: the RMB wins and A is put away.
+  EventBus::instance().publish(KeyDownEvent{SDLK_a});
+  EventBus::instance().publish(MouseButtonEvent{SDL_BUTTON_RIGHT, true, 10, 10});
+  update();
+  assert(order() == Click::Smart && !last.attackMoveArmed);
+  EventBus::instance().publish(MouseButtonEvent{SDL_BUTTON_RIGHT, false, 10, 10});
+
+  // S stops.
+  EventBus::instance().publish(KeyDownEvent{SDLK_s});
+  update();
+  assert(order() == Click::Stop && !last.moveDown);
+
+  // LMB alone is a primary click (classic: select) and still the button,
+  // for characters whose LMB is not an auto-attack yet.
+  EventBus::instance().publish(MouseButtonEvent{SDL_BUTTON_LEFT, true, 10, 10});
+  update();
+  assert(order() == Click::Primary);
+  assert((last.buttons & InputButtons::Primary) != 0);
+  EventBus::instance().publish(MouseButtonEvent{SDL_BUTTON_LEFT, false, 10, 10});
+
+  // Tab cycles targets.
+  EventBus::instance().publish(KeyDownEvent{SDLK_TAB});
+  update();
+  assert(order() == Click::CycleTarget);
+  update();
+  assert(order() == Click::None);
 }
 
 TEST(InputSystem_SequenceIncrement) {
@@ -473,6 +554,7 @@ int main() {
 
   test_InputSystem_KeyBindings();
   test_InputSystem_AllDirections();
+  test_InputSystem_ClassicClickToMove();
   test_InputSystem_SequenceIncrement();
   test_InputSystem_SpaceFollowsCameraMode();
   test_InputSystem_EscapeClosesTopOverlay();

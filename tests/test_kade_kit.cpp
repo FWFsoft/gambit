@@ -86,7 +86,7 @@ struct World {
     aimX = faceX;
     aimY = faceY;
     run(100.0f, LMB);
-    run(300.0f, 0);
+    run(600.0f, 0);  // it stands; then he blasts it and hops away
     kade().cooldownMs[0] = 0.0f;
     kade().kitCounter[3] = 0;  // charges back, for setting up a scene
     kade().x = homeX;
@@ -166,7 +166,7 @@ void test_Wall_DashesToArmsLengthAndSlapsItUp() {
   w.run(100.0f, LMB);
   w.run(100.0f, 0);
   assert(w.mirrorCount() == 0);  // not yet: the slap lands after the dash
-  w.run(300.0f, 0);
+  w.run(150.0f, 0);  // the slap; he blasts it and hops away a beat later
   assert(w.mirrorCount() == 1);
   assert(std::abs(w.kade().x - (200.0f - 46.0f)) < 6.0f);
   // Out of reach, the pin stops at 240.
@@ -187,7 +187,7 @@ void test_Wall_ThreeQuickCharges_ThenWaitsForOne() {
     w.aimX = w.kade().x + xs[i];
     w.aimY = w.kade().y + ys[i];
     w.tap(LMB);
-    w.run(450.0f, 0);  // the slap lands; the short lockout passes
+    w.run(650.0f, 0);  // the slap, the shot off it and his hop away
   }
   assert(w.mirrorCount() == 3);
   assert(Arena::KadeMode::charges(w.kade().resource) == 0);
@@ -196,14 +196,15 @@ void test_Wall_ThreeQuickCharges_ThenWaitsForOne() {
   w.aimX = w.kade().x + xs[3];
   w.aimY = w.kade().y + ys[3];
   w.tap(LMB);
-  w.run(450.0f, 0);
+  w.run(650.0f, 0);
   assert(w.combat.findZone(oldest));
-  // One charge comes back after 5s (counted from the first drop), and the
-  // next drop replaces the oldest mirror.
-  w.run(4000.0f, 0);
+  // One charge comes back CHARGE_MS after the first drop (not sooner), and
+  // the next drop replaces the oldest mirror.
+  assert(Arena::KadeMode::charges(w.kade().resource) == 0);
+  w.run(Arena::KadeMode::CHARGE_MS - 4 * 650.0f + 300.0f, 0);
   assert(Arena::KadeMode::charges(w.kade().resource) == 1);
   w.tap(LMB);
-  w.run(450.0f, 0);
+  w.run(650.0f, 0);
   assert(!w.combat.findZone(oldest));
   assert(w.mirrorCount() == 3);
 }

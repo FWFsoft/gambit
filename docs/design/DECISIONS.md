@@ -21,6 +21,389 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Kade's shot and mirror reach 400 px; mirror rings you can see
+- **Decision** (a human's playtest): Kade's shot range and a mirror's
+  reach go from 240 to 400 px (his attack range 390), so ricochets matter:
+  one mirror nearly doubles his reach, a chain goes much further. Leaping
+  in to drop a mirror now takes as long as the distance needs (1500 px/s,
+  at least 150 ms) and the slam waits for him to land. The ring showing a
+  mirror's reach was too faint to notice; it is now a 2 px line with a
+  faint fill (3 px and brighter when the mirror is hovered or attack-move
+  is armed).
+- **Pillars:** **Creative Builds** decided it (mirror placement decides
+  his reach); **Clarity** the rings. Trade: a chain of three mirrors can
+  now reach about 1600 px; watch whether he can fight from too far away.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `include/ArenaData.h` (`KADE_SHOT_RANGE`),
+  `src/CharacterKits.cpp` (`LEAP_IN_SPEED`), `src/ArenaView.cpp`
+
+## 2026-11-28: Kade's mirrors chain his shots automatically
+- **Decision** (a human's idea): an enemy out of Kade's direct reach that
+  a chain of his mirrors reaches counts as in range. Him to a mirror,
+  mirror to mirror, the last mirror to the enemy, each hop at most 240 px,
+  fewest hops first (`Arena::KadeMode::mirrorChain`, shared by the server
+  and the client so they agree). He stays put, plants, and the shot
+  ricochets through the chain into the enemy (300 ms stun), then hops.
+  Hovering such an enemy draws the shot's path. The server allows 20 px of
+  slack per hop for a target that stepped.
+- **Pillars:**
+  - **Creative Builds** decided it: where he sets his mirrors decides how
+    far he can reach, so placing them becomes the skill of his kit.
+  - **Clarity:** serves. The hover path shows the ricochet before he
+    commits to it.
+  - **Crunch:** serves. Mirrors are scarce (12 s charges), so a long
+    chain is an investment that enemies can walk out of.
+  - **Trades:** a set-up chain lets him shoot from very far and stay safe;
+    worth watching with three mirrors in a line (up to four hops).
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `include/ArenaData.h` (`mirrorChain`), `src/CharacterKits.cpp`
+  (`KadeKit::reachesBeyondRange`, the chain shot), `include/ClickOrders.h`
+  (`ReachFn`), `src/ArenaView.cpp` (the hover path)
+
+## 2026-11-28: Kade's auto-attack: plant, blast, hop; two leaps only to drop a mirror
+- **Decision** (the human's corrections after playing the two-leap build):
+  - His auto-attack is a ranged shot with a hop, like Kalista's: plant
+    (200 ms), blast, hop 110 px (a ground click during the wind-up aims the
+    hop instead of cancelling the attack).
+  - **Dropping a mirror** is the only time he leaps twice: RMB on an enemy
+    none of his mirrors reaches, with a charge ready (or a mirror placed
+    with attack-move): leap in and slam it at the target's feet, then
+    plant, blast the mirror into the target (500 ms stun), hop away.
+  - An enemy within a mirror's reach, or no charge: plant, blast it
+    directly (300 ms stun), hop. RMB on a mirror: plant, blast the mirror,
+    on to the nearest enemy within its reach (300 ms stun).
+  - A mirror's reach is his own (240 px, his attack range raised from 190
+    to 230), so mirror then enemy roughly doubles his range; this also
+    replaces the 180 px "near a mirror" check, which was far too short.
+  - Mirror charges come back every 12 s instead of 5 s: fast enough that
+    dropping one was not a choice.
+  - The shot is drawn brighter and longer (10 px wide, 380 ms) with a
+    muzzle flash; the human could not see it before.
+  - Kept from the last round: a hero's own dash does not cancel its swing;
+    El Presidente gets a throw-range ring for attack-move.
+  - Each of his mirrors shows its reach (240 px) as a ring around it, for
+    the Kade player only: faint always, bright on the mirror under the
+    cursor and while attack-move is armed, so he can see who a mirror lets
+    him shoot.
+- **Pillars:**
+  - **Strategic Crunch** decided the recharge: with 12 s charges, where
+    to drop a mirror is a choice.
+  - **Creative Builds:** serves. Mirrors placed by his autos feed his
+    barrier and Full Release; shooting through mirrors stretches his reach.
+  - **Clarity:** serves. A visible shot, and his movement reads as a
+    ranged attacker's hop rather than constant leaping.
+  - **Trades:** a short stun on every shot is still a lot of control on
+    one target; watch it in playtests.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `src/CharacterKits.cpp` (`KadeKit::autoShot`, `blastMirror`,
+  `hop`, `placeHeldMirror`), `include/ArenaData.h` (`CHARGE_MS`,
+  `KADE_SHOT_RANGE`)
+
+## 2026-11-28: El Presidente and Kade become auto-attackers (issue #101)
+- **Decision** (a human's design notes from playtesting, captured in full in
+  `specs/autoattack-presidente-kade.md`):
+  - **El Presidente.** Lucha Libre is his auto-attack: RMB on an enemy, he
+    walks up and locks it in a tie-up (standing, not lifted overhead; both
+    move at 55% speed). Holding a foe, RMB on another enemy or attack-move
+    to a spot throws it with **Látigo**: a whirl that knocks back everyone
+    near (240 ms), then an Irish whip: the foe runs (520 px/s, up to 420
+    px) until it hits something. The first creature hit is Stunned 1.2 s;
+    the foe flips and knocks up everyone else within 90 px.
+  - **Pesado (W)** is a Sion-style run: held, he runs toward the cursor
+    (turning 150°/s), building from 230 to 540 px/s over 1.3 s (2.4 s when
+    carrying). No cooldown, held as long as you like. The first enemy he
+    runs into is picked up (keeping 60% of his speed); carrying, everyone
+    he runs through is knocked up. Letting go while carrying throws them
+    straight ahead (Látigo). W while holding a foe from Lucha Libre picks
+    them up and runs. While running he can still throw (RMB, attack-move)
+    and Grande Rana Bomba (LSHIFT). The old Bomba is gone.
+  - **Grande Cajones (Q)** is a chest chop on one enemy (under the cursor,
+    else his attack target, within 120 px) instead of a cone; it refuses
+    with nobody there. Abrazo de Oso, El Splash de Rana and Grande Rana
+    Bomba are unchanged.
+  - **The action bar shows the form**: holding a foe, each button's name
+    and tooltip are the move it now does.
+  - **Kade.** His auto-attack is an uncharged Focused Blast at the enemy;
+    RMB on one of his mirrors bounces it off into the nearest enemy (it
+    does not follow the glass). Mirrors are set with attack-move: A shows
+    his reach and a ghost mirror; LMB down pins it, holding turns the glass
+    (the old hologram), letting go sets it and fires a shot off it into an
+    enemy in reach. Charges unchanged.
+- **Pillars:**
+  - **Creative Builds** decided most of it: both kits keep what made them
+    distinct (Presidente's grapple chain, Kade's mirror geometry) inside
+    the auto-attack controls instead of flattening into a basic hit.
+  - **Clarity:** serves. The tie-up and carry read as wrestling holds, the
+    whip shows where the foe is going, Kade's ghost mirror shows where it
+    will stand.
+  - **Crunch:** serves. Pesado's ramp makes committing to a run a choice;
+    Kade spends charges for each mirror.
+  - **Comradery:** neutral. Playmaker setups (stuns, knock-ups) are for the
+    crew to cash in.
+  - **Trades / open:** the tie-up and the run carry use placeholder poses
+    until the human adds the wrestling animations (the foe stands in front
+    in the tie-up; chest height while carried). The hold timer (3.8 s)
+    still runs while carrying, so a long run can lose its foe. Kade's
+    leap-back idea is not built (spec, open questions). In ArenaSim
+    (Presidente, Kade, Suds, Wade): victory, no deaths; Presidente top
+    scorer with 43 kills; Kade 0 kills, as a Playmaker without base damage.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `src/CharacterKits.cpp` (`PresidenteKit`, `KadeKit`),
+  `src/ArenaData.cpp` (`attackRange`, `attackMoveCasts`,
+  `alternateAbility`), `src/AbilitySystem.cpp` (`primaryPress`, mirror
+  targets, casts during a channel), `src/ClientPrediction.cpp`,
+  `tests/test_auto_attack.cpp`
+
+## 2026-11-28: Playtest three: the target is outlined, hover glows, both can show
+- **Decision** (from a human's third playtest):
+  - **The selected target has a true outline**: a white line of light
+    around its silhouette, drawn by an edge shader that lights only the
+    band just outside the sprite (`PresentationLayer::outlineCallback`).
+    The body itself is untouched. Last round's whole-body white light read
+    as "biofluorescent" and is gone.
+  - **Hover and selection are separate and can show together.** Under the
+    cursor an enemy's whole body glows red (a crewmate's green); the
+    selected one has the rim. Hovering your target shows both.
+  - **No rings at the feet** for the target or the enemy being attacked:
+    noise once the rim exists. Attacking a new enemy (RMB, attack-move's
+    pickups) selects it, so the rim always marks what you are hitting.
+- **Pillars:** Clarity decided it: one glance tells you what a click would
+  hit (red glow) and what you are on (rim), without extra marks on the
+  ground.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `src/PresentationLayer.cpp` (`outlineCallback`),
+  `src/ArenaView.cpp` (`drawSprite`, `SELECTED_RIM`),
+  `src/ClientPrediction.cpp` (attacking selects)
+
+## 2026-11-28: Playtest two: a bigger click box, a standard cursor, a white rim on the target
+- **Decision** (from a human's second playtest):
+  - **The click box is bigger than the body**, and a box rather than an
+    ellipse: 4.5 radii tall (at least 70), plus 40 px either side and 24 px
+    above and below. Clicks in the gaps between an enemy's arms attack it.
+    In a crowd the body whose centre is nearest wins.
+  - **One standard cursor.** The circular reticle is gone: the cursor is
+    the system arrow, replaced by the game's sword over an enemy and by the
+    attack-move reticle while A waits for its click (the arrow is hidden
+    then, so only one cursor shows).
+  - **The selected target gets a strong white rim light** (enemy or
+    crewmate; additive, alpha 215, because additive light scales with the
+    sprite's own colour and the Venoxarid bodies are dark), and its ring at
+    the feet is white with a dark edge instead of a thin gold line. The red
+    hover light wins while the cursor is on it.
+  - **Quits are logged** (window closed, or a Quit button), so a window
+    that vanishes can be told apart from a crash.
+- **Pillars:** Clarity decided all three. Trade: with a box this generous,
+  an RMB meant for the ground right beside an enemy attacks the enemy.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `include/ClickOrders.h` (`pickFoe`, `PICK_*`),
+  `src/ArenaHud.cpp` (cursor), `src/ArenaView.cpp` (`SELECTED_LIGHT`)
+
+## 2026-11-28: Click-to-move after the first playtest: paths, minimap, hover, generous picking
+- **Decision** (from a human's playtest of the controls below):
+  - **Path finding.** Click orders walk around the ship, rocks and cliffs:
+    a grid A* (24 px cells, capped search) run only when the straight line
+    is blocked, pulled tight to a few corners. A click on something solid
+    walks to the nearest open ground. Chases re-plan at most every 20
+    ticks once the target has moved 48 px. CPU players use the same paths.
+  - **RMB on the minimap** walks to that spot; A then a minimap click
+    attack-moves there. Nothing on the minimap is picked or selected.
+  - **Hover feedback.** The creature under the cursor gets a warm red rim
+    light (a crewmate a green one), and over an enemy the cursor becomes a
+    sword. What is highlighted is exactly what a click picks.
+  - **Generous picking.** Clicks pick a creature's whole body (from its
+    feet up about 3.5 radii, plus 26 px either side and 18 px above and
+    below), not a small circle at its feet, so a click near an enemy means
+    the enemy, not the ground beside it.
+  - **Your target dies, you stop.** (It already ended the attack order;
+    the misses the playtest saw were clicks that fell on the ground next
+    to the enemy, so this is fixed by the picking.)
+  - **HUD clicks stay on the HUD**: a press while the mouse is over HUD
+    (crew frames, menus) is no longer also an order in the world.
+- **Pillars:**
+  - **Clarity** decided it: you see what you are about to click, and the
+    cursor says "attack" before you do.
+  - **Crunch:** serves. No dead time pushing into the ship's hull.
+  - **Comradery, Creative Builds:** neutral.
+  - **Trades:** the rim light is additive brightening, not a true outline
+    (sprites go through ImGui's fixed shader); a real outline needs a
+    shader. Picking a whole body means a click into a crowd picks the
+    nearest body, not the ground behind it.
+- **Why:** the human's playtest: straight-line walks into the ship, no
+  minimap clicks, no hover feedback, and clicks near enemies that walked
+  instead of attacking. In the bot match Gravon went from 22 swings and 7
+  kills to 62 swings and 35 kills once paths stopped him snagging on
+  terrain.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `include/PathFinder.h`, `include/WalkBlocker.h`,
+  `include/ClickOrders.h` (`pickFoe`, `walkTo`), `src/ClientPrediction.cpp`,
+  `src/ArenaView.cpp` (rim light), `src/ArenaHud.cpp` (`drawSwordCursor`);
+  branch `playtest-controls-clarity`
+
+## 2026-11-28: League-style controls: auto-attacks, click to move, attack-move, a selected target
+- **Decision** (builds the human's 2026-11-27 "Core gameplay direction",
+  item 2, and the targeting part of item 3; issues #88 C1/C2 and parts of
+  C3/C4, #89 D1):
+  - **Auto-attack framework (server).** For kits with an auto-attack, slot
+    0 no longer fires on the button: the client names an enemy
+    (`ClientInput.attackTargetId`) and the server swings at it whenever it
+    is in range (plus 30 px of slack) and ready, until the target changes.
+    Each kit says when its hit lands (`Kit::attackReleaseMs`: Gravon's
+    sweep, Nolan's frame-2 kick; the rest land at once). Before that point
+    a new target, a stun or (classic) a move order cancels the swing: what
+    it scheduled is dropped, the attack is not spent, clients cut the
+    animation (`AttackCancelled`). Shots and lobs aim where the target
+    will be (`Kit::attackTravelMs`). The swing faces its target, not the
+    cursor; abilities still aim at the cursor.
+  - **Nine kits converted** with ranges a little inside what each LMB
+    reaches: Suds 380, Gravon 115, Isaac 215, Jeff 420, Zephyr 330, Mina
+    400, Volgore 90, Nolan 100, Wade 72. Their attack code is unchanged.
+  - **Not converted: Kade, El Presidente, Nyx.** They keep the pressed,
+    cursor-aimed LMB in both schemes until #101 (C5) is approved by a human.
+  - **Classic controls (default)**, with League as the baseline: RMB walks
+    (held: steers) or attacks the enemy under it; A then LMB attack-moves
+    (fights the nearest enemy within range + 110 on the way, then carries
+    on); S stops; W is the old RMB ability; WASD does nothing. Moving right
+    after a swing lands is free (the animation cancel). A walk that makes no
+    progress for 0.75 s is dropped (no path finding yet). Through its own
+    wind-up the hero holds still and keeps the target, so a target stepping
+    away does not cancel a committed swing.
+  - **Modern controls**: WASD, LMB attacks the enemy under the cursor, the
+    selected one, or the nearest in reach; a swing roots you until 150 ms
+    after it lands (no cancelling). Esc → Settings → Controls switches;
+    saved in settings.ini.
+  - **Targeting (D1)**: a selected target with a gold ring (green on an
+    ally), a target plate under the status bar (name, health and shield,
+    every effect with stacks and a clock sweeping down). Classic: LMB
+    selects (ground clears) and attacking selects. Modern: LMB selects what
+    it attacks. Tab cycles the enemies within 700 px, nearest first; in
+    modern it also moves the attack. Selection alone never attacks.
+  - **Feedback**: a green (move) or red (attack) ring where you click, a
+    faint mark at the end of a walk, a red ring under the enemy you are
+    going for (solid while swinging), a red reticle while A waits for its
+    click. The HUD key caps follow the scheme (AUTO / W in classic).
+  - **The scoreboard moved from Tab to O** (Tab is targeting now).
+  - **CPUs** (ArenaSim bots) fight through the same orders, target id and
+    server swing as a classic player.
+- **Pillars:**
+  - **Clarity** decided most of it: a selected target, a plate with effect
+    timers, a ring on what you are attacking and click markers make the
+    fight readable; every swing still has its hit feedback.
+  - **Crunch:** serves. Positioning and animation cancelling become the
+    skill; modern mode trades the cancel for simpler movement.
+  - **Comradery:** neutral. Nothing here lets one player block another.
+  - **Creative Builds:** neutral. Kits keep their attack code, so infusions
+    and effects on basic hits work as before.
+  - **Trades / risks:** (1) Melee auto-attackers must stand in range to
+    swing. In ArenaSim (Suds, Gravon, Isaac, Zephyr, victory, no team
+    wipes) the slow Gravon spent 95% of his fighting time chasing and swung
+    22 times in nine minutes, against 200+ for the ranged heroes. Bots
+    chase the nearest enemy, which is often running at someone else; a
+    player who lets enemies come to them will fare better, but slow melee
+    heroes need a playtest and maybe range or speed. (2) Tab no longer
+    opens the scoreboard. (3) Without path finding, a click behind a rock
+    walks into the rock and gives up. (4) Ally selection only feeds the
+    plate; whether ally abilities use it is still open (#103).
+- **Why:** the human chose League's controls as the on-ramp for their
+  group. Kits keep their own timing (the release hook) instead of a generic
+  wind-up, so the forge clips stay in sync with the hit. Classic controls
+  steer on the client and send an analog direction plus the target id, so
+  prediction and the server agree, and the CPUs can use the same path.
+  Kade, El Presidente and Nyx wait for a human's approval of #101 rather
+  than getting a guessed design.
+- **Status:** Built, needs review
+- **Where:** `include/ClickOrders.h`, `src/AbilitySystem.cpp`
+  (`updateAutoAttack`, `cancelSwing`), `src/ClientPrediction.cpp`
+  (`steer`), `src/InputSystem.cpp`, `src/ArenaHud.cpp`
+  (`drawTargetPlate`), `src/ArenaView.cpp` (`drawOrders`),
+  `tests/test_auto_attack.cpp`; branch `click-move-auto-attacks`
+
+## 2026-11-28: Crew frames down the left, clickable (issue #103, D2)
+- **Decision:** A frame per crew member down the left of the HUD (x 10,
+  from y 92, 214 x 56 px each): select-screen portrait (head crop), name,
+  archetype word and colour (Defender steel blue, Striker red-orange,
+  Winger aqua, Playmaker violet, as a strip down the frame's edge and the
+  portrait ring), health with numbers and shield, up to 7 effect badges.
+  The bar is green, yellow at 65% and red at 40% (the same line as "low" in
+  D4). A single hit of 12% of max health or more flashes the frame red for
+  0.45 s. Downed: grey portrait, "DOWN", revive progress. **You are in the
+  list too** (first), so a self-cast ally ability has a frame to click.
+  Clicking a frame publishes `AllyFrameClickedEvent{playerId}` and shows a
+  white outline; it selects nothing yet: target selection is #102 (D1,
+  another session), which will subscribe to the event. The F12 effect-lab
+  panel moved below the frames.
+- **Pillars:** Clarity (the crew's state at a glance; big hits flagged) and
+  Comradery (you can only help a crewmate you can see is in trouble).
+- **Why:** Frames for everyone including yourself follow the issue's "all
+  four crew frames"; your own frame duplicates the health on the ability
+  bar, which is the cost. **Open question for a human (left open on
+  purpose):** do ally abilities (Isaac's Blessing and Lifeline, Nyx's
+  swarm) use the selected ally before the cursor? Nothing changes how they
+  aim yet.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaCrewHud.cpp`, `include/EventBus.h`
+
+## 2026-11-28: Rolling counters, Blessing column, Lifeline bond (issue #104, D3)
+- **Decision:** Beside each hero's overhead health bar, a red "-n" (damage
+  taken) and a green "+n" (healing received) that add up while hits keep
+  coming, count up toward the total, stay 1.5 s after the last number and
+  fade over 0.45 s. Isaac's Blessing is now replicated (`PlayerState::linkId`)
+  and drawn as a soft gold column of light (about twice the hero's height)
+  with a ring at the feet and rising motes on the blessed ally, plus a
+  gold star on their crew frame; each heal the Blessing echoes to them
+  (Heal events now carry `param 1` for an echo and the healer in
+  `extraId`) bursts gold sparkles from the body and the frame. While
+  Lifeline is held, everyone sees a gold line with three pulses running
+  along the bond (outward to an ally, inward from a rock) and a channel
+  bar labelled LIFELINE at its middle. Rocks in reach were already rimmed
+  by #54's work and are unchanged.
+- **Pillars:** Clarity (who Isaac blessed and how much each hero is taking
+  and getting healed, from one screenshot), Comradery (a Winger's work is
+  visible to the crew, not just to the Winger).
+- **Why:** The column is kept faint (15% / 26% alpha) because a strong veil
+  washed out the blessed hero's ink in the first screenshots; heroes must
+  stay the brightest thing on screen (ART_DIRECTION.md). The existing
+  floating numbers stay; the counters are the sum, the floaters the beat.
+  Design review: Clarity is weakened slightly in a crowded fight, where
+  the counters, the overhead names and the existing floating numbers
+  share the space above a hero; if playtests find it busy, the first
+  thing to cut is the per-heal floaters on crewmates, not the counters.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaCrewHud.cpp`, `src/ArenaClient.cpp`,
+  `src/CharacterKits.cpp`, `src/AbilitySystem.cpp`,
+  `include/NetworkProtocol.h`
+
+## 2026-11-28: Edge arrows to a crewmate in trouble; G calls for help (issue #105, D4)
+- **Decision:** A crewmate off screen who is at 40% health or less, down,
+  or calling for help gets an arrow at the screen edge pointing to them,
+  with a card: name, LOW / DOWN / HELP!, health bar and up to 5 effect
+  badges. Red for low or down, orange for a help call; cards to the same
+  side stack instead of covering each other, and never sit under the crew
+  frames. **G** sends a new `HelpPing` packet; the server stamps who and
+  where, allows one per player per 3 s, and sends it to everyone. Each
+  client shows it for 6 s: rings on the ground where they called, "HELP!"
+  over their head ("HELP CALLED" over your own), an orange pulsing outline
+  on their frame, a ring on the minimap, the edge arrow, and a two-note
+  rising chime panned toward the caller (synthesised,
+  `tools/sfx/make_help_ping.sh`). The effect lab gained Backspace: wound
+  every other crewmate to 30% (training allies keep it until healed full)
+  to show these cues.
+- **Pillars:** Comradery (gives Wingers the vision half of their job, and
+  a way to ask for help that is never a way to deny anyone's fun),
+  Clarity (one cue per reason, each with its own colour). Crunch: a call
+  pulls a teammate away from what they were doing, a real trade-off, and
+  the 3 s limit keeps it from becoming noise.
+- **Why:** The issue also asks for the cue when "a Diver is on them";
+  **no Diver enemy exists yet**, so that trigger is not built (add it to
+  the low / down / help test in `drawCrewEdgeCues` when it does). G was
+  chosen because it is free and is the ping key players know from other
+  games; H and S were avoided so the click-to-move work (#88) can use them
+  for hold / stop. The chime could not be heard in testing (no audio
+  device on the test machine); the code path and the file were checked.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaCrewHud.cpp`, `src/ServerGameState.cpp`,
+  `src/SfxSystem.cpp`, `src/ArenaHud.cpp`, `include/NetworkProtocol.h`,
+  `assets/sfx/help_ping_1.ogg`
+
 ## 2026-11-28: Couch co-op windows split the screen and scale the game
 - **Decision:** `scripts/couch.sh` now opens each client with
   `--couch-slot 0|1`: the window takes half the desktop's usable width at

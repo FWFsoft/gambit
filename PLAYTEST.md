@@ -54,15 +54,56 @@ win, we win".
 
 ## Controls
 
+Two schemes, switched under Esc → Settings → Controls (saved). Nyx still
+casts her LMB at the cursor in both schemes; every other hero's LMB is an
+auto-attack that locks onto an enemy and repeats until you give another
+order.
+
+- **El Presidente:** RMB on an enemy grabs it (a tie-up). Holding a foe,
+  RMB another enemy or attack-move to a spot to throw it (Latigo). W is a
+  run: hold it to run at the cursor, scooping up the first enemy; let go
+  while carrying to throw them ahead. Q is a chop on the enemy under the
+  cursor.
+- **Kade:** his auto-attack is plant, shoot (a short stun), hop, like
+  Kalista: right-click the ground during the wind-up to choose which way
+  he hops. RMB on an enemy none of your mirrors reaches (with a charge):
+  he leaps in and slams a mirror at its feet first, then shoots the mirror
+  into it for a longer stun. RMB on one of your mirrors: the shot carries
+  on from it to the nearest enemy (twice your reach). An enemy out of your
+  reach that a chain of your mirrors reaches is in range: hovering it
+  shows the ricochet, and RMB shoots it through them. Attack-move (A)
+  shows where a mirror would go: hold LMB to pin it and turn its glass,
+  let go to set it. Charges come back every 12 s.
+
+**Classic (default): click to move**, League of Legends style.
+
+| Input | Action |
+| --- | --- |
+| RMB | Walk there (around obstacles; hold to steer), or attack the enemy under the cursor (it glows and the cursor becomes a sword). Works on the minimap too |
+| A, then LMB | Attack-move: walk there, fighting whatever comes in reach |
+| S | Stop |
+| LMB | Select an enemy or ally (shows the target plate); ground clears |
+| W | Second ability (the old RMB: hold, release to fire) |
+| Move before a swing lands | Cancels it (not spent). Moving right after it lands skips the follow-through |
+
+**Modern: WASD**
+
 | Input | Action |
 | --- | --- |
 | WASD | Move |
-| Mouse | Aim (you always face the cursor) |
-| LMB / Space | Basic attack (hold to keep attacking). Space only attacks while the camera is locked |
+| LMB | Auto-attack the enemy under the cursor, the selected one, or the nearest. A swing roots you until it ends |
+| RMB | Second ability (hold, release to fire) |
+
+**Both**
+
+| Input | Action |
+| --- | --- |
+| Tab | Select the next enemy near you |
+| Mouse | Aim abilities (they fire at the cursor) |
+| Space | Basic attack for heroes without an auto-attack, while the camera is locked |
 | Y | Lock / unlock the camera. Locked follows your hero |
 | Cursor at a screen edge | Pan the camera (unlocked only) |
 | Space (hold) | Bring the camera back to your hero (unlocked only) |
-| RMB | Charged ability (hold, release to fire) |
 | Q | Special |
 | Left Shift | Mobility |
 | E | Core ability (needs a core infusion) |
@@ -71,7 +112,9 @@ win, we win".
 | I | Pack: a quick look at your infusions and what is installed; hover to read, B opens the suit |
 | R | Ready up (night / end screen) |
 | U | Upgrade the ship with banked scrap (night only: 30 to dig it out, 50 more to fortify it) |
-| Tab (hold) | Full scoreboard |
+| O (hold) | Full scoreboard |
+| G | "I need help": the whole crew sees an arrow to you, your frame lights up, and a chime plays (once per 3 s) |
+| Click a crew frame | Select that crewmate (frames down the left; the target plate shows them) |
 | Esc | Pause |
 | F3 | Fog of war on / off (for comparing) |
 
@@ -86,7 +129,18 @@ pack near you, F8 god mode, F9 kill everything, F10 spawn the boss, F11
 spawn a swarm of Toxliths where you are aiming.
 F12 opens the effect lab: training allies plus number keys that
 poison, amplify, spread, detonate, empower, corrupt and purify (see
-`docs/design/EFFECT_VISUALS.md`).
+`docs/design/EFFECT_VISUALS.md`); Backspace wounds every other crewmate
+to 30%, to see the crew frames and the edge arrows.
+
+**Reading the crew** (issue #89): each crewmate has a frame down the left
+(portrait, role colour, health, effects; it flashes red on a big hit).
+By each hero a red "-n" and green "+n" add up the damage taken and healing
+received while a fight lasts and fade 1.5 s after it goes quiet. Isaac's
+Blessing is a gold column of light on the blessed ally (and a gold star on
+their frame), sparkling when a heal echoes to them; while Lifeline is held
+light runs along the bond with a bar for the channel. A crewmate off
+screen who is low (40% or less), down, or calling for help gets an arrow
+at the screen edge with their health and effects.
 
 ## Playable characters
 

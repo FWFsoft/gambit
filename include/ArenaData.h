@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 // Shared (client + server) game data for the playable prototype: genera,
 // enemy kinds, character kits and infusion descriptions. Pure data, no
@@ -177,6 +179,27 @@ struct KitInfo {
 // nullptr when the character has no playable kit yet.
 const KitInfo* kitInfo(uint32_t characterId);
 bool isPlayable(uint32_t characterId);
+// How far the character's auto-attack (slot 0, League-style: locked on a
+// target and repeated until cancelled) reaches, from their centre to the
+// target's edge. 0: the character's LMB is not an auto-attack yet (Nyx keeps
+// her cursor-aimed LMB until her design, issue #101, is settled).
+// docs/design/DECISIONS.md, 2026-11-28; specs/autoattack-presidente-kade.md.
+// `resource` is the hero's kit meter (Player::resource, mirrored to the
+// client), for kits whose reach depends on what they are doing: El
+// Presidente grabs at arm's length empty-handed and throws from range while
+// holding a foe (resource 255).
+float attackRange(uint32_t characterId, uint8_t resource = 0);
+inline bool hasAutoAttack(uint32_t characterId) {
+  return attackRange(characterId) > 0.0f;
+}
+// Attack-move is a cast for this hero right now (its LMB press goes to
+// Kit::primaryPress with the clicked point as the aim) instead of a walk:
+// Kade sets a mirror there; El Presidente, holding a foe, throws it there.
+bool attackMoveCasts(uint32_t characterId, uint8_t resource);
+// A move the HUD shows in place of a slot's own (El Presidente's forms
+// while holding a foe). nullptr: the slot's own.
+const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
+                                    uint8_t resource);
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
@@ -222,7 +245,16 @@ inline uint8_t pack(uint8_t swarm, uint8_t self) {
 // Kade's mirrored state (Player::kitMode). His mirrors are zones of
 // variant KadeMode::MirrorZone owned by him; the barrier joins them in the
 // order they were set down (oldest to newest).
+// El Presidente's mirrored state (Player::kitMode): what clients need to
+// pose him and his foe.
+namespace PresidenteMode {
+constexpr uint8_t Running = 0x01;   // Pesado: running
+constexpr uint8_t Carrying = 0x02;  // carrying a foe (the run's spear carry)
+}  // namespace PresidenteMode
+
 namespace KadeMode {
+// Player::castVariant of an auto-attack that leaps (clients: the leap clip).
+constexpr uint8_t LeapShot = 1;
 constexpr uint8_t Ready = 0;
 constexpr uint8_t Releasing = 1;  // Full Release: the beam is running
 constexpr uint8_t Spent = 2;      // after it: hunched, recovering
@@ -231,7 +263,7 @@ constexpr int MAX_MIRRORS = 3;
 // Refraction Wall is charge based: one charge per mirror, MAX_MIRRORS of
 // them, each recharging in turn. Mirrored in Player::resource as
 // charges * 64 + the next charge's progress (0-63).
-constexpr float CHARGE_MS = 5000.0f;
+constexpr float CHARGE_MS = 12000.0f;
 inline int charges(uint8_t resource) { return resource / 64; }
 inline float rechargeProgress(uint8_t resource) {
   return static_cast<float>(resource % 64) / 63.0f;
@@ -256,6 +288,54 @@ inline void mirrorFacing(float pinX, float pinY, float aimX, float aimY,
   float a = std::round(std::atan2(dy, dx) / step) * step;
   dirX = std::cos(a);
   dirY = std::sin(a);
+}
+
+// A point a shot can pass through (one of Kade's mirrors).
+struct ChainPoint {
+  float x, y;
+};
+
+// Kade's shots ricochet through his mirrors on their own. The fewest-hop
+// chain from (sx, sy) through `mirrors` to a target at (tx, ty) of radius
+// `targetRadius`, every hop at most `reach` long (the last one to the
+// target's edge). Fills `path` with mirror indices, in order. False if no
+// chain gets there. The server (range and the shot) and the client (when to
+// stop walking, the hover preview) both use this, so they agree.
+inline bool mirrorChain(float sx, float sy, float tx, float ty,
+                        float targetRadius, const std::vector<ChainPoint>& mirrors,
+                        float reach, std::vector<int>& path) {
+  path.clear();
+  const int n = static_cast<int>(mirrors.size());
+  auto within = [](float x0, float y0, float x1, float y1, float r) {
+    float dx = x1 - x0, dy = y1 - y0;
+    return dx * dx + dy * dy <= r * r;
+  };
+  // Breadth first: from him to the mirrors he reaches, mirror to mirror.
+  std::vector<int> from(n, -2);  // -2 unseen, -1 reached from him
+  std::vector<int> queue;
+  for (int i = 0; i < n; i++) {
+    if (within(sx, sy, mirrors[i].x, mirrors[i].y, reach)) {
+      from[i] = -1;
+      queue.push_back(i);
+    }
+  }
+  for (size_t q = 0; q < queue.size(); q++) {
+    int i = queue[q];
+    if (within(mirrors[i].x, mirrors[i].y, tx, ty, reach + targetRadius)) {
+      for (int at = i; at >= 0; at = from[at]) path.push_back(at);
+      std::reverse(path.begin(), path.end());
+      return true;
+    }
+    for (int j = 0; j < n; j++) {
+      if (from[j] != -2) continue;
+      if (within(mirrors[i].x, mirrors[i].y, mirrors[j].x, mirrors[j].y,
+                 reach)) {
+        from[j] = i;
+        queue.push_back(j);
+      }
+    }
+  }
+  return false;
 }
 }  // namespace KadeMode
 
@@ -750,6 +830,27 @@ constexpr float HITSTOP_MAX_MS = 250.0f;
 constexpr float HITSTOP_HASTE_CUT = 0.3f;
 // The boss barely flinches, so four players cannot pin it in place.
 constexpr float HITSTOP_BOSS_TARGET_SCALE = 0.25f;
+
+// Auto-attacks (League of Legends as the baseline).
+// The server starts a swing on a target this much beyond the attack range,
+// so a client that stopped at the edge of range (seeing enemies a little
+// late) is never refused.
+constexpr float ATTACK_RANGE_SLACK = 30.0f;
+// Clients stop chasing this far inside the range, so a step by the target
+// does not end the swing streak.
+constexpr float ATTACK_RANGE_MARGIN = 8.0f;
+// Modern (WASD) controls: after the release the hero stays planted this long
+// (the follow-through). Classic controls can move at once: that is the
+// animation cancel.
+constexpr float ATTACK_FOLLOW_THROUGH_MS = 150.0f;
+// Attack-move picks up the nearest enemy within the attack range plus this.
+constexpr float ATTACK_MOVE_ACQUIRE = 110.0f;
+// Kade: how far from him a mirror can be set (attack-move's preview ring).
+constexpr float KADE_MIRROR_RANGE = 240.0f;
+// Kade: how far his auto-attack shot reaches, from him and on from a mirror.
+constexpr float KADE_SHOT_RANGE = 400.0f;
+// El Presidente: how far Látigo's whip runs at most (attack-move's ring).
+constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
 }  // namespace Tuning
 
 }  // namespace Arena

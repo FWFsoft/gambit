@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "auto_attack_support.h"
 #include "ArenaData.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
@@ -53,7 +54,7 @@ struct World {
   void run(float ms, uint8_t buttons) {
     for (float t = 0.0f; t < ms; t += TICK_MS) {
       Player &w = wade();
-      combat.setInput(w, buttons, w.x + 100.0f, w.y);
+      setTestInput(combat, enemies, w, buttons, w.x + 100.0f, w.y);
       combat.update(TICK_MS);
     }
   }
@@ -85,6 +86,9 @@ bool rearHand(uint8_t punch) {
 
 void test_SimplePunches_ThrowValidCombinations() {
   World world;
+  // An auto-attack needs something to hit.
+  Enemy &bag = world.spawnEnemy(60.0f, 0.0f);
+  bag.maxHealth = bag.health = 1e6f;
   world.run(20000.0f, LMB);
   std::vector<uint8_t> punches = world.casts(0);
   assert(punches.size() >= 30);
@@ -106,6 +110,8 @@ void test_SimplePunches_ThrowValidCombinations() {
 
 void test_SimplePunches_ThirdPunchGrantsHasteAndResetsRoll() {
   World world;
+  Enemy &bag = world.spawnEnemy(60.0f, 0.0f);  // something to punch
+  bag.maxHealth = bag.health = 1e6f;
   Player &wade = world.wade();
   wade.cooldownMs[3] = 5000.0f;
   while (world.casts(0).size() < 2)
@@ -132,11 +138,10 @@ std::vector<float> punchTimes(World &world, float ms) {
 }
 
 void test_SimplePunches_HoldOnEachHit_AndSpeedUpWithHaste() {
-  // Into the air: nothing to hold on.
-  World air;
-  std::vector<float> whiff = punchTimes(air, 900.0f);
-  assert(whiff.size() >= 2);
-  float whiffGap = whiff[1] - whiff[0];
+  // With nothing to hold on, punches would come once per cooldown. (An
+  // auto-attack cannot be thrown into the air, so this is the kit's number.)
+  float whiffGap =
+      Arena::kitInfo(Arena::CharacterId::Wade)->abilities[0].cooldownMs;
 
   // Into a foe: every punch holds for a beat (boom, pause, boom).
   World world;

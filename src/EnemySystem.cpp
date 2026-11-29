@@ -262,6 +262,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   }
 
   enemy.netFlags = 0;
+  enemy.netFlags2 = 0;
   if (!mods.canAct) enemy.netFlags |= EnemyFlags::Stunned;
   if (confused) enemy.netFlags |= EnemyFlags::Confused;
   if (enemy.elite) enemy.netFlags |= EnemyFlags::Elite;
@@ -271,6 +272,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     enemy.netFlags |= EnemyFlags::Grappled;
     enemy.netFlags &= ~EnemyFlags::Stunned;
     if (enemy.heldLow) enemy.netFlags |= EnemyFlags::HeldLow;
+    if (enemy.tiedUp) enemy.netFlags2 |= EnemyFlags2::TiedUp;
   }
 
   // The Juggernaut closes its wounds whenever nobody keeps hitting it.

@@ -9,6 +9,7 @@
 #include "OpenGLUtils.h"
 #include "ShaderCompat.h"
 #include "config/LookConfig.h"
+#include "imgui.h"
 
 namespace Look = Config::Look;
 
@@ -466,6 +467,141 @@ void PresentationLayer::blendGlow() {
   // Normal alpha blend; alpha accumulates coverage (the emissive mask).
   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
                       GL_ONE_MINUS_SRC_ALPHA);
+}
+
+void PresentationLayer::blendAdd() {
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+namespace {
+
+// The rim shader. Same inputs as ImGui's own (Position, UV, Color, ProjMtx,
+// Texture); bound to the same attribute slots as ImGui's program, so the
+// draw list's vertex layout feeds it unchanged.
+const char* outlineVertexShader =
+    GAMBIT_GLSL_VERSION
+    "uniform mat4 ProjMtx;\n"
+    "in vec2 Position;\n"
+    "in vec2 UV;\n"
+    "in vec4 Color;\n"
+    "out vec2 Frag_UV;\n"
+    "out vec4 Frag_Color;\n"
+    "void main() {\n"
+    "  Frag_UV = UV;\n"
+    "  Frag_Color = Color;\n"
+    "  gl_Position = ProjMtx * vec4(Position.xy, 0.0, 1.0);\n"
+    "}\n";
+
+// Lit where the sprite is not but a neighbour within uRadius texels is:
+// the band just outside the silhouette. Samples outside the cell count as
+// empty, so neighbouring cells in the sheet never bleed in.
+const char* outlineFragmentShader =
+    GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
+    "uniform sampler2D Texture;\n"
+    "uniform vec4 uRect;\n"
+    "uniform float uRadius;\n"
+    "in vec2 Frag_UV;\n"
+    "in vec4 Frag_Color;\n"
+    "out vec4 Out_Color;\n"
+    "float alphaAt(vec2 uv) {\n"
+    "  if (uv.x < uRect.x || uv.y < uRect.y || uv.x > uRect.z ||\n"
+    "      uv.y > uRect.w) return 0.0;\n"
+    "  return texture(Texture, uv).a;\n"
+    "}\n"
+    "void main() {\n"
+    "  vec2 texel = 1.0 / vec2(textureSize(Texture, 0));\n"
+    "  float own = alphaAt(Frag_UV);\n"
+    "  float near = 0.0;\n"
+    "  for (int i = 0; i < 16; i++) {\n"
+    "    float a = 6.2831853 * float(i) / 16.0;\n"
+    "    vec2 d = vec2(cos(a), sin(a)) * texel;\n"
+    "    near = max(near, alphaAt(Frag_UV + d * uRadius));\n"
+    "    near = max(near, alphaAt(Frag_UV + d * uRadius * 0.5));\n"
+    "  }\n"
+    "  float edge = clamp(near - own, 0.0, 1.0);\n"
+    "  Out_Color = vec4(Frag_Color.rgb, Frag_Color.a * edge);\n"
+    "}\n";
+
+struct OutlineProgram {
+  GLuint program = 0;
+  GLint projMtx = -1, texture = -1, rect = -1, radius = -1;
+  bool failed = false;
+};
+OutlineProgram outlineProgram;
+
+// Built the first time it is needed, while ImGui's program is current, so
+// it can take ImGui's attribute slots.
+bool ensureOutlineProgram(GLuint imguiProgram) {
+  if (outlineProgram.program != 0) return true;
+  if (outlineProgram.failed) return false;
+  try {
+    GLuint vs =
+        OpenGLUtils::compileShader(GL_VERTEX_SHADER, outlineVertexShader);
+    GLuint fs =
+        OpenGLUtils::compileShader(GL_FRAGMENT_SHADER, outlineFragmentShader);
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    const char* names[3] = {"Position", "UV", "Color"};
+    for (const char* name : names) {
+      GLint slot = glGetAttribLocation(imguiProgram, name);
+      assert(slot >= 0 && "ImGui's shader has Position, UV and Color");
+      glBindAttribLocation(program, static_cast<GLuint>(slot), name);
+    }
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint linked = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (!linked) {
+      glDeleteProgram(program);
+      Logger::error("Outline shader failed to link; target rims are off");
+      outlineProgram.failed = true;
+      return false;
+    }
+    outlineProgram.program = program;
+    outlineProgram.projMtx = glGetUniformLocation(program, "ProjMtx");
+    outlineProgram.texture = glGetUniformLocation(program, "Texture");
+    outlineProgram.rect = glGetUniformLocation(program, "uRect");
+    outlineProgram.radius = glGetUniformLocation(program, "uRadius");
+    return true;
+  } catch (const std::exception& e) {
+    Logger::error(std::string("Outline shader: ") + e.what());
+    outlineProgram.failed = true;
+    return false;
+  }
+}
+
+}  // namespace
+
+void PresentationLayer::outlineCallback(const ImDrawList*,
+                                        const ImDrawCmd* cmd) {
+  assert(cmd->UserCallbackData != nullptr &&
+         cmd->UserCallbackDataSize == static_cast<int>(sizeof(OutlineParams)));
+  const auto* params = static_cast<const OutlineParams*>(cmd->UserCallbackData);
+  GLint current = 0;
+  glGetIntegerv(GL_CURRENT_PROGRAM, &current);
+  if (current == 0 || !ensureOutlineProgram(static_cast<GLuint>(current))) {
+    return;  // ImGui's shader stays: the rim draws as a faint tinted quad
+  }
+  // ImGui's projection, borrowed for ours.
+  GLfloat proj[16];
+  glGetUniformfv(static_cast<GLuint>(current),
+                 glGetUniformLocation(static_cast<GLuint>(current), "ProjMtx"),
+                 proj);
+  glUseProgram(outlineProgram.program);
+  glUniformMatrix4fv(outlineProgram.projMtx, 1, GL_FALSE, proj);
+  glUniform1i(outlineProgram.texture, 0);
+  glUniform4f(outlineProgram.rect, std::min(params->u0, params->u1),
+              std::min(params->v0, params->v1), std::max(params->u0, params->u1),
+              std::max(params->v0, params->v1));
+  glUniform1f(outlineProgram.radius, params->radiusTexels);
+  if (params->glow) {
+    blendGlow();
+  } else {
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
+                        GL_ONE_MINUS_SRC_ALPHA);
+  }
 }
 
 void PresentationLayer::blendMatte() {
