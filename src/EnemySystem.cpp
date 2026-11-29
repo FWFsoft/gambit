@@ -438,7 +438,8 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   }
 
   enemy.netFlags = 0;
-  enemy.netFlags2 = 0;
+  enemy.netFlags2 =
+      enemy.droppedCivilianProps ? EnemyFlags2::DroppedCivilianProps : 0;
   if (!mods.canAct) enemy.netFlags |= EnemyFlags::Stunned;
   if (confused) enemy.netFlags |= EnemyFlags::Confused;
   if (enemy.elite) enemy.netFlags |= EnemyFlags::Elite;
@@ -764,6 +765,11 @@ void EnemySystem::updateCivilian(
   float pushLength = std::sqrt(awayX * awayX + awayY * awayY);
   if (pushLength > 0.001f) {
     enemy.state = EnemyState::Chase;  // the client plays the run clip
+    if (!enemy.droppedCivilianProps) {
+      enemy.droppedCivilianProps = true;
+      enemy.netFlags2 |= EnemyFlags2::DroppedCivilianProps;
+      if (onCivilianDrop) onCivilianDrop(enemy);
+    }
     moveX = awayX / pushLength;
     moveY = awayY / pushLength;
     speed = enemy.speed;

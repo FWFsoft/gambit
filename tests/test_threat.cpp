@@ -228,6 +228,43 @@ void testDefendersTaunt() {
   std::cout << "  ok: Volgore's bellow and Suds' round taunt\n";
 }
 
+void testCiviliansDropPropsOnce() {
+  for (EnemyKind kind : {EnemyKind::VenoxaridGrandma, EnemyKind::VenoxaridKid,
+                         EnemyKind::VenoxaridBusinessman}) {
+    World w;
+    w.players.erase(B);
+    Player& player = w.players.at(A);
+    player.x = 1500.0f;
+    player.y = 1000.0f;
+    const uint32_t id = w.enemies.spawn(kind, 1000.0f, 1000.0f);
+    int drops = 0;
+    w.enemies.setCivilianDropCallback([&](const Enemy& civilian) {
+      assert(civilian.id == id);
+      assert(civilian.x == 1000.0f && civilian.y == 1000.0f);
+      ++drops;
+    });
+    auto tick = [&]() { w.enemies.update(TICK_MS, w.players, &w.effects); };
+    auto hasDropped = [&]() {
+      return (w.at(id).netFlags2 & EnemyFlags2::DroppedCivilianProps) != 0;
+    };
+
+    tick();
+    assert(w.at(id).state == EnemyState::Idle && !hasDropped() && drops == 0);
+    player.x = 1100.0f;
+    tick();
+    assert(w.at(id).state == EnemyState::Chase && w.at(id).vx < 0.0f);
+    assert(w.targetOf(id) == 0 && hasDropped() && drops == 1);
+
+    player.x = 1500.0f;
+    tick();
+    assert(w.at(id).state == EnemyState::Idle && hasDropped());
+    player.x = 1100.0f;
+    tick();
+    assert(w.at(id).state == EnemyState::Chase && hasDropped() && drops == 1);
+  }
+  std::cout << "  ok: each civilian flees and drops props once\n";
+}
+
 }  // namespace
 
 int main() {
@@ -241,6 +278,7 @@ int main() {
   testHealingMakesThreat();
   testRaidersKeepToTheShip();
   testDefendersTaunt();
+  testCiviliansDropPropsOnce();
   std::cout << "All threat tests passed\n";
   return 0;
 }
