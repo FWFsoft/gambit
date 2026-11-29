@@ -24,6 +24,9 @@
 //            [--channeler]  (issue #110: a Channeler and four grunts 500 px
 //                            out each round; the Playmaker bot goes for
 //                            its cast; reports rallies stopped/finished)
+//            [--no-questions] (issue #119: no enemy questions in raids
+//                            and stray packs, the baseline; otherwise every
+//                            match reports which came and how they went)
 //            [--idle Name]  (that bot follows the crew but never attacks
 //                            or blocks: "what if this archetype idles?")
 //            [--seeds N]    (balance table, issue #113: play one match on
@@ -345,6 +348,8 @@ struct HeroStats {
   float healingGiven = 0.0f;  // to other heroes
   float selfHealing = 0.0f;
   float questionDamage = 0.0f;  // dealt to the trial kind (--juggernaut...)
+  // Dealt to each enemy question (F6), by Arena::QUESTIONS index.
+  float questionKindDamage[Arena::QUESTION_COUNT] = {};
 };
 
 // --juggernaut / --behemoth: how each one went.
@@ -360,6 +365,9 @@ struct JuggernautTrial {
   float heldSec = 0.0f;     // Behemoth: time a blocker held it
   // Channeler: its rallies.
   int casts = 0, interrupted = 0, completed = 0;
+  // F6: which question, and whether it came with a ship raid.
+  Arena::EnemyKind kind = Arena::EnemyKind::Count;
+  bool raid = false;
 };
 
 struct RunStats {
@@ -375,7 +383,19 @@ struct RunStats {
   std::vector<JuggernautTrial> juggernauts;
   float nextJuggernautAt = -1.0f;  // game seconds; <0 = none queued
   int juggernautRound = 0;
+  // F6 (#119): every enemy question the director mixed in, and the ship
+  // damage each kind did over the match (after hull armour).
+  std::vector<JuggernautTrial> questions;
+  std::set<uint32_t> seenQuestions;
+  float questionShipDamage[Arena::QUESTION_COUNT] = {};
 };
+
+int questionIndex(Arena::EnemyKind kind) {
+  for (int i = 0; i < Arena::QUESTION_COUNT; i++) {
+    if (Arena::QUESTIONS[i].kind == kind) return i;
+  }
+  return -1;
+}
 
 // "Near" for dead time: about half a screen.
 constexpr float DEAD_TIME_RANGE = 600.0f;
@@ -394,6 +414,7 @@ struct Options {
   std::map<std::string, int> pilotSkills;
   bool batch = false;  // --seeds: only the table is printed
   bool juggernaut = false;  // --juggernaut or --behemoth: trials of trialKind
+  bool noQuestions = false;  // --no-questions: no F6 questions (baseline)
   Arena::EnemyKind trialKind = Arena::EnemyKind::VenoxaridJuggernaut;
   std::string idle;
   int matches = 1;
@@ -467,6 +488,105 @@ void sampleTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
         p == players.end() ? nullptr : Arena::kitInfo(p->second.characterId);
     if (kit && kit->archetype == Arena::Archetype::Defender) {
       out.onDefenderSec += dt;
+    }
+  }
+}
+
+// F6 (#119): follow every enemy question the director mixes into raids
+// and stray packs, from its spawn to its death or the end of its round.
+void questionTick(Simulation& sim, RunStats& out) {
+  const float now = sim.ticks() / 60.0f;
+  EnemySystem& enemies = *sim.game().getEnemySystem();
+  for (const auto& [id, e] : enemies.getEnemies()) {
+    if (!Arena::questionFor(e.type) || e.state == EnemyState::Dead) continue;
+    if (!out.seenQuestions.insert(id).second) continue;
+    JuggernautTrial t;
+    t.id = id;
+    t.kind = e.type;
+    t.raid = e.targetShip;
+    t.spawnedAt = now;
+    out.questions.push_back(t);
+  }
+  for (JuggernautTrial& t : out.questions) {
+    if (t.done) continue;
+    Enemy* e = enemies.find(t.id);
+    t.lifeSec = now - t.spawnedAt;
+    if (!e) {
+      t.done = true;
+      continue;
+    }
+    t.heldSec = e->heldTotalMs / 1000.0f;
+    t.casts = e->castsStarted;
+    t.interrupted = e->castsInterrupted;
+    t.completed = e->castsCompleted;
+    if (e->state == EnemyState::Dead) {
+      t.done = true;
+      t.killed = true;
+      t.lowest = 0.0f;
+      continue;
+    }
+    t.lowest = std::min(t.lowest, e->health / e->maxHealth);
+  }
+  for (int i = 0; i < Arena::QUESTION_COUNT; i++) {
+    out.questionShipDamage[i] = enemies.shipDamageBy(Arena::QUESTIONS[i].kind) *
+                                Arena::Tuning::SHIP_DAMAGE_SCALE;
+  }
+}
+
+// F6: which questions appeared, and how the crew answered each.
+void printQuestions(const std::vector<RunStats>& runs) {
+  const float n = static_cast<float>(runs.size());
+  std::printf("\nEnemy questions (F6), per match:\n");
+  for (int qi = 0; qi < Arena::QUESTION_COUNT; qi++) {
+    const Arena::QuestionDef& q = Arena::QUESTIONS[qi];
+    int seen = 0, raids = 0, killed = 0, casts = 0, interrupted = 0,
+        completed = 0;
+    float killTime = 0.0f, held = 0.0f, shipDamage = 0.0f;
+    std::map<std::string, float> byArchetype;
+    float dealt = 0.0f;
+    for (const RunStats& r : runs) {
+      shipDamage += r.questionShipDamage[qi];
+      for (const HeroStats& h : r.heroes) {
+        byArchetype[h.archetype] += h.questionKindDamage[qi];
+        dealt += h.questionKindDamage[qi];
+      }
+      for (const JuggernautTrial& t : r.questions) {
+        if (t.kind != q.kind) continue;
+        seen++;
+        raids += t.raid;
+        held += t.heldSec;
+        casts += t.casts;
+        interrupted += t.interrupted;
+        completed += t.completed;
+        if (t.killed) {
+          killed++;
+          killTime += t.lifeSec;
+        }
+      }
+    }
+    std::printf("  %-21s (%s's): %.1f per match (%d with raids), %d%% killed",
+                Arena::enemyDef(q.kind).name, Arena::archetypeName(q.answeredBy),
+                seen / n, raids,
+                seen ? static_cast<int>(100.0f * killed / seen) : 0);
+    if (killed) std::printf(" in %.0f s", killTime / killed);
+    std::printf("\n");
+    if (seen == 0) continue;
+    std::printf("      %.0f ship damage per match", shipDamage / n);
+    if (q.kind == Arena::EnemyKind::VenoxaridBehemoth) {
+      std::printf(", held %.1f s each", held / seen);
+    }
+    std::printf("\n");
+    if (q.kind == Arena::EnemyKind::VenoxaridChanneler && casts > 0) {
+      std::printf("      rallies: %d begun, %d%% interrupted, %d%% finished\n",
+                  casts, static_cast<int>(100.0f * interrupted / casts),
+                  static_cast<int>(100.0f * completed / casts));
+    }
+    if (dealt > 0.0f) {
+      std::printf("      damage to it:");
+      for (const auto& [arch, d] : byArchetype) {
+        std::printf(" %s %.0f%%", arch.c_str(), 100.0f * d / dealt);
+      }
+      std::printf("\n");
     }
   }
 }
@@ -691,6 +811,7 @@ void printTable(const Options& opts, unsigned firstSeed,
   }
   if (!opts.idle.empty()) std::printf("Idle (never attacks): %s\n", opts.idle.c_str());
   if (opts.juggernaut) printJuggernauts(runs, opts.trialKind);
+  else printQuestions(runs);
   float threatSec = 0.0f, onHardest = 0.0f, onDefender = 0.0f;
   for (const RunStats& r : runs) {
     threatSec += r.threatSec;
@@ -751,6 +872,8 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   }
 
   MatchDirector& director = *sim.game().getMatchDirector();
+  // A single-kind trial measures that kind alone.
+  director.setQuestionsEnabled(!opts.juggernaut && !opts.noQuestions);
   Arena::MatchPhase lastPhase = director.phase();
   int lastRound = 0;
   const uint64_t maxTicks = static_cast<uint64_t>(minutes * 60.0f * 60.0f);
@@ -793,6 +916,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
         std::max(peakEnemies, sim.game().getEnemySystem()->livingCount());
     sampleTick(sim, phase, out);
     if (opts.juggernaut) juggernautTick(sim, phase, opts.trialKind, out);
+    else questionTick(sim, out);
 
     {
       const MatchStatePacket st = director.buildState();
@@ -909,6 +1033,10 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
       hero.selfHealing = t->second.selfHealing;
       hero.questionDamage =
           t->second.damageDealt[static_cast<int>(opts.trialKind)];
+      for (int qi = 0; qi < Arena::QUESTION_COUNT; qi++) {
+        hero.questionKindDamage[qi] = t->second.damageDealt[static_cast<int>(
+            Arena::QUESTIONS[qi].kind)];
+      }
     }
   }
   if (opts.batch) {
@@ -921,6 +1049,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
               phaseName(result), seconds, director.round());
   std::printf("peak enemies alive: %d\n", peakEnemies);
   if (opts.juggernaut) printJuggernauts({out}, opts.trialKind);
+  else printQuestions({out});
   if (repeatedSite) {
     std::printf("ERROR: two matches in a row landed on the same site\n");
     return 1;
@@ -1239,6 +1368,7 @@ int main(int argc, char** argv) {
       seeds = std::max(1, std::stoi(next()));
     else if (arg == "--expect") opts.expect = next();
     else if (arg == "--juggernaut") opts.juggernaut = true;
+    else if (arg == "--no-questions") opts.noQuestions = true;
     else if (arg == "--behemoth") {
       opts.juggernaut = true;
       opts.trialKind = Arena::EnemyKind::VenoxaridBehemoth;

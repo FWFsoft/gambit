@@ -482,7 +482,11 @@ enum class Announcement : uint8_t {
   ObjectiveComplete = 13,
   ScrapSalvaged = 14,
   RoofTurretOnline = 15,  // a repaired Derelict Turret stands up on the roof
-  ShipUpgraded = 16       // banked scrap built the ship's next tier
+  ShipUpgraded = 16,      // banked scrap built the ship's next tier
+  // An enemy question arrives (F6, #119): what it is and who answers it.
+  QuestionBehemoth = 17,
+  QuestionChanneler = 18,
+  QuestionJuggernaut = 19
 };
 
 struct GameEventPacket {
