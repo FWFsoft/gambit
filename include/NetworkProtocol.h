@@ -69,6 +69,7 @@ constexpr uint8_t AttackingShip = 0x08;
 constexpr uint8_t Grappled = 0x10;  // held by a player: drawn lifted
 constexpr uint8_t HeldLow = 0x20;   // held at chest height (bear hug)
 constexpr uint8_t Airborne = 0x40;  // knocked up: drawn in the air
+constexpr uint8_t Regenerating = 0x80;  // Juggernaut healing: drawn glowing
 }  // namespace EnemyFlags
 
 struct ClientInputPacket {
@@ -336,7 +337,8 @@ enum class GameEventKind : uint8_t {
   TelegraphCone = 13,
   // Trail from x,y to x2,y2.
   DashTrail = 14,
-  // Damage number at x,y: value amount. param: 1 = crit, 2 = to a player.
+  // Damage number at x,y: value amount. param: 1 = crit, 2 = to a player,
+  // 8 = glanced off armour.
   // sourceId/sourceIsEnemy identify the victim (for hit flash).
   Damage = 15,
   // Heal number at x,y: value amount. sourceId = healed player.
@@ -557,7 +559,8 @@ enum class DebugCommandKind : uint8_t {
   SpawnBoss = 5,
   KillAll = 6,
   EffectLab = 7,   // arg = EffectLabAction
-  RoofTurrets = 8  // stand up both roof turrets and knock 60% off the hull
+  RoofTurrets = 8,  // stand up both roof turrets and knock 60% off the hull
+  SpawnJuggernaut = 9  // a Juggernaut where the player is aiming
 };
 
 // Effect lab: drive each effect verb by hand to judge how it looks.
