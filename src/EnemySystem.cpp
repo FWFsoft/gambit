@@ -169,6 +169,16 @@ void EnemySystem::update(float deltaTime,
     auto it = enemies.find(id);
     if (it == enemies.end() || it->second.state == EnemyState::Dead) continue;
     updateEnemy(it->second, players, deltaTime, effectManager);
+    // A cast that left its windup without finishing was interrupted.
+    it = enemies.find(id);
+    if (it != enemies.end() && it->second.channeling &&
+        it->second.state != EnemyState::Attack) {
+      if (it->second.state == EnemyState::Dead) {
+        it->second.channeling = false;
+      } else {
+        interruptChannel(it->second);
+      }
+    }
   }
 }
 
@@ -305,6 +315,22 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     }
   }
 
+  // The Channeler's timers, and confusion breaks its concentration.
+  if (enemy.type == EnemyKind::VenoxaridChanneler) {
+    enemy.interruptedMs = std::max(0.0f, enemy.interruptedMs - deltaTime);
+    enemy.rallyFxMs = std::max(0.0f, enemy.rallyFxMs - deltaTime);
+    if (enemy.channelCdMs > 0.0f) {
+      enemy.channelCdMs = std::max(0.0f, enemy.channelCdMs - deltaTime);
+    }
+    if (enemy.channeling && confused) {
+      enemy.state = EnemyState::Chase;
+      enemy.windupMs = 0.0f;
+    }
+    if (enemy.channeling) enemy.netFlags2 |= EnemyFlags2::Channeling;
+    if (enemy.interruptedMs > 0.0f) enemy.netFlags2 |= EnemyFlags2::Interrupted;
+    if (enemy.rallyFxMs > 0.0f) enemy.netFlags2 |= EnemyFlags2::Rallying;
+  }
+
   // Hitstop: held mid-flinch. Everything waits (windup, knockback, time in
   // the air) and picks up where it was once the hold ends.
   if (enemy.hitStopMs > 0.0f) {
@@ -347,10 +373,27 @@ void EnemySystem::updateEnemy(Enemy& enemy,
         solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
       }
     }
+    // Thrown into a channelling Channeler, it knocks it out of the cast.
+    if (!enemy.knockSoft && enemy.type != EnemyKind::VenoxaridChanneler) {
+      float kv = std::sqrt(enemy.knockVx * enemy.knockVx +
+                           enemy.knockVy * enemy.knockVy);
+      for (auto& [otherId, other] : enemies) {
+        if (otherId == enemy.id || !other.channeling ||
+            other.state == EnemyState::Dead || kv < 1.0f) {
+          continue;
+        }
+        float ox = other.x - enemy.x, oy = other.y - enemy.y;
+        float reach = other.radius + enemy.radius + 6.0f;
+        if (ox * ox + oy * oy > reach * reach) continue;
+        pushEnemy(other, enemy.knockVx / kv, enemy.knockVy / kv, 50.0f,
+                  180.0f);
+      }
+    }
     // Being thrown around interrupts a windup (bosses and the Behemoth
-    // shrug it off).
+    // shrug it off; a nudge does not break a Channeler's cast).
+    bool nudged = enemy.knockSoft && enemy.channeling;
     if (enemy.state == EnemyState::Attack && enemy.type != EnemyKind::Boss &&
-        enemy.type != EnemyKind::VenoxaridBehemoth) {
+        enemy.type != EnemyKind::VenoxaridBehemoth && !nudged) {
       enemy.state = EnemyState::Chase;
       enemy.windupMs = 0.0f;
       enemy.cooldownMs = std::max(enemy.cooldownMs, 400.0f);
@@ -401,6 +444,12 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (enemy.type == EnemyKind::VenoxaridBehemoth && !confused) {
     updateBehemoth(enemy, players, mods.canMove, mods.movementSpeedMultiplier,
                    deltaTime);
+    return;
+  }
+
+  if (enemy.type == EnemyKind::VenoxaridChanneler && !confused &&
+      updateChanneler(enemy, players, mods.canMove,
+                      mods.movementSpeedMultiplier, deltaTime)) {
     return;
   }
 
@@ -791,6 +840,10 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
 void EnemySystem::resolveAttack(Enemy& enemy,
                                 std::unordered_map<uint32_t, Player>& players,
                                 EffectManager* effectManager) {
+  if (enemy.channeling) {
+    finishRally(enemy, effectManager);
+    return;
+  }
   if (!combat) return;
   const Arena::EnemyKindDef& def = Arena::enemyDef(enemy.type);
   Genus genus = def.genus;
@@ -1117,6 +1170,7 @@ void EnemySystem::pushEnemy(Enemy& enemy, float dirX, float dirY,
   if (def.tier == EnemyTier::Boss) distance *= 0.08f;
   // The Behemoth is held by bodies, not pushed back by gusts (issue #109).
   if (enemy.type == EnemyKind::VenoxaridBehemoth) distance *= 0.15f;
+  enemy.knockSoft = distance < Arena::Tuning::CHANNELER_NUDGE_PX;
   if (durationMs < 16.0f) durationMs = 16.0f;
   float speed = distance / (durationMs / 1000.0f);
   enemy.knockVx = dirX * speed;
@@ -1140,4 +1194,160 @@ float EnemySystem::distance(float x1, float y1, float x2, float y2) const {
   float dx = x2 - x1;
   float dy = y2 - y1;
   return std::sqrt(dx * dx + dy * dy);
+}
+
+std::vector<Enemy*> EnemySystem::channelerPack(const Enemy& channeler) {
+  std::vector<Enemy*> pack;
+  const float r = Arena::Tuning::CHANNELER_PACK_RADIUS;
+  for (auto& [id, other] : enemies) {
+    if (id == channeler.id || other.state == EnemyState::Dead ||
+        Arena::isCivilian(other.type) || other.type == EnemyKind::Boss ||
+        other.type == EnemyKind::VenoxaridChanneler) {
+      continue;
+    }
+    float dx = other.x - channeler.x, dy = other.y - channeler.y;
+    if (dx * dx + dy * dy <= r * r) pack.push_back(&other);
+  }
+  return pack;
+}
+
+bool EnemySystem::updateChanneler(
+    Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    bool canMove, float speedMultiplier, float deltaTime) {
+  namespace T = Arena::Tuning;
+  // Reeling from an interrupt: it does nothing until it gathers itself.
+  if (enemy.interruptedMs > 0.0f) {
+    enemy.vx = 0.0f;
+    enemy.vy = 0.0f;
+    enemy.plantMs = -1.0f;
+    return true;
+  }
+  std::vector<Enemy*> pack = channelerPack(enemy);
+  if (pack.empty()) {
+    enemy.plantMs = -1.0f;
+    return false;
+  }
+  float cx = 0.0f, cy = 0.0f;
+  for (const Enemy* e : pack) {
+    cx += e->x;
+    cy += e->y;
+  }
+  cx /= pack.size();
+  cy /= pack.size();
+  // The hero nearest the pack, if one is close enough to be fighting it.
+  const Player* hero = nullptr;
+  float heroDist = T::CHANNELER_ENGAGE_RANGE;
+  for (const auto& [id, p] : players) {
+    if (!p.isAlive() || p.characterId == 0) continue;
+    float d = distance(p.x, p.y, cx, cy);
+    if (d < heroDist) {
+      heroDist = d;
+      hero = &p;
+    }
+  }
+  if (!hero) {
+    enemy.plantMs = -1.0f;
+    return false;
+  }
+  if (enemy.channelCdMs < 0.0f) enemy.channelCdMs = T::CHANNELER_FIRST_CAST_MS;
+
+  // Channelers in a wave take turns, so a crew can rotate interrupts.
+  bool myTurn = accumulatedTime - lastChannelStartMs >= T::CHANNELER_STAGGER_MS;
+  for (const auto& [id, other] : enemies) {
+    if (other.channeling && other.state != EnemyState::Dead) myTurn = false;
+  }
+  if (enemy.plantMs < 0.0f) {
+    if (enemy.channelCdMs > 0.0f || !myTurn) return false;
+    // Its spot: behind its pack, away from the hero it is fighting. Picked
+    // once, so the pack milling about does not keep it walking.
+    enemy.plantMs = 0.0f;
+    float ax = cx - hero->x, ay = cy - hero->y;
+    float ad = std::max(1.0f, std::sqrt(ax * ax + ay * ay));
+    enemy.plantX = cx + ax / ad * T::CHANNELER_PLANT_BEHIND;
+    enemy.plantY = cy + ay / ad * T::CHANNELER_PLANT_BEHIND;
+    if (combat) combat->clampToWorld(enemy.plantX, enemy.plantY);
+  }
+
+  float dx = enemy.plantX - enemy.x, dy = enemy.plantY - enemy.y;
+  float d = std::sqrt(dx * dx + dy * dy);
+  enemy.plantMs += deltaTime;
+  if (d > 16.0f && enemy.plantMs < T::CHANNELER_PLANT_MAX_MS && canMove) {
+    float speed = enemy.speed * speedMultiplier;
+    enemy.state = EnemyState::Chase;
+    enemy.vx = dx / d * speed;
+    enemy.vy = dy / d * speed;
+    float dt = deltaTime / 1000.0f;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+    separate(enemy);
+    if (combat) {
+      combat->clampToWorld(enemy.x, enemy.y);
+      if (const CollisionSystem* solid = combat->collisionSystem()) {
+        solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
+      }
+    }
+    return true;
+  }
+
+  // Planted. Another Channeler may have begun on the way: wait for a turn.
+  if (!myTurn) {
+    enemy.vx = 0.0f;
+    enemy.vy = 0.0f;
+    enemy.state = EnemyState::Chase;
+    return true;
+  }
+  // The cast begins.
+  enemy.plantMs = -1.0f;
+  enemy.state = EnemyState::Attack;
+  enemy.channeling = true;
+  enemy.windupMs = enemy.windupTotalMs = T::CHANNELER_CHANNEL_MS;
+  enemy.aimX = hero->x;
+  enemy.aimY = hero->y;
+  enemy.aimedAtShip = false;
+  enemy.targetPlayerId = 0;
+  enemy.vx = 0.0f;
+  enemy.vy = 0.0f;
+  enemy.castsStarted++;
+  lastChannelStartMs = accumulatedTime;
+  enemy.netFlags2 |= EnemyFlags2::Channeling;
+  return true;
+}
+
+void EnemySystem::interruptChannel(Enemy& enemy) {
+  enemy.channeling = false;
+  enemy.castsInterrupted++;
+  enemy.interruptedMs = Arena::Tuning::CHANNELER_INTERRUPTED_MS;
+  enemy.channelCdMs = Arena::Tuning::CHANNELER_RETRY_MS;
+  enemy.windupMs = 0.0f;
+  enemy.netFlags2 &= ~EnemyFlags2::Channeling;
+  enemy.netFlags2 |= EnemyFlags2::Interrupted;
+  if (combat) {
+    combat->fxBurst(enemy.x, enemy.y - enemy.radius * 2.5f, 34.0f,
+                    VfxTheme::Holy);
+  }
+}
+
+void EnemySystem::finishRally(Enemy& enemy, EffectManager* effectManager) {
+  namespace T = Arena::Tuning;
+  enemy.channeling = false;
+  enemy.castsCompleted++;
+  enemy.channelCdMs = T::CHANNELER_COOLDOWN_MS;
+  enemy.rallyFxMs = 900.0f;
+  enemy.health = enemy.maxHealth;
+  for (Enemy* member : channelerPack(enemy)) {
+    member->health = member->maxHealth;
+    if (!effectManager) continue;
+    effectManager->applyEffect(member->id, EffectType::Berserk, 1,
+                               T::CHANNELER_RALLY_MS, enemy.id, enemies);
+    effectManager->applyEffect(member->id, EffectType::Empowered,
+                               T::CHANNELER_RALLY_EMPOWER, T::CHANNELER_RALLY_MS,
+                               enemy.id, enemies);
+    effectManager->applyEffect(member->id, EffectType::Haste,
+                               T::CHANNELER_RALLY_HASTE, T::CHANNELER_RALLY_MS,
+                               enemy.id, enemies);
+  }
+  if (combat) {
+    combat->fxRing(enemy.x, enemy.y, T::CHANNELER_PACK_RADIUS,
+                   themeFor(Arena::enemyDef(enemy.type).genus));
+  }
 }

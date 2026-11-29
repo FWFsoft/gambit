@@ -1516,6 +1516,18 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
       enemies->spawn(EnemyKind::VenoxaridBehemoth, x, y);
       break;
     }
+    case DebugCommandKind::SpawnChanneler: {
+      float x = player.aimX, y = player.aimY;
+      abilities->clampToWorld(x, y);
+      enemies->spawn(EnemyKind::VenoxaridChanneler, x, y);
+      for (int i = 0; i < 4; i++) {
+        float a = i * 1.5708f + 0.4f;
+        float gx = x + std::cos(a) * 90.0f, gy = y + std::sin(a) * 90.0f;
+        abilities->clampToWorld(gx, gy);
+        enemies->spawn(EnemyKind::VenoxaridGrunt, gx, gy);
+      }
+      break;
+    }
     case DebugCommandKind::EffectLab:
       runEffectLab(player, static_cast<EffectLabAction>(arg));
       break;

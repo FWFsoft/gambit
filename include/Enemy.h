@@ -65,6 +65,15 @@ struct Enemy : public Animatable {
   float holdMs = 0.0f;         // Behemoth: held by a blocker, this stretch
   float bracedMs = 0.0f;       // Behemoth: winded and open, time left
   float heldTotalMs = 0.0f;    // Behemoth: all the time it was held
+  // Channeler (issue #110). channeling: the Attack windup is its rally.
+  bool channeling = false;
+  float plantMs = -1.0f;        // walking to its spot; <0 = not planting
+  float plantX = 0.0f, plantY = 0.0f;
+  float channelCdMs = -1.0f;    // until it may cast; <0 = not yet engaged
+  float interruptedMs = 0.0f;   // showing the stagger
+  float rallyFxMs = 0.0f;       // showing the rally going off
+  bool knockSoft = false;       // the current shove is only a nudge
+  int castsStarted = 0, castsInterrupted = 0, castsCompleted = 0;
   bool heldLow = false;        // grappled at chest height (set by a kit)
   bool tiedUp = false;         // grappled standing, in a tie-up (set by a kit)
 

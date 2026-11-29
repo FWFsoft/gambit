@@ -3007,6 +3007,14 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
   bool braced = behemoth && !view.dying &&
                 (view.state.flags & EnemyFlags::Braced) != 0;
+  // The Channeler (issue #110): its rally cast, the stagger when it is
+  // interrupted, and the rally going off.
+  bool channeler = kind == Arena::EnemyKind::VenoxaridChanneler && !view.dying;
+  bool channeling =
+      channeler && (view.state.flags2 & EnemyFlags2::Channeling) != 0;
+  bool interrupted =
+      channeler && (view.state.flags2 & EnemyFlags2::Interrupted) != 0;
+  bool rallying = channeler && (view.state.flags2 & EnemyFlags2::Rallying) != 0;
   const ActorSheet* actor =
       actorFor(breached ? "VenoxaridJuggernautBreached"
                         : Arena::enemyActorName(kind, elite));
@@ -3137,6 +3145,20 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     tint = multiplyColor(tint, IM_COL32(255, 225, 190, 255));
   }
 
+  if (channeling) {
+    // Gathering the rally: a gold ring on the ground that tightens as the
+    // cast fills, so the crew sees who to stop and how long is left.
+    float p = view.state.windup / 255.0f;
+    float pulse = 0.5f + 0.5f * std::sin(view.animTime * 10.0f);
+    float r = def.radius * girth;
+    dl->AddCircleFilled(feet, r * 1.8f,
+                        IM_COL32(255, 210, 90, static_cast<int>(40 + 50 * p)), 32);
+    dl->AddCircle(feet, r * (3.2f - 1.4f * p),
+                  IM_COL32(255, 220, 110, static_cast<int>(150 + 90 * pulse)), 40,
+                  3.0f + 2.0f * p);
+    tint = multiplyColor(tint, IM_COL32(255, 245, 210, 255));
+  }
+
   ImVec2 at(feet.x + offsetX, feet.y + offsetY);
   // Grappled: in El Presidente's hands. Pinned to the carry socket his
   // animation exports, so the foe rises with his leaps, whirls with the
@@ -3222,6 +3244,18 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       clip = actor->find("stagger");
     } else if (braced) {
       clip = actor->find("braced");
+    } else if (channeler && (channeling || interrupted || rallying)) {
+      // One-shots play from their start: the plant, the stagger, the rally.
+      const char* name = interrupted ? "interrupted"
+                         : rallying  ? "rally"
+                         : view.state.windup < 42 ? "plant"
+                                                  : "channel";
+      if (anim.clip != name) {
+        anim.clip = name;
+        anim.startSeconds = timeSeconds;
+      }
+      clip = actor->find(name);
+      elapsed = timeSeconds - anim.startSeconds;
     } else if (behemoth && !stunned && speed <= 8.0f &&
                view.state.state == static_cast<uint8_t>(EnemyState::Chase)) {
       clip = actor->find("blocked");
@@ -3942,12 +3976,37 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
     bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut ||
-                      kind == Arena::EnemyKind::VenoxaridBehemoth;
+                      kind == Arena::EnemyKind::VenoxaridBehemoth ||
+                      kind == Arena::EnemyKind::VenoxaridChanneler;
     if (hurt || elite || juggernaut) {
       float width = std::max(26.0f, def.radius * 2.2f);
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,
           view.state.health / std::max(1.0f, view.state.maxHealth),
           elite ? IM_COL32(255, 200, 70, 255) : IM_COL32(230, 60, 60, 255));
+    }
+    // The Channeler's cast bar (issue #110), above its health: stop it
+    // before it fills. "INTERRUPTED" when someone does.
+    if (kind == Arena::EnemyKind::VenoxaridChanneler) {
+      // Above the effect badges (drawn at top - 11), so a stun's badge does
+      // not cover the word that says the stun worked.
+      ImVec2 head(feet.x, top - 40.0f);
+      if ((view.state.flags2 & EnemyFlags2::Channeling) != 0) {
+        float p = view.state.windup / 255.0f;
+        const float w = 72.0f;
+        dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 2, head.y - 2),
+                          ImVec2(head.x + w * 0.5f + 2, head.y + 9),
+                          IM_COL32(20, 14, 6, 220), 2.0f);
+        bar(dl, ImVec2(head.x - w * 0.5f, head.y), w, 7.0f, p,
+            IM_COL32(255, 205, 70, 255));
+        text(dl, ImVec2(head.x, head.y - 9.0f), IM_COL32(255, 225, 130, 255),
+             11.0f, "RALLY");
+      } else if ((view.state.flags2 & EnemyFlags2::Interrupted) != 0) {
+        text(dl, ImVec2(head.x, head.y - 2.0f), IM_COL32(255, 255, 255, 255),
+             15.0f, "INTERRUPTED");
+      } else if ((view.state.flags2 & EnemyFlags2::Rallying) != 0) {
+        text(dl, ImVec2(head.x, head.y - 2.0f), IM_COL32(255, 120, 80, 255),
+             15.0f, "RALLIED!");
+      }
     }
     // Effects: full badges on elites and the boss, small pips on the rest
     // (auras and tints already say a lot; a pack of badges says nothing).

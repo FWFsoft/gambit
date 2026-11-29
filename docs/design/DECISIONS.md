@@ -21,6 +21,65 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: The Venoxarid Channeler: interrupt the rally (F4, issue #110)
+- **Decision:** A new enemy kind, the Venoxarid Channeler
+  (`specs/enemy-roles.md`, on the plan branch), drawn with its baked sheet
+  (run/plant/channel/interrupted/rally): a hero-sized caster, 480 health,
+  speed 120, a weak bolt (8 damage, 300 px) between rallies. Its pack is
+  every fighter within 380 px (not civilians, the boss or other
+  Channelers). Once a hero is within 520 px of the pack, it waits 1.5 s,
+  walks to a spot 110 px behind the pack (away from that hero, at most
+  2.5 s) and channels for 3 s. Any control or displacement interrupts the
+  cast: a stun, a grab, a knock-up, confusion, a shove of 30 px or more,
+  or an enemy knocked into it. A hit's nudge (under 30 px) and hitstop do
+  not. Interrupted, it reels for 0.9 s and tries again 3.5 s later. A
+  finished rally heals it and its pack to full and gives the pack
+  Berserk (stun-immune), Empowered x5 (+75% damage) and Haste (+20%
+  speed) for 8 s; the next rally waits 9 s. Two Channelers never cast at
+  once, and a second starts at least 2.5 s after the first. In the
+  client: a gold "RALLY" cast bar above its health, a gold ring on the
+  ground that tightens as the cast fills, "INTERRUPTED" or "RALLIED!"
+  above it, and its health bar always shows. Shift+F7 spawns one with
+  four grunts where you aim; `ArenaSim --channeler` runs trials (a
+  Channeler and four grunts 500 px out, the Playmaker bot goes for its
+  cast).
+- **Pillars:** Strategic Crunch serves: a 3 s window with a visible
+  clock, and a Playmaker who spent their control on the pack has nothing
+  for the cast. Comradery serves: the Playmaker's interrupt is their
+  moment, and it saves the whole crew a Berserk, Empowered pack.
+  Creative Builds serves: any control counts, from any kit (Suds' stun
+  cone interrupts it too), including throwing an enemy into it, so a
+  Defender's stun or a Striker's infusion stun is a real backup. Clarity
+  mostly serves (the cast bar, ring and words read in a fight, checked
+  in the client); it weakens slightly in that the rally's 380 px reach
+  is not drawn, so who will be rallied is not telegraphed.
+- **Why:** ArenaSim, 10 seeds: with the full crew 109 rallies began, 60%
+  were interrupted and 37% finished (crew 10/10 victories). With the
+  Playmaker idle, 189 began, 29% interrupted, 61% finished (8/10); with
+  no Playmaker, 61% finished (6/10). Per Channeler that is 0.10 finished
+  rallies with the Playmaker against 0.45 without, which meets the "done
+  when". Departures from the issue, each from a run where the first
+  version did not work: 240 health let the crew kill it before most
+  casts began (4.6 s to kill), so it has 480. "Any displacement" counts
+  only shoves of 30 px or more, because most hits nudge enemies and
+  every hero interrupted it by accident. Empowered is x5, its most
+  stacks, not the spec's x6, and Haste is one stack (+20%), not 25%.
+  The plant spot is picked once, so a milling pack does not keep it
+  walking. Only the "heal and enrage" rally is built; the spec's
+  per-genus shield and ship-shot rallies are not. Slow does not
+  interrupt (the spec's open question 1, for the Diver, is still open).
+  ArenaSim's `--idle` now also clears an idle auto-attacker's attack
+  order: before, an idle auto-attacker still swung. Re-checked F5 with
+  it: with the Striker idle, 50% of Juggernauts are killed (40 s on
+  average) against 89% (14 s), so F5's conclusion stands. Nothing spawns
+  Channelers in a real match until F6 (#119); tune it against real raids
+  then.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`, `include/Enemy.h`,
+  `include/EnemySystem.h`, `src/EnemySystem.cpp`, `src/ArenaView.cpp`,
+  `src/ArenaHud.cpp`, `src/MatchDirector.cpp`, `include/NetworkProtocol.h`,
+  `tests/test_channeler.cpp`, `tests/arena_sim.cpp`, `PLAYTEST.md`
+
 ## 2026-11-28: The Venoxarid Behemoth: hold it back or lose the hull (F3, issue #109)
 - **Decision:** A new enemy kind, the Venoxarid Behemoth
   (`specs/enemy-roles.md`, on the plan branch), drawn with its baked

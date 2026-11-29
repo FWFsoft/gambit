@@ -19,6 +19,9 @@
 //            [--behemoth]   (issue #109: the same for a Behemoth, 900 px
 //                            from the ship; the Defender bot body-blocks
 //                            it; reports ship damage and hold time)
+//            [--channeler]  (issue #110: a Channeler and four grunts 500 px
+//                            out each round; the Playmaker bot goes for
+//                            its cast; reports rallies stopped/finished)
 //            [--idle Name]  (that bot follows the crew but never attacks
 //                            or blocks: "what if this archetype idles?")
 //            [--seeds N]    (balance table, issue #113: play one match on
@@ -392,6 +395,23 @@ class Simulation {
         target = juggernaut;
         targetDist = juggernautDist;
       }
+      // The Playmaker goes for a Channeler getting ready to rally or
+      // casting it (issue #110); the rest fight the pack in front of it.
+      const Arena::KitInfo* playKit = Arena::kitInfo(me.characterId);
+      if (playKit && playKit->archetype == Arena::Archetype::Playmaker) {
+        for (const auto& [id, enemy] : state->getEnemySystem()->getEnemies()) {
+          if (enemy.state == EnemyState::Dead ||
+              enemy.type != Arena::EnemyKind::VenoxaridChanneler ||
+              !(enemy.channeling || enemy.plantMs >= 0.0f)) {
+            continue;
+          }
+          float d = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
+          if (d < 900.0f) {
+            target = &enemy;
+            targetDist = d;
+          }
+        }
+      }
 
       // Somebody has to answer when raiders reach the ship: the bot with
       // the lowest id that is still standing peels off to defend it.
@@ -595,7 +615,10 @@ class Simulation {
       }
     }
 
-    if (bot.idle) input.buttons = 0;
+    if (bot.idle) {
+      input.buttons = 0;
+      input.attackTargetId = 0;  // auto-attackers too
+    }
     for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
       uint8_t bit = static_cast<uint8_t>(1u << slot);
       if ((input.buttons & bit) && !(me.buttons & bit)) bot.abilityCasts[slot]++;
@@ -655,6 +678,8 @@ struct JuggernautTrial {
   float shipDamageAtSpawn = 0.0f;  // the kind's ship damage tally then
   float shipDamage = 0.0f;  // it did to the ship, after hull armour
   float heldSec = 0.0f;     // Behemoth: time a blocker held it
+  // Channeler: its rallies.
+  int casts = 0, interrupted = 0, completed = 0;
 };
 
 struct RunStats {
@@ -740,7 +765,12 @@ void juggernautTick(Simulation& sim, Arena::MatchPhase phase,
     t.lifeSec = now - t.spawnedAt;
     t.shipDamage = (enemies.shipDamageBy(kind) - t.shipDamageAtSpawn) *
                    Arena::Tuning::SHIP_DAMAGE_SCALE;
-    if (e) t.heldSec = e->heldTotalMs / 1000.0f;
+    if (e) {
+      t.heldSec = e->heldTotalMs / 1000.0f;
+      t.casts = e->castsStarted;
+      t.interrupted = e->castsInterrupted;
+      t.completed = e->castsCompleted;
+    }
     if (!e) {
       t.done = true;  // the round ended and took it
       continue;
@@ -773,12 +803,25 @@ void juggernautTick(Simulation& sim, Arena::MatchPhase phase,
   // map (neither has pathfinding; from the west the bots stay stuck in
   // the hull).
   bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
+  bool channeler = kind == Arena::EnemyKind::VenoxaridChanneler;
+  if (channeler) away = 500.0f;
   static const float LANES[4] = {0.0f, 0.785f, 2.356f, -0.785f};
   float lane = LANES[out.juggernauts.size() % 4];
-  float x = sim.game().getShipX() + (behemoth ? std::cos(lane) * away : 0.0f);
-  float y = sim.game().getShipY() + (behemoth ? std::sin(lane) * away : away);
+  bool laned = behemoth || channeler;
+  float x = sim.game().getShipX() + (laned ? std::cos(lane) * away : 0.0f);
+  float y = sim.game().getShipY() + (laned ? std::sin(lane) * away : away);
   sim.game().getAbilitySystem()->clampToWorld(x, y);
   t.id = enemies.spawn(kind, x, y);
+  if (channeler) {
+    // Its pack stands between it and the ship.
+    for (int i = 0; i < 4; i++) {
+      float side = (i - 1.5f) * 50.0f;
+      float gx = x - std::cos(lane) * 90.0f - std::sin(lane) * side;
+      float gy = y - std::sin(lane) * 90.0f + std::cos(lane) * side;
+      sim.game().getAbilitySystem()->clampToWorld(gx, gy);
+      enemies.spawn(Arena::EnemyKind::VenoxaridGrunt, gx, gy);
+    }
+  }
   t.spawnedAt = now;
   t.shipDamageAtSpawn = enemies.shipDamageBy(kind);
   out.juggernauts.push_back(t);
@@ -796,12 +839,19 @@ void printJuggernauts(const std::vector<RunStats>& runs,
     }
   }
   bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
-  const char* plural = behemoth ? "Behemoths" : "Juggernauts";
+  bool channeler = kind == Arena::EnemyKind::VenoxaridChanneler;
+  const char* plural = behemoth    ? "Behemoths"
+                       : channeler ? "Channelers"
+                                   : "Juggernauts";
   float killTime = 0.0f, survivorLowest = 0.0f;
   float shipDamage = 0.0f, held = 0.0f;
+  int casts = 0, interrupted = 0, completed = 0;
   for (const RunStats& r : runs) {
     for (const JuggernautTrial& t : r.juggernauts) {
       spawned++;
+      casts += t.casts;
+      interrupted += t.interrupted;
+      completed += t.completed;
       shipDamage += t.shipDamage;
       held += t.heldSec;
       if (t.killed) {
@@ -826,6 +876,13 @@ void printJuggernauts(const std::vector<RunStats>& runs,
                 "and was held %.1f s\n",
                 shipDamage / spawned, Arena::Tuning::SHIP_TIER_MAX_HEALTH[0],
                 held / spawned);
+  }
+  if (channeler && casts > 0) {
+    int other = casts - interrupted - completed;
+    std::printf("  rallies: %d begun, %d interrupted (%.0f%%), %d finished "
+                "(%.0f%%), %d cut short by its death or the round\n",
+                casts, interrupted, 100.0f * interrupted / casts, completed,
+                100.0f * completed / casts, other);
   }
   if (totalDealt > 0.0f) {
     std::printf("  damage to %s:", plural);
@@ -1156,6 +1213,9 @@ int main(int argc, char** argv) {
     else if (arg == "--behemoth") {
       opts.juggernaut = true;
       opts.trialKind = Arena::EnemyKind::VenoxaridBehemoth;
+    } else if (arg == "--channeler") {
+      opts.juggernaut = true;
+      opts.trialKind = Arena::EnemyKind::VenoxaridChanneler;
     }
     else if (arg == "--idle") opts.idle = next();
   }

@@ -380,7 +380,13 @@ void ArenaView::handleHotkeys() {
     debug(DebugCommandKind::RoofTurrets);
   if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) debug(DebugCommandKind::SkipPhase);
   if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) debug(DebugCommandKind::GiveInfusions);
-  if (ImGui::IsKeyPressed(ImGuiKey_F7, false)) debug(DebugCommandKind::SpawnWave);
+  // F7: a pack around you; Shift+F7: a Channeler and its pack where you aim.
+  if (ImGui::IsKeyPressed(ImGuiKey_F7, false)) {
+    bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
+                 ImGui::IsKeyDown(ImGuiKey_RightShift);
+    debug(shift ? DebugCommandKind::SpawnChanneler
+                : DebugCommandKind::SpawnWave);
+  }
   if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) debug(DebugCommandKind::ToggleGodMode);
   if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) debug(DebugCommandKind::KillAll);
   if (ImGui::IsKeyPressed(ImGuiKey_F10, false)) debug(DebugCommandKind::SpawnBoss);
