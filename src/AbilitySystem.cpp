@@ -1311,6 +1311,14 @@ void AbilitySystem::knockUpEnemy(Enemy& enemy, float durationMs) {
   enemy.airMs = std::max(enemy.airMs, durationMs);
 }
 
+void AbilitySystem::tauntEnemy(uint32_t playerId, Enemy& enemy,
+                               float durationMs) {
+  assert(durationMs > 0.0f);
+  if (!enemies || enemy.state == EnemyState::Dead) return;
+  if (Arena::isPrisoner(enemy.type)) return;  // chained, it fights no one
+  enemies->taunt(enemy.id, playerId, durationMs);
+}
+
 void AbilitySystem::pullEnemy(Enemy& enemy, float toX, float toY,
                               float maxDistance, float stopShort) {
   float dx = toX - enemy.x;

@@ -109,6 +109,8 @@ constexpr uint8_t DiverCaught = 0x08;
 // its Warden's id (for the chain drawn between them).
 constexpr uint8_t WardenExposed = 0x02;
 constexpr uint8_t PrisonerFreed = 0x02;
+// Taunted: held on its holder whatever the threat (#106 taunts).
+constexpr uint8_t Taunted = 0x20;
 }  // namespace EnemyFlags2
 
 struct ClientInputPacket {
