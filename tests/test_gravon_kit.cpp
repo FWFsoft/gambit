@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "auto_attack_support.h"
 #include "ArenaData.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
@@ -77,13 +78,22 @@ struct World {
 
   void run(float ms, uint8_t buttons = 0) {
     for (float t = 0.0f; t < ms; t += TICK_MS) {
-      combat.setInput(gravon(), buttons, aimX, aimY);
+      setTestInput(combat, enemies, gravon(), buttons, aimX, aimY);
       combat.update(TICK_MS);
       effects.update(TICK_MS / 1000.0f, players, enemies.getEnemies(),
                      &enemies);
     }
   }
   void tap(uint8_t button) {
+    if ((button & LMB) != 0 && enemyNearest(enemies, aimX, aimY) == 0) {
+      // Titan's Slash is an auto-attack: it needs something to swing at.
+      // Most form tests have nobody about, so stand a foe where he aims.
+      const Player &g = gravon();
+      float dx = aimX - g.x, dy = aimY - g.y;
+      float d = std::sqrt(dx * dx + dy * dy);
+      if (d < 1.0f) dx = 1.0f, dy = 0.0f, d = 1.0f;
+      foe(g.x + dx / d * 100.0f, g.y + dy / d * 100.0f);
+    }
     run(TICK_MS, button);
     run(TICK_MS, 0);
   }
@@ -232,8 +242,8 @@ void test_HitStop_LongerForHeavierHits_ShorterWithHaste() {
 
 void test_TitansSlash_TwoHandedSwingIsQuickerThanTheHeave() {
   World w;
-  w.tap(LMB);  // the heave, to get the blade out
-  w.run(1200.0f);
+  w.tap(Q);  // blade out (an auto-attack cannot heave at nothing)
+  w.run(300.0f);
   uint32_t ahead = w.foe(100.0f, 0.0f);
   w.tap(LMB);
   w.run(320.0f);

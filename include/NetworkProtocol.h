@@ -38,7 +38,8 @@ enum class PacketType : uint8_t {
   ShipUpgrade = 29,        // Client → Server (spend banked scrap on a tier)
   InfusionCombine = 30,    // Client → Server (two infusions → next grade)
   AbandonMatch = 31,       // Client → Server (left to the menu for good)
-  BuildFieldStation = 32   // Client → Server (spend scrap: suit in the wild)
+  BuildFieldStation = 32,  // Client → Server (spend scrap: suit in the wild)
+  HelpPing = 33            // Both ways: "I need help" (server stamps who/where)
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -49,6 +50,16 @@ constexpr uint8_t Special = 0x04;    // Q
 constexpr uint8_t Mobility = 0x08;   // LSHIFT
 constexpr uint8_t Core = 0x10;       // E
 }  // namespace InputButtons
+
+// ClientInputPacket::controlFlags
+namespace ControlFlags {
+// Modern (WASD / controller) controls: a swing roots the hero until it ends
+// and cannot be cancelled. Without it (classic, click-to-move), moving before
+// the release cancels the swing and moving after it skips the follow-through.
+constexpr uint8_t Modern = 0x01;
+// attackTargetId is one of Kade's mirrors (a zone id), not an enemy.
+constexpr uint8_t TargetMirror = 0x02;
+}  // namespace ControlFlags
 
 // PlayerState::flags
 namespace PlayerFlags {
@@ -74,6 +85,13 @@ constexpr uint8_t Regenerating = 0x80;
 constexpr uint8_t Braced = 0x80;
 }  // namespace EnemyFlags
 
+// NetworkEnemyState::flags2 (EnemyFlags is full).
+namespace EnemyFlags2 {
+// With Grappled: locked in a tie-up on the ground in front of the holder
+// (El Presidente's Lucha Libre), not lifted.
+constexpr uint8_t TiedUp = 0x01;
+}  // namespace EnemyFlags2
+
 struct ClientInputPacket {
   PacketType type = PacketType::ClientInput;
   uint32_t inputSequence;
@@ -84,8 +102,16 @@ struct ClientInputPacket {
   uint8_t buttons = 0;  // InputButtons bitmask (held state)
   float aimX = 0.0f;    // cursor position in world space
   float aimY = 0.0f;
+  // Analog movement (click-to-move steering), -127..127 per axis. When
+  // either is non-zero it replaces the four direction flags.
+  int8_t moveX = 0;
+  int8_t moveY = 0;
+  // The enemy to auto-attack (0 = none). See Player::attackTargetId.
+  uint32_t attackTargetId = 0;
+  uint8_t controlFlags = 0;  // ControlFlags
 };
-// Size: 15 bytes (1 + 4 + 1 + 1 + 4 + 4)
+// Size: 22 bytes (1 + 4 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1)
+constexpr size_t CLIENT_INPUT_BYTES = 22;
 
 struct PlayerState {
   uint32_t playerId;
@@ -112,8 +138,11 @@ struct PlayerState {
   float kitX = 0.0f, kitY = 0.0f;
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
+  // Another player the kit is joined to, 0 = none (Isaac: the ally carrying
+  // his Blessing, so every client can show who is blessed).
+  uint32_t linkId = 0;
 };
-constexpr size_t PLAYER_STATE_BYTES = 83;
+constexpr size_t PLAYER_STATE_BYTES = 87;
 
 struct StateUpdatePacket {
   PacketType type = PacketType::StateUpdate;
@@ -155,8 +184,9 @@ struct NetworkEnemyState {
   float maxHealth;
   uint8_t flags = 0;   // EnemyFlags bitmask
   uint8_t windup = 0;  // 0-255 progress of the current attack telegraph
+  uint8_t flags2 = 0;  // EnemyFlags2 bitmask
 };
-constexpr size_t ENEMY_STATE_BYTES = 32;
+constexpr size_t ENEMY_STATE_BYTES = 33;
 
 struct EnemyStateUpdatePacket {
   PacketType type = PacketType::EnemyStateUpdate;
@@ -308,7 +338,8 @@ struct ShipLocationPacket {
 // depends on `kind` (see comments).
 enum class GameEventKind : uint8_t {
   // sourceId = caster. param = slot, param2 = theme. x2,y2 = aim point.
-  // value = animation lock in ms.
+  // value = animation lock in ms. value2 (auto-attacks) = ms until the hit
+  // lands: the swing's release point.
   AbilityCast = 1,
   // Melee arc: x,y origin; x2,y2 direction; value radius; value2 arc degrees.
   // sourceId = the swinging player (0 = none): the trail holds with their
@@ -343,7 +374,9 @@ enum class GameEventKind : uint8_t {
   // 8 = glanced off armour.
   // sourceId/sourceIsEnemy identify the victim (for hit flash).
   Damage = 15,
-  // Heal number at x,y: value amount. sourceId = healed player.
+  // Heal number at x,y: value amount. sourceId = healed player, extraId =
+  // the healer (0 = none). param 1 = an echo of another heal (Isaac's
+  // Blessing passing part of a heal on to the blessed ally).
   Heal = 16,
   // Floating status text at x,y. param = EffectType.
   EffectText = 17,
@@ -374,6 +407,9 @@ enum class GameEventKind : uint8_t {
   Reveal = 25,
   // Refused ability: sourceId = caster, param = slot, x,y = caster position.
   CannotCast = 26,
+  // An auto-attack swing was cancelled before its hit landed (a move order,
+  // a new target, a stun). sourceId = the player: clients cut the swing.
+  AttackCancelled = 27,
   // Client-only (never sent): impact flash where a hit landed.
   HitSpark = 200
 };
@@ -542,6 +578,18 @@ struct AbandonMatchPacket {
   PacketType type = PacketType::AbandonMatch;
 };
 
+// "I need help" (one key). The client sends it bare; the server stamps the
+// sender and where they stand, rate-limits it, and sends it to everyone,
+// so the whole crew sees and hears the call.
+struct HelpPingPacket {
+  PacketType type = PacketType::HelpPing;
+  uint32_t playerId = 0;
+  float x = 0.0f, y = 0.0f;
+};
+constexpr size_t HELP_PING_BYTES = 13;
+// One call per player per this long; more is noise, not information.
+constexpr float HELP_PING_COOLDOWN_MS = 3000.0f;
+
 // Set up a field station where you camped (intermission, away from the
 // ship). The server places it at your position and takes the scrap.
 struct BuildFieldStationPacket {
@@ -581,7 +629,8 @@ enum class EffectLabAction : uint8_t {
   EnrageEnemy = 10,    // stack big buffs on the enemy nearest the cursor
   Corrupt = 11,        // flip that enemy's buffs into debuffs
   AfflictAllies = 12,  // debuff your allies
-  Purify = 13          // flip your allies' debuffs into buffs
+  Purify = 13,         // flip your allies' debuffs into buffs
+  WoundAllies = 14     // every other crewmate down to 30% health (one hit)
 };
 
 struct DebugCommandPacket {
@@ -607,6 +656,8 @@ AbandonMatchPacket deserializeAbandonMatch(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const BuildFieldStationPacket& packet);
 BuildFieldStationPacket deserializeBuildFieldStation(const uint8_t* data,
                                                      size_t size);
+std::vector<uint8_t> serialize(const HelpPingPacket& packet);
+HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const InfusionCombinePacket& packet);
 InfusionCombinePacket deserializeInfusionCombine(const uint8_t* data,
                                                  size_t size);

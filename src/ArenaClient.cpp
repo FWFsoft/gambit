@@ -61,6 +61,13 @@ ArenaClient::ArenaClient() {
       [this](const UpdateEvent& e) { onUpdate(e); });
 }
 
+const ArenaClient::HelpPing* ArenaClient::helpPingFrom(uint32_t playerId) const {
+  for (auto it = pings.rbegin(); it != pings.rend(); ++it) {
+    if (it->playerId == playerId) return &*it;
+  }
+  return nullptr;
+}
+
 const MatchPlayerState* ArenaClient::matchPlayer(uint32_t playerId) const {
   for (const auto& p : matchState.players) {
     if (p.playerId == playerId) return &p;
@@ -94,6 +101,21 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
     case PacketType::PlayerLeft: {
       PlayerLeftPacket packet = deserializePlayerLeft(e.data, e.size);
       playerViews.erase(packet.playerId);
+      break;
+    }
+    case PacketType::HelpPing: {
+      HelpPingPacket packet = deserializeHelpPing(e.data, e.size);
+      // A new call from the same player replaces their old one.
+      pings.erase(std::remove_if(pings.begin(), pings.end(),
+                                 [&](const HelpPing& p) {
+                                   return p.playerId == packet.playerId;
+                                 }),
+                  pings.end());
+      HelpPing ping;
+      ping.playerId = packet.playerId;
+      ping.x = packet.x;
+      ping.y = packet.y;
+      pings.push_back(ping);
       break;
     }
     case PacketType::GameEvent:
@@ -184,6 +206,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       PlayerView& view = it->second;
       view.castMs = view.castTotalMs = std::max(80.0f, p.value);
       view.castSlot = p.param;
+      view.swingHoldMs = p.param == 0 ? p.value2 : 0.0f;
       view.castCount++;
       view.castVariant = static_cast<uint8_t>(p.extraId);
       view.castAlt = view.state.resource >= 200;
@@ -193,6 +216,16 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       if (d > 0.001f) {
         view.castDirX = dx / d;
         view.castDirY = dy / d;
+      }
+      break;
+    }
+
+    case GameEventKind::AttackCancelled: {
+      // The swing was cancelled before its hit: cut the animation short.
+      auto it = playerViews.find(p.sourceId);
+      if (it != playerViews.end() && it->second.castSlot == 0) {
+        it->second.castMs = 0.0f;
+        it->second.swingHoldMs = 0.0f;
       }
       break;
     }
@@ -320,8 +353,15 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       } else {
         auto it = playerViews.find(p.sourceId);
         if (it != playerViews.end()) {
-          it->second.hitFlashMs = 160.0f;
-          if (!dot) it->second.hitMs = 0.0f;
+          PlayerView& hurt = it->second;
+          hurt.hitFlashMs = 160.0f;
+          if (!dot) hurt.hitMs = 0.0f;
+          hurt.rollTaken += p.value;
+          hurt.rollTakenQuietMs = 0.0f;
+          if (!dot && hurt.state.maxHealth > 0.0f &&
+              p.value >= hurt.state.maxHealth * BIG_HIT_FRACTION) {
+            hurt.bigHitMs = 0.0f;
+          }
         }
       }
       if (p.value < 0.5f) break;
@@ -378,6 +418,12 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
     }
 
     case GameEventKind::Heal: {
+      auto healed = playerViews.find(p.sourceId);
+      if (healed != playerViews.end()) {
+        healed->second.rollHealed += p.value;
+        healed->second.rollHealedQuietMs = 0.0f;
+        if (p.param & 1) healed->second.echoMs = 0.0f;
+      }
       FloatText text;
       text.x = p.x;
       text.y = p.y - 78.0f;
@@ -533,6 +579,7 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
     view.hitStopMs -= heldMs;
     view.actionSeconds += (dtMs - heldMs) / 1000.0f;
     view.castMs = std::max(0.0f, view.castMs - (dtMs - heldMs));
+    view.swingHoldMs = std::max(0.0f, view.swingHoldMs - dtMs);
     view.hitMs += dtMs;
     if (view.state.health <= 0.0f) {
       view.deadMs += dtMs;
@@ -545,8 +592,30 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
       view.shieldBubbleMs = 0.0f;  // ordinary shields pop when spent
     }
     view.animTime += dt;
+    // Rolling counters: count up toward the total (fast enough that a
+    // single hit lands within ~0.2 s), and clear once faded out.
+    auto roll = [&](float& total, float& shown, float& quiet) {
+      quiet += dtMs;
+      if (quiet > ROLL_QUIET_MS + ROLL_FADE_MS) {
+        total = shown = 0.0f;
+        return;
+      }
+      float step = std::max(40.0f, (total - shown) * 9.0f) * dt;
+      shown = std::min(total, shown + step);
+    };
+    roll(view.rollTaken, view.rollTakenShown, view.rollTakenQuietMs);
+    roll(view.rollHealed, view.rollHealedShown, view.rollHealedQuietMs);
+    view.bigHitMs += dtMs;
+    view.echoMs += dtMs;
     ++it;
   }
+
+  for (auto& ping : pings) ping.ageMs += dtMs;
+  pings.erase(std::remove_if(pings.begin(), pings.end(),
+                             [](const HelpPing& p) {
+                               return p.ageMs >= HELP_PING_LIFE_MS;
+                             }),
+              pings.end());
 
   for (auto it = enemyViews.begin(); it != enemyViews.end();) {
     EnemyView& view = it->second;

@@ -12,9 +12,13 @@ TEST(ClientInputSerialization) {
   original.buttons = InputButtons::Primary | InputButtons::Mobility;
   original.aimX = -123.5f;
   original.aimY = 456.25f;
+  original.moveX = -127;
+  original.moveY = 64;
+  original.attackTargetId = 0xDEADBEEF;
+  original.controlFlags = ControlFlags::Modern;
 
   auto serialized = serialize(original);
-  assert(serialized.size() == 15);
+  assert(serialized.size() == CLIENT_INPUT_BYTES);
 
   auto deserialized =
       deserializeClientInput(serialized.data(), serialized.size());
@@ -27,6 +31,9 @@ TEST(ClientInputSerialization) {
          (InputButtons::Primary | InputButtons::Mobility));
   assert(deserialized.aimX == -123.5f);
   assert(deserialized.aimY == 456.25f);
+  assert(deserialized.moveX == -127 && deserialized.moveY == 64);
+  assert(deserialized.attackTargetId == 0xDEADBEEF);
+  assert(deserialized.controlFlags == ControlFlags::Modern);
 }
 
 TEST(ArenaPlayerStateRoundTrip) {
@@ -57,6 +64,7 @@ TEST(ArenaPlayerStateRoundTrip) {
   p.propX = 30.0f;
   p.propY = 40.0f;
   p.kitMode = 0x43;
+  p.linkId = 900001;
   original.players.push_back(p);
 
   auto serialized = serialize(original);
@@ -75,6 +83,23 @@ TEST(ArenaPlayerStateRoundTrip) {
   assert(q.kitX == 512.5f && q.kitY == -64.0f);
   assert(q.propX == 30.0f && q.propY == 40.0f);
   assert(q.kitMode == 0x43);
+  assert(q.linkId == 900001);
+}
+
+TEST(HelpPingRoundTrip) {
+  HelpPingPacket ping;
+  ping.playerId = 42;
+  ping.x = -310.5f;
+  ping.y = 77.25f;
+  auto bytes = serialize(ping);
+  assert(bytes.size() == HELP_PING_BYTES);
+  assert(bytes[0] == static_cast<uint8_t>(PacketType::HelpPing));
+  HelpPingPacket out = deserializeHelpPing(bytes.data(), bytes.size());
+  assert(out.playerId == 42 && out.x == -310.5f && out.y == 77.25f);
+  // The client sends it bare: the server fills in who and where.
+  HelpPingPacket bare = deserializeHelpPing(serialize(HelpPingPacket()).data(),
+                                            HELP_PING_BYTES);
+  assert(bare.playerId == 0);
 }
 
 TEST(ArenaPacketsRoundTrip) {
@@ -712,6 +737,7 @@ int main() {
 
   test_ClientInputSerialization();
   test_ArenaPlayerStateRoundTrip();
+  test_HelpPingRoundTrip();
   test_ArenaPacketsRoundTrip();
   test_StateUpdateSerialization();
   test_PlayerJoinedSerialization();

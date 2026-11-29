@@ -1,13 +1,16 @@
 #pragma once
 
 #include <deque>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
+#include "ClickOrders.h"
 #include "EventBus.h"
 #include "NetworkProtocol.h"
 #include "Objective.h"
 #include "Player.h"
+#include "WalkBlocker.h"
 #include "WorldConfig.h"
 #include "WorldItem.h"
 
@@ -75,6 +78,46 @@ class ClientPrediction {
   // Send any packet to the server (HUD actions: ready, infusions, debug).
   void sendToServer(const std::vector<uint8_t>& data);
 
+  // Classic controls: the order being carried out, and where the last
+  // click landed (for the marker). The enemy named as the auto-attack
+  // target in the last input (0 = none), in either scheme.
+  const Orders::Order& currentOrder() const { return order; }
+  uint32_t attackTargetId() const { return attackTarget; }
+  bool attackMoveArmed() const { return armed; }
+  bool modernControls() const { return modern; }
+  struct ClickMarker {
+    float x = 0.0f, y = 0.0f;
+    bool attack = false;  // attack-move or attack (red), else move (green)
+    uint32_t serial = 0;  // bumped on every click
+  };
+  const ClickMarker& lastClick() const { return click; }
+
+  // The selected target (#89 D1): what the target plate shows. Classic: LMB
+  // on an enemy or ally selects it, on the ground clears it; attacking an
+  // enemy selects it. Modern: LMB selects what it attacks. Tab cycles the
+  // enemies near the hero in both. Selection alone never attacks.
+  struct Selection {
+    uint32_t id = 0;       // enemy id or player id; 0 = none
+    bool isEnemy = true;
+  };
+  const Selection& selected() const { return selection; }
+  // Select an ally (the ally frames, #89 D2).
+  void selectAlly(uint32_t playerId);
+  void clearSelection() { selection = Selection{}; }
+  // The enemy (or, if none, the ally) whose body the cursor is on: what a
+  // click would pick. 0 if none. ArenaView highlights it.
+  uint32_t hoveredFoe() const { return hoverFoe; }
+  uint32_t hoveredAlly() const { return hoverAlly; }
+  // The ground point under the cursor (where a click walks to).
+  float getGroundX() const { return groundX; }
+  float getGroundY() const { return groundY; }
+  // Kade: where his own mirrors stand (for mirror chains).
+  std::vector<Arena::KadeMode::ChainPoint> ownMirrorPoints() const;
+  // Kade: the mirror zone under the cursor (a click there shoots off it).
+  uint32_t hoveredMirror() const { return hoverMirror & ~MIRROR_TARGET; }
+  // How far Tab looks for enemies, from the hero.
+  static constexpr float TAB_REACH = 700.0f;
+
   // Height above the feet that the cursor is assumed to point at, so that
   // clicking on an enemy's body aims at the ground point it stands on.
   static constexpr float AIM_HEIGHT = 26.0f;
@@ -105,6 +148,39 @@ class ClientPrediction {
   const Camera* camera = nullptr;  // not owned; may be null
   float aimX = 0.0f;
   float aimY = 0.0f;
+
+  // The ground point under the cursor (aim without AIM_HEIGHT).
+  float groundX = 0.0f;
+  float groundY = 0.0f;
+  Orders::Order order;
+  uint32_t attackTarget = 0;  // the auto-attack target last sent
+  bool armed = false;
+  bool modern = false;
+  ClickMarker click;
+  Selection selection;
+  uint32_t hoverFoe = 0;
+  uint32_t hoverAlly = 0;
+  // Kade's mirror under the cursor (zone id | MIRROR_TARGET), or 0.
+  uint32_t hoverMirror = 0;
+  // Marks a zone id among enemy ids in the orders' target list.
+  static constexpr uint32_t MIRROR_TARGET = 0x80000000u;
+  // An attack-move cast to send with this input (Arena::attackMoveCasts):
+  // the LMB button, aimed at the clicked point.
+  bool castPrimary = false;
+  bool castHolding = false;  // ...and LMB is still down since
+  bool padPrimaryHeld = false;  // the controller's attack trigger, last input
+  float castAimX = 0.0f, castAimY = 0.0f;
+  // Collision for path finding, built on first use (needs the map).
+  std::unique_ptr<WalkBlocker> walkBlocker;
+  // Paths keep this much room around the hero beyond its body.
+  static constexpr float PATH_CLEARANCE = 4.0f;
+  // The ally whose body is under (x, y), not the local player. 0 if none.
+  uint32_t allyAt(float x, float y) const;
+  // Enemies the orders can see (alive, in view), from the ArenaClient.
+  std::vector<Orders::Foe> visibleFoes() const;
+  // Turn this frame's click (classic) or LMB (modern) into an order or a
+  // target, and steer. Fills the movement and target of `packet`.
+  void steer(const LocalInputEvent& e, ClientInputPacket& packet);
 
   // Character selection state
   bool sentCharacterSelection;

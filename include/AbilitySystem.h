@@ -160,6 +160,62 @@ class Kit {
   }
   // Called after the player's core (infusion) ability is cast.
   virtual void onCoreCast(AbilityContext& ctx) { (void)ctx; }
+
+  // ---- auto-attack (slot 0, for kits with Arena::hasAutoAttack) ---------
+  // How long after cast(ctx, 0) the attack's hit lands: its release point.
+  // Until then the swing can be cancelled (anything the kit scheduled during
+  // that cast is dropped and the attack is not spent). Called right after
+  // the cast, so it may depend on the form the kit chose. 0: it lands at
+  // once (shots, lobs, instant swings), so there is nothing to cancel.
+  virtual float attackReleaseMs(const Player& self) const {
+    (void)self;
+    return 0.0f;
+  }
+  // How long the attack takes to reach something `distance` away (a shot's
+  // flight, a lob's arc). The swing aims where the target will be by then.
+  virtual float attackTravelMs(float distance) const {
+    (void)distance;
+    return 0.0f;
+  }
+  // A swing was cancelled before its release: undo what cast(ctx, 0) set
+  // up that should not outlive it (slows, stances).
+  virtual void onAttackCancelled(AbilitySystem& sys, Player& self) {
+    (void)sys;
+    (void)self;
+  }
+  // While this swing winds up, a (classic) move order aims it instead of
+  // cancelling it: the hero stays put and the direction is kept in
+  // Player::swingSteerX/Y (Kade's leap, like Kalista's hop).
+  virtual bool swingSteeredByMoves(const Player& self) const {
+    (void)self;
+    return false;
+  }
+  // An enemy out of the auto-attack's direct range that the kit can still
+  // reach (Kade, through a chain of his mirrors): it counts as in range.
+  virtual bool reachesBeyondRange(AbilitySystem& sys, const Player& self,
+                                  float targetX, float targetY,
+                                  float targetRadius) {
+    (void)sys;
+    (void)self;
+    (void)targetX;
+    (void)targetY;
+    (void)targetRadius;
+    return false;
+  }
+  // A deliberate LMB press for a kit with an auto-attack (the client sends
+  // one only for attack-move casts, Arena::attackMoveCasts, and modern
+  // controls' LMB on open ground). ctx aims at the clicked point.
+  virtual void primaryPress(AbilityContext& ctx) { (void)ctx; }
+  // While `channelSlot` is being channelled, may `slot` (0 = the
+  // auto-attack, or the LMB press) still be used? Casting it is then up to
+  // the kit, which ends the channel if it should.
+  virtual bool castsDuringChannel(const Player& self, int channelSlot,
+                                  int slot) const {
+    (void)self;
+    (void)channelSlot;
+    (void)slot;
+    return false;
+  }
 };
 
 // Defined in CharacterKits.cpp. nullptr for characters without a kit.
@@ -181,6 +237,17 @@ class AbilitySystem {
   // ---- lifecycle ---------------------------------------------------------
   void update(float dtMs);
   void setInput(Player& player, uint8_t buttons, float aimX, float aimY);
+  // The enemy to auto-attack (0 = none) and the ControlFlags, from the same
+  // input. Clearing or changing the target before a swing releases cancels
+  // that swing.
+  void setAttackOrder(Player& player, uint32_t targetId, uint8_t controlFlags);
+  // Cancel the swing in progress if it has not released yet (a move order
+  // in classic controls). Returns true if there was one to cancel.
+  bool cancelSwing(Player& player);
+  // A classic move order arrived while a swing winds up. Returns true if
+  // the swing took it as its direction (the hero must not move), false if
+  // it cancelled the swing (or there was none).
+  bool steerOrCancelSwing(Player& player, float dirX, float dirY);
   // Apply kit stats (health, speed) after a character is chosen.
   void applyKitStats(Player& player);
   // Clear cooldowns / transient state at the start of a round.
@@ -208,9 +275,10 @@ class AbilitySystem {
                   uint32_t flags = DamageFlag::None);
   float damagePlayer(Player& player, float amount, uint32_t sourceEnemyId,
                      uint32_t flags = DamageFlag::None);
-  // healerId == 0 for environment heals.
+  // healerId == 0 for environment heals. `isEcho`: this heal is part of
+  // another passed on (Isaac's Blessing); clients mark it with a sparkle.
   float healPlayer(uint32_t healerId, Player& target, float amount,
-                   bool allowEcho = true);
+                   bool allowEcho = true, bool isEcho = false);
   // durationMs < 0 uses the effect's base duration.
   void applyToEnemy(Enemy& enemy, EffectType type, int stacks,
                     uint32_t sourceId, float durationMs = -1.0f);
@@ -405,7 +473,14 @@ class AbilitySystem {
   struct Timer {
     float atMs;
     std::function<void()> fn;
+    // The auto-attack swing that scheduled it (0 = none): dropped if that
+    // swing is cancelled before its release.
+    uint32_t swingId = 0;
   };
+  // While a kit casts an auto-attack, that swing's id: timers scheduled
+  // meanwhile belong to it.
+  uint32_t schedulingSwing = 0;
+  uint32_t nextSwingId = 1;
   std::vector<Timer> timers;
   std::unordered_map<uint32_t, std::unique_ptr<Kit>> kits;
   std::mt19937 rng{20240107};
@@ -415,6 +490,18 @@ class AbilitySystem {
   // actionDtMs is dtMs less any hitstop: channels keep that rhythm.
   void updateAbilityInput(Player& player, float dtMs, float actionDtMs);
   void fire(Player& player, int slot, float charge);
+  // Slot 0 for kits with an auto-attack: start, hold or cancel the swing at
+  // Player::attackTargetId.
+  void updateAutoAttack(Player& player, Kit& kit, bool ready);
+  // The enemy a swing would aim at, if it may: alive, visible, and in range
+  // (with ATTACK_RANGE_SLACK).
+  // Where the auto-attack target is, if it may be swung at. A mirror target
+  // (ControlFlags::TargetMirror) is one of Kade's mirror zones.
+  struct AttackTarget {
+    float x = 0, y = 0, vx = 0, vy = 0, radius = 0;
+    uint32_t id = 0;
+  };
+  bool attackableTarget(const Player& player, AttackTarget& out);
   void updateForcedMotion(Player& player, float dtMs);
   void updateProjectiles(float dtMs);
   void updateZones(float dtMs);

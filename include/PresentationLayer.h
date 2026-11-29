@@ -84,6 +84,25 @@ class PresentationLayer {
   // also writes coverage to the emissive mask; matte erases the mask.
   static void blendGlow();
   static void blendMatte();
+  // Light added on top (a hovered creature's glow): adds colour and
+  // emissive coverage, so it also blooms. Works with the look off too.
+  static void blendAdd();
+
+  // A line of light around a sprite's silhouette (the selected target's
+  // rim). Drawn as an ImGui draw callback with an OutlineParams copied into
+  // the draw list, followed by the sprite's quad grown by the line's width
+  // (its UVs grown to match), then ImDrawCallback_ResetRenderState. The
+  // callback swaps ImGui's shader for an edge shader: it lights the pixels
+  // just outside where the sprite's own alpha is, in the vertex colour, and
+  // nothing inside, so the body itself is untouched. Works with the look on
+  // (it is drawn as glow and blooms) or off.
+  struct OutlineParams {
+    float u0, v0, u1, v1;  // the sprite's cell in its texture (no bleeding)
+    float radiusTexels;    // how thick the line is, in texels
+    bool glow;             // the look is on: write emissive coverage
+  };
+  static void outlineCallback(const struct ImDrawList* list,
+                              const struct ImDrawCmd* cmd);
 
  private:
   struct Target {

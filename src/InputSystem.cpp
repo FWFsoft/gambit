@@ -1,6 +1,7 @@
 #include "InputSystem.h"
 
 #include "Camera.h"
+#include "ClickOrders.h"
 #include "ClientPrediction.h"
 #include "GameStateManager.h"
 #include "Logger.h"
@@ -123,6 +124,29 @@ InputSystem::InputSystem(ClientPrediction* clientPrediction,
   // Subscribe to update events to publish input state
   EventBus::instance().subscribe<UpdateEvent>(
       [this](const UpdateEvent& e) { onUpdate(e); });
+
+  EventBus::instance().subscribe<ControlSchemeChangedEvent>(
+      [this](const ControlSchemeChangedEvent& e) {
+        setModernControls(e.modern);
+      });
+}
+
+void InputSystem::setModernControls(bool modernControls) {
+  if (modern == modernControls) return;
+  modern = modernControls;
+  clearHeld();
+  pendingOrder = static_cast<uint8_t>(Orders::Click::Stop);
+  Logger::info(std::string("Controls: ") +
+               (modern ? "modern (WASD)" : "classic (click to move)"));
+}
+
+void InputSystem::clearHeld() {
+  moveLeft = moveRight = moveUp = moveDown = false;
+  buttons = 0;
+  rmbHeld = false;
+  lmbHeld = false;
+  attackMoveArmed = false;
+  if (camera) camera->recentreHeld = false;
 }
 
 void InputSystem::onKeyDown(const KeyDownEvent& e) {
@@ -131,6 +155,12 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
 
   // Esc closes the top-most overlay before it means anything else.
   if (e.key == SDLK_ESCAPE && overlayCloser && overlayCloser(currentState)) {
+    return;
+  }
+  // ...then puts away an attack-move that is waiting for its click.
+  if (e.key == SDLK_ESCAPE && attackMoveArmed &&
+      currentState == GameState::Playing) {
+    attackMoveArmed = false;
     return;
   }
 
@@ -152,9 +182,7 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
   if (e.key == SDLK_ESCAPE) {
     if (currentState == GameState::Playing) {
       // Clear movement state and reset animation to idle when pausing
-      moveLeft = moveRight = moveUp = moveDown = false;
-      buttons = 0;
-      if (camera) camera->recentreHeld = false;
+      clearHeld();
       if (clientPrediction) {
         Player& localPlayer = clientPrediction->getLocalPlayerMutable();
         localPlayer.getAnimationController()->updateAnimationState(0.0f, 0.0f);
@@ -174,9 +202,7 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
     } else if (currentState == GameState::Playing ||
                currentState == GameState::Paused) {
       // Clear movement state and reset animation to idle when opening inventory
-      moveLeft = moveRight = moveUp = moveDown = false;
-      buttons = 0;
-      if (camera) camera->recentreHeld = false;
+      clearHeld();
       if (clientPrediction) {
         Player& localPlayer = clientPrediction->getLocalPlayerMutable();
         localPlayer.getAnimationController()->updateAnimationState(0.0f, 0.0f);
@@ -244,12 +270,29 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
     }
   }
 
+  // Tab: select the next enemy near you (both schemes).
+  if (e.key == SDLK_TAB) {
+    pendingOrder = static_cast<uint8_t>(Orders::Click::CycleTarget);
+  }
+
   // Interact input (F key) - for objectives
   if (e.key == SDLK_f) {
     if (!interactHeld) {
       interactHeld = true;
       EventBus::instance().publish(InteractInputEvent{});
     }
+  }
+
+  if (!modern) {
+    // Classic: the mouse walks. A waits for the click that aims an
+    // attack-move, S stops, W is the ability RMB used to cast.
+    if (e.key == SDLK_a) attackMoveArmed = true;
+    if (e.key == SDLK_s) {
+      attackMoveArmed = false;
+      pendingOrder = static_cast<uint8_t>(Orders::Click::Stop);
+    }
+    if (e.key == SDLK_w) buttons |= InputButtons::Secondary;
+    return;
   }
 
   if (e.key == SDLK_a || e.key == SDLK_LEFT) moveLeft = true;
@@ -264,10 +307,14 @@ void InputSystem::onKeyUp(const KeyUpEvent& e) {
     return;
   }
 
-  if (e.key == SDLK_a || e.key == SDLK_LEFT) moveLeft = false;
-  if (e.key == SDLK_d || e.key == SDLK_RIGHT) moveRight = false;
-  if (e.key == SDLK_w || e.key == SDLK_UP) moveUp = false;
-  if (e.key == SDLK_s || e.key == SDLK_DOWN) moveDown = false;
+  if (modern) {
+    if (e.key == SDLK_a || e.key == SDLK_LEFT) moveLeft = false;
+    if (e.key == SDLK_d || e.key == SDLK_RIGHT) moveRight = false;
+    if (e.key == SDLK_w || e.key == SDLK_UP) moveUp = false;
+    if (e.key == SDLK_s || e.key == SDLK_DOWN) moveDown = false;
+  } else if (e.key == SDLK_w) {
+    buttons &= ~InputButtons::Secondary;
+  }
   if (e.key == SDLK_f) interactHeld = false;
   if (e.key == SDLK_q) buttons &= ~InputButtons::Special;
   if (e.key == SDLK_LSHIFT) buttons &= ~InputButtons::Mobility;
@@ -286,18 +333,48 @@ void InputSystem::onMouseMove(const MouseMoveEvent& e) {
 void InputSystem::onMouseButton(const MouseButtonEvent& e) {
   mouseX = e.x;
   mouseY = e.y;
-  uint8_t bit = 0;
-  if (e.button == SDL_BUTTON_LEFT) bit = InputButtons::Primary;
-  if (e.button == SDL_BUTTON_RIGHT) bit = InputButtons::Secondary;
-  if (bit == 0) return;
+  bool playing =
+      GameStateManager::instance().getCurrentState() == GameState::Playing;
+  bool left = e.button == SDL_BUTTON_LEFT;
+  bool right = e.button == SDL_BUTTON_RIGHT;
+  if (!left && !right) return;
+  // A press on the HUD (a crew frame, a menu) is the HUD's, not an order.
+  // Releases always go through, so nothing stays held.
+  if (e.down && mouseOverHud && mouseOverHud()) return;
+  if (left) lmbHeld = e.down && playing;
+  // Any click while playing hands the aim back to the mouse (controller).
+  if (e.down && playing) PadState::active = false;
+
+  if (!modern && right) {
+    // Classic RMB: move, or attack the enemy under the cursor. Held, the
+    // move point follows the cursor.
+    rmbHeld = e.down && playing;
+    if (rmbHeld) {
+      attackMoveArmed = false;
+      pendingOrder = static_cast<uint8_t>(Orders::Click::Smart);
+    }
+    return;
+  }
+  if (!modern && left && e.down && playing && attackMoveArmed) {
+    // The click an attack-move was waiting for. Not a cast.
+    attackMoveArmed = false;
+    pendingOrder = static_cast<uint8_t>(Orders::Click::AttackMove);
+    return;
+  }
+
+  // LMB in both schemes, RMB in modern: ability buttons. LMB is also a
+  // primary click: classic selects what is under the cursor, modern attacks
+  // (ClientPrediction decides). Characters whose LMB is not an auto-attack
+  // yet also cast it, through the button.
+  uint8_t bit = left ? InputButtons::Primary : InputButtons::Secondary;
   if (!e.down) {
     buttons &= ~bit;
     return;
   }
   // Only start abilities while actually playing (not in menus).
-  if (GameStateManager::instance().getCurrentState() == GameState::Playing) {
+  if (playing) {
     buttons |= bit;
-    PadState::active = false;  // clicking hands the aim back to the mouse
+    if (left) pendingOrder = static_cast<uint8_t>(Orders::Click::Primary);
   }
 }
 
@@ -508,6 +585,14 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
   input.buttons = buttons;
   input.mouseX = mouseX;
   input.mouseY = mouseY;
+  input.modernControls = modern;
+  input.attackMoveArmed = attackMoveArmed;
+  input.lmbHeld = lmbHeld;
+  input.order = pendingOrder;
+  if (input.order == 0 && rmbHeld && !modern) {
+    input.order = static_cast<uint8_t>(Orders::Click::MoveHold);
+  }
+  pendingOrder = 0;
 
   if (padGameplayActive()) {
     const uint32_t held = padHeld & ~padStale;
@@ -547,6 +632,13 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
     input.padAim = true;
     input.padAimX = padAimX;
     input.padAimY = padAimY;
+    // A controller plays the modern scheme (issue #88: "WASD and
+    // controller"): the stick walks, the attack trigger auto-attacks.
+    input.modernControls = true;
+    input.attackMoveArmed = false;
+    if (input.order == static_cast<uint8_t>(Orders::Click::MoveHold)) {
+      input.order = 0;
+    }
   }
 
   EventBus::instance().publish(input);

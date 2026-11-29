@@ -73,6 +73,133 @@ void AbilitySystem::setInput(Player& player, uint8_t buttons, float aimX,
   player.aimY = aimY;
 }
 
+void AbilitySystem::setAttackOrder(Player& player, uint32_t targetId,
+                                   uint8_t controlFlags) {
+  player.attackTargetId = targetId;
+  player.controlFlags = controlFlags;
+}
+
+bool AbilitySystem::cancelSwing(Player& player) {
+  if (player.swingReleaseMs <= 0.0f) return false;
+  assert(player.swingId != 0);
+  const uint32_t swingId = player.swingId;
+  timers.erase(std::remove_if(timers.begin(), timers.end(),
+                              [swingId](const Timer& timer) {
+                                return timer.swingId == swingId;
+                              }),
+               timers.end());
+  player.swingReleaseMs = 0.0f;
+  player.swingLockMs = 0.0f;
+  player.swingTarget = 0;
+  player.swingId = 0;
+  // Cancelled before the release: the attack is not spent.
+  player.cooldownMs[0] = 0.0f;
+  player.actionLockMs = 0.0f;
+  if (Kit* kit = kitFor(player)) kit->onAttackCancelled(*this, player);
+  GameEventPacket cancelled;
+  cancelled.kind = GameEventKind::AttackCancelled;
+  cancelled.sourceId = player.id;
+  cancelled.x = player.x;
+  cancelled.y = player.y;
+  emit(cancelled);
+  return true;
+}
+
+bool AbilitySystem::steerOrCancelSwing(Player& player, float dirX,
+                                       float dirY) {
+  if (player.swingReleaseMs <= 0.0f) return false;
+  Kit* kit = kitFor(player);
+  if (kit && kit->swingSteeredByMoves(player)) {
+    float d = length(dirX, dirY);
+    if (d > 0.001f) {
+      player.swingSteered = true;
+      player.swingSteerX = dirX / d;
+      player.swingSteerY = dirY / d;
+    }
+    return true;
+  }
+  cancelSwing(player);
+  return false;
+}
+
+bool AbilitySystem::attackableTarget(const Player& player, AttackTarget& out) {
+  if (player.attackTargetId == 0) return false;
+  if ((player.controlFlags & ControlFlags::TargetMirror) != 0) {
+    // One of Kade's mirrors (any Kade's: they all reflect).
+    const Zone* zone = findZone(player.attackTargetId);
+    if (!zone || zone->variant != Arena::KadeMode::MirrorZone) return false;
+    out = AttackTarget{zone->x, zone->y, 0.0f, 0.0f, zone->radius, zone->id};
+  } else {
+    Enemy* enemy = findEnemy(player.attackTargetId);
+    if (!enemy || enemy->state == EnemyState::Dead) return false;
+    out = AttackTarget{enemy->x, enemy->y, enemy->vx, enemy->vy, enemy->radius,
+                       enemy->id};
+  }
+  float reach = Arena::attackRange(player.characterId, player.resource) +
+                out.radius + Arena::Tuning::ATTACK_RANGE_SLACK;
+  if (length(out.x - player.x, out.y - player.y) <= reach) return true;
+  // Out of direct range: the kit may still reach it (Kade's mirror chains).
+  Kit* kit = kitFor(player);
+  return (player.controlFlags & ControlFlags::TargetMirror) == 0 && kit &&
+         kit->reachesBeyondRange(*this, player, out.x, out.y, out.radius);
+}
+
+void AbilitySystem::updateAutoAttack(Player& player, Kit& kit, bool ready) {
+  if (player.swingReleaseMs > 0.0f) {
+    // Winding up. A new target (or none) before the release cancels it;
+    // otherwise the swing is committed, even if the target steps away.
+    if (player.attackTargetId != player.swingTarget) cancelSwing(player);
+    return;
+  }
+  if (!ready) return;
+  if (player.chargeSlot >= 0 &&
+      !kit.castsDuringChannel(player, player.chargeSlot, 0)) {
+    return;
+  }
+  AttackTarget target;
+  if (!attackableTarget(player, target) || !kit.canCast(*this, player, 0)) {
+    return;
+  }
+
+  // Aim where the target will be when the attack gets there.
+  float d = length(target.x - player.x, target.y - player.y);
+  float leadS = std::max(0.0f, kit.attackTravelMs(d)) / 1000.0f;
+  float aimX = target.x + target.vx * leadS;
+  float aimY = target.y + target.vy * leadS;
+  clampToWorld(aimX, aimY);
+  const uint32_t targetId = target.id;
+
+  // The kit reads the aim from the player: point it at the target for the
+  // cast (the cast event carries it, so clients face the swing that way),
+  // then give the cursor back to the other abilities. It can also see
+  // exactly what it was aimed at.
+  const float cursorX = player.aimX, cursorY = player.aimY;
+  player.aimX = aimX;
+  player.aimY = aimY;
+  player.swingSteered = false;
+  player.castTargetId = targetId;
+  player.castTargetIsMirror =
+      (player.controlFlags & ControlFlags::TargetMirror) != 0;
+  const uint32_t swingId = nextSwingId++;
+  schedulingSwing = swingId;
+  fire(player, 0, 0.0f);
+  schedulingSwing = 0;
+  player.castTargetId = 0;
+  player.castTargetIsMirror = false;
+  player.aimX = cursorX;
+  player.aimY = cursorY;
+
+  float releaseMs = std::max(0.0f, kit.attackReleaseMs(player));
+  if (releaseMs > 0.0f) {
+    player.swingReleaseMs = releaseMs;
+    player.swingTarget = targetId;
+    player.swingId = swingId;
+  }
+  if ((player.controlFlags & ControlFlags::Modern) != 0) {
+    player.swingLockMs = releaseMs + Arena::Tuning::ATTACK_FOLLOW_THROUGH_MS;
+  }
+}
+
 Kit* AbilitySystem::kitFor(const Player& player) {
   auto it = kits.find(player.characterId);
   if (it == kits.end()) {
@@ -101,6 +228,10 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.chargeMs = 0.0f;
   player.channelTimerMs = 0.0f;
   player.actionLockMs = 0.0f;
+  player.swingReleaseMs = 0.0f;
+  player.swingLockMs = 0.0f;
+  player.swingTarget = 0;
+  player.swingId = 0;
   player.hitStopMs = 0.0f;
   player.forcedMs = 0.0f;
   player.intangibleMs = 0.0f;
@@ -116,6 +247,7 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.kitY = player.y;
   player.propX = player.propY = 0.0f;
   player.kitMode = 0;
+  player.linkId = 0;
   player.kitAnchored = false;
   Infusions::resetForRound(player);
   player.reviveProgress = 0.0f;
@@ -201,6 +333,8 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   }
   settleDeath(player);
   if (player.isDead()) {
+    cancelSwing(player);
+    player.swingLockMs = 0.0f;
     player.chargeSlot = -1;
     player.forcedMs = 0.0f;
     player.stateFlags = PlayerFlags::Dead;
@@ -227,6 +361,13 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
                              Infusions::rechargeMultiplier(player, slot));
   }
   player.actionLockMs = std::max(0.0f, player.actionLockMs - actionDtMs);
+  // The swing's release runs on the same clock as the timers it scheduled.
+  player.swingReleaseMs = std::max(0.0f, player.swingReleaseMs - dtMs);
+  if (player.swingReleaseMs <= 0.0f) {
+    player.swingTarget = 0;
+    player.swingId = 0;
+  }
+  player.swingLockMs = std::max(0.0f, player.swingLockMs - dtMs);
   player.intangibleMs = std::max(0.0f, player.intangibleMs - dtMs);
   player.hiddenMs = std::max(0.0f, player.hiddenMs - dtMs);
   if (player.shieldMs > 0.0f) {
@@ -241,6 +382,11 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   if (kit) speed *= kit->speedMultiplier(player);
   speed *= Infusions::speedMultiplier(player);
   if (player.chargeSlot >= 0) speed *= CHARGE_MOVE_MULT;
+  // Modern controls: planted from the start of a swing until it ends.
+  if (player.swingLockMs > 0.0f &&
+      (player.controlFlags & ControlFlags::Modern) != 0) {
+    speed = 0.0f;
+  }
   if (movementLocked) speed = 0.0f;
   player.speedMult = std::max(0.0f, speed);
 
@@ -249,10 +395,16 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   bool canAct = mods.canAct && player.forcedMs <= 0.0f && combatEnabled;
   if (canAct) {
     updateAbilityInput(player, dtMs, actionDtMs);
-  } else if (player.chargeSlot >= 0) {
-    // Interrupted: the charge is lost but the cooldown is not spent.
-    player.chargeSlot = -1;
-    player.chargeMs = 0.0f;
+  } else {
+    // Interrupted (stunned, or combat off): a swing that has not landed is
+    // lost, not spent. The hero's own dash is not an interruption (Kade's
+    // auto-attack leaps in as part of its swing).
+    if (!mods.canAct || !combatEnabled) cancelSwing(player);
+    if (player.chargeSlot >= 0) {
+      // The charge is lost but the cooldown is not spent.
+      player.chargeSlot = -1;
+      player.chargeMs = 0.0f;
+    }
   }
   // Presses made while stunned or mid-dash are dropped, not queued.
   player.pressedLatch = 0;
@@ -312,10 +464,26 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
 
     switch (ability.mode) {
       case Arena::AbilityMode::Tap: {
+        if (slot == 0 && Arena::hasAutoAttack(player.characterId)) {
+          // An auto-attack: driven by the target, not the button. A press
+          // of the button is the kit's own (an attack-move cast).
+          if ((pressed & bit) != 0 &&
+              (player.chargeSlot < 0 ||
+               kit->castsDuringChannel(player, player.chargeSlot, 0))) {
+            AbilityContext ctx = makeContext(player, 0.0f);
+            kit->primaryPress(ctx);
+          }
+          updateAutoAttack(player, *kit, ready);
+          break;
+        }
         bool wants = (pressed & bit) != 0;
         // The basic attack repeats while the button is held.
         if (slot == 0 && (held & bit) != 0) wants = true;
-        if (!wants || player.chargeSlot >= 0) break;
+        if (!wants) break;
+        if (player.chargeSlot >= 0 &&
+            !kit->castsDuringChannel(player, player.chargeSlot, slot)) {
+          break;
+        }
         bool recast = (pressed & bit) != 0 &&
                       (isCore ? Infusions::canRecastCore(player)
                               : kit->canRecast(player, slot));
@@ -424,8 +592,12 @@ void AbilitySystem::fire(Player& player, int slot, float charge) {
     kit->cast(ctx, slot);
   }
   Infusions::onAbilityUsed(*this, player, slot);
-  // Sent after the cast so it can carry the form the kit chose.
+  // Sent after the cast so it can carry the form the kit chose, and for an
+  // auto-attack, when its hit lands (clients hold still until then).
   cast.extraId = player.castVariant;
+  if (slot == 0 && Arena::hasAutoAttack(player.characterId)) {
+    cast.value2 = std::max(0.0f, kit->attackReleaseMs(player));
+  }
   emit(cast);
 }
 
@@ -701,7 +873,7 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
 }
 
 float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
-                                bool allowEcho) {
+                                bool allowEcho, bool isEcho) {
   if (target.isDead() || amount <= 0.0f) return 0.0f;
   float applied = std::min(target.maxHealth - target.health, amount);
   target.health += applied;
@@ -713,6 +885,8 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
     number.x = target.x;
     number.y = target.y;
     number.value = applied;
+    number.extraId = healerId;
+    number.param = isEcho ? 1 : 0;
     emit(number);
   }
 
@@ -1305,7 +1479,7 @@ void AbilitySystem::endZone(uint32_t zoneId) {
 }
 
 void AbilitySystem::schedule(float delayMs, std::function<void()> fn) {
-  timers.push_back({timeMs + delayMs, std::move(fn)});
+  timers.push_back({timeMs + delayMs, std::move(fn), schedulingSwing});
 }
 
 void AbilitySystem::runTimers() {

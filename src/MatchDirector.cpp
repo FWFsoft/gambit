@@ -950,9 +950,14 @@ void MatchDirector::updateScrapDelivery() {
 void MatchDirector::updateDeathsAndRevives(float dtMs) {
   for (auto& [id, player] : players) {
     if (!isParticipant(player)) continue;
-    // Effect-lab training allies shrug off everything, damage over time too.
+    // Effect-lab training allies shrug off everything, damage over time too,
+    // and never stay down. The lab's "wound allies" hit stays until they are
+    // healed full (to see the crew frames and edge cues, issues #103, #105).
     if (player.trainingDummy) {
-      player.health = player.maxHealth;
+      if (player.health >= player.maxHealth - 0.5f) player.labWounded = false;
+      if (!player.labWounded || player.health < 1.0f) {
+        player.health = player.maxHealth;
+      }
       continue;
     }
 
@@ -1419,6 +1424,21 @@ void MatchDirector::runEffectLab(Player& player, EffectLabAction action) {
       break;
     case EffectLabAction::Purify:
       allies([&](Player& ally) { sys.purifyDebuffs(player.id, ally.id, false); });
+      break;
+    case EffectLabAction::WoundAllies:
+      // To see the crew frames' big-hit flash and the edge cue for a low
+      // crewmate (issues #103, #105). One real hit, so clients see it as
+      // any other; training allies are let take it.
+      for (auto& [id, other] : players) {
+        if (id == player.id || !isParticipant(other) || other.isDead()) continue;
+        float target = other.maxHealth * 0.3f;
+        if (other.health <= target) continue;
+        bool dummy = other.trainingDummy;
+        other.trainingDummy = false;
+        sys.damagePlayer(other, other.health - target, 0);
+        other.trainingDummy = dummy;
+        other.labWounded = dummy;
+      }
       break;
   }
 }

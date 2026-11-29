@@ -45,6 +45,8 @@
 
 #include "AbilitySystem.h"
 #include "ArenaData.h"
+#include "ClickOrders.h"
+#include "WalkBlocker.h"
 #include "CollisionSystem.h"
 #include "EnemySystem.h"
 #include "EventBus.h"
@@ -73,6 +75,10 @@ struct Bot {
   float wanderTimerMs = 0.0f;
   float slotTimerMs = 0.0f;
   bool gaveSuit = false;  // --suits: handed out once the match is on
+  // Kits with an auto-attack fight through the same click orders a classic
+  // player gives (ClickOrders.h): walk into range, name the target.
+  Orders::Order order;
+  float lastAttackCooldownMs = 0.0f;  // counts auto-attack swings
   bool idle = false;      // --idle: moves with the crew, never attacks
   // stats
   int abilityCasts[Arena::SLOT_COUNT] = {0, 0, 0, 0, 0};
@@ -90,6 +96,8 @@ uint32_t characterIdByName(const std::string& name) {
       {"Nolan", Arena::CharacterId::Nolan},
       {"Nyx", Arena::CharacterId::Nyx},
       {"Presidente", Arena::CharacterId::Presidente},
+      {"Kade", Arena::CharacterId::Kade},
+      {"Jeff", Arena::CharacterId::Jeff},
   };
   auto it = ids.find(name);
   return it == ids.end() ? 0 : it->second;
@@ -189,6 +197,8 @@ class Simulation {
   std::unique_ptr<NetworkServer> server;
   TiledMap map;
   std::unique_ptr<CollisionSystem> collision;
+  // The same path finding a classic player's clicks get.
+  std::unique_ptr<WalkBlocker> walkBlocker;
   std::unique_ptr<ServerGameState> state;
   std::vector<Bot> bots;
   std::mt19937 rng;
@@ -404,9 +414,12 @@ class Simulation {
         }
       }
 
-      float range = preferredRange(me.characterId);
+      const bool autoAttack = Arena::hasAutoAttack(me.characterId);
+      float range = autoAttack ? Arena::attackRange(me.characterId, me.resource)
+                               : preferredRange(me.characterId);
       float goalX = me.x, goalY = me.y;
       bool hasGoal = false;
+      bool engaging = false;
 
       // The Defender stands in a Behemoth's path to the ship (issue #109),
       // unless it is winded and there is nothing to hold.
@@ -463,6 +476,7 @@ class Simulation {
         goalY = downed->y;
         hasGoal = dist(me.x, me.y, goalX, goalY) > 30.0f;
       } else if (target && (targetDist < 700.0f || target == raider)) {
+        engaging = true;
         if (targetDist > range) {
           goalX = target->x;
           goalY = target->y;
@@ -496,13 +510,54 @@ class Simulation {
         if (dy < -12.0f) input.moveUp = true;
       }
 
+      if (autoAttack && engaging) {
+        // Attack order on the target: the steering replaces the walk.
+        std::vector<Orders::Foe> foes;
+        for (const auto& [id, enemy] : state->getEnemySystem()->getEnemies()) {
+          if (enemy.state == EnemyState::Dead) continue;
+          foes.push_back({id, enemy.x, enemy.y, enemy.radius});
+        }
+        // Stay on the enemy being fought while it lives and is in reach, as
+        // a player would: switching mid-swing cancels the swing.
+        const Orders::Foe* current =
+            bot.order.kind == Orders::Kind::Attack
+                ? Orders::findFoe(foes, bot.order.targetId)
+                : nullptr;
+        bool keep = current && target != raider &&
+                    Orders::distance(me.x, me.y, current->x, current->y) -
+                            current->radius <=
+                        range + Arena::Tuning::ATTACK_RANGE_SLACK;
+        if (!keep && (bot.order.kind != Orders::Kind::Attack ||
+                      bot.order.targetId != target->id)) {
+          bot.order = Orders::attack(target->id);
+        }
+        if (!walkBlocker && collision) {
+          walkBlocker = std::make_unique<WalkBlocker>(
+              collision.get(), Config::Player::RADIUS + 4.0f);
+        }
+        Path::BlockedFn blocked;
+        if (walkBlocker) {
+          blocked = [this](float x, float y) { return (*walkBlocker)(x, y); };
+        }
+        Orders::Steer steer = Orders::step(bot.order, me.x, me.y, range, foes,
+                                           walkBlocker ? &blocked : nullptr);
+        if (me.swingReleaseMs > 0.0f) Orders::holdForSwing(bot.order, steer);
+        input.moveLeft = input.moveRight = input.moveUp = input.moveDown =
+            false;
+        input.moveX = MovementInput::toPacketAxis(steer.dirX);
+        input.moveY = MovementInput::toPacketAxis(steer.dirY);
+        input.attackTargetId = steer.attackTargetId;
+      } else {
+        bot.order = Orders::Order{};
+      }
+
       if (target) {
         input.aimX = target->x;
         input.aimY = target->y;
         bool inRange = targetDist <= range + 60.0f;
         bool close = targetDist <= range + 160.0f;
 
-        if (inRange) input.buttons |= InputButtons::Primary;
+        if (inRange && !autoAttack) input.buttons |= InputButtons::Primary;
 
         // Hold the charged ability for a beat, then release.
         const Arena::KitInfo* kit = Arena::kitInfo(me.characterId);
@@ -544,6 +599,11 @@ class Simulation {
     for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
       uint8_t bit = static_cast<uint8_t>(1u << slot);
       if ((input.buttons & bit) && !(me.buttons & bit)) bot.abilityCasts[slot]++;
+    }
+    // An auto-attack has no press: count the swings (its cooldown starting).
+    if (Arena::hasAutoAttack(me.characterId)) {
+      if (me.cooldownMs[0] > bot.lastAttackCooldownMs) bot.abilityCasts[0]++;
+      bot.lastAttackCooldownMs = me.cooldownMs[0];
     }
     sendPacket(bot.id, serialize(input));
   }

@@ -57,6 +57,26 @@ struct Player : public Animatable {
   float chargeMs = 0.0f;      // time held so far
   float channelTimerMs = 0.0f;
   float actionLockMs = 0.0f;  // brief lock after a cast
+  // Auto-attack (slot 0 for kits with Arena::hasAutoAttack). The client
+  // names the enemy to attack each input; the server swings at it whenever
+  // it is in range and the attack is ready, until the client clears it.
+  uint32_t attackTargetId = 0;
+  uint8_t controlFlags = 0;  // ControlFlags from the last input
+  // Time left until the swing in progress releases (its hit lands). While it
+  // runs the swing can be cancelled and the attack is not spent.
+  float swingReleaseMs = 0.0f;
+  uint32_t swingTarget = 0;  // what the swing in progress is aimed at
+  uint32_t swingId = 0;      // the swing in progress (AbilitySystem's serial)
+  // During an auto-attack's cast: what it was aimed at (an enemy id, or a
+  // mirror zone id with castTargetIsMirror). 0 outside the cast.
+  uint32_t castTargetId = 0;
+  bool castTargetIsMirror = false;
+  // A move order during a steerable swing's wind-up (Kit::
+  // swingSteeredByMoves): which way it points.
+  bool swingSteered = false;
+  float swingSteerX = 0.0f, swingSteerY = 0.0f;
+  // Modern controls: movement is locked until the swing ends.
+  float swingLockMs = 0.0f;
   // Hitstop: the swing holds on a melee hit. While it runs, cooldowns, the
   // action lock and channel rhythm stand still (movement does not, so
   // client prediction stays in step).
@@ -78,6 +98,11 @@ struct Player : public Animatable {
   float kitX = 0.0f, kitY = 0.0f;
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
+  // Effect lab: a training ally wounded on purpose keeps its health (until
+  // healed full) instead of being topped up every tick.
+  bool labWounded = false;
+  // Mirrored: another player the kit is joined to (Isaac: who is blessed).
+  uint32_t linkId = 0;
   // The kit holds the player in place (Nyx riding a target as a swarm):
   // input does not move them, but unlike forced motion they can still act.
   bool kitAnchored = false;
@@ -263,6 +288,10 @@ inline void applyInput(
   }
   if (input.moveLeft) {
     dx -= 1;  // Left on screen = decrease worldX
+  }
+  if (input.dirX != 0.0f || input.dirY != 0.0f) {
+    dx = input.dirX;
+    dy = input.dirY;
   }
 
   float len = std::sqrt(dx * dx + dy * dy);

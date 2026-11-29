@@ -55,6 +55,8 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   // Load settings; the music and sound systems (made before us) apply them.
   settings.load(Settings::DEFAULT_FILENAME);
   publishAudio();
+  EventBus::instance().publish(
+      ControlSchemeChangedEvent{settings.modernControls});
   // M / F2 (InputSystem): the same mute as the Settings checkbox, saved.
   EventBus::instance().subscribe<ToggleMuteEvent>(
       [this](const ToggleMuteEvent&) {
@@ -344,6 +346,7 @@ void UISystem::renderTitleScreen() {
   ImGui::SameLine();
 
   if (ImGui::Button("Quit", ImVec2(100, 30))) {
+    Logger::info("Quit: the Quit button (title screen)");
     window->close();
   }
 #endif
@@ -731,6 +734,7 @@ void UISystem::renderMainMenu() {
 
   // Quit button (not in the browser: see renderTitleScreen)
   if (ImGui::Button("Quit", ImVec2(-1, 40))) {
+    Logger::info("Quit: the Quit button");
     window->close();
   }
 #endif
@@ -784,6 +788,26 @@ void UISystem::renderSettingsPanel() {
   }
   if (changed) publishAudio();
   if (finished) settings.save(Settings::DEFAULT_FILENAME);
+
+  ImGui::SeparatorText("Controls");
+  int scheme = settings.modernControls ? 1 : 0;
+  bool schemeChanged =
+      ImGui::RadioButton("Classic: click to move", &scheme, 0);
+  ImGui::SetItemTooltip(
+      "RMB moves, or attacks the enemy under the cursor. A then LMB "
+      "attack-moves; S stops. W casts your second ability. Move before a "
+      "swing lands to cancel it.");
+  schemeChanged |= ImGui::RadioButton("Modern: WASD", &scheme, 1);
+  ImGui::SetItemTooltip(
+      "WASD moves. LMB auto-attacks the enemy under the cursor, or the "
+      "nearest. RMB casts your second ability. A swing roots you until it "
+      "ends.");
+  if (schemeChanged) {
+    settings.modernControls = scheme == 1;
+    EventBus::instance().publish(
+        ControlSchemeChangedEvent{settings.modernControls});
+    settings.save(Settings::DEFAULT_FILENAME);
+  }
 
   ImGui::Spacing();
   ImGui::Separator();
@@ -928,6 +952,7 @@ void UISystem::renderPauseMenu() {
 
   // Quit button (not in the browser: see renderTitleScreen)
   if (ImGui::Button("Quit", ImVec2(-1, 40))) {
+    Logger::info("Quit: the Quit button");
     window->close();
   }
 #endif

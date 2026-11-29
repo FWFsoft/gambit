@@ -40,8 +40,14 @@ const char* KEYBOARD_SLOT_KEYS[Arena::SLOT_COUNT] = {"LMB", "RMB", "Q", "SHIFT",
 const char* PAD_SLOT_KEYS[Arena::SLOT_COUNT] = {"RT", "LT", "RB", "A", "LB"};
 
 // The prompt for an ability slot on the device the player is holding.
-const char* slotKey(int slot) {
-  return PadState::active ? PAD_SLOT_KEYS[slot] : KEYBOARD_SLOT_KEYS[slot];
+// The key a slot is on. A controller in use shows its buttons. Otherwise
+// the scheme decides: classic has no key for the auto-attack (RMB on an
+// enemy, or A then LMB) and the second ability on W.
+const char* slotKey(int slot, bool modern, uint32_t characterId) {
+  if (PadState::active) return PAD_SLOT_KEYS[slot];
+  if (!modern && slot == 0 && Arena::hasAutoAttack(characterId)) return "AUTO";
+  if (!modern && slot == 1) return "W";
+  return KEYBOARD_SLOT_KEYS[slot];
 }
 
 const char* characterName(uint32_t characterId) {
@@ -117,8 +123,14 @@ void ArenaView::renderHud() {
   MatchPhase phase = arena->phase();
   drawStatusBar();
   drawMinimap();
-  drawScoreboard(ImGui::IsKeyDown(ImGuiKey_Tab) || PadState::scoreboardHeld);
+  // Held O (Tab cycles targets now, #89 D1); a controller's Y.
+  drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O) || PadState::scoreboardHeld);
+  drawTargetPlate();
   drawAbilityBar();
+  if (phase != MatchPhase::Lobby) {
+    drawCrewFrames();
+    drawCrewEdgeCues();
+  }
   drawPrompts();
   drawCameraHud();
   drawEffectLabPanel();
@@ -158,23 +170,58 @@ void ArenaView::renderHud() {
 
   drawPadAllyTarget();
 
-  // Reticle: the cursor is the aim point, so make it easy to track.
+  // A controller has no cursor: show where the stick is aiming. With the
+  // mouse, the cursor is the system arrow, except over an enemy (or one of
+  // Kade's mirrors), where the game draws a sword (a click there attacks
+  // it), and while A waits for its click, when it draws the attack-move
+  // reticle (drawAttackMoveCursor). Those hide the arrow so only one shows.
   ImGuiIO& io = ImGui::GetIO();
-  if (PadState::active ? !PadState::overlayOpen : !io.WantCaptureMouse) {
-    ImDrawList* fg = ImGui::GetForegroundDrawList();
-    ImVec2 m = io.MousePos;
-    if (PadState::active) {
-      // Controller: there is no cursor, so show where the stick is aiming.
+  if (PadState::active) {
+    if (!PadState::overlayOpen) {
+      ImDrawList* fg = ImGui::GetForegroundDrawList();
       const Player& local = prediction->getLocalPlayer();
       // Drawn at body height like the cursor is, so "reticle on the enemy"
       // means the same on both devices.
-      m = toZoomedScreen(local.aimX,
-                         local.aimY - ClientPrediction::AIM_HEIGHT);
+      ImVec2 m = toZoomedScreen(local.aimX,
+                                local.aimY - ClientPrediction::AIM_HEIGHT);
+      fg->AddCircle(m, 9.0f, IM_COL32(0, 0, 0, 200), 20, 3.5f);
+      fg->AddCircle(m, 9.0f, IM_COL32(255, 255, 255, 235), 20, 1.5f);
+      fg->AddCircleFilled(m, 2.0f, IM_COL32(255, 255, 255, 255));
     }
-    fg->AddCircle(m, 9.0f, IM_COL32(0, 0, 0, 200), 20, 3.5f);
-    fg->AddCircle(m, 9.0f, IM_COL32(255, 255, 255, 235), 20, 1.5f);
-    fg->AddCircleFilled(m, 2.0f, IM_COL32(255, 255, 255, 255));
+  } else if (!io.WantCaptureMouse) {
+    if (prediction->attackMoveArmed()) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+    } else if (prediction->hoveredFoe() != 0 ||
+               prediction->hoveredMirror() != 0) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+      drawSwordCursor(ImGui::GetForegroundDrawList(), io.MousePos);
+    }
   }
+}
+
+// A sword pointing up and left, its tip on the hotspot: inked outline, steel
+// blade, red grip so it reads as "attack" over any ground.
+void ArenaView::drawSwordCursor(ImDrawList* dl, ImVec2 tip) {
+  const ImVec2 dir(0.7071f, 0.7071f);    // from the tip toward the pommel
+  const ImVec2 side(-0.7071f, 0.7071f);  // across the blade
+  auto at = [&](float along, float across) {
+    return ImVec2(tip.x + dir.x * along + side.x * across,
+                  tip.y + dir.y * along + side.y * across);
+  };
+  const ImU32 ink = IM_COL32(10, 8, 14, 235);
+  const ImU32 steel = IM_COL32(235, 238, 245, 255);
+  const ImU32 red = IM_COL32(230, 70, 60, 255);
+  ImVec2 poly[5] = {at(0, 0), at(4, 2.6f), at(17, 2.6f), at(17, -2.6f),
+                    at(4, -2.6f)};
+  dl->AddConvexPolyFilled(poly, 5, steel);
+  dl->AddPolyline(poly, 5, ink, ImDrawFlags_Closed, 2.0f);
+  // Crossguard, grip, pommel.
+  dl->AddLine(at(17.5f, -7.0f), at(17.5f, 7.0f), ink, 5.5f);
+  dl->AddLine(at(17.5f, -6.0f), at(17.5f, 6.0f), red, 3.0f);
+  dl->AddLine(at(18.5f, 0), at(25.0f, 0), ink, 5.0f);
+  dl->AddLine(at(19.0f, 0), at(24.5f, 0), red, 2.5f);
+  dl->AddCircleFilled(at(26.5f, 0), 3.2f, ink);
+  dl->AddCircleFilled(at(26.5f, 0), 2.0f, steel);
 }
 
 // Controller, playing a hero with an ability that picks an ally: choose the
@@ -248,6 +295,11 @@ void ArenaView::handleHotkeys() {
     suitScreenOpen = false;
   } else if (ImGui::IsKeyPressed(ImGuiKey_B, false) || padSuitToggle) {
     suitScreenOpen = !suitScreenOpen;
+  }
+  // G: "I need help". The server stamps who and where and tells the crew.
+  if (ImGui::IsKeyPressed(ImGuiKey_G, false) && arena->hasMatch() &&
+      arena->phase() != MatchPhase::Lobby) {
+    prediction->sendToServer(serialize(HelpPingPacket()));
   }
   // U: spend the crew's banked scrap on the ship's next tier (intermission).
   if (ImGui::IsKeyPressed(ImGuiKey_U, false) && canUpgradeShip()) {
@@ -359,6 +411,7 @@ void ArenaView::handleHotkeys() {
         {ImGuiKey_0, EffectLabAction::Corrupt},
         {ImGuiKey_Minus, EffectLabAction::AfflictAllies},
         {ImGuiKey_Equal, EffectLabAction::Purify},
+        {ImGuiKey_Backspace, EffectLabAction::WoundAllies},
         {ImGuiKey_F12, EffectLabAction::SpawnAllies},
     };
     for (const auto& [key, action] : LAB_KEYS) {
@@ -381,12 +434,14 @@ void ArenaView::drawEffectLabPanel() {
       "8  share it with allies",
       "9  enrage an enemy   0  corrupt it",
       "-  afflict allies    =  purify them",
+      "Backspace  wound allies to 30%",
   };
   ImDrawList* dl = ImGui::GetForegroundDrawList();
-  float x = 14.0f, y = 120.0f;
-  dl->AddRectFilled(ImVec2(x - 6, y - 6), ImVec2(x + 236, y + 8 * 15 + 4),
+  // Below the crew frames down the left (drawCrewFrames).
+  float x = 14.0f, y = 372.0f;
+  dl->AddRectFilled(ImVec2(x - 6, y - 6), ImVec2(x + 236, y + 9 * 15 + 4),
                     IM_COL32(10, 12, 20, 190), 4.0f);
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 9; i++) {
     text(dl, ImVec2(x, y + i * 15.0f),
          i == 0 ? IM_COL32(255, 220, 120, 255) : IM_COL32(220, 225, 235, 255),
          12.0f, LINES[i], false);
@@ -396,6 +451,117 @@ void ArenaView::drawEffectLabPanel() {
 // ---------------------------------------------------------------------------
 // Ability bar + own health
 // ---------------------------------------------------------------------------
+
+void ArenaView::drawTargetPlate() {
+  const ClientPrediction::Selection& sel = prediction->selected();
+  if (sel.id != plateTargetId || sel.isEnemy != plateTargetIsEnemy) {
+    plateTargetId = sel.id;
+    plateTargetIsEnemy = sel.isEnemy;
+    plateEffectMs.clear();
+  }
+  if (sel.id == 0) return;
+
+  // What to show: a name, a line under it, health and shield.
+  char name[64];
+  const char* detail = "";
+  float health = 0.0f, maxHealth = 1.0f, shield = 0.0f;
+  ImU32 accent = IM_COL32(255, 80, 70, 255);  // enemies: the attack red
+  if (sel.isEnemy) {
+    auto it = arena->enemies().find(sel.id);
+    if (it == arena->enemies().end()) return;
+    const NetworkEnemyState& st = it->second.state;
+    auto kind = static_cast<Arena::EnemyKind>(st.type);
+    bool elite = (st.flags & EnemyFlags::Elite) != 0;
+    std::snprintf(name, sizeof(name), "%s%s", elite ? "Elite " : "",
+                  Arena::enemyDef(kind).name);
+    detail = Arena::genusName(Arena::enemyDef(kind).genus);
+    health = st.health;
+    maxHealth = std::max(1.0f, st.maxHealth);
+  } else {
+    auto it = arena->players().find(sel.id);
+    if (it == arena->players().end()) return;
+    const PlayerState& st = it->second.state;
+    const Arena::KitInfo* kit = Arena::kitInfo(st.characterId);
+    std::snprintf(name, sizeof(name), "%s", kit ? kit->name : "Crewmate");
+    detail = kit ? Arena::archetypeName(kit->archetype) : "";
+    health = st.health;
+    maxHealth = std::max(1.0f, st.maxHealth);
+    shield = st.shield;
+    accent = IM_COL32(110, 255, 160, 255);  // allies: the move green
+  }
+
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  const float w = 300.0f;
+  ImVec2 a(SCREEN_W * 0.5f - w * 0.5f, 78.0f);
+  const std::vector<EffectInstance>& fx =
+      effects ? effects->getEffects(sel.id, sel.isEnemy)
+              : std::vector<EffectInstance>{};
+  const float iconSize = 26.0f, iconGap = 4.0f;
+  const int perRow = static_cast<int>((w - 16.0f + iconGap) / (iconSize + iconGap));
+  int rows = fx.empty() ? 0 : (static_cast<int>(fx.size()) + perRow - 1) / perRow;
+  ImVec2 b(a.x + w, a.y + 50.0f + rows * (iconSize + iconGap));
+  dl->AddRectFilled(a, b, IM_COL32(12, 10, 18, 215), 6.0f);
+  dl->AddRect(a, b, withAlpha(accent, 0.8f), 6.0f, 0, 1.5f);
+
+  text(dl, ImVec2(a.x + 10.0f, a.y + 6.0f), IM_COL32(240, 240, 248, 255),
+       15.0f, name, false);
+  text(dl, ImVec2(b.x - 10.0f - ImGui::GetFont()->CalcTextSizeA(
+                                    11.0f, 1e4f, 0.0f, detail).x,
+                  a.y + 9.0f),
+       IM_COL32(170, 170, 185, 255), 11.0f, detail, false);
+
+  // Health, with any shield laid over its end.
+  ImVec2 barA(a.x + 10.0f, a.y + 27.0f), barB(b.x - 10.0f, a.y + 41.0f);
+  float frac = std::clamp(health / maxHealth, 0.0f, 1.0f);
+  dl->AddRectFilled(barA, barB, IM_COL32(40, 36, 48, 255), 3.0f);
+  dl->AddRectFilled(barA, ImVec2(barA.x + (barB.x - barA.x) * frac, barB.y),
+                    sel.isEnemy ? IM_COL32(210, 60, 55, 255)
+                                : IM_COL32(80, 200, 120, 255),
+                    3.0f);
+  if (shield > 0.0f) {
+    float s = std::clamp(shield / maxHealth, 0.0f, 1.0f - frac);
+    float x0 = barA.x + (barB.x - barA.x) * frac;
+    dl->AddRectFilled(ImVec2(x0, barA.y),
+                      ImVec2(x0 + (barB.x - barA.x) * s, barB.y),
+                      IM_COL32(150, 200, 255, 230), 3.0f);
+  }
+  char hp[32];
+  std::snprintf(hp, sizeof(hp), "%d / %d", static_cast<int>(std::ceil(health)),
+                static_cast<int>(maxHealth));
+  text(dl, ImVec2((barA.x + barB.x) * 0.5f, barA.y), IM_COL32(255, 255, 255, 255),
+       11.0f, hp);
+
+  // Effects: icon, stacks, and the clock (its full turn is the longest time
+  // left we have seen for it, so a refresh winds it back up).
+  for (size_t k = 0; k < fx.size(); k++) {
+    const EffectInstance& e = fx[k];
+    float& full = plateEffectMs[static_cast<uint8_t>(e.type)];
+    float base = EffectRegistry::get(e.type).baseDuration;
+    if (full <= 0.0f) full = std::max(base, e.remainingDuration);
+    if (e.remainingDuration > full) full = e.remainingDuration;
+    float left = full > 0.0f && e.remainingDuration > 0.0f
+                     ? e.remainingDuration / full
+                     : -1.0f;
+    int row = static_cast<int>(k) / perRow, col = static_cast<int>(k) % perRow;
+    ImVec2 c(a.x + 10.0f + iconSize * 0.5f + col * (iconSize + iconGap),
+             a.y + 50.0f + iconSize * 0.5f + row * (iconSize + iconGap));
+    effectFx.drawIcon(dl, c, iconSize, e.type, e.stacks, left);
+    ImVec2 m = ImGui::GetIO().MousePos;
+    if (std::abs(m.x - c.x) <= iconSize * 0.5f &&
+        std::abs(m.y - c.y) <= iconSize * 0.5f) {
+      ImGui::SetTooltip("%s x%d  %.1fs", EffectRegistry::get(e.type).name,
+                        e.stacks, e.remainingDuration / 1000.0f);
+    }
+  }
+  // Effects that ended let go of their clocks.
+  for (auto it = plateEffectMs.begin(); it != plateEffectMs.end();) {
+    bool still = false;
+    for (const EffectInstance& e : fx) {
+      still |= static_cast<uint8_t>(e.type) == it->first;
+    }
+    it = still ? std::next(it) : plateEffectMs.erase(it);
+  }
+}
 
 void ArenaView::drawAbilityBar() {
   auto it = arena->players().find(localId());
@@ -471,8 +637,15 @@ void ArenaView::drawAbilityBar() {
   ImVec2 mouse = ImGui::GetIO().MousePos;
   for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
     bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
+    // A hero's alternate forms (El Presidente holding a foe) show their own
+    // name and description.
+    const Arena::AbilityInfo* alternate =
+        isCore ? nullptr
+               : Arena::alternateAbility(state.characterId, slot,
+                                         state.resource);
     const Arena::AbilityInfo& ability =
-        isCore ? Arena::coreAbility(core) : kit->abilities[slot];
+        isCore ? Arena::coreAbility(core)
+               : (alternate ? *alternate : kit->abilities[slot]);
     bool available = !isCore || core != Genus::None;
 
     ImVec2 a(left + slot * (box + gap), top);
@@ -595,13 +768,15 @@ void ArenaView::drawAbilityBar() {
 
     // Key cap
     text(dl, ImVec2(a.x + box * 0.5f, b.y + 4.0f), IM_COL32(230, 230, 240, 255),
-         12.0f, slotKey(slot));
+         12.0f, slotKey(slot, prediction->modernControls(), state.characterId));
 
     if (mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y) {
       ImGui::BeginTooltip();
       ImGui::PushTextWrapPos(320.0f);
       ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s  [%s]",
-                         ability.name, slotKey(slot));
+                         ability.name,
+                         slotKey(slot, prediction->modernControls(),
+                                 state.characterId));
       ImGui::TextUnformatted(ability.description);
       if (ability.cooldownMs > 0.0f) {
         ImGui::TextDisabled("Cooldown %.1fs", ability.cooldownMs / 1000.0f);
@@ -654,7 +829,7 @@ void ArenaView::drawAbilityBar() {
       text(dl, ImVec2(a.x + 8.0f, a.y + 36.0f), IM_COL32(150, 150, 165, 255),
            11.0f,
            PadState::active ? "[BACK] suit   [Y] scores"
-                            : "[B] suit   [TAB] scores",
+                            : "[B] suit   [O] scores",
            false);
     }
   }
@@ -834,7 +1009,7 @@ void ArenaView::drawScoreboard(bool expanded) {
     return;
   }
 
-  // Expanded (hold TAB)
+  // Expanded (hold O)
   ImGui::SetNextWindowPos(ImVec2(SCREEN_W * 0.5f, SCREEN_H * 0.5f),
                           ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowBgAlpha(0.92f);
@@ -1095,6 +1270,15 @@ void ArenaView::drawMinimap() {
                                     : IM_COL32(110, 200, 255, 255));
     dl->AddCircleFilled(p, id == me ? 4.0f : 3.5f, colour);
     dl->AddCircle(p, id == me ? 4.0f : 3.5f, IM_COL32(0, 0, 0, 255), 12, 1.0f);
+  }
+  // Calls for help (G): rings on the map where the caller stood.
+  for (const ArenaClient::HelpPing& ping : arena->helpPings()) {
+    ImVec2 p = toMap(ping.x, ping.y, true);
+    float t = std::fmod(ping.ageMs / 900.0f, 1.0f);
+    float fade = 1.0f - ping.ageMs / ArenaClient::HELP_PING_LIFE_MS;
+    dl->AddCircle(p, 4.0f + 10.0f * t, IM_COL32(255, 150, 60,
+                  static_cast<int>(255 * fade * (1.0f - t))), 16, 2.0f);
+    dl->AddCircleFilled(p, 2.5f, IM_COL32(255, 170, 70, static_cast<int>(255 * fade)));
   }
 
   // Compass labels: which genus lives in which direction (the prototype

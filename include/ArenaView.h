@@ -202,7 +202,8 @@ class ArenaView {
                       const ActorAnim& anim, int direction, float elapsed,
                       ImVec2 feet, float scale, unsigned int tint, bool hold = true,
                       int forcedFrame = -1, float rotation = 0.0f,
-                      bool castShadow = false);
+                      bool castShadow = false, unsigned int light = 0,
+                      unsigned int outline = 0);
 
   // Fog of war (FogOfWar.h): shared crew sight. The model is rebuilt each
   // frame; drawFog lays it over the finished world.
@@ -275,6 +276,15 @@ class ArenaView {
   // World
   void renderWorld(ImDrawList* dl);
   void drawGround(ImDrawList* dl);
+  // Classic controls on the ground: where a click sent you (green: move,
+  // red: attack) and a ring under the enemy you are attacking.
+  void drawOrders(ImDrawList* dl);
+  // A cursor reticle while A waits for the click that aims an attack-move.
+  void drawAttackMoveCursor(ImDrawList* dl);
+  // The cursor over an enemy: a sword, tip on the hotspot.
+  static void drawSwordCursor(ImDrawList* dl, ImVec2 tip);
+  uint32_t lastClickSerial = 0;
+  float clickShownAt = -10.0f;
   void drawEntities(ImDrawList* dl);
   void drawAir(ImDrawList* dl);
   void drawOverhead(ImDrawList* dl);
@@ -339,6 +349,14 @@ class ArenaView {
   // HUD
   void renderHud();
   void drawAbilityBar();
+  // The selected target (#89 D1): name, health, and every effect on it
+  // with its stacks and a clock running down.
+  void drawTargetPlate();
+  // Longest time left seen for each effect on the plate's target: the
+  // clock's full turn (an effect can outlast its base duration).
+  uint32_t plateTargetId = 0;
+  bool plateTargetIsEnemy = true;
+  std::unordered_map<uint8_t, float> plateEffectMs;
   void drawStatusBar();
   void drawScoreboard(bool expanded);
   void drawBanners();
@@ -359,6 +377,27 @@ class ArenaView {
   void drawPrompts();
   void drawCameraHud();
   void handleHotkeys();
+  // ---- The crew (ArenaCrewHud.cpp, issues #103-#105) ---------------------
+  // A frame per crewmate down the left: portrait, name, archetype colour,
+  // health, effects; red flash on a big hit. Clicking one publishes
+  // AllyFrameClickedEvent.
+  void drawCrewFrames();
+  // An arrow at the screen edge toward each off-screen crewmate who is low,
+  // down or calling for help, with their health and effects.
+  void drawCrewEdgeCues();
+  // World layer: Isaac's Blessing (a gold column on the blessed ally, a
+  // sparkle on each echoed heal), Lifeline's bond (pulses along it), and
+  // help calls where they were made.
+  void drawCrewWorld(ImDrawList* dl);
+  // Overhead layer: rolling damage / heal counters by each hero, and
+  // Lifeline's channel bar on the bond.
+  void drawCrewOverhead(ImDrawList* dl);
+  // Where the crew frames were drawn this frame (top-left, bottom-right) so
+  // other HUD pieces can stay clear; empty when none were drawn.
+  float crewFramesBottom = 0.0f;
+  // The frame last clicked, and when (a brief outline confirms the click).
+  uint32_t frameClickedId = 0;
+  float frameClickedAt = -100.0f;
 
   // Helpers
   // World layers are laid out at 1x and then magnified as a whole

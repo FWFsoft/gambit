@@ -243,6 +243,9 @@ void Window::pollEvents() {
     bool imguiWantsKeyboard = io.WantCaptureKeyboard;
 
     if (event.type == SDL_QUIT) {
+      // Window closed (its X, Alt+F4) or Quit pressed: say so, so a window
+      // that vanishes can be told apart from a crash.
+      Logger::info("Quit: SDL_QUIT (window closed)");
       open = false;
     } else if (event.type == SDL_KEYDOWN && !event.key.repeat) {
       // Ignore key repeat events (held keys) — InputSystem tracks key state

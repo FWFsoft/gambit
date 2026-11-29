@@ -40,6 +40,7 @@ class SfxSystem {
   std::array<SoundBank, static_cast<size_t>(AbilitySounds::Shape::Count)>
       shapes;
   std::array<SoundBank, 256> tints;  // by VfxTheme
+  SoundBank helpPing;  // a crewmate called for help (HelpPingPacket)
   AbilitySounds::CastGrouper grouper;
   float timeMs = 0.0f;
   // The player's master x sound effects setting (AudioSettingsChangedEvent).
@@ -52,6 +53,7 @@ class SfxSystem {
   void onPacket(const NetworkPacketReceivedEvent& e);
   void onGameEvent(const GameEventPacket& event);
   void onMatchState(const MatchStatePacket& match);
+  void onHelpPing(const HelpPingPacket& ping);
 
   // The crash intro's soundtrack (assets/cutscene/intro.ogg): one track on
   // a reserved channel, started with MatchPhase::Intro, cut if skipped.
