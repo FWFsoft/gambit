@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CrewPilot.h"
+
 #include <cstdlib>
 #include <memory>
 #include <random>
@@ -25,7 +27,8 @@ class MatchDirector;
 
 class ServerGameState {
  public:
-  ServerGameState(NetworkServer* server, const WorldConfig& world);
+  ServerGameState(NetworkServer* server, const WorldConfig& world,
+                  bool managedCrew = true);
   ~ServerGameState();
 
   EnemySystem* getEnemySystem() { return enemySystem.get(); }
@@ -83,6 +86,9 @@ class ServerGameState {
   void onNetworkPacketReceived(const NetworkPacketReceivedEvent& e);
   void onUpdate(const UpdateEvent& e);
 
+  std::unordered_map<uint32_t, CrewPilot> cpuPilots;
+  std::mt19937 cpuRng{std::random_device{}()};
+  void applyClientInput(Player& player, const ClientInputPacket& input);
   void processClientInput(uint32_t clientId, const uint8_t* data, size_t size);
   void processUseItem(uint32_t clientId, const uint8_t* data, size_t size);
   void processEquipItem(uint32_t clientId, const uint8_t* data, size_t size);

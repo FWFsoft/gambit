@@ -509,6 +509,14 @@ const KitInfo* kitInfo(uint32_t characterId) {
 
 bool isPlayable(uint32_t characterId) { return kitInfo(characterId) != nullptr; }
 
+std::vector<uint32_t> charactersForRole(Archetype role) {
+  std::vector<uint32_t> characters;
+  for (const KitInfo& kit : KITS) {
+    if (kit.archetype == role) characters.push_back(kit.characterId);
+  }
+  return characters;
+}
+
 float attackRange(uint32_t characterId, uint8_t resource) {
   // A little inside what each LMB actually reaches (CharacterKits.cpp), so a
   // swing started at the edge of range still lands.

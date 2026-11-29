@@ -485,6 +485,12 @@ struct GameEventPacket {
 
 constexpr int MATCH_MAX_PLAYERS = 8;
 
+// CPU actors use IDs above client and training ally IDs.
+constexpr uint32_t FIRST_CPU_PLAYER_ID = 0x40000000u;
+inline bool isCpuPlayer(uint32_t playerId) {
+  return playerId >= FIRST_CPU_PLAYER_ID;
+}
+
 struct MatchPlayerState {
   uint32_t playerId = 0;
   uint8_t characterId = 0;

@@ -10,6 +10,7 @@
 #include <string>
 
 #include "CharacterRegistry.h"
+#include "ArenaClient.h"
 #include "ArenaData.h"
 #include "ArenaView.h"
 #include "CharacterSelectionState.h"
@@ -360,6 +361,52 @@ void UISystem::renderTitleScreen() {
   }
 }
 
+namespace {
+constexpr int CHARACTER_COLUMNS = 6;
+struct CharacterRow {
+  const char* label;
+  std::vector<const CharacterDefinition*> characters;
+};
+
+const std::vector<CharacterRow>& characterRows() {
+  static const auto rows = [] {
+    std::vector<CharacterRow> result;
+    const auto& roster = CharacterRegistry::instance().getAllCharacters();
+    for (auto role : Arena::CREW_ROLES) {
+      CharacterRow row{Arena::archetypeName(role), {}};
+      for (const auto& character : roster) {
+        const auto* kit = Arena::kitInfo(character.id);
+        if (kit && kit->archetype == role) row.characters.push_back(&character);
+      }
+      result.push_back(std::move(row));
+    }
+    CharacterRow locked{"Kits in development", {}};
+    for (const auto& character : roster) {
+      if (Arena::isPlayable(character.id)) continue;
+      if (locked.characters.size() == CHARACTER_COLUMNS) {
+        result.push_back(std::move(locked));
+        locked = {nullptr, {}};
+      }
+      locked.characters.push_back(&character);
+    }
+    if (!locked.characters.empty()) result.push_back(std::move(locked));
+    return result;
+  }();
+  return rows;
+}
+
+bool roleTaken(const ArenaClient* arena, uint32_t localId,
+               Arena::Archetype role) {
+  if (!arena || !arena->hasMatch()) return false;
+  for (const auto& player : arena->match().players) {
+    if (player.playerId == localId || isCpuPlayer(player.playerId)) continue;
+    const auto* kit = Arena::kitInfo(player.characterId);
+    if (kit && kit->archetype == role) return true;
+  }
+  return false;
+}
+}  // namespace
+
 void UISystem::renderCharacterSelect() {
   // Update animation time
   selectionAnimationTime = currentTime;
@@ -387,35 +434,50 @@ void UISystem::renderCharacterSelect() {
 
   // TOP-LEFT: Character grid
   const CharacterRegistry& registry = CharacterRegistry::instance();
-  const auto& characters = registry.getAllCharacters();
+  const auto& rows = characterRows();
+  const auto* arena = arenaView ? arenaView->arenaClient() : nullptr;
+  const uint32_t localId = clientPrediction->getLocalPlayerId();
+  const auto* selectedKit = Arena::kitInfo(selectedCharacterId);
+  const float previewWidth = std::min(440.0f, windowSize.x * 0.38f);
+  const float gridWidth = std::min(760.0f, windowSize.x - previewWidth - 85.0f);
+  const float gridHeight = std::max(100.0f, windowSize.y - 185.0f);
+  const auto& style = ImGui::GetStyle();
+  const float portraitSize = std::max(30.0f, std::min({
+      112.0f,
+      (gridWidth - 2 * style.WindowPadding.x -
+       (CHARACTER_COLUMNS - 1) * style.ItemSpacing.x) / CHARACTER_COLUMNS,
+      (gridHeight - 2 * style.WindowPadding.y -
+       5 * (ImGui::GetTextLineHeightWithSpacing() + style.ItemSpacing.y) -
+       rows.size() * style.ItemSpacing.y) / static_cast<float>(rows.size())}));
 
-  // Grid layout: 5 columns x 4 rows for 20 characters
-  const int columns = 5;
-  const int rows = 4;
-  const float portraitSize = 120.0f;
-  const float padding = 20.0f;
-  const float gridWidth = columns * (portraitSize + padding);
-  const float gridHeight = rows * (portraitSize + padding);
-
-  ImGui::SetNextWindowPos(ImVec2(50, 100), ImGuiCond_Always,
-                          ImVec2(0.0f, 0.0f));
-  ImGui::SetNextWindowSize(ImVec2(gridWidth + 40, gridHeight + 40),
-                           ImGuiCond_Always);
+  ImGui::SetNextWindowPos(ImVec2(30, 96), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(gridWidth, gridHeight), ImGuiCond_Always);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 
   ImGui::Begin("Character Grid", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                   ImGuiWindowFlags_NoMove |
                    ImGuiWindowFlags_NoBringToFrontOnFocus);
 
   hoveredCharacterId = 0;
 
-  for (int row = 0; row < rows; row++) {
-    for (int col = 0; col < columns; col++) {
-      int index = row * columns + col;
-      if (index >= static_cast<int>(characters.size())) break;
-
-      const CharacterDefinition& character = characters[index];
+  int index = 0;
+  for (size_t rowIndex = 0; rowIndex < rows.size(); ++rowIndex) {
+    const auto& row = rows[rowIndex];
+    const bool hasRole = rowIndex < std::size(Arena::CREW_ROLES);
+    const auto role = hasRole ? Arena::CREW_ROLES[rowIndex]
+                              : Arena::Archetype::Defender;
+    const bool taken = hasRole && roleTaken(arena, localId, role);
+    if (hasRole) {
+      const char* occupant = taken ? "Taken"
+          : selectedKit && selectedKit->archetype == role ? "Your pick" : "CPU";
+      ImGui::Text("%s  |  %s", row.label, occupant);
+    } else if (row.label) {
+      ImGui::TextUnformatted(row.label);
+    }
+    for (size_t col = 0; col < row.characters.size(); ++col, ++index) {
+      const CharacterDefinition& character = *row.characters[col];
+      const bool playable = hasRole && !taken;
 
       if (col > 0) {
         ImGui::SameLine();
@@ -457,11 +519,10 @@ void UISystem::renderCharacterSelect() {
                            bottomRight);
 
         // Characters without a kit yet are concept-only: dim them.
-        bool playable = Arena::isPlayable(character.id);
         if (!playable) {
           drawList->AddRectFilled(topLeft, bottomRight, IM_COL32(8, 8, 14, 175));
           drawList->AddText(ImVec2(topLeft.x + 6.0f, bottomRight.y - 18.0f),
-                            IM_COL32(200, 200, 215, 255), "concept");
+                            IM_COL32(200, 200, 215, 255), character.name.c_str());
         } else {
           drawList->AddRect(topLeft, bottomRight, IM_COL32(120, 255, 170, 200),
                             0.0f, 0, 2.0f);
@@ -482,9 +543,9 @@ void UISystem::renderCharacterSelect() {
                             0.0f, 0, 3.0f);
         }
 
-        if (clicked) {
+        if (clicked && playable) {
           selectedCharacterId = character.id;
-          keyboardFocusedIndex = index;  // Sync keyboard focus with click
+          keyboardFocusedIndex = index;
           Logger::info("Selected character: " + character.name);
         }
 
@@ -503,8 +564,9 @@ void UISystem::renderCharacterSelect() {
 
         ImGui::PopStyleColor();
 
-        if (clicked) {
+        if (clicked && playable) {
           selectedCharacterId = character.id;
+          keyboardFocusedIndex = index;
           Logger::info("Selected character: " + character.name);
         }
 
@@ -517,7 +579,8 @@ void UISystem::renderCharacterSelect() {
       if (ImGui::IsItemHovered()) {
         ImGui::BeginTooltip();
         ImGui::Text("%s", character.name.c_str());
-        // Future: Add stats preview here
+        if (taken) ImGui::TextUnformatted("Archetype taken");
+        else if (!playable) ImGui::TextUnformatted("Kit in development");
         ImGui::EndTooltip();
       }
 
@@ -531,7 +594,7 @@ void UISystem::renderCharacterSelect() {
   // RIGHT: character sheet (art + kit)
   ImGui::SetNextWindowPos(ImVec2(windowSize.x - 30, 96), ImGuiCond_Always,
                           ImVec2(1.0f, 0.0f));
-  ImGui::SetNextWindowSize(ImVec2(440, 548), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(previewWidth, gridHeight), ImGuiCond_Always);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 
   ImGui::Begin("Character Preview", nullptr,
@@ -548,7 +611,8 @@ void UISystem::renderCharacterSelect() {
 
     // Art on the left, identity on the right
     Texture* art = TextureManager::instance().get(shown->getCharacterPreviewPath());
-    const float artW = 150.0f, artH = artW * 1.5f;
+    const float artW = std::min(150.0f, previewWidth * 0.34f);
+    const float artH = artW * 1.5f;
     ImVec2 artPos = ImGui::GetCursorPos();
     if (art && art->isLoaded()) {
       ImGui::Image((ImTextureID)(intptr_t)art->getID(), ImVec2(artW, artH));
@@ -566,14 +630,14 @@ void UISystem::renderCharacterSelect() {
                          Arena::archetypeName(kit->archetype));
       ImGui::Text("Health %.0f   Speed %.0f", kit->maxHealth, kit->moveSpeed);
       ImGui::Spacing();
-      ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 250.0f);
+      ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
       ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "Passive: %s",
                          kit->passiveName);
       ImGui::TextUnformatted(kit->passiveDescription);
       ImGui::PopTextWrapPos();
     } else {
       ImGui::TextDisabled("Concept only");
-      ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 250.0f);
+      ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
       ImGui::TextWrapped(
           "This character is designed but does not have a playable kit in "
           "the prototype yet.");
@@ -589,14 +653,14 @@ void UISystem::renderCharacterSelect() {
         const Arena::AbilityInfo& ability = kit->abilities[slot];
         ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s", keys[slot]);
         ImGui::SameLine(96.0f);
-        ImGui::PushTextWrapPos(425.0f);
+        ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
         ImGui::TextUnformatted(ability.name);
         ImGui::PopTextWrapPos();
         if (ability.cooldownMs >= 1000.0f) {
           ImGui::SameLine();
           ImGui::TextDisabled("(%.0fs)", ability.cooldownMs / 1000.0f);
         }
-        ImGui::PushTextWrapPos(425.0f);
+        ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
         ImGui::TextColored(ImVec4(0.78f, 0.8f, 0.86f, 1.0f), "%s",
                            ability.description);
         ImGui::PopTextWrapPos();
@@ -624,12 +688,12 @@ void UISystem::renderCharacterSelect() {
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
 
-  if (selectedCharacterId != 0 && !Arena::isPlayable(selectedCharacterId)) {
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.3f, 0.3f, 0.3f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.6f, 0.6f, 0.6f, 1.0f));
-    ImGui::Button("Not playable yet", ImVec2(300, 50));
-    ImGui::PopStyleColor(2);
-  } else if (selectedCharacterId != 0) {
+  selectedKit = Arena::kitInfo(selectedCharacterId);
+  if (selectedKit && roleTaken(arena, localId, selectedKit->archetype)) {
+    ImGui::BeginDisabled();
+    ImGui::Button("Archetype taken", ImVec2(300, 50));
+    ImGui::EndDisabled();
+  } else if (selectedKit) {
     if (ImGui::Button("Confirm Selection", ImVec2(300, 50))) {
       // Save selection to state
       CharacterSelectionState::instance().setSelectedCharacter(
@@ -639,10 +703,9 @@ void UISystem::renderCharacterSelect() {
       GameStateManager::instance().transitionTo(GameState::Playing);
     }
   } else {
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.3f, 0.3f, 0.3f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.0f));
+    ImGui::BeginDisabled();
     ImGui::Button("Select a Character", ImVec2(300, 50));
-    ImGui::PopStyleColor(2);
+    ImGui::EndDisabled();
   }
 
   ImGui::End();
@@ -1590,96 +1653,57 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
     return;  // this key press is what brought us here
   }
 
-  const CharacterRegistry& registry = CharacterRegistry::instance();
-  const auto& characters = registry.getAllCharacters();
-  int totalCharacters = static_cast<int>(characters.size());
-
-  if (totalCharacters == 0) {
-    return;
+  const auto& rows = characterRows();
+  int rowIndex = 0;
+  int rowStart = 0;
+  keyboardFocusedIndex = std::max(0, keyboardFocusedIndex);
+  while (rowIndex + 1 < static_cast<int>(rows.size()) &&
+         keyboardFocusedIndex >= rowStart +
+             static_cast<int>(rows[rowIndex].characters.size())) {
+    rowStart += rows[rowIndex++].characters.size();
   }
+  const int rowSize = static_cast<int>(rows[rowIndex].characters.size());
+  const int col = keyboardFocusedIndex - rowStart;
+  const auto* arena = arenaView ? arenaView->arenaClient() : nullptr;
 
-  const int columns = 5;
-
-  // Initialize focus to the first playable character if not set
-  if (keyboardFocusedIndex == -1) {
-    keyboardFocusedIndex = 0;
-    for (int i = 0; i < totalCharacters; i++) {
-      if (Arena::isPlayable(characters[i].id)) {
-        keyboardFocusedIndex = i;
-        break;
-      }
-    }
-  }
-
-  // Handle arrow key navigation
   switch (e.key) {
     case SDLK_LEFT:
-      if (keyboardFocusedIndex > 0) {
-        keyboardFocusedIndex--;
-      }
+      if (keyboardFocusedIndex > 0) --keyboardFocusedIndex;
       break;
-
     case SDLK_RIGHT:
-      if (keyboardFocusedIndex < totalCharacters - 1) {
-        keyboardFocusedIndex++;
+      if (col + 1 < rowSize || rowIndex + 1 < static_cast<int>(rows.size())) {
+        ++keyboardFocusedIndex;
       }
       break;
-
     case SDLK_UP:
-      if (keyboardFocusedIndex >= columns) {
-        keyboardFocusedIndex -= columns;
+      if (rowIndex > 0) {
+        const int size = static_cast<int>(rows[rowIndex - 1].characters.size());
+        keyboardFocusedIndex = rowStart - size + std::min(col, size - 1);
       }
       break;
-
     case SDLK_DOWN:
-      if (keyboardFocusedIndex + columns < totalCharacters) {
-        keyboardFocusedIndex += columns;
+      if (rowIndex + 1 < static_cast<int>(rows.size())) {
+        const int size = static_cast<int>(rows[rowIndex + 1].characters.size());
+        keyboardFocusedIndex = rowStart + rowSize + std::min(col, size - 1);
       }
       break;
-
     case SDLK_SPACE:
-      // Space: Select the focused character
-      if (keyboardFocusedIndex >= 0 && keyboardFocusedIndex < totalCharacters) {
-        const CharacterDefinition& character = characters[keyboardFocusedIndex];
-        selectedCharacterId = character.id;
-        Logger::info("Selected character via keyboard: " + character.name);
-      }
-      break;
-
-    case SDLK_RETURN:
-      // Enter: Confirm selection (or select and confirm if nothing selected)
-      if (keyboardFocusedIndex >= 0 && keyboardFocusedIndex < totalCharacters) {
-        // If nothing selected yet, select the focused character first
-        if (selectedCharacterId == 0) {
-          const CharacterDefinition& character =
-              characters[keyboardFocusedIndex];
-          selectedCharacterId = character.id;
-          Logger::info("Selected character via keyboard: " + character.name);
-        }
-
-        if (!Arena::isPlayable(selectedCharacterId)) {
-          Logger::info("Character has no playable kit yet");
-          break;
-        }
-
-        // Now confirm the selection and enter game
-        CharacterSelectionState::instance().setSelectedCharacter(
-            selectedCharacterId);
+    case SDLK_RETURN: {
+      const uint32_t id = e.key == SDLK_RETURN && selectedCharacterId != 0
+                              ? selectedCharacterId
+                              : rows[rowIndex].characters[col]->id;
+      const auto* kit = Arena::kitInfo(id);
+      if (!kit || roleTaken(arena, clientPrediction->getLocalPlayerId(),
+                            kit->archetype)) break;
+      selectedCharacterId = id;
+      if (e.key == SDLK_RETURN) {
+        CharacterSelectionState::instance().setSelectedCharacter(id);
         GameStateManager::instance().transitionTo(GameState::Playing);
-        Logger::info("Confirmed character selection, entering game");
       }
       break;
-
+    }
     default:
       break;
-  }
-
-  // Ensure focused index is valid
-  if (keyboardFocusedIndex < 0) {
-    keyboardFocusedIndex = 0;
-  }
-  if (keyboardFocusedIndex >= totalCharacters) {
-    keyboardFocusedIndex = totalCharacters - 1;
   }
 }
 
