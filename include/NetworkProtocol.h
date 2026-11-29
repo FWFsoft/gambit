@@ -90,6 +90,11 @@ namespace EnemyFlags2 {
 // With Grappled: locked in a tie-up on the ground in front of the holder
 // (El Presidente's Lucha Libre), not lifted.
 constexpr uint8_t TiedUp = 0x01;
+// A Channeler (issue #110): channelling its rally (the windup byte is the
+// cast's progress), just interrupted, or the rally just went off.
+constexpr uint8_t Channeling = 0x02;
+constexpr uint8_t Interrupted = 0x04;
+constexpr uint8_t Rallying = 0x08;
 }  // namespace EnemyFlags2
 
 struct ClientInputPacket {
@@ -611,7 +616,8 @@ enum class DebugCommandKind : uint8_t {
   EffectLab = 7,   // arg = EffectLabAction
   RoofTurrets = 8,  // stand up both roof turrets and knock 60% off the hull
   SpawnJuggernaut = 9,  // a Juggernaut where the player is aiming
-  SpawnBehemoth = 10    // a Behemoth where the player is aiming
+  SpawnBehemoth = 10,   // a Behemoth where the player is aiming
+  SpawnChanneler = 11   // a Channeler and its pack where the player aims
 };
 
 // Effect lab: drive each effect verb by hand to judge how it looks.

@@ -90,7 +90,10 @@ enum class EnemyKind : uint8_t {
   // The Defender's question (issue #109): marches on the ship, stops for
   // whoever stands in its way, winded (Braced) when held long enough.
   VenoxaridBehemoth = 17,
-  Count = 18
+  // The Playmaker's question (issue #110): plants behind its pack and
+  // channels a rally that heals and enrages it, unless it is interrupted.
+  VenoxaridChanneler = 18,
+  Count = 19
 };
 
 struct EnemyKindDef {
@@ -704,6 +707,30 @@ constexpr float BEHEMOTH_SHIP_DAMAGE = 3.0f;
 // a Defender, or anyone with Guard, Fortified or Berserk. A flattened hero
 // does not hold it.
 constexpr float BEHEMOTH_FLATTEN_MS = 1200.0f;
+// Channeler (issue #110): once its pack (enemies within PACK_RADIUS) is in
+// a fight, it walks to a spot PLANT_BEHIND px behind the pack (at most
+// PLANT_MAX_MS) and channels for CHANNEL_MS. Any control or displacement
+// (stun, knockback, knock-up, grab, confusion, or an enemy knocked into
+// it) interrupts it; it tries again after RETRY_MS. A finished rally heals
+// the pack to full and gives it Berserk, Empowered x RALLY_EMPOWER and
+// Haste x RALLY_HASTE for RALLY_MS, then waits COOLDOWN_MS. Two Channelers
+// never start within STAGGER_MS of each other, so a crew can rotate
+// interrupts.
+constexpr float CHANNELER_PACK_RADIUS = 380.0f;
+constexpr float CHANNELER_ENGAGE_RANGE = 520.0f;  // a hero this near the pack
+constexpr float CHANNELER_PLANT_BEHIND = 110.0f;
+constexpr float CHANNELER_PLANT_MAX_MS = 2500.0f;
+constexpr float CHANNELER_CHANNEL_MS = 3000.0f;
+constexpr float CHANNELER_RETRY_MS = 3500.0f;
+constexpr float CHANNELER_COOLDOWN_MS = 9000.0f;
+constexpr float CHANNELER_FIRST_CAST_MS = 1500.0f;  // after it first engages
+constexpr float CHANNELER_STAGGER_MS = 2500.0f;
+constexpr float CHANNELER_RALLY_MS = 8000.0f;
+constexpr int CHANNELER_RALLY_EMPOWER = 5;  // the most it stacks: +75%
+constexpr int CHANNELER_RALLY_HASTE = 1;
+constexpr float CHANNELER_INTERRUPTED_MS = 900.0f;  // the stagger it shows
+// A shove shorter than this is a hit's nudge, not displacement.
+constexpr float CHANNELER_NUDGE_PX = 30.0f;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 

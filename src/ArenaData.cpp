@@ -92,6 +92,10 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
     // it; a two-fist smash on whoever blocks it (Tuning::BEHEMOTH_*).
     {"Venoxarid Behemoth", Genus::Venoxarid, EnemyTier::Brute, 6000, 55, 44,
      70, 70, 1300, 2600, 200, 1.0f},
+    // The Channeler: a hero-sized priest. A weak bolt between rallies
+    // (Tuning::CHANNELER_*); the rally is what it is for.
+    {"Venoxarid Channeler", Genus::Venoxarid, EnemyTier::Caster, 480, 120, 16,
+     8, 300, 700, 2600, 80, 1.0f},
 };
 
 const EnemyKindDef& enemyDef(EnemyKind kind) {
@@ -144,6 +148,8 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
       return "VenoxaridJuggernaut";
     case EnemyKind::VenoxaridBehemoth:
       return "VenoxaridBehemoth";
+    case EnemyKind::VenoxaridChanneler:
+      return "VenoxaridChanneler";
     default:
       return enemyDef(kind).name;
   }
