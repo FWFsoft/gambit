@@ -647,6 +647,23 @@ add_executable(test_channeler
 target_include_directories(test_channeler PRIVATE include tests)
 target_link_libraries(test_channeler PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_threat
+    tests/test_threat.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_threat PRIVATE include tests)
+target_link_libraries(test_threat PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_camping
     tests/test_camping.cpp
     src/Logger.cpp
@@ -921,6 +938,7 @@ add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME Infusions COMMAND test_infusions)
 add_test(NAME RoofTurrets COMMAND test_roof_turrets)
 add_test(NAME Channeler COMMAND test_channeler)
+add_test(NAME Threat COMMAND test_threat)
 add_test(NAME Camping COMMAND test_camping)
 
 add_executable(test_match_readiness tests/test_match_readiness.cpp)

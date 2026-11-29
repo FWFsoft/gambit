@@ -210,36 +210,69 @@ EnemySystem::Target EnemySystem::pickTarget(
   // is hit.
   if (enemy.passive && enemy.lastHitBy == 0) return target;
 
-  // Nearest living, visible player. Marked players pull aggro from afar.
+  // The top of its threat table among the heroes in reach (issue #106).
+  // Nearer heroes get a little extra, so with no threat it takes the
+  // nearest; it switches only to a clearly bigger threat; a taunt wins.
+  namespace T = Arena::Tuning;
   float aggro = enemy.campGuard ? CAMP_AGGRO_RANGE : enemy.detectionRange;
   if (enemy.type == EnemyKind::Boss) aggro = 4000.0f;
   // Anything that has been hit knows where the fight is.
   if (enemy.lastHitBy != 0) aggro = std::max(aggro, 900.0f);
 
   const Player* bestPlayer = nullptr;
-  float bestDist = aggro;
+  float bestScore = -1.0f;
+  float bestThreat = 0.0f;
+  const Player* current = nullptr;
+  float currentScore = 0.0f;
+  float nearestDist = 1e9f;  // for ship raiders: is anyone in the way?
+  const Player* taunter = nullptr;
   for (const auto& [id, player] : players) {
     if (player.isDead()) continue;
     if (combat && !combat->isTargetable(player)) continue;
     float d = distance(enemy.x, enemy.y, player.x, player.y);
+    float threat = enemy.threatOf(id);
+    bool inReach = d <= aggro || (threat > 0.0f && d <= T::THREAT_REACH);
+    if (!inReach) continue;
+    if (enemy.tauntMs > 0.0f && id == enemy.tauntedBy) taunter = &player;
+    nearestDist = std::min(nearestDist, d);
+    float score = threat;
     if (combat && combat->effects().getPlayerEffects(id).hasEffect(
                       EffectType::Marked)) {
-      d *= 0.4f;  // marked targets look much closer
+      score = score * T::THREAT_MARKED_MULT + T::THREAT_MARKED_FLAT;
     }
-    if (d < bestDist) {
-      bestDist = d;
+    score += T::THREAT_PROXIMITY * std::max(0.0f, 1.0f - d / aggro);
+    if (id == enemy.targetPlayerId) {
+      current = &player;
+      currentScore = score;
+    }
+    if (score > bestScore) {
+      bestScore = score;
       bestPlayer = &player;
+      bestThreat = threat;
     }
+  }
+  if (current && bestPlayer != current &&
+      bestScore < currentScore * T::THREAT_SWITCH) {
+    bestPlayer = current;
+    bestThreat = enemy.threatOf(current->id);
+  }
+  if (taunter) {
+    bestPlayer = taunter;
+    bestThreat = enemy.threatOf(taunter->id);
   }
 
   if (enemy.targetShip && shipAttackable) {
-    // Ship raiders only peel off for players standing in their way.
+    // Ship raiders keep to the ship until someone makes them angry enough
+    // (threat or a taunt: that pulls them off the hull too) or stands right
+    // in their way before they reach it.
     float hullX, hullY;
     shipPoint(enemy.x, enemy.y, hullX, hullY);
     bool hull = hullX != shipX || hullY != shipY;
     float shipDist = distance(enemy.x, enemy.y, hullX, hullY);
-    if (bestPlayer == nullptr || bestDist > 170.0f ||
-        shipDist < (hull ? 60.0f : 140.0f)) {
+    bool provoked = taunter != nullptr || bestThreat >= T::THREAT_RAIDER_PEEL;
+    bool inTheWay = nearestDist <= 170.0f;
+    if (bestPlayer == nullptr || !(provoked || inTheWay) ||
+        (!provoked && shipDist < (hull ? 60.0f : 140.0f))) {
       target.valid = true;
       target.isShip = true;
       target.x = hullX;
@@ -312,6 +345,21 @@ void EnemySystem::updateEnemy(Enemy& enemy,
         enemy.holdMs += deltaTime;
         enemy.heldTotalMs += deltaTime;
       }
+    }
+  }
+
+  // Threat fades, and a taunt runs out.
+  {
+    float keep = std::pow(0.5f, deltaTime / Arena::Tuning::THREAT_HALF_LIFE_MS);
+    for (Enemy::ThreatEntry& e : enemy.threatTable) {
+      if (e.playerId == 0) continue;
+      e.threat *= keep;
+      e.hitBy *= keep;
+      if (e.threat < 0.05f && e.hitBy < 0.05f) e = Enemy::ThreatEntry{};
+    }
+    if (enemy.tauntMs > 0.0f) {
+      enemy.tauntMs = std::max(0.0f, enemy.tauntMs - deltaTime);
+      if (enemy.tauntMs <= 0.0f) enemy.tauntedBy = 0;
     }
   }
 
@@ -1350,4 +1398,37 @@ void EnemySystem::finishRally(Enemy& enemy, EffectManager* effectManager) {
     combat->fxRing(enemy.x, enemy.y, T::CHANNELER_PACK_RADIUS,
                    themeFor(Arena::enemyDef(enemy.type).genus));
   }
+}
+
+void EnemySystem::addThreat(uint32_t enemyId, uint32_t playerId, float amount,
+                            float raw) {
+  if (playerId == 0 || amount <= 0.0f) return;
+  Enemy* enemy = find(enemyId);
+  if (!enemy || enemy->state == EnemyState::Dead) return;
+  Enemy::ThreatEntry& e = enemy->threatEntry(playerId);
+  e.threat += amount;
+  e.hitBy += raw;
+}
+
+void EnemySystem::addHealThreat(uint32_t healerId, uint32_t healedId,
+                                float amount) {
+  float threat = amount * Arena::Tuning::THREAT_HEAL_RATE;
+  if (healerId == 0 || threat <= 0.0f) return;
+  for (auto& [id, enemy] : enemies) {
+    if (enemy.state == EnemyState::Dead || enemy.targetPlayerId != healedId) {
+      continue;
+    }
+    enemy.threatEntry(healerId).threat += threat;
+  }
+}
+
+void EnemySystem::taunt(uint32_t enemyId, uint32_t playerId,
+                        float durationMs) {
+  Enemy* enemy = find(enemyId);
+  if (!enemy || enemy->state == EnemyState::Dead || playerId == 0) return;
+  float top = enemy->topThreat();
+  Enemy::ThreatEntry& e = enemy->threatEntry(playerId);
+  e.threat = std::max(e.threat, top * Arena::Tuning::THREAT_TAUNT_MARGIN + 1.0f);
+  enemy->tauntedBy = playerId;
+  enemy->tauntMs = std::max(enemy->tauntMs, durationMs);
 }

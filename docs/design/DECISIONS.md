@@ -21,6 +21,52 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Threat tables replace nearest-player targeting (E1, issue #106)
+- **Decision:** Each enemy keeps a threat table (up to 8 heroes). Damage
+  adds its amount times the hero's threat multiplier: 1.5 for a
+  Defender, times `Player::threatBonus` (1 by default, for infusions and
+  kits to raise; nothing raises it yet). Healing adds half the amount
+  healed (times the healer's multiplier) to every enemy fighting the
+  healed hero (a human's answer). Threat halves every 6 s. An enemy
+  fights the top of its table among heroes within its aggro range, or
+  within 1200 px once they have threat on it. Nearer heroes get up to 15
+  extra, so with no threat it still takes the nearest, and it switches
+  only to a hero 10% above the current one. `EnemySystem::taunt` puts the
+  taunter 10% above the top and keeps the enemy on them for the taunt's
+  duration; afterwards the threat stays. Marked no longer makes a hero
+  "look 60% closer": it counts their threat x1.5 + 30. Ship raiders keep
+  to the ship until a hero has 40 threat on them or taunts them, which
+  pulls them off the hull too (a human's answer: "ship first, threat if
+  hit"), or until a hero stands in their way before they reach it. The
+  Behemoth ignores threat; it fights whoever blocks it.
+- **Pillars:** Strategic Crunch serves: burst on a fresh enemy pulls it
+  onto you, so who opens on what is a choice, and a healer trades heals
+  against attention. Comradery serves: the Defender's 1.5x makes holding
+  enemies a service to the crew ("when I win, we win"). Creative Builds
+  serves: `threatBonus` is the hook for threat builds, and Marked now
+  stacks with threat instead of replacing it. Clarity weakens: threat is
+  invisible. Nothing shows whom an enemy is after except its movement,
+  and the direction decision (2026-11-27) asked for visible aggro. That
+  is the next piece of work; it is not in this change.
+- **Why:** The direction decision of 2026-11-27 asked for it. The decay
+  half-life, the 10% switch margin (so enemies do not flip between two
+  close heroes every frame), the proximity bonus and the raider
+  threshold are first guesses. ArenaSim, 10 seeds, full crew: enemies
+  that had been hit fought whoever hit them hardest 91% of the time;
+  about a third of the rest was the Defender's 1.5x at work, the rest
+  the switch margin and proximity. No kit taunts yet, so the taunt is
+  covered by unit tests only. A Defender taunt is archetype work for a
+  human to design. Side effects in the sim: per-hero damage taken barely
+  moved (Isaac, the healer, already took the most: 1293 health lost
+  before, 1382 after, with 1.83 and 1.67 downs). Behemoth trials went
+  from 0/10 victories to 3/10, with 17 ship damage per Behemoth instead
+  of 81.
+- **Status:** Built, needs review
+- **Where:** `include/Enemy.h`, `include/EnemySystem.h`,
+  `src/EnemySystem.cpp`, `include/AbilitySystem.h`,
+  `src/AbilitySystem.cpp`, `include/Player.h`, `include/ArenaData.h`,
+  `tests/test_threat.cpp`, `tests/arena_sim.cpp`
+
 ## 2026-11-28: The Venoxarid Channeler: interrupt the rally (F4, issue #110)
 - **Decision:** A new enemy kind, the Venoxarid Channeler
   (`specs/enemy-roles.md`, on the plan branch), drawn with its baked sheet

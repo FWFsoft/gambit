@@ -442,6 +442,8 @@ class AbilitySystem {
   // The map's solid shapes and terrain (null in tests without a map).
   const CollisionSystem* collisionSystem() const { return collision; }
   bool isTargetable(const Player& player) const;
+  // How much threat this hero makes per point of damage (issue #106).
+  float threatMultiplier(const Player& player) const;
 
   // Running totals per player for ArenaSim's balance table (issue #113).
   // Never reset by the game: the sim reads them at the end of a run.

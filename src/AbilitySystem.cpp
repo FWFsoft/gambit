@@ -702,6 +702,10 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   float ex = enemy.x, ey = enemy.y;
   // A glancing hit doesn't stop it regenerating: only a real cut does.
   const float sinceHurtMs = enemy.sinceHurtMs;
+  if (attacker) {
+    enemies->addThreat(enemyId, attacker->id,
+                       damage * threatMultiplier(*attacker), damage);
+  }
   enemies->damageEnemy(enemyId, damage, attackerId);
   if (glanced) {
     if (Enemy* still = findEnemy(enemyId)) still->sinceHurtMs = sinceHurtMs;
@@ -891,6 +895,10 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
   }
 
   Player* healer = findPlayer(healerId);
+  if (healer && enemies && applied > 0.0f) {
+    enemies->addHealThreat(healer->id, target.id,
+                           applied * threatMultiplier(*healer));
+  }
   if (healer) {
     Tally& t = tally[healer->id];
     (healer->id == target.id ? t.selfHealing : t.healingGiven) += applied;
@@ -1836,4 +1844,13 @@ float AbilitySystem::random01() {
 
 float AbilitySystem::randomRange(float lo, float hi) {
   return std::uniform_real_distribution<float>(lo, hi)(rng);
+}
+
+float AbilitySystem::threatMultiplier(const Player& player) const {
+  float m = player.threatBonus;
+  const Arena::KitInfo* info = Arena::kitInfo(player.characterId);
+  if (info && info->archetype == Arena::Archetype::Defender) {
+    m *= Arena::Tuning::THREAT_DEFENDER;
+  }
+  return m;
 }

@@ -731,6 +731,27 @@ constexpr int CHANNELER_RALLY_HASTE = 1;
 constexpr float CHANNELER_INTERRUPTED_MS = 900.0f;  // the stagger it shows
 // A shove shorter than this is a hit's nudge, not displacement.
 constexpr float CHANNELER_NUDGE_PX = 30.0f;
+// Threat (issue #106): each enemy keeps a table of threat per hero. Damage
+// adds its amount times the hero's threat multiplier (DEFENDER for a
+// Defender, times Player::threatBonus); healing adds HEAL_RATE of the
+// amount healed to every enemy fighting the healed hero. It halves every
+// HALF_LIFE. An enemy fights the top of its table among heroes within its
+// aggro range (or THREAT_REACH, once they have threat on it); nearer
+// heroes get up to PROXIMITY extra, so with no threat it takes the
+// nearest. It switches only to a hero SWITCH times above the current one.
+// A taunt puts the taunter TAUNT_MARGIN above the top for its duration. A
+// Marked hero counts MARKED_MULT times their threat plus MARKED_FLAT. Ship
+// raiders keep to the ship until a hero has RAIDER_PEEL threat on them.
+constexpr float THREAT_HALF_LIFE_MS = 6000.0f;
+constexpr float THREAT_HEAL_RATE = 0.5f;
+constexpr float THREAT_DEFENDER = 1.5f;
+constexpr float THREAT_SWITCH = 1.1f;
+constexpr float THREAT_PROXIMITY = 15.0f;
+constexpr float THREAT_REACH = 1200.0f;
+constexpr float THREAT_TAUNT_MARGIN = 1.1f;
+constexpr float THREAT_MARKED_MULT = 1.5f;
+constexpr float THREAT_MARKED_FLAT = 30.0f;
+constexpr float THREAT_RAIDER_PEEL = 40.0f;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 
