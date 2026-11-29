@@ -13,6 +13,9 @@
 //            [--god] [--minutes 20] [--seed N] [--quiet] [--expect victory]
 //            [--matches N]  (play N matches in a row on one server; maps with
 //                            several crash sites land somewhere new each time)
+//            [--seeds N]    (balance table, issue #113: play one match on
+//                            each of N seeds, starting at --seed, and print
+//                            per-hero averages; implies --quiet)
 //
 // Exit code is non-zero if the match does not finish in time, or if
 // --expect is given and the result differs.
@@ -20,6 +23,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -512,45 +516,159 @@ const char* phaseName(Arena::MatchPhase phase) {
   return "?";
 }
 
-}  // namespace
+// What one run measured (issue #113). Times are game seconds.
+struct HeroStats {
+  std::string name;
+  const char* archetype = "?";
+  float underHalfSec = 0.0f;  // alive, in a fight, below half health
+  int downs = 0;
+  // Health lost, sampled every tick: every source counts (hits, damage
+  // over time, going down), shields do not.
+  float hpLost = 0.0f;
+  float lastHealth = -1.0f;
+  float healingGiven = 0.0f;  // to other heroes
+  float selfHealing = 0.0f;
+};
 
-int main(int argc, char** argv) {
+struct RunStats {
+  Arena::MatchPhase result = Arena::MatchPhase::Lobby;
+  float seconds = 0.0f;
+  float combatSec = 0.0f;  // rounds and the boss fight
+  float deadSec = 0.0f;    // of that, no enemy near any living hero
+  std::vector<HeroStats> heroes;
+};
+
+// "Near" for dead time: about half a screen.
+constexpr float DEAD_TIME_RANGE = 600.0f;
+
+struct Options {
   std::string botList = "Suds,Gravon,Isaac,Zephyr";
   std::string mapPath = "assets/maps/arena.tmx";
   std::string expect;
   bool god = false;
   bool suits = false;
   bool quiet = false;
+  bool batch = false;  // --seeds: only the table is printed
   int matches = 1;
   float minutes = 20.0f;
-  unsigned seed = 7;
+};
 
-  for (int i = 1; i < argc; i++) {
-    std::string arg = argv[i];
-    auto next = [&]() -> std::string {
-      return i + 1 < argc ? argv[++i] : "";
-    };
-    if (arg == "--bots") botList = next();
-    else if (arg == "--map") mapPath = next();
-    else if (arg == "--god") god = true;
-    else if (arg == "--suits")
-      suits = true;
-    else if (arg == "--quiet") quiet = true;
-    else if (arg == "--matches")
-      matches = std::max(1, std::stoi(next()));
-    else if (arg == "--minutes") minutes = std::stof(next());
-    else if (arg == "--seed") seed = static_cast<unsigned>(std::stoul(next()));
-    else if (arg == "--expect") expect = next();
+}  // namespace
+
+void sampleTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
+  const float dt = 1.0f / 60.0f;
+  auto& bots = sim.allBots();
+  if (out.heroes.size() < bots.size()) out.heroes.resize(bots.size());
+  if (phase != Arena::MatchPhase::Round &&
+      phase != Arena::MatchPhase::BossFight) {
+    return;
   }
+  out.combatSec += dt;
+  bool anyNear = false;
+  const auto& enemies = sim.game().getEnemySystem()->getEnemies();
+  for (const Bot& bot : bots) {
+    const auto& players = sim.game().getPlayers();
+    auto it = players.find(bot.id);
+    if (it == players.end()) continue;
+    const Player& hero = it->second;
+    HeroStats& stats = out.heroes[bot.id - 1];
+    if (stats.lastHealth >= 0.0f && hero.health < stats.lastHealth) {
+      stats.hpLost += stats.lastHealth - hero.health;
+    }
+    stats.lastHealth = hero.health;
+    if (!hero.isAlive() || hero.characterId == 0) continue;
+    if (hero.health < hero.maxHealth * 0.5f) {
+      out.heroes[bot.id - 1].underHalfSec += dt;
+    }
+    if (anyNear) continue;
+    for (const auto& [id, enemy] : enemies) {
+      if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type)) {
+        continue;
+      }
+      if (dist(hero.x, hero.y, enemy.x, enemy.y) <= DEAD_TIME_RANGE) {
+        anyNear = true;
+        break;
+      }
+    }
+  }
+  if (!anyNear) out.deadSec += dt;
+}
 
-  Logger::init();
-  spdlog::set_level(spdlog::level::warn);
-  ItemRegistry::instance().loadFromCSV("assets/items.csv");
+// The batch table: per-hero means over every seed, then the crew.
+void printTable(const Options& opts, unsigned firstSeed,
+                const std::vector<RunStats>& runs) {
+  const size_t n = runs.size();
+  assert(n > 0);
+  const size_t heroCount = runs[0].heroes.size();
+  int wins = 0;
+  float seconds = 0.0f, combat = 0.0f, dead = 0.0f;
+  for (const RunStats& r : runs) {
+    wins += r.result == Arena::MatchPhase::Victory;
+    seconds += r.seconds;
+    combat += r.combatSec;
+    dead += r.deadSec;
+  }
+  std::printf("ArenaSim batch: %s, %zu seeds (%u..%u), map %s%s%s\n",
+              opts.botList.c_str(), n, firstSeed,
+              firstSeed + static_cast<unsigned>(n) - 1, opts.mapPath.c_str(),
+              opts.god ? ", god mode" : "", opts.suits ? ", full suits" : "");
+  std::printf("Per hero, mean per match:\n\n");
+  std::printf("%-11s %-9s %10s %6s %9s %9s %8s %9s\n", "hero", "role",
+              "<half hp s", "downs", "hp lost", "heal out", "heal %",
+              "self heal");
+  float crewTaken = 0.0f, crewHealed = 0.0f;
+  for (size_t h = 0; h < heroCount; h++) {
+    float under = 0, taken = 0, healed = 0, self = 0;
+    int downs = 0;
+    for (const RunStats& r : runs) {
+      const HeroStats& s = r.heroes[h];
+      under += s.underHalfSec;
+      downs += s.downs;
+      taken += s.hpLost;
+      healed += s.healingGiven;
+      self += s.selfHealing;
+    }
+    crewTaken += taken;
+    crewHealed += healed;
+    const HeroStats& first = runs[0].heroes[h];
+    // Healing given as a share of everyone else's damage taken.
+    float othersTaken = 0.0f;
+    for (const RunStats& r : runs) {
+      for (size_t o = 0; o < heroCount; o++) {
+        if (o != h) othersTaken += r.heroes[o].hpLost;
+      }
+    }
+    std::printf("%-11s %-9s %10.1f %6.2f %9.0f %9.0f %7.1f%% %9.0f\n",
+                first.name.c_str(), first.archetype, under / n,
+                static_cast<float>(downs) / n, taken / n, healed / n,
+                othersTaken > 0.0f ? 100.0f * healed / othersTaken : 0.0f,
+                self / n);
+  }
+  std::printf("\nCrew: %d/%zu victories, %.0f s per match, %.0f s in fights, "
+              "healing covers %.1f%% of health lost\n",
+              wins, n, seconds / n, combat / n,
+              crewTaken > 0.0f ? 100.0f * crewHealed / crewTaken : 0.0f);
+  std::printf("Dead time: %.1f s per match (%.1f%% of fighting time with no "
+              "enemy within %.0f px of any hero)\n",
+              dead / n, combat > 0.0f ? 100.0f * dead / combat : 0.0f,
+              DEAD_TIME_RANGE);
+  std::printf("Not measured yet: setup credit and plays (needs #120), "
+              "Behemoth hold time (needs #109).\n");
+}
+
+// One server, `opts.matches` matches. Fills `out` and returns the exit
+// code a single run would have.
+int runMatch(const Options& opts, unsigned seed, RunStats& out) {
+  const std::string& mapPath = opts.mapPath;
+  const std::string& expect = opts.expect;
+  const bool quiet = opts.quiet;
+  const int matches = opts.matches;
+  const float minutes = opts.minutes;
 
   Simulation sim(mapPath, seed);
-  if (god) sim.setGodMode();
-  if (suits) sim.setFullSuits();
-  std::stringstream names(botList);
+  if (opts.god) sim.setGodMode();
+  if (opts.suits) sim.setFullSuits();
+  std::stringstream names(opts.botList);
   std::string name;
   while (std::getline(names, name, ',')) {
     if (characterIdByName(name) == 0) {
@@ -602,6 +720,7 @@ int main(int argc, char** argv) {
     Arena::MatchPhase phase = director.phase();
     peakEnemies =
         std::max(peakEnemies, sim.game().getEnemySystem()->livingCount());
+    sampleTick(sim, phase, out);
 
     {
       const MatchStatePacket st = director.buildState();
@@ -698,6 +817,28 @@ int main(int argc, char** argv) {
 
   Arena::MatchPhase result = director.phase();
   float seconds = sim.ticks() / 60.0f;
+  out.result = result;
+  out.seconds = seconds;
+  for (const Bot& bot : sim.allBots()) {
+    const Player& player = sim.game().getPlayers().at(bot.id);
+    if (out.heroes.size() < bot.id) out.heroes.resize(bot.id);
+    HeroStats& hero = out.heroes[bot.id - 1];
+    hero.name = bot.name;
+    const Arena::KitInfo* kit = Arena::kitInfo(bot.characterId);
+    hero.archetype = kit ? Arena::archetypeName(kit->archetype) : "?";
+    hero.downs = player.deaths;
+    const auto& tallies = sim.game().getAbilitySystem()->tallies();
+    auto t = tallies.find(bot.id);
+    if (t != tallies.end()) {
+      hero.healingGiven = t->second.healingGiven;
+      hero.selfHealing = t->second.selfHealing;
+    }
+  }
+  if (opts.batch) {
+    bool done = result == Arena::MatchPhase::Victory ||
+                result == Arena::MatchPhase::Defeat;
+    return done ? 0 : 1;
+  }
   std::printf("\nresult: %s after %.0fs of game time (round %d)\n",
               phaseName(result), seconds, director.round());
   std::printf("peak enemies alive: %d\n", peakEnemies);
@@ -732,4 +873,60 @@ int main(int argc, char** argv) {
   if (expect == "victory" && result != Arena::MatchPhase::Victory) return 1;
   if (expect == "defeat" && result != Arena::MatchPhase::Defeat) return 1;
   return 0;
+}
+
+int main(int argc, char** argv) {
+  Options opts;
+  unsigned seed = 7;
+  int seeds = 0;
+
+  for (int i = 1; i < argc; i++) {
+    std::string arg = argv[i];
+    auto next = [&]() -> std::string {
+      return i + 1 < argc ? argv[++i] : "";
+    };
+    if (arg == "--bots") opts.botList = next();
+    else if (arg == "--map") opts.mapPath = next();
+    else if (arg == "--god") opts.god = true;
+    else if (arg == "--suits")
+      opts.suits = true;
+    else if (arg == "--quiet") opts.quiet = true;
+    else if (arg == "--matches")
+      opts.matches = std::max(1, std::stoi(next()));
+    else if (arg == "--minutes") opts.minutes = std::stof(next());
+    else if (arg == "--seed") seed = static_cast<unsigned>(std::stoul(next()));
+    else if (arg == "--seeds")
+      seeds = std::max(1, std::stoi(next()));
+    else if (arg == "--expect") opts.expect = next();
+  }
+
+  Logger::init();
+  spdlog::set_level(spdlog::level::warn);
+  ItemRegistry::instance().loadFromCSV("assets/items.csv");
+
+  if (seeds == 0) {
+    RunStats stats;
+    return runMatch(opts, seed, stats);
+  }
+
+  opts.quiet = true;
+  opts.batch = true;
+  opts.matches = 1;
+  std::vector<RunStats> runs;
+  int failures = 0;
+  for (int k = 0; k < seeds; k++) {
+    // Each run builds its own server; drop the last one's subscribers.
+    EventBus::instance().clear();
+    RunStats stats;
+    if (runMatch(opts, seed + static_cast<unsigned>(k), stats) != 0) {
+      std::fprintf(stderr, "seed %u: match did not finish\n",
+                   seed + static_cast<unsigned>(k));
+      failures++;
+      continue;
+    }
+    runs.push_back(std::move(stats));
+  }
+  if (runs.empty()) return 1;
+  printTable(opts, seed, runs);
+  return failures == 0 ? 0 : 1;
 }

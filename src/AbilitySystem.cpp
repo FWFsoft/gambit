@@ -690,6 +690,8 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
 
   Player* healer = findPlayer(healerId);
   if (healer) {
+    Tally& t = tally[healer->id];
+    (healer->id == target.id ? t.selfHealing : t.healingGiven) += applied;
     // Healing someone else is worth more than topping yourself up.
     float rate = healer->id == target.id ? SCORE_PER_HEAL * 0.3f : SCORE_PER_HEAL;
     healer->scoreAccum += applied * rate;
