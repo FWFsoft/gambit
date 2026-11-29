@@ -528,6 +528,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
 
   enemy.state = EnemyState::Chase;
   enemy.targetPlayerId = (target.isShip || target.isEnemy) ? 0 : target.id;
+  if (target.isShip) enemy.netFlags2 |= EnemyFlags2::OnShip;
 
   float dx = target.x - enemy.x;
   float dy = target.y - enemy.y;

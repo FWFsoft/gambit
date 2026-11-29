@@ -605,8 +605,15 @@ void ArenaView::drawPlateAggro(ImDrawList* dl, uint32_t enemyId, ImVec2 at,
     std::snprintf(on, sizeof(on), "ON %s", kit ? kit->name : "A CREWMATE");
     for (char* c = on; *c; c++) *c = static_cast<char>(std::toupper(*c));
     onColour = rgba(crewRgb(character), 1.0f);
+  } else if (confused) {
+    std::snprintf(on, sizeof(on), "CONFUSED");
+  } else if ((st.flags2 & EnemyFlags2::OnShip) != 0) {
+    std::snprintf(on, sizeof(on), "ON THE SHIP");
+  } else if ((st.flags2 & EnemyFlags2::Channeling) != 0) {
+    std::snprintf(on, sizeof(on), "CASTING");
+    onColour = IM_COL32(255, 215, 110, 255);
   } else {
-    std::snprintf(on, sizeof(on), confused ? "CONFUSED" : "ON THE SHIP");
+    std::snprintf(on, sizeof(on), "NOT ON A HERO");
   }
   const float labelW = 118.0f;
   if (fighting && st.targetId != 0) {
@@ -628,12 +635,15 @@ void ArenaView::drawPlateAggro(ImDrawList* dl, uint32_t enemyId, ImVec2 at,
   }
   float pull = holding ? runnerUp : holder * Arena::Tuning::THREAT_SWITCH;
   float scale = std::max({mine, pull, 1.0f});
-  ImVec2 barA(at.x + labelW, at.y + 3.0f), barB(at.x + width, at.y + 12.0f);
+  ImVec2 barA(at.x + labelW, at.y + 1.0f), barB(at.x + width, at.y + 13.0f);
   const PlayerState* local = nullptr;
   if (auto p = arena->players().find(me); p != arena->players().end()) {
     local = &p->second.state;
   }
-  ImU32 mineColour = rgba(crewRgb(local ? local->characterId : 0), 1.0f);
+  // Your crew colour, dimmed so the label on the bar stays readable.
+  Rgb mineRgb = crewRgb(local ? local->characterId : 0);
+  ImU32 mineColour =
+      rgba(Rgb{mineRgb.r * 0.62f, mineRgb.g * 0.62f, mineRgb.b * 0.62f}, 1.0f);
   dl->AddRectFilled(barA, barB, IM_COL32(40, 36, 48, 255), 2.0f);
   if (mine > 0.0f) {
     dl->AddRectFilled(barA,
@@ -645,13 +655,16 @@ void ArenaView::drawPlateAggro(ImDrawList* dl, uint32_t enemyId, ImVec2 at,
     dl->AddLine(ImVec2(x, barA.y - 3.0f), ImVec2(x, barB.y + 3.0f),
                 IM_COL32(255, 255, 255, 230), 2.0f);
   }
-  const char* label = holding ? "YOU HOLD IT"
+  // Said on the bar. Held with no threat means it is on you because you
+  // are the nearest: one hit from anyone takes it.
+  const char* label = holding ? (mine <= 0.0f ? "NEAREST: YOU" : "YOU HOLD IT")
                       : mine <= 0.0f ? "NO THREAT"
-                                     : "THREAT";
+                                     : "YOUR THREAT";
   if (!holding && mine > 0.0f && pull > 0.0f && mine >= pull) label = "PULLING";
-  text(dl, ImVec2(barA.x - 6.0f - ImGui::GetFont()->CalcTextSizeA(10.0f, 1e4f, 0.0f, label).x,
-                  at.y + 1.0f),
-       IM_COL32(200, 200, 215, 255), 10.0f, label, false);
+  text(dl, ImVec2((barA.x + barB.x) * 0.5f + 1.0f, barA.y),
+       IM_COL32(0, 0, 0, 220), 10.0f, label);
+  text(dl, ImVec2((barA.x + barB.x) * 0.5f, barA.y - 1.0f),
+       IM_COL32(255, 255, 255, 255), 10.0f, label);
 }
 
 void ArenaView::drawAbilityBar() {
