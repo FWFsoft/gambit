@@ -757,6 +757,9 @@ constexpr float THREAT_TAUNT_MARGIN = 1.1f;
 constexpr float THREAT_MARKED_MULT = 1.5f;
 constexpr float THREAT_MARKED_FLAT = 30.0f;
 constexpr float THREAT_RAIDER_PEEL = 40.0f;
+// Every Defender has a taunt: Suds' Round's On Me! (each brew splash) and
+// Volgore's Ferocious Bellow hold the enemies they hit this long.
+constexpr float DEFENDER_TAUNT_MS = 3000.0f;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 

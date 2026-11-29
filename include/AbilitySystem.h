@@ -331,6 +331,9 @@ class AbilitySystem {
   // Throw an enemy into the air for durationMs: it cannot act until it lands.
   // Brutes stay up for less, the boss for much less.
   void knockUpEnemy(Enemy& enemy, float durationMs);
+  // A Defender's taunt (#106): the enemy fights this hero for durationMs,
+  // whatever its threat table says.
+  void tauntEnemy(uint32_t playerId, Enemy& enemy, float durationMs);
   void pullEnemy(Enemy& enemy, float toX, float toY, float maxDistance,
                  float stopShort);
 

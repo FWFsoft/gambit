@@ -97,6 +97,8 @@ constexpr uint8_t Interrupted = 0x04;
 constexpr uint8_t Rallying = 0x08;
 // Going for the ship (a raider), not a hero (#118: the target plate says so).
 constexpr uint8_t OnShip = 0x10;
+// Taunted: held on its holder whatever the threat (#106 taunts).
+constexpr uint8_t Taunted = 0x20;
 }  // namespace EnemyFlags2
 
 struct ClientInputPacket {

@@ -21,6 +21,35 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-29: Every Defender has a taunt
+- **Decision:** A human asked that every Defender have a taunt. Each
+  Defender's taunt goes on an existing ability that already fits it, not a
+  new slot: **Volgore's Ferocious Bellow** (12 s) now taunts every enemy it
+  snares, and **Suds' Round's On Me!** (10 s) taunts everything each of its
+  six brews splashes. A taunt lasts 3 s (`DEFENDER_TAUNT_MS`) and works as
+  E1 set out: the enemy fights the Defender for its duration, and the
+  Defender's threat is lifted 10% above the top, so they keep it until
+  someone out-threatens them. A taunted enemy's aggro diamond gets a white
+  edge, and the target plate says "TAUNTED BY SUDS" ("TAUNTED BY YOU").
+  Kit text updated (it departs from the Character Concepts doc).
+- **Pillars:** Comradery serves: the Defender protects the crew on purpose
+  instead of by being nearest. In ArenaSim (10 seeds, no enemy questions),
+  of the time enemies were not on their hardest hitter, 90% was on a
+  Defender (61% before); Gravon lost 157 health a match (243) and Zephyr
+  178 (256). Crunch serves (when to spend the taunt is a choice: Suds' is
+  also his burst of brews). Clarity serves (white edge, plate text).
+  Creative Builds neutral to slightly positive (taunt plus Guard and
+  Wound on Suds' brews; plus Snare and Doomed on Volgore's bellow).
+- **Why:** The bellow is a natural challenge, and "the round's on me"
+  calls everyone over; both are AoE, the Defender's way. Rejected: a new
+  taunt button (the kits have no free slot) and a passive "every Defender
+  ability taunts" (it would make the taunt free and constant, removing
+  the choice). Future Defender kits (I1/I2) need one too.
+- **Status:** Accepted (requested by a human) for "every Defender has a
+  taunt"; the choice of abilities and the 3 s are Built, needs review
+- **Where:** `CharacterKits.cpp` (Suds, Volgore), `AbilitySystem::tauntEnemy`,
+  `EnemyFlags2::Taunted`, `ArenaView.cpp`, `ArenaHud.cpp`, `tests/test_threat.cpp`
+
 ## 2026-11-28: Show who holds aggro (E2, issue #118)
 - **Decision:** Each enemy's state now carries the hero it is fighting and
   the top four entries of its threat table (rounded). Three signals:
