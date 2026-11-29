@@ -190,6 +190,18 @@ class Kit {
     (void)self;
     return false;
   }
+  // An enemy out of the auto-attack's direct range that the kit can still
+  // reach (Kade, through a chain of his mirrors): it counts as in range.
+  virtual bool reachesBeyondRange(AbilitySystem& sys, const Player& self,
+                                  float targetX, float targetY,
+                                  float targetRadius) {
+    (void)sys;
+    (void)self;
+    (void)targetX;
+    (void)targetY;
+    (void)targetRadius;
+    return false;
+  }
   // A deliberate LMB press for a kit with an auto-attack (the client sends
   // one only for attack-move casts, Arena::attackMoveCasts, and modern
   // controls' LMB on open ground). ctx aims at the clicked point.

@@ -1090,6 +1090,10 @@ class KadeKit : public Kit {
   // mirrors gets no new mirror. As long as his own reach, so mirror then
   // enemy is about twice it.
   static constexpr float MIRROR_REACH = Arena::Tuning::KADE_SHOT_RANGE;
+  // Through a chain of mirrors (client stops at MIRROR_REACH; the server
+  // allows this much more for a target that stepped).
+  static constexpr float CHAIN_SLACK = 20.0f;
+  static constexpr float CHAIN_STUN_MS = 300.0f;
   static constexpr float SHOT_WIDTH = 10.0f;
   static constexpr float SHOT_FX_MS = 380.0f;
   static constexpr float LEAP_DROP_PUSH = 50.0f;  // the mirror's slam
@@ -1336,6 +1340,43 @@ class KadeKit : public Kit {
     Enemy* target = sys.findEnemy(self.castTargetId);
     if (!target) return;
     const uint32_t targetId = target->id;
+
+    // Out of his direct reach: it was a chain of mirrors that reached it
+    // (reachesBeyondRange). Plant, ricochet through them into it, hop.
+    if (dist(self.x, self.y, target->x, target->y) >
+        Arena::attackRange(self.characterId) + target->radius +
+            Arena::Tuning::ATTACK_RANGE_SLACK) {
+      self.kitTimer[5] = PLANT_MS;
+      sys.schedule(PLANT_MS, [s, selfId, targetId]() {
+        Player* me = s->findPlayer(selfId);
+        Enemy* foe = s->findEnemy(targetId);
+        if (!me || me->isDead() || !foe || foe->state == EnemyState::Dead) {
+          return;
+        }
+        std::vector<Arena::KadeMode::ChainPoint> points;
+        for (const Mirror& m : mirrors(*s, *me)) points.push_back({m.x, m.y});
+        std::vector<int> path;
+        if (!Arena::KadeMode::mirrorChain(me->x, me->y, foe->x, foe->y,
+                                          foe->radius, points,
+                                          MIRROR_REACH + CHAIN_SLACK, path)) {
+          return;  // the chain broke during the wind-up (a mirror went)
+        }
+        float x = me->x, y = me->y;
+        for (size_t k = 0; k < path.size(); k++) {
+          const auto& p = points[static_cast<size_t>(path[k])];
+          shotBeam(*s, x, y, p.x, p.y);
+          s->fxBurst(p.x, p.y, 22.0f, VfxTheme::Optic);
+          x = p.x;
+          y = p.y;
+        }
+        shotBeam(*s, x, y, foe->x, foe->y);
+        autoHit(*s, selfId, *foe, x, y, CHAIN_STUN_MS);
+        const auto& first = points[static_cast<size_t>(path.front())];
+        hop(*s, *me, first.x, first.y);
+      });
+      return;
+    }
+
     bool reached = false;
     for (const Mirror& m : mirrors(sys, self)) {
       if (dist(m.x, m.y, target->x, target->y) <=
@@ -1454,6 +1495,24 @@ class KadeKit : public Kit {
     sys.fxDashTrail(self.x, self.y, self.x + hx * HOP_DISTANCE,
                     self.y + hy * HOP_DISTANCE, VfxTheme::Optic);
     sys.dashPlayer(self, hx, hy, HOP_DISTANCE, HOP_MS, true);
+  }
+
+  // Beyond his direct reach, a chain of his mirrors can carry the shot
+  // (Arena::KadeMode::mirrorChain): then the enemy counts as in range.
+  bool reachesBeyondRange(AbilitySystem& sys, const Player& self,
+                          float targetX, float targetY,
+                          float targetRadius) override {
+    std::vector<Arena::KadeMode::ChainPoint> points;
+    for (int i = 0; i < Arena::KadeMode::MAX_MIRRORS; i++) {
+      uint32_t id = static_cast<uint32_t>(self.kitCounter[i]);
+      if (const AbilitySystem::Zone* z = id ? sys.findZone(id) : nullptr) {
+        points.push_back({z->x, z->y});
+      }
+    }
+    std::vector<int> path;
+    return Arena::KadeMode::mirrorChain(self.x, self.y, targetX, targetY,
+                                        targetRadius, points,
+                                        MIRROR_REACH + CHAIN_SLACK, path);
   }
 
   // A move click during the wind-up aims the hop instead of cancelling the

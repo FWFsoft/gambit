@@ -1140,6 +1140,43 @@ void ArenaView::drawOrders(ImDrawList* dl) {
     }
   }
 
+  // Kade hovering an enemy out of his direct reach that a chain of his
+  // mirrors reaches: the path the shot would take, so he knows before he
+  // clicks.
+  if (me.characterId == Arena::CharacterId::Kade &&
+      prediction->hoveredFoe() != 0) {
+    auto foe = arena->enemies().find(prediction->hoveredFoe());
+    if (foe != arena->enemies().end()) {
+      const ArenaClient::EnemyView& v = foe->second;
+      float radius =
+          Arena::enemyDef(static_cast<Arena::EnemyKind>(v.state.type)).radius;
+      float gap = std::sqrt((v.x - me.x) * (v.x - me.x) +
+                            (v.y - me.y) * (v.y - me.y)) -
+                  radius;
+      std::vector<Arena::KadeMode::ChainPoint> points =
+          prediction->ownMirrorPoints();
+      std::vector<int> path;
+      if (gap > Arena::attackRange(me.characterId) &&
+          Arena::KadeMode::mirrorChain(me.x, me.y, v.x, v.y, radius, points,
+                                       Arena::Tuning::KADE_SHOT_RANGE, path)) {
+        const ImU32 line = themeColor(VfxTheme::Optic, 0.7f);
+        ImVec2 from = toScreen(me.x, me.y);
+        from.y -= 30.0f;
+        for (int k : path) {
+          ImVec2 to = toScreen(points[static_cast<size_t>(k)].x,
+                               points[static_cast<size_t>(k)].y);
+          to.y -= 24.0f;
+          dl->AddLine(from, to, line, 1.5f);
+          dl->AddCircleFilled(to, 3.5f, line);
+          from = to;
+        }
+        ImVec2 end = toScreen(v.x, v.y);
+        end.y -= 30.0f;
+        dl->AddLine(from, end, line, 1.5f);
+      }
+    }
+  }
+
   // El Presidente holding a foe with attack-move armed: how far the throw
   // goes (a click past the ring throws that far toward it).
   if (prediction->attackMoveArmed() &&

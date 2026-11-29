@@ -516,6 +516,60 @@ void test_Kade_MirrorFromAttackMove_AndShotsOffIt() {
   assert(bounced);
 }
 
+// Mirror chains: the fewest hops, each at most the reach.
+void test_Kade_MirrorChainSearch() {
+  using Arena::KadeMode::ChainPoint;
+  std::vector<ChainPoint> m = {{400.0f, 0.0f}, {200.0f, 0.0f}};
+  std::vector<int> path;
+  assert(Arena::KadeMode::mirrorChain(0.0f, 0.0f, 600.0f, 0.0f, 12.0f, m,
+                                      240.0f, path));
+  assert(path.size() == 2 && path[0] == 1 && path[1] == 0);  // near one first
+  // Too far past the last mirror: no chain.
+  assert(!Arena::KadeMode::mirrorChain(0.0f, 0.0f, 900.0f, 0.0f, 12.0f, m,
+                                       240.0f, path));
+  // A gap too wide between mirrors breaks it.
+  std::vector<ChainPoint> gap = {{200.0f, 0.0f}, {600.0f, 0.0f}};
+  assert(!Arena::KadeMode::mirrorChain(0.0f, 0.0f, 800.0f, 0.0f, 12.0f, gap,
+                                       240.0f, path));
+  // One hop when one will do.
+  std::vector<ChainPoint> three = {{200.0f, 0.0f}, {380.0f, 0.0f},
+                                   {200.0f, 100.0f}};
+  assert(Arena::KadeMode::mirrorChain(0.0f, 0.0f, 420.0f, 0.0f, 12.0f, three,
+                                      240.0f, path));
+  assert(path.size() == 1 && path[0] == 0);
+}
+
+// RMB on an enemy far out of his reach that a chain of his mirrors reaches:
+// he stays put, plants, and the shot ricochets through them into it.
+void test_Kade_ShootsThroughAChainOfMirrors() {
+  World w(Arena::CharacterId::Kade);
+  // Two mirrors in a line east of him (set with attack-move, from where he
+  // stands; he is put back after each).
+  auto setMirror = [&](float x) {
+    w.hero().x = x - 120.0f;
+    w.hero().y = 0.0f;
+    w.drive(TICK_MS * 2, PRIMARY, x, 0.0f);
+    w.drive(700.0f, 0, x, 0.0f);
+    w.hero().x = 0.0f;
+    w.hero().y = 0.0f;
+    w.hero().forcedMs = 0.0f;
+    w.hero().cooldownMs[0] = 0.0f;
+  };
+  setMirror(200.0f);
+  setMirror(420.0f);
+  assert(w.hero().kitCounter[0] != 0 && w.hero().kitCounter[1] != 0);
+  uint32_t far = w.foe(620.0f, 0.0f);
+  w.effects.clearEntity(far, true);
+  w.target = far;
+  bool stunned = false;
+  for (int i = 0; i < 30; i++) {
+    w.drive(TICK_MS, 0, 0.0f, -300.0f);
+    stunned |= w.has(far, EffectType::Stunned);
+  }
+  assert(stunned);
+  assert(w.hero().x < 10.0f);  // he did not walk or leap to it
+}
+
 // ---- click orders ---------------------------------------------------------
 
 void test_Orders_MoveArrivesAndEnds() {
@@ -752,6 +806,8 @@ int main() {
   test_Kade_AutoAttack_LeapsInSlamsLeapsAwayAndBlasts();
   test_Kade_MoveDuringWindUpAimsTheLeap();
   test_Kade_MirrorNearby_SlamsTheSameMirror();
+  test_Kade_MirrorChainSearch();
+  test_Kade_ShootsThroughAChainOfMirrors();
   test_Kade_MirrorFromAttackMove_AndShotsOffIt();
   test_Orders_MoveArrivesAndEnds();
   test_Orders_AttackChasesThenStandsAndNamesTheTarget();

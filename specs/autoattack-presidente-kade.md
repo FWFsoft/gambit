@@ -95,6 +95,13 @@ ranged auto, then hops. (Human's correction, 2026-11-28: the earlier
   A mirror's reach equals his own (240 px), so mirror then enemy is about
   twice his range. Each mirror shows that reach as a ring (faint, bright
   when hovered or with attack-move armed), so he can see who it reaches.
+- **Mirror chains extend his range on their own.** RMB on an enemy out of
+  his direct reach that a chain of his mirrors reaches (him to a mirror,
+  mirror to mirror, the last mirror to the enemy, each hop at most 240
+  px): he stays where he is, plants, and the shot ricochets through the
+  mirrors into it (300 ms stun), then hops. Hovering such an enemy draws
+  the path the shot would take. Out of reach of any chain, he walks in as
+  usual.
 - Like Kalista: a ground right-click during the wind-up does not cancel
   the attack; it sets which way he hops. With none he hops straight back
   from what he shot.

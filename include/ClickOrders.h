@@ -18,6 +18,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -64,6 +65,11 @@ struct Order {
   float bestDist = 1e9f;
   int stalledTicks = 0;
 };
+
+// Can the hero reach this enemy from (selfX, selfY) without being in direct
+// range? (Kade, through a chain of his mirrors.) Optional, for step().
+using ReachFn =
+    std::function<bool(const Foe &foe, float selfX, float selfY)>;
 
 // One tick of an order: how to move, and which enemy to name as the target
 // in ClientInput (0 = none).
@@ -286,7 +292,8 @@ inline bool walkTo(Order &order, Steer &steer, float selfX, float selfY,
 // Close on `foe` and attack it once in range. attackRange 0 (an LMB that is
 // not an auto-attack yet): follow it to arm's length instead.
 inline Steer engage(Order &order, const Foe &foe, float selfX, float selfY,
-                    float attackRange, const Path::BlockedFn *blocked) {
+                    float attackRange, const Path::BlockedFn *blocked,
+                    const ReachFn *reach) {
   Steer steer;
   float gap = distance(selfX, selfY, foe.x, foe.y) - foe.radius;
   if (attackRange <= 0.0f) {
@@ -298,7 +305,13 @@ inline Steer engage(Order &order, const Foe &foe, float selfX, float selfY,
   // Stop a little inside the range; only chase again once it is out of it,
   // so a step by the target does not break the streak.
   float stopAt = attackRange - Arena::Tuning::ATTACK_RANGE_MARGIN;
-  if (order.engaged ? gap > attackRange : gap > stopAt) {
+  bool outOfRange = order.engaged ? gap > attackRange : gap > stopAt;
+  // Out of direct range, it may still be reachable another way (Kade's
+  // mirror chains): then this is in range too.
+  if (outOfRange && reach && *reach && (*reach)(foe, selfX, selfY)) {
+    outOfRange = false;
+  }
+  if (outOfRange) {
     order.engaged = false;
     walkTo(order, steer, selfX, selfY, foe.x, foe.y, blocked, true);
     return steer;
@@ -317,7 +330,8 @@ inline Steer engage(Order &order, const Foe &foe, float selfX, float selfY,
 // `blocked`, walks go around solid things (PathFinder.h); without, straight.
 inline Steer step(Order &order, float selfX, float selfY, float attackRange,
                   const std::vector<Foe> &foes,
-                  const Path::BlockedFn *blocked = nullptr) {
+                  const Path::BlockedFn *blocked = nullptr,
+                  const ReachFn *reach = nullptr) {
   Steer steer;
   switch (order.kind) {
   case Kind::None:
@@ -329,7 +343,8 @@ inline Steer step(Order &order, float selfX, float selfY, float attackRange,
       order = Order{}; // dead or out of sight: stand where you are
       return steer;
     }
-    return detail::engage(order, *foe, selfX, selfY, attackRange, blocked);
+    return detail::engage(order, *foe, selfX, selfY, attackRange, blocked,
+                          reach);
   }
 
   case Kind::AttackMove: {
@@ -353,7 +368,8 @@ inline Steer step(Order &order, float selfX, float selfY, float attackRange,
         // Fighting is progress: the walk's stall clock starts over.
         order.bestDist = 1e9f;
         order.stalledTicks = 0;
-        return detail::engage(order, *foe, selfX, selfY, attackRange, blocked);
+        return detail::engage(order, *foe, selfX, selfY, attackRange, blocked,
+                          reach);
       }
       if (order.planned &&
           distance(order.pathGoalX, order.pathGoalY, order.x, order.y) > 0.5f) {

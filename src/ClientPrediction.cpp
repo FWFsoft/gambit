@@ -214,6 +214,19 @@ uint32_t ClientPrediction::allyAt(float x, float y) const {
   return Orders::pickFoe(crew, x, y);
 }
 
+std::vector<Arena::KadeMode::ChainPoint> ClientPrediction::ownMirrorPoints()
+    const {
+  std::vector<Arena::KadeMode::ChainPoint> points;
+  if (!arena) return points;
+  for (const ArenaClient::Zone& zone : arena->zones()) {
+    if (zone.variant == Arena::KadeMode::MirrorZone &&
+        zone.ownerId == localPlayerId) {
+      points.push_back({zone.x, zone.y});
+    }
+  }
+  return points;
+}
+
 void ClientPrediction::selectAlly(uint32_t playerId) {
   selection = Selection{playerId, false};
 }
@@ -404,9 +417,24 @@ void ClientPrediction::steer(const LocalInputEvent& e,
   if (walkBlocker) {
     blocked = [this](float x, float y) { return (*walkBlocker)(x, y); };
   }
+  // Kade: an enemy a chain of his mirrors reaches is in range.
+  Orders::ReachFn reach;
+  if (localPlayer.characterId == Arena::CharacterId::Kade) {
+    std::vector<Arena::KadeMode::ChainPoint> points = ownMirrorPoints();
+    if (!points.empty()) {
+      reach = [points](const Orders::Foe& foe, float x, float y) {
+        std::vector<int> path;
+        return Arena::KadeMode::mirrorChain(x, y, foe.x, foe.y, foe.radius,
+                                            points,
+                                            Arena::Tuning::KADE_SHOT_RANGE,
+                                            path);
+      };
+    }
+  }
   Orders::Steer steering = Orders::step(order, localPlayer.x, localPlayer.y,
                                         range, targets,
-                                        walkBlocker ? &blocked : nullptr);
+                                        walkBlocker ? &blocked : nullptr,
+                                        reach ? &reach : nullptr);
   if (arena) {
     auto me = arena->players().find(localPlayerId);
     if (me != arena->players().end() && me->second.swingHoldMs > 0.0f) {

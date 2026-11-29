@@ -137,7 +137,11 @@ bool AbilitySystem::attackableTarget(const Player& player, AttackTarget& out) {
   }
   float reach = Arena::attackRange(player.characterId, player.resource) +
                 out.radius + Arena::Tuning::ATTACK_RANGE_SLACK;
-  return length(out.x - player.x, out.y - player.y) <= reach;
+  if (length(out.x - player.x, out.y - player.y) <= reach) return true;
+  // Out of direct range: the kit may still reach it (Kade's mirror chains).
+  Kit* kit = kitFor(player);
+  return (player.controlFlags & ControlFlags::TargetMirror) == 0 && kit &&
+         kit->reachesBeyondRange(*this, player, out.x, out.y, out.radius);
 }
 
 void AbilitySystem::updateAutoAttack(Player& player, Kit& kit, bool ready) {

@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Kade's mirrors chain his shots automatically
+- **Decision** (a human's idea): an enemy out of Kade's direct reach that
+  a chain of his mirrors reaches counts as in range. Him to a mirror,
+  mirror to mirror, the last mirror to the enemy, each hop at most 240 px,
+  fewest hops first (`Arena::KadeMode::mirrorChain`, shared by the server
+  and the client so they agree). He stays put, plants, and the shot
+  ricochets through the chain into the enemy (300 ms stun), then hops.
+  Hovering such an enemy draws the shot's path. The server allows 20 px of
+  slack per hop for a target that stepped.
+- **Pillars:**
+  - **Creative Builds** decided it: where he sets his mirrors decides how
+    far he can reach, so placing them becomes the skill of his kit.
+  - **Clarity:** serves. The hover path shows the ricochet before he
+    commits to it.
+  - **Crunch:** serves. Mirrors are scarce (12 s charges), so a long
+    chain is an investment that enemies can walk out of.
+  - **Trades:** a set-up chain lets him shoot from very far and stay safe;
+    worth watching with three mirrors in a line (up to four hops, about
+    960 px).
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `include/ArenaData.h` (`mirrorChain`), `src/CharacterKits.cpp`
+  (`KadeKit::reachesBeyondRange`, the chain shot), `include/ClickOrders.h`
+  (`ReachFn`), `src/ArenaView.cpp` (the hover path)
+
 ## 2026-11-28: Kade's auto-attack: plant, blast, hop; two leaps only to drop a mirror
 - **Decision** (the human's corrections after playing the two-leap build):
   - His auto-attack is a ranged shot with a hop, like Kalista's: plant

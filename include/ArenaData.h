@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 // Shared (client + server) game data for the playable prototype: genera,
 // enemy kinds, character kits and infusion descriptions. Pure data, no
@@ -283,6 +285,54 @@ inline void mirrorFacing(float pinX, float pinY, float aimX, float aimY,
   float a = std::round(std::atan2(dy, dx) / step) * step;
   dirX = std::cos(a);
   dirY = std::sin(a);
+}
+
+// A point a shot can pass through (one of Kade's mirrors).
+struct ChainPoint {
+  float x, y;
+};
+
+// Kade's shots ricochet through his mirrors on their own. The fewest-hop
+// chain from (sx, sy) through `mirrors` to a target at (tx, ty) of radius
+// `targetRadius`, every hop at most `reach` long (the last one to the
+// target's edge). Fills `path` with mirror indices, in order. False if no
+// chain gets there. The server (range and the shot) and the client (when to
+// stop walking, the hover preview) both use this, so they agree.
+inline bool mirrorChain(float sx, float sy, float tx, float ty,
+                        float targetRadius, const std::vector<ChainPoint>& mirrors,
+                        float reach, std::vector<int>& path) {
+  path.clear();
+  const int n = static_cast<int>(mirrors.size());
+  auto within = [](float x0, float y0, float x1, float y1, float r) {
+    float dx = x1 - x0, dy = y1 - y0;
+    return dx * dx + dy * dy <= r * r;
+  };
+  // Breadth first: from him to the mirrors he reaches, mirror to mirror.
+  std::vector<int> from(n, -2);  // -2 unseen, -1 reached from him
+  std::vector<int> queue;
+  for (int i = 0; i < n; i++) {
+    if (within(sx, sy, mirrors[i].x, mirrors[i].y, reach)) {
+      from[i] = -1;
+      queue.push_back(i);
+    }
+  }
+  for (size_t q = 0; q < queue.size(); q++) {
+    int i = queue[q];
+    if (within(mirrors[i].x, mirrors[i].y, tx, ty, reach + targetRadius)) {
+      for (int at = i; at >= 0; at = from[at]) path.push_back(at);
+      std::reverse(path.begin(), path.end());
+      return true;
+    }
+    for (int j = 0; j < n; j++) {
+      if (from[j] != -2) continue;
+      if (within(mirrors[i].x, mirrors[i].y, mirrors[j].x, mirrors[j].y,
+                 reach)) {
+        from[j] = i;
+        queue.push_back(j);
+      }
+    }
+  }
+  return false;
 }
 }  // namespace KadeMode
 

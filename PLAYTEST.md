@@ -69,7 +69,9 @@ order.
   he hops. RMB on an enemy none of your mirrors reaches (with a charge):
   he leaps in and slams a mirror at its feet first, then shoots the mirror
   into it for a longer stun. RMB on one of your mirrors: the shot carries
-  on from it to the nearest enemy (twice your reach). Attack-move (A)
+  on from it to the nearest enemy (twice your reach). An enemy out of your
+  reach that a chain of your mirrors reaches is in range: hovering it
+  shows the ricochet, and RMB shoots it through them. Attack-move (A)
   shows where a mirror would go: hold LMB to pin it and turn its glass,
   let go to set it. Charges come back every 12 s.
 

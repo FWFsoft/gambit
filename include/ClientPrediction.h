@@ -111,6 +111,8 @@ class ClientPrediction {
   // The ground point under the cursor (where a click walks to).
   float getGroundX() const { return groundX; }
   float getGroundY() const { return groundY; }
+  // Kade: where his own mirrors stand (for mirror chains).
+  std::vector<Arena::KadeMode::ChainPoint> ownMirrorPoints() const;
   // Kade: the mirror zone under the cursor (a click there shoots off it).
   uint32_t hoveredMirror() const { return hoverMirror & ~MIRROR_TARGET; }
   // How far Tab looks for enemies, from the hero.
