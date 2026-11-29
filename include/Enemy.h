@@ -87,6 +87,15 @@ struct Enemy : public Animatable {
   int divesStarted = 0, divesLanded = 0, victimsDowned = 0;
   float mauled = 0.0f;  // damage it dealt
 
+  // The Warden and its prisoners (issue #108).
+  uint32_t wardenId = 0;   // a prisoner: whose chain it is on
+  int chainSlot = 0;       // a prisoner: where it trails behind
+  bool freed = false;      // a prisoner: broken free, fleeing
+  float fleeMs = 0.0f;
+  float faceX = 0.0f, faceY = 1.0f;  // a Warden: the way it last walked
+  int prisonersFreed = 0;  // a Warden: ArenaSim tally
+  float exposedAtMs = -1.0f;  // a Warden: when its last prisoner went
+
   // Threat (issue #106): who it wants to fight. `threat` drives targeting;
   // `hitBy` is the same damage with no multipliers, heals or taunts (what
   // ArenaSim compares against).

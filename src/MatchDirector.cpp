@@ -830,10 +830,13 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
       says = Announcement::QuestionBehemoth;
     } else if (kind == EnemyKind::VenoxaridDiver) {
       says = Announcement::QuestionDiver;
+    } else if (kind == EnemyKind::VenoxaridWarden) {
+      says = Announcement::QuestionWarden;
     }
     abilities->clampToWorld(qx, qy);
     EnemySystem::SpawnOptions options;
     options.targetShip = raid;
+    options.prisoners = Tuning::WARDEN_PRISONERS[round - 1];
     enemies->spawn(kind, qx, qy, options);
     abilities->fxAnnounce(says);
     picked = kind;
@@ -1421,6 +1424,25 @@ void MatchDirector::dropLoot(const Enemy& enemy) {
   }
 }
 
+void MatchDirector::onPrisonerFreed(float x, float y, uint32_t freerId) {
+  // The user's call: freed prisoners drop something and flee.
+  if (hooks.spawnPickup) {
+    hooks.spawnPickup(Arena::PickupId::scrap(Tuning::PRISONER_SCRAP), x + 18.0f,
+                      y);
+    if (random01() < Tuning::PRISONER_INFUSION_CHANCE) {
+      hooks.spawnPickup(
+          Arena::PickupId::infusion(Arena::fieldedGenus(genusAt(x, y)) ==
+                                            Genus::None
+                                        ? Genus::Venoxarid
+                                        : genusAt(x, y),
+                                    randomPart()),
+          x - 18.0f, y);
+    }
+  }
+  auto it = players.find(freerId);
+  if (it != players.end()) it->second.score += 20;
+}
+
 bool MatchDirector::onPickup(Player& player, uint32_t itemId) {
   if (!isParticipant(player) || player.isDead()) return false;
 
@@ -1676,6 +1698,14 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
       float x = player.aimX, y = player.aimY;
       abilities->clampToWorld(x, y);
       enemies->spawn(EnemyKind::VenoxaridDiver, x, y);
+      break;
+    }
+    case DebugCommandKind::SpawnWarden: {
+      float x = player.aimX, y = player.aimY;
+      abilities->clampToWorld(x, y);
+      EnemySystem::SpawnOptions options;
+      options.prisoners = 3;
+      enemies->spawn(EnemyKind::VenoxaridWarden, x, y, options);
       break;
     }
     case DebugCommandKind::SpawnChanneler: {

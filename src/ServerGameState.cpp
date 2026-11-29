@@ -700,6 +700,10 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 }
 
 void ServerGameState::handleEnemyDeaths() {
+  // Prisoners freed from a Warden leave their gifts (issue #108).
+  for (const auto& freed : enemySystem->takeFreed()) {
+    director->onPrisonerFreed(freed.x, freed.y, freed.freerId);
+  }
   auto deaths = enemySystem->takeDeaths();
   for (const auto& death : deaths) {
     const Enemy* enemy = enemySystem->find(death.enemyId);

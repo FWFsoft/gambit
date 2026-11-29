@@ -396,9 +396,17 @@ void ArenaView::handleHotkeys() {
   if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) debug(DebugCommandKind::ToggleGodMode);
   if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) debug(DebugCommandKind::KillAll);
   if (ImGui::IsKeyPressed(ImGuiKey_F10, false)) debug(DebugCommandKind::SpawnBoss);
+  // F11: a Venoxarid swarm; Shift+F11: a Warden and its prisoners where
+  // you aim (issue #108).
   if (ImGui::IsKeyPressed(ImGuiKey_F11, false)) {
-    debug(DebugCommandKind::SpawnWave,
-          static_cast<uint8_t>(Arena::Genus::Venoxarid));
+    bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
+                 ImGui::IsKeyDown(ImGuiKey_RightShift);
+    if (shift) {
+      debug(DebugCommandKind::SpawnWarden);
+    } else {
+      debug(DebugCommandKind::SpawnWave,
+            static_cast<uint8_t>(Arena::Genus::Venoxarid));
+    }
   }
 
   // Effect lab (F12): number keys drive each effect verb near the cursor.

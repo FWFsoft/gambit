@@ -3015,6 +3015,32 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool interrupted =
       channeler && (view.state.flags2 & EnemyFlags2::Interrupted) != 0;
   bool rallying = channeler && (view.state.flags2 & EnemyFlags2::Rallying) != 0;
+  // The Warden and its prisoners (issue #108).
+  bool prisoner = kind == Arena::EnemyKind::VenoxaridPrisoner;
+  bool prisonerFreed =
+      prisoner && (view.state.flags2 & EnemyFlags2::PrisonerFreed) != 0;
+  bool wardenExposed = kind == Arena::EnemyKind::VenoxaridWarden && !view.dying &&
+                       (view.state.flags2 & EnemyFlags2::WardenExposed) != 0;
+  if (prisoner && !prisonerFreed && view.state.targetId != 0) {
+    // The chain: from the Warden's hip to the prisoner's collar, in links.
+    auto warden = arena->enemies().find(view.state.targetId);
+    if (warden != arena->enemies().end() && !warden->second.dying) {
+      ImVec2 a = toScreen(warden->second.x, warden->second.y);
+      a.y -= 62.0f * camera->zoom;
+      ImVec2 b(feet.x, feet.y - 30.0f * camera->zoom);
+      float dx = b.x - a.x, dy = b.y - a.y;
+      float len = std::sqrt(dx * dx + dy * dy);
+      int links = std::max(3, static_cast<int>(len / (9.0f * camera->zoom)));
+      for (int i = 0; i <= links; i++) {
+        float t = static_cast<float>(i) / links;
+        // A little slack: the chain sags in the middle.
+        float sag = 14.0f * camera->zoom * 4.0f * t * (1.0f - t);
+        ImVec2 c(a.x + dx * t, a.y + dy * t + sag);
+        dl->AddCircle(c, 3.2f * camera->zoom, IM_COL32(18, 16, 20, 255), 8, 2.6f);
+        dl->AddCircle(c, 3.2f * camera->zoom, IM_COL32(150, 150, 160, 255), 8, 1.2f);
+      }
+    }
+  }
   // The Diver (issue #107): marking its victim (crouched), leaping,
   // mauling on their back, or caught.
   bool diver = kind == Arena::EnemyKind::VenoxaridDiver;
@@ -3271,6 +3297,17 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
           forced = std::min(clip->frames - 1, static_cast<int>(p * frames));
         }
       }
+    } else if (prisonerFreed) {
+      // Free: the chains fall (one-shot), then it runs for it.
+      if (anim.clip != "freed") {
+        anim.clip = "freed";
+        anim.startSeconds = timeSeconds;
+      }
+      elapsed = timeSeconds - anim.startSeconds;
+      clip = actor->find("freed");
+      if (clip && elapsed * clip->fps >= clip->frames) {
+        clip = actor->find("flee");
+      }
     } else if (view.dying) {
       clip = actor->find("death");
       elapsed = view.deathMs / 1000.0f;
@@ -3306,6 +3343,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       }
       clip = actor->find(name);
       elapsed = timeSeconds - anim.startSeconds;
+    } else if (wardenExposed && speed <= 8.0f) {
+      clip = actor->find("exposed");
     } else if (behemoth && !stunned && speed <= 8.0f &&
                view.state.state == static_cast<uint8_t>(EnemyState::Chase)) {
       clip = actor->find("blocked");
@@ -4069,9 +4108,23 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                    (elite && !ownEliteArt ? 1.22f : 1.0f) * camera->zoom;
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
+    // A prisoner shows only the debuffs moved onto it (pips below).
+    bool isPrisoner = Arena::isPrisoner(kind);
     bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut ||
                       kind == Arena::EnemyKind::VenoxaridBehemoth ||
-                      kind == Arena::EnemyKind::VenoxaridChanneler;
+                      kind == Arena::EnemyKind::VenoxaridChanneler ||
+                      kind == Arena::EnemyKind::VenoxaridWarden;
+    if (isPrisoner) {
+      hurt = false;
+    }
+    // The Warden: "CHAINED" while its prisoners shield it, "EXPOSED" once
+    // they are all free (issue #108).
+    if (kind == Arena::EnemyKind::VenoxaridWarden) {
+      bool exposed = (view.state.flags2 & EnemyFlags2::WardenExposed) != 0;
+      text(dl, ImVec2(feet.x, top - 26.0f),
+           exposed ? IM_COL32(255, 150, 70, 255) : IM_COL32(175, 175, 190, 255),
+           exposed ? 14.0f : 11.0f, exposed ? "EXPOSED" : "CHAINED");
+    }
     if (hurt || elite || juggernaut) {
       float width = std::max(26.0f, def.radius * 2.2f);
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,

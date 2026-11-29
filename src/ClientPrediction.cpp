@@ -223,6 +223,10 @@ std::vector<Orders::Foe> ClientPrediction::visibleFoes() const {
     }
     // Held by someone (El Presidente's grapple): not a target of its own.
     if ((view.state.flags & EnemyFlags::Grappled) != 0) continue;
+    // A Warden's prisoner is not an enemy (issue #108).
+    if (Arena::isPrisoner(static_cast<Arena::EnemyKind>(view.state.type))) {
+      continue;
+    }
     float radius =
         Arena::enemyDef(static_cast<Arena::EnemyKind>(view.state.type)).radius;
     foes.push_back({id, view.x, view.y, radius});

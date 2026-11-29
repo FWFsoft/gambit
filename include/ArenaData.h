@@ -98,7 +98,14 @@ enum class EnemyKind : uint8_t {
   // nothing; any control (stun, snare, slow, grab, knock-up, a real shove
   // or pull) catches it and kills it on the spot.
   VenoxaridDiver = 19,
-  Count = 20
+  // The Winger's question (issue #108): the Warden drags withered
+  // prisoners on chains. Debuffs put on it move onto them, and while any
+  // is chained it shrugs off most damage. Heal beside a prisoner to free
+  // it (it drops something and flees); with none left it is exposed.
+  VenoxaridWarden = 20,
+  // A Warden's prisoner: not an enemy. Nothing targets or hits it.
+  VenoxaridPrisoner = 21,
+  Count = 22
 };
 
 struct EnemyKindDef {
@@ -122,6 +129,10 @@ const EnemyKindDef& enemyDef(EnemyKind kind);
 EnemyKind enemyKindFor(Genus genus, EnemyTier tier);
 // A civilian never attacks; it runs from players.
 bool isCivilian(EnemyKind kind);
+// A Warden's prisoner (issue #108): never targeted, hit or counted.
+inline bool isPrisoner(EnemyKind kind) {
+  return kind == EnemyKind::VenoxaridPrisoner;
+}
 // True for a genus on the simplified roster (a grunt and its elite).
 bool hasThugRoster(Genus genus);
 
@@ -209,6 +220,7 @@ constexpr QuestionDef QUESTIONS[] = {
     {EnemyKind::VenoxaridChanneler, Archetype::Playmaker, true, 1},
     {EnemyKind::VenoxaridJuggernaut, Archetype::Striker, true, 1},
     {EnemyKind::VenoxaridDiver, Archetype::Playmaker, true, 2},
+    {EnemyKind::VenoxaridWarden, Archetype::Winger, true, 1},
 };
 constexpr int QUESTION_COUNT = sizeof(QUESTIONS) / sizeof(QUESTIONS[0]);
 // The table entry for a kind, or null if it is not a question.
@@ -783,6 +795,20 @@ constexpr float DIVER_SHRED_MS = 1000.0f;
 constexpr float DIVER_SHRED_DAMAGE = 22.0f;
 // How long the "CAUGHT" pose shows before it is gone.
 constexpr float DIVER_CAUGHT_MS = 900.0f;
+
+// The Warden (issue #108). It drags PRISONERS[round] on chains this long.
+// While any is chained it takes CHAINED_DAMAGE_TAKEN of every hit and its
+// debuffs move onto a prisoner. A hero's heal that lands on someone within
+// FREE_REACH of a chained prisoner frees the nearest one (one per heal):
+// it
+// drops scrap (and maybe an infusion) and flees for FLEE_MS, then is gone.
+constexpr int WARDEN_PRISONERS[3] = {2, 3, 4};
+constexpr float WARDEN_CHAIN = 75.0f;
+constexpr float WARDEN_CHAINED_DAMAGE_TAKEN = 0.05f;
+constexpr float PRISONER_FREE_REACH = 160.0f;
+constexpr float PRISONER_FLEE_MS = 2600.0f;
+constexpr int PRISONER_SCRAP = 4;
+constexpr float PRISONER_INFUSION_CHANCE = 0.35f;
 // Threat (issue #106): each enemy keeps a table of threat per hero. Damage
 // adds its amount times the hero's threat multiplier (DEFENDER for a
 // Defender, times Player::threatBonus); healing adds HEAL_RATE of the

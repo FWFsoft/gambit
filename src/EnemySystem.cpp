@@ -108,7 +108,122 @@ uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
 
   uint32_t id = enemy.id;
   enemies[id] = enemy;
+  // A Warden comes with its prisoners on chains behind it (issue #108).
+  if (kind == EnemyKind::VenoxaridWarden) {
+    for (int i = 0; i < options.prisoners; i++) {
+      SpawnOptions chained;
+      uint32_t pid = spawn(EnemyKind::VenoxaridPrisoner, x, y + 40.0f, chained);
+      Enemy& p = enemies[pid];
+      p.wardenId = id;
+      p.chainSlot = i;
+      p.targetShip = false;
+    }
+  }
   return id;
+}
+
+std::vector<Enemy*> EnemySystem::chainedPrisoners(uint32_t wardenId) {
+  std::vector<Enemy*> out;
+  for (auto& [id, e] : enemies) {
+    if (e.type == EnemyKind::VenoxaridPrisoner && e.wardenId == wardenId &&
+        !e.freed && e.state != EnemyState::Dead) {
+      out.push_back(&e);
+    }
+  }
+  return out;
+}
+
+int EnemySystem::freePrisonersNear(float x, float y, float reach,
+                                   uint32_t freerId) {
+  // One heal or buff frees one prisoner: the nearest in reach.
+  Enemy* nearest = nullptr;
+  float best = reach;
+  for (auto& [id, e] : enemies) {
+    if (e.type != EnemyKind::VenoxaridPrisoner || e.freed ||
+        e.state == EnemyState::Dead) {
+      continue;
+    }
+    float d = distance(x, y, e.x, e.y) - e.radius;
+    if (d <= best) {
+      best = d;
+      nearest = &e;
+    }
+  }
+  int freedCount = 0;
+  if (nearest) {
+    Enemy& e = *nearest;
+    uint32_t id = e.id;
+    e.freed = true;
+    e.fleeMs = Arena::Tuning::PRISONER_FLEE_MS;
+    pendingFreed.push_back({id, e.wardenId, freerId, e.x, e.y});
+    if (Enemy* warden = find(e.wardenId)) {
+      warden->prisonersFreed++;
+      if (chainedPrisoners(warden->id).empty()) {
+        warden->exposedAtMs = accumulatedTime;
+      }
+    }
+    if (combat) combat->fxRing(e.x, e.y, 46.0f, VfxTheme::Heal);
+    freedCount++;
+  }
+  return freedCount;
+}
+
+void EnemySystem::updatePrisoner(Enemy& enemy, float deltaTime) {
+  const float dt = deltaTime / 1000.0f;
+  Enemy* warden = find(enemy.wardenId);
+  bool wardenAlive = warden && warden->state != EnemyState::Dead;
+  // Its Warden fell: the chain is loose.
+  if (!enemy.freed && !wardenAlive) {
+    enemy.freed = true;
+    enemy.fleeMs = Arena::Tuning::PRISONER_FLEE_MS;
+  }
+  if (enemy.freed) {
+    enemy.netFlags2 |= EnemyFlags2::PrisonerFreed;
+    enemy.targetPlayerId = 0;
+    enemy.state = EnemyState::Chase;
+    enemy.fleeMs -= deltaTime;
+    if (enemy.fleeMs <= 0.0f) {
+      enemy.fleeMs = 0.0f;  // gone: update() removes it (no body, no loot)
+      return;
+    }
+    // Away from the Warden (or where it was).
+    float fx = wardenAlive ? enemy.x - warden->x : enemy.x - enemy.homeX;
+    float fy = wardenAlive ? enemy.y - warden->y : enemy.y - enemy.homeY;
+    float d = std::sqrt(fx * fx + fy * fy);
+    if (d < 1.0f) {
+      fx = 0.0f;
+      fy = 1.0f;
+      d = 1.0f;
+    }
+    enemy.vx = fx / d * enemy.speed;
+    enemy.vy = fy / d * enemy.speed;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+    if (combat) combat->clampToWorld(enemy.x, enemy.y);
+    return;
+  }
+  // Chained: trails behind its Warden, fanned out by slot.
+  enemy.homeX = warden->x;  // where to flee from if the Warden falls
+  enemy.homeY = warden->y;
+  enemy.state = EnemyState::Chase;
+  enemy.targetPlayerId = warden->id;  // the chain, for the client
+  float back = std::atan2(-warden->faceY, -warden->faceX);
+  float spread = 0.55f;
+  int n = static_cast<int>(chainedPrisoners(warden->id).size());
+  float angle = back + (enemy.chainSlot - (n - 1) * 0.5f) * spread;
+  float gx = warden->x + std::cos(angle) * Arena::Tuning::WARDEN_CHAIN;
+  float gy = warden->y + std::sin(angle) * Arena::Tuning::WARDEN_CHAIN;
+  float dx = gx - enemy.x, dy = gy - enemy.y;
+  float d = std::sqrt(dx * dx + dy * dy);
+  float step = std::min(d, std::max(warden->speed * 1.6f, 120.0f) * dt);
+  if (d > 0.5f) {
+    enemy.vx = dx / d * step / std::max(0.001f, dt);
+    enemy.vy = dy / d * step / std::max(0.001f, dt);
+    enemy.x += dx / d * step;
+    enemy.y += dy / d * step;
+  } else {
+    enemy.vx = enemy.vy = 0.0f;
+  }
 }
 
 void EnemySystem::resetCamps() {
@@ -136,7 +251,8 @@ Enemy* EnemySystem::find(uint32_t enemyId) {
 int EnemySystem::livingCount() const {
   int count = 0;
   for (const auto& [id, enemy] : enemies) {
-    if (enemy.state != EnemyState::Dead) count++;
+    if (enemy.state != EnemyState::Dead && !Arena::isPrisoner(enemy.type))
+      count++;
   }
   return count;
 }
@@ -155,6 +271,12 @@ void EnemySystem::update(float deltaTime,
   // Corpses linger briefly so clients can play the death animation.
   for (auto it = enemies.begin(); it != enemies.end();) {
     Enemy& enemy = it->second;
+    // A freed prisoner that has fled is simply gone (issue #108).
+    if (enemy.type == EnemyKind::VenoxaridPrisoner && enemy.freed &&
+        enemy.fleeMs <= 0.0f) {
+      it = enemies.erase(it);
+      continue;
+    }
     if (enemy.state == EnemyState::Dead) {
       enemy.deadMs += deltaTime;
       if (enemy.deadMs >= DEAD_LINGER_MS) {
@@ -197,7 +319,10 @@ EnemySystem::Target EnemySystem::pickTarget(
     // Confused: attack the nearest other enemy.
     float best = 400.0f;
     for (const auto& [id, other] : enemies) {
-      if (id == enemy.id || other.state == EnemyState::Dead) continue;
+      if (id == enemy.id || other.state == EnemyState::Dead ||
+          Arena::isPrisoner(other.type)) {
+        continue;
+      }
       float d = distance(enemy.x, enemy.y, other.x, other.y);
       if (d < best) {
         best = d;
@@ -324,6 +449,21 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (enemy.type == EnemyKind::VenoxaridDiver) {
     updateDiver(enemy, players, effectManager, deltaTime);
     return;
+  }
+  if (enemy.type == EnemyKind::VenoxaridPrisoner) {
+    updatePrisoner(enemy, deltaTime);
+    return;
+  }
+  if (enemy.type == EnemyKind::VenoxaridWarden) {
+    if (std::abs(enemy.vx) + std::abs(enemy.vy) > 5.0f) {
+      float v = std::sqrt(enemy.vx * enemy.vx + enemy.vy * enemy.vy);
+      enemy.faceX = enemy.vx / v;
+      enemy.faceY = enemy.vy / v;
+    }
+    if (chainedPrisoners(enemy.id).empty()) {
+      enemy.netFlags2 |= EnemyFlags2::WardenExposed;
+      if (enemy.exposedAtMs < 0.0f) enemy.exposedAtMs = accumulatedTime;
+    }
   }
   if (effectManager &&
       effectManager->getEnemyEffects(enemy.id).hasEffect(EffectType::Grappled)) {
@@ -1500,7 +1640,8 @@ std::vector<Enemy*> EnemySystem::channelerPack(const Enemy& channeler) {
   const float r = Arena::Tuning::CHANNELER_PACK_RADIUS;
   for (auto& [id, other] : enemies) {
     if (id == channeler.id || other.state == EnemyState::Dead ||
-        Arena::isCivilian(other.type) || other.type == EnemyKind::Boss ||
+        Arena::isCivilian(other.type) || Arena::isPrisoner(other.type) ||
+        other.type == EnemyKind::Boss ||
         other.type == EnemyKind::VenoxaridChanneler) {
       continue;
     }

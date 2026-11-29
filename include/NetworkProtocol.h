@@ -104,6 +104,11 @@ constexpr uint8_t OnShip = 0x10;
 constexpr uint8_t DiverLeaping = 0x02;
 constexpr uint8_t DiverLatched = 0x04;
 constexpr uint8_t DiverCaught = 0x08;
+// A Warden (issue #108) reuses them too: its prisoners are all free
+// (exposed). A prisoner: freed (fleeing); while chained, its targetId is
+// its Warden's id (for the chain drawn between them).
+constexpr uint8_t WardenExposed = 0x02;
+constexpr uint8_t PrisonerFreed = 0x02;
 // Taunted: held on its holder whatever the threat (#106 taunts).
 constexpr uint8_t Taunted = 0x20;
 }  // namespace EnemyFlags2
@@ -496,7 +501,8 @@ enum class Announcement : uint8_t {
   QuestionBehemoth = 17,
   QuestionChanneler = 18,
   QuestionJuggernaut = 19,
-  QuestionDiver = 20
+  QuestionDiver = 20,
+  QuestionWarden = 21
 };
 
 struct GameEventPacket {
@@ -655,7 +661,8 @@ enum class DebugCommandKind : uint8_t {
   SpawnJuggernaut = 9,  // a Juggernaut where the player is aiming
   SpawnBehemoth = 10,   // a Behemoth where the player is aiming
   SpawnChanneler = 11,  // a Channeler and its pack where the player aims
-  SpawnDiver = 12       // a Diver where the player aims (issue #107)
+  SpawnDiver = 12,      // a Diver where the player aims (issue #107)
+  SpawnWarden = 13      // a Warden and its prisoners (issue #108)
 };
 
 // Effect lab: drive each effect verb by hand to judge how it looks.

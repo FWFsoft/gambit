@@ -1,5 +1,7 @@
 #include "EffectManager.h"
 
+#include "ArenaData.h"
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -46,6 +48,15 @@ void EffectManager::update(float deltaTime,
     if (enemyIt != enemies.end()) {
       Enemy& enemy = enemyIt->second;
       if (enemy.state == EnemyState::Dead) continue;
+      // A Warden's prisoner carries the Warden's debuffs but is never hurt
+      // by them (issue #108): only freeing it takes it off the chain.
+      if (Arena::isPrisoner(enemy.type)) {
+        float keep = enemy.health;
+        updateEntityEffects(enemyId, true, effects, enemy.health,
+                            enemy.maxHealth, deltaTime, enemy.x, enemy.y);
+        enemy.health = keep;
+        continue;
+      }
       updateEntityEffects(enemyId, true, effects, enemy.health,
                           enemy.maxHealth, deltaTime, enemy.x, enemy.y);
 
