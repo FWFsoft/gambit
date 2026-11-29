@@ -350,6 +350,10 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
       continue;
     }
 
+    if (!playerHealingEnabled && !isEnemy && effect.type == EffectType::Mend) {
+      continue;
+    }
+
     // Apply Wound/Mend DoT/HoT
     if (effect.type == EffectType::Wound || effect.type == EffectType::Mend ||
         effect.type == EffectType::Poison) {

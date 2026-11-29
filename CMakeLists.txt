@@ -997,7 +997,8 @@ set_tests_properties(PlanetMatches PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 # The live lobby with server-owned CPU teammates and every playable kit.
 add_test(NAME ManagedCrew COMMAND ArenaSim --check-crew)
-set_tests_properties(ManagedCrew PROPERTIES
+add_test(NAME RoleAwareCrew COMMAND ArenaSim --check-roles)
+set_tests_properties(ManagedCrew RoleAwareCrew PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 # Same match without god mode: either result is fine, it just has to finish.
 add_test(NAME ArenaMatchBots COMMAND ArenaSim --quiet)

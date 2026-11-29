@@ -35,6 +35,8 @@ class EffectManager {
           canAct(true) {}
   };
 
+  void setPlayerHealingEnabled(bool enabled) { playerHealingEnabled = enabled; }
+
   // Update all active effects (tick durations, apply DoT/HoT)
   void update(float deltaTime, std::unordered_map<uint32_t, Player>& players,
               std::unordered_map<uint32_t, Enemy>& enemies,
@@ -97,6 +99,7 @@ class EffectManager {
   }
 
  private:
+  bool playerHealingEnabled = true;
   // Active effects per entity
   std::unordered_map<uint32_t, ActiveEffects> playerEffects;
   std::unordered_map<uint32_t, ActiveEffects> enemyEffects;

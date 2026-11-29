@@ -19,13 +19,15 @@
 #include "config/TimingConfig.h"
 
 ServerGameState::ServerGameState(NetworkServer* server,
-                                 const WorldConfig& world, bool managedCrew)
+                                 const WorldConfig& world, bool managedCrew,
+                                 std::optional<uint32_t> seed)
     : server(server),
       worldWidth(world.width),
       worldHeight(world.height),
       collisionSystem(world.collisionSystem),
       playerSpawns(nullptr),
       serverTick(0),
+      siteRng(seed ? *seed : std::random_device{}()),
       nextWorldItemId(1) {
   // Initialize player spawns
   if (world.tiledMap != nullptr && !world.tiledMap->getPlayerSpawns().empty()) {
@@ -98,6 +100,8 @@ ServerGameState::ServerGameState(NetworkServer* server,
     director->setTerrain(&world.tiledMap->terrain());
     director->setZoneScale(world.tiledMap->getMapFloat("zone_scale", 1.0f));
   }
+
+  if (seed) director->seedRegionLayout(*seed);
 
   // Damage-over-time ticks show numbers and count toward the source's score.
   effectManager->setDotCallback([this](const EffectManager::DotTick& tick) {
