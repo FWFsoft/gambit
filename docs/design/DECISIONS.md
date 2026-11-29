@@ -46,7 +46,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   and is answered by a teammate, mostly the Playmaker. Done when met
   (ArenaSim, 10 seeds, `--diver`): with the full crew, Divers downed 0.2
   heroes a match and dealt 954 damage; with Zephyr idle, 2.9 heroes and
-  2116. Crunch serves (a 1 s warning to group up or get control ready).
+  2116. With the role-aware CPUs merged since (#140, much better healing)
+  the gap in downs shrinks (0 vs 0.2 a match) but the damage gap holds
+  (640 vs 1478); with all four questions the crew won 10/10 (F6 had been
+  7/10 with the old bots). Crunch serves (a 1 s warning to group up or get control ready).
   Clarity serves (mark, warning, IMMUNE, CAUGHT, all checked in the
   client). Creative Builds: any control from any kit or infusion answers
   it; with Slow counting, many builds do, which **weakens** it as a
