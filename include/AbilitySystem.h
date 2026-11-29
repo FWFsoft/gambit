@@ -260,6 +260,8 @@ class AbilitySystem {
   // anything else judges them dead. Call before the match rules run.
   void settleDeaths();
   // When false, players cannot use abilities (lobby / intermission / end).
+  // ArenaSim can isolate the contribution of player-sourced healing.
+  void setPlayerHealingEnabled(bool enabled) { playerHealingEnabled = enabled; }
   void setCombatEnabled(bool enabled) { combatEnabled = enabled; }
   // Night: the crew is camped and nobody walks (speedMult 0, which client
   // prediction also uses).
@@ -465,6 +467,7 @@ class AbilitySystem {
   const CollisionSystem* collision;
   float worldWidth, worldHeight;
   EmitFn emitFn;
+  bool playerHealingEnabled = true;
   bool combatEnabled = true;
   bool movementLocked = false;
 

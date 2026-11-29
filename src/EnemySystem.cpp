@@ -63,6 +63,12 @@ void EnemySystem::spawnAllEnemies() {
   }
 }
 
+void EnemySystem::setDamageMultiplier(float multiplier) {
+  const float ratio = multiplier / damageMultiplier;
+  for (auto& [id, enemy] : enemies) enemy.damage *= ratio;
+  damageMultiplier = multiplier;
+}
+
 uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
                             const SpawnOptions& options) {
   const Arena::EnemyKindDef& def = Arena::enemyDef(kind);
@@ -76,7 +82,7 @@ uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
   enemy.homeX = x;
   enemy.homeY = y;
   enemy.maxHealth = def.maxHealth * options.healthScale;
-  enemy.damage = def.damage * options.damageScale;
+  enemy.damage = def.damage * options.damageScale * damageMultiplier;
   enemy.speed = def.speed;
   enemy.radius = def.radius;
   enemy.attackRange = def.attackRange;

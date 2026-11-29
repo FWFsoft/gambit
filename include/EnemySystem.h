@@ -33,6 +33,8 @@ class EnemySystem {
   void setActiveSite(int site) { activeSite = site; }
   int getActiveSite() const { return activeSite; }
 
+  void setDamageMultiplier(float multiplier);
+
   struct SpawnOptions {
     bool targetShip = false;
     bool elite = false;
@@ -121,6 +123,7 @@ class EnemySystem {
   }
 
  private:
+  float damageMultiplier = 1.0f;
   struct DisabledZone {
     float x, y, radius;
   };
