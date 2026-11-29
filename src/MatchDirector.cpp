@@ -633,10 +633,10 @@ void MatchDirector::updateSpawning(float dtMs, bool bossPhase) {
   // Solo has nobody to revive you, so it gets a lighter load.
   float playerScale = participants == 1 ? 0.65f : 0.55f + 0.45f * participants;
 
-  // Rounds have no roaming spawns: the field's enemies are the camps at the
-  // points of interest, so where you go decides what you fight.
-  if (bossPhase) spawnTimer -= dtMs;
-  if (bossPhase && spawnTimer <= 0.0f) {
+  // Live rounds use the camps at points of interest. ArenaSim can enable
+  // roaming packs to measure how encounter cadence changes pressure.
+  if (bossPhase || roamingPacks) spawnTimer -= dtMs;
+  if ((bossPhase || roamingPacks) && spawnTimer <= 0.0f) {
     spawnTimer = Tuning::SPAWN_INTERVAL_MS -
                  400.0f * (std::min(currentRound, Tuning::ROUND_COUNT) - 1);
 
@@ -1637,6 +1637,11 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
 
 void MatchDirector::setTerrain(const TerrainGrid* grid) {
   terrain = grid;
+  dealRegions();
+}
+
+void MatchDirector::seedRegionLayout(uint32_t seed) {
+  regionRng.seed(seed);
   dealRegions();
 }
 

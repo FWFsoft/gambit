@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "CrewPilot.h"
 
 #include <cstdlib>
@@ -28,7 +30,8 @@ class MatchDirector;
 class ServerGameState {
  public:
   ServerGameState(NetworkServer* server, const WorldConfig& world,
-                  bool managedCrew = true);
+                  bool managedCrew = true,
+                  std::optional<uint32_t> seed = std::nullopt);
   ~ServerGameState();
 
   EnemySystem* getEnemySystem() { return enemySystem.get(); }
@@ -75,7 +78,7 @@ class ServerGameState {
   const TiledMap* tiledMap = nullptr;
   int landingSite = -1;
   std::vector<PlayerSpawn> siteSpawns;  // the active site's player spawns
-  std::mt19937 siteRng{std::random_device{}()};
+  std::mt19937 siteRng;
 
   // World item management
   std::unordered_map<uint32_t, WorldItem> worldItems;

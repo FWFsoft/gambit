@@ -45,6 +45,8 @@ class MatchDirector {
 
   // The map's regions: each is dealt a genus per match (Arena::regionGenus).
   void setTerrain(const TerrainGrid* terrain);
+  void seedRegionLayout(uint32_t seed);
+  void setRoamingPacks(bool enabled) { roamingPacks = enabled; }
   // A bigger map has a bigger storm: the zone's radii and the "far"
   // objective distance are the Tuning values times this (map property
   // "zone_scale"; 1 on the prototype arena).
@@ -144,6 +146,7 @@ class MatchDirector {
   float worldWidth, worldHeight;
   Hooks hooks;
   bool managedCrew;
+  bool roamingPacks = false;
   uint32_t nextCpuId = FIRST_CPU_PLAYER_ID;
   std::mt19937 crewRng{std::random_device{}()};
 

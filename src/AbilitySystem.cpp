@@ -878,7 +878,8 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
 
 float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
                                 bool allowEcho, bool isEcho) {
-  if (target.isDead() || amount <= 0.0f) return 0.0f;
+  if ((!playerHealingEnabled && healerId != 0) || target.isDead() ||
+      amount <= 0.0f) return 0.0f;
   float applied = std::min(target.maxHealth - target.health, amount);
   target.health += applied;
 
