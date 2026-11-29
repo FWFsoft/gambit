@@ -78,6 +78,14 @@ struct World {
     }
   }
   uint32_t targetOf(uint32_t id) { return at(id).targetPlayerId; }
+  // Hero `id` holds `buttons` aimed at (aimX, aimY): abilities cast.
+  void press(uint32_t id, uint8_t buttons, float aimX, float aimY, float ms) {
+    for (float t = 0.0f; t < ms; t += TICK_MS) {
+      combat.setInput(players[id], buttons, aimX, aimY);
+      combat.update(TICK_MS);
+      run(TICK_MS);
+    }
+  }
 };
 
 void testDamageMakesThreat() {
@@ -194,6 +202,32 @@ void testRaidersKeepToTheShip() {
   std::cout << "  ok: a raider keeps to the ship until it is angry enough\n";
 }
 
+// Every Defender has a taunt: Volgore's Ferocious Bellow and Suds' Round's
+// On Me! (Q) pull an enemy off a hero with far more threat on it.
+void testDefendersTaunt() {
+  for (uint32_t defender : {C::Volgore, C::Suds}) {
+    World w;
+    w.add(D, defender, 0.0f, 150.0f);
+    uint32_t e = w.grunt();
+    w.enemies.addThreat(e, A, 1000.0f, 1000.0f);
+    w.run(50.0f);
+    assert(w.targetOf(e) == A);
+    // Volgore bellows around himself; Suds lobs his round at the enemy.
+    w.press(D, InputButtons::Special, 0.0f, 0.0f, 50.0f);
+    w.press(D, 0, 0.0f, 0.0f, 1200.0f);  // the brews land
+    assert(w.at(e).tauntedBy == D);
+    assert(w.targetOf(e) == D);
+    assert((w.at(e).netFlags2 & EnemyFlags2::Taunted) != 0);
+    // It lasts DEFENDER_TAUNT_MS. The taunt lifted the Defender's threat
+    // above A's, so the enemy stays on them until A out-threatens them.
+    w.run(T::DEFENDER_TAUNT_MS + 500.0f);
+    assert(w.at(e).tauntedBy == 0);
+    assert((w.at(e).netFlags2 & EnemyFlags2::Taunted) == 0);
+    assert(w.targetOf(e) == D);
+  }
+  std::cout << "  ok: Volgore's bellow and Suds' round taunt\n";
+}
+
 }  // namespace
 
 int main() {
@@ -206,6 +240,7 @@ int main() {
   testMarkedIsABonus();
   testHealingMakesThreat();
   testRaidersKeepToTheShip();
+  testDefendersTaunt();
   std::cout << "All threat tests passed\n";
   return 0;
 }

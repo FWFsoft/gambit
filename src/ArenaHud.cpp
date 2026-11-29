@@ -596,13 +596,16 @@ void ArenaView::drawPlateAggro(ImDrawList* dl, uint32_t enemyId, ImVec2 at,
   if (!fighting) {
     std::snprintf(on, sizeof(on), "IDLE");
   } else if (st.targetId == me) {
-    std::snprintf(on, sizeof(on), "ON YOU");
+    std::snprintf(on, sizeof(on),
+                  (st.flags2 & EnemyFlags2::Taunted) ? "TAUNTED BY YOU" : "ON YOU");
     onColour = IM_COL32(255, 90, 70, 255);
   } else if (st.targetId != 0) {
     auto p = arena->players().find(st.targetId);
     uint32_t character = p != arena->players().end() ? p->second.state.characterId : 0;
     const Arena::KitInfo* kit = Arena::kitInfo(character);
-    std::snprintf(on, sizeof(on), "ON %s", kit ? kit->name : "A CREWMATE");
+    std::snprintf(on, sizeof(on), "%s %s",
+                  (st.flags2 & EnemyFlags2::Taunted) ? "TAUNTED BY" : "ON",
+                  kit ? kit->name : "A CREWMATE");
     for (char* c = on; *c; c++) *c = static_cast<char>(std::toupper(*c));
     onColour = rgba(crewRgb(character), 1.0f);
   } else if (confused) {
@@ -615,7 +618,7 @@ void ArenaView::drawPlateAggro(ImDrawList* dl, uint32_t enemyId, ImVec2 at,
   } else {
     std::snprintf(on, sizeof(on), "NOT ON A HERO");
   }
-  const float labelW = 118.0f;
+  const float labelW = 140.0f;  // fits "TAUNTED BY VOLGORE"
   if (fighting && st.targetId != 0) {
     // A chip in the holder's colour, as over the enemy.
     ImVec2 c(at.x + 5.0f, at.y + 7.0f);
