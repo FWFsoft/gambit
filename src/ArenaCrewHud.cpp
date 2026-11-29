@@ -56,23 +56,6 @@ constexpr float ECHO_SPARKLE_MS = 650.0f;
 constexpr Rgb GOLD = {1.0f, 0.80f, 0.36f};
 constexpr Rgb HELP = {1.0f, 0.58f, 0.22f};
 
-// One colour per archetype (ARCHETYPES.md roles): the frame's edge strip,
-// the portrait ring and the role word. Chosen to stay apart from the
-// health colours (green / yellow / red) and from Isaac's gold.
-Rgb archetypeRgb(Arena::Archetype a) {
-  switch (a) {
-    case Arena::Archetype::Defender:
-      return {0.38f, 0.62f, 1.0f};  // steel blue
-    case Arena::Archetype::Striker:
-      return {1.0f, 0.42f, 0.30f};  // hot red-orange
-    case Arena::Archetype::Winger:
-      return {0.36f, 0.92f, 0.80f};  // aqua
-    case Arena::Archetype::Playmaker:
-      return {0.78f, 0.50f, 1.0f};  // violet
-  }
-  return {0.8f, 0.8f, 0.8f};
-}
-
 ImU32 healthColour(float fraction) {
   // Red exactly when the crew is told they are low (the edge arrow).
   if (fraction <= 0.40f) return IM_COL32(240, 70, 60, 255);

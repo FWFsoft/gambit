@@ -840,6 +840,28 @@ void ServerGameState::broadcastStateUpdate() {
       state.maxHealth = enemy.maxHealth;
       state.flags = enemy.netFlags;
       state.flags2 = enemy.netFlags2;
+      // Aggro (#118): who it is on, and the top of its threat table.
+      bool fighting = enemy.state == EnemyState::Chase ||
+                      enemy.state == EnemyState::Attack;
+      state.targetId = fighting ? enemy.targetPlayerId : 0;
+      {
+        Enemy::ThreatEntry top[Enemy::THREAT_SLOTS];
+        int n = 0;
+        for (const Enemy::ThreatEntry& e : enemy.threatTable) {
+          if (e.playerId != 0 && e.threat >= 0.5f) top[n++] = e;
+        }
+        std::sort(top, top + n, [](const Enemy::ThreatEntry& a,
+                                   const Enemy::ThreatEntry& b) {
+          return a.threat > b.threat;
+        });
+        n = std::min(n, NetworkEnemyState::NET_THREAT_SLOTS);
+        state.threatCount = static_cast<uint8_t>(n);
+        for (int i = 0; i < n; i++) {
+          state.threatPlayer[i] = top[i].playerId;
+          state.threat[i] = static_cast<uint16_t>(
+              std::min(65535.0f, std::round(top[i].threat)));
+        }
+      }
       state.windup = 0;
       if (enemy.state == EnemyState::Attack && enemy.windupTotalMs > 0.0f) {
         float progress = 1.0f - enemy.windupMs / enemy.windupTotalMs;
@@ -856,7 +878,13 @@ void ServerGameState::broadcastStateUpdate() {
           sent->second.flags == state.flags &&
           sent->second.flags2 == state.flags2 &&
           sent->second.windup == state.windup &&
-          sent->second.type == state.type;
+          sent->second.type == state.type &&
+          sent->second.targetId == state.targetId &&
+          sent->second.threatCount == state.threatCount &&
+          std::equal(state.threatPlayer, state.threatPlayer + state.threatCount,
+                     sent->second.threatPlayer) &&
+          std::equal(state.threat, state.threat + state.threatCount,
+                     sent->second.threat);
       if (unchanged && (serverTick + id) % ENEMY_RESEND_TICKS != 0) continue;
       lastSentEnemy[id] = state;
       enemyPacket.enemies.push_back(state);

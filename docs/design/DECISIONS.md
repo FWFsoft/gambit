@@ -21,6 +21,40 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Show who holds aggro (E2, issue #118)
+- **Decision:** Each enemy's state now carries the hero it is fighting and
+  the top four entries of its threat table (rounded). Three signals:
+  (1) over every enemy that is on a hero, a small diamond in that hero's
+  crew colour (the archetype colour the crew frames already use:
+  Defender steel blue, Striker red-orange, Winger aqua, Playmaker violet),
+  left of its health bar's row; (2) a thin red ring on the ground under
+  every enemy that is on you; (3) on the target plate, a row with "ON
+  <HERO>" in that hero's colour ("ON YOU" in red, "ON THE SHIP",
+  "CONFUSED", "IDLE") and your threat as a bar in your colour. The bar
+  fills toward a white tick at what it takes to pull the enemy (its
+  holder's threat x1.1); when you hold it, the tick is the runner-up
+  ("YOU HOLD IT"), so a Defender sees how safe their hold is.
+- **Pillars:** Clarity (the E1 gap: threat was invisible), in service of
+  Comradery (a Defender can see what is loose and go get it) and Crunch
+  (pull or peel is now a read, not a guess).
+- **Why:** The ring under enemies on you is the strongest signal because
+  it answers the question that matters most ("what is coming for me");
+  it is thin and red so it reads apart from the selection rim (white),
+  the hover glow (body red) and the Behemoth's winded ring (thick orange).
+  The holder marker is a small diamond, not a line to the hero: a swarm of
+  lines would bury the fight (Clarity, clutter). Crew colours are by
+  archetype, not per player, because the crew frames already teach them
+  and the role-locked lobby (A1, #95) makes them unique per crew; until
+  then two heroes of one archetype share a colour (the plate still names
+  the hero). The plate bar ignores proximity and Marked, which also move
+  targeting slightly, and a taunt beats it outright; it is a guide, not
+  the exact rule. Rejected: threat numbers over enemies (noise) and a
+  full threat list on the plate (too much to read mid-fight).
+- **Status:** Built, needs review
+- **Where:** `NetworkEnemyState` (targetId, threat entries),
+  `ServerGameState.cpp`, `ArenaView.cpp` (`drawEnemy`, `drawOverhead`),
+  `ArenaHud.cpp` (`drawPlateAggro`), `ArenaDraw.h` (`crewRgb`)
+
 ## 2026-11-28: Threat tables replace nearest-player targeting (E1, issue #106)
 - **Decision:** Each enemy keeps a threat table (up to 8 heroes). Damage
   adds its amount times the hero's threat multiplier: 1.5 for a

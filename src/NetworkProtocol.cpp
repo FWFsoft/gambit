@@ -329,6 +329,7 @@ std::vector<uint8_t> serialize(const EnemyStateUpdatePacket& packet) {
   writeUint8(buffer, static_cast<uint8_t>(packet.type));
   writeUint16(buffer, static_cast<uint16_t>(packet.enemies.size()));
 
+  size_t threatEntries = 0;
   for (const auto& enemy : packet.enemies) {
     writeUint32(buffer, enemy.id);
     writeUint8(buffer, enemy.type);
@@ -342,9 +343,18 @@ std::vector<uint8_t> serialize(const EnemyStateUpdatePacket& packet) {
     writeUint8(buffer, enemy.flags);
     writeUint8(buffer, enemy.windup);
     writeUint8(buffer, enemy.flags2);
+    writeUint32(buffer, enemy.targetId);
+    assert(enemy.threatCount <= NetworkEnemyState::NET_THREAT_SLOTS);
+    writeUint8(buffer, enemy.threatCount);
+    for (int i = 0; i < enemy.threatCount; i++) {
+      writeUint32(buffer, enemy.threatPlayer[i]);
+      writeUint16(buffer, enemy.threat[i]);
+    }
+    threatEntries += enemy.threatCount;
   }
 
-  assert(buffer.size() == 3 + packet.enemies.size() * ENEMY_STATE_BYTES);
+  assert(buffer.size() == 3 + packet.enemies.size() * ENEMY_STATE_BYTES +
+                              threatEntries * ENEMY_THREAT_BYTES);
   return buffer;
 }
 
@@ -398,6 +408,7 @@ EnemyStateUpdatePacket deserializeEnemyStateUpdate(const uint8_t* data,
 
   size_t offset = 3;
   for (uint16_t i = 0; i < enemyCount; ++i) {
+    assert(size >= offset + ENEMY_STATE_BYTES);
     NetworkEnemyState enemy;
     enemy.id = readUint32(data + offset);
     offset += 4;
@@ -423,6 +434,18 @@ EnemyStateUpdatePacket deserializeEnemyStateUpdate(const uint8_t* data,
     offset += 1;
     enemy.flags2 = readUint8(data + offset);
     offset += 1;
+    enemy.targetId = readUint32(data + offset);
+    offset += 4;
+    enemy.threatCount = readUint8(data + offset);
+    offset += 1;
+    assert(enemy.threatCount <= NetworkEnemyState::NET_THREAT_SLOTS);
+    assert(size >= offset + enemy.threatCount * ENEMY_THREAT_BYTES);
+    for (int t = 0; t < enemy.threatCount; t++) {
+      enemy.threatPlayer[t] = readUint32(data + offset);
+      offset += 4;
+      enemy.threat[t] = readUint16(data + offset);
+      offset += 2;
+    }
 
     packet.enemies.push_back(enemy);
   }

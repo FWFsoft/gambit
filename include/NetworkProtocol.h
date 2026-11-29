@@ -95,6 +95,8 @@ constexpr uint8_t TiedUp = 0x01;
 constexpr uint8_t Channeling = 0x02;
 constexpr uint8_t Interrupted = 0x04;
 constexpr uint8_t Rallying = 0x08;
+// Going for the ship (a raider), not a hero (#118: the target plate says so).
+constexpr uint8_t OnShip = 0x10;
 }  // namespace EnemyFlags2
 
 struct ClientInputPacket {
@@ -190,8 +192,23 @@ struct NetworkEnemyState {
   uint8_t flags = 0;   // EnemyFlags bitmask
   uint8_t windup = 0;  // 0-255 progress of the current attack telegraph
   uint8_t flags2 = 0;  // EnemyFlags2 bitmask
+  // Aggro (#118 E2): the hero it is fighting (0 = none, or the ship) and
+  // the top of its threat table, biggest first. Threat is rounded.
+  uint32_t targetId = 0;
+  static constexpr int NET_THREAT_SLOTS = 4;
+  uint8_t threatCount = 0;
+  uint32_t threatPlayer[NET_THREAT_SLOTS] = {};
+  uint16_t threat[NET_THREAT_SLOTS] = {};
+  float threatOf(uint32_t playerId) const {
+    for (int i = 0; i < threatCount; i++) {
+      if (threatPlayer[i] == playerId) return threat[i];
+    }
+    return 0.0f;
+  }
 };
-constexpr size_t ENEMY_STATE_BYTES = 33;
+// Fixed bytes per enemy; each threat entry adds ENEMY_THREAT_BYTES.
+constexpr size_t ENEMY_STATE_BYTES = 38;
+constexpr size_t ENEMY_THREAT_BYTES = 6;
 
 struct EnemyStateUpdatePacket {
   PacketType type = PacketType::EnemyStateUpdate;

@@ -3145,6 +3145,17 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     tint = multiplyColor(tint, IM_COL32(255, 225, 190, 255));
   }
 
+  // On you (#118 E2): a thin red ring on the ground under it, so you can
+  // count what you hold (or what is coming for you) at a glance.
+  if (!view.dying && view.state.targetId != 0 &&
+      view.state.targetId == localId() &&
+      (view.state.state == static_cast<uint8_t>(EnemyState::Chase) ||
+       view.state.state == static_cast<uint8_t>(EnemyState::Attack))) {
+    float r = def.radius * girth * 1.35f;
+    dl->AddCircleFilled(feet, r, IM_COL32(255, 70, 50, 38), 28);
+    dl->AddCircle(feet, r, IM_COL32(255, 80, 60, 210), 28, 2.0f);
+  }
+
   if (channeling) {
     // Gathering the rally: a gold ring on the ground that tightens as the
     // cast fills, so the crew sees who to stop and how long is left.
@@ -3983,6 +3994,24 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,
           view.state.health / std::max(1.0f, view.state.maxHealth),
           elite ? IM_COL32(255, 200, 70, 255) : IM_COL32(230, 60, 60, 255));
+    }
+    // Who it is on (#118 E2): a small diamond in that hero's crew colour,
+    // left of the health bar's row. Enemies on no hero have none.
+    bool fighting = view.state.state == static_cast<uint8_t>(EnemyState::Chase) ||
+                    view.state.state == static_cast<uint8_t>(EnemyState::Attack);
+    if (fighting && view.state.targetId != 0) {
+      auto holder = arena->players().find(view.state.targetId);
+      if (holder != arena->players().end()) {
+        float width = std::max(26.0f, def.radius * 2.2f);
+        ImVec2 c(feet.x - width * 0.5f - 8.0f, top + 2.0f);
+        const float s = 5.0f;
+        ImU32 colour = rgba(crewRgb(holder->second.state.characterId), 1.0f);
+        dl->AddQuadFilled(ImVec2(c.x, c.y - s - 1.5f), ImVec2(c.x + s + 1.5f, c.y),
+                          ImVec2(c.x, c.y + s + 1.5f), ImVec2(c.x - s - 1.5f, c.y),
+                          IM_COL32(10, 8, 14, 230));
+        dl->AddQuadFilled(ImVec2(c.x, c.y - s), ImVec2(c.x + s, c.y),
+                          ImVec2(c.x, c.y + s), ImVec2(c.x - s, c.y), colour);
+      }
     }
     // The Channeler's cast bar (issue #110), above its health: stop it
     // before it fills. "INTERRUPTED" when someone does.

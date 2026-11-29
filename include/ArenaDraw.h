@@ -20,6 +20,29 @@ struct Rgb {
   float r, g, b;
 };
 
+// One colour per archetype (ARCHETYPES.md roles): the frame's edge strip,
+// the portrait ring and the role word. Chosen to stay apart from the
+// health colours (green / yellow / red) and from Isaac's gold.
+inline Rgb archetypeRgb(Arena::Archetype a) {
+  switch (a) {
+    case Arena::Archetype::Defender:
+      return {0.38f, 0.62f, 1.0f};  // steel blue
+    case Arena::Archetype::Striker:
+      return {1.0f, 0.42f, 0.30f};  // hot red-orange
+    case Arena::Archetype::Winger:
+      return {0.36f, 0.92f, 0.80f};  // aqua
+    case Arena::Archetype::Playmaker:
+      return {0.78f, 0.50f, 1.0f};  // violet
+  }
+  return {0.8f, 0.8f, 0.8f};
+}
+
+// A hero's crew colour: their archetype's (the crew frames, aggro markers).
+inline Rgb crewRgb(uint32_t characterId) {
+  const Arena::KitInfo* kit = Arena::kitInfo(characterId);
+  return kit ? archetypeRgb(kit->archetype) : Rgb{0.7f, 0.7f, 0.7f};
+}
+
 // Core colour of a VFX theme.
 inline Rgb themeRgb(VfxTheme theme) {
   switch (theme) {
