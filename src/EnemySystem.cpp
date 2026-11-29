@@ -262,6 +262,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   }
 
   enemy.netFlags = 0;
+  enemy.netFlags2 = 0;
   if (!mods.canAct) enemy.netFlags |= EnemyFlags::Stunned;
   if (confused) enemy.netFlags |= EnemyFlags::Confused;
   if (enemy.elite) enemy.netFlags |= EnemyFlags::Elite;
@@ -271,7 +272,20 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     enemy.netFlags |= EnemyFlags::Grappled;
     enemy.netFlags &= ~EnemyFlags::Stunned;
     if (enemy.heldLow) enemy.netFlags |= EnemyFlags::HeldLow;
-    if (enemy.tiedUp) enemy.netFlags |= EnemyFlags::TiedUp;
+    if (enemy.tiedUp) enemy.netFlags2 |= EnemyFlags2::TiedUp;
+  }
+
+  // The Juggernaut closes its wounds whenever nobody keeps hitting it.
+  if (enemy.type == EnemyKind::VenoxaridJuggernaut) {
+    enemy.sinceHurtMs += deltaTime;
+    if (enemy.sinceHurtMs >= Arena::Tuning::JUGGERNAUT_REGEN_DELAY_MS &&
+        enemy.health < enemy.maxHealth) {
+      enemy.health = std::min(
+          enemy.maxHealth,
+          enemy.health + enemy.maxHealth *
+                             Arena::Tuning::JUGGERNAUT_REGEN_PER_SECOND * dt);
+      enemy.netFlags |= EnemyFlags::Regenerating;
+    }
   }
 
   // Hitstop: held mid-flinch. Everything waits (windup, knockback, time in
@@ -912,6 +926,7 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
   if (enemy.state == EnemyState::Dead) return;
 
   enemy.health -= damage;
+  enemy.sinceHurtMs = 0.0f;
   if (attackerId != 0) {
     enemy.lastHitBy = attackerId;
     enemy.passive = false;

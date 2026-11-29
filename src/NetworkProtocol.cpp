@@ -341,6 +341,7 @@ std::vector<uint8_t> serialize(const EnemyStateUpdatePacket& packet) {
     writeFloat(buffer, enemy.maxHealth);
     writeUint8(buffer, enemy.flags);
     writeUint8(buffer, enemy.windup);
+    writeUint8(buffer, enemy.flags2);
   }
 
   assert(buffer.size() == 3 + packet.enemies.size() * ENEMY_STATE_BYTES);
@@ -419,6 +420,8 @@ EnemyStateUpdatePacket deserializeEnemyStateUpdate(const uint8_t* data,
     enemy.flags = readUint8(data + offset);
     offset += 1;
     enemy.windup = readUint8(data + offset);
+    offset += 1;
+    enemy.flags2 = readUint8(data + offset);
     offset += 1;
 
     packet.enemies.push_back(enemy);

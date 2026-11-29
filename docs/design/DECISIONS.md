@@ -404,6 +404,95 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/SfxSystem.cpp`, `src/ArenaHud.cpp`, `include/NetworkProtocol.h`,
   `assets/sfx/help_ping_1.ogg`
 
+## 2026-11-28: Couch co-op windows split the screen and scale the game
+- **Decision:** `scripts/couch.sh` now opens each client with
+  `--couch-slot 0|1`: the window takes half the desktop's usable width at
+  16:9 (864x486 on a 16" MacBook Pro), left and right. The game still lays
+  everything out at 1280x720 (camera, HUD, aim); the picture and the
+  mouse are scaled to the window. Resized windows draw at full Retina
+  density so the smaller picture stays sharp. `--window-size <w> <h>`
+  does the same for any size. A normal single client is unchanged.
+- **Pillars:** Comradery serves: two players on one screen can both see
+  their game, which is what couch co-op needs. **Trade-off with Clarity:**
+  everything is drawn at about two-thirds size on a laptop, so HUD text
+  and small effects are harder to read; the world view is not wider, just
+  smaller. Crunch and Creative Builds neutral.
+- **Why:** Requested by a human: on a laptop the two 1280x720 windows
+  overlapped and only one could be seen. Scaling the whole frame was the
+  smallest change that works everywhere. Rejected for now: one window
+  drawing a real split screen (sharper and no title bars, but the client
+  would have to draw two views); a bigger HUD in small windows is a
+  follow-up if the text proves too small in play.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/Window.cpp`, `include/Window.h`, `src/UISystem.cpp`,
+  `src/client_main.cpp`, `src/imgui_backends/imgui_impl_sdl2.*`,
+  `scripts/couch.sh`
+
+## 2026-11-28: The Venoxarid Juggernaut: only a Striker cuts it (F5, issue #111)
+- **Decision:** A new enemy kind, the Venoxarid Juggernaut (`specs/enemy-roles.md`,
+  on the plan branch): 1600 health, slow (70), radius 30, a telegraphed
+  overhead slam (30 damage, 1 s wind-up, 2.8 s cooldown), 150 score.
+  **Armour (departs from the spec):** a Striker's hits land in full;
+  everyone else's glance off for 15% unless it is staggered (stunned,
+  grappled or in the air), when the whole crew hits it in full. Glancing
+  hits show as small grey numbers. **Regeneration:** once nothing has
+  *really* hurt it for 1 s (glancing hits don't count) it heals 6% of its
+  health a second. It draws with its own generated body; while its armour
+  is open it switches to the breached sheet (chest slab gone; the stagger
+  clip while stunned), and while it regenerates it glows Venoxarid green
+  with rising motes. Its health bar always shows. Nothing spawns it in a
+  normal match yet (raids mixing questions is F6, #119); F1 spawns one
+  where you aim, and `ArenaSim --juggernaut [--idle Name]` runs trials.
+- **Pillars:** Comradery serves: it is now the Striker's question, and
+  the Playmaker's stun is how the rest of the crew gets to help. ArenaSim
+  (10 seeds, Juggernauts near the ship all match long): full crew kills
+  82% in 24 s, damage Gravon 60%, Zephyr 20%, Suds 18%; Striker (Gravon)
+  idle, 0 of 10 killed (the crew's stun windows get it to 28% at best,
+  then it heals back); Defender idle, 50% in 85 s; Playmaker idle, 67%
+  in 32 s. Clarity mostly serves: breached body, green glow and grey
+  glancing numbers say "hit it now", "you stopped hurting it" and "this
+  isn't working"; the grey numbers are small (1 to 2 damage) and easy to
+  miss on its busy body, so the glow and a health bar that won't move do
+  most of the telling. **Weakens Creative Builds:** a hard archetype check
+  means no build lets a non-Striker answer it except through staggers.
+- **Why:** The spec's rule (half damage, any hit stops regeneration) let
+  any steady damage dealer answer it: with the Striker idle the crew still
+  killed 81%. A human said F5 could leave the spec to meet its "done
+  when". Rejected: flat per-hit armour (punishes fast-hitting Strikers
+  like Jeff and Mina); only Striker hits pausing regeneration (the others
+  would still deal half damage through stun windows and between pauses).
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`,
+  `src/EnemySystem.cpp`, `src/AbilitySystem.cpp`, `src/ArenaClient.cpp`,
+  `src/ArenaView.cpp`, `src/MatchDirector.cpp`, `src/ArenaHud.cpp`,
+  `include/NetworkProtocol.h`, `tests/arena_sim.cpp`
+
+## 2026-11-28: The lobby keeps the crew inside the ship's ring
+- **Decision:** While the match is in the lobby (heroes being picked),
+  anyone who has picked a hero can walk freely but cannot leave the
+  ship's safe ring: `LOBBY_LEASH_RADIUS` = the tier-0 safe radius,
+  420 px around the ship. Walking into the edge stops you on it. The
+  green ring that marks "home" during a round is now also drawn in the
+  lobby, so the edge can be seen. The server and client prediction share
+  the clamp (`applyInput`), so there is no rubber-banding at the edge.
+- **Pillars:** Clarity serves: before this, a player who had picked
+  could wander out to a camp and meet enemies with abilities still
+  switched off, which reads as the game being broken; now the lobby
+  has a visible edge. Strategic Crunch neutral: the lobby was never
+  meant to have stakes, and it lasts only until the last player picks.
+  Comradery neutral: nobody can get ahead before the drop. Creative
+  Builds neutral.
+- **Why:** Requested by a human after couch co-op testing. Rejected:
+  turning abilities on in the lobby (enemies could still be fought and
+  scored before the match started) and locking movement completely
+  (players like to walk around while the others choose). 420 px is the
+  existing ring rather than a new number, so the same circle keeps one
+  meaning: around the ship. Not yet seen in a running game.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/MovementInput.h`, `include/Player.h` (`applyInput`),
+  `include/ArenaData.h`, `src/ServerGameState.cpp`,
+  `src/ClientPrediction.cpp`, `src/ArenaView.cpp`, `tests/test_player.cpp`
+
 ## 2026-11-28: Venoxarid civilians flee in the city; the boss gets the Overlord body
 - **Decision:** Three new enemy kinds, the city's civilians: Venoxarid
   Grandma (30 hp, 95 speed, two grocery bags), Kid (20 hp, 190 speed,
@@ -1066,6 +1155,40 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   is blocked by no native client or WASM build; no visual result is claimed.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaView.cpp` (`ArenaView::drawPickup`)
+
+## 2026-11-16: Controller reticle reaches as far as the hero does; ally abilities snap
+- **Decision:** (both requested by a human after a question from Noah; the
+  numbers are the agent's call.)
+  - **Reach:** at full tilt the right stick puts the reticle as far out as
+    the longest ability in that hero's kit that lands on a chosen spot,
+    instead of a fixed 320 px for everyone: Suds 420, Zephyr and Presidente
+    460, Isaac 520, Nyx 560, Mina 580. Heroes with no such ability keep 320.
+    The near end stays at 110 px, and aiming by walking stays at 200 px.
+  - **Ally snap:** Isaac's Lifeline and Blessing and Zephyr's Gale's Embrace
+    go to the ally closest in angle to the way the stick points, within 35
+    degrees and within range (520 px for Isaac, 700 for Zephyr), not the
+    ally nearest the reticle. That ally wears a green ring the whole time
+    the controller is in use, and the reticle jumps onto them while the
+    button is held. Nobody in the cone: the ability behaves as before
+    (Blessing and Embrace on yourself, Lifeline on the ground).
+- **Pillars:** Clarity: the reticle now shows where a placed ability will
+  really land, and the ring shows who gets a support ability before it is
+  spent. Comradery in Competition: a support on a controller can reach a
+  team-mate across the fight as a mouse player can.
+- **Why:** with the fixed 320 px reticle a controller player could not use
+  the full range of five kits, and landing a reticle within 130 px of a
+  moving team-mate with a stick is hard. Rejected: raising the reach to
+  580 for everyone (melee heroes would aim at space they cannot hit). Costs
+  to know about: long-range heroes get coarser close-in placement, since
+  the same stick travel covers more ground; on a controller Isaac's
+  Blessing stops at 520 px where the mouse has no limit; while an ally
+  button is held, any other ability fired aims at that ally too; and the
+  ring is one more mark on screen for Isaac and Zephyr. The reach table in
+  `include/PadAim.h` is a copy of numbers in `src/CharacterKits.cpp` and
+  must be kept in step by hand. Not yet tried on a real controller.
+- **Status:** Accepted (requested by a human); numbers need review
+- **Where:** `include/PadAim.h`, `include/PadState.h`, `src/InputSystem.cpp`,
+  `src/ClientPrediction.cpp`, `src/ArenaHud.cpp`, `tests/test_inputsystem.cpp`
 
 ## 2026-11-24: Crash intro shows the planet's pink-cracked side
 - **Decision** (requested by a human, issue #46, playtest 2026-11-22): the
@@ -2766,6 +2889,70 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`PlayerState` kit point, prop, mode; `VfxTheme::Nanite`),
   `src/ArenaView.cpp` (Nyx drawing), `tools/sprite_forge/actors/nyx.py`,
   `nyx_crt.py`, `docs/design/ART_DIRECTION.md`
+
+## 2026-11-15: Controller play, and couch co-op as two windows
+- **Decision:** (requested by a human for a playtest; the button layout and
+  the numbers are the agent's call.)
+  - **Layout:** left stick or D-pad moves (snapped to 8 directions, stick
+    deadzone 0.40). RT / LT are Primary / Secondary, RB is Special, LB is
+    Core, A is Mobility, X is Interact, Start pauses, Back opens the suit
+    screen, holding Y shows the scoreboard, clicking the right stick opens
+    the inventory (kept off the face buttons because it stops your hero).
+    Every ability slot has a button; nothing in a kit is
+    unreachable on a controller.
+  - **Aim:** the right stick aims, 110 to 320 world pixels from the hero
+    depending on tilt (deadzone 0.30). With the right stick at rest the aim
+    follows the direction you walk (200 px out), and when you stand still
+    it stays where it was. A reticle is drawn at the aim point, because
+    there is no cursor. It sits at body height, like the cursor does.
+  - **Prompts:** the ability bar and the objective prompts show the
+    controller buttons (RT, LT, RB, A, LB, [X]) while the controller is
+    the device in use, and switch back when the mouse or keyboard is used.
+  - **Menus:** any button leaves the title; D-pad or stick picks a
+    character and A confirms; pause, suit infusions and the end screen are
+    navigated with D-pad / A / B. A button held through a menu does
+    nothing in the game until it is pressed again, and a menu that opens
+    mid-fight ignores the controller until it is let go.
+  - **Suit screen toggle (keyboard too):** B / Back only opens and closes
+    the suit screen during play. In the intermission and on the end screen
+    it does nothing, and the screen is closed when the next round starts.
+    Before, pressing B there left it open, unseen, to cover the next round.
+  - **Couch co-op:** `make couch` runs the server and two clients side by
+    side on one machine, each bound to its own controller
+    (`--controller 0` / `1`). The second window is silent so sound is not
+    doubled. It is two windows, not split screen.
+- **Pillars:** Comradery (two people on one couch can play together at
+  all). Clarity (prompts match the device in your hands; the reticle shows
+  where a stick is aiming; aim-follows-movement means a new player who
+  never touches the right stick still attacks the way they face). Creative
+  Builds is neutral: all five slots are mapped, so no build is closed to a
+  controller player.
+- **Why:** Two windows was chosen over true split screen because the client
+  assumes one local player throughout (camera, fog, HUD, prediction);
+  split screen is a refactor of a week or more, this was a day. Known
+  costs, flagged rather than hidden:
+  - **Crunch, slightly weaker on a controller.** There is no camera
+    unlock on the controller (panning needs the cursor), so a controller
+    player cannot scout with the camera. And while the suit screen is
+    open the controller navigates it, so the hero stands still; a
+    keyboard player can still walk with WASD while clicking.
+  - **Clarity gaps.** Some labels still name keys whatever you hold: the
+    camera line ("[Y] camera"), "[R]" on the ready buttons, and the
+    ability key list on the character select screen.
+  - **No remapping yet.** The layout is fixed in code; a human has asked
+    for remapping eventually.
+  - **Movement is 8-way**, not analog: the input packet carries four
+    direction flags. Analog would be a protocol change.
+  - **Each window is 1280x720**, so both only fit side by side on a
+    desktop at least 2560 wide. (Since fixed: the windows now split the
+    screen; see "Couch co-op windows split the screen" above.)
+  - **Not tested on a real controller yet.** The mapping and menu rules
+    are covered by unit tests; the SDL device layer and the feel of the
+    aim numbers need a human with a controller.
+- **Status:** Built, needs review
+- **Where:** `src/InputSystem.cpp`, `src/Window.cpp`, `include/PadState.h`,
+  `src/ClientPrediction.cpp`, `src/ArenaHud.cpp`, `src/UISystem.cpp`,
+  `scripts/couch.sh`, `tests/test_inputsystem.cpp`
 
 ## 2026-11-15: The scrap haul reads, and banking it pays off
 - **Decision:** Salvaging a scrapyard finishes the objective and puts the

@@ -574,6 +574,11 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   MovementInput movementInput(input.moveLeft, input.moveRight, input.moveUp,
                               input.moveDown, Config::Timing::TARGET_DELTA_MS,
                               worldWidth, worldHeight, collisionSystem);
+  if (director && director->phase() == Arena::MatchPhase::Lobby) {
+    movementInput.leashX = director->shipPosX();
+    movementInput.leashY = director->shipPosY();
+    movementInput.leashRadius = Arena::Tuning::LOBBY_LEASH_RADIUS;
+  }
   movementInput.setAnalog(input.moveX, input.moveY);
 
   // Classic controls: moving before a swing releases cancels it (its attack
@@ -817,6 +822,7 @@ void ServerGameState::broadcastStateUpdate() {
       state.health = enemy.health;
       state.maxHealth = enemy.maxHealth;
       state.flags = enemy.netFlags;
+      state.flags2 = enemy.netFlags2;
       state.windup = 0;
       if (enemy.state == EnemyState::Attack && enemy.windupTotalMs > 0.0f) {
         float progress = 1.0f - enemy.windupMs / enemy.windupTotalMs;
@@ -831,6 +837,7 @@ void ServerGameState::broadcastStateUpdate() {
           sent->second.health == state.health &&
           sent->second.maxHealth == state.maxHealth &&
           sent->second.flags == state.flags &&
+          sent->second.flags2 == state.flags2 &&
           sent->second.windup == state.windup &&
           sent->second.type == state.type;
       if (unchanged && (serverTick + id) % ENEMY_RESEND_TICKS != 0) continue;

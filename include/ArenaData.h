@@ -84,7 +84,10 @@ enum class EnemyKind : uint8_t {
   VenoxaridGrandma = 13,
   VenoxaridKid = 14,
   VenoxaridBusinessman = 15,
-  Count = 16
+  // The Striker's question (issue #111, specs/enemy-roles.md): armoured,
+  // regenerates whenever nobody is hitting it.
+  VenoxaridJuggernaut = 16,
+  Count = 17
 };
 
 struct EnemyKindDef {
@@ -678,6 +681,13 @@ constexpr float ZONE_START_RADIUS[ROUND_COUNT] = {2000.0f, 2500.0f, 2900.0f};
 // The finale only: the boss arena's shield, deadly outside.
 constexpr float ZONE_DAMAGE_PER_SECOND = 0.05f;  // fraction of max health
 constexpr float BOSS_ZONE_RADIUS = 950.0f;
+// Juggernaut (issue #111): a Striker's hits cut its hide in full; anyone
+// else's glance off for this share of the damage unless it is staggered
+// (stunned, grappled or in the air). Once nobody has hit it for
+// REGEN_DELAY it heals this share of its health a second.
+constexpr float JUGGERNAUT_ARMOUR = 0.15f;
+constexpr float JUGGERNAUT_REGEN_DELAY_MS = 1000.0f;
+constexpr float JUGGERNAUT_REGEN_PER_SECOND = 0.06f;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 
@@ -758,6 +768,9 @@ constexpr float SHIP_TIER_SAFE_RADIUS[SHIP_TIER_COUNT] = {420.0f, 480.0f,
                                                           560.0f};
 // Standing by the ship patches you up (fraction of max health a second),
 // at the cost of time on the clock.
+// In the lobby the crew waits at the wreck: nobody walks out of the
+// (tier 0) safe ring before the drop, so camps can't be reached early.
+constexpr float LOBBY_LEASH_RADIUS = SHIP_TIER_SAFE_RADIUS[0];
 constexpr float SHIP_TIER_HEAL_PER_SECOND[SHIP_TIER_COUNT] = {0.04f, 0.05f,
                                                               0.06f};
 // The match opens just after the crash: the hull is badly damaged and

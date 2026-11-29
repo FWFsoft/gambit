@@ -12,13 +12,26 @@
 
 #include "ShaderCompat.h"
 
+#include <algorithm>
+#include <cassert>
 #include <stdexcept>
 
 #include "EventBus.h"
+#include "config/ScreenConfig.h"
 #include "Logger.h"
+#include "PadState.h"
 
-Window::Window(const std::string& title, int width, int height) : open(true) {
-  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
+namespace {
+// Stick / trigger travel as -1..1 (triggers 0..1).
+float normalizeAxis(Sint16 raw) {
+  return raw < 0 ? raw / 32768.0f : raw / 32767.0f;
+}
+}  // namespace
+
+Window::Window(const std::string& title, int width, int height, bool highDpi)
+    : open(true) {
+  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) !=
+      0) {
     throw std::runtime_error("Failed to initialize SDL: " +
                              std::string(SDL_GetError()));
   }
@@ -37,7 +50,8 @@ Window::Window(const std::string& title, int width, int height) : open(true) {
 
   sdlWindow = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED,
                                SDL_WINDOWPOS_CENTERED, width, height,
-                               SDL_WINDOW_SHOWN | SDL_WINDOW_OPENGL);
+                               SDL_WINDOW_SHOWN | SDL_WINDOW_OPENGL |
+                                   (highDpi ? SDL_WINDOW_ALLOW_HIGHDPI : 0));
 
   if (!sdlWindow) {
     throw std::runtime_error("Failed to create SDL window: " +
@@ -61,6 +75,8 @@ Window::Window(const std::string& title, int width, int height) : open(true) {
   }
 #endif
 
+  updateScale();
+
   // Subscribe to swap buffers event
   EventBus::instance().subscribe<SwapBuffersEvent>(
       [this](const SwapBuffersEvent& e) { SDL_GL_SwapWindow(sdlWindow); });
@@ -68,6 +84,10 @@ Window::Window(const std::string& title, int width, int height) : open(true) {
 
 Window::~Window() {
   shutdownImGui();
+  if (controller) {
+    SDL_GameControllerClose(controller);
+    controller = nullptr;
+  }
   if (glContext) {
     SDL_GL_DeleteContext(glContext);
   }
@@ -79,9 +99,142 @@ Window::~Window() {
 
 SDL_Window* Window::getWindow() const { return sdlWindow; }
 
+void Window::setPosition(int x, int y) {
+  SDL_SetWindowPosition(sdlWindow, x, y);
+}
+
+void Window::setSize(int width, int height) {
+  assert(width > 0 && height > 0);
+  SDL_SetWindowSize(sdlWindow, width, height);
+  updateScale();
+}
+
+void Window::tileSideBySide(int slot, int count) {
+  assert(count > 0 && slot >= 0 && slot < count);
+  const int display = std::max(0, SDL_GetWindowDisplayIndex(sdlWindow));
+  SDL_Rect usable;
+  if (SDL_GetDisplayUsableBounds(display, &usable) != 0) {
+    Logger::error("No usable display bounds: " + std::string(SDL_GetError()));
+    return;
+  }
+  int top = 0, left = 0, bottom = 0, right = 0;
+  SDL_GetWindowBordersSize(sdlWindow, &top, &left, &bottom, &right);
+  // Widest 16:9 tile that fits, title bar included.
+  const int tileW = usable.w / count;
+  int w = tileW - left - right;
+  int h = w * Config::Screen::HEIGHT / Config::Screen::WIDTH;
+  const int maxH = usable.h - top - bottom;
+  if (h > maxH) {
+    h = maxH;
+    w = h * Config::Screen::WIDTH / Config::Screen::HEIGHT;
+  }
+  setSize(w, h);
+  setPosition(usable.x + slot * tileW + left, usable.y + top);
+  Logger::info("Window tiled " + std::to_string(slot + 1) + "/" +
+               std::to_string(count) + ": " + std::to_string(w) + "x" +
+               std::to_string(h));
+}
+
+void Window::updateScale() {
+  int w = 0, h = 0;
+  SDL_GetWindowSize(sdlWindow, &w, &h);
+  assert(w > 0 && h > 0);
+  mouseScaleX = static_cast<float>(Config::Screen::WIDTH) / w;
+  mouseScaleY = static_cast<float>(Config::Screen::HEIGHT) / h;
+  if (imguiReady) ImGui_ImplSDL2_SetMouseScale(mouseScaleX, mouseScaleY);
+  // The world pass draws into the current viewport before ImGui sets it:
+  // make it the new drawable size straight away.
+  int dw = 0, dh = 0;
+  SDL_GL_GetDrawableSize(sdlWindow, &dw, &dh);
+  glViewport(0, 0, dw, dh);
+}
+
+void Window::bindController(int index) {
+  assert(index >= -1);
+  dropController();
+  controllerIndex = index;
+  controllerEverBound = false;
+  refreshController();
+}
+
+void Window::dropController() {
+  if (!controller) return;
+  SDL_GameControllerClose(controller);
+  controller = nullptr;
+  controllerInstance = -1;
+  // Whatever was held on it is released.
+  EventBus::instance().publish(ControllerDisconnectedEvent{});
+}
+
+void Window::openController(int device) {
+  assert(!controller);
+  controller = SDL_GameControllerOpen(device);
+  if (!controller) {
+    Logger::error("Could not open controller: " + std::string(SDL_GetError()));
+    return;
+  }
+  controllerEverBound = true;
+  controllerInstance =
+      SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller));
+  // Player light on pads that have one: 1 for the first client, 2 for the
+  // second.
+  SDL_GameControllerSetPlayerIndex(controller, controllerIndex);
+  const char* name = SDL_GameControllerName(controller);
+  Logger::info("Controller " + std::to_string(controllerIndex) +
+               " bound: " + std::string(name ? name : "unknown"));
+}
+
+void Window::refreshController(int addedDevice) {
+  if (controller && !SDL_GameControllerGetAttached(controller)) {
+    Logger::info("Controller disconnected");
+    dropController();
+  }
+
+  if (!controller && controllerIndex >= 0) {
+    if (!controllerEverBound) {
+      // First bind: the Nth device that SDL recognises as a game controller.
+      int seen = 0;
+      for (int i = 0; i < SDL_NumJoysticks(); i++) {
+        if (!SDL_IsGameController(i)) continue;
+        if (seen++ != controllerIndex) continue;
+        openController(i);
+        break;
+      }
+    } else if (addedDevice >= 0 && SDL_IsGameController(addedDevice)) {
+      // We lost ours: take the one that was just plugged in. Counting to
+      // the Nth again could pick up the other player's controller.
+      openController(addedDevice);
+    }
+  }
+
+  PadState::bound = controller != nullptr;
+  if (!controller) PadState::active = false;
+
+  // Menus are navigated by this client's own controller only, never by
+  // whichever one ImGui would find first.
+  if (imguiReady) {
+    ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual,
+                                  controller ? &controller : nullptr,
+                                  controller ? 1 : 0);
+  }
+}
+
 void Window::pollEvents() {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
+    // Mouse positions in the game's layout coordinates, whatever size the
+    // window is (ImGui and the game both read them from here).
+    if (event.type == SDL_MOUSEMOTION) {
+      event.motion.x = static_cast<Sint32>(event.motion.x * mouseScaleX);
+      event.motion.y = static_cast<Sint32>(event.motion.y * mouseScaleY);
+      event.motion.xrel = static_cast<Sint32>(event.motion.xrel * mouseScaleX);
+      event.motion.yrel = static_cast<Sint32>(event.motion.yrel * mouseScaleY);
+    } else if (event.type == SDL_MOUSEBUTTONDOWN ||
+               event.type == SDL_MOUSEBUTTONUP) {
+      event.button.x = static_cast<Sint32>(event.button.x * mouseScaleX);
+      event.button.y = static_cast<Sint32>(event.button.y * mouseScaleY);
+    }
+
     // Let ImGui handle events first
     ImGui_ImplSDL2_ProcessEvent(&event);
 
@@ -105,6 +258,21 @@ void Window::pollEvents() {
       }
     } else if (event.type == SDL_KEYUP && !imguiWantsKeyboard) {
       EventBus::instance().publish(KeyUpEvent{event.key.keysym.sym});
+    } else if (event.type == SDL_CONTROLLERDEVICEADDED) {
+      refreshController(event.cdevice.which);  // device index
+    } else if (event.type == SDL_CONTROLLERDEVICEREMOVED) {
+      refreshController();
+    } else if (event.type == SDL_CONTROLLERBUTTONDOWN ||
+               event.type == SDL_CONTROLLERBUTTONUP) {
+      if (controller && event.cbutton.which == controllerInstance) {
+        EventBus::instance().publish(ControllerButtonEvent{
+            event.cbutton.button, event.type == SDL_CONTROLLERBUTTONDOWN});
+      }
+    } else if (event.type == SDL_CONTROLLERAXISMOTION) {
+      if (controller && event.caxis.which == controllerInstance) {
+        EventBus::instance().publish(ControllerAxisEvent{
+            event.caxis.axis, normalizeAxis(event.caxis.value)});
+      }
     } else if (event.type == SDL_MOUSEMOTION) {
       EventBus::instance().publish(
           MouseMoveEvent{event.motion.x, event.motion.y});
@@ -142,10 +310,15 @@ void Window::initImGui() {
   // Setup Dear ImGui style (dark theme)
   ImGui::StyleColorsDark();
 
+  imguiReady = true;
+  ImGui_ImplSDL2_SetMouseScale(mouseScaleX, mouseScaleY);
+  refreshController();
+
   Logger::info("ImGui initialized");
 }
 
 void Window::shutdownImGui() {
+  imguiReady = false;
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL2_Shutdown();
   ImGui::DestroyContext();

@@ -324,6 +324,17 @@ inline void applyInput(
   player.x = newX;
   player.y = newY;
 
+  if (input.leashRadius > 0.0f) {
+    const float lx = player.x - input.leashX;
+    const float ly = player.y - input.leashY;
+    const float d = std::sqrt(lx * lx + ly * ly);
+    if (d > input.leashRadius) {
+      const float k = input.leashRadius / d;
+      player.x = input.leashX + lx * k;
+      player.y = input.leashY + ly * k;
+    }
+  }
+
   // Clamp to diamond-shaped isometric map bounds
   // For isometric diamond: |x/maxX| + |y/maxY| <= 1
   float halfWidth = input.worldWidth / 2.0f;

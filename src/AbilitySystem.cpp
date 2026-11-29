@@ -674,11 +674,33 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   }
 
   damage = shareDamage(true, enemy.id, damage);
+  // The Juggernaut's hide turns everyone's hits but a Striker's, until a
+  // stun, a grab or a knock-up staggers it open for the whole crew
+  // (issue #111).
+  bool glanced = false;
+  if (enemy.type == Arena::EnemyKind::VenoxaridJuggernaut &&
+      !enemy.airborne() &&
+      effectManager->calculateModifiers(enemy.id, true).canAct) {
+    const Arena::KitInfo* info =
+        attacker ? Arena::kitInfo(attacker->characterId) : nullptr;
+    if (!info || info->archetype != Arena::Archetype::Striker) {
+      damage *= Arena::Tuning::JUGGERNAUT_ARMOUR;
+      glanced = true;
+    }
+  }
   if (damage <= 0.0f) return 0.0f;
   float applied = std::min(damage, enemy.health);
+  if (attacker) {
+    tally[attacker->id].damageDealt[static_cast<int>(enemy.type)] += applied;
+  }
   uint32_t enemyId = enemy.id;
   float ex = enemy.x, ey = enemy.y;
+  // A glancing hit doesn't stop it regenerating: only a real cut does.
+  const float sinceHurtMs = enemy.sinceHurtMs;
   enemies->damageEnemy(enemyId, damage, attackerId);
+  if (glanced) {
+    if (Enemy* still = findEnemy(enemyId)) still->sinceHurtMs = sinceHurtMs;
+  }
 
   GameEventPacket number;
   number.kind = GameEventKind::Damage;
@@ -689,6 +711,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   number.value = damage;
   number.param = crit ? 1 : 0;
   if (flags & DamageFlag::Dot) number.param |= 4;
+  if (glanced) number.param |= 8;
   emit(number);
 
   if (attacker && (flags & DamageFlag::Melee) &&
@@ -864,6 +887,8 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
 
   Player* healer = findPlayer(healerId);
   if (healer) {
+    Tally& t = tally[healer->id];
+    (healer->id == target.id ? t.selfHealing : t.healingGiven) += applied;
     // Healing someone else is worth more than topping yourself up.
     float rate = healer->id == target.id ? SCORE_PER_HEAL * 0.3f : SCORE_PER_HEAL;
     healer->scoreAccum += applied * rate;

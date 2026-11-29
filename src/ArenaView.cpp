@@ -1596,8 +1596,10 @@ void ArenaView::drawGround(ImDrawList* dl) {
   if (arena->hasMatch()) {
     ImVec2 ship = toScreen(match.shipX, match.shipY);
 
-    // Around the ship: where you need to be when the round ends.
-    if (phase == Arena::MatchPhase::Round) {
+    // Around the ship: where you need to be when the round ends, and in
+    // the lobby the edge you can't walk past.
+    if (phase == Arena::MatchPhase::Round ||
+        phase == Arena::MatchPhase::Lobby) {
       float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 2.0f);
       dl->AddCircle(ship,
                     Arena::Tuning::SHIP_TIER_SAFE_RADIUS[std::min<int>(
@@ -2988,7 +2990,20 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
           : 0;
   bool confused = (view.state.flags & EnemyFlags::Confused) != 0;
   bool boss = kind == Arena::EnemyKind::Boss;
-  const ActorSheet* actor = actorFor(Arena::enemyActorName(kind, elite));
+  // The Juggernaut's armour is open while it is staggered: drawn breached,
+  // its chest slab gone (issue #111).
+  bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut;
+  bool breached =
+      juggernaut && !view.dying &&
+      (view.state.flags & (EnemyFlags::Stunned | EnemyFlags::Grappled |
+                           EnemyFlags::Airborne)) != 0;
+  bool regenerating =
+      juggernaut && !view.dying &&
+      (view.state.flags & EnemyFlags::Regenerating) != 0;
+  const ActorSheet* actor =
+      actorFor(breached ? "VenoxaridJuggernautBreached"
+                        : Arena::enemyActorName(kind, elite));
+  if (breached && !actor) actor = actorFor(Arena::enemyActorName(kind, elite));
   // An elite with its own sheet is already drawn at elite size, and a forge
   // sheet is baked at its in-game size (drawScale is for cut-outs).
   bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
@@ -3065,6 +3080,32 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     dl->AddCircle(feet, def.radius * girth * 1.5f, IM_COL32(255, 210, 80, 200),
                   28, 2.5f);
   }
+  if (regenerating) {
+    // Healing: a pulsing Venoxarid-green glow, so the crew sees it closing
+    // its wounds and knows to keep hitting.
+    float pulse = 0.5f + 0.5f * std::sin(view.animTime * 6.0f);
+    float r = def.radius * girth;
+    ImVec2 chest(feet.x, feet.y - r * 2.2f);
+    dl->AddCircleFilled(chest, r * (2.1f + 0.3f * pulse),
+                        IM_COL32(110, 255, 140, static_cast<int>(55 + 45 * pulse)),
+                        32);
+    dl->AddCircleFilled(chest, r * (1.2f + 0.2f * pulse),
+                        IM_COL32(170, 255, 190, static_cast<int>(50 + 40 * pulse)),
+                        24);
+    dl->AddCircle(feet, r * (1.45f + 0.15f * pulse),
+                  IM_COL32(110, 255, 140, static_cast<int>(150 + 100 * pulse)),
+                  32, 3.5f);
+    // Motes rising off the wounds as they close.
+    for (int i = 0; i < 6; i++) {
+      float t = std::fmod(view.animTime * 0.9f + i / 6.0f, 1.0f);
+      float side = std::sin(i * 2.4f) * r * 1.1f;
+      ImVec2 mote(feet.x + side, feet.y - r * (0.6f + 3.4f * t));
+      dl->AddCircleFilled(mote, 3.0f * (1.0f - t) + 1.0f,
+                          IM_COL32(150, 255, 170, static_cast<int>(230 * (1.0f - t))),
+                          8);
+    }
+    tint = multiplyColor(tint, IM_COL32(200, 255, 210, 255));
+  }
 
   ImVec2 at(feet.x + offsetX, feet.y + offsetY);
   // Grappled: in El Presidente's hands. Pinned to the carry socket his
@@ -3072,7 +3113,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   // Látigo and is driven down by the powerbomb.
   // Grappled foes are lifted, except in a tie-up, where they stand.
   bool lifted = (view.state.flags & EnemyFlags::Grappled) != 0 &&
-                (view.state.flags & EnemyFlags::TiedUp) == 0;
+                (view.state.flags2 & EnemyFlags2::TiedUp) == 0;
   float liftRotation = 0.0f;
   const CarryPoint* carrier = lifted ? carrierNear(view.x, view.y) : nullptr;
   if (carrier) {
@@ -3147,6 +3188,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     } else if (view.hitMs < 180.0f) {
       clip = actor->find("hit");
       elapsed = view.hitMs / 1000.0f;
+    } else if (breached && stunned) {
+      clip = actor->find("stagger");
     }
     if (!clip) clip = actor->find(speed > 8.0f && !stunned ? "run" : "idle");
     if (clip) {
@@ -3863,7 +3906,8 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                    (elite && !ownEliteArt ? 1.22f : 1.0f) * camera->zoom;
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
-    if (hurt || elite) {
+    bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut;
+    if (hurt || elite || juggernaut) {
       float width = std::max(26.0f, def.radius * 2.2f);
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,
           view.state.health / std::max(1.0f, view.state.maxHealth),
@@ -3872,7 +3916,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     // Effects: full badges on elites and the boss, small pips on the rest
     // (auras and tints already say a lot; a pack of badges says nothing).
     if (effects) {
-      bool notable = elite || kind == Arena::EnemyKind::Boss;
+      bool notable = elite || juggernaut || kind == Arena::EnemyKind::Boss;
       if (notable) {
         effectFx.drawBadges(dl, id, true, ImVec2(feet.x, top - 11.0f),
                             effects->getEffects(id, true), 3);

@@ -942,6 +942,11 @@ set_tests_properties(PlanetMatches PROPERTIES
 add_test(NAME ArenaMatchBots COMMAND ArenaSim --quiet)
 set_tests_properties(ArenaMatchBots PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+# The balance table (issue #113): batch mode runs and prints, two seeds.
+add_test(NAME ArenaBalanceTable COMMAND ArenaSim --seeds 2)
+set_tests_properties(ArenaBalanceTable PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    PASS_REGULAR_EXPRESSION "Per hero, mean per match")
 
 # Explicit configure-time opt-in for externally managed server tests.
 include(cmake/ServerIntegrationTests.cmake)

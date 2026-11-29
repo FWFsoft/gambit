@@ -168,6 +168,7 @@ class ClientPrediction {
   // the LMB button, aimed at the clicked point.
   bool castPrimary = false;
   bool castHolding = false;  // ...and LMB is still down since
+  bool padPrimaryHeld = false;  // the controller's attack trigger, last input
   float castAimX = 0.0f, castAimY = 0.0f;
   // Collision for path finding, built on first use (needs the map).
   std::unique_ptr<WalkBlocker> walkBlocker;

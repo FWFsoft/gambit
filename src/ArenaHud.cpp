@@ -6,9 +6,12 @@
 
 #include <imgui.h>
 
+#include "PadState.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -17,6 +20,7 @@
 #include "ArenaView.h"
 #include "CharacterRegistry.h"
 #include "ClientPrediction.h"
+#include "PadAim.h"
 #include "Effect.h"
 #include "EffectTracker.h"
 #include "MatchReadiness.h"
@@ -31,15 +35,19 @@ namespace {
 constexpr float SCREEN_W = static_cast<float>(Config::Screen::WIDTH);
 constexpr float SCREEN_H = static_cast<float>(Config::Screen::HEIGHT);
 
-const char* SLOT_KEYS[Arena::SLOT_COUNT] = {"LMB", "RMB", "Q", "SHIFT", "E"};
+const char* KEYBOARD_SLOT_KEYS[Arena::SLOT_COUNT] = {"LMB", "RMB", "Q", "SHIFT",
+                                                    "E"};
+const char* PAD_SLOT_KEYS[Arena::SLOT_COUNT] = {"RT", "LT", "RB", "A", "LB"};
 
-// The key a slot is on in the current control scheme. Classic: the
-// auto-attack has no key (RMB on an enemy, or A then LMB), and the second
-// ability moved to W.
+// The prompt for an ability slot on the device the player is holding.
+// The key a slot is on. A controller in use shows its buttons. Otherwise
+// the scheme decides: classic has no key for the auto-attack (RMB on an
+// enemy, or A then LMB) and the second ability on W.
 const char* slotKey(int slot, bool modern, uint32_t characterId) {
+  if (PadState::active) return PAD_SLOT_KEYS[slot];
   if (!modern && slot == 0 && Arena::hasAutoAttack(characterId)) return "AUTO";
   if (!modern && slot == 1) return "W";
-  return SLOT_KEYS[slot];
+  return KEYBOARD_SLOT_KEYS[slot];
 }
 
 const char* characterName(uint32_t characterId) {
@@ -70,6 +78,25 @@ void panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha = 0.72f) {
   dl->AddRect(a, b, IM_COL32(255, 255, 255, 36), 6.0f);
 }
 
+// A keyboard prompt with the controller's buttons named instead: [F]
+// (interact) becomes [X], [B] (suit) becomes [BACK]. Writes into `out`.
+const char* padPrompt(const char* prompt, char* out, size_t size) {
+  std::string result;
+  for (const char* c = prompt; *c; c++) {
+    if (std::strncmp(c, "[F]", 3) == 0) {
+      result += "[X]";
+      c += 2;
+    } else if (std::strncmp(c, "[B]", 3) == 0) {
+      result += "[BACK]";
+      c += 2;
+    } else {
+      result += *c;
+    }
+  }
+  std::snprintf(out, size, "%s", result.c_str());
+  return out;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -96,8 +123,8 @@ void ArenaView::renderHud() {
   MatchPhase phase = arena->phase();
   drawStatusBar();
   drawMinimap();
-  // Held O (Tab cycles targets now, #89 D1).
-  drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O));
+  // Held O (Tab cycles targets now, #89 D1); a controller's Y.
+  drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O) || PadState::scoreboardHeld);
   drawTargetPlate();
   drawAbilityBar();
   if (phase != MatchPhase::Lobby) {
@@ -132,16 +159,36 @@ void ArenaView::renderHud() {
     drawSuitScreen(false);
     suitShownThisFrame = true;
   }
+  // While one of these panels is up, a controller navigates it instead of
+  // driving the hero (InputSystem, UISystem).
+  PadState::overlayOpen = phase == MatchPhase::Victory ||
+                          phase == MatchPhase::Defeat ||
+                          phase == MatchPhase::Intermission || suitScreenOpen;
   if (phase == MatchPhase::Round || phase == MatchPhase::BossFight) {
     drawDownedOverlay();
   }
 
-  // The cursor is the system arrow, except over an enemy, where the game
-  // draws a sword (a click there attacks it), and while A waits for its
-  // click, when it draws the attack-move reticle (drawAttackMoveCursor).
-  // Those hide the arrow so only one cursor shows.
+  drawPadAllyTarget();
+
+  // A controller has no cursor: show where the stick is aiming. With the
+  // mouse, the cursor is the system arrow, except over an enemy (or one of
+  // Kade's mirrors), where the game draws a sword (a click there attacks
+  // it), and while A waits for its click, when it draws the attack-move
+  // reticle (drawAttackMoveCursor). Those hide the arrow so only one shows.
   ImGuiIO& io = ImGui::GetIO();
-  if (!io.WantCaptureMouse) {
+  if (PadState::active) {
+    if (!PadState::overlayOpen) {
+      ImDrawList* fg = ImGui::GetForegroundDrawList();
+      const Player& local = prediction->getLocalPlayer();
+      // Drawn at body height like the cursor is, so "reticle on the enemy"
+      // means the same on both devices.
+      ImVec2 m = toZoomedScreen(local.aimX,
+                                local.aimY - ClientPrediction::AIM_HEIGHT);
+      fg->AddCircle(m, 9.0f, IM_COL32(0, 0, 0, 200), 20, 3.5f);
+      fg->AddCircle(m, 9.0f, IM_COL32(255, 255, 255, 235), 20, 1.5f);
+      fg->AddCircleFilled(m, 2.0f, IM_COL32(255, 255, 255, 255));
+    }
+  } else if (!io.WantCaptureMouse) {
     if (prediction->attackMoveArmed()) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     } else if (prediction->hoveredFoe() != 0 ||
@@ -177,8 +224,48 @@ void ArenaView::drawSwordCursor(ImDrawList* dl, ImVec2 tip) {
   dl->AddCircleFilled(at(26.5f, 0), 2.0f, steel);
 }
 
+// Controller, playing a hero with an ability that picks an ally: choose the
+// ally the stick points at and mark them, so the player can see who will
+// get it before pressing the button. ClientPrediction aims at them while
+// that button is held.
+void ArenaView::drawPadAllyTarget() {
+  PadState::allyAimed = false;
+  if (!PadState::active || PadState::overlayOpen) return;
+  const Player& local = prediction->getLocalPlayer();
+  if (local.isDead()) return;
+  const PadAim::AllyTargeting targeting =
+      PadAim::allyTargeting(local.characterId);
+  PadState::allyButtons = targeting.buttons;
+  if (targeting.buttons == 0) return;
+
+  std::vector<PadAim::Point> allies;
+  const uint32_t me = localId();
+  for (const auto& [id, view] : arena->players()) {
+    if (id == me || view.state.characterId == 0 || !view.hasPosition) continue;
+    if (view.state.health <= 0.0f) continue;
+    allies.push_back({view.x, view.y});
+  }
+  const int picked = PadAim::pickAlly(
+      local.x, local.y, PadState::aimDirX, PadState::aimDirY, allies.data(),
+      static_cast<int>(allies.size()), targeting.range);
+  if (picked < 0) return;
+
+  PadState::allyAimed = true;
+  PadState::allyX = allies[picked].x;
+  PadState::allyY = allies[picked].y;
+
+  // A ring around the ally at body height, where the reticle would sit.
+  ImDrawList* fg = ImGui::GetForegroundDrawList();
+  const ImVec2 at = toZoomedScreen(
+      allies[picked].x, allies[picked].y - ClientPrediction::AIM_HEIGHT);
+  fg->AddCircle(at, 26.0f, IM_COL32(0, 0, 0, 200), 28, 4.5f);
+  fg->AddCircle(at, 26.0f, IM_COL32(130, 255, 180, 240), 28, 2.0f);
+}
+
 void ArenaView::handleHotkeys() {
   ImGuiIO& io = ImGui::GetIO();
+  const bool padSuitToggle = PadState::toggleSuitRequested;
+  PadState::toggleSuitRequested = false;
   if (io.WantTextInput) return;
 
   auto debug = [&](DebugCommandKind kind, uint8_t arg = 0) {
@@ -196,7 +283,19 @@ void ArenaView::handleHotkeys() {
     packet.ready = (me && me->ready) ? 0 : 1;
     prediction->sendToServer(serialize(packet));
   }
-  if (ImGui::IsKeyPressed(ImGuiKey_B, false)) suitScreenOpen = !suitScreenOpen;
+  // The suit screen is only yours to open and close during play. In the
+  // intermission it is always up, and on the end screen it has no place;
+  // a toggle there would leave it open, unseen, to pop up over the next
+  // round.
+  const MatchPhase phase = arena->hasMatch() ? arena->phase() : MatchPhase::Lobby;
+  const bool suitIsForced = phase == MatchPhase::Intermission ||
+                            phase == MatchPhase::Victory ||
+                            phase == MatchPhase::Defeat;
+  if (suitIsForced) {
+    suitScreenOpen = false;
+  } else if (ImGui::IsKeyPressed(ImGuiKey_B, false) || padSuitToggle) {
+    suitScreenOpen = !suitScreenOpen;
+  }
   // G: "I need help". The server stamps who and where and tells the crew.
   if (ImGui::IsKeyPressed(ImGuiKey_G, false) && arena->hasMatch() &&
       arena->phase() != MatchPhase::Lobby) {
@@ -270,6 +369,9 @@ void ArenaView::handleHotkeys() {
   }
 
   // Playtest shortcuts
+  if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
+    debug(DebugCommandKind::SpawnJuggernaut);
+  }
   if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
     debug(DebugCommandKind::RoofTurrets);
   if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) debug(DebugCommandKind::SkipPhase);
@@ -721,7 +823,10 @@ void ArenaView::drawAbilityBar() {
                          : IM_COL32(170, 170, 180, 255),
            12.0f, buffer, false);
       text(dl, ImVec2(a.x + 8.0f, a.y + 36.0f), IM_COL32(150, 150, 165, 255),
-           11.0f, "[B] suit   [O] scores", false);
+           11.0f,
+           PadState::active ? "[BACK] suit   [Y] scores"
+                            : "[B] suit   [O] scores",
+           false);
     }
   }
 }
@@ -2483,6 +2588,7 @@ void ArenaView::drawPrompts() {
 
   const char* prompt = nullptr;
   static char line[160];
+  const bool pad = PadState::active;  // show the button they are holding
   ImU32 colour = IM_COL32(255, 235, 150, 255);
   const ImU32 todo = IM_COL32(255, 190, 110, 255);
   const ImU32 working = IM_COL32(150, 220, 255, 255);
@@ -2636,7 +2742,11 @@ void ArenaView::drawPrompts() {
       colour = IM_COL32(150, 255, 190, 255);
     }
   }
-  if (prompt) text(dl, ImVec2(SCREEN_W * 0.5f, y), colour, 16.0f, prompt);
+  if (!prompt) return;
+  // On a controller, name the pad buttons: Interact is X, the suit is Back.
+  static char padLine[200];
+  if (pad) prompt = padPrompt(prompt, padLine, sizeof padLine);
+  text(dl, ImVec2(SCREEN_W * 0.5f, y), colour, 16.0f, prompt);
 }
 
 bool ArenaView::localAtFieldStation() const {

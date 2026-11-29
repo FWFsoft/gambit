@@ -118,6 +118,8 @@ class MatchDirector {
     return Arena::Tuning::SHIP_TIER_SAFE_RADIUS[tier];
   }
   float zoneRadius() const { return zone; }
+  float shipPosX() const { return shipX; }
+  float shipPosY() const { return shipY; }
   MatchStatePacket buildState() const;
   // True while enemies and abilities are live.
   bool inCombat() const {

@@ -12,6 +12,8 @@
 #include "ItemRegistry.h"
 #include "Logger.h"
 #include "NetworkClient.h"
+#include "PadAim.h"
+#include "PadState.h"
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
 
@@ -21,6 +23,17 @@ namespace {
 MovementModifiers modifiersFor(const Player& player) {
   bool rooted = (player.stateFlags & PlayerFlags::Rooted) != 0;
   return MovementModifiers(player.speedMult, !rooted);
+}
+
+// The lobby leash, as the server applies it (ServerGameState::processClientInput).
+void leashFor(const ArenaClient* arena, MovementInput& input) {
+  if (!arena || !arena->hasMatch() ||
+      arena->phase() != Arena::MatchPhase::Lobby) {
+    return;
+  }
+  input.leashX = arena->match().shipX;
+  input.leashY = arena->match().shipY;
+  input.leashRadius = Arena::Tuning::LOBBY_LEASH_RADIUS;
 }
 }  // namespace
 
@@ -84,28 +97,44 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
       viewY = camera->y;
     }
   }
-  aimX = viewX + (e.mouseX - Config::Screen::WIDTH / 2.0f) / zoom;
-  // The ground under the cursor is drawn lifted by its height: find the
-  // spot whose lifted image is under the cursor (converges in a few steps
-  // on slopes this gentle).
-  const float flatY = viewY + (e.mouseY - Config::Screen::HEIGHT / 2.0f) / zoom;
-  float groundY = flatY;
-  for (int i = 0; i < 3; i++) groundY = flatY + lift(aimX, groundY);
-  aimY = groundY + AIM_HEIGHT;
-  // Walking goes to the ground under the cursor itself; AIM_HEIGHT is for
-  // picking out bodies.
-  groundX = aimX;
-  this->groundY = groundY;
-  // Shift targets a mirror globally. Minimap coordinates are already ground
-  // coordinates: neither camera zoom nor terrain lift / AIM_HEIGHT applies.
-  if (arena && arena->hasMatch() &&
-      localPlayer.characterId == Arena::CharacterId::Kade &&
-      (e.buttons & InputButtons::Mobility) != 0 &&
-      ArenaMinimap::contains(e.mouseX, e.mouseY)) {
-    const auto map = arenaMinimap(arena->match(), localPlayer.x, localPlayer.y,
-                                  arena->zones());
-    aimX = map.worldX(e.mouseX);
-    aimY = map.worldY(e.mouseY);
+  if (e.padAim) {
+    // Controller: the stick points away from the hero, wherever the camera is.
+    aimX = localPlayer.x + e.padAimX;
+    aimY = localPlayer.y + e.padAimY;
+    PadState::aimDirX = e.padAimX;
+    PadState::aimDirY = e.padAimY;
+    // An ability that picks an ally goes to the one the stick points at,
+    // not the one nearest the reticle (the HUD chose and marked them).
+    if (PadState::allyAimed && (e.buttons & PadState::allyButtons) != 0) {
+      aimX = PadState::allyX;
+      aimY = PadState::allyY;
+    }
+    groundX = aimX;  // with a controller, walking goes to the aim point
+    this->groundY = aimY;
+  } else {
+    aimX = viewX + (e.mouseX - Config::Screen::WIDTH / 2.0f) / zoom;
+    // The ground under the cursor is drawn lifted by its height: find the
+    // spot whose lifted image is under the cursor (converges in a few steps
+    // on slopes this gentle).
+    const float flatY = viewY + (e.mouseY - Config::Screen::HEIGHT / 2.0f) / zoom;
+    float groundY = flatY;
+    for (int i = 0; i < 3; i++) groundY = flatY + lift(aimX, groundY);
+    aimY = groundY + AIM_HEIGHT;
+    // Walking goes to the ground under the cursor itself; AIM_HEIGHT is for
+    // picking out bodies.
+    groundX = aimX;
+    this->groundY = groundY;
+    // Shift targets a mirror globally. Minimap coordinates are already ground
+    // coordinates: neither camera zoom nor terrain lift / AIM_HEIGHT applies.
+    if (arena && arena->hasMatch() &&
+        localPlayer.characterId == Arena::CharacterId::Kade &&
+        (e.buttons & InputButtons::Mobility) != 0 &&
+        ArenaMinimap::contains(e.mouseX, e.mouseY)) {
+      const auto map = arenaMinimap(arena->match(), localPlayer.x, localPlayer.y,
+                                    arena->zones());
+      aimX = map.worldX(e.mouseX);
+      aimY = map.worldY(e.mouseY);
+    }
   }
   localPlayer.aimX = aimX;
   localPlayer.aimY = aimY;
@@ -143,6 +172,7 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
     MovementInput input(inputCopy.moveLeft, inputCopy.moveRight,
                         inputCopy.moveUp, inputCopy.moveDown, 16.67f,
                         worldWidth, worldHeight, collisionSystem);
+    leashFor(arena, input);
     input.setAnalog(inputCopy.moveX, inputCopy.moveY);
     applyInput(localPlayer, input, modifiersFor(localPlayer));
 
@@ -234,7 +264,13 @@ void ClientPrediction::selectAlly(uint32_t playerId) {
 void ClientPrediction::steer(const LocalInputEvent& e,
                              ClientInputPacket& packet) {
   using Orders::Click;
-  const Click clicked = static_cast<Click>(e.order);
+  Click clicked = static_cast<Click>(e.order);
+  // A controller's attack trigger, pressed: the modern LMB.
+  const bool padPrimary = e.padAim && (e.buttons & InputButtons::Primary) != 0;
+  if (padPrimary && !padPrimaryHeld && clicked == Click::None) {
+    clicked = Click::Primary;
+  }
+  padPrimaryHeld = padPrimary;
   const bool alive = localPlayer.isAlive() && localPlayer.characterId != 0;
   if (e.modernControls != modern) {
     modern = e.modernControls;
@@ -638,6 +674,7 @@ void ClientPrediction::reconcile(const StateUpdatePacket& stateUpdate) {
     localPlayer.cooldownMs[slot] = serverState->cooldowns[slot] * 10.0f;
   }
   localPlayer.characterId = serverState->characterId;
+  PadState::aimReach = PadAim::reach(localPlayer.characterId);
   const Arena::KitInfo* kit = Arena::kitInfo(localPlayer.characterId);
   localPlayer.moveSpeed = kit ? kit->moveSpeed : Config::Player::SPEED;
 
@@ -656,6 +693,7 @@ void ClientPrediction::reconcile(const StateUpdatePacket& stateUpdate) {
     MovementInput input(inputEvent.moveLeft, inputEvent.moveRight,
                         inputEvent.moveUp, inputEvent.moveDown, 16.67f,
                         worldWidth, worldHeight, collisionSystem);
+    leashFor(arena, input);
     input.setAnalog(inputEvent.moveX, inputEvent.moveY);
     applyInput(localPlayer, input, modifiers);
   }

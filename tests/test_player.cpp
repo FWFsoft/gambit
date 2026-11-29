@@ -267,6 +267,44 @@ TEST(Player_IsometricMapBounds_AllCorners) {
   assert(normX4 + normY4 <= 1.01f);
 }
 
+TEST(Player_LeashHoldsInsideRadius) {
+  // Lobby leash: walking out of the ring stops on its edge.
+  Player player;
+  player.x = 395.0f;
+  player.y = 0.0f;
+  MovementInput input(false, true, false, false, 1000.0f, 100000.0f,
+                      100000.0f);
+  input.leashRadius = 400.0f;
+  applyInput(player, input);
+  assert(floatEqual(player.x, 400.0f));
+  assert(floatEqual(player.y, 0.0f));
+
+  // Inside the ring, movement is untouched.
+  Player inside;
+  inside.x = 0.0f;
+  inside.y = 0.0f;
+  MovementInput step(false, true, false, false,
+                     Config::Timing::TARGET_DELTA_MS, 100000.0f, 100000.0f);
+  step.leashRadius = 400.0f;
+  applyInput(inside, step);
+  assert(inside.x > 0.0f && inside.x < 400.0f);
+
+  // Around an offset centre, diagonally: lands on the circle.
+  Player far;
+  far.x = 1000.0f;
+  far.y = 1000.0f;
+  MovementInput none(false, false, false, false, 16.0f, 100000.0f, 100000.0f);
+  none.leashX = 1000.0f;
+  none.leashY = 1000.0f;
+  none.leashRadius = 100.0f;
+  far.x = 1300.0f;
+  far.y = 1400.0f;
+  applyInput(far, none);
+  const float dx = far.x - 1000.0f, dy = far.y - 1000.0f;
+  assert(floatEqual(std::sqrt(dx * dx + dy * dy), 100.0f));
+  assert(floatEqual(dx, 60.0f) && floatEqual(dy, 80.0f));
+}
+
 int main() {
   Logger::init();
 
@@ -283,6 +321,7 @@ int main() {
   test_Player_IsometricMapBounds_BottomRight();
   test_Player_IsometricMapBounds_TopLeft();
   test_Player_IsometricMapBounds_AllCorners();
+  test_Player_LeashHoldsInsideRadius();
 
   return 0;
 }
