@@ -687,6 +687,10 @@ struct RunStats {
   float seconds = 0.0f;
   float combatSec = 0.0f;  // rounds and the boss fight
   float deadSec = 0.0f;    // of that, no enemy near any living hero
+  // Threat (issue #106), in enemy-seconds: enemies fighting a hero after
+  // being hit, how much of that on whoever hit them hardest lately, and of
+  // the rest, how much on a Defender (who makes 1.5x threat).
+  float threatSec = 0.0f, onHardestSec = 0.0f, onDefenderSec = 0.0f;
   std::vector<HeroStats> heroes;
   std::vector<JuggernautTrial> juggernauts;
   float nextJuggernautAt = -1.0f;  // game seconds; <0 = none queued
@@ -750,6 +754,36 @@ void sampleTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
     }
   }
   if (!anyNear) out.deadSec += dt;
+
+  const auto& players = sim.game().getPlayers();
+  for (const auto& [id, enemy] : enemies) {
+    // The Behemoth marches on the ship and fights whoever blocks it: it
+    // has no use for threat.
+    if (enemy.state == EnemyState::Dead || enemy.targetPlayerId == 0 ||
+        enemy.type == Arena::EnemyKind::VenoxaridBehemoth) {
+      continue;
+    }
+    uint32_t hardest = 0;
+    float most = 0.5f;
+    for (const Enemy::ThreatEntry& t : enemy.threatTable) {
+      if (t.playerId != 0 && t.hitBy > most) {
+        most = t.hitBy;
+        hardest = t.playerId;
+      }
+    }
+    if (hardest == 0) continue;
+    out.threatSec += dt;
+    if (enemy.targetPlayerId == hardest) {
+      out.onHardestSec += dt;
+      continue;
+    }
+    auto p = players.find(enemy.targetPlayerId);
+    const Arena::KitInfo* kit =
+        p == players.end() ? nullptr : Arena::kitInfo(p->second.characterId);
+    if (kit && kit->archetype == Arena::Archetype::Defender) {
+      out.onDefenderSec += dt;
+    }
+  }
 }
 
 // --juggernaut: one near the ship a few seconds into each round, the next
@@ -953,6 +987,21 @@ void printTable(const Options& opts, unsigned firstSeed,
               DEAD_TIME_RANGE);
   if (!opts.idle.empty()) std::printf("Idle (never attacks): %s\n", opts.idle.c_str());
   if (opts.juggernaut) printJuggernauts(runs, opts.trialKind);
+  float threatSec = 0.0f, onHardest = 0.0f, onDefender = 0.0f;
+  for (const RunStats& r : runs) {
+    threatSec += r.threatSec;
+    onHardest += r.onHardestSec;
+    onDefender += r.onDefenderSec;
+  }
+  if (threatSec > 0.0f) {
+    std::printf("Threat: enemies that had been hit fought whoever hit them "
+                "hardest %.0f%% of the time; %.0f%% of the rest was on a "
+                "Defender\n",
+                100.0f * onHardest / threatSec,
+                threatSec > onHardest
+                    ? 100.0f * onDefender / (threatSec - onHardest)
+                    : 0.0f);
+  }
   std::printf("Not measured yet: setup credit and plays (needs #120).\n");
 }
 

@@ -71,6 +71,15 @@ class EnemySystem {
   // Combat: apply already-modified damage to an enemy.
   void damageEnemy(uint32_t enemyId, float damage, uint32_t attackerId);
 
+  // Threat (issue #106). `amount` is already scaled by the hero's threat
+  // multiplier; `raw` is the damage itself (0 for a heal).
+  void addThreat(uint32_t enemyId, uint32_t playerId, float amount,
+                 float raw);
+  // A heal: HEAL_RATE of `amount` to every enemy fighting the healed hero.
+  void addHealThreat(uint32_t healerId, uint32_t healedId, float amount);
+  // Puts the taunter at the top of the enemy's table for durationMs.
+  void taunt(uint32_t enemyId, uint32_t playerId, float durationMs);
+
   // Shove an enemy (knockback / pull). Distance in pixels over durationMs.
   void pushEnemy(Enemy& enemy, float dirX, float dirY, float distance,
                  float durationMs);

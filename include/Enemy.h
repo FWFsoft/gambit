@@ -73,6 +73,48 @@ struct Enemy : public Animatable {
   float interruptedMs = 0.0f;   // showing the stagger
   float rallyFxMs = 0.0f;       // showing the rally going off
   bool knockSoft = false;       // the current shove is only a nudge
+
+  // Threat (issue #106): who it wants to fight. `threat` drives targeting;
+  // `hitBy` is the same damage with no multipliers, heals or taunts (what
+  // ArenaSim compares against).
+  struct ThreatEntry {
+    uint32_t playerId = 0;
+    float threat = 0.0f;
+    float hitBy = 0.0f;
+  };
+  static constexpr int THREAT_SLOTS = 8;
+  ThreatEntry threatTable[THREAT_SLOTS];
+  uint32_t tauntedBy = 0;
+  float tauntMs = 0.0f;
+  float threatOf(uint32_t playerId) const {
+    for (const ThreatEntry& e : threatTable) {
+      if (e.playerId == playerId && playerId != 0) return e.threat;
+    }
+    return 0.0f;
+  }
+  float topThreat() const {
+    float top = 0.0f;
+    for (const ThreatEntry& e : threatTable) {
+      if (e.playerId != 0) top = top > e.threat ? top : e.threat;
+    }
+    return top;
+  }
+  // The entry for a hero, made if need be (replacing the weakest).
+  ThreatEntry& threatEntry(uint32_t playerId) {
+    ThreatEntry* weakest = &threatTable[0];
+    for (ThreatEntry& e : threatTable) {
+      if (e.playerId == playerId) return e;
+    }
+    for (ThreatEntry& e : threatTable) {
+      if (e.playerId == 0) {
+        e = ThreatEntry{playerId, 0.0f, 0.0f};
+        return e;
+      }
+      if (e.threat < weakest->threat) weakest = &e;
+    }
+    *weakest = ThreatEntry{playerId, 0.0f, 0.0f};
+    return *weakest;
+  }
   int castsStarted = 0, castsInterrupted = 0, castsCompleted = 0;
   bool heldLow = false;        // grappled at chest height (set by a kit)
   bool tiedUp = false;         // grappled standing, in a tie-up (set by a kit)

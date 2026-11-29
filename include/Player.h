@@ -114,6 +114,9 @@ struct Player : public Animatable {
   // from damage over time gets the same chance as one from a hit, once.
   bool deathSeen = false;
   bool godMode = false;
+  // Times the threat this hero makes (issue #106): infusions and kits
+  // raise it. The archetype's own multiplier comes on top.
+  float threatBonus = 1.0f;
   // Effect-lab training ally: takes effects but never takes damage.
   bool trainingDummy = false;
 
