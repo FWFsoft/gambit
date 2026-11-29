@@ -317,6 +317,9 @@ void ArenaView::handleHotkeys() {
   }
 
   // Playtest shortcuts
+  if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
+    debug(DebugCommandKind::SpawnJuggernaut);
+  }
   if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
     debug(DebugCommandKind::RoofTurrets);
   if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) debug(DebugCommandKind::SkipPhase);

@@ -82,6 +82,12 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
      0, 0, 5, 1.0f},
     {"Venoxarid Businessman", Genus::Venoxarid, EnemyTier::Swarmer, 40, 150,
      15, 0, 0, 0, 0, 5, 1.0f},
+
+    // The Juggernaut: twice a hero, slow, a big telegraphed overhead slam.
+    // Its hide turns everyone but a Striker until it is staggered, and it
+    // heals whenever nobody is really hurting it (Tuning::JUGGERNAUT_*).
+    {"Venoxarid Juggernaut", Genus::Venoxarid, EnemyTier::Brute, 1600, 70, 30,
+     30, 90, 1000, 2800, 150, 1.0f},
 };
 
 const EnemyKindDef& enemyDef(EnemyKind kind) {
@@ -130,6 +136,8 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
       return "VenoxaridKid";
     case EnemyKind::VenoxaridBusinessman:
       return "VenoxaridBusinessman";
+    case EnemyKind::VenoxaridJuggernaut:
+      return "VenoxaridJuggernaut";
     default:
       return enemyDef(kind).name;
   }
