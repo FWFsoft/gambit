@@ -60,6 +60,7 @@ struct Enemy : public Animatable {
   int bossMove = 0;            // boss attack rotation
   float bossTimerMs = 0.0f;
   uint8_t netFlags = 0;        // EnemyFlags, mirrored to clients
+  float sinceHurtMs = 0.0f;    // since anything last damaged it
   bool heldLow = false;        // grappled at chest height (set by a kit)
 
   // Respawn tracking

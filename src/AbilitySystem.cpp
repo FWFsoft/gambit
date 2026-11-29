@@ -502,8 +502,18 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   }
 
   damage = shareDamage(true, enemy.id, damage);
+  // The Juggernaut's armour holds unless it is staggered: a stun, a grab or
+  // a knock-up opens it up (issue #111).
+  if (enemy.type == Arena::EnemyKind::VenoxaridJuggernaut &&
+      !enemy.airborne() &&
+      effectManager->calculateModifiers(enemy.id, true).canAct) {
+    damage *= Arena::Tuning::JUGGERNAUT_ARMOUR;
+  }
   if (damage <= 0.0f) return 0.0f;
   float applied = std::min(damage, enemy.health);
+  if (attacker) {
+    tally[attacker->id].damageDealt[static_cast<int>(enemy.type)] += applied;
+  }
   uint32_t enemyId = enemy.id;
   float ex = enemy.x, ey = enemy.y;
   enemies->damageEnemy(enemyId, damage, attackerId);

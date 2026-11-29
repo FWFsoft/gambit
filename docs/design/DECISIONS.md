@@ -21,6 +21,39 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: The Venoxarid Juggernaut, as the spec has it (F5, issue #111)
+- **Decision:** A new enemy kind, the Venoxarid Juggernaut (`specs/enemy-roles.md`,
+  on the plan branch): 1600 health, slow (70), radius 30, a telegraphed
+  overhead slam (30 damage, 1 s wind-up, 2.8 s cooldown), 150 score.
+  **Armour:** it takes half damage unless it is staggered (stunned,
+  grappled or in the air). **Regeneration:** once nothing has damaged it
+  for 1 s it heals 6% of its health a second. It draws with its own
+  generated body; while its armour is open it switches to the breached
+  sheet (chest slab gone; the stagger clip while stunned), and while it
+  regenerates it glows Venoxarid green with rising motes. Its health bar
+  always shows. Nothing spawns it in a normal match yet (raids mixing
+  questions is F6, #119); F1 spawns one where you aim, and
+  `ArenaSim --juggernaut [--idle Name]` runs trials.
+- **Pillars:** Clarity serves: the breached body and the green glow say
+  "hit it now" and "you stopped hitting it". Creative Builds serves: a
+  stun or knock-up from a Playmaker opens the armour for everyone.
+  **Against the spec's goal (Comradery / the archetype question):** it is
+  not yet the Striker's question. In ArenaSim (10 seeds, Juggernauts near
+  the ship all match long) the full crew kills 88%, in 16 s; with the
+  Striker (Gravon) idle, still 81%, in 26 s; with the Defender (Suds)
+  idle, 65%, in 39 s. Damage against it splits Gravon 37%, Zephyr
+  (Playmaker) 32%, Suds 29%, Isaac 1%, and any hit stops regeneration, so
+  any steady damage dealer answers it.
+- **Why:** A human chose to ship it as the spec says and fix the Striker
+  gap in the kits (lanes G and I), not in the enemy. Rejected for now:
+  only Striker hits pausing regeneration; constant regeneration; Strikers
+  ignoring armour.
+- **Status:** Accepted (requested by a human); the Striker gap needs a
+  decision in the kit lanes
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`,
+  `src/EnemySystem.cpp`, `src/AbilitySystem.cpp`, `src/ArenaView.cpp`,
+  `src/MatchDirector.cpp`, `src/ArenaHud.cpp`, `tests/arena_sim.cpp`
+
 ## 2026-11-28: The lobby keeps the crew inside the ship's ring
 - **Decision:** While the match is in the lobby (heroes being picked),
   anyone who has picked a hero can walk freely but cannot leave the

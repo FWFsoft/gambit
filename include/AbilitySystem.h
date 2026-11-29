@@ -378,6 +378,8 @@ class AbilitySystem {
   // Running totals per player for ArenaSim's balance table (issue #113).
   // Never reset by the game: the sim reads them at the end of a run.
   struct Tally {
+    // Damage dealt to enemies, per kind, after their armour.
+    float damageDealt[static_cast<int>(Arena::EnemyKind::Count)] = {};
     float healingGiven = 0.0f;  // applied to other players
     float selfHealing = 0.0f;   // applied to yourself
   };
