@@ -369,8 +369,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     - **LMB, Now That's a Knife!:** range 200. Each hit adds 1 s to Wound on
       the target (Wound the crew applied), at most +3 s per target per
       pull. (Review fix: a hit every 550 ms adds time faster than it runs
-      out, so uncapped, the crew's Wound never expired while he jabbed.
-      See open questions: this is extra damage.)
+      out, so uncapped, the crew's Wound never expired while he jabbed.)
+      Kept, as a human chose (2026-11-29): like Kade's Expose, Fagan deals
+      no damage of his own but makes the crew's damage count for more.
     - **RMB (channel), Rivet Gun:** rivets that deal no damage, faster the
       longer he fires. Each rivet adds +1 Slow, and at 5 Slow the target is
       Snared for 1.5 s and its Slow is used up. (Review fix: Snared
@@ -432,11 +433,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Open questions:** Keep the Box of Living Metal as a no-damage setup
   relic, or cut Fagan to two relics? Vial of Stardust or Horn of the
   Druids? Should base Q stay empty? Should Instant Gratification resolve
-  enemy Wound at all? Is 6 s out and 18 s cooldown right? **Now That's a
-  Knife!** extends the crew's Wound, which is extra damage from a no-DMG
-  archetype: the MILES proposal dropped "Overclock speeds up Wound" for
-  exactly that reason. Keep it capped (+3 s per target per pull), or
-  replace it (say, each hit adds +1 Slow toward the rivets' Snare)? Does
+  enemy Wound at all? Is 6 s out and 18 s cooldown right? (Answered by a
+  human, 2026-11-29: **Now That's a Knife!** keeps extending the crew's
+  Wound, capped at +3 s per target per pull, the way Kade's Expose
+  amplifies the crew without dealing damage.) Does
   Fagan need more mobility (a longer hop, or Superposition outside the
   Time Crystal) to be a Very High Mobility Playmaker?
 - **Status:** Proposed

@@ -30,7 +30,9 @@ open questions. The source is `docs/design/CHARACTER_CONCEPTS.md`.
    something enhances it.
 4. **Shields:** Dominion Pulse shields the crew, and Mordryn's rage counts
    any shield.
-5. **Fagan's Box knife:** asked to clarify (see the Fagan entry).
+5. **Fagan's Box knife:** keep it (capped at +3 s of the crew's Wound per
+   target per pull), framed like Kade's Expose: he amplifies the crew's
+   damage without dealing any himself.
 6. **Namora:** Exhale gets a minor taunt (1.5 s).
 
 ## Questions that cut across kits
