@@ -558,6 +558,20 @@ float hp(World &w, uint32_t enemyId) {
 AbilityContext coreContext(World &w, Player &p) {
   return AbilityContext{w.combat, p, p.x + 1.0f, p.y, 1.0f, 0.0f, 1.0f};
 }
+// A core cast aimed at (x, y).
+void castAt(World &w, Player &p, float x, float y) {
+  AbilityContext ctx{w.combat, p, x, y, 1.0f, 0.0f, 0.0f};
+  Infusions::castCore(ctx);
+}
+int stacks(World &w, uint32_t enemyId, EffectType type) {
+  return w.effects.getEnemyEffects(enemyId).getStacks(type);
+}
+void run(World &w, float ms) {
+  for (float t = 0.0f; t < ms; t += 16.0f) {
+    w.combat.update(16.0f);
+    w.effects.update(16.0f, w.players, w.enemies.getEnemies(), &w.enemies);
+  }
+}
 
 void testVenoxaridGrades() {
   {  // Rupture: 10+ stacks pop for burst damage and spread.
@@ -633,17 +647,20 @@ void testVenoxaridGrades() {
     CHECK(playerHas(w, me.id, EffectType::Unbounded));
     CHECK(Infusions::rechargeMultiplier(me, 3) >= before + 0.49f);
   }
-  {  // Toxic Catalyst: core damage doubles on 3+ poison stacks.
+  {  // Carrier: the core's targets pass a debuff to an enemy outside it.
     World w;
     Player &me = w.p(P1);
     grant(me, Genus::Venoxarid, InfusionTree::Genealogy, REFINED);
-    Enemy &e = w.spawnEnemy(100.0f, 0.0f);
-    float plain =
-        Infusions::damageMultiplier(w.combat, me, e, DamageFlag::Core);
-    w.combat.applyToEnemy(e, EffectType::Poison, 3, me.id);
-    float soaked =
-        Infusions::damageMultiplier(w.combat, me, e, DamageFlag::Core);
-    CHECK(std::fabs(soaked - plain - 1.0f) < 0.001f);
+    uint32_t in = w.spawnEnemy(300.0f, 0.0f).id;
+    uint32_t out = w.spawnEnemy(300.0f + Infusions::CORE_RADIUS + 60.0f, 0.0f)
+                       .id;
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(in), EffectType::Weakened,
+                          3, P2);
+    CHECK(poison(w, out) == 0);
+    castAt(w, me, 300.0f, 0.0f);
+    // By then its heaviest debuff is the core's Poison: that is passed.
+    CHECK(poison(w, out) >= 3);
+    CHECK(!hasFx(w, out, EffectType::Weakened));
   }
   {  // Miasma Heart: a cloud that never leaves you.
     World w;
@@ -715,29 +732,39 @@ void testCerebrianGrades() {
     Infusions::tick(w.combat, me, 16.0f);
     CHECK(hp(w, id) < 1000.0f);
   }
-  {  // Mind Echo: core damage repeats 1.5 s later.
+  {  // Mind Echo: the core happens again 1.5 s later.
     World w;
     Player &me = w.p(P1);
     grant(me, Genus::Cerebrian, InfusionTree::Genealogy, REFINED);
-    uint32_t id = w.spawnEnemy(100.0f, 0.0f).id;
-    w.combat.damageEnemy(me.id, w.enemies.getEnemies().at(id), 100.0f,
-                         DamageFlag::Core);
-    float after = hp(w, id);
+    uint32_t id = w.spawnEnemy(300.0f, 0.0f).id;
+    castAt(w, me, 300.0f, 0.0f);
+    // An enemy buff gained after the cast is still turned by the echo.
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Haste, 2,
+                          0);
+    CHECK(hasFx(w, id, EffectType::Haste));
     for (int i = 0; i < 100; i++) w.combat.update(16.0f);
-    CHECK(hp(w, id) < after);
+    CHECK(!hasFx(w, id, EffectType::Haste));
+    CHECK(hasFx(w, id, EffectType::Slow));
   }
-  {  // Overmind: confused enemies share the hit.
+  {  // Overmind: the core links what it affects; hits and debuffs spread.
     World w;
     Player &me = w.p(P1);
     grant(me, Genus::Cerebrian, InfusionTree::Genealogy, EXALTED);
-    Enemy &a = w.spawnEnemy(1000.0f, 0.0f);
-    Enemy &b = w.spawnEnemy(1200.0f, 0.0f);
-    uint32_t aid = a.id, bid = b.id;
-    w.combat.applyToEnemy(a, EffectType::Confused, 1, me.id, 3000.0f);
-    w.combat.applyToEnemy(b, EffectType::Confused, 1, me.id, 3000.0f);
-    w.combat.damageEnemy(me.id, w.enemies.getEnemies().at(aid), 100.0f,
+    uint32_t aid = w.spawnEnemy(300.0f, 0.0f).id;
+    uint32_t bid = w.spawnEnemy(380.0f, 0.0f).id;
+    uint32_t cid = w.spawnEnemy(300.0f, 600.0f).id;  // not in the cast
+    castAt(w, me, 340.0f, 0.0f);
+    float bBefore = hp(w, bid);
+    w.combat.damageEnemy(P2, w.enemies.getEnemies().at(aid), 100.0f,
                          DamageFlag::Basic);
-    CHECK(hp(w, bid) < 1000.0f);
+    CHECK(hp(w, bid) < bBefore);
+    CHECK(hp(w, cid) == 1000.0f);
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(aid), EffectType::Dulled,
+                          2, P2);
+    CHECK(stacks(w, bid, EffectType::Dulled) ==
+          stacks(w, aid, EffectType::Dulled));
+    CHECK(hasFx(w, bid, EffectType::Dulled));
+    CHECK(!hasFx(w, cid, EffectType::Dulled));
   }
   std::cout << "  cerebrian grades ok\n";
 }
@@ -840,20 +867,133 @@ void testFrigidariantGrades() {
     Enemy &e = w.spawnEnemy(100.0f, 0.0f);
     Infusions::onHardCrowdControl(w.combat, me, e);
     CHECK(hasFx(w, e.id, EffectType::Vulnerable));
+    uint32_t far = w.spawnEnemy(400.0f, 0.0f).id;
+    castAt(w, me, 400.0f, 0.0f);
+    CHECK(hasFx(w, far, EffectType::Vulnerable));
   }
   {  // Diamond Heart: the core freezes; shields hold near the frozen.
     World w;
     Player &me = w.p(P1);
     grant(me, Genus::Frigidariant, InfusionTree::Genealogy, EXALTED);
     uint32_t id = w.spawnEnemy(100.0f, 0.0f).id;
-    w.combat.damageEnemy(me.id, w.enemies.getEnemies().at(id), 10.0f,
-                         DamageFlag::Core);
+    castAt(w, me, 100.0f, 0.0f);
     CHECK(hasFx(w, id, EffectType::Stunned));
     w.combat.grantShield(me, 30.0f, 50.0f);
     Infusions::tick(w.combat, me, 16.0f);
     CHECK(me.shieldMs >= 250.0f);
   }
   std::cout << "  frigidariant grades ok\n";
+}
+
+// The four verb cores (specs/infusion-builds.md, Part 0; issue #112).
+void testVerbCores() {
+  {  // The area goes off at the cursor, at most CORE_RANGE away.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Frigidariant, InfusionPart::Talon, Arena::CORE_NODE);
+    uint32_t nearMe = w.spawnEnemy(100.0f, 0.0f).id;
+    uint32_t atRange = w.spawnEnemy(Infusions::CORE_RANGE, 0.0f).id;
+    uint32_t beyond = w.spawnEnemy(2000.0f, 0.0f).id;
+    castAt(w, me, 2000.0f, 0.0f);
+    CHECK(hasFx(w, atRange, EffectType::Slow));
+    CHECK(!hasFx(w, nearMe, EffectType::Slow));
+    CHECK(!hasFx(w, beyond, EffectType::Slow));
+  }
+  {  // Outbreak: 2 Poison, then the heaviest pile is copied to the rest.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Venoxarid, InfusionPart::Talon, Arena::CORE_NODE);
+    uint32_t source = w.spawnEnemy(300.0f, 0.0f).id;
+    uint32_t other = w.spawnEnemy(360.0f, 40.0f).id;
+    Enemy &s = w.enemies.getEnemies().at(source);
+    w.combat.applyToEnemy(s, EffectType::Weakened, 4, P2);
+    w.combat.applyToEnemy(s, EffectType::Vulnerable, 2, P2);
+    castAt(w, me, 330.0f, 20.0f);
+    CHECK(stacks(w, other, EffectType::Weakened) == 4);
+    CHECK(stacks(w, other, EffectType::Vulnerable) == 2);
+    CHECK(stacks(w, other, EffectType::Poison) >= 2);
+    // The copies keep who applied them.
+    CHECK(w.effects.getEnemyEffects(other).findEffect(EffectType::Weakened)
+              ->sourceId == P2);
+  }
+  {  // Inversion: enemy buffs to debuffs, ally debuffs to buffs, 2 Expose.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Cerebrian, InfusionPart::Talon, Arena::CORE_NODE);
+    uint32_t id = w.spawnEnemy(100.0f, 0.0f).id;
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Empowered,
+                          3, 0);
+    w.combat.applyToPlayer(w.p(P2), EffectType::Slow, 2, 0);
+    castAt(w, me, 80.0f, 0.0f);
+    CHECK(!hasFx(w, id, EffectType::Empowered));
+    CHECK(stacks(w, id, EffectType::Weakened) == 3);
+    CHECK(stacks(w, id, EffectType::Expose) == 2);
+    CHECK(!playerHas(w, P2, EffectType::Slow));
+    CHECK(playerHas(w, P2, EffectType::Haste));
+  }
+  {  // Stasis: enemies' debuff timers and allies' buff timers stand still.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Frigidariant, InfusionPart::Talon, Arena::CORE_NODE);
+    uint32_t id = w.spawnEnemy(100.0f, 0.0f).id;
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Weakened,
+                          1, P2, 1000.0f);
+    w.combat.applyToPlayer(w.p(P2), EffectType::Haste, 1, 0, 1000.0f);
+    castAt(w, me, 80.0f, 0.0f);
+    CHECK(hasFx(w, id, EffectType::Doomed));
+    CHECK(playerHas(w, P2, EffectType::Anchored));
+    run(w, 2500.0f);  // longer than both effects would have lasted
+    CHECK(hasFx(w, id, EffectType::Weakened));
+    CHECK(playerHas(w, P2, EffectType::Haste));
+    run(w, 2500.0f);  // Stasis (4 s) is over; the 1 s left runs out
+    CHECK(!hasFx(w, id, EffectType::Weakened));
+    CHECK(!playerHas(w, P2, EffectType::Haste));
+  }
+  {  // Doomed debuffs cannot be purified; Anchored buffs cannot be corrupted.
+    World w;
+    Enemy &e = w.spawnEnemy(100.0f, 0.0f);
+    w.combat.applyToEnemy(e, EffectType::Haste, 1, 0);
+    w.combat.applyToEnemy(e, EffectType::Anchored, 1, 0);
+    CHECK(w.combat.corruptBuffs(P1, e.id, true) == 0);
+    CHECK(hasFx(w, e.id, EffectType::Haste));
+    w.combat.applyToPlayer(w.p(P2), EffectType::Weakened, 1, 0);
+    w.combat.applyToPlayer(w.p(P2), EffectType::Doomed, 1, 0);
+    CHECK(w.combat.purifyDebuffs(P1, P2, false) == 0);
+    w.effects.cleanseDebuff(P2, EffectType::Weakened);
+    CHECK(playerHas(w, P2, EffectType::Weakened));
+  }
+  {  // Cauterize: enemy burns go off; an ally's Mend heals at once.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Magnarok, InfusionPart::Talon, Arena::CORE_NODE);
+    uint32_t id = w.spawnEnemy(100.0f, 0.0f).id;
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Wound, 4,
+                          me.id);
+    Player &ally = w.p(P2);
+    ally.health = ally.maxHealth * 0.5f;
+    float hurt = ally.health;
+    w.combat.applyToPlayer(ally, EffectType::Mend, 3, 0, 4000.0f);
+    castAt(w, me, 80.0f, 0.0f);
+    CHECK(hp(w, id) < 1000.0f);
+    CHECK(!hasFx(w, id, EffectType::Wound));
+    CHECK(ally.health > hurt);
+    CHECK(!playerHas(w, P2, EffectType::Mend));
+  }
+  {  // Cooldown floors: no recharge bonus takes the core below 3 s.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Venoxarid, InfusionPart::Eye, Arena::CORE_NODE);
+    me.partsSlotted[static_cast<int>(InfusionPart::Eye)] = 200;  // +1200%
+    int core = static_cast<int>(Arena::AbilitySlot::Core);
+    me.cooldownMs[core] = Arena::coreAbility(Genus::Venoxarid).cooldownMs;
+    float elapsed = 0.0f;
+    while (me.cooldownMs[core] > 0.0f) {
+      w.combat.update(16.0f);
+      elapsed += 16.0f;
+    }
+    CHECK(elapsed >= Infusions::CORE_COOLDOWN_FLOOR_MS - 32.0f);
+  }
+  std::cout << "  verb cores ok\n";
 }
 
 void testMagnarokGrades() {
@@ -924,25 +1064,42 @@ void testMagnarokGrades() {
     Infusions::tick(w.combat, me, 16.0f);
     CHECK(Infusions::speedMultiplier(me) > before * 1.39f);
   }
-  {  // Fuel: the core ability ignites.
+  {  // Stoke: the core doubles every over-time effect before it acts.
     World w;
     Player &me = w.p(P1);
     grant(me, Genus::Magnarok, InfusionTree::Genealogy, REFINED);
-    uint32_t id = w.spawnEnemy(100.0f, 0.0f).id;
-    w.combat.damageEnemy(me.id, w.enemies.getEnemies().at(id), 10.0f,
-                         DamageFlag::Core);
-    CHECK(hasFx(w, id, EffectType::Wound));
+    uint32_t id = w.spawnEnemy(300.0f, 600.0f).id;
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Wound, 3,
+                          me.id);
+    // Stoke alone (the core is Cauterize, which then sets the Wound off):
+    // compare the blast with and without it.
+    World plain;
+    Player &other = plain.p(P1);
+    slot(other, Genus::Magnarok, InfusionPart::Talon, Arena::CORE_NODE);
+    uint32_t pid = plain.spawnEnemy(300.0f, 600.0f).id;
+    plain.combat.applyToEnemy(plain.enemies.getEnemies().at(pid),
+                              EffectType::Wound, 3, other.id);
+    me.x = other.x = 300.0f;
+    me.y = other.y = 300.0f;
+    castAt(w, me, 300.0f, 600.0f);
+    castAt(plain, other, 300.0f, 600.0f);
+    CHECK(hp(w, id) < hp(plain, pid));
   }
-  {  // Supernova: every third core cast erupts.
+  {  // Supernova: every third core cast covers double the area.
     World w;
     Player &me = w.p(P1);
     grant(me, Genus::Magnarok, InfusionTree::Genealogy, EXALTED);
-    uint32_t id = w.spawnEnemy(250.0f, 0.0f).id;  // out of Cauterize's way
-    AbilityContext ctx = coreContext(w, me);
-    Infusions::castCore(ctx);
-    Infusions::castCore(ctx);
+    uint32_t id = w.spawnEnemy(300.0f, 0.0f).id;  // outside 200, inside 400
+    auto burn = [&]() {
+      w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Wound,
+                            2, me.id, 60000.0f);
+    };
+    burn();
+    castAt(w, me, 0.0f, 0.0f);
+    burn();
+    castAt(w, me, 0.0f, 0.0f);
     CHECK(hp(w, id) == 1000.0f);
-    Infusions::castCore(ctx);
+    castAt(w, me, 0.0f, 0.0f);
     CHECK(hp(w, id) < 1000.0f);
   }
   std::cout << "  magnarok grades ok\n";
@@ -971,6 +1128,7 @@ int main() {
   testCerebrianGrades();
   testFrigidariantGrades();
   testMagnarokGrades();
+  testVerbCores();
   std::cout << "All infusion tests passed\n";
   return 0;
 }

@@ -616,26 +616,26 @@ const char* treeName(InfusionTree t) {
   return "";
 }
 
-// Text follows specs/genera-and-infusion-system.md.
+// Text follows specs/infusion-builds.md, Part 0 (the verb cores, #112).
 static const AbilityInfo CORE_ABILITIES[GENUS_COUNT + 1] = {
     {"No Core", "Slot your first infusion to gain a core ability.", 0.0f,
      AbilityMode::Tap, 0.0f},
-    {"Toxic Miasma",
-     "Exude a lingering cloud of poison. Enemies inside are afflicted with "
-     "Wound.",
+    {"Outbreak",
+     "At the cursor: enemies gain 2 Poison, then the enemy carrying the "
+     "most debuffs passes a copy of all of them to every other enemy there.",
      12000.0f, AbilityMode::Tap, 0.0f},
-    {"Mind Flay",
-     "A wave of psychic energy. Damages enemies and Confuses them into "
-     "attacking each other.",
-     11000.0f, AbilityMode::Tap, 0.0f},
-    {"Diamond Fortress",
-     "Crystalline armor massively reduces damage. Press again to shatter it "
-     "for huge area damage.",
-     16000.0f, AbilityMode::Tap, 0.0f},
+    {"Inversion",
+     "At the cursor: enemies gain 2 Expose and their buffs turn into the "
+     "opposite debuffs; allies' debuffs turn into the opposite buffs.",
+     14000.0f, AbilityMode::Tap, 0.0f},
+    {"Stasis",
+     "At the cursor, for 4 s: enemies gain 2 Slow, are Doomed and their "
+     "debuffs stop running down; allies are Anchored and their buffs hold.",
+     14000.0f, AbilityMode::Tap, 0.0f},
     {"Cauterize",
-     "Explode every over-time effect on nearby enemies and yourself. More "
-     "stacks, bigger blast.",
-     10000.0f, AbilityMode::Tap, 0.0f},
+     "At the cursor: every enemy's Wound and Poison goes off at once, bigger "
+     "for more stacks and time left; allies' Mend heals at once.",
+     12000.0f, AbilityMode::Tap, 0.0f},
 };
 
 static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
@@ -648,7 +648,7 @@ static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
          "you."},
         {"Speed Siphon", "Move faster for every poisoned enemy nearby."},
         {"Venom Infusion",
-         "Your core ability poisons everything it damages."},
+         "Your core gives every enemy it affects 2 Poison, +1 per level."},
     },
     {
         {"Psychic Shockwave",
@@ -660,7 +660,8 @@ static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
          "Dashes and blinks leave you ghosted: enemies you pass through take "
          "psychic damage."},
         {"Mass Confusion",
-         "Core ability damage briefly Confuses the enemies it hits."},
+         "Your core Confuses every enemy it affects for 0.5 s, +0.25 s per "
+         "level."},
     },
     {
         {"Icy Strikes",
@@ -670,7 +671,8 @@ static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
          "Melee attackers are Slowed; Slowed attackers are Snared; Snared "
          "attackers are Stunned."},
         {"Glacial Path", "Leave a trail of ice that Slows enemies."},
-        {"Unbreakable", "Stunning or Snaring an enemy grants you a shield."},
+        {"Unbreakable",
+         "Your core shields you for 5 per enemy it affects, per level."},
     },
     {
         {"Eruptive Strikes",
@@ -680,7 +682,7 @@ static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
         {"Burning Rush",
          "Every 12 kills: a burst of speed and a trail of molten ground."},
         {"Cataclysm",
-         "Core ability damage leaves molten ground that burns enemies."},
+         "Your core leaves molten ground over its area that burns enemies."},
     },
 };
 
@@ -841,9 +843,9 @@ static const InfusionText GRADED_TEXT[GENUS_COUNT + 1][TREE_COUNT][2] = {
          {"Swarm Rider",
           "With 5 or more poisoned enemies nearby you cannot be slowed or "
           "rooted, and your SHIFT recharges 50% faster."}},
-        {{"Toxic Catalyst",
-          "Your core ability deals double damage to enemies with 3 or more "
-          "poison stacks."},
+        {{"Carrier",
+          "Each enemy your core affects passes its heaviest debuff to the "
+          "nearest enemy outside the area."},
          {"Miasma Heart",
           "You always exude a small poison cloud. You are the plague."}},
     },
@@ -864,11 +866,11 @@ static const InfusionText GRADED_TEXT[GENUS_COUNT + 1][TREE_COUNT][2] = {
           "You walk through enemies like a ghost, and touching one deals "
           "psychic damage."}},
         {{"Mind Echo",
-          "1.5 s after your core ability damages enemies, a psychic echo "
-          "hits them again for 40%."},
+          "1.5 s after your core, it happens again in the same place at 40% "
+          "(an echo: it sets off no Genealogy)."},
          {"Overmind",
-          "30% of damage dealt to an enemy you Confused is also dealt to "
-          "every other enemy you Confused nearby."}},
+          "Enemies your core affects are linked for 4 s: 30% of every hit "
+          "and every debuff one of them gets is shared with the others."}},
     },
     // Frigidariant
     {
@@ -892,11 +894,11 @@ static const InfusionText GRADED_TEXT[GENUS_COUNT + 1][TREE_COUNT][2] = {
           "Moving for 2 s builds momentum: your next hit freezes the target "
           "and hits every enemy in a cone."}},
         {{"Brittle",
-          "Enemies you stun or root are Vulnerable while it lasts: the "
-          "whole team hits them harder."},
+          "Enemies your core affects, and any you stun or root, are "
+          "Vulnerable for 3 s: the whole team hits them harder."},
          {"Diamond Heart",
-          "Your core ability freezes what it damages, and your shields do "
-          "not expire while a frozen enemy is near."}},
+          "Your core Stuns everything it affects for 1.2 s, and your shields "
+          "do not expire while a stunned enemy is near."}},
     },
     // Magnarok
     {
@@ -917,10 +919,12 @@ static const InfusionText GRADED_TEXT[GENUS_COUNT + 1][TREE_COUNT][2] = {
          {"Firewalker",
           "While 3 or more burning enemies are near, you are always in "
           "Burning Rush."}},
-        {{"Fuel", "Your core ability ignites everything it damages."},
+        {{"Stoke",
+          "Before your core acts, every over-time effect in its area "
+          "doubles."},
          {"Supernova",
-          "Every third core cast also erupts around you and leaves a "
-          "molten field."}},
+          "Every third core cast covers double the area and leaves a molten "
+          "field."}},
     },
 };
 

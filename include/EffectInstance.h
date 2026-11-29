@@ -41,6 +41,11 @@ struct EffectInstance {
 // Container for all active effects on a single entity
 struct ActiveEffects {
   std::vector<EffectInstance> effects;
+  // Stasis (the Frigidariant core, issue #112): while stasisMs > 0 the
+  // timers of every effect in stasisCategory stand still (over-time
+  // effects keep ticking). Doomed and Anchored themselves still run down.
+  float stasisMs = 0.0f;
+  EffectCategory stasisCategory = EffectCategory::Debuff;
 
   // Check if entity has this effect active
   bool hasEffect(EffectType type) const {

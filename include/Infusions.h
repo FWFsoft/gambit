@@ -43,8 +43,19 @@ void resetForRound(Player& player);
 float maxHealthBonus(const Player& player);
 
 // ---- core ability -----------------------------------------------------------
+// The genus verb (specs/infusion-builds.md, Part 0; issue #112): an area
+// of CORE_RADIUS at the cursor, clamped to CORE_RANGE from the caster.
+constexpr float CORE_RADIUS = 200.0f;
+constexpr float CORE_RANGE = 500.0f;
+constexpr float STASIS_MS = 4000.0f;
+// Cooldown floors (spec, "Rules the builds need"): no recharge bonus takes
+// the core below 3 s or SHIFT below 1 s.
+constexpr float CORE_COOLDOWN_FLOOR_MS = 3000.0f;
+constexpr float SHIFT_COOLDOWN_FLOOR_MS = 1000.0f;
 void castCore(AbilityContext& ctx);
-bool canRecastCore(const Player& player);
+// Where a core cast by `player` aimed at (aimX, aimY) goes off.
+void coreCentre(const Player& player, float aimX, float aimY, float& x,
+                float& y);
 
 // ---- combat hooks -----------------------------------------------------------
 // Multiplier on damage the player is about to deal to `enemy`.
@@ -60,6 +71,9 @@ void onHitEnemy(AbilitySystem& sys, Player& player, Enemy& enemy, float damage,
 // Returns the damage that should actually be applied to the player.
 float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
                       Enemy* source, uint32_t flags);
+// An enemy gained a debuff (Overmind shares it across its link).
+void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
+                     int stacks, uint32_t sourceId, float durationMs);
 // The player stunned or snared an enemy.
 void onHardCrowdControl(AbilitySystem& sys, Player& player, Enemy& enemy);
 void onKill(AbilitySystem& sys, Player& player, const Enemy& enemy);

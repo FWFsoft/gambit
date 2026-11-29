@@ -239,7 +239,6 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.shield = 0.0f;
   player.shieldMs = 0.0f;
   player.resource = 0;
-  player.coreTimerMs = 0.0f;
   for (float& t : player.kitTimer) t = 0.0f;
   for (int& c : player.kitCounter) c = 0;
   player.kitTarget = 0;
@@ -354,11 +353,23 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   float heldMs = std::min(player.hitStopMs, dtMs);
   player.hitStopMs -= heldMs;
   float actionDtMs = dtMs - heldMs;
+  const Arena::KitInfo* kitInfo = Arena::kitInfo(player.characterId);
   for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
     float& cooldown = player.cooldownMs[slot];
-    cooldown = std::max(
-        0.0f, cooldown - actionDtMs * rechargeRate *
-                             Infusions::rechargeMultiplier(player, slot));
+    float rate = rechargeRate * Infusions::rechargeMultiplier(player, slot);
+    // Cooldown floors (#112): no recharge bonus takes the core below 3 s
+    // or SHIFT below 1 s.
+    bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
+    float baseMs = isCore ? Arena::coreAbility(player.coreGenus).cooldownMs
+                   : kitInfo && slot == 3 ? kitInfo->abilities[slot].cooldownMs
+                                          : 0.0f;
+    float floorMs = isCore      ? Infusions::CORE_COOLDOWN_FLOOR_MS
+                    : slot == 3 ? Infusions::SHIFT_COOLDOWN_FLOOR_MS
+                                : 0.0f;
+    if (floorMs > 0.0f && baseMs > floorMs) {
+      rate = std::min(rate, baseMs / floorMs);
+    }
+    cooldown = std::max(0.0f, cooldown - actionDtMs * rate);
   }
   player.actionLockMs = std::max(0.0f, player.actionLockMs - actionDtMs);
   // The swing's release runs on the same clock as the timers it scheduled.
@@ -485,8 +496,7 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
           break;
         }
         bool recast = (pressed & bit) != 0 &&
-                      (isCore ? Infusions::canRecastCore(player)
-                              : kit->canRecast(player, slot));
+                      !isCore && kit->canRecast(player, slot);
         if ((ready || recast) && (isCore || kit->canCast(*this, player, slot))) {
           fire(player, slot, 0.0f);
         }
@@ -1009,6 +1019,10 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
       Infusions::onHardCrowdControl(*this, *source, enemy);
     }
   }
+  if (has && def.category == EffectCategory::Debuff) {
+    Infusions::onEnemyDebuffed(*this, enemy, type, stacks, sourceId,
+                               durationMs);
+  }
 }
 
 void AbilitySystem::applyToPlayer(Player& player, EffectType type, int stacks,
@@ -1151,6 +1165,13 @@ int flipEffects(AbilitySystem& sys, EffectManager& manager, uint32_t sourceId,
     int stacks;
   };
   std::vector<Flip> flips;
+  // Doomed: debuffs cannot be purified. Anchored: buffs cannot be
+  // corrupted (specs/effects_system.md).
+  const ActiveEffects& held = manager.mutableEffects(targetId, isEnemy);
+  if (held.hasEffect(from == EffectCategory::Debuff ? EffectType::Doomed
+                                                    : EffectType::Anchored)) {
+    return 0;
+  }
   for (const EffectInstance& effect :
        manager.mutableEffects(targetId, isEnemy).effects) {
     const EffectDefinition& def = EffectRegistry::get(effect.type);

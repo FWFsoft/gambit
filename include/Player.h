@@ -154,7 +154,6 @@ struct Player : public Animatable {
   // Talent state, per talent.
   float talentTimer[Arena::TALENT_COUNT] = {};
   int talentCounter[Arena::TALENT_COUNT] = {};
-  float coreTimerMs = 0.0f;  // core ability active window
 
   // Match stats
   float scoreAccum = 0.0f;  // fractional points

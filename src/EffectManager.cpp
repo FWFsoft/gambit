@@ -115,7 +115,9 @@ void EffectManager::cleanseDebuff(uint32_t playerId, EffectType type) {
   auto it = playerEffects.find(playerId);
   if (it != playerEffects.end()) {
     const EffectDefinition& def = EffectRegistry::get(type);
-    if (def.category == EffectCategory::Debuff) {
+    // Doomed: debuffs cannot be cleansed (specs/effects_system.md).
+    if (def.category == EffectCategory::Debuff &&
+        !it->second.hasEffect(EffectType::Doomed)) {
       it->second.removeEffect(type);
       Logger::debug("Cleansed debuff " + std::string(def.name) +
                     " from player " + std::to_string(playerId));
@@ -127,7 +129,9 @@ void EffectManager::purgeBuff(uint32_t playerId, EffectType type) {
   auto it = playerEffects.find(playerId);
   if (it != playerEffects.end()) {
     const EffectDefinition& def = EffectRegistry::get(type);
-    if (def.category == EffectCategory::Buff) {
+    // Anchored: buffs cannot be purged.
+    if (def.category == EffectCategory::Buff &&
+        !it->second.hasEffect(EffectType::Anchored)) {
       it->second.removeEffect(type);
       Logger::debug("Purged buff " + std::string(def.name) + " from player " +
                     std::to_string(playerId));
@@ -346,6 +350,10 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
                                         float deltaTime, float entityX,
                                         float entityY) {
   std::vector<EffectType> expiredEffects;
+  bool stasis = activeEffects.stasisMs > 0.0f;
+  if (stasis) {
+    activeEffects.stasisMs = std::max(0.0f, activeEffects.stasisMs - deltaTime);
+  }
 
   for (auto& effect : activeEffects.effects) {
     // Skip consume-on-use effects (they don't tick duration)
@@ -353,8 +361,12 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
       continue;
     }
 
-    // Tick duration
-    effect.remainingDuration -= deltaTime;
+    // Tick duration (not while Stasis holds this kind of effect)
+    bool frozen = stasis && effect.type != EffectType::Doomed &&
+                  effect.type != EffectType::Anchored &&
+                  EffectRegistry::getCategory(effect.type) ==
+                      activeEffects.stasisCategory;
+    if (!frozen) effect.remainingDuration -= deltaTime;
 
     if (effect.isExpired()) {
       expiredEffects.push_back(effect.type);

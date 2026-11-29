@@ -108,6 +108,11 @@ struct Enemy : public Animatable {
   ThreatEntry threatTable[THREAT_SLOTS];
   uint32_t tauntedBy = 0;
   float tauntMs = 0.0f;
+  // Overmind (Cerebrian Exalted Genealogy, #112): enemies one core cast
+  // affected share a link group until AbilitySystem::nowMs() passes
+  // overmindUntilMs. 0 = not linked.
+  uint32_t overmindGroup = 0;
+  float overmindUntilMs = 0.0f;
   float threatOf(uint32_t playerId) const {
     for (const ThreatEntry& e : threatTable) {
       if (e.playerId == playerId && playerId != 0) return e.threat;
