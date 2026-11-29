@@ -870,7 +870,7 @@ static const InfusionText GRADED_TEXT[GENUS_COUNT + 1][TREE_COUNT][2] = {
           "(an echo: it sets off no Genealogy)."},
          {"Overmind",
           "Enemies your core affects are linked for 4 s: 30% of every hit "
-          "and every debuff one of them gets is shared with the others."}},
+          "is shared, and a debuff on one spreads to the others as 1 stack."}},
     },
     // Frigidariant
     {

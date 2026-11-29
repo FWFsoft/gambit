@@ -896,8 +896,11 @@ void castCore(AbilityContext& ctx, bool repeat) {
 
 void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
                      int stacks, uint32_t sourceId, float durationMs) {
-  // Overmind: every debuff one linked enemy gets, the others get too. The
-  // copies are echoes (proc depth 1): they are not shared again.
+  // Overmind: a debuff one linked enemy gets spreads to the others that
+  // lack it, as 1 stack. Presence spreads, stacks do not: an area debuff
+  // over the whole group would otherwise land once per member. The copies
+  // are echoes (proc depth 1): they are not shared again.
+  (void)stacks;
   static bool sharing = false;
   if (sharing || enemy.overmindGroup == 0 || !copyable(type) ||
       sys.nowMs() >= enemy.overmindUntilMs) {
@@ -916,9 +919,9 @@ void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
     }
   });
   for (uint32_t id : linked) {
-    if (Enemy* other = sys.findEnemy(id)) {
-      sys.applyToEnemy(*other, type, stacks, sourceId, durationMs);
-    }
+    Enemy* other = sys.findEnemy(id);
+    if (!other || sys.effects().getEnemyEffects(id).hasEffect(type)) continue;
+    sys.applyToEnemy(*other, type, 1, sourceId, durationMs);
   }
   sharing = false;
 }

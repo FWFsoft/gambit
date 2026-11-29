@@ -48,7 +48,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   debuff to the nearest enemy outside the area), Miasma Heart (kept), Mass
   Confusion (0.5 s, +0.25 s per level), Mind Echo (the core repeats 1.5 s
   later at 40%), Overmind (affected enemies are linked for 4 s and share
-  30% of every hit and every debuff), Unbreakable (a shield of 5 per enemy
+  30% of every hit; a debuff on one spreads to the linked enemies that
+  lack it, as 1 stack. A human chose this after review found that sharing
+  every debuff in full multiplied an area debuff by the group size, e.g.
+  +1 Slow over 8 linked enemies gave each 8), Unbreakable (a shield of 5 per enemy
   affected, per level; it no longer comes from stuns), Brittle (affected
   enemies, and anything you stun or root, are Vulnerable for 3 s, was 2 s),
   Diamond Heart (the core stuns what it affects), Cataclysm (molten ground

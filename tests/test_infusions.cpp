@@ -766,6 +766,33 @@ void testCerebrianGrades() {
     CHECK(hasFx(w, bid, EffectType::Dulled));
     CHECK(!hasFx(w, cid, EffectType::Dulled));
   }
+  {  // Overmind spreads a debuff's presence, not its stacks.
+    World w;
+    Player &me = w.p(P1);
+    grant(me, Genus::Cerebrian, InfusionTree::Genealogy, EXALTED);
+    std::vector<uint32_t> ids;
+    for (int i = 0; i < 6; i++) {
+      ids.push_back(w.spawnEnemy(300.0f + 25.0f * i, 0.0f).id);
+    }
+    castAt(w, me, 360.0f, 0.0f);
+    // One heavy debuff on one of them: the rest get 1 stack.
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(ids[0]),
+                          EffectType::Weakened, 3, P2);
+    CHECK(stacks(w, ids[0], EffectType::Weakened) == 3);
+    for (size_t i = 1; i < ids.size(); i++) {
+      CHECK(stacks(w, ids[i], EffectType::Weakened) == 1);
+    }
+    // An area debuff of 1 on all of them: no one goes past 2, not 6.
+    for (uint32_t id : ids) {
+      w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Dulled,
+                            1, P2);
+      w.combat.applyToEnemy(w.enemies.getEnemies().at(id),
+                            EffectType::Vulnerable, 1, P2);
+    }
+    for (uint32_t id : ids) {
+      CHECK(stacks(w, id, EffectType::Vulnerable) <= 2);
+    }
+  }
   std::cout << "  cerebrian grades ok\n";
 }
 
