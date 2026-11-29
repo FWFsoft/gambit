@@ -16,8 +16,11 @@
 //            [--juggernaut] (issue #111: a Juggernaut near the ship each
 //                            round, another 6 s after each kill; the bots
 //                            focus it; reports how each one went)
-//            [--idle Name]  (that bot follows the crew but never attacks:
-//                            "what if this archetype idles?")
+//            [--behemoth]   (issue #109: the same for a Behemoth, 900 px
+//                            from the ship; the Defender bot body-blocks
+//                            it; reports ship damage and hold time)
+//            [--idle Name]  (that bot follows the crew but never attacks
+//                            or blocks: "what if this archetype idles?")
 //            [--seeds N]    (balance table, issue #113: play one match on
 //                            each of N seeds, starting at --seed, and print
 //                            per-hero averages; implies --quiet)
@@ -361,12 +364,13 @@ class Simulation {
       float shipX = match.shipX, shipY = match.shipY;
       float shipDist = dist(me.x, me.y, shipX, shipY);
 
-      // Nearest living enemy, but a Juggernaut in reach is the crew's
-      // focus: it is the question on the field.
+      // Nearest living enemy, but a Juggernaut or Behemoth in reach is
+      // the crew's focus: it is the question on the field.
       const Enemy* target = nullptr;
       float targetDist = 1e9f;
       const Enemy* juggernaut = nullptr;
       float juggernautDist = 900.0f;
+      const Enemy* behemoth = nullptr;
       for (const auto& [id, enemy] : state->getEnemySystem()->getEnemies()) {
         if (enemy.state == EnemyState::Dead) continue;
         float d = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
@@ -374,10 +378,14 @@ class Simulation {
           targetDist = d;
           target = &enemy;
         }
-        if (enemy.type == Arena::EnemyKind::VenoxaridJuggernaut &&
+        if ((enemy.type == Arena::EnemyKind::VenoxaridJuggernaut ||
+             enemy.type == Arena::EnemyKind::VenoxaridBehemoth) &&
             d < juggernautDist) {
           juggernautDist = d;
           juggernaut = &enemy;
+        }
+        if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth) {
+          behemoth = &enemy;
         }
       }
       if (juggernaut) {
@@ -413,6 +421,25 @@ class Simulation {
       bool hasGoal = false;
       bool engaging = false;
 
+      // The Defender stands in a Behemoth's path to the ship (issue #109),
+      // unless it is winded and there is nothing to hold.
+      const Arena::KitInfo* myKit = Arena::kitInfo(me.characterId);
+      bool blocking = behemoth && !bot.idle && myKit &&
+                      myKit->archetype == Arena::Archetype::Defender &&
+                      behemoth->bracedMs <= 0.0f &&
+                      dist(me.x, me.y, behemoth->x, behemoth->y) < 1400.0f;
+      float blockX = 0.0f, blockY = 0.0f;
+      if (blocking) {
+        float bx = shipX - behemoth->x, by = shipY - behemoth->y;
+        float bd = std::max(1.0f, std::sqrt(bx * bx + by * by));
+        float gap = behemoth->radius + Arena::Tuning::PLAYER_RADIUS + 2.0f;
+        blockX = behemoth->x + bx / bd * gap;
+        blockY = behemoth->y + by / bd * gap;
+        target = behemoth;
+        targetDist = dist(me.x, me.y, behemoth->x, behemoth->y) -
+                     behemoth->radius;
+      }
+
       // A downed ally nearby is worth a detour.
       const Player* downed = nullptr;
       for (const auto& [id, other] : players) {
@@ -440,6 +467,10 @@ class Simulation {
         goalX = shipX;
         goalY = shipY + 60.0f;
         hasGoal = shipDist > 120.0f;
+      } else if (blocking) {
+        goalX = blockX;
+        goalY = blockY;
+        hasGoal = dist(me.x, me.y, goalX, goalY) > 6.0f;
       } else if (downed) {
         goalX = downed->x;
         goalY = downed->y;
@@ -610,10 +641,10 @@ struct HeroStats {
   float lastHealth = -1.0f;
   float healingGiven = 0.0f;  // to other heroes
   float selfHealing = 0.0f;
-  float juggernautDamage = 0.0f;  // dealt to Juggernauts (--juggernaut)
+  float questionDamage = 0.0f;  // dealt to the trial kind (--juggernaut...)
 };
 
-// --juggernaut: how each one went.
+// --juggernaut / --behemoth: how each one went.
 struct JuggernautTrial {
   uint32_t id = 0;
   float spawnedAt = 0.0f;  // game seconds
@@ -621,6 +652,9 @@ struct JuggernautTrial {
   bool killed = false;
   bool done = false;
   float lifeSec = 0.0f;    // until killed, or until the round took it
+  float shipDamageAtSpawn = 0.0f;  // the kind's ship damage tally then
+  float shipDamage = 0.0f;  // it did to the ship, after hull armour
+  float heldSec = 0.0f;     // Behemoth: time a blocker held it
 };
 
 struct RunStats {
@@ -645,7 +679,8 @@ struct Options {
   bool suits = false;
   bool quiet = false;
   bool batch = false;  // --seeds: only the table is printed
-  bool juggernaut = false;
+  bool juggernaut = false;  // --juggernaut or --behemoth: trials of trialKind
+  Arena::EnemyKind trialKind = Arena::EnemyKind::VenoxaridJuggernaut;
   std::string idle;
   int matches = 1;
   float minutes = 20.0f;
@@ -694,7 +729,8 @@ void sampleTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
 
 // --juggernaut: one near the ship a few seconds into each round, the next
 // 6 s after a kill; follow each to its death or the end of its round.
-void juggernautTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
+void juggernautTick(Simulation& sim, Arena::MatchPhase phase,
+                    Arena::EnemyKind kind, RunStats& out) {
   const float now = sim.ticks() / 60.0f;
   EnemySystem& enemies = *sim.game().getEnemySystem();
   bool live = false;
@@ -702,6 +738,9 @@ void juggernautTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
     if (t.done) continue;
     Enemy* e = enemies.find(t.id);
     t.lifeSec = now - t.spawnedAt;
+    t.shipDamage = (enemies.shipDamageBy(kind) - t.shipDamageAtSpawn) *
+                   Arena::Tuning::SHIP_DAMAGE_SCALE;
+    if (e) t.heldSec = e->heldTotalMs / 1000.0f;
     if (!e) {
       t.done = true;  // the round ended and took it
       continue;
@@ -727,26 +766,44 @@ void juggernautTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
   }
   out.nextJuggernautAt = -1.0f;
   JuggernautTrial t;
-  t.id = enemies.spawn(Arena::EnemyKind::VenoxaridJuggernaut,
-                       sim.game().getShipX(), sim.game().getShipY() + 320.0f);
+  // A Juggernaut waits near the ship; a Behemoth starts a long walk out.
+  float away = kind == Arena::EnemyKind::VenoxaridBehemoth ? 900.0f : 320.0f;
+  // A Behemoth comes from a different side each time, from the four whose
+  // lane is clear both for it and for a bot leaving the ship on the arena
+  // map (neither has pathfinding; from the west the bots stay stuck in
+  // the hull).
+  bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
+  static const float LANES[4] = {0.0f, 0.785f, 2.356f, -0.785f};
+  float lane = LANES[out.juggernauts.size() % 4];
+  float x = sim.game().getShipX() + (behemoth ? std::cos(lane) * away : 0.0f);
+  float y = sim.game().getShipY() + (behemoth ? std::sin(lane) * away : away);
+  sim.game().getAbilitySystem()->clampToWorld(x, y);
+  t.id = enemies.spawn(kind, x, y);
   t.spawnedAt = now;
+  t.shipDamageAtSpawn = enemies.shipDamageBy(kind);
   out.juggernauts.push_back(t);
 }
 
-void printJuggernauts(const std::vector<RunStats>& runs) {
+void printJuggernauts(const std::vector<RunStats>& runs,
+                      Arena::EnemyKind kind) {
   int spawned = 0, killed = 0;
   std::map<std::string, float> dealt;
   float totalDealt = 0.0f;
   for (const RunStats& r : runs) {
     for (const HeroStats& h : r.heroes) {
-      dealt[h.name] += h.juggernautDamage;
-      totalDealt += h.juggernautDamage;
+      dealt[h.name] += h.questionDamage;
+      totalDealt += h.questionDamage;
     }
   }
+  bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
+  const char* plural = behemoth ? "Behemoths" : "Juggernauts";
   float killTime = 0.0f, survivorLowest = 0.0f;
+  float shipDamage = 0.0f, held = 0.0f;
   for (const RunStats& r : runs) {
     for (const JuggernautTrial& t : r.juggernauts) {
       spawned++;
+      shipDamage += t.shipDamage;
+      held += t.heldSec;
       if (t.killed) {
         killed++;
         killTime += t.lifeSec;
@@ -756,7 +813,7 @@ void printJuggernauts(const std::vector<RunStats>& runs) {
     }
   }
   if (spawned == 0) return;
-  std::printf("Juggernauts: %d spawned, %d killed (%.0f%%)", spawned, killed,
+  std::printf("%s: %d spawned, %d killed (%.0f%%)", plural, spawned, killed,
               100.0f * killed / spawned);
   if (killed > 0) std::printf(", %.1f s to kill on average", killTime / killed);
   if (spawned > killed) {
@@ -764,8 +821,14 @@ void printJuggernauts(const std::vector<RunStats>& runs) {
                 100.0f * survivorLowest / (spawned - killed));
   }
   std::printf("\n");
+  if (behemoth) {
+    std::printf("  each did %.0f ship damage on average (hull %.0f at tier 0) "
+                "and was held %.1f s\n",
+                shipDamage / spawned, Arena::Tuning::SHIP_TIER_MAX_HEALTH[0],
+                held / spawned);
+  }
   if (totalDealt > 0.0f) {
-    std::printf("  damage to Juggernauts:");
+    std::printf("  damage to %s:", plural);
     for (const auto& [name, d] : dealt) {
       std::printf(" %s %.0f%%", name.c_str(), 100.0f * d / totalDealt);
     }
@@ -832,9 +895,8 @@ void printTable(const Options& opts, unsigned firstSeed,
               dead / n, combat > 0.0f ? 100.0f * dead / combat : 0.0f,
               DEAD_TIME_RANGE);
   if (!opts.idle.empty()) std::printf("Idle (never attacks): %s\n", opts.idle.c_str());
-  printJuggernauts(runs);
-  std::printf("Not measured yet: setup credit and plays (needs #120), "
-              "Behemoth hold time (needs #109).\n");
+  if (opts.juggernaut) printJuggernauts(runs, opts.trialKind);
+  std::printf("Not measured yet: setup credit and plays (needs #120).\n");
 }
 
 // One server, `opts.matches` matches. Fills `out` and returns the exit
@@ -909,7 +971,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     peakEnemies =
         std::max(peakEnemies, sim.game().getEnemySystem()->livingCount());
     sampleTick(sim, phase, out);
-    if (opts.juggernaut) juggernautTick(sim, phase, out);
+    if (opts.juggernaut) juggernautTick(sim, phase, opts.trialKind, out);
 
     {
       const MatchStatePacket st = director.buildState();
@@ -1021,8 +1083,8 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     if (t != tallies.end()) {
       hero.healingGiven = t->second.healingGiven;
       hero.selfHealing = t->second.selfHealing;
-      hero.juggernautDamage = t->second.damageDealt[static_cast<int>(
-          Arena::EnemyKind::VenoxaridJuggernaut)];
+      hero.questionDamage =
+          t->second.damageDealt[static_cast<int>(opts.trialKind)];
     }
   }
   if (opts.batch) {
@@ -1033,7 +1095,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   std::printf("\nresult: %s after %.0fs of game time (round %d)\n",
               phaseName(result), seconds, director.round());
   std::printf("peak enemies alive: %d\n", peakEnemies);
-  printJuggernauts({out});
+  if (opts.juggernaut) printJuggernauts({out}, opts.trialKind);
   if (repeatedSite) {
     std::printf("ERROR: two matches in a row landed on the same site\n");
     return 1;
@@ -1091,6 +1153,10 @@ int main(int argc, char** argv) {
       seeds = std::max(1, std::stoi(next()));
     else if (arg == "--expect") opts.expect = next();
     else if (arg == "--juggernaut") opts.juggernaut = true;
+    else if (arg == "--behemoth") {
+      opts.juggernaut = true;
+      opts.trialKind = Arena::EnemyKind::VenoxaridBehemoth;
+    }
     else if (arg == "--idle") opts.idle = next();
   }
 

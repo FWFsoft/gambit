@@ -21,6 +21,61 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: The Venoxarid Behemoth: hold it back or lose the hull (F3, issue #109)
+- **Decision:** A new enemy kind, the Venoxarid Behemoth
+  (`specs/enemy-roles.md`, on the plan branch), drawn with its baked
+  sheet: 6000 health, slow (55), radius 44, a telegraphed two-fist smash
+  (70 damage in a 100 px circle, 1.3 s wind-up, 2.6 s cooldown), 200
+  score. It walks straight at the ship's hull and never chases anyone;
+  its smashes on the hull hit 3x as hard (105 after hull armour, of 1500
+  at tier 0). **Holding it:** a hero touching its front who *stands firm*
+  (a Defender, or anyone with Guard, Fortified or Berserk) stops it, and
+  it smashes them ("blocked" clip). Anyone else in its way makes it stop
+  for one smash, which flattens them (stunned 1.2 s), and it walks over
+  them; once it reaches the hull only a firm hero pulls it off. Held for
+  3 s (wind-ups count) it is **Braced** for 3 s: it stops attacking and
+  takes 3x damage ("braced" clip, a thick orange ring, steam, a warm
+  tint), then walks on. It takes 15% of knockback, and knockback no
+  longer cancels its wind-up (as for the boss). Its health bar always
+  shows. Nothing spawns it in a normal match yet (F6, #119); Shift+F1
+  spawns one where you aim, and `ArenaSim --behemoth` runs trials (the
+  Defender bot body-blocks it).
+- **Pillars:** Comradery serves: it is the Defender's question, and the
+  Defender's hold is what gives the Strikers their burn window. ArenaSim,
+  20 seeds, Behemoths walking in from 900 px: full crew (Suds, Gravon,
+  Isaac, Zephyr) holds each for 12 s, kills 66% in 50 s, and the ship
+  takes 37 damage per Behemoth; with no Defender (Gravon, Isaac, Zephyr)
+  it is never held, none die, and the ship takes 514 per Behemoth.
+  Strategic Crunch serves: holding costs the Defender a 70-damage smash
+  every 2.6 s, so "how long can I hold before I must step out" is a real
+  call. Creative Builds mostly serves: Guard, Fortified and Berserk let
+  any hero hold it (Suds's Brew Toss hands out Guard), and knockback
+  and stuns still buy time; **weakens slightly:** the Defender clause is
+  an archetype check. Clarity: the blocked and braced poses, the ring and
+  the steam read in the client; **weakens:** at its size its body hides
+  the hero holding it (already flagged in the art decision of
+  2026-11-27).
+- **Why:** Departs from the issue in five ways, all found in ArenaSim:
+  (1) Braced is a cycle (hold 3 s, then Braced 3 s) rather than "while
+  held", to use both baked clips and to reward holding longer; (2) with
+  2400 health the crew killed it before it reached the ship whether or
+  not anyone held it, so it has 6000 (the party sim had it living 83 s
+  unheld, 24 s held); (3) at first every hero held it just by standing
+  in front, so only firm heroes hold; (4) Zephyr's gusts held it better
+  than the Defender did, by pushing it back and cancelling every
+  smash, so it shrugs off knockback; (5) heroes resting by the hull kept
+  it off the ship forever, so only a firm hero pulls it off the hull.
+  Enemies have no pathfinding: it slides along terrain like the raiders
+  do, and on the arena map it can wedge from some sides (the trials use
+  the four clear lanes). Health and ship damage are for F6 to tune
+  against real raids.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`,
+  `src/EnemySystem.cpp`, `include/EnemySystem.h`, `include/Enemy.h`,
+  `src/AbilitySystem.cpp`, `src/ArenaView.cpp`, `src/ArenaHud.cpp`,
+  `src/MatchDirector.cpp`, `include/NetworkProtocol.h`,
+  `tests/arena_sim.cpp`
+
 ## 2026-11-28: Kade's shot and mirror reach 400 px; mirror rings you can see
 - **Decision** (a human's playtest): Kade's shot range and a mirror's
   reach go from 240 to 400 px (his attack range 390), so ricochets matter:

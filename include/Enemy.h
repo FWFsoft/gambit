@@ -62,6 +62,9 @@ struct Enemy : public Animatable {
   uint8_t netFlags = 0;        // EnemyFlags, mirrored to clients
   uint8_t netFlags2 = 0;       // EnemyFlags2, mirrored to clients
   float sinceHurtMs = 0.0f;    // since anything last damaged it
+  float holdMs = 0.0f;         // Behemoth: held by a blocker, this stretch
+  float bracedMs = 0.0f;       // Behemoth: winded and open, time left
+  float heldTotalMs = 0.0f;    // Behemoth: all the time it was held
   bool heldLow = false;        // grappled at chest height (set by a kit)
   bool tiedUp = false;         // grappled standing, in a tie-up (set by a kit)
 

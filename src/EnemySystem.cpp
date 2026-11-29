@@ -81,7 +81,9 @@ uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
   enemy.radius = def.radius;
   enemy.attackRange = def.attackRange;
   enemy.detectionRange = AGGRO_RANGE;
-  enemy.targetShip = options.targetShip;
+  // The Behemoth only ever goes for the ship.
+  enemy.targetShip = options.targetShip ||
+                     kind == EnemyKind::VenoxaridBehemoth;
   enemy.campGuard = options.campGuard;
   enemy.fromCamp = options.campGuard;
   enemy.elite = options.elite;
@@ -288,6 +290,21 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     }
   }
 
+  // The Behemoth's winded spell runs down whatever else is going on, and a
+  // smash on its blocker counts toward holding it.
+  if (enemy.type == EnemyKind::VenoxaridBehemoth) {
+    if (enemy.bracedMs > 0.0f) {
+      enemy.bracedMs = std::max(0.0f, enemy.bracedMs - deltaTime);
+      enemy.netFlags |= EnemyFlags::Braced;
+    } else if (enemy.state == EnemyState::Attack && !enemy.aimedAtShip) {
+      auto blocker = players.find(enemy.targetPlayerId);
+      if (blocker != players.end() && standsFirm(blocker->second)) {
+        enemy.holdMs += deltaTime;
+        enemy.heldTotalMs += deltaTime;
+      }
+    }
+  }
+
   // Hitstop: held mid-flinch. Everything waits (windup, knockback, time in
   // the air) and picks up where it was once the hold ends.
   if (enemy.hitStopMs > 0.0f) {
@@ -330,8 +347,10 @@ void EnemySystem::updateEnemy(Enemy& enemy,
         solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
       }
     }
-    // Being thrown around interrupts a windup (bosses shrug it off).
-    if (enemy.state == EnemyState::Attack && enemy.type != EnemyKind::Boss) {
+    // Being thrown around interrupts a windup (bosses and the Behemoth
+    // shrug it off).
+    if (enemy.state == EnemyState::Attack && enemy.type != EnemyKind::Boss &&
+        enemy.type != EnemyKind::VenoxaridBehemoth) {
       enemy.state = EnemyState::Chase;
       enemy.windupMs = 0.0f;
       enemy.cooldownMs = std::max(enemy.cooldownMs, 400.0f);
@@ -376,6 +395,12 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (Arena::isCivilian(enemy.type)) {
     updateCivilian(enemy, players, mods.canMove, mods.movementSpeedMultiplier,
                    dt);
+    return;
+  }
+
+  if (enemy.type == EnemyKind::VenoxaridBehemoth && !confused) {
+    updateBehemoth(enemy, players, mods.canMove, mods.movementSpeedMultiplier,
+                   deltaTime);
     return;
   }
 
@@ -517,6 +542,132 @@ void EnemySystem::updateCivilian(
       solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
     }
   }
+}
+
+// The Behemoth walks on the ship and never chases anyone. Whoever stands in
+// front of it stops it, and it smashes them; held long enough it is winded
+// (Braced), stands open to damage, then walks on.
+void EnemySystem::updateBehemoth(
+    Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    bool canMove, float speedMultiplier, float deltaTime) {
+  assert(enemy.type == EnemyKind::VenoxaridBehemoth);
+  enemy.state = EnemyState::Chase;
+  enemy.vx = 0.0f;
+  enemy.vy = 0.0f;
+  if (enemy.bracedMs > 0.0f) {
+    enemy.targetPlayerId = 0;
+    return;
+  }
+
+  Target ship;
+  ship.valid = true;
+  ship.isShip = true;
+  shipPoint(enemy.x, enemy.y, ship.x, ship.y);
+  bool hull = ship.x != shipX || ship.y != shipY;
+  ship.radius = hull ? HULL_REACH : SHIP_REACH;
+  float dx = ship.x - enemy.x;
+  float dy = ship.y - enemy.y;
+  float d = std::sqrt(dx * dx + dy * dy);
+  float dirX = d > 0.001f ? dx / d : 0.0f;
+  float dirY = d > 0.001f ? dy / d : 0.0f;
+
+  // A living hero touching its front holds it.
+  const Player* blocker = nullptr;
+  float best = enemy.radius + Arena::Tuning::PLAYER_RADIUS +
+               Arena::Tuning::BEHEMOTH_BLOCK_SLACK;
+  for (const auto& [id, player] : players) {
+    if (player.isDead()) continue;
+    if (combat && !combat->isTargetable(player)) continue;
+    if (combat && combat->effects().getPlayerEffects(id).hasEffect(
+                      EffectType::Stunned)) {
+      continue;  // flattened: it walks over them
+    }
+    float px = player.x - enemy.x;
+    float py = player.y - enemy.y;
+    float pd = std::sqrt(px * px + py * py);
+    if (pd > best) continue;
+    if (pd > 0.001f && (px * dirX + py * dirY) / pd < 0.2f) continue;
+    best = pd;
+    blocker = &player;
+  }
+
+  // Anyone in its way makes it stop for one smash (not once it has reached
+  // the hull); only a hero who stands firm holds it, and only a hold winds
+  // it.
+  bool atHull = shipAttackable && d <= ship.radius + enemy.attackRange;
+  if (blocker && !standsFirm(*blocker)) {
+    if (enemy.cooldownMs <= 0.0f && !atHull) {
+      Target target;
+      target.valid = true;
+      target.id = blocker->id;
+      target.x = blocker->x;
+      target.y = blocker->y;
+      target.radius = Arena::Tuning::PLAYER_RADIUS;
+      enemy.targetPlayerId = blocker->id;
+      enemy.holdMs = 0.0f;
+      beginAttack(enemy, target);
+      return;
+    }
+    blocker = nullptr;  // it walks over them
+  }
+
+  if (blocker) {
+    enemy.targetPlayerId = blocker->id;
+    enemy.holdMs += deltaTime;
+    enemy.heldTotalMs += deltaTime;
+    if (enemy.holdMs >= Arena::Tuning::BEHEMOTH_HOLD_TO_BRACE_MS) {
+      enemy.holdMs = 0.0f;
+      enemy.bracedMs = Arena::Tuning::BEHEMOTH_BRACED_MS;
+      enemy.netFlags |= EnemyFlags::Braced;
+      if (combat) {
+        combat->fxRing(enemy.x, enemy.y, enemy.radius + 40.0f,
+                       VfxTheme::Neutral);
+      }
+      return;
+    }
+    if (enemy.cooldownMs <= 0.0f) {
+      Target target;
+      target.valid = true;
+      target.id = blocker->id;
+      target.x = blocker->x;
+      target.y = blocker->y;
+      target.radius = Arena::Tuning::PLAYER_RADIUS;
+      beginAttack(enemy, target);
+    }
+    return;
+  }
+
+  enemy.holdMs = 0.0f;
+  enemy.targetPlayerId = 0;
+  if (!shipAttackable) return;
+  if (atHull) {
+    if (enemy.cooldownMs <= 0.0f) beginAttack(enemy, ship);
+    return;
+  }
+  if (!canMove) return;
+  float speed = enemy.speed * speedMultiplier;
+  float dt = deltaTime / 1000.0f;
+  enemy.vx = dirX * speed;
+  enemy.vy = dirY * speed;
+  enemy.x += enemy.vx * dt;
+  enemy.y += enemy.vy * dt;
+  separate(enemy);
+  if (combat) {
+    combat->clampToWorld(enemy.x, enemy.y);
+    if (const CollisionSystem* solid = combat->collisionSystem()) {
+      solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
+    }
+  }
+}
+
+bool EnemySystem::standsFirm(const Player& player) const {
+  const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
+  if (kit && kit->archetype == Arena::Archetype::Defender) return true;
+  if (!combat) return false;
+  const ActiveEffects& fx = combat->effects().getPlayerEffects(player.id);
+  return fx.hasEffect(EffectType::Guard) ||
+         fx.hasEffect(EffectType::Fortified) ||
+         fx.hasEffect(EffectType::Berserk);
 }
 
 bool EnemySystem::shipPoint(float x, float y, float& outX, float& outY) const {
@@ -727,6 +878,10 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       distance(enemy.x, enemy.y, hullX, hullY) <=
           (hasHull ? HULL_REACH : SHIP_REACH) + enemy.attackRange + 30.0f) {
     combat->fxBurst(hullX + dirX * -20.0f, hullY + dirY * -20.0f, 40.0f, theme);
+    if (enemy.type == EnemyKind::VenoxaridBehemoth) {
+      damage *= Arena::Tuning::BEHEMOTH_SHIP_DAMAGE;
+    }
+    shipDamage[static_cast<int>(enemy.type)] += damage;
     if (onShipDamaged) onShipDamaged(damage);
     return;
   }
@@ -790,10 +945,17 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     }
     case EnemyTier::Brute: {
       const float radius = 100.0f;
+      const bool behemoth = enemy.type == EnemyKind::VenoxaridBehemoth;
       combat->fxBurst(enemy.aimX, enemy.aimY, radius, theme);
       combat->fxRing(enemy.aimX, enemy.aimY, radius + 20.0f, theme);
       combat->playersInCircle(enemy.aimX, enemy.aimY, radius,
                               [&](Player& victim) {
+                                // Checked before the hit eats the Guard.
+                                if (behemoth && !standsFirm(victim)) {
+                                  combat->applyToPlayer(
+                                      victim, EffectType::Stunned, 1, selfId,
+                                      Arena::Tuning::BEHEMOTH_FLATTEN_MS);
+                                }
                                 float dealt = combat->damagePlayer(
                                     victim, damage, selfId, DamageFlag::Melee);
                                 if (dealt > 0.0f) afflict(victim, true);
@@ -953,6 +1115,8 @@ void EnemySystem::pushEnemy(Enemy& enemy, float dirX, float dirY,
   // Big things move less; the boss barely budges.
   if (def.tier == EnemyTier::Brute) distance *= 0.45f;
   if (def.tier == EnemyTier::Boss) distance *= 0.08f;
+  // The Behemoth is held by bodies, not pushed back by gusts (issue #109).
+  if (enemy.type == EnemyKind::VenoxaridBehemoth) distance *= 0.15f;
   if (durationMs < 16.0f) durationMs = 16.0f;
   float speed = distance / (durationMs / 1000.0f);
   enemy.knockVx = dirX * speed;

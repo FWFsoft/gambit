@@ -369,8 +369,12 @@ void ArenaView::handleHotkeys() {
   }
 
   // Playtest shortcuts
+  // F1: a Juggernaut where you aim; Shift+F1: a Behemoth.
   if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
-    debug(DebugCommandKind::SpawnJuggernaut);
+    bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
+                 ImGui::IsKeyDown(ImGuiKey_RightShift);
+    debug(shift ? DebugCommandKind::SpawnBehemoth
+                : DebugCommandKind::SpawnJuggernaut);
   }
   if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
     debug(DebugCommandKind::RoofTurrets);
