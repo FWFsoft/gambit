@@ -19,7 +19,7 @@
 #include "config/TimingConfig.h"
 
 ServerGameState::ServerGameState(NetworkServer* server,
-                                 const WorldConfig& world)
+                                 const WorldConfig& world, bool managedCrew)
     : server(server),
       worldWidth(world.width),
       worldHeight(world.height),
@@ -87,9 +87,13 @@ ServerGameState::ServerGameState(NetworkServer* server,
   hooks.setShipTier = [this](int tier) {
     if (collisionSystem) collisionSystem->setHullTier(tier);
   };
+  hooks.cpuRemoved = [this](uint32_t id) {
+    cpuPilots.erase(id);
+    this->server->broadcastPacket(serialize(PlayerLeftPacket{PacketType::PlayerLeft, id}));
+  };
   director = std::make_unique<MatchDirector>(
       players, enemySystem.get(), abilitySystem.get(), shipX, shipY,
-      worldWidth, worldHeight, hooks);
+      worldWidth, worldHeight, hooks, managedCrew);
   if (world.tiledMap != nullptr) {
     director->setTerrain(&world.tiledMap->terrain());
     director->setZoneScale(world.tiledMap->getMapFloat("zone_scale", 1.0f));
@@ -321,7 +325,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
 
   // Then send existing players to new client
   for (const auto& [existingId, existingPlayer] : players) {
-    if (existingId != playerId) {
+    if (existingId != playerId && !isCpuPlayer(existingId)) {
       PlayerJoinedPacket existingPacket;
       existingPacket.playerId = existingId;
       existingPacket.r = existingPlayer.r;
@@ -407,9 +411,11 @@ void ServerGameState::onNetworkPacketReceived(
       auto playerIt = players.find(e.clientId);
       if (playerIt != players.end()) {
         director->onCharacterSelected(playerIt->second, charPacket.characterId);
-        Logger::info("Player " + std::to_string(e.clientId) +
-                     " selected character ID " +
-                     std::to_string(charPacket.characterId));
+        if (charPacket.characterId != 0 && playerIt->second.characterId == 0) {
+          CharacterSelectedPacket rejected;
+          rejected.characterId = 0;
+          server->send(e.clientId, serialize(rejected));
+        }
       }
       break;
     }
@@ -532,13 +538,14 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
     Logger::info("Invalid ClientInput packet size");
     return;
   }
-  ClientInputPacket input = deserializeClientInput(data, size);
+  auto playerIt = players.find(clientId);
+  if (playerIt == players.end() || isCpuPlayer(clientId)) return;
+  applyClientInput(playerIt->second, deserializeClientInput(data, size));
+}
 
-  uint32_t playerId = clientId;
-  auto playerIt = players.find(playerId);
-  assert(playerIt != players.end());
-
-  Player& player = playerIt->second;
+void ServerGameState::applyClientInput(Player& player,
+                                       const ClientInputPacket& input) {
+  const uint32_t playerId = player.id;
 
   // Validate input sequence (prevent replay attacks)
   if (input.inputSequence <= player.lastInputSequence &&
@@ -625,6 +632,16 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Match flow: phases, spawns, the zone, the ship, revives.
   director->update(e.deltaTime);
+  if (director->inCombat() && director->hasCpuCrew()) {
+    const auto match = director->buildState();
+    for (auto& [id, player] : players) {
+      if (!isCpuPlayer(id)) continue;
+      auto input = cpuPilots[id].drive(
+          player, players, enemySystem->getEnemies(), match, collisionSystem,
+          cpuRng, e.deltaTime, serverTick + id);
+      applyClientInput(player, input);
+    }
+  }
 
   // Player abilities, projectiles, ground zones.
   abilitySystem->update(e.deltaTime);
@@ -1669,7 +1686,9 @@ void ServerGameState::resetWorld() {
   if (!objectiveSystem) return;
   objectiveSystem->initialize(siteObjectives());
   initializeLittleJohnGuardians();
-  for (const auto& [id, player] : players) broadcastAllObjectives(id);
+  for (const auto& [id, player] : players) {
+    if (!isCpuPlayer(id)) broadcastAllObjectives(id);
+  }
 }
 
 void ServerGameState::initializeLittleJohnGuardians() {

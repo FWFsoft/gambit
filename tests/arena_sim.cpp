@@ -48,8 +48,7 @@
 
 #include "AbilitySystem.h"
 #include "ArenaData.h"
-#include "ClickOrders.h"
-#include "WalkBlocker.h"
+#include "CrewPilot.h"
 #include "CollisionSystem.h"
 #include "EnemySystem.h"
 #include "EventBus.h"
@@ -71,16 +70,10 @@ struct Bot {
   uint32_t id = 0;
   uint32_t characterId = 0;
   std::string name;
-  uint32_t inputSequence = 1;
   bool sentCharacter = false;
-  float chargeHeldMs = 0.0f;
-  float wanderAngle = 0.0f;
-  float wanderTimerMs = 0.0f;
   float slotTimerMs = 0.0f;
   bool gaveSuit = false;  // --suits: handed out once the match is on
-  // Kits with an auto-attack fight through the same click orders a classic
-  // player gives (ClickOrders.h): walk into range, name the target.
-  Orders::Order order;
+  CrewPilot pilot;
   float lastAttackCooldownMs = 0.0f;  // counts auto-attack swings
   bool idle = false;      // --idle: moves with the crew, never attacks
   // stats
@@ -111,41 +104,10 @@ void sendPacket(uint32_t clientId, const std::vector<uint8_t>& data) {
       NetworkPacketReceivedEvent{clientId, data.data(), data.size()});
 }
 
-float dist(float x0, float y0, float x1, float y1) {
-  return std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-}
-
-// How close a character wants to be to what it is hitting.
-float preferredRange(uint32_t characterId) {
-  switch (characterId) {
-    case Arena::CharacterId::Gravon:
-      return 85.0f;
-    case Arena::CharacterId::Wade:
-      return 60.0f;
-    case Arena::CharacterId::Nolan:
-      return 70.0f;
-    case Arena::CharacterId::Presidente:
-      return 70.0f;
-    case Arena::CharacterId::Volgore:
-      return 75.0f;
-    case Arena::CharacterId::Isaac:
-      return 170.0f;
-    case Arena::CharacterId::Suds:
-      return 260.0f;
-    case Arena::CharacterId::Nyx:
-      return 240.0f;
-    case Arena::CharacterId::Zephyr:
-      return 250.0f;
-    case Arena::CharacterId::Mina:
-      return 330.0f;
-    default:
-      return 150.0f;
-  }
-}
-
 class Simulation {
  public:
-  Simulation(const std::string& mapPath, unsigned seed) : rng(seed) {
+  Simulation(const std::string& mapPath, unsigned seed, bool managedCrew = false)
+      : rng(seed) {
     channel = createInMemoryChannel();
     server = std::make_unique<NetworkServer>(
         std::make_unique<InMemoryServerTransport>(channel));
@@ -160,7 +122,7 @@ class Simulation {
                                                     &map.terrain());
     WorldConfig world(map.getWorldWidth(), map.getWorldHeight(),
                       collision.get(), &map);
-    state = std::make_unique<ServerGameState>(server.get(), world);
+    state = std::make_unique<ServerGameState>(server.get(), world, managedCrew);
   }
 
   void addBot(const std::string& name) {
@@ -168,9 +130,8 @@ class Simulation {
     bot.id = static_cast<uint32_t>(bots.size() + 1);
     bot.name = name;
     bot.characterId = characterIdByName(name);
-    bot.wanderAngle = std::uniform_real_distribution<float>(0, 6.28f)(rng);
-    bots.push_back(bot);
     EventBus::instance().publish(ClientConnectedEvent{bot.id});
+    bots.push_back(std::move(bot));
   }
 
   void setGodMode() { godMode = true; }
@@ -200,8 +161,6 @@ class Simulation {
   std::unique_ptr<NetworkServer> server;
   TiledMap map;
   std::unique_ptr<CollisionSystem> collision;
-  // The same path finding a classic player's clicks get.
-  std::unique_ptr<WalkBlocker> walkBlocker;
   std::unique_ptr<ServerGameState> state;
   std::vector<Bot> bots;
   std::mt19937 rng;
@@ -220,34 +179,6 @@ class Simulation {
       outboundBytes += message.size();
       outboundPackets++;
       typeBytes[message[0]] += message.size();
-    }
-  }
-
-  // Isaac's Lifeline needs an anchor: a rock in reach on the way to the
-  // fight, else a hurt ally in reach.
-  void lifelineAim(const Player& me, const Enemy& target,
-                   ClientInputPacket& input) {
-    const float reach = Arena::Tuning::LIFELINE_RANGE - 10.0f;
-    float best = 1e9f;
-    for (const CollisionShape& shape : collision->getShapes()) {
-      if (!CollisionSystem::isTerrain(shape)) continue;
-      float fx, fy;
-      CollisionSystem::closestPoint(shape.aabb, me.x, me.y, fx, fy);
-      if (dist(me.x, me.y, fx, fy) > reach) continue;
-      float score = dist(fx, fy, target.x, target.y);
-      if (score < best) {
-        best = score;
-        input.aimX = fx;
-        input.aimY = fy;
-      }
-    }
-    if (best < 1e9f) return;
-    for (const auto& [id, ally] : state->getPlayers()) {
-      if (id == me.id || !ally.isAlive()) continue;
-      if (dist(me.x, me.y, ally.x, ally.y) > reach) continue;
-      input.aimX = ally.x;
-      input.aimY = ally.y;
-      return;
     }
   }
 
@@ -353,272 +284,9 @@ class Simulation {
       }
     }
 
-    ClientInputPacket input;
-    input.inputSequence = bot.inputSequence++;
-    input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
-    input.aimX = me.x + 50.0f;
-    input.aimY = me.y;
-
-    bool fighting = (phase == Arena::MatchPhase::Round ||
-                     phase == Arena::MatchPhase::BossFight) &&
-                    me.isAlive() && me.characterId != 0;
-    if (fighting) {
-      MatchStatePacket match = director.buildState();
-      float shipX = match.shipX, shipY = match.shipY;
-      float shipDist = dist(me.x, me.y, shipX, shipY);
-
-      // Nearest living enemy, but a Juggernaut or Behemoth in reach is
-      // the crew's focus: it is the question on the field.
-      const Enemy* target = nullptr;
-      float targetDist = 1e9f;
-      const Enemy* juggernaut = nullptr;
-      float juggernautDist = 900.0f;
-      const Enemy* behemoth = nullptr;
-      for (const auto& [id, enemy] : state->getEnemySystem()->getEnemies()) {
-        if (enemy.state == EnemyState::Dead) continue;
-        float d = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
-        if (d < targetDist) {
-          targetDist = d;
-          target = &enemy;
-        }
-        if ((enemy.type == Arena::EnemyKind::VenoxaridJuggernaut ||
-             enemy.type == Arena::EnemyKind::VenoxaridBehemoth) &&
-            d < juggernautDist) {
-          juggernautDist = d;
-          juggernaut = &enemy;
-        }
-        if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth) {
-          behemoth = &enemy;
-        }
-      }
-      if (juggernaut) {
-        target = juggernaut;
-        targetDist = juggernautDist;
-      }
-      // The Playmaker goes for a Channeler getting ready to rally or
-      // casting it (issue #110); the rest fight the pack in front of it.
-      const Arena::KitInfo* playKit = Arena::kitInfo(me.characterId);
-      if (playKit && playKit->archetype == Arena::Archetype::Playmaker) {
-        for (const auto& [id, enemy] : state->getEnemySystem()->getEnemies()) {
-          if (enemy.state == EnemyState::Dead ||
-              enemy.type != Arena::EnemyKind::VenoxaridChanneler ||
-              !(enemy.channeling || enemy.plantMs >= 0.0f)) {
-            continue;
-          }
-          float d = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
-          if (d < 900.0f) {
-            target = &enemy;
-            targetDist = d;
-          }
-        }
-      }
-
-      // Somebody has to answer when raiders reach the ship: the bot with
-      // the lowest id that is still standing peels off to defend it.
-      const Enemy* raider = nullptr;
-      for (const auto& [id, enemy] : state->getEnemySystem()->getEnemies()) {
-        if (enemy.state == EnemyState::Dead || !enemy.targetShip) continue;
-        if (dist(enemy.x, enemy.y, shipX, shipY) < 260.0f) raider = &enemy;
-      }
-      if (raider) {
-        uint32_t defender = 0;
-        for (const auto& [id, other] : players) {
-          if (other.characterId != 0 && other.isAlive() &&
-              (defender == 0 || id < defender)) {
-            defender = id;
-          }
-        }
-        if (defender == me.id) {
-          target = raider;
-          targetDist = dist(me.x, me.y, raider->x, raider->y) - raider->radius;
-        }
-      }
-
-      const bool autoAttack = Arena::hasAutoAttack(me.characterId);
-      float range = autoAttack ? Arena::attackRange(me.characterId, me.resource)
-                               : preferredRange(me.characterId);
-      float goalX = me.x, goalY = me.y;
-      bool hasGoal = false;
-      bool engaging = false;
-
-      // The Defender stands in a Behemoth's path to the ship (issue #109),
-      // unless it is winded and there is nothing to hold.
-      const Arena::KitInfo* myKit = Arena::kitInfo(me.characterId);
-      bool blocking = behemoth && !bot.idle && myKit &&
-                      myKit->archetype == Arena::Archetype::Defender &&
-                      behemoth->bracedMs <= 0.0f &&
-                      dist(me.x, me.y, behemoth->x, behemoth->y) < 1400.0f;
-      float blockX = 0.0f, blockY = 0.0f;
-      if (blocking) {
-        float bx = shipX - behemoth->x, by = shipY - behemoth->y;
-        float bd = std::max(1.0f, std::sqrt(bx * bx + by * by));
-        float gap = behemoth->radius + Arena::Tuning::PLAYER_RADIUS + 2.0f;
-        blockX = behemoth->x + bx / bd * gap;
-        blockY = behemoth->y + by / bd * gap;
-        target = behemoth;
-        targetDist = dist(me.x, me.y, behemoth->x, behemoth->y) -
-                     behemoth->radius;
-      }
-
-      // A downed ally nearby is worth a detour.
-      const Player* downed = nullptr;
-      for (const auto& [id, other] : players) {
-        if (id != me.id && other.characterId != 0 && other.isDead() &&
-            dist(me.x, me.y, other.x, other.y) < 500.0f) {
-          downed = &other;
-        }
-      }
-
-      bool mustReturn = phase == Arena::MatchPhase::Round &&
-                        (match.timeRemaining < 12.0f + shipDist / 200.0f ||
-                         shipDist > match.zoneRadius - 110.0f ||
-                         me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD);
-      if (phase == Arena::MatchPhase::BossFight &&
-          shipDist > match.zoneRadius - 110.0f) {
-        mustReturn = true;
-      }
-
-      // Hurt: fall back to the ship to patch up.
-      bool retreating = phase == Arena::MatchPhase::Round &&
-                        me.health < me.maxHealth * 0.35f && shipDist > 200.0f;
-      if (retreating) mustReturn = true;
-
-      if (mustReturn) {
-        goalX = shipX;
-        goalY = shipY + 60.0f;
-        hasGoal = shipDist > 120.0f;
-      } else if (blocking) {
-        goalX = blockX;
-        goalY = blockY;
-        hasGoal = dist(me.x, me.y, goalX, goalY) > 6.0f;
-      } else if (downed) {
-        goalX = downed->x;
-        goalY = downed->y;
-        hasGoal = dist(me.x, me.y, goalX, goalY) > 30.0f;
-      } else if (target && (targetDist < 700.0f || target == raider)) {
-        engaging = true;
-        if (targetDist > range) {
-          goalX = target->x;
-          goalY = target->y;
-          hasGoal = true;
-        } else if (targetDist < range * 0.5f && range > 120.0f) {
-          // Ranged characters back off.
-          goalX = me.x - (target->x - me.x);
-          goalY = me.y - (target->y - me.y);
-          hasGoal = true;
-        }
-      } else {
-        // Wander the zone looking for a fight.
-        bot.wanderTimerMs -= dtMs;
-        if (bot.wanderTimerMs <= 0.0f) {
-          bot.wanderTimerMs = 4000.0f;
-          bot.wanderAngle =
-              std::uniform_real_distribution<float>(0, 6.28f)(rng);
-        }
-        float roam = std::min(700.0f, match.zoneRadius * 0.55f);
-        goalX = shipX + std::cos(bot.wanderAngle) * roam;
-        goalY = shipY + std::sin(bot.wanderAngle) * roam;
-        hasGoal = dist(me.x, me.y, goalX, goalY) > 40.0f;
-      }
-
-      if (hasGoal) {
-        float dx = goalX - me.x;
-        float dy = goalY - me.y;
-        if (dx > 12.0f) input.moveRight = true;
-        if (dx < -12.0f) input.moveLeft = true;
-        if (dy > 12.0f) input.moveDown = true;
-        if (dy < -12.0f) input.moveUp = true;
-      }
-
-      if (autoAttack && engaging) {
-        // Attack order on the target: the steering replaces the walk.
-        std::vector<Orders::Foe> foes;
-        for (const auto& [id, enemy] : state->getEnemySystem()->getEnemies()) {
-          if (enemy.state == EnemyState::Dead) continue;
-          foes.push_back({id, enemy.x, enemy.y, enemy.radius});
-        }
-        // Stay on the enemy being fought while it lives and is in reach, as
-        // a player would: switching mid-swing cancels the swing.
-        const Orders::Foe* current =
-            bot.order.kind == Orders::Kind::Attack
-                ? Orders::findFoe(foes, bot.order.targetId)
-                : nullptr;
-        bool keep = current && target != raider &&
-                    Orders::distance(me.x, me.y, current->x, current->y) -
-                            current->radius <=
-                        range + Arena::Tuning::ATTACK_RANGE_SLACK;
-        if (!keep && (bot.order.kind != Orders::Kind::Attack ||
-                      bot.order.targetId != target->id)) {
-          bot.order = Orders::attack(target->id);
-        }
-        if (!walkBlocker && collision) {
-          walkBlocker = std::make_unique<WalkBlocker>(
-              collision.get(), Config::Player::RADIUS + 4.0f);
-        }
-        Path::BlockedFn blocked;
-        if (walkBlocker) {
-          blocked = [this](float x, float y) { return (*walkBlocker)(x, y); };
-        }
-        Orders::Steer steer = Orders::step(bot.order, me.x, me.y, range, foes,
-                                           walkBlocker ? &blocked : nullptr);
-        if (me.swingReleaseMs > 0.0f) Orders::holdForSwing(bot.order, steer);
-        input.moveLeft = input.moveRight = input.moveUp = input.moveDown =
-            false;
-        input.moveX = MovementInput::toPacketAxis(steer.dirX);
-        input.moveY = MovementInput::toPacketAxis(steer.dirY);
-        input.attackTargetId = steer.attackTargetId;
-      } else {
-        bot.order = Orders::Order{};
-      }
-
-      if (target) {
-        input.aimX = target->x;
-        input.aimY = target->y;
-        bool inRange = targetDist <= range + 60.0f;
-        bool close = targetDist <= range + 160.0f;
-
-        if (inRange && !autoAttack) input.buttons |= InputButtons::Primary;
-
-        // Hold the charged ability for a beat, then release.
-        const Arena::KitInfo* kit = Arena::kitInfo(me.characterId);
-        bool secondaryReady = me.cooldownMs[1] <= 0.0f;
-        bool holding = me.chargeSlot == 1;
-        if (kit && (holding || (secondaryReady && close))) {
-          float holdFor = kit->abilities[1].mode == Arena::AbilityMode::Channel
-                              ? 1500.0f
-                              : kit->abilities[1].maxChargeMs * 0.7f;
-          if (me.characterId == Arena::CharacterId::Isaac) {
-            lifelineAim(me, *target, input);
-          }
-          if (bot.chargeHeldMs < holdFor) {
-            input.buttons |= InputButtons::Secondary;
-            input.buttons &= ~InputButtons::Primary;
-            bot.chargeHeldMs += dtMs;
-          } else {
-            bot.chargeHeldMs = 0.0f;  // release this tick
-          }
-        } else {
-          bot.chargeHeldMs = 0.0f;
-        }
-
-        if (close && me.cooldownMs[2] <= 0.0f && tick % 7 == 0) {
-          input.buttons |= InputButtons::Special;
-        }
-        if (me.cooldownMs[3] <= 0.0f && tick % 11 == 0 &&
-            (close || me.health < me.maxHealth * 0.4f)) {
-          input.buttons |= InputButtons::Mobility;
-        }
-        if (me.coreGenus != Arena::Genus::None && me.cooldownMs[4] <= 0.0f &&
-            targetDist < 180.0f && tick % 13 == 0) {
-          input.buttons |= InputButtons::Core;
-        }
-      }
-    }
-
-    if (bot.idle) {
-      input.buttons = 0;
-      input.attackTargetId = 0;  // auto-attackers too
-    }
+    const auto input = bot.pilot.drive(
+        me, players, state->getEnemySystem()->getEnemies(), director.buildState(),
+        collision.get(), rng, dtMs, tick, bot.idle);
     for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
       uint8_t bit = static_cast<uint8_t>(1u << slot);
       if ((input.buttons & bit) && !(me.buttons & bit)) bot.abilityCasts[slot]++;
@@ -747,7 +415,7 @@ void sampleTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
       if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type)) {
         continue;
       }
-      if (dist(hero.x, hero.y, enemy.x, enemy.y) <= DEAD_TIME_RANGE) {
+      if (Orders::distance(hero.x, hero.y, enemy.x, enemy.y) <= DEAD_TIME_RANGE) {
         anyNear = true;
         break;
       }
@@ -1235,17 +903,137 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   return 0;
 }
 
+// Exercise the live lobby and server-owned pilots through the same packet
+// entry points as a connected human.
+bool checkManagedCrew() {
+  Simulation sim("assets/maps/arena.tmx", 7, true);
+  auto& game = sim.game();
+  auto& players = game.getPlayers();
+  auto& director = *game.getMatchDirector();
+  const auto fail = [](const char* stage) {
+    std::fprintf(stderr, "Managed crew failed during %s\n", stage);
+    return false;
+  };
+  const auto select = [](uint32_t playerId, uint32_t characterId) {
+    CharacterSelectedPacket pick;
+    pick.characterId = characterId;
+    sendPacket(playerId, serialize(pick));
+  };
+  const auto hasCrew = [&] (size_t cpuCount) {
+    std::set<Arena::Archetype> roles;
+    size_t cpus = 0;
+    size_t participants = 0;
+    for (const auto& [id, player] : players) {
+      if (!player.characterId) continue;
+      const auto* kit = Arena::kitInfo(player.characterId);
+      if (!kit) return false;
+      roles.insert(kit->archetype);
+      ++participants;
+      if (isCpuPlayer(id)) ++cpus;
+    }
+    return participants == std::size(Arena::CREW_ROLES) &&
+           roles.size() == participants && cpus == cpuCount;
+  };
+
+  size_t kits = 0;
+  for (auto role : Arena::CREW_ROLES) {
+    for (auto character : Arena::charactersForRole(role)) {
+      EventBus::instance().publish(ClientConnectedEvent{1});
+      select(1, character);
+      sim.step();
+      if (director.phase() != Arena::MatchPhase::Intro ||
+          players.at(1).characterId != character || !hasCrew(3)) {
+        std::fprintf(stderr, "Solo crew failed for character %u\n", character);
+        return false;
+      }
+      EventBus::instance().publish(ClientDisconnectedEvent{1});
+      if (!players.empty() || director.phase() != Arena::MatchPhase::Lobby) {
+        return fail("disconnect cleanup");
+      }
+      ++kits;
+    }
+  }
+  if (kits != 12) return fail("playable roster count");
+
+  EventBus::instance().publish(ClientConnectedEvent{1});
+  EventBus::instance().publish(ClientConnectedEvent{2});
+  select(1, Arena::CharacterId::Wade);
+  select(2, Arena::CharacterId::Nolan);
+  sim.step();
+  if (director.phase() != Arena::MatchPhase::Lobby ||
+      players.at(2).characterId != 0) return fail("duplicate role rejection");
+  select(2, Arena::CharacterId::Isaac);
+  sim.step();
+  if (director.phase() != Arena::MatchPhase::Intro || !hasCrew(2)) return fail("two-player lobby start");
+
+  // Leave and rejoin through the menu. A player takes over the role slot
+  // even when a CPU is already playing it.
+  select(2, 0);
+  if (!hasCrew(3)) return fail("CPU replacement");
+  select(2, Arena::CharacterId::Isaac);
+  if (!hasCrew(2)) return fail("human rejoin");
+  EventBus::instance().publish(ClientDisconnectedEvent{2});
+  if (!hasCrew(3)) return fail("CPU replacement");
+
+  PlayerReadyPacket ready;
+  ready.ready = 1;
+  sendPacket(1, serialize(ready));
+  for (int i = 0; i < 1200 && !director.inCombat(); ++i) sim.step();
+  if (!director.inCombat()) return fail("intro completion");
+
+  auto cpu = std::find_if(players.begin(), players.end(), [](const auto& entry) {
+    return isCpuPlayer(entry.first);
+  });
+  auto& hero = players.at(1);
+  hero.x = cpu->second.x;
+  hero.y = cpu->second.y;
+  hero.health = 0.0f;
+  const float startX = cpu->second.x;
+  const float startY = cpu->second.y;
+  for (int i = 0; i < 360 && hero.isDead(); ++i) sim.step();
+  if (hero.isDead()) return fail("revival");
+
+  bool moved = false;
+  bool fought = false;
+  CrewPilot humanPilot;
+  std::mt19937 rng(7);
+  for (int i = 0; i < 20 * 60 * 60; ++i) {
+    const auto phase = director.phase();
+    if (phase == Arena::MatchPhase::Victory || phase == Arena::MatchPhase::Defeat) {
+      if (!moved || !fought || !hasCrew(3)) return fail("combat participation");
+      return true;
+    }
+    if (phase == Arena::MatchPhase::Intermission) sendPacket(1, serialize(ready));
+    const auto input = humanPilot.drive(
+        hero, players, game.getEnemySystem()->getEnemies(), director.buildState(),
+        game.getAbilitySystem()->collisionSystem(), rng,
+        Config::Timing::TARGET_DELTA_MS, sim.ticks());
+    sendPacket(1, serialize(input));
+    sim.step();
+    moved |= Orders::distance(startX, startY, cpu->second.x, cpu->second.y) > 60.0f;
+    for (const auto& [id, player] : players) {
+      if (isCpuPlayer(id) && (player.cooldownMs[0] > 0.0f || player.kills > 0)) {
+        fought = true;
+      }
+    }
+  }
+  std::fprintf(stderr, "Final phase: %s\n", phaseName(director.phase()));
+  return fail("match completion");
+}
+
 int main(int argc, char** argv) {
   Options opts;
   unsigned seed = 7;
   int seeds = 0;
+  bool checkCrew = false;
 
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
     auto next = [&]() -> std::string {
       return i + 1 < argc ? argv[++i] : "";
     };
-    if (arg == "--bots") opts.botList = next();
+    if (arg == "--check-crew") checkCrew = true;
+    else if (arg == "--bots") opts.botList = next();
     else if (arg == "--map") opts.mapPath = next();
     else if (arg == "--god") opts.god = true;
     else if (arg == "--suits")
@@ -1272,6 +1060,8 @@ int main(int argc, char** argv) {
   Logger::init();
   spdlog::set_level(spdlog::level::warn);
   ItemRegistry::instance().loadFromCSV("assets/items.csv");
+
+  if (checkCrew) return checkManagedCrew() ? 0 : 1;
 
   if (seeds == 0) {
     RunStats stats;

@@ -168,6 +168,10 @@ struct AbilityInfo {
 };
 
 enum class Archetype : uint8_t { Defender, Striker, Winger, Playmaker };
+inline constexpr Archetype CREW_ROLES[] = {
+    Archetype::Playmaker, Archetype::Striker, Archetype::Winger,
+    Archetype::Defender};
+
 const char* archetypeName(Archetype a);
 
 struct KitInfo {
@@ -185,6 +189,7 @@ struct KitInfo {
 // nullptr when the character has no playable kit yet.
 const KitInfo* kitInfo(uint32_t characterId);
 bool isPlayable(uint32_t characterId);
+std::vector<uint32_t> charactersForRole(Archetype role);
 // How far the character's auto-attack (slot 0, League-style: locked on a
 // target and repeated until cancelled) reaches, from their centre to the
 // target's edge. 0: the character's LMB is not an auto-attack yet (Nyx keeps

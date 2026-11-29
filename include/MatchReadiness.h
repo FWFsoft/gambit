@@ -2,7 +2,7 @@
 
 #include "NetworkProtocol.h"
 
-// MatchDirector counts selected characters, not spectators still picking.
+// Only human players with a selected character vote to advance.
 struct MatchReadiness {
   int ready = 0;
   int participants = 0;
@@ -11,7 +11,7 @@ struct MatchReadiness {
 inline MatchReadiness matchReadiness(const MatchStatePacket& match) {
   MatchReadiness count;
   for (const auto& player : match.players) {
-    if (player.characterId == 0) continue;
+    if (player.characterId == 0 || isCpuPlayer(player.playerId)) continue;
     count.participants++;
     if (player.ready) count.ready++;
   }

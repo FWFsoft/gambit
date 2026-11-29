@@ -12,6 +12,11 @@
 #include "Infusions.h"
 #include "Logger.h"
 
+using Arena::Archetype;
+using Arena::charactersForRole;
+using Arena::CREW_ROLES;
+using Arena::kitInfo;
+using Arena::KitInfo;
 using Arena::EnemyKind;
 using Arena::EnemyTier;
 using Arena::Genus;
@@ -37,7 +42,7 @@ MatchDirector::MatchDirector(std::unordered_map<uint32_t, Player>& players,
                              EnemySystem* enemySystem,
                              AbilitySystem* abilitySystem, float shipX,
                              float shipY, float worldWidth, float worldHeight,
-                             Hooks hooks)
+                             Hooks hooks, bool managedCrew)
     : players(players),
       enemies(enemySystem),
       abilities(abilitySystem),
@@ -45,7 +50,8 @@ MatchDirector::MatchDirector(std::unordered_map<uint32_t, Player>& players,
       shipY(shipY),
       worldWidth(worldWidth),
       worldHeight(worldHeight),
-      hooks(std::move(hooks)) {
+      hooks(std::move(hooks)),
+      managedCrew(managedCrew) {
   enemies->setShip(shipX, shipY, false);
   enemies->setShipDamageCallback([this](float amount) { damageShip(amount); });
   abilities->setCombatEnabled(false);
@@ -88,6 +94,21 @@ int MatchDirector::participantCount() const {
   return count;
 }
 
+bool MatchDirector::hasCpuCrew() const {
+  return managedCrew &&
+         std::any_of(players.begin(), players.end(), [](const auto& entry) {
+           return isCpuPlayer(entry.first);
+         });
+}
+
+int MatchDirector::humanParticipantCount() const {
+  int count = 0;
+  for (const auto& [id, player] : players) {
+    if (!isCpuPlayer(id) && isParticipant(player)) count++;
+  }
+  return count;
+}
+
 int MatchDirector::livingParticipants() const {
   int count = 0;
   for (const auto& [id, player] : players) {
@@ -99,7 +120,7 @@ int MatchDirector::livingParticipants() const {
 bool MatchDirector::allParticipantsReady() const {
   int count = 0;
   for (const auto& [id, player] : players) {
-    if (!isParticipant(player)) continue;
+    if (!isParticipant(player) || isCpuPlayer(id)) continue;
     if (!player.ready) return false;
     count++;
   }
@@ -254,6 +275,7 @@ void MatchDirector::dawnAmbush() {
 // ---------------------------------------------------------------------------
 
 void MatchDirector::startRound(int round) {
+  fillCrew();
   clearFieldStations();  // they last one night
   currentRound = round;
   currentPhase = MatchPhase::Round;
@@ -394,6 +416,10 @@ void MatchDirector::finishMatch(bool victory) {
 }
 
 void MatchDirector::resetMatch() {
+  for (auto it = players.begin(); it != players.end();) {
+    const uint32_t id = (it++)->first;
+    if (isCpuPlayer(id)) removeCpu(id);
+  }
   clearFieldStations();  // they last one night
   currentPhase = MatchPhase::Lobby;
   away.clear();  // a new match: nobody is away from it
@@ -475,10 +501,45 @@ void MatchDirector::updateLobby(float dtMs) {
   // the crash intro, which is the count-in.
   int total = static_cast<int>(players.size());
   int picked = participantCount();
-  if (total > 0 && picked == total) startIntro();
+  const bool allRolesPicked = managedCrew &&
+      picked == static_cast<int>(std::size(CREW_ROLES));
+  if (total > 0 && (picked == total || allRolesPicked)) startIntro();
+}
+
+void MatchDirector::fillCrew() {
+  if (!managedCrew || (humanParticipantCount() == 0 && away.empty())) return;
+  for (Archetype role : CREW_ROLES) {
+    bool filled = std::any_of(players.begin(), players.end(),
+                              [role](const auto& entry) {
+      const KitInfo* kit = kitInfo(entry.second.characterId);
+      return kit && kit->archetype == role;
+    });
+    if (filled) continue;
+
+    const auto candidates = charactersForRole(role);
+    if (candidates.empty()) continue;
+    const auto index =
+        std::uniform_int_distribution<size_t>(0, candidates.size() - 1)(crewRng);
+    const uint32_t id = nextCpuId++;
+    Player& cpu = players.try_emplace(id).first->second;
+    cpu.id = id;
+    onPlayerJoined(cpu);
+    cpu.characterId = candidates[index];
+    abilities->applyKitStats(cpu);
+  }
+}
+
+void MatchDirector::removeCpu(uint32_t id) {
+  dropCarriedScrap(players.at(id));
+  abilities->effects().clearEntity(id, false);
+  players.erase(id);
+  wasDead.erase(id);
+  roundStartScore.erase(id);
+  if (hooks.cpuRemoved) hooks.cpuRemoved(id);
 }
 
 void MatchDirector::startIntro() {
+  fillCrew();
   // The crash (ArenaIntro.cpp draws it). The crew lies at the wreck, held
   // still, until the intro ends with everyone on their feet.
   currentPhase = MatchPhase::Intro;
@@ -1022,6 +1083,13 @@ void MatchDirector::onPlayerLeft(uint32_t playerId) {
   roundStartScore.erase(playerId);
   leftForMenu.erase(playerId);
   away.erase(playerId);
+  if (managedCrew && currentPhase != MatchPhase::Lobby) {
+    if (humanParticipantCount() == 0 && away.empty()) {
+      resetMatch();
+    } else {
+      fillCrew();
+    }
+  }
 }
 
 void MatchDirector::onAbandon(Player& player) {
@@ -1030,7 +1098,7 @@ void MatchDirector::onAbandon(Player& player) {
   away.erase(player.id);
   Logger::info("Match: player " + std::to_string(player.id) +
                " abandoned the match");
-  if (currentPhase != MatchPhase::Lobby && participantCount() == 0 &&
+  if (currentPhase != MatchPhase::Lobby && humanParticipantCount() == 0 &&
       away.empty()) {
     // Nobody is playing this match and nobody can come back to it.
     Logger::info("Match: abandoned by everyone, back to the lobby");
@@ -1057,9 +1125,11 @@ void MatchDirector::leaveToMenu(Player& player) {
 void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
   if (characterId == 0) {
     leaveToMenu(player);
+    if (currentPhase != MatchPhase::Lobby) fillCrew();
     return;
   }
-  if (!Arena::isPlayable(characterId)) {
+  const KitInfo* selectedKit = kitInfo(characterId);
+  if (!selectedKit) {
     Logger::info("Match: character " + std::to_string(characterId) +
                  " has no kit yet, ignoring selection");
     return;
@@ -1068,6 +1138,18 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
   // main menu (characterId 0 above) takes them out of it.
   bool swappable = currentPhase == MatchPhase::Lobby || player.characterId == 0;
   if (!swappable) return;
+
+  uint32_t replacedCpu = 0;
+  if (managedCrew) {
+    for (const auto& [id, other] : players) {
+      if (id == player.id) continue;
+      const KitInfo* kit = kitInfo(other.characterId);
+      if (!kit || kit->archetype != selectedKit->archetype) continue;
+      if (!isCpuPlayer(id)) return;
+      replacedCpu = id;
+    }
+  }
+  if (replacedCpu) removeCpu(replacedCpu);
 
   bool joiningLate = player.characterId == 0 && currentPhase != MatchPhase::Lobby;
   away.erase(player.id);
@@ -1090,9 +1172,8 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
     bool sameRound = inCombat() && left->second.round == currentRound;
     if (sameRound) {
       // Back from the menu mid-round: the new kit starts on full cooldowns.
-      const Arena::KitInfo* kit = Arena::kitInfo(characterId);
       for (int slot = 0; slot < Arena::KIT_SLOT_COUNT; slot++) {
-        player.cooldownMs[slot] = kit->abilities[slot].cooldownMs;
+        player.cooldownMs[slot] = selectedKit->abilities[slot].cooldownMs;
       }
     }
     if (sameRound && left->second.down) {
@@ -1109,6 +1190,7 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
     }
     leftForMenu.erase(left);
   }
+  if (joiningLate) fillCrew();
 }
 
 void MatchDirector::onReady(Player& player, bool ready) {

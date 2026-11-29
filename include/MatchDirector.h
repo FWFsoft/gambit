@@ -33,12 +33,13 @@ class MatchDirector {
     // The ship reached a tier (Arena::Tuning::SHIP_TIER_*): its hull
     // footprint changes.
     std::function<void(int tier)> setShipTier;
+    std::function<void(uint32_t)> cpuRemoved;
   };
 
   MatchDirector(std::unordered_map<uint32_t, Player>& players,
                 EnemySystem* enemySystem, AbilitySystem* abilitySystem,
                 float shipX, float shipY, float worldWidth, float worldHeight,
-                Hooks hooks);
+                Hooks hooks, bool managedCrew = false);
 
   void update(float dtMs);
 
@@ -107,6 +108,7 @@ class MatchDirector {
 
   // ---- state -------------------------------------------------------------
   Arena::MatchPhase phase() const { return currentPhase; }
+  bool hasCpuCrew() const;
   int round() const { return currentRound; }
   float shipHealth() const { return shipHp; }
   int shipTier() const { return tier; }
@@ -141,6 +143,9 @@ class MatchDirector {
   float shipX, shipY;
   float worldWidth, worldHeight;
   Hooks hooks;
+  bool managedCrew;
+  uint32_t nextCpuId = FIRST_CPU_PLAYER_ID;
+  std::mt19937 crewRng{std::random_device{}()};
 
   Arena::MatchPhase currentPhase = Arena::MatchPhase::Lobby;
   int currentRound = 0;
@@ -190,6 +195,9 @@ class MatchDirector {
   }
 
   void leaveToMenu(Player& player);
+  void fillCrew();
+  void removeCpu(uint32_t id);
+  int humanParticipantCount() const;
  public:
   // A player at the main menu gives up their place in the running match:
   // no Rejoin penalties to remember. If that leaves nobody playing it and

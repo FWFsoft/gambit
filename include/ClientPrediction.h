@@ -125,6 +125,7 @@ class ClientPrediction {
  private:
   NetworkClient* client;
   uint32_t localPlayerId;
+  bool receivedLocalPlayerId = false;
   Player localPlayer;
   float worldWidth;
   float worldHeight;

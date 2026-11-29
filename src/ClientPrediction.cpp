@@ -541,19 +541,25 @@ void ClientPrediction::onNetworkPacketReceived(
         Logger::info("Sent character selection to server: " + character->name +
                      " (ID: " + std::to_string(selectedId) + ")");
         sentCharacterSelection = true;
-
-        // Also update local player's characterId
-        localPlayer.characterId = selectedId;
       }
     }
-  } else if (type == PacketType::PlayerJoined) {
+  } else if (type == PacketType::CharacterSelected && e.clientId == 0 &&
+             e.size == 5) {
+    const auto result = deserializeCharacterSelected(e.data, e.size);
+    auto& selection = CharacterSelectionState::instance();
+    if (sentCharacterSelection && selection.hasSelection() &&
+        result.characterId == 0) {
+      selection.reset();
+      sentCharacterSelection = false;
+      localPlayer.characterId = 0;
+      GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+    }
+  } else if (type == PacketType::PlayerJoined && e.clientId == 0) {
     PlayerJoinedPacket packet = deserializePlayerJoined(e.data, e.size);
 
-    // The first PlayerJoined packet we receive is for our local player
-    // (server sends PlayerJoined for the connecting client first)
-    // Update our player ID to match what the server assigned
-    if (localPlayer.r == 255 && localPlayer.g == 255 && localPlayer.b == 255) {
-      // Still have default white color, so this must be our player
+    // The server sends the connecting client's own join packet first.
+    if (!receivedLocalPlayerId) {
+      receivedLocalPlayerId = true;
       localPlayerId = packet.playerId;
       localPlayer.id = packet.playerId;
 

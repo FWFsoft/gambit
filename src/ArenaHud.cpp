@@ -2541,7 +2541,8 @@ void ArenaView::drawEndScreen() {
                              ? ImVec4(1.0f, 0.9f, 0.55f, 1.0f)
                              : ImVec4(0.9f, 0.92f, 0.98f, 1.0f),
                          "%s%s", characterName(p->characterId),
-                         p->ready ? "  (ready)" : "");
+                         isCpuPlayer(p->playerId) ? "  (CPU)" :
+                             p->ready ? "  (ready)" : "");
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->score);
       ImGui::TableNextColumn();

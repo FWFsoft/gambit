@@ -169,6 +169,7 @@ add_executable(Server
     src/NetworkProtocol.cpp
     src/GameLoop.cpp
     src/ServerGameState.cpp
+    src/CrewPilot.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
     src/AnimationController.cpp
@@ -256,6 +257,7 @@ add_executable(Client
     src/GameSession.cpp
     src/NetworkServer.cpp
     src/ServerGameState.cpp
+    src/CrewPilot.cpp
     src/EnemySystem.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
@@ -356,6 +358,7 @@ add_executable(ArenaSim
     src/transport/InMemoryServerTransport.cpp
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
+    src/CrewPilot.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
     src/AnimationController.cpp
@@ -974,6 +977,10 @@ add_test(NAME PlanetMatches
                  --bots Suds,Gravon,Isaac,Zephyr)
 set_tests_properties(PlanetMatches PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+# The live lobby with server-owned CPU teammates and every playable kit.
+add_test(NAME ManagedCrew COMMAND ArenaSim --check-crew)
+set_tests_properties(ManagedCrew PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 # Same match without god mode: either result is fine, it just has to finish.
 add_test(NAME ArenaMatchBots COMMAND ArenaSim --quiet)
 set_tests_properties(ArenaMatchBots PROPERTIES
@@ -1138,6 +1145,7 @@ set(WASM_CLIENT_SOURCES
     src/GameSession.cpp
     src/NetworkServer.cpp
     src/ServerGameState.cpp
+    src/CrewPilot.cpp
     src/EnemySystem.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
