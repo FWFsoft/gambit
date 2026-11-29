@@ -88,6 +88,10 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
     // heals whenever nobody is really hurting it (Tuning::JUGGERNAUT_*).
     {"Venoxarid Juggernaut", Genus::Venoxarid, EnemyTier::Brute, 1600, 70, 30,
      30, 90, 1000, 2800, 150, 1.0f},
+    // The Behemoth: three heroes wide, slow, walks on the ship and smashes
+    // it; a two-fist smash on whoever blocks it (Tuning::BEHEMOTH_*).
+    {"Venoxarid Behemoth", Genus::Venoxarid, EnemyTier::Brute, 6000, 55, 44,
+     70, 70, 1300, 2600, 200, 1.0f},
 };
 
 const EnemyKindDef& enemyDef(EnemyKind kind) {
@@ -138,6 +142,8 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
       return "VenoxaridBusinessman";
     case EnemyKind::VenoxaridJuggernaut:
       return "VenoxaridJuggernaut";
+    case EnemyKind::VenoxaridBehemoth:
+      return "VenoxaridBehemoth";
     default:
       return enemyDef(kind).name;
   }

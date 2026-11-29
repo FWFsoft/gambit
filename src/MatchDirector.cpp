@@ -1490,6 +1490,12 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
       enemies->spawn(EnemyKind::VenoxaridJuggernaut, x, y);
       break;
     }
+    case DebugCommandKind::SpawnBehemoth: {
+      float x = player.aimX, y = player.aimY;
+      abilities->clampToWorld(x, y);
+      enemies->spawn(EnemyKind::VenoxaridBehemoth, x, y);
+      break;
+    }
     case DebugCommandKind::EffectLab:
       runEffectLab(player, static_cast<EffectLabAction>(arg));
       break;

@@ -106,6 +106,11 @@ class EnemySystem {
 
   float nowMs() const { return accumulatedTime; }
 
+  // Damage each kind has done to the ship, before hull armour (ArenaSim).
+  float shipDamageBy(Arena::EnemyKind kind) const {
+    return shipDamage[static_cast<int>(kind)];
+  }
+
  private:
   struct DisabledZone {
     float x, y, radius;
@@ -123,6 +128,7 @@ class EnemySystem {
   float shipX = 0.0f, shipY = 0.0f;
   bool shipAttackable = false;
   std::function<void(float)> onShipDamaged;
+  float shipDamage[static_cast<int>(Arena::EnemyKind::Count)] = {};
   std::mt19937 rng{1337};
 
   // The point of the ship a raider at (x, y) goes for: the nearest face of
@@ -148,6 +154,13 @@ class EnemySystem {
   void updateCivilian(Enemy& enemy,
                       const std::unordered_map<uint32_t, Player>& players,
                       bool canMove, float speedMultiplier, float dt);
+  // The Behemoth: marches on the ship, stops for blockers (issue #109).
+  void updateBehemoth(Enemy& enemy,
+                      const std::unordered_map<uint32_t, Player>& players,
+                      bool canMove, float speedMultiplier, float deltaTime);
+  // A Defender, or a hero with Guard, Fortified or Berserk: the Behemoth's
+  // smash does not flatten them.
+  bool standsFirm(const Player& player) const;
   void beginAttack(Enemy& enemy, const Target& target);
   void resolveAttack(Enemy& enemy,
                      std::unordered_map<uint32_t, Player>& players,

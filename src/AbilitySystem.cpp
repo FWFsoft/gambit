@@ -516,6 +516,11 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
       glanced = true;
     }
   }
+  // A winded Behemoth is wide open (issue #109).
+  if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth &&
+      enemy.bracedMs > 0.0f) {
+    damage *= Arena::Tuning::BEHEMOTH_BRACED_DAMAGE_TAKEN;
+  }
   if (damage <= 0.0f) return 0.0f;
   float applied = std::min(damage, enemy.health);
   if (attacker) {

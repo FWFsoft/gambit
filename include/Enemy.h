@@ -61,6 +61,9 @@ struct Enemy : public Animatable {
   float bossTimerMs = 0.0f;
   uint8_t netFlags = 0;        // EnemyFlags, mirrored to clients
   float sinceHurtMs = 0.0f;    // since anything last damaged it
+  float holdMs = 0.0f;         // Behemoth: held by a blocker, this stretch
+  float bracedMs = 0.0f;       // Behemoth: winded and open, time left
+  float heldTotalMs = 0.0f;    // Behemoth: all the time it was held
   bool heldLow = false;        // grappled at chest height (set by a kit)
 
   // Respawn tracking

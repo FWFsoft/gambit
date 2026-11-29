@@ -85,7 +85,10 @@ enum class EnemyKind : uint8_t {
   // The Striker's question (issue #111, specs/enemy-roles.md): armoured,
   // regenerates whenever nobody is hitting it.
   VenoxaridJuggernaut = 16,
-  Count = 17
+  // The Defender's question (issue #109): marches on the ship, stops for
+  // whoever stands in its way, winded (Braced) when held long enough.
+  VenoxaridBehemoth = 17,
+  Count = 18
 };
 
 struct EnemyKindDef {
@@ -608,6 +611,19 @@ constexpr float BOSS_ZONE_RADIUS = 950.0f;
 constexpr float JUGGERNAUT_ARMOUR = 0.15f;
 constexpr float JUGGERNAUT_REGEN_DELAY_MS = 1000.0f;
 constexpr float JUGGERNAUT_REGEN_PER_SECOND = 0.06f;
+// Behemoth (issue #109): it stops while a hero stands within BLOCK_SLACK of
+// its front and smashes them. Held for HOLD_TO_BRACE (windups count) it is
+// Braced for BRACED_MS: no attacks, and it takes BRACED_DAMAGE_TAKEN times
+// damage. Its smashes on the ship hit SHIP_DAMAGE times as hard.
+constexpr float BEHEMOTH_BLOCK_SLACK = 14.0f;
+constexpr float BEHEMOTH_HOLD_TO_BRACE_MS = 3000.0f;
+constexpr float BEHEMOTH_BRACED_MS = 3000.0f;
+constexpr float BEHEMOTH_BRACED_DAMAGE_TAKEN = 3.0f;
+constexpr float BEHEMOTH_SHIP_DAMAGE = 3.0f;
+// Its smash flattens (stuns) a hero for this long unless they stand firm:
+// a Defender, or anyone with Guard, Fortified or Berserk. A flattened hero
+// does not hold it.
+constexpr float BEHEMOTH_FLATTEN_MS = 1200.0f;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 

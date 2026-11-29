@@ -20,6 +20,7 @@
 #include "CollisionSystem.h"
 #include "ClientPrediction.h"
 #include "Effect.h"
+#include "Enemy.h"
 #include "EventBus.h"
 #include "EffectTracker.h"
 #include "Logger.h"
@@ -2757,6 +2758,12 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool regenerating =
       juggernaut && !view.dying &&
       (view.state.flags & EnemyFlags::Regenerating) != 0;
+  // The Behemoth (issue #109): standing still on its march means something
+  // is holding it (or it is at the hull), so it digs in; held long enough it
+  // is winded (Braced) and open to damage.
+  bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
+  bool braced = behemoth && !view.dying &&
+                (view.state.flags & EnemyFlags::Braced) != 0;
   const ActorSheet* actor =
       actorFor(breached ? "VenoxaridJuggernautBreached"
                         : Arena::enemyActorName(kind, elite));
@@ -2863,6 +2870,29 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     }
     tint = multiplyColor(tint, IM_COL32(200, 255, 210, 255));
   }
+  if (braced) {
+    // Winded and open: a hot pulsing ring on the ground and steam off its
+    // back, so the crew knows this is the moment to burn it down.
+    float pulse = 0.5f + 0.5f * std::sin(view.animTime * 8.0f);
+    float r = def.radius * girth;
+    dl->AddCircleFilled(feet, r * 1.6f,
+                        IM_COL32(255, 150, 40, static_cast<int>(45 + 35 * pulse)),
+                        36);
+    dl->AddCircle(feet, r * (1.6f + 0.12f * pulse),
+                  IM_COL32(255, 180, 60, static_cast<int>(200 + 55 * pulse)),
+                  36, 6.0f);
+    // Steam off its back: from the top of the body, so the body (drawn
+    // after this) does not cover it.
+    for (int i = 0; i < 7; i++) {
+      float t = std::fmod(view.animTime * 0.7f + i / 7.0f, 1.0f);
+      float side = std::sin(i * 2.1f) * r * 0.8f + std::sin(t * 6.0f + i) * 6.0f;
+      ImVec2 puff(feet.x + side, feet.y - r * (3.6f + 2.4f * t));
+      dl->AddCircleFilled(puff, 5.0f + 9.0f * t,
+                          IM_COL32(235, 235, 235, static_cast<int>(120 * (1.0f - t))),
+                          12);
+    }
+    tint = multiplyColor(tint, IM_COL32(255, 225, 190, 255));
+  }
 
   ImVec2 at(feet.x + offsetX, feet.y + offsetY);
   // Grappled: in El Presidente's hands. Pinned to the carry socket his
@@ -2945,6 +2975,11 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       elapsed = view.hitMs / 1000.0f;
     } else if (breached && stunned) {
       clip = actor->find("stagger");
+    } else if (braced) {
+      clip = actor->find("braced");
+    } else if (behemoth && !stunned && speed <= 8.0f &&
+               view.state.state == static_cast<uint8_t>(EnemyState::Chase)) {
+      clip = actor->find("blocked");
     }
     if (!clip) clip = actor->find(speed > 8.0f && !stunned ? "run" : "idle");
     if (clip) {
@@ -3658,7 +3693,8 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                    (elite && !ownEliteArt ? 1.22f : 1.0f) * camera->zoom;
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
-    bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut;
+    bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut ||
+                      kind == Arena::EnemyKind::VenoxaridBehemoth;
     if (hurt || elite || juggernaut) {
       float width = std::max(26.0f, def.radius * 2.2f);
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,
