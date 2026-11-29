@@ -115,7 +115,6 @@ void EffectManager::cleanseDebuff(uint32_t playerId, EffectType type) {
   auto it = playerEffects.find(playerId);
   if (it != playerEffects.end()) {
     const EffectDefinition& def = EffectRegistry::get(type);
-    // Doomed: debuffs cannot be cleansed (specs/effects_system.md).
     if (def.category == EffectCategory::Debuff &&
         !it->second.hasEffect(EffectType::Doomed)) {
       it->second.removeEffect(type);
@@ -129,7 +128,6 @@ void EffectManager::purgeBuff(uint32_t playerId, EffectType type) {
   auto it = playerEffects.find(playerId);
   if (it != playerEffects.end()) {
     const EffectDefinition& def = EffectRegistry::get(type);
-    // Anchored: buffs cannot be purged.
     if (def.category == EffectCategory::Buff &&
         !it->second.hasEffect(EffectType::Anchored)) {
       it->second.removeEffect(type);
@@ -361,7 +359,7 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
       continue;
     }
 
-    // Tick duration (not while Stasis holds this kind of effect)
+    // Tick duration
     bool frozen = stasis && effect.type != EffectType::Doomed &&
                   effect.type != EffectType::Anchored &&
                   EffectRegistry::getCategory(effect.type) ==

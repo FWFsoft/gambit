@@ -88,6 +88,13 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   more often (54% to 68%, 43% to 51%). The CPUs still fire E at their
   target without regard to what is on it, so these numbers say "nothing
   broke", not how good the cores are; H3 (#123) teaches CPUs builds.
+- **Review fixes (PR #148):** three bugs fixed, no new rules. Nyx's
+  swarm repeat of a core no longer counts as a cast toward Supernova (each press
+  counted twice, so the nova came about every other press), and it goes
+  nova together with the cast it repeats. Mind Echo's weaker Stasis no
+  longer cuts the first one's Doomed and Anchored short. Overmind link
+  groups no longer collide between a human and a CPU caster. All three
+  serve **Clarity**: what the tooltip says is what happens.
 - **Status:** Built, needs review (the cores themselves: Accepted by a
   human in the 2026-11-25 session)
 - **Where:** `src/Infusions.cpp` (`castCore`, `coreVerb`,

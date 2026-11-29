@@ -652,8 +652,8 @@ void testVenoxaridGrades() {
     Player &me = w.p(P1);
     grant(me, Genus::Venoxarid, InfusionTree::Genealogy, REFINED);
     uint32_t in = w.spawnEnemy(300.0f, 0.0f).id;
-    uint32_t out = w.spawnEnemy(300.0f + Infusions::CORE_RADIUS + 60.0f, 0.0f)
-                       .id;
+    uint32_t out =
+        w.spawnEnemy(300.0f + Infusions::CORE_RADIUS + 60.0f, 0.0f).id;
     w.combat.applyToEnemy(w.enemies.getEnemies().at(in), EffectType::Weakened,
                           3, P2);
     CHECK(poison(w, out) == 0);
@@ -759,8 +759,8 @@ void testCerebrianGrades() {
                          DamageFlag::Basic);
     CHECK(hp(w, bid) < bBefore);
     CHECK(hp(w, cid) == 1000.0f);
-    w.combat.applyToEnemy(w.enemies.getEnemies().at(aid), EffectType::Dulled,
-                          2, P2);
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(aid), EffectType::Dulled, 2,
+                          P2);
     CHECK(stacks(w, bid, EffectType::Dulled) ==
           stacks(w, aid, EffectType::Dulled));
     CHECK(hasFx(w, bid, EffectType::Dulled));
@@ -913,7 +913,8 @@ void testVerbCores() {
     CHECK(stacks(w, other, EffectType::Vulnerable) == 2);
     CHECK(stacks(w, other, EffectType::Poison) >= 2);
     // The copies keep who applied them.
-    CHECK(w.effects.getEnemyEffects(other).findEffect(EffectType::Weakened)
+    CHECK(w.effects.getEnemyEffects(other)
+              .findEffect(EffectType::Weakened)
               ->sourceId == P2);
   }
   {  // Inversion: enemy buffs to debuffs, ally debuffs to buffs, 2 Expose.
@@ -992,6 +993,66 @@ void testVerbCores() {
       elapsed += 16.0f;
     }
     CHECK(elapsed >= Infusions::CORE_COOLDOWN_FLOOR_MS - 32.0f);
+  }
+  {  // Overmind groups from two casters never merge (CPU ids are huge).
+    World w;
+    const uint32_t cpuId = 0x40000001u;  // FIRST_CPU_PLAYER_ID + 1
+    Player cpu;
+    cpu.id = cpuId;
+    cpu.characterId = Arena::CharacterId::Wade;
+    cpu.x = 0.0f;
+    cpu.y = 400.0f;
+    w.players[cpuId] = cpu;
+    w.combat.applyKitStats(w.players[cpuId]);
+    grant(w.p(P1), Genus::Cerebrian, InfusionTree::Genealogy, EXALTED);
+    grant(w.p(cpuId), Genus::Cerebrian, InfusionTree::Genealogy, EXALTED);
+    uint32_t a = w.spawnEnemy(300.0f, 0.0f).id;
+    w.spawnEnemy(380.0f, 0.0f);
+    uint32_t c = w.spawnEnemy(300.0f, 400.0f).id;
+    w.spawnEnemy(380.0f, 400.0f);
+    castAt(w, w.p(P1), 340.0f, 0.0f);
+    castAt(w, w.p(cpuId), 340.0f, 400.0f);
+    float cBefore = hp(w, c);
+    w.combat.damageEnemy(P2, w.enemies.getEnemies().at(a), 100.0f,
+                         DamageFlag::Basic);
+    CHECK(hp(w, c) == cBefore);
+  }
+  {  // Mind Echo's shorter Stasis does not cut the running Doomed short.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Frigidariant, InfusionPart::Talon, Arena::CORE_NODE);
+    grant(me, Genus::Cerebrian, InfusionTree::Genealogy, REFINED);
+    CHECK(me.coreGenus == Genus::Frigidariant);
+    uint32_t id = w.spawnEnemy(100.0f, 0.0f).id;
+    castAt(w, me, 100.0f, 0.0f);
+    run(w, 1700.0f);  // the echo has gone off
+    const EffectInstance *doomed =
+        w.effects.getEnemyEffects(id).findEffect(EffectType::Doomed);
+    CHECK(doomed &&
+          doomed->remainingDuration > Infusions::STASIS_MS - 1700.0f - 100.0f);
+  }
+  {  // Supernova: a repeat (Nyx's swarm) matches its cast, never counts.
+    World w;
+    Player &me = w.p(P1);
+    grant(me, Genus::Magnarok, InfusionTree::Genealogy, EXALTED);
+    uint32_t id = w.spawnEnemy(300.0f, 0.0f).id;  // outside 200, inside 400
+    auto burn = [&]() {
+      w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Wound, 2,
+                            me.id, 60000.0f);
+    };
+    AbilityContext ctx{w.combat, me, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f};
+    burn();
+    for (int i = 0; i < 2; i++) {
+      Infusions::castCore(ctx);
+      Infusions::castCore(ctx, true);
+    }
+    CHECK(hp(w, id) == 1000.0f);  // two casts, two repeats: no nova yet
+    Infusions::castCore(ctx);
+    CHECK(hp(w, id) < 1000.0f);
+    float afterNova = hp(w, id);
+    burn();
+    Infusions::castCore(ctx, true);  // the third cast's repeat is nova too
+    CHECK(hp(w, id) < afterNova);
   }
   std::cout << "  verb cores ok\n";
 }
@@ -1091,8 +1152,8 @@ void testMagnarokGrades() {
     grant(me, Genus::Magnarok, InfusionTree::Genealogy, EXALTED);
     uint32_t id = w.spawnEnemy(300.0f, 0.0f).id;  // outside 200, inside 400
     auto burn = [&]() {
-      w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Wound,
-                            2, me.id, 60000.0f);
+      w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Wound, 2,
+                            me.id, 60000.0f);
     };
     burn();
     castAt(w, me, 0.0f, 0.0f);

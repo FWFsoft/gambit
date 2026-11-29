@@ -43,17 +43,16 @@ void resetForRound(Player& player);
 float maxHealthBonus(const Player& player);
 
 // ---- core ability -----------------------------------------------------------
-// The genus verb (specs/infusion-builds.md, Part 0; issue #112): an area
-// of CORE_RADIUS at the cursor, clamped to CORE_RANGE from the caster.
+// specs/infusion-builds.md, Part 0 (#112).
 constexpr float CORE_RADIUS = 200.0f;
 constexpr float CORE_RANGE = 500.0f;
 constexpr float STASIS_MS = 4000.0f;
-// Cooldown floors (spec, "Rules the builds need"): no recharge bonus takes
-// the core below 3 s or SHIFT below 1 s.
 constexpr float CORE_COOLDOWN_FLOOR_MS = 3000.0f;
 constexpr float SHIFT_COOLDOWN_FLOOR_MS = 1000.0f;
-void castCore(AbilityContext& ctx);
-// Where a core cast by `player` aimed at (aimX, aimY) goes off.
+// `repeat`: the same cast going off again elsewhere (Nyx's swarm), which
+// does not count as another cast.
+void castCore(AbilityContext& ctx, bool repeat = false);
+// The aim point, clamped to CORE_RANGE from the player.
 void coreCentre(const Player& player, float aimX, float aimY, float& x,
                 float& y);
 

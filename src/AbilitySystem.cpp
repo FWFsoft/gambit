@@ -357,8 +357,6 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
     float& cooldown = player.cooldownMs[slot];
     float rate = rechargeRate * Infusions::rechargeMultiplier(player, slot);
-    // Cooldown floors (#112): no recharge bonus takes the core below 3 s
-    // or SHIFT below 1 s.
     bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
     float baseMs = isCore ? Arena::coreAbility(player.coreGenus).cooldownMs
                    : kitInfo && slot == 3 ? kitInfo->abilities[slot].cooldownMs
@@ -495,8 +493,8 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
             !kit->castsDuringChannel(player, player.chargeSlot, slot)) {
           break;
         }
-        bool recast = (pressed & bit) != 0 &&
-                      !isCore && kit->canRecast(player, slot);
+        bool recast =
+            (pressed & bit) != 0 && !isCore && kit->canRecast(player, slot);
         if ((ready || recast) && (isCore || kit->canCast(*this, player, slot))) {
           fire(player, slot, 0.0f);
         }

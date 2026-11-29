@@ -3683,7 +3683,7 @@ class NyxKit : public Kit {
     Player& self = ctx.self;
     const State* s = find(self.id);
     if (!s || !swarmAway(*s, self)) return;
-    // The cast's offset from Nyx, kept, from the swarm.
+    // The same offset from the swarm as the cast has from Nyx.
     float cx = 0.0f, cy = 0.0f;
     Infusions::coreCentre(self, ctx.aimX, ctx.aimY, cx, cy);
     AbilityContext echo = ctx;
@@ -3692,7 +3692,7 @@ class NyxKit : public Kit {
     float x = self.x, y = self.y;
     self.x = s->sx;
     self.y = s->sy;
-    Infusions::castCore(echo);
+    Infusions::castCore(echo, true);
     self.x = x;
     self.y = y;
   }

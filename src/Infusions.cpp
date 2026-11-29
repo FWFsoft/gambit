@@ -38,7 +38,6 @@ using Infusions::STASIS_MS;
 //               (MOMENTUM_READY, ON_ICE)
 //             Magnarok timer: Firewalker recount
 //   Genealogy Venoxarid timer: Miasma Heart pulse
-//             Cerebrian counter: Overmind link groups cast
 //             Magnarok counter: core casts, for Supernova
 
 namespace {
@@ -276,7 +275,7 @@ int debuffStacks(const ActiveEffects& fx) {
 }
 
 // A debuff that can be copied to another enemy (a grapple belongs to its
-// holder; the link marks are not copied).
+// holder).
 bool copyable(EffectType type) {
   return EffectRegistry::getCategory(type) == EffectCategory::Debuff &&
          type != EffectType::Grappled;
@@ -310,8 +309,8 @@ void outbreak(AbilitySystem& sys, const std::vector<uint32_t>& ids,
       if (!other) break;
       int before = sys.effects().getEnemyEffects(id).getStacks(e.type);
       int give = std::max(1, static_cast<int>(e.stacks * potency));
-      float durationMs = e.remainingDuration > 0.0f ? e.remainingDuration
-                                                    : -1.0f;
+      float durationMs =
+          e.remainingDuration > 0.0f ? e.remainingDuration : -1.0f;
       sys.applyToEnemy(*other, e.type, give, e.sourceId, durationMs);
       other = sys.findEnemy(id);
       if (!other) break;
@@ -325,8 +324,7 @@ void outbreak(AbilitySystem& sys, const std::vector<uint32_t>& ids,
   }
 }
 
-// Cauterize (Magnarok, Detonate): enemies' Wound and Poison go up at once,
-// scaled by the stacks and the time left; allies' Mend heals at once.
+// Cauterize (Magnarok, Detonate).
 void cauterize(AbilitySystem& sys, Player& self,
                const std::vector<uint32_t>& enemyIds,
                const std::vector<uint32_t>& allyIds, float potency) {
@@ -408,8 +406,18 @@ void coreVerb(AbilitySystem& sys, uint32_t selfId, Genus genus, float x,
     case Genus::Frigidariant: {
       if (!echo) each(EffectType::Slow, 2);
       float ms = STASIS_MS * potency;
-      each(EffectType::Doomed, 1, ms);
+      // Doomed and Anchored override their duration: a shorter echo must
+      // not cut short the Stasis already running.
+      auto lasting = [&](uint32_t id, bool isEnemy, EffectType mark) {
+        const EffectInstance* held =
+            sys.effects().mutableEffects(id, isEnemy).findEffect(mark);
+        return std::max(ms, held ? held->remainingDuration : 0.0f);
+      };
       for (uint32_t id : enemyIds) {
+        Enemy* enemy = sys.findEnemy(id);
+        if (!enemy) continue;
+        sys.applyToEnemy(*enemy, EffectType::Doomed, 1, selfId,
+                         lasting(id, true, EffectType::Doomed));
         if (!sys.findEnemy(id)) continue;
         ActiveEffects& fx = sys.effects().mutableEffects(id, true);
         fx.stasisMs = std::max(fx.stasisMs, ms);
@@ -418,7 +426,8 @@ void coreVerb(AbilitySystem& sys, uint32_t selfId, Genus genus, float x,
       for (uint32_t id : allyIds) {
         Player* ally = sys.findPlayer(id);
         if (!ally) continue;
-        sys.applyToPlayer(*ally, EffectType::Anchored, 1, selfId, ms);
+        sys.applyToPlayer(*ally, EffectType::Anchored, 1, selfId,
+                          lasting(id, false, EffectType::Anchored));
         ActiveEffects& fx = sys.effects().mutableEffects(id, false);
         fx.stasisMs = std::max(fx.stasisMs, ms);
         fx.stasisCategory = EffectCategory::Buff;
@@ -446,8 +455,7 @@ VfxTheme genusTheme(Genus genus) {
   }
 }
 
-// Stoke (Magnarok Refined Genealogy): before the core acts, every
-// over-time effect in its area doubles.
+// Stoke (Magnarok Refined Genealogy).
 void stoke(AbilitySystem& sys, float x, float y, float radius) {
   for (uint32_t id : enemiesInArea(sys, x, y, radius)) {
     sys.amplifyEffect(id, true, EffectType::Wound, 2.0f);
@@ -458,8 +466,7 @@ void stoke(AbilitySystem& sys, float x, float y, float radius) {
   }
 }
 
-// Carrier (Venoxarid Refined Genealogy): each enemy the core affected
-// passes its heaviest debuff to the nearest enemy outside the area.
+// Carrier (Venoxarid Refined Genealogy).
 void carrier(AbilitySystem& sys, const std::vector<uint32_t>& ids, float x,
              float y, float radius) {
   for (uint32_t id : ids) {
@@ -487,9 +494,9 @@ void carrier(AbilitySystem& sys, const std::vector<uint32_t>& ids, float x,
     Enemy* to = sys.findEnemy(nearest);
     if (!to) continue;
     int before = sys.effects().getEnemyEffects(nearest).getStacks(pass.type);
-    sys.applyToEnemy(*to, pass.type, pass.stacks, pass.sourceId,
-                     pass.remainingDuration > 0.0f ? pass.remainingDuration
-                                                   : -1.0f);
+    sys.applyToEnemy(
+        *to, pass.type, pass.stacks, pass.sourceId,
+        pass.remainingDuration > 0.0f ? pass.remainingDuration : -1.0f);
     if (Enemy* still = sys.findEnemy(nearest)) {
       int after = sys.effects().getEnemyEffects(nearest).getStacks(pass.type);
       sys.fxEffectVerb(EffectVerb::Spread, pass.type, nearest, true, still->x,
@@ -529,9 +536,11 @@ void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
   }
   if (has(self, Genus::Cerebrian, InfusionTree::Genealogy, EXALTED) &&
       ids.size() > 1) {
-    // Overmind: one link group per cast.
-    uint32_t group = (selfId << 16) |
-                     (++self.gradeCounter[GENEALOGY][CEREBRIAN] & 0xffff);
+    // Overmind: one link group per cast, unique across casters (CPU
+    // player ids start at 0x40000000, so ids cannot be packed into it).
+    static uint32_t lastGroup = 0;
+    if (++lastGroup == 0) lastGroup = 1;
+    uint32_t group = lastGroup;
     float until = sys.nowMs() + OVERMIND_MS;
     each([&](Enemy& e) {
       e.overmindGroup = group;
@@ -552,17 +561,17 @@ void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
     });
   }
   if (has(self, Genus::Frigidariant, InfusionTree::Genealogy, EXALTED)) {
-    // Diamond Heart: the core freezes everything it affects.
+    // Diamond Heart
     each([&](Enemy& e) {
       sys.applyToEnemy(e, EffectType::Stunned, 1, selfId, 1200.0f);
     });
   }
   int molten = level(self, Genus::Magnarok, InfusionTree::Genealogy);
   if (molten > 0) {
-    // Cataclysm: molten ground over the area.
+    // Cataclysm
     spawnMoltenPatch(sys, selfId, x, y, radius * 0.8f, 3000.0f, 4.0f * molten);
   }
-  // Mind Echo: the core happens again, 1.5 s later, at 40%.
+  // Mind Echo
   if (has(self, Genus::Cerebrian, InfusionTree::Genealogy, REFINED)) {
     AbilitySystem* s = &sys;
     Genus genus = self.coreGenus;
@@ -835,7 +844,7 @@ void coreCentre(const Player& player, float aimX, float aimY, float& x,
   y = player.y + dy * k;
 }
 
-void castCore(AbilityContext& ctx) {
+void castCore(AbilityContext& ctx, bool repeat) {
   AbilitySystem& sys = ctx.sys;
   Player& self = ctx.self;
   uint32_t selfId = self.id;
@@ -848,13 +857,16 @@ void castCore(AbilityContext& ctx) {
 
   bool supernova = false;
   if (has(self, Genus::Magnarok, InfusionTree::Genealogy, EXALTED)) {
-    // Supernova: every third cast covers double the area.
+    // Supernova. A repeat (Nyx's swarm) is not a cast of its own: it
+    // matches the cast it repeats, which reset the count if it went nova.
     int& casts = self.gradeCounter[GENEALOGY][MAGNAROK];
-    if (++casts >= SUPERNOVA_EVERY) {
+    if (repeat) {
+      supernova = casts == 0;
+    } else if (++casts >= SUPERNOVA_EVERY) {
       casts = 0;
       supernova = true;
-      radius *= 2.0f;
     }
+    if (supernova) radius *= 2.0f;
   }
   if (has(self, Genus::Magnarok, InfusionTree::Genealogy, REFINED)) {
     stoke(sys, x, y, radius);
@@ -863,7 +875,7 @@ void castCore(AbilityContext& ctx) {
   VfxTheme theme = genusTheme(genus);
   sys.fxRing(x, y, radius, theme);
   sys.fxBurst(x, y, radius * 0.5f, theme);
-  // What the cast affects is what is in its area as it goes off.
+  // Taken before the verb acts, which can kill.
   std::vector<uint32_t> affected = enemiesInArea(sys, x, y, radius);
   coreVerb(sys, selfId, genus, x, y, radius, 1.0f, false);
   if (Player* still = sys.findPlayer(selfId)) {
@@ -995,7 +1007,7 @@ void onHitEnemy(AbilitySystem& sys, Player& player, Enemy& enemy, float damage,
   if (!still) return;
   if (damage > 0.0f && still->overmindGroup != 0 &&
       sys.nowMs() < still->overmindUntilMs) {
-    // Overmind: enemies one core cast linked share every hit.
+    // Overmind
     float share = damage * OVERMIND_SHARE;
     float sx = still->x, sy = still->y;
     uint32_t group = still->overmindGroup;
