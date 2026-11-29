@@ -31,7 +31,35 @@ open questions. The source is `docs/design/CHARACTER_CONCEPTS.md`.
    (MILES' global jump, Eliana's totem teleport) cross the map faster than
    any Playmaker. `ARCHETYPES.md` says Playmakers are the fastest, and
    `specs/enemy-roles.md` says Wingers should be hyper-mobile. A human
-   should decide which rule wins.
+   should decide which rule wins. Stitches' Bloody Blur (+100% speed for
+   3 s) and Lilith's Veil are also Playmaker-sized, while Fagan, the one
+   new Playmaker, has only a 180 px hop.
+
+## Rules every kit follows (from the pillar review)
+
+The pillar review on PR #147 found the same few accidents in several
+kits, all from how effects stack in `EffectManager` today. The entries
+now follow these rules; I2 should too.
+
+1. **Stacking effects refresh all their time** when a stack is added
+   (`StackBehavior::Stacks`: Mend, Wound, Vulnerable, Fortified, Slow,
+   Haste and so on). So "+1 X per hit" or "+1 X a second" means
+   permanent uptime at its cap while the source keeps going. The cap is
+   the real limit, so every such source has one.
+2. **Extending effects add their time** on every application
+   (`StackBehavior::Extends`: Stealth, Cursed, Blessed, Snared, Confused,
+   Inspired, Marked). A repeated source of one of these says "for N s,
+   set rather than added", or uses something up (the rivet Snare uses up
+   Slow, the topple uses up Confused).
+3. **"At most N stacks from X"** means X adds stacks only while the
+   target has fewer than N in total. No per-source bookkeeping is needed,
+   and other sources can still go above N.
+4. **Proc depth is 1** (`specs/infusion-builds.md`): echoed heals (The
+   Lovers), reflected damage (Aegis) and resolved damage over time
+   (Instant Gratification) fire no on-hit infusions and never echo again.
+5. **Shields:** `grantShield` keeps the larger of two shields today. A
+   shield that adds up (Dominion Pulse) is small engine work and is
+   capped.
 
 ## Build order: one per archetype at a time
 

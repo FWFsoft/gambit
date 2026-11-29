@@ -31,23 +31,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     Fortified x3).
   - **LMB, Dominion Pulse (auto-attack):** attack range 130. Every 650 ms a
     pulse from his gauntlet hits the target and enemies within 70 px of it
-    for 12 damage (about 18 DPS; Volgore's Hamstring is about 31). Valthor
-    and allies within 150 px of him gain a 6-point shield for 2 s, stacking
-    to 24.
+    for 12 damage (about 18 DPS; Volgore's Hamstring is about 31). Each
+    pulse that hits an enemy adds 3 shield to Valthor and every ally
+    within 150 px of him, at most 12 shield from Dominion Pulse. The pulse
+    shield fades 2 s after his last pulse. (Review fix: it was "a 6-point
+    shield for 2 s, stacking to 24". A pulse every 650 ms refreshes the
+    2 s long before it runs out, so that was a permanent 24 shield on
+    every hero beside him, refilling at about 9 a second each, about 37 a
+    second across a crew, as much as Isaac's Ray hitting one or two
+    enemies. Now it refills at most about 4.6 a second, and only matters
+    while they are being hit.)
   - **RMB (hold), Aegis of Retribution:** charge 0.4 to 1.5 s, cooldown 9 s.
     A barrier 60 px in front of him, 160 to 280 px wide, with 120 to 300
     health, lasting 4 s. When it goes up it shoves every enemy in front of
     it back 80 to 160 px and **taunts** them for 3 s (`DEFENDER_TAUNT_MS`).
     Enemy hits and shots that cross it from the far side land on the
     barrier instead of the hero behind it, and 30% of what it absorbs is
-    dealt back to the attacker. Once it has settled, enemies can walk
-    through it (as in the concept).
+    dealt back to the attacker. The reflected damage is an echo (proc
+    depth 1): it fires no on-hit infusions and is never reflected again.
+    Once it has settled, enemies can walk through it (as in the concept).
   - **Q, Sovereign Domain:** cooldown 16 s. A domain ring of radius 220 at
     the cursor (up to 400 px away), lasting 8 s. Each second Valthor
     stands inside it he gains +1 Fortified (at most 3 stacks from the
     domain) and +1 Mend (at most 2 stacks from the domain, so 10 health a
     second). Any enemy that attacks a hero inside it gains +1 Vulnerable
-    (5 s).
+    (5 s), at most 2 stacks from the domain. (Review fix: uncapped, every
+    attacker in the ring reached 5 stacks, +50% damage taken, which was a
+    Low-DMG Defender's biggest damage output. The crew can still add
+    more, and Judgment rewards them for it.)
   - **LSHIFT, Judgment of the Sovereign:** cooldown 20 s. Stuns every
     enemy inside his domain, and every enemy anywhere on the map that
     carries Vulnerable. The stun lasts 0.6 s plus 0.3 s per Vulnerable
@@ -64,14 +75,18 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Vulnerable and its stun scales with stacks. As written, a global stun
   on every Vulnerable enemy on a 20 s cooldown is more crowd control than
   any Playmaker has. Consuming the Vulnerable makes the crew choose
-  between the stun and the damage bonus (Crunch).
+  between the stun and the damage bonus (Crunch). (5) Dominion Pulse's
+  shield is small and capped, and the domain's Vulnerable is capped (the
+  review fixes above).
 - **Archetype check:** No mobility: none (the barrier and the domain stay
   where he puts them). CC is Mid: one shove and taunt every 9 s, and one
   stun every 20 s that depends on the crew having applied Vulnerable,
   less than Zephyr's 9 s Vortex or Kade's stuns. DMG is Low: 18 DPS plus
   the reflect, below Volgore. Healing is Mid: at most 10 health a second,
   self only, and only in his domain (Isaac is around 20 or more to every
-  ally). Resilience is Very High: shields, Fortified and Purify.
+  ally). Resilience is Very High: shields, Fortified and Purify. The
+  shared pulse shield is the one piece that reaches the crew: at most 12
+  each, refilling at most about 4.6 a second while they are hit.
 - **Answers:** **Behemoth** (hold it back). Inside his domain he stands
   firm with Fortified x3 and Mend, and the barrier soaks its smashes for
   the crew behind. He is also the future **Bruiser**'s answer: Dreadnaught
@@ -91,8 +106,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   barrier health, the reflect, and pass-through once it settles (**M/L**).
   The domain reuses the domain-ring zone (variant 2) (**S**). Purifying
   one effect type (only purifying all of them exists) (**S**). A global
-  query for Vulnerable enemies (**S**). Overall **M**, with the barrier as
-  the risk.
+  query for Vulnerable enemies (**S**). Shields that add up to a cap
+  (`AbilitySystem::grantShield` keeps the larger of two shields today)
+  (**S**). Overall **M**, with the barrier as the risk.
 - **Pillars:**
   - **Crunch:** serves. Spend the crew's Vulnerable on a stun, or keep it
     for the damage.
@@ -107,7 +123,14 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   to the screen or the fog of war? Do taunted enemies attack the barrier
   or Valthor? Should allies' Vulnerable also be Purified while they stand
   in his domain (more Defender support, but it overlaps the Winger's
-  Purifier)?
+  Purifier)? Should Dominion Pulse shield the crew at all (12 each), or
+  only Valthor, leaving the crew's sustain to the Winger? Beside Valthor
+  any shield keeps Mordryn's "rage doubled while shielded" on almost all
+  the time; is that the combo we want, or should Mordryn's doubling count
+  only his own Midnight Ward? Judgment is a map-wide stun of up to 1.5 s
+  every 20 s on a Mid-CC Defender: with a Vulnerable-heavy crew (Mina,
+  El Presidente, Fagan, Eliana, Lilith) it may out-control the
+  Playmaker. Watch it in the sim.
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
@@ -122,7 +145,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     gives her +1 Guard, or +2 if 3 or more enemies are within 200 px (Guard
     is capped at 5).
   - **LMB, Expel Soul (auto-attack):** In Closed Fist: range 100, every
-    600 ms, 10 damage and +1 Vulnerable. In Open Hand: a wind blast with
+    600 ms, 10 damage and +1 Vulnerable (Expel Soul adds at most 2
+    stacks; review fix: uncapped, each jab refreshes Vulnerable, so one
+    Defender held her target at 5 stacks, +50% damage taken, for as long
+    as she hit it). In Open Hand: a wind blast with
     range 360, every 700 ms, 8 damage. Open Hand builds Guard only when
     the target is within 140 px.
   - **RMB (hold), Dragon Breath:** charge 0.3 to 1.2 s, cooldown 7 s. The
@@ -150,11 +176,17 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   every other breath, she can taunt about every 14 s, close to Volgore's
   12 s. (3) Concrete numbers, Guard per hit capped at +2, and the 8x
   capped at 160. (4) The Stun removes 1 Vulnerable, so Rebuke cannot stun
-  the same pack again and again.
+  the same pack again and again. (5) Expel Soul's Vulnerable is capped at
+  2 stacks (review fix above).
 - **Archetype check:** No mobility: none (the push and pull move enemies,
   not her). CC is Mid-high: one push or pull every 7 s, plus a stun that
   depends on Vulnerable. That is more than Volgore (pull 8 s, snare 12 s),
-  but each piece is conditional; watch it in the sim. DMG is Low: 15 to
+  but each piece is conditional; watch it in the sim. A breath always
+  switches stance, so the Rebuke it resets is the other stance's: the
+  Closed Fist stun comes at most every 8 s (Rebuke's own cooldown), not
+  twice in a row. The best combo, downdraft (Vulnerable in a line), then
+  Inhale (pull and taunt), then the Closed Fist sweep (stun), is a
+  1.2 s area stun on a gathered pack about every 14 s. DMG is Low: 15 to
   17 DPS, with a 160 spike only against Berserk targets. Healing is
   Mid-low: no heals, Guard instead. Resilience is Very High through Guard.
 - **Answers:** **Behemoth.** Guard means she stands firm. Ward gives the
@@ -187,7 +219,11 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Open questions:** Does the alternating RMB read well, or does she need
   explicit Inhale and Exhale (for example, by charge direction)? Should the
   8x against Berserk stay? It is the one big damage number on a Defender.
-  Should Guard count as a "shield" for Mordryn's rage passive?
+  Should Guard count as a "shield" for Mordryn's rage passive? Her taunt
+  only comes from Inhale, so if she is in Closed Fist when the crew needs
+  a taunt, it is one Exhale and up to 7 s away (up to 14 s from her last
+  taunt): is a taunt she must plan for acceptable, or should Exhale also
+  taunt (shorter, say 1.5 s)?
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
@@ -200,13 +236,20 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   - **Passive, Demonic Rage:** a bar from 0 to 100. In Guardian form he
     gains 1 rage per 10 damage dealt and 1 per 5 damage taken (doubled
     while he has a shield). At 100 he becomes the **Demon**. In Demon form
-    the bar drains 10 a second (10 s), and he reverts at 0. The Demon form
-    lasts at most 16 s. Outside combat (no hit for 4 s), Guardian rage
-    decays 5 a second.
+    the bar drains 10 a second (10 s), and he reverts at 0. In Demon form
+    damage dealt and taken build no rage; only Demonic Frenzy's Hasted
+    hits refill the bar (review clarification: otherwise a 160° cleave
+    hitting two enemies refills 10 a second and the drain never wins).
+    The Demon form lasts at most 16 s. Outside combat (no hit for 4 s),
+    Guardian rage decays 5 a second.
   - **Guardian form:**
     - **LMB, Shadow Slash (auto-attack):** range 120, a 120° arc, 22
       damage, every 700 ms (about 31 DPS; Gravon's Titan's Slash is 38
-      every 1000 ms). A kill grants Stealth for 2 s.
+      every 1000 ms). A kill grants Stealth for 2 s, set to 2 s rather
+      than added, at most once per swing. (Review fix: Stealth *extends*
+      in `EffectConfig.h`, each application adding its time, so a cleave
+      through a swarm, 2 s per kill, would have chained into long
+      stretches where nothing targets him.)
     - **RMB (hold), Nightfall Strike:** charge 0.3 to 1.4 s, cooldown 6 s.
       A cone 160 to 240 px long, 60° to 110° wide, for 40 to 110 damage.
     - **Q, Midnight Ward:** cooldown 12 s. A 60-point shield for 3 s.
@@ -230,7 +273,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   gives no rage rates, cap or decay; the numbers above are mine. The 16 s
   cap keeps the Demon form a window to set up, not a permanent state.
   (3) "While Hasted, more rage on hit" works with Haste from anyone, not
-  only Frenzy (see Combos).
+  only Frenzy (see Combos). (4) Stealth on a kill is set, not stacked,
+  and the Demon form only refills from Hasted hits (review fixes above).
 - **Archetype check:** No CC: none (Stealth is not CC, and nothing
   knocks enemies up or back). DMG is Very High: in Guardian form a little
   under Gravon, in Demon form above him, for 10 to 16 s. Mobility is Mid:
@@ -262,7 +306,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     read at a glance; the demon model makes the form unmistakable.
 - **Open questions:** Should the Demon form be capped at 16 s, or
   unbounded while he keeps hitting? Can he end it early? Does Guard count
-  as a "shield" for rage? Does Stealth drop all threat?
+  as a "shield" for rage? Does Stealth drop all threat? Beside Valthor (a
+  shield on every pulse), "rage doubled while shielded" is
+  on almost all the time: count any shield (the concept, more Comradery)
+  or only Midnight Ward (a choice he makes)?
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
@@ -276,7 +323,12 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     that relic (as in the concept). A relic lasts **6 s**, and its Q ends it
     early as a finisher. When a relic is put away, it goes on cooldown for
     **18 s**; the other two stay available. Only one relic can be out at
-    a time.
+    a time. While a relic is out, RMB is that relic's RMB; each relic's
+    RMB can be used once per pull, and its sand (LSHIFT) shares Pocket
+    Sand's 6 s cooldown. (Review fix: the relic abilities had no
+    cooldowns.) Rotating all three relics keeps one out 18 s in every
+    24 s; pulling and cashing in all three at once is three finishers in
+    about 2 s, then 18 s with only the base kit (a real choice).
   - **Base kit:**
     - **LMB, I'll Knife Ya! (auto-attack):** range 90, every 550 ms. **No
       damage.** It counts as a hit, so on-hit infusions still fire. Each jab
@@ -292,25 +344,39 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     - **RMB, Instant Gratification:** radius 120 to 260. Every over-time
       effect resolves at once: Mend on allies becomes an instant heal.
       Wound and Poison on enemies resolve as damage **credited to whoever
-      applied them**.
+      applied them**, as damage over time (no on-hit infusions; proc
+      depth 1).
     - **Q, Superposition (finisher):** Fagan and allies within 200 px gain
       +2 Haste and pass through units for 2.5 s.
     - **LSHIFT, Magic Sand:** the sand applies Expose and Slow.
   - **Horn of the Druids (Defender relic):**
     - **LMB, That's Not a Knife!:** a staff arc (range 120, 100°): Dulled,
-      and Confused enemies are toppled (Stunned 1 s).
-    - **RMB, Call Vines:** radius 220 for 4 s. Enemies are Slowed and
-      Exposed; allies gain +2 Fortified.
+      and Confused enemies are toppled (Stunned 1 s), which uses up their
+      Confused. (Review fix: Stunned overrides, so without using up the
+      Confused, a swing every 550 ms stun-locked every Confused enemy in
+      the arc for as long as Confused lasted.) Note: Dulled does nothing
+      yet (`DULLED_INTENSITY` is 0 until the crit system exists).
+    - **RMB, Call Vines:** radius 220 for 4 s. Enemies inside gain +1
+      Slow a second (at most 3 from the Vines) and +1 Expose when they
+      first enter; allies gain +2 Fortified. (Review clarification: how
+      often it applies was unstated; Slow 5 is a full stop.)
     - **Q, A Grand Stampede (finisher):** spirits charge forward in a band
-      300 long and 200 wide, shoving enemies 150 px. Each enemy hit gives
-      Fagan and his allies Inspired.
+      300 long and 200 wide, shoving enemies 150 px. Fagan and allies
+      within 400 px gain Inspired for 1.5 s per enemy hit, at most 6 s,
+      set rather than added. (Review fix: Inspired extends, so "Inspired
+      per enemy hit" through a pack of 10 was a minute of it.)
     - **LSHIFT, Weird Sand:** Expose and Confused (2 s).
   - **Box of Living Metal (Striker relic, as a setup):**
     - **LMB, Now That's a Knife!:** range 200. Each hit adds 1 s to Wound on
-      the target (Wound the crew applied).
+      the target (Wound the crew applied), at most +3 s per target per
+      pull. (Review fix: a hit every 550 ms adds time faster than it runs
+      out, so uncapped, the crew's Wound never expired while he jabbed.
+      See open questions: this is extra damage.)
     - **RMB (channel), Rivet Gun:** rivets that deal no damage, faster the
       longer he fires. Each rivet adds +1 Slow, and at 5 Slow the target is
-      Snared for 1.5 s.
+      Snared for 1.5 s and its Slow is used up. (Review fix: Snared
+      extends, so every rivet into a target already at 5 Slow added
+      another 1.5 s of Snare.)
     - **Q, Ballistic Space Magic (finisher):** a shrapnel grenade, radius
       120: +2 Vulnerable and Marked.
     - **LSHIFT, Sharp Sand:** Expose and Vulnerable.
@@ -325,10 +391,17 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   pass-through is new collision work; it can come later). (5) The Doc's
   base list names "Vial of Stardust" for the Defender relic, but its
   section is "Horn of the Druids". This proposal uses the Horn.
+  (6) Sharp Sand applies Vulnerable instead of the concept's Wound
+  (damage). The review added cooldowns and caps: relic abilities once per
+  pull, the topple uses up Confused, the rivet Snare uses up Slow, the
+  Stampede's Inspired and the Wound extension are capped.
 - **Archetype check:** No DMG: none of his own. Instant Gratification only
   resolves the crew's Wound, credited to them (see open questions). CC is
   Very High: Snare, Slow, Confused, topple, shove, rivets. Mobility is
-  Very High: a backstep every 6 s, plus Superposition Haste. Healing is
+  meant to be Very High, but a 180 px backstep every 6 s plus
+  Superposition's Haste (2.5 s, once per Time Crystal pull) is probably
+  the least of the Playmakers (Zephyr's Tempest Dash, Kade's Mirror Step,
+  Nyx's swarm form); flagged in open questions. Healing is
   Mid at most: +1 Mend per jab capped at 2, and resolving others' Mend
   (less than Isaac). Resilience is Mid: Vines give Fortified.
 - **Answers:** **Diver.** Magic Sand's Slow, the 4th jab's Snare, the
@@ -360,7 +433,13 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Open questions:** Keep the Box of Living Metal as a no-damage setup
   relic, or cut Fagan to two relics? Vial of Stardust or Horn of the
   Druids? Should base Q stay empty? Should Instant Gratification resolve
-  enemy Wound at all? Is 6 s out and 18 s cooldown right?
+  enemy Wound at all? Is 6 s out and 18 s cooldown right? **Now That's a
+  Knife!** extends the crew's Wound, which is extra damage from a no-DMG
+  archetype: the MILES proposal dropped "Overclock speeds up Wound" for
+  exactly that reason. Keep it capped (+3 s per target per pull), or
+  replace it (say, each hit adds +1 Slow toward the rivets' Snare)? Does
+  Fagan need more mobility (a longer hop, or Superposition outside the
+  Time Crystal) to be a Very High Mobility Playmaker?
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114; "Fagan is a Playmaker whose relics are short-lived tools"
@@ -387,26 +466,37 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   - **LSHIFT, Sanctuary Totem:** cooldown 14 s. Throw a totem up to 400
     px. An ally who walks over it picks it up and carries it for up to 8 s:
     +3 Haste, and a pulse that heals the holder and allies within 120 px
-    for 6 every second. Press again to teleport to the totem, wherever it
-    is (up to 1400 px), and reclaim it: a 25 heal within 150 px. Reclaiming
-    resets the cooldown **only if an ally carried it for 1.5 s or more**.
+    for 6 every second. After 8 s it drops at the holder's feet and stays
+    for 6 s. Press again to teleport to the totem, wherever it is (up to
+    1400 px), and reclaim it: a 25 heal within 150 px. Reclaiming after an
+    ally carried it for 1.5 s or more sets the cooldown to **4 s**
+    (otherwise the full 14 s). (Review fix: with a full reset, throwing it
+    at an ally's feet and reclaiming 1.5 s later looped into a 25-heal
+    burst about every 1.6 s with near-permanent Haste; now the fastest
+    loop is about every 5.5 s, about 4.5 healing a second to each ally
+    near her.)
 - **Departs from concept:** (1) Catharsis returns 20% (capped), not all
   the damage. All of it would make her the strongest healer by far behind
   any Striker. (2) Hex's own Weakened is capped at 3 stacks, so she can't
   hold a pack at 75% less damage by herself. (3) Unmake spreads half
   stacks. At full stacks it is the Inversion and Outbreak cores in one
   button, which would make those cores pointless on her. (4) The totem
-  heals (the holder's pulse and the reclaim burst), and resets only after
-  a real carry. Without that rule, drop, reclaim, drop is an endless
-  teleport loop. The heals are also how she answers the Warden (below).
+  heals (the holder's pulse and the reclaim burst), and a reclaim after a
+  real carry cuts the cooldown to 4 s rather than resetting it (the
+  concept). A full reset is an endless drop, reclaim, drop loop even with
+  a minimum carry. The heals are also how she answers the Warden (below).
 - **Archetype check:** No DMG: none (Hex and the totem only touch).
   Vulnerable on enemies counts as a DMG trait in the infusion spec. It is
   a setup for others, as Kade's Expose is, but it is flagged. Healing is
   Very High but conditional: 10 to 30 a second from the crew's hits, plus
   6 a second from the totem and a 25 burst. That is around Isaac's level,
   never above his 5-enemy Ray. Mobility is High: the totem teleport. Up
-  to 1400 px is a lot, but it only goes where an ally took it. CC is Mid:
-  none of her own. Resilience is Mid: Weakened and Anchored.
+  to 1400 px is a lot, but it only goes where an ally took it. CC is Mid,
+  and not "none": Unmake turns a rallied target's Berserk into Stunned
+  and then spreads its debuffs (that Stun, and the crew's Slow, Snare
+  and Confused) to every enemy within 200 px, an area stun on a rallied
+  pack every 12 s. It depends on what is on the target, so it stays Mid;
+  watch it in the sim. Resilience is Mid: Weakened and Anchored.
 - **Answers:** **Warden.** Hand the totem to the Striker beside the
   Warden: its heal pulse frees a prisoner each second. Or teleport in and
   reclaim it for a burst. Her other answer: Weakened packs that the crew
@@ -433,7 +523,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Open questions:** Is 20% Catharsis right? Can an enemy pick up the
   totem? (No, proposed.) Should Unmake work on an ally (Corrupt would hurt
   them; no, proposed)? Is a 1400 px teleport too much for a Winger
-  (Playmakers are meant to be the fastest)?
+  (Playmakers are meant to be the fastest)? Is a 4 s cooldown after a
+  real carry the right middle ground between the concept's full reset and
+  no reset?
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
@@ -453,9 +545,12 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     him at +30% healing.
   - **RMB (hold), I'll Patch You Up:** charge 0.3 to 1.5 s, cooldown 8 s.
     He leaps to the ally nearest the cursor, 200 to 450 px, and heals them
-    for 25 to 60 on landing. They gain Wound for half of that: 1 stack (30
-    over 6 s) at 30 healed or more. At full charge they get a bonus 20 heal
-    that adds no Wound. On himself: no leap, the same heal and Wound.
+    for 25 to 60 on landing. They gain Wound for half of that, one stack
+    (30 over 6 s) per 60 healed, rounded: a 30 to 89 heal gives 1 stack,
+    a 90 to 149 (Wound-boosted) heal gives 2. At full charge they get a
+    bonus 20 heal that adds no Wound. On himself: no leap, the same heal
+    and Wound. (Review clarification: "1 stack at 30 healed or more" did
+    not say what a boosted heal gives.)
   - **Q, Let Me See That:** cooldown 9 s, on an ally within 300 px.
     Every Wound stack on them moves onto Stitches.
   - **LSHIFT, Bloody Blur:** cooldown 10 s. +1 Haste per Wound stack on
@@ -499,7 +594,15 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Open questions:** Should Let Me See That also take Poison (Venoxarid
   venom), not just Wound? Is self-Wound capped at 3 on Shrug Off right?
   Is putting Wound on allies acceptable at all (Comradery), given the
-  heal is always a net gain?
+  heal is always a net gain? **Is he enough healer for a crew?** His
+  direct healing on others is one ally, about 3 to 10 a second (up to
+  about 20 with 10 Wound on himself), plus the Wound he takes off them
+  (only worth something when they carry Wound); Isaac's Ray gives every
+  ally within 300 px 8 to 38 a second. Most of Stitches' healing is on himself, and a
+  weak only-Winger denies the crew's fun (Comradery). Raise the leap heal
+  or lower its cooldown before building? Bloody Blur at 5 Wound is +100%
+  speed for 3 s (about 1500 px), a Playmaker-sized burst of mobility,
+  paid for in health: acceptable?
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
@@ -512,7 +615,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   - **Passive, Original Sin:** range 350. An ally who damages a debuffed
     enemy gains +1 Mend (once a second per ally, at most 2 stacks from
     Original Sin, so 10 health a second). An enemy who is healed gains
-    Cursed (it blocks buffs), at most once every 2 s per enemy.
+    Cursed (it blocks buffs) for 3 s, refreshed rather than added, at
+    most once every 2 s per enemy. (Review fix: Cursed extends by
+    default, 8 s per application, so a pack healed every 2 s would have
+    built up Cursed without end.)
   - **LMB, Serpent's Whisper (auto-attack):** a wave toward the target.
     Range 260, a 50° cone, every 650 ms. It heals the lowest-health ally in
     the cone or within 200 px of her for 10, and enemies hit gain +1
@@ -521,15 +627,20 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     Radius 140 to 300. Allies gain +2 Mend, and Blessed for 2 s at full
     charge. Enemies gain Cursed (3 s) and Doomed (4 s).
   - **Q, The Lovers:** cooldown 14 s, on an ally within 500 px, an 8 s
-    bond. 50% of healing either of them receives echoes to the other.
+    bond. 50% of healing either of them receives echoes to the other. An
+    echoed heal does not echo again (proc depth 1; review fix: otherwise
+    each heal bounces back and forth, 50%, 25%, 12% and so on, and the
+    pair is healed twice over).
     The bonded ally's hits give the enemy +1 Weakened (once a second).
     Lilith's hits give the ally +1 Empowered (once a second, at most 3).
     **Reactivate:** every enemy on the line between them (60 px wide) has
     its buffs Corrupted, and the bond breaks.
   - **LSHIFT, Veil of Night:** cooldown 10 s. For 2 s she is untargetable,
     with +80% speed, and leaves a trail that lasts 2.5 s. Allies who enter
-    it gain Stealth for 2 s, and enemies gain +1 Slow. When she
-    reappears, allies within 200 px gain +1 Mend.
+    it gain Stealth for 2 s, and enemies gain +1 Slow, once each per Veil.
+    (Review fix: the trail is a chain of zones; entering each one would
+    have added Stealth time (it extends) and stacked Slow toward a full
+    stop.) When she reappears, allies within 200 px gain +1 Mend.
 - **Departs from concept:** (1) **No Wound on enemies.** The concept's
   passive and Forbidden Fruit Wound enemies, and Wound on an enemy is
   damage, which a Winger may not have. The passive's enemy side becomes
@@ -586,16 +697,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Entity for Security), the Overmind, Winger. 210 health, 260 speed. A
   network intelligence that pings enemies to bank Mend, then uploads
   itself into an ally anywhere on the map to deliver it, doubled.
-  - **Passive, Overclock:** Mend on allies within 300 px of MILES ticks
-    twice as fast (every 0.5 s, for half the time). It heals the same
-    total, sooner.
+  - **Passive, Overclock:** Mend on allies within 300 px of MILES (not on
+    MILES himself) ticks twice as fast (every 0.5 s, for half the time).
+    One application heals the same total, sooner. But adding a stack
+    refreshes Mend's time (`StackBehavior::Stacks`), so Mend that keeps
+    being reapplied heals **twice as much per second**: Overclock doubles
+    sustained Mend near him. (Review correction: "the same total, sooner"
+    held only for a single application. Not on himself: his pings keep 3
+    Mend on him, and doubled that was 30 a second of self-healing.)
   - **LMB, Black Hat (auto-attack):** a data ping at the target enemy.
     Range 340, every 650 ms, no damage (it counts as a hit). Each hit
     gives MILES +1 Mend (at most 3 stacks from pings). Every 4th ping on the
     same enemy Confuses it for 1 s.
   - **RMB (hold), Exploit:** charge 0.4 s per stack, up to 2.0 s, cooldown
     9 s. The ally nearest the cursor (within 450 px), or himself, gains +1
-    to +5 Haste and +1 to +5 Mend by charge.
+    to +5 Haste and +1 to +5 Mend by charge, and a direct heal of 5 per
+    stack on release. (Review fix: the Answers section proposed this
+    heal for the Warden but the kit text left it out. Drop it if Mend
+    ticks are made to free prisoners.)
   - **Q, Man-in-the-Middle:** cooldown 14 s, on an ally within 450 px.
     It doubles their Mend (at most 8 stacks) and their Haste, and MILES
     gains Resonance. Passive: with Resonance, his next Radiate moves all
