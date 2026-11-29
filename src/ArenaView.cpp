@@ -1134,9 +1134,12 @@ void ArenaView::drawOrders(ImDrawList* dl) {
       }
       bool bright = zone.id == hovered || prediction->attackMoveArmed();
       ImVec2 c = toScreen(zone.x, zone.y);
+      dl->AddEllipseFilled(c, ImVec2(reach, reach * 0.5f),
+                           themeColor(VfxTheme::Optic, bright ? 0.10f : 0.05f),
+                           0.0f, 64);
       dl->AddEllipse(c, ImVec2(reach, reach * 0.5f),
-                     themeColor(VfxTheme::Optic, bright ? 0.75f : 0.32f), 0.0f,
-                     64, bright ? 2.0f : 1.2f);
+                     themeColor(VfxTheme::Optic, bright ? 0.95f : 0.6f), 0.0f,
+                     64, bright ? 3.0f : 2.0f);
     }
   }
 

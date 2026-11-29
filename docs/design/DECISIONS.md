@@ -21,6 +21,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-28: Kade's shot and mirror reach 400 px; mirror rings you can see
+- **Decision** (a human's playtest): Kade's shot range and a mirror's
+  reach go from 240 to 400 px (his attack range 390), so ricochets matter:
+  one mirror nearly doubles his reach, a chain goes much further. Leaping
+  in to drop a mirror now takes as long as the distance needs (1500 px/s,
+  at least 150 ms) and the slam waits for him to land. The ring showing a
+  mirror's reach was too faint to notice; it is now a 2 px line with a
+  faint fill (3 px and brighter when the mirror is hovered or attack-move
+  is armed).
+- **Pillars:** **Creative Builds** decided it (mirror placement decides
+  his reach); **Clarity** the rings. Trade: a chain of three mirrors can
+  now reach about 1600 px; watch whether he can fight from too far away.
+- **Status:** Accepted (requested by a human); built, needs review
+- **Where:** `include/ArenaData.h` (`KADE_SHOT_RANGE`),
+  `src/CharacterKits.cpp` (`LEAP_IN_SPEED`), `src/ArenaView.cpp`
+
 ## 2026-11-28: Kade's mirrors chain his shots automatically
 - **Decision** (a human's idea): an enemy out of Kade's direct reach that
   a chain of his mirrors reaches counts as in range. Him to a mirror,
@@ -38,8 +54,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   - **Crunch:** serves. Mirrors are scarce (12 s charges), so a long
     chain is an investment that enemies can walk out of.
   - **Trades:** a set-up chain lets him shoot from very far and stay safe;
-    worth watching with three mirrors in a line (up to four hops, about
-    960 px).
+    worth watching with three mirrors in a line (up to four hops).
 - **Status:** Accepted (requested by a human); built, needs review
 - **Where:** `include/ArenaData.h` (`mirrorChain`), `src/CharacterKits.cpp`
   (`KadeKit::reachesBeyondRange`, the chain shot), `include/ClickOrders.h`

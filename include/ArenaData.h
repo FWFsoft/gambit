@@ -835,7 +835,7 @@ constexpr float ATTACK_MOVE_ACQUIRE = 110.0f;
 // Kade: how far from him a mirror can be set (attack-move's preview ring).
 constexpr float KADE_MIRROR_RANGE = 240.0f;
 // Kade: how far his auto-attack shot reaches, from him and on from a mirror.
-constexpr float KADE_SHOT_RANGE = 240.0f;
+constexpr float KADE_SHOT_RANGE = 400.0f;
 // El Presidente: how far Látigo's whip runs at most (attack-move's ring).
 constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
 }  // namespace Tuning

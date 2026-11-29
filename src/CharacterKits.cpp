@@ -1087,8 +1087,8 @@ class KadeKit : public Kit {
   static constexpr float MIRROR_STUN_MS = 500.0f;  // off a mirror he dropped
   static constexpr float BOUNCE_STUN_MS = 300.0f;  // off a mirror he aimed at
   // How far a shot carries on from a mirror; an enemy this near one of his
-  // mirrors gets no new mirror. As long as his own reach, so mirror then
-  // enemy is about twice it.
+  // mirrors gets no new mirror. As long as his own reach (400 px), so
+  // mirror then enemy is about twice it.
   static constexpr float MIRROR_REACH = Arena::Tuning::KADE_SHOT_RANGE;
   // Through a chain of mirrors (client stops at MIRROR_REACH; the server
   // allows this much more for a target that stepped).
@@ -1097,6 +1097,7 @@ class KadeKit : public Kit {
   static constexpr float SHOT_WIDTH = 10.0f;
   static constexpr float SHOT_FX_MS = 380.0f;
   static constexpr float LEAP_DROP_PUSH = 50.0f;  // the mirror's slam
+  static constexpr float LEAP_IN_SPEED = 1500.0f; // px/s leaping in to drop it
 
   struct Mirror {
     uint32_t id;
@@ -1404,16 +1405,20 @@ class KadeKit : public Kit {
       return;
     }
 
-    // Leap in and slam a mirror at its feet, then plant, blast it, hop.
+    // Leap in and slam a mirror at its feet, then plant, blast it, hop. A
+    // long leap takes longer (LEAP_IN_SPEED); the slam waits for it.
     float dx = target->x - self.x, dy = target->y - self.y;
     float d = std::sqrt(dx * dx + dy * dy);
+    float leapMs = 0.0f;
     if (d > SLAP_REACH + 1.0f) {
+      leapMs = std::max(SLAP_DASH_MS, (d - SLAP_REACH) / LEAP_IN_SPEED * 1000.0f);
       sys.fxDashTrail(self.x, self.y, self.x + dx / d * (d - SLAP_REACH),
                       self.y + dy / d * (d - SLAP_REACH), VfxTheme::Optic);
-      sys.dashPlayer(self, dx / d, dy / d, d - SLAP_REACH, SLAP_DASH_MS, true);
+      sys.dashPlayer(self, dx / d, dy / d, d - SLAP_REACH, leapMs, true);
     }
-    self.kitTimer[5] = DEPLOY_DELAY_MS + PLANT_MS;
-    sys.schedule(DEPLOY_DELAY_MS, [s, selfId, targetId]() {
+    const float slamMs = std::max(DEPLOY_DELAY_MS, leapMs + 30.0f);
+    self.kitTimer[5] = slamMs + PLANT_MS;
+    sys.schedule(slamMs, [s, selfId, targetId]() {
       Player* me = s->findPlayer(selfId);
       Enemy* foe = s->findEnemy(targetId);
       if (!me || me->isDead() || !foe) return;
@@ -1427,7 +1432,7 @@ class KadeKit : public Kit {
       s->fxRing(foe->x, foe->y, 46.0f, VfxTheme::Optic);
       s->knockbackEnemy(*foe, me->x, me->y, LEAP_DROP_PUSH);
     });
-    sys.schedule(DEPLOY_DELAY_MS + PLANT_MS, [s, selfId, targetId]() {
+    sys.schedule(slamMs + PLANT_MS, [s, selfId, targetId]() {
       Player* me = s->findPlayer(selfId);
       if (!me || me->isDead()) return;
       std::vector<Mirror> live = mirrors(*s, *me);
