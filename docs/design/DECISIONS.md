@@ -50,6 +50,44 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `CharacterKits.cpp` (Suds, Volgore), `AbilitySystem::tauntEnemy`,
   `EnemyFlags2::Taunted`, `ArenaView.cpp`, `ArenaHud.cpp`, `tests/test_threat.cpp`
 
+## 2026-11-29: Raids bring enemy questions (F6, issue #119)
+- **Decision:** The match director now mixes the built enemy questions
+  into the swarm (`Arena::QUESTIONS`): the Behemoth (the Defender's), the
+  Channeler (the Playmaker's) and the Juggernaut (the Striker's). Every
+  ship raid (every 45 s in a round) brings one, and a second with chance
+  0 / 35% / 70% by round; a stray pack (repair noise, dawn ambush, the
+  boss fight's top-ups) brings one with chance 20 / 30 / 40%. At most 3
+  are alive at once, never the same question twice in a row nor twice in
+  one pack. The Behemoth comes with raids only (it marches on the hull)
+  and **not before round 2**. The Channeler stands 110 px behind its pack
+  (away from the ship). Each arrival gets a banner that names it and says
+  how to answer it ("A CHANNELER: interrupt its rally: stun, shove,
+  grab"), coloured like the question. Questions keep their own tuning (no
+  round health scaling): the round scales how many come. The Diver (F1)
+  and the Warden (F2, the Winger's question) join the table when built.
+- **Pillars:** Strategic Crunch serves strongly: in ArenaSim (10 seeds,
+  Suds, Gravon, Isaac, Zephyr) dead time fell from 388 s to 188 s a match
+  (70% to 38% of fighting time) and the crew went from 10/10 victories,
+  losing almost no health, to 7/10. Comradery serves: each archetype gets
+  its moment 2.6 to 3.8 times a match. Clarity serves (each question is
+  announced with its answer). Creative Builds neutral.
+- **Why:** Without questions the match was nearly empty (Suds lost 118
+  health a match). The round gate on the Behemoth came from the sim: in
+  round 1 the hull is a 525-health wreck, its hull smashes do 105, and the
+  crew is out exploring, so one round-1 Behemoth ended a match alone. All
+  three remaining defeats are the ship falling (one to Behemoths, others
+  to raids whose Channeler finished its rally). That is the pressure the
+  questions are meant to add, but 7/10 for a full bot crew is on the hard
+  side: the levers are `QUESTION_SECOND_CHANCE` and `QUESTION_MAX_LIVE`.
+  **Departures:** the questions are Venoxarid kinds, so they also join the
+  thug packs of other genera until those get their own; the Winger has no
+  question until the Warden (F2) is built, so the issue's "every
+  archetype" is not met yet. Stray packs are rare with this bot crew, so
+  nearly all questions came with raids.
+- **Status:** Built, needs review
+- **Where:** `ArenaData.h` (`QUESTIONS`, tuning), `MatchDirector::addQuestions`,
+  `ArenaClient.cpp` (banners), `ArenaSim` (the "Enemy questions" report,
+  `--no-questions`)
 ## 2026-11-28: Show who holds aggro (E2, issue #118)
 - **Decision:** Each enemy's state now carries the hero it is fighting and
   the top four entries of its threat table (rounded). Three signals:

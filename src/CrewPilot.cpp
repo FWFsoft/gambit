@@ -13,73 +13,174 @@ float dist(float x0, float y0, float x1, float y1) {
 // How close a character wants to be to what it is hitting.
 float preferredRange(uint32_t characterId) {
   switch (characterId) {
-  case Arena::CharacterId::Gravon:
-    return 85.0f;
-  case Arena::CharacterId::Wade:
-    return 60.0f;
-  case Arena::CharacterId::Nolan:
-    return 70.0f;
-  case Arena::CharacterId::Presidente:
-    return 70.0f;
-  case Arena::CharacterId::Volgore:
-    return 75.0f;
-  case Arena::CharacterId::Isaac:
-    return 170.0f;
-  case Arena::CharacterId::Suds:
-    return 260.0f;
-  case Arena::CharacterId::Nyx:
-    return 240.0f;
-  case Arena::CharacterId::Zephyr:
-    return 250.0f;
-  case Arena::CharacterId::Mina:
-    return 330.0f;
-  default:
-    return 150.0f;
+    case Arena::CharacterId::Gravon:
+      return 85.0f;
+    case Arena::CharacterId::Wade:
+      return 60.0f;
+    case Arena::CharacterId::Nolan:
+      return 70.0f;
+    case Arena::CharacterId::Presidente:
+      return 70.0f;
+    case Arena::CharacterId::Volgore:
+      return 75.0f;
+    case Arena::CharacterId::Isaac:
+      return 170.0f;
+    case Arena::CharacterId::Suds:
+      return 260.0f;
+    case Arena::CharacterId::Nyx:
+      return 240.0f;
+    case Arena::CharacterId::Zephyr:
+      return 250.0f;
+    case Arena::CharacterId::Mina:
+      return 330.0f;
+    default:
+      return 150.0f;
   }
 }
 
-// Isaac's Lifeline needs an anchor: a rock in reach on the way to the
-// fight, else a hurt ally in reach.
-void lifelineAim(const Player &me, const Enemy &target,
-                 ClientInputPacket &input, const CollisionSystem *collision,
-                 const std::unordered_map<uint32_t, Player> &players) {
-  const float reach = Arena::Tuning::LIFELINE_RANGE - 10.0f;
-  float best = 1e9f;
-  if (collision)
-    for (const CollisionShape &shape : collision->getShapes()) {
-      if (!CollisionSystem::isTerrain(shape))
-        continue;
-      float fx, fy;
-      CollisionSystem::closestPoint(shape.aabb, me.x, me.y, fx, fy);
-      if (dist(me.x, me.y, fx, fy) > reach)
-        continue;
-      float score = dist(fx, fy, target.x, target.y);
-      if (score < best) {
-        best = score;
-        input.aimX = fx;
-        input.aimY = fy;
+bool hostile(const Enemy& enemy) {
+  return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
+}
+
+bool ready(const Player& player, int slot) {
+  return player.actionLockMs <= 0.0f && player.cooldownMs[slot] <= 0.0f &&
+         !(player.buttons & (1u << slot));
+}
+
+float missingHealth(const Player& player) {
+  return std::max(0.0f, player.maxHealth - player.health);
+}
+
+float danger(const Player& ally,
+             const std::unordered_map<uint32_t, Enemy>& enemies) {
+  float pressure = 0.0f;
+  for (const auto& [id, enemy] : enemies) {
+    if (!hostile(enemy) || enemy.targetPlayerId != ally.id) continue;
+    const float reach = enemy.attackRange + enemy.radius + 100.0f;
+    if (dist(ally.x, ally.y, enemy.x, enemy.y) <= reach)
+      pressure += enemy.damage;
+  }
+  return pressure;
+}
+
+bool aimEscape(const Player& me, const Enemy& threat,
+               const CollisionSystem* collision, ClientInputPacket& input) {
+  if (!collision) return false;
+  float best = dist(me.x, me.y, threat.x, threat.y) + 90.0f;
+  bool found = false;
+  for (const CollisionShape& shape : collision->getShapes()) {
+    if (!CollisionSystem::isTerrain(shape)) continue;
+    float x, y;
+    CollisionSystem::closestPoint(shape.aabb, me.x, me.y, x, y);
+    if (dist(me.x, me.y, x, y) > Arena::Tuning::LIFELINE_RANGE - 10.0f)
+      continue;
+    const float separation = dist(x, y, threat.x, threat.y);
+    if (separation <= best) continue;
+    best = separation;
+    input.aimX = x;
+    input.aimY = y;
+    found = true;
+  }
+  return found;
+}
+
+// Isaac shares one cursor among all four moves. Send one aimed action per
+// packet so a blessing or rescue does not redirect a ray into an ally.
+void isaacInput(const Player& me, const Player* patient, const Enemy* target,
+                const std::unordered_map<uint32_t, Enemy>& enemies,
+                const CollisionSystem* collision, bool useTactics,
+                ClientInputPacket& input) {
+  input.buttons = 0;
+  input.attackTargetId = me.swingReleaseMs > 0.0f ? me.swingTarget : 0;
+  const float distance =
+      patient ? dist(me.x, me.y, patient->x, patient->y) : 0.0f;
+  if (me.chargeSlot == 1) {
+    const float hold = me.kitCounter[1] == 2 && me.health < me.maxHealth * 0.4f
+                           ? 400.0f
+                           : 2200.0f;
+    if (me.kitCounter[1] != 0 && me.chargeMs < hold) {
+      input.buttons = InputButtons::Secondary;
+    }
+    return;
+  }
+
+  const bool emergency =
+      patient && patient->health < patient->maxHealth * 0.55f;
+  if (emergency && ready(me, 3) && distance <= 430.0f) {
+    input.aimX = patient->x;
+    input.aimY = patient->y;
+    input.buttons = InputButtons::Mobility;
+    return;
+  }
+  if (patient && ready(me, 2) &&
+      (me.kitCounter[0] != static_cast<int>(patient->id) ||
+       missingHealth(*patient) >= 12.0f)) {
+    input.aimX = patient->x;
+    input.aimY = patient->y;
+    input.buttons = InputButtons::Special;
+    return;
+  }
+  if (ready(me, 1)) {
+    if (target && me.health < me.maxHealth * 0.4f &&
+        aimEscape(me, *target, collision, input)) {
+      input.buttons = InputButtons::Secondary;
+      return;
+    }
+    const bool noRay =
+        !target ||
+        dist(me.x, me.y, target->x, target->y) - target->radius > 235.0f;
+    if (patient && patient->id != me.id && distance >= 60.0f &&
+        (distance > 235.0f || noRay) &&
+        distance <= Arena::Tuning::LIFELINE_RANGE &&
+        missingHealth(*patient) >= 20.0f) {
+      input.aimX = patient->x;
+      input.aimY = patient->y;
+      input.buttons = InputButtons::Secondary;
+      return;
+    }
+  }
+
+  // Pick the ray that lights the most enemies. Its healing radiates from
+  // Isaac, so positioning and aiming are independent.
+  constexpr float rayRange = 235.0f;
+  if (me.swingReleaseMs > 0.0f || me.cooldownMs[0] > 0.0f) return;
+  if (!useTactics) {
+    input.attackTargetId = target ? target->id : 0;
+    return;
+  }
+  int bestHits = 0;
+  for (const auto& [id, enemy] : enemies) {
+    if (!hostile(enemy)) continue;
+    const float dx = enemy.x - me.x, dy = enemy.y - me.y;
+    const float length = std::hypot(dx, dy);
+    if (length < 1.0f ||
+        length > Arena::attackRange(me.characterId) + enemy.radius)
+      continue;
+    int hits = 0;
+    for (const auto& [otherId, other] : enemies) {
+      if (!hostile(other)) continue;
+      const float ox = other.x - me.x, oy = other.y - me.y;
+      const float gap = std::hypot(ox, oy);
+      if (gap <= rayRange && (dx * ox + dy * oy) >= 0.82f * length * gap) {
+        ++hits;
       }
     }
-  if (best < 1e9f)
-    return;
-  for (const auto &[id, ally] : players) {
-    if (id == me.id || ally.characterId == 0 || !ally.isAlive())
-      continue;
-    if (dist(me.x, me.y, ally.x, ally.y) > reach)
-      continue;
-    input.aimX = ally.x;
-    input.aimY = ally.y;
-    return;
+    if (hits > bestHits) {
+      bestHits = hits;
+      input.aimX = enemy.x;
+      input.aimY = enemy.y;
+      input.attackTargetId = id;
+    }
   }
 }
 
-} // namespace
+}  // namespace
 
 ClientInputPacket CrewPilot::drive(
-    const Player &me, const std::unordered_map<uint32_t, Player> &players,
-    const std::unordered_map<uint32_t, Enemy> &enemies,
-    const MatchStatePacket &match, const CollisionSystem *collision,
-    std::mt19937 &rng, float dtMs, uint64_t tick, bool idle) {
+    const Player& me, const std::unordered_map<uint32_t, Player>& players,
+    const std::unordered_map<uint32_t, Enemy>& enemies,
+    const MatchStatePacket& match, const CollisionSystem* collision,
+    std::mt19937& rng, float dtMs, uint64_t tick, bool idle) {
   ClientInputPacket input;
   input.inputSequence = inputSequence++;
   input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
@@ -94,84 +195,151 @@ ClientInputPacket CrewPilot::drive(
     float shipX = match.shipX, shipY = match.shipY;
     float shipDist = dist(me.x, me.y, shipX, shipY);
 
-    // Nearest living enemy, but a Juggernaut or Behemoth in reach is
-    // the crew's focus: it is the question on the field.
-    const Enemy *target = nullptr;
-    float targetDist = 1e9f;
-    const Enemy *juggernaut = nullptr;
-    float juggernautDist = 900.0f;
-    const Enemy *behemoth = nullptr;
-    for (const auto &[id, enemy] : enemies) {
-      if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type))
-        continue;
-      float d = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
-      if (d < targetDist) {
-        targetDist = d;
-        target = &enemy;
+    const auto* myKit = Arena::kitInfo(me.characterId);
+    if (!myKit) return input;
+    const auto& kit = *myKit;
+    const auto role = kit.archetype;
+    const bool winger = role == Arena::Archetype::Winger;
+    const bool defender = role == Arena::Archetype::Defender;
+    const bool playmaker = role == Arena::Archetype::Playmaker;
+    const bool striker = role == Arena::Archetype::Striker;
+    const auto defendingShip = [&](const Enemy& enemy) {
+      const bool hullInDanger = match.shipHealth < match.shipMaxHealth * 0.35f;
+      return enemy.targetShip && (defender || playmaker || hullInDanger) &&
+             dist(shipX, shipY, enemy.x, enemy.y) < 420.0f;
+    };
+
+    const Enemy* nearest = nullptr;
+    const Enemy* behemoth = nullptr;
+    float nearestDist = 1e9f;
+    for (const auto& [id, enemy] : enemies) {
+      if (!hostile(enemy)) continue;
+      const float gap = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
+      if (gap < nearestDist) {
+        nearest = &enemy;
+        nearestDist = gap;
       }
-      if ((enemy.type == Arena::EnemyKind::VenoxaridJuggernaut ||
-           enemy.type == Arena::EnemyKind::VenoxaridBehemoth) &&
-          d < juggernautDist) {
-        juggernautDist = d;
-        juggernaut = &enemy;
-      }
-      if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth) {
+      if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth &&
+          (!behemoth ||
+           gap < dist(me.x, me.y, behemoth->x, behemoth->y) - behemoth->radius))
         behemoth = &enemy;
-      }
-    }
-    if (juggernaut) {
-      target = juggernaut;
-      targetDist = juggernautDist;
-    }
-    // The Playmaker goes for a Channeler getting ready to rally or
-    // casting it (issue #110); the rest fight the pack in front of it.
-    const Arena::KitInfo *playKit = Arena::kitInfo(me.characterId);
-    if (playKit && playKit->archetype == Arena::Archetype::Playmaker) {
-      for (const auto &[id, enemy] : enemies) {
-        if (enemy.state == EnemyState::Dead ||
-            enemy.type != Arena::EnemyKind::VenoxaridChanneler ||
-            !(enemy.channeling || enemy.plantMs >= 0.0f)) {
-          continue;
-        }
-        float d = dist(me.x, me.y, enemy.x, enemy.y) - enemy.radius;
-        if (d < 900.0f) {
-          target = &enemy;
-          targetDist = d;
-        }
-      }
     }
 
-    if (match.bossId != 0) {
-      auto boss = enemies.find(match.bossId);
-      if (boss != enemies.end() && boss->second.state != EnemyState::Dead) {
-        target = &boss->second;
-        targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
-      }
-    }
-
-    // Somebody has to answer when raiders reach the ship: the bot with
-    // the lowest id that is still standing peels off to defend it.
-    const Enemy *raider = nullptr;
-    for (const auto &[id, enemy] : enemies) {
-      if (enemy.state == EnemyState::Dead || !enemy.targetShip)
+    const Player* leader = nullptr;
+    const Player* strikerAlly = nullptr;
+    const Player* downed = nullptr;
+    float downedDist = 500.0f;
+    for (const auto& [id, ally] : players) {
+      if (id == me.id || ally.characterId == 0) continue;
+      const float distance = dist(me.x, me.y, ally.x, ally.y);
+      if (ally.isDead()) {
+        if (distance < downedDist) {
+          downed = &ally;
+          downedDist = distance;
+        }
         continue;
-      if (dist(enemy.x, enemy.y, shipX, shipY) < 260.0f)
-        raider = &enemy;
+      }
+      const auto* allyKit = Arena::kitInfo(ally.characterId);
+      if (allyKit && allyKit->archetype == Arena::Archetype::Striker &&
+          (!strikerAlly ||
+           distance < dist(me.x, me.y, strikerAlly->x, strikerAlly->y))) {
+        strikerAlly = &ally;
+      }
+      if (isCpuPlayer(me.id) && !isCpuPlayer(id) &&
+          (!leader || distance < dist(me.x, me.y, leader->x, leader->y))) {
+        leader = &ally;
+      }
     }
-    if (raider) {
-      uint32_t defender = 0;
-      for (const auto &[id, other] : players) {
-        if (other.characterId != 0 && other.isAlive() &&
-            (!isCpuPlayer(me.id) || isCpuPlayer(id)) &&
-            (defender == 0 || id < defender)) {
-          defender = id;
+
+    // Cheap steering runs every tick, while skill controls how quickly pilots
+    // notice a change and whether they spot the right target or intervention.
+    decisionMs -= dtMs;
+    if (decisionMs <= 0.0f && !idle) {
+      decisionMs = 100.0f + (100 - skill) * 7.0f;
+      useTactics = skill == 100 || std::uniform_int_distribution<int>(
+                                       0, 99)(rng) < 35 + skill * 65 / 100;
+      focusId = aidId = groupId = 0;
+      if (useTactics) {
+        float urgency = 0.0f;
+        for (const auto& [id, ally] : players) {
+          if (ally.characterId == 0 || ally.isDead()) continue;
+          const float score =
+              missingHealth(ally) + danger(ally, enemies) * 2.0f;
+          if (score > urgency) {
+            urgency = score;
+            aidId = id;
+          }
+        }
+
+        float best = -1e9f;
+        float bestGroup = -1e9f;
+        for (const auto& [id, enemy] : enemies) {
+          if (!hostile(enemy)) continue;
+          const float distance = dist(me.x, me.y, enemy.x, enemy.y);
+          const bool boss = id == match.bossId;
+          const bool raid = defendingShip(enemy);
+          if (distance > (raid ? 3000.0f : 800.0f) && !boss) continue;
+          float score = -distance;
+          if (boss) score += 1600.0f;
+          if (striker && enemy.type == Arena::EnemyKind::VenoxaridJuggernaut) {
+            score += 1200.0f;
+          }
+          if (playmaker && enemy.type == Arena::EnemyKind::VenoxaridChanneler &&
+              (enemy.channeling || enemy.plantMs >= 0.0f))
+            score += 1250.0f;
+          if (raid) score += 2400.0f;
+
+          const auto victim = players.find(enemy.targetPlayerId);
+          if ((playmaker || defender) && victim != players.end() &&
+              victim->first != me.id && victim->second.isAlive()) {
+            const auto& ally = victim->second;
+            score += 120.0f + 420.0f * missingHealth(ally) / ally.maxHealth;
+            if (enemy.state == EnemyState::Attack) score += 130.0f;
+          }
+          if (striker || (playmaker && strikerAlly)) {
+            int neighbors = 0;
+            for (const auto& [otherId, other] : enemies) {
+              if (otherId != id && hostile(other) &&
+                  dist(enemy.x, enemy.y, other.x, other.y) < 155.0f)
+                ++neighbors;
+            }
+            if (striker) score += std::min(neighbors, 7) * 78.0f;
+            if (strikerAlly && distance < 460.0f && neighbors > 0) {
+              const float groupScore =
+                  100.0f * neighbors -
+                  dist(strikerAlly->x, strikerAlly->y, enemy.x, enemy.y);
+              if (groupScore > bestGroup) {
+                bestGroup = groupScore;
+                groupId = id;
+              }
+            }
+          }
+          if (score > best) {
+            best = score;
+            focusId = id;
+          }
         }
       }
-      if (defender == me.id) {
-        target = raider;
-        targetDist = dist(me.x, me.y, raider->x, raider->y) - raider->radius;
-      }
     }
+
+    const auto focus = enemies.find(focusId);
+    const Enemy* target = focus != enemies.end() && hostile(focus->second)
+                              ? &focus->second
+                              : nearest;
+    const auto aid = players.find(aidId);
+    const Player* patient = aid != players.end() && aid->second.isAlive() &&
+                                    aid->second.characterId != 0
+                                ? &aid->second
+                                : nullptr;
+    float targetDist =
+        target ? dist(me.x, me.y, target->x, target->y) - target->radius : 1e9f;
+    const bool shipEmergency = target && useTactics && defendingShip(*target);
+    const bool urgentTarget =
+        target && (target->id == match.bossId || shipEmergency ||
+                   (useTactics && target->id == focusId &&
+                    (target->targetShip || target->channeling ||
+                     (striker &&
+                      target->type == Arena::EnemyKind::VenoxaridJuggernaut))));
 
     const bool autoAttack = Arena::hasAutoAttack(me.characterId);
     float range = autoAttack ? Arena::attackRange(me.characterId, me.resource)
@@ -182,9 +350,8 @@ ClientInputPacket CrewPilot::drive(
 
     // The Defender stands in a Behemoth's path to the ship (issue #109),
     // unless it is winded and there is nothing to hold.
-    const Arena::KitInfo *myKit = Arena::kitInfo(me.characterId);
-    bool blocking = behemoth && !idle && myKit &&
-                    myKit->archetype == Arena::Archetype::Defender &&
+    bool blocking = behemoth && !idle && defender && useTactics &&
+                    me.health >= me.maxHealth * 0.3f &&
                     behemoth->bracedMs <= 0.0f &&
                     dist(me.x, me.y, behemoth->x, behemoth->y) < 1400.0f;
     float blockX = 0.0f, blockY = 0.0f;
@@ -199,15 +366,6 @@ ClientInputPacket CrewPilot::drive(
           dist(me.x, me.y, behemoth->x, behemoth->y) - behemoth->radius;
     }
 
-    // A downed ally nearby is worth a detour.
-    const Player *downed = nullptr;
-    for (const auto &[id, other] : players) {
-      if (id != me.id && other.characterId != 0 && other.isDead() &&
-          dist(me.x, me.y, other.x, other.y) < 500.0f) {
-        downed = &other;
-      }
-    }
-
     bool mustReturn = phase == Arena::MatchPhase::Round &&
                       (match.timeRemaining < 12.0f + shipDist / 200.0f ||
                        shipDist > match.zoneRadius - 110.0f ||
@@ -220,10 +378,12 @@ ClientInputPacket CrewPilot::drive(
     // Hurt: fall back to the ship to patch up.
     bool retreating = phase == Arena::MatchPhase::Round &&
                       me.health < me.maxHealth * 0.35f && shipDist > 200.0f;
-    if (retreating)
-      mustReturn = true;
+    if (retreating) mustReturn = true;
 
-    if (mustReturn) {
+    const bool reviving = downed &&
+                          downedDist <= Arena::Tuning::REVIVE_RADIUS &&
+                          !blocking && me.health > me.maxHealth * 0.25f;
+    if (mustReturn && !reviving && (!shipEmergency || retreating)) {
       goalX = shipX;
       goalY = shipY + 60.0f;
       hasGoal = shipDist > 120.0f;
@@ -234,9 +394,19 @@ ClientInputPacket CrewPilot::drive(
     } else if (downed) {
       goalX = downed->x;
       goalY = downed->y;
-      hasGoal = dist(me.x, me.y, goalX, goalY) > 30.0f;
-    } else if (target && (targetDist < 700.0f || target == raider ||
-                          target->id == match.bossId)) {
+      hasGoal = !reviving && downedDist > 30.0f;
+    } else if (winger && patient && patient->id != me.id &&
+               dist(me.x, me.y, patient->x, patient->y) > 260.0f &&
+               missingHealth(*patient) > 22.0f) {
+      goalX = patient->x;
+      goalY = patient->y;
+      hasGoal = true;
+    } else if (leader && !urgentTarget &&
+               dist(me.x, me.y, leader->x, leader->y) > 520.0f) {
+      goalX = leader->x;
+      goalY = leader->y;
+      hasGoal = true;
+    } else if (target && (targetDist < 700.0f || urgentTarget)) {
       engaging = true;
       if (targetDist > range) {
         goalX = target->x;
@@ -248,8 +418,20 @@ ClientInputPacket CrewPilot::drive(
         goalY = me.y - (target->y - me.y);
         hasGoal = true;
       }
+    } else if (leader || (winger && strikerAlly)) {
+      const Player& ally = leader ? *leader : *strikerAlly;
+      goalX = ally.x;
+      goalY = ally.y;
+      hasGoal = dist(me.x, me.y, goalX, goalY) > (winger ? 170.0f : 230.0f);
+    } else if (nearest && nearest->campGuard &&
+               dist(shipX, shipY, nearest->x, nearest->y) <
+                   (defender || playmaker ? std::min(1400.0f, match.zoneRadius)
+                                          : match.zoneRadius)) {
+      goalX = nearest->x;
+      goalY = nearest->y;
+      hasGoal = true;
     } else {
-      // Wander the zone looking for a fight.
+      // Unaccompanied simulation pilots look for a fight.
       wanderTimerMs -= dtMs;
       if (wanderTimerMs <= 0.0f) {
         wanderTimerMs = 4000.0f;
@@ -269,22 +451,21 @@ ClientInputPacket CrewPilot::drive(
     if (walkBlocker) {
       blocked = [this](float x, float y) { return (*walkBlocker)(x, y); };
     }
-    const auto *path = walkBlocker ? &blocked : nullptr;
+    const auto* path = walkBlocker ? &blocked : nullptr;
 
     if (autoAttack && engaging) {
       // Attack order on the target: the steering replaces the walk.
       std::vector<Orders::Foe> foes;
-      for (const auto &[id, enemy] : enemies) {
-        if (enemy.state == EnemyState::Dead)
-          continue;
+      for (const auto& [id, enemy] : enemies) {
+        if (enemy.state == EnemyState::Dead) continue;
         foes.push_back({id, enemy.x, enemy.y, enemy.radius});
       }
       // Stay on the enemy being fought while it lives and is in reach, as
       // a player would: switching mid-swing cancels the swing.
-      const Orders::Foe *current = order.kind == Orders::Kind::Attack
+      const Orders::Foe* current = order.kind == Orders::Kind::Attack
                                        ? Orders::findFoe(foes, order.targetId)
                                        : nullptr;
-      bool keep = current && target != raider &&
+      bool keep = current && !urgentTarget && !striker &&
                   Orders::distance(me.x, me.y, current->x, current->y) -
                           current->radius <=
                       range + Arena::Tuning::ATTACK_RANGE_SLACK;
@@ -293,8 +474,7 @@ ClientInputPacket CrewPilot::drive(
         order = Orders::attack(target->id);
       }
       Orders::Steer steer = Orders::step(order, me.x, me.y, range, foes, path);
-      if (me.swingReleaseMs > 0.0f)
-        Orders::holdForSwing(order, steer);
+      if (me.swingReleaseMs > 0.0f) Orders::holdForSwing(order, steer);
       input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
       input.moveX = MovementInput::toPacketAxis(steer.dirX);
       input.moveY = MovementInput::toPacketAxis(steer.dirY);
@@ -313,45 +493,59 @@ ClientInputPacket CrewPilot::drive(
       order = Orders::Order{};
     }
 
-    if (target) {
+    if (me.characterId == Arena::CharacterId::Isaac) {
+      isaacInput(me, patient, target, enemies, collision, useTactics, input);
+      if (reviving && me.chargeSlot < 0 &&
+          (input.buttons &
+           (InputButtons::Secondary | InputButtons::Mobility))) {
+        input.buttons = 0;
+      }
+    } else if (target) {
       input.aimX = target->x;
       input.aimY = target->y;
       bool inRange = targetDist <= range + 60.0f;
       bool close = targetDist <= range + 160.0f;
 
-      if (inRange && !autoAttack)
-        input.buttons |= InputButtons::Primary;
+      if (inRange && !autoAttack) input.buttons |= InputButtons::Primary;
 
       // Hold the charged ability for a beat, then release.
-      const Arena::KitInfo *kit = Arena::kitInfo(me.characterId);
       bool secondaryReady = me.cooldownMs[1] <= 0.0f;
       bool holding = me.chargeSlot == 1;
-      if (kit && (holding || (secondaryReady && close))) {
-        float holdFor = kit->abilities[1].mode == Arena::AbilityMode::Channel
+      if (holding || (secondaryReady && close)) {
+        float holdFor = kit.abilities[1].mode == Arena::AbilityMode::Channel
                             ? 1500.0f
-                            : kit->abilities[1].maxChargeMs * 0.7f;
-        if (me.characterId == Arena::CharacterId::Isaac) {
-          lifelineAim(me, *target, input, collision, players);
+                            : kit.abilities[1].maxChargeMs * 0.7f;
+        if (me.characterId == Arena::CharacterId::Zephyr &&
+            target->channeling) {
+          holdFor = 130.0f;
+        }
+        const auto group = enemies.find(groupId);
+        if (me.characterId == Arena::CharacterId::Zephyr && !urgentTarget &&
+            group != enemies.end() && hostile(group->second)) {
+          input.aimX = group->second.x;
+          input.aimY = group->second.y;
         }
         if (chargeHeldMs < holdFor) {
           input.buttons |= InputButtons::Secondary;
           input.buttons &= ~InputButtons::Primary;
           chargeHeldMs += dtMs;
-        } else if (kit->abilities[1].mode == Arena::AbilityMode::Tap) {
+        } else if (kit.abilities[1].mode == Arena::AbilityMode::Tap) {
           if (!(me.buttons & InputButtons::Secondary)) {
             input.buttons |= InputButtons::Secondary;
           }
         } else {
-          chargeHeldMs = 0.0f; // release this tick
+          chargeHeldMs = 0.0f;  // release this tick
         }
       } else {
         chargeHeldMs = 0.0f;
       }
 
-      if (close && me.cooldownMs[2] <= 0.0f && tick % 7 == 0) {
+      if (close && ready(me, 2) && tick % 7 == 0 &&
+          (me.characterId != Arena::CharacterId::Zephyr ||
+           me.kitTimer[0] > 0.0f)) {
         input.buttons |= InputButtons::Special;
       }
-      if (me.cooldownMs[3] <= 0.0f && tick % 11 == 0 &&
+      if (!reviving && ready(me, 3) && tick % 11 == 0 &&
           (close || me.health < me.maxHealth * 0.4f)) {
         input.buttons |= InputButtons::Mobility;
       }
@@ -360,11 +554,38 @@ ClientInputPacket CrewPilot::drive(
         input.buttons |= InputButtons::Core;
       }
     }
+
+    const auto group = enemies.find(groupId);
+    if (me.characterId == Arena::CharacterId::Presidente &&
+        me.resource >= 200 && group != enemies.end() &&
+        hostile(group->second) && group->first != me.kitTarget &&
+        dist(me.x, me.y, group->second.x, group->second.y) <= range &&
+        !(me.buttons & InputButtons::Primary)) {
+      input.aimX = group->second.x;
+      input.aimY = group->second.y;
+      input.buttons = InputButtons::Primary;
+      input.attackTargetId = 0;
+    }
+
+    if (me.characterId == Arena::CharacterId::Zephyr && patient &&
+        ready(me, 2) && me.kitTimer[0] <= 0.0f &&
+        (missingHealth(*patient) >= 25.0f ||
+         danger(*patient, enemies) >= 30.0f) &&
+        !(input.buttons & InputButtons::Secondary) && me.chargeSlot != 1) {
+      input.aimX = patient->x;
+      input.aimY = patient->y;
+      input.buttons = InputButtons::Special;
+    }
+  } else {
+    focusId = aidId = groupId = 0;
+    decisionMs = 0.0f;
+    order = Orders::Order{};
+    chargeHeldMs = 0.0f;
   }
 
   if (idle) {
     input.buttons = 0;
-    input.attackTargetId = 0; // auto-attackers too
+    input.attackTargetId = 0;  // auto-attackers too
   }
   return input;
 }

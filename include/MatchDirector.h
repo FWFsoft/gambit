@@ -45,6 +45,8 @@ class MatchDirector {
 
   // The map's regions: each is dealt a genus per match (Arena::regionGenus).
   void setTerrain(const TerrainGrid* terrain);
+  void seedRegionLayout(uint32_t seed);
+  void setRoamingPacks(bool enabled) { roamingPacks = enabled; }
   // A bigger map has a bigger storm: the zone's radii and the "far"
   // objective distance are the Tuning values times this (map property
   // "zone_scale"; 1 on the prototype arena).
@@ -129,6 +131,10 @@ class MatchDirector {
            currentPhase == Arena::MatchPhase::BossFight;
   }
 
+  // Enemy questions in raids and stray packs (F6, #119). ArenaSim's
+  // single-kind trials turn them off so they measure one kind alone.
+  void setQuestionsEnabled(bool on) { questionsEnabled = on; }
+
  private:
   std::unordered_map<uint32_t, Player>& players;
   const TerrainGrid* terrain = nullptr;
@@ -144,6 +150,7 @@ class MatchDirector {
   float worldWidth, worldHeight;
   Hooks hooks;
   bool managedCrew;
+  bool roamingPacks = false;
   uint32_t nextCpuId = FIRST_CPU_PLAYER_ID;
   std::mt19937 crewRng{std::random_device{}()};
 
@@ -237,6 +244,11 @@ class MatchDirector {
                  Arena::Genus genusOverride = Arena::Genus::None,
                  bool swarmersOnly = false);
   void spawnRaid();
+  // Enemy questions (F6, #119): add some to a pack at (x, y).
+  void addQuestions(float x, float y, bool raid);
+  int liveQuestions() const;
+  Arena::EnemyKind lastQuestion = Arena::EnemyKind::Count;  // none yet
+  bool questionsEnabled = true;
   void spawnBoss();
   void dropLoot(const Enemy& enemy);
   void bringPlayersHome(bool reviveAndHeal);
