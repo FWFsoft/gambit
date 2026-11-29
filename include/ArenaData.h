@@ -258,7 +258,7 @@ constexpr int MAX_MIRRORS = 3;
 // Refraction Wall is charge based: one charge per mirror, MAX_MIRRORS of
 // them, each recharging in turn. Mirrored in Player::resource as
 // charges * 64 + the next charge's progress (0-63).
-constexpr float CHARGE_MS = 5000.0f;
+constexpr float CHARGE_MS = 12000.0f;
 inline int charges(uint8_t resource) { return resource / 64; }
 inline float rechargeProgress(uint8_t resource) {
   return static_cast<float>(resource % 64) / 63.0f;
@@ -784,6 +784,8 @@ constexpr float ATTACK_FOLLOW_THROUGH_MS = 150.0f;
 constexpr float ATTACK_MOVE_ACQUIRE = 110.0f;
 // Kade: how far from him a mirror can be set (attack-move's preview ring).
 constexpr float KADE_MIRROR_RANGE = 240.0f;
+// Kade: how far his auto-attack shot reaches, from him and on from a mirror.
+constexpr float KADE_SHOT_RANGE = 240.0f;
 // El Presidente: how far Látigo's whip runs at most (attack-move's ring).
 constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
 }  // namespace Tuning

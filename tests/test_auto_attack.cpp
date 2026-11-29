@@ -491,19 +491,29 @@ void test_Kade_MirrorFromAttackMove_AndShotsOffIt() {
   w.drive(TICK_MS * 3, PRIMARY, 150.0f, 0.0f);   // pin
   w.drive(TICK_MS * 3, PRIMARY, 150.0f, -100.0f);  // turn the glass
   uint32_t near = w.foe(150.0f, 120.0f);
-  float before = w.enemy(near).y;
-  w.drive(400.0f, 0, 150.0f, -100.0f);  // let go: it stands, the shot fires
+  // Let go: it stands, then he blasts it and the shot stuns the enemy.
+  bool shot = false;
+  for (int i = 0; i < 45; i++) {
+    w.drive(TICK_MS, 0, 150.0f, -100.0f);
+    shot |= w.has(near, EffectType::Stunned);
+  }
   uint32_t mirror = static_cast<uint32_t>(w.hero().kitCounter[0]);
   assert(mirror != 0 && w.combat.findZone(mirror));
-  assert(w.enemy(near).y > before + 20.0f);
+  assert(shot);
 
-  float second = w.enemy(near).y;
+  // RMB on the mirror: plant, blast it, the shot carries on to the enemy.
+  w.effects.clearEntity(near, true);
+  w.hero().cooldownMs[0] = 0.0f;
   int casts = w.swings();  // setting the mirror counts as a cast too
   w.target = mirror;
   w.controlFlags = ControlFlags::TargetMirror;
-  w.drive(500.0f, 0, 0.0f, -300.0f);  // in, slam it, away, blast it
+  bool bounced = false;
+  for (int i = 0; i < 30; i++) {
+    w.drive(TICK_MS, 0, 0.0f, -300.0f);
+    bounced |= w.has(near, EffectType::Stunned);
+  }
   assert(w.swings() >= casts + 1);
-  assert(w.enemy(near).y > second + 20.0f);
+  assert(bounced);
 }
 
 // ---- click orders ---------------------------------------------------------

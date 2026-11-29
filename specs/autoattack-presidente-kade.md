@@ -76,23 +76,28 @@ the third, LSHIFT the fourth.
 
 His LMB placed a Refraction Wall mirror, which does not fit an auto-attack.
 
-### Auto-attack: two leaps, every time (Kalista-style)
-Blast and leap are the whole auto animation, the same in every case:
-1. **Leap in and slam a mirror on them.** With no mirror of his within 180
-   px of the target, a new mirror slams down at its feet (spending a
-   charge, knocking it back a little). With one already there, or when he
-   targets one of his mirrors with RMB, he slams that one instead (no
-   charge).
-2. **Leap away and blast the mirror.** The shot ricochets off the mirror
-   into the target and Stuns it (500 ms). Aimed at a mirror, it goes on to
-   the nearest enemy (a shorter stun). It does not follow the glass.
-- Like Kalista: a right-click on the ground during the wind-up (even while
-  leaping in) does not cancel the attack; it sets which way he leaps away.
-  With no click, he leaps straight back from the mirror.
-- With no charge and no mirror near, he still leaps in and away, and the
-  shot goes straight at the target.
-- Timing: in at once (150 ms), slam at 180 ms, away and blast at 300 ms
-  (the release: before it, a new target or a stun cancels the attack).
+### Auto-attack: plant, blast, hop (Kalista-style)
+The heart of his auto-attack is a ranged shot with a hop, like Kalista's in
+League: plant your feet, blast, hop. It stands still to shoot like any
+ranged auto, then hops. (Human's correction, 2026-11-28: the earlier
+"two leaps every time" build was wrong.)
+- **Dropping a mirror (two leaps).** Only when he drops one: RMB on an
+  enemy that none of his mirrors reaches, with a charge ready; or a mirror
+  placed with attack-move. (1) He leaps to where the mirror goes (the
+  target's feet, or the attack-move spot) and slams it down, knocking the
+  target back a little. (2) He plants, blasts the mirror, and hops away:
+  the shot carries on into the target he dropped it on, else the nearest
+  enemy (a 500 ms stun).
+- **An enemy within reach of one of his mirrors** (or no charge left):
+  just (2): plant, blast it directly (300 ms stun), hop.
+- **RMB on a mirror**: just (2): plant, blast the mirror, and the shot
+  carries on to the nearest enemy within the mirror's reach (300 ms stun).
+  A mirror's reach equals his own (240 px), so mirror then enemy is about
+  twice his range.
+- Like Kalista: a ground right-click during the wind-up does not cancel
+  the attack; it sets which way he hops. With none he hops straight back
+  from what he shot.
+- Mirror charges come back every 12 s (was 5 s, too fast to be a choice).
 
 ### Placing mirrors: attack-move
 - Placing a mirror no longer has a button of its own. Attack-move (A) for
@@ -106,7 +111,7 @@ Blast and leap are the whole auto animation, the same in every case:
   the mirror; LMB on an enemy attacks it.
 
 ## Open questions
-- Kade: with a mirror near the target, the plain shot goes straight at the
-  target rather than through that mirror.
+- Kade: an enemy within a mirror's reach is shot directly, not through
+  the mirror.
 - El Presidente: Q's chop picks the enemy under the cursor, else his
   current attack target, within 120 px; it does not walk him into range.

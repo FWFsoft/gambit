@@ -64,13 +64,14 @@ order.
   run: hold it to run at the cursor, scooping up the first enemy; let go
   while carrying to throw them ahead. Q is a chop on the enemy under the
   cursor.
-- **Kade:** RMB on an enemy: he leaps in and slams a mirror at its feet
-  (or onto one of his mirrors already near it), then leaps away and blasts
-  the mirror, ricocheting a stun into it. Right-click the ground during the
-  wind-up to choose which way he leaps away. RMB on one of your mirrors
-  does the same through that mirror, on to the nearest enemy. Attack-move
-  (A) shows where a mirror would go: hold LMB to pin it and turn its glass,
-  let go to set it.
+- **Kade:** his auto-attack is plant, shoot (a short stun), hop, like
+  Kalista: right-click the ground during the wind-up to choose which way
+  he hops. RMB on an enemy none of your mirrors reaches (with a charge):
+  he leaps in and slams a mirror at its feet first, then shoots the mirror
+  into it for a longer stun. RMB on one of your mirrors: the shot carries
+  on from it to the nearest enemy (twice your reach). Attack-move (A)
+  shows where a mirror would go: hold LMB to pin it and turn its glass,
+  let go to set it. Charges come back every 12 s.
 
 **Classic (default): click to move**, League of Legends style.
 

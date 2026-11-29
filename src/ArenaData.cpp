@@ -292,12 +292,13 @@ static const KitInfo KITS[] = {
      "destroyed or replaced (maximum 3 active).",
      {
          {"Refracting Shot",
-          "Auto-attack: an uncharged Focused Blast at the enemy. On one of "
-          "your mirrors, it bounces off into the nearest enemy. Attack-move "
-          "(A, then LMB) sets a Refraction Wall mirror at the cursor and "
-          "fires a shot off it: anything that strikes a mirror leaves "
-          "straight out of its glass, and mirrors are joined by a barrier of "
-          "light (Knockback, +1 Expose). 3 mirror charges, each back 5s "
+          "Auto-attack: plant, shoot (a short Stun), hop. An enemy no mirror "
+          "reaches: leap in and slam a mirror at its feet first, then shoot "
+          "the mirror into it for a longer Stun. On one of your mirrors: the "
+          "shot carries on from it to the nearest enemy. Attack-move (A, then "
+          "LMB) sets a mirror where you choose. Mirrors turn anything that "
+          "strikes them out of their glass and are joined by a barrier of "
+          "light (Knockback, +1 Expose). 3 mirror charges, each back 12s "
           "after use.",
           700.0f, AbilityMode::Tap, 0.0f, "Refract Shot"},
          {"Focused Blast",
@@ -514,7 +515,7 @@ float attackRange(uint32_t characterId, uint8_t resource) {
       // Lucha Libre grabs at arm's length; Látigo throws from range.
       return resource >= 200 ? 360.0f : 60.0f;
     case CharacterId::Kade:
-      return 190.0f;  // an uncharged Focused Blast reaches 200
+      return Tuning::KADE_SHOT_RANGE - 10.0f;
     default:
       return 0.0f;  // Nyx: issue #101
   }

@@ -21,36 +21,40 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
-## 2026-11-28: Kade's auto-attack is two leaps (Kalista-style); range rings for attack-move casts
-- **Decision** (the human's answers to the open question in
-  `specs/autoattack-presidente-kade.md`): every Kade auto-attack is the
-  same two leaps. (1) He leaps in and slams a mirror: a new one at the
-  target's feet (knockback 50, spends a charge) unless one of his mirrors
-  already stands within 180 px of it, or he targeted a mirror, in which
-  case he slams that one. (2) He leaps 160 px away and blasts the mirror:
-  the shot ricochets into the target with a 500 ms stun (aimed at a mirror,
-  on to the nearest enemy, 250 ms). Like Kalista, a ground right-click
-  during the 300 ms wind-up aims the leap away instead of cancelling the
-  attack (`Kit::swingSteeredByMoves`). With no charge and no mirror near,
-  the shot goes straight at the target. A hero's own dash no longer
-  cancels a swing in progress (only being unable to act does). El
-  Presidente, holding a foe, gets a ring for his throw's reach (420 px)
-  while attack-move is armed, as Kade has for his mirror's (240 px).
+## 2026-11-28: Kade's auto-attack: plant, blast, hop; two leaps only to drop a mirror
+- **Decision** (the human's corrections after playing the two-leap build):
+  - His auto-attack is a ranged shot with a hop, like Kalista's: plant
+    (200 ms), blast, hop 110 px (a ground click during the wind-up aims the
+    hop instead of cancelling the attack).
+  - **Dropping a mirror** is the only time he leaps twice: RMB on an enemy
+    none of his mirrors reaches, with a charge ready (or a mirror placed
+    with attack-move): leap in and slam it at the target's feet, then
+    plant, blast the mirror into the target (500 ms stun), hop away.
+  - An enemy within a mirror's reach, or no charge: plant, blast it
+    directly (300 ms stun), hop. RMB on a mirror: plant, blast the mirror,
+    on to the nearest enemy within its reach (300 ms stun).
+  - A mirror's reach is his own (240 px, his attack range raised from 190
+    to 230), so mirror then enemy roughly doubles his range; this also
+    replaces the 180 px "near a mirror" check, which was far too short.
+  - Mirror charges come back every 12 s instead of 5 s: fast enough that
+    dropping one was not a choice.
+  - The shot is drawn brighter and longer (10 px wide, 380 ms) with a
+    muzzle flash; the human could not see it before.
+  - Kept from the last round: a hero's own dash does not cancel its swing;
+    El Presidente gets a throw-range ring for attack-move.
 - **Pillars:**
-  - **Creative Builds** decided it: Kade's mirrors come out of his basic
-    play, so his barrier and Full Release bounces are always in reach, and
-    his mobility is a skill (aiming the leap).
-  - **Clarity:** serves. One readable rhythm (in, slam, out, blast), and
-    the rings show where attack-move casts land.
-  - **Comradery:** serves. A stun on each auto is setup for the crew.
-  - **Trades:** a 500 ms stun roughly every second is a lot of control on
-    one target; watch it against single tough enemies. Kade moves a lot
-    every attack, which can carry him into danger. ArenaSim (Presidente,
-    Kade, Suds, Wade): victory, no deaths.
+  - **Strategic Crunch** decided the recharge: with 12 s charges, where
+    to drop a mirror is a choice.
+  - **Creative Builds:** serves. Mirrors placed by his autos feed his
+    barrier and Full Release; shooting through mirrors stretches his reach.
+  - **Clarity:** serves. A visible shot, and his movement reads as a
+    ranged attacker's hop rather than constant leaping.
+  - **Trades:** a short stun on every shot is still a lot of control on
+    one target; watch it in playtests.
 - **Status:** Accepted (requested by a human); built, needs review
-- **Where:** `src/CharacterKits.cpp` (`KadeKit::autoShot`),
-  `src/AbilitySystem.cpp` (`steerOrCancelSwing`, own dashes keep a
-  swing), `src/ServerGameState.cpp` (steering mid-dash), `src/ArenaView.cpp`
+- **Where:** `src/CharacterKits.cpp` (`KadeKit::autoShot`, `blastMirror`,
+  `hop`, `placeHeldMirror`), `include/ArenaData.h` (`CHARGE_MS`,
+  `KADE_SHOT_RANGE`)
 
 ## 2026-11-28: El Presidente and Kade become auto-attackers (issue #101)
 - **Decision** (a human's design notes from playtesting, captured in full in
