@@ -233,6 +233,7 @@ void MatchDirector::onRepairNoise(float x, float y) {
     float py = y + dy * Tuning::REPAIR_NOISE_DISTANCE;
     if (!insideWorld(px, py)) continue;
     spawnPack(px, py, size, false);
+    addQuestions(px, py, false);
     Logger::info("Match: a turret repair drew a pack");
     return;
   }
@@ -264,6 +265,7 @@ void MatchDirector::dawnAmbush() {
       float y = cy + std::sin(angle) * Tuning::DAWN_AMBUSH_DISTANCE;
       if (!insideWorld(x, y)) continue;
       spawnPack(x, y, size, false);
+      addQuestions(x, y, false);
       Logger::info("Match: dawn ambush near a wild camp");
       break;
     }
@@ -425,6 +427,7 @@ void MatchDirector::resetMatch() {
   away.clear();  // a new match: nobody is away from it
   leftForMenu.clear();
   currentRound = 0;
+  lastQuestion = EnemyKind::Count;
   phaseTimeLeft = 0.0f;
   shipHp = Tuning::SHIP_START_HEALTH;
   scrapBanked = 0;
@@ -675,6 +678,7 @@ void MatchDirector::updateSpawning(float dtMs, bool bossPhase) {
                        ? std::uniform_int_distribution<int>(2, 4)(rng)
                        : std::uniform_int_distribution<int>(3, 5)(rng);
         spawnPack(x, y, size, false);
+        addQuestions(x, y, false);
         break;
       }
     }
@@ -765,7 +769,75 @@ void MatchDirector::spawnRaid() {
     int participants = std::max(1, participantCount());
     int size = 2 + currentRound + participants;
     spawnPack(x, y, size, true);
+    addQuestions(x, y, true);
     return;
+  }
+}
+
+int MatchDirector::liveQuestions() const {
+  int live = 0;
+  for (const auto& [id, enemy] : enemies->getEnemies()) {
+    if (enemy.state != EnemyState::Dead && Arena::questionFor(enemy.type)) {
+      live++;
+    }
+  }
+  return live;
+}
+
+void MatchDirector::addQuestions(float x, float y, bool raid) {
+  if (!questionsEnabled) return;
+  // Scale with the round: raids always bring one, later raids often two;
+  // stray packs sometimes bring one.
+  int round = std::clamp(currentRound, 1, Tuning::ROUND_COUNT);
+  int count = raid ? 1 + (random01() < Tuning::QUESTION_SECOND_CHANCE[round - 1])
+                   : (random01() < Tuning::QUESTION_STRAY_CHANCE[round - 1]);
+  count = std::min(count, Tuning::QUESTION_MAX_LIVE - liveQuestions());
+  // Behind the pack is away from the ship.
+  float ax = x - shipX, ay = y - shipY;
+  float len = std::max(1.0f, std::sqrt(ax * ax + ay * ay));
+  ax /= len;
+  ay /= len;
+  EnemyKind picked = EnemyKind::Count;
+  for (int i = 0; i < count; i++) {
+    // Any question that fits this pack, but not the last one asked (nor
+    // the one just picked for this pack) unless nothing else fits.
+    EnemyKind fits[Arena::QUESTION_COUNT];
+    int n = 0, fallback = 0;
+    EnemyKind fallbacks[Arena::QUESTION_COUNT];
+    for (const Arena::QuestionDef& q : Arena::QUESTIONS) {
+      if (!raid && !q.inStrays) continue;
+      if (currentRound < q.firstRound) continue;
+      if (q.kind == picked) continue;
+      if (q.kind == lastQuestion) {
+        fallbacks[fallback++] = q.kind;
+      } else {
+        fits[n++] = q.kind;
+      }
+    }
+    if (n == 0) {
+      if (fallback == 0) break;
+      std::copy(fallbacks, fallbacks + fallback, fits);
+      n = fallback;
+    }
+    EnemyKind kind = fits[std::uniform_int_distribution<int>(0, n - 1)(rng)];
+    float qx = x, qy = y;
+    Announcement says = Announcement::QuestionJuggernaut;
+    if (kind == EnemyKind::VenoxaridChanneler) {
+      qx += ax * Tuning::QUESTION_CHANNELER_BEHIND;
+      qy += ay * Tuning::QUESTION_CHANNELER_BEHIND;
+      says = Announcement::QuestionChanneler;
+    } else if (kind == EnemyKind::VenoxaridBehemoth) {
+      says = Announcement::QuestionBehemoth;
+    }
+    abilities->clampToWorld(qx, qy);
+    EnemySystem::SpawnOptions options;
+    options.targetShip = raid;
+    enemies->spawn(kind, qx, qy, options);
+    abilities->fxAnnounce(says);
+    picked = kind;
+    lastQuestion = kind;
+    Logger::info(std::string("Match: a question joins the ") +
+                 (raid ? "raid: " : "pack: ") + Arena::enemyDef(kind).name);
   }
 }
 

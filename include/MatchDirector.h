@@ -129,6 +129,10 @@ class MatchDirector {
            currentPhase == Arena::MatchPhase::BossFight;
   }
 
+  // Enemy questions in raids and stray packs (F6, #119). ArenaSim's
+  // single-kind trials turn them off so they measure one kind alone.
+  void setQuestionsEnabled(bool on) { questionsEnabled = on; }
+
  private:
   std::unordered_map<uint32_t, Player>& players;
   const TerrainGrid* terrain = nullptr;
@@ -237,6 +241,11 @@ class MatchDirector {
                  Arena::Genus genusOverride = Arena::Genus::None,
                  bool swarmersOnly = false);
   void spawnRaid();
+  // Enemy questions (F6, #119): add some to a pack at (x, y).
+  void addQuestions(float x, float y, bool raid);
+  int liveQuestions() const;
+  Arena::EnemyKind lastQuestion = Arena::EnemyKind::Count;  // none yet
+  bool questionsEnabled = true;
   void spawnBoss();
   void dropLoot(const Enemy& enemy);
   void bringPlayersHome(bool reviveAndHeal);

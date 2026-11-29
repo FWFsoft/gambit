@@ -188,6 +188,30 @@ struct KitInfo {
 
 // nullptr when the character has no playable kit yet.
 const KitInfo* kitInfo(uint32_t characterId);
+
+// The enemy questions (F, #91): each asks one archetype to answer it.
+// MatchDirector mixes them into raids and stray packs (F6, #119).
+struct QuestionDef {
+  EnemyKind kind;
+  Archetype answeredBy;
+  bool inStrays;  // false: ship raids only (it marches on the hull)
+  int firstRound;  // not before this round
+};
+// The Behemoth waits for round 2: in round 1 the hull is a wreck (525)
+// and the crew is out exploring, so one Behemoth ended matches alone.
+constexpr QuestionDef QUESTIONS[] = {
+    {EnemyKind::VenoxaridBehemoth, Archetype::Defender, false, 2},
+    {EnemyKind::VenoxaridChanneler, Archetype::Playmaker, true, 1},
+    {EnemyKind::VenoxaridJuggernaut, Archetype::Striker, true, 1},
+};
+constexpr int QUESTION_COUNT = sizeof(QUESTIONS) / sizeof(QUESTIONS[0]);
+// The table entry for a kind, or null if it is not a question.
+inline const QuestionDef* questionFor(EnemyKind kind) {
+  for (const QuestionDef& q : QUESTIONS) {
+    if (q.kind == kind) return &q;
+  }
+  return nullptr;
+}
 bool isPlayable(uint32_t characterId);
 std::vector<uint32_t> charactersForRole(Archetype role);
 // How far the character's auto-attack (slot 0, League-style: locked on a
@@ -817,6 +841,17 @@ constexpr float FAR_OBJECTIVE_DISTANCE = 1900.0f;
 constexpr float RAID_FIRST_MS = 45000.0f;
 constexpr float RAID_INTERVAL_MS = 45000.0f;
 constexpr float SHIP_DAMAGE_SCALE = 0.5f;  // hull armor vs. enemy hits
+
+// Enemy questions in raids and stray packs (F6, issue #119). Every ship
+// raid brings one, and a second with this chance by round; a stray pack
+// (repair noise, dawn ambush, the boss fight's top-ups) brings one with
+// this chance. Never more than QUESTION_MAX_LIVE alive at once, and never
+// the same question twice in a row.
+constexpr float QUESTION_SECOND_CHANCE[3] = {0.0f, 0.35f, 0.7f};
+constexpr float QUESTION_STRAY_CHANCE[3] = {0.2f, 0.3f, 0.4f};
+constexpr int QUESTION_MAX_LIVE = 3;
+// The Channeler stands this far behind its pack (away from the ship).
+constexpr float QUESTION_CHANNELER_BEHIND = 110.0f;
 
 // Ship tiers. The crew upgrades the ship between rounds with banked scrap:
 //   0  the crash: nose down in the rubble (Ship.png)

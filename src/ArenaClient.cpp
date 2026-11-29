@@ -498,6 +498,19 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
                      "Tougher hull, a wider safe zone, harder-hitting turrets",
                      0xFF90FF90, 4000.0f);
           break;
+        // Enemy questions (F6, #119): name it, and say how to answer it.
+        case Announcement::QuestionBehemoth:
+          pushBanner("A BEHEMOTH", "Defenders: stand firm in its path",
+                     0xFFFF9E61, 3200.0f);
+          break;
+        case Announcement::QuestionChanneler:
+          pushBanner("A CHANNELER", "Interrupt its rally: stun, shove, grab",
+                     0xFF70D8FF, 3200.0f);
+          break;
+        case Announcement::QuestionJuggernaut:
+          pushBanner("A JUGGERNAUT", "Strikers cut its armour. Stagger it for everyone",
+                     0xFF5A6CFF, 3200.0f);
+          break;
         case Announcement::RoofTurretOnline:
           pushBanner("ROOF TURRET ONLINE",
                      "It guards the ship. Hit a foe last and its kill is yours",
