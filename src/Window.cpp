@@ -12,10 +12,12 @@
 
 #include "ShaderCompat.h"
 
+#include <algorithm>
 #include <cassert>
 #include <stdexcept>
 
 #include "EventBus.h"
+#include "config/ScreenConfig.h"
 #include "Logger.h"
 #include "PadState.h"
 
@@ -26,7 +28,8 @@ float normalizeAxis(Sint16 raw) {
 }
 }  // namespace
 
-Window::Window(const std::string& title, int width, int height) : open(true) {
+Window::Window(const std::string& title, int width, int height, bool highDpi)
+    : open(true) {
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) !=
       0) {
     throw std::runtime_error("Failed to initialize SDL: " +
@@ -47,7 +50,8 @@ Window::Window(const std::string& title, int width, int height) : open(true) {
 
   sdlWindow = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED,
                                SDL_WINDOWPOS_CENTERED, width, height,
-                               SDL_WINDOW_SHOWN | SDL_WINDOW_OPENGL);
+                               SDL_WINDOW_SHOWN | SDL_WINDOW_OPENGL |
+                                   (highDpi ? SDL_WINDOW_ALLOW_HIGHDPI : 0));
 
   if (!sdlWindow) {
     throw std::runtime_error("Failed to create SDL window: " +
@@ -70,6 +74,8 @@ Window::Window(const std::string& title, int width, int height) : open(true) {
     throw std::runtime_error("Failed to initialize GLAD");
   }
 #endif
+
+  updateScale();
 
   // Subscribe to swap buffers event
   EventBus::instance().subscribe<SwapBuffersEvent>(
@@ -95,6 +101,52 @@ SDL_Window* Window::getWindow() const { return sdlWindow; }
 
 void Window::setPosition(int x, int y) {
   SDL_SetWindowPosition(sdlWindow, x, y);
+}
+
+void Window::setSize(int width, int height) {
+  assert(width > 0 && height > 0);
+  SDL_SetWindowSize(sdlWindow, width, height);
+  updateScale();
+}
+
+void Window::tileSideBySide(int slot, int count) {
+  assert(count > 0 && slot >= 0 && slot < count);
+  const int display = std::max(0, SDL_GetWindowDisplayIndex(sdlWindow));
+  SDL_Rect usable;
+  if (SDL_GetDisplayUsableBounds(display, &usable) != 0) {
+    Logger::error("No usable display bounds: " + std::string(SDL_GetError()));
+    return;
+  }
+  int top = 0, left = 0, bottom = 0, right = 0;
+  SDL_GetWindowBordersSize(sdlWindow, &top, &left, &bottom, &right);
+  // Widest 16:9 tile that fits, title bar included.
+  const int tileW = usable.w / count;
+  int w = tileW - left - right;
+  int h = w * Config::Screen::HEIGHT / Config::Screen::WIDTH;
+  const int maxH = usable.h - top - bottom;
+  if (h > maxH) {
+    h = maxH;
+    w = h * Config::Screen::WIDTH / Config::Screen::HEIGHT;
+  }
+  setSize(w, h);
+  setPosition(usable.x + slot * tileW + left, usable.y + top);
+  Logger::info("Window tiled " + std::to_string(slot + 1) + "/" +
+               std::to_string(count) + ": " + std::to_string(w) + "x" +
+               std::to_string(h));
+}
+
+void Window::updateScale() {
+  int w = 0, h = 0;
+  SDL_GetWindowSize(sdlWindow, &w, &h);
+  assert(w > 0 && h > 0);
+  mouseScaleX = static_cast<float>(Config::Screen::WIDTH) / w;
+  mouseScaleY = static_cast<float>(Config::Screen::HEIGHT) / h;
+  if (imguiReady) ImGui_ImplSDL2_SetMouseScale(mouseScaleX, mouseScaleY);
+  // The world pass draws into the current viewport before ImGui sets it:
+  // make it the new drawable size straight away.
+  int dw = 0, dh = 0;
+  SDL_GL_GetDrawableSize(sdlWindow, &dw, &dh);
+  glViewport(0, 0, dw, dh);
 }
 
 void Window::bindController(int index) {
@@ -170,6 +222,19 @@ void Window::refreshController(int addedDevice) {
 void Window::pollEvents() {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
+    // Mouse positions in the game's layout coordinates, whatever size the
+    // window is (ImGui and the game both read them from here).
+    if (event.type == SDL_MOUSEMOTION) {
+      event.motion.x = static_cast<Sint32>(event.motion.x * mouseScaleX);
+      event.motion.y = static_cast<Sint32>(event.motion.y * mouseScaleY);
+      event.motion.xrel = static_cast<Sint32>(event.motion.xrel * mouseScaleX);
+      event.motion.yrel = static_cast<Sint32>(event.motion.yrel * mouseScaleY);
+    } else if (event.type == SDL_MOUSEBUTTONDOWN ||
+               event.type == SDL_MOUSEBUTTONUP) {
+      event.button.x = static_cast<Sint32>(event.button.x * mouseScaleX);
+      event.button.y = static_cast<Sint32>(event.button.y * mouseScaleY);
+    }
+
     // Let ImGui handle events first
     ImGui_ImplSDL2_ProcessEvent(&event);
 
@@ -243,6 +308,7 @@ void Window::initImGui() {
   ImGui::StyleColorsDark();
 
   imguiReady = true;
+  ImGui_ImplSDL2_SetMouseScale(mouseScaleX, mouseScaleY);
   refreshController();
 
   Logger::info("ImGui initialized");

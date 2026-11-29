@@ -58,6 +58,12 @@ enum ImGui_ImplSDL2_GamepadMode {
   ImGui_ImplSDL2_GamepadMode_AutoAll,
   ImGui_ImplSDL2_GamepadMode_Manual
 };
+// Gambit: mouse positions are reported to ImGui multiplied by this. Set
+// when the window is drawn smaller than the UI's layout size; SDL events
+// are scaled by Window::pollEvents before they get here, and this covers
+// the backend's own polling of the mouse.
+IMGUI_IMPL_API void ImGui_ImplSDL2_SetMouseScale(float x, float y);
+
 IMGUI_IMPL_API void ImGui_ImplSDL2_SetGamepadMode(
     ImGui_ImplSDL2_GamepadMode mode,
     struct _SDL_GameController** manual_gamepads_array = nullptr,
