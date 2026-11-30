@@ -911,10 +911,30 @@ void printTable(const Options& opts, unsigned firstSeed,
               seconds / n, combat / n,
               crewTaken > 0.0f ? 100.0f * crewHealed / crewTaken : 0.0f);
   std::printf("Crew downs: %.2f per run\n", static_cast<float>(crewDowns) / n);
+  // Spread across runs (#158): one build's 20-seed batch means ranged from
+  // 34.6% to 39.6% over five seed ranges, wider than the standard error
+  // alone suggests, so one batch is not evidence of a regression.
+  float deadPctSum = 0.0f, deadPctSq = 0.0f;
+  for (const RunStats& r : runs) {
+    float pct = r.combatSec > 0.0f ? 100.0f * r.deadSec / r.combatSec : 0.0f;
+    deadPctSum += pct;
+    deadPctSq += pct * pct;
+  }
+  const float deadPctMean = deadPctSum / n;
+  const float deadPctSd =
+      n > 1 ? std::sqrt(std::max(0.0f, (deadPctSq - n * deadPctMean *
+                                                       deadPctMean) /
+                                           static_cast<float>(n - 1)))
+            : 0.0f;
   std::printf("Dead time: %.1f s per run (%.1f%% of fighting time with no "
               "enemy within %.0f px of any hero)\n",
               dead / n, combat > 0.0f ? 100.0f * dead / combat : 0.0f,
               DEAD_TIME_RANGE);
+  std::printf("  per run: %.1f%% +/- %.1f (sd), mean +/- %.1f (standard "
+              "error); batches swing ~5 points, check several --seed "
+              "ranges\n",
+              deadPctMean, deadPctSd,
+              n > 0 ? deadPctSd / std::sqrt(static_cast<float>(n)) : 0.0f);
   std::printf("Pressure: enemy damage x%.2f, party healing %s",
               opts.enemyDamage, opts.partyHealing ? "on" : "off");
   if (opts.roamingPacks) std::printf(", roaming packs");
