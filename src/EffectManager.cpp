@@ -24,14 +24,33 @@ void EffectManager::update(float deltaTime,
                            EnemySystem* enemySystem) {
   accumulatedTime += deltaTime;
 
+  std::vector<const Player*> overminds;
+  for (const auto& [id, player] : players) {
+    if (player.isAlive() && player.characterId == Arena::CharacterId::Miles) {
+      overminds.push_back(&player);
+    }
+  }
+
   // Update player effects
   for (auto& [playerId, effects] : playerEffects) {
     auto playerIt = players.find(playerId);
     if (playerIt != players.end()) {
       Player& player = playerIt->second;
       if (player.isDead()) continue;  // the dead do not bleed or mend
+      float mendRate = 1.0f;
+      if (effects.hasEffect(EffectType::Mend)) {
+        for (const Player* miles : overminds) {
+          const float dx = miles->x - player.x;
+          const float dy = miles->y - player.y;
+          if (dx * dx + dy * dy <= 285.0f * 285.0f) {
+            mendRate = 1.45f;
+            break;
+          }
+        }
+      }
       updateEntityEffects(playerId, false, effects, player.health,
-                          player.maxHealth, deltaTime, player.x, player.y);
+                          player.maxHealth, deltaTime, player.x, player.y,
+                          mendRate);
 
       // Check if player died from DoT
       if (player.health <= 0.0f && !player.isDead()) {
@@ -346,7 +365,7 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
                                         ActiveEffects& activeEffects,
                                         float& health, float maxHealth,
                                         float deltaTime, float entityX,
-                                        float entityY) {
+                                        float entityY, float mendRate) {
   std::vector<EffectType> expiredEffects;
   bool stasis = activeEffects.stasisMs > 0.0f;
   if (stasis) {
@@ -359,12 +378,13 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
       continue;
     }
 
-    // Tick duration
-    bool frozen = stasis && effect.type != EffectType::Doomed &&
-                  effect.type != EffectType::Anchored &&
-                  EffectRegistry::getCategory(effect.type) ==
-                      activeEffects.stasisCategory;
-    if (!frozen) effect.remainingDuration -= deltaTime;
+    const float elapsed =
+        effect.type == EffectType::Mend ? deltaTime * mendRate : deltaTime;
+    const bool frozen = stasis && effect.type != EffectType::Doomed &&
+                        effect.type != EffectType::Anchored &&
+                        EffectRegistry::getCategory(effect.type) ==
+                            activeEffects.stasisCategory;
+    if (!frozen) effect.remainingDuration -= elapsed;
 
     if (effect.isExpired()) {
       expiredEffects.push_back(effect.type);
@@ -379,7 +399,7 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
     if (effect.type == EffectType::Wound || effect.type == EffectType::Mend ||
         effect.type == EffectType::Poison) {
       float applied =
-          tickWoundMend(effect, deltaTime, health, maxHealth, entityX, entityY);
+          tickWoundMend(effect, elapsed, health, maxHealth, entityX, entityY);
       if (applied > 0.0f && dotCallback) {
         dotCallback({entityId, isEnemy, effect.type == EffectType::Mend,
                      applied, entityX, entityY, effect.sourceId});

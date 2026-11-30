@@ -92,22 +92,14 @@ struct Bot {
 };
 
 uint32_t characterIdByName(const std::string& name) {
-  static const std::map<std::string, uint32_t> ids = {
-      {"Suds", Arena::CharacterId::Suds},
-      {"Gravon", Arena::CharacterId::Gravon},
-      {"Isaac", Arena::CharacterId::Isaac},
-      {"Zephyr", Arena::CharacterId::Zephyr},
-      {"Mina", Arena::CharacterId::Mina},
-      {"Volgore", Arena::CharacterId::Volgore},
-      {"Wade", Arena::CharacterId::Wade},
-      {"Nolan", Arena::CharacterId::Nolan},
-      {"Nyx", Arena::CharacterId::Nyx},
-      {"Presidente", Arena::CharacterId::Presidente},
-      {"Kade", Arena::CharacterId::Kade},
-      {"Jeff", Arena::CharacterId::Jeff},
-  };
-  auto it = ids.find(name);
-  return it == ids.end() ? 0 : it->second;
+  // Preserve the name used by existing simulation commands.
+  if (name == "Presidente") return Arena::CharacterId::Presidente;
+  for (auto role : Arena::CREW_ROLES) {
+    for (uint32_t id : Arena::charactersForRole(role)) {
+      if (name == Arena::kitInfo(id)->name) return id;
+    }
+  }
+  return 0;
 }
 
 void sendPacket(uint32_t clientId, const std::vector<uint8_t>& data) {
@@ -1310,7 +1302,7 @@ bool checkManagedCrew() {
       ++kits;
     }
   }
-  if (kits != 12) return fail("playable roster count");
+  if (kits != 20) return fail("playable roster count");
 
   EventBus::instance().publish(ClientConnectedEvent{1});
   EventBus::instance().publish(ClientConnectedEvent{2});

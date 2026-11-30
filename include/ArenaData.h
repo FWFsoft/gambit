@@ -205,6 +205,13 @@ struct KitInfo {
 // nullptr when the character has no playable kit yet.
 const KitInfo* kitInfo(uint32_t characterId);
 
+// Fagan's current relic is replicated in the player's resource field.
+enum class FaganRelic : uint8_t { None, TimeCrystal, Horn, LivingMetal };
+
+// Active combat role. Lobby slots use KitInfo::archetype.
+Archetype combatArchetype(const KitInfo& kit, uint8_t resource);
+bool canAutoAttackAllies(uint32_t characterId, uint8_t resource);
+
 // The enemy questions (F, #91): each asks one archetype to answer it.
 // MatchDirector mixes them into raids and stray packs (F6, #119).
 struct QuestionDef {
@@ -249,22 +256,30 @@ inline bool hasAutoAttack(uint32_t characterId) {
 // Kit::primaryPress with the clicked point as the aim) instead of a walk:
 // Kade sets a mirror there; El Presidente, holding a foe, throws it there.
 bool attackMoveCasts(uint32_t characterId, uint8_t resource);
-// A move the HUD shows in place of a slot's own (El Presidente's forms
-// while holding a foe). nullptr: the slot's own.
+// A move the HUD shows in place of a slot's own while a hero is in another
+// form. nullptr: the slot's own.
 const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
                                     uint8_t resource);
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
+constexpr uint32_t Eliana = 1;
+constexpr uint32_t Fagan = 2;
 constexpr uint32_t Gravon = 3;
 constexpr uint32_t Isaac = 4;
 constexpr uint32_t Jeff = 5;
 constexpr uint32_t Kade = 6;
+constexpr uint32_t Lilith = 7;
+constexpr uint32_t Miles = 8;
 constexpr uint32_t Mina = 9;
+constexpr uint32_t Mordryn = 10;
+constexpr uint32_t Namora = 11;
 constexpr uint32_t Nolan = 12;
 constexpr uint32_t Nyx = 13;
 constexpr uint32_t Presidente = 14;
+constexpr uint32_t Stitches = 15;
 constexpr uint32_t Suds = 16;
+constexpr uint32_t Valthor = 17;
 constexpr uint32_t Volgore = 18;
 constexpr uint32_t Wade = 19;
 constexpr uint32_t Zephyr = 20;

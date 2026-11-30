@@ -88,6 +88,13 @@ class Kit {
     (void)damage;
     (void)flags;
   }
+  // Observe a direct hero hit, enemy attack, or non-echo heal on the crew.
+  virtual void onEnemyHit(AbilitySystem&, Player&, Player&, Enemy&, float) {}
+  virtual float onAllyAttacked(AbilitySystem&, Player&, Player&, Enemy&,
+                               float damage) {
+    return damage;
+  }
+  virtual void onAllyHealed(AbilitySystem&, Player&, Player&, float) {}
   // Return the damage that should actually be applied.
   virtual float onTakeDamage(AbilitySystem& sys, Player& self, float damage,
                              uint32_t sourceEnemyId) {
@@ -316,7 +323,8 @@ class AbilitySystem {
                      float damagePerStack);
   // Flip every buff that has a mirrored debuff into that debuff, keeping
   // stacks (Empowered x5 -> Weakened x5).
-  int corruptBuffs(uint32_t sourceId, uint32_t targetId, bool isEnemy);
+  int corruptBuffs(uint32_t sourceId, uint32_t targetId, bool isEnemy,
+                   bool allowDamage = true);
   // The reverse: debuffs into their mirrored buffs (Poison -> Mend).
   int purifyDebuffs(uint32_t sourceId, uint32_t targetId, bool isEnemy);
   // Apply with a visible source (a bolt from the caster to the target).

@@ -142,7 +142,9 @@ void ArenaView::drawCrewFrames() {
     const PlayerState& state = view.state;
     const Arena::KitInfo* kit = Arena::kitInfo(state.characterId);
     const CharacterDefinition* def = heroDef(state.characterId);
-    const Rgb role = kit ? archetypeRgb(kit->archetype) : Rgb{0.7f, 0.7f, 0.7f};
+    const auto archetype = kit ? Arena::combatArchetype(*kit, state.resource)
+                               : Arena::Archetype::Playmaker;
+    const Rgb role = kit ? archetypeRgb(archetype) : Rgb{0.7f, 0.7f, 0.7f};
     const bool dead =
         state.health <= 0.0f || (state.flags & PlayerFlags::Dead) != 0;
     const float fraction =
@@ -208,7 +210,7 @@ void ArenaView::drawCrewFrames() {
          id == me ? IM_COL32(255, 230, 140, 255) : IM_COL32(235, 238, 248, 255),
          13.0f, name.c_str(), false);
     if (kit) {
-      const char* roleName = Arena::archetypeName(kit->archetype);
+      const char* roleName = Arena::archetypeName(archetype);
       ImVec2 size =
           ImGui::GetFont()->CalcTextSizeA(10.0f, 1000.0f, 0.0f, roleName);
       text(dl, ImVec2(b.x - 8.0f - size.x, a.y + 6.0f), rgba(role, 1.0f), 10.0f,

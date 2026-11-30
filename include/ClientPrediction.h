@@ -164,6 +164,7 @@ class ClientPrediction {
   // Kade's mirror under the cursor (zone id | MIRROR_TARGET), or 0.
   uint32_t hoverMirror = 0;
   // Marks a zone id among enemy ids in the orders' target list.
+  static constexpr uint32_t ALLY_TARGET = 0x20000000u;
   static constexpr uint32_t MIRROR_TARGET = 0x80000000u;
   // An attack-move cast to send with this input (Arena::attackMoveCasts):
   // the LMB button, aimed at the clicked point.

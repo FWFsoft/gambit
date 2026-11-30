@@ -977,6 +977,22 @@ void testVerbCores() {
     CHECK(!hasFx(w, id, EffectType::Weakened));
     CHECK(!playerHas(w, P2, EffectType::Haste));
   }
+  {  // Overclock speeds up Mend pulses even while Stasis holds its duration.
+    World w;
+    Player &miles = w.p(P1);
+    miles.characterId = Arena::CharacterId::Miles;
+    slot(miles, Genus::Frigidariant, InfusionPart::Talon, Arena::CORE_NODE);
+    Player &ally = w.p(P2);
+    ally.health -= 50.0f;
+    const float health = ally.health;
+    w.combat.applyToPlayer(ally, EffectType::Mend, 1, P1, 1000.0f);
+    castAt(w, miles, ally.x, ally.y);
+    run(w, 750.0f);
+    const auto *mend =
+        w.effects.getPlayerEffects(P2).findEffect(EffectType::Mend);
+    CHECK(mend && mend->remainingDuration == 1000.0f);
+    CHECK(ally.health > health);
+  }
   {  // Doomed debuffs cannot be purified; Anchored buffs cannot be corrupted.
     World w;
     Enemy &e = w.spawnEnemy(100.0f, 0.0f);
