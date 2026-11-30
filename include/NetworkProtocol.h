@@ -59,6 +59,7 @@ namespace ControlFlags {
 constexpr uint8_t Modern = 0x01;
 // attackTargetId is one of Kade's mirrors (a zone id), not an enemy.
 constexpr uint8_t TargetMirror = 0x02;
+constexpr uint8_t TargetAlly = 0x04;
 }  // namespace ControlFlags
 
 // PlayerState::flags

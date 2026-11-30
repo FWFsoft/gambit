@@ -10,6 +10,7 @@
 #include <cassert>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <unordered_map>
 #include <utility>
@@ -52,6 +53,31 @@ void aimPoint(const AbilityContext& ctx, float range, float& outX,
   outX = ctx.self.x + ctx.dirX * reach;
   outY = ctx.self.y + ctx.dirY * reach;
   ctx.sys.clampToWorld(outX, outY);
+}
+
+Player* autoAttackAlly(AbilitySystem& sys, const Player& self) {
+  if (!(self.controlFlags & ControlFlags::TargetAlly)) return nullptr;
+  return sys.findPlayer(self.castTargetId);
+}
+
+// Try the requested point and nearby offsets so a carrier at a wall still
+// gives the caster somewhere safe to stand.
+bool blinkNear(AbilitySystem& sys, Player& self, float x, float y) {
+  constexpr float radius = Arena::Tuning::PLAYER_RADIUS;
+  constexpr float offsets[][2] = {{0, 0}, {1, 0},  {-1, 0}, {0, 1},  {0, -1},
+                                  {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+  const auto* collision = sys.collisionSystem();
+  for (float reach : {radius * 2.0f, radius * 4.0f}) {
+    for (const auto& offset : offsets) {
+      float tx = x + offset[0] * reach;
+      float ty = y + offset[1] * reach;
+      sys.clampToWorld(tx, ty);
+      if (collision && !collision->isPositionValid(tx, ty, radius)) continue;
+      sys.blinkPlayer(self, tx, ty);
+      return true;
+    }
+  }
+  return false;
 }
 
 void doubleStacks(AbilitySystem& sys, uint32_t entityId, bool isEnemy,
@@ -805,6 +831,11 @@ class IsaacKit : public Kit {
     uint32_t selfId = self.id;
 
     if (slot == 0) {
+      if (Player* ally = autoAttackAlly(sys, self)) {
+        sys.healPlayer(selfId, *ally, 12.0f);
+        sys.fxTether(self.x, self.y, ally->x, ally->y, 200.0f, VfxTheme::Holy);
+        return;
+      }
       // Ray of Benevolence
       const float range = 235.0f;
       sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 70.0f,
@@ -3525,6 +3556,17 @@ class PresidenteKit : public Kit {
   }
 };
 
+bool milesPossesses(AbilitySystem& sys, uint32_t targetId, bool isEnemy) {
+  for (const auto& [id, hero] : sys.allPlayers()) {
+    if (hero.characterId == Arena::CharacterId::Miles && hero.isAlive() &&
+        hero.kitAnchored &&
+        (isEnemy ? hero.kitTarget : hero.linkId) == targetId) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // ===========================================================================
 // Nyx, the Hive Mother (Playmaker)
 // A woman made of nanites who carries an old CRT on her shoulder. She sends
@@ -3537,8 +3579,6 @@ class PresidenteKit : public Kit {
 // keyed by player id. What clients draw is mirrored into Player::kitX/kitY
 // (the swarm), propX/propY (the CRT) and kitMode (Arena::NyxMode).
 //
-// Not built yet: the Miles clauses of Plague Bringer and Nanite Cloud (Miles
-// has no kit, so nobody can possess a target).
 // ===========================================================================
 class NyxKit : public Kit {
  public:
@@ -4047,18 +4087,29 @@ class NyxKit : public Kit {
 
     // Contaminate: the swarms' hosts pass their worst debuffs to every
     // enemy the wave hit. A foe keeps its own; an ally is rid of them.
-    if (swarmAttached(s)) {
+    if (swarmAttached(s) &&
+        !milesPossesses(sys, s.swarmTarget, s.swarmOnEnemy)) {
       contaminate(sys, self, s.swarmTarget, s.swarmOnEnemy, foes);
     }
-    if (riding(s) && !(swarmAttached(s) && s.swarmTarget == s.rideTarget &&
-                       s.swarmOnEnemy == s.rideOnEnemy)) {
+    if (riding(s) && !milesPossesses(sys, s.rideTarget, s.rideOnEnemy) &&
+        !(swarmAttached(s) && s.swarmTarget == s.rideTarget &&
+          s.swarmOnEnemy == s.rideOnEnemy)) {
       contaminate(sys, self, s.rideTarget, s.rideOnEnemy, foes);
+    }
+
+    for (uint32_t id : foes) {
+      if (milesPossesses(sys, id, true))
+        contaminate(sys, self, id, true, foes, true);
+    }
+    for (uint32_t id : friends) {
+      if (milesPossesses(sys, id, false))
+        contaminate(sys, self, id, false, foes, true);
     }
   }
 
   static void contaminate(AbilitySystem& sys, const Player& self,
                           uint32_t hostId, bool hostIsEnemy,
-                          const std::vector<uint32_t>& foes) {
+                          const std::vector<uint32_t>& foes, bool all = false) {
     float hx, hy;
     if (!bodyAt(sys, hostId, hostIsEnemy, hx, hy)) return;
     std::vector<EffectInstance> debuffs;
@@ -4072,7 +4123,8 @@ class NyxKit : public Kit {
                      [](const EffectInstance& a, const EffectInstance& b) {
                        return a.stacks > b.stacks;
                      });
-    if (debuffs.size() > CONTAMINATE_COUNT) debuffs.resize(CONTAMINATE_COUNT);
+    if (!all && debuffs.size() > CONTAMINATE_COUNT)
+      debuffs.resize(CONTAMINATE_COUNT);
 
     for (const EffectInstance& debuff : debuffs) {
       for (uint32_t id : foes) {
@@ -4100,6 +4152,9 @@ class NyxKit : public Kit {
       if (isEnemy) {
         if (Enemy* enemy = sys.findEnemy(id)) {
           sys.applyToEnemy(*enemy, EffectType::Marked, 1, self.id);
+          if (milesPossesses(sys, id, true)) {
+            sys.applyToEnemy(*enemy, EffectType::Stunned, 1, self.id, 1000.0f);
+          }
           sys.fxBurst(enemy->x, enemy->y, 55.0f, VfxTheme::Nanite);
         }
       } else if (Player* ally = sys.findPlayer(id)) {
@@ -4122,6 +4177,1098 @@ class NyxKit : public Kit {
     self.kitMode = Arena::NyxMode::pack(s.swarm, s.self);
     // The HUD meter: full while a swarm (or Nyx) rides someone.
     self.resource = swarmAttached(s) || riding(s) ? 255 : 0;
+  }
+};
+
+using Effect = EffectType;
+
+Player* aimedAlly(const AbilityContext& ctx, float range, bool includeSelf) {
+  Player* ally =
+      ctx.sys.nearestAlly(ctx.self, ctx.aimX, ctx.aimY, 75.0f, includeSelf);
+  if (ally && dist(ctx.self.x, ctx.self.y, ally->x, ally->y) <= range)
+    return ally;
+  return includeSelf ? &ctx.self : nullptr;
+}
+
+Player* lowestAlly(AbilitySystem& sys, float x, float y, float radius,
+                   uint32_t excluded = 0) {
+  Player* lowest = nullptr;
+  sys.playersInCircle(x, y, radius, [&](Player& ally) {
+    if (ally.id != excluded &&
+        (!lowest ||
+         ally.health / ally.maxHealth < lowest->health / lowest->maxHealth)) {
+      lowest = &ally;
+    }
+  });
+  return lowest;
+}
+
+class FaganKit : public Kit {
+  using Relic = Arena::FaganRelic;
+
+ public:
+  bool castsDuringChannel(const Player& self, int channel,
+                          int slot) const override {
+    return channel == 1 && (slot == 0 || slot == 2 || slot == 3);
+  }
+
+  bool canCast(AbilitySystem&, const Player& self, int slot) override {
+    if (self.chargeSlot == 1 && (slot == 2 || slot == 3)) {
+      const auto choice = slot == 2 ? Relic::Horn : Relic::LivingMetal;
+      return selected(self) != choice && self.kitTimer[slot - 1] <= 0.0f;
+    }
+    return !(slot == 0 && self.chargeSlot == 1) &&
+           (slot != 2 || selected(self) != Relic::None);
+  }
+
+  bool canRecast(const Player& self, int slot) const override {
+    return (slot == 2 || slot == 3) && self.chargeSlot == 1;
+  }
+
+  void primaryPress(AbilityContext& ctx) override {
+    if (ctx.self.chargeSlot == 1 && selected(ctx.self) != Relic::TimeCrystal &&
+        ctx.self.kitTimer[0] <= 0.0f) {
+      equip(ctx, Relic::TimeCrystal);
+      ctx.self.chargeSlot = -1;
+      ctx.self.cooldownMs[1] = 0.0f;
+    }
+  }
+
+  void chargeTick(AbilityContext& ctx, int, float) override {
+    if ((ctx.self.buttons & InputButtons::Primary) &&
+        !(ctx.self.prevButtons & InputButtons::Primary))
+      primaryPress(ctx);
+  }
+
+  void tick(AbilitySystem&, Player& self, float dtMs) override {
+    for (int relic = 0; relic < 3; ++relic) {
+      self.kitTimer[relic] = std::max(0.0f, self.kitTimer[relic] - dtMs);
+    }
+  }
+
+  float speedMultiplier(const Player& self) const override {
+    if (selected(self) == Relic::Horn) return 0.73f;
+    if (selected(self) == Relic::LivingMetal) return 0.88f;
+    return 1.0f;
+  }
+
+  float onTakeDamage(AbilitySystem&, Player& self, float damage,
+                     uint32_t) override {
+    return selected(self) == Relic::Horn ? damage * 0.75f : damage;
+  }
+
+  void cast(AbilityContext& ctx, int slot) override {
+    auto& sys = ctx.sys;
+    auto& self = ctx.self;
+    const Relic relic = selected(self);
+    if (slot == 1) {
+      if (relic == Relic::None) {
+        if (self.kitTimer[0] <= 0.0f) equip(ctx, Relic::TimeCrystal);
+      } else {
+        relicCharge(ctx, relic);
+        self.cooldownMs[1] = 4500.0f;
+      }
+      return;
+    }
+    if (self.chargeSlot == 1 && (slot == 2 || slot == 3)) {
+      equip(ctx, slot == 2 ? Relic::Horn : Relic::LivingMetal);
+      self.chargeSlot = -1;
+      self.cooldownMs[slot] = 0.0f;
+      return;
+    }
+    if (slot == 2) {
+      if (relic != Relic::None) releaseRelic(ctx, relic);
+      return;
+    }
+
+    const bool basic = slot == 0;
+    const uint32_t flags = basic ? DamageFlag::Basic : DamageFlag::None;
+    const float range =
+        basic ? (relic == Relic::LivingMetal ? 210.0f : 145.0f) : 260.0f;
+    sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 65.0f, theme(relic));
+    if (basic && relic == Relic::TimeCrystal) {
+      auto* ally = autoAttackAlly(sys, self);
+      if (ally) {
+        sys.healPlayer(self.id, *ally, 13.0f);
+        sys.applyToPlayer(*ally, Effect::Mend, 1, self.id);
+        return;
+      }
+      if (auto* ally = lowestAlly(sys, self.x, self.y, 185.0f)) {
+        sys.healPlayer(self.id, *ally, 13.0f);
+        sys.applyToPlayer(*ally, Effect::Mend, 1, self.id);
+      }
+    }
+    sys.enemiesInCone(
+        self.x, self.y, ctx.dirX, ctx.dirY, range, 32.5f, [&](Enemy& enemy) {
+          if (relic == Relic::LivingMetal) {
+            sys.applyToEnemy(enemy, Effect::Wound, 1, self.id);
+            sys.damageEnemy(self.id, enemy, basic ? 29.0f : 26.0f, flags);
+          } else if (relic == Relic::Horn && basic) {
+            sys.applyToEnemy(enemy, Effect::Dulled, 1, self.id);
+            if (sys.effects().getEnemyEffects(enemy.id).hasEffect(
+                    Effect::Confused)) {
+              sys.applyToEnemy(enemy, Effect::Stunned, 1, self.id, 850.0f);
+            }
+            sys.damageEnemy(self.id, enemy, 9.0f, flags | DamageFlag::Melee);
+          } else {
+            if (relic != Relic::TimeCrystal || !basic) {
+              sys.applyToEnemy(enemy, Effect::Expose, 1, self.id);
+            }
+            if (!basic) {
+              sys.applyToEnemy(
+                  enemy, relic == Relic::Horn ? Effect::Confused : Effect::Slow,
+                  1, self.id);
+            }
+            if (!basic && relic == Relic::None) {
+              sys.applyToEnemy(enemy, Effect::Stunned, 1, self.id, 850.0f);
+            }
+            sys.touchEnemy(self.id, enemy, flags);
+          }
+        });
+  }
+
+ private:
+  static Relic selected(const Player& self) {
+    return static_cast<Relic>(self.resource);
+  }
+
+  static VfxTheme theme(Relic relic) {
+    switch (relic) {
+      case Relic::TimeCrystal:
+        return VfxTheme::Heal;
+      case Relic::Horn:
+        return VfxTheme::Wind;
+      case Relic::LivingMetal:
+        return VfxTheme::Steel;
+      default:
+        return VfxTheme::Psychic;
+    }
+  }
+
+  static void equip(AbilityContext& ctx, Relic relic) {
+    const Relic previous = selected(ctx.self);
+    if (previous != Relic::None) {
+      ctx.self.kitTimer[static_cast<uint8_t>(previous) - 1] = 8000.0f;
+    }
+    ctx.self.resource = static_cast<uint8_t>(relic);
+    ctx.sys.fxBurst(ctx.self.x, ctx.self.y, 65.0f, theme(relic));
+  }
+
+  static void relicCharge(AbilityContext& ctx, Relic relic) {
+    auto& sys = ctx.sys;
+    auto& self = ctx.self;
+    if (relic == Relic::LivingMetal) {
+      const float reach = 240.0f + 175.0f * ctx.charge;
+      const float x = self.x + ctx.dirX * reach;
+      const float y = self.y + ctx.dirY * reach;
+      sys.fxBeam(self.x, self.y, x, y, 50.0f, 240.0f, theme(relic));
+      sys.enemiesInLine(self.x, self.y, x, y, 25.0f, [&](Enemy& enemy) {
+        sys.damageEnemy(self.id, enemy, 24.0f + 38.0f * ctx.charge);
+      });
+      return;
+    }
+    const float radius = 100.0f + 135.0f * ctx.charge;
+    sys.fxRing(self.x, self.y, radius, theme(relic));
+    sys.playersInCircle(self.x, self.y, radius, [&](Player& ally) {
+      if (relic == Relic::TimeCrystal) {
+        sys.healPlayer(self.id, ally, 14.0f + 19.0f * ctx.charge);
+        sys.applyToPlayer(ally, Effect::Mend, 2, self.id);
+      } else {
+        sys.applyToPlayer(ally, Effect::Fortified, 2, self.id);
+        sys.grantShield(ally, 12.0f + 14.0f * ctx.charge, 2700.0f);
+      }
+    });
+    if (relic == Relic::Horn) {
+      sys.enemiesInCircle(self.x, self.y, radius, [&](Enemy& enemy) {
+        sys.applyToEnemy(enemy, Effect::Slow, 2, self.id);
+        sys.touchEnemy(self.id, enemy);
+      });
+    }
+  }
+
+  static void releaseRelic(AbilityContext& ctx, Relic relic) {
+    auto& sys = ctx.sys;
+    auto& self = ctx.self;
+    if (relic == Relic::TimeCrystal) {
+      sys.fxRing(self.x, self.y, 220.0f, theme(relic));
+      sys.playersInCircle(self.x, self.y, 220.0f, [&](Player& ally) {
+        sys.applyToPlayer(ally, Effect::Haste, 2, self.id);
+        sys.applyToPlayer(ally, Effect::Unbounded, 1, self.id, 1800.0f);
+      });
+    } else if (relic == Relic::Horn) {
+      const float x = self.x + ctx.dirX * 320.0f;
+      const float y = self.y + ctx.dirY * 320.0f;
+      sys.fxBeam(self.x, self.y, x, y, 115.0f, 400.0f, theme(relic));
+      sys.enemiesInLine(self.x, self.y, x, y, 60.0f, [&](Enemy& enemy) {
+        sys.tauntEnemy(self.id, enemy, Arena::Tuning::DEFENDER_TAUNT_MS);
+        sys.damageEnemy(self.id, enemy, 17.0f);
+      });
+      sys.applyToPlayer(self, Effect::Guard, 3, self.id);
+    } else {
+      float x, y;
+      aimPoint(ctx, 360.0f, x, y);
+      sys.fxBurst(x, y, 105.0f, theme(relic));
+      sys.enemiesInCircle(x, y, 105.0f, [&](Enemy& enemy) {
+        sys.applyToEnemy(enemy, Effect::Wound, 3, self.id);
+        sys.damageEnemy(self.id, enemy, 40.0f);
+      });
+    }
+    self.kitTimer[static_cast<uint8_t>(relic) - 1] = 8000.0f;
+    self.cooldownMs[1] = 0.0f;
+    self.resource = 0;
+  }
+};
+
+class ValthorKit : public Kit {
+ public:
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    self.kitTimer[0] = std::max(0.0f, self.kitTimer[0] - dtMs);
+    if (const auto* domain = sys.findZone(self.kitTarget)) {
+      sys.enemiesInCircle(
+          domain->x, domain->y, domain->radius,
+          [&](Enemy& enemy) { sys.tauntEnemy(self.id, enemy, 250.0f); });
+    }
+    if (self.kitTimer[0] > 0.0f && self.kitTimer[1] > 0.0f) {
+      const float step = std::min(self.kitTimer[3], dtMs * 0.55f);
+      self.propX += self.kitX * step;
+      self.propY += self.kitY * step;
+      self.kitTimer[3] -= step;
+    } else {
+      self.kitMode = 0;
+    }
+    if (sys.effects().getPlayerEffects(self.id).hasEffect(Effect::Vulnerable)) {
+      sys.effects().removeEffect(self.id, false, Effect::Vulnerable);
+      sys.applyToPlayer(self, Effect::Fortified, 1, self.id);
+    }
+  }
+
+  float onAllyAttacked(AbilitySystem& sys, Player& self, Player& ally,
+                       Enemy& attacker, float damage) override {
+    const auto* domain = sys.findZone(self.kitTarget);
+    if (domain &&
+        dist(domain->x, domain->y, ally.x, ally.y) <= domain->radius) {
+      sys.applyToEnemy(attacker, Effect::Vulnerable, 1, self.id);
+    }
+
+    if (damage <= 0.0f || self.kitTimer[0] <= 0.0f ||
+        self.kitTimer[1] <= 0.0f) {
+      return damage;
+    }
+    // Intercept attacks that cross the shield plane from its front.
+    const float x = attacker.x - self.propX, y = attacker.y - self.propY;
+    const float tx = ally.x - self.propX, ty = ally.y - self.propY;
+    const float from = x * self.kitX + y * self.kitY;
+    const float to = tx * self.kitX + ty * self.kitY;
+    if (from <= 0.0f || to > 0.0f) return damage;
+    const float t = from / (from - to);
+    const float impactX = x + (tx - x) * t;
+    const float impactY = y + (ty - y) * t;
+    if (std::hypot(impactX, impactY) > self.kitTimer[2]) return damage;
+
+    float absorbed = std::min(damage, self.kitTimer[1]);
+    self.kitTimer[1] -= absorbed;
+    sys.damageEnemy(self.id, attacker, absorbed * 0.25f, DamageFlag::Proc);
+    return damage - absorbed;
+  }
+
+  void cast(AbilityContext& ctx, int slot) override {
+    AbilitySystem& sys = ctx.sys;
+    Player& self = ctx.self;
+    const float dx = ctx.dirX;
+    const float dy = ctx.dirY;
+    const float charge = ctx.charge;
+    if (slot == 0) {
+      float x, y;
+      aimPoint(ctx, 530.0f, x, y);
+      if (const auto* target = sys.findEnemy(self.castTargetId)) {
+        x = target->x;
+        y = target->y;
+      }
+      sys.fxBurst(x, y, 85.0f, VfxTheme::Steel);
+      sys.enemiesInCircle(x, y, 85.0f, [&](Enemy& enemy) {
+        sys.damageEnemy(self.id, enemy, 10.0f, DamageFlag::Basic);
+      });
+      sys.playersInCircle(x, y, 120.0f, [&](Player& ally) {
+        sys.grantShield(ally, 10.0f, 1500.0f);
+      });
+      sys.grantShield(self, 10.0f, 1500.0f);
+    } else if (slot == 1) {
+      float radius = 125.0f + charge * 130.0f;
+      self.kitTimer[0] = 2300.0f;
+      self.kitTimer[1] = 24.0f + 48.0f * charge;
+      self.kitTimer[2] = radius * 0.5f;
+      self.kitX = dx;
+      self.kitY = dy;
+      self.propX = self.x + dx * 42.0f;
+      self.propY = self.y + dy * 42.0f;
+      sys.fxCone(self.x, self.y, dx, dy, radius, 105.0f, VfxTheme::Steel);
+      self.kitMode = 1;
+      self.resource = static_cast<uint8_t>(radius);
+      self.kitTimer[3] = 140.0f + 75.0f * charge;
+      if (const auto* domain = sys.findZone(self.kitTarget)) {
+        const float x = self.x - domain->x;
+        const float y = self.y - domain->y;
+        const float depth = domain->radius * domain->radius - x * x - y * y;
+        if (depth >= 0.0f) {
+          const float projection = x * dx + y * dy;
+          const float edge =
+              std::sqrt(projection * projection + depth) - projection;
+          const float start = std::min(edge, 42.0f);
+          self.propX = self.x + dx * start;
+          self.propY = self.y + dy * start;
+          self.kitTimer[3] = edge - start;
+        }
+      }
+      sys.enemiesInCone(
+          self.x, self.y, dx, dy, radius, 52.5f, [&](Enemy& enemy) {
+            sys.knockbackEnemy(enemy, self.x, self.y, 55.0f + 65.0f * charge);
+          });
+    } else if (slot == 2) {
+      sys.endZone(self.kitTarget);
+      AbilitySystem::Zone domain;
+      domain.ownerId = self.id;
+      aimPoint(ctx, 650.0f, domain.x, domain.y);
+      domain.radius = 475.0f;
+      domain.lifeMs = std::numeric_limits<float>::infinity();
+      domain.tickMs = 1000.0f;
+      domain.theme = VfxTheme::Steel;
+      domain.variant = 2;
+      auto* system = &sys;
+      domain.onPlayerTick = [system](AbilitySystem::Zone& zone, Player& ally) {
+        if (ally.id != zone.ownerId ||
+            ally.characterId != Arena::CharacterId::Valthor)
+          return;
+        system->applyToPlayer(ally, Effect::Fortified, 1, zone.ownerId);
+        system->applyToPlayer(ally, Effect::Mend, 1, zone.ownerId);
+      };
+      self.kitTarget = sys.spawnZone(std::move(domain));
+    } else {
+      const auto* domain = sys.findZone(self.kitTarget);
+      for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
+        if ((domain &&
+             dist(domain->x, domain->y, enemy.x, enemy.y) <= domain->radius) ||
+            sys.effects().getEnemyEffects(id).hasEffect(Effect::Vulnerable)) {
+          sys.applyToEnemy(enemy, Effect::Stunned, 1, self.id, 1300.0f);
+        }
+      }
+      sys.fxRing(self.x, self.y, 200.0f, VfxTheme::Steel);
+    }
+  }
+};
+
+class MordrynKit : public Kit {
+  static constexpr float DEMON_MS = 16000.0f;
+
+  static void gainRage(Player& self, float amount) {
+    if (self.kitTimer[1] > 0.0f) return;
+    self.kitTimer[0] = std::min(100.0f, self.kitTimer[0] + amount);
+    if (self.kitTimer[0] >= 100.0f) self.kitTimer[1] = DEMON_MS;
+  }
+
+ public:
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    if (self.kitTimer[1] > 0.0f && self.kitMode == 0) {
+      self.kitMode = 1;
+      sys.fxBurst(self.x, self.y, 165.0f, VfxTheme::Fire);
+      sys.fxRing(self.x, self.y, 205.0f, VfxTheme::Shadow);
+      sys.enemiesInCircle(self.x, self.y, 165.0f, [&](Enemy& enemy) {
+        sys.damageEnemy(self.id, enemy, 28.0f, DamageFlag::Proc);
+      });
+    }
+    self.kitTimer[1] = std::max(0.0f, self.kitTimer[1] - dtMs);
+    if (self.kitTimer[1] == 0.0f && self.kitMode != 0) {
+      self.kitTimer[0] = 0.0f;
+      self.kitMode = 0;
+    }
+    self.resource = self.kitTimer[1] > 0.0f
+                        ? 255
+                        : static_cast<uint8_t>(self.kitTimer[0] * 2.54f);
+  }
+
+  float onTakeDamage(AbilitySystem&, Player& self, float damage,
+                     uint32_t) override {
+    gainRage(self, damage * (self.shield > 0.0f ? 0.65f : 0.35f));
+    return damage;
+  }
+
+  void onDealDamage(AbilitySystem& sys, Player& self, Enemy& enemy,
+                    float damage, uint32_t flags) override {
+    if ((flags & DamageFlag::Basic) && self.kitTimer[1] <= 0.0f &&
+        enemy.health <= 0.0f) {
+      sys.applyToPlayer(self, Effect::Stealth, 1, self.id);
+    }
+    if (self.kitTimer[1] > 0.0f &&
+        sys.effects().getPlayerEffects(self.id).hasEffect(Effect::Haste)) {
+      self.kitTimer[1] = std::min(DEMON_MS, self.kitTimer[1] + 135.0f);
+    } else {
+      gainRage(self, damage * 0.4f);
+    }
+  }
+
+  bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
+    return slot != 3 || self.kitTimer[1] > 0.0f ||
+           assaultTarget(sys, self, self.aimX, self.aimY);
+  }
+
+  void cast(AbilityContext& ctx, int slot) override {
+    AbilitySystem& sys = ctx.sys;
+    Player& self = ctx.self;
+    const float dx = ctx.dirX;
+    const float dy = ctx.dirY;
+    const float charge = ctx.charge;
+    bool demon = self.kitTimer[1] > 0.0f;
+    auto theme = demon ? VfxTheme::Fire : VfxTheme::Shadow;
+    if (slot == 0 || (slot == 1 && !demon)) {
+      float range =
+          slot == 0 ? (demon ? 168.0f : 125.0f) : 150.0f + 130.0f * charge;
+      float half = slot == 0 ? (demon ? 60.0f : 33.0f) : 30.0f + 27.0f * charge;
+      float power =
+          slot == 0 ? (demon ? 38.0f : 24.0f) : 26.0f + 36.0f * charge;
+      sys.fxSlash(self.x, self.y, dx, dy, range, half * 2.0f, theme, self.id);
+      sys.enemiesInCone(self.x, self.y, dx, dy, range, half, [&](Enemy& enemy) {
+        auto flags = DamageFlag::Melee |
+                     (slot == 0 ? DamageFlag::Basic : DamageFlag::None);
+        sys.damageEnemy(self.id, enemy, power, flags);
+      });
+    } else if (slot == 1) {
+      float radius = 105.0f + 140.0f * charge;
+      sys.fxBurst(self.x, self.y, radius, theme);
+      sys.enemiesInCircle(self.x, self.y, radius, [&](Enemy& enemy) {
+        sys.damageEnemy(self.id, enemy, 33.0f + 40.0f * charge);
+      });
+    } else if (slot == 2) {
+      if (demon)
+        sys.applyToPlayer(self, Effect::Haste, 2, self.id);
+      else
+        sys.grantShield(self, 47.0f, 3500.0f);
+      sys.fxRing(self.x, self.y, 85.0f, theme);
+    } else {
+      float x = self.x + dx * 410.0f;
+      float y = self.y + dy * 410.0f;
+      if (!demon) {
+        const auto* enemy = assaultTarget(sys, self, ctx.aimX, ctx.aimY);
+        if (!enemy) return;
+        x = enemy->x;
+        y = enemy->y;
+      }
+      sys.clampToWorld(x, y);
+      float distance = dist(self.x, self.y, x, y);
+      float travel =
+          demon ? std::min(145.0f, distance) : std::max(0.0f, distance - 35.0f);
+      if (travel > 0.0f) {
+        sys.dashPlayer(self, (x - self.x) / distance, (y - self.y) / distance,
+                       travel, 200.0f, true);
+      }
+      sys.fxBeam(self.x, self.y, x, y, 52.0f, 230.0f, theme);
+      sys.enemiesInLine(self.x, self.y, x, y, 30.0f, [&](Enemy& enemy) {
+        sys.damageEnemy(self.id, enemy, demon ? 57.0f : 34.0f);
+        if (!demon) gainRage(self, 4.0f);
+      });
+    }
+  }
+
+ private:
+  static Enemy* assaultTarget(AbilitySystem& sys, const Player& self, float x,
+                              float y) {
+    auto* enemy = sys.nearestEnemy(x, y, 90.0f);
+    if (!enemy || dist(self.x, self.y, enemy->x, enemy->y) > 285.0f)
+      return nullptr;
+    return enemy;
+  }
+};
+
+class ElianaKit : public Kit {
+ public:
+  void onEnemyHit(AbilitySystem& sys, Player& self, Player&, Enemy& enemy,
+                  float damage) override {
+    if (dist(self.x, self.y, enemy.x, enemy.y) > 325.0f ||
+        !sys.effects().getEnemyEffects(enemy.id).hasEffect(Effect::Weakened))
+      return;
+    float amount = damage * 0.25f;
+    float overflow = amount - sys.healPlayer(self.id, self, amount);
+    if (overflow <= 0.0f) return;
+    float missing = 0.0f;
+    sys.playersInCircle(self.x, self.y, 250.0f, [&](Player& ally) {
+      if (ally.id != self.id) missing += ally.maxHealth - ally.health;
+    });
+    if (missing <= 0.0f) return;
+    float fraction = std::min(1.0f, overflow / missing);
+    sys.playersInCircle(self.x, self.y, 250.0f, [&](Player& ally) {
+      if (ally.id != self.id) {
+        sys.healPlayer(self.id, ally,
+                       (ally.maxHealth - ally.health) * fraction);
+      }
+    });
+  }
+
+  bool canRecast(const Player& self, int slot) const override {
+    return slot == 3 && self.kitTarget != 0;
+  }
+
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    if (!self.kitTarget) return;
+    if (self.linkId) {
+      if (auto* ally = sys.findPlayer(self.linkId); ally && ally->isAlive()) {
+        self.propX = ally->x;
+        self.propY = ally->y;
+        if (self.kitTimer[1] <= 0.0f) {
+          sys.applyToPlayer(*ally, Effect::Haste, 3, self.id, 1000.0f);
+          self.kitTimer[1] = 1100.0f;
+        }
+        self.kitTimer[1] -= dtMs;
+        return;
+      }
+      self.linkId = 0;
+      placeTotem(sys, self);
+      return;
+    }
+    if (!sys.findZone(self.kitTarget)) {
+      self.kitTarget = 0;
+      return;
+    }
+    if (auto* ally =
+            sys.nearestAlly(self, self.propX, self.propY, 62.0f, false)) {
+      self.linkId = ally->id;
+      self.kitTimer[1] = 0.0f;
+      sys.endZone(self.kitTarget);
+    }
+  }
+
+  void cast(AbilityContext& ctx, int slot) override {
+    AbilitySystem& sys = ctx.sys;
+    Player& self = ctx.self;
+    const float charge = ctx.charge;
+    if (slot == 0) {
+      if (Player* ally = autoAttackAlly(sys, self)) {
+        sys.healPlayer(self.id, *ally, 12.0f);
+        sys.fxBurst(ally->x, ally->y, 50.0f, VfxTheme::Heal);
+        return;
+      }
+      float x, y;
+      aimPoint(ctx, 300.0f, x, y);
+      sys.fxBurst(x, y, 72.0f, VfxTheme::Psychic);
+      sys.enemiesInCircle(x, y, 72.0f, [&](Enemy& enemy) {
+        sys.applyToEnemy(enemy, Effect::Weakened, 1, self.id);
+        sys.touchEnemy(self.id, enemy, DamageFlag::Basic);
+      });
+    } else if (slot == 1) {
+      float radius = 110.0f + 155.0f * charge;
+      sys.fxRing(self.x, self.y, radius, VfxTheme::Psychic);
+      sys.playersInCircle(self.x, self.y, radius, [&](Player& ally) {
+        sys.applyToPlayer(ally, Effect::Anchored, 1, self.id);
+        sys.applyToPlayer(ally, Effect::Empowered, 1, self.id);
+      });
+      sys.enemiesInCircle(self.x, self.y, radius, [&](Enemy& enemy) {
+        sys.applyToEnemy(enemy, Effect::Vulnerable, 1, self.id);
+        sys.touchEnemy(self.id, enemy);
+      });
+    } else if (slot == 2) {
+      float x, y;
+      aimPoint(ctx, 420.0f, x, y);
+      if (auto* enemy = sys.nearestEnemy(x, y, 95.0f)) {
+        sys.corruptBuffs(self.id, enemy->id, true, false);
+        auto effects = sys.effects().getEnemyEffects(enemy->id).effects;
+        for (const auto& effect : effects) {
+          if (EffectRegistry::getCategory(effect.type) ==
+                  EffectCategory::Debuff &&
+              effect.type != Effect::Poison && effect.type != Effect::Wound) {
+            sys.spreadEffect(*enemy, effect.type, 180.0f);
+          }
+        }
+        sys.fxBurst(enemy->x, enemy->y, 180.0f, VfxTheme::Psychic);
+        sys.touchEnemy(self.id, *enemy);
+      }
+    } else if (self.kitTarget) {
+      auto* currentCarrier = sys.findPlayer(self.linkId);
+      const float x = currentCarrier && currentCarrier->isAlive()
+                          ? currentCarrier->x
+                          : self.propX;
+      const float y = currentCarrier && currentCarrier->isAlive()
+                          ? currentCarrier->y
+                          : self.propY;
+      if (!blinkNear(sys, self, x, y)) return;
+      sys.endZone(self.kitTarget);
+      if (auto* carrier = sys.findPlayer(self.linkId)) {
+        const auto* haste = sys.effects()
+                                .getPlayerEffects(carrier->id)
+                                .findEffect(Effect::Haste);
+        if (haste && haste->sourceId == self.id) {
+          sys.effects().removeEffect(carrier->id, false, Effect::Haste);
+        }
+      }
+      self.kitTarget = self.linkId = 0;
+      self.cooldownMs[3] = 0.0f;
+    } else {
+      aimPoint(ctx, 520.0f, self.propX, self.propY);
+      placeTotem(sys, self);
+    }
+  }
+
+ private:
+  static void placeTotem(AbilitySystem& sys, Player& self) {
+    AbilitySystem::Zone totem;
+    totem.ownerId = self.id;
+    totem.x = self.propX;
+    totem.y = self.propY;
+    totem.radius = 62.0f;
+    totem.lifeMs = std::numeric_limits<float>::infinity();
+    totem.theme = VfxTheme::Heal;
+    totem.variant = 2;
+    self.kitTarget = sys.spawnZone(std::move(totem));
+  }
+};
+
+class NamoraKit : public Kit {
+ public:
+  void cast(AbilityContext& ctx, int slot) override {
+    AbilitySystem& sys = ctx.sys;
+    Player& self = ctx.self;
+    const float dx = ctx.dirX;
+    const float dy = ctx.dirY;
+    const float charge = ctx.charge;
+    const bool open = self.resource != 0;
+    if (slot == 0) {
+      float range = open ? 350.0f : 122.0f;
+      sys.fxCone(self.x, self.y, dx, dy, range, 60.0f, VfxTheme::Wind);
+      Enemy* enemy = sys.findEnemy(self.castTargetId);
+      if (!enemy) return;
+      if (!open) sys.applyToEnemy(*enemy, Effect::Vulnerable, 1, self.id);
+      if (dist(self.x, self.y, enemy->x, enemy->y) <= 125.0f + enemy->radius) {
+        int nearby = sys.countEnemies(self.x, self.y, 160.0f,
+                                      [](const Enemy&) { return true; });
+        sys.applyToPlayer(self, Effect::Guard, std::min(nearby, 4), self.id);
+      }
+      sys.damageEnemy(
+          self.id, *enemy, 11.0f,
+          DamageFlag::Basic | (open ? DamageFlag::None : DamageFlag::Melee));
+    } else if (slot == 1) {
+      float radius = 140.0f + 110.0f * charge;
+      self.cooldownMs[2] = 0.0f;
+      self.resource = open ? 0 : 255;
+      sys.fxRing(self.x, self.y, radius, VfxTheme::Wind);
+      sys.enemiesInCircle(self.x, self.y, radius, [&](Enemy& enemy) {
+        if (open) {
+          sys.pullEnemy(enemy, self.x, self.y, 100.0f + charge * 60.0f, 55.0f);
+          if (charge >= 1.0f)
+            sys.applyToPlayer(self, Effect::Guard, 1, self.id);
+        } else {
+          sys.knockbackEnemy(enemy, self.x, self.y, 95.0f + charge * 65.0f);
+          if (charge >= 1.0f) {
+            int stacks = sys.effects().getEnemyEffects(enemy.id).getStacks(
+                Effect::Empowered);
+            sys.effects().removeEffect(enemy.id, true, Effect::Empowered);
+            sys.applyToEnemy(enemy, Effect::Weakened, stacks, self.id);
+          }
+        }
+        sys.touchEnemy(self.id, enemy);
+      });
+      if (!open && charge >= 1.0f) {
+        sys.playersInCircle(self.x, self.y, radius, [&](Player& ally) {
+          int stacks = sys.effects().getPlayerEffects(ally.id).getStacks(
+              Effect::Vulnerable);
+          sys.effects().removeEffect(ally.id, false, Effect::Vulnerable);
+          sys.applyToPlayer(ally, Effect::Fortified, stacks, self.id);
+        });
+      }
+    } else if (slot == 2) {
+      if (open) {
+        float x = self.x + dx * 350.0f, y = self.y + dy * 350.0f;
+        sys.fxBeam(self.x, self.y, x, y, 65.0f, 250.0f, VfxTheme::Wind);
+        sys.enemiesInLine(self.x, self.y, x, y, 35.0f, [&](Enemy& enemy) {
+          sys.applyToEnemy(enemy, Effect::Vulnerable, 1, self.id);
+          sys.damageEnemy(self.id, enemy, 17.0f);
+        });
+      } else {
+        sys.fxRing(self.x, self.y, 155.0f, VfxTheme::Wind);
+        sys.enemiesInCircle(self.x, self.y, 155.0f, [&](Enemy& enemy) {
+          const auto& effects = sys.effects().getEnemyEffects(enemy.id);
+          if (effects.hasEffect(Effect::Vulnerable)) {
+            sys.applyToEnemy(enemy, Effect::Stunned, 1, self.id, 1000.0f);
+          }
+          sys.damageEnemy(self.id, enemy,
+                          effects.hasEffect(Effect::Berserk) ? 35.0f : 17.0f);
+        });
+      }
+    } else if (auto* ally = lowestAlly(sys, self.x, self.y, 340.0f, self.id)) {
+      int stacks =
+          sys.effects().getPlayerEffects(self.id).getStacks(Effect::Guard);
+      if (stacks <= 0) return;
+      int before =
+          sys.effects().getPlayerEffects(ally->id).getStacks(Effect::Guard);
+      sys.applyFrom(self, *ally, Effect::Guard, stacks);
+      int after =
+          sys.effects().getPlayerEffects(ally->id).getStacks(Effect::Guard);
+      if (after > before) {
+        sys.effects().removeEffect(self.id, false, Effect::Guard);
+        sys.applyToPlayer(self, Effect::Guard, stacks - (after - before),
+                          self.id);
+      }
+    }
+  }
+};
+
+class StitchesKit : public Kit {
+  static float healing(AbilitySystem& sys, Player& self, float base) {
+    return base *
+           (1.0f + 0.12f * sys.effects().getPlayerEffects(self.id).getStacks(
+                               Effect::Wound));
+  }
+
+ public:
+  void cast(AbilityContext& ctx, int slot) override {
+    AbilitySystem& sys = ctx.sys;
+    Player& self = ctx.self;
+    const float dx = ctx.dirX;
+    const float dy = ctx.dirY;
+    const float charge = ctx.charge;
+    if (slot == 0) {
+      if (Player* ally = autoAttackAlly(sys, self)) {
+        sys.healPlayer(self.id, *ally, healing(sys, self, 17.0f));
+        if (ally->id == self.id)
+          sys.applyToPlayer(self, Effect::Wound, 1, self.id);
+        sys.fxBurst(ally->x, ally->y, 45.0f, VfxTheme::Heal);
+        return;
+      }
+      float amount = sys.healPlayer(self.id, self, healing(sys, self, 17.0f));
+      if (amount > 0.0f) sys.applyToPlayer(self, Effect::Wound, 1, self.id);
+      if (auto* enemy = sys.findEnemy(self.castTargetId)) {
+        sys.fxSlash(self.x, self.y, dx, dy, 115.0f, 62.0f, VfxTheme::Blood,
+                    self.id);
+        sys.touchEnemy(self.id, *enemy, DamageFlag::Basic);
+      }
+    } else if (slot == 1) {
+      Player* ally = aimedAlly(ctx, 170.0f + 390.0f * charge, true);
+      if (ally->id != self.id) {
+        float x = ally->x - self.x, y = ally->y - self.y;
+        float distance = std::hypot(x, y);
+        if (distance > 36.0f) {
+          sys.dashPlayer(self, x / distance, y / distance, distance - 30.0f,
+                         225.0f, true);
+        }
+      }
+      float amount = healing(sys, self, 23.0f + 42.0f * charge);
+      auto* system = &sys;
+      auto patch = [system, caster = self.id, target = ally->id, amount,
+                    full = charge >= 1.0f]() {
+        auto* stitches = system->findPlayer(caster);
+        auto* patient = system->findPlayer(target);
+        if (!stitches || stitches->isDead() ||
+            stitches->characterId != Arena::CharacterId::Stitches || !patient ||
+            patient->isDead())
+          return;
+        if (dist(stitches->x, stitches->y, patient->x, patient->y) > 115.0f &&
+            !blinkNear(*system, *stitches, patient->x, patient->y))
+          return;
+        system->healPlayer(caster, *patient, amount);
+        // The injury belongs to the patch itself, including on a full-health
+        // ally.
+        system->applyToPlayer(*patient, Effect::Wound,
+                              static_cast<int>(std::ceil(amount / 48.0f)),
+                              caster);
+        if (full) system->healPlayer(caster, *patient, 18.0f);
+        system->fxBurst(patient->x, patient->y, 66.0f, VfxTheme::Heal);
+      };
+      if (ally->id == self.id)
+        patch();
+      else
+        sys.schedule(225.0f, std::move(patch));
+    } else if (slot == 2) {
+      if (auto* ally = aimedAlly(ctx, 360.0f, false)) {
+        if (const auto* wound =
+                sys.effects().getPlayerEffects(ally->id).findEffect(
+                    Effect::Wound)) {
+          EffectInstance copied = *wound;
+          sys.applyToPlayer(self, Effect::Wound, copied.stacks, self.id,
+                            copied.remainingDuration);
+          sys.effects().removeEffect(ally->id, false, Effect::Wound);
+          sys.fxTether(self.x, self.y, ally->x, ally->y, 350.0f,
+                       VfxTheme::Blood);
+        }
+      }
+    } else {
+      int wounds =
+          sys.effects().getPlayerEffects(self.id).getStacks(Effect::Wound);
+      sys.applyToPlayer(self, Effect::Haste, wounds, self.id);
+      sys.fxRing(self.x, self.y, 80.0f, VfxTheme::Blood);
+    }
+  }
+};
+
+class LilithKit : public Kit {
+ public:
+  void onEnemyHit(AbilitySystem& sys, Player& self, Player& attacker,
+                  Enemy& enemy, float) override {
+    if (self.linkId == attacker.id) {
+      sys.applyToEnemy(enemy, Effect::Weakened, 1, self.id);
+    }
+    if (dist(self.x, self.y, attacker.x, attacker.y) > 280.0f) return;
+    const auto& effects = sys.effects().getEnemyEffects(enemy.id).effects;
+    if (std::any_of(effects.begin(), effects.end(),
+                    [](const EffectInstance& effect) {
+                      return EffectRegistry::getCategory(effect.type) ==
+                             EffectCategory::Debuff;
+                    })) {
+      sys.applyToPlayer(attacker, Effect::Mend, 1, self.id);
+    }
+  }
+
+  void onAllyHealed(AbilitySystem& sys, Player& self, Player& target,
+                    float amount) override {
+    if (!self.linkId) return;
+    if (target.id == self.linkId) {
+      sys.healPlayer(self.id, self, amount * 0.5f, false, true);
+    } else if (target.id == self.id) {
+      if (auto* ally = sys.findPlayer(self.linkId)) {
+        sys.healPlayer(self.id, *ally, amount * 0.5f, false, true);
+      }
+    }
+  }
+
+  bool canRecast(const Player& self, int slot) const override {
+    return slot == 2 && self.linkId != 0;
+  }
+
+  float speedMultiplier(const Player& self) const override {
+    return self.kitTimer[1] > 0.0f ? 1.55f : 1.0f;
+  }
+
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    if (self.linkId) {
+      auto* ally = sys.findPlayer(self.linkId);
+      self.kitTimer[0] -= dtMs;
+      if (self.kitTimer[0] <= 0.0f || !ally || ally->isDead()) self.linkId = 0;
+    }
+    if (self.kitTimer[1] <= 0.0f) return;
+    self.kitTimer[1] -= dtMs;
+    if (self.kitTimer[1] <= 0.0f) {
+      sys.fxRing(self.x, self.y, 170.0f, VfxTheme::Shadow);
+      sys.playersInCircle(self.x, self.y, 170.0f, [&](Player& ally) {
+        sys.applyToPlayer(ally, Effect::Mend, 1, self.id);
+      });
+      return;
+    }
+    self.kitTimer[2] -= dtMs;
+    if (self.kitTimer[2] > 0.0f) return;
+    self.kitTimer[2] = 250.0f;
+    AbilitySystem::Zone trail;
+    trail.ownerId = self.id;
+    trail.x = self.x;
+    trail.y = self.y;
+    trail.radius = 57.0f;
+    trail.lifeMs = 950.0f;
+    trail.theme = VfxTheme::Shadow;
+    auto* system = &sys;
+    trail.onPlayerTick = [system](AbilitySystem::Zone& zone, Player& ally) {
+      if (ally.id != zone.ownerId)
+        system->applyToPlayer(ally, Effect::Stealth, 1, zone.ownerId, 900.0f);
+    };
+    trail.onEnemyTick = [system](AbilitySystem::Zone& zone, Enemy& enemy) {
+      system->applyToEnemy(enemy, Effect::Slow, 1, zone.ownerId, 900.0f);
+    };
+    sys.spawnZone(std::move(trail));
+  }
+
+  void cast(AbilityContext& ctx, int slot) override {
+    AbilitySystem& sys = ctx.sys;
+    Player& self = ctx.self;
+    const float dx = ctx.dirX;
+    const float dy = ctx.dirY;
+    const float charge = ctx.charge;
+    if (slot == 0) {
+      if (Player* ally = autoAttackAlly(sys, self)) {
+        sys.healPlayer(self.id, *ally, 17.0f);
+        sys.fxCone(self.x, self.y, dx, dy, 265.0f, 86.0f, VfxTheme::Shadow);
+        return;
+      }
+      constexpr float range = 265.0f;
+      Player* patient = &self;
+      sys.playersInCone(self.x, self.y, dx, dy, range, 43.0f,
+                        [&](Player& ally) {
+                          if (ally.health / ally.maxHealth <
+                              patient->health / patient->maxHealth)
+                            patient = &ally;
+                        });
+      sys.fxCone(self.x, self.y, dx, dy, range, 86.0f, VfxTheme::Shadow);
+      sys.healPlayer(self.id, *patient, 17.0f);
+      sys.enemiesInCone(
+          self.x, self.y, dx, dy, range, 43.0f, [&](Enemy& enemy) {
+            sys.applyToEnemy(enemy, Effect::Vulnerable, 1, self.id);
+            if (auto* partner = sys.findPlayer(self.linkId);
+                partner && partner->isAlive()) {
+              sys.applyToPlayer(*partner, Effect::Empowered, 1, self.id);
+            }
+            sys.touchEnemy(self.id, enemy, DamageFlag::Basic);
+          });
+    } else if (slot == 1) {
+      float radius = 110.0f + 160.0f * charge;
+      sys.fxRing(self.x, self.y, radius, VfxTheme::Shadow);
+      sys.playersInCircle(self.x, self.y, radius, [&](Player& ally) {
+        sys.applyToPlayer(ally, Effect::Mend, 2, self.id);
+        sys.applyToPlayer(ally, Effect::Blessed, 1, self.id);
+      });
+      sys.enemiesInCircle(self.x, self.y, radius, [&](Enemy& enemy) {
+        sys.applyToEnemy(enemy, Effect::Weakened, 2, self.id);
+        sys.applyToEnemy(enemy, Effect::Cursed, 1, self.id);
+        sys.touchEnemy(self.id, enemy);
+      });
+    } else if (slot == 2) {
+      if (self.linkId) {
+        if (auto* partner = sys.findPlayer(self.linkId)) {
+          sys.fxTether(self.x, self.y, partner->x, partner->y, 500.0f,
+                       VfxTheme::Shadow);
+          sys.enemiesInLine(self.x, self.y, partner->x, partner->y, 36.0f,
+                            [&](Enemy& enemy) {
+                              sys.corruptBuffs(self.id, enemy.id, true, false);
+                              sys.touchEnemy(self.id, enemy);
+                            });
+        }
+        self.linkId = 0;
+      } else if (auto* ally = aimedAlly(ctx, 380.0f, false)) {
+        self.linkId = ally->id;
+        self.kitTimer[0] = 8000.0f;
+      }
+    } else {
+      self.kitTimer[1] = self.hiddenMs = self.intangibleMs = 1800.0f;
+      self.kitTimer[2] = 0.0f;
+    }
+  }
+};
+
+class MilesKit : public Kit {
+  static void copyEffects(AbilitySystem& sys, Player& self, Player& from,
+                          Player& to) {
+    bool resonant =
+        sys.effects().getPlayerEffects(self.id).hasEffect(Effect::Resonance);
+    auto effects = sys.effects().getPlayerEffects(from.id).effects;
+    for (const auto& effect : effects) {
+      if (effect.type == Effect::Mend ||
+          (resonant && effect.type != Effect::Resonance)) {
+        sys.applyToPlayer(to, effect.type, effect.stacks, self.id,
+                          effect.remainingDuration);
+      }
+    }
+    if (resonant) sys.effects().removeEffect(self.id, false, Effect::Resonance);
+  }
+
+  static void exitHost(AbilitySystem& sys, Player& self) {
+    if (self.linkId) {
+      if (auto* ally = sys.findPlayer(self.linkId); ally && ally->isAlive()) {
+        copyEffects(sys, self, *ally, self);
+      }
+    }
+    const auto* collision = sys.collisionSystem();
+    if (collision && !collision->isPositionValid(
+                         self.x, self.y, Arena::Tuning::PLAYER_RADIUS)) {
+      sys.blinkPlayer(self, self.propX, self.propY);
+    }
+    self.kitAnchored = false;
+    self.hiddenMs = 0.0f;
+    self.kitTarget = self.linkId = 0;
+    self.kitMode = 0;
+    self.cooldownMs[0] = 1250.0f;
+  }
+
+  static void enterHost(AbilitySystem& sys, Player& self, float x, float y) {
+    self.propX = self.x;
+    self.propY = self.y;
+    self.kitMode = 1;
+    self.kitTimer[1] = 0.0f;
+    self.kitAnchored = true;
+    self.hiddenMs = 100.0f;
+    sys.fxTether(self.x, self.y, x, y, 280.0f, VfxTheme::Nanite);
+  }
+
+ public:
+  bool canCast(AbilitySystem&, const Player& self, int slot) override {
+    return slot != 0 || self.kitMode == 0;
+  }
+
+  void primaryPress(AbilityContext& ctx) override {
+    if (ctx.self.kitMode != 0) exitHost(ctx.sys, ctx.self);
+  }
+
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    if (self.kitMode == 0) return;
+    self.hiddenMs = 100.0f;
+    auto* ally = sys.findPlayer(self.linkId);
+    auto* enemy = sys.findEnemy(self.kitTarget);
+    if (!(ally && ally->isAlive() && ally->characterId) &&
+        !(enemy && enemy->state != EnemyState::Dead)) {
+      exitHost(sys, self);
+      return;
+    }
+    self.x = ally ? ally->x : enemy->x;
+    self.y = ally ? ally->y : enemy->y;
+    self.kitTimer[1] -= dtMs;
+    if (self.kitTimer[1] > 0.0f) return;
+    self.kitTimer[1] = 1000.0f;
+    if (enemy) {
+      sys.applyToEnemy(*enemy, Effect::Confused, 1, self.id, 1100.0f);
+      return;
+    }
+    sys.healPlayer(self.id, *ally, 6.0f);
+    sys.applyToPlayer(*ally, Effect::Mend, 1, self.id);
+    auto effects = sys.effects().getPlayerEffects(ally->id).effects;
+    auto debuff = std::find_if(
+        effects.begin(), effects.end(), [](const EffectInstance& effect) {
+          return EffectRegistry::getCategory(effect.type) ==
+                 EffectCategory::Debuff;
+        });
+    if (debuff != effects.end())
+      sys.effects().removeEffect(ally->id, false, debuff->type);
+  }
+
+  void cast(AbilityContext& ctx, int slot) override {
+    AbilitySystem& sys = ctx.sys;
+    Player& self = ctx.self;
+    const float charge = ctx.charge;
+    if (slot == 0) {
+      if (auto* ally = autoAttackAlly(sys, self)) {
+        if (ally->id == self.id || ally->kitAnchored) return;
+        copyEffects(sys, self, self, *ally);
+        self.linkId = ally->id;
+        enterHost(sys, self, ally->x, ally->y);
+      } else if (auto* enemy = sys.findEnemy(self.castTargetId)) {
+        self.kitTarget = enemy->id;
+        enterHost(sys, self, enemy->x, enemy->y);
+        sys.applyToEnemy(*enemy, Effect::Confused, 1, self.id, 1800.0f);
+        sys.touchEnemy(self.id, *enemy, DamageFlag::Basic);
+      }
+    } else if (slot == 1) {
+      auto* ally = aimedAlly(ctx, 480.0f, true);
+      int stacks = 1 + static_cast<int>(charge * 4.0f);
+      sys.applyFrom(self, *ally, Effect::Haste, stacks);
+      sys.applyFrom(self, *ally, Effect::Mend, stacks);
+      sys.healPlayer(self.id, *ally, 4.0f * stacks);
+    } else if (slot == 2) {
+      auto* ally = aimedAlly(ctx, 480.0f, true);
+      sys.applyToPlayer(self, Effect::Resonance, 1, self.id);
+      doubleStacks(sys, ally->id, false, Effect::Mend);
+      doubleStacks(sys, ally->id, false, Effect::Haste);
+      sys.fxTether(self.x, self.y, ally->x, ally->y, 400.0f, VfxTheme::Nanite);
+    } else if (auto* ally = sys.nearestAlly(
+                   self, ctx.aimX, ctx.aimY,
+                   std::numeric_limits<float>::infinity(), false)) {
+      if (self.kitMode != 0) exitHost(sys, self);
+      constexpr float gap = 2.0f * Arena::Tuning::PLAYER_RADIUS + 4.0f;
+      const float angle = std::atan2(self.y - ally->y, self.x - ally->x);
+      const auto* collision = sys.collisionSystem();
+      for (float turn : {0.0f, 90.0f, -90.0f, 180.0f}) {
+        float x = ally->x + gap * std::cos(angle + turn * 0.01745329252f);
+        float y = ally->y + gap * std::sin(angle + turn * 0.01745329252f);
+        sys.clampToWorld(x, y);
+        if (!collision ||
+            collision->isPositionValid(x, y, Arena::Tuning::PLAYER_RADIUS)) {
+          sys.blinkPlayer(self, x, y);
+          break;
+        }
+      }
+    }
+  }
+
+  bool onLethal(AbilitySystem& sys, Player& self) override {
+    if (self.kitMode != 0) exitHost(sys, self);
+    return false;
   }
 };
 
@@ -4153,6 +5300,22 @@ std::unique_ptr<Kit> makeKit(uint32_t characterId) {
       return std::make_unique<WadeKit>();
     case Presidente:
       return std::make_unique<PresidenteKit>();
+    case Arena::CharacterId::Fagan:
+      return std::make_unique<FaganKit>();
+    case Arena::CharacterId::Valthor:
+      return std::make_unique<ValthorKit>();
+    case Arena::CharacterId::Mordryn:
+      return std::make_unique<MordrynKit>();
+    case Arena::CharacterId::Eliana:
+      return std::make_unique<ElianaKit>();
+    case Arena::CharacterId::Namora:
+      return std::make_unique<NamoraKit>();
+    case Arena::CharacterId::Stitches:
+      return std::make_unique<StitchesKit>();
+    case Arena::CharacterId::Lilith:
+      return std::make_unique<LilithKit>();
+    case Arena::CharacterId::Miles:
+      return std::make_unique<MilesKit>();
     default:
       return nullptr;
   }

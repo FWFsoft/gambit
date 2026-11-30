@@ -51,6 +51,17 @@ struct World {
     combat.applyKitStats(players[HERO_ID]);
   }
 
+  Player &ally(float x, float y) {
+    Player player;
+    player.id = 2;
+    player.characterId = Arena::CharacterId::Wade;
+    player.x = x;
+    player.y = y;
+    auto &added = players.emplace(player.id, player).first->second;
+    combat.applyKitStats(added);
+    return added;
+  }
+
   Player &hero() { return players[HERO_ID]; }
 
   uint32_t foe(float x, float y) {
@@ -279,12 +290,260 @@ void test_UnconvertedKitsKeepThePressedLmb() {
   }
 }
 
+void test_RemainingRosterKitsUseTargetedAutoAttacks() {
+  using namespace Arena::CharacterId;
+  for (uint32_t id = 1; id <= 20; ++id) {
+    assert(Arena::isPlayable(id));
+    assert(makeKit(id));
+    assert(Arena::hasAutoAttack(id) == (id != Nyx));
+  }
+
+  for (uint32_t id :
+       {Eliana, Fagan, Lilith, Miles, Mordryn, Namora, Stitches, Valthor}) {
+    World w(id);
+    const uint32_t foe = w.foe(60.0f, 0.0f);
+    w.run(100.0f);
+    assert(w.swings() == 0);
+    w.target = foe;
+    w.run(100.0f);
+    assert(w.swings() == 1);
+    const auto role = Arena::kitInfo(id)->archetype;
+    if (role == Arena::Archetype::Winger ||
+        role == Arena::Archetype::Playmaker) {
+      assert(w.lost(foe) == 0.0f);
+    } else {
+      assert(w.lost(foe) > 0.0f);
+    }
+  }
+}
+
 // ---- El Presidente (specs/autoattack-presidente-kade.md) -------------------
 
 constexpr uint8_t PRIMARY = InputButtons::Primary;
 constexpr uint8_t W_KEY = InputButtons::Secondary;
 constexpr uint8_t SHIFT_KEY = InputButtons::Mobility;
 constexpr uint8_t Q_KEY = InputButtons::Special;
+
+void test_RelicSelectionAndStanceSwitching() {
+  World fagan(Arena::CharacterId::Fagan);
+  fagan.drive(200.0f, W_KEY, 60.0f, 0.0f);
+  fagan.drive(TICK_MS, W_KEY | Q_KEY, 60.0f, 0.0f);
+  assert(fagan.hero().resource == 2 && fagan.hero().chargeSlot < 0);
+  fagan.run(200.0f);
+  fagan.drive(TICK_MS, Q_KEY, 60.0f, 0.0f);
+  assert(fagan.hero().resource == 0 && fagan.hero().kitTimer[1] > 0.0f);
+
+  World namora(Arena::CharacterId::Namora);
+  const uint32_t foe = namora.foe(260.0f, 0.0f);
+  namora.target = foe;
+  namora.run(200.0f);
+  assert(namora.swings() == 0);
+  namora.drive(200.0f, W_KEY, 260.0f, 0.0f);
+  namora.run(250.0f);
+  assert(namora.hero().resource == 255 && namora.swings() == 1);
+}
+
+void test_FaganRelicsCoverAllFourRoles() {
+  const auto &kit = *Arena::kitInfo(Arena::CharacterId::Fagan);
+  assert(Arena::combatArchetype(kit, 0) == Arena::Archetype::Playmaker);
+
+  World crystal(Arena::CharacterId::Fagan);
+  const auto target = crystal.foe(70.0f, 0.0f);
+  crystal.drive(200.0f, W_KEY, 70.0f, 0.0f);
+  crystal.drive(TICK_MS, 0, 70.0f, 0.0f);
+  assert(Arena::combatArchetype(kit, crystal.hero().resource) ==
+         Arena::Archetype::Winger);
+  crystal.hero().health -= 35.0f;
+  const float health = crystal.hero().health;
+  crystal.target = target;
+  crystal.run(250.0f);
+  assert(crystal.hero().health > health && crystal.lost(target) == 0.0f);
+
+  World horn(Arena::CharacterId::Fagan);
+  const auto foe = horn.foe(100.0f, 0.0f);
+  horn.drive(200.0f, W_KEY, 100.0f, 0.0f);
+  horn.drive(TICK_MS, W_KEY | Q_KEY, 100.0f, 0.0f);
+  assert(Arena::combatArchetype(kit, horn.hero().resource) ==
+         Arena::Archetype::Defender);
+  assert(horn.combat.threatMultiplier(horn.hero()) ==
+         Arena::Tuning::THREAT_DEFENDER);
+  assert(horn.combat.damagePlayer(horn.hero(), 20.0f, foe) == 15.0f);
+  horn.run(250.0f);
+  horn.drive(TICK_MS, Q_KEY, 100.0f, 0.0f);
+  assert(horn.enemy(foe).tauntedBy == HERO_ID);
+  assert(Arena::combatArchetype(kit, horn.hero().resource) ==
+         Arena::Archetype::Playmaker);
+
+  World metal(Arena::CharacterId::Fagan);
+  const auto victim = metal.foe(175.0f, 0.0f);
+  metal.drive(200.0f, W_KEY, 175.0f, 0.0f);
+  metal.drive(TICK_MS, W_KEY | SHIFT_KEY, 175.0f, 0.0f);
+  assert(Arena::combatArchetype(kit, metal.hero().resource) ==
+         Arena::Archetype::Striker);
+  metal.target = victim;
+  metal.run(250.0f);
+  assert(metal.lost(victim) > horn.lost(foe));
+  assert(metal.has(victim, EffectType::Wound));
+  assert(!metal.has(victim, EffectType::Slow));
+  assert(!metal.has(victim, EffectType::Snared));
+}
+
+void test_WingersCanAutoAttackAnAlly() {
+  using namespace Arena::CharacterId;
+  for (uint32_t id : {Isaac, Eliana, Lilith, Stitches, Fagan, Valthor}) {
+    World w(id);
+    auto &ally = w.ally(50.0f, 0.0f);
+    ally.health -= 50.0f;
+    const float before = ally.health;
+    if (id == Fagan) {
+      w.drive(100.0f, W_KEY, ally.x, ally.y);
+      w.drive(TICK_MS, 0, ally.x, ally.y);
+      assert(w.hero().resource == 1);
+    }
+    w.target = ally.id;
+    w.controlFlags = ControlFlags::TargetAlly;
+    w.run(300.0f);
+    assert((ally.health > before) == (id != Valthor));
+  }
+}
+
+void test_SanctuaryTotemCanBeReclaimedFromTheGroundAndAnAlly() {
+  World w(Arena::CharacterId::Eliana);
+  auto &carrier = w.ally(600.0f, 0.0f);
+  w.drive(TICK_MS, SHIFT_KEY, 210.0f, 0.0f);
+  auto *zone = w.combat.findZone(w.hero().kitTarget);
+  assert(zone && zone->x == 210.0f);
+  w.run(10000.0f);
+  w.drive(TICK_MS, SHIFT_KEY, 0.0f, 0.0f);
+  assert(w.hero().x == 210.0f && w.hero().kitTarget == 0);
+  assert(w.hero().cooldownMs[3] == 0.0f);
+
+  w.run(200.0f);
+  w.drive(TICK_MS, SHIFT_KEY, carrier.x, carrier.y);
+  w.run(200.0f);
+  assert(w.hero().linkId == carrier.id);
+  carrier.x += 125.0f;
+  w.drive(TICK_MS, SHIFT_KEY, 0.0f, 0.0f);
+  assert(w.hero().x == carrier.x && w.hero().kitTarget == 0);
+}
+
+void test_MilesCanStayInAndLeaveAnAlly() {
+  World w(Arena::CharacterId::Miles);
+  const auto &host = w.ally(110.0f, 0.0f);
+  w.target = host.id;
+  w.controlFlags = ControlFlags::TargetAlly;
+  w.run(8000.0f);
+  assert(w.hero().kitAnchored && w.hero().linkId == host.id);
+  w.target = 0;
+  w.drive(TICK_MS, PRIMARY, 0.0f, 0.0f);
+  assert(!w.hero().kitAnchored && w.hero().linkId == 0);
+}
+
+void test_StitchesWoundsAnAllyWhenPatchingAtFullHealth() {
+  World w(Arena::CharacterId::Stitches);
+  const auto &ally = w.ally(130.0f, 0.0f);
+  w.drive(300.0f, W_KEY, ally.x, ally.y);
+  w.drive(TICK_MS, 0, ally.x, ally.y);
+  w.run(350.0f);
+  assert(w.effects.getPlayerEffects(ally.id).hasEffect(EffectType::Wound));
+}
+
+void test_FaganCanSwitchDirectlyBetweenRelics() {
+  World w(Arena::CharacterId::Fagan);
+  w.drive(150.0f, W_KEY, 0.0f, 0.0f);
+  w.drive(TICK_MS, 0, 0.0f, 0.0f);
+  assert(w.hero().resource == 1);
+  w.run(200.0f);
+  w.drive(100.0f, W_KEY, 0.0f, 0.0f);
+  w.drive(TICK_MS, W_KEY | SHIFT_KEY, 0.0f, 0.0f);
+  assert(w.hero().resource == 3 && w.hero().kitTimer[0] > 0.0f);
+  w.run(200.0f);
+  w.drive(100.0f, W_KEY, 0.0f, 0.0f);
+  w.drive(TICK_MS, W_KEY | Q_KEY, 0.0f, 0.0f);
+  assert(w.hero().resource == 2 && w.hero().kitTimer[2] > 0.0f);
+}
+
+void test_SovereignDomainPersistsAndRefreshesTaunt() {
+  World w(Arena::CharacterId::Valthor);
+  const auto foe = w.foe(710.0f, 0.0f);
+  w.drive(TICK_MS, Q_KEY, 550.0f, 0.0f);
+  const auto first = w.hero().kitTarget;
+  assert(w.combat.findZone(first)->x == 550.0f);
+  w.run(11000.0f);
+  assert(w.combat.findZone(first));
+  assert(w.enemy(foe).tauntedBy == HERO_ID);
+  w.drive(TICK_MS, Q_KEY, -550.0f, 0.0f);
+  assert(!w.combat.findZone(first));
+  assert(w.combat.findZone(w.hero().kitTarget)->x == -550.0f);
+}
+
+void test_MordrynEruptsAndStaysInDemonForm() {
+  World w(Arena::CharacterId::Mordryn);
+  const auto foe = w.foe(90.0f, 0.0f);
+  for (int i = 0; i < 6; ++i) {
+    w.combat.damageEnemy(HERO_ID, w.enemy(foe), 50.0f);
+  }
+  const float before = w.lost(foe);
+  w.run(TICK_MS);
+  assert(w.hero().kitMode == 1 && w.lost(foe) > before);
+  w.run(10000.0f);
+  assert(w.hero().kitMode == 1);
+  w.run(6500.0f);
+  assert(w.hero().kitMode == 0);
+}
+
+void test_MilesLeavesWhenTheHostDies() {
+  World w(Arena::CharacterId::Miles);
+  const uint32_t foe = w.foe(200.0f, 0.0f);
+  w.target = foe;
+  w.run(100.0f);
+  assert(w.hero().kitTarget == foe && w.hero().kitAnchored);
+  assert(w.has(foe, EffectType::Confused));
+  w.enemies.damageEnemy(foe, 6000.0f, 0);
+  w.run(100.0f);
+  assert(w.hero().kitTarget == 0 && !w.hero().kitAnchored);
+  assert(w.hero().hiddenMs == 0.0f);
+}
+
+void test_ElianaHealsFromAnAllysHit() {
+  World w(Arena::CharacterId::Eliana);
+  Player ally;
+  ally.id = 2;
+  ally.characterId = Arena::CharacterId::Mordryn;
+  ally.x = 40.0f;
+  w.players.emplace(ally.id, ally);
+  w.combat.applyKitStats(w.players.at(ally.id));
+  const uint32_t foe = w.foe(100.0f, 0.0f);
+  w.target = foe;
+  w.run(100.0f);
+  assert(w.has(foe, EffectType::Weakened));
+
+  w.hero().health -= 2.0f;
+  Player &striker = w.players.at(ally.id);
+  striker.health -= 50.0f;
+  const float healthBefore = striker.health;
+  w.combat.damageEnemy(ally.id, w.enemy(foe), 40.0f);
+  assert(w.hero().health == w.hero().maxHealth);
+  assert(striker.health > healthBefore);
+}
+
+void test_ValthorProtectsAnAllyBehindHisBarrier() {
+  World w(Arena::CharacterId::Valthor);
+  Player ally;
+  ally.id = 2;
+  ally.characterId = Arena::CharacterId::Stitches;
+  ally.x = -25.0f;
+  w.players.emplace(ally.id, ally);
+  w.combat.applyKitStats(w.players.at(ally.id));
+  const uint32_t foe = w.foe(140.0f, 0.0f);
+  w.drive(350.0f, W_KEY, 140.0f, 0.0f);
+  w.drive(TICK_MS, 0, 140.0f, 0.0f);
+  Player &patient = w.players.at(ally.id);
+  assert(w.combat.damagePlayer(patient, 20.0f, foe) == 0.0f);
+  assert(w.lost(foe) > 0.0f);
+  patient.y = 300.0f;
+  assert(w.combat.damagePlayer(patient, 20.0f, foe) > 0.0f);
+}
 
 // RMB on an enemy: he grabs it into a tie-up. Both slow down, it stands
 // (not lifted), and his reach becomes a throw's.
@@ -797,6 +1056,19 @@ int main() {
   test_ModernControls_RootUntilTheSwingEnds();
   test_Shots_LeadAMovingTarget();
   test_UnconvertedKitsKeepThePressedLmb();
+  test_RemainingRosterKitsUseTargetedAutoAttacks();
+  test_RelicSelectionAndStanceSwitching();
+  test_FaganRelicsCoverAllFourRoles();
+  test_WingersCanAutoAttackAnAlly();
+  test_SanctuaryTotemCanBeReclaimedFromTheGroundAndAnAlly();
+  test_MilesCanStayInAndLeaveAnAlly();
+  test_StitchesWoundsAnAllyWhenPatchingAtFullHealth();
+  test_FaganCanSwitchDirectlyBetweenRelics();
+  test_SovereignDomainPersistsAndRefreshesTaunt();
+  test_MordrynEruptsAndStaysInDemonForm();
+  test_MilesLeavesWhenTheHostDies();
+  test_ElianaHealsFromAnAllysHit();
+  test_ValthorProtectsAnAllyBehindHisBarrier();
   test_Presidente_AutoAttackGrabsIntoATieUp();
   test_Presidente_LatigoWhipsIntoTheTarget();
   test_Presidente_AttackMoveThrowsAtTheSpot();

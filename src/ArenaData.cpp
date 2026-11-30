@@ -209,8 +209,7 @@ static const KitInfo KITS[] = {
          {"Round's On Me!",
           "Toss six brews in quick succession. Everything splashed is "
           "taunted: it fights Suds for 3s.",
-          10000.0f,
-          AbilityMode::Tap, 0.0f},
+          10000.0f, AbilityMode::Tap, 0.0f},
          {"What's In This Stuff?",
           "Double Guard and Wound stacks nearby. Allies gain Fortified, "
           "enemies gain Weakened.",
@@ -297,7 +296,8 @@ static const KitInfo KITS[] = {
           11000.0f, AbilityMode::Tap, 0.0f, "Reverse Install"},
          {"They See Me Rollin'",
           "Reassemble the legs into tank treads: double base run speed and "
-          "+2 Haste. Press again, or use Acquire Biomass, to stand back up on legs.",
+          "+2 Haste. Press again, or use Acquire Biomass, to stand back up on "
+          "legs.",
           1200.0f, AbilityMode::Tap, 0.0f, "Rollin'"},
      }},
     {CharacterId::Zephyr,
@@ -348,11 +348,13 @@ static const KitInfo KITS[] = {
           6000.0f, AbilityMode::Charge, 1500.0f, "Focused Blast"},
          {"Full Release",
           "Remove your beam limiters for 3s: a huge beam you aim freely, "
-          "turned by every mirror it strikes. Everything it strikes is Stunned. "
+          "turned by every mirror it strikes. Everything it strikes is "
+          "Stunned. "
           "Afterwards you are spent: rooted for a moment.",
           16000.0f, AbilityMode::Tap, 0.0f, "Full Release"},
          {"Mirror Step",
-          "Leave a mirror where you stand and teleport through the mirror nearest the target.",
+          "Leave a mirror where you stand and teleport through the mirror "
+          "nearest the target.",
           8000.0f, AbilityMode::Tap, 0.0f, "Mirror Step"},
      }},
     {CharacterId::Mina,
@@ -518,6 +520,202 @@ static const KitInfo KITS[] = {
           "cursor. With Resonance: discharge it to roll much farther.",
           5000.0f, AbilityMode::Tap, 0.0f},
      }},
+    {CharacterId::Fagan,
+     "Fagan",
+     "Purveyor of Relics",
+     Archetype::Playmaker,
+     215.0f,
+     300.0f,
+     "Curator",
+     "Start as a Playmaker. The Time Crystal makes you a Winger, the Horn a "
+     "Defender, and Living Metal a Striker. Retired relics recover "
+     "independently.",
+     {
+         {"Pocket Knife", "Tag foes with Expose.", 650.0f, AbilityMode::Tap,
+          0.0f},
+         {"Activate Relic",
+          "Release for Time Crystal. While holding, primary selects the "
+          "Crystal, Q the Horn, and "
+          "Shift Living Metal. These chords also switch active relics.",
+          0.0f, AbilityMode::Charge, 1200.0f},
+         {"Relic Release", "Trigger the active relic and retire it.", 750.0f,
+          AbilityMode::Tap, 0.0f},
+         {"Pocket Sand", "Expose, Slow, and briefly Stun foes in a cone.",
+          6000.0f, AbilityMode::Tap, 0.0f},
+     }},
+    {CharacterId::Valthor,
+     "Valthor",
+     "the Sovereign",
+     Archetype::Defender,
+     340.0f,
+     218.0f,
+     "Dreadnaught",
+     "Automatically purify Vulnerable.",
+     {
+         {"Dominion Pulse",
+          "Pulse beneath the target's feet, damaging foes and shielding "
+          "allies.",
+          850.0f, AbilityMode::Tap, 0.0f},
+         {"Aegis of Retribution",
+          "Hold for a wider, stronger barrier. It advances, reflects absorbed "
+          "damage, and travels to the edge of your domain when cast inside.",
+          7000.0f, AbilityMode::Charge, 1300.0f},
+         {"Sovereign Domain",
+          "Place a lasting domain at the cursor. It taunts foes, fortifies "
+          "and heals you, and marks attackers with Vulnerable.",
+          10000.0f, AbilityMode::Tap, 0.0f},
+         {"Judgment of the Sovereign",
+          "Stun foes in your domain or affected by Vulnerable anywhere.",
+          13500.0f, AbilityMode::Tap, 0.0f},
+     }},
+    {CharacterId::Mordryn,
+     "Mordryn",
+     "the Shadowguard",
+     Archetype::Striker,
+     240.0f,
+     260.0f,
+     "Demonic Rage",
+     "Dealing and taking damage builds Rage. At full Rage, transform into a "
+     "stronger demon.",
+     {
+         {"Shadow Slash",
+          "Cleave foes. Guardian kills grant Stealth. Demon form cleaves in a "
+          "wider arc.",
+          750.0f, AbilityMode::Tap, 0.0f},
+         {"Nightfall Strike",
+          "Charge a widening cone. In demon form, release a burst around "
+          "yourself.",
+          5500.0f, AbilityMode::Charge, 1200.0f},
+         {"Midnight Ward",
+          "Gain a shield and build extra Rage if hit while shielded. Demon "
+          "form gains Haste.",
+          8000.0f, AbilityMode::Tap, 0.0f},
+         {"Phantom Assault",
+          "Leap toward a foe and strike through the path. Demon form dashes "
+          "and strikes in a line.",
+          7200.0f, AbilityMode::Tap, 0.0f},
+     }},
+    {CharacterId::Eliana,
+     "Eliana",
+     "the Witch",
+     Archetype::Winger,
+     205.0f,
+     290.0f,
+     "Catharsis",
+     "Damage dealt to nearby Weakened foes heals you and overflows to nearby "
+     "allies.",
+     {
+         {"Hex", "Apply Weakened in a small area around your target.", 750.0f,
+          AbilityMode::Tap, 0.0f},
+         {"Weft and Weave",
+          "Hold to widen the area. Anchor and Empower allies and make foes "
+          "Vulnerable.",
+          6500.0f, AbilityMode::Charge, 1100.0f},
+         {"Unmake",
+          "Corrupt a foe’s buffs and spread its debuffs to nearby enemies.",
+          8500.0f, AbilityMode::Tap, 0.0f},
+         {"Sanctuary Totem",
+          "Place a totem at the cursor. Allies can carry it for Haste. Recast "
+          "to teleport to it and reclaim it.",
+          11000.0f, AbilityMode::Tap, 0.0f},
+     }},
+    {CharacterId::Namora,
+     "Namora",
+     "the Dragon Monk",
+     Archetype::Defender,
+     310.0f,
+     225.0f,
+     "Defensive Stance",
+     "Close-range hits generate Guard based on nearby enemies.",
+     {
+         {"Expel Soul",
+          "Closed fist strikes and applies Vulnerable. Open hand strikes at "
+          "range.",
+          750.0f, AbilityMode::Tap, 0.0f},
+         {"Dragon Breath",
+          "Alternate between pushing foes away and drawing foes in. Refresh "
+          "Rebuke the Infirm.",
+          6500.0f, AbilityMode::Charge, 1100.0f},
+         {"Rebuke the Infirm",
+          "Closed fist sweeps, Stunning Vulnerable foes. Open hand strikes a "
+          "line and applies Vulnerable.",
+          6000.0f, AbilityMode::Tap, 0.0f},
+         {"Ward the Innocent",
+          "Pass your Guard to the lowest-health nearby ally.", 8000.0f,
+          AbilityMode::Tap, 0.0f},
+     }},
+    {CharacterId::Stitches,
+     "Stitches",
+     "the Stowaway",
+     Archetype::Winger,
+     235.0f,
+     280.0f,
+     "Flesh Wound",
+     "Each Wound on you increases your direct healing.",
+     {
+         {"Shrug Off",
+          "Heal the targeted ally. Healing yourself applies Wound.", 850.0f,
+          AbilityMode::Tap, 0.0f},
+         {"I’ll Patch You Up",
+          "Charge to reach farther and heal more. Leap to an ally and patch "
+          "them up at the cost of Wound.",
+          5800.0f, AbilityMode::Charge, 1200.0f},
+         {"Let Me See That", "Take a nearby ally’s Wound stacks onto yourself.",
+          5200.0f, AbilityMode::Tap, 0.0f},
+         {"Bloody Blur", "Gain Haste for every Wound currently on you.",
+          7600.0f, AbilityMode::Tap, 0.0f},
+     }},
+    {CharacterId::Lilith,
+     "Lilith",
+     "",
+     Archetype::Winger,
+     210.0f,
+     282.0f,
+     "Original Sin",
+     "Nearby allies gain Mend when they damage a foe with a debuff.",
+     {
+         {"Serpent’s Whisper",
+          "Heal the lowest-health ally in a cone and make foes in it "
+          "Vulnerable.",
+          850.0f, AbilityMode::Tap, 0.0f},
+         {"Forbidden Fruit",
+          "Hold to widen the ritual. Grant Mend and Blessed to allies and "
+          "Weaken and Curse foes.",
+          6800.0f, AbilityMode::Charge, 1200.0f},
+         {"The Lovers",
+          "Bond to an ally to share received healing. Recast to Corrupt foes "
+          "along the bond and break it.",
+          9000.0f, AbilityMode::Tap, 0.0f},
+         {"Veil of Night",
+          "Move unseen and untargetable, leaving a trail that hides allies and "
+          "Slows foes. Grant Mend when you reappear.",
+          10500.0f, AbilityMode::Tap, 0.0f},
+     }},
+    {CharacterId::Miles,
+     "MILES",
+     "the Overmind",
+     Archetype::Winger,
+     210.0f,
+     285.0f,
+     "Overclock",
+     "Mend heals faster near MILES.",
+     {
+         {"White Hat / Black Hat",
+          "Inhabit an enemy to Confuse it, or an ally to heal and cleanse "
+          "them. "
+          "Press primary again to leave.",
+          1250.0f, AbilityMode::Tap, 0.0f},
+         {"Exploit",
+          "Heal an ally or yourself and grant Haste and Mend. Hold for more.",
+          5200.0f, AbilityMode::Charge, 1200.0f},
+         {"Man-in-the-Middle",
+          "Gain Resonance and double an ally’s Mend and Haste. Resonance "
+          "broadens the next effect copy.",
+          7800.0f, AbilityMode::Tap, 0.0f},
+         {"XSS",
+          "Teleport to the ally nearest your cursor, anywhere on the map.",
+          11500.0f, AbilityMode::Tap, 0.0f},
+     }},
 };
 
 const KitInfo* kitInfo(uint32_t characterId) {
@@ -535,6 +733,27 @@ std::vector<uint32_t> charactersForRole(Archetype role) {
     if (kit.archetype == role) characters.push_back(kit.characterId);
   }
   return characters;
+}
+
+Archetype combatArchetype(const KitInfo& kit, uint8_t resource) {
+  if (kit.characterId == CharacterId::Fagan) {
+    switch (static_cast<FaganRelic>(resource)) {
+      case FaganRelic::TimeCrystal:
+        return Archetype::Winger;
+      case FaganRelic::Horn:
+        return Archetype::Defender;
+      case FaganRelic::LivingMetal:
+        return Archetype::Striker;
+      default:
+        break;
+    }
+  }
+  return kit.archetype;
+}
+
+bool canAutoAttackAllies(uint32_t characterId, uint8_t resource) {
+  const KitInfo* kit = kitInfo(characterId);
+  return kit && combatArchetype(*kit, resource) == Archetype::Winger;
 }
 
 float attackRange(uint32_t characterId, uint8_t resource) {
@@ -564,6 +783,23 @@ float attackRange(uint32_t characterId, uint8_t resource) {
       return resource >= 200 ? 360.0f : 60.0f;
     case CharacterId::Kade:
       return Tuning::KADE_SHOT_RANGE - 10.0f;
+    case CharacterId::Fagan:
+      return resource == static_cast<uint8_t>(FaganRelic::LivingMetal) ? 185.0f
+                                                                       : 125.0f;
+    case CharacterId::Valthor:
+      return 495.0f;
+    case CharacterId::Mordryn:
+      return resource == 255 ? 145.0f : 105.0f;
+    case CharacterId::Eliana:
+      return 260.0f;
+    case CharacterId::Namora:
+      return resource > 0 ? 315.0f : 100.0f;
+    case CharacterId::Stitches:
+      return 95.0f;
+    case CharacterId::Lilith:
+      return 240.0f;
+    case CharacterId::Miles:
+      return 255.0f;
     default:
       return 0.0f;  // Nyx: issue #101
   }
@@ -576,6 +812,76 @@ bool attackMoveCasts(uint32_t characterId, uint8_t resource) {
 
 const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
                                     uint8_t resource) {
+  if (slot < 0 || slot >= KIT_SLOT_COUNT) return nullptr;
+  if (characterId == CharacterId::Mordryn && resource == 255) {
+    static const AbilityInfo DEMON[] = {
+        {"Infernal Cleave", "Cleave nearby foes with demonic claws.", 750.0f,
+         AbilityMode::Tap, 0.0f},
+        {"Hellfire Burst",
+         "Hold for a wider and more powerful burst around you.", 5500.0f,
+         AbilityMode::Charge, 1200.0f},
+        {"Demonic Frenzy", "Gain +2 Haste.", 8000.0f, AbilityMode::Tap, 0.0f},
+        {"Abyssal Eruption", "Dash forward and strike foes in a line.", 7200.0f,
+         AbilityMode::Tap, 0.0f},
+    };
+    return &DEMON[slot];
+  }
+  if (characterId == CharacterId::Namora && resource > 0 && slot == 1) {
+    static const AbilityInfo INHALE = {
+        "Dragon Breath: Inhale",
+        "Pull enemies inward and close your fist. "
+        "At full charge, gain Guard for each foe pulled.",
+        6500.0f, AbilityMode::Charge, 1100.0f};
+    return &INHALE;
+  }
+  if (characterId == CharacterId::Fagan) {
+    static const AbilityInfo CRYSTAL[] = {
+        {"I'll Fix Ya!", "Heal the lowest-health nearby ally and grant Mend.",
+         650.0f, AbilityMode::Tap, 0.0f},
+        {"Instant Gratification",
+         "Heal allies and grant Mend. Hold for more healing over a wider area.",
+         4500.0f, AbilityMode::Charge, 1200.0f},
+        {"Superposition",
+         "Grant Haste and Unbounded to nearby allies, then retire the relic.",
+         750.0f, AbilityMode::Tap, 0.0f},
+        {"Magic Sand", "Expose and Slow foes in a cone.", 6000.0f,
+         AbilityMode::Tap, 0.0f},
+    };
+    static const AbilityInfo HORN[] = {
+        {"That's Not a Knife!", "Strike and Dull foes. Stun Confused foes.",
+         650.0f, AbilityMode::Tap, 0.0f, "Staff Strike"},
+        {"Call Vines",
+         "Shield and Fortify allies and Slow foes. Hold for a stronger, wider "
+         "shield.",
+         4500.0f, AbilityMode::Charge, 1200.0f},
+        {"Grand Stampede",
+         "Taunt and damage foes in a line, gain Guard, then retire the relic.",
+         750.0f, AbilityMode::Tap, 0.0f},
+        {"Weird Sand", "Expose and Confuse foes in a cone.", 6000.0f,
+         AbilityMode::Tap, 0.0f},
+    };
+    static const AbilityInfo METAL[] = {
+        {"Now That's a Knife!", "Cleave with extended reach and apply Wound.",
+         650.0f, AbilityMode::Tap, 0.0f, "Long Blade"},
+        {"Channel Minigun", "Fire down a line. Hold for damage and reach.",
+         4500.0f, AbilityMode::Charge, 1200.0f},
+        {"Ballistic Space Magic",
+         "Blast and Wound foes at the cursor, then retire the relic.", 750.0f,
+         AbilityMode::Tap, 0.0f, "Shrapnel"},
+        {"Sharp Sand", "Damage and Wound foes in a cone.", 6000.0f,
+         AbilityMode::Tap, 0.0f},
+    };
+    switch (static_cast<FaganRelic>(resource)) {
+      case FaganRelic::TimeCrystal:
+        return &CRYSTAL[slot];
+      case FaganRelic::Horn:
+        return &HORN[slot];
+      case FaganRelic::LivingMetal:
+        return &METAL[slot];
+      default:
+        return nullptr;
+    }
+  }
   if (characterId != CharacterId::Presidente || resource < 200) return nullptr;
   // El Presidente holding a foe (Resonance).
   static const AbilityInfo FORMS[4] = {
@@ -598,7 +904,6 @@ const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
        "Leap to the cursor and land on your foe for a huge slam.", 9000.0f,
        AbilityMode::Tap, 0.0f, "Rana Bomba"},
   };
-  if (slot < 0 || slot > 3) return nullptr;
   return &FORMS[slot];
 }
 

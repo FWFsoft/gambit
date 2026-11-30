@@ -50,7 +50,7 @@ def build():
     skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
                 floors=FLOORS)
     # The knife in his right fist, blade down along the forearm's line.
-    h.prop(m, KNIFE, "knife", "wrist_R", h.palm(m, "R"), 0.40 * K,
+    h.prop(m, KNIFE, "knife", "wrist_R", h.palm(m, "R"), 0.57 * K,
            turn=(180, 0, 0))
     # The lantern on his left hip, and a second in his left hand for the
     # relic moves; a pose shows one or the other.

@@ -205,7 +205,7 @@ ClientInputPacket CrewPilot::drive(
     const auto* myKit = Arena::kitInfo(me.characterId);
     if (!myKit) return input;
     const auto& kit = *myKit;
-    const auto role = kit.archetype;
+    const auto role = Arena::combatArchetype(kit, me.resource);
     const bool winger = role == Arena::Archetype::Winger;
     const bool defender = role == Arena::Archetype::Defender;
     const bool playmaker = role == Arena::Archetype::Playmaker;
@@ -247,7 +247,9 @@ ClientInputPacket CrewPilot::drive(
         continue;
       }
       const auto* allyKit = Arena::kitInfo(ally.characterId);
-      if (allyKit && allyKit->archetype == Arena::Archetype::Striker &&
+      if (allyKit &&
+          Arena::combatArchetype(*allyKit, ally.resource) ==
+              Arena::Archetype::Striker &&
           (!strikerAlly ||
            distance < dist(me.x, me.y, strikerAlly->x, strikerAlly->y))) {
         strikerAlly = &ally;
@@ -598,6 +600,61 @@ ClientInputPacket CrewPilot::drive(
       if (me.coreGenus != Arena::Genus::None && me.cooldownMs[4] <= 0.0f &&
           targetDist < 180.0f && tick % 13 == 0) {
         input.buttons |= InputButtons::Core;
+      }
+    }
+
+    if (me.characterId == Arena::CharacterId::Fagan &&
+        me.resource == static_cast<uint8_t>(Arena::FaganRelic::None)) {
+      // Stay a Playmaker until a fight calls for a different role.
+      input.buttons &= ~(InputButtons::Secondary | InputButtons::Special);
+      const bool interrupt =
+          target && (target->channeling ||
+                     target->type == Arena::EnemyKind::VenoxaridDiver);
+      uint8_t selection = 0;
+      if (!reviving && !interrupt) {
+        if (target && me.kitTimer[1] <= 0.0f &&
+            (shipEmergency || danger(me, enemies) >= 30.0f)) {
+          selection = InputButtons::Special;
+        } else if (patient && me.kitTimer[0] <= 0.0f &&
+                   missingHealth(*patient) >= 35.0f &&
+                   dist(me.x, me.y, patient->x, patient->y) <= 235.0f) {
+          selection = InputButtons::Secondary;
+        } else if (target && me.kitTimer[2] <= 0.0f && targetDist < 230.0f &&
+                   (!strikerAlly ||
+                    target->type == Arena::EnemyKind::VenoxaridJuggernaut)) {
+          selection = InputButtons::Mobility;
+        }
+      }
+      if (me.chargeSlot == 1) {
+        input.buttons &= ~InputButtons::Mobility;
+        if (selection != InputButtons::Secondary && selection != 0) {
+          input.buttons |= InputButtons::Secondary | selection;
+        }
+      } else if (selection && ready(me, 1)) {
+        input.buttons &= ~InputButtons::Mobility;
+        input.buttons |= InputButtons::Secondary;
+        chargeHeldMs = 0.0f;
+      }
+      if (interrupt && targetDist <= 245.0f && ready(me, 3)) {
+        input.buttons |= InputButtons::Mobility;
+      }
+    }
+
+    const bool patcher = me.characterId == Arena::CharacterId::Stitches;
+    const bool overmind = me.characterId == Arena::CharacterId::Miles;
+    if ((patcher || overmind) && !reviving &&
+        (me.chargeSlot == 1 || ready(me, 1))) {
+      const Player* recipient = patient ? patient : &me;
+      const float reach = patcher ? 430.0f : 480.0f;
+      if (dist(me.x, me.y, recipient->x, recipient->y) <= reach &&
+          (me.chargeSlot == 1 || missingHealth(*recipient) >= 18.0f)) {
+        input.aimX = recipient->x;
+        input.aimY = recipient->y;
+        input.buttons &= InputButtons::Secondary;
+        if (me.chargeSlot < 0) {
+          chargeHeldMs = dtMs;
+          input.buttons |= InputButtons::Secondary;
+        }
       }
     }
 

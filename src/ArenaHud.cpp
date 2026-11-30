@@ -722,9 +722,16 @@ void ArenaView::drawAbilityBar() {
     text(dl, ImVec2(left + width * 0.5f, at.y + 1.0f),
          IM_COL32(255, 255, 255, 255), 13.0f, buffer);
     text(dl, ImVec2(left, at.y - 20.0f), IM_COL32(255, 255, 255, 230), 14.0f,
-         (std::string(kit->name) + "  -  " + Arena::archetypeName(kit->archetype))
+         (std::string(kit->name) + "  -  " +
+          Arena::archetypeName(Arena::combatArchetype(*kit, state.resource)))
              .c_str(),
          false);
+  }
+
+  if (state.characterId == Arena::CharacterId::Fagan && state.chargeSlot == 1) {
+    text(dl, ImVec2(SCREEN_W * 0.5f, top - 78.0f), IM_COL32(255, 226, 155, 255),
+         13.0f,
+         "LMB  Time Crystal    Q  Horn of the Druids    Shift  Living Metal");
   }
 
   // Own effects, as chips above the health bar
@@ -841,6 +848,18 @@ void ArenaView::drawAbilityBar() {
         text(dl, ImVec2(a.x + box * 0.5f, a.y + 38.0f), IM_COL32(255, 255, 255, 255),
              16.0f, secs);
       }
+    }
+    if (state.characterId == Arena::CharacterId::Mordryn && slot == 0) {
+      const float rage = state.resource / 255.0f;
+      const ImVec2 meterStart(a.x + 4.0f, a.y - 5.0f);
+      const ImVec2 meterEnd(b.x - 4.0f, a.y + 1.0f);
+      dl->AddRectFilled(meterStart, meterEnd, IM_COL32(10, 12, 24, 240), 2.0f);
+      dl->AddRectFilled(
+          meterStart,
+          ImVec2(meterStart.x + (meterEnd.x - meterStart.x) * rage, meterEnd.y),
+          state.resource == 255 ? IM_COL32(255, 120, 50, 255)
+                                : IM_COL32(164, 78, 207, 255),
+          2.0f);
     }
     if (state.characterId == Arena::CharacterId::Jeff && slot == 0) {
       // Biomass Reactor: the beam's heat along the box's top edge. Venting,
