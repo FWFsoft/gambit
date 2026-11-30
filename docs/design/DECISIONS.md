@@ -21,6 +21,21 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-29: Core aim ring (G1 follow-up, issue #112)
+- **Decision:** While your core (E) is ready, a faint dashed ring in its
+  genus colour shows where it would land: radius 200 at the cursor,
+  clamped to 500 px from you, the same `Infusions::coreCentre` the server
+  uses. Only you see your own ring, and it hides while the core recharges
+  or you are down. It is dashed and nearly unfilled so it never reads as
+  an enemy telegraph, which is solid and filled. Requested by a human.
+- **Pillars:** Clarity serves: you see what the area verb will catch
+  before you commit. Risk: one more ring on the ground; it is local,
+  faint and only shown while the core is ready.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/ArenaView.cpp` (`drawCoreAim`).
+  [In-game frame](../prototype/core_aim_ring.png) (the pink dashed ring at
+  right).
+
 ## 2026-11-29: The four cores are genus verbs (G1, issue #112)
 - **Decision:** Built `specs/infusion-builds.md` Part 0, which a human
   approved. Every core (E) is now an area of radius 200 at the cursor
