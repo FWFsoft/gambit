@@ -77,6 +77,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/Infusions.cpp` (`recount`, `crownListen` from `onEnemyDebuffed`,
   `crownThrone` from `tick`), `src/ArenaHud.cpp` (Crown tooltips),
   `tests/test_crown.cpp`
+## 2026-11-30: Setup credit share 1.0 to 1.5 (follow-up to G2, #120)
+- **Decision:** `SETUP_CREDIT_SHARE` goes from 1.0 to **1.5**: crew damage
+  on an enemy a Playmaker controlled or moved in the last 3 s scores 0.18
+  points per damage for the Playmaker (the dealer still keeps all of their
+  own 0.12).
+- **Pillars:** Comradery decided it. With G2 and G3 (archetype trait
+  scaling) both in, the Striker topped the score in 18 of 20 ArenaSim runs
+  (Suds/Gravon/Isaac/Zephyr, seeds 7..26) and the Playmaker in 2. At 1.5
+  it is Gravon 13, Zephyr 7: neither role owns the top, and setup is 41%
+  of Zephyr's score. Trades against nothing for the crew: no one loses
+  points.
+- **Why:** G3 raised the Striker's damage multiplier, so the 1.0 share
+  that balanced G2 alone no longer did. Rejected: cutting the Striker's
+  DMG multiplier (punishes the role for doing its job). **Still open:**
+  Defenders and Wingers never top the score (Suds 0/20, Isaac 0/20);
+  they need their own way to score (taunt held, damage absorbed, healing),
+  not a bigger Playmaker share.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/ArenaData.h` (`SETUP_CREDIT_SHARE`),
+  `specs/scoring-and-economy.md`
 
 ## 2026-11-29: Setup credit and PLAY MADE (G2, issue #120)
 - **Decision:** A Playmaker who controls an enemy (stun, snare, confuse,

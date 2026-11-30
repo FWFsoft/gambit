@@ -905,7 +905,7 @@ constexpr float DEFENDER_TAUNT_MS = 3000.0f;
 // SETUP_WINDOW_MS also scores for the Playmaker, at SETUP_CREDIT_SHARE of
 // what the damage itself scores (the dealer keeps all of theirs).
 constexpr float SETUP_WINDOW_MS = 3000.0f;
-constexpr float SETUP_CREDIT_SHARE = 1.0f;
+constexpr float SETUP_CREDIT_SHARE = 1.5f;
 // One ability use that catches PLAY_MIN_CAUGHT or more enemies within
 // PLAY_WINDOW_MS is a play: PLAY MADE, with what the crew did to them.
 constexpr float PLAY_WINDOW_MS = 3500.0f;
