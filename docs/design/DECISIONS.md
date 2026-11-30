@@ -21,6 +21,25 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: The suit away from the ship is look-only, and says so (#82)
+- **Decision:** During a round the suit (B) still opens anywhere, so you
+  can read your build, but away from the ship it says **AWAY FROM THE
+  SHIP** and "Look only: installing and combining work only beside the
+  ship. Return to the ship to slot." Slots stop glowing, the Combine
+  button and C go dim, drag-to-combine is off, and the hover text says
+  "Return to the ship to slot ..." instead of "Click to slot". At the
+  ship the header reads **AT THE SHIP**. The rule itself is unchanged
+  (`MatchDirector::canWorkOnSuit`: the ship during play, the ship or a
+  field station at night).
+- **Pillars:** Clarity: before, every control looked live and the server
+  silently refused it, so the playtester thought the menu was broken.
+  Strategic Crunch is kept: slotting still means going back to the ship.
+  Rejected: closing the suit away from the ship (reading your build
+  mid-fight is useful).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaHud.cpp` (`drawSuitScreen`),
+  `docs/prototype/suit_away_from_ship.png`, issue #82
+
 ## 2026-11-29: Setup credit and PLAY MADE (G2, issue #120)
 - **Decision:** A Playmaker who controls an enemy (stun, snare, confuse,
   grab, taunt) or moves it (knockback, knock-up, pull, throw) owns it for

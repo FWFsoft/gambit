@@ -1838,8 +1838,14 @@ void ArenaView::drawSuitScreen(bool intermission) {
       }
     }
   }
+  // Installing and combining work only beside the ship during play, or at
+  // night at the ship or a field station (MatchDirector::canWorkOnSuit).
+  // Away from them the suit is for looking: the controls go dim and say why
+  // rather than doing nothing (#82).
+  const bool canWork = intermission ? (localAtShip() || localAtFieldStation())
+                                    : localAtShip();
   auto combineSelected = [&]() {
-    if (partner < 0) return;
+    if (partner < 0 || !canWork) return;
     sendCombine(selectedGenus, pickedGrade, selectedPart, partner);
     // Follow the item to its new grade.
     selectedGrade = pickedGrade + 1;
@@ -1847,6 +1853,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
 
   // Slot the picked item, asking first when it would Ascend the player.
   auto trySlot = [&](int node) {
+    if (!canWork) return;
     if (pickedGrade >= Arena::GRADE_EXALTED && suit.ascended == Genus::None) {
       pendingAscendNode = node;
       pendingAscendGenus = selectedGenus;
@@ -1913,8 +1920,17 @@ void ArenaView::drawSuitScreen(bool intermission) {
     const auto crew = matchReadiness(match);
     ImGui::Text("%d/%d ready - Everyone ready starts now; timer is the hard limit.",
                 crew.ready, crew.participants);
+  } else if (canWork) {
+    ImGui::TextColored(ImVec4(0.6f, 1.0f, 0.75f, 1.0f),
+                       "AT THE SHIP  [B] closes");
   } else {
-    ImGui::TextDisabled("Only works beside the ship.  [B] closes");
+    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                       "AWAY FROM THE SHIP  [B] closes");
+  }
+  if (!canWork) {
+    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                       "Look only: installing and combining work only beside "
+                       "the ship. Return to the ship to slot.");
   }
   ImGui::TextDisabled(
       "Pick an item, then a glowing slot (the first is your CORE, on E). One "
@@ -1979,7 +1995,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
                       itemName(genus, part, grade).c_str());
           ImGui::EndDragDropSource();
         }
-        bool combinable = held && held->genus == g + 1 &&
+        bool combinable = canWork && held && held->genus == g + 1 &&
                           held->grade == grade &&
                           Arena::canCombine(suit.ascended, genus, grade) &&
                           (held->part != p || n >= 2);
@@ -2018,7 +2034,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
   if (havePick && pickedGrade < Arena::GRADE_EXALTED) {
     ImGui::Spacing();
     ImGui::Separator();
-    ImGui::BeginDisabled(partner < 0);
+    ImGui::BeginDisabled(partner < 0 || !canWork);
     char combineLabel[64];
     std::snprintf(combineLabel, sizeof(combineLabel), "COMBINE -> %s  [C]",
                   Arena::gradeName(pickedGrade + 1));
@@ -2027,6 +2043,10 @@ void ArenaView::drawSuitScreen(bool intermission) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
       ImGui::BeginTooltip();
       ImGui::PushTextWrapPos(340.0f);
+      if (!canWork) {
+        ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                           "Return to the ship to combine.");
+      }
       if (partner >= 0) {
         ImGui::Text(
             "Uses %s and %s; makes one %s.",
@@ -2144,8 +2164,9 @@ void ArenaView::drawSuitScreen(bool intermission) {
                            ImVec2(coreRadius * 2.0f, coreRadius * 2.0f));
     bool hovered = ImGui::IsItemHovered();
     bool canSlot =
-        havePick && suit.block(Arena::CORE_NODE, picked, pickedGrade) ==
-                        Arena::SlotBlock::None;
+        canWork && havePick &&
+        suit.block(Arena::CORE_NODE, picked, pickedGrade) ==
+            Arena::SlotBlock::None;
     if (ImGui::IsItemClicked() && canSlot) trySlot(Arena::CORE_NODE);
     if (suit.core != Genus::None) {
       dl->AddCircleFilled(centre, coreRadius, genusColor(suit.core, 0.85f), 40);
@@ -2179,8 +2200,14 @@ void ArenaView::drawSuitScreen(bool intermission) {
             suit.partText(suit.corePart).c_str());
       } else if (havePick) {
         const Arena::AbilityInfo& ability = Arena::coreAbility(picked);
-        ImGui::Text("Click to slot %s as your core:",
-                    itemName(picked, pickedPart, pickedGrade).c_str());
+        if (canWork) {
+          ImGui::Text("Click to slot %s as your core:",
+                      itemName(picked, pickedPart, pickedGrade).c_str());
+        } else {
+          ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                             "Return to the ship to slot %s as your core:",
+                             itemName(picked, pickedPart, pickedGrade).c_str());
+        }
         ImGui::TextColored(genusColorV(picked, 1.0f), "%s  [E]", ability.name);
         ImGui::TextUnformatted(ability.description);
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f),
@@ -2210,7 +2237,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
     ImGui::InvisibleButton("node",
                            ImVec2(nodeRadius * 2.0f, nodeRadius * 2.0f));
     bool hovered = ImGui::IsItemHovered();
-    bool canSlot = havePick && block == Arena::SlotBlock::None;
+    bool canSlot = canWork && havePick && block == Arena::SlotBlock::None;
     if (ImGui::IsItemClicked() && canSlot) trySlot(i);
     ImGui::PopID();
 
@@ -2314,7 +2341,10 @@ void ArenaView::drawSuitScreen(bool intermission) {
                              "Makes you a %s Ascendant.",
                              Arena::genusName(picked));
         }
-      } else if (state == NodeState::Open && havePick) {
+      } else if (state == NodeState::Open && havePick && !canWork &&
+                 block == Arena::SlotBlock::None) {
+        ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                           "Return to the ship to slot it here.");      } else if (state == NodeState::Open && havePick) {
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f), "%s",
                            blockReason(block, suit, i, pickedGrade).c_str());
       } else if (state == NodeState::Open) {
