@@ -77,6 +77,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/Infusions.cpp` (`recount`, `crownListen` from `onEnemyDebuffed`,
   `crownThrone` from `tick`), `src/ArenaHud.cpp` (Crown tooltips),
   `tests/test_crown.cpp`
+## 2026-11-30: The suit away from the ship is look-only, and says so (#82)
+- **Decision:** During a round the suit (B) still opens anywhere, so you
+  can read your build, but away from the ship it says **AWAY FROM THE
+  SHIP** and "Look only: installing and combining work only beside the
+  ship. Return to the ship to slot." Slots stop glowing, the Combine
+  button and C go dim, drag-to-combine is off, and the hover text says
+  "Return to the ship to slot ..." instead of "Click to slot". At the
+  ship the header reads **AT THE SHIP**. The rule itself is unchanged
+  (`MatchDirector::canWorkOnSuit`: the ship during play, the ship or a
+  field station at night).
+- **Pillars:** Clarity: before, every control looked live and the server
+  silently refused it, so the playtester thought the menu was broken.
+  Strategic Crunch is kept: slotting still means going back to the ship.
+  Rejected: closing the suit away from the ship (reading your build
+  mid-fight is useful).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaHud.cpp` (`drawSuitScreen`),
+  `docs/prototype/suit_away_from_ship.png`, issue #82
 ## 2026-11-30: Setup credit share 1.0 to 1.5 (follow-up to G2, #120)
 - **Decision:** `SETUP_CREDIT_SHARE` goes from 1.0 to **1.5**: crew damage
   on an enemy a Playmaker controlled or moved in the last 3 s scores 0.18
