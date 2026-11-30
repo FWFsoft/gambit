@@ -29,7 +29,11 @@ void EffectManager::update(float deltaTime,
     auto playerIt = players.find(playerId);
     if (playerIt != players.end()) {
       Player& player = playerIt->second;
-      if (player.isDead()) continue;  // the dead do not bleed or mend
+      if (player.isDead()) {
+        // The dead do not bleed or mend, and death ends a Stasis.
+        effects.stasisMs = 0.0f;
+        continue;
+      }
       updateEntityEffects(playerId, false, effects, player.health,
                           player.maxHealth, deltaTime, player.x, player.y);
 

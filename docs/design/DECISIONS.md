@@ -21,6 +21,28 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-29: Verb-core fixes from the #148 review (G1, issue #112)
+- **Decision:** Six fixes the review of the verb cores found:
+  - Nyx's swarm repeat of a core no longer heals with Shared Gift a second
+    time or schedules a second Mind Echo. It still does the verb and the
+    rest of Genealogy where the swarm is.
+  - Mind Echo does nothing if its caster has died in the 1.5 s before it
+    goes off.
+  - Death ends a Stasis, so a revived hero's buffs are not still frozen.
+  - Cauterize pays out only the whole Mend ticks still to come (it rounded
+    up to a fraction of a tick, and always paid at least one).
+  - The cooldown floors also stop recharge bonuses from speeding up an
+    ability whose base cooldown is already at or under the floor.
+  - Overmind's link-group counter and its "sharing now" guard live on the
+    AbilitySystem instead of in process-wide statics.
+- **Pillars:** Comradery (Nyx no longer double-dips on Shared Gift) and
+  Clarity (no echo from a dead hero, no frozen buffs after a revive).
+  Nothing else changes in play.
+- **Status:** Built, needs review
+- **Where:** `src/Infusions.cpp`, `src/AbilitySystem.cpp`,
+  `include/AbilitySystem.h`, `src/EffectManager.cpp`,
+  `tests/test_infusions.cpp`
+
 ## 2026-11-29: The four cores are genus verbs (G1, issue #112)
 - **Decision:** Built `specs/infusion-builds.md` Part 0, which a human
   approved. Every core (E) is now an area of radius 200 at the cursor
