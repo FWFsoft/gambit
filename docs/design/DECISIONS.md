@@ -21,6 +21,41 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-29: Setup credit and PLAY MADE (G2, issue #120)
+- **Decision:** A Playmaker who controls an enemy (stun, snare, confuse,
+  grab, taunt) or moves it (knockback, knock-up, pull, throw) owns it for
+  3 s: other heroes' damage to it also scores for the Playmaker at a share
+  of **1.0** (0.12 points per damage, the same as damage itself), shown
+  as its own Setup line (scoreboard and end screen columns, a gold `+N` in
+  the compact list). One ability use catching **3+** enemies within
+  **3.5 s** is a play: PLAY MADE with caught, kills and crew damage. No
+  score bonus for a play; the setup credit is the reward.
+  Credit follows the ability use through timers, projectiles and zones
+  (an "acting player" carried on each), so a delayed stun from the same
+  cast joins the same play.
+- **Pillars:** Comradery decided the share: the crew's damage is the
+  Playmaker's win ("when I win, we win"), and nothing is taken from the
+  dealer. At 0.5 the Striker still topped the score 8 matches in 10; at
+  1.0 it is Zephyr 6, Gravon 4 (ArenaSim, 10 seeds), so neither role owns
+  the top. Creative Builds: control and displacement now pay, which makes
+  Setup / Gather builds worth taking. Clarity: plays happen about every
+  17 s, so a crew-wide banner each time would be clutter; the maker gets
+  the banner, the crew only for big plays (3+ kills or 6+ caught), and
+  everyone sees "PLAY MADE" float up on the spot.
+- **Why:** Rejected a score bonus per play (the spec asks for a callout
+  and the credit already pays) and counting Slow (too common to mean a
+  setup). Damage over time does not earn setup credit yet (it scores
+  through a separate path); worth adding if Poison builds feel left out.
+  Defenders and Wingers still never top the score in ArenaSim: a known
+  gap outside this issue.
+- **Status:** Built, needs review
+- **Where:** `src/AbilitySystem.cpp` (`noteSetup`, `creditSetup`,
+  `updatePlays`, the acting player), `include/ArenaData.h` (tuning),
+  `src/ArenaClient.cpp` + `src/ArenaHud.cpp` (callout, columns),
+  `src/NetworkProtocol.cpp` (two fields per player),
+  `specs/scoring-and-economy.md`, `tests/test_setup_credit.cpp`,
+  `tests/arena_sim.cpp` (scoring table)
+
 ## 2026-11-29: Archetype multipliers on part effects (G3, issue #121)
 - **Decision:** Each infusion part's own effect is scaled by the wearer's
   archetype, per the table in `specs/infusion-builds.md` ("Trait

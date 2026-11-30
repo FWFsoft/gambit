@@ -346,6 +346,13 @@ struct HeroStats {
   float healingGiven = 0.0f;  // to other heroes
   float selfHealing = 0.0f;
   float questionDamage = 0.0f;  // dealt to the trial kind (--juggernaut...)
+  // Scoring (#120): end-of-match score, the part that was setup credit,
+  // and plays made (with how many enemies they caught in all).
+  int score = 0;
+  float setupPoints = 0.0f;
+  float setupDamage = 0.0f;
+  int plays = 0;
+  int playCaught = 0;
   // Dealt to each enemy question (F6), by Arena::QUESTIONS index.
   float questionKindDamage[Arena::QUESTION_COUNT] = {};
 };
@@ -798,6 +805,47 @@ void printJuggernauts(const std::vector<RunStats>& runs,
   }
 }
 
+// Setup credit and plays (#120): does a Playmaker's score show their
+// plays? Score, the setup part of it, plays made, and how often each hero
+// had the top score.
+void printScoring(const std::vector<RunStats>& runs) {
+  const size_t n = runs.size();
+  assert(n > 0);
+  const size_t heroCount = runs[0].heroes.size();
+  std::vector<int> topCount(heroCount, 0);
+  for (const RunStats& r : runs) {
+    size_t best = 0;
+    for (size_t h = 1; h < r.heroes.size(); h++) {
+      if (r.heroes[h].score > r.heroes[best].score) best = h;
+    }
+    topCount[best]++;
+  }
+  std::printf("\nScoring, mean per match (setup = crew damage on enemies you "
+              "controlled or moved):\n");
+  std::printf("%-11s %-9s %7s %7s %7s %10s %6s %8s %5s\n", "hero", "role",
+              "score", "setup", "setup%", "setup dmg", "plays", "caught",
+              "top");
+  for (size_t h = 0; h < heroCount; h++) {
+    float score = 0, setup = 0, setupDamage = 0;
+    int plays = 0, caught = 0;
+    for (const RunStats& r : runs) {
+      const HeroStats& s = r.heroes[h];
+      score += s.score;
+      setup += s.setupPoints;
+      setupDamage += s.setupDamage;
+      plays += s.plays;
+      caught += s.playCaught;
+    }
+    const HeroStats& first = runs[0].heroes[h];
+    std::printf("%-11s %-9s %7.0f %7.0f %6.1f%% %10.0f %6.2f %8.1f %4d/%zu\n",
+                first.name.c_str(), first.archetype, score / n, setup / n,
+                score > 0.0f ? 100.0f * setup / score : 0.0f,
+                setupDamage / n, static_cast<float>(plays) / n,
+                plays > 0 ? static_cast<float>(caught) / plays : 0.0f,
+                topCount[h], n);
+  }
+}
+
 // The batch table: per-hero means over every seed, then the crew.
 void printTable(const Options& opts, unsigned firstSeed,
                 const std::vector<RunStats>& runs) {
@@ -893,7 +941,7 @@ void printTable(const Options& opts, unsigned firstSeed,
                     ? 100.0f * onDefender / (threatSec - onHardest)
                     : 0.0f);
   }
-  std::printf("Not measured yet: setup credit and plays (needs #120).\n");
+  printScoring(runs);
 }
 
 // One server, `opts.matches` matches. Fills `out` and returns the exit
@@ -1092,11 +1140,16 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     const Arena::KitInfo* kit = Arena::kitInfo(bot.characterId);
     hero.archetype = kit ? Arena::archetypeName(kit->archetype) : "?";
     hero.downs = player.deaths;
+    hero.score = player.score;
+    hero.setupPoints = player.setupPoints;
     const auto& tallies = sim.game().getAbilitySystem()->tallies();
     auto t = tallies.find(bot.id);
     if (t != tallies.end()) {
       hero.healingGiven = t->second.healingGiven;
       hero.selfHealing = t->second.selfHealing;
+      hero.setupDamage = t->second.setupDamage;
+      hero.plays = t->second.plays;
+      hero.playCaught = t->second.playCaught;
       hero.questionDamage =
           t->second.damageDealt[static_cast<int>(opts.trialKind)];
       for (int qi = 0; qi < Arena::QUESTION_COUNT; qi++) {

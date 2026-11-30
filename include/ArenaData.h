@@ -872,6 +872,17 @@ constexpr float THREAT_RAIDER_PEEL = 40.0f;
 // Every Defender has a taunt: Suds' Round's On Me! (each brew splash) and
 // Volgore's Ferocious Bellow hold the enemies they hit this long.
 constexpr float DEFENDER_TAUNT_MS = 3000.0f;
+
+// Setup credit and plays (#120, specs/infusion-builds.md "Playmaker feel").
+// Crew damage to an enemy a Playmaker controlled or moved in the last
+// SETUP_WINDOW_MS also scores for the Playmaker, at SETUP_CREDIT_SHARE of
+// what the damage itself scores (the dealer keeps all of theirs).
+constexpr float SETUP_WINDOW_MS = 3000.0f;
+constexpr float SETUP_CREDIT_SHARE = 1.0f;
+// One ability use that catches PLAY_MIN_CAUGHT or more enemies within
+// PLAY_WINDOW_MS is a play: PLAY MADE, with what the crew did to them.
+constexpr float PLAY_WINDOW_MS = 3500.0f;
+constexpr int PLAY_MIN_CAUGHT = 3;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 

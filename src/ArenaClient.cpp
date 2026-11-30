@@ -220,6 +220,32 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       break;
     }
 
+    case GameEventKind::PlayMade: {
+      // A Playmaker's play (#120). Plays are common (about one every 17 s
+      // in ArenaSim), so everyone sees it where it happened; the banner is
+      // for its maker, and for the crew only when it was big.
+      const bool mine = p.sourceId == localPlayerId;
+      const bool big = p.param2 >= 3 || p.param >= 6;
+      if (mine || big) {
+        const Arena::KitInfo* kit = Arena::kitInfo(p.extraId);
+        char line[96];
+        std::snprintf(line, sizeof(line),
+                      "%s: %d caught  -  %d kills  -  %.0f crew damage",
+                      kit ? kit->name : "Playmaker", p.param, p.param2,
+                      p.value);
+        pushBanner("PLAY MADE", line, 0xFF60D8FF, 2600.0f);
+      }
+      FloatText text;
+      text.x = p.x;
+      text.y = p.y - 90.0f;
+      text.text = "PLAY MADE";
+      text.color = 0xFF60D8FF;
+      text.size = 22.0f;
+      text.lifeMs = 1600.0f;
+      texts.push_back(text);
+      break;
+    }
+
     case GameEventKind::AttackCancelled: {
       // The swing was cancelled before its hit: cut the animation short.
       auto it = playerViews.find(p.sourceId);

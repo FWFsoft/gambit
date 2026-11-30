@@ -448,6 +448,11 @@ enum class GameEventKind : uint8_t {
   // An auto-attack swing was cancelled before its hit landed (a move order,
   // a new target, a stun). sourceId = the player: clients cut the swing.
   AttackCancelled = 27,
+  // A Playmaker's play (#120): one ability use caught 3+ enemies. sourceId
+  // = the Playmaker, extraId = their characterId, at x,y. value = crew
+  // damage dealt to the caught enemies in the window, param = enemies
+  // caught, param2 = of them killed.
+  PlayMade = 28,
   // Client-only (never sent): impact flash where a hit landed.
   HitSpark = 200
 };
@@ -564,6 +569,8 @@ struct MatchPlayerState {
   }
   uint8_t scrapCarried = 0;     // Arena::Tuning::SCRAP_CARRY_MAX at most
   float reviveProgress = 0.0f;  // 0-1 while being revived
+  int32_t setupScore = 0;  // of `score`, earned as setup credit (#120)
+  uint16_t plays = 0;      // plays made (#120)
 };
 
 // A field station in play tonight (MatchStatePacket::stations).
