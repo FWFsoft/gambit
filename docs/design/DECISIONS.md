@@ -21,6 +21,56 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: CPUs build toward a named end state (H3, issue #123)
+- **Decision:** every CPU teammate (server CPUs and ArenaSim bots) picks
+  one of its archetype's end-state builds at the start of each match,
+  seeded, from `specs/infusion-builds.md` (Playmaker 7 options, Winger 5,
+  Defender 5, Striker 9, counting the any-archetype Core Loop and
+  Chimera). It then works its suit one step every 0.3 s, through the same
+  director calls a player's suit screen reaches, so it only slots where
+  the suit opens (the ship, or a field station at night):
+  1. **Core:** the build's core genus (Stasis = Frigidariant, Outbreak =
+     Venoxarid, Inversion = Cerebrian, Cauterize = Magnarok), from its
+     least favourite part. It waits for that genus through round 1 while
+     it holds fewer than 3 items, then takes any core.
+  2. **Deep tree:** the build's tree and genus, tier by tier, on the
+     build's talents, combining ahead toward the Refined (tier 3) and
+     Exalted (tier 4) it will need even while the round caps the tier.
+     Combining keeps the build's favourite part (Talons for Haymaker,
+     Crowns for Battery and Glass Comet).
+  3. **The rest:** the shallow tree to tier 3, then the other trees to
+     tier 2. Deep-genus items stay in the pack until the deep tree is
+     done. Chimera goes wide to tier 3 everywhere and never Ascends.
+  ArenaSim prints each hero's builds, items owned and how complete each
+  build got (core genus plus the four deep tiers).
+- **Minimal build table, not G5:** signature talents and the new
+  part-grade rules are not built (#127), so where a build names a
+  signature talent the CPU takes the nearest built talent at that tier
+  (Lockdown → Overcharge, Setup → Executioner, Crowd Shield and
+  Opportunist → Shared Gift, Purifier → Guardian, Arrival → Tailwind,
+  Lightning Rod → Thorns, Momentum → Hit and Run). Core Loop, which the
+  spec leaves on any core, uses Inversion.
+- **Pillars:** Creative Builds decided it: CPU suits used to be random
+  nodes, so every run's CPUs played the same shapeless build; now they
+  differ run to run and work toward real synergies, and ArenaSim can
+  tune builds against each other. Comradery: CPUs are better teammates
+  (fewer crew downs) and take nothing extra from anyone; pickups are
+  unchanged. **Crunch weakens:** ArenaSim (20 seeds, Suds/Gravon/Isaac/
+  Zephyr) dead time rose from 40.0% to 45.3% of fighting time as the crew
+  got stronger (downs 1.95 → 1.20 per run). Same cause as #158; the fix
+  belongs to pacing (H4, #126), not to weaker CPU suits. Clarity:
+  neutral (no new effects; the server log names each CPU's build).
+- **Why:** issue #123 asks for a named build by the last round. **The
+  limit is supply, not the policy:** Gravon ends a match with about 17
+  Raw infusions and reaches 70% of his build; Suds (3.6), Isaac (3.1)
+  and Zephyr (7) can't finish any 9-Raw end state. Who gets drops is
+  decided by who walks over them. Rejected: steering CPUs toward their
+  genus' territory (more dead time, and a bigger change than #123).
+- **Status:** Built, needs review
+- **Where:** `include/CpuBuilds.h`, `src/CpuBuilds.cpp`,
+  `src/ServerGameState.cpp` (`driveCpuSuits`), `tests/arena_sim.cpp`,
+  `tests/test_cpu_builds.cpp`
+
 ## 2026-11-30: The Crown part (G4, issue #125)
 - **Decision:** A fifth infusion part, the **Crown**, per
   `specs/infusion-builds.md` ("Parts and part grades"). It has no stat
