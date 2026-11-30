@@ -153,12 +153,13 @@ uint8_t* packCount(Player& player, Genus genus, InfusionPart part, int grade) {
   return &player.infusionInventory[g - 1][p][grade - 1];
 }
 
-// Sum of one part stat over every slotted item.
+// Sum of one part stat over every slotted item, scaled by archetype.
 float partTotal(const Player& player, float Arena::InfusionPartInfo::*stat) {
   float total = 0.0f;
   for (int p = 0; p < Arena::PART_COUNT; p++) {
-    total += player.partsSlotted[p] *
-             (Arena::partInfo(static_cast<InfusionPart>(p)).*stat);
+    InfusionPart part = static_cast<InfusionPart>(p);
+    total += player.partsSlotted[p] * (Arena::partInfo(part).*stat) *
+             Arena::partMultiplier(part, player.characterId);
   }
   return total;
 }
@@ -783,6 +784,7 @@ bool slotInfusion(Player& player, Genus genus, InfusionPart part, int grade,
 
   // A Hide raises max health at once, and fills the new health in.
   float hide = Arena::partInfo(part).maxHealthBonus *
+               Arena::partMultiplier(part, player.characterId) *
                static_cast<float>(Arena::gradeRawCount(grade));
   if (hide > 0.0f) {
     player.maxHealth += hide;

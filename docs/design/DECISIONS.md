@@ -21,6 +21,46 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-29: Archetype multipliers on part effects (G3, issue #121)
+- **Decision:** Each infusion part's own effect is scaled by the wearer's
+  archetype, per the table in `specs/infusion-builds.md` ("Trait
+  multipliers"): Very High x1.25, High x1.0, Mid x0.75, Low x0.5, Very
+  Low x0.25.
+  - Talon (+6% damage) is tagged DMG: +7.5% on a Striker, +3% on a
+    Defender, +1.5% on a Winger or Playmaker.
+  - Hide (+12 max health) is tagged Resilience: +15 on a Defender, +9 on
+    everyone else.
+  - Sinew (+4% move speed) is tagged Mobility: +5% Playmaker, +4% Winger,
+    +3% Striker, +1% Defender.
+  - Eye (recharge 6% faster) is untagged and stays the same for everyone:
+    the spec's tag list has no trait for general ability recharge, and its
+    "Eyes everywhere" build is meant for any archetype.
+  - The multiplier uses the kit's own archetype, not its combat one
+    (Fagan's relics), so a suit's numbers never change mid-fight.
+  - The suit screen and every item tooltip show the hero's own numbers
+    with the reason, e.g. "+7.5% damage (Striker x1.25)".
+  - One table in `ArenaData.cpp` (archetype x trait) plus a trait tag on
+    each part; later outputs (G4's Crown, signature talents) can reuse
+    `Arena::traitMultiplier`.
+- **Not done:** threat for Defenders riding the same table. Threat already
+  has its own Defender multiplier (`AbilitySystem::threatMultiplier`,
+  #106), and no infusion output makes threat yet. Genus effects and core
+  verbs are not scaled yet either; the issue asked for part effects.
+- **Pillars:** Creative Builds serves (the same item means a different job
+  on each role) and Comradery serves (the archetype maxima hold: a Winger
+  stacking Talons does not out-damage the Striker). Clarity serves: the
+  tooltip names the multiplier. Crunch is neutral.
+- **ArenaSim (10 seeds, Suds/Gravon/Isaac/Zephyr):** most CPU parts now
+  scale under x1, so the crew is a little weaker: downs 1.7 to 2.7 per
+  run, healing covers 54.9% of health lost (was 59.9%), still 10/10
+  victories. Worth rechecking once CPUs slot toward a build (H3, #123).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp` (`Trait`,
+  `TRAIT_MULTIPLIERS`, `partMultiplier`, `partDescription`),
+  `src/Infusions.cpp` (`partTotal`, Hide on slotting), `src/ArenaHud.cpp`
+  (`SuitView::partText`), `tests/test_infusions.cpp`
+  (`testArchetypeMultipliers`)
+
 ## 2026-11-29: Core aim ring (G1 follow-up, issue #112)
 - **Decision:** While your core (E) is ready, a faint dashed ring in its
   genus colour shows where it would land: radius 200 at the cursor,
