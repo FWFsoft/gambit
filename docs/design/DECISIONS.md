@@ -21,6 +21,92 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-29: The four cores are genus verbs (G1, issue #112)
+- **Decision:** Built `specs/infusion-builds.md` Part 0, which a human
+  approved. Every core (E) is now an area of radius 200 at the cursor
+  (clamped to 500 px away) that does its genus's verb to everything in it:
+  - **Outbreak** (Venoxarid, 12 s) replaces Toxic Miasma: 2 Poison, then
+    the enemy carrying the most debuff stacks passes a copy of its whole
+    pile (stacks, time left and who applied each) to every other enemy
+    there. Grapples are not copied.
+  - **Inversion** (Cerebrian, 14 s) replaces Mind Flay: 2 Expose; enemies'
+    buffs become their opposite debuffs, allies' debuffs their opposite
+    buffs.
+  - **Stasis** (Frigidariant, 14 s) replaces Diamond Fortress: 2 Slow; for
+    4 s enemies are Doomed and their debuff timers stand still, allies are
+    Anchored and their buff timers stand still (over-time effects keep
+    ticking, so a frozen Wound keeps burning).
+  - **Cauterize** (Magnarok, 10 s to 12 s) is kept but moves to the shared
+    shape: enemies' Wound and Poison go off at once, and allies' Mend now
+    heals at once. It no longer blows up the caster's own Wound, Poison and
+    Mend as damage.
+
+  The **Genealogy column is rewritten** to act on "what the core
+  affected" instead of "what core damage hit", since three of the four
+  cores now deal no damage: Venom Infusion (2 Poison, +1 per level), Carrier
+  (new, replaces Toxic Catalyst: each affected enemy passes its heaviest
+  debuff to the nearest enemy outside the area), Miasma Heart (kept), Mass
+  Confusion (0.5 s, +0.25 s per level), Mind Echo (the core repeats 1.5 s
+  later at 40%), Overmind (affected enemies are linked for 4 s and share
+  30% of every hit; a debuff on one spreads to the linked enemies that
+  lack it, as 1 stack. A human chose this after review found that sharing
+  every debuff in full multiplied an area debuff by the group size, e.g.
+  +1 Slow over 8 linked enemies gave each 8), Unbreakable (a shield of 5 per enemy
+  affected, per level; it no longer comes from stuns), Brittle (affected
+  enemies, and anything you stun or root, are Vulnerable for 3 s, was 2 s),
+  Diamond Heart (the core stuns what it affects), Cataclysm (molten ground
+  over the area), Stoke (new, replaces Fuel: the core first doubles every
+  over-time effect in its area), Supernova (every third cast covers double
+  the area and leaves a molten field).
+
+  **Rules from the spec:** proc depth 1 (Mind Echo's repeat and Overmind's
+  shared debuffs are echoes that set off nothing further); cooldown floors
+  (no recharge bonus takes the core below 3 s or SHIFT below 1 s).
+  **Effect rules from `specs/effects_system.md`, now enforced:** Doomed
+  debuffs cannot be cleansed or purified; Anchored buffs cannot be purged
+  or corrupted. Nyx's swarm echo now repeats the core at the same offset
+  from her swarm, and works for Stasis too.
+- **Pillars:**
+  - **Creative Builds** decided it: each core reads what anyone applied, so
+    the crew's effects feed your core and the cores chain (Stasis keeps
+    time on the Wound Cauterize scales with; Inversion makes debuffs that
+    Outbreak spreads), and three no-damage cores work on every archetype.
+  - **Comradery:** Outbreak keeps who applied each copied debuff, so credit
+    (and #120's setup credit) goes to the crewmate who set it up.
+  - **Strategic Crunch:** a cursor area you aim, not a self-centred burst,
+    so where you put it is a decision.
+  - **Clarity, weakens slightly:** there is no aim preview, so you only see
+    the area when it goes off (a ring and burst in the genus colour, plus
+    the existing spread, corrupt and purify markers on each target). A
+    preview ring while E is held is the obvious follow-up. Frozen timers
+    show frozen on the target plate, but nothing says *why* yet.
+  - **Trades:** this **goes against the Genera and Infusion doc**, which
+    defines Toxic Miasma, Mind Flay and Diamond Fortress; the human
+    approved the replacement in the 2026-11-25 session.
+- **Why:** the old cores were a ticket to their genus: only Cauterize read
+  the game state. ArenaSim, 10 seeds with today's CPUs, before and after:
+  10/10 victories both, 1.70 downs per run both, healing covers 56% then
+  60% of health lost, dead time 38% then 36%. Juggernauts are killed less
+  often (60% to 46%; the damage cores are gone), Behemoths and Wardens
+  more often (54% to 68%, 43% to 51%). The CPUs still fire E at their
+  target without regard to what is on it, so these numbers say "nothing
+  broke", not how good the cores are; H3 (#123) teaches CPUs builds.
+- **Review fixes (PR #148):** three bugs fixed, no new rules. Nyx's
+  swarm repeat of a core no longer counts as a cast toward Supernova (each press
+  counted twice, so the nova came about every other press), and it goes
+  nova together with the cast it repeats. Mind Echo's weaker Stasis no
+  longer cuts the first one's Doomed and Anchored short. Overmind link
+  groups no longer collide between a human and a CPU caster. All three
+  serve **Clarity**: what the tooltip says is what happens.
+- **Status:** Built, needs review (the cores themselves: Accepted by a
+  human in the 2026-11-25 session)
+- **Where:** `src/Infusions.cpp` (`castCore`, `coreVerb`,
+  `genealogyAfterCore`, `onEnemyDebuffed`), `include/Infusions.h`,
+  `src/EffectManager.cpp` + `include/EffectInstance.h` (Stasis, Doomed,
+  Anchored), `src/AbilitySystem.cpp` (cooldown floors, flip guards),
+  `src/ArenaData.cpp` (text), `src/CharacterKits.cpp` (Nyx),
+  `tests/test_infusions.cpp` (`testVerbCores` and the Genealogy cases)
+
 ## 2026-11-29: Proposed kit: Valthor (I1, issue #114)
 - **Decision (the kit):** Valthor, the Sovereign, Defender. 330 health,
   240 speed (the Defender norm: Suds 320/240, Volgore 340/240). He claims
@@ -782,7 +868,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
-
 
 ## 2026-11-29: Fagan is a Playmaker whose relics are short-lived tools
 - **Decision:** The concept (`docs/design/CHARACTER_CONCEPTS.md`) has Fagan
@@ -3262,7 +3347,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CharacterKits.cpp` (JeffKit), `src/ArenaData.cpp`,
   `src/ArenaView.cpp`, `src/ArenaHud.cpp`, `tests/test_jeff_kit.cpp`,
   `tools/sprite_forge/actors/_jeff_body.py`, `jeff.py`, `jeff_treads.py`
-
 
 ## 2026-11-18: Isaac's Lifeline anchors to Kade's mirrors
 - **Decision:** Kade's mirrors (anyone's) count as terrain for Lifeline.
