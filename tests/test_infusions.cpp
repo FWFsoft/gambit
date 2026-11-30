@@ -1160,6 +1160,54 @@ void testVerbCores() {
     Infusions::castCore(ctx, true);  // the third cast's repeat is nova too
     CHECK(hp(w, id) < afterNova);
   }
+  {  // A repeat (Nyx's swarm) heals with Shared Gift once and echoes once.
+    World w;
+    Player &me = w.p(P1);
+    grant(me, Genus::Cerebrian, InfusionTree::Genealogy, REFINED);
+    me.nodeGenus[node(Talent::SharedGift)] = Genus::Cerebrian;
+    Player &ally = w.p(P2);
+    ally.health = ally.maxHealth * 0.5f;
+    float hurt = ally.health;
+    uint32_t id = w.spawnEnemy(300.0f, 0.0f).id;
+    AbilityContext ctx{w.combat, me, 300.0f, 0.0f, 1.0f, 0.0f, 0.0f};
+    Infusions::castCore(ctx, true);
+    CHECK(ally.health == hurt);
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Haste, 2,
+                          0);
+    for (int i = 0; i < 100; i++) w.combat.update(16.0f);
+    CHECK(hasFx(w, id, EffectType::Haste));  // no echo from the repeat
+  }
+  {  // Mind Echo does not go off once its caster is dead.
+    World w;
+    Player &me = w.p(P1);
+    grant(me, Genus::Cerebrian, InfusionTree::Genealogy, REFINED);
+    uint32_t id = w.spawnEnemy(300.0f, 0.0f).id;
+    castAt(w, me, 300.0f, 0.0f);
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Haste, 2,
+                          0);
+    me.health = 0.0f;
+    for (int i = 0; i < 100; i++) w.combat.update(16.0f);
+    CHECK(hasFx(w, id, EffectType::Haste));
+  }
+  {  // Death ends a Stasis.
+    World w;
+    Player &ally = w.p(P2);
+    w.effects.mutableEffects(P2, false).stasisMs = Infusions::STASIS_MS;
+    ally.health = 0.0f;
+    w.effects.update(16.0f, w.players, w.enemies.getEnemies(), &w.enemies);
+    CHECK(w.effects.getPlayerEffects(P2).stasisMs == 0.0f);
+  }
+  {  // Cauterize pays a Mend's whole ticks still to come, no more.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Magnarok, InfusionPart::Talon, Arena::CORE_NODE);
+    Player &ally = w.p(P2);
+    ally.health = 10.0f;
+    w.combat.applyToPlayer(ally, EffectType::Mend, 3, 0, 2500.0f);
+    castAt(w, me, 80.0f, 0.0f);
+    float perStack = EffectRegistry::get(EffectType::Mend).baseIntensity;
+    CHECK(std::fabs(ally.health - (10.0f + 3 * perStack * 2.0f)) < 0.01f);
+  }
   std::cout << "  verb cores ok\n";
 }
 

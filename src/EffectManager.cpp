@@ -36,7 +36,11 @@ void EffectManager::update(float deltaTime,
     auto playerIt = players.find(playerId);
     if (playerIt != players.end()) {
       Player& player = playerIt->second;
-      if (player.isDead()) continue;  // the dead do not bleed or mend
+      if (player.isDead()) {
+        // The dead do not bleed or mend, and death ends a Stasis.
+        effects.stasisMs = 0.0f;
+        continue;
+      }
       float mendRate = 1.0f;
       if (effects.hasEffect(EffectType::Mend)) {
         for (const Player* miles : overminds) {

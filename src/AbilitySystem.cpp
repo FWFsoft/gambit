@@ -376,8 +376,9 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
     float floorMs = isCore      ? Infusions::CORE_COOLDOWN_FLOOR_MS
                     : slot == 3 ? Infusions::SHIFT_COOLDOWN_FLOOR_MS
                                 : 0.0f;
-    if (floorMs > 0.0f && baseMs > floorMs) {
-      rate = std::min(rate, baseMs / floorMs);
+    if (floorMs > 0.0f) {
+      // A base already at or under the floor gets no faster.
+      rate = std::min(rate, std::max(1.0f, baseMs / floorMs));
     }
     cooldown = std::max(0.0f, cooldown - actionDtMs * rate);
   }
