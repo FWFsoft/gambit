@@ -25,7 +25,9 @@ open questions. The source is `docs/design/CHARACTER_CONCEPTS.md`.
 2. **Wingers:** "we should have more Wingers." Stitches as a crew's only
    Winger heals one ally at a time, well under Isaac; more Winger choices
    (Lilith, Eliana, MILES) are wanted, so their build waves may move up.
-   Not settled: whether Stitches needs more healing on his own.
+   Stitches also gets more healing: the leap heal goes from 25 to 60
+   every 8 s to 40 to 90 every 6 s, and Let Me See That heals 10 per Wound
+   stack it moves (at least 20).
 3. **Valthor's Judgment:** his domain or his screen, not map-wide, unless
    something enhances it.
 4. **Shields:** Dominion Pulse shields the crew, and Mordryn's rage counts

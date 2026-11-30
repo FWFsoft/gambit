@@ -542,16 +542,18 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     adding Wound at 3 stacks. At 3 stacks his healing (about 14 a second)
     and the Wound (15 a second) roughly cancel out, so auto-attacking holds
     him at +30% healing.
-  - **RMB (hold), I'll Patch You Up:** charge 0.3 to 1.5 s, cooldown 8 s.
+  - **RMB (hold), I'll Patch You Up:** charge 0.3 to 1.5 s, cooldown 6 s.
     He leaps to the ally nearest the cursor, 200 to 450 px, and heals them
-    for 25 to 60 on landing. They gain Wound for half of that, one stack
+    for 40 to 90 on landing (raised from 25 to 60 every 8 s: a human
+    asked for more healing). They gain Wound for half of that, one stack
     (30 over 6 s) per 60 healed, rounded: a 30 to 89 heal gives 1 stack,
-    a 90 to 149 (Wound-boosted) heal gives 2. At full charge they get a
+    a 90 to 149 heal gives 2, a 150 or more (Wound-boosted) heal 3. At full charge they get a
     bonus 20 heal that adds no Wound. On himself: no leap, the same heal
     and Wound. (Review clarification: "1 stack at 30 healed or more" did
     not say what a boosted heal gives.)
   - **Q, Let Me See That:** cooldown 9 s, on an ally within 300 px.
-    Every Wound stack on them moves onto Stitches.
+    Every Wound stack on them moves onto Stitches, and they are healed
+    for 10 per stack moved (at least 20, so it is never wasted).
   - **LSHIFT, Bloody Blur:** cooldown 10 s. +1 Haste per Wound stack on
     himself (at most 5, so +100%) for 3 s.
 - **Departs from concept:** (1) **Shrug Off becomes his auto-attack.** The
@@ -562,10 +564,11 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   stack deals 30 over 6 s, so each heal is paid back over time.
   (3) Concrete leap and heal numbers.
 - **Archetype check:** No DMG: none. Healing is Very High: a single-target
-  burst of 25 to 80 every 8 s, boosted up to +100% by his Wound, plus the
-  Wound he takes off allies (up to 300 damage prevented per Q). Sustained
-  healing on others is about 10 to 20 a second, under Isaac's area heal.
-  Mobility is High: a 450 px leap to an ally every 8 s, plus Bloody Blur.
+  burst of 40 to 110 every 6 s, boosted up to +100% by his Wound, plus
+  Let Me See That (20 to 100 healing and up to 300 damage prevented per
+  Q). Sustained healing on one ally is about 12 to 30 a second, close to
+  what Isaac's Ray gives each ally, but on one target.
+  Mobility is High: a 450 px leap to an ally every 6 s, plus Bloody Blur.
   CC: none. Resilience: low; he trades health for power.
 - **Answers:** **Warden.** Shrug Off is a direct heal on every hit, so
   standing within 160 px of a chained prisoner frees one every 0.7 s. The
@@ -593,13 +596,14 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Open questions:** Should Let Me See That also take Poison (Venoxarid
   venom), not just Wound? Is self-Wound capped at 3 on Shrug Off right?
   Is putting Wound on allies acceptable at all (Comradery), given the
-  heal is always a net gain? **Is he enough healer for a crew?** His
-  direct healing on others is one ally, about 3 to 10 a second (up to
-  about 20 with 10 Wound on himself), plus the Wound he takes off them
-  (only worth something when they carry Wound); Isaac's Ray gives every
-  ally within 300 px 8 to 38 a second. Most of Stitches' healing is on himself, and a
-  weak only-Winger denies the crew's fun (Comradery). Raise the leap heal
-  or lower its cooldown before building? Bloody Blur at 5 Wound is +100%
+  heal is always a net gain? **Is he enough healer for a crew?**
+  Answered (human, 2026-11-29): he needs more healing. The leap heal is
+  now 40 to 90 every 6 s (was 25 to 60 every 8 s) and Let Me See That
+  heals 10 per Wound stack it moves (at least 20). That is about 12 a
+  second on one ally, up to about 30 with his own Wound high, against
+  Isaac's 8 to 38 to every ally within 300 px. He stays a single-target
+  healer; ArenaSim should check a crew with him as its only Winger once he
+  is built. Bloody Blur at 5 Wound is +100%
   speed for 3 s (about 1500 px), a Playmaker-sized burst of mobility,
   paid for in health: acceptable?
 - **Status:** Proposed
