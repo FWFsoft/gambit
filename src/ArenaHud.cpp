@@ -1536,9 +1536,10 @@ struct SuitView {
   int maxTier = 4;
   Genus ascended = Genus::None;
   Genus attuned[Arena::TREE_COUNT] = {};
+  uint32_t characterId = 0;
 
   SuitView(const MatchPlayerState& p, int round)
-      : maxTier(Arena::suitTierCap(round)) {
+      : maxTier(Arena::suitTierCap(round)), characterId(p.characterId) {
     core = static_cast<Genus>(p.coreGenus);
     corePart = static_cast<InfusionPart>(p.corePart);
     coreGrade = Arena::validGrade(p.coreGrade) ? p.coreGrade : 1;
@@ -1559,6 +1560,10 @@ struct SuitView {
     suit.nodeGenus = nodes;
     suit.nodeGrade = grades;
     return suit;
+  }
+  // A part's own effect, in this hero's numbers.
+  std::string partText(InfusionPart part) const {
+    return Arena::partDescription(part, characterId);
   }
   bool has(Arena::Talent talent) const {
     return nodes[static_cast<int>(talent)] != Genus::None;
@@ -1688,10 +1693,10 @@ void packItemTooltip(const SuitView& suit, Genus genus, InfusionPart part,
                      itemName(genus, part, grade).c_str());
   if (grade > Arena::GRADE_RAW) {
     ImGui::Text("Always: %s  (x%d: made of %d Raw)",
-                Arena::partInfo(part).description, Arena::gradeRawCount(grade),
+                suit.partText(part).c_str(), Arena::gradeRawCount(grade),
                 Arena::gradeRawCount(grade));
   } else {
-    ImGui::Text("Always: %s", Arena::partInfo(part).description);
+    ImGui::Text("Always: %s", suit.partText(part).c_str());
   }
   ImGui::Separator();
   if (suit.core == Genus::None) {
@@ -2171,7 +2176,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
         ImGui::TextDisabled(
             "%s: %s",
             itemName(suit.core, suit.corePart, suit.coreGrade).c_str(),
-            Arena::partInfo(suit.corePart).description);
+            suit.partText(suit.corePart).c_str());
       } else if (havePick) {
         const Arena::AbilityInfo& ability = Arena::coreAbility(picked);
         ImGui::Text("Click to slot %s as your core:",
@@ -2278,7 +2283,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
         Genus genus = suit.nodes[i];
         ImGui::Text("Holds %s (%s).",
                     itemName(genus, suit.parts[i], suit.grades[i]).c_str(),
-                    Arena::partInfo(suit.parts[i]).description);
+                    suit.partText(suit.parts[i]).c_str());
         genusEffectLines(genus, node.tree, suit.level(genus, node.tree),
                          suit.grades[i]);
       } else if (state == NodeState::Later) {
@@ -2289,7 +2294,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
         ImGui::Text("Click to slot %s here. You get:",
                     itemName(picked, pickedPart, pickedGrade).c_str());
         ImGui::BulletText("%s", node.name);
-        ImGui::BulletText("%s", Arena::partInfo(pickedPart).description);
+        ImGui::BulletText("%s", suit.partText(pickedPart).c_str());
         genusEffectLines(picked, node.tree, suit.level(picked, node.tree, 1),
                          std::max(pickedGrade, suit.grade(picked, node.tree)));
         if (node.tier > 1) {
@@ -2398,7 +2403,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
     if (n == 0) continue;
     anyPart = true;
     ImGui::Text("%d x %s: %s each", n, Arena::partInfo(part).name,
-                Arena::partInfo(part).description);
+                suit.partText(part).c_str());
   }
   if (!anyPart) ImGui::TextDisabled("  none yet");
   ImGui::PopTextWrapPos();
@@ -2579,7 +2584,7 @@ bool ArenaView::drawPackScreen() {
     ImGui::TextColored(genusColorV(genus, 1.0f), "%s",
                        itemName(genus, part, grade).c_str());
     ImGui::TextDisabled("%s", where.c_str());
-    ImGui::Text("Always: %s", Arena::partInfo(part).description);
+    ImGui::Text("Always: %s", suit.partText(part).c_str());
     ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
   };

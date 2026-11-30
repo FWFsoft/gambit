@@ -232,7 +232,8 @@ void testItemStats() {
   float baseHealth = me.maxHealth;
   slot(me, Genus::Cerebrian, InfusionPart::Hide, Arena::CORE_NODE);
   slot(me, Genus::Cerebrian, InfusionPart::Hide, node(Talent::Plating));
-  float hide = Arena::partInfo(InfusionPart::Hide).maxHealthBonus;
+  float hide = Arena::partInfo(InfusionPart::Hide).maxHealthBonus *
+               Arena::partMultiplier(InfusionPart::Hide, me.characterId);
   CHECK(me.maxHealth == baseHealth + 2 * hide);
   CHECK(me.health == me.maxHealth);
   // Kit stats are re-applied at times (character swap); the bonus survives.
@@ -246,9 +247,70 @@ void testItemStats() {
   Enemy &enemy = w.spawnEnemy(2000.0f, 2000.0f);
   enemy.health = 500.0f;  // below full: Opening Strike is not in play anyway
   float dealt = w.combat.damageEnemy(me.id, enemy, 100.0f, DamageFlag::Proc);
-  float talon = Arena::partInfo(InfusionPart::Talon).damageBonus;
+  float talon = Arena::partInfo(InfusionPart::Talon).damageBonus *
+                Arena::partMultiplier(InfusionPart::Talon, me.characterId);
   CHECK(std::fabs(dealt - 100.0f * (1.0f + talon)) < 0.01f);
   std::cout << "  item stats ok\n";
+}
+
+// #121: the same item, a Striker and a Winger, different numbers.
+void testArchetypeMultipliers() {
+  using Arena::Archetype;
+  using Arena::Trait;
+  CHECK(Arena::kitInfo(Arena::CharacterId::Wade)->archetype ==
+        Archetype::Striker);
+  CHECK(Arena::kitInfo(Arena::CharacterId::Isaac)->archetype ==
+        Archetype::Winger);
+  CHECK(Arena::traitMultiplier(Archetype::Striker, Trait::Damage) == 1.25f);
+  CHECK(Arena::traitMultiplier(Archetype::Winger, Trait::Damage) == 0.25f);
+  CHECK(Arena::traitMultiplier(Archetype::Defender, Trait::Resilience) ==
+        1.25f);
+  CHECK(Arena::traitMultiplier(Archetype::Playmaker, Trait::Mobility) ==
+        1.25f);
+  CHECK(Arena::traitMultiplier(Archetype::Winger, Trait::None) == 1.0f);
+
+  World w;
+  Player &striker = w.p(P1);
+  Player &winger = w.p(P2);
+  winger.characterId = Arena::CharacterId::Isaac;
+  w.combat.applyKitStats(winger);
+  float strikerBase = striker.maxHealth, wingerBase = winger.maxHealth;
+  for (Player *p : {&striker, &winger}) {
+    slot(*p, Genus::Venoxarid, InfusionPart::Talon, Arena::CORE_NODE);
+    slot(*p, Genus::Venoxarid, InfusionPart::Hide, node(Talent::Plating));
+    slot(*p, Genus::Venoxarid, InfusionPart::Sinew, node(Talent::LightFrame));
+    slot(*p, Genus::Venoxarid, InfusionPart::Eye, node(Talent::Bloodline));
+  }
+
+  // Talon: +7.5% on the Striker, +1.5% on the Winger.
+  Enemy &enemy = w.spawnEnemy(2000.0f, 2000.0f);
+  float s = Infusions::damageMultiplier(w.combat, striker, enemy,
+                                        DamageFlag::Proc);
+  float g = Infusions::damageMultiplier(w.combat, winger, enemy,
+                                        DamageFlag::Proc);
+  CHECK(std::fabs(s - g - (0.075f - 0.015f)) < 0.001f);
+  // Hide (Resilience): both Mid, the same 9.
+  CHECK(std::fabs(striker.maxHealth - strikerBase - 9.0f) < 0.01f);
+  CHECK(std::fabs(winger.maxHealth - wingerBase - 9.0f) < 0.01f);
+  // Sinew: +3% on the Striker (Mid), +4% on the Winger (High).
+  CHECK(std::fabs(Infusions::speedMultiplier(winger) -
+                  Infusions::speedMultiplier(striker) - 0.01f) < 0.001f);
+  // Eye has no trait: the same for both.
+  CHECK(Infusions::rechargeMultiplier(striker, 1) ==
+        Infusions::rechargeMultiplier(winger, 1));
+
+  // The tooltip shows each hero their own numbers.
+  CHECK(Arena::partDescription(InfusionPart::Talon, striker.characterId) ==
+        "+7.5% damage (Striker x1.25)");
+  CHECK(Arena::partDescription(InfusionPart::Talon, winger.characterId) ==
+        "+1.5% damage (Winger x0.25)");
+  CHECK(Arena::partDescription(InfusionPart::Sinew, winger.characterId) ==
+        "+4% move speed (Winger x1)");
+  CHECK(Arena::partDescription(InfusionPart::Eye, winger.characterId) ==
+        std::string(Arena::partInfo(InfusionPart::Eye).description));
+  CHECK(Arena::partDescription(InfusionPart::Talon, 0) ==
+        std::string(Arena::partInfo(InfusionPart::Talon).description));
+  std::cout << "  archetype multipliers ok\n";
 }
 
 void testApexMutation() {
@@ -492,7 +554,8 @@ void testGradeStats() {
   World w;
   Player &me = w.p(P1);
   float base = me.maxHealth;
-  float hide = Arena::partInfo(InfusionPart::Hide).maxHealthBonus;
+  float hide = Arena::partInfo(InfusionPart::Hide).maxHealthBonus *
+               Arena::partMultiplier(InfusionPart::Hide, me.characterId);
   slot(me, Genus::Cerebrian, InfusionPart::Hide, Arena::CORE_NODE,
        Arena::GRADE_REFINED);
   CHECK(std::fabs(me.maxHealth - (base + 2 * hide)) < 0.01f);
@@ -1097,6 +1160,54 @@ void testVerbCores() {
     Infusions::castCore(ctx, true);  // the third cast's repeat is nova too
     CHECK(hp(w, id) < afterNova);
   }
+  {  // A repeat (Nyx's swarm) heals with Shared Gift once and echoes once.
+    World w;
+    Player &me = w.p(P1);
+    grant(me, Genus::Cerebrian, InfusionTree::Genealogy, REFINED);
+    me.nodeGenus[node(Talent::SharedGift)] = Genus::Cerebrian;
+    Player &ally = w.p(P2);
+    ally.health = ally.maxHealth * 0.5f;
+    float hurt = ally.health;
+    uint32_t id = w.spawnEnemy(300.0f, 0.0f).id;
+    AbilityContext ctx{w.combat, me, 300.0f, 0.0f, 1.0f, 0.0f, 0.0f};
+    Infusions::castCore(ctx, true);
+    CHECK(ally.health == hurt);
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Haste, 2,
+                          0);
+    for (int i = 0; i < 100; i++) w.combat.update(16.0f);
+    CHECK(hasFx(w, id, EffectType::Haste));  // no echo from the repeat
+  }
+  {  // Mind Echo does not go off once its caster is dead.
+    World w;
+    Player &me = w.p(P1);
+    grant(me, Genus::Cerebrian, InfusionTree::Genealogy, REFINED);
+    uint32_t id = w.spawnEnemy(300.0f, 0.0f).id;
+    castAt(w, me, 300.0f, 0.0f);
+    w.combat.applyToEnemy(w.enemies.getEnemies().at(id), EffectType::Haste, 2,
+                          0);
+    me.health = 0.0f;
+    for (int i = 0; i < 100; i++) w.combat.update(16.0f);
+    CHECK(hasFx(w, id, EffectType::Haste));
+  }
+  {  // Death ends a Stasis.
+    World w;
+    Player &ally = w.p(P2);
+    w.effects.mutableEffects(P2, false).stasisMs = Infusions::STASIS_MS;
+    ally.health = 0.0f;
+    w.effects.update(16.0f, w.players, w.enemies.getEnemies(), &w.enemies);
+    CHECK(w.effects.getPlayerEffects(P2).stasisMs == 0.0f);
+  }
+  {  // Cauterize pays a Mend's whole ticks still to come, no more.
+    World w;
+    Player &me = w.p(P1);
+    slot(me, Genus::Magnarok, InfusionPart::Talon, Arena::CORE_NODE);
+    Player &ally = w.p(P2);
+    ally.health = 10.0f;
+    w.combat.applyToPlayer(ally, EffectType::Mend, 3, 0, 2500.0f);
+    castAt(w, me, 80.0f, 0.0f);
+    float perStack = EffectRegistry::get(EffectType::Mend).baseIntensity;
+    CHECK(std::fabs(ally.health - (10.0f + 3 * perStack * 2.0f)) < 0.01f);
+  }
   std::cout << "  verb cores ok\n";
 }
 
@@ -1218,6 +1329,7 @@ int main() {
   testSlotRules();
   testTierCapByRound();
   testItemStats();
+  testArchetypeMultipliers();
   testApexMutation();
   testMixedGeneraInOneTree();
   testShareTheLoad();

@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 // Shared (client + server) game data for the playable prototype: genera,
@@ -538,6 +539,14 @@ const InfusionText& infusionText(Genus g, InfusionTree tree,
 enum class InfusionPart : uint8_t { Talon = 0, Hide = 1, Eye = 2, Sinew = 3 };
 constexpr int PART_COUNT = 4;
 
+// What an infusion output is for. Each archetype scales each trait by its
+// maximum for it (specs/infusion-builds.md, "Trait multipliers", #121).
+// None: not scaled.
+enum class Trait : uint8_t { Damage, Healing, Control, Resilience, Mobility,
+                             None };
+constexpr int TRAIT_COUNT = 5;
+float traitMultiplier(Archetype archetype, Trait trait);
+
 struct InfusionPartInfo {
   const char* name;
   const char* description;  // the item's own effect, per copy slotted
@@ -545,8 +554,14 @@ struct InfusionPartInfo {
   float maxHealthBonus;     // flat
   float rechargeBonus;      // fraction faster ability recharge
   float speedBonus;         // fraction of move speed
+  Trait trait;
 };
 const InfusionPartInfo& partInfo(InfusionPart part);
+// How much of a part's effect `characterId` gets (1 without a kit).
+float partMultiplier(InfusionPart part, uint32_t characterId);
+// The part's effect per copy as `characterId` gets it: "+7.5% damage
+// (Striker x1.25)". Without a kit, the unscaled description.
+std::string partDescription(InfusionPart part, uint32_t characterId);
 
 // ---- Suit layout ------------------------------------------------------------
 // The suit is the core plus four trees. Each tree is rows of nodes (tiers):

@@ -153,12 +153,13 @@ uint8_t* packCount(Player& player, Genus genus, InfusionPart part, int grade) {
   return &player.infusionInventory[g - 1][p][grade - 1];
 }
 
-// Sum of one part stat over every slotted item.
+// Sum of one part stat over every slotted item, scaled by archetype.
 float partTotal(const Player& player, float Arena::InfusionPartInfo::*stat) {
   float total = 0.0f;
   for (int p = 0; p < Arena::PART_COUNT; p++) {
-    total += player.partsSlotted[p] *
-             (Arena::partInfo(static_cast<InfusionPart>(p)).*stat);
+    InfusionPart part = static_cast<InfusionPart>(p);
+    total += player.partsSlotted[p] * (Arena::partInfo(part).*stat) *
+             Arena::partMultiplier(part, player.characterId);
   }
   return total;
 }
@@ -361,9 +362,14 @@ void cauterize(AbilitySystem& sys, Player& self,
     ActiveEffects& fx = sys.effects().mutableEffects(id, false);
     const EffectInstance* mend = fx.findEffect(EffectType::Mend);
     if (!mend) continue;
-    // Every tick still to come, now.
-    float heal = mend->stacks * mendPerStack *
-                 std::max(1.0f, mend->remainingDuration / 1000.0f) * potency;
+    // Every tick still to come, now: Mend ticks each whole second
+    // (EffectManager::tickWoundMend), and one with no end ticks once more.
+    float ticks =
+        mend->remainingDuration < 0.0f
+            ? 1.0f
+            : std::floor((mend->remainingDuration + mend->lastTickTime) /
+                         1000.0f);
+    float heal = mend->stacks * mendPerStack * ticks * potency;
     fx.removeEffect(EffectType::Mend);
     sys.fxBurst(ally->x, ally->y, 50.0f, VfxTheme::Fire);
     sys.healPlayer(selfId, *ally, heal);
@@ -509,7 +515,8 @@ void carrier(AbilitySystem& sys, const std::vector<uint32_t>& ids, float x,
 // The Genealogy column (spec, "Genus effects"): it modifies the core
 // through the shared "act on an area" shape, so it works on every core.
 void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
-                        float radius, const std::vector<uint32_t>& ids) {
+                        float radius, const std::vector<uint32_t>& ids,
+                        bool repeat) {
   uint32_t selfId = self.id;
   auto each = [&](auto fn) {
     for (uint32_t id : ids) {
@@ -538,9 +545,8 @@ void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
       ids.size() > 1) {
     // Overmind: one link group per cast, unique across casters (CPU
     // player ids start at 0x40000000, so ids cannot be packed into it).
-    static uint32_t lastGroup = 0;
-    if (++lastGroup == 0) lastGroup = 1;
-    uint32_t group = lastGroup;
+    if (++sys.overmindGroup == 0) sys.overmindGroup = 1;
+    uint32_t group = sys.overmindGroup;
     float until = sys.nowMs() + OVERMIND_MS;
     each([&](Enemy& e) {
       e.overmindGroup = group;
@@ -571,11 +577,14 @@ void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
     // Cataclysm
     spawnMoltenPatch(sys, selfId, x, y, radius * 0.8f, 3000.0f, 4.0f * molten);
   }
-  // Mind Echo
-  if (has(self, Genus::Cerebrian, InfusionTree::Genealogy, REFINED)) {
+  // Mind Echo. One per cast: a repeat (Nyx's swarm) does not echo again.
+  if (!repeat &&
+      has(self, Genus::Cerebrian, InfusionTree::Genealogy, REFINED)) {
     AbilitySystem* s = &sys;
     Genus genus = self.coreGenus;
     sys.schedule(MIND_ECHO_DELAY_MS, [s, selfId, genus, x, y, radius]() {
+      const Player* caster = s->findPlayer(selfId);
+      if (!caster || caster->isDead()) return;
       s->fxRing(x, y, radius, VfxTheme::Psychic);
       coreVerb(*s, selfId, genus, x, y, radius, MIND_ECHO_POTENCY, true);
     });
@@ -783,6 +792,7 @@ bool slotInfusion(Player& player, Genus genus, InfusionPart part, int grade,
 
   // A Hide raises max health at once, and fills the new health in.
   float hide = Arena::partInfo(part).maxHealthBonus *
+               Arena::partMultiplier(part, player.characterId) *
                static_cast<float>(Arena::gradeRawCount(grade));
   if (hide > 0.0f) {
     player.maxHealth += hide;
@@ -879,15 +889,15 @@ void castCore(AbilityContext& ctx, bool repeat) {
   std::vector<uint32_t> affected = enemiesInArea(sys, x, y, radius);
   coreVerb(sys, selfId, genus, x, y, radius, 1.0f, false);
   if (Player* still = sys.findPlayer(selfId)) {
-    genealogyAfterCore(sys, *still, x, y, radius, affected);
+    genealogyAfterCore(sys, *still, x, y, radius, affected, repeat);
   }
   if (supernova) {
     sys.fxRing(x, y, radius + 30.0f, VfxTheme::Fire);
     spawnMoltenPatch(sys, selfId, x, y, radius, 6000.0f, 6.0f);
   }
 
-  // Shared Gift: the core ability heals the team around you.
-  if (self.hasTalent(Talent::SharedGift)) {
+  // Shared Gift: the core ability heals the team around you, once per cast.
+  if (!repeat && self.hasTalent(Talent::SharedGift)) {
     forAllies(sys, self, 300.0f, [&](Player& ally) {
       sys.healPlayer(selfId, ally, ally.maxHealth * 0.08f);
     });
@@ -901,12 +911,11 @@ void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
   // over the whole group would otherwise land once per member. The copies
   // are echoes (proc depth 1): they are not shared again.
   (void)stacks;
-  static bool sharing = false;
-  if (sharing || enemy.overmindGroup == 0 || !copyable(type) ||
+  if (sys.overmindSharing || enemy.overmindGroup == 0 || !copyable(type) ||
       sys.nowMs() >= enemy.overmindUntilMs) {
     return;
   }
-  sharing = true;
+  sys.overmindSharing = true;
   uint32_t group = enemy.overmindGroup;
   uint32_t enemyId = enemy.id;
   float ex = enemy.x, ey = enemy.y;
@@ -923,7 +932,7 @@ void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
     if (!other || sys.effects().getEnemyEffects(id).hasEffect(type)) continue;
     sys.applyToEnemy(*other, type, 1, sourceId, durationMs);
   }
-  sharing = false;
+  sys.overmindSharing = false;
 }
 
 // ---------------------------------------------------------------------------

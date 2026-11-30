@@ -459,6 +459,10 @@ class AbilitySystem {
   bool isTargetable(const Player& player) const;
   // How much threat this hero makes per point of damage (issue #106).
   float threatMultiplier(const Player& player) const;
+  // Overmind (#112): the last link group handed out, and whether a debuff
+  // is being shared across a link right now.
+  uint32_t overmindGroup = 0;
+  bool overmindSharing = false;
 
   // ---- setup credit and plays (#120) -------------------------------------
   // The player whose action is running (0 = none) and which of their
