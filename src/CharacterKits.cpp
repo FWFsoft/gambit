@@ -3723,12 +3723,16 @@ class NyxKit : public Kit {
     Player& self = ctx.self;
     const State* s = find(self.id);
     if (!s || !swarmAway(*s, self)) return;
-    // Diamond Fortress is armour on Nyx, not an area: nothing to echo.
-    if (self.coreGenus == Arena::Genus::Frigidariant) return;
+    // The same offset from the swarm as the cast has from Nyx.
+    float cx = 0.0f, cy = 0.0f;
+    Infusions::coreCentre(self, ctx.aimX, ctx.aimY, cx, cy);
+    AbilityContext echo = ctx;
+    echo.aimX = s->sx + (cx - self.x);
+    echo.aimY = s->sy + (cy - self.y);
     float x = self.x, y = self.y;
     self.x = s->sx;
     self.y = s->sy;
-    Infusions::castCore(ctx);
+    Infusions::castCore(echo, true);
     self.x = x;
     self.y = y;
   }
