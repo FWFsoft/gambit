@@ -23,6 +23,7 @@
 #include "Enemy.h"
 #include "EventBus.h"
 #include "EffectTracker.h"
+#include "Infusions.h"
 #include "Logger.h"
 #include "PresentationLayer.h"
 #include "Texture.h"
@@ -1754,6 +1755,18 @@ void ArenaView::drawGround(ImDrawList* dl) {
       // a faint blue footprint.
       dl->AddEllipse(centre, ImVec2(zone.radius, zone.radius * 0.45f),
                      themeColor(zone.theme, 0.35f * alpha), 0.0f, 24, 1.5f);
+    } else if (zone.variant == 2 && !zone.fromEnemy &&
+               (zone.theme == VfxTheme::Heal ||
+                zone.theme == VfxTheme::Steel)) {
+      const ImVec2 radius(zone.radius, zone.radius * 0.5f);
+      dl->AddEllipseFilled(centre, radius,
+                           themeColor(zone.theme, 0.13f * alpha), 0.0f, 48);
+      dl->AddEllipse(centre, radius, edge, 0.0f, 48, 2.0f);
+      if (zone.theme == VfxTheme::Heal) {
+        const ImVec2 top(centre.x, centre.y - 32.0f);
+        dl->AddLine(centre, top, edge, 5.0f);
+        dl->AddCircleFilled(top, 6.0f, themeHot(zone.theme, alpha));
+      }
     } else if (zone.variant == 0) {
       // Cloud: drifting blobs
       for (int i = 0; i < 7; i++) {
@@ -1809,8 +1822,39 @@ void ArenaView::drawGround(ImDrawList* dl) {
     }
   }
 
+  drawCoreAim(dl);
+
   // Scorch marks left by detonations.
   effectFx.drawGround(dl, [this](float x, float y) { return toScreen(x, y); });
+}
+
+// Where your core (E) would land, while it is ready: a faint dashed ring
+// in its genus colour. Dashed so it never reads as an enemy telegraph,
+// which is solid and filled.
+void ArenaView::drawCoreAim(ImDrawList* dl) {
+  auto it = arena->players().find(localId());
+  if (it == arena->players().end()) return;
+  const PlayerState& state = it->second.state;
+  const MatchPlayerState* me = arena->matchPlayer(localId());
+  if (!me || state.health <= 0.0f) return;
+  Arena::Genus genus = static_cast<Arena::Genus>(me->coreGenus);
+  if (genus == Arena::Genus::None) return;
+  if (state.cooldowns[static_cast<int>(Arena::AbilitySlot::Core)] > 0) return;
+
+  float x = 0.0f, y = 0.0f;
+  Infusions::coreCentre(prediction->getLocalPlayer(), prediction->getAimX(),
+                        prediction->getAimY(), x, y);
+  ImVec2 centre = toScreen(x, y);
+  const float r = Infusions::CORE_RADIUS;
+  VfxTheme theme = genusTheme(genus);
+  dl->AddCircleFilled(centre, r, themeColor(theme, 0.05f), 48);
+  constexpr int DASHES = 24;
+  for (int i = 0; i < DASHES; i++) {
+    float a0 = 2.0f * PI * i / DASHES;
+    float a1 = a0 + PI / DASHES;  // half of each step is drawn
+    dl->PathArcTo(centre, r, a0, a1, 4);
+    dl->PathStroke(themeColor(theme, 0.45f), 0, 1.5f);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2291,6 +2335,45 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
   const CharacterSprite* sprite = characterSprite(state.characterId);
   ImVec2 feet = toScreen(worldX, worldY);
 
+  if (state.characterId == Arena::CharacterId::Lilith && state.linkId &&
+      state.health > 0.0f && arena) {
+    const auto partner = arena->players().find(state.linkId);
+    if (partner != arena->players().end() && partner->second.hasPosition &&
+        partner->second.state.health > 0.0f) {
+      ImVec2 end = toScreen(partner->second.x, partner->second.y);
+      end.y -= 36.0f;
+      const ImVec2 start(feet.x, feet.y - 36.0f);
+      dl->AddLine(start, end, IM_COL32(88, 42, 156, 160), 6.0f);
+      dl->AddLine(start, end, IM_COL32(219, 140, 255, 225), 2.0f);
+    }
+  }
+  if (state.characterId == Arena::CharacterId::Eliana && state.linkId &&
+      state.health > 0.0f && arena) {
+    const auto carrier = arena->players().find(state.linkId);
+    if (carrier != arena->players().end() && carrier->second.hasPosition &&
+        carrier->second.state.health > 0.0f) {
+      ImVec2 orb = toScreen(carrier->second.x, carrier->second.y);
+      orb.x += 22.0f;
+      orb.y -= 65.0f;
+      dl->AddCircleFilled(orb, 10.0f, IM_COL32(90, 247, 178, 95));
+      dl->AddCircleFilled(orb, 5.0f, IM_COL32(195, 255, 226, 240));
+    }
+  }
+  if (state.characterId == Arena::CharacterId::Valthor && state.kitMode &&
+      state.health > 0.0f) {
+    const float half = state.resource * 0.5f;
+    ImVec2 left = toScreen(state.propX - state.kitY * half,
+                           state.propY + state.kitX * half);
+    ImVec2 right = toScreen(state.propX + state.kitY * half,
+                            state.propY - state.kitX * half);
+    const ImVec2 topLeft(left.x, left.y - 52.0f);
+    const ImVec2 topRight(right.x, right.y - 52.0f);
+    dl->AddQuadFilled(left, right, topRight, topLeft,
+                      IM_COL32(136, 188, 255, 92));
+    dl->AddQuad(left, right, topRight, topLeft, IM_COL32(213, 235, 255, 215),
+                2.0f);
+  }
+
   bool dead = (state.flags & PlayerFlags::Dead) != 0 || state.health <= 0.0f;
   bool hidden = (state.flags & PlayerFlags::Hidden) != 0;
   // El Presidente's Pesado is a W hold, but it is a run, not a charge.
@@ -2444,12 +2527,19 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
   }
   const bool isJeff = state.characterId == Arena::CharacterId::Jeff;
   if (isJeff && !dead) drawJeffGauges(dl, state, feet, timeSeconds);
-  // On treads Jeff is a different body: its own sheet.
-  const ActorSheet* actor =
-      definition ? actorFor(isJeff && Arena::JeffMode::treads(state.kitMode)
-                                ? std::string("JeffTreads")
-                                : definition->name)
-                 : nullptr;
+  // Mordryn's demon and Jeff on treads have their own sheets.
+  const bool demon =
+      state.characterId == Arena::CharacterId::Mordryn && state.kitMode;
+  const ActorSheet* actor = nullptr;
+  if (definition) {
+    if (demon) {
+      actor = actorFor("MordrynDemon");
+    } else if (isJeff && Arena::JeffMode::treads(state.kitMode)) {
+      actor = actorFor("JeffTreads");
+    } else {
+      actor = actorFor(definition->name);
+    }
+  }
 
   // Gravon is the blade. When the host has fallen there is no body to draw:
   // the blade stands in the floor (or rides an ally, drawn with them) and

@@ -46,7 +46,7 @@ def build():
     m = Model(NAME)
     skin.attach(m, os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
                 floors=FLOORS)
-    h.prop(m, APPLE, "apple", "wrist_R", h.palm(m, "R"), 0.15 * K)
+    h.prop(m, APPLE, "apple", "wrist_R", h.palm(m, "R"), 0.25 * K)
     return m, stand()
 
 

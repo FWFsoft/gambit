@@ -123,12 +123,24 @@ bool AbilitySystem::steerOrCancelSwing(Player& player, float dirX,
 }
 
 bool AbilitySystem::attackableTarget(const Player& player, AttackTarget& out) {
-  if (player.attackTargetId == 0) return false;
+  if (player.attackTargetId == 0 ||
+      (player.controlFlags &
+       (ControlFlags::TargetMirror | ControlFlags::TargetAlly)) ==
+          (ControlFlags::TargetMirror | ControlFlags::TargetAlly))
+    return false;
   if ((player.controlFlags & ControlFlags::TargetMirror) != 0) {
     // One of Kade's mirrors (any Kade's: they all reflect).
     const Zone* zone = findZone(player.attackTargetId);
     if (!zone || zone->variant != Arena::KadeMode::MirrorZone) return false;
     out = AttackTarget{zone->x, zone->y, 0.0f, 0.0f, zone->radius, zone->id};
+  } else if (player.controlFlags & ControlFlags::TargetAlly) {
+    if (!Arena::canAutoAttackAllies(player.characterId, player.resource))
+      return false;
+    const Player* ally = findPlayer(player.attackTargetId);
+    if (!ally || !ally->isAlive() || !ally->characterId) return false;
+    out = AttackTarget{
+        ally->x, ally->y, ally->vx, ally->vy, Arena::Tuning::PLAYER_RADIUS,
+        ally->id};
   } else {
     Enemy* enemy = findEnemy(player.attackTargetId);
     if (!enemy || enemy->state == EnemyState::Dead) return false;
@@ -780,6 +792,12 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
         if (Kit* kit = kitFor(*attacker)) {
           kit->onDealDamage(*this, *attacker, *still, damage, flags);
         }
+        for (auto& [id, observer] : players) {
+          if (observer.isDead()) continue;
+          if (Kit* kit = kitFor(observer)) {
+            kit->onEnemyHit(*this, observer, *attacker, *still, applied);
+          }
+        }
         Infusions::onHitEnemy(*this, *attacker, *still, damage, flags);
       }
     }
@@ -842,6 +860,17 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     damage = kit->onTakeDamage(*this, player, damage, sourceEnemyId);
   }
   if (damage <= 0.0f || player.intangibleMs > 0.0f) return 0.0f;
+
+  if (auto* enemy = findEnemy(sourceEnemyId);
+      enemy && !(flags & DamageFlag::Dot)) {
+    for (auto& [id, observer] : players) {
+      if (observer.isDead()) continue;
+      if (Kit* guard = kitFor(observer)) {
+        damage = guard->onAllyAttacked(*this, observer, player, *enemy, damage);
+      }
+    }
+  }
+  if (damage <= 0.0f) return 0.0f;
 
   if (flags & DamageFlag::Dot) {
     damage *= effectManager->calculateModifiers(player.id, false)
@@ -952,6 +981,13 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
       if (Kit* kit = kitFor(*healer)) {
         kit->onHealDone(*this, *healer, target, amount);
       }
+    }
+  }
+  if (allowEcho && applied > 0.0f) {
+    for (auto& [id, observer] : players) {
+      if (observer.isDead()) continue;
+      if (Kit* kit = kitFor(observer))
+        kit->onAllyHealed(*this, observer, target, applied);
     }
   }
   return applied;
@@ -1158,7 +1194,7 @@ namespace {
 // Flip every effect of one category that has a mirror into that mirror.
 int flipEffects(AbilitySystem& sys, EffectManager& manager, uint32_t sourceId,
                 uint32_t targetId, bool isEnemy, EffectCategory from,
-                EffectVerb verb) {
+                EffectVerb verb, bool allowDamage = true) {
   struct Flip {
     EffectType was, becomes;
     int stacks;
@@ -1185,6 +1221,10 @@ int flipEffects(AbilitySystem& sys, EffectManager& manager, uint32_t sourceId,
     float x = 0.0f, y = 0.0f;
     int after = 0;
     if (isEnemy) {
+      if (!allowDamage && (flip.becomes == EffectType::Wound ||
+                           flip.becomes == EffectType::Poison)) {
+        continue;
+      }
       Enemy* enemy = sys.findEnemy(targetId);
       if (!enemy) break;
       sys.applyToEnemy(*enemy, flip.becomes, flip.stacks, sourceId);
@@ -1210,9 +1250,9 @@ int flipEffects(AbilitySystem& sys, EffectManager& manager, uint32_t sourceId,
 }  // namespace
 
 int AbilitySystem::corruptBuffs(uint32_t sourceId, uint32_t targetId,
-                                bool isEnemy) {
+                                bool isEnemy, bool allowDamage) {
   return flipEffects(*this, *effectManager, sourceId, targetId, isEnemy,
-                     EffectCategory::Buff, EffectVerb::Corrupt);
+                     EffectCategory::Buff, EffectVerb::Corrupt, allowDamage);
 }
 
 int AbilitySystem::purifyDebuffs(uint32_t sourceId, uint32_t targetId,
@@ -1945,7 +1985,8 @@ float AbilitySystem::randomRange(float lo, float hi) {
 float AbilitySystem::threatMultiplier(const Player& player) const {
   float m = player.threatBonus;
   const Arena::KitInfo* info = Arena::kitInfo(player.characterId);
-  if (info && info->archetype == Arena::Archetype::Defender) {
+  if (info && Arena::combatArchetype(*info, player.resource) ==
+                  Arena::Archetype::Defender) {
     m *= Arena::Tuning::THREAT_DEFENDER;
   }
   return m;
