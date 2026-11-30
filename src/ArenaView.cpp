@@ -23,6 +23,7 @@
 #include "Enemy.h"
 #include "EventBus.h"
 #include "EffectTracker.h"
+#include "Infusions.h"
 #include "Logger.h"
 #include "PresentationLayer.h"
 #include "Texture.h"
@@ -1821,8 +1822,39 @@ void ArenaView::drawGround(ImDrawList* dl) {
     }
   }
 
+  drawCoreAim(dl);
+
   // Scorch marks left by detonations.
   effectFx.drawGround(dl, [this](float x, float y) { return toScreen(x, y); });
+}
+
+// Where your core (E) would land, while it is ready: a faint dashed ring
+// in its genus colour. Dashed so it never reads as an enemy telegraph,
+// which is solid and filled.
+void ArenaView::drawCoreAim(ImDrawList* dl) {
+  auto it = arena->players().find(localId());
+  if (it == arena->players().end()) return;
+  const PlayerState& state = it->second.state;
+  const MatchPlayerState* me = arena->matchPlayer(localId());
+  if (!me || state.health <= 0.0f) return;
+  Arena::Genus genus = static_cast<Arena::Genus>(me->coreGenus);
+  if (genus == Arena::Genus::None) return;
+  if (state.cooldowns[static_cast<int>(Arena::AbilitySlot::Core)] > 0) return;
+
+  float x = 0.0f, y = 0.0f;
+  Infusions::coreCentre(prediction->getLocalPlayer(), prediction->getAimX(),
+                        prediction->getAimY(), x, y);
+  ImVec2 centre = toScreen(x, y);
+  const float r = Infusions::CORE_RADIUS;
+  VfxTheme theme = genusTheme(genus);
+  dl->AddCircleFilled(centre, r, themeColor(theme, 0.05f), 48);
+  constexpr int DASHES = 24;
+  for (int i = 0; i < DASHES; i++) {
+    float a0 = 2.0f * PI * i / DASHES;
+    float a1 = a0 + PI / DASHES;  // half of each step is drawn
+    dl->PathArcTo(centre, r, a0, a1, 4);
+    dl->PathStroke(themeColor(theme, 0.45f), 0, 1.5f);
+  }
 }
 
 // ---------------------------------------------------------------------------
