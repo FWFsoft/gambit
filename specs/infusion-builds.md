@@ -635,7 +635,9 @@ signature is about holding ground.
 2. **Parts as kit buttons** (Raw) for Talon, Eye, Sinew and Hide, with the
    proc-depth rule.
 3. **Archetype multipliers**, shown in tooltips.
-4. **Crown** and the ten part-grade rules.
+4. **Crown** and the ten part-grade rules. The Crown with its own two grade rules is built
+   (#125); Throne's 10-stack cap waits for the per-player cap raise, and
+   the other eight part-grade rules are still to build.
 5. **The 16 signature talents** and the Hybrid Vigor rework.
 6. **Build presets for testing:** a debug key that gives a player one end
    state's exact pieces, so each of the 18 can be played in minutes and

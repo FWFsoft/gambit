@@ -1000,7 +1000,75 @@ static const InfusionPartInfo PARTS[PART_COUNT] = {
     {"Eye", "Abilities recharge 6% faster", 0.0f, 0.0f, 0.06f, 0.0f,
      Trait::None},
     {"Sinew", "+4% move speed", 0.0f, 0.0f, 0.0f, 0.04f, Trait::Mobility},
+    {"Crown",
+     "When an enemy within 300 gets this genus' status from anyone, you "
+     "gain its buff (up to 5)",
+     0.0f, 0.0f, 0.0f, 0.0f, Trait::None},
 };
+
+EffectType crownStatus(Genus genus) {
+  switch (genus) {
+    case Genus::Venoxarid:
+      return EffectType::Poison;
+    case Genus::Cerebrian:
+      return EffectType::Expose;
+    case Genus::Frigidariant:
+      return EffectType::Slow;
+    case Genus::Magnarok:
+      return EffectType::Wound;
+    default:
+      break;
+  }
+  assert(false && "crownStatus: no genus");
+  return EffectType::Slow;
+}
+
+// Names here rather than EffectRegistry: some targets link ArenaData
+// without Effect.cpp.
+std::string crownText(Genus genus, int grade) {
+  assert(validGrade(grade));
+  static const char* STATUS[] = {"", "Poison", "Expose", "Slow", "Wound"};
+  static const char* BUFF[] = {"", "Haste", "Sharpened", "Fortified",
+                               "Empowered"};
+  int g = static_cast<int>(genus);
+  assert(g >= 1 && g <= GENUS_COUNT);
+  char text[320];
+  std::snprintf(text, sizeof text,
+                "When an enemy within %g gets %s from anyone, you gain %s "
+                "(1 per %s Crown, up to %d at once)",
+                CROWN_RADIUS, STATUS[g], BUFF[g], genusName(genus),
+                CROWN_STACKS_PER_FIRE);
+  std::string out = text;
+  if (grade >= GRADE_REFINED) {
+    out += std::string(". Share: the ally who applied it gains ") + BUFF[g];
+  }
+  if (grade >= GRADE_EXALTED) {
+    std::snprintf(text, sizeof text,
+                  ". Throne: every %g s, allies within %g are raised to "
+                  "your %s",
+                  CROWN_THRONE_PULSE_MS / 1000.0f, CROWN_THRONE_RADIUS,
+                  BUFF[g]);
+    out += text;
+  }
+  return out;
+}
+
+EffectType crownBuff(Genus genus) {
+  switch (genus) {
+    case Genus::Venoxarid:
+      return EffectType::Haste;
+    case Genus::Cerebrian:
+      return EffectType::Sharpened;
+    case Genus::Frigidariant:
+      return EffectType::Fortified;
+    case Genus::Magnarok:
+      return EffectType::Empowered;
+    default:
+      break;
+  }
+  assert(false && "crownBuff: no genus");
+  return EffectType::Haste;
+}
 
 const InfusionPartInfo& partInfo(InfusionPart part) {
   int index = static_cast<int>(part);
@@ -1056,6 +1124,8 @@ std::string partDescription(InfusionPart part, uint32_t characterId) {
       std::snprintf(amount, sizeof amount, "+%g%% move speed",
                     info.speedBonus * 100.0f * k);
       break;
+    case InfusionPart::Crown:
+      return info.description;  // unscaled (Trait::None); kept for -Wswitch
   }
   char text[128];
   std::snprintf(text, sizeof text, "%s (%s x%g)", amount,

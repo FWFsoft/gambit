@@ -595,6 +595,25 @@ add_executable(test_infusions
 target_include_directories(test_infusions PRIVATE include tests)
 target_link_libraries(test_infusions PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_crown
+    tests/test_crown.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_crown SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_crown PRIVATE include tests)
+target_link_libraries(test_crown PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_points_of_interest
     tests/test_points_of_interest.cpp
     src/Logger.cpp
@@ -990,6 +1009,7 @@ add_test(NAME GameLoop COMMAND test_gameloop)
 add_test(NAME WadeKit COMMAND test_wade_kit)
 add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME Infusions COMMAND test_infusions)
+add_test(NAME Crown COMMAND test_crown)
 add_test(NAME RoofTurrets COMMAND test_roof_turrets)
 add_test(NAME Channeler COMMAND test_channeler)
 add_test(NAME Diver COMMAND test_diver)
