@@ -119,9 +119,18 @@ void recount(Player& player) {
     for (uint8_t& grade : row) grade = 0;
   }
   for (uint8_t& count : player.partsSlotted) count = 0;
+  for (uint8_t& count : player.crownCount) count = 0;
+  for (uint8_t& grade : player.crownGrade) grade = 0;
+  auto countCrown = [&player](Genus genus, InfusionPart part, uint8_t grade) {
+    if (part != InfusionPart::Crown) return;
+    int g = static_cast<int>(genus);
+    player.crownCount[g]++;
+    player.crownGrade[g] = std::max(player.crownGrade[g], grade);
+  };
   if (player.coreGenus != Genus::None) {
     player.partsSlotted[static_cast<int>(player.corePart)] +=
         Arena::gradeRawCount(player.coreGrade);
+    countCrown(player.coreGenus, player.corePart, player.coreGrade);
   }
   for (int i = 0; i < Arena::suitNodeCount(); i++) {
     Genus genus = player.nodeGenus[i];
@@ -133,6 +142,7 @@ void recount(Player& player) {
         std::max(player.genusGradeInTree[tree][g], player.nodeGrade[i]);
     player.partsSlotted[static_cast<int>(player.nodePart[i])] +=
         Arena::gradeRawCount(player.nodeGrade[i]);
+    countCrown(genus, player.nodePart[i], player.nodeGrade[i]);
   }
   Arena::SuitSlots suit = player.suitSlots();
   for (int t = 0; t < Arena::TREE_COUNT; t++) {
@@ -731,6 +741,93 @@ bool swarmRiding(const Player& player) {
          player.infusionCounter[MOBILITY][VENOXARID] >= 5;
 }
 
+// ---- Crown (G4, #125) -------------------------------------------------------
+// A Crown listens: when an enemy within Arena::CROWN_RADIUS gets its genus
+// status from anyone, the wearer gains the genus buff, one stack per Crown
+// of that genus (up to CROWN_STACKS_PER_FIRE), at most once per
+// CROWN_GATE_MS. The buff's own cap is the limit (5; Sharpened 1). Crowns
+// only grant buffs to players, and only enemy statuses reach here, so they
+// cannot loop (proc depth 1).
+void crownListen(AbilitySystem& sys, const Enemy& enemy, EffectType type,
+                 uint32_t sourceId) {
+  struct Fire {
+    uint32_t wearerId;
+    Genus genus;
+  };
+  std::vector<Fire> fires;
+  sys.playersInCircle(enemy.x, enemy.y, Arena::CROWN_RADIUS,
+                      [&](Player& wearer) {
+                        if (wearer.isDead()) return;
+                        for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+                          Genus genus = static_cast<Genus>(g);
+                          if (wearer.crownCount[g] == 0 ||
+                              wearer.crownGateMs[g] > 0.0f ||
+                              Arena::crownStatus(genus) != type) {
+                            continue;
+                          }
+                          fires.push_back({wearer.id, genus});
+                        }
+                      });
+  for (const Fire& fire : fires) {
+    Player* wearer = sys.findPlayer(fire.wearerId);
+    assert(wearer != nullptr);
+    int g = static_cast<int>(fire.genus);
+    wearer->crownGateMs[g] = Arena::CROWN_GATE_MS;
+    EffectType buff = Arena::crownBuff(fire.genus);
+    int stacks = std::min<int>(wearer->crownCount[g],
+                               Arena::CROWN_STACKS_PER_FIRE);
+    sys.applyToPlayer(*wearer, buff, stacks, wearer->id, -1.0f);
+    // Share (Refined): the ally who applied the status gets the buff too.
+    if (wearer->crownGrade[g] >= REFINED && sourceId != wearer->id) {
+      Player* applier = sys.findPlayer(sourceId);
+      if (applier && !applier->isDead()) {
+        sys.applyToPlayer(*applier, buff, 1, wearer->id, -1.0f);
+      }
+    }
+  }
+}
+
+// Throne (Exalted): every CROWN_THRONE_PULSE_MS, allies within
+// CROWN_THRONE_RADIUS are raised to the wearer's stacks of each Exalted
+// Crown's buff.
+void crownThrone(AbilitySystem& sys, Player& wearer, float dtMs) {
+  bool throne = false;
+  for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+    if (wearer.crownCount[g] > 0 && wearer.crownGrade[g] >= EXALTED) {
+      throne = true;
+    }
+  }
+  if (!throne || wearer.isDead()) {
+    wearer.crownPulseMs = 0.0f;
+    return;
+  }
+  wearer.crownPulseMs += dtMs;
+  if (wearer.crownPulseMs < Arena::CROWN_THRONE_PULSE_MS) return;
+  wearer.crownPulseMs -= Arena::CROWN_THRONE_PULSE_MS;
+  std::vector<uint32_t> allies;
+  uint32_t wearerId = wearer.id;
+  sys.playersInCircle(wearer.x, wearer.y, Arena::CROWN_THRONE_RADIUS,
+                      [&](Player& other) {
+                        if (other.id != wearerId && !other.isDead()) {
+                          allies.push_back(other.id);
+                        }
+                      });
+  for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+    if (wearer.crownCount[g] == 0 || wearer.crownGrade[g] < EXALTED) continue;
+    EffectType buff = Arena::crownBuff(static_cast<Genus>(g));
+    int mine = sys.effects().getPlayerEffects(wearerId).getStacks(buff);
+    if (mine == 0) continue;
+    for (uint32_t id : allies) {
+      Player* ally = sys.findPlayer(id);
+      if (!ally) continue;
+      int theirs = sys.effects().getPlayerEffects(id).getStacks(buff);
+      if (theirs < mine) {
+        sys.applyToPlayer(*ally, buff, mine - theirs, wearerId, -1.0f);
+      }
+    }
+  }
+}
+
 }  // namespace
 
 namespace Infusions {
@@ -835,6 +932,8 @@ void resetForRound(Player& player) {
   }
   for (float& timer : player.talentTimer) timer = 0.0f;
   for (int& counter : player.talentCounter) counter = 0;
+  for (float& gate : player.crownGateMs) gate = 0.0f;
+  player.crownPulseMs = 0.0f;
 }
 
 float maxHealthBonus(const Player& player) {
@@ -906,6 +1005,7 @@ void castCore(AbilityContext& ctx, bool repeat) {
 
 void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
                      int stacks, uint32_t sourceId, float durationMs) {
+  crownListen(sys, enemy, type, sourceId);
   // Overmind: a debuff one linked enemy gets spreads to the others that
   // lack it, as 1 stack. Presence spreads, stacks do not: an area debuff
   // over the whole group would otherwise land once per member. The copies
@@ -1385,7 +1485,9 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
 
   for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
     countDown(player.infusionTimer[OFFENSE][g]);
+    countDown(player.crownGateMs[g]);
   }
+  crownThrone(sys, player, dtMs);
   countDown(player.infusionTimer[GENEALOGY][MAGNAROK]);
   countDown(player.infusionTimer[GENEALOGY][FRIGIDARIANT]);
   // Refined/Exalted cooldowns and pulses (Heat and Glacier/Avalanche

@@ -21,6 +21,63 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: The Crown part (G4, issue #125)
+- **Decision:** A fifth infusion part, the **Crown**, per
+  `specs/infusion-builds.md` ("Parts and part grades"). It has no stat
+  line; it is a listener. When an enemy within **300** gets the Crown's
+  genus status **from anyone** (crew, the wearer, an echo), the wearer
+  gains the genus buff:
+
+  | Genus | Listens for | Gives |
+  | --- | --- | --- |
+  | Venoxarid | Poison | Haste |
+  | Cerebrian | Expose | Sharpened |
+  | Frigidariant | Slow | Fortified |
+  | Magnarok | Wound | Empowered |
+
+  - One stack per Crown of that genus slotted, up to 3 per firing. The
+    buff's own cap is the limit (5; Sharpened is 1).
+  - Each genus' Crown fires at most once per **0.25 s**, so an area status
+    landing on a pack is one firing, not one per enemy (the spec's 0.25 s
+    visual budget).
+  - **Refined (Share):** the ally who applied the status also gains 1
+    stack, wherever they are.
+  - **Exalted (Throne):** every **2 s**, allies within **250** are raised
+    to the wearer's stacks of that buff.
+  - Crowns drop like any part (1 in 5 drops now), slot anywhere, and show
+    a genus-specific tooltip in the suit and the pack.
+- **Not done / spec gaps:**
+  - Throne's "up to 10 stacks": every buff caps at 5 in `EffectRegistry`
+    (Sharpened at 1), and there is no per-player cap raise yet. It needs
+    the same engine work as Overclock's "Empowered caps 3 higher" (G5,
+    #127), so it waits for that.
+  - The other parts' Refined and Exalted rules (Escalate, Echo, Wake,
+    Bodyguard, ...) are still to build; this issue was the Crown.
+  - Crowns are not scaled by archetype (`Trait::None`): stacks are whole
+    numbers, and the Refined Share is how the spec gives Playmakers and
+    Wingers value from a buff they don't use.
+  - CPUs slot Crowns like any other part; aiming for a build is H3, #123.
+- **Pillars:** Comradery serves: a Crown pays off for what the crew does
+  around you, and Share hands the buff to the crewmate who set it up
+  ("when I win, we win"). Creative Builds serves: it ties any status
+  source (other kits, Talons, cores) to a buff, and four Crowns of four
+  genera are a distinct build. Clarity is neutral to slightly weaker: the
+  buff appears on your buff bar with no line back to its cause; a small
+  crown flash would help and is left for a visual pass. Crunch is neutral.
+- **ArenaSim (20 seeds, Suds/Gravon/Isaac/Zephyr, same seeds as main):**
+  20/20 victories (was 19/20), 2.05 downs per run (was 2.45), healing
+  covers 46.7% of health lost (was 53.8%). Top score: Gravon 10, Zephyr 9,
+  Suds 1 (was Gravon 18, Zephyr 2). Much of that is drops, not Crowns:
+  1 in 5 drops is now a part with no stat line, so CPU Talons are rarer
+  and the Striker's lead shrinks. Recheck after #154 (setup share 1.5).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp` (`InfusionPart::Crown`,
+  `crownStatus`, `crownBuff`, `crownText`, `CROWN_*`), `include/Player.h`
+  (`crownCount`, `crownGrade`, `crownGateMs`, `crownPulseMs`),
+  `src/Infusions.cpp` (`recount`, `crownListen` from `onEnemyDebuffed`,
+  `crownThrone` from `tick`), `src/ArenaHud.cpp` (Crown tooltips),
+  `tests/test_crown.cpp`
+
 ## 2026-11-29: Setup credit and PLAY MADE (G2, issue #120)
 - **Decision:** A Playmaker who controls an enemy (stun, snare, confuse,
   grab, taunt) or moves it (knockback, knock-up, pull, throw) owns it for

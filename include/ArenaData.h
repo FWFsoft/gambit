@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "Effect.h"
+
 // Shared (client + server) game data for the playable prototype: genera,
 // enemy kinds, character kits and infusion descriptions. Pure data, no
 // behaviour. Behaviour lives in AbilitySystem / CharacterKits / EnemySystem /
@@ -536,8 +538,33 @@ const InfusionText& infusionText(Genus g, InfusionTree tree,
 // ---- Infusion items --------------------------------------------------------
 // An infusion is an item: a genus (what it does when slotted) and a body
 // part (what it gives on its own, wherever it is slotted). "Venoxarid Talon".
-enum class InfusionPart : uint8_t { Talon = 0, Hide = 1, Eye = 2, Sinew = 3 };
-constexpr int PART_COUNT = 4;
+enum class InfusionPart : uint8_t {
+  Talon = 0,
+  Hide = 1,
+  Eye = 2,
+  Sinew = 3,
+  Crown = 4
+};
+constexpr int PART_COUNT = 5;
+
+// The Crown (G4, #125, specs/infusion-builds.md "Parts and part grades") is
+// a listener, not a stat line: when an enemy within CROWN_RADIUS gets its
+// genus status from anyone, the wearer gains the genus buff. Refined
+// (Share) also gives the buff to the ally who applied the status; Exalted
+// (Throne) radiates the wearer's buff to allies within CROWN_THRONE_RADIUS
+// every CROWN_THRONE_PULSE_MS.
+EffectType crownStatus(Genus genus);  // Poison, Expose, Slow, Wound
+EffectType crownBuff(Genus genus);    // Haste, Sharpened, Fortified, Empowered
+// What a `genus` Crown of `grade` does, for tooltips: "When an enemy
+// within 300 gets Poison from anyone, you gain Haste. ..."
+std::string crownText(Genus genus, int grade);
+constexpr float CROWN_RADIUS = 300.0f;
+constexpr int CROWN_STACKS_PER_FIRE = 3;  // one per Crown of that genus, up to 3
+// One firing per genus per gate: an area status landing on a pack is one
+// event, not one per enemy (the 0.25 s visual budget).
+constexpr float CROWN_GATE_MS = 250.0f;
+constexpr float CROWN_THRONE_RADIUS = 250.0f;
+constexpr float CROWN_THRONE_PULSE_MS = 2000.0f;
 
 // What an infusion output is for. Each archetype scales each trait by its
 // maximum for it (specs/infusion-builds.md, "Trait multipliers", #121).

@@ -141,6 +141,14 @@ struct Player : public Animatable {
   uint8_t genusGradeInTree[Arena::TREE_COUNT][Arena::GENUS_COUNT + 1] = {};
   // Part stats count the Raw infusions inside each item (Arena::gradeRawCount).
   uint8_t partsSlotted[Arena::PART_COUNT] = {};
+  // Crown (G4, #125), derived by recount: Crown items of each genus (index
+  // genus) and the highest Crown grade of each (0 = none).
+  uint8_t crownCount[Arena::GENUS_COUNT + 1] = {};
+  uint8_t crownGrade[Arena::GENUS_COUNT + 1] = {};
+  // Crown state: time until each genus' Crown can fire again, and the
+  // Throne pulse timer.
+  float crownGateMs[Arena::GENUS_COUNT + 1] = {};
+  float crownPulseMs = 0.0f;
   Arena::Genus treeAttunement[Arena::TREE_COUNT] = {};
   Arena::Genus ascendedGenus = Arena::Genus::None;
   // Genus effect state, per tree and genus: internal cooldowns/accumulators.
