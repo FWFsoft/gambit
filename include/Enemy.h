@@ -52,6 +52,7 @@ struct Enemy : public Animatable {
   float deadMs = 0.0f;         // time since death (removed after a delay)
   bool targetShip = false;     // marches on the ship instead of players
   bool elite = false;
+  bool droppedCivilianProps = false;
   bool campGuard = false;      // stays near its camp until provoked
   bool fromCamp = false;       // spawned as a camp guard (stays true when
                                // provoked): its death counts for the camp

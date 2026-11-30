@@ -35,6 +35,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `docs/design/CHARACTER_CONCEPTS.md`, issue #114
 
+## 2026-11-29: City civilians carry and drop props (#57)
+- **Decision:** Bake the grandma, kid and businessman GLBs as animated
+  civilian sprites. On their first scare, civilians leave their carried
+  objects on the street for the rest of the match. Their existing flee AI
+  and infusion rolls on death still apply.
+- **Pillars:** Clarity serves. The shawl, cap and business clothes identify
+  the civilians, and dropped groceries and accessories have the look of
+  scenery. Strategic Crunch serves through the existing choice to spend
+  time chasing infusion loot. Creative Builds & Dynamic Play serves
+  through the city's distinct encounters and its existing infusion drops.
+  Comradery in Competition is neutral.
+- **Why:** The objects make the moment a civilian panics visible. They
+  are decorative, so approaching a civilian does not grant loot.
+- **Check:** The client showed all five props on the ground after the three
+  civilians fled. The unladen grandma and businessman still score as a
+  look-alike pair from behind in the silhouette check.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/_civilian.py`, `EnemySystem.cpp`,
+  `ServerGameState.cpp`, `ArenaView.cpp`. [In-game frames](../prototype/civilian_props.png).
+
 ## 2026-11-29: The Venoxarid Warden and its prisoners: free them (F2, issue #108)
 - **Decision:** Two new kinds, drawn with their baked sheets (no new art
   spend): the **Warden** (1400 health, slow, a chain-yank swing) and its

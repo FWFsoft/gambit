@@ -79,6 +79,24 @@ ServerGameState::ServerGameState(NetworkServer* server,
         this->server->broadcastPacket(serialize(packet));
       });
   enemySystem->setCombat(abilitySystem.get());
+  enemySystem->setCivilianDropCallback([this](const Enemy& enemy) {
+    using namespace Arena::PickupId;
+    switch (enemy.type) {
+      case Arena::EnemyKind::VenoxaridGrandma:
+        spawnWorldItem(GrandmaBagA, enemy.x - 12.0f, enemy.y);
+        spawnWorldItem(GrandmaBagB, enemy.x + 12.0f, enemy.y + 4.0f);
+        break;
+      case Arena::EnemyKind::VenoxaridKid:
+        spawnWorldItem(KidLollipop, enemy.x, enemy.y);
+        break;
+      case Arena::EnemyKind::VenoxaridBusinessman:
+        spawnWorldItem(BusinessmanBriefcase, enemy.x - 10.0f, enemy.y);
+        spawnWorldItem(BusinessmanPhone, enemy.x + 12.0f, enemy.y + 4.0f);
+        break;
+      default:
+        break;
+    }
+  });
 
   MatchDirector::Hooks hooks;
   hooks.spawnPickup = [this](uint32_t itemId, float x, float y) {
@@ -347,6 +365,16 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
   // Send all objectives to the new client
   if (objectiveSystem) {
     broadcastAllObjectives(e.clientId);
+  }
+
+  for (const auto& [id, item] : worldItems) {
+    if (!Arena::PickupId::isCivilianProp(item.itemId)) continue;
+    ItemSpawnedPacket packet;
+    packet.worldItemId = id;
+    packet.itemId = item.itemId;
+    packet.x = item.x;
+    packet.y = item.y;
+    server->send(e.clientId, serialize(packet));
   }
 
   // Send ship position to new client
@@ -734,7 +762,10 @@ void ServerGameState::processArenaPickups() {
 
   std::vector<std::pair<uint32_t, uint32_t>> taken;  // worldItemId, playerId
   for (const auto& [worldItemId, item] : worldItems) {
-    if (item.itemId < Arena::PickupId::InfusionBase) continue;
+    if (item.itemId < Arena::PickupId::InfusionBase ||
+        Arena::PickupId::isCivilianProp(item.itemId)) {
+      continue;
+    }
     for (auto& [playerId, player] : players) {
       float dx = player.x - item.x;
       float dy = player.y - item.y;
@@ -754,10 +785,14 @@ void ServerGameState::processArenaPickups() {
   }
 }
 
-void ServerGameState::clearArenaPickups() {
+void ServerGameState::clearArenaPickups(bool includeCivilianProps) {
   std::vector<uint32_t> ids;
   for (const auto& [worldItemId, item] : worldItems) {
-    if (item.itemId >= Arena::PickupId::InfusionBase) ids.push_back(worldItemId);
+    if (item.itemId < Arena::PickupId::InfusionBase ||
+        (!includeCivilianProps && Arena::PickupId::isCivilianProp(item.itemId))) {
+      continue;
+    }
+    ids.push_back(worldItemId);
   }
   for (uint32_t worldItemId : ids) {
     worldItems.erase(worldItemId);
@@ -1312,6 +1347,7 @@ void ServerGameState::processItemPickupRequest(uint32_t clientId,
     return;
   }
   const WorldItem& worldItem = itemIt->second;
+  if (Arena::PickupId::isCivilianProp(worldItem.itemId)) return;
 
   // Validate distance (anti-cheat)
   constexpr float PICKUP_RADIUS = 32.0f;
@@ -1717,6 +1753,7 @@ std::vector<Objective> ServerGameState::siteObjectives() const {
 
 void ServerGameState::resetWorld() {
   if (!enemySystem) return;
+  clearArenaPickups(true);
   chooseLandingSite();
   enemySystem->resetCamps();
   if (!objectiveSystem) return;

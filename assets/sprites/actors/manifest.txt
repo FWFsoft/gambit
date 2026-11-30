@@ -1,3 +1,9 @@
+actor CivilianProps assets/sprites/actors/CivilianProps.png 44 44 22 31 16 1 smooth
+anim CivilianProps GrandmaBagA 0 1 1 1
+anim CivilianProps GrandmaBagB 8 1 1 1
+anim CivilianProps KidLollipop 16 1 1 1
+anim CivilianProps BusinessmanBriefcase 24 1 1 1
+anim CivilianProps BusinessmanPhone 32 1 1 1
 actor Eliana assets/sprites/actors/Eliana.png 196 172 98 132 22 1 smooth
 anim Eliana idle 0 8 8 1
 anim Eliana run 64 8 12 1
@@ -257,6 +263,12 @@ anim VenoxaridBehemoth blocked 224 8 8 1
 anim VenoxaridBehemoth braced 288 8 6 1
 anim VenoxaridBehemoth hit 352 4 12 0
 anim VenoxaridBehemoth death 384 12 10 0
+actor VenoxaridBusinessman assets/sprites/actors/VenoxaridBusinessman.png 112 108 56 91 16 1 smooth
+anim VenoxaridBusinessman idle 0 6 7 1
+anim VenoxaridBusinessman carry 48 6 7 1
+anim VenoxaridBusinessman run 96 8 14 1
+anim VenoxaridBusinessman hit 160 4 16 0
+anim VenoxaridBusinessman death 192 7 12 0
 actor VenoxaridChanneler assets/sprites/actors/VenoxaridChanneler.png 184 168 92 132 22 1 smooth
 anim VenoxaridChanneler idle 0 8 8 1
 anim VenoxaridChanneler run 64 8 10 1
@@ -280,6 +292,12 @@ anim VenoxaridElite run 64 8 12 1
 anim VenoxaridElite attack 128 9 16 0
 anim VenoxaridElite hit 200 4 16 0
 anim VenoxaridElite death 232 9 12 0
+actor VenoxaridGrandma assets/sprites/actors/VenoxaridGrandma.png 112 108 56 91 16 1 smooth
+anim VenoxaridGrandma idle 0 6 7 1
+anim VenoxaridGrandma carry 48 6 7 1
+anim VenoxaridGrandma run 96 8 11 1
+anim VenoxaridGrandma hit 160 4 16 0
+anim VenoxaridGrandma death 192 7 12 0
 actor VenoxaridGrunt assets/sprites/actors/VenoxaridGrunt.png 176 156 88 128 17 1 smooth
 anim VenoxaridGrunt idle 0 8 8 1
 anim VenoxaridGrunt run 64 8 12 1
@@ -302,6 +320,12 @@ anim VenoxaridJuggernautBreached hit 224 4 16 0
 anim VenoxaridJuggernautBreached death 256 9 12 0
 anim VenoxaridJuggernautBreached stagger 328 10 12 0
 anim VenoxaridJuggernautBreached regenerate 408 8 8 1
+actor VenoxaridKid assets/sprites/actors/VenoxaridKid.png 112 108 56 91 16 1 smooth
+anim VenoxaridKid idle 0 6 7 1
+anim VenoxaridKid carry 48 6 7 1
+anim VenoxaridKid run 96 8 16 1
+anim VenoxaridKid hit 160 4 16 0
+anim VenoxaridKid death 192 7 12 0
 actor VenoxaridOverlord assets/sprites/actors/VenoxaridOverlord.png 220 200 110 160 18 2 smooth
 anim VenoxaridOverlord idle 0 8 5 1
 anim VenoxaridOverlord run 64 8 8 1

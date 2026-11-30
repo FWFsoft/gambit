@@ -443,6 +443,16 @@ tall, a hero's width). Its **quenched** sheet is the same mesh in cold
 grey stone; a Burner captured by the Venoxarid Warden starts quenched and
 ignites when freed.
 
+### Venoxarid city civilians
+
+- **Grandma** has a rounded shawl, apron and two full grocery bags carried
+  low. She leans forward and takes short steps when she flees.
+- **Kid** is the shortest silhouette, with a propeller cap and a lollipop.
+  The run uses quick, long strides for their height.
+- **Businessman** stands tall in a shirt and tie, with a briefcase at his
+  side and a phone held in front. He runs with a forward lean and swinging
+  arms once his hands are empty.
+
 ## Beyond silhouettes: finding yourself in a crowd
 
 ![The crowd test](../prototype/crowd_before_after.png)

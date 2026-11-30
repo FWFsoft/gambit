@@ -106,7 +106,7 @@ class ServerGameState {
   // Arena match glue
   void handleEnemyDeaths();
   void processArenaPickups();
-  void clearArenaPickups();
+  void clearArenaPickups(bool includeCivilianProps = false);
   void broadcastEffects();
   // Effect lab: add server-side allies that stand beside `owner`.
   void spawnTrainingAllies(const Player& owner);
