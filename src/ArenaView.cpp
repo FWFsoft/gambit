@@ -1014,6 +1014,7 @@ bool ArenaView::localPosition(float& x, float& y) const {
 // ---------------------------------------------------------------------------
 
 void ArenaView::render() {
+  arena->setLocalPlayer(localId());
   loadManifest();
   float now = arena->nowMs() / 1000.0f;
   float dt = std::clamp(now - timeSeconds, 0.0f, 0.1f);

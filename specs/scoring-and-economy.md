@@ -37,6 +37,15 @@ A **wager** is a contest that can be initiated by one player and accepted by ano
 * Most played character  
 * Average survival time
 
+## Setup Credit and Plays {#setup-credit}
+
+Built for issue #120, from `specs/infusion-builds.md` ("Playmaker feel: plays, not damage"). A Playmaker's big moment is a setup the crew cashes in, so the score has to see it.
+
+* **Setup credit.** When a Playmaker controls an enemy (stun, snare, confuse, grab, taunt) or moves it (knockback, knock-up, pull, throw), it is theirs for **3 s**. Damage any *other* hero deals to it in that window also scores for the Playmaker, at the same rate damage scores (0.12 points per point of damage, a share of **1.0**). The hero who dealt it keeps all of their own points: nothing is taken from anyone. It is its own line: the scoreboard and the end screen show a **Setup** column, and the compact score list shows it as a gold `+N` beside the score. A Slow is not a setup, and a Playmaker's own damage is not setup credit.
+* **Plays.** One ability use (one press, one channel, and everything it spawns or schedules) that catches **3 or more** enemies within **3.5 s** is a play. When the window closes the game calls out **PLAY MADE** with how many were caught, how many of them died and the crew's damage on them. The maker always gets the banner; the crew gets it only for a big play (3+ kills, or 6+ caught), and everyone sees "PLAY MADE" float up where it happened. Plays have no score bonus of their own (the spec asks for a callout, not points): the setup credit is the reward. The scoreboard and end screen count them in a **Plays** column.
+
+In ArenaSim (10 seeds, Suds/Gravon/Isaac/Zephyr, no infusion bias) setup credit is about a quarter of Zephyr's score, he makes about 31 plays a match catching about 4 each, and the top score goes to Zephyr 6 times in 10 and Gravon 4 (the Striker topped it 8 in 10 with a half share).
+
 ## Wagers in Detail {#wagers-in-detail}
 
 Wagers are probably not trivial to get players to engage with so we want to keep them pretty straightforward. In between rounds, each player can create one wager with one other player. More than one player can offer wagers to the same player and that player can accept as many as they choose. In the interest of keeping the math simple, players cannot propose wagers with more points than they have. If one player is the subject of multiple wagers and would go negative when failing all of them, they instead go to 0 points.

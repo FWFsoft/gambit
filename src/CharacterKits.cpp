@@ -2645,6 +2645,7 @@ class NolanKit : public Kit {
         }
         sys->enemySystem().pushEnemy(enemy, dx / d, dy / d, push * scale,
                                      LOTUS_PUSH_MS * scale);
+        sys->noteDisplaced(enemy);
         sys->applyToEnemy(enemy, EffectType::Expose, 1, id);
       });
     });
@@ -3196,6 +3197,7 @@ class PresidenteKit : public Kit {
       thrown->y = me->y + dy * 30.0f;
       float runMs = distance / WHIP_SPEED * 1000.0f;
       s->enemySystem().pushEnemy(*thrown, dx, dy, distance, runMs);
+      s->noteDisplaced(*thrown);
       s->fxDashTrail(thrown->x, thrown->y, thrown->x + dx * distance,
                      thrown->y + dy * distance, VfxTheme::Holy);
       whipStep(s, selfId, foeId, runMs);

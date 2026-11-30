@@ -449,6 +449,8 @@ void MatchDirector::resetMatch() {
   for (auto& [id, player] : players) {
     player.score = 0;
     player.scoreAccum = 0.0f;
+    player.setupPoints = 0.0f;
+    player.playsMade = 0;
     player.kills = 0;
     player.deaths = 0;
     player.ready = false;
@@ -1853,6 +1855,8 @@ MatchStatePacket MatchDirector::buildState() const {
            player.scrapCarried <= Tuning::SCRAP_CARRY_MAX);
     p.scrapCarried = static_cast<uint8_t>(player.scrapCarried);
     p.reviveProgress = player.reviveProgress;
+    p.setupScore = static_cast<int32_t>(player.setupPoints);
+    p.plays = player.playsMade;
     packet.players.push_back(p);
   }
   return packet;

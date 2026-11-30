@@ -166,6 +166,8 @@ TEST(ArenaPacketsRoundTrip) {
     a.inventory[3][3][2] = 99;
     a.scrapCarried = 37;
     a.reviveProgress = 0.5f;
+    a.setupScore = 1234;
+    a.plays = 7;
     m.players.push_back(a);
     m.players.push_back(MatchPlayerState());
     auto bytes = serialize(m);
@@ -196,6 +198,8 @@ TEST(ArenaPacketsRoundTrip) {
     assert(out.players[1].coreGenus == 0 && out.players[1].nodeGenus[0] == 0);
     assert(out.players[0].scrapCarried == 37);
     assert(out.players[0].reviveProgress == 0.5f);
+    assert(out.players[0].setupScore == 1234);
+    assert(out.players[0].plays == 7);
   }
   {
     InfusionSlotPacket slot;

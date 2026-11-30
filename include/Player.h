@@ -157,6 +157,12 @@ struct Player : public Animatable {
 
   // Match stats
   float scoreAccum = 0.0f;  // fractional points
+  // Setup credit (#120): points a Playmaker earned from crew damage on
+  // enemies they controlled or moved, and plays made (one ability use
+  // catching PLAY_MIN_CAUGHT or more).
+  float setupPoints = 0.0f;
+  uint16_t playsMade = 0;
+  uint32_t playCast = 0;  // counts ability uses: a play is one use
   int32_t score = 0;
   uint16_t kills = 0;
   uint8_t deaths = 0;

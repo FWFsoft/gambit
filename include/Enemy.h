@@ -109,6 +109,9 @@ struct Enemy : public Animatable {
   ThreatEntry threatTable[THREAT_SLOTS];
   uint32_t tauntedBy = 0;
   float tauntMs = 0.0f;
+  // Setup credit (#120): the Playmaker who last controlled or moved it.
+  uint32_t setupBy = 0;
+  float setupUntilMs = 0.0f;
   // Overmind (#112): one link group per core cast; 0 = not linked.
   uint32_t overmindGroup = 0;
   float overmindUntilMs = 0.0f;

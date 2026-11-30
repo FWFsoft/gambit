@@ -1143,6 +1143,15 @@ void ArenaView::drawScoreboard(bool expanded) {
       std::snprintf(score, sizeof(score), "%d", p->score);
       ImVec2 size = ImGui::GetFont()->CalcTextSizeA(13.0f, 1000.0f, 0.0f, score);
       text(dl, ImVec2(b.x - 8.0f - size.x, y), colour, 13.0f, score, false);
+      if (p->setupScore > 0) {
+        // Setup credit (#120): the part of the score the crew cashed in.
+        char setup[16];
+        std::snprintf(setup, sizeof(setup), "+%d", p->setupScore);
+        ImVec2 setupSize =
+            ImGui::GetFont()->CalcTextSizeA(11.0f, 1000.0f, 0.0f, setup);
+        text(dl, ImVec2(b.x - 14.0f - size.x - setupSize.x, y + 1.0f),
+             IM_COL32(255, 216, 96, 230), 11.0f, setup, false);
+      }
     }
     return;
   }
@@ -1156,9 +1165,11 @@ void ArenaView::drawScoreboard(bool expanded) {
                    ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove);
   ImGui::Text("SCOREBOARD");
   ImGui::Separator();
-  if (ImGui::BeginTable("scores", 6, ImGuiTableFlags_SizingFixedFit)) {
+  if (ImGui::BeginTable("scores", 8, ImGuiTableFlags_SizingFixedFit)) {
     ImGui::TableSetupColumn("Character", 0, 110.0f);
     ImGui::TableSetupColumn("Score", 0, 70.0f);
+    ImGui::TableSetupColumn("Setup", 0, 55.0f);
+    ImGui::TableSetupColumn("Plays", 0, 45.0f);
     ImGui::TableSetupColumn("Kills", 0, 50.0f);
     ImGui::TableSetupColumn("Deaths", 0, 55.0f);
     ImGui::TableSetupColumn("Core", 0, 170.0f);
@@ -1172,6 +1183,18 @@ void ArenaView::drawScoreboard(bool expanded) {
       ImGui::TextColored(colour, "%s", characterName(p->characterId));
       ImGui::TableNextColumn();
       ImGui::TextColored(colour, "%d", p->score);
+      ImGui::TableNextColumn();
+      if (p->setupScore > 0) {
+        ImGui::Text("%d", p->setupScore);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      ImGui::TableNextColumn();
+      if (p->plays > 0) {
+        ImGui::Text("%d", p->plays);
+      } else {
+        ImGui::TextDisabled("-");
+      }
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->kills);
       ImGui::TableNextColumn();
@@ -2656,10 +2679,12 @@ void ArenaView::drawEndScreen() {
                                      ? "The ship was destroyed."
                                      : "The whole crew went down."));
   ImGui::Separator();
-  if (ImGui::BeginTable("final", 5, ImGuiTableFlags_SizingFixedFit)) {
+  if (ImGui::BeginTable("final", 7, ImGuiTableFlags_SizingFixedFit)) {
     ImGui::TableSetupColumn("#", 0, 24.0f);
     ImGui::TableSetupColumn("Character", 0, 150.0f);
     ImGui::TableSetupColumn("Score", 0, 90.0f);
+    ImGui::TableSetupColumn("Setup", 0, 70.0f);
+    ImGui::TableSetupColumn("Plays", 0, 55.0f);
     ImGui::TableSetupColumn("Kills", 0, 70.0f);
     ImGui::TableSetupColumn("Deaths", 0, 70.0f);
     ImGui::TableHeadersRow();
@@ -2677,6 +2702,18 @@ void ArenaView::drawEndScreen() {
                              p->ready ? "  (ready)" : "");
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->score);
+      ImGui::TableNextColumn();
+      if (p->setupScore > 0) {
+        ImGui::Text("%d", p->setupScore);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      ImGui::TableNextColumn();
+      if (p->plays > 0) {
+        ImGui::Text("%d", p->plays);
+      } else {
+        ImGui::TextDisabled("-");
+      }
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->kills);
       ImGui::TableNextColumn();

@@ -381,6 +381,7 @@ class AbilitySystem {
     bool pierce = false;
     VfxTheme theme = VfxTheme::Neutral;
     uint8_t sprite = 0;  // 0 orb, 1 crescent, 2 can, 3 ball
+    uint32_t playCast = 0;  // set at spawn: the owner's ability use (#120)
     std::function<void(Projectile&, Enemy&)> onHitEnemy;
     std::function<void(Projectile&, Player&)> onHitPlayer;
     std::function<void(Projectile&)> onEnd;  // expiry or first non-pierce hit
@@ -400,6 +401,7 @@ class AbilitySystem {
     VfxTheme theme = VfxTheme::Neutral;
     uint8_t variant = 0;  // 0 cloud, 1 pool, 2 domain ring, 3 Kade's mirror
     float dirX = 0.0f, dirY = 0.0f;  // which way it faces (mirrors)
+    uint32_t playCast = 0;  // set at spawn: the owner's ability use (#120)
     std::function<void(Zone&, Enemy&)> onEnemyTick;
     std::function<void(Zone&, Player&)> onPlayerTick;
     std::function<void(Zone&)> onEnd;
@@ -458,6 +460,22 @@ class AbilitySystem {
   // How much threat this hero makes per point of damage (issue #106).
   float threatMultiplier(const Player& player) const;
 
+  // ---- setup credit and plays (#120) -------------------------------------
+  // The player whose action is running (0 = none) and which of their
+  // ability uses it is. Timers, projectiles and zones carry it on, so a
+  // shove from a delayed hit is still credited to its maker.
+  struct Actor {
+    uint32_t playerId = 0;
+    uint32_t cast = 0;
+  };
+  const Actor& actor() const { return acting; }
+  // `playerId` controlled or moved `enemy`. Only Playmakers earn credit.
+  void noteSetup(uint32_t playerId, Enemy& enemy);
+  // The acting player moved `enemy` (shove, knock-up, pull, throw).
+  void noteDisplaced(Enemy& enemy) {
+    if (acting.playerId != 0) noteSetup(acting.playerId, enemy);
+  }
+
   // Running totals per player for ArenaSim's balance table (issue #113).
   // Never reset by the game: the sim reads them at the end of a run.
   struct Tally {
@@ -465,6 +483,9 @@ class AbilitySystem {
     float damageDealt[static_cast<int>(Arena::EnemyKind::Count)] = {};
     float healingGiven = 0.0f;  // applied to other players
     float selfHealing = 0.0f;   // applied to yourself
+    float setupDamage = 0.0f;   // crew damage credited to you (#120)
+    int plays = 0;              // plays made (#120)
+    int playCaught = 0;         // enemies caught across those plays
   };
   const std::unordered_map<uint32_t, Tally>& tallies() const {
     return tally;
@@ -492,12 +513,28 @@ class AbilitySystem {
     // The auto-attack swing that scheduled it (0 = none): dropped if that
     // swing is cancelled before its release.
     uint32_t swingId = 0;
+    Actor actor;  // who scheduled it (#120)
   };
   // While a kit casts an auto-attack, that swing's id: timers scheduled
   // meanwhile belong to it.
   uint32_t schedulingSwing = 0;
   uint32_t nextSwingId = 1;
   std::vector<Timer> timers;
+  Actor acting;
+  struct Play {
+    uint32_t playerId = 0;
+    uint32_t cast = 0;
+    float endsMs = 0.0f;
+    float x = 0.0f, y = 0.0f;  // where it started
+    std::vector<uint32_t> caught;
+    float crewDamage = 0.0f;
+    int kills = 0;
+  };
+  std::vector<Play> plays;
+  void updatePlays();
+  // Crew damage `applied` to `enemy` by `attacker`: setup credit to its
+  // Playmaker, and to any play it was caught in.
+  void creditSetup(const Player& attacker, const Enemy& enemy, float applied);
   std::unordered_map<uint32_t, std::unique_ptr<Kit>> kits;
   std::mt19937 rng{20240107};
 
