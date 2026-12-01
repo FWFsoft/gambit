@@ -11,6 +11,7 @@
 #include "EnemySystem.h"
 #include "Infusions.h"
 #include "Logger.h"
+#include "QuestionMix.h"
 
 using Arena::Archetype;
 using Arena::charactersForRole;
@@ -791,9 +792,7 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
   // Scale with the round: raids always bring one, later raids often two;
   // stray packs sometimes bring one.
   int round = std::clamp(currentRound, 1, Tuning::ROUND_COUNT);
-  int count = raid ? 1 + (random01() < Tuning::QUESTION_SECOND_CHANCE[round - 1])
-                   : (random01() < Tuning::QUESTION_STRAY_CHANCE[round - 1]);
-  count = std::min(count, Tuning::QUESTION_MAX_LIVE - liveQuestions());
+  int count = Arena::questionCount(round, raid, random01(), liveQuestions());
   // Behind the pack is away from the ship.
   float ax = x - shipX, ay = y - shipY;
   float len = std::max(1.0f, std::sqrt(ax * ax + ay * ay));
@@ -801,27 +800,9 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
   ay /= len;
   EnemyKind picked = EnemyKind::Count;
   for (int i = 0; i < count; i++) {
-    // Any question that fits this pack, but not the last one asked (nor
-    // the one just picked for this pack) unless nothing else fits.
-    EnemyKind fits[Arena::QUESTION_COUNT];
-    int n = 0, fallback = 0;
-    EnemyKind fallbacks[Arena::QUESTION_COUNT];
-    for (const Arena::QuestionDef& q : Arena::QUESTIONS) {
-      if (!raid && !q.inStrays) continue;
-      if (currentRound < q.firstRound) continue;
-      if (q.kind == picked) continue;
-      if (q.kind == lastQuestion) {
-        fallbacks[fallback++] = q.kind;
-      } else {
-        fits[n++] = q.kind;
-      }
-    }
-    if (n == 0) {
-      if (fallback == 0) break;
-      std::copy(fallbacks, fallbacks + fallback, fits);
-      n = fallback;
-    }
-    EnemyKind kind = fits[std::uniform_int_distribution<int>(0, n - 1)(rng)];
+    EnemyKind kind =
+        Arena::pickQuestion(currentRound, raid, lastQuestion, picked, rng);
+    if (kind == EnemyKind::Count) break;
     float qx = x, qy = y;
     Announcement says = Announcement::QuestionJuggernaut;
     if (kind == EnemyKind::VenoxaridChanneler) {
