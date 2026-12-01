@@ -1032,6 +1032,11 @@ target_include_directories(test_crew_spacing PRIVATE include tests)
 target_link_libraries(test_crew_spacing PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME CrewSpacing COMMAND test_crew_spacing)
 
+add_executable(test_question_mix tests/test_question_mix.cpp)
+target_include_directories(test_question_mix PRIVATE include tests)
+target_link_libraries(test_question_mix PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME QuestionMix COMMAND test_question_mix)
+
 add_test(NAME LifelineAnchors COMMAND test_lifeline_anchors)
 add_test(NAME CameraAndFogOfWar COMMAND test_camera_fog)
 add_test(NAME MusicZone COMMAND test_music_zone)
