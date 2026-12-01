@@ -170,6 +170,7 @@ add_executable(Server
     src/GameLoop.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CpuBuilds.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
     src/AnimationController.cpp
@@ -258,6 +259,7 @@ add_executable(Client
     src/NetworkServer.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CpuBuilds.cpp
     src/EnemySystem.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
@@ -359,6 +361,7 @@ add_executable(ArenaSim
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CpuBuilds.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
     src/AnimationController.cpp
@@ -613,6 +616,27 @@ add_executable(test_crown
 target_include_directories(test_crown SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_crown PRIVATE include tests)
 target_link_libraries(test_crown PRIVATE spdlog::spdlog SDL2::SDL2)
+
+# CPU builds (H3, #123): build choice and the slotting policy.
+add_executable(test_cpu_builds
+    tests/test_cpu_builds.cpp
+    src/CpuBuilds.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_cpu_builds SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_cpu_builds PRIVATE include tests)
+target_link_libraries(test_cpu_builds PRIVATE spdlog::spdlog SDL2::SDL2)
 
 add_executable(test_points_of_interest
     tests/test_points_of_interest.cpp
@@ -999,6 +1023,20 @@ target_include_directories(test_crew_clarity PRIVATE include tests)
 target_link_libraries(test_crew_clarity PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME CrewClarity COMMAND test_crew_clarity)
 
+add_executable(test_crew_spacing
+    tests/test_crew_spacing.cpp
+    src/AnimationController.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_crew_spacing PRIVATE include tests)
+target_link_libraries(test_crew_spacing PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME CrewSpacing COMMAND test_crew_spacing)
+
+add_executable(test_question_mix tests/test_question_mix.cpp)
+target_include_directories(test_question_mix PRIVATE include tests)
+target_link_libraries(test_question_mix PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME QuestionMix COMMAND test_question_mix)
+
 add_test(NAME LifelineAnchors COMMAND test_lifeline_anchors)
 add_test(NAME CameraAndFogOfWar COMMAND test_camera_fog)
 add_test(NAME MusicZone COMMAND test_music_zone)
@@ -1010,6 +1048,7 @@ add_test(NAME WadeKit COMMAND test_wade_kit)
 add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME Infusions COMMAND test_infusions)
 add_test(NAME Crown COMMAND test_crown)
+add_test(NAME CpuBuilds COMMAND test_cpu_builds)
 add_test(NAME RoofTurrets COMMAND test_roof_turrets)
 add_test(NAME Channeler COMMAND test_channeler)
 add_test(NAME Diver COMMAND test_diver)
@@ -1221,6 +1260,7 @@ set(WASM_CLIENT_SOURCES
     src/NetworkServer.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CpuBuilds.cpp
     src/EnemySystem.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp

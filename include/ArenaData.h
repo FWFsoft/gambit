@@ -904,6 +904,17 @@ constexpr float DEFENDER_TAUNT_MS = 3000.0f;
 // Crew damage to an enemy a Playmaker controlled or moved in the last
 // SETUP_WINDOW_MS also scores for the Playmaker, at SETUP_CREDIT_SHARE of
 // what the damage itself scores (the dealer keeps all of theirs).
+// Stitches' Shrug Off adds Wound only while he has fewer than this.
+constexpr int STITCHES_SHRUG_OFF_WOUND_CAP = 3;
+// Let Me See That moves an ally's Wound onto Stitches only until he has
+// this many stacks (the rest stays on the ally), and heals the ally 10 per
+// stack moved, at least 20.
+// Flesh Wound: Wound never takes Stitches below this much health.
+constexpr float FLESH_WOUND_FLOOR_HP = 1.0f;
+constexpr int LET_ME_SEE_THAT_WOUND_CAP = 5;
+constexpr float LET_ME_SEE_THAT_HEAL_PER_STACK = 10.0f;
+constexpr float LET_ME_SEE_THAT_MIN_HEAL = 20.0f;
+
 constexpr float SETUP_WINDOW_MS = 3000.0f;
 constexpr float SETUP_CREDIT_SHARE = 1.5f;
 // One ability use that catches PLAY_MIN_CAUGHT or more enemies within
@@ -957,8 +968,9 @@ constexpr float PROBE_REVEAL_RADIUS = 3000.0f;
 constexpr float REPAIR_NOISE_DISTANCE = 650.0f;
 
 // Enemy pressure. During a round the enemies live in camps at the map's
-// points of interest (placed in arena.tmx); nothing spawns around the
-// players. The only other pressure is raids on the ship. The living-enemy
+// points of interest (placed in arena.tmx); the only roaming spawns are
+// prowlers, which fill long quiet gaps (below). The other pressure is raids
+// on the ship. The living-enemy
 // target below is for the boss fight only:
 //   (BASE + PER_ROUND * round) * (0.55 + 0.45 * players) * ramp
 constexpr float ENEMIES_BASE = 4.0f;
@@ -970,6 +982,19 @@ constexpr float FAR_OBJECTIVE_DISTANCE = 1900.0f;
 constexpr float RAID_FIRST_MS = 45000.0f;
 constexpr float RAID_INTERVAL_MS = 45000.0f;
 constexpr float SHIP_DAMAGE_SCALE = 0.5f;  // hull armor vs. enemy hits
+
+// Prowlers (H4, issue #126): a round's only roaming spawn, and only to fill
+// a gap. When no enemy has been within PROWLER_QUIET_RANGE of any living
+// crewmate for PROWLER_QUIET_SECONDS, a small pack lands within reach of
+// one of them (inside its aggro range, never on top of anyone or the
+// ship). Only crewmates out of the ship's ring count. Camps stay the main
+// event; this cuts the long empty walks.
+constexpr float PROWLER_QUIET_SECONDS = 8.0f;
+constexpr float PROWLER_QUIET_RANGE = 600.0f;  // ArenaSim's dead-time range
+constexpr float PROWLER_SPAWN_MIN = 480.0f;    // from the chosen crewmate
+constexpr float PROWLER_SPAWN_MAX = 580.0f;    // under the 620 px aggro range
+constexpr int PROWLER_SIZE_MIN[3] = {2, 2, 3};
+constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
 
 // Enemy questions in raids and stray packs (F6, issue #119). Every ship
 // raid brings one, and a second with this chance by round; a stray pack
@@ -1044,6 +1069,12 @@ constexpr float REVIVE_RADIUS = 70.0f;
 constexpr float REVIVE_HEALTH_FRACTION = 0.4f;
 
 constexpr float PLAYER_RADIUS = 16.0f;
+// Heroes keep a little personal space (playtest: the crew bunched into one
+// blob). Closer than CREW_SPACING_PX centre to centre, they are eased apart
+// at up to CREW_SPACING_PUSH_PX_S. A CPU gives way to a human; humans and
+// CPUs among themselves share the push.
+constexpr float CREW_SPACING_PX = 64.0f;
+constexpr float CREW_SPACING_PUSH_PX_S = 150.0f;
 constexpr float PICKUP_RADIUS = 40.0f;
 
 constexpr int SCORE_OBJECTIVE = 150;

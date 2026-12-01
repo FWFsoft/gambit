@@ -10,7 +10,7 @@
 //
 // Usage:
 //   ArenaSim [--bots Suds,Gravon,Isaac,Zephyr] [--map assets/maps/arena.tmx]
-//            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--roaming-packs]
+//            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--roaming-packs] [--no-prowlers]
 //            [--rounds N]     (stop at the end of N rounds, before the boss)
 //            [--god] [--minutes 20] [--seed N] [--quiet] [--expect victory]
 //            [--matches N]  (play N matches in a row on one server; maps with
@@ -59,7 +59,9 @@
 
 #include "AbilitySystem.h"
 #include "ArenaData.h"
+#include "CpuBuilds.h"
 #include "CrewPilot.h"
+#include "Infusions.h"
 #include "CollisionSystem.h"
 #include "EnemySystem.h"
 #include "EventBus.h"
@@ -87,6 +89,7 @@ struct Bot {
   CrewPilot pilot;
   float lastAttackCooldownMs = 0.0f;  // counts auto-attack swings
   bool idle = false;      // --idle: moves with the crew, never attacks
+  int build = 0;          // CpuBuilds index (H3, #123), chosen per match
   // stats
   int abilityCasts[Arena::SLOT_COUNT] = {0, 0, 0, 0, 0};
 };
@@ -110,7 +113,7 @@ void sendPacket(uint32_t clientId, const std::vector<uint8_t>& data) {
 class Simulation {
  public:
   Simulation(const std::string& mapPath, unsigned seed, bool managedCrew = false)
-      : rng(seed) {
+      : rng(seed), seedValue(seed) {
     channel = createInMemoryChannel();
     server = std::make_unique<NetworkServer>(
         std::make_unique<InMemoryServerTransport>(channel));
@@ -143,6 +146,9 @@ class Simulation {
     bot.id = static_cast<uint32_t>(bots.size() + 1);
     bot.name = name;
     bot.characterId = characterIdByName(name);
+    // Its own stream, so the choice does not move the fight's randomness.
+    std::mt19937 buildRng(seedValue * 1009u + bot.id);
+    bot.build = CpuBuilds::chooseBuildFor(bot.characterId, buildRng);
     EventBus::instance().publish(ClientConnectedEvent{bot.id});
     bots.push_back(std::move(bot));
   }
@@ -177,6 +183,7 @@ class Simulation {
   std::unique_ptr<ServerGameState> state;
   std::vector<Bot> bots;
   std::mt19937 rng;
+  unsigned seedValue = 0;
   uint64_t tick = 0;
   bool godMode = false;
   bool fullSuits = false;
@@ -230,65 +237,27 @@ class Simulation {
       bot.slotTimerMs -= dtMs;
       if (bot.slotTimerMs <= 0.0f) {
         bot.slotTimerMs = 300.0f;
+        // Toward the bot's build (H3, #123), one step at a time, through
+        // the same packets a player's suit screen sends.
         bool slotted = false;
-        // Core first, then a random node in any tree that takes the item.
-        // When nothing fits, combine a pair to reach deeper tiers.
-        const Arena::SuitSlots suit = me.suitSlots();
-        const int maxTier = Arena::suitTierCap(director.round());
-        // Each bot favours its own genus first, so all four get played.
-        const int favourite = static_cast<int>(bot.id % Arena::GENUS_COUNT);
-        for (int k = 0; k < Arena::GENUS_COUNT && !slotted; k++) {
-          int g = (k + favourite) % Arena::GENUS_COUNT;
-          Arena::Genus genus = static_cast<Arena::Genus>(g + 1);
-          for (int p = 0; p < Arena::PART_COUNT && !slotted; p++) {
-            for (int grade = 1; grade <= Arena::GRADE_COUNT && !slotted;
-                 grade++) {
-              if (me.infusionInventory[g][p][grade - 1] == 0) continue;
-              std::vector<int> fits;
-              if (me.coreGenus == Arena::Genus::None) {
-                fits.push_back(Arena::CORE_NODE);
-              } else {
-                for (int n = 0; n < Arena::suitNodeCount(); n++) {
-                  if (Arena::slotBlock(suit, n, genus, grade, maxTier) ==
-                      Arena::SlotBlock::None) {
-                    fits.push_back(n);
-                  }
-                }
-              }
-              if (fits.empty()) continue;
-              int pick = std::uniform_int_distribution<int>(
-                  0, static_cast<int>(fits.size()) - 1)(rng);
-              InfusionSlotPacket slot;
-              slot.genus = static_cast<uint8_t>(g + 1);
-              slot.part = static_cast<uint8_t>(p);
-              slot.grade = static_cast<uint8_t>(grade);
-              slot.node = static_cast<uint8_t>(fits[pick]);
-              sendPacket(bot.id, serialize(slot));
-              slotted = true;
-            }
-          }
-        }
-        for (int g = 0; g < Arena::GENUS_COUNT && !slotted; g++) {
-          Arena::Genus genus = static_cast<Arena::Genus>(g + 1);
-          for (int grade = 1; grade < Arena::GRADE_COUNT && !slotted; grade++) {
-            if (!Arena::canCombine(me.ascendedGenus, genus, grade)) continue;
-            int parts[2], found = 0;
-            for (int p = 0; p < Arena::PART_COUNT && found < 2; p++) {
-              for (int k = 0;
-                   k < me.infusionInventory[g][p][grade - 1] && found < 2;
-                   k++) {
-                parts[found++] = p;
-              }
-            }
-            if (found < 2) continue;
-            InfusionCombinePacket combine;
-            combine.genus = static_cast<uint8_t>(g + 1);
-            combine.grade = static_cast<uint8_t>(grade);
-            combine.targetPart = static_cast<uint8_t>(parts[0]);
-            combine.otherPart = static_cast<uint8_t>(parts[1]);
-            sendPacket(bot.id, serialize(combine));
-            slotted = true;
-          }
+        const CpuBuilds::Action act = CpuBuilds::nextAction(
+            me, CpuBuilds::build(bot.build), director.round());
+        if (act.kind == CpuBuilds::Action::Kind::Slot) {
+          InfusionSlotPacket slot;
+          slot.genus = static_cast<uint8_t>(act.genus);
+          slot.part = static_cast<uint8_t>(act.part);
+          slot.grade = static_cast<uint8_t>(act.grade);
+          slot.node = static_cast<uint8_t>(act.node);
+          sendPacket(bot.id, serialize(slot));
+          slotted = true;
+        } else if (act.kind == CpuBuilds::Action::Kind::Combine) {
+          InfusionCombinePacket combine;
+          combine.genus = static_cast<uint8_t>(act.genus);
+          combine.grade = static_cast<uint8_t>(act.grade);
+          combine.targetPart = static_cast<uint8_t>(act.part);
+          combine.otherPart = static_cast<uint8_t>(act.other);
+          sendPacket(bot.id, serialize(combine));
+          slotted = true;
         }
         if (!slotted && !me.ready) {
           PlayerReadyPacket ready;
@@ -353,6 +322,11 @@ struct HeroStats {
   float setupDamage = 0.0f;
   int plays = 0;
   int playCaught = 0;
+  // H3 (#123): the build the hero worked toward and how far it got.
+  int build = 0;
+  float buildDone = 0.0f;
+  bool ascended = false;  // an Exalted slotted
+  int items = 0;          // Raw infusions owned at the end (pack + suit)
   // Dealt to each enemy question (F6), by Arena::QUESTIONS index.
   float questionKindDamage[Arena::QUESTION_COUNT] = {};
 };
@@ -387,6 +361,7 @@ struct RunStats {
   float seconds = 0.0f;
   float combatSec = 0.0f;  // rounds and the boss fight
   float deadSec = 0.0f;    // of that, no enemy near any living hero
+  int prowlerPacks = 0;    // H4 gap fillers the director sent
   // Threat (issue #106), in enemy-seconds: enemies fighting a hero after
   // being hit, how much of that on whoever hit them hardest lately, and of
   // the rest, how much on a Defender (who makes 1.5x threat).
@@ -421,6 +396,7 @@ struct Options {
   bool quiet = false;
   bool partyHealing = true;
   bool roamingPacks = false;
+  bool prowlers = true;
   float enemyDamage = 1.0f;
   int rounds = 0;
   std::map<std::string, int> pilotSkills;
@@ -846,6 +822,38 @@ void printScoring(const std::vector<RunStats>& runs) {
   }
 }
 
+// CPU builds (H3, #123): which end-state build each hero worked toward
+// and how far along it was when the match ended (core genus plus each deep
+// tier; see CpuBuilds::completion).
+void printBuilds(const std::vector<RunStats>& runs) {
+  const size_t n = runs.size();
+  assert(n > 0);
+  std::printf("\nBuilds (H3): chosen per match, and how complete at the end\n");
+  for (size_t h = 0; h < runs[0].heroes.size(); h++) {
+    std::map<int, std::pair<int, float>> byBuild;
+    float done = 0.0f;
+    int ascended = 0;
+    int items = 0;
+    for (const RunStats& r : runs) {
+      const HeroStats& s = r.heroes[h];
+      auto& entry = byBuild[s.build];
+      entry.first++;
+      entry.second += s.buildDone;
+      done += s.buildDone;
+      ascended += s.ascended;
+      items += s.items;
+    }
+    std::printf("%-11s %4.1f items, %3.0f%% complete, Exalted %d/%zu:",
+                runs[0].heroes[h].name.c_str(),
+                static_cast<float>(items) / n, 100.0f * done / n, ascended, n);
+    for (const auto& [b, entry] : byBuild) {
+      std::printf(" %s x%d (%.0f%%)", CpuBuilds::build(b).name, entry.first,
+                  100.0f * entry.second / entry.first);
+    }
+    std::printf("\n");
+  }
+}
+
 // The batch table: per-hero means over every seed, then the crew.
 void printTable(const Options& opts, unsigned firstSeed,
                 const std::vector<RunStats>& runs) {
@@ -911,13 +919,38 @@ void printTable(const Options& opts, unsigned firstSeed,
               seconds / n, combat / n,
               crewTaken > 0.0f ? 100.0f * crewHealed / crewTaken : 0.0f);
   std::printf("Crew downs: %.2f per run\n", static_cast<float>(crewDowns) / n);
+  // Spread across runs (#158): one build's 20-seed batch means ranged from
+  // 34.6% to 39.6% over five seed ranges, wider than the standard error
+  // alone suggests, so one batch is not evidence of a regression.
+  float deadPctSum = 0.0f, deadPctSq = 0.0f;
+  for (const RunStats& r : runs) {
+    float pct = r.combatSec > 0.0f ? 100.0f * r.deadSec / r.combatSec : 0.0f;
+    deadPctSum += pct;
+    deadPctSq += pct * pct;
+  }
+  const float deadPctMean = deadPctSum / n;
+  const float deadPctSd =
+      n > 1 ? std::sqrt(std::max(0.0f, (deadPctSq - n * deadPctMean *
+                                                       deadPctMean) /
+                                           static_cast<float>(n - 1)))
+            : 0.0f;
   std::printf("Dead time: %.1f s per run (%.1f%% of fighting time with no "
               "enemy within %.0f px of any hero)\n",
               dead / n, combat > 0.0f ? 100.0f * dead / combat : 0.0f,
               DEAD_TIME_RANGE);
+  std::printf("  per run: %.1f%% +/- %.1f (sd), mean +/- %.1f (standard "
+              "error); batches swing ~5 points, check several --seed "
+              "ranges\n",
+              deadPctMean, deadPctSd,
+              n > 0 ? deadPctSd / std::sqrt(static_cast<float>(n)) : 0.0f);
+  int prowlerPacks = 0;
+  for (const RunStats& r : runs) prowlerPacks += r.prowlerPacks;
+  std::printf("Prowler packs (gap fillers): %.1f per run\n",
+              static_cast<float>(prowlerPacks) / n);
   std::printf("Pressure: enemy damage x%.2f, party healing %s",
               opts.enemyDamage, opts.partyHealing ? "on" : "off");
   if (opts.roamingPacks) std::printf(", roaming packs");
+  if (!opts.prowlers) std::printf(", no prowlers");
   if (opts.rounds > 0) std::printf(", first %d rounds", opts.rounds);
   std::printf("\n");
   for (const auto& [name, skill] : opts.pilotSkills) {
@@ -942,6 +975,7 @@ void printTable(const Options& opts, unsigned firstSeed,
                     : 0.0f);
   }
   printScoring(runs);
+  printBuilds(runs);
 }
 
 // One server, `opts.matches` matches. Fills `out` and returns the exit
@@ -955,6 +989,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
 
   Simulation sim(mapPath, seed);
   sim.game().getMatchDirector()->setRoamingPacks(opts.roamingPacks);
+  sim.game().getMatchDirector()->setProwlers(opts.prowlers);
   sim.game().getEnemySystem()->setDamageMultiplier(opts.enemyDamage);
   sim.game().getAbilitySystem()->setPlayerHealingEnabled(opts.partyHealing);
   sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
@@ -1132,6 +1167,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   float seconds = sim.ticks() / 60.0f;
   out.result = result;
   out.seconds = seconds;
+  out.prowlerPacks = director.prowlerPacksThisMatch();
   for (const Bot& bot : sim.allBots()) {
     const Player& player = sim.game().getPlayers().at(bot.id);
     if (out.heroes.size() < bot.id) out.heroes.resize(bot.id);
@@ -1142,6 +1178,22 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     hero.downs = player.deaths;
     hero.score = player.score;
     hero.setupPoints = player.setupPoints;
+    hero.build = bot.build;
+    hero.buildDone =
+        CpuBuilds::completion(player, CpuBuilds::build(bot.build));
+    hero.ascended = player.ascendedGenus != Arena::Genus::None;
+    hero.items = player.coreGenus != Arena::Genus::None
+                     ? Arena::gradeRawCount(player.coreGrade)
+                     : 0;
+    for (int n = 0; n < Arena::suitNodeCount(); n++) {
+      if (player.nodeGenus[n] != Arena::Genus::None) {
+        hero.items += Arena::gradeRawCount(player.nodeGrade[n]);
+      }
+    }
+    for (const auto& genusRow : player.infusionInventory)
+      for (const auto& partRow : genusRow)
+        for (int grade = 0; grade < Arena::GRADE_COUNT; grade++)
+          hero.items += partRow[grade] * Arena::gradeRawCount(grade + 1);
     const auto& tallies = sim.game().getAbilitySystem()->tallies();
     auto t = tallies.find(bot.id);
     if (t != tallies.end()) {
@@ -1395,6 +1447,18 @@ bool checkManagedCrew() {
   for (int i = 0; i < 360 && hero.isDead(); ++i) sim.step();
   if (hero.isDead()) return fail("revival");
 
+  // H3 (#123): server CPUs work their suits toward a build, through the
+  // same director calls a player's packets reach.
+  for (auto& [id, player] : players) {
+    if (!isCpuPlayer(id)) continue;
+    for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+      for (int k = 0; k < 3; k++) {
+        Infusions::addToInventory(player, static_cast<Arena::Genus>(g),
+                                  Arena::InfusionPart::Talon);
+      }
+    }
+  }
+
   bool moved = false;
   bool fought = false;
   CrewPilot humanPilot;
@@ -1403,6 +1467,11 @@ bool checkManagedCrew() {
     const auto phase = director.phase();
     if (phase == Arena::MatchPhase::Victory || phase == Arena::MatchPhase::Defeat) {
       if (!moved || !fought || !hasCrew(3)) return fail("combat participation");
+      for (const auto& [id, player] : players) {
+        if (isCpuPlayer(id) && player.coreGenus == Arena::Genus::None) {
+          return fail("CPU suit work");
+        }
+      }
       return true;
     }
     if (phase == Arena::MatchPhase::Intermission) sendPacket(1, serialize(ready));
@@ -1454,6 +1523,8 @@ int main(int argc, char** argv) {
       opts.pilotSkills[name] = std::stoi(value);
     } else if (arg == "--roaming-packs") {
       opts.roamingPacks = true;
+    } else if (arg == "--no-prowlers") {
+      opts.prowlers = false;
     } else if (arg == "--no-party-healing") {
       opts.partyHealing = false;
     } else if (arg == "--enemy-damage") {

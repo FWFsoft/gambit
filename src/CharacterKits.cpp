@@ -4930,13 +4930,20 @@ class StitchesKit : public Kit {
     if (slot == 0) {
       if (Player* ally = autoAttackAlly(sys, self)) {
         sys.healPlayer(self.id, *ally, healing(sys, self, 17.0f));
-        if (ally->id == self.id)
+        if (ally->id == self.id &&
+            sys.effects().getPlayerEffects(self.id).getStacks(Effect::Wound) <
+                Arena::Tuning::STITCHES_SHRUG_OFF_WOUND_CAP)
           sys.applyToPlayer(self, Effect::Wound, 1, self.id);
         sys.fxBurst(ally->x, ally->y, 45.0f, VfxTheme::Heal);
         return;
       }
       float amount = sys.healPlayer(self.id, self, healing(sys, self, 17.0f));
-      if (amount > 0.0f) sys.applyToPlayer(self, Effect::Wound, 1, self.id);
+      // Shrug Off stops adding Wound at 3 stacks, where its heal and the
+      // bleed roughly cancel; past that it bled him to death (playtest).
+      if (amount > 0.0f &&
+          sys.effects().getPlayerEffects(self.id).getStacks(Effect::Wound) <
+              Arena::Tuning::STITCHES_SHRUG_OFF_WOUND_CAP)
+        sys.applyToPlayer(self, Effect::Wound, 1, self.id);
       if (auto* enemy = sys.findEnemy(self.castTargetId)) {
         sys.fxSlash(self.x, self.y, dx, dy, 115.0f, 62.0f, VfxTheme::Blood,
                     self.id);
@@ -4980,16 +4987,39 @@ class StitchesKit : public Kit {
         sys.schedule(225.0f, std::move(patch));
     } else if (slot == 2) {
       if (auto* ally = aimedAlly(ctx, 360.0f, false)) {
+        namespace T = Arena::Tuning;
+        int moved = 0;
         if (const auto* wound =
                 sys.effects().getPlayerEffects(ally->id).findEffect(
                     Effect::Wound)) {
           EffectInstance copied = *wound;
-          sys.applyToPlayer(self, Effect::Wound, copied.stacks, self.id,
-                            copied.remainingDuration);
-          sys.effects().removeEffect(ally->id, false, Effect::Wound);
-          sys.fxTether(self.x, self.y, ally->x, ally->y, 350.0f,
-                       VfxTheme::Blood);
+          // He takes Wound only up to LET_ME_SEE_THAT_WOUND_CAP on himself;
+          // the rest stays on the patient (playtest: taking a whole stack
+          // bled him out).
+          const int mine =
+              sys.effects().getPlayerEffects(self.id).getStacks(Effect::Wound);
+          moved = std::clamp(T::LET_ME_SEE_THAT_WOUND_CAP - mine, 0,
+                             static_cast<int>(copied.stacks));
+          if (moved > 0) {
+            sys.applyToPlayer(self, Effect::Wound, moved, self.id,
+                              copied.remainingDuration);
+            sys.effects().removeEffect(ally->id, false, Effect::Wound);
+            const int rest = copied.stacks - moved;
+            if (rest > 0)
+              sys.applyToPlayer(*ally, Effect::Wound, rest, copied.sourceId,
+                                copied.remainingDuration);
+            sys.fxTether(self.x, self.y, ally->x, ally->y, 350.0f,
+                         VfxTheme::Blood);
+          }
         }
+        // 10 per stack moved, at least 20, so it is never wasted (a human
+        // asked for more healing, 2026-11-29).
+        sys.healPlayer(self.id, *ally,
+                       healing(sys, self,
+                               std::max(T::LET_ME_SEE_THAT_MIN_HEAL,
+                                        T::LET_ME_SEE_THAT_HEAL_PER_STACK *
+                                            static_cast<float>(moved))));
+        sys.fxBurst(ally->x, ally->y, 45.0f, VfxTheme::Heal);
       }
     } else {
       int wounds =

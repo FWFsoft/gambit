@@ -190,6 +190,17 @@ void shapelessCastsAreLearned() {
   assert(g.onEvent(cast(LOCAL, 0, 0, 2), 1000.0f, LOCAL, 0, 0).empty());
 }
 
+// Issue #52: a cast still waiting when this client leaves for the main menu
+// must not sound when it rejoins.
+void clearDropsWaitingCasts() {
+  AbilitySounds::CastGrouper g;
+  assert(g.onEvent(cast(LOCAL, 0, 0), 0.0f, LOCAL, 0, 0).empty());
+  g.onEvent(shape(GameEventKind::Burst, 0, 0, VfxTheme::Fire), 0.0f, LOCAL, 0,
+            0);
+  g.clear();
+  assert(g.onTick(60000.0f, LOCAL, 0, 0).empty());
+}
+
 }  // namespace
 
 int main() {
@@ -207,6 +218,7 @@ int main() {
   grouperWaitsForAWindUp();
   stalePendingShapesAreNotClaimed();
   shapelessCastsAreLearned();
+  clearDropsWaitingCasts();
   std::cout << "test_ability_sounds: all passed\n";
   return 0;
 }
