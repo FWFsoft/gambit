@@ -41,6 +41,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/MusicDirector.cpp` (`leaveMatch`), `src/MusicSystem.cpp`,
   `include/AbilitySounds.h` (`CastGrouper::clear`), `src/SfxSystem.cpp`
+## 2026-11-30: Questions rotate the spotlight by archetype (F6, issue #119)
+- **Decision:** When a raid or stray pack picks its enemy question, it
+  now picks the **archetype** first (evenly among those with a question
+  that fits), then one of that archetype's questions. It also avoids the
+  archetype the last question asked, and a two-question raid asks two
+  different archetypes. If nothing else fits it falls back to "not the same
+  question", then to the same question again. Counts, round gates
+  (Behemoth and Diver from round 2, Behemoth raids-only) and the live cap
+  are unchanged. The rule lives in `include/QuestionMix.h` as pure
+  functions with unit tests (`QuestionMix`).
+- **Pillars:** Comradery in Competition serves: each archetype gets its
+  moment about as often as the others. Before, the pick was uniform by
+  question, so the Playmaker (Channeler and Diver) was asked 5.4 times a
+  match and the Defender 1.9. Now it's Defender 2.4, Playmaker 3.7,
+  Striker 3.9, Winger 3.8 (ArenaSim, default crew, 60 seeds in 3 batches
+  of 20). Strategic Crunch neutral: 59/60 victories before and after,
+  dead time 37.7% → 37.6%, crew downs 1.68 → 2.00 a match (Behemoth ship
+  damage 11 → 17 a match, since it comes more often). Clarity and
+  Creative Builds neutral (same banners, same enemies).
+- **Why:** The issue's "done when" (every archetype gets its question
+  several times a match, reported by ArenaSim) was met already, but
+  unevenly, and the composition rules had no tests. The Defender is still
+  the lowest because no Defender question fits round 1 or stray packs (the
+  Behemoth's own gates). Lifting that needs a second Defender question or
+  a stray-safe Behemoth, which is a design call, not tuning.
+- **Status:** Built, needs review
+- **Where:** `include/QuestionMix.h`, `MatchDirector::addQuestions`,
+  `tests/test_question_mix.cpp`
 
 ## 2026-11-30: Stitches' Flesh Wound floor; Let Me See That cap and heal
 - **Decision:** (1) **Flesh Wound:** Wound never takes Stitches below
