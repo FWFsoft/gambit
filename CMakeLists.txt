@@ -1023,6 +1023,15 @@ target_include_directories(test_crew_clarity PRIVATE include tests)
 target_link_libraries(test_crew_clarity PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME CrewClarity COMMAND test_crew_clarity)
 
+add_executable(test_crew_spacing
+    tests/test_crew_spacing.cpp
+    src/AnimationController.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_crew_spacing PRIVATE include tests)
+target_link_libraries(test_crew_spacing PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME CrewSpacing COMMAND test_crew_spacing)
+
 add_test(NAME LifelineAnchors COMMAND test_lifeline_anchors)
 add_test(NAME CameraAndFogOfWar COMMAND test_camera_fog)
 add_test(NAME MusicZone COMMAND test_music_zone)

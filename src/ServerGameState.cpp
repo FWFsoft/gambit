@@ -9,6 +9,7 @@
 #include "AbilitySystem.h"
 #include "CollisionSystem.h"
 #include "CpuBuilds.h"
+#include "CrewSpacing.h"
 #include "EnemySystem.h"
 #include "MatchDirector.h"
 #include "ItemRegistry.h"
@@ -577,6 +578,20 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   applyClientInput(playerIt->second, deserializeClientInput(data, size));
 }
 
+void ServerGameState::spaceCrew(float dtMs) {
+  ::spaceCrew(
+      players, dtMs, [](uint32_t id) { return isCpuPlayer(id); },
+      [this](const Player& p) {
+        return effectManager->calculateModifiers(p.id, false).canMove;
+      },
+      [this](float& x, float& y) {
+        abilitySystem->clampToWorld(x, y);
+        return !collisionSystem ||
+               collisionSystem->isPositionValid(x, y,
+                                                Arena::Tuning::PLAYER_RADIUS);
+      });
+}
+
 // H3 (#123): CPUs work on their suits toward the build they picked for
 // this match, one step at a time, through the same director calls a
 // player's packets reach (so only where the suit opens: at the ship, or a
@@ -721,6 +736,7 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
     }
   }
   driveCpuSuits(e.deltaTime);
+  spaceCrew(e.deltaTime);
 
   // Player abilities, projectiles, ground zones.
   abilitySystem->update(e.deltaTime);

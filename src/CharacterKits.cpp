@@ -4930,13 +4930,20 @@ class StitchesKit : public Kit {
     if (slot == 0) {
       if (Player* ally = autoAttackAlly(sys, self)) {
         sys.healPlayer(self.id, *ally, healing(sys, self, 17.0f));
-        if (ally->id == self.id)
+        if (ally->id == self.id &&
+            sys.effects().getPlayerEffects(self.id).getStacks(Effect::Wound) <
+                Arena::Tuning::STITCHES_SHRUG_OFF_WOUND_CAP)
           sys.applyToPlayer(self, Effect::Wound, 1, self.id);
         sys.fxBurst(ally->x, ally->y, 45.0f, VfxTheme::Heal);
         return;
       }
       float amount = sys.healPlayer(self.id, self, healing(sys, self, 17.0f));
-      if (amount > 0.0f) sys.applyToPlayer(self, Effect::Wound, 1, self.id);
+      // Shrug Off stops adding Wound at 3 stacks, where its heal and the
+      // bleed roughly cancel; past that it bled him to death (playtest).
+      if (amount > 0.0f &&
+          sys.effects().getPlayerEffects(self.id).getStacks(Effect::Wound) <
+              Arena::Tuning::STITCHES_SHRUG_OFF_WOUND_CAP)
+        sys.applyToPlayer(self, Effect::Wound, 1, self.id);
       if (auto* enemy = sys.findEnemy(self.castTargetId)) {
         sys.fxSlash(self.x, self.y, dx, dy, 115.0f, 62.0f, VfxTheme::Blood,
                     self.id);
