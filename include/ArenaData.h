@@ -968,8 +968,9 @@ constexpr float PROBE_REVEAL_RADIUS = 3000.0f;
 constexpr float REPAIR_NOISE_DISTANCE = 650.0f;
 
 // Enemy pressure. During a round the enemies live in camps at the map's
-// points of interest (placed in arena.tmx); nothing spawns around the
-// players. The only other pressure is raids on the ship. The living-enemy
+// points of interest (placed in arena.tmx); the only roaming spawns are
+// prowlers, which fill long quiet gaps (below). The other pressure is raids
+// on the ship. The living-enemy
 // target below is for the boss fight only:
 //   (BASE + PER_ROUND * round) * (0.55 + 0.45 * players) * ramp
 constexpr float ENEMIES_BASE = 4.0f;
@@ -981,6 +982,19 @@ constexpr float FAR_OBJECTIVE_DISTANCE = 1900.0f;
 constexpr float RAID_FIRST_MS = 45000.0f;
 constexpr float RAID_INTERVAL_MS = 45000.0f;
 constexpr float SHIP_DAMAGE_SCALE = 0.5f;  // hull armor vs. enemy hits
+
+// Prowlers (H4, issue #126): a round's only roaming spawn, and only to fill
+// a gap. When no enemy has been within PROWLER_QUIET_RANGE of any living
+// crewmate for PROWLER_QUIET_SECONDS, a small pack lands within reach of
+// one of them (inside its aggro range, never on top of anyone or the
+// ship). Only crewmates out of the ship's ring count. Camps stay the main
+// event; this cuts the long empty walks.
+constexpr float PROWLER_QUIET_SECONDS = 8.0f;
+constexpr float PROWLER_QUIET_RANGE = 600.0f;  // ArenaSim's dead-time range
+constexpr float PROWLER_SPAWN_MIN = 480.0f;    // from the chosen crewmate
+constexpr float PROWLER_SPAWN_MAX = 580.0f;    // under the 620 px aggro range
+constexpr int PROWLER_SIZE_MIN[3] = {2, 2, 3};
+constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
 
 // Enemy questions in raids and stray packs (F6, issue #119). Every ship
 // raid brings one, and a second with this chance by round; a stray pack

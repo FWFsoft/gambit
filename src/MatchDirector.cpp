@@ -287,6 +287,7 @@ void MatchDirector::startRound(int round) {
   spawnTimer = 800.0f;
   raidTimer = Tuning::RAID_FIRST_MS;
   zoneTickTimer = 0.0f;
+  quietSec = 0.0f;
   announcedNightfall = false;
   killsThisRound = 0;
   infusionDropsThisRound = 0;
@@ -436,6 +437,8 @@ void MatchDirector::resetMatch() {
   for (RoofTurret& turret : roofTurrets) turret = RoofTurret();
   bossId = 0;
   bossSpawned = false;
+  prowlerPacks = 0;
+  quietSec = 0.0f;
   zone = Tuning::ZONE_START_RADIUS[0] * zoneScale;
   dealRegions();
   enemies->despawnAll();
@@ -575,6 +578,7 @@ void MatchDirector::updateRound(float dtMs) {
   }
 
   updateSpawning(dtMs, false);
+  updateProwlers(dtMs);
   updateZoneDamage(dtMs);  // the ship's healing ring only
   updateScrapDelivery();
   updateDeathsAndRevives(dtMs);
@@ -693,6 +697,68 @@ void MatchDirector::updateSpawning(float dtMs, bool bossPhase) {
       spawnRaid();
     }
   }
+}
+
+// Prowlers (H4): when the crew has walked for a while with no enemy near
+// any of them, a small pack lands within aggro reach of one crewmate.
+// Only crewmates out in the field count: resting in the ship's ring is a
+// choice, not dead time, and must not turn the ship into a prowler farm.
+void MatchDirector::updateProwlers(float dtMs) {
+  if (!prowlers || roamingPacks) return;
+  bool anyOut = false;
+  for (const auto& [pid, player] : players) {
+    if (!isParticipant(player) || player.isDead()) continue;
+    if (!atShip(player)) anyOut = true;
+    for (const auto& [eid, enemy] : enemies->getEnemies()) {
+      if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type)) {
+        continue;
+      }
+      if (dist(enemy.x, enemy.y, player.x, player.y) <=
+          Tuning::PROWLER_QUIET_RANGE) {
+        quietSec = 0.0f;
+        return;
+      }
+    }
+  }
+  if (!anyOut) return;  // everyone home: the clock holds
+  quietSec += dtMs / 1000.0f;
+  if (quietSec < Tuning::PROWLER_QUIET_SECONDS) return;
+  // Try again next tick if nowhere fit (walls, the world's edge).
+  if (spawnProwlers()) quietSec = 0.0f;
+}
+
+bool MatchDirector::spawnProwlers() {
+  std::vector<const Player*> living;
+  std::vector<const Player*> out;
+  for (const auto& [pid, player] : players) {
+    if (!isParticipant(player) || player.isDead()) continue;
+    living.push_back(&player);
+    if (!atShip(player)) out.push_back(&player);
+  }
+  assert(!out.empty());
+  const Player& target =
+      *out[std::uniform_int_distribution<size_t>(0, out.size() - 1)(rng)];
+  for (int attempt = 0; attempt < 12; attempt++) {
+    float angle = randomRange(0.0f, 2.0f * PI);
+    float radius =
+        randomRange(Tuning::PROWLER_SPAWN_MIN, Tuning::PROWLER_SPAWN_MAX);
+    float x = target.x + std::cos(angle) * radius;
+    float y = target.y + std::sin(angle) * radius;
+    if (!insideWorld(x, y)) continue;
+    if (dist(x, y, shipX, shipY) < safeRadius() + 100.0f) continue;
+    bool crowded = false;
+    for (const Player* p : living) {
+      crowded = crowded || dist(x, y, p->x, p->y) < MIN_SPAWN_DISTANCE;
+    }
+    if (crowded) continue;
+    int r = std::min(std::max(currentRound, 1), Tuning::ROUND_COUNT) - 1;
+    int size = std::uniform_int_distribution<int>(
+        Tuning::PROWLER_SIZE_MIN[r], Tuning::PROWLER_SIZE_MAX[r])(rng);
+    spawnPack(x, y, size, false);
+    prowlerPacks++;
+    return true;
+  }
+  return false;
 }
 
 void MatchDirector::spawnPack(float x, float y, int size, bool targetShip,

@@ -281,6 +281,57 @@ void guardianWaitsUntilWoken() {
 
 }  // namespace
 
+// H4 (#126): a long quiet walk brings a small pack within reach, and
+// not before the quiet has lasted PROWLER_QUIET_SECONDS.
+void prowlersFillALongQuietWalk() {
+  World w;
+  w.hero().x = 1500.0f;
+  w.hero().y = 0.0f;
+  assert(w.enemies.livingCount() == 0);
+  // The clock held while the hero stood at the ship; it starts now.
+  w.run(Arena::Tuning::PROWLER_QUIET_SECONDS * 1000.0f - 300.0f);
+  assert(w.enemies.livingCount() == 0);
+  assert(w.director.prowlerPacksThisMatch() == 0);
+  w.run(600.0f);
+  assert(w.director.prowlerPacksThisMatch() == 1);
+  assert(w.enemies.livingCount() >= Arena::Tuning::PROWLER_SIZE_MIN[0]);
+  for (const auto& [id, enemy] : w.enemies.getEnemies()) {
+    float d = std::hypot(enemy.x - w.hero().x, enemy.y - w.hero().y);
+    // Spawned around a point 480..580 px out; each body within 70 px of it.
+    assert(d >= Arena::Tuning::PROWLER_SPAWN_MIN - 100.0f);
+    assert(d <= Arena::Tuning::PROWLER_SPAWN_MAX + 100.0f);
+  }
+  std::cout << "  ok: a quiet walk brings prowlers within reach\n";
+}
+
+// An enemy near the crew keeps the quiet clock at zero; switched off,
+// nothing comes however long the walk.
+void prowlersWaitWhileAnEnemyIsNear() {
+  World w;
+  w.hero().x = 1500.0f;
+  w.hero().y = 0.0f;
+  EnemySystem::SpawnOptions guard;
+  guard.campGuard = true;  // stays put, out of its 300 px camp aggro
+  w.enemies.spawn(Arena::EnemyKind::VenoxaridGrunt, 2000.0f, 0.0f, guard);
+  w.run(Arena::Tuning::PROWLER_QUIET_SECONDS * 2000.0f);
+  assert(w.director.prowlerPacksThisMatch() == 0);
+
+  World off;
+  off.director.setProwlers(false);
+  off.hero().x = 1500.0f;
+  off.hero().y = 0.0f;
+  off.run(Arena::Tuning::PROWLER_QUIET_SECONDS * 2000.0f);
+  assert(off.director.prowlerPacksThisMatch() == 0);
+  assert(off.enemies.livingCount() == 0);
+
+  World home;  // resting in the ship's ring is not dead time
+  home.hero().x = 100.0f;
+  home.hero().y = 0.0f;
+  home.run(Arena::Tuning::PROWLER_QUIET_SECONDS * 2000.0f);
+  assert(home.director.prowlerPacksThisMatch() == 0);
+  std::cout << "  ok: no prowlers near an enemy, at the ship, or when off\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Points of interest\n";
@@ -293,6 +344,8 @@ int main() {
   campKillsCountBeforeAnyoneInteracts();
   guardianDeathOpensGate();
   guardianWaitsUntilWoken();
+  prowlersFillALongQuietWalk();
+  prowlersWaitWhileAnEnemyIsNear();
   std::cout << "All points-of-interest tests passed\n";
   return 0;
 }
