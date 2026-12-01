@@ -21,6 +21,55 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: Venoxarid Grunt's overhand right keyed by hand, with closed fists
+- **Decision:** The Grunt's `attack` is now keyed as data
+  (`art/models/VenoxaridGrunt.anim.json`), like Kade's and El Presidente's.
+  A human posed three keys in the pose editor against three Meshy reference
+  models made from ChatGPT key-pose images: wind-up (frame 4), strike
+  (frame 5), follow-through (frame 6). Frames 1-3 and 7 are the in-betweens;
+  0 and 8 are his guard. Timing is unchanged (9 frames at 16 fps). The
+  client holds frames 0-4 (45% of the clip) for the server's telegraph and
+  plays 4-8 as the strike, so the wind-up sits on frame 4 on purpose.
+  His idle, run, hit and death are the old code-posed motion, solved into
+  controls (no change in look except the hands, below).
+  - **Hands:** the Grunt now has finger joints (`hands=True`). Every
+    control carries a grip: a loose half-curl (0.3) by default, both fists
+    (1.0) at the strike, the right fist closed and the left half-closed
+    (0.5) at the wind-up. The clip's overlap lags the fingers about a frame
+    and a half behind the arm, so the back hand finishes closing on
+    frame 6; kept, it is the "fist arrives last" feel. The fist axis for
+    this model is (-1, -1, 0) for the left hand, mirrored for the right
+    (opposite axes hook the fingers out like claws).
+  - The wind-up's chest saved as -700 degrees pitch; wrapped to 20 (same
+    rotation) so the in-betweens do not spin the torso.
+  - **Not changed:** the Elite still plays the code-posed clips, so for now
+    the Elite and the Grunt wind up differently.
+- **Pillars:** Clarity serves: a deeper coil on the telegraph frame (right
+  fist cocked behind the head, torso turned away) and a fully extended arm
+  with a closed fist at the hit make "this is the attack and this is where
+  it lands" readable at about 100 px tall. Strategic Crunch: neutral, the
+  telegraph and strike timing are unchanged. Comradery and Creative Builds:
+  neutral.
+- **Why:** Asked for by the human, following the team's animation process
+  (key-pose images, Meshy poses, pose editor, hands last). Kept the clip
+  length so the server telegraph and the client's 45% hold do not move.
+  Checks: silhouette lineup (`silhouette.py --legacy`) flags the Grunt as a
+  look-alike of Kade, Fagan, Jeff and others both before and after; the
+  scores are unchanged because the idle shape is unchanged (a pre-existing
+  flag, not new). Looked at the baked sheet at game size and at close-ups
+  of the fists. **Not seen in the game:** the game does not build on this
+  machine (SDL2_image, SDL2_mixer, glad, glm, imgui and tmxlite from vcpkg
+  are missing), so the clip is verified in sprite previews only. The sheet
+  keeps the same layout (manifest unchanged, 2992 x 2808).
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_grunt.py`,
+  `art/models/VenoxaridGrunt.anim.json`, `art/models/refs/GruntPunch1..3.glb`
+  (Meshy tasks d171954c, c23dd0c4, 9fd5f5c4, shrunk with `shrink.py`),
+  `assets/sprites/actors/VenoxaridGrunt.png`,
+  `docs/prototype/grunt_attack_before_after.png`,
+  `docs/prototype/grunt_attack.gif` (the clip played out, four directions)
+
+---
 ## 2026-11-30: Prowlers fill long quiet gaps in a round (H4, #126)
 - **Decision:** When no enemy has been within **600 px** of any living
   crewmate for **8 s** (only while someone is out of the ship's ring), a
