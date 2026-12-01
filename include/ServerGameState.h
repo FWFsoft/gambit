@@ -91,6 +91,12 @@ class ServerGameState {
 
   std::unordered_map<uint32_t, CrewPilot> cpuPilots;
   std::mt19937 cpuRng{std::random_device{}()};
+  // H3 (#123): each CPU's build (CpuBuilds index), chosen per match, and
+  // the pace of its suit work (one step per CPU_SUIT_STEP_MS).
+  std::unordered_map<uint32_t, int> cpuBuilds;
+  float cpuSuitTimerMs = 0.0f;
+  Arena::MatchPhase lastCpuPhase = Arena::MatchPhase::Lobby;
+  void driveCpuSuits(float dtMs);
   void applyClientInput(Player& player, const ClientInputPacket& input);
   void processClientInput(uint32_t clientId, const uint8_t* data, size_t size);
   void processUseItem(uint32_t clientId, const uint8_t* data, size_t size);
