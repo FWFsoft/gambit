@@ -21,6 +21,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: Rejoining a match does not restart its landing music (#52)
+- **Decision:** Leaving a running match for the main menu and pressing
+  **Rejoin** continues the same run's music: First Contact (the landing
+  theme) does not start again, the music picks up where the hero stands.
+  A new match after **Abandon** still opens with First Contact. Ability
+  sounds that were waiting for their swing when you left are dropped, not
+  played all at once when you come back. The rest of #52 (the world is not
+  drawn, match sound and music stop at the menu, Rejoin/Abandon, the match
+  keeps running for the crew) was already built and was checked again in
+  the native client with the embedded server.
+- **Pillars:** Clarity serves: the landing theme means "a new run is
+  starting"; replaying it mid-round misreported the match, and a burst of
+  stale cast sounds was noise with no hit behind it. Comradery neutral:
+  the match still keeps running for the crew. Crunch and Creative Builds
+  neutral.
+- **Why:** Playtest issue #52. Leaving the match reset the music director
+  as if the run had ended, so Rejoin was heard as a fresh landing.
+- **Status:** Built, needs review
+- **Where:** `src/MusicDirector.cpp` (`leaveMatch`), `src/MusicSystem.cpp`,
+  `include/AbilitySounds.h` (`CastGrouper::clear`), `src/SfxSystem.cpp`
 ## 2026-11-30: Questions rotate the spotlight by archetype (F6, issue #119)
 - **Decision:** When a raid or stray pack picks its enemy question, it
   now picks the **archetype** first (evenly among those with a question

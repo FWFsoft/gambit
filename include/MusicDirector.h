@@ -89,6 +89,11 @@ class MusicDirector {
   // Forget a completed run, including First Contact and mood hysteresis.
   void reset();
 
+  // This client left a running match for the main menu (issue #52). Forget
+  // where it stood, but First Contact is over: Rejoin comes back into the
+  // same run, not a new landing. Character select still starts a new one.
+  void leaveMatch();
+
   // The playlist that should play now, or "" to keep whatever plays.
   // runEnded() instead means silence: the audio owner must fade out.
   std::string update(const Inputs& in, float dtSeconds);
