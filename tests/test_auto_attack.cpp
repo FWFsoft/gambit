@@ -388,6 +388,23 @@ void test_FaganRelicsCoverAllFourRoles() {
   assert(!metal.has(victim, EffectType::Snared));
 }
 
+// Playtest: Stitches bled himself to death by auto-attacking. Shrug Off
+// adds Wound only below 3 stacks, where its heal roughly cancels the bleed.
+void test_StitchesShrugOffDoesNotBleedHimOut() {
+  World w(Arena::CharacterId::Stitches);
+  const uint32_t foe = w.foe(60.0f, 0.0f);
+  w.target = foe;
+  w.hero().health = w.hero().maxHealth * 0.5f;
+  for (float t = 0.0f; t < 30000.0f; t += TICK_MS) {
+    w.run(TICK_MS);
+    w.effects.update(TICK_MS, w.players, w.enemies.getEnemies(), &w.enemies);
+    assert(w.effects.getPlayerEffects(w.hero().id).getStacks(
+               EffectType::Wound) <= 3);
+  }
+  assert(!w.hero().isDead());
+  assert(w.hero().health > w.hero().maxHealth * 0.3f);
+}
+
 void test_WingersCanAutoAttackAnAlly() {
   using namespace Arena::CharacterId;
   for (uint32_t id : {Isaac, Eliana, Lilith, Stitches, Fagan, Valthor}) {
@@ -1093,6 +1110,7 @@ int main() {
   test_Orders_MoveWalksAroundAWall();
   test_Orders_BodyPicking();
   test_Orders_AttackEndsWhenTheTargetDies();
+  test_StitchesShrugOffDoesNotBleedHimOut();
   std::cout << "Auto-attack tests passed" << std::endl;
   return 0;
 }

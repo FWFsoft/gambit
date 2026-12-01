@@ -21,6 +21,33 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: Crew personal space; Stitches' Shrug Off Wound cap (playtest)
+- **Decision:** (1) Living heroes closer than **64 px** centre to centre
+  are eased apart on the server at up to **150 px/s**, never into a wall;
+  a stunned or grabbed hero holds still. A CPU gives way to a human (so a
+  human's own movement is never fought); two CPUs or two humans share the
+  push. (2) Stitches' Shrug Off (LMB) adds Wound to himself only while he
+  has fewer than **3** stacks, as his kit always said; the code had no cap.
+- **Pillars:** Clarity decided (1): a crew stacked into one blob hides who
+  is who, who is hurt and who is being hit. 64 px is where the sprites stop
+  overlapping on screen (44 px still overlapped). Comradery: the CPU gives
+  way, so CPU spacing never pushes a player around. (2) is a bug fix for
+  Crunch and Clarity: dying to your own auto-attack is neither a trade-off
+  nor readable.
+- **Why:** playtest: "the characters all bunch up" and "Stitches seems to
+  kill himself by attacking". Without the cap he climbed to 10 Wound (50 a
+  second) from attacking alone. ArenaSim, Suds/Gravon/Stitches/Zephyr, 10
+  seeds: Stitches' downs per match 7.9 to 4.4. **Still open:** 4.4 is
+  three times Isaac's 1.4; the rest comes from Let Me See That and the
+  patches moving Wound onto him, which is his design, and may need a
+  tuning pass. Two humans pushed apart are corrected by the server only
+  (client prediction does not know about the push), so they may see a
+  small nudge; CPUs, the usual case, are unaffected.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/CrewSpacing.h`, `src/ServerGameState.cpp`,
+  `include/ArenaData.h`, `src/CharacterKits.cpp`,
+  `tests/test_crew_spacing.cpp`, `tests/test_auto_attack.cpp`
+
 ## 2026-11-30: CPUs build toward a named end state (H3, issue #123)
 - **Decision:** every CPU teammate (server CPUs and ArenaSim bots) picks
   one of its archetype's end-state builds at the start of each match,

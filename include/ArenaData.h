@@ -904,6 +904,9 @@ constexpr float DEFENDER_TAUNT_MS = 3000.0f;
 // Crew damage to an enemy a Playmaker controlled or moved in the last
 // SETUP_WINDOW_MS also scores for the Playmaker, at SETUP_CREDIT_SHARE of
 // what the damage itself scores (the dealer keeps all of theirs).
+// Stitches' Shrug Off adds Wound only while he has fewer than this.
+constexpr int STITCHES_SHRUG_OFF_WOUND_CAP = 3;
+
 constexpr float SETUP_WINDOW_MS = 3000.0f;
 constexpr float SETUP_CREDIT_SHARE = 1.5f;
 // One ability use that catches PLAY_MIN_CAUGHT or more enemies within
@@ -1044,6 +1047,12 @@ constexpr float REVIVE_RADIUS = 70.0f;
 constexpr float REVIVE_HEALTH_FRACTION = 0.4f;
 
 constexpr float PLAYER_RADIUS = 16.0f;
+// Heroes keep a little personal space (playtest: the crew bunched into one
+// blob). Closer than CREW_SPACING_PX centre to centre, they are eased apart
+// at up to CREW_SPACING_PUSH_PX_S. A CPU gives way to a human; humans and
+// CPUs among themselves share the push.
+constexpr float CREW_SPACING_PX = 64.0f;
+constexpr float CREW_SPACING_PUSH_PX_S = 150.0f;
 constexpr float PICKUP_RADIUS = 40.0f;
 
 constexpr int SCORE_OBJECTIVE = 150;

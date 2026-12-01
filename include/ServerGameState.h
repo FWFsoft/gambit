@@ -97,6 +97,7 @@ class ServerGameState {
   float cpuSuitTimerMs = 0.0f;
   Arena::MatchPhase lastCpuPhase = Arena::MatchPhase::Lobby;
   void driveCpuSuits(float dtMs);
+  void spaceCrew(float dtMs);
   void applyClientInput(Player& player, const ClientInputPacket& input);
   void processClientInput(uint32_t clientId, const uint8_t* data, size_t size);
   void processUseItem(uint32_t clientId, const uint8_t* data, size_t size);
