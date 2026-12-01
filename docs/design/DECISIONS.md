@@ -21,6 +21,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: The Crown did not raise dead time; ArenaSim now shows the spread (#158)
+- **Decision:** No gameplay change. ArenaSim's batch summary now prints
+  the per-run spread of dead time (standard deviation and standard error)
+  under the dead-time line.
+- **Pillars:** Strategic Crunch (dead time is the measure of it) and the
+  honesty of the balance lab: a noisy number read as a regression would
+  have sent pacing work after the wrong cause.
+- **Why:** #158 saw dead time go from 34.6% to 40.0% when the Crown
+  merged (seeds 7..26). Over 100 seeds (five ranges of 20):
+  - main with the Crown: 42.2% (batches 40.0 to 43.9)
+  - main with no Crown drops (identical to main before #156): 37.2%
+    (batches 34.6 to 39.6)
+  - Crown drops but the Crown's effect off: the same as main
+    (40.1, 42.7 on two ranges), so the Crown itself adds nothing
+  - Crown drops turned into Talon, Hide, Eye or Sinew instead: 40.3 to
+    44.7, so it is not a missing stat
+  - no Crown drops but one extra random draw per part roll: 39.8% (35.9
+    to 41.8); on seeds 7..26 that draw alone moves 34.6% to 41.8%
+  The rise is mostly how sensitive a 20-seed batch is to the random
+  sequence: changing the part roll from four ways to five reshuffles
+  every later roll. Some part of it may still be real (up to ~2 points),
+  but nothing points at the Crown or a stronger crew. Rejected: a
+  spawn-pacing fix aimed at a stronger crew, since the crew is not
+  stronger (downs and wins do not move consistently).
+  **Still open:** dead time sits around 37 to 42% across seeds with or
+  without the Crown, above the ~35% we read as healthy. That is pacing
+  work for H4 (#126), judged over several seed ranges, not one batch.
+- **Status:** Built, needs review
+- **Where:** `tests/arena_sim.cpp`; issue #158
+
 ## 2026-11-30: The Crown part (G4, issue #125)
 - **Decision:** A fifth infusion part, the **Crown**, per
   `specs/infusion-builds.md` ("Parts and part grades"). It has no stat
