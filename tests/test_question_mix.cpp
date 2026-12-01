@@ -34,14 +34,36 @@ void test_CountScalesWithRoundAndCapsLive() {
 
 void test_RoundAndRaidGates() {
   std::mt19937 rng(1);
+  int strayBehemoths = 0;
   for (int i = 0; i < 500; i++) {
-    // The Behemoth: raids only, not before round 2.
+    // The Behemoth and the Diver: not before round 2, raid or stray.
     EnemyKind r1 = Arena::pickQuestion(1, true, NONE, NONE, rng);
     assert(r1 != EnemyKind::VenoxaridBehemoth);
-    assert(r1 != EnemyKind::VenoxaridDiver);  // round 2 too
+    assert(r1 != EnemyKind::VenoxaridDiver);
+    EnemyKind r1Stray = Arena::pickQuestion(1, false, NONE, NONE, rng);
+    assert(r1Stray != EnemyKind::VenoxaridBehemoth);
+    assert(r1Stray != EnemyKind::VenoxaridDiver);
+    // From round 2 the Behemoth joins stray packs too, so the Defender's
+    // question is not raid-only.
     EnemyKind stray = Arena::pickQuestion(3, false, NONE, NONE, rng);
-    assert(stray != EnemyKind::VenoxaridBehemoth);
     assert(Arena::questionFor(stray) != nullptr);
+    if (stray == EnemyKind::VenoxaridBehemoth) strayBehemoths++;
+  }
+  // Four archetypes fit a round-3 stray: the Defender's is about a quarter.
+  assert(strayBehemoths > 500 / 4 - 50 && strayBehemoths < 500 / 4 + 50);
+  // The boss fight's packs never bring a Behemoth: the ship cannot be
+  // attacked there, so it would only stand still.
+  for (int i = 0; i < 500; i++) {
+    EnemyKind boss =
+        Arena::pickQuestion(Arena::Tuning::ROUND_COUNT + 1, false, NONE, NONE,
+                            rng);
+    assert(boss != EnemyKind::VenoxaridBehemoth);
+    assert(Arena::questionFor(boss) != nullptr);
+  }
+  // Every question can come with a stray pack from its first round on.
+  for (const Arena::QuestionDef& q : Arena::QUESTIONS) {
+    assert(Arena::questionFits(q, q.firstRound, false));
+    assert(!Arena::questionFits(q, q.firstRound - 1, false));
   }
 }
 

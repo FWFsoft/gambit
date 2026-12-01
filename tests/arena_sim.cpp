@@ -368,6 +368,7 @@ struct RunStats {
   float combatSec = 0.0f;  // rounds and the boss fight
   float deadSec = 0.0f;    // of that, no enemy near any living hero
   int prowlerPacks = 0;    // H4 gap fillers the director sent
+  int prowlerBehemoths = 0;  // of which brought the Behemoth
   float shipDamage = 0.0f;  // every kind, after SHIP_DAMAGE_SCALE
   float crewDamageQuestions = 0.0f;  // dealt to the crew by questions
   float crewDamageOthers = 0.0f;     // ... and by every other enemy
@@ -965,16 +966,18 @@ void printTable(const Options& opts, unsigned firstSeed,
               "ranges\n",
               deadPctMean, deadPctSd,
               n > 0 ? deadPctSd / std::sqrt(static_cast<float>(n)) : 0.0f);
-  int prowlerPacks = 0;
+  int prowlerPacks = 0, prowlerBehemoths = 0;
   float shipDamage = 0.0f, crewQ = 0.0f, crewO = 0.0f;
   for (const RunStats& r : runs) {
     prowlerPacks += r.prowlerPacks;
+    prowlerBehemoths += r.prowlerBehemoths;
     shipDamage += r.shipDamage;
     crewQ += r.crewDamageQuestions;
     crewO += r.crewDamageOthers;
   }
-  std::printf("Prowler packs (gap fillers): %.1f per run\n",
-              static_cast<float>(prowlerPacks) / n);
+  std::printf("Prowler packs (gap fillers): %.1f per run, %.1f with a Behemoth\n",
+              static_cast<float>(prowlerPacks) / n,
+              static_cast<float>(prowlerBehemoths) / n);
   std::printf("Ship damage: %.0f per run (all enemies)\n", shipDamage / n);
   std::printf("Crew damage taken: %.0f per run from questions, %.0f from "
               "other enemies\n", crewQ / n, crewO / n);
@@ -1201,6 +1204,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   out.result = result;
   out.seconds = seconds;
   out.prowlerPacks = director.prowlerPacksThisMatch();
+  out.prowlerBehemoths = director.prowlerBehemothsThisMatch();
   for (const Bot& bot : sim.allBots()) {
     const Player& player = sim.game().getPlayers().at(bot.id);
     if (out.heroes.size() < bot.id) out.heroes.resize(bot.id);

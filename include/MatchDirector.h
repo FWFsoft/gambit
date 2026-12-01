@@ -51,6 +51,7 @@ class MatchDirector {
   // default; ArenaSim and tests can switch them off to compare.
   void setProwlers(bool enabled) { prowlers = enabled; }
   int prowlerPacksThisMatch() const { return prowlerPacks; }
+  int prowlerBehemothsThisMatch() const { return prowlerBehemoths; }
   // A bigger map has a bigger storm: the zone's radii and the "far"
   // objective distance are the Tuning values times this (map property
   // "zone_scale"; 1 on the prototype arena).
@@ -172,6 +173,7 @@ class MatchDirector {
   bool prowlers = true;
   float quietSec = 0.0f;  // no enemy near any living crewmate (prowlers)
   int prowlerPacks = 0;
+  int prowlerBehemoths = 0;
   uint32_t nextCpuId = FIRST_CPU_PLAYER_ID;
   std::mt19937 crewRng{std::random_device{}()};
 
@@ -308,4 +310,5 @@ class MatchDirector {
   bool insideWorld(float x, float y) const;
   void updateProwlers(float dtMs);
   bool spawnProwlers();
+  void prowlerBehemoth(float x, float y, int roundIndex);
 };
