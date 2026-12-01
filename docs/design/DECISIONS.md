@@ -21,6 +21,44 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: Prowlers fill long quiet gaps in a round (H4, #126)
+- **Decision:** When no enemy has been within **600 px** of any living
+  crewmate for **8 s** (only while someone is out of the ship's ring), a
+  small pack (**2-3 / 2-4 / 3-4** by round, no questions) lands **480-580
+  px** from one crewmate out in the field: inside its 620 px aggro range,
+  never within 430 px of anyone, never near the ship. The clock resets
+  whenever an enemy is near and holds while everyone rests at the ship.
+  Constants are `Tuning::PROWLER_*` in `ArenaData.h`; ArenaSim has
+  `--no-prowlers` to compare and reports prowler packs per run.
+- **Pillars:** Strategic Crunch serves: dead time, default crew (Suds,
+  Gravon, Isaac, Zephyr), 20 seeds at each of 1/101/201/301, fell from
+  39.0 / 38.5 / 39.1 / 37.4% to 35.8 / 34.2 / 33.1 / 35.5% (mean 38.5% to
+  34.7%, the ~35% target), about 12.6 prowler packs a match. Wins 77/80
+  to 79/80, crew downs 1.89 to 1.65 a run. Stitches crew (Suds, Gravon,
+  Stitches, Zephyr): 39.5% to 32.6%, wins 80/80 both, downs 2.34 to 2.45.
+  Comradery neutral (the pack picks a random crewmate in the field, so a
+  straggler gets company sooner). Creative Builds neutral. Clarity
+  neutral: prowlers arrive with the usual spawn puffs, about half a
+  screen away.
+- **Why:** #126 asks to fill long gaps with roaming packs, not empty
+  walking. Always-on roaming packs (`--roaming-packs`) took dead time to
+  7.6% but cost wins (71/80) and nearly doubled downs (3.75): that is the
+  horde the 2026-11-15 decision removed. A gap filler only acts on the
+  walks themselves. Quiet thresholds tried: 9 s gave 35.3%, 8 s 32.6-34.7%,
+  6 s 31.4%, 4 s 25.6% with 27 packs a match (back toward a horde). 8 s
+  was picked as the smallest change that reaches the target. Resting at
+  the ship does not count, so the ship cannot become a prowler farm
+  (compare #51). **Departure:** the 2026-11-15 entry says "No roaming
+  spawns in a round"; this is a narrow exception, flagged here for review.
+  Prowler kills drop and score like any other kill. The issue's other
+  parts (raising incoming damage; Bruiser, hex totem, Burner) are not in
+  this change, and its open question (damage everywhere or only on the
+  questions) still needs a human.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h` (`Tuning::PROWLER_*`),
+  `src/MatchDirector.cpp` (`updateProwlers`, `spawnProwlers`),
+  `include/MatchDirector.h`, `tests/test_points_of_interest.cpp`,
+  `tests/arena_sim.cpp`
 ## 2026-11-30: Rejoining a match does not restart its landing music (#52)
 - **Decision:** Leaving a running match for the main menu and pressing
   **Rejoin** continues the same run's music: First Contact (the landing

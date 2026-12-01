@@ -10,7 +10,7 @@
 //
 // Usage:
 //   ArenaSim [--bots Suds,Gravon,Isaac,Zephyr] [--map assets/maps/arena.tmx]
-//            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--roaming-packs]
+//            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--roaming-packs] [--no-prowlers]
 //            [--rounds N]     (stop at the end of N rounds, before the boss)
 //            [--god] [--minutes 20] [--seed N] [--quiet] [--expect victory]
 //            [--matches N]  (play N matches in a row on one server; maps with
@@ -361,6 +361,7 @@ struct RunStats {
   float seconds = 0.0f;
   float combatSec = 0.0f;  // rounds and the boss fight
   float deadSec = 0.0f;    // of that, no enemy near any living hero
+  int prowlerPacks = 0;    // H4 gap fillers the director sent
   // Threat (issue #106), in enemy-seconds: enemies fighting a hero after
   // being hit, how much of that on whoever hit them hardest lately, and of
   // the rest, how much on a Defender (who makes 1.5x threat).
@@ -395,6 +396,7 @@ struct Options {
   bool quiet = false;
   bool partyHealing = true;
   bool roamingPacks = false;
+  bool prowlers = true;
   float enemyDamage = 1.0f;
   int rounds = 0;
   std::map<std::string, int> pilotSkills;
@@ -941,9 +943,14 @@ void printTable(const Options& opts, unsigned firstSeed,
               "ranges\n",
               deadPctMean, deadPctSd,
               n > 0 ? deadPctSd / std::sqrt(static_cast<float>(n)) : 0.0f);
+  int prowlerPacks = 0;
+  for (const RunStats& r : runs) prowlerPacks += r.prowlerPacks;
+  std::printf("Prowler packs (gap fillers): %.1f per run\n",
+              static_cast<float>(prowlerPacks) / n);
   std::printf("Pressure: enemy damage x%.2f, party healing %s",
               opts.enemyDamage, opts.partyHealing ? "on" : "off");
   if (opts.roamingPacks) std::printf(", roaming packs");
+  if (!opts.prowlers) std::printf(", no prowlers");
   if (opts.rounds > 0) std::printf(", first %d rounds", opts.rounds);
   std::printf("\n");
   for (const auto& [name, skill] : opts.pilotSkills) {
@@ -982,6 +989,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
 
   Simulation sim(mapPath, seed);
   sim.game().getMatchDirector()->setRoamingPacks(opts.roamingPacks);
+  sim.game().getMatchDirector()->setProwlers(opts.prowlers);
   sim.game().getEnemySystem()->setDamageMultiplier(opts.enemyDamage);
   sim.game().getAbilitySystem()->setPlayerHealingEnabled(opts.partyHealing);
   sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
@@ -1159,6 +1167,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   float seconds = sim.ticks() / 60.0f;
   out.result = result;
   out.seconds = seconds;
+  out.prowlerPacks = director.prowlerPacksThisMatch();
   for (const Bot& bot : sim.allBots()) {
     const Player& player = sim.game().getPlayers().at(bot.id);
     if (out.heroes.size() < bot.id) out.heroes.resize(bot.id);
@@ -1514,6 +1523,8 @@ int main(int argc, char** argv) {
       opts.pilotSkills[name] = std::stoi(value);
     } else if (arg == "--roaming-packs") {
       opts.roamingPacks = true;
+    } else if (arg == "--no-prowlers") {
+      opts.prowlers = false;
     } else if (arg == "--no-party-healing") {
       opts.partyHealing = false;
     } else if (arg == "--enemy-damage") {
