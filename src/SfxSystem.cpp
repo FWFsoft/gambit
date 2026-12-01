@@ -63,6 +63,7 @@ SfxSystem::SfxSystem(const ClientPrediction* prediction)
         if (showsMatchWorld(e.previousState) && !showsMatchWorld(e.newState)) {
           Mix_FadeOutChannel(-1, 120);
           introElapsed = -1.0f;
+          grouper.clear();
         }
       });
   Logger::info("SfxSystem initialized");

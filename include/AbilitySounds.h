@@ -97,6 +97,12 @@ class CastGrouper {
   // Call every frame; returns casts that waited out CAST_WAIT_MS.
   std::vector<Cue> onTick(float nowMs, uint32_t localPlayerId, float listenerX,
                           float listenerY);
+  // Forget casts and shapes still waiting: this client left the match, and
+  // they must not play late when it comes back (issue #52).
+  void clear() {
+    shapes.clear();
+    casts.clear();
+  }
 
  private:
   struct Timed {
