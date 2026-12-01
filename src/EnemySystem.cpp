@@ -69,6 +69,14 @@ void EnemySystem::setDamageMultiplier(float multiplier) {
   damageMultiplier = multiplier;
 }
 
+void EnemySystem::setQuestionDamageMultiplier(float multiplier) {
+  assert(multiplier > 0.0f);
+  const float ratio = multiplier / questionDamageMultiplier;
+  for (auto& [id, enemy] : enemies)
+    if (Arena::questionFor(enemy.type)) enemy.damage *= ratio;
+  questionDamageMultiplier = multiplier;
+}
+
 uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
                             const SpawnOptions& options) {
   const Arena::EnemyKindDef& def = Arena::enemyDef(kind);
@@ -83,6 +91,7 @@ uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
   enemy.homeY = y;
   enemy.maxHealth = def.maxHealth * options.healthScale;
   enemy.damage = def.damage * options.damageScale * damageMultiplier;
+  if (Arena::questionFor(kind)) enemy.damage *= questionDamageMultiplier;
   enemy.speed = def.speed;
   enemy.radius = def.radius;
   enemy.attackRange = def.attackRange;
@@ -1511,6 +1520,8 @@ void EnemySystem::updateDiver(Enemy& enemy,
                               EffectManager* effectManager, float deltaTime) {
   namespace T = Arena::Tuning;
   const float dt = deltaTime / 1000.0f;
+  // The pounce and maul are fixed amounts; scale them like enemy.damage.
+  const float diverScale = damageMultiplier * questionDamageMultiplier;
 
   uint32_t catcher = 0;
   if (diverCaughtBy(enemy, effectManager, catcher)) {
@@ -1638,7 +1649,7 @@ void EnemySystem::updateDiver(Enemy& enemy,
       enemy.diveMs = 0.0f;
       enemy.divesLanded++;
       if (combat) {
-        enemy.mauled += combat->damagePlayer(*victim, T::DIVER_LAND_DAMAGE,
+        enemy.mauled += combat->damagePlayer(*victim, T::DIVER_LAND_DAMAGE * diverScale,
                                              enemy.id);
         combat->fxBurst(victim->x, victim->y, 50.0f, VfxTheme::Blood);
       }
@@ -1666,7 +1677,7 @@ void EnemySystem::updateDiver(Enemy& enemy,
       enemy.diveMs += deltaTime;
       if (enemy.diveMs >= T::DIVER_SHRED_MS && combat) {
         enemy.diveMs -= T::DIVER_SHRED_MS;
-        enemy.mauled += combat->damagePlayer(*victim, T::DIVER_SHRED_DAMAGE,
+        enemy.mauled += combat->damagePlayer(*victim, T::DIVER_SHRED_DAMAGE * diverScale,
                                              enemy.id);
         if (victim->isDead()) enemy.victimsDowned++;
       }

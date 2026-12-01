@@ -989,6 +989,7 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   if (damage <= 0.0f) return 0.0f;
 
   float total = damage;
+  if (source) crewDamageByKind[static_cast<int>(source->type)] += total;
   if (player.shield > 0.0f) {
     float absorbed = std::min(player.shield, damage);
     player.shield -= absorbed;

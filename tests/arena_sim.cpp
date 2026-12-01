@@ -10,7 +10,7 @@
 //
 // Usage:
 //   ArenaSim [--bots Suds,Gravon,Isaac,Zephyr] [--map assets/maps/arena.tmx]
-//            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--roaming-packs] [--no-prowlers]
+//            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--question-damage x] [--roaming-packs] [--no-prowlers]
 //            [--rounds N]     (stop at the end of N rounds, before the boss)
 //            [--god] [--minutes 20] [--seed N] [--quiet] [--expect victory]
 //            [--matches N]  (play N matches in a row on one server; maps with
@@ -368,6 +368,9 @@ struct RunStats {
   float combatSec = 0.0f;  // rounds and the boss fight
   float deadSec = 0.0f;    // of that, no enemy near any living hero
   int prowlerPacks = 0;    // H4 gap fillers the director sent
+  float shipDamage = 0.0f;  // every kind, after SHIP_DAMAGE_SCALE
+  float crewDamageQuestions = 0.0f;  // dealt to the crew by questions
+  float crewDamageOthers = 0.0f;     // ... and by every other enemy
   // Threat (issue #106), in enemy-seconds: enemies fighting a hero after
   // being hit, how much of that on whoever hit them hardest lately, and of
   // the rest, how much on a Defender (who makes 1.5x threat).
@@ -404,6 +407,7 @@ struct Options {
   bool roamingPacks = false;
   bool prowlers = true;
   float enemyDamage = 1.0f;
+  float questionDamageMult = Arena::Tuning::QUESTION_DAMAGE_MULT;
   int rounds = 0;
   std::map<std::string, int> pilotSkills;
   bool batch = false;  // --seeds: only the table is printed
@@ -532,6 +536,18 @@ void questionTick(Simulation& sim, RunStats& out) {
   for (int i = 0; i < Arena::QUESTION_COUNT; i++) {
     out.questionShipDamage[i] = enemies.shipDamageBy(Arena::QUESTIONS[i].kind) *
                                 Arena::Tuning::SHIP_DAMAGE_SCALE;
+  }
+  out.shipDamage = 0.0f;
+  for (int k = 0; k < static_cast<int>(Arena::EnemyKind::Count); k++)
+    out.shipDamage += enemies.shipDamageBy(static_cast<Arena::EnemyKind>(k)) *
+                      Arena::Tuning::SHIP_DAMAGE_SCALE;
+  out.crewDamageQuestions = out.crewDamageOthers = 0.0f;
+  const AbilitySystem& abilities = *sim.game().getAbilitySystem();
+  for (int k = 0; k < static_cast<int>(Arena::EnemyKind::Count); k++) {
+    const auto kind = static_cast<Arena::EnemyKind>(k);
+    (Arena::questionFor(kind) ? out.crewDamageQuestions
+                              : out.crewDamageOthers) +=
+        abilities.crewDamageBy(kind);
   }
 }
 
@@ -950,11 +966,21 @@ void printTable(const Options& opts, unsigned firstSeed,
               deadPctMean, deadPctSd,
               n > 0 ? deadPctSd / std::sqrt(static_cast<float>(n)) : 0.0f);
   int prowlerPacks = 0;
-  for (const RunStats& r : runs) prowlerPacks += r.prowlerPacks;
+  float shipDamage = 0.0f, crewQ = 0.0f, crewO = 0.0f;
+  for (const RunStats& r : runs) {
+    prowlerPacks += r.prowlerPacks;
+    shipDamage += r.shipDamage;
+    crewQ += r.crewDamageQuestions;
+    crewO += r.crewDamageOthers;
+  }
   std::printf("Prowler packs (gap fillers): %.1f per run\n",
               static_cast<float>(prowlerPacks) / n);
-  std::printf("Pressure: enemy damage x%.2f, party healing %s",
-              opts.enemyDamage, opts.partyHealing ? "on" : "off");
+  std::printf("Ship damage: %.0f per run (all enemies)\n", shipDamage / n);
+  std::printf("Crew damage taken: %.0f per run from questions, %.0f from "
+              "other enemies\n", crewQ / n, crewO / n);
+  std::printf("Pressure: enemy damage x%.2f, questions x%.2f, party healing %s",
+              opts.enemyDamage, opts.questionDamageMult,
+              opts.partyHealing ? "on" : "off");
   if (opts.roamingPacks) std::printf(", roaming packs");
   if (!opts.prowlers) std::printf(", no prowlers");
   if (opts.rounds > 0) std::printf(", first %d rounds", opts.rounds);
@@ -997,6 +1023,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   sim.game().getMatchDirector()->setRoamingPacks(opts.roamingPacks);
   sim.game().getMatchDirector()->setProwlers(opts.prowlers);
   sim.game().getEnemySystem()->setDamageMultiplier(opts.enemyDamage);
+  sim.game().getEnemySystem()->setQuestionDamageMultiplier(opts.questionDamageMult);
   sim.game().getAbilitySystem()->setPlayerHealingEnabled(opts.partyHealing);
   sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
   if (opts.god) sim.setGodMode();
@@ -1779,6 +1806,19 @@ int main(int argc, char** argv) {
       opts.prowlers = false;
     } else if (arg == "--no-party-healing") {
       opts.partyHealing = false;
+    } else if (arg == "--question-damage") {
+      try {
+        const std::string value = next();
+        size_t parsed = 0;
+        opts.questionDamageMult = std::stof(value, &parsed);
+        if (parsed != value.size() || !std::isfinite(opts.questionDamageMult) ||
+            opts.questionDamageMult <= 0.0f)
+          throw std::invalid_argument("multiplier");
+      } catch (const std::exception&) {
+        std::fprintf(stderr,
+                     "Expected a positive --question-damage multiplier\n");
+        return 2;
+      }
     } else if (arg == "--enemy-damage") {
       try {
         const std::string value = next();

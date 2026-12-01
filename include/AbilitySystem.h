@@ -289,6 +289,10 @@ class AbilitySystem {
   // on-hit infusions still fire, so their damage comes from infusions only.
   void touchEnemy(uint32_t attackerId, Enemy& enemy,
                   uint32_t flags = DamageFlag::None);
+  // Damage each enemy kind has dealt to the crew, before shields (ArenaSim).
+  float crewDamageBy(Arena::EnemyKind kind) const {
+    return crewDamageByKind[static_cast<int>(kind)];
+  }
   float damagePlayer(Player& player, float amount, uint32_t sourceEnemyId,
                      uint32_t flags = DamageFlag::None);
   // The hero's archetype right now (Fagan's relic can change it).
@@ -520,6 +524,7 @@ class AbilitySystem {
   }
 
  private:
+  float crewDamageByKind[static_cast<int>(Arena::EnemyKind::Count)] = {};
   std::unordered_map<uint32_t, Tally> tally;
   std::unordered_map<uint32_t, Player>& players;
   EnemySystem* enemies;

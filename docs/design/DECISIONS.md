@@ -364,6 +364,67 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `docs/prototype/grunt_attack.gif` (the clip played out, four directions)
 
 ---
+## 2026-11-30: Question enemies hit 1.5x harder (H4, #126)
+- **Decision:** The five enemy questions (Behemoth, Channeler, Juggernaut,
+  Diver, Warden) deal **1.5x** damage (`Tuning::QUESTION_DAMAGE_MULT`),
+  including the Diver's fixed pounce and maul. Camp trash and prowlers are
+  unchanged, and there is no global damage increase. ArenaSim gets
+  `--question-damage x` (and keeps `--enemy-damage x` for a global
+  comparison), a total ship damage line, and crew damage split into
+  "from questions" and "from other enemies".
+- **Pillars:** Clarity: the extra danger sits on the enemies that
+  telegraph it, so a hurt hero can tell what hurt them. Crunch: answering
+  the question matters more, and walking between camps does not get
+  harsher. Comradery: a Defender holding the Behemoth off the ship now
+  matters more, because its ship hits scale too. Creative Builds: neutral.
+- **Why:** The user chose the question-only direction ("question enemies
+  sounds right") and asked for a comparison in the sim first. Default crew
+  (Suds, Gravon, Isaac, Zephyr), 80 seeds (20 each from seeds 1, 101, 201
+  and 301):
+
+  | config | wins | dead time | crew downs/run | ship dmg/run | crew dmg from questions | from other enemies |
+  |---|---|---|---|---|---|---|
+  | baseline | 79/80 | 32.2% | 2.21 | 114 | 465 | 440 |
+  | questions x1.25 | 79/80 | 32.4% | 2.21 | 100 | 575 | 448 |
+  | **questions x1.5** | 78/80 | 33.1% | 1.89 | 94 | 613 | 456 |
+  | questions x1.75 | 79/80 | 32.8% | 2.10 | 116 | 754 | 438 |
+  | questions x2.0 | 77/80 | 32.5% | 2.26 | 119 | 824 | 417 |
+  | global x1.15 | 80/80 | 33.4% | 2.14 | 124 | 468 | 437 |
+  | global x1.25 | 76/80 | 33.6% | 1.84 | 142 | 490 | 474 |
+
+  Crew of Suds, Gravon, Stitches and Zephyr, same seeds:
+
+  | config | wins | crew downs/run | ship dmg/run | crew dmg from questions | from other enemies |
+  |---|---|---|---|---|---|
+  | baseline | 79/80 | 2.46 | 110 | 472 | 604 |
+  | questions x1.5 | 75/80 | 3.05 | 213 | 690 | 618 |
+  | global x1.15 | 77/80 | 3.19 | 132 | 625 | 875 |
+
+  With the default crew, downs barely move at any setting; batch noise
+  (about 0.3 downs) is bigger than the effect. The Stitches crew, which
+  has no dedicated healer, feels it: x1.5 on questions costs 4 wins and
+  adds 0.6 downs, but global x1.15 costs about as much and spreads the
+  hurt onto camp trash. x1.5 was the largest question-only value tested
+  on both crews (x1.75 and x2.0 on the default crew only) that keeps wins
+  at 90% or above and downs well under double. Raising damage everywhere
+  was rejected: it costs as much and lands on enemies with no telegraph
+  (Clarity).
+  **Finding (not yet broken down):** only about 900 of the ~4,100 HP the
+  default crew loses per match is credited to a living enemy's hit. The
+  rest (likely damage-over-time effects, shots landing after their
+  shooter died, and the heroes' own health costs) is outside both
+  multipliers. That is probably why damage multipliers move pressure so
+  little here;
+  more pressure from damage would have to come from those sources or from
+  the planned Bruiser, hex totem and Burner.
+- **Status:** Accepted (requested by a human) for the question-only
+  direction; **the 1.5x value needs review** in play.
+- **Where:** `include/ArenaData.h` (`QUESTION_DAMAGE_MULT`),
+  `include/EnemySystem.h`, `src/EnemySystem.cpp`
+  (`setQuestionDamageMultiplier`, the Diver's pounce and maul),
+  `include/AbilitySystem.h`, `src/AbilitySystem.cpp` (crew damage by enemy
+  kind, a sim tally), `tests/arena_sim.cpp`, `tests/test_diver.cpp`.
+
 ## 2026-11-30: Prowlers fill long quiet gaps in a round (H4, #126)
 - **Decision:** When no enemy has been within **600 px** of any living
   crewmate for **8 s** (only while someone is out of the ship's ring), a
