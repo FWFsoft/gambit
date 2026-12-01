@@ -405,6 +405,29 @@ void test_StitchesShrugOffDoesNotBleedHimOut() {
   assert(w.hero().health > w.hero().maxHealth * 0.3f);
 }
 
+// Flesh Wound: Wound never downs Stitches. Let Me See That takes an ally's
+// Wound only up to 5 stacks on him and heals 10 per stack moved (min 20).
+void test_StitchesFleshWoundAndLetMeSeeThat() {
+  World w(Arena::CharacterId::Stitches);
+  w.combat.applyToPlayer(w.hero(), EffectType::Wound, 10, 0);
+  w.hero().health = 20.0f;
+  for (float t = 0.0f; t < 8000.0f; t += TICK_MS)
+    w.effects.update(TICK_MS, w.players, w.enemies.getEnemies(), &w.enemies);
+  assert(!w.hero().isDead() && w.hero().health >= 1.0f);
+
+  World q(Arena::CharacterId::Stitches);
+  auto &ally = q.ally(80.0f, 0.0f);
+  q.combat.applyToPlayer(ally, EffectType::Wound, 8, 0);
+  ally.health = 100.0f;
+  q.drive(TICK_MS, Q_KEY, ally.x, ally.y);
+  q.run(100.0f);
+  const auto &mine = q.effects.getPlayerEffects(q.hero().id);
+  const auto &theirs = q.effects.getPlayerEffects(ally.id);
+  assert(mine.getStacks(EffectType::Wound) == 5);
+  assert(theirs.getStacks(EffectType::Wound) == 3);
+  assert(ally.health >= 100.0f + 50.0f - 0.01f);
+}
+
 void test_WingersCanAutoAttackAnAlly() {
   using namespace Arena::CharacterId;
   for (uint32_t id : {Isaac, Eliana, Lilith, Stitches, Fagan, Valthor}) {
@@ -1111,6 +1134,7 @@ int main() {
   test_Orders_BodyPicking();
   test_Orders_AttackEndsWhenTheTargetDies();
   test_StitchesShrugOffDoesNotBleedHimOut();
+  test_StitchesFleshWoundAndLetMeSeeThat();
   std::cout << "Auto-attack tests passed" << std::endl;
   return 0;
 }

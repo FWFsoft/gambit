@@ -906,6 +906,14 @@ constexpr float DEFENDER_TAUNT_MS = 3000.0f;
 // what the damage itself scores (the dealer keeps all of theirs).
 // Stitches' Shrug Off adds Wound only while he has fewer than this.
 constexpr int STITCHES_SHRUG_OFF_WOUND_CAP = 3;
+// Let Me See That moves an ally's Wound onto Stitches only until he has
+// this many stacks (the rest stays on the ally), and heals the ally 10 per
+// stack moved, at least 20.
+// Flesh Wound: Wound never takes Stitches below this much health.
+constexpr float FLESH_WOUND_FLOOR_HP = 1.0f;
+constexpr int LET_ME_SEE_THAT_WOUND_CAP = 5;
+constexpr float LET_ME_SEE_THAT_HEAL_PER_STACK = 10.0f;
+constexpr float LET_ME_SEE_THAT_MIN_HEAL = 20.0f;
 
 constexpr float SETUP_WINDOW_MS = 3000.0f;
 constexpr float SETUP_CREDIT_SHARE = 1.5f;

@@ -115,7 +115,8 @@ class EffectManager {
   void updateEntityEffects(uint32_t entityId, bool isEnemy,
                            ActiveEffects& activeEffects, float& health,
                            float maxHealth, float deltaTime, float entityX,
-                           float entityY, float mendRate = 1.0f);
+                           float entityY, float mendRate = 1.0f,
+                           float woundFloor = 0.0f);
   std::function<void(const DotTick&)> dotCallback;
 
   bool canApplyEffect(const ActiveEffects& activeEffects,

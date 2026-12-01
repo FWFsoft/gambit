@@ -21,6 +21,33 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-11-30: Stitches' Flesh Wound floor; Let Me See That cap and heal
+- **Decision:** (1) **Flesh Wound:** Wound never takes Stitches below
+  **1 health**; enemies can still down him. (2) **Let Me See That** moves
+  an ally's Wound onto him only until he has **5** stacks (the rest stays
+  on the ally) and now heals the ally **10 per stack moved, at least 20**
+  (boosted by Flesh Wound like his other heals). The heal was asked for on
+  2026-11-29 and was in the kit docs, but had not been built.
+- **Pillars:** Clarity and Crunch decided (1): going down to your own
+  fuel is neither readable nor a real trade-off. His Wound now costs him
+  health and margin against enemies, not his life. **Trades against
+  Clarity a little:** he now spends much longer below half health
+  (ArenaSim: 165 s a match, was 56), so his bar often looks critical
+  while he is in no danger from himself. Comradery: Let Me See That's heal
+  makes taking an ally's Wound a gift to them, not just a cleanse.
+- **Why:** after the Shrug Off cap (#161) he still went down 4.2 times a
+  match (ArenaSim, Suds/Gravon/Stitches/Zephyr, 20 seeds; Isaac 1.15 in
+  the default crew). With no self-Wound at all he went down 1.8 times, so
+  the bleed caused most of his downs, from all his sources together.
+  Capping Let Me See That alone (at 3, 4 or 5) was within noise (3.2 to
+  4.4). With the floor: **0.15 downs**, crew downs 6.15 to 2.70, 20/20
+  wins. Rejected: removing the self-Wound (it is his identity), and a
+  higher floor (25%) which would make Wound nearly free.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/EffectManager.cpp`, `include/EffectManager.h`,
+  `src/CharacterKits.cpp`, `include/ArenaData.h`,
+  `tests/test_auto_attack.cpp`
+
 ## 2026-11-30: Crew personal space; Stitches' Shrug Off Wound cap (playtest)
 - **Decision:** (1) Living heroes closer than **64 px** centre to centre
   are eased apart on the server at up to **150 px/s**, never into a wall;
