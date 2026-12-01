@@ -279,6 +279,25 @@ void testRunEndAndRestart() {
   }
 }
 
+// Issue #52: leaving a running match for the main menu and rejoining it is
+// the same run. First Contact does not start again; a new run still gets it.
+void testLeaveAndRejoin() {
+  MusicDirector d = director();
+  MusicDirector::Inputs in = round1(4, 4, 0.0f);
+  assert(d.update(in, 0.016f) == "first_contact");
+  d.leaveMatch();  // Leave to Main Menu, still in round 1
+  std::string back = run(d, in, 2.0f);
+  assert(back != "first_contact");
+  assert(back == "landing.confident");
+  // Abandon, then a new match: character select, then its intro.
+  MusicDirector::Inputs pick;
+  pick.characterSelect = true;
+  assert(d.update(pick, 0.016f) == "lobby");
+  MusicDirector::Inputs intro = round1();
+  intro.phase = MatchPhase::Intro;
+  assert(d.update(intro, 0.016f) == "first_contact");
+}
+
 }  // namespace
 
 int main() {
@@ -292,6 +311,7 @@ int main() {
   testSolo();
   testBoss();
   testRunEndAndRestart();
+  testLeaveAndRejoin();
   std::cout << "MusicDirector: all rules hold\n";
   return 0;
 }
