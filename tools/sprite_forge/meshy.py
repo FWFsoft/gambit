@@ -9,6 +9,7 @@ sprite forge fits, animates and bakes. Plain Python, no packages needed.
     python tools/sprite_forge/meshy.py generate Wade front.png side.png back.png
     python tools/sprite_forge/meshy.py remesh Wade --task <task id>
     python tools/sprite_forge/meshy.py fetch Wade <task id>
+    python tools/sprite_forge/meshy.py image EliteWindup Elite.preview.png --prompt "..."
 
 CREDITS ARE MONEY. `generate` and `remesh` spend them, and nothing is
 refunded unless the task fails. So both commands only print what they would
@@ -59,6 +60,10 @@ DEFAULT_POLYCOUNT = 40_000
 MESH_CREDITS = {"latest": 20, "meshy-7.1": 20, "meshy-6": 20, "meshy-6-lite": 5}
 TEXTURE_CREDITS = {"2k": 10, "4k": 10, "8k": 15}
 REMESH_CREDITS = 5
+# Image to image (key-pose pictures to feed `generate`), per request, from the
+# same pricing page. GPT Image models are all one price.
+IMAGE_CREDITS = {"nano-banana": 3, "nano-banana-2": 6, "nano-banana-2-lite": 3,
+                 "nano-banana-2-1": 4, "nano-banana-pro": 9, "gpt-image-2": 12}
 
 POLL_SECONDS = 5
 TIMEOUT_SECONDS = 30 * 60
@@ -328,6 +333,41 @@ def cmd_generate(args):
     sys.exit(0 if ok else 2)
 
 
+def cmd_image(args):
+    """Edit reference pictures with a prompt: a new pose of the same
+    character, to feed to `generate`. Saves art/models/refs/<Name>.png."""
+    out = os.path.join(MODELS, "refs", f"{args.name}.png")
+    if os.path.exists(out) and not args.force:
+        die(f"{out} exists. Use --force to replace it, or pick another name.")
+    assert 1 <= len(args.images) <= 5, "Meshy takes one to five reference images"
+    body = {
+        "ai_model": args.model,
+        "prompt": args.prompt,
+        "reference_image_urls": [image_input(p) for p in args.images],
+        "aspect_ratio": args.aspect,
+        "remove_background": args.remove_background,
+    }
+    cost = IMAGE_CREDITS[args.model]
+    task, spent = spend(
+        "image-to-image", body, cost, args.approve_credits,
+        f"image {args.name} ({args.model}, {args.aspect}) from "
+        f"{', '.join(args.images)}\n  prompt: {args.prompt}")
+    urls = task.get("image_urls") or []
+    if not urls:
+        die(f"task {task['id']} finished with no image")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    download(urls[0], out)
+    with open(out[:-4] + ".meshy.json", "w") as f:
+        json.dump({"kind": "image-to-image", "task": task["id"],
+                   "settings": {k: v for k, v in body.items()
+                                if k != "reference_image_urls"},
+                   "credits": spent,
+                   "inputs": [os.path.basename(p) for p in args.images]},
+                  f, indent=1)
+        f.write("\n")
+    print(f"  saved {out}. Look at it before spending on a model.")
+
+
 def cmd_remesh(args):
     refuse_overwrite(args.name, args.force)
     body = {
@@ -358,7 +398,7 @@ def cmd_fetch(args):
 def main():
     parser = argparse.ArgumentParser(
         description="Concept art to art/models/<Name>.glb with Meshy.",
-        epilog="generate and remesh spend credits and only run with "
+        epilog="generate, image and remesh spend credits and only run with "
                "--approve-credits <the printed cost>.")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -389,6 +429,23 @@ def main():
                    help="rest pose Meshy forces (default a-pose; 'none' for creatures)")
     spending(g)
     g.set_defaults(run=cmd_generate)
+
+    i = sub.add_parser("image", help="edit reference images with a prompt "
+                                     "(spends credits)")
+    i.add_argument("name", help="output name: art/models/refs/<name>.png")
+    i.add_argument("images", nargs="+", help="one to five reference images")
+    i.add_argument("--prompt", required=True, help="the edit to make")
+    i.add_argument("--model", default="nano-banana", choices=sorted(IMAGE_CREDITS),
+                   help="image model (default nano-banana, the cheapest)")
+    i.add_argument("--aspect", default="1:1",
+                   choices=("1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"))
+    i.add_argument("--remove-background", action="store_true",
+                   help="transparent PNG (what image-to-3d likes)")
+    i.add_argument("--approve-credits", type=int, metavar="N",
+                   help="the cost the user agreed to; without it nothing runs")
+    i.add_argument("--force", action="store_true",
+                   help="replace an existing image of that name")
+    i.set_defaults(run=cmd_image)
 
     r = sub.add_parser("remesh", help="cut a task's model down to size (spends credits)")
     r.add_argument("name")

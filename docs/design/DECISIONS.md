@@ -21,6 +21,47 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-02: Venoxarid Elite gets a hand-keyed overhand right, like the Grunt
+- **Decision:** The Elite's `attack` is now data
+  (`art/models/VenoxaridElite.anim.json`), keyed the same way as the Grunt's:
+  wind-up on frame 4, strike on 5, follow-through on 6, guard on 0 and 8,
+  frames 1-3 and 7 eased by the bake. A human posed the three keys in the
+  pose editor against three Meshy reference models
+  (`art/models/refs/ElitePunch1..3.glb`) made from one gpt-image-2 key-pose
+  sheet. Timing is unchanged (9 frames at 16 fps), so the server telegraph and
+  the client's 45% hold are untouched. Idle, run, hit and death are the old
+  code-posed motion solved into controls. The Elite has finger joints now
+  and closes its fists at the strike (grips copied from the Grunt).
+  - **Shared code:** the thugs' data-driven logic moved to
+    `tools/sprite_forge/actors/_venox_data.py`; the Grunt's baked keys hash
+    the same before and after (`e09a9071d059`).
+  - **Tooling:** `meshy.py image` (Meshy image-to-image) made the key-pose
+    sheet. The three nano-banana sheets were rejected (duplicate panels, a
+    jab, a drifting design); gpt-image-2 gave a consistent one.
+- **Pillars:** Clarity serves: the Elite now has a readable telegraph (coil
+  back, then a driven forward punch) that matches the Grunt's, so the same
+  warning means the same thing across the Venoxarid line. Strategic Crunch:
+  neutral, timing unchanged. Comradery and Creative Builds: neutral.
+- **Why:** Next enemy closest to the Grunt without a hand-keyed attack. Kept
+  the Grunt's timing and grips so the two read alike. Meshy cost: 114 credits
+  (image sheets plus three 30-credit models).
+  Checks: silhouette lineup (`silhouette.py --legacy`) still flags the Elite
+  as a look-alike of the Grunt, the Juggernauts and others, as before; the
+  idle shape is unchanged, so this is pre-existing and not made worse by
+  this change (not re-scored per frame). Looked at the attack frames in four
+  directions (`docs/prototype/elite_attack.gif`). **Not verified:** the
+  fist axis is copied from the Grunt and the closed hands were not checked
+  in close-up; the game does not build here, so it has not been seen in the
+  game.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_elite.py`,
+  `tools/sprite_forge/actors/_venox_data.py`,
+  `art/models/VenoxaridElite.anim.json`, `art/models/refs/ElitePunch1..3.glb`,
+  `assets/sprites/actors/VenoxaridElite.png`,
+  `docs/prototype/elite_attack.gif`, `docs/prototype/elite_attack_slow.gif`
+
+---
+
 ## 2026-11-30: Venoxarid Grunt's overhand right keyed by hand, with closed fists
 - **Decision:** The Grunt's `attack` is now keyed as data
   (`art/models/VenoxaridGrunt.anim.json`), like Kade's and El Presidente's.
