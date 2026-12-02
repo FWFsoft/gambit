@@ -56,6 +56,8 @@ While modelling or animating:
 ```bash
 /opt/forge/bin/python tools/sprite_forge/preview.py wade jab /tmp/jab.png
 python3 tools/sprite_forge/showcase.py /tmp/all.gif Wade:1 Toxlith:7
+# One clip from the baked sheet as GIFs (game timing + slow), no Blender:
+python3 tools/sprite_forge/gif.py VenoxaridElite attack /tmp/elite --dirs 0,1,2,3
 ```
 
 ## Adding an actor
