@@ -164,10 +164,25 @@ enum class AbilitySlot : uint8_t {
   Secondary = 1,  // RMB (hold)
   Special = 2,    // Q
   Mobility = 3,   // LSHIFT
-  Core = 4        // E (granted by the first infusion)
+  Core = 4,       // E (granted by the first infusion)
+  // Twelve-slot kits (docs/design/VOLGORE_KIT.md): Q W E R D F, and each
+  // with Shift. On a twelve-slot kit, slots 1-3 are Q W E; the core and
+  // Flash have no key for now.
+  ShiftQ = 5,
+  ShiftW = 6,
+  ShiftE = 7,
+  Ultimate = 8,  // R
+  Flash = 9,     // D on a classic kit: everyone's suit blink
+  KitD = 10,
+  KitF = 11,
+  ShiftR = 12,
+  ShiftD = 13,
+  ShiftF = 14
 };
-constexpr int SLOT_COUNT = 5;
+constexpr int SLOT_COUNT = 15;
 constexpr int KIT_SLOT_COUNT = 4;
+// The global cooldown a twelve-slot kit's rotation spells share.
+constexpr float GLOBAL_COOLDOWN_MS = 600.0f;
 
 enum class AbilityMode : uint8_t {
   Tap = 0,     // fires on press; primary repeats while held
@@ -184,6 +199,10 @@ struct AbilityInfo {
   // Shown on the HUD button when the name is too long for it (two lines of
   // about nine characters). nullptr: the name is short enough.
   const char* shortName = nullptr;
+  // Triggers and waits on the global cooldown (twelve-slot kits).
+  bool onGcd = false;
+  // HUD icon (assets/ui/abilities/...png), or nullptr for a text tile.
+  const char* icon = nullptr;
 };
 
 enum class Archetype : uint8_t { Defender, Striker, Winger, Playmaker };
@@ -203,10 +222,26 @@ struct KitInfo {
   const char* passiveName;
   const char* passiveDescription;
   AbilityInfo abilities[KIT_SLOT_COUNT];
+  // Twelve-slot layout (VOLGORE_KIT.md): abilities[] are auto-attack, Q, W,
+  // E; extra[slot - 4] holds slots 4-14 (an entry with no name is empty).
+  bool twelveSlot = false;
+  AbilityInfo extra[11] = {};
+  const char* passiveIcon = nullptr;
 };
 
 // nullptr when the character has no playable kit yet.
 const KitInfo* kitInfo(uint32_t characterId);
+
+// The ability in a slot (any kit layout), or nullptr if the slot is empty.
+// The core slot is left to coreAbility().
+const AbilityInfo* slotAbility(const KitInfo& kit, int slot);
+// Flash (D): a short blink everyone has.
+const AbilityInfo& flashAbility();
+constexpr float FLASH_DISTANCE = 300.0f;
+// The slots a raw InputButtons mask asks for, for this kit's layout. Bit n
+// is slot n. On a twelve-slot kit Shift moves Q W E R D F to their second
+// row.
+uint16_t slotsFromButtons(const KitInfo& kit, uint8_t buttons);
 
 // Fagan's current relic is replicated in the player's resource field.
 enum class FaganRelic : uint8_t { None, TimeCrystal, Horn, LivingMetal };
@@ -252,6 +287,8 @@ std::vector<uint32_t> charactersForRole(Archetype role);
 // Presidente grabs at arm's length empty-handed and throws from range while
 // holding a foe (resource 255).
 float attackRange(uint32_t characterId, uint8_t resource = 0);
+// Volgore's Reach for his abilities (not his auto): grows with his pain.
+float volgoreReach(uint8_t resource);
 inline bool hasAutoAttack(uint32_t characterId) {
   return attackRange(characterId) > 0.0f;
 }
@@ -888,7 +925,9 @@ constexpr float PRISONER_INFUSION_CHANCE = 0.35f;
 // raiders keep to the ship until a hero has RAIDER_PEEL threat on them.
 constexpr float THREAT_HALF_LIFE_MS = 6000.0f;
 constexpr float THREAT_HEAL_RATE = 0.5f;
-constexpr float THREAT_DEFENDER = 1.5f;
+// Mythic+ spike: 1.5 -> 4. A Defender holds a pack against a Striker's
+// burst without taunting on every cooldown (MPLUS_SPIKE.md).
+constexpr float THREAT_DEFENDER = 4.0f;
 constexpr float THREAT_SWITCH = 1.1f;
 constexpr float THREAT_PROXIMITY = 15.0f;
 constexpr float THREAT_REACH = 1200.0f;
@@ -1115,6 +1154,75 @@ constexpr float KADE_MIRROR_RANGE = 240.0f;
 constexpr float KADE_SHOT_RANGE = 400.0f;
 // El Presidente: how far Látigo's whip runs at most (attack-move's ring).
 constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
+
+// --- Mythic+ pack spike (docs/design/MPLUS_SPIKE.md) ----------------------
+// Role rules every hero of an archetype gets.
+// Defender plate: enemy melee hits on a Defender are cut to this.
+constexpr float DEFENDER_PLATE = 0.5f;
+// Volgore (MPLUS_SPIKE.md). Pain p: missing health (0..1); in the red,
+// 1 + how full the red bar is (up to 2).
+constexpr float VOLGORE_REACH_MIN = 110.0f;  // at full health
+constexpr float VOLGORE_REACH_MAX = 250.0f;  // near death and in the red
+constexpr float VOLGORE_AUTO_RANGE = 110.0f;  // the auto: fixed, not Reach
+constexpr int VOLGORE_AUTO_FURY = 5;          // Fury per auto that lands
+constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;    // +120% at p = 1
+constexpr float VOLGORE_SPEED_PER_PAIN = 0.5f;     // +50% attack speed at p = 1
+constexpr float VOLGORE_INTO_RED_MULT = 4.0f;      // R: the passive x4
+constexpr float VOLGORE_INTO_RED_MS = 6000.0f;
+constexpr float VOLGORE_INTO_RED_LIFESTEAL = 0.25f;
+constexpr float VOLGORE_RED_MS = 6000.0f;          // time to fill the red bar
+constexpr float VOLGORE_RED_DEPTH = 0.5f;          // of max health
+constexpr int VOLGORE_FURY_MAX = 100;
+// Kit state replicated in kitMode: Fury in the low 7 bits, Into the Red
+// active in the top bit.
+constexpr uint8_t VOLGORE_INTO_RED_BIT = 0x80;
+// Striker opening: a Striker's hits on a stunned, airborne or grappled enemy
+// deal this much more. The Playmaker makes the opening; the Striker cashes it.
+constexpr float STRIKER_OPENING = 1.5f;
+// The Playmaker's Interrupt (Zephyr's Stolen Breath): what it leaves behind.
+constexpr float INTERRUPT_SILENCE_MS = 3000.0f;
+
+// The pack. Brutes: the Venoxarid enforcer, built to be tanked.
+constexpr int PACK_BRUTES = 3;
+constexpr float BRUTE_HEALTH = 1400.0f;
+constexpr float BRUTE_DAMAGE = 22.0f;
+// Every Nth swing is a Crushing Blow: a long red wind-up, then a hit this
+// many times harder. The Defender's cue to use a cooldown.
+constexpr int BRUTE_HEAVY_EVERY = 4;
+constexpr float BRUTE_HEAVY_WINDUP_MS = 1400.0f;
+constexpr float BRUTE_HEAVY_MULT = 2.5f;
+// Its bleed stops adding stacks at this many on the target (KIT_PROPOSALS
+// rule 3), so the tank's Wound has a ceiling the healer can see.
+constexpr int BRUTE_WOUND_CAP = 3;
+// Training dummies (--training): they never die. Back to full health once
+// nobody has hit them for this long, or if they drop below the floor.
+constexpr float DUMMY_HEALTH = 100000.0f;
+constexpr float DUMMY_RESET_MS = 5000.0f;
+constexpr float DUMMY_FLOOR = 0.1f;
+// How far the clump of dummies sits from the lone one, and how many.
+constexpr int DUMMY_CLUMP = 5;
+// Hexers: casters on the Channeler's body. A weak bolt, and Venom Volley, a
+// hard cast (shielded bar) that only an Interrupt stops.
+constexpr int PACK_HEXERS = 2;
+constexpr float HEXER_HEALTH = 650.0f;
+constexpr float HEXER_BOLT_DAMAGE = 14.0f;
+constexpr float HEXER_ENGAGE_RANGE = 700.0f;
+constexpr float HEXER_FIRST_CAST_MS = 2500.0f;  // the second Hexer adds the gap
+constexpr float HEXER_CAST_GAP_MS = 4500.0f;    // between the two Hexers
+constexpr float HEXER_CAST_MS = 2500.0f;
+constexpr float HEXER_COOLDOWN_MS = 11000.0f;   // after a volley goes off
+constexpr float HEXER_RETRY_MS = 9000.0f;       // after it is interrupted
+constexpr float HEXER_VOLLEY_RANGE = 650.0f;
+constexpr float HEXER_VOLLEY_DAMAGE = 22.0f;
+constexpr int HEXER_VOLLEY_POISON = 3;
+// Miasma, the pack's rot: every pulse each hero gains a Poison stack for
+// each living pack member near them, while below the cap.
+constexpr float MIASMA_PULSE_MS = 3000.0f;
+constexpr float MIASMA_RADIUS = 200.0f;
+constexpr int MIASMA_CAP = 2;
 }  // namespace Tuning
+
+// What an enemy is in a Mythic+ pack (0 = not in one).
+enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
 
 }  // namespace Arena

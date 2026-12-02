@@ -259,6 +259,11 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
   if (e.key == SDLK_q) buttons |= InputButtons::Special;
   if (e.key == SDLK_LSHIFT) buttons |= InputButtons::Mobility;
   if (e.key == SDLK_e) buttons |= InputButtons::Core;
+  // MPLUS_SPIKE.md: R is the ultimate, F a nine-slot kit's core (F also
+  // still interacts), D Flash (classic only: D walks in modern).
+  if (e.key == SDLK_r) buttons |= InputButtons::Ultimate;
+  if (e.key == SDLK_f) buttons |= InputButtons::CoreF;
+  if (e.key == SDLK_d && !modern) buttons |= InputButtons::Flash;
   // Space: with the camera locked it doubles as the basic attack (for
   // trackpads); with the camera unlocked it brings the camera back to your
   // hero for as long as it is held (Controls/HUD doc).
@@ -319,6 +324,9 @@ void InputSystem::onKeyUp(const KeyUpEvent& e) {
   if (e.key == SDLK_q) buttons &= ~InputButtons::Special;
   if (e.key == SDLK_LSHIFT) buttons &= ~InputButtons::Mobility;
   if (e.key == SDLK_e) buttons &= ~InputButtons::Core;
+  if (e.key == SDLK_r) buttons &= ~InputButtons::Ultimate;
+  if (e.key == SDLK_f) buttons &= ~InputButtons::CoreF;
+  if (e.key == SDLK_d) buttons &= ~InputButtons::Flash;
   if (e.key == SDLK_SPACE) {
     buttons &= ~InputButtons::Primary;
     if (camera) camera->recentreHeld = false;

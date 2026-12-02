@@ -87,6 +87,23 @@ class EnemySystem {
   // Puts the taunter at the top of the enemy's table for durationMs.
   void taunt(uint32_t enemyId, uint32_t playerId, float durationMs);
 
+  // Mythic+ pack spike (docs/design/MPLUS_SPIKE.md).
+  // An Interrupt: stops any cast, hard or soft. False if it was not casting.
+  bool interrupt(Enemy& enemy, uint32_t byPlayerId);
+  // Three Brutes, two Hexers and a Channeler around (x, y). Returns ids.
+  std::vector<uint32_t> spawnMythicPack(float x, float y);
+  // Training mode: a lone target dummy, a clump of five for area damage,
+  // and a tank dummy that swings (with Crushing Blows) at whoever is near.
+  std::vector<uint32_t> spawnTrainingDummies(float x, float y);
+  // Pack tallies, for ArenaSim and the trial readout.
+  struct PackStats {
+    int volleysStarted = 0, volleysInterrupted = 0, volleysLanded = 0;
+    int heavyStarted = 0, heavyBlows = 0;
+    float heavyBlowDamage[4] = {0, 0, 0, 0};  // by Archetype of the victim
+    std::unordered_map<uint32_t, int> interruptsBy;
+  };
+  PackStats& packStats() { return packTally; }
+
   // Shove an enemy (knockback / pull). Distance in pixels over durationMs.
   void pushEnemy(Enemy& enemy, float dirX, float dirY, float distance,
                  float durationMs);
@@ -206,6 +223,25 @@ class EnemySystem {
   std::vector<Enemy*> channelerPack(const Enemy& channeler);
   void interruptChannel(Enemy& enemy);
   void finishRally(Enemy& enemy, EffectManager* effectManager);
+  // A Hexer: kites like a caster, and casts Venom Volley when it may.
+  void updateTrainingDummy(Enemy& enemy,
+                           const std::unordered_map<uint32_t, Player>& players,
+                           bool canMove, float deltaTime);
+  bool updateHexer(Enemy& enemy,
+                   const std::unordered_map<uint32_t, Player>& players,
+                   float deltaTime);
+  void finishVolley(Enemy& enemy, std::unordered_map<uint32_t, Player>& players);
+  // Miasma: the pack's rot on heroes standing in it.
+  void updateMiasma(std::unordered_map<uint32_t, Player>& players,
+                    EffectManager* effectManager, float deltaTime);
+  float miasmaMs = 0.0f;
+  // Body blocking (a human's playtest, 2026-12-01): an enemy never stands
+  // inside a hero; it is pushed out to touching. Heroes are not moved.
+  void blockOnHeroes(Enemy& enemy,
+                     const std::unordered_map<uint32_t, Player>& players,
+                     EffectManager* effectManager);
+  float nextHexerGapMs = 0.0f;
+  PackStats packTally;
   // The Diver (issue #107): stalk, mark, leap, maul; caught by control.
   void updateDiver(Enemy& enemy, std::unordered_map<uint32_t, Player>& players,
                    EffectManager* effectManager, float deltaTime);

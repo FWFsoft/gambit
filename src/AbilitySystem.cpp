@@ -415,6 +415,7 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
     cooldown = std::max(0.0f, cooldown - actionDtMs * rate);
   }
   player.actionLockMs = std::max(0.0f, player.actionLockMs - actionDtMs);
+  player.gcdMs = std::max(0.0f, player.gcdMs - actionDtMs);
   // The swing's release runs on the same clock as the timers it scheduled.
   player.swingReleaseMs = std::max(0.0f, player.swingReleaseMs - dtMs);
   if (player.swingReleaseMs <= 0.0f) {
@@ -496,25 +497,42 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
   bool silenced =
       !effectManager->calculateModifiers(player.id, false).canUseAbilities;
   // A latched press counts as held for this tick even if it was already
-  // released (tap shorter than a tick).
-  uint8_t pressed = (player.buttons & ~player.prevButtons) | player.pressedLatch;
-  uint8_t held = player.buttons | player.pressedLatch;
+  // released (tap shorter than a tick). Keys become slots by the kit's
+  // layout (MPLUS_SPIKE.md: Shift+Q is a reaction on a nine-slot kit).
+  // A latched tap keeps the Shift that was held with it.
+  const uint8_t shift =
+      info->twelveSlot ? (player.buttons | player.prevButtons) &
+                           InputButtons::Mobility
+                     : 0;
+  const uint16_t latched =
+      player.pressedLatch
+          ? Arena::slotsFromButtons(*info, player.pressedLatch | shift)
+          : 0;
+  uint16_t nowSlots = Arena::slotsFromButtons(*info, player.buttons);
+  uint16_t pressed =
+      (nowSlots & ~Arena::slotsFromButtons(*info, player.prevButtons)) |
+      latched;
+  uint16_t held = nowSlots | latched;
   player.pressedLatch = 0;
 
   for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
-    uint8_t bit = static_cast<uint8_t>(1u << slot);
+    uint16_t bit = static_cast<uint16_t>(1u << slot);
     bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
     if (isCore && player.coreGenus == Arena::Genus::None) continue;
+    const Arena::AbilityInfo* slotInfo =
+        isCore ? &Arena::coreAbility(player.coreGenus)
+               : Arena::slotAbility(*info, slot);
+    if (!slotInfo) continue;
     // Silence allows the basic attack only.
     if (silenced && slot != 0) {
       if (player.chargeSlot == slot) player.chargeSlot = -1;
       continue;
     }
 
-    const Arena::AbilityInfo& ability =
-        isCore ? Arena::coreAbility(player.coreGenus) : info->abilities[slot];
-    bool ready =
-        player.cooldownMs[slot] <= 0.0f && player.actionLockMs <= 0.0f;
+    const Arena::AbilityInfo& ability = *slotInfo;
+    bool ready = player.cooldownMs[slot] <= 0.0f &&
+                 player.actionLockMs <= 0.0f &&
+                 (!ability.onGcd || player.gcdMs <= 0.0f);
 
     switch (ability.mode) {
       case Arena::AbilityMode::Tap: {
@@ -621,12 +639,19 @@ void AbilitySystem::fire(Player& player, int slot, float charge) {
   const Arena::KitInfo* info = Arena::kitInfo(player.characterId);
   if (!kit || !info) return;
   bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
-  const Arena::AbilityInfo& ability =
-      isCore ? Arena::coreAbility(player.coreGenus) : info->abilities[slot];
+  const Arena::AbilityInfo* slotInfo =
+      isCore ? &Arena::coreAbility(player.coreGenus)
+             : Arena::slotAbility(*info, slot);
+  if (!slotInfo) return;
+  const Arena::AbilityInfo& ability = *slotInfo;
 
   bool wasReady = player.cooldownMs[slot] <= 0.0f;
   if (wasReady) player.cooldownMs[slot] = ability.cooldownMs;
-  player.actionLockMs = slot == 0 ? 80.0f : 160.0f;
+  if (ability.onGcd) player.gcdMs = Arena::GLOBAL_COOLDOWN_MS;
+  // Reactions are off the GCD and do not lock the hero out of the next one.
+  const bool reaction = !ability.onGcd && info->twelveSlot && slot != 0 &&
+                        !isCore;
+  player.actionLockMs = slot == 0 ? 80.0f : (reaction ? 0.0f : 160.0f);
 
   GameEventPacket cast;
   cast.kind = GameEventKind::AbilityCast;
@@ -640,6 +665,17 @@ void AbilitySystem::fire(Player& player, int slot, float charge) {
 
   AbilityContext ctx = makeContext(player, charge);
   player.castVariant = 0;
+  if (slot == static_cast<int>(Arena::AbilitySlot::Flash)) {
+    // Flash (D): everyone's suit blink, toward the cursor.
+    float d = length(player.aimX - player.x, player.aimY - player.y);
+    float reach = std::min(d, Arena::FLASH_DISTANCE);
+    float fromX = player.x, fromY = player.y;
+    blinkPlayer(player, player.x + ctx.dirX * reach,
+                player.y + ctx.dirY * reach);
+    fxDashTrail(fromX, fromY, player.x, player.y, VfxTheme::Holy);
+    emit(cast);
+    return;
+  }
   ActingAs as(acting, Actor{player.id, ++player.playCast});
   if (isCore) {
     Infusions::castCore(ctx);
@@ -721,6 +757,16 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     damage *= Infusions::damageMultiplier(*this, *attacker, enemy, flags);
     if (Kit* kit = kitFor(*attacker)) {
       damage *= kit->damageDealtMultiplier(*this, *attacker);
+    }
+    // Striker opening (MPLUS_SPIKE.md): a helpless enemy takes more from a
+    // Striker. The Playmaker makes the opening; the Striker cashes it.
+    if (isArchetype(*attacker, Arena::Archetype::Striker)) {
+      const ActiveEffects& foe = effectManager->getEnemyEffects(enemy.id);
+      if (enemy.airborne() || foe.hasEffect(EffectType::Stunned) ||
+          foe.hasEffect(EffectType::Grappled)) {
+        damage *= Arena::Tuning::STRIKER_OPENING;
+        openingDamage += damage * (1.0f - 1.0f / Arena::Tuning::STRIKER_OPENING);
+      }
     }
 
     if (!(flags & DamageFlag::Dot)) {
@@ -805,18 +851,17 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   number.param = crit ? 1 : 0;
   if (flags & DamageFlag::Dot) number.param |= 4;
   if (glanced) number.param |= 8;
+  number.extraId = attackerId;  // who dealt it: numbers are personal
   emit(number);
 
   if (attacker && (flags & DamageFlag::Melee) &&
-      !(flags & (DamageFlag::Proc | DamageFlag::Dot))) {
+      !(flags & (DamageFlag::Proc | DamageFlag::Dot | DamageFlag::NoHitStop))) {
     // Every melee hit lands with weight, the killing blow included.
     if (Enemy* still = findEnemy(enemyId)) {
       hitStop(*attacker, *still, power);
     } else {
-      attacker->hitStopMs = std::max(
-          attacker->hitStopMs,
-          hitStopMsFor(power, effectManager->getPlayerEffects(attackerId)
-                                  .getStacks(EffectType::Haste)));
+      attacker->hitStopMs =
+          std::max(attacker->hitStopMs, attackerHitStopMs(*attacker, power));
     }
   }
 
@@ -859,10 +904,18 @@ float AbilitySystem::hitStopMsFor(float power, int hasteStacks) {
   return ms / (1.0f + HITSTOP_HASTE_CUT * static_cast<float>(hasteStacks));
 }
 
-float AbilitySystem::hitStop(Player& attacker, Enemy& target, float power) {
+float AbilitySystem::attackerHitStopMs(Player& attacker, float power) {
   int haste = effectManager->getPlayerEffects(attacker.id)
                   .getStacks(EffectType::Haste);
   float ms = hitStopMsFor(power, haste);
+  Kit* kit = kitFor(attacker);
+  float speed = kit ? kit->hitStopSpeed(attacker) : 1.0f;
+  assert(speed > 0.0f);
+  return ms / speed;
+}
+
+float AbilitySystem::hitStop(Player& attacker, Enemy& target, float power) {
+  float ms = attackerHitStopMs(attacker, power);
   // Several targets struck in the same instant hold once, not once each.
   attacker.hitStopMs = std::max(attacker.hitStopMs, ms);
   float targetMs = ms;
@@ -885,6 +938,12 @@ float AbilitySystem::hitStop(Player& attacker, Enemy& target, float power) {
   return ms;
 }
 
+bool AbilitySystem::isArchetype(const Player& player,
+                                Arena::Archetype role) const {
+  const Arena::KitInfo* info = Arena::kitInfo(player.characterId);
+  return info && Arena::combatArchetype(*info, player.resource) == role;
+}
+
 float AbilitySystem::damagePlayer(Player& player, float amount,
                                   uint32_t sourceEnemyId, uint32_t flags) {
   if (player.trainingDummy) return 0.0f;
@@ -894,6 +953,11 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   Kit* kit = kitFor(player);
   if (kit && !(flags & DamageFlag::Dot)) {
     damage = kit->onTakeDamage(*this, player, damage, sourceEnemyId);
+  }
+  // Defender plate (MPLUS_SPIKE.md): only a Defender can stand in a pack.
+  if ((flags & DamageFlag::Melee) &&
+      isArchetype(player, Arena::Archetype::Defender)) {
+    damage *= Arena::Tuning::DEFENDER_PLATE;
   }
   if (damage <= 0.0f || player.intangibleMs > 0.0f) return 0.0f;
 
@@ -1083,7 +1147,7 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
   bool has = effectManager->getEnemyEffects(enemy.id).hasEffect(type);
 
   if (has && !had && isControlEffect(type) && type != EffectType::Slow) {
-    fxEffectText(enemy.x, enemy.y - enemy.radius * 2.0f, type);
+    fxEffectText(enemy.x, enemy.y - enemy.radius * 2.0f, type, sourceId, 0);
   }
   if (has && isHardCrowdControl(type)) {
     if (Player* source = findPlayer(sourceId)) {
@@ -1117,7 +1181,7 @@ void AbilitySystem::applyToPlayer(Player& player, EffectType type, int stacks,
   if (has && !had &&
       (isControlEffect(type) || type == EffectType::Berserk ||
        type == EffectType::Stealth)) {
-    fxEffectText(player.x, player.y - 60.0f, type);
+    fxEffectText(player.x, player.y - 60.0f, type, sourceId, player.id);
   }
 }
 
@@ -1946,11 +2010,11 @@ void AbilitySystem::emit(const GameEventPacket& packet) {
 
 void AbilitySystem::fxSlash(float x, float y, float dirX, float dirY,
                             float radius, float arcDeg, VfxTheme theme,
-                            uint32_t ownerId, bool reverse) {
+                            uint32_t ownerId, bool reverse, bool chain) {
   GameEventPacket p;
   p.kind = GameEventKind::Slash;
   p.sourceId = ownerId;
-  p.param = reverse ? 1 : 0;
+  p.param = (reverse ? 1 : 0) | (chain ? 2 : 0);
   p.x = x;
   p.y = y;
   p.x2 = dirX;
@@ -1992,6 +2056,24 @@ void AbilitySystem::fxRing(float x, float y, float radius, VfxTheme theme) {
   p.y = y;
   p.value = radius;
   p.param2 = static_cast<uint8_t>(theme);
+  emit(p);
+}
+
+void AbilitySystem::fxShockwave(float x, float y, float dirX, float dirY,
+                                float length, float halfWidth,
+                                float durationMs) {
+  assert(length > 0.0f && halfWidth > 0.0f && durationMs > 0.0f);
+  GameEventPacket p;
+  p.kind = GameEventKind::Ring;
+  p.param = 1;
+  p.x = x;
+  p.y = y;
+  // Direction scaled by the half width: clients read both from it.
+  p.x2 = dirX * halfWidth;
+  p.y2 = dirY * halfWidth;
+  p.value = length;
+  p.value2 = durationMs;
+  p.param2 = static_cast<uint8_t>(VfxTheme::Blood);
   emit(p);
 }
 
@@ -2077,12 +2159,15 @@ void AbilitySystem::fxTether(float x0, float y0, float x1, float y1,
   emit(p);
 }
 
-void AbilitySystem::fxEffectText(float x, float y, EffectType type) {
+void AbilitySystem::fxEffectText(float x, float y, EffectType type,
+                                 uint32_t by, uint32_t on) {
   GameEventPacket p;
   p.kind = GameEventKind::EffectText;
   p.x = x;
   p.y = y;
   p.param = static_cast<uint8_t>(type);
+  p.extraId = by;
+  p.sourceId = on;
   emit(p);
 }
 

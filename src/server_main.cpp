@@ -8,6 +8,7 @@
 #include "GameLoop.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
+#include "MatchDirector.h"
 #include "NetworkServer.h"
 #include "ServerGameState.h"
 #include "TiledMap.h"
@@ -27,6 +28,15 @@ int main(int argc, char* argv[]) {
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
     if (arg == "--map" && i + 1 < argc) mapPath = argv[++i];
+    if (arg == "--pack-trial") MatchDirector::packTrialMode = true;
+    if (arg == "--training") MatchDirector::trainingMode = true;
+  }
+  bool mapNamed = false;
+  for (int i = 1; i < argc; i++) {
+    if (std::string(argv[i]) == "--map") mapNamed = true;
+  }
+  if (MatchDirector::trainingMode && !mapNamed) {
+    mapPath = "assets/maps/training.tmx";
   }
   signal(SIGINT, signalHandler);
 

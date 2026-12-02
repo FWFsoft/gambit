@@ -138,6 +138,17 @@ class MatchDirector {
   // Enemy questions in raids and stray packs (F6, #119). ArenaSim's
   // single-kind trials turn them off so they measure one kind alone.
   void setQuestionsEnabled(bool on) { questionsEnabled = on; }
+  // Mythic+ pack trial (MPLUS_SPIKE.md): the round clock and the director's
+  // spawns stop, and a fresh pack drops at (x, y) with the crew topped up.
+  // gatherCrew: first bring the crew home to the ship (ArenaSim).
+  void startPackTrial(float x, float y, bool gatherCrew = false);
+  bool inPackTrial() const { return packTrial; }
+  // --pack-trial (Client --embedded or Server): every round is a pack trial
+  // that drops a fresh pack near the ship after each clear or wipe.
+  static bool packTrialMode;
+  // --training: you alone (no crew bots) against training dummies by the
+  // ship; no clock, no raids, and you get straight back up when you die.
+  static bool trainingMode;
   // A Warden's prisoner broke free at (x, y) (issue #108): it drops scrap
   // and maybe an infusion, and whoever freed it scores.
   void onPrisonerFreed(float x, float y, uint32_t freerId);
@@ -259,6 +270,13 @@ class MatchDirector {
   int liveQuestions() const;
   Arena::EnemyKind lastQuestion = Arena::EnemyKind::Count;  // none yet
   bool questionsEnabled = true;
+  bool packTrial = false;
+  float packTrialRestartMs = -1.0f;  // counting down to the next pull
+  int packTrialPulls = 0;
+  void updatePackTrialLoop(float dtMs);
+  bool trainingSpawned = false;
+  std::unordered_map<uint32_t, float> trainingDownMs;
+  void updateTraining(float dtMs);
   void spawnBoss();
   void dropLoot(const Enemy& enemy);
   void bringPlayersHome(bool reviveAndHeal);

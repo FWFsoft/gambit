@@ -33,7 +33,7 @@ float lifetimeFor(const GameEventPacket& p) {
     case GameEventKind::Burst:
       return 320.0f;
     case GameEventKind::Ring:
-      return 420.0f;
+      return p.param == 1 ? std::max(420.0f, p.value2) : 420.0f;
     case GameEventKind::Beam:
       return std::max(80.0f, p.value2);
     case GameEventKind::Lob:
@@ -194,6 +194,15 @@ void ArenaClient::pushBanner(const std::string& title,
   banner.color = color;
   banner.lifeMs = lifeMs;
   bannerQueue.push_back(banner);
+}
+
+void ArenaClient::meterAdd(uint32_t by, float damage, float healing) {
+  if (by == 0) return;
+  Meter& m = meters[by];
+  if (timeMs - m.lastMs > METER_IDLE_MS) m = Meter{0, 0, timeMs, timeMs};
+  m.damage += damage;
+  m.healing += healing;
+  m.lastMs = timeMs;
 }
 
 void ArenaClient::onGameEvent(const GameEventPacket& p) {
@@ -430,25 +439,28 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       char buffer[24];
       std::snprintf(buffer, sizeof(buffer), crit ? "%.0f!" : "%.0f", p.value);
       text.text = buffer;
+      if (!onPlayer) meterAdd(p.extraId, p.value, 0.0f);
+      text.lane = onPlayer ? 2 : 1;
+      text.by = p.extraId;
+      text.on = p.sourceId;
+      text.lifeMs = 1300.0f;
       if (onPlayer) {
         text.color = COLOR_PLAYER_HURT;
         text.size = 17.0f;
       } else if (crit) {
         text.color = COLOR_CRIT;
         text.size = 24.0f;
-        text.lifeMs = 1100.0f;
+        text.lifeMs = 1500.0f;
       } else if (glanced) {
         // Bounced off the Juggernaut's hide: small and grey, so the crew
         // reads "this isn't working" and looks for the Striker or a stun.
         text.color = COLOR_GLANCE;
         text.size = 14.0f;
-        text.lifeMs = 600.0f;
       } else if (dot) {
         // Ticks are the background hum of a build: keep them quiet so the
         // big moments (detonations, crits) stand out.
         text.color = COLOR_DOT;
-        text.size = 11.0f;
-        text.lifeMs = 600.0f;
+        text.size = 12.0f;
       } else {
         text.color = COLOR_DAMAGE;
         text.size = p.value >= 40.0f ? 20.0f : 16.0f;
@@ -472,6 +484,11 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       text.text = buffer;
       text.color = COLOR_HEAL;
       text.size = 16.0f;
+      meterAdd(p.extraId, 0.0f, p.value);
+      text.lane = 1;  // a heal you did
+      text.by = p.extraId;
+      text.on = p.sourceId;
+      text.lifeMs = 1300.0f;
       texts.push_back(text);
       break;
     }
@@ -494,6 +511,10 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       text.x = p.x;
       text.y = p.y;
       text.text = EffectRegistry::getName(type);
+      // Personal, like the numbers: only who applied it and who has it.
+      text.personal = true;
+      text.by = p.extraId;
+      text.on = p.sourceId;
       text.color = EffectRegistry::getCategory(type) == EffectCategory::Buff
                        ? COLOR_BUFF
                        : COLOR_DEBUFF;

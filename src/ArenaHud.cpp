@@ -27,6 +27,11 @@
 #include "Enemy.h"
 #include "MatchReadiness.h"
 #include "config/ScreenConfig.h"
+#include "TextureManager.h"
+#include "EventBus.h"
+
+#include <filesystem>
+#include <unordered_map>
 
 using namespace ArenaDraw;
 using Arena::Genus;
@@ -37,9 +42,34 @@ namespace {
 constexpr float SCREEN_W = static_cast<float>(Config::Screen::WIDTH);
 constexpr float SCREEN_H = static_cast<float>(Config::Screen::HEIGHT);
 
-const char* KEYBOARD_SLOT_KEYS[Arena::SLOT_COUNT] = {"LMB", "RMB", "Q", "SHIFT",
-                                                    "E"};
-const char* PAD_SLOT_KEYS[Arena::SLOT_COUNT] = {"RT", "LT", "RB", "A", "LB"};
+const char* KEYBOARD_SLOT_KEYS[Arena::SLOT_COUNT] = {
+    "LMB", "RMB", "Q", "SHIFT", "E", "", "", "", "", "D", "", "", "", "", ""};
+// Twelve-slot kits (VOLGORE_KIT.md): Q W E R D F, and each with Shift.
+const char* TWELVE_SLOT_KEYS[Arena::SLOT_COUNT] = {
+    "AUTO", "Q", "W", "E", "", "S+Q", "S+W", "S+E",
+    "R",    "",  "D", "F", "S+R", "S+D", "S+F"};
+// The controller is not mapped for the spike's new slots.
+const char* PAD_SLOT_KEYS[Arena::SLOT_COUNT] = {
+    "RT", "LT", "RB", "A", "LB", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"};
+// The order the bar shows the slots in. A twelve-slot bar mirrors the keys:
+// the plain row below, the Shift row above it.
+const int CLASSIC_BAR[] = {0, 1, 2, 3, 4, 9};
+const int TWELVE_BOTTOM[] = {0, 1, 2, 3, 8, 10, 11};
+const int TWELVE_TOP[] = {-1, 5, 6, 7, 12, 13, 14};
+
+// An ability's icon, loaded once; nullptr if it has none or the file is
+// missing (the tile falls back to its name).
+Texture* abilityIcon(const char* path) {
+  if (!path) return nullptr;
+  static std::unordered_map<std::string, Texture*> cache;
+  auto it = cache.find(path);
+  if (it != cache.end()) return it->second;
+  Texture* tex = std::filesystem::exists(path)
+                     ? TextureManager::instance().get(path)
+                     : nullptr;
+  cache[path] = tex;
+  return tex;
+}
 
 // The prompt for an ability slot on the device the player is holding.
 // The key a slot is on. A controller in use shows its buttons. Otherwise
@@ -47,6 +77,8 @@ const char* PAD_SLOT_KEYS[Arena::SLOT_COUNT] = {"RT", "LT", "RB", "A", "LB"};
 // enemy, or A then LMB) and the second ability on W.
 const char* slotKey(int slot, bool modern, uint32_t characterId) {
   if (PadState::active) return PAD_SLOT_KEYS[slot];
+  const Arena::KitInfo* kit = Arena::kitInfo(characterId);
+  if (kit && kit->twelveSlot) return TWELVE_SLOT_KEYS[slot];
   if (!modern && slot == 0 && Arena::hasAutoAttack(characterId)) return "AUTO";
   if (!modern && slot == 1) return "W";
   return KEYBOARD_SLOT_KEYS[slot];
@@ -123,19 +155,35 @@ void ArenaView::renderHud() {
   }
 
   MatchPhase phase = arena->phase();
-  drawStatusBar();
-  drawMinimap();
+  if (!trainingRoom) {
+    drawStatusBar();
+    drawMinimap();
+  }
   // Held O (Tab cycles targets now, #89 D1); a controller's Y.
-  drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O) || PadState::scoreboardHeld);
-  drawTargetPlate();
-  drawAbilityBar();
-  if (phase != MatchPhase::Lobby) {
-    drawCrewFrames();
-    drawCrewEdgeCues();
+  if (!trainingRoom) {
+    drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O) || PadState::scoreboardHeld);
+  }
+  // A twelve-slot hero gets the compact HUD gathered round the middle; the
+  // rest keep the plate, bar and frames down the left (MPLUS_SPIKE.md).
+  const Arena::KitInfo* myKit = nullptr;
+  if (auto me = arena->players().find(localId()); me != arena->players().end()) {
+    myKit = Arena::kitInfo(me->second.state.characterId);
+  }
+  if (myKit && myKit->twelveSlot) {
+    if (phase != MatchPhase::Lobby) drawCompactHud();
+    if (phase != MatchPhase::Lobby) drawCrewEdgeCues();
+  } else {
+    drawTargetPlate();
+    drawAbilityBar();
+    if (phase != MatchPhase::Lobby) {
+      drawCrewFrames();
+      drawCrewEdgeCues();
+    }
   }
   drawPrompts();
   drawCameraHud();
   drawEffectLabPanel();
+  if (trainingRoom && phase != MatchPhase::Lobby) drawTrainingMeter();
   drawBanners();
 
   if (phase == MatchPhase::Lobby) drawLobby();
@@ -279,7 +327,10 @@ void ArenaView::handleHotkeys() {
 
   // R: ready up (lobby countdown is automatic; this is for intermission and
   // the end screen).
-  if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
+  // Not in a fight: R is the ultimate there (MPLUS_SPIKE.md).
+  const bool inFight = arena->phase() == Arena::MatchPhase::Round ||
+                       arena->phase() == Arena::MatchPhase::BossFight;
+  if (!inFight && ImGui::IsKeyPressed(ImGuiKey_R, false)) {
     const MatchPlayerState* me = arena->matchPlayer(localId());
     PlayerReadyPacket packet;
     packet.ready = (me && me->ready) ? 0 : 1;
@@ -363,6 +414,12 @@ void ArenaView::handleHotkeys() {
                                                    stops[tourStop].second);
     }
   }
+  // Z: nameplates on / off (saved by UISystem).
+  if (ImGui::IsKeyPressed(ImGuiKey_Z, false) &&
+      !ImGui::GetIO().WantTextInput) {
+    nameplates = !nameplates;
+    EventBus::instance().publish(NameplatesToggledEvent{nameplates});
+  }
   // F3: fog of war on / off, to compare.
   if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) fogEnabled = !fogEnabled;
   // F4: the look on / off, to compare with the plain render.
@@ -394,7 +451,13 @@ void ArenaView::handleHotkeys() {
                 : DebugCommandKind::SpawnWave);
   }
   if (ImGui::IsKeyPressed(ImGuiKey_F8, false)) debug(DebugCommandKind::ToggleGodMode);
-  if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) debug(DebugCommandKind::KillAll);
+  // F9: kill everything; Shift+F9: the Mythic+ pack trial where you aim
+  // (MPLUS_SPIKE.md): the round stops and a fresh pack drops.
+  if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
+    bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
+                 ImGui::IsKeyDown(ImGuiKey_RightShift);
+    debug(shift ? DebugCommandKind::PackTrial : DebugCommandKind::KillAll);
+  }
   if (ImGui::IsKeyPressed(ImGuiKey_F10, false)) debug(DebugCommandKind::SpawnBoss);
   // F11: a Venoxarid swarm; Shift+F11: a Warden and its prisoners where
   // you aim (issue #108).
@@ -441,6 +504,41 @@ void ArenaView::handleHotkeys() {
       }
     }
   }
+}
+
+bool ArenaView::trainingRoom = false;
+
+// Training mode (MPLUS_SPIKE.md): your damage and healing this fight, and
+// what each dummy is for. Top right, under the scoreboard.
+void ArenaView::drawTrainingMeter() {
+  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  const float W = ImGui::GetIO().DisplaySize.x;
+  const float w = 250.0f, x = W - w - 12.0f, y = 12.0f;
+  const ArenaClient::Meter* m = arena->meterFor(localId());
+  const bool live =
+      m && arena->nowMs() - m->lastMs <= ArenaClient::METER_IDLE_MS;
+  dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + 112.0f),
+                    IM_COL32(10, 12, 18, 200), 4.0f);
+  auto line = [&](float ly, ImU32 color, float size, const char* s) {
+    text(dl, ImVec2(x + 10.0f, y + ly), color, size, s, false);
+  };
+  line(6, IM_COL32(235, 225, 200, 255), 14.0f,
+       live ? "TRAINING  - in combat" : "TRAINING");
+  char buf[96];
+  float secs = m ? m->seconds() : 0.0f;
+  std::snprintf(buf, sizeof buf, "Damage  %8.0f   DPS %6.0f",
+                m ? m->damage : 0.0f, m ? m->damage / secs : 0.0f);
+  line(28, IM_COL32(255, 236, 190, 255), 13.0f, buf);
+  std::snprintf(buf, sizeof buf, "Healing %8.0f   HPS %6.0f",
+                m ? m->healing : 0.0f, m ? m->healing / secs : 0.0f);
+  line(46, IM_COL32(150, 235, 150, 255), 13.0f, buf);
+  int whole = m ? static_cast<int>(secs) : 0;
+  std::snprintf(buf, sizeof buf, "Fight   %d:%02d", whole / 60, whole % 60);
+  line(64, IM_COL32(200, 200, 210, 255), 13.0f, buf);
+  line(84, IM_COL32(150, 150, 165, 255), 11.0f,
+       "One lone dummy, five in a clump; the");
+  line(97, IM_COL32(150, 150, 165, 255), 11.0f,
+       "dummy apart hits back. 5 s idle: reset");
 }
 
 void ArenaView::drawEffectLabPanel() {
@@ -494,6 +592,10 @@ void ArenaView::drawTargetPlate() {
     bool elite = (st.flags & EnemyFlags::Elite) != 0;
     std::snprintf(name, sizeof(name), "%s%s", elite ? "Elite " : "",
                   Arena::enemyDef(kind).name);
+    if (st.dummy != 0) {
+      std::snprintf(name, sizeof(name), "%s",
+                    st.dummy == 2 ? "Tank Dummy" : "Training Dummy");
+    }
     detail = Arena::genusName(Arena::enemyDef(kind).genus);
     health = st.health;
     maxHealth = std::max(1.0f, st.maxHealth);
@@ -535,19 +637,11 @@ void ArenaView::drawTargetPlate() {
 
   // Health, with any shield laid over its end.
   ImVec2 barA(a.x + 10.0f, a.y + 27.0f), barB(b.x - 10.0f, a.y + 41.0f);
-  float frac = std::clamp(health / maxHealth, 0.0f, 1.0f);
-  dl->AddRectFilled(barA, barB, IM_COL32(40, 36, 48, 255), 3.0f);
-  dl->AddRectFilled(barA, ImVec2(barA.x + (barB.x - barA.x) * frac, barB.y),
-                    sel.isEnemy ? IM_COL32(210, 60, 55, 255)
-                                : IM_COL32(80, 200, 120, 255),
-                    3.0f);
-  if (shield > 0.0f) {
-    float s = std::clamp(shield / maxHealth, 0.0f, 1.0f - frac);
-    float x0 = barA.x + (barB.x - barA.x) * frac;
-    dl->AddRectFilled(ImVec2(x0, barA.y),
-                      ImVec2(x0 + (barB.x - barA.x) * s, barB.y),
-                      IM_COL32(150, 200, 255, 230), 3.0f);
-  }
+  healthBar(dl, barA, barB.x - barA.x, barB.y - barA.y, health, maxHealth,
+            shield,
+            sel.isEnemy ? IM_COL32(210, 60, 55, 255)
+                        : IM_COL32(80, 200, 120, 255),
+            IM_COL32(40, 36, 48, 255));
   char hp[32];
   std::snprintf(hp, sizeof(hp), "%d / %d", static_cast<int>(std::ceil(health)),
                 static_cast<int>(maxHealth));
@@ -692,24 +786,61 @@ void ArenaView::drawAbilityBar() {
   Genus core = me ? static_cast<Genus>(me->coreGenus) : Genus::None;
 
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
-  const float box = 58.0f, gap = 10.0f;
-  const float totalWidth = Arena::SLOT_COUNT * box + (Arena::SLOT_COUNT - 1) * gap;
+  const float slotBox = 58.0f, gap = 10.0f;
+  const bool twelve = kit->twelveSlot;
+  const int barCount = twelve ? 7 : 6;
+  const float totalWidth = barCount * slotBox + (barCount - 1) * gap;
   const float left = (SCREEN_W - totalWidth) * 0.5f;
-  const float top = SCREEN_H - box - 30.0f;
+  const float top = SCREEN_H - slotBox - 30.0f;
+  // The Shift row sits above the plain row; everything else moves up.
+  const float shiftBox = 46.0f;
+  const float rowLift = twelve ? shiftBox + 8.0f : 0.0f;
+  struct Tile {
+    int slot;
+    float x, y, size;
+    bool dim;
+  };
+  std::vector<Tile> tiles;
+  const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
+                         ImGui::IsKeyDown(ImGuiKey_RightShift);
+  for (int i = 0; i < barCount; i++) {
+    const float x = left + i * (slotBox + gap);
+    if (!twelve) {
+      tiles.push_back({CLASSIC_BAR[i], x, top, slotBox, false});
+      continue;
+    }
+    tiles.push_back({TWELVE_BOTTOM[i], x, top, slotBox, false});
+    if (TWELVE_TOP[i] >= 0) {
+      tiles.push_back({TWELVE_TOP[i], x + (slotBox - shiftBox) * 0.5f,
+                       top - shiftBox - 8.0f, shiftBox, !shiftHeld});
+    }
+  }
 
   // Health
   {
     const float width = totalWidth, height = 16.0f;
-    ImVec2 at(left, top - 30.0f);
+    ImVec2 at(left, top - rowLift - 30.0f);
     float fraction = state.health / std::max(1.0f, state.maxHealth);
     ImU32 fill = fraction > 0.35f ? IM_COL32(70, 210, 100, 255)
                                   : IM_COL32(230, 70, 60, 255);
-    bar(dl, at, width, height, fraction, fill, IM_COL32(10, 12, 20, 220));
-    if (state.shield > 0.0f) {
-      float shield = std::min(1.0f, state.shield / std::max(1.0f, state.maxHealth));
-      dl->AddRectFilled(ImVec2(at.x, at.y - 5.0f),
-                        ImVec2(at.x + width * shield, at.y - 1.0f),
-                        IM_COL32(190, 230, 255, 255));
+    healthBar(dl, at, width, height, state.health, state.maxHealth,
+              state.shield, fill, IM_COL32(10, 12, 20, 220));
+    const bool volgore = state.characterId == Arena::CharacterId::Volgore;
+    if (volgore && state.kitY > 0.0f) {
+      // In the red (Death Refused): the bar is his way back, filling from
+      // the left; the clock to fill it under the bar.
+      dl->AddRectFilled(at, ImVec2(at.x + width, at.y + height),
+                        IM_COL32(40, 0, 0, 240), 3.0f);
+      dl->AddRectFilled(at, ImVec2(at.x + width * state.kitX, at.y + height),
+                        IM_COL32(220, 20, 30, 255), 3.0f);
+      float t = state.kitY / Arena::Tuning::VOLGORE_RED_MS;
+      dl->AddRectFilled(ImVec2(at.x, at.y + height + 2.0f),
+                        ImVec2(at.x + width * t, at.y + height + 5.0f),
+                        IM_COL32(255, 230, 230, 255));
+    }
+    if (volgore && (state.kitMode & Arena::Tuning::VOLGORE_INTO_RED_BIT)) {
+      text(dl, ImVec2(left + width, at.y - 20.0f), IM_COL32(255, 60, 50, 255),
+           14.0f, "INTO THE RED", false);
     }
     char buffer[48];
     if (state.shield > 0.5f) {
@@ -749,7 +880,8 @@ void ArenaView::drawAbilityBar() {
       }
       ImVec2 size = ImGui::GetFont()->CalcTextSizeA(13.0f, 1000.0f, 0.0f, buffer);
       x -= size.x + 14.0f;
-      ImVec2 a(x, top - 56.0f), b(x + size.x + 10.0f, top - 37.0f);
+      ImVec2 a(x, top - rowLift - 56.0f),
+          b(x + size.x + 10.0f, top - rowLift - 37.0f);
       dl->AddRectFilled(a, b, buff ? IM_COL32(70, 60, 20, 220)
                                    : IM_COL32(80, 24, 60, 220), 4.0f);
       dl->AddRect(a, b, buff ? IM_COL32(255, 220, 110, 255)
@@ -761,7 +893,9 @@ void ArenaView::drawAbilityBar() {
 
   // Slots
   ImVec2 mouse = ImGui::GetIO().MousePos;
-  for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
+  for (const Tile& tile : tiles) {
+    const int slot = tile.slot;
+    const float box = tile.size;
     bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
     // A hero's alternate forms (El Presidente holding a foe) show their own
     // name and description.
@@ -769,20 +903,29 @@ void ArenaView::drawAbilityBar() {
         isCore ? nullptr
                : Arena::alternateAbility(state.characterId, slot,
                                          state.resource);
+    const Arena::AbilityInfo* inSlot = Arena::slotAbility(*kit, slot);
+    if (!isCore && !alternate && !inSlot) continue;
     const Arena::AbilityInfo& ability =
-        isCore ? Arena::coreAbility(core)
-               : (alternate ? *alternate : kit->abilities[slot]);
+        isCore ? Arena::coreAbility(core) : (alternate ? *alternate : *inSlot);
     bool available = !isCore || core != Genus::None;
 
-    ImVec2 a(left + slot * (box + gap), top);
+    ImVec2 a(tile.x, tile.y);
     ImVec2 b(a.x + box, a.y + box);
     ImU32 accent = isCore ? genusColor(core) : IM_COL32(255, 255, 255, 255);
     if (isCore && core == Genus::None) accent = IM_COL32(120, 120, 130, 255);
 
     dl->AddRectFilled(a, b, IM_COL32(18, 20, 32, 230), 6.0f);
 
-    // Name inside the box, wrapped to two short lines.
-    if (available) {
+    // The icon, if it has one; otherwise its name inside the box, wrapped
+    // to two short lines. The Shift row is dimmed until Shift is held.
+    Texture* icon = available ? abilityIcon(ability.icon) : nullptr;
+    if (icon) {
+      dl->AddImageRounded((ImTextureID)(intptr_t)icon->getID(), a, b,
+                          ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
+                          tile.dim ? IM_COL32(150, 150, 150, 200)
+                                   : IM_COL32_WHITE,
+                          6.0f);
+    } else if (available) {
       std::string name = ability.shortName ? ability.shortName : ability.name;
       size_t split = name.find(' ', name.size() / 3);
       std::string line1 = split == std::string::npos ? name : name.substr(0, split);
@@ -885,6 +1028,25 @@ void ArenaView::drawAbilityBar() {
              12.0f, "VENT");
       }
     }
+    if (state.characterId == Arena::CharacterId::Volgore && slot == 6) {
+      // Scar Tissue's charges, in the corner.
+      char charges[8];
+      std::snprintf(charges, sizeof(charges), "%d",
+                    static_cast<int>(state.propX + 0.5f));
+      dl->AddRectFilled(ImVec2(b.x - 15.0f, b.y - 15.0f), b,
+                        IM_COL32(10, 12, 24, 230), 3.0f);
+      text(dl, ImVec2(b.x - 7.5f, b.y - 14.0f), IM_COL32(255, 255, 255, 255),
+           12.0f, charges);
+    }
+    if (state.characterId == Arena::CharacterId::Volgore && slot == 3) {
+      // Fury, along the top of Reaver's Cleave.
+      const float fury = (state.kitMode & 0x7F) /
+                         static_cast<float>(Arena::Tuning::VOLGORE_FURY_MAX);
+      const ImVec2 m0(a.x + 4.0f, a.y - 5.0f), m1(b.x - 4.0f, a.y + 1.0f);
+      dl->AddRectFilled(m0, m1, IM_COL32(10, 12, 24, 240), 2.0f);
+      dl->AddRectFilled(m0, ImVec2(m0.x + (m1.x - m0.x) * fury, m1.y),
+                        IM_COL32(230, 60, 40, 255), 2.0f);
+    }
     if (state.characterId == Arena::CharacterId::Jeff && slot == 1 &&
         Arena::JeffMode::treads(state.kitMode)) {
       // Usable on treads: it stands him up first.
@@ -904,9 +1066,20 @@ void ArenaView::drawAbilityBar() {
                                   : IM_COL32(90, 90, 100, 255)),
                 6.0f, 0, charging ? 3.0f : 2.0f);
 
-    // Key cap
-    text(dl, ImVec2(a.x + box * 0.5f, b.y + 4.0f), IM_COL32(230, 230, 240, 255),
-         12.0f, slotKey(slot, prediction->modernControls(), state.characterId));
+    // Key cap: under the tile; for the smaller Shift row, inside its
+    // top-left corner (under it is the plain row).
+    const char* key =
+        slotKey(slot, prediction->modernControls(), state.characterId);
+    if (box < slotBox) {
+      ImVec2 size = ImGui::GetFont()->CalcTextSizeA(10.0f, 100.0f, 0.0f, key);
+      dl->AddRectFilled(a, ImVec2(a.x + size.x + 6.0f, a.y + 13.0f),
+                        IM_COL32(8, 10, 18, 220), 4.0f);
+      text(dl, ImVec2(a.x + 3.0f, a.y + 1.0f), IM_COL32(230, 230, 240, 255),
+           10.0f, key, false);
+    } else {
+      text(dl, ImVec2(a.x + box * 0.5f, b.y + 4.0f),
+           IM_COL32(230, 230, 240, 255), 12.0f, key);
+    }
 
     if (mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y) {
       ImGui::BeginTooltip();
@@ -926,7 +1099,7 @@ void ArenaView::drawAbilityBar() {
 
   // Passive, left of the bar
   {
-    ImVec2 a(left - 190.0f, top + 4.0f), b(left - 14.0f, top + box - 4.0f);
+    ImVec2 a(left - 190.0f, top + 4.0f), b(left - 14.0f, top + slotBox - 4.0f);
     panel(dl, a, b, 0.6f);
     // Long names are cut to the panel; the tooltip has the whole thing.
     std::string passive = std::string("Passive: ") + kit->passiveName;
@@ -2807,7 +2980,15 @@ void ArenaView::drawPrompts() {
   const MatchPlayerState* me = arena->matchPlayer(localId());
   float px, py;
   localPosition(px, py);
-  const float y = SCREEN_H - 176.0f;
+  // The compact HUD fills the bottom middle: there the prompt goes under
+  // the round panel at the top instead.
+  bool compact = false;
+  if (auto mine = arena->players().find(localId());
+      mine != arena->players().end()) {
+    const Arena::KitInfo* k = Arena::kitInfo(mine->second.state.characterId);
+    compact = k && k->twelveSlot;
+  }
+  const float y = compact ? 80.0f : SCREEN_H - 176.0f;
 
   const char* prompt = nullptr;
   static char line[160];
@@ -3105,4 +3286,441 @@ float ArenaView::shipSafeRadius() const {
   int tier = arena->hasMatch() ? arena->match().shipTier : 0;
   return Arena::Tuning::SHIP_TIER_SAFE_RADIUS[std::min<int>(
       tier, Arena::Tuning::SHIP_TIER_COUNT - 1)];
+}
+
+// ---------------------------------------------------------------------------
+// The compact HUD (twelve-slot heroes), laid out after a human's Fellowship
+// reference: everything gathered around the hero in the middle of the
+// screen. Your effects left of you, your cast bar below them; the target to
+// the right; the crew's health in a row above a tight two-row bar; the
+// ultimate big on the bar's left, the passive on its right.
+// ---------------------------------------------------------------------------
+void ArenaView::drawCompactHud() {
+  auto self = arena->players().find(localId());
+  if (self == arena->players().end()) return;
+  const PlayerState& state = self->second.state;
+  const Arena::KitInfo* kit = Arena::kitInfo(state.characterId);
+  if (!kit) return;
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  const float cx = SCREEN_W * 0.5f;
+  const ImVec2 mouse = ImGui::GetIO().MousePos;
+  const bool modern = prediction->modernControls();
+  auto inside = [&](ImVec2 a, ImVec2 b) {
+    return mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y;
+  };
+  auto tooltip = [&](const char* title, const char* key, const char* body,
+                     float cooldownMs) {
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(320.0f);
+    if (key && key[0]) {
+      ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s  [%s]", title,
+                         key);
+    } else {
+      ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s", title);
+    }
+    ImGui::TextUnformatted(body);
+    if (cooldownMs > 0.0f) {
+      ImGui::TextDisabled("Cooldown %.1fs", cooldownMs / 1000.0f);
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+  };
+
+  // ---- The ability bar: two tight rows mirroring the keys ---------------
+  const float tile = 30.0f, gap = 2.0f;
+  const int cols = 6;
+  const float barW = cols * tile + (cols - 1) * gap;
+  const float barX = cx - barW * 0.5f;
+  const float rowB = SCREEN_H - 14.0f - tile;
+  const float rowT = rowB - tile - gap;
+  static const int TOP[cols] = {5, 6, 7, 12, 13, 14};    // Shift+Q W E R D F
+  static const int BOTTOM[cols] = {1, 2, 3, -1, 10, 11};  // Q W E (R) D F
+  const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
+                         ImGui::IsKeyDown(ImGuiKey_RightShift);
+
+  auto drawTile = [&](int slot, ImVec2 a, float size, bool dim) {
+    ImVec2 b(a.x + size, a.y + size);
+    const Arena::AbilityInfo* ability =
+        slot >= 0 ? Arena::slotAbility(*kit, slot) : nullptr;
+    dl->AddRectFilled(a, b, IM_COL32(10, 11, 18, 235), 2.0f);
+    if (!ability) {
+      dl->AddRect(a, b, IM_COL32(60, 62, 75, 200), 2.0f);
+      return;
+    }
+    if (Texture* icon = abilityIcon(ability->icon)) {
+      dl->AddImage((ImTextureID)(intptr_t)icon->getID(), a, b);
+    } else {
+      text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.3f),
+           IM_COL32(230, 230, 240, 255), 9.0f,
+           ability->shortName ? ability->shortName : ability->name);
+    }
+    if (dim) dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 110), 2.0f);
+    const float remaining = state.cooldowns[slot] * 10.0f;
+    // The global cooldown: a clock sweep over every spell that waits on it
+    // (unless its own cooldown is longer and already shown).
+    const float gcdLeft = state.gcd / 255.0f * Arena::GLOBAL_COOLDOWN_MS;
+    if (ability->onGcd && gcdLeft > 0.0f && remaining < gcdLeft) {
+      const float f = gcdLeft / Arena::GLOBAL_COOLDOWN_MS;
+      const ImVec2 c(a.x + size * 0.5f, a.y + size * 0.5f);
+      const float r = size * 0.75f;  // past the corners; clipped to the tile
+      const float start = -1.5708f;
+      const float sweep = 6.28318f * f;
+      dl->PushClipRect(a, b, true);
+      const int pieces = 4;  // each under a quarter turn, so each is convex
+      for (int k = 0; k < pieces; k++) {
+        float t0 = start + sweep * k / pieces;
+        float t1 = start + sweep * (k + 1) / pieces;
+        dl->PathLineTo(c);
+        dl->PathArcTo(c, r, t0, t1, 12);
+        dl->PathFillConvex(IM_COL32(0, 0, 0, 150));
+      }
+      dl->PopClipRect();
+    }
+    if (remaining > 0.0f && ability->cooldownMs > 0.0f) {
+      float fraction = std::min(1.0f, remaining / ability->cooldownMs);
+      dl->AddRectFilled(a, ImVec2(b.x, a.y + size * fraction),
+                        IM_COL32(0, 0, 0, 165), 2.0f);
+      char secs[8];
+      if (remaining >= 9950.0f) {
+        std::snprintf(secs, sizeof(secs), "%.0f", remaining / 1000.0f);
+      } else {
+        std::snprintf(secs, sizeof(secs), "%.1f", remaining / 1000.0f);
+      }
+      text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.5f - 7.0f),
+           IM_COL32(255, 255, 255, 255), size > 40.0f ? 16.0f : 12.0f, secs);
+    }
+    const char* key = slotKey(slot, modern, state.characterId);
+    if (key && key[0]) {
+      ImVec2 ks = ImGui::GetFont()->CalcTextSizeA(9.0f, 100.0f, 0.0f, key);
+      dl->AddRectFilled(ImVec2(a.x, b.y - 11.0f),
+                        ImVec2(a.x + ks.x + 4.0f, b.y),
+                        IM_COL32(6, 7, 12, 210), 2.0f);
+      text(dl, ImVec2(a.x + 2.0f, b.y - 11.0f), IM_COL32(235, 235, 245, 255),
+           9.0f, key, false);
+    }
+    if (state.characterId == Arena::CharacterId::Volgore && slot == 6) {
+      char charges[4];
+      std::snprintf(charges, sizeof(charges), "%d",
+                    static_cast<int>(state.propX + 0.5f));
+      text(dl, ImVec2(b.x - 5.0f, a.y), IM_COL32(255, 255, 255, 255), 11.0f,
+           charges);
+    }
+    dl->AddRect(a, b,
+                state.chargeSlot == slot ? IM_COL32(255, 210, 90, 255)
+                                         : IM_COL32(70, 72, 88, 255),
+                2.0f, 0, 1.0f);
+    if (inside(a, b)) {
+      tooltip(ability->name, key, ability->description, ability->cooldownMs);
+    }
+  };
+  for (int i = 0; i < cols; i++) {
+    const float x = barX + i * (tile + gap);
+    drawTile(TOP[i], ImVec2(x, rowT), tile, !shiftHeld);
+    drawTile(BOTTOM[i], ImVec2(x, rowB), tile, false);
+  }
+  // The ultimate, big, on the bar's left.
+  const float big = 48.0f;
+  const float bigY = rowT + (2.0f * tile + gap - big) * 0.5f;
+  const ImVec2 ultA(barX - 8.0f - big, bigY);
+  drawTile(static_cast<int>(Arena::AbilitySlot::Ultimate), ultA, big, false);
+  // The passive on its right.
+  {
+    ImVec2 a(barX + barW + 8.0f, bigY), b(a.x + big, a.y + big);
+    dl->AddRectFilled(a, b, IM_COL32(10, 11, 18, 235), 2.0f);
+    if (Texture* icon = abilityIcon(kit->passiveIcon)) {
+      dl->AddImage((ImTextureID)(intptr_t)icon->getID(), a, b);
+    }
+    dl->AddRect(a, b, IM_COL32(110, 95, 60, 255), 2.0f, 0, 1.0f);
+    if (inside(a, b)) {
+      tooltip(kit->passiveName, "Passive", kit->passiveDescription, 0.0f);
+    }
+  }
+
+  // ---- Party frames: the crew's health in a row above the bar ------------
+  {
+    const uint32_t me = localId();
+    std::vector<uint32_t> crew;
+    for (const auto& [id, view] : arena->players()) {
+      if (view.state.characterId != 0) crew.push_back(id);
+    }
+    std::sort(crew.begin(), crew.end(), [me](uint32_t a, uint32_t b) {
+      if ((a == me) != (b == me)) return a == me;
+      return a < b;
+    });
+    if (crew.size() > static_cast<size_t>(MATCH_MAX_PLAYERS)) {
+      crew.resize(MATCH_MAX_PLAYERS);
+    }
+    const float fw = 78.0f, fh = 26.0f, fgap = 2.0f;
+    const float total = crew.size() * fw + (crew.size() - 1) * fgap;
+    const float fx0 = cx - total * 0.5f;
+    const float fy = rowT - 22.0f - fh;
+    // A borderless window over the frames, so clicking one selects that
+    // ally (as the old frames down the left did).
+    ImGui::SetNextWindowPos(ImVec2(fx0 - 2.0f, fy - 2.0f));
+    ImGui::SetNextWindowSize(ImVec2(total + 4.0f, fh + 4.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin("##compactparty", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoFocusOnAppearing |
+                     ImGuiWindowFlags_NoBringToFrontOnFocus |
+                     ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_NoScrollWithMouse);
+    const ClientPrediction::Selection& sel = prediction->selected();
+    for (size_t i = 0; i < crew.size(); i++) {
+      const uint32_t id = crew[i];
+      const PlayerState& ps = arena->players().at(id).state;
+      const Arena::KitInfo* pk = Arena::kitInfo(ps.characterId);
+      const bool dead =
+          ps.health <= 0.0f || (ps.flags & PlayerFlags::Dead) != 0;
+      ImVec2 a(fx0 + i * (fw + fgap), fy), b(a.x + fw, a.y + fh);
+      ImGui::SetCursorScreenPos(a);
+      ImGui::PushID(static_cast<int>(id));
+      if (ImGui::InvisibleButton("frame", ImVec2(fw, fh))) {
+        EventBus::instance().publish(AllyFrameClickedEvent{id});
+      }
+      ImGui::PopID();
+      const Rgb role =
+          pk ? archetypeRgb(Arena::combatArchetype(*pk, ps.resource))
+             : Rgb{0.6f, 0.6f, 0.6f};
+      float fraction =
+          std::clamp(ps.health / std::max(1.0f, ps.maxHealth), 0.0f, 1.0f);
+      ImU32 fill = dead ? IM_COL32(70, 70, 76, 255) : rgba(role, 0.9f);
+      // Volgore in the red: the frame is his red bar, filling back up.
+      if (ps.characterId == Arena::CharacterId::Volgore && ps.kitY > 0.0f) {
+        fraction = ps.kitX;
+        fill = IM_COL32(220, 25, 30, 255);
+      }
+      dl->AddRectFilled(a, b, IM_COL32(12, 13, 20, 235));
+      if (dead || (ps.characterId == Arena::CharacterId::Volgore &&
+                   ps.kitY > 0.0f)) {
+        dl->AddRectFilled(a, ImVec2(a.x + fw * fraction, b.y), fill);
+      } else {
+        healthBar(dl, a, fw, b.y - a.y, ps.health, ps.maxHealth, ps.shield,
+                  fill, IM_COL32(12, 13, 20, 235));
+      }
+      text(dl, ImVec2(a.x + 3.0f, a.y + 1.0f), IM_COL32(255, 255, 255, 255),
+           10.0f, pk ? pk->name : "?", false);
+      char hp[16];
+      std::snprintf(hp, sizeof(hp), "%.0f", std::max(0.0f, ps.health));
+      ImVec2 hs = ImGui::GetFont()->CalcTextSizeA(10.0f, 100.0f, 0.0f, hp);
+      text(dl, ImVec2(b.x - hs.x - 3.0f, b.y - 12.0f),
+           IM_COL32(255, 255, 255, 230), 10.0f, hp, false);
+      const bool selected = !sel.isEnemy && sel.id == id;
+      dl->AddRect(a, b,
+                  selected ? IM_COL32(110, 255, 160, 255)
+                           : (id == me ? IM_COL32(235, 235, 245, 255)
+                                       : IM_COL32(40, 42, 55, 255)),
+                  0.0f, 0, selected ? 2.0f : 1.0f);
+      // Their effects, small, along the frame's top edge.
+      if (effects) {
+        const auto& fx = effects->getEffects(id, false);
+        for (size_t k = 0; k < fx.size() && k < 6; k++) {
+          effectFx.drawIcon(dl, ImVec2(a.x + 6.0f + k * 13.0f, a.y - 8.0f),
+                            12.0f, fx[k].type, fx[k].stacks, -1.0f);
+        }
+      }
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+  }
+
+  // ---- Your effects: large, left of the hero -----------------------------
+  if (effects) {
+    const auto& fx = effects->getEffects(localId(), false);
+    const float icon = 34.0f, igap = 3.0f;
+    const float right = cx - 162.0f, y0 = SCREEN_H * 0.60f;
+    for (size_t k = 0; k < fx.size() && k < 10; k++) {
+      const int row = static_cast<int>(k) / 5, col = static_cast<int>(k) % 5;
+      ImVec2 c(right - icon * 0.5f - col * (icon + igap),
+               y0 + icon * 0.5f + row * (icon + igap + 10.0f));
+      float base = EffectRegistry::get(fx[k].type).baseDuration;
+      float left = base > 0.0f && fx[k].remainingDuration > 0.0f
+                       ? std::min(1.0f, fx[k].remainingDuration / base)
+                       : -1.0f;
+      effectFx.drawIcon(dl, c, icon, fx[k].type, fx[k].stacks, left);
+      if (fx[k].remainingDuration > 0.0f) {
+        char secs[8];
+        std::snprintf(secs, sizeof(secs), "%.0f",
+                      std::ceil(fx[k].remainingDuration / 1000.0f));
+        text(dl, ImVec2(c.x, c.y + icon * 0.5f + 1.0f),
+             IM_COL32(235, 235, 245, 255), 10.0f, secs);
+      }
+    }
+  }
+
+  // ---- Your frame: left of the hero, your cast as a strip under it --------
+  // (The reference's gold "player" bar; the target mirrors it on the right.)
+  const float frameW = 108.0f, frameH = 22.0f;
+  const float frameY = SCREEN_H * 0.705f;
+  {
+    ImVec2 a(cx - 162.0f - frameW, frameY);
+    float fraction =
+        std::clamp(state.health / std::max(1.0f, state.maxHealth), 0.0f, 1.0f);
+    ImU32 fill = rgba(archetypeRgb(Arena::combatArchetype(*kit, state.resource)),
+                      0.95f);
+    const bool red =
+        state.characterId == Arena::CharacterId::Volgore && state.kitY > 0.0f;
+    if (red) {
+      fraction = state.kitX;
+      fill = IM_COL32(220, 25, 30, 255);
+    }
+    if (red) {
+      bar(dl, a, frameW, frameH, fraction, fill, IM_COL32(18, 18, 26, 235));
+    } else {
+      healthBar(dl, a, frameW, frameH, state.health, state.maxHealth,
+                state.shield, fill, IM_COL32(18, 18, 26, 235));
+    }
+    dl->AddRect(a, ImVec2(a.x + frameW, a.y + frameH),
+                IM_COL32(235, 235, 245, 200), 2.0f);
+    // Volgore's Fury: a resource bar right under his health.
+    float under = frameH;
+    if (state.characterId == Arena::CharacterId::Volgore) {
+      const int fury = state.kitMode & 0x7F;
+      const float furyH = 9.0f;
+      ImVec2 f0(a.x, a.y + frameH + 3.0f);
+      bar(dl, f0, frameW, furyH,
+          fury / static_cast<float>(Arena::Tuning::VOLGORE_FURY_MAX),
+          fury >= 40 ? IM_COL32(255, 120, 40, 255) : IM_COL32(190, 80, 40, 255),
+          IM_COL32(18, 12, 10, 235));
+      // The Reaver's Cleave threshold.
+      const float tick = f0.x + frameW * 40.0f / Arena::Tuning::VOLGORE_FURY_MAX;
+      dl->AddLine(ImVec2(tick, f0.y), ImVec2(tick, f0.y + furyH),
+                  IM_COL32(255, 230, 200, 200), 1.0f);
+      char furyText[8];
+      std::snprintf(furyText, sizeof(furyText), "%d", fury);
+      text(dl, ImVec2(f0.x + frameW * 0.5f, f0.y - 2.0f),
+           IM_COL32(255, 240, 225, 255), 9.0f, furyText);
+      under += 3.0f + furyH;
+    }
+    text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(20, 14, 10, 255), 11.0f,
+         kit->name, false);
+    char hp[16];
+    std::snprintf(hp, sizeof(hp), "%.0f", red ? 0.0f : state.health);
+    ImVec2 hs = ImGui::GetFont()->CalcTextSizeA(11.0f, 100.0f, 0.0f, hp);
+    text(dl, ImVec2(a.x + frameW - hs.x - 3.0f, a.y + 4.0f),
+         IM_COL32(20, 14, 10, 255), 11.0f, hp, false);
+
+    // The cast strip under it.
+    const char* label = nullptr;
+    float cast = 0.0f;
+    ImU32 castFill = IM_COL32(240, 190, 70, 255);
+    if (red) {
+      label = "Death Refused";
+      cast = state.kitY / Arena::Tuning::VOLGORE_RED_MS;
+      castFill = IM_COL32(220, 25, 30, 255);
+    } else if (state.characterId == Arena::CharacterId::Volgore &&
+               (state.kitMode & Arena::Tuning::VOLGORE_INTO_RED_BIT)) {
+      label = "Into the Red";
+      cast = 1.0f;
+      castFill = IM_COL32(220, 25, 30, 255);
+    } else if (state.chargeSlot != 255) {  // 255: not charging
+      const Arena::AbilityInfo* charging =
+          Arena::slotAbility(*kit, state.chargeSlot);
+      label = charging ? charging->name : nullptr;
+      cast = state.charge / 255.0f;
+    }
+    if (label) {
+      ImVec2 c(a.x, a.y + under + 3.0f);
+      bar(dl, c, frameW, 11.0f, cast, castFill, IM_COL32(12, 12, 18, 220));
+      text(dl, ImVec2(c.x + 3.0f, c.y), IM_COL32(20, 14, 10, 255), 9.0f,
+           label, false);
+    }
+  }
+
+  // ---- The target: right of the hero, level with your frame --------------
+  {
+    const ClientPrediction::Selection& sel = prediction->selected();
+    const float x0 = cx + 162.0f;
+    char name[64] = "";
+    float health = 0.0f, maxHealth = 1.0f;
+    const NetworkEnemyState* foe = nullptr;
+    if (sel.id != 0 && sel.isEnemy) {
+      auto it = arena->enemies().find(sel.id);
+      if (it != arena->enemies().end()) {
+        foe = &it->second.state;
+        auto kind = static_cast<Arena::EnemyKind>(foe->type);
+        // Without the genus: the art and colour already say it.
+        const char* full = Arena::enemyDef(kind).name;
+        const char* genus = Arena::genusName(Arena::enemyDef(kind).genus);
+        const size_t g = std::strlen(genus);
+        if (std::strncmp(full, genus, g) == 0 && full[g] == ' ') full += g + 1;
+        if (foe->dummy != 0) {
+          full = foe->dummy == 2 ? "Tank Dummy" : "Training Dummy";
+        }
+        std::snprintf(name, sizeof(name), "%s", full);
+        health = foe->health;
+        maxHealth = std::max(1.0f, foe->maxHealth);
+      }
+    } else if (sel.id != 0) {
+      auto it = arena->players().find(sel.id);
+      if (it != arena->players().end()) {
+        const Arena::KitInfo* tk = Arena::kitInfo(it->second.state.characterId);
+        std::snprintf(name, sizeof(name), "%s", tk ? tk->name : "Crewmate");
+        health = it->second.state.health;
+        maxHealth = std::max(1.0f, it->second.state.maxHealth);
+      }
+    }
+    if (name[0]) {
+      // Its effects, large, above the frame.
+      if (effects) {
+        const auto& fx = effects->getEffects(sel.id, sel.isEnemy);
+        const float icon = 30.0f;
+        for (size_t k = 0; k < fx.size() && k < 6; k++) {
+          ImVec2 c(x0 + icon * 0.5f + (k % 3) * (icon + 3.0f),
+                   frameY - icon * 0.5f - 6.0f - (k / 3) * (icon + 3.0f));
+          effectFx.drawIcon(dl, c, icon, fx[k].type, fx[k].stacks, -1.0f);
+        }
+      }
+      ImVec2 a(x0, frameY);
+      const float frac = std::clamp(health / maxHealth, 0.0f, 1.0f);
+      bar(dl, a, frameW, frameH, frac,
+          sel.isEnemy ? IM_COL32(205, 35, 35, 255)
+                      : IM_COL32(80, 200, 120, 255),
+          IM_COL32(30, 30, 40, 235));
+      dl->AddRect(a, ImVec2(a.x + frameW, a.y + frameH),
+                  IM_COL32(235, 235, 245, 200), 2.0f);
+      text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(255, 255, 255, 255),
+           11.0f, name, false);
+      if (foe) {
+        // Target of target: who it is on, as a small bar in their colour.
+        if (foe->targetId != 0) {
+          auto on = arena->players().find(foe->targetId);
+          if (on != arena->players().end()) {
+            const PlayerState& os = on->second.state;
+            const Arena::KitInfo* ok = Arena::kitInfo(os.characterId);
+            const bool you = foe->targetId == localId();
+            ImVec2 t(a.x + frameW + 5.0f, a.y + 8.0f);
+            const float tw = 72.0f, th = 14.0f;
+            float of = std::clamp(os.health / std::max(1.0f, os.maxHealth),
+                                  0.0f, 1.0f);
+            bar(dl, t, tw, th, of, rgba(crewRgb(os.characterId), 0.9f),
+                IM_COL32(18, 18, 26, 235));
+            dl->AddRect(t, ImVec2(t.x + tw, t.y + th),
+                        you ? IM_COL32(255, 80, 70, 255)
+                            : IM_COL32(150, 150, 165, 200),
+                        2.0f, 0, you ? 2.0f : 1.0f);
+            text(dl, ImVec2(t.x + 3.0f, t.y + 1.0f), IM_COL32(20, 14, 10, 255),
+                 10.0f, you ? "You" : (ok ? ok->name : "?"), false);
+          }
+        }
+        // Its cast, under the frame, framed when only an Interrupt stops it.
+        if ((foe->flags2 & EnemyFlags2::Channeling) != 0) {
+          const bool hard = (foe->flags2 & EnemyFlags2::Hexer) != 0;
+          ImVec2 c(a.x, a.y + frameH + 3.0f);
+          if (hard) {
+            dl->AddRectFilled(ImVec2(c.x - 2.0f, c.y - 2.0f),
+                              ImVec2(c.x + frameW + 2.0f, c.y + 13.0f),
+                              IM_COL32(225, 230, 245, 255), 2.0f);
+          }
+          bar(dl, c, frameW, 11.0f, foe->windup / 255.0f,
+              hard ? IM_COL32(190, 110, 255, 255) : IM_COL32(255, 205, 70, 255),
+              IM_COL32(20, 16, 10, 235));
+          text(dl, ImVec2(c.x + 3.0f, c.y), IM_COL32(20, 12, 30, 255), 9.0f,
+               hard ? "Volley - interrupt" : "Rally", false);
+        }
+      }
+    }
+  }
 }

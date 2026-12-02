@@ -297,8 +297,11 @@ void EnemySystem::update(float deltaTime,
     auto it = enemies.find(id);
     if (it == enemies.end() || it->second.state == EnemyState::Dead) continue;
     updateEnemy(it->second, players, deltaTime, effectManager);
-    // A cast that left its windup without finishing was interrupted.
     it = enemies.find(id);
+    if (it != enemies.end() && it->second.state != EnemyState::Dead) {
+      blockOnHeroes(it->second, players, effectManager);
+    }
+    // A cast that left its windup without finishing was interrupted.
     if (it != enemies.end() && it->second.channeling &&
         it->second.state != EnemyState::Attack) {
       if (it->second.state == EnemyState::Dead) {
@@ -308,6 +311,7 @@ void EnemySystem::update(float deltaTime,
       }
     }
   }
+  updateMiasma(players, effectManager, deltaTime);
 }
 
 EnemySystem::Target EnemySystem::pickTarget(
@@ -525,13 +529,20 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     if (enemy.channelCdMs > 0.0f) {
       enemy.channelCdMs = std::max(0.0f, enemy.channelCdMs - deltaTime);
     }
-    if (enemy.channeling && confused) {
+    if (enemy.channeling && confused && !enemy.hardCast) {
       enemy.state = EnemyState::Chase;
       enemy.windupMs = 0.0f;
     }
     if (enemy.channeling) enemy.netFlags2 |= EnemyFlags2::Channeling;
+    if (enemy.packRole == Arena::PackRole::Hexer) {
+      enemy.netFlags2 |= EnemyFlags2::Hexer;
+    }
     if (enemy.interruptedMs > 0.0f) enemy.netFlags2 |= EnemyFlags2::Interrupted;
     if (enemy.rallyFxMs > 0.0f) enemy.netFlags2 |= EnemyFlags2::Rallying;
+  }
+
+  if (enemy.heavyBlow && enemy.state == EnemyState::Attack) {
+    enemy.netFlags |= EnemyFlags::HeavyBlow;
   }
 
   // Hitstop: held mid-flinch. Everything waits (windup, knockback, time in
@@ -545,6 +556,24 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   }
 
   enemy.cooldownMs = std::max(0.0f, enemy.cooldownMs - deltaTime);
+
+  // A hard cast (a Hexer's Venom Volley) shrugs off stuns, shoves and
+  // knock-ups: only an Interrupt (EnemySystem::interrupt) ends it.
+  if (enemy.channeling && enemy.hardCast) {
+    enemy.vx = 0.0f;
+    enemy.vy = 0.0f;
+    enemy.knockMs = 0.0f;
+    enemy.airMs = 0.0f;
+    enemy.windupMs -= deltaTime;
+    if (enemy.windupMs <= 0.0f) {
+      resolveAttack(enemy, players, effectManager);
+      if (enemy.state != EnemyState::Dead) {
+        enemy.state = EnemyState::Chase;
+        enemy.cooldownMs = def.cooldownMs;
+      }
+    }
+    return;
+  }
 
   // Knocked up: in the air it cannot act, and only a knockback moves it.
   if (enemy.airMs > 0.0f) {
@@ -632,6 +661,11 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     return;
   }
 
+  if (enemy.trainingDummy != 0) {
+    updateTrainingDummy(enemy, players, mods.canMove, deltaTime);
+    return;
+  }
+
   if (enemy.passive) {
     enemy.vx = 0.0f;
     enemy.vy = 0.0f;
@@ -650,9 +684,17 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     return;
   }
 
-  if (enemy.type == EnemyKind::VenoxaridChanneler && !confused &&
-      updateChanneler(enemy, players, mods.canMove,
-                      mods.movementSpeedMultiplier, deltaTime)) {
+  // Silenced (Berserker's Howl): a caster cannot cast, so it walks in to
+  // melee and does nothing until it can again.
+  const bool silenced = !mods.canUseAbilities && def.tier == EnemyTier::Caster;
+  if (enemy.packRole == Arena::PackRole::Hexer) {
+    if (!confused && !silenced && updateHexer(enemy, players, deltaTime)) {
+      return;
+    }
+  } else if (enemy.type == EnemyKind::VenoxaridChanneler && !confused &&
+             !silenced &&
+             updateChanneler(enemy, players, mods.canMove,
+                             mods.movementSpeedMultiplier, deltaTime)) {
     return;
   }
 
@@ -690,8 +732,9 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   float dist = std::sqrt(dx * dx + dy * dy);
   float reach = enemy.attackRange + target.radius * 0.5f;
   if (target.isShip) reach = target.radius + enemy.attackRange;
+  if (silenced) reach = enemy.radius + target.radius + 10.0f;
 
-  if (dist <= reach && enemy.cooldownMs <= 0.0f) {
+  if (dist <= reach && enemy.cooldownMs <= 0.0f && !silenced) {
     beginAttack(enemy, target);
     return;
   }
@@ -703,7 +746,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     moveY = dy / dist;
   }
   bool hold = false;
-  if (def.tier == EnemyTier::Caster && !target.isShip) {
+  if (def.tier == EnemyTier::Caster && !target.isShip && !silenced) {
     if (dist < enemy.attackRange * 0.45f) {
       moveX = -moveX;
       moveY = -moveY;
@@ -983,6 +1026,17 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
   enemy.aimedAtShip = target.isShip;
   enemy.vx = 0.0f;
   enemy.vy = 0.0f;
+  // A Brute's every Nth swing is a Crushing Blow, with a long tell.
+  enemy.heavyBlow = false;
+  if (enemy.packRole == Arena::PackRole::Brute && !target.isShip) {
+    enemy.swings++;
+    if (enemy.swings % Arena::Tuning::BRUTE_HEAVY_EVERY == 0) {
+      enemy.heavyBlow = true;
+      packTally.heavyStarted++;
+      enemy.windupMs = enemy.windupTotalMs =
+          Arena::Tuning::BRUTE_HEAVY_WINDUP_MS;
+    }
+  }
 
   if (!combat) return;
 
@@ -1000,8 +1054,14 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
   attack.y = enemy.y;
   attack.x2 = target.x;
   attack.y2 = target.y;
-  attack.value = def.windupMs;
+  attack.value = enemy.windupMs;
   combat->emit(attack);
+  if (enemy.heavyBlow) {
+    // The Crushing Blow's tell: a wide red cone, held for the long wind-up.
+    combat->fxTelegraphCone(enemy.x, enemy.y, dirX, dirY,
+                            enemy.attackRange + 60.0f, 70.0f, enemy.windupMs);
+    return;
+  }
 
   switch (def.tier) {
     case EnemyTier::Swarmer:
@@ -1050,7 +1110,11 @@ void EnemySystem::resolveAttack(Enemy& enemy,
                                 std::unordered_map<uint32_t, Player>& players,
                                 EffectManager* effectManager) {
   if (enemy.channeling) {
-    finishRally(enemy, effectManager);
+    if (enemy.packRole == Arena::PackRole::Hexer) {
+      finishVolley(enemy, players);
+    } else {
+      finishRally(enemy, effectManager);
+    }
     return;
   }
   if (!combat) return;
@@ -1067,6 +1131,10 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     confused = effectManager->getEnemyEffects(enemy.id)
                    .hasEffect(EffectType::Confused);
   }
+  const bool heavy = enemy.heavyBlow;
+  enemy.heavyBlow = false;
+  if (heavy) damage *= Arena::Tuning::BRUTE_HEAVY_MULT;
+  const bool brute = enemy.packRole == Arena::PackRole::Brute;
 
   float dx = enemy.aimX - enemy.x;
   float dy = enemy.aimY - enemy.y;
@@ -1075,9 +1143,16 @@ void EnemySystem::resolveAttack(Enemy& enemy,
   float dirY = d > 0.001f ? dy / d : 0.0f;
 
   // Genus flavour applied to whoever gets hit.
-  auto afflict = [this, genus, selfId](Player& victim, bool heavy) {
+  auto afflict = [this, genus, selfId, brute, effectManager](Player& victim,
+                                                             bool heavy) {
     switch (genus) {
       case Genus::Venoxarid:
+        // A Brute's bleed stops stacking at a cap the healer can see.
+        if (brute && effectManager) {
+          const EffectInstance* w = effectManager->getPlayerEffects(victim.id)
+                                        .findEffect(EffectType::Wound);
+          if (w && w->stacks >= Arena::Tuning::BRUTE_WOUND_CAP) break;
+        }
         combat->applyToPlayer(victim, EffectType::Wound, heavy ? 2 : 1, selfId);
         break;
       case Genus::Cerebrian:
@@ -1150,14 +1225,24 @@ void EnemySystem::resolveAttack(Enemy& enemy,
 
   switch (def.tier) {
     case EnemyTier::Swarmer: {
-      float reach = enemy.attackRange + 26.0f;
-      combat->fxSlash(enemy.x, enemy.y, dirX, dirY, reach, 80.0f, theme);
-      combat->playersInCone(enemy.x, enemy.y, dirX, dirY, reach, 45.0f,
-                            [&](Player& victim) {
-                              float dealt = combat->damagePlayer(
-                                  victim, damage, selfId, DamageFlag::Melee);
-                              if (dealt > 0.0f) afflict(victim, false);
-                            });
+      float reach = enemy.attackRange + 26.0f + (heavy ? 34.0f : 0.0f);
+      combat->fxSlash(enemy.x, enemy.y, dirX, dirY, reach, heavy ? 140.0f : 80.0f,
+                      theme);
+      if (heavy) combat->fxBurst(enemy.aimX, enemy.aimY, 60.0f, theme);
+      combat->playersInCone(
+          enemy.x, enemy.y, dirX, dirY, reach, heavy ? 70.0f : 45.0f,
+          [&](Player& victim) {
+            float dealt =
+                combat->damagePlayer(victim, damage, selfId, DamageFlag::Melee);
+            if (dealt > 0.0f) afflict(victim, heavy);
+            if (heavy) {
+              packTally.heavyBlows++;
+              if (const Arena::KitInfo* kit = Arena::kitInfo(victim.characterId)) {
+                packTally.heavyBlowDamage[static_cast<int>(
+                    Arena::combatArchetype(*kit, victim.resource))] += dealt;
+              }
+            }
+          });
       break;
     }
     case EnemyTier::Caster: {
@@ -1700,7 +1785,10 @@ bool EnemySystem::updateChanneler(
   // Channelers in a wave take turns, so a crew can rotate interrupts.
   bool myTurn = accumulatedTime - lastChannelStartMs >= T::CHANNELER_STAGGER_MS;
   for (const auto& [id, other] : enemies) {
-    if (other.channeling && other.state != EnemyState::Dead) myTurn = false;
+    if (other.channeling && other.state != EnemyState::Dead &&
+        other.packRole != Arena::PackRole::Hexer) {
+      myTurn = false;
+    }
   }
   if (enemy.plantMs < 0.0f) {
     if (enemy.channelCdMs > 0.0f || !myTurn) return false;
@@ -1761,9 +1849,13 @@ bool EnemySystem::updateChanneler(
 
 void EnemySystem::interruptChannel(Enemy& enemy) {
   enemy.channeling = false;
+  enemy.hardCast = false;
   enemy.castsInterrupted++;
   enemy.interruptedMs = Arena::Tuning::CHANNELER_INTERRUPTED_MS;
-  enemy.channelCdMs = Arena::Tuning::CHANNELER_RETRY_MS;
+  enemy.channelCdMs = enemy.packRole == Arena::PackRole::Hexer
+                          ? Arena::Tuning::HEXER_RETRY_MS
+                          : Arena::Tuning::CHANNELER_RETRY_MS;
+  if (enemy.packRole == Arena::PackRole::Hexer) packTally.volleysInterrupted++;
   enemy.windupMs = 0.0f;
   enemy.netFlags2 &= ~EnemyFlags2::Channeling;
   enemy.netFlags2 |= EnemyFlags2::Interrupted;
@@ -1829,4 +1921,301 @@ void EnemySystem::taunt(uint32_t enemyId, uint32_t playerId,
   e.threat = std::max(e.threat, top * Arena::Tuning::THREAT_TAUNT_MARGIN + 1.0f);
   enemy->tauntedBy = playerId;
   enemy->tauntMs = std::max(enemy->tauntMs, durationMs);
+}
+
+// ---------------------------------------------------------------------------
+// Mythic+ pack spike (docs/design/MPLUS_SPIKE.md)
+// ---------------------------------------------------------------------------
+
+std::vector<uint32_t> EnemySystem::spawnMythicPack(float x, float y) {
+  namespace T = Arena::Tuning;
+  std::vector<uint32_t> ids;
+  auto place = [&](float angle, float radius, float& px, float& py) {
+    px = x + std::cos(angle) * radius;
+    py = y + std::sin(angle) * radius;
+    if (combat) combat->clampToWorld(px, py);
+  };
+  // Brutes in front, spread so a Defender has to gather them.
+  for (int i = 0; i < T::PACK_BRUTES; i++) {
+    float px, py;
+    place(i * 2.094f, 70.0f, px, py);
+    SpawnOptions o;
+    o.elite = true;
+    uint32_t id = spawn(EnemyKind::VenoxaridGrunt, px, py, o);
+    Enemy& e = enemies[id];
+    e.packRole = Arena::PackRole::Brute;
+    e.maxHealth = e.health = T::BRUTE_HEALTH;
+    e.damage = T::BRUTE_DAMAGE * damageMultiplier;
+    ids.push_back(id);
+  }
+  // Hexers and the Channeler behind them.
+  for (int i = 0; i < T::PACK_HEXERS; i++) {
+    float px, py;
+    place(1.0f + i * 2.6f, 170.0f, px, py);
+    uint32_t id = spawn(EnemyKind::VenoxaridChanneler, px, py);
+    Enemy& e = enemies[id];
+    e.packRole = Arena::PackRole::Hexer;
+    e.maxHealth = e.health = T::HEXER_HEALTH;
+    e.damage = T::HEXER_BOLT_DAMAGE * damageMultiplier;
+    ids.push_back(id);
+  }
+  {
+    float px, py;
+    place(3.6f, 150.0f, px, py);
+    ids.push_back(spawn(EnemyKind::VenoxaridChanneler, px, py));
+  }
+  return ids;
+}
+
+std::vector<uint32_t> EnemySystem::spawnTrainingDummies(float x, float y) {
+  namespace T = Arena::Tuning;
+  std::vector<uint32_t> ids;
+  auto dummy = [&](float px, float py, uint8_t kind) {
+    if (combat) combat->clampToWorld(px, py);
+    SpawnOptions o;
+    o.elite = true;
+    uint32_t id = spawn(EnemyKind::VenoxaridGrunt, px, py, o);
+    Enemy& e = enemies[id];
+    e.trainingDummy = kind;
+    e.maxHealth = e.health = T::DUMMY_HEALTH;
+    e.homeX = e.x;
+    e.homeY = e.y;
+    e.faceX = -1.0f;
+    e.faceY = 0.0f;
+    if (kind == 2) {
+      // Swings like a pack Brute: Crushing Blows, the Wound bleed.
+      e.packRole = Arena::PackRole::Brute;
+      e.damage = T::BRUTE_DAMAGE * damageMultiplier;
+    }
+    ids.push_back(id);
+  };
+  dummy(x, y, 1);  // the lone target
+  for (int i = 0; i < T::DUMMY_CLUMP; i++) {
+    float a = i * 2.0f * 3.14159265f / T::DUMMY_CLUMP;
+    dummy(x + 200.0f + std::cos(a) * 44.0f, y + 260.0f + std::sin(a) * 34.0f,
+          1);
+  }
+  dummy(x - 40.0f, y - 300.0f, 2);  // the tank dummy, apart from the rest
+  return ids;
+}
+
+void EnemySystem::updateTrainingDummy(
+    Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    bool canMove, float deltaTime) {
+  namespace T = Arena::Tuning;
+  enemy.vx = 0.0f;
+  enemy.vy = 0.0f;
+  enemy.state = EnemyState::Idle;
+  enemy.targetPlayerId = 0;
+  // Never dies; back to full once left alone.
+  enemy.sinceHurtMs += deltaTime;
+  if (enemy.sinceHurtMs >= T::DUMMY_RESET_MS ||
+      enemy.health < enemy.maxHealth * T::DUMMY_FLOOR) {
+    enemy.health = enemy.maxHealth;
+  }
+  // Pulled or knocked away: walk back home.
+  float hx = enemy.homeX - enemy.x, hy = enemy.homeY - enemy.y;
+  float hd = std::sqrt(hx * hx + hy * hy);
+  if (hd > 6.0f && canMove) {
+    float step = std::min(hd, 140.0f * deltaTime / 1000.0f);
+    enemy.x += hx / hd * step;
+    enemy.y += hy / hd * step;
+    enemy.vx = hx / hd * 140.0f;
+    enemy.vy = hy / hd * 140.0f;
+    enemy.state = EnemyState::Chase;
+  }
+  if (enemy.trainingDummy != 2) return;
+  // The tank dummy swings at the nearest hero in reach.
+  const Player* hero = nullptr;
+  float best = enemy.attackRange + enemy.radius + T::PLAYER_RADIUS;
+  for (const auto& [id, p] : players) {
+    if (!p.isAlive() || p.characterId == 0) continue;
+    float d = std::hypot(p.x - enemy.x, p.y - enemy.y);
+    if (d <= best) {
+      best = d;
+      hero = &p;
+    }
+  }
+  if (!hero) return;
+  enemy.targetPlayerId = hero->id;
+  float fx = hero->x - enemy.x, fy = hero->y - enemy.y;
+  float fd = std::sqrt(fx * fx + fy * fy);
+  if (fd > 0.001f) {
+    enemy.faceX = fx / fd;
+    enemy.faceY = fy / fd;
+  }
+  if (enemy.cooldownMs > 0.0f) return;
+  Target target;
+  target.valid = true;
+  target.id = hero->id;
+  target.x = hero->x;
+  target.y = hero->y;
+  target.radius = T::PLAYER_RADIUS;
+  beginAttack(enemy, target);
+}
+
+bool EnemySystem::updateHexer(
+    Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    float deltaTime) {
+  namespace T = Arena::Tuning;
+  (void)deltaTime;
+  if (enemy.interruptedMs > 0.0f) {
+    enemy.vx = 0.0f;
+    enemy.vy = 0.0f;
+    return true;
+  }
+  const Player* hero = nullptr;
+  float heroDist = T::HEXER_ENGAGE_RANGE;
+  for (const auto& [id, p] : players) {
+    if (!p.isAlive() || p.characterId == 0) continue;
+    float d = distance(p.x, p.y, enemy.x, enemy.y);
+    if (d < heroDist) {
+      heroDist = d;
+      hero = &p;
+    }
+  }
+  if (!hero) return false;
+  // Engaged: the first volley waits a beat, and each further Hexer in the
+  // fight waits a gap more, so their volleys come in turn.
+  if (enemy.channelCdMs < 0.0f) {
+    int engaged = 0;
+    for (const auto& [id, other] : enemies) {
+      if (id != enemy.id && other.packRole == Arena::PackRole::Hexer &&
+          other.state != EnemyState::Dead && other.channelCdMs >= 0.0f) {
+        engaged++;
+      }
+    }
+    enemy.channelCdMs = T::HEXER_FIRST_CAST_MS + engaged * T::HEXER_CAST_GAP_MS;
+  }
+  if (enemy.channelCdMs > 0.0f || enemy.state == EnemyState::Attack) {
+    return false;  // bolts and kiting, as any caster
+  }
+  enemy.state = EnemyState::Attack;
+  enemy.channeling = true;
+  enemy.hardCast = true;
+  enemy.windupMs = enemy.windupTotalMs = T::HEXER_CAST_MS;
+  enemy.aimX = hero->x;
+  enemy.aimY = hero->y;
+  enemy.aimedAtShip = false;
+  enemy.vx = 0.0f;
+  enemy.vy = 0.0f;
+  enemy.castsStarted++;
+  packTally.volleysStarted++;
+  enemy.netFlags2 |= EnemyFlags2::Channeling;
+  if (combat) {
+    // A small tell at its feet: the volley reaches most of the screen, so
+    // a full-size circle would only tint it. The framed cast bar says what
+    // is coming.
+    combat->fxTelegraphCircle(enemy.x, enemy.y, 90.0f,
+                              T::HEXER_CAST_MS, VfxTheme::Shadow);
+  }
+  return true;
+}
+
+void EnemySystem::finishVolley(Enemy& enemy,
+                               std::unordered_map<uint32_t, Player>& players) {
+  namespace T = Arena::Tuning;
+  enemy.channeling = false;
+  enemy.hardCast = false;
+  enemy.castsCompleted++;
+  enemy.channelCdMs = T::HEXER_COOLDOWN_MS;
+  enemy.rallyFxMs = 900.0f;
+  packTally.volleysLanded++;
+  if (!combat) return;
+  VfxTheme theme = themeFor(Arena::enemyDef(enemy.type).genus);
+  combat->fxRing(enemy.x, enemy.y, T::HEXER_VOLLEY_RANGE, theme);
+  for (auto& [id, p] : players) {
+    if (!p.isAlive() || p.characterId == 0) continue;
+    if (distance(p.x, p.y, enemy.x, enemy.y) > T::HEXER_VOLLEY_RANGE) continue;
+    combat->fxBurst(p.x, p.y, 36.0f, theme);
+    combat->damagePlayer(p, T::HEXER_VOLLEY_DAMAGE * damageMultiplier,
+                         enemy.id);
+    combat->applyToPlayer(p, EffectType::Poison, T::HEXER_VOLLEY_POISON,
+                          enemy.id);
+  }
+}
+
+bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
+  if (!enemy.channeling || enemy.state == EnemyState::Dead) return false;
+  bool hexer = enemy.packRole == Arena::PackRole::Hexer;
+  enemy.state = EnemyState::Chase;
+  interruptChannel(enemy);
+  // Locked out: Silenced, and its next cast waits.
+  if (combat) {
+    combat->applyToEnemy(enemy, EffectType::Silenced, 1, byPlayerId,
+                         Arena::Tuning::INTERRUPT_SILENCE_MS);
+  }
+  if (hexer) {
+    enemy.channelCdMs =
+        std::max(enemy.channelCdMs, Arena::Tuning::INTERRUPT_SILENCE_MS);
+  }
+  packTally.interruptsBy[byPlayerId]++;
+  return true;
+}
+
+void EnemySystem::updateMiasma(std::unordered_map<uint32_t, Player>& players,
+                               EffectManager* effectManager, float deltaTime) {
+  namespace T = Arena::Tuning;
+  if (!combat || !effectManager) return;
+  miasmaMs += deltaTime;
+  if (miasmaMs < T::MIASMA_PULSE_MS) return;
+  miasmaMs = 0.0f;
+  for (auto& [pid, p] : players) {
+    if (!p.isAlive() || p.characterId == 0) continue;
+    int near = 0;
+    uint32_t source = 0;
+    for (const auto& [eid, e] : enemies) {
+      if (e.packRole == Arena::PackRole::None || e.state == EnemyState::Dead) {
+        continue;
+      }
+      if (distance(p.x, p.y, e.x, e.y) <= T::MIASMA_RADIUS + e.radius) {
+        near++;
+        source = eid;
+      }
+    }
+    if (near == 0) continue;
+    const EffectInstance* poison =
+        effectManager->getPlayerEffects(pid).findEffect(EffectType::Poison);
+    int have = poison ? poison->stacks : 0;
+    int add = std::min(near, T::MIASMA_CAP - have);
+    if (add > 0) combat->applyToPlayer(p, EffectType::Poison, add, source);
+  }
+}
+
+void EnemySystem::blockOnHeroes(
+    Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    EffectManager* effectManager) {
+  // The Behemoth blocks by its own rules, a Diver rides its victim, the
+  // boss is too big to shove.
+  if (enemy.type == EnemyKind::VenoxaridBehemoth ||
+      enemy.type == EnemyKind::VenoxaridDiver ||
+      enemy.type == EnemyKind::Boss || Arena::isPrisoner(enemy.type) ||
+      enemy.airborne()) {
+    return;
+  }
+  if (effectManager && effectManager->getEnemyEffects(enemy.id)
+                           .hasEffect(EffectType::Grappled)) {
+    return;  // held by a hero: it goes where they carry it
+  }
+  for (const auto& [id, p] : players) {
+    if (!p.isAlive() || p.characterId == 0) continue;
+    float dx = enemy.x - p.x, dy = enemy.y - p.y;
+    const float minDist = enemy.radius + Arena::Tuning::PLAYER_RADIUS;
+    float d2 = dx * dx + dy * dy;
+    if (d2 >= minDist * minDist) continue;
+    float d = std::sqrt(d2);
+    if (d < 0.01f) {
+      dx = (enemy.id % 2 == 0) ? 1.0f : -1.0f;
+      dy = 0.3f;
+      d = std::sqrt(dx * dx + dy * dy);
+    }
+    enemy.x = p.x + dx / d * minDist;
+    enemy.y = p.y + dy / d * minDist;
+  }
+  if (combat) {
+    combat->clampToWorld(enemy.x, enemy.y);
+    if (const CollisionSystem* solid = combat->collisionSystem()) {
+      solid->pushOutOfTerrain(enemy.x, enemy.y, ENEMY_TERRAIN_RADIUS);
+    }
+  }
 }

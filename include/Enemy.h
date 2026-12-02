@@ -63,6 +63,9 @@ struct Enemy : public Animatable {
   uint8_t netFlags = 0;        // EnemyFlags, mirrored to clients
   uint8_t netFlags2 = 0;       // EnemyFlags2, mirrored to clients
   float sinceHurtMs = 0.0f;    // since anything last damaged it
+  // Training mode (MPLUS_SPIKE.md): 0 a real enemy; 1 a target dummy that
+  // stands at home and never dies; 2 the same, and it swings at you.
+  uint8_t trainingDummy = 0;
   float holdMs = 0.0f;         // Behemoth: held by a blocker, this stretch
   float bracedMs = 0.0f;       // Behemoth: winded and open, time left
   float heldTotalMs = 0.0f;    // Behemoth: all the time it was held
@@ -74,6 +77,11 @@ struct Enemy : public Animatable {
   float interruptedMs = 0.0f;   // showing the stagger
   float rallyFxMs = 0.0f;       // showing the rally going off
   bool knockSoft = false;       // the current shove is only a nudge
+  // Mythic+ pack spike (docs/design/MPLUS_SPIKE.md).
+  Arena::PackRole packRole = Arena::PackRole::None;
+  int swings = 0;           // a Brute: swings started (every Nth is heavy)
+  bool heavyBlow = false;   // a Brute: the swing winding up is a Crushing Blow
+  bool hardCast = false;    // a Hexer: its cast stops only to an Interrupt
 
   // The Diver (issue #107).
   enum class Dive : uint8_t { Stalk, Mark, Leap, Latched };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -149,6 +150,14 @@ class ArenaClient {
     float size = 16.0f;
     float ageMs = 0, lifeMs = 900;
     float driftX = 0;
+    // Numbers are personal (a human's call, 2026-12-01): only yours show,
+    // as scrolling text beside your hero. 0: a world word (IMMUNE...),
+    // drawn where it happened; 1: outgoing (by = who dealt or healed);
+    // 2: incoming damage (on = who took it).
+    uint8_t lane = 0;
+    uint32_t by = 0, on = 0;
+    // A world word (lane 0) only for `by` and `on` ("Stunned").
+    bool personal = false;
   };
 
   struct Banner {
@@ -180,6 +189,20 @@ class ArenaClient {
   void setLocalPlayer(uint32_t playerId) { localPlayerId = playerId; }
   float nowMs() const { return timeMs; }
 
+  // Damage and healing meter, per hero (training mode shows yours). A fight
+  // starts on the first hit and ends after 5 s with nothing dealt; the last
+  // fight's numbers stay up until the next one starts.
+  struct Meter {
+    float damage = 0, healing = 0;
+    float startMs = 0, lastMs = -1e9f;
+    float seconds() const { return std::max(1.0f, (lastMs - startMs) / 1000.0f); }
+  };
+  static constexpr float METER_IDLE_MS = 5000.0f;
+  const Meter* meterFor(uint32_t playerId) const {
+    auto it = meters.find(playerId);
+    return it == meters.end() ? nullptr : &it->second;
+  }
+
   // Stats for the HUD / debugging
   uint32_t eventsReceived() const { return eventCount; }
 
@@ -192,6 +215,8 @@ class ArenaClient {
   std::vector<Projectile> shots;
   std::vector<Zone> groundZones;
   std::vector<FloatText> texts;
+  std::unordered_map<uint32_t, Meter> meters;
+  void meterAdd(uint32_t by, float damage, float healing);
   std::vector<Banner> bannerQueue;
   uint32_t localPlayerId = 0;
   std::vector<HelpPing> pings;

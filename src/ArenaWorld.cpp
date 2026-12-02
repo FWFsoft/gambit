@@ -1009,6 +1009,7 @@ void ArenaView::drawObjectiveSite(ImDrawList* dl, const ClientObjective& o,
 // ---------------------------------------------------------------------------
 
 void ArenaView::drawDistant(ImDrawList* dl) {
+  if (trainingRoom) return;
   const float t = timeSeconds;
   const Player& local = prediction->getLocalPlayer();
 

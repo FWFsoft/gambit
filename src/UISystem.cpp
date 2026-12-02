@@ -58,6 +58,12 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   publishAudio();
   EventBus::instance().publish(
       ControlSchemeChangedEvent{settings.modernControls});
+  // Z (ArenaView): nameplates on or off, saved.
+  EventBus::instance().subscribe<NameplatesToggledEvent>(
+      [this](const NameplatesToggledEvent& e) {
+        settings.nameplates = e.on;
+        settings.save(Settings::DEFAULT_FILENAME);
+      });
   // M / F2 (InputSystem): the same mute as the Settings checkbox, saved.
   EventBus::instance().subscribe<ToggleMuteEvent>(
       [this](const ToggleMuteEvent&) {
@@ -871,6 +877,15 @@ void UISystem::renderSettingsPanel() {
         ControlSchemeChangedEvent{settings.modernControls});
     settings.save(Settings::DEFAULT_FILENAME);
   }
+
+  ImGui::SeparatorText("Display");
+  if (ImGui::Checkbox("Nameplates (Z)", &settings.nameplates)) {
+    if (arenaView) arenaView->setNameplates(settings.nameplates);
+    settings.save(Settings::DEFAULT_FILENAME);
+  }
+  ImGui::SetItemTooltip(
+      "Health bars and names over heads. Casts, warnings and damage numbers "
+      "always show.");
 
   ImGui::Spacing();
   ImGui::Separator();
@@ -1840,4 +1855,9 @@ void UISystem::renderMinimap() {
   }
 
   ImGui::End();
+}
+
+void UISystem::setArenaView(ArenaView* view) {
+  arenaView = view;
+  if (arenaView) arenaView->setNameplates(settings.nameplates);
 }
