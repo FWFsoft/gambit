@@ -117,6 +117,11 @@ void MusicDirector::reset() {
   current.clear();
 }
 
+void MusicDirector::leaveMatch() {
+  reset();
+  firstContactDone = true;
+}
+
 std::string MusicDirector::update(const Inputs& in, float dt) {
   assert(dt >= 0.0f);
   using Arena::MatchPhase;

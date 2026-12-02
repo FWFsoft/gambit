@@ -315,6 +315,482 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`slotsFromButtons`, Volgore), `ArenaHud.cpp`, `ArenaView.cpp` (Reach
   ring), `tests/test_threat.cpp`
 
+## 2026-11-30: Venoxarid Grunt's overhand right keyed by hand, with closed fists
+- **Decision:** The Grunt's `attack` is now keyed as data
+  (`art/models/VenoxaridGrunt.anim.json`), like Kade's and El Presidente's.
+  A human posed three keys in the pose editor against three Meshy reference
+  models made from ChatGPT key-pose images: wind-up (frame 4), strike
+  (frame 5), follow-through (frame 6). Frames 1-3 and 7 are the in-betweens;
+  0 and 8 are his guard. Timing is unchanged (9 frames at 16 fps). The
+  client holds frames 0-4 (45% of the clip) for the server's telegraph and
+  plays 4-8 as the strike, so the wind-up sits on frame 4 on purpose.
+  His idle, run, hit and death are the old code-posed motion, solved into
+  controls (no change in look except the hands, below).
+  - **Hands:** the Grunt now has finger joints (`hands=True`). Every
+    control carries a grip: a loose half-curl (0.3) by default, both fists
+    (1.0) at the strike, the right fist closed and the left half-closed
+    (0.5) at the wind-up. The clip's overlap lags the fingers about a frame
+    and a half behind the arm, so the back hand finishes closing on
+    frame 6; kept, it is the "fist arrives last" feel. The fist axis for
+    this model is (-1, -1, 0) for the left hand, mirrored for the right
+    (opposite axes hook the fingers out like claws).
+  - The wind-up's chest saved as -700 degrees pitch; wrapped to 20 (same
+    rotation) so the in-betweens do not spin the torso.
+  - **Not changed:** the Elite still plays the code-posed clips, so for now
+    the Elite and the Grunt wind up differently.
+- **Pillars:** Clarity serves: a deeper coil on the telegraph frame (right
+  fist cocked behind the head, torso turned away) and a fully extended arm
+  with a closed fist at the hit make "this is the attack and this is where
+  it lands" readable at about 100 px tall. Strategic Crunch: neutral, the
+  telegraph and strike timing are unchanged. Comradery and Creative Builds:
+  neutral.
+- **Why:** Asked for by the human, following the team's animation process
+  (key-pose images, Meshy poses, pose editor, hands last). Kept the clip
+  length so the server telegraph and the client's 45% hold do not move.
+  Checks: silhouette lineup (`silhouette.py --legacy`) flags the Grunt as a
+  look-alike of Kade, Fagan, Jeff and others both before and after; the
+  scores are unchanged because the idle shape is unchanged (a pre-existing
+  flag, not new). Looked at the baked sheet at game size and at close-ups
+  of the fists. **Not seen in the game:** the game does not build on this
+  machine (SDL2_image, SDL2_mixer, glad, glm, imgui and tmxlite from vcpkg
+  are missing), so the clip is verified in sprite previews only. The sheet
+  keeps the same layout (manifest unchanged, 2992 x 2808).
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_grunt.py`,
+  `art/models/VenoxaridGrunt.anim.json`, `art/models/refs/GruntPunch1..3.glb`
+  (Meshy tasks d171954c, c23dd0c4, 9fd5f5c4, shrunk with `shrink.py`),
+  `assets/sprites/actors/VenoxaridGrunt.png`,
+  `docs/prototype/grunt_attack_before_after.png`,
+  `docs/prototype/grunt_attack.gif` (the clip played out, four directions)
+
+---
+## 2026-11-30: Prowlers fill long quiet gaps in a round (H4, #126)
+- **Decision:** When no enemy has been within **600 px** of any living
+  crewmate for **8 s** (only while someone is out of the ship's ring), a
+  small pack (**2-3 / 2-4 / 3-4** by round, no questions) lands **480-580
+  px** from one crewmate out in the field: inside its 620 px aggro range,
+  never within 430 px of anyone, never near the ship. The clock resets
+  whenever an enemy is near and holds while everyone rests at the ship.
+  Constants are `Tuning::PROWLER_*` in `ArenaData.h`; ArenaSim has
+  `--no-prowlers` to compare and reports prowler packs per run.
+- **Pillars:** Strategic Crunch serves: dead time, default crew (Suds,
+  Gravon, Isaac, Zephyr), 20 seeds at each of 1/101/201/301, fell from
+  39.0 / 38.5 / 39.1 / 37.4% to 35.8 / 34.2 / 33.1 / 35.5% (mean 38.5% to
+  34.7%, the ~35% target), about 12.6 prowler packs a match. Wins 77/80
+  to 79/80, crew downs 1.89 to 1.65 a run. Stitches crew (Suds, Gravon,
+  Stitches, Zephyr): 39.5% to 32.6%, wins 80/80 both, downs 2.34 to 2.45.
+  Comradery neutral (the pack picks a random crewmate in the field, so a
+  straggler gets company sooner). Creative Builds neutral. Clarity
+  neutral: prowlers arrive with the usual spawn puffs, about half a
+  screen away.
+- **Why:** #126 asks to fill long gaps with roaming packs, not empty
+  walking. Always-on roaming packs (`--roaming-packs`) took dead time to
+  7.6% but cost wins (71/80) and nearly doubled downs (3.75): that is the
+  horde the 2026-11-15 decision removed. A gap filler only acts on the
+  walks themselves. Quiet thresholds tried: 9 s gave 35.3%, 8 s 32.6-34.7%,
+  6 s 31.4%, 4 s 25.6% with 27 packs a match (back toward a horde). 8 s
+  was picked as the smallest change that reaches the target. Resting at
+  the ship does not count, so the ship cannot become a prowler farm
+  (compare #51). **Departure:** the 2026-11-15 entry says "No roaming
+  spawns in a round"; this is a narrow exception, flagged here for review.
+  Prowler kills drop and score like any other kill. The issue's other
+  parts (raising incoming damage; Bruiser, hex totem, Burner) are not in
+  this change, and its open question (damage everywhere or only on the
+  questions) still needs a human.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h` (`Tuning::PROWLER_*`),
+  `src/MatchDirector.cpp` (`updateProwlers`, `spawnProwlers`),
+  `include/MatchDirector.h`, `tests/test_points_of_interest.cpp`,
+  `tests/arena_sim.cpp`
+## 2026-11-30: Rejoining a match does not restart its landing music (#52)
+- **Decision:** Leaving a running match for the main menu and pressing
+  **Rejoin** continues the same run's music: First Contact (the landing
+  theme) does not start again, the music picks up where the hero stands.
+  A new match after **Abandon** still opens with First Contact. Ability
+  sounds that were waiting for their swing when you left are dropped, not
+  played all at once when you come back. The rest of #52 (the world is not
+  drawn, match sound and music stop at the menu, Rejoin/Abandon, the match
+  keeps running for the crew) was already built and was checked again in
+  the native client with the embedded server.
+- **Pillars:** Clarity serves: the landing theme means "a new run is
+  starting"; replaying it mid-round misreported the match, and a burst of
+  stale cast sounds was noise with no hit behind it. Comradery neutral:
+  the match still keeps running for the crew. Crunch and Creative Builds
+  neutral.
+- **Why:** Playtest issue #52. Leaving the match reset the music director
+  as if the run had ended, so Rejoin was heard as a fresh landing.
+- **Status:** Built, needs review
+- **Where:** `src/MusicDirector.cpp` (`leaveMatch`), `src/MusicSystem.cpp`,
+  `include/AbilitySounds.h` (`CastGrouper::clear`), `src/SfxSystem.cpp`
+## 2026-11-30: Questions rotate the spotlight by archetype (F6, issue #119)
+- **Decision:** When a raid or stray pack picks its enemy question, it
+  now picks the **archetype** first (evenly among those with a question
+  that fits), then one of that archetype's questions. It also avoids the
+  archetype the last question asked, and a two-question raid asks two
+  different archetypes. If nothing else fits it falls back to "not the same
+  question", then to the same question again. Counts, round gates
+  (Behemoth and Diver from round 2, Behemoth raids-only) and the live cap
+  are unchanged. The rule lives in `include/QuestionMix.h` as pure
+  functions with unit tests (`QuestionMix`).
+- **Pillars:** Comradery in Competition serves: each archetype gets its
+  moment about as often as the others. Before, the pick was uniform by
+  question, so the Playmaker (Channeler and Diver) was asked 5.4 times a
+  match and the Defender 1.9. Now it's Defender 2.4, Playmaker 3.7,
+  Striker 3.9, Winger 3.8 (ArenaSim, default crew, 60 seeds in 3 batches
+  of 20). Strategic Crunch neutral: 59/60 victories before and after,
+  dead time 37.7% → 37.6%, crew downs 1.68 → 2.00 a match (Behemoth ship
+  damage 11 → 17 a match, since it comes more often). Clarity and
+  Creative Builds neutral (same banners, same enemies).
+- **Why:** The issue's "done when" (every archetype gets its question
+  several times a match, reported by ArenaSim) was met already, but
+  unevenly, and the composition rules had no tests. The Defender is still
+  the lowest because no Defender question fits round 1 or stray packs (the
+  Behemoth's own gates). Lifting that needs a second Defender question or
+  a stray-safe Behemoth, which is a design call, not tuning.
+- **Status:** Built, needs review
+- **Where:** `include/QuestionMix.h`, `MatchDirector::addQuestions`,
+  `tests/test_question_mix.cpp`
+
+## 2026-11-30: Stitches' Flesh Wound floor; Let Me See That cap and heal
+- **Decision:** (1) **Flesh Wound:** Wound never takes Stitches below
+  **1 health**; enemies can still down him. (2) **Let Me See That** moves
+  an ally's Wound onto him only until he has **5** stacks (the rest stays
+  on the ally) and now heals the ally **10 per stack moved, at least 20**
+  (boosted by Flesh Wound like his other heals). The heal was asked for on
+  2026-11-29 and was in the kit docs, but had not been built.
+- **Pillars:** Clarity and Crunch decided (1): going down to your own
+  fuel is neither readable nor a real trade-off. His Wound now costs him
+  health and margin against enemies, not his life. **Trades against
+  Clarity a little:** he now spends much longer below half health
+  (ArenaSim: 165 s a match, was 56), so his bar often looks critical
+  while he is in no danger from himself. Comradery: Let Me See That's heal
+  makes taking an ally's Wound a gift to them, not just a cleanse.
+- **Why:** after the Shrug Off cap (#161) he still went down 4.2 times a
+  match (ArenaSim, Suds/Gravon/Stitches/Zephyr, 20 seeds; Isaac 1.15 in
+  the default crew). With no self-Wound at all he went down 1.8 times, so
+  the bleed caused most of his downs, from all his sources together.
+  Capping Let Me See That alone (at 3, 4 or 5) was within noise (3.2 to
+  4.4). With the floor: **0.15 downs**, crew downs 6.15 to 2.70, 20/20
+  wins. Rejected: removing the self-Wound (it is his identity), and a
+  higher floor (25%) which would make Wound nearly free.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/EffectManager.cpp`, `include/EffectManager.h`,
+  `src/CharacterKits.cpp`, `include/ArenaData.h`,
+  `tests/test_auto_attack.cpp`
+
+## 2026-11-30: Crew personal space; Stitches' Shrug Off Wound cap (playtest)
+- **Decision:** (1) Living heroes closer than **64 px** centre to centre
+  are eased apart on the server at up to **150 px/s**, never into a wall;
+  a stunned or grabbed hero holds still. A CPU gives way to a human (so a
+  human's own movement is never fought); two CPUs or two humans share the
+  push. (2) Stitches' Shrug Off (LMB) adds Wound to himself only while he
+  has fewer than **3** stacks, as his kit always said; the code had no cap.
+- **Pillars:** Clarity decided (1): a crew stacked into one blob hides who
+  is who, who is hurt and who is being hit. 64 px is where the sprites stop
+  overlapping on screen (44 px still overlapped). Comradery: the CPU gives
+  way, so CPU spacing never pushes a player around. (2) is a bug fix for
+  Crunch and Clarity: dying to your own auto-attack is neither a trade-off
+  nor readable.
+- **Why:** playtest: "the characters all bunch up" and "Stitches seems to
+  kill himself by attacking". Without the cap he climbed to 10 Wound (50 a
+  second) from attacking alone. ArenaSim, Suds/Gravon/Stitches/Zephyr, 10
+  seeds: Stitches' downs per match 7.9 to 4.4. **Still open:** 4.4 is
+  three times Isaac's 1.4; the rest comes from Let Me See That and the
+  patches moving Wound onto him, which is his design, and may need a
+  tuning pass. Two humans pushed apart are corrected by the server only
+  (client prediction does not know about the push), so they may see a
+  small nudge; CPUs, the usual case, are unaffected.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/CrewSpacing.h`, `src/ServerGameState.cpp`,
+  `include/ArenaData.h`, `src/CharacterKits.cpp`,
+  `tests/test_crew_spacing.cpp`, `tests/test_auto_attack.cpp`
+
+## 2026-11-30: CPUs build toward a named end state (H3, issue #123)
+- **Decision:** every CPU teammate (server CPUs and ArenaSim bots) picks
+  one of its archetype's end-state builds at the start of each match,
+  seeded, from `specs/infusion-builds.md` (Playmaker 7 options, Winger 5,
+  Defender 5, Striker 9, counting the any-archetype Core Loop and
+  Chimera). It then works its suit one step every 0.3 s, through the same
+  director calls a player's suit screen reaches, so it only slots where
+  the suit opens (the ship, or a field station at night):
+  1. **Core:** the build's core genus (Stasis = Frigidariant, Outbreak =
+     Venoxarid, Inversion = Cerebrian, Cauterize = Magnarok), from its
+     least favourite part. It waits for that genus through round 1 while
+     it holds fewer than 3 items, then takes any core.
+  2. **Deep tree:** the build's tree and genus, tier by tier, on the
+     build's talents, combining ahead toward the Refined (tier 3) and
+     Exalted (tier 4) it will need even while the round caps the tier.
+     Combining keeps the build's favourite part (Talons for Haymaker,
+     Crowns for Battery and Glass Comet).
+  3. **The rest:** the shallow tree to tier 3, then the other trees to
+     tier 2. Deep-genus items stay in the pack until the deep tree is
+     done. Chimera goes wide to tier 3 everywhere and never Ascends.
+  ArenaSim prints each hero's builds, items owned and how complete each
+  build got (core genus plus the four deep tiers).
+- **Minimal build table, not G5:** signature talents and the new
+  part-grade rules are not built (#127), so where a build names a
+  signature talent the CPU takes the nearest built talent at that tier
+  (Lockdown → Overcharge, Setup → Executioner, Crowd Shield and
+  Opportunist → Shared Gift, Purifier → Guardian, Arrival → Tailwind,
+  Lightning Rod → Thorns, Momentum → Hit and Run). Core Loop, which the
+  spec leaves on any core, uses Inversion.
+- **Pillars:** Creative Builds decided it: CPU suits used to be random
+  nodes, so every run's CPUs played the same shapeless build; now they
+  differ run to run and work toward real synergies, and ArenaSim can
+  tune builds against each other. Comradery: CPUs are better teammates
+  (fewer crew downs) and take nothing extra from anyone; pickups are
+  unchanged. **Crunch weakens:** ArenaSim (20 seeds, Suds/Gravon/Isaac/
+  Zephyr) dead time rose from 40.0% to 45.3% of fighting time as the crew
+  got stronger (downs 1.95 → 1.20 per run). Same cause as #158; the fix
+  belongs to pacing (H4, #126), not to weaker CPU suits. Clarity:
+  neutral (no new effects; the server log names each CPU's build).
+- **Why:** issue #123 asks for a named build by the last round. **The
+  limit is supply, not the policy:** Gravon ends a match with about 17
+  Raw infusions and reaches 70% of his build; Suds (3.6), Isaac (3.1)
+  and Zephyr (7) can't finish any 9-Raw end state. Who gets drops is
+  decided by who walks over them. Rejected: steering CPUs toward their
+  genus' territory (more dead time, and a bigger change than #123).
+- **Status:** Built, needs review
+- **Where:** `include/CpuBuilds.h`, `src/CpuBuilds.cpp`,
+  `src/ServerGameState.cpp` (`driveCpuSuits`), `tests/arena_sim.cpp`,
+  `tests/test_cpu_builds.cpp`
+## 2026-11-30: The Crown did not raise dead time; ArenaSim now shows the spread (#158)
+- **Decision:** No gameplay change. ArenaSim's batch summary now prints
+  the per-run spread of dead time (standard deviation and standard error)
+  under the dead-time line.
+- **Pillars:** Strategic Crunch (dead time is the measure of it) and the
+  honesty of the balance lab: a noisy number read as a regression would
+  have sent pacing work after the wrong cause.
+- **Why:** #158 saw dead time go from 34.6% to 40.0% when the Crown
+  merged (seeds 7..26). Over 100 seeds (five ranges of 20):
+  - main with the Crown: 42.2% (batches 40.0 to 43.9)
+  - main with no Crown drops (identical to main before #156): 37.2%
+    (batches 34.6 to 39.6)
+  - Crown drops but the Crown's effect off: the same as main
+    (40.1, 42.7 on two ranges), so the Crown itself adds nothing
+  - Crown drops turned into Talon, Hide, Eye or Sinew instead: 40.3 to
+    44.7, so it is not a missing stat
+  - no Crown drops but one extra random draw per part roll: 39.8% (35.9
+    to 41.8); on seeds 7..26 that draw alone moves 34.6% to 41.8%
+  The rise is mostly how sensitive a 20-seed batch is to the random
+  sequence: changing the part roll from four ways to five reshuffles
+  every later roll. Some part of it may still be real (up to ~2 points),
+  but nothing points at the Crown or a stronger crew. Rejected: a
+  spawn-pacing fix aimed at a stronger crew, since the crew is not
+  stronger (downs and wins do not move consistently).
+  **Still open:** dead time sits around 37 to 42% across seeds with or
+  without the Crown, above the ~35% we read as healthy. That is pacing
+  work for H4 (#126), judged over several seed ranges, not one batch.
+- **Status:** Built, needs review
+- **Where:** `tests/arena_sim.cpp`; issue #158
+
+## 2026-11-30: The Crown part (G4, issue #125)
+- **Decision:** A fifth infusion part, the **Crown**, per
+  `specs/infusion-builds.md` ("Parts and part grades"). It has no stat
+  line; it is a listener. When an enemy within **300** gets the Crown's
+  genus status **from anyone** (crew, the wearer, an echo), the wearer
+  gains the genus buff:
+
+  | Genus | Listens for | Gives |
+  | --- | --- | --- |
+  | Venoxarid | Poison | Haste |
+  | Cerebrian | Expose | Sharpened |
+  | Frigidariant | Slow | Fortified |
+  | Magnarok | Wound | Empowered |
+
+  - One stack per Crown of that genus slotted, up to 3 per firing. The
+    buff's own cap is the limit (5; Sharpened is 1).
+  - Each genus' Crown fires at most once per **0.25 s**, so an area status
+    landing on a pack is one firing, not one per enemy (the spec's 0.25 s
+    visual budget).
+  - **Refined (Share):** the ally who applied the status also gains 1
+    stack, wherever they are.
+  - **Exalted (Throne):** every **2 s**, allies within **250** are raised
+    to the wearer's stacks of that buff.
+  - Crowns drop like any part (1 in 5 drops now), slot anywhere, and show
+    a genus-specific tooltip in the suit and the pack.
+- **Not done / spec gaps:**
+  - Throne's "up to 10 stacks": every buff caps at 5 in `EffectRegistry`
+    (Sharpened at 1), and there is no per-player cap raise yet. It needs
+    the same engine work as Overclock's "Empowered caps 3 higher" (G5,
+    #127), so it waits for that.
+  - The other parts' Refined and Exalted rules (Escalate, Echo, Wake,
+    Bodyguard, ...) are still to build; this issue was the Crown.
+  - Crowns are not scaled by archetype (`Trait::None`): stacks are whole
+    numbers, and the Refined Share is how the spec gives Playmakers and
+    Wingers value from a buff they don't use.
+  - CPUs slot Crowns like any other part; aiming for a build is H3, #123.
+- **Pillars:** Comradery serves: a Crown pays off for what the crew does
+  around you, and Share hands the buff to the crewmate who set it up
+  ("when I win, we win"). Creative Builds serves: it ties any status
+  source (other kits, Talons, cores) to a buff, and four Crowns of four
+  genera are a distinct build. Clarity is neutral to slightly weaker: the
+  buff appears on your buff bar with no line back to its cause; a small
+  crown flash would help and is left for a visual pass. Crunch is neutral.
+- **ArenaSim (20 seeds, Suds/Gravon/Isaac/Zephyr, same seeds as main):**
+  20/20 victories (was 19/20), 2.05 downs per run (was 2.45), healing
+  covers 46.7% of health lost (was 53.8%). Top score: Gravon 10, Zephyr 9,
+  Suds 1 (was Gravon 18, Zephyr 2). Much of that is drops, not Crowns:
+  1 in 5 drops is now a part with no stat line, so CPU Talons are rarer
+  and the Striker's lead shrinks. Recheck after #154 (setup share 1.5).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp` (`InfusionPart::Crown`,
+  `crownStatus`, `crownBuff`, `crownText`, `CROWN_*`), `include/Player.h`
+  (`crownCount`, `crownGrade`, `crownGateMs`, `crownPulseMs`),
+  `src/Infusions.cpp` (`recount`, `crownListen` from `onEnemyDebuffed`,
+  `crownThrone` from `tick`), `src/ArenaHud.cpp` (Crown tooltips),
+  `tests/test_crown.cpp`
+## 2026-11-30: The suit away from the ship is look-only, and says so (#82)
+- **Decision:** During a round the suit (B) still opens anywhere, so you
+  can read your build, but away from the ship it says **AWAY FROM THE
+  SHIP** and "Look only: installing and combining work only beside the
+  ship. Return to the ship to slot." Slots stop glowing, the Combine
+  button and C go dim, drag-to-combine is off, and the hover text says
+  "Return to the ship to slot ..." instead of "Click to slot". At the
+  ship the header reads **AT THE SHIP**. The rule itself is unchanged
+  (`MatchDirector::canWorkOnSuit`: the ship during play, the ship or a
+  field station at night).
+- **Pillars:** Clarity: before, every control looked live and the server
+  silently refused it, so the playtester thought the menu was broken.
+  Strategic Crunch is kept: slotting still means going back to the ship.
+  Rejected: closing the suit away from the ship (reading your build
+  mid-fight is useful).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaHud.cpp` (`drawSuitScreen`),
+  `docs/prototype/suit_away_from_ship.png`, issue #82
+## 2026-11-30: Setup credit share 1.0 to 1.5 (follow-up to G2, #120)
+- **Decision:** `SETUP_CREDIT_SHARE` goes from 1.0 to **1.5**: crew damage
+  on an enemy a Playmaker controlled or moved in the last 3 s scores 0.18
+  points per damage for the Playmaker (the dealer still keeps all of their
+  own 0.12).
+- **Pillars:** Comradery decided it. With G2 and G3 (archetype trait
+  scaling) both in, the Striker topped the score in 18 of 20 ArenaSim runs
+  (Suds/Gravon/Isaac/Zephyr, seeds 7..26) and the Playmaker in 2. At 1.5
+  it is Gravon 13, Zephyr 7: neither role owns the top, and setup is 41%
+  of Zephyr's score. Trades against nothing for the crew: no one loses
+  points.
+- **Why:** G3 raised the Striker's damage multiplier, so the 1.0 share
+  that balanced G2 alone no longer did. Rejected: cutting the Striker's
+  DMG multiplier (punishes the role for doing its job). **Still open:**
+  Defenders and Wingers never top the score (Suds 0/20, Isaac 0/20);
+  they need their own way to score (taunt held, damage absorbed, healing),
+  not a bigger Playmaker share.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/ArenaData.h` (`SETUP_CREDIT_SHARE`),
+  `specs/scoring-and-economy.md`
+
+## 2026-11-29: Setup credit and PLAY MADE (G2, issue #120)
+- **Decision:** A Playmaker who controls an enemy (stun, snare, confuse,
+  grab, taunt) or moves it (knockback, knock-up, pull, throw) owns it for
+  3 s: other heroes' damage to it also scores for the Playmaker at a share
+  of **1.0** (0.12 points per damage, the same as damage itself), shown
+  as its own Setup line (scoreboard and end screen columns, a gold `+N` in
+  the compact list). One ability use catching **3+** enemies within
+  **3.5 s** is a play: PLAY MADE with caught, kills and crew damage. No
+  score bonus for a play; the setup credit is the reward.
+  Credit follows the ability use through timers, projectiles and zones
+  (an "acting player" carried on each), so a delayed stun from the same
+  cast joins the same play.
+- **Pillars:** Comradery decided the share: the crew's damage is the
+  Playmaker's win ("when I win, we win"), and nothing is taken from the
+  dealer. At 0.5 the Striker still topped the score 8 matches in 10; at
+  1.0 it is Zephyr 6, Gravon 4 (ArenaSim, 10 seeds), so neither role owns
+  the top. Creative Builds: control and displacement now pay, which makes
+  Setup / Gather builds worth taking. Clarity: plays happen about every
+  17 s, so a crew-wide banner each time would be clutter; the maker gets
+  the banner, the crew only for big plays (3+ kills or 6+ caught), and
+  everyone sees "PLAY MADE" float up on the spot.
+- **Why:** Rejected a score bonus per play (the spec asks for a callout
+  and the credit already pays) and counting Slow (too common to mean a
+  setup). Damage over time does not earn setup credit yet (it scores
+  through a separate path); worth adding if Poison builds feel left out.
+  Defenders and Wingers still never top the score in ArenaSim: a known
+  gap outside this issue.
+- **Status:** Built, needs review
+- **Where:** `src/AbilitySystem.cpp` (`noteSetup`, `creditSetup`,
+  `updatePlays`, the acting player), `include/ArenaData.h` (tuning),
+  `src/ArenaClient.cpp` + `src/ArenaHud.cpp` (callout, columns),
+  `src/NetworkProtocol.cpp` (two fields per player),
+  `specs/scoring-and-economy.md`, `tests/test_setup_credit.cpp`,
+  `tests/arena_sim.cpp` (scoring table)
+
+## 2026-11-29: Archetype multipliers on part effects (G3, issue #121)
+- **Decision:** Each infusion part's own effect is scaled by the wearer's
+  archetype, per the table in `specs/infusion-builds.md` ("Trait
+  multipliers"): Very High x1.25, High x1.0, Mid x0.75, Low x0.5, Very
+  Low x0.25.
+  - Talon (+6% damage) is tagged DMG: +7.5% on a Striker, +3% on a
+    Defender, +1.5% on a Winger or Playmaker.
+  - Hide (+12 max health) is tagged Resilience: +15 on a Defender, +9 on
+    everyone else.
+  - Sinew (+4% move speed) is tagged Mobility: +5% Playmaker, +4% Winger,
+    +3% Striker, +1% Defender.
+  - Eye (recharge 6% faster) is untagged and stays the same for everyone:
+    the spec's tag list has no trait for general ability recharge, and its
+    "Eyes everywhere" build is meant for any archetype.
+  - The multiplier uses the kit's own archetype, not its combat one
+    (Fagan's relics), so a suit's numbers never change mid-fight.
+  - The suit screen and every item tooltip show the hero's own numbers
+    with the reason, e.g. "+7.5% damage (Striker x1.25)".
+  - One table in `ArenaData.cpp` (archetype x trait) plus a trait tag on
+    each part; later outputs (G4's Crown, signature talents) can reuse
+    `Arena::traitMultiplier`.
+- **Not done:** threat for Defenders riding the same table. Threat already
+  has its own Defender multiplier (`AbilitySystem::threatMultiplier`,
+  #106), and no infusion output makes threat yet. Genus effects and core
+  verbs are not scaled yet either; the issue asked for part effects.
+- **Pillars:** Creative Builds serves (the same item means a different job
+  on each role) and Comradery serves (the archetype maxima hold: a Winger
+  stacking Talons does not out-damage the Striker). Clarity serves: the
+  tooltip names the multiplier. Crunch is neutral.
+- **ArenaSim (10 seeds, Suds/Gravon/Isaac/Zephyr):** most CPU parts now
+  scale under x1, so the crew is a little weaker: downs 1.7 to 2.7 per
+  run, healing covers 54.9% of health lost (was 59.9%), still 10/10
+  victories. Worth rechecking once CPUs slot toward a build (H3, #123).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp` (`Trait`,
+  `TRAIT_MULTIPLIERS`, `partMultiplier`, `partDescription`),
+  `src/Infusions.cpp` (`partTotal`, Hide on slotting), `src/ArenaHud.cpp`
+  (`SuitView::partText`), `tests/test_infusions.cpp`
+  (`testArchetypeMultipliers`)
+
+## 2026-11-29: Verb-core fixes from the #148 review (G1, issue #112)
+- **Decision:** Six fixes the review of the verb cores found:
+  - Nyx's swarm repeat of a core no longer heals with Shared Gift a second
+    time or schedules a second Mind Echo. It still does the verb and the
+    rest of Genealogy where the swarm is.
+  - Mind Echo does nothing if its caster has died in the 1.5 s before it
+    goes off.
+  - Death ends a Stasis, so a revived hero's buffs are not still frozen.
+  - Cauterize pays out only the whole Mend ticks still to come (it rounded
+    up to a fraction of a tick, and always paid at least one).
+  - The cooldown floors also stop recharge bonuses from speeding up an
+    ability whose base cooldown is already at or under the floor.
+  - Overmind's link-group counter and its "sharing now" guard live on the
+    AbilitySystem instead of in process-wide statics.
+- **Pillars:** Comradery (Nyx no longer double-dips on Shared Gift) and
+  Clarity (no echo from a dead hero, no frozen buffs after a revive).
+  Nothing else changes in play.
+- **Status:** Built, needs review
+- **Where:** `src/Infusions.cpp`, `src/AbilitySystem.cpp`,
+  `include/AbilitySystem.h`, `src/EffectManager.cpp`,
+  `tests/test_infusions.cpp`
+
+## 2026-11-29: Core aim ring (G1 follow-up, issue #112)
+- **Decision:** While your core (E) is ready, a faint dashed ring in its
+  genus colour shows where it would land: radius 200 at the cursor,
+  clamped to 500 px from you, the same `Infusions::coreCentre` the server
+  uses. Only you see your own ring, and it hides while the core recharges
+  or you are down. It is dashed and nearly unfilled so it never reads as
+  an enemy telegraph, which is solid and filled. Requested by a human.
+- **Pillars:** Clarity serves: you see what the area verb will catch
+  before you commit. Risk: one more ring on the ground; it is local,
+  faint and only shown while the core is ready.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/ArenaView.cpp` (`drawCoreAim`).
+  [In-game frame](../prototype/core_aim_ring.png) (the pink dashed ring at
+  right).
+
 ## 2026-11-29: The four cores are genus verbs (G1, issue #112)
 - **Decision:** Built `specs/infusion-builds.md` Part 0, which a human
   approved. Every core (E) is now an area of radius 200 at the cursor

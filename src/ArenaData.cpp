@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 
 namespace Arena {
 
@@ -1110,17 +1111,145 @@ static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
     },
 };
 
+// Eye's recharge has no trait in the spec's tag list, so it is the same
+// for everyone ("Eyes everywhere" builds work on any archetype).
 static const InfusionPartInfo PARTS[PART_COUNT] = {
-    {"Talon", "+6% damage", 0.06f, 0.0f, 0.0f, 0.0f},
-    {"Hide", "+12 max health", 0.0f, 12.0f, 0.0f, 0.0f},
-    {"Eye", "Abilities recharge 6% faster", 0.0f, 0.0f, 0.06f, 0.0f},
-    {"Sinew", "+4% move speed", 0.0f, 0.0f, 0.0f, 0.04f},
+    {"Talon", "+6% damage", 0.06f, 0.0f, 0.0f, 0.0f, Trait::Damage},
+    {"Hide", "+12 max health", 0.0f, 12.0f, 0.0f, 0.0f, Trait::Resilience},
+    {"Eye", "Abilities recharge 6% faster", 0.0f, 0.0f, 0.06f, 0.0f,
+     Trait::None},
+    {"Sinew", "+4% move speed", 0.0f, 0.0f, 0.0f, 0.04f, Trait::Mobility},
+    {"Crown",
+     "When an enemy within 300 gets this genus' status from anyone, you "
+     "gain its buff (up to 5)",
+     0.0f, 0.0f, 0.0f, 0.0f, Trait::None},
 };
+
+EffectType crownStatus(Genus genus) {
+  switch (genus) {
+    case Genus::Venoxarid:
+      return EffectType::Poison;
+    case Genus::Cerebrian:
+      return EffectType::Expose;
+    case Genus::Frigidariant:
+      return EffectType::Slow;
+    case Genus::Magnarok:
+      return EffectType::Wound;
+    default:
+      break;
+  }
+  assert(false && "crownStatus: no genus");
+  return EffectType::Slow;
+}
+
+// Names here rather than EffectRegistry: some targets link ArenaData
+// without Effect.cpp.
+std::string crownText(Genus genus, int grade) {
+  assert(validGrade(grade));
+  static const char* STATUS[] = {"", "Poison", "Expose", "Slow", "Wound"};
+  static const char* BUFF[] = {"", "Haste", "Sharpened", "Fortified",
+                               "Empowered"};
+  int g = static_cast<int>(genus);
+  assert(g >= 1 && g <= GENUS_COUNT);
+  char text[320];
+  std::snprintf(text, sizeof text,
+                "When an enemy within %g gets %s from anyone, you gain %s "
+                "(1 per %s Crown, up to %d at once)",
+                CROWN_RADIUS, STATUS[g], BUFF[g], genusName(genus),
+                CROWN_STACKS_PER_FIRE);
+  std::string out = text;
+  if (grade >= GRADE_REFINED) {
+    out += std::string(". Share: the ally who applied it gains ") + BUFF[g];
+  }
+  if (grade >= GRADE_EXALTED) {
+    std::snprintf(text, sizeof text,
+                  ". Throne: every %g s, allies within %g are raised to "
+                  "your %s",
+                  CROWN_THRONE_PULSE_MS / 1000.0f, CROWN_THRONE_RADIUS,
+                  BUFF[g]);
+    out += text;
+  }
+  return out;
+}
+
+EffectType crownBuff(Genus genus) {
+  switch (genus) {
+    case Genus::Venoxarid:
+      return EffectType::Haste;
+    case Genus::Cerebrian:
+      return EffectType::Sharpened;
+    case Genus::Frigidariant:
+      return EffectType::Fortified;
+    case Genus::Magnarok:
+      return EffectType::Empowered;
+    default:
+      break;
+  }
+  assert(false && "crownBuff: no genus");
+  return EffectType::Haste;
+}
 
 const InfusionPartInfo& partInfo(InfusionPart part) {
   int index = static_cast<int>(part);
   assert(index >= 0 && index < PART_COUNT);
   return PARTS[index];
+}
+
+// Very High x1.25, High x1.0, Mid x0.75, Low x0.5, Very Low x0.25, from
+// ARCHETYPES.md. Rows in Archetype order.
+static const float TRAIT_MULTIPLIERS[4][TRAIT_COUNT] = {
+    // Damage Healing Control Resilience Mobility
+    {0.5f, 0.75f, 0.75f, 1.25f, 0.25f},   // Defender
+    {1.25f, 0.5f, 0.25f, 0.75f, 0.75f},   // Striker
+    {0.25f, 1.25f, 0.75f, 0.75f, 1.0f},   // Winger
+    {0.25f, 0.75f, 1.25f, 0.75f, 1.25f},  // Playmaker
+};
+
+float traitMultiplier(Archetype archetype, Trait trait) {
+  if (trait == Trait::None) return 1.0f;
+  int a = static_cast<int>(archetype);
+  int t = static_cast<int>(trait);
+  assert(a >= 0 && a < 4 && t >= 0 && t < TRAIT_COUNT);
+  return TRAIT_MULTIPLIERS[a][t];
+}
+
+// The kit's own archetype, not its combat one (Fagan's relics), so a suit
+// does not change its numbers mid-fight.
+float partMultiplier(InfusionPart part, uint32_t characterId) {
+  const KitInfo* kit = kitInfo(characterId);
+  return kit ? traitMultiplier(kit->archetype, partInfo(part).trait) : 1.0f;
+}
+
+std::string partDescription(InfusionPart part, uint32_t characterId) {
+  const InfusionPartInfo& info = partInfo(part);
+  const KitInfo* kit = kitInfo(characterId);
+  if (!kit || info.trait == Trait::None) return info.description;
+  float k = partMultiplier(part, characterId);
+  char amount[64];
+  switch (part) {
+    case InfusionPart::Talon:
+      std::snprintf(amount, sizeof amount, "+%g%% damage",
+                    info.damageBonus * 100.0f * k);
+      break;
+    case InfusionPart::Hide:
+      std::snprintf(amount, sizeof amount, "+%g max health",
+                    info.maxHealthBonus * k);
+      break;
+    case InfusionPart::Eye:
+      std::snprintf(amount, sizeof amount, "Abilities recharge %g%% faster",
+                    info.rechargeBonus * 100.0f * k);
+      break;
+    case InfusionPart::Sinew:
+      std::snprintf(amount, sizeof amount, "+%g%% move speed",
+                    info.speedBonus * 100.0f * k);
+      break;
+    case InfusionPart::Crown:
+      return info.description;  // unscaled (Trait::None); kept for -Wswitch
+  }
+  char text[128];
+  std::snprintf(text, sizeof text, "%s (%s x%g)", amount,
+                archetypeName(kit->archetype), k);
+  return text;
 }
 
 // The suit layout: one entry per node, in Talent order. Tier 1 is the single

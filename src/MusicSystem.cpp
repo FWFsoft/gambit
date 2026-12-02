@@ -146,7 +146,8 @@ void MusicSystem::followMatch(float dtSeconds) {
     currentTrack.clear();
     channels.clear();
     radioClock = 0.0;
-    director.reset();
+    // Rejoin returns to the same run: no second First Contact.
+    director.leaveMatch();
     return;
   }
   // Our track finished (each plays once; the playlist moves on).

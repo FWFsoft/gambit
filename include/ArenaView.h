@@ -294,6 +294,7 @@ class ArenaView {
   // World
   void renderWorld(ImDrawList* dl);
   void drawGround(ImDrawList* dl);
+  void drawCoreAim(ImDrawList* dl);
   // Classic controls on the ground: where a click sent you (green: move,
   // red: attack) and a ring under the enemy you are attacking.
   void drawOrders(ImDrawList* dl);

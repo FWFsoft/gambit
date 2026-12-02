@@ -119,9 +119,18 @@ void recount(Player& player) {
     for (uint8_t& grade : row) grade = 0;
   }
   for (uint8_t& count : player.partsSlotted) count = 0;
+  for (uint8_t& count : player.crownCount) count = 0;
+  for (uint8_t& grade : player.crownGrade) grade = 0;
+  auto countCrown = [&player](Genus genus, InfusionPart part, uint8_t grade) {
+    if (part != InfusionPart::Crown) return;
+    int g = static_cast<int>(genus);
+    player.crownCount[g]++;
+    player.crownGrade[g] = std::max(player.crownGrade[g], grade);
+  };
   if (player.coreGenus != Genus::None) {
     player.partsSlotted[static_cast<int>(player.corePart)] +=
         Arena::gradeRawCount(player.coreGrade);
+    countCrown(player.coreGenus, player.corePart, player.coreGrade);
   }
   for (int i = 0; i < Arena::suitNodeCount(); i++) {
     Genus genus = player.nodeGenus[i];
@@ -133,6 +142,7 @@ void recount(Player& player) {
         std::max(player.genusGradeInTree[tree][g], player.nodeGrade[i]);
     player.partsSlotted[static_cast<int>(player.nodePart[i])] +=
         Arena::gradeRawCount(player.nodeGrade[i]);
+    countCrown(genus, player.nodePart[i], player.nodeGrade[i]);
   }
   Arena::SuitSlots suit = player.suitSlots();
   for (int t = 0; t < Arena::TREE_COUNT; t++) {
@@ -153,12 +163,13 @@ uint8_t* packCount(Player& player, Genus genus, InfusionPart part, int grade) {
   return &player.infusionInventory[g - 1][p][grade - 1];
 }
 
-// Sum of one part stat over every slotted item.
+// Sum of one part stat over every slotted item, scaled by archetype.
 float partTotal(const Player& player, float Arena::InfusionPartInfo::*stat) {
   float total = 0.0f;
   for (int p = 0; p < Arena::PART_COUNT; p++) {
-    total += player.partsSlotted[p] *
-             (Arena::partInfo(static_cast<InfusionPart>(p)).*stat);
+    InfusionPart part = static_cast<InfusionPart>(p);
+    total += player.partsSlotted[p] * (Arena::partInfo(part).*stat) *
+             Arena::partMultiplier(part, player.characterId);
   }
   return total;
 }
@@ -361,9 +372,14 @@ void cauterize(AbilitySystem& sys, Player& self,
     ActiveEffects& fx = sys.effects().mutableEffects(id, false);
     const EffectInstance* mend = fx.findEffect(EffectType::Mend);
     if (!mend) continue;
-    // Every tick still to come, now.
-    float heal = mend->stacks * mendPerStack *
-                 std::max(1.0f, mend->remainingDuration / 1000.0f) * potency;
+    // Every tick still to come, now: Mend ticks each whole second
+    // (EffectManager::tickWoundMend), and one with no end ticks once more.
+    float ticks =
+        mend->remainingDuration < 0.0f
+            ? 1.0f
+            : std::floor((mend->remainingDuration + mend->lastTickTime) /
+                         1000.0f);
+    float heal = mend->stacks * mendPerStack * ticks * potency;
     fx.removeEffect(EffectType::Mend);
     sys.fxBurst(ally->x, ally->y, 50.0f, VfxTheme::Fire);
     sys.healPlayer(selfId, *ally, heal);
@@ -509,7 +525,8 @@ void carrier(AbilitySystem& sys, const std::vector<uint32_t>& ids, float x,
 // The Genealogy column (spec, "Genus effects"): it modifies the core
 // through the shared "act on an area" shape, so it works on every core.
 void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
-                        float radius, const std::vector<uint32_t>& ids) {
+                        float radius, const std::vector<uint32_t>& ids,
+                        bool repeat) {
   uint32_t selfId = self.id;
   auto each = [&](auto fn) {
     for (uint32_t id : ids) {
@@ -538,9 +555,8 @@ void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
       ids.size() > 1) {
     // Overmind: one link group per cast, unique across casters (CPU
     // player ids start at 0x40000000, so ids cannot be packed into it).
-    static uint32_t lastGroup = 0;
-    if (++lastGroup == 0) lastGroup = 1;
-    uint32_t group = lastGroup;
+    if (++sys.overmindGroup == 0) sys.overmindGroup = 1;
+    uint32_t group = sys.overmindGroup;
     float until = sys.nowMs() + OVERMIND_MS;
     each([&](Enemy& e) {
       e.overmindGroup = group;
@@ -571,11 +587,14 @@ void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
     // Cataclysm
     spawnMoltenPatch(sys, selfId, x, y, radius * 0.8f, 3000.0f, 4.0f * molten);
   }
-  // Mind Echo
-  if (has(self, Genus::Cerebrian, InfusionTree::Genealogy, REFINED)) {
+  // Mind Echo. One per cast: a repeat (Nyx's swarm) does not echo again.
+  if (!repeat &&
+      has(self, Genus::Cerebrian, InfusionTree::Genealogy, REFINED)) {
     AbilitySystem* s = &sys;
     Genus genus = self.coreGenus;
     sys.schedule(MIND_ECHO_DELAY_MS, [s, selfId, genus, x, y, radius]() {
+      const Player* caster = s->findPlayer(selfId);
+      if (!caster || caster->isDead()) return;
       s->fxRing(x, y, radius, VfxTheme::Psychic);
       coreVerb(*s, selfId, genus, x, y, radius, MIND_ECHO_POTENCY, true);
     });
@@ -722,6 +741,93 @@ bool swarmRiding(const Player& player) {
          player.infusionCounter[MOBILITY][VENOXARID] >= 5;
 }
 
+// ---- Crown (G4, #125) -------------------------------------------------------
+// A Crown listens: when an enemy within Arena::CROWN_RADIUS gets its genus
+// status from anyone, the wearer gains the genus buff, one stack per Crown
+// of that genus (up to CROWN_STACKS_PER_FIRE), at most once per
+// CROWN_GATE_MS. The buff's own cap is the limit (5; Sharpened 1). Crowns
+// only grant buffs to players, and only enemy statuses reach here, so they
+// cannot loop (proc depth 1).
+void crownListen(AbilitySystem& sys, const Enemy& enemy, EffectType type,
+                 uint32_t sourceId) {
+  struct Fire {
+    uint32_t wearerId;
+    Genus genus;
+  };
+  std::vector<Fire> fires;
+  sys.playersInCircle(enemy.x, enemy.y, Arena::CROWN_RADIUS,
+                      [&](Player& wearer) {
+                        if (wearer.isDead()) return;
+                        for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+                          Genus genus = static_cast<Genus>(g);
+                          if (wearer.crownCount[g] == 0 ||
+                              wearer.crownGateMs[g] > 0.0f ||
+                              Arena::crownStatus(genus) != type) {
+                            continue;
+                          }
+                          fires.push_back({wearer.id, genus});
+                        }
+                      });
+  for (const Fire& fire : fires) {
+    Player* wearer = sys.findPlayer(fire.wearerId);
+    assert(wearer != nullptr);
+    int g = static_cast<int>(fire.genus);
+    wearer->crownGateMs[g] = Arena::CROWN_GATE_MS;
+    EffectType buff = Arena::crownBuff(fire.genus);
+    int stacks = std::min<int>(wearer->crownCount[g],
+                               Arena::CROWN_STACKS_PER_FIRE);
+    sys.applyToPlayer(*wearer, buff, stacks, wearer->id, -1.0f);
+    // Share (Refined): the ally who applied the status gets the buff too.
+    if (wearer->crownGrade[g] >= REFINED && sourceId != wearer->id) {
+      Player* applier = sys.findPlayer(sourceId);
+      if (applier && !applier->isDead()) {
+        sys.applyToPlayer(*applier, buff, 1, wearer->id, -1.0f);
+      }
+    }
+  }
+}
+
+// Throne (Exalted): every CROWN_THRONE_PULSE_MS, allies within
+// CROWN_THRONE_RADIUS are raised to the wearer's stacks of each Exalted
+// Crown's buff.
+void crownThrone(AbilitySystem& sys, Player& wearer, float dtMs) {
+  bool throne = false;
+  for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+    if (wearer.crownCount[g] > 0 && wearer.crownGrade[g] >= EXALTED) {
+      throne = true;
+    }
+  }
+  if (!throne || wearer.isDead()) {
+    wearer.crownPulseMs = 0.0f;
+    return;
+  }
+  wearer.crownPulseMs += dtMs;
+  if (wearer.crownPulseMs < Arena::CROWN_THRONE_PULSE_MS) return;
+  wearer.crownPulseMs -= Arena::CROWN_THRONE_PULSE_MS;
+  std::vector<uint32_t> allies;
+  uint32_t wearerId = wearer.id;
+  sys.playersInCircle(wearer.x, wearer.y, Arena::CROWN_THRONE_RADIUS,
+                      [&](Player& other) {
+                        if (other.id != wearerId && !other.isDead()) {
+                          allies.push_back(other.id);
+                        }
+                      });
+  for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+    if (wearer.crownCount[g] == 0 || wearer.crownGrade[g] < EXALTED) continue;
+    EffectType buff = Arena::crownBuff(static_cast<Genus>(g));
+    int mine = sys.effects().getPlayerEffects(wearerId).getStacks(buff);
+    if (mine == 0) continue;
+    for (uint32_t id : allies) {
+      Player* ally = sys.findPlayer(id);
+      if (!ally) continue;
+      int theirs = sys.effects().getPlayerEffects(id).getStacks(buff);
+      if (theirs < mine) {
+        sys.applyToPlayer(*ally, buff, mine - theirs, wearerId, -1.0f);
+      }
+    }
+  }
+}
+
 }  // namespace
 
 namespace Infusions {
@@ -783,6 +889,7 @@ bool slotInfusion(Player& player, Genus genus, InfusionPart part, int grade,
 
   // A Hide raises max health at once, and fills the new health in.
   float hide = Arena::partInfo(part).maxHealthBonus *
+               Arena::partMultiplier(part, player.characterId) *
                static_cast<float>(Arena::gradeRawCount(grade));
   if (hide > 0.0f) {
     player.maxHealth += hide;
@@ -825,6 +932,8 @@ void resetForRound(Player& player) {
   }
   for (float& timer : player.talentTimer) timer = 0.0f;
   for (int& counter : player.talentCounter) counter = 0;
+  for (float& gate : player.crownGateMs) gate = 0.0f;
+  player.crownPulseMs = 0.0f;
 }
 
 float maxHealthBonus(const Player& player) {
@@ -879,15 +988,15 @@ void castCore(AbilityContext& ctx, bool repeat) {
   std::vector<uint32_t> affected = enemiesInArea(sys, x, y, radius);
   coreVerb(sys, selfId, genus, x, y, radius, 1.0f, false);
   if (Player* still = sys.findPlayer(selfId)) {
-    genealogyAfterCore(sys, *still, x, y, radius, affected);
+    genealogyAfterCore(sys, *still, x, y, radius, affected, repeat);
   }
   if (supernova) {
     sys.fxRing(x, y, radius + 30.0f, VfxTheme::Fire);
     spawnMoltenPatch(sys, selfId, x, y, radius, 6000.0f, 6.0f);
   }
 
-  // Shared Gift: the core ability heals the team around you.
-  if (self.hasTalent(Talent::SharedGift)) {
+  // Shared Gift: the core ability heals the team around you, once per cast.
+  if (!repeat && self.hasTalent(Talent::SharedGift)) {
     forAllies(sys, self, 300.0f, [&](Player& ally) {
       sys.healPlayer(selfId, ally, ally.maxHealth * 0.08f);
     });
@@ -896,17 +1005,17 @@ void castCore(AbilityContext& ctx, bool repeat) {
 
 void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
                      int stacks, uint32_t sourceId, float durationMs) {
+  crownListen(sys, enemy, type, sourceId);
   // Overmind: a debuff one linked enemy gets spreads to the others that
   // lack it, as 1 stack. Presence spreads, stacks do not: an area debuff
   // over the whole group would otherwise land once per member. The copies
   // are echoes (proc depth 1): they are not shared again.
   (void)stacks;
-  static bool sharing = false;
-  if (sharing || enemy.overmindGroup == 0 || !copyable(type) ||
+  if (sys.overmindSharing || enemy.overmindGroup == 0 || !copyable(type) ||
       sys.nowMs() >= enemy.overmindUntilMs) {
     return;
   }
-  sharing = true;
+  sys.overmindSharing = true;
   uint32_t group = enemy.overmindGroup;
   uint32_t enemyId = enemy.id;
   float ex = enemy.x, ey = enemy.y;
@@ -923,7 +1032,7 @@ void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
     if (!other || sys.effects().getEnemyEffects(id).hasEffect(type)) continue;
     sys.applyToEnemy(*other, type, 1, sourceId, durationMs);
   }
-  sharing = false;
+  sys.overmindSharing = false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1376,7 +1485,9 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
 
   for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
     countDown(player.infusionTimer[OFFENSE][g]);
+    countDown(player.crownGateMs[g]);
   }
+  crownThrone(sys, player, dtMs);
   countDown(player.infusionTimer[GENEALOGY][MAGNAROK]);
   countDown(player.infusionTimer[GENEALOGY][FRIGIDARIANT]);
   // Refined/Exalted cooldowns and pulses (Heat and Glacier/Avalanche

@@ -11,6 +11,7 @@
 #include "EnemySystem.h"
 #include "Infusions.h"
 #include "Logger.h"
+#include "QuestionMix.h"
 
 using Arena::Archetype;
 using Arena::charactersForRole;
@@ -287,6 +288,7 @@ void MatchDirector::startRound(int round) {
   spawnTimer = 800.0f;
   raidTimer = Tuning::RAID_FIRST_MS;
   zoneTickTimer = 0.0f;
+  quietSec = 0.0f;
   announcedNightfall = false;
   killsThisRound = 0;
   infusionDropsThisRound = 0;
@@ -436,6 +438,8 @@ void MatchDirector::resetMatch() {
   for (RoofTurret& turret : roofTurrets) turret = RoofTurret();
   bossId = 0;
   bossSpawned = false;
+  prowlerPacks = 0;
+  quietSec = 0.0f;
   zone = Tuning::ZONE_START_RADIUS[0] * zoneScale;
   dealRegions();
   enemies->despawnAll();
@@ -449,6 +453,8 @@ void MatchDirector::resetMatch() {
   for (auto& [id, player] : players) {
     player.score = 0;
     player.scoreAccum = 0.0f;
+    player.setupPoints = 0.0f;
+    player.playsMade = 0;
     player.kills = 0;
     player.deaths = 0;
     player.ready = false;
@@ -655,6 +661,7 @@ void MatchDirector::updateRound(float dtMs) {
   }
 
   updateSpawning(dtMs, false);
+  updateProwlers(dtMs);
   updateZoneDamage(dtMs);  // the ship's healing ring only
   updateScrapDelivery();
   updateDeathsAndRevives(dtMs);
@@ -775,6 +782,68 @@ void MatchDirector::updateSpawning(float dtMs, bool bossPhase) {
   }
 }
 
+// Prowlers (H4): when the crew has walked for a while with no enemy near
+// any of them, a small pack lands within aggro reach of one crewmate.
+// Only crewmates out in the field count: resting in the ship's ring is a
+// choice, not dead time, and must not turn the ship into a prowler farm.
+void MatchDirector::updateProwlers(float dtMs) {
+  if (!prowlers || roamingPacks) return;
+  bool anyOut = false;
+  for (const auto& [pid, player] : players) {
+    if (!isParticipant(player) || player.isDead()) continue;
+    if (!atShip(player)) anyOut = true;
+    for (const auto& [eid, enemy] : enemies->getEnemies()) {
+      if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type)) {
+        continue;
+      }
+      if (dist(enemy.x, enemy.y, player.x, player.y) <=
+          Tuning::PROWLER_QUIET_RANGE) {
+        quietSec = 0.0f;
+        return;
+      }
+    }
+  }
+  if (!anyOut) return;  // everyone home: the clock holds
+  quietSec += dtMs / 1000.0f;
+  if (quietSec < Tuning::PROWLER_QUIET_SECONDS) return;
+  // Try again next tick if nowhere fit (walls, the world's edge).
+  if (spawnProwlers()) quietSec = 0.0f;
+}
+
+bool MatchDirector::spawnProwlers() {
+  std::vector<const Player*> living;
+  std::vector<const Player*> out;
+  for (const auto& [pid, player] : players) {
+    if (!isParticipant(player) || player.isDead()) continue;
+    living.push_back(&player);
+    if (!atShip(player)) out.push_back(&player);
+  }
+  assert(!out.empty());
+  const Player& target =
+      *out[std::uniform_int_distribution<size_t>(0, out.size() - 1)(rng)];
+  for (int attempt = 0; attempt < 12; attempt++) {
+    float angle = randomRange(0.0f, 2.0f * PI);
+    float radius =
+        randomRange(Tuning::PROWLER_SPAWN_MIN, Tuning::PROWLER_SPAWN_MAX);
+    float x = target.x + std::cos(angle) * radius;
+    float y = target.y + std::sin(angle) * radius;
+    if (!insideWorld(x, y)) continue;
+    if (dist(x, y, shipX, shipY) < safeRadius() + 100.0f) continue;
+    bool crowded = false;
+    for (const Player* p : living) {
+      crowded = crowded || dist(x, y, p->x, p->y) < MIN_SPAWN_DISTANCE;
+    }
+    if (crowded) continue;
+    int r = std::min(std::max(currentRound, 1), Tuning::ROUND_COUNT) - 1;
+    int size = std::uniform_int_distribution<int>(
+        Tuning::PROWLER_SIZE_MIN[r], Tuning::PROWLER_SIZE_MAX[r])(rng);
+    spawnPack(x, y, size, false);
+    prowlerPacks++;
+    return true;
+  }
+  return false;
+}
+
 void MatchDirector::spawnPack(float x, float y, int size, bool targetShip,
                               Genus genusOverride, bool swarmersOnly) {
   // A cheat's override can still call up an unfielded genus's old aliens.
@@ -871,9 +940,7 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
   // Scale with the round: raids always bring one, later raids often two;
   // stray packs sometimes bring one.
   int round = std::clamp(currentRound, 1, Tuning::ROUND_COUNT);
-  int count = raid ? 1 + (random01() < Tuning::QUESTION_SECOND_CHANCE[round - 1])
-                   : (random01() < Tuning::QUESTION_STRAY_CHANCE[round - 1]);
-  count = std::min(count, Tuning::QUESTION_MAX_LIVE - liveQuestions());
+  int count = Arena::questionCount(round, raid, random01(), liveQuestions());
   // Behind the pack is away from the ship.
   float ax = x - shipX, ay = y - shipY;
   float len = std::max(1.0f, std::sqrt(ax * ax + ay * ay));
@@ -881,27 +948,9 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
   ay /= len;
   EnemyKind picked = EnemyKind::Count;
   for (int i = 0; i < count; i++) {
-    // Any question that fits this pack, but not the last one asked (nor
-    // the one just picked for this pack) unless nothing else fits.
-    EnemyKind fits[Arena::QUESTION_COUNT];
-    int n = 0, fallback = 0;
-    EnemyKind fallbacks[Arena::QUESTION_COUNT];
-    for (const Arena::QuestionDef& q : Arena::QUESTIONS) {
-      if (!raid && !q.inStrays) continue;
-      if (currentRound < q.firstRound) continue;
-      if (q.kind == picked) continue;
-      if (q.kind == lastQuestion) {
-        fallbacks[fallback++] = q.kind;
-      } else {
-        fits[n++] = q.kind;
-      }
-    }
-    if (n == 0) {
-      if (fallback == 0) break;
-      std::copy(fallbacks, fallbacks + fallback, fits);
-      n = fallback;
-    }
-    EnemyKind kind = fits[std::uniform_int_distribution<int>(0, n - 1)(rng)];
+    EnemyKind kind =
+        Arena::pickQuestion(currentRound, raid, lastQuestion, picked, rng);
+    if (kind == EnemyKind::Count) break;
     float qx = x, qy = y;
     Announcement says = Announcement::QuestionJuggernaut;
     if (kind == EnemyKind::VenoxaridChanneler) {
@@ -1957,6 +2006,8 @@ MatchStatePacket MatchDirector::buildState() const {
            player.scrapCarried <= Tuning::SCRAP_CARRY_MAX);
     p.scrapCarried = static_cast<uint8_t>(player.scrapCarried);
     p.reviveProgress = player.reviveProgress;
+    p.setupScore = static_cast<int32_t>(player.setupPoints);
+    p.plays = player.playsMade;
     packet.players.push_back(p);
   }
   return packet;

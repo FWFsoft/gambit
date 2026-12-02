@@ -31,6 +31,29 @@ bool isControlEffect(EffectType type) {
 
 float length(float x, float y) { return std::sqrt(x * x + y * y); }
 
+// Sets who is acting for one scope, then puts back whoever was (#120).
+class ActingAs {
+ public:
+  ActingAs(AbilitySystem::Actor& slot, AbilitySystem::Actor actor)
+      : slot(slot), saved(slot) {
+    slot = actor;
+  }
+  ~ActingAs() { slot = saved; }
+  ActingAs(const ActingAs&) = delete;
+  ActingAs& operator=(const ActingAs&) = delete;
+
+ private:
+  AbilitySystem::Actor& slot;
+  AbilitySystem::Actor saved;
+};
+
+// A projectile's or zone's owner, as the actor its hits belong to.
+AbilitySystem::Actor ownerActor(bool fromEnemy, uint32_t ownerId,
+                                uint32_t playCast) {
+  if (fromEnemy) return AbilitySystem::Actor{};
+  return AbilitySystem::Actor{ownerId, playCast};
+}
+
 }  // namespace
 
 AbilitySystem::AbilitySystem(std::unordered_map<uint32_t, Player>& players,
@@ -58,10 +81,12 @@ void AbilitySystem::update(float dtMs) {
   timeMs += dtMs;
   runTimers();
   for (auto& [id, player] : players) {
+    ActingAs as(acting, Actor{id, player.playCast});
     updatePlayer(player, dtMs);
   }
   updateProjectiles(dtMs);
   updateZones(dtMs);
+  updatePlays();
 }
 
 void AbilitySystem::setInput(Player& player, uint8_t buttons, float aimX,
@@ -284,9 +309,16 @@ void AbilitySystem::clearTransient() {
   projectiles.clear();
   zones.clear();
   timers.clear();
+  plays.clear();
 }
 
 void AbilitySystem::onEnemyDied(const Enemy& enemy, uint32_t killerId) {
+  for (Play& play : plays) {
+    if (std::find(play.caught.begin(), play.caught.end(), enemy.id) !=
+        play.caught.end()) {
+      play.kills++;
+    }
+  }
   // Before its effects go: some infusions read what it carried.
   Infusions::onEnemyDied(*this, enemy, killerId);
   effectManager->clearEntity(enemy.id, true);
@@ -376,8 +408,9 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
     float floorMs = isCore      ? Infusions::CORE_COOLDOWN_FLOOR_MS
                     : slot == 3 ? Infusions::SHIFT_COOLDOWN_FLOOR_MS
                                 : 0.0f;
-    if (floorMs > 0.0f && baseMs > floorMs) {
-      rate = std::min(rate, baseMs / floorMs);
+    if (floorMs > 0.0f) {
+      // A base already at or under the floor gets no faster.
+      rate = std::min(rate, std::max(1.0f, baseMs / floorMs));
     }
     cooldown = std::max(0.0f, cooldown - actionDtMs * rate);
   }
@@ -562,6 +595,8 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
           player.chargeMs = 0.0f;
           player.channelTimerMs = 0.0f;
           channelling = true;
+          // A channel is one ability use, however many times it ticks.
+          acting.cast = ++player.playCast;
         }
         if (!channelling) break;
         if ((held & bit) != 0) {
@@ -641,6 +676,7 @@ void AbilitySystem::fire(Player& player, int slot, float charge) {
     emit(cast);
     return;
   }
+  ActingAs as(acting, Actor{player.id, ++player.playCast});
   if (isCore) {
     Infusions::castCore(ctx);
     kit->onCoreCast(ctx);
@@ -791,6 +827,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   if (attacker) {
     tally[attacker->id].damageDealt[static_cast<int>(enemy.type)] += applied;
   }
+  if (attacker) creditSetup(*attacker, enemy, applied);
   uint32_t enemyId = enemy.id;
   float ex = enemy.x, ey = enemy.y;
   // A glancing hit doesn't stop it regenerating: only a real cut does.
@@ -1117,6 +1154,9 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
       Infusions::onHardCrowdControl(*this, *source, enemy);
     }
   }
+  if (has && (isHardCrowdControl(type) || type == EffectType::Grappled)) {
+    noteSetup(sourceId, enemy);
+  }
   if (has && def.category == EffectCategory::Debuff) {
     Infusions::onEnemyDebuffed(*this, enemy, type, stacks, sourceId,
                                durationMs);
@@ -1423,6 +1463,7 @@ void AbilitySystem::knockbackEnemy(Enemy& enemy, float fromX, float fromY,
     d = 1.0f;
   }
   enemies->pushEnemy(enemy, dx / d, dy / d, distance, 170.0f);
+  noteDisplaced(enemy);
 }
 
 void AbilitySystem::knockUpEnemy(Enemy& enemy, float durationMs) {
@@ -1432,6 +1473,7 @@ void AbilitySystem::knockUpEnemy(Enemy& enemy, float durationMs) {
   if (def.tier == Arena::EnemyTier::Brute) durationMs *= 0.6f;
   if (def.tier == Arena::EnemyTier::Boss) durationMs *= 0.25f;
   enemy.airMs = std::max(enemy.airMs, durationMs);
+  noteDisplaced(enemy);
 }
 
 void AbilitySystem::tauntEnemy(uint32_t playerId, Enemy& enemy,
@@ -1440,6 +1482,7 @@ void AbilitySystem::tauntEnemy(uint32_t playerId, Enemy& enemy,
   if (!enemies || enemy.state == EnemyState::Dead) return;
   if (Arena::isPrisoner(enemy.type)) return;  // chained, it fights no one
   enemies->taunt(enemy.id, playerId, durationMs);
+  noteSetup(playerId, enemy);
 }
 
 void AbilitySystem::pullEnemy(Enemy& enemy, float toX, float toY,
@@ -1450,6 +1493,91 @@ void AbilitySystem::pullEnemy(Enemy& enemy, float toX, float toY,
   float move = std::min(maxDistance, std::max(0.0f, d - stopShort));
   if (move <= 1.0f || d < 0.001f) return;
   enemies->pushEnemy(enemy, dx / d, dy / d, move, 240.0f);
+  noteDisplaced(enemy);
+}
+
+// ---------------------------------------------------------------------------
+// Setup credit and plays (#120)
+// ---------------------------------------------------------------------------
+
+void AbilitySystem::noteSetup(uint32_t playerId, Enemy& enemy) {
+  if (enemy.state == EnemyState::Dead || Arena::isPrisoner(enemy.type)) return;
+  Player* player = findPlayer(playerId);
+  if (!player) return;
+  const Arena::KitInfo* info = Arena::kitInfo(player->characterId);
+  if (!info || info->archetype != Arena::Archetype::Playmaker) return;
+  enemy.setupBy = playerId;
+  enemy.setupUntilMs = timeMs + Arena::Tuning::SETUP_WINDOW_MS;
+  const uint32_t cast =
+      acting.playerId == playerId ? acting.cast : player->playCast;
+  for (Play& play : plays) {
+    if (play.playerId != playerId || play.cast != cast) continue;
+    if (std::find(play.caught.begin(), play.caught.end(), enemy.id) ==
+        play.caught.end()) {
+      play.caught.push_back(enemy.id);
+    }
+    return;
+  }
+  Play play;
+  play.playerId = playerId;
+  play.cast = cast;
+  play.endsMs = timeMs + Arena::Tuning::PLAY_WINDOW_MS;
+  play.x = enemy.x;
+  play.y = enemy.y;
+  play.caught.push_back(enemy.id);
+  plays.push_back(std::move(play));
+}
+
+void AbilitySystem::creditSetup(const Player& attacker, const Enemy& enemy,
+                                float applied) {
+  assert(applied >= 0.0f);
+  for (Play& play : plays) {
+    if (std::find(play.caught.begin(), play.caught.end(), enemy.id) !=
+        play.caught.end()) {
+      play.crewDamage += applied;
+    }
+  }
+  if (enemy.setupBy == 0 || enemy.setupBy == attacker.id ||
+      timeMs >= enemy.setupUntilMs) {
+    return;
+  }
+  Player* setter = findPlayer(enemy.setupBy);
+  if (!setter) return;
+  const float points =
+      applied * SCORE_PER_DAMAGE * Arena::Tuning::SETUP_CREDIT_SHARE;
+  setter->scoreAccum += points;
+  setter->setupPoints += points;
+  tally[setter->id].setupDamage += applied;
+}
+
+void AbilitySystem::updatePlays() {
+  for (size_t i = 0; i < plays.size();) {
+    if (plays[i].endsMs > timeMs) {
+      i++;
+      continue;
+    }
+    Play play = std::move(plays[i]);
+    plays[i] = std::move(plays.back());
+    plays.pop_back();
+    const int caught = static_cast<int>(play.caught.size());
+    if (caught < Arena::Tuning::PLAY_MIN_CAUGHT) continue;
+    Player* player = findPlayer(play.playerId);
+    if (!player) continue;
+    player->playsMade++;
+    Tally& t = tally[player->id];
+    t.plays++;
+    t.playCaught += caught;
+    GameEventPacket made;
+    made.kind = GameEventKind::PlayMade;
+    made.sourceId = player->id;
+    made.extraId = player->characterId;
+    made.x = play.x;
+    made.y = play.y;
+    made.value = play.crewDamage;
+    made.param = static_cast<uint8_t>(std::min(caught, 255));
+    made.param2 = static_cast<uint8_t>(std::min(play.kills, 255));
+    emit(made);
+  }
 }
 
 void AbilitySystem::clampToWorld(float& x, float& y) const {
@@ -1626,6 +1754,9 @@ int AbilitySystem::countEnemies(
 
 uint32_t AbilitySystem::spawnProjectile(Projectile spec) {
   spec.id = nextSpawnId++;
+  if (!spec.fromEnemy && acting.playerId == spec.ownerId) {
+    spec.playCast = acting.cast;
+  }
 
   GameEventPacket spawn;
   spawn.kind = GameEventKind::ProjectileSpawn;
@@ -1649,6 +1780,9 @@ uint32_t AbilitySystem::spawnProjectile(Projectile spec) {
 
 uint32_t AbilitySystem::spawnZone(Zone spec) {
   spec.id = nextSpawnId++;
+  if (!spec.fromEnemy && acting.playerId == spec.ownerId) {
+    spec.playCast = acting.cast;
+  }
   // First tick lands quickly so walking through a zone always registers.
   spec.tickTimer = std::min(spec.tickMs, 120.0f);
 
@@ -1686,7 +1820,7 @@ void AbilitySystem::endZone(uint32_t zoneId) {
 }
 
 void AbilitySystem::schedule(float delayMs, std::function<void()> fn) {
-  timers.push_back({timeMs + delayMs, std::move(fn), schedulingSwing});
+  timers.push_back({timeMs + delayMs, std::move(fn), schedulingSwing, acting});
 }
 
 void AbilitySystem::runTimers() {
@@ -1704,7 +1838,10 @@ void AbilitySystem::runTimers() {
   }
   std::sort(due.begin(), due.end(),
             [](const Timer& a, const Timer& b) { return a.atMs < b.atMs; });
-  for (auto& timer : due) timer.fn();
+  for (auto& timer : due) {
+    ActingAs as(acting, timer.actor);
+    timer.fn();
+  }
 }
 
 void AbilitySystem::updateProjectiles(float dtMs) {
@@ -1719,6 +1856,7 @@ void AbilitySystem::updateProjectiles(float dtMs) {
   survivors.reserve(batch.size());
 
   for (Projectile& p : batch) {
+    ActingAs as(acting, ownerActor(p.fromEnemy, p.ownerId, p.playCast));
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.lifeMs -= dtMs;
@@ -1823,6 +1961,8 @@ void AbilitySystem::updateZones(float dtMs) {
   survivors.reserve(batch.size());
 
   for (Zone& zone : batch) {
+    ActingAs as(acting, ownerActor(zone.fromEnemy, zone.ownerId,
+                                   zone.playCast));
     zone.lifeMs -= dtMs;
     zone.tickTimer -= dtMs;
     if (zone.tickTimer <= 0.0f) {

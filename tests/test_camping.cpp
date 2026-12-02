@@ -264,6 +264,39 @@ void readinessSkipsWaitButAfkCannotStall() {
   std::cout << "  night: longer reading cap, all-ready skips, AFK cannot stall\n";
 }
 
+// Issue #51: the finale gathers the crew where the ship actually landed,
+// wherever they camped, the ship itself never moves, and the Matriarch
+// arrives inside the ship's shield.
+void finaleGathersCrewAtTheLandedShip() {
+  World w;
+  const float shipX = 12000.0f, shipY = 8000.0f;  // a landing site
+  w.director.moveShip(shipX, shipY);
+  for (int night = 0; night < T::ROUND_COUNT; night++) {
+    // Camp far apart, away from the ship, every night.
+    w.place(A, 2000.0f, 2000.0f);
+    w.place(B, 18000.0f, 3000.0f);
+    w.place(C, 4000.0f, 16000.0f);
+    w.nightfall();
+    w.director.onDebugCommand(w.p(A), DebugCommandKind::SkipPhase, 0);
+    w.run(100.0f);
+  }
+  assert(w.director.phase() == Arena::MatchPhase::BossFight);
+  MatchStatePacket st = w.director.buildState();
+  assert(st.shipX == shipX && st.shipY == shipY);
+  for (uint32_t id : {A, B, C}) {
+    float d = std::hypot(w.p(id).x - shipX, w.p(id).y - shipY);
+    assert(d <= 400.0f);
+  }
+  w.run(4000.0f);  // the Matriarch arrives
+  st = w.director.buildState();
+  assert(st.shipX == shipX && st.shipY == shipY);
+  assert(st.bossId != 0);
+  const Enemy* boss = w.enemies.find(st.bossId);
+  assert(boss != nullptr);
+  assert(std::hypot(boss->x - shipX, boss->y - shipY) <= T::BOSS_ZONE_RADIUS);
+  std::cout << "  finale gathers the crew at the landed ship\n";
+}
+
 }  // namespace
 
 int main() {
@@ -277,6 +310,7 @@ int main() {
   dawnAmbushesWildCampsOnly();
   fieldStationOpensTheSuitInTheWild();
   readinessSkipsWaitButAfkCannotStall();
+  finaleGathersCrewAtTheLandedShip();
   std::cout << "All camping tests passed\n";
   return 0;
 }

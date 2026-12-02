@@ -1316,6 +1316,15 @@ void ArenaView::drawScoreboard(bool expanded) {
       std::snprintf(score, sizeof(score), "%d", p->score);
       ImVec2 size = ImGui::GetFont()->CalcTextSizeA(13.0f, 1000.0f, 0.0f, score);
       text(dl, ImVec2(b.x - 8.0f - size.x, y), colour, 13.0f, score, false);
+      if (p->setupScore > 0) {
+        // Setup credit (#120): the part of the score the crew cashed in.
+        char setup[16];
+        std::snprintf(setup, sizeof(setup), "+%d", p->setupScore);
+        ImVec2 setupSize =
+            ImGui::GetFont()->CalcTextSizeA(11.0f, 1000.0f, 0.0f, setup);
+        text(dl, ImVec2(b.x - 14.0f - size.x - setupSize.x, y + 1.0f),
+             IM_COL32(255, 216, 96, 230), 11.0f, setup, false);
+      }
     }
     return;
   }
@@ -1329,9 +1338,11 @@ void ArenaView::drawScoreboard(bool expanded) {
                    ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove);
   ImGui::Text("SCOREBOARD");
   ImGui::Separator();
-  if (ImGui::BeginTable("scores", 6, ImGuiTableFlags_SizingFixedFit)) {
+  if (ImGui::BeginTable("scores", 8, ImGuiTableFlags_SizingFixedFit)) {
     ImGui::TableSetupColumn("Character", 0, 110.0f);
     ImGui::TableSetupColumn("Score", 0, 70.0f);
+    ImGui::TableSetupColumn("Setup", 0, 55.0f);
+    ImGui::TableSetupColumn("Plays", 0, 45.0f);
     ImGui::TableSetupColumn("Kills", 0, 50.0f);
     ImGui::TableSetupColumn("Deaths", 0, 55.0f);
     ImGui::TableSetupColumn("Core", 0, 170.0f);
@@ -1345,6 +1356,18 @@ void ArenaView::drawScoreboard(bool expanded) {
       ImGui::TextColored(colour, "%s", characterName(p->characterId));
       ImGui::TableNextColumn();
       ImGui::TextColored(colour, "%d", p->score);
+      ImGui::TableNextColumn();
+      if (p->setupScore > 0) {
+        ImGui::Text("%d", p->setupScore);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      ImGui::TableNextColumn();
+      if (p->plays > 0) {
+        ImGui::Text("%d", p->plays);
+      } else {
+        ImGui::TextDisabled("-");
+      }
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->kills);
       ImGui::TableNextColumn();
@@ -1686,9 +1709,10 @@ struct SuitView {
   int maxTier = 4;
   Genus ascended = Genus::None;
   Genus attuned[Arena::TREE_COUNT] = {};
+  uint32_t characterId = 0;
 
   SuitView(const MatchPlayerState& p, int round)
-      : maxTier(Arena::suitTierCap(round)) {
+      : maxTier(Arena::suitTierCap(round)), characterId(p.characterId) {
     core = static_cast<Genus>(p.coreGenus);
     corePart = static_cast<InfusionPart>(p.corePart);
     coreGrade = Arena::validGrade(p.coreGrade) ? p.coreGrade : 1;
@@ -1709,6 +1733,15 @@ struct SuitView {
     suit.nodeGenus = nodes;
     suit.nodeGrade = grades;
     return suit;
+  }
+  // A part's own effect, in this hero's numbers.
+  std::string partText(InfusionPart part) const {
+    return Arena::partDescription(part, characterId);
+  }
+  // One item's own effect: a Crown's depends on its genus and grade.
+  std::string partText(InfusionPart part, Genus genus, int grade) const {
+    if (part == InfusionPart::Crown) return Arena::crownText(genus, grade);
+    return partText(part);
   }
   bool has(Arena::Talent talent) const {
     return nodes[static_cast<int>(talent)] != Genus::None;
@@ -1838,10 +1871,11 @@ void packItemTooltip(const SuitView& suit, Genus genus, InfusionPart part,
                      itemName(genus, part, grade).c_str());
   if (grade > Arena::GRADE_RAW) {
     ImGui::Text("Always: %s  (x%d: made of %d Raw)",
-                Arena::partInfo(part).description, Arena::gradeRawCount(grade),
+                suit.partText(part, genus, grade).c_str(),
+                Arena::gradeRawCount(grade),
                 Arena::gradeRawCount(grade));
   } else {
-    ImGui::Text("Always: %s", Arena::partInfo(part).description);
+    ImGui::Text("Always: %s", suit.partText(part, genus, grade).c_str());
   }
   ImGui::Separator();
   if (suit.core == Genus::None) {
@@ -1983,8 +2017,14 @@ void ArenaView::drawSuitScreen(bool intermission) {
       }
     }
   }
+  // Installing and combining work only beside the ship during play, or at
+  // night at the ship or a field station (MatchDirector::canWorkOnSuit).
+  // Away from them the suit is for looking: the controls go dim and say why
+  // rather than doing nothing (#82).
+  const bool canWork = intermission ? (localAtShip() || localAtFieldStation())
+                                    : localAtShip();
   auto combineSelected = [&]() {
-    if (partner < 0) return;
+    if (partner < 0 || !canWork) return;
     sendCombine(selectedGenus, pickedGrade, selectedPart, partner);
     // Follow the item to its new grade.
     selectedGrade = pickedGrade + 1;
@@ -1992,6 +2032,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
 
   // Slot the picked item, asking first when it would Ascend the player.
   auto trySlot = [&](int node) {
+    if (!canWork) return;
     if (pickedGrade >= Arena::GRADE_EXALTED && suit.ascended == Genus::None) {
       pendingAscendNode = node;
       pendingAscendGenus = selectedGenus;
@@ -2058,8 +2099,17 @@ void ArenaView::drawSuitScreen(bool intermission) {
     const auto crew = matchReadiness(match);
     ImGui::Text("%d/%d ready - Everyone ready starts now; timer is the hard limit.",
                 crew.ready, crew.participants);
+  } else if (canWork) {
+    ImGui::TextColored(ImVec4(0.6f, 1.0f, 0.75f, 1.0f),
+                       "AT THE SHIP  [B] closes");
   } else {
-    ImGui::TextDisabled("Only works beside the ship.  [B] closes");
+    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                       "AWAY FROM THE SHIP  [B] closes");
+  }
+  if (!canWork) {
+    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                       "Look only: installing and combining work only beside "
+                       "the ship. Return to the ship to slot.");
   }
   ImGui::TextDisabled(
       "Pick an item, then a glowing slot (the first is your CORE, on E). One "
@@ -2124,7 +2174,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
                       itemName(genus, part, grade).c_str());
           ImGui::EndDragDropSource();
         }
-        bool combinable = held && held->genus == g + 1 &&
+        bool combinable = canWork && held && held->genus == g + 1 &&
                           held->grade == grade &&
                           Arena::canCombine(suit.ascended, genus, grade) &&
                           (held->part != p || n >= 2);
@@ -2163,7 +2213,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
   if (havePick && pickedGrade < Arena::GRADE_EXALTED) {
     ImGui::Spacing();
     ImGui::Separator();
-    ImGui::BeginDisabled(partner < 0);
+    ImGui::BeginDisabled(partner < 0 || !canWork);
     char combineLabel[64];
     std::snprintf(combineLabel, sizeof(combineLabel), "COMBINE -> %s  [C]",
                   Arena::gradeName(pickedGrade + 1));
@@ -2172,6 +2222,10 @@ void ArenaView::drawSuitScreen(bool intermission) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
       ImGui::BeginTooltip();
       ImGui::PushTextWrapPos(340.0f);
+      if (!canWork) {
+        ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                           "Return to the ship to combine.");
+      }
       if (partner >= 0) {
         ImGui::Text(
             "Uses %s and %s; makes one %s.",
@@ -2289,8 +2343,9 @@ void ArenaView::drawSuitScreen(bool intermission) {
                            ImVec2(coreRadius * 2.0f, coreRadius * 2.0f));
     bool hovered = ImGui::IsItemHovered();
     bool canSlot =
-        havePick && suit.block(Arena::CORE_NODE, picked, pickedGrade) ==
-                        Arena::SlotBlock::None;
+        canWork && havePick &&
+        suit.block(Arena::CORE_NODE, picked, pickedGrade) ==
+            Arena::SlotBlock::None;
     if (ImGui::IsItemClicked() && canSlot) trySlot(Arena::CORE_NODE);
     if (suit.core != Genus::None) {
       dl->AddCircleFilled(centre, coreRadius, genusColor(suit.core, 0.85f), 40);
@@ -2321,11 +2376,17 @@ void ArenaView::drawSuitScreen(bool intermission) {
         ImGui::TextDisabled(
             "%s: %s",
             itemName(suit.core, suit.corePart, suit.coreGrade).c_str(),
-            Arena::partInfo(suit.corePart).description);
+            suit.partText(suit.corePart, suit.core, suit.coreGrade).c_str());
       } else if (havePick) {
         const Arena::AbilityInfo& ability = Arena::coreAbility(picked);
-        ImGui::Text("Click to slot %s as your core:",
-                    itemName(picked, pickedPart, pickedGrade).c_str());
+        if (canWork) {
+          ImGui::Text("Click to slot %s as your core:",
+                      itemName(picked, pickedPart, pickedGrade).c_str());
+        } else {
+          ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                             "Return to the ship to slot %s as your core:",
+                             itemName(picked, pickedPart, pickedGrade).c_str());
+        }
         ImGui::TextColored(genusColorV(picked, 1.0f), "%s  [E]", ability.name);
         ImGui::TextUnformatted(ability.description);
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f),
@@ -2355,7 +2416,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
     ImGui::InvisibleButton("node",
                            ImVec2(nodeRadius * 2.0f, nodeRadius * 2.0f));
     bool hovered = ImGui::IsItemHovered();
-    bool canSlot = havePick && block == Arena::SlotBlock::None;
+    bool canSlot = canWork && havePick && block == Arena::SlotBlock::None;
     if (ImGui::IsItemClicked() && canSlot) trySlot(i);
     ImGui::PopID();
 
@@ -2428,7 +2489,8 @@ void ArenaView::drawSuitScreen(bool intermission) {
         Genus genus = suit.nodes[i];
         ImGui::Text("Holds %s (%s).",
                     itemName(genus, suit.parts[i], suit.grades[i]).c_str(),
-                    Arena::partInfo(suit.parts[i]).description);
+                    suit.partText(suit.parts[i], genus, suit.grades[i])
+                        .c_str());
         genusEffectLines(genus, node.tree, suit.level(genus, node.tree),
                          suit.grades[i]);
       } else if (state == NodeState::Later) {
@@ -2439,7 +2501,8 @@ void ArenaView::drawSuitScreen(bool intermission) {
         ImGui::Text("Click to slot %s here. You get:",
                     itemName(picked, pickedPart, pickedGrade).c_str());
         ImGui::BulletText("%s", node.name);
-        ImGui::BulletText("%s", Arena::partInfo(pickedPart).description);
+        ImGui::BulletText(
+            "%s", suit.partText(pickedPart, picked, pickedGrade).c_str());
         genusEffectLines(picked, node.tree, suit.level(picked, node.tree, 1),
                          std::max(pickedGrade, suit.grade(picked, node.tree)));
         if (node.tier > 1) {
@@ -2459,7 +2522,10 @@ void ArenaView::drawSuitScreen(bool intermission) {
                              "Makes you a %s Ascendant.",
                              Arena::genusName(picked));
         }
-      } else if (state == NodeState::Open && havePick) {
+      } else if (state == NodeState::Open && havePick && !canWork &&
+                 block == Arena::SlotBlock::None) {
+        ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f),
+                           "Return to the ship to slot it here.");      } else if (state == NodeState::Open && havePick) {
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f), "%s",
                            blockReason(block, suit, i, pickedGrade).c_str());
       } else if (state == NodeState::Open) {
@@ -2548,7 +2614,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
     if (n == 0) continue;
     anyPart = true;
     ImGui::Text("%d x %s: %s each", n, Arena::partInfo(part).name,
-                Arena::partInfo(part).description);
+                suit.partText(part).c_str());
   }
   if (!anyPart) ImGui::TextDisabled("  none yet");
   ImGui::PopTextWrapPos();
@@ -2729,7 +2795,7 @@ bool ArenaView::drawPackScreen() {
     ImGui::TextColored(genusColorV(genus, 1.0f), "%s",
                        itemName(genus, part, grade).c_str());
     ImGui::TextDisabled("%s", where.c_str());
-    ImGui::Text("Always: %s", Arena::partInfo(part).description);
+    ImGui::TextWrapped("Always: %s", suit.partText(part, genus, grade).c_str());
     ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
   };
@@ -2829,10 +2895,12 @@ void ArenaView::drawEndScreen() {
                                      ? "The ship was destroyed."
                                      : "The whole crew went down."));
   ImGui::Separator();
-  if (ImGui::BeginTable("final", 5, ImGuiTableFlags_SizingFixedFit)) {
+  if (ImGui::BeginTable("final", 7, ImGuiTableFlags_SizingFixedFit)) {
     ImGui::TableSetupColumn("#", 0, 24.0f);
     ImGui::TableSetupColumn("Character", 0, 150.0f);
     ImGui::TableSetupColumn("Score", 0, 90.0f);
+    ImGui::TableSetupColumn("Setup", 0, 70.0f);
+    ImGui::TableSetupColumn("Plays", 0, 55.0f);
     ImGui::TableSetupColumn("Kills", 0, 70.0f);
     ImGui::TableSetupColumn("Deaths", 0, 70.0f);
     ImGui::TableHeadersRow();
@@ -2850,6 +2918,18 @@ void ArenaView::drawEndScreen() {
                              p->ready ? "  (ready)" : "");
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->score);
+      ImGui::TableNextColumn();
+      if (p->setupScore > 0) {
+        ImGui::Text("%d", p->setupScore);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      ImGui::TableNextColumn();
+      if (p->plays > 0) {
+        ImGui::Text("%d", p->plays);
+      } else {
+        ImGui::TextDisabled("-");
+      }
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->kills);
       ImGui::TableNextColumn();

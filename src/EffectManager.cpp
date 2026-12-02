@@ -36,7 +36,11 @@ void EffectManager::update(float deltaTime,
     auto playerIt = players.find(playerId);
     if (playerIt != players.end()) {
       Player& player = playerIt->second;
-      if (player.isDead()) continue;  // the dead do not bleed or mend
+      if (player.isDead()) {
+        // The dead do not bleed or mend, and death ends a Stasis.
+        effects.stasisMs = 0.0f;
+        continue;
+      }
       float mendRate = 1.0f;
       if (effects.hasEffect(EffectType::Mend)) {
         for (const Player* miles : overminds) {
@@ -48,9 +52,15 @@ void EffectManager::update(float deltaTime,
           }
         }
       }
+      // Stitches' Flesh Wound: Wound never takes him below 1 health
+      // (playtest: he bled himself to death on his own fuel).
+      const float woundFloor =
+          player.characterId == Arena::CharacterId::Stitches
+              ? Arena::Tuning::FLESH_WOUND_FLOOR_HP
+              : 0.0f;
       updateEntityEffects(playerId, false, effects, player.health,
                           player.maxHealth, deltaTime, player.x, player.y,
-                          mendRate);
+                          mendRate, woundFloor);
 
       // Check if player died from DoT
       if (player.health <= 0.0f && !player.isDead()) {
@@ -365,7 +375,8 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
                                         ActiveEffects& activeEffects,
                                         float& health, float maxHealth,
                                         float deltaTime, float entityX,
-                                        float entityY, float mendRate) {
+                                        float entityY, float mendRate,
+                                        float woundFloor) {
   std::vector<EffectType> expiredEffects;
   bool stasis = activeEffects.stasisMs > 0.0f;
   if (stasis) {
@@ -398,8 +409,15 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
     // Apply Wound/Mend DoT/HoT
     if (effect.type == EffectType::Wound || effect.type == EffectType::Mend ||
         effect.type == EffectType::Poison) {
+      const float before = health;
       float applied =
           tickWoundMend(effect, elapsed, health, maxHealth, entityX, entityY);
+      // Wound alone cannot take this entity below woundFloor (Stitches'
+      // Flesh Wound: his fuel never downs him; enemies still can).
+      if (effect.type == EffectType::Wound && health < woundFloor) {
+        health = std::min(before, woundFloor);
+        applied = std::max(0.0f, before - health);
+      }
       if (applied > 0.0f && dotCallback) {
         dotCallback({entityId, isEnemy, effect.type == EffectType::Mend,
                      applied, entityX, entityY, effect.sourceId});

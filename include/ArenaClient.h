@@ -185,6 +185,8 @@ class ArenaClient {
   const std::vector<Zone>& zones() const { return groundZones; }
   const std::vector<FloatText>& floatTexts() const { return texts; }
   const std::vector<Banner>& banners() const { return bannerQueue; }
+  // Who is playing on this client (callouts about you are louder).
+  void setLocalPlayer(uint32_t playerId) { localPlayerId = playerId; }
   float nowMs() const { return timeMs; }
 
   // Damage and healing meter, per hero (training mode shows yours). A fight
@@ -216,6 +218,7 @@ class ArenaClient {
   std::unordered_map<uint32_t, Meter> meters;
   void meterAdd(uint32_t by, float damage, float healing);
   std::vector<Banner> bannerQueue;
+  uint32_t localPlayerId = 0;
   std::vector<HelpPing> pings;
   float timeMs = 0.0f;
   std::vector<Reveal> reveals;

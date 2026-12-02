@@ -8,6 +8,8 @@
 
 #include "AbilitySystem.h"
 #include "CollisionSystem.h"
+#include "CpuBuilds.h"
+#include "CrewSpacing.h"
 #include "EnemySystem.h"
 #include "MatchDirector.h"
 #include "ItemRegistry.h"
@@ -109,6 +111,7 @@ ServerGameState::ServerGameState(NetworkServer* server,
   };
   hooks.cpuRemoved = [this](uint32_t id) {
     cpuPilots.erase(id);
+    cpuBuilds.erase(id);
     this->server->broadcastPacket(serialize(PlayerLeftPacket{PacketType::PlayerLeft, id}));
   };
   director = std::make_unique<MatchDirector>(
@@ -579,6 +582,64 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 
 bool ServerGameState::autopilotHumans = false;
 
+void ServerGameState::spaceCrew(float dtMs) {
+  ::spaceCrew(
+      players, dtMs, [](uint32_t id) { return isCpuPlayer(id); },
+      [this](const Player& p) {
+        return effectManager->calculateModifiers(p.id, false).canMove;
+      },
+      [this](float& x, float& y) {
+        abilitySystem->clampToWorld(x, y);
+        return !collisionSystem ||
+               collisionSystem->isPositionValid(x, y,
+                                                Arena::Tuning::PLAYER_RADIUS);
+      });
+}
+
+// H3 (#123): CPUs work on their suits toward the build they picked for
+// this match, one step at a time, through the same director calls a
+// player's packets reach (so only where the suit opens: at the ship, or a
+// field station at night).
+void ServerGameState::driveCpuSuits(float dtMs) {
+  const Arena::MatchPhase phase = director->phase();
+  // A new match: every CPU picks again.
+  if (phase == Arena::MatchPhase::Intro &&
+      lastCpuPhase != Arena::MatchPhase::Intro) {
+    cpuBuilds.clear();
+  }
+  lastCpuPhase = phase;
+  if (phase != Arena::MatchPhase::Round &&
+      phase != Arena::MatchPhase::Intermission &&
+      phase != Arena::MatchPhase::BossFight) {
+    return;
+  }
+  constexpr float CPU_SUIT_STEP_MS = 300.0f;
+  cpuSuitTimerMs -= dtMs;
+  if (cpuSuitTimerMs > 0.0f) return;
+  cpuSuitTimerMs = CPU_SUIT_STEP_MS;
+  for (auto& [id, player] : players) {
+    if (!isCpuPlayer(id) || player.characterId == 0) continue;
+    auto it = cpuBuilds.find(id);
+    if (it == cpuBuilds.end()) {
+      it = cpuBuilds
+               .emplace(id, CpuBuilds::chooseBuildFor(player.characterId,
+                                                      cpuRng))
+               .first;
+      Logger::info("Match: CPU " + std::to_string(id) + " is building " +
+                   CpuBuilds::build(it->second).name);
+    }
+    const CpuBuilds::Action act = CpuBuilds::nextAction(
+        player, CpuBuilds::build(it->second), director->round());
+    if (act.kind == CpuBuilds::Action::Kind::Slot) {
+      director->onSlotInfusion(player, act.genus, act.part, act.grade,
+                               act.node);
+    } else if (act.kind == CpuBuilds::Action::Kind::Combine) {
+      director->onCombineInfusion(player, act.genus, act.grade, act.part,
+                                  act.other);
+    }
+  }
+}
+
 void ServerGameState::applyClientInput(Player& player,
                                        const ClientInputPacket& input) {
   const uint32_t playerId = player.id;
@@ -681,6 +742,8 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
       applyClientInput(player, input);
     }
   }
+  driveCpuSuits(e.deltaTime);
+  spaceCrew(e.deltaTime);
 
   // Player abilities, projectiles, ground zones.
   abilitySystem->update(e.deltaTime);

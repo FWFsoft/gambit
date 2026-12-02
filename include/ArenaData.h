@@ -4,7 +4,10 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
+
+#include "Effect.h"
 
 // Shared (client + server) game data for the playable prototype: genera,
 // enemy kinds, character kits and infusion descriptions. Pure data, no
@@ -572,8 +575,41 @@ const InfusionText& infusionText(Genus g, InfusionTree tree,
 // ---- Infusion items --------------------------------------------------------
 // An infusion is an item: a genus (what it does when slotted) and a body
 // part (what it gives on its own, wherever it is slotted). "Venoxarid Talon".
-enum class InfusionPart : uint8_t { Talon = 0, Hide = 1, Eye = 2, Sinew = 3 };
-constexpr int PART_COUNT = 4;
+enum class InfusionPart : uint8_t {
+  Talon = 0,
+  Hide = 1,
+  Eye = 2,
+  Sinew = 3,
+  Crown = 4
+};
+constexpr int PART_COUNT = 5;
+
+// The Crown (G4, #125, specs/infusion-builds.md "Parts and part grades") is
+// a listener, not a stat line: when an enemy within CROWN_RADIUS gets its
+// genus status from anyone, the wearer gains the genus buff. Refined
+// (Share) also gives the buff to the ally who applied the status; Exalted
+// (Throne) radiates the wearer's buff to allies within CROWN_THRONE_RADIUS
+// every CROWN_THRONE_PULSE_MS.
+EffectType crownStatus(Genus genus);  // Poison, Expose, Slow, Wound
+EffectType crownBuff(Genus genus);    // Haste, Sharpened, Fortified, Empowered
+// What a `genus` Crown of `grade` does, for tooltips: "When an enemy
+// within 300 gets Poison from anyone, you gain Haste. ..."
+std::string crownText(Genus genus, int grade);
+constexpr float CROWN_RADIUS = 300.0f;
+constexpr int CROWN_STACKS_PER_FIRE = 3;  // one per Crown of that genus, up to 3
+// One firing per genus per gate: an area status landing on a pack is one
+// event, not one per enemy (the 0.25 s visual budget).
+constexpr float CROWN_GATE_MS = 250.0f;
+constexpr float CROWN_THRONE_RADIUS = 250.0f;
+constexpr float CROWN_THRONE_PULSE_MS = 2000.0f;
+
+// What an infusion output is for. Each archetype scales each trait by its
+// maximum for it (specs/infusion-builds.md, "Trait multipliers", #121).
+// None: not scaled.
+enum class Trait : uint8_t { Damage, Healing, Control, Resilience, Mobility,
+                             None };
+constexpr int TRAIT_COUNT = 5;
+float traitMultiplier(Archetype archetype, Trait trait);
 
 struct InfusionPartInfo {
   const char* name;
@@ -582,8 +618,14 @@ struct InfusionPartInfo {
   float maxHealthBonus;     // flat
   float rechargeBonus;      // fraction faster ability recharge
   float speedBonus;         // fraction of move speed
+  Trait trait;
 };
 const InfusionPartInfo& partInfo(InfusionPart part);
+// How much of a part's effect `characterId` gets (1 without a kit).
+float partMultiplier(InfusionPart part, uint32_t characterId);
+// The part's effect per copy as `characterId` gets it: "+7.5% damage
+// (Striker x1.25)". Without a kit, the unscaled description.
+std::string partDescription(InfusionPart part, uint32_t characterId);
 
 // ---- Suit layout ------------------------------------------------------------
 // The suit is the core plus four trees. Each tree is rows of nodes (tiers):
@@ -896,6 +938,28 @@ constexpr float THREAT_RAIDER_PEEL = 40.0f;
 // Every Defender has a taunt: Suds' Round's On Me! (each brew splash) and
 // Volgore's Ferocious Bellow hold the enemies they hit this long.
 constexpr float DEFENDER_TAUNT_MS = 3000.0f;
+
+// Setup credit and plays (#120, specs/infusion-builds.md "Playmaker feel").
+// Crew damage to an enemy a Playmaker controlled or moved in the last
+// SETUP_WINDOW_MS also scores for the Playmaker, at SETUP_CREDIT_SHARE of
+// what the damage itself scores (the dealer keeps all of theirs).
+// Stitches' Shrug Off adds Wound only while he has fewer than this.
+constexpr int STITCHES_SHRUG_OFF_WOUND_CAP = 3;
+// Let Me See That moves an ally's Wound onto Stitches only until he has
+// this many stacks (the rest stays on the ally), and heals the ally 10 per
+// stack moved, at least 20.
+// Flesh Wound: Wound never takes Stitches below this much health.
+constexpr float FLESH_WOUND_FLOOR_HP = 1.0f;
+constexpr int LET_ME_SEE_THAT_WOUND_CAP = 5;
+constexpr float LET_ME_SEE_THAT_HEAL_PER_STACK = 10.0f;
+constexpr float LET_ME_SEE_THAT_MIN_HEAL = 20.0f;
+
+constexpr float SETUP_WINDOW_MS = 3000.0f;
+constexpr float SETUP_CREDIT_SHARE = 1.5f;
+// One ability use that catches PLAY_MIN_CAUGHT or more enemies within
+// PLAY_WINDOW_MS is a play: PLAY MADE, with what the crew did to them.
+constexpr float PLAY_WINDOW_MS = 3500.0f;
+constexpr int PLAY_MIN_CAUGHT = 3;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 
@@ -943,8 +1007,9 @@ constexpr float PROBE_REVEAL_RADIUS = 3000.0f;
 constexpr float REPAIR_NOISE_DISTANCE = 650.0f;
 
 // Enemy pressure. During a round the enemies live in camps at the map's
-// points of interest (placed in arena.tmx); nothing spawns around the
-// players. The only other pressure is raids on the ship. The living-enemy
+// points of interest (placed in arena.tmx); the only roaming spawns are
+// prowlers, which fill long quiet gaps (below). The other pressure is raids
+// on the ship. The living-enemy
 // target below is for the boss fight only:
 //   (BASE + PER_ROUND * round) * (0.55 + 0.45 * players) * ramp
 constexpr float ENEMIES_BASE = 4.0f;
@@ -956,6 +1021,19 @@ constexpr float FAR_OBJECTIVE_DISTANCE = 1900.0f;
 constexpr float RAID_FIRST_MS = 45000.0f;
 constexpr float RAID_INTERVAL_MS = 45000.0f;
 constexpr float SHIP_DAMAGE_SCALE = 0.5f;  // hull armor vs. enemy hits
+
+// Prowlers (H4, issue #126): a round's only roaming spawn, and only to fill
+// a gap. When no enemy has been within PROWLER_QUIET_RANGE of any living
+// crewmate for PROWLER_QUIET_SECONDS, a small pack lands within reach of
+// one of them (inside its aggro range, never on top of anyone or the
+// ship). Only crewmates out of the ship's ring count. Camps stay the main
+// event; this cuts the long empty walks.
+constexpr float PROWLER_QUIET_SECONDS = 8.0f;
+constexpr float PROWLER_QUIET_RANGE = 600.0f;  // ArenaSim's dead-time range
+constexpr float PROWLER_SPAWN_MIN = 480.0f;    // from the chosen crewmate
+constexpr float PROWLER_SPAWN_MAX = 580.0f;    // under the 620 px aggro range
+constexpr int PROWLER_SIZE_MIN[3] = {2, 2, 3};
+constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
 
 // Enemy questions in raids and stray packs (F6, issue #119). Every ship
 // raid brings one, and a second with this chance by round; a stray pack
@@ -1030,6 +1108,12 @@ constexpr float REVIVE_RADIUS = 70.0f;
 constexpr float REVIVE_HEALTH_FRACTION = 0.4f;
 
 constexpr float PLAYER_RADIUS = 16.0f;
+// Heroes keep a little personal space (playtest: the crew bunched into one
+// blob). Closer than CREW_SPACING_PX centre to centre, they are eased apart
+// at up to CREW_SPACING_PUSH_PX_S. A CPU gives way to a human; humans and
+// CPUs among themselves share the push.
+constexpr float CREW_SPACING_PX = 64.0f;
+constexpr float CREW_SPACING_PUSH_PX_S = 150.0f;
 constexpr float PICKUP_RADIUS = 40.0f;
 
 constexpr int SCORE_OBJECTIVE = 150;

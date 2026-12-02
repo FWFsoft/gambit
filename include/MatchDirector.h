@@ -47,6 +47,10 @@ class MatchDirector {
   void setTerrain(const TerrainGrid* terrain);
   void seedRegionLayout(uint32_t seed);
   void setRoamingPacks(bool enabled) { roamingPacks = enabled; }
+  // Prowlers fill long quiet gaps in a round (Tuning::PROWLER_*). On by
+  // default; ArenaSim and tests can switch them off to compare.
+  void setProwlers(bool enabled) { prowlers = enabled; }
+  int prowlerPacksThisMatch() const { return prowlerPacks; }
   // A bigger map has a bigger storm: the zone's radii and the "far"
   // objective distance are the Tuning values times this (map property
   // "zone_scale"; 1 on the prototype arena).
@@ -165,6 +169,9 @@ class MatchDirector {
   Hooks hooks;
   bool managedCrew;
   bool roamingPacks = false;
+  bool prowlers = true;
+  float quietSec = 0.0f;  // no enemy near any living crewmate (prowlers)
+  int prowlerPacks = 0;
   uint32_t nextCpuId = FIRST_CPU_PLAYER_ID;
   std::mt19937 crewRng{std::random_device{}()};
 
@@ -299,4 +306,6 @@ class MatchDirector {
   Arena::Genus randomGenus();
   Arena::InfusionPart randomPart();
   bool insideWorld(float x, float y) const;
+  void updateProwlers(float dtMs);
+  bool spawnProwlers();
 };
