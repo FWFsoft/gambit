@@ -439,6 +439,7 @@ void MatchDirector::resetMatch() {
   bossId = 0;
   bossSpawned = false;
   prowlerPacks = 0;
+  prowlerBehemoths = 0;
   quietSec = 0.0f;
   zone = Tuning::ZONE_START_RADIUS[0] * zoneScale;
   dealRegions();
@@ -782,6 +783,29 @@ void MatchDirector::updateSpawning(float dtMs, bool bossPhase) {
   }
 }
 
+// A prowler pack sometimes brings the Behemoth, the Defender's question,
+// so it is not raid-only (2026-11-30). Same live cap and no-repeat rule as
+// every other question.
+void MatchDirector::prowlerBehemoth(float x, float y, int roundIndex) {
+  if (!questionsEnabled) return;
+  const Arena::QuestionDef* q =
+      Arena::questionFor(EnemyKind::VenoxaridBehemoth);
+  assert(q);
+  if (currentRound < q->firstRound || currentRound > Tuning::ROUND_COUNT) {
+    return;
+  }
+  if (lastQuestion == EnemyKind::VenoxaridBehemoth) return;
+  if (liveQuestions() >= Tuning::QUESTION_MAX_LIVE) return;
+  if (random01() >= Tuning::PROWLER_BEHEMOTH_CHANCE[roundIndex]) return;
+  abilities->clampToWorld(x, y);
+  EnemySystem::SpawnOptions options;
+  enemies->spawn(EnemyKind::VenoxaridBehemoth, x, y, options);
+  abilities->fxAnnounce(Announcement::QuestionBehemoth);
+  lastQuestion = EnemyKind::VenoxaridBehemoth;
+  prowlerBehemoths++;
+  Logger::info("Match: a Behemoth prowls in from the field");
+}
+
 // Prowlers (H4): when the crew has walked for a while with no enemy near
 // any of them, a small pack lands within aggro reach of one crewmate.
 // Only crewmates out in the field count: resting in the ship's ring is a
@@ -839,6 +863,7 @@ bool MatchDirector::spawnProwlers() {
         Tuning::PROWLER_SIZE_MIN[r], Tuning::PROWLER_SIZE_MAX[r])(rng);
     spawnPack(x, y, size, false);
     prowlerPacks++;
+    prowlerBehemoth(x, y, r);
     return true;
   }
   return false;

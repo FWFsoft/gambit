@@ -424,6 +424,48 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`setQuestionDamageMultiplier`, the Diver's pounce and maul),
   `include/AbilitySystem.h`, `src/AbilitySystem.cpp` (crew damage by enemy
   kind, a sim tally), `tests/arena_sim.cpp`, `tests/test_diver.cpp`.
+## 2026-11-30: The Behemoth joins stray and prowler packs (F6 follow-up)
+- **Decision:** The Behemoth, the Defender's only question, is no longer
+  raid-only. From round 2 it may join stray packs (dawn ambush, repair
+  noise) like the other questions, and a prowler pack in rounds 2-3 brings
+  it with chance **0.3** (`Tuning::PROWLER_BEHEMOTH_CHANCE`). Still not in
+  round 1, and never in the boss fight (`QuestionDef::marchesOnShip`). The
+  live cap and the no-repeat rule apply. It still only ever marches on the
+  ship, now sometimes from out in the field.
+- **Pillars:** Comradery serves; Crunch serves. Measured on its own
+  (before "Question enemies hit 1.5x harder"), default crew, 80 seeds (20
+  at each of 1/101/201/301): Behemoths a match 2.30 to 3.18, Playmaker
+  4.30 to 4.15, Striker 3.65 to 3.88, Winger 3.45 to 3.35, so the Defender
+  goes from clearly last to level; but wins 79/80 to 76/80 and Behemoth
+  hull damage 29 to 42. Measured again on top of the 1.5x question damage
+  (and the kits merge), 80 seeds each, prowler Behemoth chance 0.3 / 0.15
+  / 0 (stray packs only):
+  - Default crew: wins 79 / 78 / 77 of 80, downs 1.68 / 1.69 / 1.65,
+    dead time 25.5 / 26.3 / 28.1%, ship damage 136 / 138 / 128 a run,
+    Behemoths 3.27 / 2.88 / 2.35 a match.
+  - Suds, Gravon, Stitches, Zephyr: wins 77 / 77 / 76 of 80, downs
+    3.61 / 3.35 / 3.50, dead time 25.9 / 26.6 / 28.2%, ship damage
+    174 / 170 / 171, Behemoths 3.12 / 2.73 / 2.23.
+  Combined, 0.3 costs no wins against 0 and holds well above 90% on both
+  crews, so 0.3 stays. Prowler Behemoths cut dead time about 2.5 points
+  too. Clarity neutral: same banner ("Defenders: stand firm in its path"),
+  and a long, readable walk in. Creative Builds neutral.
+- **Why:** A human asked to let the Behemoth join packs. Stray packs alone
+  moved nothing (2.30 to 2.33): in live rounds almost every stray is a dawn
+  ambush (4 in 20 matches); most stray packs come in the boss fight, where
+  the ship cannot be attacked and a Behemoth stood still all finale. So it
+  is kept out of the boss fight, and prowlers (the only frequent stray in
+  live rounds) may bring it. That goes against the #165 rule "prowlers
+  bring no questions"; it is narrow: the Behemoth only, never in round 1.
+  ArenaSim's "with raids"
+  count is not a raid count for the Behemoth (it reads `targetShip`, always
+  set for it).
+- **Status:** Accepted (requested by a human; the prowler exception OK'd
+  provided the combined numbers held, which they do at 0.3).
+- **Where:** `include/ArenaData.h`, `include/QuestionMix.h`,
+  `include/MatchDirector.h`, `src/MatchDirector.cpp`,
+  `tests/test_question_mix.cpp`, `tests/test_points_of_interest.cpp`,
+  `tests/arena_sim.cpp`
 
 ## 2026-11-30: Prowlers fill long quiet gaps in a round (H4, #126)
 - **Decision:** When no enemy has been within **600 px** of any living

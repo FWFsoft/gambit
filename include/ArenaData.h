@@ -255,13 +255,19 @@ bool canAutoAttackAllies(uint32_t characterId, uint8_t resource);
 struct QuestionDef {
   EnemyKind kind;
   Archetype answeredBy;
-  bool inStrays;  // false: ship raids only (it marches on the hull)
+  bool inStrays;  // false: ship raids only
   int firstRound;  // not before this round
+  // It only ever walks on the ship, so it has no place in the boss fight,
+  // where the ship cannot be attacked (it would stand still).
+  bool marchesOnShip = false;
 };
 // The Behemoth waits for round 2: in round 1 the hull is a wreck (525)
 // and the crew is out exploring, so one Behemoth ended matches alone.
+// From round 2 it also joins stray packs (2026-11-30, a human's call), so
+// the Defender's question is not raid-only: it still marches on the hull,
+// just from out in the field, which gives the crew a longer walk to block.
 constexpr QuestionDef QUESTIONS[] = {
-    {EnemyKind::VenoxaridBehemoth, Archetype::Defender, false, 2},
+    {EnemyKind::VenoxaridBehemoth, Archetype::Defender, true, 2, true},
     {EnemyKind::VenoxaridChanneler, Archetype::Playmaker, true, 1},
     {EnemyKind::VenoxaridJuggernaut, Archetype::Striker, true, 1},
     {EnemyKind::VenoxaridDiver, Archetype::Playmaker, true, 2},
@@ -1034,6 +1040,10 @@ constexpr float PROWLER_SPAWN_MIN = 480.0f;    // from the chosen crewmate
 constexpr float PROWLER_SPAWN_MAX = 580.0f;    // under the 620 px aggro range
 constexpr int PROWLER_SIZE_MIN[3] = {2, 2, 3};
 constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
+// A prowler pack may bring the Behemoth (and only the Behemoth: prowlers
+// fill gaps, they are not a second raid). It lands out in the field and
+// marches on the ship from there, past the crewmate the pack found.
+constexpr float PROWLER_BEHEMOTH_CHANCE[3] = {0.0f, 0.3f, 0.3f};
 
 // Enemy questions in raids and stray packs (F6, issue #119). Every ship
 // raid brings one, and a second with this chance by round; a stray pack
