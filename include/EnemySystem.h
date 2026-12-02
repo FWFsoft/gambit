@@ -34,6 +34,10 @@ class EnemySystem {
   int getActiveSite() const { return activeSite; }
 
   void setDamageMultiplier(float multiplier);
+  // Extra damage from the question enemies only (H4, #126), on top of the
+  // global multiplier. Defaults to Tuning::QUESTION_DAMAGE_MULT.
+  void setQuestionDamageMultiplier(float multiplier);
+  float getQuestionDamageMultiplier() const { return questionDamageMultiplier; }
 
   struct SpawnOptions {
     bool targetShip = false;
@@ -163,6 +167,7 @@ class EnemySystem {
  private:
   std::function<void(const Enemy&)> onCivilianDrop;
   float damageMultiplier = 1.0f;
+  float questionDamageMultiplier = Arena::Tuning::QUESTION_DAMAGE_MULT;
   struct DisabledZone {
     float x, y, radius;
   };

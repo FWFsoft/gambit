@@ -1043,6 +1043,10 @@ constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
 constexpr float QUESTION_SECOND_CHANCE[3] = {0.0f, 0.35f, 0.7f};
 constexpr float QUESTION_STRAY_CHANCE[3] = {0.2f, 0.3f, 0.4f};
 constexpr int QUESTION_MAX_LIVE = 3;
+// Pressure (H4, #126): the question enemies hit this much harder than
+// their base numbers. Only questions, so the danger stays on the enemies
+// that telegraph it; camp trash and prowlers are unchanged.
+constexpr float QUESTION_DAMAGE_MULT = 1.5f;  // needs review
 // The Channeler stands this far behind its pack (away from the ship).
 constexpr float QUESTION_CHANNELER_BEHIND = 110.0f;
 
