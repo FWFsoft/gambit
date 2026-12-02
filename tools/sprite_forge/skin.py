@@ -87,6 +87,30 @@ MID_FINGER = 0.75
 # shoulder, at the shoulder's height and depth, unless the fit places it.
 COLLAR_IN = 0.3
 
+# Opt-in jaw (prepare/attach with jaw={...}): a joint under the head, hinged
+# below the ears, that carries the lower face, so a model sculpted with its
+# mouth open can close it (Volgore). In a control: "j:jaw" (pitch). The jaw
+# is painted over the automatic weights, with soft edges so the cheeks
+# stretch rather than tear. Keys, all in the imported model's units:
+#   hinge   (y, z) of the pivot on the centre line, below the ears
+#   throat  z below which the neck keeps everything; full jaw FADE above it
+#   mouth   z of the mouth's opening: full jaw below it, none FADE above
+#   width   half-width of the jaw; it fades out over FADE beyond it
+#   back    y behind which nothing is jaw (the face points to -y)
+JAW_FADE = 0.025
+
+
+def jaw_weights(v, spec):
+    """0..1 per vertex: how much of it the jaw carries."""
+    def ramp(x, lo, hi):
+        return np.clip((x - lo) / (hi - lo), 0.0, 1.0)
+    f = JAW_FADE
+    up = ramp(v[:, 2], spec["throat"], spec["throat"] + f)
+    down = 1.0 - ramp(v[:, 2], spec["mouth"], spec["mouth"] + f)
+    side = 1.0 - ramp(np.abs(v[:, 0]), spec["width"], spec["width"] + f)
+    front = 1.0 - ramp(v[:, 1], spec["back"] - f, spec["back"])
+    return up * down * side * front
+
 
 def with_collars(skeleton, tails):
     """The skeleton and tails with collar_L/R between chest and shoulders."""
@@ -567,11 +591,12 @@ class Skin:
 def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
             tails=HUMANOID_TAILS, down=HUMANOID_DOWN, level=HUMANOID_LEVEL,
             cache=True, log=print, centre_x=0.0, hands=False, collars=False,
-            rigid=(), floors=()):
+            rigid=(), floors=(), jaw=None):
     """Everything attach() does short of touching a Model. Returns a dict:
     obj, imported (Nx3), fit, weights, rest (Nx3), rest_pos, skeleton.
     hands=True adds the fingers joints (HUMANOID_HANDS); collars=True adds
-    collarbones between chest and shoulders.
+    collarbones between chest and shoulders; jaw={...} adds a jaw under the
+    head (see JAW_FADE).
 
     rigid: boxes of the imported mesh bolted to one joint, overriding the
     automatic weights, for hard parts that are not limbs (Jeff's tank
@@ -633,6 +658,14 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
         w = w.copy()
         w[cloth, names_.index(to)] += w[np.ix_(cloth, cols)].sum(1)
         w[np.ix_(cloth, cols)] = 0.0
+    if jaw is not None:
+        # Bound after the automatic weights, which never see the jaw.
+        hy, hz = jaw["hinge"]
+        full["jaw"] = (0.0, hy, hz)
+        skeleton = list(skeleton) + [("jaw", "head")]
+        names_ = names_ + ["jaw"]
+        j = jaw_weights(v, jaw)
+        w = np.concatenate([w * (1.0 - j)[:, None], j[:, None]], 1)
     xf, rest_pos = straighten(skeleton, full, down or {}, level or ())
     names = [n for n, _ in skeleton]
     order = np.argsort(-w, axis=1)[:, :WEIGHTS_PER_VERTEX]

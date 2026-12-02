@@ -912,6 +912,9 @@ class IsaacKit : public Kit {
       sys.fxDashTrail(fromX, fromY, self.x, self.y, VfxTheme::Holy);
       sys.fxBurst(self.x, self.y, 150.0f, VfxTheme::Holy);
       sys.playersInCircle(self.x, self.y, 150.0f, [&](Player& ally) {
+        // The Winger's dispel (MPLUS_SPIKE.md): debuffs are purified first
+        // (Poison into Mend), then the heal lands.
+        sys.purifyDebuffs(selfId, ally.id, false);
         sys.healPlayer(selfId, ally, 30.0f);
       });
     }
@@ -2163,8 +2166,9 @@ class JeffKit : public Kit {
 
 // ===========================================================================
 // Zephyr, the Galewalker (Playmaker)
-//   kitTarget     player wrapped in Gale's Embrace
-//   kitTimer[0]   time left on Gale's Embrace
+// Mythic+ spike (docs/design/MPLUS_SPIKE.md): Q is Stolen Breath, the
+// Playmaker's Interrupt, in place of Gale's Embrace (whose fling scattered
+// the pack the crew wants clumped).
 // ===========================================================================
 class ZephyrKit : public Kit {
  public:
@@ -2185,22 +2189,35 @@ class ZephyrKit : public Kit {
     }
   }
 
-  static void galeBurst(AbilitySystem& sys, Player& self) {
-    Player* target = sys.findPlayer(self.kitTarget);
-    self.kitTimer[0] = 0.0f;
-    self.kitTarget = 0;
-    if (!target || target->isDead()) return;
-    const float radius = 160.0f;
-    uint32_t selfId = self.id;
-    float cx = target->x, cy = target->y;
-    auto granted = std::make_shared<bool>(false);
-    sys.fxRing(cx, cy, radius, VfxTheme::Wind);
-    sys.fxBurst(cx, cy, radius * 0.6f, VfxTheme::Wind);
-    sys.enemiesInCircle(cx, cy, radius, [&](Enemy& enemy) {
-      sys.knockbackEnemy(enemy, cx, cy, 210.0f);
-      sys.damageEnemy(selfId, enemy, 15.0f);
-      windsFavor(sys, selfId, granted);
-    });
+  static constexpr float BREATH_RANGE = 560.0f;
+  static constexpr float BREATH_SNAP = 170.0f;
+
+  // Stolen Breath's target: a casting enemy near the cursor first, then
+  // any enemy near it; within reach of Zephyr.
+  static Enemy* breathTarget(AbilitySystem& sys, const Player& self,
+                             float aimX, float aimY) {
+    Enemy* best = nullptr;
+    float bestScore = 1e9f;
+    for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
+      if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type) ||
+          Arena::isPrisoner(enemy.type)) {
+        continue;
+      }
+      if (dist(self.x, self.y, enemy.x, enemy.y) > BREATH_RANGE) continue;
+      float d = dist(aimX, aimY, enemy.x, enemy.y);
+      if (d > BREATH_SNAP + enemy.radius) continue;
+      float score = d - (enemy.channeling ? 1000.0f : 0.0f);
+      if (score < bestScore) {
+        bestScore = score;
+        best = &enemy;
+      }
+    }
+    return best;
+  }
+
+  bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
+    if (slot != 2) return true;
+    return breathTarget(sys, self, self.aimX, self.aimY) != nullptr;
   }
 
   void cast(AbilityContext& ctx, int slot) override {
@@ -2258,21 +2275,16 @@ class ZephyrKit : public Kit {
         });
       });
     } else if (slot == 2) {
-      // Gale's Embrace (press again to release the gust early)
-      if (self.kitTimer[0] > 0.0f) {
-        if (Player* target = sys.findPlayer(self.kitTarget)) {
-          target->shield = 0.0f;
-          target->shieldMs = 0.0f;
-        }
-        galeBurst(sys, self);
-        return;
-      }
-      Player* target = sys.nearestAlly(self, ctx.aimX, ctx.aimY, 130.0f, true);
-      if (!target) target = &self;
-      self.kitTarget = target->id;
-      self.kitTimer[0] = 4000.0f;
-      sys.grantShield(*target, 70.0f, 4000.0f);
-      sys.fxRing(target->x, target->y, 60.0f, VfxTheme::Wind);
+      // Stolen Breath: the Interrupt. A blade of wind takes the target's
+      // breath: any cast stops, hard casts too, and it is Silenced.
+      Enemy* target = breathTarget(sys, self, ctx.aimX, ctx.aimY);
+      if (!target) return;
+      sys.fxDashTrail(self.x, self.y, target->x, target->y, VfxTheme::Wind);
+      sys.fxBurst(target->x, target->y, 40.0f, VfxTheme::Wind);
+      sys.enemySystem().interrupt(*target, selfId);
+      sys.applyToEnemy(*target, EffectType::Silenced, 1, selfId,
+                       Arena::Tuning::INTERRUPT_SILENCE_MS);
+      windsFavor(sys, selfId, granted);
     } else if (slot == 3) {
       // Tempest Dash
       const float distance = 300.0f;
@@ -2288,15 +2300,6 @@ class ZephyrKit : public Kit {
     }
   }
 
-  bool canRecast(const Player& self, int slot) const override {
-    return slot == 2 && self.kitTimer[0] > 0.0f;
-  }
-
-  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
-    if (self.kitTimer[0] <= 0.0f) return;
-    self.kitTimer[0] -= dtMs;
-    if (self.kitTimer[0] <= 0.0f) galeBurst(sys, self);
-  }
 };
 
 // ===========================================================================
@@ -2386,104 +2389,708 @@ class MinaKit : public Kit {
 };
 
 // ===========================================================================
-// Volgore, the Berserker (Defender)
-//   kitTimer[0]   Rage Unending window (can be ended early while > 0)
-//   kitTimer[1]   Fortified refresh cadence
+// Volgore, the Berserker (Defender). The first twelve-slot kit
+// (docs/design/VOLGORE_KIT.md). Pain into fury: missing health raises his
+// damage, attack speed and Reach (how far the chain goes).
+//   kitCounter[0] Fury (0-100)
+//   kitCounter[1] enemies Gore set bleeding
+//   kitCounter[2] Scar Tissue charges; kitCounter[3] 1 once set up
+//   kitTimer[0]   Into the Red time left (R pressed)
+//   kitTimer[1]   in the red (Death Refused): time left to fill the bar
+//   kitTimer[2]   in the red: how much of the bar is filled (health)
+//   kitTimer[3]   Gore: bleed time left; kitTimer[7] its Fury pulse clock
+//   kitTimer[4]   Scar Tissue: time to the next charge
+//   kitTimer[5]   Grit Your Teeth time left
+//   kitTimer[6]   Take the Pain time left; kitTarget the ally
+//   kitTimer[8]   a Blood Price or Chain Sweep in progress (he is slowed)
+//   kitCounter[4] epoch: bumped every round, so strikes still travelling
+//                 from a past one do nothing
+//   resource      pain, 0-255 (his Reach for attackRange and the ring)
+//   kitMode       Fury, plus VOLGORE_INTO_RED_BIT
+//   kitX / kitY   in the red: the bar's fill (0-1) and time left (ms)
+//   propX         Scar Tissue charges, for the HUD
 // ===========================================================================
 class VolgoreKit : public Kit {
  public:
+  // Slots (twelve-slot layout).
+  static constexpr int Q = 1, W = 2, E = 3, ULT = 8, D = 10, F = 11;
+  static constexpr int SQ = 5, SW = 6, SE = 7, SR = 12, SD = 13, SF = 14;
+  static constexpr int SCAR_CHARGES = 2;
+
+  static bool inRed(const Player& self) { return self.kitTimer[1] > 0.0f; }
+  static float redDepth(const Player& self) {
+    return self.maxHealth * Arena::Tuning::VOLGORE_RED_DEPTH;
+  }
+  // 0 at full health, 1 near death; in the red, 1 plus how full the bar is.
+  static float pain(const Player& self) {
+    if (inRed(self)) {
+      return 1.0f + std::min(1.0f, self.kitTimer[2] / redDepth(self));
+    }
+    return std::clamp(1.0f - self.health / std::max(1.0f, self.maxHealth),
+                      0.0f, 1.0f);
+  }
+  static float passiveScale(const Player& self) {
+    return self.kitTimer[0] > 0.0f ? Arena::Tuning::VOLGORE_INTO_RED_MULT
+                                   : 1.0f;
+  }
+  static float reach(const Player& self) {
+    return Arena::volgoreReach(self.resource);
+  }
+  static float attackSpeed(const Player& self) {
+    return 1.0f + Arena::Tuning::VOLGORE_SPEED_PER_PAIN * pain(self) *
+                      passiveScale(self);
+  }
+
+  // Blood Price, Chain Sweep and the Reaver's landing travel, the way
+  // Gravon's slash does: the chain (or the shockwave) meets each enemy in
+  // turn and holds on it for the hitstop, so a crowd goes thud, thud, thud.
+  // The hold grows with the hit and shrinks with his attack speed
+  // (hitStopSpeed), so the passive quickens it as he bleeds.
+  static constexpr float Q_WINDUP_MS = 200.0f;   // blood_price clip, 10 fps
+  static constexpr float Q_SWEEP_MS = 220.0f;
+  static constexpr float Q_HALF_ARC = 60.0f;
+  static constexpr float W_WINDUP_MS = 100.0f;   // sweep clip: the spin
+  static constexpr float W_SWEEP_MS = 760.0f;
+  static constexpr float SWING_SPEED_MULT = 0.5f;
+  static constexpr float E_TAKEOFF_MS = 140.0f;  // leap clip, 12 fps
+  static constexpr float E_AIR_MS = 290.0f;
+  static constexpr float E_WAVE_MS = 240.0f;
+  // The landing's shockwave: a straight strip rolling forward from him, the
+  // way he leapt, out to his Reach plus this, this wide each side.
+  static constexpr float E_WAVE_EXTRA = 60.0f;
+  static constexpr float E_WAVE_HALF_WIDTH = 50.0f;
+  static constexpr float E_FRONT_HEAL = 0.05f;   // of max health, on cast
+  static constexpr float E_HEAL_PER_HIT = 0.02f; // + E_HEAL_PER_HIT_FURY * f
+  static constexpr float E_HEAL_PER_HIT_FURY = 0.04f;
+  static constexpr float kPi = 3.14159265f;
+
+  struct Strike {
+    struct Event {
+      float along;       // 0 where it starts .. 1 where it ends
+      uint32_t enemyId;  // 0: the next piece of the chain's trail
+    };
+    uint32_t selfId = 0;
+    int epoch = 0;
+    int slot = 0;           // Q, W or E: what a hit does
+    float ms = 0.0f;        // start to end, not counting the holds
+    bool fromSelf = true;   // range measured from him (Q, W) or (ox, oy)
+    float ox = 0.0f, oy = 0.0f;
+    float range = 0.0f;
+    float damage = 0.0f;
+    float threat = 0.0f;      // Chain Sweep
+    float healPerHit = 0.0f;  // the Reaver's shockwave
+    // The chain's trail: where it starts, how far it turns (radians; it
+    // turns the way of increasing angle), and in how many pieces.
+    float startAngle = 0.0f, arc = 0.0f, trailRadius = 0.0f;
+    int trailPieces = 0;
+    std::vector<Event> events;
+    size_t next = 0;
+    float along = 0.0f;
+    int hits = 0;
+  };
+
+  static Player* striker(AbilitySystem& sys, uint32_t id, int epoch) {
+    Player* me = sys.findPlayer(id);
+    if (!me || me->isDead() || me->kitCounter[4] != epoch) return nullptr;
+    return me;
+  }
+
+  // Where an enemy at (x, y) sits along an arc from `start` turning `arc`.
+  static float alongArc(float cx, float cy, float x, float y, float start,
+                        float arc) {
+    float a = std::atan2(y - cy, x - cx) - start;
+    while (a < 0.0f) a += 2.0f * kPi;
+    while (a >= 2.0f * kPi) a -= 2.0f * kPi;
+    return std::clamp(a / arc, 0.0f, 1.0f);
+  }
+
+  static void startStrike(AbilitySystem& sys, std::shared_ptr<Strike> st,
+                          float delayMs) {
+    for (int i = 0; i < st->trailPieces; i++) {
+      st->events.push_back({static_cast<float>(i) / st->trailPieces, 0});
+    }
+    std::stable_sort(st->events.begin(), st->events.end(),
+                     [](const Strike::Event& a, const Strike::Event& b) {
+                       return a.along < b.along;
+                     });
+    AbilitySystem* s = &sys;
+    if (delayMs <= 0.0f) {
+      strikeNext(sys, st);
+    } else {
+      sys.schedule(delayMs, [s, st]() { strikeNext(*s, st); });
+    }
+  }
+
+  // Travel to the next event, do it, hold if it was a hit, repeat.
+  static void strikeNext(AbilitySystem& sys, std::shared_ptr<Strike> st) {
+    assert(st->next <= st->events.size());
+    if (st->next == st->events.size()) {
+      if (Player* me = striker(sys, st->selfId, st->epoch)) finish(sys, *me, *st);
+      return;
+    }
+    float travelMs =
+        std::max(0.0f, st->events[st->next].along - st->along) * st->ms;
+    AbilitySystem* s = &sys;
+    auto step = [s, st]() {
+      Player* me = striker(*s, st->selfId, st->epoch);
+      if (!me) return;
+      const Strike::Event ev = st->events[st->next];
+      st->along = ev.along;
+      st->next++;
+      float holdMs = 0.0f;
+      if (ev.enemyId == 0) {
+        trailPiece(*s, *me, *st, ev.along);
+      } else {
+        holdMs = strikeHit(*s, *me, *st, ev.enemyId);
+      }
+      if (holdMs > 0.0f) {
+        s->schedule(holdMs, [s, st]() { strikeNext(*s, st); });
+      } else {
+        strikeNext(*s, st);
+      }
+    };
+    if (travelMs <= 0.0f) {
+      step();
+    } else {
+      sys.schedule(travelMs, step);
+    }
+  }
+
+  // One piece of the chain's trail, from `along` to the next piece. It is
+  // drawn around him as he is now, and holds with his hitstop.
+  static void trailPiece(AbilitySystem& sys, Player& me, const Strike& st,
+                         float along) {
+    const float piece = st.arc / st.trailPieces;
+    const float mid = st.startAngle + st.arc * along + piece * 0.5f;
+    sys.fxSlash(me.x, me.y, std::cos(mid), std::sin(mid), st.trailRadius,
+                piece * 1.25f * 180.0f / kPi, VfxTheme::Blood, me.id, false,
+                true);
+  }
+
+  static float strikeHit(AbilitySystem& sys, Player& me, Strike& st,
+                         uint32_t enemyId) {
+    Enemy* enemy = sys.findEnemy(enemyId);
+    if (!enemy || enemy->state == EnemyState::Dead) return 0.0f;
+    const float cx = st.fromSelf ? me.x : st.ox;
+    const float cy = st.fromSelf ? me.y : st.oy;
+    // It may have stepped out of reach while the chain was held up.
+    if (dist(cx, cy, enemy->x, enemy->y) > st.range + enemy->radius) {
+      return 0.0f;
+    }
+    sys.damageEnemy(st.selfId, *enemy, st.damage, DamageFlag::Melee);
+    st.hits++;
+    if (st.slot == W) {
+      sys.enemySystem().addThreat(enemyId, st.selfId, st.threat, 0.0f);
+    }
+    if (st.slot == E && st.healPerHit > 0.0f) {
+      sys.healPlayer(st.selfId, me, st.healPerHit, false);
+    }
+    const float holdMs = me.hitStopMs;
+    // The swing (and its slow) lasts as long as the chain was held.
+    if (me.kitTimer[8] > 0.0f) me.kitTimer[8] += holdMs;
+    return holdMs;
+  }
+
+  static void finish(AbilitySystem&, Player& me, const Strike& st) {
+    // Chain Sweep: each enemy it caught takes time off Chain Drag.
+    if (st.slot == W) shorten(me, SQ, 500.0f * st.hits);
+  }
+
+  // Lock the other buttons (and slow him) while a swing plays out. Holds
+  // stretch both: actionLockMs runs on the hitstop-paused clock.
+  static void swing(Player& self, float totalMs, bool slowed) {
+    self.actionLockMs = std::max(self.actionLockMs, totalMs);
+    if (slowed) self.kitTimer[8] = std::max(self.kitTimer[8], totalMs);
+  }
+
+  // Reaver's Cleave's landing spot: his target if it is in leaping range,
+  // else the enemy nearest the cursor.
+  static Enemy* leapTarget(AbilitySystem& sys, const Player& self, float aimX,
+                           float aimY) {
+    const float r = 2.0f * reach(self) + 30.0f;
+    if (Enemy* t = sys.findEnemy(self.attackTargetId)) {
+      if (t->state != EnemyState::Dead &&
+          dist(self.x, self.y, t->x, t->y) <= r + t->radius) {
+        return t;
+      }
+    }
+    return hookTarget(sys, self, aimX, aimY);
+  }
+  static void addFury(Player& self, int amount) {
+    self.kitCounter[0] = std::clamp(self.kitCounter[0] + amount, 0,
+                                    Arena::Tuning::VOLGORE_FURY_MAX);
+  }
+  // Health he spends. In the red, it fills the bar instead.
+  static void bleed(Player& self, float amount) {
+    if (inRed(self)) {
+      self.kitTimer[2] += amount;
+      return;
+    }
+    self.health = std::max(1.0f, self.health - amount);
+  }
+  static void shorten(Player& self, int slot, float ms) {
+    self.cooldownMs[slot] = std::max(0.0f, self.cooldownMs[slot] - ms);
+  }
+
+  float speedMultiplier(const Player& self) const override {
+    return self.kitTimer[8] > 0.0f ? SWING_SPEED_MULT : 1.0f;
+  }
+  // The hold scales with the ability's own damage (and Fury), but the
+  // passive's extra damage does not lengthen it: only its speed counts, so
+  // the more he bleeds the snappier every hit.
+  float hitStopSpeed(const Player& self) const override {
+    return attackSpeed(self) * passiveDamage(self);
+  }
+
+  static float passiveDamage(const Player& self) {
+    return 1.0f + Arena::Tuning::VOLGORE_DAMAGE_PER_PAIN * pain(self) *
+                      passiveScale(self);
+  }
+  float damageDealtMultiplier(AbilitySystem&, const Player& self) override {
+    return passiveDamage(self);
+  }
+
   void cast(AbilityContext& ctx, int slot) override {
     AbilitySystem& sys = ctx.sys;
     Player& self = ctx.self;
-    uint32_t selfId = self.id;
+    const uint32_t selfId = self.id;
+    const float r = reach(self);
+    const float p = pain(self);
 
-    if (slot == 0) {
-      // Hamstring
-      const float range = 108.0f;
-      sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, range, 100.0f,
-                  VfxTheme::Blood, self.id);
-      sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 50.0f,
-                        [&](Enemy& enemy) {
-                          sys.applyToEnemy(enemy, EffectType::Weakened, 1,
-                                           selfId);
-                          sys.damageEnemy(selfId, enemy, 16.0f,
-                                          DamageFlag::Basic | DamageFlag::Melee);
-                        });
-    } else if (slot == 1) {
-      // Hooked
-      float range = 220.0f + 160.0f * ctx.charge;
-      float half = 28.0f + 17.0f * ctx.charge;
-      sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, half * 2.0f,
-                 VfxTheme::Blood);
-      float sx = self.x, sy = self.y;
-      sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, range, half,
-                        [&](Enemy& enemy) {
-                          sys.pullEnemy(enemy, sx, sy, range, 46.0f);
-                          sys.damageEnemy(selfId, enemy, 10.0f);
-                        });
-    } else if (slot == 2) {
-      // Ferocious Bellow
-      const float radius = 300.0f;
-      sys.fxRing(self.x, self.y, radius, VfxTheme::Blood);
-      sys.fxBurst(self.x, self.y, radius * 0.4f, VfxTheme::Blood);
-      sys.enemiesInCircle(self.x, self.y, radius, [&](Enemy& enemy) {
-        if (sys.effects().getEnemyEffects(enemy.id).hasEffect(
-                EffectType::Snared)) {
-          sys.applyToEnemy(enemy, EffectType::Doomed, 1, selfId);
+    switch (slot) {
+      case 0: {
+        // Chain Lash: the hook straight into his target, from a fixed range
+        // (Reach is for the abilities), faster as he bleeds. No hold: it is
+        // the steady rhythm under the rotation. Each one that lands builds
+        // Fury.
+        Enemy* target = sys.findEnemy(self.castTargetId);
+        if (target && target->state != EnemyState::Dead) {
+          float d = std::max(1.0f, dist(self.x, self.y, target->x, target->y));
+          sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, d, 30.0f,
+                      VfxTheme::Blood, self.id);
+          float dealt = sys.damageEnemy(
+              selfId, *target, 14.0f,
+              DamageFlag::Basic | DamageFlag::Melee | DamageFlag::NoHitStop);
+          if (dealt > 0.0f) addFury(self, Arena::Tuning::VOLGORE_AUTO_FURY);
         }
-        sys.applyToEnemy(enemy, EffectType::Snared, 1, selfId, 2500.0f);
-        // The bellow is a challenge: they come for Volgore (snared, slowly).
-        sys.tauntEnemy(selfId, enemy, Arena::Tuning::DEFENDER_TAUNT_MS);
-      });
-    } else if (slot == 3) {
-      // Rage Unending
-      if (self.kitTimer[0] > 0.0f) {
-        // End it early: Wounds become Mend.
-        ActiveEffects& fx = sys.effects().mutableEffects(selfId, false);
-        int wounds = fx.getStacks(EffectType::Wound);
-        fx.removeEffect(EffectType::Berserk);
-        fx.removeEffect(EffectType::Wound);
-        fx.removeEffect(EffectType::Fortified);
-        if (wounds > 0) {
-          sys.applyToPlayer(self, EffectType::Mend, wounds, selfId);
-        }
-        self.kitTimer[0] = 0.0f;
-        sys.fxRing(self.x, self.y, 80.0f, VfxTheme::Heal);
-        return;
+        self.cooldownMs[0] = std::max(220.0f, 900.0f / attackSpeed(self));
+        break;
       }
-      sys.applyToPlayer(self, EffectType::Berserk, 1, selfId);
-      self.kitTimer[0] = EffectRegistry::get(EffectType::Berserk).baseDuration;
-      sys.fxRing(self.x, self.y, 90.0f, VfxTheme::Blood);
+      case Q: {
+        // Blood Price: the builder and filler; it costs him health.
+        // The chain carves the arc left to right and stops on each enemy.
+        bleed(self, self.maxHealth * 0.08f);
+        auto st = std::make_shared<Strike>();
+        st->selfId = selfId;
+        st->epoch = self.kitCounter[4];
+        st->slot = Q;
+        st->ms = Q_SWEEP_MS;
+        st->range = r + 12.0f;
+        st->damage = 26.0f;
+        st->arc = 2.0f * Q_HALF_ARC * kPi / 180.0f;
+        st->startAngle = std::atan2(ctx.dirY, ctx.dirX) - st->arc * 0.5f;
+        st->trailRadius = r;
+        st->trailPieces = 3;
+        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, r + 12.0f,
+                          Q_HALF_ARC, [&](Enemy& enemy) {
+                            st->events.push_back(
+                                {alongArc(self.x, self.y, enemy.x, enemy.y,
+                                          st->startAngle, st->arc),
+                                 enemy.id});
+                          });
+        swing(self, Q_WINDUP_MS + Q_SWEEP_MS, true);
+        startStrike(sys, st, Q_WINDUP_MS);
+        addFury(self, 20);
+        shorten(self, W, 1000.0f);
+        break;
+      }
+      case W: {
+        // Chain Sweep: the chain whirls once around him at full Reach,
+        // from where he faces, and stops on each enemy it meets. Threat,
+        // not a taunt.
+        auto st = std::make_shared<Strike>();
+        st->selfId = selfId;
+        st->epoch = self.kitCounter[4];
+        st->slot = W;
+        st->ms = W_SWEEP_MS;
+        st->range = r + 12.0f;
+        st->damage = 20.0f;
+        st->threat = (40.0f + 160.0f * std::min(1.0f, p)) *
+                     sys.threatMultiplier(self);
+        st->arc = 2.0f * kPi;
+        st->startAngle = std::atan2(ctx.dirY, ctx.dirX);
+        st->trailRadius = r;
+        st->trailPieces = 8;
+        sys.enemiesInCircle(self.x, self.y, r + 12.0f, [&](Enemy& enemy) {
+          st->events.push_back({alongArc(self.x, self.y, enemy.x, enemy.y,
+                                         st->startAngle, st->arc),
+                                enemy.id});
+        });
+        swing(self, W_WINDUP_MS + W_SWEEP_MS, true);
+        startStrike(sys, st, W_WINDUP_MS);
+        addFury(self, 10);
+        break;
+      }
+      case E: {
+        // Reaver's Cleave: spend the Fury. A small heal up front, a leap
+        // onto his target, and a shockwave rolling on in a line in front of
+        // him (the way he leapt) that heals him for each enemy it hits.
+        // Damage and the per-hit heal grow with Fury.
+        Enemy* target = leapTarget(sys, self, ctx.aimX, ctx.aimY);
+        if (!target) return;
+        const int fury = self.kitCounter[0];
+        self.kitCounter[0] = 0;
+        const float f =
+            fury / static_cast<float>(Arena::Tuning::VOLGORE_FURY_MAX);
+        sys.healPlayer(selfId, self, self.maxHealth * E_FRONT_HEAL, false);
+        sys.fxRing(self.x, self.y, 60.0f, VfxTheme::Heal);
+        if (self.kitCounter[2] < SCAR_CHARGES) {
+          self.kitTimer[4] = std::max(0.0f, self.kitTimer[4] - 100.0f * fury);
+        }
+        swing(self, E_TAKEOFF_MS + E_AIR_MS + E_WAVE_MS, false);
+        const uint32_t targetId = target->id;
+        const int epoch = self.kitCounter[4];
+        const float damage = 20.0f + 0.8f * fury;
+        float leapX = target->x - self.x, leapY = target->y - self.y;
+        {
+          float d = std::max(1.0f, std::sqrt(leapX * leapX + leapY * leapY));
+          leapX /= d;
+          leapY /= d;
+        }
+        const float heal =
+            self.maxHealth * (E_HEAL_PER_HIT + E_HEAL_PER_HIT_FURY * f);
+        AbilitySystem* s = &sys;
+        sys.schedule(E_TAKEOFF_MS, [s, selfId, epoch, targetId]() {
+          Player* me = striker(*s, selfId, epoch);
+          Enemy* foe = s->findEnemy(targetId);
+          if (!me || !foe) return;
+          float dx = foe->x - me->x, dy = foe->y - me->y;
+          float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+          float go = std::max(0.0f, dd - foe->radius -
+                                        Arena::Tuning::PLAYER_RADIUS - 4.0f);
+          s->dashPlayer(*me, dx / dd, dy / dd, go, E_AIR_MS, true);
+        });
+        sys.schedule(E_TAKEOFF_MS + E_AIR_MS,
+                     [s, selfId, epoch, damage, heal, leapX, leapY]() {
+          Player* me = striker(*s, selfId, epoch);
+          if (!me) return;
+          const float length = reach(*me) + E_WAVE_EXTRA;
+          s->fxShockwave(me->x, me->y, leapX, leapY, length,
+                         E_WAVE_HALF_WIDTH, 750.0f);
+          auto st = std::make_shared<Strike>();
+          st->selfId = selfId;
+          st->epoch = epoch;
+          st->slot = E;
+          st->ms = E_WAVE_MS;
+          st->fromSelf = false;
+          st->ox = me->x;
+          st->oy = me->y;
+          st->range = length + E_WAVE_HALF_WIDTH;
+          st->damage = damage;
+          st->healPerHit = heal;
+          // From a little behind his feet, so what he landed on is in it.
+          const float bx = me->x - leapX * 20.0f, by = me->y - leapY * 20.0f;
+          s->enemiesInLine(bx, by, me->x + leapX * length,
+                           me->y + leapY * length, E_WAVE_HALF_WIDTH,
+                           [&](Enemy& enemy) {
+            float along = (enemy.x - me->x) * leapX + (enemy.y - me->y) * leapY;
+            st->events.push_back({std::clamp(along / length, 0.0f, 1.0f),
+                                  enemy.id});
+          });
+          startStrike(*s, st, 0.0f);
+        });
+        break;
+      }
+      case ULT: {
+        // Into the Red: cash in the death save for power.
+        self.kitTimer[0] = Arena::Tuning::VOLGORE_INTO_RED_MS;
+        sys.fxRing(self.x, self.y, 120.0f, VfxTheme::Blood);
+        sys.fxBurst(self.x, self.y, 90.0f, VfxTheme::Blood);
+        break;
+      }
+      case D: {
+        // Gore: the hooks tear a cone; Fury comes in while they bleed.
+        int hit = 0;
+        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, r + 12.0f, 90.0f,
+                   VfxTheme::Blood);
+        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, r + 12.0f, 45.0f,
+                          [&](Enemy& enemy) {
+                            sys.applyToEnemy(enemy, EffectType::Wound, 2,
+                                             selfId);
+                            // Thrown quick to keep the bleeds up: no hold.
+                            sys.damageEnemy(selfId, enemy, 10.0f,
+                                            DamageFlag::Melee |
+                                                DamageFlag::NoHitStop);
+                            hit++;
+                          });
+        self.kitCounter[1] = hit;
+        self.kitTimer[3] = hit > 0 ? 6000.0f : 0.0f;
+        self.kitTimer[7] = 0.0f;
+        break;
+      }
+      case F: {
+        // Chain Hook: yank one enemy in, or haul himself to it.
+        Enemy* target = hookTarget(sys, self, ctx.aimX, ctx.aimY);
+        if (!target) return;
+        sys.fxTether(self.x, self.y, target->x, target->y, 250.0f,
+                     VfxTheme::Blood);
+        sys.enemySystem().addThreat(target->id, selfId,
+                                    150.0f * sys.threatMultiplier(self), 0.0f);
+        if (immovable(*target)) {
+          float dx = target->x - self.x, dy = target->y - self.y;
+          float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+          float go = std::max(0.0f, dd - target->radius -
+                                        Arena::Tuning::PLAYER_RADIUS - 6.0f);
+          sys.dashPlayer(self, dx / dd, dy / dd, go, 220.0f, true);
+        } else {
+          sys.pullEnemy(*target, self.x, self.y, 2.0f * r + 40.0f, 46.0f);
+        }
+        sys.damageEnemy(selfId, *target, 10.0f, DamageFlag::Melee);
+        break;
+      }
+      case SQ: {
+        // Chain Drag: a cone of chains drags everything in it to him.
+        float sx = self.x, sy = self.y;
+        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, 2.0f * r, 80.0f,
+                   VfxTheme::Blood);
+        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, 2.0f * r, 40.0f,
+                          [&](Enemy& enemy) {
+                            if (!immovable(enemy)) {
+                              sys.pullEnemy(enemy, sx, sy, 2.0f * r + 40.0f,
+                                            46.0f);
+                            }
+                            sys.damageEnemy(selfId, enemy, 8.0f);
+                          });
+        break;
+      }
+      case SW: {
+        // Scar Tissue: a charge; the shield grows with his missing health.
+        float missing =
+            inRed(self) ? self.maxHealth : self.maxHealth - self.health;
+        sys.grantShield(self, 0.15f * self.maxHealth + 0.7f * missing,
+                        6000.0f);
+        sys.fxRing(self.x, self.y, 70.0f, VfxTheme::Blood);
+        if (self.kitCounter[2] == SCAR_CHARGES) self.kitTimer[4] = 15000.0f;
+        self.kitCounter[2]--;
+        break;
+      }
+      case SE: {
+        // Grit Your Teeth: 40% less damage; what it stops becomes Fury.
+        self.kitTimer[5] = 3000.0f;
+        sys.fxRing(self.x, self.y, 80.0f, VfxTheme::Blood);
+        break;
+      }
+      case SR: {
+        // Berserker's Howl: everything near turns on him; casters go quiet
+        // and have to walk in.
+        const float radius = 2.0f * r;
+        sys.fxRing(self.x, self.y, radius, VfxTheme::Blood);
+        sys.fxBurst(self.x, self.y, radius * 0.4f, VfxTheme::Blood);
+        float threat = 200.0f * sys.threatMultiplier(self);
+        sys.enemiesInCircle(self.x, self.y, radius, [&](Enemy& enemy) {
+          sys.enemySystem().addThreat(enemy.id, selfId, threat, 0.0f);
+          if (Arena::enemyDef(enemy.type).tier == Arena::EnemyTier::Caster) {
+            sys.applyToEnemy(enemy, EffectType::Silenced, 1, selfId, 4000.0f);
+          }
+        });
+        break;
+      }
+      case SD: {
+        // Take the Pain: leap to an ally and take their hits for them.
+        Player* ally = painTarget(sys, self, ctx.aimX, ctx.aimY);
+        if (!ally) return;
+        float dx = ally->x - self.x, dy = ally->y - self.y;
+        float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+        float go = std::max(0.0f, dd - 2.0f * Arena::Tuning::PLAYER_RADIUS);
+        sys.dashPlayer(self, dx / dd, dy / dd, go, 200.0f, true);
+        sys.fxTether(self.x, self.y, ally->x, ally->y, 4000.0f,
+                     VfxTheme::Blood);
+        {
+          // He lands beside them in a splash of molten blood.
+          AbilitySystem* s = &sys;
+          const int epoch = self.kitCounter[4];
+          const float ux = dx / dd, uy = dy / dd;
+          sys.schedule(200.0f, [s, selfId, epoch, ux, uy]() {
+            if (Player* me = striker(*s, selfId, epoch)) {
+              s->fxShockwave(me->x, me->y, ux, uy, 120.0f, 40.0f, 600.0f);
+            }
+          });
+        }
+        self.kitTarget = ally->id;
+        self.kitTimer[6] = 4000.0f;
+        break;
+      }
+      case SF: {
+        // Open the Veins: go low on purpose; sweep and bleed come back.
+        bleed(self, self.maxHealth * 0.25f);
+        addFury(self, 50);
+        self.cooldownMs[W] = 0.0f;
+        self.cooldownMs[D] = 0.0f;
+        sys.fxBurst(self.x, self.y, 70.0f, VfxTheme::Blood);
+        break;
+      }
+      default:
+        break;
     }
   }
 
-  bool canRecast(const Player& self, int slot) const override {
-    return slot == 3 && self.kitTimer[0] > 0.0f;
+  bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
+    if (slot == E) {
+      return self.kitCounter[0] >= 40 &&
+             leapTarget(sys, self, self.aimX, self.aimY) != nullptr;
+    }
+    if (slot == F) return hookTarget(sys, self, self.aimX, self.aimY) != nullptr;
+    if (slot == SW) return self.kitCounter[2] > 0;
+    if (slot == SD) return painTarget(sys, self, self.aimX, self.aimY) != nullptr;
+    if (slot == ULT) return !inRed(self);
+    return true;
+  }
+
+  float onTakeDamage(AbilitySystem&, Player& self, float damage,
+                     uint32_t) override {
+    if (self.kitTimer[5] <= 0.0f) return damage;
+    // Grit Your Teeth: the pain he stops becomes Fury.
+    float prevented = damage * 0.4f;
+    addFury(self, static_cast<int>(std::lround(prevented * 0.5f)));
+    return damage - prevented;
+  }
+
+  float onAllyAttacked(AbilitySystem& sys, Player& self, Player& ally,
+                       Enemy& enemy, float damage) override {
+    if (self.kitTimer[6] <= 0.0f || ally.id != self.kitTarget ||
+        ally.id == self.id || self.isDead()) {
+      return damage;
+    }
+    // Take the Pain: the hit lands on him instead.
+    sys.damagePlayer(self, damage, enemy.id, DamageFlag::Melee);
+    return 0.0f;
+  }
+
+  void onDealDamage(AbilitySystem& sys, Player& self, Enemy&, float damage,
+                    uint32_t flags) override {
+    // Into the Red: his strikes steal life (the only time they do).
+    if (self.kitTimer[0] <= 0.0f || (flags & DamageFlag::Dot)) return;
+    sys.healPlayer(self.id, self,
+                   damage * Arena::Tuning::VOLGORE_INTO_RED_LIFESTEAL, false);
+  }
+
+  bool onLethal(AbilitySystem& sys, Player& self) override {
+    if (inRed(self)) {
+      // Pain fills the red bar instead of killing him.
+      self.kitTimer[2] += 1.0f - self.health;
+      return true;
+    }
+    if (self.cooldownMs[ULT] > 0.0f) return false;
+    // Death Refused: into the red.
+    const Arena::KitInfo* info = Arena::kitInfo(self.characterId);
+    self.cooldownMs[ULT] = Arena::slotAbility(*info, ULT)->cooldownMs;
+    self.kitTimer[1] = Arena::Tuning::VOLGORE_RED_MS;
+    self.kitTimer[2] = 0.0f;
+    self.kitTimer[0] = 0.0f;
+    sys.fxRing(self.x, self.y, 140.0f, VfxTheme::Blood);
+    sys.fxBurst(self.x, self.y, 110.0f, VfxTheme::Blood);
+    return true;
   }
 
   void tick(AbilitySystem& sys, Player& self, float dtMs) override {
-    bool berserk =
-        sys.effects().getPlayerEffects(self.id).hasEffect(EffectType::Berserk);
-    self.resource = berserk ? 255 : 0;
-    if (!berserk) {
-      self.kitTimer[0] = 0.0f;
-      return;
+    if (self.kitCounter[3] == 0) {
+      self.kitCounter[3] = 1;
+      self.kitCounter[2] = SCAR_CHARGES;
     }
-    // Berserk can also come from Suds; either way it makes Volgore a wall.
-    self.kitTimer[0] = std::max(self.kitTimer[0], 100.0f);
-    self.kitTimer[1] -= dtMs;
-    if (self.kitTimer[1] <= 0.0f) {
-      self.kitTimer[1] = 250.0f;
-      sys.applyToPlayer(self, EffectType::Fortified, 5, self.id, 450.0f);
+    for (int t : {0, 5, 6, 8}) {
+      self.kitTimer[t] = std::max(0.0f, self.kitTimer[t] - dtMs);
     }
+    // Gore: Fury while they bleed.
+    if (self.kitTimer[3] > 0.0f) {
+      self.kitTimer[3] -= dtMs;
+      self.kitTimer[7] += dtMs;
+      if (self.kitTimer[7] >= 1000.0f) {
+        self.kitTimer[7] -= 1000.0f;
+        addFury(self, 3 * self.kitCounter[1]);
+      }
+    }
+    // Scar Tissue's charges come back one at a time.
+    if (self.kitCounter[2] < SCAR_CHARGES) {
+      self.kitTimer[4] -= dtMs;
+      if (self.kitTimer[4] <= 0.0f) {
+        self.kitCounter[2]++;
+        self.kitTimer[4] = self.kitCounter[2] < SCAR_CHARGES ? 15000.0f : 0.0f;
+      }
+    }
+    self.cooldownMs[SW] = self.kitCounter[2] > 0 ? 0.0f : self.kitTimer[4];
+    self.propX = static_cast<float>(self.kitCounter[2]);
+    if (inRed(self)) {
+      // Anything that moved his health off 1 (a heal, a hit too small to be
+      // lethal) went into the bar.
+      self.kitTimer[2] += std::abs(self.health - 1.0f);
+      self.health = 1.0f;
+      self.kitTimer[1] -= dtMs;
+      if (self.kitTimer[2] >= redDepth(self)) {
+        self.kitTimer[1] = 0.0f;
+        self.kitTimer[2] = 0.0f;
+        self.health = self.maxHealth;
+        sys.fxRing(self.x, self.y, 160.0f, VfxTheme::Heal);
+      } else if (self.kitTimer[1] <= 0.0f) {
+        self.kitTimer[1] = 0.0f;
+        self.kitTimer[2] = 0.0f;
+        self.health = 0.0f;
+        self.deathSeen = true;
+      }
+    }
+    const float p = std::min(1.0f, pain(self));
+    self.resource = static_cast<uint8_t>(std::lround(p * 255.0f));
+    self.kitMode = static_cast<uint8_t>(
+        std::min(self.kitCounter[0], 127) |
+        (self.kitTimer[0] > 0.0f ? Arena::Tuning::VOLGORE_INTO_RED_BIT : 0));
+    self.kitX =
+        inRed(self) ? std::min(1.0f, self.kitTimer[2] / redDepth(self)) : 0.0f;
+    self.kitY = inRed(self) ? self.kitTimer[1] : 0.0f;
   }
 
-  float onTakeDamage(AbilitySystem& sys, Player& self, float damage,
-                     uint32_t) override {
-    if (sys.effects().getPlayerEffects(self.id).hasEffect(EffectType::Berserk)) {
-      sys.applyToPlayer(self, EffectType::Wound, 1, self.id);
+  void onRoundStart(Player& self) override {
+    self.kitCounter[0] = self.kitCounter[1] = 0;
+    self.kitCounter[2] = SCAR_CHARGES;
+    self.kitCounter[3] = 1;
+    self.kitCounter[4]++;  // strikes still travelling from before: dropped
+    for (float& t : self.kitTimer) t = 0.0f;
+  }
+
+ private:
+  static bool immovable(const Enemy& enemy) {
+    return enemy.type == Arena::EnemyKind::VenoxaridBehemoth ||
+           enemy.type == Arena::EnemyKind::Boss || enemy.hardCast;
+  }
+  // Chain Hook's target: the enemy nearest the cursor, within twice his
+  // Reach.
+  static Enemy* hookTarget(AbilitySystem& sys, const Player& self, float aimX,
+                           float aimY) {
+    const float r = 2.0f * reach(self) + 30.0f;
+    Enemy* best = nullptr;
+    float bestD = 1e9f;
+    for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
+      if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type) ||
+          Arena::isPrisoner(enemy.type)) {
+        continue;
+      }
+      if (dist(self.x, self.y, enemy.x, enemy.y) > r + enemy.radius) continue;
+      float d = dist(aimX, aimY, enemy.x, enemy.y);
+      if (d > 150.0f + enemy.radius) continue;
+      if (d < bestD) {
+        bestD = d;
+        best = &enemy;
+      }
     }
-    return damage;
+    return best;
+  }
+  // Take the Pain's ally: the one nearest the cursor, within a leap.
+  static Player* painTarget(AbilitySystem& sys, const Player& self,
+                            float aimX, float aimY) {
+    Player* ally = sys.nearestAlly(self, aimX, aimY, 160.0f, false);
+    if (!ally || ally->isDead() ||
+        dist(self.x, self.y, ally->x, ally->y) > 520.0f) {
+      return nullptr;
+    }
+    return ally;
   }
 };
 

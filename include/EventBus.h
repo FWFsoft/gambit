@@ -97,6 +97,11 @@ struct AttackInputEvent {};
 
 struct ToggleMuteEvent {};
 
+// Z (ArenaView): nameplates were toggled; UISystem saves the setting.
+struct NameplatesToggledEvent {
+  bool on;
+};
+
 // The audio levels to apply (0..1, curve, master and mute already applied;
 // Settings::musicGain / sfxGain). Published by UISystem when settings load
 // or change, including live while a slider is dragged.

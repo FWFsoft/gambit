@@ -690,6 +690,28 @@ std::string actionClip(const std::string& character, int slot,
         return "slash_f";
     }
   }
+  if (character == "Volgore") {
+    // His twelve-button kit, one clip per button (docs/design/VOLGORE_KIT.md,
+    // tools/sprite_forge/actors/volgore.py kit_clips).
+    using S = Arena::AbilitySlot;
+    switch (static_cast<S>(slot)) {
+      case S::Primary: return "lash";         // Chain Lash
+      // On a twelve-slot kit slots 1-3 are Q W E (ArenaData.h).
+      case S::Secondary: return "blood_price";  // Q, Blood Price
+      case S::Special: return "sweep";          // W, Chain Sweep
+      case S::Mobility: return "leap";          // E, Reaver's Cleave: the leap
+      case S::ShiftQ: return "drag";          // Chain Drag
+      case S::ShiftW: return "scar";          // Scar Tissue
+      case S::ShiftE: return "grit";          // Grit Your Teeth
+      case S::Ultimate: return "into_red";    // R, Into the Red
+      case S::KitD: return "gore";            // D, Gore
+      case S::KitF: return "hook_throw";      // F, Chain Hook
+      case S::ShiftR: return "howl";          // Berserker's Howl
+      case S::ShiftD: return "leap";          // Take the Pain
+      case S::ShiftF: return "veins";         // Open the Veins
+      default: return "lash";
+    }
+  }
   static const char* GENERIC[5] = {"attack", "secondary", "special",
                                    "mobility", "special"};
   return GENERIC[std::max(0, std::min(4, slot))];
@@ -1121,6 +1143,31 @@ void ArenaView::drawOrders(ImDrawList* dl) {
   // rings at their feet.
 
   const Player& me = prediction->getLocalPlayer();
+  // Volgore's Reach (MPLUS_SPIKE.md): a faint, bubbling ring at his feet,
+  // for everyone to see. It grows as he bleeds, and boils hotter with it.
+  for (const auto& [pid, view] : arena->players()) {
+    if (view.state.characterId != Arena::CharacterId::Volgore ||
+        view.state.health <= 0.0f) {
+      continue;
+    }
+    const float pain = view.state.resource / 255.0f;
+    const float reach =
+        Arena::volgoreReach(view.state.resource) * camera->zoom;
+    ImVec2 c = toScreen(view.x, view.y);
+    const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * (2.0f + 4.0f * pain));
+    const int alpha = static_cast<int>(40 + 70 * pain + 25 * pulse);
+    dl->AddCircle(c, reach, IM_COL32(200, 30, 30, alpha), 72, 1.5f + pain);
+    // Bubbles: blood beads drifting around the rim, more as he bleeds.
+    const int beads = 6 + static_cast<int>(14 * pain);
+    for (int i = 0; i < beads; i++) {
+      float a = i * 6.2832f / beads + timeSeconds * (0.3f + 0.4f * (i % 3));
+      float wobble = std::sin(timeSeconds * 3.0f + i * 1.7f) * 4.0f;
+      ImVec2 b(c.x + std::cos(a) * (reach + wobble),
+               c.y + std::sin(a) * (reach + wobble));
+      float size = 1.5f + 1.5f * (0.5f + 0.5f * std::sin(timeSeconds * 5.0f + i));
+      dl->AddCircleFilled(b, size, IM_COL32(230, 40, 40, alpha + 40));
+    }
+  }
   // Kade: how far a shot carries on from each of his mirrors (the same
   // reach the server uses), so he can see who a mirror would let him hit.
   // Faint all the time, bright on the mirror under the cursor (RMB there
@@ -1308,6 +1355,7 @@ void ArenaView::updateFog() {
 }
 
 void ArenaView::drawFog(ImDrawList* dl) {
+  if (trainingRoom) return;
   if (!fogEnabled || !fog || fogTexture == 0) return;
   // One quad over everything in view (plus room for the camera shake), in
   // world coordinates so it is magnified with the rest of the world.
@@ -1594,7 +1642,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
   bool fighting = phase == Arena::MatchPhase::Round ||
                   phase == Arena::MatchPhase::BossFight;
 
-  if (arena->hasMatch()) {
+  if (arena->hasMatch() && !trainingRoom) {
     ImVec2 ship = toScreen(match.shipX, match.shipY);
 
     // Around the ship: where you need to be when the round ends, and in
@@ -1940,6 +1988,7 @@ void drawWreckFire(ImDrawList* dl, ImVec2 at, float t, float heat, float size,
 }  // namespace
 
 void ArenaView::drawShip(ImDrawList* dl) {
+  if (trainingRoom) return;
   if (!arena->hasMatch()) return;
   const MatchStatePacket& match = arena->match();
   // Wrecked and listing; tinted as it takes damage.
@@ -3036,6 +3085,87 @@ void ArenaView::drawKadeBarriers(ImDrawList* dl) {
   }
 }
 
+// Training dummies (--training): a PLACEHOLDER drawn in code, a post with a
+// canvas sack and a painted target, until real art exists (ART_DIRECTION.md
+// wants bodies from concept art; logged as a conflict, 2026-12-01). It
+// sways when hit and flashes white; the tank dummy is iron-grey with a red
+// band, and glows red through a Crushing Blow's wind-up.
+void ArenaView::drawTrainingDummy(ImDrawList* dl,
+                                  const ArenaClient::EnemyView& view,
+                                  ImVec2 feet, ImU32 hoverLight,
+                                  ImU32 targetRim) {
+  const bool tank = view.state.dummy == 2;
+  const ImU32 ink = IM_COL32(8, 8, 12, 240);
+  // Sway: a hit knocks it back and it rocks to rest.
+  float sway = 0.0f;
+  if (view.hitMs < 450.0f) {
+    float k = 1.0f - view.hitMs / 450.0f;
+    sway = std::sin(view.hitMs * 0.035f) * 7.0f * k;
+  }
+  float flash = std::clamp(view.hitFlashMs / 120.0f, 0.0f, 1.0f);
+  auto lit = [&](int r, int g, int b) {
+    return IM_COL32(static_cast<int>(r + (255 - r) * flash),
+                    static_cast<int>(g + (255 - g) * flash),
+                    static_cast<int>(b + (255 - b) * flash), 255);
+  };
+  const bool heavy = tank && (view.state.flags & EnemyFlags::HeavyBlow) != 0;
+  // Ground shadow.
+  dl->AddEllipseFilled(ImVec2(feet.x, feet.y + 2.0f), ImVec2(24.0f, 9.0f),
+                       IM_COL32(0, 0, 0, 110));
+  if (heavy) {
+    float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 14.0f);
+    dl->AddEllipse(ImVec2(feet.x, feet.y), ImVec2(70.0f, 30.0f),
+                   IM_COL32(255, 60, 40, static_cast<int>(120 + 120 * pulse)),
+                   0, 0, 3.0f);
+  }
+  // Base and post (the post leans with the sway).
+  dl->AddRectFilled(ImVec2(feet.x - 14.0f, feet.y - 6.0f),
+                    ImVec2(feet.x + 14.0f, feet.y + 2.0f),
+                    lit(70, 60, 52), 2.0f);
+  dl->AddRect(ImVec2(feet.x - 14.0f, feet.y - 6.0f),
+              ImVec2(feet.x + 14.0f, feet.y + 2.0f), ink, 2.0f, 0, 2.0f);
+  ImVec2 top(feet.x + sway, feet.y - 104.0f);
+  dl->AddLine(feet, top, ink, 9.0f);
+  dl->AddLine(feet, top, lit(122, 94, 64), 5.0f);
+  // Arms: a crossbar.
+  ImVec2 armL(top.x - 30.0f, feet.y - 74.0f), armR(top.x + 30.0f, feet.y - 74.0f);
+  dl->AddLine(armL, armR, ink, 9.0f);
+  dl->AddLine(armL, armR, lit(122, 94, 64), 5.0f);
+  // Body: a sack, straw canvas or iron.
+  ImVec2 body(feet.x + sway * 0.8f, feet.y - 62.0f);
+  ImU32 skin = tank ? lit(80, 84, 94) : lit(118, 104, 80);
+  if (heavy) skin = lit(170, 70, 60);
+  if (hoverLight) {
+    dl->AddEllipseFilled(body, ImVec2(29.0f, 35.0f), hoverLight);
+  }
+  dl->AddEllipseFilled(body, ImVec2(22.0f, 28.0f), skin);
+  dl->AddEllipse(body, ImVec2(22.0f, 28.0f), ink, 0, 0, 2.5f);
+  if (tank) {
+    dl->AddRectFilled(ImVec2(body.x - 21.0f, body.y - 4.0f),
+                      ImVec2(body.x + 21.0f, body.y + 5.0f),
+                      lit(170, 40, 36));
+    dl->AddRect(ImVec2(body.x - 21.0f, body.y - 4.0f),
+                ImVec2(body.x + 21.0f, body.y + 5.0f), ink, 0.0f, 0, 1.5f);
+  } else {
+    // The painted target.
+    dl->AddCircleFilled(body, 13.0f, lit(140, 40, 36));
+    dl->AddCircleFilled(body, 9.0f, lit(150, 140, 120));
+    dl->AddCircleFilled(body, 5.0f, lit(140, 40, 36));
+  }
+  // Head.
+  ImVec2 head(top.x, top.y + 4.0f);
+  dl->AddCircleFilled(head, 12.0f, skin);
+  dl->AddCircle(head, 12.0f, ink, 0, 2.5f);
+  if (targetRim) {
+    dl->AddEllipse(body, ImVec2(26.0f, 32.0f), targetRim, 0, 0, 2.5f);
+    dl->AddCircle(head, 15.0f, targetRim, 0, 2.0f);
+  }
+  if (heavy) {
+    text(dl, ImVec2(feet.x, feet.y - 140.0f), IM_COL32(255, 90, 70, 255),
+         16.0f, "CRUSH!");
+  }
+}
+
 void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   Arena::EnemyKind kind = static_cast<Arena::EnemyKind>(view.state.type);
   if (static_cast<int>(kind) >= static_cast<int>(Arena::EnemyKind::Count)) {
@@ -3063,6 +3193,10 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       !view.dying && selected.isEnemy && selected.id == view.state.id
           ? SELECTED_RIM
           : 0;
+  if (view.state.dummy != 0) {
+    drawTrainingDummy(dl, view, feet, hoverLight, targetRim);
+    return;
+  }
   bool confused = (view.state.flags & EnemyFlags::Confused) != 0;
   bool boss = kind == Arena::EnemyKind::Boss;
   // The Juggernaut's armour is open while it is staggered: drawn breached,
@@ -3510,6 +3644,117 @@ void ArenaView::drawGravonFallen(ImDrawList* dl, const PlayerState& state) {
   }
 }
 
+// Volgore's landings (Reaver's Cleave, Take the Pain): a wall of molten
+// blood rolling forward from him in a straight strip. A scorched strip
+// behind the front, the front itself as a thick glowing bar with a
+// white-hot core, ragged lumps of molten blood riding it (so it flows
+// rather than drawing a clean edge), drops flung ahead and glowing cracks
+// left along the floor. t: 0..1 of its life; lengths in screen pixels.
+void ArenaView::drawMoltenShockwave(ImDrawList* dl, ImVec2 origin, float dirX,
+                                    float dirY, float length, float halfWidth,
+                                    float t, uint32_t seed) {
+  auto noise = [&](int i, int k) {
+    uint32_t h = seed * 2654435761u ^ (i * 40503u + k * 9973u);
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    return (h & 0xFFFF) / 65535.0f;
+  };
+  auto col = [](int r, int g, int b, float a) {
+    return IM_COL32(r, g, b, static_cast<int>(255 * std::clamp(a, 0.0f, 1.0f)));
+  };
+  const float fade = 1.0f - t;
+  const float heat = std::max(0.0f, 1.0f - t * 1.6f);  // the front cools first
+  const float reach = length * ease(std::min(1.0f, t * 2.2f));
+  // Across the strip: his right as he faces along it.
+  const float sideX = -dirY, sideY = dirX;
+  auto at = [&](float along, float across) {
+    return ImVec2(origin.x + dirX * along + sideX * across,
+                  origin.y + dirY * along + sideY * across);
+  };
+  // The strip widens a little as it rolls on.
+  auto halfAt = [&](float along) {
+    return halfWidth * (0.7f + 0.3f * along / std::max(1.0f, length));
+  };
+  // Scorched, blood-dark ground where it has passed.
+  dl->AddQuadFilled(at(0, -halfAt(0)), at(0, halfAt(0)),
+                    at(reach, halfAt(reach)), at(reach, -halfAt(reach)),
+                    col(70, 6, 8, 0.4f * fade));
+  dl->AddQuadFilled(at(0, -halfAt(0) * 0.5f), at(0, halfAt(0) * 0.5f),
+                    at(reach, halfAt(reach) * 0.5f),
+                    at(reach, -halfAt(reach) * 0.5f),
+                    col(130, 24, 10, 0.3f * fade));
+  // Cracks glowing along the floor behind the front.
+  for (int i = 0; i < 5; i++) {
+    float across = (noise(i, 1) - 0.5f) * 1.4f * halfAt(reach);
+    float bend = (noise(i, 2) - 0.5f) * 0.6f * halfAt(reach);
+    float len = reach * (0.6f + 0.35f * noise(i, 3));
+    ImVec2 a = at(0, across * 0.3f), m = at(len * 0.5f, across + bend),
+           b = at(len, across);
+    dl->AddLine(a, m, col(255, 120, 40, 0.8f * fade), 2.5f);
+    dl->AddLine(m, b, col(255, 80, 30, 0.6f * fade), 1.8f);
+  }
+  // The front: a thick molten bar across the strip.
+  const float half = halfAt(reach);
+  const float band = 6.0f + 14.0f * heat;
+  ImVec2 l = at(reach, -half), r = at(reach, half);
+  dl->AddLine(l, r, col(150, 10, 12, 0.85f * fade), band * 1.7f);
+  dl->AddLine(l, r, col(255, 90, 30, 0.95f * fade), band);
+  dl->AddLine(l, r, col(255, 225, 140, 0.9f * heat), std::max(1.5f, band * 0.3f));
+  // Lumps riding the front, each its own size and lag, so it flows.
+  const int lumps = 14;
+  for (int i = 0; i < lumps; i++) {
+    float across = ((i + noise(i, 4)) / lumps * 2.0f - 1.0f) * half;
+    float lag = (noise(i, 5) - 0.6f) * 12.0f + std::sin(t * 18.0f + i) * 2.0f;
+    float size = (3.0f + 6.0f * noise(i, 6)) * (0.4f + 0.6f * fade);
+    ImVec2 p = at(reach + lag, across);
+    dl->AddCircleFilled(p, size * 1.4f, col(140, 8, 10, 0.8f * fade), 10);
+    dl->AddCircleFilled(p, size, col(255, 100, 35, 0.95f * fade), 10);
+    dl->AddCircleFilled(p, size * 0.4f, col(255, 230, 160, heat), 8);
+  }
+  // Drops of blood flung ahead of the front, arcing up and falling.
+  for (int i = 0; i < 12; i++) {
+    float across = (noise(i, 7) * 2.0f - 1.0f) * half * 1.2f;
+    float fly = std::min(1.0f, t * (1.6f + noise(i, 8)));
+    float ahead = reach + length * 0.2f * fly;
+    float lift = std::sin(fly * PI) * (10.0f + 14.0f * noise(i, 9));
+    ImVec2 p = at(ahead, across);
+    p.y -= lift;
+    dl->AddCircleFilled(p, 2.0f + 2.5f * noise(i, 10),
+                        col(190, 15, 20, (1.0f - fly) * 0.9f), 8);
+  }
+}
+
+// Volgore's chain flung out on a swing (Blood Price, Chain Sweep): the hook
+// at the trail's head, pointing out along the swing, and links filling the
+// line back to his fist. Sprites from the VolgoreChain sheet (his real hook
+// and link models, tools/sprite_forge/actors/volgore_chain.py).
+void ArenaView::drawThrownChain(ImDrawList* dl, ImVec2 origin, float angle,
+                                float radius, float fade) {
+  const ActorSheet* sheet = actorFor("VolgoreChain");
+  if (!sheet) return;
+  const ActorAnim* hook = sheet->find("hook");
+  const ActorAnim* linkA = sheet->find("link_a");
+  const ActorAnim* linkB = sheet->find("link_b");
+  if (!hook || !linkA || !linkB) return;
+  const float dx = std::cos(angle), dy = std::sin(angle);
+  const int direction = directionFrame(dx, dy);
+  const ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255 * std::min(1.0f, fade * 2.0f)));
+  constexpr float FIST = 14.0f;      // the chain leaves his fist this far out
+  constexpr float HOOK_HALF = 20.0f; // centre of the hook from its eye
+  constexpr float LINK_STEP = 11.0f; // links interlock
+  const float hookAt = std::max(FIST + HOOK_HALF, radius - HOOK_HALF * 0.6f);
+  const float eye = hookAt - HOOK_HALF;
+  int i = 0;
+  for (float d = FIST; d < eye; d += LINK_STEP, ++i) {
+    ImVec2 at(origin.x + dx * d, origin.y + dy * d);
+    drawActorFrame(dl, *sheet, (i % 2) ? *linkB : *linkA, direction, 0.0f, at,
+                   1.0f, tint, true);
+  }
+  ImVec2 at(origin.x + dx * hookAt, origin.y + dy * hookAt);
+  drawActorFrame(dl, *sheet, *hook, direction, 0.0f, at, 1.0f, tint, true);
+}
+
 void ArenaView::drawGravonBlade(ImDrawList* dl, const ArenaClient::PlayerView& view,
                                 ImVec2 feet, int direction) {
   const PlayerState& state = view.state;
@@ -3809,6 +4054,14 @@ void ArenaView::drawAir(ImDrawList* dl) {
         y = it->second.y;
         return true;
       });
+  // Volgore's thrown chain: only the newest piece of each swing carries the
+  // hook (the older pieces are the trail behind it).
+  std::unordered_map<uint32_t, const ArenaClient::Fx*> chainHead;
+  for (const ArenaClient::Fx& f : arena->effects()) {
+    if (f.kind != GameEventKind::Slash || !(f.param & 2)) continue;
+    const ArenaClient::Fx*& best = chainHead[f.ownerId];
+    if (!best || f.ageMs < best->ageMs) best = &f;
+  }
   for (const ArenaClient::Fx& f : arena->effects()) {
     if (!inSight(f.x, f.y, f.value)) continue;  // hidden by the fog
     float t = std::min(1.0f, f.ageMs / f.lifeMs);
@@ -3852,6 +4105,9 @@ void ArenaView::drawAir(ImDrawList* dl) {
                    origin.y + std::sin(head) * radius);
         dl->AddCircleFilled(tip, radius * 0.07f * fade + 1.0f,
                             themeHot(f.theme, fade));
+        if ((f.param & 2) && chainHead[f.ownerId] == &f) {
+          drawThrownChain(dl, origin, head, radius, fade);
+        }
         break;
       }
       case GameEventKind::Cone: {
@@ -3899,6 +4155,15 @@ void ArenaView::drawAir(ImDrawList* dl) {
         break;
       }
       case GameEventKind::Ring: {
+        if (f.param == 1) {
+          // x2, y2: the direction scaled by the half width.
+          const float halfWidth = std::max(1.0f, std::hypot(f.x2, f.y2));
+          drawMoltenShockwave(
+              dl, toScreen(f.x, f.y), f.x2 / halfWidth, f.y2 / halfWidth,
+              f.value * camera->zoom, halfWidth * camera->zoom, t,
+              static_cast<uint32_t>(f.x * 7.0f + f.y * 13.0f));
+          break;
+        }
         ImVec2 centre = toScreen(f.x, f.y);
         float radius = f.value * (0.25f + 0.75f * ease(t));
         dl->AddCircle(centre, radius, themeColor(f.theme, 0.9f * fade), 48,
@@ -4070,6 +4335,12 @@ void ArenaView::drawAir(ImDrawList* dl) {
 void ArenaView::drawOverhead(ImDrawList* dl) {
   uint32_t me = localId();
   const Player& local = prediction->getLocalPlayer();
+  // Declutter (a human's playtest, 2026-12-01): nameplates (health bars,
+  // names) are a setting, Z toggles them; your selected target always keeps
+  // its bar. Effect icons never show over heads (the frames carry them).
+  // Telegraphs, casts, damage numbers and crew alerts always show.
+  overheadDetail = nameplates;
+  const ClientPrediction::Selection& chosen = prediction->selected();
 
   // An infusion just picked up: its genus's ring bursts out from the hero.
   if (timeSeconds < pickupFlashUntil) {
@@ -4203,7 +4474,9 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
            exposed ? IM_COL32(255, 150, 70, 255) : IM_COL32(175, 175, 190, 255),
            exposed ? 14.0f : 11.0f, exposed ? "EXPOSED" : "CHAINED");
     }
-    if (hurt || elite || juggernaut) {
+    const bool detail =
+        overheadDetail || (chosen.isEnemy && chosen.id == id);
+    if ((hurt || elite || juggernaut) && detail) {
       float width = std::max(26.0f, def.radius * 2.2f);
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,
           view.state.health / std::max(1.0f, view.state.maxHealth),
@@ -4213,7 +4486,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     // left of the health bar's row. Enemies on no hero have none.
     bool fighting = view.state.state == static_cast<uint8_t>(EnemyState::Chase) ||
                     view.state.state == static_cast<uint8_t>(EnemyState::Attack);
-    if (fighting && view.state.targetId != 0) {
+    if (fighting && view.state.targetId != 0 && detail) {
       auto holder = arena->players().find(view.state.targetId);
       if (holder != arena->players().end()) {
         float width = std::max(26.0f, def.radius * 2.2f);
@@ -4237,27 +4510,44 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       // Above the effect badges (drawn at top - 11), so a stun's badge does
       // not cover the word that says the stun worked.
       ImVec2 head(feet.x, top - 40.0f);
+      // A Hexer (Mythic+ spike): a hard cast. The bar is violet with a
+      // silver frame, the shield that says "only an Interrupt stops this".
+      const bool hexer = (view.state.flags2 & EnemyFlags2::Hexer) != 0;
       if ((view.state.flags2 & EnemyFlags2::Channeling) != 0) {
         float p = view.state.windup / 255.0f;
-        const float w = 72.0f;
+        const float w = hexer ? 84.0f : 72.0f;
+        if (hexer) {
+          dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 4, head.y - 4),
+                            ImVec2(head.x + w * 0.5f + 4, head.y + 11),
+                            IM_COL32(225, 230, 245, 255), 3.0f);
+        }
         dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 2, head.y - 2),
                           ImVec2(head.x + w * 0.5f + 2, head.y + 9),
                           IM_COL32(20, 14, 6, 220), 2.0f);
         bar(dl, ImVec2(head.x - w * 0.5f, head.y), w, 7.0f, p,
-            IM_COL32(255, 205, 70, 255));
-        text(dl, ImVec2(head.x, head.y - 9.0f), IM_COL32(255, 225, 130, 255),
-             11.0f, "RALLY");
+            hexer ? IM_COL32(190, 110, 255, 255) : IM_COL32(255, 205, 70, 255));
+        text(dl, ImVec2(head.x, head.y - 11.0f),
+             hexer ? IM_COL32(225, 200, 255, 255) : IM_COL32(255, 225, 130, 255),
+             11.0f, hexer ? "VOLLEY - INTERRUPT" : "RALLY");
       } else if ((view.state.flags2 & EnemyFlags2::Interrupted) != 0) {
         text(dl, ImVec2(head.x, head.y - 2.0f), IM_COL32(255, 255, 255, 255),
              15.0f, "INTERRUPTED");
       } else if ((view.state.flags2 & EnemyFlags2::Rallying) != 0) {
-        text(dl, ImVec2(head.x, head.y - 2.0f), IM_COL32(255, 120, 80, 255),
-             15.0f, "RALLIED!");
+        text(dl, ImVec2(head.x, head.y - 2.0f),
+             hexer ? IM_COL32(200, 120, 255, 255) : IM_COL32(255, 120, 80, 255),
+             15.0f, hexer ? "VOLLEY!" : "RALLIED!");
       }
+    }
+    // A Brute's Crushing Blow (Mythic+ spike): the Defender's cue for a
+    // cooldown, and everyone else's to step out of its cone.
+    if (kind == Arena::EnemyKind::VenoxaridGrunt &&
+        (view.state.flags & EnemyFlags::HeavyBlow) != 0) {
+      ImVec2 head(feet.x, top - 34.0f);
+      text(dl, head, IM_COL32(255, 70, 50, 255), 16.0f, "CRUSH!");
     }
     // Effects: full badges on elites and the boss, small pips on the rest
     // (auras and tints already say a lot; a pack of badges says nothing).
-    if (effects) {
+    if (false && effects && detail) {  // effects live in the frames now
       bool notable = elite || juggernaut || kind == Arena::EnemyKind::Boss;
       if (notable) {
         effectFx.drawBadges(dl, id, true, ImVec2(feet.x, top - 11.0f),
@@ -4308,19 +4598,19 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     float fraction = view.state.health / std::max(1.0f, view.state.maxHealth);
     ImU32 fill = id == me ? IM_COL32(90, 230, 110, 255)
                           : IM_COL32(90, 190, 255, 255);
-    bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 5.0f, fraction, fill);
-    if (view.state.shield > 0.0f) {
-      float shield =
-          std::min(1.0f, view.state.shield / std::max(1.0f, view.state.maxHealth));
-      dl->AddRectFilled(ImVec2(feet.x - width * 0.5f, top - 3.0f),
-                        ImVec2(feet.x - width * 0.5f + width * shield, top - 1.0f),
-                        IM_COL32(200, 235, 255, 255));
+    const bool heroDetail =
+        overheadDetail || (!chosen.isEnemy && chosen.id == id);
+    if (heroDetail) {
+      (void)fraction;
+      healthBar(dl, ImVec2(feet.x - width * 0.5f, top), width, 5.0f,
+                view.state.health, view.state.maxHealth, view.state.shield,
+                fill);
     }
-    if (id != me) {
+    if (id != me && heroDetail) {
       text(dl, ImVec2(feet.x, top - 15.0f), IM_COL32(210, 230, 255, 255), 12.0f,
            name);
     }
-    if (effects) {
+    if (false && effects && heroDetail) {  // effects live in the frames now
       effectFx.drawBadges(dl, id, false,
                           ImVec2(feet.x, top - (id != me ? 25.0f : 11.0f)),
                           effects->getEffects(id, false), 4);
@@ -4351,8 +4641,57 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
   // Rolling counters, help calls, Lifeline's channel (ArenaCrewHud.cpp).
   drawCrewOverhead(dl);
 
-  // Floating numbers and status words
+  // Floating numbers and status words. Numbers are personal: only what you
+  // dealt or healed, as scrolling combat text right of your hero; every hit
+  // and tick rolls by on its own line. Damage you take is not shown (a
+  // human's call, 2026-12-01): your health bar tells you that.
+  {
+    ImVec2 hero = toZoomedScreen(local.x, local.y);
+    hero.y -= 70.0f * camera->zoom;
+    for (uint8_t lane : {uint8_t{1}}) {
+      std::vector<const ArenaClient::FloatText*> mine;
+      for (const ArenaClient::FloatText& t : arena->floatTexts()) {
+        if (t.lane != lane || me == 0) continue;
+        if ((lane == 1 && t.by == me) || (lane == 2 && t.on == me)) {
+          mine.push_back(&t);
+        }
+      }
+      // A three-line ticker (a human's call, 2026-12-01): the newest number
+      // slides up from below into the centre, the one before moves to the
+      // top line, the one before that fades off the top. Never more than
+      // three at once; the whole ticker fades when you stop hitting.
+      std::sort(mine.begin(), mine.end(),
+                [](const ArenaClient::FloatText* a,
+                   const ArenaClient::FloatText* b) {
+                  return a->ageMs < b->ageMs;
+                });
+      if (!mine.empty()) {
+        const float line = 22.0f;
+        const float slideMs = 140.0f;
+        float shift = std::min(1.0f, mine[0]->ageMs / slideMs);  // 0 → 1
+        ImVec2 centre(hero.x + 66.0f, hero.y);
+        for (size_t i = 0; i < mine.size() && i < 3; i++) {
+          const ArenaClient::FloatText* t = mine[i];
+          float slot = static_cast<float>(i) - (1.0f - shift);  // 0 centre
+          float y = centre.y - slot * line;
+          // Centre: full. Top line: dimmer. Beyond the top or below the
+          // centre: fading in or out.
+          float alpha = slot <= 0.0f ? 1.0f + slot
+                        : slot <= 1.0f ? 1.0f - 0.45f * slot
+                                       : 0.55f * (2.0f - slot);
+          float u = t->ageMs / t->lifeMs;
+          if (u > 0.7f) alpha *= std::max(0.0f, (1.0f - u) / 0.3f);
+          if (alpha <= 0.01f) continue;
+          float size = slot < 0.5f ? t->size : t->size * 0.85f;
+          text(dl, ImVec2(centre.x, y), withAlpha(t->color, alpha), size,
+               t->text.c_str());
+        }
+      }
+    }
+  }
   for (const ArenaClient::FloatText& t : arena->floatTexts()) {
+    if (t.lane != 0) continue;  // numbers: drawn above, yours only
+    if (t.personal && (me == 0 || (t.by != me && t.on != me))) continue;
     if (!inSight(t.x, t.y)) continue;
     float u = t.ageMs / t.lifeMs;
     ImVec2 pos = toZoomedScreen(t.x + t.driftX * u, t.y - 34.0f * ease(u));

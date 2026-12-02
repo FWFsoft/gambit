@@ -131,6 +131,7 @@ ServerGameState::ServerGameState(NetworkServer* server,
     number.y = tick.y;
     number.value = tick.amount;
     number.param = tick.isEnemy ? 4 : 6;  // 4 = DoT, 2 = on a player
+    number.extraId = tick.sourceId;       // who applied it
     this->server->broadcastPacket(serialize(number));
     if (tick.isEnemy && !tick.isHeal) {
       auto it = players.find(tick.sourceId);
@@ -572,8 +573,11 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   }
   auto playerIt = players.find(clientId);
   if (playerIt == players.end() || isCpuPlayer(clientId)) return;
+  if (autopilotHumans && director && director->inCombat()) return;
   applyClientInput(playerIt->second, deserializeClientInput(data, size));
 }
+
+bool ServerGameState::autopilotHumans = false;
 
 void ServerGameState::applyClientInput(Player& player,
                                        const ClientInputPacket& input) {
@@ -664,10 +668,13 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Match flow: phases, spawns, the zone, the ship, revives.
   director->update(e.deltaTime);
-  if (director->inCombat() && director->hasCpuCrew()) {
+  if (director->inCombat() && (director->hasCpuCrew() || autopilotHumans)) {
     const auto match = director->buildState();
     for (auto& [id, player] : players) {
-      if (!isCpuPlayer(id)) continue;
+      if (!isCpuPlayer(id)) {
+        if (!autopilotHumans || player.characterId == 0) continue;
+        player.lastInputSequence = 0;  // the pilot keeps its own count
+      }
       auto input = cpuPilots[id].drive(
           player, players, enemySystem->getEnemies(), match, collisionSystem,
           cpuRng, e.deltaTime, serverTick + id);
@@ -840,6 +847,9 @@ void ServerGameState::broadcastStateUpdate() {
             std::min(255.0f, std::max(0.0f, charge) * 255.0f));
       }
     }
+    ps.gcd = static_cast<uint8_t>(std::lround(
+        std::clamp(player.gcdMs / Arena::GLOBAL_COOLDOWN_MS, 0.0f, 1.0f) *
+        255.0f));
     for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
       ps.cooldowns[slot] = static_cast<uint16_t>(
           std::min(65535.0f, player.cooldownMs[slot] / 10.0f));
@@ -883,6 +893,7 @@ void ServerGameState::broadcastStateUpdate() {
       state.maxHealth = enemy.maxHealth;
       state.flags = enemy.netFlags;
       state.flags2 = enemy.netFlags2;
+      state.dummy = enemy.trainingDummy;
       // Aggro (#118): who it is on, and the top of its threat table.
       bool fighting = enemy.state == EnemyState::Chase ||
                       enemy.state == EnemyState::Attack;
@@ -920,6 +931,7 @@ void ServerGameState::broadcastStateUpdate() {
           sent->second.maxHealth == state.maxHealth &&
           sent->second.flags == state.flags &&
           sent->second.flags2 == state.flags2 &&
+          sent->second.dummy == state.dummy &&
           sent->second.windup == state.windup &&
           sent->second.type == state.type &&
           sent->second.targetId == state.targetId &&

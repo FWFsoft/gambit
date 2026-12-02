@@ -49,6 +49,117 @@ bool hostile(const Enemy& enemy) {
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
 
+// A nine-slot kit's slot, ready to go (MPLUS_SPIKE.md).
+bool slotReady(const Player& player, int slot) {
+  const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
+  const Arena::AbilityInfo* info = kit ? Arena::slotAbility(*kit, slot) : nullptr;
+  return info && player.cooldownMs[slot] <= 0.0f &&
+         (!info->onGcd || (player.gcdMs <= 0.0f && player.actionLockMs <= 0.0f));
+}
+
+// Volgore (twelve-slot, VOLGORE_KIT.md): bleed with Blood Price, hold with
+// Chain Sweep, spend Fury before the healer has to catch him, and keep the
+// pack together with the chains. He keeps Into the Red as his death save.
+void volgoreInput(const Player& me,
+                  const std::unordered_map<uint32_t, Player>& players,
+                  const std::unordered_map<uint32_t, Enemy>& enemies,
+                  const Enemy& target, ClientInputPacket& input) {
+  const float reach = Arena::volgoreReach(me.resource);
+  const float hp = me.health / std::max(1.0f, me.maxHealth);
+  const bool inRed = me.kitY > 0.0f;
+  const int fury = me.kitMode & 0x7F;
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  int near = 0, casters = 0;
+  const Enemy* loose = nullptr;  // on an ally, within hook reach
+  const Enemy* crush = nullptr;  // winding up a Crushing Blow on him
+  float looseX = 0.0f, looseY = 0.0f;
+  int looseCount = 0;
+  std::unordered_map<uint32_t, int> onAlly;
+  for (const auto& [id, e] : enemies) {
+    if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
+        Arena::isPrisoner(e.type)) {
+      continue;
+    }
+    const float d = dist(me.x, me.y, e.x, e.y) - e.radius;
+    if (d <= reach) near++;
+    if (d <= 2.0f * reach &&
+        Arena::enemyDef(e.type).tier == Arena::EnemyTier::Caster) {
+      casters++;
+    }
+    if (e.heavyBlow && e.state == EnemyState::Attack &&
+        e.targetPlayerId == me.id) {
+      crush = &e;
+    }
+    auto victim = players.find(e.targetPlayerId);
+    if (victim != players.end() && victim->first != me.id) {
+      onAlly[victim->first]++;
+      if (d <= 2.0f * reach) {
+        if (!loose || d < dist(me.x, me.y, loose->x, loose->y)) loose = &e;
+        looseX += e.x;
+        looseY += e.y;
+        looseCount++;
+      }
+    }
+  }
+  input.aimX = target.x;
+  input.aimY = target.y;
+  // Reactions first: they are off the global cooldown.
+  if (crush && slotReady(me, 7)) {
+    input.buttons = SHIFT | InputButtons::Core;  // Grit Your Teeth
+    return;
+  }
+  if (slotReady(me, 6) && ((crush && hp < 0.6f) || (hp < 0.25f && !inRed))) {
+    input.buttons = SHIFT | InputButtons::Secondary;  // Scar Tissue
+    return;
+  }
+  if ((casters >= 1 || looseCount >= 3) && slotReady(me, 12)) {
+    input.buttons = SHIFT | InputButtons::Ultimate;  // Berserker's Howl
+    return;
+  }
+  if (looseCount >= 2 && slotReady(me, 5)) {
+    input.aimX = looseX / looseCount;
+    input.aimY = looseY / looseCount;
+    input.buttons = SHIFT | InputButtons::Special;  // Chain Drag
+    return;
+  }
+  if (loose && slotReady(me, 11)) {
+    input.aimX = loose->x;
+    input.aimY = loose->y;
+    input.buttons = InputButtons::CoreF;  // Chain Hook
+    return;
+  }
+  for (const auto& [allyId, count] : onAlly) {
+    auto ally = players.find(allyId);
+    if (count >= 2 && hp > 0.5f && ally != players.end() &&
+        slotReady(me, 13)) {
+      input.aimX = ally->second.x;
+      input.aimY = ally->second.y;
+      input.buttons = SHIFT | InputButtons::Flash;  // Take the Pain
+      return;
+    }
+  }
+  if (near >= 2 && hp > 0.7f && slotReady(me, 14)) {
+    input.buttons = SHIFT | InputButtons::CoreF;  // Open the Veins
+    return;
+  }
+  // The rotation, on the global cooldown.
+  if (near >= 1 && slotReady(me, 2)) {
+    input.buttons = InputButtons::Secondary;  // Chain Sweep
+    return;
+  }
+  if (slotReady(me, 3) && fury >= 40 && (inRed || hp < 0.35f || fury >= 90)) {
+    input.buttons = InputButtons::Core;  // Reaver's Cleave
+    return;
+  }
+  if (near >= 1 && slotReady(me, 10)) {
+    input.buttons = InputButtons::Flash;  // Gore
+    return;
+  }
+  if (near >= 1 && slotReady(me, 1) && (inRed || hp > 0.3f)) {
+    input.buttons = InputButtons::Special;  // Blood Price
+  }
+}
+
 bool ready(const Player& player, int slot) {
   return player.actionLockMs <= 0.0f && player.cooldownMs[slot] <= 0.0f &&
          !(player.buttons & (1u << slot));
@@ -293,6 +404,10 @@ ClientInputPacket CrewPilot::drive(
           if (striker && enemy.type == Arena::EnemyKind::VenoxaridJuggernaut) {
             score += 1200.0f;
           }
+          // Mythic+ pack: a Striker burns the casters first.
+          if (striker && enemy.packRole == Arena::PackRole::Hexer) {
+            score += 700.0f;
+          }
           if (playmaker && enemy.type == Arena::EnemyKind::VenoxaridChanneler &&
               (enemy.channeling || enemy.plantMs >= 0.0f))
             score += 1250.0f;
@@ -342,6 +457,34 @@ ClientInputPacket CrewPilot::drive(
     const Enemy* target = focus != enemies.end() && hostile(focus->second)
                               ? &focus->second
                               : nearest;
+    // Let the tank pull (MPLUS_SPIKE.md): with a Defender up and close, the
+    // rest of the crew leaves a fresh pack alone until it is on someone.
+    const Player* tank = nullptr;
+    if (!defender) {
+      for (const auto& [id, ally] : players) {
+        if (id == me.id || ally.isDead() || ally.characterId == 0) continue;
+        const auto* allyKit = Arena::kitInfo(ally.characterId);
+        if (allyKit && Arena::combatArchetype(*allyKit, ally.resource) ==
+                           Arena::Archetype::Defender &&
+            dist(me.x, me.y, ally.x, ally.y) < 1000.0f) {
+          tank = &ally;
+        }
+      }
+    }
+    bool waitForTank = false;
+    if (tank && target && target->packRole != Arena::PackRole::None &&
+        target->targetPlayerId == 0 && !target->channeling &&
+        target->id != match.bossId && !target->targetShip) {
+      bool engaged = false;
+      for (const auto& [id, e] : enemies) {
+        if (hostile(e) && e.targetPlayerId != 0 &&
+            dist(e.x, e.y, target->x, target->y) < 500.0f) {
+          engaged = true;
+          break;
+        }
+      }
+      waitForTank = !engaged;
+    }
     const auto aid = players.find(aidId);
     const Player* patient = aid != players.end() && aid->second.isAlive() &&
                                     aid->second.characterId != 0
@@ -416,7 +559,9 @@ ClientInputPacket CrewPilot::drive(
     }
 
     // Hurt: fall back to the ship to patch up.
+    // Volgore plays his health low on purpose (MPLUS_SPIKE.md).
     bool retreating = phase == Arena::MatchPhase::Round &&
+                      me.characterId != Arena::CharacterId::Volgore &&
                       me.health < me.maxHealth * 0.35f && shipDist > 200.0f;
     if (retreating) mustReturn = true;
 
@@ -453,6 +598,12 @@ ClientInputPacket CrewPilot::drive(
       goalX = leader->x;
       goalY = leader->y;
       hasGoal = true;
+    } else if (waitForTank) {
+      // Hang back behind the tank until the pack is on someone.
+      goalX = tank->x + (tank->x - target->x) * 0.4f;
+      goalY = tank->y + (tank->y - target->y) * 0.4f;
+      hasGoal = dist(me.x, me.y, goalX, goalY) > 60.0f;
+      target = nullptr;
     } else if (target && (targetDist < 700.0f || urgentTarget)) {
       engaging = true;
       if (targetDist > range) {
@@ -548,6 +699,8 @@ ClientInputPacket CrewPilot::drive(
            (InputButtons::Secondary | InputButtons::Mobility))) {
         input.buttons = 0;
       }
+    } else if (me.characterId == Arena::CharacterId::Volgore && target) {
+      volgoreInput(me, players, enemies, *target, input);
     } else if (target) {
       input.aimX = target->x;
       input.aimY = target->y;
@@ -589,8 +742,7 @@ ClientInputPacket CrewPilot::drive(
       }
 
       if (close && ready(me, 2) && tick % 7 == 0 &&
-          (me.characterId != Arena::CharacterId::Zephyr ||
-           me.kitTimer[0] > 0.0f)) {
+          me.characterId != Arena::CharacterId::Zephyr) {
         input.buttons |= InputButtons::Special;
       }
       if (!reviving && ready(me, 3) && tick % 11 == 0 &&
@@ -670,14 +822,21 @@ ClientInputPacket CrewPilot::drive(
       input.attackTargetId = 0;
     }
 
-    if (me.characterId == Arena::CharacterId::Zephyr && patient &&
-        ready(me, 2) && me.kitTimer[0] <= 0.0f &&
-        (missingHealth(*patient) >= 25.0f ||
-         danger(*patient, enemies) >= 30.0f) &&
-        !(input.buttons & InputButtons::Secondary) && me.chargeSlot != 1) {
-      input.aimX = patient->x;
-      input.aimY = patient->y;
-      input.buttons = InputButtons::Special;
+    // Zephyr's Stolen Breath (the Interrupt): kick the cast that only an
+    // Interrupt stops; a soft cast only if nothing else is ready to stop it.
+    if (me.characterId == Arena::CharacterId::Zephyr && ready(me, 2) &&
+        me.chargeSlot != 1 && useTactics) {
+      const Enemy* kick = nullptr;
+      for (const auto& [id, e] : enemies) {
+        if (!hostile(e) || !e.channeling) continue;
+        if (dist(me.x, me.y, e.x, e.y) > 540.0f) continue;
+        if (!kick || (e.hardCast && !kick->hardCast)) kick = &e;
+      }
+      if (kick && (kick->hardCast || !ready(me, 1))) {
+        input.aimX = kick->x;
+        input.aimY = kick->y;
+        input.buttons = InputButtons::Special;
+      }
     }
   } else {
     focusId = aidId = groupId = 0;

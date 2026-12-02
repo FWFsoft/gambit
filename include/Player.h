@@ -52,7 +52,8 @@ struct Player : public Animatable {
   // Presses seen in any input packet since the last ability tick. Several
   // packets can land in one server tick; a quick tap must not be lost.
   uint8_t pressedLatch = 0, lastPacketButtons = 0;
-  float cooldownMs[Arena::SLOT_COUNT] = {0, 0, 0, 0, 0};
+  float cooldownMs[Arena::SLOT_COUNT] = {};
+  float gcdMs = 0.0f;  // global cooldown (nine-slot kits)
   int chargeSlot = -1;        // slot being charged / channelled
   float chargeMs = 0.0f;      // time held so far
   float channelTimerMs = 0.0f;
@@ -90,8 +91,8 @@ struct Player : public Animatable {
   uint8_t stateFlags = 0;      // PlayerFlags, mirrored
   uint8_t resource = 0;        // kit meter (0-255)
   // Scratch state for the active kit (meaning is per character).
-  float kitTimer[6] = {0, 0, 0, 0, 0, 0};
-  int kitCounter[4] = {0, 0, 0, 0};
+  float kitTimer[10] = {};
+  int kitCounter[6] = {};
   uint32_t kitTarget = 0;
   // Mirrored to clients: a point the kit owns, a prop it set down, and a
   // kit-specific mode (Nyx: swarm, CRT, Arena::NyxMode).

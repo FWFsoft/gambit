@@ -267,7 +267,8 @@ static const KitInfo KITS[] = {
           "Isaac heals anyone.",
           3000.0f, AbilityMode::Tap, 0.0f},
          {"Flash of Sanctity",
-          "Blink to the cursor, healing yourself and allies near the exit.",
+          "Blink to the cursor. Allies near the exit (and you) are purified of "
+          "their debuffs (Poison becomes Mend), then healed.",
           9000.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Jeff,
@@ -314,10 +315,11 @@ static const KitInfo KITS[] = {
          {"Vortex",
           "Hold: pull enemies toward a point, clustering and Stunning them.",
           9000.0f, AbilityMode::Charge, 1200.0f},
-         {"Gale's Embrace",
-          "Shield yourself or an ally in air. When it ends, enemies around "
-          "the target are flung away.",
-          12000.0f, AbilityMode::Tap, 0.0f},
+         {"Stolen Breath",
+          "Interrupt: a blade of wind at the enemy under the cursor (casters "
+          "first). Stops any cast, even a shielded one, and Silences it for "
+          "3s.",
+          8000.0f, AbilityMode::Tap, 0.0f, "Stolen Breath"},
          {"Tempest Dash", "Dash a long distance through enemies.", 6000.0f,
           AbilityMode::Tap, 0.0f},
      }},
@@ -413,29 +415,99 @@ static const KitInfo KITS[] = {
           "bigger slam.",
           9000.0f, AbilityMode::Tap, 0.0f},
      }},
+    // The first twelve-slot kit (docs/design/VOLGORE_KIT.md). Copy and
+    // icons from a human, 2026-12-01.
     {CharacterId::Volgore,
      "Volgore",
      "the Berserker",
      Archetype::Defender,
      340.0f,
      240.0f,
-     "Berserker",
-     "While Berserk: +5 Fortified, but every hit taken applies +1 Wound.",
+     "Pain into Fury",
+     "As your health falls, your damage increases by up to 120%, your attack "
+     "speed increases by up to 50% (your hits hold for less), and your "
+     "abilities' Reach extends.",
      {
-         {"Hamstring",
-          "Swing low in a small arc. Minor damage and +1 Weakened.", 520.0f,
-          AbilityMode::Tap, 0.0f},
-         {"Hooked", "Hold: drag every enemy in a cone toward you.", 8000.0f,
-          AbilityMode::Charge, 1100.0f},
-         {"Ferocious Bellow",
-          "Snare and taunt enemies in a wide area (they fight Volgore for "
-          "3s). Enemies that were already Snared are Doomed.",
-          12000.0f, AbilityMode::Tap, 0.0f},
-         {"Rage Unending",
-          "Go Berserk. Tap again to end it early and turn your Wounds into "
-          "Mend.",
-          9000.0f, AbilityMode::Tap, 0.0f},
-     }},
+         {"Chain Lash", "Strike your target with your chain hook. Gain 5 Fury per hit. Its "
+          "range does not grow with Reach.",
+          900.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/volgore_auto.png"},
+         {"Blood Price",
+          "Swing your hook across a cone within Reach, striking each enemy in "
+          "turn. Spend 8% of your maximum health, gain 20 Fury, and reduce "
+          "Chain Sweep's cooldown by 1 sec.",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/volgore_q_blood_price.png"},
+         {"Chain Sweep",
+          "Whirl your chain once around you, striking each enemy within Reach in "
+          "turn and "
+          "generating more threat the lower your health. Gain 10 Fury. Each "
+          "enemy hit reduces Chain Drag's cooldown by 0.5 sec.",
+          6000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/volgore_w_chain_sweep.png"},
+         {"Reaver's Cleave",
+          "Spend all Fury: heal a little, leap onto your target and send out a "
+          "shockwave that heals you for each enemy it hits. Damage and healing "
+          "increase with Fury spent. Every 10 Fury "
+          "spent reduces Scar Tissue's cooldown by 1 sec. Requires at least 40 "
+          "Fury.",
+          0.0f, AbilityMode::Tap, 0.0f, "Reaver Cleave", true,
+          "assets/ui/abilities/volgore_e_reavers_cleave.png"},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
+         {"Chain Drag",
+          "Pull all enemies in a cone within twice your Reach toward you.",
+          12000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/volgore_sq_chain_drag.png"},
+         {"Scar Tissue",
+          "Gain a shield for 6 sec. The lower your health, the more damage it "
+          "absorbs. Holds 2 charges and recharges 1 charge every 15 sec.",
+          15000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/volgore_sw_scar_tissue.png"},
+         {"Grit Your Teeth",
+          "Take 40% less damage for 3 sec. Damage you prevent with this "
+          "ability generates Fury.",
+          30000.0f, AbilityMode::Tap, 0.0f, "Grit Teeth", false,
+          "assets/ui/abilities/volgore_se_grit_your_teeth.png"},
+         {"Into the Red",
+          "Activate: For 6 sec, quadruple the damage and attack speed bonuses "
+          "from Pain into Fury and gain lifesteal. While ready: Survive fatal "
+          "damage and get 6 sec to fill your survival meter. Taking damage, "
+          "receiving healing, and using Blood Price or Reaver's Cleave fill the "
+          "meter. Fill it to recover to full health. If time runs out, you "
+          "die. Both effects share a 90 sec cooldown.",
+          90000.0f, AbilityMode::Tap, 0.0f, "Into Red", true,
+          "assets/ui/abilities/volgore_r_into_the_red.png"},
+         {},  // 9: Flash (not keyed on this layout yet)
+         {"Gore",
+          "Wound enemies in a cone within Reach, causing them to bleed. Gain "
+          "Fury while they bleed.",
+          8000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/volgore_d_gore.png"},
+         {"Chain Hook",
+          "Hook one enemy within twice your Reach, generating high threat. "
+          "Pull the enemy to you. If the enemy is too heavy to move, pull "
+          "yourself to it.",
+          8000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/volgore_f_chain_hook.png"},
+         {"Berserker's Howl",
+          "Roar, generating high threat against all enemies within twice your "
+          "Reach and silencing enemy casters in that area for 4 sec.",
+          30000.0f, AbilityMode::Tap, 0.0f, "Howl", false,
+          "assets/ui/abilities/volgore_sr_berserkers_howl.png"},
+         {"Take the Pain",
+          "Leap to an ally. For 4 sec, you take the damage they would take.",
+          20000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/volgore_sd_take_the_pain.png"},
+         {"Open the Veins",
+          "Spend 25% of your maximum health to gain 50 Fury. Reset the "
+          "cooldowns of Chain Sweep and Gore.",
+          25000.0f, AbilityMode::Tap, 0.0f, "Open Veins", false,
+          "assets/ui/abilities/volgore_sf_open_the_veins.png"},
+     },
+     "assets/ui/abilities/volgore_passive.png"},
     {CharacterId::Nolan,
      "Nolan",
      "the Prodigy",
@@ -718,6 +790,43 @@ static const KitInfo KITS[] = {
      }},
 };
 
+const AbilityInfo& flashAbility() {
+  static const AbilityInfo FLASH = {
+      "Flash", "Blink a short way toward the cursor. Everyone has it.",
+      40000.0f, AbilityMode::Tap, 0.0f};
+  return FLASH;
+}
+
+const AbilityInfo* slotAbility(const KitInfo& kit, int slot) {
+  if (slot >= 0 && slot < KIT_SLOT_COUNT) return &kit.abilities[slot];
+  if (!kit.twelveSlot) {
+    return slot == static_cast<int>(AbilitySlot::Flash) ? &flashAbility()
+                                                        : nullptr;
+  }
+  if (slot <= KIT_SLOT_COUNT || slot >= SLOT_COUNT) return nullptr;
+  const AbilityInfo& info = kit.extra[slot - KIT_SLOT_COUNT];
+  return info.name ? &info : nullptr;
+}
+
+uint16_t slotsFromButtons(const KitInfo& kit, uint8_t b) {
+  auto bit = [](int s) { return static_cast<uint16_t>(1u << s); };
+  if (!kit.twelveSlot) {
+    uint16_t slots = b & 0x1F;
+    if (b & 0x40) slots |= bit(static_cast<int>(AbilitySlot::Flash));  // D
+    return slots;
+  }
+  const bool shift = (b & 0x08) != 0;  // InputButtons::Mobility
+  uint16_t slots = 0;
+  if (b & 0x01) slots |= bit(0);
+  if (b & 0x04) slots |= bit(shift ? 5 : 1);    // Q
+  if (b & 0x02) slots |= bit(shift ? 6 : 2);    // W
+  if (b & 0x10) slots |= bit(shift ? 7 : 3);    // E
+  if (b & 0x20) slots |= bit(shift ? 12 : 8);   // R
+  if (b & 0x40) slots |= bit(shift ? 13 : 10);  // D
+  if (b & 0x80) slots |= bit(shift ? 14 : 11);  // F
+  return slots;
+}
+
 const KitInfo* kitInfo(uint32_t characterId) {
   for (const KitInfo& kit : KITS) {
     if (kit.characterId == characterId) return &kit;
@@ -756,6 +865,14 @@ bool canAutoAttackAllies(uint32_t characterId, uint8_t resource) {
   return kit && combatArchetype(*kit, resource) == Archetype::Winger;
 }
 
+float volgoreReach(uint8_t resource) {
+  // Reach (MPLUS_SPIKE.md): resource is his pain, 0 at full health, 255
+  // near death or in the red.
+  return Tuning::VOLGORE_REACH_MIN +
+         (Tuning::VOLGORE_REACH_MAX - Tuning::VOLGORE_REACH_MIN) *
+             (resource / 255.0f);
+}
+
 float attackRange(uint32_t characterId, uint8_t resource) {
   // A little inside what each LMB actually reaches (CharacterKits.cpp), so a
   // swing started at the edge of range still lands.
@@ -773,7 +890,9 @@ float attackRange(uint32_t characterId, uint8_t resource) {
     case CharacterId::Mina:
       return 400.0f;  // Pass the Ball flies about 450
     case CharacterId::Volgore:
-      return 90.0f;  // Hamstring, 108
+      // His auto strikes the target from a fixed range; Reach (below) is
+      // only for the abilities, so they land past where he auto-kites from.
+      return Tuning::VOLGORE_AUTO_RANGE;
     case CharacterId::Nolan:
       return 100.0f;  // Lower Limb Devastation, 120
     case CharacterId::Wade:

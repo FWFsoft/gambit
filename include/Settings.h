@@ -20,6 +20,8 @@ struct Settings {
   // Controls: false = classic (League-style click to move, the default),
   // true = modern (WASD; a swing roots you until it ends).
   bool modernControls = false;
+  // Nameplates: health bars and names over heads (Z toggles; off by default).
+  bool nameplates = false;
 
   // What the audio systems apply (0..1): the sliders through a perceptual
   // curve, master times the channel, 0 when muted. docs/design/SFX.md.

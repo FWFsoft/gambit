@@ -38,7 +38,8 @@ class UISystem {
 
   // When set, the arena view draws the world and in-game HUD while playing
   // (replacing the old placeholder HUD).
-  void setArenaView(ArenaView* view) { arenaView = view; }
+  // Also hands the view the saved nameplates setting.
+  void setArenaView(ArenaView* view);
 
   // Closes the top-most overlay this system draws in `state` (the settings
   // panel, then the arena's suit screen); false if none was open. Wired to

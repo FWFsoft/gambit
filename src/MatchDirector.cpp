@@ -510,6 +510,7 @@ void MatchDirector::updateLobby(float dtMs) {
 }
 
 void MatchDirector::fillCrew() {
+  if (trainingMode) return;  // you train alone
   if (!managedCrew || (humanParticipantCount() == 0 && away.empty())) return;
   for (Archetype role : CREW_ROLES) {
     bool filled = std::any_of(players.begin(), players.end(),
@@ -556,13 +557,94 @@ void MatchDirector::startIntro() {
 }
 
 void MatchDirector::updateIntro(float dtMs) {
+  if (trainingMode) phaseTimeLeft = 0.0f;  // straight to the dummies
   phaseTimeLeft -= dtMs / 1000.0f;
   phaseElapsed += dtMs / 1000.0f;
   if (phaseTimeLeft <= 0.0f) startRound(1);
 }
 
+bool MatchDirector::packTrialMode = false;
+bool MatchDirector::trainingMode = false;
+
+// --training: the dummies stand east of the ship; you get back up 3 s after
+// going down, at full health with your cooldowns ready.
+void MatchDirector::updateTraining(float dtMs) {
+  if (!trainingSpawned) {
+    trainingSpawned = true;
+    enemies->despawnAll(false);
+    enemies->spawnTrainingDummies(shipX + 420.0f, shipY);
+    Logger::info("Training: dummies are up east of the ship");
+  }
+  for (auto& [id, player] : players) {
+    if (!isParticipant(player)) continue;
+    if (!player.isDead()) {
+      trainingDownMs.erase(id);
+      continue;
+    }
+    float& down = trainingDownMs[id];
+    down += dtMs;
+    if (down < 3000.0f) continue;
+    trainingDownMs.erase(id);
+    abilities->effects().clearEntity(id, false);
+    player.health = player.maxHealth;
+    player.deathTime = 0.0f;
+    player.reviveProgress = 0.0f;
+    std::fill(std::begin(player.cooldownMs), std::end(player.cooldownMs),
+              0.0f);
+    wasDead[id] = false;
+  }
+}
+
+// --pack-trial: pull after pull. The next pack drops 4 s after the last one
+// dies or the crew wipes, 650 px from the ship, the crew healed at home.
+void MatchDirector::updatePackTrialLoop(float dtMs) {
+  if (!packTrialMode) return;
+  bool packAlive = false;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.state == EnemyState::Dead) continue;
+    if (e.packRole != Arena::PackRole::None ||
+        e.type == EnemyKind::VenoxaridChanneler) {
+      packAlive = true;
+      break;
+    }
+  }
+  const bool wiped = participantCount() > 0 && livingParticipants() == 0;
+  if (packTrial && packAlive && !wiped) return;
+  if (packTrialRestartMs < 0.0f) {
+    packTrialRestartMs = packTrialPulls == 0 ? 1500.0f : 4000.0f;
+    if (packTrialPulls > 0) {
+      Logger::info(std::string("Pack trial: pull ") +
+                   std::to_string(packTrialPulls) +
+                   (wiped ? " WIPED" : " cleared"));
+    }
+  }
+  packTrialRestartMs -= dtMs;
+  if (packTrialRestartMs > 0.0f) return;
+  packTrialRestartMs = -1.0f;
+  for (int attempt = 0; attempt < 12; attempt++) {
+    float angle = randomRange(0.0f, 2.0f * PI);
+    float x = shipX + std::cos(angle) * 650.0f;
+    float y = shipY + std::sin(angle) * 650.0f;
+    if (!insideWorld(x, y) && attempt < 11) continue;
+    abilities->clampToWorld(x, y);
+    startPackTrial(x, y, true);
+    break;
+  }
+  packTrialPulls++;
+}
+
 void MatchDirector::updateRound(float dtMs) {
   float dt = dtMs / 1000.0f;
+  if (trainingMode) {
+    updateTraining(dtMs);
+    return;
+  }
+  updatePackTrialLoop(dtMs);
+  if (packTrial) {
+    // The trial: no clock, no raids, no strays; the crew and the pack.
+    updateDeathsAndRevives(dtMs);
+    return;
+  }
   phaseTimeLeft -= dt;
   phaseElapsed += dt;
 
@@ -1708,6 +1790,12 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
       enemies->spawn(EnemyKind::VenoxaridWarden, x, y, options);
       break;
     }
+    case DebugCommandKind::PackTrial: {
+      float x = player.aimX, y = player.aimY;
+      abilities->clampToWorld(x, y);
+      startPackTrial(x, y);
+      break;
+    }
     case DebugCommandKind::SpawnChanneler: {
       float x = player.aimX, y = player.aimY;
       abilities->clampToWorld(x, y);
@@ -1743,6 +1831,22 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
       break;
     }
   }
+}
+
+void MatchDirector::startPackTrial(float x, float y, bool gatherCrew) {
+  packTrial = true;
+  enemies->despawnAll(false);
+  if (gatherCrew) bringPlayersHome(true);
+  for (auto& [id, player] : players) {
+    if (!isParticipant(player)) continue;
+    player.health = player.maxHealth;
+    player.deathTime = 0.0f;
+    player.reviveProgress = 0.0f;
+    std::fill(std::begin(player.cooldownMs), std::end(player.cooldownMs), 0.0f);
+    wasDead[id] = false;
+  }
+  enemies->packStats() = EnemySystem::PackStats{};
+  enemies->spawnMythicPack(x, y);
 }
 
 void MatchDirector::setTerrain(const TerrainGrid* grid) {

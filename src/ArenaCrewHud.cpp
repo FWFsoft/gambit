@@ -217,15 +217,12 @@ void ArenaView::drawCrewFrames() {
            roleName, false);
     }
 
-    // Health (and shield, as a pale line over the top of the bar).
+    // Health, with any shield as hatched bonus health after it.
     const float barW = b.x - 8.0f - tx;
     ImVec2 barAt(tx, a.y + 22.0f);
-    bar(dl, barAt, barW, 11.0f, dead ? 0.0f : fraction, healthColour(fraction));
-    if (state.shield > 0.0f && !dead) {
-      float s = std::min(1.0f, state.shield / std::max(1.0f, state.maxHealth));
-      dl->AddRectFilled(barAt, ImVec2(barAt.x + barW * s, barAt.y + 3.0f),
-                        IM_COL32(200, 235, 255, 255));
-    }
+    healthBar(dl, barAt, barW, 11.0f, dead ? 0.0f : state.health,
+              state.maxHealth, dead ? 0.0f : state.shield,
+              healthColour(fraction));
     char hp[24];
     if (dead) {
       std::snprintf(hp, sizeof hp, "DOWN");
@@ -543,7 +540,8 @@ void ArenaView::drawCrewOverhead(ImDrawList* dl) {
 
     // Rolling counters, just right of the health bar: taken above, healed
     // below. They stay while the fight goes on and fade once it is quiet.
-    if (!dead) {
+    // Hidden with the rest of the overhead detail unless Alt is held.
+    if (!dead && overheadDetail) {
       auto alphaOf = [](float quietMs) {
         float over = quietMs - ArenaClient::ROLL_QUIET_MS;
         return over <= 0.0f

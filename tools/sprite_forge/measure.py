@@ -39,6 +39,8 @@ def measure(module, pose_name):
         s.obj.data.vertices.foreach_get("co", co)
         co = co.reshape(-1, 3)
         for side in "LR":
+            if f"wrist_{side}" not in s.joints:
+                continue  # a prop's skin (a hook, a blade): no hands
             k = s.joints.index(f"wrist_{side}")
             own = (s.idx[:, 0] == k)
             if own.any():
