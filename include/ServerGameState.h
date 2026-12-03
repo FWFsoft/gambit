@@ -29,6 +29,9 @@ class MatchDirector;
 
 class ServerGameState {
  public:
+  // --autoplay (demo recordings): human heroes are driven by the CPU pilot
+  // too, and their own input is ignored.
+  static bool autopilotHumans;
   ServerGameState(NetworkServer* server, const WorldConfig& world,
                   bool managedCrew = true,
                   std::optional<uint32_t> seed = std::nullopt);

@@ -62,6 +62,506 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-02: Player-facing text moves to a string table (#85)
+- **Decision:** every string a player reads on the main surfaces now lives in
+  `assets/text/en.txt` (886 keys), not in the code. Covered: HUD (top bar,
+  action bar, target plate, threat, prompts, camp panel, downed and end
+  screens), banners and floating text, the suit screen and its tooltips, the
+  pack view, menus (title, character select, main, settings, pause), crew
+  cards, world labels, and every kit, core, infusion, part and talent
+  name and description, plus genus, tree, grade, role and enemy names.
+  - Format: `key = text`, one per line, with named placeholders
+    (`{damage}`). Code names keys through `Text::Id` (`include/TextKeys.def`),
+    so a typo fails to compile; table text is keyed by string and checked by
+    `tests/test_text.cpp`, which also checks there are no unused keys and that
+    every placeholder is filled.
+  - Talent numbers now come from `include/TalentTuning.h`, which the rules in
+    `src/Infusions.cpp` use too, so a talent tooltip cannot drift from what it
+    does. The G5 signature talents' tuning moved there from
+    `include/Infusions.h` (which now aliases it). Part and Crown text use the
+    existing constants.
+  - A translation is a new `assets/text/<locale>.txt` and `language=<locale>`
+    in settings.ini; missing keys fall back to English. None is added.
+  - Wording is unchanged, except three fixes where the text was wrong:
+    Toxic Blade said enemies "gain Wound" (the code applies Poison); the Crown
+    part said "(up to 5)" (Sharpened caps at 1); five kit strings used curly
+    apostrophes that the default font draws as "?".
+  - `docs/copy/REVIEW.md` lists every string with where it shows and 122
+    flags (unclear, jargon, inconsistent names, too long, numbers not tied to
+    the code) for the human copy pass. #85 stays open for that pass.
+- **Pillars:** Clarity (one place to fix wording; numbers in tooltips match
+  the rules). Neutral on the others: nothing looks or plays differently.
+- **Why:** the user asked for a human touch on the wording and for the text
+  to be in one place for translation and de-slopping, instead of an agent
+  rewording it. A JSON file was considered; no JSON library is in vcpkg, and
+  `key = text` is easier for a writer to edit.
+- **Not yet extracted:** status effect names in `src/Effect.cpp` (chips,
+  tooltips), ability key labels (LMB, Q...), the dev panels (training meter,
+  effect lab), the prototype arena's compass labels, the legacy prototype UI
+  in `src/UISystem.cpp` (inventory, objectives window, YOU DIED), hero names
+  (also used as ids), and the numbers inside kit and genus-effect
+  descriptions (written in the text; the review sheet flags each).
+- **Status:** Built, needs review
+- **Where:** `include/Text.h`, `src/Text.cpp`, `include/TextKeys.def`,
+  `assets/text/en.txt`, `include/TalentTuning.h`, `tests/test_text.cpp`,
+  `tools/text/review_sheet.py`, `docs/copy/REVIEW.md`
+
+## 2026-12-02: The 16 signature talents, and CPU builds take them (G5, #127)
+- **Decision:** every tree's tier 3 gets a third option that only one
+  archetype sees (specs/infusion-builds.md, "Signature talents"), plus the
+  Hybrid Vigor rework. Another archetype's signature is not drawn in the
+  suit and cannot be slotted; yours wears a gold second ring and says
+  "<Archetype> signature talent" in its tooltip.
+  - **Playmaker:** Setup (grab, throw, pull or knock up: Vulnerable x3 for
+    3 s), Crowd Shield (+1 Fortified per enemy you control within 300, up
+    to 5), Gather (a thrown enemy strips the debuffs off what it touches
+    for 0.6 s of flight; Doomed ones are copied, not taken), Lockdown (CC
+    on enemies your core affects lasts 50% longer, Doomed meanwhile).
+  - **Winger:** Conduit (heals hand the ally 1 stack of each buff you
+    carry, never more than you hold), Purifier (heals turn the ally's
+    heaviest debuff into its opposite buff, once a second per ally),
+    Arrival (0.35 s after SHIFT, allies within 150 get Haste x2 and 5% max
+    health), Lifeblood (the core heals each ally it touches 3% max health
+    per effect it changed on them, up to 5; Stasis counts the buffs it
+    freezes).
+  - **Defender:** Retribution (damage Guard, shields and Fortified keep
+    off is stored, up to 60, and dealt by your next hit), Lightning Rod
+    (SHIFT: Marked and Fortified x2 for 3 s, enemies within 300 taunted),
+    Anchor (after 1 s still, allies within 250 are Fortified and
+    Unbounded), Bastion (1 Guard every 2 s up to 3, +1 cap per 25 max
+    health above base).
+  - **Striker:** Overkill (crit chance over 100% becomes crit damage;
+    Sharpened re-applied while Sharpened adds 10% crit damage, up to 10,
+    until it ends), Overclock (always Vulnerable x3 unless Fortified;
+    Empowered counts 3 stacks past its cap; an enemy within 400 after 5 s
+    with none Empowers you x2), Momentum (+1% damage per 1% move speed
+    above base, up to 40%), Opportunist (killing an enemy carrying a
+    crewmate's debuff takes 1 s off your core).
+  - **Hybrid Vigor** also counts distinct buffs on you (up to 6).
+  - **CPU builds** take the signature where the spec names it, in the deep
+    tree or the shallow tree's tier 3; a two-archetype build falls back
+    (a Playmaker Courier takes Tailwind, a Striker Glacier Turret skips
+    Anchor). Retribution is in no build: the spec gives none to the
+    Defender's Offense signature.
+- **Pillars:** Creative Builds (each archetype now has four ways to bend a
+  tree its own way, and the same item tree reads differently per hero);
+  Comradery (most signatures pay off through the crew: Setup, Conduit,
+  Arrival, Anchor, Lightning Rod, Opportunist); Clarity (the gold ring
+  marks yours; other archetypes' nodes are hidden so the suit is not
+  crowded). Trades against Clarity a little: tier 3 now shows three options
+  instead of two, and Gather, Conduit and Purifier add more effect-verb
+  flashes in fights.
+- **Why:** #127 and the spec's order of work, item 5. Readings the table
+  left open, each a first guess:
+  - "Grab, throw, slam or knock up" is any displacement the Playmaker
+    causes (the setup-credit hook) plus a grab.
+  - Overkill: Sharpened is one stack and flat 40% crit today, so "crit
+    over 100%" never fires yet, and "stacks past the cap" counts
+    re-applications. It waits on the crit system in the spec.
+  - Overclock's "each fight" is "an enemy within 400 after 5 s with none";
+    any Fortified (not only your own Inversion) holds the Vulnerable off.
+  - **Conflict with the spec:** build 3 (Gravity Well) lists Crowd Shield
+    in its Genealogy tree, but the signature table puts it in Defense. As
+    built it is the shallow Defense pick, and Genealogy tier 3 stays Shared
+    Gift (noted in the spec).
+  - ArenaSim (80 seeds, starts 1/101/201/301), before -> after:
+    default crew wins 79 -> 80/80, crew downs 1.68 -> 1.60, dead time
+    25.5% -> 25.3%; Suds/Gravon/Stitches/Zephyr wins 77 -> 75/80, downs
+    3.61 -> 3.66, dead time 25.9% -> 26.3% (both within batch noise).
+    Gravon's builds score 6.6k-8.1k (default crew; was 6.5k-7.9k), Haymaker
+    still on top, no new runaway. Only Gravon reliably reaches tier 3 (the
+    top scorer collects the drops); Isaac, Suds and Zephyr finish 10-40% of
+    their builds, so most signatures barely show in the sim yet.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h` and `src/ArenaData.cpp` (Talent,
+  SuitNode::archetype, nodeOpenTo, SuitSlots::archetype),
+  `include/Infusions.h` and `src/Infusions.cpp` (tuning and behaviour),
+  `src/AbilitySystem.cpp` (displace, heal, buff, crit and
+  damage-prevented hooks), `src/ArenaHud.cpp`, `src/CpuBuilds.cpp`,
+  `tests/test_signature_talents.cpp`, `tests/test_cpu_builds.cpp`,
+  `tests/arena_sim.cpp` (score per build), `specs/infusion-builds.md`
+## 2026-12-02: Enemy Wound rules are switchable; defaults unchanged until a human picks (H4, #126)
+- **Decision:** every Wound an enemy applies now goes through one place
+  (`EnemySystem::woundPlayer`) with three switches, all off by default so
+  the game plays exactly as before:
+  - **Refresh** (`ENEMY_WOUND_REFRESHES`, default on): off means a new enemy
+    stack joins the Wound already there without resetting its 6 s timer, so
+    enemy Wound "hurts more, never lasts longer".
+  - **Caps** (`GRUNT_WOUND_CAP`, `BEHEMOTH_WOUND_CAP`,
+    `OTHER_ENEMY_WOUND_CAP`, default 0 = none): that enemy's Wound stops
+    adding stacks at this many on the target, like a pack Brute's 3.
+  - **Scaling** (`ENEMY_WOUND_SCALES`, default off): enemy Wound stacks
+    follow the global and question damage multipliers, fractions carried
+    per enemy.
+  Heroes' own Wound (Stitches, Suds) is never affected. ArenaSim compares
+  them with `--wound-refresh 0|1`, `--wound-cap N`, `--wound-cap-all N`,
+  `--wound-scale 0|1`.
+- **Pillars:** Clarity is the aim: enemy Wound is about two thirds of the
+  default crew's lost health and arrives as ticks, not hits. Crunch is the
+  cost: every Wound cut removes pressure the game is already short of.
+- **Why:** 80 seeds per row (20 each from seeds 1, 101, 201, 301). Default
+  crew = Suds, Gravon, Isaac, Zephyr; Stitches crew = Suds, Gravon,
+  Stitches, Zephyr. "<half" is seconds per hero below half health (target
+  15-40 s, issue #126).
+
+  | variant | crew | wins | downs | dead | enemy Wound share | hits | <half s (per hero) |
+  |---|---|---|---|---|---|---|---|
+  | today | default | 79/80 | 1.68 | 25.5% | 67% | 1070 | 14 / 13 / 7 / 7 |
+  | today | Stitches | 77/80 | 3.61 | 25.9% | 31% | 1227 | 39 / 80 / 168 / 25 |
+  | A: no refresh | default | 79/80 | 0.62 | 30.9% | 63% | 887 | 8 / 7 / 6 / 4 |
+  | A | Stitches | 80/80 | 2.02 | 30.5% | 29% | 1096 | 34 / 69 / 119 / 24 |
+  | B3: Grunt+Behemoth cap 3 | default | 80/80 | 0.71 | 30.5% | 60% | 995 | 4 / 10 / 5 / 6 |
+  | B3 | Stitches | 80/80 | 1.71 | 30.0% | 24% | 1167 | 21 / 87 / 88 / 21 |
+  | B5: cap 5 | default | 79/80 | 0.90 | 30.2% | 64% | 960 | 6 / 14 / 7 / 4 |
+  | B5 | Stitches | 73/80 | 2.69 | 27.3% | 28% | 1259 | 34 / 75 / 123 / 23 |
+  | cap 3, every enemy | default | 80/80 | 0.26 | 30.7% | 55% | 996 | 2 / 8 / 5 / 3 |
+  | cap 3, every enemy | Stitches | 80/80 | 1.04 | 29.4% | 16% | 1096 | 18 / 88 / 91 / 15 |
+  | C: scales | default | 79/80 | 2.46 | 25.4% | 71% | 1078 | 18 / 14 / 8 / 8 |
+  | C | Stitches | 76/80 | 4.30 | 26.6% | 33% | 1233 | 44 / 72 / 174 / 28 |
+  | A+B3 | default | 80/80 | 0.30 | 31.4% | 57% | 902 | 4 / 4 / 3 / 3 |
+  | A+B3 | Stitches | 80/80 | 1.73 | 30.5% | 20% | 1165 | 23 / 56 / 95 / 19 |
+  | A+B5 | default | 79/80 | 0.53 | 31.1% | 61% | 898 | 6 / 7 / 7 / 3 |
+  | A+B5 | Stitches | 80/80 | 1.65 | 30.5% | 23% | 1091 | 29 / 67 / 113 / 24 |
+  | A+B3+C | default | 79/80 | 0.69 | 31.2% | 60% | 970 | 6 / 6 / 5 / 5 |
+  | A+B3+C | Stitches | 79/80 | 1.79 | 30.5% | 22% | 1156 | 20 / 53 / 91 / 16 |
+  | A+B3, questions x2.0 | default | 80/80 | 0.56 | 31.4% | 53% | 1162 | 6 / 4 / 6 / 4 |
+  | A+B3, questions x2.0 | Stitches | 79/80 | 1.89 | 29.9% | 20% | 1329 | 25 / 53 / 90 / 22 |
+  | A+B3, questions x2.5 | default | 79/80 | 0.53 | 31.1% | 50% | 1249 | 5 / 6 / 7 / 4 |
+  | A+B3, questions x2.5 | Stitches | 77/80 | 2.00 | 30.6% | 20% | 1508 | 29 / 56 / 97 / 24 |
+  | A+B3, all hits x1.5 | default | 77/80 | 0.65 | 31.0% | 48% | 1426 | 6 / 10 / 7 / 4 |
+  | A+B3, all hits x1.5 | Stitches | 78/80 | 2.59 | 27.6% | 19% | 1876 | 31 / 72 / 132 / 22 |
+  | **A+B3, all hits x2.0** | default | 77/80 | 1.15 | 30.9% | 43% | 1843 | 10 / 15 / 10 / 6 |
+  | **A+B3, all hits x2.0** | Stitches | 73/80 | 3.70 | 28.3% | 17% | 2324 | 39 / 94 / 159 / 31 |
+
+  Healing off (the #126 test "switching healing off doubles downs"): today
+  1.68 to 5.94 downs (default) and 3.61 to 8.81 (Stitches); A+B3 with all
+  hits x2.0: 1.15 to 6.97. Both pass.
+
+  What it shows:
+  - Every Wound cut (A, B, caps) lowers pressure a lot: downs fall from 1.68
+    to 0.3-0.9 and time below half health drops further under the 15-40 s
+    target. Dead time rises about 5 points because fights end sooner.
+  - Raising question-enemy damage (the direction a human chose for #167)
+    cannot buy that pressure back: question hits are too small a share
+    (x2.0 or x2.5 adds about 0.25 downs).
+  - Only raising every enemy's hit damage moves the pressure from Wound
+    ticks to readable hits while keeping it: A+B3 with all hits x2.0 keeps
+    wins at 96% / 91%, cuts the Wound share from 67% to 43%, and gets the
+    nearest to the #126 targets. But that is the global raise a human ruled
+    out for #167, so it is not shipped.
+  - Scaling (C) on its own adds pressure through Wound, the opposite of the
+    Clarity aim.
+  - Stitches' own Wound (about 4.6-6.9k per run, his 90-170 s below half
+    health) is out of scope here and untouched.
+  So the defaults stay as today. **A human should choose** between (1) no
+  change, (2) A+B3 alone (clearer and much easier), or (3) A+B3 with every
+  enemy's hits x2.0 (clearer, same pressure, reverses the "questions only"
+  call). Readability: the HUD already shows Wound as an icon with its stack
+  count and clock, on yourself and over crewmates, so nothing new was built.
+- **Status:** Accepted (requested by a human): merged with every switch
+  off (option 1). Revisit after a playtest shows whether enemy Wound feels
+  unfair or unreadable.
+- **Where:** `include/ArenaData.h` (Tuning: `ENEMY_WOUND_*`, `*_WOUND_CAP`),
+  `include/EnemySystem.h`, `src/EnemySystem.cpp` (`woundPlayer`),
+  `include/EffectManager.h`, `src/EffectManager.cpp`, `include/AbilitySystem.h`,
+  `src/AbilitySystem.cpp` (`refresh` flag), `tests/arena_sim.cpp`,
+  `tests/test_enemy_wound.cpp`
+
+## 2026-12-02: Volgore's chain is drawn, and his landings send a molten line
+- **Decision:** two visual changes from the second playtest:
+  - **Blood Price and Chain Sweep throw the real chain.** The hook head
+    rides the tip of the swing and the gap back to his fist fills with
+    alternating links, drawn from a new sheet (`VolgoreChain`, baked from
+    the same hook and link models he carries, scaled up about 2.2-2.6x so
+    they read at game size). Only the newest swing of each Volgore draws a
+    chain, so trails do not stack.
+  - **Reaver's Cleave lands with a molten, bloody shockwave in a straight
+    strip** in front of him, the way he leapt (about 100 wide, out to his
+    Reach plus 60): scorched ground, cracks, a glowing front and flung
+    drops. Its hits now come from that strip, in order along it, instead of
+    a circle. Take the Pain lands with a shorter strip, for looks only.
+- **Pillars:** Clarity (the chain shows exactly where Q and W reach; the
+  strip telegraphs where E hits before the holds land, and its shape
+  matches its hit area). Creative Builds / Strategic Crunch: a line instead
+  of a circle makes the leap's direction a choice, at the cost of fewer
+  enemies hit when surrounded.
+- **Why:** the user's notes ("animate the hook head at the tip ... with
+  links between his hand and it"; "the shockwave should be like a
+  rectangular line in front of him"). The user has seen both in game.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (`drawThrownChain`,
+  `drawMoltenShockwave`), `src/AbilitySystem.cpp` (`fxShockwave`, chain
+  flag on `fxSlash`), `src/CharacterKits.cpp` (VolgoreKit E and Take the
+  Pain), `tools/sprite_forge/actors/volgore_chain.py`,
+  `assets/sprites/actors/VolgoreChain.png`
+
+## 2026-12-02: Volgore feel pass: Fury bar, fixed auto, real shield, travelling hits, a leaping E
+- **Decision:** from a training-room playtest:
+  - **Fury** is a bar under his health frame (tick at 40 for Reaver's
+    Cleave), no longer a counter above the ultimate. His auto builds 5 Fury
+    per hit.
+  - **Shields** (everyone's, not just his) are drawn inside the health bar
+    as white cross-hatched bonus health after the health; the bar's scale
+    grows when health plus shield would overflow. Scar Tissue was working
+    but tiny (20 at full health against the tank dummy's 22-damage swing,
+    gone after one hit, for 4 s): it is now 15% of max health plus 70% of
+    missing health, for 6 s. Health costs (Blood Price, Open the Veins)
+    still come straight out of health.
+  - **Chain Lash** hits only its target, from a fixed 110 range: Reach no
+    longer grows the auto, only Q, W, D and the chain abilities.
+  - **Blood Price, Chain Sweep and the Reaver's shockwave travel**, as
+    Gravon's slash does: they meet enemies in turn and hold on each
+    (hitstop from the hit's damage, divided by Haste and now by his
+    passive's attack speed, so he snaps faster as he bleeds; the passive's
+    extra damage does not lengthen the hold). The auto and Gore never hold.
+    While Q or W plays out he moves at half speed and cannot press another
+    button.
+  - **Reaver's Cleave** becomes a leap: 5% heal on the press, a leap onto
+    his target, a shockwave out to his Reach healing 2-6% max health (by
+    Fury) per enemy hit. It needs a target within twice his Reach.
+  - Animation: the W, Q and leap clips were baked 2-4x faster than the
+    Mixamo takes; they are re-windowed to about real speed (Chain Sweep is
+    now the spin itself, 1.4 s). Gore keeps its fast throw.
+- **Pillars:** Clarity (Fury and shields readable at a glance, every
+  ability hit lands with weight, the sweep reads as a spin instead of a
+  burst); Strategic Crunch (auto-kiting at max range while Q/W/D reach past
+  it is a positioning choice; the leap trades Fury for a gap close and
+  heal); Creative Builds (Haste and his passive both shorten holds, so
+  speed builds feel faster). Trade-off against Strategic Crunch: holds and
+  the half-speed swing make Q and W commit him for longer (about 0.4 s and
+  0.9 s plus holds), and the leap adds a target requirement to his spender.
+  The hatched-shield look changes every hero's bars, not only his.
+- **Why:** the user's playtest notes. The leap's ability name stays
+  "Reaver's Cleave" for now (icon unchanged); rename if it should read as a
+  leap.
+- **Status:** Built, needs review
+- **Where:** `src/CharacterKits.cpp` (VolgoreKit), `src/AbilitySystem.cpp`
+  (`DamageFlag::NoHitStop`, `Kit::hitStopSpeed`), `src/ArenaData.cpp`
+  (`volgoreReach`, tooltips), `include/ArenaDraw.h` (`healthBar`,
+  `shieldHatch`), `src/ArenaHud.cpp`, `src/ArenaCrewHud.cpp`,
+  `src/ArenaView.cpp`, `tools/sprite_forge/actors/volgore.py`,
+  `tests/test_threat.cpp` (testVolgoreFeel), `docs/design/VOLGORE_KIT.md`
+
+## 2026-12-02: Volgore baked with off-the-shelf Mixamo animation (trial)
+- **Decision:** to see the kit with library motion, every Volgore clip
+  (idle, run, hit, death and all 13 kit clips) is baked from Mixamo
+  animations retargeted onto his skeleton by `tools/sprite_forge/mixamo.py`
+  (`VOLGORE_MOCAP=1 build.py volgore`). Mostly the Mutant/Creature set
+  (idle, run, death, swipe, punch, roar, flex, jump attack) plus generic
+  combat moves (360 attack, downward and horizontal attacks, throw, rope
+  pull, block react, stab, gut hit) and the Standing Taunt Battlecry for
+  the Howl. Long takes are cut to the stretch where the body moves most;
+  every clip is kept in place sideways (the game moves him). The
+  hand-built set is unchanged in code and rebuilds without the switch.
+- **Pillars:** Clarity: the big swings, the run and the death read
+  clearly. Trades against the art direction's "expressive, exaggerated"
+  motion and his kit's specific gestures (Blood Price and Open the Veins
+  read as a generic punch and stab), and the Mutant idle drops the planted
+  stance from the human's reference.
+- **Status:** Built, needs review (a trial the human asked for)
+- **Where:** `art/models/mocap/Volgore_*.json`, `actors/volgore.py`
+  (`MOCAP_KIT`), `assets/sprites/actors/Volgore.png`
+
+## 2026-12-01: Volgore's sprite: hook and chain, a jaw, a planted stance, one animation per button
+- **Decision:** Volgore's in-game sprite is rebuilt for the twelve-button kit.
+  - **Weapon:** a meat hook (`art/models/VolgoreHook.glb`) on a chain of
+    five links (`VolgoreChainLink.glb`, one link repeated) in his right
+    fist. Both were made by the human on Meshy and cut down locally with
+    `shrink.py` (no credits spent). The chain hangs plumb from the fist
+    whatever the arm does and swings on springs, so the hook trails,
+    overshoots and settles.
+  - **Jaw:** the forge's skinning gains an opt-in `jaw` joint
+    (`skin.py`, `jaw_weights`), because his model was sculpted mid-roar.
+    His resting face is shut (-38 deg); breathing parts it to gritted teeth;
+    roars open it.
+  - **Idle:** reposed from the human's isometric pose reference: a
+    fighter's stance with the left foot forward, the right back under him
+    and turned out, knees over toes, the chest up, both fists closed, the
+    hook by his ankle. The feet are placed on the floor and the rig solves
+    the legs, so they stay planted while his weight rocks between them.
+    The idle is motion data (`art/models/Volgore.anim.json` once saved
+    from the pose editor; the starting point is in `volgore.py`).
+  - **Abilities:** one clip per button (`kit_clips` in
+    `tools/sprite_forge/actors/volgore.py`), mapped in
+    `ArenaView::actionClip`: lash (auto), blood_price (Q), sweep (W, a
+    full spin), cleave (E), into_red (R), gore (D), hook_throw (F), drag
+    (Shift+Q), scar (Shift+W), grit (Shift+E), howl (Shift+R), leap
+    (Shift+D), veins (Shift+F). Each starts and ends in the idle stance,
+    with a wind-up, a snap into the strike, a held impact and recovery;
+    the hips lead. The old four-button clips are gone; run, hit and death
+    are kept until redone.
+- **Pillars:** Clarity (Recognition): each button reads as its own move
+  at a glance, the tank's big tells (Grit's brace, the Howl, Into the Red)
+  are unmistakable, and the hook is his signature shape. Strategic Crunch:
+  attacks are 0.5-1 s so they never hold the game up past the global
+  cooldown.
+- **Not yet:** the chain past his fist on Chain Lash, Sweep, Hook and Drag
+  (drawn by the game at his Reach) is not built; the run, hit and death
+  are the old poses; the "in the red" death-save state has no pose; the
+  keys were authored in code by Claude, not posed by the human, and want
+  an artist's pass in the pose editor.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/volgore.py`, `tools/sprite_forge/skin.py`,
+  `src/ArenaView.cpp` (`actionClip`), `art/models/Volgore*`
+
+## 2026-12-01: Training mode: one hero against training dummies
+- **Decision:** `--training` (with `--embedded`) puts you alone by the ship,
+  with no crew bots, no clock and no raids, against training dummies 420 px
+  east of the ship: one lone dummy (single-target rotation), a clump of
+  five (area damage, cleaves, grips), and a tank dummy apart from them that
+  swings like a pack Brute, Crushing Blows and Wound included (for a tank
+  who plays low, and for a healer to heal through). Dummies have 100,000
+  health and never die: they go back to full under 10% or after 5 s without
+  a hit, and walk home when pulled or knocked away. You get back up 3 s
+  after going down, at full health with cooldowns ready. A meter, top
+  right, shows your damage, DPS, healing, HPS and fight length; a fight
+  ends after 5 s with nothing dealt.
+- **Pillars:** Clarity (Recognition): a place to learn a kit and its
+  rotation before a real pull, and to see in numbers what a choice is
+  worth. Creative Builds: lets a player measure one build against another.
+  It is a practice room, not a mode to play for its own sake; it shows
+  numbers only to you, so it does not work against Comradery.
+- **The room (a human's call):** training loads `assets/maps/training.tmx`
+  unless `--map` names another: 48 x 48 tiles of one plain ground tile and
+  nothing else. In training the client also hides the wreck, the ship's
+  ring, fog, distant scenery, the round bar, the scoreboard and the
+  minimap, and the crash intro is skipped. You spawn in the middle.
+- **The dummies (a human's call):** a placeholder drawn in code: a post,
+  a canvas sack with a painted target and a head; the tank dummy is
+  iron-grey with a red band, glows red with "CRUSH!" through a Crushing
+  Blow's wind-up. They sway and flash when hit. Named "Training Dummy" and
+  "Tank Dummy" on the target frames. The server sends which enemy is a
+  dummy in a new byte on the enemy state (39 bytes, was 38).
+  **Conflict with ART_DIRECTION.md**, which wants bodies from concept art
+  through the model pipeline, not code: this is chosen as a stand-in, to
+  replace with real dummy art. Kept dull (dark canvas) so the hero stays
+  the brightest thing on screen.
+- **Not yet:** no allies to heal (a healer heals themself under the tank
+  dummy); no per-ability breakdown; no in-game way to choose training or
+  switch hero (relaunch).
+- **Status:** Built, needs review
+- **Where:** `MatchDirector::updateTraining`,
+  `EnemySystem::spawnTrainingDummies` / `updateTrainingDummy`,
+  `ArenaClient::Meter`, `ArenaView::drawTrainingMeter` /
+  `drawTrainingDummy`, `assets/maps/training.tmx`
+
+## 2026-12-01: Enemies cannot stand inside heroes; numbers and status words are personal
+- **Decision:** (1) **Body blocking.** After each move, a ground enemy is
+  pushed out of any hero it overlaps (enemy radius + hero radius), so a pack
+  rings the tank instead of stacking inside him. Exempt: the Behemoth (its
+  own blocking rules), a Diver (it rides its victim), the boss, prisoners,
+  airborne and Grappled enemies. Heroes are not blocked by enemies, and
+  heroes still overlap each other. (2) **Personal combat text.** You see
+  only damage you deal and healing you do, never your allies' and never
+  damage you take (your health bar shows that). The numbers are a
+  three-line ticker beside your hero: the newest slides up from below into
+  the centre, the one before moves to a dimmer top line, the oldest fades
+  off the top. Every hit and every tick is its own line. Status words
+  ("Stunned") show only to whoever applied them and whoever has them.
+- **Pillars:** Clarity: the human's playtest found a dog pile where you
+  could not tell who was where, and every ally's numbers drowned your own.
+  **Trade-off with Strategic Crunch:** with blocking on, the ArenaSim pack
+  trial clears about 6 s slower (seed 4: 25.9 s vs 19.7 s; seed 7: 23.3 s
+  vs 17.4 s), because a spread-out pack takes fewer AoE hits. On seed 4 the
+  brutes spent 36% of their time on Volgore (65% without blocking); seed 7
+  held at 67%. Gathering (Chain Drag, Chain Sweep) now matters more, which
+  suits the Playmaker and Defender jobs, but the slower clear and the weaker
+  tank hold need a playtest.
+- **Status:** Built, needs review (the three-line ticker and dropping
+  incoming numbers were the human's calls)
+- **Where:** `EnemySystem::blockOnHeroes` (`src/EnemySystem.cpp`),
+  `src/ArenaClient.cpp` (FloatText lanes), `src/ArenaView.cpp` (ticker),
+  `AbilitySystem::fxEffectText`
+
+## 2026-12-01: Volgore becomes a twelve-button, Fellowship-style tank
+- **Decision:** After a human's playtest ("my rotation was always on
+  cooldown, I never went low; the grip was useless") and a look at
+  Fellowship (a Mythic+-style game), Volgore is rebuilt with twelve
+  abilities on Q W E R D F and Shift with each (docs/design/VOLGORE_KIT.md):
+  Blood Price is a global-cooldown-only builder that costs 8% health, Reaver's
+  Cleave a global-cooldown-only spender, Gore a bleed that feeds Fury, Chain
+  Hook (F) his snap-back, plus Chain Drag, Scar Tissue (2 charges), Grit
+  Your Teeth, Berserker's Howl (silences casters, who then walk in), Take
+  the Pain (leap to an ally, take their hits) and Open the Veins (go low on
+  purpose; resets Chain Sweep and Gore). Spells shorten each other's
+  cooldowns. Names, tooltips and icons are the human's. The HUD shows two
+  rows of icon tiles that mirror the keys (the Shift row dims until Shift is
+  held). Enemy casters now obey Silence (no casts; they walk in). A Hexer's
+  volley tell shrank from 650 px to 90 px (it only tinted the screen).
+  Flash and the infusion core have no key for twelve-slot kits for now. F
+  still also interacts with objectives. **Compact HUD** for twelve-slot
+  heroes, laid out after a human's Fellowship screenshot: everything gathered
+  round the hero (your frame and cast strip left, the target with its
+  effects, target-of-target and cast right, your effects as large icons left
+  of you, the crew's health in a row above a tight two-row bar of 30 px
+  icons, the ultimate big on the bar's left with Fury, the passive on its
+  right, a clock sweep for the global cooldown). Prompts move under the
+  round panel. Target names drop the genus prefix. **Overheads
+  decluttered** (a human's call): effect icons no longer show over heads at
+  all (the target frame, party row and your own effect icons carry them);
+  nameplates (health bars and names) are a saved setting, off by default, Z
+  toggles them (Settings, Display); your selected target always keeps its
+  bar. Casts, telegraphs, damage numbers and crew alerts always show.
+- **Pillars:** Crunch serves (always something to press, and it costs
+  health). Comradery serves (Take the Pain; the Howl and Chain Drag keep the
+  pack off the crew). Clarity is mixed: icons and two rows read well, but
+  fourteen buttons is WoW density on a League screen, the dogpile remains,
+  and there is no global-cooldown sweep on the bar yet. Creative Builds
+  neutral (Gore uses Wound, so Wound interactions apply).
+- **Why:** Fellowship's tanks have 12 abilities, several builders that feed
+  each other's cooldowns, and two or three mitigation buttons on different
+  timers; Volgore had one of each. Sim (6-8 pulls, bots): clears in 20-23 s,
+  brutes on Volgore 57-65% of the time (up from about 40-50%), about 14
+  global-cooldown casts a pull. The bot Winger still keeps him near full.
+- **Status:** Built, needs review
+- **Where:** `ArenaData.cpp` (kit, `slotsFromButtons`), `CharacterKits.cpp`
+  (`VolgoreKit`), `ArenaHud.cpp` (two-row bar, icons), `EnemySystem.cpp`
+  (Silence), `CrewPilot.cpp`, `assets/ui/abilities/`
+
+## 2026-11-30: Mythic+ spike: roles, a nine-button layout, Volgore redesign
+- **Decision:** A spike (docs/design/MPLUS_SPIKE.md) toward WoW Mythic+
+  pack fights with League-like heroes, crew Volgore / Isaac / Mina / Zephyr.
+  Controls become QWE (rotation), Shift+QWE (role reactions: same place for
+  every hero of a role), R (ultimate), D (a flash for everyone), F (infusion
+  core), with a global cooldown and cast times. Built so far: a test pack
+  (Brutes with Crushing Blows, Hexers with hard-cast volleys, Miasma),
+  Shift+F9 pack trial, `ArenaSim --pack`; role rules Defender plate (melee
+  x0.5), Defender threat x4, Striker opening (+50% on helpless enemies);
+  Zephyr's Q is Stolen Breath (an Interrupt) in place of Gale's Embrace;
+  Isaac's Flash of Sanctity purifies. Proposed: Defender presence (area
+  threat) and the Volgore kit in the spike doc.
+- **Pillars:** Comradery serves (each role has a job the others need).
+  Strategic Crunch serves (interrupts, Brace timing and Rage are choices
+  under a clock). Clarity: the hard cast's framed bar and "CRUSH!" serve;
+  nine buttons weaken it. **Conflicts, accepted by a human for the spike:**
+  controller and couch co-op are not supported by the new layout; D gives
+  every role a flash, against "Defender: no mobility" (ARCHETYPES.md);
+  heroes are redesigned one at a time rather than kept within four slots.
+  Zephyr's Gale's Embrace is gone for now (its fling scattered the pack).
+- **Why:** with today's enemy damage anyone could tank, the Winger had
+  little crew-wide damage to answer, and interrupting was a side effect of
+  any control. The sim showed the old Volgore only holds what he hits.
+- **Volgore (built, same day):** redesigned with a human, fantasy first:
+  pain into fury, a hook on a chain. Missing health raises his damage,
+  attack speed and Reach (110 to 250 px; one radius for his auto-attack,
+  sweep, hook and grip, shown as a bubbling ring). Fury from Blood Price (Q,
+  costs health) spent by Reaver's Cleave (E, heals a share of missing
+  health); Chain Sweep (W) holds by threat, no taunt (a departure from
+  "every Defender has a taunt", 2026-11-29); Chain Hook, Scar Tissue and
+  Hooked on Shift; R, Into the Red: x4 passive and lifesteal for 6 s, or,
+  while ready, a death save where pain fills a red bar. Engine: ten slots,
+  keys mapped per kit on the server, a 600 ms global cooldown, Flash on D
+  for everyone. Bot crews wait for the Defender to pull a Mythic+ pack.
+- **Status:** Built, needs review (Volgore, the engine layer, the pack and
+  role rules); Proposed (the other three spike heroes' redesigns, Defender
+  presence)
+- **Where:** docs/design/MPLUS_SPIKE.md, `EnemySystem.cpp` (pack),
+  `AbilitySystem.cpp` (role rules), `CharacterKits.cpp` (Zephyr, Isaac),
+  `CrewPilot.cpp`, `tests/arena_sim.cpp` (`--pack`), `ArenaData.cpp`
+  (`slotsFromButtons`, Volgore), `ArenaHud.cpp`, `ArenaView.cpp` (Reach
+  ring), `tests/test_threat.cpp`
+---
+
 ## 2026-11-30: Venoxarid Grunt's overhand right keyed by hand, with closed fists
 - **Decision:** The Grunt's `attack` is now keyed as data
   (`art/models/VenoxaridGrunt.anim.json`), like Kade's and El Presidente's.
@@ -111,6 +611,109 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `docs/prototype/grunt_attack.gif` (the clip played out, four directions)
 
 ---
+## 2026-11-30: Question enemies hit 1.5x harder (H4, #126)
+- **Decision:** The five enemy questions (Behemoth, Channeler, Juggernaut,
+  Diver, Warden) deal **1.5x** damage (`Tuning::QUESTION_DAMAGE_MULT`),
+  including the Diver's fixed pounce and maul. Camp trash and prowlers are
+  unchanged, and there is no global damage increase. ArenaSim gets
+  `--question-damage x` (and keeps `--enemy-damage x` for a global
+  comparison), a total ship damage line, and crew damage split into
+  "from questions" and "from other enemies".
+- **Pillars:** Clarity: the extra danger sits on the enemies that
+  telegraph it, so a hurt hero can tell what hurt them. Crunch: answering
+  the question matters more, and walking between camps does not get
+  harsher. Comradery: a Defender holding the Behemoth off the ship now
+  matters more, because its ship hits scale too. Creative Builds: neutral.
+- **Why:** The user chose the question-only direction ("question enemies
+  sounds right") and asked for a comparison in the sim first. Default crew
+  (Suds, Gravon, Isaac, Zephyr), 80 seeds (20 each from seeds 1, 101, 201
+  and 301):
+
+  | config | wins | dead time | crew downs/run | ship dmg/run | crew dmg from questions | from other enemies |
+  |---|---|---|---|---|---|---|
+  | baseline | 79/80 | 32.2% | 2.21 | 114 | 465 | 440 |
+  | questions x1.25 | 79/80 | 32.4% | 2.21 | 100 | 575 | 448 |
+  | **questions x1.5** | 78/80 | 33.1% | 1.89 | 94 | 613 | 456 |
+  | questions x1.75 | 79/80 | 32.8% | 2.10 | 116 | 754 | 438 |
+  | questions x2.0 | 77/80 | 32.5% | 2.26 | 119 | 824 | 417 |
+  | global x1.15 | 80/80 | 33.4% | 2.14 | 124 | 468 | 437 |
+  | global x1.25 | 76/80 | 33.6% | 1.84 | 142 | 490 | 474 |
+
+  Crew of Suds, Gravon, Stitches and Zephyr, same seeds:
+
+  | config | wins | crew downs/run | ship dmg/run | crew dmg from questions | from other enemies |
+  |---|---|---|---|---|---|
+  | baseline | 79/80 | 2.46 | 110 | 472 | 604 |
+  | questions x1.5 | 75/80 | 3.05 | 213 | 690 | 618 |
+  | global x1.15 | 77/80 | 3.19 | 132 | 625 | 875 |
+
+  With the default crew, downs barely move at any setting; batch noise
+  (about 0.3 downs) is bigger than the effect. The Stitches crew, which
+  has no dedicated healer, feels it: x1.5 on questions costs 4 wins and
+  adds 0.6 downs, but global x1.15 costs about as much and spreads the
+  hurt onto camp trash. x1.5 was the largest question-only value tested
+  on both crews (x1.75 and x2.0 on the default crew only) that keeps wins
+  at 90% or above and downs well under double. Raising damage everywhere
+  was rejected: it costs as much and lands on enemies with no telegraph
+  (Clarity).
+  **Finding (not yet broken down):** only about 900 of the ~4,100 HP the
+  default crew loses per match is credited to a living enemy's hit. The
+  rest (likely damage-over-time effects, shots landing after their
+  shooter died, and the heroes' own health costs) is outside both
+  multipliers. That is probably why damage multipliers move pressure so
+  little here;
+  more pressure from damage would have to come from those sources or from
+  the planned Bruiser, hex totem and Burner.
+- **Status:** Accepted (requested by a human) for the question-only
+  direction; **the 1.5x value needs review** in play.
+- **Where:** `include/ArenaData.h` (`QUESTION_DAMAGE_MULT`),
+  `include/EnemySystem.h`, `src/EnemySystem.cpp`
+  (`setQuestionDamageMultiplier`, the Diver's pounce and maul),
+  `include/AbilitySystem.h`, `src/AbilitySystem.cpp` (crew damage by enemy
+  kind, a sim tally), `tests/arena_sim.cpp`, `tests/test_diver.cpp`.
+## 2026-11-30: The Behemoth joins stray and prowler packs (F6 follow-up)
+- **Decision:** The Behemoth, the Defender's only question, is no longer
+  raid-only. From round 2 it may join stray packs (dawn ambush, repair
+  noise) like the other questions, and a prowler pack in rounds 2-3 brings
+  it with chance **0.3** (`Tuning::PROWLER_BEHEMOTH_CHANCE`). Still not in
+  round 1, and never in the boss fight (`QuestionDef::marchesOnShip`). The
+  live cap and the no-repeat rule apply. It still only ever marches on the
+  ship, now sometimes from out in the field.
+- **Pillars:** Comradery serves; Crunch serves. Measured on its own
+  (before "Question enemies hit 1.5x harder"), default crew, 80 seeds (20
+  at each of 1/101/201/301): Behemoths a match 2.30 to 3.18, Playmaker
+  4.30 to 4.15, Striker 3.65 to 3.88, Winger 3.45 to 3.35, so the Defender
+  goes from clearly last to level; but wins 79/80 to 76/80 and Behemoth
+  hull damage 29 to 42. Measured again on top of the 1.5x question damage
+  (and the kits merge), 80 seeds each, prowler Behemoth chance 0.3 / 0.15
+  / 0 (stray packs only):
+  - Default crew: wins 79 / 78 / 77 of 80, downs 1.68 / 1.69 / 1.65,
+    dead time 25.5 / 26.3 / 28.1%, ship damage 136 / 138 / 128 a run,
+    Behemoths 3.27 / 2.88 / 2.35 a match.
+  - Suds, Gravon, Stitches, Zephyr: wins 77 / 77 / 76 of 80, downs
+    3.61 / 3.35 / 3.50, dead time 25.9 / 26.6 / 28.2%, ship damage
+    174 / 170 / 171, Behemoths 3.12 / 2.73 / 2.23.
+  Combined, 0.3 costs no wins against 0 and holds well above 90% on both
+  crews, so 0.3 stays. Prowler Behemoths cut dead time about 2.5 points
+  too. Clarity neutral: same banner ("Defenders: stand firm in its path"),
+  and a long, readable walk in. Creative Builds neutral.
+- **Why:** A human asked to let the Behemoth join packs. Stray packs alone
+  moved nothing (2.30 to 2.33): in live rounds almost every stray is a dawn
+  ambush (4 in 20 matches); most stray packs come in the boss fight, where
+  the ship cannot be attacked and a Behemoth stood still all finale. So it
+  is kept out of the boss fight, and prowlers (the only frequent stray in
+  live rounds) may bring it. That goes against the #165 rule "prowlers
+  bring no questions"; it is narrow: the Behemoth only, never in round 1.
+  ArenaSim's "with raids"
+  count is not a raid count for the Behemoth (it reads `targetShip`, always
+  set for it).
+- **Status:** Accepted (requested by a human; the prowler exception OK'd
+  provided the combined numbers held, which they do at 0.3).
+- **Where:** `include/ArenaData.h`, `include/QuestionMix.h`,
+  `include/MatchDirector.h`, `src/MatchDirector.cpp`,
+  `tests/test_question_mix.cpp`, `tests/test_points_of_interest.cpp`,
+  `tests/arena_sim.cpp`
+
 ## 2026-11-30: Prowlers fill long quiet gaps in a round (H4, #126)
 - **Decision:** When no enemy has been within **600 px** of any living
   crewmate for **8 s** (only while someone is out of the ship's ring), a

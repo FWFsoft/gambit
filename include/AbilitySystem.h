@@ -30,6 +30,7 @@ constexpr uint32_t ForceCrit = 1 << 4;  // guaranteed critical
 constexpr uint32_t Melee = 1 << 5;      // attacker was adjacent
 constexpr uint32_t Explosion = 1 << 6;
 constexpr uint32_t Shared = 1 << 7;  // passed on to an ally: not shared again
+constexpr uint32_t NoHitStop = 1 << 8;  // a melee hit that does not hold
 }  // namespace DamageFlag
 
 // What a kit gets when one of its abilities fires.
@@ -149,6 +150,12 @@ class Kit {
   }
   // Extra movement speed multiplier from the kit (1 = none).
   virtual float speedMultiplier(const Player& self) const {
+    (void)self;
+    return 1.0f;
+  }
+  // Attack speed the kit grants outside Haste (Volgore's passive): a melee
+  // hit's hitstop is divided by it, as by Haste.
+  virtual float hitStopSpeed(const Player& self) const {
     (void)self;
     return 1.0f;
   }
@@ -282,8 +289,16 @@ class AbilitySystem {
   // on-hit infusions still fire, so their damage comes from infusions only.
   void touchEnemy(uint32_t attackerId, Enemy& enemy,
                   uint32_t flags = DamageFlag::None);
+  // Damage each enemy kind has dealt to the crew, before shields (ArenaSim).
+  float crewDamageBy(Arena::EnemyKind kind) const {
+    return crewDamageByKind[static_cast<int>(kind)];
+  }
   float damagePlayer(Player& player, float amount, uint32_t sourceEnemyId,
                      uint32_t flags = DamageFlag::None);
+  // The hero's archetype right now (Fagan's relic can change it).
+  bool isArchetype(const Player& player, Arena::Archetype role) const;
+  // ArenaSim: extra damage Strikers dealt through openings.
+  float openingDamage = 0.0f;
   // healerId == 0 for environment heals. `isEcho`: this heal is part of
   // another passed on (Isaac's Blessing); clients mark it with a sparkle.
   float healPlayer(uint32_t healerId, Player& target, float amount,
@@ -291,8 +306,10 @@ class AbilitySystem {
   // durationMs < 0 uses the effect's base duration.
   void applyToEnemy(Enemy& enemy, EffectType type, int stacks,
                     uint32_t sourceId, float durationMs = -1.0f);
+  // refresh = false: stacks added to an existing instance keep its timer.
   void applyToPlayer(Player& player, EffectType type, int stacks,
-                     uint32_t sourceId, float durationMs = -1.0f);
+                     uint32_t sourceId, float durationMs = -1.0f,
+                     bool refresh = true);
   void grantShield(Player& player, float amount, float durationMs);
   // Hitstop length for a melee hit of `power` damage by an attacker with
   // `hasteStacks` Haste (Arena::Tuning::HITSTOP_*).
@@ -301,6 +318,9 @@ class AbilitySystem {
   // damageEnemy for every Melee hit that is not a proc or damage over time.
   // Returns the attacker's hold in ms.
   float hitStop(Player& attacker, Enemy& target, float power);
+  // The attacker's hold for a hit of `power`: Haste and the kit's own
+  // attack speed (Kit::hitStopSpeed) shorten it.
+  float attackerHitStopMs(Player& attacker, float power);
 
   // ---- effect verbs ------------------------------------------------------
   // The effect manipulations builds are made of. Each one also sends an
@@ -420,13 +440,20 @@ class AbilitySystem {
   void emit(const GameEventPacket& packet);
   // ownerId: the player swinging, so the trail holds with their hitstop.
   // reverse: the trail sweeps from the swinger's right to their left.
+  // chain: Volgore's thrown chain (clients draw the hook at the trail's
+  // head and links back to his fist).
   void fxSlash(float x, float y, float dirX, float dirY, float radius,
                float arcDeg, VfxTheme theme, uint32_t ownerId = 0,
-               bool reverse = false);
+               bool reverse = false, bool chain = false);
   void fxCone(float x, float y, float dirX, float dirY, float radius,
               float arcDeg, VfxTheme theme);
   void fxBurst(float x, float y, float radius, VfxTheme theme);
   void fxRing(float x, float y, float radius, VfxTheme theme);
+  // A molten, bloody shockwave rolling forward over the ground in a strip
+  // (Volgore's landings): from (x, y) along (dirX, dirY) for `length`,
+  // halfWidth each side, drawn for durationMs. A Ring with param 1.
+  void fxShockwave(float x, float y, float dirX, float dirY, float length,
+                   float halfWidth, float durationMs);
   void fxBeam(float x0, float y0, float x1, float y1, float width,
               float durationMs, VfxTheme theme);
   void fxLob(float x0, float y0, float x1, float y1, float radius,
@@ -438,7 +465,10 @@ class AbilitySystem {
   void fxDashTrail(float x0, float y0, float x1, float y1, VfxTheme theme);
   void fxTether(float x0, float y0, float x1, float y1, float durationMs,
                 VfxTheme theme);
-  void fxEffectText(float x, float y, EffectType type);
+  // by: who applied it, on: who it landed on (players; 0 for an enemy).
+  // The client shows the word only to those two.
+  void fxEffectText(float x, float y, EffectType type, uint32_t by,
+                    uint32_t on);
   void fxEffectVerb(EffectVerb verb, EffectType type, uint32_t targetId,
                     bool isEnemy, float x, float y, float before, float after,
                     uint32_t extraId = 0, float x2 = 0.0f, float y2 = 0.0f);
@@ -476,9 +506,8 @@ class AbilitySystem {
   // `playerId` controlled or moved `enemy`. Only Playmakers earn credit.
   void noteSetup(uint32_t playerId, Enemy& enemy);
   // The acting player moved `enemy` (shove, knock-up, pull, throw).
-  void noteDisplaced(Enemy& enemy) {
-    if (acting.playerId != 0) noteSetup(acting.playerId, enemy);
-  }
+  // Also fires the actor's on-displace talents (Setup, Gather).
+  void noteDisplaced(Enemy& enemy);
 
   // Running totals per player for ArenaSim's balance table (issue #113).
   // Never reset by the game: the sim reads them at the end of a run.
@@ -496,6 +525,10 @@ class AbilitySystem {
   }
 
  private:
+  // ArenaSim's health ledger: what damagePlayer took, and why.
+  void recordLoss(const Player& player, float lost, uint32_t sourceEnemyId,
+                  uint32_t flags);
+  float crewDamageByKind[static_cast<int>(Arena::EnemyKind::Count)] = {};
   std::unordered_map<uint32_t, Tally> tally;
   std::unordered_map<uint32_t, Player>& players;
   EnemySystem* enemies;

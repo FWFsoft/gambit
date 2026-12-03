@@ -264,7 +264,10 @@ play differently through their talents and parts. Avalanche (Frigidariant
   the whole cluster → a teammate's AoE lands on a pre-debuffed pack.
 - **Deep:** Genealogy, Venoxarid: Venom Infusion → Carrier → Miasma Heart
   (a cloud follows you; drag the cluster through it). Talents Bloodline,
-  Hybrid Vigor, **Crowd Shield** (signature), Feedback Loop.
+  Hybrid Vigor, **Crowd Shield** (signature), Feedback Loop. (Crowd
+  Shield is the Playmaker's *Defense* signature, so it cannot sit in this
+  tree: as built, Genealogy tier 3 is Shared Gift and Crowd Shield is the
+  shallow Defense tree's tier 3.)
 - **Parts:** Venoxarid Eyes (charged RMB pours Poison by charge).
 - **Shallow:** Raw Frigidariant and Magnarok Talons, so the load holds
   Slow and Wound too.
@@ -638,7 +641,18 @@ signature is about holding ground.
 4. **Crown** and the ten part-grade rules. The Crown with its own two grade rules is built
    (#125); Throne's 10-stack cap waits for the per-player cap raise, and
    the other eight part-grade rules are still to build.
-5. **The 16 signature talents** and the Hybrid Vigor rework.
+5. **The 16 signature talents** and the Hybrid Vigor rework. Built (G5,
+   #127): each is a third tier-3 node that only its archetype sees
+   (`SuitNode::archetype`, `Arena::nodeOpenTo`), and the CPU builds take
+   them (`CpuBuilds`). Numbers and readings the table left open are in
+   `Infusions.h` ("signature talents") and the decision log; in short:
+   Setup and Gather fire on throws, pulls, knock-ups and grabs (any
+   displacement the Playmaker causes); Gather sweeps for 0.6 s of flight;
+   Purifier converts one debuff per ally per second; Arrival checks where
+   you are 0.35 s after SHIFT; Overkill's "Sharpened past the cap" counts
+   re-applications while Sharpened (the cap is 1 stack today), and its
+   "crit over 100%" half waits for crit chance that can pass 100%; Overclock
+   starts a fight when an enemy comes within 400 after 5 s with none.
 6. **Build presets for testing:** a debug key that gives a player one end
    state's exact pieces, so each of the 18 can be played in minutes and
    measured in the sims.

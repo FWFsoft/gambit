@@ -30,6 +30,7 @@
 #include "Texture.h"
 #include "TextureManager.h"
 #include "config/ScreenConfig.h"
+#include "Text.h"
 
 namespace {
 
@@ -484,7 +485,7 @@ void ArenaView::drawIntroSkip(ImDrawList* dl, float e, float dt) {
   }
   float show = smoothstep(2.0f, 3.0f, e) * (held ? 1.0f : 0.55f);
   if (show <= 0.0f) return;
-  const char* label = "Hold SPACE to skip";
+  const char* label = Text::cstr(Text::Id::IntroSkip);
   ImFont* font = ImGui::GetFont();
   const float size = 16.0f;
   ImVec2 extent = font->CalcTextSizeA(size, 1000.0f, 0.0f, label);

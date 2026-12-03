@@ -228,6 +228,40 @@ inline void bar(ImDrawList* dl, ImVec2 topLeft, float width, float height,
   }
 }
 
+// A shield as bonus health: white, cross-hatched, so it reads as "extra"
+// at a glance and never as more of the health colour.
+inline void shieldHatch(ImDrawList* dl, ImVec2 a, float width, float height) {
+  if (width < 1.0f) return;
+  ImVec2 b(a.x + width, a.y + height);
+  dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 70));
+  dl->PushClipRect(a, b, true);
+  const float step = std::max(3.0f, height * 0.5f);
+  for (float x = a.x - height; x < b.x; x += step) {
+    dl->AddLine(ImVec2(x, b.y), ImVec2(x + height, a.y),
+                IM_COL32(255, 255, 255, 230), 1.2f);
+  }
+  dl->PopClipRect();
+  dl->AddRect(a, b, IM_COL32(255, 255, 255, 210));
+}
+
+// Health with any shield laid on after it as bonus health (shieldHatch).
+// When health plus shield would overflow, the bar's scale grows to hold
+// both, so a shield on a full-health hero still shows.
+inline void healthBar(ImDrawList* dl, ImVec2 topLeft, float width,
+                      float height, float health, float maxHealth,
+                      float shield, ImU32 fill,
+                      ImU32 back = IM_COL32(0, 0, 0, 190)) {
+  maxHealth = std::max(1.0f, maxHealth);
+  health = std::max(0.0f, std::min(maxHealth, health));
+  shield = std::max(0.0f, shield);
+  const float total = std::max(maxHealth, health + shield);
+  bar(dl, topLeft, width, height, health / total, fill, back);
+  if (shield > 0.5f) {
+    shieldHatch(dl, ImVec2(topLeft.x + width * health / total, topLeft.y),
+                width * shield / total, height);
+  }
+}
+
 inline float ease(float t) {
   t = std::max(0.0f, std::min(1.0f, t));
   return 1.0f - (1.0f - t) * (1.0f - t);

@@ -34,6 +34,8 @@ struct ImVec2;
 // must be called between ImGui::NewFrame() and ImGui::Render().
 class ArenaView {
  public:
+  // Nameplates on or off (the saved setting; UISystem applies it).
+  void setNameplates(bool on) { nameplates = on; }
   ArenaView(ArenaClient* arena, ClientPrediction* prediction,
             EffectTracker* effects, Camera* camera);
 
@@ -198,6 +200,11 @@ class ArenaView {
   const CarryPoint* carrierNear(float x, float y) const;
   static int actorFrameIndex(const ActorAnim& anim, float elapsed, bool hold,
                              int forcedFrame);
+  void drawThrownChain(ImDrawList* dl, ImVec2 origin, float angle,
+                       float radius, float fade);
+  void drawMoltenShockwave(ImDrawList* dl, ImVec2 origin, float dirX,
+                           float dirY, float length, float halfWidth, float t,
+                           uint32_t seed);
   void drawActorFrame(ImDrawList* dl, const ActorSheet& sheet,
                       const ActorAnim& anim, int direction, float elapsed,
                       ImVec2 feet, float scale, unsigned int tint, bool hold = true,
@@ -268,6 +275,17 @@ class ArenaView {
   void onLocalPickup(uint32_t itemId);
   bool effectLab = false;       // F12: number keys drive effect verbs
   void drawEffectLabPanel();
+  void drawTrainingMeter();
+  void drawTrainingDummy(ImDrawList* dl, const ArenaClient::EnemyView& view,
+                         ImVec2 feet, ImU32 hoverLight, ImU32 targetRim);
+
+ public:
+  // --training: a plain room. The damage meter and dummy guide show; the
+  // wreck, the ship ring, fog, scenery, the round bar, scoreboard and
+  // minimap do not.
+  static bool trainingRoom;
+
+ private:
   float timeSeconds = 0.0f;
 
   void loadManifest();
@@ -350,6 +368,12 @@ class ArenaView {
   // HUD
   void renderHud();
   void drawAbilityBar();
+  // Twelve-slot heroes: the compact, centre-gathered HUD.
+  void drawCompactHud();
+  // Nameplates: health bars and names over heads (a setting, off by
+  // default; Z toggles it). Effect icons never show over heads.
+  bool nameplates = false;
+  bool overheadDetail = false;  // this frame: nameplates on
   // The selected target (#89 D1): name, health, and every effect on it
   // with its stacks and a clock running down.
   void drawTargetPlate();

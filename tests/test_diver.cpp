@@ -186,6 +186,45 @@ void testLetsGoWhenTheVictimFalls() {
 
 }  // namespace
 
+// H4 (#126): the question multiplier hits the questions only, the Diver's
+// fixed pounce and maul included; camp trash keeps its base damage.
+float maulOverThreeShreds(float questionMult) {
+  World w;
+  w.enemies.setQuestionDamageMultiplier(questionMult);
+  uint32_t id = w.crewAndDiver();
+  assert(w.until(id, Enemy::Dive::Latched,
+                 T::DIVER_FIRST_MS + T::DIVER_TELEGRAPH_MS + T::DIVER_LEAP_MS + 500.0f));
+  float before = w.players[L].health;
+  w.run(T::DIVER_SHRED_MS * 3.0f + 50.0f);
+  return before - w.players[L].health;
+}
+
+void testQuestionDamageOnlyHitsQuestions() {
+  World w;
+  w.enemies.setQuestionDamageMultiplier(1.5f);
+  uint32_t grunt = w.enemies.spawn(EnemyKind::VenoxaridGrunt, 0.0f, 0.0f);
+  uint32_t jugg = w.enemies.spawn(EnemyKind::VenoxaridJuggernaut, 0.0f, 0.0f);
+  const float gruntBase = Arena::enemyDef(EnemyKind::VenoxaridGrunt).damage;
+  const float juggBase =
+      Arena::enemyDef(EnemyKind::VenoxaridJuggernaut).damage;
+  assert(std::fabs(w.at(grunt).damage - gruntBase) < 0.01f);
+  assert(std::fabs(w.at(jugg).damage - juggBase * 1.5f) < 0.01f);
+  // Changing it rescales live questions only.
+  w.enemies.setQuestionDamageMultiplier(2.0f);
+  assert(std::fabs(w.at(grunt).damage - gruntBase) < 0.01f);
+  assert(std::fabs(w.at(jugg).damage - juggBase * 2.0f) < 0.01f);
+  // The global multiplier still stacks on top.
+  w.enemies.setDamageMultiplier(1.2f);
+  assert(std::fabs(w.at(grunt).damage - gruntBase * 1.2f) < 0.01f);
+  assert(std::fabs(w.at(jugg).damage - juggBase * 2.4f) < 0.01f);
+  // The Diver's fixed maul scales too.
+  const float plain = maulOverThreeShreds(1.0f);
+  const float harder = maulOverThreeShreds(1.5f);
+  assert(plain > 0.0f);
+  assert(std::fabs(harder / plain - 1.5f) < 0.05f);
+  std::cout << "  ok: question damage multiplier hits only the questions\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Diver (issue #107)\n";
@@ -193,6 +232,7 @@ int main() {
   testStalksAndMaulsTheLoneHero();
   testControlCatchesIt();
   testLetsGoWhenTheVictimFalls();
+  testQuestionDamageOnlyHitsQuestions();
   std::cout << "All Diver tests passed\n";
   return 0;
 }

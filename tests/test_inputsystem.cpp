@@ -87,6 +87,11 @@ TEST(InputSystem_ClassicClickToMove) {
   EventBus::instance().publish(KeyDownEvent{SDLK_d});
   update();
   assert(!last.moveRight && !last.modernControls);
+  // Classic D is Flash (MPLUS_SPIKE.md).
+  assert((last.buttons & InputButtons::Flash) != 0);
+  EventBus::instance().publish(KeyUpEvent{SDLK_d});
+  update();
+  assert((last.buttons & InputButtons::Flash) == 0);
 
   // W: the ability that used to be on RMB.
   EventBus::instance().publish(KeyDownEvent{SDLK_w});

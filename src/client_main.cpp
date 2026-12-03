@@ -23,6 +23,8 @@
 #include "imgui.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
+#include "MatchDirector.h"
+#include "ServerGameState.h"
 #include "MapSelectionState.h"
 #include "MusicSystem.h"
 #include "SfxSystem.h"
@@ -46,12 +48,22 @@
 #include "transport/ENetTransport.h"
 #include "transport/InMemoryTransport.h"
 #include "GameSession.h"
+#include "Settings.h"
+#include "Text.h"
 
 int main(int argc, char* argv[]) {
   Logger::init();
 
+  // Pick the text language before anything reads text (include/Text.h).
+  {
+    Settings saved;
+    saved.load(Settings::DEFAULT_FILENAME);
+    Text::setLocale(saved.language);
+  }
+
   // Parse command line arguments
   //   --embedded          run the server inside this process (solo play)
+  //   --pack-trial        with --embedded: rounds are Mythic+ pack trials
   //   --connect <host>    server address (default 127.0.0.1)
   //   --map <path.tmx>    map to load (must match the server's map)
   //   --test-mode         scripted input + screenshots (see visual-test skill)
@@ -66,6 +78,7 @@ int main(int argc, char* argv[]) {
   //                       (0 = left, 1 = right) of two side by side across
   //                       the screen (see scripts/couch.sh)
   bool embeddedMode = false;
+  std::string autoplayName;
   int controllerIndex = 0;
   bool controllerChosen = false;
   bool hasWindowPos = false;
@@ -81,6 +94,20 @@ int main(int argc, char* argv[]) {
     } else if (arg == "--embedded") {
       embeddedMode = true;
       Logger::info("Embedded server mode enabled");
+    } else if (arg == "--autoplay" && i + 1 < argc) {
+      // Demo recordings: skip the menus, play this hero, and let the CPU
+      // pilot drive it (with --embedded).
+      autoplayName = argv[++i];
+      ServerGameState::autopilotHumans = true;
+    } else if (arg == "--training") {
+      // Training dummies, no crew (with --embedded).
+      MatchDirector::trainingMode = true;
+      ArenaView::trainingRoom = true;
+      Logger::info("Training mode enabled");
+    } else if (arg == "--pack-trial") {
+      // MPLUS_SPIKE.md: rounds are Mythic+ pack trials (with --embedded).
+      MatchDirector::packTrialMode = true;
+      Logger::info("Pack trial mode enabled");
     } else if (arg == "--record" && i + 1 < argc) {
       Config::TestMode::testConfig.recordInterval = std::atoi(argv[++i]);
     } else if (arg == "--controller" && i + 1 < argc) {
@@ -118,6 +145,15 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // Training is a plain room unless --map names another map.
+  bool mapNamed = false;
+  for (int i = 1; i < argc; i++) {
+    if (std::string(argv[i]) == "--map") mapNamed = true;
+  }
+  if (MatchDirector::trainingMode && !mapNamed) {
+    MapSelectionState::instance().setSelectedMap("assets/maps/training.tmx");
+  }
+
   // Load item definitions
   if (!ItemRegistry::instance().loadFromCSV("assets/items.csv")) {
     Logger::error("Failed to load items.csv - inventory will be empty");
@@ -151,8 +187,19 @@ int main(int argc, char* argv[]) {
 
   NetworkClient& client = *clientPtr;
 
-  // Start in title screen
+  // Start in title screen (or, for --autoplay, straight into play).
   GameStateManager::instance().transitionTo(GameState::TitleScreen);
+  if (!autoplayName.empty()) {
+    for (const CharacterDefinition& c :
+         CharacterRegistry::instance().getAllCharacters()) {
+      if (c.name == autoplayName) {
+        CharacterSelectionState::instance().setSelectedCharacter(c.id);
+        GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+        GameStateManager::instance().transitionTo(GameState::Playing);
+        Logger::info("Autoplay: " + c.name);
+      }
+    }
+  }
 
   // A client that was given its own controller keeps listening to it while
   // another window has the focus (two clients, one machine). Without the

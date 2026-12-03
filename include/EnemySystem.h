@@ -34,11 +34,32 @@ class EnemySystem {
   int getActiveSite() const { return activeSite; }
 
   void setDamageMultiplier(float multiplier);
+  // Extra damage from the question enemies only (H4, #126), on top of the
+  // global multiplier. Defaults to Tuning::QUESTION_DAMAGE_MULT.
+  void setQuestionDamageMultiplier(float multiplier);
+  float getQuestionDamageMultiplier() const { return questionDamageMultiplier; }
+
+  // Enemy Wound rules (issue #126); defaults from Arena::Tuning::*WOUND*.
+  struct WoundRules {
+    bool refresh = Arena::Tuning::ENEMY_WOUND_REFRESHES;
+    int gruntCap = Arena::Tuning::GRUNT_WOUND_CAP;
+    int behemothCap = Arena::Tuning::BEHEMOTH_WOUND_CAP;
+    int otherCap = Arena::Tuning::OTHER_ENEMY_WOUND_CAP;
+    bool scales = Arena::Tuning::ENEMY_WOUND_SCALES;
+  };
+  void setWoundRules(const WoundRules& rules) { woundRules = rules; }
+  const WoundRules& getWoundRules() const { return woundRules; }
+  // Every enemy-applied Wound goes through here: the cap, the scaling and
+  // the no-refresh rule. `capOverride` > 0 is a tighter cap for this hit
+  // (a pack Brute's). Public for tests.
+  void woundPlayer(Arena::EnemyKind kind, uint32_t enemyId, Player& victim,
+                   int stacks, int capOverride = 0);
 
   struct SpawnOptions {
-    bool targetShip = false;
+    bool targetShip = false;  // true only for ship raids
     bool elite = false;
     bool campGuard = false;
+    bool prowler = false;  // sent to fill a quiet gap (H4)
     float healthScale = 1.0f;
     float damageScale = 1.0f;
     int prisoners = 3;  // a Warden: how many it drags (issue #108)
@@ -86,6 +107,23 @@ class EnemySystem {
   void addHealThreat(uint32_t healerId, uint32_t healedId, float amount);
   // Puts the taunter at the top of the enemy's table for durationMs.
   void taunt(uint32_t enemyId, uint32_t playerId, float durationMs);
+
+  // Mythic+ pack spike (docs/design/MPLUS_SPIKE.md).
+  // An Interrupt: stops any cast, hard or soft. False if it was not casting.
+  bool interrupt(Enemy& enemy, uint32_t byPlayerId);
+  // Three Brutes, two Hexers and a Channeler around (x, y). Returns ids.
+  std::vector<uint32_t> spawnMythicPack(float x, float y);
+  // Training mode: a lone target dummy, a clump of five for area damage,
+  // and a tank dummy that swings (with Crushing Blows) at whoever is near.
+  std::vector<uint32_t> spawnTrainingDummies(float x, float y);
+  // Pack tallies, for ArenaSim and the trial readout.
+  struct PackStats {
+    int volleysStarted = 0, volleysInterrupted = 0, volleysLanded = 0;
+    int heavyStarted = 0, heavyBlows = 0;
+    float heavyBlowDamage[4] = {0, 0, 0, 0};  // by Archetype of the victim
+    std::unordered_map<uint32_t, int> interruptsBy;
+  };
+  PackStats& packStats() { return packTally; }
 
   // Shove an enemy (knockback / pull). Distance in pixels over durationMs.
   void pushEnemy(Enemy& enemy, float dirX, float dirY, float distance,
@@ -146,6 +184,10 @@ class EnemySystem {
  private:
   std::function<void(const Enemy&)> onCivilianDrop;
   float damageMultiplier = 1.0f;
+  float questionDamageMultiplier = Arena::Tuning::QUESTION_DAMAGE_MULT;
+  WoundRules woundRules;
+  // Fractional Wound stacks owed per enemy when woundRules.scales is on.
+  std::unordered_map<uint32_t, float> woundCarry;
   struct DisabledZone {
     float x, y, radius;
   };
@@ -206,6 +248,25 @@ class EnemySystem {
   std::vector<Enemy*> channelerPack(const Enemy& channeler);
   void interruptChannel(Enemy& enemy);
   void finishRally(Enemy& enemy, EffectManager* effectManager);
+  // A Hexer: kites like a caster, and casts Venom Volley when it may.
+  void updateTrainingDummy(Enemy& enemy,
+                           const std::unordered_map<uint32_t, Player>& players,
+                           bool canMove, float deltaTime);
+  bool updateHexer(Enemy& enemy,
+                   const std::unordered_map<uint32_t, Player>& players,
+                   float deltaTime);
+  void finishVolley(Enemy& enemy, std::unordered_map<uint32_t, Player>& players);
+  // Miasma: the pack's rot on heroes standing in it.
+  void updateMiasma(std::unordered_map<uint32_t, Player>& players,
+                    EffectManager* effectManager, float deltaTime);
+  float miasmaMs = 0.0f;
+  // Body blocking (a human's playtest, 2026-12-01): an enemy never stands
+  // inside a hero; it is pushed out to touching. Heroes are not moved.
+  void blockOnHeroes(Enemy& enemy,
+                     const std::unordered_map<uint32_t, Player>& players,
+                     EffectManager* effectManager);
+  float nextHexerGapMs = 0.0f;
+  PackStats packTally;
   // The Diver (issue #107): stalk, mark, leap, maul; caught by control.
   void updateDiver(Enemy& enemy, std::unordered_map<uint32_t, Player>& players,
                    EffectManager* effectManager, float deltaTime);

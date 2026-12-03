@@ -49,6 +49,10 @@ constexpr uint8_t Secondary = 0x02;  // RMB
 constexpr uint8_t Special = 0x04;    // Q
 constexpr uint8_t Mobility = 0x08;   // LSHIFT
 constexpr uint8_t Core = 0x10;       // E
+// MPLUS_SPIKE.md: the server maps keys to slots per kit layout.
+constexpr uint8_t Ultimate = 0x20;   // R
+constexpr uint8_t Flash = 0x40;      // D
+constexpr uint8_t CoreF = 0x80;      // F (a nine-slot kit's core)
 }  // namespace InputButtons
 
 // ClientInputPacket::controlFlags
@@ -84,6 +88,8 @@ constexpr uint8_t Airborne = 0x40;  // knocked up: drawn in the air
 // Per kind: a Juggernaut healing (drawn glowing), a Behemoth Braced.
 constexpr uint8_t Regenerating = 0x80;
 constexpr uint8_t Braced = 0x80;
+// A Mythic+ Brute (a grunt) winding up a Crushing Blow.
+constexpr uint8_t HeavyBlow = 0x80;
 }  // namespace EnemyFlags
 
 // NetworkEnemyState::flags2 (EnemyFlags is full).
@@ -113,6 +119,9 @@ constexpr uint8_t PrisonerFreed = 0x02;
 // Taunted: held on its holder whatever the threat (#106 taunts).
 constexpr uint8_t Taunted = 0x20;
 constexpr uint8_t DroppedCivilianProps = 0x40;
+// Mythic+ pack spike: on a Channeler's body, a Hexer (its casts are hard
+// casts, stopped only by an Interrupt).
+constexpr uint8_t Hexer = 0x80;
 }  // namespace EnemyFlags2
 
 struct ClientInputPacket {
@@ -154,7 +163,8 @@ struct PlayerState {
   float aimY = 0.0f;
   uint8_t charge = 0;       // 0-255 charge progress
   uint8_t chargeSlot = 255;  // slot being charged/channelled (255 = none)
-  uint16_t cooldowns[5] = {0, 0, 0, 0, 0};  // remaining, in 10ms units
+  uint8_t gcd = 0;  // global cooldown left, 0-255 of Arena::GLOBAL_COOLDOWN_MS
+  uint16_t cooldowns[15] = {};  // remaining, in 10ms units (Arena::SLOT_COUNT)
   uint8_t resource = 0;     // kit-specific meter, 0-255
   // A point the kit owns in the world and a prop it has set down (Nyx: her
   // nanite swarm and her CRT), with a kit-specific mode byte (NyxMode).
@@ -165,7 +175,7 @@ struct PlayerState {
   // his Blessing, so every client can show who is blessed).
   uint32_t linkId = 0;
 };
-constexpr size_t PLAYER_STATE_BYTES = 87;
+constexpr size_t PLAYER_STATE_BYTES = 108;
 
 struct StateUpdatePacket {
   PacketType type = PacketType::StateUpdate;
@@ -208,6 +218,8 @@ struct NetworkEnemyState {
   uint8_t flags = 0;   // EnemyFlags bitmask
   uint8_t windup = 0;  // 0-255 progress of the current attack telegraph
   uint8_t flags2 = 0;  // EnemyFlags2 bitmask
+  // Training mode: 0 a real enemy, 1 a target dummy, 2 the tank dummy.
+  uint8_t dummy = 0;
   // Aggro (#118 E2): the hero it is fighting (0 = none, or the ship) and
   // the top of its threat table, biggest first. Threat is rounded.
   uint32_t targetId = 0;
@@ -223,7 +235,7 @@ struct NetworkEnemyState {
   }
 };
 // Fixed bytes per enemy; each threat entry adds ENEMY_THREAT_BYTES.
-constexpr size_t ENEMY_STATE_BYTES = 38;
+constexpr size_t ENEMY_STATE_BYTES = 39;
 constexpr size_t ENEMY_THREAT_BYTES = 6;
 
 struct EnemyStateUpdatePacket {
@@ -671,7 +683,10 @@ enum class DebugCommandKind : uint8_t {
   SpawnBehemoth = 10,   // a Behemoth where the player is aiming
   SpawnChanneler = 11,  // a Channeler and its pack where the player aims
   SpawnDiver = 12,      // a Diver where the player aims (issue #107)
-  SpawnWarden = 13      // a Warden and its prisoners (issue #108)
+  SpawnWarden = 13,     // a Warden and its prisoners (issue #108)
+  // Mythic+ pack trial (MPLUS_SPIKE.md): freeze the round, heal the crew,
+  // and drop a fresh pack where the player aims.
+  PackTrial = 14
 };
 
 // Effect lab: drive each effect verb by hand to judge how it looks.

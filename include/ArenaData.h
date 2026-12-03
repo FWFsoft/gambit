@@ -127,6 +127,9 @@ struct EnemyKindDef {
 };
 
 const EnemyKindDef& enemyDef(EnemyKind kind);
+// The name a player reads (assets/text: enemy.<name>). enemyDef().name is
+// the engine's id for the kind (sprites, logs) and stays in English.
+const char* enemyName(EnemyKind kind);
 // The kind a genus fields for a tier. A simplified genus fields its grunt
 // for every tier.
 EnemyKind enemyKindFor(Genus genus, EnemyTier tier);
@@ -164,10 +167,25 @@ enum class AbilitySlot : uint8_t {
   Secondary = 1,  // RMB (hold)
   Special = 2,    // Q
   Mobility = 3,   // LSHIFT
-  Core = 4        // E (granted by the first infusion)
+  Core = 4,       // E (granted by the first infusion)
+  // Twelve-slot kits (docs/design/VOLGORE_KIT.md): Q W E R D F, and each
+  // with Shift. On a twelve-slot kit, slots 1-3 are Q W E; the core and
+  // Flash have no key for now.
+  ShiftQ = 5,
+  ShiftW = 6,
+  ShiftE = 7,
+  Ultimate = 8,  // R
+  Flash = 9,     // D on a classic kit: everyone's suit blink
+  KitD = 10,
+  KitF = 11,
+  ShiftR = 12,
+  ShiftD = 13,
+  ShiftF = 14
 };
-constexpr int SLOT_COUNT = 5;
+constexpr int SLOT_COUNT = 15;
 constexpr int KIT_SLOT_COUNT = 4;
+// The global cooldown a twelve-slot kit's rotation spells share.
+constexpr float GLOBAL_COOLDOWN_MS = 600.0f;
 
 enum class AbilityMode : uint8_t {
   Tap = 0,     // fires on press; primary repeats while held
@@ -184,6 +202,10 @@ struct AbilityInfo {
   // Shown on the HUD button when the name is too long for it (two lines of
   // about nine characters). nullptr: the name is short enough.
   const char* shortName = nullptr;
+  // Triggers and waits on the global cooldown (twelve-slot kits).
+  bool onGcd = false;
+  // HUD icon (assets/ui/abilities/...png), or nullptr for a text tile.
+  const char* icon = nullptr;
 };
 
 enum class Archetype : uint8_t { Defender, Striker, Winger, Playmaker };
@@ -203,10 +225,26 @@ struct KitInfo {
   const char* passiveName;
   const char* passiveDescription;
   AbilityInfo abilities[KIT_SLOT_COUNT];
+  // Twelve-slot layout (VOLGORE_KIT.md): abilities[] are auto-attack, Q, W,
+  // E; extra[slot - 4] holds slots 4-14 (an entry with no name is empty).
+  bool twelveSlot = false;
+  AbilityInfo extra[11] = {};
+  const char* passiveIcon = nullptr;
 };
 
 // nullptr when the character has no playable kit yet.
 const KitInfo* kitInfo(uint32_t characterId);
+
+// The ability in a slot (any kit layout), or nullptr if the slot is empty.
+// The core slot is left to coreAbility().
+const AbilityInfo* slotAbility(const KitInfo& kit, int slot);
+// Flash (D): a short blink everyone has.
+const AbilityInfo& flashAbility();
+constexpr float FLASH_DISTANCE = 300.0f;
+// The slots a raw InputButtons mask asks for, for this kit's layout. Bit n
+// is slot n. On a twelve-slot kit Shift moves Q W E R D F to their second
+// row.
+uint16_t slotsFromButtons(const KitInfo& kit, uint8_t buttons);
 
 // Fagan's current relic is replicated in the player's resource field.
 enum class FaganRelic : uint8_t { None, TimeCrystal, Horn, LivingMetal };
@@ -220,13 +258,19 @@ bool canAutoAttackAllies(uint32_t characterId, uint8_t resource);
 struct QuestionDef {
   EnemyKind kind;
   Archetype answeredBy;
-  bool inStrays;  // false: ship raids only (it marches on the hull)
+  bool inStrays;  // false: ship raids only
   int firstRound;  // not before this round
+  // It only ever walks on the ship, so it has no place in the boss fight,
+  // where the ship cannot be attacked (it would stand still).
+  bool marchesOnShip = false;
 };
 // The Behemoth waits for round 2: in round 1 the hull is a wreck (525)
 // and the crew is out exploring, so one Behemoth ended matches alone.
+// From round 2 it also joins stray packs (2026-11-30, a human's call), so
+// the Defender's question is not raid-only: it still marches on the hull,
+// just from out in the field, which gives the crew a longer walk to block.
 constexpr QuestionDef QUESTIONS[] = {
-    {EnemyKind::VenoxaridBehemoth, Archetype::Defender, false, 2},
+    {EnemyKind::VenoxaridBehemoth, Archetype::Defender, true, 2, true},
     {EnemyKind::VenoxaridChanneler, Archetype::Playmaker, true, 1},
     {EnemyKind::VenoxaridJuggernaut, Archetype::Striker, true, 1},
     {EnemyKind::VenoxaridDiver, Archetype::Playmaker, true, 2},
@@ -252,6 +296,8 @@ std::vector<uint32_t> charactersForRole(Archetype role);
 // Presidente grabs at arm's length empty-handed and throws from range while
 // holding a foe (resource 255).
 float attackRange(uint32_t characterId, uint8_t resource = 0);
+// Volgore's Reach for his abilities (not his auto): grows with his pain.
+float volgoreReach(uint8_t resource);
 inline bool hasAutoAttack(uint32_t characterId) {
   return attackRange(characterId) > 0.0f;
 }
@@ -589,6 +635,9 @@ float partMultiplier(InfusionPart part, uint32_t characterId);
 // The part's effect per copy as `characterId` gets it: "+7.5% damage
 // (Striker x1.25)". Without a kit, the unscaled description.
 std::string partDescription(InfusionPart part, uint32_t characterId);
+// Every text key the tables above use (assets/text/en.txt), for
+// tests/test_text.cpp.
+std::vector<std::string> textKeys();
 
 // ---- Suit layout ------------------------------------------------------------
 // The suit is the core plus four trees. Each tree is rows of nodes (tiers):
@@ -633,6 +682,28 @@ enum class Talent : uint8_t {
   SharedGift,
   ApexMutation,
   FeedbackLoop,
+  // Signature talents (G5, #127; specs/infusion-builds.md, "Signature
+  // talents"): a third tier-3 option in every tree that only one archetype
+  // sees. Playmaker
+  Setup,
+  CrowdShield,
+  Gather,
+  Lockdown,
+  // Winger
+  Conduit,
+  Purifier,
+  Arrival,
+  Lifeblood,
+  // Defender
+  Retribution,
+  LightningRod,
+  Anchor,
+  Bastion,
+  // Striker
+  Overkill,
+  Overclock,
+  Momentum,
+  Opportunist,
   Count
 };
 constexpr int TALENT_COUNT = static_cast<int>(Talent::Count);
@@ -641,6 +712,8 @@ constexpr int MAX_SUIT_NODES = 64;
 static_assert(TALENT_COUNT <= MAX_SUIT_NODES, "suit outgrew MAX_SUIT_NODES");
 // Node index used for the core in slot requests.
 constexpr uint8_t CORE_NODE = 255;
+// "No archetype": a general suit node, or a hero without a kit.
+constexpr int8_t ANY_ARCHETYPE = -1;
 
 struct SuitNode {
   InfusionTree tree;
@@ -648,8 +721,18 @@ struct SuitNode {
   Talent talent;
   const char* name;
   const char* description;
+  // A signature node belongs to one archetype (Arena::Archetype as an
+  // int); ANY_ARCHETYPE for the general nodes everyone sees.
+  int8_t archetype = ANY_ARCHETYPE;
 };
 int suitNodeCount();
+// Whether a hero of `archetype` (Arena::Archetype as an int, or
+// ANY_ARCHETYPE for a hero without a kit) sees and can fill `node`: every
+// general node, and only their own archetype's signature nodes.
+bool nodeOpenTo(int node, int archetype);
+// The archetype a character's suit is built for (its kit's), or
+// ANY_ARCHETYPE without a kit.
+int suitArchetype(uint32_t characterId);
 // Nodes are indexed by talent: suitNode(i).talent == Talent(i).
 const SuitNode& suitNode(int index);
 // Number of tiers in a tree (the deepest node's tier).
@@ -684,6 +767,9 @@ struct SuitSlots {
   int coreGrade = GRADE_RAW;
   const Genus* nodeGenus = nullptr;    // indexed like suitNode
   const uint8_t* nodeGrade = nullptr;  // indexed like suitNode
+  // Whose suit: signature nodes of other archetypes never open
+  // (suitArchetype; ANY_ARCHETYPE = no kit, general nodes only).
+  int archetype = ANY_ARCHETYPE;
 };
 // The genus a tree is attuned to: that of the Refined-or-better infusion
 // in it (Genus::None until one is slotted). An attuned tree only takes its
@@ -888,7 +974,9 @@ constexpr float PRISONER_INFUSION_CHANCE = 0.35f;
 // raiders keep to the ship until a hero has RAIDER_PEEL threat on them.
 constexpr float THREAT_HALF_LIFE_MS = 6000.0f;
 constexpr float THREAT_HEAL_RATE = 0.5f;
-constexpr float THREAT_DEFENDER = 1.5f;
+// Mythic+ spike: 1.5 -> 4. A Defender holds a pack against a Striker's
+// burst without taunting on every cooldown (MPLUS_SPIKE.md).
+constexpr float THREAT_DEFENDER = 4.0f;
 constexpr float THREAT_SWITCH = 1.1f;
 constexpr float THREAT_PROXIMITY = 15.0f;
 constexpr float THREAT_REACH = 1200.0f;
@@ -995,6 +1083,10 @@ constexpr float PROWLER_SPAWN_MIN = 480.0f;    // from the chosen crewmate
 constexpr float PROWLER_SPAWN_MAX = 580.0f;    // under the 620 px aggro range
 constexpr int PROWLER_SIZE_MIN[3] = {2, 2, 3};
 constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
+// A prowler pack may bring the Behemoth (and only the Behemoth: prowlers
+// fill gaps, they are not a second raid). It lands out in the field and
+// marches on the ship from there, past the crewmate the pack found.
+constexpr float PROWLER_BEHEMOTH_CHANCE[3] = {0.0f, 0.3f, 0.3f};
 
 // Enemy questions in raids and stray packs (F6, issue #119). Every ship
 // raid brings one, and a second with this chance by round; a stray pack
@@ -1004,6 +1096,10 @@ constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
 constexpr float QUESTION_SECOND_CHANCE[3] = {0.0f, 0.35f, 0.7f};
 constexpr float QUESTION_STRAY_CHANCE[3] = {0.2f, 0.3f, 0.4f};
 constexpr int QUESTION_MAX_LIVE = 3;
+// Pressure (H4, #126): the question enemies hit this much harder than
+// their base numbers. Only questions, so the danger stays on the enemies
+// that telegraph it; camp trash and prowlers are unchanged.
+constexpr float QUESTION_DAMAGE_MULT = 1.5f;  // needs review
 // The Channeler stands this far behind its pack (away from the ship).
 constexpr float QUESTION_CHANNELER_BEHIND = 110.0f;
 
@@ -1115,6 +1211,91 @@ constexpr float KADE_MIRROR_RANGE = 240.0f;
 constexpr float KADE_SHOT_RANGE = 400.0f;
 // El Presidente: how far Látigo's whip runs at most (attack-move's ring).
 constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
+
+// --- Mythic+ pack spike (docs/design/MPLUS_SPIKE.md) ----------------------
+// Role rules every hero of an archetype gets.
+// Defender plate: enemy melee hits on a Defender are cut to this.
+constexpr float DEFENDER_PLATE = 0.5f;
+// Volgore (MPLUS_SPIKE.md). Pain p: missing health (0..1); in the red,
+// 1 + how full the red bar is (up to 2).
+constexpr float VOLGORE_REACH_MIN = 110.0f;  // at full health
+constexpr float VOLGORE_REACH_MAX = 250.0f;  // near death and in the red
+constexpr float VOLGORE_AUTO_RANGE = 110.0f;  // the auto: fixed, not Reach
+constexpr int VOLGORE_AUTO_FURY = 5;          // Fury per auto that lands
+constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;    // +120% at p = 1
+constexpr float VOLGORE_SPEED_PER_PAIN = 0.5f;     // +50% attack speed at p = 1
+constexpr float VOLGORE_INTO_RED_MULT = 4.0f;      // R: the passive x4
+constexpr float VOLGORE_INTO_RED_MS = 6000.0f;
+constexpr float VOLGORE_INTO_RED_LIFESTEAL = 0.25f;
+constexpr float VOLGORE_RED_MS = 6000.0f;          // time to fill the red bar
+constexpr float VOLGORE_RED_DEPTH = 0.5f;          // of max health
+constexpr int VOLGORE_FURY_MAX = 100;
+// Kit state replicated in kitMode: Fury in the low 7 bits, Into the Red
+// active in the top bit.
+constexpr uint8_t VOLGORE_INTO_RED_BIT = 0x80;
+// Striker opening: a Striker's hits on a stunned, airborne or grappled enemy
+// deal this much more. The Playmaker makes the opening; the Striker cashes it.
+constexpr float STRIKER_OPENING = 1.5f;
+// The Playmaker's Interrupt (Zephyr's Stolen Breath): what it leaves behind.
+constexpr float INTERRUPT_SILENCE_MS = 3000.0f;
+
+// The pack. Brutes: the Venoxarid enforcer, built to be tanked.
+constexpr int PACK_BRUTES = 3;
+constexpr float BRUTE_HEALTH = 1400.0f;
+constexpr float BRUTE_DAMAGE = 22.0f;
+// Every Nth swing is a Crushing Blow: a long red wind-up, then a hit this
+// many times harder. The Defender's cue to use a cooldown.
+constexpr int BRUTE_HEAVY_EVERY = 4;
+constexpr float BRUTE_HEAVY_WINDUP_MS = 1400.0f;
+constexpr float BRUTE_HEAVY_MULT = 2.5f;
+// Its bleed stops adding stacks at this many on the target (KIT_PROPOSALS
+// rule 3), so the tank's Wound has a ceiling the healer can see.
+constexpr int BRUTE_WOUND_CAP = 3;
+// Enemy Wound (issue #126): Wound from enemies was two thirds of the crew's
+// health lost, and none of it a readable hit. ArenaSim flags --wound-refresh,
+// --wound-cap and --wound-scale compare these without code edits.
+// - Refresh: does a new enemy stack reset the timer on the stacks already
+//   there? Off: enemy Wound runs out 6 s after it started; more hits make it
+//   hurt more, never last longer.
+constexpr bool ENEMY_WOUND_REFRESHES = true;
+// - Cap: a Grunt's or a Behemoth's Wound stops adding stacks at this many on
+//   the target, like a pack Brute's. 0 = no cap (the 10-stack maximum).
+constexpr int GRUNT_WOUND_CAP = 0;
+constexpr int BEHEMOTH_WOUND_CAP = 0;
+// The same cap for every other enemy (Juggernaut, Warden, Channeler, ...).
+constexpr int OTHER_ENEMY_WOUND_CAP = 0;
+// - Scale: enemy Wound stacks scale with the enemy damage multipliers (the
+//   global one and QUESTION_DAMAGE_MULT), fractions carried per enemy.
+constexpr bool ENEMY_WOUND_SCALES = false;
+// Training dummies (--training): they never die. Back to full health once
+// nobody has hit them for this long, or if they drop below the floor.
+constexpr float DUMMY_HEALTH = 100000.0f;
+constexpr float DUMMY_RESET_MS = 5000.0f;
+constexpr float DUMMY_FLOOR = 0.1f;
+// How far the clump of dummies sits from the lone one, and how many.
+constexpr int DUMMY_CLUMP = 5;
+// Hexers: casters on the Channeler's body. A weak bolt, and Venom Volley, a
+// hard cast (shielded bar) that only an Interrupt stops.
+constexpr int PACK_HEXERS = 2;
+constexpr float HEXER_HEALTH = 650.0f;
+constexpr float HEXER_BOLT_DAMAGE = 14.0f;
+constexpr float HEXER_ENGAGE_RANGE = 700.0f;
+constexpr float HEXER_FIRST_CAST_MS = 2500.0f;  // the second Hexer adds the gap
+constexpr float HEXER_CAST_GAP_MS = 4500.0f;    // between the two Hexers
+constexpr float HEXER_CAST_MS = 2500.0f;
+constexpr float HEXER_COOLDOWN_MS = 11000.0f;   // after a volley goes off
+constexpr float HEXER_RETRY_MS = 9000.0f;       // after it is interrupted
+constexpr float HEXER_VOLLEY_RANGE = 650.0f;
+constexpr float HEXER_VOLLEY_DAMAGE = 22.0f;
+constexpr int HEXER_VOLLEY_POISON = 3;
+// Miasma, the pack's rot: every pulse each hero gains a Poison stack for
+// each living pack member near them, while below the cap.
+constexpr float MIASMA_PULSE_MS = 3000.0f;
+constexpr float MIASMA_RADIUS = 200.0f;
+constexpr int MIASMA_CAP = 2;
 }  // namespace Tuning
+
+// What an enemy is in a Mythic+ pack (0 = not in one).
+enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
 
 }  // namespace Arena

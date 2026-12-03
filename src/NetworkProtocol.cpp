@@ -113,6 +113,7 @@ std::vector<uint8_t> serialize(const StateUpdatePacket& packet) {
     writeFloat(buffer, player.aimY);
     writeUint8(buffer, player.charge);
     writeUint8(buffer, player.chargeSlot);
+    writeUint8(buffer, player.gcd);
     for (uint16_t cooldown : player.cooldowns) {
       writeUint16(buffer, cooldown);
     }
@@ -250,6 +251,8 @@ StateUpdatePacket deserializeStateUpdate(const uint8_t* data, size_t size) {
     offset += 1;
     player.chargeSlot = readUint8(data + offset);
     offset += 1;
+    player.gcd = readUint8(data + offset);
+    offset += 1;
     for (uint16_t& cooldown : player.cooldowns) {
       cooldown = readUint16(data + offset);
       offset += 2;
@@ -343,6 +346,7 @@ std::vector<uint8_t> serialize(const EnemyStateUpdatePacket& packet) {
     writeUint8(buffer, enemy.flags);
     writeUint8(buffer, enemy.windup);
     writeUint8(buffer, enemy.flags2);
+    writeUint8(buffer, enemy.dummy);
     writeUint32(buffer, enemy.targetId);
     assert(enemy.threatCount <= NetworkEnemyState::NET_THREAT_SLOTS);
     writeUint8(buffer, enemy.threatCount);
@@ -433,6 +437,8 @@ EnemyStateUpdatePacket deserializeEnemyStateUpdate(const uint8_t* data,
     enemy.windup = readUint8(data + offset);
     offset += 1;
     enemy.flags2 = readUint8(data + offset);
+    offset += 1;
+    enemy.dummy = readUint8(data + offset);
     offset += 1;
     enemy.targetId = readUint32(data + offset);
     offset += 4;

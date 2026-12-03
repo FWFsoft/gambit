@@ -57,6 +57,25 @@ int run(Player& p, const CpuBuilds::Build& plan, int round) {
   return steps;
 }
 
+// A character with a kit of `archetype` (signature talents need one).
+uint32_t characterOf(Arena::Archetype archetype) {
+  for (uint32_t id = 1; id < 64; id++) {
+    const Arena::KitInfo* kit = Arena::kitInfo(id);
+    if (kit && kit->archetype == archetype) return id;
+  }
+  CHECK(false && "no kit of that archetype");
+  return 0;
+}
+
+// The first archetype in a build's mask.
+Arena::Archetype firstArchetype(uint8_t mask) {
+  for (Arena::Archetype a : Arena::CREW_ROLES) {
+    if (mask & (1u << static_cast<int>(a))) return a;
+  }
+  CHECK(false && "empty mask");
+  return Arena::Archetype::Striker;
+}
+
 const CpuBuilds::Build& named(const char* name) {
   int index = CpuBuilds::findBuild(name);
   CHECK(index >= 0);
@@ -201,6 +220,7 @@ void testEveryBuildFinishes() {
     const CpuBuilds::Build& plan = CpuBuilds::build(i);
     if (plan.deepTree == CpuBuilds::NO_TREE) continue;
     Player p;
+    p.characterId = characterOf(firstArchetype(plan.archetypes));
     for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
       for (int part = 0; part < Arena::PART_COUNT; part++) {
         give(p, static_cast<Genus>(g), static_cast<InfusionPart>(part), 3);
@@ -213,9 +233,75 @@ void testEveryBuildFinishes() {
     }
     CHECK(p.ascendedGenus == plan.deepGenus);
     for (int tier = 1; tier <= 4; tier++) {
-      CHECK(p.hasTalent(plan.talents[tier - 1]));
+      Talent want = plan.talents[tier - 1];
+      bool open = Arena::nodeOpenTo(static_cast<int>(want),
+                                    Arena::suitArchetype(p.characterId));
+      if (!open) {
+        CHECK(tier == 3 && plan.fallback != Talent::Count);
+        want = plan.fallback;
+      }
+      if (!p.hasTalent(want)) {
+        std::cerr << plan.name << " missed " << Arena::suitNode(
+            static_cast<int>(want)).name << "\n";
+        std::abort();
+      }
     }
   }
+}
+
+// G5 (#127): the signature talents the spec names are what the builds
+// take, in the deep tree or the shallow one; an archetype that cannot take
+// the signature takes the fallback (a Playmaker Courier: Tailwind).
+void testSignatures() {
+  int signatures = 0;
+  for (int i = 0; i < CpuBuilds::buildCount(); i++) {
+    const CpuBuilds::Build& plan = CpuBuilds::build(i);
+    for (Talent t : {plan.talents[2], plan.shallowPick}) {
+      if (t != Talent::Count &&
+          Arena::suitNode(static_cast<int>(t)).archetype !=
+              Arena::ANY_ARCHETYPE) {
+        signatures++;
+      }
+    }
+    if (plan.shallowPick == Talent::Count) continue;
+    // The shallow pick sits in the shallow tree's tier 3.
+    const Arena::SuitNode& pick =
+        Arena::suitNode(static_cast<int>(plan.shallowPick));
+    CHECK(static_cast<int>(pick.tree) == plan.shallowTree);
+    CHECK(pick.tier == 3);
+    Player p;
+    // A hero who can take it (Glacier Turret's Anchor is the Defender's).
+    p.characterId = characterOf(
+        pick.archetype == Arena::ANY_ARCHETYPE
+            ? firstArchetype(plan.archetypes)
+            : static_cast<Arena::Archetype>(pick.archetype));
+    for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+      for (int part = 0; part < Arena::PART_COUNT; part++) {
+        give(p, static_cast<Genus>(g), static_cast<InfusionPart>(part), 3);
+      }
+    }
+    run(p, plan, 3);
+    if (!p.hasTalent(plan.shallowPick)) {
+      std::cerr << plan.name << " missed its shallow " << pick.name << "\n";
+      std::abort();
+    }
+  }
+  // Fifteen of the sixteen are in some build (Retribution is in none:
+  // the spec gives no build to the Defender's Offense signature).
+  CHECK(signatures >= 15);
+
+  const CpuBuilds::Build& courier = named("Courier");
+  Player playmaker;
+  playmaker.characterId = characterOf(Arena::Archetype::Playmaker);
+  for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
+    for (int part = 0; part < Arena::PART_COUNT; part++) {
+      give(playmaker, static_cast<Genus>(g), static_cast<InfusionPart>(part),
+           3);
+    }
+  }
+  run(playmaker, courier, 3);
+  CHECK(!playmaker.hasTalent(Talent::Arrival));
+  CHECK(playmaker.hasTalent(Talent::Tailwind));
 }
 
 }  // namespace
@@ -228,6 +314,7 @@ int main() {
   testCoreWait();
   testChimera();
   testEveryBuildFinishes();
+  testSignatures();
   std::cout << "CpuBuilds: all tests passed\n";
   return 0;
 }

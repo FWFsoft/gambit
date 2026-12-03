@@ -58,6 +58,12 @@ bool Settings::load(const std::string& filename) {
     // Controls
     else if (key == "controls") {
       modernControls = (value == "modern");
+    } else if (key == "nameplates") {
+      nameplates = (value == "true" || value == "1");
+    }
+    // Text
+    else if (key == "language") {
+      language = value.empty() ? "en" : value;
     }
   }
 
@@ -93,6 +99,10 @@ bool Settings::save(const std::string& filename) const {
 
   file << "# Controls: classic (click to move) or modern (WASD)\n";
   file << "controls=" << (modernControls ? "modern" : "classic") << "\n";
+  file << "nameplates=" << (nameplates ? "true" : "false") << "\n\n";
+
+  file << "# Text: assets/text/<language>.txt (en is always the fallback)\n";
+  file << "language=" << language << "\n";
 
   Logger::info("Settings saved to: " + filename);
   return true;
