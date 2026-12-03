@@ -32,7 +32,7 @@ def read_manifest(name, clip):
     for line in open(os.path.join(ACTORS, "manifest.txt")):
         t = line.split()
         if len(t) >= 9 and t[:2] == ["actor", name]:
-            actor = dict(path=t[2], w=int(t[3]), h=int(t[4]), cols=int(t[8]))
+            actor = dict(path=t[2], w=int(t[3]), h=int(t[4]), cols=int(t[7]))
         elif len(t) >= 7 and t[:3] == ["anim", name, clip]:
             anim = dict(start=int(t[3]), frames=int(t[4]), fps=int(t[5]),
                         loop=t[6] == "1")
