@@ -40,9 +40,10 @@ class EnemySystem {
   float getQuestionDamageMultiplier() const { return questionDamageMultiplier; }
 
   struct SpawnOptions {
-    bool targetShip = false;
+    bool targetShip = false;  // true only for ship raids
     bool elite = false;
     bool campGuard = false;
+    bool prowler = false;  // sent to fill a quiet gap (H4)
     float healthScale = 1.0f;
     float damageScale = 1.0f;
     int prisoners = 3;  // a Warden: how many it drags (issue #108)

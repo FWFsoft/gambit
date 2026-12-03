@@ -524,6 +524,9 @@ class AbilitySystem {
   }
 
  private:
+  // ArenaSim's health ledger: what damagePlayer took, and why.
+  void recordLoss(const Player& player, float lost, uint32_t sourceEnemyId,
+                  uint32_t flags);
   float crewDamageByKind[static_cast<int>(Arena::EnemyKind::Count)] = {};
   std::unordered_map<uint32_t, Tally> tally;
   std::unordered_map<uint32_t, Player>& players;

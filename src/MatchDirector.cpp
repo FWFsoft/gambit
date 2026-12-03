@@ -9,6 +9,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
 #include "QuestionMix.h"
@@ -799,6 +800,7 @@ void MatchDirector::prowlerBehemoth(float x, float y, int roundIndex) {
   if (random01() >= Tuning::PROWLER_BEHEMOTH_CHANCE[roundIndex]) return;
   abilities->clampToWorld(x, y);
   EnemySystem::SpawnOptions options;
+  options.prowler = true;
   enemies->spawn(EnemyKind::VenoxaridBehemoth, x, y, options);
   abilities->fxAnnounce(Announcement::QuestionBehemoth);
   lastQuestion = EnemyKind::VenoxaridBehemoth;
@@ -861,7 +863,9 @@ bool MatchDirector::spawnProwlers() {
     int r = std::min(std::max(currentRound, 1), Tuning::ROUND_COUNT) - 1;
     int size = std::uniform_int_distribution<int>(
         Tuning::PROWLER_SIZE_MIN[r], Tuning::PROWLER_SIZE_MAX[r])(rng);
+    spawningProwlers = true;
     spawnPack(x, y, size, false);
+    spawningProwlers = false;
     prowlerPacks++;
     prowlerBehemoth(x, y, r);
     return true;
@@ -908,6 +912,7 @@ void MatchDirector::spawnPack(float x, float y, int size, bool targetShip,
 
     EnemySystem::SpawnOptions options;
     options.targetShip = targetShip;
+    options.prowler = spawningProwlers;
     options.healthScale = healthScale;
     options.damageScale = damageScale;
     if (thugs) {
@@ -1041,6 +1046,7 @@ void MatchDirector::updateZoneDamage(float dtMs) {
     if (currentPhase != MatchPhase::BossFight) continue;
     if (shipDistance <= zone) continue;
     // Outside the boss arena's shield the planet itself is killing you.
+    HealthLedger::Scope zone(HealthLedger::Cause::ZoneDamage);
     abilities->damagePlayer(
         player, player.maxHealth * Tuning::ZONE_DAMAGE_PER_SECOND * 0.5f, 0,
         DamageFlag::Dot);

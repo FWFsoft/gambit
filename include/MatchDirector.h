@@ -174,6 +174,7 @@ class MatchDirector {
   float quietSec = 0.0f;  // no enemy near any living crewmate (prowlers)
   int prowlerPacks = 0;
   int prowlerBehemoths = 0;
+  bool spawningProwlers = false;  // spawnPack is filling a prowler pack
   uint32_t nextCpuId = FIRST_CPU_PLAYER_ID;
   std::mt19937 crewRng{std::random_device{}()};
 
