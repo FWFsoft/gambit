@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a234e8-c170-7430-8971-d43b0bfbd042",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "Animation key-pose sheet of the exact character in the reference image: keep his tentacle face, purple-spotted head crest, spiked black leather vest, spiked gauntlets, knee plates, purple striped track pants, boots, the small venom tank with its hose on his back and the single green vial on his belt, exactly as in the reference. Draw him three times side by side on a plain white background, the same size, the same camera (a three-quarter view from his front-left, the same in all three), full body, feet on the same ground line, no overlap, and no text, labels or captions anywhere. The three drawings are one overhand right punch in time order, left to right, and must be clearly different poses. 1) WIND-UP: right fist cocked back behind his right ear, right elbow raised high, torso twisted away from the target, left arm forward for balance, knees bent, weight on the back leg. 2) MID-PUNCH: the right fist travelling forward over the top of its arc at head height, torso half turned back toward the target, back leg driving. 3) OVERSHOT FINISH: the right arm fully extended forward and down past the target, shoulders turned past square, body lunged forward over a bent front knee, left arm pulled back.",
+  "aspect_ratio": "3:2",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridElite.preview.png"
+ ]
+}
