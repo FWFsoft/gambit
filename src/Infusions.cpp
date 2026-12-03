@@ -7,11 +7,13 @@
 #include "EffectManager.h"
 #include "EnemySystem.h"
 #include "HealthLedger.h"
+#include "TalentTuning.h"
 
 using Arena::Genus;
 using Arena::InfusionPart;
 using Arena::InfusionTree;
 using Arena::Talent;
+namespace TT = Arena::TalentTuning;
 using Infusions::STASIS_MS;
 
 // Player::infusionTimer / infusionCounter are indexed [tree][genus], so two
@@ -204,7 +206,7 @@ int distinctBuffs(AbilitySystem& sys, const Player& player) {
   }
   return count;
 }
-constexpr int HYBRID_VIGOR_MAX_BUFFS = 6;
+using TT::HYBRID_VIGOR_MAX_BUFFS;
 
 // Hold `type` at `stacks` or more for `durationMs`: tops it up without
 // stacking past it, and refreshes it (a pulse every tick must not climb).
@@ -1119,8 +1121,8 @@ void castCore(AbilityContext& ctx, bool repeat) {
 
   // Shared Gift: the core ability heals the team around you, once per cast.
   if (!repeat && self.hasTalent(Talent::SharedGift)) {
-    forAllies(sys, self, 300.0f, [&](Player& ally) {
-      sys.healPlayer(selfId, ally, ally.maxHealth * 0.08f);
+    forAllies(sys, self, TT::SHARED_GIFT_RADIUS, [&](Player& ally) {
+      sys.healPlayer(selfId, ally, ally.maxHealth * TT::SHARED_GIFT_HEAL);
     });
   }
 }
@@ -1167,10 +1169,10 @@ float damageMultiplier(AbilitySystem& sys, const Player& player,
   bool direct = !(flags & (DamageFlag::Dot | DamageFlag::Proc));
 
   if (player.hasTalent(Talent::Purebred) && player.coreGenus != Genus::None) {
-    mult += 0.03f * slottedOfGenus(player, player.coreGenus);
+    mult += TT::PUREBRED_PER_INFUSION * slottedOfGenus(player, player.coreGenus);
   }
   if (player.hasTalent(Talent::HybridVigor)) {
-    mult += 0.04f * (distinctGenera(player) +
+    mult += TT::HYBRID_VIGOR_PER_GENUS * (distinctGenera(player) +
                      std::min(HYBRID_VIGOR_MAX_BUFFS, distinctBuffs(sys, player)));
   }
   if (player.hasTalent(Talent::Momentum)) {
@@ -1187,42 +1189,44 @@ float damageMultiplier(AbilitySystem& sys, const Player& player,
             EffectRegistry::get(EffectType::Empowered).baseIntensity;
   }
   if (player.hasTalent(Talent::Relentless)) {
-    mult += 0.03f * player.talentCounter[t(Talent::Relentless)];
+    mult += TT::RELENTLESS_PER_HIT * player.talentCounter[t(Talent::Relentless)];
   }
   if (player.hasTalent(Talent::Overcharge) && (flags & DamageFlag::Core)) {
-    mult += 0.30f;
+    mult += TT::OVERCHARGE_BONUS;
   }
 
   if (player.hasTalent(Talent::OpeningStrike) && direct &&
       enemy.health >= enemy.maxHealth) {
-    mult += 0.50f;
+    mult += TT::OPENING_STRIKE_BONUS;
   }
   if (player.hasTalent(Talent::Executioner) &&
-      enemy.health < enemy.maxHealth * 0.30f) {
-    mult += 0.35f;
+      enemy.health < enemy.maxHealth * TT::EXECUTIONER_BELOW) {
+    mult += TT::EXECUTIONER_BONUS;
   }
   if (player.hasTalent(Talent::Affliction) &&
       hasAffliction(sys.effects().getEnemyEffects(enemy.id))) {
-    mult += 0.20f;
+    mult += TT::AFFLICTION_BONUS;
   }
   if (player.hasTalent(Talent::Blitz) && direct &&
       player.talentTimer[t(Talent::Blitz)] > 0.0f) {
-    mult += 0.60f;
+    mult += TT::BLITZ_BONUS;
   }
   return mult;
 }
 
 float critChanceBonus(const Player& player) {
-  return player.hasTalent(Talent::KillerInstinct) ? 0.05f : 0.0f;
+  return player.hasTalent(Talent::KillerInstinct) ? TT::KILLER_INSTINCT_CRIT : 0.0f;
 }
 
 float rechargeMultiplier(const Player& player, int slot) {
   float mult =
       1.0f + partTotal(player, &Arena::InfusionPartInfo::rechargeBonus);
   if (slot == SHIFT_SLOT && player.hasTalent(Talent::QuickRecovery)) {
-    mult += 0.25f;
+    mult += TT::QUICK_RECOVERY;
   }
-  if (slot == CORE_SLOT && player.hasTalent(Talent::Bloodline)) mult += 0.15f;
+  if (slot == CORE_SLOT && player.hasTalent(Talent::Bloodline)) {
+    mult += TT::BLOODLINE_RECHARGE;
+  }
   if (slot == SHIFT_SLOT && swarmRiding(player)) mult += 0.5f;
   return mult;
 }
@@ -1246,7 +1250,8 @@ void onHitEnemy(AbilitySystem& sys, Player& player, Enemy& enemy, float damage,
   if (player.hasTalent(Talent::FocusFire) &&
       !sys.effects().getEnemyEffects(enemyId).hasEffect(
           EffectType::Vulnerable)) {
-    sys.applyToEnemy(enemy, EffectType::Vulnerable, 1, player.id, 2000.0f);
+    sys.applyToEnemy(enemy, EffectType::Vulnerable, 1, player.id,
+                     TT::FOCUS_FIRE_MS);
   }
   if (player.hasTalent(Talent::Blitz) &&
       player.talentTimer[t(Talent::Blitz)] > 0.0f) {
@@ -1257,8 +1262,8 @@ void onHitEnemy(AbilitySystem& sys, Player& player, Enemy& enemy, float damage,
   }
   if (player.hasTalent(Talent::Relentless) && (flags & DamageFlag::Basic)) {
     int& stacks = talentCounter(player, Talent::Relentless);
-    stacks = std::min(5, stacks + 1);
-    talentTimer(player, Talent::Relentless) = 2000.0f;
+    stacks = std::min(TT::RELENTLESS_MAX_STACKS, stacks + 1);
+    talentTimer(player, Talent::Relentless) = TT::RELENTLESS_MS;
   }
 
   Enemy* still = sys.findEnemy(enemyId);
@@ -1320,24 +1325,24 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
 
   // ---- talents: less damage -------------------------------------------------
   float reduction = 0.0f;
-  if (player.hasTalent(Talent::Plating)) reduction += 0.08f;
+  if (player.hasTalent(Talent::Plating)) reduction += TT::PLATING_REDUCTION;
   if (player.hasTalent(Talent::HybridVigor)) {
-    reduction += 0.04f * (distinctGenera(player) +
+    reduction += TT::HYBRID_VIGOR_PER_GENUS * (distinctGenera(player) +
                           std::min(HYBRID_VIGOR_MAX_BUFFS,
                                    distinctBuffs(sys, player)));
   }
   bool guarded = false;
-  forAllies(sys, player, 250.0f, [&](Player& ally) {
+  forAllies(sys, player, TT::GUARDIAN_RADIUS, [&](Player& ally) {
     if (ally.hasTalent(Talent::Guardian)) guarded = true;
   });
-  if (guarded) reduction += 0.10f;
+  if (guarded) reduction += TT::GUARDIAN_REDUCTION;
   damage *= std::max(0.3f, 1.0f - reduction);
 
   // Share the Load: the nearest ally who took it on takes a quarter.
   if (!shared && damage > 0.0f) {
     Player* carrier = nullptr;
     float best = 1e9f;
-    forAllies(sys, player, 300.0f, [&](Player& ally) {
+    forAllies(sys, player, TT::SHARE_THE_LOAD_RADIUS, [&](Player& ally) {
       if (!ally.hasTalent(Talent::ShareTheLoad)) return;
       float d = std::hypot(ally.x - player.x, ally.y - player.y);
       if (d < best) {
@@ -1346,7 +1351,7 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
       }
     });
     if (carrier) {
-      float share = damage * 0.25f;
+      float share = damage * TT::SHARE_THE_LOAD_SHARE;
       damage -= share;
       sys.fxBeam(player.x, player.y, carrier->x, carrier->y, 10.0f, 200.0f,
                  VfxTheme::Ice);
@@ -1397,7 +1402,7 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
   }
 
   if (melee && player.hasTalent(Talent::Thorns)) {
-    sys.damageEnemy(player.id, *source, 8.0f, DamageFlag::Proc);
+    sys.damageEnemy(player.id, *source, TT::THORNS_DAMAGE, DamageFlag::Proc);
   }
   talentTimer(player, Talent::Regrowth) = 0.0f;
 
@@ -1410,7 +1415,7 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
     talentCounter(player, Talent::LastStand) = 1;
     damage = std::max(0.0f, player.shield + player.health - 1.0f);
     healthAfter = 1.0f;
-    player.intangibleMs = std::max(player.intangibleMs, 1500.0f);
+    player.intangibleMs = std::max(player.intangibleMs, TT::LAST_STAND_MS);
     GameEventPacket bubble;
     bubble.kind = GameEventKind::ShieldBubble;
     bubble.sourceId = player.id;
@@ -1462,20 +1467,24 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
     });
   }
 
-  bool wasAbove35 = player.health >= player.maxHealth * 0.35f;
-  bool wasAbove40 = player.health >= player.maxHealth * 0.40f;
+  bool wasAbove35 =
+      player.health >= player.maxHealth * TT::SECOND_WIND_BELOW;
+  bool wasAbove40 =
+      player.health >= player.maxHealth * TT::ESCAPE_ARTIST_BELOW;
   if (player.hasTalent(Talent::SecondWind) && wasAbove35 &&
-      healthAfter < player.maxHealth * 0.35f && healthAfter > 0.0f &&
-      talentTimer(player, Talent::SecondWind) <= 0.0f) {
-    talentTimer(player, Talent::SecondWind) = 30000.0f;
-    sys.grantShield(player, player.maxHealth * 0.25f, 6000.0f);
+      healthAfter < player.maxHealth * TT::SECOND_WIND_BELOW &&
+      healthAfter > 0.0f && talentTimer(player, Talent::SecondWind) <= 0.0f) {
+    talentTimer(player, Talent::SecondWind) = TT::SECOND_WIND_COOLDOWN_MS;
+    sys.grantShield(player, player.maxHealth * TT::SECOND_WIND_SHIELD, 6000.0f);
   }
   if (player.hasTalent(Talent::EscapeArtist) && wasAbove40 &&
-      healthAfter < player.maxHealth * 0.40f && healthAfter > 0.0f &&
-      talentTimer(player, Talent::EscapeArtist) <= 0.0f) {
-    talentTimer(player, Talent::EscapeArtist) = 20000.0f;
-    sys.applyToPlayer(player, EffectType::Haste, 2, player.id, 3000.0f);
-    sys.applyToPlayer(player, EffectType::Unbounded, 1, player.id, 3000.0f);
+      healthAfter < player.maxHealth * TT::ESCAPE_ARTIST_BELOW &&
+      healthAfter > 0.0f && talentTimer(player, Talent::EscapeArtist) <= 0.0f) {
+    talentTimer(player, Talent::EscapeArtist) = TT::ESCAPE_ARTIST_COOLDOWN_MS;
+    sys.applyToPlayer(player, EffectType::Haste, 2, player.id,
+                      TT::ESCAPE_ARTIST_MS);
+    sys.applyToPlayer(player, EffectType::Unbounded, 1, player.id,
+                      TT::ESCAPE_ARTIST_MS);
   }
   return damage;
 }
@@ -1505,15 +1514,16 @@ void onKill(AbilitySystem& sys, Player& player, const Enemy& enemy) {
   }
   if (player.hasTalent(Talent::Bloodlust) &&
       sys.effects().getPlayerEffects(player.id).getStacks(
-          EffectType::Empowered) < 3) {
-    sys.applyToPlayer(player, EffectType::Empowered, 1, player.id, 3000.0f);
+          EffectType::Empowered) < TT::BLOODLUST_MAX_STACKS) {
+    sys.applyToPlayer(player, EffectType::Empowered, 1, player.id,
+                      TT::BLOODLUST_MS);
   }
   if (player.hasTalent(Talent::HitAndRun)) {
-    talentTimer(player, Talent::HitAndRun) = 2000.0f;
+    talentTimer(player, Talent::HitAndRun) = TT::HIT_AND_RUN_MS;
   }
   if (player.hasTalent(Talent::FeedbackLoop)) {
     float& cooldown = player.cooldownMs[CORE_SLOT];
-    cooldown = std::max(0.0f, cooldown - 500.0f);
+    cooldown = std::max(0.0f, cooldown - TT::FEEDBACK_LOOP_MS);
   }
 }
 
@@ -1657,15 +1667,16 @@ void onAbilityUsed(AbilitySystem& sys, Player& player, int slot) {
     });
   }
   if (player.hasTalent(Talent::Slipstream)) {
-    sys.applyToPlayer(player, EffectType::Haste, 1, player.id, 2000.0f);
+    sys.applyToPlayer(player, EffectType::Haste, 1, player.id,
+                      TT::SLIPSTREAM_MS);
   }
   if (player.hasTalent(Talent::Tailwind)) {
-    forAllies(sys, player, 250.0f, [&](Player& ally) {
+    forAllies(sys, player, TT::TAILWIND_RADIUS, [&](Player& ally) {
       sys.applyFrom(player, ally, EffectType::Haste, 1);
     });
   }
   if (player.hasTalent(Talent::Blitz)) {
-    talentTimer(player, Talent::Blitz) = 2000.0f;
+    talentTimer(player, Talent::Blitz) = TT::BLITZ_MS;
   }
 }
 
@@ -1818,10 +1829,11 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
     // Time since the last hit; heals once a second after three seconds.
     float& quiet = talentTimer(player, Talent::Regrowth);
     quiet += dtMs;
-    if (quiet >= 4000.0f) {
+    if (quiet >= TT::REGROWTH_DELAY_MS + 1000.0f) {
       quiet -= 1000.0f;
       if (player.health < player.maxHealth) {
-        sys.healPlayer(playerId, player, player.maxHealth * 0.03f, false);
+        sys.healPlayer(playerId, player,
+                       player.maxHealth * TT::REGROWTH_PER_SECOND, false);
       }
     }
   }
@@ -2048,10 +2060,10 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
 
 float speedMultiplier(const Player& player) {
   float mult = 1.0f + partTotal(player, &Arena::InfusionPartInfo::speedBonus);
-  if (player.hasTalent(Talent::LightFrame)) mult += 0.06f;
+  if (player.hasTalent(Talent::LightFrame)) mult += TT::LIGHT_FRAME_SPEED;
   if (player.hasTalent(Talent::HitAndRun) &&
       player.talentTimer[t(Talent::HitAndRun)] > 0.0f) {
-    mult += 0.20f;
+    mult += TT::HIT_AND_RUN_SPEED;
   }
   int siphon = level(player, Genus::Venoxarid, InfusionTree::Mobility);
   if (siphon > 0) {

@@ -127,6 +127,9 @@ struct EnemyKindDef {
 };
 
 const EnemyKindDef& enemyDef(EnemyKind kind);
+// The name a player reads (assets/text: enemy.<name>). enemyDef().name is
+// the engine's id for the kind (sprites, logs) and stays in English.
+const char* enemyName(EnemyKind kind);
 // The kind a genus fields for a tier. A simplified genus fields its grunt
 // for every tier.
 EnemyKind enemyKindFor(Genus genus, EnemyTier tier);
@@ -632,6 +635,9 @@ float partMultiplier(InfusionPart part, uint32_t characterId);
 // The part's effect per copy as `characterId` gets it: "+7.5% damage
 // (Striker x1.25)". Without a kit, the unscaled description.
 std::string partDescription(InfusionPart part, uint32_t characterId);
+// Every text key the tables above use (assets/text/en.txt), for
+// tests/test_text.cpp.
+std::vector<std::string> textKeys();
 
 // ---- Suit layout ------------------------------------------------------------
 // The suit is the core plus four trees. Each tree is rows of nodes (tiers):

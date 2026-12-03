@@ -6,6 +6,7 @@
 
 #include "Effect.h"
 #include "Logger.h"
+#include "Text.h"
 
 namespace {
 
@@ -237,17 +238,20 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       const bool big = p.param2 >= 3 || p.param >= 6;
       if (mine || big) {
         const Arena::KitInfo* kit = Arena::kitInfo(p.extraId);
-        char line[96];
-        std::snprintf(line, sizeof(line),
-                      "%s: %d caught  -  %d kills  -  %.0f crew damage",
-                      kit ? kit->name : "Playmaker", p.param, p.param2,
-                      p.value);
-        pushBanner("PLAY MADE", line, 0xFF60D8FF, 2600.0f);
+        std::string line = Text::fmt(
+            Text::Id::BannerPlayMadeSub,
+            {{"name", kit ? kit->name
+                          : Arena::archetypeName(Arena::Archetype::Playmaker)},
+             {"caught", static_cast<int>(p.param)},
+             {"kills", static_cast<int>(p.param2)},
+             {"damage", Text::num(p.value, 0)}});
+        pushBanner(Text::get(Text::Id::BannerPlayMadeTitle), line, 0xFF60D8FF,
+                   2600.0f);
       }
       FloatText text;
       text.x = p.x;
       text.y = p.y - 90.0f;
-      text.text = "PLAY MADE";
+      text.text = Text::get(Text::Id::FloatPlayMade);
       text.color = 0xFF60D8FF;
       text.size = 22.0f;
       text.lifeMs = 1600.0f;
@@ -267,7 +271,8 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
 
     case GameEventKind::Reveal: {
       reveals.push_back({p.x, p.y, p.value});
-      pushBanner("PROBE ONLINE", "Its scan maps the land around it",
+      pushBanner(Text::get(Text::Id::BannerProbeTitle),
+                 Text::get(Text::Id::BannerProbeSub),
                  0xFFFFD080, 3000.0f);
       break;
     }
@@ -497,7 +502,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       FloatText text;
       text.x = p.x;
       text.y = p.y - 78.0f;
-      text.text = "CAN'T CAST";
+      text.text = Text::get(Text::Id::FloatCantCast);
       text.color = COLOR_DEBUFF;
       text.size = 15.0f;
       text.lifeMs = 1000.0f;
@@ -536,87 +541,102 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
     case GameEventKind::Announcement: {
       switch (static_cast<Announcement>(p.param)) {
         case Announcement::RoundStart:
-          pushBanner("DAYBREAK", "Go anywhere. Night falls where you stand",
+          pushBanner(Text::get(Text::Id::BannerDaybreakTitle),
+                     Text::get(Text::Id::BannerDaybreakSub),
                      0xFFFFE0A0);
           break;
         case Announcement::ZoneShrinking:
-          pushBanner("THE BLUE ZONE IS CLOSING",
-                     "Stay inside the shield or the planet takes you",
+          pushBanner(Text::get(Text::Id::BannerZoneClosingTitle),
+                     Text::get(Text::Id::BannerZoneClosingSub),
                      0xFFFFB060);
           break;
         case Announcement::ReturnToShip:
-          pushBanner("NIGHT IS FALLING",
-                     "Camp together, or make for the ship to heal fully",
+          pushBanner(Text::get(Text::Id::BannerNightfallTitle),
+                     Text::get(Text::Id::BannerNightfallSub),
                      0xFF60C0FF);
           break;
         case Announcement::ShipUnderAttack:
-          pushBanner("SHIP UNDER ATTACK", "", 0xFF5060FF, 2200.0f);
+          pushBanner(Text::get(Text::Id::BannerShipAttackedTitle), "", 0xFF5060FF,
+                     2200.0f);
           break;
         case Announcement::ShipTurretsOnline:
           break;  // retired
         case Announcement::ShipUpgraded:
-          pushBanner("SHIP UPGRADED",
-                     "Tougher hull, a wider safe zone, harder-hitting turrets",
+          pushBanner(Text::get(Text::Id::BannerShipUpgradedTitle),
+                     Text::get(Text::Id::BannerShipUpgradedSub),
                      0xFF90FF90, 4000.0f);
           break;
         // Enemy questions (F6, #119): name it, and say how to answer it.
         case Announcement::QuestionBehemoth:
-          pushBanner("A BEHEMOTH", "Defenders: stand firm in its path",
+          pushBanner(Text::get(Text::Id::BannerBehemothTitle),
+                     Text::get(Text::Id::BannerBehemothSub),
                      0xFFFF9E61, 3200.0f);
           break;
         case Announcement::QuestionChanneler:
-          pushBanner("A CHANNELER", "Interrupt its rally: stun, shove, grab",
+          pushBanner(Text::get(Text::Id::BannerChannelerTitle),
+                     Text::get(Text::Id::BannerChannelerSub),
                      0xFF70D8FF, 3200.0f);
           break;
         case Announcement::QuestionDiver:
-          pushBanner("A DIVER", "Catch it: any stun, snare, slow, grab or shove kills it",
+          pushBanner(Text::get(Text::Id::BannerDiverTitle),
+                     Text::get(Text::Id::BannerDiverSub),
                      0xFFFF80C8, 3200.0f);
           break;
         case Announcement::QuestionWarden:
-          pushBanner("A WARDEN", "Heal beside its prisoners to free them",
+          pushBanner(Text::get(Text::Id::BannerWardenTitle),
+                     Text::get(Text::Id::BannerWardenSub),
                      0xFFA0F0B0, 3200.0f);
           break;
         case Announcement::QuestionJuggernaut:
-          pushBanner("A JUGGERNAUT", "Strikers cut its armour. Stagger it for everyone",
+          pushBanner(Text::get(Text::Id::BannerJuggernautTitle),
+                     Text::get(Text::Id::BannerJuggernautSub),
                      0xFF5A6CFF, 3200.0f);
           break;
         case Announcement::RoofTurretOnline:
-          pushBanner("ROOF TURRET ONLINE",
-                     "It guards the ship. Hit a foe last and its kill is yours",
+          pushBanner(Text::get(Text::Id::BannerRoofTurretTitle),
+                     Text::get(Text::Id::BannerRoofTurretSub),
                      0xFF90FF90);
           break;
         case Announcement::Intermission:
-          pushBanner("NIGHT", "At the ship: heal and slot infusions. "
-                     "In the wild: rest, and watch for dawn",
+          pushBanner(Text::get(Text::Id::BannerNightTitle),
+                     Text::get(Text::Id::BannerNightSub),
                      0xFFFFE0A0);
           break;
         case Announcement::BossIncoming:
-          pushBanner("SOMETHING IS COMING", "The ship is lost. Kill it.",
+          pushBanner(Text::get(Text::Id::BannerBossTitle),
+                     Text::get(Text::Id::BannerBossSub),
                      0xFF6060FF, 4500.0f);
           break;
         case Announcement::Victory:
-          pushBanner("VICTORY", "", 0xFF90FF90, 6000.0f);
+          pushBanner(Text::get(Text::Id::BannerVictoryTitle), "", 0xFF90FF90,
+                     6000.0f);
           break;
         case Announcement::Defeat:
-          pushBanner("DEFEAT", "", 0xFF5060FF, 6000.0f);
+          pushBanner(Text::get(Text::Id::BannerDefeatTitle), "", 0xFF5060FF,
+                     6000.0f);
           break;
         case Announcement::PlayerDown:
-          pushBanner("PLAYER DOWN", "Stand over them to revive", 0xFF5060FF,
+          pushBanner(Text::get(Text::Id::BannerPlayerDownTitle),
+                     Text::get(Text::Id::BannerPlayerDownSub), 0xFF5060FF,
                      2200.0f);
           break;
         case Announcement::PlayerRevived:
-          pushBanner("REVIVED", "", 0xFF90FF90, 1600.0f);
+          pushBanner(Text::get(Text::Id::BannerRevivedTitle), "", 0xFF90FF90,
+                     1600.0f);
           break;
         case Announcement::ScrapDelivered:
-          pushBanner("SCRAP DELIVERED", "The hull is patched", 0xFFFFE0A0,
+          pushBanner(Text::get(Text::Id::BannerScrapDeliveredTitle),
+                     Text::get(Text::Id::BannerScrapDeliveredSub), 0xFFFFE0A0,
                      2200.0f);
           break;
         case Announcement::ScrapSalvaged:
-          pushBanner("SCRAP SALVAGED", "It's heavy: haul it to the ship",
+          pushBanner(Text::get(Text::Id::BannerScrapSalvagedTitle),
+                     Text::get(Text::Id::BannerScrapSalvagedSub),
                      0xFF6EBEFF, 2200.0f);
           break;
         case Announcement::ObjectiveComplete:
-          pushBanner("OBJECTIVE COMPLETE", "", 0xFF90FF90, 2000.0f);
+          pushBanner(Text::get(Text::Id::BannerObjectiveCompleteTitle), "",
+                     0xFF90FF90, 2000.0f);
           break;
       }
       break;
