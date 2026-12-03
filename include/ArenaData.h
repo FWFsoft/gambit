@@ -1251,6 +1251,22 @@ constexpr float BRUTE_HEAVY_MULT = 2.5f;
 // Its bleed stops adding stacks at this many on the target (KIT_PROPOSALS
 // rule 3), so the tank's Wound has a ceiling the healer can see.
 constexpr int BRUTE_WOUND_CAP = 3;
+// Enemy Wound (issue #126): Wound from enemies was two thirds of the crew's
+// health lost, and none of it a readable hit. ArenaSim flags --wound-refresh,
+// --wound-cap and --wound-scale compare these without code edits.
+// - Refresh: does a new enemy stack reset the timer on the stacks already
+//   there? Off: enemy Wound runs out 6 s after it started; more hits make it
+//   hurt more, never last longer.
+constexpr bool ENEMY_WOUND_REFRESHES = true;
+// - Cap: a Grunt's or a Behemoth's Wound stops adding stacks at this many on
+//   the target, like a pack Brute's. 0 = no cap (the 10-stack maximum).
+constexpr int GRUNT_WOUND_CAP = 0;
+constexpr int BEHEMOTH_WOUND_CAP = 0;
+// The same cap for every other enemy (Juggernaut, Warden, Channeler, ...).
+constexpr int OTHER_ENEMY_WOUND_CAP = 0;
+// - Scale: enemy Wound stacks scale with the enemy damage multipliers (the
+//   global one and QUESTION_DAMAGE_MULT), fractions carried per enemy.
+constexpr bool ENEMY_WOUND_SCALES = false;
 // Training dummies (--training): they never die. Back to full health once
 // nobody has hit them for this long, or if they drop below the floor.
 constexpr float DUMMY_HEALTH = 100000.0f;
