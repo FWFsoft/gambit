@@ -124,6 +124,14 @@ constexpr uint8_t DroppedCivilianProps = 0x40;
 constexpr uint8_t Hexer = 0x80;
 }  // namespace EnemyFlags2
 
+// NetworkEnemyState::flags3 (poise, ZEPHYR_KIT.md).
+namespace EnemyFlags3 {
+constexpr uint8_t Winded = 0x01;      // poise past POISE_WINDED
+constexpr uint8_t OffBalance = 0x02;  // broken: takes more damage
+constexpr uint8_t HeavyPoise = 0x04;  // a boss or the Behemoth: bigger bar
+constexpr uint8_t StormCell = 0x08;   // Zephyr's Storm Cell is on it
+}  // namespace EnemyFlags3
+
 struct ClientInputPacket {
   PacketType type = PacketType::ClientInput;
   uint32_t inputSequence;
@@ -220,6 +228,12 @@ struct NetworkEnemyState {
   uint8_t flags2 = 0;  // EnemyFlags2 bitmask
   // Training mode: 0 a real enemy, 1 a target dummy, 2 the tank dummy.
   uint8_t dummy = 0;
+  // Poise (ZEPHYR_KIT.md): how full its bar is (0-255 of its max), and
+  // EnemyFlags3. storm: the poise Zephyr's Storm Cell on it has stored
+  // (whole points, capped at 255).
+  uint8_t poise = 0;
+  uint8_t flags3 = 0;
+  uint8_t storm = 0;
   // Aggro (#118 E2): the hero it is fighting (0 = none, or the ship) and
   // the top of its threat table, biggest first. Threat is rounded.
   uint32_t targetId = 0;
@@ -235,7 +249,7 @@ struct NetworkEnemyState {
   }
 };
 // Fixed bytes per enemy; each threat entry adds ENEMY_THREAT_BYTES.
-constexpr size_t ENEMY_STATE_BYTES = 39;
+constexpr size_t ENEMY_STATE_BYTES = 42;
 constexpr size_t ENEMY_THREAT_BYTES = 6;
 
 struct EnemyStateUpdatePacket {
@@ -465,6 +479,16 @@ enum class GameEventKind : uint8_t {
   // damage dealt to the caught enemies in the window, param = enemies
   // caught, param2 = of them killed.
   PlayMade = 28,
+  // An enemy's poise broke (ZEPHYR_KIT.md). sourceId = the enemy, extraId =
+  // the hero whose poise broke it, at x,y. param 1 = a heavy (a boss or the
+  // Behemoth): Off Balance only, no Stun.
+  PoiseBreak = 29,
+  // A cast with a cast time began (AbilityInfo::castMs). sourceId = caster,
+  // param = slot, value = how long it takes (ms), x2,y2 = aim point. The
+  // AbilityCast follows when it completes; a CastStopped if it does not.
+  CastStart = 30,
+  // The cast sourceId started was stopped before it completed.
+  CastStopped = 31,
   // Client-only (never sent): impact flash where a hit landed.
   HitSpark = 200
 };

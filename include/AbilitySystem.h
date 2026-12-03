@@ -31,6 +31,8 @@ constexpr uint32_t Melee = 1 << 5;      // attacker was adjacent
 constexpr uint32_t Explosion = 1 << 6;
 constexpr uint32_t Shared = 1 << 7;  // passed on to an ally: not shared again
 constexpr uint32_t NoHitStop = 1 << 8;  // a melee hit that does not hold
+// Adds no poise of its own: the kit sets the poise itself (Zephyr).
+constexpr uint32_t NoPoise = 1 << 9;
 }  // namespace DamageFlag
 
 // What a kit gets when one of its abilities fires.
@@ -174,6 +176,24 @@ class Kit {
   }
   // Called after the player's core (infusion) ability is cast.
   virtual void onCoreCast(AbilityContext& ctx) { (void)ctx; }
+  // Casts with a cast time (AbilityInfo::castMs): one began (the kit may
+  // lock its target), or stopped before it completed.
+  virtual void onCastStart(AbilitySystem& sys, Player& self, int slot) {
+    (void)sys;
+    (void)self;
+    (void)slot;
+  }
+  virtual void onCastStopped(AbilitySystem& sys, Player& self, int slot) {
+    (void)sys;
+    (void)self;
+    (void)slot;
+  }
+  // Haste the kit adds to its casts only (Zephyr's Static), on top of the
+  // Haste effect.
+  virtual int castHaste(const Player& self) const {
+    (void)self;
+    return 0;
+  }
 
   // ---- auto-attack (slot 0, for kits with Arena::hasAutoAttack) ---------
   // How long after cast(ctx, 0) the attack's hit lands: its release point.
@@ -360,6 +380,18 @@ class AbilitySystem {
   void tauntEnemy(uint32_t playerId, Enemy& enemy, float durationMs);
   void pullEnemy(Enemy& enemy, float toX, float toY, float maxDistance,
                  float stopShort);
+
+  // ---- poise (docs/design/ZEPHYR_KIT.md) -----------------------------------
+  // Add poise to an enemy. A full bar breaks it: its cast or windup is
+  // interrupted, it is Stunned and Off Balance (takes more damage), then
+  // Silenced once the Stun ends; a boss or the Behemoth is only interrupted
+  // and Off Balance. Its poise starts again from 0 at once. `store`: half of
+  // it also goes into a Storm Cell on it (an eruption's own poise does not).
+  // Returns true if it broke.
+  bool addPoise(uint32_t attackerId, Enemy& enemy, float amount,
+                bool store = true);
+  // ArenaSim / tests: breaks so far, per hero.
+  const std::unordered_map<uint32_t, int>& breaks() const { return breakTally; }
 
   // ---- queries -----------------------------------------------------------
   // Callbacks may damage or kill; iteration is over a snapshot of ids.
@@ -570,7 +602,16 @@ class AbilitySystem {
   void settleDeath(Player& player);
   // actionDtMs is dtMs less any hitstop: channels keep that rhythm.
   void updateAbilityInput(Player& player, float dtMs, float actionDtMs);
-  void fire(Player& player, int slot, float charge);
+  // fromCast: the end of a cast (AbilityInfo::castMs), whose start already
+  // took the global cooldown.
+  void fire(Player& player, int slot, float charge, bool fromCast = false);
+  // Casts with a cast time. Start one (the press), run it (true while it is
+  // still going), or stop it (nothing is spent).
+  void startCast(Player& player, int slot, const Arena::AbilityInfo& ability);
+  void updateCast(Player& player, float actionDtMs, bool canAct);
+  void stopCast(Player& player);
+  void breakPoise(uint32_t attackerId, Enemy& enemy);
+  std::unordered_map<uint32_t, int> breakTally;
   // Slot 0 for kits with an auto-attack: start, hold or cancel the swing at
   // Player::attackTargetId.
   void updateAutoAttack(Player& player, Kit& kit, bool ready);

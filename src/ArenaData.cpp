@@ -302,28 +302,94 @@ static const KitInfo KITS[] = {
           "legs.",
           1200.0f, AbilityMode::Tap, 0.0f, "Rollin'"},
      }},
+    // Twelve-slot, the first caster (docs/design/ZEPHYR_KIT.md). Working
+    // copy for a human's pass, as Volgore's was.
     {CharacterId::Zephyr,
      "Zephyr",
      "the Galewalker",
      Archetype::Playmaker,
      240.0f,
      265.0f,
-     "Wind's Favor",
-     "Whenever an ability hits an enemy, gain +1 Haste.",
+     "Tailwind",
+     "Spending Static with Squall gives you and allies near you Tailwind: "
+     "Haste, a stack per 2 Static spent, up to 5. It fades a stack at a time "
+     "10 sec after your last Squall. Each Static you hold also speeds your "
+     "casts.",
      {
-         {"Wind Slash", "A piercing gust that pushes enemies away.", 500.0f,
-          AbilityMode::Tap, 0.0f},
+         {"Gust", "Auto-attack: a punch of compressed air. A little poise.",
+          700.0f, AbilityMode::Tap, 0.0f},
+         {"Rising Gale",
+          "Cast: a rising gust at your target that adds Static. Each Static "
+          "makes it hit harder, shake harder and cost more. At 4 Static it is "
+          "Thunderbolt: lightning on your target for double a full gale's "
+          "poise, without spending Static.",
+          0.0f, AbilityMode::Tap, 0.0f, "Rising Gale", true,
+          "assets/ui/abilities/zephyr_q_rising_gale.png", 1000.0f},
          {"Vortex",
-          "Hold: pull enemies toward a point, clustering and Stunning them.",
-          9000.0f, AbilityMode::Charge, 1200.0f},
+          "Hold: spin up a vortex that drags enemies to its centre. Release "
+          "to set them down together, a little shaken.",
+          9000.0f, AbilityMode::Charge, 1200.0f, nullptr, true,
+          "assets/ui/abilities/zephyr_w_vortex.png"},
+         {"Squall",
+          "Spend all your Static: a slow squall rolls at your target and "
+          "bursts over everything around it, 10 poise per Static (double on "
+          "your target). Gives the crew Tailwind.",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/zephyr_e_squall.png"},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
          {"Stolen Breath",
           "Interrupt: a blade of wind at the enemy under the cursor (casters "
-          "first). Stops any cast, even a shielded one, and Silences it for "
-          "3s.",
-          8000.0f, AbilityMode::Tap, 0.0f, "Stolen Breath"},
+          "first). Stops any cast and Silences it for 4 sec. Costs no mana.",
+          8000.0f, AbilityMode::Tap, 0.0f, "Stolen Breath", false,
+          "assets/ui/abilities/zephyr_sq_stolen_breath.png"},
+         {"Pressure Drop",
+          "The air collapses on one enemy: a large burst of poise. Break it "
+          "the moment it winds up.",
+          12000.0f, AbilityMode::Tap, 0.0f, "Pressure Drop", false,
+          "assets/ui/abilities/zephyr_sw_pressure_drop.png"},
+         {"Thunderclap",
+          "Lightning strikes you. Enemies around you are thrown back and "
+          "shaken, the closer the harder.",
+          15000.0f, AbilityMode::Tap, 0.0f, "Thunder clap", false,
+          "assets/ui/abilities/zephyr_se_thunderclap.png"},
+         {"Hurricane",
+          "Channel: become the eye of a hurricane. Your Static fills, and for "
+          "10 sec enemies drift toward you and your poise is doubled. A Storm "
+          "Cell seeded in it erupts as it collapses.",
+          90000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/zephyr_r_hurricane.png", 1000.0f},
+         {},  // 9: Flash (not keyed on this layout yet)
          {"Tempest Dash", "Dash a long distance through enemies.", 6000.0f,
-          AbilityMode::Tap, 0.0f},
-     }},
+          AbilityMode::Tap, 0.0f, "Tempest Dash", false,
+          "assets/ui/abilities/zephyr_d_tempest_dash.png"},
+         {"Storm Cell",
+          "Seed a storm cell in your target and fill your Static. It stores "
+          "half the poise the target takes, from anyone, for 6 sec (or until "
+          "your Hurricane collapses), then erupts: every enemy around it takes "
+          "all of it at once.",
+          45000.0f, AbilityMode::Tap, 0.0f, "Storm Cell", false,
+          "assets/ui/abilities/zephyr_f_storm_cell.png"},
+         {"Calm Before the Storm",
+          "The air goes still: your mana returns faster and faster for 6 sec. "
+          "When the calm ends, the storm breaks: 30% more damage and poise "
+          "for 8 sec.",
+          45000.0f, AbilityMode::Tap, 0.0f, "Calm", false,
+          "assets/ui/abilities/zephyr_sr_calm_before_the_storm.png"},
+         {"Slipstream",
+          "Ride the wind to an ally. They gain 2 Haste, and the enemies "
+          "around them are blown back.",
+          18000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/zephyr_sd_slipstream.png"},
+         {"Updraft",
+          "A column of rising air throws every enemy in it into the air for "
+          "1 sec. They land shaken.",
+          20000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/zephyr_sf_updraft.png"},
+     },
+     "assets/ui/abilities/zephyr_passive.png"},
     {CharacterId::Kade,
      "Kade",
      "the Prism",
@@ -887,7 +953,7 @@ float attackRange(uint32_t characterId, uint8_t resource) {
     case CharacterId::Jeff:
       return 420.0f;  // Thermal Disassembly, 470
     case CharacterId::Zephyr:
-      return 330.0f;  // Wind Slash flies about 370
+      return 330.0f;  // Gust flies about 370 (ZEPHYR_KIT.md)
     case CharacterId::Mina:
       return 400.0f;  // Pass the Ball flies about 450
     case CharacterId::Volgore:
@@ -928,6 +994,28 @@ float attackRange(uint32_t characterId, uint8_t resource) {
 bool attackMoveCasts(uint32_t characterId, uint8_t resource) {
   if (characterId == CharacterId::Kade) return true;
   return characterId == CharacterId::Presidente && resource >= 200;
+}
+
+const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode) {
+  if (slot == 1 &&
+      (kitMode & Tuning::ZEPHYR_STATIC_MASK) >= Tuning::ZEPHYR_STATIC_MAX) {
+    static const AbilityInfo THUNDERBOLT = {
+        "Thunderbolt",
+        "Cast: lightning on your target for double a full gale's poise. "
+        "Keeps your Static.",
+        0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+        "assets/ui/abilities/zephyr_q_thunderbolt.png", 1000.0f};
+    return &THUNDERBOLT;
+  }
+  if (slot == 12 && (kitMode & Tuning::ZEPHYR_FRONT_BIT)) {
+    static const AbilityInfo STORM_FRONT = {
+        "Storm Front",
+        "The storm has broken: 30% more damage and poise until it passes.",
+        45000.0f, AbilityMode::Tap, 0.0f, "Storm Front", false,
+        "assets/ui/abilities/zephyr_sr_storm_front.png"};
+    return &STORM_FRONT;
+  }
+  return nullptr;
 }
 
 const AbilityInfo* alternateAbility(uint32_t characterId, int slot,

@@ -347,6 +347,9 @@ std::vector<uint8_t> serialize(const EnemyStateUpdatePacket& packet) {
     writeUint8(buffer, enemy.windup);
     writeUint8(buffer, enemy.flags2);
     writeUint8(buffer, enemy.dummy);
+    writeUint8(buffer, enemy.poise);
+    writeUint8(buffer, enemy.flags3);
+    writeUint8(buffer, enemy.storm);
     writeUint32(buffer, enemy.targetId);
     assert(enemy.threatCount <= NetworkEnemyState::NET_THREAT_SLOTS);
     writeUint8(buffer, enemy.threatCount);
@@ -439,6 +442,12 @@ EnemyStateUpdatePacket deserializeEnemyStateUpdate(const uint8_t* data,
     enemy.flags2 = readUint8(data + offset);
     offset += 1;
     enemy.dummy = readUint8(data + offset);
+    offset += 1;
+    enemy.poise = readUint8(data + offset);
+    offset += 1;
+    enemy.flags3 = readUint8(data + offset);
+    offset += 1;
+    enemy.storm = readUint8(data + offset);
     offset += 1;
     enemy.targetId = readUint32(data + offset);
     offset += 4;

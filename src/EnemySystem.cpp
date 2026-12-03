@@ -449,6 +449,19 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (enemy.elite) enemy.netFlags |= EnemyFlags::Elite;
   if (enemy.targetShip) enemy.netFlags |= EnemyFlags::AttackingShip;
 
+  // Poise (docs/design/ZEPHYR_KIT.md): it settles once nobody has shaken
+  // it for a while, and Off Balance runs down.
+  enemy.offBalanceMs = std::max(0.0f, enemy.offBalanceMs - deltaTime);
+  enemy.poiseIdleMs += deltaTime;
+  if (enemy.poise > 0.0f &&
+      enemy.poiseIdleMs >= Arena::Tuning::POISE_DRAIN_DELAY_MS) {
+    enemy.poise =
+        std::max(0.0f, enemy.poise - Arena::Tuning::POISE_DRAIN_PER_S * dt);
+  }
+  // Winded: its windups and recovery run slower.
+  const float attackRate =
+      enemy.winded() ? Arena::Tuning::WINDED_ATTACK_RATE : 1.0f;
+
   // The Diver plays by its own rules: nothing hurts it, any control kills
   // it (issue #107).
   if (enemy.type == EnemyKind::VenoxaridDiver) {
@@ -564,12 +577,12 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     enemy.vy = 0.0f;
     enemy.knockMs = 0.0f;
     enemy.airMs = 0.0f;
-    enemy.windupMs -= deltaTime;
+    enemy.windupMs -= deltaTime * attackRate;
     if (enemy.windupMs <= 0.0f) {
       resolveAttack(enemy, players, effectManager);
       if (enemy.state != EnemyState::Dead) {
         enemy.state = EnemyState::Chase;
-        enemy.cooldownMs = def.cooldownMs;
+        enemy.cooldownMs = def.cooldownMs / attackRate;
       }
     }
     return;
@@ -649,13 +662,13 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (enemy.state == EnemyState::Attack) {
     enemy.vx = 0.0f;
     enemy.vy = 0.0f;
-    enemy.windupMs -= deltaTime;
+    enemy.windupMs -= deltaTime * attackRate;
     if (enemy.windupMs <= 0.0f) {
       resolveAttack(enemy, players, effectManager);
       // resolveAttack can kill this enemy (reflected damage, traps).
       if (enemy.state != EnemyState::Dead) {
         enemy.state = EnemyState::Chase;
-        enemy.cooldownMs = def.cooldownMs;
+        enemy.cooldownMs = def.cooldownMs / attackRate;
       }
     }
     return;

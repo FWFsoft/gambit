@@ -384,12 +384,24 @@ anim Wade haymaker 904 15 24 0
 anim Wade roll 1024 10 20 0
 anim Wade hit 1104 6 20 0
 anim Wade death 1152 12 14 0
-actor Zephyr assets/sprites/actors/Zephyr.png 204 180 102 140 21 1 smooth
-anim Zephyr idle 0 8 8 1
-anim Zephyr run 64 8 13 1
-anim Zephyr attack 128 6 18 0
-anim Zephyr secondary 176 12 12 0
-anim Zephyr special 272 8 12 0
-anim Zephyr mobility 336 6 14 0
-anim Zephyr hit 384 4 16 0
-anim Zephyr death 416 9 12 0
+actor Zephyr assets/sprites/actors/Zephyr.png 204 180 102 140 34 1 smooth
+anim Zephyr idle 0 12 6 1
+anim Zephyr run 96 8 11 1
+anim Zephyr hit 160 5 14 0
+anim Zephyr death 200 10 10 0
+anim Zephyr gust 280 6 16 0
+anim Zephyr gale 328 7 16 0
+anim Zephyr thunderbolt 384 8 16 0
+anim Zephyr cast 448 10 12 1
+anim Zephyr vortex_hold 528 10 12 1
+anim Zephyr vortex 608 9 14 0
+anim Zephyr squall 680 7 14 0
+anim Zephyr hurricane_cast 736 10 12 1
+anim Zephyr hurricane 816 8 12 0
+anim Zephyr dash 880 6 14 0
+anim Zephyr storm_cell 928 7 14 0
+anim Zephyr breath 984 5 18 0
+anim Zephyr pressure 1024 7 14 0
+anim Zephyr thunderclap 1080 9 14 0
+anim Zephyr calm 1152 8 8 0
+anim Zephyr updraft 1216 7 14 0

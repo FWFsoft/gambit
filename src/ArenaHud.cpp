@@ -903,6 +903,9 @@ void ArenaView::drawAbilityBar() {
         isCore ? nullptr
                : Arena::alternateAbility(state.characterId, slot,
                                          state.resource);
+    if (!isCore && !alternate &&
+        state.characterId == Arena::CharacterId::Zephyr)
+      alternate = Arena::zephyrAlternate(slot, state.kitMode);
     const Arena::AbilityInfo* inSlot = Arena::slotAbility(*kit, slot);
     if (!isCore && !alternate && !inSlot) continue;
     const Arena::AbilityInfo& ability =
@@ -3593,6 +3596,47 @@ void ArenaView::drawCompactHud() {
       text(dl, ImVec2(f0.x + frameW * 0.5f, f0.y - 2.0f),
            IM_COL32(255, 240, 225, 255), 9.0f, furyText);
       under += 3.0f + furyH;
+    }
+    // Zephyr (ZEPHYR_KIT.md): mana (his breath) under his health, his Static
+    // as four pips on it, and the crew's Tailwind beside it.
+    if (state.characterId == Arena::CharacterId::Zephyr) {
+      using namespace Arena::Tuning;
+      const float manaH = 9.0f;
+      ImVec2 m0(a.x, a.y + frameH + 3.0f);
+      const bool frontUp = (state.kitMode & ZEPHYR_FRONT_BIT) != 0;
+      bar(dl, m0, frameW, manaH,
+          static_cast<float>(state.resource) / ZEPHYR_MANA_MAX,
+          frontUp ? IM_COL32(150, 210, 255, 255) : IM_COL32(70, 140, 255, 255),
+          IM_COL32(10, 14, 26, 235));
+      char manaText[8];
+      std::snprintf(manaText, sizeof(manaText), "%d", state.resource);
+      text(dl, ImVec2(m0.x + frameW * 0.5f, m0.y - 2.0f),
+           IM_COL32(230, 240, 255, 255), 9.0f, manaText);
+      under += 3.0f + manaH;
+      // Static: four pips; at four they glow (Thunderbolt is ready).
+      const int st = state.kitMode & ZEPHYR_STATIC_MASK;
+      const float pip = 12.0f, gap = 4.0f;
+      ImVec2 p0(a.x, a.y + under + 3.0f);
+      for (int i = 0; i < ZEPHYR_STATIC_MAX; i++) {
+        ImVec2 q(p0.x + i * (pip + gap), p0.y);
+        const bool lit = i < st;
+        dl->AddRectFilled(q, ImVec2(q.x + pip, q.y + 6.0f),
+                          lit ? (st >= ZEPHYR_STATIC_MAX
+                                     ? IM_COL32(200, 240, 255, 255)
+                                     : IM_COL32(110, 200, 255, 255))
+                              : IM_COL32(25, 32, 48, 220),
+                          1.5f);
+      }
+      const int tailwind =
+          (state.kitMode & ZEPHYR_TAILWIND_MASK) >> ZEPHYR_TAILWIND_SHIFT;
+      if (tailwind > 0) {
+        char tw[24];
+        std::snprintf(tw, sizeof(tw), "Tailwind %d", tailwind);
+        text(dl, ImVec2(p0.x + ZEPHYR_STATIC_MAX * (pip + gap) + 2.0f,
+                        p0.y - 3.0f),
+             IM_COL32(170, 235, 255, 255), 9.0f, tw, false);
+      }
+      under += 3.0f + 6.0f;
     }
     text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(20, 14, 10, 255), 11.0f,
          kit->name, false);

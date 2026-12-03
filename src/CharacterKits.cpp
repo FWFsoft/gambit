@@ -2165,44 +2165,164 @@ class JeffKit : public Kit {
 };
 
 // ===========================================================================
-// Zephyr, the Galewalker (Playmaker)
-// Mythic+ spike (docs/design/MPLUS_SPIKE.md): Q is Stolen Breath, the
-// Playmaker's Interrupt, in place of Gale's Embrace (whose fling scattered
-// the pack the crew wants clumped).
+// Zephyr, the Galewalker (Playmaker): the first caster, and the twelve-slot
+// kit in docs/design/ZEPHYR_KIT.md. A storm that builds: casts that charge
+// Static, an instant that spends it for the crew's Tailwind, and burst
+// windows (Storm Cell every 45 s, Hurricane every 90 s) that break whole
+// packs. Between them he holds the priority target broken.
+//   kitTimer[0]   mana (0 - ZEPHYR_MANA_MAX)
+//   kitTimer[1]   in combat: time left (mana comes back slower)
+//   kitTimer[2]   since the last Squall that gave Tailwind
+//   kitTimer[3]   Tailwind's fade clock (a stack every TAILWIND_STEP_MS)
+//   kitTimer[4]   Hurricane time left
+//   kitTimer[5]   Calm Before the Storm time left
+//   kitTimer[6]   Storm Front time left
+//   kitTimer[7]   Storm Cell time left (0 while it waits on the Hurricane)
+//   kitTimer[8]   Tailwind's refresh clock; kitTimer[9] the Hurricane's ring
+//   kitCounter[0] Static (0 - ZEPHYR_STATIC_MAX)
+//   kitCounter[1] Tailwind (0 - ZEPHYR_TAILWIND_MAX)
+//   kitCounter[2] epoch: bumped every round (travelling squalls go quiet)
+//   kitCounter[3] the enemy a Rising Gale is locked on while it casts
+//   kitCounter[4] 1 once his breath is set up
+//   kitTarget     the enemy carrying his Storm Cell (0 = none)
+//   resource      mana, whole points
+//   kitMode       Static, Tailwind, Hurricane and Storm Front (ArenaData.h)
+//   kitX / kitY   Hurricane and Storm Front time left (ms); propX the Calm's
 // ===========================================================================
 class ZephyrKit : public Kit {
  public:
+  // Slots (twelve-slot layout).
+  static constexpr int Q = 1, W = 2, E = 3, ULT = 8, D = 10, F = 11;
+  static constexpr int SQ = 5, SW = 6, SE = 7, SR = 12, SD = 13, SF = 14;
+  static constexpr int STATIC_MAX = Arena::Tuning::ZEPHYR_STATIC_MAX;
+  static constexpr int TAILWIND_MAX = Arena::Tuning::ZEPHYR_TAILWIND_MAX;
   static constexpr float GUST_SPEED = 640.0f;
+  static constexpr float SPELL_RANGE = 400.0f;
+  static constexpr float SNAP = 150.0f;           // cursor slack for a target
+  static constexpr float SQUALL_SPEED = 450.0f;
+  static constexpr float TAILWIND_RADIUS = 500.0f;
+  static constexpr float TAILWIND_HOLD_MS = 10000.0f;
+  static constexpr float TAILWIND_STEP_MS = 2000.0f;
+  static constexpr float HURRICANE_MS = 10000.0f;
+  static constexpr float HURRICANE_RADIUS = 450.0f;
+  static constexpr float HURRICANE_PULL = 40.0f;  // px per second
+  static constexpr float CELL_MS = 6000.0f;
+  static constexpr float CELL_RADIUS = 300.0f;
+  static constexpr float CELL_STORE = 0.5f;       // of the poise it takes
+  static constexpr float CALM_MS = 6000.0f;
+  static constexpr float FRONT_MS = 8000.0f;
+  static constexpr float FRONT_MULT = 1.3f;
+  static constexpr float THUNDERCLAP_RADIUS = 260.0f;
+  static constexpr float UPDRAFT_RADIUS = 120.0f;
+  static constexpr float BREATH_RANGE = 560.0f;
+  static constexpr float BREATH_SNAP = 170.0f;
 
   // The gust flies to where the target will be.
   float attackTravelMs(float distance) const override {
     return distance / GUST_SPEED * 1000.0f;
   }
 
-  // Wind's Favor: +1 Haste the first time an ability connects.
-  static void windsFavor(AbilitySystem& sys, uint32_t zephyrId,
-                         const std::shared_ptr<bool>& granted) {
-    if (*granted) return;
-    *granted = true;
-    if (Player* zephyr = sys.findPlayer(zephyrId)) {
-      sys.applyToPlayer(*zephyr, EffectType::Haste, 1, zephyrId);
+  static int staticOf(const Player& p) { return p.kitCounter[0]; }
+  static bool raging(const Player& p) { return p.kitTimer[4] > 0.0f; }
+  static bool front(const Player& p) { return p.kitTimer[6] > 0.0f; }
+  // The Hurricane doubles his poise; the Storm Front adds to it.
+  static float poiseMult(const Player& p) {
+    return (raging(p) ? 2.0f : 1.0f) * (front(p) ? FRONT_MULT : 1.0f);
+  }
+  static float cost(const Player& self, int slot) {
+    switch (slot) {
+      // Mana is a light budget, not his game (a human's call, 2026-12-02):
+      // a gale ramp roughly pays for itself; holding Thunderbolt does not.
+      case Q:
+        return staticOf(self) >= STATIC_MAX
+                   ? 6.0f
+                   : 2.0f + static_cast<float>(staticOf(self));
+      case W: return 10.0f;
+      case ULT: return 20.0f;
+      case D: return 5.0f;
+      case F: return 10.0f;
+      case SW: return 10.0f;
+      case SE: return 10.0f;
+      case SD: return 5.0f;
+      case SF: return 10.0f;
+      default: return 0.0f;  // Squall, Stolen Breath, the Calm, the auto
     }
   }
+  static bool affords(const Player& self, int slot) {
+    return self.kitTimer[0] + 0.001f >= cost(self, slot);
+  }
+  static void spend(Player& self, int slot) {
+    self.kitTimer[0] = std::max(0.0f, self.kitTimer[0] - cost(self, slot));
+  }
 
-  static constexpr float BREATH_RANGE = 560.0f;
-  static constexpr float BREATH_SNAP = 170.0f;
+  static bool foe(const Enemy& e) {
+    return e.state != EnemyState::Dead && !Arena::isCivilian(e.type) &&
+           !Arena::isPrisoner(e.type);
+  }
+  static bool immovable(const Enemy& e) {
+    return e.type == Arena::EnemyKind::VenoxaridBehemoth ||
+           e.type == Arena::EnemyKind::Boss || e.hardCast;
+  }
+  // His own poise (his damage carries none of its own).
+  static bool shake(AbilitySystem& sys, const Player& self, Enemy& enemy,
+                    float amount) {
+    return sys.addPoise(self.id, enemy, amount * poiseMult(self));
+  }
+  static void hurt(AbilitySystem& sys, uint32_t selfId, Enemy& enemy,
+                   float damage, uint32_t flags = DamageFlag::None) {
+    sys.damageEnemy(selfId, enemy, damage, flags | DamageFlag::NoPoise);
+  }
+  static Player* me(AbilitySystem& sys, uint32_t id, int epoch) {
+    Player* p = sys.findPlayer(id);
+    if (!p || p->isDead() || p->kitCounter[2] != epoch) return nullptr;
+    return p;
+  }
 
-  // Stolen Breath's target: a casting enemy near the cursor first, then
-  // any enemy near it; within reach of Zephyr.
+  // A spell's target: the enemy under the cursor, else the one he is
+  // attacking; within `range` of him.
+  static Enemy* spellTarget(AbilitySystem& sys, const Player& self,
+                            float aimX, float aimY, float range) {
+    Enemy* best = nullptr;
+    float bestD = 1e9f;
+    for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
+      if (!foe(enemy)) continue;
+      if (dist(self.x, self.y, enemy.x, enemy.y) > range + enemy.radius) {
+        continue;
+      }
+      float d = dist(aimX, aimY, enemy.x, enemy.y);
+      if (d > SNAP + enemy.radius) continue;
+      if (d < bestD) {
+        bestD = d;
+        best = &enemy;
+      }
+    }
+    if (best) return best;
+    Enemy* t = sys.findEnemy(self.attackTargetId);
+    if (t && foe(*t) &&
+        dist(self.x, self.y, t->x, t->y) <= range + t->radius) {
+      return t;
+    }
+    return nullptr;
+  }
+  // Rising Gale's target: the one it locked on when the cast began.
+  static Enemy* galeTarget(AbilitySystem& sys, const Player& self) {
+    if (self.kitCounter[3] != 0) {
+      Enemy* t = sys.findEnemy(static_cast<uint32_t>(self.kitCounter[3]));
+      if (t && foe(*t) &&
+          dist(self.x, self.y, t->x, t->y) <= SPELL_RANGE + 80.0f + t->radius) {
+        return t;
+      }
+      return nullptr;
+    }
+    return spellTarget(sys, self, self.aimX, self.aimY, SPELL_RANGE);
+  }
+  // Stolen Breath's target: a casting enemy near the cursor first.
   static Enemy* breathTarget(AbilitySystem& sys, const Player& self,
                              float aimX, float aimY) {
     Enemy* best = nullptr;
     float bestScore = 1e9f;
     for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
-      if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type) ||
-          Arena::isPrisoner(enemy.type)) {
-        continue;
-      }
+      if (!foe(enemy)) continue;
       if (dist(self.x, self.y, enemy.x, enemy.y) > BREATH_RANGE) continue;
       float d = dist(aimX, aimY, enemy.x, enemy.y);
       if (d > BREATH_SNAP + enemy.radius) continue;
@@ -2214,92 +2334,524 @@ class ZephyrKit : public Kit {
     }
     return best;
   }
+  // Slipstream's ally: the one nearest the cursor, within reach of him.
+  static Player* slipTarget(AbilitySystem& sys, const Player& self,
+                            float aimX, float aimY) {
+    Player* best = nullptr;
+    float bestD = 1e9f;
+    for (auto& [id, ally] : sys.allPlayers()) {
+      if (ally.id == self.id || ally.isDead() || ally.characterId == 0) {
+        continue;
+      }
+      if (dist(self.x, self.y, ally.x, ally.y) > SPELL_RANGE) continue;
+      float d = dist(aimX, aimY, ally.x, ally.y);
+      if (d < bestD) {
+        bestD = d;
+        best = &ally;
+      }
+    }
+    return best;
+  }
+
+  // ---- Tailwind: the crew's Haste -----------------------------------------
+  // Allies near him hold at least his Tailwind in Haste (other Haste stays).
+  static void holdHaste(AbilitySystem& sys, Player& ally, int level,
+                        uint32_t by) {
+    if (level <= 0) return;
+    ActiveEffects& fx = sys.effects().mutableEffects(ally.id, false);
+    EffectInstance* haste = fx.findEffect(EffectType::Haste);
+    if (!haste) {
+      sys.applyToPlayer(ally, EffectType::Haste, level, by, 700.0f);
+      return;
+    }
+    if (haste->stacks < level) haste->stacks = static_cast<uint8_t>(level);
+    haste->remainingDuration = std::max(haste->remainingDuration, 700.0f);
+  }
+  static void refreshTailwind(AbilitySystem& sys, Player& self) {
+    const int level = self.kitCounter[1];
+    sys.playersInCircle(self.x, self.y, TAILWIND_RADIUS, [&](Player& ally) {
+      holdHaste(sys, ally, level, self.id);
+    });
+  }
+  // A stack fades: allies above it come down one.
+  static void fadeTailwind(AbilitySystem& sys, Player& self) {
+    const int level = --self.kitCounter[1];
+    sys.playersInCircle(self.x, self.y, TAILWIND_RADIUS, [&](Player& ally) {
+      ActiveEffects& fx = sys.effects().mutableEffects(ally.id, false);
+      EffectInstance* haste = fx.findEffect(EffectType::Haste);
+      if (haste && haste->stacks > level) {
+        if (haste->stacks <= 1) {
+          sys.effects().removeEffect(ally.id, false, EffectType::Haste);
+        } else {
+          haste->stacks = static_cast<uint8_t>(haste->stacks - 1);
+        }
+      }
+    });
+  }
+
+  // ---- Storm Cell -----------------------------------------------------------
+  // The cell bursts outward from (x, y): every enemy it reaches but the one
+  // that carried it takes the poise stored, all at once, and a shove.
+  static void eruptAt(AbilitySystem& sys, const Player& self, float x, float y,
+                      uint32_t carrierId, float stored) {
+    sys.fxBurst(x, y, CELL_RADIUS * 0.55f, VfxTheme::Wind);
+    sys.fxRing(x, y, CELL_RADIUS, VfxTheme::Wind);
+    sys.fxRing(x, y, CELL_RADIUS * 0.6f, VfxTheme::Ice);
+    const uint32_t selfId = self.id;
+    sys.enemiesInCircle(x, y, CELL_RADIUS, [&](Enemy& enemy) {
+      if (enemy.id == carrierId) return;
+      if (!immovable(enemy)) sys.knockbackEnemy(enemy, x, y, 80.0f);
+      hurt(sys, selfId, enemy, 0.4f * stored);
+      if (Enemy* still = sys.findEnemy(enemy.id)) {
+        sys.addPoise(selfId, *still, stored, false);
+      }
+    });
+  }
+  static void erupt(AbilitySystem& sys, Player& self) {
+    Enemy* carrier = sys.findEnemy(self.kitTarget);
+    self.kitTarget = 0;
+    self.kitTimer[7] = 0.0f;
+    if (!carrier) return;
+    const float stored = carrier->stormStored;
+    carrier->stormCellBy = 0;
+    carrier->stormStored = 0.0f;
+    carrier->stormWaitsOnHurricane = false;
+    eruptAt(sys, self, carrier->x, carrier->y, carrier->id, stored);
+  }
+
+  // ---- the kit ------------------------------------------------------------
+  int castHaste(const Player& self) const override { return staticOf(self); }
+
+  void onCastStart(AbilitySystem& sys, Player& self, int slot) override {
+    if (slot != Q) return;
+    self.kitCounter[3] = 0;
+    if (Enemy* t = spellTarget(sys, self, self.aimX, self.aimY, SPELL_RANGE)) {
+      self.kitCounter[3] = static_cast<int>(t->id);
+    }
+  }
+  void onCastStopped(AbilitySystem&, Player& self, int slot) override {
+    if (slot == Q) self.kitCounter[3] = 0;
+  }
 
   bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
-    if (slot != 2) return true;
-    return breathTarget(sys, self, self.aimX, self.aimY) != nullptr;
+    if (!affords(self, slot)) return false;
+    switch (slot) {
+      case Q:
+        return galeTarget(sys, self) != nullptr;
+      case E:
+        return staticOf(self) >= 1 &&
+               spellTarget(sys, self, self.aimX, self.aimY, SPELL_RANGE) !=
+                   nullptr;
+      case F:
+      case SW:
+        return spellTarget(sys, self, self.aimX, self.aimY, SPELL_RANGE) !=
+               nullptr;
+      case SQ:
+        return breathTarget(sys, self, self.aimX, self.aimY) != nullptr;
+      case SD:
+        return slipTarget(sys, self, self.aimX, self.aimY) != nullptr;
+      default:
+        return true;
+    }
   }
 
   void cast(AbilityContext& ctx, int slot) override {
     AbilitySystem& sys = ctx.sys;
     Player& self = ctx.self;
-    uint32_t selfId = self.id;
+    const uint32_t selfId = self.id;
+    const int epoch = self.kitCounter[2];
     AbilitySystem* s = &sys;
-    auto granted = std::make_shared<bool>(false);
 
-    if (slot == 0) {
-      // Wind Slash
-      AbilitySystem::Projectile gust;
-      gust.ownerId = selfId;
-      gust.x = self.x + ctx.dirX * 18.0f;
-      gust.y = self.y + ctx.dirY * 18.0f;
-      gust.vx = ctx.dirX * GUST_SPEED;
-      gust.vy = ctx.dirY * GUST_SPEED;
-      gust.radius = 24.0f;
-      gust.lifeMs = 580.0f;
-      gust.pierce = true;
-      gust.theme = VfxTheme::Wind;
-      gust.sprite = 1;
-      gust.onHitEnemy = [s, selfId, granted](AbilitySystem::Projectile& p,
+    switch (slot) {
+      case 0: {
+        // Gust: a punch of compressed air at his target. No shove: the
+        // pack stays where the Defender has it.
+        AbilitySystem::Projectile gust;
+        gust.ownerId = selfId;
+        gust.x = self.x + ctx.dirX * 18.0f;
+        gust.y = self.y + ctx.dirY * 18.0f;
+        gust.vx = ctx.dirX * GUST_SPEED;
+        gust.vy = ctx.dirY * GUST_SPEED;
+        gust.radius = 22.0f;
+        gust.lifeMs = 520.0f;
+        gust.theme = VfxTheme::Wind;
+        gust.sprite = 1;
+        gust.onHitEnemy = [s, selfId, epoch](AbilitySystem::Projectile&,
                                              Enemy& enemy) {
-        s->knockbackEnemy(enemy, p.x - p.vx * 0.1f, p.y - p.vy * 0.1f, 55.0f);
-        s->damageEnemy(selfId, enemy, 14.0f, DamageFlag::Basic);
-        windsFavor(*s, selfId, granted);
-      };
-      sys.spawnProjectile(gust);
-    } else if (slot == 1) {
-      // Vortex
-      float x, y;
-      aimPoint(ctx, 460.0f, x, y);
-      float radius = 140.0f + 100.0f * ctx.charge;
-      float stunMs = 800.0f + 800.0f * ctx.charge;
-      AbilitySystem::Zone swirl;
-      swirl.ownerId = selfId;
-      swirl.x = x;
-      swirl.y = y;
-      swirl.radius = radius;
-      swirl.lifeMs = 700.0f;
-      swirl.tickMs = 10000.0f;  // visual only
-      swirl.theme = VfxTheme::Wind;
-      swirl.variant = 2;
-      sys.spawnZone(swirl);
-      sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
-        sys.pullEnemy(enemy, x, y, radius, 14.0f);
-        sys.damageEnemy(selfId, enemy, 12.0f);
-        windsFavor(sys, selfId, granted);
-      });
-      sys.schedule(300.0f, [s, selfId, x, y, radius, stunMs]() {
-        s->fxBurst(x, y, radius * 0.55f, VfxTheme::Wind);
-        s->enemiesInCircle(x, y, radius * 0.6f, [&](Enemy& enemy) {
-          s->applyToEnemy(enemy, EffectType::Stunned, 1, selfId, stunMs);
+          hurt(*s, selfId, enemy, 12.0f, DamageFlag::Basic);
+          Player* z = me(*s, selfId, epoch);
+          Enemy* still = s->findEnemy(enemy.id);
+          if (z && still) shake(*s, *z, *still, 3.0f);
+        };
+        sys.spawnProjectile(gust);
+        break;
+      }
+      case Q: {
+        // Rising Gale, or at full Static, Thunderbolt.
+        Enemy* t = galeTarget(sys, self);
+        self.kitCounter[3] = 0;
+        if (!t) return;
+        spend(self, Q);
+        const int st = staticOf(self);
+        if (st >= STATIC_MAX) {
+          // Thunderbolt: lightning from the sky, double a full gale's poise.
+          self.castVariant = 1;
+          sys.fxBeam(t->x, t->y - 340.0f, t->x, t->y, 10.0f, 260.0f,
+                     VfxTheme::Ice);
+          sys.fxBurst(t->x, t->y, 46.0f, VfxTheme::Ice);
+          const uint32_t tid = t->id;
+          hurt(sys, selfId, *t, 30.0f);
+          if (Enemy* still = sys.findEnemy(tid)) shake(sys, self, *still, 50.0f);
+        } else {
+          sys.fxDashTrail(self.x, self.y, t->x, t->y, VfxTheme::Wind);
+          sys.fxBurst(t->x, t->y, 26.0f + 6.0f * static_cast<float>(st),
+                      VfxTheme::Wind);
+          const uint32_t tid = t->id;
+          hurt(sys, selfId, *t, 12.0f + 4.0f * static_cast<float>(st));
+          if (Enemy* still = sys.findEnemy(tid)) {
+            shake(sys, self, *still, 10.0f + 5.0f * static_cast<float>(st));
+          }
+          self.kitCounter[0] = st + 1;
+        }
+        break;
+      }
+      case W: {
+        // Vortex: drag the pack together. A little poise, no Stun: it does
+        // not spend a break nobody asked for.
+        spend(self, W);
+        float x, y;
+        aimPoint(ctx, 460.0f, x, y);
+        const float radius = 140.0f + 100.0f * ctx.charge;
+        AbilitySystem::Zone swirl;
+        swirl.ownerId = selfId;
+        swirl.x = x;
+        swirl.y = y;
+        swirl.radius = radius;
+        swirl.lifeMs = 700.0f;
+        swirl.tickMs = 10000.0f;  // visual only
+        swirl.theme = VfxTheme::Wind;
+        swirl.variant = 2;
+        sys.spawnZone(swirl);
+        sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
+          if (!immovable(enemy)) sys.pullEnemy(enemy, x, y, radius, 14.0f);
+          const uint32_t id = enemy.id;
+          hurt(sys, selfId, enemy, 10.0f);
+          if (Enemy* still = sys.findEnemy(id)) shake(sys, self, *still, 10.0f);
         });
-      });
-    } else if (slot == 2) {
-      // Stolen Breath: the Interrupt. A blade of wind takes the target's
-      // breath: any cast stops, hard casts too, and it is Silenced.
-      Enemy* target = breathTarget(sys, self, ctx.aimX, ctx.aimY);
-      if (!target) return;
-      sys.fxDashTrail(self.x, self.y, target->x, target->y, VfxTheme::Wind);
-      sys.fxBurst(target->x, target->y, 40.0f, VfxTheme::Wind);
-      sys.enemySystem().interrupt(*target, selfId);
-      sys.applyToEnemy(*target, EffectType::Silenced, 1, selfId,
-                       Arena::Tuning::INTERRUPT_SILENCE_MS);
-      windsFavor(sys, selfId, granted);
-    } else if (slot == 3) {
-      // Tempest Dash
-      const float distance = 300.0f;
-      float endX = self.x + ctx.dirX * distance;
-      float endY = self.y + ctx.dirY * distance;
-      sys.clampToWorld(endX, endY);
-      sys.fxDashTrail(self.x, self.y, endX, endY, VfxTheme::Wind);
-      sys.enemiesInLine(self.x, self.y, endX, endY, 30.0f, [&](Enemy& enemy) {
-        sys.damageEnemy(selfId, enemy, 10.0f);
-        windsFavor(sys, selfId, granted);
-      });
-      sys.dashPlayer(self, ctx.dirX, ctx.dirY, distance, 180.0f, true);
+        break;
+      }
+      case E: {
+        // Squall: spend the Static. A slow, heavy squall rolls at the
+        // target and bursts over everything around it; the crew gets
+        // Tailwind, a stack per two Static.
+        Enemy* t = spellTarget(sys, self, ctx.aimX, ctx.aimY, SPELL_RANGE);
+        if (!t) return;
+        const int st = staticOf(self);
+        self.kitCounter[0] = 0;
+        const int gain = st / 2;
+        if (gain > 0) {
+          self.kitCounter[1] = std::min(TAILWIND_MAX, self.kitCounter[1] + gain);
+          self.kitTimer[2] = 0.0f;
+          self.kitTimer[3] = 0.0f;
+          refreshTailwind(sys, self);
+          sys.fxRing(self.x, self.y, 90.0f, VfxTheme::Wind);
+        }
+        // Aim where the target will be when it arrives.
+        float d = std::max(1.0f, dist(self.x, self.y, t->x, t->y));
+        float lead = d / SQUALL_SPEED;
+        float ax = t->x + t->vx * lead, ay = t->y + t->vy * lead;
+        float dx = ax - self.x, dy = ay - self.y;
+        float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+        AbilitySystem::Projectile squall;
+        squall.ownerId = selfId;
+        squall.x = self.x + dx / dd * 20.0f;
+        squall.y = self.y + dy / dd * 20.0f;
+        squall.vx = dx / dd * SQUALL_SPEED;
+        squall.vy = dy / dd * SQUALL_SPEED;
+        squall.radius = 30.0f;
+        squall.lifeMs = dd / SQUALL_SPEED * 1000.0f + 40.0f;
+        squall.theme = VfxTheme::Wind;
+        squall.sprite = 0;
+        const uint32_t targetId = t->id;
+        squall.onEnd = [s, selfId, epoch, st,
+                        targetId](AbilitySystem::Projectile& p) {
+          Player* z = me(*s, selfId, epoch);
+          if (!z) return;
+          const float radius = 100.0f + 20.0f * static_cast<float>(st);
+          s->fxBurst(p.x, p.y, radius * 0.7f, VfxTheme::Wind);
+          s->fxRing(p.x, p.y, radius, VfxTheme::Wind);
+          s->enemiesInCircle(p.x, p.y, radius, [&](Enemy& enemy) {
+            const uint32_t id = enemy.id;
+            hurt(*s, selfId, enemy, 8.0f * static_cast<float>(st));
+            if (Enemy* still = s->findEnemy(id)) {
+              shake(*s, *z, *still,
+                    10.0f * static_cast<float>(st) * (id == targetId ? 2.0f : 1.0f));
+            }
+          });
+        };
+        sys.spawnProjectile(squall);
+        break;
+      }
+      case ULT: {
+        // Hurricane: the channel is done. Full Static, and for 10 s the
+        // pack drifts in toward him and his poise is doubled.
+        spend(self, ULT);
+        self.kitCounter[0] = STATIC_MAX;
+        self.kitTimer[4] = HURRICANE_MS;
+        self.kitTimer[9] = 0.0f;
+        sys.fxBurst(self.x, self.y, 120.0f, VfxTheme::Wind);
+        sys.fxRing(self.x, self.y, HURRICANE_RADIUS, VfxTheme::Wind);
+        break;
+      }
+      case D: {
+        // Tempest Dash: a long dash through enemies.
+        spend(self, D);
+        const float distance = 300.0f;
+        float endX = self.x + ctx.dirX * distance;
+        float endY = self.y + ctx.dirY * distance;
+        sys.clampToWorld(endX, endY);
+        sys.fxDashTrail(self.x, self.y, endX, endY, VfxTheme::Wind);
+        sys.enemiesInLine(self.x, self.y, endX, endY, 30.0f, [&](Enemy& enemy) {
+          hurt(sys, selfId, enemy, 10.0f);
+        });
+        sys.dashPlayer(self, ctx.dirX, ctx.dirY, distance, 180.0f, true);
+        break;
+      }
+      case F: {
+        // Storm Cell: seed it, refill the Static. Half the poise the target
+        // takes is stored; when it erupts, everyone around takes all of it.
+        Enemy* t = spellTarget(sys, self, ctx.aimX, ctx.aimY, SPELL_RANGE);
+        if (!t) return;
+        spend(self, F);
+        if (self.kitTarget != 0) erupt(sys, self);
+        t->stormCellBy = selfId;
+        t->stormStored = 0.0f;
+        t->stormWaitsOnHurricane = raging(self);
+        self.kitTarget = t->id;
+        self.kitTimer[7] = raging(self) ? 0.0f : CELL_MS;
+        self.kitCounter[0] = STATIC_MAX;
+        sys.fxRing(t->x, t->y, 70.0f, VfxTheme::Ice);
+        sys.fxBurst(t->x, t->y, 34.0f, VfxTheme::Wind);
+        break;
+      }
+      case SQ: {
+        // Stolen Breath: the Interrupt, with a lockout.
+        Enemy* target = breathTarget(sys, self, ctx.aimX, ctx.aimY);
+        if (!target) return;
+        sys.fxDashTrail(self.x, self.y, target->x, target->y, VfxTheme::Wind);
+        sys.fxBurst(target->x, target->y, 40.0f, VfxTheme::Wind);
+        sys.enemySystem().interrupt(*target, selfId);
+        sys.applyToEnemy(*target, EffectType::Silenced, 1, selfId, 4000.0f);
+        break;
+      }
+      case SW: {
+        // Pressure Drop: the air collapses on one enemy.
+        Enemy* t = spellTarget(sys, self, ctx.aimX, ctx.aimY, SPELL_RANGE);
+        if (!t) return;
+        spend(self, SW);
+        sys.fxRing(t->x, t->y, 90.0f, VfxTheme::Wind);
+        sys.fxBurst(t->x, t->y, 44.0f, VfxTheme::Wind);
+        shake(sys, self, *t, 35.0f);
+        break;
+      }
+      case SE: {
+        // Thunderclap: lightning strikes him and throws back everything
+        // near, the closer the harder.
+        spend(self, SE);
+        sys.fxBeam(self.x, self.y - 360.0f, self.x, self.y, 14.0f, 280.0f,
+                   VfxTheme::Ice);
+        sys.fxBurst(self.x, self.y, 90.0f, VfxTheme::Ice);
+        sys.fxRing(self.x, self.y, THUNDERCLAP_RADIUS, VfxTheme::Ice);
+        const float x = self.x, y = self.y;
+        sys.enemiesInCircle(x, y, THUNDERCLAP_RADIUS, [&](Enemy& enemy) {
+          const float k =
+              1.0f - std::clamp(dist(x, y, enemy.x, enemy.y) /
+                                    THUNDERCLAP_RADIUS, 0.0f, 1.0f);
+          const uint32_t id = enemy.id;
+          hurt(sys, selfId, enemy, 5.0f + 15.0f * k);
+          Enemy* still = sys.findEnemy(id);
+          if (!still) return;
+          shake(sys, self, *still, 10.0f + 70.0f * k);
+          if (!immovable(*still)) sys.knockbackEnemy(*still, x, y, 120.0f);
+        });
+        break;
+      }
+      case SR: {
+        // Calm Before the Storm: breath returns faster and faster, then the
+        // storm breaks (Storm Front).
+        self.kitTimer[5] = CALM_MS;
+        sys.fxRing(self.x, self.y, 70.0f, VfxTheme::Wind);
+        break;
+      }
+      case SD: {
+        // Slipstream: ride the wind to an ally; they get Tailwind and the
+        // enemies around them are blown back.
+        Player* ally = slipTarget(sys, self, ctx.aimX, ctx.aimY);
+        if (!ally) return;
+        spend(self, SD);
+        float dx = ally->x - self.x, dy = ally->y - self.y;
+        float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+        float go = std::max(0.0f, dd - 2.0f * Arena::Tuning::PLAYER_RADIUS);
+        sys.fxDashTrail(self.x, self.y, ally->x, ally->y, VfxTheme::Wind);
+        sys.dashPlayer(self, dx / dd, dy / dd, go, 200.0f, true);
+        sys.applyToPlayer(*ally, EffectType::Haste, 2, selfId, 4000.0f);
+        const float ax = ally->x, ay = ally->y;
+        sys.fxRing(ax, ay, 120.0f, VfxTheme::Wind);
+        sys.enemiesInCircle(ax, ay, 120.0f, [&](Enemy& enemy) {
+          if (!immovable(enemy)) sys.knockbackEnemy(enemy, ax, ay, 100.0f);
+        });
+        break;
+      }
+      case SF: {
+        // Updraft: a column of rising air throws them up; they land shaken.
+        // Airborne turns on the Striker's opening without spending a break.
+        spend(self, SF);
+        float x, y;
+        aimPoint(ctx, SPELL_RANGE, x, y);
+        sys.fxBurst(x, y, UPDRAFT_RADIUS, VfxTheme::Wind);
+        sys.fxRing(x, y, UPDRAFT_RADIUS + 20.0f, VfxTheme::Wind);
+        const float landing = 15.0f * poiseMult(self);
+        sys.enemiesInCircle(x, y, UPDRAFT_RADIUS, [&](Enemy& enemy) {
+          if (immovable(enemy)) return;
+          sys.knockUpEnemy(enemy, 1000.0f);
+          const uint32_t id = enemy.id;
+          s->schedule(1000.0f, [s, selfId, id, landing]() {
+            if (Enemy* e = s->findEnemy(id)) s->addPoise(selfId, *e, landing);
+          });
+        });
+        break;
+      }
+      default:
+        break;
     }
   }
 
+  void onDealDamage(AbilitySystem&, Player& self, Enemy&, float,
+                    uint32_t) override {
+    self.kitTimer[1] = Arena::Tuning::ZEPHYR_COMBAT_MS;
+  }
+  float onTakeDamage(AbilitySystem&, Player& self, float damage,
+                     uint32_t) override {
+    self.kitTimer[1] = Arena::Tuning::ZEPHYR_COMBAT_MS;
+    return damage;
+  }
+  float damageDealtMultiplier(AbilitySystem&, const Player& self) override {
+    return front(self) ? FRONT_MULT : 1.0f;
+  }
+  void onEnemyDiedAnywhere(AbilitySystem& sys, Player& self,
+                           const Enemy& enemy) override {
+    // The carrier died: the cell bursts where it fell.
+    if (self.kitTarget == 0 || enemy.id != self.kitTarget) return;
+    self.kitTarget = 0;
+    self.kitTimer[7] = 0.0f;
+    if (self.isDead()) return;
+    eruptAt(sys, self, enemy.x, enemy.y, enemy.id, enemy.stormStored);
+  }
+
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    using namespace Arena::Tuning;
+    if (self.kitCounter[4] == 0) {
+      // Fresh in the world (before any round reset): a full breath.
+      self.kitCounter[4] = 1;
+      self.kitTimer[0] = ZEPHYR_MANA_MAX;
+    }
+    const float dt = dtMs / 1000.0f;
+    self.kitTimer[1] = std::max(0.0f, self.kitTimer[1] - dtMs);
+    // Breath.
+    float regen = self.kitTimer[1] > 0.0f ? ZEPHYR_MANA_REGEN_COMBAT
+                                          : ZEPHYR_MANA_REGEN_IDLE;
+    if (self.kitTimer[5] > 0.0f) {
+      // Calm Before the Storm: 3 a second, rising to 15.
+      const float u = 1.0f - self.kitTimer[5] / CALM_MS;
+      regen = std::max(regen, 3.0f + 12.0f * u);
+      self.kitTimer[5] -= dtMs;
+      if (self.kitTimer[5] <= 0.0f) {
+        self.kitTimer[5] = 0.0f;
+        self.kitTimer[6] = FRONT_MS;  // the storm breaks
+        sys.fxBurst(self.x, self.y, 80.0f, VfxTheme::Ice);
+        sys.fxRing(self.x, self.y, 140.0f, VfxTheme::Ice);
+      }
+    }
+    self.kitTimer[0] = std::min(ZEPHYR_MANA_MAX, self.kitTimer[0] + regen * dt);
+    self.kitTimer[6] = std::max(0.0f, self.kitTimer[6] - dtMs);
+
+    // Tailwind: held on the crew near him; fades a stack at a time once
+    // he stops spending Static.
+    if (self.kitCounter[1] > 0) {
+      self.kitTimer[2] += dtMs;
+      if (self.kitTimer[2] > TAILWIND_HOLD_MS) {
+        self.kitTimer[3] += dtMs;
+        if (self.kitTimer[3] >= TAILWIND_STEP_MS) {
+          self.kitTimer[3] -= TAILWIND_STEP_MS;
+          fadeTailwind(sys, self);
+        }
+      }
+      self.kitTimer[8] -= dtMs;
+      if (self.kitTimer[8] <= 0.0f && self.kitCounter[1] > 0) {
+        self.kitTimer[8] = 250.0f;
+        refreshTailwind(sys, self);
+      }
+    }
+
+    // The Hurricane: the pack drifts in toward him.
+    if (self.kitTimer[4] > 0.0f) {
+      self.kitTimer[4] -= dtMs;
+      const float px = self.x, py = self.y;
+      sys.enemiesInCircle(px, py, HURRICANE_RADIUS, [&](Enemy& enemy) {
+        if (immovable(enemy) || enemy.knockMs > 0.0f) return;
+        float dx = px - enemy.x, dy = py - enemy.y;
+        float d = std::sqrt(dx * dx + dy * dy);
+        if (d <= 50.0f + enemy.radius) return;
+        float step = std::min(HURRICANE_PULL * dt, d - 50.0f - enemy.radius);
+        enemy.x += dx / d * step;
+        enemy.y += dy / d * step;
+        sys.clampToWorld(enemy.x, enemy.y);
+      });
+      self.kitTimer[9] -= dtMs;
+      if (self.kitTimer[9] <= 0.0f) {
+        self.kitTimer[9] = 700.0f;
+        sys.fxRing(px, py, HURRICANE_RADIUS, VfxTheme::Wind);
+      }
+      if (self.kitTimer[4] <= 0.0f) {
+        self.kitTimer[4] = 0.0f;
+        // It collapses: a cell placed in it erupts now.
+        Enemy* carrier = sys.findEnemy(self.kitTarget);
+        if (carrier && carrier->stormWaitsOnHurricane) erupt(sys, self);
+      }
+    }
+
+    // Storm Cell on its own clock.
+    if (self.kitTarget != 0) {
+      Enemy* carrier = sys.findEnemy(self.kitTarget);
+      if (!carrier || carrier->state == EnemyState::Dead) {
+        self.kitTarget = 0;
+        self.kitTimer[7] = 0.0f;
+      } else if (!carrier->stormWaitsOnHurricane || !raging(self)) {
+        self.kitTimer[7] -= dtMs;
+        if (self.kitTimer[7] <= 0.0f) erupt(sys, self);
+      }
+    }
+
+    self.resource = static_cast<uint8_t>(
+        std::lround(std::clamp(self.kitTimer[0], 0.0f, ZEPHYR_MANA_MAX)));
+    self.kitMode = static_cast<uint8_t>(
+        (std::clamp(self.kitCounter[0], 0, STATIC_MAX) & ZEPHYR_STATIC_MASK) |
+        ((std::clamp(self.kitCounter[1], 0, TAILWIND_MAX)
+          << ZEPHYR_TAILWIND_SHIFT) & ZEPHYR_TAILWIND_MASK) |
+        (raging(self) ? ZEPHYR_HURRICANE_BIT : 0) |
+        (front(self) ? ZEPHYR_FRONT_BIT : 0));
+    self.kitX = self.kitTimer[4];
+    self.kitY = self.kitTimer[6];
+    self.propX = self.kitTimer[5];
+  }
+
+  void onRoundStart(Player& self) override {
+    self.kitTimer[0] = Arena::Tuning::ZEPHYR_MANA_MAX;
+    self.kitCounter[0] = self.kitCounter[1] = self.kitCounter[3] = 0;
+    self.kitCounter[4] = 1;
+    self.kitCounter[2]++;  // squalls still in flight from before: quiet
+    self.kitTarget = 0;
+  }
 };
 
 // ===========================================================================

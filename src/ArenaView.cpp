@@ -713,6 +713,28 @@ std::string actionClip(const std::string& character, int slot,
       default: return "lash";
     }
   }
+  if (character == "Zephyr") {
+    // His twelve-button kit (docs/design/ZEPHYR_KIT.md,
+    // tools/sprite_forge/actors/zephyr.py). A cast's wind-up loops "cast"
+    // (or "hurricane_cast") while it runs; these are the releases.
+    using S = Arena::AbilitySlot;
+    switch (static_cast<S>(slot)) {
+      case S::Primary: return "gust";
+      case S::Secondary: return variant == 1 ? "thunderbolt" : "gale";  // Q
+      case S::Special: return "vortex";                                 // W
+      case S::Mobility: return "squall";                                // E
+      case S::ShiftQ: return "breath";
+      case S::ShiftW: return "pressure";
+      case S::ShiftE: return "thunderclap";
+      case S::Ultimate: return "hurricane";
+      case S::KitD: return "dash";
+      case S::KitF: return "storm_cell";
+      case S::ShiftR: return "calm";
+      case S::ShiftD: return "dash";
+      case S::ShiftF: return "updraft";
+      default: return "gust";
+    }
+  }
   static const char* GENERIC[5] = {"attack", "secondary", "special",
                                    "mobility", "special"};
   return GENERIC[std::max(0, std::min(4, slot))];
@@ -1168,6 +1190,39 @@ void ArenaView::drawOrders(ImDrawList* dl) {
                c.y + std::sin(a) * (reach + wobble));
       float size = 1.5f + 1.5f * (0.5f + 0.5f * std::sin(timeSeconds * 5.0f + i));
       dl->AddCircleFilled(b, size, IM_COL32(230, 40, 40, alpha + 40));
+    }
+  }
+  // Zephyr's Hurricane (ZEPHYR_KIT.md): a wall of wind spinning around him
+  // at its pull radius, for everyone to see where the pack is going, and
+  // streaks drifting inward. It thins out over its last seconds.
+  for (const auto& [pid, view] : arena->players()) {
+    if (view.state.characterId != Arena::CharacterId::Zephyr ||
+        view.state.health <= 0.0f ||
+        (view.state.kitMode & Arena::Tuning::ZEPHYR_HURRICANE_BIT) == 0) {
+      continue;
+    }
+    const float left = std::clamp(view.state.kitX / 10000.0f, 0.0f, 1.0f);
+    const float fade = std::min(1.0f, left * 4.0f);
+    const float radius = 450.0f * camera->zoom;
+    ImVec2 c = toScreen(view.x, view.y);
+    const int alpha = static_cast<int>(150 * fade);
+    // The wall: broken arcs spinning one way.
+    for (int seg = 0; seg < 12; seg++) {
+      const float a0 = seg * 0.5236f + timeSeconds * 1.6f;
+      dl->PathArcTo(c, radius, a0, a0 + 0.34f, 10);
+      dl->PathStroke(IM_COL32(170, 230, 255, alpha), 0, 3.0f);
+    }
+    // Streaks spiralling in toward him.
+    for (int i = 0; i < 24; i++) {
+      const float phase = std::fmod(timeSeconds * 0.45f + i * 0.0417f, 1.0f);
+      const float r = radius * (1.0f - 0.8f * phase);
+      const float a = i * 0.2618f + timeSeconds * 1.6f + phase * 2.5f;
+      ImVec2 p0(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
+      ImVec2 p1(c.x + std::cos(a + 0.18f) * (r * 0.96f),
+                c.y + std::sin(a + 0.18f) * (r * 0.96f));
+      dl->AddLine(p0, p1,
+                  IM_COL32(200, 240, 255, static_cast<int>(alpha * (1.0f - phase))),
+                  2.0f);
     }
   }
   // Kade: how far a shot carries on from each of his mirrors (the same
@@ -2697,6 +2752,17 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     }
     if (!clip && charging && definition->name == "Isaac") {
       clip = actor->find("lifeline_charge");
+      elapsed = view.animTime;
+    }
+    if (!clip && !dead && state.characterId == Arena::CharacterId::Zephyr &&
+        state.chargeSlot != 255) {
+      // Zephyr: holding Vortex, or a cast winding up (ZEPHYR_KIT.md). The
+      // release clip plays when the AbilityCast arrives.
+      clip = actor->find(charging ? "vortex_hold"
+                         : state.chargeSlot ==
+                                 static_cast<uint8_t>(Arena::AbilitySlot::Ultimate)
+                             ? "hurricane_cast"
+                             : "cast");
       elapsed = view.animTime;
     }
     if (!clip && isGravon) {
@@ -4514,6 +4580,53 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,
           view.state.health / std::max(1.0f, view.state.maxHealth),
           elite ? IM_COL32(255, 200, 70, 255) : IM_COL32(230, 60, 60, 255));
+    }
+    // Poise (ZEPHYR_KIT.md): a thin bar under the health, only while it
+    // holds some. Pale while it fills, amber once Winded, flashing white
+    // while it is Off Balance (broken: hit it now).
+    {
+      const bool offBalance =
+          (view.state.flags3 & EnemyFlags3::OffBalance) != 0;
+      if (view.state.poise > 0 || offBalance) {
+        const float width = std::max(26.0f, def.radius * 2.2f);
+        const bool winded = (view.state.flags3 & EnemyFlags3::Winded) != 0;
+        const float flash =
+            0.5f + 0.5f * std::sin(timeSeconds * 18.0f);
+        ImU32 fill = winded ? IM_COL32(255, 190, 70, 255)
+                            : IM_COL32(150, 215, 255, 235);
+        float amount = view.state.poise / 255.0f;
+        if (offBalance) {
+          fill = withAlpha(IM_COL32(255, 255, 255, 255), 0.55f + 0.45f * flash);
+          amount = 1.0f;
+        }
+        bar(dl, ImVec2(feet.x - width * 0.5f, top + 5.0f), width, 3.0f, amount,
+            fill);
+      }
+    }
+    // Zephyr's Storm Cell on it: a swirl at its feet that grows and spins
+    // faster as it stores poise, so the crew sees how big the burst will be.
+    if ((view.state.flags3 & EnemyFlags3::StormCell) != 0) {
+      const float stored = static_cast<float>(view.state.storm);
+      const float r = (34.0f + 0.35f * stored) * camera->zoom;
+      const float spin = timeSeconds * (3.0f + 0.04f * stored);
+      for (int arm = 0; arm < 3; arm++) {
+        const float a0 = spin + arm * 2.0944f;
+        for (int k = 0; k < 10; k++) {
+          const float u0 = k / 10.0f, u1 = (k + 1) / 10.0f;
+          const float ra = r * (0.35f + 0.65f * u0), rb = r * (0.35f + 0.65f * u1);
+          const float t0 = a0 + u0 * 2.4f, t1 = a0 + u1 * 2.4f;
+          dl->AddLine(ImVec2(feet.x + std::cos(t0) * ra,
+                             feet.y + std::sin(t0) * ra * 0.5f),
+                      ImVec2(feet.x + std::cos(t1) * rb,
+                             feet.y + std::sin(t1) * rb * 0.5f),
+                      IM_COL32(170, 230, 255, static_cast<int>(90 + 140 * u1)),
+                      2.0f);
+        }
+      }
+      char store[8];
+      std::snprintf(store, sizeof(store), "%d", static_cast<int>(stored));
+      text(dl, ImVec2(feet.x, top - 24.0f), IM_COL32(190, 240, 255, 255),
+           12.0f, store);
     }
     // Who it is on (#118 E2): a small diamond in that hero's crew colour,
     // left of the health bar's row. Enemies on no hero have none.

@@ -160,6 +160,101 @@ void volgoreInput(const Player& me,
   }
 }
 
+// Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
+// that winds up, keep the crew's Tailwind up, stun-lock his target with
+// Thunderbolts, and burn: Calm, then the Hurricane entry (Squall,
+// Hurricane, Squall, Storm Cell), Thunderclap when the pack has drifted in.
+void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies,
+                 const Enemy& target, ClientInputPacket& input) {
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  using namespace Arena::Tuning;
+  const int st = me.kitMode & ZEPHYR_STATIC_MASK;
+  const int tailwind = (me.kitMode & ZEPHYR_TAILWIND_MASK) >> ZEPHYR_TAILWIND_SHIFT;
+  const bool raging = (me.kitMode & ZEPHYR_HURRICANE_BIT) != 0;
+  const float mana = static_cast<float>(me.resource);
+  int near = 0, close = 0;
+  const Enemy* kick = nullptr;
+  const Enemy* crush = nullptr;
+  for (const auto& [id, e] : enemies) {
+    if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
+        Arena::isPrisoner(e.type)) {
+      continue;
+    }
+    const float d = dist(me.x, me.y, e.x, e.y);
+    if (d <= 420.0f) near++;
+    if (d <= 140.0f + e.radius) close++;
+    if (e.channeling && d <= 520.0f && (!kick || (e.hardCast && !kick->hardCast))) {
+      kick = &e;
+    }
+    if (e.heavyBlow && e.state == EnemyState::Attack && d <= 400.0f &&
+        e.poise >= e.poiseMax() * 0.55f) {
+      crush = &e;
+    }
+  }
+  input.aimX = target.x;
+  input.aimY = target.y;
+  // A key held from last tick must come up before it can be pressed again.
+  auto press = [&](uint8_t buttons) {
+    input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
+  };
+  auto at = [&](const Enemy& e) {
+    input.aimX = e.x;
+    input.aimY = e.y;
+  };
+  // Reactions, off the global cooldown.
+  if (kick && (kick->hardCast || kick->windupMs < 900.0f) && slotReady(me, 5)) {
+    at(*kick);
+    press(SHIFT | InputButtons::Special);  // Stolen Breath
+    return;
+  }
+  if (crush && slotReady(me, 6) && mana >= 10.0f) {
+    at(*crush);
+    press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+    return;
+  }
+  if (close >= 2 && slotReady(me, 7) && mana >= 10.0f) {
+    press(SHIFT | InputButtons::Core);  // Thunderclap
+    return;
+  }
+  if (slotReady(me, 12) && (mana < 45.0f || slotReady(me, 8))) {
+    press(SHIFT | InputButtons::Ultimate);  // Calm Before the Storm
+    return;
+  }
+  if (me.castSlot >= 0) return;  // let the cast land
+  // The Hurricane entry: dump, Hurricane, dump, Storm Cell.
+  if (near >= 3 && slotReady(me, 8) && mana >= 20.0f) {
+    if (st >= 2 && slotReady(me, 3)) {
+      press(InputButtons::Core);  // Squall first
+    } else {
+      press(InputButtons::Ultimate);  // Hurricane
+    }
+    return;
+  }
+  if (raging && st == 0 && slotReady(me, 11)) {
+    press(InputButtons::CoreF);  // Storm Cell while the squall flies
+    return;
+  }
+  // A mini burn: dump, then Storm Cell.
+  if (!raging && slotReady(me, 11) && !slotReady(me, 8) && near >= 2) {
+    if (st >= 2 && slotReady(me, 3)) {
+      press(InputButtons::Core);
+    } else if (st == 0) {
+      press(InputButtons::CoreF);
+    }
+    if (input.buttons) return;
+  }
+  if (near >= 3 && slotReady(me, 14) && mana >= 30.0f) {
+    press(SHIFT | InputButtons::CoreF);  // Updraft for the Striker
+    return;
+  }
+  // The rotation: keep the crew's Tailwind up, else hold the target down.
+  if (st >= ZEPHYR_STATIC_MAX && tailwind < 3 && slotReady(me, 3)) {
+    press(InputButtons::Core);  // Squall
+    return;
+  }
+  if (slotReady(me, 1)) press(InputButtons::Special);  // Gale / Thunderbolt
+}
+
 bool ready(const Player& player, int slot) {
   return player.actionLockMs <= 0.0f && player.cooldownMs[slot] <= 0.0f &&
          !(player.buttons & (1u << slot));
@@ -701,6 +796,8 @@ ClientInputPacket CrewPilot::drive(
       }
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
+      zephyrInput(me, enemies, *target, input);
     } else if (target) {
       input.aimX = target->x;
       input.aimY = target->y;
@@ -822,22 +919,6 @@ ClientInputPacket CrewPilot::drive(
       input.attackTargetId = 0;
     }
 
-    // Zephyr's Stolen Breath (the Interrupt): kick the cast that only an
-    // Interrupt stops; a soft cast only if nothing else is ready to stop it.
-    if (me.characterId == Arena::CharacterId::Zephyr && ready(me, 2) &&
-        me.chargeSlot != 1 && useTactics) {
-      const Enemy* kick = nullptr;
-      for (const auto& [id, e] : enemies) {
-        if (!hostile(e) || !e.channeling) continue;
-        if (dist(me.x, me.y, e.x, e.y) > 540.0f) continue;
-        if (!kick || (e.hardCast && !kick->hardCast)) kick = &e;
-      }
-      if (kick && (kick->hardCast || !ready(me, 1))) {
-        input.aimX = kick->x;
-        input.aimY = kick->y;
-        input.buttons = InputButtons::Special;
-      }
-    }
   } else {
     focusId = aidId = groupId = 0;
     decisionMs = 0.0f;

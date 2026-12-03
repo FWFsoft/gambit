@@ -21,6 +21,140 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-02: Zephyr's ability icons, with Thunderbolt and Storm Front swaps
+- **Decision:** Zephyr's twelve buttons and his Tailwind passive use the
+  human-made icon sheet (cropped to 128 px, like Volgore's). Rising Gale's
+  button shows Thunderbolt's icon and name at 4 Static; Calm Before the
+  Storm's shows Storm Front while that window is open. Gust, the auto-attack,
+  has no icon yet.
+- **Pillars:** Clarity: the button says what Q will do now, and that the
+  burst window is open, without reading the pips.
+- **Why:** the swaps reuse the HUD's alternate-form path (El Presidente,
+  Mordryn), read from Zephyr's replicated kitMode.
+- **Status:** Built, needs review
+- **Where:** `assets/ui/abilities/zephyr_*.png`, `src/ArenaData.cpp`
+  (`zephyrAlternate`), `src/ArenaHud.cpp`
+
+## 2026-12-02: Poise: control a Playmaker builds, breaks and times
+- **Decision:** every pack enemy has a poise bar (0-100; 300 for bosses and
+  the Behemoth). Any hero's hit adds 2; a Playmaker adds most of it.
+  - **Winded** from 60: its windups and recovery run 20% slower and its hits
+    deal 15% less.
+  - **Break** at full: its cast is interrupted (hard casts too), it is
+    Stunned and **Off Balance** (+25% damage taken from everyone, so the
+    Striker opening is on too) for 2 s, then Silenced for 3 s. Poise starts
+    again from 0 at once and anyone may fill it, while it is still down:
+    stun-locking is allowed (a human's call). A boss or the Behemoth only has
+    its telegraphed blow cancelled and is Off Balance (+20%) for 5 s.
+  - Drains 15/s once nobody has shaken it for 3 s.
+  - Drawn as a thin bar under the enemy's health, hidden at 0, amber once
+    Winded, flashing white while Off Balance. A break shows "BREAK" where it
+    happened; breaks close together in time and place merge into
+    "BREAK xN" (a mass break was an unreadable pile of words).
+  - Only Playmakers lock out casting (breaks, Stolen Breath). No other role
+    has a true interrupt today, so nothing else changed.
+- **Pillars:** Strategic Crunch (control becomes a rotation: build, hold,
+  release on the windup; a reactive button on a long cooldown is not).
+  Comradery (a break opens the Striker's window and stops the Brute's blow;
+  every hero chips at the bar, so a crew without a Playmaker still breaks
+  the odd enemy). Clarity is the risk: one more bar on every enemy. It is
+  thin, hidden at 0, and needs a look in a full fight with a human.
+- **Why:** the Playmaker conversation (ZEPHYR_KIT.md): crowd control has to
+  be what keeps the damage curve smooth and what ramps the crew's damage.
+  Interrupts and stuns on cooldowns made a Playmaker a panic-button role.
+  Poise is enemy-side, so every later Playmaker reuses it.
+- **Status:** Built, needs review
+- **Where:** `include/Enemy.h`, `include/ArenaData.h` (Tuning POISE_*,
+  OFF_BALANCE_*, WINDED_*), `src/AbilitySystem.cpp` (`addPoise`,
+  `breakPoise`, Off Balance and Winded in the damage paths),
+  `src/EnemySystem.cpp` (drain, Winded attack rate), network (enemy state
+  +3 bytes, `PoiseBreak` event), `src/ArenaView.cpp`, `src/ArenaClient.cpp`,
+  `tests/test_zephyr_kit.cpp`
+
+## 2026-12-02: Zephyr becomes a twelve-button caster: the storm that builds
+- **Decision:** Zephyr's kit is rebuilt to ZEPHYR_KIT.md (copy and numbers
+  are working text for a human's pass; no icons yet):
+  - **Mana** (his breath), 100, back 3/s in combat and 8/s out. A light
+    budget, not his game (a human's call): a gale ramp roughly pays for
+    itself; holding Thunderbolt does not.
+  - **Static** 0-4: Rising Gale (Q, 1 s cast) builds it; Squall (E) spends
+    it; Hurricane and Storm Cell fill it on cast. Each Static is +1 Haste for
+    his casts only. At 4, Q is **Thunderbolt** (50 poise, no Static spent).
+  - **Squall**: a slow squall (450 px/s) at the target, 10 poise per Static
+    around it, double on the target; gives the crew **Tailwind** (Haste, a
+    stack per 2 Static, up to 5; fades a stack every 2 s, 10 s after the
+    last Squall).
+  - **Hurricane** (R, 1 s channel, 90 s): Static fills when the channel
+    completes; for 10 s enemies within 450 drift in at 40 px/s and his
+    poise is doubled. A Storm Cell seeded in it erupts as it collapses.
+  - **Storm Cell** (F, instant, off the GCD, 45 s): fills Static; stores
+    half of all poise its target takes, from anyone, for 6 s; then every
+    enemy within 300 gains all of it at once (and a short shove).
+  - Shift row: Stolen Breath (interrupt, 4 s Silence), Pressure Drop (+35
+    poise), Thunderclap (lightning on him: knockback, poise by closeness),
+    Calm Before the Storm (mana ramps for 6 s, then Storm Front: +30%
+    damage and poise for 8 s), Slipstream (dash to an ally, they get 2
+    Haste, enemies blown back), Updraft (1 s knock-up, poise on landing).
+  - **Cast times** are new to the game: a cast starts the global cooldown,
+    roots him, shows its progress as his cast bar (the HUD's cast strip),
+    and a Stun, Silence or being thrown stops it with nothing spent.
+  - HUD: a blue mana bar under his health, four Static pips, a Tailwind
+    count. In the world: the Hurricane's wind wall around him, a growing
+    swirl with the stored number on a Storm Cell's carrier.
+  - His CPU pilot plays the rotation (kicks, Pressure Drop on a Crushing
+    Blow, Tailwind upkeep, Thunderbolt stun-lock, the Hurricane entry).
+- **Differences from the sheet, all small, for a human to confirm:**
+  - Casting **roots** him (WASD does nothing) instead of movement
+    cancelling the cast: with click-to-move, a cancel on any move order
+    would stop most casts by accident.
+  - The squall **aims ahead** of its target rather than homing: clients
+    draw projectiles on a straight line.
+  - Static's Haste speeds **his casts only**, not his feet: the game's Haste
+    is also +20% move speed per stack and caps at 5, so +4 from Static would
+    have doubled his speed and left no room for Tailwind.
+  - Gust keeps his old 330 range (the sheet said 240; that was a misread).
+- **Pillars:** Strategic Crunch (keep Static for his target or spend it for
+  the crew; burn now or save the Hurricane). Comradery (Squall is a crew
+  buff; Storm Cell grows with the crew's hits; breaks open the Striker's
+  window). Creative Builds (Static, Tailwind, poise and mana are new axes).
+  Clarity is the risk in a big burn (pull in, Thunderclap out, eruption);
+  the merged BREAK callout was one fix, and it needs a human's eye.
+- **Why:** the conversation that designed him (ZEPHYR_KIT.md): an Arcane
+  Mage-style ramper, big burn / mini burn cycles, a stun-locker between.
+  Trades: he is weaker outside his windows. If that time plays as dead
+  time, that is the first thing to fix.
+- **Status:** Built, needs review
+- **Where:** `src/CharacterKits.cpp` (ZephyrKit), `src/ArenaData.cpp`,
+  `include/ArenaData.h`, `src/AbilitySystem.cpp` (cast times),
+  `include/Player.h`, `src/CrewPilot.cpp` (`zephyrInput`),
+  `src/ArenaHud.cpp`, `src/ArenaView.cpp`, `tests/test_zephyr_kit.cpp`,
+  `docs/prototype/zephyr_break_in_hurricane.png`,
+  `docs/prototype/zephyr_play_made.png`
+
+## 2026-12-02: Zephyr animated from Mixamo's magic pack
+- **Decision:** Zephyr's sprite is baked from Mixamo animation (the Pro
+  Magic Pack) retargeted onto his fitted skeleton, one clip per button:
+  `gust`, `gale`, `thunderbolt`, `vortex_hold`, `vortex`, `squall`,
+  `hurricane_cast`, `hurricane`, `storm_cell`, `breath`, `pressure`,
+  `thunderclap`, `calm`, `updraft`, `dash`, plus `idle`, `run`, `hit`,
+  `death` and a `cast` loop played while any cast winds up. Each clip is a
+  window of a take picked from its motion profile. His hand-keyed clips are
+  kept as `legacy_clips()` but no longer baked.
+- **Pillars:** Clarity (a caster reads as a caster: a raised hand for a
+  gale, both arms overhead for Thunderbolt, a crouch and burst for
+  Thunderclap, a visible wind-up while a cast runs).
+- **Why:** the human asked for Mixamo animation as Volgore had. The sheet is
+  6936 x 6840, over the 4096 guideline in ART_DIRECTION.md, but smaller than
+  Volgore's (7700 x 7448), Wade's and Gravon's. **Clarity flag:** the
+  silhouette lineup now marks Jeff / Zephyr as a look-alike (size 0.73,
+  shape 0.73): Mixamo's plain standing idle dropped his raised-gauntlet
+  stance from the shape brief. Fix by keying his idle back to that stance,
+  or picking a more distinctive idle take.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/zephyr.py` (`MOCAP_KIT`,
+  `joint_table`), `art/models/mocap/Zephyr_*.json`,
+  `assets/sprites/actors/Zephyr.png`, manifest
+
 ## 2026-12-02: Volgore's chain is drawn, and his landings send a molten line
 - **Decision:** two visual changes from the second playtest:
   - **Blood Price and Chain Sweep throw the real chain.** The hook head

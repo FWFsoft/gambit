@@ -83,6 +83,31 @@ struct Enemy : public Animatable {
   bool heavyBlow = false;   // a Brute: the swing winding up is a Crushing Blow
   bool hardCast = false;    // a Hexer: its cast stops only to an Interrupt
 
+  // Poise (docs/design/ZEPHYR_KIT.md): 0 up to its bar (Arena::poiseMax).
+  // Winded from POISE_WINDED; full breaks it (AbilitySystem::addPoise).
+  float poise = 0.0f;
+  float poiseIdleMs = 0.0f;  // since it last took poise (drains after a while)
+  float offBalanceMs = 0.0f;  // broken: takes more damage from everyone
+  // Zephyr's Storm Cell on it: who seeded it, the poise stored so far, and
+  // whether it waits on his Hurricane (0 ms then) or its own clock.
+  uint32_t stormCellBy = 0;
+  float stormStored = 0.0f;
+  float stormCellMs = 0.0f;
+  bool stormWaitsOnHurricane = false;
+  // Bosses and the Behemoth carry a bigger bar, and a break never stuns them.
+  bool heavyPoise() const {
+    return type == Arena::EnemyKind::Boss ||
+           type == Arena::EnemyKind::VenoxaridBehemoth;
+  }
+  float poiseMax() const {
+    return heavyPoise() ? Arena::Tuning::POISE_MAX_HEAVY
+                        : Arena::Tuning::POISE_MAX;
+  }
+  bool winded() const {
+    return poise >= poiseMax() * (Arena::Tuning::POISE_WINDED /
+                                  Arena::Tuning::POISE_MAX);
+  }
+
   // The Diver (issue #107).
   enum class Dive : uint8_t { Stalk, Mark, Leap, Latched };
   Dive dive = Dive::Stalk;

@@ -899,7 +899,13 @@ void ServerGameState::broadcastStateUpdate() {
     ps.chargeSlot =
         player.chargeSlot >= 0 ? static_cast<uint8_t>(player.chargeSlot) : 255;
     ps.charge = 0;
-    if (player.chargeSlot >= 0) {
+    if (player.castSlot >= 0 && player.castTotalMs > 0.0f) {
+      // A cast in progress (ZEPHYR_KIT.md): the charge bytes carry its
+      // progress, which every client draws as his cast bar.
+      ps.chargeSlot = static_cast<uint8_t>(player.castSlot);
+      ps.charge = static_cast<uint8_t>(std::lround(
+          std::clamp(player.castMs / player.castTotalMs, 0.0f, 1.0f) * 255.0f));
+    } else if (player.chargeSlot >= 0) {
       const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
       if (kit && player.chargeSlot < Arena::KIT_SLOT_COUNT) {
         const Arena::AbilityInfo& ability = kit->abilities[player.chargeSlot];
@@ -957,6 +963,15 @@ void ServerGameState::broadcastStateUpdate() {
       state.flags = enemy.netFlags;
       state.flags2 = enemy.netFlags2;
       state.dummy = enemy.trainingDummy;
+      state.poise = static_cast<uint8_t>(std::lround(
+          std::clamp(enemy.poise / enemy.poiseMax(), 0.0f, 1.0f) * 255.0f));
+      state.flags3 = 0;
+      if (enemy.winded()) state.flags3 |= EnemyFlags3::Winded;
+      if (enemy.offBalanceMs > 0.0f) state.flags3 |= EnemyFlags3::OffBalance;
+      if (enemy.heavyPoise()) state.flags3 |= EnemyFlags3::HeavyPoise;
+      if (enemy.stormCellBy != 0) state.flags3 |= EnemyFlags3::StormCell;
+      state.storm = static_cast<uint8_t>(
+          std::min(255.0f, std::round(enemy.stormStored)));
       // Aggro (#118): who it is on, and the top of its threat table.
       bool fighting = enemy.state == EnemyState::Chase ||
                       enemy.state == EnemyState::Attack;
@@ -995,6 +1010,9 @@ void ServerGameState::broadcastStateUpdate() {
           sent->second.flags == state.flags &&
           sent->second.flags2 == state.flags2 &&
           sent->second.dummy == state.dummy &&
+          sent->second.poise == state.poise &&
+          sent->second.flags3 == state.flags3 &&
+          sent->second.storm == state.storm &&
           sent->second.windup == state.windup &&
           sent->second.type == state.type &&
           sent->second.targetId == state.targetId &&

@@ -58,6 +58,11 @@ struct Player : public Animatable {
   float chargeMs = 0.0f;      // time held so far
   float channelTimerMs = 0.0f;
   float actionLockMs = 0.0f;  // brief lock after a cast
+  // A cast in progress (AbilityInfo::castMs): its slot (-1 none), time so
+  // far and length (Haste applied when it started).
+  int castSlot = -1;
+  float castMs = 0.0f;
+  float castTotalMs = 0.0f;
   // Auto-attack (slot 0 for kits with Arena::hasAutoAttack). The client
   // names the enemy to attack each input; the server swings at it whenever
   // it is in range and the attack is ready, until the client clears it.

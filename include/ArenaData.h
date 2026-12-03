@@ -203,7 +203,14 @@ struct AbilityInfo {
   bool onGcd = false;
   // HUD icon (assets/ui/abilities/...png), or nullptr for a text tile.
   const char* icon = nullptr;
+  // A Tap with a cast time (Zephyr, the first caster): the press starts a
+  // cast that fires the ability when it completes, CAST_HASTE_CUT faster per
+  // Haste. He stands still while casting; a Stun, a Silence or being thrown
+  // stops it, and nothing is spent. 0: instant.
+  float castMs = 0.0f;
 };
+// How much each Haste stack shortens a cast.
+constexpr float CAST_HASTE_CUT = 0.1f;
 
 enum class Archetype : uint8_t { Defender, Striker, Winger, Playmaker };
 inline constexpr Archetype CREW_ROLES[] = {
@@ -300,6 +307,9 @@ bool attackMoveCasts(uint32_t characterId, uint8_t resource);
 // form. nullptr: the slot's own.
 const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
                                     uint8_t resource);
+// Zephyr's forms, read from his kitMode: Rising Gale is Thunderbolt at full
+// Static, and Calm shows Storm Front while the window is open.
+const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode);
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
@@ -1181,6 +1191,37 @@ constexpr uint8_t VOLGORE_INTO_RED_BIT = 0x80;
 constexpr float STRIKER_OPENING = 1.5f;
 // The Playmaker's Interrupt (Zephyr's Stolen Breath): what it leaves behind.
 constexpr float INTERRUPT_SILENCE_MS = 3000.0f;
+// Poise (docs/design/ZEPHYR_KIT.md). Every pack enemy has a bar; a
+// Playmaker fills it, everyone else chips at it. Winded from POISE_WINDED:
+// it swings slower and hits softer. Full: it breaks (interrupted, Stunned
+// and Off Balance, then Silenced), and anyone may start filling it again.
+constexpr float POISE_MAX = 100.0f;
+constexpr float POISE_MAX_HEAVY = 300.0f;  // bosses and the Behemoth
+constexpr float POISE_WINDED = 60.0f;      // of POISE_MAX (scaled for heavies)
+constexpr float POISE_DRAIN_DELAY_MS = 3000.0f;
+constexpr float POISE_DRAIN_PER_S = 15.0f;
+constexpr float POISE_PER_HIT = 2.0f;      // any hero's hit, but Zephyr's own
+constexpr float POISE_BREAK_STUN_MS = 2000.0f;
+constexpr float POISE_BREAK_SILENCE_MS = 3000.0f;  // after the Stun
+constexpr float OFF_BALANCE_TAKEN = 1.25f;
+constexpr float OFF_BALANCE_TAKEN_HEAVY = 1.2f;
+constexpr float OFF_BALANCE_HEAVY_MS = 5000.0f;
+constexpr float WINDED_DAMAGE = 0.85f;     // its hits
+constexpr float WINDED_ATTACK_RATE = 0.8f;  // its windups and recovery
+// Zephyr's twelve-slot kit (docs/design/ZEPHYR_KIT.md).
+constexpr float ZEPHYR_MANA_MAX = 100.0f;
+constexpr float ZEPHYR_MANA_REGEN_COMBAT = 3.0f;  // per second
+constexpr float ZEPHYR_MANA_REGEN_IDLE = 8.0f;
+constexpr float ZEPHYR_COMBAT_MS = 5000.0f;  // in combat this long after a hit
+constexpr int ZEPHYR_STATIC_MAX = 4;
+constexpr int ZEPHYR_TAILWIND_MAX = 5;
+// Kit state replicated in kitMode: Static in the low 3 bits, Tailwind in
+// the next 3, Hurricane raging, Storm Front up.
+constexpr uint8_t ZEPHYR_STATIC_MASK = 0x07;
+constexpr int ZEPHYR_TAILWIND_SHIFT = 3;
+constexpr uint8_t ZEPHYR_TAILWIND_MASK = 0x38;
+constexpr uint8_t ZEPHYR_HURRICANE_BIT = 0x40;
+constexpr uint8_t ZEPHYR_FRONT_BIT = 0x80;
 
 // The pack. Brutes: the Venoxarid enforcer, built to be tanked.
 constexpr int PACK_BRUTES = 3;
