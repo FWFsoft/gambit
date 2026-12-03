@@ -5,6 +5,7 @@
 
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "HealthLedger.h"
 
 using Arena::Genus;
 using Arena::InfusionPart;
@@ -1572,7 +1573,10 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
     if (pool > 0.0f) {
       float drain = std::min(pool, (pool * 0.5f + 4.0f) * dtMs / 1000.0f);
       pool -= drain;
+      const float before = player.health;
       player.health = std::max(1.0f, player.health - drain);
+      HealthLedger::record({player.id, HealthLedger::Cause::DeferredHits,
+                            before - player.health, 0, -1});
     }
   }
 

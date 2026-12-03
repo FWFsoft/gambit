@@ -7,6 +7,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
 
@@ -944,6 +945,33 @@ bool AbilitySystem::isArchetype(const Player& player,
   return info && Arena::combatArchetype(*info, player.resource) == role;
 }
 
+// Health taken by damagePlayer, by cause, for ArenaSim's ledger.
+void AbilitySystem::recordLoss(const Player& player, float lost,
+                               uint32_t sourceEnemyId, uint32_t flags) {
+  using HealthLedger::Cause;
+  if (lost <= 0.0f || !HealthLedger::sink()) return;
+  HealthLedger::Entry entry;
+  entry.playerId = player.id;
+  entry.amount = lost;
+  entry.sourceId = sourceEnemyId;
+  const Enemy* source = findEnemy(sourceEnemyId);
+  if (source) entry.detail = static_cast<int>(source->type);
+  if (HealthLedger::overrideSlot()) {
+    entry.cause = *HealthLedger::overrideSlot();
+  } else if (flags & DamageFlag::Shared) {
+    entry.cause = Cause::Shared;
+  } else if (sourceEnemyId == 0) {
+    entry.cause = (flags & DamageFlag::Proc) ? Cause::Shared : Cause::Other;
+  } else if (!source || source->state == EnemyState::Dead) {
+    entry.cause = Cause::EnemyHitOrphan;
+  } else if (flags & DamageFlag::Dot) {
+    entry.cause = Cause::EnemyHazard;
+  } else {
+    entry.cause = Cause::EnemyHit;
+  }
+  HealthLedger::record(entry);
+}
+
 float AbilitySystem::damagePlayer(Player& player, float amount,
                                   uint32_t sourceEnemyId, uint32_t flags) {
   if (player.trainingDummy) return 0.0f;
@@ -996,7 +1024,10 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     damage -= absorbed;
     if (player.shield <= 0.0f) player.shieldMs = 0.0f;
   }
+  const float healthBefore = player.health;
   player.health -= damage;
+  recordLoss(player, healthBefore - std::max(0.0f, player.health),
+             sourceEnemyId, flags);
 
   GameEventPacket number;
   number.kind = GameEventKind::Damage;
@@ -1219,6 +1250,10 @@ int AbilitySystem::amplifyEffect(uint32_t targetId, bool isEnemy,
   effect->stacks = static_cast<uint8_t>(after);
   effect->remainingDuration = std::max(effect->remainingDuration,
                                        def.baseDuration);
+  if (!isEnemy) {
+    HealthLedger::recordStacks({targetId, static_cast<int>(type), 0,
+                                after - before, "amplified"});
+  }
   float y = 0.0f;
   float x = entityX(*this, targetId, isEnemy, &y);
   fxEffectVerb(EffectVerb::Amplify, type, targetId, isEnemy, x, y,

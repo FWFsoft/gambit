@@ -99,6 +99,8 @@ uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
   // The Behemoth only ever goes for the ship.
   enemy.targetShip = options.targetShip ||
                      kind == EnemyKind::VenoxaridBehemoth;
+  enemy.fromRaid = options.targetShip;
+  enemy.prowler = options.prowler;
   enemy.campGuard = options.campGuard;
   enemy.fromCamp = options.campGuard;
   enemy.elite = options.elite;

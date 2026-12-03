@@ -10,6 +10,7 @@
 #include "Enemy.h"
 #include "EnemySystem.h"
 #include "GlobalModifiers.h"
+#include "HealthLedger.h"
 #include "Logger.h"
 #include "Player.h"
 #include "config/PlayerConfig.h"
@@ -127,8 +128,16 @@ void EffectManager::applyEffect(uint32_t playerId, EffectType type,
                                 uint32_t sourceId,
                                 std::unordered_map<uint32_t, Player>& players) {
   (void)players;  // Unused for now
-  applyEffectInternal(playerEffects[playerId], type, stacks, durationMs,
-                      sourceId, true);
+  ActiveEffects& fx = playerEffects[playerId];
+  const bool dot = type == EffectType::Wound || type == EffectType::Poison;
+  const EffectInstance* had = dot ? fx.findEffect(type) : nullptr;
+  const int before = had ? had->stacks : 0;
+  applyEffectInternal(fx, type, stacks, durationMs, sourceId, true);
+  if (dot && HealthLedger::stacksSink()) {
+    const EffectInstance* now = fx.findEffect(type);
+    HealthLedger::recordStacks({playerId, static_cast<int>(type), sourceId,
+                                (now ? now->stacks : 0) - before, "applied"});
+  }
 }
 
 void EffectManager::applyEffect(uint32_t enemyId, EffectType type,
@@ -417,6 +426,15 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
       if (effect.type == EffectType::Wound && health < woundFloor) {
         health = std::min(before, woundFloor);
         applied = std::max(0.0f, before - health);
+      }
+      if (applied > 0.0f && !isEnemy && effect.type != EffectType::Mend) {
+        HealthLedger::Entry loss;
+        loss.playerId = entityId;
+        loss.cause = HealthLedger::Cause::EffectDot;
+        loss.amount = applied;
+        loss.sourceId = effect.sourceId;
+        loss.detail = static_cast<int>(effect.type);
+        HealthLedger::record(loss);
       }
       if (applied > 0.0f && dotCallback) {
         dotCallback({entityId, isEnemy, effect.type == EffectType::Mend,

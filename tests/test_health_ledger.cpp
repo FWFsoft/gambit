@@ -1,0 +1,201 @@
+// The health ledger (#126 follow-up): every point of health a hero loses
+// is reported once with its cause, so ArenaSim can say where the crew's
+// health goes. Also the raid and prowler tags it relies on.
+
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <unordered_map>
+#include <vector>
+
+#include "AbilitySystem.h"
+#include "ArenaData.h"
+#include "EffectManager.h"
+#include "EnemySystem.h"
+#include "HealthLedger.h"
+#include "Logger.h"
+
+namespace {
+
+constexpr float TICK_MS = 1000.0f / 60.0f;
+using Arena::EnemyKind;
+using HealthLedger::Cause;
+namespace C = Arena::CharacterId;
+
+constexpr uint32_t HERO = 1;
+
+struct World {
+  std::unordered_map<uint32_t, Player> players;
+  std::vector<EnemySpawn> noSpawns;
+  EnemySystem enemies{noSpawns};
+  EffectManager effects;
+  AbilitySystem combat;
+  std::vector<HealthLedger::Entry> entries;
+  std::vector<HealthLedger::Stacks> stacks;
+
+  World()
+      : combat(players, &enemies, &effects, nullptr, 8000.0f, 8000.0f,
+               [](const GameEventPacket&) {}) {
+    enemies.setCombat(&combat);
+    Player p;
+    p.id = HERO;
+    p.characterId = C::Zephyr;
+    p.health = p.maxHealth = 500.0f;
+    players[HERO] = p;
+    HealthLedger::sink() = [this](const HealthLedger::Entry& e) {
+      entries.push_back(e);
+    };
+    HealthLedger::stacksSink() = [this](const HealthLedger::Stacks& s) {
+      stacks.push_back(s);
+    };
+  }
+  ~World() {
+    HealthLedger::sink() = nullptr;
+    HealthLedger::stacksSink() = nullptr;
+  }
+  Player& hero() { return players.at(HERO); }
+  float total(Cause cause) const {
+    float sum = 0.0f;
+    for (const auto& e : entries) {
+      if (e.cause == cause) sum += e.amount;
+    }
+    return sum;
+  }
+  float total() const {
+    float sum = 0.0f;
+    for (const auto& e : entries) sum += e.amount;
+    return sum;
+  }
+};
+
+bool near(float a, float b) { return std::fabs(a - b) < 0.01f; }
+
+void testHitsByCause() {
+  World w;
+  uint32_t grunt = w.enemies.spawn(EnemyKind::VenoxaridGrunt, 900.0f, 0.0f);
+
+  // A live enemy's hit, after a shield soaks part of it.
+  w.hero().shield = 4.0f;
+  w.combat.damagePlayer(w.hero(), 10.0f, grunt);
+  assert(w.entries.size() == 1);
+  assert(w.entries[0].cause == Cause::EnemyHit);
+  assert(w.entries[0].sourceId == grunt);
+  assert(w.entries[0].detail == static_cast<int>(EnemyKind::VenoxaridGrunt));
+  assert(near(w.entries[0].amount, 500.0f - w.hero().health));
+  assert(near(w.entries[0].amount, 6.0f));
+
+  // Its own ground damage over time.
+  w.combat.damagePlayer(w.hero(), 5.0f, grunt, DamageFlag::Dot);
+  assert(w.entries.back().cause == Cause::EnemyHazard);
+
+  // Passed on from a crewmate.
+  w.combat.damagePlayer(w.hero(), 5.0f, grunt, DamageFlag::Shared);
+  assert(w.entries.back().cause == Cause::Shared);
+
+  // No enemy, tagged by the caller (the finale's zone).
+  {
+    HealthLedger::Scope zone(Cause::ZoneDamage);
+    w.combat.damagePlayer(w.hero(), 5.0f, 0, DamageFlag::Dot);
+  }
+  assert(w.entries.back().cause == Cause::ZoneDamage);
+  w.combat.damagePlayer(w.hero(), 5.0f, 0);
+  assert(w.entries.back().cause == Cause::Other);
+
+  // A shot landing after its enemy died.
+  w.enemies.find(grunt)->state = EnemyState::Dead;
+  w.combat.damagePlayer(w.hero(), 5.0f, grunt);
+  assert(w.entries.back().cause == Cause::EnemyHitOrphan);
+
+  // A killing blow counts only the health there was.
+  w.hero().health = 3.0f;
+  const size_t before = w.entries.size();
+  uint32_t other = w.enemies.spawn(EnemyKind::VenoxaridGrunt, 900.0f, 0.0f);
+  w.combat.damagePlayer(w.hero(), 50.0f, other);
+  assert(w.entries.size() == before + 1);
+  assert(near(w.entries.back().amount, 3.0f));
+  std::cout << "  ok: hits are ledgered by cause, after shields\n";
+}
+
+void testWoundTicksAndStacks() {
+  World w;
+  uint32_t grunt = w.enemies.spawn(EnemyKind::VenoxaridGrunt, 900.0f, 0.0f);
+  w.combat.applyToPlayer(w.hero(), EffectType::Wound, 2, grunt);
+  w.combat.applyToPlayer(w.hero(), EffectType::Wound, 1, HERO);
+  assert(w.stacks.size() == 2);
+  assert(w.stacks[0].added == 2 && w.stacks[0].sourceId == grunt);
+  assert(w.stacks[1].added == 1 && w.stacks[1].sourceId == HERO);
+  // At the cap, nothing more is added.
+  w.combat.applyToPlayer(w.hero(), EffectType::Wound, 50, grunt);
+  const int cap = EffectRegistry::get(EffectType::Wound).maxStacks;
+  assert(w.stacks.back().added == cap - 3);
+
+  for (int i = 0; i < 70; i++) {
+    w.effects.update(TICK_MS, w.players, w.enemies.getEnemies(), &w.enemies);
+  }
+  assert(w.total(Cause::EffectDot) > 0.0f);
+  for (const auto& e : w.entries) {
+    assert(e.cause == Cause::EffectDot);
+    assert(e.detail == static_cast<int>(EffectType::Wound));
+    assert(e.sourceId == grunt);  // whoever opened the instance
+  }
+  assert(near(w.total(), 500.0f - w.hero().health));
+  std::cout << "  ok: Wound ticks and the stacks behind them are ledgered\n";
+}
+
+void testEverythingAddsUp() {
+  World w;
+  uint32_t grunt = w.enemies.spawn(EnemyKind::VenoxaridGrunt, 900.0f, 0.0f);
+  w.combat.applyToPlayer(w.hero(), EffectType::Poison, 3, grunt);
+  for (int i = 0; i < 400; i++) {
+    if (i % 30 == 0) w.combat.damagePlayer(w.hero(), 7.0f, grunt);
+    w.combat.update(TICK_MS);
+    w.effects.update(TICK_MS, w.players, w.enemies.getEnemies(), &w.enemies);
+  }
+  assert(w.total(Cause::EnemyHit) > 0.0f);
+  assert(w.total(Cause::EffectDot) > 0.0f);
+  assert(near(w.total(), 500.0f - w.hero().health));
+  std::cout << "  ok: the ledger adds up to the health lost\n";
+}
+
+void testRaidAndProwlerTags() {
+  World w;
+  // The Behemoth always walks on the ship; only a raid makes it a raider.
+  uint32_t stray = w.enemies.spawn(EnemyKind::VenoxaridBehemoth, 0.0f, 0.0f);
+  assert(w.enemies.find(stray)->targetShip);
+  assert(!w.enemies.find(stray)->fromRaid);
+  EnemySystem::SpawnOptions raid;
+  raid.targetShip = true;
+  uint32_t raider =
+      w.enemies.spawn(EnemyKind::VenoxaridBehemoth, 0.0f, 0.0f, raid);
+  assert(w.enemies.find(raider)->fromRaid);
+  EnemySystem::SpawnOptions prowl;
+  prowl.prowler = true;
+  uint32_t prowler = w.enemies.spawn(EnemyKind::VenoxaridGrunt, 0.0f, 0.0f, prowl);
+  assert(w.enemies.find(prowler)->prowler);
+  assert(!w.enemies.find(prowler)->fromRaid);
+  assert(!w.enemies.find(stray)->prowler);
+  std::cout << "  ok: raid and prowler tags\n";
+}
+
+void testNoSinkNoCost() {
+  World w;
+  HealthLedger::sink() = nullptr;
+  HealthLedger::stacksSink() = nullptr;
+  w.combat.damagePlayer(w.hero(), 10.0f, 0);
+  assert(w.entries.empty() && near(w.hero().health, 490.0f));
+  std::cout << "  ok: with no sink the game is unchanged\n";
+}
+
+}  // namespace
+
+int main() {
+  Logger::init();
+  std::cout << "Health ledger (#126)\n";
+  testHitsByCause();
+  testWoundTicksAndStacks();
+  testEverythingAddsUp();
+  testRaidAndProwlerTags();
+  testNoSinkNoCost();
+  std::cout << "All health ledger tests passed\n";
+  return 0;
+}

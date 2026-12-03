@@ -51,6 +51,9 @@ struct Enemy : public Animatable {
   bool airborne() const { return airMs > 0.0f && state != EnemyState::Dead; }
   float deadMs = 0.0f;         // time since death (removed after a delay)
   bool targetShip = false;     // marches on the ship instead of players
+  bool fromRaid = false;       // came with a ship raid (the Behemoth always
+                               // targets the ship, raid or not)
+  bool prowler = false;        // came with a prowler pack (H4)
   bool elite = false;
   bool droppedCivilianProps = false;
   bool campGuard = false;      // stays near its camp until provoked
