@@ -1732,7 +1732,12 @@ struct SuitView {
     suit.coreGrade = coreGrade;
     suit.nodeGenus = nodes;
     suit.nodeGrade = grades;
+    suit.archetype = Arena::suitArchetype(characterId);
     return suit;
+  }
+  // Another archetype's signature node is not drawn at all.
+  bool visible(int node) const {
+    return Arena::nodeOpenTo(node, Arena::suitArchetype(characterId));
   }
   // A part's own effect, in this hero's numbers.
   std::string partText(InfusionPart part) const {
@@ -2290,7 +2295,9 @@ void ArenaView::drawSuitScreen(bool intermission) {
       std::vector<int> row;
       for (int i = 0; i < Arena::suitNodeCount(); i++) {
         const Arena::SuitNode& node = Arena::suitNode(i);
-        if (node.tree == tree && node.tier == tier) row.push_back(i);
+        if (node.tree == tree && node.tier == tier && suit.visible(i)) {
+          row.push_back(i);
+        }
       }
       float along = firstStep + tierStep * (tier - 1);
       for (size_t k = 0; k < row.size(); k++) {
@@ -2325,7 +2332,9 @@ void ArenaView::drawSuitScreen(bool intermission) {
                   lit ? 3.0f : 1.5f);
       for (int i = 0; i < Arena::suitNodeCount(); i++) {
         const Arena::SuitNode& node = Arena::suitNode(i);
-        if (node.tree != tree || node.tier != tier) continue;
+        if (node.tree != tree || node.tier != tier || !suit.visible(i)) {
+          continue;
+        }
         bool filled = suit.nodes[i] != Genus::None;
         dl->AddLine(mid, nodePos[i],
                     filled ? genusColor(suit.nodes[i], 0.9f) : dim,
@@ -2406,6 +2415,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
 
   // Tree nodes.
   for (int i = 0; i < Arena::suitNodeCount(); i++) {
+    if (!suit.visible(i)) continue;
     const Arena::SuitNode& node = Arena::suitNode(i);
     ImVec2 at = nodePos[i];
     NodeState state = suit.state(i);
@@ -2455,6 +2465,12 @@ void ArenaView::drawSuitScreen(bool intermission) {
     dl->AddCircleFilled(at, nodeRadius, fill, 28);
     dl->AddCircle(at, nodeRadius, ring, 28,
                   state == NodeState::Filled ? 2.5f : 1.5f);
+    if (node.archetype != Arena::ANY_ARCHETYPE) {
+      // A signature talent: a second, gold ring marks it as your
+      // archetype's own.
+      dl->AddCircle(at, nodeRadius + 4.0f, IM_COL32(255, 205, 90, 200), 28,
+                    1.5f);
+    }
     if (canSlot) {
       dl->AddCircle(at, nodeRadius + 2.0f + 3.0f * pulse,
                     genusColor(picked, 0.9f), 28, 2.5f);
@@ -2480,6 +2496,11 @@ void ArenaView::drawSuitScreen(bool intermission) {
       ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s  (%s, tier %d)",
                          node.name, Arena::treeName(node.tree), node.tier);
       ImGui::TextUnformatted(node.description);
+      if (node.archetype != Arena::ANY_ARCHETYPE) {
+        ImGui::TextColored(
+            ImVec4(1.0f, 0.8f, 0.35f, 1.0f), "%s signature talent.",
+            Arena::archetypeName(static_cast<Arena::Archetype>(node.archetype)));
+      }
       if (node.tier >= 3) {
         ImGui::TextDisabled("Needs a %s infusion or better.",
                             Arena::gradeName(Arena::tierMinGrade(node.tier)));

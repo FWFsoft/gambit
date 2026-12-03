@@ -778,7 +778,10 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
                             : (sharpened ? 0.40f : 0.05f) +
                                   Infusions::critChanceBonus(*attacker);
       crit = (flags & DamageFlag::ForceCrit) != 0 || random01() < chance;
-      if (crit) damage *= sharpened ? 2.0f : 1.75f;
+      if (crit) {
+        damage *= (sharpened ? 2.0f : 1.75f) +
+                  Infusions::critDamageBonus(*attacker, chance);
+      }
     }
   }
   // How hard the blow is, before the target's armour: drives the hitstop.
@@ -1000,14 +1003,26 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   }
   if (damage <= 0.0f) return 0.0f;
 
+  // What Guard, Fortified and a shield keep off (Retribution).
+  float prevented = 0.0f;
+  const int fortified =
+      effectManager->getPlayerEffects(player.id).getStacks(EffectType::Fortified);
   if (flags & DamageFlag::Dot) {
     damage *= effectManager->calculateModifiers(player.id, false)
                   .damageTakenMultiplier;
   } else {
+    float raw = damage;
     auto consumed = effectManager->consumeOnDamage(player.id, false, damage);
     if (consumed.guardPrevented > 0.0f) {
       notifyGuardLost(false, player.id, player.x, player.y,
                       consumed.guardPrevented);
+    }
+    prevented += consumed.guardPrevented;
+    if (fortified > 0) {
+      prevented += (raw - consumed.guardPrevented) *
+                   std::min(0.9f, fortified * EffectRegistry::get(
+                                                  EffectType::Fortified)
+                                                  .baseIntensity);
     }
   }
 
@@ -1022,8 +1037,10 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     float absorbed = std::min(player.shield, damage);
     player.shield -= absorbed;
     damage -= absorbed;
+    prevented += absorbed;
     if (player.shield <= 0.0f) player.shieldMs = 0.0f;
   }
+  if (prevented > 0.0f) Infusions::onDamagePrevented(player, prevented);
   const float healthBefore = player.health;
   player.health -= damage;
   recordLoss(player, healthBefore - std::max(0.0f, player.health),
@@ -1114,6 +1131,9 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
         kit->onHealDone(*this, *healer, target, amount);
       }
     }
+    if (!isEcho && healer->id != target.id) {
+      Infusions::onHealDone(*this, *healer, target, amount);
+    }
   }
   if (allowEcho && applied > 0.0f) {
     for (auto& [id, observer] : players) {
@@ -1189,6 +1209,12 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
   if (has && (isHardCrowdControl(type) || type == EffectType::Grappled)) {
     noteSetup(sourceId, enemy);
   }
+  if (has && !had && type == EffectType::Grappled) {
+    // A grab is a displacement for the grabber's talents (Setup, Gather).
+    if (Player* grabber = findPlayer(sourceId)) {
+      Infusions::onDisplaced(*this, *grabber, enemy);
+    }
+  }
   if (has && def.category == EffectCategory::Debuff) {
     Infusions::onEnemyDebuffed(*this, enemy, type, stacks, sourceId,
                                durationMs);
@@ -1205,11 +1231,13 @@ void AbilitySystem::applyToPlayer(Player& player, EffectType type, int stacks,
   }
   float duration = durationMs >= 0.0f ? durationMs : def.baseDuration;
 
+  int heldBefore = effectManager->getPlayerEffects(player.id).getStacks(type);
   bool had = effectManager->getPlayerEffects(player.id).hasEffect(type);
   effectManager->applyEffect(player.id, type,
                              static_cast<uint8_t>(std::min(stacks, 255)),
                              duration, sourceId, players);
   bool has = effectManager->getPlayerEffects(player.id).hasEffect(type);
+  if (has) Infusions::onPlayerBuffed(*this, player, type, stacks, heldBefore);
   if (has && !had &&
       (isControlEffect(type) || type == EffectType::Berserk ||
        type == EffectType::Stealth)) {
@@ -1535,6 +1563,15 @@ void AbilitySystem::pullEnemy(Enemy& enemy, float toX, float toY,
 // ---------------------------------------------------------------------------
 // Setup credit and plays (#120)
 // ---------------------------------------------------------------------------
+
+void AbilitySystem::noteDisplaced(Enemy& enemy) {
+  if (acting.playerId == 0) return;
+  uint32_t enemyId = enemy.id;
+  noteSetup(acting.playerId, enemy);
+  Player* actor = findPlayer(acting.playerId);
+  Enemy* still = findEnemy(enemyId);
+  if (actor && still) Infusions::onDisplaced(*this, *actor, *still);
+}
 
 void AbilitySystem::noteSetup(uint32_t playerId, Enemy& enemy) {
   if (enemy.state == EnemyState::Dead || Arena::isPrisoner(enemy.type)) return;

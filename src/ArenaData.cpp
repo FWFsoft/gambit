@@ -1314,7 +1314,7 @@ static const SuitNode SUIT_NODES[] = {
      "+3% damage for every slotted infusion of your core's genus."},
     {InfusionTree::Genealogy, 2, Talent::HybridVigor, "Hybrid Vigor",
      "+4% damage and 4% less damage taken for every different genus in your "
-     "suit."},
+     "suit and every different buff on you (up to 6 buffs)."},
     {InfusionTree::Genealogy, 3, Talent::Overcharge, "Overcharge",
      "Your core ability deals 30% more damage."},
     {InfusionTree::Genealogy, 3, Talent::SharedGift, "Shared Gift",
@@ -1324,11 +1324,88 @@ static const SuitNode SUIT_NODES[] = {
      "Genus effects of your core's genus count one level higher."},
     {InfusionTree::Genealogy, 4, Talent::FeedbackLoop, "Feedback Loop",
      "Kills take 0.5 s off your core ability's cooldown."},
+    // ---- Signature talents (G5, #127): tier 3, one archetype each ----------
+    // Playmaker
+    {InfusionTree::Offense, 3, Talent::Setup, "Setup",
+     "Enemies you grab, throw, pull or knock up are Vulnerable x3 for 3 s, "
+     "so the crew hits them harder.",
+     static_cast<int8_t>(Archetype::Playmaker)},
+    {InfusionTree::Defense, 3, Talent::CrowdShield, "Crowd Shield",
+     "+1 Fortified for each enemy within 300 you have crowd-controlled (up "
+     "to 5).",
+     static_cast<int8_t>(Archetype::Playmaker)},
+    {InfusionTree::Mobility, 3, Talent::Gather, "Gather",
+     "An enemy you throw, pull or knock up takes the debuffs off every "
+     "enemy it flies into.",
+     static_cast<int8_t>(Archetype::Playmaker)},
+    {InfusionTree::Genealogy, 3, Talent::Lockdown, "Lockdown",
+     "Crowd control on enemies your core affects lasts 50% longer, and they "
+     "are Doomed (no cleansing) while it holds.",
+     static_cast<int8_t>(Archetype::Playmaker)},
+    // Winger
+    {InfusionTree::Offense, 3, Talent::Conduit, "Conduit",
+     "Your heals also give the ally 1 stack of every buff you carry.",
+     static_cast<int8_t>(Archetype::Winger)},
+    {InfusionTree::Defense, 3, Talent::Purifier, "Purifier",
+     "Your heals Purify the ally's heaviest debuff into its opposite buff "
+     "(once a second per ally).",
+     static_cast<int8_t>(Archetype::Winger)},
+    {InfusionTree::Mobility, 3, Talent::Arrival, "Arrival",
+     "Ending your SHIFT within 150 of an ally Hastes them x2 and heals them "
+     "for 5% of their max health.",
+     static_cast<int8_t>(Archetype::Winger)},
+    {InfusionTree::Genealogy, 3, Talent::Lifeblood, "Lifeblood",
+     "Your core heals each ally it affects for 3% of their max health per "
+     "effect it changes on them (up to 5).",
+     static_cast<int8_t>(Archetype::Winger)},
+    // Defender
+    {InfusionTree::Offense, 3, Talent::Retribution, "Retribution",
+     "Damage your Guard, shields and Fortified prevent builds up, to 60; "
+     "your next hit deals it.",
+     static_cast<int8_t>(Archetype::Defender)},
+    {InfusionTree::Defense, 3, Talent::LightningRod, "Lightning Rod",
+     "Your SHIFT Marks you for 3 s: enemies within 300 attack you, and you "
+     "are Fortified x2 while it lasts.",
+     static_cast<int8_t>(Archetype::Defender)},
+    {InfusionTree::Mobility, 3, Talent::Anchor, "Anchor",
+     "After 1 s without moving, allies within 250 are Fortified and cannot "
+     "be slowed or rooted.",
+     static_cast<int8_t>(Archetype::Defender)},
+    {InfusionTree::Genealogy, 3, Talent::Bastion, "Bastion",
+     "Regain 1 Guard every 2 s, up to 3; every 25 max health above your "
+     "base raises that cap by 1.",
+     static_cast<int8_t>(Archetype::Defender)},
+    // Striker
+    {InfusionTree::Offense, 3, Talent::Overkill, "Overkill",
+     "Crit chance over 100% becomes crit damage. Sharpened again while "
+     "Sharpened adds 10% crit damage (up to 10 times) while it lasts.",
+     static_cast<int8_t>(Archetype::Striker)},
+    {InfusionTree::Defense, 3, Talent::Overclock, "Overclock",
+     "Always Vulnerable x3, but Empowered goes 3 stacks past its cap, and "
+     "you start each fight Empowered x2.",
+     static_cast<int8_t>(Archetype::Striker)},
+    {InfusionTree::Mobility, 3, Talent::Momentum, "Momentum",
+     "+1% damage for every 1% move speed above your base (up to +40%).",
+     static_cast<int8_t>(Archetype::Striker)},
+    {InfusionTree::Genealogy, 3, Talent::Opportunist, "Opportunist",
+     "Killing an enemy that carries a crewmate's debuff takes 1 s off your "
+     "core's cooldown.",
+     static_cast<int8_t>(Archetype::Striker)},
 };
 static_assert(sizeof(SUIT_NODES) / sizeof(SUIT_NODES[0]) == TALENT_COUNT,
               "one suit node per talent");
 
 int suitNodeCount() { return TALENT_COUNT; }
+
+bool nodeOpenTo(int node, int archetype) {
+  int8_t owner = suitNode(node).archetype;
+  return owner == ANY_ARCHETYPE || owner == archetype;
+}
+
+int suitArchetype(uint32_t characterId) {
+  const KitInfo* kit = kitInfo(characterId);
+  return kit ? static_cast<int>(kit->archetype) : ANY_ARCHETYPE;
+}
 
 const SuitNode& suitNode(int index) {
   assert(index >= 0 && index < TALENT_COUNT);
@@ -1540,6 +1617,8 @@ SlotBlock slotBlock(const SuitSlots& suit, int node, Genus genus, int grade,
     return suit.core == Genus::None ? SlotBlock::None : SlotBlock::NodeNotOpen;
   }
   assert(node >= 0 && node < TALENT_COUNT);
+  // Another archetype's signature node does not exist for this suit.
+  if (!nodeOpenTo(node, suit.archetype)) return SlotBlock::NodeNotOpen;
   if (nodeState(suit.nodeGenus, suit.core != Genus::None, node, maxTier) !=
       NodeState::Open) {
     return SlotBlock::NodeNotOpen;

@@ -504,9 +504,8 @@ class AbilitySystem {
   // `playerId` controlled or moved `enemy`. Only Playmakers earn credit.
   void noteSetup(uint32_t playerId, Enemy& enemy);
   // The acting player moved `enemy` (shove, knock-up, pull, throw).
-  void noteDisplaced(Enemy& enemy) {
-    if (acting.playerId != 0) noteSetup(acting.playerId, enemy);
-  }
+  // Also fires the actor's on-displace talents (Setup, Gather).
+  void noteDisplaced(Enemy& enemy);
 
   // Running totals per player for ArenaSim's balance table (issue #113).
   // Never reset by the game: the sim reads them at the end of a run.

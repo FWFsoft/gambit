@@ -21,6 +21,81 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-02: The 16 signature talents, and CPU builds take them (G5, #127)
+- **Decision:** every tree's tier 3 gets a third option that only one
+  archetype sees (specs/infusion-builds.md, "Signature talents"), plus the
+  Hybrid Vigor rework. Another archetype's signature is not drawn in the
+  suit and cannot be slotted; yours wears a gold second ring and says
+  "<Archetype> signature talent" in its tooltip.
+  - **Playmaker:** Setup (grab, throw, pull or knock up: Vulnerable x3 for
+    3 s), Crowd Shield (+1 Fortified per enemy you control within 300, up
+    to 5), Gather (a thrown enemy strips the debuffs off what it touches
+    for 0.6 s of flight; Doomed ones are copied, not taken), Lockdown (CC
+    on enemies your core affects lasts 50% longer, Doomed meanwhile).
+  - **Winger:** Conduit (heals hand the ally 1 stack of each buff you
+    carry, never more than you hold), Purifier (heals turn the ally's
+    heaviest debuff into its opposite buff, once a second per ally),
+    Arrival (0.35 s after SHIFT, allies within 150 get Haste x2 and 5% max
+    health), Lifeblood (the core heals each ally it touches 3% max health
+    per effect it changed on them, up to 5; Stasis counts the buffs it
+    freezes).
+  - **Defender:** Retribution (damage Guard, shields and Fortified keep
+    off is stored, up to 60, and dealt by your next hit), Lightning Rod
+    (SHIFT: Marked and Fortified x2 for 3 s, enemies within 300 taunted),
+    Anchor (after 1 s still, allies within 250 are Fortified and
+    Unbounded), Bastion (1 Guard every 2 s up to 3, +1 cap per 25 max
+    health above base).
+  - **Striker:** Overkill (crit chance over 100% becomes crit damage;
+    Sharpened re-applied while Sharpened adds 10% crit damage, up to 10,
+    until it ends), Overclock (always Vulnerable x3 unless Fortified;
+    Empowered counts 3 stacks past its cap; an enemy within 400 after 5 s
+    with none Empowers you x2), Momentum (+1% damage per 1% move speed
+    above base, up to 40%), Opportunist (killing an enemy carrying a
+    crewmate's debuff takes 1 s off your core).
+  - **Hybrid Vigor** also counts distinct buffs on you (up to 6).
+  - **CPU builds** take the signature where the spec names it, in the deep
+    tree or the shallow tree's tier 3; a two-archetype build falls back
+    (a Playmaker Courier takes Tailwind, a Striker Glacier Turret skips
+    Anchor). Retribution is in no build: the spec gives none to the
+    Defender's Offense signature.
+- **Pillars:** Creative Builds (each archetype now has four ways to bend a
+  tree its own way, and the same item tree reads differently per hero);
+  Comradery (most signatures pay off through the crew: Setup, Conduit,
+  Arrival, Anchor, Lightning Rod, Opportunist); Clarity (the gold ring
+  marks yours; other archetypes' nodes are hidden so the suit is not
+  crowded). Trades against Clarity a little: tier 3 now shows three options
+  instead of two, and Gather, Conduit and Purifier add more effect-verb
+  flashes in fights.
+- **Why:** #127 and the spec's order of work, item 5. Readings the table
+  left open, each a first guess:
+  - "Grab, throw, slam or knock up" is any displacement the Playmaker
+    causes (the setup-credit hook) plus a grab.
+  - Overkill: Sharpened is one stack and flat 40% crit today, so "crit
+    over 100%" never fires yet, and "stacks past the cap" counts
+    re-applications. It waits on the crit system in the spec.
+  - Overclock's "each fight" is "an enemy within 400 after 5 s with none";
+    any Fortified (not only your own Inversion) holds the Vulnerable off.
+  - **Conflict with the spec:** build 3 (Gravity Well) lists Crowd Shield
+    in its Genealogy tree, but the signature table puts it in Defense. As
+    built it is the shallow Defense pick, and Genealogy tier 3 stays Shared
+    Gift (noted in the spec).
+  - ArenaSim (80 seeds, starts 1/101/201/301), before -> after:
+    default crew wins 79 -> 80/80, crew downs 1.68 -> 1.60, dead time
+    25.5% -> 25.3%; Suds/Gravon/Stitches/Zephyr wins 77 -> 75/80, downs
+    3.61 -> 3.66, dead time 25.9% -> 26.3% (both within batch noise).
+    Gravon's builds score 6.6k-8.1k (default crew; was 6.5k-7.9k), Haymaker
+    still on top, no new runaway. Only Gravon reliably reaches tier 3 (the
+    top scorer collects the drops); Isaac, Suds and Zephyr finish 10-40% of
+    their builds, so most signatures barely show in the sim yet.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h` and `src/ArenaData.cpp` (Talent,
+  SuitNode::archetype, nodeOpenTo, SuitSlots::archetype),
+  `include/Infusions.h` and `src/Infusions.cpp` (tuning and behaviour),
+  `src/AbilitySystem.cpp` (displace, heal, buff, crit and
+  damage-prevented hooks), `src/ArenaHud.cpp`, `src/CpuBuilds.cpp`,
+  `tests/test_signature_talents.cpp`, `tests/test_cpu_builds.cpp`,
+  `tests/arena_sim.cpp` (score per build), `specs/infusion-builds.md`
+
 ## 2026-12-02: Volgore's chain is drawn, and his landings send a molten line
 - **Decision:** two visual changes from the second playtest:
   - **Blood Price and Chain Sweep throw the real chain.** The hook head

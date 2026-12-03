@@ -617,6 +617,26 @@ target_include_directories(test_crown SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_crown PRIVATE include tests)
 target_link_libraries(test_crown PRIVATE spdlog::spdlog SDL2::SDL2)
 
+# Signature talents (G5, #127): one tier-3 option per tree per archetype.
+add_executable(test_signature_talents
+    tests/test_signature_talents.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_signature_talents SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_signature_talents PRIVATE include tests)
+target_link_libraries(test_signature_talents PRIVATE spdlog::spdlog SDL2::SDL2)
+
 # CPU builds (H3, #123): build choice and the slotting policy.
 add_executable(test_cpu_builds
     tests/test_cpu_builds.cpp
@@ -1065,6 +1085,7 @@ add_test(NAME WadeKit COMMAND test_wade_kit)
 add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME Infusions COMMAND test_infusions)
 add_test(NAME Crown COMMAND test_crown)
+add_test(NAME SignatureTalents COMMAND test_signature_talents)
 add_test(NAME CpuBuilds COMMAND test_cpu_builds)
 add_test(NAME RoofTurrets COMMAND test_roof_turrets)
 add_test(NAME Channeler COMMAND test_channeler)
