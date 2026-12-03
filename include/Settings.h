@@ -23,6 +23,10 @@ struct Settings {
   // Nameplates: health bars and names over heads (Z toggles; off by default).
   bool nameplates = false;
 
+  // Text language: assets/text/<language>.txt over en.txt (include/Text.h).
+  // Read once at startup.
+  std::string language = "en";
+
   // What the audio systems apply (0..1): the sliders through a perceptual
   // curve, master times the channel, 0 when muted. docs/design/SFX.md.
   float musicGain() const { return gain(musicVolume); }

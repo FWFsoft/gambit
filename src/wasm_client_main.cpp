@@ -46,9 +46,18 @@
 #include "config/ScreenConfig.h"
 #include "config/TimingConfig.h"
 #include "GameSession.h"
+#include "Settings.h"
+#include "Text.h"
 
 int main(int argc, char* argv[]) {
   Logger::init();
+
+  // Pick the text language before anything reads text (include/Text.h).
+  {
+    Settings saved;
+    saved.load(Settings::DEFAULT_FILENAME);
+    Text::setLocale(saved.language);
+  }
   Logger::info("=== WASM Client Starting ===");
 
   // Load item definitions

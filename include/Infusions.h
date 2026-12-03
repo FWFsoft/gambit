@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "AbilitySystem.h"
+#include "TalentTuning.h"
 
 // Suit infusions. See specs/genera-and-infusion-system.md.
 //
@@ -93,37 +94,37 @@ float speedMultiplier(const Player& player);
 bool blocksCrowdControl(const Player& player);
 
 // ---- signature talents (G5, #127) --------------------------------------------
-// Tuning (first guesses; specs/infusion-builds.md, "Signature talents").
-constexpr float SETUP_MS = 3000.0f;
-constexpr int SETUP_VULNERABLE = 3;
-constexpr float CROWD_SHIELD_RADIUS = 300.0f;
-constexpr int CROWD_SHIELD_MAX = 5;
-constexpr float GATHER_MS = 600.0f;        // how long a thrown enemy gathers
-constexpr float GATHER_REACH = 40.0f;      // past its own radius
-constexpr float LOCKDOWN_EXTEND = 1.5f;
-constexpr float PURIFIER_GATE_MS = 1000.0f;  // per ally
-constexpr float ARRIVAL_CHECK_MS = 350.0f;   // after SHIFT: where you landed
-constexpr float ARRIVAL_RADIUS = 150.0f;
-constexpr float ARRIVAL_HEAL = 0.05f;
-constexpr float LIFEBLOOD_HEAL = 0.03f;
-constexpr int LIFEBLOOD_MAX_EFFECTS = 5;
-constexpr float RETRIBUTION_CAP = 60.0f;
-constexpr float LIGHTNING_ROD_MS = 3000.0f;
-constexpr float LIGHTNING_ROD_RADIUS = 300.0f;
-constexpr float ANCHOR_STILL_MS = 1000.0f;
-constexpr float ANCHOR_RADIUS = 250.0f;
-constexpr float BASTION_REGEN_MS = 2000.0f;
-constexpr int BASTION_BASE_CAP = 3;
-constexpr float BASTION_HEALTH_PER_GUARD = 25.0f;
-constexpr int OVERKILL_MAX = 10;
-constexpr float OVERKILL_PER_STACK = 0.10f;
-constexpr int OVERCLOCK_VULNERABLE = 3;
-constexpr int OVERCLOCK_EXTRA_EMPOWERED = 3;
-constexpr int OVERCLOCK_OPENER = 2;
-constexpr float OVERCLOCK_QUIET_MS = 5000.0f;  // "out of a fight"
-constexpr float OVERCLOCK_FIGHT_RADIUS = 400.0f;
-constexpr float MOMENTUM_CAP = 0.40f;
-constexpr float OPPORTUNIST_MS = 1000.0f;
+// Tuning: include/TalentTuning.h (the tooltips read it too).
+using Arena::TalentTuning::SETUP_MS;
+using Arena::TalentTuning::SETUP_VULNERABLE;
+using Arena::TalentTuning::CROWD_SHIELD_RADIUS;
+using Arena::TalentTuning::CROWD_SHIELD_MAX;
+using Arena::TalentTuning::GATHER_MS;
+using Arena::TalentTuning::GATHER_REACH;
+using Arena::TalentTuning::LOCKDOWN_EXTEND;
+using Arena::TalentTuning::PURIFIER_GATE_MS;
+using Arena::TalentTuning::ARRIVAL_CHECK_MS;
+using Arena::TalentTuning::ARRIVAL_RADIUS;
+using Arena::TalentTuning::ARRIVAL_HEAL;
+using Arena::TalentTuning::LIFEBLOOD_HEAL;
+using Arena::TalentTuning::LIFEBLOOD_MAX_EFFECTS;
+using Arena::TalentTuning::RETRIBUTION_CAP;
+using Arena::TalentTuning::LIGHTNING_ROD_MS;
+using Arena::TalentTuning::LIGHTNING_ROD_RADIUS;
+using Arena::TalentTuning::ANCHOR_STILL_MS;
+using Arena::TalentTuning::ANCHOR_RADIUS;
+using Arena::TalentTuning::BASTION_REGEN_MS;
+using Arena::TalentTuning::BASTION_BASE_CAP;
+using Arena::TalentTuning::BASTION_HEALTH_PER_GUARD;
+using Arena::TalentTuning::OVERKILL_MAX;
+using Arena::TalentTuning::OVERKILL_PER_STACK;
+using Arena::TalentTuning::OVERCLOCK_VULNERABLE;
+using Arena::TalentTuning::OVERCLOCK_EXTRA_EMPOWERED;
+using Arena::TalentTuning::OVERCLOCK_OPENER;
+using Arena::TalentTuning::OVERCLOCK_QUIET_MS;
+using Arena::TalentTuning::OVERCLOCK_FIGHT_RADIUS;
+using Arena::TalentTuning::MOMENTUM_CAP;
+using Arena::TalentTuning::OPPORTUNIST_MS;
 
 // The acting player threw, pulled, knocked up or grabbed `enemy`.
 void onDisplaced(AbilitySystem& sys, Player& player, Enemy& enemy);

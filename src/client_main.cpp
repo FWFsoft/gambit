@@ -48,9 +48,18 @@
 #include "transport/ENetTransport.h"
 #include "transport/InMemoryTransport.h"
 #include "GameSession.h"
+#include "Settings.h"
+#include "Text.h"
 
 int main(int argc, char* argv[]) {
   Logger::init();
+
+  // Pick the text language before anything reads text (include/Text.h).
+  {
+    Settings saved;
+    saved.load(Settings::DEFAULT_FILENAME);
+    Text::setLocale(saved.language);
+  }
 
   // Parse command line arguments
   //   --embedded          run the server inside this process (solo play)

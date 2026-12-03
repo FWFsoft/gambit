@@ -21,6 +21,50 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-02: Player-facing text moves to a string table (#85)
+- **Decision:** every string a player reads on the main surfaces now lives in
+  `assets/text/en.txt` (886 keys), not in the code. Covered: HUD (top bar,
+  action bar, target plate, threat, prompts, camp panel, downed and end
+  screens), banners and floating text, the suit screen and its tooltips, the
+  pack view, menus (title, character select, main, settings, pause), crew
+  cards, world labels, and every kit, core, infusion, part and talent
+  name and description, plus genus, tree, grade, role and enemy names.
+  - Format: `key = text`, one per line, with named placeholders
+    (`{damage}`). Code names keys through `Text::Id` (`include/TextKeys.def`),
+    so a typo fails to compile; table text is keyed by string and checked by
+    `tests/test_text.cpp`, which also checks there are no unused keys and that
+    every placeholder is filled.
+  - Talent numbers now come from `include/TalentTuning.h`, which the rules in
+    `src/Infusions.cpp` use too, so a talent tooltip cannot drift from what it
+    does. The G5 signature talents' tuning moved there from
+    `include/Infusions.h` (which now aliases it). Part and Crown text use the
+    existing constants.
+  - A translation is a new `assets/text/<locale>.txt` and `language=<locale>`
+    in settings.ini; missing keys fall back to English. None is added.
+  - Wording is unchanged, except three fixes where the text was wrong:
+    Toxic Blade said enemies "gain Wound" (the code applies Poison); the Crown
+    part said "(up to 5)" (Sharpened caps at 1); five kit strings used curly
+    apostrophes that the default font draws as "?".
+  - `docs/copy/REVIEW.md` lists every string with where it shows and 122
+    flags (unclear, jargon, inconsistent names, too long, numbers not tied to
+    the code) for the human copy pass. #85 stays open for that pass.
+- **Pillars:** Clarity (one place to fix wording; numbers in tooltips match
+  the rules). Neutral on the others: nothing looks or plays differently.
+- **Why:** the user asked for a human touch on the wording and for the text
+  to be in one place for translation and de-slopping, instead of an agent
+  rewording it. A JSON file was considered; no JSON library is in vcpkg, and
+  `key = text` is easier for a writer to edit.
+- **Not yet extracted:** status effect names in `src/Effect.cpp` (chips,
+  tooltips), ability key labels (LMB, Q...), the dev panels (training meter,
+  effect lab), the prototype arena's compass labels, the legacy prototype UI
+  in `src/UISystem.cpp` (inventory, objectives window, YOU DIED), hero names
+  (also used as ids), and the numbers inside kit and genus-effect
+  descriptions (written in the text; the review sheet flags each).
+- **Status:** Built, needs review
+- **Where:** `include/Text.h`, `src/Text.cpp`, `include/TextKeys.def`,
+  `assets/text/en.txt`, `include/TalentTuning.h`, `tests/test_text.cpp`,
+  `tools/text/review_sheet.py`, `docs/copy/REVIEW.md`
+
 ## 2026-12-02: The 16 signature talents, and CPU builds take them (G5, #127)
 - **Decision:** every tree's tier 3 gets a third option that only one
   archetype sees (specs/infusion-builds.md, "Signature talents"), plus the

@@ -27,6 +27,7 @@
 #include "Texture.h"
 #include "TextureManager.h"
 #include "config/ScreenConfig.h"
+#include "Text.h"
 
 using namespace ArenaDraw;
 
@@ -381,10 +382,15 @@ void ArenaView::drawCrewEdgeCues() {
     dl->AddRectFilled(ca, cb, IM_COL32(14, 16, 26, 215), 5.0f);
     dl->AddRect(ca, cb, colour, 5.0f, 0, 2.0f);
     const CharacterDefinition* def = heroDef(state.characterId);
-    const char* status = dead ? "DOWN" : (ping ? "HELP!" : "LOW");
+    const char* status = Text::cstr(dead ? Text::Id::CrewDown
+                                    : (ping ? Text::Id::CrewHelp
+                                            : Text::Id::CrewLow));
     char line[48];
-    std::snprintf(line, sizeof line, "%s  %s", def ? def->name.c_str() : "?",
-                  status);
+    std::snprintf(line, sizeof line, "%s",
+                  Text::fmt(Text::Id::CrewCardLine,
+                            {{"hero", def ? def->name.c_str() : "?"},
+                             {"status", status}})
+                      .c_str());
     text(dl, ImVec2(ca.x + 6.0f, ca.y + 3.0f), IM_COL32(240, 242, 250, 255),
          12.0f, line, false);
     bar(dl, ImVec2(ca.x + 6.0f, ca.y + 19.0f), cw - 12.0f, 6.0f,
@@ -573,7 +579,7 @@ void ArenaView::drawCrewOverhead(ImDrawList* dl) {
           1.0f, 2.0f * (1.0f - ping->ageMs / ArenaClient::HELP_PING_LIFE_MS));
       text(dl, ImVec2(feet.x, top - (id == me ? 30.0f : 44.0f) - 4.0f * pulse),
            rgba(HELP, fade), 16.0f + 2.0f * pulse,
-           id == me ? "HELP CALLED" : "HELP!");
+           Text::cstr(id == me ? Text::Id::CrewHelpCalled : Text::Id::CrewHelp));
     }
 
     // Lifeline's channel: how long he has held the bond, at its middle.
