@@ -775,6 +775,7 @@ add_executable(test_enemy_wound
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
