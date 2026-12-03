@@ -1117,6 +1117,31 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
   }
 }
 
+void EnemySystem::woundPlayer(Arena::EnemyKind kind, uint32_t enemyId,
+                              Player& victim, int stacks, int capOverride) {
+  if (!combat || stacks <= 0) return;
+  if (woundRules.scales) {
+    float mult = damageMultiplier;
+    if (Arena::questionFor(kind)) mult *= questionDamageMultiplier;
+    float owed = stacks * mult + woundCarry[enemyId];
+    stacks = static_cast<int>(owed);
+    woundCarry[enemyId] = owed - stacks;
+    if (stacks <= 0) return;
+  }
+  int cap = woundRules.otherCap;
+  if (kind == Arena::EnemyKind::VenoxaridGrunt) cap = woundRules.gruntCap;
+  if (kind == Arena::EnemyKind::VenoxaridBehemoth) cap = woundRules.behemothCap;
+  if (capOverride > 0) cap = cap > 0 ? std::min(cap, capOverride) : capOverride;
+  if (cap > 0) {
+    const int have =
+        combat->effects().getPlayerEffects(victim.id).getStacks(EffectType::Wound);
+    stacks = std::min(stacks, cap - have);
+    if (stacks <= 0) return;
+  }
+  combat->applyToPlayer(victim, EffectType::Wound, stacks, enemyId, -1.0f,
+                        woundRules.refresh);
+}
+
 void EnemySystem::resolveAttack(Enemy& enemy,
                                 std::unordered_map<uint32_t, Player>& players,
                                 EffectManager* effectManager) {
@@ -1154,17 +1179,14 @@ void EnemySystem::resolveAttack(Enemy& enemy,
   float dirY = d > 0.001f ? dy / d : 0.0f;
 
   // Genus flavour applied to whoever gets hit.
-  auto afflict = [this, genus, selfId, brute, effectManager](Player& victim,
-                                                             bool heavy) {
+  const Arena::EnemyKind kind = enemy.type;
+  auto afflict = [this, genus, selfId, brute, kind](Player& victim,
+                                                    bool heavy) {
     switch (genus) {
       case Genus::Venoxarid:
         // A Brute's bleed stops stacking at a cap the healer can see.
-        if (brute && effectManager) {
-          const EffectInstance* w = effectManager->getPlayerEffects(victim.id)
-                                        .findEffect(EffectType::Wound);
-          if (w && w->stacks >= Arena::Tuning::BRUTE_WOUND_CAP) break;
-        }
-        combat->applyToPlayer(victim, EffectType::Wound, heavy ? 2 : 1, selfId);
+        woundPlayer(kind, selfId, victim, heavy ? 2 : 1,
+                    brute ? Arena::Tuning::BRUTE_WOUND_CAP : 0);
         break;
       case Genus::Cerebrian:
         combat->applyToPlayer(victim, EffectType::Weakened, 1, selfId);
@@ -1180,7 +1202,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
         }
         break;
       case Genus::Magnarok:
-        if (heavy) combat->applyToPlayer(victim, EffectType::Wound, 2, selfId);
+        if (heavy) woundPlayer(kind, selfId, victim, 2);
         break;
       default:
         break;
@@ -1276,7 +1298,8 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       };
       // Poison and fire shots leave a hazard where they land.
       if (genus == Genus::Venoxarid || genus == Genus::Magnarok) {
-        shot.onEnd = [sys, genus, theme, selfId](AbilitySystem::Projectile& p) {
+        shot.onEnd = [this, sys, genus, theme, selfId,
+                      kind](AbilitySystem::Projectile& p) {
           AbilitySystem::Zone pool;
           pool.fromEnemy = true;
           pool.ownerId = selfId;
@@ -1287,10 +1310,10 @@ void EnemySystem::resolveAttack(Enemy& enemy,
           pool.tickMs = 600.0f;
           pool.theme = theme;
           pool.variant = 1;
-          pool.onPlayerTick = [sys, genus, selfId](AbilitySystem::Zone&,
-                                                   Player& victim) {
+          pool.onPlayerTick = [this, sys, genus, selfId,
+                               kind](AbilitySystem::Zone&, Player& victim) {
             if (genus == Genus::Venoxarid) {
-              sys->applyToPlayer(victim, EffectType::Wound, 1, selfId);
+              woundPlayer(kind, selfId, victim, 1);
             } else {
               sys->damagePlayer(victim, 6.0f, selfId, DamageFlag::Dot);
             }
@@ -1330,10 +1353,10 @@ void EnemySystem::resolveAttack(Enemy& enemy,
         pool.tickMs = 600.0f;
         pool.theme = theme;
         pool.variant = 1;
-        pool.onPlayerTick = [sys, genus, selfId](AbilitySystem::Zone&,
-                                                 Player& victim) {
+        pool.onPlayerTick = [this, sys, genus, selfId,
+                             kind](AbilitySystem::Zone&, Player& victim) {
           if (genus == Genus::Venoxarid) {
-            sys->applyToPlayer(victim, EffectType::Wound, 1, selfId);
+            woundPlayer(kind, selfId, victim, 1);
           } else {
             sys->damagePlayer(victim, 8.0f, selfId, DamageFlag::Dot);
           }

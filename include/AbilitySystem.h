@@ -306,8 +306,10 @@ class AbilitySystem {
   // durationMs < 0 uses the effect's base duration.
   void applyToEnemy(Enemy& enemy, EffectType type, int stacks,
                     uint32_t sourceId, float durationMs = -1.0f);
+  // refresh = false: stacks added to an existing instance keep its timer.
   void applyToPlayer(Player& player, EffectType type, int stacks,
-                     uint32_t sourceId, float durationMs = -1.0f);
+                     uint32_t sourceId, float durationMs = -1.0f,
+                     bool refresh = true);
   void grantShield(Player& player, float amount, float durationMs);
   // Hitstop length for a melee hit of `power` damage by an attacker with
   // `hasteStacks` Haste (Arena::Tuning::HITSTOP_*).

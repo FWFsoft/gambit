@@ -11,6 +11,7 @@
 // Usage:
 //   ArenaSim [--bots Suds,Gravon,Isaac,Zephyr] [--map assets/maps/arena.tmx]
 //            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--question-damage x] [--roaming-packs] [--no-prowlers]
+//            [--wound-refresh 0|1] [--wound-cap N] [--wound-cap-all N] [--wound-scale 0|1]
 //            [--rounds N]     (stop at the end of N rounds, before the boss)
 //            [--god] [--minutes 20] [--seed N] [--quiet] [--expect victory]
 //            [--matches N]  (play N matches in a row on one server; maps with
@@ -427,6 +428,7 @@ struct Options {
   bool prowlers = true;
   float enemyDamage = 1.0f;
   float questionDamageMult = Arena::Tuning::QUESTION_DAMAGE_MULT;
+  EnemySystem::WoundRules wound;  // enemy Wound rules (issue #126)
   int rounds = 0;
   std::map<std::string, int> pilotSkills;
   bool batch = false;  // --seeds: only the table is printed
@@ -1085,6 +1087,10 @@ void printTable(const Options& opts, unsigned firstSeed,
   std::printf("Pressure: enemy damage x%.2f, questions x%.2f, party healing %s",
               opts.enemyDamage, opts.questionDamageMult,
               opts.partyHealing ? "on" : "off");
+  std::printf(", enemy Wound: %s, cap grunt %d behemoth %d other %d, %s",
+              opts.wound.refresh ? "refreshes" : "no refresh",
+              opts.wound.gruntCap, opts.wound.behemothCap, opts.wound.otherCap,
+              opts.wound.scales ? "scales" : "unscaled");
   if (opts.roamingPacks) std::printf(", roaming packs");
   if (!opts.prowlers) std::printf(", no prowlers");
   if (opts.rounds > 0) std::printf(", first %d rounds", opts.rounds);
@@ -1238,6 +1244,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   sim.game().getMatchDirector()->setProwlers(opts.prowlers);
   sim.game().getEnemySystem()->setDamageMultiplier(opts.enemyDamage);
   sim.game().getEnemySystem()->setQuestionDamageMultiplier(opts.questionDamageMult);
+  sim.game().getEnemySystem()->setWoundRules(opts.wound);
   sim.game().getAbilitySystem()->setPlayerHealingEnabled(opts.partyHealing);
   sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
   if (opts.god) sim.setGodMode();
@@ -2050,6 +2057,24 @@ int main(int argc, char** argv) {
                      "Expected a positive --question-damage multiplier\n");
         return 2;
       }
+    } else if (arg == "--wound-refresh" || arg == "--wound-scale" ||
+               arg == "--wound-cap" || arg == "--wound-cap-all") {
+      const std::string value = next();
+      int v = 0;
+      try {
+        size_t parsed = 0;
+        v = std::stoi(value, &parsed);
+        if (parsed != value.size() || v < 0 || v > 10)
+          throw std::invalid_argument("wound");
+      } catch (const std::exception&) {
+        std::fprintf(stderr, "Expected 0|1 (or a cap 0..10) for %s\n",
+                     arg.c_str());
+        return 2;
+      }
+      if (arg == "--wound-refresh") opts.wound.refresh = v != 0;
+      else if (arg == "--wound-scale") opts.wound.scales = v != 0;
+      else if (arg == "--wound-cap") opts.wound.gruntCap = opts.wound.behemothCap = v;
+      else opts.wound.gruntCap = opts.wound.behemothCap = opts.wound.otherCap = v;
     } else if (arg == "--enemy-damage") {
       try {
         const std::string value = next();

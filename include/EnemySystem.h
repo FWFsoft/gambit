@@ -39,6 +39,22 @@ class EnemySystem {
   void setQuestionDamageMultiplier(float multiplier);
   float getQuestionDamageMultiplier() const { return questionDamageMultiplier; }
 
+  // Enemy Wound rules (issue #126); defaults from Arena::Tuning::*WOUND*.
+  struct WoundRules {
+    bool refresh = Arena::Tuning::ENEMY_WOUND_REFRESHES;
+    int gruntCap = Arena::Tuning::GRUNT_WOUND_CAP;
+    int behemothCap = Arena::Tuning::BEHEMOTH_WOUND_CAP;
+    int otherCap = Arena::Tuning::OTHER_ENEMY_WOUND_CAP;
+    bool scales = Arena::Tuning::ENEMY_WOUND_SCALES;
+  };
+  void setWoundRules(const WoundRules& rules) { woundRules = rules; }
+  const WoundRules& getWoundRules() const { return woundRules; }
+  // Every enemy-applied Wound goes through here: the cap, the scaling and
+  // the no-refresh rule. `capOverride` > 0 is a tighter cap for this hit
+  // (a pack Brute's). Public for tests.
+  void woundPlayer(Arena::EnemyKind kind, uint32_t enemyId, Player& victim,
+                   int stacks, int capOverride = 0);
+
   struct SpawnOptions {
     bool targetShip = false;  // true only for ship raids
     bool elite = false;
@@ -169,6 +185,9 @@ class EnemySystem {
   std::function<void(const Enemy&)> onCivilianDrop;
   float damageMultiplier = 1.0f;
   float questionDamageMultiplier = Arena::Tuning::QUESTION_DAMAGE_MULT;
+  WoundRules woundRules;
+  // Fractional Wound stacks owed per enemy when woundRules.scales is on.
+  std::unordered_map<uint32_t, float> woundCarry;
   struct DisabledZone {
     float x, y, radius;
   };

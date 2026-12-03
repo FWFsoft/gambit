@@ -1222,7 +1222,8 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
 }
 
 void AbilitySystem::applyToPlayer(Player& player, EffectType type, int stacks,
-                                  uint32_t sourceId, float durationMs) {
+                                  uint32_t sourceId, float durationMs,
+                                  bool refresh) {
   if (player.isDead() || stacks <= 0) return;
   const EffectDefinition& def = EffectRegistry::get(type);
   if (def.category == EffectCategory::Debuff) {
@@ -1235,7 +1236,7 @@ void AbilitySystem::applyToPlayer(Player& player, EffectType type, int stacks,
   bool had = effectManager->getPlayerEffects(player.id).hasEffect(type);
   effectManager->applyEffect(player.id, type,
                              static_cast<uint8_t>(std::min(stacks, 255)),
-                             duration, sourceId, players);
+                             duration, sourceId, players, refresh);
   bool has = effectManager->getPlayerEffects(player.id).hasEffect(type);
   if (has) Infusions::onPlayerBuffed(*this, player, type, stacks, heldBefore);
   if (has && !had &&

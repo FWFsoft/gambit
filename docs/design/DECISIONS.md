@@ -139,6 +139,92 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   damage-prevented hooks), `src/ArenaHud.cpp`, `src/CpuBuilds.cpp`,
   `tests/test_signature_talents.cpp`, `tests/test_cpu_builds.cpp`,
   `tests/arena_sim.cpp` (score per build), `specs/infusion-builds.md`
+## 2026-12-02: Enemy Wound rules are switchable; defaults unchanged until a human picks (H4, #126)
+- **Decision:** every Wound an enemy applies now goes through one place
+  (`EnemySystem::woundPlayer`) with three switches, all off by default so
+  the game plays exactly as before:
+  - **Refresh** (`ENEMY_WOUND_REFRESHES`, default on): off means a new enemy
+    stack joins the Wound already there without resetting its 6 s timer, so
+    enemy Wound "hurts more, never lasts longer".
+  - **Caps** (`GRUNT_WOUND_CAP`, `BEHEMOTH_WOUND_CAP`,
+    `OTHER_ENEMY_WOUND_CAP`, default 0 = none): that enemy's Wound stops
+    adding stacks at this many on the target, like a pack Brute's 3.
+  - **Scaling** (`ENEMY_WOUND_SCALES`, default off): enemy Wound stacks
+    follow the global and question damage multipliers, fractions carried
+    per enemy.
+  Heroes' own Wound (Stitches, Suds) is never affected. ArenaSim compares
+  them with `--wound-refresh 0|1`, `--wound-cap N`, `--wound-cap-all N`,
+  `--wound-scale 0|1`.
+- **Pillars:** Clarity is the aim: enemy Wound is about two thirds of the
+  default crew's lost health and arrives as ticks, not hits. Crunch is the
+  cost: every Wound cut removes pressure the game is already short of.
+- **Why:** 80 seeds per row (20 each from seeds 1, 101, 201, 301). Default
+  crew = Suds, Gravon, Isaac, Zephyr; Stitches crew = Suds, Gravon,
+  Stitches, Zephyr. "<half" is seconds per hero below half health (target
+  15-40 s, issue #126).
+
+  | variant | crew | wins | downs | dead | enemy Wound share | hits | <half s (per hero) |
+  |---|---|---|---|---|---|---|---|
+  | today | default | 79/80 | 1.68 | 25.5% | 67% | 1070 | 14 / 13 / 7 / 7 |
+  | today | Stitches | 77/80 | 3.61 | 25.9% | 31% | 1227 | 39 / 80 / 168 / 25 |
+  | A: no refresh | default | 79/80 | 0.62 | 30.9% | 63% | 887 | 8 / 7 / 6 / 4 |
+  | A | Stitches | 80/80 | 2.02 | 30.5% | 29% | 1096 | 34 / 69 / 119 / 24 |
+  | B3: Grunt+Behemoth cap 3 | default | 80/80 | 0.71 | 30.5% | 60% | 995 | 4 / 10 / 5 / 6 |
+  | B3 | Stitches | 80/80 | 1.71 | 30.0% | 24% | 1167 | 21 / 87 / 88 / 21 |
+  | B5: cap 5 | default | 79/80 | 0.90 | 30.2% | 64% | 960 | 6 / 14 / 7 / 4 |
+  | B5 | Stitches | 73/80 | 2.69 | 27.3% | 28% | 1259 | 34 / 75 / 123 / 23 |
+  | cap 3, every enemy | default | 80/80 | 0.26 | 30.7% | 55% | 996 | 2 / 8 / 5 / 3 |
+  | cap 3, every enemy | Stitches | 80/80 | 1.04 | 29.4% | 16% | 1096 | 18 / 88 / 91 / 15 |
+  | C: scales | default | 79/80 | 2.46 | 25.4% | 71% | 1078 | 18 / 14 / 8 / 8 |
+  | C | Stitches | 76/80 | 4.30 | 26.6% | 33% | 1233 | 44 / 72 / 174 / 28 |
+  | A+B3 | default | 80/80 | 0.30 | 31.4% | 57% | 902 | 4 / 4 / 3 / 3 |
+  | A+B3 | Stitches | 80/80 | 1.73 | 30.5% | 20% | 1165 | 23 / 56 / 95 / 19 |
+  | A+B5 | default | 79/80 | 0.53 | 31.1% | 61% | 898 | 6 / 7 / 7 / 3 |
+  | A+B5 | Stitches | 80/80 | 1.65 | 30.5% | 23% | 1091 | 29 / 67 / 113 / 24 |
+  | A+B3+C | default | 79/80 | 0.69 | 31.2% | 60% | 970 | 6 / 6 / 5 / 5 |
+  | A+B3+C | Stitches | 79/80 | 1.79 | 30.5% | 22% | 1156 | 20 / 53 / 91 / 16 |
+  | A+B3, questions x2.0 | default | 80/80 | 0.56 | 31.4% | 53% | 1162 | 6 / 4 / 6 / 4 |
+  | A+B3, questions x2.0 | Stitches | 79/80 | 1.89 | 29.9% | 20% | 1329 | 25 / 53 / 90 / 22 |
+  | A+B3, questions x2.5 | default | 79/80 | 0.53 | 31.1% | 50% | 1249 | 5 / 6 / 7 / 4 |
+  | A+B3, questions x2.5 | Stitches | 77/80 | 2.00 | 30.6% | 20% | 1508 | 29 / 56 / 97 / 24 |
+  | A+B3, all hits x1.5 | default | 77/80 | 0.65 | 31.0% | 48% | 1426 | 6 / 10 / 7 / 4 |
+  | A+B3, all hits x1.5 | Stitches | 78/80 | 2.59 | 27.6% | 19% | 1876 | 31 / 72 / 132 / 22 |
+  | **A+B3, all hits x2.0** | default | 77/80 | 1.15 | 30.9% | 43% | 1843 | 10 / 15 / 10 / 6 |
+  | **A+B3, all hits x2.0** | Stitches | 73/80 | 3.70 | 28.3% | 17% | 2324 | 39 / 94 / 159 / 31 |
+
+  Healing off (the #126 test "switching healing off doubles downs"): today
+  1.68 to 5.94 downs (default) and 3.61 to 8.81 (Stitches); A+B3 with all
+  hits x2.0: 1.15 to 6.97. Both pass.
+
+  What it shows:
+  - Every Wound cut (A, B, caps) lowers pressure a lot: downs fall from 1.68
+    to 0.3-0.9 and time below half health drops further under the 15-40 s
+    target. Dead time rises about 5 points because fights end sooner.
+  - Raising question-enemy damage (the direction a human chose for #167)
+    cannot buy that pressure back: question hits are too small a share
+    (x2.0 or x2.5 adds about 0.25 downs).
+  - Only raising every enemy's hit damage moves the pressure from Wound
+    ticks to readable hits while keeping it: A+B3 with all hits x2.0 keeps
+    wins at 96% / 91%, cuts the Wound share from 67% to 43%, and gets the
+    nearest to the #126 targets. But that is the global raise a human ruled
+    out for #167, so it is not shipped.
+  - Scaling (C) on its own adds pressure through Wound, the opposite of the
+    Clarity aim.
+  - Stitches' own Wound (about 4.6-6.9k per run, his 90-170 s below half
+    health) is out of scope here and untouched.
+  So the defaults stay as today. **A human should choose** between (1) no
+  change, (2) A+B3 alone (clearer and much easier), or (3) A+B3 with every
+  enemy's hits x2.0 (clearer, same pressure, reverses the "questions only"
+  call). Readability: the HUD already shows Wound as an icon with its stack
+  count and clock, on yourself and over crewmates, so nothing new was built.
+- **Status:** Accepted (requested by a human): merged with every switch
+  off (option 1). Revisit after a playtest shows whether enemy Wound feels
+  unfair or unreadable.
+- **Where:** `include/ArenaData.h` (Tuning: `ENEMY_WOUND_*`, `*_WOUND_CAP`),
+  `include/EnemySystem.h`, `src/EnemySystem.cpp` (`woundPlayer`),
+  `include/EffectManager.h`, `src/EffectManager.cpp`, `include/AbilitySystem.h`,
+  `src/AbilitySystem.cpp` (`refresh` flag), `tests/arena_sim.cpp`,
+  `tests/test_enemy_wound.cpp`
 
 ## 2026-12-02: Volgore's chain is drawn, and his landings send a molten line
 - **Decision:** two visual changes from the second playtest:

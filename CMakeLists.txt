@@ -768,6 +768,24 @@ add_executable(test_diver
 target_include_directories(test_diver PRIVATE include tests)
 target_link_libraries(test_diver PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_enemy_wound
+    tests/test_enemy_wound.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_enemy_wound PRIVATE include tests)
+target_link_libraries(test_enemy_wound PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_warden
     tests/test_warden.cpp
     src/Logger.cpp
@@ -1136,6 +1154,7 @@ add_test(NAME CpuBuilds COMMAND test_cpu_builds)
 add_test(NAME RoofTurrets COMMAND test_roof_turrets)
 add_test(NAME Channeler COMMAND test_channeler)
 add_test(NAME Diver COMMAND test_diver)
+add_test(NAME EnemyWound COMMAND test_enemy_wound)
 add_test(NAME HealthLedger COMMAND test_health_ledger)
 add_test(NAME Warden COMMAND test_warden)
 add_test(NAME Threat COMMAND test_threat)

@@ -126,13 +126,14 @@ void EffectManager::update(float deltaTime,
 void EffectManager::applyEffect(uint32_t playerId, EffectType type,
                                 uint8_t stacks, float durationMs,
                                 uint32_t sourceId,
-                                std::unordered_map<uint32_t, Player>& players) {
+                                std::unordered_map<uint32_t, Player>& players,
+                                bool refresh) {
   (void)players;  // Unused for now
   ActiveEffects& fx = playerEffects[playerId];
   const bool dot = type == EffectType::Wound || type == EffectType::Poison;
   const EffectInstance* had = dot ? fx.findEffect(type) : nullptr;
   const int before = had ? had->stacks : 0;
-  applyEffectInternal(fx, type, stacks, durationMs, sourceId, true);
+  applyEffectInternal(fx, type, stacks, durationMs, sourceId, true, refresh);
   if (dot && HealthLedger::stacksSink()) {
     const EffectInstance* now = fx.findEffect(type);
     HealthLedger::recordStacks({playerId, static_cast<int>(type), sourceId,
@@ -320,7 +321,7 @@ void EffectManager::clearEntity(uint32_t entityId, bool isEnemy) {
 void EffectManager::applyEffectInternal(ActiveEffects& activeEffects,
                                         EffectType type, uint8_t stacks,
                                         float durationMs, uint32_t sourceId,
-                                        bool isPlayer) {
+                                        bool isPlayer, bool refresh) {
   const EffectDefinition& def = EffectRegistry::get(type);
 
   // Check if effect can be applied (immunities)
@@ -344,11 +345,12 @@ void EffectManager::applyEffectInternal(ActiveEffects& activeEffects,
     // Effect already exists - apply stacking behavior
     switch (def.stackBehavior) {
       case StackBehavior::Stacks:
-        // Add stacks (up to max), refresh all durations
+        // Add stacks (up to max), refresh all durations unless asked not to
+        // (then the new stacks run out with the ones already there).
         existing->stacks = static_cast<uint8_t>(std::min(
             static_cast<int>(existing->stacks) + static_cast<int>(stacks),
             static_cast<int>(def.maxStacks)));
-        existing->remainingDuration = modifiedDuration;
+        if (refresh) existing->remainingDuration = modifiedDuration;
         Logger::debug("Stacked effect " + std::string(def.name) + " to " +
                       std::to_string(existing->stacks) + " stacks");
         break;
