@@ -676,6 +676,28 @@ enum class Talent : uint8_t {
   SharedGift,
   ApexMutation,
   FeedbackLoop,
+  // Signature talents (G5, #127; specs/infusion-builds.md, "Signature
+  // talents"): a third tier-3 option in every tree that only one archetype
+  // sees. Playmaker
+  Setup,
+  CrowdShield,
+  Gather,
+  Lockdown,
+  // Winger
+  Conduit,
+  Purifier,
+  Arrival,
+  Lifeblood,
+  // Defender
+  Retribution,
+  LightningRod,
+  Anchor,
+  Bastion,
+  // Striker
+  Overkill,
+  Overclock,
+  Momentum,
+  Opportunist,
   Count
 };
 constexpr int TALENT_COUNT = static_cast<int>(Talent::Count);
@@ -684,6 +706,8 @@ constexpr int MAX_SUIT_NODES = 64;
 static_assert(TALENT_COUNT <= MAX_SUIT_NODES, "suit outgrew MAX_SUIT_NODES");
 // Node index used for the core in slot requests.
 constexpr uint8_t CORE_NODE = 255;
+// "No archetype": a general suit node, or a hero without a kit.
+constexpr int8_t ANY_ARCHETYPE = -1;
 
 struct SuitNode {
   InfusionTree tree;
@@ -691,8 +715,18 @@ struct SuitNode {
   Talent talent;
   const char* name;
   const char* description;
+  // A signature node belongs to one archetype (Arena::Archetype as an
+  // int); ANY_ARCHETYPE for the general nodes everyone sees.
+  int8_t archetype = ANY_ARCHETYPE;
 };
 int suitNodeCount();
+// Whether a hero of `archetype` (Arena::Archetype as an int, or
+// ANY_ARCHETYPE for a hero without a kit) sees and can fill `node`: every
+// general node, and only their own archetype's signature nodes.
+bool nodeOpenTo(int node, int archetype);
+// The archetype a character's suit is built for (its kit's), or
+// ANY_ARCHETYPE without a kit.
+int suitArchetype(uint32_t characterId);
 // Nodes are indexed by talent: suitNode(i).talent == Talent(i).
 const SuitNode& suitNode(int index);
 // Number of tiers in a tree (the deepest node's tier).
@@ -727,6 +761,9 @@ struct SuitSlots {
   int coreGrade = GRADE_RAW;
   const Genus* nodeGenus = nullptr;    // indexed like suitNode
   const uint8_t* nodeGrade = nullptr;  // indexed like suitNode
+  // Whose suit: signature nodes of other archetypes never open
+  // (suitArchetype; ANY_ARCHETYPE = no kit, general nodes only).
+  int archetype = ANY_ARCHETYPE;
 };
 // The genus a tree is attuned to: that of the Refined-or-better infusion
 // in it (Genus::None until one is slotted). An attuned tree only takes its

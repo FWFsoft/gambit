@@ -7,11 +7,11 @@
 // server paths a player uses (MatchDirector::onSlotInfusion and
 // onCombineInfusion), so slotting still works only where the suit opens.
 //
-// The table is a minimal reading of the spec, not G5 (#127): signature
-// talents and the new part-grade rules are not built yet, so each build
-// takes the nearest built talent at that tier, and a build's "engine" is
-// its core genus, its deep tree and genus (taken to tier 4 with an
-// Exalted), its favourite parts and a shallow second tree.
+// A build's "engine" is its core genus, its deep tree and genus (taken to
+// tier 4 with an Exalted), its favourite parts and a shallow second tree.
+// Signature talents (G5, #127) are taken where the spec names them, in the
+// deep tree's tier 3 or the shallow tree's; an archetype that cannot take
+// the signature (a build open to two archetypes) takes `fallback`.
 
 #include <cstdint>
 #include <random>
@@ -41,6 +41,11 @@ struct Build {
   Arena::InfusionPart parts[2];  // favourite parts, best first
   int shallowTree;               // Arena::InfusionTree, or NO_TREE
   bool neverExalted;             // Chimera never Ascends
+  // Deep tier 3 when talents[2] is another archetype's signature
+  // (Talent::Count: any open node).
+  Arena::Talent fallback = Arena::Talent::Count;
+  // The shallow tree's tier-3 pick, usually a signature (Count: any).
+  Arena::Talent shallowPick = Arena::Talent::Count;
 };
 
 int buildCount();

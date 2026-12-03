@@ -951,6 +951,7 @@ void printBuilds(const std::vector<RunStats>& runs) {
   std::printf("\nBuilds (H3): chosen per match, and how complete at the end\n");
   for (size_t h = 0; h < runs[0].heroes.size(); h++) {
     std::map<int, std::pair<int, float>> byBuild;
+    std::map<int, float> buildScore;  // G5 (#127): which builds carry
     float done = 0.0f;
     int ascended = 0;
     int items = 0;
@@ -959,6 +960,7 @@ void printBuilds(const std::vector<RunStats>& runs) {
       auto& entry = byBuild[s.build];
       entry.first++;
       entry.second += s.buildDone;
+      buildScore[s.build] += static_cast<float>(s.score);
       done += s.buildDone;
       ascended += s.ascended;
       items += s.items;
@@ -967,8 +969,9 @@ void printBuilds(const std::vector<RunStats>& runs) {
                 runs[0].heroes[h].name.c_str(),
                 static_cast<float>(items) / n, 100.0f * done / n, ascended, n);
     for (const auto& [b, entry] : byBuild) {
-      std::printf(" %s x%d (%.0f%%)", CpuBuilds::build(b).name, entry.first,
-                  100.0f * entry.second / entry.first);
+      std::printf(" %s x%d (%.0f%%, %.0f pts)", CpuBuilds::build(b).name,
+                  entry.first, 100.0f * entry.second / entry.first,
+                  buildScore[b] / entry.first);
     }
     std::printf("\n");
   }
