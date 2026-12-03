@@ -217,8 +217,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   enemy's hits x2.0 (clearer, same pressure, reverses the "questions only"
   call). Readability: the HUD already shows Wound as an icon with its stack
   count and clock, on yourself and over crewmates, so nothing new was built.
-- **Status:** Built, needs review (defaults unchanged; the choice above is
-  open)
+- **Status:** Accepted (requested by a human): merged with every switch
+  off (option 1). Revisit after a playtest shows whether enemy Wound feels
+  unfair or unreadable.
 - **Where:** `include/ArenaData.h` (Tuning: `ENEMY_WOUND_*`, `*_WOUND_CAP`),
   `include/EnemySystem.h`, `src/EnemySystem.cpp` (`woundPlayer`),
   `include/EffectManager.h`, `src/EffectManager.cpp`, `include/AbilitySystem.h`,
