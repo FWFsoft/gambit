@@ -15,6 +15,7 @@
 #include "EffectManager.h"
 #include "EnemySystem.h"
 #include "Logger.h"
+#include "config/EffectConfig.h"
 
 namespace {
 
