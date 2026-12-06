@@ -41,6 +41,10 @@
 //                            kill, wipes, who took the damage, interrupts)
 //            [--idle Name]  (that bot follows the crew but never attacks
 //                            or blocks: "what if this archetype idles?")
+//            [--preset Name=Build] (G5 build lab: that bot gets the build's
+//                            whole end state as round 1 starts, by name or
+//                            spec number 1..18, and never slots again)
+//            [--bare Name]  (that bot keeps an empty suit: its bare kit)
 //            [--seeds N]    (balance table, issue #113: play one match on
 //                            each of N seeds, starting at --seed, and print
 //                            per-hero averages; implies --quiet)
@@ -98,6 +102,12 @@ struct Bot {
   float lastAttackCooldownMs = 0.0f;  // counts auto-attack swings
   bool idle = false;      // --idle: moves with the crew, never attacks
   int build = 0;          // CpuBuilds index (H3, #123), chosen per match
+  // G5 (#127) build lab: --preset hands this bot its build's whole end
+  // state when the first round starts; --bare keeps the suit empty. Either
+  // way the bot never slots or combines after that.
+  bool preset = false;
+  bool presetDone = false;
+  bool frozenSuit = false;
   // stats
   int abilityCasts[Arena::SLOT_COUNT] = {0, 0, 0, 0, 0};
 };
@@ -167,6 +177,25 @@ class Simulation {
   void setFullSuits() { fullSuits = true; }
   void setIdle(const std::string& name) {
     for (Bot& bot : bots) bot.idle = bot.idle || bot.name == name;
+  }
+  // --preset Name=Build / --bare Name (G5, #127). False if no such bot.
+  bool setPreset(const std::string& name, int build) {
+    for (Bot& bot : bots) {
+      if (bot.name != name) continue;
+      bot.build = build;
+      bot.preset = true;
+      bot.frozenSuit = true;
+      return true;
+    }
+    return false;
+  }
+  bool setBare(const std::string& name) {
+    for (Bot& bot : bots) {
+      if (bot.name != name) continue;
+      bot.frozenSuit = true;
+      return true;
+    }
+    return false;
   }
 
   void step() {
@@ -239,9 +268,29 @@ class Simulation {
       bot.gaveSuit = true;
     }
 
+    // --preset: the whole end state as the first round starts (straight
+    // onto the server's player, like a debug command; sim only).
+    if (bot.preset && !bot.presetDone && phase == Arena::MatchPhase::Round) {
+      bot.presetDone = true;
+      if (!CpuBuilds::presetEndState(me, CpuBuilds::build(bot.build))) {
+        std::fprintf(stderr, "--preset %s: %s did not fit\n",
+                     bot.name.c_str(), CpuBuilds::build(bot.build).name);
+        std::exit(2);
+      }
+      me.health = me.maxHealth;
+    }
+
     // Between fights: slot whatever was picked up, then ready up.
-    if (phase != Arena::MatchPhase::Round &&
+    if (bot.frozenSuit && phase != Arena::MatchPhase::Round &&
         phase != Arena::MatchPhase::BossFight) {
+      bot.slotTimerMs -= dtMs;
+      if (bot.slotTimerMs <= 0.0f && !me.ready) {
+        bot.slotTimerMs = 300.0f;
+        PlayerReadyPacket ready;
+        sendPacket(bot.id, serialize(ready));
+      }
+    } else if (phase != Arena::MatchPhase::Round &&
+               phase != Arena::MatchPhase::BossFight) {
       bot.slotTimerMs -= dtMs;
       if (bot.slotTimerMs <= 0.0f) {
         bot.slotTimerMs = 300.0f;
@@ -325,6 +374,7 @@ struct HeroStats {
   std::map<std::string, float> lossBy;
   float healingGiven = 0.0f;  // to other heroes
   float selfHealing = 0.0f;
+  float damageDealt = 0.0f;   // to every enemy, after armour
   float questionDamage = 0.0f;  // dealt to the trial kind (--juggernaut...)
   // Scoring (#120): end-of-match score, the part that was setup credit,
   // and plays made (with how many enemies they caught in all).
@@ -436,6 +486,8 @@ struct Options {
   bool noQuestions = false;  // --no-questions: no F6 questions (baseline)
   Arena::EnemyKind trialKind = Arena::EnemyKind::VenoxaridJuggernaut;
   std::string idle;
+  std::map<std::string, int> presets;  // --preset Name=Build (G5, #127)
+  std::set<std::string> bare;          // --bare Name
   int matches = 1;
   float minutes = 20.0f;
 };
@@ -920,23 +972,34 @@ void printScoring(const std::vector<RunStats>& runs) {
   }
   std::printf("\nScoring, mean per match (setup = crew damage on enemies you "
               "controlled or moved):\n");
-  std::printf("%-11s %-9s %7s %7s %7s %10s %6s %8s %5s\n", "hero", "role",
-              "score", "setup", "setup%", "setup dmg", "plays", "caught",
-              "top");
+  std::printf("%-11s %-9s %7s %6s %7s %7s %10s %6s %8s %5s\n", "hero", "role",
+              "score", "+/-se", "setup", "setup%", "setup dmg", "plays",
+              "caught", "top");
   for (size_t h = 0; h < heroCount; h++) {
     float score = 0, setup = 0, setupDamage = 0;
+    double scoreSum = 0.0, scoreSq = 0.0;
     int plays = 0, caught = 0;
     for (const RunStats& r : runs) {
       const HeroStats& s = r.heroes[h];
       score += s.score;
+      scoreSum += s.score;
+      scoreSq += static_cast<double>(s.score) * s.score;
       setup += s.setupPoints;
       setupDamage += s.setupDamage;
       plays += s.plays;
       caught += s.playCaught;
     }
     const HeroStats& first = runs[0].heroes[h];
-    std::printf("%-11s %-9s %7.0f %7.0f %6.1f%% %10.0f %6.2f %8.1f %4d/%zu\n",
-                first.name.c_str(), first.archetype, score / n, setup / n,
+    // Standard error of the mean score, to tell a build from seed noise.
+    const double meanD = scoreSum / static_cast<double>(n);
+    const double var =
+        n > 1 ? std::max(0.0, (scoreSq - n * meanD * meanD) /
+                                  static_cast<double>(n - 1))
+              : 0.0;
+    const float mean = static_cast<float>(meanD);
+    const float se = static_cast<float>(std::sqrt(var / static_cast<double>(n)));
+    std::printf("%-11s %-9s %7.0f %6.0f %7.0f %6.1f%% %10.0f %6.2f %8.1f %4d/%zu\n",
+                first.name.c_str(), first.archetype, mean, se, setup / n,
                 score > 0.0f ? 100.0f * setup / score : 0.0f,
                 setupDamage / n, static_cast<float>(plays) / n,
                 plays > 0 ? static_cast<float>(caught) / plays : 0.0f,
@@ -999,14 +1062,21 @@ void printTable(const Options& opts, unsigned firstSeed,
               opts.botList.c_str(), n, firstSeed,
               firstSeed + static_cast<unsigned>(n) - 1, opts.mapPath.c_str(),
               opts.god ? ", god mode" : "", opts.suits ? ", full suits" : "");
+  for (const auto& [name, build] : opts.presets) {
+    std::printf("Preset: %s has %s from round 1 (no slotting after)\n",
+                name.c_str(), CpuBuilds::build(build).name);
+  }
+  for (const std::string& name : opts.bare) {
+    std::printf("Bare: %s keeps an empty suit\n", name.c_str());
+  }
   std::printf("Per hero, mean per match:\n\n");
-  std::printf("%-11s %-9s %10s %6s %9s %9s %8s %9s\n", "hero", "role",
+  std::printf("%-11s %-9s %10s %6s %9s %9s %8s %9s %9s\n", "hero", "role",
               "<half hp s", "downs", "hp lost", "heal out", "heal %",
-              "self heal");
+              "self heal", "dmg out");
   float crewTaken = 0.0f, crewHealed = 0.0f;
   int crewDowns = 0;
   for (size_t h = 0; h < heroCount; h++) {
-    float under = 0, taken = 0, healed = 0, self = 0;
+    float under = 0, taken = 0, healed = 0, self = 0, dealt = 0;
     int downs = 0;
     for (const RunStats& r : runs) {
       const HeroStats& s = r.heroes[h];
@@ -1015,6 +1085,7 @@ void printTable(const Options& opts, unsigned firstSeed,
       taken += s.hpLost;
       healed += s.healingGiven;
       self += s.selfHealing;
+      dealt += s.damageDealt;
     }
     crewDowns += downs;
     crewTaken += taken;
@@ -1027,11 +1098,11 @@ void printTable(const Options& opts, unsigned firstSeed,
         if (o != h) othersTaken += r.heroes[o].hpLost;
       }
     }
-    std::printf("%-11s %-9s %10.1f %6.2f %9.0f %9.0f %7.1f%% %9.0f\n",
+    std::printf("%-11s %-9s %10.1f %6.2f %9.0f %9.0f %7.1f%% %9.0f %9.0f\n",
                 first.name.c_str(), first.archetype, under / n,
                 static_cast<float>(downs) / n, taken / n, healed / n,
                 othersTaken > 0.0f ? 100.0f * healed / othersTaken : 0.0f,
-                self / n);
+                self / n, dealt / n);
   }
   if (opts.rounds > 0) {
     std::printf("\nCrew: %d/%zu reached the %d-round cutoff",
@@ -1289,6 +1360,18 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
       return 2;
     }
   }
+  for (const auto& [name, build] : opts.presets) {
+    if (!sim.setPreset(name, build)) {
+      std::fprintf(stderr, "--preset %s is not in --bots\n", name.c_str());
+      return 2;
+    }
+  }
+  for (const std::string& name : opts.bare) {
+    if (!sim.setBare(name)) {
+      std::fprintf(stderr, "--bare %s is not in --bots\n", name.c_str());
+      return 2;
+    }
+  }
 
   MatchDirector& director = *sim.game().getMatchDirector();
   // A single-kind trial measures that kind alone.
@@ -1470,6 +1553,8 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     if (t != tallies.end()) {
       hero.healingGiven = t->second.healingGiven;
       hero.selfHealing = t->second.selfHealing;
+      hero.damageDealt = 0.0f;
+      for (float d : t->second.damageDealt) hero.damageDealt += d;
       hero.setupDamage = t->second.setupDamage;
       hero.plays = t->second.plays;
       hero.playCaught = t->second.playCaught;
@@ -2121,6 +2206,25 @@ int main(int argc, char** argv) {
       opts.trialKind = Arena::EnemyKind::VenoxaridChanneler;
     }
     else if (arg == "--idle") opts.idle = next();
+    else if (arg == "--preset") {
+      // Name=Build: a build's name or its number in the spec (1..18).
+      const std::string setting = next();
+      const auto eq = setting.find('=');
+      const std::string name = setting.substr(0, eq);
+      const std::string which =
+          eq == std::string::npos ? "" : setting.substr(eq + 1);
+      int build = CpuBuilds::findBuild(which.c_str());
+      if (build < 0 && !which.empty() && which.size() <= 2 &&
+          which.find_first_not_of("0123456789") == std::string::npos) {
+        build = std::stoi(which) - 1;
+      }
+      if (name.empty() || build < 0 || build >= CpuBuilds::buildCount()) {
+        std::fprintf(stderr, "Expected --preset Name=Build (name or 1..%d)\n",
+                     CpuBuilds::buildCount());
+        return 2;
+      }
+      opts.presets[name] = build;
+    } else if (arg == "--bare") opts.bare.insert(next());
     else if (arg == "--pack") packPulls = std::max(1, std::stoi(next()));
   }
 

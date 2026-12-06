@@ -392,7 +392,10 @@ void testOverkill() {
   Player &me = w.p(P1);
   CHECK(Infusions::critDamageBonus(me, 1.3f) == 0.0f);
   giveSignature(me, Talent::Overkill);
-  CHECK(std::abs(Infusions::critDamageBonus(me, 1.3f) - 0.3f) < 1e-4f);
+  const float baseChance = Infusions::critChanceBonus(me);  // tier 1's own
+  CHECK(std::abs(Infusions::critDamageBonus(me, 1.3f) -
+                 Infusions::OVERKILL_CRIT_RATIO *
+                     (1.3f - Infusions::OVERKILL_CRIT_LINE)) < 1e-4f);
   CHECK(Infusions::critDamageBonus(me, 0.4f) == 0.0f);
   // Sharpened again while Sharpened: past the cap is crit damage.
   w.combat.applyToPlayer(me, EffectType::Sharpened, 1, P1, 3000.0f);
@@ -400,8 +403,17 @@ void testOverkill() {
   w.combat.applyToPlayer(me, EffectType::Sharpened, 1, P1, 3000.0f);
   CHECK(std::abs(Infusions::critDamageBonus(me, 0.4f) -
                  2.0f * Infusions::OVERKILL_PER_STACK) < 1e-4f);
+  // Each stack is crit chance too (G5 follow-up), so stacking Sharpened is
+  // the way past the line; past it, chance turns into crit damage.
+  CHECK(std::abs(Infusions::critChanceBonus(me) -
+                 (baseChance + 2.0f * Infusions::OVERKILL_STACK_CRIT)) < 1e-4f);
+  const float past = Infusions::OVERKILL_CRIT_LINE + 0.25f;
+  CHECK(std::abs(Infusions::critDamageBonus(me, past) -
+                 (Infusions::OVERKILL_CRIT_RATIO * 0.25f +
+                  2.0f * Infusions::OVERKILL_PER_STACK)) < 1e-4f);
   w.run(3500.0f);  // Sharpened runs out: so do the extra stacks
   CHECK(Infusions::critDamageBonus(me, 0.4f) == 0.0f);
+  CHECK(std::abs(Infusions::critChanceBonus(me) - baseChance) < 1e-4f);
 }
 
 void testOverclock() {

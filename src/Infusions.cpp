@@ -1215,7 +1215,15 @@ float damageMultiplier(AbilitySystem& sys, const Player& player,
 }
 
 float critChanceBonus(const Player& player) {
-  return player.hasTalent(Talent::KillerInstinct) ? TT::KILLER_INSTINCT_CRIT : 0.0f;
+  float bonus =
+      player.hasTalent(Talent::KillerInstinct) ? TT::KILLER_INSTINCT_CRIT : 0.0f;
+  // Overkill: each stack (Sharpened again while Sharpened) is crit chance
+  // too, so a long Sharpened pushes crit past OVERKILL_CRIT_LINE.
+  if (player.hasTalent(Talent::Overkill)) {
+    bonus += OVERKILL_STACK_CRIT *
+             static_cast<float>(player.talentCounter[t(Talent::Overkill)]);
+  }
+  return bonus;
 }
 
 float rechargeMultiplier(const Player& player, int slot) {
@@ -2255,7 +2263,7 @@ void onDamagePrevented(Player& player, float amount) {
 
 float critDamageBonus(const Player& player, float critChance) {
   if (!player.hasTalent(Talent::Overkill)) return 0.0f;
-  return std::max(0.0f, critChance - 1.0f) +
+  return OVERKILL_CRIT_RATIO * std::max(0.0f, critChance - OVERKILL_CRIT_LINE) +
          OVERKILL_PER_STACK * player.talentCounter[t(Talent::Overkill)];
 }
 

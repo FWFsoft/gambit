@@ -304,9 +304,60 @@ void testSignatures() {
   CHECK(playmaker.hasTalent(Talent::Tailwind));
 }
 
+// G5 (#127) balance lab: ArenaSim --preset hands a hero a build's whole
+// end state at once. Every build sets up for every archetype it is open
+// to, with the deep talents (or the fallback), the shallow signature where
+// that archetype can take it, and the same slot rules a player meets.
+void testPresetEndState() {
+  const Arena::Archetype all[] = {
+      Arena::Archetype::Defender, Arena::Archetype::Striker,
+      Arena::Archetype::Winger, Arena::Archetype::Playmaker};
+  for (int i = 0; i < CpuBuilds::buildCount(); i++) {
+    const CpuBuilds::Build& plan = CpuBuilds::build(i);
+    for (Arena::Archetype arch : all) {
+      if (!(plan.archetypes & (1u << static_cast<int>(arch)))) continue;
+      Player p;
+      p.characterId = characterOf(arch);
+      give(p, Genus::Magnarok, InfusionPart::Talon, 2);  // cleared first
+      if (!CpuBuilds::presetEndState(p, plan)) {
+        std::cerr << plan.name << " did not preset for "
+                  << Arena::archetypeName(arch) << "\n";
+        std::abort();
+      }
+      CHECK(CpuBuilds::completion(p, plan) == 1.0f);
+      CHECK(packCount(p, Genus::Magnarok, Arena::GRADE_RAW) == 0);
+      int filled = 0;
+      for (int n = 0; n < Arena::suitNodeCount(); n++) {
+        filled += p.nodeGenus[n] != Genus::None;
+      }
+      if (plan.deepTree == CpuBuilds::NO_TREE) {
+        CHECK(p.ascendedGenus == Genus::None);
+        CHECK(filled == 3 * Arena::TREE_COUNT);
+        continue;
+      }
+      CHECK(p.ascendedGenus == plan.deepGenus);
+      CHECK(filled == 4 + 3 + 2 * (Arena::TREE_COUNT - 2));
+      for (int tier = 1; tier <= 4; tier++) {
+        Talent want = plan.talents[tier - 1];
+        if (!Arena::nodeOpenTo(static_cast<int>(want),
+                               Arena::suitArchetype(p.characterId))) {
+          want = plan.fallback;
+        }
+        CHECK(want == Talent::Count || p.hasTalent(want));
+      }
+      if (plan.shallowPick != Talent::Count &&
+          Arena::nodeOpenTo(static_cast<int>(plan.shallowPick),
+                            Arena::suitArchetype(p.characterId))) {
+        CHECK(p.hasTalent(plan.shallowPick));
+      }
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
+  testPresetEndState();
   testTable();
   testChoice();
   testFullBuild();

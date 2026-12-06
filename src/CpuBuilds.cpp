@@ -4,6 +4,8 @@
 #include <cstring>
 #include <vector>
 
+#include "Infusions.h"
+
 namespace CpuBuilds {
 
 using Arena::Genus;
@@ -431,6 +433,63 @@ float completion(const Player& p, const Build& plan) {
     if (n >= 0 && p.nodeGenus[n] == plan.deepGenus) done++;
   }
   return static_cast<float>(done) / 5.0f;
+}
+
+namespace {
+
+// The first node of `tree`'s `tier` that takes `genus` at `grade` now:
+// `want`, then `second`, then the rest (-1 = none).
+int openNode(const Player& p, int tree, int tier, int want, int second,
+             Genus genus, int grade) {
+  for (int node : tierNodes(tree, tier, want, second)) {
+    if (Arena::slotBlock(p.suitSlots(), node, genus, grade) ==
+        Arena::SlotBlock::None) {
+      return node;
+    }
+  }
+  return -1;
+}
+
+bool place(Player& p, Genus genus, InfusionPart part, int grade, int node) {
+  return node >= 0 && Infusions::addToInventory(p, genus, part, grade) &&
+         Infusions::slotInfusion(p, genus, part, grade, node);
+}
+
+}  // namespace
+
+bool presetEndState(Player& p, const Build& plan) {
+  Infusions::resetLoadout(p);
+  if (!place(p, plan.core, plan.parts[1], Arena::GRADE_RAW, Arena::CORE_NODE)) {
+    return false;
+  }
+  const bool wide = plan.deepTree == NO_TREE;
+  if (!wide) {
+    for (int tier = 1; tier <= 4; tier++) {
+      const int grade = Arena::tierMinGrade(tier);
+      const int node = openNode(p, plan.deepTree, tier,
+                                static_cast<int>(plan.talents[tier - 1]),
+                                tier == 3 ? nodeOf(plan.fallback) : -1,
+                                plan.deepGenus, grade);
+      if (!place(p, plan.deepGenus, plan.parts[0], grade, node)) return false;
+    }
+  }
+  for (int tree = 0; tree < Arena::TREE_COUNT; tree++) {
+    if (tree == plan.deepTree) continue;
+    const int cap = wide || tree == plan.shallowTree ? 3 : 2;
+    // Wide: one genus per tree, so Hybrid Vigor sees them all.
+    const Genus genus = wide ? static_cast<Genus>(tree % Arena::GENUS_COUNT + 1)
+                             : plan.core;
+    for (int tier = 1; tier <= cap; tier++) {
+      const int grade = Arena::tierMinGrade(tier);
+      const int want =
+          tier == 3 && tree == plan.shallowTree ? nodeOf(plan.shallowPick) : -1;
+      const int node = openNode(p, tree, tier, want, -1, genus, grade);
+      if (!place(p, genus, plan.parts[(tree + tier) % 2], grade, node)) {
+        return false;
+      }
+    }
+  }
+  return completion(p, plan) >= 1.0f;
 }
 
 }  // namespace CpuBuilds

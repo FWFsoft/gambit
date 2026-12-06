@@ -564,7 +564,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `talent.bastion.name` | Suit slot (talent) names and tooltips | Bastion |  |
 | `talent.bastion.desc` | Suit slot (talent) names and tooltips | Regain 1 Guard every {seconds} s, up to {cap}; every {health} max health above your base raises that cap by 1. | '1 Guard' and 'by 1' fixed text. |
 | `talent.overkill.name` | Suit slot (talent) names and tooltips | Overkill |  |
-| `talent.overkill.desc` | Suit slot (talent) names and tooltips | Crit chance over 100% becomes crit damage. Sharpened again while Sharpened adds {pct}% crit damage (up to {max} times) while it lasts. | Says what cannot happen yet: crit chance never passes 100% today (see DECISIONS, G5). |
+| `talent.overkill.desc` | Suit slot (talent) names and tooltips | Sharpened again while Sharpened adds {pct}% crit damage and {crit}% crit chance (up to {max} times) while it lasts. Crit chance over {line}% becomes crit damage. | Long: two rules in one tooltip (stacks give crit damage and chance; chance past 100% turns into damage). Wording rewritten by an agent for the G5 Overkill fix; needs a human pass. |
 | `talent.overclock.name` | Suit slot (talent) names and tooltips | Overclock |  |
 | `talent.overclock.desc` | Suit slot (talent) names and tooltips | Always Vulnerable x{vulnerable}, but Empowered goes {extra} stacks past its cap, and you start each fight Empowered x{opener}. | 'each fight' means an enemy within 400 after 5 s with none (not said); Fortified holds the Vulnerable off (not said). |
 | `talent.momentum.name` | Suit slot (talent) names and tooltips | Momentum |  |
