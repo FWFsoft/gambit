@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <random>
 #include <unordered_map>
@@ -10,10 +11,22 @@
 #include "Player.h"
 #include "WalkBlocker.h"
 
+class CrewBrain;
+
 class CrewPilot {
  public:
   // 0 is a slow novice, 100 is the default live pilot.
   void setSkill(int value) { skill = std::clamp(value, 0, 100); }
+  // The crew's shared brain (CrewBrain.h): when set and it drives this
+  // hero, the brain's orders, crowd steering and rotation trees replace the
+  // pilot's own follow / wait-for-tank / approach rules. Special duties
+  // (revive, back to the ship, block a Behemoth, free a prisoner) stay
+  // here. Not owned.
+  void setBrain(CrewBrain* value) { brain = value; }
+  // Who counts as a CPU (and so follows a human). Default: isCpuPlayer.
+  void setCpuCheck(std::function<bool(uint32_t)> check) {
+    isCpu = std::move(check);
+  }
 
   ClientInputPacket drive(const Player& me,
                           const std::unordered_map<uint32_t, Player>& players,
@@ -35,4 +48,6 @@ class CrewPilot {
   float wanderTimerMs = 0.0f;
   Orders::Order order;
   std::unique_ptr<WalkBlocker> walkBlocker;
+  CrewBrain* brain = nullptr;
+  std::function<bool(uint32_t)> isCpu = isCpuPlayer;
 };

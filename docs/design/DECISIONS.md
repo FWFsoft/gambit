@@ -21,6 +21,52 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-06: CPU crew on a shared brain: tank-led pulls, posts around the pack (spike)
+- **Decision:** CPU heroes run on a crew brain (`CrewBrain.h`) built on two
+  libraries: Recast/Detour (navmesh plus DetourCrowd for walking and
+  avoidance) and BehaviorTree.CPP (a coordinator tree, and rotation trees
+  in `assets/ai/crew/`). The coordinator picks one crew mode per tick:
+  - **Travel:** formation slots around the human (else the tank); the tank
+    walks 120 px ahead, melee on the flanks, ranged 110 px back, healer
+    175 px back.
+  - **Pull:** a CPU tank picks the camp ahead of the human (or the nearest
+    real pack) and opens on it, hooking it with Chain Hook when in reach.
+    The other CPUs hold 220 px behind and do not touch the pack, even a
+    channelling caster, until something is on someone.
+  - **Fight:** the tank holds the pack's far side; melee stand behind the
+    pack, ranged fan out 25 degrees off the axis at 85% of their range, the
+    healer within reach of the tank. Each spot is scored over 33 nearby
+    points: walkable, out of the front arc of enemies hitting someone else,
+    ranged off melee range, not on an ally, sticky so it does not jitter.
+  Volgore's and Mina's rotations moved to tree files, rule for rule. Zephyr
+  and Isaac keep their C++ rotations (no tree yet). Revive, back to the
+  ship, block a Behemoth and free prisoners keep the old rules. The healer
+  now stops at heal range of a hurt ally instead of walking onto them. On
+  by default; `Client --embedded --classic-crew` turns it off to compare.
+- **Pillars:** Comradery in Competition (the human plays with a crew that
+  waits for the tank, peels and stands where a teammate would; solo
+  playtests now give feedback on the game, not on the bots). Clarity (the
+  pack visibly faces the tank, the crew's spots are readable). Strategic
+  Crunch is touched: CPUs wait behind the tank before a pull, a short pause
+  that is intended.
+- **Why:** playtest: CPUs followed in single file, did not let the tank
+  lead, and stood anywhere in pack fights. ArenaSim, all-CPU crew, eight
+  camp pulls on each of three seeds (classic, then brain): single file
+  21-30% of walking time, then 2-9%. Non-tanks in an enemy's front arc 42-58%
+  of fight time, then 6-11%. Ranged and healer in melee 15-44%, then 0-3%.
+  The pack on the tank 51-92%, then 95-99%. Outcomes are mixed and not yet a
+  clear win: mean clear 14-21 s (classic 19-20 s); one seed has 3 of 8
+  pulls that never finish, because the tank goes after stray enemies; on
+  another seed the brain crew dies more (Volgore 3, Zephyr 2, classic 0).
+  Libraries over our own code: the user asked not to reinvent wheels.
+  HFSM2 and AI Toolkit were rejected, because the ability system already
+  owns cast states and utility scoring is a few lines.
+- **Status:** Built, needs review (spike on branch `crew-ai-libs`)
+- **Where:** `include/CrewNav.h`, `src/CrewNav.cpp`, `include/CrewBrain.h`,
+  `src/CrewBrain.cpp`, `src/CrewPilot.cpp`, `src/ServerGameState.cpp`,
+  `assets/ai/crew/`, `tests/arena_sim.cpp` (`--brain`, `--human`, `--camp`,
+  `--snapshot`), `docs/design/img/crew_brain_spike.png`.
+
 ## 2026-12-06: The roster is cut to the four twelve-button heroes
 - **Decision:** only Volgore (Defender), Zephyr (Playmaker), Isaac (Winger)
   and Mina (Striker) can be picked on the select screen or fill a CPU crew

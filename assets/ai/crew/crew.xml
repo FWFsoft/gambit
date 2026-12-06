@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The CPU crew's coordinator (CrewBrain.h), ticked once per server tick.
+     The first branch that succeeds sets the crew's mode and each CPU's order.
+       Fight   a pack is on someone: spots around it, tank on the far side.
+       Pull    a CPU tank opens on the pack it chose; the rest hold back.
+       Travel  formation around the anchor (the human, else the tank). -->
+<root BTCPP_format="4" main_tree_to_execute="Crew">
+  <BehaviorTree ID="Crew">
+    <Sequence>
+      <ChooseAnchor/>
+      <Fallback>
+        <Sequence name="Fight">
+          <PackEngaged/>
+          <AssignFight/>
+        </Sequence>
+        <Sequence name="Pull">
+          <TankIsCpu/>
+          <ChoosePull/>
+          <AssignPull/>
+        </Sequence>
+        <AssignTravel name="Travel"/>
+      </Fallback>
+    </Sequence>
+  </BehaviorTree>
+</root>

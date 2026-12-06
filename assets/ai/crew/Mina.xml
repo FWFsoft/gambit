@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mina's rotation (MINA_KIT.md): Kick the ball into the pack and Kick it
+     again as it lands (Perfect), then cash the Heat in the way the pack
+     calls for. First rule whose _while holds fires. Sensors:
+     CrewBrain::rotate. &amp;&amp; is "and"; comparisons use ">" only.
+     Slots: 1 Q Kick, 2 W Stick, 3 E Detonate, 5 Shift+Q Penalty, 6 Shift+W
+     Bicycle Kick, 7 Shift+E Scatter Shot, 8 R The Big One, 10 D Step-over,
+     11 F Mark Your Man, 12 Shift+R In the Zone, 13 Shift+D Dive,
+     14 Shift+F call the ball back. -->
+<root BTCPP_format="4">
+  <BehaviorTree ID="Mina">
+    <Fallback>
+      <!-- Getting out. -->
+      <Cast name="Dive" slot="13" aim="target"
+            _while="ready13 &amp;&amp; ((onMe >= 2 &amp;&amp; close >= 1) || (0.35 > hp &amp;&amp; onMe > 0))"/>
+      <Cast name="Bicycle Kick" slot="6" aim="chaser"
+            _while="close >= 2 &amp;&amp; ready6 &amp;&amp; chased"/>
+      <AlwaysSuccess name="Let the cast land" _while="casting"/>
+      <!-- The Big One: down on a clump, off once it is hot or the pack is on it. -->
+      <Cast name="The Big One (set off)" slot="8" aim="target"
+            _while="big &amp;&amp; nearBig >= 2 &amp;&amp; bigHeat >= 5"/>
+      <Cast name="The Big One" slot="8" aim="target"
+            _while="!big &amp;&amp; clump >= 3 &amp;&amp; ready8"/>
+      <Cast name="Mark Your Man" slot="11" aim="target"
+            _while="!marked &amp;&amp; ready11 &amp;&amp; (tBig || tLow)"/>
+      <Cast name="In the Zone" slot="12" aim="target"
+            _while="ready12 &amp;&amp; clump >= 2"/>
+      <!-- The Perfect Kick, whatever else is going on. -->
+      <Cast name="Perfect Kick (off the Big One)" slot="1" aim="bigOne"
+            _while="perfect &amp;&amp; ready1 &amp;&amp; big &amp;&amp; 8 > bigHeat &amp;&amp; 500 > bigDist"/>
+      <Cast name="Perfect Kick" slot="1" aim="target"
+            _while="perfect &amp;&amp; ready1"/>
+      <!-- Cash in. -->
+      <Cast name="Detonate (on its rider)" slot="3" aim="target"
+            _while="ballStuck &amp;&amp; heat >= 3 &amp;&amp; ready3"/>
+      <Cast name="Detonate (in the pack)" slot="3" aim="target"
+            _while="heat >= 8 &amp;&amp; ready3 &amp;&amp; (ballFlying || ballReturning) &amp;&amp; (nearBall >= 2 || (heat >= heatMax &amp;&amp; nearBall >= 1))"/>
+      <Cast name="Penalty" slot="5" aim="target"
+            _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; (tBig || tLow) &amp;&amp; ready5"/>
+      <Cast name="Scatter Shot" slot="7" aim="target"
+            _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; spread >= 3 &amp;&amp; 3 > clump &amp;&amp; ready7"/>
+      <Cast name="Stick" slot="2" aim="target"
+            _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; tBig &amp;&amp; ready2"/>
+      <Cast name="Detonate (point blank)" slot="3" aim="target"
+            _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; close >= 2 &amp;&amp; ready3"/>
+      <!-- A ball left lying (or riding something, cold): fetch it. -->
+      <Cast name="Step-over" slot="10" aim="ball"
+            _while="ballGround &amp;&amp; 170 >= ballDist &amp;&amp; ready10"/>
+      <Cast name="Call it back" slot="14" aim="target"
+            _while="(ballGround || (ballStuck &amp;&amp; 3 > heat)) &amp;&amp; ready14"/>
+      <!-- The rally: Kick it from her feet; while it is out, mini balls. -->
+      <Cast name="Kick" slot="1" aim="target"
+            _while="ready1 &amp;&amp; (ballFeet || ballFlying)"/>
+    </Fallback>
+  </BehaviorTree>
+</root>

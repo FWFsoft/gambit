@@ -99,6 +99,10 @@ int main(int argc, char* argv[]) {
       // pilot drive it (with --embedded).
       autoplayName = argv[++i];
       ServerGameState::autopilotHumans = true;
+    } else if (arg == "--classic-crew") {
+      // CPU crew on the old CrewPilot rules instead of the crew brain
+      // (with --embedded), to compare the two.
+      ServerGameState::useCrewBrain = false;
     } else if (arg == "--training") {
       // Training dummies, no crew (with --embedded).
       MatchDirector::trainingMode = true;

@@ -7,8 +7,14 @@
       "name": "sdl2",
       "default-features": false,
       "features": [
-        { "name": "x11", "platform": "linux" },
-        { "name": "wayland", "platform": "linux" }
+        {
+          "name": "x11",
+          "platform": "linux"
+        },
+        {
+          "name": "wayland",
+          "platform": "linux"
+        }
       ]
     },
     "enet",
@@ -18,6 +24,13 @@
     "glm",
     "sdl2-image",
     "sdl2-mixer",
-    "imgui"
+    "imgui",
+    "recastnavigation",
+    {
+      "name": "behaviortree-cpp",
+      "features": [
+        "groot"
+      ]
+    }
   ]
 }

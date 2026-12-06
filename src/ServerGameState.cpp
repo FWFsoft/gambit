@@ -581,6 +581,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 }
 
 bool ServerGameState::autopilotHumans = false;
+bool ServerGameState::useCrewBrain = true;
 
 void ServerGameState::spaceCrew(float dtMs) {
   ::spaceCrew(
@@ -732,7 +733,16 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
   if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
   if (director->inCombat() && (director->hasCpuCrew() || autopilotHumans)) {
     const auto match = director->buildState();
+    if (useCrewBrain && !crewBrain) {
+      crewBrain = std::make_unique<CrewBrain>(collisionSystem, worldWidth,
+                                              worldHeight);
+    }
+    if (crewBrain) {
+      crewBrain->update(players, enemySystem->getEnemies(), match,
+                        e.deltaTime);
+    }
     for (auto& [id, player] : players) {
+      cpuPilots[id].setBrain(crewBrain.get());
       if (!isCpuPlayer(id)) {
         if (!autopilotHumans || player.characterId == 0) continue;
         player.lastInputSequence = 0;  // the pilot keeps its own count

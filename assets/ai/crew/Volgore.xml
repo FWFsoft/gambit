@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Volgore's rotation (VOLGORE_KIT.md). The first rule whose _while holds
+     fires; order is priority. Sensors: CrewBrain::rotate. In conditions,
+     &amp;&amp; is "and" (XML escaping; Groot2 shows &&); comparisons are
+     written with ">" so no "<" needs escaping. Slots: 1 Q Blood Price,
+     2 W Chain Sweep, 3 E Reaver's Cleave, 5 Shift+Q Chain Drag, 6 Shift+W
+     Scar Tissue, 7 Shift+E Grit Your Teeth, 10 D Gore, 11 F Chain Hook,
+     12 Shift+R Berserker's Howl, 13 Shift+D Take the Pain, 14 Shift+F Open
+     the Veins. Into the Red (R) is kept as his death save. -->
+<root BTCPP_format="4">
+  <BehaviorTree ID="Volgore">
+    <Fallback>
+      <!-- Reactions, off the global cooldown. -->
+      <Cast name="Grit Your Teeth" slot="7" aim="target"
+            _while="crush &amp;&amp; ready7"/>
+      <Cast name="Scar Tissue" slot="6" aim="target"
+            _while="ready6 &amp;&amp; ((crush &amp;&amp; 0.6 > hp) || (0.25 > hp &amp;&amp; !inRed))"/>
+      <Cast name="Berserker's Howl" slot="12" aim="target"
+            _while="(casters >= 1 || loose >= 3) &amp;&amp; ready12"/>
+      <Cast name="Chain Drag" slot="5" aim="looseCenter"
+            _while="loose >= 2 &amp;&amp; ready5"/>
+      <Cast name="Chain Hook (peel)" slot="11" aim="loose"
+            _while="loose >= 1 &amp;&amp; ready11"/>
+      <!-- The pull: hook the chosen enemy to him, so the pack comes to the
+           tank and not to whoever it sees first. -->
+      <Cast name="Chain Hook (pull)" slot="11" aim="target"
+            _while="pulling &amp;&amp; tUnengaged &amp;&amp; tInHookReach &amp;&amp; ready11"/>
+      <Cast name="Take the Pain" slot="13" aim="mobbedAlly"
+            _while="allyMobbed &amp;&amp; hp > 0.5 &amp;&amp; ready13"/>
+      <Cast name="Open the Veins" slot="14" aim="target"
+            _while="near >= 2 &amp;&amp; hp > 0.7 &amp;&amp; ready14"/>
+      <!-- The rotation, on the global cooldown. -->
+      <Cast name="Chain Sweep" slot="2" aim="target"
+            _while="near >= 1 &amp;&amp; ready2"/>
+      <Cast name="Reaver's Cleave" slot="3" aim="target"
+            _while="ready3 &amp;&amp; fury >= 40 &amp;&amp; (inRed || 0.35 > hp || fury >= 90)"/>
+      <Cast name="Gore" slot="10" aim="target"
+            _while="near >= 1 &amp;&amp; ready10"/>
+      <Cast name="Blood Price" slot="1" aim="target"
+            _while="near >= 1 &amp;&amp; ready1 &amp;&amp; (inRed || hp > 0.3)"/>
+    </Fallback>
+  </BehaviorTree>
+</root>
