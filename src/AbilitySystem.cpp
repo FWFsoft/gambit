@@ -265,6 +265,8 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.chargeSlot = -1;
   player.chargeMs = 0.0f;
   player.channelTimerMs = 0.0f;
+  player.castSlot = -1;
+  player.castMs = player.castTotalMs = 0.0f;
   player.actionLockMs = 0.0f;
   player.swingReleaseMs = 0.0f;
   player.swingLockMs = 0.0f;
@@ -378,6 +380,7 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   settleDeath(player);
   if (player.isDead()) {
     cancelSwing(player);
+    stopCast(player);
     player.swingLockMs = 0.0f;
     player.chargeSlot = -1;
     player.forcedMs = 0.0f;
@@ -438,6 +441,8 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   if (kit) speed *= kit->speedMultiplier(player);
   speed *= Infusions::speedMultiplier(player);
   if (player.chargeSlot >= 0) speed *= CHARGE_MOVE_MULT;
+  // Casting (ZEPHYR_KIT.md): he stands still until the cast completes.
+  if (player.castSlot >= 0) speed = 0.0f;
   // Modern controls: planted from the start of a swing until it ends.
   if (player.swingLockMs > 0.0f &&
       (player.controlFlags & ControlFlags::Modern) != 0) {
@@ -449,6 +454,9 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   updateForcedMotion(player, dtMs);
 
   bool canAct = mods.canAct && player.forcedMs <= 0.0f && combatEnabled;
+  // A cast completes (or is stopped) before new presses are read, so the
+  // next spell can start on the tick the last one lands.
+  updateCast(player, actionDtMs, canAct);
   if (canAct) {
     updateAbilityInput(player, dtMs, actionDtMs);
   } else {
@@ -546,13 +554,19 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
             AbilityContext ctx = makeContext(player, 0.0f);
             kit->primaryPress(ctx);
           }
-          updateAutoAttack(player, *kit, ready);
+          updateAutoAttack(player, *kit, ready && player.castSlot < 0);
           break;
         }
         bool wants = (pressed & bit) != 0;
         // The basic attack repeats while the button is held.
         if (slot == 0 && (held & bit) != 0) wants = true;
         if (!wants) break;
+        // Mid-cast, only what is off the global cooldown goes (reactions,
+        // Storm Cell); the rest waits for the cast to land.
+        if (player.castSlot >= 0 && (ability.onGcd || slot == 0 ||
+                                     ability.castMs > 0.0f)) {
+          break;
+        }
         if (player.chargeSlot >= 0 &&
             !kit->castsDuringChannel(player, player.chargeSlot, slot)) {
           break;
@@ -560,12 +574,17 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
         bool recast =
             (pressed & bit) != 0 && !isCore && kit->canRecast(player, slot);
         if ((ready || recast) && (isCore || kit->canCast(*this, player, slot))) {
-          fire(player, slot, 0.0f);
+          if (ability.castMs > 0.0f && !recast) {
+            startCast(player, slot, ability);
+          } else {
+            fire(player, slot, 0.0f);
+          }
         }
         break;
       }
       case Arena::AbilityMode::Charge: {
-        if (player.chargeSlot < 0 && (pressed & bit) != 0 && ready &&
+        if (player.chargeSlot < 0 && player.castSlot < 0 &&
+            (pressed & bit) != 0 && ready &&
             (isCore || kit->canCast(*this, player, slot))) {
           player.chargeSlot = slot;
           player.chargeMs = 0.0f;
@@ -591,7 +610,7 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
       case Arena::AbilityMode::Channel: {
         bool channelling = player.chargeSlot == slot;
         if (!channelling && (pressed & bit) != 0 && ready &&
-            player.chargeSlot < 0) {
+            player.chargeSlot < 0 && player.castSlot < 0) {
           player.chargeSlot = slot;
           player.chargeMs = 0.0f;
           player.channelTimerMs = 0.0f;
@@ -635,7 +654,93 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
   }
 }
 
-void AbilitySystem::fire(Player& player, int slot, float charge) {
+void AbilitySystem::startCast(Player& player, int slot,
+                              const Arena::AbilityInfo& ability) {
+  assert(ability.castMs > 0.0f);
+  assert(player.castSlot < 0);
+  Kit* kit = kitFor(player);
+  const int haste =
+      effectManager->getPlayerEffects(player.id).getStacks(EffectType::Haste) +
+      (kit ? kit->castHaste(player) : 0);
+  player.castSlot = slot;
+  player.castMs = 0.0f;
+  player.castTotalMs =
+      ability.castMs / (1.0f + Arena::CAST_HASTE_CUT * static_cast<float>(haste));
+  // The global cooldown starts with the cast, as in WoW: it is the cast
+  // that takes the time.
+  if (ability.onGcd) player.gcdMs = Arena::GLOBAL_COOLDOWN_MS;
+  cancelSwing(player);
+  if (kit) kit->onCastStart(*this, player, slot);
+  // The kit may shorten it (it reads its target, locked just now).
+  const float scale = kit ? kit->castTimeScale(*this, player, slot) : 1.0f;
+  if (scale <= 0.0f) {
+    // Instant: it lands now, through the same path as a finished cast.
+    player.castTotalMs = 0.0f;
+    updateCast(player, 0.0f, true);
+    return;
+  }
+  player.castTotalMs *= scale;
+  GameEventPacket start;
+  start.kind = GameEventKind::CastStart;
+  start.sourceId = player.id;
+  start.x = player.x;
+  start.y = player.y;
+  start.x2 = player.aimX;
+  start.y2 = player.aimY;
+  start.value = player.castTotalMs;
+  start.param = static_cast<uint8_t>(slot);
+  emit(start);
+}
+
+void AbilitySystem::updateCast(Player& player, float actionDtMs, bool canAct) {
+  if (player.castSlot < 0) return;
+  const bool silenced =
+      !effectManager->calculateModifiers(player.id, false).canUseAbilities;
+  if (!canAct || silenced) {
+    stopCast(player);
+    return;
+  }
+  player.castMs += actionDtMs;
+  if (player.castMs < player.castTotalMs) return;
+  const int slot = player.castSlot;
+  player.castSlot = -1;
+  player.castMs = player.castTotalMs = 0.0f;
+  // What it was cast at may be gone (or the mana spent meanwhile): then it
+  // fizzles, and nothing is spent.
+  Kit* kit = kitFor(player);
+  if (!kit || !kit->canCast(*this, player, slot)) {
+    if (kit) kit->onCastStopped(*this, player, slot);
+    GameEventPacket stopped;
+    stopped.kind = GameEventKind::CastStopped;
+    stopped.sourceId = player.id;
+    stopped.param = static_cast<uint8_t>(slot);
+    emit(stopped);
+    return;
+  }
+  fire(player, slot, 0.0f, true);
+}
+
+void AbilitySystem::finishCastNow(Player& player) {
+  if (player.castSlot < 0) return;
+  player.castMs = player.castTotalMs;
+  updateCast(player, 0.0f, true);
+}
+
+void AbilitySystem::stopCast(Player& player) {
+  if (player.castSlot < 0) return;
+  GameEventPacket stopped;
+  stopped.kind = GameEventKind::CastStopped;
+  stopped.sourceId = player.id;
+  stopped.param = static_cast<uint8_t>(player.castSlot);
+  emit(stopped);
+  const int slot = player.castSlot;
+  player.castSlot = -1;
+  player.castMs = player.castTotalMs = 0.0f;
+  if (Kit* kit = kitFor(player)) kit->onCastStopped(*this, player, slot);
+}
+
+void AbilitySystem::fire(Player& player, int slot, float charge,
+                         bool fromCast) {
   Kit* kit = kitFor(player);
   const Arena::KitInfo* info = Arena::kitInfo(player.characterId);
   if (!kit || !info) return;
@@ -648,11 +753,13 @@ void AbilitySystem::fire(Player& player, int slot, float charge) {
 
   bool wasReady = player.cooldownMs[slot] <= 0.0f;
   if (wasReady) player.cooldownMs[slot] = ability.cooldownMs;
-  if (ability.onGcd) player.gcdMs = Arena::GLOBAL_COOLDOWN_MS;
-  // Reactions are off the GCD and do not lock the hero out of the next one.
+  if (ability.onGcd && !fromCast) player.gcdMs = Arena::GLOBAL_COOLDOWN_MS;
+  // Reactions are off the GCD and do not lock the hero out of the next one;
+  // nor does a cast that just landed (the next can start at once).
   const bool reaction = !ability.onGcd && info->twelveSlot && slot != 0 &&
                         !isCore;
-  player.actionLockMs = slot == 0 ? 80.0f : (reaction ? 0.0f : 160.0f);
+  player.actionLockMs =
+      slot == 0 ? 80.0f : (reaction || fromCast ? 0.0f : 160.0f);
 
   GameEventPacket cast;
   cast.kind = GameEventKind::AbilityCast;
@@ -826,6 +933,11 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
       enemy.bracedMs > 0.0f) {
     damage *= Arena::Tuning::BEHEMOTH_BRACED_DAMAGE_TAKEN;
   }
+  // Broken (poise): Off Balance, open to the whole crew.
+  if (enemy.offBalanceMs > 0.0f) {
+    damage *= enemy.heavyPoise() ? Arena::Tuning::OFF_BALANCE_TAKEN_HEAVY
+                                 : Arena::Tuning::OFF_BALANCE_TAKEN;
+  }
   if (damage <= 0.0f) return 0.0f;
   float applied = std::min(damage, enemy.health);
   if (attacker) {
@@ -884,6 +996,12 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
           }
         }
         Infusions::onHitEnemy(*this, *attacker, *still, damage, flags);
+        // Every hero's hit chips at its poise (a Playmaker fills it).
+        if (!(flags & DamageFlag::NoPoise)) {
+          if (Enemy* shaken = findEnemy(enemyId)) {
+            addPoise(attacker->id, *shaken, Arena::Tuning::POISE_PER_HIT);
+          }
+        }
       }
     }
   }
@@ -977,7 +1095,7 @@ void AbilitySystem::recordLoss(const Player& player, float lost,
 
 float AbilitySystem::damagePlayer(Player& player, float amount,
                                   uint32_t sourceEnemyId, uint32_t flags) {
-  if (player.trainingDummy) return 0.0f;
+  if (player.trainingDummy && !player.drillPatient) return 0.0f;
   if (player.isDead() || player.godMode || amount <= 0.0f) return 0.0f;
 
   float damage = amount;
@@ -1027,6 +1145,10 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   }
 
   Enemy* source = findEnemy(sourceEnemyId);
+  // A Winded enemy (poise) hits softer.
+  if (source && source->winded() && !(flags & DamageFlag::Dot)) {
+    damage *= Arena::Tuning::WINDED_DAMAGE;
+  }
   damage = Infusions::onPlayerDamaged(*this, player, damage, source, flags);
   damage = shareDamage(false, player.id, damage);
   if (damage <= 0.0f) return 0.0f;
@@ -1559,6 +1681,67 @@ void AbilitySystem::pullEnemy(Enemy& enemy, float toX, float toY,
   if (move <= 1.0f || d < 0.001f) return;
   enemies->pushEnemy(enemy, dx / d, dy / d, move, 240.0f);
   noteDisplaced(enemy);
+}
+
+// ---------------------------------------------------------------------------
+// Poise (docs/design/ZEPHYR_KIT.md)
+// ---------------------------------------------------------------------------
+
+bool AbilitySystem::addPoise(uint32_t attackerId, Enemy& enemy, float amount,
+                             bool store) {
+  if (amount <= 0.0f || enemy.state == EnemyState::Dead) return false;
+  if (Arena::isPrisoner(enemy.type) || Arena::isCivilian(enemy.type) ||
+      enemy.type == Arena::EnemyKind::VenoxaridDiver) {
+    return false;
+  }
+  enemy.poiseIdleMs = 0.0f;
+  if (store && enemy.stormCellBy != 0) enemy.stormStored += 0.5f * amount;
+  enemy.poise += amount;
+  if (enemy.poise < enemy.poiseMax()) return false;
+  // Broken. What spills over is lost: it starts again from nothing.
+  enemy.poise = 0.0f;
+  breakPoise(attackerId, enemy);
+  return true;
+}
+
+void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
+  using namespace Arena::Tuning;
+  breakTally[attackerId]++;
+  // Whatever it was casting stops, hard casts too.
+  enemies->interrupt(enemy, attackerId);
+  if (enemy.heavyPoise()) {
+    // Too big to fall: its telegraphed blow is cancelled, and it is open.
+    if (enemy.state == EnemyState::Attack) {
+      enemy.state = EnemyState::Chase;
+      enemy.windupMs = 0.0f;
+      enemy.cooldownMs = std::max(enemy.cooldownMs, 500.0f);
+    }
+    enemy.offBalanceMs = std::max(enemy.offBalanceMs, OFF_BALANCE_HEAVY_MS);
+    noteSetup(attackerId, enemy);
+  } else {
+    // Stunned (the windup drops, the Striker's opening is on) and Off
+    // Balance for as long; Silenced once it gets up, so the caster cannot
+    // simply start again.
+    applyToEnemy(enemy, EffectType::Stunned, 1, attackerId,
+                 POISE_BREAK_STUN_MS);
+    enemy.offBalanceMs = std::max(enemy.offBalanceMs, POISE_BREAK_STUN_MS);
+    const uint32_t enemyId = enemy.id;
+    schedule(POISE_BREAK_STUN_MS, [this, enemyId, attackerId]() {
+      if (Enemy* e = findEnemy(enemyId)) {
+        applyToEnemy(*e, EffectType::Silenced, 1, attackerId,
+                     POISE_BREAK_SILENCE_MS);
+      }
+    });
+  }
+  GameEventPacket broke;
+  broke.kind = GameEventKind::PoiseBreak;
+  broke.sourceId = enemy.id;
+  broke.sourceIsEnemy = true;
+  broke.extraId = attackerId;
+  broke.x = enemy.x;
+  broke.y = enemy.y;
+  broke.param = enemy.heavyPoise() ? 1 : 0;
+  emit(broke);
 }
 
 // ---------------------------------------------------------------------------

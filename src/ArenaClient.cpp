@@ -498,6 +498,50 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       break;
     }
 
+    case GameEventKind::PoiseBreak: {
+      // A poise break (ZEPHYR_KIT.md): everyone sees it where it happened,
+      // with its own word, so the crew knows to hit it now.
+      // A mass break (a Storm Cell erupting) would stack a pile of words:
+      // breaks close together in time and place become one "BREAK xN".
+      bool merged = false;
+      for (FloatText& t : texts) {
+        if (t.text.rfind("BREAK", 0) != 0 || t.ageMs > 400.0f) continue;
+        if (std::fabs(t.x - p.x) > 320.0f || std::fabs(t.y + 96.0f - p.y) > 240.0f) {
+          continue;
+        }
+        int n = 1;
+        if (t.text.size() > 7) n = std::atoi(t.text.c_str() + 7);
+        char word[24];
+        std::snprintf(word, sizeof(word), "BREAK x%d", n + 1);
+        t.text = word;
+        t.size = std::min(30.0f, t.size + 2.0f);
+        t.ageMs = 0.0f;
+        t.lifeMs = 1500.0f;
+        merged = true;
+        break;
+      }
+      GameEventPacket burst;
+      burst.kind = GameEventKind::Burst;
+      burst.x = p.x;
+      burst.y = p.y;
+      burst.value = 52.0f;
+      burst.param2 = static_cast<uint8_t>(VfxTheme::Ice);
+      if (merged) {
+        onGameEvent(burst);
+        break;
+      }
+      FloatText text;
+      text.x = p.x;
+      text.y = p.y - 96.0f;
+      text.text = p.param == 1 ? "STAGGERED" : "BREAK";
+      text.color = 0xFFFFF0A0;  // pale cyan-white
+      text.size = p.param == 1 ? 24.0f : 20.0f;
+      text.lifeMs = 1100.0f;
+      texts.push_back(text);
+      onGameEvent(burst);
+      break;
+    }
+
     case GameEventKind::CannotCast: {
       FloatText text;
       text.x = p.x;

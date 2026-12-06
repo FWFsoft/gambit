@@ -200,6 +200,11 @@ class ArenaView {
   const CarryPoint* carrierNear(float x, float y) const;
   static int actorFrameIndex(const ActorAnim& anim, float elapsed, bool hold,
                              int forcedFrame);
+  // Mina's C4 ball (or the Big One) centred on `centre`, `radius` across
+  // half its width, from her real models (the MinaBombs sheet). It rolls
+  // along (dx, dy) by `elapsed` seconds, or sits still when elapsed < 0.
+  void drawMinaBomb(ImDrawList* dl, ImVec2 centre, float radius, bool big,
+                    float dx, float dy, float elapsed);
   void drawThrownChain(ImDrawList* dl, ImVec2 origin, float angle,
                        float radius, float fade);
   void drawMoltenShockwave(ImDrawList* dl, ImVec2 origin, float dirX,

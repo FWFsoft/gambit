@@ -1,9 +1,7 @@
-// Isaac's kit on the real combat systems, with terrain on the map: the Ray
-// slows and heals but deals no damage (Wingers have no base damage), and
-// Lifeline bonds to an ally, a rock, the ship's hull or one of Kade's
-// mirrors near the cursor, heals, and pulls him there on release. With nothing
-// in reach it refuses to charge without spending cooldown. Enemies slide
-// off terrain.
+// Isaac's twelve-slot kit (docs/design/ISAAC_KIT.md): slow, thick heals that
+// Devotion and Grace speed up, overheal that fills his lantern, Kindle (off
+// the global cooldown, mid-cast), a lantern that stores a Sanctuary, and the
+// saves: Answered Prayer, Martyr's Vow, Intercession, Last Light.
 
 #include <cassert>
 #include <cmath>
@@ -12,9 +10,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
-#include "auto_attack_support.h"
 #include "ArenaData.h"
-#include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
 #include "Logger.h"
@@ -22,344 +18,242 @@
 namespace {
 
 constexpr float TICK_MS = 1000.0f / 60.0f;
-constexpr uint8_t LMB = 1 << 0, RMB = 1 << 1, SPECIAL = 1 << 2;
-constexpr uint32_t ISAAC_ID = 1;
-constexpr uint32_t WADE_ID = 2;
+namespace T = Arena::Tuning;
+using Arena::EnemyKind;
+namespace C = Arena::CharacterId;
+namespace B = InputButtons;
 
-CollisionShape rock(float x, float y, float w, float h,
-                    const char* type = "terrain") {
-  CollisionShape s;
-  s.type = CollisionShape::Type::Rectangle;
-  s.aabb = {x, y, w, h};
-  s.name = "Rock";
-  s.objectType = type;
-  return s;
-}
+// I: Isaac. A: an ally beside him.
+constexpr uint32_t I = 1, A = 2;
+constexpr uint8_t Q = B::Special, W = B::Secondary, E = B::Core,
+                  R = B::Ultimate, D = B::Flash, F = B::CoreF,
+                  SHIFT = B::Mobility;
 
 struct World {
-  // A rock 400 to the east, in reach; another 1100 east, out of reach. The
-  // ship's hull 320 to the north (tier 0) and, for its next tier, 320 to
-  // the south.
-  std::vector<CollisionShape> shapes{
-      rock(400.0f, -40.0f, 80.0f, 80.0f), rock(1100.0f, -40.0f, 80.0f, 80.0f),
-      rock(-40.0f, -400.0f, 80.0f, 80.0f, "hull"),
-      rock(-40.0f, 320.0f, 80.0f, 80.0f, "hull1")};
-  CollisionSystem solid{shapes};
   std::unordered_map<uint32_t, Player> players;
   std::vector<EnemySpawn> noSpawns;
   EnemySystem enemies{noSpawns};
   EffectManager effects;
   std::vector<GameEventPacket> events;
-  AbilitySystem combat{
-      players,
-      &enemies,
-      &effects,
-      &solid,
-      8000.0f,
-      4000.0f,
-      [this](const GameEventPacket& p) { events.push_back(p); }};
-  float aimX = 100.0f, aimY = 0.0f;
+  AbilitySystem combat;
 
-  World() {
+  World()
+      : combat(players, &enemies, &effects, nullptr, 8000.0f, 8000.0f,
+               [this](const GameEventPacket& e) { events.push_back(e); }) {
     enemies.setCombat(&combat);
-    Player isaac;
-    isaac.id = ISAAC_ID;
-    isaac.characterId = Arena::CharacterId::Isaac;
-    players[ISAAC_ID] = isaac;
-    combat.applyKitStats(players[ISAAC_ID]);
+    add(I, C::Isaac, 0.0f, 0.0f, 1000.0f);
+    add(A, C::Mina, 120.0f, 0.0f, 300.0f);
+    run(TICK_MS);
   }
-
-  Player& isaac() { return players[ISAAC_ID]; }
-  Player& wade() { return players[WADE_ID]; }
-
-  void addWade(float x, float y) {
-    Player wade;
-    wade.id = WADE_ID;
-    wade.characterId = Arena::CharacterId::Wade;
-    wade.x = x;
-    wade.y = y;
-    players[WADE_ID] = wade;
-    combat.applyKitStats(players[WADE_ID]);
+  void add(uint32_t id, uint32_t character, float x, float y, float hp) {
+    Player p;
+    p.id = id;
+    p.characterId = character;
+    p.health = p.maxHealth = hp;
+    p.x = x;
+    p.y = y;
+    players[id] = p;
   }
-
-  uint32_t foe(float x, float y) {
-    uint32_t id = enemies.spawn(Arena::EnemyKind::VenoxaridGrunt, x, y);
-    Enemy& e = enemies.getEnemies().at(id);
-    e.health = e.maxHealth = 5000.0f;
+  Player& isaac() { return players[I]; }
+  Player& ally() { return players[A]; }
+  uint32_t grunt(float x, float y) {
+    uint32_t id = enemies.spawn(EnemyKind::VenoxaridGrunt, x, y);
+    Enemy* e = enemies.find(id);
+    e->health = e->maxHealth = 1e7f;
+    e->passive = true;
     return id;
   }
-  Enemy& enemy(uint32_t id) { return enemies.getEnemies().at(id); }
-
-  void run(float ms, uint8_t buttons, bool moveEnemies = false) {
+  void step(uint8_t buttons, float aimX, float aimY) {
+    combat.setInput(players[I], buttons, aimX, aimY);
+    combat.update(TICK_MS);
+    enemies.update(TICK_MS, players, &effects);
+    effects.update(TICK_MS, players, enemies.getEnemies(), &enemies);
+  }
+  void run(float ms) {
     for (float t = 0.0f; t < ms; t += TICK_MS) {
-      setTestInput(combat, enemies, isaac(), buttons, aimX, aimY);
-      combat.update(TICK_MS);
-      if (moveEnemies) enemies.update(TICK_MS, players, &effects);
+      step(0, players[I].aimX, players[I].aimY);
     }
   }
-  void tap(uint8_t button) {
-    run(TICK_MS, button);
-    run(TICK_MS, 0);
+  // Tap `buttons` aimed at (x, y): down one tick, then up.
+  void press(uint8_t buttons, float x, float y) {
+    step(buttons, x, y);
+    step(0, x, y);
   }
+  void pressAt(uint8_t buttons, const Player& p) { press(buttons, p.x, p.y); }
+  // Let the global cooldown come back.
+  void settle() { run(Arena::GLOBAL_COOLDOWN_MS + 50.0f); }
+  float light() { return players[I].propX; }
+  float devotion() { return players[I].propY; }
+  float mana() { return static_cast<float>(players[I].resource); }
 };
 
-void test_Ray_SlowsAndHealsButDealsNoDamage() {
+bool near(float a, float b, float slack) { return std::fabs(a - b) <= slack; }
+
+void testBenedictionIsSlowAndThick() {
   World w;
-  w.addWade(-60.0f, 0.0f);
-  w.wade().health = 50.0f;
-  uint32_t a = w.foe(100.0f, 0.0f);
-  w.tap(LMB);
-  w.run(200.0f, 0);
-  assert(w.enemy(a).health == 5000.0f);
-  assert(w.effects.getEnemyEffects(a).getStacks(EffectType::Slow) == 1);
-  assert(w.wade().health > 50.0f);
+  w.ally().health = 100.0f;
+  const float before = w.mana();
+  w.pressAt(Q, w.ally());
+  assert(w.isaac().castSlot == 1);
+  assert(near(w.isaac().castTotalMs, 2500.0f, 1.0f));
+  w.run(1000.0f);
+  assert(w.ally().health == 100.0f);  // nothing yet: it is a slow heal
+  w.run(1600.0f);
+  assert(w.isaac().castSlot < 0);
+  assert(near(w.ally().health, 250.0f, 1.0f));  // half their health
+  assert(w.mana() < before - 15.0f);
+  std::cout << "  ok: Benediction is a 2.5 sec cast that heals half a bar\n";
 }
 
-void test_Blessing_IsReplicatedAndEchoesAreMarked() {
+void testDevotionAndGraceSpeedIt() {
   World w;
-  w.addWade(-60.0f, 0.0f);
-  w.wade().health = 50.0f;
-  w.isaac().health = 50.0f;
-  w.aimX = -60.0f;  // on Wade
-  w.tap(SPECIAL);
-  w.run(700.0f, 0);  // the cast's animation lock
-  // Every client can show who carries it (PlayerState::linkId).
-  assert(w.isaac().linkId == WADE_ID);
-  // Isaac's heals pass part on to Wade, and the event says so.
-  w.events.clear();
-  w.aimX = 100.0f;
-  w.foe(100.0f, 0.0f);
-  w.tap(LMB);
-  w.run(100.0f, 0);
-  bool echoed = false, plain = false;
-  for (const GameEventPacket& e : w.events) {
-    if (e.kind != GameEventKind::Heal) continue;
-    assert(e.extraId == ISAAC_ID);
-    if (e.sourceId == WADE_ID && e.param == 1) echoed = true;
-    if (e.sourceId == ISAAC_ID && e.param == 0) plain = true;
-  }
-  assert(echoed && plain);
+  for (int i = 0; i < 3; i++) w.grunt(150.0f, -20.0f + 20.0f * i);
+  // Ray of Benevolence into three enemies: 3 Devotion.
+  w.press(SHIFT | Q, 150.0f, 0.0f);
+  assert(near(w.devotion(), 3.0f, 0.01f));
+  w.settle();
+  w.ally().health = 100.0f;
+  w.ally().x = -120.0f;  // out of the ray's way
+  w.pressAt(Q, w.ally());
+  assert(near(w.isaac().castTotalMs, 1000.0f, 1.0f));  // 60% shorter
+  w.run(1100.0f);
+  assert(w.devotion() < 0.01f);  // spent
+  w.settle();
+  // Mending leaves Grace: the next Benediction on them is half as long.
+  w.ally().health = 100.0f;
+  w.pressAt(W, w.ally());
+  w.run(1300.0f);
+  assert(near(w.ally().health, 145.0f, 1.0f));
+  w.settle();
+  w.pressAt(Q, w.ally());
+  assert(near(w.isaac().castTotalMs, 1250.0f, 1.0f));
+  w.run(1300.0f);
+  w.settle();
+  // Dawn: full Devotion, held: Benediction is instant.
+  w.ally().health = 50.0f;
+  w.press(R, 0.0f, 0.0f);
+  w.settle();
+  w.pressAt(Q, w.ally());
+  assert(w.isaac().castSlot < 0);
+  assert(near(w.ally().health, 200.0f, 1.0f));
+  std::cout << "  ok: Devotion and Grace shorten Benediction; in Dawn it is "
+               "instant\n";
 }
 
-void test_Lifeline_BondsToTheRockAndPullsToItsFace() {
+void testOverhealFillsTheLanternAndKindle() {
   World w;
-  w.isaac().health = 50.0f;
-  w.aimX = 440.0f;  // on the rock
-  w.run(1000.0f, RMB);
-  assert(w.isaac().health > 50.0f);  // the bond heals him
-  w.run(700.0f, 0);                  // release: pulled across
+  // The ally is at full: the whole Benediction spills into the lantern.
+  w.pressAt(Q, w.ally());
+  w.run(2600.0f);
+  assert(near(w.light(), 150.0f, 1.0f));
+  // Kindle mid-cast: the lantern (on his back) heals everyone in its light,
+  // and the cast he is on goes on.
+  w.ally().health = 50.0f;
+  w.isaac().health = 600.0f;
+  w.pressAt(W, w.ally());
+  assert(w.isaac().castSlot == 2);
+  w.press(D, 0.0f, 0.0f);
+  assert(w.isaac().castSlot == 2);  // still casting
+  assert(near(w.ally().health, 200.0f, 1.0f));
+  assert(near(w.isaac().health, 750.0f, 1.0f));
+  assert(w.light() < 0.5f);
+  std::cout << "  ok: overheal fills the lantern; Kindle throws it open "
+               "without breaking his cast\n";
+}
+
+void testHealsAndSanctuaryStoredInTheLantern() {
+  World w;
+  // Set the lantern on the ground, away from everyone.
+  w.press(F, 300.0f, 300.0f);
+  assert(w.isaac().linkId == 0);
+  assert(near(w.isaac().kitX, 300.0f, 1.0f));
+  // A heal cast at it is stored whole.
+  w.press(W, 300.0f, 300.0f);
+  w.run(1300.0f);
+  assert(near(w.light(), 150.0f, 1.0f));  // 15% of his 1000
+  w.settle();
+  // Sanctuary cast at it is kept for Kindle.
+  w.press(SHIFT | W, 300.0f, 300.0f);
+  assert(w.isaac().kitMode & T::ISAAC_STORED_SANCTUARY_BIT);
+  w.settle();
+  // The ally walks into its light; Kindle gives them all of it.
+  w.ally().x = 300.0f;
+  w.ally().y = 280.0f;
+  w.ally().health = 60.0f;
+  w.press(D, 0.0f, 0.0f);
+  assert(near(w.ally().health, 210.0f, 1.0f));
+  assert(w.ally().shield > 300.0f);
+  assert(!(w.isaac().kitMode & T::ISAAC_STORED_SANCTUARY_BIT));
+  std::cout << "  ok: heals and a Sanctuary cast at the lantern are kept for "
+               "Kindle\n";
+}
+
+void testAnsweredPrayer() {
+  World w;
+  w.ally().health = 50.0f;
+  w.pressAt(Q, w.ally());
+  assert(w.isaac().castSlot == 1);
+  w.press(SHIFT | D, 0.0f, 0.0f);  // armed, off the global cooldown
+  assert(w.isaac().castSlot == 1);
+  assert(w.isaac().kitMode & T::ISAAC_PRAYER_BIT);
+  // A blow that would kill them: the heal lands first, and they live.
+  w.combat.damagePlayer(w.ally(), 180.0f, 0);
+  assert(w.ally().isAlive());
+  assert(w.isaac().castSlot < 0);
+  assert(near(w.ally().health, 20.0f, 1.0f));  // 50 + 150 - 180
+  std::cout << "  ok: Answered Prayer lands the heal before a killing blow\n";
+}
+
+void testMartyrsVowAndIntercession() {
+  World w;
+  w.pressAt(SHIFT | E, w.ally());  // Martyr's Vow
+  w.combat.damagePlayer(w.ally(), 100.0f, 0);
+  assert(near(w.ally().health, 230.0f, 1.0f));
+  assert(near(w.isaac().health, 970.0f, 1.0f));
+  w.settle();
+  w.run(8100.0f);  // the vow ends
+  w.ally().health = 300.0f;
+  w.isaac().health = 1000.0f;
+  w.ally().x = 400.0f;
+  w.pressAt(SHIFT | F, w.ally());  // Intercession: he leaps to them
+  w.run(400.0f);
   assert(w.isaac().x > 300.0f);
-  // Stopped against the rock, not inside it.
-  assert(w.solid.isPositionValid(w.isaac().x, w.isaac().y,
-                                 Arena::Tuning::PLAYER_RADIUS));
-  assert(w.isaac().cooldownMs[1] > 5000.0f);
+  w.combat.damagePlayer(w.ally(), 10.0f, 0);  // a scratch: theirs
+  assert(near(w.ally().health, 290.0f, 1.0f));
+  w.combat.damagePlayer(w.ally(), 80.0f, 0);  // a heavy hit: his
+  assert(near(w.ally().health, 290.0f, 1.0f));
+  assert(near(w.isaac().health, 920.0f, 1.0f));
+  std::cout << "  ok: Martyr's Vow shares 30%; Intercession takes the next "
+               "heavy hit\n";
 }
 
-void test_Lifeline_BondsToTheShipHull() {
+void testHallowingAndLastLight() {
   World w;
-  w.isaac().health = 50.0f;
-  w.aimX = 0.0f;
-  w.aimY = -360.0f;  // on the ship
-  w.run(1000.0f, RMB);
-  assert(w.isaac().health > 50.0f);
-  w.run(700.0f, 0);  // pulled to the hull's face
-  assert(w.isaac().y < -200.0f);
-  assert(w.solid.isPositionValid(w.isaac().x, w.isaac().y,
-                                 Arena::Tuning::PLAYER_RADIUS));
-}
-
-void test_Lifeline_OnlyTheShipsCurrentTier() {
-  // The next tier's footprint is not there yet: nothing to bond to.
-  World w;
-  w.aimX = 0.0f;
-  w.aimY = 360.0f;
-  w.run(1000.0f, RMB);
-  w.run(700.0f, 0);
-  assert(std::abs(w.isaac().y) < 1.0f);
-  // Once the ship is upgraded, it is.
-  World up;
-  up.solid.setHullTier(1);
-  up.aimX = 0.0f;
-  up.aimY = 360.0f;
-  up.run(1000.0f, RMB);
-  up.run(700.0f, 0);
-  assert(up.isaac().y > 200.0f);
-}
-
-uint32_t mirrorAt(World& w, float x, float y) {
-  AbilitySystem::Zone zone;
-  zone.ownerId = WADE_ID;  // anyone's mirror will do
-  zone.x = x;
-  zone.y = y;
-  zone.radius = 26.0f;
-  zone.lifeMs = 1.0e9f;
-  zone.tickMs = 1.0e9f;
-  zone.variant = Arena::KadeMode::MirrorZone;
-  return w.combat.spawnZone(zone);
-}
-
-void test_Lifeline_BondsToAKadeMirror() {
-  World w;
-  mirrorAt(w, -300.0f, 0.0f);
-  w.isaac().health = 50.0f;
-  w.aimX = -300.0f;
-  w.aimY = 0.0f;
-  w.run(1000.0f, RMB);
-  assert(w.isaac().health > 50.0f);  // heals like terrain
-  w.run(700.0f, 0);
-  // Pulled to the mirror's glass, stopping against it, not through it.
-  assert(w.isaac().x < -200.0f && w.isaac().x > -300.0f);
-}
-
-void test_Lifeline_BreaksWhenTheMirrorGoes() {
-  World w;
-  uint32_t mirror = mirrorAt(w, -300.0f, 0.0f);
-  w.aimX = -300.0f;
-  w.aimY = 0.0f;
-  w.run(500.0f, RMB);
-  w.combat.endZone(mirror);  // Kade set a fourth one down elsewhere
-  w.run(500.0f, RMB);
-  w.run(700.0f, 0);
-  assert(std::abs(w.isaac().x) < 1.0f);  // nothing to be pulled to
-}
-
-void test_Lifeline_TerrainHealsIsaacMoreThanAnAlly() {
-  World onRock;
-  onRock.isaac().health = 50.0f;
-  onRock.aimX = 440.0f;
-  onRock.run(1000.0f, RMB);
-  float rockHeal = onRock.isaac().health - 50.0f;
-
-  World onAlly;
-  onAlly.addWade(200.0f, 200.0f);
-  onAlly.isaac().health = 50.0f;
-  onAlly.aimX = 200.0f;
-  onAlly.aimY = 200.0f;
-  onAlly.run(1000.0f, RMB);
-  float allyHeal = onAlly.isaac().health - 50.0f;
-  assert(rockHeal > allyHeal && allyHeal > 0.0f);
-}
-
-void test_Lifeline_BondsToAnAllyAndHealsThemToo() {
-  World w;
-  w.addWade(0.0f, 300.0f);
-  w.wade().health = 50.0f;
-  w.aimX = 0.0f;
-  w.aimY = 300.0f;
-  w.run(1000.0f, RMB);
-  assert(w.wade().health > 50.0f);
-  w.run(700.0f, 0);
-  assert(w.isaac().y > 200.0f);  // pulled to his side
-}
-
-void test_Lifeline_NothingInReach_RefusesToCharge() {
-  World w;
-  w.isaac().health = 50.0f;
-  w.aimX = 0.0f;  // open ground
-  w.aimY = 400.0f;
-  w.run(1000.0f, RMB);
-  assert(w.isaac().health == 50.0f);
-  assert(w.isaac().chargeSlot == -1);
-  assert(w.isaac().kitMode == 0);  // invalid preview at the cursor
-  assert(w.isaac().kitX == w.aimX && w.isaac().kitY == w.aimY);
-  for (const auto& event : w.events) {
-    assert(event.kind != GameEventKind::AbilityCast);
-    assert(event.kind != GameEventKind::Tether);
-  }
-  w.run(700.0f, 0);
-  assert(std::abs(w.isaac().x) < 1.0f && std::abs(w.isaac().y) < 1.0f);
-  assert(w.isaac().cooldownMs[1] <= 0.0f);
-}
-
-void test_Lifeline_RockOutOfReach() {
-  World w;
-  w.aimX = 1140.0f;  // the far rock: 1100 from Isaac
-  w.run(1000.0f, RMB);
-  w.run(700.0f, 0);
-  assert(std::abs(w.isaac().x) < 1.0f);
-  assert(w.isaac().cooldownMs[1] <= 1500.0f);
-}
-
-void test_Enemies_SlideOffTerrain() {
-  World w;
-  uint32_t a = w.foe(440.0f, 0.0f);  // spawned inside the rock
-  w.run(100.0f, 0, true);
-  assert(w.solid.isPositionValid(w.enemy(a).x, w.enemy(a).y, 15.0f));
-}
-
-void test_TerrainQueries() {
-  World w;
-  const CollisionShape* near = w.solid.terrainNear(380.0f, 0.0f, 50.0f);
-  assert(near && near->aabb.x == 400.0f);
-  assert(!w.solid.terrainNear(0.0f, 0.0f, 100.0f));
-  float x, y;
-  CollisionSystem::closestPoint(near->aabb, 0.0f, 10.0f, x, y);
-  assert(x == 400.0f && y == 10.0f);
-}
-
-void test_Lifeline_SolidPropsAreAnchors() {
-  for (const char* type : {"tree", "prop", ""}) {
-    World w;
-    w.shapes.push_back(rock(-440.0f, -40.0f, 80.0f, 80.0f, type));
-    w.aimX = -400.0f;
-    w.run(TICK_MS, 0);
-    assert(w.isaac().kitMode == 2);  // valid preview before pressing
-    assert(w.isaac().kitX == -360.0f && w.isaac().kitY == 0.0f);
-    w.run(500.0f, RMB);
-    assert(w.isaac().chargeSlot == 1);
-    w.run(700.0f, 0);
-    assert(w.isaac().x < -250.0f);
-    assert(w.solid.isPositionValid(w.isaac().x, w.isaac().y,
-                                   Arena::Tuning::PLAYER_RADIUS));
-  }
-}
-
-void test_Lifeline_DecorativeTreesAreAnchors() {
-  // A tree from the map's Props layer: an anchor, not an obstacle.
-  World w;
-  CollisionShape tree;
-  assert(CollisionSystem::anchorForProp("snow_conifer", -400.0f, 0.0f, 1.0f,
-                                        tree));
-  w.solid.setAnchors({tree});
-  w.aimX = -400.0f;
-  w.run(TICK_MS, 0);
-  assert(w.isaac().kitMode == 2);  // valid preview on the trunk
-  w.run(500.0f, RMB);
-  assert(w.isaac().chargeSlot == 1);
-  w.run(700.0f, 0);
-  assert(w.isaac().x < -250.0f);  // flew to the tree
-}
-
-void test_Lifeline_InactiveHullSiteIsNotAnAnchor() {
-  World w;
-  w.shapes.push_back(rock(-440.0f, -40.0f, 80.0f, 80.0f, "hull@1"));
-  w.solid.setHullSite(0);
-  w.aimX = -400.0f;
-  w.run(500.0f, RMB);
-  assert(w.isaac().kitMode == 0);
-  assert(w.isaac().chargeSlot == -1);
-  assert(w.isaac().cooldownMs[1] <= 0.0f);
+  w.ally().health = 50.0f;
+  w.pressAt(E, w.ally());
+  w.run(1600.0f);  // the cast lands
+  w.run(10100.0f);
+  assert(near(w.ally().health, 110.0f, 1.0f));  // 5 pulses of 12
+  assert(near(w.devotion(), 2.5f, 0.01f));      // hurt each time
+  w.ally().health = 30.0f;
+  w.pressAt(SHIFT | R, w.ally());  // Last Light
+  assert(near(w.ally().health, 300.0f, 0.5f));
+  std::cout << "  ok: Hallowing heals over time and builds Devotion; Last "
+               "Light heals to full\n";
 }
 
 }  // namespace
 
 int main() {
   Logger::init();
-  test_TerrainQueries();
-  test_Ray_SlowsAndHealsButDealsNoDamage();
-  test_Blessing_IsReplicatedAndEchoesAreMarked();
-  test_Lifeline_BondsToTheRockAndPullsToItsFace();
-  test_Lifeline_TerrainHealsIsaacMoreThanAnAlly();
-  test_Lifeline_BondsToTheShipHull();
-  test_Lifeline_OnlyTheShipsCurrentTier();
-  test_Lifeline_BondsToAKadeMirror();
-  test_Lifeline_BreaksWhenTheMirrorGoes();
-  test_Lifeline_BondsToAnAllyAndHealsThemToo();
-  test_Lifeline_NothingInReach_RefusesToCharge();
-  test_Lifeline_SolidPropsAreAnchors();
-  test_Lifeline_InactiveHullSiteIsNotAnAnchor();
-  test_Lifeline_DecorativeTreesAreAnchors();
-  test_Lifeline_RockOutOfReach();
-  test_Enemies_SlideOffTerrain();
-  std::cout << "Isaac kit passed\n";
+  std::cout << "Isaac kit tests\n";
+  testBenedictionIsSlowAndThick();
+  testDevotionAndGraceSpeedIt();
+  testOverhealFillsTheLanternAndKindle();
+  testHealsAndSanctuaryStoredInTheLantern();
+  testAnsweredPrayer();
+  testMartyrsVowAndIntercession();
+  testHallowingAndLastLight();
+  std::cout << "All Isaac kit tests passed\n";
+  return 0;
 }

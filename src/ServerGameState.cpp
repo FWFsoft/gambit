@@ -729,6 +729,7 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Match flow: phases, spawns, the zone, the ship, revives.
   director->update(e.deltaTime);
+  if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
   if (director->inCombat() && (director->hasCpuCrew() || autopilotHumans)) {
     const auto match = director->buildState();
     for (auto& [id, player] : players) {
@@ -899,7 +900,13 @@ void ServerGameState::broadcastStateUpdate() {
     ps.chargeSlot =
         player.chargeSlot >= 0 ? static_cast<uint8_t>(player.chargeSlot) : 255;
     ps.charge = 0;
-    if (player.chargeSlot >= 0) {
+    if (player.castSlot >= 0 && player.castTotalMs > 0.0f) {
+      // A cast in progress (ZEPHYR_KIT.md): the charge bytes carry its
+      // progress, which every client draws as his cast bar.
+      ps.chargeSlot = static_cast<uint8_t>(player.castSlot);
+      ps.charge = static_cast<uint8_t>(std::lround(
+          std::clamp(player.castMs / player.castTotalMs, 0.0f, 1.0f) * 255.0f));
+    } else if (player.chargeSlot >= 0) {
       const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
       if (kit && player.chargeSlot < Arena::KIT_SLOT_COUNT) {
         const Arena::AbilityInfo& ability = kit->abilities[player.chargeSlot];
@@ -957,6 +964,15 @@ void ServerGameState::broadcastStateUpdate() {
       state.flags = enemy.netFlags;
       state.flags2 = enemy.netFlags2;
       state.dummy = enemy.trainingDummy;
+      state.poise = static_cast<uint8_t>(std::lround(
+          std::clamp(enemy.poise / enemy.poiseMax(), 0.0f, 1.0f) * 255.0f));
+      state.flags3 = 0;
+      if (enemy.winded()) state.flags3 |= EnemyFlags3::Winded;
+      if (enemy.offBalanceMs > 0.0f) state.flags3 |= EnemyFlags3::OffBalance;
+      if (enemy.heavyPoise()) state.flags3 |= EnemyFlags3::HeavyPoise;
+      if (enemy.stormCellBy != 0) state.flags3 |= EnemyFlags3::StormCell;
+      state.storm = static_cast<uint8_t>(
+          std::min(255.0f, std::round(enemy.stormStored)));
       // Aggro (#118): who it is on, and the top of its threat table.
       bool fighting = enemy.state == EnemyState::Chase ||
                       enemy.state == EnemyState::Attack;
@@ -995,6 +1011,9 @@ void ServerGameState::broadcastStateUpdate() {
           sent->second.flags == state.flags &&
           sent->second.flags2 == state.flags2 &&
           sent->second.dummy == state.dummy &&
+          sent->second.poise == state.poise &&
+          sent->second.flags3 == state.flags3 &&
+          sent->second.storm == state.storm &&
           sent->second.windup == state.windup &&
           sent->second.type == state.type &&
           sent->second.targetId == state.targetId &&
@@ -1055,6 +1074,117 @@ void ServerGameState::broadcastEffects() {
     if (!effects.effects.empty()) nowEnemies.push_back(id);
   }
   enemiesWithEffects.swap(nowEnemies);
+}
+
+void ServerGameState::updateHealerDrill(float dtMs) {
+  // The room's owner: a real player with a hero.
+  const Player* owner = nullptr;
+  for (const auto& [id, p] : players) {
+    if (!p.trainingDummy && p.characterId != 0) {
+      owner = &p;
+      break;
+    }
+  }
+  const Arena::KitInfo* kit = owner ? Arena::kitInfo(owner->characterId) : nullptr;
+  if (!kit || Arena::combatArchetype(*kit, owner->resource) !=
+                  Arena::Archetype::Winger) {
+    return;
+  }
+  // Where the dummies stand: the tank dummy, and the lone target with the
+  // clump behind it.
+  const Enemy* tankDummy = nullptr;
+  const Enemy* lone = nullptr;
+  for (const auto& [id, e] : enemySystem->getEnemies()) {
+    if (e.trainingDummy == 2 && !tankDummy) tankDummy = &e;
+    if (e.trainingDummy == 1 && (!lone || e.id < lone->id)) lone = &e;
+  }
+  if (!tankDummy || !lone) return;
+
+  const uint32_t ids[3] = {900011, 900012, 900013};
+  const uint32_t characters[3] = {Arena::CharacterId::Gravon,
+                                  Arena::CharacterId::Mina,
+                                  Arena::CharacterId::Zephyr};
+  const float spots[3][2] = {
+      {tankDummy->homeX + 70.0f, tankDummy->homeY + 10.0f},  // tanking it
+      {lone->homeX + 110.0f, lone->homeY + 230.0f},            // at the clump
+      {lone->homeX - 60.0f, lone->homeY + 140.0f}};            // behind
+  if (!drillSpawned) {
+    drillSpawned = true;
+    for (int i = 0; i < 3; i++) {
+      Player ally = createPlayer(ids[i]);
+      assignPlayerColor(ally, players.size());
+      ally.characterId = characters[i];
+      ally.trainingDummy = true;
+      ally.drillPatient = true;
+      players[ids[i]] = ally;
+      director->onPlayerJoined(players[ids[i]]);
+      abilitySystem->applyKitStats(players[ids[i]]);
+      Player& p = players[ids[i]];
+      p.health = p.maxHealth;
+      PlayerJoinedPacket joined;
+      joined.playerId = ids[i];
+      joined.r = p.r;
+      joined.g = p.g;
+      joined.b = p.b;
+      server->broadcastPacket(serialize(joined));
+    }
+    Logger::info("Training: the healer drill's allies are up");
+  }
+  // They hold their spots (a dash or a shove may have moved them).
+  Player* crew[3] = {};
+  for (int i = 0; i < 3; i++) {
+    auto it = players.find(ids[i]);
+    if (it == players.end()) return;
+    crew[i] = &it->second;
+    if (crew[i]->isDead()) continue;
+    crew[i]->x = spots[i][0];
+    crew[i]->y = spots[i][1];
+    crew[i]->aimX = tankDummy->x;
+    crew[i]->aimY = tankDummy->y;
+  }
+
+  // A 24 s script, on top of the tank dummy's own swings at the tank:
+  //   every 1 s   chip on the one behind (2%), and on the tank (2%)
+  //   at 8 s      a volley on all three (30%), telegraphed for 1.5 s
+  //   at 18 s     a killing blow on the one at the clump (75%), telegraphed
+  //               for 2 s: a save (Sanctuary, Intercession, Answered
+  //               Prayer) or a full bar before it lands
+  const float before = drillClockMs;
+  drillClockMs = std::fmod(drillClockMs + dtMs, 24000.0f);
+  const float now = drillClockMs < before ? drillClockMs + 24000.0f : drillClockMs;
+  auto crossed = [&](float t) { return before < t && now >= t; };
+  auto hit = [&](Player* p, float share) {
+    if (p && p->isAlive()) abilitySystem->damagePlayer(*p, p->maxHealth * share, 0);
+  };
+  auto warn = [&](Player* p, float radius) {
+    if (p && p->isAlive()) abilitySystem->fxRing(p->x, p->y, radius, VfxTheme::Danger);
+  };
+  for (int s = 1; s <= 24; s++) {
+    if (crossed(s * 1000.0f)) {
+      hit(crew[2], 0.02f);
+      hit(crew[0], 0.02f);
+    }
+  }
+  for (float t : {6500.0f, 7000.0f, 7500.0f}) {
+    if (crossed(t)) {
+      for (Player* p : crew) warn(p, 90.0f - (t - 6500.0f) / 20.0f);
+    }
+  }
+  if (crossed(8000.0f)) {
+    for (Player* p : crew) {
+      if (p && p->isAlive()) abilitySystem->fxBurst(p->x, p->y, 50.0f, VfxTheme::Danger);
+      hit(p, 0.30f);
+    }
+  }
+  for (float t : {16000.0f, 16500.0f, 17000.0f, 17500.0f}) {
+    if (crossed(t)) warn(crew[1], 120.0f - (t - 16000.0f) / 20.0f);
+  }
+  if (crossed(18000.0f)) {
+    if (crew[1] && crew[1]->isAlive()) {
+      abilitySystem->fxBurst(crew[1]->x, crew[1]->y, 80.0f, VfxTheme::Danger);
+    }
+    hit(crew[1], 0.75f);
+  }
 }
 
 void ServerGameState::spawnTrainingAllies(const Player& owner) {

@@ -261,6 +261,9 @@ static const KitInfo KITS[] = {
          {"kit.gravon.ability3.name", "kit.gravon.ability3.desc",
           7000.0f, AbilityMode::Tap, 0.0f},
      }},
+    // Twelve-slot, the lantern healer (docs/design/ISAAC_KIT.md): thick,
+    // slow heals, big saves on long cooldowns, and a lantern that stores
+    // what he pours into it for Kindle. Working copy for a human's pass.
     {CharacterId::Isaac,
      "Isaac",
      "kit.isaac.title",
@@ -272,17 +275,63 @@ static const KitInfo KITS[] = {
      {
          {"kit.isaac.ability0.name",
           "kit.isaac.ability0.desc",
-          520.0f, AbilityMode::Tap, 0.0f},
+          800.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/isaac_auto_palm_of_light.png"},
          {"kit.isaac.ability1.name",
           "kit.isaac.ability1.desc",
-          8000.0f, AbilityMode::Charge, 2500.0f},
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_q_benediction.png", 2500.0f},
          {"kit.isaac.ability2.name",
           "kit.isaac.ability2.desc",
-          3000.0f, AbilityMode::Tap, 0.0f},
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_w_mending.png", 1200.0f},
          {"kit.isaac.ability3.name",
           "kit.isaac.ability3.desc",
-          9000.0f, AbilityMode::Tap, 0.0f},
-     }},
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_e_hallowing.png", 1500.0f},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
+         {"kit.isaac.ability5.name",
+          "kit.isaac.ability5.desc",
+          8000.0f, AbilityMode::Tap, 0.0f, "kit.isaac.ability5.short", true,
+          "assets/ui/abilities/isaac_sq_ray_of_benevolence.png"},
+         {"kit.isaac.ability6.name",
+          "kit.isaac.ability6.desc",
+          45000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_sw_sanctuary.png"},
+         {"kit.isaac.ability7.name",
+          "kit.isaac.ability7.desc",
+          60000.0f, AbilityMode::Tap, 0.0f, "kit.isaac.ability7.short", true,
+          "assets/ui/abilities/isaac_se_martyrs_vow.png"},
+         {"kit.isaac.ability8.name",
+          "kit.isaac.ability8.desc",
+          120000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_r_dawn.png"},
+         {},  // 9: Flash (not keyed on this layout yet)
+         {"kit.isaac.ability10.name",
+          "kit.isaac.ability10.desc",
+          10000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/isaac_d_kindle.png"},
+         {"kit.isaac.ability11.name",
+          "kit.isaac.ability11.desc",
+          1500.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/isaac_f_lantern.png"},
+         {"kit.isaac.ability12.name",
+          "kit.isaac.ability12.desc",
+          180000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_sr_last_light.png"},
+         {"kit.isaac.ability13.name",
+          "kit.isaac.ability13.desc",
+          20000.0f, AbilityMode::Tap, 0.0f, "kit.isaac.ability13.short", false,
+          "assets/ui/abilities/isaac_sd_answered_prayer.png"},
+         {"kit.isaac.ability14.name",
+          "kit.isaac.ability14.desc",
+          30000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_sf_intercession.png"},
+     },
+     "assets/ui/abilities/isaac_passive.png"},
     {CharacterId::Jeff,
      "Jeff",
      "kit.jeff.title",
@@ -305,6 +354,8 @@ static const KitInfo KITS[] = {
           "kit.jeff.ability3.desc",
           1200.0f, AbilityMode::Tap, 0.0f, "kit.jeff.ability3.short"},
      }},
+    // Twelve-slot, the first caster (docs/design/ZEPHYR_KIT.md). Working
+    // copy for a human's pass, as Volgore's was.
     {CharacterId::Zephyr,
      "Zephyr",
      "kit.zephyr.title",
@@ -314,17 +365,62 @@ static const KitInfo KITS[] = {
      "kit.zephyr.passive.name",
      "kit.zephyr.passive.desc",
      {
-         {"kit.zephyr.ability0.name", "kit.zephyr.ability0.desc", 500.0f,
-          AbilityMode::Tap, 0.0f},
+         {"kit.zephyr.ability0.name", "kit.zephyr.ability0.desc",
+          700.0f, AbilityMode::Tap, 0.0f},
          {"kit.zephyr.ability1.name",
           "kit.zephyr.ability1.desc",
-          9000.0f, AbilityMode::Charge, 1200.0f},
+          0.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability1.short", true,
+          "assets/ui/abilities/zephyr_q_rising_gale.png", 1000.0f},
          {"kit.zephyr.ability2.name",
           "kit.zephyr.ability2.desc",
-          8000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability2.short"},
-         {"kit.zephyr.ability3.name", "kit.zephyr.ability3.desc", 6000.0f,
-          AbilityMode::Tap, 0.0f},
-     }},
+          9000.0f, AbilityMode::Charge, 1200.0f, nullptr, true,
+          "assets/ui/abilities/zephyr_w_vortex.png"},
+         {"kit.zephyr.ability3.name",
+          "kit.zephyr.ability3.desc",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/zephyr_e_squall.png"},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
+         {"kit.zephyr.ability5.name",
+          "kit.zephyr.ability5.desc",
+          8000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability5.short", false,
+          "assets/ui/abilities/zephyr_sq_stolen_breath.png"},
+         {"kit.zephyr.ability6.name",
+          "kit.zephyr.ability6.desc",
+          12000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability6.short", false,
+          "assets/ui/abilities/zephyr_sw_pressure_drop.png"},
+         {"kit.zephyr.ability7.name",
+          "kit.zephyr.ability7.desc",
+          15000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability7.short", false,
+          "assets/ui/abilities/zephyr_se_thunderclap.png"},
+         {"kit.zephyr.ability8.name",
+          "kit.zephyr.ability8.desc",
+          90000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/zephyr_r_hurricane.png", 1000.0f},
+         {},  // 9: Flash (not keyed on this layout yet)
+         {"kit.zephyr.ability10.name", "kit.zephyr.ability10.desc", 6000.0f,
+          AbilityMode::Tap, 0.0f, "kit.zephyr.ability10.short", false,
+          "assets/ui/abilities/zephyr_d_tempest_dash.png"},
+         {"kit.zephyr.ability11.name",
+          "kit.zephyr.ability11.desc",
+          45000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability11.short", false,
+          "assets/ui/abilities/zephyr_f_storm_cell.png"},
+         {"kit.zephyr.ability12.name",
+          "kit.zephyr.ability12.desc",
+          45000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability12.short", false,
+          "assets/ui/abilities/zephyr_sr_calm_before_the_storm.png"},
+         {"kit.zephyr.ability13.name",
+          "kit.zephyr.ability13.desc",
+          18000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/zephyr_sd_slipstream.png"},
+         {"kit.zephyr.ability14.name",
+          "kit.zephyr.ability14.desc",
+          20000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/zephyr_sf_updraft.png"},
+     },
+     "assets/ui/abilities/zephyr_passive.png"},
     {CharacterId::Kade,
      "Kade",
      "kit.kade.title",
@@ -347,6 +443,8 @@ static const KitInfo KITS[] = {
           "kit.kade.ability3.desc",
           8000.0f, AbilityMode::Tap, 0.0f, "kit.kade.ability3.short"},
      }},
+    // Twelve-slot (docs/design/MINA_KIT.md): a C4 ball that bounces head to
+    // head and comes back. Designed with a human; numbers are a first pass.
     {CharacterId::Mina,
      "Mina",
      "kit.mina.title",
@@ -358,16 +456,63 @@ static const KitInfo KITS[] = {
      {
          {"kit.mina.ability0.name",
           "kit.mina.ability0.desc",
-          650.0f, AbilityMode::Tap, 0.0f},
+          650.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/mina_auto_boot_shot.png"},
          {"kit.mina.ability1.name",
           "kit.mina.ability1.desc",
-          5000.0f, AbilityMode::Charge, 1300.0f},
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/mina_q_kick.png"},
          {"kit.mina.ability2.name",
           "kit.mina.ability2.desc",
-          14000.0f, AbilityMode::Tap, 0.0f},
-         {"kit.mina.ability3.name", "kit.mina.ability3.desc", 10000.0f,
-          AbilityMode::Tap, 0.0f},
-     }},
+          8000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/mina_w_stick.png"},
+         {"kit.mina.ability3.name",
+          "kit.mina.ability3.desc",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/mina_e_detonate.png"},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
+         {"kit.mina.ability5.name",
+          "kit.mina.ability5.desc",
+          10000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/mina_sq_penalty.png", 600.0f},
+         {"kit.mina.ability6.name",
+          "kit.mina.ability6.desc",
+          14000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability6.short", false,
+          "assets/ui/abilities/mina_sw_bicycle_kick.png"},
+         {"kit.mina.ability7.name",
+          "kit.mina.ability7.desc",
+          12000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability7.short", true,
+          "assets/ui/abilities/mina_se_scatter_shot.png"},
+         {"kit.mina.ability8.name",
+          "kit.mina.ability8.desc",
+          60000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability8.short", true,
+          "assets/ui/abilities/mina_r_big_one.png"},
+         {},  // 9: Flash (not keyed on this layout yet)
+         {"kit.mina.ability10.name",
+          "kit.mina.ability10.desc",
+          8000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/mina_d_step_over.png"},
+         {"kit.mina.ability11.name",
+          "kit.mina.ability11.desc",
+          15000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability11.short", false,
+          "assets/ui/abilities/mina_f_mark_your_man.png"},
+         {"kit.mina.ability12.name",
+          "kit.mina.ability12.desc",
+          60000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/mina_sr_in_the_zone.png"},
+         {"kit.mina.ability13.name",
+          "kit.mina.ability13.desc",
+          25000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/mina_sd_dive.png"},
+         {"kit.mina.ability14.name",
+          "kit.mina.ability14.desc",
+          10000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability14.short", false,
+          "assets/ui/abilities/mina_sf_call_for_it.png"},
+     },
+     "assets/ui/abilities/mina_passive.png"},
     {CharacterId::Presidente,
      "El Presidente",
      "kit.presidente.title",
@@ -797,6 +942,18 @@ const KitInfo* kitInfo(uint32_t characterId);
 
 bool isPlayable(uint32_t characterId) { return kitInfo(characterId) != nullptr; }
 
+bool isOnRoster(uint32_t characterId) {
+  switch (characterId) {
+    case CharacterId::Volgore:
+    case CharacterId::Zephyr:
+    case CharacterId::Isaac:
+    case CharacterId::Mina:
+      return true;
+    default:
+      return false;
+  }
+}
+
 std::vector<uint32_t> charactersForRole(Archetype role) {
   std::vector<uint32_t> characters;
   for (const KitInfo& kit : KITS) {
@@ -843,13 +1000,13 @@ float attackRange(uint32_t characterId, uint8_t resource) {
     case CharacterId::Gravon:
       return 115.0f;  // Titan's Slash, 135
     case CharacterId::Isaac:
-      return 215.0f;  // Ray of Benevolence, 235
+      return 215.0f;  // Palm of Light, 235
     case CharacterId::Jeff:
       return 420.0f;  // Thermal Disassembly, 470
     case CharacterId::Zephyr:
-      return 330.0f;  // Wind Slash flies about 370
+      return 330.0f;  // Gust flies about 370 (ZEPHYR_KIT.md)
     case CharacterId::Mina:
-      return 400.0f;  // Pass the Ball flies about 450
+      return 400.0f;  // Boot Shot's mini ball flies 480
     case CharacterId::Volgore:
       // His auto strikes the target from a fixed range; Reach (below) is
       // only for the abilities, so they land past where he auto-kites from.
@@ -888,6 +1045,28 @@ float attackRange(uint32_t characterId, uint8_t resource) {
 bool attackMoveCasts(uint32_t characterId, uint8_t resource) {
   if (characterId == CharacterId::Kade) return true;
   return characterId == CharacterId::Presidente && resource >= 200;
+}
+
+const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode) {
+  if (slot == 1 &&
+      (kitMode & Tuning::ZEPHYR_STATIC_MASK) >= Tuning::ZEPHYR_STATIC_MAX) {
+    static const AbilityInfo THUNDERBOLT = {
+        "Thunderbolt",
+        "Cast: lightning on your target for double a full gale's poise. "
+        "Keeps your Static.",
+        0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+        "assets/ui/abilities/zephyr_q_thunderbolt.png", 1000.0f};
+    return &THUNDERBOLT;
+  }
+  if (slot == 12 && (kitMode & Tuning::ZEPHYR_FRONT_BIT)) {
+    static const AbilityInfo STORM_FRONT = {
+        "Storm Front",
+        "The storm has broken: 30% more damage and poise until it passes.",
+        45000.0f, AbilityMode::Tap, 0.0f, "Storm Front", false,
+        "assets/ui/abilities/zephyr_sr_storm_front.png"};
+    return &STORM_FRONT;
+  }
+  return nullptr;
 }
 
 const AbilityInfo* alternateAbility(uint32_t characterId, int slot,

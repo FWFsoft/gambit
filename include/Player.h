@@ -58,6 +58,11 @@ struct Player : public Animatable {
   float chargeMs = 0.0f;      // time held so far
   float channelTimerMs = 0.0f;
   float actionLockMs = 0.0f;  // brief lock after a cast
+  // A cast in progress (AbilityInfo::castMs): its slot (-1 none), time so
+  // far and length (Haste applied when it started).
+  int castSlot = -1;
+  float castMs = 0.0f;
+  float castTotalMs = 0.0f;
   // Auto-attack (slot 0 for kits with Arena::hasAutoAttack). The client
   // names the enemy to attack each input; the server swings at it whenever
   // it is in range and the attack is ready, until the client clears it.
@@ -120,6 +125,9 @@ struct Player : public Animatable {
   float threatBonus = 1.0f;
   // Effect-lab training ally: takes effects but never takes damage.
   bool trainingDummy = false;
+  // Training's healer drill: a training ally that does take damage (and goes
+  // down, and is back 3 s later), for a healer to keep alive.
+  bool drillPatient = false;
 
   // Downed / revive
   float reviveProgress = 0.0f;

@@ -51,6 +51,23 @@ def build():
     return m, stand()
 
 
+_TABLE = None
+
+
+def joint_table():
+    """The humanoid joints and their rest positions (mixamo.py retargets
+    onto these): the same positions build() gives the model."""
+    global _TABLE
+    if _TABLE is None:
+        import bpy
+        data = skin.prepare(os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
+                            floors=FLOORS, log=lambda *a: None)
+        bpy.data.objects.remove(data["obj"], do_unlink=True)
+        _TABLE = [(n, p, tuple(float(c) for c in data["rest_pos"][n]))
+                  for n, p in skin.HUMANOID]
+    return _TABLE
+
+
 def stand(breath=0.0):
     """Weight forward, knees soft, right gauntlet raised at the shoulder,
     left arm loose."""
@@ -73,6 +90,80 @@ def o(x, y, z):
 
 
 def clips():
+    """The twelve-button kit (docs/design/ZEPHYR_KIT.md) from Mixamo's magic
+    pack, retargeted onto him (tools/sprite_forge/mixamo.py). Each clip is a
+    window of a take, picked from the take's motion profile (where the body
+    moves), sampled down to the game's frame rate."""
+    ready = stand()
+    out = []
+    for name, spec in MOCAP_KIT.items():
+        c = mocap_clip(name, spec, ready)
+        if c is not None:
+            out.append(c)
+    return out
+
+
+# name: (take, window of the take (0..1), frames, fps, loop). The game plays
+# "cast" / "hurricane_cast" while a cast winds up and "vortex_hold" while
+# Vortex is held; the rest play on the release (src/ArenaView.cpp).
+MOCAP_KIT = {
+    "idle": ("idle", (0.0, 1.0), 12, 6, True),
+    "run": ("run", (0.0, 1.0), 8, 11, True),
+    "hit": ("hit", (0.0, 0.5), 5, 14, False),
+    "death": ("death", (0.0, 1.0), 10, 10, False),
+    "gust": ("m1h_01", (0.1, 0.5), 6, 16, False),          # auto
+    "gale": ("m1h_02", (0.0, 0.5), 7, 16, False),          # Q
+    "thunderbolt": ("m2h_01", (0.1, 0.6), 8, 16, False),   # Q at 4 Static
+    "cast": ("cast1h", (0.0, 0.6), 10, 12, True),          # a cast winding up
+    "vortex_hold": ("cast2h", (0.2, 0.7), 10, 12, True),   # W held
+    "vortex": ("area_01", (0.0, 0.6), 9, 14, False),       # W released
+    "squall": ("m2h_04", (0.0, 0.35), 7, 14, False),       # E
+    "hurricane_cast": ("area_02", (0.0, 0.4), 10, 12, True),
+    "hurricane": ("area_02", (0.4, 0.8), 8, 12, False),    # R
+    "dash": ("sprint", (0.0, 1.0), 6, 14, False),          # D, Shift+D
+    "storm_cell": ("m1h_03", (0.1, 0.6), 7, 14, False),    # F
+    "breath": ("m1h_01", (0.15, 0.45), 5, 18, False),      # Shift+Q
+    "pressure": ("m2h_02", (0.2, 0.6), 7, 14, False),      # Shift+W
+    "thunderclap": ("m2h_05", (0.0, 0.6), 9, 14, False),   # Shift+E
+    "calm": ("cast2h", (0.0, 0.5), 8, 8, False),           # Shift+R
+    "updraft": ("m2h_03", (0.05, 0.4), 7, 14, False),      # Shift+F
+}
+
+
+def _load_mocap(src):
+    import json
+    full = os.path.join(h.REPO, f"art/models/mocap/Zephyr_{src}.json")
+    if not os.path.exists(full):
+        return None
+    with open(full) as f:
+        return json.load(f)
+
+
+def mocap_clip(name, spec, ready):
+    from forge import Clip, Key
+    src, (w0, w1), frames, fps, loop = spec
+    data = _load_mocap(src)
+    if data is None:
+        return None
+    all_frames = data["frames"]
+    last = len(all_frames) - 1
+    a, b = int(round(w0 * last)), int(round(w1 * last))
+    keys = []
+    for i in range(frames + (1 if loop else 0)):
+        u = i / frames if loop else i / max(1, frames - 1)
+        pick = u if u < 1 else (0 if loop else 1)
+        fr = all_frames[min(last, int(round(a + (b - a) * pick)))]
+        pose = dict(ready)
+        pose.update({j: tuple(v) for j, v in fr["pose"].items()})
+        # In place: the game moves him; height is kept relative to the
+        # window's first frame.
+        base = all_frames[a]["offset"]
+        off = (0.0, 0.0, fr["offset"][2] - base[2])
+        keys.append(Key(min(u, 1.0), pose, off, (0, 0, 0), "linear"))
+    return Clip(name, frames, fps, loop, keys, overlap=0.0)
+
+
+def legacy_clips():
     s = stand()
     run = h.run_pose(stand, lean=16, arm=36, leg=40, knee=72)
 

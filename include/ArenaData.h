@@ -206,7 +206,14 @@ struct AbilityInfo {
   bool onGcd = false;
   // HUD icon (assets/ui/abilities/...png), or nullptr for a text tile.
   const char* icon = nullptr;
+  // A Tap with a cast time (Zephyr, the first caster): the press starts a
+  // cast that fires the ability when it completes, CAST_HASTE_CUT faster per
+  // Haste. He stands still while casting; a Stun, a Silence or being thrown
+  // stops it, and nothing is spent. 0: instant.
+  float castMs = 0.0f;
 };
+// How much each Haste stack shortens a cast.
+constexpr float CAST_HASTE_CUT = 0.1f;
 
 enum class Archetype : uint8_t { Defender, Striker, Winger, Playmaker };
 inline constexpr Archetype CREW_ROLES[] = {
@@ -285,6 +292,11 @@ inline const QuestionDef* questionFor(EnemyKind kind) {
   return nullptr;
 }
 bool isPlayable(uint32_t characterId);
+// On the current roster: the heroes rebuilt as twelve-button kits (one
+// per crew role). Only these can be picked on the select screen or fill a
+// CPU crew slot; the rest keep their kits for tests and the sim, and come
+// back as they are redesigned (DECISIONS.md, 2026-12-06).
+bool isOnRoster(uint32_t characterId);
 std::vector<uint32_t> charactersForRole(Archetype role);
 // How far the character's auto-attack (slot 0, League-style: locked on a
 // target and repeated until cancelled) reaches, from their centre to the
@@ -309,6 +321,9 @@ bool attackMoveCasts(uint32_t characterId, uint8_t resource);
 // form. nullptr: the slot's own.
 const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
                                     uint8_t resource);
+// Zephyr's forms, read from his kitMode: Rising Gale is Thunderbolt at full
+// Static, and Calm shows Storm Front while the window is open.
+const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode);
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
@@ -1238,6 +1253,77 @@ constexpr uint8_t VOLGORE_INTO_RED_BIT = 0x80;
 constexpr float STRIKER_OPENING = 1.5f;
 // The Playmaker's Interrupt (Zephyr's Stolen Breath): what it leaves behind.
 constexpr float INTERRUPT_SILENCE_MS = 3000.0f;
+// Poise (docs/design/ZEPHYR_KIT.md). Every pack enemy has a bar; a
+// Playmaker fills it, everyone else chips at it. Winded from POISE_WINDED:
+// it swings slower and hits softer. Full: it breaks (interrupted, Stunned
+// and Off Balance, then Silenced), and anyone may start filling it again.
+constexpr float POISE_MAX = 100.0f;
+constexpr float POISE_MAX_HEAVY = 300.0f;  // bosses and the Behemoth
+constexpr float POISE_WINDED = 60.0f;      // of POISE_MAX (scaled for heavies)
+constexpr float POISE_DRAIN_DELAY_MS = 3000.0f;
+constexpr float POISE_DRAIN_PER_S = 15.0f;
+constexpr float POISE_PER_HIT = 2.0f;      // any hero's hit, but Zephyr's own
+constexpr float POISE_BREAK_STUN_MS = 2000.0f;
+constexpr float POISE_BREAK_SILENCE_MS = 3000.0f;  // after the Stun
+constexpr float OFF_BALANCE_TAKEN = 1.25f;
+constexpr float OFF_BALANCE_TAKEN_HEAVY = 1.2f;
+constexpr float OFF_BALANCE_HEAVY_MS = 5000.0f;
+constexpr float WINDED_DAMAGE = 0.85f;     // its hits
+constexpr float WINDED_ATTACK_RATE = 0.8f;  // its windups and recovery
+// Zephyr's twelve-slot kit (docs/design/ZEPHYR_KIT.md).
+constexpr float ZEPHYR_MANA_MAX = 100.0f;
+constexpr float ZEPHYR_MANA_REGEN_COMBAT = 3.0f;  // per second
+constexpr float ZEPHYR_MANA_REGEN_IDLE = 8.0f;
+constexpr float ZEPHYR_COMBAT_MS = 5000.0f;  // in combat this long after a hit
+constexpr int ZEPHYR_STATIC_MAX = 4;
+constexpr int ZEPHYR_TAILWIND_MAX = 5;
+// Kit state replicated in kitMode: Static in the low 3 bits, Tailwind in
+// the next 3, Hurricane raging, Storm Front up.
+constexpr uint8_t ZEPHYR_STATIC_MASK = 0x07;
+constexpr int ZEPHYR_TAILWIND_SHIFT = 3;
+constexpr uint8_t ZEPHYR_TAILWIND_MASK = 0x38;
+constexpr uint8_t ZEPHYR_HURRICANE_BIT = 0x40;
+constexpr uint8_t ZEPHYR_FRONT_BIT = 0x80;
+// Isaac's twelve-slot kit (docs/design/ISAAC_KIT.md). Replicated: mana in
+// resource, Light in propX, Devotion in propY, the lantern at kitX/kitY
+// (carried by linkId, 0 on the ground), and these bits in kitMode.
+constexpr float ISAAC_MANA_MAX = 100.0f;
+constexpr float ISAAC_MANA_REGEN_COMBAT = 2.0f;  // per second
+constexpr float ISAAC_MANA_REGEN_IDLE = 8.0f;
+constexpr float ISAAC_COMBAT_MS = 5000.0f;
+constexpr float ISAAC_DEVOTION_MAX = 5.0f;
+constexpr float ISAAC_LIGHT_MAX = 150.0f;
+constexpr float ISAAC_LANTERN_RADIUS = 220.0f;
+constexpr float ISAAC_HEAL_RANGE = 480.0f;
+constexpr uint8_t ISAAC_STORED_SANCTUARY_BIT = 0x01;
+constexpr uint8_t ISAAC_STORED_LAST_LIGHT_BIT = 0x02;
+constexpr uint8_t ISAAC_DAWN_BIT = 0x04;
+constexpr uint8_t ISAAC_PRAYER_BIT = 0x08;
+// Mina's twelve-slot kit (docs/design/MINA_KIT.md): a C4 ball that bounces
+// head to head and comes back, gaining Heat, and goes off when she says so.
+// Replicated: the ball at kitX/kitY, the Big One at propX/propY, the ball's
+// Heat in the low four bits of resource and the Big One's in the high four,
+// her bounty mark in linkId, and in kitMode the ball's state (low three bits)
+// plus the flags below.
+constexpr int MINA_HEAT_MAX = 10;
+// Detonate's blast: this wide, plus this much per point of Heat.
+constexpr float MINA_BLAST_RADIUS = 70.0f;
+constexpr float MINA_BLAST_RADIUS_PER_HEAT = 9.0f;
+constexpr float MINA_BIG_RADIUS = 140.0f;  // the Big One
+constexpr float MINA_BIG_RADIUS_PER_HEAT = 10.0f;
+constexpr uint8_t MINA_BALL_MASK = 0x07;
+constexpr uint8_t MINA_BALL_FEET = 0;       // at her feet: hers to kick
+constexpr uint8_t MINA_BALL_FLYING = 1;     // out, bouncing head to head
+constexpr uint8_t MINA_BALL_RETURNING = 2;  // on its way back to her
+constexpr uint8_t MINA_BALL_STUCK = 3;      // Stick: riding an enemy
+constexpr uint8_t MINA_BALL_GROUND = 4;     // lying armed (Bicycle Kick)
+constexpr uint8_t MINA_BALL_GONE = 5;       // blown; a new one is forming
+constexpr uint8_t MINA_PERFECT_BIT = 0x08;  // a Kick now is Perfect
+constexpr uint8_t MINA_BIG_BIT = 0x10;      // the Big One is down
+constexpr uint8_t MINA_ZONE_BIT = 0x20;     // In the Zone
+constexpr uint8_t MINA_DIVE_BIT = 0x40;
+inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
+inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
 
 // The pack. Brutes: the Venoxarid enforcer, built to be tanked.
 constexpr int PACK_BRUTES = 3;

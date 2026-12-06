@@ -819,254 +819,642 @@ class GravonKit : public Kit {
 };
 
 // ===========================================================================
-// Isaac, the Beacon (Winger)
-//   kitCounter[0]  player id carrying the Blessing (0 = nobody)
-//   kitCounter[1]  Lifeline anchor: 0 none, 1 an ally, 2 terrain (a rock or
-//                  the ship's hull), 3 one of Kade's mirrors
-//   kitTarget      Lifeline ally id, or the mirror's zone id
-//   kitTimer[1,2]  Lifeline terrain or mirror anchor point (on its face)
-//   kitTimer[3]    Lifeline heal/tether pulse accumulator
-//   kitMode        Replicated preview kind (same Anchor enum; 0 invalid)
-//   kitX/kitY      Replicated preview point (cursor when invalid)
+// Isaac, the Beacon (Winger): the lantern healer (docs/design/ISAAC_KIT.md).
+// Thick, slow heals; big saves on long cooldowns; a lantern that stores what
+// he pours into it (overheal, heals cast on it, a Sanctuary or Last Light)
+// until Kindle throws it open over everyone in its light.
+//
+// Kits are shared per character type, so his state lives in `state`, keyed
+// by his player id. Replicated each tick: mana in resource, Light in propX,
+// Devotion in propY, the lantern at kitX/kitY (linkId: who carries it, 0 on
+// the ground), and the ISAAC_*_BIT flags in kitMode.
 // ===========================================================================
 class IsaacKit : public Kit {
  public:
-  static constexpr float LIFELINE_RANGE = Arena::Tuning::LIFELINE_RANGE;
-  // How far from the cursor an ally or a rock can be and still be caught.
-  static constexpr float LIFELINE_ALLY_SNAP = 120.0f;
-  static constexpr float LIFELINE_TERRAIN_SNAP = 140.0f;
-  // With nothing to bond to, the cooldown mostly comes back.
-  static constexpr float LIFELINE_MISS_COOLDOWN_MS = 1500.0f;
-  enum Anchor { None = 0, Ally = 1, Terrain = 2, Mirror = 3 };
+  static constexpr int Q = 1, W = 2, E = 3, ULT = 8, D = 10, F = 11;
+  static constexpr int SQ = 5, SW = 6, SE = 7, SR = 12, SD = 13, SF = 14;
+  static constexpr float SNAP = 150.0f;         // cursor slack for a target
+  static constexpr float BENEDICTION = 0.5f;    // of the target's health
+  static constexpr float MENDING = 0.15f;
+  static constexpr float HALLOW_TICK = 0.04f;   // per pulse, 5 pulses
+  static constexpr float HALLOW_MS = 10000.0f;
+  static constexpr float HALLOW_PULSE_MS = 2000.0f;
+  static constexpr float GRACE_MS = 8000.0f;
+  static constexpr float GRACE_CUT = 0.5f;
+  static constexpr float DAWN_MS = 10000.0f;
+  static constexpr float DAWN_SHARE = 0.3f;
+  static constexpr float SANCTUARY_MS = 4000.0f;
+  static constexpr float VOW_MS = 8000.0f;
+  static constexpr float VOW_SHARE = 0.3f;
+  static constexpr float INTERCESSION_MS = 4000.0f;
+  static constexpr float HEAVY_HIT = 0.1f;      // of the ally's health
+  static constexpr float RAY_RANGE = 260.0f;
+  static constexpr float PALM_RANGE = 240.0f;
+  static constexpr float LANTERN_REACH = 520.0f;
+
+  struct Hallow {
+    uint32_t ally = 0;  // 0: the lantern
+    float leftMs = 0.0f;
+    float pulseMs = 0.0f;
+  };
+  struct State {
+    bool fresh = true;
+    float mana = Arena::Tuning::ISAAC_MANA_MAX;
+    float combatMs = 0.0f;
+    float light = 0.0f;
+    float devotion = 0.0f;
+    float dawnMs = 0.0f;
+    uint32_t carrier = 0;   // who carries the lantern; 0: on the ground
+    float lx = 0.0f, ly = 0.0f;
+    bool lockLive = false;  // a heal's target, locked as the cast began
+    uint32_t lockAlly = 0;  // 0 with lockLive: the lantern
+    bool prayer = false;
+    uint32_t graceAlly = 0;
+    float graceMs = 0.0f;
+    uint32_t vowAlly = 0;
+    float vowMs = 0.0f;
+    uint32_t interAlly = 0;
+    float interMs = 0.0f;
+    bool storedSanctuary = false;
+    bool storedLastLight = false;
+    std::vector<Hallow> hallows;
+    float fxMs = 0.0f;
+  };
+  std::unordered_map<uint32_t, State> state;
+
+  State& of(const Player& self) {
+    State& s = state[self.id];
+    if (s.fresh) {
+      s.fresh = false;
+      s.carrier = self.id;
+    }
+    return s;
+  }
+
+  static float cost(int slot) {
+    switch (slot) {
+      case Q: return 22.0f;
+      case W: return 6.0f;
+      case E: return 9.0f;
+      case SW: return 8.0f;
+      case SE: return 5.0f;
+      case ULT: return 15.0f;
+      case SF: return 5.0f;
+      default: return 0.0f;
+    }
+  }
+
+  // ---- the lantern --------------------------------------------------------
+  void lanternAt(AbilitySystem& sys, State& s, float& x, float& y) {
+    if (s.carrier != 0) {
+      if (Player* p = sys.findPlayer(s.carrier); p && p->isAlive()) {
+        x = p->x;
+        y = p->y;
+        return;
+      }
+      // Its bearer fell: it drops where they stood.
+      if (Player* p = sys.findPlayer(s.carrier)) {
+        s.lx = p->x;
+        s.ly = p->y;
+      }
+      s.carrier = 0;
+    }
+    x = s.lx;
+    y = s.ly;
+  }
+  static bool ally(const Player& p) {
+    return p.isAlive() && p.characterId != 0;
+  }
+
+  // A heal's target near the cursor: an ally (himself too) within reach, or
+  // the lantern when it stands on the ground. `lantern` says which.
+  bool pick(AbilitySystem& sys, const Player& self, float aimX, float aimY,
+            bool allowLantern, bool allowSelf, uint32_t& allyId,
+            bool& lantern) {
+    State& s = of(self);
+    allyId = 0;
+    lantern = false;
+    float best = 1e9f;
+    for (auto& [id, p] : sys.allPlayers()) {
+      if (!ally(p) || (!allowSelf && p.id == self.id)) continue;
+      if (dist(self.x, self.y, p.x, p.y) > Arena::Tuning::ISAAC_HEAL_RANGE) {
+        continue;
+      }
+      float d = dist(aimX, aimY, p.x, p.y);
+      if (d < best) {
+        best = d;
+        allyId = p.id;
+      }
+    }
+    if (allowLantern && s.carrier == 0) {
+      float lx, ly;
+      lanternAt(sys, s, lx, ly);
+      float d = dist(aimX, aimY, lx, ly);
+      if (dist(self.x, self.y, lx, ly) <= Arena::Tuning::ISAAC_HEAL_RANGE &&
+          d < SNAP && d < best) {
+        allyId = 0;
+        lantern = true;
+        return true;
+      }
+    }
+    return allyId != 0;
+  }
+
+  void addLight(State& s, float amount) {
+    s.light = std::min(Arena::Tuning::ISAAC_LIGHT_MAX, s.light + amount);
+  }
+
+  // Every heal of his goes through here: what spills past full fills the
+  // lantern (Beacon), and in Dawn the lantern's light shares it.
+  float give(AbilitySystem& sys, Player& self, Player& target, float amount,
+             bool feeds = true) {
+    State& s = of(self);
+    float applied = sys.healPlayer(self.id, target, amount);
+    if (feeds) addLight(s, std::max(0.0f, amount - applied));
+    if (feeds && s.dawnMs > 0.0f) {
+      float lx, ly;
+      lanternAt(sys, s, lx, ly);
+      const uint32_t targetId = target.id;
+      const float share = amount * DAWN_SHARE;
+      sys.playersInCircle(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS,
+                          [&](Player& p) {
+                            if (p.id == targetId || !ally(p)) return;
+                            sys.healPlayer(self.id, p, share, false, true);
+                          });
+    }
+    return applied;
+  }
+
+  void sanctify(AbilitySystem& sys, Player& p) {
+    p.shield = std::max(p.shield, p.maxHealth * 3.0f);
+    p.shieldMs = std::max(p.shieldMs, SANCTUARY_MS);
+    sys.fxRing(p.x, p.y, 60.0f, VfxTheme::Holy);
+    sys.fxBurst(p.x, p.y, 50.0f, VfxTheme::Holy);
+  }
+
+  // ---- targeting gates ----------------------------------------------------
+  int castHaste(const Player&) const override { return 0; }
+
+  void onCastStart(AbilitySystem& sys, Player& self, int slot) override {
+    if (slot != Q && slot != W && slot != E) return;
+    State& s = of(self);
+    uint32_t id;
+    bool lantern;
+    s.lockLive = pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
+    s.lockAlly = lantern ? 0 : id;
+    s.prayer = false;
+  }
+  void onCastStopped(AbilitySystem&, Player& self, int) override {
+    State& s = of(self);
+    s.lockLive = false;
+    s.prayer = false;
+  }
+
+  float castTimeScale(AbilitySystem&, const Player& self, int slot) override {
+    if (slot != Q) return 1.0f;
+    State& s = of(self);
+    if (s.dawnMs > 0.0f) return 0.0f;
+    float scale = 1.0f - s.devotion / Arena::Tuning::ISAAC_DEVOTION_MAX;
+    if (s.lockLive && s.lockAlly != 0 && s.lockAlly == s.graceAlly &&
+        s.graceMs > 0.0f) {
+      scale *= GRACE_CUT;
+    }
+    return scale < 0.05f ? 0.0f : scale;
+  }
+
+  bool lockValid(AbilitySystem& sys, const Player& self) {
+    State& s = of(self);
+    if (!s.lockLive) return false;
+    if (s.lockAlly == 0) return true;  // the lantern stays where it is
+    Player* p = sys.findPlayer(s.lockAlly);
+    return p && ally(*p) &&
+           dist(self.x, self.y, p->x, p->y) <=
+               Arena::Tuning::ISAAC_HEAL_RANGE + 120.0f;
+  }
+
+  bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
+    State& s = of(self);
+    if (s.mana + 0.001f < cost(slot)) return false;
+    uint32_t id;
+    bool lantern;
+    switch (slot) {
+      case Q:
+      case W:
+      case E:
+        if (s.lockLive) return lockValid(sys, self);
+        return pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
+      case SW:
+      case SR:
+        if (!pick(sys, self, self.aimX, self.aimY, true, true, id, lantern)) {
+          return false;
+        }
+        // One stored cooldown at a time.
+        return !lantern || (!s.storedSanctuary && !s.storedLastLight);
+      case SE:
+      case SF:
+        return pick(sys, self, self.aimX, self.aimY, false, false, id, lantern);
+      case D:
+        return s.light >= 1.0f || s.storedSanctuary || s.storedLastLight;
+      case SD:
+        return self.castSlot >= 0 && s.lockLive && s.lockAlly != 0 &&
+               !s.prayer;
+      default:
+        return true;
+    }
+  }
+
+  // ---- the heals ----------------------------------------------------------
+  void landHeal(AbilitySystem& sys, Player& self, int slot) {
+    State& s = of(self);
+    const bool toLantern = s.lockAlly == 0;
+    Player* target = toLantern ? nullptr : sys.findPlayer(s.lockAlly);
+    s.lockLive = false;
+    s.prayer = false;
+    if (!toLantern && !target) return;
+    s.mana = std::max(0.0f, s.mana - cost(slot));
+    float lx, ly;
+    lanternAt(sys, s, lx, ly);
+    const float basis = toLantern ? self.maxHealth : target->maxHealth;
+    const float tx = toLantern ? lx : target->x;
+    const float ty = toLantern ? ly : target->y;
+    switch (slot) {
+      case Q: {
+        // Benediction: half their health. Spends the Devotion.
+        const float amount = BENEDICTION * basis;
+        self.castVariant = 0;
+        sys.fxBeam(tx, ty - 300.0f, tx, ty, 26.0f, 380.0f, VfxTheme::Holy);
+        sys.fxBurst(tx, ty, 70.0f, VfxTheme::Holy);
+        if (toLantern) {
+          addLight(s, amount);
+        } else {
+          give(sys, self, *target, amount);
+          if (s.graceAlly == target->id) s.graceMs = 0.0f;
+        }
+        if (s.dawnMs <= 0.0f) s.devotion = 0.0f;
+        break;
+      }
+      case W: {
+        // Mending: a quick heal and a cleanse; Grace for the Benediction.
+        const float amount = MENDING * basis;
+        sys.fxTether(self.x, self.y, tx, ty, 260.0f, VfxTheme::Holy);
+        sys.fxBurst(tx, ty, 36.0f, VfxTheme::Holy);
+        if (toLantern) {
+          addLight(s, amount);
+        } else {
+          sys.purifyDebuffs(self.id, target->id, false);
+          give(sys, self, *target, amount);
+          s.graceAlly = target->id;
+          s.graceMs = GRACE_MS;
+          sys.fxRing(tx, ty, 34.0f, VfxTheme::Holy);
+        }
+        break;
+      }
+      case E: {
+        // Hallowing: light that heals over 10 sec (one per ally).
+        Hallow h;
+        h.ally = toLantern ? 0 : target->id;
+        h.leftMs = HALLOW_MS + 50.0f;  // five whole pulses
+        h.pulseMs = HALLOW_PULSE_MS;
+        s.hallows.erase(std::remove_if(s.hallows.begin(), s.hallows.end(),
+                                       [&](const Hallow& o) {
+                                         return o.ally == h.ally;
+                                       }),
+                        s.hallows.end());
+        s.hallows.push_back(h);
+        sys.fxRing(tx, ty, 56.0f, VfxTheme::Holy);
+        break;
+      }
+      default:
+        break;
+    }
+  }
 
   void cast(AbilityContext& ctx, int slot) override {
     AbilitySystem& sys = ctx.sys;
     Player& self = ctx.self;
-    uint32_t selfId = self.id;
+    State& s = of(self);
+    const uint32_t selfId = self.id;
+    uint32_t id = 0;
+    bool lantern = false;
 
-    if (slot == 0) {
-      if (Player* ally = autoAttackAlly(sys, self)) {
-        sys.healPlayer(selfId, *ally, 12.0f);
-        sys.fxTether(self.x, self.y, ally->x, ally->y, 200.0f, VfxTheme::Holy);
-        return;
-      }
-      // Ray of Benevolence
-      const float range = 235.0f;
-      sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 70.0f,
-                 VfxTheme::Holy);
-      int hits = 0;
-      sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, range, 35.0f,
-                        [&](Enemy& enemy) {
-                          hits++;
-                          sys.applyToEnemy(enemy, EffectType::Slow, 1, selfId);
-                          // Wingers deal no base damage (ARCHETYPES.md); the
-                          // light still counts as a hit for infusions.
-                          sys.touchEnemy(selfId, enemy, DamageFlag::Basic);
-                        });
-      if (hits > 0) {
-        float heal = 4.0f * std::min(hits, 5);
-        sys.playersInCircle(self.x, self.y, 300.0f, [&](Player& ally) {
-          sys.healPlayer(selfId, ally, heal);
-        });
-      }
-    } else if (slot == 1) {
-      // Lifeline release: get pulled to the anchor.
-      int anchor = self.kitCounter[1];
-      self.kitCounter[1] = None;
-      if (anchor == None) {
-        self.cooldownMs[1] =
-            std::min(self.cooldownMs[1], LIFELINE_MISS_COOLDOWN_MS);
-        self.kitTarget = 0;
-        return;
-      }
-      float tx = self.kitTimer[1];
-      float ty = self.kitTimer[2];
-      if (anchor == Ally) {
-        Player* ally = sys.findPlayer(self.kitTarget);
-        if (!ally || !ally->isAlive()) {
-          self.kitTarget = 0;
-          return;  // the bond broke when they went down
+    switch (slot) {
+      case 0: {
+        // Palm of Light: an open-handed strike of light. On an ally, a
+        // small heal. Wingers deal no base damage (ARCHETYPES.md): the hit
+        // counts for infusions, and pays mana and Devotion.
+        if (Player* a = autoAttackAlly(sys, self)) {
+          give(sys, self, *a, 0.04f * a->maxHealth);
+          sys.fxTether(self.x, self.y, a->x, a->y, 200.0f, VfxTheme::Holy);
+          return;
         }
-        tx = ally->x;
-        ty = ally->y;
-      } else if (anchor == Mirror && !sys.findZone(self.kitTarget)) {
-        self.kitTarget = 0;
-        return;  // the bond broke when the mirror went
+        Enemy* t = sys.findEnemy(self.attackTargetId);
+        if (!t || t->state == EnemyState::Dead ||
+            dist(self.x, self.y, t->x, t->y) > PALM_RANGE + t->radius) {
+          return;
+        }
+        sys.fxDashTrail(self.x, self.y, t->x, t->y, VfxTheme::Holy);
+        sys.fxBurst(t->x, t->y, 26.0f, VfxTheme::Holy);
+        sys.touchEnemy(selfId, *t, DamageFlag::Basic);
+        s.mana = std::min(Arena::Tuning::ISAAC_MANA_MAX, s.mana + 1.5f);
+        s.devotion = std::min(Arena::Tuning::ISAAC_DEVOTION_MAX,
+                              s.devotion + 0.34f);
+        s.combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
+        break;
       }
-      float d = dist(self.x, self.y, tx, ty);
-      // Stop beside an ally or against a mirror's glass (mirrors do not
-      // block); against a rock or the hull, the solid stops him.
-      float stopShort = anchor == Ally     ? 34.0f
-                        : anchor == Mirror ? Arena::Tuning::PLAYER_RADIUS
-                                           : 0.0f;
-      float travel = std::min(LIFELINE_RANGE, std::max(0.0f, d - stopShort));
-      if (travel > 10.0f) {
-        float dx = (tx - self.x) / d;
-        float dy = (ty - self.y) / d;
-        sys.fxDashTrail(self.x, self.y, self.x + dx * travel,
-                        self.y + dy * travel, VfxTheme::Holy);
-        sys.dashPlayer(self, dx, dy, travel, 200.0f, true);
-      }
-      self.kitTarget = 0;
-    } else if (slot == 2) {
-      // The Blessing of Isaac
-      Player* target = sys.nearestAlly(self, ctx.aimX, ctx.aimY, 130.0f, true);
-      if (!target) target = &self;
-      self.kitCounter[0] = static_cast<int>(target->id);
-      sys.fxRing(target->x, target->y, 70.0f, VfxTheme::Holy);
-      sys.fxTether(self.x, self.y, target->x, target->y, 350.0f,
+      case Q:
+      case W:
+      case E:
+        landHeal(sys, self, slot);
+        break;
+      case SQ: {
+        // Ray of Benevolence: a two-handed push of light.
+        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, RAY_RANGE, 70.0f,
                    VfxTheme::Holy);
-      sys.healPlayer(selfId, *target, 12.0f, false);
-    } else if (slot == 3) {
-      // Flash of Sanctity
-      float x, y;
-      aimPoint(ctx, 330.0f, x, y);
-      float fromX = self.x, fromY = self.y;
-      sys.blinkPlayer(self, x, y);
-      sys.fxDashTrail(fromX, fromY, self.x, self.y, VfxTheme::Holy);
-      sys.fxBurst(self.x, self.y, 150.0f, VfxTheme::Holy);
-      sys.playersInCircle(self.x, self.y, 150.0f, [&](Player& ally) {
-        // The Winger's dispel (MPLUS_SPIKE.md): debuffs are purified first
-        // (Poison into Mend), then the heal lands.
-        sys.purifyDebuffs(selfId, ally.id, false);
-        sys.healPlayer(selfId, ally, 30.0f);
-      });
-    }
-  }
-
-  // Shared by the idle preview, cast gate, and first held tick. No VFX or
-  // healing: querying a target must not perform the ability.
-  static void selectAnchor(AbilityContext& ctx) {
-    AbilitySystem& sys = ctx.sys;
-    Player& self = ctx.self;
-
-    {
-      // First tick: pick the anchor. An ally near the cursor first, then
-      // whichever solid prop is nearest the cursor, the active ship hull or
-      // one of Kade's mirrors (anyone's); all within reach of Isaac.
-      self.kitTarget = 0;
-      self.kitCounter[1] = None;
-      self.kitTimer[3] = 400.0f;  // pulse immediately
-      Player* ally =
-          sys.nearestAlly(self, ctx.aimX, ctx.aimY, LIFELINE_ALLY_SNAP, false);
-      if (ally && dist(self.x, self.y, ally->x, ally->y) <= LIFELINE_RANGE) {
-        self.kitTarget = ally->id;
-        self.kitCounter[1] = Ally;
-      } else {
-        float best = LIFELINE_TERRAIN_SNAP;  // cursor to the anchor's edge
-        int found = None;
-        uint32_t mirrorId = 0;
-        float fx = 0.0f, fy = 0.0f;  // the face that looks at Isaac
-        if (const CollisionSystem* solid = sys.collisionSystem()) {
-          if (const CollisionShape* rock =
-                  solid->terrainNear(ctx.aimX, ctx.aimY, best)) {
-            float cx, cy;
-            CollisionSystem::closestPoint(rock->aabb, ctx.aimX, ctx.aimY, cx,
-                                          cy);
-            best = dist(ctx.aimX, ctx.aimY, cx, cy);
-            CollisionSystem::closestPoint(rock->aabb, self.x, self.y, fx, fy);
-            found = Terrain;
+        int hits = 0;
+        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, RAY_RANGE, 35.0f,
+                          [&](Enemy& enemy) {
+                            hits++;
+                            sys.applyToEnemy(enemy, EffectType::Slow, 1,
+                                             selfId);
+                            sys.touchEnemy(selfId, enemy, DamageFlag::None);
+                          });
+        sys.playersInCone(self.x, self.y, ctx.dirX, ctx.dirY, RAY_RANGE, 35.0f,
+                          [&](Player& p) {
+                            if (ally(p) && p.id != selfId) {
+                              give(sys, self, p, 0.05f * p.maxHealth);
+                            }
+                          });
+        const int paid = std::min(hits, 3);
+        s.devotion = std::min(Arena::Tuning::ISAAC_DEVOTION_MAX,
+                              s.devotion + static_cast<float>(paid));
+        s.mana = std::min(Arena::Tuning::ISAAC_MANA_MAX,
+                          s.mana + 3.0f * static_cast<float>(paid));
+        if (hits > 0) s.combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
+        break;
+      }
+      case SW: {
+        // Sanctuary: an ally takes no damage, or the lantern keeps it.
+        if (!pick(sys, self, ctx.aimX, ctx.aimY, true, true, id, lantern)) {
+          return;
+        }
+        s.mana -= cost(SW);
+        if (lantern) {
+          s.storedSanctuary = true;
+          float lx, ly;
+          lanternAt(sys, s, lx, ly);
+          sys.fxRing(lx, ly, 50.0f, VfxTheme::Holy);
+        } else if (Player* p = sys.findPlayer(id)) {
+          sanctify(sys, *p);
+        }
+        break;
+      }
+      case SE: {
+        // Martyr's Vow: he takes a share of what hits them.
+        if (!pick(sys, self, ctx.aimX, ctx.aimY, false, false, id, lantern)) {
+          return;
+        }
+        s.mana -= cost(SE);
+        s.vowAlly = id;
+        s.vowMs = VOW_MS;
+        if (Player* p = sys.findPlayer(id)) {
+          sys.fxTether(self.x, self.y, p->x, p->y, VOW_MS, VfxTheme::Holy);
+        }
+        break;
+      }
+      case ULT: {
+        // Dawn: Devotion full and held; the lantern shares every heal.
+        s.mana -= cost(ULT);
+        s.dawnMs = DAWN_MS;
+        s.devotion = Arena::Tuning::ISAAC_DEVOTION_MAX;
+        sys.fxBurst(self.x, self.y, 140.0f, VfxTheme::Holy);
+        sys.fxRing(self.x, self.y, 260.0f, VfxTheme::Holy);
+        break;
+      }
+      case D: {
+        // Kindle: throw the lantern open.
+        float lx, ly;
+        lanternAt(sys, s, lx, ly);
+        const float light = s.light;
+        const bool sanctuary = s.storedSanctuary;
+        const bool lastLight = s.storedLastLight;
+        s.light = 0.0f;
+        s.storedSanctuary = s.storedLastLight = false;
+        sys.fxBurst(lx, ly, 120.0f, VfxTheme::Holy);
+        sys.fxRing(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS, VfxTheme::Holy);
+        sys.playersInCircle(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS,
+                            [&](Player& p) {
+                              if (!ally(p)) return;
+                              if (lastLight) {
+                                give(sys, self, p, p.maxHealth, false);
+                              } else if (light > 0.0f) {
+                                give(sys, self, p, light, false);
+                              }
+                              if (sanctuary) sanctify(sys, p);
+                            });
+        break;
+      }
+      case F: {
+        // Lantern: on an ally near the cursor, else on the ground there.
+        Player* bearer = nullptr;
+        float best = 110.0f;
+        for (auto& [pid, p] : sys.allPlayers()) {
+          if (!ally(p)) continue;
+          if (dist(self.x, self.y, p.x, p.y) > LANTERN_REACH) continue;
+          float d = dist(ctx.aimX, ctx.aimY, p.x, p.y);
+          if (d < best) {
+            best = d;
+            bearer = &p;
           }
         }
-        for (const AbilitySystem::Zone& zone : sys.allZones()) {
-          if (zone.variant != Arena::KadeMode::MirrorZone ||
-              zone.lifeMs <= 0.0f) {
-            continue;
-          }
-          float edge = std::max(
-              0.0f, dist(ctx.aimX, ctx.aimY, zone.x, zone.y) - zone.radius);
-          if (edge > best) continue;
-          best = edge;
-          float d = dist(self.x, self.y, zone.x, zone.y);
-          float k = d > zone.radius ? zone.radius / d : 0.0f;
-          fx = zone.x + (self.x - zone.x) * k;
-          fy = zone.y + (self.y - zone.y) * k;
-          mirrorId = zone.id;
-          found = Mirror;
+        float fromX, fromY;
+        lanternAt(sys, s, fromX, fromY);
+        if (bearer) {
+          s.carrier = bearer->id;
+        } else {
+          s.carrier = 0;
+          aimPoint(ctx, LANTERN_REACH, s.lx, s.ly);
         }
-        if (found != None && dist(self.x, self.y, fx, fy) <= LIFELINE_RANGE) {
-          self.kitTimer[1] = fx;
-          self.kitTimer[2] = fy;
-          self.kitTarget = found == Mirror ? mirrorId : 0;
-          self.kitCounter[1] = found;
+        float lx, ly;
+        lanternAt(sys, s, lx, ly);
+        sys.fxDashTrail(fromX, fromY, lx, ly, VfxTheme::Holy);
+        sys.fxRing(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS, VfxTheme::Holy);
+        break;
+      }
+      case SR: {
+        // Last Light: an ally to full at once, or the lantern keeps it.
+        if (!pick(sys, self, ctx.aimX, ctx.aimY, true, true, id, lantern)) {
+          return;
         }
+        if (lantern) {
+          s.storedLastLight = true;
+          float lx, ly;
+          lanternAt(sys, s, lx, ly);
+          sys.fxBeam(lx, ly - 300.0f, lx, ly, 12.0f, 300.0f, VfxTheme::Holy);
+        } else if (Player* p = sys.findPlayer(id)) {
+          sys.fxBeam(p->x, p->y - 360.0f, p->x, p->y, 34.0f, 420.0f,
+                     VfxTheme::Holy);
+          give(sys, self, *p, p->maxHealth);
+        }
+        break;
+      }
+      case SD: {
+        // Answered Prayer: the heal being cast is armed.
+        s.prayer = true;
+        if (Player* p = sys.findPlayer(s.lockAlly)) {
+          sys.fxRing(p->x, p->y, 44.0f, VfxTheme::Holy);
+        }
+        break;
+      }
+      case SF: {
+        // Intercession: leap to them; the next heavy hit is his.
+        if (!pick(sys, self, ctx.aimX, ctx.aimY, false, false, id, lantern)) {
+          return;
+        }
+        Player* p = sys.findPlayer(id);
+        if (!p) return;
+        s.mana -= cost(SF);
+        float dx = p->x - self.x, dy = p->y - self.y;
+        float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+        float go = std::max(0.0f, dd - 2.0f * Arena::Tuning::PLAYER_RADIUS);
+        sys.fxDashTrail(self.x, self.y, p->x, p->y, VfxTheme::Holy);
+        sys.dashPlayer(self, dx / dd, dy / dd, go, 220.0f, true);
+        s.interAlly = id;
+        s.interMs = INTERCESSION_MS;
+        sys.fxRing(p->x, p->y, 70.0f, VfxTheme::Holy);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // ---- saves ----------------------------------------------------------------
+  // Answered Prayer: the armed heal lands before the blow, and they live.
+  float prayerSave(AbilitySystem& sys, Player& self, Player& target,
+                   float damage) {
+    State& s = of(self);
+    if (!s.prayer || !s.lockLive || s.lockAlly != target.id ||
+        self.castSlot < 0) {
+      return damage;
+    }
+    if (damage < target.health + target.shield) return damage;
+    sys.fxBurst(target.x, target.y, 80.0f, VfxTheme::Holy);
+    sys.finishCastNow(self);  // the heal lands now
+    return std::min(damage, std::max(0.0f, target.health + target.shield - 1.0f));
+  }
+
+  float onCreatureDamaged(AbilitySystem& sys, Player& self, bool isEnemy,
+                          uint32_t targetId, float damage) override {
+    if (isEnemy || self.isDead()) return damage;
+    State& s = of(self);
+    Player* target = sys.findPlayer(targetId);
+    if (!target) return damage;
+    // Intercession: the next heavy hit is his instead.
+    if (s.interMs > 0.0f && s.interAlly == targetId &&
+        damage >= HEAVY_HIT * target->maxHealth) {
+      s.interMs = 0.0f;
+      s.interAlly = 0;
+      sys.fxTether(self.x, self.y, target->x, target->y, 300.0f,
+                   VfxTheme::Holy);
+      sys.damagePlayer(self, damage, 0);
+      return 0.0f;
+    }
+    // Martyr's Vow: he takes a share.
+    if (s.vowMs > 0.0f && s.vowAlly == targetId) {
+      const float share = damage * VOW_SHARE;
+      sys.damagePlayer(self, share, 0);
+      damage -= share;
+    }
+    return prayerSave(sys, self, *target, damage);
+  }
+
+  float onTakeDamage(AbilitySystem& sys, Player& self, float damage,
+                     uint32_t) override {
+    of(self).combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
+    return prayerSave(sys, self, self, damage);
+  }
+
+  // ---- upkeep -------------------------------------------------------------
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    using namespace Arena::Tuning;
+    State& s = of(self);
+    const float dt = dtMs / 1000.0f;
+    s.combatMs = std::max(0.0f, s.combatMs - dtMs);
+    const float regen =
+        s.combatMs > 0.0f ? ISAAC_MANA_REGEN_COMBAT : ISAAC_MANA_REGEN_IDLE;
+    s.mana = std::min(ISAAC_MANA_MAX, s.mana + regen * dt);
+    if (s.dawnMs > 0.0f) {
+      s.dawnMs = std::max(0.0f, s.dawnMs - dtMs);
+      s.devotion = ISAAC_DEVOTION_MAX;
+    }
+    s.graceMs = std::max(0.0f, s.graceMs - dtMs);
+    if (s.graceMs <= 0.0f) s.graceAlly = 0;
+    s.vowMs = std::max(0.0f, s.vowMs - dtMs);
+    s.interMs = std::max(0.0f, s.interMs - dtMs);
+    if (self.castSlot < 0 && s.lockLive) s.lockLive = false;
+
+    // Hallowing pulses: a hurt ally gives Devotion; a healthy one, or the
+    // lantern, gives Light.
+    for (Hallow& h : s.hallows) {
+      h.leftMs -= dtMs;
+      h.pulseMs -= dtMs;
+      if (h.pulseMs > 0.0f) continue;
+      h.pulseMs += HALLOW_PULSE_MS;
+      if (h.ally == 0) {
+        addLight(s, HALLOW_TICK * self.maxHealth);
+        continue;
+      }
+      Player* p = sys.findPlayer(h.ally);
+      if (!p || !ally(*p)) {
+        h.leftMs = 0.0f;
+        continue;
+      }
+      const bool hurt = p->health < p->maxHealth - 0.5f;
+      give(sys, self, *p, HALLOW_TICK * p->maxHealth);
+      if (hurt) {
+        s.devotion = std::min(ISAAC_DEVOTION_MAX, s.devotion + 0.5f);
+      }
+      sys.fxRing(p->x, p->y, 40.0f, VfxTheme::Holy);
+    }
+    s.hallows.erase(std::remove_if(s.hallows.begin(), s.hallows.end(),
+                                   [](const Hallow& h) {
+                                     return h.leftMs <= 0.0f;
+                                   }),
+                    s.hallows.end());
+
+    // Grace and the vows show on the ally now and then.
+    s.fxMs -= dtMs;
+    if (s.fxMs <= 0.0f) {
+      s.fxMs = 900.0f;
+      if (Player* p = sys.findPlayer(s.graceAlly); p && s.graceMs > 0.0f) {
+        sys.fxRing(p->x, p->y, 26.0f, VfxTheme::Holy);
+      }
+      if (Player* p = sys.findPlayer(s.interAlly); p && s.interMs > 0.0f) {
+        sys.fxRing(p->x, p->y, 62.0f, VfxTheme::Holy);
       }
     }
+
+    float lx, ly;
+    lanternAt(sys, s, lx, ly);
+    self.resource = static_cast<uint8_t>(
+        std::lround(std::clamp(s.mana, 0.0f, ISAAC_MANA_MAX)));
+    self.propX = s.light;
+    self.propY = s.devotion;
+    self.kitX = lx;
+    self.kitY = ly;
+    self.linkId = s.carrier;
+    self.kitMode = static_cast<uint8_t>(
+        (s.storedSanctuary ? ISAAC_STORED_SANCTUARY_BIT : 0) |
+        (s.storedLastLight ? ISAAC_STORED_LAST_LIGHT_BIT : 0) |
+        (s.dawnMs > 0.0f ? ISAAC_DAWN_BIT : 0) |
+        (s.prayer ? ISAAC_PRAYER_BIT : 0));
   }
 
-  bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
-    if (slot != 1) return true;
-    Player query = self;
-    AbilityContext ctx{sys, query, self.aimX, self.aimY, 0.0f, 0.0f, 0.0f};
-    selectAnchor(ctx);
-    return query.kitCounter[1] != None;
-  }
-
-  void chargeTick(AbilityContext& ctx, int slot, float dtMs) override {
-    if (slot != 1) return;
-    AbilitySystem& sys = ctx.sys;
-    Player& self = ctx.self;
-    if (self.chargeMs <= dtMs + 0.01f) selectAnchor(ctx);
-    if (self.kitCounter[1] == None) return;
-
-    self.kitTimer[3] += dtMs;
-    if (self.kitTimer[3] < 400.0f) return;
-    self.kitTimer[3] -= 400.0f;
-
-    Player* ally = nullptr;
-    if (self.kitCounter[1] == Ally) {
-      ally = sys.findPlayer(self.kitTarget);
-      if (!ally || ally->isDead()) {
-        self.kitCounter[1] = None;  // the bond breaks
-        self.kitTarget = 0;
-        return;
-      }
-    } else if (self.kitCounter[1] == Mirror && !sys.findZone(self.kitTarget)) {
-      self.kitCounter[1] = None;  // the mirror is gone: the bond breaks
-      self.kitTarget = 0;
-      return;
-    }
-    float tx = ally ? ally->x : self.kitTimer[1];
-    float ty = ally ? ally->y : self.kitTimer[2];
-    sys.fxTether(self.x, self.y, tx, ty, 420.0f, VfxTheme::Holy);
-    if (ally) {
-      sys.healPlayer(self.id, self, 4.0f);
-      sys.healPlayer(self.id, *ally, 5.0f);
-    } else {
-      // Terrain (a rock, the hull or a mirror) gives Isaac himself more.
-      sys.healPlayer(self.id, self, 7.0f);
-    }
-  }
-
-  void onHealDone(AbilitySystem& sys, Player& self, Player& target,
-                  float amount) override {
-    uint32_t blessed = static_cast<uint32_t>(self.kitCounter[0]);
-    if (blessed == 0 || blessed == target.id) return;
-    if (Player* ally = sys.findPlayer(blessed)) {
-      sys.healPlayer(self.id, *ally, amount * 0.5f, false, true);
-    }
-  }
-
-  float speedMultiplier(const Player& self) const override {
-    return static_cast<uint32_t>(self.kitCounter[0]) == self.id ? 1.2f : 1.0f;
-  }
-
-  void tick(AbilitySystem& sys, Player& self, float) override {
-    self.resource = self.kitCounter[0] != 0 ? 255 : 0;
-    self.linkId = static_cast<uint32_t>(self.kitCounter[0]);
-    if (self.chargeSlot != 1) {
-      AbilityContext ctx{sys, self, self.aimX, self.aimY, 0.0f, 0.0f, 0.0f};
-      selectAnchor(ctx);
-    }
-    // Replicate the authoritative selection for the local target highlight.
-    self.kitMode = static_cast<uint8_t>(self.kitCounter[1]);
-    Player* ally = self.kitMode == Ally ? sys.findPlayer(self.kitTarget) : nullptr;
-    self.kitX = ally ? ally->x : self.aimX;
-    self.kitY = ally ? ally->y : self.aimY;
-    if (!ally && self.kitMode != None) {
-      self.kitX = self.kitTimer[1];
-      self.kitY = self.kitTimer[2];
-    }
+  void onRoundStart(Player& self) override {
+    State fresh;
+    fresh.fresh = false;
+    fresh.carrier = self.id;
+    state[self.id] = fresh;
   }
 };
 
@@ -2179,44 +2567,164 @@ class JeffKit : public Kit {
 };
 
 // ===========================================================================
-// Zephyr, the Galewalker (Playmaker)
-// Mythic+ spike (docs/design/MPLUS_SPIKE.md): Q is Stolen Breath, the
-// Playmaker's Interrupt, in place of Gale's Embrace (whose fling scattered
-// the pack the crew wants clumped).
+// Zephyr, the Galewalker (Playmaker): the first caster, and the twelve-slot
+// kit in docs/design/ZEPHYR_KIT.md. A storm that builds: casts that charge
+// Static, an instant that spends it for the crew's Tailwind, and burst
+// windows (Storm Cell every 45 s, Hurricane every 90 s) that break whole
+// packs. Between them he holds the priority target broken.
+//   kitTimer[0]   mana (0 - ZEPHYR_MANA_MAX)
+//   kitTimer[1]   in combat: time left (mana comes back slower)
+//   kitTimer[2]   since the last Squall that gave Tailwind
+//   kitTimer[3]   Tailwind's fade clock (a stack every TAILWIND_STEP_MS)
+//   kitTimer[4]   Hurricane time left
+//   kitTimer[5]   Calm Before the Storm time left
+//   kitTimer[6]   Storm Front time left
+//   kitTimer[7]   Storm Cell time left (0 while it waits on the Hurricane)
+//   kitTimer[8]   Tailwind's refresh clock; kitTimer[9] the Hurricane's ring
+//   kitCounter[0] Static (0 - ZEPHYR_STATIC_MAX)
+//   kitCounter[1] Tailwind (0 - ZEPHYR_TAILWIND_MAX)
+//   kitCounter[2] epoch: bumped every round (travelling squalls go quiet)
+//   kitCounter[3] the enemy a Rising Gale is locked on while it casts
+//   kitCounter[4] 1 once his breath is set up
+//   kitTarget     the enemy carrying his Storm Cell (0 = none)
+//   resource      mana, whole points
+//   kitMode       Static, Tailwind, Hurricane and Storm Front (ArenaData.h)
+//   kitX / kitY   Hurricane and Storm Front time left (ms); propX the Calm's
 // ===========================================================================
 class ZephyrKit : public Kit {
  public:
+  // Slots (twelve-slot layout).
+  static constexpr int Q = 1, W = 2, E = 3, ULT = 8, D = 10, F = 11;
+  static constexpr int SQ = 5, SW = 6, SE = 7, SR = 12, SD = 13, SF = 14;
+  static constexpr int STATIC_MAX = Arena::Tuning::ZEPHYR_STATIC_MAX;
+  static constexpr int TAILWIND_MAX = Arena::Tuning::ZEPHYR_TAILWIND_MAX;
   static constexpr float GUST_SPEED = 640.0f;
+  static constexpr float SPELL_RANGE = 400.0f;
+  static constexpr float SNAP = 150.0f;           // cursor slack for a target
+  static constexpr float SQUALL_SPEED = 450.0f;
+  static constexpr float TAILWIND_RADIUS = 500.0f;
+  static constexpr float TAILWIND_HOLD_MS = 10000.0f;
+  static constexpr float TAILWIND_STEP_MS = 2000.0f;
+  static constexpr float HURRICANE_MS = 10000.0f;
+  static constexpr float HURRICANE_RADIUS = 450.0f;
+  static constexpr float HURRICANE_PULL = 40.0f;  // px per second
+  static constexpr float CELL_MS = 6000.0f;
+  static constexpr float CELL_RADIUS = 300.0f;
+  static constexpr float CELL_STORE = 0.5f;       // of the poise it takes
+  static constexpr float CALM_MS = 6000.0f;
+  static constexpr float FRONT_MS = 8000.0f;
+  static constexpr float FRONT_MULT = 1.3f;
+  static constexpr float THUNDERCLAP_RADIUS = 260.0f;
+  static constexpr float UPDRAFT_RADIUS = 120.0f;
+  static constexpr float BREATH_RANGE = 560.0f;
+  static constexpr float BREATH_SNAP = 170.0f;
 
   // The gust flies to where the target will be.
   float attackTravelMs(float distance) const override {
     return distance / GUST_SPEED * 1000.0f;
   }
 
-  // Wind's Favor: +1 Haste the first time an ability connects.
-  static void windsFavor(AbilitySystem& sys, uint32_t zephyrId,
-                         const std::shared_ptr<bool>& granted) {
-    if (*granted) return;
-    *granted = true;
-    if (Player* zephyr = sys.findPlayer(zephyrId)) {
-      sys.applyToPlayer(*zephyr, EffectType::Haste, 1, zephyrId);
+  static int staticOf(const Player& p) { return p.kitCounter[0]; }
+  static bool raging(const Player& p) { return p.kitTimer[4] > 0.0f; }
+  static bool front(const Player& p) { return p.kitTimer[6] > 0.0f; }
+  // The Hurricane doubles his poise; the Storm Front adds to it.
+  static float poiseMult(const Player& p) {
+    return (raging(p) ? 2.0f : 1.0f) * (front(p) ? FRONT_MULT : 1.0f);
+  }
+  static float cost(const Player& self, int slot) {
+    switch (slot) {
+      // Mana is a light budget, not his game (a human's call, 2026-12-02):
+      // a gale ramp roughly pays for itself; holding Thunderbolt does not.
+      case Q:
+        return staticOf(self) >= STATIC_MAX
+                   ? 6.0f
+                   : 2.0f + static_cast<float>(staticOf(self));
+      case W: return 10.0f;
+      case ULT: return 20.0f;
+      case D: return 5.0f;
+      case F: return 10.0f;
+      case SW: return 10.0f;
+      case SE: return 10.0f;
+      case SD: return 5.0f;
+      case SF: return 10.0f;
+      default: return 0.0f;  // Squall, Stolen Breath, the Calm, the auto
     }
   }
+  static bool affords(const Player& self, int slot) {
+    return self.kitTimer[0] + 0.001f >= cost(self, slot);
+  }
+  static void spend(Player& self, int slot) {
+    self.kitTimer[0] = std::max(0.0f, self.kitTimer[0] - cost(self, slot));
+  }
 
-  static constexpr float BREATH_RANGE = 560.0f;
-  static constexpr float BREATH_SNAP = 170.0f;
+  static bool foe(const Enemy& e) {
+    return e.state != EnemyState::Dead && !Arena::isCivilian(e.type) &&
+           !Arena::isPrisoner(e.type);
+  }
+  static bool immovable(const Enemy& e) {
+    return e.type == Arena::EnemyKind::VenoxaridBehemoth ||
+           e.type == Arena::EnemyKind::Boss || e.hardCast;
+  }
+  // His own poise (his damage carries none of its own).
+  static bool shake(AbilitySystem& sys, const Player& self, Enemy& enemy,
+                    float amount) {
+    return sys.addPoise(self.id, enemy, amount * poiseMult(self));
+  }
+  static void hurt(AbilitySystem& sys, uint32_t selfId, Enemy& enemy,
+                   float damage, uint32_t flags = DamageFlag::None) {
+    sys.damageEnemy(selfId, enemy, damage, flags | DamageFlag::NoPoise);
+  }
+  static Player* me(AbilitySystem& sys, uint32_t id, int epoch) {
+    Player* p = sys.findPlayer(id);
+    if (!p || p->isDead() || p->kitCounter[2] != epoch) return nullptr;
+    return p;
+  }
 
-  // Stolen Breath's target: a casting enemy near the cursor first, then
-  // any enemy near it; within reach of Zephyr.
+  // A spell's target: the enemy under the cursor, else the one he is
+  // attacking; within `range` of him.
+  static Enemy* spellTarget(AbilitySystem& sys, const Player& self,
+                            float aimX, float aimY, float range) {
+    Enemy* best = nullptr;
+    float bestD = 1e9f;
+    for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
+      if (!foe(enemy)) continue;
+      if (dist(self.x, self.y, enemy.x, enemy.y) > range + enemy.radius) {
+        continue;
+      }
+      float d = dist(aimX, aimY, enemy.x, enemy.y);
+      if (d > SNAP + enemy.radius) continue;
+      if (d < bestD) {
+        bestD = d;
+        best = &enemy;
+      }
+    }
+    if (best) return best;
+    Enemy* t = sys.findEnemy(self.attackTargetId);
+    if (t && foe(*t) &&
+        dist(self.x, self.y, t->x, t->y) <= range + t->radius) {
+      return t;
+    }
+    return nullptr;
+  }
+  // Rising Gale's target: the one it locked on when the cast began.
+  static Enemy* galeTarget(AbilitySystem& sys, const Player& self) {
+    if (self.kitCounter[3] != 0) {
+      Enemy* t = sys.findEnemy(static_cast<uint32_t>(self.kitCounter[3]));
+      if (t && foe(*t) &&
+          dist(self.x, self.y, t->x, t->y) <= SPELL_RANGE + 80.0f + t->radius) {
+        return t;
+      }
+      return nullptr;
+    }
+    return spellTarget(sys, self, self.aimX, self.aimY, SPELL_RANGE);
+  }
+  // Stolen Breath's target: a casting enemy near the cursor first.
   static Enemy* breathTarget(AbilitySystem& sys, const Player& self,
                              float aimX, float aimY) {
     Enemy* best = nullptr;
     float bestScore = 1e9f;
     for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
-      if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type) ||
-          Arena::isPrisoner(enemy.type)) {
-        continue;
-      }
+      if (!foe(enemy)) continue;
       if (dist(self.x, self.y, enemy.x, enemy.y) > BREATH_RANGE) continue;
       float d = dist(aimX, aimY, enemy.x, enemy.y);
       if (d > BREATH_SNAP + enemy.radius) continue;
@@ -2228,178 +2736,1387 @@ class ZephyrKit : public Kit {
     }
     return best;
   }
+  // Slipstream's ally: the one nearest the cursor, within reach of him.
+  static Player* slipTarget(AbilitySystem& sys, const Player& self,
+                            float aimX, float aimY) {
+    Player* best = nullptr;
+    float bestD = 1e9f;
+    for (auto& [id, ally] : sys.allPlayers()) {
+      if (ally.id == self.id || ally.isDead() || ally.characterId == 0) {
+        continue;
+      }
+      if (dist(self.x, self.y, ally.x, ally.y) > SPELL_RANGE) continue;
+      float d = dist(aimX, aimY, ally.x, ally.y);
+      if (d < bestD) {
+        bestD = d;
+        best = &ally;
+      }
+    }
+    return best;
+  }
+
+  // ---- Tailwind: the crew's Haste -----------------------------------------
+  // Allies near him hold at least his Tailwind in Haste (other Haste stays).
+  static void holdHaste(AbilitySystem& sys, Player& ally, int level,
+                        uint32_t by) {
+    if (level <= 0) return;
+    ActiveEffects& fx = sys.effects().mutableEffects(ally.id, false);
+    EffectInstance* haste = fx.findEffect(EffectType::Haste);
+    if (!haste) {
+      sys.applyToPlayer(ally, EffectType::Haste, level, by, 700.0f);
+      return;
+    }
+    if (haste->stacks < level) haste->stacks = static_cast<uint8_t>(level);
+    haste->remainingDuration = std::max(haste->remainingDuration, 700.0f);
+  }
+  static void refreshTailwind(AbilitySystem& sys, Player& self) {
+    const int level = self.kitCounter[1];
+    sys.playersInCircle(self.x, self.y, TAILWIND_RADIUS, [&](Player& ally) {
+      holdHaste(sys, ally, level, self.id);
+    });
+  }
+  // A stack fades: allies above it come down one.
+  static void fadeTailwind(AbilitySystem& sys, Player& self) {
+    const int level = --self.kitCounter[1];
+    sys.playersInCircle(self.x, self.y, TAILWIND_RADIUS, [&](Player& ally) {
+      ActiveEffects& fx = sys.effects().mutableEffects(ally.id, false);
+      EffectInstance* haste = fx.findEffect(EffectType::Haste);
+      if (haste && haste->stacks > level) {
+        if (haste->stacks <= 1) {
+          sys.effects().removeEffect(ally.id, false, EffectType::Haste);
+        } else {
+          haste->stacks = static_cast<uint8_t>(haste->stacks - 1);
+        }
+      }
+    });
+  }
+
+  // ---- Storm Cell -----------------------------------------------------------
+  // The cell bursts outward from (x, y): every enemy it reaches but the one
+  // that carried it takes the poise stored, all at once, and a shove.
+  static void eruptAt(AbilitySystem& sys, const Player& self, float x, float y,
+                      uint32_t carrierId, float stored) {
+    sys.fxBurst(x, y, CELL_RADIUS * 0.55f, VfxTheme::Wind);
+    sys.fxRing(x, y, CELL_RADIUS, VfxTheme::Wind);
+    sys.fxRing(x, y, CELL_RADIUS * 0.6f, VfxTheme::Ice);
+    const uint32_t selfId = self.id;
+    sys.enemiesInCircle(x, y, CELL_RADIUS, [&](Enemy& enemy) {
+      if (enemy.id == carrierId) return;
+      if (!immovable(enemy)) sys.knockbackEnemy(enemy, x, y, 80.0f);
+      hurt(sys, selfId, enemy, 0.4f * stored);
+      if (Enemy* still = sys.findEnemy(enemy.id)) {
+        sys.addPoise(selfId, *still, stored, false);
+      }
+    });
+  }
+  static void erupt(AbilitySystem& sys, Player& self) {
+    Enemy* carrier = sys.findEnemy(self.kitTarget);
+    self.kitTarget = 0;
+    self.kitTimer[7] = 0.0f;
+    if (!carrier) return;
+    const float stored = carrier->stormStored;
+    carrier->stormCellBy = 0;
+    carrier->stormStored = 0.0f;
+    carrier->stormWaitsOnHurricane = false;
+    eruptAt(sys, self, carrier->x, carrier->y, carrier->id, stored);
+  }
+
+  // ---- the kit ------------------------------------------------------------
+  int castHaste(const Player& self) const override { return staticOf(self); }
+
+  void onCastStart(AbilitySystem& sys, Player& self, int slot) override {
+    if (slot != Q) return;
+    self.kitCounter[3] = 0;
+    if (Enemy* t = spellTarget(sys, self, self.aimX, self.aimY, SPELL_RANGE)) {
+      self.kitCounter[3] = static_cast<int>(t->id);
+    }
+  }
+  void onCastStopped(AbilitySystem&, Player& self, int slot) override {
+    if (slot == Q) self.kitCounter[3] = 0;
+  }
 
   bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
-    if (slot != 2) return true;
-    return breathTarget(sys, self, self.aimX, self.aimY) != nullptr;
+    if (!affords(self, slot)) return false;
+    switch (slot) {
+      case Q:
+        return galeTarget(sys, self) != nullptr;
+      case E:
+        return staticOf(self) >= 1 &&
+               spellTarget(sys, self, self.aimX, self.aimY, SPELL_RANGE) !=
+                   nullptr;
+      case F:
+      case SW:
+        return spellTarget(sys, self, self.aimX, self.aimY, SPELL_RANGE) !=
+               nullptr;
+      case SQ:
+        return breathTarget(sys, self, self.aimX, self.aimY) != nullptr;
+      case SD:
+        return slipTarget(sys, self, self.aimX, self.aimY) != nullptr;
+      default:
+        return true;
+    }
   }
 
   void cast(AbilityContext& ctx, int slot) override {
     AbilitySystem& sys = ctx.sys;
     Player& self = ctx.self;
-    uint32_t selfId = self.id;
+    const uint32_t selfId = self.id;
+    const int epoch = self.kitCounter[2];
     AbilitySystem* s = &sys;
-    auto granted = std::make_shared<bool>(false);
 
-    if (slot == 0) {
-      // Wind Slash
-      AbilitySystem::Projectile gust;
-      gust.ownerId = selfId;
-      gust.x = self.x + ctx.dirX * 18.0f;
-      gust.y = self.y + ctx.dirY * 18.0f;
-      gust.vx = ctx.dirX * GUST_SPEED;
-      gust.vy = ctx.dirY * GUST_SPEED;
-      gust.radius = 24.0f;
-      gust.lifeMs = 580.0f;
-      gust.pierce = true;
-      gust.theme = VfxTheme::Wind;
-      gust.sprite = 1;
-      gust.onHitEnemy = [s, selfId, granted](AbilitySystem::Projectile& p,
+    switch (slot) {
+      case 0: {
+        // Gust: a punch of compressed air at his target. No shove: the
+        // pack stays where the Defender has it.
+        AbilitySystem::Projectile gust;
+        gust.ownerId = selfId;
+        gust.x = self.x + ctx.dirX * 18.0f;
+        gust.y = self.y + ctx.dirY * 18.0f;
+        gust.vx = ctx.dirX * GUST_SPEED;
+        gust.vy = ctx.dirY * GUST_SPEED;
+        gust.radius = 22.0f;
+        gust.lifeMs = 520.0f;
+        gust.theme = VfxTheme::Wind;
+        gust.sprite = 1;
+        gust.onHitEnemy = [s, selfId, epoch](AbilitySystem::Projectile&,
                                              Enemy& enemy) {
-        s->knockbackEnemy(enemy, p.x - p.vx * 0.1f, p.y - p.vy * 0.1f, 55.0f);
-        s->damageEnemy(selfId, enemy, 14.0f, DamageFlag::Basic);
-        windsFavor(*s, selfId, granted);
-      };
-      sys.spawnProjectile(gust);
-    } else if (slot == 1) {
-      // Vortex
-      float x, y;
-      aimPoint(ctx, 460.0f, x, y);
-      float radius = 140.0f + 100.0f * ctx.charge;
-      float stunMs = 800.0f + 800.0f * ctx.charge;
-      AbilitySystem::Zone swirl;
-      swirl.ownerId = selfId;
-      swirl.x = x;
-      swirl.y = y;
-      swirl.radius = radius;
-      swirl.lifeMs = 700.0f;
-      swirl.tickMs = 10000.0f;  // visual only
-      swirl.theme = VfxTheme::Wind;
-      swirl.variant = 2;
-      sys.spawnZone(swirl);
-      sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
-        sys.pullEnemy(enemy, x, y, radius, 14.0f);
-        sys.damageEnemy(selfId, enemy, 12.0f);
-        windsFavor(sys, selfId, granted);
-      });
-      sys.schedule(300.0f, [s, selfId, x, y, radius, stunMs]() {
-        s->fxBurst(x, y, radius * 0.55f, VfxTheme::Wind);
-        s->enemiesInCircle(x, y, radius * 0.6f, [&](Enemy& enemy) {
-          s->applyToEnemy(enemy, EffectType::Stunned, 1, selfId, stunMs);
+          hurt(*s, selfId, enemy, 12.0f, DamageFlag::Basic);
+          Player* z = me(*s, selfId, epoch);
+          Enemy* still = s->findEnemy(enemy.id);
+          if (z && still) shake(*s, *z, *still, 3.0f);
+        };
+        sys.spawnProjectile(gust);
+        break;
+      }
+      case Q: {
+        // Rising Gale, or at full Static, Thunderbolt.
+        Enemy* t = galeTarget(sys, self);
+        self.kitCounter[3] = 0;
+        if (!t) return;
+        spend(self, Q);
+        const int st = staticOf(self);
+        if (st >= STATIC_MAX) {
+          // Thunderbolt: lightning from the sky, double a full gale's poise.
+          self.castVariant = 1;
+          sys.fxBeam(t->x, t->y - 340.0f, t->x, t->y, 10.0f, 260.0f,
+                     VfxTheme::Ice);
+          sys.fxBurst(t->x, t->y, 46.0f, VfxTheme::Ice);
+          const uint32_t tid = t->id;
+          hurt(sys, selfId, *t, 30.0f);
+          if (Enemy* still = sys.findEnemy(tid)) shake(sys, self, *still, 50.0f);
+        } else {
+          sys.fxDashTrail(self.x, self.y, t->x, t->y, VfxTheme::Wind);
+          sys.fxBurst(t->x, t->y, 26.0f + 6.0f * static_cast<float>(st),
+                      VfxTheme::Wind);
+          const uint32_t tid = t->id;
+          hurt(sys, selfId, *t, 12.0f + 4.0f * static_cast<float>(st));
+          if (Enemy* still = sys.findEnemy(tid)) {
+            shake(sys, self, *still, 10.0f + 5.0f * static_cast<float>(st));
+          }
+          self.kitCounter[0] = st + 1;
+        }
+        break;
+      }
+      case W: {
+        // Vortex: drag the pack together. A little poise, no Stun: it does
+        // not spend a break nobody asked for.
+        spend(self, W);
+        float x, y;
+        aimPoint(ctx, 460.0f, x, y);
+        const float radius = 140.0f + 100.0f * ctx.charge;
+        AbilitySystem::Zone swirl;
+        swirl.ownerId = selfId;
+        swirl.x = x;
+        swirl.y = y;
+        swirl.radius = radius;
+        swirl.lifeMs = 700.0f;
+        swirl.tickMs = 10000.0f;  // visual only
+        swirl.theme = VfxTheme::Wind;
+        swirl.variant = 2;
+        sys.spawnZone(swirl);
+        sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
+          if (!immovable(enemy)) sys.pullEnemy(enemy, x, y, radius, 14.0f);
+          const uint32_t id = enemy.id;
+          hurt(sys, selfId, enemy, 10.0f);
+          if (Enemy* still = sys.findEnemy(id)) shake(sys, self, *still, 10.0f);
         });
-      });
-    } else if (slot == 2) {
-      // Stolen Breath: the Interrupt. A blade of wind takes the target's
-      // breath: any cast stops, hard casts too, and it is Silenced.
-      Enemy* target = breathTarget(sys, self, ctx.aimX, ctx.aimY);
-      if (!target) return;
-      sys.fxDashTrail(self.x, self.y, target->x, target->y, VfxTheme::Wind);
-      sys.fxBurst(target->x, target->y, 40.0f, VfxTheme::Wind);
-      sys.enemySystem().interrupt(*target, selfId);
-      sys.applyToEnemy(*target, EffectType::Silenced, 1, selfId,
-                       Arena::Tuning::INTERRUPT_SILENCE_MS);
-      windsFavor(sys, selfId, granted);
-    } else if (slot == 3) {
-      // Tempest Dash
-      const float distance = 300.0f;
-      float endX = self.x + ctx.dirX * distance;
-      float endY = self.y + ctx.dirY * distance;
-      sys.clampToWorld(endX, endY);
-      sys.fxDashTrail(self.x, self.y, endX, endY, VfxTheme::Wind);
-      sys.enemiesInLine(self.x, self.y, endX, endY, 30.0f, [&](Enemy& enemy) {
-        sys.damageEnemy(selfId, enemy, 10.0f);
-        windsFavor(sys, selfId, granted);
-      });
-      sys.dashPlayer(self, ctx.dirX, ctx.dirY, distance, 180.0f, true);
+        break;
+      }
+      case E: {
+        // Squall: spend the Static. A slow, heavy squall rolls at the
+        // target and bursts over everything around it; the crew gets
+        // Tailwind, a stack per two Static.
+        Enemy* t = spellTarget(sys, self, ctx.aimX, ctx.aimY, SPELL_RANGE);
+        if (!t) return;
+        const int st = staticOf(self);
+        self.kitCounter[0] = 0;
+        const int gain = st / 2;
+        if (gain > 0) {
+          self.kitCounter[1] = std::min(TAILWIND_MAX, self.kitCounter[1] + gain);
+          self.kitTimer[2] = 0.0f;
+          self.kitTimer[3] = 0.0f;
+          refreshTailwind(sys, self);
+          sys.fxRing(self.x, self.y, 90.0f, VfxTheme::Wind);
+        }
+        // Aim where the target will be when it arrives.
+        float d = std::max(1.0f, dist(self.x, self.y, t->x, t->y));
+        float lead = d / SQUALL_SPEED;
+        float ax = t->x + t->vx * lead, ay = t->y + t->vy * lead;
+        float dx = ax - self.x, dy = ay - self.y;
+        float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+        AbilitySystem::Projectile squall;
+        squall.ownerId = selfId;
+        squall.x = self.x + dx / dd * 20.0f;
+        squall.y = self.y + dy / dd * 20.0f;
+        squall.vx = dx / dd * SQUALL_SPEED;
+        squall.vy = dy / dd * SQUALL_SPEED;
+        squall.radius = 30.0f;
+        squall.lifeMs = dd / SQUALL_SPEED * 1000.0f + 40.0f;
+        squall.theme = VfxTheme::Wind;
+        squall.sprite = 0;
+        const uint32_t targetId = t->id;
+        squall.onEnd = [s, selfId, epoch, st,
+                        targetId](AbilitySystem::Projectile& p) {
+          Player* z = me(*s, selfId, epoch);
+          if (!z) return;
+          const float radius = 100.0f + 20.0f * static_cast<float>(st);
+          s->fxBurst(p.x, p.y, radius * 0.7f, VfxTheme::Wind);
+          s->fxRing(p.x, p.y, radius, VfxTheme::Wind);
+          s->enemiesInCircle(p.x, p.y, radius, [&](Enemy& enemy) {
+            const uint32_t id = enemy.id;
+            hurt(*s, selfId, enemy, 8.0f * static_cast<float>(st));
+            if (Enemy* still = s->findEnemy(id)) {
+              shake(*s, *z, *still,
+                    10.0f * static_cast<float>(st) * (id == targetId ? 2.0f : 1.0f));
+            }
+          });
+        };
+        sys.spawnProjectile(squall);
+        break;
+      }
+      case ULT: {
+        // Hurricane: the channel is done. Full Static, and for 10 s the
+        // pack drifts in toward him and his poise is doubled.
+        spend(self, ULT);
+        self.kitCounter[0] = STATIC_MAX;
+        self.kitTimer[4] = HURRICANE_MS;
+        self.kitTimer[9] = 0.0f;
+        sys.fxBurst(self.x, self.y, 120.0f, VfxTheme::Wind);
+        sys.fxRing(self.x, self.y, HURRICANE_RADIUS, VfxTheme::Wind);
+        break;
+      }
+      case D: {
+        // Tempest Dash: a long dash through enemies.
+        spend(self, D);
+        const float distance = 300.0f;
+        float endX = self.x + ctx.dirX * distance;
+        float endY = self.y + ctx.dirY * distance;
+        sys.clampToWorld(endX, endY);
+        sys.fxDashTrail(self.x, self.y, endX, endY, VfxTheme::Wind);
+        sys.enemiesInLine(self.x, self.y, endX, endY, 30.0f, [&](Enemy& enemy) {
+          hurt(sys, selfId, enemy, 10.0f);
+        });
+        sys.dashPlayer(self, ctx.dirX, ctx.dirY, distance, 180.0f, true);
+        break;
+      }
+      case F: {
+        // Storm Cell: seed it, refill the Static. Half the poise the target
+        // takes is stored; when it erupts, everyone around takes all of it.
+        Enemy* t = spellTarget(sys, self, ctx.aimX, ctx.aimY, SPELL_RANGE);
+        if (!t) return;
+        spend(self, F);
+        if (self.kitTarget != 0) erupt(sys, self);
+        t->stormCellBy = selfId;
+        t->stormStored = 0.0f;
+        t->stormWaitsOnHurricane = raging(self);
+        self.kitTarget = t->id;
+        self.kitTimer[7] = raging(self) ? 0.0f : CELL_MS;
+        self.kitCounter[0] = STATIC_MAX;
+        sys.fxRing(t->x, t->y, 70.0f, VfxTheme::Ice);
+        sys.fxBurst(t->x, t->y, 34.0f, VfxTheme::Wind);
+        break;
+      }
+      case SQ: {
+        // Stolen Breath: the Interrupt, with a lockout.
+        Enemy* target = breathTarget(sys, self, ctx.aimX, ctx.aimY);
+        if (!target) return;
+        sys.fxDashTrail(self.x, self.y, target->x, target->y, VfxTheme::Wind);
+        sys.fxBurst(target->x, target->y, 40.0f, VfxTheme::Wind);
+        sys.enemySystem().interrupt(*target, selfId);
+        sys.applyToEnemy(*target, EffectType::Silenced, 1, selfId, 4000.0f);
+        break;
+      }
+      case SW: {
+        // Pressure Drop: the air collapses on one enemy.
+        Enemy* t = spellTarget(sys, self, ctx.aimX, ctx.aimY, SPELL_RANGE);
+        if (!t) return;
+        spend(self, SW);
+        sys.fxRing(t->x, t->y, 90.0f, VfxTheme::Wind);
+        sys.fxBurst(t->x, t->y, 44.0f, VfxTheme::Wind);
+        shake(sys, self, *t, 35.0f);
+        break;
+      }
+      case SE: {
+        // Thunderclap: lightning strikes him and throws back everything
+        // near, the closer the harder.
+        spend(self, SE);
+        sys.fxBeam(self.x, self.y - 360.0f, self.x, self.y, 14.0f, 280.0f,
+                   VfxTheme::Ice);
+        sys.fxBurst(self.x, self.y, 90.0f, VfxTheme::Ice);
+        sys.fxRing(self.x, self.y, THUNDERCLAP_RADIUS, VfxTheme::Ice);
+        const float x = self.x, y = self.y;
+        sys.enemiesInCircle(x, y, THUNDERCLAP_RADIUS, [&](Enemy& enemy) {
+          const float k =
+              1.0f - std::clamp(dist(x, y, enemy.x, enemy.y) /
+                                    THUNDERCLAP_RADIUS, 0.0f, 1.0f);
+          const uint32_t id = enemy.id;
+          hurt(sys, selfId, enemy, 5.0f + 15.0f * k);
+          Enemy* still = sys.findEnemy(id);
+          if (!still) return;
+          shake(sys, self, *still, 10.0f + 70.0f * k);
+          if (!immovable(*still)) sys.knockbackEnemy(*still, x, y, 120.0f);
+        });
+        break;
+      }
+      case SR: {
+        // Calm Before the Storm: breath returns faster and faster, then the
+        // storm breaks (Storm Front).
+        self.kitTimer[5] = CALM_MS;
+        sys.fxRing(self.x, self.y, 70.0f, VfxTheme::Wind);
+        break;
+      }
+      case SD: {
+        // Slipstream: ride the wind to an ally; they get Tailwind and the
+        // enemies around them are blown back.
+        Player* ally = slipTarget(sys, self, ctx.aimX, ctx.aimY);
+        if (!ally) return;
+        spend(self, SD);
+        float dx = ally->x - self.x, dy = ally->y - self.y;
+        float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+        float go = std::max(0.0f, dd - 2.0f * Arena::Tuning::PLAYER_RADIUS);
+        sys.fxDashTrail(self.x, self.y, ally->x, ally->y, VfxTheme::Wind);
+        sys.dashPlayer(self, dx / dd, dy / dd, go, 200.0f, true);
+        sys.applyToPlayer(*ally, EffectType::Haste, 2, selfId, 4000.0f);
+        const float ax = ally->x, ay = ally->y;
+        sys.fxRing(ax, ay, 120.0f, VfxTheme::Wind);
+        sys.enemiesInCircle(ax, ay, 120.0f, [&](Enemy& enemy) {
+          if (!immovable(enemy)) sys.knockbackEnemy(enemy, ax, ay, 100.0f);
+        });
+        break;
+      }
+      case SF: {
+        // Updraft: a column of rising air throws them up; they land shaken.
+        // Airborne turns on the Striker's opening without spending a break.
+        spend(self, SF);
+        float x, y;
+        aimPoint(ctx, SPELL_RANGE, x, y);
+        sys.fxBurst(x, y, UPDRAFT_RADIUS, VfxTheme::Wind);
+        sys.fxRing(x, y, UPDRAFT_RADIUS + 20.0f, VfxTheme::Wind);
+        const float landing = 15.0f * poiseMult(self);
+        sys.enemiesInCircle(x, y, UPDRAFT_RADIUS, [&](Enemy& enemy) {
+          if (immovable(enemy)) return;
+          sys.knockUpEnemy(enemy, 1000.0f);
+          const uint32_t id = enemy.id;
+          s->schedule(1000.0f, [s, selfId, id, landing]() {
+            if (Enemy* e = s->findEnemy(id)) s->addPoise(selfId, *e, landing);
+          });
+        });
+        break;
+      }
+      default:
+        break;
     }
   }
 
+  void onDealDamage(AbilitySystem&, Player& self, Enemy&, float,
+                    uint32_t) override {
+    self.kitTimer[1] = Arena::Tuning::ZEPHYR_COMBAT_MS;
+  }
+  float onTakeDamage(AbilitySystem&, Player& self, float damage,
+                     uint32_t) override {
+    self.kitTimer[1] = Arena::Tuning::ZEPHYR_COMBAT_MS;
+    return damage;
+  }
+  float damageDealtMultiplier(AbilitySystem&, const Player& self) override {
+    return front(self) ? FRONT_MULT : 1.0f;
+  }
+  void onEnemyDiedAnywhere(AbilitySystem& sys, Player& self,
+                           const Enemy& enemy) override {
+    // The carrier died: the cell bursts where it fell.
+    if (self.kitTarget == 0 || enemy.id != self.kitTarget) return;
+    self.kitTarget = 0;
+    self.kitTimer[7] = 0.0f;
+    if (self.isDead()) return;
+    eruptAt(sys, self, enemy.x, enemy.y, enemy.id, enemy.stormStored);
+  }
+
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    using namespace Arena::Tuning;
+    if (self.kitCounter[4] == 0) {
+      // Fresh in the world (before any round reset): a full breath.
+      self.kitCounter[4] = 1;
+      self.kitTimer[0] = ZEPHYR_MANA_MAX;
+    }
+    const float dt = dtMs / 1000.0f;
+    self.kitTimer[1] = std::max(0.0f, self.kitTimer[1] - dtMs);
+    // Breath.
+    float regen = self.kitTimer[1] > 0.0f ? ZEPHYR_MANA_REGEN_COMBAT
+                                          : ZEPHYR_MANA_REGEN_IDLE;
+    if (self.kitTimer[5] > 0.0f) {
+      // Calm Before the Storm: 3 a second, rising to 15.
+      const float u = 1.0f - self.kitTimer[5] / CALM_MS;
+      regen = std::max(regen, 3.0f + 12.0f * u);
+      self.kitTimer[5] -= dtMs;
+      if (self.kitTimer[5] <= 0.0f) {
+        self.kitTimer[5] = 0.0f;
+        self.kitTimer[6] = FRONT_MS;  // the storm breaks
+        sys.fxBurst(self.x, self.y, 80.0f, VfxTheme::Ice);
+        sys.fxRing(self.x, self.y, 140.0f, VfxTheme::Ice);
+      }
+    }
+    self.kitTimer[0] = std::min(ZEPHYR_MANA_MAX, self.kitTimer[0] + regen * dt);
+    self.kitTimer[6] = std::max(0.0f, self.kitTimer[6] - dtMs);
+
+    // Tailwind: held on the crew near him; fades a stack at a time once
+    // he stops spending Static.
+    if (self.kitCounter[1] > 0) {
+      self.kitTimer[2] += dtMs;
+      if (self.kitTimer[2] > TAILWIND_HOLD_MS) {
+        self.kitTimer[3] += dtMs;
+        if (self.kitTimer[3] >= TAILWIND_STEP_MS) {
+          self.kitTimer[3] -= TAILWIND_STEP_MS;
+          fadeTailwind(sys, self);
+        }
+      }
+      self.kitTimer[8] -= dtMs;
+      if (self.kitTimer[8] <= 0.0f && self.kitCounter[1] > 0) {
+        self.kitTimer[8] = 250.0f;
+        refreshTailwind(sys, self);
+      }
+    }
+
+    // The Hurricane: the pack drifts in toward him.
+    if (self.kitTimer[4] > 0.0f) {
+      self.kitTimer[4] -= dtMs;
+      const float px = self.x, py = self.y;
+      sys.enemiesInCircle(px, py, HURRICANE_RADIUS, [&](Enemy& enemy) {
+        if (immovable(enemy) || enemy.knockMs > 0.0f) return;
+        float dx = px - enemy.x, dy = py - enemy.y;
+        float d = std::sqrt(dx * dx + dy * dy);
+        if (d <= 50.0f + enemy.radius) return;
+        float step = std::min(HURRICANE_PULL * dt, d - 50.0f - enemy.radius);
+        enemy.x += dx / d * step;
+        enemy.y += dy / d * step;
+        sys.clampToWorld(enemy.x, enemy.y);
+      });
+      self.kitTimer[9] -= dtMs;
+      if (self.kitTimer[9] <= 0.0f) {
+        self.kitTimer[9] = 700.0f;
+        sys.fxRing(px, py, HURRICANE_RADIUS, VfxTheme::Wind);
+      }
+      if (self.kitTimer[4] <= 0.0f) {
+        self.kitTimer[4] = 0.0f;
+        // It collapses: a cell placed in it erupts now.
+        Enemy* carrier = sys.findEnemy(self.kitTarget);
+        if (carrier && carrier->stormWaitsOnHurricane) erupt(sys, self);
+      }
+    }
+
+    // Storm Cell on its own clock.
+    if (self.kitTarget != 0) {
+      Enemy* carrier = sys.findEnemy(self.kitTarget);
+      if (!carrier || carrier->state == EnemyState::Dead) {
+        self.kitTarget = 0;
+        self.kitTimer[7] = 0.0f;
+      } else if (!carrier->stormWaitsOnHurricane || !raging(self)) {
+        self.kitTimer[7] -= dtMs;
+        if (self.kitTimer[7] <= 0.0f) erupt(sys, self);
+      }
+    }
+
+    self.resource = static_cast<uint8_t>(
+        std::lround(std::clamp(self.kitTimer[0], 0.0f, ZEPHYR_MANA_MAX)));
+    self.kitMode = static_cast<uint8_t>(
+        (std::clamp(self.kitCounter[0], 0, STATIC_MAX) & ZEPHYR_STATIC_MASK) |
+        ((std::clamp(self.kitCounter[1], 0, TAILWIND_MAX)
+          << ZEPHYR_TAILWIND_SHIFT) & ZEPHYR_TAILWIND_MASK) |
+        (raging(self) ? ZEPHYR_HURRICANE_BIT : 0) |
+        (front(self) ? ZEPHYR_FRONT_BIT : 0));
+    self.kitX = self.kitTimer[4];
+    self.kitY = self.kitTimer[6];
+    self.propX = self.kitTimer[5];
+  }
+
+  void onRoundStart(Player& self) override {
+    self.kitTimer[0] = Arena::Tuning::ZEPHYR_MANA_MAX;
+    self.kitCounter[0] = self.kitCounter[1] = self.kitCounter[3] = 0;
+    self.kitCounter[4] = 1;
+    self.kitCounter[2]++;  // squalls still in flight from before: quiet
+    self.kitTarget = 0;
+  }
 };
 
 // ===========================================================================
-// Mina, the Professional (Striker, ranged)
+// Mina, the Professional (Striker): a C4 ball (docs/design/MINA_KIT.md).
+// Kick sends it bouncing head to head and back to her feet, +1 Heat a head;
+// pressed as it lands, the Kick is Perfect. She sets it off where it is with
+// Detonate (an area), Penalty (one target) or Scatter Shot (five spots).
+// Every ball move has a weaker form in the same motion when the ball is not
+// at her feet: a mini ball, which never adds Heat.
+//
+// Kits are shared per character type, so her state lives in `state`, keyed
+// by her player id. Replicated each tick (Arena::Tuning::MINA_*): the ball at
+// kitX/kitY, the Big One at propX/propY, both Heats in resource, the mark in
+// linkId, the ball's state and flags in kitMode.
 // ===========================================================================
 class MinaKit : public Kit {
  public:
-  static constexpr float BALL_SPEED = 560.0f;
+  static constexpr int Q = 1, W = 2, E = 3, ULT = 8, D = 10, F = 11;
+  static constexpr int SQ = 5, SW = 6, SE = 7, SR = 12, SD = 13, SF = 14;
+  static constexpr int HEAT_MAX = Arena::Tuning::MINA_HEAT_MAX;
+  // The ball's flight.
+  static constexpr float FLY_SPEED = 950.0f;
+  static constexpr float RETURN_SPEED = 1100.0f;
+  static constexpr float RECALL_SPEED = 1500.0f;  // Call for It
+  static constexpr float ZONE_SPEED = 1.4f;       // In the Zone
+  static constexpr float KICK_RANGE = 560.0f;     // to the first head
+  static constexpr float PICK_NEAR_CURSOR = 220.0f;
+  static constexpr float BOUNCE_REACH = 300.0f;   // head to head
+  static constexpr int KICK_HEADS = 3;
+  // Kick and Boot Shot.
+  static constexpr float KICK_DAMAGE = 12.0f;     // a head
+  static constexpr float PERFECT_DAMAGE = 1.5f;
+  static constexpr float PERFECT_EARLY_MS = 150.0f;  // before it lands
+  static constexpr float PERFECT_LATE_MS = 200.0f;   // after
+  static constexpr float BOOT_DAMAGE = 16.0f;     // the auto with the ball
+  static constexpr float BOOT_SPEED = 560.0f;     // the auto's mini ball
+  static constexpr float MINI_AUTO_DAMAGE = 10.0f, MINI_AUTO_RADIUS = 40.0f;
+  static constexpr float MINI_KICK_DAMAGE = 14.0f, MINI_KICK_RADIUS = 60.0f;
+  // Cashing in.
+  static constexpr float BLAST_DAMAGE = 20.0f;    // + BLAST_PER_HEAT x Heat
+  static constexpr float BLAST_PER_HEAT = 10.0f;
+  static constexpr float GOLAZO_REACH = 300.0f;   // allies Empowered at 10
+  static constexpr float REFORM_MS = 1200.0f;     // a new ball, cold
+  static constexpr float PENALTY_RANGE = 560.0f;
+  static constexpr float PENALTY_DAMAGE = 40.0f;  // + PENALTY_PER_HEAT x Heat
+  static constexpr float PENALTY_PER_HEAT = 16.0f;
+  static constexpr float PENALTY_MINI = 30.0f;
+  static constexpr float EXECUTE_BELOW = 0.4f;
+  static constexpr float EXECUTE_MULT = 1.5f;
+  static constexpr int SCATTER_BALLS = 5, SCATTER_MINIS = 3;
+  static constexpr float SCATTER_SHARE = 0.35f;   // of Detonate's damage each
+  static constexpr float SCATTER_RADIUS = 60.0f;
+  static constexpr float SCATTER_REACH = 450.0f;
+  // Stick, Bicycle Kick, Call for It.
+  static constexpr float STICK_RANGE = 560.0f;
+  static constexpr float MINI_STICKY_DAMAGE = 30.0f, MINI_STICKY_RADIUS = 70.0f;
+  static constexpr float MINI_STICKY_MS = 1000.0f;
+  static constexpr float BICYCLE_BACK = 160.0f;
+  static constexpr float MINE_DAMAGE = 30.0f, MINE_RADIUS = 80.0f;
+  static constexpr float MINE_TRIGGER = 50.0f, MINE_MS = 6000.0f;
+  static constexpr float RECALL_DAMAGE = 15.0f;   // + 2 x Heat, on the way
+  static constexpr float RECALL_HALF_WIDTH = 30.0f;
+  // The Big One.
+  static constexpr float BIG_RANGE = 500.0f;
+  static constexpr float BIG_LOB_MS = 500.0f;
+  static constexpr float BIG_MS = 12000.0f;       // then it goes off itself
+  static constexpr float BIG_DAMAGE = 40.0f;      // + BIG_PER_HEAT x its Heat
+  static constexpr float BIG_PER_HEAT = 14.0f;
+  static constexpr float BIG_HEAD_RADIUS = 40.0f;
+  // Mark Your Man, In the Zone, Dive.
+  static constexpr float MARK_RANGE = 700.0f;
+  static constexpr float MARK_MS = 12000.0f;
+  static constexpr float BOUNTY_REACH = 600.0f;
+  static constexpr float ZONE_MS = 10000.0f;
+  static constexpr float DIVE_MS = 1000.0f;
+  static constexpr float STEP_REACH = 180.0f;
 
-  // The pass goes to where the target will be.
-  float attackTravelMs(float distance) const override {
-    return distance / BALL_SPEED * 1000.0f;
+  struct State {
+    uint8_t ball = Arena::Tuning::MINA_BALL_FEET;
+    int heat = 0;
+    float bx = 0.0f, by = 0.0f;  // where it is, when not at her feet
+    // A trip out: flying at an enemy (target), at the Big One (toBig), or at
+    // a spot (px, py) when there was nobody to kick it at.
+    uint32_t target = 0;
+    bool toBig = false;
+    float px = 0.0f, py = 0.0f;
+    int headsLeft = 0;
+    bool heats = true;   // Kick: every head +1 Heat; Boot Shot: none
+    bool stick = false;  // Stick: it stays on the first head
+    bool recall = false; // Call for It: it hits everything on the way back
+    float headDamage = KICK_DAMAGE;
+    float speed = FLY_SPEED;
+    std::vector<uint32_t> hit;  // heads this trip
+    bool bigHit = false;
+    uint32_t stuckOn = 0;
+    float sinceHome = 1e9f;  // ms since it came back to her feet
+    float goneMs = 0.0f;
+    // The Big One.
+    bool big = false;
+    float gx = 0.0f, gy = 0.0f;
+    int bigHeat = 0;
+    float bigMs = 0.0f;
+    // The rest.
+    uint32_t mark = 0;
+    float markMs = 0.0f;
+    float zoneMs = 0.0f;
+    float diveMs = 0.0f;
+    uint32_t penaltyTarget = 0;
+  };
+  std::unordered_map<uint32_t, State> state;
+
+  State& of(const Player& self) { return state[self.id]; }
+  const State* peek(const Player& self) const {
+    auto it = state.find(self.id);
+    return it == state.end() ? nullptr : &it->second;
   }
 
-  static void explode(AbilitySystem& sys, uint32_t minaId, float x, float y,
-                      float radius, float damage, uint32_t flags) {
+  // The auto's mini ball goes to where the target will be.
+  float attackTravelMs(float distance) const override {
+    return distance / BOOT_SPEED * 1000.0f;
+  }
+
+  // ---- helpers --------------------------------------------------------------
+  static bool atFeet(const State& s) {
+    return s.ball == Arena::Tuning::MINA_BALL_FEET;
+  }
+  float window(const State& s) const {
+    return s.zoneMs > 0.0f ? 2.0f : 1.0f;
+  }
+  // A Kick now would be Perfect: it just landed, or is about to.
+  bool perfectNow(const Player& self, const State& s) const {
+    using namespace Arena::Tuning;
+    if (s.ball == MINA_BALL_FEET) {
+      return s.sinceHome <= PERFECT_LATE_MS * window(s);
+    }
+    if (s.ball == MINA_BALL_RETURNING) {
+      const float speed = (s.recall ? RECALL_SPEED : RETURN_SPEED) *
+                          (s.zoneMs > 0.0f ? ZONE_SPEED : 1.0f);
+      const float etaMs = dist(s.bx, s.by, self.x, self.y) / speed * 1000.0f;
+      return etaMs <= PERFECT_EARLY_MS * window(s);
+    }
+    return false;
+  }
+  // Hers to kick: at her feet, or landing this instant.
+  bool hasBall(const Player& self, const State& s) const {
+    return atFeet(s) || perfectNow(self, s);
+  }
+  void ballPos(const Player& self, const State& s, float& x, float& y) const {
+    if (atFeet(s)) {
+      x = self.x;
+      y = self.y;
+    } else {
+      x = s.bx;
+      y = s.by;
+    }
+  }
+  void heatUp(State& s, int amount) {
+    s.heat = std::min(HEAT_MAX, s.heat + amount);
+  }
+  void heatBig(State& s, float x, float y, float radius, int amount) {
+    if (s.big && dist(x, y, s.gx, s.gy) <= radius + BIG_HEAD_RADIUS) {
+      s.bigHeat = std::min(HEAT_MAX, s.bigHeat + amount);
+    }
+  }
+  // The ball is spent; a new one forms at her feet, cold.
+  void spend(State& s) {
+    s.ball = Arena::Tuning::MINA_BALL_GONE;
+    s.goneMs = REFORM_MS;
+    s.heat = 0;
+    s.hit.clear();
+    s.stuckOn = 0;
+    s.recall = false;
+  }
+  void home(State& s) {
+    s.ball = Arena::Tuning::MINA_BALL_FEET;
+    s.sinceHome = 0.0f;
+    s.recall = false;
+    s.hit.clear();
+    s.stuckOn = 0;
+  }
+
+  static float distToSegment(float px, float py, float x0, float y0, float x1,
+                             float y1) {
+    const float vx = x1 - x0, vy = y1 - y0;
+    const float len2 = vx * vx + vy * vy;
+    float u = len2 > 0.0f ? ((px - x0) * vx + (py - y0) * vy) / len2 : 0.0f;
+    u = std::clamp(u, 0.0f, 1.0f);
+    return dist(px, py, x0 + vx * u, y0 + vy * u);
+  }
+
+  // An explosion of hers. Not the Goalie: one near her gives her Fortified.
+  // One near the Big One heats it.
+  void blast(AbilitySystem& sys, uint32_t minaId, float x, float y,
+             float radius, float damage, uint32_t flags, int bigHeat) {
     sys.fxBurst(x, y, radius, VfxTheme::Fire);
     sys.fxRing(x, y, radius + 14.0f, VfxTheme::Fire);
     sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
       sys.damageEnemy(minaId, enemy, damage, flags | DamageFlag::Explosion);
     });
-    // Not the Goalie: explosions near Mina toughen her up.
     if (Player* mina = sys.findPlayer(minaId)) {
       if (mina->isAlive() && dist(mina->x, mina->y, x, y) <= radius + 110.0f) {
         sys.applyToPlayer(*mina, EffectType::Fortified, 1, minaId);
       }
     }
-  }
-
-  void cast(AbilityContext& ctx, int slot) override {
-    AbilitySystem& sys = ctx.sys;
-    Player& self = ctx.self;
-    uint32_t selfId = self.id;
-    AbilitySystem* s = &sys;
-
-    if (slot == 0) {
-      // Pass the Ball
-      AbilitySystem::Projectile ball;
-      ball.ownerId = selfId;
-      ball.x = self.x + ctx.dirX * 16.0f;
-      ball.y = self.y + ctx.dirY * 16.0f;
-      ball.vx = ctx.dirX * BALL_SPEED;
-      ball.vy = ctx.dirY * BALL_SPEED;
-      ball.radius = 13.0f;
-      ball.lifeMs = 800.0f;
-      ball.theme = VfxTheme::Fire;
-      ball.sprite = 3;
-      ball.onEnd = [s, selfId](AbilitySystem::Projectile& p) {
-        explode(*s, selfId, p.x, p.y, 70.0f, 22.0f, DamageFlag::Basic);
-      };
-      sys.spawnProjectile(ball);
-    } else if (slot == 1) {
-      // The Long Shot
-      float x, y;
-      aimPoint(ctx, 220.0f + 360.0f * ctx.charge, x, y);
-      float radius = 80.0f + 60.0f * ctx.charge;
-      float damage = 30.0f + 55.0f * ctx.charge;
-      const float flightMs = 520.0f;
-      sys.fxLob(self.x, self.y, x, y, radius, flightMs, VfxTheme::Fire, 3);
-      sys.fxTelegraphCircle(x, y, radius, flightMs, VfxTheme::Fire);
-      sys.schedule(flightMs, [s, selfId, x, y, radius, damage]() {
-        explode(*s, selfId, x, y, radius, damage, DamageFlag::None);
-      });
-    } else if (slot == 2) {
-      // GOAL!!!!
-      float x, y;
-      aimPoint(ctx, 500.0f, x, y);
-      sys.fxTelegraphCircle(x, y, 170.0f, 1500.0f, VfxTheme::Fire);
-      for (int wave = 0; wave < 4; wave++) {
-        sys.schedule(250.0f + wave * 350.0f, [s, selfId, x, y]() {
-          for (int i = 0; i < 3; i++) {
-            float ox = s->randomRange(-105.0f, 105.0f);
-            float oy = s->randomRange(-105.0f, 105.0f);
-            explode(*s, selfId, x + ox, y + oy, 65.0f, 16.0f, DamageFlag::None);
-          }
-          s->enemiesInCircle(x, y, 170.0f, [&](Enemy& enemy) {
-            s->applyToEnemy(enemy, EffectType::Vulnerable, 1, selfId);
-          });
-        });
-      }
-    } else if (slot == 3) {
-      // Handball!
-      sys.applyToPlayer(self, EffectType::Haste, 2, selfId, 4000.0f);
-      sys.fxRing(self.x, self.y, 60.0f, VfxTheme::Fire);
+    auto it = state.find(minaId);
+    if (it != state.end() && bigHeat > 0) {
+      heatBig(it->second, x, y, radius, bigHeat);
     }
   }
+  void golazo(AbilitySystem& sys, uint32_t minaId, float x, float y,
+              float radius) {
+    sys.fxRing(x, y, radius + 60.0f, VfxTheme::Fire);
+    sys.fxBurst(x, y, radius * 0.6f, VfxTheme::Fire);
+    sys.playersInCircle(x, y, GOLAZO_REACH, [&](Player& p) {
+      if (p.isAlive() && p.characterId != 0 && !p.trainingDummy) {
+        sys.applyToPlayer(p, EffectType::Empowered, 1, minaId);
+      }
+    });
+  }
+  // Detonate: the ball goes off where it is, as big as its Heat.
+  void detonate(AbilitySystem& sys, uint32_t minaId, float x, float y,
+                int heat) {
+    using namespace Arena::Tuning;
+    const float radius = MINA_BLAST_RADIUS + MINA_BLAST_RADIUS_PER_HEAT * heat;
+    blast(sys, minaId, x, y, radius, BLAST_DAMAGE + BLAST_PER_HEAT * heat,
+          DamageFlag::None, 2);
+    if (heat >= HEAT_MAX) golazo(sys, minaId, x, y, radius);
+  }
+  void detonateBig(AbilitySystem& sys, uint32_t minaId, State& s) {
+    using namespace Arena::Tuning;
+    if (!s.big) return;
+    s.big = false;
+    const int heat = s.bigHeat;
+    const float radius = MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * heat;
+    sys.fxBurst(s.gx, s.gy, radius * 0.7f, VfxTheme::Fire);
+    blast(sys, minaId, s.gx, s.gy, radius, BIG_DAMAGE + BIG_PER_HEAT * heat,
+          DamageFlag::None, 0);
+    if (heat >= HEAT_MAX) golazo(sys, minaId, s.gx, s.gy, radius);
+    s.bigHeat = 0;
+  }
+
+  // A mini ball: it explodes in a small area on the first enemy it touches
+  // (or where it runs out). Never any Heat.
+  void miniBall(AbilitySystem& sys, const Player& self, float dirX, float dirY,
+                float speed, float reach, float damage, float radius,
+                uint32_t flags) {
+    AbilitySystem::Projectile ball;
+    ball.ownerId = self.id;
+    ball.x = self.x + dirX * 16.0f;
+    ball.y = self.y + dirY * 16.0f;
+    ball.vx = dirX * speed;
+    ball.vy = dirY * speed;
+    ball.radius = 10.0f;
+    ball.lifeMs = reach / speed * 1000.0f;
+    ball.theme = VfxTheme::Fire;
+    ball.sprite = 3;
+    const uint32_t selfId = self.id;
+    AbilitySystem* sp = &sys;
+    ball.onEnd = [this, sp, selfId, damage, radius,
+                  flags](AbilitySystem::Projectile& p) {
+      blast(*sp, selfId, p.x, p.y, radius, damage, flags, 1);
+    };
+    sys.spawnProjectile(ball);
+  }
+
+  // The enemy nearest the cursor, near enough to it and to her.
+  Enemy* pickNearCursor(AbilitySystem& sys, const Player& self, float x,
+                        float y, float range, float nearCursor) {
+    Enemy* best = nullptr;
+    float bestD = nearCursor;
+    sys.enemiesInCircle(self.x, self.y, range, [&](Enemy& e) {
+      const float d = dist(x, y, e.x, e.y) - e.radius;
+      if (d < bestD) {
+        bestD = d;
+        best = &e;
+      }
+    });
+    return best;
+  }
+
+  // ---- the trip out -------------------------------------------------------
+  // Send the ball from (x, y): at the enemy nearest the cursor, the Big One
+  // if the cursor is on it, else at the cursor.
+  void launch(AbilitySystem& sys, Player& self, State& s, float x, float y,
+              float aimX, float aimY, int heads, bool heats, float damage) {
+    using namespace Arena::Tuning;
+    s.ball = MINA_BALL_FLYING;
+    s.bx = x;
+    s.by = y;
+    s.hit.clear();
+    s.bigHit = false;
+    s.stuckOn = 0;
+    s.recall = false;
+    s.headsLeft = heads;
+    s.heats = heats;
+    s.stick = false;
+    s.headDamage = damage;
+    s.speed = FLY_SPEED * (s.zoneMs > 0.0f ? ZONE_SPEED : 1.0f);
+    s.target = 0;
+    s.toBig = false;
+    Enemy* e =
+        pickNearCursor(sys, self, aimX, aimY, KICK_RANGE, PICK_NEAR_CURSOR);
+    if (e) {
+      s.target = e->id;
+    } else if (s.big && dist(aimX, aimY, s.gx, s.gy) <= PICK_NEAR_CURSOR &&
+               dist(self.x, self.y, s.gx, s.gy) <= KICK_RANGE) {
+      s.toBig = true;
+    } else {
+      float dx = aimX - self.x, dy = aimY - self.y;
+      float d = std::sqrt(dx * dx + dy * dy);
+      if (d < 1.0f) {
+        dx = 1.0f;
+        dy = 0.0f;
+        d = 1.0f;
+      }
+      const float go = std::min(d, KICK_RANGE);
+      s.px = self.x + dx / d * go;
+      s.py = self.y + dy / d * go;
+      sys.clampToWorld(s.px, s.py);
+    }
+  }
+
+  // The next head: her mark first, then the nearest one it has not hit (the
+  // Big One counts as a head).
+  void nextHead(AbilitySystem& sys, State& s) {
+    s.target = 0;
+    s.toBig = false;
+    auto fresh = [&](uint32_t id) {
+      return std::find(s.hit.begin(), s.hit.end(), id) == s.hit.end();
+    };
+    if (s.mark && fresh(s.mark)) {
+      Enemy* m = sys.findEnemy(s.mark);
+      if (m && m->state != EnemyState::Dead &&
+          dist(s.bx, s.by, m->x, m->y) <= BOUNCE_REACH + m->radius) {
+        s.target = m->id;
+        return;
+      }
+    }
+    float bestD = BOUNCE_REACH;
+    sys.enemiesInCircle(s.bx, s.by, BOUNCE_REACH + 40.0f, [&](Enemy& e) {
+      if (!fresh(e.id)) return;
+      const float d = dist(s.bx, s.by, e.x, e.y) - e.radius;
+      if (d < bestD) {
+        bestD = d;
+        s.target = e.id;
+      }
+    });
+    if (s.big && !s.bigHit &&
+        dist(s.bx, s.by, s.gx, s.gy) - BIG_HEAD_RADIUS < bestD) {
+      s.target = 0;
+      s.toBig = true;
+    }
+  }
+
+  void headHit(AbilitySystem& sys, Player& self, State& s) {
+    using namespace Arena::Tuning;
+    if (s.toBig) {
+      s.bigHit = true;
+      if (s.heats) {
+        heatUp(s, 1);
+        s.bigHeat = std::min(HEAT_MAX, s.bigHeat + 1);
+      }
+      sys.fxRing(s.gx, s.gy, BIG_HEAD_RADIUS + 10.0f, VfxTheme::Fire);
+    } else if (Enemy* e = sys.findEnemy(s.target)) {
+      s.hit.push_back(e->id);
+      if (s.heats) heatUp(s, 1);
+      sys.fxBurst(e->x, e->y, s.heats ? 30.0f : 20.0f, VfxTheme::Fire);
+      sys.damageEnemy(self.id, *e, s.headDamage, DamageFlag::None);
+      if (s.stick) {
+        s.ball = MINA_BALL_STUCK;
+        s.stuckOn = e->id;
+        return;
+      }
+    }
+    s.headsLeft--;
+    if (s.headsLeft > 0) {
+      nextHead(sys, s);
+      if (s.target != 0 || s.toBig) return;
+    }
+    s.ball = MINA_BALL_RETURNING;
+  }
+
+  void fly(AbilitySystem& sys, Player& self, State& s, float dtMs) {
+    using namespace Arena::Tuning;
+    float tx = s.px, ty = s.py, reach = 12.0f;
+    if (s.toBig) {
+      if (!s.big) {
+        s.ball = MINA_BALL_RETURNING;
+        return;
+      }
+      tx = s.gx;
+      ty = s.gy;
+      reach = BIG_HEAD_RADIUS;
+    } else if (s.target != 0) {
+      Enemy* e = sys.findEnemy(s.target);
+      if (!e || e->state == EnemyState::Dead) {
+        // Its head is gone: on to the next, or home.
+        nextHead(sys, s);
+        if (s.target == 0 && !s.toBig) s.ball = MINA_BALL_RETURNING;
+        return;
+      }
+      tx = e->x;
+      ty = e->y;
+      reach = e->radius + 8.0f;
+    }
+    const float step = s.speed * dtMs / 1000.0f;
+    const float d = dist(s.bx, s.by, tx, ty);
+    if (d <= step + reach) {
+      s.bx = tx;
+      s.by = ty;
+      if (s.target == 0 && !s.toBig) {
+        s.ball = MINA_BALL_RETURNING;  // a kick at nobody: back it comes
+        return;
+      }
+      headHit(sys, self, s);
+      return;
+    }
+    s.bx += (tx - s.bx) / d * step;
+    s.by += (ty - s.by) / d * step;
+  }
+
+  void comeBack(AbilitySystem& sys, Player& self, State& s, float dtMs) {
+    const float speed = (s.recall ? RECALL_SPEED : RETURN_SPEED) *
+                        (s.zoneMs > 0.0f ? ZONE_SPEED : 1.0f);
+    const float step = speed * dtMs / 1000.0f;
+    const float d = dist(s.bx, s.by, self.x, self.y);
+    float nx = self.x, ny = self.y;
+    const bool arrived = d <= step + 20.0f;
+    if (!arrived) {
+      nx = s.bx + (self.x - s.bx) / d * step;
+      ny = s.by + (self.y - s.by) / d * step;
+    }
+    if (s.recall) {
+      // Call for It: everything on the way back is hit, once.
+      std::vector<uint32_t> fresh;
+      sys.enemiesInLine(s.bx, s.by, nx, ny, RECALL_HALF_WIDTH, [&](Enemy& e) {
+        if (std::find(s.hit.begin(), s.hit.end(), e.id) == s.hit.end()) {
+          fresh.push_back(e.id);
+        }
+      });
+      for (uint32_t id : fresh) {
+        s.hit.push_back(id);
+        if (Enemy* e = sys.findEnemy(id)) {
+          sys.fxBurst(e->x, e->y, 24.0f, VfxTheme::Fire);
+          sys.damageEnemy(self.id, *e, RECALL_DAMAGE + 2.0f * s.heat,
+                          DamageFlag::None);
+        }
+      }
+    }
+    s.bx = nx;
+    s.by = ny;
+    if (arrived) home(s);
+  }
+
+  // ---- gates --------------------------------------------------------------
+  Enemy* penaltyPick(AbilitySystem& sys, const Player& self, float x, float y) {
+    const State& s = of(self);
+    if (s.mark) {
+      Enemy* m = sys.findEnemy(s.mark);
+      if (m && m->state != EnemyState::Dead &&
+          dist(self.x, self.y, m->x, m->y) <= PENALTY_RANGE &&
+          dist(x, y, m->x, m->y) <= PICK_NEAR_CURSOR + m->radius) {
+        return m;
+      }
+    }
+    Enemy* best = nullptr;
+    float bestD = 1e9f;
+    sys.enemiesInCircle(self.x, self.y, PENALTY_RANGE, [&](Enemy& e) {
+      const float d = dist(x, y, e.x, e.y);
+      if (d < bestD) {
+        bestD = d;
+        best = &e;
+      }
+    });
+    return best;
+  }
+
+  bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
+    using namespace Arena::Tuning;
+    State& s = of(self);
+    switch (slot) {
+      case E:  // Detonate: there has to be a ball
+        return s.ball != MINA_BALL_GONE;
+      case SF:  // Call for It: a ball away from her
+        return s.ball == MINA_BALL_FLYING || s.ball == MINA_BALL_STUCK ||
+               s.ball == MINA_BALL_GROUND;
+      case W:
+        return pickNearCursor(sys, self, self.aimX, self.aimY, STICK_RANGE,
+                              PICK_NEAR_CURSOR) != nullptr;
+      case F:
+        return pickNearCursor(sys, self, self.aimX, self.aimY, MARK_RANGE,
+                              PICK_NEAR_CURSOR) != nullptr;
+      case SQ:
+        return penaltyPick(sys, self, self.aimX, self.aimY) != nullptr;
+      default:
+        return true;
+    }
+  }
+
+  // R again: the Big One goes off.
+  bool canRecast(const Player& self, int slot) const override {
+    const State* s = peek(self);
+    return slot == ULT && s && s->big;
+  }
+
+  void onCastStart(AbilitySystem& sys, Player& self, int slot) override {
+    if (slot != SQ) return;
+    Enemy* e = penaltyPick(sys, self, self.aimX, self.aimY);
+    of(self).penaltyTarget = e ? e->id : 0;
+  }
+
+  // ---- the moves ----------------------------------------------------------
+  void cast(AbilityContext& ctx, int slot) override {
+    using namespace Arena::Tuning;
+    AbilitySystem& sys = ctx.sys;
+    Player& self = ctx.self;
+    State& s = of(self);
+    const uint32_t selfId = self.id;
+    AbilitySystem* sp = &sys;
+    // Which form she threw: 1 with the ball, 0 the mini form (the client
+    // plays the same move either way; the event tells who saw what).
+    self.castVariant = 0;
+
+    switch (slot) {
+      case 0: {
+        // Boot Shot. With the ball at her feet (and not just landed, so the
+        // Perfect Kick is always there to take) she kicks it at the target:
+        // one head, no Heat, and back. Otherwise a mini ball.
+        const bool grace = s.sinceHome <= PERFECT_LATE_MS * window(s);
+        Enemy* target = sys.findEnemy(self.castTargetId);
+        if (atFeet(s) && !grace && target) {
+          self.castVariant = 1;
+          launch(sys, self, s, self.x, self.y, target->x, target->y, 1, false,
+                 BOOT_DAMAGE);
+          s.target = target->id;
+          s.toBig = false;
+        } else {
+          miniBall(sys, self, ctx.dirX, ctx.dirY, BOOT_SPEED, 480.0f,
+                   MINI_AUTO_DAMAGE, MINI_AUTO_RADIUS, DamageFlag::Basic);
+        }
+        break;
+      }
+      case Q: {
+        // Kick: the ball bounces head to head, +1 Heat a head, and comes
+        // back. Perfect (pressed as it lands): faster, one more head, +1
+        // Heat, harder. Without the ball, a mini ball.
+        if (hasBall(self, s)) {
+          const bool perfect = perfectNow(self, s);
+          float x, y;
+          ballPos(self, s, x, y);
+          int heads = KICK_HEADS + (perfect ? 1 : 0) + (s.zoneMs > 0 ? 1 : 0);
+          launch(sys, self, s, x, y, ctx.aimX, ctx.aimY, heads, true,
+                 KICK_DAMAGE * (perfect ? PERFECT_DAMAGE : 1.0f));
+          self.castVariant = 1;
+          if (perfect) {
+            self.castVariant = 2;
+            heatUp(s, 1);
+            s.speed *= 1.25f;
+            sys.fxRing(self.x, self.y, 46.0f, VfxTheme::Fire);
+          }
+        } else {
+          miniBall(sys, self, ctx.dirX, ctx.dirY, FLY_SPEED, KICK_RANGE,
+                   MINI_KICK_DAMAGE, MINI_KICK_RADIUS, DamageFlag::None);
+        }
+        break;
+      }
+      case W: {
+        // Stick: the ball flies to one enemy and rides it, its Heat held.
+        // Without the ball, a mini sticky bomb that pops after a second.
+        Enemy* e = pickNearCursor(sys, self, ctx.aimX, ctx.aimY, STICK_RANGE,
+                                  PICK_NEAR_CURSOR);
+        if (!e) break;
+        if (hasBall(self, s)) {
+          float x, y;
+          ballPos(self, s, x, y);
+          launch(sys, self, s, x, y, e->x, e->y, 1, false, KICK_DAMAGE);
+          s.target = e->id;
+          s.toBig = false;
+          s.stick = true;
+          self.castVariant = 1;
+        } else {
+          const uint32_t eid = e->id;
+          sys.fxDashTrail(self.x, self.y, e->x, e->y, VfxTheme::Fire);
+          sys.fxTelegraphCircle(e->x, e->y, MINI_STICKY_RADIUS, MINI_STICKY_MS,
+                                VfxTheme::Fire);
+          const float lastX = e->x, lastY = e->y;
+          sys.schedule(MINI_STICKY_MS, [this, sp, selfId, eid, lastX,
+                                         lastY]() {
+            Enemy* on = sp->findEnemy(eid);
+            const bool alive = on && on->state != EnemyState::Dead;
+            blast(*sp, selfId, alive ? on->x : lastX, alive ? on->y : lastY,
+                  MINI_STICKY_RADIUS, MINI_STICKY_DAMAGE, DamageFlag::None, 1);
+          });
+        }
+        break;
+      }
+      case E: {
+        // Detonate: the ball goes off where it is. A new one forms, cold.
+        float x, y;
+        ballPos(self, s, x, y);
+        detonate(sys, selfId, x, y, s.heat);
+        spend(s);
+        break;
+      }
+      case ULT: {
+        if (s.big) {
+          detonateBig(sys, selfId, s);  // R again
+          break;
+        }
+        // The Big One off her back, lobbed to the cursor: a second bomb
+        // with its own Heat.
+        float x, y;
+        aimPoint(ctx, BIG_RANGE, x, y);
+        sys.fxLob(self.x, self.y, x, y, BIG_HEAD_RADIUS, BIG_LOB_MS,
+                  VfxTheme::Fire, 3);
+        sys.schedule(BIG_LOB_MS, [this, selfId, x, y]() {
+          auto it = state.find(selfId);
+          if (it == state.end()) return;
+          State& st = it->second;
+          st.big = true;
+          st.gx = x;
+          st.gy = y;
+          st.bigHeat = 0;
+          st.bigMs = BIG_MS;
+        });
+        break;
+      }
+      case D: {
+        // Step-over: a quick dash. Running over the ball takes it, and a
+        // ball taken this way can be Kicked Perfect.
+        float x, y;
+        aimPoint(ctx, STEP_REACH, x, y);
+        if ((s.ball == MINA_BALL_GROUND || s.ball == MINA_BALL_RETURNING) &&
+            distToSegment(s.bx, s.by, self.x, self.y, x, y) <= 70.0f) {
+          home(s);
+        }
+        sys.fxDashTrail(self.x, self.y, x, y, VfxTheme::Fire);
+        sys.dashPlayer(self, ctx.dirX, ctx.dirY, dist(self.x, self.y, x, y),
+                       150.0f, false);
+        break;
+      }
+      case F: {
+        // Mark Your Man: a bounty. Her ball goes to the mark first; when it
+        // dies, the crew is paid.
+        Enemy* e = pickNearCursor(sys, self, ctx.aimX, ctx.aimY, MARK_RANGE,
+                                  PICK_NEAR_CURSOR);
+        if (!e) break;
+        s.mark = e->id;
+        s.markMs = MARK_MS;
+        sys.fxRing(e->x, e->y, e->radius + 24.0f, VfxTheme::Fire);
+        break;
+      }
+      case SQ: {
+        // Penalty: all the ball's Heat into one enemy, no splash. Without
+        // the ball, a weak shot.
+        Enemy* e = sys.findEnemy(s.penaltyTarget);
+        if (!e || e->state == EnemyState::Dead ||
+            dist(self.x, self.y, e->x, e->y) > PENALTY_RANGE + 80.0f) {
+          e = penaltyPick(sys, self, ctx.aimX, ctx.aimY);
+        }
+        s.penaltyTarget = 0;
+        if (!e) break;
+        float damage = PENALTY_MINI;
+        if (hasBall(self, s)) {
+          damage = PENALTY_DAMAGE + PENALTY_PER_HEAT * s.heat;
+          spend(s);
+          self.castVariant = 1;
+          sys.fxBurst(e->x, e->y, 60.0f, VfxTheme::Fire);
+        }
+        if (e->health < EXECUTE_BELOW * e->maxHealth) damage *= EXECUTE_MULT;
+        sys.fxBeam(self.x, self.y, e->x, e->y, 14.0f, 200.0f, VfxTheme::Fire);
+        sys.fxBurst(e->x, e->y, 40.0f, VfxTheme::Fire);
+        sys.damageEnemy(selfId, *e, damage, DamageFlag::None);
+        break;
+      }
+      case SW: {
+        // Bicycle Kick: she flips back. With the ball, it stays where she
+        // stood, armed, its Heat kept; without, a mini mine that pops when
+        // an enemy steps on it.
+        const float x = self.x, y = self.y;
+        if (hasBall(self, s)) {
+          s.ball = MINA_BALL_GROUND;
+          s.bx = x;
+          s.by = y;
+          s.hit.clear();
+          s.recall = false;
+          self.castVariant = 1;
+          sys.fxRing(x, y, 30.0f, VfxTheme::Fire);
+        } else {
+          AbilitySystem::Zone mine;
+          mine.ownerId = selfId;
+          mine.x = x;
+          mine.y = y;
+          mine.radius = MINE_TRIGGER;
+          mine.lifeMs = MINE_MS;
+          mine.tickMs = 100.0f;
+          mine.theme = VfxTheme::Fire;
+          mine.variant = 1;
+          auto fired = std::make_shared<bool>(false);
+          mine.onEnemyTick = [this, sp, selfId, fired](AbilitySystem::Zone& z,
+                                                       Enemy&) {
+            if (*fired) return;
+            *fired = true;
+            blast(*sp, selfId, z.x, z.y, MINE_RADIUS, MINE_DAMAGE,
+                  DamageFlag::None, 1);
+            z.lifeMs = 0.0f;
+          };
+          sys.spawnZone(mine);
+        }
+        sys.dashPlayer(self, -ctx.dirX, -ctx.dirY, BICYCLE_BACK, 260.0f,
+                       true);
+        break;
+      }
+      case SE: {
+        // Scatter Shot: the ball splits into five, each a share of the
+        // Heat, each going off on the first enemy. Without it, three minis.
+        const bool with = hasBall(self, s);
+        const int n = with ? SCATTER_BALLS : SCATTER_MINIS;
+        const float damage =
+            with ? (BLAST_DAMAGE + BLAST_PER_HEAT * s.heat) * SCATTER_SHARE
+                 : MINI_KICK_DAMAGE;
+        const float radius = with ? SCATTER_RADIUS : 45.0f;
+        const float base = std::atan2(ctx.dirY, ctx.dirX);
+        const float spread = 0.9f;  // the fan, radians
+        for (int i = 0; i < n; i++) {
+          const float a = base + spread * (static_cast<float>(i) /
+                                               static_cast<float>(n - 1) -
+                                           0.5f);
+          miniBall(sys, self, std::cos(a), std::sin(a), FLY_SPEED,
+                   SCATTER_REACH, damage, radius, DamageFlag::None);
+        }
+        if (with) {
+          spend(s);
+          self.castVariant = 1;
+        }
+        break;
+      }
+      case SR: {
+        // In the Zone: a faster ball, one more head a Kick, a wider window.
+        s.zoneMs = ZONE_MS;
+        sys.fxBurst(self.x, self.y, 90.0f, VfxTheme::Fire);
+        sys.fxRing(self.x, self.y, 140.0f, VfxTheme::Fire);
+        break;
+      }
+      case SD: {
+        // Dive: she goes down. For a second nothing hurts her, and the pack
+        // forgets her.
+        s.diveMs = DIVE_MS;
+        self.actionLockMs = std::max(self.actionLockMs, DIVE_MS * 0.8f);
+        sys.dashPlayer(self, ctx.dirX, ctx.dirY, 50.0f, 200.0f, false);
+        for (auto& [eid, e] : sys.enemySystem().getEnemies()) {
+          for (Enemy::ThreatEntry& t : e.threatTable) {
+            if (t.playerId == selfId) t.threat = 0.0f;
+          }
+          if (e.targetPlayerId == selfId) e.targetPlayerId = 0;
+        }
+        break;
+      }
+      case SF: {
+        // Call for It: the ball comes straight back from wherever it is,
+        // hitting everything on the way, its Heat kept. It lands with the
+        // Perfect window, like any return.
+        s.ball = MINA_BALL_RETURNING;
+        s.recall = true;
+        s.stuckOn = 0;
+        s.hit.clear();
+        sys.fxDashTrail(s.bx, s.by, self.x, self.y, VfxTheme::Fire);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // The bounty is paid: the crew close by Empowered, her ball +2 Heat.
+  void onEnemyDiedAnywhere(AbilitySystem& sys, Player& self,
+                           const Enemy& enemy) override {
+    State& s = of(self);
+    if (s.mark == 0 || enemy.id != s.mark) return;
+    s.mark = 0;
+    s.markMs = 0.0f;
+    const uint32_t selfId = self.id;
+    sys.fxRing(enemy.x, enemy.y, 80.0f, VfxTheme::Fire);
+    sys.playersInCircle(enemy.x, enemy.y, BOUNTY_REACH, [&](Player& p) {
+      if (p.isAlive() && p.characterId != 0 && !p.trainingDummy) {
+        sys.applyToPlayer(p, EffectType::Empowered, 1, selfId);
+      }
+    });
+    if (s.ball != Arena::Tuning::MINA_BALL_GONE) heatUp(s, 2);
+  }
+
+  float onTakeDamage(AbilitySystem&, Player& self, float damage,
+                     uint32_t) override {
+    return of(self).diveMs > 0.0f ? 0.0f : damage;
+  }
+
+  // ---- upkeep -------------------------------------------------------------
+  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
+    using namespace Arena::Tuning;
+    State& s = of(self);
+    s.zoneMs = std::max(0.0f, s.zoneMs - dtMs);
+    s.diveMs = std::max(0.0f, s.diveMs - dtMs);
+    if (s.mark) {
+      s.markMs -= dtMs;
+      Enemy* m = sys.findEnemy(s.mark);
+      if (s.markMs <= 0.0f || !m) s.mark = 0;
+    }
+
+    switch (s.ball) {
+      case MINA_BALL_FEET:
+        s.sinceHome += dtMs;
+        break;
+      case MINA_BALL_FLYING:
+        fly(sys, self, s, dtMs);
+        break;
+      case MINA_BALL_RETURNING:
+        comeBack(sys, self, s, dtMs);
+        break;
+      case MINA_BALL_STUCK: {
+        Enemy* e = sys.findEnemy(s.stuckOn);
+        if (e && e->state != EnemyState::Dead) {
+          s.bx = e->x;
+          s.by = e->y;
+        } else {
+          s.ball = MINA_BALL_GROUND;  // its rider fell: it drops there
+          s.stuckOn = 0;
+        }
+        break;
+      }
+      case MINA_BALL_GONE:
+        s.goneMs -= dtMs;
+        if (s.goneMs <= 0.0f) {
+          s.ball = MINA_BALL_FEET;
+          s.sinceHome = 1e9f;  // a new ball: no Perfect from it
+          s.heat = 0;
+        }
+        break;
+      default:
+        break;
+    }
+
+    if (s.big) {
+      s.bigMs -= dtMs;
+      if (s.bigMs <= 0.0f) detonateBig(sys, self.id, s);
+    }
+
+    float bx, by;
+    ballPos(self, s, bx, by);
+    self.kitX = bx;
+    self.kitY = by;
+    self.propX = s.big ? s.gx : 0.0f;
+    self.propY = s.big ? s.gy : 0.0f;
+    self.resource = static_cast<uint8_t>((s.heat & 0x0F) |
+                                         ((s.bigHeat & 0x0F) << 4));
+    self.linkId = s.mark;
+    self.kitMode = static_cast<uint8_t>(
+        (s.ball & MINA_BALL_MASK) |
+        (perfectNow(self, s) ? MINA_PERFECT_BIT : 0) |
+        (s.big ? MINA_BIG_BIT : 0) | (s.zoneMs > 0.0f ? MINA_ZONE_BIT : 0) |
+        (s.diveMs > 0.0f ? MINA_DIVE_BIT : 0));
+  }
+
+  void onRoundStart(Player& self) override { state[self.id] = State{}; }
 };
 
 // ===========================================================================

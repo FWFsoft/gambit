@@ -528,7 +528,10 @@ void MatchDirector::fillCrew() {
     });
     if (filled) continue;
 
-    const auto candidates = charactersForRole(role);
+    auto candidates = charactersForRole(role);
+    candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                    [](uint32_t c) { return !Arena::isOnRoster(c); }),
+                     candidates.end());
     if (candidates.empty()) continue;
     const auto index =
         std::uniform_int_distribution<size_t>(0, candidates.size() - 1)(crewRng);
@@ -1253,7 +1256,7 @@ void MatchDirector::updateDeathsAndRevives(float dtMs) {
     // Effect-lab training allies shrug off everything, damage over time too,
     // and never stay down. The lab's "wound allies" hit stays until they are
     // healed full (to see the crew frames and edge cues, issues #103, #105).
-    if (player.trainingDummy) {
+    if (player.trainingDummy && !player.drillPatient) {
       if (player.health >= player.maxHealth - 0.5f) player.labWounded = false;
       if (!player.labWounded || player.health < 1.0f) {
         player.health = player.maxHealth;

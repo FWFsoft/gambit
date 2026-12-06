@@ -1644,30 +1644,36 @@ bool checkRolePilots() {
     return condition;
   };
 
+  // Isaac (ISAAC_KIT.md): the big heal on whoever is going down, the cheap
+  // one when mana is short, a save for a life in danger, and Ray (then his
+  // auto-attack) when nobody needs him.
   hero(1, CharacterId::Isaac, 0.0f, 300.0f);
-  hero(2, CharacterId::Suds, 150.0f, 210.0f);
+  hero(2, CharacterId::Suds, 150.0f, 290.0f);
   hero(3, CharacterId::Gravon, 350.0f, 130.0f);
+  players.at(1).resource = 100;
   foe(11, EnemyKind::VenoxaridGrunt, 90.0f);
   auto input = drive(1);
-  if (!require(input.buttons == InputButtons::Mobility && input.aimX == 350.0f,
-               "Flash aims at the critical ally")) return false;
-  players.at(1).cooldownMs[3] = 1000.0f;
-  input = drive(1);
   if (!require(input.buttons == InputButtons::Special && input.aimX == 350.0f,
-               "Blessing goes to the ally with greatest need")) return false;
-  players.at(1).cooldownMs[2] = 1000.0f;
+               "Benediction goes to the ally with greatest need")) return false;
+  players.at(1).resource = 10;
   input = drive(1);
   if (!require(input.buttons == InputButtons::Secondary && input.aimX == 350.0f,
-               "Lifeline targets the wounded ally outside Ray range")) return false;
-
-  players.at(1).cooldownMs[1] = 1000.0f;
-  enemies.at(11).x = -70.0f;
-  foe(12, EnemyKind::VenoxaridGrunt, 125.0f);
-  foe(13, EnemyKind::VenoxaridGrunt, 145.0f, 15.0f);
+               "Mending patches them when mana is short")) return false;
+  players.at(1).resource = 100;
+  players.at(3).health = 90.0f;
   input = drive(1);
-  if (!require((input.attackTargetId == 12 || input.attackTargetId == 13) &&
-                   input.buttons == 0,
-               "Ray uses an attack order through the denser cone")) return false;
+  if (!require(input.buttons == (InputButtons::Mobility | InputButtons::Secondary) &&
+                   input.aimX == 350.0f,
+               "Sanctuary covers a life in danger")) return false;
+
+  players.at(3).health = 300.0f;
+  input = drive(1);
+  if (!require(input.buttons == (InputButtons::Mobility | InputButtons::Special),
+               "Ray of Benevolence when nobody needs him")) return false;
+  players.at(1).cooldownMs[5] = 1000.0f;
+  input = drive(1);
+  if (!require(input.attackTargetId != 0 && input.buttons == 0,
+               "Palm of Light on a target otherwise")) return false;
 
   enemies.clear();
   players.at(3).x = 0.0f;

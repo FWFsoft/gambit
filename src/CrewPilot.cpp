@@ -160,6 +160,235 @@ void volgoreInput(const Player& me,
   }
 }
 
+// Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
+// that winds up, keep the crew's Tailwind up, stun-lock his target with
+// Thunderbolts, and burn: Calm, then the Hurricane entry (Squall,
+// Hurricane, Squall, Storm Cell), Thunderclap when the pack has drifted in.
+void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies,
+                 const Enemy& target, ClientInputPacket& input) {
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  using namespace Arena::Tuning;
+  const int st = me.kitMode & ZEPHYR_STATIC_MASK;
+  const int tailwind = (me.kitMode & ZEPHYR_TAILWIND_MASK) >> ZEPHYR_TAILWIND_SHIFT;
+  const bool raging = (me.kitMode & ZEPHYR_HURRICANE_BIT) != 0;
+  const float mana = static_cast<float>(me.resource);
+  int near = 0, close = 0;
+  const Enemy* kick = nullptr;
+  const Enemy* crush = nullptr;
+  for (const auto& [id, e] : enemies) {
+    if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
+        Arena::isPrisoner(e.type)) {
+      continue;
+    }
+    const float d = dist(me.x, me.y, e.x, e.y);
+    if (d <= 420.0f) near++;
+    if (d <= 140.0f + e.radius) close++;
+    if (e.channeling && d <= 520.0f && (!kick || (e.hardCast && !kick->hardCast))) {
+      kick = &e;
+    }
+    if (e.heavyBlow && e.state == EnemyState::Attack && d <= 400.0f &&
+        e.poise >= e.poiseMax() * 0.55f) {
+      crush = &e;
+    }
+  }
+  input.aimX = target.x;
+  input.aimY = target.y;
+  // A key held from last tick must come up before it can be pressed again.
+  auto press = [&](uint8_t buttons) {
+    input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
+  };
+  auto at = [&](const Enemy& e) {
+    input.aimX = e.x;
+    input.aimY = e.y;
+  };
+  // Reactions, off the global cooldown.
+  if (kick && (kick->hardCast || kick->windupMs < 900.0f) && slotReady(me, 5)) {
+    at(*kick);
+    press(SHIFT | InputButtons::Special);  // Stolen Breath
+    return;
+  }
+  if (crush && slotReady(me, 6) && mana >= 10.0f) {
+    at(*crush);
+    press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+    return;
+  }
+  if (close >= 2 && slotReady(me, 7) && mana >= 10.0f) {
+    press(SHIFT | InputButtons::Core);  // Thunderclap
+    return;
+  }
+  if (slotReady(me, 12) && (mana < 45.0f || slotReady(me, 8))) {
+    press(SHIFT | InputButtons::Ultimate);  // Calm Before the Storm
+    return;
+  }
+  if (me.castSlot >= 0) return;  // let the cast land
+  // The Hurricane entry: dump, Hurricane, dump, Storm Cell.
+  if (near >= 3 && slotReady(me, 8) && mana >= 20.0f) {
+    if (st >= 2 && slotReady(me, 3)) {
+      press(InputButtons::Core);  // Squall first
+    } else {
+      press(InputButtons::Ultimate);  // Hurricane
+    }
+    return;
+  }
+  if (raging && st == 0 && slotReady(me, 11)) {
+    press(InputButtons::CoreF);  // Storm Cell while the squall flies
+    return;
+  }
+  // A mini burn: dump, then Storm Cell.
+  if (!raging && slotReady(me, 11) && !slotReady(me, 8) && near >= 2) {
+    if (st >= 2 && slotReady(me, 3)) {
+      press(InputButtons::Core);
+    } else if (st == 0) {
+      press(InputButtons::CoreF);
+    }
+    if (input.buttons) return;
+  }
+  if (near >= 3 && slotReady(me, 14) && mana >= 30.0f) {
+    press(SHIFT | InputButtons::CoreF);  // Updraft for the Striker
+    return;
+  }
+  // The rotation: keep the crew's Tailwind up, else hold the target down.
+  if (st >= ZEPHYR_STATIC_MAX && tailwind < 3 && slotReady(me, 3)) {
+    press(InputButtons::Core);  // Squall
+    return;
+  }
+  if (slotReady(me, 1)) press(InputButtons::Special);  // Gale / Thunderbolt
+}
+
+// Mina (twelve-slot, MINA_KIT.md): Kick the ball into the pack and Kick it
+// again as it lands (Perfect), then cash the Heat in the way the pack calls
+// for: Detonate on a clump, Penalty on a big or nearly dead one, Scatter
+// Shot when it is spread; Stick on a big one; the Big One on a clump, set off
+// once it is hot. Bicycle Kick and Dive to get out.
+void minaInput(const Player& me,
+               const std::unordered_map<uint32_t, Player>& players,
+               const std::unordered_map<uint32_t, Enemy>& enemies,
+               const Enemy& target, ClientInputPacket& input) {
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  using namespace Arena::Tuning;
+  (void)players;
+  input.aimX = target.x;
+  input.aimY = target.y;
+  auto press = [&](uint8_t buttons) {
+    input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
+  };
+  const int heat = minaHeat(me.resource);
+  const int bigHeat = minaBigHeat(me.resource);
+  const uint8_t ball = me.kitMode & MINA_BALL_MASK;
+  const bool feet = ball == MINA_BALL_FEET;
+  const bool perfect = (me.kitMode & MINA_PERFECT_BIT) != 0;
+  const bool big = (me.kitMode & MINA_BIG_BIT) != 0;
+  const float bx = me.kitX, by = me.kitY;
+  int clump = 0, onMe = 0, close = 0, nearBall = 0, nearBig = 0, spread = 0;
+  const Enemy* chaser = nullptr;
+  const float bigR = MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * bigHeat;
+  for (const auto& [id, e] : enemies) {
+    if (!hostile(e)) continue;
+    const float d = dist(me.x, me.y, e.x, e.y);
+    if (dist(e.x, e.y, target.x, target.y) <= 170.0f) clump++;
+    if (d <= 500.0f) spread++;
+    if (d <= 150.0f + e.radius) close++;
+    if (dist(e.x, e.y, bx, by) <= 120.0f + e.radius) nearBall++;
+    if (big && dist(e.x, e.y, me.propX, me.propY) <= bigR) nearBig++;
+    if (e.targetPlayerId == me.id && d <= 260.0f) {
+      onMe++;
+      chaser = &e;
+    }
+  }
+  const float hp = me.health / std::max(1.0f, me.maxHealth);
+  const bool bigOne = target.maxHealth >= 800.0f ||
+                      target.health < 0.4f * target.maxHealth;
+  // Getting out.
+  if (slotReady(me, 13) &&
+      ((onMe >= 2 && close >= 1) || (hp < 0.35f && onMe > 0))) {
+    press(SHIFT | InputButtons::Flash);  // Dive
+    return;
+  }
+  if (close >= 2 && slotReady(me, 6) && chaser) {
+    input.aimX = chaser->x;
+    input.aimY = chaser->y;
+    press(SHIFT | InputButtons::Secondary);  // Bicycle Kick: leaves the ball
+    return;
+  }
+  if (me.castSlot >= 0) return;  // let Penalty land
+  // The Big One: down on a clump, off once it is hot or the pack is on it.
+  if (big && nearBig >= 2 && bigHeat >= 5) {
+    press(InputButtons::Ultimate);
+    return;
+  }
+  if (!big && clump >= 3 && slotReady(me, 8)) {
+    press(InputButtons::Ultimate);
+    return;
+  }
+  if (me.linkId == 0 && slotReady(me, 11) && bigOne) {
+    press(InputButtons::CoreF);  // Mark Your Man
+    return;
+  }
+  if (slotReady(me, 12) && clump >= 2) {
+    press(SHIFT | InputButtons::Ultimate);  // In the Zone
+    return;
+  }
+  // The Perfect Kick, whatever else is going on.
+  if (perfect && slotReady(me, 1)) {
+    if (big && bigHeat < 8 && dist(me.x, me.y, me.propX, me.propY) < 500.0f) {
+      input.aimX = me.propX;  // off the Big One first
+      input.aimY = me.propY;
+    }
+    press(InputButtons::Special);
+    return;
+  }
+  // Cash in.
+  if (ball == MINA_BALL_STUCK && heat >= 3 && slotReady(me, 3)) {
+    press(InputButtons::Core);  // Detonate it on its rider
+    return;
+  }
+  // Hot: spend it the way the pack calls for. Full, any head will do.
+  const bool hot = heat >= 8;
+  const bool out = ball == MINA_BALL_FLYING || ball == MINA_BALL_RETURNING;
+  if (hot && slotReady(me, 3) && out &&
+      (nearBall >= 2 || (heat >= MINA_HEAT_MAX && nearBall >= 1))) {
+    press(InputButtons::Core);  // Detonate it in the pack
+    return;
+  }
+  if (hot && feet) {
+    if (bigOne && slotReady(me, 5)) {
+      press(SHIFT | InputButtons::Special);  // Penalty
+      return;
+    }
+    if (spread >= 3 && clump < 3 && slotReady(me, 7)) {
+      press(SHIFT | InputButtons::Core);  // Scatter Shot
+      return;
+    }
+    if (target.maxHealth >= 800.0f && slotReady(me, 2)) {
+      press(InputButtons::Secondary);  // Stick it on the big one
+      return;
+    }
+    if (close >= 2 && slotReady(me, 3)) {
+      press(InputButtons::Core);  // point blank
+      return;
+    }
+  }
+  // A ball left lying (or riding something, cold): fetch it. Close, step
+  // over it; else call it back through whatever is in the way.
+  if (ball == MINA_BALL_GROUND || (ball == MINA_BALL_STUCK && heat < 3)) {
+    const float d = dist(me.x, me.y, bx, by);
+    if (ball == MINA_BALL_GROUND && d <= 170.0f && slotReady(me, 10)) {
+      input.aimX = bx;
+      input.aimY = by;
+      press(InputButtons::Flash);  // Step-over it
+      return;
+    }
+    if (slotReady(me, 14)) {
+      press(SHIFT | InputButtons::CoreF);
+      return;
+    }
+  }
+  // The rally: Kick it from her feet; while it is out, mini balls.
+  if (slotReady(me, 1) && (feet || ball == MINA_BALL_FLYING)) {
+    press(InputButtons::Special);
+  }
+}
+
 bool ready(const Player& player, int slot) {
   return player.actionLockMs <= 0.0f && player.cooldownMs[slot] <= 0.0f &&
          !(player.buttons & (1u << slot));
@@ -202,93 +431,118 @@ bool aimEscape(const Player& me, const Enemy& threat,
   return found;
 }
 
-// Isaac shares one cursor among all four moves. Send one aimed action per
-// packet so a blessing or rescue does not redirect a ray into an ally.
-void isaacInput(const Player& me, const Player* patient, const Enemy* target,
-                const std::unordered_map<uint32_t, Enemy>& enemies,
-                const CollisionSystem* collision, bool useTactics,
+// Isaac (twelve-slot, ISAAC_KIT.md): Hallowing and Palm/Ray to build
+// Devotion, Mending then Benediction on whoever is going down, the lantern
+// on the crew's front, Kindle when it is full and several are hurt, and the
+// big saves (Answered Prayer, Sanctuary, Last Light, Intercession) for a
+// life in danger.
+void isaacInput(const Player& me,
+                const std::unordered_map<uint32_t, Player>& players,
+                const Player* patient, const Enemy* target,
                 ClientInputPacket& input) {
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  using namespace Arena::Tuning;
   input.buttons = 0;
-  input.attackTargetId = me.swingReleaseMs > 0.0f ? me.swingTarget : 0;
-  const float distance =
-      patient ? dist(me.x, me.y, patient->x, patient->y) : 0.0f;
-  if (me.chargeSlot == 1) {
-    const float hold = me.kitCounter[1] == 2 && me.health < me.maxHealth * 0.4f
-                           ? 400.0f
-                           : 2200.0f;
-    if (me.kitCounter[1] != 0 && me.chargeMs < hold) {
-      input.buttons = InputButtons::Secondary;
+  input.attackTargetId = target ? target->id : 0;
+  const float mana = static_cast<float>(me.resource);
+  const float light = me.propX;
+  auto press = [&](uint8_t buttons) {
+    input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
+  };
+  auto at = [&](const Player& p) {
+    input.aimX = p.x;
+    input.aimY = p.y;
+  };
+  auto frac = [](const Player& p) { return p.health / std::max(1.0f, p.maxHealth); };
+  float lx = me.kitX, ly = me.kitY;
+  int hurtInLight = 0, hurtNear = 0;
+  const Player* front = nullptr;  // the ally the pack is hitting most
+  float frontPressure = 0.0f;
+  for (const auto& [id, p] : players) {
+    if (p.isDead() || p.characterId == 0) continue;
+    if (frac(p) < 0.8f) {
+      if (dist(p.x, p.y, lx, ly) <= ISAAC_LANTERN_RADIUS) hurtInLight++;
+      if (dist(p.x, p.y, me.x, me.y) <= ISAAC_HEAL_RANGE) hurtNear++;
     }
-    return;
+    const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+    float weight = kit && kit->archetype == Arena::Archetype::Defender ? 2.0f : 1.0f;
+    if (p.id != me.id && weight > frontPressure) {
+      frontPressure = weight;
+      front = &p;
+    }
   }
+  const float pf = patient ? frac(*patient) : 1.0f;
+  const bool patientInReach =
+      patient && dist(me.x, me.y, patient->x, patient->y) <= ISAAC_HEAL_RANGE;
 
-  const bool emergency =
-      patient && patient->health < patient->maxHealth * 0.55f;
-  if (emergency && ready(me, 3) && distance <= 430.0f) {
-    input.aimX = patient->x;
-    input.aimY = patient->y;
-    input.buttons = InputButtons::Mobility;
-    return;
-  }
-  if (patient && ready(me, 2) &&
-      (me.kitCounter[0] != static_cast<int>(patient->id) ||
-       missingHealth(*patient) >= 12.0f)) {
-    input.aimX = patient->x;
-    input.aimY = patient->y;
-    input.buttons = InputButtons::Special;
-    return;
-  }
-  if (ready(me, 1)) {
-    if (target && me.health < me.maxHealth * 0.4f &&
-        aimEscape(me, *target, collision, input)) {
-      input.buttons = InputButtons::Secondary;
+  // Mid-cast: only what is off the global cooldown.
+  if (me.castSlot >= 0) {
+    if (patient && pf < 0.3f && slotReady(me, 13) &&
+        !(me.kitMode & ISAAC_PRAYER_BIT)) {
+      press(SHIFT | InputButtons::Flash);  // Answered Prayer
       return;
     }
-    const bool noRay =
-        !target ||
-        dist(me.x, me.y, target->x, target->y) - target->radius > 235.0f;
-    if (patient && patient->id != me.id && distance >= 60.0f &&
-        (distance > 235.0f || noRay) &&
-        distance <= Arena::Tuning::LIFELINE_RANGE &&
-        missingHealth(*patient) >= 20.0f) {
-      input.aimX = patient->x;
-      input.aimY = patient->y;
-      input.buttons = InputButtons::Secondary;
+    if (hurtInLight >= 2 && light >= 60.0f && slotReady(me, 10)) {
+      press(InputButtons::Flash);  // Kindle
+    }
+    return;
+  }
+  // The lantern goes on the front once he is fighting.
+  if (front && me.linkId == me.id && slotReady(me, 11) && target) {
+    at(*front);
+    press(InputButtons::CoreF);
+    return;
+  }
+  if ((hurtInLight >= 2 && light >= 80.0f) ||
+      (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT | ISAAC_STORED_LAST_LIGHT_BIT))) {
+    if (hurtInLight >= 2 && slotReady(me, 10)) {
+      press(InputButtons::Flash);  // Kindle
       return;
     }
   }
-
-  // Pick the ray that lights the most enemies. Its healing radiates from
-  // Isaac, so positioning and aiming are independent.
-  constexpr float rayRange = 235.0f;
-  if (me.swingReleaseMs > 0.0f || me.cooldownMs[0] > 0.0f) return;
-  if (!useTactics) {
-    input.attackTargetId = target ? target->id : 0;
+  if (patientInReach) {
+    if (pf < 0.2f && slotReady(me, 12)) {
+      at(*patient);
+      press(SHIFT | InputButtons::Ultimate);  // Last Light
+      return;
+    }
+    if (pf < 0.35f && slotReady(me, 6) && mana >= 8.0f) {
+      at(*patient);
+      press(SHIFT | InputButtons::Secondary);  // Sanctuary
+      return;
+    }
+    if (patient->id != me.id && pf < 0.4f && slotReady(me, 14) &&
+        mana >= 5.0f) {
+      at(*patient);
+      press(SHIFT | InputButtons::CoreF);  // Intercession
+      return;
+    }
+  }
+  if (hurtNear >= 2 && slotReady(me, 8) && mana >= 15.0f) {
+    press(InputButtons::Ultimate);  // Dawn
     return;
   }
-  int bestHits = 0;
-  for (const auto& [id, enemy] : enemies) {
-    if (!hostile(enemy)) continue;
-    const float dx = enemy.x - me.x, dy = enemy.y - me.y;
-    const float length = std::hypot(dx, dy);
-    if (length < 1.0f ||
-        length > Arena::attackRange(me.characterId) + enemy.radius)
-      continue;
-    int hits = 0;
-    for (const auto& [otherId, other] : enemies) {
-      if (!hostile(other)) continue;
-      const float ox = other.x - me.x, oy = other.y - me.y;
-      const float gap = std::hypot(ox, oy);
-      if (gap <= rayRange && (dx * ox + dy * oy) >= 0.82f * length * gap) {
-        ++hits;
-      }
-    }
-    if (hits > bestHits) {
-      bestHits = hits;
-      input.aimX = enemy.x;
-      input.aimY = enemy.y;
-      input.attackTargetId = id;
-    }
+  if (patientInReach && pf < 0.55f && slotReady(me, 1) && mana >= 22.0f) {
+    at(*patient);
+    press(InputButtons::Special);  // Benediction
+    return;
+  }
+  if (patientInReach && pf < 0.8f && slotReady(me, 2) && mana >= 6.0f) {
+    at(*patient);
+    press(InputButtons::Secondary);  // Mending (Grace)
+    return;
+  }
+  if (target && slotReady(me, 5) &&
+      dist(me.x, me.y, target->x, target->y) - target->radius <= 240.0f) {
+    input.aimX = target->x;
+    input.aimY = target->y;
+    press(SHIFT | InputButtons::Special);  // Ray of Benevolence
+    return;
+  }
+  if (patientInReach && pf < 0.95f && slotReady(me, 3) && mana >= 40.0f) {
+    at(*patient);
+    press(InputButtons::Core);  // Hallowing
+    return;
   }
 }
 
@@ -693,7 +947,7 @@ ClientInputPacket CrewPilot::drive(
     }
 
     if (me.characterId == Arena::CharacterId::Isaac) {
-      isaacInput(me, patient, target, enemies, collision, useTactics, input);
+      isaacInput(me, players, patient, target, input);
       if (reviving && me.chargeSlot < 0 &&
           (input.buttons &
            (InputButtons::Secondary | InputButtons::Mobility))) {
@@ -701,6 +955,10 @@ ClientInputPacket CrewPilot::drive(
       }
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
+      zephyrInput(me, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Mina && target) {
+      minaInput(me, players, enemies, *target, input);
     } else if (target) {
       input.aimX = target->x;
       input.aimY = target->y;
@@ -822,22 +1080,6 @@ ClientInputPacket CrewPilot::drive(
       input.attackTargetId = 0;
     }
 
-    // Zephyr's Stolen Breath (the Interrupt): kick the cast that only an
-    // Interrupt stops; a soft cast only if nothing else is ready to stop it.
-    if (me.characterId == Arena::CharacterId::Zephyr && ready(me, 2) &&
-        me.chargeSlot != 1 && useTactics) {
-      const Enemy* kick = nullptr;
-      for (const auto& [id, e] : enemies) {
-        if (!hostile(e) || !e.channeling) continue;
-        if (dist(me.x, me.y, e.x, e.y) > 540.0f) continue;
-        if (!kick || (e.hardCast && !kick->hardCast)) kick = &e;
-      }
-      if (kick && (kick->hardCast || !ready(me, 1))) {
-        input.aimX = kick->x;
-        input.aimY = kick->y;
-        input.buttons = InputButtons::Special;
-      }
-    }
   } else {
     focusId = aidId = groupId = 0;
     decisionMs = 0.0f;
