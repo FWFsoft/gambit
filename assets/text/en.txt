@@ -1,0 +1,1085 @@
+# Alien Arena player-facing text, English (issue #85).
+#
+# Format: key = text. Lines starting with # are comments. Wrap the text in
+# "quotes" to keep spaces at either end. \n is a line break.
+# {name} is a value the game fills in (a number from the rules, a name);
+# keep every {name} when you reword a line, or the game will complain.
+#
+# Another language: copy this file to <locale>.txt (fr.txt, de.txt...),
+# translate the text, and set language=<locale> in settings.ini. Keys a
+# translation leaves out fall back to English.
+#
+# The code names these keys in include/TextKeys.def (HUD, menus, banners)
+# and in the ArenaData tables (kits, infusions, talents).
+# tests/test_text.cpp checks both directions. docs/copy/REVIEW.md lists
+# every string with where it shows and any known problem.
+
+# ---- Names -----------------------------------------------------------------
+genus.none = None
+genus.venoxarid = Venoxarid
+genus.cerebrian = Cerebrian
+genus.frigidariant = Frigidariant
+genus.magnarok = Magnarok
+
+tree.offense = Offense
+tree.defense = Defense
+tree.mobility = Mobility
+tree.genealogy = Genealogy
+
+grade.1 = Raw
+grade.2 = Refined
+grade.3 = Exalted
+
+archetype.defender = Defender
+archetype.striker = Striker
+archetype.winger = Winger
+archetype.playmaker = Playmaker
+
+# Status effects as the Crown tooltip names them.
+status.poison = Poison
+status.expose = Expose
+status.slow = Slow
+status.wound = Wound
+status.haste = Haste
+status.sharpened = Sharpened
+status.fortified = Fortified
+status.empowered = Empowered
+
+# ---- Crown tooltip (one sentence, built from these pieces) ------------------
+crown.listen = When an enemy within {radius} gets {status} from anyone, you gain {buff} (1 per {genus} Crown, up to {max} at once)
+crown.share = ". Share: the ally who applied it gains {buff}"
+crown.throne = ". Throne: every {seconds} s, allies within {radius} are raised to your {buff}"
+
+# A part's effect scaled for your role: "+7.5% damage (Striker x1.25)".
+part.scaled = {amount} ({archetype} x{mult})
+
+# ---- Enemy names ------------------------------------------------------------
+enemy.venoxarid_grunt = Venoxarid Grunt
+enemy.venomire = Venomire
+enemy.serpentide = Serpentide
+enemy.psymite = Psymite
+enemy.cerebrax = Cerebrax
+enemy.synaptogon = Synaptogon
+enemy.glacili = Glacili
+enemy.cryothor = Cryothor
+enemy.frosthulm = Frosthulm
+enemy.emberclad = Emberclad
+enemy.pyroclast = Pyroclast
+enemy.lavaforge = Lavaforge
+enemy.the_matriarch = The Matriarch
+enemy.venoxarid_grandma = Venoxarid Grandma
+enemy.venoxarid_kid = Venoxarid Kid
+enemy.venoxarid_businessman = Venoxarid Businessman
+enemy.venoxarid_juggernaut = Venoxarid Juggernaut
+enemy.venoxarid_behemoth = Venoxarid Behemoth
+enemy.venoxarid_channeler = Venoxarid Channeler
+enemy.venoxarid_diver = Venoxarid Diver
+enemy.venoxarid_warden = Venoxarid Warden
+enemy.withered_prisoner = Withered prisoner
+
+# ---- Kits, infusions, parts, talents -----------------------------------------
+kit.eliana.title = the Witch
+kit.eliana.passive.name = Catharsis
+kit.eliana.passive.desc = Damage dealt to nearby Weakened foes heals you and overflows to nearby allies.
+kit.eliana.ability0.name = Hex
+kit.eliana.ability0.desc = Apply Weakened in a small area around your target.
+kit.eliana.ability1.name = Weft and Weave
+kit.eliana.ability1.desc = Hold to widen the area. Anchor and Empower allies and make foes Vulnerable.
+kit.eliana.ability2.name = Unmake
+kit.eliana.ability2.desc = Corrupt a foe's buffs and spread its debuffs to nearby enemies.
+kit.eliana.ability3.name = Sanctuary Totem
+kit.eliana.ability3.desc = Place a totem at the cursor. Allies can carry it for Haste. Recast to teleport to it and reclaim it.
+
+kit.fagan.title = Purveyor of Relics
+kit.fagan.passive.name = Curator
+kit.fagan.passive.desc = Start as a Playmaker. The Time Crystal makes you a Winger, the Horn a Defender, and Living Metal a Striker. Retired relics recover independently.
+kit.fagan.ability0.name = Pocket Knife
+kit.fagan.ability0.desc = Tag foes with Expose.
+kit.fagan.ability1.name = Activate Relic
+kit.fagan.ability1.desc = Release for Time Crystal. While holding, primary selects the Crystal, Q the Horn, and Shift Living Metal. These chords also switch active relics.
+kit.fagan.ability2.name = Relic Release
+kit.fagan.ability2.desc = Trigger the active relic and retire it.
+kit.fagan.ability3.name = Pocket Sand
+kit.fagan.ability3.desc = Expose, Slow, and briefly Stun foes in a cone.
+
+kit.gravon.title = the Undying Blade
+kit.gravon.passive.name = Soulblade
+kit.gravon.passive.desc = Gravon is the blade; the man is its host, with his own health. When the host falls the blade lies exposed for 15s (-1s per nearby enemy death), then raises him. An ally who touches the blade carries it safely on their back.
+kit.gravon.ability0.name = Titan's Slash
+kit.gravon.ability0.desc = A slow, heavy, flat swing through the whole half-circle in front of him. The first heaves the blade off his back.
+kit.gravon.ability1.name = Ravager's Edge
+kit.gravon.ability1.desc = Hold, rooted: throw the blade over into a wide area ahead; its weight drags him down after it, and he must heave it out again. Full charge grants Sharpened and a guaranteed critical hit.
+kit.gravon.ability2.name = Fury of the Blade
+kit.gravon.ability2.desc = Gain Empowered and Haste. While either is active, hits reduce Blade Rush's cooldown.
+kit.gravon.ability3.name = Blade Rush
+kit.gravon.ability3.desc = Slide forward, then stab the first enemy ahead.
+
+kit.isaac.title = the Beacon
+kit.isaac.passive.name = Beacon
+kit.isaac.passive.desc = Healing past full pours into your lantern as Light, up to its capacity. Kindle sets it free.
+kit.isaac.ability0.name = Palm of Light
+kit.isaac.ability0.desc = Auto-attack: an open-handed strike of light. Restores a little mana and builds Devotion. On an ally, a small heal.
+kit.isaac.ability1.name = Benediction
+kit.isaac.ability1.desc = Cast: a great blessing on one ally, healing half their health. Devotion shortens the cast; at full Devotion it is instant. Healing past full pours into your lantern.
+kit.isaac.ability2.name = Mending
+kit.isaac.ability2.desc = Cast: a quick heal that also cleanses one debuff. Leaves Grace: your next Benediction on that ally casts 50% faster.
+kit.isaac.ability3.name = Hallowing
+kit.isaac.ability3.desc = Cast: blesses an ally with light that heals over 10 sec. Each pulse on a hurt ally builds Devotion; pulses on a healthy one fill your lantern instead.
+kit.isaac.ability5.name = Ray of Benevolence
+kit.isaac.ability5.desc = A two-handed push of light in a cone. Slows enemies, lightly heals allies in it, and gives Devotion and mana for each enemy hit.
+kit.isaac.ability5.short = Ray
+kit.isaac.ability6.name = Sanctuary
+kit.isaac.ability6.desc = An ally takes no damage for 4 sec. Cast it on your lantern to store it for Kindle.
+kit.isaac.ability7.name = Martyr's Vow
+kit.isaac.ability7.desc = For 8 sec, you take 30% of the damage dealt to an ally.
+kit.isaac.ability7.short = Martyr's Vow
+kit.isaac.ability8.name = Dawn
+kit.isaac.ability8.desc = For 10 sec, your Devotion stays full, and every heal you land also heals everyone in your lantern's light.
+kit.isaac.ability10.name = Kindle
+kit.isaac.ability10.desc = Off the global cooldown, even mid-cast: throw open your lantern. Its Light heals everyone in its light, and a stored Sanctuary or Last Light lands on each of them.
+kit.isaac.ability11.name = Lantern
+kit.isaac.ability11.desc = Off the global cooldown, even mid-cast: set your lantern on an ally or the ground. Press again to move it. It stores your overflowing healing as Light.
+kit.isaac.ability12.name = Last Light
+kit.isaac.ability12.desc = Instantly heal an ally to full. Cast it on your lantern to store it for Kindle.
+kit.isaac.ability13.name = Answered Prayer
+kit.isaac.ability13.desc = Off the global cooldown, mid-cast: arm the heal you are casting. If its target would die before it lands, it lands at once and they live.
+kit.isaac.ability13.short = Answered Prayer
+kit.isaac.ability14.name = Intercession
+kit.isaac.ability14.desc = Leap to an ally and take the next heavy hit meant for them.
+
+kit.jeff.title = G3F-0427, the Recycler Bot
+kit.jeff.passive.name = Biomass Reactor
+kit.jeff.passive.desc = Each stack of Resonance (up to 10) makes G3F 3% faster and its damage 5% higher. Resonance fades 20s after the last harvest.
+kit.jeff.ability0.name = Thermal Disassembly
+kit.jeff.ability0.desc = A cutting beam that damages the first enemy in line. Firing builds heat; at full heat it overheats and must reload. Heat drains when not firing.
+kit.jeff.ability0.short = Thermal Beam
+kit.jeff.ability1.name = Acquire Biomass
+kit.jeff.ability1.desc = Hold, then release: vacuum up the remains of slain enemies around you, +1 Resonance each. Hold longer to reach farther. Any enemy killed by anyone leaves remains for 12s.
+kit.jeff.ability1.short = Acquire Biomass
+kit.jeff.ability2.name = Reverse of Installation
+kit.jeff.ability2.desc = Fire a wide, piercing beam of radiation that damages every enemy in its line. Discharges all Resonance: +16 damage per stack.
+kit.jeff.ability2.short = Reverse Install
+kit.jeff.ability3.name = They See Me Rollin'
+kit.jeff.ability3.desc = Reassemble the legs into tank treads: double base run speed and +2 Haste. Press again, or use Acquire Biomass, to stand back up on legs.
+kit.jeff.ability3.short = Rollin'
+
+kit.kade.title = the Prism
+kit.kade.passive.name = Prismatic Advantage
+kit.kade.passive.desc = Deploys reflective prismatic mirrors that remain active until destroyed or replaced (maximum 3 active).
+kit.kade.ability0.name = Refracting Shot
+kit.kade.ability0.desc = Auto-attack: plant, shoot (a short Stun), hop. An enemy no mirror reaches: leap in and slam a mirror at its feet first, then shoot the mirror into it for a longer Stun. On one of your mirrors: the shot carries on from it to the nearest enemy. Attack-move (A, then LMB) sets a mirror where you choose. Mirrors turn anything that strikes them out of their glass and are joined by a barrier of light (Knockback, +1 Expose). 3 mirror charges, each back 12s after use.
+kit.kade.ability0.short = Refract Shot
+kit.kade.ability1.name = Focused Blast
+kit.kade.ability1.desc = Hold: charge an optic blast from the visor and release it toward the target. Its reach, width and knockback grow with the charge. Full charge also Stuns for 1s.
+kit.kade.ability1.short = Focused Blast
+kit.kade.ability2.name = Full Release
+kit.kade.ability2.desc = Remove your beam limiters for 3s: a huge beam you aim freely, turned by every mirror it strikes. Everything it strikes is Stunned. Afterwards you are spent: rooted for a moment.
+kit.kade.ability2.short = Full Release
+kit.kade.ability3.name = Mirror Step
+kit.kade.ability3.desc = Leave a mirror where you stand and teleport through the mirror nearest the target.
+kit.kade.ability3.short = Mirror Step
+
+kit.lilith.passive.name = Original Sin
+kit.lilith.passive.desc = Nearby allies gain Mend when they damage a foe with a debuff.
+kit.lilith.ability0.name = Serpent's Whisper
+kit.lilith.ability0.desc = Heal the lowest-health ally in a cone and make foes in it Vulnerable.
+kit.lilith.ability1.name = Forbidden Fruit
+kit.lilith.ability1.desc = Hold to widen the ritual. Grant Mend and Blessed to allies and Weaken and Curse foes.
+kit.lilith.ability2.name = The Lovers
+kit.lilith.ability2.desc = Bond to an ally to share received healing. Recast to Corrupt foes along the bond and break it.
+kit.lilith.ability3.name = Veil of Night
+kit.lilith.ability3.desc = Move unseen and untargetable, leaving a trail that hides allies and Slows foes. Grant Mend when you reappear.
+
+kit.miles.title = the Overmind
+kit.miles.passive.name = Overclock
+kit.miles.passive.desc = Mend heals faster near MILES.
+kit.miles.ability0.name = White Hat / Black Hat
+kit.miles.ability0.desc = Inhabit an enemy to Confuse it, or an ally to heal and cleanse them. Press primary again to leave.
+kit.miles.ability1.name = Exploit
+kit.miles.ability1.desc = Heal an ally or yourself and grant Haste and Mend. Hold for more.
+kit.miles.ability2.name = Man-in-the-Middle
+kit.miles.ability2.desc = Gain Resonance and double an ally's Mend and Haste. Resonance broadens the next effect copy.
+kit.miles.ability3.name = XSS
+kit.miles.ability3.desc = Teleport to the ally nearest your cursor, anywhere on the map.
+
+kit.mina.title = the Professional
+kit.mina.passive.name = Not the Goalie
+kit.mina.passive.desc = Explosions going off near Mina grant her +1 Fortified.
+kit.mina.ability0.name = Boot Shot
+kit.mina.ability0.desc = Auto-attack. With the ball at your feet, kick it at the target: it hits once and comes back, but adds no Heat. Otherwise a mini ball that explodes on contact.
+kit.mina.ability1.name = Kick
+kit.mina.ability1.desc = Kick your ball at the enemy nearest the cursor. It bounces off 3 heads, +1 Heat each, and comes back to you. Kick it as it lands for a Perfect Kick: faster, one more head, +1 Heat, harder. Without the ball: a mini ball that explodes in a small area.
+kit.mina.ability2.name = Stick
+kit.mina.ability2.desc = Your ball flies to one enemy and sticks to it, going where it goes. Its Heat is held until you set it off. Without the ball: a mini sticky bomb that pops after 1 sec.
+kit.mina.ability3.name = Detonate
+kit.mina.ability3.desc = Set your ball off wherever it is: damage and radius grow with its Heat. At 10 Heat it is a Golazo: allies close by are Empowered. A new ball forms at your feet, cold.
+kit.mina.ability5.name = Penalty
+kit.mina.ability5.desc = Cast: all your ball's Heat into one enemy, no splash. x1.5 on an enemy below 40% health. Without the ball: a weak shot.
+kit.mina.ability6.name = Bicycle Kick
+kit.mina.ability6.desc = Off the global cooldown: flip backwards. Your ball stays where you stood, armed, keeping its Heat. Without the ball: a mini mine that pops when an enemy steps on it.
+kit.mina.ability6.short = Bicycle
+kit.mina.ability7.name = Scatter Shot
+kit.mina.ability7.desc = Your ball splits into five, each with a share of its Heat, each going off on the first enemy it meets. Without the ball: three mini balls.
+kit.mina.ability7.short = Scatter
+kit.mina.ability8.name = The Big One
+kit.mina.ability8.desc = Lob the big bomb off your back: a second ball with its own Heat. Your ball bouncing off it and your blasts near it heat it. Press again to set it off; after 12 sec it goes off by itself.
+kit.mina.ability8.short = Big One
+kit.mina.ability10.name = Step-over
+kit.mina.ability10.desc = Off the global cooldown: a quick dash. Running over your ball takes it, ready for a Perfect Kick.
+kit.mina.ability11.name = Mark Your Man
+kit.mina.ability11.desc = Off the global cooldown: put a bounty on an enemy for 12 sec. Your ball goes to it first. When it dies, allies close by are Empowered and your ball gains 2 Heat.
+kit.mina.ability11.short = Mark
+kit.mina.ability12.name = In the Zone
+kit.mina.ability12.desc = Off the global cooldown. For 10 sec your ball flies faster, every Kick bounces off one more head, and the Perfect window is twice as wide.
+kit.mina.ability13.name = Dive
+kit.mina.ability13.desc = Off the global cooldown: go down. For 1 sec nothing hurts you, and every enemy forgets you.
+kit.mina.ability14.name = Call for It
+kit.mina.ability14.desc = Off the global cooldown: your ball comes straight back to you from wherever it is, hitting every enemy on the way and keeping its Heat. It lands ready for a Perfect Kick.
+kit.mina.ability14.short = Call
+
+kit.mordryn.title = the Shadowguard
+kit.mordryn.passive.name = Demonic Rage
+kit.mordryn.passive.desc = Dealing and taking damage builds Rage. At full Rage, transform into a stronger demon.
+kit.mordryn.ability0.name = Shadow Slash
+kit.mordryn.ability0.desc = Cleave foes. Guardian kills grant Stealth. Demon form cleaves in a wider arc.
+kit.mordryn.ability1.name = Nightfall Strike
+kit.mordryn.ability1.desc = Charge a widening cone. In demon form, release a burst around yourself.
+kit.mordryn.ability2.name = Midnight Ward
+kit.mordryn.ability2.desc = Gain a shield and build extra Rage if hit while shielded. Demon form gains Haste.
+kit.mordryn.ability3.name = Phantom Assault
+kit.mordryn.ability3.desc = Leap toward a foe and strike through the path. Demon form dashes and strikes in a line.
+
+kit.namora.title = the Dragon Monk
+kit.namora.passive.name = Defensive Stance
+kit.namora.passive.desc = Close-range hits generate Guard based on nearby enemies.
+kit.namora.ability0.name = Expel Soul
+kit.namora.ability0.desc = Closed fist strikes and applies Vulnerable. Open hand strikes at range.
+kit.namora.ability1.name = Dragon Breath
+kit.namora.ability1.desc = Alternate between pushing foes away and drawing foes in. Refresh Rebuke the Infirm.
+kit.namora.ability2.name = Rebuke the Infirm
+kit.namora.ability2.desc = Closed fist sweeps, Stunning Vulnerable foes. Open hand strikes a line and applies Vulnerable.
+kit.namora.ability3.name = Ward the Innocent
+kit.namora.ability3.desc = Pass your Guard to the lowest-health nearby ally.
+
+kit.nolan.title = the Prodigy
+kit.nolan.passive.name = No guys, I don't need a passive either
+kit.nolan.passive.desc = (Okay, I'll take it, that's kind of cool.) Knock-ups and knockbacks last longer for every stack of Expose on the target.
+kit.nolan.ability0.name = Look up! Secret Technique: Lower Limb Devastation!
+kit.nolan.ability0.desc = A sweeping kick, then a hop backwards. Briefly knocks up everything hit and applies +1 Expose.
+kit.nolan.ability0.short = Lower Limb
+kit.nolan.ability1.name = [TWIN DRAGON MODE ACTIVATED] Spinning Lotus Crane Tortoise Sky Splitter
+kit.nolan.ability1.desc = Hold: kick in a full arc, knocking back everything nearby. +1 Expose. Knockback distance grows with charge.
+kit.nolan.ability1.short = Sky Splitter
+kit.nolan.ability2.name = Sun Slaying Black-out Kick of the Demon God
+kit.nolan.ability2.desc = Kick an airborne foe into the ground. Stuns it and every enemy nearby. If Wade is an ally, he gains Resonance.
+kit.nolan.ability2.short = Black-out Kick
+kit.nolan.ability3.name = Anime Shit
+kit.nolan.ability3.desc = Teleport to where an airborne foe will land. +1 Expose to it.
+
+kit.nyx.title = the Hive Mother
+kit.nyx.passive.name = Hive Mother
+kit.nyx.passive.desc = Nyx directs a nanite swarm. On an enemy: Silenced, and +1 Dulled and +1 Weakened each second. On an ally: Focused, and +1 Sharpened each second. Cleansing or purging it, or Nyx straying too far, sends it home. Her abilities radiate from her and from the swarm.
+kit.nyx.ability0.name = Nanite Swarm
+kit.nyx.ability0.desc = Send the swarm to the cursor. It attaches to an enemy or ally there. Enemies that pass through it gain +1 Slow.
+kit.nyx.ability0.short = Swarm
+kit.nyx.ability1.name = Plague Bringer
+kit.nyx.ability1.desc = Hold: a wave of nanites. Enemies gain +2 Weakened, allies +1 Empowered. Up to 3 debuffs on the swarm's target are contaminated onto every enemy hit.
+kit.nyx.ability2.name = Nanite Cloud
+kit.nyx.ability2.desc = Everything a swarm rides is affected: enemies are Marked, allies gain Stealth.
+kit.nyx.ability2.short = Cloud
+kit.nyx.ability3.name = Become the Swarm
+kit.nyx.ability3.desc = Set down the CRT and ride an enemy or ally as a swarm, taking half the damage dealt to them. Again: stream back to the CRT.
+kit.nyx.ability3.short = Swarm Form
+
+kit.presidente.title = the Presidente
+kit.presidente.passive.name = The Presidente
+kit.presidente.passive.desc = Grappling a foe grants Resonance. With Resonance every move becomes its alternate form. Resonance ends when the foe is thrown, slammed or slips free.
+kit.presidente.ability0.name = Lucha Libre
+kit.presidente.ability0.desc = Auto-attack: walk up to the enemy and lock it in a tie-up. You both move slowly while you hold it (Resonance: your moves change).
+kit.presidente.ability1.name = Pesado
+kit.presidente.ability1.desc = Hold: run toward the cursor, building up speed, for as long as you hold it. The first enemy you run into is picked up and carried, which costs you some speed. Let go while carrying to Latigo them straight ahead.
+kit.presidente.ability2.name = Grande Cajones
+kit.presidente.ability2.desc = A chest chop on one enemy (under the cursor, or your target): it loses its buffs and becomes Vulnerable and Weakened; you gain Fortified.
+kit.presidente.ability3.name = El Splash de Rana
+kit.presidente.ability3.desc = Leap to the cursor and body-splash. Foes you land on are knocked airborne while you get back up; you are open to anything you missed. Holding a foe: Grande Rana Bomba - land on them for a much bigger slam.
+
+kit.stitches.title = the Stowaway
+kit.stitches.passive.name = Flesh Wound
+kit.stitches.passive.desc = Each Wound on you increases your direct healing.
+kit.stitches.ability0.name = Shrug Off
+kit.stitches.ability0.desc = Heal the targeted ally. Healing yourself applies Wound.
+kit.stitches.ability1.name = I'll Patch You Up
+kit.stitches.ability1.desc = Charge to reach farther and heal more. Leap to an ally and patch them up at the cost of Wound.
+kit.stitches.ability2.name = Let Me See That
+kit.stitches.ability2.desc = Take a nearby ally's Wound stacks onto yourself.
+kit.stitches.ability3.name = Bloody Blur
+kit.stitches.ability3.desc = Gain Haste for every Wound currently on you.
+
+kit.suds.title = the Brew Brawler
+kit.suds.passive.name = Frothy
+kit.suds.passive.desc = When a nearby creature loses Guard it gains Wound for the damage the Guard prevented.
+kit.suds.ability0.name = Brew Toss
+kit.suds.ability0.desc = Lob a brew. Small splash damage; everything hit gains +3 Guard.
+kit.suds.ability1.name = Frothy Cleanse
+kit.suds.ability1.desc = Hold: belch in a cone. Cleanses Wound and purges Guard. Allies go Berserk, enemies are Stunned.
+kit.suds.ability2.name = Round's On Me!
+kit.suds.ability2.desc = Toss six brews in quick succession. Everything splashed is taunted: it fights Suds for 3s.
+kit.suds.ability3.name = What's In This Stuff?
+kit.suds.ability3.desc = Double Guard and Wound stacks nearby. Allies gain Fortified, enemies gain Weakened.
+
+kit.valthor.title = the Sovereign
+kit.valthor.passive.name = Dreadnaught
+kit.valthor.passive.desc = Automatically purify Vulnerable.
+kit.valthor.ability0.name = Dominion Pulse
+kit.valthor.ability0.desc = Pulse beneath the target's feet, damaging foes and shielding allies.
+kit.valthor.ability1.name = Aegis of Retribution
+kit.valthor.ability1.desc = Hold for a wider, stronger barrier. It advances, reflects absorbed damage, and travels to the edge of your domain when cast inside.
+kit.valthor.ability2.name = Sovereign Domain
+kit.valthor.ability2.desc = Place a lasting domain at the cursor. It taunts foes, fortifies and heals you, and marks attackers with Vulnerable.
+kit.valthor.ability3.name = Judgment of the Sovereign
+kit.valthor.ability3.desc = Stun foes in your domain or affected by Vulnerable anywhere.
+
+kit.volgore.title = the Berserker
+kit.volgore.passive.name = Pain into Fury
+kit.volgore.passive.desc = As your health falls, your damage increases by up to 120%, your attack speed increases by up to 50% (your hits hold for less), and your abilities' Reach extends.
+kit.volgore.ability0.name = Chain Lash
+kit.volgore.ability0.desc = Strike your target with your chain hook. Gain 5 Fury per hit. Its range does not grow with Reach.
+kit.volgore.ability1.name = Blood Price
+kit.volgore.ability1.desc = Swing your hook across a cone within Reach, striking each enemy in turn. Spend 8% of your maximum health, gain 20 Fury, and reduce Chain Sweep's cooldown by 1 sec.
+kit.volgore.ability2.name = Chain Sweep
+kit.volgore.ability2.desc = Whirl your chain once around you, striking each enemy within Reach in turn and generating more threat the lower your health. Gain 10 Fury. Each enemy hit reduces Chain Drag's cooldown by 0.5 sec.
+kit.volgore.ability3.name = Reaver's Cleave
+kit.volgore.ability3.desc = Spend all Fury: heal a little, leap onto your target and send out a shockwave that heals you for each enemy it hits. Damage and healing increase with Fury spent. Every 10 Fury spent reduces Scar Tissue's cooldown by 1 sec. Requires at least 40 Fury.
+kit.volgore.ability3.short = Reaver Cleave
+kit.volgore.ability5.name = Chain Drag
+kit.volgore.ability5.desc = Pull all enemies in a cone within twice your Reach toward you.
+kit.volgore.ability6.name = Scar Tissue
+kit.volgore.ability6.desc = Gain a shield for 6 sec. The lower your health, the more damage it absorbs. Holds 2 charges and recharges 1 charge every 15 sec.
+kit.volgore.ability7.name = Grit Your Teeth
+kit.volgore.ability7.desc = Take 40% less damage for 3 sec. Damage you prevent with this ability generates Fury.
+kit.volgore.ability7.short = Grit Teeth
+kit.volgore.ability8.name = Into the Red
+kit.volgore.ability8.desc = Activate: For 6 sec, quadruple the damage and attack speed bonuses from Pain into Fury and gain lifesteal. While ready: Survive fatal damage and get 6 sec to fill your survival meter. Taking damage, receiving healing, and using Blood Price or Reaver's Cleave fill the meter. Fill it to recover to full health. If time runs out, you die. Both effects share a 90 sec cooldown.
+kit.volgore.ability8.short = Into Red
+kit.volgore.ability10.name = Gore
+kit.volgore.ability10.desc = Wound enemies in a cone within Reach, causing them to bleed. Gain Fury while they bleed.
+kit.volgore.ability11.name = Chain Hook
+kit.volgore.ability11.desc = Hook one enemy within twice your Reach, generating high threat. Pull the enemy to you. If the enemy is too heavy to move, pull yourself to it.
+kit.volgore.ability12.name = Berserker's Howl
+kit.volgore.ability12.desc = Roar, generating high threat against all enemies within twice your Reach and silencing enemy casters in that area for 4 sec.
+kit.volgore.ability12.short = Howl
+kit.volgore.ability13.name = Take the Pain
+kit.volgore.ability13.desc = Leap to an ally. For 4 sec, you take the damage they would take.
+kit.volgore.ability14.name = Open the Veins
+kit.volgore.ability14.desc = Spend 25% of your maximum health to gain 50 Fury. Reset the cooldowns of Chain Sweep and Gore.
+kit.volgore.ability14.short = Open Veins
+
+kit.wade.title = the Old Head
+kit.wade.passive.name = Stuck in His Ways
+kit.wade.passive.desc = Wade told the designers he doesn't need a passive. His punches are good enough.
+kit.wade.ability0.name = Simple Punches
+kit.wade.ability0.desc = A 1, 2, 3 or 4, to the head or the body, in three-punch combinations. The third punch grants +1 Haste and resets Roll.
+kit.wade.ability1.name = Uppercuts
+kit.wade.ability1.desc = Hold: plant your feet and throw alternating 5s and 6s. Faster with Haste.
+kit.wade.ability2.name = Slip
+kit.wade.ability2.desc = Go intangible for 0.5s. If struck, counter with a haymaker shockwave and refresh Slip.
+kit.wade.ability3.name = Roll
+kit.wade.ability3.desc = Cleanse Slow, Snare and Stun, then roll under and toward the cursor. With Resonance: discharge it to roll much farther.
+
+kit.zephyr.title = the Galewalker
+kit.zephyr.passive.name = Tailwind
+kit.zephyr.passive.desc = Spending Static with Squall gives you and allies near you Tailwind: Haste, a stack per 2 Static spent, up to 5. It fades a stack at a time 10 sec after your last Squall. Each Static you hold also speeds your casts.
+kit.zephyr.ability0.name = Gust
+kit.zephyr.ability0.desc = Auto-attack: a punch of compressed air. A little poise.
+kit.zephyr.ability1.name = Rising Gale
+kit.zephyr.ability1.desc = Cast: a rising gust at your target that adds Static. Each Static makes it hit harder, shake harder and cost more. At 4 Static it is Thunderbolt: lightning on your target for double a full gale's poise, without spending Static.
+kit.zephyr.ability1.short = Rising Gale
+kit.zephyr.ability2.name = Vortex
+kit.zephyr.ability2.desc = Hold: spin up a vortex that drags enemies to its centre. Release to set them down together, a little shaken.
+kit.zephyr.ability3.name = Squall
+kit.zephyr.ability3.desc = Spend all your Static: a slow squall rolls at your target and bursts over everything around it, 10 poise per Static (double on your target). Gives the crew Tailwind.
+kit.zephyr.ability5.name = Stolen Breath
+kit.zephyr.ability5.desc = Interrupt: a blade of wind at the enemy under the cursor (casters first). Stops any cast and Silences it for 4 sec. Costs no mana.
+kit.zephyr.ability5.short = Stolen Breath
+kit.zephyr.ability6.name = Pressure Drop
+kit.zephyr.ability6.desc = The air collapses on one enemy: a large burst of poise. Break it the moment it winds up.
+kit.zephyr.ability6.short = Pressure Drop
+kit.zephyr.ability7.name = Thunderclap
+kit.zephyr.ability7.desc = Lightning strikes you. Enemies around you are thrown back and shaken, the closer the harder.
+kit.zephyr.ability7.short = Thunder clap
+kit.zephyr.ability8.name = Hurricane
+kit.zephyr.ability8.desc = Channel: become the eye of a hurricane. Your Static fills, and for 10 sec enemies drift toward you and your poise is doubled. A Storm Cell seeded in it erupts as it collapses.
+kit.zephyr.ability10.name = Tempest Dash
+kit.zephyr.ability10.desc = Dash a long distance through enemies.
+kit.zephyr.ability10.short = Tempest Dash
+kit.zephyr.ability11.name = Storm Cell
+kit.zephyr.ability11.desc = Seed a storm cell in your target and fill your Static. It stores half the poise the target takes, from anyone, for 6 sec (or until your Hurricane collapses), then erupts: every enemy around it takes all of it at once.
+kit.zephyr.ability11.short = Storm Cell
+kit.zephyr.ability12.name = Calm Before the Storm
+kit.zephyr.ability12.desc = The air goes still: your mana returns faster and faster for 6 sec. When the calm ends, the storm breaks: 30% more damage and poise for 8 sec.
+kit.zephyr.ability12.short = Calm
+kit.zephyr.ability13.name = Slipstream
+kit.zephyr.ability13.desc = Ride the wind to an ally. They gain 2 Haste, and the enemies around them are blown back.
+kit.zephyr.ability14.name = Updraft
+kit.zephyr.ability14.desc = A column of rising air throws every enemy in it into the air for 1 sec. They land shaken.
+
+ability.flash.name = Flash
+ability.flash.desc = Blink a short way toward the cursor. Everyone has it.
+
+kit.mordryn.demon.ability0.name = Infernal Cleave
+kit.mordryn.demon.ability0.desc = Cleave nearby foes with demonic claws.
+kit.mordryn.demon.ability1.name = Hellfire Burst
+kit.mordryn.demon.ability1.desc = Hold for a wider and more powerful burst around you.
+kit.mordryn.demon.ability2.name = Demonic Frenzy
+kit.mordryn.demon.ability2.desc = Gain +2 Haste.
+kit.mordryn.demon.ability3.name = Abyssal Eruption
+kit.mordryn.demon.ability3.desc = Dash forward and strike foes in a line.
+
+kit.namora.inhale.name = Dragon Breath: Inhale
+kit.namora.inhale.desc = Pull enemies inward and close your fist. At full charge, gain Guard for each foe pulled.
+
+kit.fagan.crystal.ability0.name = I'll Fix Ya!
+kit.fagan.crystal.ability0.desc = Heal the lowest-health nearby ally and grant Mend.
+kit.fagan.crystal.ability1.name = Instant Gratification
+kit.fagan.crystal.ability1.desc = Heal allies and grant Mend. Hold for more healing over a wider area.
+kit.fagan.crystal.ability2.name = Superposition
+kit.fagan.crystal.ability2.desc = Grant Haste and Unbounded to nearby allies, then retire the relic.
+kit.fagan.crystal.ability3.name = Magic Sand
+kit.fagan.crystal.ability3.desc = Expose and Slow foes in a cone.
+kit.fagan.horn.ability0.name = That's Not a Knife!
+kit.fagan.horn.ability0.desc = Strike and Dull foes. Stun Confused foes.
+kit.fagan.horn.ability0.short = Staff Strike
+kit.fagan.horn.ability1.name = Call Vines
+kit.fagan.horn.ability1.desc = Shield and Fortify allies and Slow foes. Hold for a stronger, wider shield.
+kit.fagan.horn.ability2.name = Grand Stampede
+kit.fagan.horn.ability2.desc = Taunt and damage foes in a line, gain Guard, then retire the relic.
+kit.fagan.horn.ability3.name = Weird Sand
+kit.fagan.horn.ability3.desc = Expose and Confuse foes in a cone.
+kit.fagan.metal.ability0.name = Now That's a Knife!
+kit.fagan.metal.ability0.desc = Cleave with extended reach and apply Wound.
+kit.fagan.metal.ability0.short = Long Blade
+kit.fagan.metal.ability1.name = Channel Minigun
+kit.fagan.metal.ability1.desc = Fire down a line. Hold for damage and reach.
+kit.fagan.metal.ability2.name = Ballistic Space Magic
+kit.fagan.metal.ability2.desc = Blast and Wound foes at the cursor, then retire the relic.
+kit.fagan.metal.ability2.short = Shrapnel
+kit.fagan.metal.ability3.name = Sharp Sand
+kit.fagan.metal.ability3.desc = Damage and Wound foes in a cone.
+
+kit.presidente.grab.ability0.name = Latigo
+kit.presidente.grab.ability0.desc = Whirl, knocking back everyone near you, then Irish-whip your foe at an enemy (RMB) or a spot (attack-move). They run until they hit something: the first thing hit is Stunned, then they flip and knock up everyone else there.
+kit.presidente.grab.ability1.name = Pesado
+kit.presidente.grab.ability1.desc = Hold: pick your foe up and run with them toward the cursor, building speed more slowly under the weight. Everyone you run through is knocked up. Let go to Latigo them straight ahead.
+kit.presidente.grab.ability2.name = Abrazo de Oso
+kit.presidente.grab.ability2.desc = A crushing bear hug: three squeezes, then drop them Stunned. Its own cooldown, separate from Grande Cajones.
+kit.presidente.grab.ability2.short = Abrazo
+kit.presidente.grab.ability3.name = Grande Rana Bomba
+kit.presidente.grab.ability3.desc = Leap to the cursor and land on your foe for a huge slam.
+kit.presidente.grab.ability3.short = Rana Bomba
+
+core.none.name = No Core
+core.none.desc = Slot your first infusion to gain a core ability.
+
+core.venoxarid.name = Outbreak
+core.venoxarid.desc = At the cursor: enemies gain 2 Poison, then the enemy carrying the most debuffs passes a copy of all of them to every other enemy there.
+
+core.cerebrian.name = Inversion
+core.cerebrian.desc = At the cursor: enemies gain 2 Expose and their buffs turn into the opposite debuffs; allies' debuffs turn into the opposite buffs.
+
+core.frigidariant.name = Stasis
+core.frigidariant.desc = At the cursor, for 4 s: enemies gain 2 Slow, are Doomed and their debuffs stop running down; allies are Anchored and their buffs hold.
+
+core.magnarok.name = Cauterize
+core.magnarok.desc = At the cursor: every enemy's Wound and Poison goes off at once, bigger for more stacks and time left; allies' Mend heals at once.
+
+infusion.venoxarid.offense.name = Toxic Blade
+infusion.venoxarid.offense.desc = Attacks poison the target, and the venom splashes Poison onto enemies around it.
+infusion.venoxarid.offense.refined.name = Rupture
+infusion.venoxarid.offense.refined.desc = Hitting an enemy carrying 10 or more poison stacks pops them for burst damage and spreads half of them to enemies nearby.
+infusion.venoxarid.offense.exalted.name = Plague Carrier
+infusion.venoxarid.offense.exalted.desc = A poisoned enemy that dies passes its full poison to the two nearest enemies. Kills chain through a pack.
+infusion.venoxarid.defense.name = Acidic Shell
+infusion.venoxarid.defense.desc = Melee attackers are poisoned. Poisoned enemies deal less damage to you.
+infusion.venoxarid.defense.refined.name = Corrosion
+infusion.venoxarid.defense.refined.desc = Poisoned enemies near you are Weakened: they deal less damage to everyone.
+infusion.venoxarid.defense.exalted.name = Symbiote
+infusion.venoxarid.defense.exalted.desc = A poisoned enemy that dies near you heals you and allies nearby for 2% of max health.
+infusion.venoxarid.mobility.name = Speed Siphon
+infusion.venoxarid.mobility.desc = Move faster for every poisoned enemy nearby.
+infusion.venoxarid.mobility.refined.name = Toxic Wake
+infusion.venoxarid.mobility.refined.desc = Running past an enemy poisons it. You poison by moving.
+infusion.venoxarid.mobility.exalted.name = Swarm Rider
+infusion.venoxarid.mobility.exalted.desc = With 5 or more poisoned enemies nearby you cannot be slowed or rooted, and your SHIFT recharges 50% faster.
+infusion.venoxarid.genealogy.name = Venom Infusion
+infusion.venoxarid.genealogy.desc = Your core gives every enemy it affects 2 Poison, +1 per level.
+infusion.venoxarid.genealogy.refined.name = Carrier
+infusion.venoxarid.genealogy.refined.desc = Each enemy your core affects passes its heaviest debuff to the nearest enemy outside the area.
+infusion.venoxarid.genealogy.exalted.name = Miasma Heart
+infusion.venoxarid.genealogy.exalted.desc = You always exude a small poison cloud. You are the plague.
+
+infusion.cerebrian.offense.name = Psychic Shockwave
+infusion.cerebrian.offense.desc = Attacks emit a shockwave that damages enemies around the target.
+infusion.cerebrian.offense.refined.name = Dominate
+infusion.cerebrian.offense.refined.desc = Every 6th hit on the same enemy Confuses it for 2 s.
+infusion.cerebrian.offense.exalted.name = Puppeteer
+infusion.cerebrian.offense.exalted.desc = Enemies you Confused deal double damage to other enemies, and their kills count as yours for loot.
+infusion.cerebrian.defense.name = Mind Barrier
+infusion.cerebrian.defense.desc = A recharging psychic shield. While it holds you cannot be crowd-controlled.
+infusion.cerebrian.defense.refined.name = Backlash
+infusion.cerebrian.defense.refined.desc = When your barrier breaks, enemies close to you are Stunned for 1 s.
+infusion.cerebrian.defense.exalted.name = Psychic Link
+infusion.cerebrian.defense.exalted.desc = When your barrier recharges, allies nearby get a barrier of half its strength.
+infusion.cerebrian.mobility.name = Phase Shift
+infusion.cerebrian.mobility.desc = Dashes and blinks leave you ghosted: enemies you pass through take psychic damage.
+infusion.cerebrian.mobility.refined.name = Ghost Step
+infusion.cerebrian.mobility.refined.desc = After a dash, enemies lose track of you for 1.5 s.
+infusion.cerebrian.mobility.exalted.name = Phantom
+infusion.cerebrian.mobility.exalted.desc = You walk through enemies like a ghost, and touching one deals psychic damage.
+infusion.cerebrian.genealogy.name = Mass Confusion
+infusion.cerebrian.genealogy.desc = Your core Confuses every enemy it affects for 0.5 s, +0.25 s per level.
+infusion.cerebrian.genealogy.refined.name = Mind Echo
+infusion.cerebrian.genealogy.refined.desc = 1.5 s after your core, it happens again in the same place at 40% (an echo: it sets off no Genealogy).
+infusion.cerebrian.genealogy.exalted.name = Overmind
+infusion.cerebrian.genealogy.exalted.desc = Enemies your core affects are linked for 4 s: 30% of every hit is shared, and a debuff on one spreads to the others as 1 stack.
+
+infusion.frigidariant.offense.name = Icy Strikes
+infusion.frigidariant.offense.desc = Attacks Slow. Hitting Slowed enemies Snares them; hitting Snared enemies Stuns them.
+infusion.frigidariant.offense.refined.name = Splinter
+infusion.frigidariant.offense.refined.desc = Hitting a frozen enemy ends the freeze and bursts for part of its max health to enemies around it.
+infusion.frigidariant.offense.exalted.name = Glacier
+infusion.frigidariant.offense.exalted.desc = Stand still for half a second: you take 40% less damage and your hits freeze at once, until you move.
+infusion.frigidariant.defense.name = Arctic Aura
+infusion.frigidariant.defense.desc = Melee attackers are Slowed; Slowed attackers are Snared; Snared attackers are Stunned.
+infusion.frigidariant.defense.refined.name = Permafrost
+infusion.frigidariant.defense.refined.desc = Enemies close to you are always Slowed, so a melee attacker's first hit roots it.
+infusion.frigidariant.defense.exalted.name = Cryo Sanctuary
+infusion.frigidariant.defense.exalted.desc = Hit below half health, an ice dome forms around you: enemies entering are rooted, allies inside take 20% less damage. Once every 25 s.
+infusion.frigidariant.mobility.name = Glacial Path
+infusion.frigidariant.mobility.desc = Leave a trail of ice that Slows enemies.
+infusion.frigidariant.mobility.refined.name = Ice Skate
+infusion.frigidariant.mobility.refined.desc = On your own ice you cannot be slowed or rooted and move 20% faster.
+infusion.frigidariant.mobility.exalted.name = Avalanche
+infusion.frigidariant.mobility.exalted.desc = Moving for 2 s builds momentum: your next hit freezes the target and hits every enemy in a cone.
+infusion.frigidariant.genealogy.name = Unbreakable
+infusion.frigidariant.genealogy.desc = Your core shields you for 5 per enemy it affects, per level.
+infusion.frigidariant.genealogy.refined.name = Brittle
+infusion.frigidariant.genealogy.refined.desc = Enemies your core affects, and any you stun or root, are Vulnerable for 3 s: the whole team hits them harder.
+infusion.frigidariant.genealogy.exalted.name = Diamond Heart
+infusion.frigidariant.genealogy.exalted.desc = Your core Stuns everything it affects for 1.2 s, and your shields do not expire while a stunned enemy is near.
+
+infusion.magnarok.offense.name = Eruptive Strikes
+infusion.magnarok.offense.desc = Attacks ignite the target, burning it for damage over time.
+infusion.magnarok.offense.refined.name = Flashpoint
+infusion.magnarok.offense.refined.desc = A burn that reaches 5 stacks detonates: the rest of it is dealt at once to enemies around the target.
+infusion.magnarok.offense.exalted.name = Inferno Heart
+infusion.magnarok.offense.exalted.desc = Your hits leave molten ground under the target, and you are Empowered while you stand on molten ground.
+infusion.magnarok.defense.name = Slow Burn
+infusion.magnarok.defense.desc = Part of every hit you take is dealt over time instead of at once.
+infusion.magnarok.defense.refined.name = Cauterizing Wounds
+infusion.magnarok.defense.refined.desc = Killing a burning enemy clears 30% of the damage Slow Burn is holding back.
+infusion.magnarok.defense.exalted.name = Heat Sink
+infusion.magnarok.defense.exalted.desc = Damage you hold back builds Heat; at 100 you release a fire nova and take less damage for 3 s.
+infusion.magnarok.mobility.name = Burning Rush
+infusion.magnarok.mobility.desc = Every 12 kills: a burst of speed and a trail of molten ground.
+infusion.magnarok.mobility.refined.name = Eruption Dash
+infusion.magnarok.mobility.refined.desc = Your dash or blink ends in a molten burst where you land.
+infusion.magnarok.mobility.exalted.name = Firewalker
+infusion.magnarok.mobility.exalted.desc = While 3 or more burning enemies are near, you are always in Burning Rush.
+infusion.magnarok.genealogy.name = Cataclysm
+infusion.magnarok.genealogy.desc = Your core leaves molten ground over its area that burns enemies.
+infusion.magnarok.genealogy.refined.name = Stoke
+infusion.magnarok.genealogy.refined.desc = Before your core acts, every over-time effect in its area doubles.
+infusion.magnarok.genealogy.exalted.name = Supernova
+infusion.magnarok.genealogy.exalted.desc = Every third core cast covers double the area and leaves a molten field.
+
+part.talon.name = Talon
+part.talon.desc = +{pct}% damage
+
+part.hide.name = Hide
+part.hide.desc = +{health} max health
+
+part.eye.name = Eye
+part.eye.desc = Abilities recharge {pct}% faster
+
+part.sinew.name = Sinew
+part.sinew.desc = +{pct}% move speed
+
+part.crown.name = Crown
+part.crown.desc = When an enemy within {radius} gets this genus's status from anyone, you gain its buff
+
+talent.killer_instinct.name = Killer Instinct
+talent.killer_instinct.desc = +{crit}% critical strike chance.
+
+talent.opening_strike.name = Opening Strike
+talent.opening_strike.desc = Hits on enemies at full health deal {bonus}% more damage.
+
+talent.relentless.name = Relentless
+talent.relentless.desc = Each basic attack hit adds {per_hit}% damage for {seconds} s, up to {max}%.
+
+talent.affliction.name = Affliction
+talent.affliction.desc = {bonus}% more damage to enemies carrying Poison, Wound, Slow, Snare, Stun or Confusion.
+
+talent.executioner.name = Executioner
+talent.executioner.desc = {bonus}% more damage to enemies below {below}% health.
+
+talent.bloodlust.name = Bloodlust
+talent.bloodlust.desc = Kills Empower you for {seconds} s (stacks up to {max}).
+
+talent.focus_fire.name = Focus Fire
+talent.focus_fire.desc = Your hits make enemies Vulnerable for {seconds} s, so the whole team hits them harder.
+
+talent.plating.name = Plating
+talent.plating.desc = Take {pct}% less damage.
+
+talent.second_wind.name = Second Wind
+talent.second_wind.desc = Dropping below {below}% health grants a shield of {shield}% max health. Once every {cooldown} s.
+
+talent.regrowth.name = Regrowth
+talent.regrowth.desc = After {delay} s without taking damage, regenerate {pct}% max health per second.
+
+talent.guardian.name = Guardian
+talent.guardian.desc = Allies within {radius} take {pct}% less damage.
+
+talent.thorns.name = Thorns
+talent.thorns.desc = Melee attackers take {damage} damage back.
+
+talent.last_stand.name = Last Stand
+talent.last_stand.desc = Once per round, a killing blow leaves you at 1 health and untouchable for {seconds} s.
+
+talent.share_the_load.name = Share the Load
+talent.share_the_load.desc = You take a quarter of the damage dealt to allies within {radius}.
+
+talent.light_frame.name = Light Frame
+talent.light_frame.desc = +{pct}% move speed.
+
+talent.quick_recovery.name = Quick Recovery
+talent.quick_recovery.desc = Your SHIFT ability recharges {pct}% faster.
+
+talent.slipstream.name = Slipstream
+talent.slipstream.desc = Using your SHIFT ability Hastes you for {seconds} s.
+
+talent.hit_and_run.name = Hit and Run
+talent.hit_and_run.desc = Kills give {pct}% move speed for {seconds} s.
+
+talent.tailwind.name = Tailwind
+talent.tailwind.desc = Using your SHIFT ability Hastes allies within {radius} for 2 s.
+
+talent.blitz.name = Blitz
+talent.blitz.desc = After your SHIFT ability, your next hit within {seconds} s deals {pct}% more damage and Slows.
+
+talent.escape_artist.name = Escape Artist
+talent.escape_artist.desc = Dropping below {below}% health Hastes you twice and makes you immune to crowd control for {seconds} s. Once every {cooldown} s.
+
+talent.bloodline.name = Bloodline
+talent.bloodline.desc = Your core ability recharges {pct}% faster.
+
+talent.purebred.name = Purebred
+talent.purebred.desc = +{pct}% damage for every slotted infusion of your core's genus.
+
+talent.hybrid_vigor.name = Hybrid Vigor
+talent.hybrid_vigor.desc = +{pct}% damage and {pct}% less damage taken for every different genus in your suit and every different buff on you (up to {max_buffs} buffs).
+
+talent.overcharge.name = Overcharge
+talent.overcharge.desc = Your core ability deals {pct}% more damage.
+
+talent.shared_gift.name = Shared Gift
+talent.shared_gift.desc = Casting your core ability heals allies within {radius} for {pct}% of their max health.
+
+talent.apex_mutation.name = Apex Mutation
+talent.apex_mutation.desc = Genus effects of your core's genus count one level higher.
+
+talent.feedback_loop.name = Feedback Loop
+talent.feedback_loop.desc = Kills take {seconds} s off your core ability's cooldown.
+
+# Signature talents (G5, #127): tier 3, one archetype each.
+talent.setup.name = Setup
+talent.setup.desc = Enemies you grab, throw, pull or knock up are Vulnerable x{stacks} for {seconds} s, so the crew hits them harder.
+talent.crowd_shield.name = Crowd Shield
+talent.crowd_shield.desc = +1 Fortified for each enemy within {radius} you have crowd-controlled (up to {max}).
+talent.gather.name = Gather
+talent.gather.desc = An enemy you throw, pull or knock up takes the debuffs off every enemy it flies into.
+talent.lockdown.name = Lockdown
+talent.lockdown.desc = Crowd control on enemies your core affects lasts {pct}% longer, and they are Doomed (no cleansing) while it holds.
+talent.conduit.name = Conduit
+talent.conduit.desc = Your heals also give the ally 1 stack of every buff you carry.
+talent.purifier.name = Purifier
+talent.purifier.desc = Your heals Purify the ally's heaviest debuff into its opposite buff (once a second per ally).
+talent.arrival.name = Arrival
+talent.arrival.desc = Ending your SHIFT within {radius} of an ally Hastes them x2 and heals them for {pct}% of their max health.
+talent.lifeblood.name = Lifeblood
+talent.lifeblood.desc = Your core heals each ally it affects for {pct}% of their max health per effect it changes on them (up to {max}).
+talent.retribution.name = Retribution
+talent.retribution.desc = Damage your Guard, shields and Fortified prevent builds up, to {cap}; your next hit deals it.
+talent.lightning_rod.name = Lightning Rod
+talent.lightning_rod.desc = Your SHIFT Marks you for {seconds} s: enemies within {radius} attack you, and you are Fortified x2 while it lasts.
+talent.anchor.name = Anchor
+talent.anchor.desc = After {seconds} s without moving, allies within {radius} are Fortified and cannot be slowed or rooted.
+talent.bastion.name = Bastion
+talent.bastion.desc = Regain 1 Guard every {seconds} s, up to {cap}; every {health} max health above your base raises that cap by 1.
+talent.overkill.name = Overkill
+talent.overkill.desc = Sharpened again while Sharpened adds {pct}% crit damage and {crit}% crit chance (up to {max} times) while it lasts. Crit chance over {line}% becomes crit damage.
+talent.overclock.name = Overclock
+talent.overclock.desc = Always Vulnerable x{vulnerable}, but Empowered goes {extra} stacks past its cap, and you start each fight Empowered x{opener}.
+talent.momentum.name = Momentum
+talent.momentum.desc = +1% damage for every 1% move speed above your base (up to +{cap}%).
+talent.opportunist.name = Opportunist
+talent.opportunist.desc = Killing an enemy that carries a crewmate's debuff takes {seconds} s off your core's cooldown.
+
+
+# ---- HUD -------------------------------------------------------------------
+hud.connecting = Connecting to the match...
+
+# ---- Banners and floating text (src/ArenaClient.cpp)
+banner.daybreak.title = DAYBREAK
+banner.daybreak.sub = Go anywhere. Night falls where you stand
+banner.zone_closing.title = THE BLUE ZONE IS CLOSING
+banner.zone_closing.sub = Stay inside the shield or the planet takes you
+banner.nightfall.title = NIGHT IS FALLING
+banner.nightfall.sub = Camp together, or make for the ship to heal fully
+banner.ship_attacked.title = SHIP UNDER ATTACK
+banner.ship_upgraded.title = SHIP UPGRADED
+banner.ship_upgraded.sub = Tougher hull, a wider safe zone, harder-hitting turrets
+banner.behemoth.title = A BEHEMOTH
+banner.behemoth.sub = Defenders: stand firm in its path
+banner.channeler.title = A CHANNELER
+banner.channeler.sub = Interrupt its rally: stun, shove, grab
+banner.diver.title = A DIVER
+banner.diver.sub = Catch it: any stun, snare, slow, grab or shove kills it
+banner.warden.title = A WARDEN
+banner.warden.sub = Heal beside its prisoners to free them
+banner.juggernaut.title = A JUGGERNAUT
+banner.juggernaut.sub = Strikers cut its armour. Stagger it for everyone
+banner.roof_turret.title = ROOF TURRET ONLINE
+banner.roof_turret.sub = It guards the ship. Hit a foe last and its kill is yours
+banner.night.title = NIGHT
+banner.night.sub = At the ship: heal and slot infusions. In the wild: rest, and watch for dawn
+banner.boss.title = SOMETHING IS COMING
+banner.boss.sub = The ship is lost. Kill it.
+banner.victory.title = VICTORY
+banner.defeat.title = DEFEAT
+banner.player_down.title = PLAYER DOWN
+banner.player_down.sub = Stand over them to revive
+banner.revived.title = REVIVED
+banner.scrap_delivered.title = SCRAP DELIVERED
+banner.scrap_delivered.sub = The hull is patched
+banner.scrap_salvaged.title = SCRAP SALVAGED
+banner.scrap_salvaged.sub = It's heavy: haul it to the ship
+banner.objective_complete.title = OBJECTIVE COMPLETE
+banner.play_made.title = PLAY MADE
+banner.play_made.sub = {name}: {caught} caught  -  {kills} kills  -  {damage} crew damage
+banner.probe.title = PROBE ONLINE
+banner.probe.sub = Its scan maps the land around it
+float.play_made = PLAY MADE
+float.cant_cast = CAN'T CAST
+
+# ---- HUD: target plate, action bar, top bar (src/ArenaHud.cpp)
+hud.target.elite_name = Elite {name}
+hud.target.tank_dummy = Tank Dummy
+hud.target.training_dummy = Training Dummy
+hud.target.crewmate = Crewmate
+hud.aggro.idle = IDLE
+hud.aggro.taunted_by_you = TAUNTED BY YOU
+hud.aggro.on_you = ON YOU
+hud.aggro.taunted_by = TAUNTED BY {hero}
+hud.aggro.on = ON {hero}
+hud.aggro.a_crewmate = A CREWMATE
+hud.aggro.confused = CONFUSED
+hud.aggro.on_ship = ON THE SHIP
+hud.aggro.casting = CASTING
+hud.aggro.no_hero = NOT ON A HERO
+hud.threat.nearest_you = NEAREST: YOU
+hud.threat.you_hold = YOU HOLD IT
+hud.threat.none = NO THREAT
+hud.threat.yours = YOUR THREAT
+hud.threat.pulling = PULLING
+hud.bar.into_the_red = INTO THE RED
+hud.bar.hero_and_role = {hero}  -  {role}
+hud.bar.fagan_relic_chords = LMB  Time Crystal    Q  Horn of the Druids    Shift  Living Metal
+hud.bar.no_core = no core
+hud.bar.vent = VENT
+hud.bar.legs = legs
+hud.tooltip.cooldown = Cooldown {seconds}s
+hud.bar.passive = Passive: {name}
+hud.bar.infusions_in_pack = Infusions in pack: {count}
+hud.bar.suit_scores_pad = [BACK] suit   [Y] scores
+hud.bar.suit_scores = [B] suit   [O] scores
+hud.top.crash_site = CRASH SITE
+hud.top.round = ROUND {round} / {rounds}     {time}
+hud.top.night = NIGHT {night}     {time}
+hud.top.final_stand = FINAL STAND
+hud.top.victory = VICTORY
+hud.top.defeat = DEFEAT
+hud.top.ship = SHIP
+hud.top.scrap_maxed = Scrap {scrap}  FORT
+hud.top.scrap_upgrade = Scrap {scrap}/{cost}  [U] UPGRADE
+hud.top.scrap = Scrap {scrap}/{cost}
+hud.top.ship_and_shield = Ship {ship}m   Shield edge {edge}m
+hud.top.ship_distance = Ship {ship}m
+hud.top.outside_zone = OUTSIDE THE BLUE ZONE
+hud.top.ship_arrow = SHIP
+
+# ---- Scoreboard, camera, suit tooltips (src/ArenaHud.cpp)
+score.title = SCOREBOARD
+score.col.character = Character
+score.col.score = Score
+score.col.setup = Setup
+score.col.plays = Plays
+score.col.kills = Kills
+score.col.deaths = Deaths
+score.col.core = Core
+score.col.infusions = Infusions
+suit.ascendant_name = {genus} Ascendant
+score.effect_graded = {effect} {level} + {top}
+score.effect_graded_soon = {effect} {level} + {top} (soon)
+hud.camera.locked = [Y] camera: locked
+hud.camera.free = [Y] camera: free   edges pan   hold [SPACE] to recentre
+hud.camera.you = YOU
+suit.item_name = {genus} {part}
+suit.item_name_graded = {grade} {genus} {part}
+suit.effect_level = {tree}  {effect} (level {level})
+suit.effect_grade = {tree}  {effect} ({grade})
+suit.not_built = "  (designed, not in the game yet)"
+suit.block.not_open = This slot is not open.
+suit.block.grade = Tier {tier} needs a {need} infusion; yours is {have}. Combine two of a genus and grade in your pack to raise it.
+suit.block.attuned = {tree} is attuned to {genus}: only that genus goes in it now.
+suit.block.ascended = You are a {genus} Ascendant: no other genus can be Exalted in your suit.
+suit.always = Always: {effect}
+suit.always_graded = Always: {effect}  (x{raw}: made of {raw} Raw)
+suit.in_the_core = In the core: {ability} [E]
+suit.in_a_tree = In a tree, plus that slot's talent:
+suit.tree_attuned_to = {tree}: attuned to {genus}
+suit.dead_weight = You are a {genus} Ascendant: this can never be slotted.
+suit.combine_hint = Two of these (any parts) combine into a {grade} {genus}.
+suit.cannot_exalt = Cannot become Exalted: you are a {genus} Ascendant.
+banner.ascendant.title = {genus} ASCENDANT
+banner.ascendant.you = You are Exalted in {genus} for the rest of the match
+banner.ascendant.other = {hero} is Exalted in {genus} for the rest of the match
+
+# ---- Suit screen: header and pack (src/ArenaHud.cpp)
+suit.title = SUIT INFUSIONS
+suit.field_station = FIELD STATION  (until dawn)
+suit.upgrade_ship = UPGRADE SHIP  {scrap}/{cost} scrap  [U]
+suit.ship_maxed = Ship fully upgraded  (scrap {scrap})
+suit.next_round = Next round in {time}
+ready.on = READY  [R]
+ready.off = READY UP  [R]
+suit.ready_count = {ready}/{crew} ready - Everyone ready starts now; timer is the hard limit.
+suit.at_ship = AT THE SHIP  [B] closes
+suit.away_from_ship = AWAY FROM THE SHIP  [B] closes
+suit.look_only = Look only: installing and combining work only beside the ship. Return to the ship to slot.
+suit.how_to = Pick an item, then a glowing slot (the first is your CORE, on E). One per row. Tier 3 needs 2 dots, tier 4 needs 3: drag an item onto a twin (same genus and dots) or press C to combine.
+suit.pack = PACK
+suit.pack_item = {item}  x{count}
+suit.combine_with = Combine {item} with...
+suit.pack_empty = Empty. Kill aliens and finish objectives to find infusions; each territory drops its own genus.
+suit.combine_button = COMBINE -> {grade}  [C]
+suit.return_to_combine = Return to the ship to combine.
+suit.combine_uses = Uses {first} and {second}; makes one {result}.
+suit.combine_permanent = Permanent: it never splits back.
+suit.combine_ascended = You are a {genus} Ascendant: no other genus can be Exalted.
+suit.combine_needs_second = Needs a second {grade} {genus} infusion.
+
+# ---- Suit screen: core and slots (src/ArenaHud.cpp)
+suit.core = CORE
+suit.core_tooltip = CORE: {ability}  [E]
+suit.item_and_effect = {item}: {effect}
+suit.click_to_slot_core = Click to slot {item} as your core:
+suit.return_to_slot_core = Return to the ship to slot {item} as your core:
+suit.core_ability = {ability}  [E]
+suit.core_permanent = The core is permanent for this match.
+suit.core_grade_note = A higher grade gives the core ability nothing extra (only its part stat).
+suit.core_empty = Your first infusion powers the core.
+suit.node.title = {talent}  ({tree}, tier {tier})
+suit.node.signature = {role} signature talent.
+suit.node.needs_grade = Needs a {grade} infusion or better.
+suit.node.holds = Holds {item} ({effect}).
+suit.node.opens_later = Tier {tier} opens on night {night}.
+suit.node.click_to_slot = Click to slot {item} here. You get:
+suit.node.closes_row = Closes the other options in this row.
+suit.node.attunes = Attunes {tree} to {genus}: only {genus} goes in it after.
+suit.node.makes_ascendant = Makes you a {genus} Ascendant.
+suit.node.return_to_slot = Return to the ship to slot it here.
+suit.node.open = Open. Pick an infusion from your pack.
+suit.node.closed = Closed: another option in this row was taken.
+suit.node.fill_core = Fill the core first.
+suit.node.fill_row_above = Fill a slot in the row before it first.
+
+# ---- Suit screen: summary and Ascension (src/ArenaHud.cpp)
+suit.summary.title = YOUR SUIT
+suit.summary.core = Core: {ability} [E]
+suit.summary.core_empty = Core: empty
+suit.summary.attuned = {tree} attuned to {genus}
+suit.summary.effects = Genus effects
+suit.effect_and_level = {effect} {level}
+suit.summary.graded = "  + {effect}"
+suit.summary.graded_soon = "  + {effect} (soon)"
+suit.summary.none_yet = "  none yet"
+suit.summary.talents = Talents
+suit.summary.parts = From the items themselves
+suit.summary.part_line = {count} x {part}: {effect} each
+ascend.title = Ascend as {genus}?
+ascend.body = Your first Exalted infusion makes you a {genus} Ascendant for the rest of the match. No other genus can ever be Exalted in your suit.
+ascend.confirm = ASCEND
+ascend.cancel = Not yet
+
+# ---- Pack quick view, lobby, end and down screens (src/ArenaHud.cpp)
+pack.quick_hint = Infusions you carry.  [I] closes
+pack.no_match = No match running.
+pack.in_your_suit = IN YOUR SUIT
+pack.installed_where = {tree} tier {tier}: {talent}
+pack.nothing_installed = Nothing installed yet.
+pack.open_suit = OPEN SUIT TO INSTALL  [B]
+pack.where_to_install = Installing and combining only work beside the ship, or at night at a field station.
+lobby.deploying = DEPLOYING IN {seconds}
+lobby.waiting = WAITING FOR THE CREW
+lobby.picked = {picked} of {total} players have picked a character
+end.victory = VICTORY
+end.defeat = DEFEAT
+end.victory_line = The Matriarch is dead. You made it off-world.
+end.ship_destroyed = The ship was destroyed.
+end.crew_down = The whole crew went down.
+end.tag_cpu = "  (CPU)"
+end.tag_ready = "  (ready)"
+end.waiting = WAITING FOR CREW...  [R]
+end.play_again = PLAY AGAIN  [R]
+down.title = YOU ARE DOWN
+down.reviving = Being revived...
+down.how_to_revive = A crewmate can revive you by standing over you. Otherwise you are back next round.
+
+# ---- Prompts at objectives (src/ArenaHud.cpp; [F]/[B] become pad buttons)
+prompt.outpost = Outpost: kill every guard in the camp  ({done}/{need} down)
+prompt.med_pod_open = [F] Open the med pod: healing for the crew
+prompt.med_pod_locked = Med pod is locked: kill its guards first  ({done}/{need} down)
+prompt.gate = [F] Open the gate now (wakes its guardian in a rage), or kill the guardian to open it
+prompt.frog_release = [F] Release the frog into the pond  ({done}/{need} saved)
+prompt.frog_carry = Carrying a frog: take it to the POND marker and press [F]  ({done}/{need} saved)
+prompt.frog_catch = [F] Catch a frog (stay close), then carry it to the pond  ({done}/{need} saved)
+prompt.salvage = [F] Salvage a bundle of scrap (+{scrap})  (stay close while you work)
+prompt.turret_short = Repairing this turret takes {cost} scrap: you carry {carried}. Kill aliens for scrap
+prompt.turret_repair = [F] Repair the turret for {cost} scrap  (you carry {carried})
+prompt.probe_dig = [F] Dig out the probe and boot it: its scan maps the land around it  (stay close)
+prompt.start_objective = [F] Start objective  (stay close while you work)
+prompt.working = Working... stay close
+prompt.probe_carry = Probe recovered: carry it into the ring around the ship
+prompt.drop_off = [F] Drop it off
+prompt.carry_to_drop_off = Carry it to the drop-off and press [F]
+prompt.scrap_bank = Carrying {scrap} scrap{heavy}: bank it in the ring around the ship  (ship {total}/{cost} to the next tier)
+prompt.scrap_heavy = " (heavy)"
+prompt.scrap_patch = Carrying {scrap} scrap{heavy}: bank it at the ship to patch the hull
+prompt.open_suit = [B] You have an infusion: open your suit beside the ship
+
+# ---- Camp panel at night (src/ArenaHud.cpp)
+camp.title = CAMPED IN THE WILD
+camp.allies_one = {count} crewmate by your fire: a better night's rest.
+camp.allies_many = {count} crewmates by your fire: a better night's rest.
+camp.alone = Alone out here. Rest is thin.
+camp.healed = Healed {pct}% of your health tonight (the ship heals fully).
+camp.suit_where = Your suit opens only at the ship or at a field station.
+camp.field_station_button = SET UP FIELD STATION  -  {cost} scrap (you carry {carried})  [V]
+camp.field_station_hint = Opens the suit for everyone within {metres} m of you until dawn.
+camp.not_enough_scrap = Not enough scrap in hand. Next time: carry {cost} out, or head home before nightfall.
+camp.scrap_stays = Your {scrap} scrap stays in your hands until you bank it.
+camp.ambush_warning = Something is circling the camp. Expect it at dawn.
+camp.finale_warning = The finale is at the ship: you will be called home.
+camp.ready_count = {ready}/{crew} ready - Everyone ready starts now.
+camp.dawn_in = Dawn in {time} (hard limit)
+
+# ---- Compact HUD and enemy cast bars (src/ArenaHud.cpp)
+hud.compact.death_refused = Death Refused
+hud.compact.into_the_red = Into the Red
+hud.compact.passive_key = Passive
+hud.compact.you = You
+hud.cast.volley = Volley - interrupt
+hud.cast.rally = Rally
+
+# ---- Menus: title and character select (src/UISystem.cpp)
+menu.title.press_any_key = Press any key to continue
+menu.charsel.in_development_row = Kits in development
+menu.charsel.title = Select Your Character
+menu.charsel.role_taken = Taken
+menu.charsel.role_your_pick = Your pick
+menu.charsel.role_cpu = CPU
+menu.charsel.role_row = {role}  |  {who}
+menu.charsel.archetype_taken = Archetype taken
+menu.charsel.kit_in_development = Kit in development
+menu.charsel.stats = Health {health}   Speed {speed}
+menu.charsel.concept_only = Concept only
+menu.charsel.concept_body = This character is designed but does not have a playable kit in the prototype yet.
+menu.charsel.key_lmb = LMB
+menu.charsel.key_rmb_hold = RMB (hold)
+menu.charsel.key_q = Q
+menu.charsel.key_shift = SHIFT
+menu.charsel.cooldown = ({seconds}s)
+menu.charsel.core_hint = E: core ability from your first alien infusion
+menu.charsel.pick_hint = Pick a character. Green frames are playable in this prototype.
+menu.charsel.confirm = Confirm Selection
+menu.charsel.select_prompt = Select a Character
+
+# ---- Menus: main, away, settings, pause (src/UISystem.cpp)
+menu.main.window_title = Blue Zone
+menu.main.heading = Main Menu
+menu.away.running = Your crew's match is still running.
+menu.away.ended = The match you left has ended.
+menu.away.landing = Your crew is landing without you.
+menu.away.round = Your crew is out in round {round} without you.
+menu.away.night = Your crew is camped for the night {night} without you.
+menu.away.boss = Your crew is fighting the Matriarch without you.
+menu.away.over = Your crew's match is over.
+menu.away.hint = Rejoin drops you back in at the ship. Abandon gives up your place.
+menu.main.rejoin = Rejoin
+menu.main.play_again = Play again
+menu.main.abandon = Abandon
+menu.main.start_game = Start Game
+menu.main.settings = Settings
+menu.main.quit = Quit
+menu.settings.window_title = Settings
+menu.settings.audio = Audio
+menu.settings.master = Master
+menu.settings.music = Music
+menu.settings.sfx = Sound effects
+menu.settings.mute = Mute all (M)
+menu.settings.controls = Controls
+menu.settings.classic = Classic: click to move
+menu.settings.classic_tip = RMB moves, or attacks the enemy under the cursor. A then LMB attack-moves; S stops. W casts your second ability. Move before a swing lands to cancel it.
+menu.settings.modern = Modern: WASD
+menu.settings.modern_tip = WASD moves. LMB auto-attacks the enemy under the cursor, or the nearest. RMB casts your second ability. A swing roots you until it ends.
+menu.settings.display = Display
+menu.settings.nameplates = Nameplates (Z)
+menu.settings.nameplates_tip = Health bars and names over heads. Casts, warnings and damage numbers always show.
+menu.settings.done = Done
+menu.pause.window_title = Paused
+menu.pause.heading = Game Paused
+menu.pause.resume = Resume (ESC)
+menu.pause.leave = Leave to Main Menu
+
+# ---- Crew cards and help pings (src/ArenaCrewHud.cpp)
+crew.down = DOWN
+crew.help = HELP!
+crew.low = LOW
+crew.card_line = {hero}  {status}
+crew.help_called = HELP CALLED
+
+# ---- Landing intro (src/ArenaIntro.cpp)
+intro.skip = Hold SPACE to skip
+
+# ---- World labels and pickups (src/ArenaView.cpp)
+world.objective.scrapyard = Scrapyard
+world.objective.derelict_turret = Derelict Turret
+world.objective.outpost = Outpost
+world.objective.med_pod = Med Pod
+world.objective.crashed_probe = Crashed Probe
+world.objective.frogs = Frogs
+world.objective.toxic_spores = Toxic Spores
+world.objective.guarded_gate = Guarded Gate
+world.objective.pit_trap = Pit Trap
+world.objective.tripwire = Tripwire
+world.objective.generic = Objective
+banner.pickup.title = + {genus} {part}
+banner.pickup.sub = Infusion! Slot it into your suit at the ship  [B]
+world.scrap_pile = SCRAP +{amount}
+world.lifeline = LIFELINE
+world.no_anchor = NO ANCHOR
+world.diver_warning = ! DIVER !
+world.cast.volley = VOLLEY - INTERRUPT
+world.cast.rally = RALLY
+world.scrap_carried = SCRAP {scrap}

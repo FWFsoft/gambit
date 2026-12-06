@@ -212,6 +212,7 @@ struct Player : public Animatable {
     suit.coreGrade = coreGrade;
     suit.nodeGenus = nodeGenus;
     suit.nodeGrade = nodeGrade;
+    suit.archetype = Arena::suitArchetype(characterId);
     return suit;
   }
   bool hasTalent(Arena::Talent talent) const {

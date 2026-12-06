@@ -30,6 +30,7 @@
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
+#include "Text.h"
 
 UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
                    NetworkClient* client, DamageNumberSystem* damageNumbers,
@@ -326,7 +327,7 @@ void UISystem::renderTitleScreen() {
   // Pulsing text effect
   float alpha = 0.6f + 0.4f * sinf(currentTime * 3.0f);
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, alpha));
-  ImGui::Text("Press any key to continue");
+  ImGui::TextUnformatted(Text::cstr(Text::Id::MenuPressAnyKey));
   ImGui::PopStyleColor();
   ImGui::PopStyleVar();
 
@@ -343,7 +344,7 @@ void UISystem::renderTitleScreen() {
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
 
-  if (ImGui::Button("Settings", ImVec2(100, 30))) {
+  if (ImGui::Button(Text::cstr(Text::Id::MenuSettings), ImVec2(100, 30))) {
     showSettings = true;
   }
 
@@ -352,7 +353,7 @@ void UISystem::renderTitleScreen() {
   // main loop and leave a frozen frame. The page has its own controls.
   ImGui::SameLine();
 
-  if (ImGui::Button("Quit", ImVec2(100, 30))) {
+  if (ImGui::Button(Text::cstr(Text::Id::MenuQuit), ImVec2(100, 30))) {
     Logger::info("Quit: the Quit button (title screen)");
     window->close();
   }
@@ -388,7 +389,7 @@ const std::vector<CharacterRow>& characterRows() {
       }
       result.push_back(std::move(row));
     }
-    CharacterRow locked{"Kits in development", {}};
+    CharacterRow locked{Text::cstr(Text::Id::CharSelInDevelopmentRow), {}};
     for (const auto& character : roster) {
       if (Arena::isOnRoster(character.id)) continue;
       if (locked.characters.size() == CHARACTER_COLUMNS) {
@@ -434,7 +435,7 @@ void UISystem::renderCharacterSelect() {
                    ImGuiWindowFlags_NoBringToFrontOnFocus);
 
   ImGui::SetWindowFontScale(2.5f);
-  ImGui::Text("Select Your Character");
+  ImGui::TextUnformatted(Text::cstr(Text::Id::CharSelTitle));
   ImGui::SetWindowFontScale(1.0f);
 
   ImGui::End();
@@ -477,9 +478,14 @@ void UISystem::renderCharacterSelect() {
                               : Arena::Archetype::Defender;
     const bool taken = hasRole && roleTaken(arena, localId, role);
     if (hasRole) {
-      const char* occupant = taken ? "Taken"
-          : selectedKit && selectedKit->archetype == role ? "Your pick" : "CPU";
-      ImGui::Text("%s  |  %s", row.label, occupant);
+      const char* occupant =
+          Text::cstr(taken ? Text::Id::CharSelRoleTaken
+                     : selectedKit && selectedKit->archetype == role
+                         ? Text::Id::CharSelRoleYourPick
+                         : Text::Id::CharSelRoleCpu);
+      ImGui::TextUnformatted(Text::fmt(Text::Id::CharSelRoleRow,
+                                       {{"role", row.label}, {"who", occupant}})
+                                 .c_str());
     } else if (row.label) {
       ImGui::TextUnformatted(row.label);
     }
@@ -587,8 +593,11 @@ void UISystem::renderCharacterSelect() {
       if (ImGui::IsItemHovered()) {
         ImGui::BeginTooltip();
         ImGui::Text("%s", character.name.c_str());
-        if (taken) ImGui::TextUnformatted("Archetype taken");
-        else if (!playable) ImGui::TextUnformatted("Kit in development");
+        if (taken) {
+          ImGui::TextUnformatted(Text::cstr(Text::Id::CharSelArchetypeTaken));
+        } else if (!playable) {
+          ImGui::TextUnformatted(Text::cstr(Text::Id::CharSelKitInDevelopment));
+        }
         ImGui::EndTooltip();
       }
 
@@ -636,19 +645,22 @@ void UISystem::renderCharacterSelect() {
       ImGui::TextColored(ImVec4(0.8f, 0.85f, 1.0f, 1.0f), "%s", kit->title);
       ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s",
                          Arena::archetypeName(kit->archetype));
-      ImGui::Text("Health %.0f   Speed %.0f", kit->maxHealth, kit->moveSpeed);
+      ImGui::TextUnformatted(
+          Text::fmt(Text::Id::CharSelStats,
+                    {{"health", Text::num(kit->maxHealth, 0)},
+                     {"speed", Text::num(kit->moveSpeed, 0)}})
+              .c_str());
       ImGui::Spacing();
       ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
-      ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "Passive: %s",
-                         kit->passiveName);
+      ImGui::TextColored(
+          ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",
+          Text::fmt(Text::Id::HudPassive, {{"name", kit->passiveName}}).c_str());
       ImGui::TextUnformatted(kit->passiveDescription);
       ImGui::PopTextWrapPos();
     } else {
-      ImGui::TextDisabled("Concept only");
+      ImGui::TextDisabled("%s", Text::cstr(Text::Id::CharSelConceptOnly));
       ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
-      ImGui::TextWrapped(
-          "This character is designed but does not have a playable kit in "
-          "the prototype yet.");
+      ImGui::TextWrapped("%s", Text::cstr(Text::Id::CharSelConceptBody));
       ImGui::PopTextWrapPos();
     }
     ImGui::EndGroup();
@@ -656,7 +668,10 @@ void UISystem::renderCharacterSelect() {
     ImGui::SetCursorPos(ImVec2(artPos.x, artPos.y + artH + 10.0f));
     ImGui::Separator();
     if (kit) {
-      static const char* keys[4] = {"LMB", "RMB (hold)", "Q", "SHIFT"};
+      const char* keys[4] = {Text::cstr(Text::Id::CharSelKeyLmb),
+                             Text::cstr(Text::Id::CharSelKeyRmbHold),
+                             Text::cstr(Text::Id::CharSelKeyQ),
+                             Text::cstr(Text::Id::CharSelKeyShift)};
       for (int slot = 0; slot < Arena::KIT_SLOT_COUNT; slot++) {
         const Arena::AbilityInfo& ability = kit->abilities[slot];
         ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s", keys[slot]);
@@ -666,7 +681,10 @@ void UISystem::renderCharacterSelect() {
         ImGui::PopTextWrapPos();
         if (ability.cooldownMs >= 1000.0f) {
           ImGui::SameLine();
-          ImGui::TextDisabled("(%.0fs)", ability.cooldownMs / 1000.0f);
+          ImGui::TextDisabled(
+              "%s", Text::fmt(Text::Id::CharSelCooldown,
+                              {{"seconds", Text::num(ability.cooldownMs / 1000.0f, 0)}})
+                        .c_str());
         }
         ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
         ImGui::TextColored(ImVec4(0.78f, 0.8f, 0.86f, 1.0f), "%s",
@@ -674,12 +692,11 @@ void UISystem::renderCharacterSelect() {
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
       }
-      ImGui::TextDisabled("E: core ability from your first alien infusion");
+      ImGui::TextDisabled("%s", Text::cstr(Text::Id::CharSelCoreHint));
     }
   } else {
     ImGui::SetWindowFontScale(1.2f);
-    ImGui::TextWrapped("Pick a character. Green frames are playable in this "
-                       "prototype.");
+    ImGui::TextWrapped("%s", Text::cstr(Text::Id::CharSelPickHint));
     ImGui::SetWindowFontScale(1.0f);
   }
 
@@ -704,10 +721,10 @@ void UISystem::renderCharacterSelect() {
     ImGui::EndDisabled();
   } else if (selectedKit && roleTaken(arena, localId, selectedKit->archetype)) {
     ImGui::BeginDisabled();
-    ImGui::Button("Archetype taken", ImVec2(300, 50));
+    ImGui::Button(Text::cstr(Text::Id::CharSelArchetypeTaken), ImVec2(300, 50));
     ImGui::EndDisabled();
   } else if (selectedKit) {
-    if (ImGui::Button("Confirm Selection", ImVec2(300, 50))) {
+    if (ImGui::Button(Text::cstr(Text::Id::CharSelConfirm), ImVec2(300, 50))) {
       // Save selection to state
       CharacterSelectionState::instance().setSelectedCharacter(
           selectedCharacterId);
@@ -717,7 +734,7 @@ void UISystem::renderCharacterSelect() {
     }
   } else {
     ImGui::BeginDisabled();
-    ImGui::Button("Select a Character", ImVec2(300, 50));
+    ImGui::Button(Text::cstr(Text::Id::CharSelSelectPrompt), ImVec2(300, 50));
     ImGui::EndDisabled();
   }
 
@@ -733,11 +750,12 @@ void UISystem::renderMainMenu() {
   ImGui::SetNextWindowSize(ImVec2(away ? 380.0f : 300.0f, away ? 300.0f : 200.0f),
                            ImGuiCond_Always);
 
-  ImGui::Begin("Blue Zone", nullptr,
+  ImGui::Begin((Text::get(Text::Id::MenuWindowTitle) + "###MainMenu").c_str(),
+               nullptr,
                ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                    ImGuiWindowFlags_NoCollapse);
 
-  ImGui::Text("Main Menu");
+  ImGui::TextUnformatted(Text::cstr(Text::Id::MenuMainHeading));
   ImGui::Separator();
   ImGui::Spacing();
 
@@ -745,31 +763,31 @@ void UISystem::renderMainMenu() {
     // Issue #52: say plainly that the match is still going without you.
     const ArenaClient* arena = arenaView ? arenaView->arenaClient() : nullptr;
     bool running = true;
-    std::string where = "Your crew's match is still running.";
+    std::string where = Text::get(Text::Id::MenuAwayRunning);
     if (arena && arena->hasMatch()) {
       const MatchStatePacket& match = arena->match();
       switch (arena->phase()) {
         case Arena::MatchPhase::Lobby:
           running = false;
-          where = "The match you left has ended.";
+          where = Text::get(Text::Id::MenuAwayEnded);
           break;
         case Arena::MatchPhase::Intro:
-          where = "Your crew is landing without you.";
+          where = Text::get(Text::Id::MenuAwayLanding);
           break;
         case Arena::MatchPhase::Round:
-          where = "Your crew is out in round " + std::to_string(match.round) +
-                  " without you.";
+          where = Text::fmt(Text::Id::MenuAwayRound,
+                            {{"round", static_cast<int>(match.round)}});
           break;
         case Arena::MatchPhase::Intermission:
-          where = "Your crew is camped for the night " +
-                  std::to_string(match.round) + " without you.";
+          where = Text::fmt(Text::Id::MenuAwayNight,
+                            {{"night", static_cast<int>(match.round)}});
           break;
         case Arena::MatchPhase::BossFight:
-          where = "Your crew is fighting the Matriarch without you.";
+          where = Text::get(Text::Id::MenuAwayBoss);
           break;
         case Arena::MatchPhase::Victory:
         case Arena::MatchPhase::Defeat:
-          where = "Your crew's match is over.";
+          where = Text::get(Text::Id::MenuAwayOver);
           break;
       }
     }
@@ -777,11 +795,12 @@ void UISystem::renderMainMenu() {
     ImGui::TextWrapped("%s", where.c_str());
     ImGui::PopStyleColor();
     if (running) {
-      ImGui::TextWrapped(
-          "Rejoin drops you back in at the ship. Abandon gives up your place.");
+      ImGui::TextWrapped("%s", Text::cstr(Text::Id::MenuAwayHint));
     }
     ImGui::Spacing();
-    if (ImGui::Button(running ? "Rejoin" : "Play again", ImVec2(-1, 40))) {
+    if (ImGui::Button(Text::cstr(running ? Text::Id::MenuRejoin
+                                         : Text::Id::MenuPlayAgain),
+                      ImVec2(-1, 40))) {
       // The same character again: the server's return-from-menu rules apply
       // (back at the ship; mid-round, abilities start on cooldown).
       CharacterSelectionState::instance().setSelectedCharacter(awayCharacterId);
@@ -789,19 +808,19 @@ void UISystem::renderMainMenu() {
       GameStateManager::instance().transitionTo(GameState::Playing);
     }
     ImGui::Spacing();
-    if (ImGui::Button("Abandon", ImVec2(-1, 40))) {
+    if (ImGui::Button(Text::cstr(Text::Id::MenuAbandon), ImVec2(-1, 40))) {
       clientPrediction->sendToServer(serialize(AbandonMatchPacket()));
       awayCharacterId = 0;
       GameStateManager::instance().transitionTo(GameState::CharacterSelect);
     }
-  } else if (ImGui::Button("Start Game", ImVec2(-1, 40))) {
+  } else if (ImGui::Button(Text::cstr(Text::Id::MenuStartGame), ImVec2(-1, 40))) {
     GameStateManager::instance().transitionTo(GameState::CharacterSelect);
   }
 
   ImGui::Spacing();
 
   // Settings button
-  if (ImGui::Button("Settings", ImVec2(-1, 40))) {
+  if (ImGui::Button(Text::cstr(Text::Id::MenuSettings), ImVec2(-1, 40))) {
     showSettings = true;
   }
 
@@ -809,7 +828,7 @@ void UISystem::renderMainMenu() {
   ImGui::Spacing();
 
   // Quit button (not in the browser: see renderTitleScreen)
-  if (ImGui::Button("Quit", ImVec2(-1, 40))) {
+  if (ImGui::Button(Text::cstr(Text::Id::MenuQuit), ImVec2(-1, 40))) {
     Logger::info("Quit: the Quit button");
     window->close();
   }
@@ -843,41 +862,37 @@ void UISystem::renderSettingsPanel() {
   ImGui::SetNextWindowSize(ImVec2(420, 0), ImGuiCond_Always);
 
   bool open = true;
-  ImGui::Begin("Settings", &open,
+  ImGui::Begin(
+      (Text::get(Text::Id::SettingsWindowTitle) + "###Settings").c_str(), &open,
                ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                    ImGuiWindowFlags_NoCollapse);
 
   // Changes apply as you drag, so you hear them, and are saved when you let
   // go: there is no Save button to forget.
-  ImGui::SeparatorText("Audio");
+  ImGui::SeparatorText(Text::cstr(Text::Id::SettingsAudio));
   bool changed = false;
   bool finished = false;
-  changed |= volumeSlider("Master", &settings.masterVolume);
+  changed |= volumeSlider(Text::cstr(Text::Id::SettingsMaster), &settings.masterVolume);
   finished |= ImGui::IsItemDeactivatedAfterEdit();
-  changed |= volumeSlider("Music", &settings.musicVolume);
+  changed |= volumeSlider(Text::cstr(Text::Id::SettingsMusic), &settings.musicVolume);
   finished |= ImGui::IsItemDeactivatedAfterEdit();
-  changed |= volumeSlider("Sound effects", &settings.sfxVolume);
+  changed |= volumeSlider(Text::cstr(Text::Id::SettingsSfx), &settings.sfxVolume);
   finished |= ImGui::IsItemDeactivatedAfterEdit();
-  if (ImGui::Checkbox("Mute all (M)", &settings.muted)) {
+  if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsMute), &settings.muted)) {
     changed = true;
     finished = true;
   }
   if (changed) publishAudio();
   if (finished) settings.save(Settings::DEFAULT_FILENAME);
 
-  ImGui::SeparatorText("Controls");
+  ImGui::SeparatorText(Text::cstr(Text::Id::SettingsControls));
   int scheme = settings.modernControls ? 1 : 0;
   bool schemeChanged =
-      ImGui::RadioButton("Classic: click to move", &scheme, 0);
-  ImGui::SetItemTooltip(
-      "RMB moves, or attacks the enemy under the cursor. A then LMB "
-      "attack-moves; S stops. W casts your second ability. Move before a "
-      "swing lands to cancel it.");
-  schemeChanged |= ImGui::RadioButton("Modern: WASD", &scheme, 1);
-  ImGui::SetItemTooltip(
-      "WASD moves. LMB auto-attacks the enemy under the cursor, or the "
-      "nearest. RMB casts your second ability. A swing roots you until it "
-      "ends.");
+      ImGui::RadioButton(Text::cstr(Text::Id::SettingsClassic), &scheme, 0);
+  ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsClassicTip));
+  schemeChanged |=
+      ImGui::RadioButton(Text::cstr(Text::Id::SettingsModern), &scheme, 1);
+  ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsModernTip));
   if (schemeChanged) {
     settings.modernControls = scheme == 1;
     EventBus::instance().publish(
@@ -885,19 +900,17 @@ void UISystem::renderSettingsPanel() {
     settings.save(Settings::DEFAULT_FILENAME);
   }
 
-  ImGui::SeparatorText("Display");
-  if (ImGui::Checkbox("Nameplates (Z)", &settings.nameplates)) {
+  ImGui::SeparatorText(Text::cstr(Text::Id::SettingsDisplay));
+  if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsNameplates), &settings.nameplates)) {
     if (arenaView) arenaView->setNameplates(settings.nameplates);
     settings.save(Settings::DEFAULT_FILENAME);
   }
-  ImGui::SetItemTooltip(
-      "Health bars and names over heads. Casts, warnings and damage numbers "
-      "always show.");
+  ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsNameplatesTip));
 
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Spacing();
-  if (ImGui::Button("Done", ImVec2(-1, 36))) open = false;
+  if (ImGui::Button(Text::cstr(Text::Id::SettingsDone), ImVec2(-1, 36))) open = false;
 
   ImGui::End();
   if (!open) showSettings = false;
@@ -1000,23 +1013,24 @@ void UISystem::renderPauseMenu() {
   ImGui::SetNextWindowSize(ImVec2(300, 250), ImGuiCond_Always);
 #endif
 
-  ImGui::Begin("Paused", nullptr,
+  ImGui::Begin((Text::get(Text::Id::PauseWindowTitle) + "###Paused").c_str(),
+               nullptr,
                ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                    ImGuiWindowFlags_NoCollapse);
 
-  ImGui::Text("Game Paused");
+  ImGui::TextUnformatted(Text::cstr(Text::Id::PauseHeading));
   ImGui::Separator();
   ImGui::Spacing();
 
   // Resume button (ESC)
-  if (ImGui::Button("Resume (ESC)", ImVec2(-1, 40))) {
+  if (ImGui::Button(Text::cstr(Text::Id::PauseResume), ImVec2(-1, 40))) {
     GameStateManager::instance().transitionTo(GameState::Playing);
   }
 
   ImGui::Spacing();
 
   // Settings button
-  if (ImGui::Button("Settings", ImVec2(-1, 40))) {
+  if (ImGui::Button(Text::cstr(Text::Id::MenuSettings), ImVec2(-1, 40))) {
     showSettings = true;
   }
 
@@ -1024,7 +1038,7 @@ void UISystem::renderPauseMenu() {
 
   // Leave to the main menu. The match keeps running for the crew; this
   // client stops showing and playing it, and can Rejoin or Abandon there.
-  if (ImGui::Button("Leave to Main Menu", ImVec2(-1, 40))) {
+  if (ImGui::Button(Text::cstr(Text::Id::PauseLeave), ImVec2(-1, 40))) {
     awayCharacterId = CharacterSelectionState::instance().getSelectedCharacterId();
     CharacterSelectionState::instance().reset();
     clientPrediction->resetCharacterSelection();  // out of the fight
@@ -1036,7 +1050,7 @@ void UISystem::renderPauseMenu() {
   ImGui::Spacing();
 
   // Quit button (not in the browser: see renderTitleScreen)
-  if (ImGui::Button("Quit", ImVec2(-1, 40))) {
+  if (ImGui::Button(Text::cstr(Text::Id::MenuQuit), ImVec2(-1, 40))) {
     Logger::info("Quit: the Quit button");
     window->close();
   }

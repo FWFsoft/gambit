@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "name": "ElitePunch3",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 90,
+  "inputs": [
+    "EliteKey3.png"
+  ],
+  "from_task": null,
+  "task_id": "01a234ee-a8d9-7229-abd5-8b42a0f3a820",
+  "endpoint": "image-to-3d",
+  "task_name": "ElitePunch3",
+  "saved": "2026-12-01"
+}

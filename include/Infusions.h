@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "AbilitySystem.h"
+#include "TalentTuning.h"
 
 // Suit infusions. See specs/genera-and-infusion-system.md.
 //
@@ -91,5 +92,56 @@ void tick(AbilitySystem& sys, Player& player, float dtMs);
 float speedMultiplier(const Player& player);
 // Immune to crowd control while this holds.
 bool blocksCrowdControl(const Player& player);
+
+// ---- signature talents (G5, #127) --------------------------------------------
+// Tuning: include/TalentTuning.h (the tooltips read it too).
+using Arena::TalentTuning::SETUP_MS;
+using Arena::TalentTuning::SETUP_VULNERABLE;
+using Arena::TalentTuning::CROWD_SHIELD_RADIUS;
+using Arena::TalentTuning::CROWD_SHIELD_MAX;
+using Arena::TalentTuning::GATHER_MS;
+using Arena::TalentTuning::GATHER_REACH;
+using Arena::TalentTuning::LOCKDOWN_EXTEND;
+using Arena::TalentTuning::PURIFIER_GATE_MS;
+using Arena::TalentTuning::ARRIVAL_CHECK_MS;
+using Arena::TalentTuning::ARRIVAL_RADIUS;
+using Arena::TalentTuning::ARRIVAL_HEAL;
+using Arena::TalentTuning::LIFEBLOOD_HEAL;
+using Arena::TalentTuning::LIFEBLOOD_MAX_EFFECTS;
+using Arena::TalentTuning::RETRIBUTION_CAP;
+using Arena::TalentTuning::LIGHTNING_ROD_MS;
+using Arena::TalentTuning::LIGHTNING_ROD_RADIUS;
+using Arena::TalentTuning::ANCHOR_STILL_MS;
+using Arena::TalentTuning::ANCHOR_RADIUS;
+using Arena::TalentTuning::BASTION_REGEN_MS;
+using Arena::TalentTuning::BASTION_BASE_CAP;
+using Arena::TalentTuning::BASTION_HEALTH_PER_GUARD;
+using Arena::TalentTuning::OVERKILL_MAX;
+using Arena::TalentTuning::OVERKILL_PER_STACK;
+using Arena::TalentTuning::OVERKILL_STACK_CRIT;
+using Arena::TalentTuning::OVERKILL_CRIT_LINE;
+using Arena::TalentTuning::OVERKILL_CRIT_RATIO;
+using Arena::TalentTuning::OVERCLOCK_VULNERABLE;
+using Arena::TalentTuning::OVERCLOCK_EXTRA_EMPOWERED;
+using Arena::TalentTuning::OVERCLOCK_OPENER;
+using Arena::TalentTuning::OVERCLOCK_QUIET_MS;
+using Arena::TalentTuning::OVERCLOCK_FIGHT_RADIUS;
+using Arena::TalentTuning::MOMENTUM_CAP;
+using Arena::TalentTuning::OPPORTUNIST_MS;
+
+// The acting player threw, pulled, knocked up or grabbed `enemy`.
+void onDisplaced(AbilitySystem& sys, Player& player, Enemy& enemy);
+// `healer` healed `target` (another player) for `amount` (before the
+// target's missing health caps it).
+void onHealDone(AbilitySystem& sys, Player& healer, Player& target,
+                float amount);
+// `player` was given `stacks` of `type`; `before` is what they held.
+void onPlayerBuffed(AbilitySystem& sys, Player& player, EffectType type,
+                    int stacks, int before);
+// Guard, a shield or Fortified kept `amount` damage off the player.
+void onDamagePrevented(Player& player, float amount);
+// Added to a critical hit's damage multiplier, given the crit chance the
+// hit rolled against.
+float critDamageBonus(const Player& player, float critChance);
 
 }  // namespace Infusions

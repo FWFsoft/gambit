@@ -20,8 +20,10 @@ inline int questionCount(int round, bool raid, float roll, int live) {
   return std::max(0, std::min(count, Tuning::QUESTION_MAX_LIVE - live));
 }
 
-// Whether a question may come with this pack at all.
+// Whether a question may come with this pack at all. Past the last round
+// is the boss fight: nothing marches on the ship there.
 inline bool questionFits(const QuestionDef& q, int round, bool raid) {
+  if (q.marchesOnShip && round > Tuning::ROUND_COUNT) return false;
   return (raid || q.inStrays) && round >= q.firstRound;
 }
 

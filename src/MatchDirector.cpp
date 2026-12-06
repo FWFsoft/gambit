@@ -9,6 +9,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
 #include "QuestionMix.h"
@@ -439,6 +440,7 @@ void MatchDirector::resetMatch() {
   bossId = 0;
   bossSpawned = false;
   prowlerPacks = 0;
+  prowlerBehemoths = 0;
   quietSec = 0.0f;
   zone = Tuning::ZONE_START_RADIUS[0] * zoneScale;
   dealRegions();
@@ -785,6 +787,30 @@ void MatchDirector::updateSpawning(float dtMs, bool bossPhase) {
   }
 }
 
+// A prowler pack sometimes brings the Behemoth, the Defender's question,
+// so it is not raid-only (2026-11-30). Same live cap and no-repeat rule as
+// every other question.
+void MatchDirector::prowlerBehemoth(float x, float y, int roundIndex) {
+  if (!questionsEnabled) return;
+  const Arena::QuestionDef* q =
+      Arena::questionFor(EnemyKind::VenoxaridBehemoth);
+  assert(q);
+  if (currentRound < q->firstRound || currentRound > Tuning::ROUND_COUNT) {
+    return;
+  }
+  if (lastQuestion == EnemyKind::VenoxaridBehemoth) return;
+  if (liveQuestions() >= Tuning::QUESTION_MAX_LIVE) return;
+  if (random01() >= Tuning::PROWLER_BEHEMOTH_CHANCE[roundIndex]) return;
+  abilities->clampToWorld(x, y);
+  EnemySystem::SpawnOptions options;
+  options.prowler = true;
+  enemies->spawn(EnemyKind::VenoxaridBehemoth, x, y, options);
+  abilities->fxAnnounce(Announcement::QuestionBehemoth);
+  lastQuestion = EnemyKind::VenoxaridBehemoth;
+  prowlerBehemoths++;
+  Logger::info("Match: a Behemoth prowls in from the field");
+}
+
 // Prowlers (H4): when the crew has walked for a while with no enemy near
 // any of them, a small pack lands within aggro reach of one crewmate.
 // Only crewmates out in the field count: resting in the ship's ring is a
@@ -840,8 +866,11 @@ bool MatchDirector::spawnProwlers() {
     int r = std::min(std::max(currentRound, 1), Tuning::ROUND_COUNT) - 1;
     int size = std::uniform_int_distribution<int>(
         Tuning::PROWLER_SIZE_MIN[r], Tuning::PROWLER_SIZE_MAX[r])(rng);
+    spawningProwlers = true;
     spawnPack(x, y, size, false);
+    spawningProwlers = false;
     prowlerPacks++;
+    prowlerBehemoth(x, y, r);
     return true;
   }
   return false;
@@ -886,6 +915,7 @@ void MatchDirector::spawnPack(float x, float y, int size, bool targetShip,
 
     EnemySystem::SpawnOptions options;
     options.targetShip = targetShip;
+    options.prowler = spawningProwlers;
     options.healthScale = healthScale;
     options.damageScale = damageScale;
     if (thugs) {
@@ -1019,6 +1049,7 @@ void MatchDirector::updateZoneDamage(float dtMs) {
     if (currentPhase != MatchPhase::BossFight) continue;
     if (shipDistance <= zone) continue;
     // Outside the boss arena's shield the planet itself is killing you.
+    HealthLedger::Scope zone(HealthLedger::Cause::ZoneDamage);
     abilities->damagePlayer(
         player, player.maxHealth * Tuning::ZONE_DAMAGE_PER_SECOND * 0.5f, 0,
         DamageFlag::Dot);

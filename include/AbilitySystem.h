@@ -318,6 +318,10 @@ class AbilitySystem {
   // on-hit infusions still fire, so their damage comes from infusions only.
   void touchEnemy(uint32_t attackerId, Enemy& enemy,
                   uint32_t flags = DamageFlag::None);
+  // Damage each enemy kind has dealt to the crew, before shields (ArenaSim).
+  float crewDamageBy(Arena::EnemyKind kind) const {
+    return crewDamageByKind[static_cast<int>(kind)];
+  }
   float damagePlayer(Player& player, float amount, uint32_t sourceEnemyId,
                      uint32_t flags = DamageFlag::None);
   // The hero's archetype right now (Fagan's relic can change it).
@@ -331,8 +335,10 @@ class AbilitySystem {
   // durationMs < 0 uses the effect's base duration.
   void applyToEnemy(Enemy& enemy, EffectType type, int stacks,
                     uint32_t sourceId, float durationMs = -1.0f);
+  // refresh = false: stacks added to an existing instance keep its timer.
   void applyToPlayer(Player& player, EffectType type, int stacks,
-                     uint32_t sourceId, float durationMs = -1.0f);
+                     uint32_t sourceId, float durationMs = -1.0f,
+                     bool refresh = true);
   void grantShield(Player& player, float amount, float durationMs);
   // Hitstop length for a melee hit of `power` damage by an attacker with
   // `hasteStacks` Haste (Arena::Tuning::HITSTOP_*).
@@ -544,9 +550,8 @@ class AbilitySystem {
   // `playerId` controlled or moved `enemy`. Only Playmakers earn credit.
   void noteSetup(uint32_t playerId, Enemy& enemy);
   // The acting player moved `enemy` (shove, knock-up, pull, throw).
-  void noteDisplaced(Enemy& enemy) {
-    if (acting.playerId != 0) noteSetup(acting.playerId, enemy);
-  }
+  // Also fires the actor's on-displace talents (Setup, Gather).
+  void noteDisplaced(Enemy& enemy);
 
   // Running totals per player for ArenaSim's balance table (issue #113).
   // Never reset by the game: the sim reads them at the end of a run.
@@ -564,6 +569,10 @@ class AbilitySystem {
   }
 
  private:
+  // ArenaSim's health ledger: what damagePlayer took, and why.
+  void recordLoss(const Player& player, float lost, uint32_t sourceEnemyId,
+                  uint32_t flags);
+  float crewDamageByKind[static_cast<int>(Arena::EnemyKind::Count)] = {};
   std::unordered_map<uint32_t, Tally> tally;
   std::unordered_map<uint32_t, Player>& players;
   EnemySystem* enemies;

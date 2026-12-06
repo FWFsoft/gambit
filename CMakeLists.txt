@@ -4,6 +4,10 @@ project(GameEngine)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Text (include/Text.h) finds assets/text/ from the working directory, or
+# from here when a test runs in the build directory.
+add_compile_definitions(GAMBIT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
 # Code coverage options
 option(ENABLE_COVERAGE "Enable code coverage" OFF)
 
@@ -182,6 +186,7 @@ add_executable(Server
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -216,6 +221,7 @@ add_executable(Client
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/RemotePlayerInterpolation.cpp
     src/RenderSystem.cpp
     src/TiledMap.cpp
@@ -264,6 +270,7 @@ add_executable(Client
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -313,6 +320,7 @@ add_executable(HeadlessClient
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/RemotePlayerInterpolation.cpp
     src/HeadlessRenderSystem.cpp
     src/HeadlessUISystem.cpp
@@ -373,6 +381,7 @@ add_executable(ArenaSim
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -458,6 +467,7 @@ add_executable(test_client_prediction
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/NetworkClient.cpp
     src/transport/ENetTransport.cpp
     src/CollisionSystem.cpp
@@ -554,6 +564,7 @@ add_executable(test_wade_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -571,6 +582,7 @@ add_executable(test_auto_attack
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -588,6 +600,7 @@ add_executable(test_infusions
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -605,6 +618,7 @@ add_executable(test_crown
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -617,6 +631,27 @@ target_include_directories(test_crown SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_crown PRIVATE include tests)
 target_link_libraries(test_crown PRIVATE spdlog::spdlog SDL2::SDL2)
 
+# Signature talents (G5, #127): one tier-3 option per tree per archetype.
+add_executable(test_signature_talents
+    tests/test_signature_talents.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_signature_talents SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_signature_talents PRIVATE include tests)
+target_link_libraries(test_signature_talents PRIVATE spdlog::spdlog SDL2::SDL2)
+
 # CPU builds (H3, #123): build choice and the slotting policy.
 add_executable(test_cpu_builds
     tests/test_cpu_builds.cpp
@@ -626,6 +661,7 @@ add_executable(test_cpu_builds
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -645,6 +681,7 @@ add_executable(test_points_of_interest
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -664,6 +701,7 @@ add_executable(test_roof_turrets
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -683,6 +721,7 @@ add_executable(test_channeler
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -693,6 +732,24 @@ add_executable(test_channeler
 target_include_directories(test_channeler PRIVATE include tests)
 target_link_libraries(test_channeler PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_health_ledger
+    tests/test_health_ledger.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_health_ledger PRIVATE include tests)
+target_link_libraries(test_health_ledger PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_diver
     tests/test_diver.cpp
     src/Logger.cpp
@@ -700,6 +757,7 @@ add_executable(test_diver
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -710,6 +768,24 @@ add_executable(test_diver
 target_include_directories(test_diver PRIVATE include tests)
 target_link_libraries(test_diver PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_enemy_wound
+    tests/test_enemy_wound.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_enemy_wound PRIVATE include tests)
+target_link_libraries(test_enemy_wound PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_warden
     tests/test_warden.cpp
     src/Logger.cpp
@@ -717,6 +793,7 @@ add_executable(test_warden
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -734,6 +811,7 @@ add_executable(test_threat
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -751,6 +829,7 @@ add_executable(test_setup_credit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -768,6 +847,7 @@ add_executable(test_zephyr_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -785,6 +865,7 @@ add_executable(test_camping
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -804,6 +885,7 @@ add_executable(test_character_swap
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -822,6 +904,7 @@ add_executable(test_nolan_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -839,6 +922,7 @@ add_executable(test_isaac_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -856,6 +940,7 @@ add_executable(test_mina_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -873,6 +958,7 @@ add_executable(test_kade_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -890,6 +976,7 @@ add_executable(test_jeff_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -907,6 +994,7 @@ add_executable(test_nyx_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -924,6 +1012,7 @@ add_executable(test_gravon_kit
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp
@@ -948,6 +1037,7 @@ add_executable(test_headless_movement
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/RemotePlayerInterpolation.cpp
     src/HeadlessRenderSystem.cpp
     src/HeadlessUISystem.cpp
@@ -1021,6 +1111,7 @@ add_executable(test_planet_map
     tests/test_planet_map.cpp
     src/Logger.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
 )
@@ -1049,6 +1140,7 @@ add_executable(test_crew_clarity
     tests/test_crew_clarity.cpp
     src/ArenaClient.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/Effect.cpp
     src/Logger.cpp
     src/NetworkProtocol.cpp
@@ -1071,6 +1163,17 @@ target_include_directories(test_question_mix PRIVATE include tests)
 target_link_libraries(test_question_mix PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME QuestionMix COMMAND test_question_mix)
 
+# Player-facing text (issue #85): keys, placeholders, locale files.
+add_executable(test_text
+    tests/test_text.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_text PRIVATE include tests)
+target_link_libraries(test_text PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME Text COMMAND test_text)
+
 add_test(NAME LifelineAnchors COMMAND test_lifeline_anchors)
 add_test(NAME CameraAndFogOfWar COMMAND test_camera_fog)
 add_test(NAME MusicZone COMMAND test_music_zone)
@@ -1082,10 +1185,13 @@ add_test(NAME WadeKit COMMAND test_wade_kit)
 add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME Infusions COMMAND test_infusions)
 add_test(NAME Crown COMMAND test_crown)
+add_test(NAME SignatureTalents COMMAND test_signature_talents)
 add_test(NAME CpuBuilds COMMAND test_cpu_builds)
 add_test(NAME RoofTurrets COMMAND test_roof_turrets)
 add_test(NAME Channeler COMMAND test_channeler)
 add_test(NAME Diver COMMAND test_diver)
+add_test(NAME EnemyWound COMMAND test_enemy_wound)
+add_test(NAME HealthLedger COMMAND test_health_ledger)
 add_test(NAME Warden COMMAND test_warden)
 add_test(NAME Threat COMMAND test_threat)
 add_test(NAME SetupCredit COMMAND test_setup_credit)
@@ -1301,6 +1407,7 @@ set(WASM_CLIENT_SOURCES
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp
+    src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/Infusions.cpp

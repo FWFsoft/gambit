@@ -319,6 +319,334 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/sprite_forge/actors/zephyr.py` (`MOCAP_KIT`,
   `joint_table`), `art/models/mocap/Zephyr_*.json`,
   `assets/sprites/actors/Zephyr.png`, manifest
+## 2026-12-05: Every build beats its bare kit; Chimera is the one to watch; Overkill's dead half fixed (G5, #127)
+- **Decision:**
+  - **Build lab (sim only):** `ArenaSim --preset Hero=Build` hands a bot
+    its build's whole end state as round 1 starts, through the normal slot
+    rules: core, deep tree to tier 4 (Exalted), shallow tree to tier 3,
+    other trees to tier 2. A wide build takes every tree to tier 3, with one
+    genus per tree. `--bare Hero` keeps the suit empty. Either way that bot
+    never slots again. Every build costs the same 17 Raw infusions.
+  - **Result:** 80 seeds per row (20 each from seeds 1, 101, 201, 301), the
+    default crew. Score vs the same hero's bare kit; z is the difference
+    over its standard error.
+
+    | Build | Hero | Score (bare) | vs bare | Dmg out | Heal out | Hero downs | Crew downs |
+    |---|---|---|---|---|---|---|---|
+    | bare kit | Suds / Gravon / Isaac / Zephyr | 3115 / 4774 / 1468 / 5974 | | 4049 / 12727 / 0 / 9044 | 0 / 0 / 2319 / 0 | 0.23 / 0.71 / 0.83 / 0.35 | 1.75 / 2.46 / 1.65 / 1.52 |
+    | 1. Permafrost Lockdown | Zephyr | 7157 | +20% (z 5.8) | 14100 | 0 | 0.08 | 0.85 |
+    | 2. Puppet Master | Zephyr | 8393 | +40% (z 11.7) | 26055 | 0 | 0.00 | 0.70 |
+    | 3. Gravity Well | Zephyr | 8380 | +40% (z 12.6) | 9470 | 110 | 0.09 | 1.04 |
+    | 4. Hot Potato | Zephyr | 8824 | +48% (z 14.4) | 12584 | 0 | 0.17 | 1.24 |
+    | 5. Battery | Isaac | 4289 | +192% (z 36.7) | 11170 | 1403 | 0.19 | 0.53 |
+    | 6. Plague Doctor | Isaac | 4052 | +176% (z 23.5) | 0 | 516 | 0.00 | 0.03 |
+    | 7. Courier | Isaac | 1214 | **-17% (z -6.8)** | 0 | 1318 | 0.06 | 0.19 |
+    | 7. Courier | Zephyr | 6732 | +13% (z 4.2) | 11050 | 0 | 0.11 | 1.34 |
+    | 8. Thornwall | Suds | 5748 | +85% (z 17.4) | 13571 | 0 | 0.03 | 1.01 |
+    | 9. Pressure Keg | Suds | 5370 | +72% (z 15.3) | 15709 | 30 | 0.01 | 1.19 |
+    | 10. Glacier Turret | Suds | 7134 | +129% (z 26.0) | 26704 | 0 | 0.01 | 0.30 |
+    | 10. Glacier Turret | Gravon | 8381 | +76% (z 22.2) | 27666 | 0 | 0.01 | 0.81 |
+    | 11. Haymaker | Gravon | 9215 | +93% (z 27.2) | 33281 | 8 | 0.09 | 0.85 |
+    | 12. Glass Comet | Gravon | 7968 | +67% (z 22.0) | 26093 | 0 | 0.05 | 0.85 |
+    | 13. Momentum | Gravon | 8151 | +71% (z 22.4) | 27147 | 0 | 0.06 | 0.76 |
+    | 14. Plague Chain | Gravon | 8276 | +73% (z 21.8) | 24836 | 0 | 0.08 | 1.04 |
+    | 15. Cauterizer | Gravon | 8825 | +85% (z 24.6) | 31725 | 5 | 0.05 | 0.59 |
+    | 16. Overkill | Gravon | 7498 | +57% (z 18.0) | 24164 | 0 | 0.03 | 0.84 |
+    | 17. Core Loop | Suds / Gravon / Isaac / Zephyr | 5032 / 7332 / 4294 / 8221 | +62 / +54 / +193 / +38% | | | | 0.66 / 0.86 / 0.53 / 0.96 |
+    | 18. Chimera | Suds / Gravon / Isaac / Zephyr | 6565 / 9152 / 6668 / 8721 | +111 / +92 / +354 / +46% | | | | 0.59 / 0.72 / 0.16 / 0.80 |
+
+    For context, normal play (drops, random build) scores 3284 / 7206 / 1812
+    / 6500. Builds there are rarely finished; only Gravon gets most of his.
+  - **Overkill:** the "crit chance over 100% becomes crit damage" half could
+    never pay out, because crit chance tops out at 45% (Sharpened 40% + Killer
+    Instinct 5%). Now each Overkill stack also adds 10% crit chance
+    (`OVERKILL_STACK_CRIT`), so stacking Sharpened is the way past 100%. The
+    line (`OVERKILL_CRIT_LINE`, 100%) and ratio (`OVERKILL_CRIT_RATIO`, 1) are
+    constants. The tooltip says both rules.
+- **Pillars:**
+  - **Creative Builds:** serves, with a warning. Every build beats its bare
+    kit, but Chimera (wide, one genus per tree) is first or second on every
+    hero: top for Isaac (+354%) and near the top for the rest (Gravon 9152 vs
+    Haymaker 9215; Zephyr 8721 vs Hot Potato 8824; Suds 6565, second to
+    Glacier Turret). That is a dominant-option risk.
+  - **Comradery:** serves. Most builds cut crew downs a lot, Courier and
+    Plague Doctor most of all (1.65 to 0.19 and 0.03).
+  - **Clarity:** neutral. The Overkill tooltip is longer; it's flagged for the
+    human copy pass (#85).
+- **Why:**
+  - **Courier on Isaac** is the one build that loses score to its bare kit
+    (-17%). It still makes the crew far safer (crew downs 1.65 to 0.19), and
+    Isaac heals less because there is less to heal. Winger score doesn't
+    count prevented damage, so this is a scoring gap more than a weak build.
+  - **Chimera's edge** probably comes from four tier-3 talents (one per tree)
+    against a deep build's one tier-3 and one tier-4 for the same 17
+    infusions, plus Hybrid Vigor counting four genera. Not changed here; it
+    needs a design call: cap the wide path, or make depth pay more.
+  - **Overkill:** three options were compared on Gravon. (a) Keep the 100%
+    line and drop the dead half from the text. (b) Move the line to 40% with
+    4x conversion, which is a hidden flat +20% crit damage while Sharpened.
+    (c) Stacks add crit chance, so the 100% line becomes reachable. Results
+    (score, 80 seeds): Overkill build 7498 / 7586 / 7633 (±125), all within
+    noise; Haymaker 9215 in all three. (c) keeps the spec's fantasy ("stack
+    Sharpened until every hit crits, then crits get bigger") and rewards
+    combining Sharpened sources (Crown, Focused, Inspired), so it was chosen.
+  - **Sim limit:** the CPU pilot never fully charges Gravon's Ravager's Edge,
+    his only Sharpened. So in the sim Haymaker's Overkill never fires, and
+    the Overkill build only gets Sharpened from its Crown. A human Gravon will
+    see more of it; check it in a playtest.
+- **Status:** Built, needs review (Chimera's lead and the Overkill rework).
+- **Where:** `include/CpuBuilds.h`, `src/CpuBuilds.cpp` (`presetEndState`),
+  `tests/arena_sim.cpp` (`--preset`, `--bare`, dmg out and score ±se
+  columns), `include/TalentTuning.h`, `src/Infusions.cpp`,
+  `src/ArenaData.cpp`, `assets/text/en.txt`, `tests/test_cpu_builds.cpp`,
+  `tests/test_signature_talents.cpp`, `tools/text/review_sheet.py`,
+  `docs/copy/REVIEW.md`.
+
+## 2026-12-02: Venoxarid Elite gets a hand-keyed overhand right, like the Grunt
+- **Decision:** The Elite's `attack` is now data
+  (`art/models/VenoxaridElite.anim.json`), keyed the same way as the Grunt's:
+  wind-up on frame 4, strike on 5, follow-through on 6, guard on 0 and 8,
+  frames 1-3 and 7 eased by the bake. A human posed the three keys in the
+  pose editor against three Meshy reference models
+  (`art/models/refs/ElitePunch1..3.glb`) made from one gpt-image-2 key-pose
+  sheet. Timing is unchanged (9 frames at 16 fps), so the server telegraph and
+  the client's 45% hold are untouched. Idle, run, hit and death are the old
+  code-posed motion solved into controls. The Elite has finger joints now
+  and closes its fists at the strike (grips copied from the Grunt).
+  - **Shared code:** the thugs' data-driven logic moved to
+    `tools/sprite_forge/actors/_venox_data.py`; the Grunt's baked keys hash
+    the same before and after (`e09a9071d059`).
+  - **Tooling:** `meshy.py image` (Meshy image-to-image) made the key-pose
+    sheet. The three nano-banana sheets were rejected (duplicate panels, a
+    jab, a drifting design); gpt-image-2 gave a consistent one.
+- **Pillars:** Clarity serves: the Elite now has a readable telegraph (coil
+  back, then a driven forward punch) that matches the Grunt's, so the same
+  warning means the same thing across the Venoxarid line. Strategic Crunch:
+  neutral, timing unchanged. Comradery and Creative Builds: neutral.
+- **Why:** Next enemy closest to the Grunt without a hand-keyed attack. Kept
+  the Grunt's timing and grips so the two read alike. Meshy cost: 114 credits
+  (image sheets plus three 30-credit models).
+  Checks: silhouette lineup (`silhouette.py --legacy`) still flags the Elite
+  as a look-alike of the Grunt, the Juggernauts and others, as before; the
+  idle shape is unchanged, so this is pre-existing and not made worse by
+  this change (not re-scored per frame). Looked at the attack frames in four
+  directions (`docs/prototype/elite_attack.gif`). **Not verified:** the
+  fist axis is copied from the Grunt and the closed hands were not checked
+  in close-up; the game does not build here, so it has not been seen in the
+  game.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_elite.py`,
+  `tools/sprite_forge/actors/_venox_data.py`,
+  `art/models/VenoxaridElite.anim.json`, `art/models/refs/ElitePunch1..3.glb`,
+  `assets/sprites/actors/VenoxaridElite.png`,
+  `docs/prototype/elite_attack.gif`, `docs/prototype/elite_attack_slow.gif`
+
+---
+
+## 2026-12-02: Player-facing text moves to a string table (#85)
+- **Decision:** every string a player reads on the main surfaces now lives in
+  `assets/text/en.txt` (886 keys), not in the code. Covered: HUD (top bar,
+  action bar, target plate, threat, prompts, camp panel, downed and end
+  screens), banners and floating text, the suit screen and its tooltips, the
+  pack view, menus (title, character select, main, settings, pause), crew
+  cards, world labels, and every kit, core, infusion, part and talent
+  name and description, plus genus, tree, grade, role and enemy names.
+  - Format: `key = text`, one per line, with named placeholders
+    (`{damage}`). Code names keys through `Text::Id` (`include/TextKeys.def`),
+    so a typo fails to compile; table text is keyed by string and checked by
+    `tests/test_text.cpp`, which also checks there are no unused keys and that
+    every placeholder is filled.
+  - Talent numbers now come from `include/TalentTuning.h`, which the rules in
+    `src/Infusions.cpp` use too, so a talent tooltip cannot drift from what it
+    does. The G5 signature talents' tuning moved there from
+    `include/Infusions.h` (which now aliases it). Part and Crown text use the
+    existing constants.
+  - A translation is a new `assets/text/<locale>.txt` and `language=<locale>`
+    in settings.ini; missing keys fall back to English. None is added.
+  - Wording is unchanged, except three fixes where the text was wrong:
+    Toxic Blade said enemies "gain Wound" (the code applies Poison); the Crown
+    part said "(up to 5)" (Sharpened caps at 1); five kit strings used curly
+    apostrophes that the default font draws as "?".
+  - `docs/copy/REVIEW.md` lists every string with where it shows and 122
+    flags (unclear, jargon, inconsistent names, too long, numbers not tied to
+    the code) for the human copy pass. #85 stays open for that pass.
+- **Pillars:** Clarity (one place to fix wording; numbers in tooltips match
+  the rules). Neutral on the others: nothing looks or plays differently.
+- **Why:** the user asked for a human touch on the wording and for the text
+  to be in one place for translation and de-slopping, instead of an agent
+  rewording it. A JSON file was considered; no JSON library is in vcpkg, and
+  `key = text` is easier for a writer to edit.
+- **Not yet extracted:** status effect names in `src/Effect.cpp` (chips,
+  tooltips), ability key labels (LMB, Q...), the dev panels (training meter,
+  effect lab), the prototype arena's compass labels, the legacy prototype UI
+  in `src/UISystem.cpp` (inventory, objectives window, YOU DIED), hero names
+  (also used as ids), and the numbers inside kit and genus-effect
+  descriptions (written in the text; the review sheet flags each).
+- **Status:** Built, needs review
+- **Where:** `include/Text.h`, `src/Text.cpp`, `include/TextKeys.def`,
+  `assets/text/en.txt`, `include/TalentTuning.h`, `tests/test_text.cpp`,
+  `tools/text/review_sheet.py`, `docs/copy/REVIEW.md`
+
+## 2026-12-02: The 16 signature talents, and CPU builds take them (G5, #127)
+- **Decision:** every tree's tier 3 gets a third option that only one
+  archetype sees (specs/infusion-builds.md, "Signature talents"), plus the
+  Hybrid Vigor rework. Another archetype's signature is not drawn in the
+  suit and cannot be slotted; yours wears a gold second ring and says
+  "<Archetype> signature talent" in its tooltip.
+  - **Playmaker:** Setup (grab, throw, pull or knock up: Vulnerable x3 for
+    3 s), Crowd Shield (+1 Fortified per enemy you control within 300, up
+    to 5), Gather (a thrown enemy strips the debuffs off what it touches
+    for 0.6 s of flight; Doomed ones are copied, not taken), Lockdown (CC
+    on enemies your core affects lasts 50% longer, Doomed meanwhile).
+  - **Winger:** Conduit (heals hand the ally 1 stack of each buff you
+    carry, never more than you hold), Purifier (heals turn the ally's
+    heaviest debuff into its opposite buff, once a second per ally),
+    Arrival (0.35 s after SHIFT, allies within 150 get Haste x2 and 5% max
+    health), Lifeblood (the core heals each ally it touches 3% max health
+    per effect it changed on them, up to 5; Stasis counts the buffs it
+    freezes).
+  - **Defender:** Retribution (damage Guard, shields and Fortified keep
+    off is stored, up to 60, and dealt by your next hit), Lightning Rod
+    (SHIFT: Marked and Fortified x2 for 3 s, enemies within 300 taunted),
+    Anchor (after 1 s still, allies within 250 are Fortified and
+    Unbounded), Bastion (1 Guard every 2 s up to 3, +1 cap per 25 max
+    health above base).
+  - **Striker:** Overkill (crit chance over 100% becomes crit damage;
+    Sharpened re-applied while Sharpened adds 10% crit damage, up to 10,
+    until it ends), Overclock (always Vulnerable x3 unless Fortified;
+    Empowered counts 3 stacks past its cap; an enemy within 400 after 5 s
+    with none Empowers you x2), Momentum (+1% damage per 1% move speed
+    above base, up to 40%), Opportunist (killing an enemy carrying a
+    crewmate's debuff takes 1 s off your core).
+  - **Hybrid Vigor** also counts distinct buffs on you (up to 6).
+  - **CPU builds** take the signature where the spec names it, in the deep
+    tree or the shallow tree's tier 3; a two-archetype build falls back
+    (a Playmaker Courier takes Tailwind, a Striker Glacier Turret skips
+    Anchor). Retribution is in no build: the spec gives none to the
+    Defender's Offense signature.
+- **Pillars:** Creative Builds (each archetype now has four ways to bend a
+  tree its own way, and the same item tree reads differently per hero);
+  Comradery (most signatures pay off through the crew: Setup, Conduit,
+  Arrival, Anchor, Lightning Rod, Opportunist); Clarity (the gold ring
+  marks yours; other archetypes' nodes are hidden so the suit is not
+  crowded). Trades against Clarity a little: tier 3 now shows three options
+  instead of two, and Gather, Conduit and Purifier add more effect-verb
+  flashes in fights.
+- **Why:** #127 and the spec's order of work, item 5. Readings the table
+  left open, each a first guess:
+  - "Grab, throw, slam or knock up" is any displacement the Playmaker
+    causes (the setup-credit hook) plus a grab.
+  - Overkill: Sharpened is one stack and flat 40% crit today, so "crit
+    over 100%" never fires yet, and "stacks past the cap" counts
+    re-applications. It waits on the crit system in the spec.
+  - Overclock's "each fight" is "an enemy within 400 after 5 s with none";
+    any Fortified (not only your own Inversion) holds the Vulnerable off.
+  - **Conflict with the spec:** build 3 (Gravity Well) lists Crowd Shield
+    in its Genealogy tree, but the signature table puts it in Defense. As
+    built it is the shallow Defense pick, and Genealogy tier 3 stays Shared
+    Gift (noted in the spec).
+  - ArenaSim (80 seeds, starts 1/101/201/301), before -> after:
+    default crew wins 79 -> 80/80, crew downs 1.68 -> 1.60, dead time
+    25.5% -> 25.3%; Suds/Gravon/Stitches/Zephyr wins 77 -> 75/80, downs
+    3.61 -> 3.66, dead time 25.9% -> 26.3% (both within batch noise).
+    Gravon's builds score 6.6k-8.1k (default crew; was 6.5k-7.9k), Haymaker
+    still on top, no new runaway. Only Gravon reliably reaches tier 3 (the
+    top scorer collects the drops); Isaac, Suds and Zephyr finish 10-40% of
+    their builds, so most signatures barely show in the sim yet.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h` and `src/ArenaData.cpp` (Talent,
+  SuitNode::archetype, nodeOpenTo, SuitSlots::archetype),
+  `include/Infusions.h` and `src/Infusions.cpp` (tuning and behaviour),
+  `src/AbilitySystem.cpp` (displace, heal, buff, crit and
+  damage-prevented hooks), `src/ArenaHud.cpp`, `src/CpuBuilds.cpp`,
+  `tests/test_signature_talents.cpp`, `tests/test_cpu_builds.cpp`,
+  `tests/arena_sim.cpp` (score per build), `specs/infusion-builds.md`
+## 2026-12-02: Enemy Wound rules are switchable; defaults unchanged until a human picks (H4, #126)
+- **Decision:** every Wound an enemy applies now goes through one place
+  (`EnemySystem::woundPlayer`) with three switches, all off by default so
+  the game plays exactly as before:
+  - **Refresh** (`ENEMY_WOUND_REFRESHES`, default on): off means a new enemy
+    stack joins the Wound already there without resetting its 6 s timer, so
+    enemy Wound "hurts more, never lasts longer".
+  - **Caps** (`GRUNT_WOUND_CAP`, `BEHEMOTH_WOUND_CAP`,
+    `OTHER_ENEMY_WOUND_CAP`, default 0 = none): that enemy's Wound stops
+    adding stacks at this many on the target, like a pack Brute's 3.
+  - **Scaling** (`ENEMY_WOUND_SCALES`, default off): enemy Wound stacks
+    follow the global and question damage multipliers, fractions carried
+    per enemy.
+  Heroes' own Wound (Stitches, Suds) is never affected. ArenaSim compares
+  them with `--wound-refresh 0|1`, `--wound-cap N`, `--wound-cap-all N`,
+  `--wound-scale 0|1`.
+- **Pillars:** Clarity is the aim: enemy Wound is about two thirds of the
+  default crew's lost health and arrives as ticks, not hits. Crunch is the
+  cost: every Wound cut removes pressure the game is already short of.
+- **Why:** 80 seeds per row (20 each from seeds 1, 101, 201, 301). Default
+  crew = Suds, Gravon, Isaac, Zephyr; Stitches crew = Suds, Gravon,
+  Stitches, Zephyr. "<half" is seconds per hero below half health (target
+  15-40 s, issue #126).
+
+  | variant | crew | wins | downs | dead | enemy Wound share | hits | <half s (per hero) |
+  |---|---|---|---|---|---|---|---|
+  | today | default | 79/80 | 1.68 | 25.5% | 67% | 1070 | 14 / 13 / 7 / 7 |
+  | today | Stitches | 77/80 | 3.61 | 25.9% | 31% | 1227 | 39 / 80 / 168 / 25 |
+  | A: no refresh | default | 79/80 | 0.62 | 30.9% | 63% | 887 | 8 / 7 / 6 / 4 |
+  | A | Stitches | 80/80 | 2.02 | 30.5% | 29% | 1096 | 34 / 69 / 119 / 24 |
+  | B3: Grunt+Behemoth cap 3 | default | 80/80 | 0.71 | 30.5% | 60% | 995 | 4 / 10 / 5 / 6 |
+  | B3 | Stitches | 80/80 | 1.71 | 30.0% | 24% | 1167 | 21 / 87 / 88 / 21 |
+  | B5: cap 5 | default | 79/80 | 0.90 | 30.2% | 64% | 960 | 6 / 14 / 7 / 4 |
+  | B5 | Stitches | 73/80 | 2.69 | 27.3% | 28% | 1259 | 34 / 75 / 123 / 23 |
+  | cap 3, every enemy | default | 80/80 | 0.26 | 30.7% | 55% | 996 | 2 / 8 / 5 / 3 |
+  | cap 3, every enemy | Stitches | 80/80 | 1.04 | 29.4% | 16% | 1096 | 18 / 88 / 91 / 15 |
+  | C: scales | default | 79/80 | 2.46 | 25.4% | 71% | 1078 | 18 / 14 / 8 / 8 |
+  | C | Stitches | 76/80 | 4.30 | 26.6% | 33% | 1233 | 44 / 72 / 174 / 28 |
+  | A+B3 | default | 80/80 | 0.30 | 31.4% | 57% | 902 | 4 / 4 / 3 / 3 |
+  | A+B3 | Stitches | 80/80 | 1.73 | 30.5% | 20% | 1165 | 23 / 56 / 95 / 19 |
+  | A+B5 | default | 79/80 | 0.53 | 31.1% | 61% | 898 | 6 / 7 / 7 / 3 |
+  | A+B5 | Stitches | 80/80 | 1.65 | 30.5% | 23% | 1091 | 29 / 67 / 113 / 24 |
+  | A+B3+C | default | 79/80 | 0.69 | 31.2% | 60% | 970 | 6 / 6 / 5 / 5 |
+  | A+B3+C | Stitches | 79/80 | 1.79 | 30.5% | 22% | 1156 | 20 / 53 / 91 / 16 |
+  | A+B3, questions x2.0 | default | 80/80 | 0.56 | 31.4% | 53% | 1162 | 6 / 4 / 6 / 4 |
+  | A+B3, questions x2.0 | Stitches | 79/80 | 1.89 | 29.9% | 20% | 1329 | 25 / 53 / 90 / 22 |
+  | A+B3, questions x2.5 | default | 79/80 | 0.53 | 31.1% | 50% | 1249 | 5 / 6 / 7 / 4 |
+  | A+B3, questions x2.5 | Stitches | 77/80 | 2.00 | 30.6% | 20% | 1508 | 29 / 56 / 97 / 24 |
+  | A+B3, all hits x1.5 | default | 77/80 | 0.65 | 31.0% | 48% | 1426 | 6 / 10 / 7 / 4 |
+  | A+B3, all hits x1.5 | Stitches | 78/80 | 2.59 | 27.6% | 19% | 1876 | 31 / 72 / 132 / 22 |
+  | **A+B3, all hits x2.0** | default | 77/80 | 1.15 | 30.9% | 43% | 1843 | 10 / 15 / 10 / 6 |
+  | **A+B3, all hits x2.0** | Stitches | 73/80 | 3.70 | 28.3% | 17% | 2324 | 39 / 94 / 159 / 31 |
+
+  Healing off (the #126 test "switching healing off doubles downs"): today
+  1.68 to 5.94 downs (default) and 3.61 to 8.81 (Stitches); A+B3 with all
+  hits x2.0: 1.15 to 6.97. Both pass.
+
+  What it shows:
+  - Every Wound cut (A, B, caps) lowers pressure a lot: downs fall from 1.68
+    to 0.3-0.9 and time below half health drops further under the 15-40 s
+    target. Dead time rises about 5 points because fights end sooner.
+  - Raising question-enemy damage (the direction a human chose for #167)
+    cannot buy that pressure back: question hits are too small a share
+    (x2.0 or x2.5 adds about 0.25 downs).
+  - Only raising every enemy's hit damage moves the pressure from Wound
+    ticks to readable hits while keeping it: A+B3 with all hits x2.0 keeps
+    wins at 96% / 91%, cuts the Wound share from 67% to 43%, and gets the
+    nearest to the #126 targets. But that is the global raise a human ruled
+    out for #167, so it is not shipped.
+  - Scaling (C) on its own adds pressure through Wound, the opposite of the
+    Clarity aim.
+  - Stitches' own Wound (about 4.6-6.9k per run, his 90-170 s below half
+    health) is out of scope here and untouched.
+  So the defaults stay as today. **A human should choose** between (1) no
+  change, (2) A+B3 alone (clearer and much easier), or (3) A+B3 with every
+  enemy's hits x2.0 (clearer, same pressure, reverses the "questions only"
+  call). Readability: the HUD already shows Wound as an icon with its stack
+  count and clock, on yourself and over crewmates, so nothing new was built.
+- **Status:** Accepted (requested by a human): merged with every switch
+  off (option 1). Revisit after a playtest shows whether enemy Wound feels
+  unfair or unreadable.
+- **Where:** `include/ArenaData.h` (Tuning: `ENEMY_WOUND_*`, `*_WOUND_CAP`),
+  `include/EnemySystem.h`, `src/EnemySystem.cpp` (`woundPlayer`),
+  `include/EffectManager.h`, `src/EffectManager.cpp`, `include/AbilitySystem.h`,
+  `src/AbilitySystem.cpp` (`refresh` flag), `tests/arena_sim.cpp`,
+  `tests/test_enemy_wound.cpp`
 
 ## 2026-12-02: Volgore's chain is drawn, and his landings send a molten line
 - **Decision:** two visual changes from the second playtest:
@@ -613,6 +941,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `CrewPilot.cpp`, `tests/arena_sim.cpp` (`--pack`), `ArenaData.cpp`
   (`slotsFromButtons`, Volgore), `ArenaHud.cpp`, `ArenaView.cpp` (Reach
   ring), `tests/test_threat.cpp`
+---
 
 ## 2026-11-30: Venoxarid Grunt's overhand right keyed by hand, with closed fists
 - **Decision:** The Grunt's `attack` is now keyed as data
@@ -663,6 +992,109 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `docs/prototype/grunt_attack.gif` (the clip played out, four directions)
 
 ---
+## 2026-11-30: Question enemies hit 1.5x harder (H4, #126)
+- **Decision:** The five enemy questions (Behemoth, Channeler, Juggernaut,
+  Diver, Warden) deal **1.5x** damage (`Tuning::QUESTION_DAMAGE_MULT`),
+  including the Diver's fixed pounce and maul. Camp trash and prowlers are
+  unchanged, and there is no global damage increase. ArenaSim gets
+  `--question-damage x` (and keeps `--enemy-damage x` for a global
+  comparison), a total ship damage line, and crew damage split into
+  "from questions" and "from other enemies".
+- **Pillars:** Clarity: the extra danger sits on the enemies that
+  telegraph it, so a hurt hero can tell what hurt them. Crunch: answering
+  the question matters more, and walking between camps does not get
+  harsher. Comradery: a Defender holding the Behemoth off the ship now
+  matters more, because its ship hits scale too. Creative Builds: neutral.
+- **Why:** The user chose the question-only direction ("question enemies
+  sounds right") and asked for a comparison in the sim first. Default crew
+  (Suds, Gravon, Isaac, Zephyr), 80 seeds (20 each from seeds 1, 101, 201
+  and 301):
+
+  | config | wins | dead time | crew downs/run | ship dmg/run | crew dmg from questions | from other enemies |
+  |---|---|---|---|---|---|---|
+  | baseline | 79/80 | 32.2% | 2.21 | 114 | 465 | 440 |
+  | questions x1.25 | 79/80 | 32.4% | 2.21 | 100 | 575 | 448 |
+  | **questions x1.5** | 78/80 | 33.1% | 1.89 | 94 | 613 | 456 |
+  | questions x1.75 | 79/80 | 32.8% | 2.10 | 116 | 754 | 438 |
+  | questions x2.0 | 77/80 | 32.5% | 2.26 | 119 | 824 | 417 |
+  | global x1.15 | 80/80 | 33.4% | 2.14 | 124 | 468 | 437 |
+  | global x1.25 | 76/80 | 33.6% | 1.84 | 142 | 490 | 474 |
+
+  Crew of Suds, Gravon, Stitches and Zephyr, same seeds:
+
+  | config | wins | crew downs/run | ship dmg/run | crew dmg from questions | from other enemies |
+  |---|---|---|---|---|---|
+  | baseline | 79/80 | 2.46 | 110 | 472 | 604 |
+  | questions x1.5 | 75/80 | 3.05 | 213 | 690 | 618 |
+  | global x1.15 | 77/80 | 3.19 | 132 | 625 | 875 |
+
+  With the default crew, downs barely move at any setting; batch noise
+  (about 0.3 downs) is bigger than the effect. The Stitches crew, which
+  has no dedicated healer, feels it: x1.5 on questions costs 4 wins and
+  adds 0.6 downs, but global x1.15 costs about as much and spreads the
+  hurt onto camp trash. x1.5 was the largest question-only value tested
+  on both crews (x1.75 and x2.0 on the default crew only) that keeps wins
+  at 90% or above and downs well under double. Raising damage everywhere
+  was rejected: it costs as much and lands on enemies with no telegraph
+  (Clarity).
+  **Finding (not yet broken down):** only about 900 of the ~4,100 HP the
+  default crew loses per match is credited to a living enemy's hit. The
+  rest (likely damage-over-time effects, shots landing after their
+  shooter died, and the heroes' own health costs) is outside both
+  multipliers. That is probably why damage multipliers move pressure so
+  little here;
+  more pressure from damage would have to come from those sources or from
+  the planned Bruiser, hex totem and Burner.
+- **Status:** Accepted (requested by a human) for the question-only
+  direction; **the 1.5x value needs review** in play.
+- **Where:** `include/ArenaData.h` (`QUESTION_DAMAGE_MULT`),
+  `include/EnemySystem.h`, `src/EnemySystem.cpp`
+  (`setQuestionDamageMultiplier`, the Diver's pounce and maul),
+  `include/AbilitySystem.h`, `src/AbilitySystem.cpp` (crew damage by enemy
+  kind, a sim tally), `tests/arena_sim.cpp`, `tests/test_diver.cpp`.
+## 2026-11-30: The Behemoth joins stray and prowler packs (F6 follow-up)
+- **Decision:** The Behemoth, the Defender's only question, is no longer
+  raid-only. From round 2 it may join stray packs (dawn ambush, repair
+  noise) like the other questions, and a prowler pack in rounds 2-3 brings
+  it with chance **0.3** (`Tuning::PROWLER_BEHEMOTH_CHANCE`). Still not in
+  round 1, and never in the boss fight (`QuestionDef::marchesOnShip`). The
+  live cap and the no-repeat rule apply. It still only ever marches on the
+  ship, now sometimes from out in the field.
+- **Pillars:** Comradery serves; Crunch serves. Measured on its own
+  (before "Question enemies hit 1.5x harder"), default crew, 80 seeds (20
+  at each of 1/101/201/301): Behemoths a match 2.30 to 3.18, Playmaker
+  4.30 to 4.15, Striker 3.65 to 3.88, Winger 3.45 to 3.35, so the Defender
+  goes from clearly last to level; but wins 79/80 to 76/80 and Behemoth
+  hull damage 29 to 42. Measured again on top of the 1.5x question damage
+  (and the kits merge), 80 seeds each, prowler Behemoth chance 0.3 / 0.15
+  / 0 (stray packs only):
+  - Default crew: wins 79 / 78 / 77 of 80, downs 1.68 / 1.69 / 1.65,
+    dead time 25.5 / 26.3 / 28.1%, ship damage 136 / 138 / 128 a run,
+    Behemoths 3.27 / 2.88 / 2.35 a match.
+  - Suds, Gravon, Stitches, Zephyr: wins 77 / 77 / 76 of 80, downs
+    3.61 / 3.35 / 3.50, dead time 25.9 / 26.6 / 28.2%, ship damage
+    174 / 170 / 171, Behemoths 3.12 / 2.73 / 2.23.
+  Combined, 0.3 costs no wins against 0 and holds well above 90% on both
+  crews, so 0.3 stays. Prowler Behemoths cut dead time about 2.5 points
+  too. Clarity neutral: same banner ("Defenders: stand firm in its path"),
+  and a long, readable walk in. Creative Builds neutral.
+- **Why:** A human asked to let the Behemoth join packs. Stray packs alone
+  moved nothing (2.30 to 2.33): in live rounds almost every stray is a dawn
+  ambush (4 in 20 matches); most stray packs come in the boss fight, where
+  the ship cannot be attacked and a Behemoth stood still all finale. So it
+  is kept out of the boss fight, and prowlers (the only frequent stray in
+  live rounds) may bring it. That goes against the #165 rule "prowlers
+  bring no questions"; it is narrow: the Behemoth only, never in round 1.
+  ArenaSim's "with raids"
+  count is not a raid count for the Behemoth (it reads `targetShip`, always
+  set for it).
+- **Status:** Accepted (requested by a human; the prowler exception OK'd
+  provided the combined numbers held, which they do at 0.3).
+- **Where:** `include/ArenaData.h`, `include/QuestionMix.h`,
+  `include/MatchDirector.h`, `src/MatchDirector.cpp`,
+  `tests/test_question_mix.cpp`, `tests/test_points_of_interest.cpp`,
+  `tests/arena_sim.cpp`
+
 ## 2026-11-30: Prowlers fill long quiet gaps in a round (H4, #126)
 - **Decision:** When no enemy has been within **600 px** of any living
   crewmate for **8 s** (only while someone is out of the ship's ring), a

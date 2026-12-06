@@ -2,14 +2,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "HealthLedger.h"
+#include "TalentTuning.h"
 
 using Arena::Genus;
 using Arena::InfusionPart;
 using Arena::InfusionTree;
 using Arena::Talent;
+namespace TT = Arena::TalentTuning;
 using Infusions::STASIS_MS;
 
 // Player::infusionTimer / infusionCounter are indexed [tree][genus], so two
@@ -191,6 +195,64 @@ int distinctGenera(const Player& player) {
   int count = 0;
   for (int g = 1; g <= Arena::GENUS_COUNT; g++) count += seen[g] ? 1 : 0;
   return count;
+}
+
+// Distinct buffs on the player (Hybrid Vigor's rework counts them).
+int distinctBuffs(AbilitySystem& sys, const Player& player) {
+  int count = 0;
+  for (const EffectInstance& e :
+       sys.effects().getPlayerEffects(player.id).effects) {
+    if (EffectRegistry::getCategory(e.type) == EffectCategory::Buff) count++;
+  }
+  return count;
+}
+using TT::HYBRID_VIGOR_MAX_BUFFS;
+
+// Hold `type` at `stacks` or more for `durationMs`: tops it up without
+// stacking past it, and refreshes it (a pulse every tick must not climb).
+void holdAtLeast(AbilitySystem& sys, Player& player, EffectType type,
+                 int stacks, uint32_t sourceId, float durationMs) {
+  ActiveEffects& fx = sys.effects().mutableEffects(player.id, false);
+  int held = fx.getStacks(type);
+  if (held < stacks) {
+    sys.applyToPlayer(player, type, stacks - held, sourceId, durationMs);
+    return;
+  }
+  if (EffectInstance* e = fx.findEffect(type)) {
+    e->remainingDuration = std::max(e->remainingDuration, durationMs);
+  }
+}
+
+// Every effect type on a player with its stacks (Lifeblood's before and
+// after).
+std::vector<std::pair<EffectType, int>> effectStacks(AbilitySystem& sys,
+                                                     uint32_t playerId) {
+  std::vector<std::pair<EffectType, int>> out;
+  for (const EffectInstance& e :
+       sys.effects().getPlayerEffects(playerId).effects) {
+    out.emplace_back(e.type, static_cast<int>(e.stacks));
+  }
+  return out;
+}
+
+// Effect types gained, lost or restacked between two snapshots.
+int changedEffects(const std::vector<std::pair<EffectType, int>>& was,
+                   const std::vector<std::pair<EffectType, int>>& now) {
+  auto stacksIn = [](const std::vector<std::pair<EffectType, int>>& list,
+                     EffectType type) {
+    for (const auto& [t, n] : list) {
+      if (t == type) return n;
+    }
+    return 0;
+  };
+  int changed = 0;
+  for (const auto& [type, n] : was) {
+    if (stacksIn(now, type) != n) changed++;
+  }
+  for (const auto& [type, n] : now) {
+    if (stacksIn(was, type) == 0 && n > 0) changed++;
+  }
+  return changed;
 }
 
 bool hasAffliction(const ActiveEffects& fx) {
@@ -601,6 +663,34 @@ void genealogyAfterCore(AbilitySystem& sys, Player& self, float x, float y,
   }
 }
 
+// Lockdown (Playmaker Genealogy signature): crowd control on the enemies
+// the core affected lasts longer, and is Doomed so nothing cleanses it.
+void lockdown(AbilitySystem& sys, uint32_t selfId,
+              const std::vector<uint32_t>& ids) {
+  for (uint32_t id : ids) {
+    if (!sys.findEnemy(id)) continue;
+    ActiveEffects& fx = sys.effects().mutableEffects(id, true);
+    float longest = 0.0f;
+    for (EffectInstance& e : fx.effects) {
+      if (e.type != EffectType::Stunned && e.type != EffectType::Snared &&
+          e.type != EffectType::Slow && e.type != EffectType::Confused &&
+          e.type != EffectType::Silenced) {
+        continue;
+      }
+      if (e.remainingDuration <= 0.0f) continue;
+      e.remainingDuration *= Infusions::LOCKDOWN_EXTEND;
+      longest = std::max(longest, e.remainingDuration);
+    }
+    if (longest <= 0.0f) continue;
+    if (Enemy* enemy = sys.findEnemy(id)) {
+      const EffectInstance* doom = fx.findEffect(EffectType::Doomed);
+      if (!doom || doom->remainingDuration < longest) {
+        sys.applyToEnemy(*enemy, EffectType::Doomed, 1, selfId, longest);
+      }
+    }
+  }
+}
+
 void offenseOnHit(AbilitySystem& sys, Player& player, Enemy& enemy) {
   uint32_t playerId = player.id;
   uint32_t enemyId = enemy.id;
@@ -986,9 +1076,43 @@ void castCore(AbilityContext& ctx, bool repeat) {
   sys.fxBurst(x, y, radius * 0.5f, theme);
   // Taken before the verb acts, which can kill.
   std::vector<uint32_t> affected = enemiesInArea(sys, x, y, radius);
+  // Lifeblood reads what the cast changes on each ally.
+  struct Held {
+    uint32_t id;
+    std::vector<std::pair<EffectType, int>> effects;
+  };
+  std::vector<Held> before;
+  if (self.hasTalent(Talent::Lifeblood)) {
+    for (uint32_t id : alliesInArea(sys, x, y, radius)) {
+      before.push_back({id, effectStacks(sys, id)});
+    }
+  }
   coreVerb(sys, selfId, genus, x, y, radius, 1.0f, false);
   if (Player* still = sys.findPlayer(selfId)) {
     genealogyAfterCore(sys, *still, x, y, radius, affected, repeat);
+  }
+  if (Player* still = sys.findPlayer(selfId);
+      still && still->hasTalent(Talent::Lockdown)) {
+    lockdown(sys, selfId, affected);
+  }
+  for (const Held& held : before) {
+    Player* ally = sys.findPlayer(held.id);
+    if (!ally || ally->isDead()) continue;
+    int changed = changedEffects(held.effects, effectStacks(sys, held.id));
+    if (genus == Genus::Frigidariant) {
+      // Stasis changes every buff it freezes.
+      for (const EffectInstance& e :
+           sys.effects().getPlayerEffects(held.id).effects) {
+        if (e.type != EffectType::Anchored &&
+            EffectRegistry::getCategory(e.type) == EffectCategory::Buff) {
+          changed++;
+        }
+      }
+    }
+    changed = std::min(changed, LIFEBLOOD_MAX_EFFECTS);
+    if (changed > 0) {
+      sys.healPlayer(selfId, *ally, ally->maxHealth * LIFEBLOOD_HEAL * changed);
+    }
   }
   if (supernova) {
     sys.fxRing(x, y, radius + 30.0f, VfxTheme::Fire);
@@ -997,8 +1121,8 @@ void castCore(AbilityContext& ctx, bool repeat) {
 
   // Shared Gift: the core ability heals the team around you, once per cast.
   if (!repeat && self.hasTalent(Talent::SharedGift)) {
-    forAllies(sys, self, 300.0f, [&](Player& ally) {
-      sys.healPlayer(selfId, ally, ally.maxHealth * 0.08f);
+    forAllies(sys, self, TT::SHARED_GIFT_RADIUS, [&](Player& ally) {
+      sys.healPlayer(selfId, ally, ally.maxHealth * TT::SHARED_GIFT_HEAL);
     });
   }
 }
@@ -1045,48 +1169,72 @@ float damageMultiplier(AbilitySystem& sys, const Player& player,
   bool direct = !(flags & (DamageFlag::Dot | DamageFlag::Proc));
 
   if (player.hasTalent(Talent::Purebred) && player.coreGenus != Genus::None) {
-    mult += 0.03f * slottedOfGenus(player, player.coreGenus);
+    mult += TT::PUREBRED_PER_INFUSION * slottedOfGenus(player, player.coreGenus);
   }
   if (player.hasTalent(Talent::HybridVigor)) {
-    mult += 0.04f * distinctGenera(player);
+    mult += TT::HYBRID_VIGOR_PER_GENUS * (distinctGenera(player) +
+                     std::min(HYBRID_VIGOR_MAX_BUFFS, distinctBuffs(sys, player)));
+  }
+  if (player.hasTalent(Talent::Momentum)) {
+    // Momentum: speed above base is damage. Read from what moves you now:
+    // effects (Haste, Slow) and the suit (Light Frame, Speed Siphon ...).
+    float speed =
+        sys.effects().calculateModifiers(player.id, false).movementSpeedMultiplier *
+        speedMultiplier(player);
+    mult += std::clamp(speed - 1.0f, 0.0f, MOMENTUM_CAP);
+  }
+  if (player.hasTalent(Talent::Overclock)) {
+    // Overclock: Empowered past its cap, kept as extra stacks.
+    mult += player.talentCounter[t(Talent::Overclock)] *
+            EffectRegistry::get(EffectType::Empowered).baseIntensity;
   }
   if (player.hasTalent(Talent::Relentless)) {
-    mult += 0.03f * player.talentCounter[t(Talent::Relentless)];
+    mult += TT::RELENTLESS_PER_HIT * player.talentCounter[t(Talent::Relentless)];
   }
   if (player.hasTalent(Talent::Overcharge) && (flags & DamageFlag::Core)) {
-    mult += 0.30f;
+    mult += TT::OVERCHARGE_BONUS;
   }
 
   if (player.hasTalent(Talent::OpeningStrike) && direct &&
       enemy.health >= enemy.maxHealth) {
-    mult += 0.50f;
+    mult += TT::OPENING_STRIKE_BONUS;
   }
   if (player.hasTalent(Talent::Executioner) &&
-      enemy.health < enemy.maxHealth * 0.30f) {
-    mult += 0.35f;
+      enemy.health < enemy.maxHealth * TT::EXECUTIONER_BELOW) {
+    mult += TT::EXECUTIONER_BONUS;
   }
   if (player.hasTalent(Talent::Affliction) &&
       hasAffliction(sys.effects().getEnemyEffects(enemy.id))) {
-    mult += 0.20f;
+    mult += TT::AFFLICTION_BONUS;
   }
   if (player.hasTalent(Talent::Blitz) && direct &&
       player.talentTimer[t(Talent::Blitz)] > 0.0f) {
-    mult += 0.60f;
+    mult += TT::BLITZ_BONUS;
   }
   return mult;
 }
 
 float critChanceBonus(const Player& player) {
-  return player.hasTalent(Talent::KillerInstinct) ? 0.05f : 0.0f;
+  float bonus =
+      player.hasTalent(Talent::KillerInstinct) ? TT::KILLER_INSTINCT_CRIT : 0.0f;
+  // Overkill: each stack (Sharpened again while Sharpened) is crit chance
+  // too, so a long Sharpened pushes crit past OVERKILL_CRIT_LINE.
+  if (player.hasTalent(Talent::Overkill)) {
+    bonus += OVERKILL_STACK_CRIT *
+             static_cast<float>(player.talentCounter[t(Talent::Overkill)]);
+  }
+  return bonus;
 }
 
 float rechargeMultiplier(const Player& player, int slot) {
   float mult =
       1.0f + partTotal(player, &Arena::InfusionPartInfo::rechargeBonus);
   if (slot == SHIFT_SLOT && player.hasTalent(Talent::QuickRecovery)) {
-    mult += 0.25f;
+    mult += TT::QUICK_RECOVERY;
   }
-  if (slot == CORE_SLOT && player.hasTalent(Talent::Bloodline)) mult += 0.15f;
+  if (slot == CORE_SLOT && player.hasTalent(Talent::Bloodline)) {
+    mult += TT::BLOODLINE_RECHARGE;
+  }
   if (slot == SHIFT_SLOT && swarmRiding(player)) mult += 0.5f;
   return mult;
 }
@@ -1097,10 +1245,21 @@ void onHitEnemy(AbilitySystem& sys, Player& player, Enemy& enemy, float damage,
   uint32_t enemyId = enemy.id;
 
   // ---- talents --------------------------------------------------------------
+  float& stored = talentTimer(player, Talent::Retribution);
+  if (player.hasTalent(Talent::Retribution) && stored >= 1.0f &&
+      !(flags & DamageFlag::Core)) {
+    // Retribution: what your armour kept off comes back in one blow.
+    float payback = stored;
+    stored = 0.0f;
+    sys.fxBurst(enemy.x, enemy.y, 70.0f, VfxTheme::Steel);
+    sys.damageEnemy(player.id, enemy, payback, DamageFlag::Proc);
+    if (!sys.findEnemy(enemyId)) return;
+  }
   if (player.hasTalent(Talent::FocusFire) &&
       !sys.effects().getEnemyEffects(enemyId).hasEffect(
           EffectType::Vulnerable)) {
-    sys.applyToEnemy(enemy, EffectType::Vulnerable, 1, player.id, 2000.0f);
+    sys.applyToEnemy(enemy, EffectType::Vulnerable, 1, player.id,
+                     TT::FOCUS_FIRE_MS);
   }
   if (player.hasTalent(Talent::Blitz) &&
       player.talentTimer[t(Talent::Blitz)] > 0.0f) {
@@ -1111,8 +1270,8 @@ void onHitEnemy(AbilitySystem& sys, Player& player, Enemy& enemy, float damage,
   }
   if (player.hasTalent(Talent::Relentless) && (flags & DamageFlag::Basic)) {
     int& stacks = talentCounter(player, Talent::Relentless);
-    stacks = std::min(5, stacks + 1);
-    talentTimer(player, Talent::Relentless) = 2000.0f;
+    stacks = std::min(TT::RELENTLESS_MAX_STACKS, stacks + 1);
+    talentTimer(player, Talent::Relentless) = TT::RELENTLESS_MS;
   }
 
   Enemy* still = sys.findEnemy(enemyId);
@@ -1174,22 +1333,24 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
 
   // ---- talents: less damage -------------------------------------------------
   float reduction = 0.0f;
-  if (player.hasTalent(Talent::Plating)) reduction += 0.08f;
+  if (player.hasTalent(Talent::Plating)) reduction += TT::PLATING_REDUCTION;
   if (player.hasTalent(Talent::HybridVigor)) {
-    reduction += 0.04f * distinctGenera(player);
+    reduction += TT::HYBRID_VIGOR_PER_GENUS * (distinctGenera(player) +
+                          std::min(HYBRID_VIGOR_MAX_BUFFS,
+                                   distinctBuffs(sys, player)));
   }
   bool guarded = false;
-  forAllies(sys, player, 250.0f, [&](Player& ally) {
+  forAllies(sys, player, TT::GUARDIAN_RADIUS, [&](Player& ally) {
     if (ally.hasTalent(Talent::Guardian)) guarded = true;
   });
-  if (guarded) reduction += 0.10f;
+  if (guarded) reduction += TT::GUARDIAN_REDUCTION;
   damage *= std::max(0.3f, 1.0f - reduction);
 
   // Share the Load: the nearest ally who took it on takes a quarter.
   if (!shared && damage > 0.0f) {
     Player* carrier = nullptr;
     float best = 1e9f;
-    forAllies(sys, player, 300.0f, [&](Player& ally) {
+    forAllies(sys, player, TT::SHARE_THE_LOAD_RADIUS, [&](Player& ally) {
       if (!ally.hasTalent(Talent::ShareTheLoad)) return;
       float d = std::hypot(ally.x - player.x, ally.y - player.y);
       if (d < best) {
@@ -1198,7 +1359,7 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
       }
     });
     if (carrier) {
-      float share = damage * 0.25f;
+      float share = damage * TT::SHARE_THE_LOAD_SHARE;
       damage -= share;
       sys.fxBeam(player.x, player.y, carrier->x, carrier->y, 10.0f, 200.0f,
                  VfxTheme::Ice);
@@ -1249,7 +1410,7 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
   }
 
   if (melee && player.hasTalent(Talent::Thorns)) {
-    sys.damageEnemy(player.id, *source, 8.0f, DamageFlag::Proc);
+    sys.damageEnemy(player.id, *source, TT::THORNS_DAMAGE, DamageFlag::Proc);
   }
   talentTimer(player, Talent::Regrowth) = 0.0f;
 
@@ -1262,7 +1423,7 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
     talentCounter(player, Talent::LastStand) = 1;
     damage = std::max(0.0f, player.shield + player.health - 1.0f);
     healthAfter = 1.0f;
-    player.intangibleMs = std::max(player.intangibleMs, 1500.0f);
+    player.intangibleMs = std::max(player.intangibleMs, TT::LAST_STAND_MS);
     GameEventPacket bubble;
     bubble.kind = GameEventKind::ShieldBubble;
     bubble.sourceId = player.id;
@@ -1314,20 +1475,24 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
     });
   }
 
-  bool wasAbove35 = player.health >= player.maxHealth * 0.35f;
-  bool wasAbove40 = player.health >= player.maxHealth * 0.40f;
+  bool wasAbove35 =
+      player.health >= player.maxHealth * TT::SECOND_WIND_BELOW;
+  bool wasAbove40 =
+      player.health >= player.maxHealth * TT::ESCAPE_ARTIST_BELOW;
   if (player.hasTalent(Talent::SecondWind) && wasAbove35 &&
-      healthAfter < player.maxHealth * 0.35f && healthAfter > 0.0f &&
-      talentTimer(player, Talent::SecondWind) <= 0.0f) {
-    talentTimer(player, Talent::SecondWind) = 30000.0f;
-    sys.grantShield(player, player.maxHealth * 0.25f, 6000.0f);
+      healthAfter < player.maxHealth * TT::SECOND_WIND_BELOW &&
+      healthAfter > 0.0f && talentTimer(player, Talent::SecondWind) <= 0.0f) {
+    talentTimer(player, Talent::SecondWind) = TT::SECOND_WIND_COOLDOWN_MS;
+    sys.grantShield(player, player.maxHealth * TT::SECOND_WIND_SHIELD, 6000.0f);
   }
   if (player.hasTalent(Talent::EscapeArtist) && wasAbove40 &&
-      healthAfter < player.maxHealth * 0.40f && healthAfter > 0.0f &&
-      talentTimer(player, Talent::EscapeArtist) <= 0.0f) {
-    talentTimer(player, Talent::EscapeArtist) = 20000.0f;
-    sys.applyToPlayer(player, EffectType::Haste, 2, player.id, 3000.0f);
-    sys.applyToPlayer(player, EffectType::Unbounded, 1, player.id, 3000.0f);
+      healthAfter < player.maxHealth * TT::ESCAPE_ARTIST_BELOW &&
+      healthAfter > 0.0f && talentTimer(player, Talent::EscapeArtist) <= 0.0f) {
+    talentTimer(player, Talent::EscapeArtist) = TT::ESCAPE_ARTIST_COOLDOWN_MS;
+    sys.applyToPlayer(player, EffectType::Haste, 2, player.id,
+                      TT::ESCAPE_ARTIST_MS);
+    sys.applyToPlayer(player, EffectType::Unbounded, 1, player.id,
+                      TT::ESCAPE_ARTIST_MS);
   }
   return damage;
 }
@@ -1357,15 +1522,16 @@ void onKill(AbilitySystem& sys, Player& player, const Enemy& enemy) {
   }
   if (player.hasTalent(Talent::Bloodlust) &&
       sys.effects().getPlayerEffects(player.id).getStacks(
-          EffectType::Empowered) < 3) {
-    sys.applyToPlayer(player, EffectType::Empowered, 1, player.id, 3000.0f);
+          EffectType::Empowered) < TT::BLOODLUST_MAX_STACKS) {
+    sys.applyToPlayer(player, EffectType::Empowered, 1, player.id,
+                      TT::BLOODLUST_MS);
   }
   if (player.hasTalent(Talent::HitAndRun)) {
-    talentTimer(player, Talent::HitAndRun) = 2000.0f;
+    talentTimer(player, Talent::HitAndRun) = TT::HIT_AND_RUN_MS;
   }
   if (player.hasTalent(Talent::FeedbackLoop)) {
     float& cooldown = player.cooldownMs[CORE_SLOT];
-    cooldown = std::max(0.0f, cooldown - 500.0f);
+    cooldown = std::max(0.0f, cooldown - TT::FEEDBACK_LOOP_MS);
   }
 }
 
@@ -1377,6 +1543,22 @@ void onEnemyDied(AbilitySystem& sys, const Enemy& enemy, uint32_t killerId) {
   float ex = enemy.x, ey = enemy.y;
   int stacks = poison ? poison->stacks : 0;
   uint32_t poisoner = poison ? poison->sourceId : 0;
+
+  Player* killer = sys.findPlayer(killerId);
+  if (killer && killer->hasTalent(Talent::Opportunist)) {
+    // Opportunist: a kill a crewmate set up hands your core back sooner.
+    for (const EffectInstance& e : fx.effects) {
+      if (EffectRegistry::getCategory(e.type) != EffectCategory::Debuff ||
+          e.sourceId == killerId) {
+        continue;
+      }
+      const Player* setter = sys.findPlayer(e.sourceId);
+      if (!setter || setter->characterId == 0) continue;
+      float& cooldown = killer->cooldownMs[CORE_SLOT];
+      cooldown = std::max(0.0f, cooldown - OPPORTUNIST_MS);
+      break;
+    }
+  }
 
   for (auto& [id, player] : sys.allPlayers()) {
     if (player.characterId == 0 || player.isDead()) continue;
@@ -1463,16 +1645,156 @@ void onDash(AbilitySystem& sys, Player& player, float x0, float y0, float x1,
 
 void onAbilityUsed(AbilitySystem& sys, Player& player, int slot) {
   if (slot != SHIFT_SLOT) return;
+  uint32_t playerId = player.id;
+  if (player.hasTalent(Talent::LightningRod)) {
+    // Lightning Rod: everything near you turns on you; you brace.
+    sys.applyToPlayer(player, EffectType::Marked, 1, playerId,
+                      LIGHTNING_ROD_MS);
+    sys.applyToPlayer(player, EffectType::Fortified, 2, playerId,
+                      LIGHTNING_ROD_MS);
+    sys.fxRing(player.x, player.y, LIGHTNING_ROD_RADIUS, VfxTheme::Steel);
+    sys.enemiesInCircle(player.x, player.y, LIGHTNING_ROD_RADIUS,
+                        [&](Enemy& enemy) {
+                          sys.tauntEnemy(playerId, enemy, LIGHTNING_ROD_MS);
+                        });
+  }
+  if (player.hasTalent(Talent::Arrival)) {
+    // Arrival: where the SHIFT ends (a dash takes a moment), allies close
+    // by get a lift.
+    AbilitySystem* s = &sys;
+    sys.schedule(ARRIVAL_CHECK_MS, [s, playerId]() {
+      Player* self = s->findPlayer(playerId);
+      if (!self || self->isDead()) return;
+      bool any = false;
+      forAllies(*s, *self, ARRIVAL_RADIUS, [&](Player& ally) {
+        any = true;
+        s->applyFrom(*self, ally, EffectType::Haste, 2);
+        s->healPlayer(playerId, ally, ally.maxHealth * ARRIVAL_HEAL);
+      });
+      if (any) s->fxRing(self->x, self->y, ARRIVAL_RADIUS, VfxTheme::Heal);
+    });
+  }
   if (player.hasTalent(Talent::Slipstream)) {
-    sys.applyToPlayer(player, EffectType::Haste, 1, player.id, 2000.0f);
+    sys.applyToPlayer(player, EffectType::Haste, 1, player.id,
+                      TT::SLIPSTREAM_MS);
   }
   if (player.hasTalent(Talent::Tailwind)) {
-    forAllies(sys, player, 250.0f, [&](Player& ally) {
+    forAllies(sys, player, TT::TAILWIND_RADIUS, [&](Player& ally) {
       sys.applyFrom(player, ally, EffectType::Haste, 1);
     });
   }
   if (player.hasTalent(Talent::Blitz)) {
-    talentTimer(player, Talent::Blitz) = 2000.0f;
+    talentTimer(player, Talent::Blitz) = TT::BLITZ_MS;
+  }
+}
+
+// The signature talents that run on a clock (G5, #127). Talent state:
+//   Crowd Shield  timer: recount pulse
+//   Anchor        timer: time standing still
+//   Bastion       timer: time to the next Guard
+//   Overkill      counter: extra crit stacks (cleared when Sharpened ends)
+//   Overclock     timer: time with no enemy near; counter: Empowered past
+//                 the cap (cleared when Empowered ends)
+//   Retribution   timer: damage stored (not a clock)
+//   Purifier      timer: gate on the one healed (see tick)
+static void signatureTick(AbilitySystem& sys, Player& player, float dtMs) {
+  uint32_t playerId = player.id;
+  // Read fresh each time: effects applied below can create the entry.
+  auto own = [&]() -> const ActiveEffects& {
+    return sys.effects().getPlayerEffects(playerId);
+  };
+  if (player.hasTalent(Talent::CrowdShield)) {
+    float& pulse = talentTimer(player, Talent::CrowdShield);
+    pulse -= dtMs;
+    if (pulse <= 0.0f) {
+      pulse = 250.0f;
+      float now = sys.nowMs();
+      int held = sys.countEnemies(
+          player.x, player.y, CROWD_SHIELD_RADIUS, [&](const Enemy& enemy) {
+            if (enemy.setupBy == playerId && now < enemy.setupUntilMs) {
+              return true;
+            }
+            for (const EffectInstance& e :
+                 sys.effects().getEnemyEffects(enemy.id).effects) {
+              if (e.sourceId != playerId) continue;
+              switch (e.type) {
+                case EffectType::Stunned:
+                case EffectType::Snared:
+                case EffectType::Slow:
+                case EffectType::Confused:
+                case EffectType::Silenced:
+                case EffectType::Grappled:
+                  return true;
+                default:
+                  break;
+              }
+            }
+            return false;
+          });
+      held = std::min(held, CROWD_SHIELD_MAX);
+      if (held > 0) {
+        holdAtLeast(sys, player, EffectType::Fortified, held, playerId, 400.0f);
+      }
+    }
+  }
+  if (player.hasTalent(Talent::Anchor)) {
+    bool moving = std::abs(player.vx) + std::abs(player.vy) > 1.0f;
+    float& still = talentTimer(player, Talent::Anchor);
+    bool wasPlanted = still >= ANCHOR_STILL_MS;
+    still = moving ? 0.0f : still + dtMs;
+    if (still >= ANCHOR_STILL_MS) {
+      if (!wasPlanted) {
+        sys.fxRing(player.x, player.y, ANCHOR_RADIUS, VfxTheme::Steel);
+      }
+      forAllies(sys, player, ANCHOR_RADIUS, [&](Player& ally) {
+        holdAtLeast(sys, ally, EffectType::Fortified, 1, playerId, 400.0f);
+        holdAtLeast(sys, ally, EffectType::Unbounded, 1, playerId, 400.0f);
+      });
+    }
+  }
+  if (player.hasTalent(Talent::Bastion)) {
+    float& regen = talentTimer(player, Talent::Bastion);
+    regen += dtMs;
+    if (regen >= BASTION_REGEN_MS) {
+      regen = 0.0f;
+      const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
+      float base = kit ? kit->maxHealth : player.maxHealth;
+      int cap = BASTION_BASE_CAP +
+                static_cast<int>(std::max(0.0f, player.maxHealth - base) /
+                                 BASTION_HEALTH_PER_GUARD);
+      if (own().getStacks(EffectType::Guard) < cap) {
+        sys.applyToPlayer(player, EffectType::Guard, 1, playerId);
+      }
+    }
+  }
+  if (player.hasTalent(Talent::Overkill) &&
+      !own().hasEffect(EffectType::Sharpened)) {
+    talentCounter(player, Talent::Overkill) = 0;
+  }
+  if (player.hasTalent(Talent::Overclock)) {
+    if (!own().hasEffect(EffectType::Empowered)) {
+      talentCounter(player, Talent::Overclock) = 0;
+    }
+    // Always Vulnerable, unless something turned it to Fortified (your own
+    // Inversion: timing it is how a Glass Comet plays the downside).
+    if (!own().hasEffect(EffectType::Fortified)) {
+      holdAtLeast(sys, player, EffectType::Vulnerable, OVERCLOCK_VULNERABLE,
+                  playerId, 600.0f);
+    }
+    // A fresh fight: an enemy comes close after a quiet spell.
+    float& quiet = talentTimer(player, Talent::Overclock);
+    bool near = sys.countEnemies(player.x, player.y, OVERCLOCK_FIGHT_RADIUS,
+                                 [](const Enemy&) { return true; }) > 0;
+    if (!near) {
+      quiet += dtMs;
+    } else {
+      if (quiet >= OVERCLOCK_QUIET_MS) {
+        sys.applyToPlayer(player, EffectType::Empowered, OVERCLOCK_OPENER,
+                          playerId);
+        sys.fxRing(player.x, player.y, 70.0f, VfxTheme::Fire);
+      }
+      quiet = 0.0f;
+    }
   }
 }
 
@@ -1498,10 +1820,14 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
   countDown(player.gradeTimer[DEFENSE][FRIGIDARIANT]);
 
   // ---- talents --------------------------------------------------------------
+  // Purifier's timer is a gate on the one healed (anyone can be), so it
+  // runs down for everyone.
   for (Talent cooldown : {Talent::SecondWind, Talent::EscapeArtist,
-                          Talent::HitAndRun, Talent::Blitz}) {
+                          Talent::HitAndRun, Talent::Blitz,
+                          Talent::Purifier}) {
     countDown(talentTimer(player, cooldown));
   }
+  signatureTick(sys, player, dtMs);
   if (player.hasTalent(Talent::Relentless)) {
     float& window = talentTimer(player, Talent::Relentless);
     countDown(window);
@@ -1511,10 +1837,11 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
     // Time since the last hit; heals once a second after three seconds.
     float& quiet = talentTimer(player, Talent::Regrowth);
     quiet += dtMs;
-    if (quiet >= 4000.0f) {
+    if (quiet >= TT::REGROWTH_DELAY_MS + 1000.0f) {
       quiet -= 1000.0f;
       if (player.health < player.maxHealth) {
-        sys.healPlayer(playerId, player, player.maxHealth * 0.03f, false);
+        sys.healPlayer(playerId, player,
+                       player.maxHealth * TT::REGROWTH_PER_SECOND, false);
       }
     }
   }
@@ -1572,7 +1899,10 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
     if (pool > 0.0f) {
       float drain = std::min(pool, (pool * 0.5f + 4.0f) * dtMs / 1000.0f);
       pool -= drain;
+      const float before = player.health;
       player.health = std::max(1.0f, player.health - drain);
+      HealthLedger::record({player.id, HealthLedger::Cause::DeferredHits,
+                            before - player.health, 0, -1});
     }
   }
 
@@ -1738,10 +2068,10 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
 
 float speedMultiplier(const Player& player) {
   float mult = 1.0f + partTotal(player, &Arena::InfusionPartInfo::speedBonus);
-  if (player.hasTalent(Talent::LightFrame)) mult += 0.06f;
+  if (player.hasTalent(Talent::LightFrame)) mult += TT::LIGHT_FRAME_SPEED;
   if (player.hasTalent(Talent::HitAndRun) &&
       player.talentTimer[t(Talent::HitAndRun)] > 0.0f) {
-    mult += 0.20f;
+    mult += TT::HIT_AND_RUN_SPEED;
   }
   int siphon = level(player, Genus::Venoxarid, InfusionTree::Mobility);
   if (siphon > 0) {
@@ -1760,6 +2090,181 @@ float speedMultiplier(const Player& player) {
 bool blocksCrowdControl(const Player& player) {
   return level(player, Genus::Cerebrian, InfusionTree::Defense) > 0 &&
          player.shield > 0.0f;
+}
+
+// ---------------------------------------------------------------------------
+// Signature talents (G5, #127): event hooks
+// ---------------------------------------------------------------------------
+
+void onDisplaced(AbilitySystem& sys, Player& player, Enemy& enemy) {
+  uint32_t playerId = player.id;
+  uint32_t enemyId = enemy.id;
+  if (player.hasTalent(Talent::Setup)) {
+    // Setup: what you throw around, the crew hits harder.
+    ActiveEffects& fx = sys.effects().mutableEffects(enemyId, true);
+    int held = fx.getStacks(EffectType::Vulnerable);
+    if (held < SETUP_VULNERABLE) {
+      sys.applyToEnemy(enemy, EffectType::Vulnerable, SETUP_VULNERABLE - held,
+                       playerId, SETUP_MS);
+    } else if (EffectInstance* e = fx.findEffect(EffectType::Vulnerable)) {
+      e->remainingDuration = std::max(e->remainingDuration, SETUP_MS);
+    }
+  }
+  if (player.hasTalent(Talent::Gather) && sys.findEnemy(enemyId)) {
+    // Gather: for its flight, the thrown enemy strips the debuffs off
+    // everything it touches and carries them (Doomed ones are copied:
+    // nothing cleanses them).
+    auto swept = std::make_shared<std::vector<uint32_t>>();
+    AbilitySystem* s = &sys;
+    for (float at = 100.0f; at <= GATHER_MS; at += 100.0f) {
+      sys.schedule(at, [s, enemyId, swept]() {
+        Enemy* carrier = s->findEnemy(enemyId);
+        if (!carrier) return;
+        float cx = carrier->x, cy = carrier->y;
+        std::vector<uint32_t> touched;
+        s->enemiesInCircle(cx, cy, carrier->radius + GATHER_REACH,
+                           [&](Enemy& other) {
+                             if (other.id == enemyId) return;
+                             if (std::find(swept->begin(), swept->end(),
+                                           other.id) != swept->end()) {
+                               return;
+                             }
+                             touched.push_back(other.id);
+                           });
+        for (uint32_t id : touched) {
+          swept->push_back(id);
+          ActiveEffects& from = s->effects().mutableEffects(id, true);
+          bool doomed = from.hasEffect(EffectType::Doomed);
+          std::vector<EffectInstance> pile;
+          for (const EffectInstance& e : from.effects) {
+            if (copyable(e.type) && e.type != EffectType::Doomed) {
+              pile.push_back(e);
+            }
+          }
+          if (pile.empty()) continue;
+          Enemy* other = s->findEnemy(id);
+          float ox = other ? other->x : cx, oy = other ? other->y : cy;
+          if (!doomed) {
+            for (const EffectInstance& e : pile) {
+              s->effects().removeEffect(id, true, e.type);
+            }
+          }
+          for (const EffectInstance& e : pile) {
+            Enemy* to = s->findEnemy(enemyId);
+            if (!to) return;
+            int before = s->effects().getEnemyEffects(enemyId).getStacks(e.type);
+            s->applyToEnemy(
+                *to, e.type, e.stacks, e.sourceId,
+                e.remainingDuration > 0.0f ? e.remainingDuration : -1.0f);
+            to = s->findEnemy(enemyId);
+            if (!to) return;
+            int after = s->effects().getEnemyEffects(enemyId).getStacks(e.type);
+            if (after > before) {
+              s->fxEffectVerb(EffectVerb::Spread, e.type, enemyId, true, to->x,
+                              to->y, static_cast<float>(before),
+                              static_cast<float>(after), id, ox, oy);
+            }
+          }
+        }
+      });
+    }
+  }
+}
+
+void onHealDone(AbilitySystem& sys, Player& healer, Player& target,
+                float amount) {
+  if (amount <= 0.0f || target.isDead()) return;
+  uint32_t healerId = healer.id;
+  uint32_t targetId = target.id;
+  if (healer.hasTalent(Talent::Conduit)) {
+    // Conduit: every buff you carry, a stack at a time, until the ally
+    // holds as many as you.
+    std::vector<EffectInstance> carried;
+    for (const EffectInstance& e :
+         sys.effects().getPlayerEffects(healerId).effects) {
+      if (EffectRegistry::getCategory(e.type) != EffectCategory::Buff ||
+          e.type == EffectType::Stealth || e.type == EffectType::Anchored) {
+        continue;
+      }
+      carried.push_back(e);
+    }
+    for (const EffectInstance& e : carried) {
+      Player* ally = sys.findPlayer(targetId);
+      if (!ally || ally->isDead()) break;
+      int theirs = sys.effects().getPlayerEffects(targetId).getStacks(e.type);
+      if (theirs >= e.stacks) continue;
+      float ms = e.remainingDuration > 0.0f ? e.remainingDuration : -1.0f;
+      int before = theirs;
+      sys.applyToPlayer(*ally, e.type, 1, healerId, ms);
+      int after = sys.effects().getPlayerEffects(targetId).getStacks(e.type);
+      if (after > before) {
+        sys.fxEffectVerb(EffectVerb::Apply, e.type, targetId, false, ally->x,
+                         ally->y, static_cast<float>(before),
+                         static_cast<float>(after), healerId, healer.x,
+                         healer.y);
+      }
+    }
+  }
+  float& gate = talentTimer(target, Talent::Purifier);
+  if (healer.hasTalent(Talent::Purifier) && gate <= 0.0f) {
+    // Purifier: the ally's heaviest debuff becomes its opposite buff.
+    ActiveEffects& fx = sys.effects().mutableEffects(targetId, false);
+    if (fx.hasEffect(EffectType::Doomed)) return;
+    const EffectInstance* worst = nullptr;
+    for (const EffectInstance& e : fx.effects) {
+      const EffectDefinition& def = EffectRegistry::get(e.type);
+      if (def.category != EffectCategory::Debuff || !def.hasOpposite ||
+          EffectRegistry::getCategory(def.oppositeEffect) !=
+              EffectCategory::Buff) {
+        continue;
+      }
+      if (!worst || e.stacks > worst->stacks) worst = &e;
+    }
+    if (!worst) return;
+    EffectType was = worst->type;
+    EffectType becomes = EffectRegistry::get(was).oppositeEffect;
+    int stacks = worst->stacks;
+    gate = PURIFIER_GATE_MS;
+    sys.effects().removeEffect(targetId, false, was);
+    Player* ally = sys.findPlayer(targetId);
+    if (!ally) return;
+    sys.applyToPlayer(*ally, becomes, stacks, healerId);
+    int after = sys.effects().getPlayerEffects(targetId).getStacks(becomes);
+    sys.fxEffectVerb(EffectVerb::Purify, becomes, targetId, false, ally->x,
+                     ally->y, static_cast<float>(stacks),
+                     static_cast<float>(after), healerId, healer.x, healer.y);
+  }
+}
+
+void onPlayerBuffed(AbilitySystem& sys, Player& player, EffectType type,
+                    int stacks, int before) {
+  (void)sys;
+  const EffectDefinition& def = EffectRegistry::get(type);
+  int overflow = std::max(0, before + stacks - static_cast<int>(def.maxStacks));
+  if (overflow == 0) return;
+  if (type == EffectType::Sharpened && player.hasTalent(Talent::Overkill)) {
+    // Overkill: Sharpened past its cap is crit damage.
+    int& extra = talentCounter(player, Talent::Overkill);
+    extra = std::min(OVERKILL_MAX, extra + overflow);
+  }
+  if (type == EffectType::Empowered && player.hasTalent(Talent::Overclock)) {
+    // Overclock: Empowered goes past its cap (the extra lasts as long as
+    // Empowered does).
+    int& extra = talentCounter(player, Talent::Overclock);
+    extra = std::min(OVERCLOCK_EXTRA_EMPOWERED, extra + overflow);
+  }
+}
+
+void onDamagePrevented(Player& player, float amount) {
+  if (amount <= 0.0f || !player.hasTalent(Talent::Retribution)) return;
+  float& stored = talentTimer(player, Talent::Retribution);
+  stored = std::min(RETRIBUTION_CAP, stored + amount);
+}
+
+float critDamageBonus(const Player& player, float critChance) {
+  if (!player.hasTalent(Talent::Overkill)) return 0.0f;
+  return OVERKILL_CRIT_RATIO * std::max(0.0f, critChance - OVERKILL_CRIT_LINE) +
+         OVERKILL_PER_STACK * player.talentCounter[t(Talent::Overkill)];
 }
 
 }  // namespace Infusions

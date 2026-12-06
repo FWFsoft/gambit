@@ -4,6 +4,8 @@
 #include <cstring>
 #include <vector>
 
+#include "Infusions.h"
+
 namespace CpuBuilds {
 
 using Arena::Genus;
@@ -24,99 +26,118 @@ constexpr int GEN = static_cast<int>(InfusionTree::Genealogy);
 
 // specs/infusion-builds.md, builds 1-18. Cores: Stasis = Frigidariant,
 // Outbreak = Venoxarid, Inversion = Cerebrian, Cauterize = Magnarok.
-// Where the spec names a signature talent (not built), the tier takes the
-// built talent nearest in spirit; noted per row.
+// Signature talents (G5, #127) where the spec names them; `fallback` is the
+// deep tier 3 for an archetype that cannot take the signature.
+constexpr Talent NONE = Talent::Count;
 const Build BUILDS[] = {
-    // 1. Lockdown -> Overcharge
+    // 1.
     {"Permafrost Lockdown", ARCH_PLAYMAKER, F, GEN, F,
-     {Talent::Bloodline, Talent::Purebred, Talent::Overcharge,
+     {Talent::Bloodline, Talent::Purebred, Talent::Lockdown,
       Talent::FeedbackLoop},
-     {InfusionPart::Talon, InfusionPart::Crown}, MOB, false},
-    // 2. Setup -> Executioner
+     {InfusionPart::Talon, InfusionPart::Crown}, MOB, false,
+     Talent::Overcharge, NONE},
+    // 2.
     {"Puppet Master", ARCH_PLAYMAKER, C, OFF, C,
-     {Talent::KillerInstinct, Talent::Relentless, Talent::Executioner,
+     {Talent::KillerInstinct, Talent::Relentless, Talent::Setup,
       Talent::FocusFire},
-     {InfusionPart::Eye, InfusionPart::Talon}, DEF, false},
-    // 3. Crowd Shield -> Shared Gift
+     {InfusionPart::Eye, InfusionPart::Talon}, DEF, false,
+     Talent::Executioner, NONE},
+    // 3. The spec lists Crowd Shield in this Genealogy tree, but it is the
+    // Playmaker's Defense signature: it goes in the shallow Defense tree.
     {"Gravity Well", ARCH_PLAYMAKER, V, GEN, V,
      {Talent::Bloodline, Talent::HybridVigor, Talent::SharedGift,
       Talent::FeedbackLoop},
-     {InfusionPart::Eye, InfusionPart::Talon}, OFF, false},
-    // 4.
+     {InfusionPart::Eye, InfusionPart::Talon}, DEF, false, NONE,
+     Talent::CrowdShield},
+    // 4. Shallow Mobility to tier 3 for Gather (was Hot Potato).
     {"Hot Potato", ARCH_PLAYMAKER, V, GEN, M,
      {Talent::Bloodline, Talent::Purebred, Talent::Overcharge,
       Talent::ApexMutation},
-     {InfusionPart::Talon, InfusionPart::Sinew}, MOB, false},
-    // 5.
+     {InfusionPart::Talon, InfusionPart::Sinew}, MOB, false, NONE,
+     Talent::Gather},
+    // 5. Shallow Offense to tier 3 for Conduit.
     {"Battery", ARCH_WINGER, C, DEF, C,
      {Talent::Plating, Talent::Regrowth, Talent::Guardian,
       Talent::ShareTheLoad},
-     {InfusionPart::Crown, InfusionPart::Eye}, OFF, false},
-    // 6. Purifier -> Guardian
+     {InfusionPart::Crown, InfusionPart::Eye}, OFF, false, NONE,
+     Talent::Conduit},
+    // 6.
     {"Plague Doctor", ARCH_WINGER, V, DEF, V,
-     {Talent::Plating, Talent::SecondWind, Talent::Guardian,
+     {Talent::Plating, Talent::SecondWind, Talent::Purifier,
       Talent::LastStand},
-     {InfusionPart::Hide, InfusionPart::Crown}, MOB, false},
-    // 7. Arrival -> Tailwind
+     {InfusionPart::Hide, InfusionPart::Crown}, MOB, false,
+     Talent::Guardian, NONE},
+    // 7. A Playmaker Courier takes Tailwind for Arrival.
     {"Courier", ARCH_WINGER | ARCH_PLAYMAKER, F, MOB, V,
-     {Talent::LightFrame, Talent::Slipstream, Talent::Tailwind,
+     {Talent::LightFrame, Talent::Slipstream, Talent::Arrival,
       Talent::EscapeArtist},
-     {InfusionPart::Sinew, InfusionPart::Crown}, DEF, false},
-    // 8. Lightning Rod -> Thorns
+     {InfusionPart::Sinew, InfusionPart::Crown}, DEF, false,
+     Talent::Tailwind, NONE},
+    // 8.
     {"Thornwall", ARCH_DEFENDER, V, DEF, F,
-     {Talent::Plating, Talent::SecondWind, Talent::Thorns,
+     {Talent::Plating, Talent::SecondWind, Talent::LightningRod,
       Talent::ShareTheLoad},
-     {InfusionPart::Hide, InfusionPart::Talon}, OFF, false},
-    // 9. Bastion is the shallow Genealogy
+     {InfusionPart::Hide, InfusionPart::Talon}, OFF, false,
+     Talent::Thorns, NONE},
+    // 9. Shallow Genealogy to tier 3 for Bastion.
     {"Pressure Keg", ARCH_DEFENDER, M, DEF, M,
      {Talent::Plating, Talent::Regrowth, Talent::Guardian,
       Talent::LastStand},
-     {InfusionPart::Hide, InfusionPart::Eye}, GEN, false},
-    // 10. Anchor is the shallow Mobility
+     {InfusionPart::Hide, InfusionPart::Eye}, GEN, false, NONE,
+     Talent::Bastion},
+    // 10. Shallow Mobility to tier 3 for Anchor (a Striker takes another).
     {"Glacier Turret", ARCH_DEFENDER | ARCH_STRIKER, F, OFF, F,
      {Talent::KillerInstinct, Talent::OpeningStrike, Talent::Executioner,
       Talent::FocusFire},
-     {InfusionPart::Eye, InfusionPart::Hide}, MOB, false},
-    // 11. Overkill or Executioner -> Executioner
+     {InfusionPart::Eye, InfusionPart::Hide}, MOB, false, NONE,
+     Talent::Anchor},
+    // 11. "Overkill or Executioner": Overkill.
     {"Haymaker", ARCH_STRIKER, M, OFF, M,
-     {Talent::KillerInstinct, Talent::OpeningStrike, Talent::Executioner,
+     {Talent::KillerInstinct, Talent::OpeningStrike, Talent::Overkill,
       Talent::Bloodlust},
-     {InfusionPart::Talon, InfusionPart::Eye}, DEF, false},
-    // 12. Overclock is the shallow Defense
+     {InfusionPart::Talon, InfusionPart::Eye}, DEF, false,
+     Talent::Executioner, NONE},
+    // 12. Shallow Defense to tier 3 for Overclock.
     {"Glass Comet", ARCH_STRIKER, C, MOB, M,
      {Talent::LightFrame, Talent::QuickRecovery, Talent::HitAndRun,
       Talent::Blitz},
-     {InfusionPart::Crown, InfusionPart::Sinew}, DEF, false},
-    // 13. Momentum -> Hit and Run
+     {InfusionPart::Crown, InfusionPart::Sinew}, DEF, false, NONE,
+     Talent::Overclock},
+    // 13.
     {"Momentum", ARCH_STRIKER, F, MOB, V,
-     {Talent::LightFrame, Talent::Slipstream, Talent::HitAndRun,
+     {Talent::LightFrame, Talent::Slipstream, Talent::Momentum,
       Talent::Blitz},
-     {InfusionPart::Talon, InfusionPart::Sinew}, OFF, false},
+     {InfusionPart::Talon, InfusionPart::Sinew}, OFF, false,
+     Talent::HitAndRun, NONE},
     // 14.
     {"Plague Chain", ARCH_STRIKER, V, OFF, V,
      {Talent::KillerInstinct, Talent::Relentless, Talent::Affliction,
       Talent::Bloodlust},
-     {InfusionPart::Talon, InfusionPart::Eye}, DEF, false},
-    // 15. Opportunist -> Shared Gift
+     {InfusionPart::Talon, InfusionPart::Eye}, DEF, false, NONE, NONE},
+    // 15.
     {"Cauterizer", ARCH_STRIKER, M, GEN, M,
-     {Talent::Bloodline, Talent::HybridVigor, Talent::SharedGift,
+     {Talent::Bloodline, Talent::HybridVigor, Talent::Opportunist,
       Talent::FeedbackLoop},
-     {InfusionPart::Eye, InfusionPart::Talon}, OFF, false},
-    // 16. Overkill is the shallow Offense
+     {InfusionPart::Eye, InfusionPart::Talon}, OFF, false,
+     Talent::SharedGift, NONE},
+    // 16. Shallow Offense to tier 3 for Overkill.
     {"Overkill", ARCH_STRIKER, F, MOB, C,
      {Talent::LightFrame, Talent::QuickRecovery, Talent::HitAndRun,
       Talent::Blitz},
-     {InfusionPart::Crown, InfusionPart::Eye}, OFF, false},
-    // 17. Any core in the spec; Inversion here.
+     {InfusionPart::Crown, InfusionPart::Eye}, OFF, false, NONE,
+     Talent::Overkill},
+    // 17. Any core in the spec; Inversion here. Lifeblood on a Winger,
+    // Overcharge on anyone else.
     {"Core Loop", ARCH_ANY, C, GEN, C,
-     {Talent::Bloodline, Talent::Purebred, Talent::Overcharge,
+     {Talent::Bloodline, Talent::Purebred, Talent::Lifeblood,
       Talent::FeedbackLoop},
-     {InfusionPart::Eye, InfusionPart::Crown}, MOB, false},
+     {InfusionPart::Eye, InfusionPart::Crown}, MOB, false,
+     Talent::Overcharge, NONE},
     // 18. Wide, never Ascends.
     {"Chimera", ARCH_ANY, C, NO_TREE, Genus::None,
      {Talent::Bloodline, Talent::Bloodline, Talent::Bloodline,
       Talent::Bloodline},
-     {InfusionPart::Talon, InfusionPart::Hide}, NO_TREE, true},
+     {InfusionPart::Talon, InfusionPart::Hide}, NO_TREE, true, NONE, NONE},
 };
 constexpr int BUILD_COUNT = static_cast<int>(sizeof(BUILDS) / sizeof(BUILDS[0]));
 static_assert(BUILD_COUNT == 18, "the spec has 18 end states");
@@ -147,18 +168,27 @@ int filledNode(const Player& p, int tree, int tier) {
   return -1;
 }
 
-// Nodes of a tree's tier, `preferred` first.
-std::vector<int> tierNodes(int tree, int tier, int preferred) {
+// Nodes of a tree's tier: `preferred`, then `second`, then the rest
+// (-1 = none). Nodes the suit cannot take (another archetype's signature)
+// are left to slotBlock.
+std::vector<int> tierNodes(int tree, int tier, int preferred,
+                           int second = -1) {
   std::vector<int> nodes;
   if (preferred >= 0) nodes.push_back(preferred);
+  if (second >= 0 && second != preferred) nodes.push_back(second);
   for (int n = 0; n < Arena::suitNodeCount(); n++) {
     const Arena::SuitNode& node = Arena::suitNode(n);
     if (static_cast<int>(node.tree) == tree && node.tier == tier &&
-        n != preferred) {
+        n != preferred && n != second) {
       nodes.push_back(n);
     }
   }
   return nodes;
+}
+
+// A talent as a node index, or -1 for Talent::Count (no preference).
+int nodeOf(Talent talent) {
+  return talent == Talent::Count ? -1 : static_cast<int>(talent);
 }
 
 Action slot(Genus g, int part, int grade, int node) {
@@ -225,7 +255,9 @@ Action fillShallow(const Player& p, const Build& plan, int tree, int capTier,
   for (int tier = 1; tier <= capTier && tier <= maxTier; tier++) {
     if (filledNode(p, tree, tier) >= 0) continue;
     const int need = Arena::tierMinGrade(tier);
-    for (int node : tierNodes(tree, tier, -1)) {
+    const int pick =
+        tier == 3 && tree == plan.shallowTree ? nodeOf(plan.shallowPick) : -1;
+    for (int node : tierNodes(tree, tier, pick)) {
       for (int grade = need; grade <= Arena::GRADE_REFINED; grade++) {
         for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
           Genus genus = static_cast<Genus>(g);
@@ -342,7 +374,8 @@ Action nextAction(const Player& p, const Build& plan, int round) {
       const int need = Arena::tierMinGrade(tier);
       if (tier <= maxTier) {
         const int preferred = static_cast<int>(plan.talents[tier - 1]);
-        for (int node : tierNodes(plan.deepTree, tier, preferred)) {
+        const int second = tier == 3 ? nodeOf(plan.fallback) : -1;
+        for (int node : tierNodes(plan.deepTree, tier, preferred, second)) {
           for (int grade = need; grade <= Arena::GRADE_COUNT; grade++) {
             for (int i = 0; i < Arena::PART_COUNT; i++) {
               if (count(p, g, order[i], grade) == 0) continue;
@@ -400,6 +433,63 @@ float completion(const Player& p, const Build& plan) {
     if (n >= 0 && p.nodeGenus[n] == plan.deepGenus) done++;
   }
   return static_cast<float>(done) / 5.0f;
+}
+
+namespace {
+
+// The first node of `tree`'s `tier` that takes `genus` at `grade` now:
+// `want`, then `second`, then the rest (-1 = none).
+int openNode(const Player& p, int tree, int tier, int want, int second,
+             Genus genus, int grade) {
+  for (int node : tierNodes(tree, tier, want, second)) {
+    if (Arena::slotBlock(p.suitSlots(), node, genus, grade) ==
+        Arena::SlotBlock::None) {
+      return node;
+    }
+  }
+  return -1;
+}
+
+bool place(Player& p, Genus genus, InfusionPart part, int grade, int node) {
+  return node >= 0 && Infusions::addToInventory(p, genus, part, grade) &&
+         Infusions::slotInfusion(p, genus, part, grade, node);
+}
+
+}  // namespace
+
+bool presetEndState(Player& p, const Build& plan) {
+  Infusions::resetLoadout(p);
+  if (!place(p, plan.core, plan.parts[1], Arena::GRADE_RAW, Arena::CORE_NODE)) {
+    return false;
+  }
+  const bool wide = plan.deepTree == NO_TREE;
+  if (!wide) {
+    for (int tier = 1; tier <= 4; tier++) {
+      const int grade = Arena::tierMinGrade(tier);
+      const int node = openNode(p, plan.deepTree, tier,
+                                static_cast<int>(plan.talents[tier - 1]),
+                                tier == 3 ? nodeOf(plan.fallback) : -1,
+                                plan.deepGenus, grade);
+      if (!place(p, plan.deepGenus, plan.parts[0], grade, node)) return false;
+    }
+  }
+  for (int tree = 0; tree < Arena::TREE_COUNT; tree++) {
+    if (tree == plan.deepTree) continue;
+    const int cap = wide || tree == plan.shallowTree ? 3 : 2;
+    // Wide: one genus per tree, so Hybrid Vigor sees them all.
+    const Genus genus = wide ? static_cast<Genus>(tree % Arena::GENUS_COUNT + 1)
+                             : plan.core;
+    for (int tier = 1; tier <= cap; tier++) {
+      const int grade = Arena::tierMinGrade(tier);
+      const int want =
+          tier == 3 && tree == plan.shallowTree ? nodeOf(plan.shallowPick) : -1;
+      const int node = openNode(p, tree, tier, want, -1, genus, grade);
+      if (!place(p, genus, plan.parts[(tree + tier) % 2], grade, node)) {
+        return false;
+      }
+    }
+  }
+  return completion(p, plan) >= 1.0f;
 }
 
 }  // namespace CpuBuilds

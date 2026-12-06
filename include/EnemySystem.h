@@ -34,11 +34,32 @@ class EnemySystem {
   int getActiveSite() const { return activeSite; }
 
   void setDamageMultiplier(float multiplier);
+  // Extra damage from the question enemies only (H4, #126), on top of the
+  // global multiplier. Defaults to Tuning::QUESTION_DAMAGE_MULT.
+  void setQuestionDamageMultiplier(float multiplier);
+  float getQuestionDamageMultiplier() const { return questionDamageMultiplier; }
+
+  // Enemy Wound rules (issue #126); defaults from Arena::Tuning::*WOUND*.
+  struct WoundRules {
+    bool refresh = Arena::Tuning::ENEMY_WOUND_REFRESHES;
+    int gruntCap = Arena::Tuning::GRUNT_WOUND_CAP;
+    int behemothCap = Arena::Tuning::BEHEMOTH_WOUND_CAP;
+    int otherCap = Arena::Tuning::OTHER_ENEMY_WOUND_CAP;
+    bool scales = Arena::Tuning::ENEMY_WOUND_SCALES;
+  };
+  void setWoundRules(const WoundRules& rules) { woundRules = rules; }
+  const WoundRules& getWoundRules() const { return woundRules; }
+  // Every enemy-applied Wound goes through here: the cap, the scaling and
+  // the no-refresh rule. `capOverride` > 0 is a tighter cap for this hit
+  // (a pack Brute's). Public for tests.
+  void woundPlayer(Arena::EnemyKind kind, uint32_t enemyId, Player& victim,
+                   int stacks, int capOverride = 0);
 
   struct SpawnOptions {
-    bool targetShip = false;
+    bool targetShip = false;  // true only for ship raids
     bool elite = false;
     bool campGuard = false;
+    bool prowler = false;  // sent to fill a quiet gap (H4)
     float healthScale = 1.0f;
     float damageScale = 1.0f;
     int prisoners = 3;  // a Warden: how many it drags (issue #108)
@@ -163,6 +184,10 @@ class EnemySystem {
  private:
   std::function<void(const Enemy&)> onCivilianDrop;
   float damageMultiplier = 1.0f;
+  float questionDamageMultiplier = Arena::Tuning::QUESTION_DAMAGE_MULT;
+  WoundRules woundRules;
+  // Fractional Wound stacks owed per enemy when woundRules.scales is on.
+  std::unordered_map<uint32_t, float> woundCarry;
   struct DisabledZone {
     float x, y, radius;
   };

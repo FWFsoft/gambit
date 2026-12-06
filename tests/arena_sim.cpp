@@ -10,7 +10,8 @@
 //
 // Usage:
 //   ArenaSim [--bots Suds,Gravon,Isaac,Zephyr] [--map assets/maps/arena.tmx]
-//            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--roaming-packs] [--no-prowlers]
+//            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--question-damage x] [--roaming-packs] [--no-prowlers]
+//            [--wound-refresh 0|1] [--wound-cap N] [--wound-cap-all N] [--wound-scale 0|1]
 //            [--rounds N]     (stop at the end of N rounds, before the boss)
 //            [--god] [--minutes 20] [--seed N] [--quiet] [--expect victory]
 //            [--matches N]  (play N matches in a row on one server; maps with
@@ -40,6 +41,10 @@
 //                            kill, wipes, who took the damage, interrupts)
 //            [--idle Name]  (that bot follows the crew but never attacks
 //                            or blocks: "what if this archetype idles?")
+//            [--preset Name=Build] (G5 build lab: that bot gets the build's
+//                            whole end state as round 1 starts, by name or
+//                            spec number 1..18, and never slots again)
+//            [--bare Name]  (that bot keeps an empty suit: its bare kit)
 //            [--seeds N]    (balance table, issue #113: play one match on
 //                            each of N seeds, starting at --seed, and print
 //                            per-hero averages; implies --quiet)
@@ -71,6 +76,7 @@
 #include "CollisionSystem.h"
 #include "EnemySystem.h"
 #include "EventBus.h"
+#include "HealthLedger.h"
 #include "InMemoryChannel.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
@@ -96,6 +102,12 @@ struct Bot {
   float lastAttackCooldownMs = 0.0f;  // counts auto-attack swings
   bool idle = false;      // --idle: moves with the crew, never attacks
   int build = 0;          // CpuBuilds index (H3, #123), chosen per match
+  // G5 (#127) build lab: --preset hands this bot its build's whole end
+  // state when the first round starts; --bare keeps the suit empty. Either
+  // way the bot never slots or combines after that.
+  bool preset = false;
+  bool presetDone = false;
+  bool frozenSuit = false;
   // stats
   int abilityCasts[Arena::SLOT_COUNT] = {0, 0, 0, 0, 0};
 };
@@ -165,6 +177,25 @@ class Simulation {
   void setFullSuits() { fullSuits = true; }
   void setIdle(const std::string& name) {
     for (Bot& bot : bots) bot.idle = bot.idle || bot.name == name;
+  }
+  // --preset Name=Build / --bare Name (G5, #127). False if no such bot.
+  bool setPreset(const std::string& name, int build) {
+    for (Bot& bot : bots) {
+      if (bot.name != name) continue;
+      bot.build = build;
+      bot.preset = true;
+      bot.frozenSuit = true;
+      return true;
+    }
+    return false;
+  }
+  bool setBare(const std::string& name) {
+    for (Bot& bot : bots) {
+      if (bot.name != name) continue;
+      bot.frozenSuit = true;
+      return true;
+    }
+    return false;
   }
 
   void step() {
@@ -237,9 +268,29 @@ class Simulation {
       bot.gaveSuit = true;
     }
 
+    // --preset: the whole end state as the first round starts (straight
+    // onto the server's player, like a debug command; sim only).
+    if (bot.preset && !bot.presetDone && phase == Arena::MatchPhase::Round) {
+      bot.presetDone = true;
+      if (!CpuBuilds::presetEndState(me, CpuBuilds::build(bot.build))) {
+        std::fprintf(stderr, "--preset %s: %s did not fit\n",
+                     bot.name.c_str(), CpuBuilds::build(bot.build).name);
+        std::exit(2);
+      }
+      me.health = me.maxHealth;
+    }
+
     // Between fights: slot whatever was picked up, then ready up.
-    if (phase != Arena::MatchPhase::Round &&
+    if (bot.frozenSuit && phase != Arena::MatchPhase::Round &&
         phase != Arena::MatchPhase::BossFight) {
+      bot.slotTimerMs -= dtMs;
+      if (bot.slotTimerMs <= 0.0f && !me.ready) {
+        bot.slotTimerMs = 300.0f;
+        PlayerReadyPacket ready;
+        sendPacket(bot.id, serialize(ready));
+      }
+    } else if (phase != Arena::MatchPhase::Round &&
+               phase != Arena::MatchPhase::BossFight) {
       bot.slotTimerMs -= dtMs;
       if (bot.slotTimerMs <= 0.0f) {
         bot.slotTimerMs = 300.0f;
@@ -318,8 +369,12 @@ struct HeroStats {
   // over time, going down), shields do not.
   float hpLost = 0.0f;
   float lastHealth = -1.0f;
+  // The same loss, by cause (HealthLedger), plus "unexplained": any tick
+  // whose health drop the ledger did not cover.
+  std::map<std::string, float> lossBy;
   float healingGiven = 0.0f;  // to other heroes
   float selfHealing = 0.0f;
+  float damageDealt = 0.0f;   // to every enemy, after armour
   float questionDamage = 0.0f;  // dealt to the trial kind (--juggernaut...)
   // Scoring (#120): end-of-match score, the part that was setup credit,
   // and plays made (with how many enemies they caught in all).
@@ -368,6 +423,24 @@ struct RunStats {
   float combatSec = 0.0f;  // rounds and the boss fight
   float deadSec = 0.0f;    // of that, no enemy near any living hero
   int prowlerPacks = 0;    // H4 gap fillers the director sent
+  int prowlerBehemoths = 0;  // of which brought the Behemoth
+  float shipDamage = 0.0f;  // every kind, after SHIP_DAMAGE_SCALE
+  float crewDamageQuestions = 0.0f;  // dealt to the crew by questions
+  // HealthLedger entries waiting for the next combat tick, and what the
+  // committed ones add up to by enemy kind (hits only).
+  struct Loss {
+    uint32_t playerId;
+    std::string bucket;
+    std::string kind;
+    float amount;
+  };
+  std::vector<Loss> pendingLoss;
+  std::map<std::string, float> lossByKind;
+  // Per hero and DoT type: who added the stacks on them now (labels from
+  // dotSourceLabel), so each tick can be split between them.
+  std::map<std::pair<uint32_t, int>, std::map<std::string, float>> dotMix;
+  int ambiguousDotSources = 0;  // an id that is both a hero's and an enemy's
+  float crewDamageOthers = 0.0f;     // ... and by every other enemy
   // Threat (issue #106), in enemy-seconds: enemies fighting a hero after
   // being hit, how much of that on whoever hit them hardest lately, and of
   // the rest, how much on a Defender (who makes 1.5x threat).
@@ -404,6 +477,8 @@ struct Options {
   bool roamingPacks = false;
   bool prowlers = true;
   float enemyDamage = 1.0f;
+  float questionDamageMult = Arena::Tuning::QUESTION_DAMAGE_MULT;
+  EnemySystem::WoundRules wound;  // enemy Wound rules (issue #126)
   int rounds = 0;
   std::map<std::string, int> pilotSkills;
   bool batch = false;  // --seeds: only the table is printed
@@ -411,6 +486,8 @@ struct Options {
   bool noQuestions = false;  // --no-questions: no F6 questions (baseline)
   Arena::EnemyKind trialKind = Arena::EnemyKind::VenoxaridJuggernaut;
   std::string idle;
+  std::map<std::string, int> presets;  // --preset Name=Build (G5, #127)
+  std::set<std::string> bare;          // --bare Name
   int matches = 1;
   float minutes = 20.0f;
 };
@@ -426,6 +503,12 @@ void sampleTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
     return;
   }
   out.combatSec += dt;
+  // Committed hero by hero in the loop below; whatever is left (a player
+  // who is not a bot) goes with it.
+  struct ClearPending {
+    std::vector<RunStats::Loss>& pending;
+    ~ClearPending() { pending.clear(); }
+  } clearPending{out.pendingLoss};
   bool anyNear = false;
   const auto& enemies = sim.game().getEnemySystem()->getEnemies();
   for (const Bot& bot : bots) {
@@ -434,8 +517,17 @@ void sampleTick(Simulation& sim, Arena::MatchPhase phase, RunStats& out) {
     if (it == players.end()) continue;
     const Player& hero = it->second;
     HeroStats& stats = out.heroes[bot.id - 1];
+    float ledgered = 0.0f;
+    for (const RunStats::Loss& loss : out.pendingLoss) {
+      if (loss.playerId != bot.id) continue;
+      ledgered += loss.amount;
+      stats.lossBy[loss.bucket] += loss.amount;
+      if (!loss.kind.empty()) out.lossByKind[loss.kind] += loss.amount;
+    }
     if (stats.lastHealth >= 0.0f && hero.health < stats.lastHealth) {
-      stats.hpLost += stats.lastHealth - hero.health;
+      const float drop = stats.lastHealth - hero.health;
+      stats.hpLost += drop;
+      if (drop > ledgered + 0.01f) stats.lossBy["unexplained"] += drop - ledgered;
     }
     stats.lastHealth = hero.health;
     if (!hero.isAlive() || hero.characterId == 0) continue;
@@ -497,7 +589,7 @@ void questionTick(Simulation& sim, RunStats& out) {
     JuggernautTrial t;
     t.id = id;
     t.kind = e.type;
-    t.raid = e.targetShip;
+    t.raid = e.fromRaid;
     t.spawnedAt = now;
     out.questions.push_back(t);
   }
@@ -532,6 +624,82 @@ void questionTick(Simulation& sim, RunStats& out) {
   for (int i = 0; i < Arena::QUESTION_COUNT; i++) {
     out.questionShipDamage[i] = enemies.shipDamageBy(Arena::QUESTIONS[i].kind) *
                                 Arena::Tuning::SHIP_DAMAGE_SCALE;
+  }
+  out.shipDamage = 0.0f;
+  for (int k = 0; k < static_cast<int>(Arena::EnemyKind::Count); k++)
+    out.shipDamage += enemies.shipDamageBy(static_cast<Arena::EnemyKind>(k)) *
+                      Arena::Tuning::SHIP_DAMAGE_SCALE;
+  out.crewDamageQuestions = out.crewDamageOthers = 0.0f;
+  const AbilitySystem& abilities = *sim.game().getAbilitySystem();
+  for (int k = 0; k < static_cast<int>(Arena::EnemyKind::Count); k++) {
+    const auto kind = static_cast<Arena::EnemyKind>(k);
+    (Arena::questionFor(kind) ? out.crewDamageQuestions
+                              : out.crewDamageOthers) +=
+        abilities.crewDamageBy(kind);
+  }
+}
+
+// Where the crew's health went (#126 follow-up), per run: every bucket of
+// the HealthLedger, by hero. "unexplained" is health that left on a tick
+// the ledger did not cover; it should stay near zero.
+void printLossBreakdown(const std::vector<RunStats>& runs) {
+  if (runs.empty()) return;
+  const float n = static_cast<float>(runs.size());
+  std::vector<std::string> heroes;
+  std::map<std::string, std::map<std::string, float>> byBucket;
+  std::map<std::string, float> bucketTotal, heroTotal, kinds;
+  float sampled = 0.0f;
+  int ambiguous = 0;
+  for (const RunStats& r : runs) {
+    for (const HeroStats& h : r.heroes) {
+      if (std::find(heroes.begin(), heroes.end(), h.name) == heroes.end()) {
+        heroes.push_back(h.name);
+      }
+      sampled += h.hpLost;
+      for (const auto& [bucket, v] : h.lossBy) {
+        byBucket[bucket][h.name] += v;
+        bucketTotal[bucket] += v;
+        heroTotal[h.name] += v;
+      }
+    }
+    for (const auto& [k, v] : r.lossByKind) kinds[k] += v;
+    ambiguous += r.ambiguousDotSources;
+  }
+  float total = 0.0f;
+  for (const auto& [b, v] : bucketTotal) total += v;
+  std::vector<std::pair<float, std::string>> order;
+  for (const auto& [b, v] : bucketTotal) order.push_back({v, b});
+  std::sort(order.rbegin(), order.rend());
+  std::printf("Health lost by cause, per run (%.0f in all; %.0f net of "
+              "same-tick healing, as 'hp lost' counts it):\n",
+              total / n, sampled / n);
+  std::printf("  %-34s %7s %5s", "cause", "crew", "%");
+  for (const std::string& h : heroes) std::printf(" %9.9s", h.c_str());
+  std::printf("\n");
+  for (const auto& [v, b] : order) {
+    std::printf("  %-34.34s %7.0f %4.1f%%", b.c_str(), v / n,
+                total > 0.0f ? 100.0f * v / total : 0.0f);
+    for (const std::string& h : heroes) {
+      auto it = byBucket[b].find(h);
+      std::printf(" %9.0f", it == byBucket[b].end() ? 0.0f : it->second / n);
+    }
+    std::printf("\n");
+  }
+  std::printf("  %-34s %7.0f %5s", "total", total / n, "");
+  for (const std::string& h : heroes) std::printf(" %9.0f", heroTotal[h] / n);
+  std::printf("\n");
+  std::vector<std::pair<float, std::string>> kindOrder;
+  for (const auto& [k, v] : kinds) kindOrder.push_back({v, k});
+  std::sort(kindOrder.rbegin(), kindOrder.rend());
+  std::printf("  enemy kinds behind it (hits, hazards, their DoT):");
+  for (size_t i = 0; i < kindOrder.size() && i < 8; i++) {
+    std::printf("%s %s %.0f", i ? "," : "", kindOrder[i].second.c_str(),
+                kindOrder[i].first / n);
+  }
+  std::printf("\n");
+  if (ambiguous > 0) {
+    std::printf("  (%d DoT ticks came from an id that is both a hero's and "
+                "an enemy's; counted as a crewmate's)\n", ambiguous);
   }
 }
 
@@ -804,23 +972,34 @@ void printScoring(const std::vector<RunStats>& runs) {
   }
   std::printf("\nScoring, mean per match (setup = crew damage on enemies you "
               "controlled or moved):\n");
-  std::printf("%-11s %-9s %7s %7s %7s %10s %6s %8s %5s\n", "hero", "role",
-              "score", "setup", "setup%", "setup dmg", "plays", "caught",
-              "top");
+  std::printf("%-11s %-9s %7s %6s %7s %7s %10s %6s %8s %5s\n", "hero", "role",
+              "score", "+/-se", "setup", "setup%", "setup dmg", "plays",
+              "caught", "top");
   for (size_t h = 0; h < heroCount; h++) {
     float score = 0, setup = 0, setupDamage = 0;
+    double scoreSum = 0.0, scoreSq = 0.0;
     int plays = 0, caught = 0;
     for (const RunStats& r : runs) {
       const HeroStats& s = r.heroes[h];
       score += s.score;
+      scoreSum += s.score;
+      scoreSq += static_cast<double>(s.score) * s.score;
       setup += s.setupPoints;
       setupDamage += s.setupDamage;
       plays += s.plays;
       caught += s.playCaught;
     }
     const HeroStats& first = runs[0].heroes[h];
-    std::printf("%-11s %-9s %7.0f %7.0f %6.1f%% %10.0f %6.2f %8.1f %4d/%zu\n",
-                first.name.c_str(), first.archetype, score / n, setup / n,
+    // Standard error of the mean score, to tell a build from seed noise.
+    const double meanD = scoreSum / static_cast<double>(n);
+    const double var =
+        n > 1 ? std::max(0.0, (scoreSq - n * meanD * meanD) /
+                                  static_cast<double>(n - 1))
+              : 0.0;
+    const float mean = static_cast<float>(meanD);
+    const float se = static_cast<float>(std::sqrt(var / static_cast<double>(n)));
+    std::printf("%-11s %-9s %7.0f %6.0f %7.0f %6.1f%% %10.0f %6.2f %8.1f %4d/%zu\n",
+                first.name.c_str(), first.archetype, mean, se, setup / n,
                 score > 0.0f ? 100.0f * setup / score : 0.0f,
                 setupDamage / n, static_cast<float>(plays) / n,
                 plays > 0 ? static_cast<float>(caught) / plays : 0.0f,
@@ -837,6 +1016,7 @@ void printBuilds(const std::vector<RunStats>& runs) {
   std::printf("\nBuilds (H3): chosen per match, and how complete at the end\n");
   for (size_t h = 0; h < runs[0].heroes.size(); h++) {
     std::map<int, std::pair<int, float>> byBuild;
+    std::map<int, float> buildScore;  // G5 (#127): which builds carry
     float done = 0.0f;
     int ascended = 0;
     int items = 0;
@@ -845,6 +1025,7 @@ void printBuilds(const std::vector<RunStats>& runs) {
       auto& entry = byBuild[s.build];
       entry.first++;
       entry.second += s.buildDone;
+      buildScore[s.build] += static_cast<float>(s.score);
       done += s.buildDone;
       ascended += s.ascended;
       items += s.items;
@@ -853,8 +1034,9 @@ void printBuilds(const std::vector<RunStats>& runs) {
                 runs[0].heroes[h].name.c_str(),
                 static_cast<float>(items) / n, 100.0f * done / n, ascended, n);
     for (const auto& [b, entry] : byBuild) {
-      std::printf(" %s x%d (%.0f%%)", CpuBuilds::build(b).name, entry.first,
-                  100.0f * entry.second / entry.first);
+      std::printf(" %s x%d (%.0f%%, %.0f pts)", CpuBuilds::build(b).name,
+                  entry.first, 100.0f * entry.second / entry.first,
+                  buildScore[b] / entry.first);
     }
     std::printf("\n");
   }
@@ -880,14 +1062,21 @@ void printTable(const Options& opts, unsigned firstSeed,
               opts.botList.c_str(), n, firstSeed,
               firstSeed + static_cast<unsigned>(n) - 1, opts.mapPath.c_str(),
               opts.god ? ", god mode" : "", opts.suits ? ", full suits" : "");
+  for (const auto& [name, build] : opts.presets) {
+    std::printf("Preset: %s has %s from round 1 (no slotting after)\n",
+                name.c_str(), CpuBuilds::build(build).name);
+  }
+  for (const std::string& name : opts.bare) {
+    std::printf("Bare: %s keeps an empty suit\n", name.c_str());
+  }
   std::printf("Per hero, mean per match:\n\n");
-  std::printf("%-11s %-9s %10s %6s %9s %9s %8s %9s\n", "hero", "role",
+  std::printf("%-11s %-9s %10s %6s %9s %9s %8s %9s %9s\n", "hero", "role",
               "<half hp s", "downs", "hp lost", "heal out", "heal %",
-              "self heal");
+              "self heal", "dmg out");
   float crewTaken = 0.0f, crewHealed = 0.0f;
   int crewDowns = 0;
   for (size_t h = 0; h < heroCount; h++) {
-    float under = 0, taken = 0, healed = 0, self = 0;
+    float under = 0, taken = 0, healed = 0, self = 0, dealt = 0;
     int downs = 0;
     for (const RunStats& r : runs) {
       const HeroStats& s = r.heroes[h];
@@ -896,6 +1085,7 @@ void printTable(const Options& opts, unsigned firstSeed,
       taken += s.hpLost;
       healed += s.healingGiven;
       self += s.selfHealing;
+      dealt += s.damageDealt;
     }
     crewDowns += downs;
     crewTaken += taken;
@@ -908,11 +1098,11 @@ void printTable(const Options& opts, unsigned firstSeed,
         if (o != h) othersTaken += r.heroes[o].hpLost;
       }
     }
-    std::printf("%-11s %-9s %10.1f %6.2f %9.0f %9.0f %7.1f%% %9.0f\n",
+    std::printf("%-11s %-9s %10.1f %6.2f %9.0f %9.0f %7.1f%% %9.0f %9.0f\n",
                 first.name.c_str(), first.archetype, under / n,
                 static_cast<float>(downs) / n, taken / n, healed / n,
                 othersTaken > 0.0f ? 100.0f * healed / othersTaken : 0.0f,
-                self / n);
+                self / n, dealt / n);
   }
   if (opts.rounds > 0) {
     std::printf("\nCrew: %d/%zu reached the %d-round cutoff",
@@ -949,12 +1139,29 @@ void printTable(const Options& opts, unsigned firstSeed,
               "ranges\n",
               deadPctMean, deadPctSd,
               n > 0 ? deadPctSd / std::sqrt(static_cast<float>(n)) : 0.0f);
-  int prowlerPacks = 0;
-  for (const RunStats& r : runs) prowlerPacks += r.prowlerPacks;
-  std::printf("Prowler packs (gap fillers): %.1f per run\n",
-              static_cast<float>(prowlerPacks) / n);
-  std::printf("Pressure: enemy damage x%.2f, party healing %s",
-              opts.enemyDamage, opts.partyHealing ? "on" : "off");
+  int prowlerPacks = 0, prowlerBehemoths = 0;
+  float shipDamage = 0.0f, crewQ = 0.0f, crewO = 0.0f;
+  for (const RunStats& r : runs) {
+    prowlerPacks += r.prowlerPacks;
+    prowlerBehemoths += r.prowlerBehemoths;
+    shipDamage += r.shipDamage;
+    crewQ += r.crewDamageQuestions;
+    crewO += r.crewDamageOthers;
+  }
+  std::printf("Prowler packs (gap fillers): %.1f per run, %.1f with a Behemoth\n",
+              static_cast<float>(prowlerPacks) / n,
+              static_cast<float>(prowlerBehemoths) / n);
+  std::printf("Ship damage: %.0f per run (all enemies)\n", shipDamage / n);
+  std::printf("Crew damage taken: %.0f per run from questions, %.0f from "
+              "other enemies\n", crewQ / n, crewO / n);
+  printLossBreakdown(runs);
+  std::printf("Pressure: enemy damage x%.2f, questions x%.2f, party healing %s",
+              opts.enemyDamage, opts.questionDamageMult,
+              opts.partyHealing ? "on" : "off");
+  std::printf(", enemy Wound: %s, cap grunt %d behemoth %d other %d, %s",
+              opts.wound.refresh ? "refreshes" : "no refresh",
+              opts.wound.gruntCap, opts.wound.behemothCap, opts.wound.otherCap,
+              opts.wound.scales ? "scales" : "unscaled");
   if (opts.roamingPacks) std::printf(", roaming packs");
   if (!opts.prowlers) std::printf(", no prowlers");
   if (opts.rounds > 0) std::printf(", first %d rounds", opts.rounds);
@@ -984,6 +1191,116 @@ void printTable(const Options& opts, unsigned firstSeed,
   printBuilds(runs);
 }
 
+// Who put Wound or Poison stacks on a hero, as "<bucket>|<enemy kind>".
+std::string dotSourceLabel(Simulation& sim, uint32_t playerId,
+                           uint32_t sourceId, const char* via, RunStats& out) {
+  const auto& players = sim.game().getPlayers();
+  const Enemy* enemy =
+      sourceId ? sim.game().getEnemySystem()->find(sourceId) : nullptr;
+  auto heroName = [&](uint32_t id) -> std::string {
+    auto it = players.find(id);
+    const Arena::KitInfo* kit =
+        it == players.end() ? nullptr : Arena::kitInfo(it->second.characterId);
+    return kit ? kit->name : "a crewmate";
+  };
+  if (std::strcmp(via, "amplified") == 0) return "amplified";
+  if (std::strcmp(via, "doubled") == 0) {
+    const std::string name = heroName(sourceId);
+    return name + (name.back() == 's' ? "' doubling" : "'s doubling");
+  }
+  if (sourceId == 0) return "the world";
+  const bool hero = players.count(sourceId) > 0;
+  const bool liveEnemy = enemy && enemy->state != EnemyState::Dead;
+  if (hero && liveEnemy) out.ambiguousDotSources++;
+  if (liveEnemy || (enemy && !hero)) {
+    return std::string("enemies|") + Arena::enemyDef(enemy->type).name;
+  }
+  if (!hero) return "enemies|(gone)";
+  if (sourceId == playerId) return "own kit (" + heroName(sourceId) + ")";
+  return "from " + heroName(sourceId);
+}
+
+// Sorts each HealthLedger entry into a bucket while the enemy that caused
+// it can still be looked up; sampleTick commits it on the next combat tick.
+HealthLedger::Sink ledgerSink(Simulation& sim, RunStats& out) {
+  return [&sim, &out](const HealthLedger::Entry& e) {
+    using HealthLedger::Cause;
+    EnemySystem& enemies = *sim.game().getEnemySystem();
+    const auto& players = sim.game().getPlayers();
+    const Enemy* enemy = e.sourceId ? enemies.find(e.sourceId) : nullptr;
+    std::string bucket;
+    std::string kind;
+    switch (e.cause) {
+      case Cause::EnemyHit: {
+        assert(enemy);
+        kind = Arena::enemyDef(enemy->type).name;
+        if (Arena::questionFor(enemy->type)) {
+          bucket = "hit: question enemies";
+        } else if (enemy->type == Arena::EnemyKind::Boss) {
+          bucket = "hit: the boss";
+        } else if (enemy->prowler) {
+          bucket = "hit: prowlers";
+        } else if (enemy->fromRaid) {
+          bucket = "hit: raiders";
+        } else if (enemy->fromCamp) {
+          bucket = "hit: camp guards";
+        } else if (sim.game().getMatchDirector()->phase() ==
+                   Arena::MatchPhase::BossFight) {
+          bucket = "hit: boss-fight adds";
+        } else {
+          bucket = "hit: other packs";
+        }
+        break;
+      }
+      case Cause::EnemyHitOrphan:
+        bucket = "hit after its enemy died";
+        if (enemy) kind = Arena::enemyDef(enemy->type).name;
+        break;
+      case Cause::EnemyHazard:
+        bucket = "enemy hazard (ground, aura)";
+        if (enemy) kind = Arena::enemyDef(enemy->type).name;
+        break;
+      case Cause::EffectDot: {
+        // Split the tick by who put the stacks there (see stacksSink).
+        const auto type = static_cast<EffectType>(e.detail);
+        const EffectInstance* fx =
+            sim.game().getEffectManager()->getPlayerEffects(e.playerId)
+                .findEffect(type);
+        const float stacks = fx ? static_cast<float>(fx->stacks) : 0.0f;
+        auto& mix = out.dotMix[{e.playerId, e.detail}];
+        float sum = 0.0f;
+        for (const auto& [label, n] : mix) sum += n;
+        if (sum > stacks && sum > 0.0f) {
+          for (auto& [label, n] : mix) n *= stacks / sum;  // some left early
+          sum = stacks;
+        }
+        if (sum < stacks || sum <= 0.0f) {
+          // Stacks no hook saw: whoever opened the instance.
+          mix[dotSourceLabel(sim, e.playerId, e.sourceId, "applied", out)] +=
+              std::max(stacks - sum, sum <= 0.0f ? 1.0f : 0.0f);
+          sum = 0.0f;
+          for (const auto& [label, n] : mix) sum += n;
+        }
+        const std::string effect = EffectRegistry::getName(type);
+        for (const auto& [label, n] : mix) {
+          if (n <= 0.0f) continue;
+          const size_t bar = label.find('|');
+          RunStats::Loss loss{e.playerId,
+                              effect + ": " + label.substr(0, bar),
+                              bar == std::string::npos ? "" : label.substr(bar + 1),
+                              e.amount * n / sum};
+          out.pendingLoss.push_back(loss);
+        }
+        return;
+      }
+      default:
+        bucket = HealthLedger::causeName(e.cause);
+        break;
+    }
+    out.pendingLoss.push_back({e.playerId, bucket, kind, e.amount});
+  };
+}
+
 // One server, `opts.matches` matches. Fills `out` and returns the exit
 // code a single run would have.
 int runMatch(const Options& opts, unsigned seed, RunStats& out) {
@@ -997,10 +1314,28 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   sim.game().getMatchDirector()->setRoamingPacks(opts.roamingPacks);
   sim.game().getMatchDirector()->setProwlers(opts.prowlers);
   sim.game().getEnemySystem()->setDamageMultiplier(opts.enemyDamage);
+  sim.game().getEnemySystem()->setQuestionDamageMultiplier(opts.questionDamageMult);
+  sim.game().getEnemySystem()->setWoundRules(opts.wound);
   sim.game().getAbilitySystem()->setPlayerHealingEnabled(opts.partyHealing);
   sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
   if (opts.god) sim.setGodMode();
   if (opts.suits) sim.setFullSuits();
+  HealthLedger::sink() = ledgerSink(sim, out);
+  HealthLedger::stacksSink() = [&sim, &out](const HealthLedger::Stacks& s) {
+    auto& mix = out.dotMix[{s.playerId, s.effect}];
+    const EffectInstance* fx =
+        sim.game().getEffectManager()->getPlayerEffects(s.playerId)
+            .findEffect(static_cast<EffectType>(s.effect));
+    if (fx && fx->stacks == s.added) mix.clear();  // a fresh instance
+    mix[dotSourceLabel(sim, s.playerId, s.sourceId, s.via, out)] +=
+        static_cast<float>(s.added);
+  };
+  struct ClearSink {
+    ~ClearSink() {
+      HealthLedger::sink() = nullptr;
+      HealthLedger::stacksSink() = nullptr;
+    }
+  } clearSink;
   std::stringstream names(opts.botList);
   std::string name;
   while (std::getline(names, name, ',')) {
@@ -1022,6 +1357,18 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   for (const auto& [name, skill] : opts.pilotSkills) {
     if (!sim.setPilotSkill(name, skill)) {
       std::fprintf(stderr, "--pilot %s is not in --bots\n", name.c_str());
+      return 2;
+    }
+  }
+  for (const auto& [name, build] : opts.presets) {
+    if (!sim.setPreset(name, build)) {
+      std::fprintf(stderr, "--preset %s is not in --bots\n", name.c_str());
+      return 2;
+    }
+  }
+  for (const std::string& name : opts.bare) {
+    if (!sim.setBare(name)) {
+      std::fprintf(stderr, "--bare %s is not in --bots\n", name.c_str());
       return 2;
     }
   }
@@ -1174,6 +1521,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   out.result = result;
   out.seconds = seconds;
   out.prowlerPacks = director.prowlerPacksThisMatch();
+  out.prowlerBehemoths = director.prowlerBehemothsThisMatch();
   for (const Bot& bot : sim.allBots()) {
     const Player& player = sim.game().getPlayers().at(bot.id);
     if (out.heroes.size() < bot.id) out.heroes.resize(bot.id);
@@ -1205,6 +1553,8 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     if (t != tallies.end()) {
       hero.healingGiven = t->second.healingGiven;
       hero.selfHealing = t->second.selfHealing;
+      hero.damageDealt = 0.0f;
+      for (float d : t->second.damageDealt) hero.damageDealt += d;
       hero.setupDamage = t->second.setupDamage;
       hero.plays = t->second.plays;
       hero.playCaught = t->second.playCaught;
@@ -1785,6 +2135,37 @@ int main(int argc, char** argv) {
       opts.prowlers = false;
     } else if (arg == "--no-party-healing") {
       opts.partyHealing = false;
+    } else if (arg == "--question-damage") {
+      try {
+        const std::string value = next();
+        size_t parsed = 0;
+        opts.questionDamageMult = std::stof(value, &parsed);
+        if (parsed != value.size() || !std::isfinite(opts.questionDamageMult) ||
+            opts.questionDamageMult <= 0.0f)
+          throw std::invalid_argument("multiplier");
+      } catch (const std::exception&) {
+        std::fprintf(stderr,
+                     "Expected a positive --question-damage multiplier\n");
+        return 2;
+      }
+    } else if (arg == "--wound-refresh" || arg == "--wound-scale" ||
+               arg == "--wound-cap" || arg == "--wound-cap-all") {
+      const std::string value = next();
+      int v = 0;
+      try {
+        size_t parsed = 0;
+        v = std::stoi(value, &parsed);
+        if (parsed != value.size() || v < 0 || v > 10)
+          throw std::invalid_argument("wound");
+      } catch (const std::exception&) {
+        std::fprintf(stderr, "Expected 0|1 (or a cap 0..10) for %s\n",
+                     arg.c_str());
+        return 2;
+      }
+      if (arg == "--wound-refresh") opts.wound.refresh = v != 0;
+      else if (arg == "--wound-scale") opts.wound.scales = v != 0;
+      else if (arg == "--wound-cap") opts.wound.gruntCap = opts.wound.behemothCap = v;
+      else opts.wound.gruntCap = opts.wound.behemothCap = opts.wound.otherCap = v;
     } else if (arg == "--enemy-damage") {
       try {
         const std::string value = next();
@@ -1831,6 +2212,25 @@ int main(int argc, char** argv) {
       opts.trialKind = Arena::EnemyKind::VenoxaridChanneler;
     }
     else if (arg == "--idle") opts.idle = next();
+    else if (arg == "--preset") {
+      // Name=Build: a build's name or its number in the spec (1..18).
+      const std::string setting = next();
+      const auto eq = setting.find('=');
+      const std::string name = setting.substr(0, eq);
+      const std::string which =
+          eq == std::string::npos ? "" : setting.substr(eq + 1);
+      int build = CpuBuilds::findBuild(which.c_str());
+      if (build < 0 && !which.empty() && which.size() <= 2 &&
+          which.find_first_not_of("0123456789") == std::string::npos) {
+        build = std::stoi(which) - 1;
+      }
+      if (name.empty() || build < 0 || build >= CpuBuilds::buildCount()) {
+        std::fprintf(stderr, "Expected --preset Name=Build (name or 1..%d)\n",
+                     CpuBuilds::buildCount());
+        return 2;
+      }
+      opts.presets[name] = build;
+    } else if (arg == "--bare") opts.bare.insert(next());
     else if (arg == "--pack") packPulls = std::max(1, std::stoi(next()));
   }
 

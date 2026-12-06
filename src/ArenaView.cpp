@@ -30,6 +30,7 @@
 #include "TextureManager.h"
 #include "config/LookConfig.h"
 #include "config/ScreenConfig.h"
+#include "Text.h"
 
 using namespace ArenaDraw;
 
@@ -299,27 +300,27 @@ const char* effectTag(EffectType type) {
 const char* objectiveLabel(ObjectiveType type) {
   switch (type) {
     case ObjectiveType::AlienScrapyard:
-      return "Scrapyard";
+      return Text::cstr(Text::Id::ObjScrapyard);
     case ObjectiveType::DerelictTurret:
-      return "Derelict Turret";
+      return Text::cstr(Text::Id::ObjDerelictTurret);
     case ObjectiveType::CaptureOutpost:
-      return "Outpost";
+      return Text::cstr(Text::Id::ObjOutpost);
     case ObjectiveType::SalvageMedpacks:
-      return "Med Pod";
+      return Text::cstr(Text::Id::ObjMedPod);
     case ObjectiveType::RecoverProbe:
-      return "Crashed Probe";
+      return Text::cstr(Text::Id::ObjCrashedProbe);
     case ObjectiveType::SaveTheFrogs:
-      return "Frogs";
+      return Text::cstr(Text::Id::ObjFrogs);
     case ObjectiveType::NoxiousGas:
-      return "Toxic Spores";
+      return Text::cstr(Text::Id::ObjToxicSpores);
     case ObjectiveType::LittleJohn:
-      return "Guarded Gate";
+      return Text::cstr(Text::Id::ObjGuardedGate);
     case ObjectiveType::DigPitTrap:
-      return "Pit Trap";
+      return Text::cstr(Text::Id::ObjPitTrap);
     case ObjectiveType::StringTripwire:
-      return "Tripwire";
+      return Text::cstr(Text::Id::ObjTripwire);
   }
-  return "Objective";
+  return Text::cstr(Text::Id::ObjGeneric);
 }
 
 int directionFrame(float dirX, float dirY) {
@@ -344,14 +345,15 @@ void ArenaView::onLocalPickup(uint32_t itemId) {
   Arena::Genus genus = Arena::PickupId::infusionGenus(itemId);
   const Arena::InfusionPartInfo& part =
       Arena::partInfo(Arena::PickupId::infusionPart(itemId));
-  std::string title = std::string("+ ") + Arena::genusName(genus) + " " +
-                      part.name;
+  std::string title = Text::fmt(Text::Id::BannerPickupTitle,
+                                {{"genus", Arena::genusName(genus)},
+                                 {"part", part.name}});
   for (char& ch : title) ch = static_cast<char>(std::toupper(ch));
   // A handful at once is one banner, not a stack of them; each still
   // flashes.
   if (timeSeconds - lastPickupBanner > 2.0f) {
     arena->pushBanner(title,
-                      "Infusion! Slot it into your suit at the ship  [B]",
+                      Text::get(Text::Id::BannerPickupSub),
                       themeHot(genusTheme(genus), 1.0f), 2600.0f);
     lastPickupBanner = timeSeconds;
   }
@@ -2384,7 +2386,8 @@ void ArenaView::drawPickup(ImDrawList* dl, uint32_t itemId, float worldX,
     drawActorFrame(dl, *sheet, *idle, amount % 8, 0.0f, feet, scale,
                    IM_COL32_WHITE, true, -1, 0.0f, true);
     char label[24];
-    std::snprintf(label, sizeof label, "SCRAP +%d", amount);
+    std::snprintf(label, sizeof label, "%s",
+                  Text::fmt(Text::Id::WorldScrapPile, {{"amount", amount}}).c_str());
     text(dl, ImVec2(feet.x, feet.y - 52.0f * scale - 12.0f),
          IM_COL32(255, 215, 150, 255), 12.0f, label);
   } else if (Arena::PickupId::isScrap(itemId)) {
@@ -2402,7 +2405,8 @@ void ArenaView::drawPickup(ImDrawList* dl, uint32_t itemId, float worldX,
                 ImVec2(centre.x + w * 0.55f, centre.y + h * 0.4f),
                 IM_COL32(90, 90, 105, 255), 2.0f);
     char label[24];
-    std::snprintf(label, sizeof label, "SCRAP +%d", amount);
+    std::snprintf(label, sizeof label, "%s",
+                  Text::fmt(Text::Id::WorldScrapPile, {{"amount", amount}}).c_str());
     text(dl, ImVec2(centre.x, centre.y - h - 17.0f),
          IM_COL32(220, 220, 235, 255), 11.0f, label);
   } else if (itemId == Arena::PickupId::Medkit) {
@@ -4564,7 +4568,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     const ActorSheet* heroActor = heroDef ? actorFor(heroDef->name) : nullptr;
     float height = (heroActor ? heroActor->pivotY * 0.82f : 60.0f) * camera->zoom;
     text(dl, ImVec2(feet.x, feet.y - height - 12.0f - 46.0f),
-         IM_COL32(255, 70, 60, 255), 17.0f, "! DIVER !");
+         IM_COL32(255, 70, 60, 255), 17.0f, Text::cstr(Text::Id::WorldDiverWarning));
   }
 
   // Enemies: health bar once hurt (always for elites and the boss)
@@ -4710,7 +4714,8 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
             hexer ? IM_COL32(190, 110, 255, 255) : IM_COL32(255, 205, 70, 255));
         text(dl, ImVec2(head.x, head.y - 11.0f),
              hexer ? IM_COL32(225, 200, 255, 255) : IM_COL32(255, 225, 130, 255),
-             11.0f, hexer ? "VOLLEY - INTERRUPT" : "RALLY");
+             11.0f, Text::cstr(hexer ? Text::Id::WorldCastVolley
+                                     : Text::Id::WorldCastRally));
       } else if ((view.state.flags2 & EnemyFlags2::Interrupted) != 0) {
         text(dl, ImVec2(head.x, head.y - 2.0f), IM_COL32(255, 255, 255, 255),
              15.0f, "INTERRUPTED");
@@ -4814,7 +4819,10 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
         dl->AddRectFilled(a, b, IM_COL32(176, 112, 54, 255), 2.0f);
       }
       char load[24];
-      std::snprintf(load, sizeof load, "SCRAP %d", mp->scrapCarried);
+      std::snprintf(load, sizeof load, "%s",
+                    Text::fmt(Text::Id::WorldScrapCarried,
+                              {{"scrap", static_cast<int>(mp->scrapCarried)}})
+                        .c_str());
       text(dl, ImVec2(c.x, c.y - 34.0f), IM_COL32(255, 200, 110, 255), 11.0f,
            load);
     }

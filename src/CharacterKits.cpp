@@ -20,6 +20,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
 
@@ -199,7 +200,13 @@ class SudsKit : public Kit {
       });
       sys.playersInCircle(self.x, self.y, radius, [&](Player& ally) {
         doubleStacks(sys, ally.id, false, EffectType::Guard);
+        const EffectInstance* wound =
+            sys.effects().getPlayerEffects(ally.id).findEffect(EffectType::Wound);
+        const int before = wound ? wound->stacks : 0;
         doubleStacks(sys, ally.id, false, EffectType::Wound);
+        HealthLedger::recordStacks(
+            {ally.id, static_cast<int>(EffectType::Wound), selfId,
+             (wound ? wound->stacks : 0) - before, "doubled"});
         sys.applyToPlayer(ally, EffectType::Fortified, 2, selfId);
       });
     }
@@ -690,7 +697,12 @@ class GravonKit : public Kit {
     float hostMax = hostMaxHealth(self);
     if (self.maxHealth != hostMax) {
       self.maxHealth = hostMax;
-      if (self.isAlive()) self.health = hostMax * REVIVE_HEALTH_FRACTION;
+      if (self.isAlive()) {
+        const float before = self.health;
+        self.health = hostMax * REVIVE_HEALTH_FRACTION;
+        HealthLedger::record({self.id, HealthLedger::Cause::KitForm,
+                              before - self.health, 0, -1});
+      }
     }
     self.kitTimer[1] = BLADE_MAX_HEALTH;
   }
@@ -794,6 +806,8 @@ class GravonKit : public Kit {
     self.kitAnchored = false;
     self.maxHealth = hostMaxHealth(self);
     self.health = self.maxHealth * REVIVE_HEALTH_FRACTION;
+    HealthLedger::record({self.id, HealthLedger::Cause::KitForm,
+                          bladeHealth - self.health, 0, -1});
     self.intangibleMs = std::max(self.intangibleMs, 800.0f);
     // One tick of forced motion: clients must not predict over the jump.
     self.forcedVx = self.forcedVy = 0.0f;
@@ -4343,7 +4357,10 @@ class VolgoreKit : public Kit {
       self.kitTimer[2] += amount;
       return;
     }
+    const float before = self.health;
     self.health = std::max(1.0f, self.health - amount);
+    HealthLedger::record({self.id, HealthLedger::Cause::KitCost,
+                          before - self.health, 0, -1});
   }
   static void shorten(Player& self, int slot, float ms) {
     self.cooldownMs[slot] = std::max(0.0f, self.cooldownMs[slot] - ms);
@@ -4740,6 +4757,8 @@ class VolgoreKit : public Kit {
       // Anything that moved his health off 1 (a heal, a hit too small to be
       // lethal) went into the bar.
       self.kitTimer[2] += std::abs(self.health - 1.0f);
+      HealthLedger::record({self.id, HealthLedger::Cause::KitCost,
+                            self.health - 1.0f, 0, -1});
       self.health = 1.0f;
       self.kitTimer[1] -= dtMs;
       if (self.kitTimer[2] >= redDepth(self)) {
@@ -4750,6 +4769,8 @@ class VolgoreKit : public Kit {
       } else if (self.kitTimer[1] <= 0.0f) {
         self.kitTimer[1] = 0.0f;
         self.kitTimer[2] = 0.0f;
+        HealthLedger::record({self.id, HealthLedger::Cause::KitCost,
+                              self.health, 0, -1});
         self.health = 0.0f;
         self.deathSeen = true;
       }

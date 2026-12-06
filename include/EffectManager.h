@@ -43,9 +43,12 @@ class EffectManager {
               EnemySystem* enemySystem = nullptr);
 
   // Apply effect to player
+  // refresh = false: new stacks join an existing instance without resetting
+  // its timer (enemy Wound, issue #126).
   void applyEffect(uint32_t playerId, EffectType type, uint8_t stacks,
                    float durationMs, uint32_t sourceId,
-                   std::unordered_map<uint32_t, Player>& players);
+                   std::unordered_map<uint32_t, Player>& players,
+                   bool refresh = true);
 
   // Apply effect to enemy
   void applyEffect(uint32_t enemyId, EffectType type, uint8_t stacks,
@@ -110,7 +113,7 @@ class EffectManager {
   // Internal helper methods
   void applyEffectInternal(ActiveEffects& activeEffects, EffectType type,
                            uint8_t stacks, float durationMs, uint32_t sourceId,
-                           bool isPlayer);
+                           bool isPlayer, bool refresh = true);
 
   void updateEntityEffects(uint32_t entityId, bool isEnemy,
                            ActiveEffects& activeEffects, float& health,

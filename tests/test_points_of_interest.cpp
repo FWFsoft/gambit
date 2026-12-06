@@ -332,6 +332,60 @@ void prowlersWaitWhileAnEnemyIsNear() {
   std::cout << "  ok: no prowlers near an enemy, at the ship, or when off\n";
 }
 
+// From round 2 a prowler pack sometimes brings the Behemoth, so the
+// Defender's question is not raid-only; never in round 1.
+int livingBehemoths(World& w) {
+  int n = 0;
+  for (const auto& [id, enemy] : w.enemies.getEnemies()) {
+    if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth &&
+        enemy.state != EnemyState::Dead) {
+      n++;
+    }
+  }
+  return n;
+}
+
+// Calls up prowler packs one by one, clearing each before the next, and
+// counts the Behemoths they brought.
+int prowlerBehemothsIn(World& w, int packs) {
+  int seen = 0;
+  for (int i = 0; i < packs; i++) {
+    w.hero().x = 1500.0f;
+    w.hero().y = 0.0f;
+    w.hero().health = w.hero().maxHealth;
+    int before = w.director.prowlerPacksThisMatch();
+    for (int t = 0; t < 30 && w.director.prowlerPacksThisMatch() == before;
+         t++) {
+      w.run(1000.0f);
+    }
+    assert(w.director.prowlerPacksThisMatch() == before + 1);
+    seen += livingBehemoths(w);
+    w.director.onDebugCommand(w.hero(), DebugCommandKind::KillAll, 0);
+    w.run(100.0f);
+  }
+  return seen;
+}
+
+void prowlersSometimesBringTheBehemoth() {
+  World r1;
+  assert(r1.director.round() == 1);
+  assert(prowlerBehemothsIn(r1, 10) == 0);
+  assert(r1.director.prowlerBehemothsThisMatch() == 0);
+
+  World r2;
+  r2.director.onDebugCommand(r2.hero(), DebugCommandKind::SkipPhase, 0);
+  r2.run(500.0f);
+  r2.director.onDebugCommand(r2.hero(), DebugCommandKind::SkipPhase, 0);
+  r2.run(500.0f);
+  assert(r2.director.phase() == Arena::MatchPhase::Round);
+  assert(r2.director.round() == 2);
+  r2.director.onDebugCommand(r2.hero(), DebugCommandKind::KillAll, 0);
+  r2.run(100.0f);
+  assert(prowlerBehemothsIn(r2, 10) >= 1);
+  assert(r2.director.prowlerBehemothsThisMatch() >= 1);
+  std::cout << "  ok: prowlers bring the Behemoth from round 2, never in 1\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Points of interest\n";
@@ -346,6 +400,7 @@ int main() {
   guardianWaitsUntilWoken();
   prowlersFillALongQuietWalk();
   prowlersWaitWhileAnEnemyIsNear();
+  prowlersSometimesBringTheBehemoth();
   std::cout << "All points-of-interest tests passed\n";
   return 0;
 }

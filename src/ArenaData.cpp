@@ -4,21 +4,27 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <deque>
+#include <string>
+#include <vector>
+
+#include "TalentTuning.h"
+#include "Text.h"
 
 namespace Arena {
 
 const char* genusName(Genus g) {
   switch (g) {
     case Genus::Venoxarid:
-      return "Venoxarid";
+      return Text::cstr("genus.venoxarid");
     case Genus::Cerebrian:
-      return "Cerebrian";
+      return Text::cstr("genus.cerebrian");
     case Genus::Frigidariant:
-      return "Frigidariant";
+      return Text::cstr("genus.frigidariant");
     case Genus::Magnarok:
-      return "Magnarok";
+      return Text::cstr("genus.magnarok");
     default:
-      return "None";
+      return Text::cstr("genus.none");
   }
 }
 
@@ -110,6 +116,9 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
      0, 1000, 1000, 0, 1.0f},
 };
 
+// "Venoxarid Grunt" -> "enemy.venoxarid_grunt".
+static std::string enemyKey(EnemyKind kind);
+
 const EnemyKindDef& enemyDef(EnemyKind kind) {
   int index = static_cast<int>(kind);
   assert(index >= 0 && index < static_cast<int>(EnemyKind::Count));
@@ -142,6 +151,23 @@ const EliteTuning& eliteTuning(EnemyKind kind) {
 bool eliteHasOwnActor(EnemyKind kind) {
   return kind == EnemyKind::VenoxaridGrunt;
 }
+
+static std::string enemyKey(EnemyKind kind) {
+  std::string key = "enemy.";
+  for (const char* c = enemyDef(kind).name; *c; c++) {
+    char ch = *c;
+    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    bool alnum = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+    if (alnum) {
+      key += ch;
+    } else if (key.back() != '_' && key.back() != '.') {
+      key += '_';
+    }
+  }
+  return key;
+}
+
+const char* enemyName(EnemyKind kind) { return Text::cstr(enemyKey(kind)); }
 
 const char* enemyActorName(EnemyKind kind, bool elite) {
   if (kind == EnemyKind::VenoxaridGrunt) {
@@ -176,73 +202,63 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
 const char* archetypeName(Archetype a) {
   switch (a) {
     case Archetype::Defender:
-      return "Defender";
+      return Text::cstr("archetype.defender");
     case Archetype::Striker:
-      return "Striker";
+      return Text::cstr("archetype.striker");
     case Archetype::Winger:
-      return "Winger";
+      return Text::cstr("archetype.winger");
     case Archetype::Playmaker:
-      return "Playmaker";
+      return Text::cstr("archetype.playmaker");
   }
   return "";
 }
 
 // Kit text mirrors the "Character Concepts" design doc. Numbers are prototype
-// tuning; the behaviour is implemented in src/CharacterKits.cpp.
+// tuning; the behaviour is implemented in src/CharacterKits.cpp. Text fields
+// hold keys into assets/text/<locale>.txt (Text.h); the accessors below
+// hand out copies with the text filled in (localised(), further down).
 static const KitInfo KITS[] = {
     {CharacterId::Suds,
      "Suds",
-     "the Brew Brawler",
+     "kit.suds.title",
      Archetype::Defender,
      320.0f,
      240.0f,
-     "Frothy",
-     "When a nearby creature loses Guard it gains Wound for the damage the "
-     "Guard prevented.",
+     "kit.suds.passive.name",
+     "kit.suds.passive.desc",
      {
-         {"Brew Toss",
-          "Lob a brew. Small splash damage; everything hit gains +3 Guard.",
+         {"kit.suds.ability0.name",
+          "kit.suds.ability0.desc",
           550.0f, AbilityMode::Tap, 0.0f},
-         {"Frothy Cleanse",
-          "Hold: belch in a cone. Cleanses Wound and purges Guard. Allies go "
-          "Berserk, enemies are Stunned.",
+         {"kit.suds.ability1.name",
+          "kit.suds.ability1.desc",
           6000.0f, AbilityMode::Charge, 900.0f},
-         {"Round's On Me!",
-          "Toss six brews in quick succession. Everything splashed is "
-          "taunted: it fights Suds for 3s.",
+         {"kit.suds.ability2.name",
+          "kit.suds.ability2.desc",
           10000.0f, AbilityMode::Tap, 0.0f},
-         {"What's In This Stuff?",
-          "Double Guard and Wound stacks nearby. Allies gain Fortified, "
-          "enemies gain Weakened.",
+         {"kit.suds.ability3.name",
+          "kit.suds.ability3.desc",
           12000.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Gravon,
      "Gravon",
-     "the Undying Blade",
+     "kit.gravon.title",
      Archetype::Striker,
      240.0f,
      205.0f,
-     "Soulblade",
-     "Gravon is the blade; the man is its host, with his own health. When "
-     "the host falls the blade lies exposed for 15s (-1s per nearby enemy "
-     "death), then raises him. An ally who touches the blade carries it "
-     "safely on their back.",
+     "kit.gravon.passive.name",
+     "kit.gravon.passive.desc",
      {
-         {"Titan's Slash",
-          "A slow, heavy, flat swing through the whole half-circle in front "
-          "of him. The first heaves the blade off his back.",
+         {"kit.gravon.ability0.name",
+          "kit.gravon.ability0.desc",
           1000.0f, AbilityMode::Tap, 0.0f},
-         {"Ravager's Edge",
-          "Hold, rooted: throw the blade over into a wide area ahead; its "
-          "weight drags him down after it, and he must heave it out again. "
-          "Full charge "
-          "grants Sharpened and a guaranteed critical hit.",
+         {"kit.gravon.ability1.name",
+          "kit.gravon.ability1.desc",
           5000.0f, AbilityMode::Charge, 1500.0f},
-         {"Fury of the Blade",
-          "Gain Empowered and Haste. While either is active, hits reduce "
-          "Blade Rush's cooldown.",
+         {"kit.gravon.ability2.name",
+          "kit.gravon.ability2.desc",
           14000.0f, AbilityMode::Tap, 0.0f},
-         {"Blade Rush", "Slide forward, then stab the first enemy ahead.",
+         {"kit.gravon.ability3.name", "kit.gravon.ability3.desc",
           7000.0f, AbilityMode::Tap, 0.0f},
      }},
     // Twelve-slot, the lantern healer (docs/design/ISAAC_KIT.md): thick,
@@ -250,690 +266,534 @@ static const KitInfo KITS[] = {
     // what he pours into it for Kindle. Working copy for a human's pass.
     {CharacterId::Isaac,
      "Isaac",
-     "the Beacon",
+     "kit.isaac.title",
      Archetype::Winger,
      220.0f,
      260.0f,
-     "Beacon",
-     "Healing past full pours into your lantern as Light, up to its capacity. "
-     "Kindle sets it free.",
+     "kit.isaac.passive.name",
+     "kit.isaac.passive.desc",
      {
-         {"Palm of Light",
-          "Auto-attack: an open-handed strike of light. Restores a little "
-          "mana and builds Devotion. On an ally, a small heal.",
+         {"kit.isaac.ability0.name",
+          "kit.isaac.ability0.desc",
           800.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/isaac_auto_palm_of_light.png"},
-         {"Benediction",
-          "Cast: a great blessing on one ally, healing half their health. "
-          "Devotion shortens the cast; at full Devotion it is instant. "
-          "Healing past full pours into your lantern.",
+         {"kit.isaac.ability1.name",
+          "kit.isaac.ability1.desc",
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_q_benediction.png", 2500.0f},
-         {"Mending",
-          "Cast: a quick heal that also cleanses one debuff. Leaves Grace: "
-          "your next Benediction on that ally casts 50% faster.",
+         {"kit.isaac.ability2.name",
+          "kit.isaac.ability2.desc",
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_w_mending.png", 1200.0f},
-         {"Hallowing",
-          "Cast: blesses an ally with light that heals over 10 sec. Each "
-          "pulse on a hurt ally builds Devotion; pulses on a healthy one fill "
-          "your lantern instead.",
+         {"kit.isaac.ability3.name",
+          "kit.isaac.ability3.desc",
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_e_hallowing.png", 1500.0f},
      },
      true,
      {
          {},  // 4: the infusion core (not keyed on this layout yet)
-         {"Ray of Benevolence",
-          "A two-handed push of light in a cone. Slows enemies, lightly heals "
-          "allies in it, and gives Devotion and mana for each enemy hit.",
-          8000.0f, AbilityMode::Tap, 0.0f, "Ray", true,
+         {"kit.isaac.ability5.name",
+          "kit.isaac.ability5.desc",
+          8000.0f, AbilityMode::Tap, 0.0f, "kit.isaac.ability5.short", true,
           "assets/ui/abilities/isaac_sq_ray_of_benevolence.png"},
-         {"Sanctuary",
-          "An ally takes no damage for 4 sec. Cast it on your lantern to store "
-          "it for Kindle.",
+         {"kit.isaac.ability6.name",
+          "kit.isaac.ability6.desc",
           45000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_sw_sanctuary.png"},
-         {"Martyr's Vow",
-          "For 8 sec, you take 30% of the damage dealt to an ally.",
-          60000.0f, AbilityMode::Tap, 0.0f, "Martyr's Vow", true,
+         {"kit.isaac.ability7.name",
+          "kit.isaac.ability7.desc",
+          60000.0f, AbilityMode::Tap, 0.0f, "kit.isaac.ability7.short", true,
           "assets/ui/abilities/isaac_se_martyrs_vow.png"},
-         {"Dawn",
-          "For 10 sec, your Devotion stays full, and every heal you land also "
-          "heals everyone in your lantern's light.",
+         {"kit.isaac.ability8.name",
+          "kit.isaac.ability8.desc",
           120000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_r_dawn.png"},
          {},  // 9: Flash (not keyed on this layout yet)
-         {"Kindle",
-          "Off the global cooldown, even mid-cast: throw open your lantern. "
-          "Its Light heals everyone in its light, and a stored Sanctuary or "
-          "Last Light lands on each of them.",
+         {"kit.isaac.ability10.name",
+          "kit.isaac.ability10.desc",
           10000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/isaac_d_kindle.png"},
-         {"Lantern",
-          "Off the global cooldown, even mid-cast: set your lantern on an "
-          "ally or the ground. Press again to move it. It stores your "
-          "overflowing healing as Light.",
+         {"kit.isaac.ability11.name",
+          "kit.isaac.ability11.desc",
           1500.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/isaac_f_lantern.png"},
-         {"Last Light",
-          "Instantly heal an ally to full. Cast it on your lantern to store "
-          "it for Kindle.",
+         {"kit.isaac.ability12.name",
+          "kit.isaac.ability12.desc",
           180000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_sr_last_light.png"},
-         {"Answered Prayer",
-          "Off the global cooldown, mid-cast: arm the heal you are casting. If "
-          "its target would die before it lands, it lands at once and they "
-          "live.",
-          20000.0f, AbilityMode::Tap, 0.0f, "Answered Prayer", false,
+         {"kit.isaac.ability13.name",
+          "kit.isaac.ability13.desc",
+          20000.0f, AbilityMode::Tap, 0.0f, "kit.isaac.ability13.short", false,
           "assets/ui/abilities/isaac_sd_answered_prayer.png"},
-         {"Intercession",
-          "Leap to an ally and take the next heavy hit meant for them.",
+         {"kit.isaac.ability14.name",
+          "kit.isaac.ability14.desc",
           30000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_sf_intercession.png"},
      },
      "assets/ui/abilities/isaac_passive.png"},
     {CharacterId::Jeff,
      "Jeff",
-     "G3F-0427, the Recycler Bot",
+     "kit.jeff.title",
      Archetype::Striker,
      260.0f,
      240.0f,
-     "Biomass Reactor",
-     "Each stack of Resonance (up to 10) makes G3F 3% faster and its damage "
-     "5% higher. Resonance fades 20s after the last harvest.",
+     "kit.jeff.passive.name",
+     "kit.jeff.passive.desc",
      {
-         {"Thermal Disassembly",
-          "A cutting beam that damages the first enemy in line. Firing "
-          "builds heat; at full heat it overheats and must reload. Heat "
-          "drains when not firing.",
-          180.0f, AbilityMode::Tap, 0.0f, "Thermal Beam"},
-         {"Acquire Biomass",
-          "Hold, then release: vacuum up the remains of slain enemies around "
-          "you, +1 Resonance each. Hold longer to reach farther. Any enemy "
-          "killed by anyone leaves remains for 12s.",
-          800.0f, AbilityMode::Charge, 1400.0f, "Acquire Biomass"},
-         {"Reverse of Installation",
-          "Fire a wide, piercing beam of radiation that damages every enemy "
-          "in its line. Discharges all Resonance: +16 damage per stack.",
-          11000.0f, AbilityMode::Tap, 0.0f, "Reverse Install"},
-         {"They See Me Rollin'",
-          "Reassemble the legs into tank treads: double base run speed and "
-          "+2 Haste. Press again, or use Acquire Biomass, to stand back up on "
-          "legs.",
-          1200.0f, AbilityMode::Tap, 0.0f, "Rollin'"},
+         {"kit.jeff.ability0.name",
+          "kit.jeff.ability0.desc",
+          180.0f, AbilityMode::Tap, 0.0f, "kit.jeff.ability0.short"},
+         {"kit.jeff.ability1.name",
+          "kit.jeff.ability1.desc",
+          800.0f, AbilityMode::Charge, 1400.0f, "kit.jeff.ability1.short"},
+         {"kit.jeff.ability2.name",
+          "kit.jeff.ability2.desc",
+          11000.0f, AbilityMode::Tap, 0.0f, "kit.jeff.ability2.short"},
+         {"kit.jeff.ability3.name",
+          "kit.jeff.ability3.desc",
+          1200.0f, AbilityMode::Tap, 0.0f, "kit.jeff.ability3.short"},
      }},
     // Twelve-slot, the first caster (docs/design/ZEPHYR_KIT.md). Working
     // copy for a human's pass, as Volgore's was.
     {CharacterId::Zephyr,
      "Zephyr",
-     "the Galewalker",
+     "kit.zephyr.title",
      Archetype::Playmaker,
      240.0f,
      265.0f,
-     "Tailwind",
-     "Spending Static with Squall gives you and allies near you Tailwind: "
-     "Haste, a stack per 2 Static spent, up to 5. It fades a stack at a time "
-     "10 sec after your last Squall. Each Static you hold also speeds your "
-     "casts.",
+     "kit.zephyr.passive.name",
+     "kit.zephyr.passive.desc",
      {
-         {"Gust", "Auto-attack: a punch of compressed air. A little poise.",
+         {"kit.zephyr.ability0.name", "kit.zephyr.ability0.desc",
           700.0f, AbilityMode::Tap, 0.0f},
-         {"Rising Gale",
-          "Cast: a rising gust at your target that adds Static. Each Static "
-          "makes it hit harder, shake harder and cost more. At 4 Static it is "
-          "Thunderbolt: lightning on your target for double a full gale's "
-          "poise, without spending Static.",
-          0.0f, AbilityMode::Tap, 0.0f, "Rising Gale", true,
+         {"kit.zephyr.ability1.name",
+          "kit.zephyr.ability1.desc",
+          0.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability1.short", true,
           "assets/ui/abilities/zephyr_q_rising_gale.png", 1000.0f},
-         {"Vortex",
-          "Hold: spin up a vortex that drags enemies to its centre. Release "
-          "to set them down together, a little shaken.",
+         {"kit.zephyr.ability2.name",
+          "kit.zephyr.ability2.desc",
           9000.0f, AbilityMode::Charge, 1200.0f, nullptr, true,
           "assets/ui/abilities/zephyr_w_vortex.png"},
-         {"Squall",
-          "Spend all your Static: a slow squall rolls at your target and "
-          "bursts over everything around it, 10 poise per Static (double on "
-          "your target). Gives the crew Tailwind.",
+         {"kit.zephyr.ability3.name",
+          "kit.zephyr.ability3.desc",
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/zephyr_e_squall.png"},
      },
      true,
      {
          {},  // 4: the infusion core (not keyed on this layout yet)
-         {"Stolen Breath",
-          "Interrupt: a blade of wind at the enemy under the cursor (casters "
-          "first). Stops any cast and Silences it for 4 sec. Costs no mana.",
-          8000.0f, AbilityMode::Tap, 0.0f, "Stolen Breath", false,
+         {"kit.zephyr.ability5.name",
+          "kit.zephyr.ability5.desc",
+          8000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability5.short", false,
           "assets/ui/abilities/zephyr_sq_stolen_breath.png"},
-         {"Pressure Drop",
-          "The air collapses on one enemy: a large burst of poise. Break it "
-          "the moment it winds up.",
-          12000.0f, AbilityMode::Tap, 0.0f, "Pressure Drop", false,
+         {"kit.zephyr.ability6.name",
+          "kit.zephyr.ability6.desc",
+          12000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability6.short", false,
           "assets/ui/abilities/zephyr_sw_pressure_drop.png"},
-         {"Thunderclap",
-          "Lightning strikes you. Enemies around you are thrown back and "
-          "shaken, the closer the harder.",
-          15000.0f, AbilityMode::Tap, 0.0f, "Thunder clap", false,
+         {"kit.zephyr.ability7.name",
+          "kit.zephyr.ability7.desc",
+          15000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability7.short", false,
           "assets/ui/abilities/zephyr_se_thunderclap.png"},
-         {"Hurricane",
-          "Channel: become the eye of a hurricane. Your Static fills, and for "
-          "10 sec enemies drift toward you and your poise is doubled. A Storm "
-          "Cell seeded in it erupts as it collapses.",
+         {"kit.zephyr.ability8.name",
+          "kit.zephyr.ability8.desc",
           90000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/zephyr_r_hurricane.png", 1000.0f},
          {},  // 9: Flash (not keyed on this layout yet)
-         {"Tempest Dash", "Dash a long distance through enemies.", 6000.0f,
-          AbilityMode::Tap, 0.0f, "Tempest Dash", false,
+         {"kit.zephyr.ability10.name", "kit.zephyr.ability10.desc", 6000.0f,
+          AbilityMode::Tap, 0.0f, "kit.zephyr.ability10.short", false,
           "assets/ui/abilities/zephyr_d_tempest_dash.png"},
-         {"Storm Cell",
-          "Seed a storm cell in your target and fill your Static. It stores "
-          "half the poise the target takes, from anyone, for 6 sec (or until "
-          "your Hurricane collapses), then erupts: every enemy around it takes "
-          "all of it at once.",
-          45000.0f, AbilityMode::Tap, 0.0f, "Storm Cell", false,
+         {"kit.zephyr.ability11.name",
+          "kit.zephyr.ability11.desc",
+          45000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability11.short", false,
           "assets/ui/abilities/zephyr_f_storm_cell.png"},
-         {"Calm Before the Storm",
-          "The air goes still: your mana returns faster and faster for 6 sec. "
-          "When the calm ends, the storm breaks: 30% more damage and poise "
-          "for 8 sec.",
-          45000.0f, AbilityMode::Tap, 0.0f, "Calm", false,
+         {"kit.zephyr.ability12.name",
+          "kit.zephyr.ability12.desc",
+          45000.0f, AbilityMode::Tap, 0.0f, "kit.zephyr.ability12.short", false,
           "assets/ui/abilities/zephyr_sr_calm_before_the_storm.png"},
-         {"Slipstream",
-          "Ride the wind to an ally. They gain 2 Haste, and the enemies "
-          "around them are blown back.",
+         {"kit.zephyr.ability13.name",
+          "kit.zephyr.ability13.desc",
           18000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/zephyr_sd_slipstream.png"},
-         {"Updraft",
-          "A column of rising air throws every enemy in it into the air for "
-          "1 sec. They land shaken.",
+         {"kit.zephyr.ability14.name",
+          "kit.zephyr.ability14.desc",
           20000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/zephyr_sf_updraft.png"},
      },
      "assets/ui/abilities/zephyr_passive.png"},
     {CharacterId::Kade,
      "Kade",
-     "the Prism",
+     "kit.kade.title",
      Archetype::Playmaker,
      240.0f,
      255.0f,
-     "Prismatic Advantage",
-     "Deploys reflective prismatic mirrors that remain active until "
-     "destroyed or replaced (maximum 3 active).",
+     "kit.kade.passive.name",
+     "kit.kade.passive.desc",
      {
-         {"Refracting Shot",
-          "Auto-attack: plant, shoot (a short Stun), hop. An enemy no mirror "
-          "reaches: leap in and slam a mirror at its feet first, then shoot "
-          "the mirror into it for a longer Stun. On one of your mirrors: the "
-          "shot carries on from it to the nearest enemy. Attack-move (A, then "
-          "LMB) sets a mirror where you choose. Mirrors turn anything that "
-          "strikes them out of their glass and are joined by a barrier of "
-          "light (Knockback, +1 Expose). 3 mirror charges, each back 12s "
-          "after use.",
-          700.0f, AbilityMode::Tap, 0.0f, "Refract Shot"},
-         {"Focused Blast",
-          "Hold: charge an optic blast from the visor and release it toward "
-          "the target. Its reach, width and knockback grow with the charge. "
-          "Full charge also Stuns for 1s.",
-          6000.0f, AbilityMode::Charge, 1500.0f, "Focused Blast"},
-         {"Full Release",
-          "Remove your beam limiters for 3s: a huge beam you aim freely, "
-          "turned by every mirror it strikes. Everything it strikes is "
-          "Stunned. "
-          "Afterwards you are spent: rooted for a moment.",
-          16000.0f, AbilityMode::Tap, 0.0f, "Full Release"},
-         {"Mirror Step",
-          "Leave a mirror where you stand and teleport through the mirror "
-          "nearest the target.",
-          8000.0f, AbilityMode::Tap, 0.0f, "Mirror Step"},
+         {"kit.kade.ability0.name",
+          "kit.kade.ability0.desc",
+          700.0f, AbilityMode::Tap, 0.0f, "kit.kade.ability0.short"},
+         {"kit.kade.ability1.name",
+          "kit.kade.ability1.desc",
+          6000.0f, AbilityMode::Charge, 1500.0f, "kit.kade.ability1.short"},
+         {"kit.kade.ability2.name",
+          "kit.kade.ability2.desc",
+          16000.0f, AbilityMode::Tap, 0.0f, "kit.kade.ability2.short"},
+         {"kit.kade.ability3.name",
+          "kit.kade.ability3.desc",
+          8000.0f, AbilityMode::Tap, 0.0f, "kit.kade.ability3.short"},
      }},
     // Twelve-slot (docs/design/MINA_KIT.md): a C4 ball that bounces head to
     // head and comes back. Designed with a human; numbers are a first pass.
     {CharacterId::Mina,
      "Mina",
-     "the Professional",
+     "kit.mina.title",
      Archetype::Striker,
      230.0f,
      265.0f,
-     "Not the Goalie",
-     "Explosions going off near Mina grant her +1 Fortified.",
+     "kit.mina.passive.name",
+     "kit.mina.passive.desc",
      {
-         {"Boot Shot",
-          "Auto-attack. With the ball at your feet, kick it at the target: it "
-          "hits once and comes back, but adds no Heat. Otherwise a mini ball "
-          "that explodes on contact.",
+         {"kit.mina.ability0.name",
+          "kit.mina.ability0.desc",
           650.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/mina_auto_boot_shot.png"},
-         {"Kick",
-          "Kick your ball at the enemy nearest the cursor. It bounces off 3 "
-          "heads, +1 Heat each, and comes back to you. Kick it as it lands "
-          "for a Perfect Kick: faster, one more head, +1 Heat, harder. "
-          "Without the ball: a mini ball that explodes in a small area.",
+         {"kit.mina.ability1.name",
+          "kit.mina.ability1.desc",
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/mina_q_kick.png"},
-         {"Stick",
-          "Your ball flies to one enemy and sticks to it, going where it "
-          "goes. Its Heat is held until you set it off. Without the ball: a "
-          "mini sticky bomb that pops after 1 sec.",
+         {"kit.mina.ability2.name",
+          "kit.mina.ability2.desc",
           8000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/mina_w_stick.png"},
-         {"Detonate",
-          "Set your ball off wherever it is: damage and radius grow with its "
-          "Heat. At 10 Heat it is a Golazo: allies close by are Empowered. A "
-          "new ball forms at your feet, cold.",
+         {"kit.mina.ability3.name",
+          "kit.mina.ability3.desc",
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/mina_e_detonate.png"},
      },
      true,
      {
          {},  // 4: the infusion core (not keyed on this layout yet)
-         {"Penalty",
-          "Cast: all your ball's Heat into one enemy, no splash. x1.5 on an "
-          "enemy below 40% health. Without the ball: a weak shot.",
+         {"kit.mina.ability5.name",
+          "kit.mina.ability5.desc",
           10000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/mina_sq_penalty.png", 600.0f},
-         {"Bicycle Kick",
-          "Off the global cooldown: flip backwards. Your ball stays where you "
-          "stood, armed, keeping its Heat. Without the ball: a mini mine that "
-          "pops when an enemy steps on it.",
-          14000.0f, AbilityMode::Tap, 0.0f, "Bicycle", false,
+         {"kit.mina.ability6.name",
+          "kit.mina.ability6.desc",
+          14000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability6.short", false,
           "assets/ui/abilities/mina_sw_bicycle_kick.png"},
-         {"Scatter Shot",
-          "Your ball splits into five, each with a share of its Heat, each "
-          "going off on the first enemy it meets. Without the ball: three "
-          "mini balls.",
-          12000.0f, AbilityMode::Tap, 0.0f, "Scatter", true,
+         {"kit.mina.ability7.name",
+          "kit.mina.ability7.desc",
+          12000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability7.short", true,
           "assets/ui/abilities/mina_se_scatter_shot.png"},
-         {"The Big One",
-          "Lob the big bomb off your back: a second ball with its own Heat. "
-          "Your ball bouncing off it and your blasts near it heat it. Press "
-          "again to set it off; after 12 sec it goes off by itself.",
-          60000.0f, AbilityMode::Tap, 0.0f, "Big One", true,
+         {"kit.mina.ability8.name",
+          "kit.mina.ability8.desc",
+          60000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability8.short", true,
           "assets/ui/abilities/mina_r_big_one.png"},
          {},  // 9: Flash (not keyed on this layout yet)
-         {"Step-over",
-          "Off the global cooldown: a quick dash. Running over your ball "
-          "takes it, ready for a Perfect Kick.",
+         {"kit.mina.ability10.name",
+          "kit.mina.ability10.desc",
           8000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/mina_d_step_over.png"},
-         {"Mark Your Man",
-          "Off the global cooldown: put a bounty on an enemy for 12 sec. "
-          "Your ball goes to it first. When it dies, allies close by are "
-          "Empowered and your ball gains 2 Heat.",
-          15000.0f, AbilityMode::Tap, 0.0f, "Mark", false,
+         {"kit.mina.ability11.name",
+          "kit.mina.ability11.desc",
+          15000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability11.short", false,
           "assets/ui/abilities/mina_f_mark_your_man.png"},
-         {"In the Zone",
-          "Off the global cooldown. For 10 sec your ball flies faster, every "
-          "Kick bounces off one more head, and the Perfect window is twice "
-          "as wide.",
+         {"kit.mina.ability12.name",
+          "kit.mina.ability12.desc",
           60000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/mina_sr_in_the_zone.png"},
-         {"Dive",
-          "Off the global cooldown: go down. For 1 sec nothing hurts you, "
-          "and every enemy forgets you.",
+         {"kit.mina.ability13.name",
+          "kit.mina.ability13.desc",
           25000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/mina_sd_dive.png"},
-         {"Call for It",
-          "Off the global cooldown: your ball comes straight back to you from "
-          "wherever it is, hitting every enemy on the way and keeping its "
-          "Heat. It lands ready for a Perfect Kick.",
-          10000.0f, AbilityMode::Tap, 0.0f, "Call", false,
+         {"kit.mina.ability14.name",
+          "kit.mina.ability14.desc",
+          10000.0f, AbilityMode::Tap, 0.0f, "kit.mina.ability14.short", false,
           "assets/ui/abilities/mina_sf_call_for_it.png"},
      },
      "assets/ui/abilities/mina_passive.png"},
     {CharacterId::Presidente,
      "El Presidente",
-     "the Presidente",
+     "kit.presidente.title",
      Archetype::Playmaker,
      330.0f,
      238.0f,
-     "The Presidente",
-     "Grappling a foe grants Resonance. With Resonance every move becomes "
-     "its alternate form. Resonance ends when the foe is thrown, slammed or "
-     "slips free.",
+     "kit.presidente.passive.name",
+     "kit.presidente.passive.desc",
      {
-         {"Lucha Libre",
-          "Auto-attack: walk up to the enemy and lock it in a tie-up. You both "
-          "move slowly while you hold it (Resonance: your moves change).",
+         {"kit.presidente.ability0.name",
+          "kit.presidente.ability0.desc",
           600.0f, AbilityMode::Tap, 0.0f},
-         {"Pesado",
-          "Hold: run toward the cursor, building up speed, for as long as you "
-          "hold it. The first enemy you run into is picked up and carried, "
-          "which costs you some speed. Let go while carrying to Latigo them "
-          "straight ahead.",
+         {"kit.presidente.ability1.name",
+          "kit.presidente.ability1.desc",
           0.0f, AbilityMode::Channel, 1.0e9f},
-         {"Grande Cajones",
-          "A chest chop on one enemy (under the cursor, or your target): it "
-          "loses its buffs and becomes Vulnerable and Weakened; you gain "
-          "Fortified.",
+         {"kit.presidente.ability2.name",
+          "kit.presidente.ability2.desc",
           9000.0f, AbilityMode::Tap, 0.0f},
-         {"El Splash de Rana",
-          "Leap to the cursor and body-splash. Foes you land on are knocked "
-          "airborne while you get back up; you are open to anything you "
-          "missed. Holding a foe: Grande Rana Bomba - land on them for a much "
-          "bigger slam.",
+         {"kit.presidente.ability3.name",
+          "kit.presidente.ability3.desc",
           9000.0f, AbilityMode::Tap, 0.0f},
      }},
     // The first twelve-slot kit (docs/design/VOLGORE_KIT.md). Copy and
     // icons from a human, 2026-12-01.
     {CharacterId::Volgore,
      "Volgore",
-     "the Berserker",
+     "kit.volgore.title",
      Archetype::Defender,
      340.0f,
      240.0f,
-     "Pain into Fury",
-     "As your health falls, your damage increases by up to 120%, your attack "
-     "speed increases by up to 50% (your hits hold for less), and your "
-     "abilities' Reach extends.",
+     "kit.volgore.passive.name",
+     "kit.volgore.passive.desc",
      {
-         {"Chain Lash", "Strike your target with your chain hook. Gain 5 Fury per hit. Its "
-          "range does not grow with Reach.",
+         {"kit.volgore.ability0.name", "kit.volgore.ability0.desc",
           900.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/volgore_auto.png"},
-         {"Blood Price",
-          "Swing your hook across a cone within Reach, striking each enemy in "
-          "turn. Spend 8% of your maximum health, gain 20 Fury, and reduce "
-          "Chain Sweep's cooldown by 1 sec.",
+         {"kit.volgore.ability1.name",
+          "kit.volgore.ability1.desc",
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/volgore_q_blood_price.png"},
-         {"Chain Sweep",
-          "Whirl your chain once around you, striking each enemy within Reach in "
-          "turn and "
-          "generating more threat the lower your health. Gain 10 Fury. Each "
-          "enemy hit reduces Chain Drag's cooldown by 0.5 sec.",
+         {"kit.volgore.ability2.name",
+          "kit.volgore.ability2.desc",
           6000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/volgore_w_chain_sweep.png"},
-         {"Reaver's Cleave",
-          "Spend all Fury: heal a little, leap onto your target and send out a "
-          "shockwave that heals you for each enemy it hits. Damage and healing "
-          "increase with Fury spent. Every 10 Fury "
-          "spent reduces Scar Tissue's cooldown by 1 sec. Requires at least 40 "
-          "Fury.",
-          0.0f, AbilityMode::Tap, 0.0f, "Reaver Cleave", true,
+         {"kit.volgore.ability3.name",
+          "kit.volgore.ability3.desc",
+          0.0f, AbilityMode::Tap, 0.0f, "kit.volgore.ability3.short", true,
           "assets/ui/abilities/volgore_e_reavers_cleave.png"},
      },
      true,
      {
          {},  // 4: the infusion core (not keyed on this layout yet)
-         {"Chain Drag",
-          "Pull all enemies in a cone within twice your Reach toward you.",
+         {"kit.volgore.ability5.name",
+          "kit.volgore.ability5.desc",
           12000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/volgore_sq_chain_drag.png"},
-         {"Scar Tissue",
-          "Gain a shield for 6 sec. The lower your health, the more damage it "
-          "absorbs. Holds 2 charges and recharges 1 charge every 15 sec.",
+         {"kit.volgore.ability6.name",
+          "kit.volgore.ability6.desc",
           15000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/volgore_sw_scar_tissue.png"},
-         {"Grit Your Teeth",
-          "Take 40% less damage for 3 sec. Damage you prevent with this "
-          "ability generates Fury.",
-          30000.0f, AbilityMode::Tap, 0.0f, "Grit Teeth", false,
+         {"kit.volgore.ability7.name",
+          "kit.volgore.ability7.desc",
+          30000.0f, AbilityMode::Tap, 0.0f, "kit.volgore.ability7.short", false,
           "assets/ui/abilities/volgore_se_grit_your_teeth.png"},
-         {"Into the Red",
-          "Activate: For 6 sec, quadruple the damage and attack speed bonuses "
-          "from Pain into Fury and gain lifesteal. While ready: Survive fatal "
-          "damage and get 6 sec to fill your survival meter. Taking damage, "
-          "receiving healing, and using Blood Price or Reaver's Cleave fill the "
-          "meter. Fill it to recover to full health. If time runs out, you "
-          "die. Both effects share a 90 sec cooldown.",
-          90000.0f, AbilityMode::Tap, 0.0f, "Into Red", true,
+         {"kit.volgore.ability8.name",
+          "kit.volgore.ability8.desc",
+          90000.0f, AbilityMode::Tap, 0.0f, "kit.volgore.ability8.short", true,
           "assets/ui/abilities/volgore_r_into_the_red.png"},
          {},  // 9: Flash (not keyed on this layout yet)
-         {"Gore",
-          "Wound enemies in a cone within Reach, causing them to bleed. Gain "
-          "Fury while they bleed.",
+         {"kit.volgore.ability10.name",
+          "kit.volgore.ability10.desc",
           8000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/volgore_d_gore.png"},
-         {"Chain Hook",
-          "Hook one enemy within twice your Reach, generating high threat. "
-          "Pull the enemy to you. If the enemy is too heavy to move, pull "
-          "yourself to it.",
+         {"kit.volgore.ability11.name",
+          "kit.volgore.ability11.desc",
           8000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/volgore_f_chain_hook.png"},
-         {"Berserker's Howl",
-          "Roar, generating high threat against all enemies within twice your "
-          "Reach and silencing enemy casters in that area for 4 sec.",
-          30000.0f, AbilityMode::Tap, 0.0f, "Howl", false,
+         {"kit.volgore.ability12.name",
+          "kit.volgore.ability12.desc",
+          30000.0f, AbilityMode::Tap, 0.0f, "kit.volgore.ability12.short", false,
           "assets/ui/abilities/volgore_sr_berserkers_howl.png"},
-         {"Take the Pain",
-          "Leap to an ally. For 4 sec, you take the damage they would take.",
+         {"kit.volgore.ability13.name",
+          "kit.volgore.ability13.desc",
           20000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/volgore_sd_take_the_pain.png"},
-         {"Open the Veins",
-          "Spend 25% of your maximum health to gain 50 Fury. Reset the "
-          "cooldowns of Chain Sweep and Gore.",
-          25000.0f, AbilityMode::Tap, 0.0f, "Open Veins", false,
+         {"kit.volgore.ability14.name",
+          "kit.volgore.ability14.desc",
+          25000.0f, AbilityMode::Tap, 0.0f, "kit.volgore.ability14.short", false,
           "assets/ui/abilities/volgore_sf_open_the_veins.png"},
      },
      "assets/ui/abilities/volgore_passive.png"},
     {CharacterId::Nolan,
      "Nolan",
-     "the Prodigy",
+     "kit.nolan.title",
      Archetype::Striker,
      250.0f,
      262.0f,
-     "No guys, I don't need a passive either",
-     "(Okay, I'll take it, that's kind of cool.) Knock-ups and knockbacks "
-     "last longer for every stack of Expose on the target.",
+     "kit.nolan.passive.name",
+     "kit.nolan.passive.desc",
      {
-         {"Look up! Secret Technique: Lower Limb Devastation!",
-          "A sweeping kick, then a hop backwards. Briefly knocks up everything "
-          "hit and applies +1 Expose.",
-          650.0f, AbilityMode::Tap, 0.0f, "Lower Limb"},
-         {"[TWIN DRAGON MODE ACTIVATED] Spinning Lotus Crane Tortoise Sky "
-          "Splitter",
-          "Hold: kick in a full arc, knocking back everything nearby. +1 "
-          "Expose. Knockback distance grows with charge.",
-          5000.0f, AbilityMode::Charge, 1000.0f, "Sky Splitter"},
-         {"Sun Slaying Black-out Kick of the Demon God",
-          "Kick an airborne foe into the ground. Stuns it and every enemy "
-          "nearby. If Wade is an ally, he gains Resonance.",
-          8000.0f, AbilityMode::Tap, 0.0f, "Black-out Kick"},
-         {"Anime Shit",
-          "Teleport to where an airborne foe will land. +1 Expose to it.",
+         {"kit.nolan.ability0.name",
+          "kit.nolan.ability0.desc",
+          650.0f, AbilityMode::Tap, 0.0f, "kit.nolan.ability0.short"},
+         {"kit.nolan.ability1.name",
+          "kit.nolan.ability1.desc",
+          5000.0f, AbilityMode::Charge, 1000.0f, "kit.nolan.ability1.short"},
+         {"kit.nolan.ability2.name",
+          "kit.nolan.ability2.desc",
+          8000.0f, AbilityMode::Tap, 0.0f, "kit.nolan.ability2.short"},
+         {"kit.nolan.ability3.name",
+          "kit.nolan.ability3.desc",
           4000.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Nyx,
      "Nyx",
-     "the Hive Mother",
+     "kit.nyx.title",
      Archetype::Playmaker,
      230.0f,
      258.0f,
-     "Hive Mother",
-     "Nyx directs a nanite swarm. On an enemy: Silenced, and +1 Dulled and "
-     "+1 Weakened each second. On an ally: Focused, and +1 Sharpened each "
-     "second. Cleansing or purging it, or Nyx straying too far, sends it "
-     "home. Her abilities radiate from her and from the swarm.",
+     "kit.nyx.passive.name",
+     "kit.nyx.passive.desc",
      {
-         {"Nanite Swarm",
-          "Send the swarm to the cursor. It attaches to an enemy or ally "
-          "there. Enemies that pass through it gain +1 Slow.",
-          450.0f, AbilityMode::Tap, 0.0f, "Swarm"},
-         {"Plague Bringer",
-          "Hold: a wave of nanites. Enemies gain +2 Weakened, allies +1 "
-          "Empowered. Up to 3 debuffs on the swarm's target are contaminated "
-          "onto every enemy hit.",
+         {"kit.nyx.ability0.name",
+          "kit.nyx.ability0.desc",
+          450.0f, AbilityMode::Tap, 0.0f, "kit.nyx.ability0.short"},
+         {"kit.nyx.ability1.name",
+          "kit.nyx.ability1.desc",
           6000.0f, AbilityMode::Charge, 900.0f},
-         {"Nanite Cloud",
-          "Everything a swarm rides is affected: enemies are Marked, allies "
-          "gain Stealth.",
-          9000.0f, AbilityMode::Tap, 0.0f, "Cloud"},
-         {"Become the Swarm",
-          "Set down the CRT and ride an enemy or ally as a swarm, taking half "
-          "the damage dealt to them. Again: stream back to the CRT.",
-          8000.0f, AbilityMode::Tap, 0.0f, "Swarm Form"},
+         {"kit.nyx.ability2.name",
+          "kit.nyx.ability2.desc",
+          9000.0f, AbilityMode::Tap, 0.0f, "kit.nyx.ability2.short"},
+         {"kit.nyx.ability3.name",
+          "kit.nyx.ability3.desc",
+          8000.0f, AbilityMode::Tap, 0.0f, "kit.nyx.ability3.short"},
      }},
     {CharacterId::Wade,
      "Wade",
-     "the Old Head",
+     "kit.wade.title",
      Archetype::Striker,
      250.0f,
      262.0f,
-     "Stuck in His Ways",
-     "Wade told the designers he doesn't need a passive. His punches are "
-     "good enough.",
+     "kit.wade.passive.name",
+     "kit.wade.passive.desc",
      {
-         {"Simple Punches",
-          "A 1, 2, 3 or 4, to the head or the body, in three-punch "
-          "combinations. The third punch grants +1 Haste and resets Roll.",
+         {"kit.wade.ability0.name",
+          "kit.wade.ability0.desc",
           380.0f, AbilityMode::Tap, 0.0f},
-         {"Uppercuts",
-          "Hold: plant your feet and throw alternating 5s and 6s. Faster "
-          "with Haste.",
+         {"kit.wade.ability1.name",
+          "kit.wade.ability1.desc",
           1500.0f, AbilityMode::Channel, 260.0f},
-         {"Slip",
-          "Go intangible for 0.5s. If struck, counter with a haymaker "
-          "shockwave and refresh Slip.",
+         {"kit.wade.ability2.name",
+          "kit.wade.ability2.desc",
           7000.0f, AbilityMode::Tap, 0.0f},
-         {"Roll",
-          "Cleanse Slow, Snare and Stun, then roll under and toward the "
-          "cursor. With Resonance: discharge it to roll much farther.",
+         {"kit.wade.ability3.name",
+          "kit.wade.ability3.desc",
           5000.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Fagan,
      "Fagan",
-     "Purveyor of Relics",
+     "kit.fagan.title",
      Archetype::Playmaker,
      215.0f,
      300.0f,
-     "Curator",
-     "Start as a Playmaker. The Time Crystal makes you a Winger, the Horn a "
-     "Defender, and Living Metal a Striker. Retired relics recover "
-     "independently.",
+     "kit.fagan.passive.name",
+     "kit.fagan.passive.desc",
      {
-         {"Pocket Knife", "Tag foes with Expose.", 650.0f, AbilityMode::Tap,
+         {"kit.fagan.ability0.name", "kit.fagan.ability0.desc", 650.0f, AbilityMode::Tap,
           0.0f},
-         {"Activate Relic",
-          "Release for Time Crystal. While holding, primary selects the "
-          "Crystal, Q the Horn, and "
-          "Shift Living Metal. These chords also switch active relics.",
+         {"kit.fagan.ability1.name",
+          "kit.fagan.ability1.desc",
           0.0f, AbilityMode::Charge, 1200.0f},
-         {"Relic Release", "Trigger the active relic and retire it.", 750.0f,
+         {"kit.fagan.ability2.name", "kit.fagan.ability2.desc", 750.0f,
           AbilityMode::Tap, 0.0f},
-         {"Pocket Sand", "Expose, Slow, and briefly Stun foes in a cone.",
+         {"kit.fagan.ability3.name", "kit.fagan.ability3.desc",
           6000.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Valthor,
      "Valthor",
-     "the Sovereign",
+     "kit.valthor.title",
      Archetype::Defender,
      340.0f,
      218.0f,
-     "Dreadnaught",
-     "Automatically purify Vulnerable.",
+     "kit.valthor.passive.name",
+     "kit.valthor.passive.desc",
      {
-         {"Dominion Pulse",
-          "Pulse beneath the target's feet, damaging foes and shielding "
-          "allies.",
+         {"kit.valthor.ability0.name",
+          "kit.valthor.ability0.desc",
           850.0f, AbilityMode::Tap, 0.0f},
-         {"Aegis of Retribution",
-          "Hold for a wider, stronger barrier. It advances, reflects absorbed "
-          "damage, and travels to the edge of your domain when cast inside.",
+         {"kit.valthor.ability1.name",
+          "kit.valthor.ability1.desc",
           7000.0f, AbilityMode::Charge, 1300.0f},
-         {"Sovereign Domain",
-          "Place a lasting domain at the cursor. It taunts foes, fortifies "
-          "and heals you, and marks attackers with Vulnerable.",
+         {"kit.valthor.ability2.name",
+          "kit.valthor.ability2.desc",
           10000.0f, AbilityMode::Tap, 0.0f},
-         {"Judgment of the Sovereign",
-          "Stun foes in your domain or affected by Vulnerable anywhere.",
+         {"kit.valthor.ability3.name",
+          "kit.valthor.ability3.desc",
           13500.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Mordryn,
      "Mordryn",
-     "the Shadowguard",
+     "kit.mordryn.title",
      Archetype::Striker,
      240.0f,
      260.0f,
-     "Demonic Rage",
-     "Dealing and taking damage builds Rage. At full Rage, transform into a "
-     "stronger demon.",
+     "kit.mordryn.passive.name",
+     "kit.mordryn.passive.desc",
      {
-         {"Shadow Slash",
-          "Cleave foes. Guardian kills grant Stealth. Demon form cleaves in a "
-          "wider arc.",
+         {"kit.mordryn.ability0.name",
+          "kit.mordryn.ability0.desc",
           750.0f, AbilityMode::Tap, 0.0f},
-         {"Nightfall Strike",
-          "Charge a widening cone. In demon form, release a burst around "
-          "yourself.",
+         {"kit.mordryn.ability1.name",
+          "kit.mordryn.ability1.desc",
           5500.0f, AbilityMode::Charge, 1200.0f},
-         {"Midnight Ward",
-          "Gain a shield and build extra Rage if hit while shielded. Demon "
-          "form gains Haste.",
+         {"kit.mordryn.ability2.name",
+          "kit.mordryn.ability2.desc",
           8000.0f, AbilityMode::Tap, 0.0f},
-         {"Phantom Assault",
-          "Leap toward a foe and strike through the path. Demon form dashes "
-          "and strikes in a line.",
+         {"kit.mordryn.ability3.name",
+          "kit.mordryn.ability3.desc",
           7200.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Eliana,
      "Eliana",
-     "the Witch",
+     "kit.eliana.title",
      Archetype::Winger,
      205.0f,
      290.0f,
-     "Catharsis",
-     "Damage dealt to nearby Weakened foes heals you and overflows to nearby "
-     "allies.",
+     "kit.eliana.passive.name",
+     "kit.eliana.passive.desc",
      {
-         {"Hex", "Apply Weakened in a small area around your target.", 750.0f,
+         {"kit.eliana.ability0.name", "kit.eliana.ability0.desc", 750.0f,
           AbilityMode::Tap, 0.0f},
-         {"Weft and Weave",
-          "Hold to widen the area. Anchor and Empower allies and make foes "
-          "Vulnerable.",
+         {"kit.eliana.ability1.name",
+          "kit.eliana.ability1.desc",
           6500.0f, AbilityMode::Charge, 1100.0f},
-         {"Unmake",
-          "Corrupt a foe’s buffs and spread its debuffs to nearby enemies.",
+         {"kit.eliana.ability2.name",
+          "kit.eliana.ability2.desc",
           8500.0f, AbilityMode::Tap, 0.0f},
-         {"Sanctuary Totem",
-          "Place a totem at the cursor. Allies can carry it for Haste. Recast "
-          "to teleport to it and reclaim it.",
+         {"kit.eliana.ability3.name",
+          "kit.eliana.ability3.desc",
           11000.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Namora,
      "Namora",
-     "the Dragon Monk",
+     "kit.namora.title",
      Archetype::Defender,
      310.0f,
      225.0f,
-     "Defensive Stance",
-     "Close-range hits generate Guard based on nearby enemies.",
+     "kit.namora.passive.name",
+     "kit.namora.passive.desc",
      {
-         {"Expel Soul",
-          "Closed fist strikes and applies Vulnerable. Open hand strikes at "
-          "range.",
+         {"kit.namora.ability0.name",
+          "kit.namora.ability0.desc",
           750.0f, AbilityMode::Tap, 0.0f},
-         {"Dragon Breath",
-          "Alternate between pushing foes away and drawing foes in. Refresh "
-          "Rebuke the Infirm.",
+         {"kit.namora.ability1.name",
+          "kit.namora.ability1.desc",
           6500.0f, AbilityMode::Charge, 1100.0f},
-         {"Rebuke the Infirm",
-          "Closed fist sweeps, Stunning Vulnerable foes. Open hand strikes a "
-          "line and applies Vulnerable.",
+         {"kit.namora.ability2.name",
+          "kit.namora.ability2.desc",
           6000.0f, AbilityMode::Tap, 0.0f},
-         {"Ward the Innocent",
-          "Pass your Guard to the lowest-health nearby ally.", 8000.0f,
+         {"kit.namora.ability3.name",
+          "kit.namora.ability3.desc", 8000.0f,
           AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Stitches,
      "Stitches",
-     "the Stowaway",
+     "kit.stitches.title",
      Archetype::Winger,
      235.0f,
      280.0f,
-     "Flesh Wound",
-     "Each Wound on you increases your direct healing.",
+     "kit.stitches.passive.name",
+     "kit.stitches.passive.desc",
      {
-         {"Shrug Off",
-          "Heal the targeted ally. Healing yourself applies Wound.", 850.0f,
+         {"kit.stitches.ability0.name",
+          "kit.stitches.ability0.desc", 850.0f,
           AbilityMode::Tap, 0.0f},
-         {"I’ll Patch You Up",
-          "Charge to reach farther and heal more. Leap to an ally and patch "
-          "them up at the cost of Wound.",
+         {"kit.stitches.ability1.name",
+          "kit.stitches.ability1.desc",
           5800.0f, AbilityMode::Charge, 1200.0f},
-         {"Let Me See That", "Take a nearby ally’s Wound stacks onto yourself.",
+         {"kit.stitches.ability2.name", "kit.stitches.ability2.desc",
           5200.0f, AbilityMode::Tap, 0.0f},
-         {"Bloody Blur", "Gain Haste for every Wound currently on you.",
+         {"kit.stitches.ability3.name", "kit.stitches.ability3.desc",
           7600.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Lilith,
@@ -942,59 +802,111 @@ static const KitInfo KITS[] = {
      Archetype::Winger,
      210.0f,
      282.0f,
-     "Original Sin",
-     "Nearby allies gain Mend when they damage a foe with a debuff.",
+     "kit.lilith.passive.name",
+     "kit.lilith.passive.desc",
      {
-         {"Serpent’s Whisper",
-          "Heal the lowest-health ally in a cone and make foes in it "
-          "Vulnerable.",
+         {"kit.lilith.ability0.name",
+          "kit.lilith.ability0.desc",
           850.0f, AbilityMode::Tap, 0.0f},
-         {"Forbidden Fruit",
-          "Hold to widen the ritual. Grant Mend and Blessed to allies and "
-          "Weaken and Curse foes.",
+         {"kit.lilith.ability1.name",
+          "kit.lilith.ability1.desc",
           6800.0f, AbilityMode::Charge, 1200.0f},
-         {"The Lovers",
-          "Bond to an ally to share received healing. Recast to Corrupt foes "
-          "along the bond and break it.",
+         {"kit.lilith.ability2.name",
+          "kit.lilith.ability2.desc",
           9000.0f, AbilityMode::Tap, 0.0f},
-         {"Veil of Night",
-          "Move unseen and untargetable, leaving a trail that hides allies and "
-          "Slows foes. Grant Mend when you reappear.",
+         {"kit.lilith.ability3.name",
+          "kit.lilith.ability3.desc",
           10500.0f, AbilityMode::Tap, 0.0f},
      }},
     {CharacterId::Miles,
      "MILES",
-     "the Overmind",
+     "kit.miles.title",
      Archetype::Winger,
      210.0f,
      285.0f,
-     "Overclock",
-     "Mend heals faster near MILES.",
+     "kit.miles.passive.name",
+     "kit.miles.passive.desc",
      {
-         {"White Hat / Black Hat",
-          "Inhabit an enemy to Confuse it, or an ally to heal and cleanse "
-          "them. "
-          "Press primary again to leave.",
+         {"kit.miles.ability0.name",
+          "kit.miles.ability0.desc",
           1250.0f, AbilityMode::Tap, 0.0f},
-         {"Exploit",
-          "Heal an ally or yourself and grant Haste and Mend. Hold for more.",
+         {"kit.miles.ability1.name",
+          "kit.miles.ability1.desc",
           5200.0f, AbilityMode::Charge, 1200.0f},
-         {"Man-in-the-Middle",
-          "Gain Resonance and double an ally’s Mend and Haste. Resonance "
-          "broadens the next effect copy.",
+         {"kit.miles.ability2.name",
+          "kit.miles.ability2.desc",
           7800.0f, AbilityMode::Tap, 0.0f},
-         {"XSS",
-          "Teleport to the ally nearest your cursor, anywhere on the map.",
+         {"kit.miles.ability3.name",
+          "kit.miles.ability3.desc",
           11500.0f, AbilityMode::Tap, 0.0f},
      }},
 };
 
-const AbilityInfo& flashAbility() {
-  static const AbilityInfo FLASH = {
-      "Flash", "Blink a short way toward the cursor. Everyone has it.",
-      40000.0f, AbilityMode::Tap, 0.0f};
-  return FLASH;
-}
+static const AbilityInfo FLASH = {"ability.flash.name", "ability.flash.desc",
+                                  40000.0f, AbilityMode::Tap, 0.0f};
+
+// Forms a kit switches into (alternateAbility).
+static const AbilityInfo MORDRYN_DEMON[KIT_SLOT_COUNT] = {
+    {"kit.mordryn.demon.ability0.name", "kit.mordryn.demon.ability0.desc",
+     750.0f, AbilityMode::Tap, 0.0f},
+    {"kit.mordryn.demon.ability1.name", "kit.mordryn.demon.ability1.desc",
+     5500.0f, AbilityMode::Charge, 1200.0f},
+    {"kit.mordryn.demon.ability2.name", "kit.mordryn.demon.ability2.desc",
+     8000.0f, AbilityMode::Tap, 0.0f},
+    {"kit.mordryn.demon.ability3.name", "kit.mordryn.demon.ability3.desc",
+     7200.0f, AbilityMode::Tap, 0.0f},
+};
+static const AbilityInfo NAMORA_INHALE = {
+    "kit.namora.inhale.name", "kit.namora.inhale.desc", 6500.0f,
+    AbilityMode::Charge, 1100.0f};
+static const AbilityInfo FAGAN_CRYSTAL[KIT_SLOT_COUNT] = {
+    {"kit.fagan.crystal.ability0.name", "kit.fagan.crystal.ability0.desc",
+     650.0f, AbilityMode::Tap, 0.0f},
+    {"kit.fagan.crystal.ability1.name", "kit.fagan.crystal.ability1.desc",
+     4500.0f, AbilityMode::Charge, 1200.0f},
+    {"kit.fagan.crystal.ability2.name", "kit.fagan.crystal.ability2.desc",
+     750.0f, AbilityMode::Tap, 0.0f},
+    {"kit.fagan.crystal.ability3.name", "kit.fagan.crystal.ability3.desc",
+     6000.0f, AbilityMode::Tap, 0.0f},
+};
+static const AbilityInfo FAGAN_HORN[KIT_SLOT_COUNT] = {
+    {"kit.fagan.horn.ability0.name", "kit.fagan.horn.ability0.desc", 650.0f,
+     AbilityMode::Tap, 0.0f, "kit.fagan.horn.ability0.short"},
+    {"kit.fagan.horn.ability1.name", "kit.fagan.horn.ability1.desc", 4500.0f,
+     AbilityMode::Charge, 1200.0f},
+    {"kit.fagan.horn.ability2.name", "kit.fagan.horn.ability2.desc", 750.0f,
+     AbilityMode::Tap, 0.0f},
+    {"kit.fagan.horn.ability3.name", "kit.fagan.horn.ability3.desc", 6000.0f,
+     AbilityMode::Tap, 0.0f},
+};
+static const AbilityInfo FAGAN_METAL[KIT_SLOT_COUNT] = {
+    {"kit.fagan.metal.ability0.name", "kit.fagan.metal.ability0.desc", 650.0f,
+     AbilityMode::Tap, 0.0f, "kit.fagan.metal.ability0.short"},
+    {"kit.fagan.metal.ability1.name", "kit.fagan.metal.ability1.desc", 4500.0f,
+     AbilityMode::Charge, 1200.0f},
+    {"kit.fagan.metal.ability2.name", "kit.fagan.metal.ability2.desc", 750.0f,
+     AbilityMode::Tap, 0.0f, "kit.fagan.metal.ability2.short"},
+    {"kit.fagan.metal.ability3.name", "kit.fagan.metal.ability3.desc", 6000.0f,
+     AbilityMode::Tap, 0.0f},
+};
+// El Presidente holding a foe (Resonance).
+static const AbilityInfo PRESIDENTE_GRAB[KIT_SLOT_COUNT] = {
+    {"kit.presidente.grab.ability0.name", "kit.presidente.grab.ability0.desc",
+     600.0f, AbilityMode::Tap, 0.0f},
+    {"kit.presidente.grab.ability1.name", "kit.presidente.grab.ability1.desc",
+     0.0f, AbilityMode::Channel, 1.0e9f},
+    {"kit.presidente.grab.ability2.name", "kit.presidente.grab.ability2.desc",
+     7000.0f, AbilityMode::Tap, 0.0f, "kit.presidente.grab.ability2.short"},
+    {"kit.presidente.grab.ability3.name", "kit.presidente.grab.ability3.desc",
+     9000.0f, AbilityMode::Tap, 0.0f, "kit.presidente.grab.ability3.short"},
+};
+
+namespace {
+struct Localised;
+const Localised& localised();
+}  // namespace
+
+const AbilityInfo& flashAbility();
 
 const AbilityInfo* slotAbility(const KitInfo& kit, int slot) {
   if (slot >= 0 && slot < KIT_SLOT_COUNT) return &kit.abilities[slot];
@@ -1026,12 +938,7 @@ uint16_t slotsFromButtons(const KitInfo& kit, uint8_t b) {
   return slots;
 }
 
-const KitInfo* kitInfo(uint32_t characterId) {
-  for (const KitInfo& kit : KITS) {
-    if (kit.characterId == characterId) return &kit;
-  }
-  return nullptr;
-}
+const KitInfo* kitInfo(uint32_t characterId);
 
 bool isPlayable(uint32_t characterId) { return kitInfo(characterId) != nullptr; }
 
@@ -1163,197 +1070,92 @@ const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode) {
 }
 
 const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
-                                    uint8_t resource) {
-  if (slot < 0 || slot >= KIT_SLOT_COUNT) return nullptr;
-  if (characterId == CharacterId::Mordryn && resource == 255) {
-    static const AbilityInfo DEMON[] = {
-        {"Infernal Cleave", "Cleave nearby foes with demonic claws.", 750.0f,
-         AbilityMode::Tap, 0.0f},
-        {"Hellfire Burst",
-         "Hold for a wider and more powerful burst around you.", 5500.0f,
-         AbilityMode::Charge, 1200.0f},
-        {"Demonic Frenzy", "Gain +2 Haste.", 8000.0f, AbilityMode::Tap, 0.0f},
-        {"Abyssal Eruption", "Dash forward and strike foes in a line.", 7200.0f,
-         AbilityMode::Tap, 0.0f},
-    };
-    return &DEMON[slot];
-  }
-  if (characterId == CharacterId::Namora && resource > 0 && slot == 1) {
-    static const AbilityInfo INHALE = {
-        "Dragon Breath: Inhale",
-        "Pull enemies inward and close your fist. "
-        "At full charge, gain Guard for each foe pulled.",
-        6500.0f, AbilityMode::Charge, 1100.0f};
-    return &INHALE;
-  }
-  if (characterId == CharacterId::Fagan) {
-    static const AbilityInfo CRYSTAL[] = {
-        {"I'll Fix Ya!", "Heal the lowest-health nearby ally and grant Mend.",
-         650.0f, AbilityMode::Tap, 0.0f},
-        {"Instant Gratification",
-         "Heal allies and grant Mend. Hold for more healing over a wider area.",
-         4500.0f, AbilityMode::Charge, 1200.0f},
-        {"Superposition",
-         "Grant Haste and Unbounded to nearby allies, then retire the relic.",
-         750.0f, AbilityMode::Tap, 0.0f},
-        {"Magic Sand", "Expose and Slow foes in a cone.", 6000.0f,
-         AbilityMode::Tap, 0.0f},
-    };
-    static const AbilityInfo HORN[] = {
-        {"That's Not a Knife!", "Strike and Dull foes. Stun Confused foes.",
-         650.0f, AbilityMode::Tap, 0.0f, "Staff Strike"},
-        {"Call Vines",
-         "Shield and Fortify allies and Slow foes. Hold for a stronger, wider "
-         "shield.",
-         4500.0f, AbilityMode::Charge, 1200.0f},
-        {"Grand Stampede",
-         "Taunt and damage foes in a line, gain Guard, then retire the relic.",
-         750.0f, AbilityMode::Tap, 0.0f},
-        {"Weird Sand", "Expose and Confuse foes in a cone.", 6000.0f,
-         AbilityMode::Tap, 0.0f},
-    };
-    static const AbilityInfo METAL[] = {
-        {"Now That's a Knife!", "Cleave with extended reach and apply Wound.",
-         650.0f, AbilityMode::Tap, 0.0f, "Long Blade"},
-        {"Channel Minigun", "Fire down a line. Hold for damage and reach.",
-         4500.0f, AbilityMode::Charge, 1200.0f},
-        {"Ballistic Space Magic",
-         "Blast and Wound foes at the cursor, then retire the relic.", 750.0f,
-         AbilityMode::Tap, 0.0f, "Shrapnel"},
-        {"Sharp Sand", "Damage and Wound foes in a cone.", 6000.0f,
-         AbilityMode::Tap, 0.0f},
-    };
-    switch (static_cast<FaganRelic>(resource)) {
-      case FaganRelic::TimeCrystal:
-        return &CRYSTAL[slot];
-      case FaganRelic::Horn:
-        return &HORN[slot];
-      case FaganRelic::LivingMetal:
-        return &METAL[slot];
-      default:
-        return nullptr;
-    }
-  }
-  if (characterId != CharacterId::Presidente || resource < 200) return nullptr;
-  // El Presidente holding a foe (Resonance).
-  static const AbilityInfo FORMS[4] = {
-      {"Latigo",
-       "Whirl, knocking back everyone near you, then Irish-whip your foe at "
-       "an enemy (RMB) or a spot (attack-move). They run until they hit "
-       "something: the first thing hit is Stunned, then they flip and knock "
-       "up everyone else there.",
-       600.0f, AbilityMode::Tap, 0.0f},
-      {"Pesado",
-       "Hold: pick your foe up and run with them toward the cursor, building "
-       "speed more slowly under the weight. Everyone you run through is "
-       "knocked up. Let go to Latigo them straight ahead.",
-       0.0f, AbilityMode::Channel, 1.0e9f},
-      {"Abrazo de Oso",
-       "A crushing bear hug: three squeezes, then drop them Stunned. Its "
-       "own cooldown, separate from Grande Cajones.",
-       7000.0f, AbilityMode::Tap, 0.0f, "Abrazo"},
-      {"Grande Rana Bomba",
-       "Leap to the cursor and land on your foe for a huge slam.", 9000.0f,
-       AbilityMode::Tap, 0.0f, "Rana Bomba"},
-  };
-  return &FORMS[slot];
-}
+                                    uint8_t resource);
 
 const char* treeName(InfusionTree t) {
   switch (t) {
     case InfusionTree::Offense:
-      return "Offense";
+      return Text::cstr("tree.offense");
     case InfusionTree::Defense:
-      return "Defense";
+      return Text::cstr("tree.defense");
     case InfusionTree::Mobility:
-      return "Mobility";
+      return Text::cstr("tree.mobility");
     case InfusionTree::Genealogy:
-      return "Genealogy";
+      return Text::cstr("tree.genealogy");
   }
   return "";
 }
 
 // Text follows specs/infusion-builds.md, Part 0 (the verb cores, #112).
 static const AbilityInfo CORE_ABILITIES[GENUS_COUNT + 1] = {
-    {"No Core", "Slot your first infusion to gain a core ability.", 0.0f,
+    {"core.none.name", "core.none.desc", 0.0f,
      AbilityMode::Tap, 0.0f},
-    {"Outbreak",
-     "At the cursor: enemies gain 2 Poison, then the enemy carrying the "
-     "most debuffs passes a copy of all of them to every other enemy there.",
+    {"core.venoxarid.name",
+     "core.venoxarid.desc",
      12000.0f, AbilityMode::Tap, 0.0f},
-    {"Inversion",
-     "At the cursor: enemies gain 2 Expose and their buffs turn into the "
-     "opposite debuffs; allies' debuffs turn into the opposite buffs.",
+    {"core.cerebrian.name",
+     "core.cerebrian.desc",
      14000.0f, AbilityMode::Tap, 0.0f},
-    {"Stasis",
-     "At the cursor, for 4 s: enemies gain 2 Slow, are Doomed and their "
-     "debuffs stop running down; allies are Anchored and their buffs hold.",
+    {"core.frigidariant.name",
+     "core.frigidariant.desc",
      14000.0f, AbilityMode::Tap, 0.0f},
-    {"Cauterize",
-     "At the cursor: every enemy's Wound and Poison goes off at once, bigger "
-     "for more stacks and time left; allies' Mend heals at once.",
+    {"core.magnarok.name",
+     "core.magnarok.desc",
      12000.0f, AbilityMode::Tap, 0.0f},
 };
 
 static const InfusionText INFUSION_TEXT[GENUS_COUNT + 1][TREE_COUNT] = {
     {{"", ""}, {"", ""}, {"", ""}, {"", ""}},
     {
-        {"Toxic Blade",
-         "Attacks splash venom: the target and enemies around it gain Wound."},
-        {"Acidic Shell",
-         "Melee attackers are poisoned. Poisoned enemies deal less damage to "
-         "you."},
-        {"Speed Siphon", "Move faster for every poisoned enemy nearby."},
-        {"Venom Infusion",
-         "Your core gives every enemy it affects 2 Poison, +1 per level."},
+        {"infusion.venoxarid.offense.name",
+         "infusion.venoxarid.offense.desc"},
+        {"infusion.venoxarid.defense.name",
+         "infusion.venoxarid.defense.desc"},
+        {"infusion.venoxarid.mobility.name", "infusion.venoxarid.mobility.desc"},
+        {"infusion.venoxarid.genealogy.name",
+         "infusion.venoxarid.genealogy.desc"},
     },
     {
-        {"Psychic Shockwave",
-         "Attacks emit a shockwave that damages enemies around the target."},
-        {"Mind Barrier",
-         "A recharging psychic shield. While it holds you cannot be "
-         "crowd-controlled."},
-        {"Phase Shift",
-         "Dashes and blinks leave you ghosted: enemies you pass through take "
-         "psychic damage."},
-        {"Mass Confusion",
-         "Your core Confuses every enemy it affects for 0.5 s, +0.25 s per "
-         "level."},
+        {"infusion.cerebrian.offense.name",
+         "infusion.cerebrian.offense.desc"},
+        {"infusion.cerebrian.defense.name",
+         "infusion.cerebrian.defense.desc"},
+        {"infusion.cerebrian.mobility.name",
+         "infusion.cerebrian.mobility.desc"},
+        {"infusion.cerebrian.genealogy.name",
+         "infusion.cerebrian.genealogy.desc"},
     },
     {
-        {"Icy Strikes",
-         "Attacks Slow. Hitting Slowed enemies Snares them; hitting Snared "
-         "enemies Stuns them."},
-        {"Arctic Aura",
-         "Melee attackers are Slowed; Slowed attackers are Snared; Snared "
-         "attackers are Stunned."},
-        {"Glacial Path", "Leave a trail of ice that Slows enemies."},
-        {"Unbreakable",
-         "Your core shields you for 5 per enemy it affects, per level."},
+        {"infusion.frigidariant.offense.name",
+         "infusion.frigidariant.offense.desc"},
+        {"infusion.frigidariant.defense.name",
+         "infusion.frigidariant.defense.desc"},
+        {"infusion.frigidariant.mobility.name", "infusion.frigidariant.mobility.desc"},
+        {"infusion.frigidariant.genealogy.name",
+         "infusion.frigidariant.genealogy.desc"},
     },
     {
-        {"Eruptive Strikes",
-         "Attacks ignite the target, burning it for damage over time."},
-        {"Slow Burn",
-         "Part of every hit you take is dealt over time instead of at once."},
-        {"Burning Rush",
-         "Every 12 kills: a burst of speed and a trail of molten ground."},
-        {"Cataclysm",
-         "Your core leaves molten ground over its area that burns enemies."},
+        {"infusion.magnarok.offense.name",
+         "infusion.magnarok.offense.desc"},
+        {"infusion.magnarok.defense.name",
+         "infusion.magnarok.defense.desc"},
+        {"infusion.magnarok.mobility.name",
+         "infusion.magnarok.mobility.desc"},
+        {"infusion.magnarok.genealogy.name",
+         "infusion.magnarok.genealogy.desc"},
     },
 };
 
 // Eye's recharge has no trait in the spec's tag list, so it is the same
 // for everyone ("Eyes everywhere" builds work on any archetype).
 static const InfusionPartInfo PARTS[PART_COUNT] = {
-    {"Talon", "+6% damage", 0.06f, 0.0f, 0.0f, 0.0f, Trait::Damage},
-    {"Hide", "+12 max health", 0.0f, 12.0f, 0.0f, 0.0f, Trait::Resilience},
-    {"Eye", "Abilities recharge 6% faster", 0.0f, 0.0f, 0.06f, 0.0f,
+    {"part.talon.name", "part.talon.desc", 0.06f, 0.0f, 0.0f, 0.0f, Trait::Damage},
+    {"part.hide.name", "part.hide.desc", 0.0f, 12.0f, 0.0f, 0.0f, Trait::Resilience},
+    {"part.eye.name", "part.eye.desc", 0.0f, 0.0f, 0.06f, 0.0f,
      Trait::None},
-    {"Sinew", "+4% move speed", 0.0f, 0.0f, 0.0f, 0.04f, Trait::Mobility},
-    {"Crown",
-     "When an enemy within 300 gets this genus' status from anyone, you "
-     "gain its buff (up to 5)",
+    {"part.sinew.name", "part.sinew.desc", 0.0f, 0.0f, 0.0f, 0.04f, Trait::Mobility},
+    {"part.crown.name",
+     "part.crown.desc",
      0.0f, 0.0f, 0.0f, 0.0f, Trait::None},
 };
 
@@ -1374,32 +1176,31 @@ EffectType crownStatus(Genus genus) {
   return EffectType::Slow;
 }
 
-// Names here rather than EffectRegistry: some targets link ArenaData
-// without Effect.cpp.
+// Status names by key rather than EffectRegistry: some targets link
+// ArenaData without Effect.cpp.
 std::string crownText(Genus genus, int grade) {
   assert(validGrade(grade));
-  static const char* STATUS[] = {"", "Poison", "Expose", "Slow", "Wound"};
-  static const char* BUFF[] = {"", "Haste", "Sharpened", "Fortified",
-                               "Empowered"};
+  static const char* STATUS[] = {"", "status.poison", "status.expose",
+                                 "status.slow", "status.wound"};
+  static const char* BUFF[] = {"", "status.haste", "status.sharpened",
+                               "status.fortified", "status.empowered"};
   int g = static_cast<int>(genus);
   assert(g >= 1 && g <= GENUS_COUNT);
-  char text[320];
-  std::snprintf(text, sizeof text,
-                "When an enemy within %g gets %s from anyone, you gain %s "
-                "(1 per %s Crown, up to %d at once)",
-                CROWN_RADIUS, STATUS[g], BUFF[g], genusName(genus),
-                CROWN_STACKS_PER_FIRE);
-  std::string out = text;
+  const std::string& buff = Text::get(BUFF[g]);
+  std::string out = Text::fmt("crown.listen",
+                              {{"radius", CROWN_RADIUS},
+                               {"status", Text::get(STATUS[g])},
+                               {"buff", buff},
+                               {"genus", genusName(genus)},
+                               {"max", CROWN_STACKS_PER_FIRE}});
   if (grade >= GRADE_REFINED) {
-    out += std::string(". Share: the ally who applied it gains ") + BUFF[g];
+    out += Text::fmt("crown.share", {{"buff", buff}});
   }
   if (grade >= GRADE_EXALTED) {
-    std::snprintf(text, sizeof text,
-                  ". Throne: every %g s, allies within %g are raised to "
-                  "your %s",
-                  CROWN_THRONE_PULSE_MS / 1000.0f, CROWN_THRONE_RADIUS,
-                  BUFF[g]);
-    out += text;
+    out += Text::fmt("crown.throne",
+                     {{"seconds", CROWN_THRONE_PULSE_MS / 1000.0f},
+                      {"radius", CROWN_THRONE_RADIUS},
+                      {"buff", buff}});
   }
   return out;
 }
@@ -1421,11 +1222,7 @@ EffectType crownBuff(Genus genus) {
   return EffectType::Haste;
 }
 
-const InfusionPartInfo& partInfo(InfusionPart part) {
-  int index = static_cast<int>(part);
-  assert(index >= 0 && index < PART_COUNT);
-  return PARTS[index];
-}
+const InfusionPartInfo& partInfo(InfusionPart part);
 
 // Very High x1.25, High x1.0, Mid x0.75, Low x0.5, Very Low x0.25, from
 // ARCHETYPES.md. Rows in Archetype order.
@@ -1452,36 +1249,39 @@ float partMultiplier(InfusionPart part, uint32_t characterId) {
   return kit ? traitMultiplier(kit->archetype, partInfo(part).trait) : 1.0f;
 }
 
+// A part's own effect, its numbers scaled by `scale` (1 for the plain
+// tooltip). PARTS holds keys; this reads the raw table.
+static std::string partAmount(InfusionPart part, float scale) {
+  const InfusionPartInfo& info = PARTS[static_cast<int>(part)];
+  switch (part) {
+    case InfusionPart::Talon:
+      return Text::fmt(info.description,
+                       {{"pct", info.damageBonus * 100.0f * scale}});
+    case InfusionPart::Hide:
+      return Text::fmt(info.description,
+                       {{"health", info.maxHealthBonus * scale}});
+    case InfusionPart::Eye:
+      return Text::fmt(info.description,
+                       {{"pct", info.rechargeBonus * 100.0f * scale}});
+    case InfusionPart::Sinew:
+      return Text::fmt(info.description,
+                       {{"pct", info.speedBonus * 100.0f * scale}});
+    case InfusionPart::Crown:
+      return Text::fmt(info.description, {{"radius", CROWN_RADIUS}});
+  }
+  assert(false && "partAmount: no part");
+  return "";
+}
+
 std::string partDescription(InfusionPart part, uint32_t characterId) {
   const InfusionPartInfo& info = partInfo(part);
   const KitInfo* kit = kitInfo(characterId);
   if (!kit || info.trait == Trait::None) return info.description;
   float k = partMultiplier(part, characterId);
-  char amount[64];
-  switch (part) {
-    case InfusionPart::Talon:
-      std::snprintf(amount, sizeof amount, "+%g%% damage",
-                    info.damageBonus * 100.0f * k);
-      break;
-    case InfusionPart::Hide:
-      std::snprintf(amount, sizeof amount, "+%g max health",
-                    info.maxHealthBonus * k);
-      break;
-    case InfusionPart::Eye:
-      std::snprintf(amount, sizeof amount, "Abilities recharge %g%% faster",
-                    info.rechargeBonus * 100.0f * k);
-      break;
-    case InfusionPart::Sinew:
-      std::snprintf(amount, sizeof amount, "+%g%% move speed",
-                    info.speedBonus * 100.0f * k);
-      break;
-    case InfusionPart::Crown:
-      return info.description;  // unscaled (Trait::None); kept for -Wswitch
-  }
-  char text[128];
-  std::snprintf(text, sizeof text, "%s (%s x%g)", amount,
-                archetypeName(kit->archetype), k);
-  return text;
+  return Text::fmt("part.scaled",
+                   {{"amount", partAmount(part, k)},
+                    {"archetype", archetypeName(kit->archetype)},
+                    {"mult", k}});
 }
 
 // The suit layout: one entry per node, in Talent order. Tier 1 is the single
@@ -1489,85 +1289,115 @@ std::string partDescription(InfusionPart part, uint32_t characterId) {
 // Talent behaviour lives in src/Infusions.cpp.
 static const SuitNode SUIT_NODES[] = {
     // ---- Offense -----------------------------------------------------------
-    {InfusionTree::Offense, 1, Talent::KillerInstinct, "Killer Instinct",
-     "+5% critical strike chance."},
-    {InfusionTree::Offense, 2, Talent::OpeningStrike, "Opening Strike",
-     "Hits on enemies at full health deal 50% more damage."},
-    {InfusionTree::Offense, 2, Talent::Relentless, "Relentless",
-     "Each basic attack hit adds 3% damage for 2 s, up to 15%."},
-    {InfusionTree::Offense, 3, Talent::Affliction, "Affliction",
-     "20% more damage to enemies carrying Poison, Wound, Slow, Snare, Stun "
-     "or Confusion."},
-    {InfusionTree::Offense, 3, Talent::Executioner, "Executioner",
-     "35% more damage to enemies below 30% health."},
-    {InfusionTree::Offense, 4, Talent::Bloodlust, "Bloodlust",
-     "Kills Empower you for 3 s (stacks up to 3)."},
-    {InfusionTree::Offense, 4, Talent::FocusFire, "Focus Fire",
-     "Your hits make enemies Vulnerable for 2 s, so the whole team hits "
-     "them harder."},
+    {InfusionTree::Offense, 1, Talent::KillerInstinct, "talent.killer_instinct.name",
+     "talent.killer_instinct.desc"},
+    {InfusionTree::Offense, 2, Talent::OpeningStrike, "talent.opening_strike.name",
+     "talent.opening_strike.desc"},
+    {InfusionTree::Offense, 2, Talent::Relentless, "talent.relentless.name",
+     "talent.relentless.desc"},
+    {InfusionTree::Offense, 3, Talent::Affliction, "talent.affliction.name",
+     "talent.affliction.desc"},
+    {InfusionTree::Offense, 3, Talent::Executioner, "talent.executioner.name",
+     "talent.executioner.desc"},
+    {InfusionTree::Offense, 4, Talent::Bloodlust, "talent.bloodlust.name",
+     "talent.bloodlust.desc"},
+    {InfusionTree::Offense, 4, Talent::FocusFire, "talent.focus_fire.name",
+     "talent.focus_fire.desc"},
     // ---- Defense -----------------------------------------------------------
-    {InfusionTree::Defense, 1, Talent::Plating, "Plating",
-     "Take 8% less damage."},
-    {InfusionTree::Defense, 2, Talent::SecondWind, "Second Wind",
-     "Dropping below 35% health grants a shield of 25% max health. Once "
-     "every 30 s."},
-    {InfusionTree::Defense, 2, Talent::Regrowth, "Regrowth",
-     "After 3 s without taking damage, regenerate 3% max health per second."},
-    {InfusionTree::Defense, 3, Talent::Guardian, "Guardian",
-     "Allies within 250 take 10% less damage."},
-    {InfusionTree::Defense, 3, Talent::Thorns, "Thorns",
-     "Melee attackers take 8 damage back."},
-    {InfusionTree::Defense, 4, Talent::LastStand, "Last Stand",
-     "Once per round, a killing blow leaves you at 1 health and untouchable "
-     "for 1.5 s."},
-    {InfusionTree::Defense, 4, Talent::ShareTheLoad, "Share the Load",
-     "You take a quarter of the damage dealt to allies within 300."},
+    {InfusionTree::Defense, 1, Talent::Plating, "talent.plating.name",
+     "talent.plating.desc"},
+    {InfusionTree::Defense, 2, Talent::SecondWind, "talent.second_wind.name",
+     "talent.second_wind.desc"},
+    {InfusionTree::Defense, 2, Talent::Regrowth, "talent.regrowth.name",
+     "talent.regrowth.desc"},
+    {InfusionTree::Defense, 3, Talent::Guardian, "talent.guardian.name",
+     "talent.guardian.desc"},
+    {InfusionTree::Defense, 3, Talent::Thorns, "talent.thorns.name",
+     "talent.thorns.desc"},
+    {InfusionTree::Defense, 4, Talent::LastStand, "talent.last_stand.name",
+     "talent.last_stand.desc"},
+    {InfusionTree::Defense, 4, Talent::ShareTheLoad, "talent.share_the_load.name",
+     "talent.share_the_load.desc"},
     // ---- Mobility ----------------------------------------------------------
-    {InfusionTree::Mobility, 1, Talent::LightFrame, "Light Frame",
-     "+6% move speed."},
-    {InfusionTree::Mobility, 2, Talent::QuickRecovery, "Quick Recovery",
-     "Your SHIFT ability recharges 25% faster."},
-    {InfusionTree::Mobility, 2, Talent::Slipstream, "Slipstream",
-     "Using your SHIFT ability Hastes you for 2 s."},
-    {InfusionTree::Mobility, 3, Talent::HitAndRun, "Hit and Run",
-     "Kills give 20% move speed for 2 s."},
-    {InfusionTree::Mobility, 3, Talent::Tailwind, "Tailwind",
-     "Using your SHIFT ability Hastes allies within 250 for 2 s."},
-    {InfusionTree::Mobility, 4, Talent::Blitz, "Blitz",
-     "After your SHIFT ability, your next hit within 2 s deals 60% more "
-     "damage and Slows."},
-    {InfusionTree::Mobility, 4, Talent::EscapeArtist, "Escape Artist",
-     "Dropping below 40% health Hastes you twice and makes you immune to "
-     "crowd control for 3 s. Once every 20 s."},
+    {InfusionTree::Mobility, 1, Talent::LightFrame, "talent.light_frame.name",
+     "talent.light_frame.desc"},
+    {InfusionTree::Mobility, 2, Talent::QuickRecovery, "talent.quick_recovery.name",
+     "talent.quick_recovery.desc"},
+    {InfusionTree::Mobility, 2, Talent::Slipstream, "talent.slipstream.name",
+     "talent.slipstream.desc"},
+    {InfusionTree::Mobility, 3, Talent::HitAndRun, "talent.hit_and_run.name",
+     "talent.hit_and_run.desc"},
+    {InfusionTree::Mobility, 3, Talent::Tailwind, "talent.tailwind.name",
+     "talent.tailwind.desc"},
+    {InfusionTree::Mobility, 4, Talent::Blitz, "talent.blitz.name",
+     "talent.blitz.desc"},
+    {InfusionTree::Mobility, 4, Talent::EscapeArtist, "talent.escape_artist.name",
+     "talent.escape_artist.desc"},
     // ---- Genealogy ---------------------------------------------------------
-    {InfusionTree::Genealogy, 1, Talent::Bloodline, "Bloodline",
-     "Your core ability recharges 15% faster."},
-    {InfusionTree::Genealogy, 2, Talent::Purebred, "Purebred",
-     "+3% damage for every slotted infusion of your core's genus."},
-    {InfusionTree::Genealogy, 2, Talent::HybridVigor, "Hybrid Vigor",
-     "+4% damage and 4% less damage taken for every different genus in your "
-     "suit."},
-    {InfusionTree::Genealogy, 3, Talent::Overcharge, "Overcharge",
-     "Your core ability deals 30% more damage."},
-    {InfusionTree::Genealogy, 3, Talent::SharedGift, "Shared Gift",
-     "Casting your core ability heals allies within 300 for 8% of their max "
-     "health."},
-    {InfusionTree::Genealogy, 4, Talent::ApexMutation, "Apex Mutation",
-     "Genus effects of your core's genus count one level higher."},
-    {InfusionTree::Genealogy, 4, Talent::FeedbackLoop, "Feedback Loop",
-     "Kills take 0.5 s off your core ability's cooldown."},
+    {InfusionTree::Genealogy, 1, Talent::Bloodline, "talent.bloodline.name",
+     "talent.bloodline.desc"},
+    {InfusionTree::Genealogy, 2, Talent::Purebred, "talent.purebred.name",
+     "talent.purebred.desc"},
+    {InfusionTree::Genealogy, 2, Talent::HybridVigor, "talent.hybrid_vigor.name",
+     "talent.hybrid_vigor.desc"},
+    {InfusionTree::Genealogy, 3, Talent::Overcharge, "talent.overcharge.name",
+     "talent.overcharge.desc"},
+    {InfusionTree::Genealogy, 3, Talent::SharedGift, "talent.shared_gift.name",
+     "talent.shared_gift.desc"},
+    {InfusionTree::Genealogy, 4, Talent::ApexMutation, "talent.apex_mutation.name",
+     "talent.apex_mutation.desc"},
+    {InfusionTree::Genealogy, 4, Talent::FeedbackLoop, "talent.feedback_loop.name",
+     "talent.feedback_loop.desc"},
+    // ---- Signature talents (G5, #127): tier 3, one archetype each ----------
+    {InfusionTree::Offense, 3, Talent::Setup, "talent.setup.name",
+     "talent.setup.desc", static_cast<int8_t>(Archetype::Playmaker)},
+    {InfusionTree::Defense, 3, Talent::CrowdShield, "talent.crowd_shield.name",
+     "talent.crowd_shield.desc", static_cast<int8_t>(Archetype::Playmaker)},
+    {InfusionTree::Mobility, 3, Talent::Gather, "talent.gather.name",
+     "talent.gather.desc", static_cast<int8_t>(Archetype::Playmaker)},
+    {InfusionTree::Genealogy, 3, Talent::Lockdown, "talent.lockdown.name",
+     "talent.lockdown.desc", static_cast<int8_t>(Archetype::Playmaker)},
+    {InfusionTree::Offense, 3, Talent::Conduit, "talent.conduit.name",
+     "talent.conduit.desc", static_cast<int8_t>(Archetype::Winger)},
+    {InfusionTree::Defense, 3, Talent::Purifier, "talent.purifier.name",
+     "talent.purifier.desc", static_cast<int8_t>(Archetype::Winger)},
+    {InfusionTree::Mobility, 3, Talent::Arrival, "talent.arrival.name",
+     "talent.arrival.desc", static_cast<int8_t>(Archetype::Winger)},
+    {InfusionTree::Genealogy, 3, Talent::Lifeblood, "talent.lifeblood.name",
+     "talent.lifeblood.desc", static_cast<int8_t>(Archetype::Winger)},
+    {InfusionTree::Offense, 3, Talent::Retribution, "talent.retribution.name",
+     "talent.retribution.desc", static_cast<int8_t>(Archetype::Defender)},
+    {InfusionTree::Defense, 3, Talent::LightningRod, "talent.lightning_rod.name",
+     "talent.lightning_rod.desc", static_cast<int8_t>(Archetype::Defender)},
+    {InfusionTree::Mobility, 3, Talent::Anchor, "talent.anchor.name",
+     "talent.anchor.desc", static_cast<int8_t>(Archetype::Defender)},
+    {InfusionTree::Genealogy, 3, Talent::Bastion, "talent.bastion.name",
+     "talent.bastion.desc", static_cast<int8_t>(Archetype::Defender)},
+    {InfusionTree::Offense, 3, Talent::Overkill, "talent.overkill.name",
+     "talent.overkill.desc", static_cast<int8_t>(Archetype::Striker)},
+    {InfusionTree::Defense, 3, Talent::Overclock, "talent.overclock.name",
+     "talent.overclock.desc", static_cast<int8_t>(Archetype::Striker)},
+    {InfusionTree::Mobility, 3, Talent::Momentum, "talent.momentum.name",
+     "talent.momentum.desc", static_cast<int8_t>(Archetype::Striker)},
+    {InfusionTree::Genealogy, 3, Talent::Opportunist, "talent.opportunist.name",
+     "talent.opportunist.desc", static_cast<int8_t>(Archetype::Striker)},
 };
 static_assert(sizeof(SUIT_NODES) / sizeof(SUIT_NODES[0]) == TALENT_COUNT,
               "one suit node per talent");
 
 int suitNodeCount() { return TALENT_COUNT; }
 
-const SuitNode& suitNode(int index) {
-  assert(index >= 0 && index < TALENT_COUNT);
-  const SuitNode& node = SUIT_NODES[index];
-  assert(static_cast<int>(node.talent) == index);
-  return node;
+bool nodeOpenTo(int node, int archetype) {
+  int8_t owner = suitNode(node).archetype;
+  return owner == ANY_ARCHETYPE || owner == archetype;
 }
+
+int suitArchetype(uint32_t characterId) {
+  const KitInfo* kit = kitInfo(characterId);
+  return kit ? static_cast<int>(kit->archetype) : ANY_ARCHETYPE;
+}
+
+const SuitNode& suitNode(int index);
 
 int treeTierCount(InfusionTree tree) {
   int tiers = 0;
@@ -1595,11 +1425,7 @@ NodeState nodeState(const Genus* nodeGenus, bool coreFilled, int node,
   return self.tier > maxTier ? NodeState::Later : NodeState::Open;
 }
 
-const AbilityInfo& coreAbility(Genus g) {
-  int index = static_cast<int>(g);
-  assert(index >= 0 && index <= GENUS_COUNT);
-  return CORE_ABILITIES[index];
-}
+const AbilityInfo& coreAbility(Genus g);
 
 // Refined and Exalted effects (specs/infusion-grades.md, section 3). Raw
 // builds something, Refined pays it off in a new way, Exalted changes how
@@ -1611,125 +1437,90 @@ static const InfusionText GRADED_TEXT[GENUS_COUNT + 1][TREE_COUNT][2] = {
      {{"", ""}, {"", ""}}},
     // Venoxarid
     {
-        {{"Rupture",
-          "Hitting an enemy carrying 10 or more poison stacks pops them for "
-          "burst damage and spreads half of them to enemies nearby."},
-         {"Plague Carrier",
-          "A poisoned enemy that dies passes its full poison to the two "
-          "nearest enemies. Kills chain through a pack."}},
-        {{"Corrosion",
-          "Poisoned enemies near you are Weakened: they deal less damage to "
-          "everyone."},
-         {"Symbiote",
-          "A poisoned enemy that dies near you heals you and allies nearby "
-          "for 2% of max health."}},
-        {{"Toxic Wake",
-          "Running past an enemy poisons it. You poison by moving."},
-         {"Swarm Rider",
-          "With 5 or more poisoned enemies nearby you cannot be slowed or "
-          "rooted, and your SHIFT recharges 50% faster."}},
-        {{"Carrier",
-          "Each enemy your core affects passes its heaviest debuff to the "
-          "nearest enemy outside the area."},
-         {"Miasma Heart",
-          "You always exude a small poison cloud. You are the plague."}},
+        {{"infusion.venoxarid.offense.refined.name",
+          "infusion.venoxarid.offense.refined.desc"},
+         {"infusion.venoxarid.offense.exalted.name",
+          "infusion.venoxarid.offense.exalted.desc"}},
+        {{"infusion.venoxarid.defense.refined.name",
+          "infusion.venoxarid.defense.refined.desc"},
+         {"infusion.venoxarid.defense.exalted.name",
+          "infusion.venoxarid.defense.exalted.desc"}},
+        {{"infusion.venoxarid.mobility.refined.name",
+          "infusion.venoxarid.mobility.refined.desc"},
+         {"infusion.venoxarid.mobility.exalted.name",
+          "infusion.venoxarid.mobility.exalted.desc"}},
+        {{"infusion.venoxarid.genealogy.refined.name",
+          "infusion.venoxarid.genealogy.refined.desc"},
+         {"infusion.venoxarid.genealogy.exalted.name",
+          "infusion.venoxarid.genealogy.exalted.desc"}},
     },
     // Cerebrian
     {
-        {{"Dominate", "Every 6th hit on the same enemy Confuses it for 2 s."},
-         {"Puppeteer",
-          "Enemies you Confused deal double damage to other enemies, and "
-          "their kills count as yours for loot."}},
-        {{"Backlash",
-          "When your barrier breaks, enemies close to you are Stunned for "
-          "1 s."},
-         {"Psychic Link",
-          "When your barrier recharges, allies nearby get a barrier of half "
-          "its strength."}},
-        {{"Ghost Step", "After a dash, enemies lose track of you for 1.5 s."},
-         {"Phantom",
-          "You walk through enemies like a ghost, and touching one deals "
-          "psychic damage."}},
-        {{"Mind Echo",
-          "1.5 s after your core, it happens again in the same place at 40% "
-          "(an echo: it sets off no Genealogy)."},
-         {"Overmind",
-          "Enemies your core affects are linked for 4 s: 30% of every hit "
-          "is shared, and a debuff on one spreads to the others as 1 stack."}},
+        {{"infusion.cerebrian.offense.refined.name", "infusion.cerebrian.offense.refined.desc"},
+         {"infusion.cerebrian.offense.exalted.name",
+          "infusion.cerebrian.offense.exalted.desc"}},
+        {{"infusion.cerebrian.defense.refined.name",
+          "infusion.cerebrian.defense.refined.desc"},
+         {"infusion.cerebrian.defense.exalted.name",
+          "infusion.cerebrian.defense.exalted.desc"}},
+        {{"infusion.cerebrian.mobility.refined.name", "infusion.cerebrian.mobility.refined.desc"},
+         {"infusion.cerebrian.mobility.exalted.name",
+          "infusion.cerebrian.mobility.exalted.desc"}},
+        {{"infusion.cerebrian.genealogy.refined.name",
+          "infusion.cerebrian.genealogy.refined.desc"},
+         {"infusion.cerebrian.genealogy.exalted.name",
+          "infusion.cerebrian.genealogy.exalted.desc"}},
     },
     // Frigidariant
     {
-        {{"Splinter",
-          "Hitting a frozen enemy ends the freeze and bursts for part of "
-          "its max health to enemies around it."},
-         {"Glacier",
-          "Stand still for half a second: you take 40% less damage and your "
-          "hits freeze at once, until you move."}},
-        {{"Permafrost",
-          "Enemies close to you are always Slowed, so a melee attacker's "
-          "first hit roots it."},
-         {"Cryo Sanctuary",
-          "Hit below half health, an ice dome forms around you: enemies "
-          "entering are rooted, allies inside take 20% less damage. Once "
-          "every 25 s."}},
-        {{"Ice Skate",
-          "On your own ice you cannot be slowed or rooted and move 20% "
-          "faster."},
-         {"Avalanche",
-          "Moving for 2 s builds momentum: your next hit freezes the target "
-          "and hits every enemy in a cone."}},
-        {{"Brittle",
-          "Enemies your core affects, and any you stun or root, are "
-          "Vulnerable for 3 s: the whole team hits them harder."},
-         {"Diamond Heart",
-          "Your core Stuns everything it affects for 1.2 s, and your shields "
-          "do not expire while a stunned enemy is near."}},
+        {{"infusion.frigidariant.offense.refined.name",
+          "infusion.frigidariant.offense.refined.desc"},
+         {"infusion.frigidariant.offense.exalted.name",
+          "infusion.frigidariant.offense.exalted.desc"}},
+        {{"infusion.frigidariant.defense.refined.name",
+          "infusion.frigidariant.defense.refined.desc"},
+         {"infusion.frigidariant.defense.exalted.name",
+          "infusion.frigidariant.defense.exalted.desc"}},
+        {{"infusion.frigidariant.mobility.refined.name",
+          "infusion.frigidariant.mobility.refined.desc"},
+         {"infusion.frigidariant.mobility.exalted.name",
+          "infusion.frigidariant.mobility.exalted.desc"}},
+        {{"infusion.frigidariant.genealogy.refined.name",
+          "infusion.frigidariant.genealogy.refined.desc"},
+         {"infusion.frigidariant.genealogy.exalted.name",
+          "infusion.frigidariant.genealogy.exalted.desc"}},
     },
     // Magnarok
     {
-        {{"Flashpoint",
-          "A burn that reaches 5 stacks detonates: the rest of it is dealt "
-          "at once to enemies around the target."},
-         {"Inferno Heart",
-          "Your hits leave molten ground under the target, and you are "
-          "Empowered while you stand on molten ground."}},
-        {{"Cauterizing Wounds",
-          "Killing a burning enemy clears 30% of the damage Slow Burn is "
-          "holding back."},
-         {"Heat Sink",
-          "Damage you hold back builds Heat; at 100 you release a fire nova "
-          "and take less damage for 3 s."}},
-        {{"Eruption Dash",
-          "Your dash or blink ends in a molten burst where you land."},
-         {"Firewalker",
-          "While 3 or more burning enemies are near, you are always in "
-          "Burning Rush."}},
-        {{"Stoke",
-          "Before your core acts, every over-time effect in its area "
-          "doubles."},
-         {"Supernova",
-          "Every third core cast covers double the area and leaves a molten "
-          "field."}},
+        {{"infusion.magnarok.offense.refined.name",
+          "infusion.magnarok.offense.refined.desc"},
+         {"infusion.magnarok.offense.exalted.name",
+          "infusion.magnarok.offense.exalted.desc"}},
+        {{"infusion.magnarok.defense.refined.name",
+          "infusion.magnarok.defense.refined.desc"},
+         {"infusion.magnarok.defense.exalted.name",
+          "infusion.magnarok.defense.exalted.desc"}},
+        {{"infusion.magnarok.mobility.refined.name",
+          "infusion.magnarok.mobility.refined.desc"},
+         {"infusion.magnarok.mobility.exalted.name",
+          "infusion.magnarok.mobility.exalted.desc"}},
+        {{"infusion.magnarok.genealogy.refined.name",
+          "infusion.magnarok.genealogy.refined.desc"},
+         {"infusion.magnarok.genealogy.exalted.name",
+          "infusion.magnarok.genealogy.exalted.desc"}},
     },
 };
 
-const InfusionText& infusionText(Genus g, InfusionTree tree, int grade) {
-  int gi = static_cast<int>(g);
-  int ti = static_cast<int>(tree);
-  assert(gi >= 0 && gi <= GENUS_COUNT && ti >= 0 && ti < TREE_COUNT);
-  assert(validGrade(grade));
-  if (grade == GRADE_RAW) return INFUSION_TEXT[gi][ti];
-  return GRADED_TEXT[gi][ti][grade - 2];
-}
+const InfusionText& infusionText(Genus g, InfusionTree tree, int grade);
 
 const char* gradeName(int grade) {
   switch (grade) {
     case GRADE_RAW:
-      return "Raw";
+      return Text::cstr("grade.1");
     case GRADE_REFINED:
-      return "Refined";
+      return Text::cstr("grade.2");
     case GRADE_EXALTED:
-      return "Exalted";
+      return Text::cstr("grade.3");
   }
   assert(false && "bad grade");
   return "?";
@@ -1772,6 +1563,8 @@ SlotBlock slotBlock(const SuitSlots& suit, int node, Genus genus, int grade,
     return suit.core == Genus::None ? SlotBlock::None : SlotBlock::NodeNotOpen;
   }
   assert(node >= 0 && node < TALENT_COUNT);
+  // Another archetype's signature node does not exist for this suit.
+  if (!nodeOpenTo(node, suit.archetype)) return SlotBlock::NodeNotOpen;
   if (nodeState(suit.nodeGenus, suit.core != Genus::None, node, maxTier) !=
       NodeState::Open) {
     return SlotBlock::NodeNotOpen;
@@ -1794,6 +1587,365 @@ bool canCombine(Genus ascended, Genus genus, int grade) {
     return false;
   }
   return true;
+}
+
+// ---- Localised copies of the tables ---------------------------------------
+// The tables above name their text by key. These copies, built once on first
+// use, hold the text itself, so every caller (HUD, menus, tests, the sim)
+// reads plain strings. Talent and part text with {numbers} is filled from
+// the rules' own constants (TalentTuning.h, PARTS) here.
+namespace {
+
+const char* local(const char* key) {
+  if (key == nullptr || *key == '\0') return key;
+  return Text::cstr(key);
+}
+
+AbilityInfo localAbility(const AbilityInfo& a) {
+  AbilityInfo out = a;
+  if (a.name == nullptr) return out;  // an empty twelve-slot entry
+  out.name = local(a.name);
+  out.description = local(a.description);
+  out.shortName = local(a.shortName);
+  return out;
+}
+
+InfusionText localInfusion(const InfusionText& t) {
+  InfusionText out = t;
+  out.name = local(t.name);
+  out.description = local(t.description);
+  return out;
+}
+
+double pct(float fraction) { return fraction * 100.0; }
+double secs(float ms) { return ms / 1000.0; }
+
+std::string talentText(const SuitNode& node) {
+  namespace T = TalentTuning;
+  const char* key = node.description;
+  switch (node.talent) {
+    case Talent::KillerInstinct:
+      return Text::fmt(key, {{"crit", pct(T::KILLER_INSTINCT_CRIT)}});
+    case Talent::OpeningStrike:
+      return Text::fmt(key, {{"bonus", pct(T::OPENING_STRIKE_BONUS)}});
+    case Talent::Relentless:
+      return Text::fmt(key, {{"per_hit", pct(T::RELENTLESS_PER_HIT)},
+                             {"seconds", secs(T::RELENTLESS_MS)},
+                             {"max", pct(T::RELENTLESS_PER_HIT *
+                                         T::RELENTLESS_MAX_STACKS)}});
+    case Talent::Affliction:
+      return Text::fmt(key, {{"bonus", pct(T::AFFLICTION_BONUS)}});
+    case Talent::Executioner:
+      return Text::fmt(key, {{"bonus", pct(T::EXECUTIONER_BONUS)},
+                             {"below", pct(T::EXECUTIONER_BELOW)}});
+    case Talent::Bloodlust:
+      return Text::fmt(key, {{"seconds", secs(T::BLOODLUST_MS)},
+                             {"max", T::BLOODLUST_MAX_STACKS}});
+    case Talent::FocusFire:
+      return Text::fmt(key, {{"seconds", secs(T::FOCUS_FIRE_MS)}});
+    case Talent::Plating:
+      return Text::fmt(key, {{"pct", pct(T::PLATING_REDUCTION)}});
+    case Talent::SecondWind:
+      return Text::fmt(key, {{"below", pct(T::SECOND_WIND_BELOW)},
+                             {"shield", pct(T::SECOND_WIND_SHIELD)},
+                             {"cooldown", secs(T::SECOND_WIND_COOLDOWN_MS)}});
+    case Talent::Regrowth:
+      return Text::fmt(key, {{"delay", secs(T::REGROWTH_DELAY_MS)},
+                             {"pct", pct(T::REGROWTH_PER_SECOND)}});
+    case Talent::Guardian:
+      return Text::fmt(key, {{"radius", T::GUARDIAN_RADIUS},
+                             {"pct", pct(T::GUARDIAN_REDUCTION)}});
+    case Talent::Thorns:
+      return Text::fmt(key, {{"damage", T::THORNS_DAMAGE}});
+    case Talent::LastStand:
+      return Text::fmt(key, {{"seconds", secs(T::LAST_STAND_MS)}});
+    case Talent::ShareTheLoad:
+      return Text::fmt(key, {{"radius", T::SHARE_THE_LOAD_RADIUS}});
+    case Talent::LightFrame:
+      return Text::fmt(key, {{"pct", pct(T::LIGHT_FRAME_SPEED)}});
+    case Talent::QuickRecovery:
+      return Text::fmt(key, {{"pct", pct(T::QUICK_RECOVERY)}});
+    case Talent::Slipstream:
+      return Text::fmt(key, {{"seconds", secs(T::SLIPSTREAM_MS)}});
+    case Talent::HitAndRun:
+      return Text::fmt(key, {{"pct", pct(T::HIT_AND_RUN_SPEED)},
+                             {"seconds", secs(T::HIT_AND_RUN_MS)}});
+    case Talent::Tailwind:
+      return Text::fmt(key, {{"radius", T::TAILWIND_RADIUS}});
+    case Talent::Blitz:
+      return Text::fmt(key, {{"seconds", secs(T::BLITZ_MS)},
+                             {"pct", pct(T::BLITZ_BONUS)}});
+    case Talent::EscapeArtist:
+      return Text::fmt(key, {{"below", pct(T::ESCAPE_ARTIST_BELOW)},
+                             {"seconds", secs(T::ESCAPE_ARTIST_MS)},
+                             {"cooldown", secs(T::ESCAPE_ARTIST_COOLDOWN_MS)}});
+    case Talent::Bloodline:
+      return Text::fmt(key, {{"pct", pct(T::BLOODLINE_RECHARGE)}});
+    case Talent::Purebred:
+      return Text::fmt(key, {{"pct", pct(T::PUREBRED_PER_INFUSION)}});
+    case Talent::HybridVigor:
+      return Text::fmt(key, {{"pct", pct(T::HYBRID_VIGOR_PER_GENUS)},
+                             {"max_buffs", T::HYBRID_VIGOR_MAX_BUFFS}});
+    case Talent::Overcharge:
+      return Text::fmt(key, {{"pct", pct(T::OVERCHARGE_BONUS)}});
+    case Talent::SharedGift:
+      return Text::fmt(key, {{"radius", T::SHARED_GIFT_RADIUS},
+                             {"pct", pct(T::SHARED_GIFT_HEAL)}});
+    case Talent::ApexMutation:
+      return Text::get(key);
+    case Talent::FeedbackLoop:
+      return Text::fmt(key, {{"seconds", secs(T::FEEDBACK_LOOP_MS)}});
+    // Signature talents (G5, #127)
+    case Talent::Setup:
+      return Text::fmt(key, {{"stacks", T::SETUP_VULNERABLE},
+                             {"seconds", secs(T::SETUP_MS)}});
+    case Talent::CrowdShield:
+      return Text::fmt(key, {{"radius", T::CROWD_SHIELD_RADIUS},
+                             {"max", T::CROWD_SHIELD_MAX}});
+    case Talent::Gather:
+    case Talent::Conduit:
+    case Talent::Purifier:
+      return Text::get(key);
+    case Talent::Lockdown:
+      return Text::fmt(key, {{"pct", pct(T::LOCKDOWN_EXTEND - 1.0f)}});
+    case Talent::Arrival:
+      return Text::fmt(key, {{"radius", T::ARRIVAL_RADIUS},
+                             {"pct", pct(T::ARRIVAL_HEAL)}});
+    case Talent::Lifeblood:
+      return Text::fmt(key, {{"pct", pct(T::LIFEBLOOD_HEAL)},
+                             {"max", T::LIFEBLOOD_MAX_EFFECTS}});
+    case Talent::Retribution:
+      return Text::fmt(key, {{"cap", T::RETRIBUTION_CAP}});
+    case Talent::LightningRod:
+      return Text::fmt(key, {{"seconds", secs(T::LIGHTNING_ROD_MS)},
+                             {"radius", T::LIGHTNING_ROD_RADIUS}});
+    case Talent::Anchor:
+      return Text::fmt(key, {{"seconds", secs(T::ANCHOR_STILL_MS)},
+                             {"radius", T::ANCHOR_RADIUS}});
+    case Talent::Bastion:
+      return Text::fmt(key, {{"seconds", secs(T::BASTION_REGEN_MS)},
+                             {"cap", T::BASTION_BASE_CAP},
+                             {"health", T::BASTION_HEALTH_PER_GUARD}});
+    case Talent::Overkill:
+      return Text::fmt(key, {{"pct", pct(T::OVERKILL_PER_STACK)},
+                             {"crit", pct(T::OVERKILL_STACK_CRIT)},
+                             {"max", T::OVERKILL_MAX},
+                             {"line", pct(T::OVERKILL_CRIT_LINE)}});
+    case Talent::Overclock:
+      return Text::fmt(key, {{"vulnerable", T::OVERCLOCK_VULNERABLE},
+                             {"extra", T::OVERCLOCK_EXTRA_EMPOWERED},
+                             {"opener", T::OVERCLOCK_OPENER}});
+    case Talent::Momentum:
+      return Text::fmt(key, {{"cap", pct(T::MOMENTUM_CAP)}});
+    case Talent::Opportunist:
+      return Text::fmt(key, {{"seconds", secs(T::OPPORTUNIST_MS)}});
+    case Talent::Count:
+      break;
+  }
+  assert(false && "talentText: no talent");
+  return key;
+}
+
+struct Localised {
+  std::vector<KitInfo> kits;
+  AbilityInfo flash;
+  AbilityInfo demon[KIT_SLOT_COUNT];
+  AbilityInfo inhale;
+  AbilityInfo crystal[KIT_SLOT_COUNT];
+  AbilityInfo horn[KIT_SLOT_COUNT];
+  AbilityInfo metal[KIT_SLOT_COUNT];
+  AbilityInfo grab[KIT_SLOT_COUNT];
+  AbilityInfo core[GENUS_COUNT + 1];
+  InfusionText infusion[GENUS_COUNT + 1][TREE_COUNT];
+  InfusionText graded[GENUS_COUNT + 1][TREE_COUNT][2];
+  InfusionPartInfo parts[PART_COUNT];
+  SuitNode nodes[TALENT_COUNT];
+  // Text filled with numbers, kept for the run (the tables point into it).
+  std::deque<std::string> owned;
+
+  const char* keep(std::string text) {
+    owned.push_back(std::move(text));
+    return owned.back().c_str();
+  }
+};
+
+Localised build() {
+  Localised L;
+  for (const KitInfo& kit : KITS) {
+    KitInfo copy = kit;
+    copy.title = local(kit.title);
+    copy.passiveName = local(kit.passiveName);
+    copy.passiveDescription = local(kit.passiveDescription);
+    for (int i = 0; i < KIT_SLOT_COUNT; i++) {
+      copy.abilities[i] = localAbility(kit.abilities[i]);
+    }
+    for (int i = 0; i < 11; i++) copy.extra[i] = localAbility(kit.extra[i]);
+    L.kits.push_back(copy);
+  }
+  L.flash = localAbility(FLASH);
+  for (int i = 0; i < KIT_SLOT_COUNT; i++) {
+    L.demon[i] = localAbility(MORDRYN_DEMON[i]);
+    L.crystal[i] = localAbility(FAGAN_CRYSTAL[i]);
+    L.horn[i] = localAbility(FAGAN_HORN[i]);
+    L.metal[i] = localAbility(FAGAN_METAL[i]);
+    L.grab[i] = localAbility(PRESIDENTE_GRAB[i]);
+  }
+  L.inhale = localAbility(NAMORA_INHALE);
+  for (int g = 0; g <= GENUS_COUNT; g++) {
+    L.core[g] = localAbility(CORE_ABILITIES[g]);
+    for (int t = 0; t < TREE_COUNT; t++) {
+      L.infusion[g][t] = localInfusion(INFUSION_TEXT[g][t]);
+      for (int k = 0; k < 2; k++) {
+        L.graded[g][t][k] = localInfusion(GRADED_TEXT[g][t][k]);
+      }
+    }
+  }
+  for (int p = 0; p < PART_COUNT; p++) {
+    L.parts[p] = PARTS[p];
+    L.parts[p].name = local(PARTS[p].name);
+    L.parts[p].description =
+        L.keep(partAmount(static_cast<InfusionPart>(p), 1.0f));
+  }
+  for (int i = 0; i < TALENT_COUNT; i++) {
+    L.nodes[i] = SUIT_NODES[i];
+    L.nodes[i].name = local(SUIT_NODES[i].name);
+    L.nodes[i].description = L.keep(talentText(SUIT_NODES[i]));
+  }
+  return L;
+}
+
+const Localised& localised() {
+  static const Localised L = build();  // thread-safe, once
+  return L;
+}
+
+}  // namespace
+
+const KitInfo* kitInfo(uint32_t characterId) {
+  for (const KitInfo& kit : localised().kits) {
+    if (kit.characterId == characterId) return &kit;
+  }
+  return nullptr;
+}
+
+const AbilityInfo& flashAbility() { return localised().flash; }
+
+const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
+                                    uint8_t resource) {
+  if (slot < 0 || slot >= KIT_SLOT_COUNT) return nullptr;
+  const Localised& L = localised();
+  if (characterId == CharacterId::Mordryn && resource == 255) {
+    return &L.demon[slot];
+  }
+  if (characterId == CharacterId::Namora && resource > 0 && slot == 1) {
+    return &L.inhale;
+  }
+  if (characterId == CharacterId::Fagan) {
+    switch (static_cast<FaganRelic>(resource)) {
+      case FaganRelic::TimeCrystal:
+        return &L.crystal[slot];
+      case FaganRelic::Horn:
+        return &L.horn[slot];
+      case FaganRelic::LivingMetal:
+        return &L.metal[slot];
+      default:
+        return nullptr;
+    }
+  }
+  if (characterId != CharacterId::Presidente || resource < 200) return nullptr;
+  return &L.grab[slot];
+}
+
+const AbilityInfo& coreAbility(Genus g) {
+  int index = static_cast<int>(g);
+  assert(index >= 0 && index <= GENUS_COUNT);
+  return localised().core[index];
+}
+
+const InfusionText& infusionText(Genus g, InfusionTree tree, int grade) {
+  int gi = static_cast<int>(g);
+  int ti = static_cast<int>(tree);
+  assert(gi >= 0 && gi <= GENUS_COUNT && ti >= 0 && ti < TREE_COUNT);
+  assert(validGrade(grade));
+  if (grade == GRADE_RAW) return localised().infusion[gi][ti];
+  return localised().graded[gi][ti][grade - 2];
+}
+
+const InfusionPartInfo& partInfo(InfusionPart part) {
+  int index = static_cast<int>(part);
+  assert(index >= 0 && index < PART_COUNT);
+  return localised().parts[index];
+}
+
+const SuitNode& suitNode(int index) {
+  assert(index >= 0 && index < TALENT_COUNT);
+  const SuitNode& node = localised().nodes[index];
+  assert(static_cast<int>(node.talent) == index);
+  return node;
+}
+
+std::vector<std::string> textKeys() {
+  std::vector<std::string> keys;
+  auto add = [&keys](const char* key) {
+    if (key != nullptr && *key != '\0') keys.push_back(key);
+  };
+  auto ability = [&](const AbilityInfo& a) {
+    if (a.name == nullptr) return;
+    add(a.name);
+    add(a.description);
+    add(a.shortName);
+  };
+  for (const KitInfo& kit : KITS) {
+    add(kit.title);
+    add(kit.passiveName);
+    add(kit.passiveDescription);
+    for (const AbilityInfo& a : kit.abilities) ability(a);
+    for (const AbilityInfo& a : kit.extra) ability(a);
+  }
+  ability(FLASH);
+  ability(NAMORA_INHALE);
+  for (int i = 0; i < KIT_SLOT_COUNT; i++) {
+    ability(MORDRYN_DEMON[i]);
+    ability(FAGAN_CRYSTAL[i]);
+    ability(FAGAN_HORN[i]);
+    ability(FAGAN_METAL[i]);
+    ability(PRESIDENTE_GRAB[i]);
+  }
+  for (int g = 0; g <= GENUS_COUNT; g++) {
+    ability(CORE_ABILITIES[g]);
+    for (int t = 0; t < TREE_COUNT; t++) {
+      add(INFUSION_TEXT[g][t].name);
+      add(INFUSION_TEXT[g][t].description);
+      for (int k = 0; k < 2; k++) {
+        add(GRADED_TEXT[g][t][k].name);
+        add(GRADED_TEXT[g][t][k].description);
+      }
+    }
+  }
+  for (const InfusionPartInfo& part : PARTS) {
+    add(part.name);
+    add(part.description);
+  }
+  for (const SuitNode& node : SUIT_NODES) {
+    add(node.name);
+    add(node.description);
+  }
+  for (int k = 0; k < static_cast<int>(EnemyKind::Count); k++) {
+    keys.push_back(enemyKey(static_cast<EnemyKind>(k)));
+  }
+  // Keys named in code in this file.
+  for (const char* key :
+       {"genus.none", "genus.venoxarid", "genus.cerebrian",
+        "genus.frigidariant", "genus.magnarok", "archetype.defender",
+        "archetype.striker", "archetype.winger", "archetype.playmaker",
+        "tree.offense", "tree.defense", "tree.mobility", "tree.genealogy",
+        "grade.1", "grade.2", "grade.3", "status.poison", "status.expose",
+        "status.slow", "status.wound", "status.haste", "status.sharpened",
+        "status.fortified", "status.empowered", "crown.listen", "crown.share",
+        "crown.throne", "part.scaled"}) {
+    add(key);
+  }
+  return keys;
 }
 
 }  // namespace Arena

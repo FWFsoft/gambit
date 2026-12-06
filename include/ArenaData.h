@@ -127,6 +127,9 @@ struct EnemyKindDef {
 };
 
 const EnemyKindDef& enemyDef(EnemyKind kind);
+// The name a player reads (assets/text: enemy.<name>). enemyDef().name is
+// the engine's id for the kind (sprites, logs) and stays in English.
+const char* enemyName(EnemyKind kind);
 // The kind a genus fields for a tier. A simplified genus fields its grunt
 // for every tier.
 EnemyKind enemyKindFor(Genus genus, EnemyTier tier);
@@ -262,13 +265,19 @@ bool canAutoAttackAllies(uint32_t characterId, uint8_t resource);
 struct QuestionDef {
   EnemyKind kind;
   Archetype answeredBy;
-  bool inStrays;  // false: ship raids only (it marches on the hull)
+  bool inStrays;  // false: ship raids only
   int firstRound;  // not before this round
+  // It only ever walks on the ship, so it has no place in the boss fight,
+  // where the ship cannot be attacked (it would stand still).
+  bool marchesOnShip = false;
 };
 // The Behemoth waits for round 2: in round 1 the hull is a wreck (525)
 // and the crew is out exploring, so one Behemoth ended matches alone.
+// From round 2 it also joins stray packs (2026-11-30, a human's call), so
+// the Defender's question is not raid-only: it still marches on the hull,
+// just from out in the field, which gives the crew a longer walk to block.
 constexpr QuestionDef QUESTIONS[] = {
-    {EnemyKind::VenoxaridBehemoth, Archetype::Defender, false, 2},
+    {EnemyKind::VenoxaridBehemoth, Archetype::Defender, true, 2, true},
     {EnemyKind::VenoxaridChanneler, Archetype::Playmaker, true, 1},
     {EnemyKind::VenoxaridJuggernaut, Archetype::Striker, true, 1},
     {EnemyKind::VenoxaridDiver, Archetype::Playmaker, true, 2},
@@ -641,6 +650,9 @@ float partMultiplier(InfusionPart part, uint32_t characterId);
 // The part's effect per copy as `characterId` gets it: "+7.5% damage
 // (Striker x1.25)". Without a kit, the unscaled description.
 std::string partDescription(InfusionPart part, uint32_t characterId);
+// Every text key the tables above use (assets/text/en.txt), for
+// tests/test_text.cpp.
+std::vector<std::string> textKeys();
 
 // ---- Suit layout ------------------------------------------------------------
 // The suit is the core plus four trees. Each tree is rows of nodes (tiers):
@@ -685,6 +697,28 @@ enum class Talent : uint8_t {
   SharedGift,
   ApexMutation,
   FeedbackLoop,
+  // Signature talents (G5, #127; specs/infusion-builds.md, "Signature
+  // talents"): a third tier-3 option in every tree that only one archetype
+  // sees. Playmaker
+  Setup,
+  CrowdShield,
+  Gather,
+  Lockdown,
+  // Winger
+  Conduit,
+  Purifier,
+  Arrival,
+  Lifeblood,
+  // Defender
+  Retribution,
+  LightningRod,
+  Anchor,
+  Bastion,
+  // Striker
+  Overkill,
+  Overclock,
+  Momentum,
+  Opportunist,
   Count
 };
 constexpr int TALENT_COUNT = static_cast<int>(Talent::Count);
@@ -693,6 +727,8 @@ constexpr int MAX_SUIT_NODES = 64;
 static_assert(TALENT_COUNT <= MAX_SUIT_NODES, "suit outgrew MAX_SUIT_NODES");
 // Node index used for the core in slot requests.
 constexpr uint8_t CORE_NODE = 255;
+// "No archetype": a general suit node, or a hero without a kit.
+constexpr int8_t ANY_ARCHETYPE = -1;
 
 struct SuitNode {
   InfusionTree tree;
@@ -700,8 +736,18 @@ struct SuitNode {
   Talent talent;
   const char* name;
   const char* description;
+  // A signature node belongs to one archetype (Arena::Archetype as an
+  // int); ANY_ARCHETYPE for the general nodes everyone sees.
+  int8_t archetype = ANY_ARCHETYPE;
 };
 int suitNodeCount();
+// Whether a hero of `archetype` (Arena::Archetype as an int, or
+// ANY_ARCHETYPE for a hero without a kit) sees and can fill `node`: every
+// general node, and only their own archetype's signature nodes.
+bool nodeOpenTo(int node, int archetype);
+// The archetype a character's suit is built for (its kit's), or
+// ANY_ARCHETYPE without a kit.
+int suitArchetype(uint32_t characterId);
 // Nodes are indexed by talent: suitNode(i).talent == Talent(i).
 const SuitNode& suitNode(int index);
 // Number of tiers in a tree (the deepest node's tier).
@@ -736,6 +782,9 @@ struct SuitSlots {
   int coreGrade = GRADE_RAW;
   const Genus* nodeGenus = nullptr;    // indexed like suitNode
   const uint8_t* nodeGrade = nullptr;  // indexed like suitNode
+  // Whose suit: signature nodes of other archetypes never open
+  // (suitArchetype; ANY_ARCHETYPE = no kit, general nodes only).
+  int archetype = ANY_ARCHETYPE;
 };
 // The genus a tree is attuned to: that of the Refined-or-better infusion
 // in it (Genus::None until one is slotted). An attuned tree only takes its
@@ -1049,6 +1098,10 @@ constexpr float PROWLER_SPAWN_MIN = 480.0f;    // from the chosen crewmate
 constexpr float PROWLER_SPAWN_MAX = 580.0f;    // under the 620 px aggro range
 constexpr int PROWLER_SIZE_MIN[3] = {2, 2, 3};
 constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
+// A prowler pack may bring the Behemoth (and only the Behemoth: prowlers
+// fill gaps, they are not a second raid). It lands out in the field and
+// marches on the ship from there, past the crewmate the pack found.
+constexpr float PROWLER_BEHEMOTH_CHANCE[3] = {0.0f, 0.3f, 0.3f};
 
 // Enemy questions in raids and stray packs (F6, issue #119). Every ship
 // raid brings one, and a second with this chance by round; a stray pack
@@ -1058,6 +1111,10 @@ constexpr int PROWLER_SIZE_MAX[3] = {3, 4, 4};
 constexpr float QUESTION_SECOND_CHANCE[3] = {0.0f, 0.35f, 0.7f};
 constexpr float QUESTION_STRAY_CHANCE[3] = {0.2f, 0.3f, 0.4f};
 constexpr int QUESTION_MAX_LIVE = 3;
+// Pressure (H4, #126): the question enemies hit this much harder than
+// their base numbers. Only questions, so the danger stays on the enemies
+// that telegraph it; camp trash and prowlers are unchanged.
+constexpr float QUESTION_DAMAGE_MULT = 1.5f;  // needs review
 // The Channeler stands this far behind its pack (away from the ship).
 constexpr float QUESTION_CHANNELER_BEHIND = 110.0f;
 
@@ -1280,6 +1337,22 @@ constexpr float BRUTE_HEAVY_MULT = 2.5f;
 // Its bleed stops adding stacks at this many on the target (KIT_PROPOSALS
 // rule 3), so the tank's Wound has a ceiling the healer can see.
 constexpr int BRUTE_WOUND_CAP = 3;
+// Enemy Wound (issue #126): Wound from enemies was two thirds of the crew's
+// health lost, and none of it a readable hit. ArenaSim flags --wound-refresh,
+// --wound-cap and --wound-scale compare these without code edits.
+// - Refresh: does a new enemy stack reset the timer on the stacks already
+//   there? Off: enemy Wound runs out 6 s after it started; more hits make it
+//   hurt more, never last longer.
+constexpr bool ENEMY_WOUND_REFRESHES = true;
+// - Cap: a Grunt's or a Behemoth's Wound stops adding stacks at this many on
+//   the target, like a pack Brute's. 0 = no cap (the 10-stack maximum).
+constexpr int GRUNT_WOUND_CAP = 0;
+constexpr int BEHEMOTH_WOUND_CAP = 0;
+// The same cap for every other enemy (Juggernaut, Warden, Channeler, ...).
+constexpr int OTHER_ENEMY_WOUND_CAP = 0;
+// - Scale: enemy Wound stacks scale with the enemy damage multipliers (the
+//   global one and QUESTION_DAMAGE_MULT), fractions carried per enemy.
+constexpr bool ENEMY_WOUND_SCALES = false;
 // Training dummies (--training): they never die. Back to full health once
 // nobody has hit them for this long, or if they drop below the floor.
 constexpr float DUMMY_HEALTH = 100000.0f;
