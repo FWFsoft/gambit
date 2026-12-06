@@ -630,9 +630,43 @@ std::string actionClip(const std::string& character, int slot,
     return CLIPS[std::max(0, std::min(3, slot))];
   }
   if (character == "Isaac") {
-    // Lifeline's hold plays "lifeline_charge"; the cast is the release.
-    static const char* CLIPS[4] = {"ray", "lifeline", "blessing", "flash"};
-    return CLIPS[std::max(0, std::min(3, slot))];
+    // His twelve-button kit (docs/design/ISAAC_KIT.md,
+    // tools/sprite_forge/actors/isaac.py). A heal's wind-up loops "cast"
+    // (or "benediction_cast") while it runs; these are the releases.
+    using S = Arena::AbilitySlot;
+    switch (static_cast<S>(slot)) {
+      case S::Primary: return "palm";
+      case S::Secondary: return "benediction";  // Q
+      case S::Special: return "mending";        // W
+      case S::Mobility: return "hallowing";     // E
+      case S::ShiftQ: return "ray";
+      case S::ShiftW: return "sanctuary";
+      case S::ShiftE: return "vow";
+      case S::Ultimate: return "dawn";
+      case S::KitD: return "kindle";
+      case S::KitF: return "lantern";
+      case S::ShiftR: return "last_light";
+      case S::ShiftD: return "prayer";
+      case S::ShiftF: return "intercession";
+      default: return "palm";
+    }
+  }
+  if (character == "Mina") {
+    // Her twelve-button kit (docs/design/MINA_KIT.md). Until her football
+    // takes are retargeted, the moves share her four hand-keyed clips. A
+    // move plays the same clip with or without the ball (by design: only
+    // the result differs).
+    using S = Arena::AbilitySlot;
+    switch (static_cast<S>(slot)) {
+      case S::Ultimate: return "secondary";   // the Big One, lobbed
+      case S::Mobility:                       // E: Detonate
+      case S::ShiftE:
+      case S::ShiftR: return "special";       // Scatter Shot, In the Zone
+      case S::ShiftW:
+      case S::KitD: return "mobility";        // Bicycle Kick, Step-over
+      case S::ShiftD: return "hit";           // Dive
+      default: return "attack";               // the kicks
+    }
   }
   if (character == "Wade") {
     // The server picks the punch (Arena::WadeForm); play what it threw.
@@ -2496,23 +2530,6 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     aimX = prediction->getAimX();
     aimY = prediction->getAimY();
   }
-  if (isLocal && !dead && state.characterId == Arena::CharacterId::Isaac) {
-    // The server uses the same selection for this preview and the cast gate.
-    // Shape as well as colour distinguishes an empty target from an anchor.
-    ImVec2 target = toScreen(state.kitX, state.kitY);
-    const bool valid = state.kitMode != 0;
-    ImU32 color = valid ? IM_COL32(100, 255, 170, 230)
-                        : IM_COL32(255, 100, 100, 230);
-    dl->AddCircle(target, 12.0f, color, 20, 2.0f);
-    if (!valid) {
-      dl->AddLine(ImVec2(target.x - 5, target.y - 5),
-                  ImVec2(target.x + 5, target.y + 5), color, 2.0f);
-      dl->AddLine(ImVec2(target.x - 5, target.y + 5),
-                  ImVec2(target.x + 5, target.y - 5), color, 2.0f);
-    }
-    dl->AddText(ImVec2(target.x + 16, target.y - 7), color,
-                valid ? "LIFELINE" : "NO ANCHOR");
-  }
   float speed = std::sqrt(vx * vx + vy * vy);
   bool moving = speed > 12.0f && !dead;
 
@@ -2750,8 +2767,14 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       clip = actor->find("harvest_charge");
       elapsed = view.animTime;
     }
-    if (!clip && charging && definition->name == "Isaac") {
-      clip = actor->find("lifeline_charge");
+    if (!clip && !dead && state.characterId == Arena::CharacterId::Isaac &&
+        state.chargeSlot != 255) {
+      // Isaac: a heal winding up (ISAAC_KIT.md). The release clip plays
+      // when the AbilityCast arrives.
+      clip = actor->find(state.chargeSlot ==
+                                 static_cast<uint8_t>(Arena::AbilitySlot::Secondary)
+                             ? "benediction_cast"
+                             : "cast");
       elapsed = view.animTime;
     }
     if (!clip && !dead && state.characterId == Arena::CharacterId::Zephyr &&
@@ -3854,6 +3877,29 @@ void ArenaView::drawThrownChain(ImDrawList* dl, ImVec2 origin, float angle,
   drawActorFrame(dl, *sheet, *hook, direction, 0.0f, at, 1.0f, tint, true);
 }
 
+// Mina's bombs: her real models (art/models/MinaBomb.glb and
+// MinaBigBomb.glb) from the MinaBombs sheet
+// (tools/sprite_forge/actors/mina_bombs.py). The mini balls are the same
+// ball, smaller. A flat dark ball if the sheet is missing.
+void ArenaView::drawMinaBomb(ImDrawList* dl, ImVec2 centre, float radius,
+                             bool big, float dx, float dy, float elapsed) {
+  // How wide each ball is in its sheet cell, in pixels.
+  constexpr float BALL_PX = 28.0f;
+  constexpr float BIG_PX = 44.0f;
+  const ActorSheet* sheet = actorFor("MinaBombs");
+  const ActorAnim* anim = sheet ? sheet->find(big ? "big" : "ball") : nullptr;
+  if (!anim) {
+    dl->AddCircleFilled(centre, radius, IM_COL32(40, 36, 46, 255));
+    dl->AddCircle(centre, radius, IM_COL32(230, 230, 240, 255), 16, 2.0f);
+    return;
+  }
+  const int direction =
+      (dx == 0.0f && dy == 0.0f) ? 0 : directionFrame(dx, dy);
+  drawActorFrame(dl, *sheet, *anim, direction, std::max(0.0f, elapsed),
+                 centre, 2.0f * radius / (big ? BIG_PX : BALL_PX),
+                 IM_COL32(255, 255, 255, 255), true, elapsed < 0.0f ? 0 : -1);
+}
+
 void ArenaView::drawGravonBlade(ImDrawList* dl, const ArenaClient::PlayerView& view,
                                 ImVec2 feet, int direction) {
   const PlayerState& state = view.state;
@@ -4097,19 +4143,9 @@ void ArenaView::drawEntities(ImDrawList* dl) {
         break;
       case 7: {
         const auto& rock = *static_cast<const CollisionShape*>(item.ptr);
-        // Isaac sees which rocks his Lifeline can reach, and the one he holds.
-        bool isaac = local.characterId == Arena::CharacterId::Isaac;
-        float fx, fy;
-        CollisionSystem::closestPoint(rock.aabb, local.x, local.y, fx, fy);
-        bool inReach = isaac && std::hypot(fx - local.x, fy - local.y) <=
-                                    Arena::Tuning::LIFELINE_RANGE;
-        bool bonding = false;
-        if (inReach) {
-          auto mine = arena->players().find(me);
-          bonding = mine != arena->players().end() &&
-                    mine->second.state.chargeSlot == 1;
-        }
-        drawRock(dl, rock, inReach, bonding);
+        // (Isaac's Lifeline once lit the rocks in reach; his lantern kit
+        // has no use for them.)
+        drawRock(dl, rock, false, false);
         break;
       }
       case 6: {
@@ -4407,13 +4443,13 @@ void ArenaView::drawAir(ImDrawList* dl) {
       dl->PathArcTo(centre, r, angle - 0.9f, angle + 0.9f, 14);
       dl->PathStroke(themeHot(shot.theme, 0.95f), 0, 4.0f);
     } else if (shot.sprite == 3) {
-      // Bomb ball with a lit fuse.
-      dl->AddCircleFilled(pos, shot.radius + 5.0f, themeColor(shot.theme, 0.3f));
-      dl->AddCircleFilled(pos, shot.radius, IM_COL32(44, 40, 52, 255));
-      dl->AddCircle(pos, shot.radius, IM_COL32(230, 230, 240, 255), 16, 2.0f);
+      // Mina's mini ball: her C4 ball, smaller, rolling, with a lit fuse.
+      dl->AddCircleFilled(pos, shot.radius + 3.0f, themeColor(shot.theme, 0.3f));
+      drawMinaBomb(dl, pos, shot.radius * 0.75f, false, shot.vx, shot.vy,
+                   shot.ageMs / 1000.0f);
       float flicker = 0.5f + 0.5f * std::sin(timeSeconds * 40.0f);
-      dl->AddCircleFilled(ImVec2(pos.x + 4, pos.y - shot.radius),
-                          2.5f + 2.0f * flicker, themeHot(shot.theme, 1.0f));
+      dl->AddCircleFilled(ImVec2(pos.x + 3, pos.y - shot.radius * 0.7f),
+                          2.0f + 1.5f * flicker, themeHot(shot.theme, 1.0f));
     } else {
       // Orb with a short tail.
       ImVec2 tail(pos.x - std::cos(angle) * shot.radius * 2.6f,

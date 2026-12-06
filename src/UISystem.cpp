@@ -382,13 +382,15 @@ const std::vector<CharacterRow>& characterRows() {
       CharacterRow row{Arena::archetypeName(role), {}};
       for (const auto& character : roster) {
         const auto* kit = Arena::kitInfo(character.id);
-        if (kit && kit->archetype == role) row.characters.push_back(&character);
+        if (kit && kit->archetype == role && Arena::isOnRoster(character.id)) {
+          row.characters.push_back(&character);
+        }
       }
       result.push_back(std::move(row));
     }
     CharacterRow locked{"Kits in development", {}};
     for (const auto& character : roster) {
-      if (Arena::isPlayable(character.id)) continue;
+      if (Arena::isOnRoster(character.id)) continue;
       if (locked.characters.size() == CHARACTER_COLUMNS) {
         result.push_back(std::move(locked));
         locked = {nullptr, {}};
@@ -695,7 +697,12 @@ void UISystem::renderCharacterSelect() {
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
 
   selectedKit = Arena::kitInfo(selectedCharacterId);
-  if (selectedKit && roleTaken(arena, localId, selectedKit->archetype)) {
+  if (selectedKit && !Arena::isOnRoster(selectedCharacterId)) {
+    // An old kit, off the roster until it is redesigned.
+    ImGui::BeginDisabled();
+    ImGui::Button("Being redesigned", ImVec2(300, 50));
+    ImGui::EndDisabled();
+  } else if (selectedKit && roleTaken(arena, localId, selectedKit->archetype)) {
     ImGui::BeginDisabled();
     ImGui::Button("Archetype taken", ImVec2(300, 50));
     ImGui::EndDisabled();
@@ -1708,7 +1715,7 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
                               ? selectedCharacterId
                               : rows[rowIndex].characters[col]->id;
       const auto* kit = Arena::kitInfo(id);
-      if (!kit || roleTaken(arena, clientPrediction->getLocalPlayerId(),
+      if (!kit || !Arena::isOnRoster(id) || roleTaken(arena, clientPrediction->getLocalPlayerId(),
                             kit->archetype)) break;
       selectedCharacterId = id;
       if (e.key == SDLK_RETURN) {

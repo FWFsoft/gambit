@@ -194,6 +194,15 @@ class Kit {
     (void)self;
     return 0;
   }
+  // Scales one cast's time as it begins (Isaac: Devotion and Grace speed
+  // Benediction). 0 or less: it lands at once, still on the global cooldown.
+  virtual float castTimeScale(AbilitySystem& sys, const Player& self,
+                              int slot) {
+    (void)sys;
+    (void)self;
+    (void)slot;
+    return 1.0f;
+  }
 
   // ---- auto-attack (slot 0, for kits with Arena::hasAutoAttack) ---------
   // How long after cast(ctx, 0) the attack's hit lands: its release point.
@@ -361,6 +370,9 @@ class AbilitySystem {
                    bool allowDamage = true);
   // The reverse: debuffs into their mirrored buffs (Poison -> Mend).
   int purifyDebuffs(uint32_t sourceId, uint32_t targetId, bool isEnemy);
+  // A cast in progress lands now, as if its time were up (Isaac's Answered
+  // Prayer). Nothing if the player is not casting.
+  void finishCastNow(Player& player);
   // Apply with a visible source (a bolt from the caster to the target).
   void applyFrom(const Player& caster, Enemy& enemy, EffectType type,
                  int stacks);

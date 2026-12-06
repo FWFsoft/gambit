@@ -245,33 +245,94 @@ static const KitInfo KITS[] = {
          {"Blade Rush", "Slide forward, then stab the first enemy ahead.",
           7000.0f, AbilityMode::Tap, 0.0f},
      }},
+    // Twelve-slot, the lantern healer (docs/design/ISAAC_KIT.md): thick,
+    // slow heals, big saves on long cooldowns, and a lantern that stores
+    // what he pours into it for Kindle. Working copy for a human's pass.
     {CharacterId::Isaac,
      "Isaac",
      "the Beacon",
      Archetype::Winger,
      220.0f,
      260.0f,
-     "Radiance",
-     "Isaac's healing scales with how many enemies his light touches.",
+     "Beacon",
+     "Healing past full pours into your lantern as Light, up to its capacity. "
+     "Kindle sets it free.",
      {
+         {"Palm of Light",
+          "Auto-attack: an open-handed strike of light. Restores a little "
+          "mana and builds Devotion. On an ally, a small heal.",
+          800.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/isaac_auto_palm_of_light.png"},
+         {"Benediction",
+          "Cast: a great blessing on one ally, healing half their health. "
+          "Devotion shortens the cast; at full Devotion it is instant. "
+          "Healing past full pours into your lantern.",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_q_benediction.png", 2500.0f},
+         {"Mending",
+          "Cast: a quick heal that also cleanses one debuff. Leaves Grace: "
+          "your next Benediction on that ally casts 50% faster.",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_w_mending.png", 1200.0f},
+         {"Hallowing",
+          "Cast: blesses an ally with light that heals over 10 sec. Each "
+          "pulse on a hurt ally builds Devotion; pulses on a healthy one fill "
+          "your lantern instead.",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_e_hallowing.png", 1500.0f},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
          {"Ray of Benevolence",
-          "Cone of light. Slows enemies and heals nearby allies for each "
-          "enemy hit.",
-          520.0f, AbilityMode::Tap, 0.0f},
-         {"Lifeline",
-          "Hold: bond with an ally, a rock or a tree, healing both of you "
-          "over the channel (terrain heals Isaac more). Release to be pulled "
-          "to it.",
-          8000.0f, AbilityMode::Charge, 2500.0f},
-         {"The Blessing of Isaac",
-          "Bless an ally or yourself. The blessed target is healed whenever "
-          "Isaac heals anyone.",
-          3000.0f, AbilityMode::Tap, 0.0f},
-         {"Flash of Sanctity",
-          "Blink to the cursor. Allies near the exit (and you) are purified of "
-          "their debuffs (Poison becomes Mend), then healed.",
-          9000.0f, AbilityMode::Tap, 0.0f},
-     }},
+          "A two-handed push of light in a cone. Slows enemies, lightly heals "
+          "allies in it, and gives Devotion and mana for each enemy hit.",
+          8000.0f, AbilityMode::Tap, 0.0f, "Ray", true,
+          "assets/ui/abilities/isaac_sq_ray_of_benevolence.png"},
+         {"Sanctuary",
+          "An ally takes no damage for 4 sec. Cast it on your lantern to store "
+          "it for Kindle.",
+          45000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_sw_sanctuary.png"},
+         {"Martyr's Vow",
+          "For 8 sec, you take 30% of the damage dealt to an ally.",
+          60000.0f, AbilityMode::Tap, 0.0f, "Martyr's Vow", true,
+          "assets/ui/abilities/isaac_se_martyrs_vow.png"},
+         {"Dawn",
+          "For 10 sec, your Devotion stays full, and every heal you land also "
+          "heals everyone in your lantern's light.",
+          120000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_r_dawn.png"},
+         {},  // 9: Flash (not keyed on this layout yet)
+         {"Kindle",
+          "Off the global cooldown, even mid-cast: throw open your lantern. "
+          "Its Light heals everyone in its light, and a stored Sanctuary or "
+          "Last Light lands on each of them.",
+          10000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/isaac_d_kindle.png"},
+         {"Lantern",
+          "Off the global cooldown, even mid-cast: set your lantern on an "
+          "ally or the ground. Press again to move it. It stores your "
+          "overflowing healing as Light.",
+          1500.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/isaac_f_lantern.png"},
+         {"Last Light",
+          "Instantly heal an ally to full. Cast it on your lantern to store "
+          "it for Kindle.",
+          180000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_sr_last_light.png"},
+         {"Answered Prayer",
+          "Off the global cooldown, mid-cast: arm the heal you are casting. If "
+          "its target would die before it lands, it lands at once and they "
+          "live.",
+          20000.0f, AbilityMode::Tap, 0.0f, "Answered Prayer", false,
+          "assets/ui/abilities/isaac_sd_answered_prayer.png"},
+         {"Intercession",
+          "Leap to an ally and take the next heavy hit meant for them.",
+          30000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/isaac_sf_intercession.png"},
+     },
+     "assets/ui/abilities/isaac_passive.png"},
     {CharacterId::Jeff,
      "Jeff",
      "G3F-0427, the Recycler Bot",
@@ -426,6 +487,8 @@ static const KitInfo KITS[] = {
           "nearest the target.",
           8000.0f, AbilityMode::Tap, 0.0f, "Mirror Step"},
      }},
+    // Twelve-slot (docs/design/MINA_KIT.md): a C4 ball that bounces head to
+    // head and comes back. Designed with a human; numbers are a first pass.
     {CharacterId::Mina,
      "Mina",
      "the Professional",
@@ -435,20 +498,89 @@ static const KitInfo KITS[] = {
      "Not the Goalie",
      "Explosions going off near Mina grant her +1 Fortified.",
      {
-         {"Pass the Ball",
-          "Kick a bomb ball in a line. Explodes on the first enemy hit.",
-          650.0f, AbilityMode::Tap, 0.0f},
-         {"The Long Shot",
-          "Hold: lob an oversized bomb. Distance, radius and damage grow "
-          "with charge.",
-          5000.0f, AbilityMode::Charge, 1300.0f},
-         {"GOAL!!!!",
-          "Four waves of bomb balls rain on the target area. +1 Vulnerable "
-          "per wave.",
-          14000.0f, AbilityMode::Tap, 0.0f},
-         {"Handball!", "Pick up the ball and run. Gain +2 Haste.", 10000.0f,
-          AbilityMode::Tap, 0.0f},
-     }},
+         {"Boot Shot",
+          "Auto-attack. With the ball at your feet, kick it at the target: it "
+          "hits once and comes back, but adds no Heat. Otherwise a mini ball "
+          "that explodes on contact.",
+          650.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/mina_auto_boot_shot.png"},
+         {"Kick",
+          "Kick your ball at the enemy nearest the cursor. It bounces off 3 "
+          "heads, +1 Heat each, and comes back to you. Kick it as it lands "
+          "for a Perfect Kick: faster, one more head, +1 Heat, harder. "
+          "Without the ball: a mini ball that explodes in a small area.",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/mina_q_kick.png"},
+         {"Stick",
+          "Your ball flies to one enemy and sticks to it, going where it "
+          "goes. Its Heat is held until you set it off. Without the ball: a "
+          "mini sticky bomb that pops after 1 sec.",
+          8000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/mina_w_stick.png"},
+         {"Detonate",
+          "Set your ball off wherever it is: damage and radius grow with its "
+          "Heat. At 10 Heat it is a Golazo: allies close by are Empowered. A "
+          "new ball forms at your feet, cold.",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/mina_e_detonate.png"},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
+         {"Penalty",
+          "Cast: all your ball's Heat into one enemy, no splash. x1.5 on an "
+          "enemy below 40% health. Without the ball: a weak shot.",
+          10000.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/mina_sq_penalty.png", 600.0f},
+         {"Bicycle Kick",
+          "Off the global cooldown: flip backwards. Your ball stays where you "
+          "stood, armed, keeping its Heat. Without the ball: a mini mine that "
+          "pops when an enemy steps on it.",
+          14000.0f, AbilityMode::Tap, 0.0f, "Bicycle", false,
+          "assets/ui/abilities/mina_sw_bicycle_kick.png"},
+         {"Scatter Shot",
+          "Your ball splits into five, each with a share of its Heat, each "
+          "going off on the first enemy it meets. Without the ball: three "
+          "mini balls.",
+          12000.0f, AbilityMode::Tap, 0.0f, "Scatter", true,
+          "assets/ui/abilities/mina_se_scatter_shot.png"},
+         {"The Big One",
+          "Lob the big bomb off your back: a second ball with its own Heat. "
+          "Your ball bouncing off it and your blasts near it heat it. Press "
+          "again to set it off; after 12 sec it goes off by itself.",
+          60000.0f, AbilityMode::Tap, 0.0f, "Big One", true,
+          "assets/ui/abilities/mina_r_big_one.png"},
+         {},  // 9: Flash (not keyed on this layout yet)
+         {"Step-over",
+          "Off the global cooldown: a quick dash. Running over your ball "
+          "takes it, ready for a Perfect Kick.",
+          8000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/mina_d_step_over.png"},
+         {"Mark Your Man",
+          "Off the global cooldown: put a bounty on an enemy for 12 sec. "
+          "Your ball goes to it first. When it dies, allies close by are "
+          "Empowered and your ball gains 2 Heat.",
+          15000.0f, AbilityMode::Tap, 0.0f, "Mark", false,
+          "assets/ui/abilities/mina_f_mark_your_man.png"},
+         {"In the Zone",
+          "Off the global cooldown. For 10 sec your ball flies faster, every "
+          "Kick bounces off one more head, and the Perfect window is twice "
+          "as wide.",
+          60000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/mina_sr_in_the_zone.png"},
+         {"Dive",
+          "Off the global cooldown: go down. For 1 sec nothing hurts you, "
+          "and every enemy forgets you.",
+          25000.0f, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/mina_sd_dive.png"},
+         {"Call for It",
+          "Off the global cooldown: your ball comes straight back to you from "
+          "wherever it is, hitting every enemy on the way and keeping its "
+          "Heat. It lands ready for a Perfect Kick.",
+          10000.0f, AbilityMode::Tap, 0.0f, "Call", false,
+          "assets/ui/abilities/mina_sf_call_for_it.png"},
+     },
+     "assets/ui/abilities/mina_passive.png"},
     {CharacterId::Presidente,
      "El Presidente",
      "the Presidente",
@@ -903,6 +1035,18 @@ const KitInfo* kitInfo(uint32_t characterId) {
 
 bool isPlayable(uint32_t characterId) { return kitInfo(characterId) != nullptr; }
 
+bool isOnRoster(uint32_t characterId) {
+  switch (characterId) {
+    case CharacterId::Volgore:
+    case CharacterId::Zephyr:
+    case CharacterId::Isaac:
+    case CharacterId::Mina:
+      return true;
+    default:
+      return false;
+  }
+}
+
 std::vector<uint32_t> charactersForRole(Archetype role) {
   std::vector<uint32_t> characters;
   for (const KitInfo& kit : KITS) {
@@ -949,13 +1093,13 @@ float attackRange(uint32_t characterId, uint8_t resource) {
     case CharacterId::Gravon:
       return 115.0f;  // Titan's Slash, 135
     case CharacterId::Isaac:
-      return 215.0f;  // Ray of Benevolence, 235
+      return 215.0f;  // Palm of Light, 235
     case CharacterId::Jeff:
       return 420.0f;  // Thermal Disassembly, 470
     case CharacterId::Zephyr:
       return 330.0f;  // Gust flies about 370 (ZEPHYR_KIT.md)
     case CharacterId::Mina:
-      return 400.0f;  // Pass the Ball flies about 450
+      return 400.0f;  // Boot Shot's mini ball flies 480
     case CharacterId::Volgore:
       // His auto strikes the target from a fixed range; Reach (below) is
       // only for the abilities, so they land past where he auto-kites from.

@@ -120,6 +120,12 @@ class ServerGameState {
   void broadcastEffects();
   // Effect lab: add server-side allies that stand beside `owner`.
   void spawnTrainingAllies(const Player& owner);
+  // Training: a healer's drill. Three allies who take scripted damage (a
+  // tank at the tank dummy, chip, a telegraphed volley and a telegraphed
+  // killing blow) appear once a Winger is in the room.
+  void updateHealerDrill(float dtMs);
+  float drillClockMs = 0.0f;
+  bool drillSpawned = false;
 
   // World item management methods
   void spawnWorldItem(uint32_t itemId, float x, float y);

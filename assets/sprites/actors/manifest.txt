@@ -44,16 +44,26 @@ anim Gravon rise 800 6 9 0
 actor GravonBlade assets/sprites/actors/GravonBlade.png 160 160 80 120 16 1.25 smooth
 anim GravonBlade floor 0 1 1 1
 anim GravonBlade back 8 1 1 1
-actor Isaac assets/sprites/actors/Isaac.png 184 184 92 128 27 1 smooth
+actor Isaac assets/sprites/actors/Isaac.png 184 184 92 128 35 1 smooth
 anim Isaac idle 0 12 8 1
 anim Isaac run 96 10 14 1
-anim Isaac ray 176 10 24 0
-anim Isaac lifeline_charge 256 8 10 1
-anim Isaac lifeline 320 10 20 0
-anim Isaac blessing 400 12 20 0
-anim Isaac flash 496 10 24 0
-anim Isaac hit 576 6 20 0
-anim Isaac death 624 12 12 0
+anim Isaac hit 176 6 20 0
+anim Isaac death 224 12 12 0
+anim Isaac palm 320 6 16 0
+anim Isaac cast 368 10 12 1
+anim Isaac benediction_cast 448 10 12 1
+anim Isaac benediction 528 8 14 0
+anim Isaac mending 592 7 16 0
+anim Isaac hallowing 648 7 14 0
+anim Isaac ray 704 7 14 0
+anim Isaac sanctuary 760 6 14 0
+anim Isaac vow 808 7 14 0
+anim Isaac dawn 864 8 12 0
+anim Isaac kindle 928 8 14 0
+anim Isaac lantern 992 7 14 0
+anim Isaac last_light 1048 9 14 0
+anim Isaac prayer 1120 4 16 0
+anim Isaac intercession 1152 8 14 0
 actor Jeff assets/sprites/actors/Jeff.png 192 176 96 136 25 1 smooth
 anim Jeff idle 0 12 8 1
 anim Jeff run 96 10 13 1
@@ -129,6 +139,9 @@ anim Mina special 280 10 12 0
 anim Mina mobility 360 8 14 1
 anim Mina hit 424 4 16 0
 anim Mina death 456 9 12 0
+actor MinaBombs assets/sprites/actors/MinaBombs.png 96 96 48 48 16 1 smooth
+anim MinaBombs ball 0 8 12 1
+anim MinaBombs big 64 8 12 1
 actor Mordryn assets/sprites/actors/Mordryn.png 212 180 106 140 21 1 smooth
 anim Mordryn idle 0 8 8 1
 anim Mordryn run 64 8 13 1

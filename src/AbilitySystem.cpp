@@ -670,6 +670,15 @@ void AbilitySystem::startCast(Player& player, int slot,
   if (ability.onGcd) player.gcdMs = Arena::GLOBAL_COOLDOWN_MS;
   cancelSwing(player);
   if (kit) kit->onCastStart(*this, player, slot);
+  // The kit may shorten it (it reads its target, locked just now).
+  const float scale = kit ? kit->castTimeScale(*this, player, slot) : 1.0f;
+  if (scale <= 0.0f) {
+    // Instant: it lands now, through the same path as a finished cast.
+    player.castTotalMs = 0.0f;
+    updateCast(player, 0.0f, true);
+    return;
+  }
+  player.castTotalMs *= scale;
   GameEventPacket start;
   start.kind = GameEventKind::CastStart;
   start.sourceId = player.id;
@@ -708,6 +717,12 @@ void AbilitySystem::updateCast(Player& player, float actionDtMs, bool canAct) {
     return;
   }
   fire(player, slot, 0.0f, true);
+}
+
+void AbilitySystem::finishCastNow(Player& player) {
+  if (player.castSlot < 0) return;
+  player.castMs = player.castTotalMs;
+  updateCast(player, 0.0f, true);
 }
 
 void AbilitySystem::stopCast(Player& player) {
@@ -1049,7 +1064,7 @@ bool AbilitySystem::isArchetype(const Player& player,
 
 float AbilitySystem::damagePlayer(Player& player, float amount,
                                   uint32_t sourceEnemyId, uint32_t flags) {
-  if (player.trainingDummy) return 0.0f;
+  if (player.trainingDummy && !player.drillPatient) return 0.0f;
   if (player.isDead() || player.godMode || amount <= 0.0f) return 0.0f;
 
   float damage = amount;

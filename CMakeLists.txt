@@ -849,6 +849,23 @@ add_executable(test_isaac_kit
 target_include_directories(test_isaac_kit PRIVATE include tests)
 target_link_libraries(test_isaac_kit PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_mina_kit
+    tests/test_mina_kit.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_mina_kit PRIVATE include tests)
+target_link_libraries(test_mina_kit PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_kade_kit
     tests/test_kade_kit.cpp
     src/Logger.cpp
@@ -1080,6 +1097,7 @@ target_include_directories(test_match_readiness PRIVATE include)
 add_test(NAME MatchReadiness COMMAND test_match_readiness)
 add_test(NAME NolanKit COMMAND test_nolan_kit)
 add_test(NAME IsaacKit COMMAND test_isaac_kit)
+add_test(NAME MinaKit COMMAND test_mina_kit)
 add_test(NAME KadeKit COMMAND test_kade_kit)
 add_test(NAME JeffKit COMMAND test_jeff_kit)
 add_test(NAME NyxKit COMMAND test_nyx_kit)

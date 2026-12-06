@@ -21,6 +21,171 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-06: The roster is cut to the four twelve-button heroes
+- **Decision:** only Volgore (Defender), Zephyr (Playmaker), Isaac (Winger)
+  and Mina (Striker) can be picked on the select screen or fill a CPU crew
+  slot. Every other hero sits in the "Kits in development" row, which
+  cannot be picked, until its kit is redesigned. The old kits stay in the
+  code, the tests and ArenaSim; `Arena::isOnRoster` (`src/ArenaData.cpp`)
+  is the one list to extend.
+- **Pillars:** Creative Builds & Dynamic Play is traded away for now: one
+  hero per role means no choice within a role, and every crew is the same
+  four. Clarity serves: every hero on the roster plays on the same
+  twelve-button layout, so players learn one set of controls. Requested by
+  a human to playtest the new kits together.
+- **Why:** the twelve-button kits are the direction for everyone; mixing
+  them with four-button kits in one crew tests neither well.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp` (`isOnRoster`),
+  `src/UISystem.cpp` (select screen), `src/MatchDirector.cpp` (`fillCrew`).
+
+## 2026-12-05: Mina becomes a twelve-button Striker with a C4 ball
+- **Decision:** Mina's kit is twelve buttons built around **one C4 ball**
+  (`docs/design/MINA_KIT.md`), designed with the human in this session. The
+  character fantasy: a former football star turned space bounty hunter, a
+  marksman who is ranged but not a caster, bouncing a ball off heads like a
+  thrown shield.
+  - **Kick (Q)** sends the ball at the enemy nearest the cursor. It bounces
+    off 3 heads (+1 Heat each, 0 to 10) and comes back. Pressed as it lands
+    (150 ms before to 200 ms after), the Kick is **Perfect**: +1 Heat, one
+    more head, 1.5x damage, faster.
+  - **Same move, different outcome.** Every ball move has a weaker form in
+    the same motion when the ball is not at her feet: a mini ball that
+    explodes on contact and never adds Heat. A mistimed Kick still deals a
+    little damage, but builds nothing.
+  - **Boot Shot (auto)** kicks the ball at her target when it is at her feet
+    (no Heat; one head, then back), else a mini ball. So if she is late to
+    Kick the returning ball, her auto takes it and that trip's Heat is lost.
+    The auto leaves the ball alone for the 200 ms Perfect window.
+  - **Each ball move does something different to the Heat:**
+    - Kick builds it.
+    - Stick (W) holds it, riding one enemy.
+    - Detonate (E) spends it in an area (20 + 10 per Heat, 70 + 9 per Heat
+      radius; a Golazo at 10 Empowers allies).
+    - Penalty (Shift+Q) spends it on one target with no splash
+      (40 + 16 per Heat, x1.5 below 40%).
+    - Scatter Shot (Shift+E) splits it into five blasts.
+    - Bicycle Kick (Shift+W) leaves it armed where she stood as she flips
+      away.
+    - Call for It (Shift+F) brings it back through the pack, keeping Heat.
+  - **The Big One (R)** is a second bomb with its own Heat. Her ball
+    bounces off it and her blasts near it heat it. R again sets it off;
+    otherwise it goes off by itself after 12 s.
+  - **The rest:** Mark Your Man (F) is a bounty. The ball goes to the mark
+    first, and its death Empowers the crew and gives +2 Heat. In the Zone
+    (Shift+R) gives a faster ball, +1 head and a doubled Perfect window. Step-
+    over (D) is unchanged. Dive (Shift+D) is unchanged.
+  - **Replaced from the 2026-12-04 draft:** Through Ball, Strike, the Long
+    Shot, GOAL!!!!, Handball!, Set Piece, Extra Time and Give-and-Go.
+- **Pillars:** Strategic Crunch (keep the rally going for Heat, or cash in
+  now? The returning ball is a timing beat every second, and the auto takes
+  it if she is late). Creative Builds (Detonate, Penalty and Scatter Shot
+  spend the same Heat three different ways, each for a different shape of
+  pack, so no one of them dominates; all her blasts are Explosions for
+  infusions). Comradery (the bounty and a Golazo Empower the crew; Stick
+  can pin the brute that is chasing the healer). Clarity (a ring closes on
+  her feet as the ball returns and turns white when a Kick will be Perfect;
+  the HUD reads "KICK NOW"; a ball away from her shows the blast Detonate
+  would make there).
+- **Why:**
+  - **The human's design.** These are the human's choices:
+    - Captain America with a ball.
+    - Moves have with-ball and without-ball forms.
+    - A timed kick rewards skill, and mistiming only costs the Heat, not the
+      damage.
+    - The auto can take the ball but adds no Heat.
+    - A C4 ball she triggers herself.
+    - The Big One as a second ball with its own Heat.
+  - **No two ball moves alike.** The human warned that the ball moves must
+    not feel the same, so each was given one job on the Heat: build, hold,
+    spend in an area, spend on one target, split, leave behind, or recall.
+  - **Two open questions were left to defaults:** the ball bounces off
+    enemies only, and the auto's kick hits one target.
+  - **Balance:** about the old four-button Mina's pace. ArenaSim `--pack 6`
+    over 8 seeds has a mean clear of about 17.8 s (16.9 s before), with
+    1 wipe in 48 pulls.
+    - Her pilot lands about 80% of its Kicks as Perfect, which a human will
+      not match, so a person playing her will likely be a little slower.
+    - The pilot is the reason the numbers are conservative: it holds the
+      ball at 10 Heat too long.
+  - **Trade-off flagged (Clarity):** with- and without-ball forms share one
+    animation by design. The difference is shown only by the result: a heavy
+    hit and a Heat pip, or a small puff. Playtest whether that reads.
+  - **Trade-off flagged (Clarity):** the 10 Heat pips over the ball are
+    small at game size; the HUD bar is the reliable read.
+  - **Art:** her moves still share her four old clips.
+  - **The balls are her models** (asked for by the human): her C4 ball, the
+    Big One and the mini balls are drawn from `MinaBomb.glb` and
+    `MinaBigBomb.glb` through the MinaBombs prop sheet
+    (`tools/sprite_forge/actors/mina_bombs.py`), rolling while they fly. A
+    mini ball is the C4 ball at about two thirds of its size (Clarity: a
+    mini reads as "her ball, but less", and the Big One's harness and lights
+    tell it apart from her ball at a glance).
+- **Status:** Built, needs review (design agreed with the human; numbers and
+  feel need a playtest)
+- **Where:** `src/CharacterKits.cpp` (`MinaKit`), `src/ArenaData.cpp`,
+  `include/ArenaData.h` (`MINA_*`), `src/CrewPilot.cpp` (`minaInput`),
+  `src/ArenaCrewHud.cpp` (ball, timing ring, Big One, mark),
+  `src/ArenaHud.cpp` (Heat bar), `src/ArenaView.cpp` (clip map),
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
+## 2026-12-03: Training gets a healer drill
+- **Decision:** when a Winger is in the training room, three practice allies
+  appear (a Gravon tanking the tank dummy, a Mina at the clump, a Zephyr
+  behind). They take real damage on a 24 s script: the tank dummy's own
+  swings and Crushing Blows on the tank, 2% chip a second on two of them, a
+  30% volley on all three at 8 s (red rings for 1.5 s first), and a 75%
+  killing blow on Mina at 18 s (red rings for 2 s). One who goes down is
+  back 3 s later. The training panel's Healing and HPS already count it.
+- **Pillars:** Clarity (every big hit is telegraphed, so the drill teaches
+  reading a spike and answering it); Strategic Crunch (the volley and the
+  killing blow come close enough together that spending every save on one
+  leaves the other uncovered).
+- **Why:** a human asked for something in training for a healer to work
+  on; the room only had enemy dummies and effect-lab allies who never take
+  damage. A new `Player::drillPatient` lets a training ally take damage.
+- **Status:** Built, needs review
+- **Where:** `src/ServerGameState.cpp` (`updateHealerDrill`),
+  `include/Player.h`, `src/AbilitySystem.cpp`, `src/MatchDirector.cpp`
+
+## 2026-12-03: Isaac becomes a twelve-button lantern healer
+- **Decision:** Isaac's four-button kit (Ray spam, Lifeline, the Blessing,
+  Flash of Sanctity) is replaced by a twelve-slot kit with mana
+  (`docs/design/ISAAC_KIT.md`): slow, thick heals (Benediction 2.5 s for
+  half a bar; Mending; Hallowing), Devotion from fighting that makes
+  Benediction fast, Grace from Mending, and a lantern that stores overheal,
+  heals cast at it, and one Sanctuary or Last Light, released by Kindle (off
+  the global cooldown, mid-cast). Saves on long cooldowns: Sanctuary,
+  Martyr's Vow, Last Light, Answered Prayer, Intercession; Dawn as his
+  window. Ray is now an 8 s cooldown. Mixamo magic-pack animation for the
+  moves; his hand-keyed idle and run are kept. A new engine hook lets a kit
+  scale a cast's time as it begins (`Kit::castTimeScale`), and
+  `AbilitySystem::finishCastNow` lands a cast at once.
+- **Pillars:** Strategic Crunch (every cast is a bet on who needs it; the big
+  saves are one-of-each, so spending them on one ally leaves the next
+  uncovered; mana makes Benediction spam run dry). Comradery (the crew sees
+  a heal coming, Answered Prayer and Intercession are "he saved me"
+  moments, Kindle saves the ones he is not casting on). Creative Builds
+  (the lantern stores any heal or save; Devotion, Grace and Light link the
+  heals). Clarity: watch it. Grace, Hallowing and Intercession show only as
+  short gold rings on the ally. His buttons and passive use the human-made
+  icon sheet (`assets/ui/abilities/isaac_*.png`).
+- **Why:** a human's design (this conversation): Holy Paladin's beacon is
+  set-and-forget and its big heals faded; Isaac keeps big heals and makes
+  the beacon a thing he plays. Ray was spammed as the auto and looked odd,
+  so it became a cooldown and Palm of Light is the auto. Judgment was
+  dropped for big careful tools. Answered Prayer has one 20 s cooldown
+  instead of two charges; Sanctuary is a large shield (it shows on every
+  health bar). Lifeline and the Blessing are gone: the rocks no longer
+  matter to him. Sim (`ArenaSim --pack 6`, crew Volgore, Isaac, Mina,
+  Zephyr): 6/6 cleared, no deaths, mean 16.9 s.
+- **Status:** Built, needs review
+- **Where:** `src/CharacterKits.cpp` (IsaacKit), `src/ArenaData.cpp`,
+  `include/ArenaData.h`, `src/AbilitySystem.cpp`, `src/ArenaCrewHud.cpp`
+  (the lantern), `src/ArenaHud.cpp`, `src/ArenaView.cpp`,
+  `src/CrewPilot.cpp`, `tests/test_isaac_kit.cpp`, `tests/arena_sim.cpp`,
+  `tools/sprite_forge/actors/isaac.py`, `art/models/mocap/Isaac_*.json`
+
 ## 2026-12-02: Zephyr's ability icons, with Thunderbolt and Storm Front swaps
 - **Decision:** Zephyr's twelve buttons and his Tailwind passive use the
   human-made icon sheet (cropped to 128 px, like Volgore's). Rising Gale's

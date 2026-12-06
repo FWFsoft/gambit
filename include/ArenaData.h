@@ -283,6 +283,11 @@ inline const QuestionDef* questionFor(EnemyKind kind) {
   return nullptr;
 }
 bool isPlayable(uint32_t characterId);
+// On the current roster: the heroes rebuilt as twelve-button kits (one
+// per crew role). Only these can be picked on the select screen or fill a
+// CPU crew slot; the rest keep their kits for tests and the sim, and come
+// back as they are redesigned (DECISIONS.md, 2026-12-06).
+bool isOnRoster(uint32_t characterId);
 std::vector<uint32_t> charactersForRole(Archetype role);
 // How far the character's auto-attack (slot 0, League-style: locked on a
 // target and repeated until cancelled) reaches, from their centre to the
@@ -1222,6 +1227,46 @@ constexpr int ZEPHYR_TAILWIND_SHIFT = 3;
 constexpr uint8_t ZEPHYR_TAILWIND_MASK = 0x38;
 constexpr uint8_t ZEPHYR_HURRICANE_BIT = 0x40;
 constexpr uint8_t ZEPHYR_FRONT_BIT = 0x80;
+// Isaac's twelve-slot kit (docs/design/ISAAC_KIT.md). Replicated: mana in
+// resource, Light in propX, Devotion in propY, the lantern at kitX/kitY
+// (carried by linkId, 0 on the ground), and these bits in kitMode.
+constexpr float ISAAC_MANA_MAX = 100.0f;
+constexpr float ISAAC_MANA_REGEN_COMBAT = 2.0f;  // per second
+constexpr float ISAAC_MANA_REGEN_IDLE = 8.0f;
+constexpr float ISAAC_COMBAT_MS = 5000.0f;
+constexpr float ISAAC_DEVOTION_MAX = 5.0f;
+constexpr float ISAAC_LIGHT_MAX = 150.0f;
+constexpr float ISAAC_LANTERN_RADIUS = 220.0f;
+constexpr float ISAAC_HEAL_RANGE = 480.0f;
+constexpr uint8_t ISAAC_STORED_SANCTUARY_BIT = 0x01;
+constexpr uint8_t ISAAC_STORED_LAST_LIGHT_BIT = 0x02;
+constexpr uint8_t ISAAC_DAWN_BIT = 0x04;
+constexpr uint8_t ISAAC_PRAYER_BIT = 0x08;
+// Mina's twelve-slot kit (docs/design/MINA_KIT.md): a C4 ball that bounces
+// head to head and comes back, gaining Heat, and goes off when she says so.
+// Replicated: the ball at kitX/kitY, the Big One at propX/propY, the ball's
+// Heat in the low four bits of resource and the Big One's in the high four,
+// her bounty mark in linkId, and in kitMode the ball's state (low three bits)
+// plus the flags below.
+constexpr int MINA_HEAT_MAX = 10;
+// Detonate's blast: this wide, plus this much per point of Heat.
+constexpr float MINA_BLAST_RADIUS = 70.0f;
+constexpr float MINA_BLAST_RADIUS_PER_HEAT = 9.0f;
+constexpr float MINA_BIG_RADIUS = 140.0f;  // the Big One
+constexpr float MINA_BIG_RADIUS_PER_HEAT = 10.0f;
+constexpr uint8_t MINA_BALL_MASK = 0x07;
+constexpr uint8_t MINA_BALL_FEET = 0;       // at her feet: hers to kick
+constexpr uint8_t MINA_BALL_FLYING = 1;     // out, bouncing head to head
+constexpr uint8_t MINA_BALL_RETURNING = 2;  // on its way back to her
+constexpr uint8_t MINA_BALL_STUCK = 3;      // Stick: riding an enemy
+constexpr uint8_t MINA_BALL_GROUND = 4;     // lying armed (Bicycle Kick)
+constexpr uint8_t MINA_BALL_GONE = 5;       // blown; a new one is forming
+constexpr uint8_t MINA_PERFECT_BIT = 0x08;  // a Kick now is Perfect
+constexpr uint8_t MINA_BIG_BIT = 0x10;      // the Big One is down
+constexpr uint8_t MINA_ZONE_BIT = 0x20;     // In the Zone
+constexpr uint8_t MINA_DIVE_BIT = 0x40;
+inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
+inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
 
 // The pack. Brutes: the Venoxarid enforcer, built to be tanked.
 constexpr int PACK_BRUTES = 3;

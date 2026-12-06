@@ -3638,6 +3638,86 @@ void ArenaView::drawCompactHud() {
       }
       under += 3.0f + 6.0f;
     }
+    // Isaac (ISAAC_KIT.md): mana under his health, Devotion as five pips
+    // (full: Benediction is instant), and the Light in his lantern.
+    if (state.characterId == Arena::CharacterId::Isaac) {
+      using namespace Arena::Tuning;
+      const float manaH = 9.0f;
+      ImVec2 m0(a.x, a.y + under + 3.0f);
+      const bool dawn = (state.kitMode & ISAAC_DAWN_BIT) != 0;
+      bar(dl, m0, frameW, manaH,
+          static_cast<float>(state.resource) / ISAAC_MANA_MAX,
+          IM_COL32(70, 140, 255, 255), IM_COL32(10, 14, 26, 235));
+      char manaText[8];
+      std::snprintf(manaText, sizeof(manaText), "%d", state.resource);
+      text(dl, ImVec2(m0.x + frameW * 0.5f, m0.y - 2.0f),
+           IM_COL32(230, 240, 255, 255), 9.0f, manaText);
+      under += 3.0f + manaH;
+      const float devotion = state.propY;
+      const float pip = 12.0f, gap = 4.0f;
+      ImVec2 p0(a.x, a.y + under + 3.0f);
+      const int pips = static_cast<int>(ISAAC_DEVOTION_MAX);
+      for (int i = 0; i < pips; i++) {
+        ImVec2 q(p0.x + i * (pip + gap), p0.y);
+        const float fill = std::clamp(devotion - static_cast<float>(i), 0.0f, 1.0f);
+        dl->AddRectFilled(q, ImVec2(q.x + pip, q.y + 6.0f),
+                          IM_COL32(25, 22, 18, 220), 1.5f);
+        if (fill > 0.0f) {
+          dl->AddRectFilled(q, ImVec2(q.x + pip * fill, q.y + 6.0f),
+                            devotion >= ISAAC_DEVOTION_MAX || dawn
+                                ? IM_COL32(255, 240, 190, 255)
+                                : IM_COL32(255, 190, 80, 255),
+                            1.5f);
+        }
+      }
+      char lightText[40];
+      std::snprintf(lightText, sizeof(lightText), "Light %d%s%s",
+                    static_cast<int>(state.propX),
+                    (state.kitMode & ISAAC_STORED_SANCTUARY_BIT) ? " +Sanctuary"
+                                                                 : "",
+                    (state.kitMode & ISAAC_STORED_LAST_LIGHT_BIT) ? " +Last Light"
+                                                                  : "");
+      text(dl, ImVec2(p0.x + pips * (pip + gap) + 2.0f, p0.y - 3.0f),
+           IM_COL32(255, 215, 130, 255), 9.0f, lightText, false);
+      under += 3.0f + 6.0f;
+    }
+    // Mina (MINA_KIT.md): her ball's Heat as ten pips, and where it is.
+    if (state.characterId == Arena::CharacterId::Mina) {
+      using namespace Arena::Tuning;
+      const int heat = minaHeat(state.resource);
+      const float pip = 7.0f, gap = 2.0f;
+      ImVec2 p0(a.x, a.y + under + 3.0f);
+      for (int i = 0; i < MINA_HEAT_MAX; i++) {
+        ImVec2 q(p0.x + i * (pip + gap) + (i >= 5 ? 3.0f : 0.0f), p0.y);
+        dl->AddRectFilled(q, ImVec2(q.x + pip, q.y + 6.0f),
+                          IM_COL32(25, 18, 14, 220), 1.5f);
+        if (i < heat) {
+          dl->AddRectFilled(q, ImVec2(q.x + pip, q.y + 6.0f),
+                            heat >= MINA_HEAT_MAX ? IM_COL32(255, 230, 160, 255)
+                                                  : IM_COL32(255, 110, 40, 255),
+                            1.5f);
+        }
+      }
+      const uint8_t ball = state.kitMode & MINA_BALL_MASK;
+      const char* where = (state.kitMode & MINA_PERFECT_BIT) ? "KICK NOW"
+                          : ball == MINA_BALL_FEET           ? "at your feet"
+                          : ball == MINA_BALL_FLYING         ? "bouncing"
+                          : ball == MINA_BALL_RETURNING      ? "coming back"
+                          : ball == MINA_BALL_STUCK          ? "stuck on"
+                          : ball == MINA_BALL_GROUND         ? "planted"
+                                                             : "forming";
+      char ballText[64];
+      if (state.kitMode & MINA_BIG_BIT) {
+        std::snprintf(ballText, sizeof(ballText), "Heat %d, %s | Big One %d",
+                      heat, where, minaBigHeat(state.resource));
+      } else {
+        std::snprintf(ballText, sizeof(ballText), "Heat %d, %s%s", heat, where,
+                      (state.kitMode & MINA_ZONE_BIT) ? ", In the Zone" : "");
+      }
+      text(dl, ImVec2(p0.x + MINA_HEAT_MAX * (pip + gap) + 6.0f, p0.y - 3.0f),
+           IM_COL32(255, 170, 110, 255), 9.0f, ballText, false);
+      under += 3.0f + 6.0f;
+    }
     text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(20, 14, 10, 255), 11.0f,
          kit->name, false);
     char hp[16];

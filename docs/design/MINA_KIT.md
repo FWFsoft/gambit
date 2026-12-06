@@ -1,0 +1,161 @@
+# Mina, the Professional: kit sheet
+
+**Status:** built, needs review (2026-12-05). The design was agreed with the
+human in conversation; the numbers are a first pass from ArenaSim and need
+a playtest. Playable in training and pack trials. Her moves still use her
+four old hand-keyed clips (see Art).
+
+## The fantasy
+
+A former football star turned space bounty hunter. She is the crew's
+**Striker** and plays like a marksman: ranged, but not a caster. Her weapon
+is a C4 ball that she bounces off enemies' heads and back to her feet, like
+a thrown shield, and sets off when she chooses.
+
+## The ball
+
+- **Kick it out.** Kick (Q) sends the ball at the enemy nearest the cursor.
+  It bounces off **3 heads** and comes back to her feet. **Each head adds
+  +1 Heat** (0 to 10).
+- **Time the return.** As the ball comes back, a ring closes on her feet. It
+  turns white (the HUD reads "KICK NOW") from 150 ms before it lands to
+  200 ms after. A Kick then is **Perfect**: +1 Heat, one more head, 1.5x
+  damage and a faster ball.
+- **Same move, different outcome.** Every ball move has a weaker form in the
+  same motion when the ball is not at her feet: a **mini ball** that
+  explodes on contact. It still deals a little damage, but **never adds
+  Heat**. A Kick pressed too early is a mini ball, so mistiming costs the
+  Heat, not the damage.
+- **The auto can take it.** Boot Shot (the auto) kicks the ball at her
+  target when it is at her feet: one head, no Heat, and back. If she is late
+  to Kick the returning ball, her next auto takes it and that trip's Heat is
+  lost. The auto leaves the ball alone during the 200 ms Perfect window.
+- **It is C4.** The ball never goes off by itself. She spends the Heat with
+  one of three moves, each suited to a different shape of pack:
+  - **Detonate:** an area.
+  - **Penalty:** one target.
+  - **Scatter Shot:** five spots.
+
+  A spent ball re-forms at her feet, cold, after 1.2 s.
+
+A Striker has no crowd control (`ARCHETYPES.md`): none of her moves stun,
+root or move enemies. Like every Striker, she gets +50% damage on stunned,
+airborne or grappled enemies.
+
+## Buttons
+
+Each ball move does something different to the ball's Heat and hits a
+different shape:
+
+| Key | Ability | Cooldown | Heat | With the ball | Without |
+| --- | --- | --- | --- | --- | --- |
+| Auto | **Boot Shot** | 0.65 s | none | kick it at the target: one head (16), back | mini ball, 10 in 40 |
+| Q | **Kick** | GCD | **builds**, +1 a head | 3 heads (12 each), back; Perfect: +1 Heat, 4 heads, 18 each | mini ball, 14 in 60 |
+| W | **Stick** | 8 s | **holds** | flies to one enemy and rides it until set off | mini sticky bomb: 30 in 70 after 1 s |
+| E | **Detonate** | GCD | **spends**, area | off where it is: 20 + 10 per Heat, radius 70 + 9 per Heat. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |
+| Shift+Q | **Penalty** | 10 s, 0.6 s cast | **spends**, one target | 40 + 16 per Heat on one enemy, no splash; x1.5 below 40% health | weak shot, 30 |
+| Shift+E | **Scatter Shot** | 12 s | **splits** | five balls in a fan, each 35% of Detonate's damage in 60 | three mini balls |
+| Shift+W | **Bicycle Kick** | 14 s, off GCD | **leaves it** | flips back 160; the ball stays armed where she stood | a mini mine (30 in 80) where she stood |
+| Shift+F | **Call for It** | 10 s, off GCD | **keeps it** | the ball comes straight back, hitting everything on the way (15 + 2 per Heat), and lands in the Perfect window | (needs a ball away) |
+| R | **The Big One** | 60 s | its own | lob the big bomb (500 range). Her ball bounces off it (+1 to both) and her blasts near it heat it. R again: 40 + 14 per Heat in 140 + 10 per Heat. Off by itself after 12 s | same |
+| D | **Step-over** | 8 s, off GCD | | a quick dash; running over the ball takes it, ready for a Perfect Kick | same |
+| F | **Mark Your Man** | 15 s, off GCD | | a bounty for 12 s: the ball goes to the mark first. When it dies, allies within 600 get +1 Empowered and her ball gains +2 Heat | same |
+| Shift+R | **In the Zone** | 60 s, off GCD | | 10 s: the ball flies 40% faster, every Kick gets +1 head, and the Perfect window is twice as wide | same |
+| Shift+D | **Dive** | 25 s, off GCD | | she goes down: 1 s of no damage, and every enemy forgets her | same |
+
+**Passive, Not the Goalie:** an explosion near her gives her +1 Fortified.
+Her own blasts count.
+
+## A fight with her
+
+1. Mark the elite. Kick into the pack, then Kick again as the ball lands. A
+   few Perfect Kicks take the ball to 10 Heat.
+2. Drop the Big One on the clump and Kick off it: both balls heat up.
+3. Spend the Heat on the shape the pack makes:
+   - A clump: Detonate mid-bounce.
+   - The elite, or anything nearly dead: Penalty.
+   - A spread pack: Scatter Shot.
+4. A brute runs at the healer: Stick on it, then Detonate when it arrives.
+5. The pack comes for her: Bicycle Kick out, leaving the ball armed behind
+   her, then Detonate it on them. Or Dive.
+6. Call for It brings a ball back from far away, hitting everything on the
+   way, ready for a Perfect Kick.
+
+## Tuning so far (ArenaSim, `--pack 6`, crew Volgore, Isaac, Mina, Zephyr)
+
+| Build | Mean clear |
+| --- | --- |
+| Old four-button Mina (seed 7) | 16.9 s |
+| 2026-12-04 draft (one bomb-ball, no design talk) | 11.8 s |
+| This kit, seeds 3, 5, 7, 11, 13, 17, 23, 31 | about 17.8 s, 1 wipe in 48 pulls |
+
+- **How the pilot plays it.** The pilot lands about 80% of its Kicks as
+  Perfect and keeps the ball at or near 10 Heat. It spends the Heat about
+  once every six seconds.
+- **Where her damage comes from:** about 35% Kick heads, 20% mini balls,
+  20% Detonate, 15% the Big One and 10% Penalty. The Big One goes off at
+  about 5 Heat.
+- **The numbers are conservative.** The pilot still holds a full ball too
+  long, and a person will not land 80% Perfect Kicks.
+- **What to tune after a playtest:** Kick damage, Detonate scaling and the
+  Perfect window.
+
+## Clarity
+
+- **Away from her**, the ball shows the blast Detonate would make there: an
+  orange ring as wide as its Heat makes it, with Heat pips over the ball (two
+  rows of five). Stuck on an enemy, it sits on its head.
+- **Coming back**, a ring closes on her feet as the ball nears. It turns
+  white when a Kick now would be Perfect.
+- **The balls are her models.** Her C4 ball (`art/models/MinaBomb.glb`)
+  and the Big One (`MinaBigBomb.glb`) are drawn from the MinaBombs sheet
+  (`tools/sprite_forge/actors/mina_bombs.py`), rolling while they fly. A
+  mini ball is the same C4 ball, smaller, so it reads as "her ball, but
+  less".
+- **The Big One** is its own model, twice the ball's size, with its own
+  blast ring and pips.
+- **Her mark** has a bounty reticle over it.
+- **In the Zone** puts a gold ring at her feet.
+- **Her HUD** shows a 10-pip Heat bar and where the ball is: "KICK NOW",
+  "at your feet", "bouncing", "coming back", "stuck on", "planted" or
+  "forming". It also shows the Big One's Heat while it is down.
+
+**Open Clarity questions for a playtest:**
+
+- Do the with-ball and without-ball forms read apart? They share one
+  animation by design, and only the result differs (a heavy hit and a Heat
+  pip, or a small puff).
+- The pips over the ball are small at game size. The HUD bar is the
+  reliable read.
+
+## Art
+
+Her body is the existing model (`art/models/Mina.glb`, actor
+`tools/sprite_forge/actors/mina.py`) with four hand-keyed moves. Until her
+football takes are in, the moves share them (`src/ArenaView.cpp`,
+`actionClip`):
+
+| Clip | Moves |
+| --- | --- |
+| attack | the kicks |
+| secondary | the Big One |
+| special | Detonate, Scatter Shot, In the Zone |
+| mobility | Bicycle Kick, Step-over |
+| hit | Dive |
+
+Mixamo's 54-take **Soccer Game Pack** fits her nearly move for move:
+
+- Soccer Pass and Strike Forward Jog for Kick and Boot Shot.
+- Soccer Penalty Kick for Penalty.
+- Scissor Kick for Bicycle Kick.
+- Soccer Spin for Step-over.
+- Soccer Trip and Fallen Idle for Dive.
+- Throw In for the Big One, over her head.
+- Kick Up Soccerball for Call for It.
+- The juggling takes for In the Zone.
+- A soccer idle and jog.
+
+Downloading it needs the human's OK.
+
+**Icons:** the kit points at `assets/ui/abilities/mina_*.png`. The files
+will come from the human's icon sheet; until then her buttons show text.

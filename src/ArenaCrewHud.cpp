@@ -55,6 +55,8 @@ constexpr float ECHO_SPARKLE_MS = 650.0f;
 // Isaac's gold (his rim light, tools/sprite_forge/actors/isaac.py).
 constexpr Rgb GOLD = {1.0f, 0.80f, 0.36f};
 constexpr Rgb HELP = {1.0f, 0.58f, 0.22f};
+// Mina's lit fuse: her C4 ball's Heat (MINA_KIT.md).
+constexpr Rgb FUSE = {1.0f, 0.42f, 0.12f};
 
 ImU32 healthColour(float fraction) {
   // Red exactly when the crew is told they are low (the edge arrow).
@@ -110,11 +112,11 @@ void ArenaView::drawCrewFrames() {
     crew.resize(MATCH_MAX_PLAYERS);
   }
 
-  // Who carries an Isaac's Blessing (any Isaac in the crew).
+  // Who carries an Isaac's lantern (any Isaac in the crew), not himself.
   std::vector<uint32_t> blessed;
   for (const auto& [id, view] : arena->players()) {
     if (view.state.characterId == Arena::CharacterId::Isaac &&
-        view.state.linkId != 0) {
+        view.state.linkId != 0 && view.state.linkId != id) {
       blessed.push_back(view.state.linkId);
     }
   }
@@ -428,79 +430,172 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
     if (view.state.characterId != Arena::CharacterId::Isaac) continue;
     const PlayerState& isaac = view.state;
 
-    // The Blessing: a gold column of light standing on the blessed ally.
+    if (isaac.health <= 0.0f) continue;
+    // The lantern (ISAAC_KIT.md): a pool of light on the floor where it
+    // reaches, the canister itself (on its bearer's shoulder, or standing on
+    // the ground), filled as high as its Light. A stored Sanctuary rings it;
+    // a stored Last Light stands over it as a thin white shaft.
+    float lx = isaac.kitX, ly = isaac.kitY;
+    float lift = 0.0f;
     if (isaac.linkId != 0) {
-      auto blessed = arena->players().find(isaac.linkId);
-      float bx, by;
-      if (blessed != arena->players().end() &&
-          blessed->second.state.health > 0.0f &&
-          positionOf(isaac.linkId, bx, by) && inSight(bx, by)) {
-        const float h = heightOf(blessed->second.state.characterId) * 1.9f;
-        ImVec2 feet = toScreen(bx, by);
-        float breathe = 0.85f + 0.15f * std::sin(timeSeconds * 2.4f);
-        dl->AddEllipseFilled(feet, ImVec2(26.0f, 11.0f),
-                             rgba(GOLD, 0.30f * breathe));
-        dl->AddEllipse(feet, ImVec2(26.0f, 11.0f), rgba(GOLD, 0.75f), 0.0f, 0,
-                       1.5f);
-        for (int layer = 0; layer < 2; layer++) {
-          // Soft enough that the hero's ink still reads through it.
-          float w = layer == 0 ? 22.0f : 6.0f;
-          float alpha = (layer == 0 ? 0.15f : 0.26f) * breathe;
-          dl->AddRectFilledMultiColor(ImVec2(feet.x - w, feet.y - h),
-                                      ImVec2(feet.x + w, feet.y),
-                                      rgba(GOLD, 0.0f), rgba(GOLD, 0.0f),
-                                      rgba(GOLD, alpha), rgba(GOLD, alpha));
-        }
-        // Motes rising up the column.
-        for (int k = 0; k < 5; k++) {
-          float u = std::fmod(timeSeconds * 0.45f + k * 0.2f, 1.0f);
-          ImVec2 m(feet.x + std::sin(timeSeconds * 1.7f + k * 2.1f) * 13.0f,
-                   feet.y - u * h);
-          dl->AddCircleFilled(m, 1.8f, rgba(GOLD, 0.9f * (1.0f - u)));
-        }
-        // A heal echoed to them: a burst of sparkles from the body.
-        if (blessed->second.echoMs < ECHO_SPARKLE_MS) {
-          float u = blessed->second.echoMs / ECHO_SPARKLE_MS;
-          ImVec2 body(feet.x, feet.y - h * 0.3f);
-          for (int k = 0; k < 8; k++) {
-            float ang = k * 0.785f + 0.2f;
-            float r = 10.0f + 34.0f * ease(u);
-            sparkle(dl,
-                    ImVec2(body.x + std::cos(ang) * r,
-                           body.y + std::sin(ang) * r * 0.8f - 10.0f * u),
-                    6.0f * (1.0f - u) + 1.5f, rgba(GOLD, 1.0f - u * u));
-          }
-        }
+      auto bearer = arena->players().find(isaac.linkId);
+      if (bearer == arena->players().end() ||
+          !positionOf(isaac.linkId, lx, ly)) {
+        continue;
       }
+      lift = heightOf(bearer->second.state.characterId) * 1.05f;
     }
+    if (!inSight(lx, ly)) continue;
+    const bool dawn = (isaac.kitMode & Arena::Tuning::ISAAC_DAWN_BIT) != 0;
+    const float full =
+        std::clamp(isaac.propX / Arena::Tuning::ISAAC_LIGHT_MAX, 0.0f, 1.0f);
+    const float breathe = 0.85f + 0.15f * std::sin(timeSeconds * 2.4f);
+    ImVec2 feet = toScreen(lx, ly);
+    const float r = Arena::Tuning::ISAAC_LANTERN_RADIUS;
+    dl->AddEllipseFilled(
+        feet, ImVec2(r, r * 0.5f),
+        rgba(GOLD, (0.05f + 0.10f * full + (dawn ? 0.08f : 0.0f)) * breathe),
+        0.0f, 48);
+    dl->AddEllipse(feet, ImVec2(r, r * 0.5f), rgba(GOLD, 0.35f + 0.3f * full),
+                   0.0f, 48, dawn ? 2.5f : 1.5f);
+    // The canister.
+    ImVec2 c(feet.x, feet.y - lift - 14.0f);
+    const ImVec2 half(7.0f, 12.0f);
+    dl->AddCircleFilled(c, 16.0f + 10.0f * full,
+                        rgba(GOLD, (0.10f + 0.25f * full) * breathe));
+    dl->AddRectFilled(ImVec2(c.x - half.x, c.y - half.y),
+                      ImVec2(c.x + half.x, c.y + half.y),
+                      IM_COL32(40, 28, 18, 235), 3.0f);
+    const float level = (2.0f * half.y - 4.0f) * full;
+    if (level > 0.5f) {
+      dl->AddRectFilled(
+          ImVec2(c.x - half.x + 2.0f, c.y + half.y - 2.0f - level),
+          ImVec2(c.x + half.x - 2.0f, c.y + half.y - 2.0f), rgba(GOLD, 0.95f),
+          2.0f);
+    }
+    dl->AddRect(ImVec2(c.x - half.x, c.y - half.y),
+                ImVec2(c.x + half.x, c.y + half.y), IM_COL32(15, 10, 8, 255),
+                3.0f, 0, 2.0f);
+    if (isaac.kitMode & Arena::Tuning::ISAAC_STORED_SANCTUARY_BIT) {
+      dl->AddCircle(c, 20.0f, rgba(GOLD, 0.9f * breathe), 24, 2.5f);
+    }
+    if (isaac.kitMode & Arena::Tuning::ISAAC_STORED_LAST_LIGHT_BIT) {
+      dl->AddRectFilledMultiColor(ImVec2(c.x - 3.0f, c.y - 70.0f),
+                                  ImVec2(c.x + 3.0f, c.y - half.y),
+                                  IM_COL32(255, 250, 230, 0),
+                                  IM_COL32(255, 250, 230, 0),
+                                  IM_COL32(255, 250, 230, 220),
+                                  IM_COL32(255, 250, 230, 220));
+    }
+  }
 
-    // Lifeline: while he holds the bond, light runs along it.
-    const bool channelling = (isaac.flags & PlayerFlags::Charging) != 0 &&
-                             isaac.chargeSlot == 1 && isaac.kitMode != 0 &&
-                             isaac.health > 0.0f;
-    if (channelling) {
-      float ix, iy;
-      if (!positionOf(id, ix, iy)) continue;
-      const float lift = 30.0f;
-      ImVec2 from = toScreen(ix, iy);
-      from.y -= lift;
-      ImVec2 to = toScreen(isaac.kitX, isaac.kitY);
-      if (isaac.kitMode == 1) to.y -= lift;  // an ally: their chest
-      dl->AddLine(from, to, rgba(GOLD, 0.22f), 9.0f);
-      dl->AddLine(from, to, rgba(GOLD, 0.75f), 2.0f);
-      // Pulses flow out to an ally (healing them), and in from a rock (his
-      // own strength drawn from it).
-      const bool outward = isaac.kitMode == 1;
-      for (int k = 0; k < 3; k++) {
-        float u = std::fmod(timeSeconds * 1.25f + k / 3.0f, 1.0f);
-        float s = outward ? u : 1.0f - u;
-        ImVec2 p(from.x + (to.x - from.x) * s, from.y + (to.y - from.y) * s);
-        float fade = std::sin(u * 3.14159f);
-        dl->AddCircleFilled(p, 7.0f, rgba(GOLD, 0.30f * fade));
-        dl->AddCircleFilled(
-            p, 3.2f, IM_COL32(255, 248, 220, static_cast<int>(255 * fade)));
+  for (const auto& [id, view] : arena->players()) {
+    if (view.state.characterId != Arena::CharacterId::Mina) continue;
+    const PlayerState& mina = view.state;
+    if (mina.health <= 0.0f) continue;
+    // Mina's ball (MINA_KIT.md). Away from her it shows the blast Detonate
+    // would make there; at her feet it sits at her instep. The fuse burns
+    // brighter with Heat, a pip per point over it. Coming back, a ring
+    // closes on her feet and turns white when a Kick now is Perfect.
+    using namespace Arena::Tuning;
+    const uint8_t ball = mina.kitMode & MINA_BALL_MASK;
+    const int heat = minaHeat(mina.resource);
+    const float full = static_cast<float>(heat) / MINA_HEAT_MAX;
+    const bool perfect = (mina.kitMode & MINA_PERFECT_BIT) != 0;
+    const bool zone = (mina.kitMode & MINA_ZONE_BIT) != 0;
+    float fx = mina.x, fy = mina.y;
+    positionOf(id, fx, fy);
+    const ImVec2 feet = toScreen(fx, fy);
+    auto pips = [&](ImVec2 c, int n, float r) {
+      for (int i = 0; i < MINA_HEAT_MAX; i++) {
+        const int row = i / 5, col = i % 5;
+        const ImVec2 pc(c.x + (col - 2) * (r * 2.6f), c.y - row * (r * 2.6f));
+        dl->AddCircleFilled(pc, r, IM_COL32(20, 16, 14, 200));
+        if (i < n) dl->AddCircleFilled(pc, r * 0.8f, rgba(FUSE, 1.0f));
+      }
+    };
+    auto drawBall = [&](ImVec2 at, float br, float glow, int n, bool big,
+                        float dx, float dy, bool rolling) {
+      const float flicker =
+          0.5f + 0.5f * std::sin(timeSeconds * (10.0f + 30.0f * glow));
+      const ImVec2 c(at.x, at.y - br);
+      dl->AddEllipseFilled(ImVec2(at.x, at.y + 1.0f), ImVec2(br, br * 0.4f),
+                           IM_COL32(0, 0, 0, 140), 0.0f, 16);
+      dl->AddCircleFilled(c, br + 4.0f + 6.0f * glow,
+                          rgba(FUSE, (0.15f + 0.35f * glow) *
+                                         (0.7f + 0.3f * flicker)));
+      drawMinaBomb(dl, c, br, big, dx, dy, rolling ? timeSeconds : -1.0f);
+      dl->AddCircleFilled(ImVec2(c.x + br * 0.35f, c.y - br * 0.85f),
+                          2.0f + 2.5f * glow * flicker, rgba(FUSE, 1.0f));
+      pips(ImVec2(c.x, c.y - br - 8.0f), n, 3.0f);
+    };
+    auto blastRing = [&](ImVec2 at, float r, float glow, bool maxed) {
+      dl->AddEllipseFilled(at, ImVec2(r, r * 0.5f),
+                           rgba(FUSE, 0.03f + 0.06f * glow), 0.0f, 40);
+      dl->AddEllipse(at, ImVec2(r, r * 0.5f), rgba(FUSE, 0.2f + 0.4f * glow),
+                     0.0f, 40, maxed ? 3.0f : 1.5f);
+    };
+
+    // The Big One: its own ball, Heat and blast.
+    if (mina.kitMode & MINA_BIG_BIT) {
+      const int bh = minaBigHeat(mina.resource);
+      const float bg = static_cast<float>(bh) / MINA_HEAT_MAX;
+      if (inSight(mina.propX, mina.propY)) {
+        const ImVec2 at = toScreen(mina.propX, mina.propY);
+        blastRing(at, MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * bh, bg,
+                  bh >= MINA_HEAT_MAX);
+        drawBall(at, 20.0f, bg, bh, true, 0.0f, 1.0f, false);
       }
     }
+    // Her mark: a bounty reticle over it.
+    if (mina.linkId != 0) {
+      auto it = arena->enemies().find(mina.linkId);
+      if (it != arena->enemies().end() && it->second.hasPosition &&
+          inSight(it->second.x, it->second.y)) {
+        const ImVec2 m = toScreen(it->second.x, it->second.y);
+        const float r = 26.0f + 3.0f * std::sin(timeSeconds * 4.0f);
+        dl->AddCircle(ImVec2(m.x, m.y - 30.0f), r, rgba(FUSE, 0.9f), 24, 2.0f);
+        for (int k = 0; k < 4; k++) {
+          const float a = k * 1.5708f;
+          const ImVec2 d(std::cos(a), std::sin(a));
+          dl->AddLine(ImVec2(m.x + d.x * (r - 6.0f), m.y - 30.0f + d.y * (r - 6.0f)),
+                      ImVec2(m.x + d.x * (r + 8.0f), m.y - 30.0f + d.y * (r + 8.0f)),
+                      rgba(FUSE, 0.9f), 2.0f);
+        }
+      }
+    }
+    if (zone) {
+      dl->AddEllipse(feet, ImVec2(30.0f, 13.0f), rgba(GOLD, 0.7f), 0.0f, 24,
+                     2.0f);
+    }
+    if (ball == MINA_BALL_GONE) continue;  // a new one is forming
+    // Coming back: the timing ring closes on her feet as it nears.
+    if (ball == MINA_BALL_RETURNING || perfect) {
+      const float d = std::hypot(mina.kitX - fx, mina.kitY - fy);
+      const float r = ball == MINA_BALL_FEET ? 16.0f
+                                             : 16.0f + std::min(d, 400.0f) * 0.18f;
+      dl->AddEllipse(feet, ImVec2(r, r * 0.45f),
+                     perfect ? IM_COL32(255, 255, 255, 240) : rgba(FUSE, 0.6f),
+                     0.0f, 32, perfect ? 3.5f : 2.0f);
+    }
+    if (ball == MINA_BALL_FEET) {
+      if (!inSight(fx, fy)) continue;
+      drawBall(ImVec2(feet.x + 14.0f, feet.y + 2.0f), 9.0f, full, heat, false,
+               0.0f, 1.0f, false);
+      continue;
+    }
+    if (!inSight(mina.kitX, mina.kitY)) continue;
+    ImVec2 at = toScreen(mina.kitX, mina.kitY);
+    if (ball == MINA_BALL_STUCK) at.y -= 34.0f;  // on its rider's head
+    blastRing(toScreen(mina.kitX, mina.kitY),
+              MINA_BLAST_RADIUS + MINA_BLAST_RADIUS_PER_HEAT * heat, full,
+              heat >= MINA_HEAT_MAX);
+    // Rolls away from her on the way out, toward her on the way back.
+    const bool moving =
+        ball == MINA_BALL_FLYING || ball == MINA_BALL_RETURNING;
+    const float away = ball == MINA_BALL_RETURNING ? -1.0f : 1.0f;
+    drawBall(at, 11.0f, full, heat, false, (mina.kitX - fx) * away,
+             (mina.kitY - fy) * away, moving);
   }
 
   // Help calls: rings spreading from where the caller stood.
@@ -576,18 +671,5 @@ void ArenaView::drawCrewOverhead(ImDrawList* dl) {
            id == me ? "HELP CALLED" : "HELP!");
     }
 
-    // Lifeline's channel: how long he has held the bond, at its middle.
-    if (state.characterId == Arena::CharacterId::Isaac &&
-        (state.flags & PlayerFlags::Charging) != 0 && state.chargeSlot == 1 &&
-        state.kitMode != 0 && !dead) {
-      ImVec2 to = toZoomedScreen(state.kitX, state.kitY);
-      ImVec2 mid((feet.x + to.x) * 0.5f,
-                 (feet.y + to.y) * 0.5f - 30.0f * camera->zoom - 14.0f);
-      const float w = 56.0f;
-      bar(dl, ImVec2(mid.x - w * 0.5f, mid.y), w, 5.0f, state.charge / 255.0f,
-          rgba(GOLD, 1.0f));
-      text(dl, ImVec2(mid.x, mid.y - 13.0f), rgba(GOLD, 0.95f), 10.0f,
-           "LIFELINE");
-    }
   }
 }

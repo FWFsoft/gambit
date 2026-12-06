@@ -125,6 +125,9 @@ struct Player : public Animatable {
   float threatBonus = 1.0f;
   // Effect-lab training ally: takes effects but never takes damage.
   bool trainingDummy = false;
+  // Training's healer drill: a training ally that does take damage (and goes
+  // down, and is back 3 s later), for a healer to keep alive.
+  bool drillPatient = false;
 
   // Downed / revive
   float reviveProgress = 0.0f;
