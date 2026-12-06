@@ -78,4 +78,13 @@ Action nextAction(const Player& player, const Build& plan, int round);
 // build counts filled tiers 1-3 across all trees instead.
 float completion(const Player& player, const Build& plan);
 
+// Balance lab only (ArenaSim --preset, G5 #127): empty `player`'s suit
+// and pack, then slot `plan`'s whole end state straight away, through the
+// same slot rules a player meets (every tier open, no round cap): the core,
+// the deep tree to tier 4 (Exalted), the shallow tree to tier 3 and the
+// other trees to tier 2, as nextAction would finish it; a wide build takes
+// every tree to tier 3 with a different genus in each. The core genus fills
+// every tree but the deep one. False if any step was refused.
+bool presetEndState(Player& player, const Build& plan);
+
 }  // namespace CpuBuilds

@@ -79,6 +79,16 @@ constexpr int BASTION_BASE_CAP = 3;
 constexpr float BASTION_HEALTH_PER_GUARD = 25.0f;
 constexpr int OVERKILL_MAX = 10;
 constexpr float OVERKILL_PER_STACK = 0.10f;
+// Overkill's other half, "crit chance past a line becomes crit damage"
+// (G5 follow-up, #127). Crit chance tops out at 45% today (Sharpened 40% +
+// Killer Instinct 5%), so the spec's line of 100% never paid out. Each
+// Overkill stack also adds OVERKILL_STACK_CRIT crit chance, so stacking
+// Sharpened pushes crit past the line; every point over it is worth
+// OVERKILL_CRIT_RATIO points of crit damage. OVERKILL_STACK_CRIT = 0 is
+// the old talent (stacks give crit damage only).
+constexpr float OVERKILL_STACK_CRIT = 0.10f;
+constexpr float OVERKILL_CRIT_LINE = 1.0f;
+constexpr float OVERKILL_CRIT_RATIO = 1.0f;
 constexpr int OVERCLOCK_VULNERABLE = 3;
 constexpr int OVERCLOCK_EXTRA_EMPOWERED = 3;
 constexpr int OVERCLOCK_OPENER = 2;

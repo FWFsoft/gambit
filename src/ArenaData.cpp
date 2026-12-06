@@ -1549,7 +1549,9 @@ std::string talentText(const SuitNode& node) {
                              {"health", T::BASTION_HEALTH_PER_GUARD}});
     case Talent::Overkill:
       return Text::fmt(key, {{"pct", pct(T::OVERKILL_PER_STACK)},
-                             {"max", T::OVERKILL_MAX}});
+                             {"crit", pct(T::OVERKILL_STACK_CRIT)},
+                             {"max", T::OVERKILL_MAX},
+                             {"line", pct(T::OVERKILL_CRIT_LINE)}});
     case Talent::Overclock:
       return Text::fmt(key, {{"vulnerable", T::OVERCLOCK_VULNERABLE},
                              {"extra", T::OVERCLOCK_EXTRA_EMPOWERED},

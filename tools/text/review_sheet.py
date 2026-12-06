@@ -99,7 +99,7 @@ FLAGS = {
     "talent.conduit.desc": "'1 stack' fixed text; it also never gives more than you hold (not said).",
     "talent.gather.desc": "Incomplete: it gathers for 0.6 s of flight, and Doomed debuffs are copied, not taken.",
     "talent.bastion.desc": "'1 Guard' and 'by 1' fixed text.",
-    "talent.overkill.desc": "Says what cannot happen yet: crit chance never passes 100% today (see DECISIONS, G5).",
+    "talent.overkill.desc": "Long: two rules in one tooltip (stacks give crit damage and chance; chance past 100% turns into damage). Wording rewritten by an agent for the G5 Overkill fix; needs a human pass.",
     "talent.overclock.desc": "'each fight' means an enemy within 400 after 5 s with none (not said); Fortified holds the Vulnerable off (not said).",
     "talent.momentum.desc": "'1% per 1%' ratio is fixed text.",
     "suit.node.signature": "Gold ring has no words; this line is the only label for it.",

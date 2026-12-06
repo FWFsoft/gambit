@@ -21,6 +21,89 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-05: Every build beats its bare kit; Chimera is the one to watch; Overkill's dead half fixed (G5, #127)
+- **Decision:**
+  - **Build lab (sim only):** `ArenaSim --preset Hero=Build` hands a bot
+    its build's whole end state as round 1 starts, through the normal slot
+    rules: core, deep tree to tier 4 (Exalted), shallow tree to tier 3,
+    other trees to tier 2. A wide build takes every tree to tier 3, with one
+    genus per tree. `--bare Hero` keeps the suit empty. Either way that bot
+    never slots again. Every build costs the same 17 Raw infusions.
+  - **Result:** 80 seeds per row (20 each from seeds 1, 101, 201, 301), the
+    default crew. Score vs the same hero's bare kit; z is the difference
+    over its standard error.
+
+    | Build | Hero | Score (bare) | vs bare | Dmg out | Heal out | Hero downs | Crew downs |
+    |---|---|---|---|---|---|---|---|
+    | bare kit | Suds / Gravon / Isaac / Zephyr | 3115 / 4774 / 1468 / 5974 | | 4049 / 12727 / 0 / 9044 | 0 / 0 / 2319 / 0 | 0.23 / 0.71 / 0.83 / 0.35 | 1.75 / 2.46 / 1.65 / 1.52 |
+    | 1. Permafrost Lockdown | Zephyr | 7157 | +20% (z 5.8) | 14100 | 0 | 0.08 | 0.85 |
+    | 2. Puppet Master | Zephyr | 8393 | +40% (z 11.7) | 26055 | 0 | 0.00 | 0.70 |
+    | 3. Gravity Well | Zephyr | 8380 | +40% (z 12.6) | 9470 | 110 | 0.09 | 1.04 |
+    | 4. Hot Potato | Zephyr | 8824 | +48% (z 14.4) | 12584 | 0 | 0.17 | 1.24 |
+    | 5. Battery | Isaac | 4289 | +192% (z 36.7) | 11170 | 1403 | 0.19 | 0.53 |
+    | 6. Plague Doctor | Isaac | 4052 | +176% (z 23.5) | 0 | 516 | 0.00 | 0.03 |
+    | 7. Courier | Isaac | 1214 | **-17% (z -6.8)** | 0 | 1318 | 0.06 | 0.19 |
+    | 7. Courier | Zephyr | 6732 | +13% (z 4.2) | 11050 | 0 | 0.11 | 1.34 |
+    | 8. Thornwall | Suds | 5748 | +85% (z 17.4) | 13571 | 0 | 0.03 | 1.01 |
+    | 9. Pressure Keg | Suds | 5370 | +72% (z 15.3) | 15709 | 30 | 0.01 | 1.19 |
+    | 10. Glacier Turret | Suds | 7134 | +129% (z 26.0) | 26704 | 0 | 0.01 | 0.30 |
+    | 10. Glacier Turret | Gravon | 8381 | +76% (z 22.2) | 27666 | 0 | 0.01 | 0.81 |
+    | 11. Haymaker | Gravon | 9215 | +93% (z 27.2) | 33281 | 8 | 0.09 | 0.85 |
+    | 12. Glass Comet | Gravon | 7968 | +67% (z 22.0) | 26093 | 0 | 0.05 | 0.85 |
+    | 13. Momentum | Gravon | 8151 | +71% (z 22.4) | 27147 | 0 | 0.06 | 0.76 |
+    | 14. Plague Chain | Gravon | 8276 | +73% (z 21.8) | 24836 | 0 | 0.08 | 1.04 |
+    | 15. Cauterizer | Gravon | 8825 | +85% (z 24.6) | 31725 | 5 | 0.05 | 0.59 |
+    | 16. Overkill | Gravon | 7498 | +57% (z 18.0) | 24164 | 0 | 0.03 | 0.84 |
+    | 17. Core Loop | Suds / Gravon / Isaac / Zephyr | 5032 / 7332 / 4294 / 8221 | +62 / +54 / +193 / +38% | | | | 0.66 / 0.86 / 0.53 / 0.96 |
+    | 18. Chimera | Suds / Gravon / Isaac / Zephyr | 6565 / 9152 / 6668 / 8721 | +111 / +92 / +354 / +46% | | | | 0.59 / 0.72 / 0.16 / 0.80 |
+
+    For context, normal play (drops, random build) scores 3284 / 7206 / 1812
+    / 6500. Builds there are rarely finished; only Gravon gets most of his.
+  - **Overkill:** the "crit chance over 100% becomes crit damage" half could
+    never pay out, because crit chance tops out at 45% (Sharpened 40% + Killer
+    Instinct 5%). Now each Overkill stack also adds 10% crit chance
+    (`OVERKILL_STACK_CRIT`), so stacking Sharpened is the way past 100%. The
+    line (`OVERKILL_CRIT_LINE`, 100%) and ratio (`OVERKILL_CRIT_RATIO`, 1) are
+    constants. The tooltip says both rules.
+- **Pillars:**
+  - **Creative Builds:** serves, with a warning. Every build beats its bare
+    kit, but Chimera (wide, one genus per tree) is first or second on every
+    hero: top for Isaac (+354%) and near the top for the rest (Gravon 9152 vs
+    Haymaker 9215; Zephyr 8721 vs Hot Potato 8824; Suds 6565, second to
+    Glacier Turret). That is a dominant-option risk.
+  - **Comradery:** serves. Most builds cut crew downs a lot, Courier and
+    Plague Doctor most of all (1.65 to 0.19 and 0.03).
+  - **Clarity:** neutral. The Overkill tooltip is longer; it's flagged for the
+    human copy pass (#85).
+- **Why:**
+  - **Courier on Isaac** is the one build that loses score to its bare kit
+    (-17%). It still makes the crew far safer (crew downs 1.65 to 0.19), and
+    Isaac heals less because there is less to heal. Winger score doesn't
+    count prevented damage, so this is a scoring gap more than a weak build.
+  - **Chimera's edge** probably comes from four tier-3 talents (one per tree)
+    against a deep build's one tier-3 and one tier-4 for the same 17
+    infusions, plus Hybrid Vigor counting four genera. Not changed here; it
+    needs a design call: cap the wide path, or make depth pay more.
+  - **Overkill:** three options were compared on Gravon. (a) Keep the 100%
+    line and drop the dead half from the text. (b) Move the line to 40% with
+    4x conversion, which is a hidden flat +20% crit damage while Sharpened.
+    (c) Stacks add crit chance, so the 100% line becomes reachable. Results
+    (score, 80 seeds): Overkill build 7498 / 7586 / 7633 (±125), all within
+    noise; Haymaker 9215 in all three. (c) keeps the spec's fantasy ("stack
+    Sharpened until every hit crits, then crits get bigger") and rewards
+    combining Sharpened sources (Crown, Focused, Inspired), so it was chosen.
+  - **Sim limit:** the CPU pilot never fully charges Gravon's Ravager's Edge,
+    his only Sharpened. So in the sim Haymaker's Overkill never fires, and
+    the Overkill build only gets Sharpened from its Crown. A human Gravon will
+    see more of it; check it in a playtest.
+- **Status:** Built, needs review (Chimera's lead and the Overkill rework).
+- **Where:** `include/CpuBuilds.h`, `src/CpuBuilds.cpp` (`presetEndState`),
+  `tests/arena_sim.cpp` (`--preset`, `--bare`, dmg out and score ±se
+  columns), `include/TalentTuning.h`, `src/Infusions.cpp`,
+  `src/ArenaData.cpp`, `assets/text/en.txt`, `tests/test_cpu_builds.cpp`,
+  `tests/test_signature_talents.cpp`, `tools/text/review_sheet.py`,
+  `docs/copy/REVIEW.md`.
+
 ## 2026-12-02: Venoxarid Elite gets a hand-keyed overhand right, like the Grunt
 - **Decision:** The Elite's `attack` is now data
   (`art/models/VenoxaridElite.anim.json`), keyed the same way as the Grunt's:
