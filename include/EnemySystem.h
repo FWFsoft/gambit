@@ -166,6 +166,14 @@ class EnemySystem {
   // A Warden's chained prisoners (living, not freed).
   std::vector<Enemy*> chainedPrisoners(uint32_t wardenId);
 
+  // Hex totems (#126). A Winger's heal landing on a hero at (x, y) burns
+  // out every planted totem whose field reaches them (the healer gets the
+  // kill); a purify there turns each into a buff zone. Returns how many.
+  int cleanseHexAt(float x, float y, uint32_t heroId);
+  int purifyHexAt(float x, float y, uint32_t heroId);
+  // A planted totem whose field covers (x, y), or null.
+  Enemy* hexFieldAt(float x, float y);
+
   // Record an enemy death (for DoT and other non-combat deaths)
   void recordDeath(uint32_t enemyId, uint32_t killerId) {
     pendingDeaths.push_back({enemyId, killerId});
@@ -275,6 +283,15 @@ class EnemySystem {
                      uint32_t& catcher) const;
   // A prisoner trails its Warden, or flees once free (issue #108).
   void updatePrisoner(Enemy& enemy, float deltaTime);
+  // A planted Hex totem keeps its debuff on heroes in its field (#126).
+  void updateHexField(Enemy& enemy,
+                      std::unordered_map<uint32_t, Player>& players,
+                      float deltaTime);
+  // A Burner: quenched at the water's edge, else its fire burns (#126).
+  void updateBurner(Enemy& enemy, std::unordered_map<uint32_t, Player>& players,
+                    float deltaTime);
+  // The Bruiser's haymaker lands (#126).
+  void resolveBruiser(Enemy& enemy, float damage, float dirX, float dirY);
   const Player* pickDiveVictim(const Enemy& enemy,
                                const std::unordered_map<uint32_t, Player>& players) const;
   float lastChannelStartMs = -1e9f;

@@ -116,6 +116,15 @@ constexpr uint8_t DiverCaught = 0x08;
 // its Warden's id (for the chain drawn between them).
 constexpr uint8_t WardenExposed = 0x02;
 constexpr uint8_t PrisonerFreed = 0x02;
+// A Hex totem (#126) reuses them: planted (its field is live), and which
+// debuff its field keeps on (HexDebuffMask >> HexDebuffShift: the
+// Enemy::HexDebuff). While it plants it is in Attack with the windup byte.
+constexpr uint8_t HexPlanted = 0x02;
+constexpr uint8_t HexDebuffMask = 0x0C;
+constexpr int HexDebuffShift = 2;
+// A Burner (#126): on fire (its aura burns), or quenched (Brittle).
+constexpr uint8_t BurnerBurning = 0x02;
+constexpr uint8_t BurnerQuenched = 0x04;
 // Taunted: held on its holder whatever the threat (#106 taunts).
 constexpr uint8_t Taunted = 0x20;
 constexpr uint8_t DroppedCivilianProps = 0x40;
@@ -545,7 +554,10 @@ enum class Announcement : uint8_t {
   QuestionChanneler = 18,
   QuestionJuggernaut = 19,
   QuestionDiver = 20,
-  QuestionWarden = 21
+  QuestionWarden = 21,
+  QuestionBruiser = 22,   // H4 (#126)
+  QuestionHexTotem = 23,
+  QuestionBurner = 24
 };
 
 struct GameEventPacket {
@@ -710,7 +722,10 @@ enum class DebugCommandKind : uint8_t {
   SpawnWarden = 13,     // a Warden and its prisoners (issue #108)
   // Mythic+ pack trial (MPLUS_SPIKE.md): freeze the round, heal the crew,
   // and drop a fresh pack where the player aims.
-  PackTrial = 14
+  PackTrial = 14,
+  // An enemy question where the player aims; arg = its Arena::EnemyKind
+  // (the H4 questions, #126: Bruiser, Hex totem, Burner).
+  SpawnQuestion = 15
 };
 
 // Effect lab: drive each effect verb by hand to judge how it looks.

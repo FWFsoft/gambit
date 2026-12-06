@@ -2233,6 +2233,8 @@ void onHealDone(AbilitySystem& sys, Player& healer, Player& target,
     sys.fxEffectVerb(EffectVerb::Purify, becomes, targetId, false, ally->x,
                      ally->y, static_cast<float>(stacks),
                      static_cast<float>(after), healerId, healer.x, healer.y);
+    // ... and a Hex totem's field over them turns into a buff zone (#126).
+    sys.enemySystem().purifyHexAt(ally->x, ally->y, healerId);
   }
 }
 

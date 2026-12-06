@@ -76,6 +76,9 @@ enemy.venoxarid_channeler = Venoxarid Channeler
 enemy.venoxarid_diver = Venoxarid Diver
 enemy.venoxarid_warden = Venoxarid Warden
 enemy.withered_prisoner = Withered prisoner
+enemy.venoxarid_bruiser = Venoxarid Bruiser
+enemy.hex_totem = Hex totem
+enemy.magnarok_burner = Magnarok Burner
 
 # ---- Kits, infusions, parts, talents -----------------------------------------
 kit.eliana.title = the Witch
@@ -749,6 +752,12 @@ banner.warden.title = A WARDEN
 banner.warden.sub = Heal beside its prisoners to free them
 banner.juggernaut.title = A JUGGERNAUT
 banner.juggernaut.sub = Strikers cut its armour. Stagger it for everyone
+banner.bruiser.title = A BRUISER
+banner.bruiser.sub = Defenders: stand in front of it. It hunts whoever can't
+banner.hex_totem.title = A HEX TOTEM
+banner.hex_totem.sub = Wingers: heal someone in its field to burn it out
+banner.burner.title = A BURNER
+banner.burner.sub = Drive it to the water's edge to put its fire out
 banner.roof_turret.title = ROOF TURRET ONLINE
 banner.roof_turret.sub = It guards the ship. Hit a foe last and its kill is yours
 banner.night.title = NIGHT

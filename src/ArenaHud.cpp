@@ -421,23 +421,42 @@ void ArenaView::handleHotkeys() {
     nameplates = !nameplates;
     EventBus::instance().publish(NameplatesToggledEvent{nameplates});
   }
-  // F3: fog of war on / off, to compare.
-  if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) fogEnabled = !fogEnabled;
+  // F3: fog of war on / off, to compare (Ctrl+F3 spawns a Burner below).
+  if (ImGui::IsKeyPressed(ImGuiKey_F3, false) &&
+      !ImGui::IsKeyDown(ImGuiKey_LeftCtrl) &&
+      !ImGui::IsKeyDown(ImGuiKey_RightCtrl)) {
+    fogEnabled = !fogEnabled;
+  }
   // F4: the look on / off, to compare with the plain render.
   if (ImGui::IsKeyPressed(ImGuiKey_F4, false) && presentation) {
     presentation->toggle();
   }
 
   // Playtest shortcuts
+  // Ctrl+F1 / F2 / F3: the H4 questions where you aim (#126): a Bruiser,
+  // a Hex totem, a Burner.
+  const bool ctrl =
+      ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_RightCtrl);
+  if (ctrl) {
+    const ImGuiKey keys[3] = {ImGuiKey_F1, ImGuiKey_F2, ImGuiKey_F3};
+    const Arena::EnemyKind kinds[3] = {Arena::EnemyKind::VenoxaridBruiser,
+                                       Arena::EnemyKind::VenoxaridHexTotem,
+                                       Arena::EnemyKind::MagnarokBurner};
+    for (int i = 0; i < 3; i++) {
+      if (ImGui::IsKeyPressed(keys[i], false)) {
+        debug(DebugCommandKind::SpawnQuestion, static_cast<uint8_t>(kinds[i]));
+      }
+    }
+  }
   // F1: a Juggernaut where you aim; Shift+F1: a Behemoth.
-  if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
+  if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
     bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
                  ImGui::IsKeyDown(ImGuiKey_RightShift);
     debug(shift ? DebugCommandKind::SpawnBehemoth
                 : DebugCommandKind::SpawnJuggernaut);
   }
   // F2: the roof turrets; Shift+F2: a Diver where you aim (issue #107).
-  if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
+  if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
     bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
                  ImGui::IsKeyDown(ImGuiKey_RightShift);
     debug(shift ? DebugCommandKind::SpawnDiver : DebugCommandKind::RoofTurrets);

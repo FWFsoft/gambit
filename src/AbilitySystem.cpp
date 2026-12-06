@@ -938,6 +938,16 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     damage *= enemy.heavyPoise() ? Arena::Tuning::OFF_BALANCE_TAKEN_HEAVY
                                  : Arena::Tuning::OFF_BALANCE_TAKEN;
   }
+  // A Hex totem is slow to break by damage (#126): the grey numbers say
+  // so. Cleansing it is the quick way.
+  if (enemy.type == Arena::EnemyKind::VenoxaridHexTotem) {
+    damage *= Arena::Tuning::HEX_DAMAGE_TAKEN;
+    glanced = true;
+  }
+  // A quenched Burner is Brittle (#126).
+  if (enemy.type == Arena::EnemyKind::MagnarokBurner && enemy.quenched) {
+    damage *= Arena::Tuning::BURNER_BRITTLE_DAMAGE_TAKEN;
+  }
   if (damage <= 0.0f) return 0.0f;
   float applied = std::min(damage, enemy.health);
   if (attacker) {
@@ -1264,6 +1274,12 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
         kit->onAllyHealed(*this, observer, target, applied);
     }
   }
+  // A Winger's heal on someone standing in a Hex totem's field burns the
+  // totem out (#126). After the heal's own hooks, so a Purifier talent
+  // that turned the hex debuff on the healed ally has its say first.
+  if (healerId != 0 && healer && enemies && isArchetype(*healer, Arena::Archetype::Winger)) {
+    enemies->cleanseHexAt(target.x, target.y, healerId);
+  }
   return applied;
 }
 
@@ -1303,6 +1319,13 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
   if (enemy.type == Arena::EnemyKind::VenoxaridDiver &&
       type != EffectType::Stunned && type != EffectType::Snared &&
       type != EffectType::Slow && type != EffectType::Grappled) {
+    return;
+  }
+
+  // A planted Hex totem is a fixture (#126): nothing grabs, lifts or
+  // confuses it.
+  if (enemy.type == Arena::EnemyKind::VenoxaridHexTotem && enemy.hexPlanted &&
+      (type == EffectType::Grappled || type == EffectType::Confused)) {
     return;
   }
 
@@ -1528,6 +1551,11 @@ int flipEffects(AbilitySystem& sys, EffectManager& manager, uint32_t sourceId,
       x = player->x;
       y = player->y;
       after = manager.getPlayerEffects(targetId).getStacks(flip.becomes);
+      // A purify on a hero in a Hex totem's field turns the totem's field
+      // into a buff zone (#126).
+      if (verb == EffectVerb::Purify) {
+        sys.enemySystem().purifyHexAt(x, y, sourceId);
+      }
     }
     sys.fxEffectVerb(verb, flip.becomes, targetId, isEnemy, x, y,
                      static_cast<float>(flip.stacks),

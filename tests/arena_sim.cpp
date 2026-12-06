@@ -412,6 +412,14 @@ struct JuggernautTrial {
   // Diver: leaps begun and landed, heroes it put down, damage it dealt.
   int dives = 0, landed = 0, downed = 0;
   float mauled = 0.0f;
+  // H4 (#126): heroes a Bruiser put down; how a Hex totem ended and the
+  // hero-seconds spent under its hex; a Burner quenched, and its fire's
+  // damage to the crew.
+  int bruiserDowns = 0;
+  Enemy::HexEnd hexEnd = Enemy::HexEnd::None;
+  float hexedSec = 0.0f;
+  bool quenched = false;
+  float burned = 0.0f;
   // F6: which question, and whether it came with a ship raid.
   Arena::EnemyKind kind = Arena::EnemyKind::Count;
   bool raid = false;
@@ -613,6 +621,11 @@ void questionTick(Simulation& sim, RunStats& out) {
     t.casts = e->castsStarted;
     t.interrupted = e->castsInterrupted;
     t.completed = e->castsCompleted;
+    t.bruiserDowns = e->bruiserDowns;
+    t.hexEnd = e->hexEnd;
+    t.hexedSec = e->hexedMs / 1000.0f;
+    t.quenched = e->quenched;
+    t.burned = e->burned;
     if (e->state == EnemyState::Dead) {
       t.done = true;
       t.killed = true;
@@ -755,6 +768,42 @@ void printQuestions(const std::vector<RunStats>& runs) {
       }
       std::printf("      caught %d of %d; it downed %.2f heroes per match\n",
                   killed, seen, downed / n);
+    }
+    if (q.kind == Arena::EnemyKind::VenoxaridBruiser) {
+      int downs = 0;
+      for (const RunStats& r : runs) {
+        for (const JuggernautTrial& t : r.questions) {
+          if (t.kind == q.kind) downs += t.bruiserDowns;
+        }
+      }
+      std::printf("      it downed %.2f heroes per match\n", downs / n);
+    }
+    if (q.kind == Arena::EnemyKind::VenoxaridHexTotem) {
+      int ends[4] = {0, 0, 0, 0};
+      float hexed = 0.0f;
+      for (const RunStats& r : runs) {
+        for (const JuggernautTrial& t : r.questions) {
+          if (t.kind != q.kind) continue;
+          ends[static_cast<int>(t.hexEnd)]++;
+          hexed += t.hexedSec;
+        }
+      }
+      std::printf("      cleansed %d, purified %d, broken %d, outlived its "
+                  "round %d; %.1f hero-seconds hexed each\n",
+                  ends[1], ends[2], ends[3], ends[0], hexed / seen);
+    }
+    if (q.kind == Arena::EnemyKind::MagnarokBurner) {
+      int quenched = 0;
+      float burned = 0.0f;
+      for (const RunStats& r : runs) {
+        for (const JuggernautTrial& t : r.questions) {
+          if (t.kind != q.kind) continue;
+          quenched += t.quenched;
+          burned += t.burned;
+        }
+      }
+      std::printf("      quenched %d of %d; its fire did %.0f to the crew "
+                  "per match\n", quenched, seen, burned / n);
     }
     if (q.kind == Arena::EnemyKind::VenoxaridChanneler && casts > 0) {
       std::printf("      rallies: %d begun, %d%% interrupted, %d%% finished\n",
