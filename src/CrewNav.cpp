@@ -57,10 +57,27 @@ uint64_t CrewNav::solidSignature() const {
   return h;
 }
 
+void CrewNav::setFocus(float x, float y, float radius) {
+  // Moved far enough to matter (a new landing site, a bigger zone): rebake
+  // at the next refresh.
+  if (std::hypot(x - focusX, y - focusY) > 200.0f ||
+      std::abs(radius - focusR) > 200.0f) {
+    focusX = x;
+    focusY = y;
+    focusR = radius;
+    checkMs = 0.0f;
+    signature = 0;
+  }
+}
+
 bool CrewNav::refresh(float dtMs) {
+  if (focusR <= 0.0f)
+    return false; // not until we know where the crew is (setFocus)
   checkMs -= dtMs;
-  if (navMesh && checkMs > 0.0f)
-    return true;
+  if (checkMs > 0.0f)
+    return navMesh != nullptr;
+  // Checked (and, after a failed bake, retried) once a second, not every
+  // tick.
   checkMs = 1000.0f;
   const uint64_t now = solidSignature();
   if (navMesh && now == signature)
@@ -85,8 +102,17 @@ bool CrewNav::bake() {
   cfg.minRegionArea = 8 * 8;
   cfg.mergeRegionArea = 20 * 20;
   cfg.maxVertsPerPoly = 6;
-  const float bmin[3] = {-halfW, -1.0f, -halfH};
-  const float bmax[3] = {halfW, 4.0f, halfH};
+  // Only the area the crew can reach this match (around the ship), else
+  // the whole world: the big planet is too large to bake whole.
+  float x0 = -halfW, x1 = halfW, y0 = -halfH, y1 = halfH;
+  if (focusR > 0.0f) {
+    x0 = std::max(x0, focusX - focusR);
+    x1 = std::min(x1, focusX + focusR);
+    y0 = std::max(y0, focusY - focusR);
+    y1 = std::min(y1, focusY + focusR);
+  }
+  const float bmin[3] = {x0, -1.0f, y0};
+  const float bmax[3] = {x1, 4.0f, y1};
   rcVcopy(cfg.bmin, bmin);
   rcVcopy(cfg.bmax, bmax);
   rcCalcGridSize(cfg.bmin, cfg.bmax, cfg.cs, &cfg.width, &cfg.height);
@@ -101,8 +127,7 @@ bool CrewNav::bake() {
   }
   // One flat floor over the whole bounding box; what is not ground is
   // cut out below.
-  const float verts[12] = {-halfW, 0, -halfH, halfW,  0, -halfH,
-                           halfW,  0, halfH,  -halfW, 0, halfH};
+  const float verts[12] = {x0, 0, y0, x1, 0, y0, x1, 0, y1, x0, 0, y1};
   const int tris[6] = {0, 2, 1, 0, 3, 2};
   const unsigned char areas[2] = {RC_WALKABLE_AREA, RC_WALKABLE_AREA};
   rcRasterizeTriangles(&ctx, verts, 4, tris, areas, 2, *solid, 1);

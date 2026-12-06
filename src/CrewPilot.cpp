@@ -556,6 +556,8 @@ ClientInputPacket CrewPilot::drive(
     std::mt19937& rng, float dtMs, uint64_t tick, bool idle) {
   ClientInputPacket input;
   input.inputSequence = inputSequence++;
+  interactWanted = 0;
+  interactCooldownMs = std::max(0.0f, interactCooldownMs - dtMs);
   input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   input.aimX = me.x + 50.0f;
   input.aimY = me.y;
@@ -804,10 +806,15 @@ ClientInputPacket CrewPilot::drive(
       }
     }
 
+    // A worker carrying scrap to a turret repair spends it there instead of
+    // banking it (CrewBrain's objectives).
+    const bool working =
+        brain && brain->drives(me.id) && brain->orderFor(me.id).workId != 0;
     bool mustReturn = phase == Arena::MatchPhase::Round &&
                       (match.timeRemaining < 12.0f + shipDist / 200.0f ||
                        shipDist > match.zoneRadius - 110.0f ||
-                       me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD);
+                       (me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD &&
+                        !working));
     if (phase == Arena::MatchPhase::BossFight &&
         shipDist > match.zoneRadius - 110.0f) {
       mustReturn = true;
@@ -914,7 +921,19 @@ ClientInputPacket CrewPilot::drive(
     }
     if (crew && !special) {
       const Crew::Order& o = crew->orderFor(me.id);
-      if (o.valid) {
+      if (o.valid && o.workId != 0) {
+        // On an objective: stand on it, start nothing, interact in reach.
+        target = nullptr;
+        holding = true;
+        targetDist = 1e9f;
+        goalX = o.x;
+        goalY = o.y;
+        hasGoal = dist(me.x, me.y, o.x, o.y) > 10.0f;
+        if (o.interact && interactCooldownMs <= 0.0f) {
+          interactWanted = o.workId;
+          interactCooldownMs = 500.0f;
+        }
+      } else if (o.valid) {
         if (o.pullId) {
           const auto pull = enemies.find(o.pullId);
           if (pull != enemies.end() && hostile(pull->second)) {

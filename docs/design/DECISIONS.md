@@ -21,14 +21,64 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-06: The tank leads the crew to objectives, over the player
+- **Decision:** the crew brain leads the crew to objectives:
+  - **Who leads:** the tank leads the crew whenever there is one, CPU or
+    human, even with a human damage dealer or healer in the crew. With no
+    tank, the human leads.
+  - **What the CPU tank picks:** an objective by walking distance, skipping
+    any that would not leave time to get home before night. Derelict
+    turrets come first, because they hold the ship in the finale. It
+    re-picks twice a second.
+  - **How the crew does it:** the tank pulls the objective's guards first
+    (an outpost is its camp; kills count inside the ring, so the tank holds
+    the pack there). Then one CPU works it on the interact timer while the
+    tank stands guard on the side facing the nearest threat and the rest
+    cover from behind, holding. The worker keeps working through the fight
+    the repair's alarm draws.
+  - **Who works it:** not the healer if anyone else can. The tank only when
+    nobody else can (the tank kills most, so it carries most scrap: a
+    turret repair costs 8). A worker carrying a heavy load spends it on the
+    turret instead of walking home to bank it.
+  - **Covering the human:** a human already working an objective is always
+    covered by the crew.
+  - **What is covered:** derelict turret, capture outpost and pit trap so
+    far.
+  - **Safety rules:** a pull the tank cannot close on for 4 s is given up
+    for 30 s, with its objective. Enemies attacking the ship pull the crew
+    into a fight wherever it is.
+- **Pillars:** Comradery in Competition serves: the crew plays the map with
+  you instead of only fighting. It also trades a little: with a CPU tank,
+  you follow rather than choose. A human decided it (the WoW dungeon model,
+  where the tank sets the route). Strategic Crunch serves: the crew uses the
+  round's time on objectives and heads home in time. It weakens a little
+  for a human who wants another objective, because the CPUs do not follow
+  them there.
+- **Why:** before, no bot code read objectives at all. ArenaSim, all-CPU
+  crew, three seeds on each map (classic, then brain):
+  - **Matches won:** 4 of 6, then 6 of 6.
+  - **Derelict turrets:** 0 of 12, then 8 of 12.
+  - **Outposts:** the same or one more.
+  - **Little John:** sometimes fewer (not on the crew's list yet; the old
+    bots get it by fighting its guardian).
+  With a stand-in human damage dealer, a match completed 1 objective with
+  the classic crew and 9 with the brain (both turrets). Scrapyards, probes,
+  frogs, gas and medpacks are not handled yet. Neither are pings to send
+  the crew somewhere.
+- **Status:** Accepted (requested by a human): the tank leads; the rest is
+  Built, needs review
+- **Where:** `src/CrewBrain.cpp` (Objectives), `assets/ai/crew/crew.xml`,
+  `src/CrewPilot.cpp` (worker), `src/ServerGameState.cpp`
+  (`startObjectiveInteraction`), `tests/arena_sim.cpp` (objectives line).
+
 ## 2026-12-06: CPU crew on a shared brain: tank-led pulls, posts around the pack (spike)
 - **Decision:** CPU heroes run on a crew brain (`CrewBrain.h`) built on two
   libraries: Recast/Detour (navmesh plus DetourCrowd for walking and
   avoidance) and BehaviorTree.CPP (a coordinator tree, and rotation trees
   in `assets/ai/crew/`). The coordinator picks one crew mode per tick:
-  - **Travel:** formation slots around the human (else the tank); the tank
-    walks 120 px ahead, melee on the flanks, ranged 110 px back, healer
-    175 px back.
+  - **Travel:** formation slots around the tank (else the human; see the
+    entry above, the tank leads); melee on the flanks, ranged 110 px back,
+    healer 175 px back.
   - **Pull:** a CPU tank picks the camp ahead of the human (or the nearest
     real pack) and opens on it, hooking it with Chain Hook when in reach.
     The other CPUs hold 220 px behind and do not touch the pack, even a

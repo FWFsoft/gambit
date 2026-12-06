@@ -35,6 +35,9 @@ public:
   CrewNav(const CrewNav &) = delete;
   CrewNav &operator=(const CrewNav &) = delete;
 
+  // Bake only the square of half-size `radius` around (x, y): where the
+  // crew can go this match. Nothing is baked before the first call.
+  void setFocus(float x, float y, float radius);
   // Rebuilds the navmesh if what is solid changed since the last bake.
   // Cheap to call every tick (checks every second). False if the bake failed.
   bool refresh(float dtMs);
@@ -80,6 +83,7 @@ private:
   float checkMs = 0.0f;
   int polys = 0;
   float lastBakeMs = 0.0f;
+  float focusX = 0.0f, focusY = 0.0f, focusR = 0.0f;
 
   struct Agent {
     int index = -1;

@@ -738,6 +738,7 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
                                               worldHeight);
     }
     if (crewBrain) {
+      crewBrain->setObjectives(objectiveSystem.get());
       crewBrain->update(players, enemySystem->getEnemies(), match,
                         e.deltaTime);
     }
@@ -751,6 +752,11 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
           player, players, enemySystem->getEnemies(), match, collisionSystem,
           cpuRng, e.deltaTime, serverTick + id);
       applyClientInput(player, input);
+      // The crew brain sent it to work an objective and it is in reach:
+      // the same start a player's ObjectiveInteract gets.
+      if (cpuPilots[id].interactRequest() != 0) {
+        startObjectiveInteraction(id);
+      }
     }
   }
   driveCpuSuits(e.deltaTime);
@@ -1647,9 +1653,11 @@ void ServerGameState::processObjectiveInteract(uint32_t clientId,
   }
 
   ObjectiveInteractPacket packet = deserializeObjectiveInteract(data, size);
+  (void)packet;  // the nearest objective in reach is the one
+  startObjectiveInteraction(clientId);
+}
 
-  uint32_t playerId = clientId;
-
+void ServerGameState::startObjectiveInteraction(uint32_t playerId) {
   auto playerIt = players.find(playerId);
   if (playerIt == players.end()) {
     return;

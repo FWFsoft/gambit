@@ -14,6 +14,7 @@
 #include "ArenaData.h"
 #include "Logger.h"
 #include "MovementInput.h"
+#include "ObjectiveSystem.h"
 
 struct GrootHandle {
 #ifndef __EMSCRIPTEN__
@@ -112,6 +113,8 @@ const char *Crew::modeName(Mode mode) {
     return "travel";
   case Mode::Pull:
     return "pull";
+  case Mode::Work:
+    return "work";
   case Mode::Fight:
     return "fight";
   }
@@ -194,7 +197,6 @@ CrewBrain::CrewBrain(const CollisionSystem *collision, float worldW,
     }
   }
   crewTree = std::make_unique<BT::Tree>(factory->createTree("Crew"));
-  nav.refresh(0.0f);
   if (std::getenv("GAMBIT_GROOT"))
     enableGroot();
 }
@@ -240,6 +242,21 @@ void CrewBrain::registerNodes() {
   });
   factory->registerSimpleAction("AssignTravel", [this](BT::TreeNode &) {
     assignTravel();
+    return BT::NodeStatus::SUCCESS;
+  });
+  factory->registerSimpleAction("ChooseObjective", [this](BT::TreeNode &) {
+    chooseObjective();
+    return BT::NodeStatus::SUCCESS;
+  });
+  factory->registerSimpleCondition("HasObjective", [this](BT::TreeNode &) {
+    return hasObjective() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+  });
+  factory->registerSimpleCondition("ObjectiveGuarded", [this](BT::TreeNode &) {
+    return objectiveGuarded() ? BT::NodeStatus::SUCCESS
+                              : BT::NodeStatus::FAILURE;
+  });
+  factory->registerSimpleAction("AssignWork", [this](BT::TreeNode &) {
+    assignWork();
     return BT::NodeStatus::SUCCESS;
   });
 }
@@ -297,6 +314,11 @@ void CrewBrain::update(const Players &players, const Enemies &enemies,
   world->match = &match;
   world->dtMs = dtMs;
 
+  // The crew roams the zone around the ship: bake that, with room to spare.
+  if (match.zoneRadius > 0.0f) {
+    nav.setFocus(match.shipX, match.shipY,
+                 std::max(match.zoneRadius, 2000.0f) + 600.0f);
+  }
   nav.refresh(dtMs);
   std::vector<uint32_t> alive;
   for (const auto &[id, p] : players) {
@@ -316,7 +338,14 @@ void CrewBrain::update(const Players &players, const Enemies &enemies,
   if (!combat) {
     fightStarted = false;
     pullId = 0;
+    objective = worker = 0;
     return;
+  }
+  for (auto *bans : {&bannedEnemies, &bannedObjectives}) {
+    for (auto it = bans->begin(); it != bans->end();) {
+      it->second -= dtMs;
+      it = it->second <= 0.0f ? bans->erase(it) : std::next(it);
+    }
   }
   crewTree->tickExactlyOnce();
 }
@@ -335,9 +364,14 @@ bool CrewBrain::chooseAnchor() {
     if (isCpu(id) && (firstCpu == 0 || id < firstCpu))
       firstCpu = id;
   }
-  // The human decides where the crew goes; with none, the tank leads.
-  if (anchor == 0)
-    anchor = tank != 0 ? tank : firstCpu;
+  // The tank leads the crew, a human player included (decided by a human,
+  // DECISIONS.md 2026-12-06); with no tank, the human; with neither, the
+  // first CPU.
+  human = anchor;
+  if (tank != 0)
+    anchor = tank;
+  else if (anchor == 0)
+    anchor = firstCpu;
   if (anchor == 0)
     return false;
   const Player &a = players.at(anchor);
@@ -377,7 +411,10 @@ bool CrewBrain::packEngaged() {
     auto victim = players.find(e.targetPlayerId);
     const bool onCrew = victim != players.end() && crewHero(victim->second);
     const bool boss = id == world->match->bossId;
-    if ((onCrew || boss) && dist(crewX, crewY, e.x, e.y) < 900.0f) {
+    // The ship under attack comes first, wherever the crew is.
+    const bool raid = e.targetShip && dist(e.x, e.y, world->match->shipX,
+                                           world->match->shipY) < 900.0f;
+    if (raid || ((onCrew || boss) && dist(crewX, crewY, e.x, e.y) < 900.0f)) {
       engaged.push_back(&e);
     }
   }
@@ -447,26 +484,18 @@ bool CrewBrain::choosePull() {
   const Players &players = *world->players;
   const Enemies &enemies = *world->enemies;
   const Player &ref = players.at(anchor);
-  // With a human, the tank pulls what is ahead of them; alone, the tank
-  // looks further for its next pack.
-  const bool human = !isCpu(anchor);
-  const float radius = human ? 700.0f : 1400.0f;
+  // The CPU tank leads (it is the anchor): the nearest real pack within
+  // reach of it, wherever the human is.
+  const float radius = 1400.0f;
   const Enemy *best = nullptr;
   float bestScore = -1e9f;
   for (const auto &[id, e] : enemies) {
-    if (!hostile(e) || e.targetShip)
+    if (!hostile(e) || e.targetShip || bannedEnemies.count(id))
       continue;
     const float d = dist(ref.x, ref.y, e.x, e.y);
     if (d > radius)
       continue;
     float score = -d;
-    // Where the human is heading. (With no human the tank is the anchor,
-    // and "ahead" would only mean wherever it already walks: it drifts.)
-    if (human && d > 1.0f) {
-      const float ahead =
-          ((e.x - ref.x) * headingX + (e.y - ref.y) * headingY) / d;
-      score += 250.0f * ahead;
-    }
     // A real pack over a straggler; a waiting camp is what gets pulled.
     int with = 0;
     for (const auto &[oid, o] : enemies) {
@@ -543,6 +572,30 @@ void CrewBrain::assignTravel() {
 }
 
 void CrewBrain::assignPull() {
+  // A pull that gets the tank no closer for 4 s (across a cliff, off the
+  // navmesh): give it up, and its objective, for 30 s.
+  {
+    const Enemy &e = world->enemies->at(pullId);
+    const Player &t = world->players->at(tank);
+    const float d = dist(t.x, t.y, e.x, e.y);
+    if (pullId != watchPull) {
+      watchPull = pullId;
+      watchBest = d;
+      watchMs = 0.0f;
+    } else if (d < watchBest - 40.0f) {
+      watchBest = d;
+      watchMs = 0.0f;
+    } else if ((watchMs += world->dtMs) > 4000.0f) {
+      bannedEnemies[pullId] = 30000.0f;
+      if (objective != 0)
+        bannedObjectives[objective] = 30000.0f;
+      objective = worker = 0;
+      watchPull = pullId = 0;
+      crewMode = Crew::Mode::Travel;
+      assignTravel();
+      return;
+    }
+  }
   const Players &players = *world->players;
   const Enemy &target = world->enemies->at(pullId);
   const Player &t = players.at(tank);
@@ -575,6 +628,9 @@ void CrewBrain::assignFight() {
     o.x = packCx;
     o.y = packCy;
   }
+  // A worker keeps at it through the fight (a turret's repair draws a pack:
+  // that is the tank's to hold).
+  orderWorker();
 }
 
 // ---------------------------------------------------------------------------
@@ -649,6 +705,13 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
   case Crew::Post::Tank:
     ix = packCx + axisX * 40.0f;
     iy = packCy + axisY * 40.0f;
+    // An outpost counts only kills inside its ring: hold the pack there.
+    if (const Objective *o = currentObjective();
+        o && o->type == ObjectiveType::CaptureOutpost &&
+        dist(packCx, packCy, o->x, o->y) < o->radius + 300.0f) {
+      ix = o->x;
+      iy = o->y;
+    }
     break;
   case Crew::Post::Melee: {
     const float back = target.radius + std::min(range, 60.0f);
@@ -934,4 +997,292 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   if (!hero->lastCast.empty())
     trace[me.id].lastCast = hero->lastCast;
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Objectives
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// What the crew knows how to do. Outposts are cleared by killing their camp
+// inside the ring; the others take one hero on an interact timer.
+bool crewCanDo(ObjectiveType type) {
+  return type == ObjectiveType::DerelictTurret ||
+         type == ObjectiveType::CaptureOutpost ||
+         type == ObjectiveType::DigPitTrap;
+}
+
+bool needsWorker(ObjectiveType type) {
+  return type != ObjectiveType::CaptureOutpost;
+}
+
+bool canRepair(const Player &p) {
+  return p.scrapCarried >= Arena::Tuning::TURRET_REPAIR_SCRAP;
+}
+
+} // namespace
+
+const Objective *CrewBrain::currentObjective() const {
+  if (!objectiveSystem || objective == 0)
+    return nullptr;
+  const Objective *o = objectiveSystem->getObjective(objective);
+  return o && o->state != ObjectiveState::Completed ? o : nullptr;
+}
+
+void CrewBrain::chooseObjective() {
+  const Players &players = *world->players;
+  const Enemies &enemies = *world->enemies;
+  const MatchStatePacket &match = *world->match;
+  if (!objectiveSystem ||
+      static_cast<Arena::MatchPhase>(match.phase) != Arena::MatchPhase::Round) {
+    objective = worker = 0;
+    return;
+  }
+  const Player &a = players.at(anchor);
+  const auto &working = objectiveSystem->getPlayerInteractions();
+  // Re-picked twice a second (paths are not free on the big planet); in
+  // between, the current one stands while it is still to do.
+  objectiveCheckMs -= world->dtMs;
+  if (objectiveCheckMs > 0.0f) {
+    if (objective != 0 && !currentObjective())
+      objective = worker = 0;
+    return;
+  }
+  objectiveCheckMs = 500.0f;
+  auto guarded = [&](const Objective &o) {
+    for (const auto &[id, e] : enemies) {
+      if (hostile(e) && dist(e.x, e.y, o.x, o.y) < o.radius + 250.0f)
+        return true;
+    }
+    return false;
+  };
+  bool someoneCanRepair = false;
+  for (const auto &[id, p] : players) {
+    if (crewHero(p) && isCpu(id) && canRepair(p))
+      someoneCanRepair = true;
+  }
+
+  const Objective *best = nullptr;
+  float bestScore = -1e9f;
+  for (const Objective &o : objectiveSystem->getObjectives()) {
+    if (o.state == ObjectiveState::Completed || !crewCanDo(o.type) ||
+        bannedObjectives.count(o.id))
+      continue;
+    if (o.state != ObjectiveState::Inactive &&
+        o.state != ObjectiveState::InProgress) {
+      continue;
+    }
+    const bool started =
+        std::any_of(working.begin(), working.end(),
+                    [&](const auto &w) { return w.second == o.id; });
+    // An outpost is its camp: nothing to do once no enemy stands there.
+    if (o.type == ObjectiveType::CaptureOutpost && !guarded(o))
+      continue;
+    if (o.type == ObjectiveType::DerelictTurret && !started &&
+        o.state == ObjectiveState::Inactive && !someoneCanRepair) {
+      continue; // nobody carries the scrap for it
+    }
+    // A human already at work on one: the crew comes and covers them.
+    if (human != 0) {
+      auto theirs = working.find(human);
+      if (theirs != working.end() && theirs->second == o.id) {
+        best = &o;
+        bestScore = 1e9f;
+        continue;
+      }
+    }
+    if (!isCpu(anchor)) {
+      // A human tank leads: the objective they stand in, kept while near.
+      const float d = dist(a.x, a.y, o.x, o.y);
+      const bool on = d <= o.radius + 150.0f;
+      if (!on && !(o.id == objective && d <= o.radius + 600.0f))
+        continue;
+      float score = -d + (on ? 1000.0f : 0.0f);
+      if (o.id == objective)
+        score += 400.0f;
+      if (score > bestScore) {
+        bestScore = score;
+        best = &o;
+      }
+      continue;
+    }
+    // The CPU tank (or, with no tank, the lead CPU) picks: the nearest that
+    // still leaves time to get home before night. Turrets first: they hold
+    // the ship in the finale.
+    // A full path only for those that could be near enough to matter.
+    const float straight = dist(a.x, a.y, o.x, o.y);
+    if (straight > 3000.0f && o.id != objective)
+      continue;
+    const float walk = nav.pathLength(a.x, a.y, o.x, o.y);
+    const float home = dist(o.x, o.y, match.shipX, match.shipY);
+    if (o.id != objective &&
+        match.timeRemaining < (walk + home) / 200.0f + 25.0f) {
+      continue;
+    }
+    float score = -walk;
+    if (o.type == ObjectiveType::DerelictTurret)
+      score += 300.0f;
+    if (o.id == objective)
+      score += 400.0f; // finish what was started
+    if (score > bestScore) {
+      bestScore = score;
+      best = &o;
+    }
+  }
+  if (!best) {
+    objective = worker = 0;
+    return;
+  }
+  if (best->id != objective)
+    worker = 0;
+  objective = best->id;
+  if (!needsWorker(best->type)) {
+    worker = 0;
+    return;
+  }
+
+  // The worker: a CPU; for a turret, one carrying the scrap. Not the
+  // healer if anyone else can (who heals), and the tank only when nobody
+  // else can (the tank guards; it also kills most, so carries most scrap).
+  auto fits = [&](uint32_t id) {
+    auto it = players.find(id);
+    if (it == players.end() || !crewHero(it->second) || !isCpu(id))
+      return false;
+    const auto in = working.find(id);
+    const bool onIt = in != working.end() && in->second == best->id;
+    return onIt || best->type != ObjectiveType::DerelictTurret ||
+           best->state != ObjectiveState::Inactive || canRepair(it->second);
+  };
+  if (worker != 0 && fits(worker))
+    return;
+  worker = 0;
+  float bestD = 1e9f;
+  for (int pass = 0; pass < 3 && worker == 0; pass++) {
+    for (const auto &[id, p] : players) {
+      if (!fits(id))
+        continue;
+      if (pass < 2 && id == tank)
+        continue;
+      if (pass == 0 && postOf(p) == Crew::Post::Healer)
+        continue;
+      const float d = dist(p.x, p.y, best->x, best->y);
+      if (d < bestD) {
+        bestD = d;
+        worker = id;
+      }
+    }
+  }
+  if (worker == 0 && needsWorker(best->type) && human != 0) {
+    // The human works it; the crew still comes and covers.
+    return;
+  }
+  if (worker == 0)
+    objective = 0; // nobody can do it
+}
+
+bool CrewBrain::objectiveGuarded() {
+  const Objective *o = currentObjective();
+  if (!o || !tankIsCpu())
+    return false;
+  const Player &t = world->players->at(tank);
+  const Enemy *best = nullptr;
+  float bestD = 1e9f;
+  for (const auto &[id, e] : *world->enemies) {
+    if (!hostile(e) || e.targetPlayerId != 0 || e.targetShip ||
+        bannedEnemies.count(id))
+      continue;
+    if (dist(e.x, e.y, o->x, o->y) > o->radius + 250.0f)
+      continue;
+    const float d = dist(t.x, t.y, e.x, e.y);
+    if (d < bestD) {
+      bestD = d;
+      best = &e;
+    }
+  }
+  if (!best)
+    return false;
+  pullId = best->id; // AssignPull takes it from here
+  crewMode = Crew::Mode::Pull;
+  return true;
+}
+
+bool CrewBrain::orderWorker() {
+  const Objective *o = currentObjective();
+  if (!o || worker == 0)
+    return false;
+  auto it = world->players->find(worker);
+  if (it == world->players->end() || !crewHero(it->second))
+    return false;
+  const Player &w = it->second;
+  // Mid-fight, only a worker already at it keeps going.
+  if (crewMode == Crew::Mode::Fight &&
+      dist(w.x, w.y, o->x, o->y) > o->radius + 150.0f) {
+    return false;
+  }
+  float x = o->x, y = o->y;
+  float sx, sy;
+  if (nav.snap(x, y, o->radius, sx, sy)) {
+    x = sx;
+    y = sy;
+  }
+  const auto &working = objectiveSystem->getPlayerInteractions();
+  const bool busy = working.count(worker) > 0;
+  Crew::Order &order = orders[worker];
+  order.valid = true;
+  order.x = x;
+  order.y = y;
+  order.hold = true;
+  order.pullId = 0;
+  order.workId = o->id;
+  order.interact = !busy && o->isInRange(w.x, w.y) &&
+                   (o->type != ObjectiveType::DerelictTurret ||
+                    o->state != ObjectiveState::Inactive || canRepair(w));
+  return true;
+}
+
+void CrewBrain::assignWork() {
+  const Objective *o = currentObjective();
+  if (!o)
+    return;
+  crewMode = Crew::Mode::Work;
+  const Players &players = *world->players;
+  // Facing out from the ship: where trouble comes from.
+  float hx = o->x - world->match->shipX, hy = o->y - world->match->shipY;
+  float hl = std::hypot(hx, hy);
+  if (hl < 1.0f) {
+    hx = headingX;
+    hy = headingY;
+    hl = 1.0f;
+  }
+  hx /= hl;
+  hy /= hl;
+  // The rest cover it, holding (no new pulls while the job is done).
+  slotAround(o->x - hx * 60.0f, o->y - hy * 60.0f, hx, hy, false);
+  // The tank stands guard on the far side, toward the nearest threat.
+  if (tankIsCpu()) {
+    float gx = hx, gy = hy, nearest = 900.0f;
+    for (const auto &[id, e] : *world->enemies) {
+      if (!hostile(e))
+        continue;
+      const float d = dist(o->x, o->y, e.x, e.y);
+      if (d < nearest && d > 1.0f) {
+        nearest = d;
+        gx = (e.x - o->x) / d;
+        gy = (e.y - o->y) / d;
+      }
+    }
+    Crew::Order &t = orders[tank];
+    t = Crew::Order{};
+    t.valid = true;
+    t.x = o->x + gx * (o->radius + 70.0f);
+    t.y = o->y + gy * (o->radius + 70.0f);
+    float sx, sy;
+    if (nav.snap(t.x, t.y, 120.0f, sx, sy)) {
+      t.x = sx;
+      t.y = sy;
+    }
+  }
+  orderWorker();
+  (void)players;
 }

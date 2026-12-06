@@ -7,11 +7,15 @@
 //
 //   1. CrewNav (Recast/Detour) puts every hero's crowd agent where it is.
 //   2. The coordinator behaviour tree (assets/ai/crew/crew.xml, on
-//      BehaviorTree.CPP) picks the crew's mode and hands each CPU an order:
-//        Travel  formation slots around the anchor (the human, else the
-//                tank), the tank in front;
+//      BehaviorTree.CPP) picks the crew's objective and mode, and hands each
+//      CPU an order:
+//        Travel  formation slots around the anchor: the tank, a human
+//                player included; with no tank, the human;
 //        Pull    a CPU tank walks to the pack it chose and opens; the rest
 //                hold behind it and do not touch the pack;
+//        Work    an objective: the tank pulls its guards first; then one
+//                CPU works it (repairs, digs, captures) while the tank
+//                stands guard and the rest cover it;
 //        Fight   the pack is on someone: everyone takes a spot around it
 //                (tank on the far side, so the pack faces away from the crew;
 //                melee behind the pack; ranged fanned out behind at range;
@@ -34,6 +38,7 @@
 #include "CrewNav.h"
 #include "Enemy.h"
 #include "NetworkProtocol.h"
+#include "Objective.h"
 #include "Player.h"
 
 namespace BT {
@@ -43,11 +48,12 @@ class Blackboard;
 } // namespace BT
 
 class CollisionSystem;
+class ObjectiveSystem;
 struct GrootHandle;
 
 namespace Crew {
 
-enum class Mode : uint8_t { Idle, Travel, Pull, Fight };
+enum class Mode : uint8_t { Idle, Travel, Pull, Work, Fight };
 const char *modeName(Mode mode);
 
 enum class Post : uint8_t { Tank, Melee, Ranged, Healer };
@@ -55,8 +61,10 @@ enum class Post : uint8_t { Tank, Melee, Ranged, Healer };
 struct Order {
   bool valid = false; // false: the pilot's own rules decide
   float x = 0.0f, y = 0.0f;
-  bool hold = false;   // do not open on an unengaged pack
-  uint32_t pullId = 0; // the tank: open on this enemy
+  bool hold = false;     // do not open on an unengaged pack
+  uint32_t pullId = 0;   // the tank: open on this enemy
+  uint32_t workId = 0;   // the worker: this objective (stand at x, y)
+  bool interact = false; // the worker is in reach: press interact now
 };
 
 // What the debug views draw for one CPU.
@@ -86,6 +94,11 @@ public:
     isCpu = std::move(check);
   }
   bool drives(uint32_t id) const { return isCpu(id); }
+  // The match's objectives (only the landed site's are in play). Not owned;
+  // null: the crew ignores objectives.
+  void setObjectives(const ObjectiveSystem *value) { objectiveSystem = value; }
+  uint32_t objectiveId() const { return objective; }
+  uint32_t workerId() const { return worker; }
   // Live view in Groot2 (desktop only): each tree publishes on its own
   // port from 1667 up. Off unless GAMBIT_GROOT is set.
   void enableGroot();
@@ -134,6 +147,14 @@ private:
   Hero *heroFor(const Player &me);
   // Coordinator steps (the nodes of crew.xml).
   bool chooseAnchor();
+  void chooseObjective();
+  bool hasObjective() const { return objective != 0; }
+  bool objectiveGuarded();
+  void assignWork();
+  // The worker's order for the current objective (stand on it; interact
+  // once in reach). False if there is no worker.
+  bool orderWorker();
+  const Objective *currentObjective() const;
   bool packEngaged();
   bool tankIsCpu() const;
   bool choosePull();
@@ -157,6 +178,16 @@ private:
   std::vector<std::unique_ptr<GrootHandle>> groot;
   bool grootOn = false;
   unsigned nextGrootPort = 1667;
+
+  const ObjectiveSystem *objectiveSystem = nullptr;
+  uint32_t objective = 0, worker = 0;
+  float objectiveCheckMs = 0.0f;
+  // Given up for a while (ms left): pulls the tank could not reach, and
+  // objectives behind them.
+  std::unordered_map<uint32_t, float> bannedEnemies, bannedObjectives;
+  uint32_t watchPull = 0;
+  float watchBest = 0.0f, watchMs = 0.0f;
+  uint32_t human = 0; // the (first) human player, 0 if none
 
   Crew::Mode crewMode = Crew::Mode::Idle;
   uint32_t anchor = 0, tank = 0, pullId = 0;

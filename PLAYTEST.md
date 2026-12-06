@@ -278,6 +278,15 @@ start a solo game with `./build/Client --embedded --classic-crew`.
 ./build/ArenaSim --pack 2 --camp --bots Volgore,Isaac,Mina,Zephyr --brain --snapshot /tmp/crew
 ```
 
+The tank leads the crew, you included: a CPU tank picks the next
+objective (turrets first), pulls its guards, and one CPU works it while the
+rest cover. If you start an objective yourself, the crew comes to cover
+you. Full matches print an `objectives completed` line, by type:
+
+```bash
+./build/ArenaSim --bots Volgore,Isaac,Mina,Zephyr --quiet --brain
+```
+
 `GAMBIT_GROOT=1` publishes each tree live to Groot2 (ports from 1667, two
 apart), so you can watch a bot decide. `GAMBIT_SIM_DEBUG=1` prints who
 opened each trial pull.

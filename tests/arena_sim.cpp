@@ -233,6 +233,7 @@ class Simulation {
 
   void step() {
     if (brain) {
+      brain->setObjectives(state->getObjectiveSystem());
       brain->update(state->getPlayers(), state->getEnemySystem()->getEnemies(),
                     state->getMatchDirector()->buildState(),
                     Config::Timing::TARGET_DELTA_MS);
@@ -376,6 +377,11 @@ class Simulation {
       bot.lastAttackCooldownMs = me.cooldownMs[0];
     }
     sendPacket(bot.id, serialize(input));
+    if (bot.pilot.interactRequest() != 0) {
+      ObjectiveInteractPacket interact;
+      interact.objectiveId = bot.pilot.interactRequest();
+      sendPacket(bot.id, serialize(interact));
+    }
   }
 };
 
@@ -1466,8 +1472,43 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   bool checkedBossArrival = false;
   bool finaleMoved = false;
 
+  // Objectives done (crew brain spike): each one that turns Completed, and
+  // every one that was in play at some point.
+  std::map<uint32_t, ObjectiveState> objectiveWas;
+  std::map<std::string, int> objectivesDone, objectivesSeen;
   while (sim.ticks() < maxTicks) {
     sim.step();
+    // GAMBIT_SIM_DEBUG: what the crew brain is on, once a second.
+    if (std::getenv("GAMBIT_SIM_DEBUG") && sim.crewBrain() &&
+        sim.ticks() % 60 == 0) {
+      CrewBrain& b = *sim.crewBrain();
+      const Objective* o =
+          b.objectiveId() && sim.game().getObjectiveSystem()
+              ? sim.game().getObjectiveSystem()->getObjective(b.objectiveId())
+              : nullptr;
+      std::printf("  [%5.0fs] crew %s, objective %s, worker %u;", sim.ticks() / 60.0f,
+                  Crew::modeName(b.mode()),
+                  o ? objectiveTypeToString(o->type).c_str() : "-", b.workerId());
+      for (auto& [pid, p] : sim.game().getPlayers()) {
+        if (p.characterId) std::printf(" p%u scrap %d", pid, p.scrapCarried);
+      }
+      std::printf("\n");
+    }
+    if (ObjectiveSystem* objs = sim.game().getObjectiveSystem()) {
+      for (const Objective& o : objs->getObjectives()) {
+        auto was = objectiveWas.find(o.id);
+        if (was == objectiveWas.end()) {
+          objectivesSeen[objectiveTypeToString(o.type)]++;
+          objectiveWas[o.id] = o.state;
+          continue;
+        }
+        if (o.state == ObjectiveState::Completed &&
+            was->second != ObjectiveState::Completed) {
+          objectivesDone[objectiveTypeToString(o.type)]++;
+        }
+        was->second = o.state;
+      }
+    }
     Arena::MatchPhase phase = director.phase();
     peakEnemies =
         std::max(peakEnemies, sim.game().getEnemySystem()->livingCount());
@@ -1630,6 +1671,17 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   std::printf("\nresult: %s after %.0fs of game time (round %d)\n",
               phaseName(result), seconds, director.round());
   std::printf("peak enemies alive: %d\n", peakEnemies);
+  {
+    int done = 0, seen = 0;
+    for (auto& [t, n] : objectivesDone) done += n;
+    for (auto& [t, n] : objectivesSeen) seen += n;
+    std::printf("objectives completed: %d of %d in play:", done, seen);
+    for (auto& [t, n] : objectivesSeen) {
+      std::printf(" %s %d/%d", t.c_str(),
+                  objectivesDone.count(t) ? objectivesDone[t] : 0, n);
+    }
+    std::printf("\n");
+  }
   if (opts.juggernaut) printJuggernauts({out}, opts.trialKind);
   else printQuestions({out});
   if (repeatedSite) {

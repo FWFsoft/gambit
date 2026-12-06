@@ -138,6 +138,9 @@ class ServerGameState {
   void spawnWorldItem(uint32_t itemId, float x, float y);
   void processItemPickupRequest(uint32_t clientId, const uint8_t* data,
                                 size_t size);
+  // Start the objective in reach of this player (a player's ObjectiveInteract
+  // packet, or a CPU sent to work one by the crew brain).
+  void startObjectiveInteraction(uint32_t playerId);
   void processObjectiveInteract(uint32_t clientId, const uint8_t* data,
                                 size_t size);
 

@@ -23,6 +23,10 @@ class CrewPilot {
   // (revive, back to the ship, block a Behemoth, free a prisoner) stay
   // here. Not owned.
   void setBrain(CrewBrain* value) { brain = value; }
+  // After drive(): the objective this CPU wants to interact with now (the
+  // crew brain sent it to work one and it is in reach), else 0. The caller
+  // starts the interaction the way a player's ObjectiveInteract would.
+  uint32_t interactRequest() const { return interactWanted; }
   // Who counts as a CPU (and so follows a human). Default: isCpuPlayer.
   void setCpuCheck(std::function<bool(uint32_t)> check) {
     isCpu = std::move(check);
@@ -49,5 +53,7 @@ class CrewPilot {
   Orders::Order order;
   std::unique_ptr<WalkBlocker> walkBlocker;
   CrewBrain* brain = nullptr;
+  uint32_t interactWanted = 0;
+  float interactCooldownMs = 0.0f;  // between interact presses
   std::function<bool(uint32_t)> isCpu = isCpuPlayer;
 };
