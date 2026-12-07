@@ -3163,10 +3163,10 @@ class ZephyrKit : public Kit {
     float regen = self.kitTimer[1] > 0.0f ? ZEPHYR_MANA_REGEN_COMBAT
                                           : ZEPHYR_MANA_REGEN_IDLE;
     if (self.kitTimer[5] > 0.0f) {
-      // Calm Before the Storm: 3 a second, rising to 30 over its 3 s, about
-      // the same 50 mana the old 6 s calm gave.
+      // Calm Before the Storm: 3 a second, rising to 64 over its 3 s: a
+      // full breath (about 100 mana; a human, 2026-12-07).
       const float u = 1.0f - self.kitTimer[5] / CALM_MS;
-      regen = std::max(regen, 3.0f + 27.0f * u);
+      regen = std::max(regen, 3.0f + 61.0f * u);
       self.kitTimer[5] -= dtMs;
       if (self.kitTimer[5] <= 0.0f) {
         self.kitTimer[5] = 0.0f;
@@ -3175,6 +3175,9 @@ class ZephyrKit : public Kit {
         sys.fxRing(self.x, self.y, 140.0f, VfxTheme::Ice);
       }
     }
+    // The Hurricane is a breath too: high regeneration for its 15 s, so
+    // the burn's Thunderbolts pay for themselves.
+    if (raging(self)) regen = std::max(regen, ZEPHYR_HURRICANE_REGEN);
     self.kitTimer[0] = std::min(ZEPHYR_MANA_MAX, self.kitTimer[0] + regen * dt);
     self.kitTimer[6] = std::max(0.0f, self.kitTimer[6] - dtMs);
 

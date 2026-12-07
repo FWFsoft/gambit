@@ -206,6 +206,8 @@ Two things stack in his kit, kept apart on purpose:
     steady 40 px/s (bosses and Behemoths are not moved). Slow on purpose:
     the crew can read where the pack is going (Clarity), and it ends up
     on top of him, ready for Thunderclap.
+  - **Breath:** 12 mana a second while it rages, so the window's
+    Thunderbolts pay for themselves (a human, 2026-12-07).
   - **Poise x2** on everything he does. That is the whole buff: Static,
     Tailwind and mana are still his to manage, so the window rewards
     playing it well, not just pressing it.
@@ -315,8 +317,8 @@ Two things stack in his kit, kept apart on purpose:
   faster and faster for 6 s. When the calm ends, the storm breaks: for
   8 s you deal more damage and poise.
 - **Mechanics:** instant, free, no channel: he keeps playing through it.
-  For 3 s his mana regeneration ramps from 3 to 30 per second (about 50
-  mana in all; was 6 s, 3 to 15, shortened by a human on 2026-12-07). When it ends, **Storm Front**: +30% damage and poise
+  For 3 s his mana regeneration ramps from 3 to 64 per second: a full
+  breath, about 100 mana (was 6 s and about 50; a human, 2026-12-07). When it ends, **Storm Front**: +30% damage and poise
   dealt for 8 s. Cooldown 45 s, so it lines up with every Storm Cell: press it
   3 s before a burn, and the burn lands in the Storm Front.
   A similar feel to Evocation (refill, then power) without the standing

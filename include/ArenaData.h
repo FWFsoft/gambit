@@ -1369,6 +1369,12 @@ constexpr float ZEPHYR_CELL_MS = 12000.0f;
 constexpr float ZEPHYR_HURRICANE_MS = 15000.0f;
 constexpr float ZEPHYR_CALM_COOLDOWN_MS = 45000.0f;
 constexpr float ZEPHYR_CALM_MS = 3000.0f;
+// Mana a second while the Hurricane rages (a human, 2026-12-07).
+constexpr float ZEPHYR_HURRICANE_REGEN = 12.0f;
+// The Playmaker's CPU stands within this of the caster it must kick
+// (Stolen Breath reaches 560), and walks back in past KICK_LEASH.
+constexpr float PLAYMAKER_KICK_SPOT = 380.0f;
+constexpr float PLAYMAKER_KICK_LEASH = 480.0f;
 // Kit state replicated in kitMode: Static in the low 3 bits, Tailwind in
 // the next 3, Hurricane raging, Storm Front up.
 constexpr uint8_t ZEPHYR_STATIC_MASK = 0x07;

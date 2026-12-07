@@ -161,6 +161,29 @@ void volgoreInput(const Player& me,
   }
 }
 
+// The caster a Playmaker must be ready to kick: an engaged Hexer or
+// Channeler near the fight (camp guards are not pulled yet).
+const Enemy* kickDuty(const Player& me,
+                      const std::unordered_map<uint32_t, Enemy>& enemies) {
+  const Enemy* best = nullptr;
+  float bestD = 1500.0f;
+  for (const auto& [id, e] : enemies) {
+    if (e.state == EnemyState::Dead || e.campGuard) continue;
+    if (e.packRole != Arena::PackRole::Hexer &&
+        e.type != Arena::EnemyKind::VenoxaridChanneler) {
+      continue;
+    }
+    const float d = dist(me.x, me.y, e.x, e.y);
+    // A cast in progress outranks distance.
+    const float score = e.channeling ? d - 1000.0f : d;
+    if (score < bestD) {
+      bestD = score;
+      best = &e;
+    }
+  }
+  return best;
+}
+
 // Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
 // that winds up, keep the crew's Tailwind up, stun-lock his target with
 // Thunderbolts, and burn: Calm, then the Hurricane entry (Squall,
@@ -235,6 +258,19 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
     return;
   }
   if (me.castSlot >= 0) return;  // let the cast land
+  // Out of kick range of the caster he answers for: dash in if it is far
+  // (a movement spell in the rotation), and start no cast while walking
+  // in (a cast roots him; walking under the GCD is free).
+  const Enemy* duty = kickDuty(me, enemies);
+  const float dutyDist = duty ? dist(me.x, me.y, duty->x, duty->y) : 0.0f;
+  const bool outOfPosition = duty && dutyDist > PLAYMAKER_KICK_LEASH;
+  if (duty && dutyDist > 750.0f && slotReady(me, 10) && mana >= 15.0f) {
+    at(*duty);
+    press(InputButtons::Flash);  // Tempest Dash (D)
+    if (input.buttons) return;
+    input.aimX = target.x;
+    input.aimY = target.y;
+  }
   // The burns wait out the calm (Static built meanwhile), then go.
   const bool burnReady = slotReady(me, 11) && !calming && near >= 2;
   // The big burn: Squall, Hurricane, Squall, Storm Cell while it flies.
@@ -297,7 +333,7 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
   float reserve = cellCd < 12000.0f ? 10.0f : 0.0f;
   if (me.cooldownMs[8] < 12000.0f) reserve += 20.0f;
   const float galeCost = st >= ZEPHYR_STATIC_MAX ? 6.0f : 2.0f + st;
-  if (slotReady(me, 1) && mana - galeCost >= reserve) {
+  if (slotReady(me, 1) && mana - galeCost >= reserve && !outOfPosition) {
     press(InputButtons::Special);  // Gale / Thunderbolt
   } else {
     input.buttons = InputButtons::Primary;  // Gust
@@ -1042,6 +1078,18 @@ ClientInputPacket CrewPilot::drive(
         if (crew->mode() == Crew::Mode::Fight) {
           hasGoal = target && crew->fightSpot(me, *target, range, players,
                                               enemies, sx, sy);
+          // A Playmaker stands in kick range of the caster it answers for,
+          // walking back in only once it is past the leash (no constant
+          // shuffling).
+          if (const Enemy* duty = playmaker ? kickDuty(me, enemies) : nullptr) {
+            const float d = dist(me.x, me.y, duty->x, duty->y);
+            if (d > Arena::Tuning::PLAYMAKER_KICK_LEASH) {
+              const float k = Arena::Tuning::PLAYMAKER_KICK_SPOT / std::max(1.0f, d);
+              sx = duty->x + (me.x - duty->x) * k;
+              sy = duty->y + (me.y - duty->y) * k;
+              hasGoal = true;
+            }
+          }
         } else if (o.pullId && target && targetDist <= range * 0.9f) {
           hasGoal = false;  // in reach of the pull: open
         }
