@@ -231,6 +231,28 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
     press(SHIFT | InputButtons::Special);  // Stolen Breath
     return;
   }
+  // Stolen Breath on cooldown: a break stops the cast just as well (a
+  // Stun). Pressure Drop if 35 finishes it, a Thunderbolt if 50 does,
+  // Thunderclap if it stands close enough to be thrown.
+  if (kick && kick->hardCast && !slotReady(me, 5)) {
+    const float need = kick->poiseMax() - kick->poise;
+    const float d = dist(me.x, me.y, kick->x, kick->y);
+    if (need <= 35.0f && d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
+      at(*kick);
+      press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+      return;
+    }
+    if (d <= 200.0f && slotReady(me, 7) && mana >= 10.0f) {
+      press(SHIFT | InputButtons::Core);  // Thunderclap
+      return;
+    }
+    if (need <= 50.0f && st >= ZEPHYR_STATIC_MAX && d <= 400.0f &&
+        me.castSlot < 0 && slotReady(me, 1) && mana >= 6.0f) {
+      at(*kick);
+      press(InputButtons::Special);  // Thunderbolt
+      return;
+    }
+  }
   if (crush && slotReady(me, 6) && mana >= 10.0f) {
     at(*crush);
     press(SHIFT | InputButtons::Secondary);  // Pressure Drop
