@@ -62,8 +62,14 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Crunch** for now (no clock pressure; the pressure is the pulls
   themselves) to isolate the instance's design, which is the point of a
   control. The timer comes back once pulls and bosses feel right.
-- **Status:** Proposed (direction and the rounds/timer pause requested by a
-  human; details need review)
+- **Follow-up 2 (a human, same day):** no key levels or difficulty
+  scaling yet; aggro range about 20 yards (18 m, 990 px, from 620 px), and
+  the layout's spacing is sized from it; existing models only. Casting
+  from the checked-in bodies is in `INSTANCE_0.md`. Clarity flags: two
+  casters would share the Channeler's body, the Burner is off-genus, and
+  Boss 3 uses Mordryn's demon form.
+- **Status:** Proposed (direction, the rounds/timer pause, aggro range and
+  existing models requested by a human; casting and details need review)
 - **Where:** `docs/design/INSTANCE_0.md`
 
 ## 2026-12-06: A pull lasts about a minute (enemy health x4)

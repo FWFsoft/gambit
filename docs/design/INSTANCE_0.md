@@ -115,21 +115,64 @@ from the crash site.
  [B3] Boss 3 arena
 ```
 
-**Spacing, translated to our scale.** A camp is about 120 px across, so
-neighbour packs sit about 540 px apart, a walk between pulls is about
-1,000 px (about 4 s at hero speed; `MAP_PIPELINE.md` puts 3,000 px at about
-12 s), and the walk after a boss about 4,000 px (about 16 s).
+**Aggro range: about 20 yards (18 m, 990 px).** A human set it
+(2026-12-07) to feel like WoW's. At 55 px a metre (`Config::World::METRE`)
+that is 990 px, up from our 620 px. The whole layout is sized from it.
 
-**Aggro range must shrink for this.** Our 620 px aggro is wider than the
-540 px gap, so every pack would pull its neighbour. Proposed: 300 px inside
-instances, so chaining packs is a choice the tank makes (the route's notes
-are full of it), not an accident. To tune in the sim.
+**Spacing, translated to our scale.** In the reference a neighbour pack sits
+about 4.5 pack radii away, and packs are placed so that a careful pull takes
+one pack and a deliberate one drags the next in. With an 18 m aggro range
+that puts neighbour packs about 25 m apart (1,375 px) and a pack about 5 m
+across its middle. Then:
+
+| | Metres | Pixels | Walk at hero speed |
+| --- | --- | --- | --- |
+| Aggro range | 18 | 990 | |
+| Neighbour packs | ~25 | ~1,375 | |
+| Between pulls, in a segment | ~50 | ~2,750 | ~11 s |
+| After a boss | ~200 | ~11,000 | ~44 s |
+
+Hero speed is from `MAP_PIPELINE.md` (3,000 px in about 12 s, so about
+4.5 m/s). WoW's run speed is about 6.4 m/s, so the same distances take us
+about 40% longer. **Strategic Crunch risk:** 44 s of walking after each
+boss is dead time. If the sim shows it, shorten the walks rather than
+speeding heroes up (speed is an archetype trait).
+
+The map-unit to metre scale of the reference is inferred from its pack
+spacing, not given, so these are starting numbers to check in play.
 
 ## Segments, enemies and bosses
 
-Bodies are reused first (the Hexer is already the Channeler's body with new
-mechanics); new models only where a silhouette must read differently, and
-every Meshy spend is asked for first.
+**Bodies: existing models only** (a human, 2026-12-07). Every body below is
+checked in under `art/models/` and already baked to a sprite in
+`assets/sprites/actors/`. No Meshy spend is planned.
+
+| Body | Silhouette | Instance 0 role |
+| --- | --- | --- |
+| VenoxaridGrunt | street thug, light | Seg 1 fodder: heals on hit |
+| VenoxaridElite | spiked jacket, bigger thug | Seg 1 mid: the enraging brawler |
+| VenoxaridChanneler | robed, ringed staff | Seg 1 mid: the Hexer (must-kick) |
+| VenoxaridBehemoth | hunched, clawed brute | Seg 1 anchor: CC-immune, sweeping frontal, dispellable root |
+| VenoxaridHexTotem | spiked shrine | Seg 1 gate: the pylons |
+| VenoxaridJuggernaut / Breached | armoured walker; armour cracked | **Boss 1**: the shield phase cracks it into the Breached body |
+| VenoxaridDiver | gaunt, skittering | Seg 2: hatchling adds that fixate |
+| VenoxaridWarden | keys, chains, heavy coat | Seg 2 anchor: CC-immune, channelled group damage, bite |
+| VenoxaridOverlord | tentacled, many-armed | **Boss 2**: tethers, adds that mirror damage |
+| VenoxaridPrisoner | thin, ragged | Seg 3 fodder: bursts on death |
+| MagnarokBurner / Quenched | rock golem; cooled | Seg 3 mini-boss behind the gate |
+| MordrynDemon | winged demon | **Boss 3** |
+
+Three things to settle (flagged, not decided):
+
+- **One look, one thing (Clarity).** Segment 2's caster and segment 3's
+  caster have no bodies of their own, so they would reuse the Channeler
+  with different spells. A tint per role (and the cast bar's colour) would
+  keep them apart; otherwise a new model later.
+- **Off-genus bodies.** The Burner is Magnarok, and only Venoxarid spawn
+  today (decision 2026-11-15). Fine for a boss room, but it is a break.
+- **A hero's form as a boss.** MordrynDemon is the summon of Mordryn, a
+  kit in development. If Mordryn returns to the roster, the same body on
+  both sides breaks "one look, one thing". Swap Boss 3's body then.
 
 **Segment 1, the Approach (Venoxarid):** our existing cast plus answers.
 - Fodder: grunt that heals a share of its hits (kill priority).
@@ -173,11 +216,10 @@ particular hit on purpose, a tank combo for a defensive, bouncing hazards.
   on it. A real timer comes back once pulls and bosses feel right, set from
   the sim (the reference's ratio is about 1.9 minutes a pull, bosses
   included).
-- **Key level:** enemy health and damage scale per level, compounding
-  (first guess +8% a level). Two alternating weekly-style toggles: anchors
-  and trash tougher, or bosses tougher.
-- **Affixes:** later. Each one should make a different build or role tool
-  shine (horizontal scaling).
+- **Key levels, difficulty scaling and affixes: not now** (a human,
+  2026-12-07). The instance is tuned at one difficulty first. When they
+  come, key levels scale enemy health and damage, and each affix should
+  make a different build or role tool shine.
 - **Off for now:** the storm, rounds, raids on the ship, night and scrap
   banking. A match is: land at the crash site, walk into the instance, clear
   it. What comes back, and in what form, is decided after the instance plays
@@ -195,14 +237,14 @@ The control is only useful if the same numbers are read every run:
 | Healer time casting | over 60% in a pull |
 | Interrupts needed | per minute, per segment |
 | Deaths and wipes | per segment |
-| Clear time against the timer | per key level |
+| Clear time | per run |
 | Dead time | walking with nothing to decide, as a share of the run |
 
 ## Build order
 
 1. **Instance framework:** a match mode with no rounds, storm or raids;
    instance map loaded from the crash site, forces bar, run clock (shown,
-   unscored), death penalty, boss doors that open on a kill, instance
+   unscored), death penalty, 990 px aggro inside instances, boss doors that open on a kill, instance
    aggro range. Planet code shelved behind a flag, not deleted.
 2. **Room-graph generator:** data file (rooms, corridors, pack spots, gates)
    to a Tiled map, in `tools/maps/`.
@@ -215,7 +257,6 @@ The control is only useful if the same numbers are read every run:
 
 1. ~~The run loop~~ (answered 2026-12-07): rounds and the timer are dialled
    back; a run is crash site to last boss, with an unscored clock.
-2. **Progression:** do key levels carry over between sessions?
-3. **Aggro range:** 300 px in instances, as above?
-4. **Bosses:** new bodies (Meshy credits) or reused bodies for the first
-   pass?
+2. ~~Progression~~ (answered): no key levels or scaling yet.
+3. ~~Aggro range~~ (answered): about 20 yards, 18 m, 990 px.
+4. ~~Bodies~~ (answered): existing models; the casting above needs a look.
