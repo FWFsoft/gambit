@@ -1476,8 +1476,27 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   // every one that was in play at some point.
   std::map<uint32_t, ObjectiveState> objectiveWas;
   std::map<std::string, int> objectivesDone, objectivesSeen;
+  // Time to kill: from an enemy's first lost health to its death, per kind
+  // (playtest 2026-12-06: "packs die before I can cast a single spell").
+  std::map<uint32_t, int> hurtSince;
+  std::map<std::string, std::vector<float>> ttk;
   while (sim.ticks() < maxTicks) {
     sim.step();
+    for (const auto& [id, e] : sim.game().getEnemySystem()->getEnemies()) {
+      if (e.trainingDummy || e.maxHealth <= 0.0f) continue;
+      auto h = hurtSince.find(id);
+      if (e.state == EnemyState::Dead) {
+        if (h != hurtSince.end() && h->second >= 0) {
+          std::string label = Arena::enemyDef(e.type).name;
+          if (e.packRole == Arena::PackRole::Brute) label += " (Brute)";
+          else if (e.elite) label += " (elite)";
+          ttk[label].push_back((sim.ticks() - h->second) / 60.0f);
+          h->second = -1;
+        }
+      } else if (h == hurtSince.end() && e.health < e.maxHealth) {
+        hurtSince[id] = static_cast<int>(sim.ticks());
+      }
+    }
     // GAMBIT_SIM_DEBUG: what the crew brain is on, once a second.
     if (std::getenv("GAMBIT_SIM_DEBUG") && sim.crewBrain() &&
         sim.ticks() % 60 == 0) {
@@ -1681,6 +1700,12 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
                   objectivesDone.count(t) ? objectivesDone[t] : 0, n);
     }
     std::printf("\n");
+  }
+  std::printf("time to kill (first hit to death), median / p90 seconds:\n");
+  for (auto& [label, v] : ttk) {
+    std::sort(v.begin(), v.end());
+    std::printf("  %-32s %4zu killed  %5.1f / %5.1f\n", label.c_str(), v.size(),
+                v[v.size() / 2], v[std::min(v.size() - 1, v.size() * 9 / 10)]);
   }
   if (opts.juggernaut) printJuggernauts({out}, opts.trialKind);
   else printQuestions({out});
@@ -2186,19 +2211,15 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
     float px = sim.game().getShipX() + std::cos(angle) * out;
     float py = sim.game().getShipY() + std::sin(angle) * out;
     abilities.clampToWorld(px, py);
+    // The pull is what the trial spawns: map camps have pack roles too
+    // (an elite grunt is a Brute), so take only the new enemies.
+    std::set<uint32_t> before;
+    for (auto& [id, e] : enemies.getEnemies()) before.insert(id);
     director.startPackTrial(px, py, true);
     abilities.openingDamage = 0.0f;
     std::vector<uint32_t> pack;
     for (auto& [id, e] : enemies.getEnemies()) {
-      if (e.state != EnemyState::Dead && e.packRole != Arena::PackRole::None) {
-        pack.push_back(id);
-      }
-    }
-    for (auto& [id, e] : enemies.getEnemies()) {
-      if (e.type == Arena::EnemyKind::VenoxaridChanneler &&
-          e.packRole == Arena::PackRole::None && e.state != EnemyState::Dead) {
-        pack.push_back(id);
-      }
+      if (e.state != EnemyState::Dead && !before.count(id)) pack.push_back(id);
     }
     // Trials never bank scrap; a full load would send heroes home for good.
     for (auto& [id, p] : sim.game().getPlayers()) p.scrapCarried = 0;

@@ -98,7 +98,7 @@ void turretSwivelsAndKillCreditGoesToTheLastHitter() {
   uint32_t id = w.enemies.spawn(Arena::EnemyKind::VenoxaridGrunt,
                                 w.mountX(0) + 300.0f, w.mountY(0));
   Enemy* grunt = w.enemies.find(id);
-  assert(grunt && grunt->health <= T::ROOF_TURRET_DAMAGE[0]);
+  assert(grunt && grunt->health <= 2.0f * T::ROOF_TURRET_DAMAGE[0]);
   w.combat.damageEnemy(HERO, *grunt, 1.0f, 0);
   int killsBefore = w.hero().kills;
 
@@ -109,7 +109,7 @@ void turretSwivelsAndKillCreditGoesToTheLastHitter() {
   // It turned to face east (a quarter turn clockwise from straight down).
   uint8_t aim = w.director.buildState().roofAim[0];
   assert(std::abs(static_cast<int>(aim) - 64) <= 9);  // fires within 12 deg
-  std::cout << "  turret: swivels east, one shot, the kill is the hero's\n";
+  std::cout << "  turret: swivels east, two shots, the kill is the hero's\n";
 }
 
 void untouchedKillsGoToNoOne() {

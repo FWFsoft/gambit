@@ -21,6 +21,102 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-06: A pull lasts about a minute (enemy health x4)
+- **Decision:** every enemy's health is multiplied by
+  `Tuning::ENEMY_HEALTH_SCALE` = **4.0** at spawn. That covers every
+  `ENEMY_DEFS` row, the pack Brute (now 5600) and Hexer (2600), the boss
+  and the objectives' questions. The grunt is 2000. Training dummies are
+  not scaled. Roof turret damage is multiplied by the same factor, so it is
+  still two shots a grunt and six a Brute. Enemy damage is unchanged.
+- **Target:** the Mythic+ test pack takes about 60 s against a CPU crew of
+  four. A human timed a real M+ opening pull at 45 s, then pointed out
+  that 45 s is a trained group burning it down under Bloodlust (playtest
+  2026-12-06, after "3 s kill times? That's barely time to make a single
+  cast"). Time does not grow in step with health:
+
+  | Multiplier | Test pack clear time |
+  | --- | --- |
+  | x1 | 16 to 20 s |
+  | x2.5 | 31 to 34 s |
+  | x3 | 35 to 45 s |
+  | x4 | 51 to 62 s, one pull in 18 timed out |
+  | x4.5 | 47 to 61 s, no longer than x4 (seed noise) |
+- **Pillars:**
+  - **Strategic Crunch:** serves, at risk. A one-minute fight needs
+    something to decide in it, or it is dead time, so the intentional-packs
+    work is now urgent. Match pacing (rounds, objectives, the boss) was
+    built around fast kills and has not been retuned (below).
+  - **Creative Builds:** serves. Rotations, combos and cooldowns play out
+    inside one fight.
+  - **Clarity:** neutral.
+- **Results:** ArenaSim on the planet, CPU crew with the crew brain
+  (Volgore, Isaac, Mina, Zephyr), seeds 1 to 3, time from first hit to
+  death, median:
+  - **Grunt:** 3 s before, now 13 to 27 s.
+  - **Brute:** 6 s before, now 18 to 28 s.
+  - **Matriarch:** 17 to 25 s before, now 21 to 242 s.
+  - **Matches:** three wins, but they run 618 to 1014 s against 523 to
+    621 s before.
+- **Conflict, not yet resolved:** the `PlanetMatches` test fails. It is
+  the legacy crew (Suds, Gravon, Isaac, Zephyr) with no crew brain, in god
+  mode. It loses in round 3 after 35 minutes, completing 3 objectives, and
+  the boss takes 275 s. It passed at x3. Match pacing needs a decision
+  from a human: retune the rounds, objectives and boss for longer fights,
+  or keep that test on the brain crew.
+- **Sim fix:** the pack trial (`--pack`) counted every enemy with a pack
+  role as part of the pull. With map elites now Brutes, every pull timed
+  out. It now counts only the enemies the trial spawns.
+- **Status:** Built, needs review. The target is the human's; x4.0 is
+  measured against it.
+- **Where:** `include/ArenaData.h` (`ENEMY_HEALTH_SCALE`, roof turrets),
+  `src/EnemySystem.cpp` (`spawn`, Hexer), `tests/arena_sim.cpp` (pack
+  trial); branch `crew-ai-libs`.
+
+## 2026-12-06: Every creature on the map uses the Mythic+ pack tuning
+- **Decision:** the enemies on the planet and the arena use the numbers the
+  twelve-slot kits were tested against (`MPLUS_SPIKE.md`, the test pack):
+  - **Elite Venoxarid grunt (the enforcer):** now the pack Brute wherever it
+    spawns: 1400 health (was 280), 22 damage (was 18), a Crushing Blow every
+    fourth swing, and a Wound capped at 3. Map camps, outposts and raid
+    leaders included. Two things come with the Brute role: its **Miasma**
+    (heroes within 200 px of it gain Poison every 3 s, up to 2 stacks), and
+    CPU damage dealers waiting for the tank before they hit it.
+  - **Venoxarid grunt:** 500 health (was 70). The test pack has no grunt;
+    500 sits under the Hexer (650) and puts a camp of three or four grunts
+    and a Brute at about 15 to 20 s, near the test pack's 25 s.
+  - **Roof turrets:** 250 / 315 / 385 damage by ship tier (was 75 / 95 /
+    115): two shots a grunt, six a Brute. Not the x7 that would keep the
+    one-shot, because the turrets shoot anything and would melt the
+    Behemoth, the Defender's question.
+  - Damage is unchanged apart from the Brute's: grunt and caster hits were
+    already on the pack's scale. The Channeler, Juggernaut, Warden,
+    Behemoth and the boss already had Mythic+-era health and are unchanged.
+  - The other genera's swarmers, casters and brutes (24 to 400 health) are
+    not fielded on any map, only by cheats, and are untouched.
+- **Pillars:** Strategic Crunch serves: a pull now lasts long enough to
+  need decisions (who to kick, when to use the cooldown). Creative Builds
+  serves: rotations, combos and infusions get time to play out. Clarity
+  serves: the Brute's Crushing Blow telegraph now appears in the overworld.
+- **Why:** playtest (a human): "packs and mobs die before I can even cast a
+  single spell". The map's 216 camp enemies were all Venoxarid grunts on
+  the old 70-health number: the kits were retuned for the test pack, and
+  the overworld was never moved with them. ArenaSim, all-CPU crew with the
+  crew brain, three seeds on the planet (time from first hit to death,
+  median):
+  - **Grunt:** 0.6 s, then 3.0 to 3.5 s.
+  - **Enforcer:** 1.6 to 2.2 s, then 5.6 to 6.8 s.
+  - **Outcomes:** all six planet and four arena matches won before and
+    after, with 0 hero deaths after.
+  - **Not fixed:** the crew still never dies, so the packs bite no harder
+    than before. Damage, pack makeup and pack mechanics are the next step
+    (intentional packs), not this one.
+- **Status:** Accepted (requested by a human) for following the test pack's
+  tuning; the grunt's 500 and the turret numbers are Built, needs review.
+- **Where:** `src/ArenaData.cpp` (grunt), `src/EnemySystem.cpp` (an elite
+  grunt is a pack Brute), `include/ArenaData.h` (roof turrets),
+  `tests/test_roof_turrets.cpp`, `tests/arena_sim.cpp` (time-to-kill
+  report); branch `crew-ai-libs`.
+
 ## 2026-12-06: The tank leads the crew to objectives, over the player
 - **Decision:** the crew brain leads the crew to objectives:
   - **Who leads:** the tank leads the crew whenever there is one, CPU or
