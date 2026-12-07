@@ -196,11 +196,11 @@ const char* enemyName(EnemyKind kind) { return Text::cstr(enemyKey(kind)); }
 const InstanceMobDef& instanceMobDef(InstanceMob mob) {
   static const InstanceMobDef DEFS[INSTANCE_MOB_COUNT] = {
       {"none", "", EnemyKind::VenoxaridGrunt, false, 0, 0, 1.0f, false, false, 0},
-      {"thug", "Gutter Thug", EnemyKind::VenoxaridGrunt, false, 1400.0f, 8.0f,
+      {"thug", "Gutter Thug", EnemyKind::VenoxaridGrunt, false, 2000.0f, 8.0f,
        1.0f, false, false, 0},
-      {"enforcer", "Enforcer", EnemyKind::VenoxaridGrunt, true, 2100.0f, 10.0f,
+      {"enforcer", "Enforcer", EnemyKind::VenoxaridGrunt, true, 2800.0f, 10.0f,
        1.0f, false, false, 0},
-      {"hexer", "Hexer", EnemyKind::VenoxaridChanneler, false, 1700.0f, 10.0f,
+      {"hexer", "Hexer", EnemyKind::VenoxaridChanneler, false, 2200.0f, 10.0f,
        1.0f, false, true, 0},
       {"hulk", "Yard Hulk", EnemyKind::VenoxaridBehemoth, false, 6000.0f,
        24.0f, 0.85f, true, false, 0},

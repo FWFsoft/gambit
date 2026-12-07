@@ -2596,8 +2596,15 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
     int regroups = 0;  // the harness set the crew back on the fight
   };
   std::vector<PullReport> reports;
-  std::map<std::string, std::vector<float>> cyclesByHero;
-  std::map<std::string, float> rotationOf;  // seconds
+  struct HeroLoops {
+    std::vector<float> after;  // loops after the opener, before the first kill
+    int opened = 0;            // pulls where the opener finished before it
+    int big = 0;               // big loops (Big One, a burn) before it
+    float busy = 0.0f;         // share of the pull on the GCD or casting
+    int pulls = 0;
+    bool priority = false;
+  };
+  std::map<std::string, HeroLoops> loopsByHero;
 
   for (int pull = 1; pull <= lastPull; pull++) {
     for (int attempt = 1; attempt <= 2; attempt++) {
@@ -2695,12 +2702,84 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
         castsBefore[id].fill(0);
         lastHealth[id] = p.health;
       }
+      // Loops (docs/design/INSTANCE_0.md, "Measuring loops"). Rotation
+      // heroes (Mina, Zephyr) complete a loop at their payoff; priority
+      // heroes (Volgore, Isaac) at a full pass of their priority list. The
+      // first loop of a pull is the opener and is not counted.
+      struct LoopTrack {
+        bool armed = false, bigArmed = false;
+        int loops = 0, big = 0, before = 0, bigBefore = 0;
+        uint32_t pressed = 0;  // priority: slots used since the last pass
+        uint8_t lastMode = 0;
+        std::array<uint32_t, Arena::SLOT_COUNT> uses{};
+        int busyTicks = 0, ticks = 0;
+      };
+      std::map<uint32_t, LoopTrack> loopOf;
+      for (auto& [id, p] : players) {
+        loopOf[id].uses = abilities.slotUses[id];
+        loopOf[id].lastMode = p.kitMode;
+      }
       float windowSum = 0, onTank = 0, engagedTicks = 0, lostMs = 0;
       std::set<uint32_t> extra;
       const int maxTicks = 60 * 240;
       int t = 0, firstDeathTick = -1;
       for (; t < maxTicks; t++) {
         sim.step();
+        // Loops.
+        for (auto& [id, p] : players) {
+          if (p.characterId == 0 || p.isDead()) continue;
+          LoopTrack& L = loopOf[id];
+          const auto& uses = abilities.slotUses[id];
+          uint32_t justPressed = 0;
+          for (int s = 0; s < Arena::SLOT_COUNT; s++) {
+            if (uses[s] != L.uses[s]) justPressed |= 1u << s;
+          }
+          L.uses = uses;
+          int loopsNow = L.loops, bigNow = L.big;
+          namespace CI = Arena::CharacterId;
+          if (p.characterId == CI::Mina) {
+            // The ball heated (5+) and spent; the Big One the same.
+            const int heat = Arena::Tuning::minaHeat(p.resource);
+            const int big = Arena::Tuning::minaBigHeat(p.resource);
+            if (heat >= 5) L.armed = true;
+            if (L.armed && heat == 0) { L.armed = false; L.loops++; }
+            if (big >= 5) L.bigArmed = true;
+            if (L.bigArmed && big == 0) { L.bigArmed = false; L.big++; }
+          } else if (p.characterId == CI::Zephyr) {
+            // Full Static (4) and spent; a burn opens Storm Front.
+            const int stat = p.kitMode & Arena::Tuning::ZEPHYR_STATIC_MASK;
+            if (stat >= Arena::Tuning::ZEPHYR_STATIC_MAX) L.armed = true;
+            if (L.armed && stat < Arena::Tuning::ZEPHYR_STATIC_MAX) { L.armed = false; L.loops++; }
+            if ((p.kitMode & Arena::Tuning::ZEPHYR_FRONT_BIT) &&
+                !(L.lastMode & Arena::Tuning::ZEPHYR_FRONT_BIT)) {
+              L.big++;
+            }
+          } else {
+            // Priority: every button on the list pressed since the last pass.
+            uint32_t need = 0;
+            if (p.characterId == CI::Volgore) {
+              need = (1u << 1) | (1u << 2) | (1u << 3) | (1u << 10);  // Blood Price, Sweep, Cleave, Gore
+            } else if (p.characterId == CI::Isaac) {
+              // Benediction, Mending, Hallowing. Kindle belongs on the list
+              // but the bots almost never press it (3 in a run): measured
+              // without it until the pilot learns it.
+              need = (1u << 1) | (1u << 2) | (1u << 3);
+              if (justPressed & ((1u << 0) | (1u << 5))) justPressed |= 1u << 0;  // Palm or Ray
+              need |= 1u << 0;
+            }
+            if (need) {
+              L.pressed |= justPressed & need;
+              if ((L.pressed & need) == need) { L.pressed = 0; L.loops++; }
+            }
+          }
+          L.lastMode = p.kitMode;
+          if (firstDeathTick < 0) {
+            L.before += L.loops - loopsNow;
+            L.bigBefore += L.big - bigNow;
+          }
+          L.ticks++;
+          if (p.gcdMs > 0.0f || p.castSlot >= 0) L.busyTicks++;
+        }
         // Casts: a cooldown that jumps up is a cast.
         for (auto& [id, p] : players) {
           if (p.characterId == 0) continue;
@@ -2863,21 +2942,21 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
         Enemy* e = enemies.find(id);
         r.dealt += b.health - ((e && e->state != EnemyState::Dead) ? e->health : 0.0f);
       }
-      // Rotation cycles before the first kill: the time to it over each
-      // hero's rotation, their longest cooldown (3-30 s) used in the pull.
+      // Loops before the first kill, the opener (the first loop) left out.
       std::vector<float> all;
-      const float toKill = firstDeathTick < 0 ? t / 60.0f : firstDeathTick / 60.0f;
       for (auto& [id, p] : players) {
         if (p.characterId == 0) continue;
-        float rotation = 0.0f;
-        for (int s = 0; s < Arena::SLOT_COUNT; s++) {
-          if (cdLen[id][s] < 3000.0f || cdLen[id][s] > 30000.0f) continue;
-          rotation = std::max(rotation, cdLen[id][s] / 1000.0f);
-        }
-        if (rotation <= 0.0f) continue;
-        rotationOf[nameOf(id)] = std::max(rotationOf[nameOf(id)], rotation);
-        all.push_back(toKill / rotation);
-        cyclesByHero[nameOf(id)].push_back(toKill / rotation);
+        const LoopTrack& L = loopOf[id];
+        const float after = static_cast<float>(std::max(0, L.before - 1));
+        all.push_back(after);
+        HeroLoops& h = loopsByHero[nameOf(id)];
+        h.after.push_back(after);
+        h.opened += L.before > 0;
+        h.big += L.bigBefore;
+        h.busy += L.ticks ? static_cast<float>(L.busyTicks) / L.ticks : 0.0f;
+        h.pulls++;
+        h.priority = p.characterId == Arena::CharacterId::Volgore ||
+                     p.characterId == Arena::CharacterId::Isaac;
       }
       std::sort(all.begin(), all.end());
       r.cyclesMedian = all.empty() ? 0.0f : all[all.size() / 2];
@@ -2898,7 +2977,7 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
       }
       if (!opts.quiet) {
         std::printf("pull %d%s: %s in %.1fs, %d mobs (+%d chained), first kill "
-                    "%.1fs, cycles before it %.1f (median), hero deaths %d, "
+                    "%.1fs, loops before it %.0f (median), hero deaths %d, "
                     "volleys %d/%d/%d, on tank %.0f%%, worst 2 s %.0f, crew dps %.0f, "
                     "regroups %d\n",
                     pull, attempt > 1 ? " (again)" : "",
@@ -2934,13 +3013,25 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
   }
   std::printf("  volleys: %d started, %d kicked, %d got through\n", started,
               kicked, landed);
-  std::printf("  rotation cycles before the first kill (target 2-3):\n");
-  for (auto& [hero, v] : cyclesByHero) {
+  std::printf("  casts by slot (Primary Q W E ShQ ShW ShE R Flash D F ShR ShD ShF):\n");
+  for (auto& [id, p] : players) {
+    if (p.characterId == 0) continue;
+    std::printf("    %-10s", nameOf(id).c_str());
+    for (int s = 0; s < Arena::SLOT_COUNT; s++) {
+      if (s == static_cast<int>(Arena::AbilitySlot::Core)) continue;
+      std::printf(" %4u", abilities.slotUses[id][s]);
+    }
+    std::printf("\n");
+  }
+  std::printf("  loops after the opener, before the first kill (target 2-3):\n");
+  for (auto& [hero, h] : loopsByHero) {
     float sum = 0;
-    for (float c : v) sum += c;
-    std::printf("    %-10s rotation %4.1fs, mean %.1f cycles over %zu pulls\n",
-                hero.c_str(), rotationOf[hero],
-                v.empty() ? 0.0f : sum / v.size(), v.size());
+    for (float c : h.after) sum += c;
+    std::printf("    %-10s %-8s mean %.1f loops, opener done in %d of %d pulls, "
+                "big loops %d, busy %.0f%%\n",
+                hero.c_str(), h.priority ? "priority" : "rotation",
+                h.after.empty() ? 0.0f : sum / h.after.size(), h.opened, h.pulls,
+                h.big, 100.0f * h.busy / std::max(1, h.pulls));
   }
   for (const auto& [pid, n] : enemies.packStats().interruptsBy) {
     std::printf("  interrupts by %s: %d\n", nameOf(pid).c_str(), n);

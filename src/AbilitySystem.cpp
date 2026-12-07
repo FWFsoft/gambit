@@ -792,6 +792,7 @@ void AbilitySystem::fire(Player& player, int slot, float charge,
     kit->cast(ctx, slot);
   }
   Infusions::onAbilityUsed(*this, player, slot);
+  slotUses[player.id][slot]++;
   // Sent after the cast so it can carry the form the kit chose, and for an
   // auto-attack, when its hit lands (clients hold still until then).
   cast.extraId = player.castVariant;

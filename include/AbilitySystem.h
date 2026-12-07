@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -269,6 +270,9 @@ std::unique_ptr<Kit> makeKit(uint32_t characterId);
 // infusions all go through here so every hit obeys the same rules.
 class AbilitySystem {
  public:
+  // Every cast that went off, per hero and slot (GCD-only spells too, which
+  // leave no cooldown behind). ArenaSim reads it to count rotations.
+  std::unordered_map<uint32_t, std::array<uint32_t, Arena::SLOT_COUNT>> slotUses;
   using EmitFn = std::function<void(const GameEventPacket&)>;
 
   AbilitySystem(std::unordered_map<uint32_t, Player>& players,
