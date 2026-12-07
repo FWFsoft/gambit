@@ -1236,9 +1236,20 @@ constexpr float ROOF_TURRET_MOUNT_X[SHIP_TIER_COUNT][ROOF_TURRET_COUNT] = {
     {-140.0f, -10.0f}, {-100.0f, 20.0f}, {-130.0f, 20.0f}};
 constexpr float ROOF_TURRET_MOUNT_Y[SHIP_TIER_COUNT][ROOF_TURRET_COUNT] = {
     {-168.0f, -214.0f}, {-195.0f, -250.0f}, {-230.0f, -295.0f}};
-// From the mount. Tier 0 kills a grunt (70 health) in one shot.
+// Every enemy's health is multiplied by this at spawn (ENEMY_DEFS, the pack
+// Brute and Hexer). It sets how long fights last: 4.0 puts the Mythic+ test
+// pack at about 60 s against a crew of four: a real M+ opening pull is
+// 45 s for a trained group burning it under Bloodlust (playtest 2026-12-06).
+constexpr float ENEMY_HEALTH_SCALE = 4.0f;
+
+// From the mount. Tier 0 kills a grunt in two shots, a pack Brute in six,
+// whatever ENEMY_HEALTH_SCALE is. Was one shot on the 70-health grunt;
+// scaled x3.33 (before the health scale), not x7, so the turrets do not
+// melt the Behemoth, the Defender's question.
 constexpr float ROOF_TURRET_RANGE[SHIP_TIER_COUNT] = {560.0f, 620.0f, 680.0f};
-constexpr float ROOF_TURRET_DAMAGE[SHIP_TIER_COUNT] = {75.0f, 95.0f, 115.0f};
+constexpr float ROOF_TURRET_DAMAGE[SHIP_TIER_COUNT] = {
+    250.0f * ENEMY_HEALTH_SCALE, 315.0f * ENEMY_HEALTH_SCALE,
+    385.0f * ENEMY_HEALTH_SCALE};
 constexpr float ROOF_TURRET_INTERVAL_MS = 1100.0f;
 constexpr float ROOF_TURRET_TURN_DEG_PER_S = 300.0f;
 constexpr float ROOF_TURRET_AIM_TOLERANCE_DEG = 12.0f;  // fires once this close

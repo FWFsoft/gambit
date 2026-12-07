@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "CollisionSystem.h"
+#include "CrewBrain.h"
 
 namespace {
 float dist(float x0, float y0, float x1, float y1) {
@@ -555,6 +556,8 @@ ClientInputPacket CrewPilot::drive(
     std::mt19937& rng, float dtMs, uint64_t tick, bool idle) {
   ClientInputPacket input;
   input.inputSequence = inputSequence++;
+  interactWanted = 0;
+  interactCooldownMs = std::max(0.0f, interactCooldownMs - dtMs);
   input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   input.aimX = me.x + 50.0f;
   input.aimY = me.y;
@@ -619,7 +622,7 @@ ClientInputPacket CrewPilot::drive(
            distance < dist(me.x, me.y, strikerAlly->x, strikerAlly->y))) {
         strikerAlly = &ally;
       }
-      if (isCpuPlayer(me.id) && !isCpuPlayer(id) &&
+      if (isCpu(me.id) && !isCpu(id) &&
           (!leader || distance < dist(me.x, me.y, leader->x, leader->y))) {
         leader = &ally;
       }
@@ -831,10 +834,15 @@ ClientInputPacket CrewPilot::drive(
       }
     }
 
+    // A worker carrying scrap to a turret repair spends it there instead of
+    // banking it (CrewBrain's objectives).
+    const bool working =
+        brain && brain->drives(me.id) && brain->orderFor(me.id).workId != 0;
     bool mustReturn = phase == Arena::MatchPhase::Round &&
                       (match.timeRemaining < 12.0f + shipDist / 200.0f ||
                        shipDist > match.zoneRadius - 110.0f ||
-                       me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD);
+                       (me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD &&
+                        !working));
     if (phase == Arena::MatchPhase::BossFight &&
         shipDist > match.zoneRadius - 110.0f) {
       mustReturn = true;
@@ -850,6 +858,9 @@ ClientInputPacket CrewPilot::drive(
     const bool reviving = downed &&
                           downedDist <= Arena::Tuning::REVIVE_RADIUS &&
                           !blocking && me.health > me.maxHealth * 0.25f;
+    // Duties the crew brain leaves to these rules (it only steers them).
+    bool special = true;
+    bool aiding = false;  // a Winger going to a hurt ally
     if (mustReturn && !reviving && (!shipEmergency || retreating)) {
       goalX = shipX;
       goalY = shipY + 60.0f;
@@ -886,6 +897,9 @@ ClientInputPacket CrewPilot::drive(
       goalX = patient->x;
       goalY = patient->y;
       hasGoal = true;
+      aiding = true;
+    } else if ((special = false)) {
+      // Not reached: every branch above is a duty; the rest are not.
     } else if (leader && !urgentTarget &&
                dist(me.x, me.y, leader->x, leader->y) > 520.0f) {
       goalX = leader->x;
@@ -934,6 +948,60 @@ ClientInputPacket CrewPilot::drive(
       hasGoal = dist(me.x, me.y, goalX, goalY) > 40.0f;
     }
 
+    CrewBrain* crew = brain && brain->drives(me.id) ? brain : nullptr;
+    bool holding = false;
+    if (crew && aiding) {
+      // Into heal range of the hurt ally, not onto them (they may be the
+      // tank, in the middle of the pack).
+      const float d = dist(me.x, me.y, patient->x, patient->y);
+      const float r = Arena::Tuning::ISAAC_HEAL_RANGE * 0.7f;
+      goalX = patient->x + (me.x - patient->x) / std::max(1.0f, d) * r;
+      goalY = patient->y + (me.y - patient->y) / std::max(1.0f, d) * r;
+    }
+    if (crew && !special) {
+      const Crew::Order& o = crew->orderFor(me.id);
+      if (o.valid && o.workId != 0) {
+        // On an objective: stand on it, start nothing, interact in reach.
+        target = nullptr;
+        holding = true;
+        targetDist = 1e9f;
+        goalX = o.x;
+        goalY = o.y;
+        hasGoal = dist(me.x, me.y, o.x, o.y) > 10.0f;
+        if (o.interact && interactCooldownMs <= 0.0f) {
+          interactWanted = o.workId;
+          interactCooldownMs = 500.0f;
+        }
+      } else if (o.valid) {
+        if (o.pullId) {
+          const auto pull = enemies.find(o.pullId);
+          if (pull != enemies.end() && hostile(pull->second)) {
+            target = &pull->second;
+          }
+        } else if (o.hold && !(target && (target->targetPlayerId != 0 ||
+                                           target->targetShip ||
+                                           target->id == match.bossId))) {
+          // The tank has not pulled: leave the pack alone, even a caster
+          // that is channelling at its camp (kicking it starts the pull).
+          target = nullptr;
+          holding = true;
+        }
+        targetDist = target ? dist(me.x, me.y, target->x, target->y) -
+                                  target->radius
+                            : 1e9f;
+        float sx = o.x, sy = o.y;
+        hasGoal = true;
+        if (crew->mode() == Crew::Mode::Fight) {
+          hasGoal = target && crew->fightSpot(me, *target, range, players,
+                                              enemies, sx, sy);
+        } else if (o.pullId && target && targetDist <= range * 0.9f) {
+          hasGoal = false;  // in reach of the pull: open
+        }
+        goalX = sx;
+        goalY = sy;
+      }
+    }
+
     if (!walkBlocker && collision) {
       walkBlocker = std::make_unique<WalkBlocker>(
           collision, Config::Player::RADIUS + 4.0f);
@@ -944,7 +1012,16 @@ ClientInputPacket CrewPilot::drive(
     }
     const auto* path = walkBlocker ? &blocked : nullptr;
 
-    if (autoAttack && engaging) {
+    if (crew) {
+      // The crowd walks the hero; the attack names the target once in reach.
+      crew->steer(me, hasGoal, goalX, goalY, input);
+      order = Orders::Order{};
+      if (autoAttack && target && !holding &&
+          targetDist <= range + Arena::Tuning::ATTACK_RANGE_SLACK) {
+        input.attackTargetId = target->id;
+        if (me.swingReleaseMs > 0.0f) input.moveX = input.moveY = 0;
+      }
+    } else if (autoAttack && engaging) {
       // Attack order on the target: the steering replaces the walk.
       std::vector<Orders::Foe> foes;
       for (const auto& [id, enemy] : enemies) {
@@ -985,7 +1062,9 @@ ClientInputPacket CrewPilot::drive(
       order = Orders::Order{};
     }
 
-    if (me.characterId == Arena::CharacterId::Isaac) {
+    if (crew && target && crew->rotate(me, players, enemies, target, input)) {
+      // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.
+    } else if (me.characterId == Arena::CharacterId::Isaac) {
       isaacInput(me, players, patient, target, input);
       if (reviving && me.chargeSlot < 0 &&
           (input.buttons &

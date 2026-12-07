@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The CPU crew's coordinator (CrewBrain.h), ticked once per server tick.
+     The tank leads the crew, a human player included; with no tank, the
+     human. First it picks the objective the crew is on (ChooseObjective:
+     the CPU tank picks by distance and time left before night, turrets
+     first; a human already at work on one is always covered). Then the
+     first branch that succeeds sets the crew's mode and each CPU's order:
+       Fight      a pack is on someone: spots around it, tank on the far
+                  side; a worker keeps working.
+       Objective  the tank pulls the objective's guards first; then one CPU
+                  works it while the tank stands guard and the rest cover.
+       Pull       a CPU tank opens on the next pack; the rest hold back.
+       Travel     formation around the leader. -->
+<root BTCPP_format="4" main_tree_to_execute="Crew">
+  <BehaviorTree ID="Crew">
+    <Sequence>
+      <ChooseAnchor/>
+      <ChooseObjective/>
+      <Fallback>
+        <Sequence name="Fight">
+          <PackEngaged/>
+          <AssignFight/>
+        </Sequence>
+        <Sequence name="Objective">
+          <HasObjective/>
+          <Fallback>
+            <Sequence name="Clear its guards">
+              <ObjectiveGuarded/>
+              <AssignPull/>
+            </Sequence>
+            <AssignWork name="Work it"/>
+          </Fallback>
+        </Sequence>
+        <Sequence name="Pull">
+          <TankIsCpu/>
+          <ChoosePull/>
+          <AssignPull/>
+        </Sequence>
+        <AssignTravel name="Travel"/>
+      </Fallback>
+    </Sequence>
+  </BehaviorTree>
+</root>

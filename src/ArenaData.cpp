@@ -48,8 +48,11 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
     // name, genus, tier, hp, speed, radius, dmg, range, windup, cooldown,
     // score, scale
     // The Venoxarid grunt: a hero-sized street thug. Fewer and tougher than
-    // the swarmers of the other genera, with a slower, bigger tell.
-    {"Venoxarid Grunt", Genus::Venoxarid, EnemyTier::Swarmer, 70, 150, 16, 9,
+    // the swarmers of the other genera, with a slower, bigger tell. Health
+    // on the Mythic+ pack's scale (Brute 1400, Hexer 650): it was 70 and
+    // died in 0.6 s; at 500 a crew takes about 3.5 s (ArenaSim, planet).
+    // Its elite is the pack Brute (EnemySystem::spawn).
+    {"Venoxarid Grunt", Genus::Venoxarid, EnemyTier::Swarmer, 500, 150, 16, 9,
      48, 450, 1500, 25, 1.0f},
     // Retired with the Venoxarid simplification; kept so indices hold.
     {"Venomire", Genus::Venoxarid, EnemyTier::Caster, 95, 115, 18, 12, 330, 600,
@@ -157,7 +160,8 @@ bool hasThugRoster(Genus genus) { return genus == Genus::Venoxarid; }
 
 const EliteTuning& eliteTuning(EnemyKind kind) {
   // The Venoxarid elite is the enforcer: 1.5x the grunt's size, and the
-  // pack's heavy now that the brute is gone.
+  // pack's heavy now that the brute is gone. Its health and damage here are
+  // overridden: an elite grunt is the pack Brute (Tuning::BRUTE_*).
   static const EliteTuning THUG = {4.0f, 2.0f, 1.5f, 0.85f, 1.3f};
   static const EliteTuning REGULAR = {2.2f, 1.3f, 1.15f, 1.0f, 1.0f};
   return kind == EnemyKind::VenoxaridGrunt ? THUG : REGULAR;

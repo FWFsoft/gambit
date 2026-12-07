@@ -1,4 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
+
+# Groot2 live view of the CPU crew's behaviour trees (CrewBrain::enableGroot).
+# Needs a vcpkg whose behaviortree-cpp has the groot feature (CI pins one).
+# Turn it off to build without ZeroMQ. Must be set before project() so vcpkg
+# installs the manifest feature. Native only: the WASM build never has it.
+option(GAMBIT_WITH_GROOT "Build the Groot2 publisher for the crew trees" ON)
+if(GAMBIT_WITH_GROOT)
+    list(APPEND VCPKG_MANIFEST_FEATURES groot)
+endif()
+
 project(GameEngine)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -76,6 +86,15 @@ else()
     find_package(SDL2_image CONFIG REQUIRED)
     find_package(SDL2_mixer CONFIG REQUIRED)
     find_package(imgui CONFIG REQUIRED)
+    # CPU crew AI (CrewNav.h, CrewBrain.h): navmesh + crowd, behaviour trees.
+    find_package(recastnavigation CONFIG REQUIRED)
+    find_package(behaviortree_cpp CONFIG REQUIRED)
+    set(CREW_AI_LIBS
+        RecastNavigation::Recast RecastNavigation::Detour
+        RecastNavigation::DetourCrowd BT::behaviortree_cpp)
+    if(GAMBIT_WITH_GROOT)
+        add_compile_definitions(GAMBIT_WITH_GROOT)
+    endif()
 
     # Find ENet library and include directory
     find_path(ENET_INCLUDE_DIR enet/enet.h)
@@ -174,6 +193,8 @@ add_executable(Server
     src/GameLoop.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
@@ -198,6 +219,7 @@ target_link_libraries(Server PRIVATE
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
+    ${CREW_AI_LIBS}
 )
 # Link tmxlite (CMake config, manual, or pkg-config)
 if(tmxlite_FOUND)
@@ -265,6 +287,8 @@ add_executable(Client
     src/NetworkServer.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/EnemySystem.cpp
     src/EffectManager.cpp
@@ -294,6 +318,7 @@ target_link_libraries(Client PRIVATE
     OpenGL::GL
     glad::glad
     glm::glm
+    ${CREW_AI_LIBS}
     imgui::imgui
     $<IF:$<TARGET_EXISTS:SDL2_image::SDL2_image>,SDL2_image::SDL2_image,$<IF:$<TARGET_EXISTS:SDL2_image::SDL2_image-static>,SDL2_image::SDL2_image-static,SDL2_image::SDL2_image>>
     $<IF:$<TARGET_EXISTS:SDL2_mixer::SDL2_mixer>,SDL2_mixer::SDL2_mixer,$<IF:$<TARGET_EXISTS:SDL2_mixer::SDL2_mixer-static>,SDL2_mixer::SDL2_mixer-static,SDL2_mixer::SDL2_mixer>>
@@ -369,6 +394,8 @@ add_executable(ArenaSim
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
@@ -388,7 +415,7 @@ add_executable(ArenaSim
     src/MatchDirector.cpp
 )
 target_include_directories(ArenaSim PRIVATE include)
-target_link_libraries(ArenaSim PRIVATE SDL2::SDL2 spdlog::spdlog)
+target_link_libraries(ArenaSim PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
 if(tmxlite_FOUND)
     target_link_libraries(ArenaSim PRIVATE tmxlite::tmxlite)
 elseif(TARGET PkgConfig::TMXLITE)
@@ -1344,6 +1371,37 @@ FetchContent_Populate(spdlog)
 FetchContent_Populate(imgui)
 FetchContent_Populate(glm)
 
+# CPU crew AI: Recast/Detour and BehaviorTree.CPP, built from source.
+# BehaviorTree.CPP throws on a bad tree; the WASM build does not catch, so a
+# broken tree file aborts (fail fast). No Groot2 publisher in the browser.
+FetchContent_Declare(
+    recastnavigation
+    URL https://github.com/recastnavigation/recastnavigation/archive/refs/tags/v1.6.0.tar.gz
+)
+set(RECASTNAVIGATION_DEMO OFF CACHE BOOL "" FORCE)
+set(RECASTNAVIGATION_TESTS OFF CACHE BOOL "" FORCE)
+set(RECASTNAVIGATION_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(recastnavigation)
+FetchContent_Declare(
+    behaviortree_cpp
+    URL https://github.com/BehaviorTree/BehaviorTree.CPP/archive/refs/tags/4.7.0.tar.gz
+)
+set(BTCPP_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(BTCPP_GROOT_INTERFACE OFF CACHE BOOL "" FORCE)
+set(BTCPP_SQLITE_LOGGING OFF CACHE BOOL "" FORCE)
+set(BTCPP_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BTCPP_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BTCPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+# Its own unit tests follow BUILD_TESTING (they need GTest); we never use it.
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(behaviortree_cpp)
+# Its bundled minicoro includes <emscripten/fiber.h> inside extern "C",
+# which current Emscripten rejects (em_asm.h declares C++ templates).
+# Including the header first, in C++ linkage, makes that later include a
+# no-op (#pragma once). Upstream still does this as of 4.11.1.
+target_compile_options(behaviortree_cpp PRIVATE
+    "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include emscripten/fiber.h>")
+
 # Create header-only spdlog target for WASM
 add_library(spdlog_wasm INTERFACE)
 target_include_directories(spdlog_wasm INTERFACE ${spdlog_SOURCE_DIR}/include)
@@ -1421,6 +1479,8 @@ set(WASM_CLIENT_SOURCES
     src/NetworkServer.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/EnemySystem.cpp
     src/EffectManager.cpp
@@ -1448,7 +1508,8 @@ target_include_directories(WasmClient SYSTEM PRIVATE src/imgui_backends)
 target_include_directories(WasmClient SYSTEM PRIVATE ${tmxlite_SOURCE_DIR}/tmxlite/include)
 
 # Link fetched libraries
-target_link_libraries(WasmClient PRIVATE tmxlite spdlog_wasm imgui_wasm glm_wasm)
+target_link_libraries(WasmClient PRIVATE tmxlite spdlog_wasm imgui_wasm glm_wasm
+    Recast Detour DetourCrowd behaviortree_cpp)
 
 # Apply Emscripten flags (split compile vs link)
 target_compile_options(WasmClient PRIVATE ${EM_COMPILE_FLAGS})

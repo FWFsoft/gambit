@@ -21,6 +21,198 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-06: A pull lasts about a minute (enemy health x4)
+- **Decision:** every enemy's health is multiplied by
+  `Tuning::ENEMY_HEALTH_SCALE` = **4.0** at spawn. That covers every
+  `ENEMY_DEFS` row, the pack Brute (now 5600) and Hexer (2600), the boss
+  and the objectives' questions. The grunt is 2000. Training dummies are
+  not scaled. Roof turret damage is multiplied by the same factor, so it is
+  still two shots a grunt and six a Brute. Enemy damage is unchanged.
+- **Target:** the Mythic+ test pack takes about 60 s against a CPU crew of
+  four. A human timed a real M+ opening pull at 45 s, then pointed out
+  that 45 s is a trained group burning it down under Bloodlust (playtest
+  2026-12-06, after "3 s kill times? That's barely time to make a single
+  cast"). Time does not grow in step with health:
+
+  | Multiplier | Test pack clear time |
+  | --- | --- |
+  | x1 | 16 to 20 s |
+  | x2.5 | 31 to 34 s |
+  | x3 | 35 to 45 s |
+  | x4 | 51 to 62 s, one pull in 18 timed out |
+  | x4.5 | 47 to 61 s, no longer than x4 (seed noise) |
+- **Pillars:**
+  - **Strategic Crunch:** serves, at risk. A one-minute fight needs
+    something to decide in it, or it is dead time, so the intentional-packs
+    work is now urgent. Match pacing (rounds, objectives, the boss) was
+    built around fast kills and has not been retuned (below).
+  - **Creative Builds:** serves. Rotations, combos and cooldowns play out
+    inside one fight.
+  - **Clarity:** neutral.
+- **Results:** ArenaSim on the planet, CPU crew with the crew brain
+  (Volgore, Isaac, Mina, Zephyr), seeds 1 to 3, time from first hit to
+  death, median:
+  - **Grunt:** 3 s before, now 13 to 27 s.
+  - **Brute:** 6 s before, now 18 to 28 s.
+  - **Matriarch:** 17 to 25 s before, now 21 to 242 s.
+  - **Matches:** three wins, but they run 618 to 1014 s against 523 to
+    621 s before.
+- **Conflict, not yet resolved:** the `PlanetMatches` test fails. It is
+  the legacy crew (Suds, Gravon, Isaac, Zephyr) with no crew brain, in god
+  mode. It loses in round 3 after 35 minutes, completing 3 objectives, and
+  the boss takes 275 s. It passed at x3. Match pacing needs a decision
+  from a human: retune the rounds, objectives and boss for longer fights,
+  or keep that test on the brain crew.
+- **Sim fix:** the pack trial (`--pack`) counted every enemy with a pack
+  role as part of the pull. With map elites now Brutes, every pull timed
+  out. It now counts only the enemies the trial spawns.
+- **Status:** Built, needs review. The target is the human's; x4.0 is
+  measured against it.
+- **Where:** `include/ArenaData.h` (`ENEMY_HEALTH_SCALE`, roof turrets),
+  `src/EnemySystem.cpp` (`spawn`, Hexer), `tests/arena_sim.cpp` (pack
+  trial); branch `crew-ai-libs`.
+
+## 2026-12-06: Every creature on the map uses the Mythic+ pack tuning
+- **Decision:** the enemies on the planet and the arena use the numbers the
+  twelve-slot kits were tested against (`MPLUS_SPIKE.md`, the test pack):
+  - **Elite Venoxarid grunt (the enforcer):** now the pack Brute wherever it
+    spawns: 1400 health (was 280), 22 damage (was 18), a Crushing Blow every
+    fourth swing, and a Wound capped at 3. Map camps, outposts and raid
+    leaders included. Two things come with the Brute role: its **Miasma**
+    (heroes within 200 px of it gain Poison every 3 s, up to 2 stacks), and
+    CPU damage dealers waiting for the tank before they hit it.
+  - **Venoxarid grunt:** 500 health (was 70). The test pack has no grunt;
+    500 sits under the Hexer (650) and puts a camp of three or four grunts
+    and a Brute at about 15 to 20 s, near the test pack's 25 s.
+  - **Roof turrets:** 250 / 315 / 385 damage by ship tier (was 75 / 95 /
+    115): two shots a grunt, six a Brute. Not the x7 that would keep the
+    one-shot, because the turrets shoot anything and would melt the
+    Behemoth, the Defender's question.
+  - Damage is unchanged apart from the Brute's: grunt and caster hits were
+    already on the pack's scale. The Channeler, Juggernaut, Warden,
+    Behemoth and the boss already had Mythic+-era health and are unchanged.
+  - The other genera's swarmers, casters and brutes (24 to 400 health) are
+    not fielded on any map, only by cheats, and are untouched.
+- **Pillars:** Strategic Crunch serves: a pull now lasts long enough to
+  need decisions (who to kick, when to use the cooldown). Creative Builds
+  serves: rotations, combos and infusions get time to play out. Clarity
+  serves: the Brute's Crushing Blow telegraph now appears in the overworld.
+- **Why:** playtest (a human): "packs and mobs die before I can even cast a
+  single spell". The map's 216 camp enemies were all Venoxarid grunts on
+  the old 70-health number: the kits were retuned for the test pack, and
+  the overworld was never moved with them. ArenaSim, all-CPU crew with the
+  crew brain, three seeds on the planet (time from first hit to death,
+  median):
+  - **Grunt:** 0.6 s, then 3.0 to 3.5 s.
+  - **Enforcer:** 1.6 to 2.2 s, then 5.6 to 6.8 s.
+  - **Outcomes:** all six planet and four arena matches won before and
+    after, with 0 hero deaths after.
+  - **Not fixed:** the crew still never dies, so the packs bite no harder
+    than before. Damage, pack makeup and pack mechanics are the next step
+    (intentional packs), not this one.
+- **Status:** Accepted (requested by a human) for following the test pack's
+  tuning; the grunt's 500 and the turret numbers are Built, needs review.
+- **Where:** `src/ArenaData.cpp` (grunt), `src/EnemySystem.cpp` (an elite
+  grunt is a pack Brute), `include/ArenaData.h` (roof turrets),
+  `tests/test_roof_turrets.cpp`, `tests/arena_sim.cpp` (time-to-kill
+  report); branch `crew-ai-libs`.
+
+## 2026-12-06: The tank leads the crew to objectives, over the player
+- **Decision:** the crew brain leads the crew to objectives:
+  - **Who leads:** the tank leads the crew whenever there is one, CPU or
+    human, even with a human damage dealer or healer in the crew. With no
+    tank, the human leads.
+  - **What the CPU tank picks:** an objective by walking distance, skipping
+    any that would not leave time to get home before night. Derelict
+    turrets come first, because they hold the ship in the finale. It
+    re-picks twice a second.
+  - **How the crew does it:** the tank pulls the objective's guards first
+    (an outpost is its camp; kills count inside the ring, so the tank holds
+    the pack there). Then one CPU works it on the interact timer while the
+    tank stands guard on the side facing the nearest threat and the rest
+    cover from behind, holding. The worker keeps working through the fight
+    the repair's alarm draws.
+  - **Who works it:** not the healer if anyone else can. The tank only when
+    nobody else can (the tank kills most, so it carries most scrap: a
+    turret repair costs 8). A worker carrying a heavy load spends it on the
+    turret instead of walking home to bank it.
+  - **Covering the human:** a human already working an objective is always
+    covered by the crew.
+  - **What is covered:** derelict turret, capture outpost and pit trap so
+    far.
+  - **Safety rules:** a pull the tank cannot close on for 4 s is given up
+    for 30 s, with its objective. Enemies attacking the ship pull the crew
+    into a fight wherever it is.
+- **Pillars:** Comradery in Competition serves: the crew plays the map with
+  you instead of only fighting. It also trades a little: with a CPU tank,
+  you follow rather than choose. A human decided it (the WoW dungeon model,
+  where the tank sets the route). Strategic Crunch serves: the crew uses the
+  round's time on objectives and heads home in time. It weakens a little
+  for a human who wants another objective, because the CPUs do not follow
+  them there.
+- **Why:** before, no bot code read objectives at all. ArenaSim, all-CPU
+  crew, three seeds on each map (classic, then brain):
+  - **Matches won:** 4 of 6, then 6 of 6.
+  - **Derelict turrets:** 0 of 12, then 8 of 12.
+  - **Outposts:** the same or one more.
+  - **Little John:** sometimes fewer (not on the crew's list yet; the old
+    bots get it by fighting its guardian).
+  With a stand-in human damage dealer, a match completed 1 objective with
+  the classic crew and 9 with the brain (both turrets). Scrapyards, probes,
+  frogs, gas and medpacks are not handled yet. Neither are pings to send
+  the crew somewhere.
+- **Status:** Accepted (requested by a human): the tank leads; the rest is
+  Built, needs review
+- **Where:** `src/CrewBrain.cpp` (Objectives), `assets/ai/crew/crew.xml`,
+  `src/CrewPilot.cpp` (worker), `src/ServerGameState.cpp`
+  (`startObjectiveInteraction`), `tests/arena_sim.cpp` (objectives line).
+
+## 2026-12-06: CPU crew on a shared brain: tank-led pulls, posts around the pack (spike)
+- **Decision:** CPU heroes run on a crew brain (`CrewBrain.h`) built on two
+  libraries: Recast/Detour (navmesh plus DetourCrowd for walking and
+  avoidance) and BehaviorTree.CPP (a coordinator tree, and rotation trees
+  in `assets/ai/crew/`). The coordinator picks one crew mode per tick:
+  - **Travel:** formation slots around the tank (else the human; see the
+    entry above, the tank leads); melee on the flanks, ranged 110 px back,
+    healer 175 px back.
+  - **Pull:** a CPU tank picks the camp ahead of the human (or the nearest
+    real pack) and opens on it, hooking it with Chain Hook when in reach.
+    The other CPUs hold 220 px behind and do not touch the pack, even a
+    channelling caster, until something is on someone.
+  - **Fight:** the tank holds the pack's far side; melee stand behind the
+    pack, ranged fan out 25 degrees off the axis at 85% of their range, the
+    healer within reach of the tank. Each spot is scored over 33 nearby
+    points: walkable, out of the front arc of enemies hitting someone else,
+    ranged off melee range, not on an ally, sticky so it does not jitter.
+  Volgore's and Mina's rotations moved to tree files, rule for rule. Zephyr
+  and Isaac keep their C++ rotations (no tree yet). Revive, back to the
+  ship, block a Behemoth and free prisoners keep the old rules. The healer
+  now stops at heal range of a hurt ally instead of walking onto them. On
+  by default; `Client --embedded --classic-crew` turns it off to compare.
+- **Pillars:** Comradery in Competition (the human plays with a crew that
+  waits for the tank, peels and stands where a teammate would; solo
+  playtests now give feedback on the game, not on the bots). Clarity (the
+  pack visibly faces the tank, the crew's spots are readable). Strategic
+  Crunch is touched: CPUs wait behind the tank before a pull, a short pause
+  that is intended.
+- **Why:** playtest: CPUs followed in single file, did not let the tank
+  lead, and stood anywhere in pack fights. ArenaSim, all-CPU crew, eight
+  camp pulls on each of three seeds (classic, then brain): single file
+  21-30% of walking time, then 2-9%. Non-tanks in an enemy's front arc 42-58%
+  of fight time, then 6-11%. Ranged and healer in melee 15-44%, then 0-3%.
+  The pack on the tank 51-92%, then 95-99%. Outcomes are mixed and not yet a
+  clear win: mean clear 14-21 s (classic 19-20 s); one seed has 3 of 8
+  pulls that never finish, because the tank goes after stray enemies; on
+  another seed the brain crew dies more (Volgore 3, Zephyr 2, classic 0).
+  Libraries over our own code: the user asked not to reinvent wheels.
+  HFSM2 and AI Toolkit were rejected, because the ability system already
+  owns cast states and utility scoring is a few lines.
+- **Status:** Built, needs review (spike on branch `crew-ai-libs`)
+- **Where:** `include/CrewNav.h`, `src/CrewNav.cpp`, `include/CrewBrain.h`,
+  `src/CrewBrain.cpp`, `src/CrewPilot.cpp`, `src/ServerGameState.cpp`,
+  `assets/ai/crew/`, `tests/arena_sim.cpp` (`--brain`, `--human`, `--camp`,
+  `--snapshot`), `docs/design/img/crew_brain_spike.png`.
+
 ## 2026-12-06: The roster is cut to the four twelve-button heroes
 - **Decision:** only Volgore (Defender), Zephyr (Playmaker), Isaac (Winger)
   and Mina (Striker) can be picked on the select screen or fill a CPU crew

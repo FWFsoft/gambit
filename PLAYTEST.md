@@ -259,6 +259,38 @@ mid-round, so people should do clearly better. If solo or duo still
 feels hopeless with humans, lower `ENEMIES_BASE` in `Arena::Tuning`
 first.
 
+### The CPU crew brain
+
+CPU crewmates run on the crew brain (`include/CrewBrain.h`): a Recast
+navmesh and crowd for walking, a coordinator behaviour tree
+(`assets/ai/crew/crew.xml`) for travel, tank-led pulls and posts in a fight,
+and rotation trees per hero (`assets/ai/crew/<Name>.xml`; Volgore and Mina
+so far). Edit a tree and restart; no rebuild. To compare with the old bots,
+start a solo game with `./build/Client --embedded --classic-crew`.
+
+```bash
+# Old rules vs brain on waiting camps (all-CPU crew), with crew metrics:
+./build/ArenaSim --pack 8 --camp --bots Volgore,Isaac,Mina,Zephyr --quiet
+./build/ArenaSim --pack 8 --camp --bots Volgore,Isaac,Mina,Zephyr --quiet --brain
+# One bot stands in for you; the rest follow it as CPUs:
+./build/ArenaSim --pack 8 --bots Volgore,Isaac,Mina,Zephyr --human Zephyr --brain
+# Top-down pictures (navmesh, spots, who each enemy faces) of the first pulls:
+./build/ArenaSim --pack 2 --camp --bots Volgore,Isaac,Mina,Zephyr --brain --snapshot /tmp/crew
+```
+
+The tank leads the crew, you included: a CPU tank picks the next
+objective (turrets first), pulls its guards, and one CPU works it while the
+rest cover. If you start an objective yourself, the crew comes to cover
+you. Full matches print an `objectives completed` line, by type:
+
+```bash
+./build/ArenaSim --bots Volgore,Isaac,Mina,Zephyr --quiet --brain
+```
+
+`GAMBIT_GROOT=1` publishes each tree live to Groot2 (ports from 1667, two
+apart), so you can watch a bot decide. `GAMBIT_SIM_DEBUG=1` prints who
+opened each trial pull.
+
 ## What to look for in a playtest
 
 The design pillars (full text in `docs/design/PILLARS.md`), phrased as

@@ -581,6 +581,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 }
 
 bool ServerGameState::autopilotHumans = false;
+bool ServerGameState::useCrewBrain = true;
 
 void ServerGameState::spaceCrew(float dtMs) {
   ::spaceCrew(
@@ -732,7 +733,17 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
   if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
   if (director->inCombat() && (director->hasCpuCrew() || autopilotHumans)) {
     const auto match = director->buildState();
+    if (useCrewBrain && !crewBrain) {
+      crewBrain = std::make_unique<CrewBrain>(collisionSystem, worldWidth,
+                                              worldHeight);
+    }
+    if (crewBrain) {
+      crewBrain->setObjectives(objectiveSystem.get());
+      crewBrain->update(players, enemySystem->getEnemies(), match,
+                        e.deltaTime);
+    }
     for (auto& [id, player] : players) {
+      cpuPilots[id].setBrain(crewBrain.get());
       if (!isCpuPlayer(id)) {
         if (!autopilotHumans || player.characterId == 0) continue;
         player.lastInputSequence = 0;  // the pilot keeps its own count
@@ -741,6 +752,11 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
           player, players, enemySystem->getEnemies(), match, collisionSystem,
           cpuRng, e.deltaTime, serverTick + id);
       applyClientInput(player, input);
+      // The crew brain sent it to work an objective and it is in reach:
+      // the same start a player's ObjectiveInteract gets.
+      if (cpuPilots[id].interactRequest() != 0) {
+        startObjectiveInteraction(id);
+      }
     }
   }
   driveCpuSuits(e.deltaTime);
@@ -1637,9 +1653,11 @@ void ServerGameState::processObjectiveInteract(uint32_t clientId,
   }
 
   ObjectiveInteractPacket packet = deserializeObjectiveInteract(data, size);
+  (void)packet;  // the nearest objective in reach is the one
+  startObjectiveInteraction(clientId);
+}
 
-  uint32_t playerId = clientId;
-
+void ServerGameState::startObjectiveInteraction(uint32_t playerId) {
   auto playerIt = players.find(playerId);
   if (playerIt == players.end()) {
     return;

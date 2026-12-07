@@ -114,6 +114,16 @@ uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
     enemy.speed *= tuning.speed;
     enemy.attackRange *= tuning.attackRange;
   }
+  // The Venoxarid enforcer is the Mythic+ pack Brute everywhere, not only
+  // in the test pack: its health, its swing, its Crushing Blow and its
+  // capped Wound (playtest 2026-12-06: camps died before a spell went off).
+  if (kind == EnemyKind::VenoxaridGrunt && options.elite) {
+    enemy.packRole = Arena::PackRole::Brute;
+    enemy.maxHealth = Arena::Tuning::BRUTE_HEALTH * options.healthScale;
+    enemy.damage =
+        Arena::Tuning::BRUTE_DAMAGE * options.damageScale * damageMultiplier;
+  }
+  enemy.maxHealth *= Arena::Tuning::ENEMY_HEALTH_SCALE;
   enemy.health = enemy.maxHealth;
   // Stagger first attacks so a pack does not strike on the same frame.
   std::uniform_real_distribution<float> stagger(0.0f, 500.0f);
@@ -2255,12 +2265,8 @@ std::vector<uint32_t> EnemySystem::spawnMythicPack(float x, float y) {
     place(i * 2.094f, 70.0f, px, py);
     SpawnOptions o;
     o.elite = true;
-    uint32_t id = spawn(EnemyKind::VenoxaridGrunt, px, py, o);
-    Enemy& e = enemies[id];
-    e.packRole = Arena::PackRole::Brute;
-    e.maxHealth = e.health = T::BRUTE_HEALTH;
-    e.damage = T::BRUTE_DAMAGE * damageMultiplier;
-    ids.push_back(id);
+    // An elite grunt is a pack Brute (spawn() gives it the Brute tuning).
+    ids.push_back(spawn(EnemyKind::VenoxaridGrunt, px, py, o));
   }
   // Hexers and the Channeler behind them.
   for (int i = 0; i < T::PACK_HEXERS; i++) {
@@ -2269,7 +2275,7 @@ std::vector<uint32_t> EnemySystem::spawnMythicPack(float x, float y) {
     uint32_t id = spawn(EnemyKind::VenoxaridChanneler, px, py);
     Enemy& e = enemies[id];
     e.packRole = Arena::PackRole::Hexer;
-    e.maxHealth = e.health = T::HEXER_HEALTH;
+    e.maxHealth = e.health = T::HEXER_HEALTH * T::ENEMY_HEALTH_SCALE;
     e.damage = T::HEXER_BOLT_DAMAGE * damageMultiplier;
     ids.push_back(id);
   }
@@ -2296,11 +2302,9 @@ std::vector<uint32_t> EnemySystem::spawnTrainingDummies(float x, float y) {
     e.homeY = e.y;
     e.faceX = -1.0f;
     e.faceY = 0.0f;
-    if (kind == 2) {
-      // Swings like a pack Brute: Crushing Blows, the Wound bleed.
-      e.packRole = Arena::PackRole::Brute;
-      e.damage = T::BRUTE_DAMAGE * damageMultiplier;
-    }
+    // The tank dummy swings like a pack Brute (Crushing Blows, the Wound
+    // bleed); the rest only stand there (no Miasma around them).
+    if (kind != 2) e.packRole = Arena::PackRole::None;
     ids.push_back(id);
   };
   dummy(x, y, 1);  // the lone target

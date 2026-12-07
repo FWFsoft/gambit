@@ -60,6 +60,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <random>
@@ -71,6 +73,7 @@
 #include "AbilitySystem.h"
 #include "ArenaData.h"
 #include "CpuBuilds.h"
+#include "CrewBrain.h"
 #include "CrewPilot.h"
 #include "Infusions.h"
 #include "CollisionSystem.h"
@@ -84,6 +87,7 @@
 #include "NetworkProtocol.h"
 #include "NetworkServer.h"
 #include "ServerGameState.h"
+#include "TerrainGrid.h"
 #include "TiledMap.h"
 #include "WorldConfig.h"
 #include "config/TimingConfig.h"
@@ -171,6 +175,35 @@ class Simulation {
     bots.push_back(std::move(bot));
   }
 
+  // --human Name: that bot stands in for the human player; the others are
+  // CPUs (they follow it, as server CPUs follow a person). False if no such
+  // bot.
+  bool setHuman(const std::string& name) {
+    for (Bot& bot : bots) {
+      if (bot.name == name) humanId = bot.id;
+    }
+    if (humanId == 0) return false;
+    for (Bot& bot : bots) bot.pilot.setCpuCheck(cpuCheck());
+    return true;
+  }
+  std::function<bool(uint32_t)> cpuCheck() const {
+    const uint32_t human = humanId;
+    return [human](uint32_t id) { return id != human; };
+  }
+  uint32_t human() const { return humanId; }
+  // --brain: the CPU bots run on the crew brain (CrewBrain.h).
+  void enableBrain() {
+    brain = std::make_unique<CrewBrain>(collision.get(),
+                                        static_cast<float>(map.getWorldWidth()),
+                                        static_cast<float>(map.getWorldHeight()));
+    brain->setCpuCheck(cpuCheck());
+    for (Bot& bot : bots) {
+      if (bot.id != humanId) bot.pilot.setBrain(brain.get());
+    }
+  }
+  CrewBrain* crewBrain() { return brain.get(); }
+  const CollisionSystem* collisionSystem() const { return collision.get(); }
+
   void setGodMode() { godMode = true; }
   // --suits: every bot starts with one of every infusion at every grade,
   // so the graded effects run in real fights.
@@ -199,6 +232,12 @@ class Simulation {
   }
 
   void step() {
+    if (brain) {
+      brain->setObjectives(state->getObjectiveSystem());
+      brain->update(state->getPlayers(), state->getEnemySystem()->getEnemies(),
+                    state->getMatchDirector()->buildState(),
+                    Config::Timing::TARGET_DELTA_MS);
+    }
     for (Bot& bot : bots) driveBot(bot);
     EventBus::instance().publish(
         UpdateEvent{Config::Timing::TARGET_DELTA_MS, tick++});
@@ -219,6 +258,8 @@ class Simulation {
   std::unique_ptr<CollisionSystem> collision;
   std::unique_ptr<ServerGameState> state;
   std::vector<Bot> bots;
+  std::unique_ptr<CrewBrain> brain;
+  uint32_t humanId = 0;
   std::mt19937 rng;
   unsigned seedValue = 0;
   uint64_t tick = 0;
@@ -336,6 +377,11 @@ class Simulation {
       bot.lastAttackCooldownMs = me.cooldownMs[0];
     }
     sendPacket(bot.id, serialize(input));
+    if (bot.pilot.interactRequest() != 0) {
+      ObjectiveInteractPacket interact;
+      interact.objectiveId = bot.pilot.interactRequest();
+      sendPacket(bot.id, serialize(interact));
+    }
   }
 };
 
@@ -498,7 +544,21 @@ struct Options {
   std::set<std::string> bare;          // --bare Name
   int matches = 1;
   float minutes = 20.0f;
+  bool brain = false;     // --brain: CPU bots on the crew brain
+  std::string human;      // --human Name: stands in for the player
+  std::string snapshot;   // --snapshot DIR: top-down SVGs of pack trials
+  bool camp = false;      // --camp: trial packs wait as a camp, further out
 };
+
+// --human / --brain on a simulation whose bots are all added.
+bool applyCrewOptions(Simulation& sim, const Options& opts) {
+  if (!opts.human.empty() && !sim.setHuman(opts.human)) {
+    std::fprintf(stderr, "--human %s: no such bot\n", opts.human.c_str());
+    return false;
+  }
+  if (opts.brain) sim.enableBrain();
+  return true;
+}
 
 }  // namespace
 
@@ -1402,6 +1462,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     }
     sim.setIdle(opts.idle);
   }
+  if (!applyCrewOptions(sim, opts)) return 2;
 
   for (const auto& [name, skill] : opts.pilotSkills) {
     if (!sim.setPilotSkill(name, skill)) {
@@ -1460,8 +1521,62 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   bool checkedBossArrival = false;
   bool finaleMoved = false;
 
+  // Objectives done (crew brain spike): each one that turns Completed, and
+  // every one that was in play at some point.
+  std::map<uint32_t, ObjectiveState> objectiveWas;
+  std::map<std::string, int> objectivesDone, objectivesSeen;
+  // Time to kill: from an enemy's first lost health to its death, per kind
+  // (playtest 2026-12-06: "packs die before I can cast a single spell").
+  std::map<uint32_t, int> hurtSince;
+  std::map<std::string, std::vector<float>> ttk;
   while (sim.ticks() < maxTicks) {
     sim.step();
+    for (const auto& [id, e] : sim.game().getEnemySystem()->getEnemies()) {
+      if (e.trainingDummy || e.maxHealth <= 0.0f) continue;
+      auto h = hurtSince.find(id);
+      if (e.state == EnemyState::Dead) {
+        if (h != hurtSince.end() && h->second >= 0) {
+          std::string label = Arena::enemyDef(e.type).name;
+          if (e.packRole == Arena::PackRole::Brute) label += " (Brute)";
+          else if (e.elite) label += " (elite)";
+          ttk[label].push_back((sim.ticks() - h->second) / 60.0f);
+          h->second = -1;
+        }
+      } else if (h == hurtSince.end() && e.health < e.maxHealth) {
+        hurtSince[id] = static_cast<int>(sim.ticks());
+      }
+    }
+    // GAMBIT_SIM_DEBUG: what the crew brain is on, once a second.
+    if (std::getenv("GAMBIT_SIM_DEBUG") && sim.crewBrain() &&
+        sim.ticks() % 60 == 0) {
+      CrewBrain& b = *sim.crewBrain();
+      const Objective* o =
+          b.objectiveId() && sim.game().getObjectiveSystem()
+              ? sim.game().getObjectiveSystem()->getObjective(b.objectiveId())
+              : nullptr;
+      std::printf("  [%5.0fs] crew %s, objective %s, worker %u;", sim.ticks() / 60.0f,
+                  Crew::modeName(b.mode()),
+                  o ? objectiveTypeToString(o->type).c_str() : "-", b.workerId());
+      for (auto& [pid, p] : sim.game().getPlayers()) {
+        if (p.characterId) std::printf(" p%u scrap %d", pid, p.scrapCarried);
+      }
+      std::printf("\n");
+    }
+    if (ObjectiveSystem* objs = sim.game().getObjectiveSystem()) {
+      for (const Objective& o : objs->getObjectives()) {
+        auto was = objectiveWas.find(o.id);
+        if (was == objectiveWas.end()) {
+          objectivesSeen[objectiveTypeToString(o.type)]++;
+          objectiveWas[o.id] = o.state;
+          continue;
+        }
+        if (o.state == ObjectiveState::Completed &&
+            was->second != ObjectiveState::Completed) {
+          objectivesDone[objectiveTypeToString(o.type)]++;
+        }
+        was->second = o.state;
+      }
+    }
     Arena::MatchPhase phase = director.phase();
     peakEnemies =
         std::max(peakEnemies, sim.game().getEnemySystem()->livingCount());
@@ -1624,6 +1739,23 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   std::printf("\nresult: %s after %.0fs of game time (round %d)\n",
               phaseName(result), seconds, director.round());
   std::printf("peak enemies alive: %d\n", peakEnemies);
+  {
+    int done = 0, seen = 0;
+    for (auto& [t, n] : objectivesDone) done += n;
+    for (auto& [t, n] : objectivesSeen) seen += n;
+    std::printf("objectives completed: %d of %d in play:", done, seen);
+    for (auto& [t, n] : objectivesSeen) {
+      std::printf(" %s %d/%d", t.c_str(),
+                  objectivesDone.count(t) ? objectivesDone[t] : 0, n);
+    }
+    std::printf("\n");
+  }
+  std::printf("time to kill (first hit to death), median / p90 seconds:\n");
+  for (auto& [label, v] : ttk) {
+    std::sort(v.begin(), v.end());
+    std::printf("  %-32s %4zu killed  %5.1f / %5.1f\n", label.c_str(), v.size(),
+                v[v.size() / 2], v[std::min(v.size() - 1, v.size() * 9 / 10)]);
+  }
   if (opts.juggernaut) printJuggernauts({out}, opts.trialKind);
   else printQuestions({out});
   if (repeatedSite) {
@@ -1920,7 +2052,145 @@ struct PullResult {
   int heavyStarted = 0, heavyBlows = 0;
   float heavyOnDefender = 0.0f, heavyOnOthers = 0.0f;
   float opening = 0.0f;
+  uint32_t openedBy = 0;  // who the pack went for first
+  int openTick = -1;
 };
+
+// Ranged heroes and healers should stand off the pack (CrewBrain posts).
+bool standsOff(const Player& p) {
+  const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+  if (!kit) return false;
+  const auto role = Arena::combatArchetype(*kit, p.resource);
+  if (role == Arena::Archetype::Defender) return false;
+  if (role == Arena::Archetype::Winger) return true;
+  return !Arena::hasAutoAttack(p.characterId) ||
+         Arena::attackRange(p.characterId, p.resource) >= 150.0f;
+}
+
+// In the front of an enemy that is hitting someone else (its cleaves and
+// frontal attacks go where it faces).
+bool inFrontArc(const Player& p, const Enemy& e,
+                const std::unordered_map<uint32_t, Player>& players) {
+  auto victim = players.find(e.targetPlayerId);
+  if (victim == players.end() || victim->first == p.id) return false;
+  const float d = std::hypot(p.x - e.x, p.y - e.y);
+  if (d < 1.0f || d > e.attackRange + e.radius + 70.0f) return false;
+  const float fx = victim->second.x - e.x, fy = victim->second.y - e.y;
+  const float fl = std::hypot(fx, fy);
+  if (fl < 1.0f) return false;
+  return ((p.x - e.x) * fx + (p.y - e.y) * fy) / (d * fl) > 0.5f;
+}
+
+// --snapshot: a top-down SVG of the crew and the pack. Heroes are circles
+// in their role colour (the stand-in human ringed white), enemies red with
+// a tick toward their target, CPU spots from the crew brain as crosses.
+void writeSnapshot(Simulation& sim, const std::string& path,
+                   const std::string& title) {
+  auto& players = sim.game().getPlayers();
+  auto& enemies = sim.game().getEnemySystem()->getEnemies();
+  float cx = 0.0f, cy = 0.0f;
+  int n = 0;
+  for (auto& [id, p] : players) {
+    if (p.characterId == 0) continue;
+    cx += p.x;
+    cy += p.y;
+    n++;
+  }
+  if (n == 0) return;
+  cx /= n;
+  cy /= n;
+  const float viewW = 1400.0f, viewH = 900.0f, scale = 0.7f;
+  const float x0 = cx - viewW / 2, y0 = cy - viewH / 2;
+  auto sx = [&](float x) { return (x - x0) * scale; };
+  auto sy = [&](float y) { return (y - y0) * scale; };
+  std::ofstream f(path);
+  f << "<svg xmlns='http://www.w3.org/2000/svg' width='" << viewW * scale
+    << "' height='" << viewH * scale + 30 << "' font-family='sans-serif'>\n";
+  f << "<rect width='100%' height='100%' fill='#15171c'/>\n";
+  // Ground that blocks: terrain sampled on a grid, then solid shapes.
+  const CollisionSystem* collision = sim.collisionSystem();
+  const TerrainGrid* terrain = collision ? collision->getTerrain() : nullptr;
+  for (float y = y0; y < y0 + viewH; y += 16.0f) {
+    for (float x = x0; x < x0 + viewW; x += 16.0f) {
+      if (terrain && terrain->blockedAt(x + 8, y + 8)) {
+        f << "<rect x='" << sx(x) << "' y='" << sy(y) << "' width='"
+          << 16 * scale << "' height='" << 16 * scale
+          << "' fill='#3a3f4a'/>\n";
+      }
+    }
+  }
+  if (collision) {
+    for (const CollisionShape& shape : collision->getShapes()) {
+      if (!collision->isSolid(shape)) continue;
+      const AABB& b = shape.aabb;
+      if (b.x > x0 + viewW || b.x + b.width < x0 || b.y > y0 + viewH ||
+          b.y + b.height < y0) {
+        continue;
+      }
+      f << "<rect x='" << sx(b.x) << "' y='" << sy(b.y) << "' width='"
+        << b.width * scale << "' height='" << b.height * scale
+        << "' fill='#4a505c'/>\n";
+    }
+  }
+  if (sim.crewBrain()) {
+    // The navmesh the crew walks on, faint.
+    for (const auto& poly : sim.crewBrain()->navigation().polygons()) {
+      f << "<polygon points='";
+      for (auto [px, py] : poly) f << sx(px) << "," << sy(py) << " ";
+      f << "' fill='#2b6f8f' fill-opacity='0.12' stroke='#2b6f8f' "
+        << "stroke-opacity='0.35' stroke-width='0.6'/>\n";
+    }
+  }
+  for (auto& [id, e] : enemies) {
+    if (e.state == EnemyState::Dead || Arena::isCivilian(e.type)) continue;
+    f << "<circle cx='" << sx(e.x) << "' cy='" << sy(e.y) << "' r='"
+      << e.radius * scale << "' fill='#c0392b' fill-opacity='0.8'/>\n";
+    auto victim = players.find(e.targetPlayerId);
+    if (victim != players.end()) {
+      const float dx = victim->second.x - e.x, dy = victim->second.y - e.y;
+      const float l = std::max(1.0f, std::hypot(dx, dy));
+      const float r = e.radius + 22.0f;
+      f << "<line x1='" << sx(e.x) << "' y1='" << sy(e.y) << "' x2='"
+        << sx(e.x + dx / l * r) << "' y2='" << sy(e.y + dy / l * r)
+        << "' stroke='#ff8a7a' stroke-width='2'/>\n";
+    }
+  }
+  CrewBrain* brain = sim.crewBrain();
+  for (auto& [id, p] : players) {
+    if (p.characterId == 0) continue;
+    const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+    const char* colour = "#e0e0e0";
+    switch (Arena::combatArchetype(*kit, p.resource)) {
+      case Arena::Archetype::Defender: colour = "#4aa3ff"; break;
+      case Arena::Archetype::Striker: colour = "#ffb02e"; break;
+      case Arena::Archetype::Winger: colour = "#5ee07a"; break;
+      case Arena::Archetype::Playmaker: colour = "#c87dff"; break;
+    }
+    if (brain) {
+      auto t = brain->traces().find(id);
+      if (t != brain->traces().end() && t->second.hasSpot) {
+        const float tx = sx(t->second.spotX), ty = sy(t->second.spotY);
+        f << "<line x1='" << sx(p.x) << "' y1='" << sy(p.y) << "' x2='" << tx
+          << "' y2='" << ty << "' stroke='" << colour
+          << "' stroke-dasharray='4 3' stroke-opacity='0.6'/>\n";
+        f << "<path d='M" << tx - 5 << "," << ty - 5 << " l10,10 m0,-10 l-10,10'"
+          << " stroke='" << colour << "' stroke-width='2'/>\n";
+      }
+    }
+    const bool human = id == sim.human();
+    f << "<circle cx='" << sx(p.x) << "' cy='" << sy(p.y) << "' r='"
+      << Arena::Tuning::PLAYER_RADIUS * scale + 2 << "' fill='" << colour
+      << "'" << (p.isDead() ? " fill-opacity='0.3'" : "")
+      << (human ? " stroke='white' stroke-width='3'" : "") << "/>\n";
+    f << "<text x='" << sx(p.x) + 14 << "' y='" << sy(p.y) - 10
+      << "' fill='" << colour << "' font-size='13'>" << kit->name
+      << (human ? " (you)" : "") << "</text>\n";
+  }
+  std::string mode = brain ? Crew::modeName(brain->mode()) : "classic";
+  f << "<text x='10' y='" << viewH * scale + 21 << "' fill='#cfd3da' "
+    << "font-size='15'>" << title << " | crew: " << mode << "</text>\n";
+  f << "</svg>\n";
+}
 
 int runPackTrials(const Options& opts, unsigned seed, int pulls) {
   Simulation sim(opts.mapPath, seed);
@@ -1938,6 +2208,7 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
     sim.addBot(name);
   }
   if (!opts.idle.empty()) sim.setIdle(opts.idle);
+  if (!applyCrewOptions(sim, opts)) return 2;
   MatchDirector& director = *sim.game().getMatchDirector();
   EnemySystem& enemies = *sim.game().getEnemySystem();
   AbilitySystem& abilities = *sim.game().getAbilitySystem();
@@ -1968,6 +2239,11 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
 
   std::vector<PullResult> results;
   std::mt19937 dirRng(seed);
+  // How the CPUs move and stand (crew brain spike).
+  const uint32_t humanId = sim.human();
+  long approachTicks = 0, congaTicks = 0;  // CPU-ticks walking to a pack
+  long fightTicks = 0, frontTicks = 0;     // non-tank hero-ticks in a fight
+  long offTicks = 0, offInMelee = 0;       // ranged / healer ticks in a fight
   // Casts per hero per slot (a cooldown that jumps up), and Volgore's red.
   std::map<std::string, std::array<int, Arena::SLOT_COUNT>> casts;
   std::map<uint32_t, std::array<float, Arena::SLOT_COUNT>> lastCd;
@@ -1978,21 +2254,31 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
   std::map<uint32_t, bool> wasRed;
   for (int pull = 0; pull < pulls; pull++) {
     float angle = std::uniform_real_distribution<float>(0.0f, 6.283f)(dirRng);
-    float px = sim.game().getShipX() + std::cos(angle) * 650.0f;
-    float py = sim.game().getShipY() + std::sin(angle) * 650.0f;
+    // --camp: further out, and it waits to be pulled (as camps do in a
+    // round) instead of coming for the crew the moment it appears.
+    const float out = opts.camp ? 1000.0f : 650.0f;
+    float px = sim.game().getShipX() + std::cos(angle) * out;
+    float py = sim.game().getShipY() + std::sin(angle) * out;
     abilities.clampToWorld(px, py);
+    // The pull is what the trial spawns: map camps have pack roles too
+    // (an elite grunt is a Brute), so take only the new enemies.
+    std::set<uint32_t> before;
+    for (auto& [id, e] : enemies.getEnemies()) before.insert(id);
     director.startPackTrial(px, py, true);
     abilities.openingDamage = 0.0f;
     std::vector<uint32_t> pack;
     for (auto& [id, e] : enemies.getEnemies()) {
-      if (e.state != EnemyState::Dead && e.packRole != Arena::PackRole::None) {
-        pack.push_back(id);
-      }
+      if (e.state != EnemyState::Dead && !before.count(id)) pack.push_back(id);
     }
-    for (auto& [id, e] : enemies.getEnemies()) {
-      if (e.type == Arena::EnemyKind::VenoxaridChanneler &&
-          e.packRole == Arena::PackRole::None && e.state != EnemyState::Dead) {
-        pack.push_back(id);
+    // Trials never bank scrap; a full load would send heroes home for good.
+    for (auto& [id, p] : sim.game().getPlayers()) p.scrapCarried = 0;
+    if (opts.camp) {
+      for (uint32_t id : pack) {
+        Enemy* e = enemies.find(id);
+        e->campGuard = true;
+        e->homeX = e->x;
+        e->homeY = e->y;
+        e->targetPlayerId = 0;
       }
     }
     PullResult r;
@@ -2006,6 +2292,84 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
     int t = 0;
     for (; t < maxTicks; t++) {
       sim.step();
+      {
+        auto& players = sim.game().getPlayers();
+        bool engagedNow = false;
+        for (uint32_t id : pack) {
+          Enemy* e = enemies.find(id);
+          if (!e || e->state == EnemyState::Dead || e->targetPlayerId == 0) {
+            continue;
+          }
+          engagedNow = true;
+          if (r.openTick < 0) {
+            r.openTick = t;
+            r.openedBy = e->targetPlayerId;
+            if (std::getenv("GAMBIT_SIM_DEBUG")) {
+              std::printf("  pull %d opened at %.2fs on %s by %s; crew mode %s:",
+                          pull + 1, t / 60.0f, nameOf(r.openedBy).c_str(),
+                          Arena::enemyDef(e->type).name,
+                          sim.crewBrain()
+                              ? Crew::modeName(sim.crewBrain()->mode())
+                              : "classic");
+              for (auto& [pid, p] : players) {
+                if (p.characterId == 0) continue;
+                std::printf(" %s %.0f", nameOf(pid).c_str(),
+                            std::hypot(p.x - e->x, p.y - e->y));
+              }
+              std::printf("\n");
+            }
+          }
+        }
+        for (auto& [id, p] : players) {
+          if (p.characterId == 0 || p.isDead()) continue;
+          if (!engagedNow) {
+            const float speed = std::hypot(p.vx, p.vy);
+            if (id == humanId || speed < 60.0f) continue;
+            approachTicks++;
+            // Single file: another hero right ahead, on the line it walks.
+            for (auto& [qid, q] : players) {
+              if (qid == id || q.characterId == 0 || q.isDead()) continue;
+              const float dx = q.x - p.x, dy = q.y - p.y;
+              const float d = std::hypot(dx, dy);
+              if (d > 1.0f && d < 110.0f &&
+                  (dx * p.vx + dy * p.vy) / (d * speed) > 0.9f) {
+                congaTicks++;
+                break;
+              }
+            }
+            continue;
+          }
+          if (isDefender(id)) continue;
+          fightTicks++;
+          bool front = false, melee = false;
+          for (uint32_t eid : pack) {
+            Enemy* e = enemies.find(eid);
+            if (!e || e->state == EnemyState::Dead) continue;
+            front = front || inFrontArc(p, *e, players);
+            melee = melee ||
+                    std::hypot(p.x - e->x, p.y - e->y) < e->radius + 100.0f;
+          }
+          if (front) frontTicks++;
+          if (standsOff(p)) {
+            offTicks++;
+            if (melee) offInMelee++;
+          }
+        }
+        if (!opts.snapshot.empty() && pull < 2) {
+          const std::string base =
+              opts.snapshot + "/pull" + std::to_string(pull + 1);
+          if (t == 80 && !engagedNow) {
+            writeSnapshot(sim, base + "_approach.svg",
+                          "pull " + std::to_string(pull + 1) +
+                              ", walking to the pack");
+          }
+          if (r.openTick >= 0 && t == r.openTick + 240) {
+            writeSnapshot(sim, base + "_fight.svg",
+                          "pull " + std::to_string(pull + 1) +
+                              ", 4 s into the fight");
+          }
+        }
+      }
       int alive = 0;
       for (uint32_t id : pack) {
         Enemy* e = enemies.find(id);
@@ -2107,8 +2471,22 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
     for (auto& [n, v] : r.interrupts) kicks[n] += v;
   }
   int n = static_cast<int>(results.size());
-  std::printf("\nMythic+ pack trial: %d pulls, crew %s (seed %u)\n", n,
-              crew.c_str(), seed);
+  int opened = 0, tankOpened = 0;
+  for (const PullResult& r : results) {
+    if (r.openTick < 0) continue;
+    opened++;
+    if (isDefender(r.openedBy)) tankOpened++;
+  }
+  std::printf("\nMythic+ pack trial: %d pulls, crew %s (seed %u)%s%s\n", n,
+              crew.c_str(), seed, opts.brain ? ", crew brain" : ", classic",
+              humanId ? (", human " + opts.human).c_str() : "");
+  std::printf("  crew: single file %.0f%% of CPU walking; tank opened %d of "
+              "%d pulls; non-tanks in a front arc %.0f%% of fight time; "
+              "ranged/healer in melee %.0f%%\n",
+              approachTicks ? 100.0 * congaTicks / approachTicks : 0.0,
+              tankOpened, opened,
+              fightTicks ? 100.0 * frontTicks / fightTicks : 0.0,
+              offTicks ? 100.0 * offInMelee / offTicks : 0.0);
   std::printf("  cleared %d, wiped %d, timed out %d; mean clear %.1fs\n",
               cleared, wiped, n - cleared - wiped,
               cleared ? secs / cleared : 0.0f);
@@ -2281,6 +2659,10 @@ int main(int argc, char** argv) {
       opts.presets[name] = build;
     } else if (arg == "--bare") opts.bare.insert(next());
     else if (arg == "--pack") packPulls = std::max(1, std::stoi(next()));
+    else if (arg == "--brain") opts.brain = true;
+    else if (arg == "--human") opts.human = next();
+    else if (arg == "--snapshot") opts.snapshot = next();
+    else if (arg == "--camp") opts.camp = true;
   }
 
   Logger::init();
