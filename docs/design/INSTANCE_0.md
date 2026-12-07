@@ -167,15 +167,21 @@ particular hit on purpose, a tank combo for a defensive, bouncing hazards.
 
 - **Forces bar** to 100%, plus all three bosses, to finish. The map holds
   about 123%.
-- **Timer:** set from the sim once segment 1 runs (the reference's ratio is
-  about 1.9 minutes a pull, bosses included). Deaths cost time.
+- **Run clock, no stakes yet:** a human chose (2026-12-07) to dial back
+  rounds and the timer until the instance plays well. The run clock is shown
+  and recorded, deaths add their penalty to it, but nothing fails or upgrades
+  on it. A real timer comes back once pulls and bosses feel right, set from
+  the sim (the reference's ratio is about 1.9 minutes a pull, bosses
+  included).
 - **Key level:** enemy health and damage scale per level, compounding
   (first guess +8% a level). Two alternating weekly-style toggles: anchors
   and trash tougher, or bosses tougher.
 - **Affixes:** later. Each one should make a different build or role tool
   shine (horizontal scaling).
-- **Not in an instance:** the storm, rounds, raids on the ship, night and
-  scrap banking. What replaces them between runs is open (below).
+- **Off for now:** the storm, rounds, raids on the ship, night and scrap
+  banking. A match is: land at the crash site, walk into the instance, clear
+  it. What comes back, and in what form, is decided after the instance plays
+  well.
 
 ## What we measure (ArenaSim)
 
@@ -194,8 +200,9 @@ The control is only useful if the same numbers are read every run:
 
 ## Build order
 
-1. **Instance framework:** instance map loaded from the crash site, forces
-   bar, timer, death penalty, boss doors that open on a kill, instance
+1. **Instance framework:** a match mode with no rounds, storm or raids;
+   instance map loaded from the crash site, forces bar, run clock (shown,
+   unscored), death penalty, boss doors that open on a kill, instance
    aggro range. Planet code shelved behind a flag, not deleted.
 2. **Room-graph generator:** data file (rooms, corridors, pack spots, gates)
    to a Tiled map, in `tools/maps/`.
@@ -206,8 +213,8 @@ The control is only useful if the same numbers are read every run:
 
 ## Open questions for a human
 
-1. **The run loop:** crash, enter, beat the timer? What, if anything, of
-   the ship, rounds and raids stays?
+1. ~~The run loop~~ (answered 2026-12-07): rounds and the timer are dialled
+   back; a run is crash site to last boss, with an unscored clock.
 2. **Progression:** do key levels carry over between sessions?
 3. **Aggro range:** 300 px in instances, as above?
 4. **Bosses:** new bodies (Meshy credits) or reused bodies for the first

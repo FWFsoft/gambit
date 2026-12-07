@@ -55,7 +55,15 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   ask for them: no frontals on trash, no enrage, no dispellable debuffs, no
   soaks, no death bursts. A beat-for-beat recreation was ruled out; the
   shape and the answers are enough for a control.
-- **Status:** Proposed (direction requested by a human; details need review)
+- **Follow-up (a human, same day):** rounds and the timer are dialled back
+  until the instance plays well. A match is crash site to last boss; the
+  storm, rounds, raids, night and scrap banking are off. The run clock is
+  shown and recorded but has no stakes. This trades against **Strategic
+  Crunch** for now (no clock pressure; the pressure is the pulls
+  themselves) to isolate the instance's design, which is the point of a
+  control. The timer comes back once pulls and bosses feel right.
+- **Status:** Proposed (direction and the rounds/timer pause requested by a
+  human; details need review)
 - **Where:** `docs/design/INSTANCE_0.md`
 
 ## 2026-12-06: A pull lasts about a minute (enemy health x4)
