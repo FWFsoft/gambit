@@ -2675,6 +2675,11 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
       // Tallies.
       std::map<uint32_t, Enemy> before;
       for (auto& [id, e] : enemies.getEnemies()) before[id] = e;
+      // Volleys from the system's running totals: a dead Hexer's own
+      // counters leave with its corpse.
+      const int volleysStarted0 = enemies.packStats().volleysStarted;
+      const int volleysKicked0 = enemies.packStats().volleysInterrupted;
+      const int volleysLanded0 = enemies.packStats().volleysLanded;
       PullReport r;
       r.pull = pull;
       r.attempt = attempt;
@@ -2722,6 +2727,23 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
                             "_" + std::to_string(t / 60) + "s.svg",
                         "instance pull " + std::to_string(pull) + ", " +
                             std::to_string(t / 60) + " s");
+        }
+        if (std::getenv("GAMBIT_SIM_HEXER") && t % 60 == 0) {
+          for (uint32_t id : mine) {
+            Enemy* e = enemies.find(id);
+            if (!e || e->state == EnemyState::Dead || e->mob != Arena::InstanceMob::Hexer) continue;
+            float near = 1e9f;
+            bool sight = false;
+            for (auto& [pid, p] : players) {
+              if (p.characterId == 0 || p.isDead()) continue;
+              const float d = std::hypot(p.x - e->x, p.y - e->y);
+              near = std::min(near, d);
+              if (d < 700.0f && enemies.lineOfSight(e->x, e->y, p.x, p.y)) sight = true;
+            }
+            std::printf("    hexer %u t=%ds camp %d state %d cd %.0f intr %.0f chan %d near %.0f sight %d role %d\n",
+                        id, t / 60, e->campGuard, (int)e->state, e->channelCdMs,
+                        e->interruptedMs, (int)e->channeling, near, (int)sight, (int)e->packRole);
+          }
         }
         if (std::getenv("GAMBIT_SIM_DEBUG") && (t == 5 || t == 120 || t == 1200 || t == 60 * 240 - 1)) {
           for (uint32_t id : mine) {
@@ -2827,13 +2849,9 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
       r.firstDeath = firstDeathTick < 0 ? -1.0f : firstDeathTick / 60.0f;
       r.extra = static_cast<int>(extra.size());
       r.tankShare = engagedTicks > 0 ? onTank / engagedTicks : 0;
-      for (auto& [id, e] : enemies.getEnemies()) {
-        auto b = before.find(id);
-        if (b == before.end() || e.mob != Arena::InstanceMob::Hexer) continue;
-        r.castsStarted += e.castsStarted - b->second.castsStarted;
-        r.castsKicked += e.castsInterrupted - b->second.castsInterrupted;
-        r.castsLanded += e.castsCompleted - b->second.castsCompleted;
-      }
+      r.castsStarted = enemies.packStats().volleysStarted - volleysStarted0;
+      r.castsKicked = enemies.packStats().volleysInterrupted - volleysKicked0;
+      r.castsLanded = enemies.packStats().volleysLanded - volleysLanded0;
       for (auto& [id, e] : enemies.getEnemies()) {
         auto b = before.find(id);
         if (b != before.end()) r.specials += e.specialsLanded - b->second.specialsLanded;
