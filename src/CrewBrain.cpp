@@ -421,7 +421,13 @@ bool CrewBrain::packEngaged() {
     // The ship under attack comes first, wherever the crew is.
     const bool raid = e.targetShip && dist(e.x, e.y, world->match->shipX,
                                            world->match->shipY) < 900.0f;
-    if (raid || ((onCrew || boss) && dist(crewX, crewY, e.x, e.y) < 900.0f)) {
+    // Anything on one of the crew is the crew's fight, measured from the
+    // one it is on: a caster poisoning a straggler from range kept the
+    // rest walking away while she died (seed 7, pull 3).
+    const bool onStraggler =
+        onCrew && dist(victim->second.x, victim->second.y, e.x, e.y) < 900.0f;
+    if (raid || onStraggler ||
+        ((onCrew || boss) && dist(crewX, crewY, e.x, e.y) < 900.0f)) {
       engaged.push_back(&e);
     }
   }
@@ -681,12 +687,19 @@ float CrewBrain::scoreSpot(const Player &me, Crew::Post post, float x, float y,
     if (d < 56.0f)
       s -= (56.0f - d) * 5.0f;
   }
-  if (post == Crew::Post::Healer && tank != 0 && tank != me.id) {
-    const Player &t = players.at(tank);
-    const float d = dist(x, y, t.x, t.y);
+  if (post == Crew::Post::Healer) {
+    // In reach of the whole crew: the tank most, the hurt more.
     const float reach = Arena::Tuning::ISAAC_HEAL_RANGE * 0.8f;
-    if (d > reach)
-      s -= (d - reach) * 2.0f;
+    for (const auto &[id, p] : players) {
+      if (id == me.id || !crewHero(p) || p.isDead())
+        continue;
+      const float d = dist(x, y, p.x, p.y);
+      if (d <= reach)
+        continue;
+      const float f = p.health / std::max(1.0f, p.maxHealth);
+      const float w = (id == tank ? 2.0f : 0.6f) + 2.0f * (1.0f - f);
+      s -= (d - reach) * w;
+    }
   }
   return s;
 }
@@ -755,6 +768,26 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     const float r = std::min(range, Arena::Tuning::ISAAC_HEAL_RANGE * 0.7f);
     ix = ax - axisX * r + px * side * 40.0f;
     iy = ay - axisY * r + py * side * 40.0f;
+    // An ally going down out of reach comes first: close in on them, to
+    // well inside heal range, from the side he is on.
+    const Player *worst = nullptr;
+    for (const auto &[id, p] : players) {
+      if (id == me.id || !crewHero(p) || p.isDead())
+        continue;
+      const float f = p.health / std::max(1.0f, p.maxHealth);
+      if (f > 0.6f ||
+          dist(ix, iy, p.x, p.y) <= Arena::Tuning::ISAAC_HEAL_RANGE * 0.85f)
+        continue;
+      if (!worst || f < worst->health / std::max(1.0f, worst->maxHealth))
+        worst = &p;
+    }
+    if (worst) {
+      const float dx = me.x - worst->x, dy = me.y - worst->y;
+      const float dl = std::max(1.0f, std::hypot(dx, dy));
+      const float keep = Arena::Tuning::ISAAC_HEAL_RANGE * 0.6f;
+      ix = worst->x + dx / dl * keep;
+      iy = worst->y + dy / dl * keep;
+    }
     break;
   }
   }
@@ -1121,6 +1154,11 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("dangerOther", danger && danger->id != me.id);
     bb.set("dangerHp", static_cast<double>(danger ? frac(*danger) : 1.0f));
     bb.set("dangerSaved", danger && hero->savedMs[danger->id] > 0.0f);
+    // The heal he is casting is on the ally in danger (Answered Prayer
+    // arms that heal: on anyone else it saves no one).
+    bb.set("castOnDanger", danger && me.castSlot >= 0 && me.kitTarget == danger->id);
+    // The heal he would start goes to the one in danger anyway.
+    bb.set("dangerPatient", danger && patient && danger->id == patient->id);
     bb.set("bigHit", bigHit != nullptr && hero->savedMs[bigHit->id] <= 0.0f);
     bb.set("lanternHolds",
            (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT | ISAAC_STORED_LAST_LIGHT_BIT)) != 0);

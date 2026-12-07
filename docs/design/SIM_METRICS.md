@@ -34,7 +34,7 @@ button did. Use it to answer two questions before changing any tuning:
 | poise, brk | poise added; poise breaks |
 | kick h/s | interrupts: **hard** (lockout: kick or poise break) / **soft** (stun or knock, no lockout) |
 | buttons | buttons pressed at least once, of the kit's (no auto-attack, no Flash) |
-| cancels | own casts cancelled by the hero / by crowd control |
+| fizzle/cc | casts that ended with no target or mana (the target died mid-cast) / casts crowd control stopped. A cast roots the caster and cannot be called off. |
 
 ## The abilities table
 
@@ -48,12 +48,14 @@ damage.
 - **Mina:** Heat on the ball and on the Big One when spent. Low Heat at
   spend means she detonates early.
 - **Zephyr:** Storm Cells, how many came after a Calm and how soon, how
-  many paired with a Hurricane (the big burn), casts he cancelled himself.
+  many paired with a Hurricane (the big burn), casts that fizzled.
 - **Isaac:** saves (Sanctuary, Martyr's Vow, Last Light, Answered Prayer,
   Intercession), how many went on an ally above 60% health, how many went
   on an ally who then took under 15% of their health in 4 s (wasted), and
-  how many still died. The save's target is a guess (the lowest ally): a
-  cast does not record it.
+  how many still died. The target is the one the kit reports
+  (`AbilitySystem::castTarget`). "Early" counts only the emergency saves
+  (Sanctuary, Last Light, Answered Prayer): Martyr's Vow and Intercession
+  go out ahead of the damage by design.
 
 ## Death recaps
 
@@ -71,8 +73,18 @@ cooldowns, his distance, and his last save (which, on whom, how long ago).
 | Deaths with the hero's own defensive ready | that hero's pilot |
 | Low DPS with low open% | not lining up with poise-break windows |
 | Damage spread onto the anchor while casters live | target choice |
-| Many own cancels on Zephyr | movement breaking his casts |
+| Many fizzles on Zephyr | casting at enemies about to die |
 | Storm Cells without a Calm before them | his cycle out of sync |
+
+## Debugging a pull
+
+`GAMBIT_SIM_CREW=<pull>` prints the crew's mode and every hero's position,
+health and target every 2 s of that pull. Two bugs that this found: the
+crew walked back to the ship mid-fight, and left a straggler behind.
+
+Seeds currently change little: a run plays out almost the same whatever
+the seed, so one run is one sample. Judge a change by more than one map
+or crew until there is real variance.
 
 ## JSON
 

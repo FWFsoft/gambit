@@ -20,13 +20,20 @@
            for 4 s (dangerSaved), so the next danger gets the next tool.
            Cheapest first: Answered Prayer 20 s, Intercession 30 s, Martyr's
            Vow 60 s, Sanctuary 45 s (or stored for Kindle), Last Light 180 s
-           only when nothing else is up. Off the GCD, even mid-cast: -->
+           only when nothing else is up. Off the GCD, even mid-cast.
+           Answered Prayer arms the heal being cast, so only when that heal
+           is on the one in danger (castOnDanger); on anyone else it saves
+           no one. -->
       <Cast name="Answered Prayer" slot="13" aim="danger"
-            _while="casting &amp;&amp; 1.5 > ttd &amp;&amp; !prayer &amp;&amp; ready13"/>
+            _while="casting &amp;&amp; castOnDanger &amp;&amp; 1.5 > ttd &amp;&amp; !prayer &amp;&amp; ready13"/>
       <Cast name="Kindle (stored save)" slot="10" aim="target"
             _while="lanternHolds &amp;&amp; dangerInLight &amp;&amp; 2.5 > ttd &amp;&amp; ready10"/>
       <Cast name="Kindle" slot="10" aim="target"
             _while="hurtInLight >= 2 &amp;&amp; light >= 60 &amp;&amp; ready10"/>
+      <!-- A cast roots him and cannot be called off, and the saves below
+           are on the GCD: nothing else goes until it lands. So the heals
+           at the bottom are only started when they will not lock him out of
+           a save someone needs (see Benediction, Hallowing). -->
       <AlwaysSuccess name="Let the cast land" _while="casting"/>
       <!-- A heavy blow winding up on someone other than the tank: take it. -->
       <Cast name="Intercession" slot="14" aim="bigHit"
@@ -50,12 +57,19 @@
             _while="hasTarget &amp;&amp; lanternFar &amp;&amp; ready11"/>
       <!-- The healing: Benediction when it is worth the cast (fast with
            Devotion), Mending for the rest, Hallowing kept on the tank. -->
+      <!-- Someone going down: heal them, so an Answered Prayer can arm it.
+           A 2.5 s Benediction on anyone else would lock him out of their
+           save, so it waits while another ally is in danger. -->
+      <Cast name="Benediction (danger)" slot="1" aim="danger"
+            _while="4 > ttd &amp;&amp; 0.65 > dangerHp &amp;&amp; mana >= 22 &amp;&amp; ready1 &amp;&amp; devotion >= 3"/>
+      <Cast name="Mending (danger)" slot="2" aim="danger"
+            _while="4 > ttd &amp;&amp; 0.9 > dangerHp &amp;&amp; mana >= 6 &amp;&amp; ready2"/>
       <Cast name="Benediction" slot="1" aim="patient"
-            _while="mana >= 22 &amp;&amp; ready1 &amp;&amp; (0.45 > pf || (0.65 > pf &amp;&amp; devotion >= 3))"/>
+            _while="mana >= 22 &amp;&amp; ready1 &amp;&amp; (ttd > 4 || dangerPatient) &amp;&amp; (0.45 > pf || (0.65 > pf &amp;&amp; devotion >= 3))"/>
       <Cast name="Mending" slot="2" aim="patient"
             _while="0.8 > pf &amp;&amp; mana >= 6 &amp;&amp; ready2"/>
       <Cast name="Hallowing (tank)" slot="3" aim="tank"
-            _while="tankInReach &amp;&amp; 0.95 > tankHp &amp;&amp; mana >= 30 &amp;&amp; ready3"/>
+            _while="tankInReach &amp;&amp; ttd > 3 &amp;&amp; 0.95 > tankHp &amp;&amp; mana >= 30 &amp;&amp; ready3"/>
       <!-- Quiet: build Devotion and mana. -->
       <Cast name="Ray of Benevolence" slot="5" aim="target"
             _while="hasTarget &amp;&amp; 240 > tDist &amp;&amp; ready5"/>

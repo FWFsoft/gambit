@@ -21,6 +21,46 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-07: Wound and Poison are damage; the CPU crew stays together in instances
+- **Decision:**
+  - **Wound and Poison ticks on a hero now go through the normal damage
+    path.** They used to take health directly, so Sanctuary's shield,
+    Martyr's Vow, Answered Prayer, damage-taken reductions and Isaac's
+    saves could not touch them, though they were what killed the crew
+    (the death recaps: almost every death was ticks). Now a shield soaks a
+    bleed, the Vow shares it, and a prayer-armed heal lands before the
+    killing tick. Enemies' Wound is unchanged.
+  - **Instance runs drop the planet's "go back to the ship" rules** for
+    the CPU crew: no retreating to the ship under 35% health and no walking
+    home as the round clock runs down. In the yard they walked healthy
+    heroes 6000 px out of the fight while the tank died alone.
+  - **A caster on one of the crew is the crew's fight** even if it stands
+    far from the rest of them (a Hexer poisoned Mina to death while the
+    crew walked on).
+  - **Isaac's CPU:** Answered Prayer only when the heal he is casting is on
+    the ally in danger (it arms that heal; on anyone else it saved no one);
+    once an ally's time to death is short, his heals go to them; no long
+    cast on someone else while an ally is in danger (a cast cannot be
+    called off and his saves are on the GCD); his post keeps the whole crew
+    in reach and closes on a dying ally out of range.
+- **Pillars:** Clarity (a save does what its tooltip says against what is
+  actually killing you); Comradery (Isaac's saves now matter in the fights
+  that need them).
+- **Result (seeds 3 and 7, which play out the same):** from 4-11 deaths and
+  a timed-out pull 4 to 0 deaths, all five pulls cleared, pull 4 in 72 s,
+  crew DPS about doubled. Isaac presses 11 of 12 buttons; Last Light is
+  never needed.
+- **Conflicts / open:** with the crew finally playing together, segment 1
+  looks **too easy**: nobody dies and first kills come at 12-40 s, below
+  the "every loop two or three times before things die" target. Tuning is
+  the next step, not done here. Volgore never presses Into the Red: a
+  cautious pilot keeps the passive; a risk dial for pilots (and a skill
+  dial, to see how high the execution bar is) is proposed, not built.
+- **Status:** Built, needs review
+- **Where:** `src/EffectManager.cpp`, `src/AbilitySystem.cpp`,
+  `src/CrewPilot.cpp`, `src/CrewBrain.cpp`, `assets/ai/crew/Isaac.xml`,
+  `src/CharacterKits.cpp`
+
 ## 2026-12-07: Sims judge play, not just outcomes: a combat ledger per button
 - **Decision:** `ArenaSim --instance` now reports, per hero and per
   button: damage (and how much went into a stunned, airborne, grappled or

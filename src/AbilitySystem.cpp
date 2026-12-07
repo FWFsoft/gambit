@@ -70,6 +70,20 @@ AbilitySystem::AbilitySystem(std::unordered_map<uint32_t, Player>& players,
       worldHeight(worldHeight),
       emitFn(std::move(emitFn)) {
   assert(enemies != nullptr && effectManager != nullptr);
+  // Wound and Poison on a hero are damage like any other: shields, guards,
+  // shared damage and saves see them (they used to take health directly,
+  // so Sanctuary and Answered Prayer could not stop a bleed).
+  effectManager->setPlayerDotHandler(
+      [this](uint32_t playerId, float amount, uint32_t sourceId,
+             EffectType type) {
+        Player* player = findPlayer(playerId);
+        if (!player) return 0.0f;
+        const float before = player->health;
+        HealthLedger::Scope cause(HealthLedger::Cause::EffectDot,
+                                  static_cast<int>(type));
+        damagePlayer(*player, amount, sourceId, DamageFlag::Dot);
+        return std::max(0.0f, before - player->health);
+      });
 }
 
 AbilitySystem::~AbilitySystem() = default;
@@ -787,6 +801,7 @@ void AbilitySystem::fire(Player& player, int slot, float charge,
     return;
   }
   ActingAs as(acting, Actor{player.id, ++player.playCast, slot});
+  castTarget[player.id] = 0;
   if (isCore) {
     Infusions::castCore(ctx);
     kit->onCoreCast(ctx);
@@ -1104,6 +1119,9 @@ void AbilitySystem::recordLoss(const Player& player, float lost,
   if (source) entry.detail = static_cast<int>(source->type);
   if (HealthLedger::overrideSlot()) {
     entry.cause = *HealthLedger::overrideSlot();
+    if (HealthLedger::overrideDetail() >= 0) {
+      entry.detail = HealthLedger::overrideDetail();
+    }
   } else if (flags & DamageFlag::Shared) {
     entry.cause = Cause::Shared;
   } else if (sourceEnemyId == 0) {

@@ -948,19 +948,23 @@ ClientInputPacket CrewPilot::drive(
     // banking it (CrewBrain's objectives).
     const bool working =
         brain && brain->drives(me.id) && brain->orderFor(me.id).workId != 0;
-    bool mustReturn = phase == Arena::MatchPhase::Round &&
+    // An instance run has no ship to fall back to and no round clock:
+    // these planet rules walked healthy heroes out of the fight, 6000 px
+    // back to where the ship stands, while the tank died alone.
+    const bool inInstance = match.instance != 0;
+    bool mustReturn = !inInstance && phase == Arena::MatchPhase::Round &&
                       (match.timeRemaining < 12.0f + shipDist / 200.0f ||
                        shipDist > match.zoneRadius - 110.0f ||
                        (me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD &&
                         !working));
-    if (phase == Arena::MatchPhase::BossFight &&
+    if (!inInstance && phase == Arena::MatchPhase::BossFight &&
         shipDist > match.zoneRadius - 110.0f) {
       mustReturn = true;
     }
 
     // Hurt: fall back to the ship to patch up.
     // Volgore plays his health low on purpose (MPLUS_SPIKE.md).
-    bool retreating = phase == Arena::MatchPhase::Round &&
+    bool retreating = !inInstance && phase == Arena::MatchPhase::Round &&
                       me.characterId != Arena::CharacterId::Volgore &&
                       me.health < me.maxHealth * 0.35f && shipDist > 200.0f;
     if (retreating) mustReturn = true;

@@ -2848,6 +2848,21 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
             wasCasting[eid] = c;
           }
         }
+        // GAMBIT_SIM_CREW=<pull>: where the crew is, every 2 s of that pull.
+        if (const char* crewPull = std::getenv("GAMBIT_SIM_CREW");
+            crewPull && std::atoi(crewPull) == pull && t % 120 == 0) {
+          std::printf("    t=%ds %s", t / 60,
+                      sim.crewBrain() ? Crew::modeName(sim.crewBrain()->mode()) : "");
+          for (auto& [pid, p] : players) {
+            if (p.characterId == 0) continue;
+            const Enemy* tgt = enemies.find(p.attackTargetId);
+            std::printf("  %s (%.0f,%.0f) %.0f%%%s tgt %s", nameOf(pid).c_str(),
+                        p.x, p.y, 100.0f * p.health / p.maxHealth,
+                        p.isDead() ? " DEAD" : "",
+                        tgt ? Arena::instanceMobDef(tgt->mob).key : "-");
+          }
+          std::printf("\n");
+        }
         if (std::getenv("GAMBIT_SIM_HEXER") && t % 60 == 0) {
           for (uint32_t id : mine) {
             Enemy* e = enemies.find(id);

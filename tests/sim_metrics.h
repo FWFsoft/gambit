@@ -97,7 +97,7 @@ struct Hero {
   std::array<std::string, SLOTS> names;
   int lastCastSlot = -1;
   std::array<uint32_t, SLOTS> lastUses{};
-  int cancelledSelf = 0, cancelledByCc = 0;
+  int fizzled = 0, cancelledByCc = 0;
   std::deque<float> hp;  // health fraction per tick, last 5 s
   // Mina: Heat on the ball and the Big One when they were spent.
   int lastHeat = 0, lastBig = 0;
@@ -171,8 +171,8 @@ class Run {
       const auto& uses = abilities.slotUses[id];
       std::array<bool, SLOTS> pressed{};
       for (int s = 0; s < SLOTS; s++) pressed[s] = uses[s] != h.lastUses[s];
-      // A cast that ended without firing was cancelled: by crowd control,
-      // or by the hero (moving, pressing something else).
+      // A cast that ended without firing: stopped by crowd control, or it
+      // fizzled (target gone or out of reach, or no mana). Casts root.
       if (h.lastCastSlot >= 0 && p.castSlot != h.lastCastSlot &&
           !pressed[h.lastCastSlot] && !p.isDead()) {
         const ActiveEffects& fx = abilities.effects().getPlayerEffects(id);
@@ -180,7 +180,7 @@ class Run {
             fx.hasEffect(EffectType::Silenced) || p.forcedMs > 0.0f) {
           h.cancelledByCc++;
         } else {
-          h.cancelledSelf++;
+          h.fizzled++;
         }
       }
       h.lastCastSlot = p.castSlot;
@@ -219,20 +219,13 @@ class Run {
       } else if (p.characterId == CI::Isaac) {
         for (int s = 0; s < SLOTS; s++) {
           if (!pressed[s] || !isIsaacSave(s)) continue;
-          // The ally it went to: the lowest on health (Martyr's Vow is
-          // never on himself). An approximation: the cast does not say.
-          uint32_t best = 0;
-          float bestFrac = 2.0f;
-          for (uint32_t other : order) {
-            const Player& q = players.at(other);
-            if (q.isDead() || (s == 7 && other == id)) continue;
-            const float f = q.health / std::max(1.0f, q.maxHealth);
-            if (f < bestFrac) {
-              bestFrac = f;
-              best = other;
-            }
-          }
-          if (!best) continue;
+          // The ally it went to, as the kit reports it (0: into the
+          // lantern, or it found no one).
+          auto ct = abilities.castTarget.find(id);
+          const uint32_t best = ct == abilities.castTarget.end() ? 0 : ct->second;
+          if (!best || !players.count(best)) continue;
+          const Player& q = players.at(best);
+          const float bestFrac = q.health / std::max(1.0f, q.maxHealth);
           SaveWatch w;
           w.by = id;
           w.target = best;
@@ -335,7 +328,7 @@ class Run {
     std::printf("    %-8s %6s %6s %5s %6s %5s %5s %7s %6s %6s %6s %5s %9s %7s %8s\n",
                 "hero", "fight", "DPS", "open%", "HPS", "over%", "eaten",
                 "prev/s", "self/s", "taken", "poise", "brk", "kick h/s",
-                "buttons", "cancels");
+                "buttons", "fizzle/cc");
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
       const AbilitySystem::Ledger L = ledgerOf(id);
@@ -361,13 +354,13 @@ class Run {
                   dmg > 0 ? 100.0f * open / dmg : 0.0f, heal / secs,
                   heal + over > 0 ? 100.0f * over / (heal + over) : 0.0f,
                   eaten, prev / secs, L.selfPrevented / secs, L.taken / secs,
-                  poise / secs, brk, hard, soft, used, total, h.cancelledSelf,
+                  poise / secs, brk, hard, soft, used, total, h.fizzled,
                   h.cancelledByCc);
     }
     std::printf("    (open%%: damage into a stunned, airborne, grappled or Off "
                 "Balance enemy; prev/s: kept off allies;\n"
                 "     self/s: own defences; kick h/s: hard (lockout) / soft; "
-                "cancels: own / by crowd control)\n");
+                "fizzle/cc: casts that found no target or mana / stopped by CC)\n");
     std::printf("  damage by target (thug enforcer hexer hulk ringleader pylon):\n");
     for (uint32_t id : order) {
       const AbilitySystem::Ledger L = ledgerOf(id);
@@ -453,11 +446,11 @@ class Run {
       std::fprintf(f,
                    "  {\"name\": \"%s\", \"fightSeconds\": %.1f, \"taken\": %.0f, "
                    "\"selfPrevented\": %.0f, \"shieldedOnMe\": %.0f, "
-                   "\"buttonsUsed\": %d, \"buttons\": %d, \"castsCancelledSelf\": %d, "
+                   "\"buttonsUsed\": %d, \"buttons\": %d, \"castsFizzled\": %d, "
                    "\"castsCancelledByCc\": %d, \"damageToMob\": {",
                    jsonEscape(h.name).c_str(), h.fightTicks / static_cast<float>(HZ),
                    L.taken, L.selfPrevented, L.shieldedOnMe, used, total,
-                   h.cancelledSelf, h.cancelledByCc);
+                   h.fizzled, h.cancelledByCc);
       for (int m = 1; m < Arena::INSTANCE_MOB_COUNT; m++) {
         std::fprintf(f, "%s\"%s\": %.0f", m > 1 ? ", " : "",
                      Arena::instanceMobDef(static_cast<Arena::InstanceMob>(m)).key,
@@ -557,7 +550,10 @@ class Run {
     } else if (w.takenAfter < 0.15f * maxHp) {
       h.savesWasted++;  // the ally took little in the next 4 s
     }
-    if (w.hpAtCast > 0.6f) h.savesEarly++;
+    // Martyr's Vow and Intercession go out ahead of the damage by design;
+    // early only counts for the emergency saves.
+    const bool emergency = w.slot == 6 || w.slot == 12 || w.slot == 13;
+    if (emergency && w.hpAtCast > 0.6f) h.savesEarly++;
   }
 
   static float mean(const std::vector<int>& v) {
@@ -587,13 +583,13 @@ class Run {
                     h.bigAtSpend.size(), mean(h.bigAtSpend));
       } else if (h.characterId == CI::Zephyr) {
         std::printf("    Zephyr: %d Storm Cells, %d after a Calm (%.1fs from Calm), "
-                    "%d with a Hurricane; casts cancelled %d by himself, %d by CC\n",
+                    "%d with a Hurricane; casts fizzled %d, stopped by CC %d\n",
                     h.cells, h.cellsAfterCalm, meanF(h.calmToCell),
-                    h.cellsWithHurricane, h.cancelledSelf, h.cancelledByCc);
+                    h.cellsWithHurricane, h.fizzled, h.cancelledByCc);
       } else if (h.characterId == CI::Isaac) {
         std::printf("    Isaac: %d saves; %d on an ally above 60%%, %d where the "
                     "ally then took under 15%% in 4s, %d where the ally died anyway "
-                    "(target guessed: lowest ally)\n",
+                    "\n",
                     h.saves, h.savesEarly, h.savesWasted, h.savesThenDied);
       }
     }

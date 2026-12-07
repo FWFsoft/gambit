@@ -417,6 +417,21 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
       continue;
     }
 
+    // A hero's Wound or Poison goes through the owner's damage path.
+    if (!isEnemy && playerDotHandler && woundFloor <= 0.0f &&
+        (effect.type == EffectType::Wound ||
+         effect.type == EffectType::Poison)) {
+      const float due = dueTick(effect, elapsed);
+      if (due <= 0.0f) continue;
+      const float applied =
+          playerDotHandler(entityId, due, effect.sourceId, effect.type);
+      if (applied > 0.0f && dotCallback) {
+        dotCallback({entityId, isEnemy, false, applied, entityX, entityY,
+                     effect.sourceId});
+      }
+      continue;
+    }
+
     // Apply Wound/Mend DoT/HoT
     if (effect.type == EffectType::Wound || effect.type == EffectType::Mend ||
         effect.type == EffectType::Poison) {
@@ -537,6 +552,14 @@ void EffectManager::applySecondaryEffects(ActiveEffects& activeEffects,
     Logger::debug("Applied secondary effect " + std::string(secondaryDef.name) +
                   " from " + std::string(def.name));
   }
+}
+
+float EffectManager::dueTick(EffectInstance& instance, float deltaTime) {
+  constexpr float TICK_INTERVAL = 1000.0f;  // as tickWoundMend
+  instance.lastTickTime += deltaTime;
+  if (instance.lastTickTime < TICK_INTERVAL) return 0.0f;
+  instance.lastTickTime -= TICK_INTERVAL;
+  return EffectRegistry::get(instance.type).baseIntensity * instance.stacks;
 }
 
 float EffectManager::tickWoundMend(EffectInstance& instance, float deltaTime,

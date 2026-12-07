@@ -273,6 +273,12 @@ class AbilitySystem {
   // Every cast that went off, per hero and slot (GCD-only spells too, which
   // leave no cooldown behind). ArenaSim reads it to count rotations.
   std::unordered_map<uint32_t, std::array<uint32_t, Arena::SLOT_COUNT>> slotUses;
+  // The ally an ability use went to (0: none, or not an ally ability), as
+  // the kit reports it; set by the last fire() of each hero. For ArenaSim.
+  std::unordered_map<uint32_t, uint32_t> castTarget;
+  void noteCastTarget(uint32_t casterId, uint32_t allyId) {
+    castTarget[casterId] = allyId;
+  }
   using EmitFn = std::function<void(const GameEventPacket&)>;
 
   AbilitySystem(std::unordered_map<uint32_t, Player>& players,

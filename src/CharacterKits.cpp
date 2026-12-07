@@ -1005,11 +1005,14 @@ class IsaacKit : public Kit {
     s.lockLive = pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
     s.lockAlly = lantern ? 0 : id;
     s.prayer = false;
+    // Who the heal in progress is for (server scratch; the CPU reads it).
+    self.kitTarget = s.lockLive ? s.lockAlly : 0;
   }
   void onCastStopped(AbilitySystem&, Player& self, int) override {
     State& s = of(self);
     s.lockLive = false;
     s.prayer = false;
+    self.kitTarget = 0;
   }
 
   float castTimeScale(AbilitySystem&, const Player& self, int slot) override {
@@ -1073,6 +1076,7 @@ class IsaacKit : public Kit {
     s.lockLive = false;
     s.prayer = false;
     if (!toLantern && !target) return;
+    if (target) sys.noteCastTarget(self.id, target->id);
     s.mana = std::max(0.0f, s.mana - cost(slot));
     float lx, ly;
     lanternAt(sys, s, lx, ly);
@@ -1207,6 +1211,7 @@ class IsaacKit : public Kit {
           sys.fxRing(lx, ly, 50.0f, VfxTheme::Holy);
         } else if (Player* p = sys.findPlayer(id)) {
           sanctify(sys, *p);
+          sys.noteCastTarget(self.id, id);
         }
         break;
       }
@@ -1218,6 +1223,7 @@ class IsaacKit : public Kit {
         s.mana -= cost(SE);
         s.vowAlly = id;
         s.vowMs = VOW_MS;
+        sys.noteCastTarget(self.id, id);
         if (Player* p = sys.findPlayer(id)) {
           sys.fxTether(self.x, self.y, p->x, p->y, VOW_MS, VfxTheme::Holy);
         }
@@ -1296,12 +1302,14 @@ class IsaacKit : public Kit {
           sys.fxBeam(p->x, p->y - 360.0f, p->x, p->y, 34.0f, 420.0f,
                      VfxTheme::Holy);
           give(sys, self, *p, p->maxHealth);
+          sys.noteCastTarget(self.id, id);
         }
         break;
       }
       case SD: {
         // Answered Prayer: the heal being cast is armed.
         s.prayer = true;
+        sys.noteCastTarget(self.id, s.lockAlly);
         if (Player* p = sys.findPlayer(s.lockAlly)) {
           sys.fxRing(p->x, p->y, 44.0f, VfxTheme::Holy);
         }
@@ -1322,6 +1330,7 @@ class IsaacKit : public Kit {
         sys.dashPlayer(self, dx / dd, dy / dd, go, 220.0f, true);
         s.interAlly = id;
         s.interMs = INTERCESSION_MS;
+        sys.noteCastTarget(self.id, id);
         sys.fxRing(p->x, p->y, 70.0f, VfxTheme::Holy);
         break;
       }
@@ -1397,6 +1406,7 @@ class IsaacKit : public Kit {
     s.vowMs = std::max(0.0f, s.vowMs - dtMs);
     s.interMs = std::max(0.0f, s.interMs - dtMs);
     if (self.castSlot < 0 && s.lockLive) s.lockLive = false;
+    if (!s.lockLive) self.kitTarget = 0;
 
     // Hallowing pulses: a hurt ally gives Devotion; a healthy one, or the
     // lantern, gives Light.
