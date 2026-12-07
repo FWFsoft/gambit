@@ -21,6 +21,43 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-07: The planet gives way to instances; Instance 0 is an M+ control
+- **Decision:** the open planet, its biomes and its objectives are to be
+  replaced by instanced dungeons near the crash site, built like WoW
+  dungeons: authored pulls, choke points, boss gates, a forces bar and a
+  timer. The first, Instance 0, is a **control**: an original dungeon built
+  to the measured shape of a real Mythic+ dungeon (Altar of Fangs: pull
+  count, forces, boss gates at 43/61/100%, pack sizes and spacing, travel
+  between pulls, and the answer each mechanic asks for). Its layout, enemies
+  and bosses are our own; nothing is copied beat for beat. The planet code
+  is shelved behind a flag, not deleted: biomes come back later, around the
+  instances.
+- **Pillars:**
+  - **Strategic Crunch** decided it: route planning, which packs to chain or
+    skip, and where to spend cooldowns, under a timer, with no empty
+    walking. One-minute pulls (2026-12-06) made the open map's dead time
+    worse.
+  - **Clarity:** serves. A fixed instance can be learned.
+  - **Creative Builds & Dynamic Play:** traded against. A fixed layout
+    goes against "no two runs alike", and against `MAP_PIPELINE.md`'s
+    premise that the map is the game, with a different route every run.
+    Variety has to come from other layers: key levels, affixes, infusion
+    drops, pack variants. Fights asking different questions in each segment
+    is also how builds start to matter (horizontal scaling).
+  - **Comradery in Competition:** serves; a shared timer and one result.
+- **Why:** a human: there is no reason to scale builds horizontally, and so
+  little difficulty scaling that vertical scaling barely matters. The
+  control separates the two possible causes. If the crew fails a dungeon
+  built to proven proportions, the fault is kits and numbers. If it clears
+  on target and still feels flat, the fault is enemy and layout design.
+  Mapping the reference's mechanics to answers shows our role tools exist
+  (interrupt, control, dispel, taunt, brace), but most of our enemies never
+  ask for them: no frontals on trash, no enrage, no dispellable debuffs, no
+  soaks, no death bursts. A beat-for-beat recreation was ruled out; the
+  shape and the answers are enough for a control.
+- **Status:** Proposed (direction requested by a human; details need review)
+- **Where:** `docs/design/INSTANCE_0.md`
+
 ## 2026-12-06: A pull lasts about a minute (enemy health x4)
 - **Decision:** every enemy's health is multiplied by
   `Tuning::ENEMY_HEALTH_SCALE` = **4.0** at spawn. That covers every
