@@ -40,7 +40,18 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   control. Finding while designing: our crew has one interrupt and no
   instant dispel, where the reference expects several kicks; the design
   keeps the reference's demand so the control can show the gap.
-- **Status:** Proposed (awaiting a human's review)
+- **Review (a human, same day):** the priority is the *feel of M+ trash
+  packs*. Agreed plan: build segment 1's trash first (the yard's four pulls
+  and the pylon gate), add line of sight (pillars, corners; casters need
+  sight to cast) so a tank can pull casters around a corner, and defer the
+  bosses (which also tracked the reference too closely). Health is not
+  tuned to kill times (every attempt so far had packs evaporating before
+  anything moved or cast): the target is that **every hero goes through
+  their full rotation two or three times before anything in a pull dies**.
+  The interrupt economy stands: the Playmaker's *entire* job is crowd
+  control and interrupts, so one dedicated stopper is the design, measured
+  rather than changed.
+- **Status:** Proposed; segment 1 slice approved to build (a human)
 - **Where:** `docs/design/INSTANCE_0_PLAN.md`, `docs/design/INSTANCE_0_PACKS.md`,
   `tools/maps/instance0_layout.py`, `tools/maps/plan_instance.py`,
   `docs/design/img/instance0_plan*.png`

@@ -13,6 +13,15 @@ plans and the tables with `python3 tools/maps/plan_instance.py`.
   We match its shape, its pack counts and sizes, its pull sizes and the
   *answers* its mechanics ask for. Rooms, mobs and bosses are our own.
 
+## Review outcome (2026-12-07)
+
+A human's priority is the **feel of M+ trash packs**. Build order:
+segment 1's trash slice first (four pulls, the pylon gate), with line of
+sight added to the yard; bosses deferred and to be redesigned further from
+the reference. Health target: every hero cycles their full rotation **two or
+three times** before anything in a pull dies (not a kill time). One
+dedicated interrupter (the Playmaker) is the intended interrupt economy.
+
 ## How it compares to the reference
 
 | | Reference | Instance 0 |
