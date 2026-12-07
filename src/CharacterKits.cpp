@@ -988,6 +988,8 @@ class IsaacKit : public Kit {
   void sanctify(AbilitySystem& sys, Player& p) {
     p.shield = std::max(p.shield, p.maxHealth * 3.0f);
     p.shieldMs = std::max(p.shieldMs, SANCTUARY_MS);
+    p.shieldBy = sys.actor().playerId;
+    p.shieldSlot = sys.actor().slot;
     sys.fxRing(p.x, p.y, 60.0f, VfxTheme::Holy);
     sys.fxBurst(p.x, p.y, 50.0f, VfxTheme::Holy);
   }
@@ -1340,6 +1342,7 @@ class IsaacKit : public Kit {
     if (damage < target.health + target.shield) return damage;
     sys.fxBurst(target.x, target.y, 80.0f, VfxTheme::Holy);
     sys.finishCastNow(self);  // the heal lands now
+    sys.noteGuardSlot(SD);
     return std::min(damage, std::max(0.0f, target.health + target.shield - 1.0f));
   }
 
@@ -1357,12 +1360,14 @@ class IsaacKit : public Kit {
       sys.fxTether(self.x, self.y, target->x, target->y, 300.0f,
                    VfxTheme::Holy);
       sys.damagePlayer(self, damage, 0);
+      sys.noteGuardSlot(SF);
       return 0.0f;
     }
     // Martyr's Vow: he takes a share.
     if (s.vowMs > 0.0f && s.vowAlly == targetId) {
       const float share = damage * VOW_SHARE;
       sys.damagePlayer(self, share, 0);
+      sys.noteGuardSlot(SE);  // after: his own hit resets the note
       damage -= share;
     }
     return prayerSave(sys, self, *target, damage);
@@ -1395,6 +1400,7 @@ class IsaacKit : public Kit {
 
     // Hallowing pulses: a hurt ally gives Devotion; a healthy one, or the
     // lantern, gives Light.
+    AbilitySystem::CreditSlot hallowing(sys, self.id, E);
     for (Hallow& h : s.hallows) {
       h.leftMs -= dtMs;
       h.pulseMs -= dtMs;
@@ -2796,6 +2802,7 @@ class ZephyrKit : public Kit {
   // that carried it takes the poise stored, all at once, and a shove.
   static void eruptAt(AbilitySystem& sys, const Player& self, float x, float y,
                       uint32_t carrierId, float stored) {
+    AbilitySystem::CreditSlot credit(sys, self.id, F);  // Storm Cell
     sys.fxBurst(x, y, CELL_RADIUS * 0.55f, VfxTheme::Wind);
     sys.fxRing(x, y, CELL_RADIUS, VfxTheme::Wind);
     sys.fxRing(x, y, CELL_RADIUS * 0.6f, VfxTheme::Ice);
@@ -3489,6 +3496,7 @@ class MinaKit : public Kit {
   void detonateBig(AbilitySystem& sys, uint32_t minaId, State& s) {
     using namespace Arena::Tuning;
     if (!s.big) return;
+    AbilitySystem::CreditSlot credit(sys, minaId, ULT);  // the Big One
     s.big = false;
     const int heat = s.bigHeat;
     const float radius = MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * heat;
@@ -4070,12 +4078,17 @@ class MinaKit : public Kit {
       case MINA_BALL_FEET:
         s.sinceHome += dtMs;
         break;
-      case MINA_BALL_FLYING:
+      case MINA_BALL_FLYING: {
+        // The ball's flight and return are the Kick's, for the ledger.
+        AbilitySystem::CreditSlot credit(sys, self.id, Q);
         fly(sys, self, s, dtMs);
         break;
-      case MINA_BALL_RETURNING:
+      }
+      case MINA_BALL_RETURNING: {
+        AbilitySystem::CreditSlot credit(sys, self.id, Q);
         comeBack(sys, self, s, dtMs);
         break;
+      }
       case MINA_BALL_STUCK: {
         Enemy* e = sys.findEnemy(s.stuckOn);
         if (e && e->state != EnemyState::Dead) {

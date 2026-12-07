@@ -50,6 +50,10 @@ struct Player : public Animatable {
   float moveSpeed = Config::Player::SPEED;
   float shield = 0.0f;
   float shieldMs = 0.0f;  // remaining shield duration
+  // Who gave the shield, and with which ability slot (-1 unknown): the
+  // sim's ledger credits what it absorbs to them (not replicated).
+  uint32_t shieldBy = 0;
+  int shieldSlot = -1;
   float aimX = 0.0f, aimY = 0.0f;
   uint8_t buttons = 0, prevButtons = 0;
   // Presses seen in any input packet since the last ability tick. Several

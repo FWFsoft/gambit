@@ -21,6 +21,72 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-07: Sims judge play, not just outcomes: a combat ledger per button
+- **Decision:** `ArenaSim --instance` now reports, per hero and per
+  button: damage (and how much went into a stunned, airborne, grappled or
+  Off Balance enemy), healing, overheal, healing eaten by heal absorbs,
+  damage kept off allies (shields by who cast them, guards like
+  Intercession and Martyr's Vow), own defences, poise, poise breaks, and
+  interrupts split **hard** (a lockout: a kick, or a poise break, which
+  silences) and **soft** (a stun or knock that stops a cast, no lockout).
+  Also: casts per button, buttons used of the kit, how long each cooldown
+  sat ready, casts the hero cancelled on themselves vs. ones crowd control
+  cancelled, damage share by mob kind, and a recap of every death (health
+  over the last 5 s, what hit them, their own buttons ready, Isaac's saves
+  and distance, his last save). `--metrics FILE` writes it as JSON. Guide:
+  `docs/design/SIM_METRICS.md`.
+- **Pillars:** none directly; it serves all four by letting us tell a
+  badly piloted hero from a badly tuned fight. A sim with bots that play
+  wrong tunes the game wrong.
+- **Why:** outcomes alone (deaths, clear time) cannot say whether Isaac
+  wasted Last Light or whether Mina hit the wrong target. First reads from
+  seeds 3 and 7: Isaac never casts Last Light (it was ready at every
+  death); more than half his saves land on an ally above 60%; one death had
+  him 1500 px away; Zephyr cancels about 10 of his own casts a run; most
+  deaths are Wound and Poison ticks, not big hits. Those are pilot
+  problems to fix before tuning health or damage.
+- **Gaps:** a save's target is guessed (the lowest ally) because a cast
+  does not record it; Answered Prayer only counts when it stops a lethal
+  hit; Tailwind's and Hurricane's crew value is not measured.
+- **Status:** Built, needs review
+- **Where:** `tests/sim_metrics.h`, `tests/arena_sim.cpp`,
+  `src/AbilitySystem.cpp` (Ledger), `src/EnemySystem.cpp` (interrupts)
+
+## 2026-12-07: Instance 0, segment 1 built; trash health, evade, and pilots that play the kits
+- **Decision:** the yard (segment 1) is playable in instance mode: 15
+  pulls of trash, four pylons sealing gate 0, pillars that break casters'
+  line of sight. Bosses are deferred. Built with it:
+  - **Trash health** up so every hero runs their gameplay loop two or
+    three times before things die: thug 2000, enforcer 2800, hexer 2200
+    (hulk 6000, ringleader 5000, pylon 2500 unchanged).
+  - **Evade:** an instance mob that loses every target walks home and
+    resets (not pylons, not camp guards), as in the M+ reference.
+  - **Zephyr's cycle** (per the user, modelled on Arcane Mage): Hurricane
+    lasts 15 s on a 90 s cooldown, Storm Cell 12 s on 45 s, so burn and
+    mini burn alternate; Calm Before the Storm takes 3 s to full effect,
+    45 s cooldown, and refills his mana; the Hurricane adds high mana
+    regen. His CPU holds 4 Static, cashes it in only before a refill, loads
+    the Storm Cell with a Squall just before it erupts, and keeps Tailwind
+    up with occasional Squalls between burns.
+  - **Playmakers stand in kick range** (380 px from the caster they must
+    kick, 480 px leash), and fall back to Pressure Drop, Thunderclap or
+    Thunderbolt when Stolen Breath is on cooldown.
+  - **Isaac's behaviour tree:** a save ladder by time-to-death (Answered
+    Prayer, Kindle a stored save, Intercession on a big telegraphed hit,
+    Martyr's Vow, Sanctuary, Last Light, then Dawn and the heals), and the
+    crew's ranged posts lean into his lantern's light.
+- **Pillars:** Strategic Crunch (pulls long enough to make decisions,
+  short enough to stay urgent); Comradery (kicks and saves are team
+  plays); Creative Builds (Zephyr's burns line up with the crew's).
+- **Conflicts (Clarity):** frenzy stacks and heal absorbs are not shown
+  on screen; the Hulk uses the Behemoth body; the ringleader's tint is not
+  drawn; the sim's bots still need harness help (a regroup when the crew
+  loses the fight). Pull 4 (two Hulks) can time out at 240 s.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyInstance.cpp`, `src/ArenaData.cpp`,
+  `src/CharacterKits.cpp`, `src/CrewPilot.cpp`, `src/CrewBrain.cpp`,
+  `assets/ai/crew/Isaac.xml`, `docs/design/ZEPHYR_KIT.md`
+
 ## 2026-12-07: Instance 0's floor plans, packs and bosses, for review
 - **Decision (proposed):** the concrete Instance 0, written as data
   (`tools/maps/instance0_layout.py`) so the reviewed plan is what gets

@@ -50,9 +50,9 @@ class ActingAs {
 
 // A projectile's or zone's owner, as the actor its hits belong to.
 AbilitySystem::Actor ownerActor(bool fromEnemy, uint32_t ownerId,
-                                uint32_t playCast) {
+                                uint32_t playCast, int playSlot) {
   if (fromEnemy) return AbilitySystem::Actor{};
-  return AbilitySystem::Actor{ownerId, playCast};
+  return AbilitySystem::Actor{ownerId, playCast, playSlot};
 }
 
 }  // namespace
@@ -617,8 +617,10 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
           channelling = true;
           // A channel is one ability use, however many times it ticks.
           acting.cast = ++player.playCast;
+          slotUses[player.id][slot]++;
         }
         if (!channelling) break;
+        acting.slot = slot;  // its ticks are this ability's
         if ((held & bit) != 0) {
           player.chargeMs += dtMs;
           player.channelTimerMs -= actionDtMs;
@@ -784,7 +786,7 @@ void AbilitySystem::fire(Player& player, int slot, float charge,
     emit(cast);
     return;
   }
-  ActingAs as(acting, Actor{player.id, ++player.playCast});
+  ActingAs as(acting, Actor{player.id, ++player.playCast, slot});
   if (isCore) {
     Infusions::castCore(ctx);
     kit->onCoreCast(ctx);
@@ -954,6 +956,17 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   float applied = std::min(damage, enemy.health);
   if (attacker) {
     tally[attacker->id].damageDealt[static_cast<int>(enemy.type)] += applied;
+    Ledger& l = ledger[attacker->id];
+    const int at = ledgerSlot(attacker->id);
+    l.damage[at] += applied;
+    l.damageToMob[static_cast<int>(enemy.mob) % Arena::INSTANCE_MOB_COUNT] +=
+        applied;
+    const ActiveEffects& foe = effectManager->getEnemyEffects(enemy.id);
+    if (enemy.airborne() || enemy.offBalanceMs > 0.0f ||
+        foe.hasEffect(EffectType::Stunned) ||
+        foe.hasEffect(EffectType::Grappled)) {
+      l.intoOpening[at] += applied;
+    }
   }
   if (attacker) creditSetup(*attacker, enemy, applied);
   uint32_t enemyId = enemy.id;
@@ -1112,12 +1125,16 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
 
   float damage = amount;
   Kit* kit = kitFor(player);
+  Ledger& victim = ledger[player.id];
   if (kit && !(flags & DamageFlag::Dot)) {
+    const float before = damage;
     damage = kit->onTakeDamage(*this, player, damage, sourceEnemyId);
+    victim.selfPrevented += std::max(0.0f, before - damage);
   }
   // Defender plate (MPLUS_SPIKE.md): only a Defender can stand in a pack.
   if ((flags & DamageFlag::Melee) &&
       isArchetype(player, Arena::Archetype::Defender)) {
+    victim.selfPrevented += damage * (1.0f - Arena::Tuning::DEFENDER_PLATE);
     damage *= Arena::Tuning::DEFENDER_PLATE;
   }
   if (damage <= 0.0f || player.intangibleMs > 0.0f) return 0.0f;
@@ -1127,7 +1144,14 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     for (auto& [id, observer] : players) {
       if (observer.isDead()) continue;
       if (Kit* guard = kitFor(observer)) {
+        const float before = damage;
+        guardNote = -1;
         damage = guard->onAllyAttacked(*this, observer, player, *enemy, damage);
+        if (observer.id != player.id && before > damage) {
+          ledger[observer.id].prevented[guardNote >= 0 ? guardNote
+                                                       : Ledger::OTHER] +=
+              before - damage;
+        }
       }
     }
   }
@@ -1172,11 +1196,20 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     player.shield -= absorbed;
     damage -= absorbed;
     prevented += absorbed;
+    ledger[player.id].shieldedOnMe += absorbed;
+    if (player.shieldBy != 0 && player.shieldBy != player.id) {
+      Ledger& giver = ledger[player.shieldBy];
+      giver.prevented[player.shieldSlot >= 0 ? player.shieldSlot
+                                             : Ledger::OTHER] += absorbed;
+    } else {
+      ledger[player.id].selfPrevented += absorbed;
+    }
     if (player.shield <= 0.0f) player.shieldMs = 0.0f;
   }
   if (prevented > 0.0f) Infusions::onDamagePrevented(player, prevented);
   const float healthBefore = player.health;
   player.health -= damage;
+  ledger[player.id].taken += healthBefore - std::max(0.0f, player.health);
   recordLoss(player, healthBefore - std::max(0.0f, player.health),
              sourceEnemyId, flags);
 
@@ -1217,7 +1250,13 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
     Player* sharer = findPlayer(id);
     if (!sharer) continue;
     if (Kit* kit = kitFor(*sharer)) {
+      const float before = damage;
+      guardNote = -1;
       damage = kit->onCreatureDamaged(*this, *sharer, isEnemy, targetId, damage);
+      if (!isEnemy && before > damage) {
+        ledger[id].prevented[guardNote >= 0 ? guardNote : Ledger::OTHER] +=
+            before - damage;
+      }
     }
   }
   sharingDamage = false;
@@ -1234,14 +1273,22 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
     enemies->freePrisonersNear(target.x, target.y,
                                Arena::Tuning::PRISONER_FREE_REACH, healerId);
   }
+  Ledger* healerLedger =
+      healerId != 0 && findPlayer(healerId) ? &ledger[healerId] : nullptr;
+  const int healSlot = ledgerSlot(healerId);
   if (target.healAbsorb > 0.0f) {
     const float eaten = std::min(target.healAbsorb, amount);
     target.healAbsorb -= eaten;
     amount -= eaten;
+    if (healerLedger) healerLedger->healEaten[healSlot] += eaten;
     if (amount <= 0.0f) return 0.0f;
   }
   float applied = std::min(target.maxHealth - target.health, amount);
   target.health += applied;
+  if (healerLedger) {
+    healerLedger->heal[healSlot] += applied;
+    healerLedger->overheal[healSlot] += amount - applied;
+  }
 
   if (applied >= 0.5f) {
     GameEventPacket number;
@@ -1624,6 +1671,8 @@ void AbilitySystem::grantShield(Player& player, float amount,
   if (player.isDead()) return;
   player.shield = std::max(player.shield, amount);
   player.shieldMs = std::max(player.shieldMs, durationMs);
+  player.shieldBy = acting.playerId;
+  player.shieldSlot = acting.slot;
 
   GameEventPacket bubble;
   bubble.kind = GameEventKind::ShieldBubble;
@@ -1741,6 +1790,10 @@ bool AbilitySystem::addPoise(uint32_t attackerId, Enemy& enemy, float amount,
   }
   enemy.poiseIdleMs = 0.0f;
   if (store && enemy.stormCellBy != 0) enemy.stormStored += 0.5f * amount;
+  if (findPlayer(attackerId)) {
+    ledger[attackerId].poise[ledgerSlot(attackerId)] +=
+        std::min(amount, std::max(0.0f, enemy.poiseMax() - enemy.poise));
+  }
   enemy.poise += amount;
   if (enemy.poise < enemy.poiseMax()) return false;
   // Broken. What spills over is lost: it starts again from nothing.
@@ -1749,9 +1802,16 @@ bool AbilitySystem::addPoise(uint32_t attackerId, Enemy& enemy, float amount,
   return true;
 }
 
+void AbilitySystem::noteInterrupt(uint32_t byPlayerId, bool hard) {
+  if (!findPlayer(byPlayerId)) return;
+  Ledger& l = ledger[byPlayerId];
+  (hard ? l.kicksHard : l.kicksSoft)[ledgerSlot(byPlayerId)]++;
+}
+
 void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
   using namespace Arena::Tuning;
   breakTally[attackerId]++;
+  if (findPlayer(attackerId)) ledger[attackerId].breaks[ledgerSlot(attackerId)]++;
   // Whatever it was casting stops, hard casts too.
   enemies->interrupt(enemy, attackerId);
   if (enemy.heavyPoise()) {
@@ -2058,6 +2118,7 @@ uint32_t AbilitySystem::spawnProjectile(Projectile spec) {
   spec.id = nextSpawnId++;
   if (!spec.fromEnemy && acting.playerId == spec.ownerId) {
     spec.playCast = acting.cast;
+    spec.playSlot = acting.slot;
   }
 
   GameEventPacket spawn;
@@ -2084,6 +2145,7 @@ uint32_t AbilitySystem::spawnZone(Zone spec) {
   spec.id = nextSpawnId++;
   if (!spec.fromEnemy && acting.playerId == spec.ownerId) {
     spec.playCast = acting.cast;
+    spec.playSlot = acting.slot;
   }
   // First tick lands quickly so walking through a zone always registers.
   spec.tickTimer = std::min(spec.tickMs, 120.0f);
@@ -2158,7 +2220,7 @@ void AbilitySystem::updateProjectiles(float dtMs) {
   survivors.reserve(batch.size());
 
   for (Projectile& p : batch) {
-    ActingAs as(acting, ownerActor(p.fromEnemy, p.ownerId, p.playCast));
+    ActingAs as(acting, ownerActor(p.fromEnemy, p.ownerId, p.playCast, p.playSlot));
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.lifeMs -= dtMs;
@@ -2264,7 +2326,7 @@ void AbilitySystem::updateZones(float dtMs) {
 
   for (Zone& zone : batch) {
     ActingAs as(acting, ownerActor(zone.fromEnemy, zone.ownerId,
-                                   zone.playCast));
+                                   zone.playCast, zone.playSlot));
     zone.lifeMs -= dtMs;
     zone.tickTimer -= dtMs;
     if (zone.tickTimer <= 0.0f) {

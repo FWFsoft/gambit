@@ -85,6 +85,7 @@
 #include "EnemySystem.h"
 #include "EventBus.h"
 #include "HealthLedger.h"
+#include "sim_metrics.h"
 #include "InMemoryChannel.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
@@ -553,6 +554,7 @@ struct Options {
   std::string human;      // --human Name: stands in for the player
   std::string snapshot;   // --snapshot DIR: top-down SVGs of pack trials
   bool camp = false;      // --camp: trial packs wait as a camp, further out
+  std::string metrics;    // --metrics FILE: the instance run's metrics, JSON
 };
 
 // --human / --brain on a simulation whose bots are all added.
@@ -2607,6 +2609,10 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
     int squalls = 0, gales = 0, burns = 0;
   };
   std::map<std::string, HeroLoops> loopsByHero;
+  SimMetrics::Run metrics(abilities, enemies, players);
+  for (auto& [id, p] : players) {
+    if (p.characterId != 0) metrics.addHero(id, nameOf(id));
+  }
 
   for (int pull = 1; pull <= lastPull; pull++) {
     for (int attempt = 1; attempt <= 2; attempt++) {
@@ -2692,6 +2698,7 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
       PullReport r;
       r.pull = pull;
       r.attempt = attempt;
+      metrics.startPull(pull);
       r.mobs = static_cast<int>(mine.size());
       std::map<uint32_t, std::array<float, Arena::SLOT_COUNT>> lastCd, cdLen;
       std::map<uint32_t, std::array<int, Arena::SLOT_COUNT>> castsBefore;
@@ -2728,6 +2735,7 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
       int t = 0, firstDeathTick = -1;
       for (; t < maxTicks; t++) {
         sim.step();
+        metrics.step();
         // Loops.
         for (auto& [id, p] : players) {
           if (p.characterId == 0 || p.isDead()) continue;
@@ -2803,6 +2811,7 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
           lastHealth[id] = p.health;
           if (p.isDead() && !down[id]) {
             down[id] = true;
+            metrics.death(id);
             r.heroDeaths++;
             if (r.firstHeroDown < 0) r.firstHeroDown = t / 60.0f;
           }
@@ -3079,6 +3088,39 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
   for (const auto& [pid, n] : enemies.packStats().interruptsBy) {
     std::printf("  interrupts by %s: %d\n", nameOf(pid).c_str(), n);
   }
+  metrics.finish();
+  metrics.print();
+  if (!opts.metrics.empty()) {
+    FILE* f = std::fopen(opts.metrics.c_str(), "w");
+    if (!f) {
+      std::fprintf(stderr, "cannot write %s\n", opts.metrics.c_str());
+      return 1;
+    }
+    std::fprintf(f, "{\"crew\": \"%s\", \"seed\": %u, \"forces\": %d, "
+                 "\"forcesRequired\": %d, \"deaths\": %d, \"wipes\": %d,\n"
+                 "\"volleys\": {\"started\": %d, \"kicked\": %d, \"landed\": %d},\n"
+                 "\"pulls\": [",
+                 crew.c_str(), seed, run.forces, run.forcesRequired, run.deaths,
+                 run.wipes, started, kicked, landed);
+    for (size_t i = 0; i < reports.size(); i++) {
+      const PullReport& r = reports[i];
+      std::fprintf(f, "%s\n  {\"pull\": %d, \"attempt\": %d, \"result\": \"%s\", "
+                   "\"seconds\": %.1f, \"mobs\": %d, \"chained\": %d, "
+                   "\"firstKill\": %.1f, \"heroDeaths\": %d, \"volleys\": %d, "
+                   "\"kicked\": %d, \"landed\": %d, \"onTank\": %.2f, "
+                   "\"worst2s\": %.0f, \"crewDps\": %.0f, \"regroups\": %d}",
+                   i ? "," : "", r.pull, r.attempt,
+                   r.cleared ? "cleared" : (r.wiped ? "wiped" : "timeout"),
+                   r.seconds, r.mobs, r.extra, r.firstDeath, r.heroDeaths,
+                   r.castsStarted, r.castsKicked, r.castsLanded, r.tankShare,
+                   r.spike2s, r.dealt / std::max(1.0f, r.seconds), r.regroups);
+    }
+    std::fprintf(f, "],\n");
+    metrics.writeJson(f);
+    std::fprintf(f, "}\n");
+    std::fclose(f);
+    std::printf("  metrics written to %s\n", opts.metrics.c_str());
+  }
   std::printf("  damage to the crew by body: thug/enforcer/ringleader %.0f, "
               "hexer %.0f, hulk %.0f, pylon %.0f\n",
               abilities.crewDamageBy(Arena::EnemyKind::VenoxaridGrunt),
@@ -3231,6 +3273,7 @@ int main(int argc, char** argv) {
     else if (arg == "--human") opts.human = next();
     else if (arg == "--snapshot") opts.snapshot = next();
     else if (arg == "--camp") opts.camp = true;
+    else if (arg == "--metrics") opts.metrics = next();
     else if (arg == "--instance") instanceRoute = true;
   }
 

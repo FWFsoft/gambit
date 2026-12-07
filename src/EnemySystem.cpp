@@ -534,6 +534,11 @@ void EnemySystem::update(float deltaTime,
         it->second.channeling = false;
       } else {
         interruptChannel(it->second);
+        // Stopped by a stun or a knock, no lockout: a soft interrupt,
+        // credited to whoever hit it last.
+        if (combat && it->second.lastHitBy != 0) {
+          combat->noteInterrupt(it->second.lastHitBy, false);
+        }
       }
     }
   }
@@ -2542,6 +2547,7 @@ bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
         std::max(enemy.channelCdMs, Arena::Tuning::INTERRUPT_SILENCE_MS);
   }
   packTally.interruptsBy[byPlayerId]++;
+  if (combat) combat->noteInterrupt(byPlayerId, true);  // locked out
   return true;
 }
 
