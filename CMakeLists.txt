@@ -1,4 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
+
+# Groot2 live view of the CPU crew's behaviour trees (CrewBrain::enableGroot).
+# Opt-in: the vcpkg that CI pins builds behaviortree-cpp without it. Must be
+# set before project() so vcpkg installs the manifest feature.
+option(GAMBIT_WITH_GROOT "Build the Groot2 publisher for the crew trees" OFF)
+if(GAMBIT_WITH_GROOT)
+    list(APPEND VCPKG_MANIFEST_FEATURES groot)
+endif()
+
 project(GameEngine)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -82,6 +91,9 @@ else()
     set(CREW_AI_LIBS
         RecastNavigation::Recast RecastNavigation::Detour
         RecastNavigation::DetourCrowd BT::behaviortree_cpp)
+    if(GAMBIT_WITH_GROOT)
+        add_compile_definitions(GAMBIT_WITH_GROOT)
+    endif()
 
     # Find ENet library and include directory
     find_path(ENET_INCLUDE_DIR enet/enet.h)
@@ -1379,6 +1391,8 @@ set(BTCPP_SQLITE_LOGGING OFF CACHE BOOL "" FORCE)
 set(BTCPP_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BTCPP_UNIT_TESTS OFF CACHE BOOL "" FORCE)
 set(BTCPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+# Its own unit tests follow BUILD_TESTING (they need GTest); we never use it.
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(behaviortree_cpp)
 
 # Create header-only spdlog target for WASM

@@ -99,8 +99,9 @@ public:
   void setObjectives(const ObjectiveSystem *value) { objectiveSystem = value; }
   uint32_t objectiveId() const { return objective; }
   uint32_t workerId() const { return worker; }
-  // Live view in Groot2 (desktop only): each tree publishes on its own
-  // port from 1667 up. Off unless GAMBIT_GROOT is set.
+  // Live view in Groot2: each tree publishes on its own port from 1667 up.
+  // Needs a build configured with -DGAMBIT_WITH_GROOT=ON (desktop only),
+  // then runs when the GAMBIT_GROOT environment variable is set.
   void enableGroot();
 
   // Once per tick, before any pilot drives.

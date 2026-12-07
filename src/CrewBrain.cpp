@@ -1,7 +1,7 @@
 #include "CrewBrain.h"
 
 #include <behaviortree_cpp/bt_factory.h>
-#ifndef __EMSCRIPTEN__
+#ifdef GAMBIT_WITH_GROOT
 #include <behaviortree_cpp/loggers/groot2_publisher.h>
 #endif
 
@@ -17,7 +17,7 @@
 #include "ObjectiveSystem.h"
 
 struct GrootHandle {
-#ifndef __EMSCRIPTEN__
+#ifdef GAMBIT_WITH_GROOT
   std::unique_ptr<BT::Groot2Publisher> publisher;
 #endif
 };
@@ -204,7 +204,10 @@ CrewBrain::CrewBrain(const CollisionSystem *collision, float worldW,
 CrewBrain::~CrewBrain() = default;
 
 void CrewBrain::enableGroot() {
-#ifndef __EMSCRIPTEN__
+#ifndef GAMBIT_WITH_GROOT
+  Logger::info("CrewBrain: Groot2 not built in (configure with "
+               "-DGAMBIT_WITH_GROOT=ON)");
+#else
   if (grootOn)
     return;
   grootOn = true;
@@ -826,7 +829,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     hero->bb->set("hero", hero);
     hero->tree =
         std::make_unique<BT::Tree>(factory->createTree(kit->name, hero->bb));
-#ifndef __EMSCRIPTEN__
+#ifdef GAMBIT_WITH_GROOT
     if (grootOn) {
       auto handle = std::make_unique<GrootHandle>();
       handle->publisher =

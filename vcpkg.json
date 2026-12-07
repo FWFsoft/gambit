@@ -26,11 +26,19 @@
     "sdl2-mixer",
     "imgui",
     "recastnavigation",
-    {
-      "name": "behaviortree-cpp",
-      "features": [
-        "groot"
+    "behaviortree-cpp"
+  ],
+  "features": {
+    "groot": {
+      "description": "Groot2 live view of the CPU crew's behaviour trees (needs a vcpkg whose behaviortree-cpp has the groot feature).",
+      "dependencies": [
+        {
+          "name": "behaviortree-cpp",
+          "features": [
+            "groot"
+          ]
+        }
       ]
     }
-  ]
+  }
 }
