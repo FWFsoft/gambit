@@ -175,6 +175,8 @@ TEST(ArenaPacketsRoundTrip) {
     a.reviveProgress = 0.5f;
     a.setupScore = 1234;
     a.plays = 7;
+    a.preventedScore = 567;
+    a.saves = 3;
     m.players.push_back(a);
     m.players.push_back(MatchPlayerState());
     auto bytes = serialize(m);
@@ -207,6 +209,8 @@ TEST(ArenaPacketsRoundTrip) {
     assert(out.players[0].reviveProgress == 0.5f);
     assert(out.players[0].setupScore == 1234);
     assert(out.players[0].plays == 7);
+    assert(out.players[0].preventedScore == 567);
+    assert(out.players[0].saves == 3);
   }
   {
     InfusionSlotPacket slot;

@@ -7,7 +7,7 @@ string, edit `assets/text/en.txt` (keep every `{placeholder}`), then
 run `ctest -R Text`. Regenerate this sheet with
 `python3 tools/text/review_sheet.py`.
 
-**967 strings, 146 flagged.**
+**969 strings, 146 flagged.**
 
 | Key | Where it shows | Text | Flag |
 |---|---|---|---|
@@ -743,6 +743,8 @@ run `ctest -R Text`. Regenerate this sheet with
 | `score.col.score` | Scoreboard (O) and end screen | Score |  |
 | `score.col.setup` | Scoreboard (O) and end screen | Setup |  |
 | `score.col.plays` | Scoreboard (O) and end screen | Plays |  |
+| `score.col.prevented` | Scoreboard (O) and end screen | Prevented |  |
+| `score.col.saves` | Scoreboard (O) and end screen | Saves |  |
 | `score.col.kills` | Scoreboard (O) and end screen | Kills |  |
 | `score.col.deaths` | Scoreboard (O) and end screen | Deaths |  |
 | `score.col.core` | Scoreboard (O) and end screen | Core |  |

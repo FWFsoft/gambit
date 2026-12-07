@@ -458,6 +458,10 @@ void MatchDirector::resetMatch() {
     player.score = 0;
     player.scoreAccum = 0.0f;
     player.setupPoints = 0.0f;
+    player.preventedPoints = 0.0f;
+    player.saves = 0;
+    player.preventWindowPoints = 0.0f;
+    player.preventWindowEndMs = 0.0f;
     player.playsMade = 0;
     player.kills = 0;
     player.deaths = 0;
@@ -2200,6 +2204,8 @@ MatchStatePacket MatchDirector::buildState() const {
             std::max(0.0f, t->second.healingGiven + t->second.selfHealing));
       }
     }
+    p.preventedScore = static_cast<int32_t>(player.preventedPoints);
+    p.saves = player.saves;
     packet.players.push_back(p);
   }
   return packet;

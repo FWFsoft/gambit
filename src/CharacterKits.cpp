@@ -165,6 +165,7 @@ class SudsKit : public Kit {
                           sys.damageEnemy(selfId, enemy, 8.0f);
                         });
       auto refresh = [&](Player& ally) {
+        sys.creditCleanse(selfId, ally.id, EffectType::Wound);
         sys.effects().removeEffect(ally.id, false, EffectType::Wound);
         sys.effects().removeEffect(ally.id, false, EffectType::Guard);
         sys.applyToPlayer(ally, EffectType::Berserk, 1, selfId);
@@ -7965,6 +7966,7 @@ class StitchesKit : public Kit {
           if (moved > 0) {
             sys.applyToPlayer(self, Effect::Wound, moved, self.id,
                               copied.remainingDuration);
+            sys.creditCleanse(self.id, ally->id, Effect::Wound, moved);
             sys.effects().removeEffect(ally->id, false, Effect::Wound);
             const int rest = copied.stacks - moved;
             if (rest > 0)
@@ -8212,8 +8214,10 @@ class MilesKit : public Kit {
           return EffectRegistry::getCategory(effect.type) ==
                  EffectCategory::Debuff;
         });
-    if (debuff != effects.end())
+    if (debuff != effects.end()) {
+      sys.creditCleanse(self.id, ally->id, debuff->type);
       sys.effects().removeEffect(ally->id, false, debuff->type);
+    }
   }
 
   void cast(AbilityContext& ctx, int slot) override {

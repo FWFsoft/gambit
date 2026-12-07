@@ -4,6 +4,8 @@
 
 [Definitions](#definitions)
 
+[Damage Prevented](#damage-prevented)
+
 [Map Concept \#1](#wagers-in-detail)
 
 [Open Questions](#open-questions)
@@ -45,6 +47,18 @@ Built for issue #120, from `specs/infusion-builds.md` ("Playmaker feel: plays, n
 * **Plays.** One ability use (one press, one channel, and everything it spawns or schedules) that catches **3 or more** enemies within **3.5 s** is a play. When the window closes the game calls out **PLAY MADE** with how many were caught, how many of them died and the crew's damage on them. The maker always gets the banner; the crew gets it only for a big play (3+ kills, or 6+ caught), and everyone sees "PLAY MADE" float up where it happened. Plays have no score bonus of their own (the spec asks for a callout, not points): the setup credit is the reward. The scoreboard and end screen count them in a **Plays** column.
 
 In ArenaSim (20 seeds, Suds/Gravon/Isaac/Zephyr, no infusion bias, with G3 trait scaling) setup credit is about 40% of Zephyr's score, he makes about 31 plays a match catching about 4 each, and the top score goes to Gravon 13 times in 20 and Zephyr 7. With a share of 1.0 it was Gravon 18 and Zephyr 2 once G3 raised Striker damage.
+
+## Damage Prevented {#damage-prevented}
+
+Built as a follow-up to G5 (#127): a Winger or Defender who keeps the crew standing should see it in their score ("When I win, we win"). Enemy damage a hero keeps off a crewmate scores for that hero like healing does, at **1.5 times** the rate (0.375 points per point kept off, `PREVENTED_SHARE`). The scoreboard and end screen show it as a **Prevented** column (points) and a **Saves** column.
+
+* **What counts.** The hero who applied the Guard or Fortified that soaked the hit; who granted the shield that absorbed it; who stepped in or redirected it (a kit's `onAllyAttacked`); who took a share of it (`onCreatureDamaged`); who cleansed or purified an *enemy's* Wound or Poison (what it had left to tick); and a Defender whose taunted enemy hits them instead of the crew (**Taunt**). A hit a hasted crewmate outruns (the attack was aimed at them and missed while they carried another hero's Haste) counts for the Haste's giver (**Kite**).
+* **Yourself.** Keeping damage off yourself scores at 0.3 of that, like healing yourself. A taunted enemy's hit on its taunter is not "yourself": the crew is who it was kept off.
+* **Never counts.** Damage with no enemy behind it (kit health costs, the zone, a crewmate's share passed on), and cleansing a hero's own Wound (Stitches' Shrug Off and Patch Up, Suds' Frothy). A Wound counts as a hero's when its opener's id is a hero's.
+* **Cap.** No hero earns more than **120** prevention points in any **5 s** (`PREVENTED_CAP_*`), so a stack of shields on one target can't be farmed.
+* **Saves.** An enemy hit that leaves a crewmate standing but would have downed them without the help they got (prevention on that hit, or another hero's healing in the last 3 s) scores **100** for whoever helped most. One save per crewmate per 8 s.
+
+In ArenaSim (80 seeds, 20 each from 1, 101, 201 and 301, on main with the Isaac/Mina kits) prevention adds about 10% to a Defender's score and about 50% to a Winger's (Isaac 1581 to 2350 a match), and lets them top a little more often: with Stitches as the Winger, Defender 15 to 18 and Winger 2 to 4 times in 80. In the default crew the Striker still tops 75 times in 80: the crew loses a few thousand health a match while a Striker deals tens of thousands of damage, so a score for health kept off the crew is bounded by how much trouble the crew gets into. For the same reason a protective build such as Courier, which keeps the crew out of trouble through tempo and Slow that no per-hit rule can attribute, still scores below Isaac's bare kit (2072 to 2307). See `docs/design/DECISIONS.md` for the tables.
 
 ## Wagers in Detail {#wagers-in-detail}
 

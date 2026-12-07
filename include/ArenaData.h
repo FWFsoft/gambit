@@ -1115,6 +1115,26 @@ constexpr float LET_ME_SEE_THAT_MIN_HEAL = 20.0f;
 
 constexpr float SETUP_WINDOW_MS = 3000.0f;
 constexpr float SETUP_CREDIT_SHARE = 1.5f;
+
+// Damage prevented (#127 follow-up, specs/scoring-and-economy.md). Enemy
+// damage a hero keeps off a crewmate (their Guard or Fortified soaking it,
+// their shield absorbing it, stepping in front of it, taking a share of it,
+// cleansing an enemy's Wound or Poison before it ticks) scores for that hero
+// at PREVENTED_SHARE of what the same amount of healing scores. Keeping it
+// off yourself scores PREVENTED_SELF_SHARE of that (like healing yourself).
+// Damage heroes do to themselves or each other never counts.
+constexpr float PREVENTED_SHARE = 1.5f;
+constexpr float PREVENTED_SELF_SHARE = 0.3f;
+// No one earns more than this from prevention in any PREVENTED_CAP_WINDOW_MS.
+constexpr float PREVENTED_CAP_POINTS = 120.0f;
+constexpr float PREVENTED_CAP_WINDOW_MS = 5000.0f;
+// A save: an enemy hit that would have downed a crewmate without the help
+// they got (prevention on that hit, or another hero's healing in the last
+// SAVE_WINDOW_MS) scores SAVE_SCORE for whoever helped most. One save per
+// crewmate per SAVE_COOLDOWN_MS.
+constexpr int SAVE_SCORE = 100;
+constexpr float SAVE_WINDOW_MS = 3000.0f;
+constexpr float SAVE_COOLDOWN_MS = 8000.0f;
 // One ability use that catches PLAY_MIN_CAUGHT or more enemies within
 // PLAY_WINDOW_MS is a play: PLAY MADE, with what the crew did to them.
 constexpr float PLAY_WINDOW_MS = 3500.0f;

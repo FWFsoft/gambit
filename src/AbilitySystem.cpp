@@ -359,6 +359,11 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.shield = 0.0f;
   player.shieldParts.clear();
   player.shieldMs = 0.0f;
+  player.shieldBy = 0;
+  player.recentAllyHealBy = 0;
+  player.recentAllyHeal = 0.0f;
+  player.recentAllyHealUntilMs = 0.0f;
+  player.saveCooldownUntilMs = 0.0f;
   player.resource = 0;
   for (float& t : player.kitTimer) t = 0.0f;
   for (int& c : player.kitCounter) c = 0;
@@ -1366,6 +1371,70 @@ bool AbilitySystem::isArchetype(const Player& player,
   return info && Arena::combatArchetype(*info, player.resource) == role;
 }
 
+// Damage prevented (Arena::Tuning::PREVENTED_*): scores like healing, at
+// PREVENTED_SHARE, for enemy damage a hero keeps off a crewmate (a fraction
+// for yourself), and never more than PREVENTED_CAP_POINTS a window.
+float AbilitySystem::creditPrevented(uint32_t preventerId, const Player& target,
+                                     float amount, Prevent kind) {
+  namespace T = Arena::Tuning;
+  if (amount <= 0.0f || preventerId == 0) return 0.0f;
+  Player* preventer = findPlayer(preventerId);
+  if (!preventer || preventer->characterId == 0) return 0.0f;
+  // A taunted enemy's hit lands on the taunter, but it is the crew it was
+  // kept off: it scores as help, not as looking after yourself.
+  const bool self = preventer->id == target.id && kind != Prevent::Taunt;
+  Tally& t = tally[preventer->id];
+  if (self) {
+    t.preventedSelf += amount;
+  } else {
+    t.prevented[static_cast<int>(kind)] += amount;
+  }
+  float points = amount * SCORE_PER_HEAL * preventedShare *
+                 (self ? T::PREVENTED_SELF_SHARE : 1.0f);
+  if (timeMs >= preventer->preventWindowEndMs) {
+    preventer->preventWindowPoints = 0.0f;
+    preventer->preventWindowEndMs = timeMs + T::PREVENTED_CAP_WINDOW_MS;
+  }
+  const float room =
+      std::max(0.0f, T::PREVENTED_CAP_POINTS - preventer->preventWindowPoints);
+  if (points > room) {
+    t.preventedCapped += points - room;
+    points = room;
+  }
+  preventer->preventWindowPoints += points;
+  preventer->scoreAccum += points;
+  preventer->preventedPoints += points;
+  t.preventedPoints += points;
+  return points;
+}
+
+void AbilitySystem::creditDodge(const Player& target, float damage) {
+  if (target.isDead() || damage <= 0.0f) return;
+  const EffectInstance* haste =
+      effectManager->getPlayerEffects(target.id).findEffect(EffectType::Haste);
+  if (!haste || haste->sourceId == target.id) return;
+  creditPrevented(haste->sourceId, target, damage, Prevent::Kite);
+}
+
+void AbilitySystem::creditCleanse(uint32_t healerId, uint32_t targetId,
+                                  EffectType type, int stacks) {
+  if (type != EffectType::Wound && type != EffectType::Poison) return;
+  Player* target = findPlayer(targetId);
+  if (!target || target->isDead()) return;
+  const EffectInstance* effect =
+      effectManager->getPlayerEffects(targetId).findEffect(type);
+  if (!effect) return;
+  // Only an enemy's: a hero's own Wound (Stitches' fuel, Suds' Frothy,
+  // Patch Up) is the crew's business, and cleansing it scores nothing.
+  // Hero and enemy ids can coincide; a match counts as a hero's.
+  if (effect->sourceId == 0 || findPlayer(effect->sourceId)) return;
+  const int removed =
+      stacks < 0 ? effect->stacks : std::min<int>(stacks, effect->stacks);
+  const float left = std::max(0.0f, effect->remainingDuration) / 1000.0f;
+  const float value = removed * EffectRegistry::get(type).baseIntensity * left;
+  creditPrevented(healerId, *target, value, Prevent::Cleanse);
+}
+
 // Health taken by damagePlayer, by cause, for ArenaSim's ledger.
 void AbilitySystem::recordLoss(const Player& player, float lost,
                                uint32_t sourceEnemyId, uint32_t flags) {
@@ -1450,6 +1519,23 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   }
   if (damage <= 0.0f || player.intangibleMs > 0.0f) return 0.0f;
 
+  // Damage prevented: only an enemy's damage counts. `helped` is what other
+  // heroes kept off this hit (for a save), `helper` who kept off the most.
+  const bool fromEnemy =
+      sourceEnemyId != 0 && !(flags & (DamageFlag::Shared | DamageFlag::Proc));
+  float helped = 0.0f, helperBest = 0.0f;
+  uint32_t helper = 0;
+  auto credit = [&](uint32_t by, float amount, Prevent kind) {
+    if (!fromEnemy || amount <= 0.0f || by == 0) return;
+    creditPrevented(by, player, amount, kind);
+    if (by == player.id || !findPlayer(by)) return;
+    helped += amount;
+    if (amount > helperBest) {
+      helperBest = amount;
+      helper = by;
+    }
+  };
+
   if (auto* enemy = findEnemy(sourceEnemyId);
       enemy && !(flags & DamageFlag::Dot)) {
     for (auto& [id, observer] : players) {
@@ -1463,6 +1549,10 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
           ledger[observer.id].prevented[guardSlot] += before - damage;
         }
         book(before, damage, observer.id, guardSlot, MIT_GUARD);
+        if (observer.id != player.id && damage < before) {
+          credit(observer.id, before - std::max(0.0f, damage),
+                 Prevent::Intercept);
+        }
       }
     }
   }
@@ -1503,6 +1593,7 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     if (consumed.guardPrevented > 0.0f) {
       notifyGuardLost(false, player.id, player.x, player.y,
                       consumed.guardPrevented);
+      credit(consumed.guardSourceId, consumed.guardPrevented, Prevent::Guard);
     }
     prevented += consumed.guardPrevented;
     noteMitigation(player.id, guardBy, guardBySlot, MIT_GUARD_FX,
@@ -1510,7 +1601,14 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     victim.ampOnMe += consumed.exposeAdded;
     bookTakenMultiplier(raw - consumed.guardPrevented + consumed.exposeAdded);
     if (fortified > 0) {
-      prevented += (raw - consumed.guardPrevented) * std::min(0.9f, fortCut);
+      const float soaked =
+          (raw - consumed.guardPrevented) * std::min(0.9f, fortCut);
+      prevented += soaked;
+      if (const EffectInstance* fort =
+              effectManager->getPlayerEffects(player.id).findEffect(
+                  EffectType::Fortified)) {
+        credit(fort->sourceId, soaked, Prevent::Fortified);
+      }
     }
   }
 
@@ -1539,9 +1637,16 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     book(before, damage, player.id, Ledger::OTHER, MIT_INFUSION);
   }
   damage = shareDamage(false, player.id, damage);
+  for (const auto& [by, taken] : lastShares) credit(by, taken, Prevent::Share);
   if (damage <= 0.0f) return 0.0f;
 
   float total = damage;
+  // Taunt: this enemy is held on this hero by their own taunt, so the hit
+  // is one the crew didn't take.
+  if (fromEnemy && source && source->tauntedBy == player.id &&
+      source->tauntMs > 0.0f) {
+    creditPrevented(player.id, player, total, Prevent::Taunt);
+  }
   if (source) crewDamageByKind[static_cast<int>(source->type)] += total;
   if (player.shield > 0.0f) {
     float absorbed = std::min(player.shield, damage);
@@ -1572,12 +1677,35 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     damage -= absorbed;
     prevented += absorbed;
     victim.shieldedOnMe += absorbed;
+    credit(player.shieldBy ? player.shieldBy : player.id, absorbed,
+           Prevent::Shield);
     if (player.shield <= 0.0f) {
       player.shieldMs = 0.0f;
       player.shieldParts.clear();
     }
   }
   if (prevented > 0.0f) Infusions::onDamagePrevented(player, prevented);
+  // A save: this enemy hit leaves them standing, but without the crew's
+  // help (prevention on this hit, another hero's healing just before) it
+  // would have downed them.
+  if (fromEnemy && savePoints > 0 && player.health - damage > 0.0f &&
+      timeMs >= player.saveCooldownUntilMs) {
+    float healed = 0.0f;
+    if (timeMs < player.recentAllyHealUntilMs) healed = player.recentAllyHeal;
+    if (player.health - damage - helped - healed <= 0.0f) {
+      const uint32_t saver =
+          healed > helperBest ? player.recentAllyHealBy : helper;
+      if (Player* by = findPlayer(saver); by && by->id != player.id) {
+        const float points = static_cast<float>(savePoints);
+        by->scoreAccum += points;
+        by->preventedPoints += points;
+        by->saves++;
+        tally[by->id].saves++;
+        tally[by->id].preventedPoints += points;
+        player.saveCooldownUntilMs = timeMs + Arena::Tuning::SAVE_COOLDOWN_MS;
+      }
+    }
+  }
   const float healthBefore = player.health;
   player.health -= damage;
   recordLoss(player, healthBefore - std::max(0.0f, player.health),
@@ -1625,6 +1753,7 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
       ids.push_back(id);
     }
   }
+  lastShares.clear();
   for (uint32_t id : ids) {
     Player* sharer = findPlayer(id);
     if (!sharer) continue;
@@ -1637,6 +1766,7 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
             before - damage;
         noteMitigation(targetId, id, guardNote >= 0 ? guardNote : Ledger::OTHER,
                        MIT_SHARED, before - damage);
+        lastShares.emplace_back(id, before - std::max(0.0f, damage));
       }
     }
   }
@@ -1687,6 +1817,13 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
   if (healer && enemies && applied > 0.0f) {
     enemies->addHealThreat(healer->id, target.id,
                            applied * threatMultiplier(*healer));
+  }
+  if (healer && healer->id != target.id && applied > 0.0f) {
+    // For saves: healing from crewmates in the last SAVE_WINDOW_MS.
+    if (timeMs >= target.recentAllyHealUntilMs) target.recentAllyHeal = 0.0f;
+    target.recentAllyHeal += applied;
+    target.recentAllyHealBy = healer->id;
+    target.recentAllyHealUntilMs = timeMs + Arena::Tuning::SAVE_WINDOW_MS;
   }
   if (healer) {
     Tally& t = tally[healer->id];
@@ -1974,6 +2111,9 @@ int flipEffects(AbilitySystem& sys, EffectManager& manager, uint32_t sourceId,
   }
   int flipped = 0;
   for (const Flip& flip : flips) {
+    if (!isEnemy && from == EffectCategory::Debuff) {
+      sys.creditCleanse(sourceId, targetId, flip.was);
+    }
     manager.removeEffect(targetId, isEnemy, flip.was);
     float x = 0.0f, y = 0.0f;
     int after = 0;

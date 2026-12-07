@@ -1771,6 +1771,15 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     resolveBruiser(enemy, damage, dirX, dirY);
     return;
   }
+  // Damage prevented (Kite): the hero this telegraphed hit was aimed at got
+  // clear of it. Checked after the hit; casters' shots are not counted.
+  const uint32_t aimedAt = enemy.targetPlayerId;
+  bool aimedHit = false;
+  auto creditDodge = [&]() {
+    if (aimedAt == 0 || aimedHit) return;
+    auto it = players.find(aimedAt);
+    if (it != players.end()) combat->creditDodge(it->second, damage);
+  };
 
   switch (def.tier) {
     case EnemyTier::Swarmer: {
@@ -1781,6 +1790,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       combat->playersInCone(
           enemy.x, enemy.y, dirX, dirY, reach, heavy ? 70.0f : 45.0f,
           [&](Player& victim) {
+            if (victim.id == aimedAt) aimedHit = true;
             AbilitySystem::HitScope hit(*combat, note);
             float dealt =
                 combat->damagePlayer(victim, damage, selfId, DamageFlag::Melee);
@@ -1803,6 +1813,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
               }
             }
           });
+      creditDodge();
       break;
     }
     case EnemyTier::Caster: {
@@ -1859,6 +1870,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       combat->fxRing(enemy.aimX, enemy.aimY, radius + 20.0f, theme);
       combat->playersInCircle(enemy.aimX, enemy.aimY, radius,
                               [&](Player& victim) {
+                                if (victim.id == aimedAt) aimedHit = true;
                                 // Checked before the hit eats the Guard.
                                 if (behemoth && !standsFirm(victim)) {
                                   combat->applyToPlayer(
@@ -1870,6 +1882,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
                                     victim, damage, selfId, DamageFlag::Melee);
                                 if (dealt > 0.0f) afflict(victim, true);
                               });
+      creditDodge();
       if (genus == Genus::Magnarok || genus == Genus::Venoxarid) {
         AbilitySystem* sys = combat;
         AbilitySystem::Zone pool;

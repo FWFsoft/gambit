@@ -1031,6 +1031,74 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewPilot.cpp`, `src/CollisionSystem.cpp`, `tests/arena_sim.cpp`,
   `tests/test_h4_followups.cpp`, `tests/test_collision.cpp`
 
+## 2026-12-12: Damage prevented scores, and saves (G5 follow-up, #127)
+- **Decision:** enemy damage a hero keeps off a crewmate scores for that
+  hero at **1.5x** what the same healing scores (`PREVENTED_SHARE`, 0.375
+  points per point). It counts: their Guard or Fortified soaking it, their
+  shield absorbing it, stepping in or redirecting it, taking a share of it,
+  cleansing or purifying an enemy's Wound or Poison (what it had left to
+  tick), a taunted enemy hitting its taunter instead of the crew (Taunt),
+  and a hasted crewmate outrunning a telegraphed hit (Kite, to the Haste's
+  giver). Keeping it off yourself scores 0.3 of that. A **save** (an enemy
+  hit that leaves a crewmate standing but would have downed them without
+  that help, or without another hero's healing in the last 3 s) scores
+  **100** to whoever helped most, once per crewmate per 8 s. Damage with no
+  enemy behind it, and cleansing a hero's own Wound (Stitches, Suds,
+  Patch Up), never count. No one earns more than 120 prevention points in
+  any 5 s. The scoreboard and end screen show **Prevented** and **Saves**
+  columns (string table).
+- **Pillars:** Comradery serves ("When I win, we win": keeping the crew up
+  now shows on your score). Clarity serves (two new columns say who held
+  the line). Creative Builds serves slightly (protective builds score).
+  Crunch neutral.
+- **Why:** ArenaSim, 80 seeds per row (20 each from 1, 101, 201, 301), on
+  main with #178 (Isaac/Mina kits), before #177. Weights tried, default crew
+  (Suds / Gravon / Isaac / Zephyr), mean score and top-score count:
+
+  | Prevented x heal, save | Suds (Def) | Gravon (Str) | Isaac (Win) | Zephyr (Play) | Top D/S/W/P |
+  |---|---|---|---|---|---|
+  | off | 4002 | 7720 | 1581 | 4809 | 3/76/0/1 |
+  | 1.0, 40 | 4294 | 7738 | 2070 | 4820 | 4/75/0/1 |
+  | **1.5, 100 (chosen)** | 4425 | 7753 | 2350 | 4821 | 4/75/0/1 |
+  | 2.0, 100 | 4546 | 7761 | 2502 | 4825 | 4/75/0/1 |
+  | 3.0, 150 | 4743 | 7748 | 2768 | 4854 | 4/75/0/1 |
+
+  Suds / Gravon / Stitches / Zephyr: off 4142 / 5766 / 3329 / 4822, top
+  15/44/2/19; chosen 4570 / 5664 / 3462 / 4792, top 18/41/4/17; 3.0 and 150
+  top 22/43/3/12.
+
+  Winger and Defender builds vs the bare kit, chosen weight (off in
+  brackets): Isaac bare 2307 (1508); Battery 4030 (3442); Plague Doctor
+  4602 (4173); Courier **2072 (1452)**; Core Loop 3764 (3060); Chimera 5266
+  (4444). Suds bare 4122 (3638); Thornwall 6828 (6487); Pressure Keg 7014
+  (6615); Glacier Turret 8392 (7995); Core Loop 6828 (6182); Chimera 7862
+  (7366).
+
+  1.5x is where the user pointed ("weighted more"). Higher weights add
+  little: no weight up to 3x changes who tops the default crew, and the cap
+  starts eating Isaac's cleanses above that. The ceiling is structural: the
+  crew loses a few thousand health a match while a Striker deals tens of
+  thousands, so any score for health kept off the crew is bounded by how
+  much trouble the crew gets into.
+- **Not met: Courier still scores below Isaac's bare kit** (2072 vs 2307;
+  it was 1452 vs 1508 with prevention off). Courier cuts crew downs
+  (1.50 to 0.78) through tempo and its Frigidariant Slow, so the crew gets
+  into less trouble and there is less to prevent or save. Rejected: a
+  "boost" credit for crew damage dealt under your Haste (about 20-35 points
+  a match: allies are rarely hasted when they hit), and higher weights
+  (bare Isaac gains more than Courier). Kite almost never fires in the sim
+  (the bots don't dodge telegraphs); it should matter more with humans.
+  A fix needs a different signal (e.g. credit for enemies Slowed or held
+  while they would have hit someone), which is a design call.
+- **Status:** Accepted (requested by a human) for scoring damage prevented;
+  the 1.5x weight, the 100-point save and the 120-per-5 s cap need review.
+- **Where:** `include/ArenaData.h` (`PREVENTED_*`, `SAVE_*`),
+  `src/AbilitySystem.cpp` (`creditPrevented`, `creditCleanse`,
+  `creditDodge`, saves in `damagePlayer`), `src/EnemySystem.cpp` (Kite),
+  `src/ArenaHud.cpp`, `include/NetworkProtocol.h`, `tests/arena_sim.cpp`
+  (`--prevented-share`, `--save-score`, the prevented table),
+  `tests/test_damage_prevented.cpp`, `specs/scoring-and-economy.md`.
+
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
   (`DEFENDER_TAUNT_MS`, the same as Suds' and Namora's), on top of its
