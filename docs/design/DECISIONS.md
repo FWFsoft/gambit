@@ -593,6 +593,84 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaData.cpp`, `assets/text/en.txt`, `tests/test_cpu_builds.cpp`,
   `tests/test_signature_talents.cpp`, `tools/text/review_sheet.py`,
   `docs/copy/REVIEW.md`.
+## 2026-12-05: The next questions: Bruiser, Hex totem, Magnarok Burner (H4, #126)
+- **Decision:** three more enemy questions join the mix (QuestionMix:
+  archetype first, live cap, no repeats):
+  - **Bruiser** (Defender, from round 2): 2400 health, 190 px/s (slower
+    than any hero who walks away). A telegraphed haymaker (115 px cone,
+    35° each side) that puts Wound 2, Weakened 1 and Vulnerable 1 on whoever
+    it lands on. Someone who stands firm (a Defender, or Guard, Fortified
+    or Berserk) takes 60% and only Wound 1. It fixates on whoever cannot
+    stand firm: their threat does not count, so only a firm hero's threat
+    (more than 120) or a taunt pulls it off. Shoves do not break its
+    windup; stuns do. It never goes for the hull, even with a raid.
+  - **Hex totem** (Winger, from round 1): carried in by a hexer, it plants
+    itself once a hero (or the hull) is within 230 px, after a 0.9 s
+    telegraph of its whole field (a stun or shove delays it). Then it
+    never moves. It keeps one debuff (Slow ×2, Weakened ×2 or Wound up to
+    3, picked as it arrives) on every hero within 210 px. A Winger's heal
+    on anyone in the field burns it out; a purify there turns it into a
+    20 s buff zone (the debuff's opposite); damage breaks it slowly (35%).
+  - **Magnarok Burner** (Playmaker, from round 1): burns every hero within
+    120 px (4 per 0.5 s, scaled like its claws). At the water's edge it is
+    quenched for good: no fire, 75% speed, takes 175% damage.
+- **Pillars:**
+  - **Comradery:** serves. Each archetype now has two questions (the
+    Playmaker three), and the Winger's two ask different things (free the
+    prisoners; read the field and heal into it).
+  - **Creative Builds:** serves. Purify (the Purifier talent, purify
+    effects) now has an enemy to turn into a buff zone; Defender
+    low-health builds get the Bruiser to stand in front of.
+  - **Clarity:** serves on the mechanics (the hex field is drawn in its
+    debuff's colour; the Burner's burn radius flickers; the totem's
+    planting telegraphs its whole field). **Weakens on looks for now:**
+    the Bruiser has no model and borrows the elite thug's body, tinted red.
+  - **Strategic Crunch:** slightly weakens for now. The new questions are
+    softer than the ones they share the rotation with, so crew downs fell
+    and dead time rose about 2–3 points (table below).
+- **Why:** the three questions #126 asks for, built on the
+  `specs/enemy-roles.md` designs. Choices made:
+  - The totem's "cleanse" is a **Winger's heal** in its field: kits have
+    no common cleanse, but every Winger heals, so the Winger is the
+    answer with today's kits.
+  - The Bruiser **ignores the threat of heroes who cannot stand firm.**
+    With a bonus on top of threat it simply fought whoever hit hardest,
+    which asks nothing.
+  - The Burner is filed as the Playmaker's (displacement to the shore is
+    its best answer). Silenced was left out of the hex debuffs: a field
+    that silences a whole crew is too much for a first pass.
+- **Results** (ArenaSim, 80 seeds per crew, seeds 1, 101, 201, 301 × 20):
+
+  | Crew | Wins | Crew downs | Dead time |
+  | --- | --- | --- | --- |
+  | Default, before → after | 80 → 78 / 80 | 1.60 → 1.19 | 25.3% → 27.5% |
+  | Suds, Gravon, Stitches, Zephyr, before → after | 75 → 79 / 80 | 3.66 → 3.14 | 26.3% → 29.3% |
+
+  Questions per match by archetype (default crew), before → after:
+  Defender 3.3 → 4.1, Playmaker 3.6 → 3.7, Striker 4.2 → 4.0, Winger
+  3.8 → 3.2.
+  - **Hex totem passes the #91 test.** With the crew: about half are
+    burnt out by a Winger's heal and heroes spend about 2 s each under its
+    hex. With the Winger idle: none burnt out, about 13.5 s each.
+  - **The Bruiser does not pass yet.** It lands 140–150 health per match
+    and almost never downs anyone, with the Defender idle or not: the crew
+    focuses it down in 30–40 s. Needs a human playtest; the sim's crew
+    may simply be better at this than players.
+  - **The Burner was never quenched in ArenaSim:** its default map
+    (`arena.tmx`) has no terrain, so no water. The game's `planet.tmx` has
+    a coast and lakes. The CPU heroes do not kite or shove it toward
+    water either. Its fire did 80–95 health per match to the crew.
+- **Art:** the Hex totem and the Burner (lit and quenched) use their own
+  sheets, baked in #87; the hexer carrying the totem borrows the
+  Channeler's body, tinted violet. The Bruiser borrows the elite thug's
+  body, tinted red. The silhouette check cannot separate a borrowed
+  sheet from its owner, so the Bruiser and the hexer are look-alikes of
+  the Elite and the Channeler until they have models.
+- **Status:** Built, needs review (placeholder Bruiser and hexer art)
+- **Where:** `include/ArenaData.h` (Tuning: `BRUISER_*`, `HEX_*`,
+  `BURNER_*`; `QUESTIONS`), `src/EnemySystem.cpp`, `src/AbilitySystem.cpp`,
+  `src/Infusions.cpp`, `include/TerrainGrid.h` (water), `src/CrewPilot.cpp`,
+  `src/ArenaView.cpp`, `src/ArenaClient.cpp`, `tests/test_h4_questions.cpp`
 
 ## 2026-12-02: Venoxarid Elite gets a hand-keyed overhand right, like the Grunt
 - **Decision:** The Elite's `attack` is now data

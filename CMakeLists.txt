@@ -818,6 +818,24 @@ add_executable(test_warden
 target_include_directories(test_warden PRIVATE include tests)
 target_link_libraries(test_warden PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_h4_questions
+    tests/test_h4_questions.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_h4_questions PRIVATE include tests)
+target_link_libraries(test_h4_questions PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_threat
     tests/test_threat.cpp
     src/Logger.cpp
@@ -1207,6 +1225,7 @@ add_test(NAME Diver COMMAND test_diver)
 add_test(NAME EnemyWound COMMAND test_enemy_wound)
 add_test(NAME HealthLedger COMMAND test_health_ledger)
 add_test(NAME Warden COMMAND test_warden)
+add_test(NAME H4Questions COMMAND test_h4_questions)
 add_test(NAME Threat COMMAND test_threat)
 add_test(NAME SetupCredit COMMAND test_setup_credit)
 add_test(NAME ZephyrKit COMMAND test_zephyr_kit)

@@ -3,6 +3,7 @@
 #include <cassert>
 #include <iostream>
 #include <map>
+#include <set>
 #include <random>
 
 #include "QuestionMix.h"
@@ -34,23 +35,31 @@ void test_CountScalesWithRoundAndCapsLive() {
 
 void test_RoundAndRaidGates() {
   std::mt19937 rng(1);
-  int strayBehemoths = 0;
+  int strayDefender = 0, strayBehemoths = 0;
   for (int i = 0; i < 500; i++) {
-    // The Behemoth and the Diver: not before round 2, raid or stray.
+    // The Behemoth, the Diver and the Bruiser: not before round 2, raid or
+    // stray.
     EnemyKind r1 = Arena::pickQuestion(1, true, NONE, NONE, rng);
     assert(r1 != EnemyKind::VenoxaridBehemoth);
     assert(r1 != EnemyKind::VenoxaridDiver);
+    assert(r1 != EnemyKind::VenoxaridBruiser);
     EnemyKind r1Stray = Arena::pickQuestion(1, false, NONE, NONE, rng);
     assert(r1Stray != EnemyKind::VenoxaridBehemoth);
     assert(r1Stray != EnemyKind::VenoxaridDiver);
-    // From round 2 the Behemoth joins stray packs too, so the Defender's
-    // question is not raid-only.
+    assert(r1Stray != EnemyKind::VenoxaridBruiser);
+    // From round 2 the Defender's questions join stray packs too, so they
+    // are not raid-only.
     EnemyKind stray = Arena::pickQuestion(3, false, NONE, NONE, rng);
     assert(Arena::questionFor(stray) != nullptr);
+    if (Arena::questionFor(stray)->answeredBy == Archetype::Defender) {
+      strayDefender++;
+    }
     if (stray == EnemyKind::VenoxaridBehemoth) strayBehemoths++;
   }
-  // Four archetypes fit a round-3 stray: the Defender's is about a quarter.
-  assert(strayBehemoths > 500 / 4 - 50 && strayBehemoths < 500 / 4 + 50);
+  // Four archetypes fit a round-3 stray: the Defender is asked about a
+  // quarter of the time, by the Behemoth or the Bruiser (an eighth each).
+  assert(strayDefender > 500 / 4 - 50 && strayDefender < 500 / 4 + 50);
+  assert(strayBehemoths > 500 / 8 - 35 && strayBehemoths < 500 / 8 + 35);
   // The boss fight's packs never bring a Behemoth: the ship cannot be
   // attacked there, so it would only stand still.
   for (int i = 0; i < 500; i++) {
@@ -83,16 +92,21 @@ void test_NoRepeatsBackToBackOrInOnePack() {
 }
 
 void test_ExclusionsLeaveTheOneThatFits() {
-  // Round 1 strays: Channeler, Juggernaut, Warden fit. With two of them
-  // excluded (picked + last) the third is the only answer. (The fallback
-  // to repeating the last question needs a table of two; with five
-  // questions it cannot trigger, but it stays as a guard.)
+  // Round 1 strays: the Channeler and Burner (Playmaker), the Juggernaut
+  // (Striker), the Warden and Hex totem (Winger) fit. With the Playmaker
+  // asked last and the Striker already in this pack, only the Winger's
+  // questions are left, and both come up. (The fallback to repeating the
+  // last question needs a table of two; it stays as a guard.)
   std::mt19937 rng(3);
-  for (int i = 0; i < 50; i++) {
+  std::set<EnemyKind> seen;
+  for (int i = 0; i < 200; i++) {
     EnemyKind k = Arena::pickQuestion(1, false, EnemyKind::VenoxaridChanneler,
                                       EnemyKind::VenoxaridJuggernaut, rng);
-    assert(k == EnemyKind::VenoxaridWarden);
+    assert(k == EnemyKind::VenoxaridWarden ||
+           k == EnemyKind::VenoxaridHexTotem);
+    seen.insert(k);
   }
+  assert(seen.size() == 2);
 }
 
 void test_EveryArchetypeIsAskedEvenly() {
@@ -119,9 +133,10 @@ void test_EveryArchetypeIsAskedEvenly() {
     // About a quarter each.
     assert(n > N * 0.23 && n < N * 0.27);
   }
-  // Both Playmaker questions come up.
-  assert(kinds[EnemyKind::VenoxaridChanneler] > N / 20);
-  assert(kinds[EnemyKind::VenoxaridDiver] > N / 20);
+  // Every question comes up, the H4 ones (#126) included.
+  for (const Arena::QuestionDef& q : Arena::QUESTIONS) {
+    assert(kinds[q.kind] > N / 20);
+  }
 }
 
 }  // namespace
