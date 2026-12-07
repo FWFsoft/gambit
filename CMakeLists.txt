@@ -1395,6 +1395,12 @@ set(BTCPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 # Its own unit tests follow BUILD_TESTING (they need GTest); we never use it.
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(behaviortree_cpp)
+# Its bundled minicoro includes <emscripten/fiber.h> inside extern "C",
+# which current Emscripten rejects (em_asm.h declares C++ templates).
+# Including the header first, in C++ linkage, makes that later include a
+# no-op (#pragma once). Upstream still does this as of 4.11.1.
+target_compile_options(behaviortree_cpp PRIVATE
+    "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include emscripten/fiber.h>")
 
 # Create header-only spdlog target for WASM
 add_library(spdlog_wasm INTERFACE)
