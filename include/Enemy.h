@@ -133,6 +133,21 @@ struct Enemy : public Animatable {
   int prisonersFreed = 0;  // a Warden: ArenaSim tally
   float exposedAtMs = -1.0f;  // a Warden: when its last prisoner went
 
+  // The Hex totem (#126).
+  enum class HexDebuff : uint8_t { Slow, Weakened, Wound };
+  enum class HexEnd : uint8_t { None, Cleansed, Purified, Broken };
+  bool hexPlanted = false;
+  HexDebuff hexDebuff = HexDebuff::Slow;
+  float hexTickMs = 0.0f;
+  HexEnd hexEnd = HexEnd::None;  // how it went (ArenaSim)
+  float hexedMs = 0.0f;  // hero-milliseconds spent under its hex (ArenaSim)
+  // The Burner (#126).
+  bool quenched = false;
+  float burnTickMs = 0.0f;
+  float burned = 0.0f;  // its fire's damage to heroes (ArenaSim)
+  // The Bruiser (#126): heroes it has put down (ArenaSim).
+  int bruiserDowns = 0;
+
   // Threat (issue #106): who it wants to fight. `threat` drives targeting;
   // `hitBy` is the same damage with no multipliers, heals or taunts (what
   // ArenaSim compares against).

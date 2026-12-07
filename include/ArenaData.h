@@ -108,7 +108,20 @@ enum class EnemyKind : uint8_t {
   VenoxaridWarden = 20,
   // A Warden's prisoner: not an enemy. Nothing targets or hits it.
   VenoxaridPrisoner = 21,
-  Count = 22
+  // The Defender's second question (#126): hits very hard and loads its
+  // target with Wound, Weakened and Vulnerable. It hunts whoever cannot
+  // stand firm (Tuning::BRUISER_*) unless someone stands in front of it.
+  VenoxaridBruiser = 22,
+  // The Winger's second question (#126): carried in by its pack and
+  // planted beside the crew, it keeps one debuff on everyone in its field.
+  // A Winger's heal on someone in the field burns it out; a purify there
+  // turns it into a buff zone; damage breaks it, slowly (Tuning::HEX_*).
+  VenoxaridHexTotem = 23,
+  // Magnarok's twist (#126): burns everyone around it. Driven or kited to
+  // the water's edge it is quenched: the fire goes out and it turns
+  // Brittle (Tuning::BURNER_*).
+  MagnarokBurner = 24,
+  Count = 25
 };
 
 struct EnemyKindDef {
@@ -276,12 +289,18 @@ struct QuestionDef {
 // From round 2 it also joins stray packs (2026-11-30, a human's call), so
 // the Defender's question is not raid-only: it still marches on the hull,
 // just from out in the field, which gives the crew a longer walk to block.
+// The next questions (H4, #126): the Bruiser hits too hard for a round-1
+// crew, so it waits for round 2 like the Behemoth. The Burner is Magnarok's
+// twist; displacement (a Playmaker's throw) is its best answer.
 constexpr QuestionDef QUESTIONS[] = {
     {EnemyKind::VenoxaridBehemoth, Archetype::Defender, true, 2, true},
     {EnemyKind::VenoxaridChanneler, Archetype::Playmaker, true, 1},
     {EnemyKind::VenoxaridJuggernaut, Archetype::Striker, true, 1},
     {EnemyKind::VenoxaridDiver, Archetype::Playmaker, true, 2},
     {EnemyKind::VenoxaridWarden, Archetype::Winger, true, 1},
+    {EnemyKind::VenoxaridBruiser, Archetype::Defender, true, 2},
+    {EnemyKind::VenoxaridHexTotem, Archetype::Winger, true, 1},
+    {EnemyKind::MagnarokBurner, Archetype::Playmaker, true, 1},
 };
 constexpr int QUESTION_COUNT = sizeof(QUESTIONS) / sizeof(QUESTIONS[0]);
 // The table entry for a kind, or null if it is not a question.
@@ -976,6 +995,60 @@ constexpr float PRISONER_FREE_REACH = 160.0f;
 constexpr float PRISONER_FLEE_MS = 2600.0f;
 constexpr int PRISONER_SCRAP = 4;
 constexpr float PRISONER_INFUSION_CHANCE = 0.35f;
+
+// The Bruiser (H4, #126): a short, telegraphed haymaker (a cone REACH long
+// and CONE_HALF_DEG to each side). Each hit puts WOUND, WEAKENED and
+// VULNERABLE stacks on whoever it lands on. Someone who stands firm (a
+// Defender, or a hero with Guard, Fortified or Berserk, like the
+// Behemoth's smash) takes FIRM_DAMAGE_TAKEN of the hit and only
+// FIRM_WOUND, no Weakened or Vulnerable. Picking a target it fixates on
+// whoever cannot stand firm: their threat does not count, they all score
+// PREY_SCORE (plus nearness), so hitting it harder does not draw it off
+// the squishy. Only a hero who stands firm can pull it, with more than
+// PREY_SCORE threat or a taunt.
+constexpr float BRUISER_REACH = 115.0f;
+constexpr float BRUISER_CONE_HALF_DEG = 35.0f;
+constexpr int BRUISER_WOUND = 2;
+constexpr int BRUISER_WEAKENED = 1;
+constexpr int BRUISER_VULNERABLE = 1;
+constexpr int BRUISER_FIRM_WOUND = 1;
+constexpr float BRUISER_FIRM_DAMAGE_TAKEN = 0.6f;
+constexpr float BRUISER_PREY_SCORE = 120.0f;
+
+// The Hex totem (H4, #126). It walks in with its pack and, once a hero (or
+// the hull) is within PLANT_RANGE, plants itself: a PLANT_MS telegraph
+// (a stun or shove stops it), then it never moves again. Every TICK_MS it
+// keeps its debuff (Slow, Weakened or Wound, picked at spawn) on every hero
+// within FIELD_RADIUS: up to SLOW_STACKS / WEAKENED_STACKS / WOUND_CAP
+// stacks, each lasting DEBUFF_MS. A Winger's heal that lands on a hero in
+// the field burns it out; a purify on a hero in the field turns it into a
+// buff zone (the debuff's opposite, same radius) for BUFF_MS. Damage
+// breaks it slowly: it takes DAMAGE_TAKEN of every hit.
+constexpr float HEX_PLANT_RANGE = 230.0f;
+constexpr float HEX_PLANT_MS = 900.0f;
+constexpr float HEX_FIELD_RADIUS = 210.0f;
+constexpr float HEX_TICK_MS = 500.0f;
+constexpr float HEX_DEBUFF_MS = 1500.0f;
+constexpr int HEX_SLOW_STACKS = 2;
+constexpr int HEX_WEAKENED_STACKS = 2;
+constexpr int HEX_WOUND_CAP = 3;
+constexpr float HEX_BUFF_MS = 20000.0f;
+constexpr float HEX_DAMAGE_TAKEN = 0.35f;
+
+// The Magnarok Burner (H4, #126). While it burns, every hero within
+// AURA_RADIUS take AURA_DAMAGE (scaled like its hits) every AURA_TICK_MS.
+// Once its body comes within QUENCH_REACH of open water (the sea or a
+// lake: a blocked cell at TerrainGrid::WATER_MAX_LEVEL or lower), it is
+// quenched for good: no more fire, it moves at QUENCHED_SPEED and takes
+// BRITTLE_DAMAGE_TAKEN of every hit. Enemies cannot step into water, so a
+// shove toward the shore, or a crewmate kiting it along the beach, brings
+// it to the edge.
+constexpr float BURNER_AURA_RADIUS = 120.0f;
+constexpr float BURNER_AURA_TICK_MS = 500.0f;
+constexpr float BURNER_AURA_DAMAGE = 4.0f;
+constexpr float BURNER_QUENCH_REACH = 28.0f;
+constexpr float BURNER_QUENCHED_SPEED = 0.75f;
+constexpr float BURNER_BRITTLE_DAMAGE_TAKEN = 1.75f;
 // Threat (issue #106): each enemy keeps a table of threat per hero. Damage
 // adds its amount times the hero's threat multiplier (DEFENDER for a
 // Defender, times Player::threatBonus); healing adds HEAL_RATE of the

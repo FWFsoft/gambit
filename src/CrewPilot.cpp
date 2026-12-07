@@ -658,6 +658,16 @@ ClientInputPacket CrewPilot::drive(
           if (striker && enemy.type == Arena::EnemyKind::VenoxaridJuggernaut) {
             score += 1200.0f;
           }
+          // The Bruiser (#126) is the Defender's to stand in front of.
+          if (defender && enemy.type == Arena::EnemyKind::VenoxaridBruiser) {
+            score += 1300.0f;
+          }
+          // A planted Hex totem barely takes damage: the Winger burns it out
+          // with a heal; everyone else leaves it.
+          if (enemy.type == Arena::EnemyKind::VenoxaridHexTotem &&
+              enemy.hexPlanted) {
+            continue;
+          }
           // Mythic+ pack: a Striker burns the casters first.
           if (striker && enemy.packRole == Arena::PackRole::Hexer) {
             score += 700.0f;
@@ -803,6 +813,24 @@ ClientInputPacket CrewPilot::drive(
       }
     }
 
+    // The Winger burns out a planted Hex totem (#126): walk into its field
+    // and heal there (a heal on anyone in the field breaks it).
+    const Enemy* hexTotem = nullptr;
+    if (winger && !idle && useTactics && !prisonerNear) {
+      float best = 900.0f;
+      for (const auto& [id, e] : enemies) {
+        if (e.type != Arena::EnemyKind::VenoxaridHexTotem || !e.hexPlanted ||
+            e.state == EnemyState::Dead) {
+          continue;
+        }
+        const float d = dist(me.x, me.y, e.x, e.y);
+        if (d < best) {
+          best = d;
+          hexTotem = &e;
+        }
+      }
+    }
+
     bool mustReturn = phase == Arena::MatchPhase::Round &&
                       (match.timeRemaining < 12.0f + shipDist / 200.0f ||
                        shipDist > match.zoneRadius - 110.0f ||
@@ -839,6 +867,17 @@ ClientInputPacket CrewPilot::drive(
       goalY = prisonerNear->y;
       hasGoal = dist(me.x, me.y, goalX, goalY) > 50.0f;
       target = prisonerWarden;
+      targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
+      engaging = true;
+    } else if (hexTotem) {
+      // Inside the field, a little short of the totem itself.
+      float hx = me.x - hexTotem->x, hy = me.y - hexTotem->y;
+      float hd = std::max(1.0f, std::sqrt(hx * hx + hy * hy));
+      float stand = std::min(hd, Arena::Tuning::HEX_FIELD_RADIUS * 0.5f);
+      goalX = hexTotem->x + hx / hd * stand;
+      goalY = hexTotem->y + hy / hd * stand;
+      hasGoal = dist(me.x, me.y, goalX, goalY) > 30.0f;
+      target = hexTotem;
       targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
       engaging = true;
     } else if (winger && patient && patient->id != me.id &&

@@ -114,6 +114,21 @@ static const EnemyKindDef ENEMY_DEFS[static_cast<int>(EnemyKind::Count)] = {
     // A withered prisoner: dragged on a chain; never fights.
     {"Withered prisoner", Genus::Venoxarid, EnemyTier::Swarmer, 60, 170, 13, 0,
      0, 1000, 1000, 0, 1.0f},
+    // The Bruiser (#126): an enforcer the elite thug's size, quick on its
+    // feet (it runs down a hero who stands and shoots; one who walks away
+    // still gets away), a short haymaker that loads its target with
+    // debuffs (Tuning::BRUISER_*).
+    {"Venoxarid Bruiser", Genus::Venoxarid, EnemyTier::Brute, 2400, 190, 26,
+     46, 70, 650, 1500, 140, 1.0f},
+    // The Hex totem (#126): walks in with its pack, then plants itself and
+    // never moves again (Tuning::HEX_*). It does no damage of its own;
+    // attackRange is where it plants.
+    {"Hex totem", Genus::Venoxarid, EnemyTier::Caster, 900, 140, 18, 0,
+     Tuning::HEX_PLANT_RANGE, Tuning::HEX_PLANT_MS, 0, 90, 1.0f},
+    // The Burner (#126): a hero-sized Magnarok brawler wreathed in fire
+    // (Tuning::BURNER_*). Its claws are ordinary; the fire is the threat.
+    {"Magnarok Burner", Genus::Magnarok, EnemyTier::Swarmer, 750, 125, 22, 14,
+     52, 500, 1400, 110, 1.0f},
 };
 
 // "Venoxarid Grunt" -> "enemy.venoxarid_grunt".
@@ -194,6 +209,16 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
       return "VenoxaridWarden";
     case EnemyKind::VenoxaridPrisoner:
       return "VenoxaridPrisoner";
+    // The H4 questions (#126). The Bruiser has no model yet: it borrows
+    // the elite thug's body (the client tints it). The totem is carried
+    // in on a Channeler's body (ArenaView), then planted as its own prop;
+    // a quenched Burner has its own sheet too (ArenaView).
+    case EnemyKind::VenoxaridBruiser:
+      return "VenoxaridElite";
+    case EnemyKind::VenoxaridHexTotem:
+      return "VenoxaridHexTotem";
+    case EnemyKind::MagnarokBurner:
+      return "MagnarokBurner";
     default:
       return enemyDef(kind).name;
   }

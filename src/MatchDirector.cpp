@@ -996,6 +996,12 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
       says = Announcement::QuestionDiver;
     } else if (kind == EnemyKind::VenoxaridWarden) {
       says = Announcement::QuestionWarden;
+    } else if (kind == EnemyKind::VenoxaridBruiser) {
+      says = Announcement::QuestionBruiser;
+    } else if (kind == EnemyKind::VenoxaridHexTotem) {
+      says = Announcement::QuestionHexTotem;
+    } else if (kind == EnemyKind::MagnarokBurner) {
+      says = Announcement::QuestionBurner;
     }
     abilities->clampToWorld(qx, qy);
     EnemySystem::SpawnOptions options;
@@ -1871,6 +1877,20 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
       EnemySystem::SpawnOptions options;
       options.prisoners = 3;
       enemies->spawn(EnemyKind::VenoxaridWarden, x, y, options);
+      break;
+    }
+    case DebugCommandKind::SpawnQuestion: {
+      // Only the kinds that stand alone (a Warden brings its prisoners
+      // through its own command; a Channeler its pack).
+      const auto kind = static_cast<EnemyKind>(arg);
+      if (kind != EnemyKind::VenoxaridBruiser &&
+          kind != EnemyKind::VenoxaridHexTotem &&
+          kind != EnemyKind::MagnarokBurner) {
+        break;
+      }
+      float x = player.aimX, y = player.aimY;
+      abilities->clampToWorld(x, y);
+      enemies->spawn(kind, x, y);
       break;
     }
     case DebugCommandKind::PackTrial: {
