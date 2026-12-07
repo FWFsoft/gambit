@@ -196,11 +196,11 @@ Two things stack in his kit, kept apart on purpose:
 ### R: Hurricane (ultimate, the big burn)
 
 - **Tooltip (working):** Cast: become the eye of a hurricane. Your Static
-  fills, and for 10 s enemies are drawn slowly toward you and your poise
+  fills, and for 15 s enemies are drawn slowly toward you and your poise
   is doubled.
 - **Mechanics:** a 1.0 s channel (shorter with Haste). **Static is set
   to 4 when the channel completes**, on cast. If the channel is stopped,
-  no Static and no Hurricane, and the cooldown is refunded. Then 10 s
+  no Static and no Hurricane, and the cooldown is refunded. Then 15 s
   of:
   - **The pull.** Every enemy within 450 drifts toward him at a slow,
     steady 40 px/s (bosses and Behemoths are not moved). Slow on purpose:
@@ -210,7 +210,7 @@ Two things stack in his kit, kept apart on purpose:
     Tailwind and mana are still his to manage, so the window rewards
     playing it well, not just pressing it.
   - **The collapse.** A Storm Cell placed during the Hurricane lasts
-    until the Hurricane ends, and erupts as it collapses: inhale for 10 s,
+    until the Hurricane ends, and erupts as it collapses: inhale for 15 s,
     exhale once.
   Cooldown 90 s.
 - **The entry** (timing is the skill; every Squall goes out at 4 Static):
@@ -241,7 +241,7 @@ Two things stack in his kit, kept apart on purpose:
   every enemy around it takes all of it.
 - **Mechanics:** instant, off the GCD, no travel: it lands the moment it
   is pressed, so a Squall already in flight lands into it. Range 400.
-  Sets Static to 4 on cast, that is on the press (Thunderbolt ready). For 6 s, or until the
+  Sets Static to 4 on cast, that is on the press (Thunderbolt ready). For 12 s, or until the
   Hurricane ends if placed during one, it stores **50% of all poise
   applied to the target**, from anyone (Comradery: the crew's hits on the
   marked target feed it), counting every point applied even past a
@@ -315,10 +315,10 @@ Two things stack in his kit, kept apart on purpose:
   faster and faster for 6 s. When the calm ends, the storm breaks: for
   8 s you deal more damage and poise.
 - **Mechanics:** instant, free, no channel: he keeps playing through it.
-  For 6 s his mana regeneration ramps from 3 to 15 per second (about 50
-  mana in all). When it ends, **Storm Front**: +30% damage and poise
-  dealt for 8 s. Cooldown 45 s, so it lines up with Storm Cell: press it
-  6 s before a burn, and the burn lands in the Storm Front.
+  For 3 s his mana regeneration ramps from 3 to 30 per second (about 50
+  mana in all; was 6 s, 3 to 15, shortened by a human on 2026-12-07). When it ends, **Storm Front**: +30% damage and poise
+  dealt for 8 s. Cooldown 45 s, so it lines up with every Storm Cell: press it
+  3 s before a burn, and the burn lands in the Storm Front.
   A similar feel to Evocation (refill, then power) without the standing
   still: he is not a high-risk mana character.
 - **Icon file:** `zephyr_sr_calm_before_the_storm.png`
@@ -354,10 +354,10 @@ Two things stack in his kit, kept apart on purpose:
 
 | Time | Window | What he does |
 | --- | --- | --- |
-| 0 s | **Big burn** | Calm Before the Storm; 6 s later the entry (below): Squall, Hurricane, Squall, Storm Cell, at 4 Static for every Squall. Thunderbolts at double poise, one break a cast, while the pack drifts in; Thunderclap when it arrives; the cell erupts as the Hurricane collapses and breaks the whole pack. |
+| 0 s | **Big burn** | Calm Before the Storm; 3 s later the entry (below): Squall, Hurricane, Squall, Storm Cell, at 4 Static for every Squall. Thunderbolts at double poise, one break a cast, while the pack drifts in; Thunderclap when it arrives; the cell erupts as the Hurricane collapses and breaks the whole pack. |
 | 45 s | **Mini burn** | Calm Before the Storm, then in the Storm Front: Squall, Storm Cell while it flies (Static full), Thunderbolt x3. The target breaks twice and the eruption gives the clump its stored poise. |
 | 90 s | **Big burn** | Again. |
-| Between | **Stun-lock** | Thunderbolts on the priority target, Pressure Drop on windups, Stolen Breath on casts, Squalls to keep the crew's Tailwind up. |
+| Between | **Stun-lock** | Hold 4 Static and Thunderbolt the priority target; Pressure Drop on windups, Stolen Breath on casts. Static is spent only when a refill is coming (the burns), on a Squall that lands just before a Storm Cell erupts (then a couple of Gales to build back), or when Tailwind is nearly gone: some Squalls, never every fourth cast (a human, 2026-12-07). |
 
 A pull lasts about 30 to 60 s, so the big burn lands about every other
 pull. Choosing which pull gets it is the big call (Strategic Crunch).

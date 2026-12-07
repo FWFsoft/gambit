@@ -2603,6 +2603,8 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
     float busy = 0.0f;         // share of the pull on the GCD or casting
     int pulls = 0;
     bool priority = false;
+    float full = 0.0f, wind = 0.0f;  // Zephyr: at 4 Static, Tailwind up
+    int squalls = 0, gales = 0, burns = 0;
   };
   std::map<std::string, HeroLoops> loopsByHero;
 
@@ -2713,6 +2715,7 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
         uint8_t lastMode = 0;
         std::array<uint32_t, Arena::SLOT_COUNT> uses{};
         int busyTicks = 0, ticks = 0;
+        int fullTicks = 0, windTicks = 0, squalls = 0, gales = 0;  // Zephyr
       };
       std::map<uint32_t, LoopTrack> loopOf;
       for (auto& [id, p] : players) {
@@ -2746,14 +2749,18 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
             if (big >= 5) L.bigArmed = true;
             if (L.bigArmed && big == 0) { L.bigArmed = false; L.big++; }
           } else if (p.characterId == CI::Zephyr) {
-            // Full Static (4) and spent; a burn opens Storm Front.
+            // His cycle: a burn is a Storm Cell (45 s); a big burn has the
+            // Hurricane (90 s) with it. Between, he should sit at 4 Static
+            // with the crew's Tailwind up.
+            if (justPressed & (1u << 11)) L.loops++;
+            if (justPressed & (1u << 8)) L.big++;
             const int stat = p.kitMode & Arena::Tuning::ZEPHYR_STATIC_MASK;
-            if (stat >= Arena::Tuning::ZEPHYR_STATIC_MAX) L.armed = true;
-            if (L.armed && stat < Arena::Tuning::ZEPHYR_STATIC_MAX) { L.armed = false; L.loops++; }
-            if ((p.kitMode & Arena::Tuning::ZEPHYR_FRONT_BIT) &&
-                !(L.lastMode & Arena::Tuning::ZEPHYR_FRONT_BIT)) {
-              L.big++;
-            }
+            const int wind = (p.kitMode & Arena::Tuning::ZEPHYR_TAILWIND_MASK) >>
+                             Arena::Tuning::ZEPHYR_TAILWIND_SHIFT;
+            if (stat >= Arena::Tuning::ZEPHYR_STATIC_MAX) L.fullTicks++;
+            if (wind > 0) L.windTicks++;
+            if (justPressed & (1u << 3)) L.squalls++;
+            if (justPressed & (1u << 1)) L.gales++;
           } else {
             // Priority: every button on the list pressed since the last pass.
             uint32_t need = 0;
@@ -2806,6 +2813,31 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
                             "_" + std::to_string(t / 60) + "s.svg",
                         "instance pull " + std::to_string(pull) + ", " +
                             std::to_string(t / 60) + " s");
+        }
+        if (std::getenv("GAMBIT_SIM_ZEPHYR") && (t % 30 == 0 || (t > 255 && t < 340))) {
+          for (auto& [id, p] : players) {
+            if (p.characterId != Arena::CharacterId::Zephyr) continue;
+            std::printf("    zephyr t=%.1fs static %d wind %d mana %d cell %.0f calm %.0f hurr %.0f gcd %.0f cast %d mode %02x uses F%u R%u E%u Q%u btn %02x\n",
+                        t / 60.0f, p.kitMode & 7, (p.kitMode >> 3) & 7, p.resource,
+                        p.cooldownMs[11], p.cooldownMs[12], p.cooldownMs[8], p.gcdMs,
+                        p.castSlot, p.kitMode, abilities.slotUses[id][11],
+                        abilities.slotUses[id][8], abilities.slotUses[id][3], abilities.slotUses[id][1], p.buttons);
+          }
+        }
+        if (std::getenv("GAMBIT_SIM_KICK")) {
+          static std::map<uint32_t, bool> wasCasting;
+          for (auto& [eid, e] : enemies.getEnemies()) {
+            const bool c = e.channeling && e.hardCast && e.state != EnemyState::Dead;
+            if (c && !wasCasting[eid]) {
+              for (auto& [pid, p] : players) {
+                if (p.characterId != Arena::CharacterId::Zephyr) continue;
+                std::printf("    volley t=%.1fs hexer %u: zephyr %.0f px, kick cd %.0f, casting %d, dead %d, stunned? mana %d\n",
+                            t / 60.0f, eid, std::hypot(p.x - e.x, p.y - e.y),
+                            p.cooldownMs[5], p.castSlot, (int)p.isDead(), p.resource);
+              }
+            }
+            wasCasting[eid] = c;
+          }
         }
         if (std::getenv("GAMBIT_SIM_HEXER") && t % 60 == 0) {
           for (uint32_t id : mine) {
@@ -2955,6 +2987,11 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
         h.big += L.bigBefore;
         h.busy += L.ticks ? static_cast<float>(L.busyTicks) / L.ticks : 0.0f;
         h.pulls++;
+        h.full += L.ticks ? static_cast<float>(L.fullTicks) / L.ticks : 0.0f;
+        h.wind += L.ticks ? static_cast<float>(L.windTicks) / L.ticks : 0.0f;
+        h.squalls += L.squalls;
+        h.gales += L.gales;
+        h.burns += L.loops;
         h.priority = p.characterId == Arena::CharacterId::Volgore ||
                      p.characterId == Arena::CharacterId::Isaac;
       }
@@ -3032,6 +3069,12 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
                 hero.c_str(), h.priority ? "priority" : "rotation",
                 h.after.empty() ? 0.0f : sum / h.after.size(), h.opened, h.pulls,
                 h.big, 100.0f * h.busy / std::max(1, h.pulls));
+    if (hero == "Zephyr") {
+      std::printf("               burns %d, at 4 Static %.0f%%, Tailwind up %.0f%%, "
+                  "%d Squalls to %d Gales\n",
+                  h.burns, 100.0f * h.full / std::max(1, h.pulls),
+                  100.0f * h.wind / std::max(1, h.pulls), h.squalls, h.gales);
+    }
   }
   for (const auto& [pid, n] : enemies.packStats().interruptsBy) {
     std::printf("  interrupts by %s: %d\n", nameOf(pid).c_str(), n);

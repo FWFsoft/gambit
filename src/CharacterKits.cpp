@@ -2605,13 +2605,13 @@ class ZephyrKit : public Kit {
   static constexpr float TAILWIND_RADIUS = 500.0f;
   static constexpr float TAILWIND_HOLD_MS = 10000.0f;
   static constexpr float TAILWIND_STEP_MS = 2000.0f;
-  static constexpr float HURRICANE_MS = 10000.0f;
+  static constexpr float HURRICANE_MS = Arena::Tuning::ZEPHYR_HURRICANE_MS;
   static constexpr float HURRICANE_RADIUS = 450.0f;
   static constexpr float HURRICANE_PULL = 40.0f;  // px per second
-  static constexpr float CELL_MS = 6000.0f;
+  static constexpr float CELL_MS = Arena::Tuning::ZEPHYR_CELL_MS;
   static constexpr float CELL_RADIUS = 300.0f;
   static constexpr float CELL_STORE = 0.5f;       // of the poise it takes
-  static constexpr float CALM_MS = 6000.0f;
+  static constexpr float CALM_MS = Arena::Tuning::ZEPHYR_CALM_MS;
   static constexpr float FRONT_MS = 8000.0f;
   static constexpr float FRONT_MULT = 1.3f;
   static constexpr float THUNDERCLAP_RADIUS = 260.0f;
@@ -3163,9 +3163,10 @@ class ZephyrKit : public Kit {
     float regen = self.kitTimer[1] > 0.0f ? ZEPHYR_MANA_REGEN_COMBAT
                                           : ZEPHYR_MANA_REGEN_IDLE;
     if (self.kitTimer[5] > 0.0f) {
-      // Calm Before the Storm: 3 a second, rising to 15.
+      // Calm Before the Storm: 3 a second, rising to 30 over its 3 s, about
+      // the same 50 mana the old 6 s calm gave.
       const float u = 1.0f - self.kitTimer[5] / CALM_MS;
-      regen = std::max(regen, 3.0f + 12.0f * u);
+      regen = std::max(regen, 3.0f + 27.0f * u);
       self.kitTimer[5] -= dtMs;
       if (self.kitTimer[5] <= 0.0f) {
         self.kitTimer[5] = 0.0f;

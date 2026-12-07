@@ -1361,6 +1361,14 @@ constexpr float ZEPHYR_MANA_REGEN_IDLE = 8.0f;
 constexpr float ZEPHYR_COMBAT_MS = 5000.0f;  // in combat this long after a hit
 constexpr int ZEPHYR_STATIC_MAX = 4;
 constexpr int ZEPHYR_TAILWIND_MAX = 5;
+// The burn cycle: Storm Cell every 45 s (lasts 12 s), Hurricane every 90 s
+// (lasts 15 s), Calm Before the Storm 3 s before each burn (a human,
+// 2026-12-07: 3 s to its full effect, 45 s to line up with every cell).
+constexpr float ZEPHYR_CELL_COOLDOWN_MS = 45000.0f;
+constexpr float ZEPHYR_CELL_MS = 12000.0f;
+constexpr float ZEPHYR_HURRICANE_MS = 15000.0f;
+constexpr float ZEPHYR_CALM_COOLDOWN_MS = 45000.0f;
+constexpr float ZEPHYR_CALM_MS = 3000.0f;
 // Kit state replicated in kitMode: Static in the low 3 bits, Tailwind in
 // the next 3, Hurricane raging, Storm Front up.
 constexpr uint8_t ZEPHYR_STATIC_MASK = 0x07;

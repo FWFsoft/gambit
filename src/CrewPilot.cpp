@@ -217,43 +217,91 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
     press(SHIFT | InputButtons::Core);  // Thunderclap
     return;
   }
-  if (slotReady(me, 12) && (mana < 45.0f || slotReady(me, 8))) {
+  // The cycle (ZEPHYR_KIT.md, "The cycle"; an Arcane-style rotation): hold
+  // 4 Static and Thunderbolt the target; burn when Storm Cell is up (45 s),
+  // a big burn when the Hurricane is too (90 s), each in the Storm Front
+  // that Calm opens 3 s earlier. Static is spent for the crew only when a
+  // refill is coming, to load an erupting cell, or when Tailwind is fading.
+  const float cellCd = me.cooldownMs[11];
+  const float calmCd = me.cooldownMs[12];
+  // Off cooldown, whatever the GCD says (slotReady waits out the GCD too,
+  // which made a Squall's GCD read as "no Hurricane this burn").
+  const bool hurricaneUp = me.cooldownMs[8] <= 0.0f;
+  const bool calming = calmCd > ZEPHYR_CALM_COOLDOWN_MS - ZEPHYR_CALM_MS;
+  // Calm 3 s before the next burn, and only then: off schedule it would
+  // miss every cell after (both are 45 s).
+  if (slotReady(me, 12) && cellCd <= ZEPHYR_CALM_MS + 500.0f) {
     press(SHIFT | InputButtons::Ultimate);  // Calm Before the Storm
     return;
   }
   if (me.castSlot >= 0) return;  // let the cast land
-  // The Hurricane entry: dump, Hurricane, dump, Storm Cell.
-  if (near >= 3 && slotReady(me, 8) && mana >= 20.0f) {
-    if (st >= 2 && slotReady(me, 3)) {
+  // The burns wait out the calm (Static built meanwhile), then go.
+  const bool burnReady = slotReady(me, 11) && !calming && near >= 2;
+  // The big burn: Squall, Hurricane, Squall, Storm Cell while it flies.
+  if (burnReady && near >= 3 && hurricaneUp && mana >= 20.0f) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
       press(InputButtons::Core);  // Squall first
-    } else {
-      press(InputButtons::Ultimate);  // Hurricane
+    } else if ((st >= ZEPHYR_STATIC_MAX || st == 0) && slotReady(me, 8)) {
+      press(InputButtons::Ultimate);  // Hurricane (fills Static)
+    } else if (st > 0 && slotReady(me, 1)) {
+      press(InputButtons::Special);  // top Static up first
     }
-    return;
+    return;  // the big burn waits on the GCD; no mini burn instead
   }
-  if (raging && st == 0 && slotReady(me, 11)) {
-    press(InputButtons::CoreF);  // Storm Cell while the squall flies
-    return;
+  if (raging && slotReady(me, 11)) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
+      press(InputButtons::Core);  // the second Squall
+    } else if (st == 0) {
+      press(InputButtons::CoreF);  // Storm Cell while the squall flies
+    }
+    if (input.buttons) return;
   }
-  // A mini burn: dump, then Storm Cell.
-  if (!raging && slotReady(me, 11) && !slotReady(me, 8) && near >= 2) {
-    if (st >= 2 && slotReady(me, 3)) {
+  // The mini burn: Squall at 4 Static, Storm Cell while it flies.
+  if (burnReady && !hurricaneUp && !raging) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
       press(InputButtons::Core);
     } else if (st == 0) {
       press(InputButtons::CoreF);
     }
     if (input.buttons) return;
   }
+  // Load the cell: a Squall that lands just before it erupts, then a couple
+  // of Gales to build Static back. Server-side the kit's timer says when;
+  // a client reads it from the cooldown (Haste makes that a little early).
+  float cellLeft = me.kitTimer[7];
+  if (cellLeft <= 0.0f && !raging && !slotReady(me, 11)) {
+    cellLeft = std::max(0.0f, cellCd - (ZEPHYR_CELL_COOLDOWN_MS - ZEPHYR_CELL_MS));
+  }
+  if (raging && me.kitTarget != 0) cellLeft = me.kitX;  // erupts as it ends
+  if (cellLeft > 700.0f && cellLeft < 1900.0f && st >= 2 && slotReady(me, 3)) {
+    auto cell = enemies.find(me.kitTarget);
+    if (cell != enemies.end() && cell->second.state != EnemyState::Dead) {
+      at(cell->second);
+    }
+    press(InputButtons::Core);  // Squall into the cell
+    return;
+  }
   if (near >= 3 && slotReady(me, 14) && mana >= 30.0f) {
     press(SHIFT | InputButtons::CoreF);  // Updraft for the Striker
     return;
   }
-  // The rotation: keep the crew's Tailwind up, else hold the target down.
-  if (st >= ZEPHYR_STATIC_MAX && tailwind < 3 && slotReady(me, 3)) {
+  // Between burns: keep the crew's Tailwind from lapsing, only when it is
+  // nearly gone and no burn is close (not every fourth cast).
+  if (st >= ZEPHYR_STATIC_MAX && tailwind <= 1 && cellCd > 8000.0f &&
+      slotReady(me, 3)) {
     press(InputButtons::Core);  // Squall
     return;
   }
-  if (slotReady(me, 1)) press(InputButtons::Special);  // Gale / Thunderbolt
+  // Breath for the next burn: Storm Cell (10), and the Hurricane (20) when
+  // it comes with it. Below that, Gusts (the auto) instead of Gales.
+  float reserve = cellCd < 12000.0f ? 10.0f : 0.0f;
+  if (me.cooldownMs[8] < 12000.0f) reserve += 20.0f;
+  const float galeCost = st >= ZEPHYR_STATIC_MAX ? 6.0f : 2.0f + st;
+  if (slotReady(me, 1) && mana - galeCost >= reserve) {
+    press(InputButtons::Special);  // Gale / Thunderbolt
+  } else {
+    input.buttons = InputButtons::Primary;  // Gust
+  }
 }
 
 // Mina (twelve-slot, MINA_KIT.md): Kick the ball into the pack and Kick it
