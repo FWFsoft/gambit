@@ -244,8 +244,8 @@ The control is only useful if the same numbers are read every run:
 
 1. **Instance framework:** a match mode with no rounds, storm or raids;
    instance map loaded from the crash site, forces bar, run clock (shown,
-   unscored), death penalty, 990 px aggro inside instances, boss doors that open on a kill, instance
-   aggro range. Planet code shelved behind a flag, not deleted.
+   unscored), death penalty, 990 px aggro inside instances, boss doors
+   that open on a kill. Planet code shelved behind a flag, not deleted.
 2. **Room-graph generator:** data file (rooms, corridors, pack spots, gates)
    to a Tiled map, in `tools/maps/`.
 3. **Segment 1 and Boss 1** with the missing answers it needs (frontals on
