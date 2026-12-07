@@ -86,6 +86,29 @@ struct Enemy : public Animatable {
   bool heavyBlow = false;   // a Brute: the swing winding up is a Crushing Blow
   bool hardCast = false;    // a Hexer: its cast stops only to an Interrupt
 
+  // Instances (docs/design/INSTANCE_0.md). mob None: not an instance mob.
+  Arena::InstanceMob mob = Arena::InstanceMob::None;
+  int pack = -1;          // its pack: pull one, the pack comes
+  int pull = 0;           // the planned route's pull (0 = off the route)
+  int forces = 0;         // added to the forces bar when it dies
+  int gate = -1;          // the door it holds shut (-1 = none)
+  bool ccImmune = false;  // stuns, roots, grabs and knock-ups do nothing
+  float linkMs = -1.0f;   // a packmate was pulled: joins when this runs out
+  uint32_t linkTo = 0;    // ...and goes for this hero first
+  int frenzy = 0;         // an Enforcer's stacks (crowd control clears them)
+  float specialMs = 0.0f;   // until its next special (spit, breath, toll,
+                            // pulse)
+  float special2Ms = 0.0f;  // a second clock (the Hulk's Binding Spit)
+  uint8_t special = 0;      // 1 Sweeping Breath, 2 Blood Toll: winding up
+  float specialWindMs = 0.0f;
+  float faceAngle = 0.0f;   // a special's aim (radians)
+  // Walking around walls and pillars: the next corner, re-planned often.
+  float pathMs = 0.0f;
+  float wayX = 0.0f, wayY = 0.0f;
+  bool hasWay = false;
+  // ArenaSim tallies.
+  int specialsLanded = 0;
+
   // Poise (docs/design/ZEPHYR_KIT.md): 0 up to its bar (Arena::poiseMax).
   // Winded from POISE_WINDED; full breaks it (AbilitySystem::addPoise).
   float poise = 0.0f;

@@ -108,6 +108,20 @@ class EnemySystem {
   // Puts the taunter at the top of the enemy's table for durationMs.
   void taunt(uint32_t enemyId, uint32_t playerId, float durationMs);
 
+  // ---- Instances (docs/design/INSTANCE_0.md) ------------------------------
+  // On: map camps with an instance mob spawn with its kit, packs pull
+  // together, aggro is aggroRange, and casters need line of sight.
+  void setInstance(bool on, float aggroRange) {
+    instance = on;
+    instanceAggro = aggroRange;
+  }
+  bool isInstance() const { return instance; }
+  // A wipe: every living mob goes home at full health, its pack un-pulled.
+  void resetInstanceMobs();
+  void resetInstanceMob(Enemy& enemy);
+  // Can (x0, y0) see (x1, y1)? Walls and pillars (blocked terrain) block it.
+  bool lineOfSight(float x0, float y0, float x1, float y1) const;
+
   // Mythic+ pack spike (docs/design/MPLUS_SPIKE.md).
   // An Interrupt: stops any cast, hard or soft. False if it was not casting.
   bool interrupt(Enemy& enemy, uint32_t byPlayerId);
@@ -190,6 +204,27 @@ class EnemySystem {
   }
 
  private:
+  // Instances (INSTANCE_0.md).
+  bool instance = false;
+  float instanceAggro = Arena::Tuning::Inst::AGGRO_RANGE;
+  void configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn);
+  // The pack is pulled: everyone in it joins the fight, on `playerId`.
+  void engagePack(Enemy& puller, uint32_t playerId);
+  // An instance mob's own kit, before the shared AI. True: it used the
+  // frame (winding up a special, or a pylon, which never moves).
+  bool updateInstanceMob(Enemy& enemy,
+                         std::unordered_map<uint32_t, Player>& players,
+                         float deltaTime, bool canAct);
+  // A Thug's Acid Splash where it died.
+  void acidSplash(const Enemy& thug);
+  // Walk toward (gx, gy) around walls: the next point to head for.
+  void steer(Enemy& enemy, float gx, float gy, float deltaTime,
+             float& outX, float& outY);
+  // A random living hero within `range` that `enemy` can see, or null.
+  Player* randomHeroInSight(const Enemy& enemy,
+                            std::unordered_map<uint32_t, Player>& players,
+                            float range);
+
   std::function<void(const Enemy&)> onCivilianDrop;
   float damageMultiplier = 1.0f;
   float questionDamageMultiplier = Arena::Tuning::QUESTION_DAMAGE_MULT;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -58,13 +59,25 @@ class CollisionSystem {
     int site = hullSiteOf(shape);
     return site < 0 || hullSite < 0 || site == hullSite;
   }
-  // Blocks movement now (a hull box of another tier or site does not).
+  // ---- Doors (instances, INSTANCE_0.md): Tiled type "door<n>", n 0..7.
+  // Solid until door n is opened (the server opens it when its gate group
+  // is dead; clients follow MatchStatePacket::doorsOpen).
+  static int doorOf(const CollisionShape& shape);
+  void setDoorsOpen(uint8_t mask) { doorsOpen = mask; }
+  uint8_t getDoorsOpen() const { return doorsOpen; }
+  bool isClosedDoor(const CollisionShape& shape) const {
+    const int door = doorOf(shape);
+    return door >= 0 && ((doorsOpen >> door) & 1u) == 0;
+  }
+  // Blocks movement now (a hull box of another tier or site does not, nor
+  // an open door).
   bool isSolid(const CollisionShape& shape) const {
+    if (doorOf(shape) >= 0) return isClosedDoor(shape);
     return hullTierOf(shape) < 0 || isActiveHull(shape);
   }
   // Solid for enemies (players collide with every solid shape).
   bool blocksEnemies(const CollisionShape& shape) const {
-    return isTerrain(shape) || isActiveHull(shape);
+    return isTerrain(shape) || isActiveHull(shape) || isClosedDoor(shape);
   }
   // The solid rectangular prop or active hull whose edge is nearest (x, y),
   // if within maxDist: what Isaac's Lifeline can anchor to. This includes
@@ -94,6 +107,7 @@ class CollisionSystem {
   const TerrainGrid* terrain = nullptr;
   int hullTier = 0;
   int hullSite = -1;
+  uint8_t doorsOpen = 0;
 
   bool terrainBlocks(float x, float y, float radius) const {
     return terrain && terrain->blocksBody(x, y, radius);

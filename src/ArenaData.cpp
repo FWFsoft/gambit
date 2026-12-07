@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <string>
 #include <vector>
@@ -187,6 +188,39 @@ static std::string enemyKey(EnemyKind kind) {
 }
 
 const char* enemyName(EnemyKind kind) { return Text::cstr(enemyKey(kind)); }
+
+// Instance 0's segment 1 mobs (docs/design/INSTANCE_0_PACKS.md). Health is
+// a first guess: the target is that every hero goes through their whole
+// rotation two or three times before anything in a pull dies (a human,
+// 2026-12-07), measured with ArenaSim --instance, not a kill time.
+const InstanceMobDef& instanceMobDef(InstanceMob mob) {
+  static const InstanceMobDef DEFS[INSTANCE_MOB_COUNT] = {
+      {"none", "", EnemyKind::VenoxaridGrunt, false, 0, 0, 1.0f, false, false, 0},
+      {"thug", "Gutter Thug", EnemyKind::VenoxaridGrunt, false, 1400.0f, 8.0f,
+       1.0f, false, false, 0},
+      {"enforcer", "Enforcer", EnemyKind::VenoxaridGrunt, true, 2100.0f, 10.0f,
+       1.0f, false, false, 0},
+      {"hexer", "Hexer", EnemyKind::VenoxaridChanneler, false, 1700.0f, 10.0f,
+       1.0f, false, true, 0},
+      {"hulk", "Yard Hulk", EnemyKind::VenoxaridBehemoth, false, 6000.0f,
+       24.0f, 0.85f, true, false, 0},
+      {"ringleader", "Ringleader", EnemyKind::VenoxaridGrunt, true, 5000.0f,
+       20.0f, 1.35f, true, false, 0xFFC850},
+      {"pylon", "Hex Pylon", EnemyKind::VenoxaridHexTotem, false, 2500.0f, 0.0f,
+       1.2f, true, false, 0},
+  };
+  const int i = static_cast<int>(mob);
+  assert(i >= 0 && i < INSTANCE_MOB_COUNT);
+  return DEFS[i];
+}
+
+InstanceMob instanceMobFromKey(const char* key) {
+  for (int i = 1; i < INSTANCE_MOB_COUNT; i++) {
+    const InstanceMob mob = static_cast<InstanceMob>(i);
+    if (std::strcmp(instanceMobDef(mob).key, key) == 0) return mob;
+  }
+  return InstanceMob::None;
+}
 
 const char* enemyActorName(EnemyKind kind, bool elite) {
   if (kind == EnemyKind::VenoxaridGrunt) {

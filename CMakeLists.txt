@@ -202,6 +202,7 @@ add_executable(Server
     src/AnimationSystem.cpp
     src/AnimationAssetLoader.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/ItemRegistry.cpp
     src/Effect.cpp
     src/EffectManager.cpp
@@ -291,6 +292,7 @@ add_executable(Client
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp
@@ -403,6 +405,7 @@ add_executable(ArenaSim
     src/AnimationSystem.cpp
     src/AnimationAssetLoader.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/ItemRegistry.cpp
     src/Effect.cpp
     src/EffectManager.cpp
@@ -588,6 +591,7 @@ add_executable(test_wade_kit
     tests/test_wade_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -606,6 +610,7 @@ add_executable(test_auto_attack
     tests/test_auto_attack.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -624,6 +629,7 @@ add_executable(test_infusions
     tests/test_infusions.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -642,6 +648,7 @@ add_executable(test_crown
     tests/test_crown.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -663,6 +670,7 @@ add_executable(test_signature_talents
     tests/test_signature_talents.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -685,6 +693,7 @@ add_executable(test_cpu_builds
     src/CpuBuilds.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -705,6 +714,7 @@ add_executable(test_points_of_interest
     tests/test_points_of_interest.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -725,6 +735,7 @@ add_executable(test_roof_turrets
     tests/test_roof_turrets.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -745,6 +756,7 @@ add_executable(test_channeler
     tests/test_channeler.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -763,6 +775,7 @@ add_executable(test_health_ledger
     tests/test_health_ledger.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -781,6 +794,7 @@ add_executable(test_diver
     tests/test_diver.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -799,6 +813,7 @@ add_executable(test_enemy_wound
     tests/test_enemy_wound.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -817,6 +832,7 @@ add_executable(test_warden
     tests/test_warden.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -835,6 +851,7 @@ add_executable(test_h4_questions
     tests/test_h4_questions.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -853,6 +870,7 @@ add_executable(test_threat
     tests/test_threat.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -871,6 +889,7 @@ add_executable(test_setup_credit
     tests/test_setup_credit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -889,6 +908,7 @@ add_executable(test_zephyr_kit
     tests/test_zephyr_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -907,6 +927,7 @@ add_executable(test_camping
     tests/test_camping.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -927,6 +948,7 @@ add_executable(test_character_swap
     tests/test_character_swap.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -946,6 +968,7 @@ add_executable(test_nolan_kit
     tests/test_nolan_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -964,6 +987,7 @@ add_executable(test_isaac_kit
     tests/test_isaac_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -982,6 +1006,7 @@ add_executable(test_mina_kit
     tests/test_mina_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -1000,6 +1025,7 @@ add_executable(test_kade_kit
     tests/test_kade_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -1018,6 +1044,7 @@ add_executable(test_jeff_kit
     tests/test_jeff_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -1036,6 +1063,7 @@ add_executable(test_nyx_kit
     tests/test_nyx_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -1054,6 +1082,7 @@ add_executable(test_gravon_kit
     tests/test_gravon_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -1168,6 +1197,23 @@ elseif(TARGET PkgConfig::TMXLITE)
     target_link_libraries(test_planet_map PRIVATE PkgConfig::TMXLITE)
 endif()
 
+# The first instance (docs/design/INSTANCE_0.md) as the engine loads it
+add_executable(test_instance_map
+    tests/test_instance_map.cpp
+    src/Logger.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/TiledMap.cpp
+    src/CollisionSystem.cpp
+)
+target_include_directories(test_instance_map PRIVATE include tests)
+target_link_libraries(test_instance_map PRIVATE spdlog::spdlog SDL2::SDL2)
+if(tmxlite_FOUND)
+    target_link_libraries(test_instance_map PRIVATE tmxlite::tmxlite)
+elseif(TARGET PkgConfig::TMXLITE)
+    target_link_libraries(test_instance_map PRIVATE PkgConfig::TMXLITE)
+endif()
+
 # Register tests with CTest
 add_test(NAME PlayerMovement COMMAND test_player)
 add_test(NAME NetworkProtocol COMMAND test_network_protocol)
@@ -1262,6 +1308,8 @@ add_test(NAME AbilitySounds COMMAND test_ability_sounds)
 add_test(NAME Settings COMMAND test_settings)
 add_test(NAME PlanetMap COMMAND test_planet_map)
 set_tests_properties(PlanetMap PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+add_test(NAME InstanceMap COMMAND test_instance_map)
+set_tests_properties(InstanceMap PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
 # Full match on the real server with bot players (lobby -> 3 rounds -> boss).
 # God mode makes the outcome deterministic: it must reach Victory.
@@ -1483,6 +1531,7 @@ set(WASM_CLIENT_SOURCES
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp

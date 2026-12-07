@@ -259,6 +259,23 @@ TEST(ArenaPacketsRoundTrip) {
            stationsOut.stations[0].builderId == 7);
     assert(stationsOut.players.size() == 1);
 
+    // The instance block (INSTANCE_0.md) round-trips.
+    MatchStatePacket run;
+    run.instance = 1;
+    run.forces = 412;
+    run.forcesRequired = 820;
+    run.runClock = 431.5f;
+    run.doorsOpen = 0x5;
+    run.deaths = 3;
+    run.finished = 1;
+    auto runBytes = serialize(run);
+    MatchStatePacket runOut =
+        deserializeMatchState(runBytes.data(), runBytes.size());
+    assert(runOut.instance == 1 && runOut.forces == 412 &&
+           runOut.forcesRequired == 820 && runOut.runClock == 431.5f &&
+           runOut.doorsOpen == 0x5 && runOut.deaths == 3 &&
+           runOut.finished == 1);
+
     AbandonMatchPacket abandon;
     auto abandonBytes = serialize(abandon);
     assert(abandonBytes.size() == 1);
@@ -612,6 +629,7 @@ TEST(NetworkProtocol_AllPacketTypes_RoundTrip) {
       enemy.maxHealth = 100.0f;
       // Aggro: enemy i is on hero 7 with i threat entries.
       enemy.targetId = 7;
+      enemy.mob = static_cast<uint8_t>(i + 1);  // instance mob kind
       enemy.threatCount = static_cast<uint8_t>(i);
       for (int t = 0; t < i; t++) {
         enemy.threatPlayer[t] = 7 + t;
@@ -636,6 +654,7 @@ TEST(NetworkProtocol_AllPacketTypes_RoundTrip) {
     assert(deserialized.enemies[2].threatPlayer[1] == 8);
     assert(deserialized.enemies[2].threat[1] == 200);
     assert(deserialized.enemies[2].threatOf(7) == 300.0f);
+    assert(deserialized.enemies[0].mob == 1 && deserialized.enemies[2].mob == 3);
   };
 
   auto testEnemyDied = []() {

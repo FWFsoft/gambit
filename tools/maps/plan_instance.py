@@ -65,6 +65,8 @@ def floor_mask():
     pool = np.zeros_like(floor)
     for x, y, r in L.POOLS:
         pool |= np.hypot(gx - x, gy - y) <= r
+    for x, y, r in getattr(L, "PILLARS", []):
+        floor &= np.hypot(gx - x, gy - y) > r
     return floor & ~pool, pool, (x0, y0)
 
 
@@ -284,14 +286,10 @@ def render(path, view=None, scale=4.0, aggro=False, title=""):
         if aggro:
             r = L.AGGRO_M * scale
             d.ellipse([a - r, b - r, a + r, b + r], outline=(255, 90, 80, 70), width=1)
-        mobs = []
-        for m, n in sorted(p["mobs"].items(), key=lambda kv: -L.MOBS[kv[0]]["forces"]):
-            mobs += [m] * n
-        ring = max(3.0, 1.2 + 0.55 * len(mobs)) * scale
-        for i, m in enumerate(mobs):
-            ang = 2 * math.pi * i / len(mobs)
-            rr = 0 if len(mobs) == 1 else ring * 0.55
-            mx, my = a + math.cos(ang) * rr, b + math.sin(ang) * rr
+        spots = L.mob_spots(p)
+        ring = max(3.0, 1.2 + 0.55 * len(spots)) * scale
+        for m, sx, sy in spots:
+            mx, my = px(sx, sy)
             tier = L.MOBS[m]["tier"]
             dot = scale * (1.5 if tier in ("anchor", "miniboss") else 1.0)
             d.ellipse([mx - dot, my - dot, mx + dot, my + dot], fill=TIER_COLOUR[tier] + (255,),

@@ -108,6 +108,10 @@ int main(int argc, char* argv[]) {
       MatchDirector::trainingMode = true;
       ArenaView::trainingRoom = true;
       Logger::info("Training mode enabled");
+    } else if (arg == "--instance") {
+      // INSTANCE_0.md: a dungeon run on the instance map (with --embedded).
+      MatchDirector::instanceMode = true;
+      Logger::info("Instance mode enabled");
     } else if (arg == "--pack-trial") {
       // MPLUS_SPIKE.md: rounds are Mythic+ pack trials (with --embedded).
       MatchDirector::packTrialMode = true;
@@ -156,6 +160,9 @@ int main(int argc, char* argv[]) {
   }
   if (MatchDirector::trainingMode && !mapNamed) {
     MapSelectionState::instance().setSelectedMap("assets/maps/training.tmx");
+  }
+  if (MatchDirector::instanceMode && !mapNamed) {
+    MapSelectionState::instance().setSelectedMap("assets/maps/instance0.tmx");
   }
 
   // Load item definitions

@@ -940,7 +940,8 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   }
   // A Hex totem is slow to break by damage (#126): the grey numbers say
   // so. Cleansing it is the quick way.
-  if (enemy.type == Arena::EnemyKind::VenoxaridHexTotem) {
+  if (enemy.type == Arena::EnemyKind::VenoxaridHexTotem &&
+      enemy.mob != Arena::InstanceMob::Pylon) {  // a Hex Pylon just breaks
     damage *= Arena::Tuning::HEX_DAMAGE_TAKEN;
     glanced = true;
   }
@@ -1232,6 +1233,12 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
     enemies->freePrisonersNear(target.x, target.y,
                                Arena::Tuning::PRISONER_FREE_REACH, healerId);
   }
+  if (target.healAbsorb > 0.0f) {
+    const float eaten = std::min(target.healAbsorb, amount);
+    target.healAbsorb -= eaten;
+    amount -= eaten;
+    if (amount <= 0.0f) return 0.0f;
+  }
   float applied = std::min(target.maxHealth - target.health, amount);
   target.health += applied;
 
@@ -1290,6 +1297,14 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
   float duration = durationMs >= 0.0f ? durationMs : def.baseDuration;
 
   if (Arena::isPrisoner(enemy.type)) return;
+  // Instance anchors (INSTANCE_0.md) are immune to crowd control: stuns,
+  // roots, grabs, confusion, silences. Slows and damage effects still land.
+  if (enemy.ccImmune &&
+      (type == EffectType::Stunned || type == EffectType::Snared ||
+       type == EffectType::Grappled || type == EffectType::Confused ||
+       type == EffectType::Silenced || type == EffectType::Berserk)) {
+    return;
+  }
   // A Warden with prisoners passes every debuff down a chain onto one of
   // them (issue #108): a tether shows where it went.
   if (enemy.type == Arena::EnemyKind::VenoxaridWarden &&
@@ -1684,6 +1699,7 @@ void AbilitySystem::knockbackEnemy(Enemy& enemy, float fromX, float fromY,
 void AbilitySystem::knockUpEnemy(Enemy& enemy, float durationMs) {
   assert(durationMs >= 0.0f);
   if (enemy.state == EnemyState::Dead) return;
+  if (enemy.ccImmune) return;  // an instance anchor shrugs it off
   const Arena::EnemyKindDef& def = Arena::enemyDef(enemy.type);
   if (def.tier == Arena::EnemyTier::Brute) durationMs *= 0.6f;
   if (def.tier == Arena::EnemyTier::Boss) durationMs *= 0.25f;

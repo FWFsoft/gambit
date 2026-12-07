@@ -150,11 +150,36 @@ class MatchDirector {
   // --training: you alone (no crew bots) against training dummies by the
   // ship; no clock, no raids, and you get straight back up when you die.
   static bool trainingMode;
+  // --instance (docs/design/INSTANCE_0.md): a dungeon run on an instance
+  // map. No rounds, storm, raids, prowlers, night or scrap: the map's
+  // packs, a forces bar, doors held by gate groups, a run clock with no
+  // stakes yet, and a wipe resets the packs and sends the crew home.
+  static bool instanceMode;
+  // From the map (generate_instance.py): forces needed, and the finish disc.
+  void setInstanceMap(int forcesRequired, float finishX, float finishY,
+                      float finishR);
+  struct InstanceRun {
+    int forces = 0;          // forces killed so far
+    int forcesRequired = 0;
+    float clock = 0.0f;      // seconds, death penalties included
+    int deaths = 0;
+    int wipes = 0;
+    uint8_t doorsOpen = 0;   // bit n: door n open
+    uint8_t gates = 0;       // bit n: the map has a gate group n
+    bool finished = false;
+    float finishX = 0.0f, finishY = 0.0f, finishR = 0.0f;
+    float wipeMs = -1.0f;    // counting down to the reset after a wipe
+  };
+  const InstanceRun& instanceRun() const { return run; }
   // A Warden's prisoner broke free at (x, y) (issue #108): it drops scrap
   // and maybe an infusion, and whoever freed it scores.
   void onPrisonerFreed(float x, float y, uint32_t freerId);
 
  private:
+  InstanceRun run;
+  std::unordered_map<uint32_t, float> releaseMs;  // instance: down this long
+  void updateInstance(float dtMs);
+  void startInstanceRun();
   std::unordered_map<uint32_t, Player>& players;
   const TerrainGrid* terrain = nullptr;
   uint8_t regionGenera[Arena::REGION_SLOTS] = {};

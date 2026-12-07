@@ -18,5 +18,11 @@ struct EnemySpawn {
     return sites == 0 || site < 0 || ((sites >> site) & 1u) != 0;
   }
 
-  // Future: spawn rate, max count, respawn timer
+  // Instances (map properties mob, pack, pull, forces, gate; see
+  // tools/maps/generate_instance.py). mob None: an ordinary camp guard.
+  Arena::InstanceMob mob = Arena::InstanceMob::None;
+  int pack = -1;    // the pack it belongs to (a pack fights together)
+  int pull = 0;     // the planned route's pull (0 = off the route)
+  int forces = 0;   // what killing it adds to the forces bar
+  int gate = -1;    // the door it holds shut (-1 = none)
 };

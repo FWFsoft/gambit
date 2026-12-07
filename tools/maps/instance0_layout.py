@@ -196,12 +196,27 @@ CORRIDORS = {
     "altar":    ([(290, 318), (300, 318)], 10),
 }
 
+# Pillars: solid stone (x, y, radius). They block movement and line of sight:
+# casters need sight of a hero to cast, so a tank can break sight behind one
+# and drag the casters in to the pack (the M+ line-of-sight pull). Kept
+# 5 m or more clear of every pack, so no pack spawns inside one.
+PILLARS = [
+    (63, 10, 2.5),     # between the opening chain's packs
+    (86, -12, 3.0),    # the yard's west-centre: breaks 1-05 from the crash
+    (98, 18, 2.5),     # in front of 1-09's hexer
+    (116, -10, 3.0),   # yard centre, 1-07 / 1-10
+    (134, 0, 2.5),     # before 1-10
+    (74, -46, 2.0),    # the north-west nook: 1-04 to 1-05
+    (112, -38, 2.5),   # the north nook: 1-06 / 1-08
+    (154, -18, 2.0),   # by the den steps
+]
+
 # The coolant pool in the gate room (water: the Colossus can be quenched).
 POOLS = [(112, 352, 5)]
 
 # Doors: sealed until every enemy of its gate group is dead.
 DOORS = [
-    dict(name="Den door", x=166, y=-5, opens_on="pylons", note="four Hex Pylons broken"),
+    dict(name="Den door", x=172, y=-5, opens_on="pylons", note="four Hex Pylons broken"),
     dict(name="Boss 1 exit", x=234, y=-5, opens_on="boss1", note="Iron Juggernaut dead"),
     dict(name="Boss 2 exit", x=60, y=158, opens_on="boss2", note="Brood Overlord dead"),
     dict(name="Gate room exit", x=153, y=333, opens_on="colossus", note="Slag Colossus dead"),
@@ -271,3 +286,20 @@ PACKS = [
 
 # Boss pulls of the planned route, in order with the trash pulls.
 BOSS_PULLS = {5: "boss1", 8: "boss2", 15: "boss3"}
+
+
+def mob_spots(pack):
+    """Where each of a pack's mobs stands, in metres: [(mob, x, y)], the
+    heaviest first, on a ring around the pack's centre (one mob: at it).
+    The plan renderer and the map generator both place mobs with this."""
+    import math
+    mobs = []
+    for m, n in sorted(pack["mobs"].items(), key=lambda kv: -MOBS[kv[0]]["forces"]):
+        mobs += [m] * n
+    ring = max(3.0, 1.2 + 0.55 * len(mobs)) * 0.55
+    out = []
+    for i, m in enumerate(mobs):
+        ang = 2 * math.pi * i / len(mobs)
+        rr = 0.0 if len(mobs) == 1 else ring
+        out.append((m, pack["x"] + math.cos(ang) * rr, pack["y"] + math.sin(ang) * rr))
+    return out

@@ -20,6 +20,7 @@ constexpr float DEAD_LINGER_MS = 1200.0f;  // corpse stays for the death anim
 constexpr float ENEMY_TERRAIN_RADIUS = 16.0f;  // body size against terrain
 constexpr float AGGRO_RANGE = 620.0f;
 constexpr float CAMP_AGGRO_RANGE = 300.0f;
+constexpr float INSTANCE_COMBAT_REACH = 3000.0f;
 // Civilians run from players inside this range, farther once hurt.
 constexpr float CIVILIAN_FEAR_RANGE = 280.0f;
 constexpr float CIVILIAN_PANIC_RANGE = 520.0f;
@@ -60,6 +61,9 @@ void EnemySystem::spawnAllEnemies() {
     options.elite = spawnPoint.elite;
     uint32_t id = spawn(spawnPoint.type, spawnPoint.x, spawnPoint.y, options);
     enemies[id].spawnIndex = static_cast<uint32_t>(i);
+    if (spawnPoint.mob != Arena::InstanceMob::None) {
+      configureInstanceMob(enemies[id], spawnPoint);
+    }
   }
 }
 
@@ -454,7 +458,9 @@ void EnemySystem::resetCamps() {
 
 void EnemySystem::despawnAll(bool includeCampGuards) {
   for (auto it = enemies.begin(); it != enemies.end();) {
-    if (includeCampGuards || !it->second.campGuard) {
+    // Instance mobs are the map's, pulled or not: only a reset clears them.
+    if (includeCampGuards || (!it->second.campGuard &&
+                              it->second.mob == Arena::InstanceMob::None)) {
       it = enemies.erase(it);
     } else {
       ++it;
@@ -569,10 +575,18 @@ EnemySystem::Target EnemySystem::pickTarget(
   // Nearer heroes get a little extra, so with no threat it takes the
   // nearest; it switches only to a clearly bigger threat; a taunt wins.
   namespace T = Arena::Tuning;
-  float aggro = enemy.campGuard ? CAMP_AGGRO_RANGE : enemy.detectionRange;
+  float aggro = enemy.campGuard
+                    ? (enemy.mob != Arena::InstanceMob::None ? instanceAggro
+                                                             : CAMP_AGGRO_RANGE)
+                    : enemy.detectionRange;
   if (enemy.type == EnemyKind::Boss) aggro = 4000.0f;
   // Anything that has been hit knows where the fight is.
   if (enemy.lastHitBy != 0) aggro = std::max(aggro, 900.0f);
+  // An instance mob in combat follows the fight wherever it goes (M+ mobs
+  // do not leash; a wipe resets them).
+  if (enemy.mob != Arena::InstanceMob::None && !enemy.campGuard) {
+    aggro = std::max(aggro, INSTANCE_COMBAT_REACH);
+  }
 
   const Player* bestPlayer = nullptr;
   float bestScore = -1.0f;
@@ -673,6 +687,13 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (confused) enemy.netFlags |= EnemyFlags::Confused;
   if (enemy.elite) enemy.netFlags |= EnemyFlags::Elite;
   if (enemy.targetShip) enemy.netFlags |= EnemyFlags::AttackingShip;
+
+  // Instance mobs (EnemyInstance.cpp): their own kits first.
+  if (enemy.mob != Arena::InstanceMob::None &&
+      updateInstanceMob(enemy, players, deltaTime, mods.canAct)) {
+    if (enemy.mob != Arena::InstanceMob::Pylon) separate(enemy);
+    return;
+  }
 
   // Poise (docs/design/ZEPHYR_KIT.md): it settles once nobody has shaken
   // it for a while, and Off Balance runs down.
@@ -935,7 +956,8 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     return;
   }
 
-  if (enemy.type == EnemyKind::VenoxaridBehemoth && !confused) {
+  if (enemy.type == EnemyKind::VenoxaridBehemoth && !confused &&
+      enemy.mob == Arena::InstanceMob::None) {
     updateBehemoth(enemy, players, mods.canMove, mods.movementSpeedMultiplier,
                    deltaTime);
     return;
@@ -956,20 +978,30 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   }
 
   Target target = pickTarget(enemy, players, confused);
+  const bool instanceMob = enemy.mob != Arena::InstanceMob::None;
   if (!target.valid) {
+    // A pulled instance mob that lost every target evades: back to full
+    // and to its camp, as M+ trash does when the group drops it.
+    if (instanceMob && !enemy.campGuard && enemy.mob != Arena::InstanceMob::Pylon) {
+      resetInstanceMob(enemy);
+    }
     enemy.state = EnemyState::Idle;
     enemy.targetPlayerId = 0;
-    // Drift home (camp guards) or toward the ship (everything else).
-    float goalX = enemy.campGuard ? enemy.homeX : shipX;
-    float goalY = enemy.campGuard ? enemy.homeY : shipY;
+    // Drift home (camp guards and instance mobs) or toward the ship
+    // (everything else).
+    const bool home = enemy.campGuard || instanceMob;
+    float goalX = home ? enemy.homeX : shipX;
+    float goalY = home ? enemy.homeY : shipY;
     float dx = goalX - enemy.x;
     float dy = goalY - enemy.y;
     float d = std::sqrt(dx * dx + dy * dy);
-    float stopAt = enemy.campGuard ? 20.0f : 260.0f;
+    float stopAt = home ? 20.0f : 260.0f;
     if (d > stopAt && mods.canMove) {
       float speed = enemy.speed * 0.6f * mods.movementSpeedMultiplier;
-      enemy.vx = dx / d * speed;
-      enemy.vy = dy / d * speed;
+      float ux = dx / d, uy = dy / d;
+      if (instanceMob) steer(enemy, goalX, goalY, deltaTime, ux, uy);
+      enemy.vx = ux * speed;
+      enemy.vy = uy * speed;
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
     } else {
@@ -983,6 +1015,16 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   enemy.state = EnemyState::Chase;
   enemy.targetPlayerId = (target.isShip || target.isEnemy) ? 0 : target.id;
   if (target.isShip) enemy.netFlags2 |= EnemyFlags2::OnShip;
+  // An instance mob that sees a hero pulls its whole pack.
+  if (instanceMob && enemy.campGuard && enemy.targetPlayerId != 0) {
+    engagePack(enemy, enemy.targetPlayerId);
+  }
+  // An instance caster needs sight of its target to cast: out of sight it
+  // walks in (the line-of-sight pull).
+  const bool blind = instanceMob &&
+                     Arena::instanceMobDef(enemy.mob).caster &&
+                     !target.isShip && !target.isEnemy &&
+                     !lineOfSight(enemy.x, enemy.y, target.x, target.y);
 
   float dx = target.x - enemy.x;
   float dy = target.y - enemy.y;
@@ -991,7 +1033,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (target.isShip) reach = target.radius + enemy.attackRange;
   if (silenced) reach = enemy.radius + target.radius + 10.0f;
 
-  if (dist <= reach && enemy.cooldownMs <= 0.0f && !silenced) {
+  if (dist <= reach && enemy.cooldownMs <= 0.0f && !silenced && !blind) {
     beginAttack(enemy, target);
     return;
   }
@@ -1003,7 +1045,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     moveY = dy / dist;
   }
   bool hold = false;
-  if (def.tier == EnemyTier::Caster && !target.isShip && !silenced) {
+  if (def.tier == EnemyTier::Caster && !target.isShip && !silenced && !blind) {
     if (dist < enemy.attackRange * 0.45f) {
       moveX = -moveX;
       moveY = -moveY;
@@ -1014,6 +1056,11 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     hold = true;  // in range, waiting on cooldown
   }
 
+  // Instance mobs walk around walls and pillars (not when backing off).
+  if (instanceMob && !hold && mods.canMove &&
+      moveX * dx + moveY * dy >= 0.0f) {
+    steer(enemy, target.x, target.y, deltaTime, moveX, moveY);
+  }
   if (hold || !mods.canMove) {
     enemy.vx = 0.0f;
     enemy.vy = 0.0f;
@@ -1283,6 +1330,10 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
   enemy.aimedAtShip = target.isShip;
   enemy.vx = 0.0f;
   enemy.vy = 0.0f;
+  // An Enforcer's Frenzy: each swing adds a stack.
+  if (enemy.mob == Arena::InstanceMob::Enforcer) {
+    enemy.frenzy = std::min(Arena::Tuning::Inst::FRENZY_MAX, enemy.frenzy + 1);
+  }
   // A Brute's every Nth swing is a Crushing Blow, with a long tell.
   enemy.heavyBlow = false;
   if (enemy.packRole == Arena::PackRole::Brute && !target.isShip) {
@@ -1549,6 +1600,12 @@ void EnemySystem::resolveAttack(Enemy& enemy,
             float dealt =
                 combat->damagePlayer(victim, damage, selfId, DamageFlag::Melee);
             if (dealt > 0.0f) afflict(victim, heavy);
+            // A Gutter Thug's Leech Bite heals it.
+            if (dealt > 0.0f && enemy.mob == Arena::InstanceMob::Thug) {
+              enemy.health = std::min(
+                  enemy.maxHealth,
+                  enemy.health + dealt * Arena::Tuning::Inst::LEECH_SHARE);
+            }
             if (heavy) {
               packTally.heavyBlows++;
               if (const Arena::KitInfo* kit = Arena::kitInfo(victim.characterId)) {
@@ -1761,7 +1818,13 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
   if (attackerId != 0) {
     enemy.lastHitBy = attackerId;
     enemy.passive = false;
-    enemy.campGuard = false;  // provoked: leave the camp and give chase
+    // Provoked: leave the camp and give chase (an instance mob brings its
+    // pack).
+    if (enemy.campGuard && enemy.mob != Arena::InstanceMob::None &&
+        enemy.mob != Arena::InstanceMob::Pylon) {
+      engagePack(enemy, attackerId);
+    }
+    enemy.campGuard = false;
   }
   if (enemy.health <= 0.0f) kill(enemy, attackerId);
 }
@@ -2010,6 +2073,7 @@ void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {
     enemy.hexEnd = Enemy::HexEnd::Broken;
   }
   if (killerId == 0) killerId = enemy.lastHitBy;
+  if (enemy.mob == Arena::InstanceMob::Thug) acidSplash(enemy);
   pendingDeaths.push_back({enemy.id, killerId});
 }
 
@@ -2024,6 +2088,7 @@ void EnemySystem::pushEnemy(Enemy& enemy, float dirX, float dirY,
   if (enemy.type == EnemyKind::VenoxaridBehemoth) distance *= 0.15f;
   // A planted Hex totem is a fixture (#126).
   if (enemy.type == EnemyKind::VenoxaridHexTotem && enemy.hexPlanted) return;
+  if (enemy.ccImmune) return;  // instance anchors are not shoved about
   enemy.knockSoft = distance < Arena::Tuning::CHANNELER_NUDGE_PX;
   if (durationMs < 16.0f) durationMs = 16.0f;
   float speed = distance / (durationMs / 1000.0f);
@@ -2384,10 +2449,14 @@ bool EnemySystem::updateHexer(
   }
   const Player* hero = nullptr;
   float heroDist = T::HEXER_ENGAGE_RANGE;
+  const bool instanceMob = enemy.mob != Arena::InstanceMob::None;
+  if (instanceMob && enemy.campGuard) return false;  // not pulled yet
   for (const auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
     float d = distance(p.x, p.y, enemy.x, enemy.y);
-    if (d < heroDist) {
+    // In an instance a hexer casts only at what it can see.
+    if (d < heroDist &&
+        (!instanceMob || lineOfSight(enemy.x, enemy.y, p.x, p.y))) {
       heroDist = d;
       hero = &p;
     }
@@ -2445,6 +2514,11 @@ void EnemySystem::finishVolley(Enemy& enemy,
   for (auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
     if (distance(p.x, p.y, enemy.x, enemy.y) > T::HEXER_VOLLEY_RANGE) continue;
+    // Out of sight, out of the volley (instances: a pillar is cover).
+    if (enemy.mob != Arena::InstanceMob::None &&
+        !lineOfSight(enemy.x, enemy.y, p.x, p.y)) {
+      continue;
+    }
     combat->fxBurst(p.x, p.y, 36.0f, theme);
     combat->damagePlayer(p, T::HEXER_VOLLEY_DAMAGE * damageMultiplier,
                          enemy.id);
@@ -2483,7 +2557,8 @@ void EnemySystem::updateMiasma(std::unordered_map<uint32_t, Player>& players,
     int near = 0;
     uint32_t source = 0;
     for (const auto& [eid, e] : enemies) {
-      if (e.packRole == Arena::PackRole::None || e.state == EnemyState::Dead) {
+      if (e.packRole == Arena::PackRole::None || e.state == EnemyState::Dead ||
+          e.mob != Arena::InstanceMob::None) {
         continue;
       }
       if (distance(p.x, p.y, e.x, e.y) <= T::MIASMA_RADIUS + e.radius) {

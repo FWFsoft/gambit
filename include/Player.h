@@ -24,6 +24,9 @@ struct Player : public Animatable {
   float x, y;
   float vx, vy;
   float health;
+  // A healing absorb (an instance Ringleader's Blood Toll): heals fill this
+  // up first, and only what is left over heals.
+  float healAbsorb = 0.0f;
   uint8_t r, g, b;
 
   // Animation (shared_ptr allows Player to be copyable for remote

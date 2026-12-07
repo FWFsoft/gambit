@@ -569,6 +569,7 @@ void ClientPrediction::onNetworkPacketReceived(
     MatchStatePacket match = deserializeMatchState(e.data, e.size);
     collisionSystem->setHullTier(match.shipTier);
     collisionSystem->placeHullNear(match.shipX, match.shipY);
+    collisionSystem->setDoorsOpen(match.doorsOpen);  // instance doors
     return;
   }
 

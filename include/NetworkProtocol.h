@@ -243,6 +243,9 @@ struct NetworkEnemyState {
   uint8_t poise = 0;
   uint8_t flags3 = 0;
   uint8_t storm = 0;
+  // Instances (INSTANCE_0.md): what the enemy is there (Arena::InstanceMob,
+  // 0 = not an instance mob). The client draws its body, tint and size.
+  uint8_t mob = 0;
   // Aggro (#118 E2): the hero it is fighting (0 = none, or the ship) and
   // the top of its threat table, biggest first. Threat is rounded.
   uint32_t targetId = 0;
@@ -258,7 +261,7 @@ struct NetworkEnemyState {
   }
 };
 // Fixed bytes per enemy; each threat entry adds ENEMY_THREAT_BYTES.
-constexpr size_t ENEMY_STATE_BYTES = 42;
+constexpr size_t ENEMY_STATE_BYTES = 43;
 constexpr size_t ENEMY_THREAT_BYTES = 6;
 
 struct EnemyStateUpdatePacket {
@@ -652,6 +655,18 @@ struct MatchStatePacket {
   std::vector<MatchPlayerState> players;
   // Field stations standing tonight (intermission only; issue #45).
   std::vector<FieldStationState> stations;
+  // Instances (--instance, INSTANCE_0.md). instance: 1 while a run is on.
+  // forces: the enemy forces killed so far, of forcesRequired. runClock:
+  // seconds since the run began (shown; no stakes yet). doorsOpen: bit n =
+  // door n is open. deaths: hero deaths this run. finished: the crew
+  // reached the end of what is built.
+  uint8_t instance = 0;
+  uint16_t forces = 0;
+  uint16_t forcesRequired = 0;
+  float runClock = 0.0f;
+  uint8_t doorsOpen = 0;
+  uint16_t deaths = 0;
+  uint8_t finished = 0;
 };
 
 struct InfusionSlotPacket {
