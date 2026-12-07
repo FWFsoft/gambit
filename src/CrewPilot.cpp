@@ -168,7 +168,11 @@ const Enemy* kickDuty(const Player& me,
   const Enemy* best = nullptr;
   float bestD = 1500.0f;
   for (const auto& [id, e] : enemies) {
-    if (e.state == EnemyState::Dead || e.campGuard) continue;
+    // Only casters in the fight: chasing idle ones across the map pulls
+    // the Playmaker off the crew (it lost planet matches).
+    if (e.state == EnemyState::Dead || e.campGuard || e.targetPlayerId == 0) {
+      continue;
+    }
     if (e.packRole != Arena::PackRole::Hexer &&
         e.type != Arena::EnemyKind::VenoxaridChanneler) {
       continue;
