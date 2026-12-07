@@ -93,6 +93,10 @@ one-minute fight needs something to decide in it").
 
 ## Layout
 
+**The concrete floor plans, packs and bosses are in `INSTANCE_0_PLAN.md`**
+(generated from `tools/maps/instance0_layout.py`); the sketch below was the
+first outline.
+
 One floor. A room graph, authored as data, built into a map by a generator
 (the same split as `MAP_PIPELINE.md`: the designer decides every pull, code
 does the geometry and art). Our own setting: the entrance is a short walk
@@ -143,6 +147,8 @@ The map-unit to metre scale of the reference is inferred from its pack
 spacing, not given, so these are starting numbers to check in play.
 
 ## Segments, enemies and bosses
+
+**Superseded in detail by `INSTANCE_0_PLAN.md`.**
 
 **Bodies: existing models only** (a human, 2026-12-07). Every body below is
 checked in under `art/models/` and already baked to a sprite in

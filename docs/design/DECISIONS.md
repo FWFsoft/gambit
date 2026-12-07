@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-07: Instance 0's floor plans, packs and bosses, for review
+- **Decision (proposed):** the concrete Instance 0, written as data
+  (`tools/maps/instance0_layout.py`) so the reviewed plan is what gets
+  built: three segments (a yard sealed by four pylons, a corridor of egg
+  pens, a gate room with a bound mini-boss and a fork), 40 packs (median 3
+  mobs), 15 planned pulls whose forces match the reference's pull for pull,
+  boss gates at 43/61/100%, 79% of the map's forces needed. Thirteen trash
+  mobs, a mini-boss and three bosses, each mechanic written with the answer
+  it asks for and the reference role it fills.
+- **Pillars:** Strategic Crunch (route planning: 10 off-route packs, a fork
+  of short against rich, chain pulls where aggro rings overlap); Clarity
+  traded (twelve bodies for eighteen roles: tints on shared bodies; the
+  Prisoner body as an enemy); Creative Builds (each segment asks different
+  questions).
+- **Why:** a human asked to see the floor plans, the packs and the bosses
+  before the instance is built, to check they pass the smell test for a
+  control. Finding while designing: our crew has one interrupt and no
+  instant dispel, where the reference expects several kicks; the design
+  keeps the reference's demand so the control can show the gap.
+- **Status:** Proposed (awaiting a human's review)
+- **Where:** `docs/design/INSTANCE_0_PLAN.md`, `docs/design/INSTANCE_0_PACKS.md`,
+  `tools/maps/instance0_layout.py`, `tools/maps/plan_instance.py`,
+  `docs/design/img/instance0_plan*.png`
+
 ## 2026-12-07: The planet gives way to instances; Instance 0 is an M+ control
 - **Decision:** the open planet, its biomes and its objectives are to be
   replaced by instanced dungeons near the crash site, built like WoW
