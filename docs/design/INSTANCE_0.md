@@ -134,9 +134,10 @@ across its middle. Then:
 
 Hero speed is from `MAP_PIPELINE.md` (3,000 px in about 12 s, so about
 4.5 m/s). WoW's run speed is about 6.4 m/s, so the same distances take us
-about 40% longer. **Strategic Crunch risk:** 44 s of walking after each
-boss is dead time. If the sim shows it, shorten the walks rather than
-speeding heroes up (speed is an archetype trait).
+about 40% longer. **Accepted trade (a human, 2026-12-07):** the walks,
+44 s after a boss included, are dead time against Strategic Crunch, and
+are accepted for now so the control keeps the reference's proportions.
+Revisit once the pulls and bosses play well.
 
 The map-unit to metre scale of the reference is inferred from its pack
 spacing, not given, so these are starting numbers to check in play.
