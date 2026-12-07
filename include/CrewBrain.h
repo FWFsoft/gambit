@@ -100,8 +100,8 @@ public:
   uint32_t objectiveId() const { return objective; }
   uint32_t workerId() const { return worker; }
   // Live view in Groot2: each tree publishes on its own port from 1667 up.
-  // Needs a build configured with -DGAMBIT_WITH_GROOT=ON (desktop only),
-  // then runs when the GAMBIT_GROOT environment variable is set.
+  // Built in by default on desktop (GAMBIT_WITH_GROOT), never in WASM; runs
+  // when the GAMBIT_GROOT environment variable is set.
   void enableGroot();
 
   // Once per tick, before any pilot drives.

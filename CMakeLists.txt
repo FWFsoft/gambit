@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 
 # Groot2 live view of the CPU crew's behaviour trees (CrewBrain::enableGroot).
-# Opt-in: the vcpkg that CI pins builds behaviortree-cpp without it. Must be
-# set before project() so vcpkg installs the manifest feature.
-option(GAMBIT_WITH_GROOT "Build the Groot2 publisher for the crew trees" OFF)
+# Needs a vcpkg whose behaviortree-cpp has the groot feature (CI pins one).
+# Turn it off to build without ZeroMQ. Must be set before project() so vcpkg
+# installs the manifest feature. Native only: the WASM build never has it.
+option(GAMBIT_WITH_GROOT "Build the Groot2 publisher for the crew trees" ON)
 if(GAMBIT_WITH_GROOT)
     list(APPEND VCPKG_MANIFEST_FEATURES groot)
 endif()
