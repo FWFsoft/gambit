@@ -41,6 +41,21 @@ BALL_SIZE = 0.30
 BIG_SIZE = 0.72
 
 FIT = skin.load_fit(os.path.join(h.REPO, MODEL))
+_TABLE = None
+
+
+def joint_table():
+    """The humanoid joints and their rest positions (mixamo.py retargets
+    onto these): the same positions build() gives the model."""
+    global _TABLE
+    if _TABLE is None:
+        import bpy
+        data = skin.prepare(os.path.join(h.REPO, MODEL), HEIGHT, FIT, yaw=YAW,
+                            log=lambda *a: None)
+        bpy.data.objects.remove(data["obj"], do_unlink=True)
+        _TABLE = [(n, p, tuple(float(c) for c in data["rest_pos"][n]))
+                  for n, p in skin.HUMANOID]
+    return _TABLE
 
 
 def build():
@@ -152,27 +167,101 @@ def clips():
         return with_(p, **props(ball_hand=SHOW), chest=(18, 0, p["chest"][2]),
                      shoulder_R=(-20, 20, 0), elbow_R=(-100, 0, 0))
 
-    return [
-        h.breathe(stand, K),
-        h.stride(run, K),
-        h.shot("attack", 7, 16, [
-            (0.0, s, o(0, 0, 0)),
-            (0.45, plant, o(0, 0.04, -0.04)),
-            (0.65, pas, o(0, -0.06, -0.02), "out"),
-            (1.0, s, o(0, 0, 0))]),
-        h.shot("secondary", 12, 14, [
-            (0.0, s, o(0, 0, 0)),
-            (0.2, reach, o(0, 0, 0)),
-            (0.32, drop, o(0, 0, -0.10)),
-            (0.45, cock, o(0, 0.18, -0.03)),
-            (0.6, blast, o(0, -0.10, 0.02), "out"),
-            (0.8, blast, o(0, -0.12, 0.0)),
-            (1.0, s, o(0, 0, 0))]),
-        h.shot("special", 10, 12, [
-            (0.0, s, o(0, 0, 0)),
-            (0.25, crouch, o(0, 0, -0.22)),
-            (0.5, cheer, o(0, 0, 0.30), "out"),
-            (0.7, cheer, o(0, 0, 0.18)),
-            (1.0, s, o(0, 0, 0), "in")]),
-        h.stride(handball, K, name="mobility", fps=14, bounce=0.05),
-    ] + h.hit_and_death(stand, K)
+    out = [h.breathe(stand, K)]
+    if _load_mocap("run") is None:
+        out.append(h.stride(run, K))
+    out.append(h.shot("special", 10, 12, [
+        (0.0, s, o(0, 0, 0)),
+        (0.25, crouch, o(0, 0, -0.22)),
+        (0.5, cheer, o(0, 0, 0.30), "out"),
+        (0.7, cheer, o(0, 0, 0.18)),
+        (1.0, s, o(0, 0, 0), "in")]))
+    out += h.hit_and_death(stand, K)
+    # Until a take is retargeted, its move falls back to the old keyed one.
+    if _load_mocap("kick") is None:
+        out += [h.shot("attack", 7, 16, [
+                    (0.0, s, o(0, 0, 0)),
+                    (0.45, plant, o(0, 0.04, -0.04)),
+                    (0.65, pas, o(0, -0.06, -0.02), "out"),
+                    (1.0, s, o(0, 0, 0))]),
+                h.shot("secondary", 12, 14, [
+                    (0.0, s, o(0, 0, 0)),
+                    (0.2, reach, o(0, 0, 0)),
+                    (0.32, drop, o(0, 0, -0.10)),
+                    (0.45, cock, o(0, 0.18, -0.03)),
+                    (0.6, blast, o(0, -0.10, 0.02), "out"),
+                    (0.8, blast, o(0, -0.12, 0.0)),
+                    (1.0, s, o(0, 0, 0))]),
+                h.stride(handball, K, name="mobility", fps=14, bounce=0.05)]
+    ready = stand()
+    for name, (segments, frames, fps, loop) in MOCAP_KIT.items():
+        c = mocap_clip(name, segments, frames, fps, loop, ready)
+        if c is not None:
+            out.append(c)
+    return out
+
+
+# Her football takes: Mixamo's Soccer Game Pack, retargeted onto her
+# (tools/sprite_forge/mixamo.py, art/models/mocap/Mina_*.json). The ball is
+# drawn by the game (the MinaBombs sheet), so the props she carries stay
+# hidden except the Big One on her back.
+# name: ([(take, window of the take (0..1)), ...], frames, fps, loop). A
+# clip with several takes plays them in order, frames shared by length.
+# Windows trim the still lead-in and follow-through so the contact lands
+# early; Dive is 12 frames at 12 fps, the 1 s she cannot be hurt.
+MOCAP_KIT = {
+    "run": ([("run", (0.0, 1.0))], 8, 12, True),
+    "pass": ([("kick", (0.2, 0.8))], 6, 16, False),            # auto
+    "strike": ([("boot_shot", (0.15, 0.85))], 8, 14, False),     # Q, Shift+E
+    "chip": ([("stick", (0.1, 0.65))], 7, 14, False),           # W
+    "penalty": ([("penalty", (0.0, 1.0))], 9, 14, False),      # Shift+Q
+    "bicycle": ([("bicycle", (0.1, 0.95))], 11, 14, False),     # Shift+W
+    "throw_in": ([("big_one", (0.2, 0.8))], 8, 12, False),    # R
+    "step_over": ([("step_over", (0.1, 0.9))], 7, 16, False),  # D
+    "zone": ([("in_the_zone", (0.0, 1.0))], 8, 14, False),     # Shift+R
+    "dive": ([("dive_trip", (0.0, 1.0)), ("dive_fallen", (0.0, 0.3)),
+              ("dive_up", (0.0, 1.0))], 12, 12, False),        # Shift+D
+    "call": ([("call_for_it", (0.0, 1.0))], 8, 14, False),     # Shift+F
+}
+
+
+def _load_mocap(src):
+    import json
+    full = os.path.join(h.REPO, f"art/models/mocap/Mina_{src}.json")
+    if not os.path.exists(full):
+        return None
+    with open(full) as f:
+        return json.load(f)
+
+
+def mocap_clip(name, segments, frames, fps, loop, ready):
+    """Sample `frames` poses evenly through the takes' windows, in order.
+    In place: the game moves her; height is relative to each window's
+    first frame."""
+    from forge import Clip, Key
+    spans = []
+    for src, (w0, w1) in segments:
+        data = _load_mocap(src)
+        if data is None:
+            return None
+        fr = data["frames"]
+        last = len(fr) - 1
+        a, b = int(round(w0 * last)), int(round(w1 * last))
+        spans.append((fr, a, b))
+    total = sum(b - a for _, a, b in spans) or 1
+    keys = []
+    count = frames + (1 if loop else 0)
+    for i in range(count):
+        u = i / frames if loop else i / max(1, frames - 1)
+        t = (u if u < 1 else (0 if loop else 1)) * total
+        for fr, a, b in spans:
+            if t <= (b - a) or (fr, a, b) == spans[-1]:
+                pick = fr[min(len(fr) - 1, int(round(a + min(t, b - a))))]
+                base = fr[a]["offset"]
+                break
+            t -= (b - a)
+        pose = dict(ready)
+        pose.update({j: tuple(v) for j, v in pick["pose"].items()})
+        off = (0.0, 0.0, pick["offset"][2] - base[2])
+        keys.append(Key(min(u, 1.0), pose, off, (0, 0, 0), "linear"))
+    return Clip(name, frames, fps, loop, keys, overlap=0.0)

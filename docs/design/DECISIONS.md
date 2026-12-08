@@ -21,6 +21,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina plays football: her moves are Mixamo soccer takes
+- **Decision:** her twelve moves use 13 takes from Mixamo's Soccer Game
+  Pack, retargeted onto her model (the human approved the download). Soccer
+  Pass for Boot Shot, Strike Forward Jog for Kick and Scatter Shot, Chip
+  for Stick, Penalty Kick, Scissor Kick for Bicycle Kick, Throw In for the
+  Big One, Spin for Step-over, a juggle for In the Zone, Kick Up for Call
+  for It, Trip into a short lie and Standing Up for Dive, and a soccer jog
+  for her run. Her idle, hit, death and Detonate (fists up) stay
+  hand-keyed. Each take is trimmed so contact lands early.
+- **Pillars:** serves Clarity (each button has its own motion, and they
+  read as football, which is her fantasy) and Strategic Crunch (trimmed
+  lead-ins, and Dive's clip is as long as its 1 s of safety). Trades a
+  little Clarity: Kick and Scatter Shot share a clip, and In the Zone and
+  Call for It are small motions at game size.
+- **Why:** before this, twelve moves shared four keyed clips, so most
+  buttons looked alike. The soccer pack fits her kit nearly move for move.
+  The hands-on-hips idle stays because it is her outline (silhouette.py).
+  Known gap: the Big One on her back hides the Throw In's arms from behind
+  and stays on her back through the throw.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/mina.py` (`MOCAP_KIT`,
+  `joint_table`), `art/models/mocap/Mina_*.json`,
+  `assets/sprites/actors/Mina.png`, manifest, `src/ArenaView.cpp`
+  (`actionClip`), `docs/design/MINA_KIT.md`,
+  `docs/prototype/mina_soccer_ingame.png`, `mina_bicycle_kick.png`
+
 ## 2026-12-06: The roster is cut to the four twelve-button heroes
 - **Decision:** only Volgore (Defender), Zephyr (Playmaker), Isaac (Winger)
   and Mina (Striker) can be picked on the select screen or fill a CPU crew

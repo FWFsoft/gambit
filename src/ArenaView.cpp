@@ -654,20 +654,26 @@ std::string actionClip(const std::string& character, int slot,
     }
   }
   if (character == "Mina") {
-    // Her twelve-button kit (docs/design/MINA_KIT.md). Until her football
-    // takes are retargeted, the moves share her four hand-keyed clips. A
-    // move plays the same clip with or without the ball (by design: only
-    // the result differs).
+    // Her twelve-button kit (docs/design/MINA_KIT.md): Mixamo's soccer
+    // takes, retargeted (tools/sprite_forge/actors/mina.py). A move plays
+    // the same clip with or without the ball (by design: only the result
+    // differs).
     using S = Arena::AbilitySlot;
     switch (static_cast<S>(slot)) {
-      case S::Ultimate: return "secondary";   // the Big One, lobbed
-      case S::Mobility:                       // E: Detonate
-      case S::ShiftE:
-      case S::ShiftR: return "special";       // Scatter Shot, In the Zone
-      case S::ShiftW:
-      case S::KitD: return "mobility";        // Bicycle Kick, Step-over
-      case S::ShiftD: return "hit";           // Dive
-      default: return "attack";               // the kicks
+      case S::Primary: return "pass";        // Boot Shot
+      case S::Secondary:                     // Q: Kick
+      case S::ShiftE: return "strike";       // Scatter Shot
+      case S::Special: return "chip";        // W: Stick
+      case S::Mobility: return "special";    // E: Detonate, fists up
+      case S::ShiftQ: return "penalty";
+      case S::ShiftW: return "bicycle";
+      case S::Ultimate: return "throw_in";   // the Big One, lobbed
+      case S::KitD: return "step_over";
+      case S::KitF: return "pass";           // Mark Your Man
+      case S::ShiftR: return "zone";         // In the Zone
+      case S::ShiftD: return "dive";
+      case S::ShiftF: return "call";         // Call for It
+      default: return "pass";
     }
   }
   if (character == "Wade") {
