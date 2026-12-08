@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arena sim charts</title>
-<meta name="claude:search" content="A dark chart viewer for one Alien Arena simulation run: line charts of damage, healing and threat per second for each hero, a shared cursor, a per-pull table, and an ability timeline with icons, cast bars and stop marks. Like a raid combat log or WarcraftLogs-style fight timeline.">
+<meta name="claude:search" content="A dark chart viewer for one Alien Arena simulation run: line charts of damage, healing and threat per second for each hero, a shared cursor, a per-pull table sortable by any column, and an ability timeline with icons, cast bars and stop marks. Like a raid combat log or WarcraftLogs-style fight timeline.">
 <style>
 .viz-root {
   color-scheme: dark;
@@ -74,6 +74,15 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--grid); }
 th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
 th { color: var(--ink-2); font-weight: 500; }
+table.sortable th { padding: 0; }
+button.sort { all: unset; box-sizing: border-box; display: flex; width: 100%;
+  justify-content: flex-end; align-items: center; gap: 4px; padding: 4px 8px;
+  cursor: pointer; color: inherit; font: inherit; white-space: nowrap; }
+th:first-child button.sort, th:nth-child(2) button.sort { justify-content: flex-start; }
+button.sort:hover { color: var(--ink); }
+button.sort:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--ink); }
+.sort-mark { display: inline-block; width: 0.8em; font-size: 10px; }
 .err { color: var(--critical); }
 /* Ability timeline: names down the left, time across the top. */
 .atl-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
@@ -169,7 +178,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 
 let run = null;          // parsed metrics file
 let state = { view: "all", smooth: 5, table: false, atlHero: null, atlZoom: 30,
-  sel: null, abMetric: "damage" };
+  sel: null, abMetric: "damage", tableSort: null };
 const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
 
 // ---- Chart definitions ----------------------------------------------------
@@ -528,12 +537,19 @@ function placeCursor(o, i) {
 }
 
 // Table view: per pull, per hero, rates over the pull's fight seconds.
+// Click a header to sort by it: high to low, then low to high, then back to
+// pull order. The sort is kept while the table is redrawn.
+const TABLE_COLS = [
+  { head: "Pull", text: true }, { head: "Hero", text: true },
+  { head: "DPS" }, { head: "HPS" }, { head: "TPS" }, { head: "PPS" },
+  { head: "Taken/s" }, { head: "Mitigation/s" }, { head: "Amp/s" },
+  { head: "Hard CC'd", pct: true }, { head: "Casting", pct: true },
+];
 function renderTable(main) {
   const s = run.series;
   const spans = state.view === "all" ? run.spans : [run.spans[+state.view]];
   const cols = ["damage", "heal", "threat", "poise", "taken", "mitigationGiven", "ampGiven"];
-  const heads = ["DPS", "HPS", "TPS", "PPS", "Taken/s", "Mitigation/s", "Amp/s", "Hard CC'd", "Casting"];
-  let html = `<div class="card wide"><table><tr><th>Pull</th><th>Hero</th>${heads.map((h) => `<th>${h}</th>`).join("")}</tr>`;
+  const rows = [];
   for (const sp of spans) for (const h of run.heroNames) {
     let dt = 0; const sum = {}; let cc = 0, cast = 0;
     for (let i = sp.i0; i <= sp.i1; i++) {
@@ -542,11 +558,49 @@ function renderTable(main) {
       cc += s.heroes[h].hardCc[i] * s.dt[i];
       cast += s.heroes[h].casting[i] * s.dt[i];
     }
-    html += `<tr><td>${sp.pull}${sp.attempt > 1 ? "·" + sp.attempt : ""}</td><td>${h}</td>` +
-      cols.map((c) => `<td>${fmt(sum[c] / dt, 1)}</td>`).join("") +
-      `<td>${fmt(cc / dt * 100, 1)}%</td><td>${fmt(cast / dt * 100, 1)}%</td></tr>`;
+    rows.push({ order: rows.length,
+      label: `${sp.pull}${sp.attempt > 1 ? "·" + sp.attempt : ""}`,
+      vals: [sp.pull + sp.attempt / 100, h,
+        ...cols.map((c) => sum[c] / dt), cc / dt * 100, cast / dt * 100] });
+  }
+  const sort = state.tableSort;
+  if (sort) {
+    const num = (v) => (v == null || !isFinite(v)) ? -Infinity : v;
+    rows.sort((a, b) => {
+      const x = a.vals[sort.col], y = b.vals[sort.col];
+      const d = TABLE_COLS[sort.col].text && typeof x === "string"
+        ? x.localeCompare(y) : num(x) - num(y);
+      return (sort.dir === "asc" ? d : -d) || a.order - b.order;
+    });
+  }
+  const head = TABLE_COLS.map((c, i) => {
+    const on = sort && sort.col === i;
+    const aria = on ? (sort.dir === "asc" ? "ascending" : "descending") : "none";
+    const mark = on ? (sort.dir === "asc" ? "▲" : "▼") : "";
+    return `<th aria-sort="${aria}"><button class="sort" data-col="${i}" title="Sort by ${c.head}">` +
+      `${c.head}<span class="sort-mark">${mark}</span></button></th>`;
+  }).join("");
+  let html = `<div class="card wide"><table class="sortable"><tr>${head}</tr>`;
+  for (const r of rows) {
+    html += `<tr><td>${r.label}</td><td>${r.vals[1]}</td>` +
+      r.vals.slice(2).map((v, j) => TABLE_COLS[j + 2].pct
+        ? `<td>${fmt(v, 1)}%</td>` : `<td>${fmt(v, 1)}</td>`).join("") + "</tr>";
   }
   main.innerHTML = html + "</table></div>";
+  for (const b of main.querySelectorAll("button.sort")) {
+    b.addEventListener("click", () => {
+      const col = +b.dataset.col;
+      const cur = state.tableSort;
+      // Text columns start A to Z; number columns start high to low.
+      const first = TABLE_COLS[col].text ? "asc" : "desc";
+      const second = first === "asc" ? "desc" : "asc";
+      state.tableSort = !cur || cur.col !== col ? { col, dir: first }
+        : cur.dir === first ? { col, dir: second } : null;
+      render();
+      const again = document.querySelector(`button.sort[data-col="${col}"]`);
+      if (again) again.focus();
+    });
+  }
 }
 
 

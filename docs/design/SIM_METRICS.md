@@ -288,7 +288,8 @@ pick the file (or drop it on the page). It draws DPS, HPS, TPS, poise,
 health, damage taken, mitigation and amp given, hard CC on heroes,
 casting, enemies engaged and controlled, and an event timeline, for the
 whole run with pull bands or one pull at a time, with a shared cursor,
-smoothing and a table view. The **ability timeline** shows one hero at a
+smoothing and a table view (click a column header to sort by it: high to
+low, again for low to high, a third time for pull order). The **ability timeline** shows one hero at a
 time: every button as a row with its icon and how many times it was
 pressed, time across the top, the icon at every press, a bar for every
 cast as long as it ran, and a mark where a cast did not land (✕ an
