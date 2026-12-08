@@ -21,6 +21,28 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina's Detonate is off the global cooldown
+- **Decision:** Detonate no longer triggers or waits on the global
+  cooldown, so Mina can set the ball off mid-bounce right after a Kick.
+  Her CPU pilot also cashes in a full ball at her feet (Penalty, Stick,
+  Scatter Shot, point-blank Detonate) instead of Perfect Kicking at 10
+  Heat, where a Kick adds nothing.
+- **Pillars:** Strategic Crunch (the "when do I set it off" call is now a
+  live, split-second decision); Creative Builds is at risk, because
+  Detonate is now 65% of her damage (see Why).
+- **Why:** The kit sheet's core play, "Detonate mid-bounce", was
+  impossible: a Kick's 600 ms GCD outlasts the ball's ~580 ms trip, so
+  Detonate only came ready once the ball was home. A person could not do
+  it either. The sim showed her full 81% of the time and below the tank on
+  damage. Over 8 seeds her DPS goes from 152 ± 12 to 244 ± 34 (Volgore
+  173); pulls 2 to 4 clear 20 to 30% faster. Rejected: a bot-only fix
+  (spend at her feet) reached 194 and left the kit broken for players.
+  Flag: Penalty, Scatter Shot, Stick and Call for It are now rarely used;
+  check them against elites and the boss before retuning.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (Mina's ability 3), `assets/ai/crew/Mina.xml`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
 ## 2026-12-08: A new move order cancels a cast; casting roots you
 - **Decision:** While a hero casts they cannot move (unchanged). A *new*
   move order (a key pressed, a stick pushed or a click) during the cast

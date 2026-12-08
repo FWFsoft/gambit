@@ -25,6 +25,15 @@
             _while="!marked &amp;&amp; ready11 &amp;&amp; (tBig || tLow)"/>
       <Cast name="In the Zone" slot="12" aim="target"
             _while="ready12 &amp;&amp; clump >= 2"/>
+      <!-- Full: a Perfect Kick adds nothing, so cash in first. -->
+      <Cast name="Penalty (full)" slot="5" aim="target"
+            _while="heat >= heatMax &amp;&amp; ballFeet &amp;&amp; ready5"/>
+      <Cast name="Stick (full)" slot="2" aim="target"
+            _while="heat >= heatMax &amp;&amp; ballFeet &amp;&amp; ready2"/>
+      <Cast name="Scatter Shot (full)" slot="7" aim="target"
+            _while="heat >= heatMax &amp;&amp; ballFeet &amp;&amp; spread >= 3 &amp;&amp; ready7"/>
+      <Cast name="Detonate (full, point blank)" slot="3" aim="target"
+            _while="heat >= heatMax &amp;&amp; ballFeet &amp;&amp; close >= 1 &amp;&amp; ready3"/>
       <!-- The Perfect Kick, whatever else is going on. -->
       <Cast name="Perfect Kick (off the Big One)" slot="1" aim="bigOne"
             _while="perfect &amp;&amp; ready1 &amp;&amp; big &amp;&amp; 8 > bigHeat &amp;&amp; 500 > bigDist"/>

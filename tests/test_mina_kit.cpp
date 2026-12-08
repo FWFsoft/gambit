@@ -197,6 +197,25 @@ void testStickHoldsAndDetonateSpends() {
                "sets it off there, and a new ball forms\n";
 }
 
+// Detonate is off the global cooldown: right after a Kick, with the GCD
+// still running, she can set the ball off mid-bounce. (On the GCD, the
+// ball was always home before it could be pressed.)
+void testDetonateMidBounce() {
+  World w;
+  const Chain g = chain(w);
+  w.press(Q, 1250.0f, 1000.0f);
+  for (int i = 0; i < 60 && w.heat() < 1; i++) w.run(TICK_MS);
+  assert(w.heat() >= 1);  // a head hit: the ball is in the pack
+  assert(w.ball() == T::MINA_BALL_FLYING);
+  assert(w.mina().gcdMs > 0.0f);
+  w.press(E, 0.0f, 0.0f);
+  assert(w.ball() == T::MINA_BALL_GONE);
+  assert(w.heat() == 0);
+  (void)g;
+  std::cout << "  ok: Detonate sets the ball off mid-bounce, inside the "
+               "Kick's global cooldown\n";
+}
+
 void testPenaltyIsOneTarget() {
   World w;
   const Chain g = chain(w);
@@ -318,6 +337,7 @@ int main() {
   testMistimedKickIsAMiniBall();
   testBootShotTakesTheBallWithoutHeat();
   testStickHoldsAndDetonateSpends();
+  testDetonateMidBounce();
   testPenaltyIsOneTarget();
   testScatterShotSplits();
   testBicycleLeavesItAndCallBringsItBack();

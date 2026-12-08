@@ -52,7 +52,7 @@ different shape:
 | Auto | **Boot Shot** | 0.65 s | none | kick it at the target: one head (16), back | mini ball, 10 in 40 |
 | Q | **Kick** | GCD | **builds**, +1 a head | 3 heads (12 each), back; Perfect: +1 Heat, 4 heads, 18 each | mini ball, 14 in 60 |
 | W | **Stick** | 8 s | **holds** | flies to one enemy and rides it until set off | mini sticky bomb: 30 in 70 after 1 s |
-| E | **Detonate** | GCD | **spends**, area | off where it is: 20 + 10 per Heat, radius 70 + 9 per Heat. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |
+| E | **Detonate** | none, off GCD | **spends**, area | off where it is: 20 + 10 per Heat, radius 70 + 9 per Heat. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |
 | Shift+Q | **Penalty** | 10 s, 0.6 s cast | **spends**, one target | 40 + 16 per Heat on one enemy, no splash; x1.5 below 40% health | weak shot, 30 |
 | Shift+E | **Scatter Shot** | 12 s | **splits** | five balls in a fan, each 35% of Detonate's damage in 60 | three mini balls |
 | Shift+W | **Bicycle Kick** | 14 s, off GCD | **leaves it** | flips back 160; the ball stays armed where she stood | a mini mine (30 in 80) where she stood |
@@ -99,6 +99,28 @@ Her own blasts count.
   long, and a person will not land 80% Perfect Kicks.
 - **What to tune after a playtest:** Kick damage, Detonate scaling and the
   Perfect window.
+
+### 2026-12-08: Detonate off the global cooldown (instance route, 8 seeds)
+
+Detonate was on the GCD. A Kick starts the 600 ms GCD and the ball's trip
+out and back takes about 580 ms, so after a Kick, Detonate was never ready
+while the ball was in the pack: "Detonate mid-bounce" could not be done,
+by a person or the bot. The bot looped Perfect Kicks at a full 10 Heat
+(81% of her fight time was spent full) and spent once every 14 s.
+
+| Seeds 1 to 8, crew Volgore, Isaac, Mina, Zephyr | Before | After |
+| --- | --- | --- |
+| Mina DPS | 152 ± 12 | 244 ± 34 |
+| Volgore DPS | 187 ± 16 | 173 ± 16 |
+| Ball spends per run | 28, at 9.7 Heat | 98, at 8.8 Heat |
+| Hero deaths per run | 1.8 | 1.2 |
+| Pulls 2 to 4 | 64, 85, 119 s | 48, 73, 89 s |
+
+(± is a 95% interval.) **Open:** Detonate is now 65% of her damage, and
+Penalty, Scatter Shot, Stick and Call for It are rarely pressed. Instance
+trash comes in clumps, where Detonate is the right answer, so this may be
+the content, not the kit; check against single elites and the boss before
+retuning.
 
 ## Clarity
 
