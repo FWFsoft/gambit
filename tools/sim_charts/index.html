@@ -339,18 +339,22 @@ function render() {
   tipOwner = null;
   updateSelInfo();
   if (!run) return;
-  if (state.table) { renderTable(main); return; }
   const grid = document.createElement("div");
   grid.className = "grid";
   main.appendChild(grid);
   const s = run.series;
-  for (const def of HERO_CHARTS) {
-    const lines = run.heroNames.map((h) => ({
-      name: h, color: run.color[h], vals: smoothed(s.heroes[h][def.key], def.kind) }));
-    lineChart(grid, def, lines);
+  // The table replaces the line charts only: the events and the ability
+  // timeline show in both views (dragging on them scopes the table too).
+  if (state.table) renderTable(grid);
+  else {
+    for (const def of HERO_CHARTS) {
+      const lines = run.heroNames.map((h) => ({
+        name: h, color: run.color[h], vals: smoothed(s.heroes[h][def.key], def.kind) }));
+      lineChart(grid, def, lines);
+    }
+    lineChart(grid, { title: "Enemies", note: "Enemies engaged, hard CC'd and silenced (count, averaged over each second)", kind: "level" },
+      ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
   }
-  lineChart(grid, { title: "Enemies", note: "Enemies engaged, hard CC'd and silenced (count, averaged over each second)", kind: "level" },
-    ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
   timeline(grid);
   abilityTimeline(grid);
 }
@@ -538,8 +542,9 @@ function placeCursor(o, i) {
 }
 
 // Table view: one row per hero over the current scope (the View drop-down
-// and any dragged time range). Amounts are totals; rates are those totals
-// over the scope's fight seconds; Hard CC'd and Casting are shares of them.
+// and any dragged time range). Amounts and counts (poise breaks, kicks,
+// deaths, read from the events) are totals; rates are the amounts over the
+// scope's fight seconds; Hard CC'd and Casting are shares of them.
 // Click a header to sort by it: high to low, then low to high, then back to
 // the crew's order. The sort is kept while the table is redrawn.
 const TABLE_COLS = [
@@ -547,15 +552,27 @@ const TABLE_COLS = [
   { head: "Damage", total: true }, { head: "DPS" },
   { head: "Healing", total: true }, { head: "HPS" },
   { head: "TPS" }, { head: "PPS" },
+  { head: "Breaks", total: true, tip: "Poise breaks: enemies whose poise this hero's hit broke" },
+  { head: "Kicks", total: true, tip: "Interrupts: hard (kick or poise break) and soft (stun or knock)" },
   { head: "Taken", total: true }, { head: "Taken/s" },
+  { head: "Mitigation", total: true, tip: "Damage this hero's buttons kept off anyone (own included)" },
   { head: "Mitigation/s" }, { head: "Amp/s" },
   { head: "Hard CC'd", pct: true }, { head: "Casting", pct: true },
+  { head: "Deaths", total: true },
 ];
-function renderTable(main) {
+function renderTable(grid) {
   const s = run.series, { i0, i1 } = indices();
   let dt = 0;
   for (let i = i0; i <= i1; i++) dt += s.dt[i];
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  const count = {};
+  for (const e of run.events || []) {
+    if (e.t < t0 || e.t > t1 || !["break", "kick", "death"].includes(e.kind)) continue;
+    const c = count[e.hero] || (count[e.hero] = { break: 0, kick: 0, death: 0 });
+    c[e.kind]++;
+  }
   const rows = run.heroNames.map((h, order) => {
+    const n = count[h] || { break: 0, kick: 0, death: 0 };
     const hs = s.heroes[h], sum = {};
     let cc = 0, cast = 0;
     for (const c of ["damage", "heal", "threat", "poise", "taken", "mitigationGiven", "ampGiven"]) {
@@ -566,8 +583,9 @@ function renderTable(main) {
     for (let i = i0; i <= i1; i++) { cc += hs.hardCc[i] * s.dt[i]; cast += hs.casting[i] * s.dt[i]; }
     return { order, vals: [h,
       sum.damage, sum.damage / dt, sum.heal, sum.heal / dt,
-      sum.threat / dt, sum.poise / dt, sum.taken, sum.taken / dt,
-      sum.mitigationGiven / dt, sum.ampGiven / dt, cc / dt * 100, cast / dt * 100] };
+      sum.threat / dt, sum.poise / dt, n.break, n.kick, sum.taken, sum.taken / dt,
+      sum.mitigationGiven, sum.mitigationGiven / dt, sum.ampGiven / dt,
+      cc / dt * 100, cast / dt * 100, n.death] };
   });
   const sort = state.tableSort;
   if (sort) {
@@ -583,13 +601,13 @@ function renderTable(main) {
     const on = sort && sort.col === i;
     const aria = on ? (sort.dir === "asc" ? "ascending" : "descending") : "none";
     const mark = on ? (sort.dir === "asc" ? "▲" : "▼") : "";
-    return `<th aria-sort="${aria}"><button class="sort" data-col="${i}" title="Sort by ${c.head}">` +
+    return `<th aria-sort="${aria}"><button class="sort" data-col="${i}" title="${c.tip ? c.tip + ". " : ""}Sort by ${c.head}">` +
       `${c.head}<span class="sort-mark">${mark}</span></button></th>`;
   }).join("");
   const scope = state.view === "all" ? "All pulls" :
     `Pull ${run.spans[+state.view].pull}${run.spans[+state.view].attempt > 1 ? " (attempt " + run.spans[+state.view].attempt + ")" : ""}`;
   let html = `<div class="card wide"><div class="tbl-note">${scope}${state.sel ? ", selected range" : ""} · ` +
-    `${fmt(dt)} s of fight · totals for Damage, Healing and Taken; the rest are per fight second</div>` +
+    `${fmt(dt)} s of fight · amounts and counts are totals; rates (DPS, HPS, TPS, PPS, /s) are per fight second</div>` +
     `<table class="sortable"><tr>${head}</tr>`;
   for (const r of rows) {
     html += `<tr><td>${r.vals[0]}</td>` + r.vals.slice(1).map((v, j) => {
@@ -597,8 +615,11 @@ function renderTable(main) {
       return c.pct ? `<td>${fmt(v, 1)}%</td>` : `<td>${fmt(v, c.total ? 0 : 1)}</td>`;
     }).join("") + "</tr>";
   }
-  main.innerHTML = html + "</table></div>";
-  for (const b of main.querySelectorAll("button.sort")) {
+  const holder = document.createElement("div");
+  holder.innerHTML = html + "</table></div>";
+  const card = holder.firstElementChild;
+  grid.appendChild(card);
+  for (const b of card.querySelectorAll("button.sort")) {
     b.addEventListener("click", () => {
       const col = +b.dataset.col;
       const cur = state.tableSort;

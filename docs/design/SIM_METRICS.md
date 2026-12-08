@@ -288,9 +288,12 @@ pick the file (or drop it on the page). It draws DPS, HPS, TPS, poise,
 health, damage taken, mitigation and amp given, hard CC on heroes,
 casting, enemies engaged and controlled, and an event timeline, for the
 whole run with pull bands or one pull at a time, with a shared cursor,
-smoothing and a table view: one row per hero over the chosen pulls (and
-any selected time range), with total damage, healing and damage taken, the
-rates over those fight seconds, and hard CC and casting as shares of them.
+smoothing and a table view. The table replaces the line charts (the events
+and the ability timeline stay): one row per hero over the chosen pulls (and
+any selected time range), with totals (damage, healing, damage taken,
+mitigation given; poise breaks, kicks and deaths counted from the events),
+the rates over those fight seconds, and hard CC and casting as shares of
+them.
 Click a column header to sort by it: high to low, again for low to high, a
 third time for the crew's order. The **ability timeline** shows one hero at a
 time: every button as a row with its icon and how many times it was
