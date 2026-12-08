@@ -417,6 +417,9 @@ add_executable(ArenaSim
     src/Infusions.cpp
     src/MatchDirector.cpp
 )
+# The sim's metrics are hand-written printf JSON: a format/argument mismatch
+# must not build.
+target_compile_options(ArenaSim PRIVATE -Wformat -Werror=format)
 target_include_directories(ArenaSim PRIVATE include)
 target_link_libraries(ArenaSim PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
 if(tmxlite_FOUND)
@@ -1004,7 +1007,8 @@ set_tests_properties(InstanceMap PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DI
 add_test(NAME InstanceRoute COMMAND ArenaSim --instance --brain --seed 3)
 set_tests_properties(InstanceRoute PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    PASS_REGULAR_EXPRESSION "play signals")
+    PASS_REGULAR_EXPRESSION "play signals"
+    FAIL_REGULAR_EXPRESSION "LEDGER OUT OF BALANCE")
 add_test(NAME ManagedCrew COMMAND ArenaSim --check-crew)
 add_test(NAME RoleAwareCrew COMMAND ArenaSim --check-roles)
 set_tests_properties(ManagedCrew RoleAwareCrew PROPERTIES

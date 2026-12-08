@@ -389,6 +389,55 @@ class AbilitySystem {
   // A cast in progress lands now, as if its time were up (Isaac's Answered
   // Prayer). Nothing if the player is not casting.
   void finishCastNow(Player& player);
+  // Why a cast ended without landing.
+  enum CastStop {
+    STOP_MOVED,     // the hero moved
+    STOP_CONTROL,   // stunned, grappled or confused
+    STOP_SILENCED,  // silenced
+    STOP_FORCED,    // moved by a dash, an ally or the game
+    STOP_DIED,      // died
+    STOP_FIZZLED,   // its target was gone, or the mana spent, when it ended
+    STOP_OTHER,     // combat switched off
+    CAST_STOP_KINDS
+  };
+  static const char* castStopName(int reason);
+  // What Weakened took off an enemy's blow, captured when the blow (or the
+  // shot) was made, so the hit credits it even if it lands later.
+  struct HitNote {
+    uint32_t enemyId = 0;
+    uint32_t weakBy = 0;  // who put Weakened on it (0: no one)
+    int weakSlot = -1;
+    float weakFactor = 0.0f;  // the damage it would have done, over what it
+                              // does, minus one
+  };
+  HitNote hitNoteFor(const Enemy& enemy) const;
+  // Combat rolls (crits) from this seed on.
+  void reseed(uint32_t seed) { rng.seed(seed); }
+  // A shield was raised on `player` from `before`: the part it added is
+  // the acting hero's (metrics). Call after any change to Player::shield.
+  void creditShield(Player& player, float before);
+  // Holds a HitNote for the next damagePlayer from that enemy.
+  class HitScope {
+   public:
+    HitScope(AbilitySystem& sys, const HitNote& note)
+        : sys(sys), saved(sys.pendingHit) {
+      sys.pendingHit = note;
+    }
+    ~HitScope() { sys.pendingHit = saved; }
+    HitScope(const HitScope&) = delete;
+    HitScope& operator=(const HitScope&) = delete;
+
+   private:
+    AbilitySystem& sys;
+    HitNote saved;
+  };
+  // A new move order mid-cast (ServerGameState): the cast stops.
+  void cancelCastByMove(Player& player);
+  // Every cast that ended without landing, for the metrics: the hero, the
+  // slot, why, and who did it (the enemy or hero whose control or push
+  // stopped it; 0 if none).
+  std::function<void(uint32_t playerId, int slot, int reason, uint32_t by)>
+      castStopSink;
   // Apply with a visible source (a bolt from the caster to the target).
   void applyFrom(const Player& caster, Enemy& enemy, EffectType type,
                  int stacks);
@@ -590,21 +639,23 @@ class AbilitySystem {
     AMP_OFF_BALANCE,  // a poise break left it Off Balance
     AMP_KIT,          // the attacker's own kit multiplier
     AMP_INFUSION,     // the attacker's infusions
+    AMP_SHARPENED,    // Sharpened (crits), at its expected value
     AMP_KINDS
   };
   // What kept damage off a hero.
   enum MitigationKind {
-    MIT_KIT,        // the victim's own kit (onTakeDamage)
-    MIT_PLATE,      // Defender plate
-    MIT_DODGE,      // intangible
-    MIT_GUARD,      // a hero's guard (onAllyAttacked)
-    MIT_SHARED,     // damage taken on by another hero (onCreatureDamaged)
-    MIT_GUARD_FX,   // a Guard stack spent
-    MIT_FORTIFIED,  // Fortified
-    MIT_WEAKENED,   // Weakened on the enemy that hit
-    MIT_WINDED,     // the enemy was Winded (poise)
-    MIT_INFUSION,   // the victim's infusions
-    MIT_SHIELD,     // a shield absorbed it
+    MIT_KIT,          // the victim's own kit (onTakeDamage)
+    MIT_PLATE,        // Defender plate
+    MIT_DODGE,        // intangible
+    MIT_GUARD,        // a hero's guard (onAllyAttacked)
+    MIT_SHARED,       // damage taken on by another hero (onCreatureDamaged)
+    MIT_GUARD_FX,     // a Guard stack spent
+    MIT_FORTIFIED,    // Fortified
+    MIT_WEAKENED,     // Weakened on the enemy that hit
+    MIT_WINDED,       // the enemy was Winded (poise)
+    MIT_INFUSION,     // the victim's infusions
+    MIT_SHIELD,       // a shield absorbed it
+    MIT_CHEAT_DEATH,  // a kit kept the hero up through a killing blow
     MIT_KINDS
   };
   static const char* ampKindName(int kind);
@@ -631,6 +682,8 @@ class AbilitySystem {
     int breaks[N] = {};        // poise breaks
     int kicksHard[N] = {};     // casts stopped with a lockout (kick, break)
     int kicksSoft[N] = {};     // casts stopped without one (stun, knock)
+    int castsLanded[N] = {};   // casts (with a cast time) that finished
+    int castStops[N][CAST_STOP_KINDS] = {};  // casts that did not, by why
     float damageToMob[Arena::INSTANCE_MOB_COUNT] = {};  // by InstanceMob
     float taken = 0.0f;        // damage taken, after everything
     float selfPrevented = 0.0f;  // own defences (onTakeDamage, plate)
@@ -647,6 +700,11 @@ class AbilitySystem {
     float mitigatedForAllies = 0.0f;
     float rawIn = 0.0f;
     float mitigatedOnMe[MIT_KINDS] = {};
+    // What made damage on this hero bigger (Vulnerable, Expose, a kit or
+    // infusion), and what went past their last health. The ledger
+    // balances: rawIn + ampOnMe = taken + overkill + sum of mitigatedOnMe.
+    float ampOnMe = 0.0f;
+    float overkill = 0.0f;
   };
   const std::unordered_map<uint32_t, Ledger>& ledgers() const {
     return ledger;
@@ -687,6 +745,7 @@ class AbilitySystem {
   std::unordered_map<uint32_t, Tally> tally;
   std::unordered_map<uint32_t, Ledger> ledger;
   int guardNote = -1;
+  HitNote pendingHit;
   void noteMitigation(uint32_t victimId, uint32_t giverId, int slot, int kind,
                       float amount);
   // The ledger bucket for what `playerId` is doing now.
@@ -750,7 +809,8 @@ class AbilitySystem {
   // still going), or stop it (nothing is spent).
   void startCast(Player& player, int slot, const Arena::AbilityInfo& ability);
   void updateCast(Player& player, float actionDtMs, bool canAct);
-  void stopCast(Player& player);
+  void stopCast(Player& player, int reason, uint32_t by = 0);
+  void noteCastStop(const Player& player, int slot, int reason, uint32_t by);
   void breakPoise(uint32_t attackerId, Enemy& enemy);
   std::unordered_map<uint32_t, int> breakTally;
   // Slot 0 for kits with an auto-attack: start, hold or cancel the swing at

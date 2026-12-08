@@ -665,6 +665,7 @@ class GravonKit : public Kit {
     self.forcedMs = 0.0f;
     self.shield = 0.0f;
     self.shieldMs = 0.0f;
+    self.shieldParts.clear();
     sys.effects().clearEntity(self.id, false);
     sys.fxBurst(self.x, self.y, 90.0f, VfxTheme::Shadow);
     return true;
@@ -986,7 +987,9 @@ class IsaacKit : public Kit {
   }
 
   void sanctify(AbilitySystem& sys, Player& p) {
+    const float before = p.shield;
     p.shield = std::max(p.shield, p.maxHealth * 3.0f);
+    sys.creditShield(p, before);
     p.shieldMs = std::max(p.shieldMs, SANCTUARY_MS);
     p.shieldBy = sys.actor().playerId;
     p.shieldSlot = sys.actor().slot;
@@ -4067,9 +4070,11 @@ class MinaKit : public Kit {
     if (s.ball != Arena::Tuning::MINA_BALL_GONE) heatUp(s, 2);
   }
 
-  float onTakeDamage(AbilitySystem&, Player& self, float damage,
+  float onTakeDamage(AbilitySystem& sys, Player& self, float damage,
                      uint32_t) override {
-    return of(self).diveMs > 0.0f ? 0.0f : damage;
+    if (of(self).diveMs <= 0.0f) return damage;
+    sys.noteGuardSlot(SD);  // Dive, for the ledger
+    return 0.0f;
   }
 
   // ---- upkeep -------------------------------------------------------------
@@ -4707,9 +4712,10 @@ class VolgoreKit : public Kit {
     return true;
   }
 
-  float onTakeDamage(AbilitySystem&, Player& self, float damage,
+  float onTakeDamage(AbilitySystem& sys, Player& self, float damage,
                      uint32_t) override {
     if (self.kitTimer[5] <= 0.0f) return damage;
+    sys.noteGuardSlot(SE);  // Grit Your Teeth, for the ledger
     // Grit Your Teeth: the pain he stops becomes Fury.
     float prevented = damage * 0.4f;
     addFury(self, static_cast<int>(std::lround(prevented * 0.5f)));

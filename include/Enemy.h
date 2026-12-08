@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "Animatable.h"
 #include "AnimationController.h"
@@ -66,6 +67,14 @@ struct Enemy : public Animatable {
   uint32_t movedBy = 0;
   int movedSlot = -1;
   uint32_t brokenBy = 0;
+  // Who filled its poise since it was last empty, and with which button,
+  // scaled down as it drains (metrics: a Winded blow's mitigation).
+  struct PoiseShare {
+    uint32_t playerId = 0;
+    int slot = -1;
+    float amount = 0.0f;
+  };
+  std::vector<PoiseShare> poiseBy;
   int bossMove = 0;            // boss attack rotation
   float bossTimerMs = 0.0f;
   uint8_t netFlags = 0;        // EnemyFlags, mirrored to clients

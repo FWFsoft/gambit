@@ -2541,7 +2541,109 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
 // measures: rotation cycles before the first death, interrupts against
 // casts that got through, deaths, healer spikes, time on the tank.
 // ---------------------------------------------------------------------------
-int runInstanceRoute(const Options& opts, unsigned seed) {
+int runInstanceRoute(const Options& opts, unsigned seed,
+                     std::map<std::string, double>* summary);
+
+// --instance --seeds N: the route on N seeds, every headline number as a
+// mean with its 95% confidence interval. One run is one sample: a small
+// change can move a pull by half a minute, so judge tuning on these.
+int runRouteBatch(Options opts, unsigned seed, int seeds) {
+  opts.quiet = true;
+  opts.batch = true;
+  std::map<std::string, std::vector<double>> values;
+  std::vector<std::string> keys;  // in first-seen order
+  int failures = 0;
+  for (int k = 0; k < seeds; k++) {
+    EventBus::instance().clear();
+    std::map<std::string, double> one;
+    const unsigned s = seed + static_cast<unsigned>(k);
+    const int rc = runInstanceRoute(opts, s, &one);
+    if (rc != 0) {
+      std::fprintf(stderr, "seed %u: %s\n", s,
+                   rc == 3 ? "LEDGER OUT OF BALANCE" : "run failed");
+      failures++;
+    }
+    for (const auto& [key, v] : one) {
+      if (!values.count(key)) keys.push_back(key);
+      values[key].push_back(v);
+    }
+    std::fprintf(stderr, "seed %u done\n", s);
+  }
+  // Two-sided 95% t quantiles by degrees of freedom (1..30, then normal).
+  auto tq = [](size_t df) {
+    static const double T[] = {
+        12.71, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+        2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+        2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042};
+    return df >= 1 && df <= 30 ? T[df - 1] : 1.96;
+  };
+  struct Stat {
+    double mean = 0, sd = 0, ci = 0, lo = 0, hi = 0;
+  };
+  auto stat = [&](const std::vector<double>& v) {
+    Stat st;
+    const size_t n = v.size();
+    for (double x : v) st.mean += x;
+    st.mean /= std::max<size_t>(1, n);
+    for (double x : v) st.sd += (x - st.mean) * (x - st.mean);
+    st.sd = n > 1 ? std::sqrt(st.sd / (n - 1)) : 0.0;
+    st.ci = n > 1 ? tq(n - 1) * st.sd / std::sqrt(static_cast<double>(n)) : 0.0;
+    st.lo = *std::min_element(v.begin(), v.end());
+    st.hi = *std::max_element(v.begin(), v.end());
+    return st;
+  };
+  std::sort(keys.begin(), keys.end());
+  std::printf("\nInstance route batch: %d seeds (%u..%u)%s\n", seeds, seed,
+              seed + static_cast<unsigned>(seeds) - 1,
+              opts.brain ? ", crew brain" : ", classic");
+  std::printf("  %-34s %10s %10s %10s %10s %10s\n", "metric", "mean", "+/- 95%",
+              "sd", "min", "max");
+  for (const std::string& key : keys) {
+    const Stat st = stat(values[key]);
+    std::printf("  %-34s %10.1f %10.1f %10.1f %10.1f %10.1f\n", key.c_str(),
+                st.mean, st.ci, st.sd, st.lo, st.hi);
+  }
+  std::printf(
+      "  (+/- 95%%: half-width of the 95%% confidence interval of the "
+      "mean; a change smaller than it is noise)\n");
+  if (!opts.metrics.empty()) {
+    FILE* f = std::fopen(opts.metrics.c_str(), "w");
+    if (!f) return 1;
+    std::fprintf(f,
+                 "{\"batch\": true, \"firstSeed\": %u, \"seeds\": %d, "
+                 "\"metrics\": {",
+                 seed, seeds);
+    for (size_t i = 0; i < keys.size(); i++) {
+      const Stat st = stat(values[keys[i]]);
+      std::fprintf(f,
+                   "%s\n  \"%s\": {\"mean\": %.4f, \"ci95\": %.4f, "
+                   "\"sd\": %.4f, \"min\": %.4f, \"max\": %.4f, \"values\": [",
+                   i ? "," : "", keys[i].c_str(), st.mean, st.ci, st.sd, st.lo,
+                   st.hi);
+      const auto& v = values[keys[i]];
+      for (size_t j = 0; j < v.size(); j++) {
+        std::fprintf(f, "%s%.4f", j ? ", " : "", v[j]);
+      }
+      std::fprintf(f, "]}");
+    }
+    std::fprintf(f, "\n}}\n");
+    std::fclose(f);
+    std::printf("  batch written to %s (each seed's run beside it)\n",
+                opts.metrics.c_str());
+  }
+  return failures == 0 ? 0 : 1;
+}
+
+// The metrics file for one seed of a --seeds batch: out.json -> out.seed7.json.
+std::string seedPath(const std::string& path, unsigned seed) {
+  const std::string tag = ".seed" + std::to_string(seed);
+  const size_t dot = path.rfind(".json");
+  if (dot == std::string::npos) return path + tag;
+  return path.substr(0, dot) + tag + path.substr(dot);
+}
+
+int runInstanceRoute(const Options& opts, unsigned seed,
+                     std::map<std::string, double>* summary = nullptr) {
   Simulation sim(opts.mapPath, seed);
   const std::string crew = opts.botList == "Suds,Gravon,Isaac,Zephyr"
                                ? "Volgore,Isaac,Mina,Zephyr"
@@ -2664,6 +2766,9 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
         p.deathTime = 0.0f;
         p.reviveProgress = 0.0f;
         p.healAbsorb = 0.0f;
+        // A cast from the last fight does not carry into this one.
+        p.castSlot = -1;
+        p.castMs = p.castTotalMs = 0.0f;
         p.resource = p.characterId == Arena::CharacterId::Volgore ? 0.0f : p.resource;
         std::fill(std::begin(p.cooldownMs), std::end(p.cooldownMs), 0.0f);
         p.x = sx + (slot % 2) * 60.0f - 30.0f;
@@ -3060,20 +3165,68 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
     }
   }
   const MatchDirector::InstanceRun& run = director.instanceRun();
-  std::printf("\nInstance route: crew %s (seed %u)%s\n", crew.c_str(), seed,
-              opts.brain ? ", crew brain" : ", classic");
-  std::printf("  forces %d / %d (%.0f%%), doors open %d of %d, deaths %d, "
-              "wipes %d\n",
-              run.forces, run.forcesRequired,
-              100.0f * run.forces / std::max(1, run.forcesRequired),
-              __builtin_popcount(run.doorsOpen), __builtin_popcount(run.gates),
-              run.deaths, run.wipes);
   int started = 0, kicked = 0, landed = 0;
   for (const PullReport& r : reports) {
     started += r.castsStarted;
     kicked += r.castsKicked;
     landed += r.castsLanded;
   }
+  // The run, as JSON (docs/design/SIM_METRICS.md).
+  auto writeMetrics = [&](const std::string& path) -> bool {
+    FILE* f = std::fopen(path.c_str(), "w");
+    if (!f) {
+      std::fprintf(stderr, "cannot write %s\n", path.c_str());
+      return false;
+    }
+    std::fprintf(
+        f,
+        "{\"crew\": \"%s\", \"seed\": %u, \"forces\": %d, "
+        "\"forcesRequired\": %d, \"deaths\": %d, \"wipes\": %d,\n"
+        "\"volleys\": {\"started\": %d, \"kicked\": %d, \"landed\": %d},\n"
+        "\"pulls\": [",
+        crew.c_str(), seed, run.forces, run.forcesRequired, run.deaths,
+        run.wipes, started, kicked, landed);
+    for (size_t i = 0; i < reports.size(); i++) {
+      const PullReport& r = reports[i];
+      std::fprintf(f,
+                   "%s\n  {\"pull\": %d, \"attempt\": %d, \"result\": \"%s\", "
+                   "\"seconds\": %.1f, \"mobs\": %d, \"chained\": %d, "
+                   "\"firstKill\": %.1f, \"heroDeaths\": %d, \"volleys\": %d, "
+                   "\"kicked\": %d, \"landed\": %d, \"onTank\": %.2f, "
+                   "\"worst2s\": %.0f, \"crewDps\": %.0f, \"regroups\": %d}",
+                   i ? "," : "", r.pull, r.attempt,
+                   r.cleared ? "cleared" : (r.wiped ? "wiped" : "timeout"),
+                   r.seconds, r.mobs, r.extra, r.firstDeath, r.heroDeaths,
+                   r.castsStarted, r.castsKicked, r.castsLanded, r.tankShare,
+                   r.spike2s, r.dealt / std::max(1.0f, r.seconds), r.regroups);
+    }
+    std::fprintf(f, "],\n");
+    metrics.writeJson(f);
+    std::fprintf(f, "}\n");
+    std::fclose(f);
+    std::printf("  metrics written to %s\n", path.c_str());
+    return true;
+  };
+  metrics.finish();
+  if (summary) {
+    metrics.summarize(*summary);
+    (*summary)["wipes"] = run.wipes;
+  }
+  if (opts.batch) {
+    if (!opts.metrics.empty() && !writeMetrics(seedPath(opts.metrics, seed))) {
+      return 1;
+    }
+    return metrics.balanced() ? 0 : 3;
+  }
+  std::printf("\nInstance route: crew %s (seed %u)%s\n", crew.c_str(), seed,
+              opts.brain ? ", crew brain" : ", classic");
+  std::printf(
+      "  forces %d / %d (%.0f%%), doors open %d of %d, deaths %d, "
+      "wipes %d\n",
+      run.forces, run.forcesRequired,
+      100.0f * run.forces / std::max(1, run.forcesRequired),
+      __builtin_popcount(run.doorsOpen), __builtin_popcount(run.gates),
+      run.deaths, run.wipes);
   std::printf("  volleys: %d started, %d kicked, %d got through\n", started,
               kicked, landed);
   std::printf("  casts by slot (Primary Q W E ShQ ShW ShE R Flash D F ShR ShD ShF):\n");
@@ -3105,39 +3258,8 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
   for (const auto& [pid, n] : enemies.packStats().interruptsBy) {
     std::printf("  interrupts by %s: %d\n", nameOf(pid).c_str(), n);
   }
-  metrics.finish();
   metrics.print();
-  if (!opts.metrics.empty()) {
-    FILE* f = std::fopen(opts.metrics.c_str(), "w");
-    if (!f) {
-      std::fprintf(stderr, "cannot write %s\n", opts.metrics.c_str());
-      return 1;
-    }
-    std::fprintf(f, "{\"crew\": \"%s\", \"seed\": %u, \"forces\": %d, "
-                 "\"forcesRequired\": %d, \"deaths\": %d, \"wipes\": %d,\n"
-                 "\"volleys\": {\"started\": %d, \"kicked\": %d, \"landed\": %d},\n"
-                 "\"pulls\": [",
-                 crew.c_str(), seed, run.forces, run.forcesRequired, run.deaths,
-                 run.wipes, started, kicked, landed);
-    for (size_t i = 0; i < reports.size(); i++) {
-      const PullReport& r = reports[i];
-      std::fprintf(f, "%s\n  {\"pull\": %d, \"attempt\": %d, \"result\": \"%s\", "
-                   "\"seconds\": %.1f, \"mobs\": %d, \"chained\": %d, "
-                   "\"firstKill\": %.1f, \"heroDeaths\": %d, \"volleys\": %d, "
-                   "\"kicked\": %d, \"landed\": %d, \"onTank\": %.2f, "
-                   "\"worst2s\": %.0f, \"crewDps\": %.0f, \"regroups\": %d}",
-                   i ? "," : "", r.pull, r.attempt,
-                   r.cleared ? "cleared" : (r.wiped ? "wiped" : "timeout"),
-                   r.seconds, r.mobs, r.extra, r.firstDeath, r.heroDeaths,
-                   r.castsStarted, r.castsKicked, r.castsLanded, r.tankShare,
-                   r.spike2s, r.dealt / std::max(1.0f, r.seconds), r.regroups);
-    }
-    std::fprintf(f, "],\n");
-    metrics.writeJson(f);
-    std::fprintf(f, "}\n");
-    std::fclose(f);
-    std::printf("  metrics written to %s\n", opts.metrics.c_str());
-  }
+  if (!opts.metrics.empty() && !writeMetrics(opts.metrics)) return 1;
   std::printf("  damage to the crew by body: thug/enforcer/ringleader %.0f, "
               "hexer %.0f, hulk %.0f, pylon %.0f\n",
               abilities.crewDamageBy(Arena::EnemyKind::VenoxaridGrunt),
@@ -3149,7 +3271,7 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
       std::printf("  %-10s max health %.0f\n", nameOf(id).c_str(), p.maxHealth);
     }
   }
-  return 0;
+  return metrics.balanced() ? 0 : 3;
 }
 
 int main(int argc, char** argv) {
@@ -3306,7 +3428,8 @@ int main(int argc, char** argv) {
     if (opts.mapPath == "assets/maps/arena.tmx") {
       opts.mapPath = "assets/maps/instance0.tmx";
     }
-    return runInstanceRoute(opts, seed);
+    if (seeds == 0) return runInstanceRoute(opts, seed);
+    return runRouteBatch(opts, seed, seeds);
   }
 
   if (seeds == 0) {

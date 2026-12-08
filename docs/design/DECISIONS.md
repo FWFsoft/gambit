@@ -21,6 +21,58 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: A new move order cancels a cast; casting roots you
+- **Decision:** While a hero casts they cannot move (unchanged). A *new*
+  move order (a key pressed, a stick pushed or a click) during the cast
+  stops it, exactly as if it had been interrupted (cooldown and kit
+  stop rules unchanged). A move held since before the cast began does not cancel it until
+  it is let go and given again (the latch), so holding a direction while
+  pressing a cast still casts. The CPU crew stands still while casting.
+- **Pillars:** Strategic Crunch (committing to a cast is a real choice,
+  and backing out of it is a split-second decision you can make);
+  Clarity (the player's own input decides; casts are never eaten by a
+  movement key they were already holding).
+- **Why:** Asked for by a human. The alternative, any movement input
+  cancels, would make casting while holding a direction impossible, so
+  the latch was added. Caveat: click-to-move sends a steady analog
+  direction, so a second click in the same direction mid-cast may not
+  read as a new order. Worth a playtest.
+- **Status:** Accepted (requested by a human); the latch and the crew
+  standing still are agent choices, needs review
+- **Where:** `src/ServerGameState.cpp` (`applyClientInput`),
+  `src/AbilitySystem.cpp` (`cancelCastByMove`, `stopCast`),
+  `src/CrewPilot.cpp`
+
+## 2026-12-08: Combat dice follow the match seed
+- **Decision:** The combat RNG (crits, dodges, procs) is seeded from the
+  server's match seed instead of a fixed number.
+- **Pillars:** Creative Builds & Dynamic Play (no two runs alike). It
+  also makes balance work honest: sims now vary by seed.
+- **Why:** Every run rolled the same dice, so the sim's "one run" was one
+  fixed sample that flattered some heroes (Zephyr's DPS was ~121 on the
+  old dice, ~60 to 70 averaged over seeds). Balance is now judged on
+  seed batches (`ArenaSim --seeds N`, mean with 95% interval).
+- **Status:** Built, needs review
+- **Where:** `src/ServerGameState.cpp`, `AbilitySystem::reseed`
+
+## 2026-12-08: Match metrics are exact, time-stamped and charted
+- **Decision:** The combat ledger books every reduction and amp exactly,
+  step by step, and checks per hero that damage in equals damage taken
+  plus overkill plus mitigation. It records one sample per second and an
+  event list (presses, cast stops with reason and source, breaks, kicks,
+  deaths), and a chart viewer draws them. This is the base for a
+  post-match stats screen.
+- **Pillars:** Comradery in Competition (credit for helping others:
+  mitigation and amps you gave are counted and shown); Clarity (after a
+  match, players can see what happened and why).
+- **Why:** Asked for by a human: the data drives balance and will be
+  shown to players, so it must be accurate. Read-only: no gameplay
+  changed. Gap found, not fixed: instance mob specials and boss attacks
+  do not apply Weakened, so Weakened does nothing against them.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/AbilitySystem.cpp`, `src/EnemySystem.cpp`,
+  `tests/sim_metrics.h`, `tools/sim_charts/`, `docs/design/SIM_METRICS.md`
+
 ## 2026-12-07: Wound and Poison are damage; the CPU crew stays together in instances
 - **Decision:**
   - **Wound and Poison ticks on a hero now go through the normal damage

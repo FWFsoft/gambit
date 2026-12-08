@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena sim charts</title>
+<style>
+.viz-root {
+  color-scheme: dark;
+  --page: #0b0c0e;
+  --surface: #14161a;
+  --ink: #efefef;
+  --ink-2: #9c9c9c;
+  --grid: #2a2d33;
+  --axis: #474747;
+  --band: rgba(255,255,255,0.035);
+  --ring: rgba(255,255,255,0.10);
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --s5: #e24d8b; --s7: #9887ef; --neutral: #8a8f98;
+  --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: light) {
+  :root:where(:not([data-theme="dark"])) .viz-root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --band: rgba(0,0,0,0.035);
+    --ring: rgba(11,11,11,0.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+    --s5: #ee7fac; --s7: #6a4ce2; --neutral: #8a8f98;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root {
+  background: var(--page); color: var(--ink); min-height: 100vh;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 20px 24px 40px;
+}
+h1 { font-size: 18px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--ink-2); margin-bottom: 14px; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+  margin-bottom: 10px; }
+.controls label { color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+select, button, input[type=file] { font: inherit; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--ring); border-radius: 6px;
+  padding: 4px 8px; }
+button { cursor: pointer; }
+button[aria-pressed=true] { border-color: var(--ink-2); }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 4px 0 12px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px;
+  padding: 10px 12px 6px; position: relative; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { font-size: 13px; font-weight: 600; margin: 0; }
+.card .note { color: var(--ink-2); font-size: 12px; margin: 0 0 4px; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip { position: fixed; pointer-events: none; background: var(--surface);
+  border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.35); font-size: 12px; display: none;
+  z-index: 10; min-width: 150px; }
+.tip .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.tip .row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tip .k { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); }
+.tip i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+.tip .h { color: var(--ink-2); margin-bottom: 4px; }
+.drop { border: 1px dashed var(--axis); border-radius: 10px; padding: 40px;
+  text-align: center; color: var(--ink-2); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--ink-2); font-weight: 500; }
+.err { color: var(--critical); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <h1>Arena sim charts</h1>
+  <div class="sub" id="sub">Load a metrics file from <code>ArenaSim --instance --brain --metrics out.json</code>.</div>
+  <div class="controls">
+    <input type="file" id="file" accept=".json,application/json">
+    <label>View <select id="view"></select></label>
+    <label>Smoothing <select id="smooth">
+      <option value="1">1 s</option><option value="5" selected>5 s</option>
+      <option value="10">10 s</option><option value="20">20 s</option></select></label>
+    <button id="tableBtn" aria-pressed="false">Table view</button>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div id="main"><div class="drop" id="drop">Drop a metrics JSON here, or choose a file above.</div></div>
+  <div class="tip" id="tip"></div>
+</div>
+<!-- tools/sim_charts/bundle.py can inline a run here so the page opens with it. -->
+<script id="embedded" type="application/json">null</script>
+<script>
+"use strict";
+const SLOT = ["--s1", "--s2", "--s3", "--s4"];
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const fmt = (v, d = 0) => (v == null || !isFinite(v)) ? "–" :
+  Math.abs(v) >= 10000 ? (v / 1000).toFixed(1) + "k" : v.toFixed(d);
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+let run = null;          // parsed metrics file
+let state = { view: "all", smooth: 5, table: false };
+const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
+
+// ---- Chart definitions ----------------------------------------------------
+// kind "rate": per-second rate of a per-sample amount (value / dt), smoothed.
+// kind "level": a state sampled each second (fraction or count), smoothed.
+const HERO_CHARTS = [
+  { key: "damage", title: "Damage per second", note: "Damage dealt to enemies", kind: "rate" },
+  { key: "heal", title: "Healing per second", note: "Effective healing (overheal excluded)", kind: "rate" },
+  { key: "threat", title: "Threat per second", note: "Threat generated", kind: "rate" },
+  { key: "poise", title: "Poise damage per second", note: "Poise taken off enemies", kind: "rate" },
+  { key: "hp", title: "Health", note: "Health as a share of max; 0 while dead", kind: "level", pct: true, max: 1 },
+  { key: "taken", title: "Damage taken per second", note: "Health lost, after all mitigation", kind: "rate" },
+  { key: "mitigationGiven", title: "Mitigation given per second", note: "Damage this hero prevented on allies and self", kind: "rate" },
+  { key: "ampGiven", title: "Damage amp given per second", note: "Extra damage dealt because of this hero's buffs and debuffs", kind: "rate" },
+  { key: "hardCc", title: "Hero hard CC'd", note: "Share of each second spent stunned, grappled or confused", kind: "level", pct: true, max: 1 },
+  { key: "casting", title: "Casting", note: "Share of each second spent in a cast", kind: "level", pct: true, max: 1 },
+];
+const ENEMY_SERIES = [
+  { key: "engaged", name: "Engaged", color: "--neutral" },
+  { key: "hardCc", name: "Hard CC'd", color: "--s7" },
+  { key: "silenced", name: "Silenced", color: "--s5" },
+];
+
+// ---- Loading --------------------------------------------------------------
+function load(obj) {
+  if (!obj || !obj.series || !obj.series.t) {
+    const msg = obj && obj.seeds ? "This is a batch summary. Load one of its per-seed files (name.seedN.json) to see time series." :
+      "No time series in this file. Re-run ArenaSim with --metrics (metricsVersion 2 or later).";
+    document.getElementById("main").innerHTML = `<div class="drop err">${msg}</div>`;
+    return;
+  }
+  run = obj;
+  const s = run.series;
+  run.heroNames = Object.keys(s.heroes);
+  // Colour follows the hero: fixed by crew order, never by rank or filter.
+  const crew = (run.crew || "").split(",").filter(Boolean);
+  const order = crew.length ? crew : run.heroNames;
+  run.color = {};
+  run.heroNames.forEach((h) => {
+    const i = Math.max(0, order.indexOf(h));
+    run.color[h] = SLOT[i % SLOT.length];
+  });
+  // Pull spans on the run clock.
+  run.spans = [];
+  for (let i = 0; i < s.t.length; i++) {
+    const key = s.pull[i] + "/" + s.attempt[i];
+    let sp = run.spans[run.spans.length - 1];
+    if (!sp || sp.key !== key) {
+      sp = { key, pull: s.pull[i], attempt: s.attempt[i], i0: i, t0: s.t[i] - s.dt[i] };
+      run.spans.push(sp);
+    }
+    sp.i1 = i; sp.t1 = s.t[i];
+  }
+  const view = document.getElementById("view");
+  view.innerHTML = `<option value="all">All pulls</option>` + run.spans.map((sp, k) =>
+    `<option value="${k}">Pull ${sp.pull}${sp.attempt > 1 ? " (attempt " + sp.attempt + ")" : ""}</option>`).join("");
+  state.view = "all";
+  const pulls = run.pulls || [];
+  const total = run.spans.reduce((a, sp) => a + (sp.t1 - sp.t0), 0);
+  document.getElementById("sub").textContent =
+    `Seed ${run.seed} · crew ${order.join(", ")} · ${pulls.length || run.spans.length} pulls · ` +
+    `${mmss(total)} in combat · ${Array.isArray(run.deaths) ? run.deaths.length : (run.deaths ?? "?")} deaths · ${run.wipes ?? 0} wipes`;
+  document.getElementById("legend").innerHTML = order.filter((h) => run.color[h]).map((h) =>
+    `<span><i style="background:var(${run.color[h]})"></i>${h}</span>`).join("");
+  render();
+}
+
+// ---- Data shaping ---------------------------------------------------------
+function indices() {
+  const s = run.series;
+  if (state.view === "all") return { i0: 0, i1: s.t.length - 1 };
+  const sp = run.spans[+state.view];
+  return { i0: sp.i0, i1: sp.i1 };
+}
+// Trailing window, never crossing a pull boundary: sum(values)/sum(dt) for
+// rates, dt-weighted mean for levels.
+function smoothed(vals, kind) {
+  const s = run.series, n = s.t.length, out = new Array(n).fill(null);
+  const w = state.smooth;
+  for (let i = 0; i < n; i++) {
+    let num = 0, den = 0;
+    for (let j = i; j >= 0 && s.t[i] - s.t[j] < w - 1e-6 &&
+         s.pull[j] === s.pull[i] && s.attempt[j] === s.attempt[i]; j--) {
+      const dt = s.dt[j];
+      if (dt <= 0) continue;
+      num += kind === "rate" ? vals[j] : vals[j] * dt;
+      den += dt;
+    }
+    out[i] = den > 0 ? num / den : null;
+  }
+  return out;
+}
+
+// ---- Rendering ------------------------------------------------------------
+function render() {
+  const main = document.getElementById("main");
+  main.innerHTML = "";
+  charts.length = 0;
+  if (!run) return;
+  if (state.table) { renderTable(main); return; }
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  main.appendChild(grid);
+  const s = run.series;
+  for (const def of HERO_CHARTS) {
+    const lines = run.heroNames.map((h) => ({
+      name: h, color: run.color[h], vals: smoothed(s.heroes[h][def.key], def.kind) }));
+    lineChart(grid, def, lines);
+  }
+  lineChart(grid, { title: "Enemies", note: "Enemies engaged, hard CC'd and silenced (count, averaged over each second)", kind: "level" },
+    ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
+  timeline(grid);
+}
+
+function frame(card, height) {
+  const W = Math.max(320, card.clientWidth - 24), H = height;
+  const m = { l: 44, r: 12, t: 18, b: 22 };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+  card.appendChild(svg);
+  const { i0, i1 } = indices();
+  const s = run.series;
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  const x = (t) => m.l + (t - t0) / Math.max(1e-6, t1 - t0) * (W - m.l - m.r);
+  const px2t = (px) => t0 + (px - m.l) / (W - m.l - m.r) * (t1 - t0);
+  // Pull bands and labels.
+  run.spans.forEach((sp, k) => {
+    if (sp.t1 < t0 || sp.t0 > t1) return;
+    const a = x(Math.max(sp.t0, t0)), b = x(Math.min(sp.t1, t1));
+    if (k % 2 === 1) el("rect", { x: a, y: m.t, width: b - a, height: H - m.t - m.b, fill: "var(--band)" }, svg);
+    if (state.view === "all") {
+      const lab = el("text", { x: a + 4, y: m.t - 5 }, svg);
+      lab.textContent = "P" + sp.pull + (sp.attempt > 1 ? "·" + sp.attempt : "");
+    }
+  });
+  // Time axis: run clock for all pulls, pull clock for one pull.
+  const base = state.view === "all" ? 0 : t0;
+  const span = t1 - t0, step = [10, 15, 30, 60, 120][[10, 15, 30, 60, 120].findIndex((v) => span / v <= 8)] || 300;
+  for (let v = Math.ceil((t0 - base) / step) * step; v <= t1 - base; v += step) {
+    const tx = el("text", { x: x(v + base), y: H - 6, "text-anchor": "middle" }, svg);
+    tx.textContent = mmss(v);
+  }
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)" }, svg);
+  return { svg, W, H, m, x, px2t, i0, i1 };
+}
+
+function lineChart(grid, def, lines, wide) {
+  const card = document.createElement("div");
+  card.className = "card" + (wide ? " wide" : "");
+  card.innerHTML = `<h2>${def.title}</h2><p class="note">${def.note}</p>`;
+  grid.appendChild(card);
+  const f = frame(card, 190);
+  const { svg, W, H, m, x, i0, i1 } = f;
+  const s = run.series;
+  let ymax = def.max || 0;
+  if (!def.max) for (const ln of lines) for (let i = i0; i <= i1; i++) ymax = Math.max(ymax, ln.vals[i] || 0);
+  ymax = niceMax(ymax || 1);
+  const y = (v) => H - m.b - v / ymax * (H - m.t - m.b);
+  for (let k = 1; k <= 4; k++) {
+    const v = ymax * k / 4;
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--grid)" }, svg);
+    const tx = el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }, svg);
+    tx.textContent = def.pct ? Math.round(v * 100) + "%" : fmt(v);
+  }
+  for (const ln of lines) {
+    let d = "";
+    for (let i = i0; i <= i1; i++) {
+      const v = ln.vals[i];
+      const newSeg = i === i0 || s.pull[i] !== s.pull[i - 1] || s.attempt[i] !== s.attempt[i - 1] || ln.vals[i - 1] == null;
+      if (v == null) continue;
+      d += (newSeg ? "M" : "L") + x(s.t[i]).toFixed(1) + "," + y(v).toFixed(1);
+    }
+    el("path", { d, fill: "none", stroke: `var(${ln.color})`, "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  }
+  attachHover(f, (i) => {
+    const rows = lines.map((ln) => ({ name: ln.name, color: ln.color, v: ln.vals[i] }))
+      .sort((a, b) => (b.v || 0) - (a.v || 0));
+    return rows.map((r) => `<div class="row"><span class="k"><i style="background:var(${r.color})"></i>${r.name}</span>` +
+      `<b>${def.pct ? fmt((r.v || 0) * 100) + "%" : fmt(r.v, (r.v || 0) < 10 ? 1 : 0)}</b></div>`).join("");
+  }, (i) => lines.map((ln) => ({ color: ln.color, cy: ln.vals[i] == null ? null : y(ln.vals[i]) })));
+}
+
+function niceMax(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const k of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (k * p >= v) return k * p;
+  return 10 * p;
+}
+
+// Event timeline: one row per hero. Presses are faint ticks; the rarer,
+// more important events get their own shapes so they read at a glance.
+const EVENT_STYLE = {
+  press: { name: "Ability press" },
+  kick: { name: "Enemy interrupted" },
+  break: { name: "Poise break" },
+  castStop: { name: "Own cast stopped" },
+  death: { name: "Death" },
+};
+function timeline(grid) {
+  const card = document.createElement("div");
+  card.className = "card wide";
+  card.innerHTML = `<h2>Events</h2><p class="note">Ticks: ability presses · ▲ enemy interrupted (kick) · ◆ poise break · ○ own cast stopped · ✕ death (red)</p>`;
+  grid.appendChild(card);
+  const rows = run.heroNames.length;
+  const f = frame(card, 34 + rows * 30);
+  const { svg, x, m } = f;
+  const { i0, i1 } = indices();
+  const s = run.series;
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  const rowY = (h) => m.t + 15 + run.heroNames.indexOf(h) * 30;
+  run.heroNames.forEach((h) => {
+    const tx = el("text", { x: m.l - 6, y: rowY(h) + 4, "text-anchor": "end" }, svg);
+    tx.textContent = h.slice(0, 7);
+    el("line", { x1: m.l, x2: f.W - m.r, y1: rowY(h), y2: rowY(h), stroke: "var(--grid)" }, svg);
+  });
+  const evs = (run.events || []).filter((e) => e.t >= t0 && e.t <= t1 && run.heroNames.includes(e.hero));
+  for (const e of evs) {
+    const cx = x(e.t), cy = rowY(e.hero), col = `var(${run.color[e.hero]})`;
+    if (e.kind === "press") el("line", { x1: cx, x2: cx, y1: cy - 5, y2: cy + 5, stroke: col, "stroke-opacity": 0.35, "stroke-width": 1 }, svg);
+  }
+  for (const e of evs) {
+    const cx = x(e.t), cy = rowY(e.hero), col = `var(${run.color[e.hero]})`;
+    const ring = { stroke: "var(--surface)", "stroke-width": 2, "paint-order": "stroke" };
+    if (e.kind === "kick") el("path", { d: `M${cx},${cy - 8} l5,8 h-10 z`, fill: col, ...ring }, svg);
+    else if (e.kind === "break") el("path", { d: `M${cx},${cy - 6} l5,6 l-5,6 l-5,-6 z`, fill: col, "fill-opacity": 0.8, ...ring }, svg);
+    else if (e.kind === "castStop") el("circle", { cx, cy, r: 5, fill: "none", stroke: col, "stroke-width": 2 }, svg);
+    else if (e.kind === "death") el("path", { d: `M${cx - 6},${cy - 6} l12,12 M${cx + 6},${cy - 6} l-12,12`, stroke: "var(--critical)", "stroke-width": 3, "stroke-linecap": "round" }, svg);
+  }
+  attachHover(f, (i, t) => {
+    const near = evs.filter((e) => e.kind !== "press" && Math.abs(e.t - t) <= Math.max(1.5, state.smooth / 2))
+      .slice(0, 8);
+    const presses = evs.filter((e) => e.kind === "press" && Math.abs(e.t - t) <= 1).length;
+    let html = near.map((e) => `<div class="row"><span class="k"><i style="background:var(${e.kind === "death" ? "--critical" : run.color[e.hero]})"></i>${e.hero}</span>` +
+      `<b>${EVENT_STYLE[e.kind]?.name || e.kind}</b></div><div class="h">${[e.what, e.detail].filter(Boolean).join(" · ")} @ ${pullClock(e.t)}</div>` +
+      (e.kind === "death" ? deathRecap(e) : "")).join("");
+    html += `<div class="h">${presses} presses within ±1 s</div>`;
+    return html;
+  });
+}
+
+// Event time as "m:ss into pull N", matching the cursor header.
+function pullClock(t) {
+  const sp = run.spans.find((p) => t >= p.t0 - 1e-6 && t <= p.t1 + 1e-6);
+  return sp ? `${mmss(t - sp.t0)} into P${sp.pull}` : mmss(t);
+}
+
+// Death recap from the run's death list: who did the damage in the last seconds.
+function deathRecap(e) {
+  const d = (run.deaths || []).find((x) => x.hero === e.hero && x.pull === e.pull);
+  if (!d || !d.sources) return "";
+  return Object.entries(d.sources).sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .map(([k, v]) => `<div class="row"><span class="k">${k}</span><b>${v}</b></div>`).join("") +
+    (d.lastSave ? `<div class="h">Last save: ${d.lastSave}</div>` : "");
+}
+
+// Shared crosshair: hovering any chart moves the cursor on all of them.
+function attachHover(f, rowsAt, dotsAt) {
+  const { svg, H, m } = f;
+  const cursor = el("line", { y1: m.t, y2: H - m.b, stroke: "var(--ink-2)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const dots = el("g", {}, svg);
+  const c = { f, cursor, dots, dotsAt };
+  charts.push(c);
+  const tip = document.getElementById("tip");
+  const s = run.series;
+  const hit = el("rect", { x: m.l, y: 0, width: f.W - m.l - m.r, height: H, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", (ev) => {
+    const r = svg.getBoundingClientRect();
+    const px = (ev.clientX - r.left) * f.W / r.width;
+    const t = f.px2t(px);
+    let best = f.i0;
+    for (let i = f.i0; i <= f.i1; i++) if (Math.abs(s.t[i] - t) < Math.abs(s.t[best] - t)) best = i;
+    for (const o of charts) placeCursor(o, best);
+    const sp = run.spans.find((p) => best >= p.i0 && best <= p.i1);
+    tip.innerHTML = `<div class="h">Pull ${s.pull[best]} · ${mmss(s.t[best] - sp.t0)} into pull</div>` + rowsAt(best, t);
+    tip.style.display = "block";
+    const tw = tip.offsetWidth;
+    tip.style.left = (ev.clientX + 16 + tw > innerWidth ? ev.clientX - tw - 16 : ev.clientX + 16) + "px";
+    tip.style.top = (ev.clientY + 12) + "px";
+  });
+  hit.addEventListener("mouseleave", () => {
+    tip.style.display = "none";
+    for (const o of charts) { o.cursor.setAttribute("visibility", "hidden"); o.dots.innerHTML = ""; }
+  });
+}
+function placeCursor(o, i) {
+  const cx = o.f.x(run.series.t[i]);
+  o.cursor.setAttribute("x1", cx); o.cursor.setAttribute("x2", cx);
+  o.cursor.setAttribute("visibility", "visible");
+  o.dots.innerHTML = "";
+  if (!o.dotsAt) return;
+  for (const d of o.dotsAt(i)) if (d.cy != null)
+    el("circle", { cx, cy: d.cy, r: 4, fill: `var(${d.color})`, stroke: "var(--surface)", "stroke-width": 2 }, o.dots);
+}
+
+// Table view: per pull, per hero, rates over the pull's fight seconds.
+function renderTable(main) {
+  const s = run.series;
+  const spans = state.view === "all" ? run.spans : [run.spans[+state.view]];
+  const cols = ["damage", "heal", "threat", "poise", "taken", "mitigationGiven", "ampGiven"];
+  const heads = ["DPS", "HPS", "TPS", "PPS", "Taken/s", "Mitigation/s", "Amp/s", "Hard CC'd", "Casting"];
+  let html = `<div class="card wide"><table><tr><th>Pull</th><th>Hero</th>${heads.map((h) => `<th>${h}</th>`).join("")}</tr>`;
+  for (const sp of spans) for (const h of run.heroNames) {
+    let dt = 0; const sum = {}; let cc = 0, cast = 0;
+    for (let i = sp.i0; i <= sp.i1; i++) {
+      dt += s.dt[i];
+      for (const c of cols) sum[c] = (sum[c] || 0) + s.heroes[h][c][i];
+      cc += s.heroes[h].hardCc[i] * s.dt[i];
+      cast += s.heroes[h].casting[i] * s.dt[i];
+    }
+    html += `<tr><td>${sp.pull}${sp.attempt > 1 ? "·" + sp.attempt : ""}</td><td>${h}</td>` +
+      cols.map((c) => `<td>${fmt(sum[c] / dt, 1)}</td>`).join("") +
+      `<td>${fmt(cc / dt * 100, 1)}%</td><td>${fmt(cast / dt * 100, 1)}%</td></tr>`;
+  }
+  main.innerHTML = html + "</table></div>";
+}
+
+// ---- Wiring ---------------------------------------------------------------
+function readFile(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try { load(JSON.parse(r.result)); }
+    catch (e) { document.getElementById("main").innerHTML = `<div class="drop err">Could not read that file: ${e.message}</div>`; }
+  };
+  r.readAsText(file);
+}
+document.getElementById("file").addEventListener("change", (e) => e.target.files[0] && readFile(e.target.files[0]));
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+document.getElementById("view").addEventListener("change", (e) => { state.view = e.target.value; render(); });
+document.getElementById("smooth").addEventListener("change", (e) => { state.smooth = +e.target.value; render(); });
+document.getElementById("tableBtn").addEventListener("click", (e) => {
+  state.table = !state.table; e.target.setAttribute("aria-pressed", state.table); render();
+});
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+const embedded = JSON.parse(document.getElementById("embedded").textContent);
+if (embedded) load(embedded);
+</script>
+</body>
+</html>

@@ -1187,6 +1187,11 @@ ClientInputPacket CrewPilot::drive(
     } else {
       order = Orders::Order{};
     }
+    // Casting: stand and let it land. A new move order would stop it.
+    if (me.castSlot >= 0) {
+      input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+      input.moveX = input.moveY = 0;
+    }
 
     if (crew && target && crew->rotate(me, players, enemies, target, input)) {
       // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.

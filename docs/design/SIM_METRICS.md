@@ -62,17 +62,30 @@ then the share kept off, by kind:
 
 | Kind | What it is | Credited to |
 | --- | --- | --- |
-| kit | the hero's own damage reduction (`onTakeDamage`) | self, passive |
+| kit | the hero's own damage reduction (`onTakeDamage`) | self; the button whose state did it when the kit names one (Mina's Dive, Volgore's Grit) |
 | plate | Defender plate on melee hits | self, passive |
 | dodge | intangible | self, passive |
 | guard | a hero's guard (`onAllyAttacked`) | the guard's hero and button |
 | shared | damage another hero took on (`onCreatureDamaged`) | that hero and button |
 | Guard | a Guard stack spent | who put it on |
 | Fortified | Fortified | who put it on |
-| Weakened | Weakened on the enemy that hit | who put it on |
-| winded | the enemy was Winded (poise) | whoever hit it last (the crew filled it) |
+| Weakened | Weakened on the enemy when the attack fired (not when it lands) | who put it on |
+| winded | the enemy was Winded (poise) | split by each hero's share of the poise that winded it |
 | infusion | the hero's infusions | self, passive |
-| shield | a shield absorbed it | who cast the shield |
+| shield | a shield absorbed it | split across the shield's parts by what each giver put in and is still left |
+| cheat death | damage past the last health point that something stopped from killing | self, passive |
+
+Each reduction is booked exactly, step by step in the order the game
+applies it: what the hit was before the step, minus what it was after.
+A step that raises the damage (Vulnerable, a spent Expose) goes to
+*amp on me* instead. So for every hero, always:
+
+`in + amp on me = taken + overkill + Σ mitigated on me`
+
+The report checks this for every hero and prints `ledger balance: ok`,
+or `LEDGER OUT OF BALANCE` (the InstanceRoute test fails on it, and the
+sim exits with code 3). If it ever fails, a damage path is missing from
+the ledger: fix the booking, not the check.
 
 *gave mitigation* is what that hero's buttons kept off anyone (own
 included), by button; *to allies* is the part on others.
@@ -84,7 +97,12 @@ opening (who stunned, grabbed or knocked it up), Off Balance (the
 breaker, as *poise break*), and the attacker's own kit and infusions. The
 extra, `damage × (1 − 1/product)`, is split across them by each one's
 share of the log of the product, so stacked amps share fairly and the
-parts add up to the whole. *gave amp* is what a hero's buttons added to
+parts add up to the whole. Each multiplier is the true marginal one:
+Empowered is the attacker's damage with it over without it (so a
+Weakened attacker's Empowered is not overstated); Vulnerable on a
+Fortified enemy is `(1 + v − f) / (1 − f)`; Sharpened (a crit chance
+buff) counts at its expected value, `1 + c·(m − 1)` with it over
+without, so a lucky crit is not credited to the buff. *gave amp* is what a hero's buttons added to
 anyone's hits; *to allies* the part on others' hits; *got* what others
 added to this hero's. Crits are not amps.
 
@@ -101,9 +119,13 @@ added to this hero's. Crits are not amps.
   whoever's control it was, else to whoever hit it last).
 - **Hard CC'd**: share of a hero's fight time stunned, grappled or
   confused, by effect and the enemy that put it on; silence apart.
-- **Casts stopped**, per button and reason: `fizzled`, `<effect> by
-  <enemy>`, or `knocked` (forced motion stops a cast; its enemy is not
-  known).
+- **Casts stopped**, per button, reason and source. The game reports
+  every stop (`AbilitySystem::castStopSink`) with one of: `moved` (the
+  player gave a new move order), `control` (stun, grapple or confuse,
+  with who put it on), `silenced` (with who), `forced` (knocked, pulled
+  or thrown, with who; "by the game" when a teleport or reset moved
+  them), `died`, `fizzled` (the target was gone or out of reach when it
+  finished) and `other`. Casts that finish count as *landed*.
 
 ## Buff uptime
 
@@ -167,9 +189,48 @@ cooldowns, his distance, and his last save (which, on whom, how long ago).
 health and target every 2 s of that pull. Two bugs that this found: the
 crew walked back to the ship mid-fight, and left a straggler behind.
 
-Seeds currently change little: a run plays out almost the same whatever
-the seed, so one run is one sample. Judge a change by more than one map
-or crew until there is real variance.
+## Variance: judge by batches
+
+The seed sets the map layout and the combat dice (crits, dodges, procs).
+Runs are chaotic: a tiny change moves a pull by 30 to 40 s and deaths
+range from 0 to 7 across seeds. **One run is one sample; never tune on
+one.** Use a batch:
+
+`ArenaSim --instance --brain --seed S --seeds N [--metrics out.json]`
+
+runs seeds S..S+N−1 (S defaults to 7) and prints, for every headline number, the mean, a 95%
+confidence interval (Student's t), the standard deviation, min and max.
+With `--metrics` it writes the batch summary to `out.json` and each run
+to `out.seedK.json`. Compare two versions by whether their intervals
+overlap; with 6 seeds a hero's DPS interval is about ±20%, so a smaller
+change needs more seeds.
+
+## Time series and charts
+
+Every run's JSON (`metricsVersion` 2) has:
+
+- `series`: one sample per second of fight time, column by column. `t`
+  is the run's fight clock (it only runs during pulls), `dt` the sample's
+  length (the last of a pull is shorter), `pull` and `attempt`. Per hero:
+  amounts in that second (`damage`, `heal`, `overheal`, `threat`,
+  `poise`, `mitigationGiven`, `ampGiven`, `taken`, `rawIn`,
+  `mitigatedOnMe`; divide by `dt` for a rate) and states averaged over
+  it (`hp` and `shield` as a share of max, `alive`, `hardCc`,
+  `casting`). For enemies: `engaged`, `hardCc`, `silenced` (counts).
+- `events`: pull start and end, every press, cast stop, poise break,
+  kick (hard or soft) and death, with time, hero and detail.
+- `balance`: the ledger check above, per hero.
+
+The series sums to the same totals as the tables, because it is read
+from the same ledger.
+
+To look at a run, open `tools/sim_charts/index.html` in a browser and
+pick the file (or drop it on the page). It draws DPS, HPS, TPS, poise,
+health, damage taken, mitigation and amp given, hard CC on heroes,
+casting, enemies engaged and controlled, and an event timeline, for the
+whole run with pull bands or one pull at a time, with a shared cursor,
+smoothing and a table view. `python3 tools/sim_charts/bundle.py run.json
+out.html` makes one file with the run inside, to share.
 
 ## JSON
 
