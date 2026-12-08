@@ -74,6 +74,29 @@ th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--gri
 th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
 th { color: var(--ink-2); font-weight: 500; }
 .err { color: var(--critical); }
+/* Ability timeline: names down the left, time across the top. */
+.atl-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  margin-bottom: 8px; }
+.atl-tabs { display: flex; gap: 6px; }
+.atl-tabs button { display: inline-flex; gap: 6px; align-items: center; }
+.atl-tabs button i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+.atl { display: flex; border-top: 1px solid var(--grid); }
+.atl-names { flex: 0 0 210px; }
+.atl-name { height: 36px; display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--grid); padding-right: 8px; }
+.atl-name .ico { width: 26px; height: 26px; border-radius: 4px; flex: 0 0 26px;
+  background: var(--grid); display: grid; place-items: center; font-size: 10px;
+  color: var(--ink-2); overflow: hidden; }
+.atl-name .ico img { width: 100%; height: 100%; display: block; }
+.atl-name .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atl-name .nm small { color: var(--ink-2); }
+.atl-name.unused .nm { color: var(--ink-2); }
+.atl-name .ct { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 12px; }
+.atl-axis-pad { height: 28px; border-bottom: 1px solid var(--grid); }
+.atl-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; }
+.atl-scroll svg { width: auto; }
+.atl-key { color: var(--ink-2); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap;
+  margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -110,7 +133,7 @@ const fmt = (v, d = 0) => (v == null || !isFinite(v)) ? "–" :
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 let run = null;          // parsed metrics file
-let state = { view: "all", smooth: 5, table: false };
+let state = { view: "all", smooth: 5, table: false, atlHero: null, atlZoom: 30 };
 const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
 
 // ---- Chart definitions ----------------------------------------------------
@@ -223,6 +246,7 @@ function render() {
   lineChart(grid, { title: "Enemies", note: "Enemies engaged, hard CC'd and silenced (count, averaged over each second)", kind: "level" },
     ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
   timeline(grid);
+  abilityTimeline(grid);
 }
 
 function frame(card, height) {
@@ -424,6 +448,184 @@ function renderTable(main) {
       `<td>${fmt(cc / dt * 100, 1)}%</td><td>${fmt(cast / dt * 100, 1)}%</td></tr>`;
   }
   main.innerHTML = html + "</table></div>";
+}
+
+
+// ---- Ability timeline -------------------------------------------------------
+// One hero at a time: every button as a row (icon and name on the left, how
+// many times it was pressed on the right), time across the top. A press is
+// the button's icon at the moment it went off; a cast is the icon with a bar
+// for as long as it was cast, and a mark at the end if it did not land.
+const STOP_MARK = {
+  landed: null,
+  fizzled: { sym: "⊘", name: "Fizzled (target gone)", color: "--ink-2" },
+  moved: { sym: "↩", name: "Cancelled by moving", color: "--ink-2" },
+  died: { sym: "✝", name: "Died", color: "--critical" },
+  "pull over": { sym: "|", name: "Pull ended", color: "--ink-2" },
+  enemy: { sym: "✕", name: "Interrupted by an enemy (control, silence, knock)", color: "--critical" },
+  game: { sym: "✕", name: "Stopped by the game (a teleport)", color: "--ink-2" },
+};
+function stopKind(detail) {
+  if (!detail || detail === "landed") return "landed";
+  if (STOP_MARK[detail]) return detail;
+  if (/by the game$/.test(detail)) return "game";
+  if (/^(control|silenced|forced motion)/.test(detail)) return "enemy";
+  return "enemy";
+}
+function iconUrl(path) {
+  if (!path) return null;
+  if (run.icons && run.icons[path]) return run.icons[path];
+  return "../../" + path;  // opened from tools/sim_charts in the repo
+}
+function initials(name) {
+  return name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+}
+function abilityTimeline(grid) {
+  const heroes = (run.heroes || []).filter((h) => h.kitButtons && h.kitButtons.length);
+  if (!heroes.length) return;  // an older metrics file
+  if (!state.atlHero || !heroes.find((h) => h.name === state.atlHero)) state.atlHero = heroes[0].name;
+  const hero = heroes.find((h) => h.name === state.atlHero);
+  const card = document.createElement("div");
+  card.className = "card wide";
+  grid.appendChild(card);
+  const head = document.createElement("div");
+  head.className = "atl-head";
+  head.innerHTML = `<h2>Ability timeline</h2><div class="atl-tabs">${heroes.map((h) =>
+    `<button data-h="${h.name}" aria-pressed="${h.name === hero.name}"><i style="background:var(${run.color[h.name]})"></i>${h.name}</button>`).join("")}</div>
+    <label class="note" style="display:flex;gap:6px;align-items:center;margin:0">Zoom <select id="atlZoom">
+    ${[["fit", "Fit"], [10, "10 px/s"], [30, "30 px/s"], [80, "80 px/s"], [200, "200 px/s"]].map(([v, l]) =>
+      `<option value="${v}" ${String(state.atlZoom) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+  card.appendChild(head);
+  head.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { state.atlHero = b.dataset.h; render(); }));
+  head.querySelector("#atlZoom").addEventListener("change", (e) => {
+    state.atlZoom = e.target.value === "fit" ? "fit" : +e.target.value; render();
+  });
+
+  const { i0, i1 } = indices();
+  const s = run.series;
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  const evs = (run.events || []).filter((e) => e.hero === hero.name && e.t >= t0 - 0.01 && e.t <= t1 + 0.01);
+  const buttons = hero.kitButtons;
+  const castSlots = new Set(buttons.filter((b) => b.castMs > 0).map((b) => b.slot));
+  const count = {};
+  for (const e of evs) {
+    if ((e.kind === "press" && !castSlots.has(e.slot)) || e.kind === "cast" || e.kind === "channel")
+      count[e.slot] = (count[e.slot] || 0) + 1;
+  }
+  const wrap = document.createElement("div");
+  wrap.className = "atl";
+  card.appendChild(wrap);
+  const names = document.createElement("div");
+  names.className = "atl-names";
+  names.innerHTML = `<div class="atl-axis-pad"></div>` + buttons.map((b) => {
+    const url = iconUrl(b.icon);
+    const n = count[b.slot] || 0;
+    return `<div class="atl-name ${n ? "" : "unused"}"><span class="ico">${url ? `<img src="${url}" alt="" onerror="this.replaceWith(document.createTextNode('${initials(b.name)}'))">` : initials(b.name)}</span>` +
+      `<span class="nm">${b.name}${b.castMs > 0 ? ` <small>${(b.castMs / 1000).toFixed(1)} s cast</small>` : ""}</span><span class="ct">${n}</span></div>`;
+  }).join("");
+  wrap.appendChild(names);
+  const scroll = document.createElement("div");
+  scroll.className = "atl-scroll";
+  wrap.appendChild(scroll);
+  const fitW = Math.max(300, card.clientWidth - 24 - 210);
+  const pps = state.atlZoom === "fit" ? fitW / Math.max(1, t1 - t0) : state.atlZoom;
+  const ROW = 37, AX = 29, ICON = 24;
+  const W = Math.max(fitW, (t1 - t0) * pps + ICON + 8), H = AX + buttons.length * ROW;
+  const svg = el("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}` }, scroll);
+  const x = (t) => 4 + (t - t0) * pps;
+  const rowOf = {};
+  buttons.forEach((b, k) => { rowOf[b.slot] = k; });
+  const rowY = (slot) => AX + rowOf[slot] * ROW;
+  // Pull bands, row lines, the time axis.
+  run.spans.forEach((sp, k) => {
+    if (sp.t1 < t0 || sp.t0 > t1) return;
+    const a = x(Math.max(sp.t0, t0)), b = x(Math.min(sp.t1, t1));
+    if (k % 2 === 1) el("rect", { x: a, y: AX, width: b - a, height: H - AX, fill: "var(--band)" }, svg);
+    if (state.view === "all") { const l = el("text", { x: a + 3, y: 11 }, svg); l.textContent = "P" + sp.pull; }
+  });
+  buttons.forEach((b) => el("line", { x1: 0, x2: W, y1: rowY(b.slot) + ROW - 0.5, y2: rowY(b.slot) + ROW - 0.5, stroke: "var(--grid)" }, svg));
+  el("line", { x1: 0, x2: W, y1: AX - 0.5, y2: AX - 0.5, stroke: "var(--axis)" }, svg);
+  const base = state.view === "all" ? 0 : t0;
+  const major = [1, 2, 5, 10, 15, 30, 60, 120].find((v) => v * pps >= 70) || 300;
+  const minor = major / 5;
+  for (let k = Math.ceil((t0 - base) / minor - 1e-6); k * minor <= t1 - base + 1e-6; k++) {
+    const v = k * minor;
+    const isMajor = k % 5 === 0;
+    el("line", { x1: x(v + base), x2: x(v + base), y1: AX - (isMajor ? 10 : 5), y2: AX - 1, stroke: "var(--axis)" }, svg);
+    if (isMajor) { const tx = el("text", { x: x(v + base) + 3, y: AX - 12 }, svg); tx.textContent = mmss(Math.round(v)); }
+  }
+  // Bars first (casts and channels), then icons on top, then stop marks.
+  const icons = el("g", {}, null), marks = el("g", {}, null);
+  const color = `var(${run.color[hero.name]})`;
+  const gradId = "atlg" + hero.name.replace(/\W/g, "");
+  const defs = el("defs", {}, svg);
+  const g = el("linearGradient", { id: gradId, x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
+  el("stop", { offset: "0%", "stop-color": color, "stop-opacity": 0.25 }, g);
+  el("stop", { offset: "100%", "stop-color": color, "stop-opacity": 0.85 }, g);
+  const hits = [];  // for the tooltip: [x0, x1, y0, y1, html]
+  const label = (e) => buttons.find((b) => b.slot === e.slot)?.name || e.what;
+  const addIcon = (e, url, name) => {
+    if (rowOf[e.slot] == null) return;
+    const ix = x(e.t), iy = rowY(e.slot) + (ROW - ICON) / 2;
+    el("rect", { x: ix, y: iy, width: ICON, height: ICON, rx: 3, fill: "var(--grid)", stroke: "var(--ring)" }, icons);
+    if (url) el("image", { href: url, x: ix, y: iy, width: ICON, height: ICON, preserveAspectRatio: "xMidYMid slice" }, icons);
+    else { const t = el("text", { x: ix + ICON / 2, y: iy + 16, "text-anchor": "middle" }, icons); t.textContent = initials(name); }
+  };
+  for (const e of evs) {
+    if (rowOf[e.slot] == null) continue;
+    const b = buttons.find((q) => q.slot === e.slot);
+    const url = iconUrl(b.icon);
+    const y = rowY(e.slot);
+    if (e.kind === "cast" || e.kind === "channel") {
+      const xa = x(e.t), xb = Math.max(xa + ICON, x(e.t + e.dur));
+      el("rect", { x: xa, y: y + (ROW - ICON) / 2, width: xb - xa, height: ICON, rx: 3, fill: `url(#${gradId})`, stroke: color, "stroke-opacity": 0.6 }, svg);
+      addIcon(e, url, b.name);
+      const k = e.kind === "cast" ? stopKind(e.detail) : "landed";
+      const m = STOP_MARK[k];
+      if (m) {
+        const tx = el("text", { x: xb + 3, y: y + ROW / 2 + 6, style: `fill:var(${m.color});font-size:17px;font-weight:700` }, marks);
+        tx.textContent = m.sym;
+      }
+      hits.push([xa, xb + (m ? 16 : 0), y, y + ROW,
+        `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>${e.kind === "cast" ? (k === "landed" ? "landed" : e.detail) : "channel"}</b></div>` +
+        `<div class="h">${e.dur.toFixed(2)} s${b.castMs > 0 ? ` of ${(b.castMs / 1000).toFixed(2)} s` : ""}</div>`]);
+    } else if (e.kind === "press" && !castSlots.has(e.slot)) {
+      addIcon(e, url, b.name);
+      hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>pressed</b></div>`]);
+    }
+  }
+  svg.appendChild(icons);
+  svg.appendChild(marks);
+  // Hover: what is under the pointer, and the shared cursor on every chart.
+  const cursor = el("line", { y1: AX, y2: H, stroke: "var(--ink-2)", visibility: "hidden" }, svg);
+  const tip = document.getElementById("tip");
+  svg.addEventListener("mousemove", (ev) => {
+    const r = svg.getBoundingClientRect();
+    const px = ev.clientX - r.left, py = ev.clientY - r.top;
+    const t = t0 + (px - 4) / pps;
+    cursor.setAttribute("x1", px); cursor.setAttribute("x2", px); cursor.setAttribute("visibility", "visible");
+    let best = i0;
+    for (let i = i0; i <= i1; i++) if (Math.abs(s.t[i] - t) < Math.abs(s.t[best] - t)) best = i;
+    for (const o of charts) placeCursor(o, best);
+    const under = hits.filter((h) => px >= h[0] - 2 && px <= h[1] + 2 && py >= h[2] && py <= h[3]);
+    if (!under.length) { tip.style.display = "none"; return; }
+    tip.innerHTML = under.slice(-3).map((h) => h[4]).join("<hr style='border:0;border-top:1px solid var(--grid)'>");
+    tip.style.display = "block";
+    const tw = tip.offsetWidth;
+    tip.style.left = (ev.clientX + 16 + tw > innerWidth ? ev.clientX - tw - 16 : ev.clientX + 16) + "px";
+    tip.style.top = (ev.clientY + 12) + "px";
+  });
+  svg.addEventListener("mouseleave", () => {
+    tip.style.display = "none"; cursor.setAttribute("visibility", "hidden");
+    for (const o of charts) { o.cursor.setAttribute("visibility", "hidden"); o.dots.innerHTML = ""; }
+  });
+  const key = document.createElement("div");
+  key.className = "atl-key";
+  key.innerHTML = `<span>Icon: pressed · icon with bar: cast, as long as it was cast</span>` +
+    Object.values(STOP_MARK).filter(Boolean).filter((m, i, a) => a.findIndex((q) => q.name === m.name) === i)
+      .map((m) => `<span><b style="color:var(${m.color})">${m.sym}</b> ${m.name}</span>`).join("") +
+    `<span>Numbers: presses in view</span>`;
+  card.appendChild(key);
 }
 
 // ---- Wiring ---------------------------------------------------------------

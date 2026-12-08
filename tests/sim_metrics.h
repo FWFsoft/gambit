@@ -108,6 +108,18 @@ struct Hero {
   // Mina: Heat on the ball and the Big One when they were spent.
   int lastHeat = 0, lastBig = 0;
   std::vector<int> heatAtSpend, bigAtSpend;
+  // The cast (castSlot) and channel (chargeSlot) under way, for the
+  // ability timeline: which button, since when, and why a cast stopped.
+  int openCast = -1, openChan = -1;
+  float openCastT = 0.0f, openChanT = 0.0f;
+  std::string castWhy;
+  // The kit's own counts (AbilitySystem::kitNote), during pulls only.
+  std::map<std::string, float> kit, lastKit;
+  // Movement in fights; for Mina, the part spent going after a ball that
+  // will not come back by itself (lying on the ground, or riding an enemy).
+  float lastX = 0.0f, lastY = 0.0f;
+  int moveTicks = 0, chaseTicks = 0;
+  float moveDist = 0.0f, chaseDist = 0.0f;
   // Zephyr: Storm Cells and what came with them.
   int lastCalmTick = -100000, lastHurricaneTick = -100000;
   int lastCellTick = -100000;
@@ -172,6 +184,8 @@ struct Event {
   std::string hero;    // who (empty for pull)
   std::string what;    // the button, or the pull's result
   std::string detail;  // why a cast stopped, hard or soft, ...
+  int slot = -1;       // the button (press, cast, channel, castStop)
+  float dur = 0.0f;    // cast and channel: how long it ran, in seconds
 };
 
 // One pull attempt, for the per-pull table: how long it took and every
@@ -226,7 +240,8 @@ class Run {
         h.movedOff++;
       }
       h.castStops[slotLabel(h, slot) + ": " + why]++;
-      event("castStop", h.name, slotLabel(h, slot), why);
+      event("castStop", h.name, slotLabel(h, slot), why, slot);
+      h.castWhy = why;
     };
   }
   ~Run() {
@@ -264,6 +279,7 @@ class Run {
     for (auto& [id, h] : heroes) {
       h.hp.clear();
       h.lastCastSlot = -1;
+      h.openCast = h.openChan = -1;
       totals(id, h.pullStart);
       h.pullAliveTicks = 0;
       cumulative(id, h.lastSample.data());
@@ -275,13 +291,45 @@ class Run {
         h.lastSoft[s] = L.kicksSoft[s];
       }
       h.lastUses = usesOf(id);
+      h.lastKit = L.kit;
+      h.lastX = players.at(id).x;
+      h.lastY = players.at(id).y;
     }
     event("pull", "", "start", attempt > 1 ? "again" : "");
+  }
+
+  // Casts and channels as spans on the ability timeline: a "cast" event
+  // from start to end, with how it ended (landed, or why it stopped); a
+  // "channel" for a held button.
+  void trackSpans(Hero& h, int castSlot, int chargeSlot) {
+    const float now = tick / static_cast<float>(HZ);
+    if (castSlot != h.openCast) {
+      if (h.openCast >= 0) {
+        event("cast", h.name, slotLabel(h, h.openCast),
+              h.castWhy.empty() ? "landed" : h.castWhy, h.openCast,
+              h.openCastT);
+      }
+      h.openCast = castSlot;
+      h.openCastT = now;
+      h.castWhy.clear();
+    }
+    if (chargeSlot != h.openChan) {
+      if (h.openChan >= 0) {
+        event("channel", h.name, slotLabel(h, h.openChan), "", h.openChan,
+              h.openChanT);
+      }
+      h.openChan = chargeSlot;
+      h.openChanT = now;
+    }
   }
 
   // The pull attempt is over: "cleared", "wiped" or "timeout".
   void endPull(const char* result, float seconds) {
     if (sinceSample > 0) sample();
+    for (auto& [id, h] : heroes) {
+      if (h.openCast >= 0) h.castWhy = "pull over";
+      trackSpans(h, -1, -1);
+    }
     event("pull", "", "end", result);
     inPull = false;
     PullRow row;
@@ -319,7 +367,7 @@ class Run {
       std::array<bool, SLOTS> pressed{};
       for (int s = 0; s < SLOTS; s++) pressed[s] = uses[s] != h.lastUses[s];
       for (int s = 0; s < SLOTS; s++) {
-        if (pressed[s]) event("press", h.name, slotLabel(h, s), "");
+        if (pressed[s]) event("press", h.name, slotLabel(h, s), "", s);
       }
       {
         // New breaks and kicks, as events, by the button that did them.
@@ -338,7 +386,33 @@ class Run {
           h.lastHard[s] = L.kicksHard[s];
           h.lastSoft[s] = L.kicksSoft[s];
         }
+        for (const auto& [key, total] : L.kit) {
+          h.kit[key] += total - h.lastKit[key];
+          h.lastKit[key] = total;
+        }
       }
+      {
+        const float mx = p.x - h.lastX, my = p.y - h.lastY;
+        const float moved = std::sqrt(mx * mx + my * my);
+        h.lastX = p.x;
+        h.lastY = p.y;
+        if (p.isAlive() && moved > 0.5f && moved < 60.0f) {  // not a teleport
+          h.moveTicks++;
+          h.moveDist += moved;
+          namespace T = Arena::Tuning;
+          const uint8_t ball = p.kitMode & T::MINA_BALL_MASK;
+          if (p.characterId == Arena::CharacterId::Mina &&
+              (ball == T::MINA_BALL_GROUND || ball == T::MINA_BALL_STUCK)) {
+            const float bx = p.kitX - p.x, by = p.kitY - p.y;
+            if (mx * bx + my * by >
+                0.7f * moved * std::sqrt(bx * bx + by * by)) {
+              h.chaseTicks++;
+              h.chaseDist += moved;
+            }
+          }
+        }
+      }
+      trackSpans(h, p.castSlot, p.chargeSlot);
       h.lastCastSlot = p.castSlot;
       h.lastUses = uses;
       h.hp.push_back(p.isDead() ? 0.0f : p.health / std::max(1.0f, p.maxHealth));
@@ -921,6 +995,41 @@ class Run {
       writeTicks(f, h.givenEnemies);
       std::fprintf(f, ",\n   \"signals\": {");
       writeSignals(f, h);
+      std::fprintf(f, "},\n   \"kitButtons\": [");
+      {
+        const Arena::KitInfo* kit = Arena::kitInfo(h.characterId);
+        bool firstButton = true;
+        for (int s = 0; kit && s < SLOTS; s++) {
+          const Arena::AbilityInfo* a = Arena::slotAbility(*kit, s);
+          if (!a || !h.exists[s]) continue;
+          std::fprintf(f,
+                       "%s{\"slot\": %d, \"name\": \"%s\", \"icon\": \"%s\", "
+                       "\"castMs\": %.0f, \"cooldownMs\": %.0f, \"onGcd\": %s, "
+                       "\"mode\": %d}",
+                       firstButton ? "" : ", ", s,
+                       jsonEscape(h.names[s]).c_str(),
+                       a->icon ? jsonEscape(a->icon).c_str() : "", a->castMs,
+                       a->cooldownMs, a->onGcd ? "true" : "false",
+                       static_cast<int>(a->mode));
+          firstButton = false;
+        }
+      }
+      std::fprintf(f, "]");
+      std::fprintf(f,
+                   ",\n   \"movement\": {\"movingSeconds\": %.1f, "
+                   "\"distance\": %.0f, \"chasingBallSeconds\": %.1f, "
+                   "\"chasingBallDistance\": %.0f}",
+                   h.moveTicks / static_cast<float>(HZ), h.moveDist,
+                   h.chaseTicks / static_cast<float>(HZ), h.chaseDist);
+      std::fprintf(f, ",\n   \"kit\": {");
+      {
+        bool firstKey = true;
+        for (const auto& [key, v] : h.kit) {
+          std::fprintf(f, "%s\"%s\": %.2f", firstKey ? "" : ", ",
+                       jsonEscape(key).c_str(), v);
+          firstKey = false;
+        }
+      }
       std::fprintf(f, "},\n   \"abilities\": [");
       first = true;
       for (int s = 0; s < BUCKETS; s++) {
@@ -1045,10 +1154,11 @@ class Run {
       const Event& e = events[i];
       std::fprintf(f,
                    "%s\n  {\"t\": %.2f, \"pull\": %d, \"kind\": \"%s\", "
-                   "\"hero\": \"%s\", \"what\": \"%s\", \"detail\": \"%s\"}",
+                   "\"hero\": \"%s\", \"what\": \"%s\", \"detail\": \"%s\", "
+                   "\"slot\": %d, \"dur\": %.2f}",
                    i ? "," : "", e.t, e.pull, e.kind.c_str(),
                    jsonEscape(e.hero).c_str(), jsonEscape(e.what).c_str(),
-                   jsonEscape(e.detail).c_str());
+                   jsonEscape(e.detail).c_str(), e.slot, e.dur);
     }
     std::fprintf(f, "]");
   }
@@ -1146,9 +1256,14 @@ class Run {
   std::vector<Event> events;
 
   void event(const char* kind, const std::string& hero, const std::string& what,
-             const std::string& detail) {
+             const std::string& detail, int slot = -1, float startT = -1.0f) {
     Event e;
     e.t = tick / static_cast<float>(HZ);
+    e.slot = slot;
+    if (startT >= 0.0f) {
+      e.dur = e.t - startT;
+      e.t = startT;
+    }
     e.pull = pull;
     e.kind = kind;
     e.hero = hero;
@@ -1374,6 +1489,32 @@ class Run {
                     "%zu times at %.1f\n",
                     h.heatAtSpend.size(), mean(h.heatAtSpend), full,
                     h.bigAtSpend.size(), mean(h.bigAtSpend));
+        auto k = [&](const char* key) {
+          auto it = h.kit.find(key);
+          return it == h.kit.end() ? 0.0f : it->second;
+        };
+        std::printf(
+            "      Kicks: %.0f Perfect, %.0f with the ball, %.0f mini; Boot "
+            "Shot took the ball %.0f times; Heat lost at 10: %.0f of %.0f\n",
+            k("kick.perfect"), k("kick.ball"), k("kick.mini"), k("boot.ball"),
+            k("heat.lostAtCap"), k("heat.gained") + k("heat.lostAtCap"));
+        std::printf(
+            "      Big One: down %.0f times for %.0f s; Heat %.0f from heads "
+            "(%.0f Kicks aimed at it), %.0f from blasts; off by R %.0f, by "
+            "itself %.0f; Kicks while it was down: %.0f Perfect, %.0f with "
+            "the ball, %.0f mini\n",
+            k("big.placed"), k("big.upSeconds"), k("big.heatFromHeads"),
+            k("big.kickedAt.perfect") + k("big.kickedAt.ball"),
+            k("big.heatFromBlasts"), k("big.offPressed"), k("big.offByItself"),
+            k("bigUp.kick.perfect"), k("bigUp.kick.ball"),
+            k("bigUp.kick.mini"));
+        std::printf(
+            "      Ball: at her feet %.0f s, out %.0f s, coming back %.0f s, "
+            "re-forming %.0f s, lying %.0f s, riding %.0f s; she went after "
+            "it %.1f s of %.0f s moving\n",
+            k("ball.feet"), k("ball.out"), k("ball.back"), k("ball.gone"),
+            k("ball.ground"), k("ball.stuck"), h.chaseTicks / float(HZ),
+            h.moveTicks / float(HZ));
       } else if (h.characterId == CI::Zephyr) {
         std::printf("    Zephyr: %d Storm Cells, %d after a Calm (%.1fs from Calm), "
                     "%d with a Hurricane; casts fizzled %d, stopped by CC %d\n",

@@ -3,8 +3,10 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <random>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -705,7 +707,15 @@ class AbilitySystem {
     // balances: rawIn + ampOnMe = taken + overkill + sum of mitigatedOnMe.
     float ampOnMe = 0.0f;
     float overkill = 0.0f;
+    // A kit's own counts and seconds, by name ("big.heads", "ball.out"):
+    // what only the kit can see (how a Heat point was made, where the ball
+    // was). Running totals; readers take differences.
+    std::map<std::string, float> kit;
   };
+  // Books one of a kit's own counts (or seconds) to its hero's ledger.
+  void kitNote(uint32_t playerId, const std::string& key, float amount = 1.0f) {
+    ledger[playerId].kit[key] += amount;
+  }
   const std::unordered_map<uint32_t, Ledger>& ledgers() const {
     return ledger;
   }

@@ -220,6 +220,33 @@ Every run's JSON (`metricsVersion` 2) has:
 - `events`: pull start and end, every press, cast stop, poise break,
   kick (hard or soft) and death, with time, hero and detail.
 - `balance`: the ledger check above, per hero.
+- `events` also holds a `cast` for every cast (start `t`, `dur`, and
+  `detail`: `landed`, or why it stopped) and a `channel` for every held
+  button; every press, cast and stop carries its `slot`.
+- Per hero: `kitButtons` (slot, name, icon, cast time, cooldown, GCD),
+  `movement` (seconds moving and distance in fights) and `kit`, the
+  kit's own counts and seconds (below).
+
+**Kit counts** (`AbilitySystem::kitNote`): what only the kit can see,
+booked to the hero's ledger by name, summed over pulls. Mina's:
+
+| Key | What |
+| --- | --- |
+| `kick.perfect`, `kick.ball`, `kick.mini` | Kicks by form |
+| `boot.ball`, `boot.mini` | Boot Shot: took the ball, or a mini ball |
+| `heat.gained`, `heat.lostAtCap` | Heat onto the ball, and Heat past 10 |
+| `detonate.count`, `.heat`, `.golazo`, `.atFeet` | Detonates, Heat spent, how many at 10, how many at her feet |
+| `penalty.*`, `scatter.*`, `stick.*`, `bicycle.*` | with the ball or the mini form; Heat spent |
+| `big.placed`, `big.upSeconds` | Big Ones put down, and how long they were down |
+| `big.heads`, `big.heatFromHeads`, `big.heatFromBlasts` | how the Big One got its Heat |
+| `big.kickedAt.*` | Kicks that went straight at the Big One |
+| `bigUp.kick.*` | Kicks while it was down, by form |
+| `big.offPressed`, `big.offByItself`, `big.heatAtOff`, `big.golazo` | how it went off, and its Heat |
+| `ball.feet`, `.out`, `.back`, `.gone`, `.ground`, `.stuck` | seconds the ball spent in each state |
+| `stepover.pickup`, `recall.count`, `mark.paid` | Step-over took the ball; Call for It; a bounty paid |
+
+`movement.chasingBallSeconds` is Mina moving toward a ball that will not
+come back by itself (lying, or riding an enemy).
 
 The series sums to the same totals as the tables, because it is read
 from the same ledger.
@@ -229,7 +256,12 @@ pick the file (or drop it on the page). It draws DPS, HPS, TPS, poise,
 health, damage taken, mitigation and amp given, hard CC on heroes,
 casting, enemies engaged and controlled, and an event timeline, for the
 whole run with pull bands or one pull at a time, with a shared cursor,
-smoothing and a table view. `python3 tools/sim_charts/bundle.py run.json
+smoothing and a table view. The **ability timeline** shows one hero at a
+time: every button as a row with its icon and how many times it was
+pressed, time across the top, the icon at every press, a bar for every
+cast as long as it ran, and a mark where a cast did not land (✕ an
+enemy stopped it, ⊘ fizzled, ↩ cancelled by moving, ✝ died). Zoom from
+the whole view to 200 px a second, and scroll. `python3 tools/sim_charts/bundle.py run.json
 out.html` makes one file with the run inside, to share.
 
 ## JSON

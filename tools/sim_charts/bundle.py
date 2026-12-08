@@ -6,6 +6,7 @@
 The output is one self-contained HTML file that opens with that run loaded.
 Without bundling, open tools/sim_charts/index.html and pick the file.
 """
+import base64
 import json
 import pathlib
 import sys
@@ -17,6 +18,16 @@ page = (here / "index.html").read_text()
 data = json.loads(pathlib.Path(sys.argv[1]).read_text())
 if "series" not in data:
     sys.exit("no 'series' in that file: use a single-run file (name.seedN.json for batches)")
+# The ability icons, inlined so the file works anywhere.
+root = here.parent.parent
+icons = {}
+for hero in data.get("heroes", []):
+    for button in hero.get("kitButtons", []):
+        icon = button.get("icon")
+        if icon and icon not in icons and (root / icon).is_file():
+            raw = (root / icon).read_bytes()
+            icons[icon] = "data:image/png;base64," + base64.b64encode(raw).decode()
+data["icons"] = icons
 marker = '<script id="embedded" type="application/json">null</script>'
 assert page.count(marker) == 1, "viewer page lost its embed marker"
 blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
