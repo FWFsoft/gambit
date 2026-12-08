@@ -117,6 +117,7 @@ struct Hero {
   // ability timeline: which button, since when, and why a cast stopped.
   int openCast = -1, openChan = -1;
   float openCastT = 0.0f, openChanT = 0.0f;
+  std::map<int, float> openSpan;  // a kit span's start, by slot
   std::string castWhy;
   // The kit's own counts (AbilitySystem::kitNote), during pulls only.
   std::map<std::string, float> kit, lastKit;
@@ -181,6 +182,7 @@ struct Series {
     float hpMin = 0.0f;   // lowest health fraction in the sample (0 dead)
     float below50 = 0.0f, below25 = 0.0f;  // seconds alive under 50%, 25%
     float maxHp = 0.0f;   // max health at the end of the sample
+    std::vector<float> gauge;  // the kit's resources at the end (gaugesOf)
   };
   struct Sample {
     float t = 0.0f, dt = 0.0f;  // seconds of pull time, from the run start
@@ -190,6 +192,27 @@ struct Series {
   };
   std::vector<Sample> samples;
 };
+
+// A kit's resources, sampled each second for the charts: name, the most it
+// holds, and where it is read from on the Player. Only kits whose resources
+// shape the pilot's choices so far (Isaac: mana, Devotion, Light).
+struct Gauge {
+  const char* name;
+  float max;
+  float (*read)(const Player&);
+};
+inline std::vector<Gauge> gaugesOf(uint32_t characterId) {
+  using namespace Arena::Tuning;
+  if (characterId == Arena::CharacterId::Isaac) {
+    return {{"mana", ISAAC_MANA_MAX,
+             [](const Player& p) { return static_cast<float>(p.resource); }},
+            {"devotion", ISAAC_DEVOTION_MAX,
+             [](const Player& p) { return p.propY; }},
+            {"light", ISAAC_LIGHT_MAX,
+             [](const Player& p) { return p.propX; }}};
+  }
+  return {};
+}
 
 // Something that happened, for timelines.
 struct Event {
@@ -262,10 +285,28 @@ class Run {
       event("castStop", h.name, slotLabel(h, slot), why, slot);
       h.castWhy = why;
     };
+    // A kit's state with an outcome (Answered Prayer): a "span" event from
+    // when it opened to how it ended.
+    abilities.kitSpanSink = [this](uint32_t playerId, int slot, bool open,
+                                   const std::string& detail) {
+      auto it = heroes.find(playerId);
+      if (!inPull || it == heroes.end()) return;
+      Hero& h = it->second;
+      const float now = tick / static_cast<float>(HZ);
+      if (open) {
+        h.openSpan[slot] = now;
+        return;
+      }
+      auto s = h.openSpan.find(slot);
+      if (s == h.openSpan.end()) return;
+      event("span", h.name, slotLabel(h, slot), detail, slot, s->second);
+      h.openSpan.erase(s);
+    };
   }
   ~Run() {
     HealthLedger::sink() = nullptr;
     abilities.castStopSink = nullptr;
+    abilities.kitSpanSink = nullptr;
   }
   Run(const Run&) = delete;
   Run& operator=(const Run&) = delete;
@@ -299,6 +340,7 @@ class Run {
       h.hp.clear();
       h.lastCastSlot = -1;
       h.openCast = h.openChan = -1;
+      h.openSpan.clear();
       totals(id, h.pullStart);
       h.pullAliveTicks = 0;
       cumulative(id, h.lastSample.data());
@@ -351,6 +393,10 @@ class Run {
     for (auto& [id, h] : heroes) {
       if (h.openCast >= 0) h.castWhy = "pull over";
       trackSpans(h, -1, -1);
+      for (const auto& [slot, t0] : h.openSpan) {
+        event("span", h.name, slotLabel(h, slot), "pull over", slot, t0);
+      }
+      h.openSpan.clear();
     }
     event("pull", "", "end", result);
     inPull = false;
@@ -1247,6 +1293,22 @@ class Run {
       column(
           "maxHp", [h](const Series::Sample& x) { return x.heroes[h].maxHp; },
           "%.0f");
+      // The kit's resources: {"mana": {"max": 100, "v": [...]}, ...}.
+      const std::vector<Gauge> gauges =
+          gaugesOf(players.at(order[h]).characterId);
+      if (!gauges.empty()) {
+        std::fprintf(f, ", \"gauges\": {");
+        for (size_t g = 0; g < gauges.size(); g++) {
+          std::fprintf(f, "%s\"%s\": {\"max\": %.0f, \"v\": [", g ? ", " : "",
+                       gauges[g].name, gauges[g].max);
+          for (size_t i = 0; i < v.size(); i++) {
+            const auto& gv = v[i].heroes[h].gauge;
+            std::fprintf(f, "%s%.2f", i ? "," : "", g < gv.size() ? gv[g] : 0.0f);
+          }
+          std::fprintf(f, "]}");
+        }
+        std::fprintf(f, "}");
+      }
       // Per button, keyed by the slot as in "abilities" (-1 passive, -2
       // poise break); only amounts that are ever nonzero.
       std::fprintf(f, ", \"bySlot\": {");
@@ -1469,6 +1531,7 @@ class Run {
       hs.below50 = h.iBelow50 / static_cast<float>(HZ);
       hs.below25 = h.iBelow25 / static_cast<float>(HZ);
       hs.maxHp = h.iMaxHp > 0.0f ? h.iMaxHp : p.maxHealth;
+      for (const Gauge& g : gaugesOf(p.characterId)) hs.gauge.push_back(g.read(p));
       h.iHpMin = 2.0f;
       h.iBelow50 = h.iBelow25 = 0;
       smp.heroes.push_back(hs);

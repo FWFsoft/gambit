@@ -385,6 +385,19 @@ function render() {
         vals: def.raw ? s.heroes[h][def.key] : smoothed(s.heroes[h][def.key], def.kind) }));
       lineChart(grid, def, lines);
     }
+    // A kit's resources (metricsVersion 4: Isaac's mana, Devotion, Light),
+    // one chart per hero that has them, as a share of each one's max.
+    const GAUGE_COLORS = ["--neutral", "--s5", "--s7"];
+    for (const h of run.heroNames) {
+      const g = s.heroes[h].gauges;
+      if (!g || state.hidden.has(h)) continue;
+      const names = Object.keys(g);
+      lineChart(grid, { title: `${h}'s resources`, kind: "level", pct: true, max: 1, raw: true,
+        note: names.map((n) => `${n[0].toUpperCase() + n.slice(1)} (0 to ${g[n].max})`).join(", ") +
+          ", as a share of each one's max, at the end of each second. Hover for the values." },
+        names.map((n, k) => ({ name: n[0].toUpperCase() + n.slice(1), color: GAUGE_COLORS[k % GAUGE_COLORS.length],
+          max: g[n].max, vals: g[n].v.map((v) => v / g[n].max) })));
+    }
     lineChart(grid, { title: "Enemies", note: "Enemies engaged, hard CC'd and silenced (count, averaged over each second)", kind: "level" },
       ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
   }
@@ -455,10 +468,11 @@ function lineChart(grid, def, lines, wide) {
       "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
   }
   attachHover(f, (i) => {
-    const rows = lines.map((ln) => ({ name: ln.name, color: ln.color, v: ln.vals[i] }))
+    const rows = lines.map((ln) => ({ name: ln.name, color: ln.color, v: ln.vals[i], max: ln.max }))
       .sort((a, b) => (b.v || 0) - (a.v || 0));
     return rows.map((r) => `<div class="row"><span class="k"><i style="background:var(${r.color})"></i>${r.name}</span>` +
-      `<b>${def.pct ? fmt((r.v || 0) * 100) + "%" : fmt(r.v, (r.v || 0) < 10 ? 1 : 0)}</b></div>`).join("");
+      `<b>${r.max ? fmt((r.v || 0) * r.max, (r.v || 0) * r.max < 10 ? 1 : 0) + " / " + r.max
+        : def.pct ? fmt((r.v || 0) * 100) + "%" : fmt(r.v, (r.v || 0) < 10 ? 1 : 0)}</b></div>`).join("");
   }, (i) => lines.map((ln) => ({ color: ln.color, cy: ln.vals[i] == null ? null : y(ln.vals[i]) })));
 }
 
@@ -477,10 +491,13 @@ const EVENT_STYLE = {
   castStop: { name: "Own cast stopped" },
   death: { name: "Death" },
 };
+// A kit window with an outcome (Answered Prayer armed): it did its job
+// (the detail starts "saved") or it did not.
+const spanWorked = (e) => /^saved/.test(e.detail || "");
 function timeline(grid) {
   const card = document.createElement("div");
   card.className = "card wide";
-  card.innerHTML = `<h2>Events</h2><p class="note">Drag across any chart to select a time range · Ticks: ability presses · ▲ enemy interrupted (kick) · ◆ poise break · ○ own cast stopped · ✕ death (red)</p>`;
+  card.innerHTML = `<h2>Events</h2><p class="note">Drag across any chart to select a time range · Ticks: ability presses · ▲ enemy interrupted (kick) · ◆ poise break · ○ own cast stopped · ✕ death (red) · bar ✓/✗ Answered Prayer armed: saved someone / did not</p>`;
   grid.appendChild(card);
   const rows = run.heroNames.length;
   const f = frame(card, 34 + rows * 30);
@@ -506,13 +523,19 @@ function timeline(grid) {
     else if (e.kind === "break") el("path", { d: `M${cx},${cy - 6} l5,6 l-5,6 l-5,-6 z`, fill: col, "fill-opacity": 0.8, ...ring }, svg);
     else if (e.kind === "castStop") el("circle", { cx, cy, r: 5, fill: "none", stroke: col, "stroke-width": 2 }, svg);
     else if (e.kind === "death") el("path", { d: `M${cx - 6},${cy - 6} l12,12 M${cx + 6},${cy - 6} l-12,12`, stroke: "var(--critical)", "stroke-width": 3, "stroke-linecap": "round" }, svg);
+    else if (e.kind === "span") {
+      const xb = Math.max(cx + 3, x(e.t + e.dur)), ok = spanWorked(e);
+      el("rect", { x: cx, y: cy - 3, width: xb - cx, height: 6, rx: 2, fill: col, "fill-opacity": 0.5 }, svg);
+      const tx = el("text", { x: xb + 2, y: cy + 5, style: `fill:var(${ok ? run.color[e.hero] : "--ink-2"});font-size:14px;font-weight:700` }, svg);
+      tx.textContent = ok ? "✓" : "✗";
+    }
   }
   attachHover(f, (i, t) => {
     const near = evs.filter((e) => e.kind !== "press" && Math.abs(e.t - t) <= Math.max(1.5, state.smooth / 2))
       .slice(0, 8);
     const presses = evs.filter((e) => e.kind === "press" && Math.abs(e.t - t) <= 1).length;
     let html = near.map((e) => `<div class="row"><span class="k"><i style="background:var(${e.kind === "death" ? "--critical" : run.color[e.hero]})"></i>${e.hero}</span>` +
-      `<b>${EVENT_STYLE[e.kind]?.name || e.kind}</b></div><div class="h">${[e.what, e.detail].filter(Boolean).join(" · ")} @ ${pullClock(e.t)}</div>` +
+      `<b>${e.kind === "span" ? `${e.what} ${spanWorked(e) ? "✓" : "✗"}` : EVENT_STYLE[e.kind]?.name || e.kind}</b></div><div class="h">${[e.what, e.detail].filter(Boolean).join(" · ")} @ ${pullClock(e.t)}</div>` +
       (e.kind === "death" ? deathRecap(e) : "")).join("");
     html += `<div class="h">${presses} presses within ±1 s</div>`;
     return html;
@@ -966,6 +989,16 @@ function abilityTimeline(grid) {
       hits.push([xa, xb + (m ? 16 : 0), y, y + ROW, e.slot,
         `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>${e.kind === "cast" ? (k === "landed" ? "landed" : e.detail) : "channel"}</b></div>` +
         `<div class="h">${e.dur.toFixed(2)} s${b.castMs > 0 ? ` of ${(b.castMs / 1000).toFixed(2)} s` : ""}</div>` + pressInfo(pressAfter(e))]);
+    } else if (e.kind === "span") {
+      // A kit window (Answered Prayer armed): a bar from arming to how it
+      // ended, ✓ if it did its job, ✗ if not.
+      const xa = x(e.t), xb = Math.max(xa + ICON, x(e.t + e.dur)), ok = spanWorked(e);
+      el("rect", { x: xa, y: y + (ROW - ICON) / 2, width: xb - xa, height: ICON, rx: 3, fill: `url(#${gradId})`, stroke: color, "stroke-opacity": 0.6 }, svg);
+      const tx = el("text", { x: xb + 3, y: y + ROW / 2 + 6, style: `fill:var(${ok ? run.color[hero.name] : "--ink-2"});font-size:17px;font-weight:700` }, marks);
+      tx.textContent = ok ? "✓" : "✗";
+      hits.push([xa, xb + 16, y, y + ROW, e.slot,
+        `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>${ok ? "✓" : "✗"} ${esc(e.detail)}</b></div>` +
+        `<div class="h">armed for ${e.dur.toFixed(2)} s</div>`]);
     } else if (e.kind === "press" && !castSlots.has(e.slot)) {
       addIcon(e, url, b.name);
       hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, e.slot, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>pressed</b></div>` + pressInfo(e)]);
@@ -1005,6 +1038,7 @@ function abilityTimeline(grid) {
   key.innerHTML = `<span>Icon: pressed · icon with bar: cast, as long as it was cast</span>` +
     Object.values(STOP_MARK).filter(Boolean).filter((m, i, a) => a.findIndex((q) => q.name === m.name) === i)
       .map((m) => `<span><b style="color:var(${m.color})">${m.sym}</b> ${m.name}</span>`).join("") +
+    (evs.some((e) => e.kind === "span") ? `<span><b>✓</b> / <b style="color:var(--ink-2)">✗</b> bar: Answered Prayer armed, saved someone / did not</span>` : "") +
     `<span>Numbers: presses in view</span>`;
   card.appendChild(key);
 }

@@ -1397,6 +1397,7 @@ constexpr uint8_t ISAAC_STORED_SANCTUARY_BIT = 0x01;
 constexpr uint8_t ISAAC_STORED_LAST_LIGHT_BIT = 0x02;
 constexpr uint8_t ISAAC_DAWN_BIT = 0x04;
 constexpr uint8_t ISAAC_PRAYER_BIT = 0x08;
+constexpr uint8_t ISAAC_STORED_CLEANSE_BIT = 0x10;  // Mending in the lantern
 // Mina's twelve-slot kit (docs/design/MINA_KIT.md): a C4 ball that bounces
 // head to head and comes back, gaining Heat, and goes off when she says so.
 // Replicated: the ball at kitX/kitY, the Big One at propX/propY, the ball's
