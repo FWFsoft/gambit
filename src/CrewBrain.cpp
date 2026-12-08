@@ -98,9 +98,11 @@ bool slotReady(const Player &player, int slot) {
   const Arena::KitInfo *kit = Arena::kitInfo(player.characterId);
   const Arena::AbilityInfo *info =
       kit ? Arena::slotAbility(*kit, slot) : nullptr;
+  // As the server judges a press (AbilitySystem): the action lock holds
+  // every button, on the GCD or off it. A rule that presses into the lock
+  // is refused and blocks every rule below it.
   return info && player.cooldownMs[slot] <= 0.0f &&
-         (!info->onGcd ||
-          (player.gcdMs <= 0.0f && player.actionLockMs <= 0.0f));
+         player.actionLockMs <= 0.0f && (!info->onGcd || player.gcdMs <= 0.0f);
 }
 
 } // namespace

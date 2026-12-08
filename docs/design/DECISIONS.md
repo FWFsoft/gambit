@@ -21,6 +21,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina's pilot holds the ball for a Golazo; bot presses match the server
+- **Decision:** Mina's CPU pilot Detonates in the pack only at 10 Heat
+  (a Golazo: allies close by get Empowered), not at 8. Her Mark Your Man,
+  Penalty and Stick rules first check the target is in range. For every
+  CPU hero, a button counts as ready only when the server would take the
+  press: the action lock now holds off-GCD buttons too, as it does on the
+  server.
+- **Pillars:** Comradery in Competition (her best play now pays the crew:
+  "when I win, we win"); Strategic Crunch (hold for the Golazo or cash in
+  now is the decision her kit is built around).
+- **Why:** An audit of her rotation found two bugs and one choice. A
+  press the kit refuses (target out of range, or the action lock) still
+  "fired" its rule, so every rule below it was skipped: Mark Your Man on a
+  far target froze her whole rotation for up to 36 s, about 7% of her
+  fight time. Spending at 8 Heat rarely reached the Golazo. Over seeds 1
+  to 8, holding for 10: her amp to the crew 28 to 93 per second, Mina DPS
+  259 to 281, Volgore 168 to 204, the route about 356 s to 295 s.
+- **Status:** Built, needs review
+- **Where:** `assets/ai/crew/Mina.xml`, `src/CrewBrain.cpp` and
+  `src/CrewPilot.cpp` (`slotReady`)
+
 ## 2026-12-08: Mina's Detonate is off the global cooldown
 - **Decision:** Detonate no longer triggers or waits on the global
   cooldown, so Mina can set the ball off mid-bounce right after a Kick.

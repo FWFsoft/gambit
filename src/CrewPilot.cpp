@@ -54,8 +54,9 @@ bool hostile(const Enemy& enemy) {
 bool slotReady(const Player& player, int slot) {
   const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
   const Arena::AbilityInfo* info = kit ? Arena::slotAbility(*kit, slot) : nullptr;
+  // As the server judges a press: the action lock holds every button.
   return info && player.cooldownMs[slot] <= 0.0f &&
-         (!info->onGcd || (player.gcdMs <= 0.0f && player.actionLockMs <= 0.0f));
+         player.actionLockMs <= 0.0f && (!info->onGcd || player.gcdMs <= 0.0f);
 }
 
 // Volgore (twelve-slot, VOLGORE_KIT.md): bleed with Blood Price, hold with

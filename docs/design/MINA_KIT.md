@@ -122,6 +122,19 @@ trash comes in clumps, where Detonate is the right answer, so this may be
 the content, not the kit; check against single elites and the boss before
 retuning.
 
+### 2026-12-08: Rotation audit (8 seeds)
+
+- Kit: matches this sheet; no bugs found in the code.
+- Pilot: catches about 91% of returns as Perfect Kicks (a person will
+  catch fewer). It now Detonates only at 10 Heat, so every spend is a
+  Golazo: 83 spends a run at 9.8 Heat on average. Mina 281 DPS, Volgore
+  204, her amp to the crew 93 per second.
+- Fixed: Mark Your Man on a target out of range, and presses into the
+  action lock, used to freeze her rotation.
+- Her ball is away or re-forming about 85% of her fight time (gone 38%,
+  out 47%); while it is, her Kicks are mini balls.
+- Still rarely pressed on trash: Penalty, Scatter Shot, Stick, Call for It.
+
 ## Clarity
 
 - **Away from her**, the ball shows the blast Detonate would make there: an
