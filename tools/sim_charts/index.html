@@ -50,6 +50,10 @@ button[aria-pressed=true] { border-color: var(--ink-2); }
 .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 4px 0 12px; color: var(--ink-2); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.legend label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  min-height: 28px; user-select: none; }
+.legend input { margin: 0; width: 16px; height: 16px; cursor: pointer; }
+.legend label.off { opacity: 0.5; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
   gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px;
@@ -182,7 +186,8 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 
 let run = null;          // parsed metrics file
 let state = { view: "all", smooth: 5, table: false, atlHero: null, atlZoom: 30,
-  sel: null, abMetric: "damage", tableSort: null };
+  sel: null, abMetric: "damage", tableSort: null,
+  hidden: new Set() };  // heroes unchecked in the legend: off the line charts
 const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
 
 // ---- Chart definitions ----------------------------------------------------
@@ -256,8 +261,22 @@ function load(obj) {
   document.getElementById("sub").textContent =
     `Seed ${run.seed} · crew ${order.join(", ")} · ${pulls.length || run.spans.length} pulls · ` +
     `${mmss(total)} in combat · ${Array.isArray(run.deaths) ? run.deaths.length : (run.deaths ?? "?")} deaths · ${run.wipes ?? 0} wipes`;
-  document.getElementById("legend").innerHTML = order.filter((h) => run.color[h]).map((h) =>
-    `<span><i style="background:var(${run.color[h]})"></i>${h}</span>`).join("");
+  // The legend's checkboxes show or hide a hero's lines on the line charts.
+  state.hidden = new Set();
+  const legend = document.getElementById("legend");
+  legend.innerHTML = order.filter((h) => run.color[h]).map((h) =>
+    `<label title="Show or hide ${h} on the line charts"><input type="checkbox" checked data-hero="${h}">` +
+    `<i style="background:var(${run.color[h]})"></i>${h}</label>`).join("");
+  for (const box of legend.querySelectorAll("input")) {
+    box.addEventListener("change", () => {
+      const h = box.dataset.hero;
+      if (box.checked) state.hidden.delete(h); else state.hidden.add(h);
+      box.parentElement.classList.toggle("off", !box.checked);
+      const y = scrollY;  // keep the reader's place while the charts redraw
+      render();
+      scrollTo(0, y);
+    });
+  }
   render();
 }
 
@@ -362,7 +381,7 @@ function render() {
   else {
     for (const def of HERO_CHARTS) {
       if (def.needs && !s.heroes[run.heroNames[0]][def.needs]) continue;
-      const lines = run.heroNames.map((h) => ({ name: h, color: run.color[h],
+      const lines = run.heroNames.filter((h) => !state.hidden.has(h)).map((h) => ({ name: h, color: run.color[h],
         vals: def.raw ? s.heroes[h][def.key] : smoothed(s.heroes[h][def.key], def.kind) }));
       lineChart(grid, def, lines);
     }

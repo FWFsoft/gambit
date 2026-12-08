@@ -291,7 +291,8 @@ To look at a run, open `tools/sim_charts/index.html` in a browser and
 pick the file (or drop it on the page). It draws DPS, HPS, TPS, poise,
 health, damage taken, mitigation and amp given, hard CC on heroes,
 casting, enemies engaged and controlled, and an event timeline, for the
-whole run with pull bands or one pull at a time, with a shared cursor,
+whole run with pull bands or one pull at a time (uncheck a hero in the
+legend to hide their lines on the line charts), with a shared cursor,
 smoothing and a table view. The Health chart draws `hpMin`, and the
 **Damage taken, % of max health** chart draws `taken / maxHp`, both not
 smoothed, so a one-second dip or spike shows. Below the charts (and in the
