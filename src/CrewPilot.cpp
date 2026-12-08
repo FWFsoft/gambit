@@ -390,6 +390,8 @@ void minaInput(const Player& me,
   const bool feet = ball == MINA_BALL_FEET;
   const bool perfect = (me.kitMode & MINA_PERFECT_BIT) != 0;
   const bool big = (me.kitMode & MINA_BIG_BIT) != 0;
+  const bool bigFeet = big && dist(me.x, me.y, me.propX, me.propY) <= 1.0f;
+  const bool bigPerfect = (me.kitMode & MINA_BIG_PERFECT_BIT) != 0;
   const float bx = me.kitX, by = me.kitY;
   int clump = 0, onMe = 0, close = 0, nearBall = 0, nearBig = 0, spread = 0;
   const Enemy* chaser = nullptr;
@@ -423,12 +425,16 @@ void minaInput(const Player& me,
     return;
   }
   if (me.castSlot >= 0) return;  // let Penalty land
-  // The Big One: down on a clump, off once it is hot or the pack is on it.
-  if (big && nearBig >= 2 && bigHeat >= 5) {
+  // The Big One: a second ball at her feet; Kick sends it first. Set it
+  // off once it is hot among them, or full anywhere near them.
+  if (big && !bigFeet &&
+      ((nearBig >= 2 && bigHeat >= 6) ||
+       (nearBig >= 1 && bigHeat >= MINA_HEAT_MAX))) {
     press(InputButtons::Ultimate);
     return;
   }
-  if (!big && clump >= 3 && slotReady(me, 8)) {
+  if (!big && clump >= 2 && slotReady(me, 8) && slotReady(me, 1) &&
+      dist(me.x, me.y, target.x, target.y) < 540.0f) {
     press(InputButtons::Ultimate);
     return;
   }
@@ -441,11 +447,7 @@ void minaInput(const Player& me,
     return;
   }
   // The Perfect Kick, whatever else is going on.
-  if (perfect && slotReady(me, 1)) {
-    if (big && bigHeat < 8 && dist(me.x, me.y, me.propX, me.propY) < 500.0f) {
-      input.aimX = me.propX;  // off the Big One first
-      input.aimY = me.propY;
-    }
+  if ((perfect || bigPerfect) && slotReady(me, 1)) {
     press(InputButtons::Special);
     return;
   }
@@ -496,7 +498,7 @@ void minaInput(const Player& me,
     }
   }
   // The rally: Kick it from her feet; while it is out, mini balls.
-  if (slotReady(me, 1) && (feet || ball == MINA_BALL_FLYING)) {
+  if (slotReady(me, 1) && (feet || bigFeet || ball == MINA_BALL_FLYING)) {
     press(InputButtons::Special);
   }
 }

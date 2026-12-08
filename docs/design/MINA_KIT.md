@@ -57,7 +57,7 @@ different shape:
 | Shift+E | **Scatter Shot** | 12 s | **splits** | five balls in a fan, each 35% of Detonate's damage in 60 | three mini balls |
 | Shift+W | **Bicycle Kick** | 14 s, off GCD | **leaves it** | flips back 160; the ball stays armed where she stood | a mini mine (30 in 80) where she stood |
 | Shift+F | **Call for It** | 10 s, off GCD | **keeps it** | the ball comes straight back, hitting everything on the way (15 + 2 per Heat), and lands in the Perfect window | (needs a ball away) |
-| R | **The Big One** | 60 s | its own | lob the big bomb (500 range). Her ball bounces off it (+1 to both) and her blasts near it heat it. R again: 40 + 14 per Heat in 140 + 10 per Heat. Off by itself after 12 s | same |
+| R | **The Big One** | 60 s | its own | a second ball drops at her feet. Kick sends it first, like her ball: 18 a head (Perfect 1.5×), +1 Heat a head, back to her with its own Perfect window. Her blasts near it heat it. R again sets it off wherever it is: 40 + 14 per Heat in 140 + 10 per Heat. Off by itself after 12 s | same |
 | D | **Step-over** | 8 s, off GCD | | a quick dash; running over the ball takes it, ready for a Perfect Kick | same |
 | F | **Mark Your Man** | 15 s, off GCD | | a bounty for 12 s: the ball goes to the mark first. When it dies, allies within 600 get +1 Empowered and her ball gains +2 Heat | same |
 | Shift+R | **In the Zone** | 60 s, off GCD | | 10 s: the ball flies 40% faster, every Kick gets +1 head, and the Perfect window is twice as wide | same |
@@ -70,7 +70,8 @@ Her own blasts count.
 
 1. Mark the elite. Kick into the pack, then Kick again as the ball lands. A
    few Perfect Kicks take the ball to 10 Heat.
-2. Drop the Big One on the clump and Kick off it: both balls heat up.
+2. Drop the Big One at her feet and Kick it into the pack: it heats up
+   head by head and comes back for a Perfect Kick. Set it off when hot.
 3. Spend the Heat on the shape the pack makes:
    - A clump: Detonate mid-bounce.
    - The elite, or anything nearly dead: Penalty.
@@ -94,7 +95,7 @@ Her own blasts count.
   once every six seconds.
 - **Where her damage comes from:** about 35% Kick heads, 20% mini balls,
   20% Detonate, 15% the Big One and 10% Penalty. The Big One goes off at
-  about 5 Heat.
+  about 8 Heat (kicked about 17 times a run, 7 of them Perfect).
 - **The numbers are conservative.** The pilot still holds a full ball too
   long, and a person will not land 80% Perfect Kicks.
 - **What to tune after a playtest:** Kick damage, Detonate scaling and the
@@ -148,12 +149,14 @@ retuning.
   mini ball is the same C4 ball, smaller, so it reads as "her ball, but
   less".
 - **The Big One** is its own model, twice the ball's size, with its own
-  blast ring and pips.
+  blast ring and pips. At her feet it sits on the side away from her ball;
+  a white ring around it means a Kick now is Perfect off it.
 - **Her mark** has a bounty reticle over it.
 - **In the Zone** puts a gold ring at her feet.
 - **Her HUD** shows a 10-pip Heat bar and where the ball is: "KICK NOW",
   "at your feet", "bouncing", "coming back", "stuck on", "planted" or
-  "forming". It also shows the Big One's Heat while it is down.
+  "forming". It also shows the Big One's Heat while it is out, and
+  "KICK NOW" for its Perfect window.
 
 **Open Clarity questions for a playtest:**
 

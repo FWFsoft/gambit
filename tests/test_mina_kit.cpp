@@ -283,19 +283,50 @@ void testBicycleLeavesItAndCallBringsItBack() {
 
 void testTheBigOne() {
   World w;
+  auto bigFeet = [&]() {
+    return w.mina().propX == w.mina().x && w.mina().propY == w.mina().y;
+  };
+  // R: a second ball at her feet, cold.
   w.press(R, 1300.0f, 1000.0f);
-  w.run(600.0f);
   assert(w.mina().kitMode & T::MINA_BIG_BIT);
-  // Kick off the Big One: both heat up.
-  w.press(Q, 1300.0f, 1000.0f);
-  w.untilHome();
-  assert(w.bigHeat() == 1);
-  assert(w.heat() == 1);
-  const uint32_t g = w.grunt(1350.0f, 1000.0f);
-  w.press(R, 0.0f, 0.0f);  // R again: it goes off
+  assert(bigFeet());
+  assert(w.bigHeat() == 0);
+  w.settle();
+  // Kick sends the Big One first: it bounces off heads (harder than her
+  // ball), heats itself, and comes back to her. Her own ball stays put.
+  const Chain c = chain(w);
+  w.press(Q, 1250.0f, 1000.0f);
+  assert(!bigFeet());
+  assert(w.atFeet() && w.heat() == 0);
+  for (int i = 0; i < 400 && !bigFeet(); i++) w.run(TICK_MS);
+  assert(bigFeet());
+  assert(w.bigHeat() == 3);
+  assert(w.heat() == 0);
+  assert(near(w.lost(c.a), 18.0f, 0.5f));
+  // It lands with a Perfect window, like her ball.
+  assert(w.mina().kitMode & T::MINA_BIG_PERFECT_BIT);
+  w.settle();
+  // Kick again and set it off mid-flight, on the first head: R again.
+  w.heal(c.a);
+  w.press(Q, 1250.0f, 1000.0f);
+  for (int i = 0; i < 100 && w.lost(c.a) == 0.0f; i++) w.run(TICK_MS);
+  const int bh = w.bigHeat();
+  assert(bh == 4);
+  const float before = w.lost(c.a);
+  w.press(R, 0.0f, 0.0f);
   assert(!(w.mina().kitMode & T::MINA_BIG_BIT));
-  assert(near(w.lost(g), 40.0f + 14.0f, 0.5f));
-  std::cout << "  ok: the Big One has its own Heat and goes off on R again\n";
+  assert(near(w.lost(c.a) - before, 40.0f + 14.0f * bh, 0.5f));
+  assert(w.mina().propX == 0.0f);
+  std::cout << "  ok: the Big One is a second ball: kicked first, its own "
+               "Heat, back to her, off on R again\n";
+  // Left alone it goes off by itself after 12 s.
+  World t;
+  t.press(R, 1300.0f, 1000.0f);
+  t.run(11900.0f);
+  assert(t.mina().kitMode & T::MINA_BIG_BIT);
+  t.run(200.0f);
+  assert(!(t.mina().kitMode & T::MINA_BIG_BIT));
+  std::cout << "  ok: the Big One goes off by itself after 12 s\n";
 }
 
 void testMarkPaysTheCrew() {

@@ -21,6 +21,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina's Big One is a second ball at her feet
+- **Decision:** R drops the Big One at Mina's feet as a second ball with
+  its own Heat. Kick (Q) sends it first when it is hers to kick, else her
+  own ball. It flies like her ball: 3 heads (+1 Perfect, +1 In the Zone),
+  18 damage a head (×1.5 Perfect), +1 Heat a head (+1 more Perfect), then
+  back to her with its own Perfect window (a white ring and "KICK NOW").
+  Step-over picks up either ball. R again sets it off wherever it is (40 +
+  14 per Heat, in 140 + 10 per Heat); after 12 s it goes off by itself.
+  The CPU sets it off among 2+ enemies at 8+ Heat, or at 10 near any.
+- **Pillars:** Strategic Crunch (two balls to juggle, and when to cash the
+  big one in), Creative Builds & Dynamic Play (the ultimate now plays
+  through her core loop instead of beside it), Clarity (the Big One shows
+  where it is, at her feet or out, and when it can be Kicked Perfect).
+- **Why:** A human asked for it, and it matches the original design ("the
+  Big One as a second ball with its own Heat"). The built version was a
+  lobbed, stationary bomb: her ball reached it only 3 times a run, because
+  the Kick picks an enemy first. In an 8-seed run the Big One now does
+  about 5,000 damage a run (was about 3,000), is Kicked about 17 times a
+  run (7 Perfect) and goes off at about 8 Heat (was 5). Mina's total DPS is within noise (260-269 vs 281 ±
+  23-49). **Flagged:** her ball no longer bounces off the Big One (the
+  "+1 to both" rule is gone), and Kick sends the Big One first even when
+  her own ball is the one with the Perfect window.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit), `include/ArenaData.h`
+  (`MINA_BIG_PERFECT_BIT`), `src/CrewBrain.cpp`, `src/CrewPilot.cpp`,
+  `assets/ai/crew/Mina.xml`, `src/ArenaCrewHud.cpp`, `src/ArenaHud.cpp`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
 ## 2026-12-08: Mina's pilot holds the ball for a Golazo; bot presses match the server
 - **Decision:** Mina's CPU pilot Detonates in the pack only at 10 Heat
   (a Golazo: allies close by get Empowered), not at 8. Her Mark Your Man,

@@ -237,10 +237,10 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `heat.gained`, `heat.lostAtCap` | Heat onto the ball, and Heat past 10 |
 | `detonate.count`, `.heat`, `.golazo`, `.atFeet` | Detonates, Heat spent, how many at 10, how many at her feet |
 | `penalty.*`, `scatter.*`, `stick.*`, `bicycle.*` | with the ball or the mini form; Heat spent |
-| `big.placed`, `big.upSeconds` | Big Ones put down, and how long they were down |
+| `big.placed`, `big.upSeconds` | Big Ones brought out, and how long they were out |
 | `big.heads`, `big.heatFromHeads`, `big.heatFromBlasts` | how the Big One got its Heat |
-| `big.kickedAt.*` | Kicks that went straight at the Big One |
-| `bigUp.kick.*` | Kicks while it was down, by form |
+| `bigKick.ball`, `bigKick.perfect` | Kicks that sent the Big One, by form |
+| `bigUp.kick.*` | Kicks of her own ball while the Big One was out, by form |
 | `big.offPressed`, `big.offByItself`, `big.heatAtOff`, `big.golazo` | how it went off, and its Heat |
 | `ball.feet`, `.out`, `.back`, `.gone`, `.ground`, `.stuck` | seconds the ball spent in each state |
 | `stepover.pickup`, `recall.count`, `mark.paid` | Step-over took the ball; Call for It; a bounty paid |

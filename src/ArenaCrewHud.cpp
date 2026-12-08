@@ -546,11 +546,24 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
     if (mina.kitMode & MINA_BIG_BIT) {
       const int bh = minaBigHeat(mina.resource);
       const float bg = static_cast<float>(bh) / MINA_HEAT_MAX;
+      // A second ball: at her feet (the side away from her own) until
+      // Kicked, then out among them and back like hers.
+      const bool atFeet =
+          std::hypot(mina.propX - mina.x, mina.propY - mina.y) <= 1.0f;
+      const bool bigPerfect = (mina.kitMode & MINA_BIG_PERFECT_BIT) != 0;
       if (inSight(mina.propX, mina.propY)) {
-        const ImVec2 at = toScreen(mina.propX, mina.propY);
-        blastRing(at, MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * bh, bg,
-                  bh >= MINA_HEAT_MAX);
-        drawBall(at, 20.0f, bg, bh, true, 0.0f, 1.0f, false);
+        ImVec2 at = toScreen(mina.propX, mina.propY);
+        if (atFeet) {
+          at = ImVec2(feet.x - 18.0f, feet.y + 2.0f);
+        } else {
+          blastRing(at, MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * bh, bg,
+                    bh >= MINA_HEAT_MAX);
+        }
+        if (bigPerfect) {
+          dl->AddEllipse(at, ImVec2(24.0f, 11.0f), IM_COL32(255, 255, 255, 240),
+                         0.0f, 32, 3.5f);
+        }
+        drawBall(at, atFeet ? 13.0f : 20.0f, bg, bh, true, 0.0f, 1.0f, false);
       }
     }
     // Her mark: a bounty reticle over it.

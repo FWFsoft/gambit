@@ -3341,9 +3341,8 @@ class MinaKit : public Kit {
   static constexpr float RECALL_DAMAGE = 15.0f;   // + 2 x Heat, on the way
   static constexpr float RECALL_HALF_WIDTH = 30.0f;
   // The Big One.
-  static constexpr float BIG_RANGE = 500.0f;
-  static constexpr float BIG_LOB_MS = 500.0f;
   static constexpr float BIG_MS = 12000.0f;       // then it goes off itself
+  static constexpr float BIG_HEAD_DAMAGE = 18.0f;  // a head, off the Big One
   static constexpr float BIG_DAMAGE = 40.0f;      // + BIG_PER_HEAT x its Heat
   static constexpr float BIG_PER_HEAT = 14.0f;
   static constexpr float BIG_HEAD_RADIUS = 40.0f;
@@ -3355,14 +3354,15 @@ class MinaKit : public Kit {
   static constexpr float DIVE_MS = 1000.0f;
   static constexpr float STEP_REACH = 180.0f;
 
-  struct State {
+  // A ball's trip. Her own ball and the Big One (a second ball with its
+  // own Heat) are both one of these.
+  struct Ball {
     uint8_t ball = Arena::Tuning::MINA_BALL_FEET;
     int heat = 0;
     float bx = 0.0f, by = 0.0f;  // where it is, when not at her feet
-    // A trip out: flying at an enemy (target), at the Big One (toBig), or at
-    // a spot (px, py) when there was nobody to kick it at.
+    // A trip out: flying at an enemy (target), or at a spot (px, py) when
+    // there was nobody to kick it at.
     uint32_t target = 0;
-    bool toBig = false;
     float px = 0.0f, py = 0.0f;
     int headsLeft = 0;
     bool heats = true;   // Kick: every head +1 Heat; Boot Shot: none
@@ -3371,14 +3371,15 @@ class MinaKit : public Kit {
     float headDamage = KICK_DAMAGE;
     float speed = FLY_SPEED;
     std::vector<uint32_t> hit;  // heads this trip
-    bool bigHit = false;
     uint32_t stuckOn = 0;
     float sinceHome = 1e9f;  // ms since it came back to her feet
     float goneMs = 0.0f;
-    // The Big One.
+    bool isBig = false;  // the Big One
+  };
+  // Her own ball is the State itself; the Big One is bigBall while `big`.
+  struct State : Ball {
     bool big = false;
-    float gx = 0.0f, gy = 0.0f;
-    int bigHeat = 0;
+    Ball bigBall;
     float bigMs = 0.0f;
     // The rest.
     uint32_t mark = 0;
@@ -3401,57 +3402,81 @@ class MinaKit : public Kit {
   }
 
   // ---- helpers --------------------------------------------------------------
-  static bool atFeet(const State& s) {
-    return s.ball == Arena::Tuning::MINA_BALL_FEET;
+  static bool atFeet(const Ball& b) {
+    return b.ball == Arena::Tuning::MINA_BALL_FEET;
   }
   float window(const State& s) const {
     return s.zoneMs > 0.0f ? 2.0f : 1.0f;
   }
-  // A Kick now would be Perfect: it just landed, or is about to.
-  bool perfectNow(const Player& self, const State& s) const {
+  float zoneSpeed(const State& s) const {
+    return s.zoneMs > 0.0f ? ZONE_SPEED : 1.0f;
+  }
+  // A Kick now would be Perfect off this ball: it just landed, or is about
+  // to.
+  bool perfectNow(const Player& self, const State& s, const Ball& b) const {
     using namespace Arena::Tuning;
-    if (s.ball == MINA_BALL_FEET) {
-      return s.sinceHome <= PERFECT_LATE_MS * window(s);
+    if (b.ball == MINA_BALL_FEET) {
+      return b.sinceHome <= PERFECT_LATE_MS * window(s);
     }
-    if (s.ball == MINA_BALL_RETURNING) {
-      const float speed = (s.recall ? RECALL_SPEED : RETURN_SPEED) *
-                          (s.zoneMs > 0.0f ? ZONE_SPEED : 1.0f);
-      const float etaMs = dist(s.bx, s.by, self.x, self.y) / speed * 1000.0f;
+    if (b.ball == MINA_BALL_RETURNING) {
+      const float speed =
+          (b.recall ? RECALL_SPEED : RETURN_SPEED) * zoneSpeed(s);
+      const float etaMs = dist(b.bx, b.by, self.x, self.y) / speed * 1000.0f;
       return etaMs <= PERFECT_EARLY_MS * window(s);
     }
     return false;
   }
-  // Hers to kick: at her feet, or landing this instant.
-  bool hasBall(const Player& self, const State& s) const {
-    return atFeet(s) || perfectNow(self, s);
+  bool perfectNow(const Player& self, const State& s) const {
+    return perfectNow(self, s, s);
   }
-  void ballPos(const Player& self, const State& s, float& x, float& y) const {
-    if (atFeet(s)) {
+  // Hers to kick: at her feet, or landing this instant.
+  bool hasBall(const Player& self, const State& s, const Ball& b) const {
+    return atFeet(b) || perfectNow(self, s, b);
+  }
+  bool hasBall(const Player& self, const State& s) const {
+    return hasBall(self, s, s);
+  }
+  // The Big One is out and hers to kick.
+  bool hasBig(const Player& self, const State& s) const {
+    return s.big && hasBall(self, s, s.bigBall);
+  }
+  static void ballPos(const Player& self, const Ball& b, float& x, float& y) {
+    if (atFeet(b)) {
       x = self.x;
       y = self.y;
     } else {
-      x = s.bx;
-      y = s.by;
+      x = b.bx;
+      y = b.by;
     }
   }
-  // Heat onto the ball. Past 10 it is lost; the ledger counts both.
-  void heatUp(AbilitySystem& sys, uint32_t minaId, State& s, int amount) {
-    const int before = s.heat;
-    s.heat = std::min(HEAT_MAX, s.heat + amount);
-    sys.kitNote(minaId, "heat.gained", static_cast<float>(s.heat - before));
-    if (before + amount > s.heat) {
-      sys.kitNote(minaId, "heat.lostAtCap",
-                  static_cast<float>(before + amount - s.heat));
+  // Heat onto a ball. Past 10 it is lost; the ledger counts both.
+  void heatUp(AbilitySystem& sys, uint32_t minaId, Ball& b, int amount) {
+    const int before = b.heat;
+    b.heat = std::min(HEAT_MAX, b.heat + amount);
+    const int lost = before + amount - b.heat;
+    if (b.isBig) {
+      sys.kitNote(minaId, "big.heatFromHeads",
+                  static_cast<float>(b.heat - before));
+      if (lost > 0)
+        sys.kitNote(minaId, "big.heatLostAtCap", static_cast<float>(lost));
+      return;
     }
+    sys.kitNote(minaId, "heat.gained", static_cast<float>(b.heat - before));
+    if (lost > 0)
+      sys.kitNote(minaId, "heat.lostAtCap", static_cast<float>(lost));
   }
   // Heat onto the Big One from a blast near it; returns how much.
-  int heatBig(State& s, float x, float y, float radius, int amount) {
-    if (s.big && dist(x, y, s.gx, s.gy) <= radius + BIG_HEAD_RADIUS) {
-      const int before = s.bigHeat;
-      s.bigHeat = std::min(HEAT_MAX, s.bigHeat + amount);
-      return s.bigHeat - before;
-    }
-    return 0;
+  int heatBig(AbilitySystem& sys, uint32_t minaId, State& s, float x, float y,
+              float radius, int amount) {
+    if (!s.big) return 0;
+    const Player* mina = sys.findPlayer(minaId);
+    if (!mina) return 0;
+    float gx, gy;
+    ballPos(*mina, s.bigBall, gx, gy);
+    if (dist(x, y, gx, gy) > radius + BIG_HEAD_RADIUS) return 0;
+    const int before = s.bigBall.heat;
+    s.bigBall.heat = std::min(HEAT_MAX, s.bigBall.heat + amount);
+    return s.bigBall.heat - before;
   }
   // The ball is spent; a new one forms at her feet, cold.
   void spend(State& s) {
@@ -3462,12 +3487,12 @@ class MinaKit : public Kit {
     s.stuckOn = 0;
     s.recall = false;
   }
-  void home(State& s) {
-    s.ball = Arena::Tuning::MINA_BALL_FEET;
-    s.sinceHome = 0.0f;
-    s.recall = false;
-    s.hit.clear();
-    s.stuckOn = 0;
+  static void home(Ball& b) {
+    b.ball = Arena::Tuning::MINA_BALL_FEET;
+    b.sinceHome = 0.0f;
+    b.recall = false;
+    b.hit.clear();
+    b.stuckOn = 0;
   }
 
   static float distToSegment(float px, float py, float x0, float y0, float x1,
@@ -3495,7 +3520,7 @@ class MinaKit : public Kit {
     }
     auto it = state.find(minaId);
     if (it != state.end() && bigHeat > 0) {
-      const int added = heatBig(it->second, x, y, radius, bigHeat);
+      const int added = heatBig(sys, minaId, it->second, x, y, radius, bigHeat);
       if (added > 0) {
         sys.kitNote(minaId, "big.heatFromBlasts", static_cast<float>(added));
       }
@@ -3520,22 +3545,27 @@ class MinaKit : public Kit {
           DamageFlag::None, 2);
     if (heat >= HEAT_MAX) golazo(sys, minaId, x, y, radius);
   }
+  // R again, or its time is up: the Big One goes off wherever it is.
   void detonateBig(AbilitySystem& sys, uint32_t minaId, State& s,
                    bool timedOut) {
     using namespace Arena::Tuning;
     if (!s.big) return;
-    sys.kitNote(minaId, timedOut ? "big.offByItself" : "big.offPressed");
-    sys.kitNote(minaId, "big.heatAtOff", static_cast<float>(s.bigHeat));
-    if (s.bigHeat >= HEAT_MAX) sys.kitNote(minaId, "big.golazo");
+    const Player* mina = sys.findPlayer(minaId);
+    if (!mina) return;
     AbilitySystem::CreditSlot credit(sys, minaId, ULT);  // the Big One
+    const int heat = s.bigBall.heat;
+    sys.kitNote(minaId, timedOut ? "big.offByItself" : "big.offPressed");
+    sys.kitNote(minaId, "big.heatAtOff", static_cast<float>(heat));
+    if (heat >= HEAT_MAX) sys.kitNote(minaId, "big.golazo");
+    float gx, gy;
+    ballPos(*mina, s.bigBall, gx, gy);
     s.big = false;
-    const int heat = s.bigHeat;
+    s.bigBall = Ball{};
     const float radius = MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * heat;
-    sys.fxBurst(s.gx, s.gy, radius * 0.7f, VfxTheme::Fire);
-    blast(sys, minaId, s.gx, s.gy, radius, BIG_DAMAGE + BIG_PER_HEAT * heat,
+    sys.fxBurst(gx, gy, radius * 0.7f, VfxTheme::Fire);
+    blast(sys, minaId, gx, gy, radius, BIG_DAMAGE + BIG_PER_HEAT * heat,
           DamageFlag::None, 0);
-    if (heat >= HEAT_MAX) golazo(sys, minaId, s.gx, s.gy, radius);
-    s.bigHeat = 0;
+    if (heat >= HEAT_MAX) golazo(sys, minaId, gx, gy, radius);
   }
 
   // A mini ball: it explodes in a small area on the first enemy it touches
@@ -3578,32 +3608,28 @@ class MinaKit : public Kit {
   }
 
   // ---- the trip out -------------------------------------------------------
-  // Send the ball from (x, y): at the enemy nearest the cursor, the Big One
-  // if the cursor is on it, else at the cursor.
-  void launch(AbilitySystem& sys, Player& self, State& s, float x, float y,
-              float aimX, float aimY, int heads, bool heats, float damage) {
+  // Send a ball from (x, y): at the enemy nearest the cursor, else at the
+  // cursor.
+  void launch(AbilitySystem& sys, Player& self, State& s, Ball& b, float x,
+              float y, float aimX, float aimY, int heads, bool heats,
+              float damage) {
     using namespace Arena::Tuning;
-    s.ball = MINA_BALL_FLYING;
-    s.bx = x;
-    s.by = y;
-    s.hit.clear();
-    s.bigHit = false;
-    s.stuckOn = 0;
-    s.recall = false;
-    s.headsLeft = heads;
-    s.heats = heats;
-    s.stick = false;
-    s.headDamage = damage;
-    s.speed = FLY_SPEED * (s.zoneMs > 0.0f ? ZONE_SPEED : 1.0f);
-    s.target = 0;
-    s.toBig = false;
+    b.ball = MINA_BALL_FLYING;
+    b.bx = x;
+    b.by = y;
+    b.hit.clear();
+    b.stuckOn = 0;
+    b.recall = false;
+    b.headsLeft = heads;
+    b.heats = heats;
+    b.stick = false;
+    b.headDamage = damage;
+    b.speed = FLY_SPEED * zoneSpeed(s);
+    b.target = 0;
     Enemy* e =
         pickNearCursor(sys, self, aimX, aimY, KICK_RANGE, PICK_NEAR_CURSOR);
     if (e) {
-      s.target = e->id;
-    } else if (s.big && dist(aimX, aimY, s.gx, s.gy) <= PICK_NEAR_CURSOR &&
-               dist(self.x, self.y, s.gx, s.gy) <= KICK_RANGE) {
-      s.toBig = true;
+      b.target = e->id;
     } else {
       float dx = aimX - self.x, dy = aimY - self.y;
       float d = std::sqrt(dx * dx + dy * dy);
@@ -3613,146 +3639,122 @@ class MinaKit : public Kit {
         d = 1.0f;
       }
       const float go = std::min(d, KICK_RANGE);
-      s.px = self.x + dx / d * go;
-      s.py = self.y + dy / d * go;
-      sys.clampToWorld(s.px, s.py);
+      b.px = self.x + dx / d * go;
+      b.py = self.y + dy / d * go;
+      sys.clampToWorld(b.px, b.py);
     }
   }
 
-  // The next head: her mark first, then the nearest one it has not hit (the
-  // Big One counts as a head).
-  void nextHead(AbilitySystem& sys, State& s) {
-    s.target = 0;
-    s.toBig = false;
+  // The next head: her mark first, then the nearest one it has not hit.
+  void nextHead(AbilitySystem& sys, const State& s, Ball& b) {
+    b.target = 0;
     auto fresh = [&](uint32_t id) {
-      return std::find(s.hit.begin(), s.hit.end(), id) == s.hit.end();
+      return std::find(b.hit.begin(), b.hit.end(), id) == b.hit.end();
     };
     if (s.mark && fresh(s.mark)) {
       Enemy* m = sys.findEnemy(s.mark);
       if (m && m->state != EnemyState::Dead &&
-          dist(s.bx, s.by, m->x, m->y) <= BOUNCE_REACH + m->radius) {
-        s.target = m->id;
+          dist(b.bx, b.by, m->x, m->y) <= BOUNCE_REACH + m->radius) {
+        b.target = m->id;
         return;
       }
     }
     float bestD = BOUNCE_REACH;
-    sys.enemiesInCircle(s.bx, s.by, BOUNCE_REACH + 40.0f, [&](Enemy& e) {
+    sys.enemiesInCircle(b.bx, b.by, BOUNCE_REACH + 40.0f, [&](Enemy& e) {
       if (!fresh(e.id)) return;
-      const float d = dist(s.bx, s.by, e.x, e.y) - e.radius;
+      const float d = dist(b.bx, b.by, e.x, e.y) - e.radius;
       if (d < bestD) {
         bestD = d;
-        s.target = e.id;
+        b.target = e.id;
       }
     });
-    if (s.big && !s.bigHit &&
-        dist(s.bx, s.by, s.gx, s.gy) - BIG_HEAD_RADIUS < bestD) {
-      s.target = 0;
-      s.toBig = true;
-    }
   }
 
-  void headHit(AbilitySystem& sys, Player& self, State& s) {
+  void headHit(AbilitySystem& sys, Player& self, State& s, Ball& b) {
     using namespace Arena::Tuning;
-    if (s.toBig) {
-      s.bigHit = true;
-      sys.kitNote(self.id, "big.heads");
-      if (s.heats) {
-        heatUp(sys, self.id, s, 1);
-        const int before = s.bigHeat;
-        s.bigHeat = std::min(HEAT_MAX, s.bigHeat + 1);
-        sys.kitNote(self.id, "big.heatFromHeads",
-                    static_cast<float>(s.bigHeat - before));
-      }
-      sys.fxRing(s.gx, s.gy, BIG_HEAD_RADIUS + 10.0f, VfxTheme::Fire);
-    } else if (Enemy* e = sys.findEnemy(s.target)) {
-      s.hit.push_back(e->id);
-      if (s.heats) heatUp(sys, self.id, s, 1);
-      sys.fxBurst(e->x, e->y, s.heats ? 30.0f : 20.0f, VfxTheme::Fire);
-      sys.damageEnemy(self.id, *e, s.headDamage, DamageFlag::None);
-      if (s.stick) {
-        s.ball = MINA_BALL_STUCK;
-        s.stuckOn = e->id;
+    if (Enemy* e = sys.findEnemy(b.target)) {
+      b.hit.push_back(e->id);
+      if (b.isBig) sys.kitNote(self.id, "big.heads");
+      if (b.heats) heatUp(sys, self.id, b, 1);
+      sys.fxBurst(e->x, e->y, b.isBig ? 40.0f : (b.heats ? 30.0f : 20.0f),
+                  VfxTheme::Fire);
+      sys.damageEnemy(self.id, *e, b.headDamage, DamageFlag::None);
+      if (b.stick) {
+        b.ball = MINA_BALL_STUCK;
+        b.stuckOn = e->id;
         return;
       }
     }
-    s.headsLeft--;
-    if (s.headsLeft > 0) {
-      nextHead(sys, s);
-      if (s.target != 0 || s.toBig) return;
+    b.headsLeft--;
+    if (b.headsLeft > 0) {
+      nextHead(sys, s, b);
+      if (b.target != 0) return;
     }
-    s.ball = MINA_BALL_RETURNING;
+    b.ball = MINA_BALL_RETURNING;
   }
 
-  void fly(AbilitySystem& sys, Player& self, State& s, float dtMs) {
+  void fly(AbilitySystem& sys, Player& self, State& s, Ball& b, float dtMs) {
     using namespace Arena::Tuning;
-    float tx = s.px, ty = s.py, reach = 12.0f;
-    if (s.toBig) {
-      if (!s.big) {
-        s.ball = MINA_BALL_RETURNING;
-        return;
-      }
-      tx = s.gx;
-      ty = s.gy;
-      reach = BIG_HEAD_RADIUS;
-    } else if (s.target != 0) {
-      Enemy* e = sys.findEnemy(s.target);
+    float tx = b.px, ty = b.py, reach = 12.0f;
+    if (b.target != 0) {
+      Enemy* e = sys.findEnemy(b.target);
       if (!e || e->state == EnemyState::Dead) {
         // Its head is gone: on to the next, or home.
-        nextHead(sys, s);
-        if (s.target == 0 && !s.toBig) s.ball = MINA_BALL_RETURNING;
+        nextHead(sys, s, b);
+        if (b.target == 0) b.ball = MINA_BALL_RETURNING;
         return;
       }
       tx = e->x;
       ty = e->y;
       reach = e->radius + 8.0f;
     }
-    const float step = s.speed * dtMs / 1000.0f;
-    const float d = dist(s.bx, s.by, tx, ty);
+    const float step = b.speed * dtMs / 1000.0f;
+    const float d = dist(b.bx, b.by, tx, ty);
     if (d <= step + reach) {
-      s.bx = tx;
-      s.by = ty;
-      if (s.target == 0 && !s.toBig) {
-        s.ball = MINA_BALL_RETURNING;  // a kick at nobody: back it comes
+      b.bx = tx;
+      b.by = ty;
+      if (b.target == 0) {
+        b.ball = MINA_BALL_RETURNING;  // a kick at nobody: back it comes
         return;
       }
-      headHit(sys, self, s);
+      headHit(sys, self, s, b);
       return;
     }
-    s.bx += (tx - s.bx) / d * step;
-    s.by += (ty - s.by) / d * step;
+    b.bx += (tx - b.bx) / d * step;
+    b.by += (ty - b.by) / d * step;
   }
 
-  void comeBack(AbilitySystem& sys, Player& self, State& s, float dtMs) {
-    const float speed = (s.recall ? RECALL_SPEED : RETURN_SPEED) *
-                        (s.zoneMs > 0.0f ? ZONE_SPEED : 1.0f);
+  void comeBack(AbilitySystem& sys, Player& self, State& s, Ball& b,
+                float dtMs) {
+    const float speed = (b.recall ? RECALL_SPEED : RETURN_SPEED) * zoneSpeed(s);
     const float step = speed * dtMs / 1000.0f;
-    const float d = dist(s.bx, s.by, self.x, self.y);
+    const float d = dist(b.bx, b.by, self.x, self.y);
     float nx = self.x, ny = self.y;
     const bool arrived = d <= step + 20.0f;
     if (!arrived) {
-      nx = s.bx + (self.x - s.bx) / d * step;
-      ny = s.by + (self.y - s.by) / d * step;
+      nx = b.bx + (self.x - b.bx) / d * step;
+      ny = b.by + (self.y - b.by) / d * step;
     }
-    if (s.recall) {
+    if (b.recall) {
       // Call for It: everything on the way back is hit, once.
       std::vector<uint32_t> fresh;
-      sys.enemiesInLine(s.bx, s.by, nx, ny, RECALL_HALF_WIDTH, [&](Enemy& e) {
-        if (std::find(s.hit.begin(), s.hit.end(), e.id) == s.hit.end()) {
+      sys.enemiesInLine(b.bx, b.by, nx, ny, RECALL_HALF_WIDTH, [&](Enemy& e) {
+        if (std::find(b.hit.begin(), b.hit.end(), e.id) == b.hit.end()) {
           fresh.push_back(e.id);
         }
       });
       for (uint32_t id : fresh) {
-        s.hit.push_back(id);
+        b.hit.push_back(id);
         if (Enemy* e = sys.findEnemy(id)) {
           sys.fxBurst(e->x, e->y, 24.0f, VfxTheme::Fire);
-          sys.damageEnemy(self.id, *e, RECALL_DAMAGE + 2.0f * s.heat,
+          sys.damageEnemy(self.id, *e, RECALL_DAMAGE + 2.0f * b.heat,
                           DamageFlag::None);
         }
       }
     }
-    s.bx = nx;
-    s.by = ny;
-    if (arrived) home(s);
+    b.bx = nx;
+    b.by = ny;
+    if (arrived) home(b);
   }
 
   // ---- gates --------------------------------------------------------------
@@ -3835,10 +3837,9 @@ class MinaKit : public Kit {
                     atFeet(s) && !grace && target ? "boot.ball" : "boot.mini");
         if (atFeet(s) && !grace && target) {
           self.castVariant = 1;
-          launch(sys, self, s, self.x, self.y, target->x, target->y, 1, false,
-                 BOOT_DAMAGE);
+          launch(sys, self, s, s, self.x, self.y, target->x, target->y, 1,
+                 false, BOOT_DAMAGE);
           s.target = target->id;
-          s.toBig = false;
         } else {
           miniBall(sys, self, ctx.dirX, ctx.dirY, BOOT_SPEED, 480.0f,
                    MINI_AUTO_DAMAGE, MINI_AUTO_RADIUS, DamageFlag::Basic);
@@ -3848,23 +3849,27 @@ class MinaKit : public Kit {
       case Q: {
         // Kick: the ball bounces head to head, +1 Heat a head, and comes
         // back. Perfect (pressed as it lands): faster, one more head, +1
-        // Heat, harder. Without the ball, a mini ball.
-        if (hasBall(self, s)) {
-          const bool perfect = perfectNow(self, s);
+        // Heat, harder. The Big One goes first when it is hers to kick: it
+        // hits harder and builds its own Heat. Without a ball, a mini ball.
+        const bool big = hasBig(self, s);
+        if (big || hasBall(self, s)) {
+          Ball& b = big ? s.bigBall : static_cast<Ball&>(s);
+          const bool perfect = perfectNow(self, s, b);
           float x, y;
-          ballPos(self, s, x, y);
+          ballPos(self, b, x, y);
           int heads = KICK_HEADS + (perfect ? 1 : 0) + (s.zoneMs > 0 ? 1 : 0);
-          launch(sys, self, s, x, y, ctx.aimX, ctx.aimY, heads, true,
-                 KICK_DAMAGE * (perfect ? PERFECT_DAMAGE : 1.0f));
+          const float head = big ? BIG_HEAD_DAMAGE : KICK_DAMAGE;
+          launch(sys, self, s, b, x, y, ctx.aimX, ctx.aimY, heads, true,
+                 head * (perfect ? PERFECT_DAMAGE : 1.0f));
           self.castVariant = 1;
           const char* kind = perfect ? "perfect" : "ball";
-          sys.kitNote(selfId, std::string("kick.") + kind);
-          if (s.big) sys.kitNote(selfId, std::string("bigUp.kick.") + kind);
-          if (s.toBig) sys.kitNote(selfId, std::string("big.kickedAt.") + kind);
+          sys.kitNote(selfId, std::string(big ? "bigKick." : "kick.") + kind);
+          if (s.big && !big)
+            sys.kitNote(selfId, std::string("bigUp.kick.") + kind);
           if (perfect) {
             self.castVariant = 2;
-            heatUp(sys, selfId, s, 1);
-            s.speed *= 1.25f;
+            heatUp(sys, selfId, b, 1);
+            b.speed *= 1.25f;
             sys.fxRing(self.x, self.y, 46.0f, VfxTheme::Fire);
           }
         } else {
@@ -3885,9 +3890,8 @@ class MinaKit : public Kit {
         if (hasBall(self, s)) {
           float x, y;
           ballPos(self, s, x, y);
-          launch(sys, self, s, x, y, e->x, e->y, 1, false, KICK_DAMAGE);
+          launch(sys, self, s, s, x, y, e->x, e->y, 1, false, KICK_DAMAGE);
           s.target = e->id;
-          s.toBig = false;
           s.stick = true;
           self.castVariant = 1;
         } else {
@@ -3923,23 +3927,15 @@ class MinaKit : public Kit {
           detonateBig(sys, selfId, s, false);  // R again
           break;
         }
-        // The Big One off her back, lobbed to the cursor: a second bomb
-        // with its own Heat.
-        float x, y;
-        aimPoint(ctx, BIG_RANGE, x, y);
-        sys.fxLob(self.x, self.y, x, y, BIG_HEAD_RADIUS, BIG_LOB_MS,
-                  VfxTheme::Fire, 3);
-        sys.schedule(BIG_LOB_MS, [this, sp, selfId, x, y]() {
-          auto it = state.find(selfId);
-          if (it == state.end()) return;
-          State& st = it->second;
-          sp->kitNote(selfId, "big.placed");
-          st.big = true;
-          st.gx = x;
-          st.gy = y;
-          st.bigHeat = 0;
-          st.bigMs = BIG_MS;
-        });
+        // The Big One drops at her feet: a second ball with its own Heat.
+        // Kick sends it like her ball; R again sets it off wherever it is.
+        sys.kitNote(selfId, "big.placed");
+        s.big = true;
+        s.bigBall = Ball{};
+        s.bigBall.isBig = true;
+        s.bigBall.sinceHome = 1e9f;  // no Perfect off the drop
+        s.bigMs = BIG_MS;
+        sys.fxRing(self.x, self.y, BIG_HEAD_RADIUS + 20.0f, VfxTheme::Fire);
         break;
       }
       case D: {
@@ -3947,11 +3943,15 @@ class MinaKit : public Kit {
         // ball taken this way can be Kicked Perfect.
         float x, y;
         aimPoint(ctx, STEP_REACH, x, y);
-        if ((s.ball == MINA_BALL_GROUND || s.ball == MINA_BALL_RETURNING) &&
-            distToSegment(s.bx, s.by, self.x, self.y, x, y) <= 70.0f) {
-          sys.kitNote(selfId, "stepover.pickup");
-          home(s);
-        }
+        auto pickUp = [&](Ball& b) {
+          if ((b.ball == MINA_BALL_GROUND || b.ball == MINA_BALL_RETURNING) &&
+              distToSegment(b.bx, b.by, self.x, self.y, x, y) <= 70.0f) {
+            sys.kitNote(selfId, "stepover.pickup");
+            home(b);
+          }
+        };
+        pickUp(s);
+        if (s.big) pickUp(s.bigBall);
         sys.fxDashTrail(self.x, self.y, x, y, VfxTheme::Fire);
         sys.dashPlayer(self, ctx.dirX, ctx.dirY, dist(self.x, self.y, x, y),
                        150.0f, false);
@@ -4149,12 +4149,12 @@ class MinaKit : public Kit {
       case MINA_BALL_FLYING: {
         // The ball's flight and return are the Kick's, for the ledger.
         AbilitySystem::CreditSlot credit(sys, self.id, Q);
-        fly(sys, self, s, dtMs);
+        fly(sys, self, s, s, dtMs);
         break;
       }
       case MINA_BALL_RETURNING: {
         AbilitySystem::CreditSlot credit(sys, self.id, Q);
-        comeBack(sys, self, s, dtMs);
+        comeBack(sys, self, s, s, dtMs);
         break;
       }
       case MINA_BALL_STUCK: {
@@ -4181,6 +4181,18 @@ class MinaKit : public Kit {
     }
 
     if (s.big) {
+      // The Big One: kicked like her ball, all of it credited to R.
+      Ball& g = s.bigBall;
+      AbilitySystem::CreditSlot credit(sys, self.id, ULT);
+      if (g.ball == MINA_BALL_FEET) {
+        g.sinceHome += dtMs;
+      } else if (g.ball == MINA_BALL_FLYING) {
+        fly(sys, self, s, g, dtMs);
+      } else if (g.ball == MINA_BALL_RETURNING) {
+        comeBack(sys, self, s, g, dtMs);
+      } else {
+        home(g);  // nothing sticks or drops it: it comes home
+      }
       s.bigMs -= dtMs;
       if (s.bigMs <= 0.0f) detonateBig(sys, self.id, s, true);
     }
@@ -4189,16 +4201,19 @@ class MinaKit : public Kit {
     ballPos(self, s, bx, by);
     self.kitX = bx;
     self.kitY = by;
-    self.propX = s.big ? s.gx : 0.0f;
-    self.propY = s.big ? s.gy : 0.0f;
-    self.resource = static_cast<uint8_t>((s.heat & 0x0F) |
-                                         ((s.bigHeat & 0x0F) << 4));
+    float gx = 0.0f, gy = 0.0f;
+    if (s.big) ballPos(self, s.bigBall, gx, gy);
+    self.propX = gx;
+    self.propY = gy;
+    self.resource = static_cast<uint8_t>(
+        (s.heat & 0x0F) | ((s.big ? s.bigBall.heat & 0x0F : 0) << 4));
     self.linkId = s.mark;
     self.kitMode = static_cast<uint8_t>(
         (s.ball & MINA_BALL_MASK) |
         (perfectNow(self, s) ? MINA_PERFECT_BIT : 0) |
         (s.big ? MINA_BIG_BIT : 0) | (s.zoneMs > 0.0f ? MINA_ZONE_BIT : 0) |
-        (s.diveMs > 0.0f ? MINA_DIVE_BIT : 0));
+        (s.diveMs > 0.0f ? MINA_DIVE_BIT : 0) |
+        (s.big && perfectNow(self, s, s.bigBall) ? MINA_BIG_PERFECT_BIT : 0));
   }
 
   void onRoundStart(Player& self) override { state[self.id] = State{}; }

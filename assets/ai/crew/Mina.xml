@@ -18,11 +18,12 @@
       <Cast name="Bicycle Kick" slot="6" aim="chaser"
             _while="close >= 2 &amp;&amp; ready6 &amp;&amp; chased"/>
       <AlwaysSuccess name="Let the cast land" _while="casting"/>
-      <!-- The Big One: down on a clump, off once it is hot or the pack is on it. -->
+      <!-- The Big One: a second ball at her feet. Kick sends it first; set
+           it off once it is hot among them, or full anywhere near them. -->
       <Cast name="The Big One (set off)" slot="8" aim="target"
-            _while="big &amp;&amp; nearBig >= 2 &amp;&amp; bigHeat >= 5"/>
+            _while="bigOut &amp;&amp; ((nearBig >= 2 &amp;&amp; bigHeat >= 8) || (nearBig >= 1 &amp;&amp; bigHeat >= heatMax))"/>
       <Cast name="The Big One" slot="8" aim="target"
-            _while="!big &amp;&amp; clump >= 3 &amp;&amp; ready8"/>
+            _while="!big &amp;&amp; ready8 &amp;&amp; ready1 &amp;&amp; clump >= 2 &amp;&amp; 540 > tDist"/>
       <Cast name="Mark Your Man" slot="11" aim="target"
             _while="!marked &amp;&amp; ready11 &amp;&amp; (tBig || tLow) &amp;&amp; 680 > tDist"/>
       <Cast name="In the Zone" slot="12" aim="target"
@@ -37,10 +38,8 @@
       <Cast name="Detonate (full, point blank)" slot="3" aim="target"
             _while="heat >= heatMax &amp;&amp; ballFeet &amp;&amp; close >= 1 &amp;&amp; ready3"/>
       <!-- The Perfect Kick, whatever else is going on. -->
-      <Cast name="Perfect Kick (off the Big One)" slot="1" aim="bigOne"
-            _while="perfect &amp;&amp; ready1 &amp;&amp; big &amp;&amp; 8 > bigHeat &amp;&amp; 500 > bigDist"/>
       <Cast name="Perfect Kick" slot="1" aim="target"
-            _while="perfect &amp;&amp; ready1"/>
+            _while="(perfect || bigPerfect) &amp;&amp; ready1"/>
       <!-- Cash in. -->
       <Cast name="Detonate (on its rider)" slot="3" aim="target"
             _while="ballStuck &amp;&amp; heat >= 3 &amp;&amp; ready3"/>
@@ -61,7 +60,7 @@
             _while="(ballGround || (ballStuck &amp;&amp; 3 > heat)) &amp;&amp; ready14"/>
       <!-- The rally: Kick it from her feet; while it is out, mini balls. -->
       <Cast name="Kick" slot="1" aim="target"
-            _while="ready1 &amp;&amp; (ballFeet || ballFlying)"/>
+            _while="ready1 &amp;&amp; (ballFeet || ballFlying || bigFeet)"/>
     </Fallback>
   </BehaviorTree>
 </root>

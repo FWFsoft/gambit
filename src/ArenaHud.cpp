@@ -3992,8 +3992,10 @@ void ArenaView::drawCompactHud() {
                                                              : "forming";
       char ballText[64];
       if (state.kitMode & MINA_BIG_BIT) {
-        std::snprintf(ballText, sizeof(ballText), "Heat %d, %s | Big One %d",
-                      heat, where, minaBigHeat(state.resource));
+        std::snprintf(
+            ballText, sizeof(ballText), "Heat %d, %s | Big One %d%s", heat,
+            where, minaBigHeat(state.resource),
+            (state.kitMode & MINA_BIG_PERFECT_BIT) ? ", KICK NOW" : "");
       } else {
         std::snprintf(ballText, sizeof(ballText), "Heat %d, %s%s", heat, where,
                       (state.kitMode & MINA_ZONE_BIT) ? ", In the Zone" : "");

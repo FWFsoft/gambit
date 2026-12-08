@@ -1054,6 +1054,11 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("big", big);
     bb.set("bigDist",
            static_cast<double>(dist(me.x, me.y, me.propX, me.propY)));
+    // The Big One at her feet (it sits on her), or landing with a Perfect.
+    const bool bigFeet = big && dist(me.x, me.y, me.propX, me.propY) <= 1.0f;
+    bb.set("bigFeet", bigFeet);
+    bb.set("bigOut", big && !bigFeet);
+    bb.set("bigPerfect", (me.kitMode & MINA_BIG_PERFECT_BIT) != 0);
     bb.set("clump", static_cast<double>(clump));
     bb.set("onMe", static_cast<double>(onMe));
     bb.set("close", static_cast<double>(close));

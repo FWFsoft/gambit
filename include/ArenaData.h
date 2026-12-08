@@ -1420,6 +1420,10 @@ constexpr uint8_t MINA_PERFECT_BIT = 0x08;  // a Kick now is Perfect
 constexpr uint8_t MINA_BIG_BIT = 0x10;      // the Big One is down
 constexpr uint8_t MINA_ZONE_BIT = 0x20;     // In the Zone
 constexpr uint8_t MINA_DIVE_BIT = 0x40;
+// The Big One is a second ball (propX/propY, its Heat in resource's high
+// nibble): a Kick now would be Perfect off it. At her feet, propX/propY are
+// her own position.
+constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
 
