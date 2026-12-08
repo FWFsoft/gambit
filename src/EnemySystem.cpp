@@ -422,6 +422,7 @@ void EnemySystem::updateBurner(Enemy& enemy,
 
 void EnemySystem::resolveBruiser(Enemy& enemy, float damage, float dirX,
                                  float dirY) {
+  const AbilitySystem::HitNote note = combat->hitNoteFor(enemy);
   namespace T = Arena::Tuning;
   const uint32_t selfId = enemy.id;
   const EnemyKind kind = enemy.type;
@@ -433,6 +434,7 @@ void EnemySystem::resolveBruiser(Enemy& enemy, float damage, float dirX,
       [&](Player& victim) {
         // Checked before the hit eats the Guard.
         const bool firm = standsFirm(victim);
+        AbilitySystem::HitScope hit(*combat, note);
         const float dealt = combat->damagePlayer(
             victim, damage * (firm ? T::BRUISER_FIRM_DAMAGE_TAKEN : 1.0f),
             selfId, DamageFlag::Melee);
@@ -535,10 +537,8 @@ void EnemySystem::update(float deltaTime,
       } else {
         interruptChannel(it->second);
         // Stopped by a stun or a knock, no lockout: a soft interrupt,
-        // credited to whoever hit it last.
-        if (combat && it->second.lastHitBy != 0) {
-          combat->noteInterrupt(it->second.lastHitBy, false);
-        }
+        // credited to the control's source (else whoever hit it last).
+        if (combat) combat->noteSoftInterrupt(it->second);
       }
     }
   }
@@ -706,8 +706,14 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   enemy.poiseIdleMs += deltaTime;
   if (enemy.poise > 0.0f &&
       enemy.poiseIdleMs >= Arena::Tuning::POISE_DRAIN_DELAY_MS) {
+    const float was = enemy.poise;
     enemy.poise =
         std::max(0.0f, enemy.poise - Arena::Tuning::POISE_DRAIN_PER_S * dt);
+    // Everyone's share drains alike.
+    for (Enemy::PoiseShare& share : enemy.poiseBy) {
+      share.amount *= enemy.poise / was;
+    }
+    if (enemy.poise <= 0.0f) enemy.poiseBy.clear();
   }
   // Winded: its windups and recovery run slower.
   const float attackRate =
@@ -1499,6 +1505,8 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     confused = effectManager->getEnemyEffects(enemy.id)
                    .hasEffect(EffectType::Confused);
   }
+  // Weakened's share of every blow below, wherever it lands (metrics).
+  const AbilitySystem::HitNote note = combat->hitNoteFor(enemy);
   const bool heavy = enemy.heavyBlow;
   enemy.heavyBlow = false;
   if (heavy) damage *= Arena::Tuning::BRUTE_HEAVY_MULT;
@@ -1602,6 +1610,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       combat->playersInCone(
           enemy.x, enemy.y, dirX, dirY, reach, heavy ? 70.0f : 45.0f,
           [&](Player& victim) {
+            AbilitySystem::HitScope hit(*combat, note);
             float dealt =
                 combat->damagePlayer(victim, damage, selfId, DamageFlag::Melee);
             if (dealt > 0.0f) afflict(victim, heavy);
@@ -1634,8 +1643,9 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       shot.lifeMs = 1500.0f;
       shot.theme = theme;
       AbilitySystem* sys = combat;
-      shot.onHitPlayer = [sys, damage, selfId, afflict](
+      shot.onHitPlayer = [sys, damage, selfId, afflict, note](
                              AbilitySystem::Projectile&, Player& victim) {
+        AbilitySystem::HitScope hit(*sys, note);
         float dealt = sys->damagePlayer(victim, damage, selfId);
         if (dealt > 0.0f) afflict(victim, false);
       };
@@ -1680,6 +1690,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
                                       victim, EffectType::Stunned, 1, selfId,
                                       Arena::Tuning::BEHEMOTH_FLATTEN_MS);
                                 }
+                                AbilitySystem::HitScope hit(*combat, note);
                                 float dealt = combat->damagePlayer(
                                     victim, damage, selfId, DamageFlag::Melee);
                                 if (dealt > 0.0f) afflict(victim, true);
@@ -2292,6 +2303,7 @@ void EnemySystem::addThreat(uint32_t enemyId, uint32_t playerId, float amount,
   Enemy::ThreatEntry& e = enemy->threatEntry(playerId);
   e.threat += amount;
   e.hitBy += raw;
+  if (combat) combat->noteThreat(playerId, amount);
 }
 
 void EnemySystem::addHealThreat(uint32_t healerId, uint32_t healedId,
@@ -2303,6 +2315,7 @@ void EnemySystem::addHealThreat(uint32_t healerId, uint32_t healedId,
       continue;
     }
     enemy.threatEntry(healerId).threat += threat;
+    if (combat) combat->noteThreat(healerId, threat);
   }
 }
 
@@ -2312,7 +2325,9 @@ void EnemySystem::taunt(uint32_t enemyId, uint32_t playerId,
   if (!enemy || enemy->state == EnemyState::Dead || playerId == 0) return;
   float top = enemy->topThreat();
   Enemy::ThreatEntry& e = enemy->threatEntry(playerId);
+  const float was = e.threat;
   e.threat = std::max(e.threat, top * Arena::Tuning::THREAT_TAUNT_MARGIN + 1.0f);
+  if (combat) combat->noteThreat(playerId, e.threat - was);
   enemy->tauntedBy = playerId;
   enemy->tauntMs = std::max(enemy->tauntMs, durationMs);
 }

@@ -123,6 +123,7 @@ std::vector<uint8_t> serialize(const StateUpdatePacket& packet) {
     writeFloat(buffer, player.propX);
     writeFloat(buffer, player.propY);
     writeUint8(buffer, player.kitMode);
+    writeUint8(buffer, player.kitMeter);
     writeUint32(buffer, player.linkId);
   }
 
@@ -268,6 +269,8 @@ StateUpdatePacket deserializeStateUpdate(const uint8_t* data, size_t size) {
     player.propY = readFloat(data + offset);
     offset += 4;
     player.kitMode = readUint8(data + offset);
+    offset += 1;
+    player.kitMeter = readUint8(data + offset);
     offset += 1;
     player.linkId = readUint32(data + offset);
     offset += 4;

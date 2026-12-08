@@ -188,11 +188,12 @@ struct PlayerState {
   float kitX = 0.0f, kitY = 0.0f;
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
+  uint8_t kitMeter = 0;  // a second kit meter (Mina: energy, 0-100)
   // Another player the kit is joined to, 0 = none (Isaac: the ally carrying
   // his Blessing, so every client can show who is blessed).
   uint32_t linkId = 0;
 };
-constexpr size_t PLAYER_STATE_BYTES = 108;
+constexpr size_t PLAYER_STATE_BYTES = 109;
 
 struct StateUpdatePacket {
   PacketType type = PacketType::StateUpdate;

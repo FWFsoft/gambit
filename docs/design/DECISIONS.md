@@ -21,6 +21,293 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina's pilot times Penalty across the execute window
+- **Decision:** Her CPU predicts Penalty's damage ((30 + 12 per Heat) x
+  2.5, with 20% headroom for amps and crits) against the execute target.
+  - **Early in the window** (the target would live through Penalty):
+    Penalty is top priority, to set up the primed Detonate that executes
+    everyone in the blast. It waits for a hot ball (6+ Heat) unless the
+    target is under 25% (the window is closing) or alone (3+ Heat).
+  - **Late in the window** (Penalty would kill it): Penalty is only a
+    finisher, low in the list, and only if under half of it would be
+    overkill. Otherwise the target is left to anything else.
+  - The execute target is the enemy with the most health left below 40%
+    (no longer the mark first: Mark moves onto it anyway).
+  - Penalty's numbers moved into `Arena::Tuning` so the kit and the pilot
+    read the same ones.
+- **Pillars:** Strategic Crunch (when to press Penalty depends on how far
+  into the window the target is), Creative Builds & Dynamic Play (Penalty
+  is pressed to set up Detonate, not as a stand-alone nuke).
+- **Why:** A human asked for overkill-aware Penalty use, prioritised early
+  in the window and lower as it closes, since a Penalty that kills loses
+  the Detonate empower. In 8 seeds against the previous pilot: Penalty
+  overkill 655 to 283 a run (10% to 4% of its damage); Penalty presses 29
+  to 36, executes 18 to 24; primes cashed by a blast 24 to 30; execute
+  bonus from Detonates 5.9k to 8.6k a run; enemies caught by the spread
+  12 to 25 (kills through it 4 to 8). DPS 277 ±22 to 266 ±35 (within
+  noise); deaths 1.0 to 0.4. **Calls made here, for review:** the 20%
+  headroom, the 25% "window closing" line, and the 50% overkill limit.
+- **Status:** Accepted (requested by a human); thresholds built, need review
+- **Where:** `assets/ai/crew/Mina.xml`, `src/CrewBrain.cpp` (`execSurvives`,
+  `execOverkill`, `penaltyDamage`), `include/ArenaData.h`,
+  `src/CharacterKits.cpp` (`penalty.damage`, `penalty.overkill` counters)
+
+## 2026-12-08: Mina: Penalty first, then a primed blast executes everyone
+- **Decision:**
+  - **Kit:** a Detonate or Big One that catches Penalty's primed target
+    (within 4 s) is an execute on every enemy it hits: everyone in it
+    below 40% takes x2.5 too (the primed target keeps x2.5 below 40%,
+    x1.5 above). Penalty's tooltip says so.
+  - **Pilot, the execute:** Penalty waits for a hot ball (6+ Heat, 3+ on
+    a lone target) and skips slivers (10% health or less). It picks the
+    enemy with the most health left below 40% (was the lowest share). A
+    hot ball that is away is called home first (Call for It), so Penalty
+    puts it in on the target, then Detonate cashes the prime. A ramped
+    Stick no longer goes off while Penalty is ready for an execute.
+  - **Pilot, Stick:** only with a purpose: with both balls in play, the
+    one at her feet (one less to juggle); a hot ball (4+ Heat) on a big
+    one at 40-60% health (about to be executed) or with poise over 60%
+    (about to break); or a lone target. No longer "any big one, or short
+    of energy". Call for It to build needs 3+ enemies on the way (was 2).
+  - Unchanged: the ball re-forms 1.2 s after a Detonate (the human asked
+    for "a second or two"; it already was).
+- **Pillars:** Strategic Crunch (the order matters: build, Penalty,
+  Detonate, inside a 4 s window), Creative Builds & Dynamic Play (Penalty
+  and Detonate now multiply each other instead of competing), Clarity
+  (every press in the sim's timeline now says which pilot rule made it and
+  what the kit did: which ball, Heat, ramp).
+- **Why:** A human read the timeline and found the order backwards:
+  Penalty fired at 0 Heat the moment anything dropped below 40% (often a
+  sliver), and Detonate spent the Heat before it. They asked for Penalty
+  then Detonate, for the primed execute to reach everyone in the blast,
+  and for Stick to be used to set up an execute or a break, or to park one
+  of two balls. In 8 seeds: DPS 262 ±32 to 277 ±22 (within noise); Heat
+  read by a Penalty 4.3 to 7.4; Penalty presses 38 to 29 a run, its
+  damage up 15%; execute bonus damage from Detonates 2.7k to 5.9k a run,
+  12 enemies a run caught by the spread (4 killed); Stick 38 to 20
+  presses. **Calls made here, for review:** the thresholds (6 Heat, 10%
+  health, 40-60% for the Stick setup, 60% poise); that the spread needs
+  the blast to catch the primed target (not just any blast within 4 s);
+  that a primed target above 40% still gets only x1.5.
+- **Status:** Accepted (requested by a human); thresholds built, need review
+- **Where:** `src/CharacterKits.cpp` (MinaKit::blast), `assets/ai/crew/Mina.xml`,
+  `src/CrewBrain.cpp` (execute pick, `tHp`, `tPoise`, `execHp`),
+  `assets/text/en.txt`, `tests/test_mina_kit.cpp`
+
+## 2026-12-08: Mina's rework: build, cash in without spending, spend
+- **Decision:** Mina's buttons get three jobs (`MINA_KIT.md`).
+  - **Build:** Kick costs 25 energy (100 max, 12 a second; a Perfect Kick
+    gives 15 back). Stick sends a ball (the Big One first) to ride one
+    enemy: +1 Heat every 1.5 s and +10% blast a second, up to +60%. Call
+    for It brings every ball back, +1 Heat for each enemy it passes.
+  - **Cash in without spending:** Penalty is an execute: 30 + 12 per Heat,
+    x2.5 below 40% health, no Heat spent, cooldown 8 s (was 10). With the
+    ball at her feet it goes in and stays on the target; the target is
+    primed for 4 s (her next Detonate or Big One on it: x2.5 below 40%,
+    else x1.5). Scatter Shot: five balls of 10 + 6 per Heat, no Heat spent,
+    cooldown 10 s (was 12).
+  - **Spend:** Detonate and the Big One, now scaled by Stick's ramp.
+  - Mark Your Man: cooldown 15 s to 3 s (still off the GCD), so she can
+    move it onto who she is executing; Penalty goes to the mark first.
+  - Her CPU: mark and Penalty anything below 40% in reach, Detonate onto a
+    primed target, Scatter Shot on 2+ in the fan, Penalty a lone or big
+    one, Call for It through 2+, Stick big ones or when short of energy,
+    Kick only with energy.
+- **Pillars:** Creative Builds & Dynamic Play (no dominant button:
+  Detonate 61% to 47% of her damage; Penalty, Scatter Shot, Stick and Call
+  for It all pressed 20-38 times a run), Strategic Crunch (energy makes
+  each Kick a choice; the nuke is a sequence with a 4 s window), Clarity
+  (each button has one job), Comradery (executes and Golazos still feed
+  the crew).
+- **Why:** A human set the intent: build (Kick, Stick, Call for It), cash
+  in without spending (Penalty, Scatter Shot), spend (Detonate); Kick with
+  a cost; Penalty an execute that primes a Detonate; Mark quick to move.
+  In 8 seeds her DPS is 262 ±32 (was 286 ±31, noise), Kicks 147 a run
+  (was 337). **Calls made here, for review:** the energy numbers; Penalty
+  moves the ball onto its target when it is at her feet (so "Penalty into
+  Detonate" lands on it); the prime's x1.5 above 40%; Call for It returns
+  both balls; Scatter Shot needs only a ball (not at her feet). Energy is
+  a new replicated field (`kitMeter`), shown as text on her HUD for now.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit), `src/ArenaData.cpp`,
+  `include/Player.h`, `include/NetworkProtocol.h`, `src/NetworkProtocol.cpp`,
+  `src/CrewBrain.cpp`, `assets/ai/crew/Mina.xml`, `src/CrewPilot.cpp`,
+  `src/ArenaHud.cpp`, `assets/text/en.txt`, `tests/test_mina_kit.cpp`,
+  `docs/design/MINA_KIT.md`
+
+## 2026-12-08: The CPU crew gathers the pack, tank first
+- **Decision:** CPU Volgore uses Chain Drag to gather: when 2+ enemies on
+  the crew are inside its grip (twice his Reach) but out of his swing, he
+  drags them in (aimed at their centre). CPU Zephyr holds Vortex to full
+  (1.2 s, radius 240) on the pack's centre when 3+ engaged enemies are
+  spread out, but only while the tank's Chain Drag is cooling (not ready,
+  and not used in the last second): the tank gathers first, the others
+  fill in, as a human crew would call it.
+- **Pillars:** Comradery in Competition (the tank sets up the crew's area
+  damage; the others follow his lead instead of racing him), Strategic
+  Crunch (gathers spent where they matter, not on cooldown), Creative
+  Builds & Dynamic Play (area buttons and gathers combine). Clarity is
+  unchanged.
+- **Why:** A human asked for both heroes to gather at the start of a pull,
+  with the tank going first. In 8 seeds: Vortex 0 to 13 presses a run,
+  Chain Drag 8 to 15 (4.3 enemies a press); Chain Drag opened all 40 pulls.
+  Mina's Detonate hits 4.3 enemies a press (was 3.8) and her DPS went 238
+  to 286 (±31-41); deaths 2.1 to 1.5. The pack's "gathered %" did not move
+  (46 vs 50, noise): it counts 3/4 of the pack within 170 of one enemy,
+  which a pack on the tank mostly is anyway. A human tank gets the same
+  deference: Zephyr waits while a human Volgore's Chain Drag is ready.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CrewBrain.cpp` (Volgore `outer`, `outerCenter`),
+  `assets/ai/crew/Volgore.xml`, `src/CrewPilot.cpp` (`tankGathering`,
+  Zephyr's Vortex)
+
+## 2026-12-08: Mina's Boot Shot never takes her ball
+- **Decision:** Mina's auto (Boot Shot) is always a mini ball (10 in 40).
+  It used to kick her ball at the target when it sat at her feet (one head,
+  16 damage, no Heat), about 50 times a run. Her CPU now spends a full ball
+  as it lands (at her feet or in its Perfect window) on Penalty (a big or
+  nearly dead target), Stick (a big one in a thin pack) or Scatter Shot (a
+  spread pack). A clump still gets Kick and Detonate mid-bounce.
+- **Pillars:** Strategic Crunch (a ball at her feet is now a decision, not
+  something the auto spends for her), Creative Builds & Dynamic Play (room
+  for her other buttons). Trades a little Clarity of feel: the auto no
+  longer touches the ball she is watching, which is simpler to read.
+- **Why:** A human asked: the auto should not use her main ball, so she
+  has reason to press her other buttons. **Flagged:** in an 8-seed run it
+  barely moved them: Penalty 4 to 7 a run, Stick 1 to 2, Scatter Shot 0
+  to 0.2, while her DPS went 269 to 238 (inside the noise, ±40-49). The
+  ball reaches 10 Heat mid-bounce and Detonate, which has no cooldown and
+  hits about 4 enemies a press, cashes it in first; Penalty, Stick and
+  Scatter Shot are on 10-12 s cooldowns. That is a kit design question
+  (Pillar 3: no dominant option), left for a human.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit case 0),
+  `assets/ai/crew/Mina.xml`, `assets/text/en.txt`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
+## 2026-12-08: Mina's Big One is a second ball at her feet
+- **Decision:** R drops the Big One at Mina's feet as a second ball with
+  its own Heat. Kick (Q) sends it first when it is hers to kick, else her
+  own ball. It flies like her ball: 3 heads (+1 Perfect, +1 In the Zone),
+  18 damage a head (×1.5 Perfect), +1 Heat a head (+1 more Perfect), then
+  back to her with its own Perfect window (a white ring and "KICK NOW").
+  Step-over picks up either ball. R again sets it off wherever it is (40 +
+  14 per Heat, in 140 + 10 per Heat); after 12 s it goes off by itself.
+  The CPU sets it off among 2+ enemies at 8+ Heat, or at 10 near any.
+- **Pillars:** Strategic Crunch (two balls to juggle, and when to cash the
+  big one in), Creative Builds & Dynamic Play (the ultimate now plays
+  through her core loop instead of beside it), Clarity (the Big One shows
+  where it is, at her feet or out, and when it can be Kicked Perfect).
+- **Why:** A human asked for it, and it matches the original design ("the
+  Big One as a second ball with its own Heat"). The built version was a
+  lobbed, stationary bomb: her ball reached it only 3 times a run, because
+  the Kick picks an enemy first. In an 8-seed run the Big One now does
+  about 5,000 damage a run (was about 3,000), is Kicked about 17 times a
+  run (7 Perfect) and goes off at about 8 Heat (was 5). Mina's total DPS is within noise (260-269 vs 281 ±
+  23-49). **Flagged:** her ball no longer bounces off the Big One (the
+  "+1 to both" rule is gone), and Kick sends the Big One first even when
+  her own ball is the one with the Perfect window.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit), `include/ArenaData.h`
+  (`MINA_BIG_PERFECT_BIT`), `src/CrewBrain.cpp`, `src/CrewPilot.cpp`,
+  `assets/ai/crew/Mina.xml`, `src/ArenaCrewHud.cpp`, `src/ArenaHud.cpp`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
+## 2026-12-08: Mina's pilot holds the ball for a Golazo; bot presses match the server
+- **Decision:** Mina's CPU pilot Detonates in the pack only at 10 Heat
+  (a Golazo: allies close by get Empowered), not at 8. Her Mark Your Man,
+  Penalty and Stick rules first check the target is in range. For every
+  CPU hero, a button counts as ready only when the server would take the
+  press: the action lock now holds off-GCD buttons too, as it does on the
+  server.
+- **Pillars:** Comradery in Competition (her best play now pays the crew:
+  "when I win, we win"); Strategic Crunch (hold for the Golazo or cash in
+  now is the decision her kit is built around).
+- **Why:** An audit of her rotation found two bugs and one choice. A
+  press the kit refuses (target out of range, or the action lock) still
+  "fired" its rule, so every rule below it was skipped: Mark Your Man on a
+  far target froze her whole rotation for up to 36 s, about 7% of her
+  fight time. Spending at 8 Heat rarely reached the Golazo. Over seeds 1
+  to 8, holding for 10: her amp to the crew 28 to 93 per second, Mina DPS
+  259 to 281, Volgore 168 to 204, the route about 356 s to 295 s.
+- **Status:** Built, needs review
+- **Where:** `assets/ai/crew/Mina.xml`, `src/CrewBrain.cpp` and
+  `src/CrewPilot.cpp` (`slotReady`)
+
+## 2026-12-08: Mina's Detonate is off the global cooldown
+- **Decision:** Detonate no longer triggers or waits on the global
+  cooldown, so Mina can set the ball off mid-bounce right after a Kick.
+  Her CPU pilot also cashes in a full ball at her feet (Penalty, Stick,
+  Scatter Shot, point-blank Detonate) instead of Perfect Kicking at 10
+  Heat, where a Kick adds nothing.
+- **Pillars:** Strategic Crunch (the "when do I set it off" call is now a
+  live, split-second decision); Creative Builds is at risk, because
+  Detonate is now 65% of her damage (see Why).
+- **Why:** The kit sheet's core play, "Detonate mid-bounce", was
+  impossible: a Kick's 600 ms GCD outlasts the ball's ~580 ms trip, so
+  Detonate only came ready once the ball was home. A person could not do
+  it either. The sim showed her full 81% of the time and below the tank on
+  damage. Over 8 seeds her DPS goes from 152 ± 12 to 244 ± 34 (Volgore
+  173); pulls 2 to 4 clear 20 to 30% faster. Rejected: a bot-only fix
+  (spend at her feet) reached 194 and left the kit broken for players.
+  Flag: Penalty, Scatter Shot, Stick and Call for It are now rarely used;
+  check them against elites and the boss before retuning.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (Mina's ability 3), `assets/ai/crew/Mina.xml`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
+## 2026-12-08: A new move order cancels a cast; casting roots you
+- **Decision:** While a hero casts they cannot move (unchanged). A *new*
+  move order (a key pressed, a stick pushed or a click) during the cast
+  stops it, exactly as if it had been interrupted (cooldown and kit
+  stop rules unchanged). A move held since before the cast began does not cancel it until
+  it is let go and given again (the latch), so holding a direction while
+  pressing a cast still casts. The CPU crew stands still while casting.
+- **Pillars:** Strategic Crunch (committing to a cast is a real choice,
+  and backing out of it is a split-second decision you can make);
+  Clarity (the player's own input decides; casts are never eaten by a
+  movement key they were already holding).
+- **Why:** Asked for by a human. The alternative, any movement input
+  cancels, would make casting while holding a direction impossible, so
+  the latch was added. Caveat: click-to-move sends a steady analog
+  direction, so a second click in the same direction mid-cast may not
+  read as a new order. Worth a playtest.
+- **Status:** Accepted (requested by a human); the latch and the crew
+  standing still are agent choices, needs review
+- **Where:** `src/ServerGameState.cpp` (`applyClientInput`),
+  `src/AbilitySystem.cpp` (`cancelCastByMove`, `stopCast`),
+  `src/CrewPilot.cpp`
+
+## 2026-12-08: Combat dice follow the match seed
+- **Decision:** The combat RNG (crits, dodges, procs) is seeded from the
+  server's match seed instead of a fixed number.
+- **Pillars:** Creative Builds & Dynamic Play (no two runs alike). It
+  also makes balance work honest: sims now vary by seed.
+- **Why:** Every run rolled the same dice, so the sim's "one run" was one
+  fixed sample that flattered some heroes (Zephyr's DPS was ~121 on the
+  old dice, ~60 to 70 averaged over seeds). Balance is now judged on
+  seed batches (`ArenaSim --seeds N`, mean with 95% interval).
+- **Status:** Built, needs review
+- **Where:** `src/ServerGameState.cpp`, `AbilitySystem::reseed`
+
+## 2026-12-08: Match metrics are exact, time-stamped and charted
+- **Decision:** The combat ledger books every reduction and amp exactly,
+  step by step, and checks per hero that damage in equals damage taken
+  plus overkill plus mitigation. It records one sample per second and an
+  event list (presses, cast stops with reason and source, breaks, kicks,
+  deaths), and a chart viewer draws them. This is the base for a
+  post-match stats screen.
+- **Pillars:** Comradery in Competition (credit for helping others:
+  mitigation and amps you gave are counted and shown); Clarity (after a
+  match, players can see what happened and why).
+- **Why:** Asked for by a human: the data drives balance and will be
+  shown to players, so it must be accurate. Read-only: no gameplay
+  changed. Gap found, not fixed: instance mob specials and boss attacks
+  do not apply Weakened, so Weakened does nothing against them.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/AbilitySystem.cpp`, `src/EnemySystem.cpp`,
+  `tests/sim_metrics.h`, `tools/sim_charts/`, `docs/design/SIM_METRICS.md`
+
 ## 2026-12-07: Wound and Poison are damage; the CPU crew stays together in instances
 - **Decision:**
   - **Wound and Poison ticks on a hero now go through the normal damage

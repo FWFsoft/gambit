@@ -64,6 +64,7 @@ TEST(ArenaPlayerStateRoundTrip) {
   p.propX = 30.0f;
   p.propY = 40.0f;
   p.kitMode = 0x43;
+  p.kitMeter = 77;
   p.linkId = 900001;
   original.players.push_back(p);
 
@@ -83,6 +84,7 @@ TEST(ArenaPlayerStateRoundTrip) {
   assert(q.kitX == 512.5f && q.kitY == -64.0f);
   assert(q.propX == 30.0f && q.propY == 40.0f);
   assert(q.kitMode == 0x43);
+  assert(q.kitMeter == 77);
   assert(q.linkId == 900001);
 }
 

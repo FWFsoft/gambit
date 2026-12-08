@@ -1,6 +1,7 @@
 #include "AbilitySystem.h"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 
@@ -84,6 +85,70 @@ AbilitySystem::AbilitySystem(std::unordered_map<uint32_t, Player>& players,
         damagePlayer(*player, amount, sourceId, DamageFlag::Dot);
         return std::max(0.0f, before - player->health);
       });
+  // A hero's effects carry the button that put them on, for the metrics.
+  effectManager->setCreditSlotFn([this](uint32_t sourceId) {
+    return findPlayer(sourceId) ? ledgerSlot(sourceId) : -1;
+  });
+}
+
+const char* AbilitySystem::ampKindName(int kind) {
+  static const char* names[AMP_KINDS] = {"Empowered", "Vulnerable",  "Expose",
+                                         "opening",   "Off Balance", "kit",
+                                         "infusion",  "Sharpened"};
+  assert(kind >= 0 && kind < AMP_KINDS);
+  return names[kind];
+}
+
+const char* AbilitySystem::mitigationKindName(int kind) {
+  static const char* names[MIT_KINDS] = {
+      "kit",       "plate",    "dodge",  "guard",    "shared", "Guard",
+      "Fortified", "Weakened", "winded", "infusion", "shield", "cheat death"};
+  assert(kind >= 0 && kind < MIT_KINDS);
+  return names[kind];
+}
+
+void AbilitySystem::noteMitigation(uint32_t victimId, uint32_t giverId,
+                                   int slot, int kind, float amount) {
+  assert(kind >= 0 && kind < MIT_KINDS);
+  if (amount <= 0.0f) return;
+  ledger[victimId].mitigatedOnMe[kind] += amount;
+  if (giverId == 0 || !findPlayer(giverId)) return;
+  Ledger& g = ledger[giverId];
+  g.mitigated[slot >= 0 && slot < Ledger::N ? slot : Ledger::OTHER] += amount;
+  if (giverId != victimId) g.mitigatedForAllies += amount;
+}
+
+void AbilitySystem::creditShield(Player& player, float before) {
+  if (before <= 0.0f) player.shieldParts.clear();
+  if (player.shield <= before) return;
+  player.shieldParts.push_back({acting.playerId,
+                                acting.slot >= 0 ? acting.slot : Ledger::OTHER,
+                                player.shield - before});
+}
+
+AbilitySystem::HitNote AbilitySystem::hitNoteFor(const Enemy& enemy) const {
+  HitNote note;
+  note.enemyId = enemy.id;
+  const ActiveEffects& fx = effectManager->getEnemyEffects(enemy.id);
+  const EffectInstance* weak = fx.findEffect(EffectType::Weakened);
+  if (!weak) return note;
+  // Weakened and Empowered add up (EffectManager::calculateModifiers).
+  const float empowered =
+      fx.getStacks(EffectType::Empowered) *
+      EffectRegistry::get(EffectType::Empowered).baseIntensity;
+  const float actual =
+      effectManager->calculateModifiers(enemy.id, true).damageDealtMultiplier;
+  const float without = std::max(0.0f, 1.0f + empowered);
+  if (actual <= 0.0f || without <= actual) return note;
+  note.weakBy = weak->creditId;
+  note.weakSlot = weak->creditSlot;
+  note.weakFactor = without / actual - 1.0f;
+  return note;
+}
+
+void AbilitySystem::noteThreat(uint32_t playerId, float amount) {
+  if (amount <= 0.0f || !findPlayer(playerId)) return;
+  ledger[playerId].threat[ledgerSlot(playerId)] += amount;
 }
 
 AbilitySystem::~AbilitySystem() = default;
@@ -288,9 +353,11 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.swingId = 0;
   player.hitStopMs = 0.0f;
   player.forcedMs = 0.0f;
+  player.forcedBy = 0;
   player.intangibleMs = 0.0f;
   player.hiddenMs = 0.0f;
   player.shield = 0.0f;
+  player.shieldParts.clear();
   player.shieldMs = 0.0f;
   player.resource = 0;
   for (float& t : player.kitTimer) t = 0.0f;
@@ -300,6 +367,7 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.kitY = player.y;
   player.propX = player.propY = 0.0f;
   player.kitMode = 0;
+  player.kitMeter = 0;
   player.linkId = 0;
   player.kitAnchored = false;
   Infusions::resetForRound(player);
@@ -394,10 +462,11 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   settleDeath(player);
   if (player.isDead()) {
     cancelSwing(player);
-    stopCast(player);
+    stopCast(player, STOP_DIED);
     player.swingLockMs = 0.0f;
     player.chargeSlot = -1;
     player.forcedMs = 0.0f;
+    player.forcedBy = 0;
     player.stateFlags = PlayerFlags::Dead;
     player.prevButtons = player.buttons;
     return;
@@ -445,7 +514,10 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   player.hiddenMs = std::max(0.0f, player.hiddenMs - dtMs);
   if (player.shieldMs > 0.0f) {
     player.shieldMs -= dtMs;
-    if (player.shieldMs <= 0.0f) player.shield = 0.0f;
+    if (player.shieldMs <= 0.0f) {
+      player.shield = 0.0f;
+      player.shieldParts.clear();
+    }
   }
 
   if (kit) kit->tick(*this, player, dtMs);
@@ -680,6 +752,8 @@ void AbilitySystem::startCast(Player& player, int slot,
       (kit ? kit->castHaste(player) : 0);
   player.castSlot = slot;
   player.castMs = 0.0f;
+  // A move already held does not stop it; a new one will.
+  player.castMoveLatch = player.moveHeld;
   player.castTotalMs =
       ability.castMs / (1.0f + Arena::CAST_HASTE_CUT * static_cast<float>(haste));
   // The global cooldown starts with the cast, as in WoW: it is the cast
@@ -710,10 +784,29 @@ void AbilitySystem::startCast(Player& player, int slot,
 
 void AbilitySystem::updateCast(Player& player, float actionDtMs, bool canAct) {
   if (player.castSlot < 0) return;
-  const bool silenced =
-      !effectManager->calculateModifiers(player.id, false).canUseAbilities;
-  if (!canAct || silenced) {
-    stopCast(player);
+  const auto mods = effectManager->calculateModifiers(player.id, false);
+  if (!canAct || !mods.canUseAbilities) {
+    // Why it stopped, and whose doing it was.
+    const ActiveEffects& fx = effectManager->getPlayerEffects(player.id);
+    int reason = STOP_OTHER;
+    uint32_t by = 0;
+    if (!mods.canAct) {
+      reason = STOP_CONTROL;
+      for (EffectType type :
+           {EffectType::Stunned, EffectType::Grappled, EffectType::Confused}) {
+        const EffectInstance* e = fx.findEffect(type);
+        if (e && !by) by = e->creditId;
+      }
+    } else if (player.forcedMs > 0.0f) {
+      reason = STOP_FORCED;
+      by = player.forcedBy;
+    } else if (!mods.canUseAbilities) {
+      reason = STOP_SILENCED;
+      if (const EffectInstance* e = fx.findEffect(EffectType::Silenced)) {
+        by = e->creditId;
+      }
+    }
+    stopCast(player, reason, by);
     return;
   }
   player.castMs += actionDtMs;
@@ -731,8 +824,10 @@ void AbilitySystem::updateCast(Player& player, float actionDtMs, bool canAct) {
     stopped.sourceId = player.id;
     stopped.param = static_cast<uint8_t>(slot);
     emit(stopped);
+    noteCastStop(player, slot, STOP_FIZZLED, 0);
     return;
   }
+  ledger[player.id].castsLanded[slot]++;
   fire(player, slot, 0.0f, true);
 }
 
@@ -742,7 +837,27 @@ void AbilitySystem::finishCastNow(Player& player) {
   updateCast(player, 0.0f, true);
 }
 
-void AbilitySystem::stopCast(Player& player) {
+const char* AbilitySystem::castStopName(int reason) {
+  static const char* names[CAST_STOP_KINDS] = {
+      "moved", "control", "silenced", "forced motion",
+      "died",  "fizzled", "other"};
+  assert(reason >= 0 && reason < CAST_STOP_KINDS);
+  return names[reason];
+}
+
+void AbilitySystem::noteCastStop(const Player& player, int slot, int reason,
+                                 uint32_t by) {
+  assert(slot >= 0 && slot < Arena::SLOT_COUNT);
+  assert(reason >= 0 && reason < CAST_STOP_KINDS);
+  ledger[player.id].castStops[slot][reason]++;
+  if (castStopSink) castStopSink(player.id, slot, reason, by);
+}
+
+void AbilitySystem::cancelCastByMove(Player& player) {
+  stopCast(player, STOP_MOVED, player.id);
+}
+
+void AbilitySystem::stopCast(Player& player, int reason, uint32_t by) {
   if (player.castSlot < 0) return;
   GameEventPacket stopped;
   stopped.kind = GameEventKind::CastStopped;
@@ -752,6 +867,8 @@ void AbilitySystem::stopCast(Player& player) {
   const int slot = player.castSlot;
   player.castSlot = -1;
   player.castMs = player.castTotalMs = 0.0f;
+  player.castMoveLatch = false;
+  noteCastStop(player, slot, reason, by);
   if (Kit* kit = kitFor(player)) kit->onCastStopped(*this, player, slot);
 }
 
@@ -840,6 +957,7 @@ void AbilitySystem::updateForcedMotion(Player& player, float dtMs) {
   if (player.forcedMs <= 0.0f) {
     player.forcedMs = 0.0f;
     player.forcedGhost = false;
+    player.forcedBy = 0;
     player.vx = 0.0f;
     player.vy = 0.0f;
   }
@@ -876,13 +994,54 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   Player* attacker = findPlayer(attackerId);
   float damage = amount;
   bool crit = false;
+  // Every multiplier above 1 and whose it was, for the amp ledger.
+  struct Amp {
+    uint32_t by;
+    int slot, kind;
+    float mult;
+  };
+  std::array<Amp, 8> amps{};
+  int ampCount = 0;
+  auto noteAmp = [&](uint32_t by, int slot, int kind, float mult) {
+    if (mult <= 1.0001f || ampCount >= static_cast<int>(amps.size())) return;
+    if (!findPlayer(by)) {
+      by = attackerId;
+      slot = Ledger::OTHER;
+    }
+    amps[ampCount++] = Amp{by, slot, kind, mult};
+  };
+  // A multiplier from an effect, credited to whoever put the effect on.
+  auto noteFxAmp = [&](const ActiveEffects& fx, EffectType type, int kind,
+                       float mult) {
+    const EffectInstance* e = fx.findEffect(type);
+    if (e) noteAmp(e->creditId, e->creditSlot, kind, mult);
+  };
 
   if (attacker) {
     auto mods = effectManager->calculateModifiers(attackerId, false);
     damage *= mods.damageDealtMultiplier;
-    damage *= Infusions::damageMultiplier(*this, *attacker, enemy, flags);
+    {
+      // Empowered and Weakened add up: Empowered's part is what the sum is
+      // over the sum without it.
+      const ActiveEffects& own = effectManager->getPlayerEffects(attackerId);
+      const float without = std::max(
+          0.0f,
+          mods.damageDealtMultiplier -
+              own.getStacks(EffectType::Empowered) *
+                  EffectRegistry::get(EffectType::Empowered).baseIntensity);
+      if (without > 0.0f) {
+        noteFxAmp(own, EffectType::Empowered, AMP_EMPOWERED,
+                  mods.damageDealtMultiplier / without);
+      }
+    }
+    const float infused =
+        Infusions::damageMultiplier(*this, *attacker, enemy, flags);
+    damage *= infused;
+    noteAmp(attackerId, Ledger::OTHER, AMP_INFUSION, infused);
     if (Kit* kit = kitFor(*attacker)) {
-      damage *= kit->damageDealtMultiplier(*this, *attacker);
+      const float own = kit->damageDealtMultiplier(*this, *attacker);
+      damage *= own;
+      noteAmp(attackerId, Ledger::OTHER, AMP_KIT, own);
     }
     // Striker opening (MPLUS_SPIKE.md): a helpless enemy takes more from a
     // Striker. The Playmaker makes the opening; the Striker cashes it.
@@ -892,6 +1051,16 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
           foe.hasEffect(EffectType::Grappled)) {
         damage *= Arena::Tuning::STRIKER_OPENING;
         openingDamage += damage * (1.0f - 1.0f / Arena::Tuning::STRIKER_OPENING);
+        // The opening is whoever made it.
+        const EffectInstance* held = foe.findEffect(EffectType::Stunned);
+        if (!held) held = foe.findEffect(EffectType::Grappled);
+        if (held) {
+          noteAmp(held->creditId, held->creditSlot, AMP_OPENING,
+                  Arena::Tuning::STRIKER_OPENING);
+        } else {
+          noteAmp(enemy.movedBy, enemy.movedSlot, AMP_OPENING,
+                  Arena::Tuning::STRIKER_OPENING);
+        }
       }
     }
 
@@ -906,6 +1075,16 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
       if (crit) {
         damage *= (sharpened ? 2.0f : 1.75f) +
                   Infusions::critDamageBonus(*attacker, chance);
+      }  // Sharpened's amp, at its expected value per hit (a crit is a coin
+      // toss): the mean crit multiplier with it over the mean without.
+      if (sharpened && !dulled && !(flags & DamageFlag::ForceCrit)) {
+        const float plain = 0.05f + Infusions::critChanceBonus(*attacker);
+        const float withIt = 1.0f + chance * (1.0f + Infusions::critDamageBonus(
+                                                         *attacker, chance));
+        const float without =
+            1.0f +
+            plain * (0.75f + Infusions::critDamageBonus(*attacker, plain));
+        noteFxAmp(fx, EffectType::Sharpened, AMP_SHARPENED, withIt / without);
       }
     }
   }
@@ -913,6 +1092,27 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   const float power = damage;
 
   // Guard / Expose are consumed by real hits, not by damage over time.
+  {
+    const ActiveEffects& foe = effectManager->getEnemyEffects(enemy.id);
+    // Vulnerable and Fortified add up the same way.
+    const float vulnerable =
+        foe.getStacks(EffectType::Vulnerable) *
+        EffectRegistry::get(EffectType::Vulnerable).baseIntensity;
+    const float fortified =
+        foe.getStacks(EffectType::Fortified) *
+        EffectRegistry::get(EffectType::Fortified).baseIntensity;
+    const float withV = std::max(0.0f, 1.0f + vulnerable - fortified);
+    const float withoutV = std::max(0.0f, 1.0f - fortified);
+    if (withoutV > 0.0f) {
+      noteFxAmp(foe, EffectType::Vulnerable, AMP_VULNERABLE, withV / withoutV);
+    }
+    if (!(flags & DamageFlag::Dot)) {
+      noteFxAmp(
+          foe, EffectType::Expose, AMP_EXPOSE,
+          1.0f + foe.getStacks(EffectType::Expose) *
+                     EffectRegistry::get(EffectType::Expose).baseIntensity);
+    }
+  }
   if (flags & DamageFlag::Dot) {
     damage *= effectManager->calculateModifiers(enemy.id, true)
                   .damageTakenMultiplier;
@@ -953,8 +1153,11 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   }
   // Broken (poise): Off Balance, open to the whole crew.
   if (enemy.offBalanceMs > 0.0f) {
-    damage *= enemy.heavyPoise() ? Arena::Tuning::OFF_BALANCE_TAKEN_HEAVY
-                                 : Arena::Tuning::OFF_BALANCE_TAKEN;
+    const float open = enemy.heavyPoise()
+                           ? Arena::Tuning::OFF_BALANCE_TAKEN_HEAVY
+                           : Arena::Tuning::OFF_BALANCE_TAKEN;
+    damage *= open;
+    noteAmp(enemy.brokenBy, Ledger::BREAK, AMP_OFF_BALANCE, open);
   }
   // A Hex totem is slow to break by damage (#126): the grey numbers say
   // so. Cleansing it is the quick way.
@@ -974,6 +1177,11 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     Ledger& l = ledger[attacker->id];
     const int at = ledgerSlot(attacker->id);
     l.damage[at] += applied;
+    l.hits[at]++;
+    if (l.lastHitMs[at] != timeMs + 1.0f) {
+      l.lastHitMs[at] = timeMs + 1.0f;
+      l.hitTicks[at]++;
+    }
     l.damageToMob[static_cast<int>(enemy.mob) % Arena::INSTANCE_MOB_COUNT] +=
         applied;
     const ActiveEffects& foe = effectManager->getEnemyEffects(enemy.id);
@@ -981,6 +1189,25 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
         foe.hasEffect(EffectType::Stunned) ||
         foe.hasEffect(EffectType::Grappled)) {
       l.intoOpening[at] += applied;
+    }
+    // The extra the multipliers added, split by each one's log share.
+    float logSum = 0.0f;
+    for (int i = 0; i < ampCount; i++) logSum += std::log(amps[i].mult);
+    if (logSum > 0.0f) {
+      const float extra = applied * (1.0f - std::exp(-logSum));
+      for (int i = 0; i < ampCount; i++) {
+        const float share = extra * std::log(amps[i].mult) / logSum;
+        Ledger& g = ledger[amps[i].by];
+        const int slot = amps[i].slot >= 0 && amps[i].slot < Ledger::N
+                             ? amps[i].slot
+                             : Ledger::OTHER;
+        g.amp[slot] += share;
+        g.ampByKind[amps[i].kind] += share;
+        if (amps[i].by != attacker->id) {
+          g.ampToAllies += share;
+          ledger[attacker->id].ampReceived += share;
+        }
+      }
     }
   }
   if (attacker) creditSetup(*attacker, enemy, applied);
@@ -1144,16 +1371,48 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   float damage = amount;
   Kit* kit = kitFor(player);
   Ledger& victim = ledger[player.id];
+  victim.rawIn += amount;
+  // A Weakened enemy's blow came in already softened (EnemySystem notes
+  // it when the blow or shot is made): what Weakened took off counts as
+  // damage that came at the hero, kept off by whoever put it on. Read once:
+  // a guard that passes the hit on does not count it again.
+  if (pendingHit.enemyId != 0 && pendingHit.enemyId == sourceEnemyId &&
+      pendingHit.weakFactor > 0.0f && !(flags & DamageFlag::Dot)) {
+    const float cut = amount * pendingHit.weakFactor;
+    victim.rawIn += cut;
+    noteMitigation(player.id, pendingHit.weakBy, pendingHit.weakSlot,
+                   MIT_WEAKENED, cut);
+  }
+  pendingHit = HitNote{};
+  // Every change below is booked: what took damage off (mitigation, to
+  // whoever's it was) and what added to it (ampOnMe), so the ledger
+  // balances to the health lost.
+  auto book = [&](float before, float after, uint32_t giver, int slot,
+                  int kind) {
+    if (after < before) {
+      noteMitigation(player.id, giver, slot, kind, before - after);
+    } else if (after > before) {
+      victim.ampOnMe += after - before;
+    }
+  };
   if (kit && !(flags & DamageFlag::Dot)) {
     const float before = damage;
+    guardNote = -1;  // the kit names the button that saved it, if one did
     damage = kit->onTakeDamage(*this, player, damage, sourceEnemyId);
     victim.selfPrevented += std::max(0.0f, before - damage);
+    book(before, damage, player.id, guardNote >= 0 ? guardNote : Ledger::OTHER,
+         MIT_KIT);
   }
   // Defender plate (MPLUS_SPIKE.md): only a Defender can stand in a pack.
   if ((flags & DamageFlag::Melee) &&
       isArchetype(player, Arena::Archetype::Defender)) {
     victim.selfPrevented += damage * (1.0f - Arena::Tuning::DEFENDER_PLATE);
+    const float before = damage;
     damage *= Arena::Tuning::DEFENDER_PLATE;
+    book(before, damage, player.id, Ledger::OTHER, MIT_PLATE);
+  }
+  if (damage > 0.0f && player.intangibleMs > 0.0f) {
+    noteMitigation(player.id, player.id, Ledger::OTHER, MIT_DODGE, damage);
   }
   if (damage <= 0.0f || player.intangibleMs > 0.0f) return 0.0f;
 
@@ -1165,11 +1424,11 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
         const float before = damage;
         guardNote = -1;
         damage = guard->onAllyAttacked(*this, observer, player, *enemy, damage);
+        const int guardSlot = guardNote >= 0 ? guardNote : Ledger::OTHER;
         if (observer.id != player.id && before > damage) {
-          ledger[observer.id].prevented[guardNote >= 0 ? guardNote
-                                                       : Ledger::OTHER] +=
-              before - damage;
+          ledger[observer.id].prevented[guardSlot] += before - damage;
         }
+        book(before, damage, observer.id, guardSlot, MIT_GUARD);
       }
     }
   }
@@ -1177,9 +1436,31 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
 
   // What Guard, Fortified and a shield keep off (Retribution).
   float prevented = 0.0f;
-  const int fortified =
-      effectManager->getPlayerEffects(player.id).getStacks(EffectType::Fortified);
+  const ActiveEffects& fxOnMe = effectManager->getPlayerEffects(player.id);
+  const int fortified = fxOnMe.getStacks(EffectType::Fortified);
+  // Who put the Guard and Fortified on (read before a Guard is spent).
+  const EffectInstance* guardFx = fxOnMe.findEffect(EffectType::Guard);
+  const uint32_t guardBy = guardFx ? guardFx->creditId : 0;
+  const int guardBySlot = guardFx ? guardFx->creditSlot : -1;
+  const EffectInstance* fortFx = fxOnMe.findEffect(EffectType::Fortified);
+  const uint32_t fortBy = fortFx ? fortFx->creditId : 0;
+  const int fortBySlot = fortFx ? fortFx->creditSlot : -1;
+  // Vulnerable and Fortified add up into one multiplier: Vulnerable's part
+  // is what it adds over none, Fortified's what it takes off that.
+  const float vulnerable =
+      fxOnMe.getStacks(EffectType::Vulnerable) *
+      EffectRegistry::get(EffectType::Vulnerable).baseIntensity;
+  const float fortCut =
+      fortified * EffectRegistry::get(EffectType::Fortified).baseIntensity;
+  auto bookTakenMultiplier = [&](float base) {
+    const float withVulnerable = base * std::max(0.0f, 1.0f + vulnerable);
+    const float withBoth = base * std::max(0.0f, 1.0f + vulnerable - fortCut);
+    victim.ampOnMe += withVulnerable - base;
+    noteMitigation(player.id, fortBy, fortBySlot, MIT_FORTIFIED,
+                   withVulnerable - withBoth);
+  };
   if (flags & DamageFlag::Dot) {
+    bookTakenMultiplier(damage);
     damage *= effectManager->calculateModifiers(player.id, false)
                   .damageTakenMultiplier;
   } else {
@@ -1190,20 +1471,39 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
                       consumed.guardPrevented);
     }
     prevented += consumed.guardPrevented;
+    noteMitigation(player.id, guardBy, guardBySlot, MIT_GUARD_FX,
+                   consumed.guardPrevented);
+    victim.ampOnMe += consumed.exposeAdded;
+    bookTakenMultiplier(raw - consumed.guardPrevented + consumed.exposeAdded);
     if (fortified > 0) {
-      prevented += (raw - consumed.guardPrevented) *
-                   std::min(0.9f, fortified * EffectRegistry::get(
-                                                  EffectType::Fortified)
-                                                  .baseIntensity);
+      prevented += (raw - consumed.guardPrevented) * std::min(0.9f, fortCut);
     }
   }
 
   Enemy* source = findEnemy(sourceEnemyId);
-  // A Winded enemy (poise) hits softer.
+  // A Winded enemy (poise) hits softer: kept off by everyone who filled
+  // its poise, in their shares.
   if (source && source->winded() && !(flags & DamageFlag::Dot)) {
+    const float cut = damage * (1.0f - Arena::Tuning::WINDED_DAMAGE);
+    float filled = 0.0f;
+    for (const Enemy::PoiseShare& share : source->poiseBy) {
+      filled += share.amount;
+    }
+    if (filled > 0.0f) {
+      for (const Enemy::PoiseShare& share : source->poiseBy) {
+        noteMitigation(player.id, share.playerId, share.slot, MIT_WINDED,
+                       cut * share.amount / filled);
+      }
+    } else {
+      noteMitigation(player.id, 0, Ledger::OTHER, MIT_WINDED, cut);
+    }
     damage *= Arena::Tuning::WINDED_DAMAGE;
   }
-  damage = Infusions::onPlayerDamaged(*this, player, damage, source, flags);
+  {
+    const float before = damage;
+    damage = Infusions::onPlayerDamaged(*this, player, damage, source, flags);
+    book(before, damage, player.id, Ledger::OTHER, MIT_INFUSION);
+  }
   damage = shareDamage(false, player.id, damage);
   if (damage <= 0.0f) return 0.0f;
 
@@ -1211,23 +1511,41 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   if (source) crewDamageByKind[static_cast<int>(source->type)] += total;
   if (player.shield > 0.0f) {
     float absorbed = std::min(player.shield, damage);
+    // Each giver's part of the shield takes its share of the blow.
+    float parts = 0.0f;
+    for (const Player::ShieldPart& part : player.shieldParts) {
+      parts += part.amount;
+    }
+    if (parts > 0.0f) {
+      for (Player::ShieldPart& part : player.shieldParts) {
+        const float share = absorbed * part.amount / parts;
+        noteMitigation(player.id, part.by ? part.by : player.id,
+                       part.by ? part.slot : Ledger::OTHER, MIT_SHIELD, share);
+        if (part.by != 0 && part.by != player.id) {
+          ledger[part.by].prevented[part.slot >= 0 && part.slot < Ledger::N
+                                        ? part.slot
+                                        : Ledger::OTHER] += share;
+        } else {
+          victim.selfPrevented += share;
+        }
+        part.amount = std::max(0.0f, part.amount * (1.0f - absorbed / parts));
+      }
+    } else {
+      noteMitigation(player.id, player.id, Ledger::OTHER, MIT_SHIELD, absorbed);
+      victim.selfPrevented += absorbed;
+    }
     player.shield -= absorbed;
     damage -= absorbed;
     prevented += absorbed;
-    ledger[player.id].shieldedOnMe += absorbed;
-    if (player.shieldBy != 0 && player.shieldBy != player.id) {
-      Ledger& giver = ledger[player.shieldBy];
-      giver.prevented[player.shieldSlot >= 0 ? player.shieldSlot
-                                             : Ledger::OTHER] += absorbed;
-    } else {
-      ledger[player.id].selfPrevented += absorbed;
+    victim.shieldedOnMe += absorbed;
+    if (player.shield <= 0.0f) {
+      player.shieldMs = 0.0f;
+      player.shieldParts.clear();
     }
-    if (player.shield <= 0.0f) player.shieldMs = 0.0f;
   }
   if (prevented > 0.0f) Infusions::onDamagePrevented(player, prevented);
   const float healthBefore = player.health;
   player.health -= damage;
-  ledger[player.id].taken += healthBefore - std::max(0.0f, player.health);
   recordLoss(player, healthBefore - std::max(0.0f, player.health),
              sourceEnemyId, flags);
 
@@ -1249,6 +1567,15 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
       player.health = 0.0f;
       player.deathSeen = true;
     }
+  }
+  // Into the ledger: health lost, past the last of it, or kept by a save.
+  const float lost = std::max(0.0f, healthBefore - player.health);
+  victim.taken += lost;
+  if (player.isDead() || player.health <= 0.0f) {
+    victim.overkill += damage - lost;
+  } else {
+    noteMitigation(player.id, player.id, Ledger::OTHER, MIT_CHEAT_DEATH,
+                   damage - lost);
   }
   return total;
 }
@@ -1274,6 +1601,8 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
       if (!isEnemy && before > damage) {
         ledger[id].prevented[guardNote >= 0 ? guardNote : Ledger::OTHER] +=
             before - damage;
+        noteMitigation(targetId, id, guardNote >= 0 ? guardNote : Ledger::OTHER,
+                       MIT_SHARED, before - damage);
       }
     }
   }
@@ -1687,10 +2016,12 @@ void AbilitySystem::applyFrom(const Player& caster, Player& ally,
 void AbilitySystem::grantShield(Player& player, float amount,
                                 float durationMs) {
   if (player.isDead()) return;
+  const float before = player.shield;
   player.shield = std::max(player.shield, amount);
   player.shieldMs = std::max(player.shieldMs, durationMs);
   player.shieldBy = acting.playerId;
   player.shieldSlot = acting.slot;
+  creditShield(player, before);
 
   GameEventPacket bubble;
   bubble.kind = GameEventKind::ShieldBubble;
@@ -1725,6 +2056,7 @@ void AbilitySystem::dashPlayer(Player& player, float dirX, float dirY,
   player.forcedVy = dirY * speed;
   player.forcedMs = durationMs;
   player.forcedGhost = ghost;
+  player.forcedBy = acting.playerId;
   float endX = player.x + dirX * distance;
   float endY = player.y + dirY * distance;
   clampToWorld(endX, endY);
@@ -1809,13 +2141,24 @@ bool AbilitySystem::addPoise(uint32_t attackerId, Enemy& enemy, float amount,
   enemy.poiseIdleMs = 0.0f;
   if (store && enemy.stormCellBy != 0) enemy.stormStored += 0.5f * amount;
   if (findPlayer(attackerId)) {
-    ledger[attackerId].poise[ledgerSlot(attackerId)] +=
+    const int slot = ledgerSlot(attackerId);
+    const float filled =
         std::min(amount, std::max(0.0f, enemy.poiseMax() - enemy.poise));
+    ledger[attackerId].poise[slot] += filled;
+    bool found = false;
+    for (Enemy::PoiseShare& share : enemy.poiseBy) {
+      if (share.playerId == attackerId && share.slot == slot) {
+        share.amount += filled;
+        found = true;
+      }
+    }
+    if (!found) enemy.poiseBy.push_back({attackerId, slot, filled});
   }
   enemy.poise += amount;
   if (enemy.poise < enemy.poiseMax()) return false;
   // Broken. What spills over is lost: it starts again from nothing.
   enemy.poise = 0.0f;
+  enemy.poiseBy.clear();
   breakPoise(attackerId, enemy);
   return true;
 }
@@ -1826,10 +2169,40 @@ void AbilitySystem::noteInterrupt(uint32_t byPlayerId, bool hard) {
   (hard ? l.kicksHard : l.kicksSoft)[ledgerSlot(byPlayerId)]++;
 }
 
+void AbilitySystem::noteSoftInterrupt(const Enemy& enemy) {
+  // The control that holds it now, strongest first.
+  const ActiveEffects& fx = effectManager->getEnemyEffects(enemy.id);
+  uint32_t by = 0;
+  int slot = Ledger::OTHER;
+  for (EffectType type : {EffectType::Stunned, EffectType::Grappled}) {
+    const EffectInstance* e = fx.findEffect(type);
+    if (!by && e && findPlayer(e->creditId)) {
+      by = e->creditId;
+      slot = e->creditSlot;
+    }
+  }
+  if (!by && (enemy.airborne() || enemy.knockMs > 0.0f) &&
+      findPlayer(enemy.movedBy)) {
+    by = enemy.movedBy;
+    slot = enemy.movedSlot;
+  }
+  if (!by) by = enemy.lastHitBy;
+  if (!findPlayer(by)) return;
+  ledger[by].kicksSoft[slot >= 0 && slot < Ledger::N ? slot : Ledger::OTHER]++;
+}
+
 void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
   using namespace Arena::Tuning;
   breakTally[attackerId]++;
-  if (findPlayer(attackerId)) ledger[attackerId].breaks[ledgerSlot(attackerId)]++;
+  Player* breaker = findPlayer(attackerId);
+  if (breaker) ledger[attackerId].breaks[ledgerSlot(attackerId)]++;
+  // What the break does is the break's, in the ledger and the metrics.
+  const uint32_t breakCast = acting.playerId == attackerId
+                                 ? acting.cast
+                                 : (breaker ? breaker->playCast : 0u);
+  ActingAs asBreak(
+      acting, breaker ? Actor{attackerId, breakCast, Ledger::BREAK} : acting);
+  if (breaker) enemy.brokenBy = attackerId;
   // Whatever it was casting stops, hard casts too.
   enemies->interrupt(enemy, attackerId);
   if (enemy.heavyPoise()) {
@@ -1849,8 +2222,12 @@ void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
                  POISE_BREAK_STUN_MS);
     enemy.offBalanceMs = std::max(enemy.offBalanceMs, POISE_BREAK_STUN_MS);
     const uint32_t enemyId = enemy.id;
-    schedule(POISE_BREAK_STUN_MS, [this, enemyId, attackerId]() {
+    schedule(POISE_BREAK_STUN_MS, [this, enemyId, attackerId, breakCast]() {
       if (Enemy* e = findEnemy(enemyId)) {
+        ActingAs asBreak(acting,
+                         findPlayer(attackerId)
+                             ? Actor{attackerId, breakCast, Ledger::BREAK}
+                             : acting);
         applyToEnemy(*e, EffectType::Silenced, 1, attackerId,
                      POISE_BREAK_SILENCE_MS);
       }
@@ -1873,6 +2250,8 @@ void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
 
 void AbilitySystem::noteDisplaced(Enemy& enemy) {
   if (acting.playerId == 0) return;
+  enemy.movedBy = acting.playerId;
+  enemy.movedSlot = acting.slot >= 0 ? acting.slot : Ledger::OTHER;
   uint32_t enemyId = enemy.id;
   noteSetup(acting.playerId, enemy);
   Player* actor = findPlayer(acting.playerId);

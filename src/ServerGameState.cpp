@@ -141,7 +141,12 @@ ServerGameState::ServerGameState(NetworkServer* server,
     }
   }
 
-  if (seed) director->seedRegionLayout(*seed);
+  if (seed) {
+    director->seedRegionLayout(*seed);
+    // Crits and other combat rolls follow the seed too (a fixed seed alone
+    // made every seeded run the same).
+    abilitySystem->reseed(*seed);
+  }
 
   // Damage-over-time ticks show numbers and count toward the source's score.
   effectManager->setDotCallback([this](const EffectManager::DotTick& tick) {
@@ -676,6 +681,19 @@ void ServerGameState::applyClientInput(Player& player,
   abilitySystem->setAttackOrder(player, input.attackTargetId,
                                 input.controlFlags);
 
+  // A cast roots the hero; a new move order stops it (nothing is spent). A
+  // move held since before the cast began does not, until it is let go.
+  const bool moveOrder = input.moveLeft || input.moveRight || input.moveUp ||
+                         input.moveDown || input.moveX != 0 || input.moveY != 0;
+  player.moveHeld = moveOrder;
+  if (player.castSlot >= 0) {
+    if (!moveOrder) {
+      player.castMoveLatch = false;
+    } else if (!player.castMoveLatch && !player.isDead()) {
+      abilitySystem->cancelCastByMove(player);
+    }
+  }
+
   // Mid-dash, a classic move order can still aim a steerable swing (Kade
   // leaping in: where he leaps away to).
   if (player.forcedMs > 0.0f && player.swingReleaseMs > 0.0f &&
@@ -969,6 +987,7 @@ void ServerGameState::broadcastStateUpdate() {
     ps.propX = player.propX;
     ps.propY = player.propY;
     ps.kitMode = player.kitMode;
+    ps.kitMeter = player.kitMeter;
     ps.linkId = player.linkId;
     packet.players.push_back(ps);
   }

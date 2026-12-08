@@ -15,6 +15,10 @@ struct EffectInstance {
 
   // For Wound/Mend: track ticking state
   float lastTickTime;
+  // Who last applied or refreshed it, and with which ability slot, for the
+  // sim's metrics (CC, buff uptime, amps). Gameplay reads sourceId only.
+  uint32_t creditId = 0;
+  int8_t creditSlot = -1;  // an AbilitySystem::Ledger bucket, -1: not a hero
 
   EffectInstance()
       : type(EffectType::Slow),

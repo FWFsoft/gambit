@@ -4,10 +4,11 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "Animatable.h"
-#include "ArenaData.h"
 #include "AnimationController.h"
+#include "ArenaData.h"
 #include "CollisionSystem.h"
 #include "Item.h"
 #include "MovementInput.h"
@@ -54,6 +55,14 @@ struct Player : public Animatable {
   // sim's ledger credits what it absorbs to them (not replicated).
   uint32_t shieldBy = 0;
   int shieldSlot = -1;
+  // Whose shield is what part of `shield` (metrics): a bigger shield over a
+  // smaller one adds only the difference. Spent in proportion.
+  struct ShieldPart {
+    uint32_t by = 0;
+    int slot = -1;
+    float amount = 0.0f;
+  };
+  std::vector<ShieldPart> shieldParts;
   float aimX = 0.0f, aimY = 0.0f;
   uint8_t buttons = 0, prevButtons = 0;
   // Presses seen in any input packet since the last ability tick. Several
@@ -70,6 +79,10 @@ struct Player : public Animatable {
   int castSlot = -1;
   float castMs = 0.0f;
   float castTotalMs = 0.0f;
+  // A cast roots the hero; a new move order stops it. A move already held
+  // when the cast began does not, until it is let go (ServerGameState).
+  bool moveHeld = false;       // the last input asked to move
+  bool castMoveLatch = false;  // that move was held since the cast began
   // Auto-attack (slot 0 for kits with Arena::hasAutoAttack). The client
   // names the enemy to attack each input; the server swings at it whenever
   // it is in range and the attack is ready, until the client clears it.
@@ -97,6 +110,8 @@ struct Player : public Animatable {
   // Forced motion (dash / roll / pull). Input is ignored while it runs.
   float forcedVx = 0.0f, forcedVy = 0.0f, forcedMs = 0.0f;
   bool forcedGhost = false;    // passes through enemies while dashing
+  uint32_t forcedBy = 0;       // the hero whose ability moved this one
+                               // (0: the game); metrics only
   float intangibleMs = 0.0f;   // cannot be hit
   float hiddenMs = 0.0f;       // enemies cannot target
   float speedMult = 1.0f;      // mirrored so prediction matches the server
@@ -111,6 +126,7 @@ struct Player : public Animatable {
   float kitX = 0.0f, kitY = 0.0f;
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
+  uint8_t kitMeter = 0;  // a second kit meter, mirrored (Mina: energy)
   // Effect lab: a training ally wounded on purpose keeps its health (until
   // healed full) instead of being topped up every tick.
   bool labWounded = false;

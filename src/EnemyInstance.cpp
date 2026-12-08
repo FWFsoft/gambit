@@ -124,6 +124,7 @@ void EnemySystem::resetInstanceMob(Enemy& e) {
     e.swings = 0;
     e.heavyBlow = false;
     e.poise = 0.0f;
+    e.poiseBy.clear();
     e.offBalanceMs = 0.0f;
     e.knockMs = e.airMs = 0.0f;
     e.hasWay = false;

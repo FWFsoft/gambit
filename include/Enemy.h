@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "Animatable.h"
 #include "AnimationController.h"
@@ -61,6 +62,19 @@ struct Enemy : public Animatable {
                                // provoked): its death counts for the camp
   float homeX = 0.0f, homeY = 0.0f;
   uint32_t lastHitBy = 0;      // player who last damaged it
+  // Metrics only (the sim's CC and amp credit): who last knocked, pulled or
+  // threw it and with which ledger slot, and who broke its poise.
+  uint32_t movedBy = 0;
+  int movedSlot = -1;
+  uint32_t brokenBy = 0;
+  // Who filled its poise since it was last empty, and with which button,
+  // scaled down as it drains (metrics: a Winded blow's mitigation).
+  struct PoiseShare {
+    uint32_t playerId = 0;
+    int slot = -1;
+    float amount = 0.0f;
+  };
+  std::vector<PoiseShare> poiseBy;
   int bossMove = 0;            // boss attack rotation
   float bossTimerMs = 0.0f;
   uint8_t netFlags = 0;        // EnemyFlags, mirrored to clients

@@ -1405,6 +1405,12 @@ constexpr uint8_t ISAAC_PRAYER_BIT = 0x08;
 // plus the flags below.
 constexpr int MINA_HEAT_MAX = 10;
 // Detonate's blast: this wide, plus this much per point of Heat.
+// Penalty: (30 + 12 per Heat) on one enemy, x2.5 below 40% health (the
+// kit and her pilot's overkill check both read these).
+constexpr float MINA_PENALTY_DAMAGE = 30.0f;
+constexpr float MINA_PENALTY_PER_HEAT = 12.0f;
+constexpr float MINA_EXECUTE_BELOW = 0.4f;
+constexpr float MINA_EXECUTE_MULT = 2.5f;
 constexpr float MINA_BLAST_RADIUS = 70.0f;
 constexpr float MINA_BLAST_RADIUS_PER_HEAT = 9.0f;
 constexpr float MINA_BIG_RADIUS = 140.0f;  // the Big One
@@ -1420,6 +1426,10 @@ constexpr uint8_t MINA_PERFECT_BIT = 0x08;  // a Kick now is Perfect
 constexpr uint8_t MINA_BIG_BIT = 0x10;      // the Big One is down
 constexpr uint8_t MINA_ZONE_BIT = 0x20;     // In the Zone
 constexpr uint8_t MINA_DIVE_BIT = 0x40;
+// The Big One is a second ball (propX/propY, its Heat in resource's high
+// nibble): a Kick now would be Perfect off it. At her feet, propX/propY are
+// her own position.
+constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
 

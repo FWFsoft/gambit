@@ -98,9 +98,11 @@ bool slotReady(const Player &player, int slot) {
   const Arena::KitInfo *kit = Arena::kitInfo(player.characterId);
   const Arena::AbilityInfo *info =
       kit ? Arena::slotAbility(*kit, slot) : nullptr;
+  // As the server judges a press (AbilitySystem): the action lock holds
+  // every button, on the GCD or off it. A rule that presses into the lock
+  // is refused and blocks every rule below it.
   return info && player.cooldownMs[slot] <= 0.0f &&
-         (!info->onGcd ||
-          (player.gcdMs <= 0.0f && player.actionLockMs <= 0.0f));
+         player.actionLockMs <= 0.0f && (!info->onGcd || player.gcdMs <= 0.0f);
 }
 
 } // namespace
@@ -130,6 +132,7 @@ struct CrewBrain::Hero {
   ClientInputPacket *input = nullptr;
   std::unordered_map<std::string, std::pair<float, float>> aims;
   std::string lastCast;
+  int lastCastSlot = -1;
   // Isaac: each ally's recent damage taken (health a second, smoothed over
   // ~2 s) for time to death, and who a save just went to (no doubling up).
   std::unordered_map<uint32_t, float> lastHp, dps, savedMs;
@@ -178,6 +181,7 @@ public:
     hero->input->buttons =
         (hero->me->buttons & buttons) == buttons ? 0 : buttons;
     hero->lastCast = name();
+    hero->lastCastSlot = slot;
     return BT::NodeStatus::SUCCESS;
   }
 };
@@ -941,6 +945,15 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   bb.set("tCasting", target && target->channeling);
   bb.set("tBig", target && target->maxHealth >= 800.0f);
   bb.set("tLow", target && target->health < 0.4f * target->maxHealth);
+  // The target's health and poise as shares of their max (1 and 0 without
+  // one): how close it is to an execute, and to a break.
+  bb.set("tHp", static_cast<double>(
+                    target ? target->health / std::max(1.0f, target->maxHealth)
+                           : 1.0f));
+  bb.set(
+      "tPoise",
+      static_cast<double>(
+          target ? target->poise / std::max(1.0f, target->poiseMax()) : 0.0f));
   bb.set("tUnengaged",
          target && target->targetPlayerId == 0 && !target->targetShip);
   bb.set("pulling", target && order.pullId == target->id);
@@ -952,7 +965,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
 
   if (me.characterId == Arena::CharacterId::Volgore) {
     const float reach = Arena::volgoreReach(me.resource);
-    int near = 0, casters = 0, looseCount = 0;
+    int near = 0, casters = 0, looseCount = 0, outer = 0;
+    float ox = 0.0f, oy = 0.0f;
     const Enemy *loose = nullptr;
     const Enemy *crush = nullptr;
     float lx = 0.0f, ly = 0.0f;
@@ -965,6 +979,13 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       const float d = dist(me.x, me.y, e.x, e.y) - e.radius;
       if (d <= reach)
         near++;
+      // On the crew, in Chain Drag's grip but out of his swing: the pack
+      // still spread out (the start of a pull, or casters hanging back).
+      if (e.targetPlayerId != 0 && d > reach && d <= 2.0f * reach) {
+        outer++;
+        ox += e.x;
+        oy += e.y;
+      }
       if (d <= 2.0f * reach &&
           Arena::enemyDef(e.type).tier == Arena::EnemyTier::Caster) {
         casters++;
@@ -997,6 +1018,11 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("near", static_cast<double>(near));
     bb.set("casters", static_cast<double>(casters));
     bb.set("loose", static_cast<double>(looseCount));
+    bb.set("outer", static_cast<double>(outer));
+    if (outer > 0)
+      hero->aims["outerCenter"] = {ox / outer, oy / outer};
+    else
+      hero->aims["outerCenter"] = hero->aims["target"];
     bb.set("crush", crush != nullptr);
     bb.set("allyMobbed", pained != nullptr);
     bb.set("tInHookReach", tDist <= 2.0f * reach);
@@ -1052,6 +1078,11 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("big", big);
     bb.set("bigDist",
            static_cast<double>(dist(me.x, me.y, me.propX, me.propY)));
+    // The Big One at her feet (it sits on her), or landing with a Perfect.
+    const bool bigFeet = big && dist(me.x, me.y, me.propX, me.propY) <= 1.0f;
+    bb.set("bigFeet", bigFeet);
+    bb.set("bigOut", big && !bigFeet);
+    bb.set("bigPerfect", (me.kitMode & MINA_BIG_PERFECT_BIT) != 0);
     bb.set("clump", static_cast<double>(clump));
     bb.set("onMe", static_cast<double>(onMe));
     bb.set("close", static_cast<double>(close));
@@ -1061,6 +1092,87 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("chased", chaser != nullptr);
     bb.set("marked", me.linkId != 0);
     bb.set("heatMax", static_cast<double>(MINA_HEAT_MAX));
+    // The rework (MINA_KIT.md): energy for Kick; an execute to Penalty
+    // (the mark first, else the lowest below 40% in reach); Penalty's
+    // primed target and whether a blast would catch it; Stick's ramp; how
+    // many a Scatter Shot fan would find; how many Call for It would pass.
+    bb.set("energy", static_cast<double>(me.kitMeter));
+    const Enemy *exec = nullptr;
+    int fan = 0, callHits = 0;
+    const float aimA =
+        target ? std::atan2(target->y - me.y, target->x - me.x) : 0.0f;
+    const bool bigAway = big && dist(me.x, me.y, me.propX, me.propY) > 1.0f;
+    auto onPath = [&](float x0, float y0, const Enemy &e) {
+      const float vx = me.x - x0, vy = me.y - y0;
+      const float len2 = vx * vx + vy * vy;
+      if (len2 < 1.0f) return false;
+      float u = ((e.x - x0) * vx + (e.y - y0) * vy) / len2;
+      u = std::clamp(u, 0.0f, 1.0f);
+      return dist(e.x, e.y, x0 + vx * u, y0 + vy * u) <= 30.0f + e.radius;
+    };
+    for (const auto &[id, e] : enemies) {
+      if (!hostile(e)) continue;
+      const float d = dist(me.x, me.y, e.x, e.y);
+      // The execute: the one with the most health left below 40%. It is
+      // the one most likely to live through Penalty (so a Detonate can
+      // cash the prime), and if none will, the one it overkills least.
+      if (d <= 560.0f && e.health < MINA_EXECUTE_BELOW * e.maxHealth) {
+        if (!exec || e.health > exec->health) exec = &e;
+      }
+      if (target && d <= 450.0f) {
+        float da = std::atan2(e.y - me.y, e.x - me.x) - aimA;
+        while (da > 3.14159f) da -= 6.28318f;
+        while (da < -3.14159f) da += 6.28318f;
+        if (std::fabs(da) <= 0.5f) fan++;
+      }
+      if ((ball == MINA_BALL_STUCK || ball == MINA_BALL_GROUND ||
+           ball == MINA_BALL_FLYING) &&
+          onPath(bx, by, e))
+        callHits++;
+      if (bigAway && onPath(me.propX, me.propY, e)) callHits++;
+    }
+    bb.set("execAvail", exec != nullptr);
+    bb.set("execMarked", exec != nullptr && exec->id == me.linkId);
+    bb.set("execHp",
+           static_cast<double>(
+               exec ? exec->health / std::max(1.0f, exec->maxHealth) : 1.0f));
+    // Penalty's execute now, from the ball's Heat (base numbers; amps and
+    // crits come on top, hence the 20% headroom). execSurvives: the target
+    // lives through it, so a Detonate can still cash the prime (early in
+    // the window). execOverkill: the share of Penalty that would be wasted
+    // past the target's last health (late in the window).
+    const float penalty =
+        (MINA_PENALTY_DAMAGE +
+         MINA_PENALTY_PER_HEAT * (ball == MINA_BALL_GONE ? 0 : heat)) *
+        MINA_EXECUTE_MULT;
+    bb.set("penaltyDamage", static_cast<double>(penalty));
+    bb.set("execSurvives", exec != nullptr && exec->health > 1.2f * penalty);
+    bb.set("execOverkill",
+           static_cast<double>(
+               exec ? std::max(0.0f, penalty - exec->health) / penalty : 1.0f));
+    hero->aims["exec"] =
+        exec ? std::make_pair(exec->x, exec->y) : hero->aims["target"];
+    bool primedInBlast = false, primedInBig = false;
+    auto primedIt = enemies.find(me.kitTarget);
+    const bool primed = me.kitTarget != 0 && me.kitTimer[0] > 0.0f &&
+                        primedIt != enemies.end() && hostile(primedIt->second);
+    if (primed) {
+      const Enemy &p = primedIt->second;
+      primedInBlast =
+          ball != MINA_BALL_GONE &&
+          dist(p.x, p.y, bx, by) <= MINA_BLAST_RADIUS +
+                                        MINA_BLAST_RADIUS_PER_HEAT * heat +
+                                        p.radius * 0.5f;
+      primedInBig = bigAway && dist(p.x, p.y, me.propX, me.propY) <=
+                                   bigR + p.radius * 0.5f;
+    }
+    bb.set("primed", primed);
+    bb.set("primedInBlast", primedInBlast);
+    bb.set("primedInBig", primedInBig);
+    bb.set("ramp", static_cast<double>(me.kitTimer[1]));
+    bb.set("bigRamp", static_cast<double>(me.kitTimer[2]));
+    bb.set("fan", static_cast<double>(fan));
+    bb.set("callHits", static_cast<double>(callHits));
     hero->aims["ball"] = {bx, by};
     hero->aims["bigOne"] = {me.propX, me.propY};
     if (chaser)
@@ -1186,8 +1298,10 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   input.aimX = hero->aims["target"].first;
   input.aimY = hero->aims["target"].second;
   hero->tree->tickExactlyOnce();
-  if (!hero->lastCast.empty())
+  if (!hero->lastCast.empty()) {
     trace[me.id].lastCast = hero->lastCast;
+    trace[me.id].lastSlot = hero->lastCastSlot;
+  }
   // A save spent on someone covers them for 4 s: the next danger gets the
   // next tool, not a second one on the same ally.
   if (me.characterId == Arena::CharacterId::Isaac && hero->dangerId != 0 &&

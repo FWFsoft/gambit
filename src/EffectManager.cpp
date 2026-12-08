@@ -373,9 +373,16 @@ void EffectManager::applyEffectInternal(ActiveEffects& activeEffects,
     // New effect
     EffectInstance instance(type, stacks, modifiedDuration, sourceId);
     activeEffects.effects.push_back(instance);
+    existing = &activeEffects.effects.back();
     Logger::debug("✨ Applied new effect " + std::string(def.name) + " with " +
                  std::to_string(stacks) + " stacks, duration " +
                  std::to_string(modifiedDuration) + "ms");
+  }
+
+  if (sourceId != 0) {
+    existing->creditId = sourceId;
+    existing->creditSlot =
+        static_cast<int8_t>(creditSlotFn ? creditSlotFn(sourceId) : -1);
   }
 
   // Apply secondary effects

@@ -54,8 +54,9 @@ bool hostile(const Enemy& enemy) {
 bool slotReady(const Player& player, int slot) {
   const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
   const Arena::AbilityInfo* info = kit ? Arena::slotAbility(*kit, slot) : nullptr;
+  // As the server judges a press: the action lock holds every button.
   return info && player.cooldownMs[slot] <= 0.0f &&
-         (!info->onGcd || (player.gcdMs <= 0.0f && player.actionLockMs <= 0.0f));
+         player.actionLockMs <= 0.0f && (!info->onGcd || player.gcdMs <= 0.0f);
 }
 
 // Volgore (twelve-slot, VOLGORE_KIT.md): bleed with Blood Price, hold with
@@ -188,11 +189,35 @@ const Enemy* kickDuty(const Player& me,
   return best;
 }
 
+// The tank gathers first, as a human crew would call it: while a tank close
+// by has Chain Drag ready, or pulled with it in the last second (the pack
+// is still landing), the others hold their gathers back.
+bool tankGathering(const Player& me,
+                   const std::unordered_map<uint32_t, Player>& players) {
+  constexpr int CHAIN_DRAG = 5;
+  for (const auto& [id, p] : players) {
+    if (id == me.id || !p.isAlive() ||
+        p.characterId != Arena::CharacterId::Volgore) {
+      continue;
+    }
+    if (dist(me.x, me.y, p.x, p.y) > 900.0f) continue;
+    const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+    const Arena::AbilityInfo* drag =
+        kit ? Arena::slotAbility(*kit, CHAIN_DRAG) : nullptr;
+    if (!drag) continue;
+    const float cd = p.cooldownMs[CHAIN_DRAG];
+    if (cd <= 0.0f || cd > drag->cooldownMs - 1000.0f) return true;
+  }
+  return false;
+}
+
 // Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
 // that winds up, keep the crew's Tailwind up, stun-lock his target with
 // Thunderbolts, and burn: Calm, then the Hurricane entry (Squall,
 // Hurricane, Squall, Storm Cell), Thunderclap when the pack has drifted in.
-void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies,
+void zephyrInput(const Player& me,
+                 const std::unordered_map<uint32_t, Player>& players,
+                 const std::unordered_map<uint32_t, Enemy>& enemies,
                  const Enemy& target, ClientInputPacket& input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   using namespace Arena::Tuning;
@@ -261,6 +286,45 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
     at(*crush);
     press(SHIFT | InputButtons::Secondary);  // Pressure Drop
     return;
+  }
+  // Gather: the pack is on the crew but spread out (a pull just started):
+  // hold Vortex on its centre for a full-size swirl and set it down
+  // together for the area damage. Held, it keeps the key down until full.
+  // The tank's Chain Drag goes first; Vortex only while it is cooling.
+  {
+    int engaged = 0, wide = 0;
+    float cx = 0.0f, cy = 0.0f;
+    for (const auto& [id, e] : enemies) {
+      if (!hostile(e) || e.targetPlayerId == 0) continue;
+      if (dist(me.x, me.y, e.x, e.y) > 700.0f) continue;
+      engaged++;
+      cx += e.x;
+      cy += e.y;
+    }
+    if (engaged > 0) {
+      cx /= engaged;
+      cy /= engaged;
+      for (const auto& [id, e] : enemies) {
+        if (!hostile(e) || e.targetPlayerId == 0) continue;
+        if (dist(me.x, me.y, e.x, e.y) > 700.0f) continue;
+        if (dist(e.x, e.y, cx, cy) > 130.0f) wide++;
+      }
+    }
+    if (me.chargeSlot == 2) {
+      input.aimX = engaged > 0 ? cx : target.x;
+      input.aimY = engaged > 0 ? cy : target.y;
+      // Hold to full (1.2 s: radius 240), then let go to set them down.
+      input.buttons = me.chargeMs < 1150.0f ? InputButtons::Secondary : 0;
+      return;
+    }
+    if (engaged >= 3 && wide >= 2 && !tankGathering(me, players) &&
+        slotReady(me, 2) && mana >= 10.0f &&
+        dist(me.x, me.y, cx, cy) <= 460.0f) {
+      input.aimX = cx;
+      input.aimY = cy;
+      input.buttons = InputButtons::Secondary;  // Vortex: start the hold
+      return;
+    }
   }
   if (close >= 2 && slotReady(me, 7) && mana >= 10.0f) {
     press(SHIFT | InputButtons::Core);  // Thunderclap
@@ -389,6 +453,8 @@ void minaInput(const Player& me,
   const bool feet = ball == MINA_BALL_FEET;
   const bool perfect = (me.kitMode & MINA_PERFECT_BIT) != 0;
   const bool big = (me.kitMode & MINA_BIG_BIT) != 0;
+  const bool bigFeet = big && dist(me.x, me.y, me.propX, me.propY) <= 1.0f;
+  const bool bigPerfect = (me.kitMode & MINA_BIG_PERFECT_BIT) != 0;
   const float bx = me.kitX, by = me.kitY;
   int clump = 0, onMe = 0, close = 0, nearBall = 0, nearBig = 0, spread = 0;
   const Enemy* chaser = nullptr;
@@ -422,17 +488,33 @@ void minaInput(const Player& me,
     return;
   }
   if (me.castSlot >= 0) return;  // let Penalty land
-  // The Big One: down on a clump, off once it is hot or the pack is on it.
-  if (big && nearBig >= 2 && bigHeat >= 5) {
+  // The Big One: a second ball at her feet; Kick sends it first. Set it
+  // off once it is hot among them, or full anywhere near them.
+  if (big && !bigFeet &&
+      ((nearBig >= 2 && bigHeat >= 6) ||
+       (nearBig >= 1 && bigHeat >= MINA_HEAT_MAX))) {
     press(InputButtons::Ultimate);
     return;
   }
-  if (!big && clump >= 3 && slotReady(me, 8)) {
+  if (!big && clump >= 2 && slotReady(me, 8) && slotReady(me, 1) &&
+      dist(me.x, me.y, target.x, target.y) < 540.0f) {
     press(InputButtons::Ultimate);
+    return;
+  }
+  // The execute: Penalty anything below 40% in reach (it reads the Heat
+  // and spends none), whatever the Heat.
+  if (slotReady(me, 5) && target.health < 0.4f * target.maxHealth &&
+      dist(me.x, me.y, target.x, target.y) < 540.0f) {
+    press(SHIFT | InputButtons::Special);  // Penalty
     return;
   }
   if (me.linkId == 0 && slotReady(me, 11) && bigOne) {
     press(InputButtons::CoreF);  // Mark Your Man
+    return;
+  }
+  // Scatter Shot reads the Heat and keeps it: on two or more.
+  if (heat >= 4 && spread >= 2 && slotReady(me, 7)) {
+    press(SHIFT | InputButtons::Core);
     return;
   }
   if (slotReady(me, 12) && clump >= 2) {
@@ -440,11 +522,8 @@ void minaInput(const Player& me,
     return;
   }
   // The Perfect Kick, whatever else is going on.
-  if (perfect && slotReady(me, 1)) {
-    if (big && bigHeat < 8 && dist(me.x, me.y, me.propX, me.propY) < 500.0f) {
-      input.aimX = me.propX;  // off the Big One first
-      input.aimY = me.propY;
-    }
+  const bool energy = me.kitMeter >= 25;  // a Kick's cost
+  if ((perfect || bigPerfect) && energy && slotReady(me, 1)) {
     press(InputButtons::Special);
     return;
   }
@@ -495,7 +574,7 @@ void minaInput(const Player& me,
     }
   }
   // The rally: Kick it from her feet; while it is out, mini balls.
-  if (slotReady(me, 1) && (feet || ball == MINA_BALL_FLYING)) {
+  if (slotReady(me, 1) && energy && (feet || bigFeet)) {
     press(InputButtons::Special);
   }
 }
@@ -1187,6 +1266,11 @@ ClientInputPacket CrewPilot::drive(
     } else {
       order = Orders::Order{};
     }
+    // Casting: stand and let it land. A new move order would stop it.
+    if (me.castSlot >= 0) {
+      input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+      input.moveX = input.moveY = 0;
+    }
 
     if (crew && target && crew->rotate(me, players, enemies, target, input)) {
       // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.
@@ -1200,7 +1284,7 @@ ClientInputPacket CrewPilot::drive(
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
-      zephyrInput(me, enemies, *target, input);
+      zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
     } else if (target) {
