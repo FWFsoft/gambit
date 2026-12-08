@@ -726,6 +726,7 @@ void ClientPrediction::reconcile(const StateUpdatePacket& stateUpdate) {
   localPlayer.speedMult = serverState->speedMult;
   localPlayer.resource = serverState->resource;
   localPlayer.kitMode = serverState->kitMode;
+  localPlayer.kitMeter = serverState->kitMeter;
   localPlayer.chargeSlot =
       serverState->chargeSlot == 255 ? -1 : serverState->chargeSlot;
   localPlayer.chargeMs = serverState->charge;  // 0-255 progress on the client

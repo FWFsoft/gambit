@@ -3990,15 +3990,19 @@ void ArenaView::drawCompactHud() {
                           : ball == MINA_BALL_STUCK          ? "stuck on"
                           : ball == MINA_BALL_GROUND         ? "planted"
                                                              : "forming";
-      char ballText[64];
+      char ballText[96];
       if (state.kitMode & MINA_BIG_BIT) {
         std::snprintf(
-            ballText, sizeof(ballText), "Heat %d, %s | Big One %d%s", heat,
-            where, minaBigHeat(state.resource),
-            (state.kitMode & MINA_BIG_PERFECT_BIT) ? ", KICK NOW" : "");
+            ballText, sizeof(ballText),
+            "Heat %d, %s | Big One %d%s | Energy %d", heat, where,
+            minaBigHeat(state.resource),
+            (state.kitMode & MINA_BIG_PERFECT_BIT) ? ", KICK NOW" : "",
+            state.kitMeter);
       } else {
-        std::snprintf(ballText, sizeof(ballText), "Heat %d, %s%s", heat, where,
-                      (state.kitMode & MINA_ZONE_BIT) ? ", In the Zone" : "");
+        std::snprintf(ballText, sizeof(ballText), "Heat %d, %s%s | Energy %d",
+                      heat, where,
+                      (state.kitMode & MINA_ZONE_BIT) ? ", In the Zone" : "",
+                      state.kitMeter);
       }
       text(dl, ImVec2(p0.x + MINA_HEAT_MAX * (pip + gap) + 6.0f, p0.y - 3.0f),
            IM_COL32(255, 170, 110, 255), 9.0f, ballText, false);

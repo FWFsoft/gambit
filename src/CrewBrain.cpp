@@ -1081,6 +1081,71 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("chased", chaser != nullptr);
     bb.set("marked", me.linkId != 0);
     bb.set("heatMax", static_cast<double>(MINA_HEAT_MAX));
+    // The rework (MINA_KIT.md): energy for Kick; an execute to Penalty
+    // (the mark first, else the lowest below 40% in reach); Penalty's
+    // primed target and whether a blast would catch it; Stick's ramp; how
+    // many a Scatter Shot fan would find; how many Call for It would pass.
+    bb.set("energy", static_cast<double>(me.kitMeter));
+    const Enemy *exec = nullptr;
+    int fan = 0, callHits = 0;
+    const float aimA =
+        target ? std::atan2(target->y - me.y, target->x - me.x) : 0.0f;
+    const bool bigAway = big && dist(me.x, me.y, me.propX, me.propY) > 1.0f;
+    auto onPath = [&](float x0, float y0, const Enemy &e) {
+      const float vx = me.x - x0, vy = me.y - y0;
+      const float len2 = vx * vx + vy * vy;
+      if (len2 < 1.0f) return false;
+      float u = ((e.x - x0) * vx + (e.y - y0) * vy) / len2;
+      u = std::clamp(u, 0.0f, 1.0f);
+      return dist(e.x, e.y, x0 + vx * u, y0 + vy * u) <= 30.0f + e.radius;
+    };
+    for (const auto &[id, e] : enemies) {
+      if (!hostile(e)) continue;
+      const float d = dist(me.x, me.y, e.x, e.y);
+      if (d <= 560.0f && e.health < 0.4f * e.maxHealth) {
+        const bool isMark = e.id == me.linkId;
+        if (!exec || isMark ||
+            (exec->id != me.linkId &&
+             e.health / e.maxHealth < exec->health / exec->maxHealth))
+          exec = &e;
+      }
+      if (target && d <= 450.0f) {
+        float da = std::atan2(e.y - me.y, e.x - me.x) - aimA;
+        while (da > 3.14159f) da -= 6.28318f;
+        while (da < -3.14159f) da += 6.28318f;
+        if (std::fabs(da) <= 0.5f) fan++;
+      }
+      if ((ball == MINA_BALL_STUCK || ball == MINA_BALL_GROUND ||
+           ball == MINA_BALL_FLYING) &&
+          onPath(bx, by, e))
+        callHits++;
+      if (bigAway && onPath(me.propX, me.propY, e)) callHits++;
+    }
+    bb.set("execAvail", exec != nullptr);
+    bb.set("execMarked", exec != nullptr && exec->id == me.linkId);
+    hero->aims["exec"] =
+        exec ? std::make_pair(exec->x, exec->y) : hero->aims["target"];
+    bool primedInBlast = false, primedInBig = false;
+    auto primedIt = enemies.find(me.kitTarget);
+    const bool primed = me.kitTarget != 0 && me.kitTimer[0] > 0.0f &&
+                        primedIt != enemies.end() && hostile(primedIt->second);
+    if (primed) {
+      const Enemy &p = primedIt->second;
+      primedInBlast =
+          ball != MINA_BALL_GONE &&
+          dist(p.x, p.y, bx, by) <= MINA_BLAST_RADIUS +
+                                        MINA_BLAST_RADIUS_PER_HEAT * heat +
+                                        p.radius * 0.5f;
+      primedInBig = bigAway && dist(p.x, p.y, me.propX, me.propY) <=
+                                   bigR + p.radius * 0.5f;
+    }
+    bb.set("primed", primed);
+    bb.set("primedInBlast", primedInBlast);
+    bb.set("primedInBig", primedInBig);
+    bb.set("ramp", static_cast<double>(me.kitTimer[1]));
+    bb.set("bigRamp", static_cast<double>(me.kitTimer[2]));
+    bb.set("fan", static_cast<double>(fan));
+    bb.set("callHits", static_cast<double>(callHits));
     hero->aims["ball"] = {bx, by};
     hero->aims["bigOne"] = {me.propX, me.propY};
     if (chaser)

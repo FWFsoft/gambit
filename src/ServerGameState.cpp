@@ -987,6 +987,7 @@ void ServerGameState::broadcastStateUpdate() {
     ps.propX = player.propX;
     ps.propY = player.propY;
     ps.kitMode = player.kitMode;
+    ps.kitMeter = player.kitMeter;
     ps.linkId = player.linkId;
     packet.players.push_back(ps);
   }

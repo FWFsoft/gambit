@@ -252,7 +252,9 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `boot.ball`, `boot.mini` | Boot Shot: took the ball, or a mini ball |
 | `heat.gained`, `heat.lostAtCap` | Heat onto the ball, and Heat past 10 |
 | `detonate.count`, `.heat`, `.golazo`, `.atFeet` | Detonates, Heat spent, how many at 10, how many at her feet |
-| `penalty.*`, `scatter.*`, `stick.*`, `bicycle.*` | with the ball or the mini form; Heat spent |
+| `penalty.execute`, `penalty.plain`, `penalty.heat`, `penalty.onMark`, `penalty.primeCashed` | Penalty below 40% or not; Heat read; on her mark; primes a blast cashed |
+| `scatter.*`, `stick.ball`, `stick.big`, `stick.heat`, `stick.bigHeat`, `bicycle.*` | with the ball or the mini form; Heat read; Heat Stick built |
+| `detonate.ramp`, `recall.heads` | Stick's ramp when set off; enemies Call for It passed (+1 Heat each) |
 | `big.placed`, `big.upSeconds` | Big Ones brought out, and how long they were out |
 | `big.heads`, `big.heatFromHeads`, `big.heatFromBlasts` | how the Big One got its Heat |
 | `bigKick.ball`, `bigKick.perfect` | Kicks that sent the Big One, by form |

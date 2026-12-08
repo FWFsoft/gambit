@@ -367,6 +367,7 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.kitY = player.y;
   player.propX = player.propY = 0.0f;
   player.kitMode = 0;
+  player.kitMeter = 0;
   player.linkId = 0;
   player.kitAnchored = false;
   Infusions::resetForRound(player);

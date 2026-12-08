@@ -18,53 +18,55 @@
       <Cast name="Bicycle Kick" slot="6" aim="chaser"
             _while="close >= 2 &amp;&amp; ready6 &amp;&amp; chased"/>
       <AlwaysSuccess name="Let the cast land" _while="casting"/>
-      <!-- The Big One: a second ball at her feet. Kick sends it first; set
-           it off once it is hot among them, or full anywhere near them. -->
+      <!-- The execute: mark who is about to die (off the GCD, quick to
+           move), Penalty them whatever the Heat, then Detonate (or the
+           Big One) onto the primed target for a second execute. -->
+      <Cast name="Mark the execute" slot="11" aim="exec"
+            _while="execAvail &amp;&amp; !execMarked &amp;&amp; ready11"/>
+      <Cast name="Penalty (execute)" slot="5" aim="exec"
+            _while="execAvail &amp;&amp; ready5"/>
+      <Cast name="Detonate (primed)" slot="3" aim="target"
+            _while="primed &amp;&amp; primedInBlast &amp;&amp; heat >= 2 &amp;&amp; ready3"/>
+      <Cast name="The Big One (primed)" slot="8" aim="target"
+            _while="primed &amp;&amp; primedInBig"/>
+      <!-- The Big One: a second ball at her feet. Kick and Stick send it
+           first; set it off once it is hot among them, or full anywhere
+           near them. -->
       <Cast name="The Big One (set off)" slot="8" aim="target"
-            _while="bigOut &amp;&amp; ((nearBig >= 2 &amp;&amp; bigHeat >= 8) || (nearBig >= 1 &amp;&amp; bigHeat >= heatMax))"/>
+            _while="bigOut &amp;&amp; ((nearBig >= 2 &amp;&amp; bigHeat >= 8) || (nearBig >= 1 &amp;&amp; (bigHeat >= heatMax || bigRamp >= 0.5)))"/>
       <Cast name="The Big One" slot="8" aim="target"
-            _while="!big &amp;&amp; ready8 &amp;&amp; ready1 &amp;&amp; clump >= 2 &amp;&amp; 540 > tDist"/>
+            _while="!big &amp;&amp; ready8 &amp;&amp; ready1 &amp;&amp; energy >= 25 &amp;&amp; clump >= 2 &amp;&amp; 540 > tDist"/>
       <Cast name="Mark Your Man" slot="11" aim="target"
             _while="!marked &amp;&amp; ready11 &amp;&amp; (tBig || tLow) &amp;&amp; 680 > tDist"/>
       <Cast name="In the Zone" slot="12" aim="target"
             _while="ready12 &amp;&amp; clump >= 2"/>
-      <!-- Full: a Perfect Kick adds nothing, so cash in as the ball lands
-           (at her feet, or in its Perfect window), the way the pack calls
-           for: one big or nearly dead target, Penalty; a big one in a thin
-           pack, Stick; a spread pack, Scatter Shot. A clump: Kick it in and
-           Detonate it mid-bounce (below). -->
-      <Cast name="Penalty (full)" slot="5" aim="target"
-            _while="heat >= heatMax &amp;&amp; (ballFeet || perfect) &amp;&amp; (tBig || tLow) &amp;&amp; ready5 &amp;&amp; 540 > tDist"/>
-      <Cast name="Stick (full)" slot="2" aim="target"
-            _while="heat >= heatMax &amp;&amp; (ballFeet || perfect) &amp;&amp; tBig &amp;&amp; 3 > clump &amp;&amp; ready2 &amp;&amp; 540 > tDist"/>
-      <Cast name="Scatter Shot (full)" slot="7" aim="target"
-            _while="heat >= heatMax &amp;&amp; (ballFeet || perfect) &amp;&amp; spread >= 3 &amp;&amp; 3 > clump &amp;&amp; ready7"/>
-      <Cast name="Detonate (full, point blank)" slot="3" aim="target"
-            _while="heat >= heatMax &amp;&amp; ballFeet &amp;&amp; close >= 2 &amp;&amp; ready3"/>
-      <!-- The Perfect Kick, whatever else is going on. -->
-      <Cast name="Perfect Kick" slot="1" aim="target"
-            _while="(perfect || bigPerfect) &amp;&amp; ready1"/>
-      <!-- Cash in. -->
-      <Cast name="Detonate (on its rider)" slot="3" aim="target"
-            _while="ballStuck &amp;&amp; heat >= 3 &amp;&amp; ready3"/>
-      <Cast name="Detonate (in the pack)" slot="3" aim="target"
-            _while="heat >= heatMax &amp;&amp; ready3 &amp;&amp; (ballFlying || ballReturning) &amp;&amp; nearBall >= 1"/>
-      <Cast name="Penalty" slot="5" aim="target"
-            _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; (tBig || tLow) &amp;&amp; ready5 &amp;&amp; 540 > tDist"/>
+      <!-- Cash in without spending: Scatter Shot on two or more in the fan;
+           Penalty on a lone one, or a big one (the ball goes in and stays
+           on it: then Detonate it, primed). -->
       <Cast name="Scatter Shot" slot="7" aim="target"
-            _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; spread >= 3 &amp;&amp; 3 > clump &amp;&amp; ready7"/>
+            _while="fan >= 2 &amp;&amp; heat >= 4 &amp;&amp; ready7 &amp;&amp; 450 > tDist"/>
+      <Cast name="Penalty (lone)" slot="5" aim="target"
+            _while="heat >= 5 &amp;&amp; ready5 &amp;&amp; 540 > tDist &amp;&amp; (1 >= spread || (tBig &amp;&amp; heat >= 8 &amp;&amp; ballFeet))"/>
+      <!-- Build: Call for It through the pack (+1 Heat a head), Stick on a
+           big one (or when energy is short), Kicks. -->
+      <Cast name="Call for It" slot="14" aim="target"
+            _while="ready14 &amp;&amp; (callHits >= 2 || ballGround)"/>
+      <Cast name="Detonate (ramped)" slot="3" aim="target"
+            _while="ballStuck &amp;&amp; ready3 &amp;&amp; nearBall >= 1 &amp;&amp; (ramp >= 0.5 || heat >= heatMax)"/>
+      <Cast name="Detonate (in the pack)" slot="3" aim="target"
+            _while="heat >= heatMax &amp;&amp; ready3 &amp;&amp; (ballFlying || ballReturning) &amp;&amp; nearBall >= 2"/>
+      <Cast name="Perfect Kick" slot="1" aim="target"
+            _while="(perfect || bigPerfect) &amp;&amp; ready1 &amp;&amp; energy >= 25"/>
       <Cast name="Stick" slot="2" aim="target"
-            _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; tBig &amp;&amp; ready2 &amp;&amp; 540 > tDist"/>
+            _while="ready2 &amp;&amp; (ballFeet || bigFeet) &amp;&amp; 540 > tDist &amp;&amp; (tBig || 50 > energy)"/>
       <Cast name="Detonate (point blank)" slot="3" aim="target"
             _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; close >= 2 &amp;&amp; ready3"/>
-      <!-- A ball left lying (or riding something, cold): fetch it. -->
       <Cast name="Step-over" slot="10" aim="ball"
             _while="ballGround &amp;&amp; 170 >= ballDist &amp;&amp; ready10"/>
-      <Cast name="Call it back" slot="14" aim="target"
-            _while="(ballGround || (ballStuck &amp;&amp; 3 > heat)) &amp;&amp; ready14"/>
-      <!-- The rally: Kick it from her feet; while it is out, mini balls. -->
+      <!-- The rally: Kick it from her feet; while it is out, a mini ball
+           only with energy to spare. -->
       <Cast name="Kick" slot="1" aim="target"
-            _while="ready1 &amp;&amp; (ballFeet || ballFlying || bigFeet)"/>
+            _while="ready1 &amp;&amp; energy >= 25 &amp;&amp; (ballFeet || bigFeet || (ballFlying &amp;&amp; energy >= 75))"/>
     </Fallback>
   </BehaviorTree>
 </root>

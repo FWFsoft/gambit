@@ -501,8 +501,20 @@ void minaInput(const Player& me,
     press(InputButtons::Ultimate);
     return;
   }
+  // The execute: Penalty anything below 40% in reach (it reads the Heat
+  // and spends none), whatever the Heat.
+  if (slotReady(me, 5) && target.health < 0.4f * target.maxHealth &&
+      dist(me.x, me.y, target.x, target.y) < 540.0f) {
+    press(SHIFT | InputButtons::Special);  // Penalty
+    return;
+  }
   if (me.linkId == 0 && slotReady(me, 11) && bigOne) {
     press(InputButtons::CoreF);  // Mark Your Man
+    return;
+  }
+  // Scatter Shot reads the Heat and keeps it: on two or more.
+  if (heat >= 4 && spread >= 2 && slotReady(me, 7)) {
+    press(SHIFT | InputButtons::Core);
     return;
   }
   if (slotReady(me, 12) && clump >= 2) {
@@ -510,7 +522,8 @@ void minaInput(const Player& me,
     return;
   }
   // The Perfect Kick, whatever else is going on.
-  if ((perfect || bigPerfect) && slotReady(me, 1)) {
+  const bool energy = me.kitMeter >= 25;  // a Kick's cost
+  if ((perfect || bigPerfect) && energy && slotReady(me, 1)) {
     press(InputButtons::Special);
     return;
   }
@@ -561,7 +574,7 @@ void minaInput(const Player& me,
     }
   }
   // The rally: Kick it from her feet; while it is out, mini balls.
-  if (slotReady(me, 1) && (feet || bigFeet || ball == MINA_BALL_FLYING)) {
+  if (slotReady(me, 1) && energy && (feet || bigFeet)) {
     press(InputButtons::Special);
   }
 }

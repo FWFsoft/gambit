@@ -21,6 +21,47 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina's rework: build, cash in without spending, spend
+- **Decision:** Mina's buttons get three jobs (`MINA_KIT.md`).
+  - **Build:** Kick costs 25 energy (100 max, 12 a second; a Perfect Kick
+    gives 15 back). Stick sends a ball (the Big One first) to ride one
+    enemy: +1 Heat every 1.5 s and +10% blast a second, up to +60%. Call
+    for It brings every ball back, +1 Heat for each enemy it passes.
+  - **Cash in without spending:** Penalty is an execute: 30 + 12 per Heat,
+    x2.5 below 40% health, no Heat spent, cooldown 8 s (was 10). With the
+    ball at her feet it goes in and stays on the target; the target is
+    primed for 4 s (her next Detonate or Big One on it: x2.5 below 40%,
+    else x1.5). Scatter Shot: five balls of 10 + 6 per Heat, no Heat spent,
+    cooldown 10 s (was 12).
+  - **Spend:** Detonate and the Big One, now scaled by Stick's ramp.
+  - Mark Your Man: cooldown 15 s to 3 s (still off the GCD), so she can
+    move it onto who she is executing; Penalty goes to the mark first.
+  - Her CPU: mark and Penalty anything below 40% in reach, Detonate onto a
+    primed target, Scatter Shot on 2+ in the fan, Penalty a lone or big
+    one, Call for It through 2+, Stick big ones or when short of energy,
+    Kick only with energy.
+- **Pillars:** Creative Builds & Dynamic Play (no dominant button:
+  Detonate 61% to 47% of her damage; Penalty, Scatter Shot, Stick and Call
+  for It all pressed 20-38 times a run), Strategic Crunch (energy makes
+  each Kick a choice; the nuke is a sequence with a 4 s window), Clarity
+  (each button has one job), Comradery (executes and Golazos still feed
+  the crew).
+- **Why:** A human set the intent: build (Kick, Stick, Call for It), cash
+  in without spending (Penalty, Scatter Shot), spend (Detonate); Kick with
+  a cost; Penalty an execute that primes a Detonate; Mark quick to move.
+  In 8 seeds her DPS is 262 ±32 (was 286 ±31, noise), Kicks 147 a run
+  (was 337). **Calls made here, for review:** the energy numbers; Penalty
+  moves the ball onto its target when it is at her feet (so "Penalty into
+  Detonate" lands on it); the prime's x1.5 above 40%; Call for It returns
+  both balls; Scatter Shot needs only a ball (not at her feet). Energy is
+  a new replicated field (`kitMeter`), shown as text on her HUD for now.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit), `src/ArenaData.cpp`,
+  `include/Player.h`, `include/NetworkProtocol.h`, `src/NetworkProtocol.cpp`,
+  `src/CrewBrain.cpp`, `assets/ai/crew/Mina.xml`, `src/CrewPilot.cpp`,
+  `src/ArenaHud.cpp`, `assets/text/en.txt`, `tests/test_mina_kit.cpp`,
+  `docs/design/MINA_KIT.md`
+
 ## 2026-12-08: The CPU crew gathers the pack, tank first
 - **Decision:** CPU Volgore uses Chain Drag to gather: when 2+ enemies on
   the crew are inside its grip (twice his Reach) but out of his swing, he

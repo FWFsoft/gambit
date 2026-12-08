@@ -170,7 +170,7 @@ void testBootShotLeavesTheBall() {
   std::cout << "  ok: Boot Shot throws mini balls and leaves her ball alone\n";
 }
 
-void testStickHoldsAndDetonateSpends() {
+void testStickBuildsAndRamps() {
   World w;
   const Chain g = chain(w);
   w.press(Q, 1250.0f, 1000.0f);
@@ -178,21 +178,24 @@ void testStickHoldsAndDetonateSpends() {
   w.settle();
   assert(w.heat() == 3);
   w.press(W, 1450.0f, 1000.0f);  // Stick on the middle one
-  w.run(500.0f);
+  for (int i = 0; i < 100 && w.ball() != T::MINA_BALL_STUCK; i++)
+    w.run(TICK_MS);
   assert(w.ball() == T::MINA_BALL_STUCK);
-  assert(w.heat() == 3);  // held
+  assert(w.heat() == 3);
+  // Riding: +1 Heat every 1.5 s, and the blast ramps 10% a second.
+  w.run(3100.0f);
+  assert(w.heat() == 5);
   w.heal(g.a);
   w.heal(g.b);
-  w.settle();
-  w.press(E, 0.0f, 0.0f);  // Detonate: 20 + 10 x 3, radius 97
-  assert(near(w.lost(g.b), 50.0f, 0.5f));
+  w.press(E, 0.0f, 0.0f);  // Detonate: (20 + 10 x 5) x ~1.31, radius 115
+  assert(w.lost(g.b) >= 70.0f * 1.30f && w.lost(g.b) <= 70.0f * 1.34f);
   assert(near(w.lost(g.a), 0.0f, 0.5f));  // 200 away: outside it
   assert(w.ball() == T::MINA_BALL_GONE);
   assert(w.heat() == 0);
   w.run(1300.0f);
   assert(w.atFeet());
-  std::cout << "  ok: Stick rides one enemy with its Heat held; Detonate "
-               "sets it off there, and a new ball forms\n";
+  std::cout << "  ok: Stick rides one enemy, building Heat and ramping its "
+               "blast; Detonate sets it off there\n";
 }
 
 // Detonate is off the global cooldown: right after a Kick, with the GCD
@@ -214,7 +217,7 @@ void testDetonateMidBounce() {
                "Kick's global cooldown\n";
 }
 
-void testPenaltyIsOneTarget() {
+void testPenaltyExecutesWithoutSpending() {
   World w;
   const Chain g = chain(w);
   const uint32_t side = w.grunt(1290.0f, 1000.0f);  // right beside the first
@@ -228,31 +231,49 @@ void testPenaltyIsOneTarget() {
   w.press(SHIFT | Q, 1250.0f, 1000.0f);
   assert(w.mina().castSlot == 5);
   w.run(700.0f);
-  assert(near(w.lost(g.a), 40.0f + 16.0f * heat, 0.5f));
+  assert(near(w.lost(g.a), 30.0f + 12.0f * heat, 0.5f));
   assert(near(w.lost(side), 0.0f, 0.5f));  // no splash
-  assert(w.ball() == T::MINA_BALL_GONE);
-  // Without the ball: a weak shot.
+  // The Heat is not spent: the ball went in and stays on the target.
+  assert(w.heat() == heat);
+  assert(w.ball() == T::MINA_BALL_STUCK);
+  // Primed: the next Detonate on it is an execute too (x1.5 above 40%).
   w.heal(g.a);
+  w.press(E, 0.0f, 0.0f);
+  const float blast = 20.0f + 10.0f * heat;
+  assert(near(w.lost(g.a), blast * 1.5f, 0.5f));
+  assert(near(w.lost(side), blast, 0.5f));
+  std::cout << "  ok: Penalty hits one enemy off the ball's Heat without "
+               "spending it, and primes the next Detonate\n";
+  // In execute range: x2.5, whatever the Heat.
+  w.run(1300.0f);  // a new ball, cold
   w.mina().cooldownMs[5] = 0.0f;
-  w.press(SHIFT | Q, 1250.0f, 1000.0f);
+  w.settle();
+  Enemy* b = w.enemies.find(g.b);
+  b->health = 0.3f * b->maxHealth;
+  // Her own Penalty damage, from her ledger.
+  const float before = w.combat.ledgers().at(M).damage[5];
+  w.press(SHIFT | Q, 1450.0f, 1000.0f);
   w.run(700.0f);
-  assert(near(w.lost(g.a), 30.0f, 0.5f));
-  std::cout << "  ok: Penalty puts all the Heat into one enemy, no splash\n";
+  const float hit = w.combat.ledgers().at(M).damage[5] - before;
+  assert(near(hit, 30.0f * 2.5f, 0.5f) ||
+         near(hit, 30.0f * 2.5f * 1.75f, 0.5f));  // or a crit
+  std::cout << "  ok: Penalty below 40% health is an execute (x2.5)\n";
 }
 
-void testScatterShotSplits() {
+void testScatterShotKeepsTheHeat() {
   World w;
   const Chain g = chain(w);
   w.press(Q, 1250.0f, 1000.0f);
   w.untilHome();
   w.settle();
+  const int heat = w.heat();
   w.heal(g.a);
   w.press(SHIFT | E, 1250.0f, 1000.0f);
-  assert(w.ball() == T::MINA_BALL_GONE);
+  assert(w.atFeet() && w.heat() == heat);  // not spent
   w.run(500.0f);
-  // Each of the five goes off for a share: (20 + 10 x 3) x 0.35.
-  assert(w.lost(g.a) >= 17.0f);
-  std::cout << "  ok: Scatter Shot splits the ball into five blasts\n";
+  assert(w.lost(g.a) >= 10.0f + 6.0f * heat - 0.5f);
+  std::cout << "  ok: Scatter Shot throws five balls scaled by Heat, "
+               "keeping it\n";
 }
 
 void testBicycleLeavesItAndCallBringsItBack() {
@@ -274,9 +295,30 @@ void testBicycleLeavesItAndCallBringsItBack() {
   assert(w.ball() == T::MINA_BALL_RETURNING);
   w.untilHome();
   assert(near(w.lost(g), 15.0f + 2.0f * heat, 0.5f));
+  assert(w.heat() == heat + 1);  // +1 Heat a head on the way
   assert(w.perfect());  // it lands ready for a Perfect Kick
   std::cout << "  ok: Bicycle Kick leaves the ball armed; Call for It brings "
-               "it back through the pack\n";
+               "it back through the pack, +1 Heat a head\n";
+}
+
+void testKickCostsEnergy() {
+  World w;
+  w.grunt(1300.0f, 1000.0f);
+  assert(w.mina().kitMeter == 100);
+  w.press(Q, 1300.0f, 1000.0f);
+  assert(w.mina().kitMeter >= 74 && w.mina().kitMeter <= 76);
+  // Drained, Kick does nothing until energy comes back.
+  for (int i = 0; i < 20 && w.mina().kitMeter >= 25; i++) {
+    w.settle();  // the GCD: ~12 energy back, 25 spent
+    w.press(Q, 1300.0f, 1000.0f);
+    w.press(E, 0.0f, 0.0f);  // set it off: no Perfect Kick to refund it
+  }
+  const uint32_t kicks = w.combat.slotUses[M][1];
+  assert(w.mina().kitMeter < 25);
+  w.run(Arena::GLOBAL_COOLDOWN_MS + 20.0f);
+  if (w.mina().kitMeter < 25) w.press(Q, 1300.0f, 1000.0f);
+  assert(w.combat.slotUses[M][1] == kicks);  // refused
+  std::cout << "  ok: Kick costs 25 energy, and waits for it\n";
 }
 
 void testTheBigOne() {
@@ -365,10 +407,11 @@ int main() {
   testPerfectKick();
   testMistimedKickIsAMiniBall();
   testBootShotLeavesTheBall();
-  testStickHoldsAndDetonateSpends();
+  testStickBuildsAndRamps();
   testDetonateMidBounce();
-  testPenaltyIsOneTarget();
-  testScatterShotSplits();
+  testPenaltyExecutesWithoutSpending();
+  testScatterShotKeepsTheHeat();
+  testKickCostsEnergy();
   testBicycleLeavesItAndCallBringsItBack();
   testTheBigOne();
   testMarkPaysTheCrew();
