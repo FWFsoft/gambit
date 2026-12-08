@@ -253,6 +253,8 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `heat.gained`, `heat.lostAtCap` | Heat onto the ball, and Heat past 10 |
 | `detonate.count`, `.heat`, `.golazo`, `.atFeet` | Detonates, Heat spent, how many at 10, how many at her feet |
 | `penalty.execute`, `penalty.plain`, `penalty.heat`, `penalty.onMark`, `penalty.primeCashed` | Penalty below 40% or not; Heat read; on her mark; primes a blast cashed |
+| `boost.penalty.execute`, `boost.detonate.execute`, `boost.detonate.primed`, `boost.big.execute`, `boost.big.primed` | hits that got Penalty's execute boost (x2.5 below 40%) or the prime's x1.5 above it |
+| `boost.penalty.extra`, `boost.detonate.extra`, `boost.big.extra` | damage the boost added (applied minus what it would have been) |
 | `penalty.executeKill`, `penalty.plainKill`, `penalty.primeKill` | Penalties that killed (execute or not); primed blasts that killed the primed target |
 | `scatter.*`, `stick.ball`, `stick.big`, `stick.heat`, `stick.bigHeat`, `bicycle.*` | with the ball or the mini form; Heat read; Heat Stick built |
 | `detonate.ramp`, `recall.heads` | Stick's ramp when set off; enemies Call for It passed (+1 Heat each) |

@@ -3535,7 +3535,7 @@ class MinaKit : public Kit {
   // execute it primed.
   void blast(AbilitySystem& sys, uint32_t minaId, float x, float y,
              float radius, float damage, uint32_t flags, int bigHeat,
-             bool cashIn = false) {
+             const char* cashIn = nullptr) {
     sys.fxBurst(x, y, radius, VfxTheme::Fire);
     sys.fxRing(x, y, radius + 14.0f, VfxTheme::Fire);
     auto st = state.find(minaId);
@@ -3546,15 +3546,23 @@ class MinaKit : public Kit {
     sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
       float d = damage;
       bool cashing = false;
+      float mult = 1.0f;
       if (primed != 0 && enemy.id == primed) {
-        d *= enemy.health < EXECUTE_BELOW * enemy.maxHealth ? EXECUTE_MULT
-                                                            : PRIME_MULT;
+        const bool low = enemy.health < EXECUTE_BELOW * enemy.maxHealth;
+        mult = low ? EXECUTE_MULT : PRIME_MULT;
+        d *= mult;
         executed = cashing = true;
+        // How often the boost lands, in which form, and what it added.
+        sys.kitNote(minaId, std::string("boost.") + cashIn +
+                                (low ? ".execute" : ".primed"));
         sys.fxRing(enemy.x, enemy.y, enemy.radius + 30.0f, VfxTheme::Fire);
       }
       const uint32_t eid = enemy.id;
-      sys.damageEnemy(minaId, enemy, d, flags | DamageFlag::Explosion);
+      const float applied =
+          sys.damageEnemy(minaId, enemy, d, flags | DamageFlag::Explosion);
       if (cashing) {
+        sys.kitNote(minaId, std::string("boost.") + cashIn + ".extra",
+                    applied * (1.0f - 1.0f / mult));
         Enemy* after = sys.findEnemy(eid);
         if (!after || after->state == EnemyState::Dead || after->health <= 0.0f)
           sys.kitNote(minaId, "penalty.primeKill");
@@ -3595,7 +3603,7 @@ class MinaKit : public Kit {
     const float radius = MINA_BLAST_RADIUS + MINA_BLAST_RADIUS_PER_HEAT * heat;
     blast(sys, minaId, x, y, radius,
           (BLAST_DAMAGE + BLAST_PER_HEAT * heat) * (1.0f + ramp),
-          DamageFlag::None, 2, true);
+          DamageFlag::None, 2, "detonate");
     if (heat >= HEAT_MAX) golazo(sys, minaId, x, y, radius);
   }
   // R again, or its time is up: the Big One goes off wherever it is.
@@ -3619,7 +3627,7 @@ class MinaKit : public Kit {
     sys.fxBurst(gx, gy, radius * 0.7f, VfxTheme::Fire);
     blast(sys, minaId, gx, gy, radius,
           (BIG_DAMAGE + BIG_PER_HEAT * heat) * (1.0f + ramp), DamageFlag::None,
-          0, true);
+          0, "big");
     if (heat >= HEAT_MAX) golazo(sys, minaId, gx, gy, radius);
   }
 
@@ -4086,7 +4094,13 @@ class MinaKit : public Kit {
         sys.fxBeam(self.x, self.y, e->x, e->y, 14.0f, 200.0f, VfxTheme::Fire);
         sys.fxBurst(e->x, e->y, exec ? 70.0f : 40.0f, VfxTheme::Fire);
         const uint32_t eid = e->id;
-        sys.damageEnemy(selfId, *e, damage, DamageFlag::None);
+        const float applied =
+            sys.damageEnemy(selfId, *e, damage, DamageFlag::None);
+        if (exec) {
+          sys.kitNote(selfId, "boost.penalty.execute");
+          sys.kitNote(selfId, "boost.penalty.extra",
+                      applied * (1.0f - 1.0f / EXECUTE_MULT));
+        }
         Enemy* after = sys.findEnemy(eid);
         if (!after || after->state == EnemyState::Dead || after->health <= 0.0f)
           sys.kitNote(selfId,
