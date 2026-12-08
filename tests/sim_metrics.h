@@ -280,14 +280,15 @@ class Run {
           } else if (e.type == EffectType::Silenced) {
             h.silenceTaken++;
           }
-          if (EffectRegistry::getCategory(e.type) != EffectCategory::Buff) continue;
+          if (EffectRegistry::getCategory(e.type) != EffectCategory::Buff)
+            continue;
           h.buffTicks[name]++;
           const std::string from = label(e.creditId, e.creditSlot);
           h.buffFrom[name][from]++;
           auto g = heroes.find(e.creditId);
           if (g != heroes.end()) {
-            g->second.givenAllies[name + " (" + slotLabel(g->second, e.creditSlot) +
-                                  ")"]++;
+            g->second.givenAllies[name + " (" +
+                                  slotLabel(g->second, e.creditSlot) + ")"]++;
           }
         }
         h.ccTaken += hard;
@@ -431,9 +432,10 @@ class Run {
   void print() const {
     printPulls();
     std::printf("\n  per hero, per second alive in a fight:\n");
-    std::printf("    %-8s %6s %6s %6s %6s %6s %5s %5s %5s %6s %5s %9s %7s %8s\n",
-                "hero", "fight", "DPS", "HPS", "TPS", "PPS", "open%", "over%",
-                "eaten", "taken", "brk", "kick h/s", "buttons", "fizzle/cc");
+    std::printf(
+        "    %-8s %6s %6s %6s %6s %6s %5s %5s %5s %6s %5s %9s %7s %8s\n",
+        "hero", "fight", "DPS", "HPS", "TPS", "PPS", "open%", "over%", "eaten",
+        "taken", "brk", "kick h/s", "buttons", "fizzle/cc");
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
       const Ledger L = ledgerOf(id);
@@ -454,41 +456,46 @@ class Run {
         soft += L.kicksSoft[s];
       }
       const auto [used, total] = buttons(id);
-      std::printf("    %-8s %5.0fs %6.0f %6.0f %6.0f %6.1f %4.0f%% %4.0f%% %5.0f "
-                  "%6.0f %5d %4d/%-4d %3d/%-3d %3d/%-3d\n",
-                  h.name.c_str(), secs, dmg / secs, heal / secs, threat / secs,
-                  poise / secs, dmg > 0 ? 100.0f * open / dmg : 0.0f,
-                  heal + over > 0 ? 100.0f * over / (heal + over) : 0.0f, eaten,
-                  L.taken / secs, brk, hard, soft, used, total, h.fizzled,
-                  h.cancelledByCc);
+      std::printf(
+          "    %-8s %5.0fs %6.0f %6.0f %6.0f %6.1f %4.0f%% %4.0f%% %5.0f "
+          "%6.0f %5d %4d/%-4d %3d/%-3d %3d/%-3d\n",
+          h.name.c_str(), secs, dmg / secs, heal / secs, threat / secs,
+          poise / secs, dmg > 0 ? 100.0f * open / dmg : 0.0f,
+          heal + over > 0 ? 100.0f * over / (heal + over) : 0.0f, eaten,
+          L.taken / secs, brk, hard, soft, used, total, h.fizzled,
+          h.cancelledByCc);
     }
-    std::printf("    (TPS threat, PPS poise; open%%: damage into a stunned, "
-                "airborne, grappled or Off Balance enemy;\n"
-                "     kick h/s: casts stopped hard (lockout) / soft; "
-                "fizzle/cc: casts that found no target or mana / stopped by CC)\n");
+    std::printf(
+        "    (TPS threat, PPS poise; open%%: damage into a stunned, "
+        "airborne, grappled or Off Balance enemy;\n"
+        "     kick h/s: casts stopped hard (lockout) / soft; "
+        "fizzle/cc: casts that found no target or mana / stopped by CC)\n");
 
-    std::printf("  mitigation (what came at each hero and what kept it off) and "
-                "damage amps:\n");
+    std::printf(
+        "  mitigation (what came at each hero and what kept it off) and "
+        "damage amps:\n");
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
       const Ledger L = ledgerOf(id);
       const float secs = std::max(1.0f, h.fightTicks / static_cast<float>(HZ));
       float onMe = 0, gave = 0, amp = 0;
-      for (int k = 0; k < AbilitySystem::MIT_KINDS; k++) onMe += L.mitigatedOnMe[k];
+      for (int k = 0; k < AbilitySystem::MIT_KINDS; k++)
+        onMe += L.mitigatedOnMe[k];
       for (int s = 0; s < BUCKETS; s++) {
         gave += L.mitigated[s];
         amp += L.amp[s];
       }
-      std::printf("    %-8s in %.0f, %.0f%% mitigated:", h.name.c_str(), L.rawIn,
-                  L.rawIn > 0 ? 100.0f * onMe / L.rawIn : 0.0f);
+      std::printf("    %-8s in %.0f, %.0f%% mitigated:", h.name.c_str(),
+                  L.rawIn, L.rawIn > 0 ? 100.0f * onMe / L.rawIn : 0.0f);
       printShares(L.mitigatedOnMe, AbilitySystem::MIT_KINDS, onMe,
                   &AbilitySystem::mitigationKindName);
       std::printf("\n             gave mitigation %.0f/s (%.0f/s to allies):",
                   gave / secs, L.mitigatedForAllies / secs);
       printSlots(h, L.mitigated, gave);
-      std::printf("\n             gave amp %.0f/s (%.0f/s to allies), got %.0f/s "
-                  "from allies:",
-                  amp / secs, L.ampToAllies / secs, L.ampReceived / secs);
+      std::printf(
+          "\n             gave amp %.0f/s (%.0f/s to allies), got %.0f/s "
+          "from allies:",
+          amp / secs, L.ampToAllies / secs, L.ampReceived / secs);
       printShares(L.ampByKind, AbilitySystem::AMP_KINDS, amp,
                   &AbilitySystem::ampKindName);
       std::printf("\n");
@@ -496,14 +503,15 @@ class Run {
 
     std::printf("  control:\n");
     const float eng = std::max(1, engagedTicks) / static_cast<float>(HZ);
-    std::printf("    enemies hard CC'd %.0f%% of engaged time (%.1fs of %.0fs; "
-                "%.0fs on CC-immune anchors left out), silenced %.0f%%; "
-                "%.1fs from no hero\n",
-                100.0f * ccTicks / std::max(1, engagedTicks),
-                ccTicks / static_cast<float>(HZ), eng,
-                immuneTicks / static_cast<float>(HZ),
-                100.0f * silenceTicks / std::max(1, engagedTicks),
-                ccUnowned / static_cast<float>(HZ));
+    std::printf(
+        "    enemies hard CC'd %.0f%% of engaged time (%.1fs of %.0fs; "
+        "%.0fs on CC-immune anchors left out), silenced %.0f%%; "
+        "%.1fs from no hero\n",
+        100.0f * ccTicks / std::max(1, engagedTicks),
+        ccTicks / static_cast<float>(HZ), eng,
+        immuneTicks / static_cast<float>(HZ),
+        100.0f * silenceTicks / std::max(1, engagedTicks),
+        ccUnowned / static_cast<float>(HZ));
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
       const Ledger L = ledgerOf(id);
@@ -539,8 +547,9 @@ class Run {
       }
       std::printf("\n");
     }
-    std::printf("  abilities (presses, then what they did; idle: share and "
-                "seconds of fight time it sat off cooldown, unpressed):\n");
+    std::printf(
+        "  abilities (presses, then what they did; idle: share and "
+        "seconds of fight time it sat off cooldown, unpressed):\n");
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
       const Ledger L = ledgerOf(id);
@@ -574,21 +583,23 @@ class Run {
         const float idle = !other && h.timed[s] && h.fightTicks
                                ? 100.0f * h.readyTicks[s] / h.fightTicks : -1.0f;
         if (other) {
-          std::printf("      %-22s %5s %14s%s\n",
-                      s == Ledger::BREAK ? "(poise break)" : "(passive, guards)",
-                      "", "", what.c_str());
+          std::printf(
+              "      %-22s %5s %14s%s\n",
+              s == Ledger::BREAK ? "(poise break)" : "(passive, guards)", "",
+              "", what.c_str());
         } else if (idle >= 0.0f) {
-          std::printf("      %-22s %5u  idle %3.0f%% %4.0fs%s\n", h.names[s].c_str(),
-                      n, idle, h.readyTicks[s] / static_cast<float>(HZ),
-                      what.c_str());
+          std::printf("      %-22s %5u  idle %3.0f%% %4.0fs%s\n",
+                      h.names[s].c_str(), n, idle,
+                      h.readyTicks[s] / static_cast<float>(HZ), what.c_str());
         } else {
           std::printf("      %-22s %5u %14s%s\n", h.names[s].c_str(), n, "",
                       what.c_str());
         }
       }
     }
-    std::printf("  buff uptime (share of fight time alive; from whom) and "
-                "effects given (seconds summed over targets):\n");
+    std::printf(
+        "  buff uptime (share of fight time alive; from whom) and "
+        "effects given (seconds summed over targets):\n");
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
       const float fight = std::max(1, h.fightTicks);
@@ -597,7 +608,8 @@ class Run {
       for (const auto& [name, ticks] : h.buffTicks) {
         std::printf(" %s %.0f%%", name.c_str(), 100.0f * ticks / fight);
         std::string from;
-        for (const auto& [who, n] : h.buffFrom.at(name)) appendTicks(from, who, n);
+        for (const auto& [who, n] : h.buffFrom.at(name))
+          appendTicks(from, who, n);
         std::printf(" (%s);", from.c_str());
       }
       std::string allies, foes;
@@ -637,14 +649,16 @@ class Run {
     std::fprintf(f, "\"pullHeroes\": [");
     for (size_t i = 0; i < pullRows.size(); i++) {
       const PullRow& r = pullRows[i];
-      std::fprintf(f, "%s\n  {\"pull\": %d, \"attempt\": %d, \"result\": \"%s\", "
+      std::fprintf(f,
+                   "%s\n  {\"pull\": %d, \"attempt\": %d, \"result\": \"%s\", "
                    "\"seconds\": %.1f, \"deaths\": %d, \"heroes\": [",
                    i ? "," : "", r.pull, r.attempt, r.result.c_str(), r.seconds,
                    r.deaths);
       for (size_t k = 0; k < r.heroes.size(); k++) {
         const PullRow::PerHero& p = r.heroes[k];
         const float a = std::max(1.0f, p.alive);
-        std::fprintf(f, "%s{\"name\": \"%s\", \"alive\": %.1f, \"dps\": %.1f, "
+        std::fprintf(f,
+                     "%s{\"name\": \"%s\", \"alive\": %.1f, \"dps\": %.1f, "
                      "\"hps\": %.1f, \"tps\": %.1f, \"pps\": %.2f, "
                      "\"mitigationPs\": %.1f, \"ampPs\": %.1f}",
                      k ? ", " : "", jsonEscape(p.name).c_str(), p.alive,
@@ -653,7 +667,8 @@ class Run {
       }
       std::fprintf(f, "]}");
     }
-    std::fprintf(f, "],\n\"enemyControl\": {\"engagedSeconds\": %.1f, "
+    std::fprintf(f,
+                 "],\n\"enemyControl\": {\"engagedSeconds\": %.1f, "
                  "\"immuneSeconds\": %.1f, \"hardCcSeconds\": %.1f, "
                  "\"hardCcShare\": %.3f, \"silenceSeconds\": %.1f, "
                  "\"fromNoHeroSeconds\": %.1f, \"debuffSeconds\": ",
@@ -671,19 +686,20 @@ class Run {
       const Ledger L = ledgerOf(id);
       const auto& uses = usesOf(id);
       const auto [used, total] = buttons(id);
-      std::fprintf(f,
-                   "  {\"name\": \"%s\", \"fightSeconds\": %.1f, \"taken\": %.0f, "
-                   "\"selfPrevented\": %.0f, \"shieldedOnMe\": %.0f, "
-                   "\"buttonsUsed\": %d, \"buttons\": %d, \"castsFizzled\": %d, "
-                   "\"castsCancelledByCc\": %d, \"rawIn\": %.0f, "
-                   "\"mitigationForAllies\": %.0f, \"ampToAllies\": %.0f, "
-                   "\"ampReceived\": %.0f, \"ccTakenSeconds\": %.1f, "
-                   "\"silenceTakenSeconds\": %.1f, \"damageToMob\": {",
-                   jsonEscape(h.name).c_str(), h.fightTicks / static_cast<float>(HZ),
-                   L.taken, L.selfPrevented, L.shieldedOnMe, used, total,
-                   h.fizzled, h.cancelledByCc, L.rawIn, L.mitigatedForAllies,
-                   L.ampToAllies, L.ampReceived, h.ccTaken / static_cast<float>(HZ),
-                   h.silenceTaken / static_cast<float>(HZ));
+      std::fprintf(
+          f,
+          "  {\"name\": \"%s\", \"fightSeconds\": %.1f, \"taken\": %.0f, "
+          "\"selfPrevented\": %.0f, \"shieldedOnMe\": %.0f, "
+          "\"buttonsUsed\": %d, \"buttons\": %d, \"castsFizzled\": %d, "
+          "\"castsCancelledByCc\": %d, \"rawIn\": %.0f, "
+          "\"mitigationForAllies\": %.0f, \"ampToAllies\": %.0f, "
+          "\"ampReceived\": %.0f, \"ccTakenSeconds\": %.1f, "
+          "\"silenceTakenSeconds\": %.1f, \"damageToMob\": {",
+          jsonEscape(h.name).c_str(), h.fightTicks / static_cast<float>(HZ),
+          L.taken, L.selfPrevented, L.shieldedOnMe, used, total, h.fizzled,
+          h.cancelledByCc, L.rawIn, L.mitigatedForAllies, L.ampToAllies,
+          L.ampReceived, h.ccTaken / static_cast<float>(HZ),
+          h.silenceTaken / static_cast<float>(HZ));
       for (int m = 1; m < Arena::INSTANCE_MOB_COUNT; m++) {
         std::fprintf(f, "%s\"%s\": %.0f", m > 1 ? ", " : "",
                      Arena::instanceMobDef(static_cast<Arena::InstanceMob>(m)).key,
@@ -704,14 +720,15 @@ class Run {
       std::fprintf(f, ", \"castStops\": {");
       bool first = true;
       for (const auto& [why, n] : h.castStops) {
-        std::fprintf(f, "%s\"%s\": %d", first ? "" : ", ", jsonEscape(why).c_str(), n);
+        std::fprintf(f, "%s\"%s\": %d", first ? "" : ", ",
+                     jsonEscape(why).c_str(), n);
         first = false;
       }
       std::fprintf(f, "},\n   \"buffUptime\": {");
       first = true;
       for (const auto& [name, n] : h.buffTicks) {
-        std::fprintf(f, "%s\"%s\": {\"share\": %.3f, \"from\": ", first ? "" : ", ",
-                     jsonEscape(name).c_str(),
+        std::fprintf(f, "%s\"%s\": {\"share\": %.3f, \"from\": ",
+                     first ? "" : ", ", jsonEscape(name).c_str(),
                      n / static_cast<float>(std::max(1, h.fightTicks)));
         writeTicks(f, h.buffFrom.at(name));
         std::fprintf(f, "}");
@@ -728,26 +745,26 @@ class Run {
       for (int s = 0; s < BUCKETS; s++) {
         const bool other = s >= SLOTS;
         if (!other && !h.exists[s]) continue;
-        std::fprintf(f,
-                     "%s\n    {\"slot\": %d, \"name\": \"%s\", \"uses\": %u, "
-                     "\"readySeconds\": %.1f, \"damage\": %.0f, \"intoOpening\": %.0f, "
-                     "\"heal\": %.0f, \"overheal\": %.0f, \"healEaten\": %.0f, "
-                     "\"prevented\": %.0f, \"threat\": %.0f, \"mitigated\": %.0f, "
-                     "\"amp\": %.0f, \"poise\": %.0f, \"breaks\": %d, "
-                     "\"kicksHard\": %d, \"kicksSoft\": %d, \"ccSeconds\": %.1f, "
-                     "\"silenceSeconds\": %.1f}",
-                     first ? "" : ",",
-                     s == Ledger::BREAK ? -2 : (other ? -1 : s),
-                     s == Ledger::BREAK ? "(poise break)"
-                                        : (other ? "(passive)"
-                                                 : jsonEscape(h.names[s]).c_str()),
-                     other ? 0u : uses[s],
-                     other ? 0.0f : h.readyTicks[s] / static_cast<float>(HZ),
-                     L.damage[s], L.intoOpening[s], L.heal[s], L.overheal[s],
-                     L.healEaten[s], L.prevented[s], L.threat[s], L.mitigated[s],
-                     L.amp[s], L.poise[s], L.breaks[s], L.kicksHard[s],
-                     L.kicksSoft[s], h.ccGiven[s] / static_cast<float>(HZ),
-                     h.silenceGiven[s] / static_cast<float>(HZ));
+        std::fprintf(
+            f,
+            "%s\n    {\"slot\": %d, \"name\": \"%s\", \"uses\": %u, "
+            "\"readySeconds\": %.1f, \"damage\": %.0f, \"intoOpening\": %.0f, "
+            "\"heal\": %.0f, \"overheal\": %.0f, \"healEaten\": %.0f, "
+            "\"prevented\": %.0f, \"threat\": %.0f, \"mitigated\": %.0f, "
+            "\"amp\": %.0f, \"poise\": %.0f, \"breaks\": %d, "
+            "\"kicksHard\": %d, \"kicksSoft\": %d, \"ccSeconds\": %.1f, "
+            "\"silenceSeconds\": %.1f}",
+            first ? "" : ",", s == Ledger::BREAK ? -2 : (other ? -1 : s),
+            s == Ledger::BREAK
+                ? "(poise break)"
+                : (other ? "(passive)" : jsonEscape(h.names[s]).c_str()),
+            other ? 0u : uses[s],
+            other ? 0.0f : h.readyTicks[s] / static_cast<float>(HZ),
+            L.damage[s], L.intoOpening[s], L.heal[s], L.overheal[s],
+            L.healEaten[s], L.prevented[s], L.threat[s], L.mitigated[s],
+            L.amp[s], L.poise[s], L.breaks[s], L.kicksHard[s], L.kicksSoft[s],
+            h.ccGiven[s] / static_cast<float>(HZ),
+            h.silenceGiven[s] / static_cast<float>(HZ));
         first = false;
       }
       std::fprintf(f, "]}%s\n", i + 1 < order.size() ? "," : "");
@@ -796,8 +813,11 @@ class Run {
     }
   }
 
-  static std::string orNone(const std::string& s) { return s.empty() ? "none" : s; }
-  static void appendTicks(std::string& out, const std::string& what, int ticks) {
+  static std::string orNone(const std::string& s) {
+    return s.empty() ? "none" : s;
+  }
+  static void appendTicks(std::string& out, const std::string& what,
+                          int ticks) {
     if (ticks <= 0) return;
     char buf[160];
     std::snprintf(buf, sizeof buf, "%s%s %.1fs", out.empty() ? "" : ", ",
@@ -815,8 +835,8 @@ class Run {
     std::fprintf(f, "{");
     bool first = true;
     for (const auto& [k, n] : m) {
-      std::fprintf(f, "%s\"%s\": %.1f", first ? "" : ", ", jsonEscape(k).c_str(),
-                   n / static_cast<float>(HZ));
+      std::fprintf(f, "%s\"%s\": %.1f", first ? "" : ", ",
+                   jsonEscape(k).c_str(), n / static_cast<float>(HZ));
       first = false;
     }
     std::fprintf(f, "}");
@@ -831,7 +851,8 @@ class Run {
     std::sort(ranked.rbegin(), ranked.rend());
     if (ranked.empty()) std::printf(" none");
     for (const auto& [x, k] : ranked) {
-      std::printf(" %s %.0f%%,", name(k), total > 0 ? 100.0f * x / total : 0.0f);
+      std::printf(" %s %.0f%%,", name(k),
+                  total > 0 ? 100.0f * x / total : 0.0f);
     }
   }
   // The same by button.
@@ -884,14 +905,16 @@ class Run {
   std::string enemyName(uint32_t enemyId) const {
     const Enemy* e = enemies.find(enemyId);
     if (!e) return enemyId ? "(gone)" : "world";
-    if (e->mob != Arena::InstanceMob::None) return Arena::instanceMobDef(e->mob).key;
+    if (e->mob != Arena::InstanceMob::None)
+      return Arena::instanceMobDef(e->mob).key;
     return Arena::enemyDef(e->type).name;
   }
   static std::string slotLabel(const Hero& h, int slot) {
     if (slot == Ledger::BREAK) return "poise break";
     if (slot < 0 || slot >= SLOTS) return "passive";
     if (slot == 0 && h.names[0].empty()) return "attack";
-    return h.names[slot].empty() ? "slot " + std::to_string(slot) : h.names[slot];
+    return h.names[slot].empty() ? "slot " + std::to_string(slot)
+                                 : h.names[slot];
   }
   // "Isaac Sanctuary", "Zephyr poise break", or an enemy's name.
   std::string label(uint32_t by, int slot) const {
@@ -911,13 +934,14 @@ class Run {
       }
       const ActiveEffects& fx = abilities.effects().getEnemyEffects(eid);
       for (const EffectInstance& x : fx.effects) {
-        if (EffectRegistry::getCategory(x.type) != EffectCategory::Debuff) continue;
+        if (EffectRegistry::getCategory(x.type) != EffectCategory::Debuff)
+          continue;
         const std::string name = EffectRegistry::get(x.type).name;
         debuffTicks[name]++;
         auto g = heroes.find(x.creditId);
         if (g != heroes.end()) {
-          g->second.givenEnemies[name + " (" + slotLabel(g->second, x.creditSlot) +
-                                 ")"]++;
+          g->second.givenEnemies[name + " (" +
+                                 slotLabel(g->second, x.creditSlot) + ")"]++;
         }
       }
       if (e.ccImmune) {

@@ -583,13 +583,13 @@ class AbilitySystem {
 
   // What a hero's damage gained from someone's multiplier, for the ledger.
   enum AmpKind {
-    AMP_EMPOWERED,   // Empowered on the attacker
-    AMP_VULNERABLE,  // Vulnerable on the enemy
-    AMP_EXPOSE,      // an Expose stack spent
-    AMP_OPENING,     // a Striker into a stunned, grappled or airborne enemy
-    AMP_OFF_BALANCE, // a poise break left it Off Balance
-    AMP_KIT,         // the attacker's own kit multiplier
-    AMP_INFUSION,    // the attacker's infusions
+    AMP_EMPOWERED,    // Empowered on the attacker
+    AMP_VULNERABLE,   // Vulnerable on the enemy
+    AMP_EXPOSE,       // an Expose stack spent
+    AMP_OPENING,      // a Striker into a stunned, grappled or airborne enemy
+    AMP_OFF_BALANCE,  // a poise break left it Off Balance
+    AMP_KIT,          // the attacker's own kit multiplier
+    AMP_INFUSION,     // the attacker's infusions
     AMP_KINDS
   };
   // What kept damage off a hero.

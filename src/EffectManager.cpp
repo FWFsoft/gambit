@@ -381,8 +381,8 @@ void EffectManager::applyEffectInternal(ActiveEffects& activeEffects,
 
   if (sourceId != 0) {
     existing->creditId = sourceId;
-    existing->creditSlot = static_cast<int8_t>(
-        creditSlotFn ? creditSlotFn(sourceId) : -1);
+    existing->creditSlot =
+        static_cast<int8_t>(creditSlotFn ? creditSlotFn(sourceId) : -1);
   }
 
   // Apply secondary effects

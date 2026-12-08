@@ -1,8 +1,8 @@
 #include "AbilitySystem.h"
 
 #include <algorithm>
-#include <cassert>
 #include <array>
+#include <cassert>
 #include <cmath>
 
 #include "CollisionSystem.h"
@@ -941,10 +941,10 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     damage *= mods.damageDealtMultiplier;
     {
       const ActiveEffects& own = effectManager->getPlayerEffects(attackerId);
-      noteFxAmp(own, EffectType::Empowered, AMP_EMPOWERED,
-                1.0f + own.getStacks(EffectType::Empowered) *
-                           EffectRegistry::get(EffectType::Empowered)
-                               .baseIntensity);
+      noteFxAmp(
+          own, EffectType::Empowered, AMP_EMPOWERED,
+          1.0f + own.getStacks(EffectType::Empowered) *
+                     EffectRegistry::get(EffectType::Empowered).baseIntensity);
     }
     const float infused =
         Infusions::damageMultiplier(*this, *attacker, enemy, flags);
@@ -996,15 +996,15 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   // Guard / Expose are consumed by real hits, not by damage over time.
   {
     const ActiveEffects& foe = effectManager->getEnemyEffects(enemy.id);
-    noteFxAmp(foe, EffectType::Vulnerable, AMP_VULNERABLE,
-              1.0f + foe.getStacks(EffectType::Vulnerable) *
-                         EffectRegistry::get(EffectType::Vulnerable)
-                             .baseIntensity);
+    noteFxAmp(
+        foe, EffectType::Vulnerable, AMP_VULNERABLE,
+        1.0f + foe.getStacks(EffectType::Vulnerable) *
+                   EffectRegistry::get(EffectType::Vulnerable).baseIntensity);
     if (!(flags & DamageFlag::Dot)) {
-      noteFxAmp(foe, EffectType::Expose, AMP_EXPOSE,
-                1.0f + foe.getStacks(EffectType::Expose) *
-                           EffectRegistry::get(EffectType::Expose)
-                               .baseIntensity);
+      noteFxAmp(
+          foe, EffectType::Expose, AMP_EXPOSE,
+          1.0f + foe.getStacks(EffectType::Expose) *
+                     EffectRegistry::get(EffectType::Expose).baseIntensity);
     }
   }
   if (flags & DamageFlag::Dot) {
@@ -1267,12 +1267,11 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
       from && !(flags & DamageFlag::Dot)) {
     const ActiveEffects& fx = effectManager->getEnemyEffects(from->id);
     if (const EffectInstance* weak = fx.findEffect(EffectType::Weakened)) {
-      const float mult = std::max(
-          0.05f,
-          effectManager->calculateModifiers(from->id, true).damageDealtMultiplier);
-      const float cut =
-          amount / mult * weak->stacks *
-          EffectRegistry::get(EffectType::Weakened).baseIntensity;
+      const float mult =
+          std::max(0.05f, effectManager->calculateModifiers(from->id, true)
+                              .damageDealtMultiplier);
+      const float cut = amount / mult * weak->stacks *
+                        EffectRegistry::get(EffectType::Weakened).baseIntensity;
       victim.rawIn += cut;
       noteMitigation(player.id, weak->creditId, weak->creditSlot, MIT_WEAKENED,
                      cut);
@@ -1443,9 +1442,8 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
       if (!isEnemy && before > damage) {
         ledger[id].prevented[guardNote >= 0 ? guardNote : Ledger::OTHER] +=
             before - damage;
-        noteMitigation(targetId, id,
-                       guardNote >= 0 ? guardNote : Ledger::OTHER, MIT_SHARED,
-                       before - damage);
+        noteMitigation(targetId, id, guardNote >= 0 ? guardNote : Ledger::OTHER,
+                       MIT_SHARED, before - damage);
       }
     }
   }
@@ -2026,11 +2024,11 @@ void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
   Player* breaker = findPlayer(attackerId);
   if (breaker) ledger[attackerId].breaks[ledgerSlot(attackerId)]++;
   // What the break does is the break's, in the ledger and the metrics.
-  const uint32_t breakCast =
-      acting.playerId == attackerId ? acting.cast
-                                    : (breaker ? breaker->playCast : 0u);
-  ActingAs asBreak(acting, breaker ? Actor{attackerId, breakCast, Ledger::BREAK}
-                                   : acting);
+  const uint32_t breakCast = acting.playerId == attackerId
+                                 ? acting.cast
+                                 : (breaker ? breaker->playCast : 0u);
+  ActingAs asBreak(
+      acting, breaker ? Actor{attackerId, breakCast, Ledger::BREAK} : acting);
   if (breaker) enemy.brokenBy = attackerId;
   // Whatever it was casting stops, hard casts too.
   enemies->interrupt(enemy, attackerId);
@@ -2053,9 +2051,10 @@ void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
     const uint32_t enemyId = enemy.id;
     schedule(POISE_BREAK_STUN_MS, [this, enemyId, attackerId, breakCast]() {
       if (Enemy* e = findEnemy(enemyId)) {
-        ActingAs asBreak(acting, findPlayer(attackerId)
-                                     ? Actor{attackerId, breakCast, Ledger::BREAK}
-                                     : acting);
+        ActingAs asBreak(acting,
+                         findPlayer(attackerId)
+                             ? Actor{attackerId, breakCast, Ledger::BREAK}
+                             : acting);
         applyToEnemy(*e, EffectType::Silenced, 1, attackerId,
                      POISE_BREAK_SILENCE_MS);
       }
