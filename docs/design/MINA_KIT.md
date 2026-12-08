@@ -42,7 +42,8 @@ a thrown shield, and sets off when she chooses.
     re-forms at her feet, cold, after 1.2 s.
 - **The nuke:** Stick a priority target, Call for It back through the pack
   to fill the ball, Penalty the target (the ball goes in and stays on it,
-  the target is primed), then Detonate: a second execute on it.
+  the target is primed), then Detonate: an execute on everyone it catches
+  (every enemy in the blast below 40% takes x2.5).
 
 A Striker has no crowd control (`ARCHETYPES.md`): none of her moves stun,
 root or move enemies. Like every Striker, she gets +50% damage on stunned,
@@ -58,8 +59,8 @@ different shape:
 | Auto | **Boot Shot** | 0.65 s | none | mini ball, 10 in 40 (never takes the ball) | same |
 | Q | **Kick** | GCD, 25 energy | **builds**, +1 a head | 3 heads (12 each), back; Perfect: +1 Heat, 4 heads, 18 each, 15 energy back. The Big One first when it is hers to kick | mini ball, 14 in 60 |
 | W | **Stick** | 8 s | **builds** | a ball (the Big One first) flies to one enemy and rides it: +1 Heat every 1.5 s, and its blast +10% a second, up to +60% | mini sticky bomb: 30 in 70 after 1 s |
-| E | **Detonate** | none, off GCD | **spends**, area | off where it is: (20 + 10 per Heat) x Stick's ramp, radius 70 + 9 per Heat. On Penalty's primed target: x2.5 below 40%, else x1.5. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |
-| Shift+Q | **Penalty** | 8 s, 0.6 s cast | **reads**, one target | an execute: 30 + 12 per Heat on one enemy, x2.5 below 40%; no Heat spent. The mark first. With the ball at her feet it goes in and stays on the target. Primes the target for 4 s: her next Detonate or Big One on it is an execute too | same, the ball stays |
+| E | **Detonate** | none, off GCD | **spends**, area | off where it is: (20 + 10 per Heat) x Stick's ramp, radius 70 + 9 per Heat. If it catches Penalty's primed target: x2.5 on everyone in it below 40%, x1.5 on the primed target above. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |
+| Shift+Q | **Penalty** | 8 s, 0.6 s cast | **reads**, one target | an execute: 30 + 12 per Heat on one enemy, x2.5 below 40%; no Heat spent. The mark first. With the ball at her feet it goes in and stays on the target. Primes the target for 4 s: her next Detonate or Big One that catches it is an execute on everyone it hits | same, the ball stays |
 | Shift+E | **Scatter Shot** | 10 s | **reads** | five balls in a fan, each 10 + 6 per Heat in 60, going off on the first enemy; no Heat spent | (a ball forming) three mini balls |
 | Shift+W | **Bicycle Kick** | 14 s, off GCD | **leaves it** | flips back 160; the ball stays armed where she stood | a mini mine (30 in 80) where she stood |
 | Shift+F | **Call for It** | 10 s, off GCD | **builds** | every ball away (hers and the Big One) comes straight back, hitting everything on the way (15 + 2 per Heat) and +1 Heat a head, ramp kept; lands in the Perfect window | (needs a ball away) |
@@ -79,7 +80,10 @@ Her own blasts count.
 2. Drop the Big One at her feet and Kick (or Stick) it into the pack. Set
    it off when hot, or once its ramp is up.
 3. Cash in without spending, as often as they are ready:
-   - Anything below 40%: move the mark onto it and Penalty it.
+   - Anything below 40% (the most health left first; not a sliver): move
+     the mark onto it, get the ball hot (Call it home through the pack if
+     it is away), Penalty it, then Detonate onto it: Penalty reads the
+     Heat, Detonate spends it, so Penalty first.
    - Two or more in front of her: Scatter Shot.
    - One alone, or a big one: Penalty, then Detonate onto it (primed).
 4. Spend: Detonate mid-bounce in a clump, on a ramped Stick, or on a

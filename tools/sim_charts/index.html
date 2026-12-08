@@ -711,6 +711,7 @@ function abilityTimeline(grid) {
   const minor = major / 5;
   for (let k = Math.ceil((t0 - base) / minor - 1e-6); k * minor <= t1 - base + 1e-6; k++) {
     const v = k * minor;
+    if (v < -1e-6) continue;
     const isMajor = k % 5 === 0;
     el("line", { x1: x(v + base), x2: x(v + base), y1: AX - (isMajor ? 10 : 5), y2: AX - 1, stroke: "var(--axis)" }, svg);
     if (isMajor) { const tx = el("text", { x: x(v + base) + 3, y: AX - 12 }, svg); tx.textContent = mmss(Math.round(v)); }
@@ -732,6 +733,20 @@ function abilityTimeline(grid) {
     if (url) el("image", { href: url, x: ix, y: iy, width: ICON, height: ICON, preserveAspectRatio: "xMidYMid slice" }, icons);
     else { const t = el("text", { x: ix + ICON / 2, y: iy + 16, "text-anchor": "middle" }, icons); t.textContent = initials(name); }
   };
+  // What a press did (the kit's note: "her ball (flying, Heat 10) | ball
+  // ...") and the pilot rule that made it (metricsVersion 3, --brain).
+  const pressInfo = (p) => {
+    if (!p) return "";
+    let out = "";
+    if (p.rule) out += `<div class="meta">Pilot rule: <b style="color:var(--ink)">${esc(p.rule)}</b></div>`;
+    if (p.detail) {
+      const [did, before] = p.detail.includes(" | ") ? p.detail.split(" | ") : [null, p.detail];
+      if (did) out += `<div class="desc">${esc(did)}</div>`;
+      out += `<div class="meta">Before: ${esc(before)}</div>`;
+    }
+    return out;
+  };
+  const pressAfter = (e) => evs.find((p) => p.kind === "press" && p.slot === e.slot && Math.abs(p.t - (e.t + e.dur)) < 0.05);
   for (const e of evs) {
     if (rowOf[e.slot] == null) continue;
     const b = buttons.find((q) => q.slot === e.slot);
@@ -749,10 +764,10 @@ function abilityTimeline(grid) {
       }
       hits.push([xa, xb + (m ? 16 : 0), y, y + ROW, e.slot,
         `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>${e.kind === "cast" ? (k === "landed" ? "landed" : e.detail) : "channel"}</b></div>` +
-        `<div class="h">${e.dur.toFixed(2)} s${b.castMs > 0 ? ` of ${(b.castMs / 1000).toFixed(2)} s` : ""}</div>`]);
+        `<div class="h">${e.dur.toFixed(2)} s${b.castMs > 0 ? ` of ${(b.castMs / 1000).toFixed(2)} s` : ""}</div>` + pressInfo(pressAfter(e))]);
     } else if (e.kind === "press" && !castSlots.has(e.slot)) {
       addIcon(e, url, b.name);
-      hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, e.slot, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>pressed</b></div>`]);
+      hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, e.slot, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>pressed</b></div>` + pressInfo(e)]);
     }
   }
   svg.appendChild(icons);

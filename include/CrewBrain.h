@@ -73,6 +73,7 @@ struct Trace {
   bool hasSpot = false;
   const char *why = "";
   std::string lastCast;
+  int lastSlot = -1;  // the slot lastCast pressed
 };
 
 } // namespace Crew

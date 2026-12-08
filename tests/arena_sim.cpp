@@ -2712,6 +2712,14 @@ int runInstanceRoute(const Options& opts, unsigned seed,
   };
   std::map<std::string, HeroLoops> loopsByHero;
   SimMetrics::Run metrics(abilities, enemies, players);
+  // Every press names the pilot rule that made it (the brain's trace).
+  if (CrewBrain* brain = sim.crewBrain()) {
+    metrics.ruleOf = [brain](uint32_t id) -> std::pair<std::string, int> {
+      auto it = brain->traces().find(id);
+      if (it == brain->traces().end()) return {"", -1};
+      return {it->second.lastCast, it->second.lastSlot};
+    };
+  }
   for (auto& [id, p] : players) {
     if (p.characterId != 0) metrics.addHero(id, nameOf(id));
   }

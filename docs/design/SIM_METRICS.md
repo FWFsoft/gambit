@@ -242,7 +242,11 @@ Every run's JSON (`metricsVersion` 3) has:
 - `balance`: the ledger check above, per hero.
 - `events` also holds a `cast` for every cast (start `t`, `dur`, and
   `detail`: `landed`, or why it stopped) and a `channel` for every held
-  button; every press, cast and stop carries its `slot`.
+  button; every press, cast and stop carries its `slot`. A press also
+  carries `rule`, the pilot rule that made it (with `--brain`), and, for
+  kits that say (`AbilitySystem::pressNote`; Mina so far), `detail`: what
+  it did and the state before it, as "what | before" ("her ball (flying,
+  Heat 10), a target primed | ball flying, Heat 10 · energy 42").
 - Per hero: `kitButtons` (slot, name, icon, cast time, cooldown, GCD,
   and `desc`, the tooltip text the HUD shows), `passive` (name, desc),
   `movement` (seconds moving and distance in fights) and `kit`, the
@@ -260,7 +264,8 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `penalty.execute`, `penalty.plain`, `penalty.heat`, `penalty.onMark`, `penalty.primeCashed` | Penalty below 40% or not; Heat read; on her mark; primes a blast cashed |
 | `boost.penalty.execute`, `boost.detonate.execute`, `boost.detonate.primed`, `boost.big.execute`, `boost.big.primed` | hits that got Penalty's execute boost (x2.5 below 40%) or the prime's x1.5 above it |
 | `boost.penalty.extra`, `boost.detonate.extra`, `boost.big.extra` | damage the boost added (applied minus what it would have been) |
-| `penalty.executeKill`, `penalty.plainKill`, `penalty.primeKill` | Penalties that killed (execute or not); primed blasts that killed the primed target |
+| `boost.detonate.spread`, `boost.big.spread` | other enemies below 40% in a blast that caught the primed target (x2.5 too) |
+| `penalty.executeKill`, `penalty.plainKill`, `penalty.primeKill`, `penalty.spreadKill` | Penalties that killed (execute or not); primed blasts that killed the primed target, or another enemy through the spread |
 | `scatter.*`, `stick.ball`, `stick.big`, `stick.heat`, `stick.bigHeat`, `bicycle.*` | with the ball or the mini form; Heat read; Heat Stick built |
 | `detonate.ramp`, `recall.heads` | Stick's ramp when set off; enemies Call for It passed (+1 Heat each) |
 | `big.placed`, `big.upSeconds` | Big Ones brought out, and how long they were out |

@@ -132,6 +132,7 @@ struct CrewBrain::Hero {
   ClientInputPacket *input = nullptr;
   std::unordered_map<std::string, std::pair<float, float>> aims;
   std::string lastCast;
+  int lastCastSlot = -1;
   // Isaac: each ally's recent damage taken (health a second, smoothed over
   // ~2 s) for time to death, and who a save just went to (no doubling up).
   std::unordered_map<uint32_t, float> lastHp, dps, savedMs;
@@ -180,6 +181,7 @@ public:
     hero->input->buttons =
         (hero->me->buttons & buttons) == buttons ? 0 : buttons;
     hero->lastCast = name();
+    hero->lastCastSlot = slot;
     return BT::NodeStatus::SUCCESS;
   }
 };
@@ -943,6 +945,15 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   bb.set("tCasting", target && target->channeling);
   bb.set("tBig", target && target->maxHealth >= 800.0f);
   bb.set("tLow", target && target->health < 0.4f * target->maxHealth);
+  // The target's health and poise as shares of their max (1 and 0 without
+  // one): how close it is to an execute, and to a break.
+  bb.set("tHp", static_cast<double>(
+                    target ? target->health / std::max(1.0f, target->maxHealth)
+                           : 1.0f));
+  bb.set(
+      "tPoise",
+      static_cast<double>(
+          target ? target->poise / std::max(1.0f, target->poiseMax()) : 0.0f));
   bb.set("tUnengaged",
          target && target->targetPlayerId == 0 && !target->targetShip);
   bb.set("pulling", target && order.pullId == target->id);
@@ -1102,11 +1113,12 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     for (const auto &[id, e] : enemies) {
       if (!hostile(e)) continue;
       const float d = dist(me.x, me.y, e.x, e.y);
+      // The execute: the mark first, else the one with the most health
+      // left below 40% (the biggest payoff; a sliver dies to anything).
       if (d <= 560.0f && e.health < 0.4f * e.maxHealth) {
         const bool isMark = e.id == me.linkId;
         if (!exec || isMark ||
-            (exec->id != me.linkId &&
-             e.health / e.maxHealth < exec->health / exec->maxHealth))
+            (exec->id != me.linkId && e.health > exec->health))
           exec = &e;
       }
       if (target && d <= 450.0f) {
@@ -1123,6 +1135,9 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     }
     bb.set("execAvail", exec != nullptr);
     bb.set("execMarked", exec != nullptr && exec->id == me.linkId);
+    bb.set("execHp",
+           static_cast<double>(
+               exec ? exec->health / std::max(1.0f, exec->maxHealth) : 1.0f));
     hero->aims["exec"] =
         exec ? std::make_pair(exec->x, exec->y) : hero->aims["target"];
     bool primedInBlast = false, primedInBig = false;
@@ -1271,8 +1286,10 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   input.aimX = hero->aims["target"].first;
   input.aimY = hero->aims["target"].second;
   hero->tree->tickExactlyOnce();
-  if (!hero->lastCast.empty())
+  if (!hero->lastCast.empty()) {
     trace[me.id].lastCast = hero->lastCast;
+    trace[me.id].lastSlot = hero->lastCastSlot;
+  }
   // A save spent on someone covers them for 4 s: the next danger gets the
   // next tool, not a second one on the same ally.
   if (me.characterId == Arena::CharacterId::Isaac && hero->dangerId != 0 &&

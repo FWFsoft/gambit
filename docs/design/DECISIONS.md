@@ -21,6 +21,48 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina: Penalty first, then a primed blast executes everyone
+- **Decision:**
+  - **Kit:** a Detonate or Big One that catches Penalty's primed target
+    (within 4 s) is an execute on every enemy it hits: everyone in it
+    below 40% takes x2.5 too (the primed target keeps x2.5 below 40%,
+    x1.5 above). Penalty's tooltip says so.
+  - **Pilot, the execute:** Penalty waits for a hot ball (6+ Heat, 3+ on
+    a lone target) and skips slivers (10% health or less). It picks the
+    enemy with the most health left below 40% (was the lowest share). A
+    hot ball that is away is called home first (Call for It), so Penalty
+    puts it in on the target, then Detonate cashes the prime. A ramped
+    Stick no longer goes off while Penalty is ready for an execute.
+  - **Pilot, Stick:** only with a purpose: with both balls in play, the
+    one at her feet (one less to juggle); a hot ball (4+ Heat) on a big
+    one at 40-60% health (about to be executed) or with poise over 60%
+    (about to break); or a lone target. No longer "any big one, or short
+    of energy". Call for It to build needs 3+ enemies on the way (was 2).
+  - Unchanged: the ball re-forms 1.2 s after a Detonate (the human asked
+    for "a second or two"; it already was).
+- **Pillars:** Strategic Crunch (the order matters: build, Penalty,
+  Detonate, inside a 4 s window), Creative Builds & Dynamic Play (Penalty
+  and Detonate now multiply each other instead of competing), Clarity
+  (every press in the sim's timeline now says which pilot rule made it and
+  what the kit did: which ball, Heat, ramp).
+- **Why:** A human read the timeline and found the order backwards:
+  Penalty fired at 0 Heat the moment anything dropped below 40% (often a
+  sliver), and Detonate spent the Heat before it. They asked for Penalty
+  then Detonate, for the primed execute to reach everyone in the blast,
+  and for Stick to be used to set up an execute or a break, or to park one
+  of two balls. In 8 seeds: DPS 262 ±32 to 277 ±22 (within noise); Heat
+  read by a Penalty 4.3 to 7.4; Penalty presses 38 to 29 a run, its
+  damage up 15%; execute bonus damage from Detonates 2.7k to 5.9k a run,
+  12 enemies a run caught by the spread (4 killed); Stick 38 to 20
+  presses. **Calls made here, for review:** the thresholds (6 Heat, 10%
+  health, 40-60% for the Stick setup, 60% poise); that the spread needs
+  the blast to catch the primed target (not just any blast within 4 s);
+  that a primed target above 40% still gets only x1.5.
+- **Status:** Accepted (requested by a human); thresholds built, need review
+- **Where:** `src/CharacterKits.cpp` (MinaKit::blast), `assets/ai/crew/Mina.xml`,
+  `src/CrewBrain.cpp` (execute pick, `tHp`, `tPoise`, `execHp`),
+  `assets/text/en.txt`, `tests/test_mina_kit.cpp`
+
 ## 2026-12-08: Mina's rework: build, cash in without spending, spend
 - **Decision:** Mina's buttons get three jobs (`MINA_KIT.md`).
   - **Build:** Kick costs 25 energy (100 max, 12 a second; a Perfect Kick

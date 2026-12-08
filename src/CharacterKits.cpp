@@ -3501,6 +3501,19 @@ class MinaKit : public Kit {
     return s.bigBall.heat - before;
   }
   // The ball is spent; a new one forms at her feet, cold.
+  // A ball for the sim's timeline: "flying, Heat 6, ramp 40%".
+  static std::string ballText(const Ball& b) {
+    static const char* where[] = {"feet",  "flying", "returning",
+                                  "stuck", "ground", "re-forming"};
+    std::string out =
+        b.ball <= Arena::Tuning::MINA_BALL_GONE ? where[b.ball] : "?";
+    if (b.ball != Arena::Tuning::MINA_BALL_GONE)
+      out += ", Heat " + std::to_string(b.heat);
+    if (b.ramp > 0.0f)
+      out += ", ramp " +
+             std::to_string(static_cast<int>(b.ramp * 100.0f + 0.5f)) + "%";
+    return out;
+  }
   void spend(State& s) {
     s.ball = Arena::Tuning::MINA_BALL_GONE;
     s.goneMs = REFORM_MS;
@@ -3543,11 +3556,26 @@ class MinaKit : public Kit {
     if (cashIn && st != state.end() && st->second.primedMs > 0.0f)
       primed = st->second.primed;
     bool executed = false;
+    // A blast that catches the primed target is an execute on everyone it
+    // hits: every enemy in it below 40% takes x2.5 too.
+    bool spread = false;
+    if (primed != 0) {
+      sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
+        if (enemy.id == primed) spread = true;
+      });
+    }
     sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
       float d = damage;
       bool cashing = false;
       float mult = 1.0f;
-      if (primed != 0 && enemy.id == primed) {
+      if (spread && enemy.id != primed &&
+          enemy.health < EXECUTE_BELOW * enemy.maxHealth) {
+        mult = EXECUTE_MULT;
+        d *= mult;
+        cashing = true;
+        sys.kitNote(minaId, std::string("boost.") + cashIn + ".spread");
+        sys.fxRing(enemy.x, enemy.y, enemy.radius + 20.0f, VfxTheme::Fire);
+      } else if (primed != 0 && enemy.id == primed) {
         const bool low = enemy.health < EXECUTE_BELOW * enemy.maxHealth;
         mult = low ? EXECUTE_MULT : PRIME_MULT;
         d *= mult;
@@ -3565,7 +3593,8 @@ class MinaKit : public Kit {
                     applied * (1.0f - 1.0f / mult));
         Enemy* after = sys.findEnemy(eid);
         if (!after || after->state == EnemyState::Dead || after->health <= 0.0f)
-          sys.kitNote(minaId, "penalty.primeKill");
+          sys.kitNote(minaId, eid == primed ? "penalty.primeKill"
+                                            : "penalty.spreadKill");
       }
     });
     if (executed) {
@@ -3920,6 +3949,24 @@ class MinaKit : public Kit {
     // Which form she threw: 1 with the ball, 0 the mini form (the client
     // plays the same move either way; the event tells who saw what).
     self.castVariant = 0;
+    // For the sim's timeline: what this press did (`what`) and the balls
+    // as they were before it.
+    std::string what;
+    std::string before = "ball " + ballText(s);
+    if (s.big) before += " · Big One " + ballText(s.bigBall);
+    before += " · energy " + std::to_string(static_cast<int>(s.energy));
+    struct Note {
+      AbilitySystem& sys;
+      uint32_t id;
+      int slot;
+      std::string& what;
+      std::string& before;
+      ~Note() {
+        if (slot != 0)
+          sys.pressNote(id, slot,
+                        what.empty() ? before : what + " | " + before);
+      }
+    } note{sys, selfId, slot, what, before};
 
     switch (slot) {
       case 0: {
@@ -3949,6 +3996,9 @@ class MinaKit : public Kit {
           self.castVariant = 1;
           const char* kind = perfect ? "perfect" : "ball";
           sys.kitNote(selfId, std::string(big ? "bigKick." : "kick.") + kind);
+          what = std::string(big ? "the Big One" : "her ball") +
+                 (perfect ? ", Perfect" : "") + ", " + std::to_string(heads) +
+                 " heads";
           if (s.big && !big)
             sys.kitNote(selfId, std::string("bigUp.kick.") + kind);
           if (perfect) {
@@ -3960,6 +4010,7 @@ class MinaKit : public Kit {
           }
         } else {
           sys.kitNote(selfId, "kick.mini");
+          what = "mini ball (no ball at her feet)";
           if (s.big) sys.kitNote(selfId, "bigUp.kick.mini");
           miniBall(sys, self, ctx.dirX, ctx.dirY, FLY_SPEED, KICK_RANGE,
                    MINI_KICK_DAMAGE, MINI_KICK_RADIUS, DamageFlag::None);
@@ -3977,6 +4028,9 @@ class MinaKit : public Kit {
         const bool with = big || hasBall(self, s);
         sys.kitNote(selfId,
                     big ? "stick.big" : (with ? "stick.ball" : "stick.mini"));
+        what = big ? "the Big One"
+                   : (with ? "her ball"
+                           : "mini sticky bomb (no ball at her feet)");
         if (with) {
           Ball& b = big ? s.bigBall : static_cast<Ball&>(s);
           float x, y;
@@ -4006,6 +4060,8 @@ class MinaKit : public Kit {
         float x, y;
         ballPos(self, s, x, y);
         sys.kitNote(selfId, "detonate.count");
+        what = "her ball (" + ballText(s) + ")" +
+               (s.primed != 0 && s.primedMs > 0.0f ? ", a target primed" : "");
         sys.kitNote(selfId, "detonate.heat", static_cast<float>(s.heat));
         if (s.heat >= HEAT_MAX) sys.kitNote(selfId, "detonate.golazo");
         if (atFeet(s)) sys.kitNote(selfId, "detonate.atFeet");
@@ -4016,12 +4072,16 @@ class MinaKit : public Kit {
       }
       case ULT: {
         if (s.big) {
+          what =
+              "set off the Big One (" + ballText(s.bigBall) + ")" +
+              (s.primed != 0 && s.primedMs > 0.0f ? ", a target primed" : "");
           detonateBig(sys, selfId, s, false);  // R again
           break;
         }
         // The Big One drops at her feet: a second ball with its own Heat.
         // Kick sends it like her ball; R again sets it off wherever it is.
         sys.kitNote(selfId, "big.placed");
+        what = "dropped the Big One";
         s.big = true;
         s.bigBall = Ball{};
         s.bigBall.isBig = true;
@@ -4077,6 +4137,13 @@ class MinaKit : public Kit {
         const bool exec = e->health < EXECUTE_BELOW * e->maxHealth;
         if (exec) damage *= EXECUTE_MULT;
         sys.kitNote(selfId, exec ? "penalty.execute" : "penalty.plain");
+        what = std::string(exec ? "execute" : "not an execute") +
+               " (target at " +
+               std::to_string(
+                   static_cast<int>(100.0f * e->health / e->maxHealth)) +
+               "%), Heat " + std::to_string(heat) +
+               (hasBall(self, s) ? ", ball goes in" : ", ball away") +
+               (e->id == s.mark ? ", on her mark" : "");
         sys.kitNote(selfId, "penalty.heat", static_cast<float>(heat));
         if (e->id == s.mark) sys.kitNote(selfId, "penalty.onMark");
         if (hasBall(self, s)) {
@@ -4113,6 +4180,8 @@ class MinaKit : public Kit {
         // an enemy steps on it.
         const float x = self.x, y = self.y;
         sys.kitNote(selfId, hasBall(self, s) ? "bicycle.ball" : "bicycle.mini");
+        what = hasBall(self, s) ? "her ball left armed"
+                                : "mini mine (no ball at her feet)";
         if (hasBall(self, s)) {
           s.ball = MINA_BALL_GROUND;
           s.bx = x;
@@ -4152,6 +4221,8 @@ class MinaKit : public Kit {
         // With no ball (a new one forming), three minis.
         const bool with = s.ball != MINA_BALL_GONE;
         sys.kitNote(selfId, with ? "scatter.ball" : "scatter.mini");
+        what = with ? "five balls, Heat " + std::to_string(s.heat)
+                    : "three minis (ball re-forming)";
         if (with)
           sys.kitNote(selfId, "scatter.heat", static_cast<float>(s.heat));
         const int n = with ? SCATTER_BALLS : SCATTER_MINIS;
@@ -4205,6 +4276,11 @@ class MinaKit : public Kit {
           b.hit.clear();
           sys.fxDashTrail(b.bx, b.by, self.x, self.y, VfxTheme::Fire);
         };
+        what = std::string(away(s) ? "her ball" : "") +
+               (s.big && away(s.bigBall)
+                    ? (away(s) ? " and the Big One" : "the Big One")
+                    : "");
+        if (what.empty()) what = "nothing away to call";
         call(s);
         if (s.big) call(s.bigBall);
         break;

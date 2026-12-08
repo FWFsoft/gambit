@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -104,6 +105,8 @@ struct Hero {
   std::array<int, BUCKETS> lastBreaks{}, lastHard{}, lastSoft{};
   // Running totals at the last time-series sample (Series::FIELDS).
   std::array<float, 10> lastSample{};  // Series::AMOUNTS
+  // The pilot rule that last pressed each slot (--brain).
+  std::array<std::string, SLOTS> ruleBySlot;
   // The same per button (Series::SLOT_AMOUNTS), for per-ability series.
   std::array<std::array<float, 7>, BUCKETS> lastSlot{};
   std::deque<float> hp;  // health fraction per tick, last 5 s
@@ -188,7 +191,8 @@ struct Event {
   std::string kind;    // pull, press, castStop, break, kick, death
   std::string hero;    // who (empty for pull)
   std::string what;    // the button, or the pull's result
-  std::string detail;  // why a cast stopped, hard or soft, ...
+  std::string detail;  // why a cast stopped, hard or soft, what a press did
+  std::string rule;    // press: the pilot rule that made it
   int slot = -1;       // the button (press, cast, channel, castStop)
   float dur = 0.0f;    // cast and channel: how long it ran, in seconds
 };
@@ -209,9 +213,12 @@ struct PullRow {
 
 class Run {
  public:
+  // With --brain: the pilot rule a hero's brain last fired, and its slot.
+  std::function<std::pair<std::string, int>(uint32_t)> ruleOf;
   Run(AbilitySystem& abilities, EnemySystem& enemies,
       std::unordered_map<uint32_t, Player>& players)
       : abilities(abilities), enemies(enemies), players(players) {
+    abilities.keepPressNotes = true;
     HealthLedger::sink() = [this](const HealthLedger::Entry& e) {
       Hit h;
       h.tick = tick;
@@ -370,10 +377,17 @@ class Run {
       Hero& h = heroes[id];
       const Player& p = players.at(id);
       const auto& uses = abilities.slotUses[id];
+      if (ruleOf) {
+        const auto [rule, slot] = ruleOf(id);
+        if (slot >= 0 && slot < SLOTS) h.ruleBySlot[slot] = rule;
+      }
       std::array<bool, SLOTS> pressed{};
       for (int s = 0; s < SLOTS; s++) pressed[s] = uses[s] != h.lastUses[s];
       for (int s = 0; s < SLOTS; s++) {
-        if (pressed[s]) event("press", h.name, slotLabel(h, s), "", s);
+        if (!pressed[s]) continue;
+        event("press", h.name, slotLabel(h, s), abilities.takePressNote(id, s),
+              s);
+        events.back().rule = h.ruleBySlot[s];
       }
       {
         // New breaks and kicks, as events, by the button that did them.
@@ -1241,10 +1255,12 @@ class Run {
       std::fprintf(f,
                    "%s\n  {\"t\": %.2f, \"pull\": %d, \"kind\": \"%s\", "
                    "\"hero\": \"%s\", \"what\": \"%s\", \"detail\": \"%s\", "
-                   "\"slot\": %d, \"dur\": %.2f}",
+                   "\"slot\": %d, \"dur\": %.2f%s%s%s}",
                    i ? "," : "", e.t, e.pull, e.kind.c_str(),
                    jsonEscape(e.hero).c_str(), jsonEscape(e.what).c_str(),
-                   jsonEscape(e.detail).c_str(), e.slot, e.dur);
+                   jsonEscape(e.detail).c_str(), e.slot, e.dur,
+                   e.rule.empty() ? "" : ", \"rule\": \"",
+                   jsonEscape(e.rule).c_str(), e.rule.empty() ? "" : "\"");
     }
     std::fprintf(f, "]");
   }

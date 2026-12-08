@@ -260,6 +260,38 @@ void testPenaltyExecutesWithoutSpending() {
   std::cout << "  ok: Penalty below 40% health is an execute (x2.5)\n";
 }
 
+// A blast that catches Penalty's primed target is an execute on everyone
+// in it: the others below 40% take x2.5 too; those above take the plain
+// blast.
+void testPrimedBlastExecutesEveryone() {
+  World w;
+  const Chain g = chain(w);
+  const uint32_t low = w.grunt(1290.0f, 1000.0f);   // beside the target
+  const uint32_t high = w.grunt(1250.0f, 1040.0f);  // beside it too
+  w.press(Q, 1450.0f, 1200.0f);
+  w.untilHome();
+  w.settle();
+  const int heat = w.heat();
+  assert(heat >= 3);
+  w.press(SHIFT | Q, 1250.0f, 1000.0f);
+  w.run(700.0f);
+  assert(w.ball() == T::MINA_BALL_STUCK);
+  Enemy* l = w.enemies.find(low);
+  l->health = 0.3f * l->maxHealth;
+  const float lowBefore = l->health;
+  w.heal(high);
+  w.heal(g.a);
+  w.press(E, 0.0f, 0.0f);
+  const float blast = 20.0f + 10.0f * heat;
+  const float lowHit = lowBefore - w.enemies.find(low)->health;
+  assert(near(lowHit, blast * 2.5f, 0.5f) ||
+         near(lowHit, blast * 2.5f * 1.75f, 0.5f));  // or a crit
+  assert(near(w.lost(high), blast, 0.5f) ||
+         near(w.lost(high), blast * 1.75f, 0.5f));
+  std::cout << "  ok: a blast that catches the primed target executes "
+               "everyone in it below 40%\n";
+}
+
 void testScatterShotKeepsTheHeat() {
   World w;
   const Chain g = chain(w);
@@ -410,6 +442,7 @@ int main() {
   testStickBuildsAndRamps();
   testDetonateMidBounce();
   testPenaltyExecutesWithoutSpending();
+  testPrimedBlastExecutesEveryone();
   testScatterShotKeepsTheHeat();
   testKickCostsEnergy();
   testBicycleLeavesItAndCallBringsItBack();

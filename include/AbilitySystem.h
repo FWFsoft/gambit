@@ -717,6 +717,23 @@ class AbilitySystem {
     // was). Running totals; readers take differences.
     std::map<std::string, float> kit;
   };
+  // A kit's words on the press it just made ("Big One, Perfect, Heat 6"),
+  // for the sim's timeline. Kept only while someone reads them
+  // (keepPressNotes, the sim's metrics); takePressNote reads one once.
+  bool keepPressNotes = false;
+  void pressNote(uint32_t playerId, int slot, std::string text) {
+    if (keepPressNotes)
+      pressNotes[(static_cast<uint64_t>(playerId) << 8) |
+                 static_cast<uint8_t>(slot)] = std::move(text);
+  }
+  std::string takePressNote(uint32_t playerId, int slot) {
+    auto it = pressNotes.find((static_cast<uint64_t>(playerId) << 8) |
+                              static_cast<uint8_t>(slot));
+    if (it == pressNotes.end()) return "";
+    std::string out = std::move(it->second);
+    pressNotes.erase(it);
+    return out;
+  }
   // Books one of a kit's own counts (or seconds) to its hero's ledger.
   void kitNote(uint32_t playerId, const std::string& key, float amount = 1.0f) {
     ledger[playerId].kit[key] += amount;
@@ -758,6 +775,7 @@ class AbilitySystem {
                   uint32_t flags);
   float crewDamageByKind[static_cast<int>(Arena::EnemyKind::Count)] = {};
   std::unordered_map<uint32_t, Tally> tally;
+  std::unordered_map<uint64_t, std::string> pressNotes;
   std::unordered_map<uint32_t, Ledger> ledger;
   int guardNote = -1;
   HitNote pendingHit;
