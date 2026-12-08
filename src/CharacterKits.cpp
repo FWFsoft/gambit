@@ -3545,13 +3545,20 @@ class MinaKit : public Kit {
     bool executed = false;
     sys.enemiesInCircle(x, y, radius, [&](Enemy& enemy) {
       float d = damage;
+      bool cashing = false;
       if (primed != 0 && enemy.id == primed) {
         d *= enemy.health < EXECUTE_BELOW * enemy.maxHealth ? EXECUTE_MULT
                                                             : PRIME_MULT;
-        executed = true;
+        executed = cashing = true;
         sys.fxRing(enemy.x, enemy.y, enemy.radius + 30.0f, VfxTheme::Fire);
       }
+      const uint32_t eid = enemy.id;
       sys.damageEnemy(minaId, enemy, d, flags | DamageFlag::Explosion);
+      if (cashing) {
+        Enemy* after = sys.findEnemy(eid);
+        if (!after || after->state == EnemyState::Dead || after->health <= 0.0f)
+          sys.kitNote(minaId, "penalty.primeKill");
+      }
     });
     if (executed) {
       sys.kitNote(minaId, "penalty.primeCashed");
@@ -4078,7 +4085,12 @@ class MinaKit : public Kit {
         s.primedMs = PRIME_MS;
         sys.fxBeam(self.x, self.y, e->x, e->y, 14.0f, 200.0f, VfxTheme::Fire);
         sys.fxBurst(e->x, e->y, exec ? 70.0f : 40.0f, VfxTheme::Fire);
+        const uint32_t eid = e->id;
         sys.damageEnemy(selfId, *e, damage, DamageFlag::None);
+        Enemy* after = sys.findEnemy(eid);
+        if (!after || after->state == EnemyState::Dead || after->health <= 0.0f)
+          sys.kitNote(selfId,
+                      exec ? "penalty.executeKill" : "penalty.plainKill");
         break;
       }
       case SW: {
