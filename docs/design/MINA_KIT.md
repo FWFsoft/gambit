@@ -80,10 +80,13 @@ Her own blasts count.
 2. Drop the Big One at her feet and Kick (or Stick) it into the pack. Set
    it off when hot, or once its ramp is up.
 3. Cash in without spending, as often as they are ready:
-   - Anything below 40% (the most health left first; not a sliver): move
-     the mark onto it, get the ball hot (Call it home through the pack if
-     it is away), Penalty it, then Detonate onto it: Penalty reads the
-     Heat, Detonate spends it, so Penalty first.
+   - Anything below 40% (the most health left first): move the mark onto
+     it. Early in the window, while it would live through Penalty, get
+     the ball hot (Call it home through the pack if it is away), Penalty
+     it, then Detonate onto it: Penalty reads the Heat, Detonate spends
+     it, so Penalty first, and the blast executes everyone it catches.
+     Late in the window Penalty would just kill it: then it is only a
+     finisher, and only if less than half of it is overkill.
    - Two or more in front of her: Scatter Shot.
    - One alone, or a big one: Penalty, then Detonate onto it (primed).
 4. Spend: Detonate mid-bounce in a clump, on a ramped Stick, or on a

@@ -18,19 +18,23 @@
       <Cast name="Bicycle Kick" slot="6" aim="chaser"
             _while="close >= 2 &amp;&amp; ready6 &amp;&amp; chased"/>
       <AlwaysSuccess name="Let the cast land" _while="casting"/>
-      <!-- The execute: mark who is about to die (off the GCD, quick to
-           move; the one with the most health left below 40%), and Penalty
-           them once the ball is hot: Penalty reads the Heat and keeps it,
-           so Penalty first, Detonate second. A hot ball that is away is
-           called home first, so Penalty puts it in on the target. Then
-           Detonate (or the Big One) onto the primed target: an execute on
-           everyone it catches. A sliver (10% or less) is not worth it. -->
+      <!-- The execute window: from 40% health down to death. Early in it
+           the target lives through Penalty (execSurvives, with 20%
+           headroom), so Penalty primes it and the Detonate after cashes
+           the prime on everyone in the blast: top priority, and better
+           with a hot ball (Penalty reads the Heat and keeps it), unless
+           the window is closing (under 25%). A hot ball that is away is
+           called home first, so Penalty puts it in on the target. Late in
+           the window Penalty would just kill it: then it is only a
+           finisher, low in the list, and only if under half of it would
+           be overkill. The target: the one with the most health left
+           below 40%; Mark moves onto it. -->
       <Cast name="Mark the execute" slot="11" aim="exec"
             _while="execAvail &amp;&amp; !execMarked &amp;&amp; ready11"/>
       <Cast name="Call for It (for the execute)" slot="14" aim="target"
-            _while="ready14 &amp;&amp; execAvail &amp;&amp; ready5 &amp;&amp; execHp > 0.1 &amp;&amp; heat >= 6 &amp;&amp; (ballFlying || ballGround)"/>
-      <Cast name="Penalty (execute)" slot="5" aim="exec"
-            _while="execAvail &amp;&amp; ready5 &amp;&amp; execHp > 0.1 &amp;&amp; !ballReturning &amp;&amp; (heat >= 6 || (1 >= spread &amp;&amp; heat >= 3))"/>
+            _while="ready14 &amp;&amp; execAvail &amp;&amp; ready5 &amp;&amp; execSurvives &amp;&amp; heat >= 6 &amp;&amp; (ballFlying || ballGround)"/>
+      <Cast name="Penalty (set up the blast)" slot="5" aim="exec"
+            _while="execAvail &amp;&amp; ready5 &amp;&amp; execSurvives &amp;&amp; !ballReturning &amp;&amp; (heat >= 6 || 0.25 > execHp || (1 >= spread &amp;&amp; heat >= 3))"/>
       <Cast name="Detonate (primed)" slot="3" aim="target"
             _while="primed &amp;&amp; primedInBlast &amp;&amp; heat >= 2 &amp;&amp; ready3"/>
       <Cast name="The Big One (primed)" slot="8" aim="target"
@@ -53,12 +57,14 @@
             _while="fan >= 2 &amp;&amp; heat >= 4 &amp;&amp; ready7 &amp;&amp; 450 > tDist"/>
       <Cast name="Penalty (lone)" slot="5" aim="target"
             _while="heat >= 5 &amp;&amp; ready5 &amp;&amp; 540 > tDist &amp;&amp; (1 >= spread || (tBig &amp;&amp; heat >= 8 &amp;&amp; ballFeet))"/>
+      <Cast name="Penalty (finish it)" slot="5" aim="exec"
+            _while="execAvail &amp;&amp; ready5 &amp;&amp; !execSurvives &amp;&amp; 0.5 > execOverkill &amp;&amp; !ballReturning"/>
       <!-- Build: Call for It back through the pack (+1 Heat a head, three
            or more on the way), Kicks. -->
       <Cast name="Call for It" slot="14" aim="target"
             _while="ready14 &amp;&amp; (callHits >= 3 || ballGround)"/>
       <Cast name="Detonate (ramped)" slot="3" aim="target"
-            _while="ballStuck &amp;&amp; ready3 &amp;&amp; nearBall >= 1 &amp;&amp; (ramp >= 0.5 || heat >= heatMax) &amp;&amp; !(execAvail &amp;&amp; ready5 &amp;&amp; execHp > 0.1)"/>
+            _while="ballStuck &amp;&amp; ready3 &amp;&amp; nearBall >= 1 &amp;&amp; (ramp >= 0.5 || heat >= heatMax) &amp;&amp; !(execAvail &amp;&amp; ready5 &amp;&amp; execSurvives)"/>
       <Cast name="Detonate (in the pack)" slot="3" aim="target"
             _while="heat >= heatMax &amp;&amp; ready3 &amp;&amp; (ballFlying || ballReturning) &amp;&amp; nearBall >= 2"/>
       <Cast name="Perfect Kick" slot="1" aim="target"

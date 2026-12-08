@@ -3322,10 +3322,11 @@ class MinaKit : public Kit {
   static constexpr float REFORM_MS = 1200.0f;     // a new ball, cold
   static constexpr float PENALTY_RANGE = 560.0f;
   // Penalty: an execute. Reads the ball's Heat, never spends it.
-  static constexpr float PENALTY_DAMAGE = 30.0f;  // + PENALTY_PER_HEAT x Heat
-  static constexpr float PENALTY_PER_HEAT = 12.0f;
-  static constexpr float EXECUTE_BELOW = 0.4f;
-  static constexpr float EXECUTE_MULT = 2.5f;
+  static constexpr float PENALTY_DAMAGE = Arena::Tuning::MINA_PENALTY_DAMAGE;
+  static constexpr float PENALTY_PER_HEAT =
+      Arena::Tuning::MINA_PENALTY_PER_HEAT;
+  static constexpr float EXECUTE_BELOW = Arena::Tuning::MINA_EXECUTE_BELOW;
+  static constexpr float EXECUTE_MULT = Arena::Tuning::MINA_EXECUTE_MULT;
   // Penalty primes its target: the next blast of hers on it (Detonate or
   // the Big One) within PRIME_MS hits it x2.5 below 40%, else x1.5.
   static constexpr float PRIME_MS = 4000.0f;
@@ -4161,8 +4162,14 @@ class MinaKit : public Kit {
         sys.fxBeam(self.x, self.y, e->x, e->y, 14.0f, 200.0f, VfxTheme::Fire);
         sys.fxBurst(e->x, e->y, exec ? 70.0f : 40.0f, VfxTheme::Fire);
         const uint32_t eid = e->id;
+        const float hpBefore = e->health;
         const float applied =
             sys.damageEnemy(selfId, *e, damage, DamageFlag::None);
+        // Penalty's base damage past the target's last health (amps and
+        // crits aside): what a better-timed Penalty would not waste.
+        sys.kitNote(selfId, "penalty.damage", damage);
+        if (damage > hpBefore)
+          sys.kitNote(selfId, "penalty.overkill", damage - hpBefore);
         if (exec) {
           sys.kitNote(selfId, "boost.penalty.execute");
           sys.kitNote(selfId, "boost.penalty.extra",

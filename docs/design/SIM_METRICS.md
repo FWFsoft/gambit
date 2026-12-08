@@ -264,6 +264,7 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `penalty.execute`, `penalty.plain`, `penalty.heat`, `penalty.onMark`, `penalty.primeCashed` | Penalty below 40% or not; Heat read; on her mark; primes a blast cashed |
 | `boost.penalty.execute`, `boost.detonate.execute`, `boost.detonate.primed`, `boost.big.execute`, `boost.big.primed` | hits that got Penalty's execute boost (x2.5 below 40%) or the prime's x1.5 above it |
 | `boost.penalty.extra`, `boost.detonate.extra`, `boost.big.extra` | damage the boost added (applied minus what it would have been) |
+| `penalty.damage`, `penalty.overkill` | Penalty's base damage (before amps and crits), and how much of it went past the target's last health |
 | `boost.detonate.spread`, `boost.big.spread` | other enemies below 40% in a blast that caught the primed target (x2.5 too) |
 | `penalty.executeKill`, `penalty.plainKill`, `penalty.primeKill`, `penalty.spreadKill` | Penalties that killed (execute or not); primed blasts that killed the primed target, or another enemy through the spread |
 | `scatter.*`, `stick.ball`, `stick.big`, `stick.heat`, `stick.bigHeat`, `bicycle.*` | with the ball or the mini form; Heat read; Heat Stick built |
@@ -295,7 +296,8 @@ enemy stopped it, ⊘ fizzled, ↩ cancelled by moving, ✝ died). Zoom from
 the whole view to 200 px a second, and scroll. Above it, the hero's
 **by ability** bars: damage, healing, overheal, threat, poise,
 mitigation or amp given (pick in the drop-down) per button, with its
-share and rate. Hover a button's name or icon for what it does. **Drag
+share, rate, casts in view (casts that went off; the Big One counts its
+drop and its set-off) and the average per cast. Hover a button's name or icon for what it does. **Drag
 across any chart** to select a time range: every chart, the events, the
 ability timeline and the by-ability bars narrow to it. The pinned header
 shows the range; Clear selection (or Esc) gives back the whole view. `python3 tools/sim_charts/bundle.py run.json

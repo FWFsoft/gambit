@@ -1113,13 +1113,11 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     for (const auto &[id, e] : enemies) {
       if (!hostile(e)) continue;
       const float d = dist(me.x, me.y, e.x, e.y);
-      // The execute: the mark first, else the one with the most health
-      // left below 40% (the biggest payoff; a sliver dies to anything).
-      if (d <= 560.0f && e.health < 0.4f * e.maxHealth) {
-        const bool isMark = e.id == me.linkId;
-        if (!exec || isMark ||
-            (exec->id != me.linkId && e.health > exec->health))
-          exec = &e;
+      // The execute: the one with the most health left below 40%. It is
+      // the one most likely to live through Penalty (so a Detonate can
+      // cash the prime), and if none will, the one it overkills least.
+      if (d <= 560.0f && e.health < MINA_EXECUTE_BELOW * e.maxHealth) {
+        if (!exec || e.health > exec->health) exec = &e;
       }
       if (target && d <= 450.0f) {
         float da = std::atan2(e.y - me.y, e.x - me.x) - aimA;
@@ -1138,6 +1136,20 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("execHp",
            static_cast<double>(
                exec ? exec->health / std::max(1.0f, exec->maxHealth) : 1.0f));
+    // Penalty's execute now, from the ball's Heat (base numbers; amps and
+    // crits come on top, hence the 20% headroom). execSurvives: the target
+    // lives through it, so a Detonate can still cash the prime (early in
+    // the window). execOverkill: the share of Penalty that would be wasted
+    // past the target's last health (late in the window).
+    const float penalty =
+        (MINA_PENALTY_DAMAGE +
+         MINA_PENALTY_PER_HEAT * (ball == MINA_BALL_GONE ? 0 : heat)) *
+        MINA_EXECUTE_MULT;
+    bb.set("penaltyDamage", static_cast<double>(penalty));
+    bb.set("execSurvives", exec != nullptr && exec->health > 1.2f * penalty);
+    bb.set("execOverkill",
+           static_cast<double>(
+               exec ? std::max(0.0f, penalty - exec->health) / penalty : 1.0f));
     hero->aims["exec"] =
         exec ? std::make_pair(exec->x, exec->y) : hero->aims["target"];
     bool primedInBlast = false, primedInBig = false;

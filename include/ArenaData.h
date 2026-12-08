@@ -1405,6 +1405,12 @@ constexpr uint8_t ISAAC_PRAYER_BIT = 0x08;
 // plus the flags below.
 constexpr int MINA_HEAT_MAX = 10;
 // Detonate's blast: this wide, plus this much per point of Heat.
+// Penalty: (30 + 12 per Heat) on one enemy, x2.5 below 40% health (the
+// kit and her pilot's overkill check both read these).
+constexpr float MINA_PENALTY_DAMAGE = 30.0f;
+constexpr float MINA_PENALTY_PER_HEAT = 12.0f;
+constexpr float MINA_EXECUTE_BELOW = 0.4f;
+constexpr float MINA_EXECUTE_MULT = 2.5f;
 constexpr float MINA_BLAST_RADIUS = 70.0f;
 constexpr float MINA_BLAST_RADIUS_PER_HEAT = 9.0f;
 constexpr float MINA_BIG_RADIUS = 140.0f;  // the Big One

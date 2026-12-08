@@ -21,6 +21,37 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina's pilot times Penalty across the execute window
+- **Decision:** Her CPU predicts Penalty's damage ((30 + 12 per Heat) x
+  2.5, with 20% headroom for amps and crits) against the execute target.
+  - **Early in the window** (the target would live through Penalty):
+    Penalty is top priority, to set up the primed Detonate that executes
+    everyone in the blast. It waits for a hot ball (6+ Heat) unless the
+    target is under 25% (the window is closing) or alone (3+ Heat).
+  - **Late in the window** (Penalty would kill it): Penalty is only a
+    finisher, low in the list, and only if under half of it would be
+    overkill. Otherwise the target is left to anything else.
+  - The execute target is the enemy with the most health left below 40%
+    (no longer the mark first: Mark moves onto it anyway).
+  - Penalty's numbers moved into `Arena::Tuning` so the kit and the pilot
+    read the same ones.
+- **Pillars:** Strategic Crunch (when to press Penalty depends on how far
+  into the window the target is), Creative Builds & Dynamic Play (Penalty
+  is pressed to set up Detonate, not as a stand-alone nuke).
+- **Why:** A human asked for overkill-aware Penalty use, prioritised early
+  in the window and lower as it closes, since a Penalty that kills loses
+  the Detonate empower. In 8 seeds against the previous pilot: Penalty
+  overkill 655 to 283 a run (10% to 4% of its damage); Penalty presses 29
+  to 36, executes 18 to 24; primes cashed by a blast 24 to 30; execute
+  bonus from Detonates 5.9k to 8.6k a run; enemies caught by the spread
+  12 to 25 (kills through it 4 to 8). DPS 277 ±22 to 266 ±35 (within
+  noise); deaths 1.0 to 0.4. **Calls made here, for review:** the 20%
+  headroom, the 25% "window closing" line, and the 50% overkill limit.
+- **Status:** Accepted (requested by a human); thresholds built, need review
+- **Where:** `assets/ai/crew/Mina.xml`, `src/CrewBrain.cpp` (`execSurvives`,
+  `execOverkill`, `penaltyDamage`), `include/ArenaData.h`,
+  `src/CharacterKits.cpp` (`penalty.damage`, `penalty.overkill` counters)
+
 ## 2026-12-08: Mina: Penalty first, then a primed blast executes everyone
 - **Decision:**
   - **Kit:** a Detonate or Big One that catches Penalty's primed target

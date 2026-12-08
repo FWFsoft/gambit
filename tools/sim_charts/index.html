@@ -112,7 +112,7 @@ svg.drag { cursor: crosshair; user-select: none; }
 .ab { margin: 4px 0 14px; }
 .ab-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
 .ab-head .note { margin: 0; }
-.ab-row { display: grid; grid-template-columns: 210px 1fr 70px 52px 70px; gap: 10px;
+.ab-row { display: grid; grid-template-columns: 210px 1fr 70px 52px 70px 52px 76px; gap: 10px;
   align-items: center; height: 28px; font-variant-numeric: tabular-nums; }
 .ab-row .who { display: flex; gap: 8px; align-items: center; overflow: hidden; cursor: help; }
 .ab-row .who .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -122,7 +122,7 @@ svg.drag { cursor: crosshair; user-select: none; }
 .ab-row .ico img { width: 100%; height: 100%; display: block; }
 .ab-row .bar { height: 14px; background: var(--grid); border-radius: 3px; overflow: hidden; }
 .ab-row .bar i { display: block; height: 100%; border-radius: 3px; }
-.ab-row .v, .ab-row .sh, .ab-row .ps { text-align: right; }
+.ab-row .v, .ab-row .sh, .ab-row .ps, .ab-row .n, .ab-row .avg { text-align: right; }
 .ab-row .sh, .ab-row .ps { color: var(--ink-2); }
 .ab-row.hd { height: 20px; color: var(--ink-2); font-size: 12px; }
 .atl-name { cursor: help; }
@@ -631,11 +631,13 @@ function abilityBreakdown(card, hero, i0, i1, count) {
   box.innerHTML = `<div class="ab-head"><h2>${esc(hero.name)} by ability</h2>
     <select id="abMetric">${AB_METRICS.map(([k, l]) => `<option value="${k}" ${k === key ? "selected" : ""}>${l}</option>`).join("")}</select>
     <p class="note">${def[2]} · ${fmt(total)} total, ${fmt(total / Math.max(1e-6, secs), 1)}/s over ${mmss(secs)} of fight${by ? (whole ? "" : " in view") : " · whole run (this file has no per-ability series)"}</p></div>` +
-    (rows.length ? `<div class="ab-row hd"><span>Ability</span><span></span><span class="v">Total</span><span class="sh">Share</span><span class="ps">Per second</span></div>` +
+    (rows.length ? `<div class="ab-row hd"><span>Ability</span><span></span><span class="v">Total</span><span class="sh">Share</span><span class="ps">Per second</span><span class="n">Casts</span><span class="avg">Per cast</span></div>` +
       rows.map((r) => `<div class="ab-row"><span class="who" data-tip-slot="${r.slot}"><span class="ico">${iconHtml(iconUrl(r.icon), r.name)}</span><span class="nm">${esc(r.name)}</span></span>` +
         `<span class="bar"><i style="width:${(r.v / rows[0].v * 100).toFixed(1)}%;background:var(${run.color[hero.name]})"></i></span>` +
         `<span class="v">${fmt(r.v)}</span><span class="sh">${fmt(r.v / total * 100, 1)}%</span>` +
-        `<span class="ps">${fmt(r.v / Math.max(1e-6, secs), 1)}</span></div>`).join("")
+        `<span class="ps">${fmt(r.v / Math.max(1e-6, secs), 1)}</span>` +
+        `<span class="n">${r.slot < 0 ? "–" : r.n}</span>` +
+        `<span class="avg">${r.slot < 0 || !r.n ? "–" : fmt(r.v / r.n, r.v / r.n < 10 ? 1 : 0)}</span></div>`).join("")
       : `<p class="note">No ${def[1].toLowerCase()} from ${esc(hero.name)} in this range.</p>`);
   card.appendChild(box);
   box.querySelector("#abMetric").addEventListener("change", (e) => { state.abMetric = e.target.value; render(); });
@@ -672,7 +674,14 @@ function abilityTimeline(grid) {
     if ((e.kind === "press" && !castSlots.has(e.slot)) || e.kind === "cast" || e.kind === "channel")
       count[e.slot] = (count[e.slot] || 0) + 1;
   }
-  abilityBreakdown(card, hero, i0, i1, count);
+  // For "per cast": casts that went off (a stopped cast did nothing).
+  const wentOff = {};
+  for (const e of evs) {
+    if ((e.kind === "press" && !castSlots.has(e.slot)) || e.kind === "channel" ||
+        (e.kind === "cast" && stopKind(e.detail) === "landed"))
+      wentOff[e.slot] = (wentOff[e.slot] || 0) + 1;
+  }
+  abilityBreakdown(card, hero, i0, i1, wentOff);
   const wrap = document.createElement("div");
   wrap.className = "atl";
   card.appendChild(wrap);
