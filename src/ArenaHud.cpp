@@ -1196,10 +1196,53 @@ void ArenaView::drawAbilityBar() {
 // Round / zone / ship
 // ---------------------------------------------------------------------------
 
+// An instance run (INSTANCE_0.md): the run clock (shown; no stakes yet),
+// the enemy forces bar, deaths. In place of the round, ship and scrap.
+void ArenaView::drawInstanceBar() {
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  const MatchStatePacket& match = arena->match();
+  ImVec2 a(SCREEN_W * 0.5f - 190.0f, 8.0f), b(SCREEN_W * 0.5f + 190.0f, 78.0f);
+  panel(dl, a, b);
+  const std::string clock = formatTime(match.runClock);
+  const bool done = match.finished != 0;
+  const std::string title = Text::fmt(
+      done ? Text::Id::HudInstanceDone : Text::Id::HudInstanceTitle,
+      {{"time", clock}});
+  text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 6.0f),
+       done ? IM_COL32(140, 255, 160, 255) : IM_COL32(255, 255, 255, 255),
+       20.0f, title.c_str());
+  const int required = std::max<int>(1, match.forcesRequired);
+  const float fraction = std::min(1.0f, match.forces / static_cast<float>(required));
+  const int pct = static_cast<int>(std::floor(100.0f * match.forces / required));
+  // The forces bar: amber filling, green once the count is met.
+  bar(dl, ImVec2(a.x + 14.0f, a.y + 34.0f), 352.0f, 12.0f, fraction,
+      fraction >= 1.0f ? IM_COL32(120, 230, 140, 255)
+                       : IM_COL32(240, 180, 70, 255));
+  const std::string forces = Text::fmt(
+      Text::Id::HudInstanceForces,
+      {{"forces", static_cast<int>(match.forces)}, {"required", required},
+       {"pct", pct}});
+  text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 48.0f), IM_COL32(240, 225, 200, 255),
+       13.0f, forces.c_str());
+  if (match.deaths > 0) {
+    const std::string deaths = Text::fmt(
+        Text::Id::HudInstanceDeaths,
+        {{"deaths", static_cast<int>(match.deaths)},
+         {"penalty", static_cast<int>(match.deaths *
+                                      Arena::Tuning::Inst::DEATH_PENALTY_S)}});
+    text(dl, ImVec2(SCREEN_W * 0.5f, b.y + 4.0f), IM_COL32(255, 140, 120, 230),
+         13.0f, deaths.c_str());
+  }
+}
+
 void ArenaView::drawStatusBar() {
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
   const MatchStatePacket& match = arena->match();
   MatchPhase phase = arena->phase();
+  if (match.instance && phase != MatchPhase::Lobby) {
+    drawInstanceBar();
+    return;
+  }
 
   ImVec2 a(SCREEN_W * 0.5f - 190.0f, 8.0f), b(SCREEN_W * 0.5f + 190.0f, 70.0f);
   panel(dl, a, b);

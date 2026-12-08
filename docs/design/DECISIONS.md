@@ -21,6 +21,204 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-07: Wound and Poison are damage; the CPU crew stays together in instances
+- **Decision:**
+  - **Wound and Poison ticks on a hero now go through the normal damage
+    path.** They used to take health directly, so Sanctuary's shield,
+    Martyr's Vow, Answered Prayer, damage-taken reductions and Isaac's
+    saves could not touch them, though they were what killed the crew
+    (the death recaps: almost every death was ticks). Now a shield soaks a
+    bleed, the Vow shares it, and a prayer-armed heal lands before the
+    killing tick. Enemies' Wound is unchanged.
+  - **Instance runs drop the planet's "go back to the ship" rules** for
+    the CPU crew: no retreating to the ship under 35% health and no walking
+    home as the round clock runs down. In the yard they walked healthy
+    heroes 6000 px out of the fight while the tank died alone.
+  - **A caster on one of the crew is the crew's fight** even if it stands
+    far from the rest of them (a Hexer poisoned Mina to death while the
+    crew walked on).
+  - **Isaac's CPU:** Answered Prayer only when the heal he is casting is on
+    the ally in danger (it arms that heal; on anyone else it saved no one);
+    once an ally's time to death is short, his heals go to them; no long
+    cast on someone else while an ally is in danger (a cast cannot be
+    called off and his saves are on the GCD); his post keeps the whole crew
+    in reach and closes on a dying ally out of range.
+- **Pillars:** Clarity (a save does what its tooltip says against what is
+  actually killing you); Comradery (Isaac's saves now matter in the fights
+  that need them).
+- **Result (seeds 3 and 7, which play out the same):** from 4-11 deaths and
+  a timed-out pull 4 to 0 deaths, all five pulls cleared, pull 4 in 72 s,
+  crew DPS about doubled. Isaac presses 11 of 12 buttons; Last Light is
+  never needed.
+- **Conflicts / open:** with the crew finally playing together, segment 1
+  looks **too easy**: nobody dies and first kills come at 12-40 s, below
+  the "every loop two or three times before things die" target. Tuning is
+  the next step, not done here. Volgore never presses Into the Red: a
+  cautious pilot keeps the passive; a risk dial for pilots (and a skill
+  dial, to see how high the execution bar is) is proposed, not built.
+- **Status:** Built, needs review
+- **Where:** `src/EffectManager.cpp`, `src/AbilitySystem.cpp`,
+  `src/CrewPilot.cpp`, `src/CrewBrain.cpp`, `assets/ai/crew/Isaac.xml`,
+  `src/CharacterKits.cpp`
+
+## 2026-12-07: Sims judge play, not just outcomes: a combat ledger per button
+- **Decision:** `ArenaSim --instance` now reports, per hero and per
+  button: damage (and how much went into a stunned, airborne, grappled or
+  Off Balance enemy), healing, overheal, healing eaten by heal absorbs,
+  damage kept off allies (shields by who cast them, guards like
+  Intercession and Martyr's Vow), own defences, poise, poise breaks, and
+  interrupts split **hard** (a lockout: a kick, or a poise break, which
+  silences) and **soft** (a stun or knock that stops a cast, no lockout).
+  Also: casts per button, buttons used of the kit, how long each cooldown
+  sat ready, casts the hero cancelled on themselves vs. ones crowd control
+  cancelled, damage share by mob kind, and a recap of every death (health
+  over the last 5 s, what hit them, their own buttons ready, Isaac's saves
+  and distance, his last save). `--metrics FILE` writes it as JSON. Guide:
+  `docs/design/SIM_METRICS.md`.
+- **Pillars:** none directly; it serves all four by letting us tell a
+  badly piloted hero from a badly tuned fight. A sim with bots that play
+  wrong tunes the game wrong.
+- **Why:** outcomes alone (deaths, clear time) cannot say whether Isaac
+  wasted Last Light or whether Mina hit the wrong target. First reads from
+  seeds 3 and 7: Isaac never casts Last Light (it was ready at every
+  death); more than half his saves land on an ally above 60%; one death had
+  him 1500 px away; Zephyr cancels about 10 of his own casts a run; most
+  deaths are Wound and Poison ticks, not big hits. Those are pilot
+  problems to fix before tuning health or damage.
+- **Gaps:** a save's target is guessed (the lowest ally) because a cast
+  does not record it; Answered Prayer only counts when it stops a lethal
+  hit; Tailwind's and Hurricane's crew value is not measured.
+- **Status:** Built, needs review
+- **Where:** `tests/sim_metrics.h`, `tests/arena_sim.cpp`,
+  `src/AbilitySystem.cpp` (Ledger), `src/EnemySystem.cpp` (interrupts)
+
+## 2026-12-07: Instance 0, segment 1 built; trash health, evade, and pilots that play the kits
+- **Decision:** the yard (segment 1) is playable in instance mode: 15
+  pulls of trash, four pylons sealing gate 0, pillars that break casters'
+  line of sight. Bosses are deferred. Built with it:
+  - **Trash health** up so every hero runs their gameplay loop two or
+    three times before things die: thug 2000, enforcer 2800, hexer 2200
+    (hulk 6000, ringleader 5000, pylon 2500 unchanged).
+  - **Evade:** an instance mob that loses every target walks home and
+    resets (not pylons, not camp guards), as in the M+ reference.
+  - **Zephyr's cycle** (per the user, modelled on Arcane Mage): Hurricane
+    lasts 15 s on a 90 s cooldown, Storm Cell 12 s on 45 s, so burn and
+    mini burn alternate; Calm Before the Storm takes 3 s to full effect,
+    45 s cooldown, and refills his mana; the Hurricane adds high mana
+    regen. His CPU holds 4 Static, cashes it in only before a refill, loads
+    the Storm Cell with a Squall just before it erupts, and keeps Tailwind
+    up with occasional Squalls between burns.
+  - **Playmakers stand in kick range** (380 px from the caster they must
+    kick, 480 px leash), and fall back to Pressure Drop, Thunderclap or
+    Thunderbolt when Stolen Breath is on cooldown.
+  - **Isaac's behaviour tree:** a save ladder by time-to-death (Answered
+    Prayer, Kindle a stored save, Intercession on a big telegraphed hit,
+    Martyr's Vow, Sanctuary, Last Light, then Dawn and the heals), and the
+    crew's ranged posts lean into his lantern's light.
+- **Pillars:** Strategic Crunch (pulls long enough to make decisions,
+  short enough to stay urgent); Comradery (kicks and saves are team
+  plays); Creative Builds (Zephyr's burns line up with the crew's).
+- **Conflicts (Clarity):** frenzy stacks and heal absorbs are not shown
+  on screen; the Hulk uses the Behemoth body; the ringleader's tint is not
+  drawn; the sim's bots still need harness help (a regroup when the crew
+  loses the fight). Pull 4 (two Hulks) can time out at 240 s.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyInstance.cpp`, `src/ArenaData.cpp`,
+  `src/CharacterKits.cpp`, `src/CrewPilot.cpp`, `src/CrewBrain.cpp`,
+  `assets/ai/crew/Isaac.xml`, `docs/design/ZEPHYR_KIT.md`
+
+## 2026-12-07: Instance 0's floor plans, packs and bosses, for review
+- **Decision (proposed):** the concrete Instance 0, written as data
+  (`tools/maps/instance0_layout.py`) so the reviewed plan is what gets
+  built: three segments (a yard sealed by four pylons, a corridor of egg
+  pens, a gate room with a bound mini-boss and a fork), 40 packs (median 3
+  mobs), 15 planned pulls whose forces match the reference's pull for pull,
+  boss gates at 43/61/100%, 79% of the map's forces needed. Thirteen trash
+  mobs, a mini-boss and three bosses, each mechanic written with the answer
+  it asks for and the reference role it fills.
+- **Pillars:** Strategic Crunch (route planning: 10 off-route packs, a fork
+  of short against rich, chain pulls where aggro rings overlap); Clarity
+  traded (twelve bodies for eighteen roles: tints on shared bodies; the
+  Prisoner body as an enemy); Creative Builds (each segment asks different
+  questions).
+- **Why:** a human asked to see the floor plans, the packs and the bosses
+  before the instance is built, to check they pass the smell test for a
+  control. Finding while designing: our crew has one interrupt and no
+  instant dispel, where the reference expects several kicks; the design
+  keeps the reference's demand so the control can show the gap.
+- **Review (a human, same day):** the priority is the *feel of M+ trash
+  packs*. Agreed plan: build segment 1's trash first (the yard's four pulls
+  and the pylon gate), add line of sight (pillars, corners; casters need
+  sight to cast) so a tank can pull casters around a corner, and defer the
+  bosses (which also tracked the reference too closely). Health is not
+  tuned to kill times (every attempt so far had packs evaporating before
+  anything moved or cast): the target is that **every hero goes through
+  their full rotation two or three times before anything in a pull dies**.
+  The interrupt economy stands: the Playmaker's *entire* job is crowd
+  control and interrupts, so one dedicated stopper is the design, measured
+  rather than changed.
+- **Status:** Proposed; segment 1 slice approved to build (a human)
+- **Where:** `docs/design/INSTANCE_0_PLAN.md`, `docs/design/INSTANCE_0_PACKS.md`,
+  `tools/maps/instance0_layout.py`, `tools/maps/plan_instance.py`,
+  `docs/design/img/instance0_plan*.png`
+
+## 2026-12-07: The planet gives way to instances; Instance 0 is an M+ control
+- **Decision:** the open planet, its biomes and its objectives are to be
+  replaced by instanced dungeons near the crash site, built like WoW
+  dungeons: authored pulls, choke points, boss gates, a forces bar and a
+  timer. The first, Instance 0, is a **control**: an original dungeon built
+  to the measured shape of a real Mythic+ dungeon (Altar of Fangs: pull
+  count, forces, boss gates at 43/61/100%, pack sizes and spacing, travel
+  between pulls, and the answer each mechanic asks for). Its layout, enemies
+  and bosses are our own; nothing is copied beat for beat. The planet code
+  is shelved behind a flag, not deleted: biomes come back later, around the
+  instances.
+- **Pillars:**
+  - **Strategic Crunch** decided it: route planning, which packs to chain or
+    skip, and where to spend cooldowns, under a timer, with no empty
+    walking. One-minute pulls (2026-12-06) made the open map's dead time
+    worse.
+  - **Clarity:** serves. A fixed instance can be learned.
+  - **Creative Builds & Dynamic Play:** traded against. A fixed layout
+    goes against "no two runs alike", and against `MAP_PIPELINE.md`'s
+    premise that the map is the game, with a different route every run.
+    Variety has to come from other layers: key levels, affixes, infusion
+    drops, pack variants. Fights asking different questions in each segment
+    is also how builds start to matter (horizontal scaling).
+  - **Comradery in Competition:** serves; a shared timer and one result.
+- **Why:** a human: there is no reason to scale builds horizontally, and so
+  little difficulty scaling that vertical scaling barely matters. The
+  control separates the two possible causes. If the crew fails a dungeon
+  built to proven proportions, the fault is kits and numbers. If it clears
+  on target and still feels flat, the fault is enemy and layout design.
+  Mapping the reference's mechanics to answers shows our role tools exist
+  (interrupt, control, dispel, taunt, brace), but most of our enemies never
+  ask for them: no frontals on trash, no enrage, no dispellable debuffs, no
+  soaks, no death bursts. A beat-for-beat recreation was ruled out; the
+  shape and the answers are enough for a control.
+- **Follow-up (a human, same day):** rounds and the timer are dialled back
+  until the instance plays well. A match is crash site to last boss; the
+  storm, rounds, raids, night and scrap banking are off. The run clock is
+  shown and recorded but has no stakes. This trades against **Strategic
+  Crunch** for now (no clock pressure; the pressure is the pulls
+  themselves) to isolate the instance's design, which is the point of a
+  control. The timer comes back once pulls and bosses feel right.
+- **Follow-up 2 (a human, same day):** no key levels or difficulty
+  scaling yet; aggro range about 20 yards (18 m, 990 px, from 620 px), and
+  the layout's spacing is sized from it; existing models only. Casting
+  from the checked-in bodies is in `INSTANCE_0.md`. Clarity flags: two
+  casters would share the Channeler's body, the Burner is off-genus, and
+  Boss 3 uses Mordryn's demon form.
+- **Follow-up 3 (a human, same day):** the walks between packs (about 11 s
+  in a segment, about 44 s after a boss, at our hero speed) are accepted
+  for now. This trades against **Strategic Crunch** (dead time) to keep
+  the control true to the reference's proportions; revisit once pulls and
+  bosses play well.
+- **Status:** Proposed (direction, the rounds/timer pause, aggro range,
+  existing models and the walk times accepted by a human; casting and
+  details need review)
+- **Where:** `docs/design/INSTANCE_0.md`
+
 ## 2026-12-06: A pull lasts about a minute (enemy health x4)
 - **Decision:** every enemy's health is multiplied by
   `Tuning::ENEMY_HEALTH_SCALE` = **4.0** at spawn. That covers every

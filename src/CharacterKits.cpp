@@ -988,6 +988,8 @@ class IsaacKit : public Kit {
   void sanctify(AbilitySystem& sys, Player& p) {
     p.shield = std::max(p.shield, p.maxHealth * 3.0f);
     p.shieldMs = std::max(p.shieldMs, SANCTUARY_MS);
+    p.shieldBy = sys.actor().playerId;
+    p.shieldSlot = sys.actor().slot;
     sys.fxRing(p.x, p.y, 60.0f, VfxTheme::Holy);
     sys.fxBurst(p.x, p.y, 50.0f, VfxTheme::Holy);
   }
@@ -1003,11 +1005,14 @@ class IsaacKit : public Kit {
     s.lockLive = pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
     s.lockAlly = lantern ? 0 : id;
     s.prayer = false;
+    // Who the heal in progress is for (server scratch; the CPU reads it).
+    self.kitTarget = s.lockLive ? s.lockAlly : 0;
   }
   void onCastStopped(AbilitySystem&, Player& self, int) override {
     State& s = of(self);
     s.lockLive = false;
     s.prayer = false;
+    self.kitTarget = 0;
   }
 
   float castTimeScale(AbilitySystem&, const Player& self, int slot) override {
@@ -1071,6 +1076,7 @@ class IsaacKit : public Kit {
     s.lockLive = false;
     s.prayer = false;
     if (!toLantern && !target) return;
+    if (target) sys.noteCastTarget(self.id, target->id);
     s.mana = std::max(0.0f, s.mana - cost(slot));
     float lx, ly;
     lanternAt(sys, s, lx, ly);
@@ -1205,6 +1211,7 @@ class IsaacKit : public Kit {
           sys.fxRing(lx, ly, 50.0f, VfxTheme::Holy);
         } else if (Player* p = sys.findPlayer(id)) {
           sanctify(sys, *p);
+          sys.noteCastTarget(self.id, id);
         }
         break;
       }
@@ -1216,6 +1223,7 @@ class IsaacKit : public Kit {
         s.mana -= cost(SE);
         s.vowAlly = id;
         s.vowMs = VOW_MS;
+        sys.noteCastTarget(self.id, id);
         if (Player* p = sys.findPlayer(id)) {
           sys.fxTether(self.x, self.y, p->x, p->y, VOW_MS, VfxTheme::Holy);
         }
@@ -1294,12 +1302,14 @@ class IsaacKit : public Kit {
           sys.fxBeam(p->x, p->y - 360.0f, p->x, p->y, 34.0f, 420.0f,
                      VfxTheme::Holy);
           give(sys, self, *p, p->maxHealth);
+          sys.noteCastTarget(self.id, id);
         }
         break;
       }
       case SD: {
         // Answered Prayer: the heal being cast is armed.
         s.prayer = true;
+        sys.noteCastTarget(self.id, s.lockAlly);
         if (Player* p = sys.findPlayer(s.lockAlly)) {
           sys.fxRing(p->x, p->y, 44.0f, VfxTheme::Holy);
         }
@@ -1320,6 +1330,7 @@ class IsaacKit : public Kit {
         sys.dashPlayer(self, dx / dd, dy / dd, go, 220.0f, true);
         s.interAlly = id;
         s.interMs = INTERCESSION_MS;
+        sys.noteCastTarget(self.id, id);
         sys.fxRing(p->x, p->y, 70.0f, VfxTheme::Holy);
         break;
       }
@@ -1340,6 +1351,7 @@ class IsaacKit : public Kit {
     if (damage < target.health + target.shield) return damage;
     sys.fxBurst(target.x, target.y, 80.0f, VfxTheme::Holy);
     sys.finishCastNow(self);  // the heal lands now
+    sys.noteGuardSlot(SD);
     return std::min(damage, std::max(0.0f, target.health + target.shield - 1.0f));
   }
 
@@ -1357,12 +1369,14 @@ class IsaacKit : public Kit {
       sys.fxTether(self.x, self.y, target->x, target->y, 300.0f,
                    VfxTheme::Holy);
       sys.damagePlayer(self, damage, 0);
+      sys.noteGuardSlot(SF);
       return 0.0f;
     }
     // Martyr's Vow: he takes a share.
     if (s.vowMs > 0.0f && s.vowAlly == targetId) {
       const float share = damage * VOW_SHARE;
       sys.damagePlayer(self, share, 0);
+      sys.noteGuardSlot(SE);  // after: his own hit resets the note
       damage -= share;
     }
     return prayerSave(sys, self, *target, damage);
@@ -1392,9 +1406,11 @@ class IsaacKit : public Kit {
     s.vowMs = std::max(0.0f, s.vowMs - dtMs);
     s.interMs = std::max(0.0f, s.interMs - dtMs);
     if (self.castSlot < 0 && s.lockLive) s.lockLive = false;
+    if (!s.lockLive) self.kitTarget = 0;
 
     // Hallowing pulses: a hurt ally gives Devotion; a healthy one, or the
     // lantern, gives Light.
+    AbilitySystem::CreditSlot hallowing(sys, self.id, E);
     for (Hallow& h : s.hallows) {
       h.leftMs -= dtMs;
       h.pulseMs -= dtMs;
@@ -2605,13 +2621,13 @@ class ZephyrKit : public Kit {
   static constexpr float TAILWIND_RADIUS = 500.0f;
   static constexpr float TAILWIND_HOLD_MS = 10000.0f;
   static constexpr float TAILWIND_STEP_MS = 2000.0f;
-  static constexpr float HURRICANE_MS = 10000.0f;
+  static constexpr float HURRICANE_MS = Arena::Tuning::ZEPHYR_HURRICANE_MS;
   static constexpr float HURRICANE_RADIUS = 450.0f;
   static constexpr float HURRICANE_PULL = 40.0f;  // px per second
-  static constexpr float CELL_MS = 6000.0f;
+  static constexpr float CELL_MS = Arena::Tuning::ZEPHYR_CELL_MS;
   static constexpr float CELL_RADIUS = 300.0f;
   static constexpr float CELL_STORE = 0.5f;       // of the poise it takes
-  static constexpr float CALM_MS = 6000.0f;
+  static constexpr float CALM_MS = Arena::Tuning::ZEPHYR_CALM_MS;
   static constexpr float FRONT_MS = 8000.0f;
   static constexpr float FRONT_MULT = 1.3f;
   static constexpr float THUNDERCLAP_RADIUS = 260.0f;
@@ -2796,6 +2812,7 @@ class ZephyrKit : public Kit {
   // that carried it takes the poise stored, all at once, and a shove.
   static void eruptAt(AbilitySystem& sys, const Player& self, float x, float y,
                       uint32_t carrierId, float stored) {
+    AbilitySystem::CreditSlot credit(sys, self.id, F);  // Storm Cell
     sys.fxBurst(x, y, CELL_RADIUS * 0.55f, VfxTheme::Wind);
     sys.fxRing(x, y, CELL_RADIUS, VfxTheme::Wind);
     sys.fxRing(x, y, CELL_RADIUS * 0.6f, VfxTheme::Ice);
@@ -3163,9 +3180,10 @@ class ZephyrKit : public Kit {
     float regen = self.kitTimer[1] > 0.0f ? ZEPHYR_MANA_REGEN_COMBAT
                                           : ZEPHYR_MANA_REGEN_IDLE;
     if (self.kitTimer[5] > 0.0f) {
-      // Calm Before the Storm: 3 a second, rising to 15.
+      // Calm Before the Storm: 3 a second, rising to 64 over its 3 s: a
+      // full breath (about 100 mana; a human, 2026-12-07).
       const float u = 1.0f - self.kitTimer[5] / CALM_MS;
-      regen = std::max(regen, 3.0f + 12.0f * u);
+      regen = std::max(regen, 3.0f + 61.0f * u);
       self.kitTimer[5] -= dtMs;
       if (self.kitTimer[5] <= 0.0f) {
         self.kitTimer[5] = 0.0f;
@@ -3174,6 +3192,9 @@ class ZephyrKit : public Kit {
         sys.fxRing(self.x, self.y, 140.0f, VfxTheme::Ice);
       }
     }
+    // The Hurricane is a breath too: high regeneration for its 15 s, so
+    // the burn's Thunderbolts pay for themselves.
+    if (raging(self)) regen = std::max(regen, ZEPHYR_HURRICANE_REGEN);
     self.kitTimer[0] = std::min(ZEPHYR_MANA_MAX, self.kitTimer[0] + regen * dt);
     self.kitTimer[6] = std::max(0.0f, self.kitTimer[6] - dtMs);
 
@@ -3485,6 +3506,7 @@ class MinaKit : public Kit {
   void detonateBig(AbilitySystem& sys, uint32_t minaId, State& s) {
     using namespace Arena::Tuning;
     if (!s.big) return;
+    AbilitySystem::CreditSlot credit(sys, minaId, ULT);  // the Big One
     s.big = false;
     const int heat = s.bigHeat;
     const float radius = MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * heat;
@@ -4066,12 +4088,17 @@ class MinaKit : public Kit {
       case MINA_BALL_FEET:
         s.sinceHome += dtMs;
         break;
-      case MINA_BALL_FLYING:
+      case MINA_BALL_FLYING: {
+        // The ball's flight and return are the Kick's, for the ledger.
+        AbilitySystem::CreditSlot credit(sys, self.id, Q);
         fly(sys, self, s, dtMs);
         break;
-      case MINA_BALL_RETURNING:
+      }
+      case MINA_BALL_RETURNING: {
+        AbilitySystem::CreditSlot credit(sys, self.id, Q);
         comeBack(sys, self, s, dtMs);
         break;
+      }
       case MINA_BALL_STUCK: {
         Enemy* e = sys.findEnemy(s.stuckOn);
         if (e && e->state != EnemyState::Dead) {

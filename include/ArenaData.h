@@ -1361,6 +1361,20 @@ constexpr float ZEPHYR_MANA_REGEN_IDLE = 8.0f;
 constexpr float ZEPHYR_COMBAT_MS = 5000.0f;  // in combat this long after a hit
 constexpr int ZEPHYR_STATIC_MAX = 4;
 constexpr int ZEPHYR_TAILWIND_MAX = 5;
+// The burn cycle: Storm Cell every 45 s (lasts 12 s), Hurricane every 90 s
+// (lasts 15 s), Calm Before the Storm 3 s before each burn (a human,
+// 2026-12-07: 3 s to its full effect, 45 s to line up with every cell).
+constexpr float ZEPHYR_CELL_COOLDOWN_MS = 45000.0f;
+constexpr float ZEPHYR_CELL_MS = 12000.0f;
+constexpr float ZEPHYR_HURRICANE_MS = 15000.0f;
+constexpr float ZEPHYR_CALM_COOLDOWN_MS = 45000.0f;
+constexpr float ZEPHYR_CALM_MS = 3000.0f;
+// Mana a second while the Hurricane rages (a human, 2026-12-07).
+constexpr float ZEPHYR_HURRICANE_REGEN = 12.0f;
+// The Playmaker's CPU stands within this of the caster it must kick
+// (Stolen Breath reaches 560), and walks back in past KICK_LEASH.
+constexpr float PLAYMAKER_KICK_SPOT = 380.0f;
+constexpr float PLAYMAKER_KICK_LEASH = 480.0f;
 // Kit state replicated in kitMode: Static in the low 3 bits, Tailwind in
 // the next 3, Hurricane raging, Storm Front up.
 constexpr uint8_t ZEPHYR_STATIC_MASK = 0x07;
@@ -1467,5 +1481,96 @@ constexpr int MIASMA_CAP = 2;
 
 // What an enemy is in a Mythic+ pack (0 = not in one).
 enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
+
+// ---------------------------------------------------------------------------
+// Instances (docs/design/INSTANCE_0.md, INSTANCE_0_PLAN.md). The mobs of
+// Instance 0's first segment, the yard. Each stands on a checked-in body
+// (an EnemyKind) and carries its own kit; the map names it (spawn property
+// "mob", tools/maps/instance0_layout.py's keys).
+// ---------------------------------------------------------------------------
+enum class InstanceMob : uint8_t {
+  None = 0,
+  Thug = 1,        // fodder: Leech Bite, Acid Splash
+  Enforcer = 2,    // mid: Frenzy (crowd control resets it)
+  Hexer = 3,       // mid caster: Venom Volley (kick), Spit
+  Hulk = 4,        // anchor, CC-immune: Crushing Blow, Sweeping Breath,
+                   // Binding Spit
+  Ringleader = 5,  // anchor, CC-immune: Blood Toll, Gut Hook
+  Pylon = 6,       // gate: Unstable Pulse; holds a door shut
+};
+constexpr int INSTANCE_MOB_COUNT = 7;
+
+struct InstanceMobDef {
+  const char* key;        // the layout's key ("thug")
+  const char* name;       // what a player reads
+  EnemyKind body;         // the checked-in body it is drawn with
+  bool elite;             // drawn as the body's elite
+  float health;           // final health (no ENEMY_HEALTH_SCALE on top)
+  float damage;           // per swing / bolt
+  float drawScale;        // on top of the body's own scale
+  bool ccImmune;          // stuns, roots, knock-ups do nothing
+  bool caster;            // needs line of sight to cast
+  uint32_t tint;          // 0xRRGGBB multiplied over the body; 0 = none
+};
+const InstanceMobDef& instanceMobDef(InstanceMob mob);
+// The layout key's mob, or None.
+InstanceMob instanceMobFromKey(const char* key);
+
+namespace Tuning {
+namespace Inst {
+// About 20 yards (a human, 2026-12-07): 18 m. Maps can say otherwise
+// (map property aggro_range).
+constexpr float AGGRO_RANGE = 990.0f;
+// A pack fights together: when one member is pulled the rest join within
+// this long (no instant snap, so the pull reads).
+constexpr float LINK_DELAY_MS = 250.0f;
+// Line of sight: sampled every this many px against blocked terrain.
+constexpr float SIGHT_STEP = 20.0f;
+// How long a wipe takes to reset: the crew back at the ship, every living
+// mob home at full health.
+constexpr float WIPE_RESET_MS = 4000.0f;
+// A hero's death adds this to the run clock (shown; no stakes yet).
+constexpr float DEATH_PENALTY_S = 5.0f;
+// A downed hero stands back up at the ship after this, if nobody revives
+// them and the fight goes on (no rounds to wait for).
+constexpr float RELEASE_MS = 12000.0f;
+// Gutter Thug: Leech Bite heals it for this share of the damage it deals.
+constexpr float LEECH_SHARE = 0.5f;
+// Acid Splash: a puddle where it died.
+constexpr float ACID_RADIUS = 110.0f;
+constexpr float ACID_MS = 4000.0f;
+constexpr float ACID_DPS = 22.0f;
+// Enforcer: Frenzy. Each swing adds a stack (+FRENZY_STEP attack speed),
+// to FRENZY_MAX; any crowd control on it clears them.
+constexpr float FRENZY_STEP = 0.08f;
+constexpr int FRENZY_MAX = 10;
+// Hexer: Spit, a bolt at a random hero in sight, between volleys.
+constexpr float SPIT_EVERY_MS = 5000.0f;
+constexpr float SPIT_DAMAGE = 18.0f;
+constexpr float SPIT_RANGE = 750.0f;
+// Yard Hulk: Sweeping Breath, a frontal cone, telegraphed.
+constexpr float BREATH_EVERY_MS = 15000.0f;
+constexpr float BREATH_WINDUP_MS = 1800.0f;
+constexpr float BREATH_RANGE = 300.0f;
+constexpr float BREATH_HALF_DEG = 45.0f;
+constexpr float BREATH_DAMAGE = 70.0f;
+// Binding Spit: roots this many random heroes (Snared, dispellable).
+constexpr float BIND_EVERY_MS = 19000.0f;
+constexpr int BIND_TARGETS = 2;
+constexpr float BIND_MS = 6000.0f;
+constexpr float BIND_RANGE = 800.0f;
+// Ringleader: Blood Toll. A cast (it is CC-immune: no kick) that hits
+// every hero in range and leaves a healing absorb on each.
+constexpr float TOLL_EVERY_MS = 16000.0f;
+constexpr float TOLL_CAST_MS = 1500.0f;
+constexpr float TOLL_RANGE = 900.0f;
+constexpr float TOLL_DAMAGE = 30.0f;
+constexpr float TOLL_ABSORB = 60.0f;
+// Hex Pylon: Unstable Pulse on every hero within 12 m.
+constexpr float PULSE_EVERY_MS = 2500.0f;
+constexpr float PULSE_RADIUS = 660.0f;
+constexpr float PULSE_DAMAGE = 9.0f;
+}  // namespace Inst
+}  // namespace Tuning
 
 }  // namespace Arena

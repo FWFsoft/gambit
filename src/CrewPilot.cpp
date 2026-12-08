@@ -161,6 +161,33 @@ void volgoreInput(const Player& me,
   }
 }
 
+// The caster a Playmaker must be ready to kick: an engaged Hexer or
+// Channeler near the fight (camp guards are not pulled yet).
+const Enemy* kickDuty(const Player& me,
+                      const std::unordered_map<uint32_t, Enemy>& enemies) {
+  const Enemy* best = nullptr;
+  float bestD = 1500.0f;
+  for (const auto& [id, e] : enemies) {
+    // Only casters in the fight: chasing idle ones across the map pulls
+    // the Playmaker off the crew (it lost planet matches).
+    if (e.state == EnemyState::Dead || e.campGuard || e.targetPlayerId == 0) {
+      continue;
+    }
+    if (e.packRole != Arena::PackRole::Hexer &&
+        e.type != Arena::EnemyKind::VenoxaridChanneler) {
+      continue;
+    }
+    const float d = dist(me.x, me.y, e.x, e.y);
+    // A cast in progress outranks distance.
+    const float score = e.channeling ? d - 1000.0f : d;
+    if (score < bestD) {
+      bestD = score;
+      best = &e;
+    }
+  }
+  return best;
+}
+
 // Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
 // that winds up, keep the crew's Tailwind up, stun-lock his target with
 // Thunderbolts, and burn: Calm, then the Hurricane entry (Squall,
@@ -208,6 +235,28 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
     press(SHIFT | InputButtons::Special);  // Stolen Breath
     return;
   }
+  // Stolen Breath on cooldown: a break stops the cast just as well (a
+  // Stun). Pressure Drop if 35 finishes it, a Thunderbolt if 50 does,
+  // Thunderclap if it stands close enough to be thrown.
+  if (kick && kick->hardCast && !slotReady(me, 5)) {
+    const float need = kick->poiseMax() - kick->poise;
+    const float d = dist(me.x, me.y, kick->x, kick->y);
+    if (need <= 35.0f && d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
+      at(*kick);
+      press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+      return;
+    }
+    if (d <= 200.0f && slotReady(me, 7) && mana >= 10.0f) {
+      press(SHIFT | InputButtons::Core);  // Thunderclap
+      return;
+    }
+    if (need <= 50.0f && st >= ZEPHYR_STATIC_MAX && d <= 400.0f &&
+        me.castSlot < 0 && slotReady(me, 1) && mana >= 6.0f) {
+      at(*kick);
+      press(InputButtons::Special);  // Thunderbolt
+      return;
+    }
+  }
   if (crush && slotReady(me, 6) && mana >= 10.0f) {
     at(*crush);
     press(SHIFT | InputButtons::Secondary);  // Pressure Drop
@@ -217,43 +266,104 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
     press(SHIFT | InputButtons::Core);  // Thunderclap
     return;
   }
-  if (slotReady(me, 12) && (mana < 45.0f || slotReady(me, 8))) {
+  // The cycle (ZEPHYR_KIT.md, "The cycle"; an Arcane-style rotation): hold
+  // 4 Static and Thunderbolt the target; burn when Storm Cell is up (45 s),
+  // a big burn when the Hurricane is too (90 s), each in the Storm Front
+  // that Calm opens 3 s earlier. Static is spent for the crew only when a
+  // refill is coming, to load an erupting cell, or when Tailwind is fading.
+  const float cellCd = me.cooldownMs[11];
+  const float calmCd = me.cooldownMs[12];
+  // Off cooldown, whatever the GCD says (slotReady waits out the GCD too,
+  // which made a Squall's GCD read as "no Hurricane this burn").
+  const bool hurricaneUp = me.cooldownMs[8] <= 0.0f;
+  const bool calming = calmCd > ZEPHYR_CALM_COOLDOWN_MS - ZEPHYR_CALM_MS;
+  // Calm 3 s before the next burn, and only then: off schedule it would
+  // miss every cell after (both are 45 s).
+  if (slotReady(me, 12) && cellCd <= ZEPHYR_CALM_MS + 500.0f) {
     press(SHIFT | InputButtons::Ultimate);  // Calm Before the Storm
     return;
   }
   if (me.castSlot >= 0) return;  // let the cast land
-  // The Hurricane entry: dump, Hurricane, dump, Storm Cell.
-  if (near >= 3 && slotReady(me, 8) && mana >= 20.0f) {
-    if (st >= 2 && slotReady(me, 3)) {
+  // Out of kick range of the caster he answers for: dash in if it is far
+  // (a movement spell in the rotation), and start no cast while walking
+  // in (a cast roots him; walking under the GCD is free).
+  const Enemy* duty = kickDuty(me, enemies);
+  const float dutyDist = duty ? dist(me.x, me.y, duty->x, duty->y) : 0.0f;
+  const bool outOfPosition = duty && dutyDist > PLAYMAKER_KICK_LEASH;
+  if (duty && dutyDist > 750.0f && slotReady(me, 10) && mana >= 15.0f) {
+    at(*duty);
+    press(InputButtons::Flash);  // Tempest Dash (D)
+    if (input.buttons) return;
+    input.aimX = target.x;
+    input.aimY = target.y;
+  }
+  // The burns wait out the calm (Static built meanwhile), then go.
+  const bool burnReady = slotReady(me, 11) && !calming && near >= 2;
+  // The big burn: Squall, Hurricane, Squall, Storm Cell while it flies.
+  if (burnReady && near >= 3 && hurricaneUp && mana >= 20.0f) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
       press(InputButtons::Core);  // Squall first
-    } else {
-      press(InputButtons::Ultimate);  // Hurricane
+    } else if ((st >= ZEPHYR_STATIC_MAX || st == 0) && slotReady(me, 8)) {
+      press(InputButtons::Ultimate);  // Hurricane (fills Static)
+    } else if (st > 0 && slotReady(me, 1)) {
+      press(InputButtons::Special);  // top Static up first
     }
-    return;
+    return;  // the big burn waits on the GCD; no mini burn instead
   }
-  if (raging && st == 0 && slotReady(me, 11)) {
-    press(InputButtons::CoreF);  // Storm Cell while the squall flies
-    return;
+  if (raging && slotReady(me, 11)) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
+      press(InputButtons::Core);  // the second Squall
+    } else if (st == 0) {
+      press(InputButtons::CoreF);  // Storm Cell while the squall flies
+    }
+    if (input.buttons) return;
   }
-  // A mini burn: dump, then Storm Cell.
-  if (!raging && slotReady(me, 11) && !slotReady(me, 8) && near >= 2) {
-    if (st >= 2 && slotReady(me, 3)) {
+  // The mini burn: Squall at 4 Static, Storm Cell while it flies.
+  if (burnReady && !hurricaneUp && !raging) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
       press(InputButtons::Core);
     } else if (st == 0) {
       press(InputButtons::CoreF);
     }
     if (input.buttons) return;
   }
+  // Load the cell: a Squall that lands just before it erupts, then a couple
+  // of Gales to build Static back. Server-side the kit's timer says when;
+  // a client reads it from the cooldown (Haste makes that a little early).
+  float cellLeft = me.kitTimer[7];
+  if (cellLeft <= 0.0f && !raging && !slotReady(me, 11)) {
+    cellLeft = std::max(0.0f, cellCd - (ZEPHYR_CELL_COOLDOWN_MS - ZEPHYR_CELL_MS));
+  }
+  if (raging && me.kitTarget != 0) cellLeft = me.kitX;  // erupts as it ends
+  if (cellLeft > 700.0f && cellLeft < 1900.0f && st >= 2 && slotReady(me, 3)) {
+    auto cell = enemies.find(me.kitTarget);
+    if (cell != enemies.end() && cell->second.state != EnemyState::Dead) {
+      at(cell->second);
+    }
+    press(InputButtons::Core);  // Squall into the cell
+    return;
+  }
   if (near >= 3 && slotReady(me, 14) && mana >= 30.0f) {
     press(SHIFT | InputButtons::CoreF);  // Updraft for the Striker
     return;
   }
-  // The rotation: keep the crew's Tailwind up, else hold the target down.
-  if (st >= ZEPHYR_STATIC_MAX && tailwind < 3 && slotReady(me, 3)) {
+  // Between burns: keep the crew's Tailwind from lapsing, only when it is
+  // nearly gone and no burn is close (not every fourth cast).
+  if (st >= ZEPHYR_STATIC_MAX && tailwind <= 1 && cellCd > 8000.0f &&
+      slotReady(me, 3)) {
     press(InputButtons::Core);  // Squall
     return;
   }
-  if (slotReady(me, 1)) press(InputButtons::Special);  // Gale / Thunderbolt
+  // Breath for the next burn: Storm Cell (10), and the Hurricane (20) when
+  // it comes with it. Below that, Gusts (the auto) instead of Gales.
+  float reserve = cellCd < 12000.0f ? 10.0f : 0.0f;
+  if (me.cooldownMs[8] < 12000.0f) reserve += 20.0f;
+  const float galeCost = st >= ZEPHYR_STATIC_MAX ? 6.0f : 2.0f + st;
+  if (slotReady(me, 1) && mana - galeCost >= reserve && !outOfPosition) {
+    press(InputButtons::Special);  // Gale / Thunderbolt
+  } else {
+    input.buttons = InputButtons::Primary;  // Gust
+  }
 }
 
 // Mina (twelve-slot, MINA_KIT.md): Kick the ball into the pack and Kick it
@@ -838,19 +948,23 @@ ClientInputPacket CrewPilot::drive(
     // banking it (CrewBrain's objectives).
     const bool working =
         brain && brain->drives(me.id) && brain->orderFor(me.id).workId != 0;
-    bool mustReturn = phase == Arena::MatchPhase::Round &&
+    // An instance run has no ship to fall back to and no round clock:
+    // these planet rules walked healthy heroes out of the fight, 6000 px
+    // back to where the ship stands, while the tank died alone.
+    const bool inInstance = match.instance != 0;
+    bool mustReturn = !inInstance && phase == Arena::MatchPhase::Round &&
                       (match.timeRemaining < 12.0f + shipDist / 200.0f ||
                        shipDist > match.zoneRadius - 110.0f ||
                        (me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD &&
                         !working));
-    if (phase == Arena::MatchPhase::BossFight &&
+    if (!inInstance && phase == Arena::MatchPhase::BossFight &&
         shipDist > match.zoneRadius - 110.0f) {
       mustReturn = true;
     }
 
     // Hurt: fall back to the ship to patch up.
     // Volgore plays his health low on purpose (MPLUS_SPIKE.md).
-    bool retreating = phase == Arena::MatchPhase::Round &&
+    bool retreating = !inInstance && phase == Arena::MatchPhase::Round &&
                       me.characterId != Arena::CharacterId::Volgore &&
                       me.health < me.maxHealth * 0.35f && shipDist > 200.0f;
     if (retreating) mustReturn = true;
@@ -994,6 +1108,18 @@ ClientInputPacket CrewPilot::drive(
         if (crew->mode() == Crew::Mode::Fight) {
           hasGoal = target && crew->fightSpot(me, *target, range, players,
                                               enemies, sx, sy);
+          // A Playmaker stands in kick range of the caster it answers for,
+          // walking back in only once it is past the leash (no constant
+          // shuffling).
+          if (const Enemy* duty = playmaker ? kickDuty(me, enemies) : nullptr) {
+            const float d = dist(me.x, me.y, duty->x, duty->y);
+            if (d > Arena::Tuning::PLAYMAKER_KICK_LEASH) {
+              const float k = Arena::Tuning::PLAYMAKER_KICK_SPOT / std::max(1.0f, d);
+              sx = duty->x + (me.x - duty->x) * k;
+              sy = duty->y + (me.y - duty->y) * k;
+              hasGoal = true;
+            }
+          }
         } else if (o.pullId && target && targetDist <= range * 0.9f) {
           hasGoal = false;  // in reach of the pull: open
         }

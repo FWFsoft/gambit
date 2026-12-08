@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -269,6 +270,15 @@ std::unique_ptr<Kit> makeKit(uint32_t characterId);
 // infusions all go through here so every hit obeys the same rules.
 class AbilitySystem {
  public:
+  // Every cast that went off, per hero and slot (GCD-only spells too, which
+  // leave no cooldown behind). ArenaSim reads it to count rotations.
+  std::unordered_map<uint32_t, std::array<uint32_t, Arena::SLOT_COUNT>> slotUses;
+  // The ally an ability use went to (0: none, or not an ally ability), as
+  // the kit reports it; set by the last fire() of each hero. For ArenaSim.
+  std::unordered_map<uint32_t, uint32_t> castTarget;
+  void noteCastTarget(uint32_t casterId, uint32_t allyId) {
+    castTarget[casterId] = allyId;
+  }
   using EmitFn = std::function<void(const GameEventPacket&)>;
 
   AbilitySystem(std::unordered_map<uint32_t, Player>& players,
@@ -446,6 +456,7 @@ class AbilitySystem {
     VfxTheme theme = VfxTheme::Neutral;
     uint8_t sprite = 0;  // 0 orb, 1 crescent, 2 can, 3 ball
     uint32_t playCast = 0;  // set at spawn: the owner's ability use (#120)
+    int playSlot = -1;      // and its slot (the sim's ledger)
     std::function<void(Projectile&, Enemy&)> onHitEnemy;
     std::function<void(Projectile&, Player&)> onHitPlayer;
     std::function<void(Projectile&)> onEnd;  // expiry or first non-pierce hit
@@ -466,6 +477,7 @@ class AbilitySystem {
     uint8_t variant = 0;  // 0 cloud, 1 pool, 2 domain ring, 3 Kade's mirror
     float dirX = 0.0f, dirY = 0.0f;  // which way it faces (mirrors)
     uint32_t playCast = 0;  // set at spawn: the owner's ability use (#120)
+    int playSlot = -1;      // and its slot (the sim's ledger)
     std::function<void(Zone&, Enemy&)> onEnemyTick;
     std::function<void(Zone&, Player&)> onPlayerTick;
     std::function<void(Zone&)> onEnd;
@@ -545,6 +557,7 @@ class AbilitySystem {
   struct Actor {
     uint32_t playerId = 0;
     uint32_t cast = 0;
+    int slot = -1;  // the ability slot that acted (-1: not an ability)
   };
   const Actor& actor() const { return acting; }
   // `playerId` controlled or moved `enemy`. Only Playmakers earn credit.
@@ -568,12 +581,69 @@ class AbilitySystem {
     return tally;
   }
 
+  // The combat ledger: what each hero's every ability did, for headless
+  // runs to judge play and difficulty (ArenaSim --instance). Bucket OTHER
+  // holds what no ability slot owns: passives, guards, reactions to hits.
+  // Never reset by the game; a reader takes differences.
+  struct Ledger {
+    static constexpr int OTHER = Arena::SLOT_COUNT;
+    static constexpr int N = Arena::SLOT_COUNT + 1;
+    float damage[N] = {};      // dealt to enemies, after their armour
+    float intoOpening[N] = {}; // of that, into a stunned, airborne,
+                               // grappled or Off Balance enemy
+    float heal[N] = {};        // health restored to anyone
+    float overheal[N] = {};    // healing that found no missing health
+    float healEaten[N] = {};   // healing eaten by a heal absorb
+    float prevented[N] = {};   // damage kept off allies: shields given,
+                               // guards (OTHER); not self-defence
+    float poise[N] = {};
+    int breaks[N] = {};        // poise breaks
+    int kicksHard[N] = {};     // casts stopped with a lockout (kick, break)
+    int kicksSoft[N] = {};     // casts stopped without one (stun, knock)
+    float damageToMob[Arena::INSTANCE_MOB_COUNT] = {};  // by InstanceMob
+    float taken = 0.0f;        // damage taken, after everything
+    float selfPrevented = 0.0f;  // own defences (onTakeDamage, plate)
+    float shieldedOnMe = 0.0f;   // absorbed by shields on this hero
+  };
+  const std::unordered_map<uint32_t, Ledger>& ledgers() const {
+    return ledger;
+  }
+  // Credits what a kit does on its own clock (a delayed burst) to the
+  // button that set it up, for the ledger. Only while the kit's own hero
+  // is acting; otherwise it stays with whoever is.
+  class CreditSlot {
+   public:
+    CreditSlot(AbilitySystem& sys, uint32_t playerId, int slot)
+        : sys(sys), saved(sys.acting.slot) {
+      if (sys.acting.playerId == playerId) sys.acting.slot = slot;
+    }
+    ~CreditSlot() { sys.acting.slot = saved; }
+    CreditSlot(const CreditSlot&) = delete;
+    CreditSlot& operator=(const CreditSlot&) = delete;
+
+   private:
+    AbilitySystem& sys;
+    int saved;
+  };
+  // A kit's guard (onAllyAttacked, onCreatureDamaged) names the button
+  // that took damage off an ally, for the ledger; unnamed is OTHER.
+  void noteGuardSlot(int slot) { guardNote = slot; }
+  // A cast was stopped (EnemySystem): hard with a lockout.
+  void noteInterrupt(uint32_t byPlayerId, bool hard);
+
  private:
   // ArenaSim's health ledger: what damagePlayer took, and why.
   void recordLoss(const Player& player, float lost, uint32_t sourceEnemyId,
                   uint32_t flags);
   float crewDamageByKind[static_cast<int>(Arena::EnemyKind::Count)] = {};
   std::unordered_map<uint32_t, Tally> tally;
+  std::unordered_map<uint32_t, Ledger> ledger;
+  int guardNote = -1;
+  // The ledger bucket for what `playerId` is doing now.
+  int ledgerSlot(uint32_t playerId) const {
+    return acting.playerId == playerId && acting.slot >= 0 ? acting.slot
+                                                           : Ledger::OTHER;
+  }
   std::unordered_map<uint32_t, Player>& players;
   EnemySystem* enemies;
   EffectManager* effectManager;

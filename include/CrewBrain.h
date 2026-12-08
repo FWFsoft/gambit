@@ -136,6 +136,9 @@ public:
   float fightAxisX() const { return axisX; }
   float fightAxisY() const { return axisY; }
   float packX() const { return packCx; }
+  // Where Isaac plants the lantern in a fight (false out of one).
+  bool lanternSpot(float &x, float &y) const;
+  static constexpr float LANTERN_BACK = 330.0f;  // behind the pack's centre
   float packY() const { return packCy; }
 
   // A CPU's tree, blackboard and aim points (the Cast node reads it).

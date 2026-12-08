@@ -389,6 +389,7 @@ class ArenaView {
   bool plateTargetIsEnemy = true;
   std::unordered_map<uint8_t, float> plateEffectMs;
   void drawStatusBar();
+  void drawInstanceBar();  // an instance run (INSTANCE_0.md)
   void drawScoreboard(bool expanded);
   void drawBanners();
   void drawMinimap();

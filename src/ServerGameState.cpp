@@ -42,6 +42,16 @@ ServerGameState::ServerGameState(NetworkServer* server,
   // is spawned by the match director)
   enemySystem = std::make_unique<EnemySystem>(
       world.tiledMap != nullptr ? world.tiledMap->getEnemySpawns() : noSpawns);
+  // --instance (INSTANCE_0.md): the map's packs carry their kits and pull
+  // together.
+  if (MatchDirector::instanceMode) {
+    const float aggro =
+        world.tiledMap != nullptr
+            ? world.tiledMap->getMapFloat("aggro_range",
+                                          Arena::Tuning::Inst::AGGRO_RANGE)
+            : Arena::Tuning::Inst::AGGRO_RANGE;
+    enemySystem->setInstance(true, aggro);
+  }
   enemySystem->spawnAllEnemies();
 
   // Initialize effect manager
@@ -120,6 +130,15 @@ ServerGameState::ServerGameState(NetworkServer* server,
   if (world.tiledMap != nullptr) {
     director->setTerrain(&world.tiledMap->terrain());
     director->setZoneScale(world.tiledMap->getMapFloat("zone_scale", 1.0f));
+    if (MatchDirector::instanceMode) {
+      const TiledMap& map = *world.tiledMap;
+      const float required = map.getMapFloat("forces_required", 0.0f);
+      assert(required > 0.0f && "--instance needs an instance map");
+      director->setInstanceMap(static_cast<int>(required),
+                               map.getMapFloat("finish_x", 0.0f),
+                               map.getMapFloat("finish_y", 0.0f),
+                               map.getMapFloat("finish_r", 0.0f));
+    }
   }
 
   if (seed) director->seedRegionLayout(*seed);
@@ -730,6 +749,10 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Match flow: phases, spawns, the zone, the ship, revives.
   director->update(e.deltaTime);
+  // Instance doors follow the run (clients follow MatchState).
+  if (MatchDirector::instanceMode && collisionSystem) {
+    collisionSystem->setDoorsOpen(director->instanceRun().doorsOpen);
+  }
   if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
   if (director->inCombat() && (director->hasCpuCrew() || autopilotHumans)) {
     const auto match = director->buildState();
@@ -987,6 +1010,7 @@ void ServerGameState::broadcastStateUpdate() {
       if (enemy.offBalanceMs > 0.0f) state.flags3 |= EnemyFlags3::OffBalance;
       if (enemy.heavyPoise()) state.flags3 |= EnemyFlags3::HeavyPoise;
       if (enemy.stormCellBy != 0) state.flags3 |= EnemyFlags3::StormCell;
+      state.mob = static_cast<uint8_t>(enemy.mob);
       state.storm = static_cast<uint8_t>(
           std::min(255.0f, std::round(enemy.stormStored)));
       // Aggro (#118): who it is on, and the top of its threat table.
