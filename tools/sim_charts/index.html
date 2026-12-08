@@ -151,7 +151,7 @@ svg.drag { cursor: crosshair; user-select: none; }
     <label>Smoothing <select id="smooth">
       <option value="1">1 s</option><option value="5" selected>5 s</option>
       <option value="10">10 s</option><option value="20">20 s</option></select></label>
-    <button id="tableBtn" aria-pressed="false">Table view</button>
+    <button id="tableBtn">Table view</button>
     <span class="selinfo" id="selInfo"></span>
     <button id="clearSel" disabled>Clear selection</button>
   </div>
@@ -914,7 +914,10 @@ document.addEventListener("mousemove", (ev) => {
 });
 document.getElementById("smooth").addEventListener("change", (e) => { state.smooth = +e.target.value; render(); });
 document.getElementById("tableBtn").addEventListener("click", (e) => {
-  state.table = !state.table; e.target.setAttribute("aria-pressed", state.table); render();
+  // The label names the view a click goes to.
+  state.table = !state.table;
+  e.target.textContent = state.table ? "Graph view" : "Table view";
+  render();
 });
 let resizeTimer;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
