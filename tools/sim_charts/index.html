@@ -96,6 +96,36 @@ th { color: var(--ink-2); font-weight: 500; }
 .atl-axis-pad { height: 28px; border-bottom: 1px solid var(--grid); }
 .atl-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; }
 .atl-scroll svg { width: auto; }
+/* Pinned header: view controls and the selected time range stay on screen. */
+.pin { position: sticky; top: 0; z-index: 5; background: var(--page);
+  margin: 0 -24px 12px; padding: 8px 24px 2px; border-bottom: 1px solid var(--grid); }
+.pin .controls { margin-bottom: 4px; }
+.pin .legend { margin: 2px 0 6px; }
+.selinfo { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.selinfo b { color: var(--ink); font-weight: 600; }
+button:disabled { opacity: 0.45; cursor: default; }
+svg.drag { cursor: crosshair; user-select: none; }
+.tip { max-width: 360px; }
+.tip .desc { color: var(--ink); margin-top: 4px; line-height: 1.4; }
+.tip .meta { color: var(--ink-2); margin-top: 4px; font-size: 11px; }
+/* Per-ability breakdown for the selected hero. */
+.ab { margin: 4px 0 14px; }
+.ab-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.ab-head .note { margin: 0; }
+.ab-row { display: grid; grid-template-columns: 210px 1fr 70px 52px 70px; gap: 10px;
+  align-items: center; height: 28px; font-variant-numeric: tabular-nums; }
+.ab-row .who { display: flex; gap: 8px; align-items: center; overflow: hidden; cursor: help; }
+.ab-row .who .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ab-row .ico { width: 22px; height: 22px; border-radius: 4px; flex: 0 0 22px;
+  background: var(--grid); display: grid; place-items: center; font-size: 9px;
+  color: var(--ink-2); overflow: hidden; }
+.ab-row .ico img { width: 100%; height: 100%; display: block; }
+.ab-row .bar { height: 14px; background: var(--grid); border-radius: 3px; overflow: hidden; }
+.ab-row .bar i { display: block; height: 100%; border-radius: 3px; }
+.ab-row .v, .ab-row .sh, .ab-row .ps { text-align: right; }
+.ab-row .sh, .ab-row .ps { color: var(--ink-2); }
+.ab-row.hd { height: 20px; color: var(--ink-2); font-size: 12px; }
+.atl-name { cursor: help; }
 .atl-key { color: var(--ink-2); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap;
   margin-top: 8px; }
 </style>
@@ -104,6 +134,7 @@ th { color: var(--ink-2); font-weight: 500; }
 <div class="viz-root">
   <h1>Arena sim charts</h1>
   <div class="sub" id="sub">Load a metrics file from <code>ArenaSim --instance --brain --metrics out.json</code>.</div>
+  <div class="pin" id="pin">
   <div class="controls">
     <input type="file" id="file" accept=".json,application/json">
     <label>View <select id="view"></select></label>
@@ -111,8 +142,11 @@ th { color: var(--ink-2); font-weight: 500; }
       <option value="1">1 s</option><option value="5" selected>5 s</option>
       <option value="10">10 s</option><option value="20">20 s</option></select></label>
     <button id="tableBtn" aria-pressed="false">Table view</button>
+    <span class="selinfo" id="selInfo"></span>
+    <button id="clearSel" disabled>Clear selection</button>
   </div>
   <div class="legend" id="legend"></div>
+  </div>
   <div id="main"><div class="drop" id="drop">Drop a metrics JSON here, or choose a file above.</div></div>
   <div class="tip" id="tip"></div>
 </div>
@@ -134,7 +168,8 @@ const fmt = (v, d = 0) => (v == null || !isFinite(v)) ? "–" :
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 let run = null;          // parsed metrics file
-let state = { view: "all", smooth: 5, table: false, atlHero: null, atlZoom: 30 };
+let state = { view: "all", smooth: 5, table: false, atlHero: null, atlZoom: 30,
+  sel: null, abMetric: "damage" };
 const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
 
 // ---- Chart definitions ----------------------------------------------------
@@ -192,6 +227,7 @@ function load(obj) {
   view.innerHTML = `<option value="all">All pulls</option>` + run.spans.map((sp, k) =>
     `<option value="${k}">Pull ${sp.pull}${sp.attempt > 1 ? " (attempt " + sp.attempt + ")" : ""}</option>`).join("");
   state.view = "all";
+  state.sel = null;
   const pulls = run.pulls || [];
   const total = run.spans.reduce((a, sp) => a + (sp.t1 - sp.t0), 0);
   document.getElementById("sub").textContent =
@@ -203,11 +239,67 @@ function load(obj) {
 }
 
 // ---- Data shaping ---------------------------------------------------------
-function indices() {
+// The samples in view: the pull picked under View, narrowed to the time
+// range dragged out on a chart (state.sel, in samples) if there is one.
+function viewIndices() {
   const s = run.series;
   if (state.view === "all") return { i0: 0, i1: s.t.length - 1 };
   const sp = run.spans[+state.view];
   return { i0: sp.i0, i1: sp.i1 };
+}
+function indices() {
+  const v = viewIndices();
+  if (!state.sel) return v;
+  const i0 = Math.max(v.i0, state.sel.i0), i1 = Math.min(v.i1, state.sel.i1);
+  return i1 >= i0 ? { i0, i1 } : v;
+}
+// Select the samples that overlap [ta, tb] (run clock) and redraw.
+function selectTime(ta, tb) {
+  const s = run.series, { i0, i1 } = indices();
+  let a = -1, b = -1;
+  for (let i = i0; i <= i1; i++) {
+    if (a < 0 && s.t[i] > ta + 1e-6) a = i;
+    if (s.t[i] - s.dt[i] < tb - 1e-6) b = i;
+  }
+  if (a < 0 || b < a) return;
+  state.sel = { i0: a, i1: b };
+  render();
+}
+function clearSel() { if (state.sel) { state.sel = null; render(); } }
+function updateSelInfo() {
+  const info = document.getElementById("selInfo"), btn = document.getElementById("clearSel");
+  btn.disabled = !state.sel;
+  if (!run) { info.textContent = ""; return; }
+  if (!state.sel) { info.innerHTML = "Drag across any chart to select a time range"; return; }
+  const s = run.series, { i0, i1 } = indices();
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  let secs = 0;
+  for (let i = i0; i <= i1; i++) secs += s.dt[i];
+  info.innerHTML = `Selected <b>${pullClock(t0 + 1e-3)}</b> to <b>${pullClock(t1)}</b> · ${fmt(secs)} s of fight`;
+}
+// Drag across an SVG to select time. toPx: pointer event to SVG x;
+// px2t: SVG x to run clock; [lo, hi]: the plot's x range; y, h: the band.
+function dragSelect(svg, toPx, px2t, lo, hi, y, h) {
+  svg.classList.add("drag");
+  svg.addEventListener("mousedown", (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    const clamp = (v) => Math.max(lo, Math.min(hi, v));
+    const a = clamp(toPx(ev));
+    const band = el("rect", { x: a, y, width: 0, height: h, fill: "var(--ink)", "fill-opacity": 0.10,
+      stroke: "var(--ink-2)", "stroke-dasharray": "3 3", "pointer-events": "none" }, svg);
+    const move = (e) => {
+      const b = clamp(toPx(e));
+      band.setAttribute("x", Math.min(a, b)); band.setAttribute("width", Math.abs(b - a));
+    };
+    const up = (e) => {
+      removeEventListener("mousemove", move); removeEventListener("mouseup", up);
+      const b = clamp(toPx(e));
+      band.remove();
+      if (Math.abs(b - a) >= 5) selectTime(px2t(Math.min(a, b)), px2t(Math.max(a, b)));
+    };
+    addEventListener("mousemove", move); addEventListener("mouseup", up);
+  });
 }
 // Trailing window, never crossing a pull boundary: sum(values)/sum(dt) for
 // rates, dt-weighted mean for levels.
@@ -233,6 +325,9 @@ function render() {
   const main = document.getElementById("main");
   main.innerHTML = "";
   charts.length = 0;
+  document.getElementById("tip").style.display = "none";
+  tipOwner = null;
+  updateSelInfo();
   if (!run) return;
   if (state.table) { renderTable(main); return; }
   const grid = document.createElement("div");
@@ -272,7 +367,8 @@ function frame(card, height) {
   });
   // Time axis: run clock for all pulls, pull clock for one pull.
   const base = state.view === "all" ? 0 : t0;
-  const span = t1 - t0, step = [10, 15, 30, 60, 120][[10, 15, 30, 60, 120].findIndex((v) => span / v <= 8)] || 300;
+  const STEPS = [1, 2, 5, 10, 15, 30, 60, 120];
+  const span = t1 - t0, step = STEPS[STEPS.findIndex((v) => span / v <= 8)] || 300;
   for (let v = Math.ceil((t0 - base) / step) * step; v <= t1 - base; v += step) {
     const tx = el("text", { x: x(v + base), y: H - 6, "text-anchor": "middle" }, svg);
     tx.textContent = mmss(v);
@@ -336,7 +432,7 @@ const EVENT_STYLE = {
 function timeline(grid) {
   const card = document.createElement("div");
   card.className = "card wide";
-  card.innerHTML = `<h2>Events</h2><p class="note">Ticks: ability presses · ▲ enemy interrupted (kick) · ◆ poise break · ○ own cast stopped · ✕ death (red)</p>`;
+  card.innerHTML = `<h2>Events</h2><p class="note">Drag across any chart to select a time range · Ticks: ability presses · ▲ enemy interrupted (kick) · ◆ poise break · ○ own cast stopped · ✕ death (red)</p>`;
   grid.appendChild(card);
   const rows = run.heroNames.length;
   const f = frame(card, 34 + rows * 30);
@@ -400,6 +496,8 @@ function attachHover(f, rowsAt, dotsAt) {
   const tip = document.getElementById("tip");
   const s = run.series;
   const hit = el("rect", { x: m.l, y: 0, width: f.W - m.l - m.r, height: H, fill: "transparent" }, svg);
+  dragSelect(svg, (ev) => { const r = svg.getBoundingClientRect(); return (ev.clientX - r.left) * f.W / r.width; },
+    f.px2t, m.l, f.W - m.r, m.t, H - m.t - m.b);
   hit.addEventListener("mousemove", (ev) => {
     const r = svg.getBoundingClientRect();
     const px = (ev.clientX - r.left) * f.W / r.width;
@@ -481,6 +579,67 @@ function iconUrl(path) {
 function initials(name) {
   return name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 }
+const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// What a button does, from the kit text the HUD shows (metricsVersion 3).
+function abilityTip(hero, slot) {
+  if (slot === -1) {
+    const p = hero.passive || {};
+    return `<div class="row"><span class="k">Passive</span><b>${esc(p.name || "(passive)")}</b></div>` +
+      `<div class="desc">${esc(p.desc || "Damage and effects from no button: the passive, items, infusions.")}</div>`;
+  }
+  if (slot === -2) return `<div class="row"><b>Poise break</b></div><div class="desc">What this hero's poise breaks did: the stun, silence, interrupt and Off Balance that follow a break.</div>`;
+  const b = (hero.kitButtons || []).find((q) => q.slot === slot);
+  if (!b) return "";
+  const meta = [b.cooldownMs > 0 ? `${fmt(b.cooldownMs / 1000, b.cooldownMs < 10000 ? 1 : 0)} s cooldown` : "no cooldown",
+    b.castMs > 0 ? `${(b.castMs / 1000).toFixed(1)} s cast` : "instant", b.onGcd ? "on the GCD" : "off the GCD"];
+  return `<div class="row"><b>${esc(b.name)}</b></div>` +
+    (b.desc ? `<div class="desc">${esc(b.desc)}</div>` : `<div class="meta">No description in this file (re-run the sim for metricsVersion 3).</div>`) +
+    `<div class="meta">${meta.join(" · ")}</div>`;
+}
+function iconHtml(url, name) {
+  return url ? `<img src="${url}" alt="" onerror="this.replaceWith(document.createTextNode('${initials(name)}'))">` : initials(name);
+}
+// Per ability, for the hero in the ability timeline: how much of the
+// picked metric each button did in the samples in view.
+const AB_METRICS = [
+  ["damage", "Damage", "Damage dealt to enemies"],
+  ["heal", "Healing", "Effective healing (overheal excluded)"],
+  ["overheal", "Overheal", "Healing that found no missing health"],
+  ["threat", "Threat", "Threat generated"],
+  ["poise", "Poise damage", "Poise taken off enemies"],
+  ["mitigationGiven", "Mitigation given", "Damage prevented on allies and self"],
+  ["ampGiven", "Damage amp given", "Extra damage dealt because of this hero's buffs and debuffs"],
+];
+function abilityBreakdown(card, hero, i0, i1, count) {
+  const s = run.series, by = s.heroes[hero.name] && s.heroes[hero.name].bySlot;
+  const key = state.abMetric;
+  const def = AB_METRICS.find((m) => m[0] === key) || AB_METRICS[0];
+  let secs = 0;
+  for (let i = i0; i <= i1; i++) secs += s.dt[i];
+  const whole = i0 === 0 && i1 === s.t.length - 1;
+  const legacyKey = { mitigationGiven: "mitigated", ampGiven: "amp" }[key] || key;
+  const rows = (hero.abilities || []).map((a) => {
+    let v = 0;
+    if (by) { const col = by[a.slot] && by[a.slot][key]; if (col) for (let i = i0; i <= i1; i++) v += col[i]; }
+    else v = a[legacyKey] || 0;  // an older file: whole-run totals only
+    const b = (hero.kitButtons || []).find((q) => q.slot === a.slot);
+    return { slot: a.slot, name: b ? b.name : a.name, icon: b ? b.icon : null, v, n: count[a.slot] || 0 };
+  }).filter((r) => r.v > 0.5).sort((a, b) => b.v - a.v);
+  const total = rows.reduce((a, r) => a + r.v, 0);
+  const box = document.createElement("div");
+  box.className = "ab";
+  box.innerHTML = `<div class="ab-head"><h2>${esc(hero.name)} by ability</h2>
+    <select id="abMetric">${AB_METRICS.map(([k, l]) => `<option value="${k}" ${k === key ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <p class="note">${def[2]} · ${fmt(total)} total, ${fmt(total / Math.max(1e-6, secs), 1)}/s over ${mmss(secs)} of fight${by ? (whole ? "" : " in view") : " · whole run (this file has no per-ability series)"}</p></div>` +
+    (rows.length ? `<div class="ab-row hd"><span>Ability</span><span></span><span class="v">Total</span><span class="sh">Share</span><span class="ps">Per second</span></div>` +
+      rows.map((r) => `<div class="ab-row"><span class="who" data-tip-slot="${r.slot}"><span class="ico">${iconHtml(iconUrl(r.icon), r.name)}</span><span class="nm">${esc(r.name)}</span></span>` +
+        `<span class="bar"><i style="width:${(r.v / rows[0].v * 100).toFixed(1)}%;background:var(${run.color[hero.name]})"></i></span>` +
+        `<span class="v">${fmt(r.v)}</span><span class="sh">${fmt(r.v / total * 100, 1)}%</span>` +
+        `<span class="ps">${fmt(r.v / Math.max(1e-6, secs), 1)}</span></div>`).join("")
+      : `<p class="note">No ${def[1].toLowerCase()} from ${esc(hero.name)} in this range.</p>`);
+  card.appendChild(box);
+  box.querySelector("#abMetric").addEventListener("change", (e) => { state.abMetric = e.target.value; render(); });
+}
 function abilityTimeline(grid) {
   const heroes = (run.heroes || []).filter((h) => h.kitButtons && h.kitButtons.length);
   if (!heroes.length) return;  // an older metrics file
@@ -491,7 +650,7 @@ function abilityTimeline(grid) {
   grid.appendChild(card);
   const head = document.createElement("div");
   head.className = "atl-head";
-  head.innerHTML = `<h2>Ability timeline</h2><div class="atl-tabs">${heroes.map((h) =>
+  head.innerHTML = `<h2>Abilities</h2><div class="atl-tabs">${heroes.map((h) =>
     `<button data-h="${h.name}" aria-pressed="${h.name === hero.name}"><i style="background:var(${run.color[h.name]})"></i>${h.name}</button>`).join("")}</div>
     <label class="note" style="display:flex;gap:6px;align-items:center;margin:0">Zoom <select id="atlZoom">
     ${[["fit", "Fit"], [10, "10 px/s"], [30, "30 px/s"], [80, "80 px/s"], [200, "200 px/s"]].map(([v, l]) =>
@@ -513,6 +672,7 @@ function abilityTimeline(grid) {
     if ((e.kind === "press" && !castSlots.has(e.slot)) || e.kind === "cast" || e.kind === "channel")
       count[e.slot] = (count[e.slot] || 0) + 1;
   }
+  abilityBreakdown(card, hero, i0, i1, count);
   const wrap = document.createElement("div");
   wrap.className = "atl";
   card.appendChild(wrap);
@@ -521,7 +681,7 @@ function abilityTimeline(grid) {
   names.innerHTML = `<div class="atl-axis-pad"></div>` + buttons.map((b) => {
     const url = iconUrl(b.icon);
     const n = count[b.slot] || 0;
-    return `<div class="atl-name ${n ? "" : "unused"}"><span class="ico">${url ? `<img src="${url}" alt="" onerror="this.replaceWith(document.createTextNode('${initials(b.name)}'))">` : initials(b.name)}</span>` +
+    return `<div class="atl-name ${n ? "" : "unused"}" data-tip-slot="${b.slot}"><span class="ico">${iconHtml(url, b.name)}</span>` +
       `<span class="nm">${b.name}${b.castMs > 0 ? ` <small>${(b.castMs / 1000).toFixed(1)} s cast</small>` : ""}</span><span class="ct">${n}</span></div>`;
   }).join("");
   wrap.appendChild(names);
@@ -587,16 +747,18 @@ function abilityTimeline(grid) {
         const tx = el("text", { x: xb + 3, y: y + ROW / 2 + 6, style: `fill:var(${m.color});font-size:17px;font-weight:700` }, marks);
         tx.textContent = m.sym;
       }
-      hits.push([xa, xb + (m ? 16 : 0), y, y + ROW,
+      hits.push([xa, xb + (m ? 16 : 0), y, y + ROW, e.slot,
         `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>${e.kind === "cast" ? (k === "landed" ? "landed" : e.detail) : "channel"}</b></div>` +
         `<div class="h">${e.dur.toFixed(2)} s${b.castMs > 0 ? ` of ${(b.castMs / 1000).toFixed(2)} s` : ""}</div>`]);
     } else if (e.kind === "press" && !castSlots.has(e.slot)) {
       addIcon(e, url, b.name);
-      hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>pressed</b></div>`]);
+      hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, e.slot, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>pressed</b></div>`]);
     }
   }
   svg.appendChild(icons);
   svg.appendChild(marks);
+  dragSelect(svg, (ev) => ev.clientX - svg.getBoundingClientRect().left, (px) => t0 + (px - 4) / pps,
+    4, x(t1), AX, H - AX);
   // Hover: what is under the pointer, and the shared cursor on every chart.
   const cursor = el("line", { y1: AX, y2: H, stroke: "var(--ink-2)", visibility: "hidden" }, svg);
   const tip = document.getElementById("tip");
@@ -610,7 +772,9 @@ function abilityTimeline(grid) {
     for (const o of charts) placeCursor(o, best);
     const under = hits.filter((h) => px >= h[0] - 2 && px <= h[1] + 2 && py >= h[2] && py <= h[3]);
     if (!under.length) { tip.style.display = "none"; return; }
-    tip.innerHTML = under.slice(-3).map((h) => h[4]).join("<hr style='border:0;border-top:1px solid var(--grid)'>");
+    const top = under.slice(-3);
+    tip.innerHTML = top.map((h) => h[5]).join("<hr style='border:0;border-top:1px solid var(--grid)'>") +
+      "<hr style='border:0;border-top:1px solid var(--grid)'>" + abilityTip(hero, top[top.length - 1][4]);
     tip.style.display = "block";
     const tw = tip.offsetWidth;
     tip.style.left = (ev.clientX + 16 + tw > innerWidth ? ev.clientX - tw - 16 : ev.clientX + 16) + "px";
@@ -641,7 +805,24 @@ function readFile(file) {
 document.getElementById("file").addEventListener("change", (e) => e.target.files[0] && readFile(e.target.files[0]));
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
-document.getElementById("view").addEventListener("change", (e) => { state.view = e.target.value; render(); });
+document.getElementById("view").addEventListener("change", (e) => { state.view = e.target.value; state.sel = null; render(); });
+document.getElementById("clearSel").addEventListener("click", clearSel);
+addEventListener("keydown", (e) => { if (e.key === "Escape") clearSel(); });
+// Ability tooltips: anything with data-tip-slot (a name or icon) shows what
+// that button of the hero in the ability timeline does.
+let tipOwner = null;
+document.addEventListener("mousemove", (ev) => {
+  const t = ev.target.closest && ev.target.closest("[data-tip-slot]");
+  const tip = document.getElementById("tip");
+  if (!t) { if (tipOwner) { tip.style.display = "none"; tipOwner = null; } return; }
+  const hero = (run.heroes || []).find((h) => h.name === state.atlHero);
+  if (!hero) return;
+  if (tipOwner !== t) { tip.innerHTML = abilityTip(hero, +t.dataset.tipSlot); tipOwner = t; }
+  tip.style.display = "block";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = (ev.clientX + 16 + tw > innerWidth ? ev.clientX - tw - 16 : ev.clientX + 16) + "px";
+  tip.style.top = (ev.clientY + 12 + th > innerHeight ? ev.clientY - th - 12 : ev.clientY + 12) + "px";
+});
 document.getElementById("smooth").addEventListener("change", (e) => { state.smooth = +e.target.value; render(); });
 document.getElementById("tableBtn").addEventListener("click", (e) => {
   state.table = !state.table; e.target.setAttribute("aria-pressed", state.table); render();

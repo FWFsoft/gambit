@@ -223,7 +223,7 @@ change needs more seeds.
 
 ## Time series and charts
 
-Every run's JSON (`metricsVersion` 2) has:
+Every run's JSON (`metricsVersion` 3) has:
 
 - `series`: one sample per second of fight time, column by column. `t`
   is the run's fight clock (it only runs during pulls), `dt` the sample's
@@ -233,13 +233,18 @@ Every run's JSON (`metricsVersion` 2) has:
   `mitigatedOnMe`; divide by `dt` for a rate) and states averaged over
   it (`hp` and `shield` as a share of max, `alive`, `hardCc`,
   `casting`). For enemies: `engaged`, `hardCc`, `silenced` (counts).
+  Per hero, `bySlot` splits the first seven amounts (`damage` to
+  `ampGiven`) by button, keyed by slot as in `abilities` (`-1` passive
+  and other sources, `-2` poise break), with only the amounts that are
+  ever nonzero. Each slot's column sums to that ability's total.
 - `events`: pull start and end, every press, cast stop, poise break,
   kick (hard or soft) and death, with time, hero and detail.
 - `balance`: the ledger check above, per hero.
 - `events` also holds a `cast` for every cast (start `t`, `dur`, and
   `detail`: `landed`, or why it stopped) and a `channel` for every held
   button; every press, cast and stop carries its `slot`.
-- Per hero: `kitButtons` (slot, name, icon, cast time, cooldown, GCD),
+- Per hero: `kitButtons` (slot, name, icon, cast time, cooldown, GCD,
+  and `desc`, the tooltip text the HUD shows), `passive` (name, desc),
   `movement` (seconds moving and distance in fights) and `kit`, the
   kit's own counts and seconds (below).
 
@@ -282,7 +287,13 @@ time: every button as a row with its icon and how many times it was
 pressed, time across the top, the icon at every press, a bar for every
 cast as long as it ran, and a mark where a cast did not land (✕ an
 enemy stopped it, ⊘ fizzled, ↩ cancelled by moving, ✝ died). Zoom from
-the whole view to 200 px a second, and scroll. `python3 tools/sim_charts/bundle.py run.json
+the whole view to 200 px a second, and scroll. Above it, the hero's
+**by ability** bars: damage, healing, overheal, threat, poise,
+mitigation or amp given (pick in the drop-down) per button, with its
+share and rate. Hover a button's name or icon for what it does. **Drag
+across any chart** to select a time range: every chart, the events, the
+ability timeline and the by-ability bars narrow to it. The pinned header
+shows the range; Clear selection (or Esc) gives back the whole view. `python3 tools/sim_charts/bundle.py run.json
 out.html` makes one file with the run inside, to share.
 
 ## JSON

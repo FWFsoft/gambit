@@ -86,7 +86,11 @@ If a question needs a number the sim doesn't count yet, add a `kitNote`
 
 Bundle the typical run into the chart viewer (one self-contained HTML
 file: charts, per-pull table, ability timeline with icons, cast bars and
-stop marks), then publish it with the claude-artifacts tools.
+stop marks, per-ability bars with a metric drop-down, ability tooltips,
+and drag-to-select a time range that scopes everything), then publish it
+with the claude-artifacts tools. The run must be `metricsVersion` 3 or
+later for time-scoped ability bars and tooltips: re-run the sim if it is
+older.
 
 ```bash
 python3 tools/sim_charts/bundle.py $S/new.seedN.json $S/<hero>-run.html "<Hero> tuning: <what changed>"

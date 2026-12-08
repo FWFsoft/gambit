@@ -104,6 +104,8 @@ struct Hero {
   std::array<int, BUCKETS> lastBreaks{}, lastHard{}, lastSoft{};
   // Running totals at the last time-series sample (Series::FIELDS).
   std::array<float, 10> lastSample{};  // Series::AMOUNTS
+  // The same per button (Series::SLOT_AMOUNTS), for per-ability series.
+  std::array<std::array<float, 7>, BUCKETS> lastSlot{};
   std::deque<float> hp;  // health fraction per tick, last 5 s
   // Mina: Heat on the ball and the Big One when they were spent.
   int lastHeat = 0, lastBig = 0;
@@ -162,8 +164,11 @@ struct Series {
   static constexpr const char* AMOUNT_NAMES[AMOUNTS] = {
       "damage",          "heal",     "overheal", "threat", "poise",
       "mitigationGiven", "ampGiven", "taken",    "rawIn",  "mitigatedOnMe"};
+  // Per button (a Ledger bucket): the first SLOT_AMOUNTS of AMOUNTS.
+  static constexpr int SLOT_AMOUNTS = 7;
   struct HeroSample {
     float amount[AMOUNTS] = {};
+    std::array<std::array<float, SLOT_AMOUNTS>, BUCKETS> slot{};
     float hp = 0.0f, shield = 0.0f;  // at the end of the sample
     float alive = 0.0f, hardCc = 0.0f, casting = 0.0f;  // seconds of it
   };
@@ -283,6 +288,7 @@ class Run {
       totals(id, h.pullStart);
       h.pullAliveTicks = 0;
       cumulative(id, h.lastSample.data());
+      cumulativeSlots(id, h.lastSlot);
       h.iAlive = h.iCc = h.iCast = 0;
       const Ledger L = ledgerOf(id);
       for (int s = 0; s < BUCKETS; s++) {
@@ -930,7 +936,7 @@ class Run {
 
   // The same, for scripts: --metrics FILE.
   void writeJson(FILE* f) const {
-    std::fprintf(f, "\"metricsVersion\": 2,\n");
+    std::fprintf(f, "\"metricsVersion\": 3,\n");
     writeSeries(f);
     std::fprintf(f, ",\n");
     writeEvents(f);
@@ -1048,19 +1054,25 @@ class Run {
         for (int s = 0; kit && s < SLOTS; s++) {
           const Arena::AbilityInfo* a = Arena::slotAbility(*kit, s);
           if (!a || !h.exists[s]) continue;
-          std::fprintf(f,
-                       "%s{\"slot\": %d, \"name\": \"%s\", \"icon\": \"%s\", "
-                       "\"castMs\": %.0f, \"cooldownMs\": %.0f, \"onGcd\": %s, "
-                       "\"mode\": %d}",
-                       firstButton ? "" : ", ", s,
-                       jsonEscape(h.names[s]).c_str(),
-                       a->icon ? jsonEscape(a->icon).c_str() : "", a->castMs,
-                       a->cooldownMs, a->onGcd ? "true" : "false",
-                       static_cast<int>(a->mode));
+          std::fprintf(
+              f,
+              "%s{\"slot\": %d, \"name\": \"%s\", \"icon\": \"%s\", "
+              "\"castMs\": %.0f, \"cooldownMs\": %.0f, \"onGcd\": %s, "
+              "\"mode\": %d, \"desc\": \"%s\"}",
+              firstButton ? "" : ", ", s, jsonEscape(h.names[s]).c_str(),
+              a->icon ? jsonEscape(a->icon).c_str() : "", a->castMs,
+              a->cooldownMs, a->onGcd ? "true" : "false",
+              static_cast<int>(a->mode),
+              a->description ? jsonEscape(a->description).c_str() : "");
           firstButton = false;
         }
+        std::fprintf(
+            f, "],\n   \"passive\": {\"name\": \"%s\", \"desc\": \"%s\"}",
+            kit && kit->passiveName ? jsonEscape(kit->passiveName).c_str() : "",
+            kit && kit->passiveDescription
+                ? jsonEscape(kit->passiveDescription).c_str()
+                : "");
       }
-      std::fprintf(f, "]");
       std::fprintf(f,
                    ",\n   \"movement\": {\"movingSeconds\": %.1f, "
                    "\"distance\": %.0f, \"chasingBallSeconds\": %.1f, "
@@ -1190,7 +1202,34 @@ class Run {
       column(
           "casting",
           [h](const Series::Sample& x) { return x.heroes[h].casting; }, "%.2f");
-      std::fprintf(f, "}");
+      // Per button, keyed by the slot as in "abilities" (-1 passive, -2
+      // poise break); only amounts that are ever nonzero.
+      std::fprintf(f, ", \"bySlot\": {");
+      bool firstSlot = true;
+      for (int b = 0; b < BUCKETS; b++) {
+        const int key = b == Ledger::BREAK ? -2 : (b >= SLOTS ? -1 : b);
+        bool firstAmount = true;
+        for (int k = 0; k < Series::SLOT_AMOUNTS; k++) {
+          bool any = false;
+          for (const auto& x : v) any = any || x.heroes[h].slot[b][k] != 0.0f;
+          if (!any) continue;
+          if (firstAmount) {
+            std::fprintf(f, "%s\"%d\": {", firstSlot ? "" : ", ", key);
+            firstSlot = false;
+          } else {
+            std::fprintf(f, ", ");
+          }
+          firstAmount = false;
+          column(
+              Series::AMOUNT_NAMES[k],
+              [h, b, k](const Series::Sample& x) {
+                return x.heroes[h].slot[b][k];
+              },
+              "%.1f");
+        }
+        if (!firstAmount) std::fprintf(f, "}");
+      }
+      std::fprintf(f, "}}");
     }
     std::fprintf(f, "}}");
   }
@@ -1319,6 +1358,17 @@ class Run {
     events.push_back(std::move(e));
   }
 
+  // The ledger's running totals per button behind Series::SLOT_AMOUNTS.
+  void cumulativeSlots(
+      uint32_t id,
+      std::array<std::array<float, Series::SLOT_AMOUNTS>, BUCKETS>& out) const {
+    const Ledger L = ledgerOf(id);
+    for (int s = 0; s < BUCKETS; s++) {
+      out[s] = {L.damage[s], L.heal[s],      L.overheal[s], L.threat[s],
+                L.poise[s],  L.mitigated[s], L.amp[s]};
+    }
+  }
+
   // The ledger's running totals behind Series::AMOUNTS.
   void cumulative(uint32_t id, float out[Series::AMOUNTS]) const {
     const Ledger L = ledgerOf(id);
@@ -1354,6 +1404,14 @@ class Run {
         hs.amount[k] = now[k] - h.lastSample[k];
         h.lastSample[k] = now[k];
       }
+      std::array<std::array<float, Series::SLOT_AMOUNTS>, BUCKETS> nowSlot;
+      cumulativeSlots(id, nowSlot);
+      for (int b = 0; b < BUCKETS; b++) {
+        for (int k = 0; k < Series::SLOT_AMOUNTS; k++) {
+          hs.slot[b][k] = nowSlot[b][k] - h.lastSlot[b][k];
+        }
+      }
+      h.lastSlot = nowSlot;
       hs.hp = p.isDead() ? 0.0f : p.health / std::max(1.0f, p.maxHealth);
       hs.shield = p.shield;
       hs.alive = h.iAlive / static_cast<float>(HZ);
