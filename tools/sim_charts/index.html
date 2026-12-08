@@ -85,6 +85,9 @@ button.sort:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px
 th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--ink); }
 .sort-mark { display: inline-block; width: 0.8em; font-size: 10px; }
 .err { color: var(--critical); }
+.scroll { overflow-x: auto; }
+.dim { color: var(--ink-2); font-size: 11px; white-space: nowrap; }
+table.hp-prof td, table.hp-prof th { white-space: nowrap; }
 /* Ability timeline: names down the left, time across the top. */
 .atl-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
   margin-bottom: 8px; }
@@ -185,13 +188,15 @@ const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
 // ---- Chart definitions ----------------------------------------------------
 // kind "rate": per-second rate of a per-sample amount (value / dt), smoothed.
 // kind "level": a state sampled each second (fraction or count), smoothed.
+// raw: drawn as recorded, never smoothed (so a one-second dip or spike shows).
 const HERO_CHARTS = [
   { key: "damage", title: "Damage per second", note: "Damage dealt to enemies", kind: "rate" },
   { key: "heal", title: "Healing per second", note: "Effective healing (overheal excluded)", kind: "rate" },
   { key: "threat", title: "Threat per second", note: "Threat generated", kind: "rate" },
   { key: "poise", title: "Poise damage per second", note: "Poise taken off enemies", kind: "rate" },
-  { key: "hp", title: "Health", note: "Health as a share of max; 0 while dead", kind: "level", pct: true, max: 1 },
+  { key: "hpLow", title: "Health (lowest each second)", note: "Lowest health in each second as a share of max; 0 while dead. Not smoothed, so every dip shows", kind: "level", pct: true, max: 1, raw: true },
   { key: "taken", title: "Damage taken per second", note: "Health lost, after all mitigation", kind: "rate" },
+  { key: "takenPct", title: "Damage taken, % of max health", note: "Health bar lost in each second, after all mitigation. Not smoothed: the tall spikes are the bursts", kind: "level", pct: true, raw: true, needs: "maxHp" },
   { key: "mitigationGiven", title: "Mitigation given per second", note: "Damage this hero prevented on allies and self", kind: "rate" },
   { key: "ampGiven", title: "Damage amp given per second", note: "Extra damage dealt because of this hero's buffs and debuffs", kind: "rate" },
   { key: "hardCc", title: "Hero hard CC'd", note: "Share of each second spent stunned, grappled or confused", kind: "level", pct: true, max: 1 },
@@ -214,6 +219,14 @@ function load(obj) {
   run = obj;
   const s = run.series;
   run.heroNames = Object.keys(s.heroes);
+  // Derived per-second columns. hpLow: the lowest health in the second
+  // (metricsVersion 4), else the health at its end. takenPct: damage taken
+  // as a share of max health (needs maxHp, metricsVersion 4).
+  for (const h of run.heroNames) {
+    const hs = s.heroes[h];
+    hs.hpLow = hs.hpMin || hs.hp;
+    if (hs.maxHp) hs.takenPct = hs.taken.map((v, i) => hs.maxHp[i] > 0 ? v / hs.maxHp[i] : null);
+  }
   // Colour follows the hero: fixed by crew order, never by rank or filter.
   const crew = (run.crew || "").split(",").filter(Boolean);
   const order = crew.length ? crew : run.heroNames;
@@ -348,13 +361,15 @@ function render() {
   if (state.table) renderTable(grid);
   else {
     for (const def of HERO_CHARTS) {
-      const lines = run.heroNames.map((h) => ({
-        name: h, color: run.color[h], vals: smoothed(s.heroes[h][def.key], def.kind) }));
+      if (def.needs && !s.heroes[run.heroNames[0]][def.needs]) continue;
+      const lines = run.heroNames.map((h) => ({ name: h, color: run.color[h],
+        vals: def.raw ? s.heroes[h][def.key] : smoothed(s.heroes[h][def.key], def.kind) }));
       lineChart(grid, def, lines);
     }
     lineChart(grid, { title: "Enemies", note: "Enemies engaged, hard CC'd and silenced (count, averaged over each second)", kind: "level" },
       ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
   }
+  healthProfile(grid);
   timeline(grid);
   abilityTimeline(grid);
 }
@@ -635,6 +650,78 @@ function renderTable(grid) {
   }
 }
 
+
+// Health profile: one row per hero over the current scope. How close they
+// came to dying, how bursty the damage they took was, and how long it took
+// to get back to full after a dip.
+const DIP = 0.8, TOPPED = 0.95;  // a dip starts under 80%; topped off at 95%
+function healthProfile(grid) {
+  const s = run.series, { i0, i1 } = indices();
+  const card = document.createElement("div");
+  card.className = "card wide";
+  card.innerHTML = `<h2>Health profile</h2><p class="note">How close each hero came to dying, how spiky the damage they took was, ` +
+    `and how long it took to get back to full. Bursts are the most health lost in any 1, 3 or 5 s (after mitigation, as a share of max health); ` +
+    `peak ÷ avg is the worst second over the average second alive. A dip starts when health falls under ${DIP * 100}%; ` +
+    `top-off is the time from its lowest point back to ${TOPPED * 100}% (any healing counts, the hero's own included; 1 s resolution). ` +
+    `Not topped off: the pull ended or the hero died first.</p>`;
+  grid.appendChild(card);
+  const hs0 = s.heroes[run.heroNames[0]];
+  if (!hs0.maxHp) {
+    card.insertAdjacentHTML("beforeend", `<p class="note err">This file has no per-second max health or lowest health. Re-run the sim (metricsVersion 4) for this table.</p>`);
+    return;
+  }
+  const sameSpan = (a, b) => s.pull[a] === s.pull[b] && s.attempt[a] === s.attempt[b];
+  const rows = run.heroNames.map((h) => {
+    const hs = s.heroes[h];
+    let low = Infinity, lowT = null, died = 0, b50 = 0, b25 = 0, aliveS = 0, takenSum = 0;
+    const worst = { 1: 0, 3: 0, 5: 0 };
+    const tops = []; let open = 0;
+    let dip = null;  // { low, iLow }
+    for (let i = i0; i <= i1; i++) {
+      if (i > i0 && !sameSpan(i, i - 1) && dip) { open++; dip = null; }
+      aliveS += hs.alive[i]; b50 += hs.below50[i]; b25 += hs.below25[i];
+      takenSum += hs.takenPct[i] || 0;
+      if (hs.alive[i] > 0 && hs.hpLow[i] < low) { low = hs.hpLow[i]; lowT = s.t[i]; }
+      for (const w of [1, 3, 5]) {
+        let sum = 0;
+        for (let j = i; j >= i0 && sameSpan(i, j) && s.t[i] - s.t[j] < w - 1e-6; j--) sum += hs.takenPct[j] || 0;
+        worst[w] = Math.max(worst[w], sum);
+      }
+      const dead = hs.hp[i] <= 0;
+      if (dead) {
+        if (i === i0 || hs.hp[i - 1] > 0 || !sameSpan(i, i - 1)) died++;
+        if (dip) { open++; dip = null; }
+        continue;
+      }
+      if (!dip && hs.hpLow[i] < DIP) dip = { low: hs.hpLow[i], iLow: i };
+      if (dip) {
+        if (hs.hpLow[i] < dip.low) dip = { low: hs.hpLow[i], iLow: i };
+        if (hs.hp[i] >= TOPPED) { tops.push(s.t[i] - s.t[dip.iLow]); dip = null; }
+      }
+    }
+    if (dip) open++;
+    tops.sort((a, b) => a - b);
+    const avg = aliveS > 0 ? takenSum / aliveS : 0;
+    return { h, low: low === Infinity ? null : low, lowT, died, b50, b25, avg, worst, tops, open,
+      peak: avg > 0 ? worst[1] / avg : null };
+  });
+  // Under 10%, one decimal: 0.3% is not a death.
+  const pct = (v) => v == null ? "–" : fmt(v * 100, v < 0.1 ? 1 : 0) + "%";
+  const secs = (v) => v == null ? "–" : v < 1 ? "<1 s" : fmt(v, 0) + " s";
+  const median = (a) => a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null;
+  let html = `<div class="scroll"><table class="hp-prof"><tr><th>Hero</th><th>Lowest</th><th>Deaths</th><th>Under 50%</th><th>Under 25%</th>` +
+    `<th>Taken avg/s</th><th>Worst 1 s</th><th>Worst 3 s</th><th>Worst 5 s</th><th>Peak ÷ avg</th>` +
+    `<th>Dips</th><th>Top-off median</th><th>Top-off longest</th><th>Not topped off</th></tr>`;
+  for (const r of rows) {
+    html += `<tr><td>${r.h}</td>` +
+      `<td title="${r.lowT == null ? "" : pullClock(r.lowT)}">${pct(r.low)}${r.lowT == null ? "" : ` <span class="dim">${pullClock(r.lowT)}</span>`}</td>` +
+      `<td>${r.died}</td><td>${fmt(r.b50, 1)} s</td><td>${fmt(r.b25, 1)} s</td>` +
+      `<td>${fmt(r.avg * 100, 1)}%</td><td>${pct(r.worst[1])}</td><td>${pct(r.worst[3])}</td><td>${pct(r.worst[5])}</td>` +
+      `<td>${r.peak == null ? "–" : "×" + fmt(r.peak, 1)}</td>` +
+      `<td>${r.tops.length + r.open}</td><td>${secs(median(r.tops))}</td><td>${secs(r.tops.length ? r.tops[r.tops.length - 1] : null)}</td><td>${r.open}</td></tr>`;
+  }
+  card.insertAdjacentHTML("beforeend", html + "</table></div>");
+}
 
 // ---- Ability timeline -------------------------------------------------------
 // One hero at a time: every button as a row (icon and name on the left, how

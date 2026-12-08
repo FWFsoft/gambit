@@ -151,8 +151,12 @@ struct Hero {
   // Ledger totals when the pull started, and ticks alive in it.
   float pullStart[6] = {};
   int pullAliveTicks = 0;
-  // This sample so far: ticks alive, hard controlled, casting.
+  // This sample so far: ticks alive, hard controlled, casting; the lowest
+  // health fraction (0 while dead; above 1 until a tick is seen); ticks
+  // alive below half and a quarter health; max health at the last tick.
   int iAlive = 0, iCc = 0, iCast = 0;
+  float iHpMin = 2.0f, iMaxHp = 0.0f;
+  int iBelow50 = 0, iBelow25 = 0;
 };
 
 // The time series: one sample per second of pull time (the last of a
@@ -174,6 +178,9 @@ struct Series {
     std::array<std::array<float, SLOT_AMOUNTS>, BUCKETS> slot{};
     float hp = 0.0f, shield = 0.0f;  // at the end of the sample
     float alive = 0.0f, hardCc = 0.0f, casting = 0.0f;  // seconds of it
+    float hpMin = 0.0f;   // lowest health fraction in the sample (0 dead)
+    float below50 = 0.0f, below25 = 0.0f;  // seconds alive under 50%, 25%
+    float maxHp = 0.0f;   // max health at the end of the sample
   };
   struct Sample {
     float t = 0.0f, dt = 0.0f;  // seconds of pull time, from the run start
@@ -297,6 +304,8 @@ class Run {
       cumulative(id, h.lastSample.data());
       cumulativeSlots(id, h.lastSlot);
       h.iAlive = h.iCc = h.iCast = 0;
+      h.iHpMin = 2.0f;
+      h.iBelow50 = h.iBelow25 = 0;
       const Ledger L = ledgerOf(id);
       for (int s = 0; s < BUCKETS; s++) {
         h.lastBreaks[s] = L.breaks[s];
@@ -435,9 +444,15 @@ class Run {
       trackSpans(h, p.castSlot, p.chargeSlot);
       h.lastCastSlot = p.castSlot;
       h.lastUses = uses;
-      h.hp.push_back(p.isDead() ? 0.0f : p.health / std::max(1.0f, p.maxHealth));
+      const float hpNow =
+          p.isDead() ? 0.0f : p.health / std::max(1.0f, p.maxHealth);
+      h.hp.push_back(hpNow);
       while (static_cast<int>(h.hp.size()) > RECAP_TICKS + 1) h.hp.pop_front();
+      h.iHpMin = std::min(h.iHpMin, hpNow);
+      h.iMaxHp = p.maxHealth;
       if (p.isDead()) continue;
+      if (hpNow < 0.5f) h.iBelow50++;
+      if (hpNow < 0.25f) h.iBelow25++;
       h.fightTicks++;
       h.pullAliveTicks++;
       h.iAlive++;
@@ -950,7 +965,7 @@ class Run {
 
   // The same, for scripts: --metrics FILE.
   void writeJson(FILE* f) const {
-    std::fprintf(f, "\"metricsVersion\": 3,\n");
+    std::fprintf(f, "\"metricsVersion\": 4,\n");
     writeSeries(f);
     std::fprintf(f, ",\n");
     writeEvents(f);
@@ -1216,6 +1231,22 @@ class Run {
       column(
           "casting",
           [h](const Series::Sample& x) { return x.heroes[h].casting; }, "%.2f");
+      std::fprintf(f, ", ");
+      column(
+          "hpMin", [h](const Series::Sample& x) { return x.heroes[h].hpMin; },
+          "%.3f");
+      std::fprintf(f, ", ");
+      column(
+          "below50",
+          [h](const Series::Sample& x) { return x.heroes[h].below50; }, "%.2f");
+      std::fprintf(f, ", ");
+      column(
+          "below25",
+          [h](const Series::Sample& x) { return x.heroes[h].below25; }, "%.2f");
+      std::fprintf(f, ", ");
+      column(
+          "maxHp", [h](const Series::Sample& x) { return x.heroes[h].maxHp; },
+          "%.0f");
       // Per button, keyed by the slot as in "abilities" (-1 passive, -2
       // poise break); only amounts that are ever nonzero.
       std::fprintf(f, ", \"bySlot\": {");
@@ -1434,6 +1465,12 @@ class Run {
       hs.hardCc = h.iCc / static_cast<float>(HZ);
       hs.casting = h.iCast / static_cast<float>(HZ);
       h.iAlive = h.iCc = h.iCast = 0;
+      hs.hpMin = h.iHpMin > 1.5f ? hs.hp : h.iHpMin;
+      hs.below50 = h.iBelow50 / static_cast<float>(HZ);
+      hs.below25 = h.iBelow25 / static_cast<float>(HZ);
+      hs.maxHp = h.iMaxHp > 0.0f ? h.iMaxHp : p.maxHealth;
+      h.iHpMin = 2.0f;
+      h.iBelow50 = h.iBelow25 = 0;
       smp.heroes.push_back(hs);
     }
     const float ticks = static_cast<float>(std::max(1, sinceSample));
