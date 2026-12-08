@@ -30,6 +30,8 @@
 namespace SimMetrics {
 
 constexpr int SLOTS = Arena::SLOT_COUNT;
+using Ledger = AbilitySystem::Ledger;
+constexpr int BUCKETS = Ledger::N;  // slots, then OTHER, then BREAK
 constexpr int HZ = 60;
 constexpr int RECAP_TICKS = 5 * HZ;  // a death recap looks back 5 s
 constexpr int SAVE_WATCH_TICKS = 4 * HZ;
@@ -109,6 +111,39 @@ struct Hero {
   std::vector<float> calmToCell;  // seconds
   // Isaac.
   int saves = 0, savesWasted = 0, savesEarly = 0, savesThenDied = 0;
+  // Crowd control this hero's buttons held on engaged enemies, in ticks
+  // (hard: stunned, grappled, airborne, knocked; one source per enemy-tick).
+  std::array<int, BUCKETS> ccGiven{};
+  std::array<int, BUCKETS> silenceGiven{};
+  // Hard control on this hero (stunned, grappled, confused) and silence,
+  // in ticks alive in a fight, by what put it on.
+  int ccTaken = 0, silenceTaken = 0;
+  std::map<std::string, int> ccTakenBy;
+  // Casts that ended without firing, by why.
+  std::map<std::string, int> castStops;
+  // Buffs on this hero (ticks held, and from whom); effects this hero put
+  // on allies (ally-ticks) and on engaged enemies (enemy-ticks), by
+  // "Effect (button)".
+  std::map<std::string, int> buffTicks;
+  std::map<std::string, std::map<std::string, int>> buffFrom;
+  std::map<std::string, int> givenAllies, givenEnemies;
+  // Ledger totals when the pull started, and ticks alive in it.
+  float pullStart[6] = {};
+  int pullAliveTicks = 0;
+};
+
+// One pull attempt, for the per-pull table: how long it took and every
+// hero's damage, healing, threat and poise per second alive in it.
+struct PullRow {
+  int pull = 0, attempt = 0, deaths = 0;
+  std::string result;
+  float seconds = 0.0f;
+  struct PerHero {
+    std::string name;
+    float alive = 0, dmg = 0, heal = 0, threat = 0, poise = 0, mitig = 0,
+          amp = 0;
+  };
+  std::vector<PerHero> heroes;
 };
 
 class Run {
@@ -155,10 +190,41 @@ class Run {
   void startPull(int pullIndex) {
     pull = pullIndex;
     pullTick = 0;
+    pullDeaths = 0;
+    attempt = pullIndex == lastPullIndex ? attempt + 1 : 1;
+    lastPullIndex = pullIndex;
     for (auto& [id, h] : heroes) {
       h.hp.clear();
       h.lastCastSlot = -1;
+      totals(id, h.pullStart);
+      h.pullAliveTicks = 0;
     }
+  }
+
+  // The pull attempt is over: "cleared", "wiped" or "timeout".
+  void endPull(const char* result, float seconds) {
+    PullRow row;
+    row.pull = pull;
+    row.attempt = attempt;
+    row.result = result;
+    row.seconds = seconds;
+    row.deaths = pullDeaths;
+    for (uint32_t id : order) {
+      Hero& h = heroes[id];
+      float now[6];
+      totals(id, now);
+      PullRow::PerHero ph;
+      ph.name = h.name;
+      ph.alive = h.pullAliveTicks / static_cast<float>(HZ);
+      ph.dmg = now[0] - h.pullStart[0];
+      ph.heal = now[1] - h.pullStart[1];
+      ph.threat = now[2] - h.pullStart[2];
+      ph.poise = now[3] - h.pullStart[3];
+      ph.mitig = now[4] - h.pullStart[4];
+      ph.amp = now[5] - h.pullStart[5];
+      row.heroes.push_back(ph);
+    }
+    pullRows.push_back(row);
   }
 
   // After every sim.step() of a pull.
@@ -173,15 +239,27 @@ class Run {
       for (int s = 0; s < SLOTS; s++) pressed[s] = uses[s] != h.lastUses[s];
       // A cast that ended without firing: stopped by crowd control, or it
       // fizzled (target gone or out of reach, or no mana). Casts root.
+      // Casts root: moving cannot stop one, so it is control or a fizzle.
       if (h.lastCastSlot >= 0 && p.castSlot != h.lastCastSlot &&
           !pressed[h.lastCastSlot] && !p.isDead()) {
         const ActiveEffects& fx = abilities.effects().getPlayerEffects(id);
-        if (fx.hasEffect(EffectType::Stunned) ||
-            fx.hasEffect(EffectType::Silenced) || p.forcedMs > 0.0f) {
-          h.cancelledByCc++;
-        } else {
-          h.fizzled++;
+        std::string why;
+        for (EffectType t : {EffectType::Stunned, EffectType::Grappled,
+                             EffectType::Confused, EffectType::Silenced}) {
+          if (const EffectInstance* e = fx.findEffect(t)) {
+            why = std::string(EffectRegistry::get(t).name) + " by " +
+                  enemyName(e->creditId);
+            break;
+          }
         }
+        if (why.empty() && p.forcedMs > 0.0f) why = "knocked";
+        if (why.empty()) {
+          h.fizzled++;
+          why = "fizzled";
+        } else {
+          h.cancelledByCc++;
+        }
+        h.castStops[h.names[h.lastCastSlot] + ": " + why]++;
       }
       h.lastCastSlot = p.castSlot;
       h.lastUses = uses;
@@ -189,6 +267,31 @@ class Run {
       while (static_cast<int>(h.hp.size()) > RECAP_TICKS + 1) h.hp.pop_front();
       if (p.isDead()) continue;
       h.fightTicks++;
+      h.pullAliveTicks++;
+      {
+        const ActiveEffects& fx = abilities.effects().getPlayerEffects(id);
+        bool hard = false;
+        for (const EffectInstance& e : fx.effects) {
+          const std::string name = EffectRegistry::get(e.type).name;
+          if (e.type == EffectType::Stunned || e.type == EffectType::Grappled ||
+              e.type == EffectType::Confused) {
+            if (!hard) h.ccTakenBy[name + " by " + enemyName(e.creditId)]++;
+            hard = true;
+          } else if (e.type == EffectType::Silenced) {
+            h.silenceTaken++;
+          }
+          if (EffectRegistry::getCategory(e.type) != EffectCategory::Buff) continue;
+          h.buffTicks[name]++;
+          const std::string from = label(e.creditId, e.creditSlot);
+          h.buffFrom[name][from]++;
+          auto g = heroes.find(e.creditId);
+          if (g != heroes.end()) {
+            g->second.givenAllies[name + " (" + slotLabel(g->second, e.creditSlot) +
+                                  ")"]++;
+          }
+        }
+        h.ccTaken += hard;
+      }
       for (int s = 1; s < SLOTS; s++) {
         if (h.timed[s] && p.cooldownMs[s] <= 0.0f) h.readyTicks[s]++;
       }
@@ -239,6 +342,7 @@ class Run {
         }
       }
     }
+    stepEnemies();
     // Saves whose 4 s are up: judge them.
     for (auto it = watching.begin(); it != watching.end();) {
       if (tick - it->tick < SAVE_WATCH_TICKS) {
@@ -315,6 +419,7 @@ class Run {
       if (w.target == id) w.died = true;
     }
     recaps.push_back(r);
+    pullDeaths++;
   }
 
   void finish() {
@@ -324,46 +429,108 @@ class Run {
 
   // The text report.
   void print() const {
+    printPulls();
     std::printf("\n  per hero, per second alive in a fight:\n");
-    std::printf("    %-8s %6s %6s %5s %6s %5s %5s %7s %6s %6s %6s %5s %9s %7s %8s\n",
-                "hero", "fight", "DPS", "open%", "HPS", "over%", "eaten",
-                "prev/s", "self/s", "taken", "poise", "brk", "kick h/s",
-                "buttons", "fizzle/cc");
+    std::printf("    %-8s %6s %6s %6s %6s %6s %5s %5s %5s %6s %5s %9s %7s %8s\n",
+                "hero", "fight", "DPS", "HPS", "TPS", "PPS", "open%", "over%",
+                "eaten", "taken", "brk", "kick h/s", "buttons", "fizzle/cc");
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
-      const AbilitySystem::Ledger L = ledgerOf(id);
+      const Ledger L = ledgerOf(id);
       const float secs = std::max(1.0f, h.fightTicks / static_cast<float>(HZ));
-      float dmg = 0, open = 0, heal = 0, over = 0, eaten = 0, prev = 0, poise = 0;
+      float dmg = 0, open = 0, heal = 0, over = 0, eaten = 0, poise = 0,
+            threat = 0;
       int brk = 0, hard = 0, soft = 0;
-      for (int s = 0; s <= SLOTS; s++) {
+      for (int s = 0; s < BUCKETS; s++) {
         dmg += L.damage[s];
         open += L.intoOpening[s];
         heal += L.heal[s];
         over += L.overheal[s];
         eaten += L.healEaten[s];
-        prev += L.prevented[s];
         poise += L.poise[s];
+        threat += L.threat[s];
         brk += L.breaks[s];
         hard += L.kicksHard[s];
         soft += L.kicksSoft[s];
       }
       const auto [used, total] = buttons(id);
-      std::printf("    %-8s %5.0fs %6.0f %4.0f%% %6.0f %4.0f%% %5.0f %7.0f %6.0f "
-                  "%6.0f %6.0f %5d %4d/%-4d %3d/%-3d %3d/%-3d\n",
-                  h.name.c_str(), secs, dmg / secs,
-                  dmg > 0 ? 100.0f * open / dmg : 0.0f, heal / secs,
-                  heal + over > 0 ? 100.0f * over / (heal + over) : 0.0f,
-                  eaten, prev / secs, L.selfPrevented / secs, L.taken / secs,
-                  poise / secs, brk, hard, soft, used, total, h.fizzled,
+      std::printf("    %-8s %5.0fs %6.0f %6.0f %6.0f %6.1f %4.0f%% %4.0f%% %5.0f "
+                  "%6.0f %5d %4d/%-4d %3d/%-3d %3d/%-3d\n",
+                  h.name.c_str(), secs, dmg / secs, heal / secs, threat / secs,
+                  poise / secs, dmg > 0 ? 100.0f * open / dmg : 0.0f,
+                  heal + over > 0 ? 100.0f * over / (heal + over) : 0.0f, eaten,
+                  L.taken / secs, brk, hard, soft, used, total, h.fizzled,
                   h.cancelledByCc);
     }
-    std::printf("    (open%%: damage into a stunned, airborne, grappled or Off "
-                "Balance enemy; prev/s: kept off allies;\n"
-                "     self/s: own defences; kick h/s: hard (lockout) / soft; "
+    std::printf("    (TPS threat, PPS poise; open%%: damage into a stunned, "
+                "airborne, grappled or Off Balance enemy;\n"
+                "     kick h/s: casts stopped hard (lockout) / soft; "
                 "fizzle/cc: casts that found no target or mana / stopped by CC)\n");
+
+    std::printf("  mitigation (what came at each hero and what kept it off) and "
+                "damage amps:\n");
+    for (uint32_t id : order) {
+      const Hero& h = heroes.at(id);
+      const Ledger L = ledgerOf(id);
+      const float secs = std::max(1.0f, h.fightTicks / static_cast<float>(HZ));
+      float onMe = 0, gave = 0, amp = 0;
+      for (int k = 0; k < AbilitySystem::MIT_KINDS; k++) onMe += L.mitigatedOnMe[k];
+      for (int s = 0; s < BUCKETS; s++) {
+        gave += L.mitigated[s];
+        amp += L.amp[s];
+      }
+      std::printf("    %-8s in %.0f, %.0f%% mitigated:", h.name.c_str(), L.rawIn,
+                  L.rawIn > 0 ? 100.0f * onMe / L.rawIn : 0.0f);
+      printShares(L.mitigatedOnMe, AbilitySystem::MIT_KINDS, onMe,
+                  &AbilitySystem::mitigationKindName);
+      std::printf("\n             gave mitigation %.0f/s (%.0f/s to allies):",
+                  gave / secs, L.mitigatedForAllies / secs);
+      printSlots(h, L.mitigated, gave);
+      std::printf("\n             gave amp %.0f/s (%.0f/s to allies), got %.0f/s "
+                  "from allies:",
+                  amp / secs, L.ampToAllies / secs, L.ampReceived / secs);
+      printShares(L.ampByKind, AbilitySystem::AMP_KINDS, amp,
+                  &AbilitySystem::ampKindName);
+      std::printf("\n");
+    }
+
+    std::printf("  control:\n");
+    const float eng = std::max(1, engagedTicks) / static_cast<float>(HZ);
+    std::printf("    enemies hard CC'd %.0f%% of engaged time (%.1fs of %.0fs; "
+                "%.0fs on CC-immune anchors left out), silenced %.0f%%; "
+                "%.1fs from no hero\n",
+                100.0f * ccTicks / std::max(1, engagedTicks),
+                ccTicks / static_cast<float>(HZ), eng,
+                immuneTicks / static_cast<float>(HZ),
+                100.0f * silenceTicks / std::max(1, engagedTicks),
+                ccUnowned / static_cast<float>(HZ));
+    for (uint32_t id : order) {
+      const Hero& h = heroes.at(id);
+      const Ledger L = ledgerOf(id);
+      std::string cc, sil, hard, soft, taken, stops;
+      for (int s = 0; s < BUCKETS; s++) {
+        appendTicks(cc, slotLabel(h, s), h.ccGiven[s]);
+        appendTicks(sil, slotLabel(h, s), h.silenceGiven[s]);
+        appendCount(hard, slotLabel(h, s), L.kicksHard[s]);
+        appendCount(soft, slotLabel(h, s), L.kicksSoft[s]);
+      }
+      for (const auto& [why, n] : h.ccTakenBy) appendTicks(taken, why, n);
+      for (const auto& [why, n] : h.castStops) appendCount(stops, why, n);
+      const float fight = std::max(1, h.fightTicks);
+      std::printf("    %s\n", h.name.c_str());
+      std::printf("      CC on enemies: %s; silence: %s\n", orNone(cc).c_str(),
+                  orNone(sil).c_str());
+      std::printf("      interrupts hard: %s; soft: %s\n", orNone(hard).c_str(),
+                  orNone(soft).c_str());
+      std::printf("      hard CC'd %.1f%% of fight (%s), silenced %.1f%%\n",
+                  100.0f * h.ccTaken / fight, orNone(taken).c_str(),
+                  100.0f * h.silenceTaken / fight);
+      std::printf("      casts stopped: %s\n", orNone(stops).c_str());
+    }
+
     std::printf("  damage by target (thug enforcer hexer hulk ringleader pylon):\n");
     for (uint32_t id : order) {
-      const AbilitySystem::Ledger L = ledgerOf(id);
+      const Ledger L = ledgerOf(id);
       float sum = 0;
       for (int m = 1; m < Arena::INSTANCE_MOB_COUNT; m++) sum += L.damageToMob[m];
       std::printf("    %-8s", heroes.at(id).name.c_str());
@@ -372,15 +539,15 @@ class Run {
       }
       std::printf("\n");
     }
-    std::printf("  abilities (uses, then what they did; idle: share of fight time "
-                "it sat off cooldown):\n");
+    std::printf("  abilities (presses, then what they did; idle: share and "
+                "seconds of fight time it sat off cooldown, unpressed):\n");
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
-      const AbilitySystem::Ledger L = ledgerOf(id);
+      const Ledger L = ledgerOf(id);
       const auto& uses = usesOf(id);
       std::printf("    %s\n", h.name.c_str());
-      for (int s = 0; s <= SLOTS; s++) {
-        const bool other = s == SLOTS;
+      for (int s = 0; s < BUCKETS; s++) {
+        const bool other = s >= SLOTS;
         if (!other && !h.exists[s]) continue;
         const uint32_t n = other ? 0 : uses[s];
         std::string what;
@@ -394,26 +561,57 @@ class Run {
         add(" heal %.0f", L.heal[s]);
         add(" overheal %.0f", L.overheal[s]);
         add(" eaten %.0f", L.healEaten[s]);
-        add(" prevented %.0f", L.prevented[s]);
+        add(" threat %.0f", L.threat[s]);
+        add(" mitigated %.0f", L.mitigated[s]);
+        add(" amp %.0f", L.amp[s]);
         add(" poise %.0f", L.poise[s]);
         add(" breaks %.0f", L.breaks[s]);
         add(" hard kicks %.0f", L.kicksHard[s]);
         add(" soft kicks %.0f", L.kicksSoft[s]);
+        add(" CC %.1fs", h.ccGiven[s] / static_cast<double>(HZ));
+        add(" silence %.1fs", h.silenceGiven[s] / static_cast<double>(HZ));
         if (other && what.empty()) continue;
         const float idle = !other && h.timed[s] && h.fightTicks
                                ? 100.0f * h.readyTicks[s] / h.fightTicks : -1.0f;
         if (other) {
-          std::printf("      %-22s %5s %8s%s\n", "(passive, guards)", "", "",
-                      what.c_str());
+          std::printf("      %-22s %5s %14s%s\n",
+                      s == Ledger::BREAK ? "(poise break)" : "(passive, guards)",
+                      "", "", what.c_str());
         } else if (idle >= 0.0f) {
-          std::printf("      %-22s %5u  idle %3.0f%%%s\n", h.names[s].c_str(), n,
-                      idle, what.c_str());
+          std::printf("      %-22s %5u  idle %3.0f%% %4.0fs%s\n", h.names[s].c_str(),
+                      n, idle, h.readyTicks[s] / static_cast<float>(HZ),
+                      what.c_str());
         } else {
-          std::printf("      %-22s %5u %10s%s\n", h.names[s].c_str(), n, "",
+          std::printf("      %-22s %5u %14s%s\n", h.names[s].c_str(), n, "",
                       what.c_str());
         }
       }
     }
+    std::printf("  buff uptime (share of fight time alive; from whom) and "
+                "effects given (seconds summed over targets):\n");
+    for (uint32_t id : order) {
+      const Hero& h = heroes.at(id);
+      const float fight = std::max(1, h.fightTicks);
+      std::printf("    %s:", h.name.c_str());
+      if (h.buffTicks.empty()) std::printf(" (none)");
+      for (const auto& [name, ticks] : h.buffTicks) {
+        std::printf(" %s %.0f%%", name.c_str(), 100.0f * ticks / fight);
+        std::string from;
+        for (const auto& [who, n] : h.buffFrom.at(name)) appendTicks(from, who, n);
+        std::printf(" (%s);", from.c_str());
+      }
+      std::string allies, foes;
+      for (const auto& [k, n] : h.givenAllies) appendTicks(allies, k, n);
+      for (const auto& [k, n] : h.givenEnemies) appendTicks(foes, k, n);
+      std::printf("\n      gave heroes: %s\n      gave enemies: %s\n",
+                  orNone(allies).c_str(), orNone(foes).c_str());
+    }
+    std::printf("    debuffs on engaged enemies (share of enemy time):");
+    for (const auto& [name, n] : debuffTicks) {
+      std::printf(" %s %.0f%%;", name.c_str(),
+                  100.0f * n / std::max(1, engagedTicks + immuneTicks));
+    }
+    std::printf("\n");
     printSignals();
     if (!recaps.empty()) std::printf("  deaths:\n");
     for (const Recap& r : recaps) {
@@ -436,46 +634,120 @@ class Run {
 
   // The same, for scripts: --metrics FILE.
   void writeJson(FILE* f) const {
-    std::fprintf(f, "\"heroes\": [\n");
+    std::fprintf(f, "\"pullHeroes\": [");
+    for (size_t i = 0; i < pullRows.size(); i++) {
+      const PullRow& r = pullRows[i];
+      std::fprintf(f, "%s\n  {\"pull\": %d, \"attempt\": %d, \"result\": \"%s\", "
+                   "\"seconds\": %.1f, \"deaths\": %d, \"heroes\": [",
+                   i ? "," : "", r.pull, r.attempt, r.result.c_str(), r.seconds,
+                   r.deaths);
+      for (size_t k = 0; k < r.heroes.size(); k++) {
+        const PullRow::PerHero& p = r.heroes[k];
+        const float a = std::max(1.0f, p.alive);
+        std::fprintf(f, "%s{\"name\": \"%s\", \"alive\": %.1f, \"dps\": %.1f, "
+                     "\"hps\": %.1f, \"tps\": %.1f, \"pps\": %.2f, "
+                     "\"mitigationPs\": %.1f, \"ampPs\": %.1f}",
+                     k ? ", " : "", jsonEscape(p.name).c_str(), p.alive,
+                     p.dmg / a, p.heal / a, p.threat / a, p.poise / a,
+                     p.mitig / a, p.amp / a);
+      }
+      std::fprintf(f, "]}");
+    }
+    std::fprintf(f, "],\n\"enemyControl\": {\"engagedSeconds\": %.1f, "
+                 "\"immuneSeconds\": %.1f, \"hardCcSeconds\": %.1f, "
+                 "\"hardCcShare\": %.3f, \"silenceSeconds\": %.1f, "
+                 "\"fromNoHeroSeconds\": %.1f, \"debuffSeconds\": ",
+                 engagedTicks / static_cast<float>(HZ),
+                 immuneTicks / static_cast<float>(HZ),
+                 ccTicks / static_cast<float>(HZ),
+                 ccTicks / static_cast<float>(std::max(1, engagedTicks)),
+                 silenceTicks / static_cast<float>(HZ),
+                 ccUnowned / static_cast<float>(HZ));
+    writeTicks(f, debuffTicks);
+    std::fprintf(f, "},\n\"heroes\": [\n");
     for (size_t i = 0; i < order.size(); i++) {
       const uint32_t id = order[i];
       const Hero& h = heroes.at(id);
-      const AbilitySystem::Ledger L = ledgerOf(id);
+      const Ledger L = ledgerOf(id);
       const auto& uses = usesOf(id);
       const auto [used, total] = buttons(id);
       std::fprintf(f,
                    "  {\"name\": \"%s\", \"fightSeconds\": %.1f, \"taken\": %.0f, "
                    "\"selfPrevented\": %.0f, \"shieldedOnMe\": %.0f, "
                    "\"buttonsUsed\": %d, \"buttons\": %d, \"castsFizzled\": %d, "
-                   "\"castsCancelledByCc\": %d, \"damageToMob\": {",
+                   "\"castsCancelledByCc\": %d, \"rawIn\": %.0f, "
+                   "\"mitigationForAllies\": %.0f, \"ampToAllies\": %.0f, "
+                   "\"ampReceived\": %.0f, \"ccTakenSeconds\": %.1f, "
+                   "\"silenceTakenSeconds\": %.1f, \"damageToMob\": {",
                    jsonEscape(h.name).c_str(), h.fightTicks / static_cast<float>(HZ),
                    L.taken, L.selfPrevented, L.shieldedOnMe, used, total,
-                   h.fizzled, h.cancelledByCc);
+                   h.fizzled, h.cancelledByCc, L.rawIn, L.mitigatedForAllies,
+                   L.ampToAllies, L.ampReceived, h.ccTaken / static_cast<float>(HZ),
+                   h.silenceTaken / static_cast<float>(HZ));
       for (int m = 1; m < Arena::INSTANCE_MOB_COUNT; m++) {
         std::fprintf(f, "%s\"%s\": %.0f", m > 1 ? ", " : "",
                      Arena::instanceMobDef(static_cast<Arena::InstanceMob>(m)).key,
                      L.damageToMob[m]);
       }
-      std::fprintf(f, "},\n   \"signals\": {");
+      std::fprintf(f, "},\n   \"mitigatedOnMe\": {");
+      for (int k = 0; k < AbilitySystem::MIT_KINDS; k++) {
+        std::fprintf(f, "%s\"%s\": %.0f", k ? ", " : "",
+                     AbilitySystem::mitigationKindName(k), L.mitigatedOnMe[k]);
+      }
+      std::fprintf(f, "}, \"ampByKind\": {");
+      for (int k = 0; k < AbilitySystem::AMP_KINDS; k++) {
+        std::fprintf(f, "%s\"%s\": %.0f", k ? ", " : "",
+                     AbilitySystem::ampKindName(k), L.ampByKind[k]);
+      }
+      std::fprintf(f, "},\n   \"ccTakenBy\": ");
+      writeTicks(f, h.ccTakenBy);
+      std::fprintf(f, ", \"castStops\": {");
+      bool first = true;
+      for (const auto& [why, n] : h.castStops) {
+        std::fprintf(f, "%s\"%s\": %d", first ? "" : ", ", jsonEscape(why).c_str(), n);
+        first = false;
+      }
+      std::fprintf(f, "},\n   \"buffUptime\": {");
+      first = true;
+      for (const auto& [name, n] : h.buffTicks) {
+        std::fprintf(f, "%s\"%s\": {\"share\": %.3f, \"from\": ", first ? "" : ", ",
+                     jsonEscape(name).c_str(),
+                     n / static_cast<float>(std::max(1, h.fightTicks)));
+        writeTicks(f, h.buffFrom.at(name));
+        std::fprintf(f, "}");
+        first = false;
+      }
+      std::fprintf(f, "},\n   \"gaveHeroes\": ");
+      writeTicks(f, h.givenAllies);
+      std::fprintf(f, ", \"gaveEnemies\": ");
+      writeTicks(f, h.givenEnemies);
+      std::fprintf(f, ",\n   \"signals\": {");
       writeSignals(f, h);
       std::fprintf(f, "},\n   \"abilities\": [");
-      bool first = true;
-      for (int s = 0; s <= SLOTS; s++) {
-        const bool other = s == SLOTS;
+      first = true;
+      for (int s = 0; s < BUCKETS; s++) {
+        const bool other = s >= SLOTS;
         if (!other && !h.exists[s]) continue;
         std::fprintf(f,
                      "%s\n    {\"slot\": %d, \"name\": \"%s\", \"uses\": %u, "
                      "\"readySeconds\": %.1f, \"damage\": %.0f, \"intoOpening\": %.0f, "
                      "\"heal\": %.0f, \"overheal\": %.0f, \"healEaten\": %.0f, "
-                     "\"prevented\": %.0f, \"poise\": %.0f, \"breaks\": %d, "
-                     "\"kicksHard\": %d, \"kicksSoft\": %d}",
-                     first ? "" : ",", other ? -1 : s,
-                     other ? "(passive)" : jsonEscape(h.names[s]).c_str(),
+                     "\"prevented\": %.0f, \"threat\": %.0f, \"mitigated\": %.0f, "
+                     "\"amp\": %.0f, \"poise\": %.0f, \"breaks\": %d, "
+                     "\"kicksHard\": %d, \"kicksSoft\": %d, \"ccSeconds\": %.1f, "
+                     "\"silenceSeconds\": %.1f}",
+                     first ? "" : ",",
+                     s == Ledger::BREAK ? -2 : (other ? -1 : s),
+                     s == Ledger::BREAK ? "(poise break)"
+                                        : (other ? "(passive)"
+                                                 : jsonEscape(h.names[s]).c_str()),
                      other ? 0u : uses[s],
                      other ? 0.0f : h.readyTicks[s] / static_cast<float>(HZ),
                      L.damage[s], L.intoOpening[s], L.heal[s], L.overheal[s],
-                     L.healEaten[s], L.prevented[s], L.poise[s], L.breaks[s],
-                     L.kicksHard[s], L.kicksSoft[s]);
+                     L.healEaten[s], L.prevented[s], L.threat[s], L.mitigated[s],
+                     L.amp[s], L.poise[s], L.breaks[s], L.kicksHard[s],
+                     L.kicksSoft[s], h.ccGiven[s] / static_cast<float>(HZ),
+                     h.silenceGiven[s] / static_cast<float>(HZ));
         first = false;
       }
       std::fprintf(f, "]}%s\n", i + 1 < order.size() ? "," : "");
@@ -507,6 +779,75 @@ class Run {
     std::fprintf(f, "]\n");
   }
 
+  // Each pull attempt: how long, deaths, and every hero's numbers per
+  // second alive in it.
+  void printPulls() const {
+    std::printf("\n  pulls (per second alive: DPS / HPS / TPS / PPS):\n");
+    for (const PullRow& r : pullRows) {
+      std::printf("    pull %d%s %-7s %5.1fs, deaths %d:", r.pull,
+                  r.attempt > 1 ? " (again)" : "", r.result.c_str(), r.seconds,
+                  r.deaths);
+      for (const PullRow::PerHero& p : r.heroes) {
+        const float a = std::max(1.0f, p.alive);
+        std::printf("  %s %.0f/%.0f/%.0f/%.1f", p.name.c_str(), p.dmg / a,
+                    p.heal / a, p.threat / a, p.poise / a);
+      }
+      std::printf("\n");
+    }
+  }
+
+  static std::string orNone(const std::string& s) { return s.empty() ? "none" : s; }
+  static void appendTicks(std::string& out, const std::string& what, int ticks) {
+    if (ticks <= 0) return;
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "%s%s %.1fs", out.empty() ? "" : ", ",
+                  what.c_str(), ticks / static_cast<float>(HZ));
+    out += buf;
+  }
+  static void appendCount(std::string& out, const std::string& what, int n) {
+    if (n <= 0) return;
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "%s%s %d", out.empty() ? "" : ", ",
+                  what.c_str(), n);
+    out += buf;
+  }
+  static void writeTicks(FILE* f, const std::map<std::string, int>& m) {
+    std::fprintf(f, "{");
+    bool first = true;
+    for (const auto& [k, n] : m) {
+      std::fprintf(f, "%s\"%s\": %.1f", first ? "" : ", ", jsonEscape(k).c_str(),
+                   n / static_cast<float>(HZ));
+      first = false;
+    }
+    std::fprintf(f, "}");
+  }
+  // " kit 40%, shield 30%" of `total`, biggest first.
+  static void printShares(const float* v, int n, float total,
+                          const char* (*name)(int)) {
+    std::vector<std::pair<float, int>> ranked;
+    for (int k = 0; k < n; k++) {
+      if (v[k] > 0.5f) ranked.push_back({v[k], k});
+    }
+    std::sort(ranked.rbegin(), ranked.rend());
+    if (ranked.empty()) std::printf(" none");
+    for (const auto& [x, k] : ranked) {
+      std::printf(" %s %.0f%%,", name(k), total > 0 ? 100.0f * x / total : 0.0f);
+    }
+  }
+  // The same by button.
+  static void printSlots(const Hero& h, const float* v, float total) {
+    std::vector<std::pair<float, int>> ranked;
+    for (int s = 0; s < BUCKETS; s++) {
+      if (v[s] > 0.5f) ranked.push_back({v[s], s});
+    }
+    std::sort(ranked.rbegin(), ranked.rend());
+    if (ranked.empty()) std::printf(" none");
+    for (const auto& [x, s] : ranked) {
+      std::printf(" %s %.0f%%,", slotLabel(h, s).c_str(),
+                  total > 0 ? 100.0f * x / total : 0.0f);
+    }
+  }
+
  private:
   AbilitySystem& abilities;
   EnemySystem& enemies;
@@ -518,6 +859,104 @@ class Run {
   std::map<uint32_t, SaveWatch> lastSave;
   std::vector<Recap> recaps;
   int tick = 0, pull = 0, pullTick = 0;
+  int attempt = 0, lastPullIndex = 0, pullDeaths = 0;
+  std::vector<PullRow> pullRows;
+  // Enemies with a target, alive, in ticks: all of them; anchors immune to
+  // control (left out of the CC share); hard-controlled; silenced; and
+  // hard control from no hero (their own kit, a hazard).
+  int engagedTicks = 0, immuneTicks = 0, ccTicks = 0, silenceTicks = 0,
+      ccUnowned = 0;
+  std::map<std::string, int> debuffTicks;  // enemy-ticks under each debuff
+
+  // Damage, healing, threat, poise, mitigation given and amp given so far.
+  void totals(uint32_t id, float out[6]) const {
+    const Ledger L = ledgerOf(id);
+    for (int k = 0; k < 6; k++) out[k] = 0.0f;
+    for (int s = 0; s < BUCKETS; s++) {
+      out[0] += L.damage[s];
+      out[1] += L.heal[s];
+      out[2] += L.threat[s];
+      out[3] += L.poise[s];
+      out[4] += L.mitigated[s];
+      out[5] += L.amp[s];
+    }
+  }
+  std::string enemyName(uint32_t enemyId) const {
+    const Enemy* e = enemies.find(enemyId);
+    if (!e) return enemyId ? "(gone)" : "world";
+    if (e->mob != Arena::InstanceMob::None) return Arena::instanceMobDef(e->mob).key;
+    return Arena::enemyDef(e->type).name;
+  }
+  static std::string slotLabel(const Hero& h, int slot) {
+    if (slot == Ledger::BREAK) return "poise break";
+    if (slot < 0 || slot >= SLOTS) return "passive";
+    if (slot == 0 && h.names[0].empty()) return "attack";
+    return h.names[slot].empty() ? "slot " + std::to_string(slot) : h.names[slot];
+  }
+  // "Isaac Sanctuary", "Zephyr poise break", or an enemy's name.
+  std::string label(uint32_t by, int slot) const {
+    auto it = heroes.find(by);
+    if (it == heroes.end()) return enemyName(by);
+    return it->second.name + " " + slotLabel(it->second, slot);
+  }
+  static int bucket(int slot) {
+    return slot >= 0 && slot < BUCKETS ? slot : Ledger::OTHER;
+  }
+
+  void stepEnemies() {
+    for (const auto& [eid, e] : enemies.getEnemies()) {
+      if (e.state == EnemyState::Dead || e.targetPlayerId == 0 ||
+          Arena::isPrisoner(e.type)) {
+        continue;
+      }
+      const ActiveEffects& fx = abilities.effects().getEnemyEffects(eid);
+      for (const EffectInstance& x : fx.effects) {
+        if (EffectRegistry::getCategory(x.type) != EffectCategory::Debuff) continue;
+        const std::string name = EffectRegistry::get(x.type).name;
+        debuffTicks[name]++;
+        auto g = heroes.find(x.creditId);
+        if (g != heroes.end()) {
+          g->second.givenEnemies[name + " (" + slotLabel(g->second, x.creditSlot) +
+                                 ")"]++;
+        }
+      }
+      if (e.ccImmune) {
+        immuneTicks++;
+        continue;
+      }
+      engagedTicks++;
+      uint32_t by = 0;
+      int slot = -1;
+      bool hard = false;
+      for (EffectType t : {EffectType::Stunned, EffectType::Grappled}) {
+        const EffectInstance* x = fx.findEffect(t);
+        if (!hard && x) {
+          hard = true;
+          by = x->creditId;
+          slot = x->creditSlot;
+        }
+      }
+      if (!hard && (e.airborne() || e.knockMs > 0.0f)) {
+        hard = true;
+        by = e.movedBy;
+        slot = e.movedSlot;
+      }
+      if (hard) {
+        ccTicks++;
+        auto g = heroes.find(by);
+        if (g != heroes.end()) {
+          g->second.ccGiven[bucket(slot)]++;
+        } else {
+          ccUnowned++;
+        }
+      }
+      if (const EffectInstance* x = fx.findEffect(EffectType::Silenced)) {
+        silenceTicks++;
+        auto g = heroes.find(x->creditId);
+        if (g != heroes.end()) g->second.silenceGiven[bucket(x->creditSlot)]++;
+      }
+    }
+  }
 
   AbilitySystem::Ledger ledgerOf(uint32_t id) const {
     auto it = abilities.ledgers().find(id);

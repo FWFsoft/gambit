@@ -581,13 +581,43 @@ class AbilitySystem {
     return tally;
   }
 
+  // What a hero's damage gained from someone's multiplier, for the ledger.
+  enum AmpKind {
+    AMP_EMPOWERED,   // Empowered on the attacker
+    AMP_VULNERABLE,  // Vulnerable on the enemy
+    AMP_EXPOSE,      // an Expose stack spent
+    AMP_OPENING,     // a Striker into a stunned, grappled or airborne enemy
+    AMP_OFF_BALANCE, // a poise break left it Off Balance
+    AMP_KIT,         // the attacker's own kit multiplier
+    AMP_INFUSION,    // the attacker's infusions
+    AMP_KINDS
+  };
+  // What kept damage off a hero.
+  enum MitigationKind {
+    MIT_KIT,        // the victim's own kit (onTakeDamage)
+    MIT_PLATE,      // Defender plate
+    MIT_DODGE,      // intangible
+    MIT_GUARD,      // a hero's guard (onAllyAttacked)
+    MIT_SHARED,     // damage taken on by another hero (onCreatureDamaged)
+    MIT_GUARD_FX,   // a Guard stack spent
+    MIT_FORTIFIED,  // Fortified
+    MIT_WEAKENED,   // Weakened on the enemy that hit
+    MIT_WINDED,     // the enemy was Winded (poise)
+    MIT_INFUSION,   // the victim's infusions
+    MIT_SHIELD,     // a shield absorbed it
+    MIT_KINDS
+  };
+  static const char* ampKindName(int kind);
+  static const char* mitigationKindName(int kind);
   // The combat ledger: what each hero's every ability did, for headless
   // runs to judge play and difficulty (ArenaSim --instance). Bucket OTHER
   // holds what no ability slot owns: passives, guards, reactions to hits.
   // Never reset by the game; a reader takes differences.
   struct Ledger {
     static constexpr int OTHER = Arena::SLOT_COUNT;
-    static constexpr int N = Arena::SLOT_COUNT + 1;
+    // What a poise break did: its stun, silence, interrupt and Off Balance.
+    static constexpr int BREAK = Arena::SLOT_COUNT + 1;
+    static constexpr int N = Arena::SLOT_COUNT + 2;
     float damage[N] = {};      // dealt to enemies, after their armour
     float intoOpening[N] = {}; // of that, into a stunned, airborne,
                                // grappled or Off Balance enemy
@@ -597,6 +627,7 @@ class AbilitySystem {
     float prevented[N] = {};   // damage kept off allies: shields given,
                                // guards (OTHER); not self-defence
     float poise[N] = {};
+    float threat[N] = {};      // threat generated (damage, heals, taunts)
     int breaks[N] = {};        // poise breaks
     int kicksHard[N] = {};     // casts stopped with a lockout (kick, break)
     int kicksSoft[N] = {};     // casts stopped without one (stun, knock)
@@ -604,6 +635,18 @@ class AbilitySystem {
     float taken = 0.0f;        // damage taken, after everything
     float selfPrevented = 0.0f;  // own defences (onTakeDamage, plate)
     float shieldedOnMe = 0.0f;   // absorbed by shields on this hero
+    // Damage amps: extra damage this hero's buttons added to anyone's hits
+    // (own included), split across every multiplier by its log share.
+    float amp[N] = {};
+    float ampByKind[AMP_KINDS] = {};
+    float ampToAllies = 0.0f;  // of amp, onto other heroes' hits
+    float ampReceived = 0.0f;  // extra in this hero's hits from others
+    // Mitigation this hero's buttons gave (own included), and what came at
+    // this hero: rawIn before every reduction, and what each kind kept off.
+    float mitigated[N] = {};
+    float mitigatedForAllies = 0.0f;
+    float rawIn = 0.0f;
+    float mitigatedOnMe[MIT_KINDS] = {};
   };
   const std::unordered_map<uint32_t, Ledger>& ledgers() const {
     return ledger;
@@ -630,6 +673,11 @@ class AbilitySystem {
   void noteGuardSlot(int slot) { guardNote = slot; }
   // A cast was stopped (EnemySystem): hard with a lockout.
   void noteInterrupt(uint32_t byPlayerId, bool hard);
+  // A cast stopped by a stun, grab or knock (no lockout): credited to the
+  // control's source, else to whoever hit it last.
+  void noteSoftInterrupt(const Enemy& enemy);
+  // Threat an enemy took toward `playerId` (EnemySystem).
+  void noteThreat(uint32_t playerId, float amount);
 
  private:
   // ArenaSim's health ledger: what damagePlayer took, and why.
@@ -639,6 +687,8 @@ class AbilitySystem {
   std::unordered_map<uint32_t, Tally> tally;
   std::unordered_map<uint32_t, Ledger> ledger;
   int guardNote = -1;
+  void noteMitigation(uint32_t victimId, uint32_t giverId, int slot, int kind,
+                      float amount);
   // The ledger bucket for what `playerId` is doing now.
   int ledgerSlot(uint32_t playerId) const {
     return acting.playerId == playerId && acting.slot >= 0 ? acting.slot

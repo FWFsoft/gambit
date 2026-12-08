@@ -3022,6 +3022,8 @@ int runInstanceRoute(const Options& opts, unsigned seed) {
       std::sort(all.begin(), all.end());
       r.cyclesMedian = all.empty() ? 0.0f : all[all.size() / 2];
       reports.push_back(r);
+      metrics.endPull(r.cleared ? "cleared" : (r.wiped ? "wiped" : "timeout"),
+                      r.seconds);
       if (!r.cleared && !r.wiped && !opts.quiet) {
         for (uint32_t id : mine) {
           Enemy* e = enemies.find(id);

@@ -535,10 +535,8 @@ void EnemySystem::update(float deltaTime,
       } else {
         interruptChannel(it->second);
         // Stopped by a stun or a knock, no lockout: a soft interrupt,
-        // credited to whoever hit it last.
-        if (combat && it->second.lastHitBy != 0) {
-          combat->noteInterrupt(it->second.lastHitBy, false);
-        }
+        // credited to the control's source (else whoever hit it last).
+        if (combat) combat->noteSoftInterrupt(it->second);
       }
     }
   }
@@ -2292,6 +2290,7 @@ void EnemySystem::addThreat(uint32_t enemyId, uint32_t playerId, float amount,
   Enemy::ThreatEntry& e = enemy->threatEntry(playerId);
   e.threat += amount;
   e.hitBy += raw;
+  if (combat) combat->noteThreat(playerId, amount);
 }
 
 void EnemySystem::addHealThreat(uint32_t healerId, uint32_t healedId,
@@ -2303,6 +2302,7 @@ void EnemySystem::addHealThreat(uint32_t healerId, uint32_t healedId,
       continue;
     }
     enemy.threatEntry(healerId).threat += threat;
+    if (combat) combat->noteThreat(healerId, threat);
   }
 }
 
@@ -2312,7 +2312,9 @@ void EnemySystem::taunt(uint32_t enemyId, uint32_t playerId,
   if (!enemy || enemy->state == EnemyState::Dead || playerId == 0) return;
   float top = enemy->topThreat();
   Enemy::ThreatEntry& e = enemy->threatEntry(playerId);
+  const float was = e.threat;
   e.threat = std::max(e.threat, top * Arena::Tuning::THREAT_TAUNT_MARGIN + 1.0f);
+  if (combat) combat->noteThreat(playerId, e.threat - was);
   enemy->tauntedBy = playerId;
   enemy->tauntMs = std::max(enemy->tauntMs, durationMs);
 }
