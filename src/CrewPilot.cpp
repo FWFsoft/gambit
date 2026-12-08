@@ -189,11 +189,35 @@ const Enemy* kickDuty(const Player& me,
   return best;
 }
 
+// The tank gathers first, as a human crew would call it: while a tank close
+// by has Chain Drag ready, or pulled with it in the last second (the pack
+// is still landing), the others hold their gathers back.
+bool tankGathering(const Player& me,
+                   const std::unordered_map<uint32_t, Player>& players) {
+  constexpr int CHAIN_DRAG = 5;
+  for (const auto& [id, p] : players) {
+    if (id == me.id || !p.isAlive() ||
+        p.characterId != Arena::CharacterId::Volgore) {
+      continue;
+    }
+    if (dist(me.x, me.y, p.x, p.y) > 900.0f) continue;
+    const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+    const Arena::AbilityInfo* drag =
+        kit ? Arena::slotAbility(*kit, CHAIN_DRAG) : nullptr;
+    if (!drag) continue;
+    const float cd = p.cooldownMs[CHAIN_DRAG];
+    if (cd <= 0.0f || cd > drag->cooldownMs - 1000.0f) return true;
+  }
+  return false;
+}
+
 // Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
 // that winds up, keep the crew's Tailwind up, stun-lock his target with
 // Thunderbolts, and burn: Calm, then the Hurricane entry (Squall,
 // Hurricane, Squall, Storm Cell), Thunderclap when the pack has drifted in.
-void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies,
+void zephyrInput(const Player& me,
+                 const std::unordered_map<uint32_t, Player>& players,
+                 const std::unordered_map<uint32_t, Enemy>& enemies,
                  const Enemy& target, ClientInputPacket& input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   using namespace Arena::Tuning;
@@ -262,6 +286,45 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
     at(*crush);
     press(SHIFT | InputButtons::Secondary);  // Pressure Drop
     return;
+  }
+  // Gather: the pack is on the crew but spread out (a pull just started):
+  // hold Vortex on its centre for a full-size swirl and set it down
+  // together for the area damage. Held, it keeps the key down until full.
+  // The tank's Chain Drag goes first; Vortex only while it is cooling.
+  {
+    int engaged = 0, wide = 0;
+    float cx = 0.0f, cy = 0.0f;
+    for (const auto& [id, e] : enemies) {
+      if (!hostile(e) || e.targetPlayerId == 0) continue;
+      if (dist(me.x, me.y, e.x, e.y) > 700.0f) continue;
+      engaged++;
+      cx += e.x;
+      cy += e.y;
+    }
+    if (engaged > 0) {
+      cx /= engaged;
+      cy /= engaged;
+      for (const auto& [id, e] : enemies) {
+        if (!hostile(e) || e.targetPlayerId == 0) continue;
+        if (dist(me.x, me.y, e.x, e.y) > 700.0f) continue;
+        if (dist(e.x, e.y, cx, cy) > 130.0f) wide++;
+      }
+    }
+    if (me.chargeSlot == 2) {
+      input.aimX = engaged > 0 ? cx : target.x;
+      input.aimY = engaged > 0 ? cy : target.y;
+      // Hold to full (1.2 s: radius 240), then let go to set them down.
+      input.buttons = me.chargeMs < 1150.0f ? InputButtons::Secondary : 0;
+      return;
+    }
+    if (engaged >= 3 && wide >= 2 && !tankGathering(me, players) &&
+        slotReady(me, 2) && mana >= 10.0f &&
+        dist(me.x, me.y, cx, cy) <= 460.0f) {
+      input.aimX = cx;
+      input.aimY = cy;
+      input.buttons = InputButtons::Secondary;  // Vortex: start the hold
+      return;
+    }
   }
   if (close >= 2 && slotReady(me, 7) && mana >= 10.0f) {
     press(SHIFT | InputButtons::Core);  // Thunderclap
@@ -1208,7 +1271,7 @@ ClientInputPacket CrewPilot::drive(
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
-      zephyrInput(me, enemies, *target, input);
+      zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
     } else if (target) {

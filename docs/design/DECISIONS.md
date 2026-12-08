@@ -21,6 +21,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: The CPU crew gathers the pack, tank first
+- **Decision:** CPU Volgore uses Chain Drag to gather: when 2+ enemies on
+  the crew are inside its grip (twice his Reach) but out of his swing, he
+  drags them in (aimed at their centre). CPU Zephyr holds Vortex to full
+  (1.2 s, radius 240) on the pack's centre when 3+ engaged enemies are
+  spread out, but only while the tank's Chain Drag is cooling (not ready,
+  and not used in the last second): the tank gathers first, the others
+  fill in, as a human crew would call it.
+- **Pillars:** Comradery in Competition (the tank sets up the crew's area
+  damage; the others follow his lead instead of racing him), Strategic
+  Crunch (gathers spent where they matter, not on cooldown), Creative
+  Builds & Dynamic Play (area buttons and gathers combine). Clarity is
+  unchanged.
+- **Why:** A human asked for both heroes to gather at the start of a pull,
+  with the tank going first. In 8 seeds: Vortex 0 to 13 presses a run,
+  Chain Drag 8 to 15 (4.3 enemies a press); Chain Drag opened all 40 pulls.
+  Mina's Detonate hits 4.3 enemies a press (was 3.8) and her DPS went 238
+  to 286 (±31-41); deaths 2.1 to 1.5. The pack's "gathered %" did not move
+  (46 vs 50, noise): it counts 3/4 of the pack within 170 of one enemy,
+  which a pack on the tank mostly is anyway. A human tank gets the same
+  deference: Zephyr waits while a human Volgore's Chain Drag is ready.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CrewBrain.cpp` (Volgore `outer`, `outerCenter`),
+  `assets/ai/crew/Volgore.xml`, `src/CrewPilot.cpp` (`tankGathering`,
+  Zephyr's Vortex)
+
 ## 2026-12-08: Mina's Boot Shot never takes her ball
 - **Decision:** Mina's auto (Boot Shot) is always a mini ball (10 in 40).
   It used to kick her ball at the target when it sat at her feet (one head,

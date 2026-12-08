@@ -17,6 +17,11 @@
             _while="ready6 &amp;&amp; ((crush &amp;&amp; 0.6 > hp) || (0.25 > hp &amp;&amp; !inRed))"/>
       <Cast name="Berserker's Howl" slot="12" aim="target"
             _while="(casters >= 1 || loose >= 3) &amp;&amp; ready12"/>
+      <!-- Gather: the pack is on the crew but still spread out (a pull
+           just started, or casters hanging back): drag it into his swing,
+           where the crew's area damage finds it. -->
+      <Cast name="Chain Drag (gather)" slot="5" aim="outerCenter"
+            _while="outer >= 2 &amp;&amp; ready5"/>
       <Cast name="Chain Drag" slot="5" aim="looseCenter"
             _while="loose >= 2 &amp;&amp; ready5"/>
       <Cast name="Chain Hook (peel)" slot="11" aim="loose"

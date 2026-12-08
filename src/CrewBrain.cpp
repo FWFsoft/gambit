@@ -954,7 +954,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
 
   if (me.characterId == Arena::CharacterId::Volgore) {
     const float reach = Arena::volgoreReach(me.resource);
-    int near = 0, casters = 0, looseCount = 0;
+    int near = 0, casters = 0, looseCount = 0, outer = 0;
+    float ox = 0.0f, oy = 0.0f;
     const Enemy *loose = nullptr;
     const Enemy *crush = nullptr;
     float lx = 0.0f, ly = 0.0f;
@@ -967,6 +968,13 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       const float d = dist(me.x, me.y, e.x, e.y) - e.radius;
       if (d <= reach)
         near++;
+      // On the crew, in Chain Drag's grip but out of his swing: the pack
+      // still spread out (the start of a pull, or casters hanging back).
+      if (e.targetPlayerId != 0 && d > reach && d <= 2.0f * reach) {
+        outer++;
+        ox += e.x;
+        oy += e.y;
+      }
       if (d <= 2.0f * reach &&
           Arena::enemyDef(e.type).tier == Arena::EnemyTier::Caster) {
         casters++;
@@ -999,6 +1007,11 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("near", static_cast<double>(near));
     bb.set("casters", static_cast<double>(casters));
     bb.set("loose", static_cast<double>(looseCount));
+    bb.set("outer", static_cast<double>(outer));
+    if (outer > 0)
+      hero->aims["outerCenter"] = {ox / outer, oy / outer};
+    else
+      hero->aims["outerCenter"] = hero->aims["target"];
     bb.set("crush", crush != nullptr);
     bb.set("allyMobbed", pained != nullptr);
     bb.set("tInHookReach", tDist <= 2.0f * reach);
