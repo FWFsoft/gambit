@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Mina's Boot Shot never takes her ball
+- **Decision:** Mina's auto (Boot Shot) is always a mini ball (10 in 40).
+  It used to kick her ball at the target when it sat at her feet (one head,
+  16 damage, no Heat), about 50 times a run. Her CPU now spends a full ball
+  as it lands (at her feet or in its Perfect window) on Penalty (a big or
+  nearly dead target), Stick (a big one in a thin pack) or Scatter Shot (a
+  spread pack). A clump still gets Kick and Detonate mid-bounce.
+- **Pillars:** Strategic Crunch (a ball at her feet is now a decision, not
+  something the auto spends for her), Creative Builds & Dynamic Play (room
+  for her other buttons). Trades a little Clarity of feel: the auto no
+  longer touches the ball she is watching, which is simpler to read.
+- **Why:** A human asked: the auto should not use her main ball, so she
+  has reason to press her other buttons. **Flagged:** in an 8-seed run it
+  barely moved them: Penalty 4 to 7 a run, Stick 1 to 2, Scatter Shot 0
+  to 0.2, while her DPS went 269 to 238 (inside the noise, ±40-49). The
+  ball reaches 10 Heat mid-bounce and Detonate, which has no cooldown and
+  hits about 4 enemies a press, cashes it in first; Penalty, Stick and
+  Scatter Shot are on 10-12 s cooldowns. That is a kit design question
+  (Pillar 3: no dominant option), left for a human.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit case 0),
+  `assets/ai/crew/Mina.xml`, `assets/text/en.txt`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
 ## 2026-12-08: Mina's Big One is a second ball at her feet
 - **Decision:** R drops the Big One at Mina's feet as a second ball with
   its own Heat. Kick (Q) sends it first when it is hers to kick, else her

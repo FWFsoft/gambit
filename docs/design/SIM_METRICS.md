@@ -127,6 +127,22 @@ added to this hero's. Crits are not amps.
   them), `died`, `fizzled` (the target was gone or out of reach when it
   finished) and `other`. Casts that finish count as *landed*.
 
+- **Enemies open**: share of engaged enemy time an enemy was stunned,
+  grappled, airborne or Off Balance (after a poise break). Compare it with
+  each hero's **open%** (damage into an opening) in the per-hero table: a
+  hero at the baseline hits openings by chance; above it, they line damage
+  up with them. Per button, `intoOpening` in the JSON.
+- **The pack** (ticks with 3+ engaged enemies): how many, their mean
+  distance from the pack's centre, the most within 170 of one enemy, and
+  **gathered %**, the share of time 3/4 of the pack was that close
+  together. This is how well the crew gathers for area damage.
+- **Enemies hit a press**, per hero and button: enemy hits divided by
+  presses (a zone's ticks each count). An area button into a gathered
+  pack reads high; 1.0 means it only ever found one. The JSON has `hits`
+  and `hitTicks` (ticks with a hit) per button.
+- Batch keys: `enemies open %`, `pack gathered %`, `pack spread`, and
+  `<hero> into opening %`.
+
 ## Buff uptime
 
 Per hero: every buff's share of their fight time alive and who it came

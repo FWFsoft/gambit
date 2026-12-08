@@ -1176,6 +1176,11 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     Ledger& l = ledger[attacker->id];
     const int at = ledgerSlot(attacker->id);
     l.damage[at] += applied;
+    l.hits[at]++;
+    if (l.lastHitMs[at] != timeMs + 1.0f) {
+      l.lastHitMs[at] = timeMs + 1.0f;
+      l.hitTicks[at]++;
+    }
     l.damageToMob[static_cast<int>(enemy.mob) % Arena::INSTANCE_MOB_COUNT] +=
         applied;
     const ActiveEffects& foe = effectManager->getEnemyEffects(enemy.id);

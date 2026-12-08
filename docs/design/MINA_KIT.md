@@ -26,10 +26,9 @@ a thrown shield, and sets off when she chooses.
   explodes on contact. It still deals a little damage, but **never adds
   Heat**. A Kick pressed too early is a mini ball, so mistiming costs the
   Heat, not the damage.
-- **The auto can take it.** Boot Shot (the auto) kicks the ball at her
-  target when it is at her feet: one head, no Heat, and back. If she is late
-  to Kick the returning ball, her next auto takes it and that trip's Heat is
-  lost. The auto leaves the ball alone during the 200 ms Perfect window.
+- **The auto never takes it.** Boot Shot (the auto) is always a mini ball.
+  The ball is left for her buttons, so a ball at her feet is a choice:
+  Kick it on, or spend its Heat with Penalty, Stick or Scatter Shot.
 - **It is C4.** The ball never goes off by itself. She spends the Heat with
   one of three moves, each suited to a different shape of pack:
   - **Detonate:** an area.
@@ -49,7 +48,7 @@ different shape:
 
 | Key | Ability | Cooldown | Heat | With the ball | Without |
 | --- | --- | --- | --- | --- | --- |
-| Auto | **Boot Shot** | 0.65 s | none | kick it at the target: one head (16), back | mini ball, 10 in 40 |
+| Auto | **Boot Shot** | 0.65 s | none | mini ball, 10 in 40 (never takes the ball) | same |
 | Q | **Kick** | GCD | **builds**, +1 a head | 3 heads (12 each), back; Perfect: +1 Heat, 4 heads, 18 each | mini ball, 14 in 60 |
 | W | **Stick** | 8 s | **holds** | flies to one enemy and rides it until set off | mini sticky bomb: 30 in 70 after 1 s |
 | E | **Detonate** | none, off GCD | **spends**, area | off where it is: 20 + 10 per Heat, radius 70 + 9 per Heat. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |

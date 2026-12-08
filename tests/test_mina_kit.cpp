@@ -158,18 +158,16 @@ void testMistimedKickIsAMiniBall() {
                "little damage, no Heat\n";
 }
 
-void testBootShotTakesTheBallWithoutHeat() {
+void testBootShotLeavesTheBall() {
   World w;
   const uint32_t g = w.grunt(1250.0f, 1000.0f);
   w.combat.setAttackOrder(w.mina(), g, 0);
-  w.run(100.0f);
-  assert(w.mina().castVariant == 1);  // it took the ball
-  w.untilHome();
+  w.run(1500.0f);
+  assert(w.atFeet());  // the auto never takes her ball
+  assert(w.mina().castVariant == 0);
+  assert(w.lost(g) > 0.0f);  // its mini balls hit
   assert(w.heat() == 0);
-  assert(w.lost(g) >= 16.0f - 0.5f);
-  // Within the Perfect window after it lands the auto leaves it alone.
-  w.combat.setAttackOrder(w.mina(), 0, 0);
-  std::cout << "  ok: Boot Shot kicks the ball at the target with no Heat\n";
+  std::cout << "  ok: Boot Shot throws mini balls and leaves her ball alone\n";
 }
 
 void testStickHoldsAndDetonateSpends() {
@@ -366,7 +364,7 @@ int main() {
   testKickBouncesAndComesBack();
   testPerfectKick();
   testMistimedKickIsAMiniBall();
-  testBootShotTakesTheBallWithoutHeat();
+  testBootShotLeavesTheBall();
   testStickHoldsAndDetonateSpends();
   testDetonateMidBounce();
   testPenaltyIsOneTarget();

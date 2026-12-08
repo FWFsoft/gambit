@@ -626,6 +626,9 @@ class Run {
     }
     out["deaths"] = static_cast<double>(recaps.size());
     out["enemies hard CC'd %"] = 100.0 * ccTicks / std::max(1, engagedTicks);
+    out["enemies open %"] = 100.0 * openTicks / std::max(1, engagedTicks);
+    out["pack gathered %"] = 100.0 * gatheredTicks / std::max(1, packTicks);
+    out["pack spread"] = spreadSum / std::max(1, packTicks);
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
       const Ledger L = ledgerOf(id);
@@ -645,6 +648,12 @@ class Run {
       out[n + "hard CC'd %"] = 100.0 * h.ccTaken / std::max(1, h.fightTicks);
       out[n + "casts fizzled"] = h.fizzled;
       out[n + "buttons used"] = buttons(id).first;
+      float dmg = 0, open = 0;
+      for (int s = 0; s < BUCKETS; s++) {
+        dmg += L.damage[s];
+        open += L.intoOpening[s];
+      }
+      out[n + "into opening %"] = dmg > 0 ? 100.0 * open / dmg : 0.0;
     }
   }
 
@@ -733,6 +742,43 @@ class Run {
         immuneTicks / static_cast<float>(HZ),
         100.0f * silenceTicks / std::max(1, engagedTicks),
         ccUnowned / static_cast<float>(HZ));
+    std::printf(
+        "    enemies open (stunned, grappled, airborne or Off Balance) %.0f%% "
+        "of engaged time: a hero's open%% above that lines damage up with "
+        "openings\n",
+        100.0f * openTicks / std::max(1, engagedTicks));
+    if (packTicks > 0) {
+      std::printf(
+          "    pack (3+ engaged, %.0fs): %.1f enemies, %.0f from its centre on "
+          "average, %.1f within %.0f of one enemy; gathered (3/4 of it that "
+          "close) %.0f%% of the time\n",
+          packTicks / static_cast<float>(HZ), packSizeSum / packTicks,
+          spreadSum / packTicks, groupSum / packTicks, GATHER,
+          100.0 * gatheredTicks / packTicks);
+    }
+    for (uint32_t id : order) {
+      const Hero& h = heroes.at(id);
+      const Ledger L = ledgerOf(id);
+      // Enemies hit per press (a zone's ticks each count, so it reads as
+      // enemy-hits per press), for buttons pressed 3+ times that hit.
+      const auto uses = usesOf(id);
+      std::vector<std::pair<float, std::string>> per;
+      for (int s = 0; s < SLOTS; s++) {
+        if (uses[s] >= 3 && L.hits[s] > 0)
+          per.push_back(
+              {L.hits[s] / static_cast<float>(uses[s]), slotLabel(h, s)});
+      }
+      std::sort(per.rbegin(), per.rend());
+      std::string line;
+      for (auto& [v, name] : per) {
+        char buf[96];
+        std::snprintf(buf, sizeof(buf), "%s%s %.1f", line.empty() ? "" : ", ",
+                      name.c_str(), v);
+        line += buf;
+      }
+      std::printf("    %-8s enemies hit a press: %s\n", h.name.c_str(),
+                  line.empty() ? "none" : line.c_str());
+    }
     for (uint32_t id : order) {
       const Hero& h = heroes.at(id);
       const Ledger L = ledgerOf(id);
@@ -1043,7 +1089,7 @@ class Run {
             "\"prevented\": %.0f, \"threat\": %.0f, \"mitigated\": %.0f, "
             "\"amp\": %.0f, \"poise\": %.0f, \"breaks\": %d, "
             "\"kicksHard\": %d, \"kicksSoft\": %d, \"ccSeconds\": %.1f, "
-            "\"silenceSeconds\": %.1f}",
+            "\"silenceSeconds\": %.1f, \"hits\": %d, \"hitTicks\": %d}",
             first ? "" : ",", s == Ledger::BREAK ? -2 : (other ? -1 : s),
             s == Ledger::BREAK
                 ? "(poise break)"
@@ -1054,7 +1100,8 @@ class Run {
             L.healEaten[s], L.prevented[s], L.threat[s], L.mitigated[s],
             L.amp[s], L.poise[s], L.breaks[s], L.kicksHard[s], L.kicksSoft[s],
             h.ccGiven[s] / static_cast<float>(HZ),
-            h.silenceGiven[s] / static_cast<float>(HZ));
+            h.silenceGiven[s] / static_cast<float>(HZ), L.hits[s],
+            L.hitTicks[s]);
         first = false;
       }
       std::fprintf(f, "]}%s\n", i + 1 < order.size() ? "," : "");
@@ -1326,6 +1373,14 @@ class Run {
   // Enemies with a target, alive, in ticks: all of them; anchors immune to
   // control (left out of the CC share); hard-controlled; silenced; and
   // hard control from no hero (their own kit, a hazard).
+  // The pack: ticks with 3+ engaged enemies; of them, ticks gathered (3/4
+  // of the pack within GATHER of one enemy); the mean distance from the
+  // pack's centre, and the most enemies within GATHER of one enemy.
+  static constexpr float GATHER = 170.0f;
+  int packTicks = 0, gatheredTicks = 0;
+  int openTicks = 0;  // engaged enemy-ticks open: stunned, grappled, airborne
+                      // or Off Balance
+  double spreadSum = 0.0, groupSum = 0.0, packSizeSum = 0.0;
   int engagedTicks = 0, immuneTicks = 0, ccTicks = 0, silenceTicks = 0,
       ccUnowned = 0;
   std::map<std::string, int> debuffTicks;  // enemy-ticks under each debuff
@@ -1369,6 +1424,39 @@ class Run {
   }
 
   void stepEnemies() {
+    {
+      std::vector<std::pair<float, float>> at;
+      for (const auto& [eid, e] : enemies.getEnemies()) {
+        if (e.state != EnemyState::Dead && e.targetPlayerId != 0 &&
+            !Arena::isPrisoner(e.type)) {
+          at.push_back({e.x, e.y});
+        }
+      }
+      const size_t n = at.size();
+      if (n >= 3) {
+        float cx = 0.0f, cy = 0.0f;
+        for (auto& [x, y] : at) {
+          cx += x;
+          cy += y;
+        }
+        cx /= n;
+        cy /= n;
+        float spread = 0.0f;
+        size_t best = 0;
+        for (auto& [x, y] : at) {
+          spread += std::hypot(x - cx, y - cy);
+          size_t near = 0;
+          for (auto& [ox, oy] : at)
+            near += std::hypot(x - ox, y - oy) <= GATHER;
+          best = std::max(best, near);
+        }
+        packTicks++;
+        packSizeSum += n;
+        spreadSum += spread / n;
+        groupSum += best;
+        if (best * 4 >= n * 3) gatheredTicks++;
+      }
+    }
     for (const auto& [eid, e] : enemies.getEnemies()) {
       if (e.state == EnemyState::Dead || e.targetPlayerId == 0 ||
           Arena::isPrisoner(e.type)) {
@@ -1392,6 +1480,11 @@ class Run {
       }
       engagedTicks++;
       iEngaged++;
+      if (e.airborne() || e.offBalanceMs > 0.0f ||
+          fx.hasEffect(EffectType::Stunned) ||
+          fx.hasEffect(EffectType::Grappled)) {
+        openTicks++;
+      }
       uint32_t by = 0;
       int slot = -1;
       bool hard = false;
@@ -1494,9 +1587,11 @@ class Run {
           return it == h.kit.end() ? 0.0f : it->second;
         };
         std::printf(
-            "      Kicks: %.0f Perfect, %.0f with the ball, %.0f mini; Boot "
-            "Shot took the ball %.0f times; Heat lost at 10: %.0f of %.0f\n",
-            k("kick.perfect"), k("kick.ball"), k("kick.mini"), k("boot.ball"),
+            "      Kicks: %.0f Perfect, %.0f with the ball, %.0f mini; "
+            "Penalty %.0f, Stick %.0f, Scatter Shot %.0f with the ball; Heat "
+            "lost at 10: %.0f of %.0f\n",
+            k("kick.perfect"), k("kick.ball"), k("kick.mini"),
+            k("penalty.ball"), k("stick.ball"), k("scatter.ball"),
             k("heat.lostAtCap"), k("heat.gained") + k("heat.lostAtCap"));
         std::printf(
             "      Big One: down %.0f times for %.0f s; Heat %.0f from heads "

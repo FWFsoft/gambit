@@ -3312,7 +3312,6 @@ class MinaKit : public Kit {
   static constexpr float PERFECT_DAMAGE = 1.5f;
   static constexpr float PERFECT_EARLY_MS = 150.0f;  // before it lands
   static constexpr float PERFECT_LATE_MS = 200.0f;   // after
-  static constexpr float BOOT_DAMAGE = 16.0f;     // the auto with the ball
   static constexpr float BOOT_SPEED = 560.0f;     // the auto's mini ball
   static constexpr float MINI_AUTO_DAMAGE = 10.0f, MINI_AUTO_RADIUS = 40.0f;
   static constexpr float MINI_KICK_DAMAGE = 14.0f, MINI_KICK_RADIUS = 60.0f;
@@ -3828,22 +3827,11 @@ class MinaKit : public Kit {
 
     switch (slot) {
       case 0: {
-        // Boot Shot. With the ball at her feet (and not just landed, so the
-        // Perfect Kick is always there to take) she kicks it at the target:
-        // one head, no Heat, and back. Otherwise a mini ball.
-        const bool grace = s.sinceHome <= PERFECT_LATE_MS * window(s);
-        Enemy* target = sys.findEnemy(self.castTargetId);
-        sys.kitNote(selfId,
-                    atFeet(s) && !grace && target ? "boot.ball" : "boot.mini");
-        if (atFeet(s) && !grace && target) {
-          self.castVariant = 1;
-          launch(sys, self, s, s, self.x, self.y, target->x, target->y, 1,
-                 false, BOOT_DAMAGE);
-          s.target = target->id;
-        } else {
-          miniBall(sys, self, ctx.dirX, ctx.dirY, BOOT_SPEED, 480.0f,
-                   MINI_AUTO_DAMAGE, MINI_AUTO_RADIUS, DamageFlag::Basic);
-        }
+        // Boot Shot: always a mini ball. Her ball is left for her buttons
+        // (Kick, Detonate, Penalty, Stick, Scatter Shot).
+        sys.kitNote(selfId, "boot.mini");
+        miniBall(sys, self, ctx.dirX, ctx.dirY, BOOT_SPEED, 480.0f,
+                 MINI_AUTO_DAMAGE, MINI_AUTO_RADIUS, DamageFlag::Basic);
         break;
       }
       case Q: {

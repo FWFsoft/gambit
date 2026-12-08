@@ -682,6 +682,11 @@ class AbilitySystem {
     float poise[N] = {};
     float threat[N] = {};      // threat generated (damage, heals, taunts)
     int breaks[N] = {};        // poise breaks
+    // Enemies hit, and the ticks with a hit: hits / hitTicks is how many a
+    // hit of that button lands on (an AoE into a gathered pack is high).
+    int hits[N] = {};
+    int hitTicks[N] = {};
+    float lastHitMs[N] = {};   // the tick of the last hit (timeMs + 1)
     int kicksHard[N] = {};     // casts stopped with a lockout (kick, break)
     int kicksSoft[N] = {};     // casts stopped without one (stun, knock)
     int castsLanded[N] = {};   // casts (with a cast time) that finished
