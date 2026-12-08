@@ -143,6 +143,30 @@ class TerrainGrid {
     if (!tileAt(wx, wy, tx, ty)) return true;
     return blocked[ty * w + tx] != 0;
   }
+  // Open water: a blocked cell sitting low (the sea, a lake). Anything
+  // else blocked is a wall (a cliff, a building). Off the map is not water.
+  static constexpr int WATER_MAX_LEVEL = 3;
+  bool waterAt(float wx, float wy) const {
+    if (!loaded) return false;
+    int tx, ty;
+    if (!tileAt(wx, wy, tx, ty)) return false;
+    const size_t i = static_cast<size_t>(ty * w + tx);
+    return blocked[i] != 0 && levels[i] <= WATER_MAX_LEVEL;
+  }
+  // Water within `reach` of (x, y): the point itself, or one of eight
+  // around it (the ground is drawn squashed, so north-south is halved).
+  bool waterNear(float x, float y, float reach) const {
+    if (!loaded) return false;
+    if (waterAt(x, y)) return true;
+    constexpr float D = 0.7071f;
+    const float DIRS[8][2] = {{1, 0}, {-1, 0}, {0, 0.5f}, {0, -0.5f},
+                              {D, 0.5f * D}, {-D, 0.5f * D},
+                              {D, -0.5f * D}, {-D, -0.5f * D}};
+    for (const auto& d : DIRS) {
+      if (waterAt(x + d[0] * reach, y + d[1] * reach)) return true;
+    }
+    return false;
+  }
   // A body of `radius` standing here touches a blocked cell.
   bool blocksBody(float x, float y, float radius) const {
     if (!loaded) return false;

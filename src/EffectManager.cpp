@@ -373,9 +373,16 @@ void EffectManager::applyEffectInternal(ActiveEffects& activeEffects,
     // New effect
     EffectInstance instance(type, stacks, modifiedDuration, sourceId);
     activeEffects.effects.push_back(instance);
+    existing = &activeEffects.effects.back();
     Logger::debug("✨ Applied new effect " + std::string(def.name) + " with " +
                  std::to_string(stacks) + " stacks, duration " +
                  std::to_string(modifiedDuration) + "ms");
+  }
+
+  if (sourceId != 0) {
+    existing->creditId = sourceId;
+    existing->creditSlot =
+        static_cast<int8_t>(creditSlotFn ? creditSlotFn(sourceId) : -1);
   }
 
   // Apply secondary effects
@@ -414,6 +421,21 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
     }
 
     if (!playerHealingEnabled && !isEnemy && effect.type == EffectType::Mend) {
+      continue;
+    }
+
+    // A hero's Wound or Poison goes through the owner's damage path.
+    if (!isEnemy && playerDotHandler && woundFloor <= 0.0f &&
+        (effect.type == EffectType::Wound ||
+         effect.type == EffectType::Poison)) {
+      const float due = dueTick(effect, elapsed);
+      if (due <= 0.0f) continue;
+      const float applied =
+          playerDotHandler(entityId, due, effect.sourceId, effect.type);
+      if (applied > 0.0f && dotCallback) {
+        dotCallback({entityId, isEnemy, false, applied, entityX, entityY,
+                     effect.sourceId});
+      }
       continue;
     }
 
@@ -537,6 +559,14 @@ void EffectManager::applySecondaryEffects(ActiveEffects& activeEffects,
     Logger::debug("Applied secondary effect " + std::string(secondaryDef.name) +
                   " from " + std::string(def.name));
   }
+}
+
+float EffectManager::dueTick(EffectInstance& instance, float deltaTime) {
+  constexpr float TICK_INTERVAL = 1000.0f;  // as tickWoundMend
+  instance.lastTickTime += deltaTime;
+  if (instance.lastTickTime < TICK_INTERVAL) return 0.0f;
+  instance.lastTickTime -= TICK_INTERVAL;
+  return EffectRegistry::get(instance.type).baseIntensity * instance.stacks;
 }
 
 float EffectManager::tickWoundMend(EffectInstance& instance, float deltaTime,

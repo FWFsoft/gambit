@@ -47,6 +47,683 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`actionClip`), `docs/design/MINA_KIT.md`,
   `docs/prototype/mina_soccer_ingame.png`, `mina_bicycle_kick.png`
 
+## 2026-12-08: Mina's pilot times Penalty across the execute window
+- **Decision:** Her CPU predicts Penalty's damage ((30 + 12 per Heat) x
+  2.5, with 20% headroom for amps and crits) against the execute target.
+  - **Early in the window** (the target would live through Penalty):
+    Penalty is top priority, to set up the primed Detonate that executes
+    everyone in the blast. It waits for a hot ball (6+ Heat) unless the
+    target is under 25% (the window is closing) or alone (3+ Heat).
+  - **Late in the window** (Penalty would kill it): Penalty is only a
+    finisher, low in the list, and only if under half of it would be
+    overkill. Otherwise the target is left to anything else.
+  - The execute target is the enemy with the most health left below 40%
+    (no longer the mark first: Mark moves onto it anyway).
+  - Penalty's numbers moved into `Arena::Tuning` so the kit and the pilot
+    read the same ones.
+- **Pillars:** Strategic Crunch (when to press Penalty depends on how far
+  into the window the target is), Creative Builds & Dynamic Play (Penalty
+  is pressed to set up Detonate, not as a stand-alone nuke).
+- **Why:** A human asked for overkill-aware Penalty use, prioritised early
+  in the window and lower as it closes, since a Penalty that kills loses
+  the Detonate empower. In 8 seeds against the previous pilot: Penalty
+  overkill 655 to 283 a run (10% to 4% of its damage); Penalty presses 29
+  to 36, executes 18 to 24; primes cashed by a blast 24 to 30; execute
+  bonus from Detonates 5.9k to 8.6k a run; enemies caught by the spread
+  12 to 25 (kills through it 4 to 8). DPS 277 ±22 to 266 ±35 (within
+  noise); deaths 1.0 to 0.4. **Calls made here, for review:** the 20%
+  headroom, the 25% "window closing" line, and the 50% overkill limit.
+- **Status:** Accepted (requested by a human); thresholds built, need review
+- **Where:** `assets/ai/crew/Mina.xml`, `src/CrewBrain.cpp` (`execSurvives`,
+  `execOverkill`, `penaltyDamage`), `include/ArenaData.h`,
+  `src/CharacterKits.cpp` (`penalty.damage`, `penalty.overkill` counters)
+
+## 2026-12-08: Mina: Penalty first, then a primed blast executes everyone
+- **Decision:**
+  - **Kit:** a Detonate or Big One that catches Penalty's primed target
+    (within 4 s) is an execute on every enemy it hits: everyone in it
+    below 40% takes x2.5 too (the primed target keeps x2.5 below 40%,
+    x1.5 above). Penalty's tooltip says so.
+  - **Pilot, the execute:** Penalty waits for a hot ball (6+ Heat, 3+ on
+    a lone target) and skips slivers (10% health or less). It picks the
+    enemy with the most health left below 40% (was the lowest share). A
+    hot ball that is away is called home first (Call for It), so Penalty
+    puts it in on the target, then Detonate cashes the prime. A ramped
+    Stick no longer goes off while Penalty is ready for an execute.
+  - **Pilot, Stick:** only with a purpose: with both balls in play, the
+    one at her feet (one less to juggle); a hot ball (4+ Heat) on a big
+    one at 40-60% health (about to be executed) or with poise over 60%
+    (about to break); or a lone target. No longer "any big one, or short
+    of energy". Call for It to build needs 3+ enemies on the way (was 2).
+  - Unchanged: the ball re-forms 1.2 s after a Detonate (the human asked
+    for "a second or two"; it already was).
+- **Pillars:** Strategic Crunch (the order matters: build, Penalty,
+  Detonate, inside a 4 s window), Creative Builds & Dynamic Play (Penalty
+  and Detonate now multiply each other instead of competing), Clarity
+  (every press in the sim's timeline now says which pilot rule made it and
+  what the kit did: which ball, Heat, ramp).
+- **Why:** A human read the timeline and found the order backwards:
+  Penalty fired at 0 Heat the moment anything dropped below 40% (often a
+  sliver), and Detonate spent the Heat before it. They asked for Penalty
+  then Detonate, for the primed execute to reach everyone in the blast,
+  and for Stick to be used to set up an execute or a break, or to park one
+  of two balls. In 8 seeds: DPS 262 ±32 to 277 ±22 (within noise); Heat
+  read by a Penalty 4.3 to 7.4; Penalty presses 38 to 29 a run, its
+  damage up 15%; execute bonus damage from Detonates 2.7k to 5.9k a run,
+  12 enemies a run caught by the spread (4 killed); Stick 38 to 20
+  presses. **Calls made here, for review:** the thresholds (6 Heat, 10%
+  health, 40-60% for the Stick setup, 60% poise); that the spread needs
+  the blast to catch the primed target (not just any blast within 4 s);
+  that a primed target above 40% still gets only x1.5.
+- **Status:** Accepted (requested by a human); thresholds built, need review
+- **Where:** `src/CharacterKits.cpp` (MinaKit::blast), `assets/ai/crew/Mina.xml`,
+  `src/CrewBrain.cpp` (execute pick, `tHp`, `tPoise`, `execHp`),
+  `assets/text/en.txt`, `tests/test_mina_kit.cpp`
+
+## 2026-12-08: Mina's rework: build, cash in without spending, spend
+- **Decision:** Mina's buttons get three jobs (`MINA_KIT.md`).
+  - **Build:** Kick costs 25 energy (100 max, 12 a second; a Perfect Kick
+    gives 15 back). Stick sends a ball (the Big One first) to ride one
+    enemy: +1 Heat every 1.5 s and +10% blast a second, up to +60%. Call
+    for It brings every ball back, +1 Heat for each enemy it passes.
+  - **Cash in without spending:** Penalty is an execute: 30 + 12 per Heat,
+    x2.5 below 40% health, no Heat spent, cooldown 8 s (was 10). With the
+    ball at her feet it goes in and stays on the target; the target is
+    primed for 4 s (her next Detonate or Big One on it: x2.5 below 40%,
+    else x1.5). Scatter Shot: five balls of 10 + 6 per Heat, no Heat spent,
+    cooldown 10 s (was 12).
+  - **Spend:** Detonate and the Big One, now scaled by Stick's ramp.
+  - Mark Your Man: cooldown 15 s to 3 s (still off the GCD), so she can
+    move it onto who she is executing; Penalty goes to the mark first.
+  - Her CPU: mark and Penalty anything below 40% in reach, Detonate onto a
+    primed target, Scatter Shot on 2+ in the fan, Penalty a lone or big
+    one, Call for It through 2+, Stick big ones or when short of energy,
+    Kick only with energy.
+- **Pillars:** Creative Builds & Dynamic Play (no dominant button:
+  Detonate 61% to 47% of her damage; Penalty, Scatter Shot, Stick and Call
+  for It all pressed 20-38 times a run), Strategic Crunch (energy makes
+  each Kick a choice; the nuke is a sequence with a 4 s window), Clarity
+  (each button has one job), Comradery (executes and Golazos still feed
+  the crew).
+- **Why:** A human set the intent: build (Kick, Stick, Call for It), cash
+  in without spending (Penalty, Scatter Shot), spend (Detonate); Kick with
+  a cost; Penalty an execute that primes a Detonate; Mark quick to move.
+  In 8 seeds her DPS is 262 ±32 (was 286 ±31, noise), Kicks 147 a run
+  (was 337). **Calls made here, for review:** the energy numbers; Penalty
+  moves the ball onto its target when it is at her feet (so "Penalty into
+  Detonate" lands on it); the prime's x1.5 above 40%; Call for It returns
+  both balls; Scatter Shot needs only a ball (not at her feet). Energy is
+  a new replicated field (`kitMeter`), shown as text on her HUD for now.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit), `src/ArenaData.cpp`,
+  `include/Player.h`, `include/NetworkProtocol.h`, `src/NetworkProtocol.cpp`,
+  `src/CrewBrain.cpp`, `assets/ai/crew/Mina.xml`, `src/CrewPilot.cpp`,
+  `src/ArenaHud.cpp`, `assets/text/en.txt`, `tests/test_mina_kit.cpp`,
+  `docs/design/MINA_KIT.md`
+
+## 2026-12-08: The CPU crew gathers the pack, tank first
+- **Decision:** CPU Volgore uses Chain Drag to gather: when 2+ enemies on
+  the crew are inside its grip (twice his Reach) but out of his swing, he
+  drags them in (aimed at their centre). CPU Zephyr holds Vortex to full
+  (1.2 s, radius 240) on the pack's centre when 3+ engaged enemies are
+  spread out, but only while the tank's Chain Drag is cooling (not ready,
+  and not used in the last second): the tank gathers first, the others
+  fill in, as a human crew would call it.
+- **Pillars:** Comradery in Competition (the tank sets up the crew's area
+  damage; the others follow his lead instead of racing him), Strategic
+  Crunch (gathers spent where they matter, not on cooldown), Creative
+  Builds & Dynamic Play (area buttons and gathers combine). Clarity is
+  unchanged.
+- **Why:** A human asked for both heroes to gather at the start of a pull,
+  with the tank going first. In 8 seeds: Vortex 0 to 13 presses a run,
+  Chain Drag 8 to 15 (4.3 enemies a press); Chain Drag opened all 40 pulls.
+  Mina's Detonate hits 4.3 enemies a press (was 3.8) and her DPS went 238
+  to 286 (±31-41); deaths 2.1 to 1.5. The pack's "gathered %" did not move
+  (46 vs 50, noise): it counts 3/4 of the pack within 170 of one enemy,
+  which a pack on the tank mostly is anyway. A human tank gets the same
+  deference: Zephyr waits while a human Volgore's Chain Drag is ready.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CrewBrain.cpp` (Volgore `outer`, `outerCenter`),
+  `assets/ai/crew/Volgore.xml`, `src/CrewPilot.cpp` (`tankGathering`,
+  Zephyr's Vortex)
+
+## 2026-12-08: Mina's Boot Shot never takes her ball
+- **Decision:** Mina's auto (Boot Shot) is always a mini ball (10 in 40).
+  It used to kick her ball at the target when it sat at her feet (one head,
+  16 damage, no Heat), about 50 times a run. Her CPU now spends a full ball
+  as it lands (at her feet or in its Perfect window) on Penalty (a big or
+  nearly dead target), Stick (a big one in a thin pack) or Scatter Shot (a
+  spread pack). A clump still gets Kick and Detonate mid-bounce.
+- **Pillars:** Strategic Crunch (a ball at her feet is now a decision, not
+  something the auto spends for her), Creative Builds & Dynamic Play (room
+  for her other buttons). Trades a little Clarity of feel: the auto no
+  longer touches the ball she is watching, which is simpler to read.
+- **Why:** A human asked: the auto should not use her main ball, so she
+  has reason to press her other buttons. **Flagged:** in an 8-seed run it
+  barely moved them: Penalty 4 to 7 a run, Stick 1 to 2, Scatter Shot 0
+  to 0.2, while her DPS went 269 to 238 (inside the noise, ±40-49). The
+  ball reaches 10 Heat mid-bounce and Detonate, which has no cooldown and
+  hits about 4 enemies a press, cashes it in first; Penalty, Stick and
+  Scatter Shot are on 10-12 s cooldowns. That is a kit design question
+  (Pillar 3: no dominant option), left for a human.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit case 0),
+  `assets/ai/crew/Mina.xml`, `assets/text/en.txt`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
+## 2026-12-08: Mina's Big One is a second ball at her feet
+- **Decision:** R drops the Big One at Mina's feet as a second ball with
+  its own Heat. Kick (Q) sends it first when it is hers to kick, else her
+  own ball. It flies like her ball: 3 heads (+1 Perfect, +1 In the Zone),
+  18 damage a head (×1.5 Perfect), +1 Heat a head (+1 more Perfect), then
+  back to her with its own Perfect window (a white ring and "KICK NOW").
+  Step-over picks up either ball. R again sets it off wherever it is (40 +
+  14 per Heat, in 140 + 10 per Heat); after 12 s it goes off by itself.
+  The CPU sets it off among 2+ enemies at 8+ Heat, or at 10 near any.
+- **Pillars:** Strategic Crunch (two balls to juggle, and when to cash the
+  big one in), Creative Builds & Dynamic Play (the ultimate now plays
+  through her core loop instead of beside it), Clarity (the Big One shows
+  where it is, at her feet or out, and when it can be Kicked Perfect).
+- **Why:** A human asked for it, and it matches the original design ("the
+  Big One as a second ball with its own Heat"). The built version was a
+  lobbed, stationary bomb: her ball reached it only 3 times a run, because
+  the Kick picks an enemy first. In an 8-seed run the Big One now does
+  about 5,000 damage a run (was about 3,000), is Kicked about 17 times a
+  run (7 Perfect) and goes off at about 8 Heat (was 5). Mina's total DPS is within noise (260-269 vs 281 ±
+  23-49). **Flagged:** her ball no longer bounces off the Big One (the
+  "+1 to both" rule is gone), and Kick sends the Big One first even when
+  her own ball is the one with the Perfect window.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CharacterKits.cpp` (MinaKit), `include/ArenaData.h`
+  (`MINA_BIG_PERFECT_BIT`), `src/CrewBrain.cpp`, `src/CrewPilot.cpp`,
+  `assets/ai/crew/Mina.xml`, `src/ArenaCrewHud.cpp`, `src/ArenaHud.cpp`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
+## 2026-12-08: Mina's pilot holds the ball for a Golazo; bot presses match the server
+- **Decision:** Mina's CPU pilot Detonates in the pack only at 10 Heat
+  (a Golazo: allies close by get Empowered), not at 8. Her Mark Your Man,
+  Penalty and Stick rules first check the target is in range. For every
+  CPU hero, a button counts as ready only when the server would take the
+  press: the action lock now holds off-GCD buttons too, as it does on the
+  server.
+- **Pillars:** Comradery in Competition (her best play now pays the crew:
+  "when I win, we win"); Strategic Crunch (hold for the Golazo or cash in
+  now is the decision her kit is built around).
+- **Why:** An audit of her rotation found two bugs and one choice. A
+  press the kit refuses (target out of range, or the action lock) still
+  "fired" its rule, so every rule below it was skipped: Mark Your Man on a
+  far target froze her whole rotation for up to 36 s, about 7% of her
+  fight time. Spending at 8 Heat rarely reached the Golazo. Over seeds 1
+  to 8, holding for 10: her amp to the crew 28 to 93 per second, Mina DPS
+  259 to 281, Volgore 168 to 204, the route about 356 s to 295 s.
+- **Status:** Built, needs review
+- **Where:** `assets/ai/crew/Mina.xml`, `src/CrewBrain.cpp` and
+  `src/CrewPilot.cpp` (`slotReady`)
+
+## 2026-12-08: Mina's Detonate is off the global cooldown
+- **Decision:** Detonate no longer triggers or waits on the global
+  cooldown, so Mina can set the ball off mid-bounce right after a Kick.
+  Her CPU pilot also cashes in a full ball at her feet (Penalty, Stick,
+  Scatter Shot, point-blank Detonate) instead of Perfect Kicking at 10
+  Heat, where a Kick adds nothing.
+- **Pillars:** Strategic Crunch (the "when do I set it off" call is now a
+  live, split-second decision); Creative Builds is at risk, because
+  Detonate is now 65% of her damage (see Why).
+- **Why:** The kit sheet's core play, "Detonate mid-bounce", was
+  impossible: a Kick's 600 ms GCD outlasts the ball's ~580 ms trip, so
+  Detonate only came ready once the ball was home. A person could not do
+  it either. The sim showed her full 81% of the time and below the tank on
+  damage. Over 8 seeds her DPS goes from 152 ± 12 to 244 ± 34 (Volgore
+  173); pulls 2 to 4 clear 20 to 30% faster. Rejected: a bot-only fix
+  (spend at her feet) reached 194 and left the kit broken for players.
+  Flag: Penalty, Scatter Shot, Stick and Call for It are now rarely used;
+  check them against elites and the boss before retuning.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (Mina's ability 3), `assets/ai/crew/Mina.xml`,
+  `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
+
+## 2026-12-08: A new move order cancels a cast; casting roots you
+- **Decision:** While a hero casts they cannot move (unchanged). A *new*
+  move order (a key pressed, a stick pushed or a click) during the cast
+  stops it, exactly as if it had been interrupted (cooldown and kit
+  stop rules unchanged). A move held since before the cast began does not cancel it until
+  it is let go and given again (the latch), so holding a direction while
+  pressing a cast still casts. The CPU crew stands still while casting.
+- **Pillars:** Strategic Crunch (committing to a cast is a real choice,
+  and backing out of it is a split-second decision you can make);
+  Clarity (the player's own input decides; casts are never eaten by a
+  movement key they were already holding).
+- **Why:** Asked for by a human. The alternative, any movement input
+  cancels, would make casting while holding a direction impossible, so
+  the latch was added. Caveat: click-to-move sends a steady analog
+  direction, so a second click in the same direction mid-cast may not
+  read as a new order. Worth a playtest.
+- **Status:** Accepted (requested by a human); the latch and the crew
+  standing still are agent choices, needs review
+- **Where:** `src/ServerGameState.cpp` (`applyClientInput`),
+  `src/AbilitySystem.cpp` (`cancelCastByMove`, `stopCast`),
+  `src/CrewPilot.cpp`
+
+## 2026-12-08: Combat dice follow the match seed
+- **Decision:** The combat RNG (crits, dodges, procs) is seeded from the
+  server's match seed instead of a fixed number.
+- **Pillars:** Creative Builds & Dynamic Play (no two runs alike). It
+  also makes balance work honest: sims now vary by seed.
+- **Why:** Every run rolled the same dice, so the sim's "one run" was one
+  fixed sample that flattered some heroes (Zephyr's DPS was ~121 on the
+  old dice, ~60 to 70 averaged over seeds). Balance is now judged on
+  seed batches (`ArenaSim --seeds N`, mean with 95% interval).
+- **Status:** Built, needs review
+- **Where:** `src/ServerGameState.cpp`, `AbilitySystem::reseed`
+
+## 2026-12-08: Match metrics are exact, time-stamped and charted
+- **Decision:** The combat ledger books every reduction and amp exactly,
+  step by step, and checks per hero that damage in equals damage taken
+  plus overkill plus mitigation. It records one sample per second and an
+  event list (presses, cast stops with reason and source, breaks, kicks,
+  deaths), and a chart viewer draws them. This is the base for a
+  post-match stats screen.
+- **Pillars:** Comradery in Competition (credit for helping others:
+  mitigation and amps you gave are counted and shown); Clarity (after a
+  match, players can see what happened and why).
+- **Why:** Asked for by a human: the data drives balance and will be
+  shown to players, so it must be accurate. Read-only: no gameplay
+  changed. Gap found, not fixed: instance mob specials and boss attacks
+  do not apply Weakened, so Weakened does nothing against them.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/AbilitySystem.cpp`, `src/EnemySystem.cpp`,
+  `tests/sim_metrics.h`, `tools/sim_charts/`, `docs/design/SIM_METRICS.md`
+
+## 2026-12-07: Wound and Poison are damage; the CPU crew stays together in instances
+- **Decision:**
+  - **Wound and Poison ticks on a hero now go through the normal damage
+    path.** They used to take health directly, so Sanctuary's shield,
+    Martyr's Vow, Answered Prayer, damage-taken reductions and Isaac's
+    saves could not touch them, though they were what killed the crew
+    (the death recaps: almost every death was ticks). Now a shield soaks a
+    bleed, the Vow shares it, and a prayer-armed heal lands before the
+    killing tick. Enemies' Wound is unchanged.
+  - **Instance runs drop the planet's "go back to the ship" rules** for
+    the CPU crew: no retreating to the ship under 35% health and no walking
+    home as the round clock runs down. In the yard they walked healthy
+    heroes 6000 px out of the fight while the tank died alone.
+  - **A caster on one of the crew is the crew's fight** even if it stands
+    far from the rest of them (a Hexer poisoned Mina to death while the
+    crew walked on).
+  - **Isaac's CPU:** Answered Prayer only when the heal he is casting is on
+    the ally in danger (it arms that heal; on anyone else it saved no one);
+    once an ally's time to death is short, his heals go to them; no long
+    cast on someone else while an ally is in danger (a cast cannot be
+    called off and his saves are on the GCD); his post keeps the whole crew
+    in reach and closes on a dying ally out of range.
+- **Pillars:** Clarity (a save does what its tooltip says against what is
+  actually killing you); Comradery (Isaac's saves now matter in the fights
+  that need them).
+- **Result (seeds 3 and 7, which play out the same):** from 4-11 deaths and
+  a timed-out pull 4 to 0 deaths, all five pulls cleared, pull 4 in 72 s,
+  crew DPS about doubled. Isaac presses 11 of 12 buttons; Last Light is
+  never needed.
+- **Conflicts / open:** with the crew finally playing together, segment 1
+  looks **too easy**: nobody dies and first kills come at 12-40 s, below
+  the "every loop two or three times before things die" target. Tuning is
+  the next step, not done here. Volgore never presses Into the Red: a
+  cautious pilot keeps the passive; a risk dial for pilots (and a skill
+  dial, to see how high the execution bar is) is proposed, not built.
+- **Status:** Built, needs review
+- **Where:** `src/EffectManager.cpp`, `src/AbilitySystem.cpp`,
+  `src/CrewPilot.cpp`, `src/CrewBrain.cpp`, `assets/ai/crew/Isaac.xml`,
+  `src/CharacterKits.cpp`
+
+## 2026-12-07: Sims judge play, not just outcomes: a combat ledger per button
+- **Decision:** `ArenaSim --instance` now reports, per hero and per
+  button: damage (and how much went into a stunned, airborne, grappled or
+  Off Balance enemy), healing, overheal, healing eaten by heal absorbs,
+  damage kept off allies (shields by who cast them, guards like
+  Intercession and Martyr's Vow), own defences, poise, poise breaks, and
+  interrupts split **hard** (a lockout: a kick, or a poise break, which
+  silences) and **soft** (a stun or knock that stops a cast, no lockout).
+  Also: casts per button, buttons used of the kit, how long each cooldown
+  sat ready, casts the hero cancelled on themselves vs. ones crowd control
+  cancelled, damage share by mob kind, and a recap of every death (health
+  over the last 5 s, what hit them, their own buttons ready, Isaac's saves
+  and distance, his last save). `--metrics FILE` writes it as JSON. Guide:
+  `docs/design/SIM_METRICS.md`.
+- **Pillars:** none directly; it serves all four by letting us tell a
+  badly piloted hero from a badly tuned fight. A sim with bots that play
+  wrong tunes the game wrong.
+- **Why:** outcomes alone (deaths, clear time) cannot say whether Isaac
+  wasted Last Light or whether Mina hit the wrong target. First reads from
+  seeds 3 and 7: Isaac never casts Last Light (it was ready at every
+  death); more than half his saves land on an ally above 60%; one death had
+  him 1500 px away; Zephyr cancels about 10 of his own casts a run; most
+  deaths are Wound and Poison ticks, not big hits. Those are pilot
+  problems to fix before tuning health or damage.
+- **Gaps:** a save's target is guessed (the lowest ally) because a cast
+  does not record it; Answered Prayer only counts when it stops a lethal
+  hit; Tailwind's and Hurricane's crew value is not measured.
+- **Status:** Built, needs review
+- **Where:** `tests/sim_metrics.h`, `tests/arena_sim.cpp`,
+  `src/AbilitySystem.cpp` (Ledger), `src/EnemySystem.cpp` (interrupts)
+
+## 2026-12-07: Instance 0, segment 1 built; trash health, evade, and pilots that play the kits
+- **Decision:** the yard (segment 1) is playable in instance mode: 15
+  pulls of trash, four pylons sealing gate 0, pillars that break casters'
+  line of sight. Bosses are deferred. Built with it:
+  - **Trash health** up so every hero runs their gameplay loop two or
+    three times before things die: thug 2000, enforcer 2800, hexer 2200
+    (hulk 6000, ringleader 5000, pylon 2500 unchanged).
+  - **Evade:** an instance mob that loses every target walks home and
+    resets (not pylons, not camp guards), as in the M+ reference.
+  - **Zephyr's cycle** (per the user, modelled on Arcane Mage): Hurricane
+    lasts 15 s on a 90 s cooldown, Storm Cell 12 s on 45 s, so burn and
+    mini burn alternate; Calm Before the Storm takes 3 s to full effect,
+    45 s cooldown, and refills his mana; the Hurricane adds high mana
+    regen. His CPU holds 4 Static, cashes it in only before a refill, loads
+    the Storm Cell with a Squall just before it erupts, and keeps Tailwind
+    up with occasional Squalls between burns.
+  - **Playmakers stand in kick range** (380 px from the caster they must
+    kick, 480 px leash), and fall back to Pressure Drop, Thunderclap or
+    Thunderbolt when Stolen Breath is on cooldown.
+  - **Isaac's behaviour tree:** a save ladder by time-to-death (Answered
+    Prayer, Kindle a stored save, Intercession on a big telegraphed hit,
+    Martyr's Vow, Sanctuary, Last Light, then Dawn and the heals), and the
+    crew's ranged posts lean into his lantern's light.
+- **Pillars:** Strategic Crunch (pulls long enough to make decisions,
+  short enough to stay urgent); Comradery (kicks and saves are team
+  plays); Creative Builds (Zephyr's burns line up with the crew's).
+- **Conflicts (Clarity):** frenzy stacks and heal absorbs are not shown
+  on screen; the Hulk uses the Behemoth body; the ringleader's tint is not
+  drawn; the sim's bots still need harness help (a regroup when the crew
+  loses the fight). Pull 4 (two Hulks) can time out at 240 s.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyInstance.cpp`, `src/ArenaData.cpp`,
+  `src/CharacterKits.cpp`, `src/CrewPilot.cpp`, `src/CrewBrain.cpp`,
+  `assets/ai/crew/Isaac.xml`, `docs/design/ZEPHYR_KIT.md`
+
+## 2026-12-07: Instance 0's floor plans, packs and bosses, for review
+- **Decision (proposed):** the concrete Instance 0, written as data
+  (`tools/maps/instance0_layout.py`) so the reviewed plan is what gets
+  built: three segments (a yard sealed by four pylons, a corridor of egg
+  pens, a gate room with a bound mini-boss and a fork), 40 packs (median 3
+  mobs), 15 planned pulls whose forces match the reference's pull for pull,
+  boss gates at 43/61/100%, 79% of the map's forces needed. Thirteen trash
+  mobs, a mini-boss and three bosses, each mechanic written with the answer
+  it asks for and the reference role it fills.
+- **Pillars:** Strategic Crunch (route planning: 10 off-route packs, a fork
+  of short against rich, chain pulls where aggro rings overlap); Clarity
+  traded (twelve bodies for eighteen roles: tints on shared bodies; the
+  Prisoner body as an enemy); Creative Builds (each segment asks different
+  questions).
+- **Why:** a human asked to see the floor plans, the packs and the bosses
+  before the instance is built, to check they pass the smell test for a
+  control. Finding while designing: our crew has one interrupt and no
+  instant dispel, where the reference expects several kicks; the design
+  keeps the reference's demand so the control can show the gap.
+- **Review (a human, same day):** the priority is the *feel of M+ trash
+  packs*. Agreed plan: build segment 1's trash first (the yard's four pulls
+  and the pylon gate), add line of sight (pillars, corners; casters need
+  sight to cast) so a tank can pull casters around a corner, and defer the
+  bosses (which also tracked the reference too closely). Health is not
+  tuned to kill times (every attempt so far had packs evaporating before
+  anything moved or cast): the target is that **every hero goes through
+  their full rotation two or three times before anything in a pull dies**.
+  The interrupt economy stands: the Playmaker's *entire* job is crowd
+  control and interrupts, so one dedicated stopper is the design, measured
+  rather than changed.
+- **Status:** Proposed; segment 1 slice approved to build (a human)
+- **Where:** `docs/design/INSTANCE_0_PLAN.md`, `docs/design/INSTANCE_0_PACKS.md`,
+  `tools/maps/instance0_layout.py`, `tools/maps/plan_instance.py`,
+  `docs/design/img/instance0_plan*.png`
+
+## 2026-12-07: The planet gives way to instances; Instance 0 is an M+ control
+- **Decision:** the open planet, its biomes and its objectives are to be
+  replaced by instanced dungeons near the crash site, built like WoW
+  dungeons: authored pulls, choke points, boss gates, a forces bar and a
+  timer. The first, Instance 0, is a **control**: an original dungeon built
+  to the measured shape of a real Mythic+ dungeon (Altar of Fangs: pull
+  count, forces, boss gates at 43/61/100%, pack sizes and spacing, travel
+  between pulls, and the answer each mechanic asks for). Its layout, enemies
+  and bosses are our own; nothing is copied beat for beat. The planet code
+  is shelved behind a flag, not deleted: biomes come back later, around the
+  instances.
+- **Pillars:**
+  - **Strategic Crunch** decided it: route planning, which packs to chain or
+    skip, and where to spend cooldowns, under a timer, with no empty
+    walking. One-minute pulls (2026-12-06) made the open map's dead time
+    worse.
+  - **Clarity:** serves. A fixed instance can be learned.
+  - **Creative Builds & Dynamic Play:** traded against. A fixed layout
+    goes against "no two runs alike", and against `MAP_PIPELINE.md`'s
+    premise that the map is the game, with a different route every run.
+    Variety has to come from other layers: key levels, affixes, infusion
+    drops, pack variants. Fights asking different questions in each segment
+    is also how builds start to matter (horizontal scaling).
+  - **Comradery in Competition:** serves; a shared timer and one result.
+- **Why:** a human: there is no reason to scale builds horizontally, and so
+  little difficulty scaling that vertical scaling barely matters. The
+  control separates the two possible causes. If the crew fails a dungeon
+  built to proven proportions, the fault is kits and numbers. If it clears
+  on target and still feels flat, the fault is enemy and layout design.
+  Mapping the reference's mechanics to answers shows our role tools exist
+  (interrupt, control, dispel, taunt, brace), but most of our enemies never
+  ask for them: no frontals on trash, no enrage, no dispellable debuffs, no
+  soaks, no death bursts. A beat-for-beat recreation was ruled out; the
+  shape and the answers are enough for a control.
+- **Follow-up (a human, same day):** rounds and the timer are dialled back
+  until the instance plays well. A match is crash site to last boss; the
+  storm, rounds, raids, night and scrap banking are off. The run clock is
+  shown and recorded but has no stakes. This trades against **Strategic
+  Crunch** for now (no clock pressure; the pressure is the pulls
+  themselves) to isolate the instance's design, which is the point of a
+  control. The timer comes back once pulls and bosses feel right.
+- **Follow-up 2 (a human, same day):** no key levels or difficulty
+  scaling yet; aggro range about 20 yards (18 m, 990 px, from 620 px), and
+  the layout's spacing is sized from it; existing models only. Casting
+  from the checked-in bodies is in `INSTANCE_0.md`. Clarity flags: two
+  casters would share the Channeler's body, the Burner is off-genus, and
+  Boss 3 uses Mordryn's demon form.
+- **Follow-up 3 (a human, same day):** the walks between packs (about 11 s
+  in a segment, about 44 s after a boss, at our hero speed) are accepted
+  for now. This trades against **Strategic Crunch** (dead time) to keep
+  the control true to the reference's proportions; revisit once pulls and
+  bosses play well.
+- **Status:** Proposed (direction, the rounds/timer pause, aggro range,
+  existing models and the walk times accepted by a human; casting and
+  details need review)
+- **Where:** `docs/design/INSTANCE_0.md`
+
+## 2026-12-06: A pull lasts about a minute (enemy health x4)
+- **Decision:** every enemy's health is multiplied by
+  `Tuning::ENEMY_HEALTH_SCALE` = **4.0** at spawn. That covers every
+  `ENEMY_DEFS` row, the pack Brute (now 5600) and Hexer (2600), the boss
+  and the objectives' questions. The grunt is 2000. Training dummies are
+  not scaled. Roof turret damage is multiplied by the same factor, so it is
+  still two shots a grunt and six a Brute. Enemy damage is unchanged.
+- **Target:** the Mythic+ test pack takes about 60 s against a CPU crew of
+  four. A human timed a real M+ opening pull at 45 s, then pointed out
+  that 45 s is a trained group burning it down under Bloodlust (playtest
+  2026-12-06, after "3 s kill times? That's barely time to make a single
+  cast"). Time does not grow in step with health:
+
+  | Multiplier | Test pack clear time |
+  | --- | --- |
+  | x1 | 16 to 20 s |
+  | x2.5 | 31 to 34 s |
+  | x3 | 35 to 45 s |
+  | x4 | 51 to 62 s, one pull in 18 timed out |
+  | x4.5 | 47 to 61 s, no longer than x4 (seed noise) |
+- **Pillars:**
+  - **Strategic Crunch:** serves, at risk. A one-minute fight needs
+    something to decide in it, or it is dead time, so the intentional-packs
+    work is now urgent. Match pacing (rounds, objectives, the boss) was
+    built around fast kills and has not been retuned (below).
+  - **Creative Builds:** serves. Rotations, combos and cooldowns play out
+    inside one fight.
+  - **Clarity:** neutral.
+- **Results:** ArenaSim on the planet, CPU crew with the crew brain
+  (Volgore, Isaac, Mina, Zephyr), seeds 1 to 3, time from first hit to
+  death, median:
+  - **Grunt:** 3 s before, now 13 to 27 s.
+  - **Brute:** 6 s before, now 18 to 28 s.
+  - **Matriarch:** 17 to 25 s before, now 21 to 242 s.
+  - **Matches:** three wins, but they run 618 to 1014 s against 523 to
+    621 s before.
+- **Conflict, not yet resolved:** the `PlanetMatches` test fails. It is
+  the legacy crew (Suds, Gravon, Isaac, Zephyr) with no crew brain, in god
+  mode. It loses in round 3 after 35 minutes, completing 3 objectives, and
+  the boss takes 275 s. It passed at x3. Match pacing needs a decision
+  from a human: retune the rounds, objectives and boss for longer fights,
+  or keep that test on the brain crew.
+- **Sim fix:** the pack trial (`--pack`) counted every enemy with a pack
+  role as part of the pull. With map elites now Brutes, every pull timed
+  out. It now counts only the enemies the trial spawns.
+- **Status:** Built, needs review. The target is the human's; x4.0 is
+  measured against it.
+- **Where:** `include/ArenaData.h` (`ENEMY_HEALTH_SCALE`, roof turrets),
+  `src/EnemySystem.cpp` (`spawn`, Hexer), `tests/arena_sim.cpp` (pack
+  trial); branch `crew-ai-libs`.
+
+## 2026-12-06: Every creature on the map uses the Mythic+ pack tuning
+- **Decision:** the enemies on the planet and the arena use the numbers the
+  twelve-slot kits were tested against (`MPLUS_SPIKE.md`, the test pack):
+  - **Elite Venoxarid grunt (the enforcer):** now the pack Brute wherever it
+    spawns: 1400 health (was 280), 22 damage (was 18), a Crushing Blow every
+    fourth swing, and a Wound capped at 3. Map camps, outposts and raid
+    leaders included. Two things come with the Brute role: its **Miasma**
+    (heroes within 200 px of it gain Poison every 3 s, up to 2 stacks), and
+    CPU damage dealers waiting for the tank before they hit it.
+  - **Venoxarid grunt:** 500 health (was 70). The test pack has no grunt;
+    500 sits under the Hexer (650) and puts a camp of three or four grunts
+    and a Brute at about 15 to 20 s, near the test pack's 25 s.
+  - **Roof turrets:** 250 / 315 / 385 damage by ship tier (was 75 / 95 /
+    115): two shots a grunt, six a Brute. Not the x7 that would keep the
+    one-shot, because the turrets shoot anything and would melt the
+    Behemoth, the Defender's question.
+  - Damage is unchanged apart from the Brute's: grunt and caster hits were
+    already on the pack's scale. The Channeler, Juggernaut, Warden,
+    Behemoth and the boss already had Mythic+-era health and are unchanged.
+  - The other genera's swarmers, casters and brutes (24 to 400 health) are
+    not fielded on any map, only by cheats, and are untouched.
+- **Pillars:** Strategic Crunch serves: a pull now lasts long enough to
+  need decisions (who to kick, when to use the cooldown). Creative Builds
+  serves: rotations, combos and infusions get time to play out. Clarity
+  serves: the Brute's Crushing Blow telegraph now appears in the overworld.
+- **Why:** playtest (a human): "packs and mobs die before I can even cast a
+  single spell". The map's 216 camp enemies were all Venoxarid grunts on
+  the old 70-health number: the kits were retuned for the test pack, and
+  the overworld was never moved with them. ArenaSim, all-CPU crew with the
+  crew brain, three seeds on the planet (time from first hit to death,
+  median):
+  - **Grunt:** 0.6 s, then 3.0 to 3.5 s.
+  - **Enforcer:** 1.6 to 2.2 s, then 5.6 to 6.8 s.
+  - **Outcomes:** all six planet and four arena matches won before and
+    after, with 0 hero deaths after.
+  - **Not fixed:** the crew still never dies, so the packs bite no harder
+    than before. Damage, pack makeup and pack mechanics are the next step
+    (intentional packs), not this one.
+- **Status:** Accepted (requested by a human) for following the test pack's
+  tuning; the grunt's 500 and the turret numbers are Built, needs review.
+- **Where:** `src/ArenaData.cpp` (grunt), `src/EnemySystem.cpp` (an elite
+  grunt is a pack Brute), `include/ArenaData.h` (roof turrets),
+  `tests/test_roof_turrets.cpp`, `tests/arena_sim.cpp` (time-to-kill
+  report); branch `crew-ai-libs`.
+
+## 2026-12-06: The tank leads the crew to objectives, over the player
+- **Decision:** the crew brain leads the crew to objectives:
+  - **Who leads:** the tank leads the crew whenever there is one, CPU or
+    human, even with a human damage dealer or healer in the crew. With no
+    tank, the human leads.
+  - **What the CPU tank picks:** an objective by walking distance, skipping
+    any that would not leave time to get home before night. Derelict
+    turrets come first, because they hold the ship in the finale. It
+    re-picks twice a second.
+  - **How the crew does it:** the tank pulls the objective's guards first
+    (an outpost is its camp; kills count inside the ring, so the tank holds
+    the pack there). Then one CPU works it on the interact timer while the
+    tank stands guard on the side facing the nearest threat and the rest
+    cover from behind, holding. The worker keeps working through the fight
+    the repair's alarm draws.
+  - **Who works it:** not the healer if anyone else can. The tank only when
+    nobody else can (the tank kills most, so it carries most scrap: a
+    turret repair costs 8). A worker carrying a heavy load spends it on the
+    turret instead of walking home to bank it.
+  - **Covering the human:** a human already working an objective is always
+    covered by the crew.
+  - **What is covered:** derelict turret, capture outpost and pit trap so
+    far.
+  - **Safety rules:** a pull the tank cannot close on for 4 s is given up
+    for 30 s, with its objective. Enemies attacking the ship pull the crew
+    into a fight wherever it is.
+- **Pillars:** Comradery in Competition serves: the crew plays the map with
+  you instead of only fighting. It also trades a little: with a CPU tank,
+  you follow rather than choose. A human decided it (the WoW dungeon model,
+  where the tank sets the route). Strategic Crunch serves: the crew uses the
+  round's time on objectives and heads home in time. It weakens a little
+  for a human who wants another objective, because the CPUs do not follow
+  them there.
+- **Why:** before, no bot code read objectives at all. ArenaSim, all-CPU
+  crew, three seeds on each map (classic, then brain):
+  - **Matches won:** 4 of 6, then 6 of 6.
+  - **Derelict turrets:** 0 of 12, then 8 of 12.
+  - **Outposts:** the same or one more.
+  - **Little John:** sometimes fewer (not on the crew's list yet; the old
+    bots get it by fighting its guardian).
+  With a stand-in human damage dealer, a match completed 1 objective with
+  the classic crew and 9 with the brain (both turrets). Scrapyards, probes,
+  frogs, gas and medpacks are not handled yet. Neither are pings to send
+  the crew somewhere.
+- **Status:** Accepted (requested by a human): the tank leads; the rest is
+  Built, needs review
+- **Where:** `src/CrewBrain.cpp` (Objectives), `assets/ai/crew/crew.xml`,
+  `src/CrewPilot.cpp` (worker), `src/ServerGameState.cpp`
+  (`startObjectiveInteraction`), `tests/arena_sim.cpp` (objectives line).
+
+## 2026-12-06: CPU crew on a shared brain: tank-led pulls, posts around the pack (spike)
+- **Decision:** CPU heroes run on a crew brain (`CrewBrain.h`) built on two
+  libraries: Recast/Detour (navmesh plus DetourCrowd for walking and
+  avoidance) and BehaviorTree.CPP (a coordinator tree, and rotation trees
+  in `assets/ai/crew/`). The coordinator picks one crew mode per tick:
+  - **Travel:** formation slots around the tank (else the human; see the
+    entry above, the tank leads); melee on the flanks, ranged 110 px back,
+    healer 175 px back.
+  - **Pull:** a CPU tank picks the camp ahead of the human (or the nearest
+    real pack) and opens on it, hooking it with Chain Hook when in reach.
+    The other CPUs hold 220 px behind and do not touch the pack, even a
+    channelling caster, until something is on someone.
+  - **Fight:** the tank holds the pack's far side; melee stand behind the
+    pack, ranged fan out 25 degrees off the axis at 85% of their range, the
+    healer within reach of the tank. Each spot is scored over 33 nearby
+    points: walkable, out of the front arc of enemies hitting someone else,
+    ranged off melee range, not on an ally, sticky so it does not jitter.
+  Volgore's and Mina's rotations moved to tree files, rule for rule. Zephyr
+  and Isaac keep their C++ rotations (no tree yet). Revive, back to the
+  ship, block a Behemoth and free prisoners keep the old rules. The healer
+  now stops at heal range of a hurt ally instead of walking onto them. On
+  by default; `Client --embedded --classic-crew` turns it off to compare.
+- **Pillars:** Comradery in Competition (the human plays with a crew that
+  waits for the tank, peels and stands where a teammate would; solo
+  playtests now give feedback on the game, not on the bots). Clarity (the
+  pack visibly faces the tank, the crew's spots are readable). Strategic
+  Crunch is touched: CPUs wait behind the tank before a pull, a short pause
+  that is intended.
+- **Why:** playtest: CPUs followed in single file, did not let the tank
+  lead, and stood anywhere in pack fights. ArenaSim, all-CPU crew, eight
+  camp pulls on each of three seeds (classic, then brain): single file
+  21-30% of walking time, then 2-9%. Non-tanks in an enemy's front arc 42-58%
+  of fight time, then 6-11%. Ranged and healer in melee 15-44%, then 0-3%.
+  The pack on the tank 51-92%, then 95-99%. Outcomes are mixed and not yet a
+  clear win: mean clear 14-21 s (classic 19-20 s); one seed has 3 of 8
+  pulls that never finish, because the tank goes after stray enemies; on
+  another seed the brain crew dies more (Volgore 3, Zephyr 2, classic 0).
+  Libraries over our own code: the user asked not to reinvent wheels.
+  HFSM2 and AI Toolkit were rejected, because the ability system already
+  owns cast states and utility scoring is a few lines.
+- **Status:** Built, needs review (spike on branch `crew-ai-libs`)
+- **Where:** `include/CrewNav.h`, `src/CrewNav.cpp`, `include/CrewBrain.h`,
+  `src/CrewBrain.cpp`, `src/CrewPilot.cpp`, `src/ServerGameState.cpp`,
+  `assets/ai/crew/`, `tests/arena_sim.cpp` (`--brain`, `--human`, `--camp`,
+  `--snapshot`), `docs/design/img/crew_brain_spike.png`.
+
 ## 2026-12-06: The roster is cut to the four twelve-button heroes
 - **Decision:** only Volgore (Defender), Zephyr (Playmaker), Isaac (Winger)
   and Mina (Striker) can be picked on the select screen or fill a CPU crew
@@ -427,6 +1104,84 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaData.cpp`, `assets/text/en.txt`, `tests/test_cpu_builds.cpp`,
   `tests/test_signature_talents.cpp`, `tools/text/review_sheet.py`,
   `docs/copy/REVIEW.md`.
+## 2026-12-05: The next questions: Bruiser, Hex totem, Magnarok Burner (H4, #126)
+- **Decision:** three more enemy questions join the mix (QuestionMix:
+  archetype first, live cap, no repeats):
+  - **Bruiser** (Defender, from round 2): 2400 health, 190 px/s (slower
+    than any hero who walks away). A telegraphed haymaker (115 px cone,
+    35° each side) that puts Wound 2, Weakened 1 and Vulnerable 1 on whoever
+    it lands on. Someone who stands firm (a Defender, or Guard, Fortified
+    or Berserk) takes 60% and only Wound 1. It fixates on whoever cannot
+    stand firm: their threat does not count, so only a firm hero's threat
+    (more than 120) or a taunt pulls it off. Shoves do not break its
+    windup; stuns do. It never goes for the hull, even with a raid.
+  - **Hex totem** (Winger, from round 1): carried in by a hexer, it plants
+    itself once a hero (or the hull) is within 230 px, after a 0.9 s
+    telegraph of its whole field (a stun or shove delays it). Then it
+    never moves. It keeps one debuff (Slow ×2, Weakened ×2 or Wound up to
+    3, picked as it arrives) on every hero within 210 px. A Winger's heal
+    on anyone in the field burns it out; a purify there turns it into a
+    20 s buff zone (the debuff's opposite); damage breaks it slowly (35%).
+  - **Magnarok Burner** (Playmaker, from round 1): burns every hero within
+    120 px (4 per 0.5 s, scaled like its claws). At the water's edge it is
+    quenched for good: no fire, 75% speed, takes 175% damage.
+- **Pillars:**
+  - **Comradery:** serves. Each archetype now has two questions (the
+    Playmaker three), and the Winger's two ask different things (free the
+    prisoners; read the field and heal into it).
+  - **Creative Builds:** serves. Purify (the Purifier talent, purify
+    effects) now has an enemy to turn into a buff zone; Defender
+    low-health builds get the Bruiser to stand in front of.
+  - **Clarity:** serves on the mechanics (the hex field is drawn in its
+    debuff's colour; the Burner's burn radius flickers; the totem's
+    planting telegraphs its whole field). **Weakens on looks for now:**
+    the Bruiser has no model and borrows the elite thug's body, tinted red.
+  - **Strategic Crunch:** slightly weakens for now. The new questions are
+    softer than the ones they share the rotation with, so crew downs fell
+    and dead time rose about 2–3 points (table below).
+- **Why:** the three questions #126 asks for, built on the
+  `specs/enemy-roles.md` designs. Choices made:
+  - The totem's "cleanse" is a **Winger's heal** in its field: kits have
+    no common cleanse, but every Winger heals, so the Winger is the
+    answer with today's kits.
+  - The Bruiser **ignores the threat of heroes who cannot stand firm.**
+    With a bonus on top of threat it simply fought whoever hit hardest,
+    which asks nothing.
+  - The Burner is filed as the Playmaker's (displacement to the shore is
+    its best answer). Silenced was left out of the hex debuffs: a field
+    that silences a whole crew is too much for a first pass.
+- **Results** (ArenaSim, 80 seeds per crew, seeds 1, 101, 201, 301 × 20):
+
+  | Crew | Wins | Crew downs | Dead time |
+  | --- | --- | --- | --- |
+  | Default, before → after | 80 → 78 / 80 | 1.60 → 1.19 | 25.3% → 27.5% |
+  | Suds, Gravon, Stitches, Zephyr, before → after | 75 → 79 / 80 | 3.66 → 3.14 | 26.3% → 29.3% |
+
+  Questions per match by archetype (default crew), before → after:
+  Defender 3.3 → 4.1, Playmaker 3.6 → 3.7, Striker 4.2 → 4.0, Winger
+  3.8 → 3.2.
+  - **Hex totem passes the #91 test.** With the crew: about half are
+    burnt out by a Winger's heal and heroes spend about 2 s each under its
+    hex. With the Winger idle: none burnt out, about 13.5 s each.
+  - **The Bruiser does not pass yet.** It lands 140–150 health per match
+    and almost never downs anyone, with the Defender idle or not: the crew
+    focuses it down in 30–40 s. Needs a human playtest; the sim's crew
+    may simply be better at this than players.
+  - **The Burner was never quenched in ArenaSim:** its default map
+    (`arena.tmx`) has no terrain, so no water. The game's `planet.tmx` has
+    a coast and lakes. The CPU heroes do not kite or shove it toward
+    water either. Its fire did 80–95 health per match to the crew.
+- **Art:** the Hex totem and the Burner (lit and quenched) use their own
+  sheets, baked in #87; the hexer carrying the totem borrows the
+  Channeler's body, tinted violet. The Bruiser borrows the elite thug's
+  body, tinted red. The silhouette check cannot separate a borrowed
+  sheet from its owner, so the Bruiser and the hexer are look-alikes of
+  the Elite and the Channeler until they have models.
+- **Status:** Built, needs review (placeholder Bruiser and hexer art)
+- **Where:** `include/ArenaData.h` (Tuning: `BRUISER_*`, `HEX_*`,
+  `BURNER_*`; `QUESTIONS`), `src/EnemySystem.cpp`, `src/AbilitySystem.cpp`,
+  `src/Infusions.cpp`, `include/TerrainGrid.h` (water), `src/CrewPilot.cpp`,
+  `src/ArenaView.cpp`, `src/ArenaClient.cpp`, `tests/test_h4_questions.cpp`
 
 ## 2026-12-02: Venoxarid Elite gets a hand-keyed overhand right, like the Grunt
 - **Decision:** The Elite's `attack` is now data

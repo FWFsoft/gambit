@@ -1726,7 +1726,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
         ImVec2 b = corner(tx + side.bx, ty + side.by);
         // Sea and lakes sit low (level 2 and under); anything else blocked
         // is a wall: a cliff, a sealed pocket, a building, a landmark.
-        bool water = grid->levelOf(nx, ny) <= 3;
+        bool water = grid->levelOf(nx, ny) <= TerrainGrid::WATER_MAX_LEVEL;
         dl->AddLine(a, b, shadow, 4.0f);
         dl->AddLine(a, b, water ? foam : rock, 1.75f);
       }
@@ -3391,9 +3391,22 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       diver && !view.dying && (view.state.flags2 & EnemyFlags2::DiverLeaping) != 0;
   bool diverMarking = diver && !view.dying && !diverLatched &&
                       view.state.state == static_cast<uint8_t>(EnemyState::Attack);
-  const ActorSheet* actor =
-      actorFor(breached ? "VenoxaridJuggernautBreached"
-                        : Arena::enemyActorName(kind, elite));
+  // The H4 questions (#126).
+  const bool bruiserKind = kind == Arena::EnemyKind::VenoxaridBruiser;
+  const bool hexTotemKind = kind == Arena::EnemyKind::VenoxaridHexTotem;
+  const bool burnerKind = kind == Arena::EnemyKind::MagnarokBurner;
+  const bool hexPlanted = hexTotemKind && !view.dying &&
+                          (view.state.flags2 & EnemyFlags2::HexPlanted) != 0;
+  const bool burnerQuenched =
+      burnerKind && (view.state.flags2 & EnemyFlags2::BurnerQuenched) != 0;
+  const char* actorName = breached ? "VenoxaridJuggernautBreached"
+                          : burnerQuenched ? "MagnarokBurnerQuenched"
+                          // A Hex totem is carried in by a hexer (on a
+                          // Channeler's body) until it is planted.
+                          : hexTotemKind && !hexPlanted && !view.dying
+                              ? "VenoxaridChanneler"
+                              : Arena::enemyActorName(kind, elite);
+  const ActorSheet* actor = actorFor(actorName);
   if (breached && !actor) actor = actorFor(Arena::enemyActorName(kind, elite));
   // An elite with its own sheet is already drawn at elite size, and a forge
   // sheet is baked at its in-game size (drawScale is for cut-outs).
@@ -3544,6 +3557,70 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
                   IM_COL32(255, 220, 110, static_cast<int>(150 + 90 * pulse)), 40,
                   3.0f + 2.0f * p);
     tint = multiplyColor(tint, IM_COL32(255, 245, 210, 255));
+  }
+
+  // The H4 questions (#126) borrow other enemies' bodies until their
+  // models are made: each gets its own tint, and its mechanic is drawn on
+  // the ground, so none reads as the enemy it borrows from.
+  if (bruiserKind) {
+    tint = multiplyColor(tint, IM_COL32(255, 135, 125, 255));
+  }
+  if (hexTotemKind && !view.dying) {
+    const int debuff = (view.state.flags2 & EnemyFlags2::HexDebuffMask) >>
+                       EnemyFlags2::HexDebuffShift;
+    // Slow is ice blue, Weakened violet, Wound red: the colours their
+    // icons use.
+    const ImU32 col = debuff == 0   ? IM_COL32(120, 190, 255, 255)
+                      : debuff == 1 ? IM_COL32(185, 135, 255, 255)
+                                    : IM_COL32(255, 85, 85, 255);
+    // The hexer carrying it is a Channeler's body: violet, so it does not
+    // read as a Channeler.
+    if (!hexPlanted) tint = multiplyColor(tint, IM_COL32(205, 150, 255, 255));
+    if (hexPlanted) {
+      const float pulse = 0.5f + 0.5f * std::sin(view.animTime * 3.0f);
+      const float r = Arena::Tuning::HEX_FIELD_RADIUS;
+      dl->AddEllipseFilled(feet, ImVec2(r, r * 0.5f),
+                           withAlpha(col, 0.08f + 0.06f * pulse), 0.0f, 64);
+      dl->AddEllipse(feet, ImVec2(r, r * 0.5f), withAlpha(col, 0.8f), 0.0f, 64,
+                     3.0f);
+      // A hexagon at its foot: the hex itself.
+      dl->AddEllipse(feet, ImVec2(r * 0.22f, r * 0.11f),
+                     withAlpha(col, 0.6f + 0.4f * pulse), 0.0f, 6, 3.0f);
+    }
+  }
+  if (burnerKind && !view.dying) {
+    const bool quenchedNow =
+        (view.state.flags2 & EnemyFlags2::BurnerQuenched) != 0;
+    const float r = def.radius * girth;
+    if (quenchedNow) {
+      // Quenched (its own sheet): steam still rising off it.
+      for (int i = 0; i < 5; i++) {
+        float t = std::fmod(view.animTime * 0.6f + i / 5.0f, 1.0f);
+        float side = std::sin(i * 2.3f) * r * 0.7f;
+        ImVec2 puff(feet.x + side, feet.y - r * (3.2f + 2.2f * t));
+        dl->AddCircleFilled(puff, 4.0f + 8.0f * t,
+                            IM_COL32(225, 230, 240, static_cast<int>(110 * (1.0f - t))),
+                            12);
+      }
+    } else {
+      // On fire: its burn radius as a flickering ring, embers rising.
+      const float flicker = 0.5f + 0.5f * std::sin(view.animTime * 11.0f);
+      const float a = Arena::Tuning::BURNER_AURA_RADIUS;
+      dl->AddEllipseFilled(feet, ImVec2(a, a * 0.5f),
+                           IM_COL32(255, 110, 30, static_cast<int>(30 + 25 * flicker)),
+                           0.0f, 48);
+      dl->AddEllipse(feet, ImVec2(a, a * 0.5f),
+                     IM_COL32(255, 150, 50, static_cast<int>(170 + 60 * flicker)),
+                     0.0f, 48, 2.5f);
+      for (int i = 0; i < 7; i++) {
+        float t = std::fmod(view.animTime * 1.3f + i / 7.0f, 1.0f);
+        float side = std::sin(i * 2.7f) * r * 1.2f;
+        ImVec2 ember(feet.x + side, feet.y - r * (0.5f + 3.6f * t));
+        dl->AddCircleFilled(ember, 3.5f * (1.0f - t) + 1.0f,
+                            IM_COL32(255, 170, 60, static_cast<int>(230 * (1.0f - t))),
+                            8);
+      }
+    }
   }
 
   ImVec2 at(feet.x + offsetX, feet.y + offsetY);

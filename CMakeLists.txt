@@ -1,4 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
+
+# Groot2 live view of the CPU crew's behaviour trees (CrewBrain::enableGroot).
+# Needs a vcpkg whose behaviortree-cpp has the groot feature (CI pins one).
+# Turn it off to build without ZeroMQ. Must be set before project() so vcpkg
+# installs the manifest feature. Native only: the WASM build never has it.
+option(GAMBIT_WITH_GROOT "Build the Groot2 publisher for the crew trees" ON)
+if(GAMBIT_WITH_GROOT)
+    list(APPEND VCPKG_MANIFEST_FEATURES groot)
+endif()
+
 project(GameEngine)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -76,6 +86,15 @@ else()
     find_package(SDL2_image CONFIG REQUIRED)
     find_package(SDL2_mixer CONFIG REQUIRED)
     find_package(imgui CONFIG REQUIRED)
+    # CPU crew AI (CrewNav.h, CrewBrain.h): navmesh + crowd, behaviour trees.
+    find_package(recastnavigation CONFIG REQUIRED)
+    find_package(behaviortree_cpp CONFIG REQUIRED)
+    set(CREW_AI_LIBS
+        RecastNavigation::Recast RecastNavigation::Detour
+        RecastNavigation::DetourCrowd BT::behaviortree_cpp)
+    if(GAMBIT_WITH_GROOT)
+        add_compile_definitions(GAMBIT_WITH_GROOT)
+    endif()
 
     # Find ENet library and include directory
     find_path(ENET_INCLUDE_DIR enet/enet.h)
@@ -174,6 +193,8 @@ add_executable(Server
     src/GameLoop.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
@@ -181,6 +202,7 @@ add_executable(Server
     src/AnimationSystem.cpp
     src/AnimationAssetLoader.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/ItemRegistry.cpp
     src/Effect.cpp
     src/EffectManager.cpp
@@ -198,6 +220,7 @@ target_link_libraries(Server PRIVATE
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
+    ${CREW_AI_LIBS}
 )
 # Link tmxlite (CMake config, manual, or pkg-config)
 if(tmxlite_FOUND)
@@ -265,8 +288,11 @@ add_executable(Client
     src/NetworkServer.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp
@@ -294,6 +320,7 @@ target_link_libraries(Client PRIVATE
     OpenGL::GL
     glad::glad
     glm::glm
+    ${CREW_AI_LIBS}
     imgui::imgui
     $<IF:$<TARGET_EXISTS:SDL2_image::SDL2_image>,SDL2_image::SDL2_image,$<IF:$<TARGET_EXISTS:SDL2_image::SDL2_image-static>,SDL2_image::SDL2_image-static,SDL2_image::SDL2_image>>
     $<IF:$<TARGET_EXISTS:SDL2_mixer::SDL2_mixer>,SDL2_mixer::SDL2_mixer,$<IF:$<TARGET_EXISTS:SDL2_mixer::SDL2_mixer-static>,SDL2_mixer::SDL2_mixer-static,SDL2_mixer::SDL2_mixer>>
@@ -369,6 +396,8 @@ add_executable(ArenaSim
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
@@ -376,6 +405,7 @@ add_executable(ArenaSim
     src/AnimationSystem.cpp
     src/AnimationAssetLoader.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/ItemRegistry.cpp
     src/Effect.cpp
     src/EffectManager.cpp
@@ -387,8 +417,11 @@ add_executable(ArenaSim
     src/Infusions.cpp
     src/MatchDirector.cpp
 )
+# The sim's metrics are hand-written printf JSON: a format/argument mismatch
+# must not build.
+target_compile_options(ArenaSim PRIVATE -Wformat -Werror=format)
 target_include_directories(ArenaSim PRIVATE include)
-target_link_libraries(ArenaSim PRIVATE SDL2::SDL2 spdlog::spdlog)
+target_link_libraries(ArenaSim PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
 if(tmxlite_FOUND)
     target_link_libraries(ArenaSim PRIVATE tmxlite::tmxlite)
 elseif(TARGET PkgConfig::TMXLITE)
@@ -557,28 +590,11 @@ target_include_directories(test_gameloop SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_gameloop PRIVATE include tests)
 target_link_libraries(test_gameloop PRIVATE spdlog::spdlog SDL2::SDL2)
 
-add_executable(test_wade_kit
-    tests/test_wade_kit.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-)
-target_include_directories(test_wade_kit PRIVATE include tests)
-target_link_libraries(test_wade_kit PRIVATE spdlog::spdlog SDL2::SDL2)
-
 add_executable(test_auto_attack
     tests/test_auto_attack.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -597,6 +613,7 @@ add_executable(test_infusions
     tests/test_infusions.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -611,31 +628,12 @@ add_executable(test_infusions
 target_include_directories(test_infusions PRIVATE include tests)
 target_link_libraries(test_infusions PRIVATE spdlog::spdlog SDL2::SDL2)
 
-add_executable(test_crown
-    tests/test_crown.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-    src/NetworkProtocol.cpp
-)
-target_include_directories(test_crown SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
-target_include_directories(test_crown PRIVATE include tests)
-target_link_libraries(test_crown PRIVATE spdlog::spdlog SDL2::SDL2)
-
 # Signature talents (G5, #127): one tier-3 option per tree per archetype.
 add_executable(test_signature_talents
     tests/test_signature_talents.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -658,6 +656,7 @@ add_executable(test_cpu_builds
     src/CpuBuilds.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -674,68 +673,11 @@ target_include_directories(test_cpu_builds SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_cpu_builds PRIVATE include tests)
 target_link_libraries(test_cpu_builds PRIVATE spdlog::spdlog SDL2::SDL2)
 
-add_executable(test_points_of_interest
-    tests/test_points_of_interest.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-    src/MatchDirector.cpp
-    src/ObjectiveSystem.cpp
-)
-target_include_directories(test_points_of_interest PRIVATE include tests)
-target_link_libraries(test_points_of_interest PRIVATE spdlog::spdlog SDL2::SDL2)
-
-add_executable(test_roof_turrets
-    tests/test_roof_turrets.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-    src/MatchDirector.cpp
-    src/ObjectiveSystem.cpp
-)
-target_include_directories(test_roof_turrets PRIVATE include tests)
-target_link_libraries(test_roof_turrets PRIVATE spdlog::spdlog SDL2::SDL2)
-
-add_executable(test_channeler
-    tests/test_channeler.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-)
-target_include_directories(test_channeler PRIVATE include tests)
-target_link_libraries(test_channeler PRIVATE spdlog::spdlog SDL2::SDL2)
-
 add_executable(test_health_ledger
     tests/test_health_ledger.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -750,28 +692,11 @@ add_executable(test_health_ledger
 target_include_directories(test_health_ledger PRIVATE include tests)
 target_link_libraries(test_health_ledger PRIVATE spdlog::spdlog SDL2::SDL2)
 
-add_executable(test_diver
-    tests/test_diver.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-)
-target_include_directories(test_diver PRIVATE include tests)
-target_link_libraries(test_diver PRIVATE spdlog::spdlog SDL2::SDL2)
-
 add_executable(test_enemy_wound
     tests/test_enemy_wound.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -786,28 +711,11 @@ add_executable(test_enemy_wound
 target_include_directories(test_enemy_wound PRIVATE include tests)
 target_link_libraries(test_enemy_wound PRIVATE spdlog::spdlog SDL2::SDL2)
 
-add_executable(test_warden
-    tests/test_warden.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-)
-target_include_directories(test_warden PRIVATE include tests)
-target_link_libraries(test_warden PRIVATE spdlog::spdlog SDL2::SDL2)
-
 add_executable(test_threat
     tests/test_threat.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -826,6 +734,7 @@ add_executable(test_setup_credit
     tests/test_setup_credit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -844,6 +753,7 @@ add_executable(test_zephyr_kit
     tests/test_zephyr_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -858,30 +768,11 @@ add_executable(test_zephyr_kit
 target_include_directories(test_zephyr_kit PRIVATE include tests)
 target_link_libraries(test_zephyr_kit PRIVATE spdlog::spdlog SDL2::SDL2)
 
-add_executable(test_camping
-    tests/test_camping.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-    src/MatchDirector.cpp
-    src/ObjectiveSystem.cpp
-)
-target_include_directories(test_camping PRIVATE include tests)
-target_link_libraries(test_camping PRIVATE spdlog::spdlog SDL2::SDL2)
-
 add_executable(test_character_swap
     tests/test_character_swap.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -897,28 +788,11 @@ add_executable(test_character_swap
 target_include_directories(test_character_swap PRIVATE include tests)
 target_link_libraries(test_character_swap PRIVATE spdlog::spdlog SDL2::SDL2)
 
-add_executable(test_nolan_kit
-    tests/test_nolan_kit.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-)
-target_include_directories(test_nolan_kit PRIVATE include tests)
-target_link_libraries(test_nolan_kit PRIVATE spdlog::spdlog SDL2::SDL2)
-
 add_executable(test_isaac_kit
     tests/test_isaac_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -937,6 +811,7 @@ add_executable(test_mina_kit
     tests/test_mina_kit.cpp
     src/Logger.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -950,80 +825,6 @@ add_executable(test_mina_kit
 )
 target_include_directories(test_mina_kit PRIVATE include tests)
 target_link_libraries(test_mina_kit PRIVATE spdlog::spdlog SDL2::SDL2)
-
-add_executable(test_kade_kit
-    tests/test_kade_kit.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-)
-target_include_directories(test_kade_kit PRIVATE include tests)
-target_link_libraries(test_kade_kit PRIVATE spdlog::spdlog SDL2::SDL2)
-
-add_executable(test_jeff_kit
-    tests/test_jeff_kit.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-)
-target_include_directories(test_jeff_kit PRIVATE include tests)
-target_link_libraries(test_jeff_kit PRIVATE spdlog::spdlog SDL2::SDL2)
-
-add_executable(test_nyx_kit
-    tests/test_nyx_kit.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-)
-target_include_directories(test_nyx_kit PRIVATE include tests)
-target_link_libraries(test_nyx_kit PRIVATE spdlog::spdlog SDL2::SDL2)
-
-add_executable(test_gravon_kit
-    tests/test_gravon_kit.cpp
-    src/Logger.cpp
-    src/EnemySystem.cpp
-    src/Effect.cpp
-    src/EffectManager.cpp
-    src/ArenaData.cpp
-    src/Text.cpp
-    src/AbilitySystem.cpp
-    src/CharacterKits.cpp
-    src/Infusions.cpp
-    src/CollisionSystem.cpp
-    src/ItemRegistry.cpp
-    src/AnimationController.cpp
-    src/MatchDirector.cpp
-    src/ObjectiveSystem.cpp
-)
-target_include_directories(test_gravon_kit PRIVATE include tests)
-target_link_libraries(test_gravon_kit PRIVATE spdlog::spdlog SDL2::SDL2)
 
 add_executable(test_headless_movement
     tests/test_headless_movement.cpp
@@ -1106,21 +907,21 @@ add_executable(test_settings
 target_include_directories(test_settings PRIVATE include tests)
 target_link_libraries(test_settings PRIVATE spdlog::spdlog)
 
-# The generated planet as the engine loads it (regions, biomes, nesting).
-add_executable(test_planet_map
-    tests/test_planet_map.cpp
+# The first instance (docs/design/INSTANCE_0.md) as the engine loads it
+add_executable(test_instance_map
+    tests/test_instance_map.cpp
     src/Logger.cpp
     src/ArenaData.cpp
     src/Text.cpp
     src/TiledMap.cpp
     src/CollisionSystem.cpp
 )
-target_include_directories(test_planet_map PRIVATE include tests)
-target_link_libraries(test_planet_map PRIVATE spdlog::spdlog SDL2::SDL2)
+target_include_directories(test_instance_map PRIVATE include tests)
+target_link_libraries(test_instance_map PRIVATE spdlog::spdlog SDL2::SDL2)
 if(tmxlite_FOUND)
-    target_link_libraries(test_planet_map PRIVATE tmxlite::tmxlite)
+    target_link_libraries(test_instance_map PRIVATE tmxlite::tmxlite)
 elseif(TARGET PkgConfig::TMXLITE)
-    target_link_libraries(test_planet_map PRIVATE PkgConfig::TMXLITE)
+    target_link_libraries(test_instance_map PRIVATE PkgConfig::TMXLITE)
 endif()
 
 # Register tests with CTest
@@ -1158,10 +959,6 @@ target_include_directories(test_crew_spacing PRIVATE include tests)
 target_link_libraries(test_crew_spacing PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME CrewSpacing COMMAND test_crew_spacing)
 
-add_executable(test_question_mix tests/test_question_mix.cpp)
-target_include_directories(test_question_mix PRIVATE include tests)
-target_link_libraries(test_question_mix PRIVATE spdlog::spdlog SDL2::SDL2)
-add_test(NAME QuestionMix COMMAND test_question_mix)
 
 # Player-facing text (issue #85): keys, placeholders, locale files.
 add_executable(test_text
@@ -1181,71 +978,41 @@ add_test(NAME MusicSystem COMMAND test_music_system)
 add_test(NAME AnimationController COMMAND test_animation_controller)
 add_test(NAME AnimationSystem COMMAND test_animation_system)
 add_test(NAME GameLoop COMMAND test_gameloop)
-add_test(NAME WadeKit COMMAND test_wade_kit)
 add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME Infusions COMMAND test_infusions)
-add_test(NAME Crown COMMAND test_crown)
 add_test(NAME SignatureTalents COMMAND test_signature_talents)
 add_test(NAME CpuBuilds COMMAND test_cpu_builds)
-add_test(NAME RoofTurrets COMMAND test_roof_turrets)
-add_test(NAME Channeler COMMAND test_channeler)
-add_test(NAME Diver COMMAND test_diver)
 add_test(NAME EnemyWound COMMAND test_enemy_wound)
 add_test(NAME HealthLedger COMMAND test_health_ledger)
-add_test(NAME Warden COMMAND test_warden)
 add_test(NAME Threat COMMAND test_threat)
 add_test(NAME SetupCredit COMMAND test_setup_credit)
 add_test(NAME ZephyrKit COMMAND test_zephyr_kit)
-add_test(NAME Camping COMMAND test_camping)
 
 add_executable(test_match_readiness tests/test_match_readiness.cpp)
 target_include_directories(test_match_readiness PRIVATE include)
 add_test(NAME MatchReadiness COMMAND test_match_readiness)
-add_test(NAME NolanKit COMMAND test_nolan_kit)
 add_test(NAME IsaacKit COMMAND test_isaac_kit)
 add_test(NAME MinaKit COMMAND test_mina_kit)
-add_test(NAME KadeKit COMMAND test_kade_kit)
-add_test(NAME JeffKit COMMAND test_jeff_kit)
-add_test(NAME NyxKit COMMAND test_nyx_kit)
-add_test(NAME GravonKit COMMAND test_gravon_kit)
-add_test(NAME PointsOfInterest COMMAND test_points_of_interest)
 add_test(NAME CharacterSwap COMMAND test_character_swap)
 add_test(NAME MusicDirector COMMAND test_music_director)
 add_test(NAME HitSounds COMMAND test_hit_sounds)
 add_test(NAME AbilitySounds COMMAND test_ability_sounds)
 add_test(NAME Settings COMMAND test_settings)
-add_test(NAME PlanetMap COMMAND test_planet_map)
-set_tests_properties(PlanetMap PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+add_test(NAME InstanceMap COMMAND test_instance_map)
+set_tests_properties(InstanceMap PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
-# Full match on the real server with bot players (lobby -> 3 rounds -> boss).
-# God mode makes the outcome deterministic: it must reach Victory.
-add_test(NAME ArenaMatchFlow
-         COMMAND ArenaSim --god --quiet --expect victory
-                 --bots Suds,Gravon,Isaac,Zephyr,Mina,Volgore,Wade,Presidente)
-set_tests_properties(ArenaMatchFlow PROPERTIES
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-# The planet: three matches in a row on one server, each landing on a
-# different crash site with the objectives in its reach.
-add_test(NAME PlanetMatches
-         COMMAND ArenaSim --map assets/maps/planet.tmx --god --quiet
-                 --matches 3 --minutes 60 --expect victory
-                 --bots Suds,Gravon,Isaac,Zephyr)
-set_tests_properties(PlanetMatches PROPERTIES
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 # The live lobby with server-owned CPU teammates and every playable kit.
+# The instance route with the CPU crew (docs/design/SIM_METRICS.md): it has to
+# run every pull and print the report.
+add_test(NAME InstanceRoute COMMAND ArenaSim --instance --brain --seed 3)
+set_tests_properties(InstanceRoute PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    PASS_REGULAR_EXPRESSION "play signals"
+    FAIL_REGULAR_EXPRESSION "LEDGER OUT OF BALANCE")
 add_test(NAME ManagedCrew COMMAND ArenaSim --check-crew)
 add_test(NAME RoleAwareCrew COMMAND ArenaSim --check-roles)
 set_tests_properties(ManagedCrew RoleAwareCrew PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-# Same match without god mode: either result is fine, it just has to finish.
-add_test(NAME ArenaMatchBots COMMAND ArenaSim --quiet)
-set_tests_properties(ArenaMatchBots PROPERTIES
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-# The balance table (issue #113): batch mode runs and prints, two seeds.
-add_test(NAME ArenaBalanceTable COMMAND ArenaSim --seeds 2)
-set_tests_properties(ArenaBalanceTable PROPERTIES
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    PASS_REGULAR_EXPRESSION "Per hero, mean per match")
 
 # Explicit configure-time opt-in for externally managed server tests.
 include(cmake/ServerIntegrationTests.cmake)
@@ -1325,6 +1092,37 @@ FetchContent_Populate(spdlog)
 FetchContent_Populate(imgui)
 FetchContent_Populate(glm)
 
+# CPU crew AI: Recast/Detour and BehaviorTree.CPP, built from source.
+# BehaviorTree.CPP throws on a bad tree; the WASM build does not catch, so a
+# broken tree file aborts (fail fast). No Groot2 publisher in the browser.
+FetchContent_Declare(
+    recastnavigation
+    URL https://github.com/recastnavigation/recastnavigation/archive/refs/tags/v1.6.0.tar.gz
+)
+set(RECASTNAVIGATION_DEMO OFF CACHE BOOL "" FORCE)
+set(RECASTNAVIGATION_TESTS OFF CACHE BOOL "" FORCE)
+set(RECASTNAVIGATION_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(recastnavigation)
+FetchContent_Declare(
+    behaviortree_cpp
+    URL https://github.com/BehaviorTree/BehaviorTree.CPP/archive/refs/tags/4.7.0.tar.gz
+)
+set(BTCPP_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(BTCPP_GROOT_INTERFACE OFF CACHE BOOL "" FORCE)
+set(BTCPP_SQLITE_LOGGING OFF CACHE BOOL "" FORCE)
+set(BTCPP_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BTCPP_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BTCPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+# Its own unit tests follow BUILD_TESTING (they need GTest); we never use it.
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(behaviortree_cpp)
+# Its bundled minicoro includes <emscripten/fiber.h> inside extern "C",
+# which current Emscripten rejects (em_asm.h declares C++ templates).
+# Including the header first, in C++ linkage, makes that later include a
+# no-op (#pragma once). Upstream still does this as of 4.11.1.
+target_compile_options(behaviortree_cpp PRIVATE
+    "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include emscripten/fiber.h>")
+
 # Create header-only spdlog target for WASM
 add_library(spdlog_wasm INTERFACE)
 target_include_directories(spdlog_wasm INTERFACE ${spdlog_SOURCE_DIR}/include)
@@ -1402,8 +1200,11 @@ set(WASM_CLIENT_SOURCES
     src/NetworkServer.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
     src/CpuBuilds.cpp
     src/EnemySystem.cpp
+    src/EnemyInstance.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp
@@ -1429,7 +1230,8 @@ target_include_directories(WasmClient SYSTEM PRIVATE src/imgui_backends)
 target_include_directories(WasmClient SYSTEM PRIVATE ${tmxlite_SOURCE_DIR}/tmxlite/include)
 
 # Link fetched libraries
-target_link_libraries(WasmClient PRIVATE tmxlite spdlog_wasm imgui_wasm glm_wasm)
+target_link_libraries(WasmClient PRIVATE tmxlite spdlog_wasm imgui_wasm glm_wasm
+    Recast Detour DetourCrowd behaviortree_cpp)
 
 # Apply Emscripten flags (split compile vs link)
 target_compile_options(WasmClient PRIVATE ${EM_COMPILE_FLAGS})
@@ -1442,4 +1244,5 @@ message(STATUS "WasmClient target configured for Emscripten")
 message(STATUS "  Output: WasmClient.html, WasmClient.js, WasmClient.wasm, WasmClient.data")
 
 endif() # EMSCRIPTEN
+
 

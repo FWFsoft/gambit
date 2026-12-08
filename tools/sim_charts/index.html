@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena sim charts</title>
+<meta name="claude:search" content="A dark chart viewer for one Alien Arena simulation run: line charts of damage, healing and threat per second for each hero, a shared cursor, a per-pull table, and an ability timeline with icons, cast bars and stop marks. Like a raid combat log or WarcraftLogs-style fight timeline.">
+<style>
+.viz-root {
+  color-scheme: dark;
+  --page: #0b0c0e;
+  --surface: #14161a;
+  --ink: #efefef;
+  --ink-2: #9c9c9c;
+  --grid: #2a2d33;
+  --axis: #474747;
+  --band: rgba(255,255,255,0.035);
+  --ring: rgba(255,255,255,0.10);
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --s5: #e24d8b; --s7: #9887ef; --neutral: #8a8f98;
+  --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: light) {
+  :root:where(:not([data-theme="dark"])) .viz-root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --band: rgba(0,0,0,0.035);
+    --ring: rgba(11,11,11,0.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+    --s5: #ee7fac; --s7: #6a4ce2; --neutral: #8a8f98;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root {
+  background: var(--page); color: var(--ink); min-height: 100vh;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 20px 24px 40px;
+}
+h1 { font-size: 18px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--ink-2); margin-bottom: 14px; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+  margin-bottom: 10px; }
+.controls label { color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+select, button, input[type=file] { font: inherit; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--ring); border-radius: 6px;
+  padding: 4px 8px; }
+button { cursor: pointer; }
+button[aria-pressed=true] { border-color: var(--ink-2); }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 4px 0 12px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px;
+  padding: 10px 12px 6px; position: relative; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { font-size: 13px; font-weight: 600; margin: 0; }
+.card .note { color: var(--ink-2); font-size: 12px; margin: 0 0 4px; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip { position: fixed; pointer-events: none; background: var(--surface);
+  border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.35); font-size: 12px; display: none;
+  z-index: 10; min-width: 150px; }
+.tip .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.tip .row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tip .k { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); }
+.tip i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+.tip .h { color: var(--ink-2); margin-bottom: 4px; }
+.drop { border: 1px dashed var(--axis); border-radius: 10px; padding: 40px;
+  text-align: center; color: var(--ink-2); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--ink-2); font-weight: 500; }
+.err { color: var(--critical); }
+/* Ability timeline: names down the left, time across the top. */
+.atl-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  margin-bottom: 8px; }
+.atl-tabs { display: flex; gap: 6px; }
+.atl-tabs button { display: inline-flex; gap: 6px; align-items: center; }
+.atl-tabs button i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+.atl { display: flex; border-top: 1px solid var(--grid); }
+.atl-names { flex: 0 0 210px; }
+.atl-name { height: 36px; display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--grid); padding-right: 8px; }
+.atl-name .ico { width: 26px; height: 26px; border-radius: 4px; flex: 0 0 26px;
+  background: var(--grid); display: grid; place-items: center; font-size: 10px;
+  color: var(--ink-2); overflow: hidden; }
+.atl-name .ico img { width: 100%; height: 100%; display: block; }
+.atl-name .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atl-name .nm small { color: var(--ink-2); }
+.atl-name.unused .nm { color: var(--ink-2); }
+.atl-name .ct { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 12px; }
+.atl-axis-pad { height: 28px; border-bottom: 1px solid var(--grid); }
+.atl-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; }
+.atl-scroll svg { width: auto; }
+/* Pinned header: view controls and the selected time range stay on screen. */
+.pin { position: sticky; top: 0; z-index: 5; background: var(--page);
+  margin: 0 -24px 12px; padding: 8px 24px 2px; border-bottom: 1px solid var(--grid); }
+.pin .controls { margin-bottom: 4px; }
+.pin .legend { margin: 2px 0 6px; }
+.selinfo { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.selinfo b { color: var(--ink); font-weight: 600; }
+button:disabled { opacity: 0.45; cursor: default; }
+svg.drag { cursor: crosshair; user-select: none; }
+.tip { max-width: 360px; }
+.tip .desc { color: var(--ink); margin-top: 4px; line-height: 1.4; }
+.tip .meta { color: var(--ink-2); margin-top: 4px; font-size: 11px; }
+/* Per-ability breakdown for the selected hero. */
+.ab { margin: 4px 0 14px; }
+.ab-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.ab-head .note { margin: 0; }
+.ab-row { display: grid; grid-template-columns: 210px 1fr 70px 52px 70px 52px 76px; gap: 10px;
+  align-items: center; height: 28px; font-variant-numeric: tabular-nums; }
+.ab-row .who { display: flex; gap: 8px; align-items: center; overflow: hidden; cursor: help; }
+.ab-row .who .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ab-row .ico { width: 22px; height: 22px; border-radius: 4px; flex: 0 0 22px;
+  background: var(--grid); display: grid; place-items: center; font-size: 9px;
+  color: var(--ink-2); overflow: hidden; }
+.ab-row .ico img { width: 100%; height: 100%; display: block; }
+.ab-row .bar { height: 14px; background: var(--grid); border-radius: 3px; overflow: hidden; }
+.ab-row .bar i { display: block; height: 100%; border-radius: 3px; }
+.ab-row .v, .ab-row .sh, .ab-row .ps, .ab-row .n, .ab-row .avg { text-align: right; }
+.ab-row .sh, .ab-row .ps { color: var(--ink-2); }
+.ab-row.hd { height: 20px; color: var(--ink-2); font-size: 12px; }
+.atl-name { cursor: help; }
+.atl-key { color: var(--ink-2); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap;
+  margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <h1>Arena sim charts</h1>
+  <div class="sub" id="sub">Load a metrics file from <code>ArenaSim --instance --brain --metrics out.json</code>.</div>
+  <div class="pin" id="pin">
+  <div class="controls">
+    <input type="file" id="file" accept=".json,application/json">
+    <label>View <select id="view"></select></label>
+    <label>Smoothing <select id="smooth">
+      <option value="1">1 s</option><option value="5" selected>5 s</option>
+      <option value="10">10 s</option><option value="20">20 s</option></select></label>
+    <button id="tableBtn" aria-pressed="false">Table view</button>
+    <span class="selinfo" id="selInfo"></span>
+    <button id="clearSel" disabled>Clear selection</button>
+  </div>
+  <div class="legend" id="legend"></div>
+  </div>
+  <div id="main"><div class="drop" id="drop">Drop a metrics JSON here, or choose a file above.</div></div>
+  <div class="tip" id="tip"></div>
+</div>
+<!-- tools/sim_charts/bundle.py can inline a run here so the page opens with it. -->
+<script id="embedded" type="application/json">null</script>
+<script>
+"use strict";
+const SLOT = ["--s1", "--s2", "--s3", "--s4"];
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const fmt = (v, d = 0) => (v == null || !isFinite(v)) ? "–" :
+  Math.abs(v) >= 10000 ? (v / 1000).toFixed(1) + "k" : v.toFixed(d);
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+let run = null;          // parsed metrics file
+let state = { view: "all", smooth: 5, table: false, atlHero: null, atlZoom: 30,
+  sel: null, abMetric: "damage" };
+const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
+
+// ---- Chart definitions ----------------------------------------------------
+// kind "rate": per-second rate of a per-sample amount (value / dt), smoothed.
+// kind "level": a state sampled each second (fraction or count), smoothed.
+const HERO_CHARTS = [
+  { key: "damage", title: "Damage per second", note: "Damage dealt to enemies", kind: "rate" },
+  { key: "heal", title: "Healing per second", note: "Effective healing (overheal excluded)", kind: "rate" },
+  { key: "threat", title: "Threat per second", note: "Threat generated", kind: "rate" },
+  { key: "poise", title: "Poise damage per second", note: "Poise taken off enemies", kind: "rate" },
+  { key: "hp", title: "Health", note: "Health as a share of max; 0 while dead", kind: "level", pct: true, max: 1 },
+  { key: "taken", title: "Damage taken per second", note: "Health lost, after all mitigation", kind: "rate" },
+  { key: "mitigationGiven", title: "Mitigation given per second", note: "Damage this hero prevented on allies and self", kind: "rate" },
+  { key: "ampGiven", title: "Damage amp given per second", note: "Extra damage dealt because of this hero's buffs and debuffs", kind: "rate" },
+  { key: "hardCc", title: "Hero hard CC'd", note: "Share of each second spent stunned, grappled or confused", kind: "level", pct: true, max: 1 },
+  { key: "casting", title: "Casting", note: "Share of each second spent in a cast", kind: "level", pct: true, max: 1 },
+];
+const ENEMY_SERIES = [
+  { key: "engaged", name: "Engaged", color: "--neutral" },
+  { key: "hardCc", name: "Hard CC'd", color: "--s7" },
+  { key: "silenced", name: "Silenced", color: "--s5" },
+];
+
+// ---- Loading --------------------------------------------------------------
+function load(obj) {
+  if (!obj || !obj.series || !obj.series.t) {
+    const msg = obj && obj.seeds ? "This is a batch summary. Load one of its per-seed files (name.seedN.json) to see time series." :
+      "No time series in this file. Re-run ArenaSim with --metrics (metricsVersion 2 or later).";
+    document.getElementById("main").innerHTML = `<div class="drop err">${msg}</div>`;
+    return;
+  }
+  run = obj;
+  const s = run.series;
+  run.heroNames = Object.keys(s.heroes);
+  // Colour follows the hero: fixed by crew order, never by rank or filter.
+  const crew = (run.crew || "").split(",").filter(Boolean);
+  const order = crew.length ? crew : run.heroNames;
+  run.color = {};
+  run.heroNames.forEach((h) => {
+    const i = Math.max(0, order.indexOf(h));
+    run.color[h] = SLOT[i % SLOT.length];
+  });
+  // Pull spans on the run clock.
+  run.spans = [];
+  for (let i = 0; i < s.t.length; i++) {
+    const key = s.pull[i] + "/" + s.attempt[i];
+    let sp = run.spans[run.spans.length - 1];
+    if (!sp || sp.key !== key) {
+      sp = { key, pull: s.pull[i], attempt: s.attempt[i], i0: i, t0: s.t[i] - s.dt[i] };
+      run.spans.push(sp);
+    }
+    sp.i1 = i; sp.t1 = s.t[i];
+  }
+  const view = document.getElementById("view");
+  view.innerHTML = `<option value="all">All pulls</option>` + run.spans.map((sp, k) =>
+    `<option value="${k}">Pull ${sp.pull}${sp.attempt > 1 ? " (attempt " + sp.attempt + ")" : ""}</option>`).join("");
+  state.view = "all";
+  state.sel = null;
+  const pulls = run.pulls || [];
+  const total = run.spans.reduce((a, sp) => a + (sp.t1 - sp.t0), 0);
+  document.getElementById("sub").textContent =
+    `Seed ${run.seed} · crew ${order.join(", ")} · ${pulls.length || run.spans.length} pulls · ` +
+    `${mmss(total)} in combat · ${Array.isArray(run.deaths) ? run.deaths.length : (run.deaths ?? "?")} deaths · ${run.wipes ?? 0} wipes`;
+  document.getElementById("legend").innerHTML = order.filter((h) => run.color[h]).map((h) =>
+    `<span><i style="background:var(${run.color[h]})"></i>${h}</span>`).join("");
+  render();
+}
+
+// ---- Data shaping ---------------------------------------------------------
+// The samples in view: the pull picked under View, narrowed to the time
+// range dragged out on a chart (state.sel, in samples) if there is one.
+function viewIndices() {
+  const s = run.series;
+  if (state.view === "all") return { i0: 0, i1: s.t.length - 1 };
+  const sp = run.spans[+state.view];
+  return { i0: sp.i0, i1: sp.i1 };
+}
+function indices() {
+  const v = viewIndices();
+  if (!state.sel) return v;
+  const i0 = Math.max(v.i0, state.sel.i0), i1 = Math.min(v.i1, state.sel.i1);
+  return i1 >= i0 ? { i0, i1 } : v;
+}
+// Select the samples that overlap [ta, tb] (run clock) and redraw.
+function selectTime(ta, tb) {
+  const s = run.series, { i0, i1 } = indices();
+  let a = -1, b = -1;
+  for (let i = i0; i <= i1; i++) {
+    if (a < 0 && s.t[i] > ta + 1e-6) a = i;
+    if (s.t[i] - s.dt[i] < tb - 1e-6) b = i;
+  }
+  if (a < 0 || b < a) return;
+  state.sel = { i0: a, i1: b };
+  render();
+}
+function clearSel() { if (state.sel) { state.sel = null; render(); } }
+function updateSelInfo() {
+  const info = document.getElementById("selInfo"), btn = document.getElementById("clearSel");
+  btn.disabled = !state.sel;
+  if (!run) { info.textContent = ""; return; }
+  if (!state.sel) { info.innerHTML = "Drag across any chart to select a time range"; return; }
+  const s = run.series, { i0, i1 } = indices();
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  let secs = 0;
+  for (let i = i0; i <= i1; i++) secs += s.dt[i];
+  info.innerHTML = `Selected <b>${pullClock(t0 + 1e-3)}</b> to <b>${pullClock(t1)}</b> · ${fmt(secs)} s of fight`;
+}
+// Drag across an SVG to select time. toPx: pointer event to SVG x;
+// px2t: SVG x to run clock; [lo, hi]: the plot's x range; y, h: the band.
+function dragSelect(svg, toPx, px2t, lo, hi, y, h) {
+  svg.classList.add("drag");
+  svg.addEventListener("mousedown", (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    const clamp = (v) => Math.max(lo, Math.min(hi, v));
+    const a = clamp(toPx(ev));
+    const band = el("rect", { x: a, y, width: 0, height: h, fill: "var(--ink)", "fill-opacity": 0.10,
+      stroke: "var(--ink-2)", "stroke-dasharray": "3 3", "pointer-events": "none" }, svg);
+    const move = (e) => {
+      const b = clamp(toPx(e));
+      band.setAttribute("x", Math.min(a, b)); band.setAttribute("width", Math.abs(b - a));
+    };
+    const up = (e) => {
+      removeEventListener("mousemove", move); removeEventListener("mouseup", up);
+      const b = clamp(toPx(e));
+      band.remove();
+      if (Math.abs(b - a) >= 5) selectTime(px2t(Math.min(a, b)), px2t(Math.max(a, b)));
+    };
+    addEventListener("mousemove", move); addEventListener("mouseup", up);
+  });
+}
+// Trailing window, never crossing a pull boundary: sum(values)/sum(dt) for
+// rates, dt-weighted mean for levels.
+function smoothed(vals, kind) {
+  const s = run.series, n = s.t.length, out = new Array(n).fill(null);
+  const w = state.smooth;
+  for (let i = 0; i < n; i++) {
+    let num = 0, den = 0;
+    for (let j = i; j >= 0 && s.t[i] - s.t[j] < w - 1e-6 &&
+         s.pull[j] === s.pull[i] && s.attempt[j] === s.attempt[i]; j--) {
+      const dt = s.dt[j];
+      if (dt <= 0) continue;
+      num += kind === "rate" ? vals[j] : vals[j] * dt;
+      den += dt;
+    }
+    out[i] = den > 0 ? num / den : null;
+  }
+  return out;
+}
+
+// ---- Rendering ------------------------------------------------------------
+function render() {
+  const main = document.getElementById("main");
+  main.innerHTML = "";
+  charts.length = 0;
+  document.getElementById("tip").style.display = "none";
+  tipOwner = null;
+  updateSelInfo();
+  if (!run) return;
+  if (state.table) { renderTable(main); return; }
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  main.appendChild(grid);
+  const s = run.series;
+  for (const def of HERO_CHARTS) {
+    const lines = run.heroNames.map((h) => ({
+      name: h, color: run.color[h], vals: smoothed(s.heroes[h][def.key], def.kind) }));
+    lineChart(grid, def, lines);
+  }
+  lineChart(grid, { title: "Enemies", note: "Enemies engaged, hard CC'd and silenced (count, averaged over each second)", kind: "level" },
+    ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
+  timeline(grid);
+  abilityTimeline(grid);
+}
+
+function frame(card, height) {
+  const W = Math.max(320, card.clientWidth - 24), H = height;
+  const m = { l: 44, r: 12, t: 18, b: 22 };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+  card.appendChild(svg);
+  const { i0, i1 } = indices();
+  const s = run.series;
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  const x = (t) => m.l + (t - t0) / Math.max(1e-6, t1 - t0) * (W - m.l - m.r);
+  const px2t = (px) => t0 + (px - m.l) / (W - m.l - m.r) * (t1 - t0);
+  // Pull bands and labels.
+  run.spans.forEach((sp, k) => {
+    if (sp.t1 < t0 || sp.t0 > t1) return;
+    const a = x(Math.max(sp.t0, t0)), b = x(Math.min(sp.t1, t1));
+    if (k % 2 === 1) el("rect", { x: a, y: m.t, width: b - a, height: H - m.t - m.b, fill: "var(--band)" }, svg);
+    if (state.view === "all") {
+      const lab = el("text", { x: a + 4, y: m.t - 5 }, svg);
+      lab.textContent = "P" + sp.pull + (sp.attempt > 1 ? "·" + sp.attempt : "");
+    }
+  });
+  // Time axis: run clock for all pulls, pull clock for one pull.
+  const base = state.view === "all" ? 0 : t0;
+  const STEPS = [1, 2, 5, 10, 15, 30, 60, 120];
+  const span = t1 - t0, step = STEPS[STEPS.findIndex((v) => span / v <= 8)] || 300;
+  for (let v = Math.ceil((t0 - base) / step) * step; v <= t1 - base; v += step) {
+    const tx = el("text", { x: x(v + base), y: H - 6, "text-anchor": "middle" }, svg);
+    tx.textContent = mmss(v);
+  }
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)" }, svg);
+  return { svg, W, H, m, x, px2t, i0, i1 };
+}
+
+function lineChart(grid, def, lines, wide) {
+  const card = document.createElement("div");
+  card.className = "card" + (wide ? " wide" : "");
+  card.innerHTML = `<h2>${def.title}</h2><p class="note">${def.note}</p>`;
+  grid.appendChild(card);
+  const f = frame(card, 190);
+  const { svg, W, H, m, x, i0, i1 } = f;
+  const s = run.series;
+  let ymax = def.max || 0;
+  if (!def.max) for (const ln of lines) for (let i = i0; i <= i1; i++) ymax = Math.max(ymax, ln.vals[i] || 0);
+  ymax = niceMax(ymax || 1);
+  const y = (v) => H - m.b - v / ymax * (H - m.t - m.b);
+  for (let k = 1; k <= 4; k++) {
+    const v = ymax * k / 4;
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--grid)" }, svg);
+    const tx = el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }, svg);
+    tx.textContent = def.pct ? Math.round(v * 100) + "%" : fmt(v);
+  }
+  for (const ln of lines) {
+    let d = "";
+    for (let i = i0; i <= i1; i++) {
+      const v = ln.vals[i];
+      const newSeg = i === i0 || s.pull[i] !== s.pull[i - 1] || s.attempt[i] !== s.attempt[i - 1] || ln.vals[i - 1] == null;
+      if (v == null) continue;
+      d += (newSeg ? "M" : "L") + x(s.t[i]).toFixed(1) + "," + y(v).toFixed(1);
+    }
+    el("path", { d, fill: "none", stroke: `var(${ln.color})`, "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  }
+  attachHover(f, (i) => {
+    const rows = lines.map((ln) => ({ name: ln.name, color: ln.color, v: ln.vals[i] }))
+      .sort((a, b) => (b.v || 0) - (a.v || 0));
+    return rows.map((r) => `<div class="row"><span class="k"><i style="background:var(${r.color})"></i>${r.name}</span>` +
+      `<b>${def.pct ? fmt((r.v || 0) * 100) + "%" : fmt(r.v, (r.v || 0) < 10 ? 1 : 0)}</b></div>`).join("");
+  }, (i) => lines.map((ln) => ({ color: ln.color, cy: ln.vals[i] == null ? null : y(ln.vals[i]) })));
+}
+
+function niceMax(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const k of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (k * p >= v) return k * p;
+  return 10 * p;
+}
+
+// Event timeline: one row per hero. Presses are faint ticks; the rarer,
+// more important events get their own shapes so they read at a glance.
+const EVENT_STYLE = {
+  press: { name: "Ability press" },
+  kick: { name: "Enemy interrupted" },
+  break: { name: "Poise break" },
+  castStop: { name: "Own cast stopped" },
+  death: { name: "Death" },
+};
+function timeline(grid) {
+  const card = document.createElement("div");
+  card.className = "card wide";
+  card.innerHTML = `<h2>Events</h2><p class="note">Drag across any chart to select a time range · Ticks: ability presses · ▲ enemy interrupted (kick) · ◆ poise break · ○ own cast stopped · ✕ death (red)</p>`;
+  grid.appendChild(card);
+  const rows = run.heroNames.length;
+  const f = frame(card, 34 + rows * 30);
+  const { svg, x, m } = f;
+  const { i0, i1 } = indices();
+  const s = run.series;
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  const rowY = (h) => m.t + 15 + run.heroNames.indexOf(h) * 30;
+  run.heroNames.forEach((h) => {
+    const tx = el("text", { x: m.l - 6, y: rowY(h) + 4, "text-anchor": "end" }, svg);
+    tx.textContent = h.slice(0, 7);
+    el("line", { x1: m.l, x2: f.W - m.r, y1: rowY(h), y2: rowY(h), stroke: "var(--grid)" }, svg);
+  });
+  const evs = (run.events || []).filter((e) => e.t >= t0 && e.t <= t1 && run.heroNames.includes(e.hero));
+  for (const e of evs) {
+    const cx = x(e.t), cy = rowY(e.hero), col = `var(${run.color[e.hero]})`;
+    if (e.kind === "press") el("line", { x1: cx, x2: cx, y1: cy - 5, y2: cy + 5, stroke: col, "stroke-opacity": 0.35, "stroke-width": 1 }, svg);
+  }
+  for (const e of evs) {
+    const cx = x(e.t), cy = rowY(e.hero), col = `var(${run.color[e.hero]})`;
+    const ring = { stroke: "var(--surface)", "stroke-width": 2, "paint-order": "stroke" };
+    if (e.kind === "kick") el("path", { d: `M${cx},${cy - 8} l5,8 h-10 z`, fill: col, ...ring }, svg);
+    else if (e.kind === "break") el("path", { d: `M${cx},${cy - 6} l5,6 l-5,6 l-5,-6 z`, fill: col, "fill-opacity": 0.8, ...ring }, svg);
+    else if (e.kind === "castStop") el("circle", { cx, cy, r: 5, fill: "none", stroke: col, "stroke-width": 2 }, svg);
+    else if (e.kind === "death") el("path", { d: `M${cx - 6},${cy - 6} l12,12 M${cx + 6},${cy - 6} l-12,12`, stroke: "var(--critical)", "stroke-width": 3, "stroke-linecap": "round" }, svg);
+  }
+  attachHover(f, (i, t) => {
+    const near = evs.filter((e) => e.kind !== "press" && Math.abs(e.t - t) <= Math.max(1.5, state.smooth / 2))
+      .slice(0, 8);
+    const presses = evs.filter((e) => e.kind === "press" && Math.abs(e.t - t) <= 1).length;
+    let html = near.map((e) => `<div class="row"><span class="k"><i style="background:var(${e.kind === "death" ? "--critical" : run.color[e.hero]})"></i>${e.hero}</span>` +
+      `<b>${EVENT_STYLE[e.kind]?.name || e.kind}</b></div><div class="h">${[e.what, e.detail].filter(Boolean).join(" · ")} @ ${pullClock(e.t)}</div>` +
+      (e.kind === "death" ? deathRecap(e) : "")).join("");
+    html += `<div class="h">${presses} presses within ±1 s</div>`;
+    return html;
+  });
+}
+
+// Event time as "m:ss into pull N", matching the cursor header.
+function pullClock(t) {
+  const sp = run.spans.find((p) => t >= p.t0 - 1e-6 && t <= p.t1 + 1e-6);
+  return sp ? `${mmss(t - sp.t0)} into P${sp.pull}` : mmss(t);
+}
+
+// Death recap from the run's death list: who did the damage in the last seconds.
+function deathRecap(e) {
+  const d = (run.deaths || []).find((x) => x.hero === e.hero && x.pull === e.pull);
+  if (!d || !d.sources) return "";
+  return Object.entries(d.sources).sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .map(([k, v]) => `<div class="row"><span class="k">${k}</span><b>${v}</b></div>`).join("") +
+    (d.lastSave ? `<div class="h">Last save: ${d.lastSave}</div>` : "");
+}
+
+// Shared crosshair: hovering any chart moves the cursor on all of them.
+function attachHover(f, rowsAt, dotsAt) {
+  const { svg, H, m } = f;
+  const cursor = el("line", { y1: m.t, y2: H - m.b, stroke: "var(--ink-2)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const dots = el("g", {}, svg);
+  const c = { f, cursor, dots, dotsAt };
+  charts.push(c);
+  const tip = document.getElementById("tip");
+  const s = run.series;
+  const hit = el("rect", { x: m.l, y: 0, width: f.W - m.l - m.r, height: H, fill: "transparent" }, svg);
+  dragSelect(svg, (ev) => { const r = svg.getBoundingClientRect(); return (ev.clientX - r.left) * f.W / r.width; },
+    f.px2t, m.l, f.W - m.r, m.t, H - m.t - m.b);
+  hit.addEventListener("mousemove", (ev) => {
+    const r = svg.getBoundingClientRect();
+    const px = (ev.clientX - r.left) * f.W / r.width;
+    const t = f.px2t(px);
+    let best = f.i0;
+    for (let i = f.i0; i <= f.i1; i++) if (Math.abs(s.t[i] - t) < Math.abs(s.t[best] - t)) best = i;
+    for (const o of charts) placeCursor(o, best);
+    const sp = run.spans.find((p) => best >= p.i0 && best <= p.i1);
+    tip.innerHTML = `<div class="h">Pull ${s.pull[best]} · ${mmss(s.t[best] - sp.t0)} into pull</div>` + rowsAt(best, t);
+    tip.style.display = "block";
+    const tw = tip.offsetWidth;
+    tip.style.left = (ev.clientX + 16 + tw > innerWidth ? ev.clientX - tw - 16 : ev.clientX + 16) + "px";
+    tip.style.top = (ev.clientY + 12) + "px";
+  });
+  hit.addEventListener("mouseleave", () => {
+    tip.style.display = "none";
+    for (const o of charts) { o.cursor.setAttribute("visibility", "hidden"); o.dots.innerHTML = ""; }
+  });
+}
+function placeCursor(o, i) {
+  const cx = o.f.x(run.series.t[i]);
+  o.cursor.setAttribute("x1", cx); o.cursor.setAttribute("x2", cx);
+  o.cursor.setAttribute("visibility", "visible");
+  o.dots.innerHTML = "";
+  if (!o.dotsAt) return;
+  for (const d of o.dotsAt(i)) if (d.cy != null)
+    el("circle", { cx, cy: d.cy, r: 4, fill: `var(${d.color})`, stroke: "var(--surface)", "stroke-width": 2 }, o.dots);
+}
+
+// Table view: per pull, per hero, rates over the pull's fight seconds.
+function renderTable(main) {
+  const s = run.series;
+  const spans = state.view === "all" ? run.spans : [run.spans[+state.view]];
+  const cols = ["damage", "heal", "threat", "poise", "taken", "mitigationGiven", "ampGiven"];
+  const heads = ["DPS", "HPS", "TPS", "PPS", "Taken/s", "Mitigation/s", "Amp/s", "Hard CC'd", "Casting"];
+  let html = `<div class="card wide"><table><tr><th>Pull</th><th>Hero</th>${heads.map((h) => `<th>${h}</th>`).join("")}</tr>`;
+  for (const sp of spans) for (const h of run.heroNames) {
+    let dt = 0; const sum = {}; let cc = 0, cast = 0;
+    for (let i = sp.i0; i <= sp.i1; i++) {
+      dt += s.dt[i];
+      for (const c of cols) sum[c] = (sum[c] || 0) + s.heroes[h][c][i];
+      cc += s.heroes[h].hardCc[i] * s.dt[i];
+      cast += s.heroes[h].casting[i] * s.dt[i];
+    }
+    html += `<tr><td>${sp.pull}${sp.attempt > 1 ? "·" + sp.attempt : ""}</td><td>${h}</td>` +
+      cols.map((c) => `<td>${fmt(sum[c] / dt, 1)}</td>`).join("") +
+      `<td>${fmt(cc / dt * 100, 1)}%</td><td>${fmt(cast / dt * 100, 1)}%</td></tr>`;
+  }
+  main.innerHTML = html + "</table></div>";
+}
+
+
+// ---- Ability timeline -------------------------------------------------------
+// One hero at a time: every button as a row (icon and name on the left, how
+// many times it was pressed on the right), time across the top. A press is
+// the button's icon at the moment it went off; a cast is the icon with a bar
+// for as long as it was cast, and a mark at the end if it did not land.
+const STOP_MARK = {
+  landed: null,
+  fizzled: { sym: "⊘", name: "Fizzled (target gone)", color: "--ink-2" },
+  moved: { sym: "↩", name: "Cancelled by moving", color: "--ink-2" },
+  died: { sym: "✝", name: "Died", color: "--critical" },
+  "pull over": { sym: "|", name: "Pull ended", color: "--ink-2" },
+  enemy: { sym: "✕", name: "Interrupted by an enemy (control, silence, knock)", color: "--critical" },
+  game: { sym: "✕", name: "Stopped by the game (a teleport)", color: "--ink-2" },
+};
+function stopKind(detail) {
+  if (!detail || detail === "landed") return "landed";
+  if (STOP_MARK[detail]) return detail;
+  if (/by the game$/.test(detail)) return "game";
+  if (/^(control|silenced|forced motion)/.test(detail)) return "enemy";
+  return "enemy";
+}
+function iconUrl(path) {
+  if (!path) return null;
+  if (run.icons && run.icons[path]) return run.icons[path];
+  return "../../" + path;  // opened from tools/sim_charts in the repo
+}
+function initials(name) {
+  return name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+}
+const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// What a button does, from the kit text the HUD shows (metricsVersion 3).
+function abilityTip(hero, slot) {
+  if (slot === -1) {
+    const p = hero.passive || {};
+    return `<div class="row"><span class="k">Passive</span><b>${esc(p.name || "(passive)")}</b></div>` +
+      `<div class="desc">${esc(p.desc || "Damage and effects from no button: the passive, items, infusions.")}</div>`;
+  }
+  if (slot === -2) return `<div class="row"><b>Poise break</b></div><div class="desc">What this hero's poise breaks did: the stun, silence, interrupt and Off Balance that follow a break.</div>`;
+  const b = (hero.kitButtons || []).find((q) => q.slot === slot);
+  if (!b) return "";
+  const meta = [b.cooldownMs > 0 ? `${fmt(b.cooldownMs / 1000, b.cooldownMs < 10000 ? 1 : 0)} s cooldown` : "no cooldown",
+    b.castMs > 0 ? `${(b.castMs / 1000).toFixed(1)} s cast` : "instant", b.onGcd ? "on the GCD" : "off the GCD"];
+  return `<div class="row"><b>${esc(b.name)}</b></div>` +
+    (b.desc ? `<div class="desc">${esc(b.desc)}</div>` : `<div class="meta">No description in this file (re-run the sim for metricsVersion 3).</div>`) +
+    `<div class="meta">${meta.join(" · ")}</div>`;
+}
+function iconHtml(url, name) {
+  return url ? `<img src="${url}" alt="" onerror="this.replaceWith(document.createTextNode('${initials(name)}'))">` : initials(name);
+}
+// Per ability, for the hero in the ability timeline: how much of the
+// picked metric each button did in the samples in view.
+const AB_METRICS = [
+  ["damage", "Damage", "Damage dealt to enemies"],
+  ["heal", "Healing", "Effective healing (overheal excluded)"],
+  ["overheal", "Overheal", "Healing that found no missing health"],
+  ["threat", "Threat", "Threat generated"],
+  ["poise", "Poise damage", "Poise taken off enemies"],
+  ["mitigationGiven", "Mitigation given", "Damage prevented on allies and self"],
+  ["ampGiven", "Damage amp given", "Extra damage dealt because of this hero's buffs and debuffs"],
+];
+function abilityBreakdown(card, hero, i0, i1, count) {
+  const s = run.series, by = s.heroes[hero.name] && s.heroes[hero.name].bySlot;
+  const key = state.abMetric;
+  const def = AB_METRICS.find((m) => m[0] === key) || AB_METRICS[0];
+  let secs = 0;
+  for (let i = i0; i <= i1; i++) secs += s.dt[i];
+  const whole = i0 === 0 && i1 === s.t.length - 1;
+  const legacyKey = { mitigationGiven: "mitigated", ampGiven: "amp" }[key] || key;
+  const rows = (hero.abilities || []).map((a) => {
+    let v = 0;
+    if (by) { const col = by[a.slot] && by[a.slot][key]; if (col) for (let i = i0; i <= i1; i++) v += col[i]; }
+    else v = a[legacyKey] || 0;  // an older file: whole-run totals only
+    const b = (hero.kitButtons || []).find((q) => q.slot === a.slot);
+    return { slot: a.slot, name: b ? b.name : a.name, icon: b ? b.icon : null, v, n: count[a.slot] || 0 };
+  }).filter((r) => r.v > 0.5).sort((a, b) => b.v - a.v);
+  const total = rows.reduce((a, r) => a + r.v, 0);
+  const box = document.createElement("div");
+  box.className = "ab";
+  box.innerHTML = `<div class="ab-head"><h2>${esc(hero.name)} by ability</h2>
+    <select id="abMetric">${AB_METRICS.map(([k, l]) => `<option value="${k}" ${k === key ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <p class="note">${def[2]} · ${fmt(total)} total, ${fmt(total / Math.max(1e-6, secs), 1)}/s over ${mmss(secs)} of fight${by ? (whole ? "" : " in view") : " · whole run (this file has no per-ability series)"}</p></div>` +
+    (rows.length ? `<div class="ab-row hd"><span>Ability</span><span></span><span class="v">Total</span><span class="sh">Share</span><span class="ps">Per second</span><span class="n">Casts</span><span class="avg">Per cast</span></div>` +
+      rows.map((r) => `<div class="ab-row"><span class="who" data-tip-slot="${r.slot}"><span class="ico">${iconHtml(iconUrl(r.icon), r.name)}</span><span class="nm">${esc(r.name)}</span></span>` +
+        `<span class="bar"><i style="width:${(r.v / rows[0].v * 100).toFixed(1)}%;background:var(${run.color[hero.name]})"></i></span>` +
+        `<span class="v">${fmt(r.v)}</span><span class="sh">${fmt(r.v / total * 100, 1)}%</span>` +
+        `<span class="ps">${fmt(r.v / Math.max(1e-6, secs), 1)}</span>` +
+        `<span class="n">${r.slot < 0 ? "–" : r.n}</span>` +
+        `<span class="avg">${r.slot < 0 || !r.n ? "–" : fmt(r.v / r.n, r.v / r.n < 10 ? 1 : 0)}</span></div>`).join("")
+      : `<p class="note">No ${def[1].toLowerCase()} from ${esc(hero.name)} in this range.</p>`);
+  card.appendChild(box);
+  box.querySelector("#abMetric").addEventListener("change", (e) => { state.abMetric = e.target.value; render(); });
+}
+function abilityTimeline(grid) {
+  const heroes = (run.heroes || []).filter((h) => h.kitButtons && h.kitButtons.length);
+  if (!heroes.length) return;  // an older metrics file
+  if (!state.atlHero || !heroes.find((h) => h.name === state.atlHero)) state.atlHero = heroes[0].name;
+  const hero = heroes.find((h) => h.name === state.atlHero);
+  const card = document.createElement("div");
+  card.className = "card wide";
+  grid.appendChild(card);
+  const head = document.createElement("div");
+  head.className = "atl-head";
+  head.innerHTML = `<h2>Abilities</h2><div class="atl-tabs">${heroes.map((h) =>
+    `<button data-h="${h.name}" aria-pressed="${h.name === hero.name}"><i style="background:var(${run.color[h.name]})"></i>${h.name}</button>`).join("")}</div>
+    <label class="note" style="display:flex;gap:6px;align-items:center;margin:0">Zoom <select id="atlZoom">
+    ${[["fit", "Fit"], [10, "10 px/s"], [30, "30 px/s"], [80, "80 px/s"], [200, "200 px/s"]].map(([v, l]) =>
+      `<option value="${v}" ${String(state.atlZoom) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+  card.appendChild(head);
+  head.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { state.atlHero = b.dataset.h; render(); }));
+  head.querySelector("#atlZoom").addEventListener("change", (e) => {
+    state.atlZoom = e.target.value === "fit" ? "fit" : +e.target.value; render();
+  });
+
+  const { i0, i1 } = indices();
+  const s = run.series;
+  const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+  const evs = (run.events || []).filter((e) => e.hero === hero.name && e.t >= t0 - 0.01 && e.t <= t1 + 0.01);
+  const buttons = hero.kitButtons;
+  const castSlots = new Set(buttons.filter((b) => b.castMs > 0).map((b) => b.slot));
+  const count = {};
+  for (const e of evs) {
+    if ((e.kind === "press" && !castSlots.has(e.slot)) || e.kind === "cast" || e.kind === "channel")
+      count[e.slot] = (count[e.slot] || 0) + 1;
+  }
+  // For "per cast": casts that went off (a stopped cast did nothing).
+  const wentOff = {};
+  for (const e of evs) {
+    if ((e.kind === "press" && !castSlots.has(e.slot)) || e.kind === "channel" ||
+        (e.kind === "cast" && stopKind(e.detail) === "landed"))
+      wentOff[e.slot] = (wentOff[e.slot] || 0) + 1;
+  }
+  abilityBreakdown(card, hero, i0, i1, wentOff);
+  const wrap = document.createElement("div");
+  wrap.className = "atl";
+  card.appendChild(wrap);
+  const names = document.createElement("div");
+  names.className = "atl-names";
+  names.innerHTML = `<div class="atl-axis-pad"></div>` + buttons.map((b) => {
+    const url = iconUrl(b.icon);
+    const n = count[b.slot] || 0;
+    return `<div class="atl-name ${n ? "" : "unused"}" data-tip-slot="${b.slot}"><span class="ico">${iconHtml(url, b.name)}</span>` +
+      `<span class="nm">${b.name}${b.castMs > 0 ? ` <small>${(b.castMs / 1000).toFixed(1)} s cast</small>` : ""}</span><span class="ct">${n}</span></div>`;
+  }).join("");
+  wrap.appendChild(names);
+  const scroll = document.createElement("div");
+  scroll.className = "atl-scroll";
+  wrap.appendChild(scroll);
+  const fitW = Math.max(300, card.clientWidth - 24 - 210);
+  const pps = state.atlZoom === "fit" ? fitW / Math.max(1, t1 - t0) : state.atlZoom;
+  const ROW = 37, AX = 29, ICON = 24;
+  const W = Math.max(fitW, (t1 - t0) * pps + ICON + 8), H = AX + buttons.length * ROW;
+  const svg = el("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}` }, scroll);
+  const x = (t) => 4 + (t - t0) * pps;
+  const rowOf = {};
+  buttons.forEach((b, k) => { rowOf[b.slot] = k; });
+  const rowY = (slot) => AX + rowOf[slot] * ROW;
+  // Pull bands, row lines, the time axis.
+  run.spans.forEach((sp, k) => {
+    if (sp.t1 < t0 || sp.t0 > t1) return;
+    const a = x(Math.max(sp.t0, t0)), b = x(Math.min(sp.t1, t1));
+    if (k % 2 === 1) el("rect", { x: a, y: AX, width: b - a, height: H - AX, fill: "var(--band)" }, svg);
+    if (state.view === "all") { const l = el("text", { x: a + 3, y: 11 }, svg); l.textContent = "P" + sp.pull; }
+  });
+  buttons.forEach((b) => el("line", { x1: 0, x2: W, y1: rowY(b.slot) + ROW - 0.5, y2: rowY(b.slot) + ROW - 0.5, stroke: "var(--grid)" }, svg));
+  el("line", { x1: 0, x2: W, y1: AX - 0.5, y2: AX - 0.5, stroke: "var(--axis)" }, svg);
+  const base = state.view === "all" ? 0 : t0;
+  const major = [1, 2, 5, 10, 15, 30, 60, 120].find((v) => v * pps >= 70) || 300;
+  const minor = major / 5;
+  for (let k = Math.ceil((t0 - base) / minor - 1e-6); k * minor <= t1 - base + 1e-6; k++) {
+    const v = k * minor;
+    if (v < -1e-6) continue;
+    const isMajor = k % 5 === 0;
+    el("line", { x1: x(v + base), x2: x(v + base), y1: AX - (isMajor ? 10 : 5), y2: AX - 1, stroke: "var(--axis)" }, svg);
+    if (isMajor) { const tx = el("text", { x: x(v + base) + 3, y: AX - 12 }, svg); tx.textContent = mmss(Math.round(v)); }
+  }
+  // Bars first (casts and channels), then icons on top, then stop marks.
+  const icons = el("g", {}, null), marks = el("g", {}, null);
+  const color = `var(${run.color[hero.name]})`;
+  const gradId = "atlg" + hero.name.replace(/\W/g, "");
+  const defs = el("defs", {}, svg);
+  const g = el("linearGradient", { id: gradId, x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
+  el("stop", { offset: "0%", "stop-color": color, "stop-opacity": 0.25 }, g);
+  el("stop", { offset: "100%", "stop-color": color, "stop-opacity": 0.85 }, g);
+  const hits = [];  // for the tooltip: [x0, x1, y0, y1, html]
+  const label = (e) => buttons.find((b) => b.slot === e.slot)?.name || e.what;
+  const addIcon = (e, url, name) => {
+    if (rowOf[e.slot] == null) return;
+    const ix = x(e.t), iy = rowY(e.slot) + (ROW - ICON) / 2;
+    el("rect", { x: ix, y: iy, width: ICON, height: ICON, rx: 3, fill: "var(--grid)", stroke: "var(--ring)" }, icons);
+    if (url) el("image", { href: url, x: ix, y: iy, width: ICON, height: ICON, preserveAspectRatio: "xMidYMid slice" }, icons);
+    else { const t = el("text", { x: ix + ICON / 2, y: iy + 16, "text-anchor": "middle" }, icons); t.textContent = initials(name); }
+  };
+  // What a press did (the kit's note: "her ball (flying, Heat 10) | ball
+  // ...") and the pilot rule that made it (metricsVersion 3, --brain).
+  const pressInfo = (p) => {
+    if (!p) return "";
+    let out = "";
+    if (p.rule) out += `<div class="meta">Pilot rule: <b style="color:var(--ink)">${esc(p.rule)}</b></div>`;
+    if (p.detail) {
+      const [did, before] = p.detail.includes(" | ") ? p.detail.split(" | ") : [null, p.detail];
+      if (did) out += `<div class="desc">${esc(did)}</div>`;
+      out += `<div class="meta">Before: ${esc(before)}</div>`;
+    }
+    return out;
+  };
+  const pressAfter = (e) => evs.find((p) => p.kind === "press" && p.slot === e.slot && Math.abs(p.t - (e.t + e.dur)) < 0.05);
+  for (const e of evs) {
+    if (rowOf[e.slot] == null) continue;
+    const b = buttons.find((q) => q.slot === e.slot);
+    const url = iconUrl(b.icon);
+    const y = rowY(e.slot);
+    if (e.kind === "cast" || e.kind === "channel") {
+      const xa = x(e.t), xb = Math.max(xa + ICON, x(e.t + e.dur));
+      el("rect", { x: xa, y: y + (ROW - ICON) / 2, width: xb - xa, height: ICON, rx: 3, fill: `url(#${gradId})`, stroke: color, "stroke-opacity": 0.6 }, svg);
+      addIcon(e, url, b.name);
+      const k = e.kind === "cast" ? stopKind(e.detail) : "landed";
+      const m = STOP_MARK[k];
+      if (m) {
+        const tx = el("text", { x: xb + 3, y: y + ROW / 2 + 6, style: `fill:var(${m.color});font-size:17px;font-weight:700` }, marks);
+        tx.textContent = m.sym;
+      }
+      hits.push([xa, xb + (m ? 16 : 0), y, y + ROW, e.slot,
+        `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>${e.kind === "cast" ? (k === "landed" ? "landed" : e.detail) : "channel"}</b></div>` +
+        `<div class="h">${e.dur.toFixed(2)} s${b.castMs > 0 ? ` of ${(b.castMs / 1000).toFixed(2)} s` : ""}</div>` + pressInfo(pressAfter(e))]);
+    } else if (e.kind === "press" && !castSlots.has(e.slot)) {
+      addIcon(e, url, b.name);
+      hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, e.slot, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>pressed</b></div>` + pressInfo(e)]);
+    }
+  }
+  svg.appendChild(icons);
+  svg.appendChild(marks);
+  dragSelect(svg, (ev) => ev.clientX - svg.getBoundingClientRect().left, (px) => t0 + (px - 4) / pps,
+    4, x(t1), AX, H - AX);
+  // Hover: what is under the pointer, and the shared cursor on every chart.
+  const cursor = el("line", { y1: AX, y2: H, stroke: "var(--ink-2)", visibility: "hidden" }, svg);
+  const tip = document.getElementById("tip");
+  svg.addEventListener("mousemove", (ev) => {
+    const r = svg.getBoundingClientRect();
+    const px = ev.clientX - r.left, py = ev.clientY - r.top;
+    const t = t0 + (px - 4) / pps;
+    cursor.setAttribute("x1", px); cursor.setAttribute("x2", px); cursor.setAttribute("visibility", "visible");
+    let best = i0;
+    for (let i = i0; i <= i1; i++) if (Math.abs(s.t[i] - t) < Math.abs(s.t[best] - t)) best = i;
+    for (const o of charts) placeCursor(o, best);
+    const under = hits.filter((h) => px >= h[0] - 2 && px <= h[1] + 2 && py >= h[2] && py <= h[3]);
+    if (!under.length) { tip.style.display = "none"; return; }
+    const top = under.slice(-3);
+    tip.innerHTML = top.map((h) => h[5]).join("<hr style='border:0;border-top:1px solid var(--grid)'>") +
+      "<hr style='border:0;border-top:1px solid var(--grid)'>" + abilityTip(hero, top[top.length - 1][4]);
+    tip.style.display = "block";
+    const tw = tip.offsetWidth;
+    tip.style.left = (ev.clientX + 16 + tw > innerWidth ? ev.clientX - tw - 16 : ev.clientX + 16) + "px";
+    tip.style.top = (ev.clientY + 12) + "px";
+  });
+  svg.addEventListener("mouseleave", () => {
+    tip.style.display = "none"; cursor.setAttribute("visibility", "hidden");
+    for (const o of charts) { o.cursor.setAttribute("visibility", "hidden"); o.dots.innerHTML = ""; }
+  });
+  const key = document.createElement("div");
+  key.className = "atl-key";
+  key.innerHTML = `<span>Icon: pressed · icon with bar: cast, as long as it was cast</span>` +
+    Object.values(STOP_MARK).filter(Boolean).filter((m, i, a) => a.findIndex((q) => q.name === m.name) === i)
+      .map((m) => `<span><b style="color:var(${m.color})">${m.sym}</b> ${m.name}</span>`).join("") +
+    `<span>Numbers: presses in view</span>`;
+  card.appendChild(key);
+}
+
+// ---- Wiring ---------------------------------------------------------------
+function readFile(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try { load(JSON.parse(r.result)); }
+    catch (e) { document.getElementById("main").innerHTML = `<div class="drop err">Could not read that file: ${e.message}</div>`; }
+  };
+  r.readAsText(file);
+}
+document.getElementById("file").addEventListener("change", (e) => e.target.files[0] && readFile(e.target.files[0]));
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+document.getElementById("view").addEventListener("change", (e) => { state.view = e.target.value; state.sel = null; render(); });
+document.getElementById("clearSel").addEventListener("click", clearSel);
+addEventListener("keydown", (e) => { if (e.key === "Escape") clearSel(); });
+// Ability tooltips: anything with data-tip-slot (a name or icon) shows what
+// that button of the hero in the ability timeline does.
+let tipOwner = null;
+document.addEventListener("mousemove", (ev) => {
+  const t = ev.target.closest && ev.target.closest("[data-tip-slot]");
+  const tip = document.getElementById("tip");
+  if (!t) { if (tipOwner) { tip.style.display = "none"; tipOwner = null; } return; }
+  const hero = (run.heroes || []).find((h) => h.name === state.atlHero);
+  if (!hero) return;
+  if (tipOwner !== t) { tip.innerHTML = abilityTip(hero, +t.dataset.tipSlot); tipOwner = t; }
+  tip.style.display = "block";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = (ev.clientX + 16 + tw > innerWidth ? ev.clientX - tw - 16 : ev.clientX + 16) + "px";
+  tip.style.top = (ev.clientY + 12 + th > innerHeight ? ev.clientY - th - 12 : ev.clientY + 12) + "px";
+});
+document.getElementById("smooth").addEventListener("change", (e) => { state.smooth = +e.target.value; render(); });
+document.getElementById("tableBtn").addEventListener("click", (e) => {
+  state.table = !state.table; e.target.setAttribute("aria-pressed", state.table); render();
+});
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+const embedded = JSON.parse(document.getElementById("embedded").textContent);
+if (embedded) load(embedded);
+</script>
+</body>
+</html>

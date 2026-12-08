@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <vector>
 
 #include "AbilitySystem.h"
@@ -314,6 +315,7 @@ void MatchDirector::startRound(int round) {
   }
 
   enemies->setShip(shipX, shipY, true);
+  if (instanceMode) startInstanceRun();
   if (round > 1) dawnAmbush();
   abilities->setCombatEnabled(true);
   abilities->fxAnnounce(Announcement::RoundStart);
@@ -568,7 +570,8 @@ void MatchDirector::startIntro() {
 }
 
 void MatchDirector::updateIntro(float dtMs) {
-  if (trainingMode) phaseTimeLeft = 0.0f;  // straight to the dummies
+  // Straight in: to the dummies, or into the instance.
+  if (trainingMode || instanceMode) phaseTimeLeft = 0.0f;
   phaseTimeLeft -= dtMs / 1000.0f;
   phaseElapsed += dtMs / 1000.0f;
   if (phaseTimeLeft <= 0.0f) startRound(1);
@@ -576,6 +579,130 @@ void MatchDirector::updateIntro(float dtMs) {
 
 bool MatchDirector::packTrialMode = false;
 bool MatchDirector::trainingMode = false;
+bool MatchDirector::instanceMode = false;
+
+void MatchDirector::setInstanceMap(int forcesRequired, float finishX,
+                                   float finishY, float finishR) {
+  assert(forcesRequired > 0 && finishR > 0.0f);
+  run.forcesRequired = forcesRequired;
+  run.finishX = finishX;
+  run.finishY = finishY;
+  run.finishR = finishR;
+}
+
+void MatchDirector::startInstanceRun() {
+  InstanceRun fresh;
+  fresh.forcesRequired = run.forcesRequired;
+  fresh.finishX = run.finishX;
+  fresh.finishY = run.finishY;
+  fresh.finishR = run.finishR;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.gate >= 0 && e.gate < 8) fresh.gates |= static_cast<uint8_t>(1u << e.gate);
+  }
+  run = fresh;
+  releaseMs.clear();
+  Logger::info("Instance: run started, " + std::to_string(run.forcesRequired) +
+               " forces needed");
+}
+
+// --instance: the run. Packs wait where the map put them; the crew pulls
+// them. Doors open when their gate group is dead; reaching the finish with
+// every door open ends the run.
+void MatchDirector::updateInstance(float dtMs) {
+  namespace I = Tuning::Inst;
+  const float dt = dtMs / 1000.0f;
+  updateDeathsAndRevives(dtMs);
+  if (run.finished) return;
+  run.clock += dt;
+
+  // Deaths: each adds to the clock. A hero nobody revives gets back up at
+  // the ship after a while (no round end to wait for).
+  for (auto& [id, player] : players) {
+    if (!isParticipant(player)) continue;
+    if (!player.isDead()) {
+      releaseMs.erase(id);
+      continue;
+    }
+    auto [it, fresh] = releaseMs.try_emplace(id, 0.0f);
+    if (fresh) {
+      run.deaths++;
+      run.clock += I::DEATH_PENALTY_S;
+    }
+    it->second += dtMs;
+    if (it->second >= I::RELEASE_MS && livingParticipants() > 0) {
+      releaseMs.erase(it);
+      abilities->effects().clearEntity(id, false);
+      player.health = player.maxHealth;
+      player.deathTime = 0.0f;
+      player.reviveProgress = 0.0f;
+      player.healAbsorb = 0.0f;
+      player.x = shipX + randomRange(-100.0f, 100.0f);
+      player.y = shipY + 150.0f;
+      player.forcedMs = 100.0f;
+      wasDead[id] = false;
+    }
+  }
+
+  // A wipe: a beat, then every living pack resets and the crew is home.
+  if (participantCount() > 0 && livingParticipants() == 0 && run.wipeMs < 0.0f) {
+    run.wipeMs = I::WIPE_RESET_MS;
+    run.wipes++;
+    abilities->fxAnnounce(Announcement::Defeat);
+    Logger::info("Instance: wipe " + std::to_string(run.wipes));
+  }
+  if (run.wipeMs >= 0.0f) {
+    run.wipeMs -= dtMs;
+    if (run.wipeMs < 0.0f) {
+      enemies->resetInstanceMobs();
+      abilities->clearTransient();
+      bringPlayersHome(true);
+      for (auto& [id, player] : players) {
+        if (!isParticipant(player)) continue;
+        abilities->effects().clearEntity(id, false);
+        player.healAbsorb = 0.0f;
+        std::fill(std::begin(player.cooldownMs), std::end(player.cooldownMs),
+                  0.0f);
+      }
+      releaseMs.clear();
+    }
+    return;
+  }
+
+  // Doors: open once nothing of their gate group stands.
+  uint8_t standing = 0;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.state != EnemyState::Dead && e.gate >= 0 && e.gate < 8) {
+      standing |= static_cast<uint8_t>(1u << e.gate);
+    }
+  }
+  const uint8_t open = static_cast<uint8_t>(run.gates & ~standing);
+  if (open != run.doorsOpen) {
+    run.doorsOpen = open;
+    abilities->fxAnnounce(Announcement::ObjectiveComplete);
+    Logger::info("Instance: a door opens (doors " + std::to_string(open) + ")");
+  }
+
+  // The finish: every door open and a hero standing in the end room.
+  if (run.doorsOpen == run.gates && run.finishR > 0.0f) {
+    for (const auto& [id, player] : players) {
+      if (!isParticipant(player) || player.isDead()) continue;
+      if (dist(player.x, player.y, run.finishX, run.finishY) > run.finishR) {
+        continue;
+      }
+      run.finished = true;
+      abilities->fxAnnounce(Announcement::Victory);
+      char line[160];
+      std::snprintf(line, sizeof(line),
+                    "Instance: finished in %.0f s, forces %d/%d (%.0f%%), "
+                    "%d deaths, %d wipes",
+                    run.clock, run.forces, run.forcesRequired,
+                    100.0f * run.forces / std::max(1, run.forcesRequired),
+                    run.deaths, run.wipes);
+      Logger::info(line);
+      break;
+    }
+  }
+}
 
 // --training: the dummies stand east of the ship; you get back up 3 s after
 // going down, at full health with your cooldowns ready.
@@ -648,6 +775,10 @@ void MatchDirector::updateRound(float dtMs) {
   float dt = dtMs / 1000.0f;
   if (trainingMode) {
     updateTraining(dtMs);
+    return;
+  }
+  if (instanceMode) {
+    updateInstance(dtMs);
     return;
   }
   updatePackTrialLoop(dtMs);
@@ -996,6 +1127,12 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
       says = Announcement::QuestionDiver;
     } else if (kind == EnemyKind::VenoxaridWarden) {
       says = Announcement::QuestionWarden;
+    } else if (kind == EnemyKind::VenoxaridBruiser) {
+      says = Announcement::QuestionBruiser;
+    } else if (kind == EnemyKind::VenoxaridHexTotem) {
+      says = Announcement::QuestionHexTotem;
+    } else if (kind == EnemyKind::MagnarokBurner) {
+      says = Announcement::QuestionBurner;
     }
     abilities->clampToWorld(qx, qy);
     EnemySystem::SpawnOptions options;
@@ -1539,6 +1676,7 @@ void MatchDirector::onEnemyKilled(const Enemy& enemy, uint32_t killerId) {
     it->second.score += enemy.elite ? def.score * 2 : def.score;
   }
   killsThisRound++;
+  if (instanceMode && !run.finished) run.forces += enemy.forces;
   if (inCombat()) dropLoot(enemy);
 }
 
@@ -1873,6 +2011,20 @@ void MatchDirector::onDebugCommand(Player& player, DebugCommandKind command,
       enemies->spawn(EnemyKind::VenoxaridWarden, x, y, options);
       break;
     }
+    case DebugCommandKind::SpawnQuestion: {
+      // Only the kinds that stand alone (a Warden brings its prisoners
+      // through its own command; a Channeler its pack).
+      const auto kind = static_cast<EnemyKind>(arg);
+      if (kind != EnemyKind::VenoxaridBruiser &&
+          kind != EnemyKind::VenoxaridHexTotem &&
+          kind != EnemyKind::MagnarokBurner) {
+        break;
+      }
+      float x = player.aimX, y = player.aimY;
+      abilities->clampToWorld(x, y);
+      enemies->spawn(kind, x, y);
+      break;
+    }
     case DebugCommandKind::PackTrial: {
       float x = player.aimX, y = player.aimY;
       abilities->clampToWorld(x, y);
@@ -2001,6 +2153,15 @@ MatchStatePacket MatchDirector::buildState() const {
   packet.shipTier = static_cast<uint8_t>(tier);
   packet.bossId = bossId;
   packet.stations = stations;
+  if (instanceMode) {
+    packet.instance = 1;
+    packet.forces = static_cast<uint16_t>(std::min(run.forces, 65535));
+    packet.forcesRequired = static_cast<uint16_t>(run.forcesRequired);
+    packet.runClock = run.clock;
+    packet.doorsOpen = run.doorsOpen;
+    packet.deaths = static_cast<uint16_t>(std::min(run.deaths, 65535));
+    packet.finished = run.finished ? 1 : 0;
+  }
   for (int i = 0; i < Tuning::ROOF_TURRET_COUNT; i++) {
     const RoofTurret& turret = roofTurrets[i];
     if (!turret.online) continue;

@@ -123,6 +123,7 @@ std::vector<uint8_t> serialize(const StateUpdatePacket& packet) {
     writeFloat(buffer, player.propX);
     writeFloat(buffer, player.propY);
     writeUint8(buffer, player.kitMode);
+    writeUint8(buffer, player.kitMeter);
     writeUint32(buffer, player.linkId);
   }
 
@@ -269,6 +270,8 @@ StateUpdatePacket deserializeStateUpdate(const uint8_t* data, size_t size) {
     offset += 4;
     player.kitMode = readUint8(data + offset);
     offset += 1;
+    player.kitMeter = readUint8(data + offset);
+    offset += 1;
     player.linkId = readUint32(data + offset);
     offset += 4;
 
@@ -350,6 +353,7 @@ std::vector<uint8_t> serialize(const EnemyStateUpdatePacket& packet) {
     writeUint8(buffer, enemy.poise);
     writeUint8(buffer, enemy.flags3);
     writeUint8(buffer, enemy.storm);
+    writeUint8(buffer, enemy.mob);
     writeUint32(buffer, enemy.targetId);
     assert(enemy.threatCount <= NetworkEnemyState::NET_THREAT_SLOTS);
     writeUint8(buffer, enemy.threatCount);
@@ -448,6 +452,8 @@ EnemyStateUpdatePacket deserializeEnemyStateUpdate(const uint8_t* data,
     enemy.flags3 = readUint8(data + offset);
     offset += 1;
     enemy.storm = readUint8(data + offset);
+    offset += 1;
+    enemy.mob = readUint8(data + offset);
     offset += 1;
     enemy.targetId = readUint32(data + offset);
     offset += 4;
@@ -1050,6 +1056,14 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
     writeFloat(buffer, s.y);
     writeUint32(buffer, s.builderId);
   }
+  // The instance block: always written (13 bytes).
+  writeUint8(buffer, packet.instance);
+  writeUint16(buffer, packet.forces);
+  writeUint16(buffer, packet.forcesRequired);
+  writeFloat(buffer, packet.runClock);
+  writeUint8(buffer, packet.doorsOpen);
+  writeUint16(buffer, packet.deaths);
+  writeUint8(buffer, packet.finished);
   return buffer;
 }
 
@@ -1138,6 +1152,15 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
     offset += 12;
     packet.stations.push_back(s);
   }
+  assert(size >= offset + 13);
+  packet.instance = readUint8(data + offset);
+  packet.forces = readUint16(data + offset + 1);
+  packet.forcesRequired = readUint16(data + offset + 3);
+  packet.runClock = readFloat(data + offset + 5);
+  packet.doorsOpen = readUint8(data + offset + 9);
+  packet.deaths = readUint16(data + offset + 10);
+  packet.finished = readUint8(data + offset + 12);
+  offset += 13;
   return packet;
 }
 

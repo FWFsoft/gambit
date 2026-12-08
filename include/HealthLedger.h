@@ -89,18 +89,31 @@ inline Cause*& overrideSlot() {
   return slot;
 }
 
+// The detail to go with it (-1: work it out as usual).
+inline int& overrideDetail() {
+  static int detail = -1;
+  return detail;
+}
+
 class Scope {
  public:
-  explicit Scope(Cause cause) : cause(cause), previous(overrideSlot()) {
+  explicit Scope(Cause cause, int detail = -1)
+      : cause(cause), previous(overrideSlot()),
+        previousDetail(overrideDetail()) {
     overrideSlot() = &this->cause;
+    overrideDetail() = detail;
   }
-  ~Scope() { overrideSlot() = previous; }
+  ~Scope() {
+    overrideSlot() = previous;
+    overrideDetail() = previousDetail;
+  }
   Scope(const Scope&) = delete;
   Scope& operator=(const Scope&) = delete;
 
  private:
   Cause cause;
   Cause* previous;
+  int previousDetail;
 };
 
 }  // namespace HealthLedger

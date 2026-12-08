@@ -108,7 +108,20 @@ enum class EnemyKind : uint8_t {
   VenoxaridWarden = 20,
   // A Warden's prisoner: not an enemy. Nothing targets or hits it.
   VenoxaridPrisoner = 21,
-  Count = 22
+  // The Defender's second question (#126): hits very hard and loads its
+  // target with Wound, Weakened and Vulnerable. It hunts whoever cannot
+  // stand firm (Tuning::BRUISER_*) unless someone stands in front of it.
+  VenoxaridBruiser = 22,
+  // The Winger's second question (#126): carried in by its pack and
+  // planted beside the crew, it keeps one debuff on everyone in its field.
+  // A Winger's heal on someone in the field burns it out; a purify there
+  // turns it into a buff zone; damage breaks it, slowly (Tuning::HEX_*).
+  VenoxaridHexTotem = 23,
+  // Magnarok's twist (#126): burns everyone around it. Driven or kited to
+  // the water's edge it is quenched: the fire goes out and it turns
+  // Brittle (Tuning::BURNER_*).
+  MagnarokBurner = 24,
+  Count = 25
 };
 
 struct EnemyKindDef {
@@ -276,12 +289,18 @@ struct QuestionDef {
 // From round 2 it also joins stray packs (2026-11-30, a human's call), so
 // the Defender's question is not raid-only: it still marches on the hull,
 // just from out in the field, which gives the crew a longer walk to block.
+// The next questions (H4, #126): the Bruiser hits too hard for a round-1
+// crew, so it waits for round 2 like the Behemoth. The Burner is Magnarok's
+// twist; displacement (a Playmaker's throw) is its best answer.
 constexpr QuestionDef QUESTIONS[] = {
     {EnemyKind::VenoxaridBehemoth, Archetype::Defender, true, 2, true},
     {EnemyKind::VenoxaridChanneler, Archetype::Playmaker, true, 1},
     {EnemyKind::VenoxaridJuggernaut, Archetype::Striker, true, 1},
     {EnemyKind::VenoxaridDiver, Archetype::Playmaker, true, 2},
     {EnemyKind::VenoxaridWarden, Archetype::Winger, true, 1},
+    {EnemyKind::VenoxaridBruiser, Archetype::Defender, true, 2},
+    {EnemyKind::VenoxaridHexTotem, Archetype::Winger, true, 1},
+    {EnemyKind::MagnarokBurner, Archetype::Playmaker, true, 1},
 };
 constexpr int QUESTION_COUNT = sizeof(QUESTIONS) / sizeof(QUESTIONS[0]);
 // The table entry for a kind, or null if it is not a question.
@@ -976,6 +995,60 @@ constexpr float PRISONER_FREE_REACH = 160.0f;
 constexpr float PRISONER_FLEE_MS = 2600.0f;
 constexpr int PRISONER_SCRAP = 4;
 constexpr float PRISONER_INFUSION_CHANCE = 0.35f;
+
+// The Bruiser (H4, #126): a short, telegraphed haymaker (a cone REACH long
+// and CONE_HALF_DEG to each side). Each hit puts WOUND, WEAKENED and
+// VULNERABLE stacks on whoever it lands on. Someone who stands firm (a
+// Defender, or a hero with Guard, Fortified or Berserk, like the
+// Behemoth's smash) takes FIRM_DAMAGE_TAKEN of the hit and only
+// FIRM_WOUND, no Weakened or Vulnerable. Picking a target it fixates on
+// whoever cannot stand firm: their threat does not count, they all score
+// PREY_SCORE (plus nearness), so hitting it harder does not draw it off
+// the squishy. Only a hero who stands firm can pull it, with more than
+// PREY_SCORE threat or a taunt.
+constexpr float BRUISER_REACH = 115.0f;
+constexpr float BRUISER_CONE_HALF_DEG = 35.0f;
+constexpr int BRUISER_WOUND = 2;
+constexpr int BRUISER_WEAKENED = 1;
+constexpr int BRUISER_VULNERABLE = 1;
+constexpr int BRUISER_FIRM_WOUND = 1;
+constexpr float BRUISER_FIRM_DAMAGE_TAKEN = 0.6f;
+constexpr float BRUISER_PREY_SCORE = 120.0f;
+
+// The Hex totem (H4, #126). It walks in with its pack and, once a hero (or
+// the hull) is within PLANT_RANGE, plants itself: a PLANT_MS telegraph
+// (a stun or shove stops it), then it never moves again. Every TICK_MS it
+// keeps its debuff (Slow, Weakened or Wound, picked at spawn) on every hero
+// within FIELD_RADIUS: up to SLOW_STACKS / WEAKENED_STACKS / WOUND_CAP
+// stacks, each lasting DEBUFF_MS. A Winger's heal that lands on a hero in
+// the field burns it out; a purify on a hero in the field turns it into a
+// buff zone (the debuff's opposite, same radius) for BUFF_MS. Damage
+// breaks it slowly: it takes DAMAGE_TAKEN of every hit.
+constexpr float HEX_PLANT_RANGE = 230.0f;
+constexpr float HEX_PLANT_MS = 900.0f;
+constexpr float HEX_FIELD_RADIUS = 210.0f;
+constexpr float HEX_TICK_MS = 500.0f;
+constexpr float HEX_DEBUFF_MS = 1500.0f;
+constexpr int HEX_SLOW_STACKS = 2;
+constexpr int HEX_WEAKENED_STACKS = 2;
+constexpr int HEX_WOUND_CAP = 3;
+constexpr float HEX_BUFF_MS = 20000.0f;
+constexpr float HEX_DAMAGE_TAKEN = 0.35f;
+
+// The Magnarok Burner (H4, #126). While it burns, every hero within
+// AURA_RADIUS take AURA_DAMAGE (scaled like its hits) every AURA_TICK_MS.
+// Once its body comes within QUENCH_REACH of open water (the sea or a
+// lake: a blocked cell at TerrainGrid::WATER_MAX_LEVEL or lower), it is
+// quenched for good: no more fire, it moves at QUENCHED_SPEED and takes
+// BRITTLE_DAMAGE_TAKEN of every hit. Enemies cannot step into water, so a
+// shove toward the shore, or a crewmate kiting it along the beach, brings
+// it to the edge.
+constexpr float BURNER_AURA_RADIUS = 120.0f;
+constexpr float BURNER_AURA_TICK_MS = 500.0f;
+constexpr float BURNER_AURA_DAMAGE = 4.0f;
+constexpr float BURNER_QUENCH_REACH = 28.0f;
+constexpr float BURNER_QUENCHED_SPEED = 0.75f;
+constexpr float BURNER_BRITTLE_DAMAGE_TAKEN = 1.75f;
 // Threat (issue #106): each enemy keeps a table of threat per hero. Damage
 // adds its amount times the hero's threat multiplier (DEFENDER for a
 // Defender, times Player::threatBonus); healing adds HEAL_RATE of the
@@ -1163,9 +1236,20 @@ constexpr float ROOF_TURRET_MOUNT_X[SHIP_TIER_COUNT][ROOF_TURRET_COUNT] = {
     {-140.0f, -10.0f}, {-100.0f, 20.0f}, {-130.0f, 20.0f}};
 constexpr float ROOF_TURRET_MOUNT_Y[SHIP_TIER_COUNT][ROOF_TURRET_COUNT] = {
     {-168.0f, -214.0f}, {-195.0f, -250.0f}, {-230.0f, -295.0f}};
-// From the mount. Tier 0 kills a grunt (70 health) in one shot.
+// Every enemy's health is multiplied by this at spawn (ENEMY_DEFS, the pack
+// Brute and Hexer). It sets how long fights last: 4.0 puts the Mythic+ test
+// pack at about 60 s against a crew of four: a real M+ opening pull is
+// 45 s for a trained group burning it under Bloodlust (playtest 2026-12-06).
+constexpr float ENEMY_HEALTH_SCALE = 4.0f;
+
+// From the mount. Tier 0 kills a grunt in two shots, a pack Brute in six,
+// whatever ENEMY_HEALTH_SCALE is. Was one shot on the 70-health grunt;
+// scaled x3.33 (before the health scale), not x7, so the turrets do not
+// melt the Behemoth, the Defender's question.
 constexpr float ROOF_TURRET_RANGE[SHIP_TIER_COUNT] = {560.0f, 620.0f, 680.0f};
-constexpr float ROOF_TURRET_DAMAGE[SHIP_TIER_COUNT] = {75.0f, 95.0f, 115.0f};
+constexpr float ROOF_TURRET_DAMAGE[SHIP_TIER_COUNT] = {
+    250.0f * ENEMY_HEALTH_SCALE, 315.0f * ENEMY_HEALTH_SCALE,
+    385.0f * ENEMY_HEALTH_SCALE};
 constexpr float ROOF_TURRET_INTERVAL_MS = 1100.0f;
 constexpr float ROOF_TURRET_TURN_DEG_PER_S = 300.0f;
 constexpr float ROOF_TURRET_AIM_TOLERANCE_DEG = 12.0f;  // fires once this close
@@ -1277,6 +1361,20 @@ constexpr float ZEPHYR_MANA_REGEN_IDLE = 8.0f;
 constexpr float ZEPHYR_COMBAT_MS = 5000.0f;  // in combat this long after a hit
 constexpr int ZEPHYR_STATIC_MAX = 4;
 constexpr int ZEPHYR_TAILWIND_MAX = 5;
+// The burn cycle: Storm Cell every 45 s (lasts 12 s), Hurricane every 90 s
+// (lasts 15 s), Calm Before the Storm 3 s before each burn (a human,
+// 2026-12-07: 3 s to its full effect, 45 s to line up with every cell).
+constexpr float ZEPHYR_CELL_COOLDOWN_MS = 45000.0f;
+constexpr float ZEPHYR_CELL_MS = 12000.0f;
+constexpr float ZEPHYR_HURRICANE_MS = 15000.0f;
+constexpr float ZEPHYR_CALM_COOLDOWN_MS = 45000.0f;
+constexpr float ZEPHYR_CALM_MS = 3000.0f;
+// Mana a second while the Hurricane rages (a human, 2026-12-07).
+constexpr float ZEPHYR_HURRICANE_REGEN = 12.0f;
+// The Playmaker's CPU stands within this of the caster it must kick
+// (Stolen Breath reaches 560), and walks back in past KICK_LEASH.
+constexpr float PLAYMAKER_KICK_SPOT = 380.0f;
+constexpr float PLAYMAKER_KICK_LEASH = 480.0f;
 // Kit state replicated in kitMode: Static in the low 3 bits, Tailwind in
 // the next 3, Hurricane raging, Storm Front up.
 constexpr uint8_t ZEPHYR_STATIC_MASK = 0x07;
@@ -1307,6 +1405,12 @@ constexpr uint8_t ISAAC_PRAYER_BIT = 0x08;
 // plus the flags below.
 constexpr int MINA_HEAT_MAX = 10;
 // Detonate's blast: this wide, plus this much per point of Heat.
+// Penalty: (30 + 12 per Heat) on one enemy, x2.5 below 40% health (the
+// kit and her pilot's overkill check both read these).
+constexpr float MINA_PENALTY_DAMAGE = 30.0f;
+constexpr float MINA_PENALTY_PER_HEAT = 12.0f;
+constexpr float MINA_EXECUTE_BELOW = 0.4f;
+constexpr float MINA_EXECUTE_MULT = 2.5f;
 constexpr float MINA_BLAST_RADIUS = 70.0f;
 constexpr float MINA_BLAST_RADIUS_PER_HEAT = 9.0f;
 constexpr float MINA_BIG_RADIUS = 140.0f;  // the Big One
@@ -1322,6 +1426,10 @@ constexpr uint8_t MINA_PERFECT_BIT = 0x08;  // a Kick now is Perfect
 constexpr uint8_t MINA_BIG_BIT = 0x10;      // the Big One is down
 constexpr uint8_t MINA_ZONE_BIT = 0x20;     // In the Zone
 constexpr uint8_t MINA_DIVE_BIT = 0x40;
+// The Big One is a second ball (propX/propY, its Heat in resource's high
+// nibble): a Kick now would be Perfect off it. At her feet, propX/propY are
+// her own position.
+constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
 
@@ -1383,5 +1491,96 @@ constexpr int MIASMA_CAP = 2;
 
 // What an enemy is in a Mythic+ pack (0 = not in one).
 enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
+
+// ---------------------------------------------------------------------------
+// Instances (docs/design/INSTANCE_0.md, INSTANCE_0_PLAN.md). The mobs of
+// Instance 0's first segment, the yard. Each stands on a checked-in body
+// (an EnemyKind) and carries its own kit; the map names it (spawn property
+// "mob", tools/maps/instance0_layout.py's keys).
+// ---------------------------------------------------------------------------
+enum class InstanceMob : uint8_t {
+  None = 0,
+  Thug = 1,        // fodder: Leech Bite, Acid Splash
+  Enforcer = 2,    // mid: Frenzy (crowd control resets it)
+  Hexer = 3,       // mid caster: Venom Volley (kick), Spit
+  Hulk = 4,        // anchor, CC-immune: Crushing Blow, Sweeping Breath,
+                   // Binding Spit
+  Ringleader = 5,  // anchor, CC-immune: Blood Toll, Gut Hook
+  Pylon = 6,       // gate: Unstable Pulse; holds a door shut
+};
+constexpr int INSTANCE_MOB_COUNT = 7;
+
+struct InstanceMobDef {
+  const char* key;        // the layout's key ("thug")
+  const char* name;       // what a player reads
+  EnemyKind body;         // the checked-in body it is drawn with
+  bool elite;             // drawn as the body's elite
+  float health;           // final health (no ENEMY_HEALTH_SCALE on top)
+  float damage;           // per swing / bolt
+  float drawScale;        // on top of the body's own scale
+  bool ccImmune;          // stuns, roots, knock-ups do nothing
+  bool caster;            // needs line of sight to cast
+  uint32_t tint;          // 0xRRGGBB multiplied over the body; 0 = none
+};
+const InstanceMobDef& instanceMobDef(InstanceMob mob);
+// The layout key's mob, or None.
+InstanceMob instanceMobFromKey(const char* key);
+
+namespace Tuning {
+namespace Inst {
+// About 20 yards (a human, 2026-12-07): 18 m. Maps can say otherwise
+// (map property aggro_range).
+constexpr float AGGRO_RANGE = 990.0f;
+// A pack fights together: when one member is pulled the rest join within
+// this long (no instant snap, so the pull reads).
+constexpr float LINK_DELAY_MS = 250.0f;
+// Line of sight: sampled every this many px against blocked terrain.
+constexpr float SIGHT_STEP = 20.0f;
+// How long a wipe takes to reset: the crew back at the ship, every living
+// mob home at full health.
+constexpr float WIPE_RESET_MS = 4000.0f;
+// A hero's death adds this to the run clock (shown; no stakes yet).
+constexpr float DEATH_PENALTY_S = 5.0f;
+// A downed hero stands back up at the ship after this, if nobody revives
+// them and the fight goes on (no rounds to wait for).
+constexpr float RELEASE_MS = 12000.0f;
+// Gutter Thug: Leech Bite heals it for this share of the damage it deals.
+constexpr float LEECH_SHARE = 0.5f;
+// Acid Splash: a puddle where it died.
+constexpr float ACID_RADIUS = 110.0f;
+constexpr float ACID_MS = 4000.0f;
+constexpr float ACID_DPS = 22.0f;
+// Enforcer: Frenzy. Each swing adds a stack (+FRENZY_STEP attack speed),
+// to FRENZY_MAX; any crowd control on it clears them.
+constexpr float FRENZY_STEP = 0.08f;
+constexpr int FRENZY_MAX = 10;
+// Hexer: Spit, a bolt at a random hero in sight, between volleys.
+constexpr float SPIT_EVERY_MS = 5000.0f;
+constexpr float SPIT_DAMAGE = 18.0f;
+constexpr float SPIT_RANGE = 750.0f;
+// Yard Hulk: Sweeping Breath, a frontal cone, telegraphed.
+constexpr float BREATH_EVERY_MS = 15000.0f;
+constexpr float BREATH_WINDUP_MS = 1800.0f;
+constexpr float BREATH_RANGE = 300.0f;
+constexpr float BREATH_HALF_DEG = 45.0f;
+constexpr float BREATH_DAMAGE = 70.0f;
+// Binding Spit: roots this many random heroes (Snared, dispellable).
+constexpr float BIND_EVERY_MS = 19000.0f;
+constexpr int BIND_TARGETS = 2;
+constexpr float BIND_MS = 6000.0f;
+constexpr float BIND_RANGE = 800.0f;
+// Ringleader: Blood Toll. A cast (it is CC-immune: no kick) that hits
+// every hero in range and leaves a healing absorb on each.
+constexpr float TOLL_EVERY_MS = 16000.0f;
+constexpr float TOLL_CAST_MS = 1500.0f;
+constexpr float TOLL_RANGE = 900.0f;
+constexpr float TOLL_DAMAGE = 30.0f;
+constexpr float TOLL_ABSORB = 60.0f;
+// Hex Pylon: Unstable Pulse on every hero within 12 m.
+constexpr float PULSE_EVERY_MS = 2500.0f;
+constexpr float PULSE_RADIUS = 660.0f;
+constexpr float PULSE_DAMAGE = 9.0f;
+}  // namespace Inst
+}  // namespace Tuning
 
 }  // namespace Arena

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "Animatable.h"
 #include "AnimationController.h"
@@ -61,6 +62,19 @@ struct Enemy : public Animatable {
                                // provoked): its death counts for the camp
   float homeX = 0.0f, homeY = 0.0f;
   uint32_t lastHitBy = 0;      // player who last damaged it
+  // Metrics only (the sim's CC and amp credit): who last knocked, pulled or
+  // threw it and with which ledger slot, and who broke its poise.
+  uint32_t movedBy = 0;
+  int movedSlot = -1;
+  uint32_t brokenBy = 0;
+  // Who filled its poise since it was last empty, and with which button,
+  // scaled down as it drains (metrics: a Winded blow's mitigation).
+  struct PoiseShare {
+    uint32_t playerId = 0;
+    int slot = -1;
+    float amount = 0.0f;
+  };
+  std::vector<PoiseShare> poiseBy;
   int bossMove = 0;            // boss attack rotation
   float bossTimerMs = 0.0f;
   uint8_t netFlags = 0;        // EnemyFlags, mirrored to clients
@@ -85,6 +99,29 @@ struct Enemy : public Animatable {
   int swings = 0;           // a Brute: swings started (every Nth is heavy)
   bool heavyBlow = false;   // a Brute: the swing winding up is a Crushing Blow
   bool hardCast = false;    // a Hexer: its cast stops only to an Interrupt
+
+  // Instances (docs/design/INSTANCE_0.md). mob None: not an instance mob.
+  Arena::InstanceMob mob = Arena::InstanceMob::None;
+  int pack = -1;          // its pack: pull one, the pack comes
+  int pull = 0;           // the planned route's pull (0 = off the route)
+  int forces = 0;         // added to the forces bar when it dies
+  int gate = -1;          // the door it holds shut (-1 = none)
+  bool ccImmune = false;  // stuns, roots, grabs and knock-ups do nothing
+  float linkMs = -1.0f;   // a packmate was pulled: joins when this runs out
+  uint32_t linkTo = 0;    // ...and goes for this hero first
+  int frenzy = 0;         // an Enforcer's stacks (crowd control clears them)
+  float specialMs = 0.0f;   // until its next special (spit, breath, toll,
+                            // pulse)
+  float special2Ms = 0.0f;  // a second clock (the Hulk's Binding Spit)
+  uint8_t special = 0;      // 1 Sweeping Breath, 2 Blood Toll: winding up
+  float specialWindMs = 0.0f;
+  float faceAngle = 0.0f;   // a special's aim (radians)
+  // Walking around walls and pillars: the next corner, re-planned often.
+  float pathMs = 0.0f;
+  float wayX = 0.0f, wayY = 0.0f;
+  bool hasWay = false;
+  // ArenaSim tallies.
+  int specialsLanded = 0;
 
   // Poise (docs/design/ZEPHYR_KIT.md): 0 up to its bar (Arena::poiseMax).
   // Winded from POISE_WINDED; full breaks it (AbilitySystem::addPoise).
@@ -132,6 +169,21 @@ struct Enemy : public Animatable {
   float faceX = 0.0f, faceY = 1.0f;  // a Warden: the way it last walked
   int prisonersFreed = 0;  // a Warden: ArenaSim tally
   float exposedAtMs = -1.0f;  // a Warden: when its last prisoner went
+
+  // The Hex totem (#126).
+  enum class HexDebuff : uint8_t { Slow, Weakened, Wound };
+  enum class HexEnd : uint8_t { None, Cleansed, Purified, Broken };
+  bool hexPlanted = false;
+  HexDebuff hexDebuff = HexDebuff::Slow;
+  float hexTickMs = 0.0f;
+  HexEnd hexEnd = HexEnd::None;  // how it went (ArenaSim)
+  float hexedMs = 0.0f;  // hero-milliseconds spent under its hex (ArenaSim)
+  // The Burner (#126).
+  bool quenched = false;
+  float burnTickMs = 0.0f;
+  float burned = 0.0f;  // its fire's damage to heroes (ArenaSim)
+  // The Bruiser (#126): heroes it has put down (ArenaSim).
+  int bruiserDowns = 0;
 
   // Threat (issue #106): who it wants to fight. `threat` drives targeting;
   // `hitBy` is the same damage with no multipliers, heals or taunts (what

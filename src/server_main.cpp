@@ -24,12 +24,14 @@ int main(int argc, char* argv[]) {
   Logger::init();
 
   //   --map <path.tmx>    map to host (clients must load the same one)
+  //   --instance          a dungeon run (default map instance0.tmx)
   std::string mapPath = "assets/maps/planet.tmx";
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
     if (arg == "--map" && i + 1 < argc) mapPath = argv[++i];
     if (arg == "--pack-trial") MatchDirector::packTrialMode = true;
     if (arg == "--training") MatchDirector::trainingMode = true;
+    if (arg == "--instance") MatchDirector::instanceMode = true;
   }
   bool mapNamed = false;
   for (int i = 1; i < argc; i++) {
@@ -37,6 +39,9 @@ int main(int argc, char* argv[]) {
   }
   if (MatchDirector::trainingMode && !mapNamed) {
     mapPath = "assets/maps/training.tmx";
+  }
+  if (MatchDirector::instanceMode && !mapNamed) {
+    mapPath = "assets/maps/instance0.tmx";  // INSTANCE_0.md
   }
   signal(SIGINT, signalHandler);
 

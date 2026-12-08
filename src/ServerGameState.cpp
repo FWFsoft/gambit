@@ -42,6 +42,16 @@ ServerGameState::ServerGameState(NetworkServer* server,
   // is spawned by the match director)
   enemySystem = std::make_unique<EnemySystem>(
       world.tiledMap != nullptr ? world.tiledMap->getEnemySpawns() : noSpawns);
+  // --instance (INSTANCE_0.md): the map's packs carry their kits and pull
+  // together.
+  if (MatchDirector::instanceMode) {
+    const float aggro =
+        world.tiledMap != nullptr
+            ? world.tiledMap->getMapFloat("aggro_range",
+                                          Arena::Tuning::Inst::AGGRO_RANGE)
+            : Arena::Tuning::Inst::AGGRO_RANGE;
+    enemySystem->setInstance(true, aggro);
+  }
   enemySystem->spawnAllEnemies();
 
   // Initialize effect manager
@@ -120,9 +130,23 @@ ServerGameState::ServerGameState(NetworkServer* server,
   if (world.tiledMap != nullptr) {
     director->setTerrain(&world.tiledMap->terrain());
     director->setZoneScale(world.tiledMap->getMapFloat("zone_scale", 1.0f));
+    if (MatchDirector::instanceMode) {
+      const TiledMap& map = *world.tiledMap;
+      const float required = map.getMapFloat("forces_required", 0.0f);
+      assert(required > 0.0f && "--instance needs an instance map");
+      director->setInstanceMap(static_cast<int>(required),
+                               map.getMapFloat("finish_x", 0.0f),
+                               map.getMapFloat("finish_y", 0.0f),
+                               map.getMapFloat("finish_r", 0.0f));
+    }
   }
 
-  if (seed) director->seedRegionLayout(*seed);
+  if (seed) {
+    director->seedRegionLayout(*seed);
+    // Crits and other combat rolls follow the seed too (a fixed seed alone
+    // made every seeded run the same).
+    abilitySystem->reseed(*seed);
+  }
 
   // Damage-over-time ticks show numbers and count toward the source's score.
   effectManager->setDotCallback([this](const EffectManager::DotTick& tick) {
@@ -581,6 +605,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 }
 
 bool ServerGameState::autopilotHumans = false;
+bool ServerGameState::useCrewBrain = true;
 
 void ServerGameState::spaceCrew(float dtMs) {
   ::spaceCrew(
@@ -656,6 +681,19 @@ void ServerGameState::applyClientInput(Player& player,
   abilitySystem->setAttackOrder(player, input.attackTargetId,
                                 input.controlFlags);
 
+  // A cast roots the hero; a new move order stops it (nothing is spent). A
+  // move held since before the cast began does not, until it is let go.
+  const bool moveOrder = input.moveLeft || input.moveRight || input.moveUp ||
+                         input.moveDown || input.moveX != 0 || input.moveY != 0;
+  player.moveHeld = moveOrder;
+  if (player.castSlot >= 0) {
+    if (!moveOrder) {
+      player.castMoveLatch = false;
+    } else if (!player.castMoveLatch && !player.isDead()) {
+      abilitySystem->cancelCastByMove(player);
+    }
+  }
+
   // Mid-dash, a classic move order can still aim a steerable swing (Kade
   // leaping in: where he leaps away to).
   if (player.forcedMs > 0.0f && player.swingReleaseMs > 0.0f &&
@@ -729,10 +767,24 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Match flow: phases, spawns, the zone, the ship, revives.
   director->update(e.deltaTime);
+  // Instance doors follow the run (clients follow MatchState).
+  if (MatchDirector::instanceMode && collisionSystem) {
+    collisionSystem->setDoorsOpen(director->instanceRun().doorsOpen);
+  }
   if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
   if (director->inCombat() && (director->hasCpuCrew() || autopilotHumans)) {
     const auto match = director->buildState();
+    if (useCrewBrain && !crewBrain) {
+      crewBrain = std::make_unique<CrewBrain>(collisionSystem, worldWidth,
+                                              worldHeight);
+    }
+    if (crewBrain) {
+      crewBrain->setObjectives(objectiveSystem.get());
+      crewBrain->update(players, enemySystem->getEnemies(), match,
+                        e.deltaTime);
+    }
     for (auto& [id, player] : players) {
+      cpuPilots[id].setBrain(crewBrain.get());
       if (!isCpuPlayer(id)) {
         if (!autopilotHumans || player.characterId == 0) continue;
         player.lastInputSequence = 0;  // the pilot keeps its own count
@@ -741,6 +793,11 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
           player, players, enemySystem->getEnemies(), match, collisionSystem,
           cpuRng, e.deltaTime, serverTick + id);
       applyClientInput(player, input);
+      // The crew brain sent it to work an objective and it is in reach:
+      // the same start a player's ObjectiveInteract gets.
+      if (cpuPilots[id].interactRequest() != 0) {
+        startObjectiveInteraction(id);
+      }
     }
   }
   driveCpuSuits(e.deltaTime);
@@ -930,6 +987,7 @@ void ServerGameState::broadcastStateUpdate() {
     ps.propX = player.propX;
     ps.propY = player.propY;
     ps.kitMode = player.kitMode;
+    ps.kitMeter = player.kitMeter;
     ps.linkId = player.linkId;
     packet.players.push_back(ps);
   }
@@ -971,6 +1029,7 @@ void ServerGameState::broadcastStateUpdate() {
       if (enemy.offBalanceMs > 0.0f) state.flags3 |= EnemyFlags3::OffBalance;
       if (enemy.heavyPoise()) state.flags3 |= EnemyFlags3::HeavyPoise;
       if (enemy.stormCellBy != 0) state.flags3 |= EnemyFlags3::StormCell;
+      state.mob = static_cast<uint8_t>(enemy.mob);
       state.storm = static_cast<uint8_t>(
           std::min(255.0f, std::round(enemy.stormStored)));
       // Aggro (#118): who it is on, and the top of its threat table.
@@ -1637,9 +1696,11 @@ void ServerGameState::processObjectiveInteract(uint32_t clientId,
   }
 
   ObjectiveInteractPacket packet = deserializeObjectiveInteract(data, size);
+  (void)packet;  // the nearest objective in reach is the one
+  startObjectiveInteraction(clientId);
+}
 
-  uint32_t playerId = clientId;
-
+void ServerGameState::startObjectiveInteraction(uint32_t playerId) {
   auto playerIt = players.find(playerId);
   if (playerIt == players.end()) {
     return;

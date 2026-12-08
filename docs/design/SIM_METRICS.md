@@ -1,0 +1,315 @@
+# Reading the sim's metrics
+
+`ArenaSim --instance --brain --seed N [--metrics out.json]` runs the
+instance's pulls with the CPU crew and reports what every hero's every
+button did. Use it to answer two questions before changing any tuning:
+
+1. **Are the bots playing their heroes properly?** If they aren't, the sim
+   is tuning the game for bad play. Fix the pilot first.
+2. **Is the content tuned right?** Only once (1) holds.
+
+## Where the numbers come from
+
+- **The combat ledger** (`AbilitySystem::Ledger`, one per hero): every
+  damage, heal, shield absorb, poise point and interrupt is booked to the
+  button that caused it. Projectiles, zones, channels and kit timers carry
+  the button with them (Storm Cell's eruption, Mina's ball in flight, the
+  Hallowing pulses). Whatever no button owns goes to *(passive, guards)*.
+  What a **poise break** does (its stun, silence, interrupt, Off Balance
+  and anything else it sets off) goes to its own bucket, *(poise break)*,
+  of the hero whose hit broke it; the break itself stays with that button.
+- **Effect credit**: every effect carries who last put it on and with which
+  button (`EffectInstance::creditId`, `creditSlot`). CC time, buff uptime,
+  amps and mitigation from effects read it. Knocks, pulls and throws note
+  the button on the enemy (`Enemy::movedBy`); a break notes the breaker
+  (`Enemy::brokenBy`).
+- **Threat**: everything `EnemySystem` adds to a threat table (damage,
+  healing, taunts) is booked to the button acting.
+- **The health ledger** (`HealthLedger`): every hit a hero takes, with its
+  source. Used for death recaps.
+- **The sim** (`tests/sim_metrics.h`): ready time, cancels, saves and the
+  play signals below.
+
+## Pulls
+
+One line per pull attempt: result, time from the pull to the last kill
+(or the wipe), deaths, and every hero's DPS / HPS / TPS (threat) / PPS
+(poise) per second alive in that pull. Use it to see which pull a change
+moved.
+
+## The per-hero table (per second alive in a fight)
+
+| Column | Meaning |
+| --- | --- |
+| DPS | damage to enemies, after armour |
+| HPS | healing done |
+| TPS | threat generated (damage, healing and taunts, after threat multipliers) |
+| PPS | poise added |
+| open% | share of it into a stunned, airborne, grappled or Off Balance enemy |
+| over% | share of healing that found no missing health |
+| eaten | healing eaten by heal absorbs (Leech Bite) |
+| taken | damage taken |
+| brk | poise breaks |
+| kick h/s | interrupts: **hard** (lockout: kick or poise break) / **soft** (stun or knock, no lockout) |
+| buttons | buttons pressed at least once, of the kit's (no auto-attack, no Flash) |
+| fizzle/cc | casts that ended with no target or mana (the target died mid-cast) / casts crowd control stopped. A cast roots the caster and cannot be called off, so moving never stops one. |
+
+## Mitigation and amps
+
+**Mitigation**, per hero: *in* is the damage that came at them before
+anything reduced it (a Weakened enemy's blow counted at full strength),
+then the share kept off, by kind:
+
+| Kind | What it is | Credited to |
+| --- | --- | --- |
+| kit | the hero's own damage reduction (`onTakeDamage`) | self; the button whose state did it when the kit names one (Mina's Dive, Volgore's Grit) |
+| plate | Defender plate on melee hits | self, passive |
+| dodge | intangible | self, passive |
+| guard | a hero's guard (`onAllyAttacked`) | the guard's hero and button |
+| shared | damage another hero took on (`onCreatureDamaged`) | that hero and button |
+| Guard | a Guard stack spent | who put it on |
+| Fortified | Fortified | who put it on |
+| Weakened | Weakened on the enemy when the attack fired (not when it lands) | who put it on |
+| winded | the enemy was Winded (poise) | split by each hero's share of the poise that winded it |
+| infusion | the hero's infusions | self, passive |
+| shield | a shield absorbed it | split across the shield's parts by what each giver put in and is still left |
+| cheat death | damage past the last health point that something stopped from killing | self, passive |
+
+Each reduction is booked exactly, step by step in the order the game
+applies it: what the hit was before the step, minus what it was after.
+A step that raises the damage (Vulnerable, a spent Expose) goes to
+*amp on me* instead. So for every hero, always:
+
+`in + amp on me = taken + overkill + Σ mitigated on me`
+
+The report checks this for every hero and prints `ledger balance: ok`,
+or `LEDGER OUT OF BALANCE` (the InstanceRoute test fails on it, and the
+sim exits with code 3). If it ever fails, a damage path is missing from
+the ledger: fix the booking, not the check.
+
+*gave mitigation* is what that hero's buttons kept off anyone (own
+included), by button; *to allies* is the part on others.
+
+**Amps**: the extra damage multipliers added. For each hit, every
+multiplier above 1 is noted with whose it was: Empowered on the attacker,
+Vulnerable or a spent Expose on the enemy (who put it on), a Striker's
+opening (who stunned, grabbed or knocked it up), Off Balance (the
+breaker, as *poise break*), and the attacker's own kit and infusions. The
+extra, `damage × (1 − 1/product)`, is split across them by each one's
+share of the log of the product, so stacked amps share fairly and the
+parts add up to the whole. Each multiplier is the true marginal one:
+Empowered is the attacker's damage with it over without it (so a
+Weakened attacker's Empowered is not overstated); Vulnerable on a
+Fortified enemy is `(1 + v − f) / (1 − f)`; Sharpened (a crit chance
+buff) counts at its expected value, `1 + c·(m − 1)` with it over
+without, so a lucky crit is not credited to the buff. *gave amp* is what a hero's buttons added to
+anyone's hits; *to allies* the part on others' hits; *got* what others
+added to this hero's. Crits are not amps.
+
+## Control
+
+- **Enemies hard CC'd**: share of the time enemies with a target were
+  stunned, grappled, airborne or being knocked, one source per enemy per
+  tick (stun, then grab, then the knock-up or knock). Enemies immune to
+  control (instance anchors) are left out of the share and listed apart.
+  Silence is counted separately. Per hero, the CC and silence seconds each
+  button held.
+- **Interrupts**, per hero and button: hard (kick or poise break, with a
+  lockout) and soft (a stun, grab or knock stopped the cast; credited to
+  whoever's control it was, else to whoever hit it last).
+- **Hard CC'd**: share of a hero's fight time stunned, grappled or
+  confused, by effect and the enemy that put it on; silence apart.
+- **Casts stopped**, per button, reason and source. The game reports
+  every stop (`AbilitySystem::castStopSink`) with one of: `moved` (the
+  player gave a new move order), `control` (stun, grapple or confuse,
+  with who put it on), `silenced` (with who), `forced` (knocked, pulled
+  or thrown, with who; "by the game" when a teleport or reset moved
+  them), `died`, `fizzled` (the target was gone or out of reach when it
+  finished) and `other`. Casts that finish count as *landed*.
+
+- **Enemies open**: share of engaged enemy time an enemy was stunned,
+  grappled, airborne or Off Balance (after a poise break). Compare it with
+  each hero's **open%** (damage into an opening) in the per-hero table: a
+  hero at the baseline hits openings by chance; above it, they line damage
+  up with them. Per button, `intoOpening` in the JSON.
+- **The pack** (ticks with 3+ engaged enemies): how many, their mean
+  distance from the pack's centre, the most within 170 of one enemy, and
+  **gathered %**, the share of time 3/4 of the pack was that close
+  together. This is how well the crew gathers for area damage.
+- **Enemies hit a press**, per hero and button: enemy hits divided by
+  presses (a zone's ticks each count). An area button into a gathered
+  pack reads high; 1.0 means it only ever found one. The JSON has `hits`
+  and `hitTicks` (ticks with a hit) per button.
+- Batch keys: `enemies open %`, `pack gathered %`, `pack spread`, and
+  `<hero> into opening %`.
+
+## Buff uptime
+
+Per hero: every buff's share of their fight time alive and who it came
+from (hero and button, in seconds). *gave heroes* and *gave enemies*: the
+effects that hero's buttons kept on allies (own included) and on engaged
+enemies, in seconds summed over targets. Then each debuff's share of
+enemy time. Only effects (`EffectManager`) count: a kit's own state (a
+stance, a charge) is not a buff here.
+
+## The abilities table
+
+Per button: presses, then what it did (damage, healing, threat,
+mitigation given, amp given, poise, breaks, interrupts, CC and silence
+seconds). **idle** is the share, and the seconds, of fight time a button
+with a cooldown of 3 s or more sat off cooldown and unpressed. A defensive at 100% idle
+on a hero who died is a pilot gap; a burn cooldown at 60% idle is lost
+damage.
+
+## Play signals
+
+- **Mina:** Heat on the ball and on the Big One when spent. Low Heat at
+  spend means she detonates early.
+- **Zephyr:** Storm Cells, how many came after a Calm and how soon, how
+  many paired with a Hurricane (the big burn), casts that fizzled.
+- **Isaac:** saves (Sanctuary, Martyr's Vow, Last Light, Answered Prayer,
+  Intercession), how many went on an ally above 60% health, how many went
+  on an ally who then took under 15% of their health in 4 s (wasted), and
+  how many still died. The target is the one the kit reports
+  (`AbilitySystem::castTarget`). "Early" counts only the emergency saves
+  (Sanctuary, Last Light, Answered Prayer): Martyr's Vow and Intercession
+  go out ahead of the damage by design.
+
+## Death recaps
+
+For every death: health 5 s to 0 s before, the damage taken by source,
+the biggest hit, the hero's own cooldowns that were ready, Isaac's save
+cooldowns, his distance, and his last save (which, on whom, how long ago).
+
+## Reading them together
+
+| What you see | What it suggests |
+| --- | --- |
+| No deaths, Isaac uses few of his buttons | too easy |
+| Deaths, Isaac uses every button, saves do real healing or prevention | too hard, or a mechanic is not handled |
+| Deaths with saves ready, or saves spent on healthy allies just before | Isaac's pilot: timing or targeting |
+| Deaths with the hero's own defensive ready | that hero's pilot |
+| Low DPS with low open% | not lining up with poise-break windows |
+| A Playmaker's CC seconds high but little amp from *opening* | the crew is not hitting the opening |
+| A button idle for long with little done when pressed | cut it from the tree, or the button is weak |
+| High mitigation % on the tank from plate alone | the tank's active defensives are not doing the work |
+| A buff with low uptime from its owner's button | the pilot presses it late or rarely |
+| Casts stopped by an enemy's control | the crew is not kicking or breaking that enemy |
+| Damage spread onto the anchor while casters live | target choice |
+| Many fizzles on Zephyr | casting at enemies about to die |
+| Storm Cells without a Calm before them | his cycle out of sync |
+
+## Debugging a pull
+
+`GAMBIT_SIM_CREW=<pull>` prints the crew's mode and every hero's position,
+health and target every 2 s of that pull. Two bugs that this found: the
+crew walked back to the ship mid-fight, and left a straggler behind.
+
+## Variance: judge by batches
+
+The seed sets the map layout and the combat dice (crits, dodges, procs).
+Runs are chaotic: a tiny change moves a pull by 30 to 40 s and deaths
+range from 0 to 7 across seeds. **One run is one sample; never tune on
+one.** Use a batch:
+
+`ArenaSim --instance --brain --seed S --seeds N [--metrics out.json]`
+
+runs seeds S..S+N−1 (S defaults to 7) and prints, for every headline number, the mean, a 95%
+confidence interval (Student's t), the standard deviation, min and max.
+With `--metrics` it writes the batch summary to `out.json` and each run
+to `out.seedK.json`. Compare two versions by whether their intervals
+overlap; with 6 seeds a hero's DPS interval is about ±20%, so a smaller
+change needs more seeds.
+
+## Time series and charts
+
+Every run's JSON (`metricsVersion` 3) has:
+
+- `series`: one sample per second of fight time, column by column. `t`
+  is the run's fight clock (it only runs during pulls), `dt` the sample's
+  length (the last of a pull is shorter), `pull` and `attempt`. Per hero:
+  amounts in that second (`damage`, `heal`, `overheal`, `threat`,
+  `poise`, `mitigationGiven`, `ampGiven`, `taken`, `rawIn`,
+  `mitigatedOnMe`; divide by `dt` for a rate) and states averaged over
+  it (`hp` and `shield` as a share of max, `alive`, `hardCc`,
+  `casting`). For enemies: `engaged`, `hardCc`, `silenced` (counts).
+  Per hero, `bySlot` splits the first seven amounts (`damage` to
+  `ampGiven`) by button, keyed by slot as in `abilities` (`-1` passive
+  and other sources, `-2` poise break), with only the amounts that are
+  ever nonzero. Each slot's column sums to that ability's total.
+- `events`: pull start and end, every press, cast stop, poise break,
+  kick (hard or soft) and death, with time, hero and detail.
+- `balance`: the ledger check above, per hero.
+- `events` also holds a `cast` for every cast (start `t`, `dur`, and
+  `detail`: `landed`, or why it stopped) and a `channel` for every held
+  button; every press, cast and stop carries its `slot`. A press also
+  carries `rule`, the pilot rule that made it (with `--brain`), and, for
+  kits that say (`AbilitySystem::pressNote`; Mina so far), `detail`: what
+  it did and the state before it, as "what | before" ("her ball (flying,
+  Heat 10), a target primed | ball flying, Heat 10 · energy 42").
+- Per hero: `kitButtons` (slot, name, icon, cast time, cooldown, GCD,
+  and `desc`, the tooltip text the HUD shows), `passive` (name, desc),
+  `movement` (seconds moving and distance in fights) and `kit`, the
+  kit's own counts and seconds (below).
+
+**Kit counts** (`AbilitySystem::kitNote`): what only the kit can see,
+booked to the hero's ledger by name, summed over pulls. Mina's:
+
+| Key | What |
+| --- | --- |
+| `kick.perfect`, `kick.ball`, `kick.mini` | Kicks by form |
+| `boot.ball`, `boot.mini` | Boot Shot: took the ball, or a mini ball |
+| `heat.gained`, `heat.lostAtCap` | Heat onto the ball, and Heat past 10 |
+| `detonate.count`, `.heat`, `.golazo`, `.atFeet` | Detonates, Heat spent, how many at 10, how many at her feet |
+| `penalty.execute`, `penalty.plain`, `penalty.heat`, `penalty.onMark`, `penalty.primeCashed` | Penalty below 40% or not; Heat read; on her mark; primes a blast cashed |
+| `boost.penalty.execute`, `boost.detonate.execute`, `boost.detonate.primed`, `boost.big.execute`, `boost.big.primed` | hits that got Penalty's execute boost (x2.5 below 40%) or the prime's x1.5 above it |
+| `boost.penalty.extra`, `boost.detonate.extra`, `boost.big.extra` | damage the boost added (applied minus what it would have been) |
+| `penalty.damage`, `penalty.overkill` | Penalty's base damage (before amps and crits), and how much of it went past the target's last health |
+| `boost.detonate.spread`, `boost.big.spread` | other enemies below 40% in a blast that caught the primed target (x2.5 too) |
+| `penalty.executeKill`, `penalty.plainKill`, `penalty.primeKill`, `penalty.spreadKill` | Penalties that killed (execute or not); primed blasts that killed the primed target, or another enemy through the spread |
+| `scatter.*`, `stick.ball`, `stick.big`, `stick.heat`, `stick.bigHeat`, `bicycle.*` | with the ball or the mini form; Heat read; Heat Stick built |
+| `detonate.ramp`, `recall.heads` | Stick's ramp when set off; enemies Call for It passed (+1 Heat each) |
+| `big.placed`, `big.upSeconds` | Big Ones brought out, and how long they were out |
+| `big.heads`, `big.heatFromHeads`, `big.heatFromBlasts` | how the Big One got its Heat |
+| `bigKick.ball`, `bigKick.perfect` | Kicks that sent the Big One, by form |
+| `bigUp.kick.*` | Kicks of her own ball while the Big One was out, by form |
+| `big.offPressed`, `big.offByItself`, `big.heatAtOff`, `big.golazo` | how it went off, and its Heat |
+| `ball.feet`, `.out`, `.back`, `.gone`, `.ground`, `.stuck` | seconds the ball spent in each state |
+| `stepover.pickup`, `recall.count`, `mark.paid` | Step-over took the ball; Call for It; a bounty paid |
+
+`movement.chasingBallSeconds` is Mina moving toward a ball that will not
+come back by itself (lying, or riding an enemy).
+
+The series sums to the same totals as the tables, because it is read
+from the same ledger.
+
+To look at a run, open `tools/sim_charts/index.html` in a browser and
+pick the file (or drop it on the page). It draws DPS, HPS, TPS, poise,
+health, damage taken, mitigation and amp given, hard CC on heroes,
+casting, enemies engaged and controlled, and an event timeline, for the
+whole run with pull bands or one pull at a time, with a shared cursor,
+smoothing and a table view. The **ability timeline** shows one hero at a
+time: every button as a row with its icon and how many times it was
+pressed, time across the top, the icon at every press, a bar for every
+cast as long as it ran, and a mark where a cast did not land (✕ an
+enemy stopped it, ⊘ fizzled, ↩ cancelled by moving, ✝ died). Zoom from
+the whole view to 200 px a second, and scroll. Above it, the hero's
+**by ability** bars: damage, healing, overheal, threat, poise,
+mitigation or amp given (pick in the drop-down) per button, with its
+share, rate, casts in view (casts that went off; the Big One counts its
+drop and its set-off) and the average per cast. Hover a button's name or icon for what it does. **Drag
+across any chart** to select a time range: every chart, the events, the
+ability timeline and the by-ability bars narrow to it. The pinned header
+shows the range; Clear selection (or Esc) gives back the whole view. `python3 tools/sim_charts/bundle.py run.json
+out.html` makes one file with the run inside, to share.
+
+## JSON
+
+`--metrics FILE` writes the run: `pulls` (result, time, deaths, volleys),
+`pullHeroes` (each attempt's per-hero DPS, HPS, TPS, PPS, mitigation and
+amp per second alive), `enemyControl` (engaged, immune, hard CC and
+silence seconds, debuff seconds), `heroes` (totals, `mitigatedOnMe`,
+`ampByKind`, `ccTakenBy`, `castStops`, `buffUptime`, `gaveHeroes`,
+`gaveEnemies`, `signals`, and `abilities` with every ledger field per
+button; slot -1 is the passive bucket, -2 the poise break) and `deaths`
+(the recaps).

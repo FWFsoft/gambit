@@ -108,6 +108,14 @@ int CollisionSystem::hullTierOf(const CollisionShape& shape) {
   return -1;
 }
 
+int CollisionSystem::doorOf(const CollisionShape& shape) {
+  const std::string& full = shape.objectType;
+  if (full.size() != 5 || full.compare(0, 4, "door") != 0) return -1;
+  const int door = full[4] - '0';
+  assert(door >= 0 && door < 8 && "door number out of range");
+  return door;
+}
+
 int CollisionSystem::hullSiteOf(const CollisionShape& shape) {
   const std::string& full = shape.objectType;
   const size_t at = full.find('@');

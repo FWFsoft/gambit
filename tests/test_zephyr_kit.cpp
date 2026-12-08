@@ -229,6 +229,8 @@ void testStormCell() {
   w.combat.addPoise(S, w.at(carrier), 120.0f);
   assert(std::fabs(w.at(carrier).stormStored - 120.0f) < 0.01f);
   w.run(6200.0f);
+  assert(w.at(carrier).stormCellBy == Z);  // still storing: it lasts 12 s
+  w.run(6000.0f);
   // Erupted: everyone around took it all at once and broke.
   assert(w.at(carrier).stormCellBy == 0);
   assert(w.stunned(near1) || w.at(near1).offBalanceMs > 0.0f);

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mina's rotation (MINA_KIT.md): Kick the ball into the pack and Kick it
+     again as it lands (Perfect), then cash the Heat in the way the pack
+     calls for. First rule whose _while holds fires. Sensors:
+     CrewBrain::rotate. &amp;&amp; is "and"; comparisons use ">" only. Range-limited buttons
+     (Mark 700, Penalty and Stick 560) check tDist first: a press the kit
+     refuses would block every rule below it.
+     Slots: 1 Q Kick, 2 W Stick, 3 E Detonate, 5 Shift+Q Penalty, 6 Shift+W
+     Bicycle Kick, 7 Shift+E Scatter Shot, 8 R The Big One, 10 D Step-over,
+     11 F Mark Your Man, 12 Shift+R In the Zone, 13 Shift+D Dive,
+     14 Shift+F call the ball back. -->
+<root BTCPP_format="4">
+  <BehaviorTree ID="Mina">
+    <Fallback>
+      <!-- Getting out. -->
+      <Cast name="Dive" slot="13" aim="target"
+            _while="ready13 &amp;&amp; ((onMe >= 2 &amp;&amp; close >= 1) || (0.35 > hp &amp;&amp; onMe > 0))"/>
+      <Cast name="Bicycle Kick" slot="6" aim="chaser"
+            _while="close >= 2 &amp;&amp; ready6 &amp;&amp; chased"/>
+      <AlwaysSuccess name="Let the cast land" _while="casting"/>
+      <!-- The execute window: from 40% health down to death. Early in it
+           the target lives through Penalty (execSurvives, with 20%
+           headroom), so Penalty primes it and the Detonate after cashes
+           the prime on everyone in the blast: top priority, and better
+           with a hot ball (Penalty reads the Heat and keeps it), unless
+           the window is closing (under 25%). A hot ball that is away is
+           called home first, so Penalty puts it in on the target. Late in
+           the window Penalty would just kill it: then it is only a
+           finisher, low in the list, and only if under half of it would
+           be overkill. The target: the one with the most health left
+           below 40%; Mark moves onto it. -->
+      <Cast name="Mark the execute" slot="11" aim="exec"
+            _while="execAvail &amp;&amp; !execMarked &amp;&amp; ready11"/>
+      <Cast name="Call for It (for the execute)" slot="14" aim="target"
+            _while="ready14 &amp;&amp; execAvail &amp;&amp; ready5 &amp;&amp; execSurvives &amp;&amp; heat >= 6 &amp;&amp; (ballFlying || ballGround)"/>
+      <Cast name="Penalty (set up the blast)" slot="5" aim="exec"
+            _while="execAvail &amp;&amp; ready5 &amp;&amp; execSurvives &amp;&amp; !ballReturning &amp;&amp; (heat >= 6 || 0.25 > execHp || (1 >= spread &amp;&amp; heat >= 3))"/>
+      <Cast name="Detonate (primed)" slot="3" aim="target"
+            _while="primed &amp;&amp; primedInBlast &amp;&amp; heat >= 2 &amp;&amp; ready3"/>
+      <Cast name="The Big One (primed)" slot="8" aim="target"
+            _while="primed &amp;&amp; primedInBig"/>
+      <!-- The Big One: a second ball at her feet. Kick and Stick send it
+           first; set it off once it is hot among them, or full anywhere
+           near them. -->
+      <Cast name="The Big One (set off)" slot="8" aim="target"
+            _while="bigOut &amp;&amp; ((nearBig >= 2 &amp;&amp; bigHeat >= 8) || (nearBig >= 1 &amp;&amp; (bigHeat >= heatMax || bigRamp >= 0.5)))"/>
+      <Cast name="The Big One" slot="8" aim="target"
+            _while="!big &amp;&amp; ready8 &amp;&amp; ready1 &amp;&amp; energy >= 25 &amp;&amp; clump >= 2 &amp;&amp; 540 > tDist"/>
+      <Cast name="Mark Your Man" slot="11" aim="target"
+            _while="!marked &amp;&amp; ready11 &amp;&amp; (tBig || tLow) &amp;&amp; 680 > tDist"/>
+      <Cast name="In the Zone" slot="12" aim="target"
+            _while="ready12 &amp;&amp; clump >= 2"/>
+      <!-- Cash in without spending: Scatter Shot on two or more in the fan;
+           Penalty on a lone one, or a big one (the ball goes in and stays
+           on it: then Detonate it, primed). -->
+      <Cast name="Scatter Shot" slot="7" aim="target"
+            _while="fan >= 2 &amp;&amp; heat >= 4 &amp;&amp; ready7 &amp;&amp; 450 > tDist"/>
+      <Cast name="Penalty (lone)" slot="5" aim="target"
+            _while="heat >= 5 &amp;&amp; ready5 &amp;&amp; 540 > tDist &amp;&amp; (1 >= spread || (tBig &amp;&amp; heat >= 8 &amp;&amp; ballFeet))"/>
+      <Cast name="Penalty (finish it)" slot="5" aim="exec"
+            _while="execAvail &amp;&amp; ready5 &amp;&amp; !execSurvives &amp;&amp; 0.5 > execOverkill &amp;&amp; !ballReturning"/>
+      <!-- Build: Call for It back through the pack (+1 Heat a head, three
+           or more on the way), Kicks. -->
+      <Cast name="Call for It" slot="14" aim="target"
+            _while="ready14 &amp;&amp; (callHits >= 3 || ballGround)"/>
+      <Cast name="Detonate (ramped)" slot="3" aim="target"
+            _while="ballStuck &amp;&amp; ready3 &amp;&amp; nearBall >= 1 &amp;&amp; (ramp >= 0.5 || heat >= heatMax) &amp;&amp; !(execAvail &amp;&amp; ready5 &amp;&amp; execSurvives)"/>
+      <Cast name="Detonate (in the pack)" slot="3" aim="target"
+            _while="heat >= heatMax &amp;&amp; ready3 &amp;&amp; (ballFlying || ballReturning) &amp;&amp; nearBall >= 2"/>
+      <Cast name="Perfect Kick" slot="1" aim="target"
+            _while="(perfect || bigPerfect) &amp;&amp; ready1 &amp;&amp; energy >= 25"/>
+      <!-- Stick: park a ball on one target to build there. With both balls
+           in play, the one at her feet (one less to juggle); a hot ball on
+           a big one about to be executed (40-60% health) or broken (poise
+           over 60%), so the ramp is up when Penalty or the break comes; on
+           a lone target, where Kicks have no heads to bounce off. -->
+      <Cast name="Stick (one less to juggle)" slot="2" aim="target"
+            _while="ready2 &amp;&amp; big &amp;&amp; ((ballFeet &amp;&amp; bigOut) || (bigFeet &amp;&amp; !ballFeet)) &amp;&amp; 540 > tDist"/>
+      <Cast name="Stick (before the execute)" slot="2" aim="target"
+            _while="ready2 &amp;&amp; ballFeet &amp;&amp; !big &amp;&amp; heat >= 4 &amp;&amp; tBig &amp;&amp; 0.6 > tHp &amp;&amp; tHp > 0.4 &amp;&amp; 540 > tDist"/>
+      <Cast name="Stick (before the break)" slot="2" aim="target"
+            _while="ready2 &amp;&amp; ballFeet &amp;&amp; !big &amp;&amp; heat >= 4 &amp;&amp; tBig &amp;&amp; tPoise > 0.6 &amp;&amp; 540 > tDist"/>
+      <Cast name="Stick (lone)" slot="2" aim="target"
+            _while="ready2 &amp;&amp; ballFeet &amp;&amp; 1 >= spread &amp;&amp; 540 > tDist"/>
+      <Cast name="Detonate (point blank)" slot="3" aim="target"
+            _while="heat >= 8 &amp;&amp; ballFeet &amp;&amp; close >= 2 &amp;&amp; ready3"/>
+      <Cast name="Step-over" slot="10" aim="ball"
+            _while="ballGround &amp;&amp; 170 >= ballDist &amp;&amp; ready10"/>
+      <!-- The rally: Kick it from her feet; while it is out, a mini ball
+           only with energy to spare. -->
+      <Cast name="Kick" slot="1" aim="target"
+            _while="ready1 &amp;&amp; energy >= 25 &amp;&amp; (ballFeet || bigFeet || (ballFlying &amp;&amp; energy >= 75))"/>
+    </Fallback>
+  </BehaviorTree>
+</root>

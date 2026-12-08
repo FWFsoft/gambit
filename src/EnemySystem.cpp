@@ -20,6 +20,7 @@ constexpr float DEAD_LINGER_MS = 1200.0f;  // corpse stays for the death anim
 constexpr float ENEMY_TERRAIN_RADIUS = 16.0f;  // body size against terrain
 constexpr float AGGRO_RANGE = 620.0f;
 constexpr float CAMP_AGGRO_RANGE = 300.0f;
+constexpr float INSTANCE_COMBAT_REACH = 3000.0f;
 // Civilians run from players inside this range, farther once hurt.
 constexpr float CIVILIAN_FEAR_RANGE = 280.0f;
 constexpr float CIVILIAN_PANIC_RANGE = 520.0f;
@@ -60,6 +61,9 @@ void EnemySystem::spawnAllEnemies() {
     options.elite = spawnPoint.elite;
     uint32_t id = spawn(spawnPoint.type, spawnPoint.x, spawnPoint.y, options);
     enemies[id].spawnIndex = static_cast<uint32_t>(i);
+    if (spawnPoint.mob != Arena::InstanceMob::None) {
+      configureInstanceMob(enemies[id], spawnPoint);
+    }
   }
 }
 
@@ -96,8 +100,10 @@ uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
   enemy.radius = def.radius;
   enemy.attackRange = def.attackRange;
   enemy.detectionRange = AGGRO_RANGE;
-  // The Behemoth only ever goes for the ship.
-  enemy.targetShip = options.targetShip ||
+  // The Behemoth only ever goes for the ship; the Bruiser (#126) never
+  // does: it hunts the crew, even when it comes with a raid.
+  enemy.targetShip = (options.targetShip &&
+                      kind != EnemyKind::VenoxaridBruiser) ||
                      kind == EnemyKind::VenoxaridBehemoth;
   enemy.fromRaid = options.targetShip;
   enemy.prowler = options.prowler;
@@ -112,10 +118,25 @@ uint32_t EnemySystem::spawn(EnemyKind kind, float x, float y,
     enemy.speed *= tuning.speed;
     enemy.attackRange *= tuning.attackRange;
   }
+  // The Venoxarid enforcer is the Mythic+ pack Brute everywhere, not only
+  // in the test pack: its health, its swing, its Crushing Blow and its
+  // capped Wound (playtest 2026-12-06: camps died before a spell went off).
+  if (kind == EnemyKind::VenoxaridGrunt && options.elite) {
+    enemy.packRole = Arena::PackRole::Brute;
+    enemy.maxHealth = Arena::Tuning::BRUTE_HEALTH * options.healthScale;
+    enemy.damage =
+        Arena::Tuning::BRUTE_DAMAGE * options.damageScale * damageMultiplier;
+  }
+  enemy.maxHealth *= Arena::Tuning::ENEMY_HEALTH_SCALE;
   enemy.health = enemy.maxHealth;
   // Stagger first attacks so a pack does not strike on the same frame.
   std::uniform_real_distribution<float> stagger(0.0f, 500.0f);
   enemy.cooldownMs = 300.0f + stagger(rng);
+  // A Hex totem's field keeps one debuff, picked as it arrives (#126).
+  if (kind == EnemyKind::VenoxaridHexTotem) {
+    enemy.hexDebuff = static_cast<Enemy::HexDebuff>(
+        std::uniform_int_distribution<int>(0, 2)(rng));
+  }
 
   uint32_t id = enemy.id;
   enemies[id] = enemy;
@@ -237,6 +258,200 @@ void EnemySystem::updatePrisoner(Enemy& enemy, float deltaTime) {
   }
 }
 
+namespace {
+EffectType hexEffect(Enemy::HexDebuff d) {
+  switch (d) {
+    case Enemy::HexDebuff::Weakened:
+      return EffectType::Weakened;
+    case Enemy::HexDebuff::Wound:
+      return EffectType::Wound;
+    case Enemy::HexDebuff::Slow:
+    default:
+      return EffectType::Slow;
+  }
+}
+}  // namespace
+
+void EnemySystem::updateHexField(Enemy& enemy,
+                                 std::unordered_map<uint32_t, Player>& players,
+                                 float deltaTime) {
+  namespace T = Arena::Tuning;
+  // A fixture: nothing moves it, nothing lifts it.
+  enemy.state = EnemyState::Idle;
+  enemy.vx = enemy.vy = 0.0f;
+  enemy.knockMs = enemy.airMs = enemy.hitStopMs = enemy.windupMs = 0.0f;
+  enemy.hexTickMs -= deltaTime;
+  if (enemy.hexTickMs > 0.0f) return;
+  enemy.hexTickMs = std::max(enemy.hexTickMs + T::HEX_TICK_MS, 0.0f);
+  if (!combat) return;
+  const EffectType type = hexEffect(enemy.hexDebuff);
+  const int cap = type == EffectType::Slow       ? T::HEX_SLOW_STACKS
+                  : type == EffectType::Weakened ? T::HEX_WEAKENED_STACKS
+                                                 : T::HEX_WOUND_CAP;
+  const float reach = T::HEX_FIELD_RADIUS + T::PLAYER_RADIUS;
+  for (auto& [id, player] : players) {
+    if (player.isDead() || player.characterId == 0) continue;
+    if (!combat->isTargetable(player)) continue;
+    if (distance(enemy.x, enemy.y, player.x, player.y) > reach) continue;
+    enemy.hexedMs += T::HEX_TICK_MS;
+    int have = combat->effects().getPlayerEffects(id).getStacks(type);
+    if (have < cap) {
+      if (type == EffectType::Wound) {
+        woundPlayer(enemy.type, enemy.id, player, 1, cap);
+      } else {
+        combat->applyToPlayer(player, type, 1, enemy.id, T::HEX_DEBUFF_MS);
+      }
+    }
+    // At its cap it still holds: the field keeps the debuff from running
+    // out while they stand in it.
+    if (EffectInstance* e =
+            combat->effects().mutableEffects(id, false).findEffect(type)) {
+      e->remainingDuration = std::max(e->remainingDuration, T::HEX_DEBUFF_MS);
+    }
+  }
+}
+
+Enemy* EnemySystem::hexFieldAt(float x, float y) {
+  const float reach =
+      Arena::Tuning::HEX_FIELD_RADIUS + Arena::Tuning::PLAYER_RADIUS;
+  for (auto& [id, e] : enemies) {
+    if (e.type != EnemyKind::VenoxaridHexTotem || !e.hexPlanted ||
+        e.state == EnemyState::Dead) {
+      continue;
+    }
+    if (distance(e.x, e.y, x, y) <= reach) return &e;
+  }
+  return nullptr;
+}
+
+int EnemySystem::cleanseHexAt(float x, float y, uint32_t heroId) {
+  int n = 0;
+  while (Enemy* totem = hexFieldAt(x, y)) {
+    totem->hexEnd = Enemy::HexEnd::Cleansed;
+    if (combat) {
+      combat->fxBurst(totem->x, totem->y, 70.0f, VfxTheme::Heal);
+      combat->fxRing(totem->x, totem->y, Arena::Tuning::HEX_FIELD_RADIUS,
+                     VfxTheme::Heal);
+    }
+    kill(*totem, heroId);
+    n++;
+  }
+  return n;
+}
+
+int EnemySystem::purifyHexAt(float x, float y, uint32_t heroId) {
+  namespace T = Arena::Tuning;
+  int n = 0;
+  while (Enemy* totem = hexFieldAt(x, y)) {
+    totem->hexEnd = Enemy::HexEnd::Purified;
+    const EffectType was = hexEffect(totem->hexDebuff);
+    const EffectType becomes = EffectRegistry::get(was).oppositeEffect;
+    if (combat) {
+      // The same field, flipped: the debuff's opposite for the crew.
+      AbilitySystem::Zone zone;
+      zone.fromEnemy = false;
+      zone.ownerId = heroId;
+      zone.x = totem->x;
+      zone.y = totem->y;
+      zone.radius = T::HEX_FIELD_RADIUS;
+      zone.lifeMs = T::HEX_BUFF_MS;
+      zone.tickMs = T::HEX_TICK_MS;
+      zone.theme = VfxTheme::Heal;
+      zone.variant = 2;  // a domain ring
+      AbilitySystem* sys = combat;
+      zone.onPlayerTick = [sys, becomes, heroId](AbilitySystem::Zone&,
+                                                Player& ally) {
+        const int have = sys->effects().getPlayerEffects(ally.id).getStacks(becomes);
+        if (have < 2) {
+          sys->applyToPlayer(ally, becomes, 1, heroId,
+                             Arena::Tuning::HEX_DEBUFF_MS);
+        }
+        if (EffectInstance* e = sys->effects()
+                                    .mutableEffects(ally.id, false)
+                                    .findEffect(becomes)) {
+          e->remainingDuration =
+              std::max(e->remainingDuration, Arena::Tuning::HEX_DEBUFF_MS);
+        }
+      };
+      combat->spawnZone(zone);
+      combat->fxBurst(totem->x, totem->y, 70.0f, VfxTheme::Heal);
+    }
+    kill(*totem, heroId);
+    n++;
+  }
+  return n;
+}
+
+void EnemySystem::updateBurner(Enemy& enemy,
+                               std::unordered_map<uint32_t, Player>& players,
+                               float deltaTime) {
+  namespace T = Arena::Tuning;
+  if (!enemy.quenched && combat) {
+    const CollisionSystem* solid = combat->collisionSystem();
+    const TerrainGrid* grid = solid ? solid->getTerrain() : nullptr;
+    if (grid &&
+        grid->waterNear(enemy.x, enemy.y, enemy.radius + T::BURNER_QUENCH_REACH)) {
+      // Quenched for good: a hiss of steam, and it is Brittle from now on.
+      enemy.quenched = true;
+      enemy.speed *= T::BURNER_QUENCHED_SPEED;
+      combat->fxBurst(enemy.x, enemy.y, 80.0f, VfxTheme::Ice);
+      combat->fxRing(enemy.x, enemy.y, T::BURNER_AURA_RADIUS, VfxTheme::Ice);
+    }
+  }
+  if (enemy.quenched) {
+    enemy.netFlags2 |= EnemyFlags2::BurnerQuenched;
+    return;
+  }
+  enemy.netFlags2 |= EnemyFlags2::BurnerBurning;
+  enemy.burnTickMs -= deltaTime;
+  if (enemy.burnTickMs > 0.0f) return;
+  enemy.burnTickMs = std::max(enemy.burnTickMs + T::BURNER_AURA_TICK_MS, 0.0f);
+  if (!combat) return;
+  // The fire scales like its claws (the global and question multipliers).
+  const float scale =
+      enemy.damage / std::max(1.0f, Arena::enemyDef(enemy.type).damage);
+  const float burn = T::BURNER_AURA_DAMAGE * scale;
+  const float reach = T::BURNER_AURA_RADIUS + T::PLAYER_RADIUS;
+  for (auto& [id, player] : players) {
+    if (player.isDead() || player.characterId == 0) continue;
+    if (!combat->isTargetable(player)) continue;
+    if (distance(enemy.x, enemy.y, player.x, player.y) > reach) continue;
+    enemy.burned += combat->damagePlayer(player, burn, enemy.id, DamageFlag::Dot);
+  }
+}
+
+void EnemySystem::resolveBruiser(Enemy& enemy, float damage, float dirX,
+                                 float dirY) {
+  const AbilitySystem::HitNote note = combat->hitNoteFor(enemy);
+  namespace T = Arena::Tuning;
+  const uint32_t selfId = enemy.id;
+  const EnemyKind kind = enemy.type;
+  combat->fxSlash(enemy.x, enemy.y, dirX, dirY, T::BRUISER_REACH,
+                  T::BRUISER_CONE_HALF_DEG * 2.0f, VfxTheme::Blood);
+  int downs = 0;
+  combat->playersInCone(
+      enemy.x, enemy.y, dirX, dirY, T::BRUISER_REACH, T::BRUISER_CONE_HALF_DEG,
+      [&](Player& victim) {
+        // Checked before the hit eats the Guard.
+        const bool firm = standsFirm(victim);
+        AbilitySystem::HitScope hit(*combat, note);
+        const float dealt = combat->damagePlayer(
+            victim, damage * (firm ? T::BRUISER_FIRM_DAMAGE_TAKEN : 1.0f),
+            selfId, DamageFlag::Melee);
+        if (dealt <= 0.0f) return;
+        woundPlayer(kind, selfId, victim,
+                    firm ? T::BRUISER_FIRM_WOUND : T::BRUISER_WOUND);
+        if (!firm) {
+          combat->applyToPlayer(victim, EffectType::Weakened,
+                                T::BRUISER_WEAKENED, selfId);
+          combat->applyToPlayer(victim, EffectType::Vulnerable,
+                                T::BRUISER_VULNERABLE, selfId);
+        }
+        if (victim.isDead()) downs++;
+      });
+  if (Enemy* still = find(selfId)) still->bruiserDowns += downs;
+}
+
 void EnemySystem::resetCamps() {
   despawnAll(true);
   disabledZones.clear();
@@ -245,7 +460,9 @@ void EnemySystem::resetCamps() {
 
 void EnemySystem::despawnAll(bool includeCampGuards) {
   for (auto it = enemies.begin(); it != enemies.end();) {
-    if (includeCampGuards || !it->second.campGuard) {
+    // Instance mobs are the map's, pulled or not: only a reset clears them.
+    if (includeCampGuards || (!it->second.campGuard &&
+                              it->second.mob == Arena::InstanceMob::None)) {
       it = enemies.erase(it);
     } else {
       ++it;
@@ -319,6 +536,9 @@ void EnemySystem::update(float deltaTime,
         it->second.channeling = false;
       } else {
         interruptChannel(it->second);
+        // Stopped by a stun or a knock, no lockout: a soft interrupt,
+        // credited to the control's source (else whoever hit it last).
+        if (combat) combat->noteSoftInterrupt(it->second);
       }
     }
   }
@@ -360,10 +580,18 @@ EnemySystem::Target EnemySystem::pickTarget(
   // Nearer heroes get a little extra, so with no threat it takes the
   // nearest; it switches only to a clearly bigger threat; a taunt wins.
   namespace T = Arena::Tuning;
-  float aggro = enemy.campGuard ? CAMP_AGGRO_RANGE : enemy.detectionRange;
+  float aggro = enemy.campGuard
+                    ? (enemy.mob != Arena::InstanceMob::None ? instanceAggro
+                                                             : CAMP_AGGRO_RANGE)
+                    : enemy.detectionRange;
   if (enemy.type == EnemyKind::Boss) aggro = 4000.0f;
   // Anything that has been hit knows where the fight is.
   if (enemy.lastHitBy != 0) aggro = std::max(aggro, 900.0f);
+  // An instance mob in combat follows the fight wherever it goes (M+ mobs
+  // do not leash; a wipe resets them).
+  if (enemy.mob != Arena::InstanceMob::None && !enemy.campGuard) {
+    aggro = std::max(aggro, INSTANCE_COMBAT_REACH);
+  }
 
   const Player* bestPlayer = nullptr;
   float bestScore = -1.0f;
@@ -382,6 +610,11 @@ EnemySystem::Target EnemySystem::pickTarget(
     if (enemy.tauntMs > 0.0f && id == enemy.tauntedBy) taunter = &player;
     nearestDist = std::min(nearestDist, d);
     float score = threat;
+    // The Bruiser (#126) fixates on whoever cannot stand up to it: their
+    // threat does not count; only a firm hero's threat can pull it off.
+    if (enemy.type == EnemyKind::VenoxaridBruiser && !standsFirm(player)) {
+      score = T::BRUISER_PREY_SCORE;
+    }
     if (combat && combat->effects().getPlayerEffects(id).hasEffect(
                       EffectType::Marked)) {
       score = score * T::THREAT_MARKED_MULT + T::THREAT_MARKED_FLAT;
@@ -460,14 +693,27 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (enemy.elite) enemy.netFlags |= EnemyFlags::Elite;
   if (enemy.targetShip) enemy.netFlags |= EnemyFlags::AttackingShip;
 
+  // Instance mobs (EnemyInstance.cpp): their own kits first.
+  if (enemy.mob != Arena::InstanceMob::None &&
+      updateInstanceMob(enemy, players, deltaTime, mods.canAct)) {
+    if (enemy.mob != Arena::InstanceMob::Pylon) separate(enemy);
+    return;
+  }
+
   // Poise (docs/design/ZEPHYR_KIT.md): it settles once nobody has shaken
   // it for a while, and Off Balance runs down.
   enemy.offBalanceMs = std::max(0.0f, enemy.offBalanceMs - deltaTime);
   enemy.poiseIdleMs += deltaTime;
   if (enemy.poise > 0.0f &&
       enemy.poiseIdleMs >= Arena::Tuning::POISE_DRAIN_DELAY_MS) {
+    const float was = enemy.poise;
     enemy.poise =
         std::max(0.0f, enemy.poise - Arena::Tuning::POISE_DRAIN_PER_S * dt);
+    // Everyone's share drains alike.
+    for (Enemy::PoiseShare& share : enemy.poiseBy) {
+      share.amount *= enemy.poise / was;
+    }
+    if (enemy.poise <= 0.0f) enemy.poiseBy.clear();
   }
   // Winded: its windups and recovery run slower.
   const float attackRate =
@@ -500,6 +746,24 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     enemy.netFlags &= ~EnemyFlags::Stunned;
     if (enemy.heldLow) enemy.netFlags |= EnemyFlags::HeldLow;
     if (enemy.tiedUp) enemy.netFlags2 |= EnemyFlags2::TiedUp;
+  }
+
+  // The Hex totem (#126): once planted it is a fixture, and only its field
+  // runs. Before that it walks in like any caster, and planting is its
+  // one "attack" (a windup a stun or shove can stop).
+  if (enemy.type == EnemyKind::VenoxaridHexTotem) {
+    enemy.netFlags2 |= static_cast<uint8_t>(
+        (static_cast<int>(enemy.hexDebuff) << EnemyFlags2::HexDebuffShift) &
+        EnemyFlags2::HexDebuffMask);
+    if (enemy.hexPlanted) {
+      enemy.netFlags2 |= EnemyFlags2::HexPlanted;
+      updateHexField(enemy, players, deltaTime);
+      return;
+    }
+  }
+  // The Burner's fire burns whatever else it is doing (#126).
+  if (enemy.type == EnemyKind::MagnarokBurner) {
+    updateBurner(enemy, players, deltaTime);
   }
 
   // The Juggernaut closes its wounds whenever nobody keeps hitting it.
@@ -645,11 +909,12 @@ void EnemySystem::updateEnemy(Enemy& enemy,
                   180.0f);
       }
     }
-    // Being thrown around interrupts a windup (bosses and the Behemoth
-    // shrug it off; a nudge does not break a Channeler's cast).
+    // Being thrown around interrupts a windup (bosses, the Behemoth and
+    // the Bruiser shrug it off; a nudge does not break a Channeler's cast).
     bool nudged = enemy.knockSoft && enemy.channeling;
     if (enemy.state == EnemyState::Attack && enemy.type != EnemyKind::Boss &&
-        enemy.type != EnemyKind::VenoxaridBehemoth && !nudged) {
+        enemy.type != EnemyKind::VenoxaridBehemoth &&
+        enemy.type != EnemyKind::VenoxaridBruiser && !nudged) {
       enemy.state = EnemyState::Chase;
       enemy.windupMs = 0.0f;
       enemy.cooldownMs = std::max(enemy.cooldownMs, 400.0f);
@@ -702,7 +967,8 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     return;
   }
 
-  if (enemy.type == EnemyKind::VenoxaridBehemoth && !confused) {
+  if (enemy.type == EnemyKind::VenoxaridBehemoth && !confused &&
+      enemy.mob == Arena::InstanceMob::None) {
     updateBehemoth(enemy, players, mods.canMove, mods.movementSpeedMultiplier,
                    deltaTime);
     return;
@@ -723,20 +989,30 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   }
 
   Target target = pickTarget(enemy, players, confused);
+  const bool instanceMob = enemy.mob != Arena::InstanceMob::None;
   if (!target.valid) {
+    // A pulled instance mob that lost every target evades: back to full
+    // and to its camp, as M+ trash does when the group drops it.
+    if (instanceMob && !enemy.campGuard && enemy.mob != Arena::InstanceMob::Pylon) {
+      resetInstanceMob(enemy);
+    }
     enemy.state = EnemyState::Idle;
     enemy.targetPlayerId = 0;
-    // Drift home (camp guards) or toward the ship (everything else).
-    float goalX = enemy.campGuard ? enemy.homeX : shipX;
-    float goalY = enemy.campGuard ? enemy.homeY : shipY;
+    // Drift home (camp guards and instance mobs) or toward the ship
+    // (everything else).
+    const bool home = enemy.campGuard || instanceMob;
+    float goalX = home ? enemy.homeX : shipX;
+    float goalY = home ? enemy.homeY : shipY;
     float dx = goalX - enemy.x;
     float dy = goalY - enemy.y;
     float d = std::sqrt(dx * dx + dy * dy);
-    float stopAt = enemy.campGuard ? 20.0f : 260.0f;
+    float stopAt = home ? 20.0f : 260.0f;
     if (d > stopAt && mods.canMove) {
       float speed = enemy.speed * 0.6f * mods.movementSpeedMultiplier;
-      enemy.vx = dx / d * speed;
-      enemy.vy = dy / d * speed;
+      float ux = dx / d, uy = dy / d;
+      if (instanceMob) steer(enemy, goalX, goalY, deltaTime, ux, uy);
+      enemy.vx = ux * speed;
+      enemy.vy = uy * speed;
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
     } else {
@@ -750,6 +1026,16 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   enemy.state = EnemyState::Chase;
   enemy.targetPlayerId = (target.isShip || target.isEnemy) ? 0 : target.id;
   if (target.isShip) enemy.netFlags2 |= EnemyFlags2::OnShip;
+  // An instance mob that sees a hero pulls its whole pack.
+  if (instanceMob && enemy.campGuard && enemy.targetPlayerId != 0) {
+    engagePack(enemy, enemy.targetPlayerId);
+  }
+  // An instance caster needs sight of its target to cast: out of sight it
+  // walks in (the line-of-sight pull).
+  const bool blind = instanceMob &&
+                     Arena::instanceMobDef(enemy.mob).caster &&
+                     !target.isShip && !target.isEnemy &&
+                     !lineOfSight(enemy.x, enemy.y, target.x, target.y);
 
   float dx = target.x - enemy.x;
   float dy = target.y - enemy.y;
@@ -758,7 +1044,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   if (target.isShip) reach = target.radius + enemy.attackRange;
   if (silenced) reach = enemy.radius + target.radius + 10.0f;
 
-  if (dist <= reach && enemy.cooldownMs <= 0.0f && !silenced) {
+  if (dist <= reach && enemy.cooldownMs <= 0.0f && !silenced && !blind) {
     beginAttack(enemy, target);
     return;
   }
@@ -770,7 +1056,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     moveY = dy / dist;
   }
   bool hold = false;
-  if (def.tier == EnemyTier::Caster && !target.isShip && !silenced) {
+  if (def.tier == EnemyTier::Caster && !target.isShip && !silenced && !blind) {
     if (dist < enemy.attackRange * 0.45f) {
       moveX = -moveX;
       moveY = -moveY;
@@ -781,6 +1067,11 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     hold = true;  // in range, waiting on cooldown
   }
 
+  // Instance mobs walk around walls and pillars (not when backing off).
+  if (instanceMob && !hold && mods.canMove &&
+      moveX * dx + moveY * dy >= 0.0f) {
+    steer(enemy, target.x, target.y, deltaTime, moveX, moveY);
+  }
   if (hold || !mods.canMove) {
     enemy.vx = 0.0f;
     enemy.vy = 0.0f;
@@ -1050,6 +1341,10 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
   enemy.aimedAtShip = target.isShip;
   enemy.vx = 0.0f;
   enemy.vy = 0.0f;
+  // An Enforcer's Frenzy: each swing adds a stack.
+  if (enemy.mob == Arena::InstanceMob::Enforcer) {
+    enemy.frenzy = std::min(Arena::Tuning::Inst::FRENZY_MAX, enemy.frenzy + 1);
+  }
   // A Brute's every Nth swing is a Crushing Blow, with a long tell.
   enemy.heavyBlow = false;
   if (enemy.packRole == Arena::PackRole::Brute && !target.isShip) {
@@ -1084,6 +1379,23 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
     // The Crushing Blow's tell: a wide red cone, held for the long wind-up.
     combat->fxTelegraphCone(enemy.x, enemy.y, dirX, dirY,
                             enemy.attackRange + 60.0f, 70.0f, enemy.windupMs);
+    return;
+  }
+  // A Hex totem planting itself (#126): its whole field lights up for the
+  // windup, so the crew sees where not to stand before it takes hold.
+  if (enemy.type == EnemyKind::VenoxaridHexTotem) {
+    enemy.aimX = enemy.x;
+    enemy.aimY = enemy.y;
+    combat->fxTelegraphCircle(enemy.x, enemy.y, Arena::Tuning::HEX_FIELD_RADIUS,
+                              enemy.windupMs, VfxTheme::Shadow);
+    return;
+  }
+  // The Bruiser's haymaker (#126): a short cone at its target.
+  if (enemy.type == EnemyKind::VenoxaridBruiser) {
+    combat->fxTelegraphCone(enemy.x, enemy.y, dirX, dirY,
+                            Arena::Tuning::BRUISER_REACH,
+                            Arena::Tuning::BRUISER_CONE_HALF_DEG,
+                            enemy.windupMs);
     return;
   }
 
@@ -1166,6 +1478,19 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     }
     return;
   }
+  // A Hex totem's windup was its planting (#126): from now on it is a
+  // fixture and its field is live.
+  if (enemy.type == EnemyKind::VenoxaridHexTotem) {
+    enemy.hexPlanted = true;
+    enemy.hexTickMs = 0.0f;
+    enemy.vx = enemy.vy = 0.0f;
+    enemy.targetPlayerId = 0;
+    if (combat) {
+      combat->fxRing(enemy.x, enemy.y, Arena::Tuning::HEX_FIELD_RADIUS,
+                     VfxTheme::Shadow);
+    }
+    return;
+  }
   if (!combat) return;
   const Arena::EnemyKindDef& def = Arena::enemyDef(enemy.type);
   Genus genus = def.genus;
@@ -1180,6 +1505,8 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     confused = effectManager->getEnemyEffects(enemy.id)
                    .hasEffect(EffectType::Confused);
   }
+  // Weakened's share of every blow below, wherever it lands (metrics).
+  const AbilitySystem::HitNote note = combat->hitNoteFor(enemy);
   const bool heavy = enemy.heavyBlow;
   enemy.heavyBlow = false;
   if (heavy) damage *= Arena::Tuning::BRUTE_HEAVY_MULT;
@@ -1269,6 +1596,11 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     return;
   }
 
+  if (enemy.type == EnemyKind::VenoxaridBruiser) {
+    resolveBruiser(enemy, damage, dirX, dirY);
+    return;
+  }
+
   switch (def.tier) {
     case EnemyTier::Swarmer: {
       float reach = enemy.attackRange + 26.0f + (heavy ? 34.0f : 0.0f);
@@ -1278,9 +1610,16 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       combat->playersInCone(
           enemy.x, enemy.y, dirX, dirY, reach, heavy ? 70.0f : 45.0f,
           [&](Player& victim) {
+            AbilitySystem::HitScope hit(*combat, note);
             float dealt =
                 combat->damagePlayer(victim, damage, selfId, DamageFlag::Melee);
             if (dealt > 0.0f) afflict(victim, heavy);
+            // A Gutter Thug's Leech Bite heals it.
+            if (dealt > 0.0f && enemy.mob == Arena::InstanceMob::Thug) {
+              enemy.health = std::min(
+                  enemy.maxHealth,
+                  enemy.health + dealt * Arena::Tuning::Inst::LEECH_SHARE);
+            }
             if (heavy) {
               packTally.heavyBlows++;
               if (const Arena::KitInfo* kit = Arena::kitInfo(victim.characterId)) {
@@ -1304,8 +1643,9 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       shot.lifeMs = 1500.0f;
       shot.theme = theme;
       AbilitySystem* sys = combat;
-      shot.onHitPlayer = [sys, damage, selfId, afflict](
+      shot.onHitPlayer = [sys, damage, selfId, afflict, note](
                              AbilitySystem::Projectile&, Player& victim) {
+        AbilitySystem::HitScope hit(*sys, note);
         float dealt = sys->damagePlayer(victim, damage, selfId);
         if (dealt > 0.0f) afflict(victim, false);
       };
@@ -1350,6 +1690,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
                                       victim, EffectType::Stunned, 1, selfId,
                                       Arena::Tuning::BEHEMOTH_FLATTEN_MS);
                                 }
+                                AbilitySystem::HitScope hit(*combat, note);
                                 float dealt = combat->damagePlayer(
                                     victim, damage, selfId, DamageFlag::Melee);
                                 if (dealt > 0.0f) afflict(victim, true);
@@ -1493,7 +1834,13 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
   if (attackerId != 0) {
     enemy.lastHitBy = attackerId;
     enemy.passive = false;
-    enemy.campGuard = false;  // provoked: leave the camp and give chase
+    // Provoked: leave the camp and give chase (an instance mob brings its
+    // pack).
+    if (enemy.campGuard && enemy.mob != Arena::InstanceMob::None &&
+        enemy.mob != Arena::InstanceMob::Pylon) {
+      engagePack(enemy, attackerId);
+    }
+    enemy.campGuard = false;
   }
   if (enemy.health <= 0.0f) kill(enemy, attackerId);
 }
@@ -1736,7 +2083,13 @@ void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {
   enemy.vy = 0.0f;
   enemy.deadMs = 0.0f;
   enemy.deathTime = accumulatedTime;
+  // A Hex totem that nobody cleansed or purified was broken by damage.
+  if (enemy.type == EnemyKind::VenoxaridHexTotem &&
+      enemy.hexEnd == Enemy::HexEnd::None) {
+    enemy.hexEnd = Enemy::HexEnd::Broken;
+  }
   if (killerId == 0) killerId = enemy.lastHitBy;
+  if (enemy.mob == Arena::InstanceMob::Thug) acidSplash(enemy);
   pendingDeaths.push_back({enemy.id, killerId});
 }
 
@@ -1749,6 +2102,9 @@ void EnemySystem::pushEnemy(Enemy& enemy, float dirX, float dirY,
   if (def.tier == EnemyTier::Boss) distance *= 0.08f;
   // The Behemoth is held by bodies, not pushed back by gusts (issue #109).
   if (enemy.type == EnemyKind::VenoxaridBehemoth) distance *= 0.15f;
+  // A planted Hex totem is a fixture (#126).
+  if (enemy.type == EnemyKind::VenoxaridHexTotem && enemy.hexPlanted) return;
+  if (enemy.ccImmune) return;  // instance anchors are not shoved about
   enemy.knockSoft = distance < Arena::Tuning::CHANNELER_NUDGE_PX;
   if (durationMs < 16.0f) durationMs = 16.0f;
   float speed = distance / (durationMs / 1000.0f);
@@ -1947,6 +2303,7 @@ void EnemySystem::addThreat(uint32_t enemyId, uint32_t playerId, float amount,
   Enemy::ThreatEntry& e = enemy->threatEntry(playerId);
   e.threat += amount;
   e.hitBy += raw;
+  if (combat) combat->noteThreat(playerId, amount);
 }
 
 void EnemySystem::addHealThreat(uint32_t healerId, uint32_t healedId,
@@ -1958,6 +2315,7 @@ void EnemySystem::addHealThreat(uint32_t healerId, uint32_t healedId,
       continue;
     }
     enemy.threatEntry(healerId).threat += threat;
+    if (combat) combat->noteThreat(healerId, threat);
   }
 }
 
@@ -1967,7 +2325,9 @@ void EnemySystem::taunt(uint32_t enemyId, uint32_t playerId,
   if (!enemy || enemy->state == EnemyState::Dead || playerId == 0) return;
   float top = enemy->topThreat();
   Enemy::ThreatEntry& e = enemy->threatEntry(playerId);
+  const float was = e.threat;
   e.threat = std::max(e.threat, top * Arena::Tuning::THREAT_TAUNT_MARGIN + 1.0f);
+  if (combat) combat->noteThreat(playerId, e.threat - was);
   enemy->tauntedBy = playerId;
   enemy->tauntMs = std::max(enemy->tauntMs, durationMs);
 }
@@ -1990,12 +2350,8 @@ std::vector<uint32_t> EnemySystem::spawnMythicPack(float x, float y) {
     place(i * 2.094f, 70.0f, px, py);
     SpawnOptions o;
     o.elite = true;
-    uint32_t id = spawn(EnemyKind::VenoxaridGrunt, px, py, o);
-    Enemy& e = enemies[id];
-    e.packRole = Arena::PackRole::Brute;
-    e.maxHealth = e.health = T::BRUTE_HEALTH;
-    e.damage = T::BRUTE_DAMAGE * damageMultiplier;
-    ids.push_back(id);
+    // An elite grunt is a pack Brute (spawn() gives it the Brute tuning).
+    ids.push_back(spawn(EnemyKind::VenoxaridGrunt, px, py, o));
   }
   // Hexers and the Channeler behind them.
   for (int i = 0; i < T::PACK_HEXERS; i++) {
@@ -2004,7 +2360,7 @@ std::vector<uint32_t> EnemySystem::spawnMythicPack(float x, float y) {
     uint32_t id = spawn(EnemyKind::VenoxaridChanneler, px, py);
     Enemy& e = enemies[id];
     e.packRole = Arena::PackRole::Hexer;
-    e.maxHealth = e.health = T::HEXER_HEALTH;
+    e.maxHealth = e.health = T::HEXER_HEALTH * T::ENEMY_HEALTH_SCALE;
     e.damage = T::HEXER_BOLT_DAMAGE * damageMultiplier;
     ids.push_back(id);
   }
@@ -2031,11 +2387,9 @@ std::vector<uint32_t> EnemySystem::spawnTrainingDummies(float x, float y) {
     e.homeY = e.y;
     e.faceX = -1.0f;
     e.faceY = 0.0f;
-    if (kind == 2) {
-      // Swings like a pack Brute: Crushing Blows, the Wound bleed.
-      e.packRole = Arena::PackRole::Brute;
-      e.damage = T::BRUTE_DAMAGE * damageMultiplier;
-    }
+    // The tank dummy swings like a pack Brute (Crushing Blows, the Wound
+    // bleed); the rest only stand there (no Miasma around them).
+    if (kind != 2) e.packRole = Arena::PackRole::None;
     ids.push_back(id);
   };
   dummy(x, y, 1);  // the lone target
@@ -2115,10 +2469,14 @@ bool EnemySystem::updateHexer(
   }
   const Player* hero = nullptr;
   float heroDist = T::HEXER_ENGAGE_RANGE;
+  const bool instanceMob = enemy.mob != Arena::InstanceMob::None;
+  if (instanceMob && enemy.campGuard) return false;  // not pulled yet
   for (const auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
     float d = distance(p.x, p.y, enemy.x, enemy.y);
-    if (d < heroDist) {
+    // In an instance a hexer casts only at what it can see.
+    if (d < heroDist &&
+        (!instanceMob || lineOfSight(enemy.x, enemy.y, p.x, p.y))) {
       heroDist = d;
       hero = &p;
     }
@@ -2176,6 +2534,11 @@ void EnemySystem::finishVolley(Enemy& enemy,
   for (auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
     if (distance(p.x, p.y, enemy.x, enemy.y) > T::HEXER_VOLLEY_RANGE) continue;
+    // Out of sight, out of the volley (instances: a pillar is cover).
+    if (enemy.mob != Arena::InstanceMob::None &&
+        !lineOfSight(enemy.x, enemy.y, p.x, p.y)) {
+      continue;
+    }
     combat->fxBurst(p.x, p.y, 36.0f, theme);
     combat->damagePlayer(p, T::HEXER_VOLLEY_DAMAGE * damageMultiplier,
                          enemy.id);
@@ -2199,6 +2562,7 @@ bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
         std::max(enemy.channelCdMs, Arena::Tuning::INTERRUPT_SILENCE_MS);
   }
   packTally.interruptsBy[byPlayerId]++;
+  if (combat) combat->noteInterrupt(byPlayerId, true);  // locked out
   return true;
 }
 
@@ -2214,7 +2578,8 @@ void EnemySystem::updateMiasma(std::unordered_map<uint32_t, Player>& players,
     int near = 0;
     uint32_t source = 0;
     for (const auto& [eid, e] : enemies) {
-      if (e.packRole == Arena::PackRole::None || e.state == EnemyState::Dead) {
+      if (e.packRole == Arena::PackRole::None || e.state == EnemyState::Dead ||
+          e.mob != Arena::InstanceMob::None) {
         continue;
       }
       if (distance(p.x, p.y, e.x, e.y) <= T::MIASMA_RADIUS + e.radius) {
@@ -2239,7 +2604,8 @@ void EnemySystem::blockOnHeroes(
   if (enemy.type == EnemyKind::VenoxaridBehemoth ||
       enemy.type == EnemyKind::VenoxaridDiver ||
       enemy.type == EnemyKind::Boss || Arena::isPrisoner(enemy.type) ||
-      enemy.airborne()) {
+      enemy.airborne() ||
+      (enemy.type == EnemyKind::VenoxaridHexTotem && enemy.hexPlanted)) {
     return;
   }
   if (effectManager && effectManager->getEnemyEffects(enemy.id)

@@ -7,8 +7,14 @@
       "name": "sdl2",
       "default-features": false,
       "features": [
-        { "name": "x11", "platform": "linux" },
-        { "name": "wayland", "platform": "linux" }
+        {
+          "name": "x11",
+          "platform": "linux"
+        },
+        {
+          "name": "wayland",
+          "platform": "linux"
+        }
       ]
     },
     "enet",
@@ -18,6 +24,21 @@
     "glm",
     "sdl2-image",
     "sdl2-mixer",
-    "imgui"
-  ]
+    "imgui",
+    "recastnavigation",
+    "behaviortree-cpp"
+  ],
+  "features": {
+    "groot": {
+      "description": "Groot2 live view of the CPU crew's behaviour trees (needs a vcpkg whose behaviortree-cpp has the groot feature).",
+      "dependencies": [
+        {
+          "name": "behaviortree-cpp",
+          "features": [
+            "groot"
+          ]
+        }
+      ]
+    }
+  }
 }

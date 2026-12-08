@@ -42,6 +42,7 @@
 
 # Build folders
 build/
+build-*/
 build-wasm*/
 # CMake
 CMakeLists.txt.user

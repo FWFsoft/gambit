@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "CollisionSystem.h"
+#include "CrewBrain.h"
 
 namespace {
 float dist(float x0, float y0, float x1, float y1) {
@@ -53,8 +54,9 @@ bool hostile(const Enemy& enemy) {
 bool slotReady(const Player& player, int slot) {
   const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
   const Arena::AbilityInfo* info = kit ? Arena::slotAbility(*kit, slot) : nullptr;
+  // As the server judges a press: the action lock holds every button.
   return info && player.cooldownMs[slot] <= 0.0f &&
-         (!info->onGcd || (player.gcdMs <= 0.0f && player.actionLockMs <= 0.0f));
+         player.actionLockMs <= 0.0f && (!info->onGcd || player.gcdMs <= 0.0f);
 }
 
 // Volgore (twelve-slot, VOLGORE_KIT.md): bleed with Blood Price, hold with
@@ -160,11 +162,62 @@ void volgoreInput(const Player& me,
   }
 }
 
+// The caster a Playmaker must be ready to kick: an engaged Hexer or
+// Channeler near the fight (camp guards are not pulled yet).
+const Enemy* kickDuty(const Player& me,
+                      const std::unordered_map<uint32_t, Enemy>& enemies) {
+  const Enemy* best = nullptr;
+  float bestD = 1500.0f;
+  for (const auto& [id, e] : enemies) {
+    // Only casters in the fight: chasing idle ones across the map pulls
+    // the Playmaker off the crew (it lost planet matches).
+    if (e.state == EnemyState::Dead || e.campGuard || e.targetPlayerId == 0) {
+      continue;
+    }
+    if (e.packRole != Arena::PackRole::Hexer &&
+        e.type != Arena::EnemyKind::VenoxaridChanneler) {
+      continue;
+    }
+    const float d = dist(me.x, me.y, e.x, e.y);
+    // A cast in progress outranks distance.
+    const float score = e.channeling ? d - 1000.0f : d;
+    if (score < bestD) {
+      bestD = score;
+      best = &e;
+    }
+  }
+  return best;
+}
+
+// The tank gathers first, as a human crew would call it: while a tank close
+// by has Chain Drag ready, or pulled with it in the last second (the pack
+// is still landing), the others hold their gathers back.
+bool tankGathering(const Player& me,
+                   const std::unordered_map<uint32_t, Player>& players) {
+  constexpr int CHAIN_DRAG = 5;
+  for (const auto& [id, p] : players) {
+    if (id == me.id || !p.isAlive() ||
+        p.characterId != Arena::CharacterId::Volgore) {
+      continue;
+    }
+    if (dist(me.x, me.y, p.x, p.y) > 900.0f) continue;
+    const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+    const Arena::AbilityInfo* drag =
+        kit ? Arena::slotAbility(*kit, CHAIN_DRAG) : nullptr;
+    if (!drag) continue;
+    const float cd = p.cooldownMs[CHAIN_DRAG];
+    if (cd <= 0.0f || cd > drag->cooldownMs - 1000.0f) return true;
+  }
+  return false;
+}
+
 // Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
 // that winds up, keep the crew's Tailwind up, stun-lock his target with
 // Thunderbolts, and burn: Calm, then the Hurricane entry (Squall,
 // Hurricane, Squall, Storm Cell), Thunderclap when the pack has drifted in.
-void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies,
+void zephyrInput(const Player& me,
+                 const std::unordered_map<uint32_t, Player>& players,
+                 const std::unordered_map<uint32_t, Enemy>& enemies,
                  const Enemy& target, ClientInputPacket& input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   using namespace Arena::Tuning;
@@ -207,52 +260,174 @@ void zephyrInput(const Player& me, const std::unordered_map<uint32_t, Enemy>& en
     press(SHIFT | InputButtons::Special);  // Stolen Breath
     return;
   }
+  // Stolen Breath on cooldown: a break stops the cast just as well (a
+  // Stun). Pressure Drop if 35 finishes it, a Thunderbolt if 50 does,
+  // Thunderclap if it stands close enough to be thrown.
+  if (kick && kick->hardCast && !slotReady(me, 5)) {
+    const float need = kick->poiseMax() - kick->poise;
+    const float d = dist(me.x, me.y, kick->x, kick->y);
+    if (need <= 35.0f && d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
+      at(*kick);
+      press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+      return;
+    }
+    if (d <= 200.0f && slotReady(me, 7) && mana >= 10.0f) {
+      press(SHIFT | InputButtons::Core);  // Thunderclap
+      return;
+    }
+    if (need <= 50.0f && st >= ZEPHYR_STATIC_MAX && d <= 400.0f &&
+        me.castSlot < 0 && slotReady(me, 1) && mana >= 6.0f) {
+      at(*kick);
+      press(InputButtons::Special);  // Thunderbolt
+      return;
+    }
+  }
   if (crush && slotReady(me, 6) && mana >= 10.0f) {
     at(*crush);
     press(SHIFT | InputButtons::Secondary);  // Pressure Drop
     return;
   }
+  // Gather: the pack is on the crew but spread out (a pull just started):
+  // hold Vortex on its centre for a full-size swirl and set it down
+  // together for the area damage. Held, it keeps the key down until full.
+  // The tank's Chain Drag goes first; Vortex only while it is cooling.
+  {
+    int engaged = 0, wide = 0;
+    float cx = 0.0f, cy = 0.0f;
+    for (const auto& [id, e] : enemies) {
+      if (!hostile(e) || e.targetPlayerId == 0) continue;
+      if (dist(me.x, me.y, e.x, e.y) > 700.0f) continue;
+      engaged++;
+      cx += e.x;
+      cy += e.y;
+    }
+    if (engaged > 0) {
+      cx /= engaged;
+      cy /= engaged;
+      for (const auto& [id, e] : enemies) {
+        if (!hostile(e) || e.targetPlayerId == 0) continue;
+        if (dist(me.x, me.y, e.x, e.y) > 700.0f) continue;
+        if (dist(e.x, e.y, cx, cy) > 130.0f) wide++;
+      }
+    }
+    if (me.chargeSlot == 2) {
+      input.aimX = engaged > 0 ? cx : target.x;
+      input.aimY = engaged > 0 ? cy : target.y;
+      // Hold to full (1.2 s: radius 240), then let go to set them down.
+      input.buttons = me.chargeMs < 1150.0f ? InputButtons::Secondary : 0;
+      return;
+    }
+    if (engaged >= 3 && wide >= 2 && !tankGathering(me, players) &&
+        slotReady(me, 2) && mana >= 10.0f &&
+        dist(me.x, me.y, cx, cy) <= 460.0f) {
+      input.aimX = cx;
+      input.aimY = cy;
+      input.buttons = InputButtons::Secondary;  // Vortex: start the hold
+      return;
+    }
+  }
   if (close >= 2 && slotReady(me, 7) && mana >= 10.0f) {
     press(SHIFT | InputButtons::Core);  // Thunderclap
     return;
   }
-  if (slotReady(me, 12) && (mana < 45.0f || slotReady(me, 8))) {
+  // The cycle (ZEPHYR_KIT.md, "The cycle"; an Arcane-style rotation): hold
+  // 4 Static and Thunderbolt the target; burn when Storm Cell is up (45 s),
+  // a big burn when the Hurricane is too (90 s), each in the Storm Front
+  // that Calm opens 3 s earlier. Static is spent for the crew only when a
+  // refill is coming, to load an erupting cell, or when Tailwind is fading.
+  const float cellCd = me.cooldownMs[11];
+  const float calmCd = me.cooldownMs[12];
+  // Off cooldown, whatever the GCD says (slotReady waits out the GCD too,
+  // which made a Squall's GCD read as "no Hurricane this burn").
+  const bool hurricaneUp = me.cooldownMs[8] <= 0.0f;
+  const bool calming = calmCd > ZEPHYR_CALM_COOLDOWN_MS - ZEPHYR_CALM_MS;
+  // Calm 3 s before the next burn, and only then: off schedule it would
+  // miss every cell after (both are 45 s).
+  if (slotReady(me, 12) && cellCd <= ZEPHYR_CALM_MS + 500.0f) {
     press(SHIFT | InputButtons::Ultimate);  // Calm Before the Storm
     return;
   }
   if (me.castSlot >= 0) return;  // let the cast land
-  // The Hurricane entry: dump, Hurricane, dump, Storm Cell.
-  if (near >= 3 && slotReady(me, 8) && mana >= 20.0f) {
-    if (st >= 2 && slotReady(me, 3)) {
+  // Out of kick range of the caster he answers for: dash in if it is far
+  // (a movement spell in the rotation), and start no cast while walking
+  // in (a cast roots him; walking under the GCD is free).
+  const Enemy* duty = kickDuty(me, enemies);
+  const float dutyDist = duty ? dist(me.x, me.y, duty->x, duty->y) : 0.0f;
+  const bool outOfPosition = duty && dutyDist > PLAYMAKER_KICK_LEASH;
+  if (duty && dutyDist > 750.0f && slotReady(me, 10) && mana >= 15.0f) {
+    at(*duty);
+    press(InputButtons::Flash);  // Tempest Dash (D)
+    if (input.buttons) return;
+    input.aimX = target.x;
+    input.aimY = target.y;
+  }
+  // The burns wait out the calm (Static built meanwhile), then go.
+  const bool burnReady = slotReady(me, 11) && !calming && near >= 2;
+  // The big burn: Squall, Hurricane, Squall, Storm Cell while it flies.
+  if (burnReady && near >= 3 && hurricaneUp && mana >= 20.0f) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
       press(InputButtons::Core);  // Squall first
-    } else {
-      press(InputButtons::Ultimate);  // Hurricane
+    } else if ((st >= ZEPHYR_STATIC_MAX || st == 0) && slotReady(me, 8)) {
+      press(InputButtons::Ultimate);  // Hurricane (fills Static)
+    } else if (st > 0 && slotReady(me, 1)) {
+      press(InputButtons::Special);  // top Static up first
     }
-    return;
+    return;  // the big burn waits on the GCD; no mini burn instead
   }
-  if (raging && st == 0 && slotReady(me, 11)) {
-    press(InputButtons::CoreF);  // Storm Cell while the squall flies
-    return;
+  if (raging && slotReady(me, 11)) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
+      press(InputButtons::Core);  // the second Squall
+    } else if (st == 0) {
+      press(InputButtons::CoreF);  // Storm Cell while the squall flies
+    }
+    if (input.buttons) return;
   }
-  // A mini burn: dump, then Storm Cell.
-  if (!raging && slotReady(me, 11) && !slotReady(me, 8) && near >= 2) {
-    if (st >= 2 && slotReady(me, 3)) {
+  // The mini burn: Squall at 4 Static, Storm Cell while it flies.
+  if (burnReady && !hurricaneUp && !raging) {
+    if (st >= ZEPHYR_STATIC_MAX && slotReady(me, 3)) {
       press(InputButtons::Core);
     } else if (st == 0) {
       press(InputButtons::CoreF);
     }
     if (input.buttons) return;
   }
+  // Load the cell: a Squall that lands just before it erupts, then a couple
+  // of Gales to build Static back. Server-side the kit's timer says when;
+  // a client reads it from the cooldown (Haste makes that a little early).
+  float cellLeft = me.kitTimer[7];
+  if (cellLeft <= 0.0f && !raging && !slotReady(me, 11)) {
+    cellLeft = std::max(0.0f, cellCd - (ZEPHYR_CELL_COOLDOWN_MS - ZEPHYR_CELL_MS));
+  }
+  if (raging && me.kitTarget != 0) cellLeft = me.kitX;  // erupts as it ends
+  if (cellLeft > 700.0f && cellLeft < 1900.0f && st >= 2 && slotReady(me, 3)) {
+    auto cell = enemies.find(me.kitTarget);
+    if (cell != enemies.end() && cell->second.state != EnemyState::Dead) {
+      at(cell->second);
+    }
+    press(InputButtons::Core);  // Squall into the cell
+    return;
+  }
   if (near >= 3 && slotReady(me, 14) && mana >= 30.0f) {
     press(SHIFT | InputButtons::CoreF);  // Updraft for the Striker
     return;
   }
-  // The rotation: keep the crew's Tailwind up, else hold the target down.
-  if (st >= ZEPHYR_STATIC_MAX && tailwind < 3 && slotReady(me, 3)) {
+  // Between burns: keep the crew's Tailwind from lapsing, only when it is
+  // nearly gone and no burn is close (not every fourth cast).
+  if (st >= ZEPHYR_STATIC_MAX && tailwind <= 1 && cellCd > 8000.0f &&
+      slotReady(me, 3)) {
     press(InputButtons::Core);  // Squall
     return;
   }
-  if (slotReady(me, 1)) press(InputButtons::Special);  // Gale / Thunderbolt
+  // Breath for the next burn: Storm Cell (10), and the Hurricane (20) when
+  // it comes with it. Below that, Gusts (the auto) instead of Gales.
+  float reserve = cellCd < 12000.0f ? 10.0f : 0.0f;
+  if (me.cooldownMs[8] < 12000.0f) reserve += 20.0f;
+  const float galeCost = st >= ZEPHYR_STATIC_MAX ? 6.0f : 2.0f + st;
+  if (slotReady(me, 1) && mana - galeCost >= reserve && !outOfPosition) {
+    press(InputButtons::Special);  // Gale / Thunderbolt
+  } else {
+    input.buttons = InputButtons::Primary;  // Gust
+  }
 }
 
 // Mina (twelve-slot, MINA_KIT.md): Kick the ball into the pack and Kick it
@@ -278,6 +453,8 @@ void minaInput(const Player& me,
   const bool feet = ball == MINA_BALL_FEET;
   const bool perfect = (me.kitMode & MINA_PERFECT_BIT) != 0;
   const bool big = (me.kitMode & MINA_BIG_BIT) != 0;
+  const bool bigFeet = big && dist(me.x, me.y, me.propX, me.propY) <= 1.0f;
+  const bool bigPerfect = (me.kitMode & MINA_BIG_PERFECT_BIT) != 0;
   const float bx = me.kitX, by = me.kitY;
   int clump = 0, onMe = 0, close = 0, nearBall = 0, nearBig = 0, spread = 0;
   const Enemy* chaser = nullptr;
@@ -311,17 +488,33 @@ void minaInput(const Player& me,
     return;
   }
   if (me.castSlot >= 0) return;  // let Penalty land
-  // The Big One: down on a clump, off once it is hot or the pack is on it.
-  if (big && nearBig >= 2 && bigHeat >= 5) {
+  // The Big One: a second ball at her feet; Kick sends it first. Set it
+  // off once it is hot among them, or full anywhere near them.
+  if (big && !bigFeet &&
+      ((nearBig >= 2 && bigHeat >= 6) ||
+       (nearBig >= 1 && bigHeat >= MINA_HEAT_MAX))) {
     press(InputButtons::Ultimate);
     return;
   }
-  if (!big && clump >= 3 && slotReady(me, 8)) {
+  if (!big && clump >= 2 && slotReady(me, 8) && slotReady(me, 1) &&
+      dist(me.x, me.y, target.x, target.y) < 540.0f) {
     press(InputButtons::Ultimate);
+    return;
+  }
+  // The execute: Penalty anything below 40% in reach (it reads the Heat
+  // and spends none), whatever the Heat.
+  if (slotReady(me, 5) && target.health < 0.4f * target.maxHealth &&
+      dist(me.x, me.y, target.x, target.y) < 540.0f) {
+    press(SHIFT | InputButtons::Special);  // Penalty
     return;
   }
   if (me.linkId == 0 && slotReady(me, 11) && bigOne) {
     press(InputButtons::CoreF);  // Mark Your Man
+    return;
+  }
+  // Scatter Shot reads the Heat and keeps it: on two or more.
+  if (heat >= 4 && spread >= 2 && slotReady(me, 7)) {
+    press(SHIFT | InputButtons::Core);
     return;
   }
   if (slotReady(me, 12) && clump >= 2) {
@@ -329,11 +522,8 @@ void minaInput(const Player& me,
     return;
   }
   // The Perfect Kick, whatever else is going on.
-  if (perfect && slotReady(me, 1)) {
-    if (big && bigHeat < 8 && dist(me.x, me.y, me.propX, me.propY) < 500.0f) {
-      input.aimX = me.propX;  // off the Big One first
-      input.aimY = me.propY;
-    }
+  const bool energy = me.kitMeter >= 25;  // a Kick's cost
+  if ((perfect || bigPerfect) && energy && slotReady(me, 1)) {
     press(InputButtons::Special);
     return;
   }
@@ -384,7 +574,7 @@ void minaInput(const Player& me,
     }
   }
   // The rally: Kick it from her feet; while it is out, mini balls.
-  if (slotReady(me, 1) && (feet || ball == MINA_BALL_FLYING)) {
+  if (slotReady(me, 1) && energy && (feet || bigFeet)) {
     press(InputButtons::Special);
   }
 }
@@ -555,6 +745,8 @@ ClientInputPacket CrewPilot::drive(
     std::mt19937& rng, float dtMs, uint64_t tick, bool idle) {
   ClientInputPacket input;
   input.inputSequence = inputSequence++;
+  interactWanted = 0;
+  interactCooldownMs = std::max(0.0f, interactCooldownMs - dtMs);
   input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   input.aimX = me.x + 50.0f;
   input.aimY = me.y;
@@ -619,7 +811,7 @@ ClientInputPacket CrewPilot::drive(
            distance < dist(me.x, me.y, strikerAlly->x, strikerAlly->y))) {
         strikerAlly = &ally;
       }
-      if (isCpuPlayer(me.id) && !isCpuPlayer(id) &&
+      if (isCpu(me.id) && !isCpu(id) &&
           (!leader || distance < dist(me.x, me.y, leader->x, leader->y))) {
         leader = &ally;
       }
@@ -657,6 +849,16 @@ ClientInputPacket CrewPilot::drive(
           if (boss) score += 1600.0f;
           if (striker && enemy.type == Arena::EnemyKind::VenoxaridJuggernaut) {
             score += 1200.0f;
+          }
+          // The Bruiser (#126) is the Defender's to stand in front of.
+          if (defender && enemy.type == Arena::EnemyKind::VenoxaridBruiser) {
+            score += 1300.0f;
+          }
+          // A planted Hex totem barely takes damage: the Winger burns it out
+          // with a heal; everyone else leaves it.
+          if (enemy.type == Arena::EnemyKind::VenoxaridHexTotem &&
+              enemy.hexPlanted) {
+            continue;
           }
           // Mythic+ pack: a Striker burns the casters first.
           if (striker && enemy.packRole == Arena::PackRole::Hexer) {
@@ -803,18 +1005,45 @@ ClientInputPacket CrewPilot::drive(
       }
     }
 
-    bool mustReturn = phase == Arena::MatchPhase::Round &&
+    // The Winger burns out a planted Hex totem (#126): walk into its field
+    // and heal there (a heal on anyone in the field breaks it).
+    const Enemy* hexTotem = nullptr;
+    if (winger && !idle && useTactics && !prisonerNear) {
+      float best = 900.0f;
+      for (const auto& [id, e] : enemies) {
+        if (e.type != Arena::EnemyKind::VenoxaridHexTotem || !e.hexPlanted ||
+            e.state == EnemyState::Dead) {
+          continue;
+        }
+        const float d = dist(me.x, me.y, e.x, e.y);
+        if (d < best) {
+          best = d;
+          hexTotem = &e;
+        }
+      }
+    }
+
+    // A worker carrying scrap to a turret repair spends it there instead of
+    // banking it (CrewBrain's objectives).
+    const bool working =
+        brain && brain->drives(me.id) && brain->orderFor(me.id).workId != 0;
+    // An instance run has no ship to fall back to and no round clock:
+    // these planet rules walked healthy heroes out of the fight, 6000 px
+    // back to where the ship stands, while the tank died alone.
+    const bool inInstance = match.instance != 0;
+    bool mustReturn = !inInstance && phase == Arena::MatchPhase::Round &&
                       (match.timeRemaining < 12.0f + shipDist / 200.0f ||
                        shipDist > match.zoneRadius - 110.0f ||
-                       me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD);
-    if (phase == Arena::MatchPhase::BossFight &&
+                       (me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD &&
+                        !working));
+    if (!inInstance && phase == Arena::MatchPhase::BossFight &&
         shipDist > match.zoneRadius - 110.0f) {
       mustReturn = true;
     }
 
     // Hurt: fall back to the ship to patch up.
     // Volgore plays his health low on purpose (MPLUS_SPIKE.md).
-    bool retreating = phase == Arena::MatchPhase::Round &&
+    bool retreating = !inInstance && phase == Arena::MatchPhase::Round &&
                       me.characterId != Arena::CharacterId::Volgore &&
                       me.health < me.maxHealth * 0.35f && shipDist > 200.0f;
     if (retreating) mustReturn = true;
@@ -822,6 +1051,9 @@ ClientInputPacket CrewPilot::drive(
     const bool reviving = downed &&
                           downedDist <= Arena::Tuning::REVIVE_RADIUS &&
                           !blocking && me.health > me.maxHealth * 0.25f;
+    // Duties the crew brain leaves to these rules (it only steers them).
+    bool special = true;
+    bool aiding = false;  // a Winger going to a hurt ally
     if (mustReturn && !reviving && (!shipEmergency || retreating)) {
       goalX = shipX;
       goalY = shipY + 60.0f;
@@ -841,12 +1073,26 @@ ClientInputPacket CrewPilot::drive(
       target = prisonerWarden;
       targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
       engaging = true;
+    } else if (hexTotem) {
+      // Inside the field, a little short of the totem itself.
+      float hx = me.x - hexTotem->x, hy = me.y - hexTotem->y;
+      float hd = std::max(1.0f, std::sqrt(hx * hx + hy * hy));
+      float stand = std::min(hd, Arena::Tuning::HEX_FIELD_RADIUS * 0.5f);
+      goalX = hexTotem->x + hx / hd * stand;
+      goalY = hexTotem->y + hy / hd * stand;
+      hasGoal = dist(me.x, me.y, goalX, goalY) > 30.0f;
+      target = hexTotem;
+      targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
+      engaging = true;
     } else if (winger && patient && patient->id != me.id &&
                dist(me.x, me.y, patient->x, patient->y) > 260.0f &&
                missingHealth(*patient) > 22.0f) {
       goalX = patient->x;
       goalY = patient->y;
       hasGoal = true;
+      aiding = true;
+    } else if ((special = false)) {
+      // Not reached: every branch above is a duty; the rest are not.
     } else if (leader && !urgentTarget &&
                dist(me.x, me.y, leader->x, leader->y) > 520.0f) {
       goalX = leader->x;
@@ -895,6 +1141,72 @@ ClientInputPacket CrewPilot::drive(
       hasGoal = dist(me.x, me.y, goalX, goalY) > 40.0f;
     }
 
+    CrewBrain* crew = brain && brain->drives(me.id) ? brain : nullptr;
+    bool holding = false;
+    if (crew && aiding) {
+      // Into heal range of the hurt ally, not onto them (they may be the
+      // tank, in the middle of the pack).
+      const float d = dist(me.x, me.y, patient->x, patient->y);
+      const float r = Arena::Tuning::ISAAC_HEAL_RANGE * 0.7f;
+      goalX = patient->x + (me.x - patient->x) / std::max(1.0f, d) * r;
+      goalY = patient->y + (me.y - patient->y) / std::max(1.0f, d) * r;
+    }
+    if (crew && !special) {
+      const Crew::Order& o = crew->orderFor(me.id);
+      if (o.valid && o.workId != 0) {
+        // On an objective: stand on it, start nothing, interact in reach.
+        target = nullptr;
+        holding = true;
+        targetDist = 1e9f;
+        goalX = o.x;
+        goalY = o.y;
+        hasGoal = dist(me.x, me.y, o.x, o.y) > 10.0f;
+        if (o.interact && interactCooldownMs <= 0.0f) {
+          interactWanted = o.workId;
+          interactCooldownMs = 500.0f;
+        }
+      } else if (o.valid) {
+        if (o.pullId) {
+          const auto pull = enemies.find(o.pullId);
+          if (pull != enemies.end() && hostile(pull->second)) {
+            target = &pull->second;
+          }
+        } else if (o.hold && !(target && (target->targetPlayerId != 0 ||
+                                           target->targetShip ||
+                                           target->id == match.bossId))) {
+          // The tank has not pulled: leave the pack alone, even a caster
+          // that is channelling at its camp (kicking it starts the pull).
+          target = nullptr;
+          holding = true;
+        }
+        targetDist = target ? dist(me.x, me.y, target->x, target->y) -
+                                  target->radius
+                            : 1e9f;
+        float sx = o.x, sy = o.y;
+        hasGoal = true;
+        if (crew->mode() == Crew::Mode::Fight) {
+          hasGoal = target && crew->fightSpot(me, *target, range, players,
+                                              enemies, sx, sy);
+          // A Playmaker stands in kick range of the caster it answers for,
+          // walking back in only once it is past the leash (no constant
+          // shuffling).
+          if (const Enemy* duty = playmaker ? kickDuty(me, enemies) : nullptr) {
+            const float d = dist(me.x, me.y, duty->x, duty->y);
+            if (d > Arena::Tuning::PLAYMAKER_KICK_LEASH) {
+              const float k = Arena::Tuning::PLAYMAKER_KICK_SPOT / std::max(1.0f, d);
+              sx = duty->x + (me.x - duty->x) * k;
+              sy = duty->y + (me.y - duty->y) * k;
+              hasGoal = true;
+            }
+          }
+        } else if (o.pullId && target && targetDist <= range * 0.9f) {
+          hasGoal = false;  // in reach of the pull: open
+        }
+        goalX = sx;
+        goalY = sy;
+      }
+    }
+
     if (!walkBlocker && collision) {
       walkBlocker = std::make_unique<WalkBlocker>(
           collision, Config::Player::RADIUS + 4.0f);
@@ -905,7 +1217,16 @@ ClientInputPacket CrewPilot::drive(
     }
     const auto* path = walkBlocker ? &blocked : nullptr;
 
-    if (autoAttack && engaging) {
+    if (crew) {
+      // The crowd walks the hero; the attack names the target once in reach.
+      crew->steer(me, hasGoal, goalX, goalY, input);
+      order = Orders::Order{};
+      if (autoAttack && target && !holding &&
+          targetDist <= range + Arena::Tuning::ATTACK_RANGE_SLACK) {
+        input.attackTargetId = target->id;
+        if (me.swingReleaseMs > 0.0f) input.moveX = input.moveY = 0;
+      }
+    } else if (autoAttack && engaging) {
       // Attack order on the target: the steering replaces the walk.
       std::vector<Orders::Foe> foes;
       for (const auto& [id, enemy] : enemies) {
@@ -945,8 +1266,15 @@ ClientInputPacket CrewPilot::drive(
     } else {
       order = Orders::Order{};
     }
+    // Casting: stand and let it land. A new move order would stop it.
+    if (me.castSlot >= 0) {
+      input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+      input.moveX = input.moveY = 0;
+    }
 
-    if (me.characterId == Arena::CharacterId::Isaac) {
+    if (crew && target && crew->rotate(me, players, enemies, target, input)) {
+      // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.
+    } else if (me.characterId == Arena::CharacterId::Isaac) {
       isaacInput(me, players, patient, target, input);
       if (reviving && me.chargeSlot < 0 &&
           (input.buttons &
@@ -956,7 +1284,7 @@ ClientInputPacket CrewPilot::drive(
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
-      zephyrInput(me, enemies, *target, input);
+      zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
     } else if (target) {

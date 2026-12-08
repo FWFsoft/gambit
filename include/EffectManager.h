@@ -100,6 +100,18 @@ class EffectManager {
   void setDotCallback(std::function<void(const DotTick&)> callback) {
     dotCallback = std::move(callback);
   }
+  // Wound and Poison ticks on a player: when set, the owner deals them as
+  // damage (shields, guards, saves) and returns the health actually lost.
+  // Unset, a tick takes health directly.
+  using PlayerDotHandler = std::function<float(
+      uint32_t playerId, float amount, uint32_t sourceId, EffectType type)>;
+  // The ledger bucket (ability slot) a hero's new effect is credited to,
+  // for the sim's metrics; set by AbilitySystem.
+  using CreditSlotFn = std::function<int(uint32_t sourceId)>;
+  void setCreditSlotFn(CreditSlotFn fn) { creditSlotFn = std::move(fn); }
+  void setPlayerDotHandler(PlayerDotHandler handler) {
+    playerDotHandler = std::move(handler);
+  }
 
  private:
   bool playerHealingEnabled = true;
@@ -121,6 +133,10 @@ class EffectManager {
                            float entityY, float mendRate = 1.0f,
                            float woundFloor = 0.0f);
   std::function<void(const DotTick&)> dotCallback;
+  PlayerDotHandler playerDotHandler;
+  CreditSlotFn creditSlotFn;
+  // How much a Wound or Poison tick deals now (0 between ticks).
+  float dueTick(EffectInstance& instance, float deltaTime);
 
   bool canApplyEffect(const ActiveEffects& activeEffects,
                       EffectType type) const;

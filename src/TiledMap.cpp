@@ -266,6 +266,20 @@ void TiledMap::extractEnemySpawns() {
             elite = prop.getBoolValue();
           }
         }
+        // Instance mobs (tools/maps/generate_instance.py).
+        EnemySpawn inst;
+        for (const auto& prop : properties) {
+          const std::string& key = prop.getName();
+          if (key == "mob" && prop.getType() == tmx::Property::Type::String) {
+            inst.mob = Arena::instanceMobFromKey(prop.getStringValue().c_str());
+            assert(inst.mob != Arena::InstanceMob::None);
+          } else if (prop.getType() == tmx::Property::Type::Int) {
+            if (key == "pack") inst.pack = prop.getIntValue();
+            if (key == "pull") inst.pull = prop.getIntValue();
+            if (key == "forces") inst.forces = prop.getIntValue();
+            if (key == "gate") inst.gate = prop.getIntValue();
+          }
+        }
 
         // Skip if no enemy_type property
         if (enemyTypeStr.empty()) {
@@ -304,6 +318,15 @@ void TiledMap::extractEnemySpawns() {
         spawn.name = object.getName();
         spawn.elite = elite;
         spawn.sites = siteMask(object);
+        spawn.mob = inst.mob;
+        spawn.pack = inst.pack;
+        spawn.pull = inst.pull;
+        spawn.forces = inst.forces;
+        spawn.gate = inst.gate;
+        if (spawn.mob != Arena::InstanceMob::None) {
+          spawn.type = Arena::instanceMobDef(spawn.mob).body;
+          spawn.elite = Arena::instanceMobDef(spawn.mob).elite;
+        }
 
         enemySpawns.push_back(spawn);
 

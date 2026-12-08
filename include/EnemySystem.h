@@ -108,6 +108,20 @@ class EnemySystem {
   // Puts the taunter at the top of the enemy's table for durationMs.
   void taunt(uint32_t enemyId, uint32_t playerId, float durationMs);
 
+  // ---- Instances (docs/design/INSTANCE_0.md) ------------------------------
+  // On: map camps with an instance mob spawn with its kit, packs pull
+  // together, aggro is aggroRange, and casters need line of sight.
+  void setInstance(bool on, float aggroRange) {
+    instance = on;
+    instanceAggro = aggroRange;
+  }
+  bool isInstance() const { return instance; }
+  // A wipe: every living mob goes home at full health, its pack un-pulled.
+  void resetInstanceMobs();
+  void resetInstanceMob(Enemy& enemy);
+  // Can (x0, y0) see (x1, y1)? Walls and pillars (blocked terrain) block it.
+  bool lineOfSight(float x0, float y0, float x1, float y1) const;
+
   // Mythic+ pack spike (docs/design/MPLUS_SPIKE.md).
   // An Interrupt: stops any cast, hard or soft. False if it was not casting.
   bool interrupt(Enemy& enemy, uint32_t byPlayerId);
@@ -166,6 +180,14 @@ class EnemySystem {
   // A Warden's chained prisoners (living, not freed).
   std::vector<Enemy*> chainedPrisoners(uint32_t wardenId);
 
+  // Hex totems (#126). A Winger's heal landing on a hero at (x, y) burns
+  // out every planted totem whose field reaches them (the healer gets the
+  // kill); a purify there turns each into a buff zone. Returns how many.
+  int cleanseHexAt(float x, float y, uint32_t heroId);
+  int purifyHexAt(float x, float y, uint32_t heroId);
+  // A planted totem whose field covers (x, y), or null.
+  Enemy* hexFieldAt(float x, float y);
+
   // Record an enemy death (for DoT and other non-combat deaths)
   void recordDeath(uint32_t enemyId, uint32_t killerId) {
     pendingDeaths.push_back({enemyId, killerId});
@@ -182,6 +204,27 @@ class EnemySystem {
   }
 
  private:
+  // Instances (INSTANCE_0.md).
+  bool instance = false;
+  float instanceAggro = Arena::Tuning::Inst::AGGRO_RANGE;
+  void configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn);
+  // The pack is pulled: everyone in it joins the fight, on `playerId`.
+  void engagePack(Enemy& puller, uint32_t playerId);
+  // An instance mob's own kit, before the shared AI. True: it used the
+  // frame (winding up a special, or a pylon, which never moves).
+  bool updateInstanceMob(Enemy& enemy,
+                         std::unordered_map<uint32_t, Player>& players,
+                         float deltaTime, bool canAct);
+  // A Thug's Acid Splash where it died.
+  void acidSplash(const Enemy& thug);
+  // Walk toward (gx, gy) around walls: the next point to head for.
+  void steer(Enemy& enemy, float gx, float gy, float deltaTime,
+             float& outX, float& outY);
+  // A random living hero within `range` that `enemy` can see, or null.
+  Player* randomHeroInSight(const Enemy& enemy,
+                            std::unordered_map<uint32_t, Player>& players,
+                            float range);
+
   std::function<void(const Enemy&)> onCivilianDrop;
   float damageMultiplier = 1.0f;
   float questionDamageMultiplier = Arena::Tuning::QUESTION_DAMAGE_MULT;
@@ -275,6 +318,15 @@ class EnemySystem {
                      uint32_t& catcher) const;
   // A prisoner trails its Warden, or flees once free (issue #108).
   void updatePrisoner(Enemy& enemy, float deltaTime);
+  // A planted Hex totem keeps its debuff on heroes in its field (#126).
+  void updateHexField(Enemy& enemy,
+                      std::unordered_map<uint32_t, Player>& players,
+                      float deltaTime);
+  // A Burner: quenched at the water's edge, else its fire burns (#126).
+  void updateBurner(Enemy& enemy, std::unordered_map<uint32_t, Player>& players,
+                    float deltaTime);
+  // The Bruiser's haymaker lands (#126).
+  void resolveBruiser(Enemy& enemy, float damage, float dirX, float dirY);
   const Player* pickDiveVictim(const Enemy& enemy,
                                const std::unordered_map<uint32_t, Player>& players) const;
   float lastChannelStartMs = -1e9f;

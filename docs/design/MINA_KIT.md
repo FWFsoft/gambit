@@ -26,17 +26,24 @@ a thrown shield, and sets off when she chooses.
   explodes on contact. It still deals a little damage, but **never adds
   Heat**. A Kick pressed too early is a mini ball, so mistiming costs the
   Heat, not the damage.
-- **The auto can take it.** Boot Shot (the auto) kicks the ball at her
-  target when it is at her feet: one head, no Heat, and back. If she is late
-  to Kick the returning ball, her next auto takes it and that trip's Heat is
-  lost. The auto leaves the ball alone during the 200 ms Perfect window.
-- **It is C4.** The ball never goes off by itself. She spends the Heat with
-  one of three moves, each suited to a different shape of pack:
-  - **Detonate:** an area.
-  - **Penalty:** one target.
-  - **Scatter Shot:** five spots.
-
-  A spent ball re-forms at her feet, cold, after 1.2 s.
+- **The auto never takes it.** Boot Shot (the auto) is always a mini ball.
+  The ball is left for her buttons, so a ball at her feet is a choice:
+  Kick it on, or spend its Heat with Penalty, Stick or Scatter Shot.
+- **Energy.** Kick, her main builder, costs 25 energy (100 max, 12 back a
+  second). A Perfect Kick gives 15 back, so good timing nearly pays for
+  itself and mashing runs dry. Everything else is free.
+- **Three jobs (the 2026-12-08 rework).**
+  - **Build Heat:** Kick (+1 a head), Stick (the ball rides one enemy:
+    +1 every 1.5 s, and its blast ramps), Call for It (+1 for every enemy
+    the ball passes on the way back).
+  - **Cash in without spending:** Penalty (an execute) and Scatter Shot
+    (two or more targets) read the ball's Heat and leave it on the ball.
+  - **Spend:** Detonate (and the Big One) set the ball off. A spent ball
+    re-forms at her feet, cold, after 1.2 s.
+- **The nuke:** Stick a priority target, Call for It back through the pack
+  to fill the ball, Penalty the target (the ball goes in and stays on it,
+  the target is primed), then Detonate: an execute on everyone it catches
+  (every enemy in the blast below 40% takes x2.5).
 
 A Striker has no crowd control (`ARCHETYPES.md`): none of her moves stun,
 root or move enemies. Like every Striker, she gets +50% damage on stunned,
@@ -49,17 +56,17 @@ different shape:
 
 | Key | Ability | Cooldown | Heat | With the ball | Without |
 | --- | --- | --- | --- | --- | --- |
-| Auto | **Boot Shot** | 0.65 s | none | kick it at the target: one head (16), back | mini ball, 10 in 40 |
-| Q | **Kick** | GCD | **builds**, +1 a head | 3 heads (12 each), back; Perfect: +1 Heat, 4 heads, 18 each | mini ball, 14 in 60 |
-| W | **Stick** | 8 s | **holds** | flies to one enemy and rides it until set off | mini sticky bomb: 30 in 70 after 1 s |
-| E | **Detonate** | GCD | **spends**, area | off where it is: 20 + 10 per Heat, radius 70 + 9 per Heat. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |
-| Shift+Q | **Penalty** | 10 s, 0.6 s cast | **spends**, one target | 40 + 16 per Heat on one enemy, no splash; x1.5 below 40% health | weak shot, 30 |
-| Shift+E | **Scatter Shot** | 12 s | **splits** | five balls in a fan, each 35% of Detonate's damage in 60 | three mini balls |
+| Auto | **Boot Shot** | 0.65 s | none | mini ball, 10 in 40 (never takes the ball) | same |
+| Q | **Kick** | GCD, 25 energy | **builds**, +1 a head | 3 heads (12 each), back; Perfect: +1 Heat, 4 heads, 18 each, 15 energy back. The Big One first when it is hers to kick | mini ball, 14 in 60 |
+| W | **Stick** | 8 s | **builds** | a ball (the Big One first) flies to one enemy and rides it: +1 Heat every 1.5 s, and its blast +10% a second, up to +60% | mini sticky bomb: 30 in 70 after 1 s |
+| E | **Detonate** | none, off GCD | **spends**, area | off where it is: (20 + 10 per Heat) x Stick's ramp, radius 70 + 9 per Heat. If it catches Penalty's primed target: x2.5 on everyone in it below 40%, x1.5 on the primed target above. At 10 Heat a Golazo: allies within 300 +1 Empowered | (needs a ball) |
+| Shift+Q | **Penalty** | 8 s, 0.6 s cast | **reads**, one target | an execute: 30 + 12 per Heat on one enemy, x2.5 below 40%; no Heat spent. The mark first. With the ball at her feet it goes in and stays on the target. Primes the target for 4 s: her next Detonate or Big One that catches it is an execute on everyone it hits | same, the ball stays |
+| Shift+E | **Scatter Shot** | 10 s | **reads** | five balls in a fan, each 10 + 6 per Heat in 60, going off on the first enemy; no Heat spent | (a ball forming) three mini balls |
 | Shift+W | **Bicycle Kick** | 14 s, off GCD | **leaves it** | flips back 160; the ball stays armed where she stood | a mini mine (30 in 80) where she stood |
-| Shift+F | **Call for It** | 10 s, off GCD | **keeps it** | the ball comes straight back, hitting everything on the way (15 + 2 per Heat), and lands in the Perfect window | (needs a ball away) |
-| R | **The Big One** | 60 s | its own | lob the big bomb (500 range). Her ball bounces off it (+1 to both) and her blasts near it heat it. R again: 40 + 14 per Heat in 140 + 10 per Heat. Off by itself after 12 s | same |
+| Shift+F | **Call for It** | 10 s, off GCD | **builds** | every ball away (hers and the Big One) comes straight back, hitting everything on the way (15 + 2 per Heat) and +1 Heat a head, ramp kept; lands in the Perfect window | (needs a ball away) |
+| R | **The Big One** | 60 s | its own | a second ball drops at her feet. Kick and Stick send it first: 18 a head (Perfect 1.5×), +1 Heat a head, back with its own Perfect window. Her blasts near it heat it. R again sets it off wherever it is: (40 + 14 per Heat) x its Stick ramp, in 140 + 10 per Heat; it cashes in Penalty's prime too. Off by itself after 12 s | same |
 | D | **Step-over** | 8 s, off GCD | | a quick dash; running over the ball takes it, ready for a Perfect Kick | same |
-| F | **Mark Your Man** | 15 s, off GCD | | a bounty for 12 s: the ball goes to the mark first. When it dies, allies within 600 get +1 Empowered and her ball gains +2 Heat | same |
+| F | **Mark Your Man** | 3 s, off GCD | | a bounty for 12 s, quick to move: the ball and Penalty go to the mark first. When it dies, allies within 600 get +1 Empowered and her ball gains +2 Heat | same |
 | Shift+R | **In the Zone** | 60 s, off GCD | | 10 s: the ball flies 40% faster, every Kick gets +1 head, and the Perfect window is twice as wide | same |
 | Shift+D | **Dive** | 25 s, off GCD | | she goes down: 1 s of no damage, and every enemy forgets her | same |
 
@@ -68,18 +75,33 @@ Her own blasts count.
 
 ## A fight with her
 
-1. Mark the elite. Kick into the pack, then Kick again as the ball lands. A
-   few Perfect Kicks take the ball to 10 Heat.
-2. Drop the Big One on the clump and Kick off it: both balls heat up.
-3. Spend the Heat on the shape the pack makes:
-   - A clump: Detonate mid-bounce.
-   - The elite, or anything nearly dead: Penalty.
-   - A spread pack: Scatter Shot.
-4. A brute runs at the healer: Stick on it, then Detonate when it arrives.
+1. Kick into the pack, then Kick again as the ball lands (Perfect: energy
+   back). Stick the elite; Call for It back through the pack.
+2. Drop the Big One at her feet and Kick (or Stick) it into the pack. Set
+   it off when hot, or once its ramp is up.
+3. Cash in without spending, as often as they are ready:
+   - Anything below 40% (the most health left first): move the mark onto
+     it. Early in the window, while it would live through Penalty, get
+     the ball hot (Call it home through the pack if it is away), Penalty
+     it, then Detonate onto it: Penalty reads the Heat, Detonate spends
+     it, so Penalty first, and the blast executes everyone it catches.
+     Late in the window Penalty would just kill it: then it is only a
+     finisher, and only if less than half of it is overkill.
+   - Two or more in front of her: Scatter Shot.
+   - One alone, or a big one: Penalty, then Detonate onto it (primed).
+4. Spend: Detonate mid-bounce in a clump, on a ramped Stick, or on a
+   primed target.
 5. The pack comes for her: Bicycle Kick out, leaving the ball armed behind
    her, then Detonate it on them. Or Dive.
 6. Call for It brings a ball back from far away, hitting everything on the
    way, ready for a Perfect Kick.
+
+## The 2026-12-08 rework in the instance batch (8 seeds, crew brain)
+
+Per run: Detonate 59 presses, 47% of her damage (was 61%); Penalty 38
+(28 executes, 25 primes cashed by a Detonate); Scatter Shot 20 (12%);
+Stick 38; Call for It 30 (+72 Heat); Kick 147 (was 337). DPS 262 ±32
+(was 286 ±31).
 
 ## Tuning so far (ArenaSim, `--pack 6`, crew Volgore, Isaac, Mina, Zephyr)
 
@@ -94,11 +116,46 @@ Her own blasts count.
   once every six seconds.
 - **Where her damage comes from:** about 35% Kick heads, 20% mini balls,
   20% Detonate, 15% the Big One and 10% Penalty. The Big One goes off at
-  about 5 Heat.
+  about 8 Heat (kicked about 17 times a run, 7 of them Perfect).
 - **The numbers are conservative.** The pilot still holds a full ball too
   long, and a person will not land 80% Perfect Kicks.
 - **What to tune after a playtest:** Kick damage, Detonate scaling and the
   Perfect window.
+
+### 2026-12-08: Detonate off the global cooldown (instance route, 8 seeds)
+
+Detonate was on the GCD. A Kick starts the 600 ms GCD and the ball's trip
+out and back takes about 580 ms, so after a Kick, Detonate was never ready
+while the ball was in the pack: "Detonate mid-bounce" could not be done,
+by a person or the bot. The bot looped Perfect Kicks at a full 10 Heat
+(81% of her fight time was spent full) and spent once every 14 s.
+
+| Seeds 1 to 8, crew Volgore, Isaac, Mina, Zephyr | Before | After |
+| --- | --- | --- |
+| Mina DPS | 152 ± 12 | 244 ± 34 |
+| Volgore DPS | 187 ± 16 | 173 ± 16 |
+| Ball spends per run | 28, at 9.7 Heat | 98, at 8.8 Heat |
+| Hero deaths per run | 1.8 | 1.2 |
+| Pulls 2 to 4 | 64, 85, 119 s | 48, 73, 89 s |
+
+(± is a 95% interval.) **Open:** Detonate is now 65% of her damage, and
+Penalty, Scatter Shot, Stick and Call for It are rarely pressed. Instance
+trash comes in clumps, where Detonate is the right answer, so this may be
+the content, not the kit; check against single elites and the boss before
+retuning.
+
+### 2026-12-08: Rotation audit (8 seeds)
+
+- Kit: matches this sheet; no bugs found in the code.
+- Pilot: catches about 91% of returns as Perfect Kicks (a person will
+  catch fewer). It now Detonates only at 10 Heat, so every spend is a
+  Golazo: 83 spends a run at 9.8 Heat on average. Mina 281 DPS, Volgore
+  204, her amp to the crew 93 per second.
+- Fixed: Mark Your Man on a target out of range, and presses into the
+  action lock, used to freeze her rotation.
+- Her ball is away or re-forming about 85% of her fight time (gone 38%,
+  out 47%); while it is, her Kicks are mini balls.
+- Still rarely pressed on trash: Penalty, Scatter Shot, Stick, Call for It.
 
 ## Clarity
 
@@ -113,12 +170,14 @@ Her own blasts count.
   mini ball is the same C4 ball, smaller, so it reads as "her ball, but
   less".
 - **The Big One** is its own model, twice the ball's size, with its own
-  blast ring and pips.
+  blast ring and pips. At her feet it sits on the side away from her ball;
+  a white ring around it means a Kick now is Perfect off it.
 - **Her mark** has a bounty reticle over it.
 - **In the Zone** puts a gold ring at her feet.
 - **Her HUD** shows a 10-pip Heat bar and where the ball is: "KICK NOW",
   "at your feet", "bouncing", "coming back", "stuck on", "planted" or
-  "forming". It also shows the Big One's Heat while it is down.
+  "forming". It also shows the Big One's Heat while it is out, and
+  "KICK NOW" for its Perfect window.
 
 **Open Clarity questions for a playtest:**
 

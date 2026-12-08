@@ -1,0 +1,1601 @@
+#include "CrewBrain.h"
+
+#include <behaviortree_cpp/bt_factory.h>
+#ifdef GAMBIT_WITH_GROOT
+#include <behaviortree_cpp/loggers/groot2_publisher.h>
+#endif
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+
+#include "ArenaData.h"
+#include "Logger.h"
+#include "MovementInput.h"
+#include "ObjectiveSystem.h"
+
+struct GrootHandle {
+#ifdef GAMBIT_WITH_GROOT
+  std::unique_ptr<BT::Groot2Publisher> publisher;
+#endif
+};
+
+namespace {
+
+float dist(float x0, float y0, float x1, float y1) {
+  return std::hypot(x1 - x0, y1 - y0);
+}
+
+bool hostile(const Enemy &enemy) {
+  if (enemy.type == Arena::EnemyKind::VenoxaridDiver &&
+      enemy.dive != Enemy::Dive::Latched) {
+    return false;
+  }
+  if (Arena::isPrisoner(enemy.type))
+    return false;
+  return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
+}
+
+bool crewHero(const Player &p) { return p.characterId != 0 && p.isAlive(); }
+
+// Buttons for a slot, per kit layout (the inverse of slotsFromButtons).
+uint8_t buttonsForSlot(const Arena::KitInfo &kit, int slot) {
+  using namespace InputButtons;
+  constexpr uint8_t SHIFT = Mobility;
+  if (!kit.twelveSlot) {
+    switch (slot) {
+    case 0:
+      return Primary;
+    case 1:
+      return Secondary;
+    case 2:
+      return Special;
+    case 3:
+      return Mobility;
+    case 4:
+      return Core;
+    case 9:
+      return Flash;
+    default:
+      return 0;
+    }
+  }
+  switch (slot) {
+  case 0:
+    return Primary;
+  case 1:
+    return Special;
+  case 2:
+    return Secondary;
+  case 3:
+    return Core;
+  case 5:
+    return SHIFT | Special;
+  case 6:
+    return SHIFT | Secondary;
+  case 7:
+    return SHIFT | Core;
+  case 8:
+    return Ultimate;
+  case 10:
+    return Flash;
+  case 11:
+    return CoreF;
+  case 12:
+    return SHIFT | Ultimate;
+  case 13:
+    return SHIFT | Flash;
+  case 14:
+    return SHIFT | CoreF;
+  default:
+    return 0;
+  }
+}
+
+bool slotReady(const Player &player, int slot) {
+  const Arena::KitInfo *kit = Arena::kitInfo(player.characterId);
+  const Arena::AbilityInfo *info =
+      kit ? Arena::slotAbility(*kit, slot) : nullptr;
+  // As the server judges a press (AbilitySystem): the action lock holds
+  // every button, on the GCD or off it. A rule that presses into the lock
+  // is refused and blocks every rule below it.
+  return info && player.cooldownMs[slot] <= 0.0f &&
+         player.actionLockMs <= 0.0f && (!info->onGcd || player.gcdMs <= 0.0f);
+}
+
+} // namespace
+
+const char *Crew::modeName(Mode mode) {
+  switch (mode) {
+  case Mode::Idle:
+    return "idle";
+  case Mode::Travel:
+    return "travel";
+  case Mode::Pull:
+    return "pull";
+  case Mode::Work:
+    return "work";
+  case Mode::Fight:
+    return "fight";
+  }
+  return "?";
+}
+
+// A CPU's rotation tree and what its nodes read and write this tick.
+struct CrewBrain::Hero {
+  uint32_t characterId = 0;
+  BT::Blackboard::Ptr bb;
+  std::unique_ptr<BT::Tree> tree;
+  const Player *me = nullptr;
+  ClientInputPacket *input = nullptr;
+  std::unordered_map<std::string, std::pair<float, float>> aims;
+  std::string lastCast;
+  int lastCastSlot = -1;
+  // Isaac: each ally's recent damage taken (health a second, smoothed over
+  // ~2 s) for time to death, and who a save just went to (no doubling up).
+  std::unordered_map<uint32_t, float> lastHp, dps, savedMs;
+  uint32_t dangerId = 0;
+  // Steering.
+  bool arrived = false;
+  float spotX = 0.0f, spotY = 0.0f;
+  bool hasSpot = false;
+  int spotTicks = 0;
+};
+
+struct CrewBrain::World {
+  const Players *players = nullptr;
+  const Enemies *enemies = nullptr;
+  const MatchStatePacket *match = nullptr;
+  float dtMs = 0.0f;
+};
+
+namespace {
+
+// <Cast slot="7" aim="target"/>: press the slot's keys (once: a key still
+// held from last tick is let up first) aimed at a named point.
+class CastNode : public BT::SyncActionNode {
+public:
+  CastNode(const std::string &name, const BT::NodeConfig &config)
+      : BT::SyncActionNode(name, config) {}
+  static BT::PortsList providedPorts() {
+    return {BT::InputPort<int>("slot"),
+            BT::InputPort<std::string>("aim", "target",
+                                       "a named aim point (see the sensors)")};
+  }
+  BT::NodeStatus tick() override {
+    auto *hero = config().blackboard->get<CrewBrain::Hero *>("hero");
+    const int slot = getInput<int>("slot").value();
+    const std::string aim = getInput<std::string>("aim").value();
+    const Arena::KitInfo *kit = Arena::kitInfo(hero->me->characterId);
+    assert(kit);
+    const uint8_t buttons = buttonsForSlot(*kit, slot);
+    assert(buttons != 0 && "Cast: no key for that slot on this kit");
+    auto point = hero->aims.find(aim);
+    if (point == hero->aims.end()) {
+      throw BT::RuntimeError("Cast: unknown aim point '" + aim + "'");
+    }
+    hero->input->aimX = point->second.first;
+    hero->input->aimY = point->second.second;
+    hero->input->buttons =
+        (hero->me->buttons & buttons) == buttons ? 0 : buttons;
+    hero->lastCast = name();
+    hero->lastCastSlot = slot;
+    return BT::NodeStatus::SUCCESS;
+  }
+};
+
+} // namespace
+
+CrewBrain::CrewBrain(const CollisionSystem *collision, float worldW,
+                     float worldH, const std::string &treeDir)
+    : nav(collision, worldW, worldH), isCpu(isCpuPlayer), treeDir(treeDir),
+      factory(std::make_unique<BT::BehaviorTreeFactory>()),
+      world(std::make_unique<World>()) {
+  registerNodes();
+  namespace fs = std::filesystem;
+  if (!fs::is_directory(treeDir)) {
+    Logger::error("CrewBrain: no tree directory " + treeDir);
+    std::abort();
+  }
+  for (const auto &entry : fs::directory_iterator(treeDir)) {
+    if (entry.path().extension() == ".xml") {
+      factory->registerBehaviorTreeFromFile(entry.path().string());
+    }
+  }
+  crewTree = std::make_unique<BT::Tree>(factory->createTree("Crew"));
+  if (std::getenv("GAMBIT_GROOT"))
+    enableGroot();
+}
+
+CrewBrain::~CrewBrain() = default;
+
+void CrewBrain::enableGroot() {
+#ifndef GAMBIT_WITH_GROOT
+  Logger::info("CrewBrain: Groot2 not built in (configure with "
+               "-DGAMBIT_WITH_GROOT=ON)");
+#else
+  if (grootOn)
+    return;
+  grootOn = true;
+  auto handle = std::make_unique<GrootHandle>();
+  handle->publisher =
+      std::make_unique<BT::Groot2Publisher>(*crewTree, nextGrootPort);
+  Logger::info("CrewBrain: Groot2 crew tree on port " +
+               std::to_string(nextGrootPort));
+  nextGrootPort += 2;
+  groot.push_back(std::move(handle));
+#endif
+}
+
+void CrewBrain::registerNodes() {
+  factory->registerNodeType<CastNode>("Cast");
+  factory->registerSimpleCondition("ChooseAnchor", [this](BT::TreeNode &) {
+    return chooseAnchor() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+  });
+  factory->registerSimpleCondition("PackEngaged", [this](BT::TreeNode &) {
+    return packEngaged() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+  });
+  factory->registerSimpleCondition("TankIsCpu", [this](BT::TreeNode &) {
+    return tankIsCpu() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+  });
+  factory->registerSimpleCondition("ChoosePull", [this](BT::TreeNode &) {
+    return choosePull() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+  });
+  factory->registerSimpleAction("AssignFight", [this](BT::TreeNode &) {
+    assignFight();
+    return BT::NodeStatus::SUCCESS;
+  });
+  factory->registerSimpleAction("AssignPull", [this](BT::TreeNode &) {
+    assignPull();
+    return BT::NodeStatus::SUCCESS;
+  });
+  factory->registerSimpleAction("AssignTravel", [this](BT::TreeNode &) {
+    assignTravel();
+    return BT::NodeStatus::SUCCESS;
+  });
+  factory->registerSimpleAction("ChooseObjective", [this](BT::TreeNode &) {
+    chooseObjective();
+    return BT::NodeStatus::SUCCESS;
+  });
+  factory->registerSimpleCondition("HasObjective", [this](BT::TreeNode &) {
+    return hasObjective() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+  });
+  factory->registerSimpleCondition("ObjectiveGuarded", [this](BT::TreeNode &) {
+    return objectiveGuarded() ? BT::NodeStatus::SUCCESS
+                              : BT::NodeStatus::FAILURE;
+  });
+  factory->registerSimpleAction("AssignWork", [this](BT::TreeNode &) {
+    assignWork();
+    return BT::NodeStatus::SUCCESS;
+  });
+}
+
+bool CrewBrain::hasTree(uint32_t characterId) const {
+  const Arena::KitInfo *kit = Arena::kitInfo(characterId);
+  if (!kit)
+    return false;
+  const auto names = factory->registeredBehaviorTrees();
+  return std::find(names.begin(), names.end(), kit->name) != names.end();
+}
+
+CrewBrain::Hero *CrewBrain::heroFor(const Player &me) {
+  auto &slot = heroes[me.id];
+  if (slot && slot->characterId == me.characterId)
+    return slot.get();
+  slot = std::make_unique<Hero>();
+  slot->characterId = me.characterId;
+  return slot.get();
+}
+
+Crew::Post CrewBrain::postOf(const Player &player) const {
+  const Arena::KitInfo *kit = Arena::kitInfo(player.characterId);
+  if (!kit)
+    return Crew::Post::Melee;
+  switch (Arena::combatArchetype(*kit, player.resource)) {
+  case Arena::Archetype::Defender:
+    return Crew::Post::Tank;
+  case Arena::Archetype::Winger:
+    return Crew::Post::Healer;
+  default:
+    break;
+  }
+  const float range =
+      Arena::hasAutoAttack(player.characterId)
+          ? Arena::attackRange(player.characterId, player.resource)
+          : 150.0f;
+  return range >= 150.0f ? Crew::Post::Ranged : Crew::Post::Melee;
+}
+
+const Crew::Order &CrewBrain::orderFor(uint32_t id) const {
+  static const Crew::Order none;
+  auto it = orders.find(id);
+  return it == orders.end() ? none : it->second;
+}
+
+// ---------------------------------------------------------------------------
+// The tick
+// ---------------------------------------------------------------------------
+
+void CrewBrain::update(const Players &players, const Enemies &enemies,
+                       const MatchStatePacket &match, float dtMs) {
+  world->players = &players;
+  world->enemies = &enemies;
+  world->match = &match;
+  world->dtMs = dtMs;
+
+  // The crew roams the zone around the ship: bake that, with room to spare.
+  if (match.zoneRadius > 0.0f) {
+    nav.setFocus(match.shipX, match.shipY,
+                 std::max(match.zoneRadius, 2000.0f) + 600.0f);
+  }
+  nav.refresh(dtMs);
+  std::vector<uint32_t> alive;
+  for (const auto &[id, p] : players) {
+    if (!crewHero(p))
+      continue;
+    alive.push_back(id);
+    nav.syncAgent(id, p.x, p.y, p.vx, p.vy, p.moveSpeed * p.speedMult);
+  }
+  nav.dropAgentsExcept(alive);
+  nav.update(dtMs);
+
+  orders.clear();
+  const auto phase = static_cast<Arena::MatchPhase>(match.phase);
+  const bool combat = phase == Arena::MatchPhase::Round ||
+                      phase == Arena::MatchPhase::BossFight;
+  crewMode = Crew::Mode::Idle;
+  if (!combat) {
+    fightStarted = false;
+    pullId = 0;
+    objective = worker = 0;
+    return;
+  }
+  for (auto *bans : {&bannedEnemies, &bannedObjectives}) {
+    for (auto it = bans->begin(); it != bans->end();) {
+      it->second -= dtMs;
+      it = it->second <= 0.0f ? bans->erase(it) : std::next(it);
+    }
+  }
+  crewTree->tickExactlyOnce();
+}
+
+bool CrewBrain::chooseAnchor() {
+  const Players &players = *world->players;
+  anchor = tank = 0;
+  uint32_t firstCpu = 0;
+  for (const auto &[id, p] : players) {
+    if (!crewHero(p))
+      continue;
+    if (postOf(p) == Crew::Post::Tank && (tank == 0 || id < tank))
+      tank = id;
+    if (!isCpu(id) && (anchor == 0 || id < anchor))
+      anchor = id;
+    if (isCpu(id) && (firstCpu == 0 || id < firstCpu))
+      firstCpu = id;
+  }
+  // The tank leads the crew, a human player included (decided by a human,
+  // DECISIONS.md 2026-12-06); with no tank, the human; with neither, the
+  // first CPU.
+  human = anchor;
+  if (tank != 0)
+    anchor = tank;
+  else if (anchor == 0)
+    anchor = firstCpu;
+  if (anchor == 0)
+    return false;
+  const Player &a = players.at(anchor);
+  const float speed = std::hypot(a.vx, a.vy);
+  if (speed > 30.0f) {
+    // Smoothed, so a jink does not swing the whole formation.
+    headingX = headingX * 0.85f + (a.vx / speed) * 0.15f;
+    headingY = headingY * 0.85f + (a.vy / speed) * 0.15f;
+    const float h = std::max(0.001f, std::hypot(headingX, headingY));
+    headingX /= h;
+    headingY /= h;
+  }
+  crewMode = Crew::Mode::Travel;
+  return true;
+}
+
+bool CrewBrain::packEngaged() {
+  const Players &players = *world->players;
+  const Enemies &enemies = *world->enemies;
+  float crewX = 0.0f, crewY = 0.0f;
+  int crewN = 0;
+  for (const auto &[id, p] : players) {
+    if (!crewHero(p))
+      continue;
+    crewX += p.x;
+    crewY += p.y;
+    crewN++;
+  }
+  if (crewN == 0)
+    return false;
+  crewX /= crewN;
+  crewY /= crewN;
+  std::vector<const Enemy *> engaged;
+  for (const auto &[id, e] : enemies) {
+    if (!hostile(e))
+      continue;
+    auto victim = players.find(e.targetPlayerId);
+    const bool onCrew = victim != players.end() && crewHero(victim->second);
+    const bool boss = id == world->match->bossId;
+    // The ship under attack comes first, wherever the crew is.
+    const bool raid = e.targetShip && dist(e.x, e.y, world->match->shipX,
+                                           world->match->shipY) < 900.0f;
+    // Anything on one of the crew is the crew's fight, measured from the
+    // one it is on: a caster poisoning a straggler from range kept the
+    // rest walking away while she died (seed 7, pull 3).
+    const bool onStraggler =
+        onCrew && dist(victim->second.x, victim->second.y, e.x, e.y) < 900.0f;
+    if (raid || onStraggler ||
+        ((onCrew || boss) && dist(crewX, crewY, e.x, e.y) < 900.0f)) {
+      engaged.push_back(&e);
+    }
+  }
+  if (engaged.empty()) {
+    fightStarted = false;
+    return false;
+  }
+  // The pack: what is engaged, plus whatever stands with it.
+  float sx = 0.0f, sy = 0.0f;
+  int n = 0;
+  for (const auto &[id, e] : enemies) {
+    if (!hostile(e))
+      continue;
+    bool inPack = false;
+    for (const Enemy *g : engaged) {
+      if (dist(g->x, g->y, e.x, e.y) < 260.0f) {
+        inPack = true;
+        break;
+      }
+    }
+    if (!inPack)
+      continue;
+    sx += e.x;
+    sy += e.y;
+    n++;
+  }
+  packCx = sx / n;
+  packCy = sy / n;
+  if (!fightStarted) {
+    // From the crew (without the tank, who may already be in it) to the
+    // pack: the tank holds the far side, the rest stay on this one.
+    float ox = 0.0f, oy = 0.0f;
+    int on = 0;
+    for (const auto &[id, p] : players) {
+      if (!crewHero(p) || id == tank)
+        continue;
+      ox += p.x;
+      oy += p.y;
+      on++;
+    }
+    if (on == 0) {
+      ox = crewX;
+      oy = crewY;
+    } else {
+      ox /= on;
+      oy /= on;
+    }
+    float ax = packCx - ox, ay = packCy - oy;
+    float len = std::hypot(ax, ay);
+    if (len < 1.0f) {
+      ax = headingX;
+      ay = headingY;
+      len = 1.0f;
+    }
+    axisX = ax / len;
+    axisY = ay / len;
+    fightStarted = true;
+  }
+  crewMode = Crew::Mode::Fight;
+  pullId = 0;
+  return true;
+}
+
+bool CrewBrain::tankIsCpu() const { return tank != 0 && isCpu(tank); }
+
+bool CrewBrain::choosePull() {
+  const Players &players = *world->players;
+  const Enemies &enemies = *world->enemies;
+  const Player &ref = players.at(anchor);
+  // The CPU tank leads (it is the anchor): the nearest real pack within
+  // reach of it, wherever the human is.
+  const float radius = 1400.0f;
+  const Enemy *best = nullptr;
+  float bestScore = -1e9f;
+  for (const auto &[id, e] : enemies) {
+    if (!hostile(e) || e.targetShip || bannedEnemies.count(id))
+      continue;
+    const float d = dist(ref.x, ref.y, e.x, e.y);
+    if (d > radius)
+      continue;
+    float score = -d;
+    // A real pack over a straggler; a waiting camp is what gets pulled.
+    int with = 0;
+    for (const auto &[oid, o] : enemies) {
+      if (oid != id && hostile(o) && dist(e.x, e.y, o.x, o.y) < 260.0f)
+        with++;
+    }
+    score += 60.0f * std::min(with, 6);
+    if (e.campGuard)
+      score += 150.0f;
+    if (id == pullId)
+      score += 200.0f; // keep the one already chosen
+    if (score > bestScore) {
+      bestScore = score;
+      best = &e;
+    }
+  }
+  pullId = best ? best->id : 0;
+  if (pullId)
+    crewMode = Crew::Mode::Pull;
+  return pullId != 0;
+}
+
+void CrewBrain::slotAround(float ax, float ay, float hx, float hy,
+                           bool includeTank) {
+  const Players &players = *world->players;
+  const float px = -hy, py = hx;
+  int melee = 0, ranged = 0, healers = 0;
+  std::vector<uint32_t> ids;
+  for (const auto &[id, p] : players) {
+    if (crewHero(p) && isCpu(id) && id != anchor)
+      ids.push_back(id);
+  }
+  std::sort(ids.begin(), ids.end()); // stable sides from tick to tick
+  for (uint32_t id : ids) {
+    const Player &p = players.at(id);
+    float fwd = 0.0f, side = 0.0f;
+    switch (postOf(p)) {
+    case Crew::Post::Tank:
+      if (!includeTank)
+        continue;
+      fwd = 120.0f;
+      break;
+    case Crew::Post::Melee:
+      fwd = -30.0f;
+      side = (melee++ % 2 == 0 ? 1.0f : -1.0f) * 95.0f;
+      break;
+    case Crew::Post::Ranged:
+      fwd = -110.0f;
+      side = (ranged++ % 2 == 0 ? -1.0f : 1.0f) * 80.0f;
+      break;
+    case Crew::Post::Healer:
+      fwd = -175.0f;
+      side = (healers++ % 2 == 0 ? 0.0f : 70.0f);
+      break;
+    }
+    Crew::Order &o = orders[id];
+    o.valid = true;
+    o.hold = tank != 0 && id != tank;
+    float x = ax + hx * fwd + px * side;
+    float y = ay + hy * fwd + py * side;
+    float sx, sy;
+    if (nav.snap(x, y, 120.0f, sx, sy)) {
+      x = sx;
+      y = sy;
+    }
+    o.x = x;
+    o.y = y;
+  }
+}
+
+void CrewBrain::assignTravel() {
+  const Player &a = world->players->at(anchor);
+  slotAround(a.x, a.y, headingX, headingY, anchor != tank);
+}
+
+void CrewBrain::assignPull() {
+  // A pull that gets the tank no closer for 4 s (across a cliff, off the
+  // navmesh): give it up, and its objective, for 30 s.
+  {
+    const Enemy &e = world->enemies->at(pullId);
+    const Player &t = world->players->at(tank);
+    const float d = dist(t.x, t.y, e.x, e.y);
+    if (pullId != watchPull) {
+      watchPull = pullId;
+      watchBest = d;
+      watchMs = 0.0f;
+    } else if (d < watchBest - 40.0f) {
+      watchBest = d;
+      watchMs = 0.0f;
+    } else if ((watchMs += world->dtMs) > 4000.0f) {
+      bannedEnemies[pullId] = 30000.0f;
+      if (objective != 0)
+        bannedObjectives[objective] = 30000.0f;
+      objective = worker = 0;
+      watchPull = pullId = 0;
+      crewMode = Crew::Mode::Travel;
+      assignTravel();
+      return;
+    }
+  }
+  const Players &players = *world->players;
+  const Enemy &target = world->enemies->at(pullId);
+  const Player &t = players.at(tank);
+  float dx = target.x - t.x, dy = target.y - t.y;
+  const float len = std::max(1.0f, std::hypot(dx, dy));
+  dx /= len;
+  dy /= len;
+  Crew::Order &o = orders[tank];
+  o.valid = true;
+  o.pullId = pullId;
+  o.x = target.x;
+  o.y = target.y;
+  // The rest wait behind the tank, facing the pack, and leave it alone.
+  slotAround(t.x - dx * 220.0f, t.y - dy * 220.0f, dx, dy, false);
+  for (auto &[id, order] : orders) {
+    if (id != tank)
+      order.hold = true;
+  }
+  // The human, if there is one, is not ordered about; with none the tank
+  // is the anchor and slotAround skipped it, which is right.
+}
+
+void CrewBrain::assignFight() {
+  // Spots are worked out per pilot (fightSpot), around its own target.
+  for (const auto &[id, p] : *world->players) {
+    if (!crewHero(p) || !isCpu(id))
+      continue;
+    Crew::Order &o = orders[id];
+    o.valid = true;
+    o.x = packCx;
+    o.y = packCy;
+  }
+  // A worker keeps at it through the fight (a turret's repair draws a pack:
+  // that is the tank's to hold).
+  orderWorker();
+}
+
+// ---------------------------------------------------------------------------
+// Positioning
+// ---------------------------------------------------------------------------
+
+float CrewBrain::scoreSpot(const Player &me, Crew::Post post, float x, float y,
+                           float idealX, float idealY, const Players &players,
+                           const Enemies &enemies) const {
+  if (!nav.walkable(x, y))
+    return -1e9f;
+  float s = -dist(x, y, idealX, idealY);
+  for (const auto &[id, e] : enemies) {
+    if (!hostile(e))
+      continue;
+    const float d = dist(x, y, e.x, e.y);
+    if (post != Crew::Post::Tank) {
+      // Out of the front of an enemy busy with someone else (its cleave
+      // and frontal attacks go where it faces: at its target).
+      auto victim = players.find(e.targetPlayerId);
+      if (victim != players.end() && victim->first != me.id && d > 1.0f &&
+          d < e.attackRange + e.radius + 70.0f) {
+        float fx = victim->second.x - e.x, fy = victim->second.y - e.y;
+        const float fl = std::hypot(fx, fy);
+        if (fl > 1.0f) {
+          const float facing = ((x - e.x) * fx + (y - e.y) * fy) / (d * fl);
+          if (facing > 0.5f)
+            s -= 260.0f;
+        }
+      }
+    }
+    if ((post == Crew::Post::Ranged || post == Crew::Post::Healer) &&
+        d < e.radius + 110.0f) {
+      s -= 220.0f;
+    }
+  }
+  for (const auto &[id, p] : players) {
+    if (id == me.id || !crewHero(p))
+      continue;
+    const float d = dist(x, y, p.x, p.y);
+    if (d < 56.0f)
+      s -= (56.0f - d) * 5.0f;
+  }
+  if (post == Crew::Post::Healer) {
+    // In reach of the whole crew: the tank most, the hurt more.
+    const float reach = Arena::Tuning::ISAAC_HEAL_RANGE * 0.8f;
+    for (const auto &[id, p] : players) {
+      if (id == me.id || !crewHero(p) || p.isDead())
+        continue;
+      const float d = dist(x, y, p.x, p.y);
+      if (d <= reach)
+        continue;
+      const float f = p.health / std::max(1.0f, p.maxHealth);
+      const float w = (id == tank ? 2.0f : 0.6f) + 2.0f * (1.0f - f);
+      s -= (d - reach) * w;
+    }
+  }
+  return s;
+}
+
+// Where Isaac plants his lantern in a fight: behind the tank on the fight's
+// axis, where the ranged crew stands (ISAAC_KIT.md: "on the ground where
+// the crew will stand"), so a Kindle reaches the most of the crew.
+bool CrewBrain::lanternSpot(float &x, float &y) const {
+  if (crewMode != Crew::Mode::Fight)
+    return false;
+  x = packCx - axisX * LANTERN_BACK;
+  y = packCy - axisY * LANTERN_BACK;
+  return true;
+}
+
+bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
+                          const Players &players, const Enemies &enemies,
+                          float &x, float &y) {
+  if (crewMode != Crew::Mode::Fight)
+    return false;
+  Hero *hero = heroFor(me);
+  // Re-scored ten times a second; in between, keep the spot.
+  if (hero->hasSpot && --hero->spotTicks > 0) {
+    x = hero->spotX;
+    y = hero->spotY;
+    return true;
+  }
+  const Crew::Post post = postOf(me);
+  const float px = -axisY, py = axisX;
+  // Which side of the axis this hero takes: by id, stable for the fight.
+  const float side = (me.id % 2 == 0) ? 1.0f : -1.0f;
+  float ix = target.x, iy = target.y;
+  switch (post) {
+  case Crew::Post::Tank:
+    ix = packCx + axisX * 40.0f;
+    iy = packCy + axisY * 40.0f;
+    // An outpost counts only kills inside its ring: hold the pack there.
+    if (const Objective *o = currentObjective();
+        o && o->type == ObjectiveType::CaptureOutpost &&
+        dist(packCx, packCy, o->x, o->y) < o->radius + 300.0f) {
+      ix = o->x;
+      iy = o->y;
+    }
+    break;
+  case Crew::Post::Melee: {
+    const float back = target.radius + std::min(range, 60.0f);
+    ix = target.x - axisX * back + px * side * 25.0f;
+    iy = target.y - axisY * back + py * side * 25.0f;
+    break;
+  }
+  case Crew::Post::Ranged: {
+    const float r = range * 0.85f;
+    const float a = side * 0.45f; // ~25 degrees off the axis
+    const float bx = -axisX * std::cos(a) - px * std::sin(a);
+    const float by = -axisY * std::cos(a) - py * std::sin(a);
+    ix = target.x + bx * r;
+    iy = target.y + by * r;
+    break;
+  }
+  case Crew::Post::Healer: {
+    float ax = packCx, ay = packCy;
+    if (tank != 0 && tank != me.id) {
+      ax = players.at(tank).x;
+      ay = players.at(tank).y;
+    }
+    const float r = std::min(range, Arena::Tuning::ISAAC_HEAL_RANGE * 0.7f);
+    ix = ax - axisX * r + px * side * 40.0f;
+    iy = ay - axisY * r + py * side * 40.0f;
+    // An ally going down out of reach comes first: close in on them, to
+    // well inside heal range, from the side he is on.
+    const Player *worst = nullptr;
+    for (const auto &[id, p] : players) {
+      if (id == me.id || !crewHero(p) || p.isDead())
+        continue;
+      const float f = p.health / std::max(1.0f, p.maxHealth);
+      if (f > 0.6f ||
+          dist(ix, iy, p.x, p.y) <= Arena::Tuning::ISAAC_HEAL_RANGE * 0.85f)
+        continue;
+      if (!worst || f < worst->health / std::max(1.0f, worst->maxHealth))
+        worst = &p;
+    }
+    if (worst) {
+      const float dx = me.x - worst->x, dy = me.y - worst->y;
+      const float dl = std::max(1.0f, std::hypot(dx, dy));
+      const float keep = Arena::Tuning::ISAAC_HEAL_RANGE * 0.6f;
+      ix = worst->x + dx / dl * keep;
+      iy = worst->y + dy / dl * keep;
+    }
+    break;
+  }
+  }
+  // Isaac's lantern on the ground: the ranged crew and the healer stand in
+  // its light when that keeps them in reach of the pack (Kindle heals only
+  // there). Melee and the tank stay on the pack.
+  if (post == Crew::Post::Ranged || post == Crew::Post::Healer) {
+    for (const auto &[id, p] : players) {
+      if (p.characterId != Arena::CharacterId::Isaac || p.isDead() ||
+          p.linkId != 0)
+        continue;
+      const float d = dist(ix, iy, p.kitX, p.kitY);
+      const float inside = Arena::Tuning::ISAAC_LANTERN_RADIUS * 0.6f;
+      if (d <= inside || d > 450.0f)
+        break;
+      const float k = inside / d;
+      const float nx = p.kitX + (ix - p.kitX) * k;
+      const float ny = p.kitY + (iy - p.kitY) * k;
+      const float reach = post == Crew::Post::Healer
+                              ? Arena::Tuning::ISAAC_HEAL_RANGE
+                              : range + target.radius;
+      const float ax = tank != 0 && players.count(tank) ? players.at(tank).x : target.x;
+      const float ay = tank != 0 && players.count(tank) ? players.at(tank).y : target.y;
+      if (dist(nx, ny, post == Crew::Post::Healer ? ax : target.x,
+               post == Crew::Post::Healer ? ay : target.y) <= reach) {
+        ix = nx;
+        iy = ny;
+      }
+      break;
+    }
+  }
+  float bestX = ix, bestY = iy;
+  float best = -1e9f;
+  static const float RINGS[] = {0.0f, 35.0f, 70.0f, 110.0f};
+  for (float ring : RINGS) {
+    const int steps = ring == 0.0f ? 1 : 8;
+    for (int k = 0; k < steps; k++) {
+      const float ang = 6.2831853f * k / steps;
+      const float cx = ix + std::cos(ang) * ring;
+      const float cy = iy + std::sin(ang) * ring;
+      float s = scoreSpot(me, post, cx, cy, ix, iy, players, enemies);
+      // Stay put unless somewhere is clearly better (no jitter).
+      if (hero->hasSpot && dist(cx, cy, hero->spotX, hero->spotY) < 30.0f) {
+        s += 40.0f;
+      }
+      if (s > best) {
+        best = s;
+        bestX = cx;
+        bestY = cy;
+      }
+    }
+  }
+  hero->spotX = x = bestX;
+  hero->spotY = y = bestY;
+  hero->hasSpot = true;
+  hero->spotTicks = 6;
+  return true;
+}
+
+void CrewBrain::steer(const Player &me, bool go, float x, float y,
+                      ClientInputPacket &input) {
+  Hero *hero = heroFor(me);
+  auto &t = trace[me.id];
+  t.spotX = x;
+  t.spotY = y;
+  t.hasSpot = go;
+  input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+  input.moveX = input.moveY = 0;
+  const float d = dist(me.x, me.y, x, y);
+  // Arrive, and only set off again once the spot has moved away.
+  if (hero->arrived ? d > 48.0f : d > 16.0f)
+    hero->arrived = false;
+  else
+    hero->arrived = true;
+  if (!go || hero->arrived) {
+    nav.clearTarget(me.id);
+    return;
+  }
+  nav.setTarget(me.id, x, y);
+  const float speed = std::max(1.0f, me.moveSpeed * me.speedMult);
+  float vx, vy;
+  if (!nav.velocity(me.id, vx, vy) || std::hypot(vx, vy) < 1.0f) {
+    // First tick on a new target (or no navmesh): head straight there.
+    vx = x - me.x;
+    vy = y - me.y;
+    const float l = std::max(1.0f, std::hypot(vx, vy));
+    vx = vx / l * speed;
+    vy = vy / l * speed;
+  }
+  float mx = vx / speed, my = vy / speed;
+  const float m = std::hypot(mx, my);
+  if (m > 1.0f) {
+    mx /= m;
+    my /= m;
+  }
+  if (m < 0.15f)
+    mx = my = 0.0f; // the crowd says wait
+  input.moveX = MovementInput::toPacketAxis(mx);
+  input.moveY = MovementInput::toPacketAxis(my);
+}
+
+// ---------------------------------------------------------------------------
+// Rotations
+// ---------------------------------------------------------------------------
+
+bool CrewBrain::rotate(const Player &me, const Players &players,
+                       const Enemies &enemies, const Enemy *target,
+                       ClientInputPacket &input) {
+  if (!hasTree(me.characterId))
+    return false;
+  const Arena::KitInfo *kit = Arena::kitInfo(me.characterId);
+  Hero *hero = heroFor(me);
+  if (!hero->tree) {
+    hero->bb = BT::Blackboard::create();
+    hero->bb->set("hero", hero);
+    hero->tree =
+        std::make_unique<BT::Tree>(factory->createTree(kit->name, hero->bb));
+#ifdef GAMBIT_WITH_GROOT
+    if (grootOn) {
+      auto handle = std::make_unique<GrootHandle>();
+      handle->publisher =
+          std::make_unique<BT::Groot2Publisher>(*hero->tree, nextGrootPort);
+      Logger::info(std::string("CrewBrain: Groot2 ") + kit->name + " on port " +
+                   std::to_string(nextGrootPort));
+      nextGrootPort += 2;
+      groot.push_back(std::move(handle));
+    }
+#endif
+  }
+  hero->me = &me;
+  hero->input = &input;
+  hero->aims.clear();
+  hero->lastCast.clear();
+  auto &bb = *hero->bb;
+  using namespace Arena::Tuning;
+
+  // Sensors every tree can read.
+  const float hp = me.health / std::max(1.0f, me.maxHealth);
+  bb.set("hp", static_cast<double>(hp));
+  bb.set("resource", static_cast<double>(me.resource));
+  bb.set("casting", me.castSlot >= 0);
+  const Crew::Order &order = orderFor(me.id);
+  bb.set("hold", order.hold);
+  for (int s = 1; s < Arena::SLOT_COUNT; s++) {
+    bb.set("ready" + std::to_string(s), slotReady(me, s));
+  }
+  bb.set("hasTarget", target != nullptr);
+  const float tDist =
+      target ? dist(me.x, me.y, target->x, target->y) - target->radius : 1e9f;
+  bb.set("tDist", static_cast<double>(tDist));
+  bb.set("tCasting", target && target->channeling);
+  bb.set("tBig", target && target->maxHealth >= 800.0f);
+  bb.set("tLow", target && target->health < 0.4f * target->maxHealth);
+  // The target's health and poise as shares of their max (1 and 0 without
+  // one): how close it is to an execute, and to a break.
+  bb.set("tHp", static_cast<double>(
+                    target ? target->health / std::max(1.0f, target->maxHealth)
+                           : 1.0f));
+  bb.set(
+      "tPoise",
+      static_cast<double>(
+          target ? target->poise / std::max(1.0f, target->poiseMax()) : 0.0f));
+  bb.set("tUnengaged",
+         target && target->targetPlayerId == 0 && !target->targetShip);
+  bb.set("pulling", target && order.pullId == target->id);
+  hero->aims["self"] = {me.x, me.y};
+  if (target)
+    hero->aims["target"] = {target->x, target->y};
+  else
+    hero->aims["target"] = {me.x + 50.0f, me.y};
+
+  if (me.characterId == Arena::CharacterId::Volgore) {
+    const float reach = Arena::volgoreReach(me.resource);
+    int near = 0, casters = 0, looseCount = 0, outer = 0;
+    float ox = 0.0f, oy = 0.0f;
+    const Enemy *loose = nullptr;
+    const Enemy *crush = nullptr;
+    float lx = 0.0f, ly = 0.0f;
+    std::unordered_map<uint32_t, int> onAlly;
+    for (const auto &[id, e] : enemies) {
+      if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
+          Arena::isPrisoner(e.type)) {
+        continue;
+      }
+      const float d = dist(me.x, me.y, e.x, e.y) - e.radius;
+      if (d <= reach)
+        near++;
+      // On the crew, in Chain Drag's grip but out of his swing: the pack
+      // still spread out (the start of a pull, or casters hanging back).
+      if (e.targetPlayerId != 0 && d > reach && d <= 2.0f * reach) {
+        outer++;
+        ox += e.x;
+        oy += e.y;
+      }
+      if (d <= 2.0f * reach &&
+          Arena::enemyDef(e.type).tier == Arena::EnemyTier::Caster) {
+        casters++;
+      }
+      if (e.heavyBlow && e.state == EnemyState::Attack &&
+          e.targetPlayerId == me.id) {
+        crush = &e;
+      }
+      auto victim = players.find(e.targetPlayerId);
+      if (victim != players.end() && victim->first != me.id) {
+        onAlly[victim->first]++;
+        if (d <= 2.0f * reach) {
+          if (!loose || d < dist(me.x, me.y, loose->x, loose->y))
+            loose = &e;
+          lx += e.x;
+          ly += e.y;
+          looseCount++;
+        }
+      }
+    }
+    const Player *pained = nullptr;
+    for (const auto &[allyId, count] : onAlly) {
+      auto ally = players.find(allyId);
+      if (count >= 2 && ally != players.end())
+        pained = &ally->second;
+    }
+    bb.set("reach", static_cast<double>(reach));
+    bb.set("fury", static_cast<double>(me.kitMode & 0x7F));
+    bb.set("inRed", me.kitY > 0.0f);
+    bb.set("near", static_cast<double>(near));
+    bb.set("casters", static_cast<double>(casters));
+    bb.set("loose", static_cast<double>(looseCount));
+    bb.set("outer", static_cast<double>(outer));
+    if (outer > 0)
+      hero->aims["outerCenter"] = {ox / outer, oy / outer};
+    else
+      hero->aims["outerCenter"] = hero->aims["target"];
+    bb.set("crush", crush != nullptr);
+    bb.set("allyMobbed", pained != nullptr);
+    bb.set("tInHookReach", tDist <= 2.0f * reach);
+    if (loose)
+      hero->aims["loose"] = {loose->x, loose->y};
+    else
+      hero->aims["loose"] = hero->aims["target"];
+    if (looseCount > 0)
+      hero->aims["looseCenter"] = {lx / looseCount, ly / looseCount};
+    else
+      hero->aims["looseCenter"] = hero->aims["target"];
+    if (pained)
+      hero->aims["mobbedAlly"] = {pained->x, pained->y};
+    else
+      hero->aims["mobbedAlly"] = hero->aims["self"];
+  } else if (me.characterId == Arena::CharacterId::Mina) {
+    const int heat = minaHeat(me.resource);
+    const int bigHeat = minaBigHeat(me.resource);
+    const uint8_t ball = me.kitMode & MINA_BALL_MASK;
+    const bool big = (me.kitMode & MINA_BIG_BIT) != 0;
+    const float bx = me.kitX, by = me.kitY;
+    const float bigR = MINA_BIG_RADIUS + MINA_BIG_RADIUS_PER_HEAT * bigHeat;
+    int clump = 0, onMe = 0, close = 0, nearBall = 0, nearBig = 0, spread = 0;
+    const Enemy *chaser = nullptr;
+    for (const auto &[id, e] : enemies) {
+      if (!hostile(e))
+        continue;
+      const float d = dist(me.x, me.y, e.x, e.y);
+      if (target && dist(e.x, e.y, target->x, target->y) <= 170.0f)
+        clump++;
+      if (d <= 500.0f)
+        spread++;
+      if (d <= 150.0f + e.radius)
+        close++;
+      if (dist(e.x, e.y, bx, by) <= 120.0f + e.radius)
+        nearBall++;
+      if (big && dist(e.x, e.y, me.propX, me.propY) <= bigR)
+        nearBig++;
+      if (e.targetPlayerId == me.id && d <= 260.0f) {
+        onMe++;
+        chaser = &e;
+      }
+    }
+    bb.set("heat", static_cast<double>(heat));
+    bb.set("bigHeat", static_cast<double>(bigHeat));
+    bb.set("ballFeet", ball == MINA_BALL_FEET);
+    bb.set("ballFlying", ball == MINA_BALL_FLYING);
+    bb.set("ballReturning", ball == MINA_BALL_RETURNING);
+    bb.set("ballGround", ball == MINA_BALL_GROUND);
+    bb.set("ballStuck", ball == MINA_BALL_STUCK);
+    bb.set("ballDist", static_cast<double>(dist(me.x, me.y, bx, by)));
+    bb.set("perfect", (me.kitMode & MINA_PERFECT_BIT) != 0);
+    bb.set("big", big);
+    bb.set("bigDist",
+           static_cast<double>(dist(me.x, me.y, me.propX, me.propY)));
+    // The Big One at her feet (it sits on her), or landing with a Perfect.
+    const bool bigFeet = big && dist(me.x, me.y, me.propX, me.propY) <= 1.0f;
+    bb.set("bigFeet", bigFeet);
+    bb.set("bigOut", big && !bigFeet);
+    bb.set("bigPerfect", (me.kitMode & MINA_BIG_PERFECT_BIT) != 0);
+    bb.set("clump", static_cast<double>(clump));
+    bb.set("onMe", static_cast<double>(onMe));
+    bb.set("close", static_cast<double>(close));
+    bb.set("nearBall", static_cast<double>(nearBall));
+    bb.set("nearBig", static_cast<double>(nearBig));
+    bb.set("spread", static_cast<double>(spread));
+    bb.set("chased", chaser != nullptr);
+    bb.set("marked", me.linkId != 0);
+    bb.set("heatMax", static_cast<double>(MINA_HEAT_MAX));
+    // The rework (MINA_KIT.md): energy for Kick; an execute to Penalty
+    // (the mark first, else the lowest below 40% in reach); Penalty's
+    // primed target and whether a blast would catch it; Stick's ramp; how
+    // many a Scatter Shot fan would find; how many Call for It would pass.
+    bb.set("energy", static_cast<double>(me.kitMeter));
+    const Enemy *exec = nullptr;
+    int fan = 0, callHits = 0;
+    const float aimA =
+        target ? std::atan2(target->y - me.y, target->x - me.x) : 0.0f;
+    const bool bigAway = big && dist(me.x, me.y, me.propX, me.propY) > 1.0f;
+    auto onPath = [&](float x0, float y0, const Enemy &e) {
+      const float vx = me.x - x0, vy = me.y - y0;
+      const float len2 = vx * vx + vy * vy;
+      if (len2 < 1.0f) return false;
+      float u = ((e.x - x0) * vx + (e.y - y0) * vy) / len2;
+      u = std::clamp(u, 0.0f, 1.0f);
+      return dist(e.x, e.y, x0 + vx * u, y0 + vy * u) <= 30.0f + e.radius;
+    };
+    for (const auto &[id, e] : enemies) {
+      if (!hostile(e)) continue;
+      const float d = dist(me.x, me.y, e.x, e.y);
+      // The execute: the one with the most health left below 40%. It is
+      // the one most likely to live through Penalty (so a Detonate can
+      // cash the prime), and if none will, the one it overkills least.
+      if (d <= 560.0f && e.health < MINA_EXECUTE_BELOW * e.maxHealth) {
+        if (!exec || e.health > exec->health) exec = &e;
+      }
+      if (target && d <= 450.0f) {
+        float da = std::atan2(e.y - me.y, e.x - me.x) - aimA;
+        while (da > 3.14159f) da -= 6.28318f;
+        while (da < -3.14159f) da += 6.28318f;
+        if (std::fabs(da) <= 0.5f) fan++;
+      }
+      if ((ball == MINA_BALL_STUCK || ball == MINA_BALL_GROUND ||
+           ball == MINA_BALL_FLYING) &&
+          onPath(bx, by, e))
+        callHits++;
+      if (bigAway && onPath(me.propX, me.propY, e)) callHits++;
+    }
+    bb.set("execAvail", exec != nullptr);
+    bb.set("execMarked", exec != nullptr && exec->id == me.linkId);
+    bb.set("execHp",
+           static_cast<double>(
+               exec ? exec->health / std::max(1.0f, exec->maxHealth) : 1.0f));
+    // Penalty's execute now, from the ball's Heat (base numbers; amps and
+    // crits come on top, hence the 20% headroom). execSurvives: the target
+    // lives through it, so a Detonate can still cash the prime (early in
+    // the window). execOverkill: the share of Penalty that would be wasted
+    // past the target's last health (late in the window).
+    const float penalty =
+        (MINA_PENALTY_DAMAGE +
+         MINA_PENALTY_PER_HEAT * (ball == MINA_BALL_GONE ? 0 : heat)) *
+        MINA_EXECUTE_MULT;
+    bb.set("penaltyDamage", static_cast<double>(penalty));
+    bb.set("execSurvives", exec != nullptr && exec->health > 1.2f * penalty);
+    bb.set("execOverkill",
+           static_cast<double>(
+               exec ? std::max(0.0f, penalty - exec->health) / penalty : 1.0f));
+    hero->aims["exec"] =
+        exec ? std::make_pair(exec->x, exec->y) : hero->aims["target"];
+    bool primedInBlast = false, primedInBig = false;
+    auto primedIt = enemies.find(me.kitTarget);
+    const bool primed = me.kitTarget != 0 && me.kitTimer[0] > 0.0f &&
+                        primedIt != enemies.end() && hostile(primedIt->second);
+    if (primed) {
+      const Enemy &p = primedIt->second;
+      primedInBlast =
+          ball != MINA_BALL_GONE &&
+          dist(p.x, p.y, bx, by) <= MINA_BLAST_RADIUS +
+                                        MINA_BLAST_RADIUS_PER_HEAT * heat +
+                                        p.radius * 0.5f;
+      primedInBig = bigAway && dist(p.x, p.y, me.propX, me.propY) <=
+                                   bigR + p.radius * 0.5f;
+    }
+    bb.set("primed", primed);
+    bb.set("primedInBlast", primedInBlast);
+    bb.set("primedInBig", primedInBig);
+    bb.set("ramp", static_cast<double>(me.kitTimer[1]));
+    bb.set("bigRamp", static_cast<double>(me.kitTimer[2]));
+    bb.set("fan", static_cast<double>(fan));
+    bb.set("callHits", static_cast<double>(callHits));
+    hero->aims["ball"] = {bx, by};
+    hero->aims["bigOne"] = {me.propX, me.propY};
+    if (chaser)
+      hero->aims["chaser"] = {chaser->x, chaser->y};
+    else
+      hero->aims["chaser"] = hero->aims["target"];
+  }
+
+  if (me.characterId == Arena::CharacterId::Isaac) {
+    // ISAAC_KIT.md. The patient: the most hurt ally in heal range (him
+    // too). The lantern: planted where the ranged crew stands (lanternSpot),
+    // so Kindle reaches the most of them; see fightSpot.
+    auto frac = [](const Player &p) {
+      return p.health / std::max(1.0f, p.maxHealth);
+    };
+    const Player *patient = nullptr;
+    int hurtNear = 0, hurtInLight = 0;
+    const float lx = me.kitX, ly = me.kitY;
+    const float tickS = 1.0f / 60.0f;
+    for (const auto &[id, p] : players) {
+      if (p.isDead() || p.characterId == 0)
+        continue;
+      const float d = dist(me.x, me.y, p.x, p.y);
+      if (frac(p) < 0.8f) {
+        if (d <= ISAAC_HEAL_RANGE)
+          hurtNear++;
+        if (dist(p.x, p.y, lx, ly) <= ISAAC_LANTERN_RADIUS)
+          hurtInLight++;
+      }
+      if (d <= ISAAC_HEAL_RANGE && (!patient || frac(p) < frac(*patient)))
+        patient = &p;
+      // Damage taken a second, smoothed (heals only lower it to zero).
+      auto last = hero->lastHp.find(id);
+      const float lost =
+          last == hero->lastHp.end() ? 0.0f : std::max(0.0f, last->second - p.health);
+      float &rate = hero->dps[id];
+      rate += (lost / tickS - rate) * (tickS / 2.0f);
+      hero->lastHp[id] = p.health;
+      float &saved = hero->savedMs[id];
+      saved = std::max(0.0f, saved - tickS * 1000.0f);
+    }
+    // The ally in most danger: the shortest time to death in reach. The
+    // tank and Isaac himself count a little sooner (losing either wipes).
+    const Player *danger = nullptr;
+    float dangerTtd = 1e9f;
+    for (const auto &[id, p] : players) {
+      if (p.isDead() || p.characterId == 0 ||
+          dist(me.x, me.y, p.x, p.y) > ISAAC_HEAL_RANGE)
+        continue;
+      float ttd = p.health / std::max(1.0f, hero->dps[id]);
+      if (id == tank || id == me.id)
+        ttd *= 0.8f;
+      if (ttd < dangerTtd) {
+        dangerTtd = ttd;
+        danger = &p;
+      }
+    }
+    hero->dangerId = danger ? danger->id : 0;
+    // A heavy blow winding up on an ally other than the tank (the tank has
+    // its own answers): Intercession takes it.
+    const Player *bigHit = nullptr;
+    for (const auto &[id, e] : enemies) {
+      if (e.state != EnemyState::Attack || !(e.heavyBlow || e.special != 0))
+        continue;
+      auto v = players.find(e.targetPlayerId);
+      if (v == players.end() || v->first == tank || v->first == me.id ||
+          v->second.isDead())
+        continue;
+      if (dist(me.x, me.y, v->second.x, v->second.y) <= ISAAC_HEAL_RANGE)
+        bigHit = &v->second;
+    }
+    const Player *tankP = nullptr;
+    if (tank != 0) {
+      auto t = players.find(tank);
+      if (t != players.end() && !t->second.isDead())
+        tankP = &t->second;
+    }
+    float spotX = 0.0f, spotY = 0.0f;
+    const bool hasSpot = lanternSpot(spotX, spotY);
+    bb.set("mana", static_cast<double>(me.resource));
+    bb.set("light", static_cast<double>(me.propX));
+    bb.set("devotion", static_cast<double>(me.propY));
+    bb.set("pf", static_cast<double>(patient ? frac(*patient) : 1.0f));
+    bb.set("patientOther", patient && patient->id != me.id);
+    bb.set("tankHp", static_cast<double>(tankP ? frac(*tankP) : 1.0f));
+    bb.set("tankInReach",
+           tankP && dist(me.x, me.y, tankP->x, tankP->y) <= ISAAC_HEAL_RANGE);
+    bb.set("hurtNear", static_cast<double>(hurtNear));
+    bb.set("ttd", static_cast<double>(std::min(dangerTtd, 99.0f)));
+    bb.set("dangerTank", danger && danger->id == tank);
+    bb.set("dangerOther", danger && danger->id != me.id);
+    bb.set("dangerHp", static_cast<double>(danger ? frac(*danger) : 1.0f));
+    bb.set("dangerSaved", danger && hero->savedMs[danger->id] > 0.0f);
+    // The heal he is casting is on the ally in danger (Answered Prayer
+    // arms that heal: on anyone else it saves no one).
+    bb.set("castOnDanger", danger && me.castSlot >= 0 && me.kitTarget == danger->id);
+    // The heal he would start goes to the one in danger anyway.
+    bb.set("dangerPatient", danger && patient && danger->id == patient->id);
+    bb.set("bigHit", bigHit != nullptr && hero->savedMs[bigHit->id] <= 0.0f);
+    bb.set("lanternHolds",
+           (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT | ISAAC_STORED_LAST_LIGHT_BIT)) != 0);
+    bb.set("dangerInLight", danger && me.linkId == 0 &&
+                                dist(danger->x, danger->y, lx, ly) <= ISAAC_LANTERN_RADIUS);
+    bb.set("hurtInLight", static_cast<double>(hurtInLight));
+    bb.set("stored", (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT |
+                                    ISAAC_STORED_LAST_LIGHT_BIT)) != 0);
+    bb.set("prayer", (me.kitMode & ISAAC_PRAYER_BIT) != 0);
+    bb.set("lanternFar", hasSpot && dist(lx, ly, spotX, spotY) > 260.0f &&
+                             dist(me.x, me.y, spotX, spotY) <= 480.0f);
+    hero->aims["patient"] = patient ? std::make_pair(patient->x, patient->y)
+                                    : hero->aims["self"];
+    hero->aims["tank"] = tankP ? std::make_pair(tankP->x, tankP->y)
+                               : hero->aims["self"];
+    hero->aims["lanternSpot"] = {spotX, spotY};
+    hero->aims["danger"] = danger ? std::make_pair(danger->x, danger->y)
+                                  : hero->aims["self"];
+    hero->aims["bigHit"] = bigHit ? std::make_pair(bigHit->x, bigHit->y)
+                                  : hero->aims["self"];
+    hero->aims["lantern"] = {lx, ly};
+  }
+
+  input.buttons = 0;
+  input.aimX = hero->aims["target"].first;
+  input.aimY = hero->aims["target"].second;
+  hero->tree->tickExactlyOnce();
+  if (!hero->lastCast.empty()) {
+    trace[me.id].lastCast = hero->lastCast;
+    trace[me.id].lastSlot = hero->lastCastSlot;
+  }
+  // A save spent on someone covers them for 4 s: the next danger gets the
+  // next tool, not a second one on the same ally.
+  if (me.characterId == Arena::CharacterId::Isaac && hero->dangerId != 0 &&
+      (hero->lastCast == "Last Light" || hero->lastCast == "Sanctuary" ||
+       hero->lastCast == "Martyr's Vow" || hero->lastCast == "Answered Prayer")) {
+    hero->savedMs[hero->dangerId] = 4000.0f;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Objectives
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// What the crew knows how to do. Outposts are cleared by killing their camp
+// inside the ring; the others take one hero on an interact timer.
+bool crewCanDo(ObjectiveType type) {
+  return type == ObjectiveType::DerelictTurret ||
+         type == ObjectiveType::CaptureOutpost ||
+         type == ObjectiveType::DigPitTrap;
+}
+
+bool needsWorker(ObjectiveType type) {
+  return type != ObjectiveType::CaptureOutpost;
+}
+
+bool canRepair(const Player &p) {
+  return p.scrapCarried >= Arena::Tuning::TURRET_REPAIR_SCRAP;
+}
+
+} // namespace
+
+const Objective *CrewBrain::currentObjective() const {
+  if (!objectiveSystem || objective == 0)
+    return nullptr;
+  const Objective *o = objectiveSystem->getObjective(objective);
+  return o && o->state != ObjectiveState::Completed ? o : nullptr;
+}
+
+void CrewBrain::chooseObjective() {
+  const Players &players = *world->players;
+  const Enemies &enemies = *world->enemies;
+  const MatchStatePacket &match = *world->match;
+  if (!objectiveSystem ||
+      static_cast<Arena::MatchPhase>(match.phase) != Arena::MatchPhase::Round) {
+    objective = worker = 0;
+    return;
+  }
+  const Player &a = players.at(anchor);
+  const auto &working = objectiveSystem->getPlayerInteractions();
+  // Re-picked twice a second (paths are not free on the big planet); in
+  // between, the current one stands while it is still to do.
+  objectiveCheckMs -= world->dtMs;
+  if (objectiveCheckMs > 0.0f) {
+    if (objective != 0 && !currentObjective())
+      objective = worker = 0;
+    return;
+  }
+  objectiveCheckMs = 500.0f;
+  auto guarded = [&](const Objective &o) {
+    for (const auto &[id, e] : enemies) {
+      if (hostile(e) && dist(e.x, e.y, o.x, o.y) < o.radius + 250.0f)
+        return true;
+    }
+    return false;
+  };
+  bool someoneCanRepair = false;
+  for (const auto &[id, p] : players) {
+    if (crewHero(p) && isCpu(id) && canRepair(p))
+      someoneCanRepair = true;
+  }
+
+  const Objective *best = nullptr;
+  float bestScore = -1e9f;
+  for (const Objective &o : objectiveSystem->getObjectives()) {
+    if (o.state == ObjectiveState::Completed || !crewCanDo(o.type) ||
+        bannedObjectives.count(o.id))
+      continue;
+    if (o.state != ObjectiveState::Inactive &&
+        o.state != ObjectiveState::InProgress) {
+      continue;
+    }
+    const bool started =
+        std::any_of(working.begin(), working.end(),
+                    [&](const auto &w) { return w.second == o.id; });
+    // An outpost is its camp: nothing to do once no enemy stands there.
+    if (o.type == ObjectiveType::CaptureOutpost && !guarded(o))
+      continue;
+    if (o.type == ObjectiveType::DerelictTurret && !started &&
+        o.state == ObjectiveState::Inactive && !someoneCanRepair) {
+      continue; // nobody carries the scrap for it
+    }
+    // A human already at work on one: the crew comes and covers them.
+    if (human != 0) {
+      auto theirs = working.find(human);
+      if (theirs != working.end() && theirs->second == o.id) {
+        best = &o;
+        bestScore = 1e9f;
+        continue;
+      }
+    }
+    if (!isCpu(anchor)) {
+      // A human tank leads: the objective they stand in, kept while near.
+      const float d = dist(a.x, a.y, o.x, o.y);
+      const bool on = d <= o.radius + 150.0f;
+      if (!on && !(o.id == objective && d <= o.radius + 600.0f))
+        continue;
+      float score = -d + (on ? 1000.0f : 0.0f);
+      if (o.id == objective)
+        score += 400.0f;
+      if (score > bestScore) {
+        bestScore = score;
+        best = &o;
+      }
+      continue;
+    }
+    // The CPU tank (or, with no tank, the lead CPU) picks: the nearest that
+    // still leaves time to get home before night. Turrets first: they hold
+    // the ship in the finale.
+    // A full path only for those that could be near enough to matter.
+    const float straight = dist(a.x, a.y, o.x, o.y);
+    if (straight > 3000.0f && o.id != objective)
+      continue;
+    const float walk = nav.pathLength(a.x, a.y, o.x, o.y);
+    const float home = dist(o.x, o.y, match.shipX, match.shipY);
+    if (o.id != objective &&
+        match.timeRemaining < (walk + home) / 200.0f + 25.0f) {
+      continue;
+    }
+    float score = -walk;
+    if (o.type == ObjectiveType::DerelictTurret)
+      score += 300.0f;
+    if (o.id == objective)
+      score += 400.0f; // finish what was started
+    if (score > bestScore) {
+      bestScore = score;
+      best = &o;
+    }
+  }
+  if (!best) {
+    objective = worker = 0;
+    return;
+  }
+  if (best->id != objective)
+    worker = 0;
+  objective = best->id;
+  if (!needsWorker(best->type)) {
+    worker = 0;
+    return;
+  }
+
+  // The worker: a CPU; for a turret, one carrying the scrap. Not the
+  // healer if anyone else can (who heals), and the tank only when nobody
+  // else can (the tank guards; it also kills most, so carries most scrap).
+  auto fits = [&](uint32_t id) {
+    auto it = players.find(id);
+    if (it == players.end() || !crewHero(it->second) || !isCpu(id))
+      return false;
+    const auto in = working.find(id);
+    const bool onIt = in != working.end() && in->second == best->id;
+    return onIt || best->type != ObjectiveType::DerelictTurret ||
+           best->state != ObjectiveState::Inactive || canRepair(it->second);
+  };
+  if (worker != 0 && fits(worker))
+    return;
+  worker = 0;
+  float bestD = 1e9f;
+  for (int pass = 0; pass < 3 && worker == 0; pass++) {
+    for (const auto &[id, p] : players) {
+      if (!fits(id))
+        continue;
+      if (pass < 2 && id == tank)
+        continue;
+      if (pass == 0 && postOf(p) == Crew::Post::Healer)
+        continue;
+      const float d = dist(p.x, p.y, best->x, best->y);
+      if (d < bestD) {
+        bestD = d;
+        worker = id;
+      }
+    }
+  }
+  if (worker == 0 && needsWorker(best->type) && human != 0) {
+    // The human works it; the crew still comes and covers.
+    return;
+  }
+  if (worker == 0)
+    objective = 0; // nobody can do it
+}
+
+bool CrewBrain::objectiveGuarded() {
+  const Objective *o = currentObjective();
+  if (!o || !tankIsCpu())
+    return false;
+  const Player &t = world->players->at(tank);
+  const Enemy *best = nullptr;
+  float bestD = 1e9f;
+  for (const auto &[id, e] : *world->enemies) {
+    if (!hostile(e) || e.targetPlayerId != 0 || e.targetShip ||
+        bannedEnemies.count(id))
+      continue;
+    if (dist(e.x, e.y, o->x, o->y) > o->radius + 250.0f)
+      continue;
+    const float d = dist(t.x, t.y, e.x, e.y);
+    if (d < bestD) {
+      bestD = d;
+      best = &e;
+    }
+  }
+  if (!best)
+    return false;
+  pullId = best->id; // AssignPull takes it from here
+  crewMode = Crew::Mode::Pull;
+  return true;
+}
+
+bool CrewBrain::orderWorker() {
+  const Objective *o = currentObjective();
+  if (!o || worker == 0)
+    return false;
+  auto it = world->players->find(worker);
+  if (it == world->players->end() || !crewHero(it->second))
+    return false;
+  const Player &w = it->second;
+  // Mid-fight, only a worker already at it keeps going.
+  if (crewMode == Crew::Mode::Fight &&
+      dist(w.x, w.y, o->x, o->y) > o->radius + 150.0f) {
+    return false;
+  }
+  float x = o->x, y = o->y;
+  float sx, sy;
+  if (nav.snap(x, y, o->radius, sx, sy)) {
+    x = sx;
+    y = sy;
+  }
+  const auto &working = objectiveSystem->getPlayerInteractions();
+  const bool busy = working.count(worker) > 0;
+  Crew::Order &order = orders[worker];
+  order.valid = true;
+  order.x = x;
+  order.y = y;
+  order.hold = true;
+  order.pullId = 0;
+  order.workId = o->id;
+  order.interact = !busy && o->isInRange(w.x, w.y) &&
+                   (o->type != ObjectiveType::DerelictTurret ||
+                    o->state != ObjectiveState::Inactive || canRepair(w));
+  return true;
+}
+
+void CrewBrain::assignWork() {
+  const Objective *o = currentObjective();
+  if (!o)
+    return;
+  crewMode = Crew::Mode::Work;
+  const Players &players = *world->players;
+  // Facing out from the ship: where trouble comes from.
+  float hx = o->x - world->match->shipX, hy = o->y - world->match->shipY;
+  float hl = std::hypot(hx, hy);
+  if (hl < 1.0f) {
+    hx = headingX;
+    hy = headingY;
+    hl = 1.0f;
+  }
+  hx /= hl;
+  hy /= hl;
+  // The rest cover it, holding (no new pulls while the job is done).
+  slotAround(o->x - hx * 60.0f, o->y - hy * 60.0f, hx, hy, false);
+  // The tank stands guard on the far side, toward the nearest threat.
+  if (tankIsCpu()) {
+    float gx = hx, gy = hy, nearest = 900.0f;
+    for (const auto &[id, e] : *world->enemies) {
+      if (!hostile(e))
+        continue;
+      const float d = dist(o->x, o->y, e.x, e.y);
+      if (d < nearest && d > 1.0f) {
+        nearest = d;
+        gx = (e.x - o->x) / d;
+        gy = (e.y - o->y) / d;
+      }
+    }
+    Crew::Order &t = orders[tank];
+    t = Crew::Order{};
+    t.valid = true;
+    t.x = o->x + gx * (o->radius + 70.0f);
+    t.y = o->y + gy * (o->radius + 70.0f);
+    float sx, sy;
+    if (nav.snap(t.x, t.y, 120.0f, sx, sy)) {
+      t.x = sx;
+      t.y = sy;
+    }
+  }
+  orderWorker();
+  (void)players;
+}

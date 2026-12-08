@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "CrewBrain.h"
 #include "CrewPilot.h"
 
 #include <cstdlib>
@@ -32,6 +33,9 @@ class ServerGameState {
   // --autoplay (demo recordings): human heroes are driven by the CPU pilot
   // too, and their own input is ignored.
   static bool autopilotHumans;
+  // CPU heroes run on the crew brain (navmesh crowd, coordinator and
+  // rotation trees). False: the classic CrewPilot rules.
+  static bool useCrewBrain;
   ServerGameState(NetworkServer* server, const WorldConfig& world,
                   bool managedCrew = true,
                   std::optional<uint32_t> seed = std::nullopt);
@@ -93,6 +97,9 @@ class ServerGameState {
   void onUpdate(const UpdateEvent& e);
 
   std::unordered_map<uint32_t, CrewPilot> cpuPilots;
+  // The CPU crew's shared brain (CrewBrain.h), made the first time CPUs
+  // fight. Off: the pilots' own rules only (--classic-crew).
+  std::unique_ptr<CrewBrain> crewBrain;
   std::mt19937 cpuRng{std::random_device{}()};
   // H3 (#123): each CPU's build (CpuBuilds index), chosen per match, and
   // the pace of its suit work (one step per CPU_SUIT_STEP_MS).
@@ -131,6 +138,9 @@ class ServerGameState {
   void spawnWorldItem(uint32_t itemId, float x, float y);
   void processItemPickupRequest(uint32_t clientId, const uint8_t* data,
                                 size_t size);
+  // Start the objective in reach of this player (a player's ObjectiveInteract
+  // packet, or a CPU sent to work one by the crew brain).
+  void startObjectiveInteraction(uint32_t playerId);
   void processObjectiveInteract(uint32_t clientId, const uint8_t* data,
                                 size_t size);
 

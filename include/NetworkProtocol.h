@@ -116,6 +116,15 @@ constexpr uint8_t DiverCaught = 0x08;
 // its Warden's id (for the chain drawn between them).
 constexpr uint8_t WardenExposed = 0x02;
 constexpr uint8_t PrisonerFreed = 0x02;
+// A Hex totem (#126) reuses them: planted (its field is live), and which
+// debuff its field keeps on (HexDebuffMask >> HexDebuffShift: the
+// Enemy::HexDebuff). While it plants it is in Attack with the windup byte.
+constexpr uint8_t HexPlanted = 0x02;
+constexpr uint8_t HexDebuffMask = 0x0C;
+constexpr int HexDebuffShift = 2;
+// A Burner (#126): on fire (its aura burns), or quenched (Brittle).
+constexpr uint8_t BurnerBurning = 0x02;
+constexpr uint8_t BurnerQuenched = 0x04;
 // Taunted: held on its holder whatever the threat (#106 taunts).
 constexpr uint8_t Taunted = 0x20;
 constexpr uint8_t DroppedCivilianProps = 0x40;
@@ -179,11 +188,12 @@ struct PlayerState {
   float kitX = 0.0f, kitY = 0.0f;
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
+  uint8_t kitMeter = 0;  // a second kit meter (Mina: energy, 0-100)
   // Another player the kit is joined to, 0 = none (Isaac: the ally carrying
   // his Blessing, so every client can show who is blessed).
   uint32_t linkId = 0;
 };
-constexpr size_t PLAYER_STATE_BYTES = 108;
+constexpr size_t PLAYER_STATE_BYTES = 109;
 
 struct StateUpdatePacket {
   PacketType type = PacketType::StateUpdate;
@@ -234,6 +244,9 @@ struct NetworkEnemyState {
   uint8_t poise = 0;
   uint8_t flags3 = 0;
   uint8_t storm = 0;
+  // Instances (INSTANCE_0.md): what the enemy is there (Arena::InstanceMob,
+  // 0 = not an instance mob). The client draws its body, tint and size.
+  uint8_t mob = 0;
   // Aggro (#118 E2): the hero it is fighting (0 = none, or the ship) and
   // the top of its threat table, biggest first. Threat is rounded.
   uint32_t targetId = 0;
@@ -249,7 +262,7 @@ struct NetworkEnemyState {
   }
 };
 // Fixed bytes per enemy; each threat entry adds ENEMY_THREAT_BYTES.
-constexpr size_t ENEMY_STATE_BYTES = 42;
+constexpr size_t ENEMY_STATE_BYTES = 43;
 constexpr size_t ENEMY_THREAT_BYTES = 6;
 
 struct EnemyStateUpdatePacket {
@@ -545,7 +558,10 @@ enum class Announcement : uint8_t {
   QuestionChanneler = 18,
   QuestionJuggernaut = 19,
   QuestionDiver = 20,
-  QuestionWarden = 21
+  QuestionWarden = 21,
+  QuestionBruiser = 22,   // H4 (#126)
+  QuestionHexTotem = 23,
+  QuestionBurner = 24
 };
 
 struct GameEventPacket {
@@ -640,6 +656,18 @@ struct MatchStatePacket {
   std::vector<MatchPlayerState> players;
   // Field stations standing tonight (intermission only; issue #45).
   std::vector<FieldStationState> stations;
+  // Instances (--instance, INSTANCE_0.md). instance: 1 while a run is on.
+  // forces: the enemy forces killed so far, of forcesRequired. runClock:
+  // seconds since the run began (shown; no stakes yet). doorsOpen: bit n =
+  // door n is open. deaths: hero deaths this run. finished: the crew
+  // reached the end of what is built.
+  uint8_t instance = 0;
+  uint16_t forces = 0;
+  uint16_t forcesRequired = 0;
+  float runClock = 0.0f;
+  uint8_t doorsOpen = 0;
+  uint16_t deaths = 0;
+  uint8_t finished = 0;
 };
 
 struct InfusionSlotPacket {
@@ -710,7 +738,10 @@ enum class DebugCommandKind : uint8_t {
   SpawnWarden = 13,     // a Warden and its prisoners (issue #108)
   // Mythic+ pack trial (MPLUS_SPIKE.md): freeze the round, heal the crew,
   // and drop a fresh pack where the player aims.
-  PackTrial = 14
+  PackTrial = 14,
+  // An enemy question where the player aims; arg = its Arena::EnemyKind
+  // (the H4 questions, #126: Bruiser, Hex totem, Burner).
+  SpawnQuestion = 15
 };
 
 // Effect lab: drive each effect verb by hand to judge how it looks.

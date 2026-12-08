@@ -421,23 +421,42 @@ void ArenaView::handleHotkeys() {
     nameplates = !nameplates;
     EventBus::instance().publish(NameplatesToggledEvent{nameplates});
   }
-  // F3: fog of war on / off, to compare.
-  if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) fogEnabled = !fogEnabled;
+  // F3: fog of war on / off, to compare (Ctrl+F3 spawns a Burner below).
+  if (ImGui::IsKeyPressed(ImGuiKey_F3, false) &&
+      !ImGui::IsKeyDown(ImGuiKey_LeftCtrl) &&
+      !ImGui::IsKeyDown(ImGuiKey_RightCtrl)) {
+    fogEnabled = !fogEnabled;
+  }
   // F4: the look on / off, to compare with the plain render.
   if (ImGui::IsKeyPressed(ImGuiKey_F4, false) && presentation) {
     presentation->toggle();
   }
 
   // Playtest shortcuts
+  // Ctrl+F1 / F2 / F3: the H4 questions where you aim (#126): a Bruiser,
+  // a Hex totem, a Burner.
+  const bool ctrl =
+      ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_RightCtrl);
+  if (ctrl) {
+    const ImGuiKey keys[3] = {ImGuiKey_F1, ImGuiKey_F2, ImGuiKey_F3};
+    const Arena::EnemyKind kinds[3] = {Arena::EnemyKind::VenoxaridBruiser,
+                                       Arena::EnemyKind::VenoxaridHexTotem,
+                                       Arena::EnemyKind::MagnarokBurner};
+    for (int i = 0; i < 3; i++) {
+      if (ImGui::IsKeyPressed(keys[i], false)) {
+        debug(DebugCommandKind::SpawnQuestion, static_cast<uint8_t>(kinds[i]));
+      }
+    }
+  }
   // F1: a Juggernaut where you aim; Shift+F1: a Behemoth.
-  if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
+  if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
     bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
                  ImGui::IsKeyDown(ImGuiKey_RightShift);
     debug(shift ? DebugCommandKind::SpawnBehemoth
                 : DebugCommandKind::SpawnJuggernaut);
   }
   // F2: the roof turrets; Shift+F2: a Diver where you aim (issue #107).
-  if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
+  if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
     bool shift = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
                  ImGui::IsKeyDown(ImGuiKey_RightShift);
     debug(shift ? DebugCommandKind::SpawnDiver : DebugCommandKind::RoofTurrets);
@@ -1177,10 +1196,53 @@ void ArenaView::drawAbilityBar() {
 // Round / zone / ship
 // ---------------------------------------------------------------------------
 
+// An instance run (INSTANCE_0.md): the run clock (shown; no stakes yet),
+// the enemy forces bar, deaths. In place of the round, ship and scrap.
+void ArenaView::drawInstanceBar() {
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  const MatchStatePacket& match = arena->match();
+  ImVec2 a(SCREEN_W * 0.5f - 190.0f, 8.0f), b(SCREEN_W * 0.5f + 190.0f, 78.0f);
+  panel(dl, a, b);
+  const std::string clock = formatTime(match.runClock);
+  const bool done = match.finished != 0;
+  const std::string title = Text::fmt(
+      done ? Text::Id::HudInstanceDone : Text::Id::HudInstanceTitle,
+      {{"time", clock}});
+  text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 6.0f),
+       done ? IM_COL32(140, 255, 160, 255) : IM_COL32(255, 255, 255, 255),
+       20.0f, title.c_str());
+  const int required = std::max<int>(1, match.forcesRequired);
+  const float fraction = std::min(1.0f, match.forces / static_cast<float>(required));
+  const int pct = static_cast<int>(std::floor(100.0f * match.forces / required));
+  // The forces bar: amber filling, green once the count is met.
+  bar(dl, ImVec2(a.x + 14.0f, a.y + 34.0f), 352.0f, 12.0f, fraction,
+      fraction >= 1.0f ? IM_COL32(120, 230, 140, 255)
+                       : IM_COL32(240, 180, 70, 255));
+  const std::string forces = Text::fmt(
+      Text::Id::HudInstanceForces,
+      {{"forces", static_cast<int>(match.forces)}, {"required", required},
+       {"pct", pct}});
+  text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 48.0f), IM_COL32(240, 225, 200, 255),
+       13.0f, forces.c_str());
+  if (match.deaths > 0) {
+    const std::string deaths = Text::fmt(
+        Text::Id::HudInstanceDeaths,
+        {{"deaths", static_cast<int>(match.deaths)},
+         {"penalty", static_cast<int>(match.deaths *
+                                      Arena::Tuning::Inst::DEATH_PENALTY_S)}});
+    text(dl, ImVec2(SCREEN_W * 0.5f, b.y + 4.0f), IM_COL32(255, 140, 120, 230),
+         13.0f, deaths.c_str());
+  }
+}
+
 void ArenaView::drawStatusBar() {
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
   const MatchStatePacket& match = arena->match();
   MatchPhase phase = arena->phase();
+  if (match.instance && phase != MatchPhase::Lobby) {
+    drawInstanceBar();
+    return;
+  }
 
   ImVec2 a(SCREEN_W * 0.5f - 190.0f, 8.0f), b(SCREEN_W * 0.5f + 190.0f, 70.0f);
   panel(dl, a, b);
@@ -3928,13 +3990,19 @@ void ArenaView::drawCompactHud() {
                           : ball == MINA_BALL_STUCK          ? "stuck on"
                           : ball == MINA_BALL_GROUND         ? "planted"
                                                              : "forming";
-      char ballText[64];
+      char ballText[96];
       if (state.kitMode & MINA_BIG_BIT) {
-        std::snprintf(ballText, sizeof(ballText), "Heat %d, %s | Big One %d",
-                      heat, where, minaBigHeat(state.resource));
+        std::snprintf(
+            ballText, sizeof(ballText),
+            "Heat %d, %s | Big One %d%s | Energy %d", heat, where,
+            minaBigHeat(state.resource),
+            (state.kitMode & MINA_BIG_PERFECT_BIT) ? ", KICK NOW" : "",
+            state.kitMeter);
       } else {
-        std::snprintf(ballText, sizeof(ballText), "Heat %d, %s%s", heat, where,
-                      (state.kitMode & MINA_ZONE_BIT) ? ", In the Zone" : "");
+        std::snprintf(ballText, sizeof(ballText), "Heat %d, %s%s | Energy %d",
+                      heat, where,
+                      (state.kitMode & MINA_ZONE_BIT) ? ", In the Zone" : "",
+                      state.kitMeter);
       }
       text(dl, ImVec2(p0.x + MINA_HEAT_MAX * (pip + gap) + 6.0f, p0.y - 3.0f),
            IM_COL32(255, 170, 110, 255), 9.0f, ballText, false);

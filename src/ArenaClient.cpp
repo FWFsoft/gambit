@@ -636,6 +636,21 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
                      Text::get(Text::Id::BannerJuggernautSub),
                      0xFF5A6CFF, 3200.0f);
           break;
+        case Announcement::QuestionBruiser:
+          pushBanner(Text::get(Text::Id::BannerBruiserTitle),
+                     Text::get(Text::Id::BannerBruiserSub),
+                     0xFF5050E0, 3200.0f);
+          break;
+        case Announcement::QuestionHexTotem:
+          pushBanner(Text::get(Text::Id::BannerHexTotemTitle),
+                     Text::get(Text::Id::BannerHexTotemSub),
+                     0xFFE070B8, 3200.0f);
+          break;
+        case Announcement::QuestionBurner:
+          pushBanner(Text::get(Text::Id::BannerBurnerTitle),
+                     Text::get(Text::Id::BannerBurnerSub),
+                     0xFF3A8CFF, 3200.0f);
+          break;
         case Announcement::RoofTurretOnline:
           pushBanner(Text::get(Text::Id::BannerRoofTurretTitle),
                      Text::get(Text::Id::BannerRoofTurretSub),
