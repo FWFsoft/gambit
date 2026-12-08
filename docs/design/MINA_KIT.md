@@ -2,8 +2,8 @@
 
 **Status:** built, needs review (2026-12-05). The design was agreed with the
 human in conversation; the numbers are a first pass from ArenaSim and need
-a playtest. Playable in training and pack trials. Her moves still use her
-four old hand-keyed clips (see Art).
+a playtest. Playable in training and pack trials. Her moves are Mixamo
+soccer takes (see Art).
 
 ## The fantasy
 
@@ -190,31 +190,36 @@ retuning.
 ## Art
 
 Her body is the existing model (`art/models/Mina.glb`, actor
-`tools/sprite_forge/actors/mina.py`) with four hand-keyed moves. Until her
-football takes are in, the moves share them (`src/ArenaView.cpp`,
-`actionClip`):
+`tools/sprite_forge/actors/mina.py`). Her moves are takes from Mixamo's
+Soccer Game Pack, retargeted onto her (`tools/sprite_forge/mixamo.py`,
+`art/models/mocap/Mina_*.json`), and picked in `src/ArenaView.cpp`
+(`actionClip`):
 
-| Clip | Moves |
-| --- | --- |
-| attack | the kicks |
-| secondary | the Big One |
-| special | Detonate, Scatter Shot, In the Zone |
-| mobility | Bicycle Kick, Step-over |
-| hit | Dive |
+| Clip | Take | Moves |
+| --- | --- | --- |
+| pass | Soccer Pass | Boot Shot, Mark Your Man |
+| strike | Strike Forward Jog | Kick, Scatter Shot |
+| chip | Chip | Stick |
+| penalty | Soccer Penalty Kick | Penalty (the run-up fills its cast) |
+| bicycle | Scissor Kick | Bicycle Kick |
+| throw_in | Throw In | The Big One |
+| step_over | Soccer Spin | Step-over |
+| zone | Kick Soccerball (juggle) | In the Zone |
+| dive | Soccer Trip, Fallen Idle, Standing Up | Dive (12 frames at 12 fps: the 1 s she cannot be hurt) |
+| call | Kick Up Soccerball | Call for It |
+| run | Soccer Jog Forward (in place) | running |
+| special | hand-keyed, fists up | Detonate |
 
-Mixamo's 54-take **Soccer Game Pack** fits her nearly move for move:
+Her idle (hands on hips), hit and death stay hand-keyed: the idle is her
+outline (silhouette.py). Each take is trimmed so contact lands early.
 
-- Soccer Pass and Strike Forward Jog for Kick and Boot Shot.
-- Soccer Penalty Kick for Penalty.
-- Scissor Kick for Bicycle Kick.
-- Soccer Spin for Step-over.
-- Soccer Trip and Fallen Idle for Dive.
-- Throw In for the Big One, over her head.
-- Kick Up Soccerball for Call for It.
-- The juggling takes for In the Zone.
-- A soccer idle and jog.
+**Known gaps:**
 
-Downloading it needs the human's OK.
+- **Kick and Scatter Shot share a clip.** No take fits a fan of balls.
+- **The Big One on her back hides the Throw In's arms** from behind, and
+  it stays on her back through the throw.
+- **In the Zone and Call for It are small motions** at game size. Their
+  rings and the HUD carry the read.
 
 **Icons:** the kit points at `assets/ui/abilities/mina_*.png`. The files
 will come from the human's icon sheet; until then her buttons show text.
