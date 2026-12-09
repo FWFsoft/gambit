@@ -57,7 +57,7 @@ too). The lantern is a target only while it stands on the ground: aim at it
 to store a heal, a Sanctuary or a Last Light. The lantern holds one stored
 cooldown at a time.
 
-**Lantern light:** 220 around it. Its Light cap (150) is half a Defender's
+**Lantern light:** 330 around it (was 220; widened 2026-12-09). Its Light cap (150) is half a Defender's
 bar, given to everyone in the light.
 
 ## A fight with him
