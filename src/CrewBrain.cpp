@@ -137,7 +137,7 @@ struct CrewBrain::Hero {
   int lastCastSlot = -1;
   // Isaac: each ally's recent damage taken (health a second, smoothed over
   // ~2 s) for time to death, and who a save just went to (no doubling up).
-  std::unordered_map<uint32_t, float> lastHp, dps, savedMs, cleansedMs;
+  std::unordered_map<uint32_t, float> lastHp, dps, savedMs, cleansedMs, hallowedMs;
   uint32_t dangerId = 0;
   // Steering.
   bool arrived = false;
@@ -1443,6 +1443,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       saved = std::max(0.0f, saved - tickS * 1000.0f);
       float &cleansed = hero->cleansedMs[id];
       cleansed = std::max(0.0f, cleansed - tickS * 1000.0f);
+      float &hallowed = hero->hallowedMs[id];
+      hallowed = std::max(0.0f, hallowed - tickS * 1000.0f);
     }
     // The ally in most danger: the shortest time to death in reach. The
     // tank and Isaac himself count a little sooner (losing either wipes).
@@ -1717,6 +1719,9 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("pf", static_cast<double>(patient ? frac(*patient) : 1.0f));
     bb.set("patientOther", patient && patient->id != me.id);
     bb.set("tankHp", static_cast<double>(tankP ? frac(*tankP) : 1.0f));
+    // His Hallowing is still on the tank (a new one would replace it and
+    // waste what is left of it).
+    bb.set("tankHallowed", tankP && hero->hallowedMs[tankP->id] > 0.0f);
     bb.set("tankInReach",
            tankP && dist(me.x, me.y, tankP->x, tankP->y) <= ISAAC_HEAL_RANGE);
     bb.set("hurtNear", static_cast<double>(hurtNear));
@@ -1810,6 +1815,15 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       (hero->lastCast == "Last Light" || hero->lastCast == "Sanctuary" ||
        hero->lastCast == "Martyr's Vow" || hero->lastCast == "Answered Prayer")) {
     hero->savedMs[hero->dangerId] = 4000.0f;
+  }
+  // A Hallowing lasts 10 s, after a 1.5 s cast: leave its ally that long.
+  if (me.characterId == Arena::CharacterId::Isaac &&
+      hero->lastCast.rfind("Hallowing", 0) == 0) {
+    const auto &aim = hero->aims["tank"];
+    for (const auto &[pid, p] : players) {
+      if (dist(p.x, p.y, aim.first, aim.second) < 1.0f)
+        hero->hallowedMs[pid] = 11500.0f;
+    }
   }
   // A Mending on someone lasts 6 s: leave them for that long (dirt).
   if (me.characterId == Arena::CharacterId::Isaac &&
