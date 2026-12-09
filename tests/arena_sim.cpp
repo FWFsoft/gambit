@@ -241,6 +241,7 @@ class Simulation {
     if (brain) {
       brain->setObjectives(state->getObjectiveSystem());
       brain->setEffects(state->getEffectManager());
+      brain->setCombat(state->getAbilitySystem());
       brain->update(state->getPlayers(), state->getEnemySystem()->getEnemies(),
                     state->getMatchDirector()->buildState(),
                     Config::Timing::TARGET_DELTA_MS);

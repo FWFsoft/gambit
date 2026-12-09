@@ -1143,6 +1143,7 @@ ClientInputPacket CrewPilot::drive(
 
     CrewBrain* crew = brain && brain->drives(me.id) ? brain : nullptr;
     bool holding = false;
+    bool dodgeNow = false;  // walking out of a telegraph or a ground zone
     if (crew && aiding) {
       // Into heal range of the hurt ally, not onto them (they may be the
       // tank, in the middle of the pack).
@@ -1218,13 +1219,24 @@ ClientInputPacket CrewPilot::drive(
     const auto* path = walkBlocker ? &blocked : nullptr;
 
     if (crew) {
+      // Out of a telegraph or a ground zone first, then the fight spot.
+      dodgeNow = crew->dodge(me, enemies, goalX, goalY);
+      if (dodgeNow) hasGoal = true;
       // The crowd walks the hero; the attack names the target once in reach.
-      crew->steer(me, hasGoal, goalX, goalY, input);
+      crew->steer(me, hasGoal, goalX, goalY, input, dodgeNow);
+      // Getting out cancels a cast under way, but only with a new move
+      // order: a move held since the cast began must be let go first.
+      if (dodgeNow && me.castSlot >= 0 && me.castMoveLatch) {
+        input.moveX = input.moveY = 0;
+      }
       order = Orders::Order{};
       if (autoAttack && target && !holding &&
           targetDist <= range + Arena::Tuning::ATTACK_RANGE_SLACK) {
         input.attackTargetId = target->id;
-        if (me.swingReleaseMs > 0.0f) input.moveX = input.moveY = 0;
+        // A swing about to land holds still, unless it is time to get out.
+        if (me.swingReleaseMs > 0.0f && !crew->dodging(me.id)) {
+          input.moveX = input.moveY = 0;
+        }
       }
     } else if (autoAttack && engaging) {
       // Attack order on the target: the steering replaces the walk.
@@ -1266,8 +1278,9 @@ ClientInputPacket CrewPilot::drive(
     } else {
       order = Orders::Order{};
     }
-    // Casting: stand and let it land. A new move order would stop it.
-    if (me.castSlot >= 0) {
+    // Casting: stand and let it land. A new move order would stop it,
+    // which is what a dodge wants.
+    if (me.castSlot >= 0 && !dodgeNow) {
       input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
       input.moveX = input.moveY = 0;
     }
@@ -1407,6 +1420,8 @@ ClientInputPacket CrewPilot::drive(
       input.buttons = InputButtons::Primary;
       input.attackTargetId = 0;
     }
+    // Stepping out of a telegraph: start no cast (it would root the hero).
+    if (crew) crew->holdCasts(me, input);
 
   } else {
     focusId = aidId = groupId = 0;

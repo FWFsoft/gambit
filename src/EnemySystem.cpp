@@ -1335,6 +1335,15 @@ void EnemySystem::noteTelegraph(Enemy& enemy, const char* mechanic, float x,
                                 float y, float dirX, float dirY, float radius,
                                 float halfAngleDeg, float windupMs,
                                 bool basic) {
+  enemy.tell.active = true;
+  enemy.tell.basic = basic;
+  enemy.tell.cone = halfAngleDeg < 180.0f;
+  enemy.tell.x = x;
+  enemy.tell.y = y;
+  enemy.tell.dirX = dirX;
+  enemy.tell.dirY = dirY;
+  enemy.tell.radius = radius;
+  enemy.tell.halfAngleDeg = halfAngleDeg;
   HealthLedger::Danger danger;
   danger.enemyId = enemy.id;
   danger.mechanic = mechanic;
@@ -1355,6 +1364,7 @@ void EnemySystem::noteTelegraph(Enemy& enemy, const char* mechanic, float x,
 void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
   const Arena::EnemyKindDef& def = Arena::enemyDef(enemy.type);
   enemy.dangerId = 0;
+  enemy.tell = Enemy::Telegraph{};
 
   enemy.state = EnemyState::Attack;
   enemy.windupTotalMs = def.windupMs;
@@ -1524,6 +1534,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
   // pools it leaves land later, outside this).
   HealthLedger::DangerScope danger(enemy.dangerId);
   enemy.dangerId = 0;
+  enemy.tell.active = false;
   if (enemy.channeling) {
     if (enemy.packRole == Arena::PackRole::Hexer) {
       finishVolley(enemy, players);

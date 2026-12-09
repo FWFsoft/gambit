@@ -73,11 +73,12 @@ struct Hit {
 // telegraph and ground zone is noted as a HealthLedger danger, with the
 // area it really hits. When a telegraph starts, each hero's way out is
 // measured: how far to walk to be clear of it, at their speed, after the
-// time they cannot move (a cast under way, stunned, grappled, rooted,
-// confused). A hit from it was avoidable if the hero was outside it when
-// it started (they walked in), or a reaction plus the way out fits in the
-// warning. A ground zone's tick was avoidable once the zone had been down
-// long enough to walk out of it from its centre.
+// time they cannot move (stunned, grappled, rooted, confused, a modern
+// swing's lock; not a cast, which a new move order stops for free). A hit from
+// it was avoidable if the hero was outside it when it started (they walked in),
+// or a reaction plus the way out fits in the warning. A ground zone's tick was
+// avoidable once the zone had been down long enough to walk out of it from its
+// centre.
 //
 // Only movement counts: line of sight (pillars against Venom Volley), a
 // dash or a kick are not credited, so this is the share a hero could have
@@ -91,7 +92,7 @@ struct Avoidance {
     WalkedIn,     // outside it when it started, hit anyway: avoidable
     WalkOut,      // inside, with time to walk out: avoidable
     StayedIn,     // a ground zone, down long enough to leave: avoidable
-    Locked,       // would have made it, but a cast or control held them
+    Locked,       // would have made it, but control held them
     TooDeep,      // too far in for the warning
     NoWarning,    // no telegraph (an always-on pulse)
     LandedUnder,  // a ground zone, too fresh to have left yet
@@ -107,7 +108,7 @@ struct Avoidance {
       case Verdict::StayedIn:
         return "stood in it";
       case Verdict::Locked:
-        return "locked (cast/CC)";
+        return "locked (CC)";
       case Verdict::TooDeep:
         return "too far in";
       case Verdict::NoWarning:
@@ -192,12 +193,10 @@ struct Avoidance {
                     p.moveSpeed * (p.speedMult > 0.0f ? p.speedMult : 1.0f));
   }
 
-  // How long the hero cannot walk from now: a cast under way (it roots
-  // and cannot be called off), a modern swing's lock, stun, grapple,
-  // root or confusion.
+  // How long the hero cannot walk from now: a modern swing's lock, stun,
+  // grapple, root or confusion. Not a cast: a new move order stops it.
   static float lockedMs(const Player& p, const EffectManager& effects) {
     float ms = std::max(0.0f, p.swingLockMs);
-    if (p.castSlot >= 0) ms = std::max(ms, p.castTotalMs - p.castMs);
     for (const EffectInstance& e : effects.getPlayerEffects(p.id).effects) {
       if (e.type == EffectType::Stunned || e.type == EffectType::Grappled ||
           e.type == EffectType::Snared || e.type == EffectType::Confused) {

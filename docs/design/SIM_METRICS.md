@@ -52,7 +52,7 @@ moved.
 | brk | poise breaks |
 | kick h/s | interrupts: **hard** (lockout: kick or poise break) / **soft** (stun or knock, no lockout) |
 | buttons | buttons pressed at least once, of the kit's (no auto-attack, no Flash) |
-| fizzle/cc | casts that ended with no target or mana (the target died mid-cast) / casts crowd control stopped. A cast roots the caster and cannot be called off, so moving never stops one. |
+| fizzle/cc | casts that ended with no target or mana (the target died mid-cast) / casts crowd control stopped. A cast roots the caster; a new move order stops it (nothing is spent), a move held since before it began does not. |
 
 ## Mitigation and amps
 
@@ -198,15 +198,15 @@ reads either.
 When a telegraph starts, the sim measures each hero's way out: the
 distance to walk to be clear of it (counting the hero's radius, as the
 hit tests do), at their speed then, after the time they cannot move (a
-cast under way, which roots and cannot be called off; a swing lock;
-stunned, grappled, rooted or confused). A hit from it is judged:
+swing lock; stunned, grappled, rooted or confused). A cast under way
+does not count: a new move order stops it and spends nothing. A hit from it is judged:
 
 | Verdict | Avoidable | Meaning |
 | --- | --- | --- |
 | walked in | yes | outside it when it started, hit anyway |
 | time to walk out | yes | reaction + locked time + the walk fit in the warning |
 | stood in it | yes | a ground zone that had been down long enough to walk out of from its centre |
-| locked (cast/CC) | no | the walk fit, but a cast or control held them too long |
+| locked (CC) | no | the walk fit, but control held them too long |
 | too far in | no | even free to move, the warning was too short |
 | landed under them | no | a ground zone too fresh to have left yet |
 | no warning | no | no telegraph (the Hex Pylon's always-on pulse) |
@@ -236,11 +236,14 @@ and `lastFive`. The chart viewer's **Avoidable damage** card reads them,
 scoped to the view and the dragged time range; bundle with `--batch
 out.json` to show the batch's means beside the run.
 
-The crew's pilots do not step out of telegraphs yet: `CrewBrain` keeps
-non-tanks out of an enemy's front, and Volgore answers a Crushing Blow on
-himself with a button, but nobody walks out of a cone or circle. So today
-this measures the pilots more than the content. Teach them to step out
-first, then read it as how fair the mechanics are.
+The crew's pilots step out (`CrewBrain::dodge`, decision log
+2026-12-09): 300 ms after a non-basic telegraph shows, a hero inside its
+true area walks to the nearest clear spot within 240 px, if it can get
+there before it lands, and does not walk back in while it is up; out of
+an enemy's ground zone at once. Basic swings and slams are not dodged,
+nor is anything nobody could leave within 240 px (Blood Toll's 900). So
+what is still avoidable is mostly what they could not reach in time:
+read a mechanic's leftover share as how fair its warning is.
 
 ## Reading them together
 
@@ -259,7 +262,7 @@ first, then read it as how fair the mechanics are.
 | Damage spread onto the anchor while casters live | target choice |
 | Many fizzles on Zephyr | casting at enemies about to die |
 | Storm Cells without a Calm before them | his cycle out of sync |
-| A high avoidable share from one mechanic | the pilots do not step out of it, or (once they do) its warning is too short to read |
+| A high avoidable share from one mechanic | its warning is too short (or its drawn area too small) to read, or the pilots cannot reach a clear spot in time |
 | Deaths mostly avoidable | positioning, not healing or tuning |
 
 ## Debugging a pull

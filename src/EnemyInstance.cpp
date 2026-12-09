@@ -327,6 +327,7 @@ bool EnemySystem::updateInstanceMob(
     enemy.special = 0;
     HealthLedger::DangerScope danger(enemy.dangerId);
     enemy.dangerId = 0;
+    enemy.tell.active = false;
     enemy.state = EnemyState::Chase;
     enemy.cooldownMs = std::max(enemy.cooldownMs, 600.0f);
     if (!combat) return true;

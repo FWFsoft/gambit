@@ -959,6 +959,25 @@ target_include_directories(test_crew_spacing PRIVATE include tests)
 target_link_libraries(test_crew_spacing PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME CrewSpacing COMMAND test_crew_spacing)
 
+# The crew steps out of telegraphs (CrewBrain::dodge).
+add_executable(test_crew_dodge
+    tests/test_crew_dodge.cpp
+    src/CrewBrain.cpp
+    src/CrewNav.cpp
+    src/CollisionSystem.cpp
+    src/ObjectiveSystem.cpp
+    src/EffectManager.cpp
+    src/Effect.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AnimationController.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_crew_dodge PRIVATE include tests)
+target_link_libraries(test_crew_dodge PRIVATE spdlog::spdlog SDL2::SDL2 ${CREW_AI_LIBS})
+add_test(NAME CrewDodge COMMAND test_crew_dodge
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 
 # Player-facing text (issue #85): keys, placeholders, locale files.
 add_executable(test_text
