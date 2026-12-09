@@ -66,6 +66,233 @@ struct Hit {
   uint32_t playerId = 0;
   float amount = 0.0f;
   std::string source;  // mob name and cause
+  bool avoidable = false;  // Avoidance's verdict, at REACTION_MS
+};
+
+// Avoidable damage (SIM_METRICS.md, "Avoidable damage"). Every enemy
+// telegraph and ground zone is noted as a HealthLedger danger, with the
+// area it really hits. When a telegraph starts, each hero's way out is
+// measured: how far to walk to be clear of it, at their speed, after the
+// time they cannot move (a cast under way, stunned, grappled, rooted,
+// confused). A hit from it was avoidable if the hero was outside it when
+// it started (they walked in), or a reaction plus the way out fits in the
+// warning. A ground zone's tick was avoidable once the zone had been down
+// long enough to walk out of it from its centre.
+//
+// Only movement counts: line of sight (pillars against Venom Volley), a
+// dash or a kick are not credited, so this is the share a hero could have
+// avoided by walking, not everything they could have done.
+constexpr float REACTION_MS = 300.0f;  // a call made for review
+// Reactions the text report also shows the verdict at.
+constexpr float REACTION_SENSITIVITY[3] = {0.0f, 300.0f, 600.0f};
+
+struct Avoidance {
+  enum class Verdict : uint8_t {
+    WalkedIn,     // outside it when it started, hit anyway: avoidable
+    WalkOut,      // inside, with time to walk out: avoidable
+    StayedIn,     // a ground zone, down long enough to leave: avoidable
+    Locked,       // would have made it, but a cast or control held them
+    TooDeep,      // too far in for the warning
+    NoWarning,    // no telegraph (an always-on pulse)
+    LandedUnder,  // a ground zone, too fresh to have left yet
+    Unknown,      // no snapshot of the hero when it started
+    COUNT
+  };
+  static const char* verdictName(Verdict v) {
+    switch (v) {
+      case Verdict::WalkedIn:
+        return "walked in";
+      case Verdict::WalkOut:
+        return "time to walk out";
+      case Verdict::StayedIn:
+        return "stood in it";
+      case Verdict::Locked:
+        return "locked (cast/CC)";
+      case Verdict::TooDeep:
+        return "too far in";
+      case Verdict::NoWarning:
+        return "no warning";
+      case Verdict::LandedUnder:
+        return "landed under them";
+      case Verdict::Unknown:
+        return "unknown";
+      case Verdict::COUNT:
+        break;
+    }
+    return "?";
+  }
+  static bool avoidable(Verdict v) {
+    return v == Verdict::WalkedIn || v == Verdict::WalkOut ||
+           v == Verdict::StayedIn;
+  }
+
+  // A hero when a telegraph started: inside it or not, ms they could not
+  // move, and ms of walking to get clear.
+  struct At {
+    bool inside = false;
+    float lockedMs = 0.0f, walkMs = 0.0f;
+  };
+  struct Seen {
+    HealthLedger::Danger d;
+    int tick = 0;
+    std::map<uint32_t, At> heroes;
+  };
+  // One hit from a noted danger, with what it takes to judge it.
+  struct Taken {
+    std::string mechanic;
+    uint32_t heroId = 0;
+    float amount = 0.0f;
+    bool basic = false, ground = false, isTarget = false, known = false;
+    At at;
+    float windupMs = 0.0f, ageMs = 0.0f, groundWalkMs = 0.0f;
+  };
+
+  static Verdict judge(const Taken& t, float reactionMs) {
+    if (t.ground) {
+      return t.ageMs >= reactionMs + t.groundWalkMs ? Verdict::StayedIn
+                                                    : Verdict::LandedUnder;
+    }
+    if (t.windupMs <= 0.0f) return Verdict::NoWarning;
+    if (!t.known) return Verdict::Unknown;
+    if (!t.at.inside) return Verdict::WalkedIn;
+    if (reactionMs + t.at.lockedMs + t.at.walkMs <= t.windupMs) {
+      return Verdict::WalkOut;
+    }
+    if (reactionMs + t.at.walkMs <= t.windupMs) return Verdict::Locked;
+    return Verdict::TooDeep;
+  }
+
+  // Walking distance from (px, py) to clear the danger, counting the
+  // hero's radius as the game's hit tests do (0 when already clear).
+  static float escape(const HealthLedger::Danger& d, float px, float py) {
+    const float R = Arena::Tuning::PLAYER_RADIUS;
+    const float dx = px - d.x, dy = py - d.y;
+    const float dist = std::hypot(dx, dy);
+    if (d.shape == HealthLedger::Danger::Shape::Circle) {
+      return std::max(0.0f, d.radius + R - dist);
+    }
+    // A cone (AbilitySystem::playersInCone): out the far end, or sideways
+    // past its nearer edge.
+    if (dist > d.radius + R) return 0.0f;
+    const float radial = d.radius + R - dist;
+    if (dist <= R + 10.0f)
+      return std::min(radial, R + 11.0f - dist);  // behind it
+    const float slack = std::atan2(R, dist);
+    const float cosA = (dx * d.dirX + dy * d.dirY) / dist;
+    const float angle = std::acos(std::max(-1.0f, std::min(1.0f, cosA)));
+    const float edge = d.halfAngleDeg * 3.14159265f / 180.0f + slack;
+    if (angle > edge) return 0.0f;
+    const float sideways = dist * std::sin(std::min(1.5707963f, edge - angle));
+    return std::min(radial, sideways);
+  }
+
+  static float speedOf(const Player& p) {
+    return std::max(1.0f,
+                    p.moveSpeed * (p.speedMult > 0.0f ? p.speedMult : 1.0f));
+  }
+
+  // How long the hero cannot walk from now: a cast under way (it roots
+  // and cannot be called off), a modern swing's lock, stun, grapple,
+  // root or confusion.
+  static float lockedMs(const Player& p, const EffectManager& effects) {
+    float ms = std::max(0.0f, p.swingLockMs);
+    if (p.castSlot >= 0) ms = std::max(ms, p.castTotalMs - p.castMs);
+    for (const EffectInstance& e : effects.getPlayerEffects(p.id).effects) {
+      if (e.type == EffectType::Stunned || e.type == EffectType::Grappled ||
+          e.type == EffectType::Snared || e.type == EffectType::Confused) {
+        ms = std::max(ms, e.remainingDuration);
+      }
+    }
+    return ms;
+  }
+
+  std::map<uint32_t, Seen> seen;  // by danger id
+  std::vector<Taken> taken;
+  float lostInPulls = 0.0f;  // every hero's health lost in pulls, any cause
+  std::map<uint32_t, float> lostBy;  // the same, per hero
+
+  void note(const HealthLedger::Danger& d, int tick,
+            const std::unordered_map<uint32_t, Player>& players,
+            const EffectManager& effects) {
+    Seen& s = seen[d.id];
+    s.d = d;
+    s.tick = tick;
+    if (d.ground) return;  // judged by its age when it hurts
+    for (const auto& [id, p] : players) {
+      if (!p.isAlive() || p.characterId == 0) continue;
+      At at;
+      const float out = escape(d, p.x, p.y);
+      at.inside = out > 0.0f;
+      at.lockedMs = lockedMs(p, effects);
+      at.walkMs = 1000.0f * out / speedOf(p);
+      s.heroes[id] = at;
+    }
+    // Keep the map small: a danger older than a minute is done.
+    for (auto it = seen.begin(); it != seen.end();) {
+      if (tick - it->second.tick > 60 * HZ) {
+        it = seen.erase(it);
+      } else {
+        break;  // ids rise with time
+      }
+    }
+  }
+
+  // A hit; returns whether it was avoidable (at REACTION_MS).
+  bool hit(const HealthLedger::Entry& e, int tick,
+           const std::unordered_map<uint32_t, Player>& players) {
+    lostInPulls += e.amount;
+    lostBy[e.playerId] += e.amount;
+    if (e.dangerId == 0) return false;
+    auto it = seen.find(e.dangerId);
+    if (it == seen.end()) return false;
+    const Seen& s = it->second;
+    Taken t;
+    t.mechanic = s.d.mechanic;
+    t.heroId = e.playerId;
+    t.amount = e.amount;
+    t.basic = s.d.basic;
+    t.ground = s.d.ground;
+    t.isTarget = s.d.targetId == e.playerId;
+    t.windupMs = s.d.windupMs;
+    t.ageMs = 1000.0f * (tick - s.tick) / HZ;
+    auto at = s.heroes.find(e.playerId);
+    t.known = at != s.heroes.end();
+    if (t.known) t.at = at->second;
+    if (t.ground) {
+      auto p = players.find(e.playerId);
+      const float speed =
+          p != players.end() ? speedOf(p->second) : Config::Player::SPEED;
+      t.groundWalkMs =
+          1000.0f * (s.d.radius + Arena::Tuning::PLAYER_RADIUS * 0.5f) / speed;
+    }
+    taken.push_back(t);
+    return !t.basic && avoidable(judge(t, REACTION_MS));
+  }
+
+  // Totals over mechanics (not basic swings) for one hero (0: everyone).
+  struct Totals {
+    float mechanic = 0.0f, avoid = 0.0f, basic = 0.0f, basicAvoid = 0.0f;
+    int hits = 0, avoidHits = 0;
+  };
+  Totals totals(uint32_t heroId, float reactionMs = REACTION_MS) const {
+    Totals out;
+    for (const Taken& t : taken) {
+      if (heroId != 0 && t.heroId != heroId) continue;
+      const bool a = avoidable(judge(t, reactionMs));
+      if (t.basic) {
+        out.basic += t.amount;
+        if (a) out.basicAvoid += t.amount;
+        continue;
+      }
+      out.mechanic += t.amount;
+      out.hits++;
+      if (a) {
+        out.avoid += t.amount;
+        out.avoidHits++;
+      }
+    }
+    return out;
+  }
 };
 
 struct SaveWatch {
@@ -88,6 +315,8 @@ struct Recap {
   std::vector<std::string> isaacSaves;    // "Last Light 12s", "Sanctuary ready"
   std::string lastSave;                   // Isaac's last save before it
   float healerDistance = -1.0f;
+  float avoidable = 0.0f;  // of the last 5 s, health lost to avoidable hits
+  float lastFive = 0.0f;   // all health lost in the last 5 s
 };
 
 struct Hero {
@@ -265,10 +494,14 @@ class Run {
                             ? Arena::instanceMobDef(src->mob).key
                             : (e.sourceId ? "enemy" : "world");
       h.source = who + " (" + HealthLedger::causeName(e.cause) + ")";
+      if (inPull) h.avoidable = avoid.hit(e, tick, this->players);
       hits.push_back(h);
       for (SaveWatch& w : watching) {
         if (w.target == e.playerId) w.takenAfter += e.amount;
       }
+    };
+    HealthLedger::dangerSink() = [this](const HealthLedger::Danger& d) {
+      avoid.note(d, tick, this->players, this->abilities.effects());
     };
     // Casts that did not land, from the engine: why, and whose doing.
     abilities.castStopSink = [this](uint32_t playerId, int slot, int reason,
@@ -311,6 +544,7 @@ class Run {
   }
   ~Run() {
     HealthLedger::sink() = nullptr;
+    HealthLedger::dangerSink() = nullptr;
     abilities.castStopSink = nullptr;
     abilities.kitSpanSink = nullptr;
   }
@@ -434,6 +668,7 @@ class Run {
   void step() {
     tick++;
     pullTick++;
+    pullTicksTotal++;
     for (uint32_t id : order) {
       Hero& h = heroes[id];
       const Player& p = players.at(id);
@@ -626,6 +861,8 @@ class Run {
     for (const Hit& hit : hits) {
       if (hit.playerId != id) continue;
       by[hit.source] += hit.amount;
+      r.lastFive += hit.amount;
+      if (hit.avoidable) r.avoidable += hit.amount;
       if (hit.amount > r.biggest) {
         r.biggest = hit.amount;
         r.biggestFrom = hit.source;
@@ -727,6 +964,24 @@ class Run {
           r.result == "cleared";
     }
     out["deaths"] = static_cast<double>(recaps.size());
+    {
+      const Avoidance::Totals all = avoid.totals(0);
+      const double minutes = std::max(1.0, pullTicksTotal / (60.0 * HZ));
+      out["avoidable % of taken"] =
+          avoid.lostInPulls > 0 ? 100.0 * all.avoid / avoid.lostInPulls : 0.0;
+      out["avoidable % of mechanic dmg"] =
+          all.mechanic > 0 ? 100.0 * all.avoid / all.mechanic : 0.0;
+      out["avoidable hits"] = all.avoidHits;
+      out["avoidable hits /min"] = all.avoidHits / minutes;
+      out["mechanic % of taken"] =
+          avoid.lostInPulls > 0 ? 100.0 * all.mechanic / avoid.lostInPulls
+                                : 0.0;
+      int mostly = 0;
+      for (const Recap& r : recaps) {
+        if (r.lastFive > 0 && r.avoidable > 0.5f * r.lastFive) mostly++;
+      }
+      out["deaths mostly avoidable"] = mostly;
+    }
     out["enemies hard CC'd %"] = 100.0 * ccTicks / std::max(1, engagedTicks);
     out["enemies open %"] = 100.0 * openTicks / std::max(1, engagedTicks);
     out["pack gathered %"] = 100.0 * gatheredTicks / std::max(1, packTicks);
@@ -748,6 +1003,12 @@ class Run {
       out[n + "mitigated on me %"] =
           L.rawIn > 0 ? 100.0 * now[9] / L.rawIn : 0.0;
       out[n + "hard CC'd %"] = 100.0 * h.ccTaken / std::max(1, h.fightTicks);
+      {
+        const Avoidance::Totals t = avoid.totals(id);
+        auto lost = avoid.lostBy.find(id);
+        const double all = lost != avoid.lostBy.end() ? lost->second : 0.0;
+        out[n + "avoidable % of taken"] = all > 0 ? 100.0 * t.avoid / all : 0.0;
+      }
       out[n + "debuffed %"] = 100.0 * h.debuffAny / std::max(1, h.fightTicks);
       out[n + "cleansable debuff %"] =
           100.0 * h.debuffCleansable / std::max(1, h.fightTicks);
@@ -1031,13 +1292,15 @@ class Run {
       std::printf("\n      Isaac (%.0f px):", r.healerDistance);
       for (const std::string& s : r.isaacSaves) std::printf(" %s,", s.c_str());
       if (!r.lastSave.empty()) std::printf(" last save %s", r.lastSave.c_str());
-      std::printf("\n");
+      std::printf("\n      avoidable in the last 5s: %.0f of %.0f\n",
+                  r.avoidable, r.lastFive);
     }
+    printAvoidance();
   }
 
   // The same, for scripts: --metrics FILE.
   void writeJson(FILE* f) const {
-    std::fprintf(f, "\"metricsVersion\": 4,\n");
+    std::fprintf(f, "\"metricsVersion\": 5,\n");
     writeSeries(f);
     std::fprintf(f, ",\n");
     writeEvents(f);
@@ -1255,10 +1518,15 @@ class Run {
       for (size_t k = 0; k < r.isaacSaves.size(); k++) {
         std::fprintf(f, "%s\"%s\"", k ? ", " : "", jsonEscape(r.isaacSaves[k]).c_str());
       }
-      std::fprintf(f, "], \"isaacDistance\": %.0f, \"lastSave\": \"%s\"}",
-                   r.healerDistance, jsonEscape(r.lastSave).c_str());
+      std::fprintf(f,
+                   "], \"isaacDistance\": %.0f, \"lastSave\": \"%s\", "
+                   "\"avoidable\": %.0f, \"lastFive\": %.0f}",
+                   r.healerDistance, jsonEscape(r.lastSave).c_str(),
+                   r.avoidable, r.lastFive);
     }
-    std::fprintf(f, "]\n");
+    std::fprintf(f, "],\n");
+    writeAvoidance(f);
+    std::fprintf(f, "\n");
   }
 
   // Columnar: one array per field, one entry per sample.
@@ -1416,6 +1684,97 @@ class Run {
     }
   }
 
+  // Avoidable damage: by mechanic, by hero, and how the headline moves
+  // with the reaction time allowed.
+  void printAvoidance() const {
+    using V = Avoidance::Verdict;
+    const Avoidance::Totals all = avoid.totals(0);
+    std::printf(
+        "  avoidable damage (walking only, %.0f ms reaction): %.0f of %.0f "
+        "health lost (%.1f%%), %d hits; mechanics did %.0f (%.1f%% of it "
+        "avoidable)\n",
+        REACTION_MS, all.avoid, avoid.lostInPulls,
+        avoid.lostInPulls > 0 ? 100.0f * all.avoid / avoid.lostInPulls : 0.0f,
+        all.avoidHits, all.mechanic,
+        all.mechanic > 0 ? 100.0f * all.avoid / all.mechanic : 0.0f);
+    std::printf("    reaction");
+    for (float ms : REACTION_SENSITIVITY) {
+      const Avoidance::Totals t = avoid.totals(0, ms);
+      std::printf(
+          "  %.0f ms: %.1f%% of taken", ms,
+          avoid.lostInPulls > 0 ? 100.0f * t.avoid / avoid.lostInPulls : 0.0f);
+    }
+    std::printf("\n");
+    // Per mechanic: hits, damage, then damage by verdict.
+    struct Row {
+      int hits = 0, targetHits = 0;
+      float dmg = 0.0f;
+      float by[static_cast<int>(V::COUNT)] = {};
+    };
+    std::map<std::string, Row> rows;
+    for (const Avoidance::Taken& t : avoid.taken) {
+      Row& r = rows[t.mechanic + (t.basic ? " (basic)" : "")];
+      r.hits++;
+      if (t.isTarget) r.targetHits++;
+      r.dmg += t.amount;
+      r.by[static_cast<int>(Avoidance::judge(t, REACTION_MS))] += t.amount;
+    }
+    std::printf("    %-24s %5s %6s %7s  %s\n", "mechanic", "hits", "on tgt",
+                "damage", "by verdict (avoidable marked *)");
+    for (const auto& [name, r] : rows) {
+      std::printf("    %-24s %5d %6d %7.0f ", name.c_str(), r.hits,
+                  r.targetHits, r.dmg);
+      for (int v = 0; v < static_cast<int>(V::COUNT); v++) {
+        if (r.by[v] <= 0.0f) continue;
+        std::printf(" %s%s %.0f%%;",
+                    Avoidance::avoidable(static_cast<V>(v)) ? "*" : "",
+                    Avoidance::verdictName(static_cast<V>(v)),
+                    100.0f * r.by[v] / r.dmg);
+      }
+      std::printf("\n");
+    }
+    std::printf("    per hero (avoidable / health lost):");
+    for (uint32_t id : order) {
+      const Avoidance::Totals t = avoid.totals(id);
+      auto lost = avoid.lostBy.find(id);
+      const float l = lost != avoid.lostBy.end() ? lost->second : 0.0f;
+      std::printf(" %s %.0f/%.0f (%.0f%%);", heroes.at(id).name.c_str(),
+                  t.avoid, l, l > 0 ? 100.0f * t.avoid / l : 0.0f);
+    }
+    std::printf("\n");
+  }
+
+  void writeAvoidance(FILE* f) const {
+    using V = Avoidance::Verdict;
+    const Avoidance::Totals all = avoid.totals(0);
+    std::fprintf(f,
+                 "\"avoidance\": {\"reactionMs\": %.0f, \"lost\": %.1f, "
+                 "\"avoidable\": %.1f, \"avoidableHits\": %d, "
+                 "\"mechanic\": %.1f, \"mechanicHits\": %d, \"basic\": %.1f, "
+                 "\"hits\": [",
+                 REACTION_MS, avoid.lostInPulls, all.avoid, all.avoidHits,
+                 all.mechanic, all.hits, all.basic);
+    for (size_t i = 0; i < avoid.taken.size(); i++) {
+      const Avoidance::Taken& t = avoid.taken[i];
+      const V v = Avoidance::judge(t, REACTION_MS);
+      auto h = heroes.find(t.heroId);
+      std::fprintf(f,
+                   "%s\n  {\"mechanic\": \"%s\", \"hero\": \"%s\", "
+                   "\"amount\": %.1f, \"basic\": %s, \"ground\": %s, "
+                   "\"target\": %s, \"verdict\": \"%s\", \"avoidable\": %s, "
+                   "\"windupMs\": %.0f, \"lockedMs\": %.0f, \"walkMs\": %.0f, "
+                   "\"ageMs\": %.0f}",
+                   i ? "," : "", jsonEscape(t.mechanic).c_str(),
+                   h != heroes.end() ? jsonEscape(h->second.name).c_str() : "?",
+                   t.amount, t.basic ? "true" : "false",
+                   t.ground ? "true" : "false", t.isTarget ? "true" : "false",
+                   Avoidance::verdictName(v),
+                   Avoidance::avoidable(v) && !t.basic ? "true" : "false",
+                   t.windupMs, t.at.lockedMs, t.at.walkMs, t.ageMs);
+    }
+    std::fprintf(f, "]}");
+  }
+
   static std::string orNone(const std::string& s) {
     return s.empty() ? "none" : s;
   }
@@ -1482,6 +1841,8 @@ class Run {
   std::vector<SaveWatch> watching;
   std::map<uint32_t, SaveWatch> lastSave;
   std::vector<Recap> recaps;
+  Avoidance avoid;
+  int pullTicksTotal = 0;  // ticks in pulls, all attempts
   int tick = 0, pull = 0, pullTick = 0;
   int attempt = 0, lastPullIndex = 0, pullDeaths = 0;
   std::vector<PullRow> pullRows;

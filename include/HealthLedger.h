@@ -47,6 +47,7 @@ struct Entry {
   float amount = 0.0f;   // health actually lost
   uint32_t sourceId = 0;  // enemy id; for EffectDot whoever applied it
   int detail = -1;        // EnemyKind (hits) or EffectType (EffectDot)
+  uint32_t dangerId = 0;  // the Danger it came from (0: none noted)
 };
 
 using Sink = std::function<void(const Entry&)>;
@@ -59,6 +60,63 @@ inline Sink& sink() {
 inline void record(const Entry& entry) {
   if (entry.amount > 0.0f && sink()) sink()(entry);
 }
+
+// A danger the crew could see coming: an enemy's telegraphed attack (the
+// area it will really hit, which is not always the size of its drawing)
+// or an enemy's ground zone. ArenaSim uses them to tell avoidable hits
+// from the rest (docs/design/SIM_METRICS.md, "Avoidable damage"). Noted
+// only while a danger sink listens; the game never reads them.
+struct Danger {
+  enum class Shape : uint8_t { Circle, Cone };
+  uint32_t id = 0;
+  uint32_t enemyId = 0;
+  const char* mechanic = "";  // what a player would call it
+  Shape shape = Shape::Circle;
+  float x = 0.0f, y = 0.0f;        // centre (circle) or apex (cone)
+  float dirX = 1.0f, dirY = 0.0f;  // cone: which way it points
+  float radius = 0.0f;             // without the hero's own radius
+  float halfAngleDeg = 180.0f;     // cone
+  float windupMs = 0.0f;  // warning before it lands (0: none, or ground)
+  uint32_t targetId = 0;  // the hero it was aimed at (0: an area)
+  bool basic = false;     // an ordinary swing, not a mechanic
+  bool ground = false;    // a zone left on the floor: hits come later
+};
+
+using DangerSink = std::function<void(const Danger&)>;
+
+inline DangerSink& dangerSink() {
+  static DangerSink current;
+  return current;
+}
+
+// Notes a danger and returns its id (0 when nobody listens).
+inline uint32_t noteDanger(Danger danger) {
+  if (!dangerSink()) return 0;
+  static uint32_t next = 0;
+  danger.id = ++next;
+  dangerSink()(danger);
+  return danger.id;
+}
+
+// The danger whose hits are landing now (0: none).
+inline uint32_t& dangerSlot() {
+  static uint32_t id = 0;
+  return id;
+}
+
+// Hits recorded inside it came from `id`.
+class DangerScope {
+ public:
+  explicit DangerScope(uint32_t id) : previous(dangerSlot()) {
+    dangerSlot() = id;
+  }
+  ~DangerScope() { dangerSlot() = previous; }
+  DangerScope(const DangerScope&) = delete;
+  DangerScope& operator=(const DangerScope&) = delete;
+
+ private:
+  uint32_t previous;
+};
 
 // Wound and Poison stacks added to a hero, and by whom. A Wound instance
 // keeps the id of whoever opened it, so its ticks alone cannot say who

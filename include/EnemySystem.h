@@ -331,6 +331,12 @@ class EnemySystem {
                                const std::unordered_map<uint32_t, Player>& players) const;
   float lastChannelStartMs = -1e9f;
   void beginAttack(Enemy& enemy, const Target& target);
+  // Notes the attack `enemy` is winding up as a HealthLedger danger: the
+  // area it will really hit (a cone when halfAngleDeg < 180), for the
+  // sim's avoidable damage. Does nothing unless the sim listens.
+  void noteTelegraph(Enemy& enemy, const char* mechanic, float x, float y,
+                     float dirX, float dirY, float radius, float halfAngleDeg,
+                     float windupMs, bool basic);
   void resolveAttack(Enemy& enemy,
                      std::unordered_map<uint32_t, Player>& players,
                      EffectManager* effectManager);

@@ -7,6 +7,7 @@
 #include "AbilitySystem.h"
 #include "CollisionSystem.h"
 #include "EffectManager.h"
+#include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
 
@@ -1330,8 +1331,30 @@ void EnemySystem::separate(Enemy& enemy) {
   }
 }
 
+void EnemySystem::noteTelegraph(Enemy& enemy, const char* mechanic, float x,
+                                float y, float dirX, float dirY, float radius,
+                                float halfAngleDeg, float windupMs,
+                                bool basic) {
+  HealthLedger::Danger danger;
+  danger.enemyId = enemy.id;
+  danger.mechanic = mechanic;
+  danger.shape = halfAngleDeg < 180.0f ? HealthLedger::Danger::Shape::Cone
+                                       : HealthLedger::Danger::Shape::Circle;
+  danger.x = x;
+  danger.y = y;
+  danger.dirX = dirX;
+  danger.dirY = dirY;
+  danger.radius = radius;
+  danger.halfAngleDeg = halfAngleDeg;
+  danger.windupMs = windupMs;
+  danger.targetId = enemy.targetPlayerId;
+  danger.basic = basic;
+  enemy.dangerId = HealthLedger::noteDanger(danger);
+}
+
 void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
   const Arena::EnemyKindDef& def = Arena::enemyDef(enemy.type);
+  enemy.dangerId = 0;
 
   enemy.state = EnemyState::Attack;
   enemy.windupTotalMs = def.windupMs;
@@ -1379,6 +1402,15 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
     // The Crushing Blow's tell: a wide red cone, held for the long wind-up.
     combat->fxTelegraphCone(enemy.x, enemy.y, dirX, dirY,
                             enemy.attackRange + 60.0f, 70.0f, enemy.windupMs);
+    // What it really hits (resolveAttack): a swarmer body's wide bite, or
+    // a brute body's slam on where the target stood.
+    if (!target.isShip && def.tier == EnemyTier::Brute) {
+      noteTelegraph(enemy, "Crushing Blow", enemy.aimX, enemy.aimY, 0, 0,
+                    100.0f, 180.0f, enemy.windupMs, false);
+    } else if (!target.isShip && def.tier == EnemyTier::Swarmer) {
+      noteTelegraph(enemy, "Crushing Blow", enemy.x, enemy.y, dirX, dirY,
+                    enemy.attackRange + 60.0f, 70.0f, enemy.windupMs, false);
+    }
     return;
   }
   // A Hex totem planting itself (#126): its whole field lights up for the
@@ -1396,6 +1428,12 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
                             Arena::Tuning::BRUISER_REACH,
                             Arena::Tuning::BRUISER_CONE_HALF_DEG,
                             enemy.windupMs);
+    if (!target.isShip) {
+      noteTelegraph(enemy, "Bruiser haymaker", enemy.x, enemy.y, dirX, dirY,
+                    Arena::Tuning::BRUISER_REACH,
+                    Arena::Tuning::BRUISER_CONE_HALF_DEG, enemy.windupMs,
+                    false);
+    }
     return;
   }
 
@@ -1404,6 +1442,10 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
       // Quick bite: a small cone so the direction is readable.
       combat->fxTelegraphCone(enemy.x, enemy.y, dirX, dirY,
                               enemy.attackRange + 26.0f, 40.0f, def.windupMs);
+      if (!target.isShip) {
+        noteTelegraph(enemy, "swing", enemy.x, enemy.y, dirX, dirY,
+                      enemy.attackRange + 26.0f, 45.0f, def.windupMs, true);
+      }
       break;
     case EnemyTier::Caster:
       // The shot itself is the tell; a thin cone shows the firing line.
@@ -1415,6 +1457,10 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
       enemy.aimX = enemy.x + dirX * 55.0f;
       enemy.aimY = enemy.y + dirY * 55.0f;
       combat->fxTelegraphCircle(enemy.aimX, enemy.aimY, 100.0f, def.windupMs);
+      if (!target.isShip) {
+        noteTelegraph(enemy, "slam", enemy.aimX, enemy.aimY, 0, 0, 100.0f,
+                      180.0f, def.windupMs, true);
+      }
       break;
     }
     case EnemyTier::Boss: {
@@ -1425,6 +1471,8 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
       if (enemy.bossMove == 0) {
         // Slam on the target's position.
         combat->fxTelegraphCircle(enemy.aimX, enemy.aimY, 190.0f, windup);
+        noteTelegraph(enemy, "boss Slam", enemy.aimX, enemy.aimY, 0, 0, 190.0f,
+                      180.0f, windup, false);
       } else if (enemy.bossMove == 1) {
         // Nova: ring of projectiles from the boss.
         combat->fxTelegraphCircle(enemy.x, enemy.y, 120.0f, windup);
@@ -1432,6 +1480,8 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
         // Sweep: wide cone in front.
         combat->fxTelegraphCone(enemy.x, enemy.y, dirX, dirY, 330.0f, 50.0f,
                                 windup);
+        noteTelegraph(enemy, "boss Sweep", enemy.x, enemy.y, dirX, dirY, 330.0f,
+                      50.0f, windup, false);
       } else {
         // Summon: brood erupts around the boss.
         combat->fxTelegraphCircle(enemy.x, enemy.y, 240.0f, windup,
@@ -1470,6 +1520,10 @@ void EnemySystem::woundPlayer(Arena::EnemyKind kind, uint32_t enemyId,
 void EnemySystem::resolveAttack(Enemy& enemy,
                                 std::unordered_map<uint32_t, Player>& players,
                                 EffectManager* effectManager) {
+  // The hits landing now came from the telegraph it wound up (shots and
+  // pools it leaves land later, outside this).
+  HealthLedger::DangerScope danger(enemy.dangerId);
+  enemy.dangerId = 0;
   if (enemy.channeling) {
     if (enemy.packRole == Arena::PackRole::Hexer) {
       finishVolley(enemy, players);
@@ -2515,6 +2569,10 @@ bool EnemySystem::updateHexer(
     // is coming.
     combat->fxTelegraphCircle(enemy.x, enemy.y, 90.0f,
                               T::HEXER_CAST_MS, VfxTheme::Shadow);
+    // What it really hits: every hero in range (and, in an instance, in
+    // sight; cover is not counted here).
+    noteTelegraph(enemy, "Venom Volley", enemy.x, enemy.y, 0, 0,
+                  T::HEXER_VOLLEY_RANGE, 180.0f, T::HEXER_CAST_MS, false);
   }
   return true;
 }

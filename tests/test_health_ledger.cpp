@@ -14,6 +14,7 @@
 #include "EnemySystem.h"
 #include "HealthLedger.h"
 #include "Logger.h"
+#include "sim_metrics.h"
 
 namespace {
 
@@ -188,6 +189,71 @@ void testNoSinkNoCost() {
 
 }  // namespace
 
+// Dangers (the sim's avoidable damage): hits inside a DangerScope carry
+// its id, an enemy's ground zone is noted with its area and its ticks carry
+// it, and nothing is noted while nobody listens.
+void testDangers() {
+  World w;
+  uint32_t grunt = w.enemies.spawn(EnemyKind::VenoxaridGrunt, 900.0f, 0.0f);
+  assert(HealthLedger::noteDanger({}) == 0);  // no danger sink yet
+
+  std::vector<HealthLedger::Danger> noted;
+  HealthLedger::dangerSink() = [&](const HealthLedger::Danger& d) {
+    noted.push_back(d);
+  };
+  HealthLedger::Danger breath;
+  breath.enemyId = grunt;
+  breath.mechanic = "test breath";
+  breath.windupMs = 1800.0f;
+  const uint32_t id = HealthLedger::noteDanger(breath);
+  assert(id != 0 && noted.size() == 1 && noted[0].id == id);
+  {
+    HealthLedger::DangerScope scope(id);
+    w.combat.damagePlayer(w.hero(), 10.0f, grunt);
+  }
+  assert(w.entries.back().dangerId == id);
+  w.combat.damagePlayer(w.hero(), 10.0f, grunt);
+  assert(w.entries.back().dangerId == 0);  // the scope is gone
+
+  // An enemy pool under the hero: noted at spawn, its ticks carry it.
+  AbilitySystem::Zone pool;
+  pool.fromEnemy = true;
+  pool.ownerId = grunt;
+  pool.x = w.hero().x;
+  pool.y = w.hero().y;
+  pool.radius = 60.0f;
+  pool.dangerName = "test pool";
+  AbilitySystem* sys = &w.combat;
+  pool.onPlayerTick = [sys, grunt](AbilitySystem::Zone&, Player& victim) {
+    sys->damagePlayer(victim, 5.0f, grunt, DamageFlag::Dot);
+  };
+  w.combat.spawnZone(pool);
+  assert(noted.size() == 2 && noted[1].ground && noted[1].radius == 60.0f);
+  const size_t before = w.entries.size();
+  for (int i = 0; i < 20; i++) w.combat.update(TICK_MS);
+  assert(w.entries.size() > before);
+  assert(w.entries.back().dangerId == noted[1].id);
+  HealthLedger::dangerSink() = nullptr;
+
+  // The sim's way out: a circle from its edge, a cone sideways or out the
+  // far end, nothing from outside.
+  using SimMetrics::Avoidance;
+  const float R = Arena::Tuning::PLAYER_RADIUS;
+  HealthLedger::Danger circle;
+  circle.radius = 100.0f;
+  assert(near(Avoidance::escape(circle, 40.0f, 0.0f), 100.0f + R - 40.0f));
+  assert(Avoidance::escape(circle, 200.0f, 0.0f) == 0.0f);
+  HealthLedger::Danger cone;
+  cone.shape = HealthLedger::Danger::Shape::Cone;
+  cone.radius = 300.0f;
+  cone.halfAngleDeg = 45.0f;
+  assert(Avoidance::escape(cone, 0.0f, -200.0f) == 0.0f);  // beside it
+  assert(Avoidance::escape(cone, 400.0f, 0.0f) == 0.0f);   // past it
+  const float mid = Avoidance::escape(cone, 200.0f, 0.0f);
+  assert(mid > 0.0f && mid < 116.0f + 0.01f);  // the far end is 116 away
+  std::cout << "  ok: dangers tag their hits; the way out is measured\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Health ledger (#126)\n";
@@ -196,6 +262,7 @@ int main() {
   testEverythingAddsUp();
   testRaidAndProwlerTags();
   testNoSinkNoCost();
+  testDangers();
   std::cout << "All health ledger tests passed\n";
   return 0;
 }

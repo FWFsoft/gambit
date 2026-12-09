@@ -41,6 +41,9 @@ struct Enemy : public Animatable {
   float radius = 12.0f;
   float windupMs = 0.0f;       // remaining telegraph time (state == Attack)
   float windupTotalMs = 0.0f;
+  // The telegraph winding up, as a HealthLedger danger (the sim's
+  // avoidable damage; 0 when nobody listens).
+  uint32_t dangerId = 0;
   float cooldownMs = 0.0f;     // until the next attack may start
   float aimX = 0.0f, aimY = 0.0f;  // where the attack was aimed
   bool aimedAtShip = false;        // the attack winding up is on the ship

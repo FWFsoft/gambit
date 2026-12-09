@@ -10,6 +10,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "HealthLedger.h"
 #include "PathFinder.h"
 
 using Arena::InstanceMob;
@@ -218,6 +219,7 @@ void EnemySystem::acidSplash(const Enemy& thug) {
   pool.tickMs = 500.0f;
   pool.theme = VfxTheme::Poison;
   pool.variant = 1;
+  pool.dangerName = "Acid Splash";
   AbilitySystem* sys = combat;
   const uint32_t owner = thug.id;
   const float tick = Inst::ACID_DPS * 0.5f * damageMultiplier;
@@ -272,6 +274,14 @@ bool EnemySystem::updateInstanceMob(
     if (enemy.specialMs <= 0.0f) {
       enemy.specialMs = Inst::PULSE_EVERY_MS;
       bool anyone = false;
+      // No warning: the pylon and its reach are always there to see.
+      HealthLedger::Danger pulse;
+      pulse.enemyId = enemy.id;
+      pulse.mechanic = "Unstable Pulse";
+      pulse.x = enemy.x;
+      pulse.y = enemy.y;
+      pulse.radius = Inst::PULSE_RADIUS;
+      HealthLedger::DangerScope danger(HealthLedger::noteDanger(pulse));
       for (auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
         if (distance(p.x, p.y, enemy.x, enemy.y) > Inst::PULSE_RADIUS) continue;
@@ -315,6 +325,8 @@ bool EnemySystem::updateInstanceMob(
     if (enemy.specialWindMs > 0.0f) return true;
     const uint8_t which = enemy.special;
     enemy.special = 0;
+    HealthLedger::DangerScope danger(enemy.dangerId);
+    enemy.dangerId = 0;
     enemy.state = EnemyState::Chase;
     enemy.cooldownMs = std::max(enemy.cooldownMs, 600.0f);
     if (!combat) return true;
@@ -415,6 +427,10 @@ bool EnemySystem::updateInstanceMob(
                                   std::sin(enemy.faceAngle), Inst::BREATH_RANGE,
                                   Inst::BREATH_HALF_DEG, Inst::BREATH_WINDUP_MS);
         }
+        noteTelegraph(enemy, "Sweeping Breath", enemy.x, enemy.y,
+                      std::cos(enemy.faceAngle), std::sin(enemy.faceAngle),
+                      Inst::BREATH_RANGE, Inst::BREATH_HALF_DEG,
+                      Inst::BREATH_WINDUP_MS, false);
         return true;
       }
       break;
@@ -439,6 +455,9 @@ bool EnemySystem::updateInstanceMob(
         combat->fxTelegraphCircle(enemy.x, enemy.y, 120.0f, Inst::TOLL_CAST_MS,
                                   VfxTheme::Blood);
       }
+      // It hits every hero in TOLL_RANGE, not the drawn circle.
+      noteTelegraph(enemy, "Blood Toll", enemy.x, enemy.y, 0, 0,
+                    Inst::TOLL_RANGE, 180.0f, Inst::TOLL_CAST_MS, false);
       return true;
     }
     default:

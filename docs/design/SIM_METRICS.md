@@ -181,6 +181,63 @@ For every death: health 5 s to 0 s before, the damage taken by source,
 the biggest hit, the hero's own cooldowns that were ready, Isaac's save
 cooldowns, his distance, and his last save (which, on whom, how long ago).
 
+For each death, too, how much of the health lost in those 5 s came from
+avoidable hits (below). A death that is mostly avoidable damage is a
+positioning death, not a healing or tuning one.
+
+## Avoidable damage
+
+How much of the crew's health went to hits they could have walked out of.
+Every enemy telegraph and every enemy ground zone is noted as a danger
+(`HealthLedger::Danger`) with the area it **really** hits, which is not
+always the size of its drawing (Blood Toll draws a 120 circle and hits
+everyone within 900; Venom Volley draws 90 and reaches 650). The hits it
+lands carry its id (`HealthLedger::Entry::dangerId`). Nothing in the game
+reads either.
+
+When a telegraph starts, the sim measures each hero's way out: the
+distance to walk to be clear of it (counting the hero's radius, as the
+hit tests do), at their speed then, after the time they cannot move (a
+cast under way, which roots and cannot be called off; a swing lock;
+stunned, grappled, rooted or confused). A hit from it is judged:
+
+| Verdict | Avoidable | Meaning |
+| --- | --- | --- |
+| walked in | yes | outside it when it started, hit anyway |
+| time to walk out | yes | reaction + locked time + the walk fit in the warning |
+| stood in it | yes | a ground zone that had been down long enough to walk out of from its centre |
+| locked (cast/CC) | no | the walk fit, but a cast or control held them too long |
+| too far in | no | even free to move, the warning was too short |
+| landed under them | no | a ground zone too fresh to have left yet |
+| no warning | no | no telegraph (the Hex Pylon's always-on pulse) |
+
+The reaction allowed is 300 ms (`SimMetrics::REACTION_MS`); the report
+also gives the headline at 0 and 600 ms. Only walking counts: breaking
+line of sight (Venom Volley), a dash or a kick are not credited, so this
+is a floor on what the crew could have avoided, and the tank walking out
+of a Crushing Blow counts as avoidable (it is). A **basic** attack (an
+ordinary swing or slam, marked in the table) is listed but left out of
+the headline: walking away from those is kiting, not dodging a mechanic.
+Shots (Spit, caster bolts) and Wound from Venoxarid pools are not
+dangers yet: they count in health lost but never as avoidable.
+
+The report prints the headline (avoidable health and its share of all
+health lost; how much the mechanics did and the share of it avoidable),
+a row per mechanic (hits, hits on the attack's target, damage, damage by
+verdict) and each hero's avoidable share. Batch keys: `avoidable % of
+taken`, `avoidable % of mechanic dmg`, `mechanic % of taken`, `avoidable
+hits`, `avoidable hits /min` (per minute of pull), `deaths mostly
+avoidable` (over half the last 5 s) and `<Hero> avoidable % of taken`.
+The JSON (`metricsVersion` 5) has `avoidance`: the totals and every hit
+from a danger with its verdict, warning, locked and walk times; each
+death has `avoidable` and `lastFive`.
+
+The crew's pilots do not step out of telegraphs yet: `CrewBrain` keeps
+non-tanks out of an enemy's front, and Volgore answers a Crushing Blow on
+himself with a button, but nobody walks out of a cone or circle. So today
+this measures the pilots more than the content. Teach them to step out
+first, then read it as how fair the mechanics are.
+
 ## Reading them together
 
 | What you see | What it suggests |
@@ -198,6 +255,8 @@ cooldowns, his distance, and his last save (which, on whom, how long ago).
 | Damage spread onto the anchor while casters live | target choice |
 | Many fizzles on Zephyr | casting at enemies about to die |
 | Storm Cells without a Calm before them | his cycle out of sync |
+| A high avoidable share from one mechanic | the pilots do not step out of it, or (once they do) its warning is too short to read |
+| Deaths mostly avoidable | positioning, not healing or tuning |
 
 ## Debugging a pull
 
@@ -223,7 +282,7 @@ change needs more seeds.
 
 ## Time series and charts
 
-Every run's JSON (`metricsVersion` 4) has:
+Every run's JSON (`metricsVersion` 5) has:
 
 - `series`: one sample per second of fight time, column by column. `t`
   is the run's fight clock (it only runs during pulls), `dt` the sample's

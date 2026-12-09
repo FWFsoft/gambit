@@ -540,6 +540,10 @@ class AbilitySystem {
     float dirX = 0.0f, dirY = 0.0f;  // which way it faces (mirrors)
     uint32_t playCast = 0;  // set at spawn: the owner's ability use (#120)
     int playSlot = -1;      // and its slot (the sim's ledger)
+    // An enemy's zone: what it is called, for the sim's avoidable damage,
+    // and the HealthLedger danger it was noted as (set at spawn).
+    const char* dangerName = nullptr;
+    uint32_t dangerId = 0;
     std::function<void(Zone&, Enemy&)> onEnemyTick;
     std::function<void(Zone&, Player&)> onPlayerTick;
     std::function<void(Zone&)> onEnd;
