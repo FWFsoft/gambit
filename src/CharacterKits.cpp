@@ -1468,7 +1468,21 @@ class IsaacKit : public Kit {
                               }
                               if (sanctuary) sanctify(sys, p);
                               if (cleanse) {
+                                // A banked Mending spreads as Mending (a
+                                // human, 2026-12-09): the same 6 s of light
+                                // on each ally it reaches, purifying every
+                                // second, as if cast on each of them.
                                 cleansed += sys.purifyDebuffs(selfId, p.id, false);
+                                s.mends.erase(std::remove_if(s.mends.begin(), s.mends.end(),
+                                                             [&](const Hallow& o) {
+                                                               return o.ally == p.id;
+                                                             }),
+                                              s.mends.end());
+                                Hallow m;
+                                m.ally = p.id;
+                                m.leftMs = MEND_MS + 50.0f;
+                                m.pulseMs = MEND_PULSE_MS;
+                                s.mends.push_back(m);
                               }
                             });
         // The Light burns the enemies in it, too.

@@ -196,6 +196,10 @@ void testHealsAndSanctuaryStoredInTheLantern() {
   assert(w.ally().shield > 300.0f);
   assert(!(w.isaac().kitMode & T::ISAAC_STORED_SANCTUARY_BIT));
   assert(!(w.isaac().kitMode & T::ISAAC_STORED_CLEANSE_BIT));
+  // The banked Mending spreads as Mending (2026-12-09): its light stays on
+  // them and pulses a heal every second.
+  w.run(1100.0f);
+  assert(w.ally().health > 80.5f);
   std::cout << "  ok: heals and a Sanctuary cast at the lantern are kept for "
                "Kindle\n";
 }

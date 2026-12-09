@@ -1700,6 +1700,46 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
         storedSave || storedCleanse ? 40.0f
         : me.propX >= 135.0f        ? 20.0f
                                     : std::max(40.0f, 0.6f * me.propX);
+    // Banked cleanse (a human, 2026-12-09): with Kindle up and two or more
+    // allies a Mending would help, one Mending into the lantern and a Kindle
+    // cleanse them all, so the GCDs that saves go back to Benediction.
+    // dirtyGroup: the most such allies one lantern spot he can throw it to
+    // reaches (where it stands now counts first).
+    auto dirtyAt = [&](float x, float y) {
+      int n = 0;
+      for (const auto &[pid, p] : players) {
+        if (!p.isDead() && p.characterId != 0 &&
+            dist(p.x, p.y, x, y) <= ISAAC_LANTERN_RADIUS && dirt(pid) >= 0.04f)
+          n++;
+      }
+      return n;
+    };
+    int dirtyGroup = me.linkId == 0 ? dirtyAt(lanternX, lanternY) : 0;
+    std::pair<float, float> dirtySpot{lanternX, lanternY};
+    for (const auto &c : cands) {
+      if (dist(me.x, me.y, c.first, c.second) > ISAAC_LANTERN_REACH - 10.0f)
+        continue;
+      const int n = dirtyAt(c.first, c.second);
+      if (n > dirtyGroup) {
+        dirtyGroup = n;
+        dirtySpot = c;
+      }
+    }
+    hero->aims["dirtySpot"] = dirtySpot;
+    bb.set("dirtyGroup", static_cast<double>(dirtyGroup));
+    bb.set("dirtyHere", static_cast<double>(me.linkId == 0 ? dirtyAt(lanternX, lanternY) : 0));
+    // Benediction on the lantern as the bread and butter (a human,
+    // 2026-12-09): when Kindle comes back, how long a Benediction would
+    // take now (Devotion cuts it, Dawn makes it instant), and whether Kindle
+    // is back by the time it lands (Kindle, off the GCD, empties the lantern
+    // mid-cast so the Benediction's Light fits).
+    const bool dawnUp = (me.kitMode & ISAAC_DAWN_BIT) != 0;
+    const float kindleIn = me.cooldownMs[10] / 1000.0f;
+    const float beneCast =
+        dawnUp ? 0.0f : 2.5f * std::max(0.0f, 1.0f - me.propY / ISAAC_DEVOTION_MAX);
+    bb.set("dawnUp", dawnUp);
+    bb.set("kindleIn", static_cast<double>(kindleIn));
+    bb.set("kindleBy", kindleIn <= beneCast + 0.2f);
     hero->aims["kindleSpot"] = kindleSpot;
     hero->aims["restSpot"] = restSpot;
     bb.set("kindleHere", static_cast<double>(kindleHere));

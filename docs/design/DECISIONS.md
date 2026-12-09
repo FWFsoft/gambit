@@ -21,6 +21,58 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-09: Isaac's lantern rotation: Benediction on the lantern, banked Mending, Dawn to burn
+- **Decision:**
+  - **Pilot** (assets/ai/crew/Isaac.xml, sensors in src/CrewBrain.cpp), as
+    the human asked:
+    - Benediction into the lantern is his filler: gated on Devotion 1+
+      (was 3+), mana 44+ (one heal kept in reserve, was 40), and room for
+      the Light or Kindle back by the time the cast lands (was Light under
+      140). A second rule spends Devotion at 4.5+ before Hallowing.
+    - Mending is banked, not hard-cast: the lantern is thrown to where it
+      reaches the most allies a Mending would help, Mending goes into it,
+      and Kindle spreads it. The only direct Mending left is on the ally in
+      danger (heavy debuff, under 6 s to live) when Kindle is not back in
+      1.5 s. The old bank rule never fired: it only counted allies where
+      the lantern already stood.
+    - Dawn (lantern burst): pack of 3+ in the light, Kindle back within
+      2 s, 80+ mana. Under Dawn, Benediction into the lantern every GCD.
+    - Kindle: not under 80 Light unless something is stored or Dawn is up,
+      and the lantern moves to a better spot first unless it is within 5%
+      (was 25% + 10).
+  - **Kit** (src/CharacterKits.cpp): a Mending banked in the lantern now
+    puts the full Mending (6 s of light, a pulse a second: heal, purify,
+    Devotion) on every ally Kindle reaches, not just a one-off cleanse.
+    The human described Kindle "applying Mending to them".
+  - **Tooltips and kit sheet:** Benediction (lantern smite), Kindle (burn,
+    stored Mending), Lantern, Martyr's Vow and Intercession (mana back)
+    now say what they do.
+- **Pillars:** Clarity (tooltips match the kit). Creative Builds and
+  Strategic Crunch: every GCD is a real choice between a lantern
+  Benediction, a banked Mending and a save. Trades: Wingers "Low DMG"
+  (ARCHETYPES.md): Isaac's DPS rises 95 to 111, now about double
+  Zephyr's. Flagged for the human.
+- **Why:** the sim showed him Palming most of the fight: Benediction 40.6
+  casts a run, Devotion 3+ only 30% of the time, Mending hard-cast 48 times.
+  8-seed instance sim, before / after: Isaac DPS 94.9 / 110.8 (±20),
+  HPS 18.0 / 24.8, Benediction 40.6 / 53.0 casts (into the lantern 28.6 /
+  37.2), Mending 48.4 / 30.4 (12.2 banked, Kindle cleansing 48 allies a
+  run), Dawn 0.5 / 3.9, deaths 2.1 / 1.1 (noise), wipes 0.2 / 0.1.
+  Worse: debuffed time on the crew rose (Volgore 40% / 48%), Light lost at
+  the cap 1420 / 2609 a run (Dawn chains spill on purpose), Devotion lost
+  at the cap 31 / 53 (spread Mending pulses build it). Tried and reverted:
+  a Kindle mid-cast to make room for a lantern Benediction's Light; it
+  spent Kindles the banked Mending needed, debuffs doubled and the crew
+  wiped in 4 of 8 seeds.
+  Calls made here, for review: Devotion 1+, mana 44, Kindle floor 80 Light,
+  Dawn burst at 3+ enemies / 80 mana / Kindle within 2 s, the danger
+  exception for direct Mending.
+- **Status:** Accepted (requested by a human) for the ideas; Built, needs
+  review for the numbers.
+- **Where:** assets/ai/crew/Isaac.xml, src/CrewBrain.cpp,
+  src/CharacterKits.cpp, assets/text/en.txt, docs/design/ISAAC_KIT.md,
+  tests/test_isaac_kit.cpp
+
 ## 2026-12-09: Strategic Crunch redefined; Defenders taunt; no timing or difficulty tuning yet
 - **Decision (a human's rulings, recorded as given):**
   - **Every Defender gets a taunt.** This settles the back and forth
