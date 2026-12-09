@@ -836,7 +836,20 @@ class IsaacKit : public Kit {
   static constexpr int SQ = 5, SW = 6, SE = 7, SR = 12, SD = 13, SF = 14;
   static constexpr float SNAP = 150.0f;         // cursor slack for a target
   static constexpr float BENEDICTION = 0.5f;    // of the target's health
-  static constexpr float MENDING = 0.15f;
+  // Mending is a cleanse first (a human, 2026-12-08), and a lasting one
+  // (2026-12-09): light that stays on the ally for 6 s. On landing and
+  // every second after, it heals a little, purifies their debuffs (a Wound
+  // put back by the next swing is taken off again) and gives Devotion.
+  static constexpr float MEND_TICK = 0.02f;     // of their health, 7 pulses
+  static constexpr float MEND_MS = 6000.0f;
+  static constexpr float MEND_PULSE_MS = 1000.0f;
+  static constexpr float MEND_DEVOTION = 0.25f;  // per pulse
+  static constexpr float MENDING = MEND_TICK;    // what a lantern stores
+  // The lantern fights in a lull (a human, 2026-12-08): a Benediction cast
+  // at it smites every enemy in its light, and Kindle's Light burns them
+  // for a share of what it heals.
+  static constexpr float LANTERN_SMITE = 80.0f;
+  static constexpr float KINDLE_SMITE_SHARE = 0.5f;
   static constexpr float HALLOW_TICK = 0.04f;   // per pulse, 5 pulses
   static constexpr float HALLOW_MS = 10000.0f;
   static constexpr float HALLOW_PULSE_MS = 2000.0f;
@@ -849,6 +862,13 @@ class IsaacKit : public Kit {
   static constexpr float VOW_SHARE = 0.3f;
   static constexpr float INTERCESSION_MS = 4000.0f;
   static constexpr float HEAVY_HIT = 0.1f;      // of the ally's health
+  // Mana (a human, 2026-12-09: waiting on mana is not a decision). Palm
+  // pays more on an ally than on an enemy, so he weaves his autos into the
+  // crew between casts; the saves that make him bleed for someone pay it
+  // back as mana (Intercession's hit, Martyr's Vow's share).
+  static constexpr float PALM_MANA_ALLY = 4.0f;
+  static constexpr float PALM_MANA_ENEMY = 2.0f;
+  static constexpr float PAIN_TO_MANA = 0.5f;  // of the damage he takes for them
   static constexpr float RAY_RANGE = 260.0f;
   static constexpr float PALM_RANGE = 240.0f;
   static constexpr float LANTERN_REACH = 520.0f;
@@ -878,8 +898,11 @@ class IsaacKit : public Kit {
     float interMs = 0.0f;
     bool storedSanctuary = false;
     bool storedLastLight = false;
+    bool storedCleanse = false;  // a Mending cast at the lantern
     std::vector<Hallow> hallows;
+    std::vector<Hallow> mends;  // Mending on an ally: same shape
     float fxMs = 0.0f;
+    float castTotalMs = 0.0f;  // the cast in progress, for notes on landing
   };
   std::unordered_map<uint32_t, State> state;
 
@@ -892,6 +915,9 @@ class IsaacKit : public Kit {
     return s;
   }
 
+  static const char* slotHeal(int slot) {
+    return slot == Q ? "Benediction" : slot == W ? "Mending" : slot == E ? "Hallowing" : "a heal";
+  }
   static float cost(int slot) {
     switch (slot) {
       case Q: return 22.0f;
@@ -961,8 +987,55 @@ class IsaacKit : public Kit {
     return allyId != 0;
   }
 
-  void addLight(State& s, float amount) {
-    s.light = std::min(Arena::Tuning::ISAAC_LIGHT_MAX, s.light + amount);
+  // Light and Devotion gained, by source, and what the cap threw away
+  // (kitNote "light.<why>", "light.lostAtCap"; the sim's play signals).
+  void addLight(AbilitySystem& sys, uint32_t id, State& s, float amount,
+                const char* why) {
+    if (amount <= 0.0f) return;
+    const float room = Arena::Tuning::ISAAC_LIGHT_MAX - s.light;
+    const float kept = std::min(amount, std::max(0.0f, room));
+    s.light += kept;
+    sys.kitNote(id, std::string("light.") + why, kept);
+    if (amount > kept) sys.kitNote(id, "light.lostAtCap", amount - kept);
+  }
+  void addMana(AbilitySystem& sys, uint32_t id, State& s, float amount,
+               const char* why) {
+    if (amount <= 0.0f) return;
+    const float kept =
+        std::min(amount, std::max(0.0f, Arena::Tuning::ISAAC_MANA_MAX - s.mana));
+    s.mana += kept;
+    sys.kitNote(id, std::string("mana.") + why, kept);
+    if (amount > kept) sys.kitNote(id, "mana.lostAtCap", amount - kept);
+  }
+  void addDevotion(AbilitySystem& sys, uint32_t id, State& s, float amount,
+                   const char* why) {
+    if (amount <= 0.0f || s.dawnMs > 0.0f) return;  // Dawn holds it full
+    const float room = Arena::Tuning::ISAAC_DEVOTION_MAX - s.devotion;
+    const float kept = std::min(amount, std::max(0.0f, room));
+    s.devotion += kept;
+    sys.kitNote(id, std::string("devotion.") + why, kept);
+    if (amount > kept) sys.kitNote(id, "devotion.lostAtCap", amount - kept);
+  }
+  // Answered Prayer resolved: a "span" on the sim's timeline from arming
+  // to how it ended, and a count of each outcome.
+  void endPrayer(AbilitySystem& sys, uint32_t id, State& s, const char* key,
+                 const char* detail) {
+    if (!s.prayer) return;
+    s.prayer = false;
+    sys.kitNote(id, std::string("prayer.") + key);
+    sys.kitSpan(id, SD, false, detail);
+  }
+  static std::string heroName(const Player& p) {
+    const Arena::KitInfo* k = Arena::kitInfo(p.characterId);
+    return k ? k->name : "?";
+  }
+  static std::string pct(float f) {
+    return std::to_string(static_cast<int>(std::lround(100.0f * f))) + "%";
+  }
+  static std::string num(float v) {
+    char b[16];
+    std::snprintf(b, sizeof b, v < 10.0f ? "%.1f" : "%.0f", v);
+    return b;
   }
 
   // Every heal of his goes through here: what spills past full fills the
@@ -971,7 +1044,7 @@ class IsaacKit : public Kit {
              bool feeds = true) {
     State& s = of(self);
     float applied = sys.healPlayer(self.id, target, amount);
-    if (feeds) addLight(s, std::max(0.0f, amount - applied));
+    if (feeds) addLight(sys, self.id, s, std::max(0.0f, amount - applied), "overheal");
     if (feeds && s.dawnMs > 0.0f) {
       float lx, ly;
       lanternAt(sys, s, lx, ly);
@@ -1011,10 +1084,10 @@ class IsaacKit : public Kit {
     // Who the heal in progress is for (server scratch; the CPU reads it).
     self.kitTarget = s.lockLive ? s.lockAlly : 0;
   }
-  void onCastStopped(AbilitySystem&, Player& self, int) override {
+  void onCastStopped(AbilitySystem& sys, Player& self, int) override {
     State& s = of(self);
     s.lockLive = false;
-    s.prayer = false;
+    endPrayer(sys, self.id, s, "stopped", "cast stopped: nothing armed");
     self.kitTarget = 0;
   }
 
@@ -1062,7 +1135,8 @@ class IsaacKit : public Kit {
       case SF:
         return pick(sys, self, self.aimX, self.aimY, false, false, id, lantern);
       case D:
-        return s.light >= 1.0f || s.storedSanctuary || s.storedLastLight;
+        return s.light >= 1.0f || s.storedSanctuary || s.storedLastLight ||
+               s.storedCleanse;
       case SD:
         return self.castSlot >= 0 && s.lockLive && s.lockAlly != 0 &&
                !s.prayer;
@@ -1077,7 +1151,8 @@ class IsaacKit : public Kit {
     const bool toLantern = s.lockAlly == 0;
     Player* target = toLantern ? nullptr : sys.findPlayer(s.lockAlly);
     s.lockLive = false;
-    s.prayer = false;
+    // An armed heal that lands by itself: the prayer was not needed.
+    endPrayer(sys, self.id, s, "notNeeded", "not needed: the heal landed");
     if (!toLantern && !target) return;
     if (target) sys.noteCastTarget(self.id, target->id);
     s.mana = std::max(0.0f, s.mana - cost(slot));
@@ -1093,9 +1168,25 @@ class IsaacKit : public Kit {
         self.castVariant = 0;
         sys.fxBeam(tx, ty - 300.0f, tx, ty, 26.0f, 380.0f, VfxTheme::Holy);
         sys.fxBurst(tx, ty, 70.0f, VfxTheme::Holy);
+        sys.kitNote(self.id, "benediction.count");
+        sys.kitNote(self.id, "benediction.devotion", s.devotion);
+        sys.kitNote(self.id, "benediction.castSeconds", s.castTotalMs / 1000.0f);
         if (toLantern) {
-          addLight(s, amount);
+          sys.kitNote(self.id, "benediction.atLantern");
+          addLight(sys, self.id, s, amount, "stored");
+          int smitten = 0;
+          sys.enemiesInCircle(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS,
+                              [&](Enemy& e) {
+                                if (e.state == EnemyState::Dead) return;
+                                smitten++;
+                                sys.fxBurst(e.x, e.y, 30.0f, VfxTheme::Holy);
+                                sys.damageEnemy(self.id, e, LANTERN_SMITE);
+                              });
+          sys.kitNote(self.id, "benediction.smitten", static_cast<float>(smitten));
         } else {
+          if (s.graceAlly == target->id && s.graceMs > 0.0f) {
+            sys.kitNote(self.id, "benediction.withGrace");
+          }
           give(sys, self, *target, amount);
           if (s.graceAlly == target->id) s.graceMs = 0.0f;
         }
@@ -1108,10 +1199,24 @@ class IsaacKit : public Kit {
         sys.fxTether(self.x, self.y, tx, ty, 260.0f, VfxTheme::Holy);
         sys.fxBurst(tx, ty, 36.0f, VfxTheme::Holy);
         if (toLantern) {
-          addLight(s, amount);
+          addLight(sys, self.id, s, amount, "stored");
+          s.storedCleanse = true;  // Kindle cleanses everyone it reaches
+          sys.kitNote(self.id, "mending.atLantern");
         } else {
-          sys.purifyDebuffs(self.id, target->id, false);
+          // The first pulse now; the rest each second (tick). A new
+          // Mending on the same ally starts over.
+          s.mends.erase(std::remove_if(s.mends.begin(), s.mends.end(),
+                                       [&](const Hallow& o) { return o.ally == target->id; }),
+                        s.mends.end());
+          Hallow m;
+          m.ally = target->id;
+          m.leftMs = MEND_MS + 50.0f;
+          m.pulseMs = MEND_PULSE_MS;
+          s.mends.push_back(m);
+          const int cleansed = sys.purifyDebuffs(self.id, target->id, false);
+          sys.kitNote(self.id, cleansed > 0 ? "mending.cleansed" : "mending.nothingToCleanse");
           give(sys, self, *target, amount);
+          addDevotion(sys, self.id, s, MEND_DEVOTION, "mending");
           s.graceAlly = target->id;
           s.graceMs = GRACE_MS;
           sys.fxRing(tx, ty, 34.0f, VfxTheme::Holy);
@@ -1145,6 +1250,33 @@ class IsaacKit : public Kit {
     const uint32_t selfId = self.id;
     uint32_t id = 0;
     bool lantern = false;
+    // What this press did and the state before it, for the sim's timeline
+    // ("Benediction on Mina (41%), Devotion 3.4, 1.0 s cast | mana 60 ...").
+    std::string what;
+    const std::string before = "mana " + num(s.mana) + " · Devotion " +
+                               num(s.devotion) + " · Light " + num(s.light);
+    struct Note {
+      AbilitySystem& sys;
+      uint32_t id;
+      int slot;
+      std::string& what;
+      const std::string& before;
+      ~Note() {
+        if (slot != 0)
+          sys.pressNote(id, slot, what.empty() ? before : what + " | " + before);
+      }
+    } note{sys, selfId, slot, what, before};
+    if (slot == Q || slot == W || slot == E) {
+      const Player* t = s.lockAlly ? sys.findPlayer(s.lockAlly) : nullptr;
+      what = std::string(slotHeal(slot)) + (t ? " on " + heroName(*t) + " (" +
+                                                   pct(t->health / std::max(1.0f, t->maxHealth)) + ")"
+                                              : " into the lantern");
+      if (slot == Q) {
+        what += ", Devotion " + num(s.devotion) + ", " +
+                num(s.castTotalMs / 1000.0f) + " s cast";
+        if (t && s.graceAlly == t->id && s.graceMs > 0.0f) what += " (Grace)";
+      }
+    }
 
     switch (slot) {
       case 0: {
@@ -1154,6 +1286,7 @@ class IsaacKit : public Kit {
         if (Player* a = autoAttackAlly(sys, self)) {
           give(sys, self, *a, 0.04f * a->maxHealth);
           sys.fxTether(self.x, self.y, a->x, a->y, 200.0f, VfxTheme::Holy);
+          addMana(sys, selfId, s, PALM_MANA_ALLY, "palmAlly");
           return;
         }
         Enemy* t = sys.findEnemy(self.attackTargetId);
@@ -1164,9 +1297,8 @@ class IsaacKit : public Kit {
         sys.fxDashTrail(self.x, self.y, t->x, t->y, VfxTheme::Holy);
         sys.fxBurst(t->x, t->y, 26.0f, VfxTheme::Holy);
         sys.touchEnemy(selfId, *t, DamageFlag::Basic);
-        s.mana = std::min(Arena::Tuning::ISAAC_MANA_MAX, s.mana + 1.5f);
-        s.devotion = std::min(Arena::Tuning::ISAAC_DEVOTION_MAX,
-                              s.devotion + 0.34f);
+        addMana(sys, selfId, s, PALM_MANA_ENEMY, "palmEnemy");
+        addDevotion(sys, selfId, s, 0.34f, "palm");
         s.combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
         break;
       }
@@ -1174,6 +1306,7 @@ class IsaacKit : public Kit {
       case W:
       case E:
         landHeal(sys, self, slot);
+        s.castTotalMs = 0.0f;  // an instant heal next reads 0
         break;
       case SQ: {
         // Ray of Benevolence: a two-handed push of light.
@@ -1194,10 +1327,8 @@ class IsaacKit : public Kit {
                             }
                           });
         const int paid = std::min(hits, 3);
-        s.devotion = std::min(Arena::Tuning::ISAAC_DEVOTION_MAX,
-                              s.devotion + static_cast<float>(paid));
-        s.mana = std::min(Arena::Tuning::ISAAC_MANA_MAX,
-                          s.mana + 3.0f * static_cast<float>(paid));
+        addDevotion(sys, selfId, s, static_cast<float>(paid), "ray");
+        addMana(sys, selfId, s, 3.0f * static_cast<float>(paid), "ray");
         if (hits > 0) s.combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
         break;
       }
@@ -1248,20 +1379,50 @@ class IsaacKit : public Kit {
         const float light = s.light;
         const bool sanctuary = s.storedSanctuary;
         const bool lastLight = s.storedLastLight;
+        const bool cleanse = s.storedCleanse;
         s.light = 0.0f;
-        s.storedSanctuary = s.storedLastLight = false;
+        s.storedSanctuary = s.storedLastLight = s.storedCleanse = false;
+        sys.kitNote(selfId, "kindle.count");
+        sys.kitNote(selfId, "kindle.light", light);
+        if (sanctuary) sys.kitNote(selfId, "kindle.sanctuary");
+        if (lastLight) sys.kitNote(selfId, "kindle.lastLight");
+        int reached = 0, cleansed = 0, smitten = 0;
         sys.fxBurst(lx, ly, 120.0f, VfxTheme::Holy);
         sys.fxRing(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS, VfxTheme::Holy);
         sys.playersInCircle(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS,
                             [&](Player& p) {
                               if (!ally(p)) return;
+                              reached++;
                               if (lastLight) {
                                 give(sys, self, p, p.maxHealth, false);
                               } else if (light > 0.0f) {
                                 give(sys, self, p, light, false);
                               }
                               if (sanctuary) sanctify(sys, p);
+                              if (cleanse) {
+                                cleansed += sys.purifyDebuffs(selfId, p.id, false);
+                              }
                             });
+        // The Light burns the enemies in it, too.
+        if (light > 0.0f) {
+          sys.enemiesInCircle(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS,
+                              [&](Enemy& e) {
+                                if (e.state == EnemyState::Dead) return;
+                                smitten++;
+                                sys.damageEnemy(selfId, e, KINDLE_SMITE_SHARE * light);
+                              });
+        }
+        sys.kitNote(selfId, "kindle.allies", static_cast<float>(reached));
+        if (cleanse) sys.kitNote(selfId, "kindle.cleansed", static_cast<float>(cleansed));
+        sys.kitNote(selfId, "kindle.smitten", static_cast<float>(smitten));
+        what = "Light " + num(light) + " to " + std::to_string(reached) +
+               (reached == 1 ? " ally" : " allies") +
+               (sanctuary ? ", stored Sanctuary" : "") +
+               (lastLight ? ", stored Last Light" : "") +
+               (cleanse ? ", cleansed " + std::to_string(cleansed) : "") +
+               (smitten ? ", burned " + std::to_string(smitten) +
+                              (smitten == 1 ? " enemy" : " enemies")
+                        : "");
         break;
       }
       case F: {
@@ -1312,6 +1473,14 @@ class IsaacKit : public Kit {
       case SD: {
         // Answered Prayer: the heal being cast is armed.
         s.prayer = true;
+        sys.kitNote(selfId, "prayer.armed");
+        sys.kitSpan(selfId, SD, true);
+        if (Player* p = sys.findPlayer(s.lockAlly)) {
+          what = "armed " + std::string(slotHeal(self.castSlot)) + " on " +
+                 heroName(*p) + " (" + pct(p->health / std::max(1.0f, p->maxHealth)) +
+                 "), " + num(std::max(0.0f, self.castTotalMs - self.castMs) / 1000.0f) +
+                 " s of cast left";
+        }
         sys.noteCastTarget(self.id, s.lockAlly);
         if (Player* p = sys.findPlayer(s.lockAlly)) {
           sys.fxRing(p->x, p->y, 44.0f, VfxTheme::Holy);
@@ -1352,6 +1521,8 @@ class IsaacKit : public Kit {
       return damage;
     }
     if (damage < target.health + target.shield) return damage;
+    endPrayer(sys, self.id, s, "saved",
+              ("saved " + heroName(target) + ": the heal landed at once").c_str());
     sys.fxBurst(target.x, target.y, 80.0f, VfxTheme::Holy);
     sys.finishCastNow(self);  // the heal lands now
     sys.noteGuardSlot(SD);
@@ -1373,6 +1544,7 @@ class IsaacKit : public Kit {
                    VfxTheme::Holy);
       sys.damagePlayer(self, damage, 0);
       sys.noteGuardSlot(SF);
+      addMana(sys, self.id, s, damage * PAIN_TO_MANA, "intercession");
       return 0.0f;
     }
     // Martyr's Vow: he takes a share.
@@ -1380,6 +1552,7 @@ class IsaacKit : public Kit {
       const float share = damage * VOW_SHARE;
       sys.damagePlayer(self, share, 0);
       sys.noteGuardSlot(SE);  // after: his own hit resets the note
+      addMana(sys, self.id, s, share * PAIN_TO_MANA, "vow");
       damage -= share;
     }
     return prayerSave(sys, self, *target, damage);
@@ -1409,6 +1582,7 @@ class IsaacKit : public Kit {
     s.vowMs = std::max(0.0f, s.vowMs - dtMs);
     s.interMs = std::max(0.0f, s.interMs - dtMs);
     if (self.castSlot < 0 && s.lockLive) s.lockLive = false;
+    if (self.castSlot >= 0) s.castTotalMs = self.castTotalMs;
     if (!s.lockLive) self.kitTarget = 0;
 
     // Hallowing pulses: a hurt ally gives Devotion; a healthy one, or the
@@ -1420,7 +1594,7 @@ class IsaacKit : public Kit {
       if (h.pulseMs > 0.0f) continue;
       h.pulseMs += HALLOW_PULSE_MS;
       if (h.ally == 0) {
-        addLight(s, HALLOW_TICK * self.maxHealth);
+        addLight(sys, self.id, s, HALLOW_TICK * self.maxHealth, "hallow");
         continue;
       }
       Player* p = sys.findPlayer(h.ally);
@@ -1430,9 +1604,7 @@ class IsaacKit : public Kit {
       }
       const bool hurt = p->health < p->maxHealth - 0.5f;
       give(sys, self, *p, HALLOW_TICK * p->maxHealth);
-      if (hurt) {
-        s.devotion = std::min(ISAAC_DEVOTION_MAX, s.devotion + 0.5f);
-      }
+      if (hurt) addDevotion(sys, self.id, s, 0.5f, "hallow");
       sys.fxRing(p->x, p->y, 40.0f, VfxTheme::Holy);
     }
     s.hallows.erase(std::remove_if(s.hallows.begin(), s.hallows.end(),
@@ -1440,6 +1612,27 @@ class IsaacKit : public Kit {
                                      return h.leftMs <= 0.0f;
                                    }),
                     s.hallows.end());
+
+    // Mending pulses: heal, purify, Devotion.
+    AbilitySystem::CreditSlot mending(sys, self.id, W);
+    for (Hallow& m : s.mends) {
+      m.leftMs -= dtMs;
+      m.pulseMs -= dtMs;
+      if (m.pulseMs > 0.0f) continue;
+      m.pulseMs += MEND_PULSE_MS;
+      Player* p = sys.findPlayer(m.ally);
+      if (!p || !ally(*p)) {
+        m.leftMs = 0.0f;
+        continue;
+      }
+      const int cleansed = sys.purifyDebuffs(self.id, p->id, false);
+      if (cleansed > 0) sys.kitNote(self.id, "mending.pulseCleansed", static_cast<float>(cleansed));
+      give(sys, self, *p, MEND_TICK * p->maxHealth);
+      addDevotion(sys, self.id, s, MEND_DEVOTION, "mending");
+    }
+    s.mends.erase(std::remove_if(s.mends.begin(), s.mends.end(),
+                                 [](const Hallow& m) { return m.leftMs <= 0.0f; }),
+                  s.mends.end());
 
     // Grace and the vows show on the ally now and then.
     s.fxMs -= dtMs;
@@ -1466,7 +1659,8 @@ class IsaacKit : public Kit {
         (s.storedSanctuary ? ISAAC_STORED_SANCTUARY_BIT : 0) |
         (s.storedLastLight ? ISAAC_STORED_LAST_LIGHT_BIT : 0) |
         (s.dawnMs > 0.0f ? ISAAC_DAWN_BIT : 0) |
-        (s.prayer ? ISAAC_PRAYER_BIT : 0));
+        (s.prayer ? ISAAC_PRAYER_BIT : 0) |
+        (s.storedCleanse ? ISAAC_STORED_CLEANSE_BIT : 0));
   }
 
   void onRoundStart(Player& self) override {

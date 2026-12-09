@@ -440,6 +440,17 @@ class AbilitySystem {
   // stopped it; 0 if none).
   std::function<void(uint32_t playerId, int slot, int reason, uint32_t by)>
       castStopSink;
+  // A kit's state with an outcome, for the sim's timeline: opened when it
+  // starts (Answered Prayer armed), closed with how it ended ("saved",
+  // "not needed: the heal landed", "cast stopped"). Only while someone
+  // listens (the sim's metrics).
+  std::function<void(uint32_t playerId, int slot, bool open,
+                     const std::string& detail)>
+      kitSpanSink;
+  void kitSpan(uint32_t playerId, int slot, bool open,
+               const std::string& detail = "") {
+    if (kitSpanSink) kitSpanSink(playerId, slot, open, detail);
+  }
   // Apply with a visible source (a bolt from the caster to the target).
   void applyFrom(const Player& caster, Enemy& enemy, EffectType type,
                  int stacks);

@@ -3954,13 +3954,15 @@ void ArenaView::drawCompactHud() {
                             1.5f);
         }
       }
-      char lightText[40];
-      std::snprintf(lightText, sizeof(lightText), "Light %d%s%s",
+      char lightText[56];
+      std::snprintf(lightText, sizeof(lightText), "Light %d%s%s%s",
                     static_cast<int>(state.propX),
                     (state.kitMode & ISAAC_STORED_SANCTUARY_BIT) ? " +Sanctuary"
                                                                  : "",
                     (state.kitMode & ISAAC_STORED_LAST_LIGHT_BIT) ? " +Last Light"
-                                                                  : "");
+                                                                  : "",
+                    (state.kitMode & ISAAC_STORED_CLEANSE_BIT) ? " +Cleanse"
+                                                               : "");
       text(dl, ImVec2(p0.x + pips * (pip + gap) + 2.0f, p0.y - 3.0f),
            IM_COL32(255, 215, 130, 255), 9.0f, lightText, false);
       under += 3.0f + 6.0f;
