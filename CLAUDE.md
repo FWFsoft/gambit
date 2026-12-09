@@ -11,9 +11,11 @@ content or art decision, however small, must be made with the four design
 pillars in mind. The full text, with how to apply each pillar, is in
 `docs/design/PILLARS.md`. Read it before designing or tuning anything.
 
-1. **Strategic Crunch**: every decision carries weight and urgency. Choices
-   are trade-offs under time pressure. Dead time (walking through empty,
-   explored space) feels very bad.
+1. **Strategic Crunch**: you don't have unlimited time, so you must choose
+   between valuable options. Ask "with 30 s, what would I skip?" and make
+   the skippable thing more valuable. Walk time, pack spacing and kill
+   speed are *not* crunch: don't cluster content to save walking, and
+   don't tune timing or difficulty yet.
 2. **Comradery in Competition**: push each other, never deny each other's
    fun. Reward individual performance in ways that help the team: "When I
    win, we win."

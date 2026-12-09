@@ -21,6 +21,51 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-09: Strategic Crunch redefined; Defenders taunt; no timing or difficulty tuning yet
+- **Decision (a human's rulings, recorded as given):**
+  - **Every Defender gets a taunt.** This settles the back and forth
+    (11-29 "every Defender has a taunt", 11-30 Volgore without one).
+    Volgore's taunt is not built yet.
+  - **Strategic Crunch means limited time forces choices between valuable
+    options.** It is not about walk time, pack spacing or kill speed; those
+    are not sources of churn. Apply it by imagining a clock ("with 30 s,
+    what would you skip?") and making the skippable things more valuable
+    until the choice is hard. Offer multiple paths now; squeeze the timing
+    later. Clustering content to save walking is the opposite of crunch.
+    The rewritten section is in `PILLARS.md`.
+  - **No tuning of timing or difficulty yet:** not walk speed, pack
+    spacing, timers, kill speed or difficulty, until the four heroes and
+    their CPU pilots look like beta gameplay for one hero per role.
+  - **"No two runs alike" is not a fundamental goal.** What is wanted
+    instead are tunable variance knobs, such as how well the crew avoids
+    avoidable damage, or how fast healers react to or pre-empt big damage.
+  - **Focus, in order:**
+    1. The four heroes feel like real characters with rewarding moments:
+       button presses, DPS/HPS curves (spikes and downtime) checked against
+       high-level WoW play. Levers: role design (e.g. Wingers get a brez
+       and a damage rotation to weigh healing against), hero design (e.g.
+       Mina's heat and bombs), numbers, and pilot priority logic. Watch
+       autoplay for flow.
+    2. Instance and monster design: flows like a real dungeon, with the
+       right challenge. Tank, gather and burn on trash packs comes first.
+    3. Later: rewards for instances, tough mobs and objectives.
+  - **Out of focus** until pulling packs and bosses is wildly entertaining:
+    build scaling, roguelike death handling (can others scale up to fill a
+    dead hero's place), and everything else in the game.
+- **Pillars:**
+  - **Strategic Crunch:** redefined around value per unit of time and
+    multiple options, not travel or fight length.
+  - **Creative Builds & Dynamic Play:** "no two playthroughs feel the
+    same" is set aside for now in favour of variance knobs. `PILLARS.md`
+    section 3 still quotes the Drive wording; this entry overrides it for
+    current work.
+- **Why (requested by a human):** agents misread Crunch as "less walking"
+  and "faster kills", clustered content to cut travel, and fought design
+  calls with it. The core loop of pulling and killing packs isn't fun yet,
+  so pacing and difficulty numbers are premature.
+- **Status:** Accepted (by a human, 2026-12-09)
+- **Where:** `docs/design/PILLARS.md` (Strategic Crunch)
+
 ## 2026-12-09: Permadeath; a Winger's battle rez is the one way back, once per hero
 - **Decision:** a hero at 0 health is dead for the rest of the run. Nobody
   stands a body up: the 3 s "stand over the body" revive is gone in every
