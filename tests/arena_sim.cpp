@@ -3197,6 +3197,9 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       break;
     }
   }
+  // A wipe is seen here the tick it happens; one more lets the director
+  // count it (and the last deaths) before the run is read.
+  if (runOver) sim.step();
   const MatchDirector::InstanceRun& run = director.instanceRun();
   int started = 0, kicked = 0, landed = 0;
   for (const PullReport& r : reports) {
