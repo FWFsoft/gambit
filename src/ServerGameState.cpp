@@ -780,6 +780,7 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
     }
     if (crewBrain) {
       crewBrain->setObjectives(objectiveSystem.get());
+      crewBrain->setEffects(effectManager.get());
       crewBrain->update(players, enemySystem->getEnemies(), match,
                         e.deltaTime);
     }

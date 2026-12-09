@@ -12,6 +12,7 @@
 #include <filesystem>
 
 #include "ArenaData.h"
+#include "EffectManager.h"
 #include "Logger.h"
 #include "MovementInput.h"
 #include "ObjectiveSystem.h"
@@ -135,7 +136,7 @@ struct CrewBrain::Hero {
   int lastCastSlot = -1;
   // Isaac: each ally's recent damage taken (health a second, smoothed over
   // ~2 s) for time to death, and who a save just went to (no doubling up).
-  std::unordered_map<uint32_t, float> lastHp, dps, savedMs;
+  std::unordered_map<uint32_t, float> lastHp, dps, savedMs, cleansedMs;
   uint32_t dangerId = 0;
   // Steering.
   bool arrived = false;
@@ -708,14 +709,22 @@ float CrewBrain::scoreSpot(const Player &me, Crew::Post post, float x, float y,
   return s;
 }
 
-// Where Isaac plants his lantern in a fight: behind the tank on the fight's
-// axis, where the ranged crew stands (ISAAC_KIT.md: "on the ground where
-// the crew will stand"), so a Kindle reaches the most of the crew.
+// Where Isaac plants his lantern in a fight: on the ground between the
+// tank and the pack (a human, 2026-12-08: "placed in the middle of the
+// crowd"), so its light holds the enemies a Benediction or Kindle burns and
+// the ally who takes the most damage, whom Kindle heals.
 bool CrewBrain::lanternSpot(float &x, float &y) const {
   if (crewMode != Crew::Mode::Fight)
     return false;
   x = packCx - axisX * LANTERN_BACK;
   y = packCy - axisY * LANTERN_BACK;
+  if (tank != 0 && world && world->players) {
+    auto t = world->players->find(tank);
+    if (t != world->players->end() && !t->second.isDead()) {
+      x = 0.6f * t->second.x + 0.4f * packCx;
+      y = 0.6f * t->second.y + 0.4f * packCy;
+    }
+  }
   return true;
 }
 
@@ -795,34 +804,8 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     break;
   }
   }
-  // Isaac's lantern on the ground: the ranged crew and the healer stand in
-  // its light when that keeps them in reach of the pack (Kindle heals only
-  // there). Melee and the tank stay on the pack.
-  if (post == Crew::Post::Ranged || post == Crew::Post::Healer) {
-    for (const auto &[id, p] : players) {
-      if (p.characterId != Arena::CharacterId::Isaac || p.isDead() ||
-          p.linkId != 0)
-        continue;
-      const float d = dist(ix, iy, p.kitX, p.kitY);
-      const float inside = Arena::Tuning::ISAAC_LANTERN_RADIUS * 0.6f;
-      if (d <= inside || d > 450.0f)
-        break;
-      const float k = inside / d;
-      const float nx = p.kitX + (ix - p.kitX) * k;
-      const float ny = p.kitY + (iy - p.kitY) * k;
-      const float reach = post == Crew::Post::Healer
-                              ? Arena::Tuning::ISAAC_HEAL_RANGE
-                              : range + target.radius;
-      const float ax = tank != 0 && players.count(tank) ? players.at(tank).x : target.x;
-      const float ay = tank != 0 && players.count(tank) ? players.at(tank).y : target.y;
-      if (dist(nx, ny, post == Crew::Post::Healer ? ax : target.x,
-               post == Crew::Post::Healer ? ay : target.y) <= reach) {
-        ix = nx;
-        iy = ny;
-      }
-      break;
-    }
-  }
+  // (The ranged crew and the healer no longer lean into the lantern's
+  // light: it stands on the pack now, where they should not.)
   float bestX = ix, bestY = iy;
   float best = -1e9f;
   static const float RINGS[] = {0.0f, 35.0f, 70.0f, 110.0f};
@@ -1213,6 +1196,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       hero->lastHp[id] = p.health;
       float &saved = hero->savedMs[id];
       saved = std::max(0.0f, saved - tickS * 1000.0f);
+      float &cleansed = hero->cleansedMs[id];
+      cleansed = std::max(0.0f, cleansed - tickS * 1000.0f);
     }
     // The ally in most danger: the shortest time to death in reach. The
     // tank and Isaac himself count a little sooner (losing either wipes).
@@ -1231,18 +1216,145 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       }
     }
     hero->dangerId = danger ? danger->id : 0;
-    // A heavy blow winding up on an ally other than the tank (the tank has
-    // its own answers): Intercession takes it.
-    const Player *bigHit = nullptr;
-    for (const auto &[id, e] : enemies) {
-      if (e.state != EnemyState::Attack || !(e.heavyBlow || e.special != 0))
+    // What is about to land: every telegraphed attack winding up, booked
+    // to the heroes it will hit (a swing on its target; Sweeping Breath on
+    // everyone in its cone; Blood Toll on everyone in reach). The spike:
+    // the ally in reach for whom it is the biggest share of what they have
+    // left, counted only when it is a real blow (a fifth of a health bar
+    // or more), so Isaac can answer it before it lands.
+    namespace Inst = Arena::Tuning::Inst;
+    std::unordered_map<uint32_t, float> incoming, landIn;
+    for (const auto &[eid, e] : enemies) {
+      if (!hostile(e) || e.state != EnemyState::Attack || e.windupMs <= 0.0f)
         continue;
-      auto v = players.find(e.targetPlayerId);
-      if (v == players.end() || v->first == tank || v->first == me.id ||
-          v->second.isDead())
+      float mult = 1.0f;
+      if (e.mob != Arena::InstanceMob::None) {
+        const float base = Arena::instanceMobDef(e.mob).damage;
+        if (base > 0.0f)
+          mult = e.damage / base;
+      }
+      auto book = [&](uint32_t pid, float dmg) {
+        incoming[pid] += dmg;
+        auto l = landIn.find(pid);
+        landIn[pid] = l == landIn.end() ? e.windupMs : std::min(l->second, e.windupMs);
+      };
+      if (e.special == 1) {
+        const float fx = std::cos(e.faceAngle), fy = std::sin(e.faceAngle);
+        const float cosHalf = std::cos(Inst::BREATH_HALF_DEG * 3.14159f / 180.0f);
+        for (const auto &[pid, p] : players) {
+          if (p.isDead() || p.characterId == 0)
+            continue;
+          const float dx = p.x - e.x, dy = p.y - e.y;
+          const float d = std::hypot(dx, dy);
+          if (d <= Inst::BREATH_RANGE && (d < 1.0f || (dx * fx + dy * fy) / d >= cosHalf))
+            book(pid, Inst::BREATH_DAMAGE * mult);
+        }
+      } else if (e.special == 2) {
+        for (const auto &[pid, p] : players) {
+          if (!p.isDead() && p.characterId != 0 &&
+              dist(p.x, p.y, e.x, e.y) <= Inst::TOLL_RANGE)
+            book(pid, Inst::TOLL_DAMAGE * mult);
+        }
+      } else if (e.targetPlayerId != 0) {
+        book(e.targetPlayerId, e.damage * (e.heavyBlow ? 2.0f : 1.0f));
+      }
+    }
+    const Player *spike = nullptr;
+    float spikePct = 0.0f;
+    int spikeCount = 0, spikeInLight = 0;
+    for (const auto &[pid, amount] : incoming) {
+      auto it = players.find(pid);
+      if (it == players.end() || it->second.isDead())
         continue;
-      if (dist(me.x, me.y, v->second.x, v->second.y) <= ISAAC_HEAL_RANGE)
-        bigHit = &v->second;
+      const Player &p = it->second;
+      if (amount < 0.2f * p.maxHealth)
+        continue;
+      spikeCount++;
+      if (me.linkId == 0 && dist(p.x, p.y, me.kitX, me.kitY) <= ISAAC_LANTERN_RADIUS)
+        spikeInLight++;
+      if (dist(me.x, me.y, p.x, p.y) > ISAAC_HEAL_RANGE)
+        continue;
+      const float pct = amount / std::max(1.0f, p.health + p.shield);
+      if (pct > spikePct) {
+        spikePct = pct;
+        spike = &p;
+      }
+    }
+    // How many enemies are on each ally (a pack on the tank: share it).
+    std::unordered_map<uint32_t, int> attackers;
+    for (const auto &[eid, e] : enemies) {
+      if (hostile(e) && e.targetPlayerId != 0 &&
+          (e.state == EnemyState::Attack || e.state == EnemyState::Chase))
+        attackers[e.targetPlayerId]++;
+    }
+    // What Mending can cleanse (a debuff whose opposite is not a debuff;
+    // Doomed blocks it), as a share of the ally's health: Wound and Poison
+    // count what they will tick away (up to 6 s), every other cleansable
+    // stack 4%. A Wound the tank carries from every swing is small against
+    // his bar; three Poison stacks on Zephyr are not. The worst in reach,
+    // and how many in the lantern's light carry some.
+    auto dirt = [&](uint32_t pid) {
+      if (!effects)
+        return 0.0f;
+      auto pit = players.find(pid);
+      if (pit == players.end() || pit->second.maxHealth <= 0.0f)
+        return 0.0f;
+      // Mending stays on an ally for 6 s and purifies them every second:
+      // nothing to add while it is on them.
+      if (hero->cleansedMs[pid] > 0.0f)
+        return 0.0f;
+      const ActiveEffects &fx = effects->getPlayerEffects(pid);
+      if (fx.hasEffect(EffectType::Doomed))
+        return 0.0f;
+      float score = 0.0f;
+      for (const EffectInstance &ef : fx.effects) {
+        const EffectDefinition &def = EffectRegistry::get(ef.type);
+        if (def.category != EffectCategory::Debuff || !def.hasOpposite ||
+            EffectRegistry::getCategory(def.oppositeEffect) == EffectCategory::Debuff)
+          continue;
+        if (ef.type == EffectType::Wound || ef.type == EffectType::Poison) {
+          const float secs = std::min(6.0f, ef.remainingDuration / 1000.0f);
+          score += def.baseIntensity * static_cast<float>(ef.stacks) * secs /
+                   pit->second.maxHealth;
+        } else {
+          score += 0.04f * static_cast<float>(ef.stacks);
+        }
+      }
+      return score;
+    };
+    const Player *dirty = nullptr;
+    float dirtiest = 0.0f;
+    int dirtyInLight = 0;
+    for (const auto &[pid, p] : players) {
+      if (p.isDead() || p.characterId == 0)
+        continue;
+      const float d = dirt(pid);
+      if (d <= 0.0f)
+        continue;
+      // In the light, a cleanse worth a Kindle: 8% of a bar or more.
+      if (d >= 0.08f && me.linkId == 0 &&
+          dist(p.x, p.y, me.kitX, me.kitY) <= ISAAC_LANTERN_RADIUS)
+        dirtyInLight++;
+      if (dist(me.x, me.y, p.x, p.y) <= ISAAC_HEAL_RANGE && d > dirtiest) {
+        dirtiest = d;
+        dirty = &p;
+      }
+    }
+    // The lantern's reach: enemies in its light (a Benediction or Kindle
+    // burns them), and what a Kindle would heal now.
+    int enemiesInLight = 0;
+    if (me.linkId == 0) {
+      for (const auto &[eid, e] : enemies) {
+        if (hostile(e) && dist(e.x, e.y, me.kitX, me.kitY) <= ISAAC_LANTERN_RADIUS)
+          enemiesInLight++;
+      }
+    }
+    float kindleHeal = 0.0f;
+    for (const auto &[pid, p] : players) {
+      if (p.isDead() || p.characterId == 0 ||
+          dist(p.x, p.y, me.kitX, me.kitY) > ISAAC_LANTERN_RADIUS)
+        continue;
+      kindleHeal += std::min(me.propX, std::max(0.0f, p.maxHealth - p.health));
     }
     const Player *tankP = nullptr;
     if (tank != 0) {
@@ -1271,7 +1383,26 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("castOnDanger", danger && me.castSlot >= 0 && me.kitTarget == danger->id);
     // The heal he would start goes to the one in danger anyway.
     bb.set("dangerPatient", danger && patient && danger->id == patient->id);
-    bb.set("bigHit", bigHit != nullptr && hero->savedMs[bigHit->id] <= 0.0f);
+    bb.set("spike", spike != nullptr && hero->savedMs[spike->id] <= 0.0f);
+    bb.set("spikePct", static_cast<double>(spikePct));
+    bb.set("spikeOfMax", static_cast<double>(
+        spike ? incoming[spike->id] / std::max(1.0f, spike->maxHealth) : 0.0f));
+    bb.set("spikeIn", static_cast<double>(spike ? landIn[spike->id] / 1000.0f : 99.0f));
+    bb.set("spikeTank", spike && spike->id == tank);
+    bb.set("spikeSelf", spike && spike->id == me.id);
+    bb.set("spikeOther", spike && spike->id != tank && spike->id != me.id);
+    bb.set("spikeCount", static_cast<double>(spikeCount));
+    bb.set("spikeInLight", static_cast<double>(spikeInLight));
+    bb.set("tankAttackers", static_cast<double>(tank ? attackers[tank] : 0));
+    bb.set("dirt", static_cast<double>(dirtiest));
+    bb.set("dirtOnDanger", static_cast<double>(danger ? dirt(danger->id) : 0.0f));
+    bb.set("dirtyInLight", static_cast<double>(dirtyInLight));
+    bb.set("cleanseStored", (me.kitMode & ISAAC_STORED_CLEANSE_BIT) != 0);
+    bb.set("enemiesInLight", static_cast<double>(enemiesInLight));
+    bb.set("lanternDown", me.linkId == 0);
+    bb.set("lanternInReach", me.linkId == 0 &&
+                                 dist(me.x, me.y, me.kitX, me.kitY) <= ISAAC_HEAL_RANGE - 20.0f);
+    bb.set("kindleHeal", static_cast<double>(kindleHeal));
     bb.set("lanternHolds",
            (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT | ISAAC_STORED_LAST_LIGHT_BIT)) != 0);
     bb.set("dangerInLight", danger && me.linkId == 0 &&
@@ -1280,7 +1411,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("stored", (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT |
                                     ISAAC_STORED_LAST_LIGHT_BIT)) != 0);
     bb.set("prayer", (me.kitMode & ISAAC_PRAYER_BIT) != 0);
-    bb.set("lanternFar", hasSpot && dist(lx, ly, spotX, spotY) > 260.0f &&
+    bb.set("lanternFar", hasSpot && dist(lx, ly, spotX, spotY) > 180.0f &&
                              dist(me.x, me.y, spotX, spotY) <= 480.0f);
     hero->aims["patient"] = patient ? std::make_pair(patient->x, patient->y)
                                     : hero->aims["self"];
@@ -1289,8 +1420,10 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     hero->aims["lanternSpot"] = {spotX, spotY};
     hero->aims["danger"] = danger ? std::make_pair(danger->x, danger->y)
                                   : hero->aims["self"];
-    hero->aims["bigHit"] = bigHit ? std::make_pair(bigHit->x, bigHit->y)
-                                  : hero->aims["self"];
+    hero->aims["spike"] = spike ? std::make_pair(spike->x, spike->y)
+                                : hero->aims["self"];
+    hero->aims["dirty"] = dirty ? std::make_pair(dirty->x, dirty->y)
+                                : hero->aims["self"];
     hero->aims["lantern"] = {lx, ly};
   }
 
@@ -1298,6 +1431,28 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   input.aimX = hero->aims["target"].first;
   input.aimY = hero->aims["target"].second;
   hero->tree->tickExactlyOnce();
+  // Palm of Light, his auto-attack, swings by itself between casts. On a
+  // hurt ally in reach it heals them and pays more mana than on an enemy,
+  // so he weaves it into the crew: the most hurt ally Palm reaches, if any
+  // is missing a Palm's worth (4%). Otherwise the pilot's enemy target.
+  if (me.characterId == Arena::CharacterId::Isaac) {
+    const float reach = Arena::attackRange(me.characterId, me.resource) +
+                        Arena::Tuning::PLAYER_RADIUS + Arena::Tuning::ATTACK_RANGE_SLACK;
+    const Player *palm = nullptr;
+    for (const auto &[pid, p] : players) {
+      if (pid == me.id || p.isDead() || p.characterId == 0 || p.maxHealth <= 0.0f ||
+          p.health > 0.96f * p.maxHealth || dist(me.x, me.y, p.x, p.y) > reach)
+        continue;
+      if (!palm || p.health / p.maxHealth < palm->health / palm->maxHealth)
+        palm = &p;
+    }
+    if (palm) {
+      input.attackTargetId = palm->id;
+      input.controlFlags |= ControlFlags::TargetAlly;
+    } else {
+      input.controlFlags &= static_cast<uint8_t>(~ControlFlags::TargetAlly);
+    }
+  }
   if (!hero->lastCast.empty()) {
     trace[me.id].lastCast = hero->lastCast;
     trace[me.id].lastSlot = hero->lastCastSlot;
@@ -1307,6 +1462,27 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   if (me.characterId == Arena::CharacterId::Isaac && hero->dangerId != 0 &&
       (hero->lastCast == "Last Light" || hero->lastCast == "Sanctuary" ||
        hero->lastCast == "Martyr's Vow" || hero->lastCast == "Answered Prayer")) {
+    hero->savedMs[hero->dangerId] = 4000.0f;
+  }
+  // A Mending on someone lasts 6 s: leave them for that long (dirt).
+  if (me.characterId == Arena::CharacterId::Isaac &&
+      hero->lastCast.rfind("Mending (cleanse", 0) == 0) {
+    const auto &aim = hero->lastCast == "Mending (cleanse, danger)" ? hero->aims["danger"]
+                                                                   : hero->aims["dirty"];
+    for (const auto &[pid, p] : players) {
+      if (dist(p.x, p.y, aim.first, aim.second) < 1.0f)
+        hero->cleansedMs[pid] = 6000.0f;
+    }
+  }
+  // A save spent before a blow lands covers its target the same way.
+  if (me.characterId == Arena::CharacterId::Isaac &&
+      (hero->lastCast.rfind("Sanctuary (before", 0) == 0 ||
+       hero->lastCast.rfind("Intercession", 0) == 0 ||
+       hero->lastCast.rfind("Martyr's Vow (before", 0) == 0)) {
+    for (const auto &[pid, p] : players) {
+      if (dist(p.x, p.y, hero->aims["spike"].first, hero->aims["spike"].second) < 1.0f)
+        hero->savedMs[pid] = 4000.0f;
+    }
     hero->savedMs[hero->dangerId] = 4000.0f;
   }
   return true;

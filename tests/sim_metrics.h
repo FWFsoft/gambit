@@ -117,6 +117,7 @@ struct Hero {
   // ability timeline: which button, since when, and why a cast stopped.
   int openCast = -1, openChan = -1;
   float openCastT = 0.0f, openChanT = 0.0f;
+  std::map<int, float> openSpan;  // a kit span's start, by slot
   std::string castWhy;
   // The kit's own counts (AbilitySystem::kitNote), during pulls only.
   std::map<std::string, float> kit, lastKit;
@@ -146,13 +147,23 @@ struct Hero {
   // on allies (ally-ticks) and on engaged enemies (enemy-ticks), by
   // "Effect (button)".
   std::map<std::string, int> buffTicks;
+  // Debuffs on this hero, alive in a pull: ticks under any, under one
+  // Mending can cleanse, the sum of debuffs (distinct) and of their stacks,
+  // and ticks under each.
+  int debuffAny = 0, debuffCleansable = 0;
+  long debuffCount = 0, debuffStacks = 0;
+  std::map<std::string, int> debuffOn;
   std::map<std::string, std::map<std::string, int>> buffFrom;
   std::map<std::string, int> givenAllies, givenEnemies;
   // Ledger totals when the pull started, and ticks alive in it.
   float pullStart[6] = {};
   int pullAliveTicks = 0;
-  // This sample so far: ticks alive, hard controlled, casting.
+  // This sample so far: ticks alive, hard controlled, casting; the lowest
+  // health fraction (0 while dead; above 1 until a tick is seen); ticks
+  // alive below half and a quarter health; max health at the last tick.
   int iAlive = 0, iCc = 0, iCast = 0;
+  float iHpMin = 2.0f, iMaxHp = 0.0f;
+  int iBelow50 = 0, iBelow25 = 0;
 };
 
 // The time series: one sample per second of pull time (the last of a
@@ -174,6 +185,10 @@ struct Series {
     std::array<std::array<float, SLOT_AMOUNTS>, BUCKETS> slot{};
     float hp = 0.0f, shield = 0.0f;  // at the end of the sample
     float alive = 0.0f, hardCc = 0.0f, casting = 0.0f;  // seconds of it
+    float hpMin = 0.0f;   // lowest health fraction in the sample (0 dead)
+    float below50 = 0.0f, below25 = 0.0f;  // seconds alive under 50%, 25%
+    float maxHp = 0.0f;   // max health at the end of the sample
+    std::vector<float> gauge;  // the kit's resources at the end (gaugesOf)
   };
   struct Sample {
     float t = 0.0f, dt = 0.0f;  // seconds of pull time, from the run start
@@ -183,6 +198,27 @@ struct Series {
   };
   std::vector<Sample> samples;
 };
+
+// A kit's resources, sampled each second for the charts: name, the most it
+// holds, and where it is read from on the Player. Only kits whose resources
+// shape the pilot's choices so far (Isaac: mana, Devotion, Light).
+struct Gauge {
+  const char* name;
+  float max;
+  float (*read)(const Player&);
+};
+inline std::vector<Gauge> gaugesOf(uint32_t characterId) {
+  using namespace Arena::Tuning;
+  if (characterId == Arena::CharacterId::Isaac) {
+    return {{"mana", ISAAC_MANA_MAX,
+             [](const Player& p) { return static_cast<float>(p.resource); }},
+            {"devotion", ISAAC_DEVOTION_MAX,
+             [](const Player& p) { return p.propY; }},
+            {"light", ISAAC_LIGHT_MAX,
+             [](const Player& p) { return p.propX; }}};
+  }
+  return {};
+}
 
 // Something that happened, for timelines.
 struct Event {
@@ -255,10 +291,28 @@ class Run {
       event("castStop", h.name, slotLabel(h, slot), why, slot);
       h.castWhy = why;
     };
+    // A kit's state with an outcome (Answered Prayer): a "span" event from
+    // when it opened to how it ended.
+    abilities.kitSpanSink = [this](uint32_t playerId, int slot, bool open,
+                                   const std::string& detail) {
+      auto it = heroes.find(playerId);
+      if (!inPull || it == heroes.end()) return;
+      Hero& h = it->second;
+      const float now = tick / static_cast<float>(HZ);
+      if (open) {
+        h.openSpan[slot] = now;
+        return;
+      }
+      auto s = h.openSpan.find(slot);
+      if (s == h.openSpan.end()) return;
+      event("span", h.name, slotLabel(h, slot), detail, slot, s->second);
+      h.openSpan.erase(s);
+    };
   }
   ~Run() {
     HealthLedger::sink() = nullptr;
     abilities.castStopSink = nullptr;
+    abilities.kitSpanSink = nullptr;
   }
   Run(const Run&) = delete;
   Run& operator=(const Run&) = delete;
@@ -292,11 +346,14 @@ class Run {
       h.hp.clear();
       h.lastCastSlot = -1;
       h.openCast = h.openChan = -1;
+      h.openSpan.clear();
       totals(id, h.pullStart);
       h.pullAliveTicks = 0;
       cumulative(id, h.lastSample.data());
       cumulativeSlots(id, h.lastSlot);
       h.iAlive = h.iCc = h.iCast = 0;
+      h.iHpMin = 2.0f;
+      h.iBelow50 = h.iBelow25 = 0;
       const Ledger L = ledgerOf(id);
       for (int s = 0; s < BUCKETS; s++) {
         h.lastBreaks[s] = L.breaks[s];
@@ -342,6 +399,10 @@ class Run {
     for (auto& [id, h] : heroes) {
       if (h.openCast >= 0) h.castWhy = "pull over";
       trackSpans(h, -1, -1);
+      for (const auto& [slot, t0] : h.openSpan) {
+        event("span", h.name, slotLabel(h, slot), "pull over", slot, t0);
+      }
+      h.openSpan.clear();
     }
     event("pull", "", "end", result);
     inPull = false;
@@ -435,9 +496,15 @@ class Run {
       trackSpans(h, p.castSlot, p.chargeSlot);
       h.lastCastSlot = p.castSlot;
       h.lastUses = uses;
-      h.hp.push_back(p.isDead() ? 0.0f : p.health / std::max(1.0f, p.maxHealth));
+      const float hpNow =
+          p.isDead() ? 0.0f : p.health / std::max(1.0f, p.maxHealth);
+      h.hp.push_back(hpNow);
       while (static_cast<int>(h.hp.size()) > RECAP_TICKS + 1) h.hp.pop_front();
+      h.iHpMin = std::min(h.iHpMin, hpNow);
+      h.iMaxHp = p.maxHealth;
       if (p.isDead()) continue;
+      if (hpNow < 0.5f) h.iBelow50++;
+      if (hpNow < 0.25f) h.iBelow25++;
       h.fightTicks++;
       h.pullAliveTicks++;
       h.iAlive++;
@@ -445,8 +512,20 @@ class Run {
       {
         const ActiveEffects& fx = abilities.effects().getPlayerEffects(id);
         bool hard = false;
+        int nDebuffs = 0;
+        bool cleansable = false;
         for (const EffectInstance& e : fx.effects) {
           const std::string name = EffectRegistry::get(e.type).name;
+          if (EffectRegistry::getCategory(e.type) == EffectCategory::Debuff) {
+            nDebuffs++;
+            h.debuffStacks += e.stacks;
+            h.debuffOn[name]++;
+            const EffectDefinition& def = EffectRegistry::get(e.type);
+            if (def.hasOpposite &&
+                EffectRegistry::getCategory(def.oppositeEffect) != EffectCategory::Debuff &&
+                !fx.hasEffect(EffectType::Doomed))
+              cleansable = true;
+          }
           if (e.type == EffectType::Stunned || e.type == EffectType::Grappled ||
               e.type == EffectType::Confused) {
             if (!hard) h.ccTakenBy[name + " by " + enemyName(e.creditId)]++;
@@ -467,6 +546,9 @@ class Run {
         }
         h.ccTaken += hard;
         h.iCc += hard;
+        h.debuffAny += nDebuffs > 0;
+        h.debuffCleansable += cleansable;
+        h.debuffCount += nDebuffs;
       }
       for (int s = 1; s < SLOTS; s++) {
         if (h.timed[s] && p.cooldownMs[s] <= 0.0f) h.readyTicks[s]++;
@@ -666,6 +748,11 @@ class Run {
       out[n + "mitigated on me %"] =
           L.rawIn > 0 ? 100.0 * now[9] / L.rawIn : 0.0;
       out[n + "hard CC'd %"] = 100.0 * h.ccTaken / std::max(1, h.fightTicks);
+      out[n + "debuffed %"] = 100.0 * h.debuffAny / std::max(1, h.fightTicks);
+      out[n + "cleansable debuff %"] =
+          100.0 * h.debuffCleansable / std::max(1, h.fightTicks);
+      out[n + "debuffs (avg)"] =
+          static_cast<double>(h.debuffCount) / std::max(1, h.fightTicks);
       out[n + "casts fizzled"] = h.fizzled;
       out[n + "buttons used"] = buttons(id).first;
       float dmg = 0, open = 0;
@@ -950,7 +1037,7 @@ class Run {
 
   // The same, for scripts: --metrics FILE.
   void writeJson(FILE* f) const {
-    std::fprintf(f, "\"metricsVersion\": 3,\n");
+    std::fprintf(f, "\"metricsVersion\": 4,\n");
     writeSeries(f);
     std::fprintf(f, ",\n");
     writeEvents(f);
@@ -1055,7 +1142,22 @@ class Run {
         std::fprintf(f, "}");
         first = false;
       }
-      std::fprintf(f, "},\n   \"gaveHeroes\": ");
+      {
+        const float ft = static_cast<float>(std::max(1, h.fightTicks));
+        std::fprintf(f,
+                     "},\n   \"debuffs\": {\"anyShare\": %.3f, \"cleansableShare\": %.3f, "
+                     "\"avgCount\": %.3f, \"avgStacks\": %.3f, \"share\": {",
+                     h.debuffAny / ft, h.debuffCleansable / ft, h.debuffCount / ft,
+                     h.debuffStacks / ft);
+        first = true;
+        for (const auto& [name, n] : h.debuffOn) {
+          std::fprintf(f, "%s\"%s\": %.3f", first ? "" : ", ", jsonEscape(name).c_str(),
+                       n / ft);
+          first = false;
+        }
+      }
+      std::fprintf(f, "}}");  // the share map, then debuffs
+      std::fprintf(f, ",\n   \"gaveHeroes\": ");
       writeTicks(f, h.givenAllies);
       std::fprintf(f, ", \"gaveEnemies\": ");
       writeTicks(f, h.givenEnemies);
@@ -1216,6 +1318,38 @@ class Run {
       column(
           "casting",
           [h](const Series::Sample& x) { return x.heroes[h].casting; }, "%.2f");
+      std::fprintf(f, ", ");
+      column(
+          "hpMin", [h](const Series::Sample& x) { return x.heroes[h].hpMin; },
+          "%.3f");
+      std::fprintf(f, ", ");
+      column(
+          "below50",
+          [h](const Series::Sample& x) { return x.heroes[h].below50; }, "%.2f");
+      std::fprintf(f, ", ");
+      column(
+          "below25",
+          [h](const Series::Sample& x) { return x.heroes[h].below25; }, "%.2f");
+      std::fprintf(f, ", ");
+      column(
+          "maxHp", [h](const Series::Sample& x) { return x.heroes[h].maxHp; },
+          "%.0f");
+      // The kit's resources: {"mana": {"max": 100, "v": [...]}, ...}.
+      const std::vector<Gauge> gauges =
+          gaugesOf(players.at(order[h]).characterId);
+      if (!gauges.empty()) {
+        std::fprintf(f, ", \"gauges\": {");
+        for (size_t g = 0; g < gauges.size(); g++) {
+          std::fprintf(f, "%s\"%s\": {\"max\": %.0f, \"v\": [", g ? ", " : "",
+                       gauges[g].name, gauges[g].max);
+          for (size_t i = 0; i < v.size(); i++) {
+            const auto& gv = v[i].heroes[h].gauge;
+            std::fprintf(f, "%s%.2f", i ? "," : "", g < gv.size() ? gv[g] : 0.0f);
+          }
+          std::fprintf(f, "]}");
+        }
+        std::fprintf(f, "}");
+      }
       // Per button, keyed by the slot as in "abilities" (-1 passive, -2
       // poise break); only amounts that are ever nonzero.
       std::fprintf(f, ", \"bySlot\": {");
@@ -1434,6 +1568,13 @@ class Run {
       hs.hardCc = h.iCc / static_cast<float>(HZ);
       hs.casting = h.iCast / static_cast<float>(HZ);
       h.iAlive = h.iCc = h.iCast = 0;
+      hs.hpMin = h.iHpMin > 1.5f ? hs.hp : h.iHpMin;
+      hs.below50 = h.iBelow50 / static_cast<float>(HZ);
+      hs.below25 = h.iBelow25 / static_cast<float>(HZ);
+      hs.maxHp = h.iMaxHp > 0.0f ? h.iMaxHp : p.maxHealth;
+      for (const Gauge& g : gaugesOf(p.characterId)) hs.gauge.push_back(g.read(p));
+      h.iHpMin = 2.0f;
+      h.iBelow50 = h.iBelow25 = 0;
       smp.heroes.push_back(hs);
     }
     const float ticks = static_cast<float>(std::max(1, sinceSample));

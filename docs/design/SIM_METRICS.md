@@ -223,7 +223,7 @@ change needs more seeds.
 
 ## Time series and charts
 
-Every run's JSON (`metricsVersion` 3) has:
+Every run's JSON (`metricsVersion` 4) has:
 
 - `series`: one sample per second of fight time, column by column. `t`
   is the run's fight clock (it only runs during pulls), `dt` the sample's
@@ -231,8 +231,12 @@ Every run's JSON (`metricsVersion` 3) has:
   amounts in that second (`damage`, `heal`, `overheal`, `threat`,
   `poise`, `mitigationGiven`, `ampGiven`, `taken`, `rawIn`,
   `mitigatedOnMe`; divide by `dt` for a rate) and states averaged over
-  it (`hp` and `shield` as a share of max, `alive`, `hardCc`,
-  `casting`). For enemies: `engaged`, `hardCc`, `silenced` (counts).
+  it (`hp` as a share of max and `shield`, both at the end of the
+  second, `alive`, `hardCc`, `casting`). Health within the second
+  (version 4): `hpMin`, the lowest health as a share of max (0 once
+  dead), `below50` and `below25`, seconds alive under half and a quarter
+  health, and `maxHp`, max health at the end of the second (so `taken /
+  maxHp` is the share of the health bar lost). For enemies: `engaged`, `hardCc`, `silenced` (counts).
   Per hero, `bySlot` splits the first seven amounts (`damage` to
   `ampGiven`) by button, keyed by slot as in `abilities` (`-1` passive
   and other sources, `-2` poise break), with only the amounts that are
@@ -287,8 +291,27 @@ To look at a run, open `tools/sim_charts/index.html` in a browser and
 pick the file (or drop it on the page). It draws DPS, HPS, TPS, poise,
 health, damage taken, mitigation and amp given, hard CC on heroes,
 casting, enemies engaged and controlled, and an event timeline, for the
-whole run with pull bands or one pull at a time, with a shared cursor,
-smoothing and a table view. The **ability timeline** shows one hero at a
+whole run with pull bands or one pull at a time (uncheck a hero in the
+legend to hide their lines on the line charts), with a shared cursor,
+smoothing and a table view. The Health chart draws `hpMin`, and the
+**Damage taken, % of max health** chart draws `taken / maxHp`, both not
+smoothed, so a one-second dip or spike shows. Below the charts (and in the
+table view), the **health profile**, one row per hero over the chosen
+scope: the lowest health and when, deaths, seconds under 50% and 25%,
+the average health lost per second alive, the worst 1, 3 and 5 s bursts
+(as a share of max health), peak ÷ average (worst second over the
+average: how spiky the damage is), and top-off: a dip starts when health
+falls under 80%, and top-off is the time from its lowest point back to
+95% (any healing counts, the hero's own included; 1 s resolution), with
+the median, the longest, and the dips that never got there (the pull
+ended or the hero died first). The table replaces the line charts (the events
+and the ability timeline stay): one row per hero over the chosen pulls (and
+any selected time range), with totals (damage, healing, damage taken,
+mitigation given; poise breaks, kicks and deaths counted from the events),
+the rates over those fight seconds, and hard CC and casting as shares of
+them.
+Click a column header to sort by it: high to low, again for low to high, a
+third time for the crew's order. The **ability timeline** shows one hero at a
 time: every button as a row with its icon and how many times it was
 pressed, time across the top, the icon at every press, a bar for every
 cast as long as it ran, and a mark where a cast did not land (✕ an

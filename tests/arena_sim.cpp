@@ -240,6 +240,7 @@ class Simulation {
   void step() {
     if (brain) {
       brain->setObjectives(state->getObjectiveSystem());
+      brain->setEffects(state->getEffectManager());
       brain->update(state->getPlayers(), state->getEnemySystem()->getEnemies(),
                     state->getMatchDirector()->buildState(),
                     Config::Timing::TARGET_DELTA_MS);

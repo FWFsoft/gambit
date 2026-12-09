@@ -78,6 +78,8 @@ struct Trace {
 
 } // namespace Crew
 
+class EffectManager;
+
 class CrewBrain {
 public:
   using Players = std::unordered_map<uint32_t, Player>;
@@ -98,6 +100,9 @@ public:
   // The match's objectives (only the landed site's are in play). Not owned;
   // null: the crew ignores objectives.
   void setObjectives(const ObjectiveSystem *value) { objectiveSystem = value; }
+  // The heroes' effects, read only (Isaac's pilot sees what Mending can
+  // cleanse, as a player sees the debuff icons). Not owned; null: none.
+  void setEffects(const EffectManager *value) { effects = value; }
   uint32_t objectiveId() const { return objective; }
   uint32_t workerId() const { return worker; }
   // Live view in Groot2: each tree publishes on its own port from 1667 up.
@@ -185,6 +190,7 @@ private:
   unsigned nextGrootPort = 1667;
 
   const ObjectiveSystem *objectiveSystem = nullptr;
+  const EffectManager *effects = nullptr;
   uint32_t objective = 0, worker = 0;
   float objectiveCheckMs = 0.0f;
   // Given up for a while (ms left): pulls the tank could not reach, and
