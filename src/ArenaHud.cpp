@@ -3767,6 +3767,7 @@ void ArenaView::drawCompactHud() {
       if (ImGui::InvisibleButton("frame", ImVec2(fw, fh))) {
         EventBus::instance().publish(AllyFrameClickedEvent{id});
       }
+      if (ImGui::IsItemHovered()) prediction->noteFrameHover(id);
       ImGui::PopID();
       const Rgb role =
           pk ? archetypeRgb(Arena::combatArchetype(*pk, ps.resource))
@@ -3954,8 +3955,9 @@ void ArenaView::drawCompactHud() {
                             1.5f);
         }
       }
-      char lightText[56];
-      std::snprintf(lightText, sizeof(lightText), "Light %d%s%s%s",
+      char lightText[72];
+      std::snprintf(lightText, sizeof(lightText), "Hallowing x%d   Light %d%s%s%s",
+                    (state.kitMode & ISAAC_HALLOW_MASK) >> ISAAC_HALLOW_SHIFT,
                     static_cast<int>(state.propX),
                     (state.kitMode & ISAAC_STORED_SANCTUARY_BIT) ? " +Sanctuary"
                                                                  : "",

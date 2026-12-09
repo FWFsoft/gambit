@@ -113,8 +113,14 @@
            spills over fills the lantern, so a little overheal is fine. -->
       <Cast name="Benediction" slot="1" aim="patient"
             _while="mana >= 22 &amp;&amp; ready1 &amp;&amp; (ttd > 4 || dangerPatient) &amp;&amp; (0.6 > pf || (0.75 > pf &amp;&amp; devotion >= 4))"/>
+      <!-- Hallowing: instant, two charges, one back every 5 s, 10 s of
+           healing each. One stays on the tank; the second goes on whoever
+           else is hurt. Never on someone his Hallowing is already on (a
+           new one would replace it). -->
       <Cast name="Hallowing (tank)" slot="3" aim="tank"
-            _while="tankInReach &amp;&amp; !tankHallowed &amp;&amp; ttd > 3 &amp;&amp; 0.9 > tankHp &amp;&amp; mana >= 40 &amp;&amp; ready3"/>
+            _while="tankInReach &amp;&amp; !tankHallowed &amp;&amp; 0.9 > tankHp &amp;&amp; hallowCharges >= 1 &amp;&amp; mana >= 30 &amp;&amp; ready3"/>
+      <Cast name="Hallowing (ally)" slot="3" aim="hallowAlly"
+            _while="0.8 > hallowAllyHp &amp;&amp; hallowCharges >= 1 &amp;&amp; mana >= 30 &amp;&amp; ready3"/>
 
       <!-- ==== A lull: fight with the lantern ==== -->
       <!-- Spend Devotion: a fast Benediction into the lantern (at rest on

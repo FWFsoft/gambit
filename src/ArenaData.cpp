@@ -340,7 +340,7 @@ static const KitInfo KITS[] = {
           "assets/ui/abilities/isaac_w_mending.png", 1200.0f},
          {"kit.isaac.ability3.name", "kit.isaac.ability3.desc", 0.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/isaac_e_hallowing.png", 1500.0f},
+          "assets/ui/abilities/isaac_e_hallowing.png"},  // instant, 2 charges
      },
      true,
      {

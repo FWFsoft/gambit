@@ -1394,8 +1394,6 @@ constexpr float ISAAC_LIGHT_MAX = 150.0f;
 // 330: 1.5x the first 220 (a human, 2026-12-09: "a bit too tiny").
 constexpr float ISAAC_LANTERN_RADIUS = 330.0f;
 constexpr float ISAAC_LANTERN_REACH = 520.0f;   // how far he throws it
-// A lantern within this of an ally goes on their back (Lantern, F).
-constexpr float ISAAC_LANTERN_SNAP = 110.0f;
 // Kindle burns each enemy in the light for this share of its Light.
 constexpr float ISAAC_KINDLE_SMITE_SHARE = 0.5f;
 constexpr float ISAAC_HEAL_RANGE = 480.0f;
@@ -1404,6 +1402,12 @@ constexpr uint8_t ISAAC_STORED_LAST_LIGHT_BIT = 0x02;
 constexpr uint8_t ISAAC_DAWN_BIT = 0x04;
 constexpr uint8_t ISAAC_PRAYER_BIT = 0x08;
 constexpr uint8_t ISAAC_STORED_CLEANSE_BIT = 0x10;  // Mending in the lantern
+// Hallowing is instant with two charges, one back every 5 s (a human,
+// 2026-12-09): the charges ready, in kitMode bits 5-6.
+constexpr int ISAAC_HALLOW_CHARGES = 2;
+constexpr float ISAAC_HALLOW_RECHARGE_MS = 5000.0f;
+constexpr int ISAAC_HALLOW_SHIFT = 5;
+constexpr uint8_t ISAAC_HALLOW_MASK = 0x60;
 // Mina's twelve-slot kit (docs/design/MINA_KIT.md): a C4 ball that bounces
 // head to head and comes back, gaining Heat, and goes off when she says so.
 // Replicated: the ball at kitX/kitY, the Big One at propX/propY, the ball's

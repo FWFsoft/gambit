@@ -834,7 +834,8 @@ class IsaacKit : public Kit {
  public:
   static constexpr int Q = 1, W = 2, E = 3, ULT = 8, D = 10, F = 11;
   static constexpr int SQ = 5, SW = 6, SE = 7, SR = 12, SD = 13, SF = 14;
-  static constexpr float SNAP = 150.0f;         // cursor slack for a target
+  // The lantern's body, for hovering it as a heal's target.
+  static constexpr float LANTERN_HOVER = 45.0f;
   static constexpr float BENEDICTION = 0.5f;    // of the target's health
   // Mending is a cleanse first (a human, 2026-12-08), and a lasting one
   // (2026-12-09): light that stays on the ally for 6 s. On landing and
@@ -899,6 +900,8 @@ class IsaacKit : public Kit {
     bool storedSanctuary = false;
     bool storedLastLight = false;
     bool storedCleanse = false;  // a Mending cast at the lantern
+    int hallowCharges = Arena::Tuning::ISAAC_HALLOW_CHARGES;
+    float hallowRechargeMs = 0.0f;  // to the next charge, while one is out
     std::vector<Hallow> hallows;
     std::vector<Hallow> mends;  // Mending on an ally: same shape
     float fxMs = 0.0f;
@@ -958,33 +961,43 @@ class IsaacKit : public Kit {
   bool pick(AbilitySystem& sys, const Player& self, float aimX, float aimY,
             bool allowLantern, bool allowSelf, uint32_t& allyId,
             bool& lantern) {
+    // Targeting (a human, 2026-12-09: hover-casting only on what is
+    // actually hovered). In order: the crewmate whose body or crew frame is
+    // under the cursor; the lantern, if the cursor is on it; the selected
+    // crewmate; himself, where he may be the target. Never "the ally
+    // nearest the cursor".
     State& s = of(self);
     allyId = 0;
     lantern = false;
-    float best = 1e9f;
-    for (auto& [id, p] : sys.allPlayers()) {
-      if (!ally(p) || (!allowSelf && p.id == self.id)) continue;
-      if (dist(self.x, self.y, p.x, p.y) > Arena::Tuning::ISAAC_HEAL_RANGE) {
-        continue;
-      }
-      float d = dist(aimX, aimY, p.x, p.y);
-      if (d < best) {
-        best = d;
-        allyId = p.id;
-      }
+    auto usable = [&](uint32_t id) {
+      Player* p = sys.findPlayer(id);
+      return p && ally(*p) && (allowSelf || p->id != self.id) &&
+             dist(self.x, self.y, p->x, p->y) <= Arena::Tuning::ISAAC_HEAL_RANGE;
+    };
+    const bool selectedOnly = (self.hoverAllyId & HOVER_ALLY_SELECTED) != 0;
+    const uint32_t hovered = self.hoverAllyId & ~HOVER_ALLY_SELECTED;
+    if (hovered != 0 && !selectedOnly && usable(hovered)) {
+      allyId = hovered;
+      return true;
     }
     if (allowLantern && s.carrier == 0) {
       float lx, ly;
       lanternAt(sys, s, lx, ly);
-      float d = dist(aimX, aimY, lx, ly);
       if (dist(self.x, self.y, lx, ly) <= Arena::Tuning::ISAAC_HEAL_RANGE &&
-          d < SNAP && d < best) {
-        allyId = 0;
+          dist(aimX, aimY, lx, ly) <= LANTERN_HOVER) {
         lantern = true;
         return true;
       }
     }
-    return allyId != 0;
+    if (hovered != 0 && usable(hovered)) {
+      allyId = hovered;
+      return true;
+    }
+    if (allowSelf && usable(self.id)) {
+      allyId = self.id;
+      return true;
+    }
+    return false;
   }
 
   // Light and Devotion gained, by source, and what the cap threw away
@@ -1119,9 +1132,11 @@ class IsaacKit : public Kit {
     uint32_t id;
     bool lantern;
     switch (slot) {
+      case E:
+        if (s.hallowCharges < 1) return false;
+        return pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
       case Q:
       case W:
-      case E:
         if (s.lockLive) return lockValid(sys, self);
         return pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
       case SW:
@@ -1266,6 +1281,9 @@ class IsaacKit : public Kit {
           sys.pressNote(id, slot, what.empty() ? before : what + " | " + before);
       }
     } note{sys, selfId, slot, what, before};
+    // Hallowing is instant: its target is picked now (a cast heal's was
+    // locked when the cast began).
+    if (slot == E) onCastStart(sys, self, E);
     if (slot == Q || slot == W || slot == E) {
       const Player* t = s.lockAlly ? sys.findPlayer(s.lockAlly) : nullptr;
       what = std::string(slotHeal(slot)) + (t ? " on " + heroName(*t) + " (" +
@@ -1302,9 +1320,19 @@ class IsaacKit : public Kit {
         s.combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
         break;
       }
+      case E:
+        // Hallowing is instant (its target picked above, for the note):
+        // it spends a charge (one comes back every 5 s, one at a time).
+        if (!s.lockLive) break;
+        if (--s.hallowCharges < Arena::Tuning::ISAAC_HALLOW_CHARGES &&
+            s.hallowRechargeMs <= 0.0f) {
+          s.hallowRechargeMs = Arena::Tuning::ISAAC_HALLOW_RECHARGE_MS;
+        }
+        landHeal(sys, self, slot);
+        s.castTotalMs = 0.0f;
+        break;
       case Q:
       case W:
-      case E:
         landHeal(sys, self, slot);
         s.castTotalMs = 0.0f;  // an instant heal next reads 0
         break;
@@ -1426,17 +1454,12 @@ class IsaacKit : public Kit {
         break;
       }
       case F: {
-        // Lantern: on an ally near the cursor, else on the ground there.
+        // Lantern: on the crewmate under the cursor (body or crew frame),
+        // else on the ground there.
         Player* bearer = nullptr;
-        float best = Arena::Tuning::ISAAC_LANTERN_SNAP;
-        for (auto& [pid, p] : sys.allPlayers()) {
-          if (!ally(p)) continue;
-          if (dist(self.x, self.y, p.x, p.y) > LANTERN_REACH) continue;
-          float d = dist(ctx.aimX, ctx.aimY, p.x, p.y);
-          if (d < best) {
-            best = d;
-            bearer = &p;
-          }
+        if ((self.hoverAllyId & HOVER_ALLY_SELECTED) == 0 && self.hoverAllyId != 0) {
+          Player* p = sys.findPlayer(self.hoverAllyId);
+          if (p && ally(*p) && dist(self.x, self.y, p->x, p->y) <= LANTERN_REACH) bearer = p;
         }
         float fromX, fromY;
         lanternAt(sys, s, fromX, fromY);
@@ -1580,6 +1603,14 @@ class IsaacKit : public Kit {
     s.graceMs = std::max(0.0f, s.graceMs - dtMs);
     if (s.graceMs <= 0.0f) s.graceAlly = 0;
     s.vowMs = std::max(0.0f, s.vowMs - dtMs);
+    if (s.hallowCharges < ISAAC_HALLOW_CHARGES) {
+      s.hallowRechargeMs -= dtMs;
+      if (s.hallowRechargeMs <= 0.0f) {
+        s.hallowCharges++;
+        s.hallowRechargeMs =
+            s.hallowCharges < ISAAC_HALLOW_CHARGES ? ISAAC_HALLOW_RECHARGE_MS : 0.0f;
+      }
+    }
     s.interMs = std::max(0.0f, s.interMs - dtMs);
     if (self.castSlot < 0 && s.lockLive) s.lockLive = false;
     if (self.castSlot >= 0) s.castTotalMs = self.castTotalMs;
@@ -1660,7 +1691,8 @@ class IsaacKit : public Kit {
         (s.storedLastLight ? ISAAC_STORED_LAST_LIGHT_BIT : 0) |
         (s.dawnMs > 0.0f ? ISAAC_DAWN_BIT : 0) |
         (s.prayer ? ISAAC_PRAYER_BIT : 0) |
-        (s.storedCleanse ? ISAAC_STORED_CLEANSE_BIT : 0));
+        (s.storedCleanse ? ISAAC_STORED_CLEANSE_BIT : 0) |
+        ((s.hallowCharges << ISAAC_HALLOW_SHIFT) & ISAAC_HALLOW_MASK));
   }
 
   void onRoundStart(Player& self) override {

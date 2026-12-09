@@ -40,8 +40,8 @@ Devotion shortens Benediction's cast by 20% a point; at 5 it is instant.
 | --- | --- | --- | --- | --- | --- |
 | Auto | **Palm of Light** | - | +1.5 | 0.8 s | Open-handed strike of light (a Winger: no base damage, counts for infusions). On an ally: 4% heal. |
 | Q | **Benediction** | 2.5 s | 22 | GCD | Half the target's health. Devotion shortens the cast; Grace halves it. |
-| W | **Mending** | 1.2 s | 6 | GCD | 15% heal and a cleanse; leaves Grace on them for 8 s. |
-| E | **Hallowing** | 1.5 s | 9 | GCD | 5 pulses of 4% over 10 s. Pulses on a hurt ally give Devotion. |
+| W | **Mending** | 1.2 s | 6 | GCD | Light on the ally for 6 s: on landing and each second, 2% heal, cleanses their debuffs, +0.25 Devotion. Leaves Grace for 8 s. On the lantern: the next Kindle cleanses all it reaches. |
+| E | **Hallowing** | instant | 9 | GCD, 2 charges (5 s each) | 5 pulses of 4% over 10 s. Pulses on a hurt ally give Devotion. Two can be out at once. |
 | Shift+Q | **Ray of Benevolence** | - | 0 | 8 s | Cone of light: slows, 5% heal to allies in it, Devotion and mana per enemy. |
 | Shift+W | **Sanctuary** | - | 8 | 45 s | 4 s of no damage on an ally (a huge shield), or stored in the lantern. |
 | Shift+E | **Martyr's Vow** | - | 5 | 60 s | For 8 s he takes 30% of the damage dealt to an ally. |
@@ -81,6 +81,9 @@ bar, given to everyone in the light.
   no damage, and it shows as hatched health on every frame.
 - **Purify** folded into Mending's cleanse.
 - **Hallowing** is one per ally (a new one on the same ally replaces it).
+- **Targeting:** heals go to the crewmate whose body or crew frame is under
+  the cursor, else the lantern under the cursor, else the selected
+  crewmate, else Isaac himself. Never "the ally nearest the cursor".
 - **Lifeline, the Blessing and Flash of Sanctity are gone.** Rocks no longer
   light up for him.
 

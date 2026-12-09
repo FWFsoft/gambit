@@ -97,6 +97,10 @@ struct Player : public Animatable {
   // mirror zone id with castTargetIsMirror). 0 outside the cast.
   uint32_t castTargetId = 0;
   bool castTargetIsMirror = false;
+  // The ally an ally-targeted ability goes to, from the input: the
+  // crewmate under the cursor (body or crew frame), else the selected one;
+  // 0 for none (ClientInputPacket::hoverAllyId). Server only.
+  uint32_t hoverAllyId = 0;
   // A move order during a steerable swing's wind-up (Kit::
   // swingSteeredByMoves): which way it points.
   bool swingSteered = false;

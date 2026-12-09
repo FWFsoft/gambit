@@ -1,5 +1,6 @@
 #include "ClientPrediction.h"
 
+#include <chrono>
 #include <cmath>
 
 #include "ArenaClient.h"
@@ -311,6 +312,20 @@ void ClientPrediction::steer(const LocalInputEvent& e,
   // highlighted (ArenaView) and used by the clicks below.
   hoverFoe = onMinimap ? 0 : Orders::pickFoe(foes, groundX, groundY);
   hoverAlly = (onMinimap || hoverFoe != 0) ? 0 : allyAt(groundX, groundY);
+  // An ally-targeted ability (a heal) goes to the crewmate under the cursor:
+  // their body, or their crew frame. Else the selected crewmate, marked as
+  // only selected (something under the cursor, like Isaac's lantern, comes
+  // first). Never "the ally nearest the cursor".
+  {
+    const double now = std::chrono::duration<double>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+    uint32_t ally = hoverAlly;
+    if (frameHover != 0 && now - frameHoverAt < 0.1) ally = frameHover;
+    if (ally == 0 && selection.id != 0 && !selection.isEnemy)
+      ally = selection.id | HOVER_ALLY_SELECTED;
+    packet.hoverAllyId = ally;
+  }
   // Kade: one of his mirrors under the cursor is a target too (his shot
   // bounces off it into the nearest enemy). Mirrors go into the orders'
   // target list with MIRROR_TARGET set on their zone id.
@@ -883,4 +898,11 @@ void ClientPrediction::updateObjective(const ObjectiveStatePacket& packet) {
                 " at (" + std::to_string(packet.x) + ", " +
                 std::to_string(packet.y) +
                 ") radius=" + std::to_string(packet.radius));
+}
+
+void ClientPrediction::noteFrameHover(uint32_t playerId) {
+  frameHover = playerId;
+  frameHoverAt = std::chrono::duration<double>(
+                     std::chrono::steady_clock::now().time_since_epoch())
+                     .count();
 }

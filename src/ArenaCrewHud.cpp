@@ -168,6 +168,7 @@ void ArenaView::drawCrewFrames() {
       frameClickedAt = timeSeconds;
     }
     const bool hovered = ImGui::IsItemHovered();
+    if (hovered && prediction) prediction->noteFrameHover(id);
     ImGui::PopID();
 
     // Panel, with the archetype's strip down its left edge.
