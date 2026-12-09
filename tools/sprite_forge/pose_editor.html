@@ -143,6 +143,14 @@ textarea { width: 100%; box-sizing: border-box; height: 130px; margin-top: 8px; 
           <button id="solo" type="button" hidden>Change only this key</button>
           <button id="resetpose" type="button">Put it back to how it started</button>
         </div>
+        <div class="row" style="margin:8px 0 2px"><span>Body tilt on this key</span></div>
+        <div class="row" id="tiltrow">
+          <label><span>pitch</span> <input type="number" id="tx" step="5"></label>
+          <label><span>roll</span> <input type="number" id="ty" step="5"></label>
+          <label><span>turn</span> <input type="number" id="tz" step="5"></label>
+          <button id="tlevel" type="button">Level</button>
+        </div>
+        <p class="dimtext">Tips the whole body over, degrees, on this key only (a pounce, a fall). Pitch is forward/back; the hands and feet keep their place on the body.</p>
         <label class="refrow freerow"><span><input type="checkbox" id="free"> Free move</span></label>
         <div class="row">
           <button id="keeplen" type="button" disabled>Keep lengths: hands &amp; feet stay</button>
@@ -548,9 +556,9 @@ const DATA = /*POSE_DATA*/null;
     for (let v = 2; v < posed.length; v += 3) tall = Math.max(tall, posed[v]);
     const ghost = playing ? null : activeGhost();
     for (const g of ghosts) g.mesh.visible = false;
-    // Sized once, from the key's starting pose, then fixed: re-measuring
-    // every frame made the ghost grow and shrink as the key was posed.
-    if (ghost && !ghost.size) ghost.size = tall * (DATA.ref_scale || 1);
+    // The ghost arrives in rig units (matched by surface area); only the
+    // reference scale and the Size slider change it.
+    if (ghost && !ghost.size) ghost.size = DATA.ref_scale || 1;
     if (ghost) ghost.mesh.scale.setScalar(ghost.size * ghost.adj.s);
     for (const id of ["front", "side", "game"]) {
       const s = stages[id];
@@ -871,7 +879,8 @@ const DATA = /*POSE_DATA*/null;
     const bits = [`${c.frames} frames at ${c.fps} a second${c.loop ? ", looping" : ""}.`];
     if (u.keys > 1) bits.push(`${u.keys} keys share this pose (in ${u.clips.join(", ")}), so a change here changes all of them.`);
     else bits.push("Only this key uses this pose.");
-    if (k.rot) bits.push("The whole body is turned over on this key (a fall).");
+    if (k.rot) bits.push("The whole body is tilted on this key.");
+    ["tx", "ty", "tz"].forEach((id, a) => { $(id).value = k.rot ? k.rot[a] : 0; });
     $("poseinfo").textContent = bits.join(" ");
     $("solo").hidden = u.keys < 2;
     $("resetpose").disabled = !(k.control in start.controls);
@@ -974,6 +983,14 @@ const DATA = /*POSE_DATA*/null;
     const n = key().control; if (!freePts[n]) return;
     remember(); freePts[n] = projectLengths(freePts[n]); keepLengths(); drawPanel();
   });
+  ["tx", "ty", "tz"].forEach((id, a) => $(id).addEventListener("change", () => {
+    const v = parseFloat($(id).value); if (isNaN(v)) return;
+    remember();
+    const r = (key().rot || [0, 0, 0]).slice(); r[a] = v;
+    if (r.every((x) => x === 0)) delete key().rot; else key().rot = r;
+    drawPanel();
+  }));
+  $("tlevel").addEventListener("click", () => { remember(); delete key().rot; drawPanel(); });
   $("twl").addEventListener("click", () => twist(-5));
   $("twr").addEventListener("click", () => twist(5));
   $("solo").addEventListener("click", () => {
