@@ -21,6 +21,46 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-08: Venoxarid Diver gets a hand-keyed pounce
+- **Decision:** The Diver's `attack` is now data
+  (`art/models/VenoxaridDiver.anim.json`), keyed on frames 5 (coil), 6 (leap),
+  8 (flight), 10 (landing) and 11 (recovery); frame 0 is the idle stance. A
+  human posed the keys in the pose editor against three Meshy reference models
+  (`art/models/refs/DiverLeap1..3.glb`) made from one key-pose sheet. Timing
+  is unchanged (12 frames at 14 fps), so the server telegraph and client hold
+  are untouched. Idle, run, maul, caught, hit and death are the old code-posed
+  motion solved into controls.
+  - **Hand-tuned after posing:** the leap and landing hand targets were pushed
+    forward (y -1.25 and -1.3) because the strongly pitched trunk left the
+    posed arms trailing behind the shoulders; the landing root was raised.
+  - **Tooling (affects every actor):** the pose editor's ghosts are scaled to
+    the rig's surface area (a crouch or leap no longer blows up), and the
+    "This key" card has a Body tilt (pitch, roll, turn) saved as the key's
+    `rot`. The tilt control was only syntax-checked, not exercised in a
+    browser. `gif.py` makes the preview GIFs.
+- **Pillars:** Clarity serves: a visible crouch, then a long dive and a braced
+  landing, reads as "something is about to jump at me", the telegraph the
+  pouncer needs. Strategic Crunch, Comradery and Creative Builds: neutral.
+- **Why:** Next Venoxarid enemy after the Grunt and Elite. Meshy cost: 102
+  credits (12 for the key-pose sheet, 90 for three 30-credit models).
+  Checks: `silhouette.py --legacy` still flags the Diver as a look-alike of
+  Fagan, Kade, the Grunt, the Hex Totem and Wade; this is the idle shape,
+  unchanged and pre-existing. Looked at the attack in four directions
+  (`docs/prototype/diver_attack.gif`). **Honest assessment:** the human
+  reviewer called it "good enough, not great". From the front (S) the dive and
+  landing are end-on and collapse into a head-and-shoulders cluster; the
+  landing hands were adjusted by number, not posed; frame 9 was not closely
+  inspected. Not seen in the game (it does not build here).
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_diver.py`,
+  `tools/sprite_forge/actors/_venox_data.py`,
+  `tools/sprite_forge/pose_editor.py`, `tools/sprite_forge/pose_editor.html`,
+  `art/models/VenoxaridDiver.anim.json`, `art/models/refs/Diver*`,
+  `assets/sprites/actors/VenoxaridDiver.png`,
+  `docs/prototype/diver_attack.gif`, `docs/prototype/diver_attack_slow.gif`
+
+---
+
 ## 2026-12-02: Venoxarid Elite gets a hand-keyed overhand right, like the Grunt
 - **Decision:** The Elite's `attack` is now data
   (`art/models/VenoxaridElite.anim.json`), keyed the same way as the Grunt's:

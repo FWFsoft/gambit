@@ -7,6 +7,9 @@ An actor module passes itself in and must define:
 
     NAME, MODEL, HEIGHT, YAW, HEAD_TURN, FIT   the body (as for forge actors)
     SIZE                  the body's size relative to the grunt (root offsets)
+    stand_pose(), code_clips()   optional: a body with its own rest stance and
+                          code-posed clips (the diver); else the thug's
+    ATTACK_NAMES          optional: the attack's control names, one per key
     ATTACK_FRAMES         the attack's keys: code-pose key index -> frame
     FIST_DEG, FIST_AXIS   how the fingers close: up to FIST_DEG at each
                           knuckle and middle joint, about FIST_AXIS[side]
@@ -62,6 +65,8 @@ def rig(a):
 
 
 def stance(a):
+    if hasattr(a, "stand_pose"):          # a body with its own rest stance
+        return a.stand_pose()
     return thug.straighten(thug.stand(), a.HEAD_TURN)
 
 
@@ -106,10 +111,14 @@ def animation(a):
     r = rig(a)
     base = stance(a)
     out = anim.Builder()
-    for c in thug.clips(a.SIZE, a.HEAD_TURN):
+    code = a.code_clips() if hasattr(a, "code_clips") else \
+        thug.clips(a.SIZE, a.HEAD_TURN)
+    for c in code:
         if c.name == "attack":
             assert len(c.keys) == len(a.ATTACK_FRAMES), "attack keys changed"
-            names = ("guard", "windup", "strike", "follow", "guard")
+            names = getattr(a, "ATTACK_NAMES",
+                            ("guard", "windup", "strike", "follow", "guard"))
+            assert len(names) == len(c.keys), "attack names changed"
             keys = []
             for k, frame, label in zip(c.keys, a.ATTACK_FRAMES, names):
                 ctl = r.control({**base, **k.pose}, k.offset)

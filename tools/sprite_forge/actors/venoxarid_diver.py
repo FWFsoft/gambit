@@ -16,12 +16,21 @@ target, looped), caught (pinned, then bursts free), hit, death.
 Pose values are joint angles in degrees (pitch, roll, yaw), as in
 _venox_thug.py: negative shoulder or hip pitch swings the limb forward, a
 negative elbow bends it, a positive knee bends it.
+
+The motion is data (anim.py, via _venox_data.py): art/models/
+VenoxaridDiver.anim.json replaces the code-posed clips below once saved
+from the pose editor. The attack is keyed on frames 0 (idle), 5 (coil),
+6 (leap), 8 (flight), 10 (landing) and 11 (recovery); flight and recovery
+copy the leap and landing with their own travel. The code-posed clips here
+are the starting point and the fallback.
 """
 
 import math
 import os
+import sys
 
 from forge import Clip, Key
+import _venox_data as data
 import _venox_thug as thug
 import skin
 
@@ -35,12 +44,61 @@ STYLE = "ink"
 RIM = (150, 232, 64)                 # Venoxarid acid green
 CELL = (264, 184, 140)               # wide: room for the spread leap
 K = HEIGHT / 1.95                    # root offsets, relative to the grunt
+SIZE = K
+HEAD_TURN = 0.0                      # the diver's head is not turned
+
+# The attack's keys: code-pose key index -> frame (12 frames: the clip's
+# 0, .45, .55, .75, .88, 1.0). The client holds frames 0..5 (the coil) for
+# the server's telegraph, then plays the leap and the landing. Pose coil,
+# leap and land in the pose editor; flight and land2 are the same poses
+# further along the travel (the root offset differs), so copy the angles.
+ATTACK_FRAMES = (0, 5, 6, 8, 10, 11)
+ATTACK_NAMES = ("guard", "coil", "leap", "flight", "land", "land2")
+
+# Claws: the fingers close at the knuckles by up to FIST_DEG about FIST_AXIS
+# (unchecked on this model). The diver's claws stay open: LOOSE is 0.
+FIST_DEG = 80.0
+FIST_AXIS = {"L": (-1.0, -1.0, 0.0), "R": (-1.0, 1.0, 0.0)}
+LOOSE = (0.0, 0.0)
+GRIPS = {}
 
 FIT = skin.load_fit(os.path.join(thug.REPO, MODEL))
 
 
+def _me():
+    return sys.modules[__name__]
+
+
 def build():
-    return thug.build(NAME, MODEL, HEIGHT, FIT, YAW, 0.0)
+    return data.build(_me())
+
+
+def joint_table():
+    return data.joint_table(_me())
+
+
+def rig():
+    return data.rig(_me())
+
+
+def stance():
+    return data.stance(_me())
+
+
+def current():
+    return data.current(_me())
+
+
+def animation():
+    return data.animation(_me())
+
+
+def clips():
+    return data.clips(_me())
+
+
+def stand_pose():
+    return stand()
 
 
 def off(x, y, z):
@@ -82,7 +140,7 @@ def creep(phase):
     })
 
 
-def clips():
+def code_clips():
     s = stand()
     idle = []
     for f in range(9):

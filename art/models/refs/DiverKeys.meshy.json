@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a23eb1-74b0-7394-87e3-2f676b057489",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "Animation key-pose sheet of the exact character in the reference image: keep his purple hood with the yellow-green crest spikes poking through, the long yellow tusks, the wrapped bandage forearms and shins, the purple loincloth and sash, the long clawed fingers and toes, and the same olive-green skin, exactly as in the reference. Draw him three times side by side on a plain white background, the same size, the same camera (a three-quarter view from his front-left, the same in all three), full body, no overlap, and no text, labels or captions anywhere. The three drawings are one pouncing leap in time order, left to right, and must be clearly different poses. 1) CROUCHED WIND-UP: dropped very low, knees deeply bent, haunches coiled, both long arms drawn back and down behind his hips, head low and forward, eyes on the target, ready to spring. 2) MID-LEAP: flying through the air with feet clear of the ground, body stretched out nearly horizontal and facing the target, both arms thrown wide and forward, claws spread, legs trailing behind with toes spread, the spread-eagle pounce. 3) LANDING: touching down on the target, crouched low again, knees bent, both arms forward and down with claws raking at the ground, head low, weight pitched forward.",
+  "aspect_ratio": "3:2",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridDiver.preview.png"
+ ]
+}
