@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "name": "DiverLeap1",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 90,
+  "inputs": [
+    "DiverKey1.png"
+  ],
+  "from_task": null,
+  "task_id": "01a24291-fdc4-7316-bf5d-7d9d3bc63609",
+  "endpoint": "image-to-3d",
+  "task_name": "DiverLeap1",
+  "saved": "2026-12-04"
+}
