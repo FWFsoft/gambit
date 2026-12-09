@@ -228,9 +228,13 @@ verdict) and each hero's avoidable share. Batch keys: `avoidable % of
 taken`, `avoidable % of mechanic dmg`, `mechanic % of taken`, `avoidable
 hits`, `avoidable hits /min` (per minute of pull), `deaths mostly
 avoidable` (over half the last 5 s) and `<Hero> avoidable % of taken`.
-The JSON (`metricsVersion` 5) has `avoidance`: the totals and every hit
-from a danger with its verdict, warning, locked and walk times; each
-death has `avoidable` and `lastFive`.
+The JSON (`metricsVersion` 5) has `avoidance`: the totals, every hit
+from a danger with its time on the fight clock (`t`), verdict, warning,
+locked and walk times, and `lostBySecond` (each hero's health lost, any
+cause, per whole second of the fight clock); each death has `avoidable`
+and `lastFive`. The chart viewer's **Avoidable damage** card reads them,
+scoped to the view and the dragged time range; bundle with `--batch
+out.json` to show the batch's means beside the run.
 
 The crew's pilots do not step out of telegraphs yet: `CrewBrain` keeps
 non-tanks out of an enemy's front, and Volgore answers a Crushing Blow on

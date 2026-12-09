@@ -142,6 +142,7 @@ struct Avoidance {
     std::string mechanic;
     uint32_t heroId = 0;
     float amount = 0.0f;
+    float t = 0.0f;  // fight clock, seconds (as the series and events)
     bool basic = false, ground = false, isTarget = false, known = false;
     At at;
     float windupMs = 0.0f, ageMs = 0.0f, groundWalkMs = 0.0f;
@@ -210,6 +211,9 @@ struct Avoidance {
   std::vector<Taken> taken;
   float lostInPulls = 0.0f;  // every hero's health lost in pulls, any cause
   std::map<uint32_t, float> lostBy;  // the same, per hero
+  // ... and per hero per whole second of the fight clock (for the charts'
+  // time ranges).
+  std::map<uint32_t, std::map<int, float>> lostBySecond;
 
   void note(const HealthLedger::Danger& d, int tick,
             const std::unordered_map<uint32_t, Player>& players,
@@ -242,6 +246,7 @@ struct Avoidance {
            const std::unordered_map<uint32_t, Player>& players) {
     lostInPulls += e.amount;
     lostBy[e.playerId] += e.amount;
+    lostBySecond[e.playerId][tick / HZ] += e.amount;
     if (e.dangerId == 0) return false;
     auto it = seen.find(e.dangerId);
     if (it == seen.end()) return false;
@@ -250,6 +255,7 @@ struct Avoidance {
     t.mechanic = s.d.mechanic;
     t.heroId = e.playerId;
     t.amount = e.amount;
+    t.t = tick / static_cast<float>(HZ);
     t.basic = s.d.basic;
     t.ground = s.d.ground;
     t.isTarget = s.d.targetId == e.playerId;
@@ -1758,21 +1764,36 @@ class Run {
       const Avoidance::Taken& t = avoid.taken[i];
       const V v = Avoidance::judge(t, REACTION_MS);
       auto h = heroes.find(t.heroId);
-      std::fprintf(f,
-                   "%s\n  {\"mechanic\": \"%s\", \"hero\": \"%s\", "
-                   "\"amount\": %.1f, \"basic\": %s, \"ground\": %s, "
-                   "\"target\": %s, \"verdict\": \"%s\", \"avoidable\": %s, "
-                   "\"windupMs\": %.0f, \"lockedMs\": %.0f, \"walkMs\": %.0f, "
-                   "\"ageMs\": %.0f}",
-                   i ? "," : "", jsonEscape(t.mechanic).c_str(),
-                   h != heroes.end() ? jsonEscape(h->second.name).c_str() : "?",
-                   t.amount, t.basic ? "true" : "false",
-                   t.ground ? "true" : "false", t.isTarget ? "true" : "false",
-                   Avoidance::verdictName(v),
-                   Avoidance::avoidable(v) && !t.basic ? "true" : "false",
-                   t.windupMs, t.at.lockedMs, t.at.walkMs, t.ageMs);
+      std::fprintf(
+          f,
+          "%s\n  {\"t\": %.2f, \"mechanic\": \"%s\", \"hero\": \"%s\", "
+          "\"amount\": %.1f, \"basic\": %s, \"ground\": %s, "
+          "\"target\": %s, \"verdict\": \"%s\", \"avoidable\": %s, "
+          "\"windupMs\": %.0f, \"lockedMs\": %.0f, \"walkMs\": %.0f, "
+          "\"ageMs\": %.0f}",
+          i ? "," : "", t.t, jsonEscape(t.mechanic).c_str(),
+          h != heroes.end() ? jsonEscape(h->second.name).c_str() : "?",
+          t.amount, t.basic ? "true" : "false", t.ground ? "true" : "false",
+          t.isTarget ? "true" : "false", Avoidance::verdictName(v),
+          Avoidance::avoidable(v) && !t.basic ? "true" : "false", t.windupMs,
+          t.at.lockedMs, t.at.walkMs, t.ageMs);
     }
-    std::fprintf(f, "]}");
+    std::fprintf(f, "], \"lostBySecond\": {");
+    bool firstHero = true;
+    for (const auto& [id, bySec] : avoid.lostBySecond) {
+      auto h = heroes.find(id);
+      if (h == heroes.end()) continue;
+      std::fprintf(f, "%s\n  \"%s\": {", firstHero ? "" : ",",
+                   jsonEscape(h->second.name).c_str());
+      firstHero = false;
+      bool first = true;
+      for (const auto& [sec, v] : bySec) {
+        std::fprintf(f, "%s\"%d\": %.1f", first ? "" : ", ", sec, v);
+        first = false;
+      }
+      std::fprintf(f, "}");
+    }
+    std::fprintf(f, "}}");
   }
 
   static std::string orNone(const std::string& s) {

@@ -94,7 +94,7 @@ health views (lowest health each second, damage as % of max health, the
 health profile): re-run the sim if it is older.
 
 ```bash
-python3 tools/sim_charts/bundle.py $S/new.seedN.json $S/<hero>-run.html "<Hero> tuning: <what changed>"
+python3 tools/sim_charts/bundle.py $S/new.seedN.json $S/<hero>-run.html "<Hero> tuning: <what changed>" --batch $S/new.json
 ```
 
 - Read the artifact server's `guide` (topic `pages`) once per session
