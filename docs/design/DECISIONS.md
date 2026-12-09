@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-09: Isaac moves as himself: his own takes, and a real run
+- **Decision:** Isaac and Zephyr no longer share a single animation. Both
+  had been cut from Mixamo's magic pack, and ten of Isaac's moves played the
+  same take, at the same window, as one of Zephyr's (Palm was Gust, Dawn was
+  Hurricane, Ray was Squall...). Isaac now has 11 new takes picked for a
+  paladin-priest (prayer for the 2.5 s Benediction wind-up, Magic Heal for
+  Mending, sword-and-shield casting, power-up and block for Hallowing,
+  Sanctuary and the Vow, wide arms for Dawn, a resurrection cast for Last
+  Light) and his own keyed Ray, Kindle and Answered Prayer back. His run is
+  Mixamo's Slow Run; the keyed jog had a short stride that read as sliding.
+- **Pillars:** Clarity. Two casters doing the same gesture blur who did
+  what; a healer who prays while the big heal winds up tells the crew it is
+  coming. Each clip's window is trimmed so the release shows early (Palm's
+  throw lands on frame 2).
+- **Why:** the human reported he looked like Zephyr and slid around.
+- **Status:** Built, needs review. Seen in previews and in a recorded fight
+  (`docs/prototype/isaac_own_moves.png`). Gaps: Sanctuary's power-up is a
+  small motion at game size; Benediction and Dawn come from takes that start
+  alike, so Dawn begins at the arms-wide part. His sheet is 6808 x 6624,
+  over the forge's 4096 guide, as it already was (6440 square).
+- **Where:** `tools/sprite_forge/actors/isaac.py` (`MOCAP_KIT`, `KEEP`),
+  `art/models/mocap/Isaac_*.json`, `assets/sprites/actors/Isaac.png`,
+  `docs/design/ISAAC_KIT.md` (Art).
+
 ## 2026-12-09: Isaac reworked: Benediction heals, Mending cleanses, the lantern fights, pain pays mana
 - **Decision:**
   - **Wingers can deal damage** (ARCHETYPES.md: "No DMG" becomes "Low

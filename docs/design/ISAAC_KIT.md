@@ -86,21 +86,34 @@ bar, given to everyone in the light.
 
 ## Art
 
-Idle, run, hit and death keep his hand-keyed motion: the open-palm stance is
-his outline (silhouette.py, no look-alike). The moves are Mixamo's magic pack
-retargeted onto him (`art/models/mocap/Isaac_*.json`,
-`tools/sprite_forge/actors/isaac.py` `MOCAP_KIT`).
+Idle, hit and death keep his hand-keyed motion: the open-palm stance is his
+outline (silhouette.py). His moves are his own: he and Zephyr were once cut
+from the same Mixamo magic pack, with ten moves on the same take and window,
+and read as the same caster. Now neither shares a take with the other. Isaac
+moves like a paladin and a priest: big, two-handed, deliberate, and he prays
+through the long heal. Three keyed moves made for him come back (Ray,
+Kindle, Answered Prayer). The takes are retargeted onto him
+(`art/models/mocap/Isaac_*.json`, `tools/sprite_forge/actors/isaac.py`
+`MOCAP_KIT`).
 
-| Clip | Take |
-| --- | --- |
-| palm, mending, hallowing | 1H magic attacks 01-03 |
-| cast (loop), prayer | 1H cast spell |
-| benediction_cast (loop) | 2H cast spell |
-| benediction, ray, last_light | 2H magic attacks 01, 04, 05 |
-| dawn, kindle | 2H magic area attacks 02, 01 |
-| sanctuary, vow | block start, block react |
-| lantern | idle to crouch (setting it down) |
-| intercession | running jump |
+| Clip | Move | Motion |
+| --- | --- | --- |
+| run | moving | Mixamo Slow Run: upright, a long stride (was a keyed jog that read as sliding) |
+| palm | Palm of Light | Casting Spell, the throw |
+| cast (loop) | W, E winding up | Magic Spell Casting, one hand held out (a seamless stretch) |
+| benediction_cast (loop) | Q winding up | Praying, standing and swaying |
+| benediction | Benediction | Two Hand Spell Casting |
+| mending | Mending | Magic Heal |
+| hallowing | Hallowing | Sword And Shield Casting: a hand raised overhead |
+| sanctuary | Sanctuary | Sword And Shield Power Up |
+| vow | Martyr's Vow | Sword And Shield Block: braced |
+| dawn | Dawn | Wide Arm Spell Casting: arms flung wide |
+| last_light | Last Light | Spell Casting (resurrection) |
+| ray | Ray of Benevolence | keyed: a two-palm push |
+| kindle | Kindle | keyed: hands at the heart, then arms flung wide |
+| prayer | Answered Prayer | keyed: a raised hand comes down in blessing |
+| lantern | Lantern | Standing Idle To Crouch: sets it down |
+| intercession | Intercession | Standing Jump Running |
 
 Icons: `assets/ui/abilities/isaac_*.png` (paths are in the kit; the files
 come from the human's icon sheet).

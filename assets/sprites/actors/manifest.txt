@@ -44,26 +44,26 @@ anim Gravon rise 800 6 9 0
 actor GravonBlade assets/sprites/actors/GravonBlade.png 160 160 80 120 16 1.25 smooth
 anim GravonBlade floor 0 1 1 1
 anim GravonBlade back 8 1 1 1
-actor Isaac assets/sprites/actors/Isaac.png 184 184 92 128 35 1 smooth
+actor Isaac assets/sprites/actors/Isaac.png 184 184 92 128 37 1 smooth
 anim Isaac idle 0 12 8 1
-anim Isaac run 96 10 14 1
-anim Isaac hit 176 6 20 0
-anim Isaac death 224 12 12 0
-anim Isaac palm 320 6 16 0
-anim Isaac cast 368 10 12 1
-anim Isaac benediction_cast 448 10 12 1
-anim Isaac benediction 528 8 14 0
-anim Isaac mending 592 7 16 0
-anim Isaac hallowing 648 7 14 0
-anim Isaac ray 704 7 14 0
-anim Isaac sanctuary 760 6 14 0
-anim Isaac vow 808 7 14 0
-anim Isaac dawn 864 8 12 0
-anim Isaac kindle 928 8 14 0
-anim Isaac lantern 992 7 14 0
-anim Isaac last_light 1048 9 14 0
-anim Isaac prayer 1120 4 16 0
-anim Isaac intercession 1152 8 14 0
+anim Isaac ray 96 10 24 0
+anim Isaac prayer 176 12 20 0
+anim Isaac kindle 272 10 24 0
+anim Isaac hit 352 6 20 0
+anim Isaac death 400 12 12 0
+anim Isaac run 496 10 12 1
+anim Isaac palm 576 6 16 0
+anim Isaac cast 624 8 12 1
+anim Isaac benediction_cast 688 12 8 1
+anim Isaac benediction 784 8 14 0
+anim Isaac mending 848 7 16 0
+anim Isaac hallowing 904 7 14 0
+anim Isaac sanctuary 960 7 14 0
+anim Isaac vow 1016 6 14 0
+anim Isaac dawn 1064 9 12 0
+anim Isaac lantern 1136 7 14 0
+anim Isaac last_light 1192 9 14 0
+anim Isaac intercession 1264 8 14 0
 actor Jeff assets/sprites/actors/Jeff.png 192 176 96 136 25 1 smooth
 anim Jeff idle 0 12 8 1
 anim Jeff run 96 10 13 1
