@@ -1299,10 +1299,9 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       auto pit = players.find(pid);
       if (pit == players.end() || pit->second.maxHealth <= 0.0f)
         return 0.0f;
-      // A cleanse that will not stick is a wasted GCD: not the same ally
-      // twice in 5 s, and not the tank while something hits them (every
-      // swing puts the Wound back).
-      if (hero->cleansedMs[pid] > 0.0f || (pid == tank && attackers[pid] > 0))
+      // Mending stays on an ally for 6 s and purifies them every second:
+      // nothing to add while it is on them.
+      if (hero->cleansedMs[pid] > 0.0f)
         return 0.0f;
       const ActiveEffects &fx = effects->getPlayerEffects(pid);
       if (fx.hasEffect(EffectType::Doomed))
@@ -1465,14 +1464,14 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
        hero->lastCast == "Martyr's Vow" || hero->lastCast == "Answered Prayer")) {
     hero->savedMs[hero->dangerId] = 4000.0f;
   }
-  // A cleanse on someone: leave them for 5 s (see dirt in rotate).
+  // A Mending on someone lasts 6 s: leave them for that long (dirt).
   if (me.characterId == Arena::CharacterId::Isaac &&
       hero->lastCast.rfind("Mending (cleanse", 0) == 0) {
     const auto &aim = hero->lastCast == "Mending (cleanse, danger)" ? hero->aims["danger"]
                                                                    : hero->aims["dirty"];
     for (const auto &[pid, p] : players) {
       if (dist(p.x, p.y, aim.first, aim.second) < 1.0f)
-        hero->cleansedMs[pid] = 5000.0f;
+        hero->cleansedMs[pid] = 6000.0f;
     }
   }
   // A save spent before a blow lands covers its target the same way.

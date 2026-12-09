@@ -84,11 +84,11 @@
            Kindle cleanses them all at once. -->
       <Cast name="Mending (into the lantern)" slot="2" aim="lantern"
             _while="dirtyInLight >= 2 &amp;&amp; !cleanseStored &amp;&amp; lanternInReach &amp;&amp; ready10 &amp;&amp; mana >= 20"/>
-      <!-- Anyone else: a debuff worth 8% of their bar (the hexers' Poison on
-           Mina and Zephyr is what kills them), not out of the mana a
-           Benediction needs. Not the tank under attack, and not the same
-           ally twice in 5 s: a cleanse that will not stick is a wasted GCD
-           (both in the dirt sensor). -->
+      <!-- Anyone else carrying a debuff worth 8% of their bar, the tank
+           too: Mending stays on them 6 s and purifies every second, so a
+           Wound the next swing puts back comes off again. Not out of the
+           mana a Benediction needs, and not on someone it is already on
+           (the dirt sensor). -->
       <Cast name="Mending (cleanse)" slot="2" aim="dirty"
             _while="dirt > 0.08 &amp;&amp; mana >= 15 &amp;&amp; ready2"/>
 

@@ -836,9 +836,15 @@ class IsaacKit : public Kit {
   static constexpr int SQ = 5, SW = 6, SE = 7, SR = 12, SD = 13, SF = 14;
   static constexpr float SNAP = 150.0f;         // cursor slack for a target
   static constexpr float BENEDICTION = 0.5f;    // of the target's health
-  // Mending is a cleanse first: its heal is small, so it is only worth a
-  // GCD when there is something to cleanse (a human, 2026-12-08).
-  static constexpr float MENDING = 0.05f;
+  // Mending is a cleanse first (a human, 2026-12-08), and a lasting one
+  // (2026-12-09): light that stays on the ally for 6 s. On landing and
+  // every second after, it heals a little, purifies their debuffs (a Wound
+  // put back by the next swing is taken off again) and gives Devotion.
+  static constexpr float MEND_TICK = 0.02f;     // of their health, 7 pulses
+  static constexpr float MEND_MS = 6000.0f;
+  static constexpr float MEND_PULSE_MS = 1000.0f;
+  static constexpr float MEND_DEVOTION = 0.25f;  // per pulse
+  static constexpr float MENDING = MEND_TICK;    // what a lantern stores
   // The lantern fights in a lull (a human, 2026-12-08): a Benediction cast
   // at it smites every enemy in its light, and Kindle's Light burns them
   // for a share of what it heals.
@@ -894,6 +900,7 @@ class IsaacKit : public Kit {
     bool storedLastLight = false;
     bool storedCleanse = false;  // a Mending cast at the lantern
     std::vector<Hallow> hallows;
+    std::vector<Hallow> mends;  // Mending on an ally: same shape
     float fxMs = 0.0f;
     float castTotalMs = 0.0f;  // the cast in progress, for notes on landing
   };
@@ -1196,9 +1203,20 @@ class IsaacKit : public Kit {
           s.storedCleanse = true;  // Kindle cleanses everyone it reaches
           sys.kitNote(self.id, "mending.atLantern");
         } else {
+          // The first pulse now; the rest each second (tick). A new
+          // Mending on the same ally starts over.
+          s.mends.erase(std::remove_if(s.mends.begin(), s.mends.end(),
+                                       [&](const Hallow& o) { return o.ally == target->id; }),
+                        s.mends.end());
+          Hallow m;
+          m.ally = target->id;
+          m.leftMs = MEND_MS + 50.0f;
+          m.pulseMs = MEND_PULSE_MS;
+          s.mends.push_back(m);
           const int cleansed = sys.purifyDebuffs(self.id, target->id, false);
           sys.kitNote(self.id, cleansed > 0 ? "mending.cleansed" : "mending.nothingToCleanse");
           give(sys, self, *target, amount);
+          addDevotion(sys, self.id, s, MEND_DEVOTION, "mending");
           s.graceAlly = target->id;
           s.graceMs = GRACE_MS;
           sys.fxRing(tx, ty, 34.0f, VfxTheme::Holy);
@@ -1594,6 +1612,27 @@ class IsaacKit : public Kit {
                                      return h.leftMs <= 0.0f;
                                    }),
                     s.hallows.end());
+
+    // Mending pulses: heal, purify, Devotion.
+    AbilitySystem::CreditSlot mending(sys, self.id, W);
+    for (Hallow& m : s.mends) {
+      m.leftMs -= dtMs;
+      m.pulseMs -= dtMs;
+      if (m.pulseMs > 0.0f) continue;
+      m.pulseMs += MEND_PULSE_MS;
+      Player* p = sys.findPlayer(m.ally);
+      if (!p || !ally(*p)) {
+        m.leftMs = 0.0f;
+        continue;
+      }
+      const int cleansed = sys.purifyDebuffs(self.id, p->id, false);
+      if (cleansed > 0) sys.kitNote(self.id, "mending.pulseCleansed", static_cast<float>(cleansed));
+      give(sys, self, *p, MEND_TICK * p->maxHealth);
+      addDevotion(sys, self.id, s, MEND_DEVOTION, "mending");
+    }
+    s.mends.erase(std::remove_if(s.mends.begin(), s.mends.end(),
+                                 [](const Hallow& m) { return m.leftMs <= 0.0f; }),
+                  s.mends.end());
 
     // Grace and the vows show on the ally now and then.
     s.fxMs -= dtMs;
