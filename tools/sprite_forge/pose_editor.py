@@ -24,11 +24,10 @@ Reference poses: --ref "<clip>:<frame>=<model file>[=<label>]" (repeatable)
 adds a posed model (an image-to-3D render of the key, say) as a
 see-through ghost in all three views. It shows on that key by default; the
 page's Reference card picks any ghost for any key and sets its size,
-position and opacity. Ghosts are stored at 1.0 tall and sized on the page
-to the rig's height in the key when the page opens, times --ref-scale
-(default 1; use it when the references are drawn with a bigger head than
-the model, say 0.67). The size is then fixed, so it does not drift while
-the key is posed; the Size slider tunes each ghost.
+position and opacity. Ghosts are scaled to the rig's surface area (so a
+crouch or a leap is the same size as a stand), times --ref-scale (default 1;
+use it when the references are drawn with a bigger head than the model, say
+0.67). The Size slider tunes each ghost.
 """
 
 import base64
@@ -36,6 +35,7 @@ import hashlib
 import importlib
 import io
 import json
+import math
 import os
 import sys
 
@@ -127,8 +127,16 @@ def tips(model, fit):
     return out
 
 
-def ref_payload(spec):
-    """One --ref: the posed model as a light, untextured ghost mesh."""
+def surface_area(v, tris):
+    t = v[tris.reshape(-1, 3)]
+    return float(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]),
+                                axis=1).sum() / 2)
+
+
+def ref_payload(spec, area):
+    """One --ref: the posed model as a light, untextured ghost mesh, scaled
+    so its surface area equals the rig's (area): the same body whatever the
+    pose, where its height would blow a crouch or a leap up."""
     key, path = spec.split("=", 1)
     label = None
     if "=" in path:
@@ -140,6 +148,7 @@ def ref_payload(spec):
     tris = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
     mesh.loop_triangles.foreach_get("vertices", tris)
     bpy.data.objects.remove(obj, do_unlink=True)
+    v = v * math.sqrt(area / surface_area(v, tris))
     return {"clip": clip, "frame": int(frame),
             "label": label or f"{clip} {frame}",
             "position": b64(v.astype(np.float32)),
@@ -172,6 +181,11 @@ def main():
     path = mod.MODEL if os.path.isabs(mod.MODEL) else os.path.join(REPO, mod.MODEL)
     with open(path, "rb") as f:
         model_id = hashlib.sha1(f.read()).hexdigest()[:12]
+    sm = s.obj.data
+    sm.calc_loop_triangles()
+    st = np.empty(len(sm.loop_triangles) * 3, dtype=np.int32)
+    sm.loop_triangles.foreach_get("vertices", st)
+    rig_area = surface_area(np.asarray(s.rest, dtype=np.float64), st)
     payload = {
         "name": mod.NAME, "model_id": model_id, "height": mod.HEIGHT,
         "elevation": forge.CAMERA_ELEVATION_DEG,
@@ -183,7 +197,7 @@ def main():
         "mesh": mesh_payload(s),
         "texture": texture_uri(s),
         "anim": data,
-        "refs": [ref_payload(r) for r in refs],
+        "refs": [ref_payload(r, rig_area) for r in refs],
         "ref_scale": ref_scale,
     }
     if "--check" in sys.argv:
