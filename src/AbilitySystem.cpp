@@ -1342,6 +1342,7 @@ void AbilitySystem::recordLoss(const Player& player, float lost,
   entry.playerId = player.id;
   entry.amount = lost;
   entry.sourceId = sourceEnemyId;
+  entry.dangerId = HealthLedger::dangerSlot();
   const Enemy* source = findEnemy(sourceEnemyId);
   if (source) entry.detail = static_cast<int>(source->type);
   if (HealthLedger::overrideSlot()) {
@@ -2546,6 +2547,18 @@ uint32_t AbilitySystem::spawnZone(Zone spec) {
   }
   // First tick lands quickly so walking through a zone always registers.
   spec.tickTimer = std::min(spec.tickMs, 120.0f);
+  // An enemy's ground zone is a danger the crew can see (the sim's
+  // avoidable damage); it hurts with the tick, not on landing.
+  if (spec.fromEnemy && spec.onPlayerTick) {
+    HealthLedger::Danger danger;
+    danger.enemyId = spec.ownerId;
+    danger.mechanic = spec.dangerName ? spec.dangerName : "ground";
+    danger.x = spec.x;
+    danger.y = spec.y;
+    danger.radius = spec.radius;
+    danger.ground = true;
+    spec.dangerId = HealthLedger::noteDanger(danger);
+  }
 
   GameEventPacket spawn;
   spawn.kind = GameEventKind::ZoneSpawn;
@@ -2742,7 +2755,10 @@ void AbilitySystem::updateZones(float dtMs) {
           float reach = zone.radius + Arena::Tuning::PLAYER_RADIUS * 0.5f;
           float dx = player.x - zone.x;
           float dy = player.y - zone.y;
-          if (dx * dx + dy * dy <= reach * reach) zone.onPlayerTick(zone, player);
+          if (dx * dx + dy * dy <= reach * reach) {
+            HealthLedger::DangerScope danger(zone.dangerId);
+            zone.onPlayerTick(zone, player);
+          }
         }
       }
     }

@@ -41,6 +41,21 @@ struct Enemy : public Animatable {
   float radius = 12.0f;
   float windupMs = 0.0f;       // remaining telegraph time (state == Attack)
   float windupTotalMs = 0.0f;
+  // The attack winding up (state == Attack): the area it will really hit,
+  // which is not always the size of its drawing. The crew's pilots step
+  // out of it (CrewBrain::dodge); inactive for attacks with no area (shots,
+  // a diver's leap). Set by EnemySystem::noteTelegraph.
+  struct Telegraph {
+    bool active = false;
+    bool basic = false;  // an ordinary swing or slam, not a mechanic
+    bool cone = false;   // else a circle
+    float x = 0.0f, y = 0.0f, dirX = 1.0f, dirY = 0.0f;
+    float radius = 0.0f, halfAngleDeg = 180.0f;
+  };
+  Telegraph tell;
+  // The same, as a HealthLedger danger (the sim's avoidable damage; 0 when
+  // nobody listens).
+  uint32_t dangerId = 0;
   float cooldownMs = 0.0f;     // until the next attack may start
   float aimX = 0.0f, aimY = 0.0f;  // where the attack was aimed
   bool aimedAtShip = false;        // the attack winding up is on the ship

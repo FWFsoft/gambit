@@ -21,6 +21,70 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-09: CPU crew step out of telegraphs and ground zones
+- **Decision:** The crew brain's pilots (`CrewBrain::dodge`) now get out of
+  enemy mechanics:
+  - **Telegraphs:** 300 ms after a non-basic telegraph shows (a human's
+    reaction), a hero inside its true area walks to the nearest clear spot
+    within 240 px, if they can get there before it lands. They then do not
+    walk back in while it is up, and start no cast that would root them.
+  - **Ground zones:** they leave enemy ground zones (Acid Splash) at once.
+    Fight spots inside a harm score lower.
+  - **Casts:** a cast already under way is finished if there is time to
+    finish it and still get out; otherwise a new move order cancels it.
+  - **Not dodged:**
+    - Basic swings and slams: the melee give-and-take.
+    - Anything nobody could leave within 240 px, such as Blood Toll's 900 px
+      reach.
+    - Unstable Pulse, which has no warning.
+- **Results (8-seed instance batch, before → after):**
+  - Avoidable damage: 16.7% ±1.0 → 7.5% ±1.2 of all damage taken.
+  - Avoidable hits: 18.1 → 5.7 a minute.
+  - Per run:
+    - Acid 778 → 159.
+    - Sweeping Breath 1293 → 458.
+    - Crushing Blow 480 → 169.
+    - Venom Volley 340 → 251.
+  - Volgore takes 16.1/s → 11.1/s.
+  - Pull times are within noise and there are no wipes.
+  - Deaths: 1.8 ±0.7 → 2.5 ±1.3, inside the spread. None of the new ones
+    came from a dodgeable mechanic: they were hulk hits and poison ticks.
+  - Isaac heals 20.5 → 17.7 HPS, mostly because there is less to heal.
+    About one of his casts a run is now cut by a step-out.
+- **Pillars:**
+  - **Clarity:** a telegraph now means something to the CPU crew as it does
+    to a player, and the avoidable-damage metric now measures the content
+    (how fair each warning is) rather than pilots who never moved.
+  - **Strategic Crunch:** a step-out costs a CPU hero damage time
+    (Volgore 154 → 148 DPS, Zephyr 62 → 53, both within noise), the same
+    trade a player makes.
+  - **Comradery:** CPU teammates no longer eat every cone, so the humans
+    beside them are not carrying bots that stand in fire.
+- **Why:** The pilots stood in everything: 55% of mechanic damage was
+  avoidable. Rejected alternatives:
+  - Dodging on sight, with no reaction delay: superhuman, and it would hide
+    mechanics whose warning is too short.
+  - Dodging basic swings: melee would never land.
+  - Using the drawn telegraph instead of the true area: Blood Toll is drawn
+    at 120 px but reaches 900, and Venom Volley is drawn at 90 but reaches
+    650. **Flag:** that gap is a Clarity problem for human players, left for
+    review.
+  - **Flag:** Unstable Pulse has no warning at all and is now the largest
+    mechanic loss after Blood Toll (about 1,070 a run). PILLARS.md asks that
+    attacks that hurt be telegraphed and dodgeable, so it is a Clarity
+    conflict in the content, not something the pilots can fix.
+- **Limits for review:**
+  - The navmesh is baked around the ship only, about 22% of the instance,
+    so off it the walk out is checked against the collision map along a
+    straight line.
+  - The fallback pilot (no `--brain`) does not dodge.
+  - The numbers to review are the 300 ms reaction, the 240 px step and
+    finishing a cast when there is time.
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp` (`dodge`, `holdCasts`, `harmsAround`),
+  `src/CrewPilot.cpp`, `include/Enemy.h` (`Telegraph`),
+  `src/EnemySystem.cpp`, `tests/test_crew_dodge.cpp`
+
 ## 2026-12-09: Isaac moves as himself: his own takes, and a real run
 - **Decision:** Isaac and Zephyr no longer share a single animation. Both
   had been cut from Mixamo's magic pack, and ten of Isaac's moves played the

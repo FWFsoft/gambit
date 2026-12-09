@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arena sim charts</title>
-<meta name="claude:search" content="A dark chart viewer for one Alien Arena simulation run: line charts of damage, healing and threat per second for each hero, a shared cursor, a per-hero table of totals and rates sortable by any column, and an ability timeline with icons, cast bars and stop marks. Like a raid combat log or WarcraftLogs-style fight timeline.">
+<meta name="claude:search" content="A dark chart viewer for one Alien Arena simulation run: line charts of damage, healing and threat per second for each hero, a shared cursor, a per-hero table of totals and rates sortable by any column, an ability timeline with icons, cast bars and stop marks, and a breakdown of avoidable damage by enemy mechanic. Like a raid combat log or WarcraftLogs-style fight timeline.">
 <style>
 .viz-root {
   color-scheme: dark;
@@ -145,6 +145,25 @@ svg.drag { cursor: crosshair; user-select: none; }
 .atl-name { cursor: help; }
 .atl-key { color: var(--ink-2); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap;
   margin-top: 8px; }
+/* Avoidable damage (metricsVersion 5). */
+.av-head { display: flex; gap: 28px; flex-wrap: wrap; margin: 6px 0 12px; }
+.av-fig b { display: block; font-size: 26px; font-weight: 600; line-height: 1.1;
+  font-variant-numeric: tabular-nums; }
+.av-fig span { color: var(--ink-2); font-size: 12px; }
+.av-row { display: grid; grid-template-columns: 240px minmax(0, 1fr) 64px 56px 64px; gap: 10px;
+  align-items: center; min-height: 26px; font-variant-numeric: tabular-nums; }
+.av-row.hd { color: var(--ink-2); font-size: 12px; min-height: 20px; }
+.av-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-row .nm small { color: var(--ink-2); }
+.av-row .r { text-align: right; }
+.av-bar { display: flex; height: 14px; background: var(--grid); border-radius: 3px; overflow: hidden; }
+.av-bar i { display: block; height: 100%; }
+.av-key { color: var(--ink-2); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0 14px; }
+.av-key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px;
+  vertical-align: -1px; }
+.av-sub { font-size: 12px; font-weight: 600; margin: 14px 0 4px; }
+@media (max-width: 600px) { .av-row { grid-template-columns: 116px minmax(0, 1fr) 48px 56px; }
+  .av-row > :nth-child(4), .av-row .nm small { display: none; } }
 </style>
 </head>
 <body>
@@ -402,6 +421,7 @@ function render() {
       ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
   }
   healthProfile(grid);
+  avoidance(grid);
   timeline(grid);
   abilityTimeline(grid);
 }
@@ -554,7 +574,106 @@ function deathRecap(e) {
   if (!d || !d.sources) return "";
   return Object.entries(d.sources).sort((a, b) => b[1] - a[1]).slice(0, 4)
     .map(([k, v]) => `<div class="row"><span class="k">${k}</span><b>${v}</b></div>`).join("") +
-    (d.lastSave ? `<div class="h">Last save: ${d.lastSave}</div>` : "");
+    (d.lastSave ? `<div class="h">Last save: ${d.lastSave}</div>` : "") +
+    (d.lastFive ? `<div class="h">Avoidable in the last 5 s: ${fmt(d.avoidable)} of ${fmt(d.lastFive)}</div>` : "");
+}
+
+// ---- Avoidable damage (metricsVersion 5) ----------------------------------
+// Every hit from an enemy telegraph or ground zone, judged by whether the
+// hero could have walked out of it in time (docs/design/SIM_METRICS.md,
+// "Avoidable damage"). Scoped by the view and the dragged time range.
+const VERDICTS = [
+  { key: "time to walk out", avoid: true, color: "--critical", tip: "Inside it when it started, with time to react and walk out" },
+  { key: "walked in", avoid: true, color: "--s2", tip: "Outside it when it started, hit anyway" },
+  { key: "stood in it", avoid: true, color: "--s4", tip: "A ground zone that had been down long enough to walk out of" },
+  { key: "locked (CC)", avoid: false, color: "--s7", tip: "The walk fit, but a stun, grapple or root held them too long" },
+  { key: "too far in", avoid: false, color: "--neutral", tip: "Even free to move, the warning was too short" },
+  { key: "landed under them", avoid: false, color: "--s3", tip: "A ground zone too fresh to have left yet" },
+  { key: "no warning", avoid: false, color: "--axis", tip: "No telegraph at all" },
+  { key: "unknown", avoid: false, color: "--grid", tip: "No snapshot of the hero when it started" },
+];
+function avoidance(grid) {
+  const card = document.createElement("div");
+  card.className = "card wide";
+  grid.appendChild(card);
+  const a = run.avoidance;
+  card.innerHTML = `<h2>Avoidable damage</h2><p class="note">Hits from enemy telegraphs and ground zones, ` +
+    `judged by whether the hero could have walked out in time (${a ? a.reactionMs : 300} ms reaction, ` +
+    `walking only: line of sight, dashes and kicks are not credited). Basic swings and slams are listed but ` +
+    `left out of the totals. Health lost counts everything, Wound and Poison ticks included.</p>`;
+  if (!a) {
+    card.insertAdjacentHTML("beforeend", `<p class="note err">No avoidance data in this file. Re-run the sim (metricsVersion 5).</p>`);
+    return;
+  }
+  const s = run.series, { i0, i1 } = indices();
+  const ta = s.t[i0] - s.dt[i0] - 1e-6, tb = s.t[i1] + 1e-6;
+  const hits = a.hits.filter((h) => h.t > ta && h.t <= tb);
+  const lost = {};
+  for (const h of run.heroNames) {
+    let v = 0;
+    for (const [sec, x] of Object.entries((a.lostBySecond || {})[h] || {})) {
+      if (+sec < tb && +sec + 1 > ta) v += x;  // the second overlaps the range
+    }
+    lost[h] = v;
+  }
+  const lostAll = Object.values(lost).reduce((x, y) => x + y, 0);
+  const mech = hits.filter((h) => !h.basic);
+  const sum = (xs) => xs.reduce((x, h) => x + h.amount, 0);
+  const avoid = mech.filter((h) => h.avoidable);
+  const avoidDmg = sum(avoid), mechDmg = sum(mech);
+  const minutes = Math.max(1 / 60, (tb - ta) / 60);
+  const pctOf = (x, y) => y > 0 ? fmt(100 * x / y, 1) + "%" : "–";
+  let html = `<div class="av-head">` +
+    `<div class="av-fig"><b>${pctOf(avoidDmg, lostAll)}</b><span>of health lost was avoidable (${fmt(avoidDmg)} of ${fmt(lostAll)})</span></div>` +
+    `<div class="av-fig"><b>${fmt(avoid.length)}</b><span>avoidable hits · ${fmt(avoid.length / minutes, 1)} a minute</span></div>` +
+    `<div class="av-fig"><b>${pctOf(mechDmg, lostAll)}</b><span>of health lost came from mechanics</span></div>` +
+    `<div class="av-fig"><b>${pctOf(avoidDmg, mechDmg)}</b><span>of mechanic damage was avoidable</span></div></div>`;
+  if (run.batch) {
+    const b = run.batch, g = (k) => b.metrics[k];
+    const ci = (k) => g(k) ? `${fmt(g(k).mean, 1)} ±${fmt(g(k).ci95, 1)}` : "–";
+    html += `<p class="note">Batch of ${b.seeds} seeds (this run is the typical one): avoidable ${ci("avoidable % of taken")}% of health lost · ` +
+      `${ci("avoidable hits /min")} avoidable hits a minute · mechanics ${ci("mechanic % of taken")}% of health lost, ` +
+      `${ci("avoidable % of mechanic dmg")}% of it avoidable · deaths ${ci("deaths")}, mostly avoidable ${ci("deaths mostly avoidable")} (95% intervals)</p>`;
+  }
+  // By mechanic: damage split by verdict, biggest first.
+  const rows = {};
+  for (const h of hits) {
+    const k = h.mechanic + (h.basic ? " (basic)" : "");
+    const r = rows[k] || (rows[k] = { k, basic: h.basic, n: 0, tgt: 0, dmg: 0, by: {} });
+    r.n++; if (h.target) r.tgt++;
+    r.dmg += h.amount; r.by[h.verdict] = (r.by[h.verdict] || 0) + h.amount;
+  }
+  const list = Object.values(rows).sort((x, y) => (x.basic - y.basic) || (y.dmg - x.dmg));
+  const top = Math.max(1, ...list.map((r) => r.dmg));
+  html += `<div class="av-key">` + VERDICTS.map((v) =>
+    `<span title="${esc(v.tip)}"><i style="background:var(${v.color})"></i>${v.key}${v.avoid ? " *" : ""}</span>`).join("") +
+    `<span>* avoidable · bar length: damage</span></div>`;
+  html += `<div class="av-row hd"><span>Mechanic</span><span>Damage by verdict</span><span class="r">Damage</span>` +
+    `<span class="r">Hits</span><span class="r">Avoidable</span></div>`;
+  for (const r of list) {
+    const segs = VERDICTS.filter((v) => r.by[v.key] > 0).map((v) =>
+      `<i style="width:${100 * r.by[v.key] / top}%;background:var(${v.color})" ` +
+      `title="${esc(r.k)}: ${esc(v.key)}, ${fmt(r.by[v.key])} (${fmt(100 * r.by[v.key] / r.dmg)}%)"></i>`).join("");
+    const av = VERDICTS.filter((v) => v.avoid).reduce((x, v) => x + (r.by[v.key] || 0), 0);
+    html += `<div class="av-row"><span class="nm" title="${r.tgt} of ${r.n} hits on the attack's own target">${esc(r.k)}` +
+      `${r.basic ? "" : ` <small>${r.tgt}/${r.n} on target</small>`}</span>` +
+      `<div class="av-bar">${segs}</div><span class="r">${fmt(r.dmg)}</span><span class="r">${r.n}</span>` +
+      `<span class="r">${r.basic ? `<span class="dim">(${fmt(100 * av / r.dmg)}%)</span>` : fmt(100 * av / r.dmg) + "%"}</span></div>`;
+  }
+  if (!list.length) html += `<p class="note">No hits from telegraphs or ground zones in this range.</p>`;
+  // By hero.
+  html += `<div class="av-sub">By hero</div><div class="scroll"><table><tr><th>Hero</th><th>Health lost</th>` +
+    `<th>From mechanics</th><th>Avoidable</th><th>Avoidable share</th><th>Avoidable hits</th><th>Most avoidable from</th></tr>`;
+  for (const h of run.heroNames) {
+    const mine = mech.filter((x) => x.hero === h), av = mine.filter((x) => x.avoidable);
+    const by = {};
+    for (const x of av) by[x.mechanic] = (by[x.mechanic] || 0) + x.amount;
+    const worst = Object.entries(by).sort((x, y) => y[1] - x[1])[0];
+    html += `<tr><td>${esc(h)}</td><td>${fmt(lost[h])}</td><td>${fmt(sum(mine))}</td><td>${fmt(sum(av))}</td>` +
+      `<td>${pctOf(sum(av), lost[h])}</td><td>${av.length}</td>` +
+      `<td>${worst ? `${esc(worst[0])} <span class="dim">${fmt(worst[1])}</span>` : "–"}</td></tr>`;
+  }
+  card.insertAdjacentHTML("beforeend", html + "</table></div>");
 }
 
 // Shared crosshair: hovering any chart moves the cursor on all of them.

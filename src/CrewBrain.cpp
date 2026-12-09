@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <filesystem>
 
+#include "AbilitySystem.h"
 #include "ArenaData.h"
 #include "EffectManager.h"
 #include "Logger.h"
@@ -143,6 +144,10 @@ struct CrewBrain::Hero {
   float spotX = 0.0f, spotY = 0.0f;
   bool hasSpot = false;
   int spotTicks = 0;
+  // Stepping out of a telegraph or a ground zone (CrewBrain::dodge).
+  bool dodging = false;
+  bool hasDodge = false;
+  float dodgeX = 0.0f, dodgeY = 0.0f;
 };
 
 struct CrewBrain::World {
@@ -177,6 +182,12 @@ public:
     if (point == hero->aims.end()) {
       throw BT::RuntimeError("Cast: unknown aim point '" + aim + "'");
     }
+    // Stepping out of a telegraph: a cast would root the hero in it. The
+    // rules below this one may still press an instant button.
+    if (hero->dodging) {
+      const Arena::AbilityInfo *info = Arena::slotAbility(*kit, slot);
+      if (info && info->castMs > 0.0f) return BT::NodeStatus::FAILURE;
+    }
     hero->input->aimX = point->second.first;
     hero->input->aimY = point->second.second;
     hero->input->buttons =
@@ -191,7 +202,10 @@ public:
 
 CrewBrain::CrewBrain(const CollisionSystem *collision, float worldW,
                      float worldH, const std::string &treeDir)
-    : nav(collision, worldW, worldH), isCpu(isCpuPlayer), treeDir(treeDir),
+    : nav(collision, worldW, worldH),
+      solid(collision),
+      isCpu(isCpuPlayer),
+      treeDir(treeDir),
       factory(std::make_unique<BT::BehaviorTreeFactory>()),
       world(std::make_unique<World>()) {
   registerNodes();
@@ -655,6 +669,75 @@ void CrewBrain::assignFight() {
 // Positioning
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Dodging
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Something about to hurt whoever stands in it: a telegraphed mechanic
+// (landsMs: its warning left) or an enemy's ground zone (landsMs 0: it
+// already does).
+struct Harm {
+  bool cone = false, zone = false;
+  float x = 0.0f, y = 0.0f, dirX = 1.0f, dirY = 0.0f;
+  float radius = 0.0f, halfAngleDeg = 180.0f;
+  float landsMs = 0.0f;
+};
+
+// As the game's hit tests (AbilitySystem::playersInCircle, playersInCone,
+// a zone's tick) judge a hero at (px, py), with `margin` to spare.
+bool inHarm(const Harm &h, float px, float py, float margin) {
+  const float R = Arena::Tuning::PLAYER_RADIUS + margin;
+  const float dx = px - h.x, dy = py - h.y;
+  const float d = std::hypot(dx, dy);
+  if (!h.cone) return d <= h.radius + R;
+  if (d > h.radius + R) return false;
+  if (d <= R + 10.0f) return true;
+  const float slack = std::atan2(R, d);
+  const float c = (dx * h.dirX + dy * h.dirY) / d;
+  const float angle = std::acos(std::max(-1.0f, std::min(1.0f, c)));
+  return angle - slack <= h.halfAngleDeg * 3.14159265f / 180.0f;
+}
+
+// What the crew can see coming: mechanics winding up (not basic swings)
+// that have been showing for a reaction's time, and enemy ground zones.
+std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
+                              const AbilitySystem *combat) {
+  std::vector<Harm> out;
+  for (const auto &[id, e] : enemies) {
+    if (!hostile(e) || e.state != EnemyState::Attack || e.windupMs <= 0.0f ||
+        !e.tell.active || e.tell.basic)
+      continue;
+    if (e.windupTotalMs - e.windupMs < CrewBrain::DODGE_REACTION_MS) continue;
+    Harm h;
+    h.cone = e.tell.cone;
+    h.x = e.tell.x;
+    h.y = e.tell.y;
+    h.dirX = e.tell.dirX;
+    h.dirY = e.tell.dirY;
+    h.radius = e.tell.radius;
+    h.halfAngleDeg = e.tell.halfAngleDeg;
+    h.landsMs = e.windupMs;
+    out.push_back(h);
+  }
+  if (combat) {
+    for (const AbilitySystem::Zone &z : combat->allZones()) {
+      if (!z.fromEnemy || !z.onPlayerTick || z.lifeMs <= 0.0f) continue;
+      Harm h;
+      h.zone = true;
+      // A zone ticks on radius + half a hero (AbilitySystem::update).
+      h.x = z.x;
+      h.y = z.y;
+      h.radius = z.radius + Arena::Tuning::PLAYER_RADIUS * 0.5f;
+      out.push_back(h);
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
 float CrewBrain::scoreSpot(const Player &me, Crew::Post post, float x, float y,
                            float idealX, float idealY, const Players &players,
                            const Enemies &enemies) const {
@@ -684,6 +767,10 @@ float CrewBrain::scoreSpot(const Player &me, Crew::Post post, float x, float y,
         d < e.radius + 110.0f) {
       s -= 220.0f;
     }
+  }
+  // Not in an enemy's ground zone, nor where a mechanic is about to land.
+  for (const Harm &h : harmsAround(enemies, combat)) {
+    if (inHarm(h, x, y, 10.0f)) s -= 400.0f;
   }
   for (const auto &[id, p] : players) {
     if (id == me.id || !crewHero(p))
@@ -725,6 +812,164 @@ bool CrewBrain::lanternSpot(float &x, float &y) const {
       y = 0.6f * t->second.y + 0.4f * packCy;
     }
   }
+  return true;
+}
+
+bool CrewBrain::dodging(uint32_t id) const {
+  auto it = heroes.find(id);
+  return it != heroes.end() && it->second->dodging;
+}
+
+void CrewBrain::holdCasts(const Player &me, ClientInputPacket &input) const {
+  if (!dodging(me.id) || input.buttons == 0) return;
+  const Arena::KitInfo *kit = Arena::kitInfo(me.characterId);
+  if (!kit) return;
+  for (int s = 0; s < Arena::SLOT_COUNT; s++) {
+    const Arena::AbilityInfo *info = Arena::slotAbility(*kit, s);
+    const uint8_t b = buttonsForSlot(*kit, s);
+    if (!info || info->castMs <= 0.0f || b == 0) continue;
+    // Nine-slot kits: one key a button. Twelve-slot: Shift combinations,
+    // so only the exact chord is that button.
+    const bool pressed =
+        kit->twelveSlot ? input.buttons == b : (input.buttons & b) == b;
+    if (pressed && (me.buttons & b) != b)
+      input.buttons &= static_cast<uint8_t>(kit->twelveSlot ? 0 : ~b);
+  }
+}
+
+bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
+                      float &y) {
+  Hero *hero = heroFor(me);
+  hero->dodging = false;
+  if (!me.isAlive()) return false;
+  std::vector<Harm> harms = harmsAround(enemies, combat);
+  // A harm nobody here could leave within a step (Blood Toll's 900) is
+  // taken, not dodged: leave it out, or nowhere would ever be clear.
+  harms.erase(std::remove_if(
+                  harms.begin(), harms.end(),
+                  [&](const Harm &h) {
+                    if (!inHarm(h, me.x, me.y, 0.0f)) return false;
+                    for (int k = 0; k < 16; k++) {
+                      const float a = 6.2831853f * k / 16;
+                      if (!inHarm(h, me.x + std::cos(a) * DODGE_MAX_STEP,
+                                  me.y + std::sin(a) * DODGE_MAX_STEP, 10.0f))
+                        return false;
+                    }
+                    return true;
+                  }),
+              harms.end());
+
+  float soonest = 1e9f;  // the first telegraph here lands in this long
+  bool inZone = false, inAny = false;
+  for (const Harm &h : harms) {
+    if (!inHarm(h, me.x, me.y, 0.0f)) continue;
+    inAny = true;
+    if (h.zone)
+      inZone = true;
+    else
+      soonest = std::min(soonest, h.landsMs);
+  }
+  const float speed = std::max(1.0f, me.moveSpeed * me.speedMult);
+  // A spot clear of everything, walkable, as near as can be; toward the
+  // fight spot when two are about as near.
+  // Where the navmesh reaches, it must agree; it is baked around the ship,
+  // not over the whole instance, and does not have every wall. The
+  // collision map has the last word, along the straight walk there.
+  const bool meshHere = nav.walkable(me.x, me.y);
+  auto standable = [&](float cx, float cy) {
+    if (meshHere && !nav.walkable(cx, cy)) return false;
+    if (!solid) return true;
+    const float R = Arena::Tuning::PLAYER_RADIUS;
+    for (int k = 1; k <= 4; k++) {
+      const float f = k / 4.0f;
+      if (!solid->isPositionValid(me.x + (cx - me.x) * f,
+                                  me.y + (cy - me.y) * f, R))
+        return false;
+    }
+    return true;
+  };
+  auto safe = [&](float cx, float cy) {
+    if (!standable(cx, cy)) return false;
+    for (const Harm &h : harms) {
+      if (inHarm(h, cx, cy, 10.0f)) return false;
+    }
+    return true;
+  };
+  if (!inAny) {
+    // Out of it: do not walk back in while it is up. Wait at the dodge
+    // spot (or here) for it to land; fighting from there is fine.
+    bool goalHarmed = false;
+    for (const Harm &h : harms) {
+      if (inHarm(h, x, y, 0.0f)) goalHarmed = true;
+    }
+    if (!goalHarmed) {
+      hero->hasDodge = false;
+      return false;
+    }
+    if (hero->hasDodge && safe(hero->dodgeX, hero->dodgeY)) {
+      x = hero->dodgeX;
+      y = hero->dodgeY;
+    } else {
+      hero->hasDodge = false;
+      x = me.x;
+      y = me.y;
+    }
+    trace[me.id].why = "dodge: waiting out a telegraph";
+    return true;
+  }
+  float bestX = 0.0f, bestY = 0.0f, best = 1e9f, bestD = 0.0f;
+  if (hero->hasDodge) {
+    // Keep last tick's spot while it is still safe (no zig-zag).
+    const float d = dist(me.x, me.y, hero->dodgeX, hero->dodgeY);
+    if (d <= DODGE_MAX_STEP && safe(hero->dodgeX, hero->dodgeY)) {
+      bestX = hero->dodgeX;
+      bestY = hero->dodgeY;
+      bestD = d;
+      best = d;
+    }
+  }
+  if (best >= 1e9f) {
+    static const float RINGS[] = {40.0f, 70.0f, 100.0f, 140.0f, 190.0f, 240.0f};
+    for (float ring : RINGS) {
+      for (int k = 0; k < 16; k++) {
+        const float ang = 6.2831853f * k / 16;
+        const float cx = me.x + std::cos(ang) * ring;
+        const float cy = me.y + std::sin(ang) * ring;
+        if (!safe(cx, cy)) continue;
+        const float toward =
+            hero->hasSpot ? dist(cx, cy, hero->spotX, hero->spotY) : 0.0f;
+        const float cost = ring + 0.25f * toward;
+        if (cost < best) {
+          best = cost;
+          bestX = cx;
+          bestY = cy;
+          bestD = ring;
+        }
+      }
+      if (best < 1e9f && best <= ring + 60.0f)
+        break;  // nearer rings first: farther ones only cost more
+    }
+  }
+  hero->hasDodge = false;
+  if (best >= 1e9f) return false;  // nowhere clear within reach: take it
+  const float walkMs = 1000.0f * bestD / speed;
+  // A telegraph we cannot get out of in time: keep fighting (unless a
+  // zone is hurting us too).
+  if (!inZone && walkMs > soonest) return false;
+  hero->dodging = true;
+  hero->hasDodge = true;
+  hero->dodgeX = bestX;
+  hero->dodgeY = bestY;
+  // A cast under way: finish it if there is time to, and still get out.
+  if (me.castSlot >= 0) {
+    const float left = me.castTotalMs - me.castMs;
+    const float window = inZone ? 600.0f : soonest - walkMs;
+    if (left <= window) return false;
+  }
+  x = bestX;
+  y = bestY;
+  trace[me.id].why =
+      inZone ? "dodge: out of a ground zone" : "dodge: out of a telegraph";
   return true;
 }
 
@@ -835,7 +1080,7 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
 }
 
 void CrewBrain::steer(const Player &me, bool go, float x, float y,
-                      ClientInputPacket &input) {
+                      ClientInputPacket &input, bool direct) {
   Hero *hero = heroFor(me);
   auto &t = trace[me.id];
   t.spotX = x;
@@ -856,7 +1101,7 @@ void CrewBrain::steer(const Player &me, bool go, float x, float y,
   nav.setTarget(me.id, x, y);
   const float speed = std::max(1.0f, me.moveSpeed * me.speedMult);
   float vx, vy;
-  if (!nav.velocity(me.id, vx, vy) || std::hypot(vx, vy) < 1.0f) {
+  if (direct || !nav.velocity(me.id, vx, vy) || std::hypot(vx, vy) < 1.0f) {
     // First tick on a new target (or no navmesh): head straight there.
     vx = x - me.x;
     vy = y - me.y;

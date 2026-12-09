@@ -78,6 +78,7 @@ struct Trace {
 
 } // namespace Crew
 
+class AbilitySystem;
 class EffectManager;
 
 class CrewBrain {
@@ -103,6 +104,9 @@ public:
   // The heroes' effects, read only (Isaac's pilot sees what Mending can
   // cleanse, as a player sees the debuff icons). Not owned; null: none.
   void setEffects(const EffectManager *value) { effects = value; }
+  // The combat system, read only: the enemies' ground zones the crew steps
+  // out of, as a player sees the pools on the floor. Null: none.
+  void setCombat(const AbilitySystem *value) { combat = value; }
   uint32_t objectiveId() const { return objective; }
   uint32_t workerId() const { return worker; }
   // Live view in Groot2: each tree publishes on its own port from 1667 up.
@@ -125,10 +129,28 @@ public:
   bool fightSpot(const Player &me, const Enemy &target, float range,
                  const Players &players, const Enemies &enemies, float &x,
                  float &y);
+  // Out of harm's way: if `me` stands where an enemy's telegraphed
+  // mechanic will land (seen for a reaction's time, and with time to get
+  // clear) or in an enemy's ground zone, the nearest safe spot to walk to
+  // instead of the fight spot. A cast under way is finished first when
+  // there is time to finish it and still get clear; otherwise walking
+  // cancels it. Basic swings are not dodged: taking them is the tank's
+  // job. False: nothing to step out of.
+  bool dodge(const Player &me, const Enemies &enemies, float &x, float &y);
+  // Stepping out of something this tick (no new casts: one would root).
+  bool dodging(uint32_t id) const;
+  // While dodging, drops a new press of a button with a cast time from
+  // `input` (for pilots without a tree; the trees' Cast node does this).
+  void holdCasts(const Player &me, ClientInputPacket &input) const;
+  static constexpr float DODGE_REACTION_MS = 300.0f;
+  // Walk this far at most to get clear (beyond it, take the hit).
+  static constexpr float DODGE_MAX_STEP = 240.0f;
   // Walk toward (x, y) through the crowd; stand still when `go` is false.
   // Writes moveX / moveY.
+  // `direct`: straight at it, not through the crowd (a dodge: the crowd
+  // would have it wait its turn in the blast).
   void steer(const Player &me, bool go, float x, float y,
-             ClientInputPacket &input);
+             ClientInputPacket &input, bool direct = false);
   // The hero's rotation tree, if it has one: writes buttons and aim. False
   // when the hero has no tree (the pilot's built-in rotation stays).
   bool rotate(const Player &me, const Players &players, const Enemies &enemies,
@@ -177,6 +199,7 @@ private:
                   const Enemies &enemies) const;
 
   CrewNav nav;
+  const CollisionSystem *solid = nullptr;  // where the navmesh does not reach
   std::function<bool(uint32_t)> isCpu;
   std::string treeDir;
   std::unique_ptr<BT::BehaviorTreeFactory> factory;
@@ -191,6 +214,7 @@ private:
 
   const ObjectiveSystem *objectiveSystem = nullptr;
   const EffectManager *effects = nullptr;
+  const AbilitySystem *combat = nullptr;
   uint32_t objective = 0, worker = 0;
   float objectiveCheckMs = 0.0f;
   // Given up for a while (ms left): pulls the tank could not reach, and
