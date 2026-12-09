@@ -167,8 +167,8 @@ class MatchDirector {
     uint8_t doorsOpen = 0;   // bit n: door n open
     uint8_t gates = 0;       // bit n: the map has a gate group n
     bool finished = false;
+    bool failed = false;     // finished with the whole crew dead
     float finishX = 0.0f, finishY = 0.0f, finishR = 0.0f;
-    float wipeMs = -1.0f;    // counting down to the reset after a wipe
   };
   const InstanceRun& instanceRun() const { return run; }
   // A Warden's prisoner broke free at (x, y) (issue #108): it drops scrap
@@ -177,7 +177,7 @@ class MatchDirector {
 
  private:
   InstanceRun run;
-  std::unordered_map<uint32_t, float> releaseMs;  // instance: down this long
+  std::unordered_set<uint32_t> counted;  // instance: deaths already counted
   void updateInstance(float dtMs);
   void startInstanceRun();
   std::unordered_map<uint32_t, Player>& players;

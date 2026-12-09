@@ -81,6 +81,7 @@ std::vector<uint8_t> serialize(const ClientInputPacket& packet) {
   writeUint8(buffer, static_cast<uint8_t>(packet.moveY));
   writeUint32(buffer, packet.attackTargetId);
   writeUint8(buffer, packet.controlFlags);
+  writeUint32(buffer, packet.hoverAllyId);
 
   assert(buffer.size() == CLIENT_INPUT_BYTES);
   return buffer;
@@ -197,6 +198,7 @@ ClientInputPacket deserializeClientInput(const uint8_t* data, size_t size) {
   packet.moveY = static_cast<int8_t>(readUint8(data + 16));
   packet.attackTargetId = readUint32(data + 17);
   packet.controlFlags = readUint8(data + 21);
+  packet.hoverAllyId = readUint32(data + 22);
 
   return packet;
 }

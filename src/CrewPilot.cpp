@@ -791,18 +791,17 @@ ClientInputPacket CrewPilot::drive(
 
     const Player* leader = nullptr;
     const Player* strikerAlly = nullptr;
-    const Player* downed = nullptr;
-    float downedDist = 500.0f;
+    // A body a battle rez could still raise (a Winger walks to it).
+    const Player* fallen = nullptr;
+    float fallenDist = 1e9f;
     for (const auto& [id, ally] : players) {
       if (id == me.id || ally.characterId == 0) continue;
       const float distance = dist(me.x, me.y, ally.x, ally.y);
-      if (ally.isDead()) {
-        if (distance < downedDist) {
-          downed = &ally;
-          downedDist = distance;
-        }
-        continue;
+      if (ally.isDead() && !ally.soulSpent && distance < fallenDist) {
+        fallen = &ally;
+        fallenDist = distance;
       }
+      if (ally.isDead()) continue;  // permadeath: no body to stand on
       const auto* allyKit = Arena::kitInfo(ally.characterId);
       if (allyKit &&
           Arena::combatArchetype(*allyKit, ally.resource) ==
@@ -1048,13 +1047,11 @@ ClientInputPacket CrewPilot::drive(
                       me.health < me.maxHealth * 0.35f && shipDist > 200.0f;
     if (retreating) mustReturn = true;
 
-    const bool reviving = downed &&
-                          downedDist <= Arena::Tuning::REVIVE_RADIUS &&
-                          !blocking && me.health > me.maxHealth * 0.25f;
     // Duties the crew brain leaves to these rules (it only steers them).
     bool special = true;
     bool aiding = false;  // a Winger going to a hurt ally
-    if (mustReturn && !reviving && (!shipEmergency || retreating)) {
+    bool rezWalk = false;  // Isaac walking to a body he can raise
+    if (mustReturn && (!shipEmergency || retreating)) {
       goalX = shipX;
       goalY = shipY + 60.0f;
       hasGoal = shipDist > 120.0f;
@@ -1062,10 +1059,6 @@ ClientInputPacket CrewPilot::drive(
       goalX = blockX;
       goalY = blockY;
       hasGoal = dist(me.x, me.y, goalX, goalY) > 6.0f;
-    } else if (downed) {
-      goalX = downed->x;
-      goalY = downed->y;
-      hasGoal = !reviving && downedDist > 30.0f;
     } else if (prisonerNear) {
       goalX = prisonerNear->x;
       goalY = prisonerNear->y;
@@ -1084,6 +1077,17 @@ ClientInputPacket CrewPilot::drive(
       target = hexTotem;
       targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
       engaging = true;
+    } else if (winger && me.characterId == Arena::CharacterId::Isaac &&
+               fallen &&
+               fallenDist > Arena::Tuning::ISAAC_HEAL_RANGE * 0.8f) {
+      // A crewmate dead that his battle rez can still raise (the only
+      // Winger with one so far): walk toward the body (where they last
+      // stood, so on the walkable map) until it is in reach; the cast
+      // waits for a safe moment (CrewBrain).
+      goalX = fallen->x;
+      goalY = fallen->y;
+      hasGoal = true;
+      rezWalk = true;
     } else if (winger && patient && patient->id != me.id &&
                dist(me.x, me.y, patient->x, patient->y) > 260.0f &&
                missingHealth(*patient) > 22.0f) {
@@ -1222,6 +1226,20 @@ ClientInputPacket CrewPilot::drive(
       // Out of a telegraph or a ground zone first, then the fight spot.
       dodgeNow = crew->dodge(me, enemies, goalX, goalY);
       if (dodgeNow) hasGoal = true;
+    }
+    if (rezWalk && !dodgeNow) {
+      // To a body: the crowd's navmesh is baked around the ship and
+      // instance pulls run far past it, so walk the pilot's own grid path.
+      if (order.kind != Orders::Kind::Move) {
+        order = Orders::moveTo(goalX, goalY);
+      } else {
+        order.x = goalX;
+        order.y = goalY;
+      }
+      const auto steer = Orders::step(order, me.x, me.y, range, {}, path);
+      input.moveX = MovementInput::toPacketAxis(steer.dirX);
+      input.moveY = MovementInput::toPacketAxis(steer.dirY);
+    } else if (crew) {
       // The crowd walks the hero; the attack names the target once in reach.
       crew->steer(me, hasGoal, goalX, goalY, input, dodgeNow);
       // Getting out cancels a cast under way, but only with a new move
@@ -1285,15 +1303,15 @@ ClientInputPacket CrewPilot::drive(
       input.moveX = input.moveY = 0;
     }
 
-    if (crew && target && crew->rotate(me, players, enemies, target, input)) {
+    // Isaac's tree also runs with no enemy while a body can be raised
+    // (Rekindle after the fight).
+    const bool rezDuty =
+        me.characterId == Arena::CharacterId::Isaac && fallen != nullptr;
+    if (crew && (target || rezDuty) &&
+        crew->rotate(me, players, enemies, target, input)) {
       // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.
     } else if (me.characterId == Arena::CharacterId::Isaac) {
       isaacInput(me, players, patient, target, input);
-      if (reviving && me.chargeSlot < 0 &&
-          (input.buttons &
-           (InputButtons::Secondary | InputButtons::Mobility))) {
-        input.buttons = 0;
-      }
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
@@ -1344,7 +1362,7 @@ ClientInputPacket CrewPilot::drive(
           me.characterId != Arena::CharacterId::Zephyr) {
         input.buttons |= InputButtons::Special;
       }
-      if (!reviving && ready(me, 3) && tick % 11 == 0 &&
+      if (ready(me, 3) && tick % 11 == 0 &&
           (close || me.health < me.maxHealth * 0.4f)) {
         input.buttons |= InputButtons::Mobility;
       }
@@ -1362,7 +1380,7 @@ ClientInputPacket CrewPilot::drive(
           target && (target->channeling ||
                      target->type == Arena::EnemyKind::VenoxaridDiver);
       uint8_t selection = 0;
-      if (!reviving && !interrupt) {
+      if (!interrupt) {
         if (target && me.kitTimer[1] <= 0.0f &&
             (shipEmergency || danger(me, enemies) >= 30.0f)) {
           selection = InputButtons::Special;
@@ -1393,7 +1411,7 @@ ClientInputPacket CrewPilot::drive(
 
     const bool patcher = me.characterId == Arena::CharacterId::Stitches;
     const bool overmind = me.characterId == Arena::CharacterId::Miles;
-    if ((patcher || overmind) && !reviving &&
+    if ((patcher || overmind) &&
         (me.chargeSlot == 1 || ready(me, 1))) {
       const Player* recipient = patient ? patient : &me;
       const float reach = patcher ? 430.0f : 480.0f;

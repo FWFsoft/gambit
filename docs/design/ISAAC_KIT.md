@@ -21,15 +21,18 @@ by WoW's Holy Paladin but built around what that spec lost:
   other than the ally he is casting on.
 
 Every global cooldown is a choice of three useful things: heal someone now,
-store it in the lantern, or fight (Palm, Ray) to build Devotion, which makes
+store it in the lantern, or fight (Palm) to build Devotion, which makes
 his next Benediction fast.
+
+**Permadeath.** A hero at 0 health is dead for the rest of the run; nobody
+stands a body up. Rekindle is the one way back, once per crewmate.
 
 ## Resources
 
 | Resource | Range | How it moves |
 | --- | --- | --- |
-| **Mana** | 0-100 | Regen 2/s in combat, 8/s out. Palm +1.5 a hit; Ray +3 per enemy (up to 3). |
-| **Devotion** | 0-5 | Palm +0.34 a hit; Ray +1 per enemy (up to 3); Hallowing pulse on a hurt ally +0.5. Benediction spends it all. |
+| **Mana** | 0-100 | Regen 2/s in combat, 8/s out. Palm +4 on an ally, +2 on an enemy; Intercession and Martyr's Vow give back half the damage he takes for them. |
+| **Devotion** | 0-5 | Palm +0.34 an enemy hit; Mending pulse +0.25; Hallowing pulse on a hurt ally +0.5. Benediction spends it all. |
 | **Light** | 0-150 | Overheal from any of his heals; heals cast at the lantern store whole. Kindle spends it. |
 
 Devotion shortens Benediction's cast by 20% a point; at 5 it is instant.
@@ -40,9 +43,9 @@ Devotion shortens Benediction's cast by 20% a point; at 5 it is instant.
 | --- | --- | --- | --- | --- | --- |
 | Auto | **Palm of Light** | - | +1.5 | 0.8 s | Open-handed strike of light (a Winger: no base damage, counts for infusions). On an ally: 4% heal. |
 | Q | **Benediction** | 2.5 s | 22 | GCD | Half the target's health. Devotion shortens the cast; Grace halves it. |
-| W | **Mending** | 1.2 s | 6 | GCD | 15% heal and a cleanse; leaves Grace on them for 8 s. |
-| E | **Hallowing** | 1.5 s | 9 | GCD | 5 pulses of 4% over 10 s. Pulses on a hurt ally give Devotion. |
-| Shift+Q | **Ray of Benevolence** | - | 0 | 8 s | Cone of light: slows, 5% heal to allies in it, Devotion and mana per enemy. |
+| W | **Mending** | 1.2 s | 6 | GCD | Light on the ally for 6 s: on landing and each second, 2% heal, cleanses their debuffs, +0.25 Devotion. Leaves Grace for 8 s. On the lantern: the next Kindle cleanses all it reaches. |
+| E | **Hallowing** | instant | 9 | GCD, 2 charges (5 s each) | 5 pulses of 4% over 10 s. Pulses on a hurt ally give Devotion. Two can be out at once. |
+| Shift+Q | **Rekindle** (battle rez) | 2 s | 20 | 60 s | Raise a dead crewmate he reaches, or one the lantern's light falls on. They rise with 40% health plus all the lantern's Light, Soul Spent: no battle rez works on them again this run. (Replaced Ray of Benevolence, 2026-12-09.) |
 | Shift+W | **Sanctuary** | - | 8 | 45 s | 4 s of no damage on an ally (a huge shield), or stored in the lantern. |
 | Shift+E | **Martyr's Vow** | - | 5 | 60 s | For 8 s he takes 30% of the damage dealt to an ally. |
 | R | **Dawn** | - | 15 | 120 s | 10 s: Devotion held full; every heal also gives 30% of it to everyone in the lantern's light. |
@@ -52,19 +55,21 @@ Devotion shortens Benediction's cast by 20% a point; at 5 it is instant.
 | Shift+D | **Answered Prayer** | off GCD, mid-cast | 0 | 20 s | Arms the heal he is casting: if its target would die before it lands, it lands at once and they live. |
 | Shift+F | **Intercession** | - | 5 | 30 s | Leap to an ally; the next hit on them worth 10%+ of their health is his. |
 
-**Targeting.** A heal goes to the ally nearest the cursor within 480 (him
-too). The lantern is a target only while it stands on the ground: aim at it
-to store a heal, a Sanctuary or a Last Light. The lantern holds one stored
-cooldown at a time.
+**Targeting.** A heal goes to what is hovered: a crewmate's body or crew
+frame within 480, else the lantern if the cursor is on it (only while it
+stands on the ground), else the selected crewmate, else himself. Never "the
+ally nearest the cursor". Rekindle targets a dead crewmate the same way.
+The lantern holds one stored cooldown at a time.
 
-**Lantern light:** 220 around it. Its Light cap (150) is half a Defender's
+**Lantern light:** 330 around it (was 220; widened 2026-12-09). Its Light cap (150) is half a Defender's
 bar, given to everyone in the light.
 
 ## A fight with him
 
 1. Set the lantern on the Defender (or on the ground where the crew will
    stand). Hallowing on the Defender before the pull.
-2. Palm and Ray while it is quiet: Devotion builds, mana comes back.
+2. Palm (on allies between casts, on the pack in a lull): Devotion builds,
+   mana comes back.
 3. A spike: Mending (Grace, cleanse), then a fast Benediction. If the next
    blow could kill them, Answered Prayer mid-cast.
 4. Benediction's overheal fills the lantern. When the pack's damage spreads
@@ -81,6 +86,9 @@ bar, given to everyone in the light.
   no damage, and it shows as hatched health on every frame.
 - **Purify** folded into Mending's cleanse.
 - **Hallowing** is one per ally (a new one on the same ally replaces it).
+- **Targeting:** heals go to the crewmate whose body or crew frame is under
+  the cursor, else the lantern under the cursor, else the selected
+  crewmate, else Isaac himself. Never "the ally nearest the cursor".
 - **Lifeline, the Blessing and Flash of Sanctity are gone.** Rocks no longer
   light up for him.
 

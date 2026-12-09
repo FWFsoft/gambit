@@ -20,6 +20,13 @@ the diff.
 - **Pillar 3 check:** no single dominant button. If one button is over
   ~50% of a hero's damage, or a kit button is pressed ~0 times a run, say
   so and propose a fix; don't silently tune around it.
+- **Every change gets a sim, unasked** (a human, 2026-12-09). After any
+  change to a kit, a pilot tree or the pilot's sensors, run the 8-seed
+  batch, compare it with the last one (`compare.py`), republish the
+  typical run to the artifact, and report the before/after in the same
+  reply. The human reviews impact from the sim data, so a change with no
+  batch behind it is not done. Run kit tests in a Debug build: Release
+  compiles `assert` out.
 - Name the pillar behind each choice. Flag the calls you made on your own
   ("Calls made here, for review") in the summary and in the log.
 - Ask before big, hard-to-undo trade-offs (a new resource, removing a

@@ -41,7 +41,9 @@
 //                            kill, wipes, who took the damage, interrupts)
 //            [--instance]   (INSTANCE_0.md: the yard's planned pulls on
 //                            instance0.tmx, the crew set down 12 m short of
-//                            each, the tank tagging its packs; reports rotation cycles before the first
+//                            each, the tank tagging its packs; permadeath: the
+//                            living are healed between pulls, the dead stay
+//                            dead, a wipe ends the run; reports rotation cycles before the first
 //                            kill, volleys kicked, deaths, healer spikes)
 //            [--idle Name]  (that bot follows the crew but never attacks
 //                            or blocks: "what if this archetype idles?")
@@ -2726,7 +2728,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
     if (p.characterId != 0) metrics.addHero(id, nameOf(id));
   }
 
-  for (int pull = 1; pull <= lastPull; pull++) {
+  bool runOver = false;
+  for (int pull = 1; pull <= lastPull && !runOver; pull++) {
     for (int attempt = 1; attempt <= 2; attempt++) {
       // This pull's mobs, and where they stand.
       std::set<uint32_t> mine;
@@ -2771,6 +2774,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       int slot = 0;
       for (auto& [id, p] : players) {
         if (p.characterId == 0) continue;
+        // Permadeath: the dead stay dead, where they fell, for the run.
+        if (p.isDead()) continue;
         abilities.effects().clearEntity(id, false);
         p.health = p.maxHealth;
         p.deathTime = 0.0f;
@@ -2818,6 +2823,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       std::map<uint32_t, std::array<float, Arena::SLOT_COUNT>> lastCd, cdLen;
       std::map<uint32_t, std::array<int, Arena::SLOT_COUNT>> castsBefore;
       std::map<uint32_t, bool> down;
+      // Permadeath: who is already dead does not die again in this pull.
+      for (auto& [id, p] : players) down[id] = p.characterId != 0 && p.isDead();
       std::deque<float> window;  // crew damage taken, per tick, last 2 s
       std::map<uint32_t, float> lastHealth;
       for (auto& [id, p] : players) {
@@ -2924,6 +2931,7 @@ int runInstanceRoute(const Options& opts, unsigned seed,
           if (p.isDead()) lost = 0.0f;
           windowSum += lost;
           lastHealth[id] = p.health;
+          if (!p.isDead()) down[id] = false;  // a battle rez stood them up
           if (p.isDead() && !down[id]) {
             down[id] = true;
             metrics.death(id);
@@ -3165,15 +3173,33 @@ int runInstanceRoute(const Options& opts, unsigned seed,
                     100.0f * r.tankShare, r.spike2s,
                     r.dealt / std::max(1.0f, r.seconds), r.regroups);
       }
-      // A wipe: the director resets the packs; let it, then try once more.
+      // A wipe: permadeath, the run is over.
       if (r.wiped) {
-        for (int w = 0; w < 60 * 6; w++) sim.step();
-        continue;
+        runOver = true;
+        break;
+      }
+      // Permadeath: before the crew moves on, a Winger with a battle rez
+      // walks back to any body it can still raise and raises it (the
+      // pilot does it at high priority; up to a Rekindle cooldown and the
+      // walk). Bodies stay where they fell.
+      for (int w = 0; w < 75 * 60; w++) {
+        bool raisable = false, rezzer = false;
+        for (auto& [id, p] : players) {
+          if (p.characterId == 0) continue;
+          if (p.isDead() && !p.soulSpent) raisable = true;
+          if (p.isAlive() && p.characterId == Arena::CharacterId::Isaac) rezzer = true;
+        }
+        if (!raisable || !rezzer) break;
+        sim.step();
+        metrics.step();
       }
       // Anything chained in and still up is finished before the next pull.
       break;
     }
   }
+  // A wipe is seen here the tick it happens; one more lets the director
+  // count it (and the last deaths) before the run is read.
+  if (runOver) sim.step();
   const MatchDirector::InstanceRun& run = director.instanceRun();
   int started = 0, kicked = 0, landed = 0;
   for (const PullReport& r : reports) {

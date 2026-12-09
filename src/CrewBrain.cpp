@@ -133,11 +133,15 @@ struct CrewBrain::Hero {
   const Player *me = nullptr;
   ClientInputPacket *input = nullptr;
   std::unordered_map<std::string, std::pair<float, float>> aims;
+  // The crewmate an aim point names, for ally-targeted abilities: a player
+  // hovers their body or crew frame (ClientInputPacket::hoverAllyId).
+  std::unordered_map<std::string, uint32_t> aimAlly;
+  std::string lastAim;  // the aim of lastCast
   std::string lastCast;
   int lastCastSlot = -1;
   // Isaac: each ally's recent damage taken (health a second, smoothed over
   // ~2 s) for time to death, and who a save just went to (no doubling up).
-  std::unordered_map<uint32_t, float> lastHp, dps, savedMs, cleansedMs;
+  std::unordered_map<uint32_t, float> lastHp, dps, savedMs, cleansedMs, hallowedMs;
   uint32_t dangerId = 0;
   // Steering.
   bool arrived = false;
@@ -190,10 +194,13 @@ public:
     }
     hero->input->aimX = point->second.first;
     hero->input->aimY = point->second.second;
+    auto ally = hero->aimAlly.find(aim);
+    hero->input->hoverAllyId = ally == hero->aimAlly.end() ? 0 : ally->second;
     hero->input->buttons =
         (hero->me->buttons & buttons) == buttons ? 0 : buttons;
     hero->lastCast = name();
     hero->lastCastSlot = slot;
+    hero->lastAim = aim;
     return BT::NodeStatus::SUCCESS;
   }
 };
@@ -1186,6 +1193,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
          target && target->targetPlayerId == 0 && !target->targetShip);
   bb.set("pulling", target && order.pullId == target->id);
   hero->aims["self"] = {me.x, me.y};
+  hero->aimAlly.clear();
+  hero->aimAlly["self"] = me.id;
   if (target)
     hero->aims["target"] = {target->x, target->y};
   else
@@ -1443,6 +1452,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       saved = std::max(0.0f, saved - tickS * 1000.0f);
       float &cleansed = hero->cleansedMs[id];
       cleansed = std::max(0.0f, cleansed - tickS * 1000.0f);
+      float &hallowed = hero->hallowedMs[id];
+      hallowed = std::max(0.0f, hallowed - tickS * 1000.0f);
     }
     // The ally in most danger: the shortest time to death in reach. The
     // tank and Isaac himself count a little sooner (losing either wipes).
@@ -1601,6 +1612,103 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
         continue;
       kindleHeal += std::min(me.propX, std::max(0.0f, p.maxHealth - p.health));
     }
+    // Where the lantern should stand (a human, 2026-12-09). Candidates:
+    // each ally, each enemy, the midpoint of every ally and enemy, and where
+    // it stands now; only those he can throw it to (on the ground: the
+    // pilot names no crewmate, so it does not go on a back). Two scores:
+    //  - kindleAt: what a Kindle there does now. Its Light on each ally, up
+    //    to what they miss; a stored Sanctuary or Last Light, half a bar on
+    //    each hurt ally; a stored cleanse, a fifth of a bar on each dirty
+    //    one; and a third of the damage it burns into enemies.
+    //  - restAt: where it waits between Kindles. Overheal fills it from
+    //    anywhere, so what counts is a Benediction cast on it: one point per
+    //    enemy it burns, and half a point per ally (more when hurt) the next
+    //    Kindle reaches.
+    // Lantern is off the GCD and instant, and so is Kindle: moving it to
+    // the Kindle spot and Kindling there are one motion, a tick apart.
+    const bool storedSave =
+        (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT | ISAAC_STORED_LAST_LIGHT_BIT)) != 0;
+    const bool storedCleanse = (me.kitMode & ISAAC_STORED_CLEANSE_BIT) != 0;
+    auto kindleAt = [&](float x, float y) {
+      float v = 0.0f;
+      for (const auto &[pid, p] : players) {
+        if (p.isDead() || p.characterId == 0 || dist(p.x, p.y, x, y) > ISAAC_LANTERN_RADIUS)
+          continue;
+        v += std::min(me.propX, std::max(0.0f, p.maxHealth - p.health));
+        if (storedSave && frac(p) < 0.8f)
+          v += 0.5f * p.maxHealth;
+        if (storedCleanse && dirt(pid) >= 0.04f)
+          v += 0.2f * p.maxHealth;
+      }
+      for (const auto &[eid, e] : enemies) {
+        if (hostile(e) && dist(e.x, e.y, x, y) <= ISAAC_LANTERN_RADIUS)
+          v += ISAAC_KINDLE_SMITE_SHARE * me.propX / 3.0f;
+      }
+      return v;
+    };
+    auto restAt = [&](float x, float y) {
+      float v = 0.0f;
+      for (const auto &[eid, e] : enemies) {
+        if (hostile(e) && dist(e.x, e.y, x, y) <= ISAAC_LANTERN_RADIUS)
+          v += 1.0f;
+      }
+      for (const auto &[pid, p] : players) {
+        if (!p.isDead() && p.characterId != 0 &&
+            dist(p.x, p.y, x, y) <= ISAAC_LANTERN_RADIUS)
+          v += 0.5f + 2.0f * (1.0f - frac(p));
+      }
+      return v;
+    };
+    std::vector<std::pair<float, float>> cands;
+    std::vector<std::pair<float, float>> crewAt, foesAt;
+    for (const auto &[pid, p] : players) {
+      if (!p.isDead() && p.characterId != 0)
+        crewAt.emplace_back(p.x, p.y);
+    }
+    for (const auto &[eid, e] : enemies) {
+      if (hostile(e) && dist(e.x, e.y, me.x, me.y) <= ISAAC_LANTERN_REACH + ISAAC_LANTERN_RADIUS)
+        foesAt.emplace_back(e.x, e.y);
+    }
+    cands.insert(cands.end(), crewAt.begin(), crewAt.end());
+    cands.insert(cands.end(), foesAt.begin(), foesAt.end());
+    for (const auto &a : crewAt)
+      for (const auto &b : foesAt)
+        cands.emplace_back(0.5f * (a.first + b.first), 0.5f * (a.second + b.second));
+    const float lanternX = me.kitX, lanternY = me.kitY;
+    const float kindleHere = kindleAt(lanternX, lanternY);
+    const float restHere = me.linkId == 0 ? restAt(lanternX, lanternY) : -1.0f;
+    float kindleBest = kindleHere, restBest = restHere;
+    std::pair<float, float> kindleSpot{lanternX, lanternY}, restSpot{lanternX, lanternY};
+    for (const auto &c : cands) {
+      if (dist(me.x, me.y, c.first, c.second) > ISAAC_LANTERN_REACH - 10.0f)
+        continue;
+      const float k = kindleAt(c.first, c.second);
+      if (k > kindleBest) {
+        kindleBest = k;
+        kindleSpot = c;
+      }
+      const float r = restAt(c.first, c.second);
+      if (r > restBest) {
+        restBest = r;
+        restSpot = c;
+      }
+    }
+    // What a Kindle must do to be worth its 10 s: most of the Light it
+    // holds; anything at all once the Light is about to spill over the cap;
+    // a little with a save or cleanse stored (spend those where they land).
+    const float kindleNeed =
+        storedSave || storedCleanse ? 40.0f
+        : me.propX >= 135.0f        ? 20.0f
+                                    : std::max(40.0f, 0.6f * me.propX);
+    hero->aims["kindleSpot"] = kindleSpot;
+    hero->aims["restSpot"] = restSpot;
+    bb.set("kindleHere", static_cast<double>(kindleHere));
+    bb.set("kindleBest", static_cast<double>(kindleBest));
+    bb.set("kindleNeed", static_cast<double>(kindleNeed));
+    bb.set("restHere", static_cast<double>(restHere));
+    bb.set("restBest", static_cast<double>(restBest));
+    bb.set("restMove", static_cast<double>(
+        dist(restSpot.first, restSpot.second, lanternX, lanternY)));
     const Player *tankP = nullptr;
     if (tank != 0) {
       auto t = players.find(tank);
@@ -1615,6 +1723,27 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("pf", static_cast<double>(patient ? frac(*patient) : 1.0f));
     bb.set("patientOther", patient && patient->id != me.id);
     bb.set("tankHp", static_cast<double>(tankP ? frac(*tankP) : 1.0f));
+    // His Hallowing is still on the tank (a new one would replace it and
+    // waste what is left of it).
+    bb.set("tankHallowed", tankP && hero->hallowedMs[tankP->id] > 0.0f);
+    // Hallowing's second charge: the most hurt crewmate in reach, other
+    // than the tank, without one of his Hallowings on them.
+    const Player *hallowAlly = nullptr;
+    for (const auto &[pid, p] : players) {
+      if (p.isDead() || p.characterId == 0 || pid == tank || hero->hallowedMs[pid] > 0.0f ||
+          dist(me.x, me.y, p.x, p.y) > ISAAC_HEAL_RANGE)
+        continue;
+      if (!hallowAlly || frac(p) < frac(*hallowAlly))
+        hallowAlly = &p;
+    }
+    bb.set("hallowAllyHp", static_cast<double>(hallowAlly ? frac(*hallowAlly) : 1.0f));
+    bb.set("hallowCharges", static_cast<double>((me.kitMode & ISAAC_HALLOW_MASK) >> ISAAC_HALLOW_SHIFT));
+    if (hallowAlly) {
+      hero->aims["hallowAlly"] = {hallowAlly->x, hallowAlly->y};
+      hero->aimAlly["hallowAlly"] = hallowAlly->id;
+    } else {
+      hero->aims["hallowAlly"] = hero->aims["self"];
+    }
     bb.set("tankInReach",
            tankP && dist(me.x, me.y, tankP->x, tankP->y) <= ISAAC_HEAL_RANGE);
     bb.set("hurtNear", static_cast<double>(hurtNear));
@@ -1629,6 +1758,35 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     // The heal he would start goes to the one in danger anyway.
     bb.set("dangerPatient", danger && patient && danger->id == patient->id);
     bb.set("spike", spike != nullptr && hero->savedMs[spike->id] <= 0.0f);
+    // Rekindle (his battle rez): a fallen crewmate whose soul is not spent,
+    // that he reaches or the lantern's light falls on. The tank first.
+    const Player *fallen = nullptr;
+    bool fallenReach = false;
+    for (const auto &[pid, p] : players) {
+      if (pid == me.id || p.characterId == 0 || !p.isDead() || p.soulSpent)
+        continue;
+      const bool reach =
+          dist(me.x, me.y, p.x, p.y) <= ISAAC_HEAL_RANGE - 20.0f ||
+          dist(lx, ly, p.x, p.y) <= ISAAC_LANTERN_RADIUS - 20.0f;
+      const bool better = !fallen || (reach && !fallenReach) ||
+                          (reach == fallenReach && pid == tank);
+      if (better) {
+        fallen = &p;
+        fallenReach = reach;
+      }
+    }
+    bb.set("fallen", fallen != nullptr);
+    bb.set("fallenReach", fallenReach);
+    // Out of reach, but the lantern can be set down on them.
+    bb.set("fallenLanternable", fallen && !fallenReach &&
+                                    dist(me.x, me.y, fallen->x, fallen->y) <=
+                                        ISAAC_LANTERN_REACH - 20.0f);
+    if (fallen) {
+      hero->aims["fallen"] = {fallen->x, fallen->y};
+      hero->aimAlly["fallen"] = fallen->id;
+    } else {
+      hero->aims["fallen"] = hero->aims["self"];
+    }
     bb.set("spikePct", static_cast<double>(spikePct));
     bb.set("spikeOfMax", static_cast<double>(
         spike ? incoming[spike->id] / std::max(1.0f, spike->maxHealth) : 0.0f));
@@ -1658,21 +1816,32 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("prayer", (me.kitMode & ISAAC_PRAYER_BIT) != 0);
     bb.set("lanternFar", hasSpot && dist(lx, ly, spotX, spotY) > 180.0f &&
                              dist(me.x, me.y, spotX, spotY) <= 480.0f);
+    if (patient)
+      hero->aimAlly["patient"] = patient->id;
     hero->aims["patient"] = patient ? std::make_pair(patient->x, patient->y)
                                     : hero->aims["self"];
+    if (tankP)
+      hero->aimAlly["tank"] = tankP->id;
     hero->aims["tank"] = tankP ? std::make_pair(tankP->x, tankP->y)
                                : hero->aims["self"];
     hero->aims["lanternSpot"] = {spotX, spotY};
+    if (danger)
+      hero->aimAlly["danger"] = danger->id;
     hero->aims["danger"] = danger ? std::make_pair(danger->x, danger->y)
                                   : hero->aims["self"];
+    if (spike)
+      hero->aimAlly["spike"] = spike->id;
     hero->aims["spike"] = spike ? std::make_pair(spike->x, spike->y)
                                 : hero->aims["self"];
+    if (dirty)
+      hero->aimAlly["dirty"] = dirty->id;
     hero->aims["dirty"] = dirty ? std::make_pair(dirty->x, dirty->y)
                                 : hero->aims["self"];
     hero->aims["lantern"] = {lx, ly};
   }
 
   input.buttons = 0;
+  input.hoverAllyId = 0;
   input.aimX = hero->aims["target"].first;
   input.aimY = hero->aims["target"].second;
   hero->tree->tickExactlyOnce();
@@ -1708,6 +1877,13 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       (hero->lastCast == "Last Light" || hero->lastCast == "Sanctuary" ||
        hero->lastCast == "Martyr's Vow" || hero->lastCast == "Answered Prayer")) {
     hero->savedMs[hero->dangerId] = 4000.0f;
+  }
+  // A Hallowing (instant) lasts 10 s: leave its ally that long.
+  if (me.characterId == Arena::CharacterId::Isaac &&
+      hero->lastCast.rfind("Hallowing", 0) == 0) {
+    auto a = hero->aimAlly.find(hero->lastAim);
+    if (a != hero->aimAlly.end())
+      hero->hallowedMs[a->second] = 10000.0f;
   }
   // A Mending on someone lasts 6 s: leave them for that long (dirt).
   if (me.characterId == Arena::CharacterId::Isaac &&

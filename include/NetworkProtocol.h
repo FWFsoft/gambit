@@ -74,6 +74,7 @@ constexpr uint8_t Rooted = 0x04;      // stunned / snared: input moves nothing
 constexpr uint8_t Charging = 0x08;    // holding a charge or channel
 constexpr uint8_t Hidden = 0x10;      // stealth / intangible / blade form
 constexpr uint8_t Stunned = 0x20;
+constexpr uint8_t SoulSpent = 0x40; // battle-rezzed once: no second rez
 }  // namespace PlayerFlags
 
 // NetworkEnemyState::flags
@@ -158,9 +159,16 @@ struct ClientInputPacket {
   // The enemy to auto-attack (0 = none). See Player::attackTargetId.
   uint32_t attackTargetId = 0;
   uint8_t controlFlags = 0;  // ControlFlags
+  // The ally an ally-targeted ability goes to (a heal): the crewmate whose
+  // body or crew frame is under the cursor, else the selected crewmate; 0
+  // for none. See Player::hoverAllyId.
+  uint32_t hoverAllyId = 0;
 };
-// Size: 22 bytes (1 + 4 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1)
-constexpr size_t CLIENT_INPUT_BYTES = 22;
+// hoverAllyId with this bit: the crewmate is only selected, not under the
+// cursor (something under the cursor, such as Isaac's lantern, comes first).
+constexpr uint32_t HOVER_ALLY_SELECTED = 0x80000000u;
+// Size: 26 bytes (1 + 4 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1 + 4)
+constexpr size_t CLIENT_INPUT_BYTES = 26;
 
 struct PlayerState {
   uint32_t playerId;

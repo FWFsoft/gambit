@@ -340,14 +340,15 @@ static const KitInfo KITS[] = {
           "assets/ui/abilities/isaac_w_mending.png", 1200.0f},
          {"kit.isaac.ability3.name", "kit.isaac.ability3.desc", 0.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/isaac_e_hallowing.png", 1500.0f},
+          "assets/ui/abilities/isaac_e_hallowing.png"},  // instant, 2 charges
      },
      true,
      {
          {},  // 4: the infusion core (not keyed on this layout yet)
-         {"kit.isaac.ability5.name", "kit.isaac.ability5.desc", 8000.0f,
+         // Rekindle, his battle rez (replaced Ray of Benevolence).
+         {"kit.isaac.ability5.name", "kit.isaac.ability5.desc", 60000.0f,
           AbilityMode::Tap, 0.0f, "kit.isaac.ability5.short", true,
-          "assets/ui/abilities/isaac_sq_ray_of_benevolence.png"},
+          "assets/ui/abilities/isaac_sq_rekindle.png", 2000.0f},
          {"kit.isaac.ability6.name", "kit.isaac.ability6.desc", 45000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_sw_sanctuary.png"},

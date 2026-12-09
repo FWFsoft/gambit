@@ -108,6 +108,10 @@ class ClientPrediction {
   // click would pick. 0 if none. ArenaView highlights it.
   uint32_t hoveredFoe() const { return hoverFoe; }
   uint32_t hoveredAlly() const { return hoverAlly; }
+  // The HUD reports a crewmate's frame under the cursor each frame it draws
+  // one; for the next input it counts as hovering that crewmate (heals go
+  // to them: ClientInputPacket::hoverAllyId).
+  void noteFrameHover(uint32_t playerId);
   // The ground point under the cursor (where a click walks to).
   float getGroundX() const { return groundX; }
   float getGroundY() const { return groundY; }
@@ -161,6 +165,8 @@ class ClientPrediction {
   Selection selection;
   uint32_t hoverFoe = 0;
   uint32_t hoverAlly = 0;
+  uint32_t frameHover = 0;   // noteFrameHover, valid briefly after
+  double frameHoverAt = -1.0;
   // Kade's mirror under the cursor (zone id | MIRROR_TARGET), or 0.
   uint32_t hoverMirror = 0;
   // Marks a zone id among enemy ids in the orders' target list.

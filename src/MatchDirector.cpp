@@ -600,7 +600,9 @@ void MatchDirector::startInstanceRun() {
     if (e.gate >= 0 && e.gate < 8) fresh.gates |= static_cast<uint8_t>(1u << e.gate);
   }
   run = fresh;
-  releaseMs.clear();
+  counted.clear();
+  // Battle rez: one per crewmate per run (Soul Spent lasts the run).
+  for (auto& [id, player] : players) player.soulSpent = false;
   Logger::info("Instance: run started, " + std::to_string(run.forcesRequired) +
                " forces needed");
 }
@@ -615,56 +617,27 @@ void MatchDirector::updateInstance(float dtMs) {
   if (run.finished) return;
   run.clock += dt;
 
-  // Deaths: each adds to the clock. A hero nobody revives gets back up at
-  // the ship after a while (no round end to wait for).
+  // Deaths (permadeath, a human, 2026-12-09): each adds to the clock, and
+  // the dead stay dead for the run unless a Winger's battle rez raises
+  // them (once each). Everyone dead: the run is over.
   for (auto& [id, player] : players) {
     if (!isParticipant(player)) continue;
     if (!player.isDead()) {
-      releaseMs.erase(id);
+      counted.erase(id);
       continue;
     }
-    auto [it, fresh] = releaseMs.try_emplace(id, 0.0f);
-    if (fresh) {
+    if (counted.insert(id).second) {
       run.deaths++;
       run.clock += I::DEATH_PENALTY_S;
     }
-    it->second += dtMs;
-    if (it->second >= I::RELEASE_MS && livingParticipants() > 0) {
-      releaseMs.erase(it);
-      abilities->effects().clearEntity(id, false);
-      player.health = player.maxHealth;
-      player.deathTime = 0.0f;
-      player.reviveProgress = 0.0f;
-      player.healAbsorb = 0.0f;
-      player.x = shipX + randomRange(-100.0f, 100.0f);
-      player.y = shipY + 150.0f;
-      player.forcedMs = 100.0f;
-      wasDead[id] = false;
-    }
   }
-
-  // A wipe: a beat, then every living pack resets and the crew is home.
-  if (participantCount() > 0 && livingParticipants() == 0 && run.wipeMs < 0.0f) {
-    run.wipeMs = I::WIPE_RESET_MS;
+  if (participantCount() > 0 && livingParticipants() == 0) {
     run.wipes++;
+    run.failed = true;
+    run.finished = true;
     abilities->fxAnnounce(Announcement::Defeat);
-    Logger::info("Instance: wipe " + std::to_string(run.wipes));
-  }
-  if (run.wipeMs >= 0.0f) {
-    run.wipeMs -= dtMs;
-    if (run.wipeMs < 0.0f) {
-      enemies->resetInstanceMobs();
-      abilities->clearTransient();
-      bringPlayersHome(true);
-      for (auto& [id, player] : players) {
-        if (!isParticipant(player)) continue;
-        abilities->effects().clearEntity(id, false);
-        player.healAbsorb = 0.0f;
-        std::fill(std::begin(player.cooldownMs), std::end(player.cooldownMs),
-                  0.0f);
-      }
-      releaseMs.clear();
-    }
+    Logger::info("Instance: the crew is dead, the run is over (" +
+                 std::to_string(run.deaths) + " deaths)");
     return;
   }
 
@@ -1418,32 +1391,10 @@ void MatchDirector::updateDeathsAndRevives(float dtMs) {
       continue;
     }
 
-    // Revive: a living ally standing over the body brings them back.
-    Player* reviver = nullptr;
-    for (auto& [otherId, other] : players) {
-      if (otherId == id || !isParticipant(other) || other.isDead()) continue;
-      if (dist(player.x, player.y, other.x, other.y) <= Tuning::REVIVE_RADIUS) {
-        reviver = &other;
-        break;
-      }
-    }
-    if (reviver) {
-      player.reviveProgress += dtMs / (Tuning::REVIVE_SECONDS * 1000.0f);
-      if (player.reviveProgress >= 1.0f) {
-        player.health = player.maxHealth * Tuning::REVIVE_HEALTH_FRACTION;
-        player.reviveProgress = 0.0f;
-        player.deathTime = 0.0f;
-        player.intangibleMs = 1500.0f;  // a moment to get clear
-        wasDead[id] = false;
-        reviver->score += Tuning::SCORE_REVIVE;
-        abilities->fxAnnounce(Announcement::PlayerRevived);
-        abilities->fxRing(player.x, player.y, 90.0f, VfxTheme::Heal);
-      }
-    } else {
-      player.reviveProgress =
-          std::max(0.0f, player.reviveProgress - dtMs / 2000.0f);
-    }
+    // Permadeath: no one stands a body up (only a battle rez,
+    // AbilitySystem::battleRez).
   }
+  (void)dtMs;
 }
 
 // ---------------------------------------------------------------------------

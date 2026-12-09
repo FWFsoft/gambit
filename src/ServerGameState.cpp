@@ -678,6 +678,7 @@ void ServerGameState::applyClientInput(Player& player,
 
   // Aim and ability buttons are consumed by AbilitySystem on the next tick.
   abilitySystem->setInput(player, input.buttons, input.aimX, input.aimY);
+  player.hoverAllyId = input.hoverAllyId;
   abilitySystem->setAttackOrder(player, input.attackTargetId,
                                 input.controlFlags);
 

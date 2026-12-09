@@ -21,6 +21,105 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-09: Permadeath; a Winger's battle rez is the one way back, once per hero
+- **Decision:** a hero at 0 health is dead for the rest of the run. Nobody
+  stands a body up: the 3 s "stand over the body" revive is gone in every
+  mode, and in an instance the dead no longer get up at the ship after
+  12 s. When the whole crew is dead the run is over (a wipe no longer
+  resets the pull). The one way back is a Winger's battle rez. A raised
+  hero is Soul Spent (`Player::soulSpent`, sent as the `SoulSpent` player
+  flag), and no battle rez works on them again that run. There are no
+  charges: the limit is once per hero. The shared rule is
+  `AbilitySystem::battleRez`; each Winger gets their own flavor of it.
+  - **Isaac: Rekindle** replaces Ray of Benevolence (Shift+Q): a 2 s cast,
+    20 mana, 60 s cooldown. It raises a dead crewmate he reaches, or one
+    the lantern's light falls on (a carrier who dies drops the lantern
+    where they fell). They rise with 40% health plus all the lantern's
+    Light.
+  - The pilot sets the lantern on a body out of reach, casts when nobody
+    else is about to die in the 2 s cast, and walks to a body he cannot
+    reach, even after the fight.
+  - Rekindle is high priority (a human, 2026-12-09): only Answered Prayer
+    and the stored-save Kindle come before it. Bodies stay where they
+    fell.
+- **Proposed flavors for the other Wingers** (not built; their kits are
+  still four-slot arena kits with no key free):
+  - **Eliana, Rewoven:** raises a body inside her Sanctuary Totem's field.
+    They rise Anchored and Empowered for a few seconds, and Weakened
+    enemies nearby are Unmade.
+  - **Stitches, Back on the Table:** a channel beside the body. They rise
+    high (70%), but every Wound on Stitches goes onto them; his kit then
+    takes it back (Let Me See That).
+  - **MILES, Restore from Backup:** XSS to the body from anywhere and
+    inhabit it (White Hat). They rise as MILES leaves, with his Mend and
+    Haste; he is exposed while inside.
+- **Pillars:**
+  - **Strategic Crunch:** every death now costs the run, and the rez is
+    scarce and timed: cast now, mid-pull, or after the fight.
+  - **Comradery in Competition:** the healer carries each crewmate's one
+    second chance.
+  - **Trade-off:** a dead player has nothing to do for the rest of the
+    run. That is the permadeath you asked for, and it is dead time.
+- **Why (requested by a human):** death did not feel punishing with free
+  revives, and this is a roguelike with permadeath. Tried and dropped
+  along the way:
+  - the M+ "release and run back" after 12 s;
+  - staying down until the pull ends: in a 200 s pull a Striker sat dead
+    for 160 s.
+- **Sim (8 seeds, ArenaSim --instance --brain):**
+  - **Before:** deaths 1.0 a run, every one free.
+  - **After:**
+    - 11 deaths in all;
+    - 7 raised by Rekindle, each within 1.6 to 8.8 s;
+    - 4 dead for good: every one a crewmate already raised once who died
+      again;
+    - no wipes;
+    - Isaac's DPS 111 → 88 (Ray is gone);
+    - pull 4 runs 106 → 138 s.
+  - The sim now keeps the dead dead, where they fell. After a cleared
+    pull, the crew waits up to 75 s while Isaac walks to a body he can
+    still raise. A wipe ends the run.
+  - For the walk to a body, Isaac follows the pilot's own grid path. The
+    crowd's navmesh is baked only around the ship, and instance pulls run
+    past it, so there the crowd found no path and he stood still. The
+    rest of the crew still has that limit in instance fights (open).
+- **Open:**
+  - Arena mode still stands everyone up between rounds
+    (`bringPlayersHome`).
+  - Devotion lost Ray's ~60 a run, and Mending and Hallowing now carry
+    it.
+- **Status:** Accepted (requested by a human); the flavors are Proposed;
+  the numbers are Built, needs review
+- **Where:** `src/MatchDirector.cpp`, `src/AbilitySystem.cpp`,
+  `src/CharacterKits.cpp` (IsaacKit), `src/CrewBrain.cpp`,
+  `src/CrewPilot.cpp`, `assets/ai/crew/Isaac.xml`, `tests/arena_sim.cpp`,
+  `tests/test_isaac_kit.cpp`, `docs/design/ISAAC_KIT.md`
+
+## 2026-12-09: Heals go to what is hovered; Hallowing is instant with two charges; lantern 1.5x
+- **Decision:** an ally-targeted heal goes to the crewmate whose body or
+  crew frame is under the cursor, else the lantern under the cursor, else
+  the selected crewmate, else the caster (Isaac). It no longer goes to "the
+  ally nearest the cursor" anywhere in range. The lantern goes on a
+  crewmate's back only when they are hovered. Hallowing is instant with two
+  charges, one back every 5 s. The lantern's light grows from 220 to 330.
+  The CPU pilot scores a Kindle spot and a rest spot for the lantern, moves
+  it and Kindles a tick later (both off the GCD), and keeps one Hallowing on
+  the tank and one on the most hurt other crewmate.
+- **Pillars:** Clarity (you heal exactly who you point at, body or frame);
+  Strategic Crunch (two Hallowings to place, no 1.5 s cast to wait on);
+  Creative Builds (lantern placement matters: what a Kindle there reaches).
+  Trades a little forgiveness: a sloppy cursor no longer snaps to someone.
+- **Why:** the human asked for hover-only targeting, two-charge instant
+  Hallowing and a wider lantern. The selected crewmate and self as
+  fallbacks, the 45 px lantern hover and the pilot's lantern scoring are
+  the agent's calls, for review. Only Isaac's kit reads the new hover so
+  far; other kits' ally abilities still use the cursor point.
+- **Status:** Accepted (requested by a human) for targeting, charges and
+  radius; Built, needs review for the fallbacks and the pilot.
+- **Where:** include/NetworkProtocol.h, src/ClientPrediction.cpp,
+  src/ArenaCrewHud.cpp, src/ArenaHud.cpp, src/CharacterKits.cpp,
+  src/CrewBrain.cpp, assets/ai/crew/Isaac.xml, tests/test_isaac_kit.cpp
+
 ## 2026-12-09: CPU crew step out of telegraphs and ground zones
 - **Decision:** The crew brain's pilots (`CrewBrain::dodge`) now get out of
   enemy mechanics:
