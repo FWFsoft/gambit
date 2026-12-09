@@ -227,12 +227,15 @@ void ArenaView::drawCrewFrames() {
     healthBar(dl, barAt, barW, 11.0f, dead ? 0.0f : state.health,
               state.maxHealth, dead ? 0.0f : state.shield,
               healthColour(fraction));
-    char hp[24];
+    // Permadeath: dead for the run; a battle rez can raise them once
+    // (Soul Spent: already raised, so dead is gone for good).
+    const bool spent = (state.flags & PlayerFlags::SoulSpent) != 0;
+    char hp[32];
     if (dead) {
-      std::snprintf(hp, sizeof hp, "DOWN");
+      std::snprintf(hp, sizeof hp, spent ? "GONE" : "DEAD - can be raised");
     } else {
-      std::snprintf(hp, sizeof hp, "%.0f / %.0f", std::ceil(state.health),
-                    state.maxHealth);
+      std::snprintf(hp, sizeof hp, spent ? "%.0f / %.0f  spent" : "%.0f / %.0f",
+                    std::ceil(state.health), state.maxHealth);
     }
     text(dl, ImVec2(barAt.x + barW * 0.5f, barAt.y - 1.0f),
          dead ? IM_COL32(255, 110, 100, 255) : IM_COL32(255, 255, 255, 235),

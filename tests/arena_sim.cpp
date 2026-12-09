@@ -41,7 +41,9 @@
 //                            kill, wipes, who took the damage, interrupts)
 //            [--instance]   (INSTANCE_0.md: the yard's planned pulls on
 //                            instance0.tmx, the crew set down 12 m short of
-//                            each, the tank tagging its packs; reports rotation cycles before the first
+//                            each, the tank tagging its packs; permadeath: the
+//                            living are healed between pulls, the dead stay
+//                            dead, a wipe ends the run; reports rotation cycles before the first
 //                            kill, volleys kicked, deaths, healer spikes)
 //            [--idle Name]  (that bot follows the crew but never attacks
 //                            or blocks: "what if this archetype idles?")
@@ -2726,7 +2728,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
     if (p.characterId != 0) metrics.addHero(id, nameOf(id));
   }
 
-  for (int pull = 1; pull <= lastPull; pull++) {
+  bool runOver = false;
+  for (int pull = 1; pull <= lastPull && !runOver; pull++) {
     for (int attempt = 1; attempt <= 2; attempt++) {
       // This pull's mobs, and where they stand.
       std::set<uint32_t> mine;
@@ -2771,6 +2774,15 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       int slot = 0;
       for (auto& [id, p] : players) {
         if (p.characterId == 0) continue;
+        // Permadeath: the dead stay dead for the run. Their bodies come
+        // with the crew (in play they would walk back to them after the
+        // fight), so a battle rez still in hand can raise them now.
+        if (p.isDead()) {
+          p.x = sx + (slot % 2) * 60.0f - 30.0f;
+          p.y = sy + (slot / 2) * 60.0f - 30.0f;
+          slot++;
+          continue;
+        }
         abilities.effects().clearEntity(id, false);
         p.health = p.maxHealth;
         p.deathTime = 0.0f;
@@ -2818,6 +2830,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       std::map<uint32_t, std::array<float, Arena::SLOT_COUNT>> lastCd, cdLen;
       std::map<uint32_t, std::array<int, Arena::SLOT_COUNT>> castsBefore;
       std::map<uint32_t, bool> down;
+      // Permadeath: who is already dead does not die again in this pull.
+      for (auto& [id, p] : players) down[id] = p.characterId != 0 && p.isDead();
       std::deque<float> window;  // crew damage taken, per tick, last 2 s
       std::map<uint32_t, float> lastHealth;
       for (auto& [id, p] : players) {
@@ -2924,6 +2938,7 @@ int runInstanceRoute(const Options& opts, unsigned seed,
           if (p.isDead()) lost = 0.0f;
           windowSum += lost;
           lastHealth[id] = p.health;
+          if (!p.isDead()) down[id] = false;  // a battle rez stood them up
           if (p.isDead() && !down[id]) {
             down[id] = true;
             metrics.death(id);
@@ -3165,10 +3180,10 @@ int runInstanceRoute(const Options& opts, unsigned seed,
                     100.0f * r.tankShare, r.spike2s,
                     r.dealt / std::max(1.0f, r.seconds), r.regroups);
       }
-      // A wipe: the director resets the packs; let it, then try once more.
+      // A wipe: permadeath, the run is over.
       if (r.wiped) {
-        for (int w = 0; w < 60 * 6; w++) sim.step();
-        continue;
+        runOver = true;
+        break;
       }
       // Anything chained in and still up is finished before the next pull.
       break;

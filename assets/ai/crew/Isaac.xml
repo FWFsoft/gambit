@@ -2,8 +2,8 @@
 <!-- Isaac's priority list (ISAAC_KIT.md). The first rule whose _while holds
      fires; order is priority. Sensors: CrewBrain::rotate.
      &amp;&amp; is "and"; comparisons are written with ">" only.
-     Slots: 1 Q Benediction, 2 W Mending, 3 E Hallowing, 5 Shift+Q Ray of
-     Benevolence, 6 Shift+W Sanctuary, 7 Shift+E Martyr's Vow, 8 R Dawn,
+     Slots: 1 Q Benediction, 2 W Mending, 3 E Hallowing, 5 Shift+Q Rekindle (battle rez,
+     2026-12-09; was Ray of Benevolence), 6 Shift+W Sanctuary, 7 Shift+E Martyr's Vow, 8 R Dawn,
      10 D Kindle, 11 F Lantern, 12 Shift+R Last Light, 13 Shift+D Answered
      Prayer, 14 Shift+F Intercession.
 
@@ -12,8 +12,8 @@
        (Wound and Poison above all), never as a filler heal.
      - Saves go out BEFORE a telegraphed blow lands (spike: a winding-up
        attack worth a fifth of a bar or more), not after someone drops.
-     - In a lull he fights with the lantern: it stands on the pack, Ray and
-       Palm build Devotion, a fast Benediction into the lantern burns the
+     - In a lull he fights with the lantern: it stands on the pack, Palm,
+       Mending and Hallowing build Devotion, a fast Benediction into the lantern burns the
        enemies in its light and fills it, and Kindle spends it on the tank
        and the pack. Palm is what is left when there is nothing better. -->
 <root BTCPP_format="4">
@@ -68,6 +68,15 @@
       <!-- A heavy blow on the tank, or a pack on them: share it. -->
       <Cast name="Martyr's Vow (before a hit)" slot="7" aim="tank"
             _while="tankInReach &amp;&amp; ((spike &amp;&amp; spikeTank) || tankAttackers >= 3) &amp;&amp; hp > 0.75 &amp;&amp; mana >= 5 &amp;&amp; ready7"/>
+
+      <!-- ==== Rekindle: a fallen crewmate back up (once each, per run) ====
+           Nobody else is about to die in the 2 sec it takes. The lantern
+           can carry it: out of his reach, set it down on the body first
+           (off the GCD), then cast. -->
+      <Cast name="Lantern (onto the fallen)" slot="11" aim="fallen"
+            _while="fallen &amp;&amp; fallenLanternable &amp;&amp; ready5 &amp;&amp; ready11 &amp;&amp; mana >= 20 &amp;&amp; ttd > 3"/>
+      <Cast name="Rekindle" slot="5" aim="fallen"
+            _while="fallen &amp;&amp; fallenReach &amp;&amp; ready5 &amp;&amp; mana >= 20 &amp;&amp; ttd > 3"/>
 
       <!-- ==== Someone is going down: the save ladder (cheapest first) ==== -->
       <Cast name="Martyr's Vow" slot="7" aim="danger"
@@ -129,9 +138,6 @@
            room. -->
       <Cast name="Benediction (into the lantern)" slot="1" aim="lantern"
             _while="lanternInReach &amp;&amp; enemiesInLight >= 2 &amp;&amp; devotion >= 3 &amp;&amp; mana >= 40 &amp;&amp; 140 > light &amp;&amp; ready1"/>
-      <!-- Build it: Ray, when Devotion is low. -->
-      <Cast name="Ray of Benevolence" slot="5" aim="target"
-            _while="hasTarget &amp;&amp; 240 > tDist &amp;&amp; 3 > devotion &amp;&amp; ready5"/>
       <!-- Otherwise Palm of Light, the auto-attack (Devotion and mana). -->
     </Fallback>
   </BehaviorTree>

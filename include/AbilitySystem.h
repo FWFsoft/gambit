@@ -278,6 +278,14 @@ class AbilitySystem {
   // The ally an ability use went to (0: none, or not an ally ability), as
   // the kit reports it; set by the last fire() of each hero. For ArenaSim.
   std::unordered_map<uint32_t, uint32_t> castTarget;
+  // Battle rez (a human, 2026-12-09): every Winger has one, each with its
+  // own flavor; the shared rule lives here. A downed crewmate whose soul is
+  // not yet spent stands up at `health` (at least 1), briefly intangible,
+  // and is Soul Spent for the rest of the run. Asserts both.
+  bool canBattleRez(const Player &target) const {
+    return target.characterId != 0 && target.isDead() && !target.soulSpent;
+  }
+  void battleRez(Player &rezzer, Player &target, float health);
   void noteCastTarget(uint32_t casterId, uint32_t allyId) {
     castTarget[casterId] = allyId;
   }

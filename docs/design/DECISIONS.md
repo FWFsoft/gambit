@@ -21,6 +21,72 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-09: Permadeath; a Winger's battle rez is the one way back, once per hero
+- **Decision:** a hero at 0 health is dead for the rest of the run. Nobody
+  stands a body up: the 3 s "stand over the body" revive is gone in every
+  mode, and in an instance the dead no longer get up at the ship after
+  12 s. When the whole crew is dead the run is over (a wipe no longer
+  resets the pull). The one way back is a Winger's battle rez. A raised
+  hero is Soul Spent (`Player::soulSpent`, sent as the `SoulSpent` player
+  flag), and no battle rez works on them again that run. There are no
+  charges: the limit is once per hero. The shared rule is
+  `AbilitySystem::battleRez`; each Winger gets their own flavor of it.
+  - **Isaac: Rekindle** replaces Ray of Benevolence (Shift+Q): a 2 s cast,
+    20 mana, 60 s cooldown. It raises a dead crewmate he reaches, or one
+    the lantern's light falls on (a carrier who dies drops the lantern
+    where they fell). They rise with 40% health plus all the lantern's
+    Light.
+  - The pilot sets the lantern on a body out of reach, casts when nobody
+    else is about to die (ttd > 3 s), and walks into reach of a body.
+- **Proposed flavors for the other Wingers** (not built; their kits are
+  still four-slot arena kits with no key free):
+  - **Eliana, Rewoven:** raises a body inside her Sanctuary Totem's field.
+    They rise Anchored and Empowered for a few seconds, and Weakened
+    enemies nearby are Unmade.
+  - **Stitches, Back on the Table:** a channel beside the body. They rise
+    high (70%), but every Wound on Stitches goes onto them; his kit then
+    takes it back (Let Me See That).
+  - **MILES, Restore from Backup:** XSS to the body from anywhere and
+    inhabit it (White Hat). They rise as MILES leaves, with his Mend and
+    Haste; he is exposed while inside.
+- **Pillars:**
+  - **Strategic Crunch:** every death now costs the run, and the rez is
+    scarce and timed: cast now, mid-pull, or after the fight.
+  - **Comradery in Competition:** the healer carries each crewmate's one
+    second chance.
+  - **Trade-off:** a dead player has nothing to do for the rest of the
+    run. That is the permadeath you asked for, and it is dead time.
+- **Why (requested by a human):** death did not feel punishing with free
+  revives, and this is a roguelike with permadeath. Tried and dropped
+  along the way:
+  - the M+ "release and run back" after 12 s;
+  - staying down until the pull ends: in a 200 s pull a Striker sat dead
+    for 160 s.
+- **Sim (8 seeds, ArenaSim --instance --brain):**
+  - **Before:** deaths 1.0 a run, every one free.
+  - **After:**
+    - 8 deaths in all;
+    - 6 raised by Rekindle, and 2 dead for good: crewmates who were
+      raised once and died again;
+    - no wipes;
+    - Isaac's DPS 111 → 87 (Ray is gone);
+    - pull 4 runs 106 → 122 s.
+  - The sim now keeps the dead dead between pulls and brings their bodies
+    to where the crew is set down, as players would walk back to them. A
+    wipe ends the run.
+- **Open:**
+  - Arena mode still stands everyone up between rounds
+    (`bringPlayersHome`).
+  - Rekindle uses Ray's icon until there is new art.
+  - Devotion lost Ray's ~60 a run, and Mending and Hallowing now carry
+    it.
+- **Status:** Accepted (requested by a human); the flavors are Proposed;
+  the numbers are Built, needs review
+- **Where:** `src/MatchDirector.cpp`, `src/AbilitySystem.cpp`,
+  `src/CharacterKits.cpp` (IsaacKit), `src/CrewBrain.cpp`,
+  `src/CrewPilot.cpp`, `assets/ai/crew/Isaac.xml`, `tests/arena_sim.cpp`,
+  `tests/test_isaac_kit.cpp`, `docs/design/ISAAC_KIT.md`
+
 ## 2026-12-09: Heals go to what is hovered; Hallowing is instant with two charges; lantern 1.5x
 - **Decision:** an ally-targeted heal goes to the crewmate whose body or
   crew frame is under the cursor, else the lantern under the cursor, else

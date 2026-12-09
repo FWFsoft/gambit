@@ -1259,9 +1259,9 @@ constexpr float ROOF_TURRET_AIM_TOLERANCE_DEG = 12.0f;  // fires once this close
 constexpr float ROOF_TURRET_BARREL_PX = 89.0f;
 constexpr float ROOF_TURRET_MUZZLE_LIFT_PX = 46.0f;
 
-constexpr float REVIVE_SECONDS = 3.0f;
-constexpr float REVIVE_RADIUS = 70.0f;
-constexpr float REVIVE_HEALTH_FRACTION = 0.4f;
+// Permadeath (a human, 2026-12-09: a roguelike). At 0 health a hero is
+// dead for the rest of the run; nobody stands a body up. The one way back
+// is a Winger's battle rez, once per hero per run (Player::soulSpent).
 
 constexpr float PLAYER_RADIUS = 16.0f;
 // Heroes keep a little personal space (playtest: the crew bunched into one
@@ -1547,14 +1547,8 @@ constexpr float AGGRO_RANGE = 990.0f;
 constexpr float LINK_DELAY_MS = 250.0f;
 // Line of sight: sampled every this many px against blocked terrain.
 constexpr float SIGHT_STEP = 20.0f;
-// How long a wipe takes to reset: the crew back at the ship, every living
-// mob home at full health.
-constexpr float WIPE_RESET_MS = 4000.0f;
 // A hero's death adds this to the run clock (shown; no stakes yet).
 constexpr float DEATH_PENALTY_S = 5.0f;
-// A downed hero stands back up at the ship after this, if nobody revives
-// them and the fight goes on (no rounds to wait for).
-constexpr float RELEASE_MS = 12000.0f;
 // Gutter Thug: Leech Bite heals it for this share of the damage it deals.
 constexpr float LEECH_SHARE = 0.5f;
 // Acid Splash: a puddle where it died.

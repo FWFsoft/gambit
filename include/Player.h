@@ -158,6 +158,9 @@ struct Player : public Animatable {
 
   // Downed / revive
   float reviveProgress = 0.0f;
+  // Soul Spent (a human, 2026-12-09): brought back by a battle rez once this
+  // run; no battle rez works on them again. Kept through later deaths.
+  bool soulSpent = false;
 
   // Infusions (suit loadout). See Infusions.h for the rules.
   // Unslotted infusion items, by genus (index genus - 1), part and grade

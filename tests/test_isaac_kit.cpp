@@ -114,16 +114,15 @@ void testBenedictionIsSlowAndThick() {
 
 void testDevotionAndGraceSpeedIt() {
   World w;
-  for (int i = 0; i < 3; i++) w.grunt(150.0f, -20.0f + 20.0f * i);
-  // Ray of Benevolence into three enemies: 3 Devotion.
-  w.press(SHIFT | Q, 150.0f, 0.0f);
-  assert(near(w.devotion(), 3.0f, 0.01f));
-  w.settle();
+  // Hallowing on a hurt ally: 0.5 Devotion a pulse, 2.5 in all.
+  w.ally().health = 50.0f;
+  w.pressAt(E, w.ally());
+  w.run(10100.0f);
+  assert(near(w.devotion(), 2.5f, 0.01f));
   w.ally().health = 100.0f;
-  w.ally().x = -120.0f;  // out of the ray's way
   w.pressAt(Q, w.ally());
-  assert(near(w.isaac().castTotalMs, 1000.0f, 1.0f));  // 60% shorter
-  w.run(1100.0f);
+  assert(near(w.isaac().castTotalMs, 1250.0f, 1.0f));  // 50% shorter
+  w.run(1350.0f);
   assert(w.devotion() < 0.01f);  // spent
   w.settle();
   // Mending leaves Grace: the next Benediction on them is half as long.
@@ -312,6 +311,51 @@ void testHallowingAndLastLight() {
                "Light heals to full\n";
 }
 
+void testRekindle() {
+  World w;
+  // A dead crewmate in reach: a 2 sec cast, and they rise with 40% of
+  // their health plus all the lantern's Light, Soul Spent.
+  w.pressAt(Q, w.ally());  // the ally is full: 150 Light spills over
+  w.run(2600.0f);
+  assert(near(w.light(), 150.0f, 1.0f));
+  w.ally().health = 0.0f;
+  w.run(100.0f);
+  assert(w.ally().isDead());
+  w.pressAt(SHIFT | Q, w.ally());
+  assert(w.isaac().castSlot == 5);
+  assert(near(w.isaac().castTotalMs, 2000.0f, 1.0f));
+  w.run(2100.0f);
+  assert(w.ally().isAlive());
+  assert(near(w.ally().health, 270.0f, 1.0f));  // 120 + 150 Light
+  assert(w.ally().soulSpent);
+  assert(w.light() < 0.5f);
+  // Dead again: no second battle rez, and it never starts.
+  w.ally().health = 0.0f;
+  w.run(60100.0f);  // the cooldown is back
+  w.pressAt(SHIFT | Q, w.ally());
+  assert(w.isaac().castSlot < 0);
+  assert(w.ally().isDead());
+  std::cout << "  ok: Rekindle raises a dead ally with the lantern's Light, "
+               "once\n";
+}
+
+void testRekindleThroughTheLantern() {
+  World w;
+  // Far out of his reach, but the lantern is set down on the body.
+  w.ally().x = 800.0f;
+  w.ally().health = 0.0f;
+  w.run(100.0f);
+  w.pressAt(SHIFT | Q, w.ally());
+  assert(w.isaac().castSlot < 0);  // out of reach, no lantern
+  w.press(F, 480.0f, 0.0f);        // lantern down 320 px from the body
+  w.settle();
+  w.pressAt(SHIFT | Q, w.ally());
+  assert(w.isaac().castSlot == 5);
+  w.run(2100.0f);
+  assert(w.ally().isAlive() && w.ally().soulSpent);
+  std::cout << "  ok: the lantern's light carries Rekindle past his reach\n";
+}
+
 }  // namespace
 
 int main() {
@@ -326,6 +370,8 @@ int main() {
   testHallowingAndLastLight();
   testTargetingIsWhatIsHovered();
   testHallowingCharges();
+  testRekindle();
+  testRekindleThroughTheLantern();
   std::cout << "All Isaac kit tests passed\n";
   return 0;
 }

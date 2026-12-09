@@ -1758,6 +1758,35 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     // The heal he would start goes to the one in danger anyway.
     bb.set("dangerPatient", danger && patient && danger->id == patient->id);
     bb.set("spike", spike != nullptr && hero->savedMs[spike->id] <= 0.0f);
+    // Rekindle (his battle rez): a fallen crewmate whose soul is not spent,
+    // that he reaches or the lantern's light falls on. The tank first.
+    const Player *fallen = nullptr;
+    bool fallenReach = false;
+    for (const auto &[pid, p] : players) {
+      if (pid == me.id || p.characterId == 0 || !p.isDead() || p.soulSpent)
+        continue;
+      const bool reach =
+          dist(me.x, me.y, p.x, p.y) <= ISAAC_HEAL_RANGE - 20.0f ||
+          dist(lx, ly, p.x, p.y) <= ISAAC_LANTERN_RADIUS - 20.0f;
+      const bool better = !fallen || (reach && !fallenReach) ||
+                          (reach == fallenReach && pid == tank);
+      if (better) {
+        fallen = &p;
+        fallenReach = reach;
+      }
+    }
+    bb.set("fallen", fallen != nullptr);
+    bb.set("fallenReach", fallenReach);
+    // Out of reach, but the lantern can be set down on them.
+    bb.set("fallenLanternable", fallen && !fallenReach &&
+                                    dist(me.x, me.y, fallen->x, fallen->y) <=
+                                        ISAAC_LANTERN_REACH - 20.0f);
+    if (fallen) {
+      hero->aims["fallen"] = {fallen->x, fallen->y};
+      hero->aimAlly["fallen"] = fallen->id;
+    } else {
+      hero->aims["fallen"] = hero->aims["self"];
+    }
     bb.set("spikePct", static_cast<double>(spikePct));
     bb.set("spikeOfMax", static_cast<double>(
         spike ? incoming[spike->id] / std::max(1.0f, spike->maxHealth) : 0.0f));

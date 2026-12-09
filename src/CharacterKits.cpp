@@ -870,7 +870,12 @@ class IsaacKit : public Kit {
   static constexpr float PALM_MANA_ALLY = 4.0f;
   static constexpr float PALM_MANA_ENEMY = 2.0f;
   static constexpr float PAIN_TO_MANA = 0.5f;  // of the damage he takes for them
-  static constexpr float RAY_RANGE = 260.0f;
+  // Rekindle, his battle rez (a human, 2026-12-09: it replaces Ray of
+  // Benevolence). His flavor: the lantern carries the soul. He can raise a
+  // body he can reach, or one the lantern's light falls on (a carrier who
+  // dies drops it where they fell), and the ally rises with what the
+  // lantern holds: 40% of their health plus all its Light.
+  static constexpr float REKINDLE_HEALTH = 0.4f;
   static constexpr float PALM_RANGE = 240.0f;
   static constexpr float LANTERN_REACH = Arena::Tuning::ISAAC_LANTERN_REACH;
 
@@ -900,6 +905,7 @@ class IsaacKit : public Kit {
     bool storedSanctuary = false;
     bool storedLastLight = false;
     bool storedCleanse = false;  // a Mending cast at the lantern
+    uint32_t rezAlly = 0;        // Rekindle's body, locked as the cast began
     int hallowCharges = Arena::Tuning::ISAAC_HALLOW_CHARGES;
     float hallowRechargeMs = 0.0f;  // to the next charge, while one is out
     std::vector<Hallow> hallows;
@@ -930,6 +936,7 @@ class IsaacKit : public Kit {
       case SE: return 5.0f;
       case ULT: return 15.0f;
       case SF: return 5.0f;
+      case SQ: return 20.0f;
       default: return 0.0f;
     }
   }
@@ -1083,10 +1090,37 @@ class IsaacKit : public Kit {
     sys.fxBurst(p.x, p.y, 50.0f, VfxTheme::Holy);
   }
 
+  // Rekindle's body: the hovered (or selected) crewmate, dead, not yet
+  // Soul Spent, and in reach of him or lit by the lantern.
+  bool rezReachable(AbilitySystem& sys, const Player& self, const Player& p) {
+    if (p.id == self.id || !sys.canBattleRez(p)) return false;
+    if (dist(self.x, self.y, p.x, p.y) <= Arena::Tuning::ISAAC_HEAL_RANGE) {
+      return true;
+    }
+    State& s = of(self);
+    float lx, ly;
+    lanternAt(sys, s, lx, ly);
+    return dist(lx, ly, p.x, p.y) <= Arena::Tuning::ISAAC_LANTERN_RADIUS &&
+           dist(self.x, self.y, lx, ly) <=
+               Arena::Tuning::ISAAC_LANTERN_REACH +
+                   Arena::Tuning::ISAAC_LANTERN_RADIUS;
+  }
+  uint32_t pickRez(AbilitySystem& sys, const Player& self) {
+    const uint32_t hovered = self.hoverAllyId & ~HOVER_ALLY_SELECTED;
+    Player* p = hovered ? sys.findPlayer(hovered) : nullptr;
+    return p && rezReachable(sys, self, *p) ? p->id : 0;
+  }
+
   // ---- targeting gates ----------------------------------------------------
   int castHaste(const Player&) const override { return 0; }
 
   void onCastStart(AbilitySystem& sys, Player& self, int slot) override {
+    if (slot == SQ) {
+      State& s = of(self);
+      s.rezAlly = pickRez(sys, self);
+      self.kitTarget = s.rezAlly;
+      return;
+    }
     if (slot != Q && slot != W && slot != E) return;
     State& s = of(self);
     uint32_t id;
@@ -1100,6 +1134,7 @@ class IsaacKit : public Kit {
   void onCastStopped(AbilitySystem& sys, Player& self, int) override {
     State& s = of(self);
     s.lockLive = false;
+    s.rezAlly = 0;
     endPrayer(sys, self.id, s, "stopped", "cast stopped: nothing armed");
     self.kitTarget = 0;
   }
@@ -1155,6 +1190,13 @@ class IsaacKit : public Kit {
       case SD:
         return self.castSlot >= 0 && s.lockLive && s.lockAlly != 0 &&
                !s.prayer;
+      case SQ: {
+        // As the cast begins: someone to raise. As it lands: the same body,
+        // still dead and still in reach (else it fizzles, nothing spent).
+        if (s.rezAlly == 0) return pickRez(sys, self) != 0;
+        Player* p = sys.findPlayer(s.rezAlly);
+        return p && rezReachable(sys, self, *p);
+      }
       default:
         return true;
     }
@@ -1337,27 +1379,25 @@ class IsaacKit : public Kit {
         s.castTotalMs = 0.0f;  // an instant heal next reads 0
         break;
       case SQ: {
-        // Ray of Benevolence: a two-handed push of light.
-        sys.fxCone(self.x, self.y, ctx.dirX, ctx.dirY, RAY_RANGE, 70.0f,
+        // Rekindle: the lantern's light raises a fallen crewmate.
+        Player* t = s.rezAlly ? sys.findPlayer(s.rezAlly) : nullptr;
+        s.rezAlly = 0;
+        self.kitTarget = 0;
+        if (!t || !rezReachable(sys, self, *t)) return;
+        s.mana -= cost(SQ);
+        const float light = s.light;
+        s.light = 0.0f;
+        float lx, ly;
+        lanternAt(sys, s, lx, ly);
+        sys.fxBeam(lx, ly, t->x, t->y, 22.0f, 420.0f, VfxTheme::Holy);
+        sys.fxBeam(t->x, t->y - 320.0f, t->x, t->y, 30.0f, 500.0f,
                    VfxTheme::Holy);
-        int hits = 0;
-        sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, RAY_RANGE, 35.0f,
-                          [&](Enemy& enemy) {
-                            hits++;
-                            sys.applyToEnemy(enemy, EffectType::Slow, 1,
-                                             selfId);
-                            sys.touchEnemy(selfId, enemy, DamageFlag::None);
-                          });
-        sys.playersInCone(self.x, self.y, ctx.dirX, ctx.dirY, RAY_RANGE, 35.0f,
-                          [&](Player& p) {
-                            if (ally(p) && p.id != selfId) {
-                              give(sys, self, p, 0.05f * p.maxHealth);
-                            }
-                          });
-        const int paid = std::min(hits, 3);
-        addDevotion(sys, selfId, s, static_cast<float>(paid), "ray");
-        addMana(sys, selfId, s, 3.0f * static_cast<float>(paid), "ray");
-        if (hits > 0) s.combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
+        sys.battleRez(self, *t, REKINDLE_HEALTH * t->maxHealth + light);
+        sys.noteCastTarget(selfId, t->id);
+        sys.kitNote(selfId, "rekindle.light", light);
+        what = "Rekindle on " + heroName(*t) + " (+" + num(light) +
+               " Light, rises at " +
+               pct(t->health / std::max(1.0f, t->maxHealth)) + ")";
         break;
       }
       case SW: {

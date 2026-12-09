@@ -448,6 +448,23 @@ void AbilitySystem::settleDeath(Player& player) {
   if (player.isAlive()) player.deathSeen = false;
 }
 
+void AbilitySystem::battleRez(Player &rezzer, Player &target, float health) {
+  assert(rezzer.isAlive() && rezzer.id != target.id);
+  assert(canBattleRez(target));
+  target.health = std::clamp(health, 1.0f, target.maxHealth);
+  target.deathTime = 0.0f;
+  target.reviveProgress = 0.0f;
+  target.deathSeen = false;
+  target.intangibleMs = std::max(target.intangibleMs, 1500.0f);
+  target.soulSpent = true;
+  rezzer.score += Arena::Tuning::SCORE_REVIVE;
+  kitNote(rezzer.id, "battleRez.count");
+  fxAnnounce(Announcement::PlayerRevived);
+  fxRing(target.x, target.y, 90.0f, VfxTheme::Holy);
+  Logger::info("Battle rez: " + std::to_string(rezzer.id) + " raised " +
+               std::to_string(target.id) + " (soul spent)");
+}
+
 void AbilitySystem::settleDeaths() {
   for (auto& [id, player] : players) settleDeath(player);
 }
@@ -468,6 +485,8 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
     player.forcedMs = 0.0f;
     player.forcedBy = 0;
     player.stateFlags = PlayerFlags::Dead;
+    if (player.soulSpent)
+      player.stateFlags |= PlayerFlags::SoulSpent;
     player.prevButtons = player.buttons;
     return;
   }
@@ -570,6 +589,8 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   if (player.hiddenMs > 0.0f || player.intangibleMs > 0.0f) {
     flags |= PlayerFlags::Hidden;
   }
+  if (player.soulSpent)
+    flags |= PlayerFlags::SoulSpent;
   player.stateFlags = flags;
 }
 

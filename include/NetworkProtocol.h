@@ -74,6 +74,7 @@ constexpr uint8_t Rooted = 0x04;      // stunned / snared: input moves nothing
 constexpr uint8_t Charging = 0x08;    // holding a charge or channel
 constexpr uint8_t Hidden = 0x10;      // stealth / intangible / blade form
 constexpr uint8_t Stunned = 0x20;
+constexpr uint8_t SoulSpent = 0x40; // battle-rezzed once: no second rez
 }  // namespace PlayerFlags
 
 // NetworkEnemyState::flags
