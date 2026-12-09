@@ -21,6 +21,31 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-09: Heals go to what is hovered; Hallowing is instant with two charges; lantern 1.5x
+- **Decision:** an ally-targeted heal goes to the crewmate whose body or
+  crew frame is under the cursor, else the lantern under the cursor, else
+  the selected crewmate, else the caster (Isaac). It no longer goes to "the
+  ally nearest the cursor" anywhere in range. The lantern goes on a
+  crewmate's back only when they are hovered. Hallowing is instant with two
+  charges, one back every 5 s. The lantern's light grows from 220 to 330.
+  The CPU pilot scores a Kindle spot and a rest spot for the lantern, moves
+  it and Kindles a tick later (both off the GCD), and keeps one Hallowing on
+  the tank and one on the most hurt other crewmate.
+- **Pillars:** Clarity (you heal exactly who you point at, body or frame);
+  Strategic Crunch (two Hallowings to place, no 1.5 s cast to wait on);
+  Creative Builds (lantern placement matters: what a Kindle there reaches).
+  Trades a little forgiveness: a sloppy cursor no longer snaps to someone.
+- **Why:** the human asked for hover-only targeting, two-charge instant
+  Hallowing and a wider lantern. The selected crewmate and self as
+  fallbacks, the 45 px lantern hover and the pilot's lantern scoring are
+  the agent's calls, for review. Only Isaac's kit reads the new hover so
+  far; other kits' ally abilities still use the cursor point.
+- **Status:** Accepted (requested by a human) for targeting, charges and
+  radius; Built, needs review for the fallbacks and the pilot.
+- **Where:** include/NetworkProtocol.h, src/ClientPrediction.cpp,
+  src/ArenaCrewHud.cpp, src/ArenaHud.cpp, src/CharacterKits.cpp,
+  src/CrewBrain.cpp, assets/ai/crew/Isaac.xml, tests/test_isaac_kit.cpp
+
 ## 2026-12-09: CPU crew step out of telegraphs and ground zones
 - **Decision:** The crew brain's pilots (`CrewBrain::dodge`) now get out of
   enemy mechanics:
