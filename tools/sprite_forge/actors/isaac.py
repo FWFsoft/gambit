@@ -83,16 +83,24 @@ def current():
 
 
 # His hand-keyed motion keeps these: the open-palm stance is his outline
-# (silhouette.py). The kit's moves come from Mixamo's magic pack.
-KEEP = ("idle", "run", "hit", "death")
+# (silhouette.py). Three keyed moves were made for him and nobody else, so
+# they stay too, under the kit's names: Ray's two-palm push, the arms flung
+# wide of Kindle (keyed as "flash") and the hand that comes down in blessing
+# for Answered Prayer (keyed as "blessing").
+KEEP = {"idle": "idle", "hit": "hit", "death": "death", "ray": "ray",
+        "flash": "kindle", "blessing": "prayer"}
 
 
 def clips():
-    """The twelve-button kit (docs/design/ISAAC_KIT.md): idle, run, hit and
-    death are his own keyed motion; the moves are Mixamo's magic pack,
-    retargeted onto him (tools/sprite_forge/mixamo.py)."""
+    """The twelve-button kit (docs/design/ISAAC_KIT.md): idle, hit, death and
+    three moves are his own keyed motion; the rest are Mixamo takes,
+    retargeted onto him (tools/sprite_forge/mixamo.py). None of them is a
+    take Zephyr uses: the two were cut from the same magic pack once and
+    read as the same caster."""
+    import dataclasses
     ready = stance()
-    out = [c for c in anim.bake(current(), rig(), ready) if c.name in KEEP]
+    out = [dataclasses.replace(c, name=KEEP[c.name])
+           for c in anim.bake(current(), rig(), ready) if c.name in KEEP]
     for name, spec in MOCAP_KIT.items():
         c = mocap_clip(name, spec, ready)
         if c is not None:
@@ -102,23 +110,22 @@ def clips():
 
 # name: (take, window of the take (0..1), frames, fps, loop). The game loops
 # "cast" (or "benediction_cast") while a heal winds up; the rest play on the
-# release (src/ArenaView.cpp).
+# release (src/ArenaView.cpp). A paladin's and a priest's motion: big,
+# two-handed, deliberate, prayer for the long heal.
 MOCAP_KIT = {
-    "palm": ("m1h_01", (0.1, 0.5), 6, 16, False),             # auto
-    "cast": ("cast1h", (0.0, 0.6), 10, 12, True),             # W, E winding up
-    "benediction_cast": ("cast2h", (0.2, 0.7), 10, 12, True), # Q winding up
-    "benediction": ("m2h_01", (0.1, 0.6), 8, 14, False),      # Q
-    "mending": ("m1h_02", (0.0, 0.5), 7, 16, False),          # W
-    "hallowing": ("m1h_03", (0.1, 0.6), 7, 14, False),        # E
-    "ray": ("m2h_04", (0.0, 0.35), 7, 14, False),             # Shift+Q
-    "sanctuary": ("block_start", (0.0, 1.0), 6, 14, False),   # Shift+W
-    "vow": ("block_react", (0.0, 0.6), 7, 14, False),         # Shift+E
-    "dawn": ("area_02", (0.4, 0.8), 8, 12, False),            # R
-    "kindle": ("area_01", (0.0, 0.6), 8, 14, False),          # D
-    "lantern": ("crouch", (0.0, 0.6), 7, 14, False),          # F: sets it down
-    "last_light": ("m2h_05", (0.0, 0.6), 9, 14, False),       # Shift+R
-    "prayer": ("cast1h", (0.0, 0.3), 4, 16, False),           # Shift+D
-    "intercession": ("jump_run", (0.0, 1.0), 8, 14, False),   # Shift+F
+    "run": ("slow_run", (0.0, 1.0), 10, 12, True),             # a heavy jog
+    "palm": ("conjure", (0.64, 0.80), 6, 16, False),           # auto: thrown light
+    "cast": ("spell1h", (0.48, 0.67), 8, 12, True) ,           # W, E winding up
+    "benediction_cast": ("pray_stand", (0.0, 1.0), 12, 8, True),  # Q: he prays
+    "benediction": ("spell2h", (0.12, 0.45), 8, 14, False),    # Q
+    "mending": ("heal", (0.1, 0.45), 7, 16, False),            # W
+    "hallowing": ("ss_cast", (0.35, 0.65), 7, 14, False),      # E
+    "sanctuary": ("ss_power", (0.0, 0.35), 7, 14, False),      # Shift+W
+    "vow": ("ss_block", (0.2, 1.0), 6, 14, False),             # Shift+E: braced
+    "dawn": ("wide_arm", (0.3, 0.75), 9, 12, False),           # R
+    "lantern": ("crouch", (0.0, 0.6), 7, 14, False),           # F: sets it down
+    "last_light": ("resurrect", (0.05, 0.5), 9, 14, False),    # Shift+R
+    "intercession": ("jump_run", (0.0, 1.0), 8, 14, False),    # Shift+F
 }
 
 
