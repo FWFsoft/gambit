@@ -86,7 +86,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Open:**
   - Arena mode still stands everyone up between rounds
     (`bringPlayersHome`).
-  - Rekindle uses Ray's icon until there is new art.
   - Devotion lost Ray's ~60 a run, and Mending and Hallowing now carry
     it.
 - **Status:** Accepted (requested by a human); the flavors are Proposed;

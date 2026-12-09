@@ -345,11 +345,10 @@ static const KitInfo KITS[] = {
      true,
      {
          {},  // 4: the infusion core (not keyed on this layout yet)
-         // Rekindle, his battle rez (replaced Ray of Benevolence; the icon
-         // is still Ray's until new art).
+         // Rekindle, his battle rez (replaced Ray of Benevolence).
          {"kit.isaac.ability5.name", "kit.isaac.ability5.desc", 60000.0f,
           AbilityMode::Tap, 0.0f, "kit.isaac.ability5.short", true,
-          "assets/ui/abilities/isaac_sq_ray_of_benevolence.png", 2000.0f},
+          "assets/ui/abilities/isaac_sq_rekindle.png", 2000.0f},
          {"kit.isaac.ability6.name", "kit.isaac.ability6.desc", 45000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_sw_sanctuary.png"},
