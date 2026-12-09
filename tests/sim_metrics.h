@@ -147,6 +147,12 @@ struct Hero {
   // on allies (ally-ticks) and on engaged enemies (enemy-ticks), by
   // "Effect (button)".
   std::map<std::string, int> buffTicks;
+  // Debuffs on this hero, alive in a pull: ticks under any, under one
+  // Mending can cleanse, the sum of debuffs (distinct) and of their stacks,
+  // and ticks under each.
+  int debuffAny = 0, debuffCleansable = 0;
+  long debuffCount = 0, debuffStacks = 0;
+  std::map<std::string, int> debuffOn;
   std::map<std::string, std::map<std::string, int>> buffFrom;
   std::map<std::string, int> givenAllies, givenEnemies;
   // Ledger totals when the pull started, and ticks alive in it.
@@ -506,8 +512,20 @@ class Run {
       {
         const ActiveEffects& fx = abilities.effects().getPlayerEffects(id);
         bool hard = false;
+        int nDebuffs = 0;
+        bool cleansable = false;
         for (const EffectInstance& e : fx.effects) {
           const std::string name = EffectRegistry::get(e.type).name;
+          if (EffectRegistry::getCategory(e.type) == EffectCategory::Debuff) {
+            nDebuffs++;
+            h.debuffStacks += e.stacks;
+            h.debuffOn[name]++;
+            const EffectDefinition& def = EffectRegistry::get(e.type);
+            if (def.hasOpposite &&
+                EffectRegistry::getCategory(def.oppositeEffect) != EffectCategory::Debuff &&
+                !fx.hasEffect(EffectType::Doomed))
+              cleansable = true;
+          }
           if (e.type == EffectType::Stunned || e.type == EffectType::Grappled ||
               e.type == EffectType::Confused) {
             if (!hard) h.ccTakenBy[name + " by " + enemyName(e.creditId)]++;
@@ -528,6 +546,9 @@ class Run {
         }
         h.ccTaken += hard;
         h.iCc += hard;
+        h.debuffAny += nDebuffs > 0;
+        h.debuffCleansable += cleansable;
+        h.debuffCount += nDebuffs;
       }
       for (int s = 1; s < SLOTS; s++) {
         if (h.timed[s] && p.cooldownMs[s] <= 0.0f) h.readyTicks[s]++;
@@ -727,6 +748,11 @@ class Run {
       out[n + "mitigated on me %"] =
           L.rawIn > 0 ? 100.0 * now[9] / L.rawIn : 0.0;
       out[n + "hard CC'd %"] = 100.0 * h.ccTaken / std::max(1, h.fightTicks);
+      out[n + "debuffed %"] = 100.0 * h.debuffAny / std::max(1, h.fightTicks);
+      out[n + "cleansable debuff %"] =
+          100.0 * h.debuffCleansable / std::max(1, h.fightTicks);
+      out[n + "debuffs (avg)"] =
+          static_cast<double>(h.debuffCount) / std::max(1, h.fightTicks);
       out[n + "casts fizzled"] = h.fizzled;
       out[n + "buttons used"] = buttons(id).first;
       float dmg = 0, open = 0;
@@ -1116,7 +1142,22 @@ class Run {
         std::fprintf(f, "}");
         first = false;
       }
-      std::fprintf(f, "},\n   \"gaveHeroes\": ");
+      {
+        const float ft = static_cast<float>(std::max(1, h.fightTicks));
+        std::fprintf(f,
+                     "},\n   \"debuffs\": {\"anyShare\": %.3f, \"cleansableShare\": %.3f, "
+                     "\"avgCount\": %.3f, \"avgStacks\": %.3f, \"share\": {",
+                     h.debuffAny / ft, h.debuffCleansable / ft, h.debuffCount / ft,
+                     h.debuffStacks / ft);
+        first = true;
+        for (const auto& [name, n] : h.debuffOn) {
+          std::fprintf(f, "%s\"%s\": %.3f", first ? "" : ", ", jsonEscape(name).c_str(),
+                       n / ft);
+          first = false;
+        }
+      }
+      std::fprintf(f, "}");
+      std::fprintf(f, ",\n   \"gaveHeroes\": ");
       writeTicks(f, h.givenAllies);
       std::fprintf(f, ", \"gaveEnemies\": ");
       writeTicks(f, h.givenEnemies);
