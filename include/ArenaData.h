@@ -1391,7 +1391,13 @@ constexpr float ISAAC_MANA_REGEN_IDLE = 8.0f;
 constexpr float ISAAC_COMBAT_MS = 5000.0f;
 constexpr float ISAAC_DEVOTION_MAX = 5.0f;
 constexpr float ISAAC_LIGHT_MAX = 150.0f;
-constexpr float ISAAC_LANTERN_RADIUS = 220.0f;
+// 330: 1.5x the first 220 (a human, 2026-12-09: "a bit too tiny").
+constexpr float ISAAC_LANTERN_RADIUS = 330.0f;
+constexpr float ISAAC_LANTERN_REACH = 520.0f;   // how far he throws it
+// A lantern within this of an ally goes on their back (Lantern, F).
+constexpr float ISAAC_LANTERN_SNAP = 110.0f;
+// Kindle burns each enemy in the light for this share of its Light.
+constexpr float ISAAC_KINDLE_SMITE_SHARE = 0.5f;
 constexpr float ISAAC_HEAL_RANGE = 480.0f;
 constexpr uint8_t ISAAC_STORED_SANCTUARY_BIT = 0x01;
 constexpr uint8_t ISAAC_STORED_LAST_LIGHT_BIT = 0x02;

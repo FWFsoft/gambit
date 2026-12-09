@@ -1601,6 +1601,108 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
         continue;
       kindleHeal += std::min(me.propX, std::max(0.0f, p.maxHealth - p.health));
     }
+    // Where the lantern should stand (a human, 2026-12-09). Candidates:
+    // each ally, each enemy, the midpoint of every ally and enemy, and where
+    // it stands now; only those he can throw it to, and not on an ally (it
+    // would go on their back). Two scores:
+    //  - kindleAt: what a Kindle there does now. Its Light on each ally, up
+    //    to what they miss; a stored Sanctuary or Last Light, half a bar on
+    //    each hurt ally; a stored cleanse, a fifth of a bar on each dirty
+    //    one; and a third of the damage it burns into enemies.
+    //  - restAt: where it waits between Kindles. Overheal fills it from
+    //    anywhere, so what counts is a Benediction cast on it: one point per
+    //    enemy it burns, and half a point per ally (more when hurt) the next
+    //    Kindle reaches.
+    // Lantern is off the GCD and instant, and so is Kindle: moving it to
+    // the Kindle spot and Kindling there are one motion, a tick apart.
+    const bool storedSave =
+        (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT | ISAAC_STORED_LAST_LIGHT_BIT)) != 0;
+    const bool storedCleanse = (me.kitMode & ISAAC_STORED_CLEANSE_BIT) != 0;
+    auto kindleAt = [&](float x, float y) {
+      float v = 0.0f;
+      for (const auto &[pid, p] : players) {
+        if (p.isDead() || p.characterId == 0 || dist(p.x, p.y, x, y) > ISAAC_LANTERN_RADIUS)
+          continue;
+        v += std::min(me.propX, std::max(0.0f, p.maxHealth - p.health));
+        if (storedSave && frac(p) < 0.8f)
+          v += 0.5f * p.maxHealth;
+        if (storedCleanse && dirt(pid) >= 0.04f)
+          v += 0.2f * p.maxHealth;
+      }
+      for (const auto &[eid, e] : enemies) {
+        if (hostile(e) && dist(e.x, e.y, x, y) <= ISAAC_LANTERN_RADIUS)
+          v += ISAAC_KINDLE_SMITE_SHARE * me.propX / 3.0f;
+      }
+      return v;
+    };
+    auto restAt = [&](float x, float y) {
+      float v = 0.0f;
+      for (const auto &[eid, e] : enemies) {
+        if (hostile(e) && dist(e.x, e.y, x, y) <= ISAAC_LANTERN_RADIUS)
+          v += 1.0f;
+      }
+      for (const auto &[pid, p] : players) {
+        if (!p.isDead() && p.characterId != 0 &&
+            dist(p.x, p.y, x, y) <= ISAAC_LANTERN_RADIUS)
+          v += 0.5f + 2.0f * (1.0f - frac(p));
+      }
+      return v;
+    };
+    std::vector<std::pair<float, float>> cands;
+    std::vector<std::pair<float, float>> crewAt, foesAt;
+    for (const auto &[pid, p] : players) {
+      if (!p.isDead() && p.characterId != 0)
+        crewAt.emplace_back(p.x, p.y);
+    }
+    for (const auto &[eid, e] : enemies) {
+      if (hostile(e) && dist(e.x, e.y, me.x, me.y) <= ISAAC_LANTERN_REACH + ISAAC_LANTERN_RADIUS)
+        foesAt.emplace_back(e.x, e.y);
+    }
+    cands.insert(cands.end(), crewAt.begin(), crewAt.end());
+    cands.insert(cands.end(), foesAt.begin(), foesAt.end());
+    for (const auto &a : crewAt)
+      for (const auto &b : foesAt)
+        cands.emplace_back(0.5f * (a.first + b.first), 0.5f * (a.second + b.second));
+    const float lanternX = me.kitX, lanternY = me.kitY;
+    const float kindleHere = kindleAt(lanternX, lanternY);
+    const float restHere = me.linkId == 0 ? restAt(lanternX, lanternY) : -1.0f;
+    float kindleBest = kindleHere, restBest = restHere;
+    std::pair<float, float> kindleSpot{lanternX, lanternY}, restSpot{lanternX, lanternY};
+    for (const auto &c : cands) {
+      if (dist(me.x, me.y, c.first, c.second) > ISAAC_LANTERN_REACH - 10.0f)
+        continue;
+      bool onAlly = false;
+      for (const auto &a : crewAt)
+        onAlly = onAlly || dist(a.first, a.second, c.first, c.second) < ISAAC_LANTERN_SNAP + 5.0f;
+      if (onAlly)
+        continue;
+      const float k = kindleAt(c.first, c.second);
+      if (k > kindleBest) {
+        kindleBest = k;
+        kindleSpot = c;
+      }
+      const float r = restAt(c.first, c.second);
+      if (r > restBest) {
+        restBest = r;
+        restSpot = c;
+      }
+    }
+    // What a Kindle must do to be worth its 10 s: most of the Light it
+    // holds; anything at all once the Light is about to spill over the cap;
+    // a little with a save or cleanse stored (spend those where they land).
+    const float kindleNeed =
+        storedSave || storedCleanse ? 40.0f
+        : me.propX >= 135.0f        ? 20.0f
+                                    : std::max(40.0f, 0.6f * me.propX);
+    hero->aims["kindleSpot"] = kindleSpot;
+    hero->aims["restSpot"] = restSpot;
+    bb.set("kindleHere", static_cast<double>(kindleHere));
+    bb.set("kindleBest", static_cast<double>(kindleBest));
+    bb.set("kindleNeed", static_cast<double>(kindleNeed));
+    bb.set("restHere", static_cast<double>(restHere));
+    bb.set("restBest", static_cast<double>(restBest));
+    bb.set("restMove", static_cast<double>(
+        dist(restSpot.first, restSpot.second, lanternX, lanternY)));
     const Player *tankP = nullptr;
     if (tank != 0) {
       auto t = players.find(tank);

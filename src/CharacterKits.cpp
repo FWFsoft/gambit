@@ -849,7 +849,7 @@ class IsaacKit : public Kit {
   // at it smites every enemy in its light, and Kindle's Light burns them
   // for a share of what it heals.
   static constexpr float LANTERN_SMITE = 80.0f;
-  static constexpr float KINDLE_SMITE_SHARE = 0.5f;
+  static constexpr float KINDLE_SMITE_SHARE = Arena::Tuning::ISAAC_KINDLE_SMITE_SHARE;
   static constexpr float HALLOW_TICK = 0.04f;   // per pulse, 5 pulses
   static constexpr float HALLOW_MS = 10000.0f;
   static constexpr float HALLOW_PULSE_MS = 2000.0f;
@@ -871,7 +871,7 @@ class IsaacKit : public Kit {
   static constexpr float PAIN_TO_MANA = 0.5f;  // of the damage he takes for them
   static constexpr float RAY_RANGE = 260.0f;
   static constexpr float PALM_RANGE = 240.0f;
-  static constexpr float LANTERN_REACH = 520.0f;
+  static constexpr float LANTERN_REACH = Arena::Tuning::ISAAC_LANTERN_REACH;
 
   struct Hallow {
     uint32_t ally = 0;  // 0: the lantern
@@ -1428,7 +1428,7 @@ class IsaacKit : public Kit {
       case F: {
         // Lantern: on an ally near the cursor, else on the ground there.
         Player* bearer = nullptr;
-        float best = 110.0f;
+        float best = Arena::Tuning::ISAAC_LANTERN_SNAP;
         for (auto& [pid, p] : sys.allPlayers()) {
           if (!ally(p)) continue;
           if (dist(self.x, self.y, p.x, p.y) > LANTERN_REACH) continue;

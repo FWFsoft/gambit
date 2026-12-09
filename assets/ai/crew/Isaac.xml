@@ -24,23 +24,32 @@
            on the one in danger, and they could die before it lands. -->
       <Cast name="Answered Prayer" slot="13" aim="danger"
             _while="casting &amp;&amp; castOnDanger &amp;&amp; 1.5 > ttd &amp;&amp; !prayer &amp;&amp; ready13"/>
-      <!-- A stored save goes out to everyone in the light: when someone
-           there is dying, or just before a blow lands on two or more. -->
-      <Cast name="Kindle (stored save)" slot="10" aim="target"
-            _while="lanternHolds &amp;&amp; ((dangerInLight &amp;&amp; 2.5 > ttd) || (spikeInLight >= 2 &amp;&amp; 0.5 > spikeIn)) &amp;&amp; ready10"/>
-      <!-- A Mending stored in the lantern: Kindle cleanses all in its light. -->
-      <Cast name="Kindle (cleanse)" slot="10" aim="target"
-            _while="cleanseStored &amp;&amp; dirtyInLight >= 1 &amp;&amp; ready10"/>
-      <!-- Light worth spending: it would heal most of what it holds, or the
-           lantern is full (Light past the cap is lost) and there are
-           enemies in it to burn. -->
+      <!-- The lantern (a human, 2026-12-09). Lantern and Kindle are both
+           off the GCD and instant, so "move it, then Kindle" is one motion,
+           a tick apart. kindleHere / kindleBest: what a Kindle would do
+           where the lantern stands / at the best spot he can throw it to
+           (Light on the hurt, a stored save or cleanse on those it helps,
+           a third of the damage it burns). kindleNeed: what makes a Kindle
+           worth its 10 s (most of the Light; any once it is near the cap;
+           a little with a save or cleanse stored).
+           Before a blow lands on two or more in the light, a stored save
+           goes out at once. -->
+      <Cast name="Kindle (stored save, before a hit)" slot="10" aim="target"
+            _while="lanternHolds &amp;&amp; spikeInLight >= 2 &amp;&amp; 0.5 > spikeIn &amp;&amp; ready10"/>
+      <!-- Worth it where it stands, and no spot much better: Kindle. -->
       <Cast name="Kindle" slot="10" aim="target"
-            _while="light >= 60 &amp;&amp; kindleHeal >= light * 0.6 &amp;&amp; ready10"/>
-      <Cast name="Kindle (full)" slot="10" aim="target"
-            _while="light >= 135 &amp;&amp; (enemiesInLight >= 1 || kindleHeal >= 40) &amp;&amp; ready10"/>
-      <!-- Set up: the lantern on the pack, by the tank. -->
-      <Cast name="Lantern" slot="11" aim="lanternSpot"
-            _while="hasTarget &amp;&amp; lanternFar &amp;&amp; ready11"/>
+            _while="ready10 &amp;&amp; kindleHere >= kindleNeed &amp;&amp; (kindleHere * 1.25 + 10 >= kindleBest || !ready11)"/>
+      <!-- Worth it somewhere else: throw the lantern there (the Kindle
+           above fires next tick). This is also how a Sanctuary, Last Light
+           or Mending stored in the lantern gets carried to who needs it. -->
+      <Cast name="Lantern (to Kindle)" slot="11" aim="kindleSpot"
+            _while="ready10 &amp;&amp; ready11 &amp;&amp; kindleBest >= kindleNeed"/>
+      <!-- Between Kindles it waits where a Benediction on it burns the most
+           enemies and the next Kindle reaches the most allies (overheal
+           fills it from anywhere). Moved only for a clear gain, so it does
+           not chase every step of the fight. -->
+      <Cast name="Lantern (rest)" slot="11" aim="restSpot"
+            _while="ready11 &amp;&amp; restBest >= restHere + 1.5 &amp;&amp; restMove > 120"/>
       <!-- A cast roots him and cannot be called off, and the rest are on
            the GCD: nothing else until it lands. -->
       <AlwaysSuccess name="Let the cast land" _while="casting"/>
@@ -63,8 +72,11 @@
       <!-- ==== Someone is going down: the save ladder (cheapest first) ==== -->
       <Cast name="Martyr's Vow" slot="7" aim="danger"
             _while="dangerOther &amp;&amp; 5 > ttd &amp;&amp; hp > 0.7 &amp;&amp; !dangerSaved &amp;&amp; mana >= 5 &amp;&amp; ready7"/>
+      <!-- Sanctuary into the lantern, then Kindle (the stored save makes
+           the Kindle spot worth it at once): one Sanctuary on everyone in
+           the light. Needs Kindle ready, or it would sit there. -->
       <Cast name="Sanctuary (into the lantern)" slot="6" aim="lantern"
-            _while="hurtInLight >= 2 &amp;&amp; dangerInLight &amp;&amp; 3 > ttd &amp;&amp; !lanternHolds &amp;&amp; lanternInReach &amp;&amp; mana >= 8 &amp;&amp; ready6"/>
+            _while="hurtInLight >= 2 &amp;&amp; dangerInLight &amp;&amp; 3 > ttd &amp;&amp; !lanternHolds &amp;&amp; lanternInReach &amp;&amp; mana >= 8 &amp;&amp; ready6 &amp;&amp; ready10"/>
       <Cast name="Sanctuary" slot="6" aim="danger"
             _while="2 > ttd &amp;&amp; !dangerSaved &amp;&amp; mana >= 8 &amp;&amp; ready6"/>
       <Cast name="Last Light" slot="12" aim="danger"
@@ -105,14 +117,15 @@
             _while="tankInReach &amp;&amp; ttd > 3 &amp;&amp; 0.9 > tankHp &amp;&amp; mana >= 40 &amp;&amp; ready3"/>
 
       <!-- ==== A lull: fight with the lantern ==== -->
-      <!-- Build Devotion and mana with Ray when it is not near full. -->
-      <Cast name="Ray of Benevolence" slot="5" aim="target"
-            _while="hasTarget &amp;&amp; 240 > tDist &amp;&amp; 4 > devotion &amp;&amp; ready5"/>
-      <!-- Spend it: a fast Benediction into the lantern burns the enemies
-           in its light and fills it for the next Kindle. Mana is kept for
-           the heals (above 45), and the Light must have room. -->
+      <!-- Spend Devotion: a fast Benediction into the lantern (at rest on
+           the pack) burns every enemy in its light and fills it for the
+           next Kindle. Mana is kept for the heals, and the Light must have
+           room. -->
       <Cast name="Benediction (into the lantern)" slot="1" aim="lantern"
-            _while="lanternInReach &amp;&amp; enemiesInLight >= 1 &amp;&amp; devotion >= 3 &amp;&amp; mana >= 45 &amp;&amp; 110 > light &amp;&amp; ready1"/>
+            _while="lanternInReach &amp;&amp; enemiesInLight >= 2 &amp;&amp; devotion >= 3 &amp;&amp; mana >= 40 &amp;&amp; 140 > light &amp;&amp; ready1"/>
+      <!-- Build it: Ray, when Devotion is low. -->
+      <Cast name="Ray of Benevolence" slot="5" aim="target"
+            _while="hasTarget &amp;&amp; 240 > tDist &amp;&amp; 3 > devotion &amp;&amp; ready5"/>
       <!-- Otherwise Palm of Light, the auto-attack (Devotion and mana). -->
     </Fallback>
   </BehaviorTree>
