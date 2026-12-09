@@ -1156,7 +1156,7 @@ class Run {
           first = false;
         }
       }
-      std::fprintf(f, "}");
+      std::fprintf(f, "}}");  // the share map, then debuffs
       std::fprintf(f, ",\n   \"gaveHeroes\": ");
       writeTicks(f, h.givenAllies);
       std::fprintf(f, ", \"gaveEnemies\": ");
