@@ -21,6 +21,53 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-09: Isaac reworked: Benediction heals, Mending cleanses, the lantern fights, pain pays mana
+- **Decision:**
+  - **Wingers can deal damage** (ARCHETYPES.md: "No DMG" becomes "Low
+    DMG", well below a Striker's). Isaac's first: a Benediction cast on the
+    lantern smites every enemy in its light for 80, and Kindle burns the
+    enemies in its light for 50% of the Light it spends.
+  - **Mending is a cleanse, not a heal:** its heal drops from 15% to 5% of
+    the target's health (no cooldown). A Mending cast on the lantern is
+    stored, and the next Kindle cleanses every ally it reaches.
+  - **Mana:** Palm of Light pays 4 mana on an ally (and heals 4%), 2 on an
+    enemy (was 1.5, enemies only). Intercession and Martyr's Vow give back
+    50% of the damage he takes for the ally as mana.
+  - **Pilot** (assets/ai/crew/Isaac.xml): Benediction is the heal; Mending
+    only for a debuff worth 8% of the ally's bar (12% on the one in danger),
+    never on the tank while hit and never the same ally twice in 5 s; saves
+    before a telegraphed blow lands (Sanctuary, Intercession, Martyr's Vow);
+    the lantern stands between the tank and the pack; Palm weaves onto the
+    most hurt ally in reach. The ranged heroes no longer lean into the
+    lantern's light (it now stands on the pack).
+  - The sim shows his mana, Devotion and Light, and Answered Prayer as a
+    bar ending in a check or a cross.
+- **Pillars:** Strategic Crunch (Mending is a choice made for a debuff; he
+  is never stuck waiting on mana; saves are spent before the blow).
+  Comradery (his damage in a lull and his autos on allies help the team;
+  bleeding for an ally refuels him). Creative Builds (lantern build and
+  spend). Clarity (the gauges and prayer bars in the sim). Trades: Wingers
+  now take a little of the damage space the archetype table kept for
+  Strikers.
+- **Why:** in the sim he auto-attacked for nothing, spammed Mending (it was
+  his most mana-efficient heal: 15% for 6 mana) and cast Benediction 11
+  times a run. With Mending weak, mana ran dry 57% of the time (income
+  ~1050 a run, spend ~1430), which is a broken design, not a choice. The
+  human asked for Benediction-first healing, lantern damage, a stored
+  cleanse, mana from his autos on allies and from Intercession and Vow.
+  The numbers (5%, 80, 50%, 4/2 mana, 50% pain to mana, cleanse
+  thresholds) are the agent's calls, for review.
+  8-seed instance sim, before / after: Isaac HPS 26.5 / 41, DPS 0 / 29,
+  Benediction 11 / 65 casts a run, Mending 144 / 22, mana under 22 for
+  57% / 11% of the fight (57% was the first rework pass). Open: deaths
+  rose from 0.4 to 2.4 a run, chains of Wound and Poison deaths in pulls 4
+  and 5; not yet explained.
+- **Status:** Accepted (requested by a human) for the ideas; Built, needs
+  review for the numbers and the pilot.
+- **Where:** src/CharacterKits.cpp (IsaacKit), src/CrewBrain.cpp,
+  assets/ai/crew/Isaac.xml, docs/design/ARCHETYPES.md, tests/sim_metrics.h,
+  tools/sim_charts/index.html
+
 ## 2026-12-08: Mina plays football: her moves are Mixamo soccer takes
 - **Decision:** her twelve moves use 13 takes from Mixamo's Soccer Game
   Pack, retargeted onto her model (the human approved the download). Soccer

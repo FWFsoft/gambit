@@ -1432,6 +1432,28 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   input.aimX = hero->aims["target"].first;
   input.aimY = hero->aims["target"].second;
   hero->tree->tickExactlyOnce();
+  // Palm of Light, his auto-attack, swings by itself between casts. On a
+  // hurt ally in reach it heals them and pays more mana than on an enemy,
+  // so he weaves it into the crew: the most hurt ally Palm reaches, if any
+  // is missing a Palm's worth (4%). Otherwise the pilot's enemy target.
+  if (me.characterId == Arena::CharacterId::Isaac) {
+    const float reach = Arena::attackRange(me.characterId, me.resource) +
+                        Arena::Tuning::PLAYER_RADIUS + Arena::Tuning::ATTACK_RANGE_SLACK;
+    const Player *palm = nullptr;
+    for (const auto &[pid, p] : players) {
+      if (pid == me.id || p.isDead() || p.characterId == 0 || p.maxHealth <= 0.0f ||
+          p.health > 0.96f * p.maxHealth || dist(me.x, me.y, p.x, p.y) > reach)
+        continue;
+      if (!palm || p.health / p.maxHealth < palm->health / palm->maxHealth)
+        palm = &p;
+    }
+    if (palm) {
+      input.attackTargetId = palm->id;
+      input.controlFlags |= ControlFlags::TargetAlly;
+    } else {
+      input.controlFlags &= static_cast<uint8_t>(~ControlFlags::TargetAlly);
+    }
+  }
   if (!hero->lastCast.empty()) {
     trace[me.id].lastCast = hero->lastCast;
     trace[me.id].lastSlot = hero->lastCastSlot;

@@ -856,6 +856,13 @@ class IsaacKit : public Kit {
   static constexpr float VOW_SHARE = 0.3f;
   static constexpr float INTERCESSION_MS = 4000.0f;
   static constexpr float HEAVY_HIT = 0.1f;      // of the ally's health
+  // Mana (a human, 2026-12-09: waiting on mana is not a decision). Palm
+  // pays more on an ally than on an enemy, so he weaves his autos into the
+  // crew between casts; the saves that make him bleed for someone pay it
+  // back as mana (Intercession's hit, Martyr's Vow's share).
+  static constexpr float PALM_MANA_ALLY = 4.0f;
+  static constexpr float PALM_MANA_ENEMY = 2.0f;
+  static constexpr float PAIN_TO_MANA = 0.5f;  // of the damage he takes for them
   static constexpr float RAY_RANGE = 260.0f;
   static constexpr float PALM_RANGE = 240.0f;
   static constexpr float LANTERN_REACH = 520.0f;
@@ -983,6 +990,15 @@ class IsaacKit : public Kit {
     s.light += kept;
     sys.kitNote(id, std::string("light.") + why, kept);
     if (amount > kept) sys.kitNote(id, "light.lostAtCap", amount - kept);
+  }
+  void addMana(AbilitySystem& sys, uint32_t id, State& s, float amount,
+               const char* why) {
+    if (amount <= 0.0f) return;
+    const float kept =
+        std::min(amount, std::max(0.0f, Arena::Tuning::ISAAC_MANA_MAX - s.mana));
+    s.mana += kept;
+    sys.kitNote(id, std::string("mana.") + why, kept);
+    if (amount > kept) sys.kitNote(id, "mana.lostAtCap", amount - kept);
   }
   void addDevotion(AbilitySystem& sys, uint32_t id, State& s, float amount,
                    const char* why) {
@@ -1252,6 +1268,7 @@ class IsaacKit : public Kit {
         if (Player* a = autoAttackAlly(sys, self)) {
           give(sys, self, *a, 0.04f * a->maxHealth);
           sys.fxTether(self.x, self.y, a->x, a->y, 200.0f, VfxTheme::Holy);
+          addMana(sys, selfId, s, PALM_MANA_ALLY, "palmAlly");
           return;
         }
         Enemy* t = sys.findEnemy(self.attackTargetId);
@@ -1262,7 +1279,7 @@ class IsaacKit : public Kit {
         sys.fxDashTrail(self.x, self.y, t->x, t->y, VfxTheme::Holy);
         sys.fxBurst(t->x, t->y, 26.0f, VfxTheme::Holy);
         sys.touchEnemy(selfId, *t, DamageFlag::Basic);
-        s.mana = std::min(Arena::Tuning::ISAAC_MANA_MAX, s.mana + 1.5f);
+        addMana(sys, selfId, s, PALM_MANA_ENEMY, "palmEnemy");
         addDevotion(sys, selfId, s, 0.34f, "palm");
         s.combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
         break;
@@ -1293,8 +1310,7 @@ class IsaacKit : public Kit {
                           });
         const int paid = std::min(hits, 3);
         addDevotion(sys, selfId, s, static_cast<float>(paid), "ray");
-        s.mana = std::min(Arena::Tuning::ISAAC_MANA_MAX,
-                          s.mana + 3.0f * static_cast<float>(paid));
+        addMana(sys, selfId, s, 3.0f * static_cast<float>(paid), "ray");
         if (hits > 0) s.combatMs = Arena::Tuning::ISAAC_COMBAT_MS;
         break;
       }
@@ -1510,6 +1526,7 @@ class IsaacKit : public Kit {
                    VfxTheme::Holy);
       sys.damagePlayer(self, damage, 0);
       sys.noteGuardSlot(SF);
+      addMana(sys, self.id, s, damage * PAIN_TO_MANA, "intercession");
       return 0.0f;
     }
     // Martyr's Vow: he takes a share.
@@ -1517,6 +1534,7 @@ class IsaacKit : public Kit {
       const float share = damage * VOW_SHARE;
       sys.damagePlayer(self, share, 0);
       sys.noteGuardSlot(SE);  // after: his own hit resets the note
+      addMana(sys, self.id, s, share * PAIN_TO_MANA, "vow");
       damage -= share;
     }
     return prayerSave(sys, self, *target, damage);

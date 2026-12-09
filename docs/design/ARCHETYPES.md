@@ -29,7 +29,7 @@ traits of their own.
 | Playmaker | Peel: crowd-control enemies to set up plays | **No DMG** | CC, Mobility | | Healing, Resilience | | DMG |
 | Defender | Soak: protect the ship and allies | **No mobility** | Resilience | | CC, Healing | DMG | Mobility |
 | Striker | Kill: capitalise on openings | **No crowd control** | DMG | | Mobility, Resilience | Healing | CC |
-| Winger | Heal: help those in need | **No DMG** | Healing | Mobility | CC, Resilience | | DMG |
+| Winger | Heal: help those in need | **Low DMG** (some, never a Striker's) | Healing | Mobility | CC, Resilience | | DMG |
 
 The maxima are compared across the cast with each character's base kit
 plus its synergy with infusions. Example: no Playmaker may out-heal a
@@ -37,8 +37,11 @@ Winger.
 
 ## Why
 
-- **Wingers and Playmakers deal no damage.** Every character gains damage
-  from infusions. A character with heavy AoE crowd control and any base
+- **Wingers deal some damage; Playmakers none.** (Changed 2026-12-09 by a
+  human: in an M+ style fight, a healer with no damage has nothing to do
+  when no damage is coming in. Every Winger gets a way to help the party
+  with damage in a lull, kept well below a Striker's.) Every character
+  gains damage from infusions. A character with heavy AoE crowd control and any base
   damage would steamroll from minute one once an on-hit infusion lands.
   Their healing and crowd control should instead feel very powerful.
 - **Strikers wait for an opening.** Like a shooting guard, they rarely make
