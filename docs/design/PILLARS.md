@@ -22,19 +22,55 @@ these four pillars in mind, including the small ones nobody will review.
 > consequences on the game's outcome. Use countdown timers, limited
 > resources, and escalating challenges to sustain pressure.
 
-**In practice**
+**What it means (Noah, 2026-12-09; this overrides older readings)**
 
-- A choice with an obvious right answer is not a choice. Prefer trade-offs
-  (one more fight vs. head back to the ship, carry scrap vs. keep both hands
-  free) over flat upgrades.
-- Pressure comes from the clock and from scarcity. Before adding something
-  that removes pressure (free healing, unlimited resources, longer timers),
-  ask what replaces it.
-- **Key insight:** time is scarce, so dead time feels very bad. Running
-  through explored, empty areas just to get from A to B should never be
-  required. Fix it with travel options or by putting something worth
-  stopping for along the way.
-- Escalation matters: later rounds should demand more than earlier ones.
+Strategic Crunch is a pillar simply because you don't have unlimited time
+to decide which direction you are going to take, and you don't have
+infinite time in the game to decide what the best build is. Limited time
+forces real choices between valuable options. The focus is on providing
+**value for time investment**, and **multiple options with limited time**.
+
+Walk time between camps, or kill speed being long, in no way affects
+Strategic Crunch, and is not a meaningful source of churn. Do not reach for
+walk speed, pack spacing or fight length in the name of this pillar.
+
+**Good crunch**
+
+- Instances take ~5 minutes to clear, but rounds only last 5 minutes.
+  Choosing to do an instance is a commitment: you are choosing it over
+  something else.
+- You have a long-cooldown move that heals your target to full, and their
+  health bar is moving down rapidly.
+- Valuable items are placed far away from each other on the map; you only
+  have time to grab one.
+
+**Things that hurt crunch**
+
+- Making combat turn-based.
+- Clumping everything players want together, so they can get everything
+  without having to make a choice. ("Cluster it so there's less boring
+  walking" is the opposite of this pillar.)
+
+**How to apply it now: imagine the clock**
+
+Limited time doesn't even have to exist yet. Apply the pillar by
+*imagining* how time pressure would shape the choice:
+
+1. Ask: "If I had 30 s to do this, what would I skip and what would I do?"
+2. Make the skippable stuff more valuable, until it is hard to know which
+   you would choose when put under the gun.
+3. Build multiple paths or options now, and note that timing will need to
+   be squeezed later to create the crunch.
+
+**Not now**
+
+- Do not tune walk speed, pack spacing, travel time, timers, kill speed or
+  difficulty. Difficulty waits until the four heroes, and the way the CPU
+  pilots them, look like a beta version of gameplay for one character in
+  each role.
+- Do not cite this pillar to push back on a design call about pace or
+  layout. If you think something truly costs crunch, say it in the terms
+  above: which valuable option is the player no longer choosing between?
 
 ## 2. Comradery in Competition
 

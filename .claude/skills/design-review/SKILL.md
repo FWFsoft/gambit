@@ -22,9 +22,11 @@ of the design.
 
 3. Score the change against each pillar: **serves**, **neutral** or
    **weakens**, with one concrete sentence each. Use these questions:
-   - **Crunch:** Does it add a real trade-off or pressure, or remove one?
-     Does it create dead time, such as walking through empty space or
-     waiting with nothing to decide?
+   - **Crunch:** With limited time, does it give players a choice between
+     valuable options, or remove one (e.g. by clumping everything they want
+     together)? Imagine a 30 s clock: what would they skip, and is that
+     thing valuable enough to make the choice hard? Walk time, pack
+     spacing and kill speed are not Crunch questions; don't tune them yet.
    - **Comradery in Competition:** Can one player now deny another's fun?
      Does individual skill show, and does it help the team?
    - **Creative Builds:** Does it combine with existing systems (effects,
