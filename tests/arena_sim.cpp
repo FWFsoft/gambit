@@ -2774,15 +2774,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       int slot = 0;
       for (auto& [id, p] : players) {
         if (p.characterId == 0) continue;
-        // Permadeath: the dead stay dead for the run. Their bodies come
-        // with the crew (in play they would walk back to them after the
-        // fight), so a battle rez still in hand can raise them now.
-        if (p.isDead()) {
-          p.x = sx + (slot % 2) * 60.0f - 30.0f;
-          p.y = sy + (slot / 2) * 60.0f - 30.0f;
-          slot++;
-          continue;
-        }
+        // Permadeath: the dead stay dead, where they fell, for the run.
+        if (p.isDead()) continue;
         abilities.effects().clearEntity(id, false);
         p.health = p.maxHealth;
         p.deathTime = 0.0f;
@@ -3184,6 +3177,21 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       if (r.wiped) {
         runOver = true;
         break;
+      }
+      // Permadeath: before the crew moves on, a Winger with a battle rez
+      // walks back to any body it can still raise and raises it (the
+      // pilot does it at high priority; up to a Rekindle cooldown and the
+      // walk). Bodies stay where they fell.
+      for (int w = 0; w < 75 * 60; w++) {
+        bool raisable = false, rezzer = false;
+        for (auto& [id, p] : players) {
+          if (p.characterId == 0) continue;
+          if (p.isDead() && !p.soulSpent) raisable = true;
+          if (p.isAlive() && p.characterId == Arena::CharacterId::Isaac) rezzer = true;
+        }
+        if (!raisable || !rezzer) break;
+        sim.step();
+        metrics.step();
       }
       // Anything chained in and still up is finished before the next pull.
       break;

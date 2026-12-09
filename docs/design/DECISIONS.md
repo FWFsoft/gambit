@@ -37,7 +37,11 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     where they fell). They rise with 40% health plus all the lantern's
     Light.
   - The pilot sets the lantern on a body out of reach, casts when nobody
-    else is about to die (ttd > 3 s), and walks into reach of a body.
+    else is about to die in the 2 s cast, and walks to a body he cannot
+    reach, even after the fight.
+  - Rekindle is high priority (a human, 2026-12-09): only Answered Prayer
+    and the stored-save Kindle come before it. Bodies stay where they
+    fell.
 - **Proposed flavors for the other Wingers** (not built; their kits are
   still four-slot arena kits with no key free):
   - **Eliana, Rewoven:** raises a body inside her Sanctuary Totem's field.
@@ -65,15 +69,20 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Sim (8 seeds, ArenaSim --instance --brain):**
   - **Before:** deaths 1.0 a run, every one free.
   - **After:**
-    - 8 deaths in all;
-    - 6 raised by Rekindle, and 2 dead for good: crewmates who were
-      raised once and died again;
+    - 11 deaths in all;
+    - 7 raised by Rekindle, each within 1.6 to 8.8 s;
+    - 4 dead for good: every one a crewmate already raised once who died
+      again;
     - no wipes;
-    - Isaac's DPS 111 → 87 (Ray is gone);
-    - pull 4 runs 106 → 122 s.
-  - The sim now keeps the dead dead between pulls and brings their bodies
-    to where the crew is set down, as players would walk back to them. A
-    wipe ends the run.
+    - Isaac's DPS 111 → 88 (Ray is gone);
+    - pull 4 runs 106 → 138 s.
+  - The sim now keeps the dead dead, where they fell. After a cleared
+    pull, the crew waits up to 75 s while Isaac walks to a body he can
+    still raise. A wipe ends the run.
+  - For the walk to a body, Isaac follows the pilot's own grid path. The
+    crowd's navmesh is baked only around the ship, and instance pulls run
+    past it, so there the crowd found no path and he stood still. The
+    rest of the crew still has that limit in instance fights (open).
 - **Open:**
   - Arena mode still stands everyone up between rounds
     (`bringPlayersHome`).

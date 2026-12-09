@@ -793,7 +793,7 @@ ClientInputPacket CrewPilot::drive(
     const Player* strikerAlly = nullptr;
     // A body a battle rez could still raise (a Winger walks to it).
     const Player* fallen = nullptr;
-    float fallenDist = 1000.0f;
+    float fallenDist = 1e9f;
     for (const auto& [id, ally] : players) {
       if (id == me.id || ally.characterId == 0) continue;
       const float distance = dist(me.x, me.y, ally.x, ally.y);
@@ -1050,6 +1050,7 @@ ClientInputPacket CrewPilot::drive(
     // Duties the crew brain leaves to these rules (it only steers them).
     bool special = true;
     bool aiding = false;  // a Winger going to a hurt ally
+    bool rezWalk = false;  // Isaac walking to a body he can raise
     if (mustReturn && (!shipEmergency || retreating)) {
       goalX = shipX;
       goalY = shipY + 60.0f;
@@ -1080,12 +1081,13 @@ ClientInputPacket CrewPilot::drive(
                fallen &&
                fallenDist > Arena::Tuning::ISAAC_HEAL_RANGE * 0.8f) {
       // A crewmate dead that his battle rez can still raise (the only
-      // Winger with one so far): into reach of the body (the cast waits
-      // for a safe moment, CrewBrain).
-      const float r = Arena::Tuning::ISAAC_HEAL_RANGE * 0.6f;
-      goalX = fallen->x + (me.x - fallen->x) / std::max(1.0f, fallenDist) * r;
-      goalY = fallen->y + (me.y - fallen->y) / std::max(1.0f, fallenDist) * r;
+      // Winger with one so far): walk toward the body (where they last
+      // stood, so on the walkable map) until it is in reach; the cast
+      // waits for a safe moment (CrewBrain).
+      goalX = fallen->x;
+      goalY = fallen->y;
       hasGoal = true;
+      rezWalk = true;
     } else if (winger && patient && patient->id != me.id &&
                dist(me.x, me.y, patient->x, patient->y) > 260.0f &&
                missingHealth(*patient) > 22.0f) {
@@ -1224,6 +1226,20 @@ ClientInputPacket CrewPilot::drive(
       // Out of a telegraph or a ground zone first, then the fight spot.
       dodgeNow = crew->dodge(me, enemies, goalX, goalY);
       if (dodgeNow) hasGoal = true;
+    }
+    if (rezWalk && !dodgeNow) {
+      // To a body: the crowd's navmesh is baked around the ship and
+      // instance pulls run far past it, so walk the pilot's own grid path.
+      if (order.kind != Orders::Kind::Move) {
+        order = Orders::moveTo(goalX, goalY);
+      } else {
+        order.x = goalX;
+        order.y = goalY;
+      }
+      const auto steer = Orders::step(order, me.x, me.y, range, {}, path);
+      input.moveX = MovementInput::toPacketAxis(steer.dirX);
+      input.moveY = MovementInput::toPacketAxis(steer.dirY);
+    } else if (crew) {
       // The crowd walks the hero; the attack names the target once in reach.
       crew->steer(me, hasGoal, goalX, goalY, input, dodgeNow);
       // Getting out cancels a cast under way, but only with a new move
@@ -1287,7 +1303,12 @@ ClientInputPacket CrewPilot::drive(
       input.moveX = input.moveY = 0;
     }
 
-    if (crew && target && crew->rotate(me, players, enemies, target, input)) {
+    // Isaac's tree also runs with no enemy while a body can be raised
+    // (Rekindle after the fight).
+    const bool rezDuty =
+        me.characterId == Arena::CharacterId::Isaac && fallen != nullptr;
+    if (crew && (target || rezDuty) &&
+        crew->rotate(me, players, enemies, target, input)) {
       // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.
     } else if (me.characterId == Arena::CharacterId::Isaac) {
       isaacInput(me, players, patient, target, input);
