@@ -15,7 +15,14 @@
      - In a lull he fights with the lantern: it stands on the pack, Palm,
        Mending and Hallowing build Devotion, a fast Benediction into the lantern burns the
        enemies in its light and fills it, and Kindle spends it on the tank
-       and the pack. Palm is what is left when there is nothing better. -->
+       and the pack. Palm is what is left when there is nothing better.
+     Lantern rotation (a human, 2026-12-09):
+     - Benediction into the lantern is his bread and butter in a fight;
+       Dawn is pressed to chain instant ones into the pack.
+     - Mending is banked in the lantern and spread with Kindle, never
+       hard-cast on an ally; Kindle waits for a banked Mending.
+     - The lantern moves (off the GCD) to the best spot before a Kindle;
+       no Kindle on scraps of Light. -->
 <root BTCPP_format="4">
   <BehaviorTree ID="Isaac">
     <Fallback>
@@ -47,14 +54,17 @@
            goes out at once. -->
       <Cast name="Kindle (stored save, before a hit)" slot="10" aim="target"
             _while="lanternHolds &amp;&amp; spikeInLight >= 2 &amp;&amp; 0.5 > spikeIn &amp;&amp; ready10"/>
-      <!-- Worth it where it stands, and no spot much better: Kindle. -->
+      <!-- Worth it where it stands, and no better spot to throw it to
+           first (moving it is off the GCD, so he always takes the best
+           spot): Kindle. Not on scraps: 80 Light or more, unless a save
+           or cleanse is stored or Dawn is up (a human, 2026-12-09). -->
       <Cast name="Kindle" slot="10" aim="target"
-            _while="ready10 &amp;&amp; kindleHere >= kindleNeed &amp;&amp; (kindleHere * 1.25 + 10 >= kindleBest || !ready11)"/>
+            _while="ready10 &amp;&amp; !bankPending &amp;&amp; kindleHere >= kindleNeed &amp;&amp; (light >= 80 || lanternHolds || cleanseStored) &amp;&amp; (!dawnUp || light >= 210 || lanternHolds || cleanseStored) &amp;&amp; (kindleHere * 1.05 >= kindleBest || !ready11)"/>
       <!-- Worth it somewhere else: throw the lantern there (the Kindle
            above fires next tick). This is also how a Sanctuary, Last Light
            or Mending stored in the lantern gets carried to who needs it. -->
       <Cast name="Lantern (to Kindle)" slot="11" aim="kindleSpot"
-            _while="!(fallen &amp;&amp; ready5) &amp;&amp; ready10 &amp;&amp; ready11 &amp;&amp; kindleBest >= kindleNeed"/>
+            _while="!(fallen &amp;&amp; ready5) &amp;&amp; ready10 &amp;&amp; ready11 &amp;&amp; !bankPending &amp;&amp; kindleBest >= kindleNeed &amp;&amp; (light >= 80 || lanternHolds || cleanseStored) &amp;&amp; (!dawnUp || light >= 210 || lanternHolds || cleanseStored)"/>
       <!-- Between Kindles it waits where a Benediction on it burns the most
            enemies and the next Kindle reaches the most allies (overheal
            fills it from anywhere). Moved only for a clear gain, so it does
@@ -76,9 +86,10 @@
       <!-- A heavy blow on someone other than the tank: he takes it. -->
       <Cast name="Intercession (before a hit)" slot="14" aim="spike"
             _while="spike &amp;&amp; spikeOther &amp;&amp; spikeOfMax > 0.2 &amp;&amp; hp > 0.6 &amp;&amp; mana >= 5 &amp;&amp; ready14"/>
-      <!-- A heavy blow on the tank, or a pack on them: share it. -->
+      <!-- A heavy blow on the tank: share it. A pack on them only when he
+           wants the mana it pays back (a mana tool, a human, 2026-12-10). -->
       <Cast name="Martyr's Vow (before a hit)" slot="7" aim="tank"
-            _while="tankInReach &amp;&amp; ((spike &amp;&amp; spikeTank) || tankAttackers >= 3) &amp;&amp; hp > 0.75 &amp;&amp; mana >= 5 &amp;&amp; ready7"/>
+            _while="tankInReach &amp;&amp; ((spike &amp;&amp; spikeTank) || (tankAttackers >= 3 &amp;&amp; 60 > mana)) &amp;&amp; hp > 0.75 &amp;&amp; mana >= 5 &amp;&amp; ready7"/>
 
       <!-- ==== Someone is going down: the save ladder (cheapest first) ==== -->
       <Cast name="Martyr's Vow" slot="7" aim="danger"
@@ -95,51 +106,64 @@
       <!-- Spread damage over a stretch, not one spike. -->
       <Cast name="Dawn" slot="8" aim="target"
             _while="hurtNear >= 3 &amp;&amp; mana >= 15 &amp;&amp; ready8"/>
+      <!-- Dawn to burn (a human, 2026-12-09): the pack in the light and
+           Kindle nearly back. Ten seconds of instant Benedictions into the
+           lantern, each one smiting the pack and healing all in its light. -->
+      <Cast name="Dawn (lantern burst)" slot="8" aim="target"
+            _while="lanternInReach &amp;&amp; enemiesInLight >= 3 &amp;&amp; 2 > kindleIn &amp;&amp; mana >= 60 &amp;&amp; ready8"/>
 
       <!-- ==== Cleanse: what Mending is for ==== -->
       <!-- dirt: what the debuffs on an ally will cost them, as a share of
            their bar (Wound and Poison: what they tick away in 6 s). The
            one in danger carries some: cleanse them (Wound turns to Mend,
            and Grace makes the Benediction after it fast). -->
-      <Cast name="Mending (cleanse, danger)" slot="2" aim="danger"
-            _while="dirtOnDanger > 0.12 &amp;&amp; 6 > ttd &amp;&amp; mana >= 6 &amp;&amp; ready2"/>
-      <!-- Two or more in the light carry debuffs: into the lantern, and
-           Kindle cleanses them all at once. -->
+      <!-- Mending goes only into the lantern (the kit allows nothing
+           else), once per Kindle, and Kindle puts 10 s of it on every ally
+           it reaches (a human, 2026-12-09/10). Only for an ally carrying
+           more than 4 debuffs; fewer, he heals through them. With Kindle
+           back by the time it lands, throw the lantern where it reaches the
+           most such allies (off the GCD), Mending into it, Kindle. -->
+      <Cast name="Lantern (to the dirty)" slot="11" aim="dirtySpot"
+            _while="dirtyGroup >= 1 &amp;&amp; dirtyGroup > dirtyHere &amp;&amp; !cleanseStored &amp;&amp; 1.2 > kindleIn &amp;&amp; ready11 &amp;&amp; ready2 &amp;&amp; mana >= 10"/>
       <Cast name="Mending (into the lantern)" slot="2" aim="lantern"
-            _while="dirtyInLight >= 2 &amp;&amp; !cleanseStored &amp;&amp; lanternInReach &amp;&amp; ready10 &amp;&amp; mana >= 20"/>
-      <!-- Anyone else carrying a debuff worth 8% of their bar, the tank
-           too: Mending stays on them 6 s and purifies every second, so a
-           Wound the next swing puts back comes off again. Not out of the
-           mana a Benediction needs, and not on someone it is already on
-           (the dirt sensor). -->
-      <Cast name="Mending (cleanse)" slot="2" aim="dirty"
-            _while="dirt > 0.08 &amp;&amp; mana >= 15 &amp;&amp; ready2"/>
+            _while="dirtyHere >= 1 &amp;&amp; dirtyHere >= dirtyGroup &amp;&amp; !cleanseStored &amp;&amp; lanternInReach &amp;&amp; 1.2 > kindleIn &amp;&amp; mana >= 10 &amp;&amp; ready2"/>
 
       <!-- ==== Healing: Benediction ==== -->
       <!-- Someone going down: heal them (an Answered Prayer can arm it).
            Not a long cast on anyone else while an ally is in danger. -->
       <Cast name="Benediction (danger)" slot="1" aim="danger"
-            _while="4 > ttd &amp;&amp; 0.7 > dangerHp &amp;&amp; mana >= 22 &amp;&amp; ready1"/>
+            _while="4 > ttd &amp;&amp; 0.7 > dangerHp &amp;&amp; mana >= 4 &amp;&amp; ready1"/>
       <!-- The heal: half a bar to whoever is missing about that much. What
            spills over fills the lantern, so a little overheal is fine. -->
       <Cast name="Benediction" slot="1" aim="patient"
-            _while="mana >= 22 &amp;&amp; ready1 &amp;&amp; (ttd > 4 || dangerPatient) &amp;&amp; (0.6 > pf || (0.75 > pf &amp;&amp; devotion >= 4))"/>
+            _while="mana >= 4 &amp;&amp; ready1 &amp;&amp; (ttd > 4 || dangerPatient) &amp;&amp; (0.6 > pf || (0.75 > pf &amp;&amp; devotion >= 4))"/>
+      <!-- Devotion about to cap: spend it before it spills, a fast
+           Benediction into the lantern (a human, 2026-12-09). -->
+      <Cast name="Benediction (into the lantern, Devotion full)" slot="1" aim="lantern"
+            _while="lanternInReach &amp;&amp; enemiesInLight >= 2 &amp;&amp; devotion >= 4.5 &amp;&amp; mana >= 14 &amp;&amp; (40 > light || kindleBy) &amp;&amp; ready1"/>
       <!-- Hallowing: instant, two charges, one back every 5 s, 10 s of
            healing each. One stays on the tank; the second goes on whoever
            else is hurt. Never on someone his Hallowing is already on (a
            new one would replace it). -->
       <Cast name="Hallowing (tank)" slot="3" aim="tank"
-            _while="tankInReach &amp;&amp; !tankHallowed &amp;&amp; 0.9 > tankHp &amp;&amp; hallowCharges >= 1 &amp;&amp; mana >= 30 &amp;&amp; ready3"/>
+            _while="tankInReach &amp;&amp; !tankHallowed &amp;&amp; 0.9 > tankHp &amp;&amp; hallowCharges >= 1 &amp;&amp; mana >= 13 &amp;&amp; ready3"/>
       <Cast name="Hallowing (ally)" slot="3" aim="hallowAlly"
-            _while="0.8 > hallowAllyHp &amp;&amp; hallowCharges >= 1 &amp;&amp; mana >= 30 &amp;&amp; ready3"/>
+            _while="0.8 > hallowAllyHp &amp;&amp; hallowCharges >= 1 &amp;&amp; mana >= 13 &amp;&amp; ready3"/>
 
       <!-- ==== A lull: fight with the lantern ==== -->
-      <!-- Spend Devotion: a fast Benediction into the lantern (at rest on
-           the pack) burns every enemy in its light and fills it for the
-           next Kindle. Mana is kept for the heals, and the Light must have
-           room. -->
+      <!-- The bread and butter (a human, 2026-12-09): Benediction into the
+           lantern (at rest on the pack) burns every enemy in its light and
+           fills it for the next Kindle. Any Devotion makes it worth the
+           cast; one heal's mana stays in reserve. The Light must have room,
+           or Kindle must be back by the time it lands (Kindle, off the GCD,
+           empties the lantern mid-cast). Under Dawn: every GCD. -->
+      <!-- Someone getting hurt out of his reach (under 90%, or 3+ debuff
+           stacks): no cast that roots him (only a near-instant one); he
+           walks to them (a human, 2026-12-10). -->
+      <Cast name="Benediction (into the lantern, Dawn)" slot="1" aim="lantern"
+            _while="dawnUp &amp;&amp; lanternInReach &amp;&amp; enemiesInLight >= 1 &amp;&amp; mana >= 4 &amp;&amp; ready1"/>
       <Cast name="Benediction (into the lantern)" slot="1" aim="lantern"
-            _while="lanternInReach &amp;&amp; enemiesInLight >= 2 &amp;&amp; devotion >= 3 &amp;&amp; mana >= 40 &amp;&amp; 140 > light &amp;&amp; ready1"/>
+            _while="lanternInReach &amp;&amp; enemiesInLight >= 2 &amp;&amp; devotion >= 1 &amp;&amp; mana >= 14 &amp;&amp; (!reachNeeded || devotion >= 4.5) &amp;&amp; ready1"/>
       <!-- Otherwise Palm of Light, the auto-attack (Devotion and mana). -->
     </Fallback>
   </BehaviorTree>

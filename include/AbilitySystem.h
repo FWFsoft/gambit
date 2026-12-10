@@ -165,6 +165,13 @@ class Kit {
     return 1.0f;
   }
   virtual void onRoundStart(Player& self) { (void)self; }
+  // Sim only: ms left of this hero's lasting heal on an ally (Isaac's
+  // Mending light), for death recaps.
+  virtual float lastingHealMs(const Player& self, uint32_t allyId) {
+    (void)self;
+    (void)allyId;
+    return 0.0f;
+  }
   // Damage is about to land on a creature (an enemy, or a player other than
   // `self`). Return how much of it the creature still takes; the kit may
   // take a share itself (Nyx riding the target as a swarm).

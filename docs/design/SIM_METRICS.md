@@ -181,6 +181,12 @@ For every death: health 5 s to 0 s before, the damage taken by source,
 the biggest hit, the hero's own cooldowns that were ready, Isaac's save
 cooldowns, his distance, and his last save (which, on whom, how long ago).
 
+The recap also has the cleansable debuff stacks on them at the last tick
+alive (`stacks`, and which: `debuffs`), the most in the last 5 s
+(`maxStacks`), and whether Isaac's Mending light was on them then
+(`mending`) or at any time in the last 5 s (`mendingIn5`), read from the
+kit (`Kit::lastingHealMs`).
+
 For each death, too, how much of the health lost in those 5 s came from
 avoidable hits (below). A death that is mostly avoidable damage is a
 positioning death, not a healing or tuning one.

@@ -214,6 +214,7 @@ private:
 
   const ObjectiveSystem *objectiveSystem = nullptr;
   const EffectManager *effects = nullptr;
+  int debuffStacks(uint32_t playerId) const;
   const AbilitySystem *combat = nullptr;
   uint32_t objective = 0, worker = 0;
   float objectiveCheckMs = 0.0f;

@@ -322,6 +322,10 @@ struct Recap {
   float healerDistance = -1.0f;
   float avoidable = 0.0f;  // of the last 5 s, health lost to avoidable hits
   float lastFive = 0.0f;   // all health lost in the last 5 s
+  int stacks = 0, maxStacks = 0;  // cleansable debuff stacks at death / most in 5 s
+  std::string debuffs;
+  bool mending = false, mendingIn5 = false;  // Isaac's Mending light on them
+  bool lastLightReady = false, sanctuaryReady = false;
 };
 
 struct Hero {
@@ -344,6 +348,13 @@ struct Hero {
   // The same per button (Series::SLOT_AMOUNTS), for per-ability series.
   std::array<std::array<float, 7>, BUCKETS> lastSlot{};
   std::deque<float> hp;  // health fraction per tick, last 5 s
+  // At the last tick alive (death recaps): cleansable debuff stacks and
+  // what they were, the most stacks in the last 5 s, and whether Isaac's
+  // Mending light was on them (now / at any time in the last 5 s).
+  int lastStacks = 0;
+  std::string lastDebuffs;
+  std::deque<int> stackTrail;
+  std::deque<char> mendTrail;
   // Mina: Heat on the ball and the Big One when they were spent.
   int lastHeat = 0, lastBig = 0;
   std::vector<int> heatAtSpend, bigAtSpend;
@@ -784,6 +795,30 @@ class Run {
                                   slotLabel(g->second, e.creditSlot) + ")"]++;
           }
         }
+        {
+          int stacks = 0;
+          std::string what;
+          for (const EffectInstance& e : fx.effects) {
+            const EffectDefinition& def = EffectRegistry::get(e.type);
+            if (def.category != EffectCategory::Debuff || !def.hasOpposite ||
+                EffectRegistry::getCategory(def.oppositeEffect) == EffectCategory::Debuff)
+              continue;
+            stacks += std::max(1, static_cast<int>(e.stacks));
+            what += std::string(what.empty() ? "" : " ") + def.name + "x" + std::to_string(std::max(1, static_cast<int>(e.stacks)));
+          }
+          bool mend = false;
+          for (uint32_t other : order) {
+            const Player& q = players.at(other);
+            if (q.characterId != Arena::CharacterId::Isaac || q.isDead()) continue;
+            if (Kit* k = abilities.kitFor(q); k && k->lastingHealMs(q, id) > 0.0f) mend = true;
+          }
+          h.lastStacks = stacks;
+          h.lastDebuffs = what;
+          h.stackTrail.push_back(stacks);
+          h.mendTrail.push_back(mend ? 1 : 0);
+          while (static_cast<int>(h.stackTrail.size()) > RECAP_TICKS) h.stackTrail.pop_front();
+          while (static_cast<int>(h.mendTrail.size()) > RECAP_TICKS) h.mendTrail.pop_front();
+        }
         h.ccTaken += hard;
         h.iCc += hard;
         h.debuffAny += nDebuffs > 0;
@@ -885,6 +920,11 @@ class Run {
     for (int s = 1; s < SLOTS; s++) {
       if (h.timed[s] && p.cooldownMs[s] <= 0.0f) r.readyOwn.push_back(h.names[s]);
     }
+    r.stacks = h.lastStacks;
+    r.debuffs = h.lastDebuffs;
+    for (int v : h.stackTrail) r.maxStacks = std::max(r.maxStacks, v);
+    r.mending = !h.mendTrail.empty() && h.mendTrail.back();
+    for (char v : h.mendTrail) r.mendingIn5 = r.mendingIn5 || v;
     for (uint32_t other : order) {
       const Player& q = players.at(other);
       if (q.characterId != Arena::CharacterId::Isaac) continue;
@@ -897,6 +937,8 @@ class Run {
           if (!isIsaacSave(s) || !isaac.exists[s]) continue;
           char buf[96];
           if (q.cooldownMs[s] <= 0.0f) {
+            if (isaac.names[s] == "Last Light") r.lastLightReady = true;
+            if (isaac.names[s] == "Sanctuary") r.sanctuaryReady = true;
             std::snprintf(buf, sizeof buf, "%s ready", isaac.names[s].c_str());
           } else {
             std::snprintf(buf, sizeof buf, "%s %.0fs", isaac.names[s].c_str(),
@@ -1525,9 +1567,13 @@ class Run {
       }
       std::fprintf(f,
                    "], \"isaacDistance\": %.0f, \"lastSave\": \"%s\", "
-                   "\"avoidable\": %.0f, \"lastFive\": %.0f}",
+                   "\"avoidable\": %.0f, \"lastFive\": %.0f, \"stacks\": %d, "
+                   "\"maxStacks\": %d, \"debuffs\": \"%s\", \"mending\": %s, "
+                   "\"mendingIn5\": %s}",
                    r.healerDistance, jsonEscape(r.lastSave).c_str(),
-                   r.avoidable, r.lastFive);
+                   r.avoidable, r.lastFive, r.stacks, r.maxStacks,
+                   jsonEscape(r.debuffs).c_str(), r.mending ? "true" : "false",
+                   r.mendingIn5 ? "true" : "false");
     }
     std::fprintf(f, "],\n");
     writeAvoidance(f);

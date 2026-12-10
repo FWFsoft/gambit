@@ -21,6 +21,175 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-10: The tank goes to get adds; a chased hero brings them to the tank
+- **Decision (a human: "why isn't the tank picking up that add and/or why
+  aren't they bringing the add to the tank?"):** two crew pilot changes.
+  (1) Tank: when an enemy is on a crewmate, outside twice his Reach (where
+  Chain Hook, Chain Drag and Berserker's Howl reach) but within 1,000 px,
+  his fight post walks toward it until it is in grip; the pack on him
+  follows him. (2) Anyone else with an enemy on them within 350 px makes
+  their post a spot beside the tank, on the crew's side, instead of their
+  usual post off their target. The 1,000 px and 350 px are the agent's calls.
+- **Pillars:** Comradery (each role covers the others: the tank holds what
+  hits the crew, the crew brings it to him). Clarity (the fight stays in
+  one place, readable at a glance). Creative Builds: neutral.
+- **Why:** a trace of seed 1 showed the split: Volgore held 6 enemies while
+  about 10 chased Mina 550-800 px away. Volgore never reacted, because his
+  peel rules only look within twice his Reach (220 px at full health, and
+  the healer keeps him full), and his target pick prefers what is on him.
+  Mina kept backing off: the ranged post sits on the crew's side of her own
+  target, so an add chasing her pushes her straight away from the tank
+  (out to 2,000 px), and Zephyr followed. 8-seed batch, before / after:
+  deaths 1.4 / 0, wipes 0.2 / 0, pack gathered 38% / 53%, pack spread
+  379 / 231 px, Mina DPS 224 / 308, Isaac DPS 106 / 133 (further past
+  "Wingers Low DMG", already flagged).
+- **Status:** Accepted (requested by a human) for the behaviour; Built,
+  needs review for the ranges.
+- **Where:** src/CrewBrain.cpp (CrewBrain::fightSpot), PR 190
+
+## 2026-12-10: Isaac goes to whoever is getting hurt before he casts
+- **Decision (a human: "his priorities were wrong"):** the healer's fight
+  post closes in on any crewmate out of heal range who is under 90% health
+  or carries 3+ cleansable debuff stacks (was: under 60% health only), the
+  most urgent first; while such a crewmate is out of reach, he starts no
+  lantern Benediction that roots him (unless it is near-instant). The
+  thresholds (90%, 3 stacks) are the agent's calls.
+- **Pillars:** Comradery (the healer covers the crew, not only the tank).
+  Clarity (deaths now read as a split crew, not an idle healer).
+- **Why:** the death recaps showed every death with Isaac alive happened
+  817-1,740 px from him (heal range 480), mostly Mina and Zephyr on a
+  second pack about 1,400 px from the tank, dying to 10 Wound + Poison
+  stacks with Last Light ready. He walked only under 60% health; Wounds
+  take a hero from 75% to dead in about 4 s. 8-seed batch, before / after:
+  deaths 2.9 / 1.4, wipes 0.5 / 0.2, Isaac DPS 130 / 106, HPS 22 / 23.
+  Still open: the crew splits across two packs; the remaining deaths are
+  621-1,248 px from him.
+- **Status:** Accepted (requested by a human) for the priority; Built,
+  needs review for the thresholds.
+- **Where:** src/CrewBrain.cpp, include/CrewBrain.h,
+  assets/ai/crew/Isaac.xml, PR 190
+
+## 2026-12-10: Mending only through Kindle, 10 s, and only for heavy debuffs
+- **Decision (a human's direction):** Mending lasts 10 s (was 6). The kit
+  casts it only into the lantern, wherever the cursor is, and refuses a
+  second one until a Kindle spreads it; Kindle puts the full 10 s on every
+  ally it reaches. The pilot banks it only for an ally with more than 4
+  debuffs (counted as cleansable stacks*, the agent's reading); fewer, he
+  heals through them.
+- **Pillars:** Strategic Crunch (a cleanse is a deliberate GCD, saved for
+  when it matters). Comradery (one Mending covers the crew). Trades:
+  Grace (a faster Benediction after a Mending on that ally) no longer
+  happens; it needs a new trigger or removal.
+- **Why:** the human wants Mending to be a lantern tool, not a single-target
+  spell. 8-seed batch, before / after this change: Mending 61 / 12 casts,
+  Kindle 87 / 63, crew debuffed more (Volgore 36% / 57%, Mina 11% / 27%),
+  deaths 1.4 / 2.9, wipes 0.1 / 0.5, Isaac DPS 101 / 130 (±36), HPS
+  19.6 / 22.2. Deaths rise as he heals through Wounds and Poison; CPU wipes
+  are accepted while the pilots mature, but the 4-debuff bar may be high
+  for this content (few allies carry 5+ stacks).
+- **Status:** Accepted (requested by a human); the stack-count reading,
+  for review.
+- **Where:** src/CharacterKits.cpp, src/CrewBrain.cpp,
+  assets/ai/crew/Isaac.xml, assets/text/en.txt, docs/design/ISAAC_KIT.md,
+  tests/test_isaac_kit.cpp, PR 190
+
+## 2026-12-10: Isaac's mana, Kindle and Light rescaled: Benediction is the filler
+- **Decision (a human's direction; numbers marked * are the agent's calls):**
+  - **Mana costs** (pool 100, regen unchanged): Benediction 22 -> 4,
+    Mending 6 -> 10 (the expensive one: ten in a row empty him),
+    Hallowing 9 -> 3*. Long cooldowns unchanged.
+  - **Kindle cooldown 10 s -> 2.5 s.**
+  - **Light:** cap 150 -> 225; a Benediction into the lantern stores 75
+    Light (was half his health, 110).
+  - **Damage, to keep Wingers at Low DMG*:** lantern smite 80 -> 25,
+    Kindle burn 50% -> 20% of the Light it spends. At the old numbers
+    the cheap Benediction took him to 231 DPS (smite) and the short Kindle
+    to 181 DPS (burn).
+  - **Pilot:** mana gates rescaled to the new costs*; a lantern Benediction
+    no longer waits for room in the lantern; under Dawn Kindle waits for
+    210 Light.
+- **Pillars:** Strategic Crunch (his GCD is a choice between a lantern
+  Benediction, a banked Mending and a save, not a wait for mana).
+  Comradery (Kindle every 2.5 s spreads Mending and Light to the crew).
+  Clarity (tooltips and kit sheet updated).
+- **Why:** mana was far too pinched (WoW's least efficient spammable spell
+  costs about 10% of the pool; here the filler cost 22%), and a 10 s
+  Kindle could not keep up with banked Mending. 8-seed instance sim, before
+  this PR / now: Benediction 40.6 / 115 casts (110 into the lantern),
+  Kindle 39 / 87, Mending 48 direct / 61 all banked (Kindle cleanses 131
+  allies a run), near-idle seconds 74% / 46%, Isaac DPS 95 / 101, HPS
+  18.0 / 19.6, crew debuffed less (Isaac 14% / 8%, Volgore 40% / 36%),
+  Light lost at the cap 1420 / 616, mana lost at the cap 195 / 197
+  (loose by design). Deaths 2.1 / 1.4, wipes 0.2 / 0.1 (noise).
+- **Status:** Accepted (requested by a human) for costs, Kindle and Light;
+  Built, needs review for the starred numbers.
+- **Where:** src/CharacterKits.cpp, src/ArenaData.cpp, include/ArenaData.h,
+  src/CrewBrain.cpp, assets/ai/crew/Isaac.xml, assets/text/en.txt,
+  docs/design/ISAAC_KIT.md, tests/test_isaac_kit.cpp, PR 190
+
+## 2026-12-09: Isaac's lantern rotation: Benediction on the lantern, banked Mending, Dawn to burn
+- **Decision:**
+  - **Pilot** (assets/ai/crew/Isaac.xml, sensors in src/CrewBrain.cpp), as
+    the human asked:
+    - Benediction into the lantern is his filler: gated on Devotion 1+
+      (was 3+), mana 44+ (one heal kept in reserve, was 40), and room for
+      the Light or Kindle back by the time the cast lands (was Light under
+      140). A second rule spends Devotion at 4.5+ before Hallowing.
+    - Mending is banked, not hard-cast: the lantern is thrown to where it
+      reaches the most allies a Mending would help, Mending goes into it,
+      and Kindle spreads it. The only direct Mending left is on the ally in
+      danger (heavy debuff, under 6 s to live) when Kindle is not back in
+      1.5 s. The old bank rule never fired: it only counted allies where
+      the lantern already stood.
+    - Dawn (lantern burst): pack of 3+ in the light, Kindle back within
+      2 s, 80+ mana. Under Dawn, Benediction into the lantern every GCD.
+    - Kindle: not under 80 Light unless something is stored or Dawn is up,
+      and the lantern moves to a better spot first unless it is within 5%
+      (was 25% + 10).
+  - **Kit** (src/CharacterKits.cpp): a Mending banked in the lantern now
+    puts the full Mending (6 s of light, a pulse a second: heal, purify,
+    Devotion) on every ally Kindle reaches, not just a one-off cleanse.
+    The human described Kindle "applying Mending to them".
+  - **Tooltips and kit sheet:** Benediction (lantern smite), Kindle (burn,
+    stored Mending), Lantern, Martyr's Vow and Intercession (mana back)
+    now say what they do.
+- **Pillars:** Clarity (tooltips match the kit). Creative Builds and
+  Strategic Crunch: every GCD is a real choice between a lantern
+  Benediction, a banked Mending and a save. Trades: Wingers "Low DMG"
+  (ARCHETYPES.md): Isaac's DPS rises 95 to 111, now about double
+  Zephyr's. Flagged for the human.
+- **Why:** the sim showed him Palming most of the fight: Benediction 40.6
+  casts a run, Devotion 3+ only 30% of the time, Mending hard-cast 48 times.
+  8-seed instance sim, before / after: Isaac DPS 94.9 / 110.8 (±20),
+  HPS 18.0 / 24.8, Benediction 40.6 / 53.0 casts (into the lantern 28.6 /
+  37.2), Mending 48.4 / 30.4 (12.2 banked, Kindle cleansing 48 allies a
+  run), Dawn 0.5 / 3.9, deaths 2.1 / 1.1 (noise), wipes 0.2 / 0.1.
+  Worse: debuffed time on the crew rose (Volgore 40% / 48%), Light lost at
+  the cap 1420 / 2609 a run (Dawn chains spill on purpose), Devotion lost
+  at the cap 31 / 53 (spread Mending pulses build it). Tried and reverted:
+  a Kindle mid-cast to make room for a lantern Benediction's Light; it
+  spent Kindles the banked Mending needed, debuffs doubled and the crew
+  wiped in 4 of 8 seeds.
+  Calls made here, for review: Devotion 1+, mana 44, Kindle floor 80 Light,
+  Dawn burst at 3+ enemies / 80 mana / Kindle within 2 s, the danger
+  exception for direct Mending.
+- **Follow-up (a human reviewed the opener, 2026-12-10):** no direct
+  Mending at all (the danger exception is gone); Kindle waits while a
+  Mending is going into the lantern or should be; under Dawn, Kindle only
+  once the lantern is full; Martyr's Vow for a pack on the tank only under
+  60 mana (it is a mana tool); Dawn burst at 95+ mana. 8-seed batch:
+  Mending 20 a run, all banked (Kindle cleanses 107 allies a run);
+  Benediction 45.8; Kindle 27.5 (was 35, it now waits for the bank);
+  Volgore debuffed 56% (was 40% before this PR); deaths 2.4, wipes 0.4
+  (within noise of the 2.1 / 0.2 baseline). Open: a Dawn burst runs out of
+  mana after about five Benedictions (22 each, 100 max), so he Palms
+  through the rest of it; making it last the 10 s needs a kit change.
+- **Status:** Accepted (requested by a human) for the ideas; Built, needs
+  review for the numbers.
+- **Where:** assets/ai/crew/Isaac.xml, src/CrewBrain.cpp,
+  src/CharacterKits.cpp, assets/text/en.txt, docs/design/ISAAC_KIT.md,
+  tests/test_isaac_kit.cpp
+
 ## 2026-12-09: Strategic Crunch redefined; Defenders taunt; no timing or difficulty tuning yet
 - **Decision (a human's rulings, recorded as given):**
   - **Every Defender gets a taunt.** This settles the back and forth

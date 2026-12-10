@@ -41,6 +41,10 @@ bool hostile(const Enemy &enemy) {
 }
 
 bool crewHero(const Player &p) { return p.characterId != 0 && p.isAlive(); }
+// How far the tank walks to pick up adds that are on someone else.
+constexpr float TANK_PICKUP_RANGE = 1000.0f;
+// An enemy this close and on a hero is chasing them.
+constexpr float CHASE_RANGE = 350.0f;
 
 // Buttons for a slot, per kit layout (the inverse of slotsFromButtons).
 uint8_t buttonsForSlot(const Arena::KitInfo &kit, int slot) {
@@ -309,6 +313,22 @@ CrewBrain::Hero *CrewBrain::heroFor(const Player &me) {
   slot = std::make_unique<Hero>();
   slot->characterId = me.characterId;
   return slot.get();
+}
+
+// Cleansable debuff stacks on a crewmate (Wound, Poison and the like),
+// what Mending would take off.
+int CrewBrain::debuffStacks(uint32_t playerId) const {
+  if (!effects)
+    return 0;
+  int stacks = 0;
+  for (const EffectInstance &ef : effects->getPlayerEffects(playerId).effects) {
+    const EffectDefinition &def = EffectRegistry::get(ef.type);
+    if (def.category != EffectCategory::Debuff || !def.hasOpposite ||
+        EffectRegistry::getCategory(def.oppositeEffect) == EffectCategory::Debuff)
+      continue;
+    stacks += std::max(1, static_cast<int>(ef.stacks));
+  }
+  return stacks;
 }
 
 Crew::Post CrewBrain::postOf(const Player &player) const {
@@ -998,17 +1018,45 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
   const float side = (me.id % 2 == 0) ? 1.0f : -1.0f;
   float ix = target.x, iy = target.y;
   switch (post) {
-  case Crew::Post::Tank:
+  case Crew::Post::Tank: {
     ix = packCx + axisX * 40.0f;
     iy = packCy + axisY * 40.0f;
+    // Adds on someone else, out of his chains' grip (twice his Reach):
+    // go and get them, so Chain Hook, Chain Drag and the Howl can reach.
+    // The pack already on him follows him (a human, 2026-12-10).
+    const float grip = 2.0f * (me.characterId == Arena::CharacterId::Volgore
+                                   ? Arena::volgoreReach(me.resource)
+                                   : 125.0f);
+    const Enemy *add = nullptr;
+    float addD = 1e9f;
+    for (const auto &[id, e] : enemies) {
+      if (e.state == EnemyState::Dead || e.targetPlayerId == 0 ||
+          e.targetPlayerId == me.id || Arena::isCivilian(e.type) ||
+          Arena::isPrisoner(e.type))
+        continue;
+      auto victim = players.find(e.targetPlayerId);
+      if (victim == players.end() || !crewHero(victim->second))
+        continue;
+      const float d = dist(me.x, me.y, e.x, e.y);
+      if (d > grip && d < TANK_PICKUP_RANGE && d < addD) {
+        add = &e;
+        addD = d;
+      }
+    }
+    if (add) {
+      const float k = (addD - 0.8f * grip) / std::max(1.0f, addD);
+      ix = me.x + (add->x - me.x) * k;
+      iy = me.y + (add->y - me.y) * k;
+    }
     // An outpost counts only kills inside its ring: hold the pack there.
     if (const Objective *o = currentObjective();
-        o && o->type == ObjectiveType::CaptureOutpost &&
+        !add && o && o->type == ObjectiveType::CaptureOutpost &&
         dist(packCx, packCy, o->x, o->y) < o->radius + 300.0f) {
       ix = o->x;
       iy = o->y;
     }
     break;
+  }
   case Crew::Post::Melee: {
     const float back = target.radius + std::min(range, 60.0f);
     ix = target.x - axisX * back + px * side * 25.0f;
@@ -1034,17 +1082,24 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     ix = ax - axisX * r + px * side * 40.0f;
     iy = ay - axisY * r + py * side * 40.0f;
     // An ally going down out of reach comes first: close in on them, to
-    // well inside heal range, from the side he is on.
+    // well inside heal range, from the side he is on. Going down: under
+    // 90% health, or carrying 3+ debuff stacks (Wound and Poison stacks
+    // kill from full in a few seconds; a human, 2026-12-10).
     const Player *worst = nullptr;
+    float worstNeed = 0.0f;
     for (const auto &[id, p] : players) {
       if (id == me.id || !crewHero(p) || p.isDead())
         continue;
       const float f = p.health / std::max(1.0f, p.maxHealth);
-      if (f > 0.6f ||
+      const int stacks = debuffStacks(id);
+      if ((f > 0.9f && stacks < 3) ||
           dist(ix, iy, p.x, p.y) <= Arena::Tuning::ISAAC_HEAL_RANGE * 0.85f)
         continue;
-      if (!worst || f < worst->health / std::max(1.0f, worst->maxHealth))
+      const float need = (1.0f - f) + 0.05f * static_cast<float>(stacks);
+      if (!worst || need > worstNeed) {
         worst = &p;
+        worstNeed = need;
+      }
     }
     if (worst) {
       const float dx = me.x - worst->x, dy = me.y - worst->y;
@@ -1055,6 +1110,27 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     }
     break;
   }
+  }
+  // Chased by something the tank does not hold: bring it to the tank
+  // (beside him, on the crew's side) rather than kiting it away, so his
+  // chains and Howl pick it up (a human, 2026-12-10).
+  if (post != Crew::Post::Tank && tank != 0 && tank != me.id) {
+    auto tk = players.find(tank);
+    if (tk != players.end() && crewHero(tk->second)) {
+      bool chased = false;
+      for (const auto &[id, e] : enemies) {
+        if (e.state != EnemyState::Dead && e.targetPlayerId == me.id &&
+            dist(me.x, me.y, e.x, e.y) <= CHASE_RANGE) {
+          chased = true;
+          break;
+        }
+      }
+      if (chased) {
+        const Player &t = tk->second;
+        ix = t.x - axisX * 90.0f + px * side * 60.0f;
+        iy = t.y - axisY * 90.0f + py * side * 60.0f;
+      }
+    }
   }
   // (The ranged crew and the healer no longer lean into the lantern's
   // light: it stands on the pack now, where they should not.)
@@ -1555,7 +1631,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       auto pit = players.find(pid);
       if (pit == players.end() || pit->second.maxHealth <= 0.0f)
         return 0.0f;
-      // Mending stays on an ally for 6 s and purifies them every second:
+      // Mending stays on an ally for 10 s and purifies them every second:
       // nothing to add while it is on them.
       if (hero->cleansedMs[pid] > 0.0f)
         return 0.0f;
@@ -1698,8 +1774,73 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     // a little with a save or cleanse stored (spend those where they land).
     const float kindleNeed =
         storedSave || storedCleanse ? 40.0f
-        : me.propX >= 135.0f        ? 20.0f
+        : me.propX >= 0.9f * ISAAC_LIGHT_MAX ? 20.0f
                                     : std::max(40.0f, 0.6f * me.propX);
+    // Banked cleanse (a human, 2026-12-09): with Kindle up and two or more
+    // allies a Mending would help, one Mending into the lantern and a Kindle
+    // cleanse them all, so the GCDs that saves go back to Benediction.
+    // dirtyGroup: the most such allies one lantern spot he can throw it to
+    // reaches (where it stands now counts first).
+    // Only an ally with more than 4 debuffs (cleansable stacks) is worth a
+    // Mending; fewer, he heals through them (a human, 2026-12-10).
+    auto heavy = [&](uint32_t pid) {
+      return hero->cleansedMs[pid] <= 0.0f && debuffStacks(pid) > 4;
+    };
+    auto dirtyAt = [&](float x, float y) {
+      int n = 0;
+      for (const auto &[pid, p] : players) {
+        if (!p.isDead() && p.characterId != 0 &&
+            dist(p.x, p.y, x, y) <= ISAAC_LANTERN_RADIUS && heavy(pid))
+          n++;
+      }
+      return n;
+    };
+    int dirtyGroup = me.linkId == 0 ? dirtyAt(lanternX, lanternY) : 0;
+    std::pair<float, float> dirtySpot{lanternX, lanternY};
+    for (const auto &c : cands) {
+      if (dist(me.x, me.y, c.first, c.second) > ISAAC_LANTERN_REACH - 10.0f)
+        continue;
+      const int n = dirtyAt(c.first, c.second);
+      if (n > dirtyGroup) {
+        dirtyGroup = n;
+        dirtySpot = c;
+      }
+    }
+    hero->aims["dirtySpot"] = dirtySpot;
+    bb.set("dirtyGroup", static_cast<double>(dirtyGroup));
+    bb.set("dirtyHere", static_cast<double>(me.linkId == 0 ? dirtyAt(lanternX, lanternY) : 0));
+    // Benediction on the lantern as the bread and butter (a human,
+    // 2026-12-09): when Kindle comes back, how long a Benediction would
+    // take now (Devotion cuts it, Dawn makes it instant), and whether Kindle
+    // is back by the time it lands (Kindle, off the GCD, empties the lantern
+    // mid-cast so the Benediction's Light fits).
+    const bool dawnUp = (me.kitMode & ISAAC_DAWN_BIT) != 0;
+    const float kindleIn = me.cooldownMs[10] / 1000.0f;
+    const float beneCast =
+        dawnUp ? 0.0f : 2.5f * std::max(0.0f, 1.0f - me.propY / ISAAC_DEVOTION_MAX);
+    bb.set("dawnUp", dawnUp);
+    // Someone getting hurt out of his reach (under 90%, or 3+ debuff
+    // stacks: Wound and Poison stack fast): he walks to them (the healer post), so no long cast
+    // that roots him first (a human, 2026-12-10).
+    bool reachNeeded = false;
+    for (const auto &[pid, p] : players) {
+      if (pid == me.id || p.isDead() || p.characterId == 0)
+        continue;
+      if (dist(me.x, me.y, p.x, p.y) <= ISAAC_HEAL_RANGE)
+        continue;
+      if (p.health / std::max(1.0f, p.maxHealth) < 0.9f || debuffStacks(pid) >= 3)
+        reachNeeded = true;
+    }
+    bb.set("reachNeeded", reachNeeded);
+    bb.set("kindleIn", static_cast<double>(kindleIn));
+    bb.set("kindleBy", kindleIn <= beneCast + 0.2f);
+    // A Mending is on its way into the lantern, or one should be (an ally
+    // a Mending would help, nothing banked yet): Kindle waits for it, or
+    // it spends its 10 s without the cleanse.
+    bb.set("bankPending",
+           (me.castSlot == 2 && me.kitTarget == 0) ||
+               (dirtyGroup >= 1 && !storedCleanse && me.resource >= 10.0f &&
+                me.cooldownMs[2] <= 0.0f));
     hero->aims["kindleSpot"] = kindleSpot;
     hero->aims["restSpot"] = restSpot;
     bb.set("kindleHere", static_cast<double>(kindleHere));
@@ -1885,14 +2026,15 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     if (a != hero->aimAlly.end())
       hero->hallowedMs[a->second] = 10000.0f;
   }
-  // A Mending on someone lasts 6 s: leave them for that long (dirt).
+  // Mending reaches allies only through a Kindle with one banked (a
+  // human, 2026-12-10), and stays on them 10 s: leave them that long.
   if (me.characterId == Arena::CharacterId::Isaac &&
-      hero->lastCast.rfind("Mending (cleanse", 0) == 0) {
-    const auto &aim = hero->lastCast == "Mending (cleanse, danger)" ? hero->aims["danger"]
-                                                                   : hero->aims["dirty"];
+      hero->lastCast.rfind("Kindle", 0) == 0 &&
+      (me.kitMode & Arena::Tuning::ISAAC_STORED_CLEANSE_BIT) != 0) {
     for (const auto &[pid, p] : players) {
-      if (dist(p.x, p.y, aim.first, aim.second) < 1.0f)
-        hero->cleansedMs[pid] = 6000.0f;
+      if (!p.isDead() && p.characterId != 0 &&
+          dist(p.x, p.y, me.kitX, me.kitY) <= Arena::Tuning::ISAAC_LANTERN_RADIUS)
+        hero->cleansedMs[pid] = 10000.0f;
     }
   }
   // A save spent before a blow lands covers its target the same way.

@@ -837,19 +837,22 @@ class IsaacKit : public Kit {
   // The lantern's body, for hovering it as a heal's target.
   static constexpr float LANTERN_HOVER = 45.0f;
   static constexpr float BENEDICTION = 0.5f;    // of the target's health
+  // A Benediction into the lantern stores a fixed 75 Light, a third of the
+  // 225 it holds (a human, 2026-12-10; was half his health, 110).
+  static constexpr float BENEDICTION_LANTERN_LIGHT = 75.0f;
   // Mending is a cleanse first (a human, 2026-12-08), and a lasting one
   // (2026-12-09): light that stays on the ally for 6 s. On landing and
   // every second after, it heals a little, purifies their debuffs (a Wound
   // put back by the next swing is taken off again) and gives Devotion.
-  static constexpr float MEND_TICK = 0.02f;     // of their health, 7 pulses
-  static constexpr float MEND_MS = 6000.0f;
+  static constexpr float MEND_TICK = 0.02f;     // of their health, 11 pulses
+  static constexpr float MEND_MS = 10000.0f;  // was 6 s (a human, 2026-12-10)
   static constexpr float MEND_PULSE_MS = 1000.0f;
   static constexpr float MEND_DEVOTION = 0.25f;  // per pulse
   static constexpr float MENDING = MEND_TICK;    // what a lantern stores
   // The lantern fights in a lull (a human, 2026-12-08): a Benediction cast
   // at it smites every enemy in its light, and Kindle's Light burns them
   // for a share of what it heals.
-  static constexpr float LANTERN_SMITE = 80.0f;
+  static constexpr float LANTERN_SMITE = 25.0f;
   static constexpr float KINDLE_SMITE_SHARE = Arena::Tuning::ISAAC_KINDLE_SMITE_SHARE;
   static constexpr float HALLOW_TICK = 0.04f;   // per pulse, 5 pulses
   static constexpr float HALLOW_MS = 10000.0f;
@@ -929,9 +932,9 @@ class IsaacKit : public Kit {
   }
   static float cost(int slot) {
     switch (slot) {
-      case Q: return 22.0f;
-      case W: return 6.0f;
-      case E: return 9.0f;
+      case Q: return 4.0f;    // the filler (a human, 2026-12-10)
+      case W: return 10.0f;   // the expensive one: 10% of the pool
+      case E: return 3.0f;
       case SW: return 8.0f;
       case SE: return 5.0f;
       case ULT: return 15.0f;
@@ -1111,6 +1114,22 @@ class IsaacKit : public Kit {
     return p && rezReachable(sys, self, *p) ? p->id : 0;
   }
 
+  float lastingHealMs(const Player& self, uint32_t allyId) override {
+    for (const Hallow& m : of(self).mends) {
+      if (m.ally == allyId && m.leftMs > 0.0f) return m.leftMs;
+    }
+    return 0.0f;
+  }
+
+  // The lantern is in reach for a cast at it: wherever it is (on the
+  // ground, his back or an ally), no further than his heal range.
+  bool lanternInReach(AbilitySystem& sys, const Player& self) {
+    State& s = of(self);
+    float lx, ly;
+    lanternAt(sys, s, lx, ly);
+    return dist(self.x, self.y, lx, ly) <= Arena::Tuning::ISAAC_HEAL_RANGE;
+  }
+
   // ---- targeting gates ----------------------------------------------------
   int castHaste(const Player&) const override { return 0; }
 
@@ -1125,8 +1144,14 @@ class IsaacKit : public Kit {
     State& s = of(self);
     uint32_t id;
     bool lantern;
-    s.lockLive = pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
-    s.lockAlly = lantern ? 0 : id;
+    if (slot == W) {
+      // Mending: always the lantern, wherever the cursor is.
+      s.lockLive = lanternInReach(sys, self);
+      s.lockAlly = 0;
+    } else {
+      s.lockLive = pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
+      s.lockAlly = lantern ? 0 : id;
+    }
     s.prayer = false;
     // Who the heal in progress is for (server scratch; the CPU reads it).
     self.kitTarget = s.lockLive ? s.lockAlly : 0;
@@ -1170,8 +1195,12 @@ class IsaacKit : public Kit {
       case E:
         if (s.hallowCharges < 1) return false;
         return pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
-      case Q:
       case W:
+        // Mending goes only into the lantern, and once until a Kindle
+        // spreads it (a human, 2026-12-10).
+        if (s.lockLive) return lockValid(sys, self);
+        return !s.storedCleanse && lanternInReach(sys, self);
+      case Q:
         if (s.lockLive) return lockValid(sys, self);
         return pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
       case SW:
@@ -1230,7 +1259,7 @@ class IsaacKit : public Kit {
         sys.kitNote(self.id, "benediction.castSeconds", s.castTotalMs / 1000.0f);
         if (toLantern) {
           sys.kitNote(self.id, "benediction.atLantern");
-          addLight(sys, self.id, s, amount, "stored");
+          addLight(sys, self.id, s, BENEDICTION_LANTERN_LIGHT, "stored");
           int smitten = 0;
           sys.enemiesInCircle(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS,
                               [&](Enemy& e) {
@@ -1468,7 +1497,21 @@ class IsaacKit : public Kit {
                               }
                               if (sanctuary) sanctify(sys, p);
                               if (cleanse) {
+                                // A banked Mending spreads as Mending (a
+                                // human, 2026-12-09): the same 6 s of light
+                                // on each ally it reaches, purifying every
+                                // second, as if cast on each of them.
                                 cleansed += sys.purifyDebuffs(selfId, p.id, false);
+                                s.mends.erase(std::remove_if(s.mends.begin(), s.mends.end(),
+                                                             [&](const Hallow& o) {
+                                                               return o.ally == p.id;
+                                                             }),
+                                              s.mends.end());
+                                Hallow m;
+                                m.ally = p.id;
+                                m.leftMs = MEND_MS + 50.0f;
+                                m.pulseMs = MEND_PULSE_MS;
+                                s.mends.push_back(m);
                               }
                             });
         // The Light burns the enemies in it, too.
