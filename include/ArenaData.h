@@ -1518,8 +1518,11 @@ enum class InstanceMob : uint8_t {
                    // Binding Spit
   Ringleader = 5,  // anchor, CC-immune: Blood Toll, Gut Hook
   Pylon = 6,       // gate: Unstable Pulse; holds a door shut
+  IronJuggernaut = 7,  // Boss 1 (INSTANCE_0_PLAN.md): Salvage and Refit,
+                       // Overload Cells, Breached, Piston Stomp, Rivet
+                       // Spray, Oil Slick, Hammer Arm
 };
-constexpr int INSTANCE_MOB_COUNT = 7;
+constexpr int INSTANCE_MOB_COUNT = 8;
 
 struct InstanceMobDef {
   const char* key;        // the layout's key ("thug")
@@ -1585,6 +1588,58 @@ constexpr float TOLL_ABSORB = 60.0f;
 constexpr float PULSE_EVERY_MS = 2500.0f;
 constexpr float PULSE_RADIUS = 660.0f;
 constexpr float PULSE_DAMAGE = 9.0f;
+
+// Boss 1, the Iron Juggernaut (docs/design/INSTANCE_0_PLAN.md, "The
+// bosses"; built as written, 2026-12-10). Target length about 2 minutes,
+// two Refits. Every number here is an agent's first call, for review.
+// Energy: it fills to full in JUG_ENERGY_FILL_MS; Salvage (cores dropped on
+// two of the three heaps) at JUG_SALVAGE_AT, Refit at full.
+constexpr float JUG_ENERGY_FILL_MS = 45000.0f;
+constexpr float JUG_SALVAGE_AT = 0.7f;
+// The three scrap heaps: this far from its home, at these bearings.
+constexpr float JUG_HEAP_RING = 600.0f;
+// Refit: it climbs its nearest heap (this long), shields itself for a share
+// of its health, and holds the shield at most this long.
+constexpr float JUG_CLIMB_MS = 1000.0f;
+constexpr float JUG_SHIELD_SHARE = 0.15f;
+constexpr float JUG_REFIT_MS = 20000.0f;
+// Overclocked (refitted on a cored heap): hits harder and swings faster
+// until the Refit ends.
+constexpr float JUG_OVERCLOCK_DAMAGE = 1.5f;
+constexpr float JUG_OVERCLOCK_SPEED = 1.35f;
+// Overload Cells: one per living hero, on a ring around the heap. Standing
+// in one hits that hero and tears this share of the full shield off.
+constexpr float JUG_CELL_RING_MIN = 260.0f;
+constexpr float JUG_CELL_RING_MAX = 420.0f;
+constexpr float JUG_CELL_RADIUS = 45.0f;
+constexpr float JUG_CELL_MS = 10000.0f;
+constexpr float JUG_CELL_DAMAGE = 40.0f;
+constexpr float JUG_CELL_TEAR = 0.25f;
+// Breached: once the shield breaks, it takes more damage for a while.
+constexpr float JUG_BREACHED_MS = 20000.0f;
+constexpr float JUG_BREACHED_TAKEN = 1.5f;
+// Piston Stomp: every hero, wherever they stand.
+constexpr float JUG_STOMP_EVERY_MS = 20000.0f;
+constexpr float JUG_STOMP_WINDUP_MS = 1500.0f;
+constexpr float JUG_STOMP_DAMAGE = 45.0f;
+// Rivet Spray: a cone at each of three random heroes.
+constexpr float JUG_SPRAY_EVERY_MS = 14000.0f;
+constexpr float JUG_SPRAY_WINDUP_MS = 1300.0f;
+constexpr int JUG_SPRAY_TARGETS = 3;
+constexpr float JUG_SPRAY_RANGE = 1000.0f;
+constexpr float JUG_SPRAY_HALF_DEG = 11.0f;
+constexpr float JUG_SPRAY_DAMAGE = 50.0f;
+// Oil Slick: a wave rolls along a line at a random hero; a hit leaves
+// Corroded (Poison stacks: a damage over time a Winger dispels).
+constexpr float JUG_SLICK_EVERY_MS = 17000.0f;
+constexpr float JUG_SLICK_WINDUP_MS = 1600.0f;
+constexpr float JUG_SLICK_RANGE = 1200.0f;
+constexpr float JUG_SLICK_HALF_DEG = 7.0f;
+constexpr float JUG_SLICK_DAMAGE = 30.0f;
+constexpr int JUG_SLICK_CORRODED = 5;
+// Hammer Arm: every Nth melee swing (Crushing Blow's rule) is a heavy hit
+// on its target: the tank's defensive, the healer's attention.
+constexpr float JUG_MELEE_DAMAGE = 22.0f;
 }  // namespace Inst
 }  // namespace Tuning
 

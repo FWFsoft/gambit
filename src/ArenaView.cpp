@@ -3336,8 +3336,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut;
   bool breached =
       juggernaut && !view.dying &&
-      (view.state.flags & (EnemyFlags::Stunned | EnemyFlags::Grappled |
-                           EnemyFlags::Airborne)) != 0;
+      ((view.state.flags & (EnemyFlags::Stunned | EnemyFlags::Grappled |
+                            EnemyFlags::Airborne)) != 0 ||
+       (view.state.flags2 & EnemyFlags2::JuggernautBreached) != 0);
   bool regenerating =
       juggernaut && !view.dying &&
       (view.state.flags & EnemyFlags::Regenerating) != 0;

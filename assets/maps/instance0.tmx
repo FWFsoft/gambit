@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="516" height="516" tilewidth="64" tileheight="64" infinite="0" nextlayerid="10" nextobjectid="105">
+<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="516" height="516" tilewidth="64" tileheight="64" infinite="0" nextlayerid="10" nextobjectid="106">
   <properties>
     <property name="generator" value="tools/maps/generate_instance.py --segments 1" />
     <property name="instance" value="instance0" />
@@ -762,6 +762,17 @@ eNrtwQEBAAAAgiD/r25IQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="pull" type="int" value="0" />
         <property name="forces" type="int" value="5" />
         <property name="gate" type="int" value="-1" />
+      </properties>
+    </object>
+    <object id="105" name="B1_iron_juggernaut" x="5912.5" y="8075.0">
+      <point />
+      <properties>
+        <property name="enemy_type" type="string" value="venoxarid_grunt" />
+        <property name="mob" type="string" value="iron_juggernaut" />
+        <property name="pack" type="int" value="40" />
+        <property name="pull" type="int" value="5" />
+        <property name="forces" type="int" value="0" />
+        <property name="gate" type="int" value="1" />
       </properties>
     </object>
   </objectgroup>

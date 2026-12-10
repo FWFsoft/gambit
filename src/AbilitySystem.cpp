@@ -1151,7 +1151,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   // (issue #111).
   bool glanced = false;
   if (enemy.type == Arena::EnemyKind::VenoxaridJuggernaut &&
-      !enemy.airborne() &&
+      enemy.mob == Arena::InstanceMob::None && !enemy.airborne() &&
       effectManager->calculateModifiers(enemy.id, true).canAct) {
     const Arena::KitInfo* info =
         attacker ? Arena::kitInfo(attacker->characterId) : nullptr;
@@ -1186,6 +1186,10 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
       enemy.mob != Arena::InstanceMob::Pylon) {  // a Hex Pylon just breaks
     damage *= Arena::Tuning::HEX_DAMAGE_TAKEN;
     glanced = true;
+  }
+  // Boss 1 Breached: its shield broken, it takes more from everyone.
+  if (enemy.isBoss() && enemy.boss.breachedMs > 0.0f) {
+    damage *= Arena::Tuning::Inst::JUG_BREACHED_TAKEN;
   }
   // A quenched Burner is Brittle (#126).
   if (enemy.type == Arena::EnemyKind::MagnarokBurner && enemy.quenched) {

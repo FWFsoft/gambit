@@ -21,6 +21,68 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-10: Boss 1, the Iron Juggernaut, built as written; the sim runs through it
+- **Decision (a human: "extend the sim up through the first boss and see
+  how they do"; they chose the plan's Iron Juggernaut as written over a
+  trimmed version):** the first boss exists. It waits in the boss 1 arena
+  on the map (`tools/maps/generate_instance.py`, mob `iron_juggernaut`,
+  holding gate 1) and the instance sim fights it after pull 5's trash as
+  its own step (pull 6 in the reports). Its kit is `INSTANCE_0_PLAN.md`'s
+  table, one answer each: Piston Stomp (everyone, every 20 s: be topped
+  up), Salvage (cores on two of three scrap heaps at 70% energy) and Refit
+  (at full energy, about every 45 s, it climbs its nearest heap and shields
+  itself for 15% of its health; on a cored heap it is Overclocked, x1.5
+  damage and x1.35 speed: the tank drags it to the dull heap), Overload
+  Cells (one per hero during Refit; stepping in one costs 40 health and
+  tears 25% of the shield: everyone soaks), Breached (a broken shield:
+  x1.5 damage taken for 20 s: burst), Rivet Spray (cones at three random
+  heroes every 14 s: spread), Oil Slick (a line at a random hero every
+  17 s; a hit leaves Corroded, five Poison stacks: dodge, dispel) and
+  Hammer Arm (every fourth swing, Crushing Blow's rule, x2.5 on the tank:
+  defensive, healer). Health 20,000, set for a ~2 minute fight at the
+  crew's measured single-target damage. The crew pilots learned each
+  answer: soak the nearest free cell, the tank stands past the dull heap
+  during Salvage, everyone keeps 30 degrees of bearing from the others
+  around a boss, and the boss's extra telegraphs are dodged.
+- **Pillars:** Clarity (each mechanic is telegraphed and asks for one
+  answer; the boss card in the chart viewer shows each answer given or
+  missed). Comradery (the shield breaks only if every hero soaks; the
+  tank's drag spares the whole crew an Overclock; Breached is a shared
+  burst window). Creative Builds: neutral. Strategic Crunch: neutral (no
+  timer yet).
+- **Why:** bosses were deferred (12-07) until trash felt right; the human
+  now wants to see the crew on a boss. Built as written, not trimmed, by
+  their choice: no kickable cast, so Zephyr's interrupt has no job in this
+  fight, and the Corroded dispel stays.
+- **8-seed batch (main + this change, seeds 1 to 8):** 8 of 8 kills, 0
+  deaths, 0 wipes, 136.5 s +/- 6.5 per kill. Every Refit landed on the dull
+  heap (0 Overclocks), 94% of cells soaked, 2 of 2 shields broken per
+  fight, 0.4 extra heroes caught by Rivet Spray per fight, Corroded always
+  cleansed. Oil Slick is the one answer the pilots miss: 4.0 hits per
+  fight (about half its casts), 27 of 33 hits judged avoidable.
+- **Read it with care:** the pilots were taught each answer, so a clean
+  kill says the fight is answerable and readable, not that it is hard
+  (difficulty waits, per the 12-09 ruling). The bigger finding: the crew's
+  single-target damage is about 150 a second, against about 650 on trash
+  packs (Mina 60 on the boss vs 300+ on packs; her kit leans on bouncing
+  between enemies). A 60,000-health first try timed out at 4 minutes.
+- **Flags:** Corroded is Poison stacks (no effect of its own: it reads as
+  Poison; Clarity). Five stacks crosses Isaac's "bank Mending past 4
+  debuffs" rule, so his current rule answers it. The heaps have no props:
+  they show only as rings during Salvage (fire for cored, plain for dull).
+  Overclocked has no visual on the boss. The Breached body now also shows
+  while Breached (`EnemyFlags2::JuggernautBreached`).
+- **Calls made here, for review:** every `JUG_*` number in
+  `include/ArenaData.h` (energy 45 s, Salvage at 70%, shield 15%, cells 40
+  damage and 25% each, Breached x1.5 for 20 s, Overclock x1.5/x1.35,
+  Stomp 45, Spray 50 in 22-degree cones, Slick 30 + 5 stacks, melee 22),
+  health 20,000, the 30-degree spread, the cell assignment by id order.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyBoss.cpp`, `src/EnemyInstance.cpp`,
+  `src/CrewBrain.cpp`, `tests/arena_sim.cpp`, `tests/sim_metrics.h`,
+  `tools/sim_charts/index.html`, `assets/maps/instance0.tmx`,
+  `docs/design/SIM_METRICS.md`
+
 ## 2026-12-10: The tank goes to get adds; a chased hero brings them to the tank
 - **Decision (a human: "why isn't the tank picking up that add and/or why
   aren't they bringing the add to the tank?"):** two crew pilot changes.

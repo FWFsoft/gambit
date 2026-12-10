@@ -62,6 +62,8 @@ SEGMENT_CORRIDORS = {
 SEGMENT_FINISH = {1: "boss1", 2: "boss2", 3: "boss3"}
 # Doors and the gate groups that open them (index = door number).
 DOOR_GATE = {"pylons": 0, "boss1": 1, "boss2": 2, "colossus": 3}
+# Bosses the engine has a fight for (src/EnemyBoss.cpp): layout key -> mob.
+BOSS_MOBS = {"boss1": "iron_juggernaut"}
 
 
 def segment_of(pack_id):
@@ -205,6 +207,23 @@ def write(w, path):
                 ("pull", "int", str(pull)), ("forces", "int", "0"),
                 ("gate", "int", "0")]))
         pull_of[pack["id"]] = pull
+
+    # Bosses with a script in the engine (key -> the mob key it plays as).
+    # Each holds its segment's exit door (gate group = DOOR_GATE) and is
+    # pulled on its planned pull, after that pull's trash.
+    boss_pull = {key: pull for pull, key in L.BOSS_PULLS.items()}
+    for b, boss in enumerate(L.BOSSES):
+        mob = BOSS_MOBS.get(boss["key"])
+        seg = int(boss["key"][-1])
+        if mob is None or seg not in built:
+            continue
+        wx, wy = to_world(boss["x"], boss["y"])
+        add("EnemySpawns", P.point_object(next_id[0], f"B{seg}_{mob}", wx, wy, cy, [
+            ("enemy_type", "string", "venoxarid_grunt"),
+            ("mob", "string", mob), ("pack", "int", str(len(L.PACKS) + b)),
+            ("pull", "int", str(boss_pull[boss["key"]])),
+            ("forces", "int", "0"),
+            ("gate", "int", str(DOOR_GATE[boss["key"]]))]))
 
     finish = L.ROOMS[SEGMENT_FINISH[max(built)]]
     fx, fy = to_world(finish[0], finish[1])

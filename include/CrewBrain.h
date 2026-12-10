@@ -145,6 +145,9 @@ public:
   static constexpr float DODGE_REACTION_MS = 300.0f;
   // Walk this far at most to get clear (beyond it, take the hit).
   static constexpr float DODGE_MAX_STEP = 240.0f;
+  // Bosses: no two heroes within this bearing of each other from the boss
+  // (Rivet Spray's cones are 22 degrees wide).
+  static constexpr float BOSS_SPREAD_DEG = 30.0f;
   // Walk toward (x, y) through the crowd; stand still when `go` is false.
   // Writes moveX / moveY.
   // `direct`: straight at it, not through the crowd (a dodge: the crowd
