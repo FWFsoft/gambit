@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-10: Mending only through Kindle, 10 s, and only for heavy debuffs
+- **Decision (a human's direction):** Mending lasts 10 s (was 6). The kit
+  casts it only into the lantern, wherever the cursor is, and refuses a
+  second one until a Kindle spreads it; Kindle puts the full 10 s on every
+  ally it reaches. The pilot banks it only for an ally with more than 4
+  debuffs (counted as cleansable stacks*, the agent's reading); fewer, he
+  heals through them.
+- **Pillars:** Strategic Crunch (a cleanse is a deliberate GCD, saved for
+  when it matters). Comradery (one Mending covers the crew). Trades:
+  Grace (a faster Benediction after a Mending on that ally) no longer
+  happens; it needs a new trigger or removal.
+- **Why:** the human wants Mending to be a lantern tool, not a single-target
+  spell. 8-seed batch, before / after this change: Mending 61 / 12 casts,
+  Kindle 87 / 63, crew debuffed more (Volgore 36% / 57%, Mina 11% / 27%),
+  deaths 1.4 / 2.9, wipes 0.1 / 0.5, Isaac DPS 101 / 130 (±36), HPS
+  19.6 / 22.2. Deaths rise as he heals through Wounds and Poison; CPU wipes
+  are accepted while the pilots mature, but the 4-debuff bar may be high
+  for this content (few allies carry 5+ stacks).
+- **Status:** Accepted (requested by a human); the stack-count reading,
+  for review.
+- **Where:** src/CharacterKits.cpp, src/CrewBrain.cpp,
+  assets/ai/crew/Isaac.xml, assets/text/en.txt, docs/design/ISAAC_KIT.md,
+  tests/test_isaac_kit.cpp, PR 190
+
 ## 2026-12-10: Isaac's mana, Kindle and Light rescaled: Benediction is the filler
 - **Decision (a human's direction; numbers marked * are the agent's calls):**
   - **Mana costs** (pool 100, regen unchanged): Benediction 22 -> 4,

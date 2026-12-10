@@ -125,19 +125,39 @@ void testDevotionAndGraceSpeedIt() {
   w.run(1350.0f);
   assert(w.devotion() < 0.01f);  // spent
   w.settle();
-  // Mending leaves Grace: the next Benediction on them is half as long.
-  // Its light stays 6 s: 2% now and each second, with 0.25 Devotion.
+  // Mending goes only into the lantern (on his back here), even aimed at
+  // an ally, and only once until a Kindle spreads it (2026-12-10).
   w.ally().health = 100.0f;
   w.pressAt(W, w.ally());
   w.run(1300.0f);
-  assert(near(w.ally().health, 106.0f, 1.0f));  // landed at 1.2 s
-  w.run(1000.0f);  // a second pulse
-  assert(near(w.ally().health, 112.0f, 1.0f));
-  assert(near(w.devotion(), 0.5f, 0.01f));
+  assert(w.isaac().kitMode & T::ISAAC_STORED_CLEANSE_BIT);
+  assert(near(w.ally().health, 100.0f, 0.5f));  // nothing on the ally
+  w.settle();
+  w.pressAt(W, w.ally());
+  assert(w.isaac().castSlot < 0);  // refused: one is already banked
+  // Kindle: its Light (20), and Mending's light on them for 10 s: 2% a
+  // second, with 0.25 Devotion a pulse.
+  w.press(D, 0.0f, 0.0f);
+  assert(!(w.isaac().kitMode & T::ISAAC_STORED_CLEANSE_BIT));
+  assert(near(w.ally().health, 120.0f, 1.0f));
+  w.run(1050.0f);
+  assert(near(w.ally().health, 126.0f, 1.0f));
+  w.run(1000.0f);
+  assert(near(w.ally().health, 132.0f, 1.0f));
+  assert(w.devotion() >= 0.5f - 0.01f);  // 0.25 a pulse
+  w.run(7000.0f);  // 9 s in: still on them
+  const float at9 = w.ally().health;
+  w.run(1000.0f);
+  assert(w.ally().health > at9 + 5.0f);
+  w.run(1000.0f);  // 11 s: gone
+  const float at11 = w.ally().health;
+  w.run(1100.0f);
+  assert(near(w.ally().health, at11, 0.5f));
+  // The Devotion its pulses built takes its share off the next
+  // Benediction.
   w.pressAt(Q, w.ally());
-  // Grace halves it; 0.5 Devotion takes 10% off: 2.5 s x 0.9 x 0.5.
-  assert(near(w.isaac().castTotalMs, 1125.0f, 1.0f));
-  w.run(1300.0f);
+  assert(w.isaac().castTotalMs < 2500.0f);
+  w.run(2600.0f);
   w.settle();
   // Dawn: full Devotion, held: Benediction is instant.
   w.ally().health = 50.0f;
@@ -146,7 +166,8 @@ void testDevotionAndGraceSpeedIt() {
   w.pressAt(Q, w.ally());
   assert(w.isaac().castSlot < 0);
   assert(near(w.ally().health, 200.0f, 1.0f));
-  std::cout << "  ok: Devotion and Grace shorten Benediction; in Dawn it is "
+  std::cout << "  ok: Devotion shortens Benediction; Mending is banked and "
+               "Kindle spreads 10 s of it; in Dawn Benediction is "
                "instant\n";
 }
 

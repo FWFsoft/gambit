@@ -1555,7 +1555,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       auto pit = players.find(pid);
       if (pit == players.end() || pit->second.maxHealth <= 0.0f)
         return 0.0f;
-      // Mending stays on an ally for 6 s and purifies them every second:
+      // Mending stays on an ally for 10 s and purifies them every second:
       // nothing to add while it is on them.
       if (hero->cleansedMs[pid] > 0.0f)
         return 0.0f;
@@ -1705,11 +1705,26 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     // cleanse them all, so the GCDs that saves go back to Benediction.
     // dirtyGroup: the most such allies one lantern spot he can throw it to
     // reaches (where it stands now counts first).
+    // Only an ally with more than 4 debuffs (cleansable stacks) is worth a
+    // Mending; fewer, he heals through them (a human, 2026-12-10).
+    auto heavy = [&](uint32_t pid) {
+      if (!effects || hero->cleansedMs[pid] > 0.0f)
+        return false;
+      int stacks = 0;
+      for (const EffectInstance &ef : effects->getPlayerEffects(pid).effects) {
+        const EffectDefinition &def = EffectRegistry::get(ef.type);
+        if (def.category != EffectCategory::Debuff || !def.hasOpposite ||
+            EffectRegistry::getCategory(def.oppositeEffect) == EffectCategory::Debuff)
+          continue;
+        stacks += std::max(1, static_cast<int>(ef.stacks));
+      }
+      return stacks > 4;
+    };
     auto dirtyAt = [&](float x, float y) {
       int n = 0;
       for (const auto &[pid, p] : players) {
         if (!p.isDead() && p.characterId != 0 &&
-            dist(p.x, p.y, x, y) <= ISAAC_LANTERN_RADIUS && dirt(pid) >= 0.04f)
+            dist(p.x, p.y, x, y) <= ISAAC_LANTERN_RADIUS && heavy(pid))
           n++;
       }
       return n;
@@ -1932,14 +1947,15 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     if (a != hero->aimAlly.end())
       hero->hallowedMs[a->second] = 10000.0f;
   }
-  // A Mending on someone lasts 6 s: leave them for that long (dirt).
+  // Mending reaches allies only through a Kindle with one banked (a
+  // human, 2026-12-10), and stays on them 10 s: leave them that long.
   if (me.characterId == Arena::CharacterId::Isaac &&
-      hero->lastCast.rfind("Mending (cleanse", 0) == 0) {
-    const auto &aim = hero->lastCast == "Mending (cleanse, danger)" ? hero->aims["danger"]
-                                                                   : hero->aims["dirty"];
+      hero->lastCast.rfind("Kindle", 0) == 0 &&
+      (me.kitMode & Arena::Tuning::ISAAC_STORED_CLEANSE_BIT) != 0) {
     for (const auto &[pid, p] : players) {
-      if (dist(p.x, p.y, aim.first, aim.second) < 1.0f)
-        hero->cleansedMs[pid] = 6000.0f;
+      if (!p.isDead() && p.characterId != 0 &&
+          dist(p.x, p.y, me.kitX, me.kitY) <= Arena::Tuning::ISAAC_LANTERN_RADIUS)
+        hero->cleansedMs[pid] = 10000.0f;
     }
   }
   // A save spent before a blow lands covers its target the same way.

@@ -117,11 +117,12 @@
            their bar (Wound and Poison: what they tick away in 6 s). The
            one in danger carries some: cleanse them (Wound turns to Mend,
            and Grace makes the Benediction after it fast). -->
-      <!-- Mending is banked, never hard-cast on an ally (a human,
-           2026-12-09): with Kindle back by the time it lands, throw the
-           lantern where it reaches the most allies a Mending would help
-           (off the GCD), Mending into it, and Kindle puts Mending on all of
-           them. One GCD instead of several; the rest go to Benediction. -->
+      <!-- Mending goes only into the lantern (the kit allows nothing
+           else), once per Kindle, and Kindle puts 10 s of it on every ally
+           it reaches (a human, 2026-12-09/10). Only for an ally carrying
+           more than 4 debuffs; fewer, he heals through them. With Kindle
+           back by the time it lands, throw the lantern where it reaches the
+           most such allies (off the GCD), Mending into it, Kindle. -->
       <Cast name="Lantern (to the dirty)" slot="11" aim="dirtySpot"
             _while="dirtyGroup >= 1 &amp;&amp; dirtyGroup > dirtyHere &amp;&amp; !cleanseStored &amp;&amp; 1.2 > kindleIn &amp;&amp; ready11 &amp;&amp; ready2 &amp;&amp; mana >= 10"/>
       <Cast name="Mending (into the lantern)" slot="2" aim="lantern"

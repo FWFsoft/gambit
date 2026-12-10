@@ -844,8 +844,8 @@ class IsaacKit : public Kit {
   // (2026-12-09): light that stays on the ally for 6 s. On landing and
   // every second after, it heals a little, purifies their debuffs (a Wound
   // put back by the next swing is taken off again) and gives Devotion.
-  static constexpr float MEND_TICK = 0.02f;     // of their health, 7 pulses
-  static constexpr float MEND_MS = 6000.0f;
+  static constexpr float MEND_TICK = 0.02f;     // of their health, 11 pulses
+  static constexpr float MEND_MS = 10000.0f;  // was 6 s (a human, 2026-12-10)
   static constexpr float MEND_PULSE_MS = 1000.0f;
   static constexpr float MEND_DEVOTION = 0.25f;  // per pulse
   static constexpr float MENDING = MEND_TICK;    // what a lantern stores
@@ -1114,6 +1114,15 @@ class IsaacKit : public Kit {
     return p && rezReachable(sys, self, *p) ? p->id : 0;
   }
 
+  // The lantern is in reach for a cast at it: wherever it is (on the
+  // ground, his back or an ally), no further than his heal range.
+  bool lanternInReach(AbilitySystem& sys, const Player& self) {
+    State& s = of(self);
+    float lx, ly;
+    lanternAt(sys, s, lx, ly);
+    return dist(self.x, self.y, lx, ly) <= Arena::Tuning::ISAAC_HEAL_RANGE;
+  }
+
   // ---- targeting gates ----------------------------------------------------
   int castHaste(const Player&) const override { return 0; }
 
@@ -1128,8 +1137,14 @@ class IsaacKit : public Kit {
     State& s = of(self);
     uint32_t id;
     bool lantern;
-    s.lockLive = pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
-    s.lockAlly = lantern ? 0 : id;
+    if (slot == W) {
+      // Mending: always the lantern, wherever the cursor is.
+      s.lockLive = lanternInReach(sys, self);
+      s.lockAlly = 0;
+    } else {
+      s.lockLive = pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
+      s.lockAlly = lantern ? 0 : id;
+    }
     s.prayer = false;
     // Who the heal in progress is for (server scratch; the CPU reads it).
     self.kitTarget = s.lockLive ? s.lockAlly : 0;
@@ -1173,8 +1188,12 @@ class IsaacKit : public Kit {
       case E:
         if (s.hallowCharges < 1) return false;
         return pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
-      case Q:
       case W:
+        // Mending goes only into the lantern, and once until a Kindle
+        // spreads it (a human, 2026-12-10).
+        if (s.lockLive) return lockValid(sys, self);
+        return !s.storedCleanse && lanternInReach(sys, self);
+      case Q:
         if (s.lockLive) return lockValid(sys, self);
         return pick(sys, self, self.aimX, self.aimY, true, true, id, lantern);
       case SW:
