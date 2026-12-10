@@ -11,6 +11,7 @@
 // tuned; deaths with saves cast on the wrong ally at the wrong time are a
 // pilot problem, not a tuning one.
 
+#include <set>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -735,6 +736,14 @@ class Run {
   // After every sim.step() of a pull.
   void step() {
     tick++;
+    for (const auto& b : abilities.breakLog) {
+      auto g = heroes.find(b.by);
+      event("breakhit", g != heroes.end() ? g->second.name : "?",
+            std::to_string(b.enemy),
+            std::to_string(static_cast<int>(b.priorOffBalanceMs)) + " " +
+                (b.priorStun ? "1" : "0") + " " + (b.heavy ? "1" : "0"));
+    }
+    abilities.breakLog.clear();
     pullTick++;
     pullTicksTotal++;
     for (uint32_t id : order) {
@@ -2011,6 +2020,8 @@ class Run {
   bool inPull = false;
   int sinceSample = 0;
   int iEngaged = 0, iHardCc = 0, iSilenced = 0;  // enemy-ticks this sample
+  int iOffBal = 0;
+  std::set<std::pair<int, uint32_t>> seenEngaged;
   Series series;
   std::vector<Event> events;
   std::map<uint32_t, std::string> dangerNames;  // danger id -> mechanic
@@ -2102,6 +2113,9 @@ class Run {
       smp.heroes.push_back(hs);
     }
     const float ticks = static_cast<float>(std::max(1, sinceSample));
+    event("offbal", "", std::to_string(iOffBal / ticks),
+          std::to_string(iEngaged / ticks));
+    iOffBal = 0;
     smp.engaged = iEngaged / ticks;
     smp.hardCc = iHardCc / ticks;
     smp.silenced = iSilenced / ticks;
@@ -2219,6 +2233,9 @@ class Run {
       }
       engagedTicks++;
       iEngaged++;
+      if (e.offBalanceMs > 0.0f) iOffBal++;
+      if (seenEngaged.insert({pull, eid}).second)
+        event("engagedid", "", std::to_string(eid), e.heavyPoise() ? "1" : "0");
       if (e.airborne() || e.offBalanceMs > 0.0f ||
           fx.hasEffect(EffectType::Stunned) ||
           fx.hasEffect(EffectType::Grappled)) {

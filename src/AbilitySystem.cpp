@@ -2220,6 +2220,9 @@ void AbilitySystem::noteSoftInterrupt(const Enemy& enemy) {
 void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
   using namespace Arena::Tuning;
   breakTally[attackerId]++;
+  breakLog.push_back({attackerId, enemy.id, enemy.offBalanceMs,
+                      effects().getEnemyEffects(enemy.id).hasEffect(EffectType::Stunned),
+                      enemy.heavyPoise()});
   Player* breaker = findPlayer(attackerId);
   if (breaker) ledger[attackerId].breaks[ledgerSlot(attackerId)]++;
   // What the break does is the break's, in the ledger and the metrics.

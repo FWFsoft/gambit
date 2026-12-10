@@ -497,6 +497,9 @@ class AbilitySystem {
                 bool store = true);
   // ArenaSim / tests: breaks so far, per hero.
   const std::unordered_map<uint32_t, int>& breaks() const { return breakTally; }
+  // EXPERIMENT: every break with its target and what it already had.
+  struct BreakNote { uint32_t by, enemy; float priorOffBalanceMs; bool priorStun, heavy; };
+  std::vector<BreakNote> breakLog;
 
   // ---- queries -----------------------------------------------------------
   // Callbacks may damage or kill; iteration is over a snapshot of ids.
