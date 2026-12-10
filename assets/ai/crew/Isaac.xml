@@ -157,10 +157,13 @@
            cast; one heal's mana stays in reserve. The Light must have room,
            or Kindle must be back by the time it lands (Kindle, off the GCD,
            empties the lantern mid-cast). Under Dawn: every GCD. -->
+      <!-- Someone getting hurt out of his reach (under 90%, or 3+ debuff
+           stacks): no cast that roots him (only a near-instant one); he
+           walks to them (a human, 2026-12-10). -->
       <Cast name="Benediction (into the lantern, Dawn)" slot="1" aim="lantern"
             _while="dawnUp &amp;&amp; lanternInReach &amp;&amp; enemiesInLight >= 1 &amp;&amp; mana >= 4 &amp;&amp; ready1"/>
       <Cast name="Benediction (into the lantern)" slot="1" aim="lantern"
-            _while="lanternInReach &amp;&amp; enemiesInLight >= 2 &amp;&amp; devotion >= 1 &amp;&amp; mana >= 14 &amp;&amp; ready1"/>
+            _while="lanternInReach &amp;&amp; enemiesInLight >= 2 &amp;&amp; devotion >= 1 &amp;&amp; mana >= 14 &amp;&amp; (!reachNeeded || devotion >= 4.5) &amp;&amp; ready1"/>
       <!-- Otherwise Palm of Light, the auto-attack (Devotion and mana). -->
     </Fallback>
   </BehaviorTree>

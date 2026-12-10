@@ -21,6 +21,28 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-10: Isaac goes to whoever is getting hurt before he casts
+- **Decision (a human: "his priorities were wrong"):** the healer's fight
+  post closes in on any crewmate out of heal range who is under 90% health
+  or carries 3+ cleansable debuff stacks (was: under 60% health only), the
+  most urgent first; while such a crewmate is out of reach, he starts no
+  lantern Benediction that roots him (unless it is near-instant). The
+  thresholds (90%, 3 stacks) are the agent's calls.
+- **Pillars:** Comradery (the healer covers the crew, not only the tank).
+  Clarity (deaths now read as a split crew, not an idle healer).
+- **Why:** the death recaps showed every death with Isaac alive happened
+  817-1,740 px from him (heal range 480), mostly Mina and Zephyr on a
+  second pack about 1,400 px from the tank, dying to 10 Wound + Poison
+  stacks with Last Light ready. He walked only under 60% health; Wounds
+  take a hero from 75% to dead in about 4 s. 8-seed batch, before / after:
+  deaths 2.9 / 1.4, wipes 0.5 / 0.2, Isaac DPS 130 / 106, HPS 22 / 23.
+  Still open: the crew splits across two packs; the remaining deaths are
+  621-1,248 px from him.
+- **Status:** Accepted (requested by a human) for the priority; Built,
+  needs review for the thresholds.
+- **Where:** src/CrewBrain.cpp, include/CrewBrain.h,
+  assets/ai/crew/Isaac.xml, PR 190
+
 ## 2026-12-10: Mending only through Kindle, 10 s, and only for heavy debuffs
 - **Decision (a human's direction):** Mending lasts 10 s (was 6). The kit
   casts it only into the lantern, wherever the cursor is, and refuses a

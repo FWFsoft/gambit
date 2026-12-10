@@ -311,6 +311,22 @@ CrewBrain::Hero *CrewBrain::heroFor(const Player &me) {
   return slot.get();
 }
 
+// Cleansable debuff stacks on a crewmate (Wound, Poison and the like),
+// what Mending would take off.
+int CrewBrain::debuffStacks(uint32_t playerId) const {
+  if (!effects)
+    return 0;
+  int stacks = 0;
+  for (const EffectInstance &ef : effects->getPlayerEffects(playerId).effects) {
+    const EffectDefinition &def = EffectRegistry::get(ef.type);
+    if (def.category != EffectCategory::Debuff || !def.hasOpposite ||
+        EffectRegistry::getCategory(def.oppositeEffect) == EffectCategory::Debuff)
+      continue;
+    stacks += std::max(1, static_cast<int>(ef.stacks));
+  }
+  return stacks;
+}
+
 Crew::Post CrewBrain::postOf(const Player &player) const {
   const Arena::KitInfo *kit = Arena::kitInfo(player.characterId);
   if (!kit)
@@ -1034,17 +1050,24 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     ix = ax - axisX * r + px * side * 40.0f;
     iy = ay - axisY * r + py * side * 40.0f;
     // An ally going down out of reach comes first: close in on them, to
-    // well inside heal range, from the side he is on.
+    // well inside heal range, from the side he is on. Going down: under
+    // 90% health, or carrying 3+ debuff stacks (Wound and Poison stacks
+    // kill from full in a few seconds; a human, 2026-12-10).
     const Player *worst = nullptr;
+    float worstNeed = 0.0f;
     for (const auto &[id, p] : players) {
       if (id == me.id || !crewHero(p) || p.isDead())
         continue;
       const float f = p.health / std::max(1.0f, p.maxHealth);
-      if (f > 0.6f ||
+      const int stacks = debuffStacks(id);
+      if ((f > 0.9f && stacks < 3) ||
           dist(ix, iy, p.x, p.y) <= Arena::Tuning::ISAAC_HEAL_RANGE * 0.85f)
         continue;
-      if (!worst || f < worst->health / std::max(1.0f, worst->maxHealth))
+      const float need = (1.0f - f) + 0.05f * static_cast<float>(stacks);
+      if (!worst || need > worstNeed) {
         worst = &p;
+        worstNeed = need;
+      }
     }
     if (worst) {
       const float dx = me.x - worst->x, dy = me.y - worst->y;
@@ -1708,17 +1731,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     // Only an ally with more than 4 debuffs (cleansable stacks) is worth a
     // Mending; fewer, he heals through them (a human, 2026-12-10).
     auto heavy = [&](uint32_t pid) {
-      if (!effects || hero->cleansedMs[pid] > 0.0f)
-        return false;
-      int stacks = 0;
-      for (const EffectInstance &ef : effects->getPlayerEffects(pid).effects) {
-        const EffectDefinition &def = EffectRegistry::get(ef.type);
-        if (def.category != EffectCategory::Debuff || !def.hasOpposite ||
-            EffectRegistry::getCategory(def.oppositeEffect) == EffectCategory::Debuff)
-          continue;
-        stacks += std::max(1, static_cast<int>(ef.stacks));
-      }
-      return stacks > 4;
+      return hero->cleansedMs[pid] <= 0.0f && debuffStacks(pid) > 4;
     };
     auto dirtyAt = [&](float x, float y) {
       int n = 0;
@@ -1753,6 +1766,19 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     const float beneCast =
         dawnUp ? 0.0f : 2.5f * std::max(0.0f, 1.0f - me.propY / ISAAC_DEVOTION_MAX);
     bb.set("dawnUp", dawnUp);
+    // Someone getting hurt out of his reach (under 90%, or 3+ debuff
+    // stacks: Wound and Poison stack fast): he walks to them (the healer post), so no long cast
+    // that roots him first (a human, 2026-12-10).
+    bool reachNeeded = false;
+    for (const auto &[pid, p] : players) {
+      if (pid == me.id || p.isDead() || p.characterId == 0)
+        continue;
+      if (dist(me.x, me.y, p.x, p.y) <= ISAAC_HEAL_RANGE)
+        continue;
+      if (p.health / std::max(1.0f, p.maxHealth) < 0.9f || debuffStacks(pid) >= 3)
+        reachNeeded = true;
+    }
+    bb.set("reachNeeded", reachNeeded);
     bb.set("kindleIn", static_cast<double>(kindleIn));
     bb.set("kindleBy", kindleIn <= beneCast + 0.2f);
     // A Mending is on its way into the lantern, or one should be (an ally
