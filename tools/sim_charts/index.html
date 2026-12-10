@@ -1003,15 +1003,21 @@ function abilityTimeline(grid) {
   const evs = (run.events || []).filter((e) => e.hero === hero.name && e.t >= t0 - 0.01 && e.t <= t1 + 0.01);
   const buttons = hero.kitButtons;
   const castSlots = new Set(buttons.filter((b) => b.castMs > 0).map((b) => b.slot));
+  // A press on a cast button with no cast bar behind it went off instantly
+  // (Devotion or Dawn made the cast 0 s): show and count it as a press.
+  const castEnds = evs.filter((c) => c.kind === "cast" || c.kind === "channel");
+  const instant = (e) => e.kind === "press" &&
+    !castEnds.some((c) => c.slot === e.slot && Math.abs(c.t + c.dur - e.t) < 0.05);
+  const pressShown = (e) => e.kind === "press" && (!castSlots.has(e.slot) || instant(e));
   const count = {};
   for (const e of evs) {
-    if ((e.kind === "press" && !castSlots.has(e.slot)) || e.kind === "cast" || e.kind === "channel")
+    if (pressShown(e) || e.kind === "cast" || e.kind === "channel")
       count[e.slot] = (count[e.slot] || 0) + 1;
   }
   // For "per cast": casts that went off (a stopped cast did nothing).
   const wentOff = {};
   for (const e of evs) {
-    if ((e.kind === "press" && !castSlots.has(e.slot)) || e.kind === "channel" ||
+    if (pressShown(e) || e.kind === "channel" ||
         (e.kind === "cast" && stopKind(e.detail) === "landed"))
       wentOff[e.slot] = (wentOff[e.slot] || 0) + 1;
   }
@@ -1118,9 +1124,9 @@ function abilityTimeline(grid) {
       hits.push([xa, xb + 16, y, y + ROW, e.slot,
         `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>${ok ? "✓" : "✗"} ${esc(e.detail)}</b></div>` +
         `<div class="h">armed for ${e.dur.toFixed(2)} s</div>`]);
-    } else if (e.kind === "press" && !castSlots.has(e.slot)) {
+    } else if (pressShown(e)) {
       addIcon(e, url, b.name);
-      hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, e.slot, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>pressed</b></div>` + pressInfo(e)]);
+      hits.push([x(e.t), x(e.t) + ICON, y, y + ROW, e.slot, `<div class="h">${pullClock(e.t)}</div><div class="row"><span class="k">${b.name}</span><b>${castSlots.has(e.slot) ? "instant" : "pressed"}</b></div>` + pressInfo(e)]);
     }
   }
   svg.appendChild(icons);
