@@ -1114,6 +1114,13 @@ class IsaacKit : public Kit {
     return p && rezReachable(sys, self, *p) ? p->id : 0;
   }
 
+  float lastingHealMs(const Player& self, uint32_t allyId) override {
+    for (const Hallow& m : of(self).mends) {
+      if (m.ally == allyId && m.leftMs > 0.0f) return m.leftMs;
+    }
+    return 0.0f;
+  }
+
   // The lantern is in reach for a cast at it: wherever it is (on the
   // ground, his back or an ally), no further than his heal range.
   bool lanternInReach(AbilitySystem& sys, const Player& self) {
