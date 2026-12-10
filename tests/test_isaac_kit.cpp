@@ -108,7 +108,7 @@ void testBenedictionIsSlowAndThick() {
   w.run(1600.0f);
   assert(w.isaac().castSlot < 0);
   assert(near(w.ally().health, 250.0f, 1.0f));  // half their health
-  assert(w.mana() < before - 15.0f);
+  assert(w.mana() > before - 5.0f);  // the filler: 4 mana (2026-12-10)
   std::cout << "  ok: Benediction is a 2.5 sec cast that heals half a bar\n";
 }
 

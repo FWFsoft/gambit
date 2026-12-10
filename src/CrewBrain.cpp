@@ -1698,7 +1698,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     // a little with a save or cleanse stored (spend those where they land).
     const float kindleNeed =
         storedSave || storedCleanse ? 40.0f
-        : me.propX >= 135.0f        ? 20.0f
+        : me.propX >= 0.9f * ISAAC_LIGHT_MAX ? 20.0f
                                     : std::max(40.0f, 0.6f * me.propX);
     // Banked cleanse (a human, 2026-12-09): with Kindle up and two or more
     // allies a Mending would help, one Mending into the lantern and a Kindle
@@ -1745,7 +1745,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     // it spends its 10 s without the cleanse.
     bb.set("bankPending",
            (me.castSlot == 2 && me.kitTarget == 0) ||
-               (dirtyGroup >= 1 && !storedCleanse && me.resource >= 6.0f &&
+               (dirtyGroup >= 1 && !storedCleanse && me.resource >= 10.0f &&
                 me.cooldownMs[2] <= 0.0f));
     hero->aims["kindleSpot"] = kindleSpot;
     hero->aims["restSpot"] = restSpot;

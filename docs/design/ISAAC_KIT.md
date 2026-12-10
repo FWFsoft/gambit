@@ -33,7 +33,7 @@ stands a body up. Rekindle is the one way back, once per crewmate.
 | --- | --- | --- |
 | **Mana** | 0-100 | Regen 2/s in combat, 8/s out. Palm +4 on an ally, +2 on an enemy; Intercession and Martyr's Vow give back half the damage he takes for them. |
 | **Devotion** | 0-5 | Palm +0.34 an enemy hit; Mending pulse +0.25; Hallowing pulse on a hurt ally +0.5. Benediction spends it all. |
-| **Light** | 0-150 | Overheal from any of his heals; heals cast at the lantern store whole. Kindle spends it. |
+| **Light** | 0-225 | Overheal from any of his heals; heals cast at the lantern store whole. Kindle spends it. |
 
 Devotion shortens Benediction's cast by 20% a point; at 5 it is instant.
 
@@ -42,14 +42,14 @@ Devotion shortens Benediction's cast by 20% a point; at 5 it is instant.
 | Key | Ability | Cast | Mana | Cooldown | What it does |
 | --- | --- | --- | --- | --- | --- |
 | Auto | **Palm of Light** | - | +1.5 | 0.8 s | Open-handed strike of light (a Winger: no base damage, counts for infusions). On an ally: 4% heal. |
-| Q | **Benediction** | 2.5 s | 22 | GCD | Half the target's health. Devotion shortens the cast; Grace halves it. On the lantern: stores the heal as Light and smites every enemy in its light for 80 (his bread and butter in a fight). |
-| W | **Mending** | 1.2 s | 6 | GCD | Light on the ally for 6 s: on landing and each second, 2% heal, cleanses their debuffs, +0.25 Devotion. Leaves Grace for 8 s. On the lantern: the next Kindle puts Mending (the full 6 s) on every ally it reaches. The pilot banks Mending this way rather than casting it on an ally (2026-12-09). |
-| E | **Hallowing** | instant | 9 | GCD, 2 charges (5 s each) | 5 pulses of 4% over 10 s. Pulses on a hurt ally give Devotion. Two can be out at once. |
+| Q | **Benediction** | 2.5 s | 4 | GCD | Half the target's health. Devotion shortens the cast; Grace halves it. On the lantern: stores 75 Light and smites every enemy in its light for 25 (his bread and butter in a fight; cheap enough to cast all fight). |
+| W | **Mending** | 1.2 s | 10 | GCD | Light on the ally for 6 s: on landing and each second, 2% heal, cleanses their debuffs, +0.25 Devotion. Leaves Grace for 8 s. On the lantern: the next Kindle puts Mending (the full 6 s) on every ally it reaches. The pilot banks Mending this way rather than casting it on an ally (2026-12-09). |
+| E | **Hallowing** | instant | 3 | GCD, 2 charges (5 s each) | 5 pulses of 4% over 10 s. Pulses on a hurt ally give Devotion. Two can be out at once. |
 | Shift+Q | **Rekindle** (battle rez) | 2 s | 20 | 60 s | Raise a dead crewmate he reaches, or one the lantern's light falls on. They rise with 40% health plus all the lantern's Light, Soul Spent: no battle rez works on them again this run. (Replaced Ray of Benevolence, 2026-12-09.) |
 | Shift+W | **Sanctuary** | - | 8 | 45 s | 4 s of no damage on an ally (a huge shield), or stored in the lantern. |
 | Shift+E | **Martyr's Vow** | - | 5 | 60 s | For 8 s he takes 30% of the damage dealt to an ally. |
 | R | **Dawn** | - | 15 | 120 s | 10 s: Devotion held full; every heal also gives 30% of it to everyone in the lantern's light. |
-| D | **Kindle** | off GCD, mid-cast | 0 | 10 s | Everyone in the lantern's light is healed by its Light, and every enemy in it burns for 50% of the Light; a stored Sanctuary, Last Light or Mending lands on each ally. |
+| D | **Kindle** | off GCD, mid-cast | 0 | 2.5 s | Everyone in the lantern's light is healed by its Light, and every enemy in it burns for 20% of the Light; a stored Sanctuary, Last Light or Mending lands on each ally. |
 | F | **Lantern** | off GCD, mid-cast | 0 | 1.5 s | Set the lantern on an ally near the cursor, or on the ground. It starts on his back. |
 | Shift+R | **Last Light** | - | 0 | 180 s | Instantly heal an ally to full, or store it in the lantern. |
 | Shift+D | **Answered Prayer** | off GCD, mid-cast | 0 | 20 s | Arms the heal he is casting: if its target would die before it lands, it lands at once and they live. |
@@ -61,7 +61,7 @@ stands on the ground), else the selected crewmate, else himself. Never "the
 ally nearest the cursor". Rekindle targets a dead crewmate the same way.
 The lantern holds one stored cooldown at a time.
 
-**Lantern light:** 330 around it (was 220; widened 2026-12-09). Its Light cap (150) is half a Defender's
+**Lantern light:** 330 around it (was 220; widened 2026-12-09). Its Light cap (225, was 150 until 2026-12-10) is about two thirds of a Defender's
 bar, given to everyone in the light.
 
 ## A fight with him

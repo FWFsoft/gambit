@@ -21,6 +21,40 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-10: Isaac's mana, Kindle and Light rescaled: Benediction is the filler
+- **Decision (a human's direction; numbers marked * are the agent's calls):**
+  - **Mana costs** (pool 100, regen unchanged): Benediction 22 -> 4,
+    Mending 6 -> 10 (the expensive one: ten in a row empty him),
+    Hallowing 9 -> 3*. Long cooldowns unchanged.
+  - **Kindle cooldown 10 s -> 2.5 s.**
+  - **Light:** cap 150 -> 225; a Benediction into the lantern stores 75
+    Light (was half his health, 110).
+  - **Damage, to keep Wingers at Low DMG*:** lantern smite 80 -> 25,
+    Kindle burn 50% -> 20% of the Light it spends. At the old numbers
+    the cheap Benediction took him to 231 DPS (smite) and the short Kindle
+    to 181 DPS (burn).
+  - **Pilot:** mana gates rescaled to the new costs*; a lantern Benediction
+    no longer waits for room in the lantern; under Dawn Kindle waits for
+    210 Light.
+- **Pillars:** Strategic Crunch (his GCD is a choice between a lantern
+  Benediction, a banked Mending and a save, not a wait for mana).
+  Comradery (Kindle every 2.5 s spreads Mending and Light to the crew).
+  Clarity (tooltips and kit sheet updated).
+- **Why:** mana was far too pinched (WoW's least efficient spammable spell
+  costs about 10% of the pool; here the filler cost 22%), and a 10 s
+  Kindle could not keep up with banked Mending. 8-seed instance sim, before
+  this PR / now: Benediction 40.6 / 115 casts (110 into the lantern),
+  Kindle 39 / 87, Mending 48 direct / 61 all banked (Kindle cleanses 131
+  allies a run), near-idle seconds 74% / 46%, Isaac DPS 95 / 101, HPS
+  18.0 / 19.6, crew debuffed less (Isaac 14% / 8%, Volgore 40% / 36%),
+  Light lost at the cap 1420 / 616, mana lost at the cap 195 / 197
+  (loose by design). Deaths 2.1 / 1.4, wipes 0.2 / 0.1 (noise).
+- **Status:** Accepted (requested by a human) for costs, Kindle and Light;
+  Built, needs review for the starred numbers.
+- **Where:** src/CharacterKits.cpp, src/ArenaData.cpp, include/ArenaData.h,
+  src/CrewBrain.cpp, assets/ai/crew/Isaac.xml, assets/text/en.txt,
+  docs/design/ISAAC_KIT.md, tests/test_isaac_kit.cpp, PR 190
+
 ## 2026-12-09: Isaac's lantern rotation: Benediction on the lantern, banked Mending, Dawn to burn
 - **Decision:**
   - **Pilot** (assets/ai/crew/Isaac.xml, sensors in src/CrewBrain.cpp), as

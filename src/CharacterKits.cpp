@@ -837,6 +837,9 @@ class IsaacKit : public Kit {
   // The lantern's body, for hovering it as a heal's target.
   static constexpr float LANTERN_HOVER = 45.0f;
   static constexpr float BENEDICTION = 0.5f;    // of the target's health
+  // A Benediction into the lantern stores a fixed 75 Light, a third of the
+  // 225 it holds (a human, 2026-12-10; was half his health, 110).
+  static constexpr float BENEDICTION_LANTERN_LIGHT = 75.0f;
   // Mending is a cleanse first (a human, 2026-12-08), and a lasting one
   // (2026-12-09): light that stays on the ally for 6 s. On landing and
   // every second after, it heals a little, purifies their debuffs (a Wound
@@ -849,7 +852,7 @@ class IsaacKit : public Kit {
   // The lantern fights in a lull (a human, 2026-12-08): a Benediction cast
   // at it smites every enemy in its light, and Kindle's Light burns them
   // for a share of what it heals.
-  static constexpr float LANTERN_SMITE = 80.0f;
+  static constexpr float LANTERN_SMITE = 25.0f;
   static constexpr float KINDLE_SMITE_SHARE = Arena::Tuning::ISAAC_KINDLE_SMITE_SHARE;
   static constexpr float HALLOW_TICK = 0.04f;   // per pulse, 5 pulses
   static constexpr float HALLOW_MS = 10000.0f;
@@ -929,9 +932,9 @@ class IsaacKit : public Kit {
   }
   static float cost(int slot) {
     switch (slot) {
-      case Q: return 22.0f;
-      case W: return 6.0f;
-      case E: return 9.0f;
+      case Q: return 4.0f;    // the filler (a human, 2026-12-10)
+      case W: return 10.0f;   // the expensive one: 10% of the pool
+      case E: return 3.0f;
       case SW: return 8.0f;
       case SE: return 5.0f;
       case ULT: return 15.0f;
@@ -1230,7 +1233,7 @@ class IsaacKit : public Kit {
         sys.kitNote(self.id, "benediction.castSeconds", s.castTotalMs / 1000.0f);
         if (toLantern) {
           sys.kitNote(self.id, "benediction.atLantern");
-          addLight(sys, self.id, s, amount, "stored");
+          addLight(sys, self.id, s, BENEDICTION_LANTERN_LIGHT, "stored");
           int smitten = 0;
           sys.enemiesInCircle(lx, ly, Arena::Tuning::ISAAC_LANTERN_RADIUS,
                               [&](Enemy& e) {

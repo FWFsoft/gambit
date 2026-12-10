@@ -359,7 +359,7 @@ static const KitInfo KITS[] = {
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_r_dawn.png"},
          {},  // 9: Flash (not keyed on this layout yet)
-         {"kit.isaac.ability10.name", "kit.isaac.ability10.desc", 10000.0f,
+         {"kit.isaac.ability10.name", "kit.isaac.ability10.desc", 2500.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/isaac_d_kindle.png"},
          {"kit.isaac.ability11.name", "kit.isaac.ability11.desc", 1500.0f,
