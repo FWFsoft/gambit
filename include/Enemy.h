@@ -183,6 +183,10 @@ struct Enemy : public Animatable {
   float poise = 0.0f;
   float poiseIdleMs = 0.0f;  // since it last took poise (drains after a while)
   float offBalanceMs = 0.0f;  // broken: takes more damage from everyone
+  // Caught in a Shatter (a re-break while Off Balance): an Opening for a
+  // Striker while it lasts, credited to whoever shattered it.
+  float shatteredMs = 0.0f;
+  uint32_t shatteredBy = 0;
   // Zephyr's Storm Cell on it: who seeded it, the poise stored so far, and
   // whether it waits on his Hurricane (0 ms then) or its own clock.
   uint32_t stormCellBy = 0;

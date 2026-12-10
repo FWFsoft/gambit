@@ -1352,6 +1352,15 @@ constexpr float POISE_BREAK_SILENCE_MS = 3000.0f;  // after the Stun
 constexpr float OFF_BALANCE_TAKEN = 1.25f;
 constexpr float OFF_BALANCE_TAKEN_HEAVY = 1.2f;
 constexpr float OFF_BALANCE_HEAVY_MS = 5000.0f;
+// Shatter (docs/design/ZEPHYR_KIT.md): a break on an enemy that is still
+// Off Balance bursts. A modest hit on it and a smaller one on mobs around
+// it, and every mob it hits is Shattered: an Opening for a Striker (the
+// +STRIKER_OPENING) for SHATTER_OPENING_MS, stunned or not, bosses too.
+// The Playmaker sets the pack up; the Striker cashes it.
+constexpr float SHATTER_DAMAGE = 25.0f;        // the broken enemy
+constexpr float SHATTER_SPLASH_DAMAGE = 10.0f; // each mob around it
+constexpr float SHATTER_RADIUS = 160.0f;
+constexpr float SHATTER_OPENING_MS = 2000.0f;
 constexpr float WINDED_DAMAGE = 0.85f;     // its hits
 constexpr float WINDED_ATTACK_RATE = 0.8f;  // its windups and recovery
 // Zephyr's twelve-slot kit (docs/design/ZEPHYR_KIT.md).

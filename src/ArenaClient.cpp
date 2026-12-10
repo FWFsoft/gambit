@@ -499,6 +499,26 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
     }
 
     case GameEventKind::PoiseBreak: {
+      if (p.param == 2) {
+        // Shatter: broken again while Off Balance. Its own word, a bigger
+        // burst, never merged into "BREAK xN": the Striker's cue.
+        FloatText text;
+        text.x = p.x;
+        text.y = p.y - 120.0f;
+        text.text = "SHATTER";
+        text.color = 0xFFFFE070; // bright cyan-white
+        text.size = 26.0f;
+        text.lifeMs = 1300.0f;
+        texts.push_back(text);
+        GameEventPacket burst;
+        burst.kind = GameEventKind::Burst;
+        burst.x = p.x;
+        burst.y = p.y;
+        burst.value = Arena::Tuning::SHATTER_RADIUS;
+        burst.param2 = static_cast<uint8_t>(VfxTheme::Ice);
+        onGameEvent(burst);
+        break;
+      }
       // A poise break (ZEPHYR_KIT.md): everyone sees it where it happened,
       // with its own word, so the crew knows to hit it now.
       // A mass break (a Storm Cell erupting) would stack a pile of words:

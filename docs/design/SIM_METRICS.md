@@ -399,6 +399,16 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `ball.feet`, `.out`, `.back`, `.gone`, `.ground`, `.stuck` | seconds the ball spent in each state |
 | `stepover.pickup`, `recall.count`, `mark.paid` | Step-over took the ball; Call for It; a bounty paid |
 
+Poise breaks and Shatter, booked to the breaker (Zephyr, mostly):
+
+| Key | What |
+| --- | --- |
+| `breaks` | poise breaks |
+| `shatters`, `shatters_heavy` | breaks on an enemy still Off Balance (a Shatter); of them, on a boss or Behemoth |
+| `shatters_lone` | Shatters that caught fewer than two other mobs (a stun-lock that a spread break would have beaten) |
+| `shatter_damage`, `shatter_splash_hits` | the bursts' damage (after amps), and mobs caught around the broken one |
+| `shatter_opening_damage` | the Striker's extra (+50%) on Shattered mobs that were not already open (stunned, grappled or airborne) |
+
 `movement.chasingBallSeconds` is Mina moving toward a ball that will not
 come back by itself (lying, or riding an enemy).
 

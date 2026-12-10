@@ -21,6 +21,49 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-10: Shatter: a re-break while Off Balance bursts and opens the pack for the Striker
+- **Decision (a human approved the design: "Yeah I like that design"):**
+  a poise break on an enemy that is still Off Balance from its last break
+  Shatters it. It takes 25 damage, every mob within 160 px takes 10 (the
+  burst carries no poise and no procs, so it cannot chain), and every mob
+  caught is Shattered for 2 s: an Opening for a Striker (+50%), stunned or
+  not, bosses included. The client shows a "SHATTER" word and a burst the
+  size of its reach. The Opening's extra is credited to the breaker's
+  break in the amp ledger.
+- **Pillars:** Comradery (serves: the Playmaker's re-breaks now pay out
+  through the Striker's follow-up, "when I win, we win"). Creative
+  Builds (serves: stun-lock one mob in the middle of the pack vs spread
+  breaks becomes a real choice, and any Off Balance source combines with
+  it). Clarity (serves, small risk: a third burst word on top of BREAK
+  and BREAK xN; not yet looked at in a running client). Crunch: neutral.
+- **Why:** Zephyr made ~150 breaks a run and ~27% re-broke a mob still
+  stunned, wasting the break. The human wants re-breaks rewarded and all
+  archetypes to deal decent damage, with Strikers the best. The burst is
+  kept modest so the Striker's follow-up is the payoff. The first try
+  (40 on it, 20 splash) made the burst 30% of Zephyr's damage and twice
+  what it opened for Mina, so it was cut to 25/10.
+- **Sim (8 seeds through Boss 1, vs PR 191's baseline):** 41 Shatters a
+  run (27% of breaks, ~1 on the boss), 4.3k burst damage, 3.0k Striker
+  extra through Shattered mobs. Trash crew DPS 634 to 666 (inside the
+  interval), trash time 257 s to 243 s, boss unchanged (153 DPS, 136 s).
+  Zephyr DPS 54 to 62, his trash share 10.9% to 12.5%; Mina 215 to 225,
+  still top on trash (48%). The burst is 18% of Zephyr's damage.
+- **Pilot:** a rule that sends Zephyr's Gale/Thunderbolt to another mob
+  when the re-break would shatter a lone target changed nothing
+  (lone Shatters 12.5 to 14.1 a run, noise), because the pack is usually
+  gathered when he re-breaks. It was left out; `shatters_lone` tracks it.
+- **Calls made here, for review:** 25 on it and 10 splash; 160 px reach;
+  2 s Opening (the length of a break's Stun); Shatter works on bosses
+  too; the burst is not itself a poise source; Shatter text sits in
+  Zephyr's passive tooltip.
+- **Not changed, flagged:** on Boss 1 Volgore out-damages Mina (43% vs 38%
+  of crew damage), before and after this change.
+- **Status:** Accepted (requested by a human), numbers built, need review
+- **Where:** `src/AbilitySystem.cpp` (`breakPoise`, `shatter`, Striker
+  opening), `include/ArenaData.h` (`SHATTER_*`), `include/Enemy.h`,
+  `src/EnemySystem.cpp`, `src/ArenaClient.cpp`, `tests/test_zephyr_kit.cpp`,
+  `docs/design/ZEPHYR_KIT.md`, `docs/design/SIM_METRICS.md`
+
 ## 2026-12-10: Boss 1, the Iron Juggernaut, built as written; the sim runs through it
 - **Decision (a human: "extend the sim up through the first boss and see
   how they do"; they chose the plan's Iron Juggernaut as written over a

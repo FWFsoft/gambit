@@ -875,6 +875,8 @@ class AbilitySystem {
   void stopCast(Player& player, int reason, uint32_t by = 0);
   void noteCastStop(const Player& player, int slot, int reason, uint32_t by);
   void breakPoise(uint32_t attackerId, Enemy& enemy);
+  // A break on an enemy still Off Balance (ZEPHYR_KIT.md, "Shatter").
+  void shatter(uint32_t attackerId, Enemy &enemy);
   std::unordered_map<uint32_t, int> breakTally;
   // Slot 0 for kits with an auto-attack: start, hold or cancel the swing at
   // Player::attackTargetId.
