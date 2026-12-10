@@ -20,8 +20,7 @@
      - Benediction into the lantern is his bread and butter in a fight;
        Dawn is pressed to chain instant ones into the pack.
      - Mending is banked in the lantern and spread with Kindle, never
-       hard-cast on an ally (one exception: the one in danger, Kindle not
-       back in time).
+       hard-cast on an ally; Kindle waits for a banked Mending.
      - The lantern moves (off the GCD) to the best spot before a Kindle;
        no Kindle on scraps of Light. -->
 <root BTCPP_format="4">
@@ -60,12 +59,12 @@
            spot): Kindle. Not on scraps: 80 Light or more, unless a save
            or cleanse is stored or Dawn is up (a human, 2026-12-09). -->
       <Cast name="Kindle" slot="10" aim="target"
-            _while="ready10 &amp;&amp; kindleHere >= kindleNeed &amp;&amp; (light >= 80 || lanternHolds || cleanseStored || dawnUp) &amp;&amp; (kindleHere * 1.05 >= kindleBest || !ready11)"/>
+            _while="ready10 &amp;&amp; !bankPending &amp;&amp; kindleHere >= kindleNeed &amp;&amp; (light >= 80 || lanternHolds || cleanseStored) &amp;&amp; (!dawnUp || light >= 140 || lanternHolds || cleanseStored) &amp;&amp; (kindleHere * 1.05 >= kindleBest || !ready11)"/>
       <!-- Worth it somewhere else: throw the lantern there (the Kindle
            above fires next tick). This is also how a Sanctuary, Last Light
            or Mending stored in the lantern gets carried to who needs it. -->
       <Cast name="Lantern (to Kindle)" slot="11" aim="kindleSpot"
-            _while="!(fallen &amp;&amp; ready5) &amp;&amp; ready10 &amp;&amp; ready11 &amp;&amp; kindleBest >= kindleNeed &amp;&amp; (light >= 80 || lanternHolds || cleanseStored || dawnUp)"/>
+            _while="!(fallen &amp;&amp; ready5) &amp;&amp; ready10 &amp;&amp; ready11 &amp;&amp; !bankPending &amp;&amp; kindleBest >= kindleNeed &amp;&amp; (light >= 80 || lanternHolds || cleanseStored) &amp;&amp; (!dawnUp || light >= 140 || lanternHolds || cleanseStored)"/>
       <!-- Between Kindles it waits where a Benediction on it burns the most
            enemies and the next Kindle reaches the most allies (overheal
            fills it from anywhere). Moved only for a clear gain, so it does
@@ -87,9 +86,10 @@
       <!-- A heavy blow on someone other than the tank: he takes it. -->
       <Cast name="Intercession (before a hit)" slot="14" aim="spike"
             _while="spike &amp;&amp; spikeOther &amp;&amp; spikeOfMax > 0.2 &amp;&amp; hp > 0.6 &amp;&amp; mana >= 5 &amp;&amp; ready14"/>
-      <!-- A heavy blow on the tank, or a pack on them: share it. -->
+      <!-- A heavy blow on the tank: share it. A pack on them only when he
+           wants the mana it pays back (a mana tool, a human, 2026-12-10). -->
       <Cast name="Martyr's Vow (before a hit)" slot="7" aim="tank"
-            _while="tankInReach &amp;&amp; ((spike &amp;&amp; spikeTank) || tankAttackers >= 3) &amp;&amp; hp > 0.75 &amp;&amp; mana >= 5 &amp;&amp; ready7"/>
+            _while="tankInReach &amp;&amp; ((spike &amp;&amp; spikeTank) || (tankAttackers >= 3 &amp;&amp; 60 > mana)) &amp;&amp; hp > 0.75 &amp;&amp; mana >= 5 &amp;&amp; ready7"/>
 
       <!-- ==== Someone is going down: the save ladder (cheapest first) ==== -->
       <Cast name="Martyr's Vow" slot="7" aim="danger"
@@ -110,17 +110,13 @@
            Kindle nearly back. Ten seconds of instant Benedictions into the
            lantern, each one smiting the pack and healing all in its light. -->
       <Cast name="Dawn (lantern burst)" slot="8" aim="target"
-            _while="lanternInReach &amp;&amp; enemiesInLight >= 3 &amp;&amp; 2 > kindleIn &amp;&amp; mana >= 80 &amp;&amp; ready8"/>
+            _while="lanternInReach &amp;&amp; enemiesInLight >= 3 &amp;&amp; 2 > kindleIn &amp;&amp; mana >= 95 &amp;&amp; ready8"/>
 
       <!-- ==== Cleanse: what Mending is for ==== -->
       <!-- dirt: what the debuffs on an ally will cost them, as a share of
            their bar (Wound and Poison: what they tick away in 6 s). The
            one in danger carries some: cleanse them (Wound turns to Mend,
            and Grace makes the Benediction after it fast). -->
-      <!-- The one exception to banking: the one in danger carries a heavy
-           debuff and Kindle is not coming back in time. -->
-      <Cast name="Mending (cleanse, danger)" slot="2" aim="danger"
-            _while="dirtOnDanger > 0.12 &amp;&amp; 6 > ttd &amp;&amp; kindleIn > 1.5 &amp;&amp; mana >= 6 &amp;&amp; ready2"/>
       <!-- Mending is banked, never hard-cast on an ally (a human,
            2026-12-09): with Kindle back by the time it lands, throw the
            lantern where it reaches the most allies a Mending would help

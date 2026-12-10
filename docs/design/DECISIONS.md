@@ -67,6 +67,17 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Calls made here, for review: Devotion 1+, mana 44, Kindle floor 80 Light,
   Dawn burst at 3+ enemies / 80 mana / Kindle within 2 s, the danger
   exception for direct Mending.
+- **Follow-up (a human reviewed the opener, 2026-12-10):** no direct
+  Mending at all (the danger exception is gone); Kindle waits while a
+  Mending is going into the lantern or should be; under Dawn, Kindle only
+  once the lantern is full; Martyr's Vow for a pack on the tank only under
+  60 mana (it is a mana tool); Dawn burst at 95+ mana. 8-seed batch:
+  Mending 20 a run, all banked (Kindle cleanses 107 allies a run);
+  Benediction 45.8; Kindle 27.5 (was 35, it now waits for the bank);
+  Volgore debuffed 56% (was 40% before this PR); deaths 2.4, wipes 0.4
+  (within noise of the 2.1 / 0.2 baseline). Open: a Dawn burst runs out of
+  mana after about five Benedictions (22 each, 100 max), so he Palms
+  through the rest of it; making it last the 10 s needs a kit change.
 - **Status:** Accepted (requested by a human) for the ideas; Built, needs
   review for the numbers.
 - **Where:** assets/ai/crew/Isaac.xml, src/CrewBrain.cpp,

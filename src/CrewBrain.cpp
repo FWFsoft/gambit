@@ -1740,6 +1740,13 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("dawnUp", dawnUp);
     bb.set("kindleIn", static_cast<double>(kindleIn));
     bb.set("kindleBy", kindleIn <= beneCast + 0.2f);
+    // A Mending is on its way into the lantern, or one should be (an ally
+    // a Mending would help, nothing banked yet): Kindle waits for it, or
+    // it spends its 10 s without the cleanse.
+    bb.set("bankPending",
+           (me.castSlot == 2 && me.kitTarget == 0) ||
+               (dirtyGroup >= 1 && !storedCleanse && me.resource >= 6.0f &&
+                me.cooldownMs[2] <= 0.0f));
     hero->aims["kindleSpot"] = kindleSpot;
     hero->aims["restSpot"] = restSpot;
     bb.set("kindleHere", static_cast<double>(kindleHere));
