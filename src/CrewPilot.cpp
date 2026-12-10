@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include <string>
 #include "CrewPilot.h"
 
 #include <algorithm>
@@ -222,13 +223,10 @@ void zephyrInput(const Player& me,
                  const Enemy& target, ClientInputPacket& input) {
   // EXPERIMENT (not for main): GAMBIT_ZEPHYR_AUTOS_ONLY=1 makes him only
   // auto-attack (Gust), never casting, to measure what his kit is worth.
-  static const bool autosOnly = std::getenv("GAMBIT_ZEPHYR_AUTOS_ONLY") != nullptr;
-  if (autosOnly) {
-    input.aimX = target.x;
-    input.aimY = target.y;
-    input.buttons = InputButtons::Primary;  // Gust
-    return;
-  }
+  // GAMBIT_ZEPHYR_AUTOS_ONLY=kick also lets him kick (Stolen Breath).
+  static const char* autosEnv = std::getenv("GAMBIT_ZEPHYR_AUTOS_ONLY");
+  static const bool autosOnly = autosEnv != nullptr;
+  static const bool autosKick = autosOnly && std::string(autosEnv) == "kick";
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   using namespace Arena::Tuning;
   const int st = me.kitMode & ZEPHYR_STATIC_MASK;
@@ -265,9 +263,13 @@ void zephyrInput(const Player& me,
     input.aimY = e.y;
   };
   // Reactions, off the global cooldown.
-  if (kick && (kick->hardCast || kick->windupMs < 900.0f) && slotReady(me, 5)) {
+  if ((!autosOnly || autosKick) && kick && (kick->hardCast || kick->windupMs < 900.0f) && slotReady(me, 5)) {
     at(*kick);
     press(SHIFT | InputButtons::Special);  // Stolen Breath
+    return;
+  }
+  if (autosOnly) {  // EXPERIMENT: Gust, and Stolen Breath above if "kick"
+    input.buttons = InputButtons::Primary;
     return;
   }
   // Stolen Breath on cooldown: a break stops the cast just as well (a
