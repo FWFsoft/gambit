@@ -21,6 +21,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-10: The tank goes to get adds; a chased hero brings them to the tank
+- **Decision (a human: "why isn't the tank picking up that add and/or why
+  aren't they bringing the add to the tank?"):** two crew pilot changes.
+  (1) Tank: when an enemy is on a crewmate, outside twice his Reach (where
+  Chain Hook, Chain Drag and Berserker's Howl reach) but within 1,000 px,
+  his fight post walks toward it until it is in grip; the pack on him
+  follows him. (2) Anyone else with an enemy on them within 350 px makes
+  their post a spot beside the tank, on the crew's side, instead of their
+  usual post off their target. The 1,000 px and 350 px are the agent's calls.
+- **Pillars:** Comradery (each role covers the others: the tank holds what
+  hits the crew, the crew brings it to him). Clarity (the fight stays in
+  one place, readable at a glance). Creative Builds: neutral.
+- **Why:** a trace of seed 1 showed the split: Volgore held 6 enemies while
+  about 10 chased Mina 550-800 px away. Volgore never reacted, because his
+  peel rules only look within twice his Reach (220 px at full health, and
+  the healer keeps him full), and his target pick prefers what is on him.
+  Mina kept backing off: the ranged post sits on the crew's side of her own
+  target, so an add chasing her pushes her straight away from the tank
+  (out to 2,000 px), and Zephyr followed. 8-seed batch, before / after:
+  deaths 1.4 / 0, wipes 0.2 / 0, pack gathered 38% / 53%, pack spread
+  379 / 231 px, Mina DPS 224 / 308, Isaac DPS 106 / 133 (further past
+  "Wingers Low DMG", already flagged).
+- **Status:** Accepted (requested by a human) for the behaviour; Built,
+  needs review for the ranges.
+- **Where:** src/CrewBrain.cpp (CrewBrain::fightSpot), PR 190
+
 ## 2026-12-10: Isaac goes to whoever is getting hurt before he casts
 - **Decision (a human: "his priorities were wrong"):** the healer's fight
   post closes in on any crewmate out of heal range who is under 90% health

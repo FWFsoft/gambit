@@ -41,6 +41,10 @@ bool hostile(const Enemy &enemy) {
 }
 
 bool crewHero(const Player &p) { return p.characterId != 0 && p.isAlive(); }
+// How far the tank walks to pick up adds that are on someone else.
+constexpr float TANK_PICKUP_RANGE = 1000.0f;
+// An enemy this close and on a hero is chasing them.
+constexpr float CHASE_RANGE = 350.0f;
 
 // Buttons for a slot, per kit layout (the inverse of slotsFromButtons).
 uint8_t buttonsForSlot(const Arena::KitInfo &kit, int slot) {
@@ -1014,17 +1018,45 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
   const float side = (me.id % 2 == 0) ? 1.0f : -1.0f;
   float ix = target.x, iy = target.y;
   switch (post) {
-  case Crew::Post::Tank:
+  case Crew::Post::Tank: {
     ix = packCx + axisX * 40.0f;
     iy = packCy + axisY * 40.0f;
+    // Adds on someone else, out of his chains' grip (twice his Reach):
+    // go and get them, so Chain Hook, Chain Drag and the Howl can reach.
+    // The pack already on him follows him (a human, 2026-12-10).
+    const float grip = 2.0f * (me.characterId == Arena::CharacterId::Volgore
+                                   ? Arena::volgoreReach(me.resource)
+                                   : 125.0f);
+    const Enemy *add = nullptr;
+    float addD = 1e9f;
+    for (const auto &[id, e] : enemies) {
+      if (e.state == EnemyState::Dead || e.targetPlayerId == 0 ||
+          e.targetPlayerId == me.id || Arena::isCivilian(e.type) ||
+          Arena::isPrisoner(e.type))
+        continue;
+      auto victim = players.find(e.targetPlayerId);
+      if (victim == players.end() || !crewHero(victim->second))
+        continue;
+      const float d = dist(me.x, me.y, e.x, e.y);
+      if (d > grip && d < TANK_PICKUP_RANGE && d < addD) {
+        add = &e;
+        addD = d;
+      }
+    }
+    if (add) {
+      const float k = (addD - 0.8f * grip) / std::max(1.0f, addD);
+      ix = me.x + (add->x - me.x) * k;
+      iy = me.y + (add->y - me.y) * k;
+    }
     // An outpost counts only kills inside its ring: hold the pack there.
     if (const Objective *o = currentObjective();
-        o && o->type == ObjectiveType::CaptureOutpost &&
+        !add && o && o->type == ObjectiveType::CaptureOutpost &&
         dist(packCx, packCy, o->x, o->y) < o->radius + 300.0f) {
       ix = o->x;
       iy = o->y;
     }
     break;
+  }
   case Crew::Post::Melee: {
     const float back = target.radius + std::min(range, 60.0f);
     ix = target.x - axisX * back + px * side * 25.0f;
@@ -1078,6 +1110,27 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     }
     break;
   }
+  }
+  // Chased by something the tank does not hold: bring it to the tank
+  // (beside him, on the crew's side) rather than kiting it away, so his
+  // chains and Howl pick it up (a human, 2026-12-10).
+  if (post != Crew::Post::Tank && tank != 0 && tank != me.id) {
+    auto tk = players.find(tank);
+    if (tk != players.end() && crewHero(tk->second)) {
+      bool chased = false;
+      for (const auto &[id, e] : enemies) {
+        if (e.state != EnemyState::Dead && e.targetPlayerId == me.id &&
+            dist(me.x, me.y, e.x, e.y) <= CHASE_RANGE) {
+          chased = true;
+          break;
+        }
+      }
+      if (chased) {
+        const Player &t = tk->second;
+        ix = t.x - axisX * 90.0f + px * side * 60.0f;
+        iy = t.y - axisY * 90.0f + py * side * 60.0f;
+      }
+    }
   }
   // (The ranged crew and the healer no longer lean into the lantern's
   // light: it stands on the pack now, where they should not.)
