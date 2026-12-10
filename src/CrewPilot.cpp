@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "CrewPilot.h"
 
 #include <algorithm>
@@ -219,6 +220,15 @@ void zephyrInput(const Player& me,
                  const std::unordered_map<uint32_t, Player>& players,
                  const std::unordered_map<uint32_t, Enemy>& enemies,
                  const Enemy& target, ClientInputPacket& input) {
+  // EXPERIMENT (not for main): GAMBIT_ZEPHYR_AUTOS_ONLY=1 makes him only
+  // auto-attack (Gust), never casting, to measure what his kit is worth.
+  static const bool autosOnly = std::getenv("GAMBIT_ZEPHYR_AUTOS_ONLY") != nullptr;
+  if (autosOnly) {
+    input.aimX = target.x;
+    input.aimY = target.y;
+    input.buttons = InputButtons::Primary;  // Gust
+    return;
+  }
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   using namespace Arena::Tuning;
   const int st = me.kitMode & ZEPHYR_STATIC_MASK;
