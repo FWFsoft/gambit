@@ -39,7 +39,8 @@
 //                            healed and gathered before each; default crew
 //                            Volgore,Isaac,Mina,Zephyr; reports time to
 //                            kill, wipes, who took the damage, interrupts)
-//            [--instance]   (INSTANCE_0.md: the yard's planned pulls on
+//            [--instance]   (INSTANCE_0.md: the planned route of all three
+//                            segments (15 pulls, three bosses) on
 //                            instance0.tmx, the crew set down 12 m short of
 //                            each, the tank tagging its packs; permadeath: the
 //                            living are healed between pulls, the dead stay
@@ -2539,8 +2540,8 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
 }
 
 // ---------------------------------------------------------------------------
-// --instance (docs/design/INSTANCE_0.md): the planned route of Instance 0's
-// yard, pull by pull. Before each pull the crew is set down 12 m short of
+// --instance (docs/design/INSTANCE_0.md): the planned route of Instance 0
+// (segments 1 to 3), pull by pull. Before each pull the crew is set down 12 m short of
 // it (walks are accepted for now), healed and with cooldowns ready, as if
 // they had walked and drunk; then the bots fight. Reports the trash-feel
 // measures: rotation cycles before the first death, interrupts against
