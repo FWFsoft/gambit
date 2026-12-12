@@ -126,6 +126,43 @@ void testNothingToDodge() {
 
 }  // namespace
 
+// A boss's extra telegraphs (the Iron Juggernaut's Rivet Spray cones and
+// Oil Slick line live in Enemy::boss.tells, not in `tell`) are dodged too.
+void testBossTellsAreDodged() {
+  World w;
+  Enemy e;
+  e.id = FOE;
+  e.mob = Arena::InstanceMob::IronJuggernaut;
+  e.x = w.me().x - 300.0f;
+  e.y = w.me().y;
+  e.health = e.maxHealth = 20000.0f;
+  e.state = EnemyState::Chase;
+  Enemy::Boss::Tell t;
+  t.kind = 2;  // Oil Slick: a narrow line from the boss through the hero
+  t.totalMs = 1600.0f;
+  t.windupMs = 1200.0f;
+  t.shape.active = true;
+  t.shape.cone = true;
+  t.shape.x = e.x;
+  t.shape.y = e.y;
+  t.shape.dirX = 1.0f;
+  t.shape.dirY = 0.0f;
+  t.shape.radius = 1200.0f;
+  t.shape.halfAngleDeg = 7.0f;
+  e.boss.tells.push_back(t);
+  w.enemies[FOE] = e;
+  float x = 0.0f, y = 0.0f;
+  assert(w.brain.dodge(w.me(), w.enemies, x, y));
+  assert(std::fabs(y - w.me().y) > 30.0f);  // stepped off the line
+  // Too fresh to have reacted to: not yet.
+  w.enemies[FOE].boss.tells[0].windupMs = 1500.0f;
+  World w2;
+  w2.enemies[FOE] = w.enemies[FOE];
+  x = y = 0.0f;
+  assert(!w2.brain.dodge(w2.me(), w2.enemies, x, y));
+  std::cout << "  ok: a boss's extra telegraphs are dodged, after a reaction\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Crew dodge\n";
@@ -134,6 +171,7 @@ int main() {
   testBasicSwingsAndHopelessOnesAreTaken();
   testFinishesACastWhenThereIsTime();
   testNothingToDodge();
+  testBossTellsAreDodged();
   std::cout << "All crew dodge tests passed\n";
   return 0;
 }

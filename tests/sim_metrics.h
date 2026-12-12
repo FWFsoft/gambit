@@ -509,7 +509,10 @@ class Run {
       std::string who = src && src->mob != Arena::InstanceMob::None
                             ? Arena::instanceMobDef(src->mob).key
                             : (e.sourceId ? "enemy" : "world");
-      h.source = who + " (" + HealthLedger::causeName(e.cause) + ")";
+      auto named = dangerNames.find(e.dangerId);
+      h.source = e.dangerId != 0 && named != dangerNames.end()
+                     ? who + ": " + named->second
+                     : who + " (" + HealthLedger::causeName(e.cause) + ")";
       if (inPull) h.avoidable = avoid.hit(e, tick, this->players);
       hits.push_back(h);
       for (SaveWatch& w : watching) {
@@ -517,6 +520,8 @@ class Run {
       }
     };
     HealthLedger::dangerSink() = [this](const HealthLedger::Danger& d) {
+      dangerNames[d.id] = d.mechanic;
+      if (dangerNames.size() > 4096) dangerNames.erase(dangerNames.begin());
       avoid.note(d, tick, this->players, this->abilities.effects());
     };
     // Casts that did not land, from the engine: why, and whose doing.
@@ -581,6 +586,53 @@ class Run {
     auto it = abilities.slotUses.find(id);
     if (it != abilities.slotUses.end()) h.lastUses = it->second;
     order.push_back(id);
+  }
+
+  // A boss fight (ArenaSim --instance): its beats on the timeline, and the
+  // report written as "boss" in the JSON (docs/design/SIM_METRICS.md).
+  struct BossReport {
+    std::string name;
+    int pull = 0;
+    std::string result;
+    float start = 0.0f, seconds = 0.0f;  // fight clock, s
+    struct Sample {
+      float t = 0.0f, health = 0.0f, shield = 0.0f, energy = 0.0f;
+      std::string phase;
+      bool breached = false, overclocked = false;
+    };
+    std::vector<Sample> trail;  // one a second
+    struct Span {
+      std::string name;
+      float t0 = 0.0f, t1 = 0.0f;
+      std::string detail;
+    };
+    std::vector<Span> phases;
+    // Each mechanic: casts, hits or soaks, the answer it asks for.
+    struct Mechanic {
+      std::string name, answer;
+      int casts = 0, handled = 0, missed = 0;
+      std::string note;
+    };
+    std::vector<Mechanic> mechanics;
+  };
+  std::vector<BossReport> bosses;
+  // Deaths so far, with their recaps.
+  struct DeathNote {
+    std::string hero, biggestFrom;
+    int pull = 0;
+    float lastFive = 0.0f;
+    std::vector<std::pair<std::string, float>> sources;
+  };
+  std::vector<DeathNote> deathNotes() const {
+    std::vector<DeathNote> out;
+    for (const Recap& r : recaps) {
+      out.push_back({r.hero, r.biggestFrom, r.pull, r.lastFive, r.sources});
+    }
+    return out;
+  }
+  float now() const { return tick / static_cast<float>(HZ); }
+  void bossEvent(const std::string& what, const std::string& detail) {
+    event("boss", "", what, detail);
   }
 
   void startPull(int pullIndex) {
@@ -1576,8 +1628,52 @@ class Run {
                    r.mendingIn5 ? "true" : "false");
     }
     std::fprintf(f, "],\n");
+    writeBosses(f);
+    std::fprintf(f, ",\n");
     writeAvoidance(f);
     std::fprintf(f, "\n");
+  }
+
+  void writeBosses(FILE* f) const {
+    std::fprintf(f, "\"bosses\": [");
+    for (size_t i = 0; i < bosses.size(); i++) {
+      const BossReport& b = bosses[i];
+      std::fprintf(f,
+                   "%s\n  {\"name\": \"%s\", \"pull\": %d, \"result\": \"%s\", "
+                   "\"start\": %.1f, \"seconds\": %.1f, \"trail\": [",
+                   i ? "," : "", jsonEscape(b.name).c_str(), b.pull,
+                   jsonEscape(b.result).c_str(), b.start, b.seconds);
+      for (size_t k = 0; k < b.trail.size(); k++) {
+        const BossReport::Sample& s = b.trail[k];
+        std::fprintf(f,
+                     "%s{\"t\": %.1f, \"health\": %.3f, \"shield\": %.3f, "
+                     "\"energy\": %.2f, \"phase\": \"%s\", \"breached\": %s, "
+                     "\"overclocked\": %s}",
+                     k ? "," : "", s.t, s.health, s.shield, s.energy,
+                     s.phase.c_str(), s.breached ? "true" : "false",
+                     s.overclocked ? "true" : "false");
+      }
+      std::fprintf(f, "], \"phases\": [");
+      for (size_t k = 0; k < b.phases.size(); k++) {
+        const BossReport::Span& s = b.phases[k];
+        std::fprintf(f, "%s{\"name\": \"%s\", \"t0\": %.1f, \"t1\": %.1f, "
+                     "\"detail\": \"%s\"}",
+                     k ? "," : "", jsonEscape(s.name).c_str(), s.t0, s.t1,
+                     jsonEscape(s.detail).c_str());
+      }
+      std::fprintf(f, "], \"mechanics\": [");
+      for (size_t k = 0; k < b.mechanics.size(); k++) {
+        const BossReport::Mechanic& m = b.mechanics[k];
+        std::fprintf(f,
+                     "%s{\"name\": \"%s\", \"answer\": \"%s\", \"casts\": %d, "
+                     "\"handled\": %d, \"missed\": %d, \"note\": \"%s\"}",
+                     k ? "," : "", jsonEscape(m.name).c_str(),
+                     jsonEscape(m.answer).c_str(), m.casts, m.handled, m.missed,
+                     jsonEscape(m.note).c_str());
+      }
+      std::fprintf(f, "]}");
+    }
+    std::fprintf(f, "]");
   }
 
   // Columnar: one array per field, one entry per sample.
@@ -1917,6 +2013,7 @@ class Run {
   int iEngaged = 0, iHardCc = 0, iSilenced = 0;  // enemy-ticks this sample
   Series series;
   std::vector<Event> events;
+  std::map<uint32_t, std::string> dangerNames;  // danger id -> mechanic
 
   void event(const char* kind, const std::string& hero, const std::string& what,
              const std::string& detail, int slot = -1, float startT = -1.0f) {

@@ -133,6 +133,11 @@ Each boss tests something different, as the reference's three do. Numbers
 
 ### Boss 1: the Iron Juggernaut (VenoxaridJuggernaut, then its Breached body)
 
+**Built as written (a human, 2026-12-10):** `src/EnemyBoss.cpp`, numbers in
+`Arena::Tuning::Inst::JUG_*`, on the map after pull 5's trash; the sim
+fights it as its own step. Corroded is five Poison stacks for now. See
+DECISIONS.md, 2026-12-10.
+
 The gang's armoured enforcer, in a scrapyard arena with three scrap heaps.
 **Tests:** tank positioning before a phase, a group soak-and-burst check,
 spreading, dodging, a dispel. Target length about 2 minutes, two Refits.

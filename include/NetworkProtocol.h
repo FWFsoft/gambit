@@ -121,6 +121,9 @@ constexpr uint8_t PrisonerFreed = 0x02;
 // debuff its field keeps on (HexDebuffMask >> HexDebuffShift: the
 // Enemy::HexDebuff). While it plants it is in Attack with the windup byte.
 constexpr uint8_t HexPlanted = 0x02;
+// Boss 1, the Iron Juggernaut (instance): Breached, drawn with its armour
+// cracked (the Breached body).
+constexpr uint8_t JuggernautBreached = 0x02;
 constexpr uint8_t HexDebuffMask = 0x0C;
 constexpr int HexDebuffShift = 2;
 // A Burner (#126): on fire (its aura burns), or quenched (Brittle).

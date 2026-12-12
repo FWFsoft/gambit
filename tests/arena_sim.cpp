@@ -87,6 +87,7 @@
 #include "EnemySystem.h"
 #include "EventBus.h"
 #include "HealthLedger.h"
+#include "config/EffectConfig.h"
 #include "sim_metrics.h"
 #include "InMemoryChannel.h"
 #include "ItemRegistry.h"
@@ -2646,6 +2647,18 @@ std::string seedPath(const std::string& path, unsigned seed) {
   return path.substr(0, dot) + tag + path.substr(dot);
 }
 
+// Debuffs Isaac has cleansed so far: Mending cast on an ally, Kindle
+// spreading a banked Mending, and Mending's pulse (his kit counters).
+float isaacCleanses(const AbilitySystem::Ledger& L) {
+  float n = 0.0f;
+  for (const char* key : {"mending.cleansed", "kindle.cleansed",
+                          "mending.pulseCleansed"}) {
+    auto k = L.kit.find(key);
+    if (k != L.kit.end()) n += k->second;
+  }
+  return n;
+}
+
 int runInstanceRoute(const Options& opts, unsigned seed,
                      std::map<std::string, double>* summary = nullptr) {
   Simulation sim(opts.mapPath, seed);
@@ -2728,14 +2741,49 @@ int runInstanceRoute(const Options& opts, unsigned seed,
     if (p.characterId != 0) metrics.addHero(id, nameOf(id));
   }
 
+  // The route's steps: each planned pull's trash, then its boss (a boss
+  // shares its pull number on the map; the sim fights it as its own step,
+  // numbered after the pull, so segment 1's Iron Juggernaut is step 6).
+  struct Step {
+    int mapPull = 0;
+    bool boss = false;
+  };
+  std::vector<Step> steps;
+  for (int p = 1; p <= lastPull; p++) {
+    steps.push_back({p, false});
+    for (const auto& [id, e] : enemies.getEnemies()) {
+      if (e.pull == p && e.isBoss()) {
+        steps.push_back({p, true});
+        break;
+      }
+    }
+  }
+  // The boss's beats on the timeline (Salvage, Refit, Breached...).
+  enemies.onBossEvent = [&metrics](const Enemy&, const char* what,
+                                   const std::string& detail) {
+    metrics.bossEvent(what, detail);
+  };
+  if (summary) {
+    for (const Step& st : steps) {
+      if (st.boss) {
+        (*summary)["boss reached"] = 0.0;
+        (*summary)["boss killed"] = 0.0;
+      }
+    }
+  }
   bool runOver = false;
-  for (int pull = 1; pull <= lastPull && !runOver; pull++) {
+  for (size_t si = 0; si < steps.size() && !runOver; si++) {
+    const int pull = static_cast<int>(si) + 1;
+    const int mapPull = steps[si].mapPull;
+    const bool bossStep = steps[si].boss;
     for (int attempt = 1; attempt <= 2; attempt++) {
       // This pull's mobs, and where they stand.
       std::set<uint32_t> mine;
       float cx = 0, cy = 0;
       for (auto& [id, e] : enemies.getEnemies()) {
-        if (e.pull != pull || e.state == EnemyState::Dead) continue;
+        if (e.pull != mapPull || e.isBoss() != bossStep ||
+            e.state == EnemyState::Dead)
+          continue;
         mine.insert(id);
         cx += e.x;
         cy += e.y;
@@ -2855,9 +2903,102 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       std::set<uint32_t> extra;
       const int maxTicks = 60 * 240;
       int t = 0, firstDeathTick = -1;
+      // A boss step: its fight, second by second, and its tallies.
+      uint32_t bossId = 0;
+      for (uint32_t id : mine) {
+        if (enemies.find(id)->isBoss()) bossId = id;
+      }
+      SimMetrics::Run::BossReport bossReport;
+      Enemy::Boss bossLast;
+      std::string bossPhase;
+      bool bossBreached = false;
+      float bossPhaseT0 = 0.0f, breachT0 = 0.0f;
+      std::string bossPhaseDetail;
+      std::map<uint32_t, int> poisonWas;
+      std::map<uint32_t, float> corrodedAt;
+      int corrodedApplied = 0, corrodedCleansed = 0, corrodedRanOut = 0;
+      const float isaacCleansed0 = [&] {
+        for (auto& [id, p] : players) {
+          if (p.characterId == Arena::CharacterId::Isaac) {
+            auto it = abilities.ledgers().find(id);
+            if (it == abilities.ledgers().end()) return 0.0f;
+            return isaacCleanses(it->second);
+          }
+        }
+        return 0.0f;
+      }();
+      if (bossId) {
+        bossReport.name = Arena::instanceMobDef(enemies.find(bossId)->mob).name;
+        bossReport.pull = pull;
+        bossReport.start = metrics.now();
+        bossPhase = "Fight";
+        bossPhaseT0 = metrics.now();
+      }
       for (; t < maxTicks; t++) {
         sim.step();
         metrics.step();
+        if (bossId) {
+          const Enemy* b = enemies.find(bossId);
+          const bool up = b && b->state != EnemyState::Dead;
+          if (up) bossLast = b->boss;
+          const std::string phase =
+              up ? EnemySystem::bossPhaseName(b->boss.phase) : "Defeated";
+          const float now = metrics.now();
+          // The climb is part of Refit on the chart.
+          const std::string shown = phase == "Climb" ? "Refit" : phase;
+          if (shown != bossPhase) {
+            bossReport.phases.push_back({bossPhase, bossPhaseT0, now, bossPhaseDetail});
+            bossPhase = shown;
+            bossPhaseT0 = now;
+            bossPhaseDetail.clear();
+            if (up && shown == "Refit") {
+              bossPhaseDetail = "heap " + std::to_string(b->boss.heap + 1);
+            }
+          }
+          if (up && shown == "Refit" && b->boss.overclocked) {
+            bossPhaseDetail = "heap " + std::to_string(b->boss.heap + 1) +
+                              ", Overclocked (a cored heap)";
+          }
+          const bool breached = up && b->boss.breachedMs > 0.0f;
+          if (breached && !bossBreached) breachT0 = now;
+          if (!breached && bossBreached) {
+            bossReport.phases.push_back({"Breached", breachT0, now, "+50% damage taken"});
+          }
+          bossBreached = breached;
+          // Corroded (Oil Slick's Poison stacks): cleansed, or ran out.
+          for (auto& [id, p] : players) {
+            if (p.characterId == 0) continue;
+            const EffectInstance* fx =
+                abilities.effects().getPlayerEffects(id).findEffect(EffectType::Poison);
+            const int stacks = p.isDead() || !fx ? 0 : fx->stacks;
+            if (stacks >= poisonWas[id] + Arena::Tuning::Inst::JUG_SLICK_CORRODED) {
+              corrodedAt[id] = now;
+              corrodedApplied++;
+            }
+            auto at = corrodedAt.find(id);
+            if (at != corrodedAt.end() && (stacks == 0 || p.isDead())) {
+              if (!p.isDead() &&
+                  now - at->second < Config::Effects::POISON_DURATION / 1000.0f - 0.5f) {
+                corrodedCleansed++;
+              } else {
+                corrodedRanOut++;
+              }
+              corrodedAt.erase(at);
+            }
+            poisonWas[id] = stacks;
+          }
+          if (t % 60 == 0 && up) {
+            SimMetrics::Run::BossReport::Sample s;
+            s.t = now;
+            s.health = b->health / b->maxHealth;
+            s.shield = b->boss.shield / b->maxHealth;
+            s.energy = b->boss.energy;
+            s.phase = shown;
+            s.breached = breached;
+            s.overclocked = b->boss.overclocked;
+            bossReport.trail.push_back(s);
+          }
+        }
         // Loops.
         for (auto& [id, p] : players) {
           if (p.characterId == 0 || p.isDead()) continue;
@@ -3145,6 +3286,99 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       std::sort(all.begin(), all.end());
       r.cyclesMedian = all.empty() ? 0.0f : all[all.size() / 2];
       reports.push_back(r);
+      if (bossId) {
+        const float now = metrics.now();
+        if (bossPhase != "Defeated") {
+          bossReport.phases.push_back({bossPhase, bossPhaseT0, now, bossPhaseDetail});
+        }
+        if (bossBreached) {
+          bossReport.phases.push_back({"Breached", breachT0, now, "+50% damage taken"});
+        }
+        bossReport.result = r.cleared ? "killed" : (r.wiped ? "wiped" : "timeout");
+        bossReport.seconds = r.seconds;
+        const Enemy::Boss& B = bossLast;
+        // Deaths in this fight, by the mechanic that hit them hardest.
+        std::map<std::string, int> killedBy;
+        int fightDeaths = 0;
+        for (const auto& d : metrics.deathNotes()) {
+          if (d.pull != pull) continue;
+          fightDeaths++;
+          std::string top = d.sources.empty() ? d.biggestFrom : d.sources.front().first;
+          const size_t colon = top.find(": ");
+          killedBy[colon == std::string::npos ? top : top.substr(colon + 2)]++;
+        }
+        auto kills = [&](const char* m) {
+          auto it = killedBy.find(m);
+          return it == killedBy.end() ? 0 : it->second;
+        };
+        float cleansed = -isaacCleansed0;
+        for (auto& [id, p] : players) {
+          if (p.characterId != Arena::CharacterId::Isaac) continue;
+          auto it = abilities.ledgers().find(id);
+          if (it == abilities.ledgers().end()) continue;
+          cleansed += isaacCleanses(it->second);
+        }
+        using M = SimMetrics::Run::BossReport::Mechanic;
+        auto dead = [&](const char* m) {
+          return std::to_string(kills(m)) + " deaths led by it";
+        };
+        bossReport.mechanics = {
+            M{"Piston Stomp", "be topped up (healer)", B.stomps, B.stomps - kills("Piston Stomp"),
+              kills("Piston Stomp"), dead("Piston Stomp")},
+            M{"Salvage / Refit", "tank drags it to the dull heap", B.refits,
+              B.refits - B.overclocks, B.overclocks,
+              std::to_string(B.overclocks) + " Refits on a cored heap (Overclocked)"},
+            M{"Overload Cells", "everyone soaks one", B.cellsMade, B.cellsSoaked,
+              B.cellsMade - B.cellsSoaked, dead("Overload Cell")},
+            M{"Breached", "break the shield, then burst", B.refits, B.shieldsBroken,
+              B.refits - B.shieldsBroken,
+              std::to_string(static_cast<int>(B.shieldDamage)) + " damage into shields"},
+            M{"Rivet Spray", "spread loosely", B.sprayCones, B.sprayCones - B.sprayExtra,
+              B.sprayExtra, std::to_string(B.sprayHits) + " hits from " +
+                                std::to_string(B.sprays) + " volleys; " + dead("Rivet Spray")},
+            M{"Oil Slick", "step out of the line", B.slicks, B.slicks - B.slickHits,
+              B.slickHits, dead("Oil Slick")},
+            M{"Corroded", "dispel it (Isaac's Mending)", corrodedApplied,
+              corrodedCleansed, corrodedRanOut,
+              std::to_string(static_cast<int>(cleansed)) +
+                  " debuff stacks of any kind cleansed by Isaac in the fight"},
+            M{"Hammer Arm", "tank defensive, healer attention", B.hammers,
+              B.hammers - kills("Hammer Arm"), kills("Hammer Arm"), dead("Hammer Arm")},
+        };
+        (void)fightDeaths;
+        metrics.bosses.push_back(bossReport);
+        if (summary) {
+          (*summary)["boss reached"] = 1.0;
+          (*summary)["boss killed"] = r.cleared ? 1.0 : 0.0;
+          (*summary)["boss seconds"] = r.seconds;
+          (*summary)["boss deaths"] = r.heroDeaths;
+          (*summary)["boss refits"] = B.refits;
+          (*summary)["boss refits overclocked"] = B.overclocks;
+          (*summary)["boss cells soaked %"] =
+              B.cellsMade ? 100.0 * B.cellsSoaked / B.cellsMade : 0.0;
+          (*summary)["boss shields broken"] = B.shieldsBroken;
+          (*summary)["boss spray extra hits"] = B.sprayExtra;
+          (*summary)["boss slick hits"] = B.slickHits;
+          (*summary)["boss health left %"] =
+              bossReport.trail.empty() || r.cleared
+                  ? 0.0
+                  : 100.0 * bossReport.trail.back().health;
+        }
+        if (!opts.quiet) {
+          std::printf("boss %s: %s in %.1fs, deaths %d\n", bossReport.name.c_str(),
+                      bossReport.result.c_str(), r.seconds, r.heroDeaths);
+          for (const auto& m : bossReport.mechanics) {
+            std::printf("  %-16s casts %3d  handled %3d  missed %3d  (%s) %s\n",
+                        m.name.c_str(), m.casts, m.handled, m.missed,
+                        m.answer.c_str(), m.note.c_str());
+          }
+          for (const auto& s : bossReport.phases) {
+            std::printf("  phase %-9s %6.1f - %6.1f  %s\n", s.name.c_str(),
+                        s.t0 - bossReport.start, s.t1 - bossReport.start,
+                        s.detail.c_str());
+          }
+        }
+      }
       metrics.endPull(r.cleared ? "cleared" : (r.wiped ? "wiped" : "timeout"),
                       r.seconds);
       if (!r.cleared && !r.wiped && !opts.quiet) {

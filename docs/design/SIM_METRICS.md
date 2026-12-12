@@ -191,6 +191,52 @@ For each death, too, how much of the health lost in those 5 s came from
 avoidable hits (below). A death that is mostly avoidable damage is a
 positioning death, not a healing or tuning one.
 
+A hit from a noted mechanic is named by it: `hexer: Venom Volley`,
+`iron_juggernaut: Rivet Spray`. Hits with no mechanic keep the cause:
+`thug (enemy hits)`.
+
+## Bosses
+
+`--instance` fights each planned pull's trash, then its boss as a step of
+its own, numbered after the pull (segment 1: pulls 1 to 5, then the Iron
+Juggernaut as pull 6). The boss's fight is in the text report (`boss
+<name>: killed in Ns`, each mechanic, each phase) and in the JSON as
+`bosses`:
+
+- `trail`: one sample a second: health and Refit shield (shares of max
+  health), energy (0 to 1), phase, Breached, Overclocked.
+- `phases`: spans on the run clock: Fight, Salvage (cores are down),
+  Refit (the climb included), and Breached (overlapping the Fight after a
+  broken shield).
+- `mechanics`: each with the answer it asks for, how many times it came,
+  how often the crew gave the answer (`handled`) and how often not
+  (`missed`):
+
+| Mechanic | Handled | Missed |
+| --- | --- | --- |
+| Piston Stomp | stomps not leading a death | stomps that were the biggest source in a death's last 5 s |
+| Salvage / Refit | Refits on the dull heap | Refits on a cored heap (Overclocked) |
+| Overload Cells | cells soaked | cells left to expire |
+| Breached | shields broken | shields that held for the whole Refit |
+| Rivet Spray | cones that found only their own target | extra heroes caught in a cone (standing too close) |
+| Oil Slick | lines nobody was in | heroes hit |
+| Corroded | Corroded (a jump of 5+ Poison stacks) cleansed before it ran out | Corroded that ran its course |
+| Hammer Arm | heavy swings not leading a death | heavy swings that led a death |
+
+A `--seeds` batch adds `boss reached`, `boss killed`, `boss seconds`,
+`boss deaths`, `boss refits`, `boss refits overclocked`, `boss cells soaked
+%`, `boss shields broken`, `boss spray extra hits`, `boss slick hits` and
+`boss health left %`. The chart viewer draws a boss card: the phases as
+bands with the boss's health and shield, a per-phase table (crew DPS,
+damage taken, deaths; click a row to scope every chart to it), the
+mechanics table, and the fight's death recaps.
+
+The pilots' boss duties (`src/CrewBrain.cpp`): during Refit each hero
+takes the nearest cell nobody earlier in id order took; during Salvage the
+tank stands past the dull heap so the boss follows him onto it; around a
+boss everyone keeps 30 degrees of bearing from each other (Rivet Spray);
+the boss's extra telegraphs are dodged like any other.
+
 ## Avoidable damage
 
 How much of the crew's health went to hits they could have walked out of.
@@ -353,6 +399,16 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `ball.feet`, `.out`, `.back`, `.gone`, `.ground`, `.stuck` | seconds the ball spent in each state |
 | `stepover.pickup`, `recall.count`, `mark.paid` | Step-over took the ball; Call for It; a bounty paid |
 
+Poise breaks and Shatter, booked to the breaker (Zephyr, mostly):
+
+| Key | What |
+| --- | --- |
+| `breaks` | poise breaks |
+| `shatters`, `shatters_heavy` | breaks on an enemy still Off Balance (a Shatter); of them, on a boss or Behemoth |
+| `shatters_lone` | Shatters that caught fewer than two other mobs (a stun-lock that a spread break would have beaten) |
+| `shatter_damage`, `shatter_splash_hits` | the bursts' damage (after amps), and mobs caught around the broken one |
+| `shatter_opening_damage` | the Striker's extra (+50%) on Shattered mobs that were not already open (stunned, grappled or airborne) |
+
 `movement.chasingBallSeconds` is Mina moving toward a ball that will not
 come back by itself (lying, or riding an enemy).
 
@@ -406,5 +462,5 @@ amp per second alive), `enemyControl` (engaged, immune, hard CC and
 silence seconds, debuff seconds), `heroes` (totals, `mitigatedOnMe`,
 `ampByKind`, `ccTakenBy`, `castStops`, `buffUptime`, `gaveHeroes`,
 `gaveEnemies`, `signals`, and `abilities` with every ledger field per
-button; slot -1 is the passive bucket, -2 the poise break) and `deaths`
-(the recaps).
+button; slot -1 is the passive bucket, -2 the poise break), `deaths`
+(the recaps) and `bosses` (above).

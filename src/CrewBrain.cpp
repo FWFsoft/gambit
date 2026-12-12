@@ -41,6 +41,15 @@ bool hostile(const Enemy &enemy) {
 }
 
 bool crewHero(const Player &p) { return p.characterId != 0 && p.isAlive(); }
+
+// The instance boss the crew is fighting (pulled, alive), or null.
+const Enemy *activeBoss(const std::unordered_map<uint32_t, Enemy> &enemies) {
+  for (const auto &[id, e] : enemies) {
+    if (e.isBoss() && e.state != EnemyState::Dead && !e.campGuard)
+      return &e;
+  }
+  return nullptr;
+}
 // How far the tank walks to pick up adds that are on someone else.
 constexpr float TANK_PICKUP_RANGE = 1000.0f;
 // An enemy this close and on a hero is chasing them.
@@ -748,6 +757,25 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
     h.landsMs = e.windupMs;
     out.push_back(h);
   }
+  // A boss's extra telegraphs (Rivet Spray's cones, Oil Slick's line).
+  for (const auto &[id, e] : enemies) {
+    if (!e.isBoss() || e.state == EnemyState::Dead)
+      continue;
+    for (const Enemy::Boss::Tell &t : e.boss.tells) {
+      if (!t.shape.active || t.totalMs - t.windupMs < CrewBrain::DODGE_REACTION_MS)
+        continue;
+      Harm h;
+      h.cone = t.shape.cone;
+      h.x = t.shape.x;
+      h.y = t.shape.y;
+      h.dirX = t.shape.dirX;
+      h.dirY = t.shape.dirY;
+      h.radius = t.shape.radius;
+      h.halfAngleDeg = t.shape.halfAngleDeg;
+      h.landsMs = t.windupMs;
+      out.push_back(h);
+    }
+  }
   if (combat) {
     for (const AbilitySystem::Zone &z : combat->allZones()) {
       if (!z.fromEnemy || !z.onPlayerTick || z.lifeMs <= 0.0f) continue;
@@ -805,6 +833,26 @@ float CrewBrain::scoreSpot(const Player &me, Crew::Post post, float x, float y,
     const float d = dist(x, y, p.x, p.y);
     if (d < 56.0f)
       s -= (56.0f - d) * 5.0f;
+  }
+  // A boss that sprays cones at random heroes (the Iron Juggernaut's Rivet
+  // Spray): spread loosely around it, so no two heroes share a bearing
+  // from it and a cone at one finds only that one.
+  if (const Enemy *boss = activeBoss(enemies)) {
+    const float bx = x - boss->x, by = y - boss->y;
+    const float bl = std::hypot(bx, by);
+    for (const auto &[id, p] : players) {
+      if (id == me.id || !crewHero(p) || bl < 1.0f)
+        continue;
+      const float ox = p.x - boss->x, oy = p.y - boss->y;
+      const float ol = std::hypot(ox, oy);
+      if (ol < 1.0f)
+        continue;
+      const float c = (bx * ox + by * oy) / (bl * ol);
+      const float deg =
+          std::acos(std::max(-1.0f, std::min(1.0f, c))) * 57.29578f;
+      if (deg < BOSS_SPREAD_DEG)
+        s -= (BOSS_SPREAD_DEG - deg) * 12.0f;
+    }
   }
   if (post == Crew::Post::Healer) {
     // In reach of the whole crew: the tank most, the hurt more.
@@ -1129,6 +1177,61 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
         const Player &t = tk->second;
         ix = t.x - axisX * 90.0f + px * side * 60.0f;
         iy = t.y - axisY * 90.0f + py * side * 60.0f;
+      }
+    }
+  }
+  // Boss duties (the Iron Juggernaut): they override the post.
+  if (const Enemy *boss = activeBoss(enemies)) {
+    const Enemy::Boss &b = boss->boss;
+    // Refit: everyone soaks an Overload Cell, one each (by id order, the
+    // nearest cell nobody earlier in the order took).
+    if (b.phase == Enemy::BossPhase::Refit && !b.cells.empty()) {
+      std::vector<const Player *> order;
+      for (const auto &[id, p] : players) {
+        if (crewHero(p))
+          order.push_back(&p);
+      }
+      std::sort(order.begin(), order.end(),
+                [](const Player *a, const Player *c) { return a->id < c->id; });
+      std::vector<bool> taken(b.cells.size(), false);
+      for (const Player *p : order) {
+        int pick = -1;
+        float best = 1e9f;
+        for (size_t k = 0; k < b.cells.size(); k++) {
+          const float d = dist(p->x, p->y, b.cells[k].x, b.cells[k].y);
+          if (!taken[k] && d < best) {
+            best = d;
+            pick = static_cast<int>(k);
+          }
+        }
+        if (pick < 0)
+          break;
+        taken[pick] = true;
+        if (p->id == me.id) {
+          x = b.cells[pick].x;
+          y = b.cells[pick].y;
+          hero->spotX = x;
+          hero->spotY = y;
+          hero->hasSpot = true;
+          hero->spotTicks = 3;
+          trace[me.id].why = "boss: soak an Overload Cell";
+          return true;
+        }
+      }
+    }
+    // Salvage: the tank takes it to the dull heap before it Refits (it
+    // climbs the heap nearest it).
+    if (post == Crew::Post::Tank && b.phase == Enemy::BossPhase::Salvage) {
+      for (int h = 0; h < 3; h++) {
+        if ((b.cored >> h) & 1)
+          continue;
+        // Stand on the heap's far side from the boss: it follows him onto
+        // the heap.
+        const float dx = b.heapX[h] - boss->x, dy = b.heapY[h] - boss->y;
+        const float dl = std::max(1.0f, std::hypot(dx, dy));
+        ix = b.heapX[h] + dx / dl * 60.0f;
+        iy = b.heapY[h] + dy / dl * 60.0f;
+        trace[me.id].why = "boss: drag it to the dull heap";
       }
     }
   }

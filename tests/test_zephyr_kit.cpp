@@ -275,6 +275,55 @@ void testWindedSoftens() {
 
 }  // namespace
 
+// Shatter: a break on an enemy still Off Balance bursts. A modest hit on it
+// and a smaller one around it, and every mob it caught is an Opening for a
+// Striker for a while, stunned or not.
+void testShatter() {
+  World w;
+  uint32_t e = w.grunt(200.0f, 0.0f);
+  uint32_t n1 = w.grunt(300.0f, 0.0f);   // within SHATTER_RADIUS
+  uint32_t n2 = w.grunt(200.0f, 120.0f); // within SHATTER_RADIUS
+  uint32_t far = w.grunt(200.0f, 600.0f);
+  // Smaller bars than grunt()'s, so a float still shows a 0.25.
+  const float full = 1e5f;
+  for (uint32_t id : {e, n1, n2, far})
+    w.at(id).health = w.at(id).maxHealth = full;
+  // A first break is a plain break: no burst.
+  assert(w.combat.addPoise(Z, w.at(e), 100.0f));
+  assert(w.at(e).health == full && w.at(n1).health == full);
+  assert(w.at(e).shatteredMs == 0.0f);
+  // Broken again while Off Balance: it shatters.
+  assert(w.at(e).offBalanceMs > 0.0f);
+  assert(w.combat.addPoise(Z, w.at(e), 100.0f));
+  assert(w.count(GameEventKind::PoiseBreak) == 3); // two breaks, a Shatter
+  const float onIt = full - w.at(e).health;
+  assert(onIt >= T::SHATTER_DAMAGE * T::OFF_BALANCE_TAKEN - 0.01f);
+  for (uint32_t n : {n1, n2}) {
+    const float lost = full - w.at(n).health;
+    assert(lost >= T::SHATTER_SPLASH_DAMAGE - 0.01f);
+    assert(lost <= T::SHATTER_SPLASH_DAMAGE * 1.75f + 0.01f); // a crit at most
+    assert(w.at(n).shatteredMs > 0.0f);
+    assert(w.at(n).poise == 0.0f); // the burst carries no poise
+    assert(!w.stunned(n));
+  }
+  assert(w.at(far).health == full && w.at(far).shatteredMs == 0.0f);
+  // A Striker cashes it on a splashed mob that is not stunned.
+  auto hits = [](float got, float base) {
+    return std::fabs(got - base) < 0.5f || std::fabs(got - base * 1.75f) < 0.5f;
+  };
+  float open = w.combat.damageEnemy(S, w.at(n1), 100.0f, DamageFlag::NoPoise);
+  assert(hits(open, 100.0f * T::STRIKER_OPENING));
+  float shut = w.combat.damageEnemy(S, w.at(far), 100.0f, DamageFlag::NoPoise);
+  assert(hits(shut, 100.0f));
+  // It closes after SHATTER_OPENING_MS.
+  w.run(T::SHATTER_OPENING_MS + 50.0f);
+  assert(w.at(n1).shatteredMs == 0.0f);
+  float after = w.combat.damageEnemy(S, w.at(n1), 100.0f, DamageFlag::NoPoise);
+  assert(hits(after, 100.0f));
+  std::cout << "  ok: a re-break while Off Balance shatters: a burst around "
+               "it, and an Opening for the Striker on all it caught\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Zephyr's kit and poise (ZEPHYR_KIT.md)\n";
@@ -286,6 +335,7 @@ int main() {
   testStormCell();
   testHurricane();
   testWindedSoftens();
+  testShatter();
   std::cout << "All Zephyr kit tests passed\n";
   return 0;
 }

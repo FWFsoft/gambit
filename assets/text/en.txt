@@ -391,7 +391,7 @@ kit.wade.ability3.desc = Cleanse Slow, Snare and Stun, then roll under and towar
 
 kit.zephyr.title = the Galewalker
 kit.zephyr.passive.name = Tailwind
-kit.zephyr.passive.desc = Spending Static with Squall gives you and allies near you Tailwind: Haste, a stack per 2 Static spent, up to 5. It fades a stack at a time 10 sec after your last Squall. Each Static you hold also speeds your casts.
+kit.zephyr.passive.desc = Spending Static with Squall gives you and allies near you Tailwind: Haste, a stack per 2 Static spent, up to 5. It fades a stack at a time 10 sec after your last Squall. Each Static you hold also speeds your casts. Breaking an enemy that is still Off Balance Shatters it: a burst around it, and every enemy it hits is open to Strikers for 2 sec.
 kit.zephyr.ability0.name = Gust
 kit.zephyr.ability0.desc = Auto-attack: a punch of compressed air. A little poise.
 kit.zephyr.ability1.name = Rising Gale

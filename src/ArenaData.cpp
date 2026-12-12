@@ -208,6 +208,12 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
        20.0f, 1.35f, true, false, 0xFFC850},
       {"pylon", "Hex Pylon", EnemyKind::VenoxaridHexTotem, false, 2500.0f, 0.0f,
        1.2f, true, false, 0},
+      // Boss 1. Health: about 2 minutes at the crew's measured single-target
+      // damage (~150 a second on 2026-12-10, a quarter of what they deal to
+      // packs). An agent's call, for review; not tuned to the crew's
+      // survival.
+      {"iron_juggernaut", "Iron Juggernaut", EnemyKind::VenoxaridJuggernaut,
+       true, 20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0},
   };
   const int i = static_cast<int>(mob);
   assert(i >= 0 && i < INSTANCE_MOB_COUNT);

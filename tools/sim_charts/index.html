@@ -123,6 +123,8 @@ table.hp-prof td, table.hp-prof th { white-space: nowrap; }
 button:disabled { opacity: 0.45; cursor: default; }
 svg.drag { cursor: crosshair; user-select: none; }
 .tip { max-width: 360px; }
+.tip-inline .row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; max-width: 520px; }
+.tip-inline .h, .card .h { color: var(--ink-2); font-size: 12px; }
 .tip .desc { color: var(--ink); margin-top: 4px; line-height: 1.4; }
 .tip .meta { color: var(--ink-2); margin-top: 4px; font-size: 11px; }
 /* Per-ability breakdown for the selected hero. */
@@ -272,7 +274,7 @@ function load(obj) {
   }
   const view = document.getElementById("view");
   view.innerHTML = `<option value="all">All pulls</option>` + run.spans.map((sp, k) =>
-    `<option value="${k}">Pull ${sp.pull}${sp.attempt > 1 ? " (attempt " + sp.attempt + ")" : ""}</option>`).join("");
+    `<option value="${k}">${pullName(sp.pull)}${sp.attempt > 1 ? " (attempt " + sp.attempt + ")" : ""}</option>`).join("");
   state.view = "all";
   state.sel = null;
   const pulls = run.pulls || [];
@@ -421,6 +423,7 @@ function render() {
       ENEMY_SERIES.map((e) => ({ name: e.name, color: e.color, vals: smoothed(s.enemies[e.key], "level") })), true);
   }
   healthProfile(grid);
+  for (const b of run.bosses || []) bossCard(grid, b);
   avoidance(grid);
   timeline(grid);
   abilityTimeline(grid);
@@ -560,6 +563,123 @@ function timeline(grid) {
     html += `<div class="h">${presses} presses within ±1 s</div>`;
     return html;
   });
+}
+
+// A pull's name: "Pull N", or the boss fought on that step.
+function pullName(pull) {
+  const b = (run.bosses || []).find((x) => x.pull === pull);
+  return b ? `Boss: ${b.name}` : `Pull ${pull}`;
+}
+
+// ---- Boss fights (ArenaSim --instance, "bosses" in the file) ---------------
+// The fight's phases on its own clock with the boss's health and shield,
+// a per-phase table (crew damage, damage taken, deaths), each mechanic with
+// the answer it asks for and how often the crew gave it, and death recaps.
+const BOSS_PHASE_COLOR = { Fight: "--neutral", Salvage: "--s4", Refit: "--s1", Breached: "--critical" };
+function bossCard(grid, b) {
+  const card = document.createElement("div");
+  card.className = "card wide";
+  grid.appendChild(card);
+  const s = run.series;
+  const t0 = b.start, t1 = b.start + b.seconds;
+  const deaths = (run.events || []).filter((e) => e.kind === "death" && e.pull === b.pull);
+  const beats = (run.events || []).filter((e) => e.kind === "boss" && e.t >= t0 - 0.01 && e.t <= t1 + 0.01);
+  card.innerHTML = `<h2>Boss: ${esc(b.name)}, ${b.result === "killed" ? "killed" : b.result} in ${mmss(b.seconds)}, ` +
+    `${deaths.length} death${deaths.length === 1 ? "" : "s"}</h2>` +
+    `<p class="note">Its health (line) and Refit shield (shaded) through the fight, over its phases: ` +
+    Object.entries(BOSS_PHASE_COLOR).map(([k, c]) => `<span style="color:var(${c})">■</span> ${k}`).join(" · ") +
+    ` (Breached is the strip along the bottom). ✕ a hero died. Click a phase row to scope every chart to it.</p>`;
+  const W = Math.max(320, card.clientWidth - 24), H = 190;
+  const m = { l: 44, r: 12, t: 10, b: 34 };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+  card.appendChild(svg);
+  const x = (t) => m.l + (t - t0) / Math.max(1e-6, t1 - t0) * (W - m.l - m.r);
+  const y = (v) => m.t + (1 - v) * (H - m.t - m.b - 14);
+  for (const ph of b.phases) {
+    const a = x(Math.max(t0, ph.t0)), z = x(Math.min(t1, ph.t1));
+    if (ph.name === "Breached") {
+      el("rect", { x: a, y: H - m.b - 10, width: Math.max(1, z - a), height: 8, rx: 2, fill: "var(--critical)", "fill-opacity": 0.8 }, svg);
+    } else {
+      el("rect", { x: a, y: m.t, width: Math.max(1, z - a), height: H - m.t - m.b - 14,
+        fill: `var(${BOSS_PHASE_COLOR[ph.name] || "--neutral"})`, "fill-opacity": ph.name === "Fight" ? 0.06 : 0.16 }, svg);
+      if (z - a > 40) {
+        const tx = el("text", { x: a + 4, y: m.t + 12 }, svg);
+        tx.textContent = ph.name;
+      }
+    }
+  }
+  for (const v of [0, 0.5, 1]) {
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--grid)" }, svg);
+    const tx = el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }, svg);
+    tx.textContent = `${v * 100}%`;
+  }
+  const tr = b.trail || [];
+  if (tr.length) {
+    el("path", { d: tr.map((p, k) => `${k ? "L" : "M"}${x(p.t)},${y(p.health)}`).join(""),
+      fill: "none", stroke: "var(--ink)", "stroke-width": 2 }, svg);
+    el("path", { d: tr.map((p, k) => `${k ? "L" : "M"}${x(p.t)},${y(p.health + p.shield)}`).join("") +
+      tr.slice().reverse().map((p) => `L${x(p.t)},${y(p.health)}`).join("") + "Z",
+      fill: "var(--s1)", "fill-opacity": 0.45, stroke: "none" }, svg);
+  }
+  for (const d of deaths) {
+    const cx = x(d.t), cy = y(0.05);
+    el("path", { d: `M${cx - 6},${cy - 6} l12,12 M${cx + 6},${cy - 6} l-12,12`, stroke: "var(--critical)", "stroke-width": 3, "stroke-linecap": "round" }, svg);
+  }
+  const step = [10, 15, 30, 60].find((v) => b.seconds / v <= 8) || 60;
+  for (let v = 0; v <= b.seconds; v += step) {
+    const tx = el("text", { x: x(t0 + v), y: H - 8, "text-anchor": "middle" }, svg);
+    tx.textContent = mmss(v);
+  }
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)" }, svg);
+  // Per phase, from the per-second series (a sample covers (t - dt, t]).
+  const sum = (key, a, z) => {
+    let v = 0;
+    for (let i = 0; i < s.t.length; i++) {
+      if (s.t[i] <= a + 1e-6 || s.t[i] > z + 1e-6) continue;
+      for (const h of run.heroNames) v += s.heroes[h][key][i] || 0;
+    }
+    return v;
+  };
+  const rows = b.phases.slice().sort((p, q) => p.t0 - q.t0 || (p.name === "Breached") - (q.name === "Breached"));
+  let html = `<div class="scroll"><table class="boss-phases"><tr><th>Phase</th><th>From</th><th>To</th><th>Length</th>` +
+    `<th>Crew DPS</th><th>Crew damage taken</th><th>Deaths</th><th>What happened</th></tr>`;
+  rows.forEach((ph, k) => {
+    const len = Math.max(0.1, ph.t1 - ph.t0);
+    const died = deaths.filter((d) => d.t >= ph.t0 && d.t < ph.t1).map((d) => d.hero);
+    html += `<tr data-k="${k}" style="cursor:pointer"><td><span style="color:var(${BOSS_PHASE_COLOR[ph.name] || "--neutral"})">■</span> ${esc(ph.name)}</td>` +
+      `<td>${mmss(ph.t0 - t0)}</td><td>${mmss(ph.t1 - t0)}</td><td>${fmt(len, 1)} s</td>` +
+      `<td>${fmt(sum("damage", ph.t0, ph.t1) / len)}</td><td>${fmt(sum("taken", ph.t0, ph.t1))}</td>` +
+      `<td>${died.length ? esc(died.join(", ")) : "0"}</td><td>${esc(ph.detail || "")}</td></tr>`;
+  });
+  html += `</table></div>`;
+  html += `<h2 style="margin-top:12px">Mechanics</h2><p class="note">Each asks for one answer. Handled / missed: ` +
+    `cells soaked or left, Refits on the dull heap or a cored one, shields broken or held, cones that found only their target or ` +
+    `caught a second hero, lines stepped out of or not, Corroded cleansed or left to run out, hits that did not or did lead a death.</p>` +
+    `<div class="scroll"><table><tr><th>Mechanic</th><th>Answer</th><th>Times</th><th>Handled</th><th>Missed</th><th>Note</th></tr>` +
+    (b.mechanics || []).map((mm) => `<tr><td>${esc(mm.name)}</td><td>${esc(mm.answer)}</td><td>${mm.casts}</td>` +
+      `<td>${mm.handled}</td><td${mm.missed > 0 ? ' class="err"' : ""}>${mm.missed}</td><td>${esc(mm.note)}</td></tr>`).join("") +
+    `</table></div>`;
+  html += `<h2 style="margin-top:12px">Death recaps</h2>`;
+  if (!deaths.length) html += `<p class="note">Nobody died in this fight.</p>`;
+  for (const e of deaths) {
+    const d = (run.deaths || []).find((z) => z.hero === e.hero && z.pull === e.pull);
+    html += `<div class="card" style="margin:6px 0;padding:8px"><b>${esc(e.hero)}</b> at ${mmss(e.t - t0)} into the fight` +
+      (d ? `, last 5 s: ${fmt(d.lastFive)} damage (${fmt(d.avoidable)} avoidable)` +
+        (d.isaacDistance >= 0 ? `, Isaac ${fmt(d.isaacDistance)} px away` : "") +
+        (d.debuffs ? `, debuffs: ${esc(d.debuffs)}` : "") : "") +
+      `<div class="tip-inline">${deathRecap(e)}</div>` +
+      (d && d.readyOwn && d.readyOwn.length ? `<div class="h">Own buttons ready: ${esc(d.readyOwn.join(", "))}</div>` : "") +
+      (d && d.isaac && d.isaac.length ? `<div class="h">Isaac: ${esc(d.isaac.join(", "))}</div>` : "") + `</div>`;
+  }
+  html += `<p class="note" style="margin-top:8px">Boss beats: ` +
+    beats.map((e) => `${mmss(e.t - t0)} ${esc(e.what)}${e.detail ? " (" + esc(e.detail) + ")" : ""}`).join(" · ") + `</p>`;
+  card.insertAdjacentHTML("beforeend", html);
+  card.querySelectorAll("tr[data-k]").forEach((r) => r.addEventListener("click", () => {
+    const ph = rows[+r.dataset.k];
+    state.view = "all";
+    document.getElementById("view").value = "all";
+    selectTime(ph.t0, ph.t1);
+  }));
 }
 
 // Event time as "m:ss into pull N", matching the cursor header.

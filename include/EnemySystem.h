@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <random>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -198,6 +199,12 @@ class EnemySystem {
 
   float nowMs() const { return accumulatedTime; }
 
+  // A boss's fight beats (Salvage, Refit, Breached...), for ArenaSim's
+  // boss report: (boss, what, detail).
+  std::function<void(const Enemy&, const char*, const std::string&)>
+      onBossEvent;
+  static const char* bossPhaseName(Enemy::BossPhase phase);
+
   // Damage each kind has done to the ship, before hull armour (ArenaSim).
   float shipDamageBy(Arena::EnemyKind kind) const {
     return shipDamage[static_cast<int>(kind)];
@@ -215,6 +222,18 @@ class EnemySystem {
   bool updateInstanceMob(Enemy& enemy,
                          std::unordered_map<uint32_t, Player>& players,
                          float deltaTime, bool canAct);
+  // Instance bosses (EnemyBoss.cpp): the Iron Juggernaut's fight.
+  void configureBoss(Enemy& enemy);
+  bool updateJuggernaut(Enemy& enemy,
+                        std::unordered_map<uint32_t, Player>& players,
+                        float deltaTime);
+  void resolveBossTell(Enemy& enemy, const Enemy::Boss::Tell& tell,
+                       std::unordered_map<uint32_t, Player>& players);
+  void endRefit(Enemy& enemy, bool broken);
+  void bossEvent(const Enemy& enemy, const char* what,
+                 const std::string& detail);
+  // Damage into a Refit shield first; what is left hurts it.
+  float bossTakes(Enemy& enemy, float damage);
   // A Thug's Acid Splash where it died.
   void acidSplash(const Enemy& thug);
   // Walk toward (gx, gy) around walls: the next point to head for.

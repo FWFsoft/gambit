@@ -138,11 +138,55 @@ struct Enemy : public Animatable {
   // ArenaSim tallies.
   int specialsLanded = 0;
 
+  // Instance bosses (EnemyBoss.cpp). The Iron Juggernaut's fight state; the
+  // crew's pilots read it (CrewBrain: soak a cell, drag it to the dull heap).
+  enum class BossPhase : uint8_t { Fight, Salvage, Climb, Refit };
+  struct Boss {
+    BossPhase phase = BossPhase::Fight;
+    float energy = 0.0f;  // 0..1: Salvage at JUG_SALVAGE_AT, Refit at 1
+    float heapX[3] = {}, heapY[3] = {};
+    uint8_t cored = 0;    // bit n: heap n has a core on it (Salvage)
+    int heap = -1;        // the heap it is climbing or refitting on
+    float phaseMs = 0.0f;  // time in the current phase
+    float climbFromX = 0.0f, climbFromY = 0.0f;
+    float shield = 0.0f, shieldMax = 0.0f;
+    bool overclocked = false;
+    float breachedMs = 0.0f;
+    float stompMs = 0.0f, sprayMs = 0.0f, slickMs = 0.0f;
+    int refits = 0;
+    struct Cell {
+      float x = 0.0f, y = 0.0f, lifeMs = 0.0f;
+      bool soaked = false;
+    };
+    std::vector<Cell> cells;
+    // Telegraphs beyond the one in `tell` (three Rivet Spray cones, an Oil
+    // Slick line): the crew's pilots see these too.
+    struct Tell {
+      Telegraph shape;
+      float windupMs = 0.0f, totalMs = 0.0f;
+      uint8_t kind = 0;  // 1 Rivet Spray, 2 Oil Slick, 3 Piston Stomp
+      uint32_t dangerId = 0;
+    };
+    std::vector<Tell> tells;
+    // Sim tallies (ArenaSim's boss report).
+    int stomps = 0, sprays = 0, sprayCones = 0, sprayHits = 0,
+        sprayExtra = 0, slicks = 0, slickHits = 0,
+        hammers = 0, cellsMade = 0, cellsSoaked = 0, shieldsBroken = 0,
+        overclocks = 0;
+    float shieldDamage = 0.0f;  // the crew's damage that went into shields
+  };
+  Boss boss;
+  bool isBoss() const { return mob == Arena::InstanceMob::IronJuggernaut; }
+
   // Poise (docs/design/ZEPHYR_KIT.md): 0 up to its bar (Arena::poiseMax).
   // Winded from POISE_WINDED; full breaks it (AbilitySystem::addPoise).
   float poise = 0.0f;
   float poiseIdleMs = 0.0f;  // since it last took poise (drains after a while)
   float offBalanceMs = 0.0f;  // broken: takes more damage from everyone
+  // Caught in a Shatter (a re-break while Off Balance): an Opening for a
+  // Striker while it lasts, credited to whoever shattered it.
+  float shatteredMs = 0.0f;
+  uint32_t shatteredBy = 0;
   // Zephyr's Storm Cell on it: who seeded it, the poise stored so far, and
   // whether it waits on his Hurricane (0 ms then) or its own clock.
   uint32_t stormCellBy = 0;

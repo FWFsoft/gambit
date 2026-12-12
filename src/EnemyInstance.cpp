@@ -66,6 +66,9 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
       enemy.packRole = Arena::PackRole::None;
       enemy.specialMs = Inst::PULSE_EVERY_MS;
       break;
+    case InstanceMob::IronJuggernaut:
+      configureBoss(enemy);
+      break;
     case InstanceMob::None:
       break;
   }
@@ -129,6 +132,7 @@ void EnemySystem::resetInstanceMob(Enemy& e) {
     e.offBalanceMs = 0.0f;
     e.knockMs = e.airMs = 0.0f;
     e.hasWay = false;
+    if (e.isBoss()) configureBoss(e);
     if (combat) combat->effects().clearEntity(id, true);
   }
 }
@@ -300,6 +304,9 @@ bool EnemySystem::updateInstanceMob(
   }
 
   if (enemy.campGuard) return false;  // not pulled yet: the shared AI waits
+  // Bosses run their own fight (EnemyBoss.cpp); the shared AI walks and
+  // swings for them.
+  if (enemy.isBoss()) return updateJuggernaut(enemy, players, deltaTime);
   if (canAct) {
     enemy.specialMs -= deltaTime;
     enemy.special2Ms -= deltaTime;
