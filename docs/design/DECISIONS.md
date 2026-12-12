@@ -170,6 +170,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** tools/sprite_forge/actors/_prop_set.py, prop_conifer.py,
   prop_boulder.py, prop_debris.py; art/models/scenery/quaternius/;
   src/ArenaWorld.cpp (drawSlotArt); docs/prototype/scenery_quaternius_forest.png
+
 ## 2026-12-10: Shatter: a re-break while Off Balance bursts and opens the pack for the Striker
 - **Decision (a human approved the design: "Yeah I like that design"):**
   a poise break on an enemy that is still Off Balance from its last break
