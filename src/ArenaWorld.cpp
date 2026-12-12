@@ -58,16 +58,16 @@ ImU32 rgbA(float r, float g, float b, float a) {
 struct Stone {
   Rgb top, lit, dark;
 };
-constexpr Stone SLATE{
-    {0.30f, 0.31f, 0.38f}, {0.22f, 0.23f, 0.29f}, {0.12f, 0.12f, 0.17f}};
-constexpr Stone METAL{
-    {0.26f, 0.27f, 0.32f}, {0.18f, 0.19f, 0.24f}, {0.09f, 0.09f, 0.13f}};
-constexpr Stone BONE{
-    {0.62f, 0.58f, 0.50f}, {0.46f, 0.43f, 0.38f}, {0.26f, 0.24f, 0.22f}};
-constexpr Stone OBSIDIAN{
-    {0.16f, 0.15f, 0.21f}, {0.10f, 0.10f, 0.14f}, {0.05f, 0.05f, 0.08f}};
-constexpr Stone TOWER{
-    {0.18f, 0.19f, 0.26f}, {0.13f, 0.14f, 0.20f}, {0.07f, 0.07f, 0.11f}};
+constexpr Stone SLATE{{0.30f, 0.31f, 0.38f}, {0.22f, 0.23f, 0.29f},
+                      {0.12f, 0.12f, 0.17f}};
+constexpr Stone METAL{{0.26f, 0.27f, 0.32f}, {0.18f, 0.19f, 0.24f},
+                      {0.09f, 0.09f, 0.13f}};
+constexpr Stone BONE{{0.62f, 0.58f, 0.50f}, {0.46f, 0.43f, 0.38f},
+                     {0.26f, 0.24f, 0.22f}};
+constexpr Stone OBSIDIAN{{0.16f, 0.15f, 0.21f}, {0.10f, 0.10f, 0.14f},
+                         {0.05f, 0.05f, 0.08f}};
+constexpr Stone TOWER{{0.18f, 0.19f, 0.26f}, {0.13f, 0.14f, 0.20f},
+                      {0.07f, 0.07f, 0.11f}};
 const ImU32 INK = IM_COL32(6, 6, 10, 235);
 
 ImU32 tone(Rgb c, float alpha = 1.0f, float mult = 1.0f) {
@@ -75,12 +75,11 @@ ImU32 tone(Rgb c, float alpha = 1.0f, float mult = 1.0f) {
 }
 
 Rgb genusRgb(Arena::Genus genus) {
-  if (genus == Arena::Genus::None)
-    return {0.55f, 0.75f, 0.85f};
+  if (genus == Arena::Genus::None) return {0.55f, 0.75f, 0.85f};
   return themeRgb(genusTheme(genus));
 }
 
-} // namespace
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // Drawing primitives (in screen space; `base` is the footprint on screen)
@@ -91,8 +90,8 @@ namespace {
 // A prism standing on a convex footprint (screen points in order), `tall`
 // pixels high, its top scaled by `taper` about the footprint's centre.
 // Faces turned toward the camera are drawn, shaded by which way they face.
-void prism(ImDrawList *dl, const ImVec2 *base, int n, float tall, float taper,
-           const Stone &s, float alpha = 1.0f, bool ink = true) {
+void prism(ImDrawList* dl, const ImVec2* base, int n, float tall, float taper,
+           const Stone& s, float alpha = 1.0f, bool ink = true) {
   assert(n >= 3 && n <= 32);
   ImVec2 c(0, 0);
   for (int i = 0; i < n; i++) {
@@ -110,10 +109,9 @@ void prism(ImDrawList *dl, const ImVec2 *base, int n, float tall, float taper,
     int j = (i + 1) % n;
     ImVec2 mid((base[i].x + base[j].x) * 0.5f, (base[i].y + base[j].y) * 0.5f);
     float nx = mid.x - c.x, ny = mid.y - c.y;
-    if (ny < -0.5f)
-      continue; // faces away from the camera
+    if (ny < -0.5f) continue;  // faces away from the camera
     float len = std::sqrt(nx * nx + ny * ny) + 1e-3f;
-    float side = nx / len; // -1 facing left (lit) .. +1 facing right
+    float side = nx / len;     // -1 facing left (lit) .. +1 facing right
     Rgb col{s.lit.r + (s.dark.r - s.lit.r) * (side * 0.5f + 0.5f),
             s.lit.g + (s.dark.g - s.lit.g) * (side * 0.5f + 0.5f),
             s.lit.b + (s.dark.b - s.lit.b) * (side * 0.5f + 0.5f)};
@@ -127,10 +125,8 @@ void prism(ImDrawList *dl, const ImVec2 *base, int n, float tall, float taper,
     // The silhouette's sides: the leftmost and rightmost footprint points.
     int l = 0, r = 0;
     for (int i = 1; i < n; i++) {
-      if (base[i].x < base[l].x)
-        l = i;
-      if (base[i].x > base[r].x)
-        r = i;
+      if (base[i].x < base[l].x) l = i;
+      if (base[i].x > base[r].x) r = i;
     }
     dl->AddLine(base[l], top[l], INK, 2.0f);
     dl->AddLine(base[r], top[r], INK, 2.0f);
@@ -138,20 +134,20 @@ void prism(ImDrawList *dl, const ImVec2 *base, int n, float tall, float taper,
 }
 
 // A soft contact shadow under something standing on the ground.
-void groundShadow(ImDrawList *dl, ImVec2 c, float rx, float alpha = 0.35f) {
-  dl->AddEllipseFilled(c, ImVec2(rx, rx * 0.45f),
-                       IM_COL32(0, 0, 0, alpha * 255), 0.0f, 20);
+void groundShadow(ImDrawList* dl, ImVec2 c, float rx, float alpha = 0.35f) {
+  dl->AddEllipseFilled(c, ImVec2(rx, rx * 0.45f), IM_COL32(0, 0, 0, alpha * 255),
+                       0.0f, 20);
 }
 
 // A glow: concentric discs fading out. Drawn after the body.
-void glow(ImDrawList *dl, ImVec2 c, float r, Rgb col, float alpha) {
+void glow(ImDrawList* dl, ImVec2 c, float r, Rgb col, float alpha) {
   for (int i = 3; i >= 1; i--) {
     float k = i / 3.0f;
     dl->AddCircleFilled(c, r * k, tone(col, alpha * (1.2f - k) * 0.6f), 16);
   }
 }
 
-} // namespace
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // Footprints in world space -> screen
@@ -174,7 +170,7 @@ void ArenaView::footprintBox(float x, float y, float alongX, float alongY,
 }
 
 void ArenaView::footprintRound(float x, float y, float radius, int n,
-                               ImVec2 *out, float jitter, uint32_t seed) const {
+                               ImVec2* out, float jitter, uint32_t seed) const {
   assert(n >= 3 && n <= 32);
   for (int i = 0; i < n; i++) {
     float a = i * 2.0f * PI / n;
@@ -184,23 +180,19 @@ void ArenaView::footprintRound(float x, float y, float radius, int n,
 }
 
 Arena::Genus ArenaView::regionGenusAt(float x, float y) const {
-  const TerrainGrid *grid = terrain();
-  if (!grid || !arena->hasMatch())
-    return Arena::Genus::None;
+  const TerrainGrid* grid = terrain();
+  if (!grid || !arena->hasMatch()) return Arena::Genus::None;
   int region = grid->regionAt(x, y);
-  if (region <= 0 || region >= Arena::REGION_SLOTS)
-    return Arena::Genus::None;
+  if (region <= 0 || region >= Arena::REGION_SLOTS) return Arena::Genus::None;
   return static_cast<Arena::Genus>(arena->match().regionGenus[region]);
 }
 
-bool ArenaView::drawSlotArt(ImDrawList *dl, const std::string &slot, float x,
+bool ArenaView::drawSlotArt(ImDrawList* dl, const std::string& slot, float x,
                             float y, int variant, float scale) {
-  const ActorSheet *sheet = actorFor(slot);
-  if (!sheet)
-    return false;
-  const ActorAnim *anim = sheet->find("idle");
-  if (!anim)
-    return false;
+  const ActorSheet* sheet = actorFor(slot);
+  if (!sheet) return false;
+  const ActorAnim* anim = sheet->find("idle");
+  if (!anim) return false;
   // The map deals variants 0..3; a sheet may hold more models than that, so
   // the prop's place picks among them too (stable: the same prop, the same
   // model, every frame).
@@ -213,12 +205,11 @@ bool ArenaView::drawSlotArt(ImDrawList *dl, const std::string &slot, float x,
   // like the placeholders it replaces (Clarity).
   float k = scale * sheet->scale;
   float left = feet.x - sheet->pivotX * k;
-  float alpha =
-      ghostAlpha(left, left + sheet->cellW * k, feet.y - sheet->pivotY * k,
-                 feet.y + 0.5f * M * scale, y);
+  float alpha = ghostAlpha(left, left + sheet->cellW * k, feet.y - sheet->pivotY * k,
+                           feet.y + 0.5f * M * scale, y);
   ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255.0f * alpha));
-  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, scale, tint, true, frame,
-                 0.0f, alpha > 0.99f);
+  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, scale, tint, true, frame, 0.0f,
+                 alpha > 0.99f);
   return true;
 }
 
@@ -226,7 +217,7 @@ bool ArenaView::drawSlotArt(ImDrawList *dl, const std::string &slot, float x,
 // Props
 // ---------------------------------------------------------------------------
 
-void ArenaView::drawProp(ImDrawList *dl, const MapProp &p, uint32_t index) {
+void ArenaView::drawProp(ImDrawList* dl, const MapProp& p, uint32_t index) {
   const float s = p.scale;
   const float t = timeSeconds;
   const uint32_t seed = index * 7919u + 17u;
@@ -234,24 +225,19 @@ void ArenaView::drawProp(ImDrawList *dl, const MapProp &p, uint32_t index) {
   // Genus-dressed kinds look like whoever holds the region this match.
   if (p.kind == "flora") {
     Arena::Genus genus = regionGenusAt(p.x, p.y);
-    std::string slot =
-        std::string("Prop_flora_") +
-        (genus == Arena::Genus::None ? "none" : Arena::genusName(genus));
-    for (char &ch : slot)
-      ch = static_cast<char>(std::tolower(ch));
-    if (drawSlotArt(dl, slot, p.x, p.y, p.variant, s))
-      return;
+    std::string slot = std::string("Prop_flora_") +
+                       (genus == Arena::Genus::None ? "none" : Arena::genusName(genus));
+    for (char& ch : slot) ch = static_cast<char>(std::tolower(ch));
+    if (drawSlotArt(dl, slot, p.x, p.y, p.variant, s)) return;
     drawFlora(dl, p, genus, seed);
     return;
   }
-  if (p.kind == "city_block") { // its frame depends on the lot (drawCityArt)
+  if (p.kind == "city_block") {  // its frame depends on the lot (drawCityArt)
     drawCityBlock(dl, p, seed);
     return;
   }
-  if (drawSlotArt(dl, "Prop_" + p.kind, p.x, p.y, p.variant, s))
-    return;
-  if (drawVegetation(dl, p, seed))
-    return;
+  if (drawSlotArt(dl, "Prop_" + p.kind, p.x, p.y, p.variant, s)) return;
+  if (drawVegetation(dl, p, seed)) return;
 
   ImVec2 feet = toScreen(p.x, p.y);
   ImVec2 pts[12];
@@ -263,13 +249,12 @@ void ArenaView::drawProp(ImDrawList *dl, const MapProp &p, uint32_t index) {
     prism(dl, pts, 7, (0.7f + 0.8f * hash01(seed)) * M * s, 0.65f, SLATE);
   } else if (p.kind == "debris") {
     // Hull plates and machinery from the crash, a car door to a bonnet.
-    footprintBox(p.x, p.y, 0.9f * M * s, 0.5f * M * s, hash01(seed) * 3.0f,
-                 pts);
+    footprintBox(p.x, p.y, 0.9f * M * s, 0.5f * M * s, hash01(seed) * 3.0f, pts);
     groundShadow(dl, feet, 1.1f * M * s);
     prism(dl, pts, 4, 0.4f * M * s, 0.9f, METAL);
     float ember = 0.5f + 0.5f * std::sin(t * 2.3f + seed);
-    dl->AddCircleFilled(ImVec2(feet.x + 0.3f * M * s, feet.y - 0.6f * M * s),
-                        3.0f, rgbA(1.0f, 0.5f, 0.2f, 0.4f + 0.5f * ember), 8);
+    dl->AddCircleFilled(ImVec2(feet.x + 0.3f * M * s, feet.y - 0.6f * M * s), 3.0f,
+                        rgbA(1.0f, 0.5f, 0.2f, 0.4f + 0.5f * ember), 8);
   } else if (p.kind == "bones") {
     // The rib cage of a large beast, half sunk in the dust: knee high.
     for (int i = 0; i < 4; i++) {
@@ -298,8 +283,7 @@ void ArenaView::drawProp(ImDrawList *dl, const MapProp &p, uint32_t index) {
     dl->AddLine(feet, ImVec2(feet.x, feet.y - pole), INK, 5.0f);
     ImVec2 head(feet.x + arm, feet.y - pole + 0.15f * M);
     dl->AddLine(ImVec2(feet.x, feet.y - pole), head, INK, 4.0f);
-    float flicker =
-        hash01(seed + static_cast<uint32_t>(t * 6.0f)) > 0.97f ? 0.3f : 1.0f;
+    float flicker = hash01(seed + static_cast<uint32_t>(t * 6.0f)) > 0.97f ? 0.3f : 1.0f;
     glow(dl, head, 0.9f * M, neon, 0.8f * flicker);
     dl->AddCircleFilled(head, 0.12f * M, tone(neon, flicker, 1.3f), 10);
   } else if (p.kind == "sign") {
@@ -307,8 +291,7 @@ void ArenaView::drawProp(ImDrawList *dl, const MapProp &p, uint32_t index) {
     Arena::Genus genus = regionGenusAt(p.x, p.y);
     Rgb neon = genusRgb(genus);
     dl->AddLine(feet, ImVec2(feet.x, feet.y - 2.6f * M), INK, 5.0f);
-    ImVec2 a(feet.x - 1.3f * M, feet.y - 4.2f * M),
-        b(feet.x + 1.3f * M, feet.y - 2.5f * M);
+    ImVec2 a(feet.x - 1.3f * M, feet.y - 4.2f * M), b(feet.x + 1.3f * M, feet.y - 2.5f * M);
     dl->AddRectFilled(a, b, rgbA(0.05f, 0.05f, 0.08f, 0.95f), 3.0f);
     float flicker = 0.75f + 0.25f * std::sin(t * 9.0f + seed);
     dl->AddRect(a, b, tone(neon, 0.9f * flicker, 1.2f), 3.0f, 0, 3.0f);
@@ -328,7 +311,7 @@ void ArenaView::drawProp(ImDrawList *dl, const MapProp &p, uint32_t index) {
   // "skyline" is drawn far away, after the fog (drawDistant).
 }
 
-void ArenaView::drawFlora(ImDrawList *dl, const MapProp &p, Arena::Genus genus,
+void ArenaView::drawFlora(ImDrawList* dl, const MapProp& p, Arena::Genus genus,
                           uint32_t seed) {
   // The shapes below were drawn at about 1/2.2 of real size; this puts egg
   // sacs at 0.25-0.45 m, crystals and rime spikes at 0.6-1.9 m.
@@ -338,65 +321,64 @@ void ArenaView::drawFlora(ImDrawList *dl, const MapProp &p, Arena::Genus genus,
   Rgb hue = genusRgb(genus);
   ImVec2 pts[8];
   switch (genus) {
-  case Arena::Genus::Venoxarid: {
-    // Egg sacs: dark, wet bulbs with a sick glow inside.
-    groundShadow(dl, feet, 18.0f * s, 0.4f);
-    for (int i = 0; i < 3; i++) {
-      float ox = (hash01(seed + i) - 0.5f) * 22.0f * s;
-      float r = (6.0f + 5.0f * hash01(seed + 9 + i)) * s;
-      ImVec2 c(feet.x + ox, feet.y - r - i * 2.0f);
-      dl->AddCircleFilled(c, r, rgbA(0.10f, 0.16f, 0.10f, 1.0f), 14);
-      float beat = 0.5f + 0.5f * std::sin(t * 2.0f + seed + i);
-      dl->AddCircleFilled(ImVec2(c.x - r * 0.2f, c.y - r * 0.1f), r * 0.55f,
-                          rgbA(0.95f, 0.35f, 0.75f, 0.25f + 0.25f * beat), 12);
-      dl->AddCircle(c, r, INK, 14, 1.5f);
+    case Arena::Genus::Venoxarid: {
+      // Egg sacs: dark, wet bulbs with a sick glow inside.
+      groundShadow(dl, feet, 18.0f * s, 0.4f);
+      for (int i = 0; i < 3; i++) {
+        float ox = (hash01(seed + i) - 0.5f) * 22.0f * s;
+        float r = (6.0f + 5.0f * hash01(seed + 9 + i)) * s;
+        ImVec2 c(feet.x + ox, feet.y - r - i * 2.0f);
+        dl->AddCircleFilled(c, r, rgbA(0.10f, 0.16f, 0.10f, 1.0f), 14);
+        float beat = 0.5f + 0.5f * std::sin(t * 2.0f + seed + i);
+        dl->AddCircleFilled(ImVec2(c.x - r * 0.2f, c.y - r * 0.1f), r * 0.55f,
+                            rgbA(0.95f, 0.35f, 0.75f, 0.25f + 0.25f * beat), 12);
+        dl->AddCircle(c, r, INK, 14, 1.5f);
+      }
+      break;
     }
-    break;
-  }
-  case Arena::Genus::Cerebrian: {
-    // Thought crystals: thin shards, glowing at the tips.
-    for (int i = 0; i < 3; i++) {
-      float ox = (hash01(seed + i) - 0.5f) * 26.0f * s;
-      footprintRound(p.x + ox, p.y + i * 3.0f, 5.0f * s, 4, pts);
-      float tall = (22.0f + 26.0f * hash01(seed + 5 + i)) * s;
-      prism(dl, pts, 4, tall, 0.15f, OBSIDIAN);
-      dl->AddCircleFilled(ImVec2(feet.x + ox, feet.y + i * 1.5f - tall), 3.0f,
-                          tone(hue, 0.85f), 8);
+    case Arena::Genus::Cerebrian: {
+      // Thought crystals: thin shards, glowing at the tips.
+      for (int i = 0; i < 3; i++) {
+        float ox = (hash01(seed + i) - 0.5f) * 26.0f * s;
+        footprintRound(p.x + ox, p.y + i * 3.0f, 5.0f * s, 4, pts);
+        float tall = (22.0f + 26.0f * hash01(seed + 5 + i)) * s;
+        prism(dl, pts, 4, tall, 0.15f, OBSIDIAN);
+        dl->AddCircleFilled(ImVec2(feet.x + ox, feet.y + i * 1.5f - tall), 3.0f,
+                            tone(hue, 0.85f), 8);
+      }
+      break;
     }
-    break;
-  }
-  case Arena::Genus::Frigidariant: {
-    // Rime spikes.
-    for (int i = 0; i < 3; i++) {
-      float ox = (hash01(seed + i) - 0.5f) * 24.0f * s;
-      footprintRound(p.x + ox, p.y + i * 3.0f, 7.0f * s, 5, pts);
-      float tall = (14.0f + 22.0f * hash01(seed + 5 + i)) * s;
-      Stone ice{
-          {0.52f, 0.62f, 0.72f}, {0.34f, 0.42f, 0.52f}, {0.16f, 0.20f, 0.28f}};
-      prism(dl, pts, 5, tall, 0.1f, ice, 0.95f);
+    case Arena::Genus::Frigidariant: {
+      // Rime spikes.
+      for (int i = 0; i < 3; i++) {
+        float ox = (hash01(seed + i) - 0.5f) * 24.0f * s;
+        footprintRound(p.x + ox, p.y + i * 3.0f, 7.0f * s, 5, pts);
+        float tall = (14.0f + 22.0f * hash01(seed + 5 + i)) * s;
+        Stone ice{{0.52f, 0.62f, 0.72f}, {0.34f, 0.42f, 0.52f}, {0.16f, 0.20f, 0.28f}};
+        prism(dl, pts, 5, tall, 0.1f, ice, 0.95f);
+      }
+      break;
     }
-    break;
-  }
-  case Arena::Genus::Magnarok: {
-    // Cinder vents: a low mound split by glowing cracks.
-    footprintRound(p.x, p.y, 16.0f * s, 7, pts, 0.4f, seed);
-    groundShadow(dl, feet, 20.0f * s);
-    prism(dl, pts, 7, 9.0f * s, 0.55f, OBSIDIAN);
-    float flare = 0.5f + 0.5f * std::sin(t * 3.0f + seed);
-    dl->AddLine(ImVec2(feet.x - 8 * s, feet.y - 8 * s),
-                ImVec2(feet.x + 6 * s, feet.y - 11 * s),
-                tone(hue, 0.6f + 0.4f * flare, 1.2f), 2.0f);
-    break;
-  }
-  default: {
-    // Unclaimed scrub: low dark tufts.
-    for (int i = 0; i < 3; i++) {
-      float ox = (hash01(seed + i) - 0.5f) * 20.0f * s;
-      dl->AddCircleFilled(ImVec2(feet.x + ox, feet.y - 5 * s), 6.0f * s,
-                          rgbA(0.12f, 0.16f, 0.15f, 1.0f), 10);
+    case Arena::Genus::Magnarok: {
+      // Cinder vents: a low mound split by glowing cracks.
+      footprintRound(p.x, p.y, 16.0f * s, 7, pts, 0.4f, seed);
+      groundShadow(dl, feet, 20.0f * s);
+      prism(dl, pts, 7, 9.0f * s, 0.55f, OBSIDIAN);
+      float flare = 0.5f + 0.5f * std::sin(t * 3.0f + seed);
+      dl->AddLine(ImVec2(feet.x - 8 * s, feet.y - 8 * s),
+                  ImVec2(feet.x + 6 * s, feet.y - 11 * s),
+                  tone(hue, 0.6f + 0.4f * flare, 1.2f), 2.0f);
+      break;
     }
-    break;
-  }
+    default: {
+      // Unclaimed scrub: low dark tufts.
+      for (int i = 0; i < 3; i++) {
+        float ox = (hash01(seed + i) - 0.5f) * 20.0f * s;
+        dl->AddCircleFilled(ImVec2(feet.x + ox, feet.y - 5 * s), 6.0f * s,
+                            rgbA(0.12f, 0.16f, 0.15f, 1.0f), 10);
+      }
+      break;
+    }
   }
 }
 
@@ -411,20 +393,20 @@ void ArenaView::drawFlora(ImDrawList *dl, const MapProp &p, Arena::Genus genus,
 
 namespace {
 
-constexpr Rgb FIR{0.10f, 0.20f, 0.19f}; // PNW conifer, blue-green
+constexpr Rgb FIR{0.10f, 0.20f, 0.19f};  // PNW conifer, blue-green
 constexpr Rgb FIR_DARK{0.05f, 0.11f, 0.11f};
-constexpr Rgb SNOW{0.62f, 0.68f, 0.76f};   // cool and dim, never white
-constexpr Rgb CANOPY{0.10f, 0.25f, 0.12f}; // jungle, saturated green
+constexpr Rgb SNOW{0.62f, 0.68f, 0.76f};    // cool and dim, never white
+constexpr Rgb CANOPY{0.10f, 0.25f, 0.12f};  // jungle, saturated green
 constexpr Rgb CANOPY_DARK{0.05f, 0.13f, 0.06f};
-constexpr Rgb MOSSY{0.20f, 0.22f, 0.13f}; // cypress, olive
+constexpr Rgb MOSSY{0.20f, 0.22f, 0.13f};  // cypress, olive
 constexpr Rgb FROND{0.14f, 0.24f, 0.14f};
 constexpr Rgb CACTUS{0.16f, 0.24f, 0.15f};
-constexpr Rgb STRAW{0.30f, 0.30f, 0.18f}; // dry grass
+constexpr Rgb STRAW{0.30f, 0.30f, 0.18f};  // dry grass
 constexpr Rgb REED{0.22f, 0.26f, 0.16f};
 constexpr Rgb BARK{0.13f, 0.10f, 0.08f};
 
 // One tier of a conifer: a flat-bottomed triangle, inked.
-void firTier(ImDrawList *dl, ImVec2 base, float halfW, float tall, Rgb lit,
+void firTier(ImDrawList* dl, ImVec2 base, float halfW, float tall, Rgb lit,
              Rgb dark, float alpha) {
   ImVec2 apex(base.x, base.y - tall);
   ImVec2 l(base.x - halfW, base.y), r(base.x + halfW, base.y);
@@ -443,10 +425,10 @@ void firTier(ImDrawList *dl, ImVec2 base, float halfW, float tall, Rgb lit,
 // ledge of boughs across the tier's face, just under the tier above it, and
 // the tip. A lumpy band right across the cone, not slivers on its outline
 // (those read as rim light). Lit left, shaded right, like the foliage.
-void snowOnTier(ImDrawList *dl, ImVec2 base, float halfW, float tall, bool top,
+void snowOnTier(ImDrawList* dl, ImVec2 base, float halfW, float tall, bool top,
                 uint32_t seed, float alpha) {
   constexpr float LIT = 0.62f, SHADE = 0.44f;
-  auto widthAt = [&](float up) { // the cone's half width `up` above base
+  auto widthAt = [&](float up) {  // the cone's half width `up` above base
     return halfW * std::max(0.0f, 1.0f - up / tall);
   };
   auto band = [&](float lo, float hi, int lumps) {
@@ -465,7 +447,7 @@ void snowOnTier(ImDrawList *dl, ImVec2 base, float halfW, float tall, bool top,
     dl->AddConvexPolyFilled(left, 4, tone(SNOW, alpha, LIT));
     dl->AddConvexPolyFilled(right, 4, tone(SNOW, alpha, SHADE));
     for (int j = 0; j < lumps; j++) {
-      float u = (j + 0.5f) / lumps * 2.0f - 1.0f; // -1..1 across
+      float u = (j + 0.5f) / lumps * 2.0f - 1.0f;  // -1..1 across
       float r = halfW * (0.10f + 0.04f * hash01(seed * 7 + j));
       ImVec2 c(base.x + u * wl * 0.85f,
                yl + r * 0.35f + halfW * 0.06f * (1.0f - std::abs(u)));
@@ -476,7 +458,7 @@ void snowOnTier(ImDrawList *dl, ImVec2 base, float halfW, float tall, bool top,
                 rgbA(0.02f, 0.02f, 0.04f, 0.35f * alpha), 1.0f);
   };
   if (top) {
-    band(tall * 0.70f, tall * 0.98f, 2); // the tip, capped
+    band(tall * 0.70f, tall * 0.98f, 2);  // the tip, capped
   } else {
     // The ledge: the band the tier above leaves showing (its base sits
     // about half this tier's height up).
@@ -484,11 +466,11 @@ void snowOnTier(ImDrawList *dl, ImVec2 base, float halfW, float tall, bool top,
   }
 }
 
-} // namespace
+}  // namespace
 
-bool ArenaView::drawVegetation(ImDrawList *dl, const MapProp &p,
+bool ArenaView::drawVegetation(ImDrawList* dl, const MapProp& p,
                                uint32_t seed) {
-  const std::string &k = p.kind;
+  const std::string& k = p.kind;
   if (k != "conifer" && k != "snow_conifer" && k != "jungle_tree" &&
       k != "cypress" && k != "palm" && k != "cactus" && k != "grass" &&
       k != "reeds" && k != "sea_stack") {
@@ -521,8 +503,7 @@ bool ArenaView::drawVegetation(ImDrawList *dl, const MapProp &p,
       float h = tall * (0.42f - 0.05f * i);
       ImVec2 base(feet.x + sway * f, y);
       firTier(dl, base, w, h, FIR, FIR_DARK, alpha);
-      if (snowy)
-        snowOnTier(dl, base, w, h, i == tiers - 1, seed + i, alpha);
+      if (snowy) snowOnTier(dl, base, w, h, i == tiers - 1, seed + i, alpha);
     }
     return true;
   }
@@ -695,45 +676,37 @@ float ArenaView::ghostAlpha(float left, float right, float top, float bottom,
     return q.x > left - 10 && q.x < right + 10 && q.y > top && q.y < bottom &&
            wy < frontY;
   };
-  const Player &me = prediction->getLocalPlayer();
-  if (behind(me.x, me.y))
-    return 0.28f;
-  for (const auto &[id, view] : arena->players()) {
-    if (view.state.characterId != 0 && behind(view.x, view.y))
-      return 0.28f;
+  const Player& me = prediction->getLocalPlayer();
+  if (behind(me.x, me.y)) return 0.28f;
+  for (const auto& [id, view] : arena->players()) {
+    if (view.state.characterId != 0 && behind(view.x, view.y)) return 0.28f;
   }
   return 1.0f;
 }
 
-bool ArenaView::drawCityArt(ImDrawList *dl, const MapProp &p, uint32_t seed) {
+bool ArenaView::drawCityArt(ImDrawList* dl, const MapProp& p, uint32_t seed) {
   // Kenney City Kit buildings baked into Prop_city_block
   // (tools/sprite_forge/actors/prop_city_block.py). Frame = shape * 9 +
   // tier * 3 + pick: shape 0 square lot, 1 narrow along tile x, 2 narrow
   // along tile y; tier 0 up to 3 storeys, 1 four, 2 five.
-  const ActorSheet *sheet = actorFor("Prop_city_block");
-  if (!sheet)
-    return false;
-  const ActorAnim *anim = sheet->find("idle");
-  if (!anim || anim->frames != 27)
-    return false;
-  const int shape =
-      (p.width >= 16 && p.depth >= 16) ? 0 : (p.width < p.depth ? 1 : 2);
-  const int storeys =
-      static_cast<int>(std::lround(p.tall / (Config::World::STOREY * M)));
+  const ActorSheet* sheet = actorFor("Prop_city_block");
+  if (!sheet) return false;
+  const ActorAnim* anim = sheet->find("idle");
+  if (!anim || anim->frames != 27) return false;
+  const int shape = (p.width >= 16 && p.depth >= 16) ? 0 : (p.width < p.depth ? 1 : 2);
+  const int storeys = static_cast<int>(std::lround(p.tall / (Config::World::STOREY * M)));
   const int tier = storeys <= 3 ? 0 : (storeys == 4 ? 1 : 2);
   const uint32_t pick = (static_cast<uint32_t>(p.variant) + seed / 7u) % 3u;
   const int frame = shape * 9 + tier * 3 + static_cast<int>(pick);
   assert(frame >= 0 && frame < anim->frames);
 
-  const float tileEdge = 35.78f; // world length of one tile along an axis
+  const float tileEdge = 35.78f;  // world length of one tile along an axis
   ImVec2 base[4];
-  footprintBox(p.x, p.y, p.width * tileEdge * 0.5f, p.depth * tileEdge * 0.5f,
-               0.0f, base);
+  footprintBox(p.x, p.y, p.width * tileEdge * 0.5f, p.depth * tileEdge * 0.5f, 0.0f, base);
   ImVec2 feet = toScreen(p.x, p.y);
   const float k = sheet->scale;
   const float top = feet.y - sheet->pivotY * k;
-  if (!inView(base[2], 400, 400 + (feet.y - top), 400, 400))
-    return true;
+  if (!inView(base[2], 400, 400 + (feet.y - top), 400, 400)) return true;
   // The district's neon: a faint kerb line along the two street sides we
   // see, in the colour of the genus that holds it this match.
   Rgb neon = genusRgb(regionGenusAt(p.x, p.y));
@@ -742,34 +715,29 @@ bool ArenaView::drawCityArt(ImDrawList *dl, const MapProp &p, uint32_t seed) {
   dl->AddLine(base[2], base[1], tone(neon, 0.45f * pulse, 1.1f), 2.0f);
   // Thins to a ghost with a hero behind it (Clarity), like the towers did.
   float left = feet.x - sheet->pivotX * k;
-  float alpha =
-      ghostAlpha(left, left + sheet->cellW * k, top, base[2].y, p.y + 40.0f);
+  float alpha = ghostAlpha(left, left + sheet->cellW * k, top, base[2].y, p.y + 40.0f);
   ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255.0f * alpha));
-  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, 1.0f, tint, true, frame,
-                 0.0f, alpha > 0.99f);
+  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, 1.0f, tint, true, frame, 0.0f,
+                 alpha > 0.99f);
   return true;
 }
 
-void ArenaView::drawCityBlock(ImDrawList *dl, const MapProp &p, uint32_t seed) {
-  if (drawCityArt(dl, p, seed))
-    return;
+void ArenaView::drawCityBlock(ImDrawList* dl, const MapProp& p, uint32_t seed) {
+  if (drawCityArt(dl, p, seed)) return;
   // A block of the coalition city: a dark tower with lit windows, its neon
   // in the colour of the genus whose district this is this match.
-  const float tileEdge = 35.78f; // world length of one tile along an axis
+  const float tileEdge = 35.78f;  // world length of one tile along an axis
   float ax = p.width * tileEdge * 0.5f - 6.0f;
   float ay = p.depth * tileEdge * 0.5f - 6.0f;
   ImVec2 base[4];
   footprintBox(p.x, p.y, ax, ay, 0.0f, base);
   float tall = std::max(40.0f, p.tall);
   // Too far off screen to matter?
-  if (!inView(base[2], 400, 400 + tall, 400, 400))
-    return;
-  float alpha =
-      ghostAlpha(std::min(base[0].x, base[3].x), std::max(base[1].x, base[2].x),
-                 base[0].y - tall, base[2].y, p.y + 40.0f);
+  if (!inView(base[2], 400, 400 + tall, 400, 400)) return;
+  float alpha = ghostAlpha(std::min(base[0].x, base[3].x), std::max(base[1].x, base[2].x),
+                           base[0].y - tall, base[2].y, p.y + 40.0f);
   prism(dl, base, 4, tall, 1.0f, TOWER, alpha);
-  if (alpha < 1.0f)
-    return;
+  if (alpha < 1.0f) return;
   Rgb neon = genusRgb(regionGenusAt(p.x, p.y));
   // Windows on the two faces we see: left (W..S) and right (S..E). One row
   // per storey, one window per ~3 m of facade, each about a hero tall; the
@@ -783,16 +751,14 @@ void ArenaView::drawCityBlock(ImDrawList *dl, const MapProp &p, uint32_t seed) {
     auto at = [&](float u, float height) {
       return ImVec2(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - height);
     };
-    for (int r = 1; r < rows; r++) { // r storeys above the ground floor
+    for (int r = 1; r < rows; r++) {  // r storeys above the ground floor
       for (int c = 0; c < cols; c++) {
-        if (hash01(seed * 131u + salt * 17u + r * 7u + c) > 0.42f)
-          continue;
+        if (hash01(seed * 131u + salt * 17u + r * 7u + c) > 0.42f) continue;
         ImVec2 q = at((c + 0.5f) / cols, (r + 0.45f) * storey);
         bool warm = hash01(seed + r * 3u + c) > 0.7f;
         // Dim: the world stays dark and quiet; windows are texture, the
         // heroes are the brightest things on screen (ART_DIRECTION.md).
-        ImU32 col =
-            warm ? rgbA(1.0f, 0.78f, 0.45f, 0.30f) : tone(neon, 0.22f, 1.0f);
+        ImU32 col = warm ? rgbA(1.0f, 0.78f, 0.45f, 0.30f) : tone(neon, 0.22f, 1.0f);
         dl->AddRectFilled(ImVec2(q.x - 0.45f * M, q.y - 0.8f * M),
                           ImVec2(q.x + 0.45f * M, q.y + 0.8f * M), col);
       }
@@ -800,33 +766,28 @@ void ArenaView::drawCityBlock(ImDrawList *dl, const MapProp &p, uint32_t seed) {
     // Ground floor: a door (2.2 m) and a lit shop window beside it.
     int doorAt = static_cast<int>(hash01(seed * 7u + salt) * cols);
     ImVec2 d = at((doorAt + 0.5f) / cols, 0.0f);
-    dl->AddRectFilled(ImVec2(d.x - 0.55f * M, d.y - 2.2f * M),
-                      ImVec2(d.x + 0.55f * M, d.y),
+    dl->AddRectFilled(ImVec2(d.x - 0.55f * M, d.y - 2.2f * M), ImVec2(d.x + 0.55f * M, d.y),
                       rgbA(0.02f, 0.02f, 0.04f, 1.0f));
-    dl->AddRect(ImVec2(d.x - 0.55f * M, d.y - 2.2f * M),
-                ImVec2(d.x + 0.55f * M, d.y), rgbA(1.0f, 0.78f, 0.45f, 0.5f),
-                0.0f, 0, 2.0f);
+    dl->AddRect(ImVec2(d.x - 0.55f * M, d.y - 2.2f * M), ImVec2(d.x + 0.55f * M, d.y),
+                rgbA(1.0f, 0.78f, 0.45f, 0.5f), 0.0f, 0, 2.0f);
     for (int c = 0; c < cols; c++) {
-      if (c == doorAt || hash01(seed * 53u + salt * 5u + c) > 0.5f)
-        continue;
+      if (c == doorAt || hash01(seed * 53u + salt * 5u + c) > 0.5f) continue;
       ImVec2 q = at((c + 0.5f) / cols, 1.5f * M);
       dl->AddRectFilled(ImVec2(q.x - 0.9f * M, q.y - 0.6f * M),
-                        ImVec2(q.x + 0.9f * M, q.y + 0.6f * M),
-                        tone(neon, 0.18f, 1.0f));
+                        ImVec2(q.x + 0.9f * M, q.y + 0.6f * M), tone(neon, 0.18f, 1.0f));
     }
   };
   windows(base[3], base[2], 1);
   windows(base[2], base[1], 2);
   // Rooftop neon trim.
   ImVec2 top[4];
-  for (int i = 0; i < 4; i++)
-    top[i] = ImVec2(base[i].x, base[i].y - tall);
+  for (int i = 0; i < 4; i++) top[i] = ImVec2(base[i].x, base[i].y - tall);
   float pulse = 0.7f + 0.3f * std::sin(timeSeconds * 1.7f + seed);
   dl->AddLine(top[3], top[2], tone(neon, 0.8f * pulse, 1.2f), 2.0f);
   dl->AddLine(top[2], top[1], tone(neon, 0.8f * pulse, 1.2f), 2.0f);
 }
 
-void ArenaView::drawLandmark(ImDrawList *dl, const MapProp &p, uint32_t seed) {
+void ArenaView::drawLandmark(ImDrawList* dl, const MapProp& p, uint32_t seed) {
   const float t = timeSeconds;
   ImVec2 feet = toScreen(p.x, p.y);
   ImVec2 pts[16];
@@ -835,16 +796,14 @@ void ArenaView::drawLandmark(ImDrawList *dl, const MapProp &p, uint32_t seed) {
     const float tall = 14.0f * M;
     footprintBox(p.x, p.y, 2.2f * M, 0.8f * M, 0.4f, pts);
     groundShadow(dl, feet, 3.5f * M, 0.45f);
-    float alpha = ghostAlpha(feet.x - 2.2f * M, feet.x + 2.2f * M,
-                             feet.y - tall, feet.y + 1.0f * M, p.y + 40.0f);
+    float alpha = ghostAlpha(feet.x - 2.2f * M, feet.x + 2.2f * M, feet.y - tall,
+                             feet.y + 1.0f * M, p.y + 40.0f);
     prism(dl, pts, 4, tall, 0.82f, OBSIDIAN, alpha);
-    if (alpha < 1.0f)
-      return;
+    if (alpha < 1.0f) return;
     float pulse = 0.5f + 0.5f * std::sin(t * 0.9f + seed);
     for (int i = 0; i < 5; i++) {
       float y = feet.y - 2.5f * M - i * 2.4f * M;
-      dl->AddLine(ImVec2(feet.x - 0.3f * M, y),
-                  ImVec2(feet.x + 0.25f * M, y - 0.8f * M),
+      dl->AddLine(ImVec2(feet.x - 0.3f * M, y), ImVec2(feet.x + 0.25f * M, y - 0.8f * M),
                   rgbA(0.4f, 0.95f, 1.0f, 0.35f + 0.5f * pulse), 5.0f);
     }
   } else if (p.kind == "spire") {
@@ -852,18 +811,16 @@ void ArenaView::drawLandmark(ImDrawList *dl, const MapProp &p, uint32_t seed) {
     const float tall = 24.0f * M, r0 = 3.5f * M;
     footprintRound(p.x, p.y, r0, 9, pts);
     groundShadow(dl, feet, 5.0f * M, 0.45f);
-    float alpha = ghostAlpha(feet.x - r0, feet.x + r0, feet.y - tall,
-                             feet.y + r0 * 0.5f, p.y + 40.0f);
+    float alpha = ghostAlpha(feet.x - r0, feet.x + r0, feet.y - tall, feet.y + r0 * 0.5f,
+                             p.y + 40.0f);
     prism(dl, pts, 9, tall, 0.08f, OBSIDIAN, alpha);
-    if (alpha < 1.0f)
-      return;
+    if (alpha < 1.0f) return;
     float pulse = 0.5f + 0.5f * std::sin(t * 1.5f + seed);
     for (int i = 1; i <= 3; i++) {
       float h = i * 6.0f * M;
       float r = r0 * (1.0f - h / tall) + 0.4f * M;
       dl->AddEllipse(ImVec2(feet.x, feet.y - h), ImVec2(r, r * 0.45f),
-                     rgbA(0.75f, 0.45f, 1.0f, 0.35f + 0.4f * pulse), 0.0f, 24,
-                     3.0f);
+                     rgbA(0.75f, 0.45f, 1.0f, 0.35f + 0.4f * pulse), 0.0f, 24, 3.0f);
     }
     glow(dl, ImVec2(feet.x, feet.y - tall), 1.5f * M, {0.8f, 0.5f, 1.0f}, 0.9f);
   } else if (p.kind == "ribcage") {
@@ -885,28 +842,23 @@ void ArenaView::drawLandmark(ImDrawList *dl, const MapProp &p, uint32_t seed) {
     // Whatever fell here still glows: a 4 m shard in the crater's heart.
     float pulse = 0.5f + 0.5f * std::sin(t * 2.2f + seed);
     footprintRound(p.x, p.y, 1.5f * M, 5, pts, 0.6f, seed);
-    float alpha = ghostAlpha(feet.x - 1.5f * M, feet.x + 1.5f * M,
-                             feet.y - 4.0f * M, feet.y + 0.8f * M, p.y + 40.0f);
+    float alpha = ghostAlpha(feet.x - 1.5f * M, feet.x + 1.5f * M, feet.y - 4.0f * M,
+                             feet.y + 0.8f * M, p.y + 40.0f);
     prism(dl, pts, 5, 4.0f * M, 0.2f, OBSIDIAN, alpha);
     glow(dl, ImVec2(feet.x, feet.y - 2.2f * M), 3.5f * M, {0.4f, 1.0f, 0.6f},
          0.5f + 0.4f * pulse);
   } else if (p.kind == "freighter") {
     // A coalition freighter, broken-backed where it came down: 28 m long.
-    float alpha =
-        ghostAlpha(feet.x - 10.5f * M, feet.x + 10.5f * M, feet.y - 7.0f * M,
-                   feet.y + 3.5f * M, p.y + 3.0f * M);
-    footprintBox(p.x - 3.5f * M, p.y + 0.5f * M, 7.0f * M, 2.2f * M, 0.25f,
-                 pts);
+    float alpha = ghostAlpha(feet.x - 10.5f * M, feet.x + 10.5f * M, feet.y - 7.0f * M,
+                             feet.y + 3.5f * M, p.y + 3.0f * M);
+    footprintBox(p.x - 3.5f * M, p.y + 0.5f * M, 7.0f * M, 2.2f * M, 0.25f, pts);
     groundShadow(dl, feet, 10.0f * M, 0.4f);
     prism(dl, pts, 4, 4.5f * M, 0.85f, METAL, alpha);
-    footprintBox(p.x + 6.5f * M, p.y - 1.7f * M, 4.0f * M, 1.8f * M, -0.35f,
-                 pts);
+    footprintBox(p.x + 6.5f * M, p.y - 1.7f * M, 4.0f * M, 1.8f * M, -0.35f, pts);
     prism(dl, pts, 4, 3.5f * M, 0.8f, METAL, alpha);
     float blink = std::fmod(t + seed * 0.1f, 1.6f) < 0.25f ? 1.0f : 0.15f;
-    glow(dl, ImVec2(feet.x - 9.0f * M, feet.y - 3.5f * M), 0.6f * M,
-         {1.0f, 0.2f, 0.2f}, blink);
-    glow(dl, ImVec2(feet.x + 9.0f * M, feet.y - 4.5f * M), 0.6f * M,
-         {1.0f, 0.2f, 0.2f}, blink);
+    glow(dl, ImVec2(feet.x - 9.0f * M, feet.y - 3.5f * M), 0.6f * M, {1.0f, 0.2f, 0.2f}, blink);
+    glow(dl, ImVec2(feet.x + 9.0f * M, feet.y - 4.5f * M), 0.6f * M, {1.0f, 0.2f, 0.2f}, blink);
   }
 }
 
@@ -915,31 +867,22 @@ void ArenaView::drawLandmark(ImDrawList *dl, const MapProp &p, uint32_t seed) {
 // ---------------------------------------------------------------------------
 
 namespace {
-const char *objectiveSlot(ObjectiveType type) {
+const char* objectiveSlot(ObjectiveType type) {
   switch (type) {
-  case ObjectiveType::AlienScrapyard:
-    return "Objective_alien_scrapyard";
-  case ObjectiveType::CaptureOutpost:
-    return "Objective_capture_outpost";
-  case ObjectiveType::SalvageMedpacks:
-    return "Objective_salvage_medpacks";
-  case ObjectiveType::RecoverProbe:
-    return "Objective_recover_probe";
-  case ObjectiveType::SaveTheFrogs:
-    return "Objective_save_the_frogs";
-  case ObjectiveType::NoxiousGas:
-    return "Objective_noxious_gas";
-  case ObjectiveType::LittleJohn:
-    return "Objective_little_john";
-  case ObjectiveType::DerelictTurret:
-    return "Objective_derelict_turret";
-  default:
-    return "Objective_other";
+    case ObjectiveType::AlienScrapyard: return "Objective_alien_scrapyard";
+    case ObjectiveType::CaptureOutpost: return "Objective_capture_outpost";
+    case ObjectiveType::SalvageMedpacks: return "Objective_salvage_medpacks";
+    case ObjectiveType::RecoverProbe: return "Objective_recover_probe";
+    case ObjectiveType::SaveTheFrogs: return "Objective_save_the_frogs";
+    case ObjectiveType::NoxiousGas: return "Objective_noxious_gas";
+    case ObjectiveType::LittleJohn: return "Objective_little_john";
+    case ObjectiveType::DerelictTurret: return "Objective_derelict_turret";
+    default: return "Objective_other";
   }
 }
-} // namespace
+}  // namespace
 
-void ArenaView::drawObjectiveSite(ImDrawList *dl, const ClientObjective &o,
+void ArenaView::drawObjectiveSite(ImDrawList* dl, const ClientObjective& o,
                                   uint32_t id) {
   const float t = timeSeconds;
   const bool done = o.state == ObjectiveState::Completed;
@@ -955,181 +898,165 @@ void ArenaView::drawObjectiveSite(ImDrawList *dl, const ClientObjective &o,
   Arena::Genus genus = regionGenusAt(o.x, o.y);
   Rgb local = genusRgb(genus);
   switch (o.type) {
-  case ObjectiveType::AlienScrapyard: {
-    // Wreckage heaped round the back of the yard under a 9 m crane. The
-    // heaps sit behind the zone and stay below waist height, so whoever
-    // works it, or walks past it, stays in view (Clarity).
-    groundShadow(dl, c, 4.0f * M, 0.4f);
-    for (int i = 0; i < 5; i++) {
-      float a = PI * (1.0f + i / 4.0f) + (hash01(id * 5 + i) - 0.5f) * 0.4f;
-      float r = (2.4f + 0.9f * hash01(id * 7 + i)) * M;
-      footprintBox(o.x + std::cos(a) * r, o.y + std::sin(a) * r * 0.5f,
-                   1.0f * M, 0.6f * M, hash01(id + i) * 3.0f, pts);
-      prism(dl, pts, 4, (0.4f + 0.5f * hash01(id * 3 + i)) * M, 0.85f, METAL,
-            dim);
-    }
-    ImVec2 mast = toScreen(o.x + 2.6f * M, o.y - 1.6f * M);
-    ImVec2 jibRoot(mast.x - 0.5f * M, mast.y - 9.0f * M);
-    ImVec2 jibTip(mast.x - 5.5f * M, mast.y - 7.5f * M);
-    dl->AddLine(mast, jibRoot, INK, 14.0f);
-    dl->AddLine(mast, jibRoot, tone(METAL.dark, dim), 9.0f);
-    dl->AddLine(jibRoot, jibTip, INK, 10.0f);
-    dl->AddLine(jibRoot, jibTip, tone(METAL.dark, dim), 6.0f);
-    dl->AddLine(jibTip, ImVec2(jibTip.x, jibTip.y + 4.0f * M),
-                rgbA(0.6f, 0.6f, 0.65f, 0.8f * dim), 2.0f);
-    if (!done)
-      glow(dl, jibRoot, 0.6f * M, {1.0f, 0.75f, 0.3f}, 0.6f + 0.4f * pulse);
-    break;
-  }
-  case ObjectiveType::SalvageMedpacks: {
-    // A dropped med pod, waist high, lid sealed until the camp is cleared.
-    footprintRound(o.x, o.y, 1.0f * M, 10, pts);
-    groundShadow(dl, c, 1.4f * M);
-    prism(dl, pts, 10, 1.3f * M, 0.75f, METAL, dim);
-    ImVec2 top(c.x, c.y - 1.45f * M);
-    Rgb green{0.4f, 1.0f, 0.6f};
-    ImU32 cross = tone(green, done ? 0.2f : 0.6f + 0.4f * pulse);
-    dl->AddRectFilled(ImVec2(top.x - 0.12f * M, top.y - 0.4f * M),
-                      ImVec2(top.x + 0.12f * M, top.y + 0.1f * M), cross);
-    dl->AddRectFilled(ImVec2(top.x - 0.37f * M, top.y - 0.27f * M),
-                      ImVec2(top.x + 0.37f * M, top.y - 0.03f * M), cross);
-    break;
-  }
-  case ObjectiveType::CaptureOutpost: {
-    // A coalition watchtower: a hut on a platform 6 m up, on four legs a
-    // hero can stand between, with its banner and floodlight.
-    const float legs = 6.0f * M, half = 1.6f * M;
-    groundShadow(dl, c, 2.6f * M, 0.4f);
-    ImVec2 foot[4], top[4];
-    footprintBox(o.x, o.y, half, half, 0.0f, foot);
-    footprintBox(o.x, o.y, half * 0.8f, half * 0.8f, 0.0f, top);
-    for (ImVec2 &q : top)
-      q.y -= legs;
-    ImU32 leg = tone(METAL.dark, dim);
-    for (int i = 0; i < 4; i++) {
-      if (i == 0)
-        continue; // the back leg hides behind the platform
-      dl->AddLine(foot[i], top[i], INK, 7.0f);
-      dl->AddLine(foot[i], top[i], leg, 4.0f);
-    }
-    // Cross braces on the two faces we see.
-    dl->AddLine(foot[3], top[2], leg, 2.5f);
-    dl->AddLine(foot[2], top[1], leg, 2.5f);
-    ImVec2 deck[4];
-    footprintBox(o.x, o.y, 2.0f * M, 2.0f * M, 0.0f, deck);
-    for (ImVec2 &q : deck)
-      q.y -= legs;
-    prism(dl, deck, 4, 0.4f * M, 1.0f, METAL, dim);
-    ImVec2 hut[4];
-    footprintBox(o.x, o.y, 1.4f * M, 1.4f * M, 0.0f, hut);
-    for (ImVec2 &q : hut)
-      q.y -= legs + 0.4f * M;
-    prism(dl, hut, 4, 2.2f * M, 0.9f, TOWER, dim);
-    ImVec2 roof(c.x, c.y - legs - 2.6f * M);
-    Rgb flag = done ? Rgb{0.4f, 0.9f, 0.6f} : Rgb{0.95f, 0.25f, 0.25f};
-    ImVec2 poleTop(roof.x + 0.8f * M, roof.y - 2.8f * M);
-    dl->AddLine(ImVec2(roof.x + 0.8f * M, roof.y), poleTop, INK, 3.5f);
-    float wave = std::sin(t * 4.0f + id) * 0.2f * M;
-    ImVec2 banner[4] = {
-        poleTop, ImVec2(poleTop.x + 1.6f * M, poleTop.y + 0.3f * M + wave),
-        ImVec2(poleTop.x + 1.6f * M, poleTop.y + 1.2f * M + wave),
-        ImVec2(poleTop.x, poleTop.y + 0.9f * M)};
-    dl->AddConvexPolyFilled(banner, 4, tone(flag, 0.95f));
-    glow(dl, ImVec2(c.x - 1.2f * M, c.y - legs - 1.6f * M), 0.8f * M, flag,
-         0.5f + 0.4f * pulse);
-    break;
-  }
-  case ObjectiveType::RecoverProbe: {
-    // A 2 m probe nose-down in a scorched dent, its light still blinking.
-    dl->AddEllipseFilled(c, ImVec2(2.2f * M, 1.0f * M), IM_COL32(8, 6, 8, 200),
-                         0.0f, 24);
-    if (o.state == ObjectiveState::Inactive) {
-      footprintRound(o.x, o.y - 0.1f * M, 0.55f * M, 8, pts);
-      prism(dl, pts, 8, 1.9f * M, 0.55f, METAL);
-      float blink = std::fmod(t + id * 0.3f, 1.2f) < 0.2f ? 1.0f : 0.2f;
-      glow(dl, ImVec2(c.x, c.y - 2.1f * M), 0.4f * M, {0.4f, 0.7f, 1.0f},
-           blink);
-    }
-    break;
-  }
-  case ObjectiveType::SaveTheFrogs: {
-    // A pond, and the frogs that still need saving around it.
-    const float rx = 2.6f * M, ry = 1.2f * M;
-    dl->AddEllipseFilled(c, ImVec2(rx, ry), IM_COL32(18, 34, 40, 235), 0.0f,
-                         28);
-    dl->AddEllipse(c, ImVec2(rx, ry), tone(local, 0.35f), 0.0f, 28, 2.5f);
-    for (int i = 0; i < 4; i++) {
-      float a = i * 1.6f + id;
-      ImVec2 pad(c.x + std::cos(a) * 1.5f * M, c.y + std::sin(a) * 0.6f * M);
-      dl->AddEllipseFilled(pad, ImVec2(0.35f * M, 0.15f * M),
-                           IM_COL32(40, 80, 50, 230), 0.0f, 12);
-    }
-    if (!done) {
-      float hop = std::max(0.0f, std::sin(t * 5.0f + id)) * 0.3f * M;
-      dl->AddCircleFilled(ImVec2(c.x + 3.2f * M, c.y - 0.2f * M - hop),
-                          0.18f * M, rgbA(0.5f, 0.95f, 0.3f, 1.0f), 12);
-    }
-    break;
-  }
-  case ObjectiveType::NoxiousGas: {
-    // Spore vents, knee high, breathing a poisonous haze.
-    for (int i = 0; i < 3; i++) {
-      float a = i * 2.1f + id;
-      float ox = std::cos(a) * 1.9f * M, oy = std::sin(a) * 0.8f * M;
-      footprintRound(o.x + ox, o.y + oy * 2.0f, 0.7f * M, 7, pts, 0.3f, id + i);
-      prism(dl, pts, 7, 0.8f * M, 0.35f, OBSIDIAN, dim);
-      if (!done) {
-        float puff = std::fmod(t * 0.6f + i * 0.33f, 1.0f);
-        dl->AddCircleFilled(
-            ImVec2(c.x + ox, c.y + oy - 1.1f * M - puff * 2.0f * M),
-            (0.3f + puff * 0.9f) * M,
-            rgbA(0.5f, 0.95f, 0.3f, 0.30f * (1.0f - puff)), 16);
+    case ObjectiveType::AlienScrapyard: {
+      // Wreckage heaped round the back of the yard under a 9 m crane. The
+      // heaps sit behind the zone and stay below waist height, so whoever
+      // works it, or walks past it, stays in view (Clarity).
+      groundShadow(dl, c, 4.0f * M, 0.4f);
+      for (int i = 0; i < 5; i++) {
+        float a = PI * (1.0f + i / 4.0f) + (hash01(id * 5 + i) - 0.5f) * 0.4f;
+        float r = (2.4f + 0.9f * hash01(id * 7 + i)) * M;
+        footprintBox(o.x + std::cos(a) * r, o.y + std::sin(a) * r * 0.5f, 1.0f * M,
+                     0.6f * M, hash01(id + i) * 3.0f, pts);
+        prism(dl, pts, 4, (0.4f + 0.5f * hash01(id * 3 + i)) * M, 0.85f, METAL, dim);
       }
-    }
-    break;
-  }
-  case ObjectiveType::LittleJohn: {
-    // A 6 m gate between two pillars, sealed by a field.
-    const float gx = 2.5f * M, gy = 0.55f * M, ph = 6.0f * M, lt = 0.7f * M;
-    for (int side = -1; side <= 1; side += 2) {
-      footprintBox(o.x + side * gx, o.y - side * gy, 0.6f * M, 0.6f * M, 0.0f,
-                   pts);
-      prism(dl, pts, 4, ph, 0.9f, SLATE, dim);
-    }
-    ImVec2 l = toScreen(o.x - gx, o.y + gy), r = toScreen(o.x + gx, o.y - gy);
-    ImVec2 lintel[4] = {ImVec2(l.x - 0.6f * M, l.y - ph),
-                        ImVec2(r.x + 0.6f * M, r.y - ph),
-                        ImVec2(r.x + 0.6f * M, r.y - ph - lt),
-                        ImVec2(l.x - 0.6f * M, l.y - ph - lt)};
-    dl->AddConvexPolyFilled(lintel, 4, tone(SLATE.top, dim));
-    dl->AddPolyline(lintel, 4, INK, ImDrawFlags_Closed, 2.5f);
-    if (!done) {
-      ImVec2 field[4] = {ImVec2(l.x, l.y), ImVec2(r.x, r.y),
-                         ImVec2(r.x, r.y - ph), ImVec2(l.x, l.y - ph)};
-      dl->AddConvexPolyFilled(field, 4,
-                              rgbA(0.7f, 0.4f, 1.0f, 0.18f + 0.12f * pulse));
-    }
-    break;
-  }
-  case ObjectiveType::DerelictTurret: {
-    // The roof turret itself, broken (one turret look to learn).
-    if (drawDerelictTurret(dl, c, done, id))
+      ImVec2 mast = toScreen(o.x + 2.6f * M, o.y - 1.6f * M);
+      ImVec2 jibRoot(mast.x - 0.5f * M, mast.y - 9.0f * M);
+      ImVec2 jibTip(mast.x - 5.5f * M, mast.y - 7.5f * M);
+      dl->AddLine(mast, jibRoot, INK, 14.0f);
+      dl->AddLine(mast, jibRoot, tone(METAL.dark, dim), 9.0f);
+      dl->AddLine(jibRoot, jibTip, INK, 10.0f);
+      dl->AddLine(jibRoot, jibTip, tone(METAL.dark, dim), 6.0f);
+      dl->AddLine(jibTip, ImVec2(jibTip.x, jibTip.y + 4.0f * M),
+                  rgbA(0.6f, 0.6f, 0.65f, 0.8f * dim), 2.0f);
+      if (!done) glow(dl, jibRoot, 0.6f * M, {1.0f, 0.75f, 0.3f}, 0.6f + 0.4f * pulse);
       break;
-    // A 2.5 m gun emplacement on a chest-high base.
-    footprintBox(o.x, o.y, 1.1f * M, 1.1f * M, 0.0f, pts);
-    groundShadow(dl, c, 1.6f * M);
-    prism(dl, pts, 4, 1.3f * M, 0.8f, METAL, dim);
-    float aim = done ? 0.0f : 0.3f * std::sin(t * 0.5f + id);
-    ImVec2 hub(c.x, c.y - 1.6f * M);
-    dl->AddLine(hub,
-                ImVec2(hub.x + 2.4f * M * std::cos(aim - 0.4f),
-                       hub.y - 0.6f * M + 1.6f * M * std::sin(aim - 0.4f)),
-                INK, 10.0f);
-    dl->AddCircleFilled(hub, 0.45f * M, tone(METAL.lit, dim), 14);
-    break;
-  }
-  default:
-    break;
+    }
+    case ObjectiveType::SalvageMedpacks: {
+      // A dropped med pod, waist high, lid sealed until the camp is cleared.
+      footprintRound(o.x, o.y, 1.0f * M, 10, pts);
+      groundShadow(dl, c, 1.4f * M);
+      prism(dl, pts, 10, 1.3f * M, 0.75f, METAL, dim);
+      ImVec2 top(c.x, c.y - 1.45f * M);
+      Rgb green{0.4f, 1.0f, 0.6f};
+      ImU32 cross = tone(green, done ? 0.2f : 0.6f + 0.4f * pulse);
+      dl->AddRectFilled(ImVec2(top.x - 0.12f * M, top.y - 0.4f * M),
+                        ImVec2(top.x + 0.12f * M, top.y + 0.1f * M), cross);
+      dl->AddRectFilled(ImVec2(top.x - 0.37f * M, top.y - 0.27f * M),
+                        ImVec2(top.x + 0.37f * M, top.y - 0.03f * M), cross);
+      break;
+    }
+    case ObjectiveType::CaptureOutpost: {
+      // A coalition watchtower: a hut on a platform 6 m up, on four legs a
+      // hero can stand between, with its banner and floodlight.
+      const float legs = 6.0f * M, half = 1.6f * M;
+      groundShadow(dl, c, 2.6f * M, 0.4f);
+      ImVec2 foot[4], top[4];
+      footprintBox(o.x, o.y, half, half, 0.0f, foot);
+      footprintBox(o.x, o.y, half * 0.8f, half * 0.8f, 0.0f, top);
+      for (ImVec2& q : top) q.y -= legs;
+      ImU32 leg = tone(METAL.dark, dim);
+      for (int i = 0; i < 4; i++) {
+        if (i == 0) continue;  // the back leg hides behind the platform
+        dl->AddLine(foot[i], top[i], INK, 7.0f);
+        dl->AddLine(foot[i], top[i], leg, 4.0f);
+      }
+      // Cross braces on the two faces we see.
+      dl->AddLine(foot[3], top[2], leg, 2.5f);
+      dl->AddLine(foot[2], top[1], leg, 2.5f);
+      ImVec2 deck[4];
+      footprintBox(o.x, o.y, 2.0f * M, 2.0f * M, 0.0f, deck);
+      for (ImVec2& q : deck) q.y -= legs;
+      prism(dl, deck, 4, 0.4f * M, 1.0f, METAL, dim);
+      ImVec2 hut[4];
+      footprintBox(o.x, o.y, 1.4f * M, 1.4f * M, 0.0f, hut);
+      for (ImVec2& q : hut) q.y -= legs + 0.4f * M;
+      prism(dl, hut, 4, 2.2f * M, 0.9f, TOWER, dim);
+      ImVec2 roof(c.x, c.y - legs - 2.6f * M);
+      Rgb flag = done ? Rgb{0.4f, 0.9f, 0.6f} : Rgb{0.95f, 0.25f, 0.25f};
+      ImVec2 poleTop(roof.x + 0.8f * M, roof.y - 2.8f * M);
+      dl->AddLine(ImVec2(roof.x + 0.8f * M, roof.y), poleTop, INK, 3.5f);
+      float wave = std::sin(t * 4.0f + id) * 0.2f * M;
+      ImVec2 banner[4] = {poleTop, ImVec2(poleTop.x + 1.6f * M, poleTop.y + 0.3f * M + wave),
+                          ImVec2(poleTop.x + 1.6f * M, poleTop.y + 1.2f * M + wave),
+                          ImVec2(poleTop.x, poleTop.y + 0.9f * M)};
+      dl->AddConvexPolyFilled(banner, 4, tone(flag, 0.95f));
+      glow(dl, ImVec2(c.x - 1.2f * M, c.y - legs - 1.6f * M), 0.8f * M, flag,
+           0.5f + 0.4f * pulse);
+      break;
+    }
+    case ObjectiveType::RecoverProbe: {
+      // A 2 m probe nose-down in a scorched dent, its light still blinking.
+      dl->AddEllipseFilled(c, ImVec2(2.2f * M, 1.0f * M), IM_COL32(8, 6, 8, 200), 0.0f, 24);
+      if (o.state == ObjectiveState::Inactive) {
+        footprintRound(o.x, o.y - 0.1f * M, 0.55f * M, 8, pts);
+        prism(dl, pts, 8, 1.9f * M, 0.55f, METAL);
+        float blink = std::fmod(t + id * 0.3f, 1.2f) < 0.2f ? 1.0f : 0.2f;
+        glow(dl, ImVec2(c.x, c.y - 2.1f * M), 0.4f * M, {0.4f, 0.7f, 1.0f}, blink);
+      }
+      break;
+    }
+    case ObjectiveType::SaveTheFrogs: {
+      // A pond, and the frogs that still need saving around it.
+      const float rx = 2.6f * M, ry = 1.2f * M;
+      dl->AddEllipseFilled(c, ImVec2(rx, ry), IM_COL32(18, 34, 40, 235), 0.0f, 28);
+      dl->AddEllipse(c, ImVec2(rx, ry), tone(local, 0.35f), 0.0f, 28, 2.5f);
+      for (int i = 0; i < 4; i++) {
+        float a = i * 1.6f + id;
+        ImVec2 pad(c.x + std::cos(a) * 1.5f * M, c.y + std::sin(a) * 0.6f * M);
+        dl->AddEllipseFilled(pad, ImVec2(0.35f * M, 0.15f * M), IM_COL32(40, 80, 50, 230),
+                             0.0f, 12);
+      }
+      if (!done) {
+        float hop = std::max(0.0f, std::sin(t * 5.0f + id)) * 0.3f * M;
+        dl->AddCircleFilled(ImVec2(c.x + 3.2f * M, c.y - 0.2f * M - hop), 0.18f * M,
+                            rgbA(0.5f, 0.95f, 0.3f, 1.0f), 12);
+      }
+      break;
+    }
+    case ObjectiveType::NoxiousGas: {
+      // Spore vents, knee high, breathing a poisonous haze.
+      for (int i = 0; i < 3; i++) {
+        float a = i * 2.1f + id;
+        float ox = std::cos(a) * 1.9f * M, oy = std::sin(a) * 0.8f * M;
+        footprintRound(o.x + ox, o.y + oy * 2.0f, 0.7f * M, 7, pts, 0.3f, id + i);
+        prism(dl, pts, 7, 0.8f * M, 0.35f, OBSIDIAN, dim);
+        if (!done) {
+          float puff = std::fmod(t * 0.6f + i * 0.33f, 1.0f);
+          dl->AddCircleFilled(ImVec2(c.x + ox, c.y + oy - 1.1f * M - puff * 2.0f * M),
+                              (0.3f + puff * 0.9f) * M,
+                              rgbA(0.5f, 0.95f, 0.3f, 0.30f * (1.0f - puff)), 16);
+        }
+      }
+      break;
+    }
+    case ObjectiveType::LittleJohn: {
+      // A 6 m gate between two pillars, sealed by a field.
+      const float gx = 2.5f * M, gy = 0.55f * M, ph = 6.0f * M, lt = 0.7f * M;
+      for (int side = -1; side <= 1; side += 2) {
+        footprintBox(o.x + side * gx, o.y - side * gy, 0.6f * M, 0.6f * M, 0.0f, pts);
+        prism(dl, pts, 4, ph, 0.9f, SLATE, dim);
+      }
+      ImVec2 l = toScreen(o.x - gx, o.y + gy), r = toScreen(o.x + gx, o.y - gy);
+      ImVec2 lintel[4] = {ImVec2(l.x - 0.6f * M, l.y - ph), ImVec2(r.x + 0.6f * M, r.y - ph),
+                          ImVec2(r.x + 0.6f * M, r.y - ph - lt),
+                          ImVec2(l.x - 0.6f * M, l.y - ph - lt)};
+      dl->AddConvexPolyFilled(lintel, 4, tone(SLATE.top, dim));
+      dl->AddPolyline(lintel, 4, INK, ImDrawFlags_Closed, 2.5f);
+      if (!done) {
+        ImVec2 field[4] = {ImVec2(l.x, l.y), ImVec2(r.x, r.y), ImVec2(r.x, r.y - ph),
+                           ImVec2(l.x, l.y - ph)};
+        dl->AddConvexPolyFilled(field, 4, rgbA(0.7f, 0.4f, 1.0f, 0.18f + 0.12f * pulse));
+      }
+      break;
+    }
+    case ObjectiveType::DerelictTurret: {
+      // The roof turret itself, broken (one turret look to learn).
+      if (drawDerelictTurret(dl, c, done, id)) break;
+      // A 2.5 m gun emplacement on a chest-high base.
+      footprintBox(o.x, o.y, 1.1f * M, 1.1f * M, 0.0f, pts);
+      groundShadow(dl, c, 1.6f * M);
+      prism(dl, pts, 4, 1.3f * M, 0.8f, METAL, dim);
+      float aim = done ? 0.0f : 0.3f * std::sin(t * 0.5f + id);
+      ImVec2 hub(c.x, c.y - 1.6f * M);
+      dl->AddLine(hub, ImVec2(hub.x + 2.4f * M * std::cos(aim - 0.4f),
+                              hub.y - 0.6f * M + 1.6f * M * std::sin(aim - 0.4f)),
+                  INK, 10.0f);
+      dl->AddCircleFilled(hub, 0.45f * M, tone(METAL.lit, dim), 14);
+      break;
+    }
+    default:
+      break;
   }
 }
 
@@ -1139,59 +1066,49 @@ void ArenaView::drawObjectiveSite(ImDrawList *dl, const ClientObjective &o,
 // what it is (Strategic Crunch: a reason to go; Clarity: where to go).
 // ---------------------------------------------------------------------------
 
-void ArenaView::drawDistant(ImDrawList *dl) {
-  if (trainingRoom)
-    return;
+void ArenaView::drawDistant(ImDrawList* dl) {
+  if (trainingRoom) return;
   const float t = timeSeconds;
-  const Player &local = prediction->getLocalPlayer();
+  const Player& local = prediction->getLocalPlayer();
 
   if (props) {
     for (size_t i = 0; i < props->size(); i++) {
-      const MapProp &p = (*props)[i];
-      if (p.kind != "skyline")
-        continue;
+      const MapProp& p = (*props)[i];
+      if (p.kind != "skyline") continue;
       ImVec2 foot = toScreen(p.x, p.y);
       float w = std::max(60.0f, p.width), h = std::max(200.0f, p.tall);
-      if (!inView(foot, w, h + 200, w, 200))
-        continue;
+      if (!inView(foot, w, h + 200, w, 200)) continue;
       ImVec2 a(foot.x - w * 0.5f, foot.y - h), b(foot.x + w * 0.5f, foot.y);
-      dl->AddRectFilledMultiColor(
-          a, b, IM_COL32(16, 18, 32, 245), IM_COL32(16, 18, 32, 245),
-          IM_COL32(8, 9, 16, 160), IM_COL32(8, 9, 16, 160));
+      dl->AddRectFilledMultiColor(a, b, IM_COL32(16, 18, 32, 245), IM_COL32(16, 18, 32, 245),
+                                  IM_COL32(8, 9, 16, 160), IM_COL32(8, 9, 16, 160));
       uint32_t seed = static_cast<uint32_t>(i) * 977u;
       for (int k = 0; k < 40; k++) {
-        if (hash01(seed + k) > 0.7f)
-          continue;
+        if (hash01(seed + k) > 0.7f) continue;
         float u = hash01(seed + k * 3u), v = hash01(seed + k * 5u + 1u);
         ImVec2 q(a.x + 8 + u * (w - 16), a.y + 12 + v * (h * 0.85f));
         bool warm = hash01(seed + k * 11u) > 0.6f;
         dl->AddRectFilled(ImVec2(q.x - 2, q.y - 3), ImVec2(q.x + 2, q.y + 3),
-                          warm ? IM_COL32(255, 200, 120, 120)
-                               : IM_COL32(120, 200, 255, 110));
+                          warm ? IM_COL32(255, 200, 120, 120) : IM_COL32(120, 200, 255, 110));
       }
       float blink = std::fmod(t * 0.7f + i * 0.13f, 1.0f) < 0.15f ? 1.0f : 0.3f;
-      dl->AddCircleFilled(ImVec2(foot.x, a.y - 6), 3.0f,
-                          IM_COL32(255, 60, 60, 255 * blink), 8);
+      dl->AddCircleFilled(ImVec2(foot.x, a.y - 6), 3.0f, IM_COL32(255, 60, 60, 255 * blink), 8);
     }
   }
 
   // Beacons: places not yet done, seen as a column of light from afar.
-  for (const auto &[id, o] : prediction->getObjectives()) {
-    if (o.state == ObjectiveState::Completed)
-      continue;
+  for (const auto& [id, o] : prediction->getObjectives()) {
+    if (o.state == ObjectiveState::Completed) continue;
     float d = std::hypot(o.x - local.x, o.y - local.y);
-    if (d > BEACON_RANGE || inSight(o.x, o.y))
-      continue;
-    float far = std::hypot(o.x, o.y); // the ship is at the origin
+    if (d > BEACON_RANGE || inSight(o.x, o.y)) continue;
+    float far = std::hypot(o.x, o.y);  // the ship is at the origin
     Rgb col = far > 4000.0f ? Rgb{1.0f, 0.62f, 0.2f} : Rgb{1.0f, 0.9f, 0.55f};
     float fade = std::clamp((BEACON_RANGE - d) / 900.0f, 0.0f, 1.0f);
     float pulse = 0.75f + 0.25f * std::sin(t * 1.4f + id);
     ImVec2 foot = toScreen(o.x, o.y);
     for (int k = 0; k < 3; k++) {
       float wdt = 10.0f + k * 9.0f;
-      dl->AddRectFilledMultiColor(ImVec2(foot.x - wdt, foot.y - 420.0f),
-                                  ImVec2(foot.x + wdt, foot.y), tone(col, 0.0f),
-                                  tone(col, 0.0f),
+      dl->AddRectFilledMultiColor(ImVec2(foot.x - wdt, foot.y - 420.0f), ImVec2(foot.x + wdt, foot.y),
+                                  tone(col, 0.0f), tone(col, 0.0f),
                                   tone(col, 0.16f * fade * pulse / (k + 1)),
                                   tone(col, 0.16f * fade * pulse / (k + 1)));
     }
@@ -1200,51 +1117,40 @@ void ArenaView::drawDistant(ImDrawList *dl) {
   // Landmarks glow on the horizon too, in their own colours.
   if (props) {
     for (size_t i = 0; i < props->size(); i++) {
-      const MapProp &p = (*props)[i];
+      const MapProp& p = (*props)[i];
       Rgb col;
-      if (p.kind == "monolith")
-        col = {0.4f, 0.95f, 1.0f};
-      else if (p.kind == "spire")
-        col = {0.8f, 0.5f, 1.0f};
-      else if (p.kind == "crater")
-        col = {0.4f, 1.0f, 0.6f};
-      else
-        continue;
+      if (p.kind == "monolith") col = {0.4f, 0.95f, 1.0f};
+      else if (p.kind == "spire") col = {0.8f, 0.5f, 1.0f};
+      else if (p.kind == "crater") col = {0.4f, 1.0f, 0.6f};
+      else continue;
       float d = std::hypot(p.x - local.x, p.y - local.y);
-      if (d > BEACON_RANGE * 1.4f || inSight(p.x, p.y))
-        continue;
+      if (d > BEACON_RANGE * 1.4f || inSight(p.x, p.y)) continue;
       ImVec2 foot = toScreen(p.x, p.y);
       float fade = std::clamp((BEACON_RANGE * 1.4f - d) / 900.0f, 0.0f, 1.0f);
-      dl->AddRectFilledMultiColor(ImVec2(foot.x - 22, foot.y - 520),
-                                  ImVec2(foot.x + 22, foot.y), tone(col, 0.0f),
-                                  tone(col, 0.0f), tone(col, 0.14f * fade),
+      dl->AddRectFilledMultiColor(ImVec2(foot.x - 22, foot.y - 520), ImVec2(foot.x + 22, foot.y),
+                                  tone(col, 0.0f), tone(col, 0.0f), tone(col, 0.14f * fade),
                                   tone(col, 0.14f * fade));
     }
   }
 }
 
 void ArenaView::sceneryLights(
-    const std::function<void(float, float, float, Rgb, float)> &add) const {
+    const std::function<void(float, float, float, Rgb, float)>& add) const {
   if (props) {
-    for (const MapProp &p : *props) {
-      if (p.kind == "monolith")
-        add(p.x, p.y, 260.0f, {0.4f, 0.95f, 1.0f}, 0.45f);
-      else if (p.kind == "spire")
-        add(p.x, p.y, 320.0f, {0.8f, 0.5f, 1.0f}, 0.5f);
-      else if (p.kind == "crater")
-        add(p.x, p.y, 300.0f, {0.4f, 1.0f, 0.6f}, 0.6f);
+    for (const MapProp& p : *props) {
+      if (p.kind == "monolith") add(p.x, p.y, 260.0f, {0.4f, 0.95f, 1.0f}, 0.45f);
+      else if (p.kind == "spire") add(p.x, p.y, 320.0f, {0.8f, 0.5f, 1.0f}, 0.5f);
+      else if (p.kind == "crater") add(p.x, p.y, 300.0f, {0.4f, 1.0f, 0.6f}, 0.6f);
       else if (p.kind == "lamp" || p.kind == "sign") {
         add(p.x, p.y, 110.0f, genusRgb(regionGenusAt(p.x, p.y)), 0.35f);
       } else if (p.kind == "flora") {
         Arena::Genus g = regionGenusAt(p.x, p.y);
-        if (g != Arena::Genus::None)
-          add(p.x, p.y, 70.0f, genusRgb(g), 0.18f);
+        if (g != Arena::Genus::None) add(p.x, p.y, 70.0f, genusRgb(g), 0.18f);
       }
     }
   }
-  for (const auto &[id, o] : prediction->getObjectives()) {
-    if (o.state == ObjectiveState::Completed)
-      continue;
+  for (const auto& [id, o] : prediction->getObjectives()) {
+    if (o.state == ObjectiveState::Completed) continue;
     add(o.x, o.y, 220.0f, {1.0f, 0.82f, 0.5f}, 0.35f);
   }
 }

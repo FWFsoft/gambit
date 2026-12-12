@@ -8,12 +8,12 @@
 #include <vector>
 
 #include "ArenaClient.h"
-#include "ArenaDraw.h"
 #include "Camera.h"
 #include "EffectVisuals.h"
 #include "FogOfWar.h"
 #include "PresentationLayer.h"
 #include "TerrainGrid.h"
+#include "ArenaDraw.h"
 
 struct CollisionShape;
 struct ClientObjective;
@@ -33,17 +33,17 @@ struct ImVec2;
 // state or shader to maintain and it works unchanged on WebGL. render()
 // must be called between ImGui::NewFrame() and ImGui::Render().
 class ArenaView {
-public:
+ public:
   // Nameplates on or off (the saved setting; UISystem applies it).
   void setNameplates(bool on) { nameplates = on; }
-  ArenaView(ArenaClient *arena, ClientPrediction *prediction,
-            EffectTracker *effects, Camera *camera);
+  ArenaView(ArenaClient* arena, ClientPrediction* prediction,
+            EffectTracker* effects, Camera* camera);
 
   // World layer + HUD for the Playing state.
   void render();
   // The match as the server last described it (the main menu reads it to
   // say whether the match you left is still running).
-  const ArenaClient *arenaClient() const { return arena; }
+  const ArenaClient* arenaClient() const { return arena; }
   // Closes the suit screen opened with B; false if it wasn't showing. The
   // intermission suit screen is the phase itself and isn't closed by this.
   bool closeSuitScreen();
@@ -59,37 +59,37 @@ public:
   // The look (docs/design/ART_DIRECTION.md): with a presentation layer the
   // world is drawn into its scene target, actors cast shadows, effects
   // light the ground and bloom, and the HUD is drawn after the resolve.
-  void setPresentation(PresentationLayer *layer);
+  void setPresentation(PresentationLayer* layer);
   // The map's set dressing (TiledMap::getProps); must outlive the view.
-  void setProps(const std::vector<MapProp> *mapProps) { props = mapProps; }
+  void setProps(const std::vector<MapProp>* mapProps) { props = mapProps; }
 
   // Sprite lookup shared with the character select screen.
   struct CharacterSprite {
-    Texture *texture = nullptr;
+    Texture* texture = nullptr;
     int cellW = 0, cellH = 0;
-    int directions = 1; // 8 = real turnaround, 1 = concept-art placeholder
+    int directions = 1;  // 8 = real turnaround, 1 = concept-art placeholder
   };
-  const CharacterSprite *characterSprite(uint32_t characterId);
+  const CharacterSprite* characterSprite(uint32_t characterId);
 
-private:
-  ArenaClient *arena;
-  ClientPrediction *prediction;
-  EffectTracker *effects;
-  EffectVisuals effectFx; // how effects look (EffectVisuals.h)
-  Camera *camera;
-  PresentationLayer *presentation = nullptr; // not owned; may be null
+ private:
+  ArenaClient* arena;
+  ClientPrediction* prediction;
+  EffectTracker* effects;
+  EffectVisuals effectFx;  // how effects look (EffectVisuals.h)
+  Camera* camera;
+  PresentationLayer* presentation = nullptr;  // not owned; may be null
 
   // Pools of light on the ground for this frame: players, enemies, effects,
   // telegraphs. Called by the presentation layer before the floor is drawn.
-  void collectLights(std::vector<PresentationLayer::LightPool> &out) const;
+  void collectLights(std::vector<PresentationLayer::LightPool>& out) const;
 
   struct EnemySprite {
-    Texture *texture = nullptr;
+    Texture* texture = nullptr;
     int cellW = 0, cellH = 0;
     int idleFrames = 1, runFrames = 1, dieFrames = 1;
   };
   struct FxSprite {
-    Texture *texture = nullptr;
+    Texture* texture = nullptr;
     int cellW = 0, cellH = 0;
     int frames = 1;
   };
@@ -105,29 +105,29 @@ private:
   struct ActorAnim {
     int start = 0, frames = 1, fps = 10;
     bool loop = true;
-    std::vector<ActorSocket> sockets; // direction * frames + frame, or empty
+    std::vector<ActorSocket> sockets;  // direction * frames + frame, or empty
   };
   struct ActorSheet {
-    Texture *texture = nullptr;
+    Texture* texture = nullptr;
     int cellW = 0, cellH = 0, pivotX = 0, pivotY = 0, columns = 1;
-    float scale = 1.0f; // drawn this much larger (chunkier art pixels)
+    float scale = 1.0f;  // drawn this much larger (chunkier art pixels)
     std::unordered_map<std::string, ActorAnim> anims;
     // Hero sheets load on first use (loadHeroSheets): most of the ~1 GB of
     // actor art belongs to heroes, and a match uses at most four of them.
     std::string path;
     bool smooth = false;
-    std::string hero;    // owning hero for lazy sheets, "" if loaded eagerly
-    bool failed = false; // texture would not load; don't retry every frame
-    const ActorAnim *find(const std::string &name) const {
+    std::string hero;     // owning hero for lazy sheets, "" if loaded eagerly
+    bool failed = false;  // texture would not load; don't retry every frame
+    const ActorAnim* find(const std::string& name) const {
       auto it = anims.find(name);
       return it == anims.end() ? nullptr : &it->second;
     }
   };
   // Mutable: actorFor() loads a hero's sheets the first time one is asked for.
   mutable std::unordered_map<std::string, ActorSheet> actorSheets;
-  const ActorSheet *actorFor(const std::string &name) const;
-  void loadHeroSheets(const std::string &hero) const;
-  static bool loadSheetTexture(ActorSheet &sheet);
+  const ActorSheet* actorFor(const std::string& name) const;
+  void loadHeroSheets(const std::string& hero) const;
+  static bool loadSheetTexture(ActorSheet& sheet);
   // Nyx: when each Nyx last changed form (to time her drop and lift), which
   // way she faced when she set the CRT down, and where her swarm is drawn
   // (eased toward the server's position between state updates).
@@ -140,38 +140,38 @@ private:
     bool seen = false;
   };
   std::unordered_map<uint32_t, NyxView> nyxViews;
-  void updateNyxView(const PlayerState &state);
-  void drawNyxSwarm(ImDrawList *dl, const PlayerState &state);
+  void updateNyxView(const PlayerState& state);
+  void drawNyxSwarm(ImDrawList* dl, const PlayerState& state);
   // Kade's mirrors: a person-high pane standing where he set it, its glass
   // turned to the mirror it is joined to.
-  void drawKadeMirror(ImDrawList *dl, const ArenaClient::Zone &zone);
+  void drawKadeMirror(ImDrawList* dl, const ArenaClient::Zone& zone);
   // The barriers between each Kade's mirrors (oldest to newest).
-  void drawKadeBarriers(ImDrawList *dl);
+  void drawKadeBarriers(ImDrawList* dl);
   // Refraction Wall held: the mirror as a blue hologram where it is pinned,
   // turned the way the cursor says.
-  void drawKadeHolograms(ImDrawList *dl);
+  void drawKadeHolograms(ImDrawList* dl);
   // Kade's mirror (if any) standing at this point.
   bool isKadeMirrorAt(float x, float y) const;
-  void drawNyxCrt(ImDrawList *dl, const PlayerState &state);
+  void drawNyxCrt(ImDrawList* dl, const PlayerState& state);
   // Gravon: when the host last fell or rose (to play the fall, the fading
   // body and the rise), where he fell and which way he faced.
   struct GravonView {
     uint8_t form = 0;
     float formSince = -100.0f;
     float riseAt = -100.0f;
-    float sheatheAt = -100.0f; // the blade went back on his back
+    float sheatheAt = -100.0f;  // the blade went back on his back
     bool drawn = false;
     float fallX = 0.0f, fallY = 0.0f;
     int fallDirection = 0;
     bool seen = false;
   };
   std::unordered_map<uint32_t, GravonView> gravonViews;
-  void updateGravonView(const PlayerState &state);
+  void updateGravonView(const PlayerState& state);
   // The blade alone: stuck in the floor (direction < 0) or on a carrier's
   // back facing `direction`.
-  void drawGravonBlade(ImDrawList *dl, const ArenaClient::PlayerView &view,
+  void drawGravonBlade(ImDrawList* dl, const ArenaClient::PlayerView& view,
                        ImVec2 feet, int direction);
-  void drawGravonFallen(ImDrawList *dl, const PlayerState &state);
+  void drawGravonFallen(ImDrawList* dl, const PlayerState& state);
   // Remembered per entity so a clip plays from its start and stopped
   // characters keep facing where they last looked.
   struct AnimState {
@@ -197,35 +197,35 @@ private:
     float seenAt = -1.0f;
   };
   std::unordered_map<uint32_t, CarryPoint> carryPoints;
-  const CarryPoint *carrierNear(float x, float y) const;
-  static int actorFrameIndex(const ActorAnim &anim, float elapsed, bool hold,
+  const CarryPoint* carrierNear(float x, float y) const;
+  static int actorFrameIndex(const ActorAnim& anim, float elapsed, bool hold,
                              int forcedFrame);
   // Mina's C4 ball (or the Big One) centred on `centre`, `radius` across
   // half its width, from her real models (the MinaBombs sheet). It rolls
   // along (dx, dy) by `elapsed` seconds, or sits still when elapsed < 0.
-  void drawMinaBomb(ImDrawList *dl, ImVec2 centre, float radius, bool big,
+  void drawMinaBomb(ImDrawList* dl, ImVec2 centre, float radius, bool big,
                     float dx, float dy, float elapsed);
-  void drawThrownChain(ImDrawList *dl, ImVec2 origin, float angle, float radius,
-                       float fade);
-  void drawMoltenShockwave(ImDrawList *dl, ImVec2 origin, float dirX,
+  void drawThrownChain(ImDrawList* dl, ImVec2 origin, float angle,
+                       float radius, float fade);
+  void drawMoltenShockwave(ImDrawList* dl, ImVec2 origin, float dirX,
                            float dirY, float length, float halfWidth, float t,
                            uint32_t seed);
-  void drawActorFrame(ImDrawList *dl, const ActorSheet &sheet,
-                      const ActorAnim &anim, int direction, float elapsed,
-                      ImVec2 feet, float scale, unsigned int tint,
-                      bool hold = true, int forcedFrame = -1,
-                      float rotation = 0.0f, bool castShadow = false,
-                      unsigned int light = 0, unsigned int outline = 0);
+  void drawActorFrame(ImDrawList* dl, const ActorSheet& sheet,
+                      const ActorAnim& anim, int direction, float elapsed,
+                      ImVec2 feet, float scale, unsigned int tint, bool hold = true,
+                      int forcedFrame = -1, float rotation = 0.0f,
+                      bool castShadow = false, unsigned int light = 0,
+                      unsigned int outline = 0);
 
   // Fog of war (FogOfWar.h): shared crew sight. The model is rebuilt each
   // frame; drawFog lays it over the finished world.
   std::unique_ptr<FogOfWar> fog;
   unsigned int fogTexture = 0;
-  bool fogEnabled = true; // F3 turns it off, for comparisons
+  bool fogEnabled = true;    // F3 turns it off, for comparisons
   bool fogWasInLobby = false;
-  void collectSight(std::vector<FogOfWar::Source> &out) const;
+  void collectSight(std::vector<FogOfWar::Source>& out) const;
   void updateFog();
-  void drawFog(ImDrawList *dl);
+  void drawFog(ImDrawList* dl);
   // Whether something standing here is drawn (always true with fog off).
   // `reach` is the thing's size: an attack is shown as soon as any of it
   // enters sight, so nothing that can hurt you lands unannounced.
@@ -237,25 +237,25 @@ private:
   std::unordered_map<std::string, CharacterSprite> characterSprites;
   std::unordered_map<std::string, EnemySprite> enemySprites;
   std::unordered_map<std::string, FxSprite> fxSprites;
-  Texture *shipTexture = nullptr;
+  Texture* shipTexture = nullptr;
 
   // The crash intro (ArenaIntro.cpp), drawn for MatchPhase::Intro: a shot
   // of the planet from space, the burning ship falling into it, black, then
   // the world fades in as the crew gets up from the wreck.
-  float introClock = -1.0f;   // seconds; smooth, follows the server's
-  float introGetUp = -1.0f;   // 0 (down) to 1 (standing); -1 outside it
-  float introSkipHeld = 0.0f; // seconds the skip key has been held
+  float introClock = -1.0f;    // seconds; smooth, follows the server's
+  float introGetUp = -1.0f;    // 0 (down) to 1 (standing); -1 outside it
+  float introSkipHeld = 0.0f;  // seconds the skip key has been held
   bool introSkipSent = false;
   unsigned int introGlowTexture = 0;
-  bool renderIntro(float dt); // true while the intro owns the frame
-  void drawIntroSpace(ImDrawList *dl, float elapsed);
-  void drawIntroSkip(ImDrawList *dl, float elapsed, float dt);
+  bool renderIntro(float dt);  // true while the intro owns the frame
+  void drawIntroSpace(ImDrawList* dl, float elapsed);
+  void drawIntroSkip(ImDrawList* dl, float elapsed, float dt);
   unsigned int introGlow();
 
   // HUD state
-  int selectedGenus = 0; // infusion item picked in the suit screen
-  int selectedPart = 0;  // (genus 0 = none)
-  int selectedGrade = 1; // Arena::GRADE_*
+  int selectedGenus = 0;        // infusion item picked in the suit screen
+  int selectedPart = 0;         // (genus 0 = none)
+  int selectedGrade = 1;        // Arena::GRADE_*
   // An Exalted slot waiting for the player to confirm Ascension: the node
   // (Arena::CORE_NODE for the core; -1 = none) and the item.
   int pendingAscendNode = -1;
@@ -267,7 +267,7 @@ private:
   float ascendFlashUntil = 0.0f;
   Arena::Genus ascendFlashGenus = Arena::Genus::None;
   void trackAscensions();
-  bool suitScreenOpen = false; // toggled with B outside intermission
+  bool suitScreenOpen = false;  // toggled with B outside intermission
   bool suitShownThisFrame = false;
   // The ship's tier last frame, and until when the suit screen stands aside
   // to show a freshly upgraded ship.
@@ -278,99 +278,97 @@ private:
   float lastPickupBanner = -100.0f;
   Arena::Genus pickupFlashGenus = Arena::Genus::None;
   void onLocalPickup(uint32_t itemId);
-  bool effectLab = false; // F12: number keys drive effect verbs
+  bool effectLab = false;       // F12: number keys drive effect verbs
   void drawEffectLabPanel();
   void drawTrainingMeter();
-  void drawTrainingDummy(ImDrawList *dl, const ArenaClient::EnemyView &view,
+  void drawTrainingDummy(ImDrawList* dl, const ArenaClient::EnemyView& view,
                          ImVec2 feet, ImU32 hoverLight, ImU32 targetRim);
 
-public:
+ public:
   // --training: a plain room. The damage meter and dummy guide show; the
   // wreck, the ship ring, fog, scenery, the round bar, scoreboard and
   // minimap do not.
   static bool trainingRoom;
 
-private:
+ private:
   float timeSeconds = 0.0f;
 
   void loadManifest();
-  const EnemySprite *enemySprite(Arena::EnemyKind kind);
+  const EnemySprite* enemySprite(Arena::EnemyKind kind);
 
   // World
-  void renderWorld(ImDrawList *dl);
-  void drawGround(ImDrawList *dl);
-  void drawCoreAim(ImDrawList *dl);
+  void renderWorld(ImDrawList* dl);
+  void drawGround(ImDrawList* dl);
+  void drawCoreAim(ImDrawList* dl);
   // Classic controls on the ground: where a click sent you (green: move,
   // red: attack) and a ring under the enemy you are attacking.
-  void drawOrders(ImDrawList *dl);
+  void drawOrders(ImDrawList* dl);
   // A cursor reticle while A waits for the click that aims an attack-move.
-  void drawAttackMoveCursor(ImDrawList *dl);
+  void drawAttackMoveCursor(ImDrawList* dl);
   // The cursor over an enemy: a sword, tip on the hotspot.
-  static void drawSwordCursor(ImDrawList *dl, ImVec2 tip);
+  static void drawSwordCursor(ImDrawList* dl, ImVec2 tip);
   uint32_t lastClickSerial = 0;
   float clickShownAt = -10.0f;
-  void drawEntities(ImDrawList *dl);
-  void drawAir(ImDrawList *dl);
-  void drawOverhead(ImDrawList *dl);
-  void drawPlayer(ImDrawList *dl, const ArenaClient::PlayerView &view,
+  void drawEntities(ImDrawList* dl);
+  void drawAir(ImDrawList* dl);
+  void drawOverhead(ImDrawList* dl);
+  void drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
                   float worldX, float worldY, bool isLocal);
-  void drawEnemy(ImDrawList *dl, const ArenaClient::EnemyView &view);
-  void drawPickup(ImDrawList *dl, uint32_t itemId, float worldX, float worldY);
-  void drawShip(ImDrawList *dl);
+  void drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view);
+  void drawPickup(ImDrawList* dl, uint32_t itemId, float worldX, float worldY);
+  void drawShip(ImDrawList* dl);
   // Between rounds, with enough banked scrap for the ship's next tier.
   bool canUpgradeShip() const;
   // "Inside for the night" at the ship's current tier.
   float shipSafeRadius() const;
-  void drawShipWreckage(ImDrawList *dl, ImVec2 centre, float damage, int tier,
+  void drawShipWreckage(ImDrawList* dl, ImVec2 centre, float damage, int tier,
                         bool smoke);
-  void drawRoofTurrets(ImDrawList *dl, ImVec2 anchor, int tier, ImU32 tint);
+  void drawRoofTurrets(ImDrawList* dl, ImVec2 anchor, int tier, ImU32 tint);
   // A derelict turret objective: the roof turret's own sprites, broken. The
   // gun slumps on its mount, barrel tipped down, smoking and sparking; once
   // repaired the gun is up on the ship's roof and only the empty mount is
   // left. False if the turret sprites are missing (the caller draws a
   // stand-in).
-  bool drawDerelictTurret(ImDrawList *dl, ImVec2 foot, bool repaired,
+  bool drawDerelictTurret(ImDrawList* dl, ImVec2 foot, bool repaired,
                           uint32_t salt);
   // The baked salvage pile (tools/sprite_forge/actors/scrap.py); false if
   // the sheet is missing.
-  bool scrapSprite(const ActorSheet **sheet, const ActorAnim **idle);
+  bool scrapSprite(const ActorSheet** sheet, const ActorAnim** idle);
   // ---- The planet's scenery (ArenaWorld.cpp) -----------------------------
   // Set dressing from the map's Props layer (not owned; may be null).
-  const std::vector<MapProp> *props = nullptr;
+  const std::vector<MapProp>* props = nullptr;
   // Beyond this a place's beacon is not seen (world pixels from the hero).
   static constexpr float BEACON_RANGE = 2600.0f;
-  int tourStop = -1; // N: the last scenery stop the camera jumped to
+  int tourStop = -1;  // N: the last scenery stop the camera jumped to
   void footprintBox(float x, float y, float alongX, float alongY, float angle,
                     ImVec2 out[4]) const;
-  void footprintRound(float x, float y, float radius, int n, ImVec2 *out,
+  void footprintRound(float x, float y, float radius, int n, ImVec2* out,
                       float jitter = 0.0f, uint32_t seed = 0) const;
   Arena::Genus regionGenusAt(float x, float y) const;
   // Draws the art in an asset slot if it exists; false = draw a placeholder.
-  bool drawSlotArt(ImDrawList *dl, const std::string &slot, float x, float y,
+  bool drawSlotArt(ImDrawList* dl, const std::string& slot, float x, float y,
                    int variant, float scale);
-  void drawProp(ImDrawList *dl, const MapProp &prop, uint32_t index);
-  void drawFlora(ImDrawList *dl, const MapProp &prop, Arena::Genus genus,
+  void drawProp(ImDrawList* dl, const MapProp& prop, uint32_t index);
+  void drawFlora(ImDrawList* dl, const MapProp& prop, Arena::Genus genus,
                  uint32_t seed);
   // Biome dressing placeholders (trees, cacti, reeds...); false if `prop`
   // is not a vegetation kind.
-  bool drawVegetation(ImDrawList *dl, const MapProp &prop, uint32_t seed);
-  void drawCityBlock(ImDrawList *dl, const MapProp &prop, uint32_t seed);
-  bool drawCityArt(ImDrawList *dl, const MapProp &prop, uint32_t seed);
+  bool drawVegetation(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  void drawCityBlock(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  bool drawCityArt(ImDrawList* dl, const MapProp& prop, uint32_t seed);
   // Alpha for a tall thing covering the screen box (left..right, top..bottom)
   // whose front edge is at world y `frontY`: 0.28 (a ghost) if any hero
   // stands behind it, else 1. Heroes must never vanish (Clarity).
-  float ghostAlpha(float left, float right, float top, float bottom,
-                   float frontY) const;
-  void drawLandmark(ImDrawList *dl, const MapProp &prop, uint32_t seed);
-  void drawObjectiveSite(ImDrawList *dl, const ClientObjective &objective,
+  float ghostAlpha(float left, float right, float top, float bottom, float frontY) const;
+  void drawLandmark(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  void drawObjectiveSite(ImDrawList* dl, const ClientObjective& objective,
                          uint32_t id);
-  void drawDistant(ImDrawList *dl);
-  void sceneryLights(
-      const std::function<void(float, float, float, ArenaDraw::Rgb, float)>
-          &add) const;
+  void drawDistant(ImDrawList* dl);
+  void sceneryLights(const std::function<void(float, float, float,
+                                              ArenaDraw::Rgb, float)>& add) const;
 
   // A terrain rock: an inked block standing on its footprint.
-  void drawRock(ImDrawList *dl, const CollisionShape &rock, bool inReach,
+  void drawRock(ImDrawList* dl, const CollisionShape& rock, bool inReach,
                 bool bonding);
 
   // HUD
@@ -381,18 +379,18 @@ private:
   // Nameplates: health bars and names over heads (a setting, off by
   // default; Z toggles it). Effect icons never show over heads.
   bool nameplates = false;
-  bool overheadDetail = false; // this frame: nameplates on
+  bool overheadDetail = false;  // this frame: nameplates on
   // The selected target (#89 D1): name, health, and every effect on it
   // with its stacks and a clock running down.
   void drawTargetPlate();
-  void drawPlateAggro(ImDrawList *dl, uint32_t enemyId, ImVec2 at, float width);
+  void drawPlateAggro(ImDrawList* dl, uint32_t enemyId, ImVec2 at, float width);
   // Longest time left seen for each effect on the plate's target: the
   // clock's full turn (an effect can outlast its base duration).
   uint32_t plateTargetId = 0;
   bool plateTargetIsEnemy = true;
   std::unordered_map<uint8_t, float> plateEffectMs;
   void drawStatusBar();
-  void drawInstanceBar(); // an instance run (INSTANCE_0.md)
+  void drawInstanceBar();  // an instance run (INSTANCE_0.md)
   void drawScoreboard(bool expanded);
   void drawBanners();
   void drawMinimap();
@@ -401,7 +399,7 @@ private:
   void drawCampPanel();
   // Where walkable ground meets ground nobody can cross: a rock rim on
   // walls, a foam line on water, so a blocked edge never looks walkable.
-  void drawBlockedEdges(ImDrawList *dl);
+  void drawBlockedEdges(ImDrawList* dl);
   bool localAtShip() const;
   // Inside a field station's radius tonight (issue #45): the suit opens.
   bool localAtFieldStation() const;
@@ -423,10 +421,10 @@ private:
   // World layer: Isaac's Blessing (a gold column on the blessed ally, a
   // sparkle on each echoed heal), Lifeline's bond (pulses along it), and
   // help calls where they were made.
-  void drawCrewWorld(ImDrawList *dl);
+  void drawCrewWorld(ImDrawList* dl);
   // Overhead layer: rolling damage / heal counters by each hero, and
   // Lifeline's channel bar on the bond.
-  void drawCrewOverhead(ImDrawList *dl);
+  void drawCrewOverhead(ImDrawList* dl);
   // Where the crew frames were drawn this frame (top-left, bottom-right) so
   // other HUD pieces can stay clear; empty when none were drawn.
   float crewFramesBottom = 0.0f;
@@ -441,12 +439,12 @@ private:
   // stay crisp.
   ImVec2 toScreen(float worldX, float worldY) const;
   float liftAt(float worldX, float worldY) const;
-  const TerrainGrid *terrain() const;
+  const TerrainGrid* terrain() const;
   ImVec2 toZoomedScreen(float worldX, float worldY) const;
   // Culling for world layers: is a 1x layout position (toScreen) inside the
   // view once magnified, with this much room around it (layout pixels)?
   bool inView(ImVec2 layout, float left, float top, float right,
               float bottom) const;
-  bool localPosition(float &x, float &y) const;
+  bool localPosition(float& x, float& y) const;
   uint32_t localId() const;
 };
