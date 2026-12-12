@@ -1514,9 +1514,10 @@ enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
 
 // ---------------------------------------------------------------------------
 // Instances (docs/design/INSTANCE_0.md, INSTANCE_0_PLAN.md). The mobs of
-// Instance 0: the yard (segment 1), the brood pens (2) and the altar (3). Each stands on a checked-in body
-// (an EnemyKind) and carries its own kit; the map names it (spawn property
-// "mob", tools/maps/instance0_layout.py's keys).
+// Instance 0: the yard (segment 1), the brood pens (2) and the altar (3).
+// Each stands on a checked-in body (an EnemyKind) and carries its own kit;
+// the map names it (spawn property "mob", tools/maps/instance0_layout.py's
+// keys).
 // ---------------------------------------------------------------------------
 enum class InstanceMob : uint8_t {
   None = 0,

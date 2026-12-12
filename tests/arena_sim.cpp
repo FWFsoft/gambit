@@ -2541,8 +2541,8 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
 
 // ---------------------------------------------------------------------------
 // --instance (docs/design/INSTANCE_0.md): the planned route of Instance 0
-// (segments 1 to 3), pull by pull. Before each pull the crew is set down 12 m short of
-// it (walks are accepted for now), healed and with cooldowns ready, as if
+// (segments 1 to 3), pull by pull. Before each pull the crew is set down
+// 12 m short of it (walks are accepted for now), healed and with cooldowns ready, as if
 // they had walked and drunk; then the bots fight. Reports the trash-feel
 // measures: rotation cycles before the first death, interrupts against
 // casts that got through, deaths, healer spikes, time on the tank.

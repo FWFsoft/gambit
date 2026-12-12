@@ -21,6 +21,65 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: All of Instance 0 on the map, segments 2 and 3 as stand-ins
+- **Decision (an Asana card, "Put segments 2 and 3 on the map with
+  stand-in mobs"):** `assets/maps/instance0.tmx` now holds the whole
+  instance: three segments, all 40 packs (15 planned pulls, the skippable
+  packs too), three boss rooms and four doors (den door: the four pylons;
+  boss 1 exit: the Iron Juggernaut; boss 2 exit: the Brood Overlord; gate
+  room exit: the Slag Colossus). The Altar Fiend holds no door; the run
+  finishes in its room. Every segment 2 and 3 mob that stands in a pack is
+  a plain stand-in on its planned body (INSTANCE_0_PACKS.md): it walks in
+  and swings, or keeps its range and throws the body's bolt. No mechanics.
+  Health on the yard's scale: Bleeder 2,600, Brood Hexer 2,200, Cutter
+  2,800, Venomling 2,000, Chain Warden 5,500, Altar Chosen 5,000, Slag
+  Colossus 18,000, Brood Overlord and Altar Fiend 20,000 (the Juggernaut's).
+  Hatchlings, Coil Spawn and Conduit Pylons are defined but not placed:
+  eggs, Boss 2's adds and the conduits are later cards.
+- **Stand-ins wear a body, not its rules:** the Chain Warden and the Altar
+  Fiend (Warden body) drag no prisoners and show no CHAINED/EXPOSED label;
+  the Colossus (Burner body) has no fire aura and no quench (no pool on the
+  map yet); the Brood Hexer and Altar Chosen (Channeler body) do not
+  rally. The Venomling keeps the Prisoner body, which is untargetable on the
+  planet: `Enemy::isPrisoner()` is now false for an instance mob, so the
+  crew and players can target and hit it.
+- **Bosses 2 and 3 have no model:** the Brood Overlord borrows the
+  Behemoth's body, the Altar Fiend the Warden's, each tinted and drawn
+  larger in its data (x1.25 and x1.5; violet and crimson), each on a body no
+  other mob in its own segment wears. Only the Juggernaut runs a script;
+  the other two fight in melee (`Enemy::scriptedBoss()`).
+- **Pillars:** Strategic Crunch serves (the full route exists, with its
+  skippable packs and the south/north fork: the choices the plan was built
+  around can now be made on the map). Clarity **weakens** for now (below).
+  Comradery and Creative Builds: neutral (no mechanics yet).
+- **Clarity cost, flagged:** the client draws an instance mob by its body
+  only; mob tints and draw scales are not drawn (already true of the
+  Ringleader's gold). So on screen Boss 2 is a plain Behemoth, Boss 3 a
+  plain Warden, the Bleeder and Coil Spawn look like Gutter Thugs, the
+  Cutter like an Enforcer, the Brood Hexer and Altar Chosen like Hexers.
+  The larger bosses are larger in the game (their hit radius), not on
+  screen. Drawing tints and draw scales on the client is the fix; it also
+  changes how segment 1 looks (the Juggernaut is set to x1.6), so it wants
+  its own card and a look at the result.
+- **Flag (the card's call):** with no door on Boss 3, the run ends when a
+  hero steps into its room with the four doors open; it does not have to
+  die. Giving it a gate number without a door would make the kill required.
+- **Sim (`ArenaSim --instance --brain --seed 1 --seeds 8`):** every one of
+  the 15 planned pulls is fought (18 sim steps: the three bosses are steps of
+  their own). 7 of 8 seeds clear the whole route, all 4 doors open, forces
+  103-107%; boss fights 126.8 s mean (Overlord 137 s, Altar Fiend 132 s,
+  Juggernaut 138 s); 0.6 deaths a run. Seed 6 lost two heroes in the first
+  brood-pens pull (step 7, the four-pack chain) and, with permadeath, the
+  other two wiped on the Brood Overlord at 54% of its health: 63% forces,
+  doors 2 of 4. Not tuned: difficulty waits (PILLARS.md, 12-09).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`, `include/Enemy.h`,
+  `src/EnemyInstance.cpp`, `src/EnemySystem.cpp` (and the prisoner checks
+  in `src/AbilitySystem.cpp`, `src/CrewBrain.cpp`, `src/CrewPilot.cpp`,
+  `src/CharacterKits.cpp`, `src/EffectManager.cpp`, `src/ArenaView.cpp`,
+  `src/ClientPrediction.cpp`), `tools/maps/generate_instance.py`,
+  `assets/maps/instance0.tmx`, `tests/test_instance_map.cpp`
+
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
   (`DEFENDER_TAUNT_MS`, the same as Suds' and Namora's), on top of its

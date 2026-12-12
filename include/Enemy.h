@@ -183,7 +183,9 @@ struct Enemy : public Animatable {
            mob == Arena::InstanceMob::BroodOverlord ||
            mob == Arena::InstanceMob::AltarFiend;
   }
-  bool scriptedBoss() const { return mob == Arena::InstanceMob::IronJuggernaut; }
+  bool scriptedBoss() const {
+    return mob == Arena::InstanceMob::IronJuggernaut;
+  }
   // A Warden's chained prisoner: not an enemy, nothing targets or hits it
   // (#108). An instance mob on the Prisoner's body (the Venomling) is a foe.
   bool isPrisoner() const {
