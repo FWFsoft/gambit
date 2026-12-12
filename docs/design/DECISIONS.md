@@ -21,6 +21,41 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: Scenery from free CC0 model packs (Quaternius), baked into prop slots
+- **Decision (a human picked this route: "is there a Mixamo for scenery?"):**
+  scenery props get their art from free CC0 3D model packs, baked by the
+  sprite forge into the existing `Prop_<kind>` slots, the way characters
+  get theirs from models. First test: Quaternius's Stylized Nature MegaKit
+  (free tier) and Ultimate Space Kit, in three slots: `Prop_conifer` (5
+  pines, 9.5 to 13.5 m), `Prop_boulder` (6 rocks, 0.9 to 1.5 m) and
+  `Prop_debris` (6 knocked-over space-base parts, 0.8 to 1.4 m). The
+  agent's calls: every prop sheet is graded after the bake to 62% value
+  and 60% saturation with a cool tint (`_prop_set.py`, WORLD_*), and pines
+  are narrowed to 0.62 of their width (3 to 5 m wide, MAP_PIPELINE.md).
+  Baked slot art now fades to a ghost with a hero behind it, like the
+  placeholders did.
+- **Pillars:** Clarity serves: the forest floor and paths read between the
+  trunks where the placeholder cones were a wall of colour; props stay
+  darker and quieter than heroes; tall props ghost. Crunch, Comradery,
+  Creative Builds: neutral (no gameplay change; placement and collision are
+  unchanged).
+- **Why:** code cannot draw (ART_DIRECTION.md), and image-to-3D costs Meshy
+  credits per prop. CC0 packs are free, commercial-use and already in
+  glTF, which the forge loads. Rejected for now: KayKit (narrower range),
+  CC0 ground textures (next step, separate). Tension: pack art is a generic
+  low-poly look, not the inked comic look; the forge's ink style and the
+  grade pull it closer but not all the way. The crash debris is the weakest
+  of the three: intact kit pieces, small at game scale. `ruin` columns,
+  other biomes' trees and the ground are still placeholders.
+  Licence: the nature kit is from Quaternius's own OpenGameArt upload
+  (CC0, licence file included); the space kit is a CC0 copy on
+  OpenGameArt uploaded by someone else, because the official Drive
+  download hit its quota. Swap in the official download before shipping.
+- **Status:** Built, needs review
+- **Where:** tools/sprite_forge/actors/_prop_set.py, prop_conifer.py,
+  prop_boulder.py, prop_debris.py; art/models/scenery/quaternius/;
+  src/ArenaWorld.cpp (drawSlotArt); docs/prototype/scenery_quaternius_forest.png
+
 ## 2026-12-10: The tank goes to get adds; a chased hero brings them to the tank
 - **Decision (a human: "why isn't the tank picking up that add and/or why
   aren't they bringing the add to the tank?"):** two crew pilot changes.

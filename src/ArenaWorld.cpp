@@ -194,8 +194,16 @@ bool ArenaView::drawSlotArt(ImDrawList* dl, const std::string& slot, float x,
   const ActorAnim* anim = sheet->find("idle");
   if (!anim) return false;
   int frame = anim->frames > 0 ? variant % anim->frames : 0;
-  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, toScreen(x, y), scale,
-                 IM_COL32_WHITE, true, frame, 0.0f, true);
+  ImVec2 feet = toScreen(x, y);
+  // Baked art taller than a hero thins to a ghost with a hero behind it,
+  // like the placeholders it replaces (Clarity).
+  float k = scale * sheet->scale;
+  float left = feet.x - sheet->pivotX * k;
+  float alpha = ghostAlpha(left, left + sheet->cellW * k, feet.y - sheet->pivotY * k,
+                           feet.y + 0.5f * M * scale, y);
+  ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255.0f * alpha));
+  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, scale, tint, true, frame, 0.0f,
+                 alpha > 0.99f);
   return true;
 }
 

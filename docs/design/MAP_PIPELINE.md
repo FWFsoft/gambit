@@ -233,6 +233,16 @@ variant). No code change.
 | `Prop_flora_<genus>` | `venoxarid`, `cerebrian`, `frigidariant`, `magnarok`, `none` |
 | `Objective_<type>` | `alien_scrapyard`, `capture_outpost`, `salvage_medpacks`, `recover_probe`, `save_the_frogs`, `noxious_gas`, `little_john`, `derelict_turret` (frame 1 = completed) |
 
+**Filled so far** (free CC0 models from Quaternius, baked by the forge,
+`art/models/scenery/quaternius/`): `Prop_conifer`, `Prop_boulder`,
+`Prop_debris`. To fill another slot, copy `tools/sprite_forge/actors/prop_boulder.py`:
+list the model files with a real height (and yaw, and a tilt to knock a
+piece over), run `build.py prop_<kind>`. One model per frame, so each is a
+variant; `_prop_set.world_grade` darkens the sheet to the world layer.
+Taller-than-a-hero slot art fades to a ghost with a hero behind it.
+
+![Pine forest before and after](../prototype/scenery_quaternius_forest.png)
+
 Static props need no rig: one view (the camera never turns), a few
 rotations and scales for variety. The ship, its tiers and the roof turrets
 already went this way (`tools/sprite_forge/actors/ship*.py`).
