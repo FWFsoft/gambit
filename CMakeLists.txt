@@ -203,6 +203,7 @@ add_executable(Server
     src/AnimationAssetLoader.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/ItemRegistry.cpp
     src/Effect.cpp
     src/EffectManager.cpp
@@ -293,6 +294,7 @@ add_executable(Client
     src/CpuBuilds.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp
@@ -406,6 +408,7 @@ add_executable(ArenaSim
     src/AnimationAssetLoader.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/ItemRegistry.cpp
     src/Effect.cpp
     src/EffectManager.cpp
@@ -595,6 +598,7 @@ add_executable(test_auto_attack
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -614,6 +618,7 @@ add_executable(test_infusions
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -634,6 +639,7 @@ add_executable(test_signature_talents
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -657,6 +663,7 @@ add_executable(test_cpu_builds
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -678,6 +685,7 @@ add_executable(test_health_ledger
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -697,6 +705,7 @@ add_executable(test_enemy_wound
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -716,6 +725,7 @@ add_executable(test_threat
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -735,6 +745,7 @@ add_executable(test_setup_credit
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -754,6 +765,7 @@ add_executable(test_zephyr_kit
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -773,6 +785,7 @@ add_executable(test_character_swap
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -793,6 +806,7 @@ add_executable(test_isaac_kit
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -812,6 +826,7 @@ add_executable(test_mina_kit
     src/Logger.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/Effect.cpp
     src/EffectManager.cpp
     src/ArenaData.cpp
@@ -1224,6 +1239,7 @@ set(WASM_CLIENT_SOURCES
     src/CpuBuilds.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
     src/EffectManager.cpp
     src/ObjectiveSystem.cpp
     src/ArenaData.cpp

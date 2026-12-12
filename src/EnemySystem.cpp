@@ -704,6 +704,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   // Poise (docs/design/ZEPHYR_KIT.md): it settles once nobody has shaken
   // it for a while, and Off Balance runs down.
   enemy.offBalanceMs = std::max(0.0f, enemy.offBalanceMs - deltaTime);
+  enemy.shatteredMs = std::max(0.0f, enemy.shatteredMs - deltaTime);
   enemy.poiseIdleMs += deltaTime;
   if (enemy.poise > 0.0f &&
       enemy.poiseIdleMs >= Arena::Tuning::POISE_DRAIN_DELAY_MS) {
@@ -768,7 +769,8 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   }
 
   // The Juggernaut closes its wounds whenever nobody keeps hitting it.
-  if (enemy.type == EnemyKind::VenoxaridJuggernaut) {
+  if (enemy.type == EnemyKind::VenoxaridJuggernaut &&
+      enemy.mob == Arena::InstanceMob::None) {  // not Boss 1's body
     enemy.sinceHurtMs += deltaTime;
     if (enemy.sinceHurtMs >= Arena::Tuning::JUGGERNAUT_REGEN_DELAY_MS &&
         enemy.health < enemy.maxHealth) {
@@ -1414,7 +1416,13 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
                             enemy.attackRange + 60.0f, 70.0f, enemy.windupMs);
     // What it really hits (resolveAttack): a swarmer body's wide bite, or
     // a brute body's slam on where the target stood.
-    if (!target.isShip && def.tier == EnemyTier::Brute) {
+    if (enemy.isBoss()) {
+      // Hammer Arm: the tank takes it (a defensive, the healer's
+      // attention); noted as basic, so nobody steps out of it.
+      noteTelegraph(enemy, "Hammer Arm", enemy.aimX, enemy.aimY, 0, 0, 100.0f,
+                    180.0f, enemy.windupMs, true);
+      enemy.boss.hammers++;
+    } else if (!target.isShip && def.tier == EnemyTier::Brute) {
       noteTelegraph(enemy, "Crushing Blow", enemy.aimX, enemy.aimY, 0, 0,
                     100.0f, 180.0f, enemy.windupMs, false);
     } else if (!target.isShip && def.tier == EnemyTier::Swarmer) {
@@ -1894,6 +1902,7 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
     return;
   }
 
+  damage = bossTakes(enemy, damage);  // a Refit shield first
   enemy.health -= damage;
   enemy.sinceHurtMs = 0.0f;
   if (attackerId != 0) {
@@ -2155,6 +2164,11 @@ void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {
   }
   if (killerId == 0) killerId = enemy.lastHitBy;
   if (enemy.mob == Arena::InstanceMob::Thug) acidSplash(enemy);
+  if (enemy.isBoss()) {
+    enemy.boss.tells.clear();
+    enemy.boss.cells.clear();
+    bossEvent(enemy, "Defeated", "");
+  }
   pendingDeaths.push_back({enemy.id, killerId});
 }
 

@@ -1069,7 +1069,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     if (isArchetype(*attacker, Arena::Archetype::Striker)) {
       const ActiveEffects& foe = effectManager->getEnemyEffects(enemy.id);
       if (enemy.airborne() || foe.hasEffect(EffectType::Stunned) ||
-          foe.hasEffect(EffectType::Grappled)) {
+          foe.hasEffect(EffectType::Grappled) || enemy.shatteredMs > 0.0f) {
         damage *= Arena::Tuning::STRIKER_OPENING;
         openingDamage += damage * (1.0f - 1.0f / Arena::Tuning::STRIKER_OPENING);
         // The opening is whoever made it.
@@ -1078,6 +1078,13 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
         if (held) {
           noteAmp(held->creditId, held->creditSlot, AMP_OPENING,
                   Arena::Tuning::STRIKER_OPENING);
+        } else if (enemy.shatteredMs > 0.0f && !enemy.airborne()) {
+          noteAmp(enemy.shatteredBy, Ledger::BREAK, AMP_OPENING,
+                  Arena::Tuning::STRIKER_OPENING);
+          if (findPlayer(enemy.shatteredBy)) {
+            kitNote(enemy.shatteredBy, "shatter_opening_damage",
+                    damage * (1.0f - 1.0f / Arena::Tuning::STRIKER_OPENING));
+          }
         } else {
           noteAmp(enemy.movedBy, enemy.movedSlot, AMP_OPENING,
                   Arena::Tuning::STRIKER_OPENING);
@@ -1151,7 +1158,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   // (issue #111).
   bool glanced = false;
   if (enemy.type == Arena::EnemyKind::VenoxaridJuggernaut &&
-      !enemy.airborne() &&
+      enemy.mob == Arena::InstanceMob::None && !enemy.airborne() &&
       effectManager->calculateModifiers(enemy.id, true).canAct) {
     const Arena::KitInfo* info =
         attacker ? Arena::kitInfo(attacker->characterId) : nullptr;
@@ -1187,6 +1194,10 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     damage *= Arena::Tuning::HEX_DAMAGE_TAKEN;
     glanced = true;
   }
+  // Boss 1 Breached: its shield broken, it takes more from everyone.
+  if (enemy.isBoss() && enemy.boss.breachedMs > 0.0f) {
+    damage *= Arena::Tuning::Inst::JUG_BREACHED_TAKEN;
+  }
   // A quenched Burner is Brittle (#126).
   if (enemy.type == Arena::EnemyKind::MagnarokBurner && enemy.quenched) {
     damage *= Arena::Tuning::BURNER_BRITTLE_DAMAGE_TAKEN;
@@ -1207,7 +1218,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
         applied;
     const ActiveEffects& foe = effectManager->getEnemyEffects(enemy.id);
     if (enemy.airborne() || enemy.offBalanceMs > 0.0f ||
-        foe.hasEffect(EffectType::Stunned) ||
+        enemy.shatteredMs > 0.0f || foe.hasEffect(EffectType::Stunned) ||
         foe.hasEffect(EffectType::Grappled)) {
       l.intoOpening[at] += applied;
     }
@@ -2224,7 +2235,12 @@ void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
                                  : (breaker ? breaker->playCast : 0u);
   ActingAs asBreak(
       acting, breaker ? Actor{attackerId, breakCast, Ledger::BREAK} : acting);
-  if (breaker) enemy.brokenBy = attackerId;
+  // Broken again while still Off Balance from the last break: it shatters.
+  const bool shatters = enemy.offBalanceMs > 0.0f;
+  if (breaker) {
+    enemy.brokenBy = attackerId;
+    kitNote(attackerId, "breaks");
+  }
   // Whatever it was casting stops, hard casts too.
   enemies->interrupt(enemy, attackerId);
   if (enemy.heavyPoise()) {
@@ -2264,6 +2280,54 @@ void AbilitySystem::breakPoise(uint32_t attackerId, Enemy& enemy) {
   broke.y = enemy.y;
   broke.param = enemy.heavyPoise() ? 1 : 0;
   emit(broke);
+  if (shatters)
+    shatter(attackerId, enemy);
+}
+
+void AbilitySystem::shatter(uint32_t attackerId, Enemy &enemy) {
+  using namespace Arena::Tuning;
+  // Called from breakPoise, under the break's ActingAs: the burst is the
+  // break's in the ledger. It carries no poise, so it cannot chain.
+  const float x = enemy.x, y = enemy.y;
+  const uint32_t centreId = enemy.id;
+  if (findPlayer(attackerId)) {
+    kitNote(attackerId, "shatters");
+    if (enemy.heavyPoise())
+      kitNote(attackerId, "shatters_heavy");
+  }
+  GameEventPacket burst;
+  burst.kind = GameEventKind::PoiseBreak;
+  burst.sourceId = centreId;
+  burst.sourceIsEnemy = true;
+  burst.extraId = attackerId;
+  burst.x = x;
+  burst.y = y;
+  burst.param = 2; // Shatter
+  emit(burst);
+  int splashed = 0;
+  enemiesInCircle(x, y, SHATTER_RADIUS, [&](Enemy &hit) {
+    if (Arena::isPrisoner(hit.type) || Arena::isCivilian(hit.type))
+      return;
+    const bool centre = hit.id == centreId;
+    // Open first, so the Striker's next hit finds it open.
+    hit.shatteredMs = std::max(hit.shatteredMs, SHATTER_OPENING_MS);
+    hit.shatteredBy = attackerId;
+    const float dealt = damageEnemy(
+        attackerId, hit, centre ? SHATTER_DAMAGE : SHATTER_SPLASH_DAMAGE,
+        DamageFlag::NoPoise | DamageFlag::Proc | DamageFlag::Explosion);
+    if (findPlayer(attackerId)) {
+      kitNote(attackerId, "shatter_damage", dealt);
+      if (!centre)
+        kitNote(attackerId, "shatter_splash_hits");
+    }
+    if (!centre)
+      splashed++;
+  });
+  // A Shatter that caught fewer than two others: a stun-lock on a lone
+  // mob, where a spread break would have done more (the pilot's call).
+  if (splashed < 2 && findPlayer(attackerId)) {
+    kitNote(attackerId, "shatters_lone");
+  }
 }
 
 // ---------------------------------------------------------------------------
