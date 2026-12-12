@@ -18,8 +18,10 @@ namespace Look {
 //    floor = (FLOOR_VALUE_MIN + desaturated tile * FLOOR_VALUE_RANGE) * tint
 //    Applied in the tile shader, so every tileset is covered.
 // --------------------------------------------------------------------------
-constexpr float FLOOR_VALUE_MIN = 0.045f;    // black tile texels land here
-constexpr float FLOOR_VALUE_RANGE = 0.200f;  // white texels: MIN + RANGE
+// Raised from 0.045 / 0.200 (2026-12-12, a human's pick) so the ground
+// detail textures read outside the light pools; still well under the heroes.
+constexpr float FLOOR_VALUE_MIN = 0.060f;    // black tile texels land here
+constexpr float FLOOR_VALUE_RANGE = 0.320f;  // white texels: MIN + RANGE
 constexpr float FLOOR_SATURATION = 0.80f;    // how much tile hue survives
 constexpr float FLOOR_TINT_R = 0.82f;        // cool slate (style frame)
 constexpr float FLOOR_TINT_G = 0.92f;

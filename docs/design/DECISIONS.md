@@ -21,6 +21,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: A brighter floor, so the ground textures show
+- **Decision (a human picked "try a brighter floor" from a preview):** the
+  floor's world values go from 0.045 + 0.200 x tile to 0.060 + 0.320 x tile
+  (`FLOOR_VALUE_MIN`, `FLOOR_VALUE_RANGE` in LookConfig.h). The new values
+  are the agent's calls.
+- **Pillars:** Clarity, both ways. It serves Clarity because ground, paths and
+  materials read outside the light pools. It costs a little because there is
+  less value gap between the floor and the heroes; they stay well
+  brighter (checked in game: crash site, plains, forest).
+- **Why:** with the CC0 ground textures in, most of the screen was still
+  near black away from the heroes' light, so the new ground barely showed.
+  This moves away from ART_DIRECTION.md's "floor values in the bottom
+  fifth of the range": the brightest floor texel is now about 0.38 before
+  light, up from 0.25. Revert by restoring the two constants.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the numbers.
+- **Where:** include/config/LookConfig.h, PR 193
+
 ## 2026-12-12: Ground gets CC0 photo textures; grass slot gets Quaternius tufts
 - **Decision (a human picked "ground textures plus grass tufts"):** every
   walkable ground material gets a CC0 ambientCG texture (15 textures for 24
