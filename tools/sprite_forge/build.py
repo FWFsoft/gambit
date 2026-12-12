@@ -61,7 +61,8 @@ def main():
                                socket=getattr(mod, "SOCKET", None),
                                style=getattr(mod, "STYLE", "pixel"),
                                rim_rgb=getattr(mod, "RIM", None),
-                               follow=getattr(mod, "FOLLOW", None))
+                               follow=getattr(mod, "FOLLOW", None),
+                               directions=getattr(mod, "DIRECTIONS", 8))
         rel = f"assets/sprites/actors/{name}.png"
         start = time.time()
         print(f"{name}:")

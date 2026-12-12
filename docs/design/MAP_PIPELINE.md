@@ -241,6 +241,15 @@ piece over), run `build.py prop_<kind>`. One model per frame, so each is a
 variant; `_prop_set.world_grade` darkens the sheet to the world layer.
 Taller-than-a-hero slot art fades to a ghost with a hero behind it.
 
+**City blocks** (`Prop_city_block`, Kenney CC0 City Kits,
+`art/models/scenery/kenney/`) are one sheet laid out per lot: frame =
+shape x 9 + tier x 3 + pick (square, narrow along x, narrow along y; up to
+3, 4 and 5 storeys). Edit the layouts in
+`tools/sprite_forge/actors/prop_city_block.py` and rebake. Lots there are
+laid out 1.5x their map size, because the map's ground is drawn 1.5x larger
+than the forge's camera sees it. Kenney's Nature Kit (cliffs, river
+pieces, bridges, rocks, trees) is in the same folder, not used yet.
+
 ![Pine forest before and after](../prototype/scenery_quaternius_forest.png)
 
 Static props need no rig: one view (the camera never turns), a few

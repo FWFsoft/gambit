@@ -941,6 +941,9 @@ class ActorSpec:
     rim_rgb: Optional[Tuple[int, int, int]] = None
     # Spring-driven secondary motion (see clip_frames).
     follow: Optional[Dict[str, Tuple]] = None
+    # Directions to bake, from S. A map prop slot draws only direction 0,
+    # so a prop sheet can skip the other seven (1/8 the texture memory).
+    directions: int = 8
 
 
 SHEET_COLUMNS = 16   # minimum cells per sheet row
@@ -978,12 +981,14 @@ def render_actor(spec: ActorSpec, out_png: str, rel_png: str, log=print):
     renderer = Renderer(spec.cell_w, spec.cell_h, spec.pivot_y,
                         PIXEL_SIZE * spec.pixel_scale,
                         supersample=1 if spec.style == "pixel" else 2)
-    total = sum(c.frames for c in spec.clips) * len(DIRECTIONS)
+    total = sum(c.frames for c in spec.clips) * spec.directions
     # Roughly square sheets stay inside GPU texture limits for big casts.
     cols = max(SHEET_COLUMNS,
                math.ceil(math.sqrt(total * spec.cell_h / spec.cell_w)))
     # A sheet with fewer cells than a row (a big prop) is one row.
     cols = min(cols, total)
+    # Very wide cells (a city block) wrap sooner, to stay inside MAX_SHEET.
+    cols = min(cols, MAX_SHEET // spec.cell_w)
     rows = (total + cols - 1) // cols
     assert cols * spec.cell_w <= MAX_SHEET and rows * spec.cell_h <= MAX_SHEET, \
         f"{spec.name}: sheet would be {cols * spec.cell_w}x{rows * spec.cell_h}"
@@ -999,7 +1004,7 @@ def render_actor(spec: ActorSpec, out_png: str, rel_png: str, log=print):
     for clip in spec.clips:
         start = cell
         poses = clip_frames(clip, base, model, spec.follow)
-        for di, _ in enumerate(DIRECTIONS):
+        for di in range(spec.directions):
             yaw = di * 45.0
             for f in range(clip.frames):
                 pose, offset, rot = poses[f]
@@ -1017,6 +1022,6 @@ def render_actor(spec: ActorSpec, out_png: str, rel_png: str, log=print):
             # socket is nearer the camera than his body (draw the foe over him)
             lines.append(f"socket {spec.name} {clip.name} " +
                          " ".join(sockets[start:cell]))
-        log(f"  {spec.name}.{clip.name}: {clip.frames} frames x 8 directions")
+        log(f"  {spec.name}.{clip.name}: {clip.frames} frames x {spec.directions} directions")
     sheet.save(out_png)
     return lines

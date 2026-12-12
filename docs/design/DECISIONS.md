@@ -21,6 +21,41 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: City buildings from Kenney's City Kits
+- **Decision (a human asked for a better city):** The city's blocks are
+  no longer code-drawn prisms with painted windows. They are buildings
+  from Kenney's CC0 City Kit (Commercial) and City Kit (Suburban), baked
+  by the sprite forge into one sheet, `Prop_city_block` (27 frames: three
+  lot shapes x three height tiers x three layouts). A lot holds one to
+  four buildings on the lot's own grid, taller ones at the back so the
+  street side stays open. Scale is 8 m to the Kenney unit (a door is
+  2.2 to 2.75 m, a hero is a door high, as before), and a building may
+  grow up to 1.25x to fill its lot. Grade: darker and cooler than other
+  props (value 0.42), windows keep a little more light. The district's
+  genus neon stays as a faint kerb line along the two street sides we
+  see; the rooftop trim and coloured windows are gone.
+- **Pillars:** Clarity: serves. Real facades read as a city at a glance,
+  the world stays darker than the heroes, buildings still ghost with a
+  hero behind them. Trades: genus neon on each district is now only the
+  kerb line, so which genus holds a district reads less strongly than
+  before (lamps and signs still carry it). Crunch, Comradery, Creative
+  Builds: neutral (looks only; the blocks' footprints and collision are
+  unchanged).
+- **Why:** The towers were the clunkiest thing left on the map. Kenney's
+  kits are CC0, built to a 1 unit grid that tiles cleanly on our lots,
+  and have doors and windows at a believable size. Mixed suburban houses
+  fill the low (2 to 3 storey) tier. Skyscrapers are scaled to fit, so
+  the tallest block is about 20 m, a little above the old 5-storey cap
+  (17.5 m); they ghost like everything else. Found on the way: the map's
+  ground is drawn 1.5x larger than the forge's camera sees it, so lots
+  are laid out 1.5x in the bake (`G` in the actor). Prop sheets can now
+  bake one direction only (`DIRECTIONS = 1`): the city sheet is 7600 x
+  2700 instead of 8x that.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/prop_city_block.py`,
+  `src/ArenaWorld.cpp` (`drawCityArt`), `art/models/scenery/kenney/`,
+  PR #193
+
 ## 2026-12-12: Water ripples, rocks at cliff feet, and the clunky prisms replaced
 - **Decision (a human asked for cliffs, water, and better versions of the
   clunky rocks):** (1) Water materials (river, lakes, sea, tide pools,
