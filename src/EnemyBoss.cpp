@@ -67,7 +67,7 @@ const char* EnemySystem::bossPhaseName(BossPhase phase) {
 }
 
 void EnemySystem::configureBoss(Enemy& e) {
-  assert(e.isBoss());
+  assert(e.isJuggernaut());
   e.boss = Enemy::Boss{};
   Enemy::Boss& b = e.boss;
   // The heaps stand around where it waits, a third of a turn apart.
@@ -113,7 +113,7 @@ void EnemySystem::endRefit(Enemy& e, bool broken) {
 }
 
 float EnemySystem::bossTakes(Enemy& e, float damage) {
-  if (!e.isBoss() || damage <= 0.0f) return damage;
+  if (!e.isJuggernaut() || damage <= 0.0f) return damage;
   Enemy::Boss& b = e.boss;
   if (b.phase == BossPhase::Refit && b.shield > 0.0f) {
     const float soaked = std::min(b.shield, damage);

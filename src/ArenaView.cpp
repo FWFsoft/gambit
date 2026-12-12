@@ -235,6 +235,13 @@ ImU32 multiplyColor(ImU32 a, ImU32 b) {
                   ch(a, IM_COL32_A_SHIFT) * ch(b, IM_COL32_A_SHIFT) / 255);
 }
 
+// The instance mob an enemy is (its row: look, tint, size), or null.
+const Arena::InstanceMobDef* instanceMobOf(const ArenaClient::EnemyView& view) {
+  const int mob = view.state.mob;
+  if (mob <= 0 || mob >= Arena::INSTANCE_MOB_COUNT) return nullptr;
+  return &Arena::instanceMobDef(static_cast<Arena::InstanceMob>(mob));
+}
+
 // Contact shadow. `alpha` is relative: 0.35 is a body standing on the ground.
 void drawShadow(ImDrawList* dl, ImVec2 feet, float radius, float alpha = 0.35f) {
   if (!look.layer) {
@@ -3310,6 +3317,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
 
   bool elite = (view.state.flags & EnemyFlags::Elite) != 0;
   bool stunned = (view.state.flags & EnemyFlags::Stunned) != 0;
+  const Arena::InstanceMobDef* mob = instanceMobOf(view);
   // Under the cursor: a warm rim light, so you see what a click would pick
   // (ClientPrediction::hoveredFoe). It breathes a little to read as live.
   // Two separate signals, which can show together: under the cursor the
@@ -3406,6 +3414,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
                           // Channeler's body) until it is planted.
                           : hexTotemKind && !hexPlanted && !view.dying
                               ? "VenoxaridChanneler"
+                          : mob ? Arena::enemyActorName(mob->look, elite)
                               : Arena::enemyActorName(kind, elite);
   const ActorSheet* actor = actorFor(actorName);
   if (breached && !actor) actor = actorFor(Arena::enemyActorName(kind, elite));
@@ -3414,6 +3423,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
   float baseScale = actor ? 1.0f : def.drawScale;
   float scale = baseScale * (elite && !ownEliteArt ? 1.22f : 1.0f);
+  // An instance mob is drawn at its row's size (its hit radius is scaled
+  // the same on the server).
+  if (mob) scale *= mob->drawScale;
   // How much wider the body is on the ground than the kind's radius.
   float girth = (ownEliteArt ? Arena::eliteTuning(kind).size : 1.0f) * scale /
                 baseScale;
@@ -3565,6 +3577,13 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   // the ground, so none reads as the enemy it borrows from.
   if (bruiserKind) {
     tint = multiplyColor(tint, IM_COL32(255, 135, 125, 255));
+  }
+  // An instance mob on a shared body wears its row's tint, so it does not
+  // read as the mob it borrows from (INSTANCE_0_PACKS.md).
+  if (mob && mob->tint != 0) {
+    tint = multiplyColor(tint, IM_COL32((mob->tint >> 16) & 0xFF,
+                                        (mob->tint >> 8) & 0xFF,
+                                        mob->tint & 0xFF, 255));
   }
   if (hexTotemKind && !view.dying) {
     const int debuff = (view.state.flags2 & EnemyFlags2::HexDebuffMask) >>
@@ -4671,13 +4690,15 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       continue;
     }
     bool elite = (view.state.flags & EnemyFlags::Elite) != 0;
+    const Arena::InstanceMobDef* mob = instanceMobOf(view);
     const ActorSheet* enemyActor =
-        actorFor(Arena::enemyActorName(kind, elite));
+        actorFor(Arena::enemyActorName(mob ? mob->look : kind, elite));
     bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
     float spriteHeight = enemyActor ? enemyActor->pivotY * enemyActor->scale * 0.72f
                                     : (sprite ? sprite->cellH : 40);
     float height = spriteHeight * (enemyActor ? 1.0f : def.drawScale) *
-                   (elite && !ownEliteArt ? 1.22f : 1.0f) * camera->zoom;
+                   (elite && !ownEliteArt ? 1.22f : 1.0f) *
+                   (mob ? mob->drawScale : 1.0f) * camera->zoom;
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
     // A prisoner shows only the debuffs moved onto it (pips below).

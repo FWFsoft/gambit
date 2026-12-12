@@ -17,15 +17,19 @@ What goes in the map:
   - Doors: collision boxes of type "door<n>", solid until every spawn of
     gate n is dead (the server opens them).
   - Map properties: instance name, forces_required, and the finish disc
-    (finish_x, finish_y, finish_r): reaching it with the doors open ends
-    the run.
+    (finish_x, finish_y, finish_r): reaching it with the doors open and
+    every boss dead ends the run.
 
 --segments picks which segments are built (default 1: the yard slice).
 Rooms and corridors of other segments are left out; a door that would
 lead into them is left as wall.
 
+The checked-in map is the whole instance:
+  python3 tools/maps/generate_instance.py --segments 1,2,3
+
 Usage:
   python3 tools/maps/generate_instance.py [--segments 1] [--out assets/maps/instance0.tmx]
+      [--spawn-at X,Y]   (a preview copy: the ship and heroes start there, in metres)
 """
 
 import argparse
@@ -62,8 +66,15 @@ SEGMENT_CORRIDORS = {
 SEGMENT_FINISH = {1: "boss1", 2: "boss2", 3: "boss3"}
 # Doors and the gate groups that open them (index = door number).
 DOOR_GATE = {"pylons": 0, "boss1": 1, "boss2": 2, "colossus": 3}
-# Bosses the engine has a fight for (src/EnemyBoss.cpp): layout key -> mob.
-BOSS_MOBS = {"boss1": "iron_juggernaut"}
+# The segment a door leads into: it is only built when that segment is.
+DOOR_SEGMENT = {"pylons": 1, "boss1": 2, "boss2": 3, "colossus": 3}
+# Pack mobs that hold a door shut (their gate group): the mini-boss.
+MOB_GATE = {"colossus": DOOR_GATE["colossus"]}
+# Every boss, layout key -> the mob it plays as. Only the Iron Juggernaut
+# has a script (src/EnemyBoss.cpp); the other two are stand-ins. The last
+# boss holds no door (gate -1): the run ends in its room once it is dead.
+BOSS_MOBS = {"boss1": "iron_juggernaut", "boss2": "brood_overlord",
+             "boss3": "altar_fiend"}
 
 
 def segment_of(pack_id):
@@ -123,7 +134,7 @@ def build(segments):
             dx, dy = bx - ax, by - ay
             t = np.clip(((gx - ax) * dx + (gy - ay) * dy) / (dx * dx + dy * dy), 0, 1)
             mat[np.hypot(gx - (ax + t * dx), gy - (ay + t * dy)) <= width / 2] = P.MAT["path"]
-    for key in SEGMENT_ROOMS[1]:
+    for key in (k for s in segments for k in SEGMENT_ROOMS[s]):
         if key.startswith("boss"):
             x, y, r = L.ROOMS[key]
             mat[np.hypot(gx - x, gy - y) <= r] = P.MAT["pad"]
@@ -138,7 +149,7 @@ def build(segments):
     return w
 
 
-def write(w, path):
+def write(w, path, spawn_at=None):
     g, size = w["g"], w["size"]
     cy = g.cy
     to_world = w["to_world"]
@@ -160,23 +171,25 @@ def write(w, path):
         groups.setdefault(layer, []).append(xml)
         next_id[0] += 1
 
-    sx, sy = to_world(*L.ROOMS["crash"][:2])
+    # The ship at the crash site; a preview (spawn_at) sets it down there
+    # instead, since the run starts the crew beside the ship.
+    sx, sy = to_world(*(spawn_at or L.ROOMS["crash"][:2]))
     add("Ship", P.point_object(next_id[0], "The Ship", sx, sy, cy))
     for name, typ, x, y, wdt, hgt in P.ship_collision_from_arena(cy):
         add("Collision", f'    <object id="{next_id[0]}" name="{name}" type="{typ}" '
                          f'x="{x + sx:.1f}" y="{y + sy + cy:.1f}" '
                          f'width="{wdt:g}" height="{hgt:g}" />')
+    # East of the ship, toward the yard.
+    px, py = sx + 520, sy - 90
     for i in range(4):
-        # East of the ship, toward the yard.
         add("PlayerSpawns", P.point_object(next_id[0], f"Spawn_{i + 1}",
-                                           sx + 520 + (i % 2) * 90,
-                                           sy - 90 + i * 60, cy))
+                                           px + (i % 2) * 90, py + i * 60, cy))
 
     # Doors: a box across the corridor, solid until its gate group is dead.
     built = set(w["segments"])
     for door in L.DOORS:
         n = DOOR_GATE[door["opens_on"]]
-        if n >= len(built):        # leads out of what is built: stays wall
+        if DOOR_SEGMENT[door["opens_on"]] not in built:  # leads out: stays wall
             continue
         dx, dy = to_world(door["x"], door["y"])
         half_w, half_h = 1.2 * M, 7.0 * M
@@ -197,7 +210,7 @@ def write(w, path):
                 ("mob", "string", mob), ("pack", "int", str(index)),
                 ("pull", "int", str(pull)),
                 ("forces", "int", str(L.MOBS[mob]["forces"])),
-                ("gate", "int", "-1")]))
+                ("gate", "int", str(MOB_GATE.get(mob, -1)))]))
         if "pylon" in pack:
             wx, wy = to_world(*pack["pylon"])
             add("EnemySpawns", P.point_object(next_id[0], f"P{pack['id']}_pylon",
@@ -208,9 +221,9 @@ def write(w, path):
                 ("gate", "int", "0")]))
         pull_of[pack["id"]] = pull
 
-    # Bosses with a script in the engine (key -> the mob key it plays as).
-    # Each holds its segment's exit door (gate group = DOOR_GATE) and is
-    # pulled on its planned pull, after that pull's trash.
+    # The bosses (key -> the mob key it plays as). Each but the last holds
+    # its segment's exit door (gate group = DOOR_GATE) and is pulled on its
+    # planned pull, after that pull's trash.
     boss_pull = {key: pull for pull, key in L.BOSS_PULLS.items()}
     for b, boss in enumerate(L.BOSSES):
         mob = BOSS_MOBS.get(boss["key"])
@@ -223,7 +236,7 @@ def write(w, path):
             ("mob", "string", mob), ("pack", "int", str(len(L.PACKS) + b)),
             ("pull", "int", str(boss_pull[boss["key"]])),
             ("forces", "int", "0"),
-            ("gate", "int", str(DOOR_GATE[boss["key"]]))]))
+            ("gate", "int", str(DOOR_GATE.get(boss["key"], -1)))]))
 
     finish = L.ROOMS[SEGMENT_FINISH[max(built)]]
     fx, fy = to_world(finish[0], finish[1])
@@ -279,10 +292,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--segments", default="1")
     ap.add_argument("--out", default=str(MAPS / "instance0.tmx"))
+    # Previews only (screenshots of a far room): the ship and the heroes
+    # start at X,Y (layout metres) instead of the crash site. Never check
+    # one in.
+    ap.add_argument("--spawn-at", default=None)
     a = ap.parse_args()
     segments = sorted(int(s) for s in a.segments.split(","))
     assert segments == list(range(1, len(segments) + 1)), "segments run 1..n"
-    write(build(segments), Path(a.out))
+    spawn_at = None
+    if a.spawn_at:
+        spawn_at = tuple(float(v) for v in a.spawn_at.split(","))
+        assert len(spawn_at) == 2, "--spawn-at X,Y"
+    write(build(segments), Path(a.out), spawn_at)
 
 
 if __name__ == "__main__":

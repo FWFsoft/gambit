@@ -1514,7 +1514,7 @@ enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
 
 // ---------------------------------------------------------------------------
 // Instances (docs/design/INSTANCE_0.md, INSTANCE_0_PLAN.md). The mobs of
-// Instance 0's first segment, the yard. Each stands on a checked-in body
+// Instance 0, all three segments. Each stands on a checked-in body
 // (an EnemyKind) and carries its own kit; the map names it (spawn property
 // "mob", tools/maps/instance0_layout.py's keys).
 // ---------------------------------------------------------------------------
@@ -1530,13 +1530,32 @@ enum class InstanceMob : uint8_t {
   IronJuggernaut = 7,  // Boss 1 (INSTANCE_0_PLAN.md): Salvage and Refit,
                        // Overload Cells, Breached, Piston Stomp, Rivet
                        // Spray, Oil Slick, Hammer Arm
+  // Segments 2 and 3 (the Brood Pens, the Altar approach). Stand-ins for
+  // now: each is a plain melee or caster body with its kit's numbers, and
+  // its mechanics (INSTANCE_0_PACKS.md) come with its own card.
+  BroodHexer = 8,      // mid caster: Venom Bolt, Evolve
+  ChainWarden = 9,     // anchor, CC-immune: Corrosive Bite, Rattle Chains
+  Bleeder = 10,        // mid: Bloodletting
+  Hatchling = 11,      // add (from eggs): Hatch, Nascent Hunger
+  CoilSpawn = 12,      // Boss 2's add: Mirror, Toxic Atrophy
+  Cutter = 13,         // mid: Laced Edge
+  Chosen = 14,         // anchor caster: Mass Envenom, Toxic Surge
+  Venomling = 15,      // fodder: Venom Burst
+  Colossus = 16,       // mini-boss, CC-immune: holds the gate room's door
+  Conduit = 17,        // gate: binds the Colossus
+  BroodOverlord = 18,  // Boss 2
+  AltarFiend = 19,     // Boss 3, the last
 };
-constexpr int INSTANCE_MOB_COUNT = 8;
+constexpr int INSTANCE_MOB_COUNT = 20;
 
 struct InstanceMobDef {
   const char* key;        // the layout's key ("thug")
   const char* name;       // what a player reads
-  EnemyKind body;         // the checked-in body it is drawn with
+  EnemyKind body;         // the enemy kind it plays as (its checked-in body)
+  EnemyKind look;         // the sheet the client draws; the body's own unless
+                          // that body plays as something else (the
+                          // Venomling looks like a prisoner, which nothing
+                          // can hit, so it plays as a grunt)
   bool elite;             // drawn as the body's elite
   float health;           // final health (no ENEMY_HEALTH_SCALE on top)
   float damage;           // per swing / bolt

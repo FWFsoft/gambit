@@ -655,8 +655,13 @@ void MatchDirector::updateInstance(float dtMs) {
     Logger::info("Instance: a door opens (doors " + std::to_string(open) + ")");
   }
 
-  // The finish: every door open and a hero standing in the end room.
-  if (run.doorsOpen == run.gates && run.finishR > 0.0f) {
+  // The finish: every door open, every boss dead (the last one holds no
+  // door) and a hero standing in the end room.
+  bool bossStanding = false;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.isBoss() && e.state != EnemyState::Dead) bossStanding = true;
+  }
+  if (run.doorsOpen == run.gates && !bossStanding && run.finishR > 0.0f) {
     for (const auto& [id, player] : players) {
       if (!isParticipant(player) || player.isDead()) continue;
       if (dist(player.x, player.y, run.finishX, run.finishY) > run.finishR) {

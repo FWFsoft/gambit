@@ -69,6 +69,25 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
     case InstanceMob::IronJuggernaut:
       configureBoss(enemy);
       break;
+    // Segments 2 and 3: stand-ins with no mechanics yet. Each swings or
+    // shoots with its body's plain attack (a caster needs line of sight);
+    // its kit (INSTANCE_0_PACKS.md) comes with its own card. The bodies'
+    // own planet rules (the Channeler's Rally, the Warden's prisoners, the
+    // Burner's fire, the Diver's) stay off instance mobs (EnemySystem.cpp).
+    case InstanceMob::BroodHexer:
+    case InstanceMob::ChainWarden:
+    case InstanceMob::Bleeder:
+    case InstanceMob::Hatchling:
+    case InstanceMob::CoilSpawn:
+    case InstanceMob::Cutter:
+    case InstanceMob::Chosen:
+    case InstanceMob::Venomling:
+    case InstanceMob::Colossus:
+    case InstanceMob::Conduit:
+    case InstanceMob::BroodOverlord:
+    case InstanceMob::AltarFiend:
+      enemy.packRole = Arena::PackRole::None;
+      break;
     case InstanceMob::None:
       break;
   }
@@ -132,7 +151,7 @@ void EnemySystem::resetInstanceMob(Enemy& e) {
     e.offBalanceMs = 0.0f;
     e.knockMs = e.airMs = 0.0f;
     e.hasWay = false;
-    if (e.isBoss()) configureBoss(e);
+    if (e.isJuggernaut()) configureBoss(e);
     if (combat) combat->effects().clearEntity(id, true);
   }
 }
@@ -304,9 +323,9 @@ bool EnemySystem::updateInstanceMob(
   }
 
   if (enemy.campGuard) return false;  // not pulled yet: the shared AI waits
-  // Bosses run their own fight (EnemyBoss.cpp); the shared AI walks and
-  // swings for them.
-  if (enemy.isBoss()) return updateJuggernaut(enemy, players, deltaTime);
+  // Boss 1 runs its own fight (EnemyBoss.cpp); the shared AI walks and
+  // swings for it. Bosses 2 and 3 are stand-ins: the shared AI alone.
+  if (enemy.isJuggernaut()) return updateJuggernaut(enemy, players, deltaTime);
   if (canAct) {
     enemy.specialMs -= deltaTime;
     enemy.special2Ms -= deltaTime;

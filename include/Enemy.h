@@ -176,7 +176,14 @@ struct Enemy : public Animatable {
     float shieldDamage = 0.0f;  // the crew's damage that went into shields
   };
   Boss boss;
-  bool isBoss() const { return mob == Arena::InstanceMob::IronJuggernaut; }
+  // An instance boss (each of Instance 0's three). Only Boss 1 has a
+  // script so far (EnemyBoss.cpp): isJuggernaut() gates it.
+  bool isBoss() const {
+    return mob == Arena::InstanceMob::IronJuggernaut ||
+           mob == Arena::InstanceMob::BroodOverlord ||
+           mob == Arena::InstanceMob::AltarFiend;
+  }
+  bool isJuggernaut() const { return mob == Arena::InstanceMob::IronJuggernaut; }
 
   // Poise (docs/design/ZEPHYR_KIT.md): 0 up to its bar (Arena::poiseMax).
   // Winded from POISE_WINDED; full breaks it (AbilitySystem::addPoise).
