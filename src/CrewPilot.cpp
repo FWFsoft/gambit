@@ -46,7 +46,7 @@ bool hostile(const Enemy& enemy) {
       enemy.dive != Enemy::Dive::Latched) {
     return false;
   }
-  if (Arena::isPrisoner(enemy.type)) return false;  // not an enemy (#108)
+  if (enemy.isPrisoner()) return false;  // not an enemy (#108)
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
 
@@ -79,7 +79,7 @@ void volgoreInput(const Player& me,
   std::unordered_map<uint32_t, int> onAlly;
   for (const auto& [id, e] : enemies) {
     if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
-        Arena::isPrisoner(e.type)) {
+        e.isPrisoner()) {
       continue;
     }
     const float d = dist(me.x, me.y, e.x, e.y) - e.radius;
@@ -230,7 +230,7 @@ void zephyrInput(const Player& me,
   const Enemy* crush = nullptr;
   for (const auto& [id, e] : enemies) {
     if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
-        Arena::isPrisoner(e.type)) {
+        e.isPrisoner()) {
       continue;
     }
     const float d = dist(me.x, me.y, e.x, e.y);
@@ -989,7 +989,7 @@ ClientInputPacket CrewPilot::drive(
     if (winger && !idle && useTactics) {
       float best = 900.0f;
       for (const auto& [id, e] : enemies) {
-        if (!Arena::isPrisoner(e.type) || e.freed ||
+        if (!e.isPrisoner() || e.freed ||
             e.state == EnemyState::Dead) {
           continue;
         }
@@ -1260,7 +1260,7 @@ ClientInputPacket CrewPilot::drive(
       // Attack order on the target: the steering replaces the walk.
       std::vector<Orders::Foe> foes;
       for (const auto& [id, enemy] : enemies) {
-        if (enemy.state == EnemyState::Dead || Arena::isPrisoner(enemy.type))
+        if (enemy.state == EnemyState::Dead || enemy.isPrisoner())
           continue;
         foes.push_back({id, enemy.x, enemy.y, enemy.radius});
       }

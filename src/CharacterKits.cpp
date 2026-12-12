@@ -2987,7 +2987,7 @@ class ZephyrKit : public Kit {
 
   static bool foe(const Enemy& e) {
     return e.state != EnemyState::Dead && !Arena::isCivilian(e.type) &&
-           !Arena::isPrisoner(e.type);
+           !e.isPrisoner();
   }
   static bool immovable(const Enemy& e) {
     return e.type == Arena::EnemyKind::VenoxaridBehemoth ||
@@ -5424,7 +5424,7 @@ class VolgoreKit : public Kit {
     float bestD = 1e9f;
     for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
       if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type) ||
-          Arena::isPrisoner(enemy.type)) {
+          enemy.isPrisoner()) {
         continue;
       }
       if (dist(self.x, self.y, enemy.x, enemy.y) > r + enemy.radius) continue;

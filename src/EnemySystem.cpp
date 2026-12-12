@@ -16,6 +16,8 @@ using Arena::EnemyTier;
 using Arena::Genus;
 
 namespace {
+// An instance mob (INSTANCE_0.md): it wears a body, not the body's rules.
+bool isInstanceMob(const Enemy& e) { return e.mob != Arena::InstanceMob::None; }
 
 constexpr float DEAD_LINGER_MS = 1200.0f;  // corpse stays for the death anim
 constexpr float ENEMY_TERRAIN_RADIUS = 16.0f;  // body size against terrain
@@ -60,6 +62,8 @@ void EnemySystem::spawnAllEnemies() {
     SpawnOptions options;
     options.campGuard = true;
     options.elite = spawnPoint.elite;
+    // An instance mob on the Warden's body drags no prisoners.
+    if (spawnPoint.mob != Arena::InstanceMob::None) options.prisoners = 0;
     uint32_t id = spawn(spawnPoint.type, spawnPoint.x, spawnPoint.y, options);
     enemies[id].spawnIndex = static_cast<uint32_t>(i);
     if (spawnPoint.mob != Arena::InstanceMob::None) {
@@ -480,7 +484,7 @@ Enemy* EnemySystem::find(uint32_t enemyId) {
 int EnemySystem::livingCount() const {
   int count = 0;
   for (const auto& [id, enemy] : enemies) {
-    if (enemy.state != EnemyState::Dead && !Arena::isPrisoner(enemy.type))
+    if (enemy.state != EnemyState::Dead && !enemy.isPrisoner())
       count++;
   }
   return count;
@@ -556,7 +560,7 @@ EnemySystem::Target EnemySystem::pickTarget(
     float best = 400.0f;
     for (const auto& [id, other] : enemies) {
       if (id == enemy.id || other.state == EnemyState::Dead ||
-          Arena::isPrisoner(other.type)) {
+          other.isPrisoner()) {
         continue;
       }
       float d = distance(enemy.x, enemy.y, other.x, other.y);
@@ -727,11 +731,13 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     updateDiver(enemy, players, effectManager, deltaTime);
     return;
   }
-  if (enemy.type == EnemyKind::VenoxaridPrisoner) {
+  if (enemy.isPrisoner()) {
     updatePrisoner(enemy, deltaTime);
     return;
   }
-  if (enemy.type == EnemyKind::VenoxaridWarden) {
+  // Instance stand-ins on these bodies (the Chain Warden, the Altar Fiend)
+  // drag no prisoners: they are never exposed.
+  if (enemy.type == EnemyKind::VenoxaridWarden && !isInstanceMob(enemy)) {
     if (std::abs(enemy.vx) + std::abs(enemy.vy) > 5.0f) {
       float v = std::sqrt(enemy.vx * enemy.vx + enemy.vy * enemy.vy);
       enemy.faceX = enemy.vx / v;
@@ -764,7 +770,8 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     }
   }
   // The Burner's fire burns whatever else it is doing (#126).
-  if (enemy.type == EnemyKind::MagnarokBurner) {
+  // The Slag Colossus wears the Burner's body, not its fire (yet).
+  if (enemy.type == EnemyKind::MagnarokBurner && !isInstanceMob(enemy)) {
     updateBurner(enemy, players, deltaTime);
   }
 
@@ -985,7 +992,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
       return;
     }
   } else if (enemy.type == EnemyKind::VenoxaridChanneler && !confused &&
-             !silenced &&
+             !silenced && !isInstanceMob(enemy) &&
              updateChanneler(enemy, players, mods.canMove,
                              mods.movementSpeedMultiplier, deltaTime)) {
     return;
@@ -2215,7 +2222,7 @@ std::vector<Enemy*> EnemySystem::channelerPack(const Enemy& channeler) {
   const float r = Arena::Tuning::CHANNELER_PACK_RADIUS;
   for (auto& [id, other] : enemies) {
     if (id == channeler.id || other.state == EnemyState::Dead ||
-        Arena::isCivilian(other.type) || Arena::isPrisoner(other.type) ||
+        Arena::isCivilian(other.type) || other.isPrisoner() ||
         other.type == EnemyKind::Boss ||
         other.type == EnemyKind::VenoxaridChanneler) {
       continue;
@@ -2686,7 +2693,7 @@ void EnemySystem::blockOnHeroes(
   // boss is too big to shove.
   if (enemy.type == EnemyKind::VenoxaridBehemoth ||
       enemy.type == EnemyKind::VenoxaridDiver ||
-      enemy.type == EnemyKind::Boss || Arena::isPrisoner(enemy.type) ||
+      enemy.type == EnemyKind::Boss || enemy.isPrisoner() ||
       enemy.airborne() ||
       (enemy.type == EnemyKind::VenoxaridHexTotem && enemy.hexPlanted)) {
     return;
