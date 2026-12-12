@@ -1,0 +1,23 @@
+Textures from ambientCG.com, CC0 1.0 Universal
+https://ambientcg.com  https://creativecommons.org/publicdomain/zero/1.0/
+
+Each material is the 1K-JPG download. Only the colour map (_Color) and the
+OpenGL normal map (_NormalGL) are kept, re-encoded at JPEG quality 90
+(1024x1024, unchanged size) to keep the repository small.
+
+file                                   ambientCG Id
+grass_color.jpg / grass_normal.jpg     Grass004
+meadow_color.jpg / meadow_normal.jpg   Grass001
+moss_color.jpg / moss_normal.jpg       Moss002
+needles_color.jpg / needles_normal.jpg Ground037
+jungle_color.jpg / jungle_normal.jpg   Ground076
+dirt_color.jpg / dirt_normal.jpg       Ground048
+mud_color.jpg / mud_normal.jpg         Ground036
+sand_color.jpg / sand_normal.jpg       Ground033
+snow_color.jpg / snow_normal.jpg       Snow006
+ice_color.jpg / ice_normal.jpg         Ice002
+rock_color.jpg / rock_normal.jpg       Rock030
+cliff_color.jpg / cliff_normal.jpg     Rock035
+redrock_color.jpg / redrock_normal.jpg Rock029
+gravel_color.jpg / gravel_normal.jpg   Gravel022
+street_color.jpg / street_normal.jpg   Asphalt025A

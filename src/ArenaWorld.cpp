@@ -193,9 +193,23 @@ bool ArenaView::drawSlotArt(ImDrawList* dl, const std::string& slot, float x,
   if (!sheet) return false;
   const ActorAnim* anim = sheet->find("idle");
   if (!anim) return false;
-  int frame = anim->frames > 0 ? variant % anim->frames : 0;
-  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, toScreen(x, y), scale,
-                 IM_COL32_WHITE, true, frame, 0.0f, true);
+  // The map deals variants 0..3; a sheet may hold more models than that, so
+  // the prop's place picks among them too (stable: the same prop, the same
+  // model, every frame).
+  uint32_t pick = static_cast<uint32_t>(variant) * 7u +
+                  static_cast<uint32_t>(std::fabs(x) * 0.37f) +
+                  static_cast<uint32_t>(std::fabs(y) * 0.11f);
+  int frame = anim->frames > 0 ? static_cast<int>(pick % anim->frames) : 0;
+  ImVec2 feet = toScreen(x, y);
+  // Baked art taller than a hero thins to a ghost with a hero behind it,
+  // like the placeholders it replaces (Clarity).
+  float k = scale * sheet->scale;
+  float left = feet.x - sheet->pivotX * k;
+  float alpha = ghostAlpha(left, left + sheet->cellW * k, feet.y - sheet->pivotY * k,
+                           feet.y + 0.5f * M * scale, y);
+  ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255.0f * alpha));
+  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, scale, tint, true, frame, 0.0f,
+                 alpha > 0.99f);
   return true;
 }
 
@@ -218,12 +232,17 @@ void ArenaView::drawProp(ImDrawList* dl, const MapProp& p, uint32_t index) {
     drawFlora(dl, p, genus, seed);
     return;
   }
+  if (p.kind == "city_block") {  // its frame depends on the lot (drawCityArt)
+    drawCityBlock(dl, p, seed);
+    return;
+  }
   if (drawSlotArt(dl, "Prop_" + p.kind, p.x, p.y, p.variant, s)) return;
   if (drawVegetation(dl, p, seed)) return;
 
   ImVec2 feet = toScreen(p.x, p.y);
   ImVec2 pts[12];
-  if (p.kind == "boulder") {
+  if (p.kind == "boulder" || p.kind == "cliff_rock") {
+    // cliff_rock: the same rocks along the foot of a wall (generate_planet.py).
     // Waist to head high: cover-sized rocks.
     footprintRound(p.x, p.y, 0.9f * M * s, 7, pts, 0.5f, seed);
     groundShadow(dl, feet, 1.2f * M * s);
@@ -665,7 +684,46 @@ float ArenaView::ghostAlpha(float left, float right, float top, float bottom,
   return 1.0f;
 }
 
+bool ArenaView::drawCityArt(ImDrawList* dl, const MapProp& p, uint32_t seed) {
+  // Kenney City Kit buildings baked into Prop_city_block
+  // (tools/sprite_forge/actors/prop_city_block.py). Frame = shape * 9 +
+  // tier * 3 + pick: shape 0 square lot, 1 narrow along tile x, 2 narrow
+  // along tile y; tier 0 up to 3 storeys, 1 four, 2 five.
+  const ActorSheet* sheet = actorFor("Prop_city_block");
+  if (!sheet) return false;
+  const ActorAnim* anim = sheet->find("idle");
+  if (!anim || anim->frames != 27) return false;
+  const int shape = (p.width >= 16 && p.depth >= 16) ? 0 : (p.width < p.depth ? 1 : 2);
+  const int storeys = static_cast<int>(std::lround(p.tall / (Config::World::STOREY * M)));
+  const int tier = storeys <= 3 ? 0 : (storeys == 4 ? 1 : 2);
+  const uint32_t pick = (static_cast<uint32_t>(p.variant) + seed / 7u) % 3u;
+  const int frame = shape * 9 + tier * 3 + static_cast<int>(pick);
+  assert(frame >= 0 && frame < anim->frames);
+
+  const float tileEdge = 35.78f;  // world length of one tile along an axis
+  ImVec2 base[4];
+  footprintBox(p.x, p.y, p.width * tileEdge * 0.5f, p.depth * tileEdge * 0.5f, 0.0f, base);
+  ImVec2 feet = toScreen(p.x, p.y);
+  const float k = sheet->scale;
+  const float top = feet.y - sheet->pivotY * k;
+  if (!inView(base[2], 400, 400 + (feet.y - top), 400, 400)) return true;
+  // The district's neon: a faint kerb line along the two street sides we
+  // see, in the colour of the genus that holds it this match.
+  Rgb neon = genusRgb(regionGenusAt(p.x, p.y));
+  float pulse = 0.7f + 0.3f * std::sin(timeSeconds * 1.7f + seed);
+  dl->AddLine(base[3], base[2], tone(neon, 0.45f * pulse, 1.1f), 2.0f);
+  dl->AddLine(base[2], base[1], tone(neon, 0.45f * pulse, 1.1f), 2.0f);
+  // Thins to a ghost with a hero behind it (Clarity), like the towers did.
+  float left = feet.x - sheet->pivotX * k;
+  float alpha = ghostAlpha(left, left + sheet->cellW * k, top, base[2].y, p.y + 40.0f);
+  ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255.0f * alpha));
+  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, 1.0f, tint, true, frame, 0.0f,
+                 alpha > 0.99f);
+  return true;
+}
+
 void ArenaView::drawCityBlock(ImDrawList* dl, const MapProp& p, uint32_t seed) {
+  if (drawCityArt(dl, p, seed)) return;
   // A block of the coalition city: a dark tower with lit windows, its neon
   // in the colour of the genus whose district this is this match.
   const float tileEdge = 35.78f;  // world length of one tile along an axis

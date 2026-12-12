@@ -355,6 +355,7 @@ class ArenaView {
   // is not a vegetation kind.
   bool drawVegetation(ImDrawList* dl, const MapProp& prop, uint32_t seed);
   void drawCityBlock(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  bool drawCityArt(ImDrawList* dl, const MapProp& prop, uint32_t seed);
   // Alpha for a tall thing covering the screen box (left..right, top..bottom)
   // whose front edge is at world y `frontY`: 0.28 (a ghost) if any hero
   // stands behind it, else 1. Heroes must never vanish (Clarity).

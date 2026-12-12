@@ -18,12 +18,23 @@ namespace Look {
 //    floor = (FLOOR_VALUE_MIN + desaturated tile * FLOOR_VALUE_RANGE) * tint
 //    Applied in the tile shader, so every tileset is covered.
 // --------------------------------------------------------------------------
-constexpr float FLOOR_VALUE_MIN = 0.045f;    // black tile texels land here
-constexpr float FLOOR_VALUE_RANGE = 0.200f;  // white texels: MIN + RANGE
+// Raised from 0.045 / 0.200 (2026-12-12, a human's pick) so the ground
+// detail textures read outside the light pools; still well under the heroes.
+constexpr float FLOOR_VALUE_MIN = 0.060f;    // black tile texels land here
+constexpr float FLOOR_VALUE_RANGE = 0.320f;  // white texels: MIN + RANGE
 constexpr float FLOOR_SATURATION = 0.80f;    // how much tile hue survives
 constexpr float FLOOR_TINT_R = 0.82f;        // cool slate (style frame)
 constexpr float FLOOR_TINT_G = 0.92f;
 constexpr float FLOOR_TINT_B = 1.25f;
+// Ground detail (TileRenderer, tools/maps/ground_detail.py): a CC0 photo
+// texture per material, laid flat across the ground. It modulates the
+// tile's colour around 1, so the values above still hold on average.
+constexpr float GROUND_DETAIL_TILES = 5.0f;     // tiles per repeat (~2.6 m)
+constexpr float GROUND_DETAIL_STRENGTH = 1.0f;  // 0 = flat tiles, 1 = full
+// Water (river, lakes, sea, tide pools, bog): moving ripples and glints in
+// the tile shader, so water reads as a surface, not a blue floor (Clarity).
+constexpr float WATER_RIPPLE = 0.35f;  // how far the ripple moves the value
+constexpr float WATER_GLINT = 1.0f;    // glint brightness where ripples meet
 // Darkens the floor (only the floor) toward the screen edges.
 constexpr float FLOOR_VIGNETTE = 0.40f;
 constexpr float FLOOR_VIGNETTE_START = 0.35f;

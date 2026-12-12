@@ -61,11 +61,17 @@ def main():
                                socket=getattr(mod, "SOCKET", None),
                                style=getattr(mod, "STYLE", "pixel"),
                                rim_rgb=getattr(mod, "RIM", None),
-                               follow=getattr(mod, "FOLLOW", None))
+                               follow=getattr(mod, "FOLLOW", None),
+                               directions=getattr(mod, "DIRECTIONS", 8))
         rel = f"assets/sprites/actors/{name}.png"
         start = time.time()
         print(f"{name}:")
         kept[name] = forge.render_actor(spec, os.path.join(REPO, rel), rel)
+        # Optional after-bake grade on the sheet (scenery: the world layer
+        # is darker and quieter than characters, ART_DIRECTION.md).
+        grade = getattr(mod, "GRADE", None)
+        if grade is not None:
+            grade(os.path.join(REPO, rel))
         print(f"  done in {time.time() - start:.0f}s -> {rel}")
 
     with open(MANIFEST, "w") as out:
