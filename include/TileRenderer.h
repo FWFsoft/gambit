@@ -47,8 +47,10 @@ class TileRenderer {
   GLint uniformZoom;
   GLint uniformLook;
   GLint uniformViewportSize;
-  // x, y, u, v, shade
-  static constexpr int FLOATS_PER_VERTEX = 5;
+  GLint uniformDetailParams;
+  GLuint detailTexture = 0;  // ground detail array, 0 if the map has none
+  // x, y, u, v, shade, ground x, ground y, material layer
+  static constexpr int FLOATS_PER_VERTEX = 8;
   std::vector<float> batchVertices;
   bool batchBuilt;        // Cache flag - tiles are static
   bool verticesUploaded;  // Cache flag - vertices uploaded to GPU
@@ -59,7 +61,9 @@ class TileRenderer {
   void renderBatch();
   void addTerrainTile(const TerrainGrid& terrain, int tileX, int tileY,
                       float worldX, float worldY, int tileWidth,
-                      int tileHeight, float u1, float v1, float u2, float v2);
+                      int tileHeight, float u1, float v1, float u2, float v2,
+                      float layer);
+  void loadDetail(const std::string& tilesetPath);
   static float slopeShade(const TerrainGrid& terrain, int cx, int cy);
   void gridToWorld(const TiledMap& map, int tileX, int tileY, float& worldX,
                    float& worldY);

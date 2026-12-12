@@ -21,6 +21,37 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: Ground gets CC0 photo textures; grass slot gets Quaternius tufts
+- **Decision (a human picked "ground textures plus grass tufts"):** every
+  walkable ground material gets a CC0 ambientCG texture (15 textures for 24
+  materials; water, sea, river, tidepool and bog stay flat), laid flat
+  across the world in the tile shader at one repeat per 5 tiles (~3.3 m),
+  with a second larger, turned sample to hide the repeat. The texture
+  multiplies the floor's own colour around 1 after the world values, so
+  the palette and the dark floor hold on average (LookConfig
+  GROUND_DETAIL_*; tools/maps/ground_detail.py keeps 35% of the photo's
+  hue, contrast 1.4). `Prop_grass` is filled with Quaternius grass tufts
+  widened to ~1 m clumps. These numbers are the agent's calls.
+- **Pillars:** Clarity serves (ground reads as gravel, grass or rock in
+  the light pools; materials differ by texture as well as hue). Clarity
+  trade: more texture is more busy, so the contrast stays low and the
+  floor stays dark. Crunch, Comradery, Creative Builds: neutral.
+- **Why:** the ground was flat colour per 0.65 m tile with a few code
+  lines, and per-tile textures would repeat every tile. World-space
+  textures fix both. Under the dark floor (ART_DIRECTION: bottom fifth)
+  the texture only shows well inside light pools; out of the light the
+  ground is still near black. Raising the floor's values would show it
+  more but changes the art direction, so it is left for a human. The
+  fern was dropped from the grass set: its pale leaf edges outshone the
+  heroes. `needles` has no real pine-needle texture yet (ambientCG has
+  none; Ground037 is mossy grass). Cliffs only get the rock texture; the
+  rocks along cliff edges and the water shader are not done.
+- **Status:** Built, needs review
+- **Where:** src/TileRenderer.cpp, include/config/LookConfig.h,
+  tools/maps/ground_detail.py, assets/maps/planet_tiles_detail.png,
+  art/textures/ground/ambientcg/, tools/sprite_forge/actors/prop_grass.py,
+  docs/prototype/ground_detail_crash.png
+
 ## 2026-12-12: Scenery from free CC0 model packs (Quaternius), baked into prop slots
 - **Decision (a human picked this route: "is there a Mixamo for scenery?"):**
   scenery props get their art from free CC0 3D model packs, baked by the

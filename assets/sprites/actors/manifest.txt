@@ -234,6 +234,8 @@ actor Prop_conifer assets/sprites/actors/Prop_conifer.png 360 820 180 780 16 1 s
 anim Prop_conifer idle 0 5 1 1
 actor Prop_debris assets/sprites/actors/Prop_debris.png 220 170 110 130 16 1 smooth
 anim Prop_debris idle 0 6 1 1
+actor Prop_grass assets/sprites/actors/Prop_grass.png 200 110 100 90 16 1 smooth
+anim Prop_grass idle 0 5 1 1
 actor Scrap assets/sprites/actors/Scrap.png 128 96 64 76 8 1 smooth
 anim Scrap idle 0 1 1 1
 actor Ship assets/sprites/actors/Ship.png 640 560 320 440 8 1 smooth

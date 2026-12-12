@@ -1,6 +1,10 @@
 #include "TileRenderer.h"
 
 #include <algorithm>
+#include <cassert>
+#include <string>
+
+#include <SDL2/SDL_image.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -20,9 +24,11 @@ const char* batchTileVertexShader =
 layout (location = 0) in vec2 aPos;
 layout (location = 1) in vec2 aTexCoord;
 layout (location = 2) in float aShade;
+layout (location = 3) in vec3 aGround;  // grid x, grid y, material layer
 
 out vec2 TexCoord;
 out float Shade;
+out vec3 Ground;
 
 uniform mat4 projection;
 uniform vec2 cameraPos;
@@ -32,6 +38,7 @@ uniform float zoom;
 void main() {
     TexCoord = aTexCoord;
     Shade = aShade;
+    Ground = aGround;
 
     // gridToWorld already converted to isometric, so just apply the camera
     // offset and magnify around the screen centre
@@ -52,9 +59,12 @@ const char* batchTileFragmentShader =
     R"(
 in vec2 TexCoord;
 in float Shade;  // the terrain's slope light: < 1 on faces turned away
+in vec3 Ground;  // ground position in tiles (laid flat), material layer
 out vec4 FragColor;
 
 uniform sampler2D image;
+uniform mediump sampler2DArray detail;  // one CC0 texture per material
+uniform vec3 detailParams;  // on (0/1), tiles per repeat, strength
 uniform sampler2D lightMap;
 uniform float look;         // 0 = tiles as painted, 1 = the look
 uniform vec2 viewportSize;  // framebuffer pixels
@@ -63,11 +73,29 @@ uniform vec3 floorValue;    // min, range, saturation
 uniform vec3 floorLight;    // range, knee, add
 uniform vec3 floorVignette; // amount, start, power
 
+// Ground detail: a photo texture per material, laid flat on the ground in
+// world space (not per tile, so it does not repeat every 0.65 m) and
+// stored around a mean of 0.5. It modulates the tile's own colour, so the
+// palette and the world values below are unchanged on average. A second,
+// larger and turned sample breaks up the repeat.
+vec3 groundDetail() {
+    vec2 g = Ground.xy / detailParams.y;
+    float layer = floor(Ground.z + 0.5);
+    vec3 a = texture(detail, vec3(g, layer)).rgb;
+    vec2 g2 = mat2(0.8, -0.6, 0.6, 0.8) * g * 0.37 + 0.31;
+    vec3 b = texture(detail, vec3(g2, layer)).rgb;
+    vec3 d = (a * 0.65 + b * 0.35) * 2.0;
+    return mix(vec3(1.0), d, detailParams.z);
+}
+
 void main() {
     vec4 tile = texture(image, TexCoord);
+    // Applied after the world values, so the dark floor's lift (floorValue.x)
+    // does not wash the detail out.
+    vec3 detailMul = detailParams.x > 0.5 ? groundDetail() : vec3(1.0);
     float lum = dot(tile.rgb, vec3(0.299, 0.587, 0.114));
     vec3 base = mix(vec3(lum), tile.rgb, floorValue.z);
-    base = (floorValue.x + base * floorValue.y) * floorTint * Shade;
+    base = (floorValue.x + base * floorValue.y) * floorTint * Shade * detailMul;
 
     vec2 screenUv = gl_FragCoord.xy / viewportSize;
     vec3 light = texture(lightMap, screenUv).rgb * floorLight.x;
@@ -78,7 +106,7 @@ void main() {
     lit *= 1.0 - floorVignette.x *
            pow(clamp(edge - floorVignette.y, 0.0, 1.0), floorVignette.z);
 
-    FragColor = vec4(mix(tile.rgb * Shade, lit, look), tile.a);
+    FragColor = vec4(mix(tile.rgb * Shade * detailMul, lit, look), tile.a);
 }
 )";
 
@@ -98,6 +126,7 @@ TileRenderer::~TileRenderer() {
   glDeleteVertexArrays(1, &VAO);
   glDeleteBuffers(1, &VBO);
   glDeleteProgram(shaderProgram);
+  if (detailTexture != 0) glDeleteTextures(1, &detailTexture);
 }
 
 void TileRenderer::initBatchRenderer() {
@@ -112,12 +141,15 @@ void TileRenderer::initBatchRenderer() {
   uniformZoom = glGetUniformLocation(shaderProgram, "zoom");
   uniformLook = glGetUniformLocation(shaderProgram, "look");
   uniformViewportSize = glGetUniformLocation(shaderProgram, "viewportSize");
+  uniformDetailParams = glGetUniformLocation(shaderProgram, "detailParams");
 
   // The look's strengths are compile-time constants: set them once.
   namespace Look = Config::Look;
   glUseProgram(shaderProgram);
   glUniform1i(glGetUniformLocation(shaderProgram, "image"), 0);
   glUniform1i(glGetUniformLocation(shaderProgram, "lightMap"), 1);
+  glUniform1i(glGetUniformLocation(shaderProgram, "detail"), 2);
+  glUniform3f(uniformDetailParams, 0.0f, 1.0f, 0.0f);
   glUniform3f(glGetUniformLocation(shaderProgram, "floorTint"),
               Look::FLOOR_TINT_R, Look::FLOOR_TINT_G, Look::FLOOR_TINT_B);
   glUniform3f(glGetUniformLocation(shaderProgram, "floorValue"),
@@ -158,6 +190,12 @@ void TileRenderer::initBatchRenderer() {
                         FLOATS_PER_VERTEX * sizeof(float),
                         (void*)(4 * sizeof(float)));
 
+  // Ground attribute: grid position and material layer (ground detail)
+  glEnableVertexAttribArray(3);
+  glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE,
+                        FLOATS_PER_VERTEX * sizeof(float),
+                        (void*)(5 * sizeof(float)));
+
   glBindBuffer(GL_ARRAY_BUFFER, 0);
   glBindVertexArray(0);
 
@@ -187,6 +225,7 @@ void TileRenderer::render(const TiledMap& map,
       Logger::info("No tileset found in map, using placeholder");
       tilesetTexture = whitePixel;
     }
+    loadDetail(tilesetPath);
   }
 
   // Build all tile vertices into a single batch (only once - tiles are static)
@@ -230,6 +269,9 @@ void TileRenderer::buildTileBatch(const TiledMap& map) {
       uint32_t gid = tiles[tileIndex].ID;
 
       if (gid == 0) continue;  // Skip empty tiles
+      // The tileset row is the material (one row per material, its columns
+      // are variants), and the ground detail layer with it.
+      const float layer = static_cast<float>((gid - 1) / std::max(1, columns));
 
       float worldX, worldY;
       gridToWorld(map, tileX, tileY, worldX, worldY);
@@ -264,13 +306,15 @@ void TileRenderer::buildTileBatch(const TiledMap& map) {
 
       if (terrain.active()) {
         addTerrainTile(terrain, tileX, tileY, worldX, worldY, tileWidth,
-                       tileHeight, u1, v1, u2, v2);
+                       tileHeight, u1, v1, u2, v2, layer);
         continue;
       }
 
       // Build 6 vertices (2 triangles) for this tile
+      const float gx = static_cast<float>(tileX), gy = static_cast<float>(tileY);
       auto push = [&](float px, float py, float pu, float pv) {
-        batchVertices.insert(batchVertices.end(), {px, py, pu, pv, 1.0f});
+        batchVertices.insert(batchVertices.end(),
+                             {px, py, pu, pv, 1.0f, gx, gy, layer});
       };
       // Triangle 1: top-left, bottom-right, bottom-left
       push(x, y + tileHeight, u1, v2);
@@ -287,7 +331,7 @@ void TileRenderer::buildTileBatch(const TiledMap& map) {
 void TileRenderer::addTerrainTile(const TerrainGrid& terrain, int tileX,
                                   int tileY, float worldX, float worldY,
                                   int tileWidth, int tileHeight, float u1,
-                                  float v1, float u2, float v2) {
+                                  float v1, float u2, float v2, float layer) {
   // The tile is drawn as its diamond, each corner lifted to the ground's
   // height there: one smooth surface, so slopes and cliffs are the mesh
   // itself. The diamond sits in the middle half of its 64x64 cell.
@@ -307,7 +351,8 @@ void TileRenderer::addTerrainTile(const TerrainGrid& terrain, int tileX,
   auto push = [&](const Corner& c) {
     float lift = terrain.cornerLift(c.cx, c.cy);
     batchVertices.insert(batchVertices.end(),
-                         {c.x, c.y - lift, c.u, c.v, slopeShade(terrain, c.cx, c.cy)});
+                         {c.x, c.y - lift, c.u, c.v, slopeShade(terrain, c.cx, c.cy),
+                          static_cast<float>(c.cx), static_cast<float>(c.cy), layer});
   };
   push(corners[0]);
   push(corners[1]);
@@ -368,6 +413,12 @@ void TileRenderer::renderBatch() {
   // The look: dark floor lit by the light map, when a scene is open.
   bool lookOn = presentation && presentation->sceneOpen();
   glUniform1f(uniformLook, lookOn ? 1.0f : 0.0f);
+  glUniform3f(uniformDetailParams, detailTexture != 0 ? 1.0f : 0.0f,
+              Config::Look::GROUND_DETAIL_TILES,
+              Config::Look::GROUND_DETAIL_STRENGTH);
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D_ARRAY, detailTexture);
+  glActiveTexture(GL_TEXTURE0);
   if (presentation) {
     glUniform2f(uniformViewportSize, presentation->targetWidth(),
                 presentation->targetHeight());
@@ -446,4 +497,37 @@ void TileRenderer::gridToWorld(const TiledMap& map, int tileX, int tileY,
   // Offset to center the map at origin
   worldX -= centerWorldX;
   worldY -= centerWorldY;
+}
+
+void TileRenderer::loadDetail(const std::string& tilesetPath) {
+  // Ground detail lives next to the tileset: "<tileset>_detail.png", one
+  // square texture per tileset row (material), stacked top to bottom
+  // (tools/maps/ground_detail.py). A map without one draws as before.
+  if (tilesetPath.size() < 4) return;
+  std::string path =
+      tilesetPath.substr(0, tilesetPath.size() - 4) + "_detail.png";
+  SDL_Surface* raw = IMG_Load(path.c_str());
+  if (!raw) return;
+  SDL_Surface* rgba = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ABGR8888, 0);
+  SDL_FreeSurface(raw);
+  assert(rgba && "ground detail: could not convert to RGBA");
+  const int size = rgba->w;
+  assert(size > 0 && rgba->h % size == 0 &&
+         "ground detail: layers must be square and stacked vertically");
+  assert(rgba->pitch == size * 4);
+  const int layers = rgba->h / size;
+  glGenTextures(1, &detailTexture);
+  glBindTexture(GL_TEXTURE_2D_ARRAY, detailTexture);
+  glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, size, size, layers, 0, GL_RGBA,
+               GL_UNSIGNED_BYTE, rgba->pixels);
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER,
+                  GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+  glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+  SDL_FreeSurface(rgba);
+  Logger::info("Loaded ground detail: " + path + " (" + std::to_string(layers) +
+               " materials)");
 }

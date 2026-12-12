@@ -24,6 +24,11 @@ constexpr float FLOOR_SATURATION = 0.80f;    // how much tile hue survives
 constexpr float FLOOR_TINT_R = 0.82f;        // cool slate (style frame)
 constexpr float FLOOR_TINT_G = 0.92f;
 constexpr float FLOOR_TINT_B = 1.25f;
+// Ground detail (TileRenderer, tools/maps/ground_detail.py): a CC0 photo
+// texture per material, laid flat across the ground. It modulates the
+// tile's colour around 1, so the values above still hold on average.
+constexpr float GROUND_DETAIL_TILES = 5.0f;     // tiles per repeat (~2.6 m)
+constexpr float GROUND_DETAIL_STRENGTH = 1.0f;  // 0 = flat tiles, 1 = full
 // Darkens the floor (only the floor) toward the screen edges.
 constexpr float FLOOR_VIGNETTE = 0.40f;
 constexpr float FLOOR_VIGNETTE_START = 0.35f;
