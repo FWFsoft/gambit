@@ -21,6 +21,46 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
+- **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
+  (`DEFENDER_TAUNT_MS`, the same as Suds' and Namora's), on top of its
+  threat spike and its pull. No new button and no button repurposed; the
+  cooldown stays 8 s. Chain Sweep, Chain Drag and Berserker's Howl stay
+  threat-only, so his only taunt is single-target.
+- **Pillars:** Comradery serves (a Winger or Striker who pulls an enemy off
+  him is now saved for certain, not just if his 600 threat outweighs
+  theirs). Clarity serves (one button, one job: "hook it and it's mine";
+  the target plate already says TAUNTED BY). Strategic Crunch serves
+  mildly: one 8 s taunt is a resource to spend on the right enemy, not a
+  wide net. Creative Builds: neutral.
+- **Why:** asked by a human: build his taunt, either by repurposing a button
+  that does not fit or is unused in the sims, or by adding it to an existing
+  one. Sim (`ArenaSim --pack 20`, seeds 1 to 3, casts per pull): Chain Hook
+  ~2, Howl ~1.8, Chain Drag ~1, Take the Pain ~0.9, Scar Tissue ~0.8. Every
+  button is used, so none is dead weight. Chain Hook was already "the
+  snap-back for a loose enemy", which is exactly the Defender taunt job in
+  MPLUS_SPIKE.md ("snap back the one enemy that went for the healer"). It
+  just could not *keep* the enemy once a Striker out-threatened him.
+  Rejected: (1) repurposing Take the Pain (Shift+D, least used, and its
+  peel overlaps a taunt's) would cost him his only ally-protecting leap and
+  his "feed on pain" link. Not needed to get a taunt, and harder to undo.
+  (2) An area taunt on Berserker's Howl would undo "he holds a pack by
+  being the most dangerous thing in it", and Howl already silences and
+  spikes threat. **Reverses** the 2026-11-29/30 call that Volgore has no
+  taunt (MPLUS_SPIKE.md pillar notes, the 2026-11-30 spike entry), on a
+  human's request. Kept: his *pack* hold is still by threat. **Sim effect:**
+  none measurable with today's bots (seeds 1 and 3 are identical; seed 2
+  within noise). The hook's 600 threat already turns a loose enemy, so
+  the taunt only matters when an ally has outrun that, which the bot crew
+  rarely does. It is a guarantee for human Strikers, not a number change
+  in the sim.
+- **Status:** Built, needs review
+- **Where:** `src/CharacterKits.cpp` (Volgore, case F),
+  `tests/test_threat.cpp` (`testVolgoreChainHookTaunts`),
+  `assets/text/en.txt` (`kit.volgore.ability11.desc`, draft copy),
+  docs/design/VOLGORE_KIT.md, docs/design/MPLUS_SPIKE.md,
+  docs/copy/REVIEW.md
+
 ## 2026-12-12: City buildings from Kenney's City Kits
 - **Decision (a human asked for a better city):** The city's blocks are
   no longer code-drawn prisms with painted windows. They are buildings

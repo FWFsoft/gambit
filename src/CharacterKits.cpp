@@ -5177,13 +5177,15 @@ class VolgoreKit : public Kit {
         break;
       }
       case F: {
-        // Chain Hook: yank one enemy in, or haul himself to it.
+        // Chain Hook: yank one enemy in, or haul himself to it. His taunt:
+        // what he hooks is chained to him and fights him for a while.
         Enemy* target = hookTarget(sys, self, ctx.aimX, ctx.aimY);
         if (!target) return;
         sys.fxTether(self.x, self.y, target->x, target->y, 250.0f,
                      VfxTheme::Blood);
         sys.enemySystem().addThreat(target->id, selfId,
                                     150.0f * sys.threatMultiplier(self), 0.0f);
+        sys.tauntEnemy(selfId, *target, Arena::Tuning::DEFENDER_TAUNT_MS);
         if (immovable(*target)) {
           float dx = target->x - self.x, dy = target->y - self.y;
           float dd = std::max(1.0f, std::sqrt(dx * dx + dy * dy));

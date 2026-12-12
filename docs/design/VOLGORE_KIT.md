@@ -114,12 +114,15 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 
 ### F: Chain Hook
 
-- **Tooltip (working):** Hook one enemy and yank it to you. If it cannot be
-  moved, you haul yourself to it.
-- **Mechanics:** single target, out to twice his Reach; big threat spike;
-  pulls the enemy to him, or him to it if it is too heavy (a Behemoth, the
-  boss). His snap-back for a loose enemy. Cooldown 8 s, off the global
-  cooldown.
+- **Tooltip (working):** Hook one enemy and taunt it: it fights you for
+  3 s. Yank it to you; if it cannot be moved, you haul yourself to it.
+- **Mechanics:** single target, out to twice his Reach; big threat spike
+  and a **taunt** for 3 s (`DEFENDER_TAUNT_MS`, the same as every
+  Defender's): it attacks him whoever has more threat. Pulls the enemy to
+  him, or him to it if it is too heavy (a Behemoth, the boss). His taunt
+  and snap-back for a loose enemy: the one thing chained to him fights him.
+  Cooldown 8 s, off the global cooldown. (Taunt added 2026-12-12; until
+  then he had none.)
 - **Icon file:** `volgore_f_chain_hook.png`
 - **Icon idea:** a hook on a taut chain, flying outward.
 
@@ -199,7 +202,7 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 | E | Reaver's Cleave | Spender / leap / self-heal | GCD |
 | R | Into the Red | Ultimate / death save | 90 s |
 | D | Gore | Bleed, Fury over time | 8 s |
-| F | Chain Hook | Snap-back one enemy | 8 s |
+| F | Chain Hook | Taunt: snap back one enemy | 8 s |
 | Shift+Q | Chain Drag | Gather | 12 s |
 | Shift+W | Scar Tissue | Shield (2 charges) | 15 s |
 | Shift+E | Grit Your Teeth | Big defensive | 30 s |

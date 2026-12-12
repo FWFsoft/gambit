@@ -146,10 +146,12 @@ is ready, or a power spike he chooses to spend it on.
   Winger can earn it back. Pressing **Into the Red** is the all-in: burn the
   safety net for the biggest swing of the fight.
 
-**Pillar notes:** no taunt in his kit, only heavy threat (W, and the
-Defender presence rule): a conscious departure from "every Defender has a
-taunt" (2026-11-29), because he holds a pack by being the most dangerous
-thing in it, not by commanding it. Comradery: a human accepted that peak Volgore can match a
+**Pillar notes:** he holds a *pack* by threat alone (W, and the Defender
+presence rule), because he holds it by being the most dangerous thing in
+it, not by commanding it. Since 2026-12-12 he has one single-target taunt,
+on Chain Hook (F): the enemy he hooks is chained to him and fights him for
+3 s. (Until then he had no taunt at all, a departure from "every Defender
+has a taunt" of 2026-11-29; see DECISIONS.md.) Comradery: a human accepted that peak Volgore can match a
 Striker's damage, and that healing him lowers his damage (a good Winger lets
 him take bigger pulls instead). Clarity: the Reach ring and the red bar must
 read in a busy fight.

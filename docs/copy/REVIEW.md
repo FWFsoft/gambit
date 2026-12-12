@@ -286,7 +286,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.volgore.ability10.name` | Character select sheet, action bar tooltips | Gore |  |
 | `kit.volgore.ability10.desc` | Character select sheet, action bar tooltips | Wound enemies in a cone within Reach, causing them to bleed. Gain Fury while they bleed. |  |
 | `kit.volgore.ability11.name` | Character select sheet, action bar tooltips | Chain Hook |  |
-| `kit.volgore.ability11.desc` | Character select sheet, action bar tooltips | Hook one enemy within twice your Reach, generating high threat. Pull the enemy to you. If the enemy is too heavy to move, pull yourself to it. |  |
+| `kit.volgore.ability11.desc` | Character select sheet, action bar tooltips | Hook one enemy within twice your Reach and taunt it: it fights you for 3s. Pull the enemy to you. If the enemy is too heavy to move, pull yourself to it. | Number in the text, not filled from the code (`DEFENDER_TAUNT_MS`). Taunt added 2026-12-12; a draft for the human's copy pass. |
 | `kit.volgore.ability12.name` | Character select sheet, action bar tooltips | Berserker's Howl |  |
 | `kit.volgore.ability12.desc` | Character select sheet, action bar tooltips | Roar, generating high threat against all enemies within twice your Reach and silencing enemy casters in that area for 4 sec. | Number in the text, not filled from the code. |
 | `kit.volgore.ability12.short` | Character select sheet, action bar tooltips | Howl |  |
