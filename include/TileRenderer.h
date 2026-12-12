@@ -48,6 +48,7 @@ class TileRenderer {
   GLint uniformLook;
   GLint uniformViewportSize;
   GLint uniformDetailParams;
+  GLint uniformWaterParams;
   GLuint detailTexture = 0;  // ground detail array, 0 if the map has none
   // x, y, u, v, shade, ground x, ground y, material layer
   static constexpr int FLOATS_PER_VERTEX = 8;

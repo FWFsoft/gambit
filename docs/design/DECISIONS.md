@@ -21,6 +21,37 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: Water ripples, rocks at cliff feet, and the clunky prisms replaced
+- **Decision (a human asked for cliffs, water, and better versions of the
+  clunky rocks):** (1) Water materials (river, lakes, sea, tide pools,
+  bog) get moving ripples and cool glints in the tile shader
+  (`WATER_RIPPLE` 0.35, `WATER_GLINT` 1.0). (2) The generator puts a new
+  looks-only prop, `cliff_rock` (1.6 to 2.6 m Quaternius rocks), along
+  the foot of every wall, 2.2 m apart: 275 on the planet. It is added
+  last, so every other prop keeps its place (the regenerated map was
+  checked identical apart from these). (3) Code-drawn prisms are replaced
+  by baked CC0 models: `ruin` (rocks stood on end as 1.8 to 4.2 m standing
+  stones), `sea_stack` (6.5 to 12 m rock pillars) and `snow_conifer` (the
+  pines, frosted). Boulders are now all grey nature rocks; the space kit's
+  orange rocks clashed with the grey cliff ground. (4) Slot art picks its
+  model from the prop's place as well as its variant, so sets larger than
+  the map's 4 variants all show. Every number is the agent's call.
+- **Pillars:** Clarity serves (walls read as rock where they meet the
+  ground, water reads as a moving surface, landmarks read as stone, not
+  as UI-like shapes). `cliff_rock` is not a tether anchor, so gameplay is
+  unchanged; ruins and sea stacks keep their anchors. Crunch, Comradery,
+  Creative Builds: neutral.
+- **Why:** these were the shapes a human called clunky. The ruins lose
+  their pulsing cyan line (it read as tech; the stones read as old). The
+  standing stones and sea stacks are the same three rock models narrowed
+  and turned, so they repeat. A dedicated pillar or ruin model would be
+  better.
+- **Status:** Built, needs review
+- **Where:** src/TileRenderer.cpp, include/config/LookConfig.h,
+  tools/maps/ground_detail.py, tools/maps/generate_planet.py (dress),
+  assets/maps/planet.tmx, src/ArenaWorld.cpp (drawSlotArt, drawProp),
+  tools/sprite_forge/actors/prop_{cliff_rock,ruin,sea_stack,snow_conifer,boulder}.py
+
 ## 2026-12-12: A brighter floor, so the ground textures show
 - **Decision (a human picked "try a brighter floor" from a preview):** the
   floor's world values go from 0.045 + 0.200 x tile to 0.060 + 0.320 x tile

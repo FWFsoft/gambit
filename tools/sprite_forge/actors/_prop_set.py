@@ -72,3 +72,19 @@ def world_grade(png_path):
     rgb = rgb * WORLD_VALUE * np.array(WORLD_TINT)
     out = np.concatenate([np.clip(rgb, 0, 1) * 255.0, alpha], -1)
     Image.fromarray(out.astype(np.uint8), "RGBA").save(png_path)
+
+
+def frost_grade(png_path):
+    """The world grade, then frost: toward a cool, pale grey-blue, for the
+    Arctic's trees. Snow is the one light ground (MAP_PIPELINE.md)."""
+    import numpy as np
+    from PIL import Image
+    world_grade(png_path)
+    im = Image.open(png_path).convert("RGBA")
+    a = np.asarray(im).astype(np.float32)
+    rgb, alpha = a[..., :3] / 255.0, a[..., 3:]
+    grey = (rgb * np.array([0.299, 0.587, 0.114])).sum(-1, keepdims=True)
+    frost = np.array([0.55, 0.62, 0.72]) * (0.35 + grey)
+    rgb = rgb * 0.55 + frost * 0.45
+    out = np.concatenate([np.clip(rgb, 0, 1) * 255.0, alpha], -1)
+    Image.fromarray(out.astype(np.uint8), "RGBA").save(png_path)

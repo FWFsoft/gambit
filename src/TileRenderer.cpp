@@ -65,6 +65,7 @@ out vec4 FragColor;
 uniform sampler2D image;
 uniform mediump sampler2DArray detail;  // one CC0 texture per material
 uniform vec3 detailParams;  // on (0/1), tiles per repeat, strength
+uniform vec3 waterParams;   // seconds, ripple strength, glint strength
 uniform sampler2D lightMap;
 uniform float look;         // 0 = tiles as painted, 1 = the look
 uniform vec2 viewportSize;  // framebuffer pixels
@@ -88,11 +89,36 @@ vec3 groundDetail() {
     return mix(vec3(1.0), d, detailParams.z);
 }
 
+// Water (layers with alpha 0 in the detail array): two samples of a
+// pattern drift against each other, so the surface moves; where both are
+// bright a glint catches the light. Returns the ripple (mean ~1) in x and
+// the glint (0..1) in y.
+vec2 waterSurface() {
+    float t = waterParams.x;
+    float layer = floor(Ground.z + 0.5);
+    vec2 g = Ground.xy / (detailParams.y * 2.8);
+    float a = texture(detail, vec3(g + vec2(0.031, 0.017) * t, layer)).r;
+    float b = texture(detail, vec3(g * 1.37 + vec2(-0.023, 0.029) * t + 0.5, layer)).r;
+    float r = a * b * 4.0;
+    return vec2(1.0 + (r - 1.0) * waterParams.y, smoothstep(1.35, 2.1, r) * waterParams.z);
+}
+
 void main() {
     vec4 tile = texture(image, TexCoord);
     // Applied after the world values, so the dark floor's lift (floorValue.x)
     // does not wash the detail out.
-    vec3 detailMul = detailParams.x > 0.5 ? groundDetail() : vec3(1.0);
+    vec3 detailMul = vec3(1.0);
+    float glint = 0.0;
+    if (detailParams.x > 0.5) {
+        bool water = texture(detail, vec3(0.5, 0.5, floor(Ground.z + 0.5))).a < 0.5;
+        if (water) {
+            vec2 w = waterSurface();
+            detailMul = vec3(w.x);
+            glint = w.y;
+        } else {
+            detailMul = groundDetail();
+        }
+    }
     float lum = dot(tile.rgb, vec3(0.299, 0.587, 0.114));
     vec3 base = mix(vec3(lum), tile.rgb, floorValue.z);
     base = (floorValue.x + base * floorValue.y) * floorTint * Shade * detailMul;
@@ -101,6 +127,8 @@ void main() {
     vec3 light = texture(lightMap, screenUv).rgb * floorLight.x;
     light = light / (1.0 + light * floorLight.y);
     vec3 lit = base * (1.0 + light) + light * floorLight.z;
+    // Glints are light on the water: cool, and brighter where it is lit.
+    lit += glint * vec3(0.10, 0.17, 0.24) * (0.35 + light);
 
     float edge = length((screenUv - 0.5) * 2.0);
     lit *= 1.0 - floorVignette.x *
@@ -142,6 +170,7 @@ void TileRenderer::initBatchRenderer() {
   uniformLook = glGetUniformLocation(shaderProgram, "look");
   uniformViewportSize = glGetUniformLocation(shaderProgram, "viewportSize");
   uniformDetailParams = glGetUniformLocation(shaderProgram, "detailParams");
+  uniformWaterParams = glGetUniformLocation(shaderProgram, "waterParams");
 
   // The look's strengths are compile-time constants: set them once.
   namespace Look = Config::Look;
@@ -416,6 +445,8 @@ void TileRenderer::renderBatch() {
   glUniform3f(uniformDetailParams, detailTexture != 0 ? 1.0f : 0.0f,
               Config::Look::GROUND_DETAIL_TILES,
               Config::Look::GROUND_DETAIL_STRENGTH);
+  glUniform3f(uniformWaterParams, SDL_GetTicks() / 1000.0f,
+              Config::Look::WATER_RIPPLE, Config::Look::WATER_GLINT);
   glActiveTexture(GL_TEXTURE2);
   glBindTexture(GL_TEXTURE_2D_ARRAY, detailTexture);
   glActiveTexture(GL_TEXTURE0);

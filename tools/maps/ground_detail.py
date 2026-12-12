@@ -30,7 +30,7 @@ SRC = os.path.join(REPO, "art", "textures", "ground", "ambientcg")
 OUT = os.path.join(REPO, "assets", "maps", "planet_tiles_detail.png")
 SIZE = 256
 
-# Ground material -> texture. Water stays flat until it gets its own shader.
+# Ground material -> texture.
 TEXTURE = {
     "dust": "dirt", "scrub": "meadow", "rock": "rock", "high": "rock",
     "wet": "mud", "path": "dirt", "pad": "gravel", "scar": "gravel",
@@ -39,6 +39,10 @@ TEXTURE = {
     "redrock": "redrock", "beach": "sand", "jungle": "jungle", "mud": "mud",
     "marsh": "mud", "vine": "jungle", "cliff": "cliff", "ash": "gravel",
 }
+# Water: the shader scrolls two samples of this texture against each other
+# for moving ripples and glints. Marked by alpha 0 in the atlas.
+WATER = {"river", "water", "sea", "tidepool", "bog"}
+WATER_TEXTURE = "ice"
 # How much of the photo's own colour survives (the rest is its light and
 # dark only); the tile keeps the material's hue either way.
 HUE = 0.35
@@ -65,13 +69,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview", help="also write a labelled contact sheet")
     args = ap.parse_args()
-    layers = []
+    layers, alphas = [], []
     for name, *_ in MATERIALS:
-        tex = TEXTURE.get(name)
-        layers.append(layer(tex))
-        print(f"  {name:9s} <- {tex or '(flat)'}")
-    atlas = np.concatenate(layers, 0)
-    Image.fromarray((atlas * 255).astype(np.uint8), "RGB").convert("RGBA").save(OUT)
+        water = name in WATER
+        tex = WATER_TEXTURE if water else TEXTURE.get(name)
+        d = layer(tex)
+        if water:  # grey: the ripple pattern only, the tile keeps its blue
+            d = np.repeat(d.mean(-1, keepdims=True), 3, -1)
+        layers.append(d)
+        alphas.append(np.full((SIZE, SIZE, 1), 0.0 if water else 1.0, np.float32))
+        print(f"  {name:9s} <- {tex or '(flat)'}{' (water)' if water else ''}")
+    atlas = np.concatenate([np.concatenate(layers, 0), np.concatenate(alphas, 0)], -1)
+    Image.fromarray((atlas * 255).astype(np.uint8), "RGBA").save(OUT)
     print(f"wrote {OUT} ({len(layers)} layers of {SIZE}px)")
     if args.preview:
         cols = 6

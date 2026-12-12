@@ -31,6 +31,10 @@ constexpr float FLOOR_TINT_B = 1.25f;
 // tile's colour around 1, so the values above still hold on average.
 constexpr float GROUND_DETAIL_TILES = 5.0f;     // tiles per repeat (~2.6 m)
 constexpr float GROUND_DETAIL_STRENGTH = 1.0f;  // 0 = flat tiles, 1 = full
+// Water (river, lakes, sea, tide pools, bog): moving ripples and glints in
+// the tile shader, so water reads as a surface, not a blue floor (Clarity).
+constexpr float WATER_RIPPLE = 0.35f;  // how far the ripple moves the value
+constexpr float WATER_GLINT = 1.0f;    // glint brightness where ripples meet
 // Darkens the floor (only the floor) toward the screen edges.
 constexpr float FLOOR_VIGNETTE = 0.40f;
 constexpr float FLOOR_VIGNETTE_START = 0.35f;
