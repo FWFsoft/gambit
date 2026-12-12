@@ -39,12 +39,19 @@
 //                            healed and gathered before each; default crew
 //                            Volgore,Isaac,Mina,Zephyr; reports time to
 //                            kill, wipes, who took the damage, interrupts)
-//            [--instance]   (INSTANCE_0.md: the yard's planned pulls on
-//                            instance0.tmx, the crew set down 12 m short of
+//            [--instance]   (INSTANCE_0.md: the 15 planned pulls and three
+//                            bosses on instance0.tmx, the crew set down 12 m short of
 //                            each, the tank tagging its packs; permadeath: the
 //                            living are healed between pulls, the dead stay
 //                            dead, a wipe ends the run; reports rotation cycles before the first
-//                            kill, volleys kicked, deaths, healer spikes)
+//                            kill, volleys kicked, deaths, healer spikes;
+//                            with --seeds, how far the crew gets: "route
+//                            pull NN reached / cleared" for every pull)
+//            [--walk]       (with --instance: one god-mode hero walks the
+//                            route from the crash site to the last boss's
+//                            room; each pull is cleared by fiat, each door
+//                            must stop it until its gate dies, then let it
+//                            through, and the run must finish)
 //            [--idle Name]  (that bot follows the crew but never attacks
 //                            or blocks: "what if this archetype idles?")
 //            [--preset Name=Build] (G5 build lab: that bot gets the build's
@@ -65,6 +72,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <fstream>
@@ -79,6 +87,7 @@
 
 #include "AbilitySystem.h"
 #include "ArenaData.h"
+#include "ClickOrders.h"
 #include "CpuBuilds.h"
 #include "CrewBrain.h"
 #include "CrewPilot.h"
@@ -91,6 +100,8 @@
 #include "sim_metrics.h"
 #include "InMemoryChannel.h"
 #include "ItemRegistry.h"
+#include "MovementInput.h"
+#include "PathFinder.h"
 #include "Logger.h"
 #include "MatchDirector.h"
 #include "NetworkProtocol.h"
@@ -98,6 +109,7 @@
 #include "ServerGameState.h"
 #include "TerrainGrid.h"
 #include "TiledMap.h"
+#include "WalkBlocker.h"
 #include "WorldConfig.h"
 #include "config/TimingConfig.h"
 #include "transport/InMemoryServerTransport.h"
@@ -121,6 +133,9 @@ struct Bot {
   bool preset = false;
   bool presetDone = false;
   bool frozenSuit = false;
+  // --walk: the harness steers this bot (a unit direction), nothing else.
+  bool scripted = false;
+  float scriptX = 0.0f, scriptY = 0.0f;
   // stats
   int abilityCasts[Arena::SLOT_COUNT] = {0, 0, 0, 0, 0};
 };
@@ -375,9 +390,16 @@ class Simulation {
       }
     }
 
-    const auto input = bot.pilot.drive(
+    auto input = bot.pilot.drive(
         me, players, state->getEnemySystem()->getEnemies(), director.buildState(),
         collision.get(), rng, dtMs, tick, bot.idle);
+    if (bot.scripted) {  // --walk: the harness's move, the player's packet
+      input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+      input.moveX = MovementInput::toPacketAxis(bot.scriptX);
+      input.moveY = MovementInput::toPacketAxis(bot.scriptY);
+      input.buttons = 0;
+      input.attackTargetId = 0;
+    }
     for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
       uint8_t bit = static_cast<uint8_t>(1u << slot);
       if ((input.buttons & bit) && !(me.buttons & bit)) bot.abilityCasts[slot]++;
@@ -2771,11 +2793,28 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       }
     }
   }
+  // Every planned pull of the route, reached or not (a wipe ends the run),
+  // so the --seeds table shows how far the crew gets. A planned pull is
+  // cleared once its last step (its boss, if it has one) is.
+  auto routeKey = [](int p, const char* what) {
+    char key[48];
+    std::snprintf(key, sizeof(key), "route pull %02d %s", p, what);
+    return std::string(key);
+  };
+  if (summary) {
+    for (int p = 1; p <= lastPull; p++) {
+      (*summary)[routeKey(p, "reached")] = 0.0;
+      (*summary)[routeKey(p, "cleared")] = 0.0;
+    }
+  }
   bool runOver = false;
   for (size_t si = 0; si < steps.size() && !runOver; si++) {
     const int pull = static_cast<int>(si) + 1;
     const int mapPull = steps[si].mapPull;
     const bool bossStep = steps[si].boss;
+    const bool lastOfPull =
+        si + 1 == steps.size() || steps[si + 1].mapPull != mapPull;
+    if (summary) (*summary)[routeKey(mapPull, "reached")] = 1.0;
     for (int attempt = 1; attempt <= 2; attempt++) {
       // This pull's mobs, and where they stand.
       std::set<uint32_t> mine;
@@ -2788,7 +2827,10 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         cx += e.x;
         cy += e.y;
       }
-      if (mine.empty()) break;
+      if (mine.empty()) {  // all of it chained into an earlier pull and died
+        if (summary && lastOfPull) (*summary)[routeKey(mapPull, "cleared")] = 1.0;
+        break;
+      }
       cx /= mine.size();
       cy /= mine.size();
       // The pull's first pack (lowest index): the crew starts there.
@@ -2905,8 +2947,9 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       int t = 0, firstDeathTick = -1;
       // A boss step: its fight, second by second, and its tallies.
       uint32_t bossId = 0;
+      // (Boss 1's: Bosses 2 and 3 are stand-ins with no fight to report.)
       for (uint32_t id : mine) {
-        if (enemies.find(id)->isBoss()) bossId = id;
+        if (enemies.find(id)->isJuggernaut()) bossId = id;
       }
       SimMetrics::Run::BossReport bossReport;
       Enemy::Boss bossLast;
@@ -3286,6 +3329,9 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       std::sort(all.begin(), all.end());
       r.cyclesMedian = all.empty() ? 0.0f : all[all.size() / 2];
       reports.push_back(r);
+      if (summary && lastOfPull && r.cleared) {
+        (*summary)[routeKey(mapPull, "cleared")] = 1.0;
+      }
       if (bossId) {
         const float now = metrics.now();
         if (bossPhase != "Defeated") {
@@ -3396,11 +3442,13 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         }
       }
       if (!opts.quiet) {
-        std::printf("pull %d%s: %s in %.1fs, %d mobs (+%d chained), first kill "
+        std::printf("pull %d (route %d%s)%s: %s in %.1fs, %d mobs (+%d chained), "
+                    "first kill "
                     "%.1fs, loops before it %.0f (median), hero deaths %d, "
                     "volleys %d/%d/%d, on tank %.0f%%, worst 2 s %.0f, crew dps %.0f, "
                     "regroups %d\n",
-                    pull, attempt > 1 ? " (again)" : "",
+                    pull, mapPull, bossStep ? " boss" : "",
+                    attempt > 1 ? " (again)" : "",
                     r.cleared ? "CLEARED" : (r.wiped ? "WIPED" : "TIMED OUT"),
                     r.seconds, r.mobs, r.extra, r.firstDeath, r.cyclesMedian,
                     r.heroDeaths, r.castsStarted, r.castsKicked, r.castsLanded,
@@ -3544,6 +3592,232 @@ int runInstanceRoute(const Options& opts, unsigned seed,
   return metrics.balanced() ? 0 : 3;
 }
 
+// ---------------------------------------------------------------------------
+// --instance --walk: the whole instance on foot. One hero (god mode) walks
+// the planned route from the crash site to the last boss's room, steered by
+// the same move packets a player sends, along grid paths around the walls.
+// At each pull the harness clears the pull (as the F9 debug key does), the
+// stand-in for the crew's fight. Before the last of a door's gate group
+// dies, the hero walks into that door and must be stopped; after, the
+// server must open it and the hero must get through. The run must finish
+// in the last boss's room once every boss is dead. Prints each door, exits
+// non-zero on the first thing that fails.
+// ---------------------------------------------------------------------------
+int runInstanceWalk(const Options& opts, unsigned seed) {
+  Simulation sim(opts.mapPath, seed);
+  sim.addBot("Volgore");
+  sim.setGodMode();
+  Bot& hero = sim.allBots().front();
+  hero.scripted = true;
+  MatchDirector& director = *sim.game().getMatchDirector();
+  EnemySystem& enemies = *sim.game().getEnemySystem();
+  director.setQuestionsEnabled(false);
+  for (int t = 0; t < 60 * 120 && director.phase() != Arena::MatchPhase::Round;
+       t++) {
+    sim.step();
+  }
+  if (director.phase() != Arena::MatchPhase::Round) {
+    std::fprintf(stderr, "walk: never reached the run\n");
+    return 1;
+  }
+  auto& players = sim.game().getPlayers();
+  Player& me = players.at(hero.id);
+  const CollisionSystem* solid = sim.collisionSystem();
+  // Paths keep a wide berth: a wall's edge is a row of diamond tiles, and a
+  // walk straight along it catches on their corners.
+  WalkBlocker walkBlocker(solid, Arena::Tuning::PLAYER_RADIUS + 24.0f);
+  const Path::BlockedFn blocked = [&](float x, float y) {
+    return walkBlocker(x, y);
+  };
+  int failures = 0;
+  auto fail = [&](const std::string& what) {
+    std::printf("  FAILED: %s (hero at %.0f, %.0f)\n", what.c_str(), me.x, me.y);
+    failures++;
+  };
+  auto stand = [&](int ticks) {
+    hero.scriptX = hero.scriptY = 0.0f;
+    for (int t = 0; t < ticks; t++) sim.step();
+  };
+  // Walk to (gx, gy) along a grid path, replanning when pushed off it.
+  // True once within `near` of it.
+  auto walkTo = [&](float gx, float gy, float near) {
+    for (int plan = 0; plan < 12; plan++) {
+      if (std::hypot(gx - me.x, gy - me.y) <= near) break;
+      const std::vector<Path::Point> way =
+          Path::find(me.x, me.y, gx, gy, blocked, 40.0f, 800000);
+      if (std::getenv("GAMBIT_WALK_DEBUG")) {
+        std::printf("      plan %d from (%.0f, %.0f) to (%.0f, %.0f): %zu points\n", plan,
+                    me.x, me.y, gx, gy, way.size());
+      }
+      bool offTrack = false;
+      for (const Path::Point& w : way) {
+        int ticks = 0;
+        float best = 1e9f;
+        int still = 0;
+        while (std::hypot(w.x - me.x, w.y - me.y) > 18.0f) {
+          const float dx = w.x - me.x, dy = w.y - me.y;
+          const float d = std::hypot(dx, dy);
+          // Caught on a tile's corner: angle off it, as a player would.
+          static const float WIGGLE[] = {0.0f, 0.6f, -0.6f, 1.2f, -1.2f};
+          const float a = WIGGLE[(still / 15) % 5];
+          hero.scriptX = (dx * std::cos(a) - dy * std::sin(a)) / d;
+          hero.scriptY = (dx * std::sin(a) + dy * std::cos(a)) / d;
+          sim.step();
+          if (d < best - 1.0f) {
+            best = d;
+            still = 0;
+          } else if (++still > 150) {  // 2.5 s without getting closer
+            offTrack = true;
+            break;
+          }
+          if (++ticks > 60 * 30) {
+            offTrack = true;
+            break;
+          }
+        }
+        if (offTrack) break;
+      }
+    }
+    hero.scriptX = hero.scriptY = 0.0f;
+    return std::hypot(gx - me.x, gy - me.y) <= near;
+  };
+  // Every living enemy of a set dies, credited to the hero.
+  auto kill = [&](const std::vector<uint32_t>& ids) {
+    for (uint32_t id : ids) {
+      const Enemy* e = enemies.find(id);
+      if (e && e->state != EnemyState::Dead) enemies.damageEnemy(id, 1e9f, hero.id);
+    }
+    stand(10);  // the director sees the deaths and opens what they held
+  };
+
+  // The doors, and the gate groups that hold them.
+  struct Door {
+    int n = -1;
+    float x = 0, y = 0;
+  };
+  std::map<int, Door> doors;
+  for (const CollisionShape& shape : solid->getShapes()) {
+    const int n = CollisionSystem::doorOf(shape);
+    if (n < 0) continue;
+    doors[n] = {n, shape.aabb.x + shape.aabb.width * 0.5f,
+                shape.aabb.y + shape.aabb.height * 0.5f};
+  }
+  auto gateLeft = [&](int n) {
+    std::vector<uint32_t> ids;
+    for (const auto& [id, e] : enemies.getEnemies()) {
+      if (e.gate == n && e.state != EnemyState::Dead) ids.push_back(id);
+    }
+    return ids;
+  };
+  // The planned route's steps (as --instance: each pull, then its boss).
+  int lastPull = 0;
+  for (const auto& [id, e] : enemies.getEnemies()) lastPull = std::max(lastPull, e.pull);
+  std::printf("Instance walk: %zu doors, %d planned pulls, crash site (%.0f, %.0f)\n",
+              doors.size(), lastPull, me.x, me.y);
+  if (doors.empty() || lastPull == 0) fail("no doors or no planned pulls on the map");
+  std::set<int> opened;
+  for (int pull = 1; pull <= lastPull && failures == 0; pull++) {
+    for (int bossStep = 0; bossStep <= 1 && failures == 0; bossStep++) {
+      std::vector<uint32_t> mine;
+      float cx = 0, cy = 0;
+      for (const auto& [id, e] : enemies.getEnemies()) {
+        if (e.pull != pull || e.isBoss() != (bossStep == 1) ||
+            e.state == EnemyState::Dead || e.mob == Arena::InstanceMob::Pylon)
+          continue;
+        mine.push_back(id);
+        cx += e.x;
+        cy += e.y;
+      }
+      if (mine.empty()) continue;
+      cx /= mine.size();
+      cy /= mine.size();
+      if (!walkTo(cx, cy, 5.0f * 55.0f)) {
+        fail("could not walk to pull " + std::to_string(pull) +
+             (bossStep ? " (boss)" : ""));
+        break;
+      }
+      std::printf("  pull %2d%s: walked in (%zu mobs), clock %.0f s\n", pull,
+                  bossStep ? " boss" : "     ", mine.size(), director.instanceRun().clock);
+      // This pull's pylons too (they stand apart from their pack).
+      for (const auto& [id, e] : enemies.getEnemies()) {
+        if (e.pull == pull && !bossStep && e.mob == Arena::InstanceMob::Pylon &&
+            e.state != EnemyState::Dead)
+          mine.push_back(id);
+      }
+      // Doors this pull's deaths will open: shut now, and a wall.
+      std::vector<int> opening;
+      for (const auto& [n, door] : doors) {
+        const std::vector<uint32_t> left = gateLeft(n);
+        if (left.empty()) continue;
+        bool all = true;
+        for (uint32_t id : left) {
+          all = all && std::find(mine.begin(), mine.end(), id) != mine.end();
+        }
+        if (all) opening.push_back(n);
+      }
+      for (int n : opening) {
+        const Door& door = doors[n];
+        if (director.instanceRun().doorsOpen & (1u << n)) {
+          fail("door " + std::to_string(n) + " is open before its gate died");
+          continue;
+        }
+        // Up to the door, then straight into it for 3 s.
+        const float side = me.x < door.x ? -1.0f : 1.0f;
+        walkTo(door.x + side * 2.5f * 55.0f, door.y, 1.5f * 55.0f);
+        for (int t = 0; t < 180; t++) {
+          hero.scriptX = -side;
+          hero.scriptY = 0.0f;
+          sim.step();
+        }
+        stand(1);
+        if ((me.x - door.x) * side < 0.0f) {
+          fail("walked through door " + std::to_string(n) + " while it was shut");
+        } else {
+          std::printf("    door %d shut: the hero is stopped %.1f m short of it\n", n,
+                      (std::abs(me.x - door.x) - Arena::Tuning::PLAYER_RADIUS) / 55.0f);
+        }
+      }
+      kill(mine);
+      // Anything else that came along (a skipped pack it walked past).
+      std::vector<uint32_t> hangers;
+      for (const auto& [id, e] : enemies.getEnemies()) {
+        if (e.state != EnemyState::Dead && !e.campGuard && e.gate < 0) hangers.push_back(id);
+      }
+      kill(hangers);
+      for (int n : opening) {
+        const Door& door = doors[n];
+        if (!(director.instanceRun().doorsOpen & (1u << n))) {
+          fail("door " + std::to_string(n) + " stayed shut after its gate died");
+          continue;
+        }
+        const float side = me.x < door.x ? 1.0f : -1.0f;
+        if (!walkTo(door.x + side * 3.0f * 55.0f, door.y, 1.0f * 55.0f)) {
+          fail("could not walk through open door " + std::to_string(n));
+          continue;
+        }
+        opened.insert(n);
+        std::printf("    door %d opened when its gate died; walked through\n", n);
+      }
+    }
+  }
+  // The end: the last boss's room, every door open and every boss dead.
+  const MatchDirector::InstanceRun& run = director.instanceRun();
+  if (failures == 0) {
+    if (!walkTo(run.finishX, run.finishY, run.finishR * 0.5f)) {
+      fail("could not walk into the last boss's room");
+    }
+    stand(5);
+  }
+  if (failures == 0 && opened.size() != doors.size()) fail("not every door was opened");
+  if (failures == 0 && !run.finished) fail("the run did not finish in the last room");
+  if (failures == 0 && run.failed) fail("the run failed");
+  std::printf("Instance walk: %s, %zu of %zu doors opened on the way, forces %d / %d, "
+              "clock %.0f s\n",
+              failures == 0 ? "the crash site to the last boss's room" : "FAILED",
+              opened.size(), doors.size(), run.forces, run.forcesRequired, run.clock);
+  return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
   Options opts;
   unsigned seed = 7;
@@ -3552,6 +3826,7 @@ int main(int argc, char** argv) {
   bool checkRoles = false;
   int packPulls = 0;
   bool instanceRoute = false;
+  bool instanceWalk = false;  // with --instance: walk the route on foot
 
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
@@ -3684,6 +3959,7 @@ int main(int argc, char** argv) {
     else if (arg == "--camp") opts.camp = true;
     else if (arg == "--metrics") opts.metrics = next();
     else if (arg == "--instance") instanceRoute = true;
+    else if (arg == "--walk") instanceWalk = true;
   }
 
   Logger::init();
@@ -3698,6 +3974,7 @@ int main(int argc, char** argv) {
     if (opts.mapPath == "assets/maps/arena.tmx") {
       opts.mapPath = "assets/maps/instance0.tmx";
     }
+    if (instanceWalk) return runInstanceWalk(opts, seed);
     if (seeds == 0) return runInstanceRoute(opts, seed);
     return runRouteBatch(opts, seed, seeds);
   }

@@ -1043,6 +1043,13 @@ set_tests_properties(InstanceRoute PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     PASS_REGULAR_EXPRESSION "play signals"
     FAIL_REGULAR_EXPRESSION "LEDGER OUT OF BALANCE")
+# The whole of Instance 0 on foot: every door shut until its gate dies, then
+# open, and the run finishes in the last boss's room.
+add_test(NAME InstanceWalk COMMAND ArenaSim --instance --walk --seed 1)
+set_tests_properties(InstanceWalk PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    PASS_REGULAR_EXPRESSION "4 of 4 doors opened"
+    FAIL_REGULAR_EXPRESSION "FAILED")
 add_test(NAME ManagedCrew COMMAND ArenaSim --check-crew)
 add_test(NAME RoleAwareCrew COMMAND ArenaSim --check-roles)
 set_tests_properties(ManagedCrew RoleAwareCrew PROPERTIES

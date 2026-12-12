@@ -189,31 +189,75 @@ static std::string enemyKey(EnemyKind kind) {
 
 const char* enemyName(EnemyKind kind) { return Text::cstr(enemyKey(kind)); }
 
-// Instance 0's segment 1 mobs (docs/design/INSTANCE_0_PACKS.md). Health is
-// a first guess: the target is that every hero goes through their whole
-// rotation two or three times before anything in a pull dies (a human,
-// 2026-12-07), measured with ArenaSim --instance, not a kill time.
+// Instance 0's mobs (docs/design/INSTANCE_0_PACKS.md). Health is a first
+// guess: the target is that every hero goes through their whole rotation
+// two or three times before anything in a pull dies (a human, 2026-12-07),
+// measured with ArenaSim --instance, not a kill time. Segments 2 and 3 are
+// stand-ins on segment 1's scale (mid 2,200 to 2,800, anchor 5,000 to
+// 6,000, the mini-boss and bosses near the Juggernaut's 20,000), not tuned.
 const InstanceMobDef& instanceMobDef(InstanceMob mob) {
+  using K = EnemyKind;
   static const InstanceMobDef DEFS[INSTANCE_MOB_COUNT] = {
-      {"none", "", EnemyKind::VenoxaridGrunt, false, 0, 0, 1.0f, false, false, 0},
-      {"thug", "Gutter Thug", EnemyKind::VenoxaridGrunt, false, 2000.0f, 8.0f,
-       1.0f, false, false, 0},
-      {"enforcer", "Enforcer", EnemyKind::VenoxaridGrunt, true, 2800.0f, 10.0f,
-       1.0f, false, false, 0},
-      {"hexer", "Hexer", EnemyKind::VenoxaridChanneler, false, 2200.0f, 10.0f,
-       1.0f, false, true, 0},
-      {"hulk", "Yard Hulk", EnemyKind::VenoxaridBehemoth, false, 6000.0f,
-       24.0f, 0.85f, true, false, 0},
-      {"ringleader", "Ringleader", EnemyKind::VenoxaridGrunt, true, 5000.0f,
-       20.0f, 1.35f, true, false, 0xFFC850},
-      {"pylon", "Hex Pylon", EnemyKind::VenoxaridHexTotem, false, 2500.0f, 0.0f,
-       1.2f, true, false, 0},
+      {"none", "", K::VenoxaridGrunt, K::VenoxaridGrunt, false, 0, 0, 1.0f,
+       false, false, 0},
+      {"thug", "Gutter Thug", K::VenoxaridGrunt, K::VenoxaridGrunt, false,
+       2000.0f, 8.0f, 1.0f, false, false, 0},
+      {"enforcer", "Enforcer", K::VenoxaridGrunt, K::VenoxaridGrunt, true,
+       2800.0f, 10.0f, 1.0f, false, false, 0},
+      {"hexer", "Hexer", K::VenoxaridChanneler, K::VenoxaridChanneler, false,
+       2200.0f, 10.0f, 1.0f, false, true, 0},
+      {"hulk", "Yard Hulk", K::VenoxaridBehemoth, K::VenoxaridBehemoth, false,
+       6000.0f, 24.0f, 0.85f, true, false, 0},
+      {"ringleader", "Ringleader", K::VenoxaridGrunt, K::VenoxaridGrunt, true,
+       5000.0f, 20.0f, 1.35f, true, false, 0xFFC850},
+      {"pylon", "Hex Pylon", K::VenoxaridHexTotem, K::VenoxaridHexTotem, false,
+       2500.0f, 0.0f, 1.2f, true, false, 0},
       // Boss 1. Health: about 2 minutes at the crew's measured single-target
       // damage (~150 a second on 2026-12-10, a quarter of what they deal to
       // packs). An agent's call, for review; not tuned to the crew's
       // survival.
-      {"iron_juggernaut", "Iron Juggernaut", EnemyKind::VenoxaridJuggernaut,
-       true, 20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0},
+      {"iron_juggernaut", "Iron Juggernaut", K::VenoxaridJuggernaut,
+       K::VenoxaridJuggernaut, true, 20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE,
+       1.6f, true, false, 0},
+      // ---- Segment 2: the Brood Pens ----
+      {"brood_hexer", "Brood Hexer", K::VenoxaridChanneler,
+       K::VenoxaridChanneler, false, 2400.0f, 10.0f, 1.0f, false, true,
+       0x9CFF70},  // sickly green
+      {"chain_warden", "Chain Warden", K::VenoxaridWarden, K::VenoxaridWarden,
+       false, 5500.0f, 22.0f, 1.0f, true, false, 0},
+      {"bleeder", "Bleeder", K::VenoxaridGrunt, K::VenoxaridGrunt, false,
+       2600.0f, 10.0f, 1.0f, false, false, 0xFF5A50},  // blood red
+      // From eggs (not on the map yet). The Diver's own rules (nothing
+      // hurts it, control kills it) are kept off it (EnemySystem.cpp).
+      {"hatchling", "Hatchling", K::VenoxaridDiver, K::VenoxaridDiver, false,
+       600.0f, 6.0f, 0.8f, false, false, 0},
+      // Boss 2's add (not on the map yet).
+      {"coil_spawn", "Coil Spawn", K::VenoxaridGrunt, K::VenoxaridGrunt, false,
+       1500.0f, 8.0f, 0.9f, false, false, 0xB478FF},  // violet
+      // ---- Segment 3: the Altar approach ----
+      // White ritual paint: a multiplied tint cannot whiten, so chalk blue.
+      {"cutter", "Cutter", K::VenoxaridGrunt, K::VenoxaridGrunt, true, 2500.0f,
+       10.0f, 1.0f, false, false, 0xC8D8FF},
+      {"chosen", "Altar Chosen", K::VenoxaridChanneler, K::VenoxaridChanneler,
+       false, 5200.0f, 16.0f, 1.3f, false, true, 0xFFD2A0},  // ochre paint
+      // The prisoner's body, but nothing can hit a prisoner (isPrisoner):
+      // it plays as a grunt and only looks like one.
+      {"venomling", "Venomling", K::VenoxaridGrunt, K::VenoxaridPrisoner,
+       false, 1600.0f, 6.0f, 0.9f, false, false, 0x80FF90},  // green glow
+      {"colossus", "Slag Colossus", K::MagnarokBurner, K::MagnarokBurner,
+       false, 18000.0f, 26.0f, 1.4f, true, false, 0},
+      // Binds the Colossus (not on the map yet).
+      {"conduit", "Conduit Pylon", K::VenoxaridHexTotem, K::VenoxaridHexTotem,
+       false, 2500.0f, 0.0f, 1.2f, true, false, 0xFFA040},  // orange
+      // Boss 2 and Boss 3 have no model yet: each borrows a body nothing
+      // else in its segment wears, tinted and drawn larger (a Clarity
+      // cost, DECISIONS.md). No script yet (EnemyBoss.cpp is Boss 1's).
+      {"brood_overlord", "Brood Overlord", K::VenoxaridBehemoth,
+       K::VenoxaridBehemoth, false, 20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE,
+       1.5f, true, false, 0xC080FF},  // brood violet
+      {"altar_fiend", "The Altar Fiend", K::VenoxaridJuggernaut,
+       K::VenoxaridJuggernaut, true, 22000.0f, Tuning::Inst::JUG_MELEE_DAMAGE,
+       1.75f, true, false, 0xFF6A5A},  // altar crimson
   };
   const int i = static_cast<int>(mob);
   assert(i >= 0 && i < INSTANCE_MOB_COUNT);

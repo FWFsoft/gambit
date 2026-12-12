@@ -21,6 +21,67 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: All of Instance 0 is on the map, segments 2 and 3 as stand-ins
+- **Decision:** `assets/maps/instance0.tmx` is now the whole instance
+  (`generate_instance.py --segments 1,2,3`): all 15 planned pulls, three
+  boss rooms and four doors (den door: the four pylons; Boss 1 exit: the
+  Iron Juggernaut; Boss 2 exit: the Brood Overlord; gate room exit: the
+  Slag Colossus). The Altar Fiend holds no door; the run now finishes when
+  **every boss is dead**, every door is open and a hero stands in its room
+  (before, the finish asked only for open doors, so with a doorless last
+  boss you could walk in and win). Every segment 2 and 3 mob is a plain
+  melee or caster stand-in with its kit's body, tint and CC immunity
+  (INSTANCE_0_PACKS.md) and no mechanics. Health on segment 1's scale, not
+  tuned: Brood Hexer 2,400, Bleeder 2,600, Cutter 2,500, Venomling 1,600,
+  Chain Warden 5,500, Altar Chosen 5,200 (drawn 1.3x), Slag Colossus
+  18,000, Brood Overlord 20,000, Altar Fiend 22,000. Rows exist for
+  Hatchling, Coil Spawn and Conduit Pylon but none is placed: they come
+  with eggs, Boss 2 and the Colossus's bind.
+- **Bodies:** Boss 2 and Boss 3 have no model yet. The **Brood Overlord**
+  wears the Yard Hulk's Behemoth body, tinted brood violet and drawn 1.5x;
+  no Hulk stands in segment 2, so it never shares a room with the body it
+  borrows. The **Altar Fiend** wears the Iron Juggernaut's body, tinted
+  altar crimson and drawn 1.75x (the largest thing in the instance); Boss 1
+  is dead by then. The **Venomling** looks like the Warden's prisoner (the
+  plan's body) but plays as a grunt, since nothing can hit a prisoner (a
+  new `look` field on the mob row: the sheet the client draws). The
+  Cutter's "white ritual paint" is a chalk-blue tint: a multiplied tint
+  cannot whiten.
+- **Client:** the client now draws every instance mob's row tint and size
+  (the server already scaled its hit radius). This changes segment 1 too,
+  as its rows always said: the Ringleader is gold and 1.35x, the Hulk
+  0.85x, the pylons 1.2x and the Juggernaut 1.6x.
+- **Pillars:** Strategic Crunch is served: the whole route exists, so the
+  run's length, the boss gates and the forces bar can be judged end to end.
+  **Clarity is traded against** until the models land. Two bosses borrow
+  bodies the crew has already fought (a tint and size are a weaker read
+  than a silhouette). A Venomling wears the body that is a friend on the
+  planet. A Cutter is an Enforcer in chalk blue. Everything has a plain
+  attack in place of its telegraphed mechanic. The mob and boss cards each
+  pay one of these back.
+  The finish rule serves Comradery (the last boss is the team's climax,
+  not a doorway to slip past). A Crunch risk to watch, from the approved
+  layout, not this change: the two long walks between segments (`walk1`,
+  about 200 m from the Boss 1 exit to the pens; `walk2` from Boss 2 to the
+  gate room) are empty corridor, which is the dead time the pillar warns
+  about. The walk harness took about a minute on the first one.
+- **Why:** the Blue Zone board card: the map first, every mob present, and
+  the CPU crew walking the full route, so each mob and boss card fills in
+  one mob. Measured (`ArenaSim --instance --brain --seed 1 --seeds 8`, the
+  sim sets the crew down at each pull): all 15 planned pulls and all three
+  bosses cleared on 7 of 8 seeds; one seed wiped on the Brood Overlord and
+  never reached segment 3. Bosses take 134 s (Juggernaut), 139 s
+  (Overlord), 115 s (Colossus) and 157 s (Altar Fiend) on average. On foot
+  (`ArenaSim --instance --walk`), one hero walks from the crash site to the
+  Altar Fiend's room, stopped at each door until its gate dies.
+- **Status:** Built, needs review
+- **Where:** `tools/maps/generate_instance.py`, `assets/maps/instance0.tmx`,
+  `include/ArenaData.h` / `src/ArenaData.cpp` (`InstanceMob`, mob rows),
+  `src/EnemyInstance.cpp`, `src/EnemySystem.cpp` (planet rules kept off
+  instance bodies), `include/Enemy.h` (`isBoss`, `isJuggernaut`),
+  `src/MatchDirector.cpp` (finish), `src/ArenaView.cpp` (tint, size, look),
+  `tests/test_instance_map.cpp`, `tests/arena_sim.cpp` (`--walk`, route rows)
+
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
   (`DEFENDER_TAUNT_MS`, the same as Suds' and Namora's), on top of its

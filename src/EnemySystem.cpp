@@ -60,6 +60,8 @@ void EnemySystem::spawnAllEnemies() {
     SpawnOptions options;
     options.campGuard = true;
     options.elite = spawnPoint.elite;
+    // An instance's Chain Warden wears the Warden's body, not its chains.
+    if (spawnPoint.mob != Arena::InstanceMob::None) options.prisoners = 0;
     uint32_t id = spawn(spawnPoint.type, spawnPoint.x, spawnPoint.y, options);
     enemies[id].spawnIndex = static_cast<uint32_t>(i);
     if (spawnPoint.mob != Arena::InstanceMob::None) {
@@ -722,8 +724,9 @@ void EnemySystem::updateEnemy(Enemy& enemy,
       enemy.winded() ? Arena::Tuning::WINDED_ATTACK_RATE : 1.0f;
 
   // The Diver plays by its own rules: nothing hurts it, any control kills
-  // it (issue #107).
-  if (enemy.type == EnemyKind::VenoxaridDiver) {
+  // it (issue #107). Not an instance mob on its body (the Hatchling).
+  const bool planetRules = enemy.mob == Arena::InstanceMob::None;
+  if (enemy.type == EnemyKind::VenoxaridDiver && planetRules) {
     updateDiver(enemy, players, effectManager, deltaTime);
     return;
   }
@@ -731,7 +734,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     updatePrisoner(enemy, deltaTime);
     return;
   }
-  if (enemy.type == EnemyKind::VenoxaridWarden) {
+  if (enemy.type == EnemyKind::VenoxaridWarden && planetRules) {
     if (std::abs(enemy.vx) + std::abs(enemy.vy) > 5.0f) {
       float v = std::sqrt(enemy.vx * enemy.vx + enemy.vy * enemy.vy);
       enemy.faceX = enemy.vx / v;
@@ -764,7 +767,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     }
   }
   // The Burner's fire burns whatever else it is doing (#126).
-  if (enemy.type == EnemyKind::MagnarokBurner) {
+  if (enemy.type == EnemyKind::MagnarokBurner && planetRules) {
     updateBurner(enemy, players, deltaTime);
   }
 
@@ -984,8 +987,8 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     if (!confused && !silenced && updateHexer(enemy, players, deltaTime)) {
       return;
     }
-  } else if (enemy.type == EnemyKind::VenoxaridChanneler && !confused &&
-             !silenced &&
+  } else if (enemy.type == EnemyKind::VenoxaridChanneler &&
+             enemy.mob == Arena::InstanceMob::None && !confused && !silenced &&
              updateChanneler(enemy, players, mods.canMove,
                              mods.movementSpeedMultiplier, deltaTime)) {
     return;
@@ -1416,7 +1419,7 @@ void EnemySystem::beginAttack(Enemy& enemy, const Target& target) {
                             enemy.attackRange + 60.0f, 70.0f, enemy.windupMs);
     // What it really hits (resolveAttack): a swarmer body's wide bite, or
     // a brute body's slam on where the target stood.
-    if (enemy.isBoss()) {
+    if (enemy.isJuggernaut()) {
       // Hammer Arm: the tank takes it (a defensive, the healer's
       // attention); noted as basic, so nobody steps out of it.
       noteTelegraph(enemy, "Hammer Arm", enemy.aimX, enemy.aimY, 0, 0, 100.0f,

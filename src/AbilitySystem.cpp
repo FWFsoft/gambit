@@ -1195,7 +1195,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     glanced = true;
   }
   // Boss 1 Breached: its shield broken, it takes more from everyone.
-  if (enemy.isBoss() && enemy.boss.breachedMs > 0.0f) {
+  if (enemy.isJuggernaut() && enemy.boss.breachedMs > 0.0f) {
     damage *= Arena::Tuning::Inst::JUG_BREACHED_TAKEN;
   }
   // A quenched Burner is Brittle (#126).
