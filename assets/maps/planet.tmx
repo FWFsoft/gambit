@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="800" height="800" tilewidth="64" tileheight="64" infinite="0" nextlayerid="14" nextobjectid="5414">
+<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="800" height="800" tilewidth="64" tileheight="64" infinite="0" nextlayerid="14" nextobjectid="5689">
   <properties>
     <property name="generator" value="tools/maps/generate_planet.py --seed 3 --size 800 --site 0" />
     <property name="zone_scale" type="float" value="1.75" />
@@ -2933,109 +2933,109 @@ eNrt3c1y29YShVG+/4PYQmS9Y0apxEnZAQGcPv2zdtU3zaXoSa8LUXy9zMzMzMzMzMzMzMzMzMzMzMzM
         <property name="elite" type="bool" value="true" />
       </properties>
     </object>
-    <object id="5396" name="Civilian_1" x="6518.3" y="9974.4">
+    <object id="5671" name="Civilian_1" x="6518.3" y="9974.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_kid" />
       </properties>
     </object>
-    <object id="5397" name="Civilian_2" x="11942.6" y="9456.2">
+    <object id="5672" name="Civilian_2" x="11942.6" y="9456.2">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_kid" />
       </properties>
     </object>
-    <object id="5398" name="Civilian_3" x="7586.2" y="9418.8">
+    <object id="5673" name="Civilian_3" x="7586.2" y="9418.8">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_businessman" />
       </properties>
     </object>
-    <object id="5399" name="Civilian_4" x="10925.4" y="11052.0">
+    <object id="5674" name="Civilian_4" x="10925.4" y="11052.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grandma" />
       </properties>
     </object>
-    <object id="5400" name="Civilian_5" x="6517.8" y="11092.7">
+    <object id="5675" name="Civilian_5" x="6517.8" y="11092.7">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grandma" />
       </properties>
     </object>
-    <object id="5401" name="Civilian_6" x="6522.9" y="11053.4">
+    <object id="5676" name="Civilian_6" x="6522.9" y="11053.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_businessman" />
       </properties>
     </object>
-    <object id="5402" name="Civilian_7" x="8704.4" y="11013.6">
+    <object id="5677" name="Civilian_7" x="8704.4" y="11013.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_kid" />
       </properties>
     </object>
-    <object id="5403" name="Civilian_8" x="8647.9" y="11073.8">
+    <object id="5678" name="Civilian_8" x="8647.9" y="11073.8">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grandma" />
       </properties>
     </object>
-    <object id="5404" name="Civilian_9" x="9865.0" y="8342.8">
+    <object id="5679" name="Civilian_9" x="9865.0" y="8342.8">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_businessman" />
       </properties>
     </object>
-    <object id="5405" name="Civilian_10" x="9792.9" y="10498.7">
+    <object id="5680" name="Civilian_10" x="9792.9" y="10498.7">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_kid" />
       </properties>
     </object>
-    <object id="5406" name="Civilian_11" x="6567.9" y="8857.6">
+    <object id="5681" name="Civilian_11" x="6567.9" y="8857.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grandma" />
       </properties>
     </object>
-    <object id="5407" name="Civilian_12" x="6526.2" y="8881.2">
+    <object id="5682" name="Civilian_12" x="6526.2" y="8881.2">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grandma" />
       </properties>
     </object>
-    <object id="5408" name="Civilian_13" x="7634.4" y="7276.0">
+    <object id="5683" name="Civilian_13" x="7634.4" y="7276.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grandma" />
       </properties>
     </object>
-    <object id="5409" name="Civilian_14" x="7672.7" y="7237.4">
+    <object id="5684" name="Civilian_14" x="7672.7" y="7237.4">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_kid" />
       </properties>
     </object>
-    <object id="5410" name="Civilian_15" x="12058.5" y="8334.3">
+    <object id="5685" name="Civilian_15" x="12058.5" y="8334.3">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grandma" />
       </properties>
     </object>
-    <object id="5411" name="Civilian_16" x="9802.6" y="11565.0">
+    <object id="5686" name="Civilian_16" x="9802.6" y="11565.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_businessman" />
       </properties>
     </object>
-    <object id="5412" name="Civilian_17" x="7593.8" y="12720.5">
+    <object id="5687" name="Civilian_17" x="7593.8" y="12720.5">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grandma" />
       </properties>
     </object>
-    <object id="5413" name="Civilian_18" x="7627.1" y="8329.6">
+    <object id="5688" name="Civilian_18" x="7627.1" y="8329.6">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_businessman" />
@@ -33776,27 +33776,1952 @@ eNrt3c1y29YShVG+/4PYQmS9Y0apxEnZAQGcPv2zdtU3zaXoSa8LUXy9zMzMzMzMzMzMzMzMzMzMzMzM
       </properties>
       <point />
     </object>
+    <object id="5392" name="cliff_rock_4277" type="cliff_rock" x="-3200.0" y="6656.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.05" />
+      </properties>
+      <point />
+    </object>
+    <object id="5393" name="cliff_rock_4278" type="cliff_rock" x="-4032.0" y="7456.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.01" />
+      </properties>
+      <point />
+    </object>
+    <object id="5394" name="cliff_rock_4279" type="cliff_rock" x="-4160.0" y="8480.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.05" />
+      </properties>
+      <point />
+    </object>
+    <object id="5395" name="cliff_rock_4280" type="cliff_rock" x="-1376.0" y="4784.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.97" />
+      </properties>
+      <point />
+    </object>
+    <object id="5396" name="cliff_rock_4281" type="cliff_rock" x="-8192.0" y="14912.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.93" />
+      </properties>
+      <point />
+    </object>
+    <object id="5397" name="cliff_rock_4282" type="cliff_rock" x="-7264.0" y="13616.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.81" />
+      </properties>
+      <point />
+    </object>
+    <object id="5398" name="cliff_rock_4283" type="cliff_rock" x="-9088.0" y="14912.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.05" />
+      </properties>
+      <point />
+    </object>
+    <object id="5399" name="cliff_rock_4284" type="cliff_rock" x="-704.0" y="5408.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.01" />
+      </properties>
+      <point />
+    </object>
+    <object id="5400" name="cliff_rock_4285" type="cliff_rock" x="-928.0" y="4528.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.19" />
+      </properties>
+      <point />
+    </object>
+    <object id="5401" name="cliff_rock_4286" type="cliff_rock" x="-11808.0" y="15600.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.3" />
+      </properties>
+      <point />
+    </object>
+    <object id="5402" name="cliff_rock_4287" type="cliff_rock" x="-1696.0" y="5648.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.89" />
+      </properties>
+      <point />
+    </object>
+    <object id="5403" name="cliff_rock_4288" type="cliff_rock" x="-7104.0" y="8160.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.18" />
+      </properties>
+      <point />
+    </object>
+    <object id="5404" name="cliff_rock_4289" type="cliff_rock" x="-4224.0" y="8608.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.04" />
+      </properties>
+      <point />
+    </object>
+    <object id="5405" name="cliff_rock_4290" type="cliff_rock" x="-3040.0" y="6800.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.07" />
+      </properties>
+      <point />
+    </object>
+    <object id="5406" name="cliff_rock_4291" type="cliff_rock" x="-10304.0" y="8800.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5407" name="cliff_rock_4292" type="cliff_rock" x="-6176.0" y="7856.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.09" />
+      </properties>
+      <point />
+    </object>
+    <object id="5408" name="cliff_rock_4293" type="cliff_rock" x="-6880.0" y="8240.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.86" />
+      </properties>
+      <point />
+    </object>
+    <object id="5409" name="cliff_rock_4294" type="cliff_rock" x="-992.0" y="5616.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.79" />
+      </properties>
+      <point />
+    </object>
+    <object id="5410" name="cliff_rock_4295" type="cliff_rock" x="-3360.0" y="9072.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.86" />
+      </properties>
+      <point />
+    </object>
+    <object id="5411" name="cliff_rock_4296" type="cliff_rock" x="-7424.0" y="14656.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.25" />
+      </properties>
+      <point />
+    </object>
+    <object id="5412" name="cliff_rock_4297" type="cliff_rock" x="-6496.0" y="12944.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.06" />
+      </properties>
+      <point />
+    </object>
+    <object id="5413" name="cliff_rock_4298" type="cliff_rock" x="-8640.0" y="15264.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.2" />
+      </properties>
+      <point />
+    </object>
+    <object id="5414" name="cliff_rock_4299" type="cliff_rock" x="-6624.0" y="13008.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.82" />
+      </properties>
+      <point />
+    </object>
+    <object id="5415" name="cliff_rock_4300" type="cliff_rock" x="-7872.0" y="14208.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.27" />
+      </properties>
+      <point />
+    </object>
+    <object id="5416" name="cliff_rock_4301" type="cliff_rock" x="-1856.0" y="5344.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.77" />
+      </properties>
+      <point />
+    </object>
+    <object id="5417" name="cliff_rock_4302" type="cliff_rock" x="-8576.0" y="15104.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.9" />
+      </properties>
+      <point />
+    </object>
+    <object id="5418" name="cliff_rock_4303" type="cliff_rock" x="-12384.0" y="15984.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.29" />
+      </properties>
+      <point />
+    </object>
+    <object id="5419" name="cliff_rock_4304" type="cliff_rock" x="-3808.0" y="6800.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.86" />
+      </properties>
+      <point />
+    </object>
+    <object id="5420" name="cliff_rock_4305" type="cliff_rock" x="-13280.0" y="15056.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.83" />
+      </properties>
+      <point />
+    </object>
+    <object id="5421" name="cliff_rock_4306" type="cliff_rock" x="-3840.0" y="7104.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.81" />
+      </properties>
+      <point />
+    </object>
+    <object id="5422" name="cliff_rock_4307" type="cliff_rock" x="-4096.0" y="7648.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.79" />
+      </properties>
+      <point />
+    </object>
+    <object id="5423" name="cliff_rock_4308" type="cliff_rock" x="-1248.0" y="4880.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.01" />
+      </properties>
+      <point />
+    </object>
+    <object id="5424" name="cliff_rock_4309" type="cliff_rock" x="-2496.0" y="7776.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.17" />
+      </properties>
+      <point />
+    </object>
+    <object id="5425" name="cliff_rock_4310" type="cliff_rock" x="-6656.0" y="7968.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.97" />
+      </properties>
+      <point />
+    </object>
+    <object id="5426" name="cliff_rock_4311" type="cliff_rock" x="-6944.0" y="8848.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.82" />
+      </properties>
+      <point />
+    </object>
+    <object id="5427" name="cliff_rock_4312" type="cliff_rock" x="-11456.0" y="14496.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.12" />
+      </properties>
+      <point />
+    </object>
+    <object id="5428" name="cliff_rock_4313" type="cliff_rock" x="-4416.0" y="10176.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.03" />
+      </properties>
+      <point />
+    </object>
+    <object id="5429" name="cliff_rock_4314" type="cliff_rock" x="-11584.0" y="14688.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.9" />
+      </properties>
+      <point />
+    </object>
+    <object id="5430" name="cliff_rock_4315" type="cliff_rock" x="-4032.0" y="8192.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.96" />
+      </properties>
+      <point />
+    </object>
+    <object id="5431" name="cliff_rock_4316" type="cliff_rock" x="-5952.0" y="9856.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.02" />
+      </properties>
+      <point />
+    </object>
+    <object id="5432" name="cliff_rock_4317" type="cliff_rock" x="-2752.0" y="7264.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.11" />
+      </properties>
+      <point />
+    </object>
+    <object id="5433" name="cliff_rock_4318" type="cliff_rock" x="-6240.0" y="7728.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.13" />
+      </properties>
+      <point />
+    </object>
+    <object id="5434" name="cliff_rock_4319" type="cliff_rock" x="-6112.0" y="8112.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.23" />
+      </properties>
+      <point />
+    </object>
+    <object id="5435" name="cliff_rock_4320" type="cliff_rock" x="-4000.0" y="8336.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.89" />
+      </properties>
+      <point />
+    </object>
+    <object id="5436" name="cliff_rock_4321" type="cliff_rock" x="-7648.0" y="14768.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.91" />
+      </properties>
+      <point />
+    </object>
+    <object id="5437" name="cliff_rock_4322" type="cliff_rock" x="-384.0" y="5056.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.92" />
+      </properties>
+      <point />
+    </object>
+    <object id="5438" name="cliff_rock_4323" type="cliff_rock" x="-6816.0" y="13104.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.24" />
+      </properties>
+      <point />
+    </object>
+    <object id="5439" name="cliff_rock_4324" type="cliff_rock" x="-2464.0" y="7600.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.8" />
+      </properties>
+      <point />
+    </object>
+    <object id="5440" name="cliff_rock_4325" type="cliff_rock" x="-13184.0" y="14816.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.9" />
+      </properties>
+      <point />
+    </object>
+    <object id="5441" name="cliff_rock_4326" type="cliff_rock" x="-11552.0" y="15408.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5442" name="cliff_rock_4327" type="cliff_rock" x="-12960.0" y="14320.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.01" />
+      </properties>
+      <point />
+    </object>
+    <object id="5443" name="cliff_rock_4328" type="cliff_rock" x="-5856.0" y="13200.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.07" />
+      </properties>
+      <point />
+    </object>
+    <object id="5444" name="cliff_rock_4329" type="cliff_rock" x="-352.0" y="4912.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.09" />
+      </properties>
+      <point />
+    </object>
+    <object id="5445" name="cliff_rock_4330" type="cliff_rock" x="-3840.0" y="7232.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5446" name="cliff_rock_4331" type="cliff_rock" x="-2720.0" y="8304.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.09" />
+      </properties>
+      <point />
+    </object>
+    <object id="5447" name="cliff_rock_4332" type="cliff_rock" x="-3584.0" y="9600.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.99" />
+      </properties>
+      <point />
+    </object>
+    <object id="5448" name="cliff_rock_4333" type="cliff_rock" x="-7200.0" y="8016.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.85" />
+      </properties>
+      <point />
+    </object>
+    <object id="5449" name="cliff_rock_4334" type="cliff_rock" x="-4896.0" y="8752.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.08" />
+      </properties>
+      <point />
+    </object>
+    <object id="5450" name="cliff_rock_4335" type="cliff_rock" x="-8128.0" y="14784.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.96" />
+      </properties>
+      <point />
+    </object>
+    <object id="5451" name="cliff_rock_4336" type="cliff_rock" x="-6912.0" y="8448.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.28" />
+      </properties>
+      <point />
+    </object>
+    <object id="5452" name="cliff_rock_4337" type="cliff_rock" x="-6560.0" y="8304.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.79" />
+      </properties>
+      <point />
+    </object>
+    <object id="5453" name="cliff_rock_4338" type="cliff_rock" x="-3392.0" y="9440.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.92" />
+      </properties>
+      <point />
+    </object>
+    <object id="5454" name="cliff_rock_4339" type="cliff_rock" x="-1088.0" y="4512.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.78" />
+      </properties>
+      <point />
+    </object>
+    <object id="5455" name="cliff_rock_4340" type="cliff_rock" x="-11680.0" y="15504.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.92" />
+      </properties>
+      <point />
+    </object>
+    <object id="5456" name="cliff_rock_4341" type="cliff_rock" x="-13152.0" y="15472.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.23" />
+      </properties>
+      <point />
+    </object>
+    <object id="5457" name="cliff_rock_4342" type="cliff_rock" x="-7200.0" y="8304.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.0" />
+      </properties>
+      <point />
+    </object>
+    <object id="5458" name="cliff_rock_4343" type="cliff_rock" x="-5632.0" y="10688.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.97" />
+      </properties>
+      <point />
+    </object>
+    <object id="5459" name="cliff_rock_4344" type="cliff_rock" x="-4000.0" y="8496.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.99" />
+      </properties>
+      <point />
+    </object>
+    <object id="5460" name="cliff_rock_4345" type="cliff_rock" x="-11808.0" y="14800.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.14" />
+      </properties>
+      <point />
+    </object>
+    <object id="5461" name="cliff_rock_4346" type="cliff_rock" x="-4704.0" y="10480.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.8" />
+      </properties>
+      <point />
+    </object>
+    <object id="5462" name="cliff_rock_4347" type="cliff_rock" x="-4928.0" y="8608.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.21" />
+      </properties>
+      <point />
+    </object>
+    <object id="5463" name="cliff_rock_4348" type="cliff_rock" x="-6720.0" y="8544.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.82" />
+      </properties>
+      <point />
+    </object>
+    <object id="5464" name="cliff_rock_4349" type="cliff_rock" x="-13120.0" y="14464.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5465" name="cliff_rock_4350" type="cliff_rock" x="-1536.0" y="4672.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.04" />
+      </properties>
+      <point />
+    </object>
+    <object id="5466" name="cliff_rock_4351" type="cliff_rock" x="-384.0" y="4544.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.97" />
+      </properties>
+      <point />
+    </object>
+    <object id="5467" name="cliff_rock_4352" type="cliff_rock" x="-5472.0" y="10864.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.85" />
+      </properties>
+      <point />
+    </object>
+    <object id="5468" name="cliff_rock_4353" type="cliff_rock" x="-4768.0" y="10608.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.1" />
+      </properties>
+      <point />
+    </object>
+    <object id="5469" name="cliff_rock_4354" type="cliff_rock" x="-9088.0" y="15136.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.02" />
+      </properties>
+      <point />
+    </object>
+    <object id="5470" name="cliff_rock_4355" type="cliff_rock" x="-2560.0" y="8096.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.17" />
+      </properties>
+      <point />
+    </object>
+    <object id="5471" name="cliff_rock_4356" type="cliff_rock" x="-5472.0" y="9520.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.89" />
+      </properties>
+      <point />
+    </object>
+    <object id="5472" name="cliff_rock_4357" type="cliff_rock" x="-11520.0" y="14368.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.99" />
+      </properties>
+      <point />
+    </object>
+    <object id="5473" name="cliff_rock_4358" type="cliff_rock" x="-7744.0" y="8416.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.13" />
+      </properties>
+      <point />
+    </object>
+    <object id="5474" name="cliff_rock_4359" type="cliff_rock" x="-9216.0" y="8320.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.03" />
+      </properties>
+      <point />
+    </object>
+    <object id="5475" name="cliff_rock_4360" type="cliff_rock" x="-6080.0" y="13504.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.05" />
+      </properties>
+      <point />
+    </object>
+    <object id="5476" name="cliff_rock_4361" type="cliff_rock" x="-1472.0" y="5536.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.17" />
+      </properties>
+      <point />
+    </object>
+    <object id="5477" name="cliff_rock_4362" type="cliff_rock" x="-2976.0" y="8688.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.99" />
+      </properties>
+      <point />
+    </object>
+    <object id="5478" name="cliff_rock_4363" type="cliff_rock" x="-4960.0" y="11248.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.14" />
+      </properties>
+      <point />
+    </object>
+    <object id="5479" name="cliff_rock_4364" type="cliff_rock" x="-7520.0" y="8112.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5480" name="cliff_rock_4365" type="cliff_rock" x="-12032.0" y="14496.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.04" />
+      </properties>
+      <point />
+    </object>
+    <object id="5481" name="cliff_rock_4366" type="cliff_rock" x="-1600.0" y="5280.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.15" />
+      </properties>
+      <point />
+    </object>
+    <object id="5482" name="cliff_rock_4367" type="cliff_rock" x="-2816.0" y="8480.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.25" />
+      </properties>
+      <point />
+    </object>
+    <object id="5483" name="cliff_rock_4368" type="cliff_rock" x="-8736.0" y="8304.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.09" />
+      </properties>
+      <point />
+    </object>
+    <object id="5484" name="cliff_rock_4369" type="cliff_rock" x="-4544.0" y="8416.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.85" />
+      </properties>
+      <point />
+    </object>
+    <object id="5485" name="cliff_rock_4370" type="cliff_rock" x="-6432.0" y="13776.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.95" />
+      </properties>
+      <point />
+    </object>
+    <object id="5486" name="cliff_rock_4371" type="cliff_rock" x="-11840.0" y="14976.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.83" />
+      </properties>
+      <point />
+    </object>
+    <object id="5487" name="cliff_rock_4372" type="cliff_rock" x="-4672.0" y="10304.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.79" />
+      </properties>
+      <point />
+    </object>
+    <object id="5488" name="cliff_rock_4373" type="cliff_rock" x="-5632.0" y="9664.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.13" />
+      </properties>
+      <point />
+    </object>
+    <object id="5489" name="cliff_rock_4374" type="cliff_rock" x="-13248.0" y="15264.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.87" />
+      </properties>
+      <point />
+    </object>
+    <object id="5490" name="cliff_rock_4375" type="cliff_rock" x="-8544.0" y="8432.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.28" />
+      </properties>
+      <point />
+    </object>
+    <object id="5491" name="cliff_rock_4376" type="cliff_rock" x="-4352.0" y="8384.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.77" />
+      </properties>
+      <point />
+    </object>
+    <object id="5492" name="cliff_rock_4377" type="cliff_rock" x="-8576.0" y="8000.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.06" />
+      </properties>
+      <point />
+    </object>
+    <object id="5493" name="cliff_rock_4378" type="cliff_rock" x="-6304.0" y="12816.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.05" />
+      </properties>
+      <point />
+    </object>
+    <object id="5494" name="cliff_rock_4379" type="cliff_rock" x="-12512.0" y="14320.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.76" />
+      </properties>
+      <point />
+    </object>
+    <object id="5495" name="cliff_rock_4380" type="cliff_rock" x="-9088.0" y="15296.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.01" />
+      </properties>
+      <point />
+    </object>
+    <object id="5496" name="cliff_rock_4381" type="cliff_rock" x="-1280.0" y="5504.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.94" />
+      </properties>
+      <point />
+    </object>
+    <object id="5497" name="cliff_rock_4382" type="cliff_rock" x="-8960.0" y="14816.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.85" />
+      </properties>
+      <point />
+    </object>
+    <object id="5498" name="cliff_rock_4383" type="cliff_rock" x="-2816.0" y="7040.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.07" />
+      </properties>
+      <point />
+    </object>
+    <object id="5499" name="cliff_rock_4384" type="cliff_rock" x="-9312.0" y="8496.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.91" />
+      </properties>
+      <point />
+    </object>
+    <object id="5500" name="cliff_rock_4385" type="cliff_rock" x="-12832.0" y="15824.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.96" />
+      </properties>
+      <point />
+    </object>
+    <object id="5501" name="cliff_rock_4386" type="cliff_rock" x="-4896.0" y="11088.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.27" />
+      </properties>
+      <point />
+    </object>
+    <object id="5502" name="cliff_rock_4387" type="cliff_rock" x="-5152.0" y="11184.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.14" />
+      </properties>
+      <point />
+    </object>
+    <object id="5503" name="cliff_rock_4388" type="cliff_rock" x="-6752.0" y="7632.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.14" />
+      </properties>
+      <point />
+    </object>
+    <object id="5504" name="cliff_rock_4389" type="cliff_rock" x="-2560.0" y="7968.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.19" />
+      </properties>
+      <point />
+    </object>
+    <object id="5505" name="cliff_rock_4390" type="cliff_rock" x="-12032.0" y="15840.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.11" />
+      </properties>
+      <point />
+    </object>
+    <object id="5506" name="cliff_rock_4391" type="cliff_rock" x="-4096.0" y="8704.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.86" />
+      </properties>
+      <point />
+    </object>
+    <object id="5507" name="cliff_rock_4392" type="cliff_rock" x="-1280.0" y="5152.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.06" />
+      </properties>
+      <point />
+    </object>
+    <object id="5508" name="cliff_rock_4393" type="cliff_rock" x="-7648.0" y="14096.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.94" />
+      </properties>
+      <point />
+    </object>
+    <object id="5509" name="cliff_rock_4394" type="cliff_rock" x="-12192.0" y="14512.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.94" />
+      </properties>
+      <point />
+    </object>
+    <object id="5510" name="cliff_rock_4395" type="cliff_rock" x="-4736.0" y="8512.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.16" />
+      </properties>
+      <point />
+    </object>
+    <object id="5511" name="cliff_rock_4396" type="cliff_rock" x="-6272.0" y="13664.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.99" />
+      </properties>
+      <point />
+    </object>
+    <object id="5512" name="cliff_rock_4397" type="cliff_rock" x="-8128.0" y="14272.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.92" />
+      </properties>
+      <point />
+    </object>
+    <object id="5513" name="cliff_rock_4398" type="cliff_rock" x="-12800.0" y="14272.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.05" />
+      </properties>
+      <point />
+    </object>
+    <object id="5514" name="cliff_rock_4399" type="cliff_rock" x="-6016.0" y="9120.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.23" />
+      </properties>
+      <point />
+    </object>
+    <object id="5515" name="cliff_rock_4400" type="cliff_rock" x="-576.0" y="5312.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.03" />
+      </properties>
+      <point />
+    </object>
+    <object id="5516" name="cliff_rock_4401" type="cliff_rock" x="-3776.0" y="9760.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.06" />
+      </properties>
+      <point />
+    </object>
+    <object id="5517" name="cliff_rock_4402" type="cliff_rock" x="-12512.0" y="15952.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.84" />
+      </properties>
+      <point />
+    </object>
+    <object id="5518" name="cliff_rock_4403" type="cliff_rock" x="-11840.0" y="14336.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5519" name="cliff_rock_4404" type="cliff_rock" x="-4064.0" y="7888.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.8" />
+      </properties>
+      <point />
+    </object>
+    <object id="5520" name="cliff_rock_4405" type="cliff_rock" x="-6656.0" y="7776.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.18" />
+      </properties>
+      <point />
+    </object>
+    <object id="5521" name="cliff_rock_4406" type="cliff_rock" x="-6304.0" y="14352.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.87" />
+      </properties>
+      <point />
+    </object>
+    <object id="5522" name="cliff_rock_4407" type="cliff_rock" x="-6880.0" y="7856.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.16" />
+      </properties>
+      <point />
+    </object>
+    <object id="5523" name="cliff_rock_4408" type="cliff_rock" x="-3232.0" y="8944.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.79" />
+      </properties>
+      <point />
+    </object>
+    <object id="5524" name="cliff_rock_4409" type="cliff_rock" x="-4000.0" y="9968.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.14" />
+      </properties>
+      <point />
+    </object>
+    <object id="5525" name="cliff_rock_4410" type="cliff_rock" x="-3488.0" y="6576.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.28" />
+      </properties>
+      <point />
+    </object>
+    <object id="5526" name="cliff_rock_4411" type="cliff_rock" x="-6400.0" y="7872.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.76" />
+      </properties>
+      <point />
+    </object>
+    <object id="5527" name="cliff_rock_4412" type="cliff_rock" x="-7680.0" y="8224.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.76" />
+      </properties>
+      <point />
+    </object>
+    <object id="5528" name="cliff_rock_4413" type="cliff_rock" x="-1248.0" y="4464.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.05" />
+      </properties>
+      <point />
+    </object>
+    <object id="5529" name="cliff_rock_4414" type="cliff_rock" x="-7136.0" y="13488.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.03" />
+      </properties>
+      <point />
+    </object>
+    <object id="5530" name="cliff_rock_4415" type="cliff_rock" x="-2624.0" y="7424.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.27" />
+      </properties>
+      <point />
+    </object>
+    <object id="5531" name="cliff_rock_4416" type="cliff_rock" x="-12384.0" y="14384.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.11" />
+      </properties>
+      <point />
+    </object>
+    <object id="5532" name="cliff_rock_4417" type="cliff_rock" x="-7040.0" y="13376.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.27" />
+      </properties>
+      <point />
+    </object>
+    <object id="5533" name="cliff_rock_4418" type="cliff_rock" x="-6304.0" y="14480.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.25" />
+      </properties>
+      <point />
+    </object>
+    <object id="5534" name="cliff_rock_4419" type="cliff_rock" x="-5216.0" y="9424.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.82" />
+      </properties>
+      <point />
+    </object>
+    <object id="5535" name="cliff_rock_4420" type="cliff_rock" x="-672.0" y="4336.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.15" />
+      </properties>
+      <point />
+    </object>
+    <object id="5536" name="cliff_rock_4421" type="cliff_rock" x="-9248.0" y="8656.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.21" />
+      </properties>
+      <point />
+    </object>
+    <object id="5537" name="cliff_rock_4422" type="cliff_rock" x="-7520.0" y="14032.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5538" name="cliff_rock_4423" type="cliff_rock" x="-8608.0" y="8624.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.18" />
+      </properties>
+      <point />
+    </object>
+    <object id="5539" name="cliff_rock_4424" type="cliff_rock" x="-9088.0" y="8256.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.08" />
+      </properties>
+      <point />
+    </object>
+    <object id="5540" name="cliff_rock_4425" type="cliff_rock" x="-7040.0" y="8928.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.23" />
+      </properties>
+      <point />
+    </object>
+    <object id="5541" name="cliff_rock_4426" type="cliff_rock" x="-3264.0" y="9344.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.29" />
+      </properties>
+      <point />
+    </object>
+    <object id="5542" name="cliff_rock_4427" type="cliff_rock" x="-800.0" y="4464.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.11" />
+      </properties>
+      <point />
+    </object>
+    <object id="5543" name="cliff_rock_4428" type="cliff_rock" x="-5152.0" y="11376.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5544" name="cliff_rock_4429" type="cliff_rock" x="-8544.0" y="14448.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.91" />
+      </properties>
+      <point />
+    </object>
+    <object id="5545" name="cliff_rock_4430" type="cliff_rock" x="-3136.0" y="9184.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.1" />
+      </properties>
+      <point />
+    </object>
+    <object id="5546" name="cliff_rock_4431" type="cliff_rock" x="-11360.0" y="15184.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.92" />
+      </properties>
+      <point />
+    </object>
+    <object id="5547" name="cliff_rock_4432" type="cliff_rock" x="-12704.0" y="15888.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.04" />
+      </properties>
+      <point />
+    </object>
+    <object id="5548" name="cliff_rock_4433" type="cliff_rock" x="-8384.0" y="14976.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.99" />
+      </properties>
+      <point />
+    </object>
+    <object id="5549" name="cliff_rock_4434" type="cliff_rock" x="-3872.0" y="9904.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.94" />
+      </properties>
+      <point />
+    </object>
+    <object id="5550" name="cliff_rock_4435" type="cliff_rock" x="-5024.0" y="11440.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.86" />
+      </properties>
+      <point />
+    </object>
+    <object id="5551" name="cliff_rock_4436" type="cliff_rock" x="-1984.0" y="5568.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.25" />
+      </properties>
+      <point />
+    </object>
+    <object id="5552" name="cliff_rock_4437" type="cliff_rock" x="-6400.0" y="8256.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.2" />
+      </properties>
+      <point />
+    </object>
+    <object id="5553" name="cliff_rock_4438" type="cliff_rock" x="-11904.0" y="15680.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.93" />
+      </properties>
+      <point />
+    </object>
+    <object id="5554" name="cliff_rock_4439" type="cliff_rock" x="-6496.0" y="7984.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.17" />
+      </properties>
+      <point />
+    </object>
+    <object id="5555" name="cliff_rock_4440" type="cliff_rock" x="-5632.0" y="10368.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.13" />
+      </properties>
+      <point />
+    </object>
+    <object id="5556" name="cliff_rock_4441" type="cliff_rock" x="-5696.0" y="10240.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.22" />
+      </properties>
+      <point />
+    </object>
+    <object id="5557" name="cliff_rock_4442" type="cliff_rock" x="-5120.0" y="9216.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.84" />
+      </properties>
+      <point />
+    </object>
+    <object id="5558" name="cliff_rock_4443" type="cliff_rock" x="-8768.0" y="15392.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.22" />
+      </properties>
+      <point />
+    </object>
+    <object id="5559" name="cliff_rock_4444" type="cliff_rock" x="-5824.0" y="8896.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.19" />
+      </properties>
+      <point />
+    </object>
+    <object id="5560" name="cliff_rock_4445" type="cliff_rock" x="-480.0" y="4336.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.97" />
+      </properties>
+      <point />
+    </object>
+    <object id="5561" name="cliff_rock_4446" type="cliff_rock" x="-1408.0" y="5408.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5562" name="cliff_rock_4447" type="cliff_rock" x="-6912.0" y="13184.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.1" />
+      </properties>
+      <point />
+    </object>
+    <object id="5563" name="cliff_rock_4448" type="cliff_rock" x="-6112.0" y="7984.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.85" />
+      </properties>
+      <point />
+    </object>
+    <object id="5564" name="cliff_rock_4449" type="cliff_rock" x="-11552.0" y="15088.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.75" />
+      </properties>
+      <point />
+    </object>
+    <object id="5565" name="cliff_rock_4450" type="cliff_rock" x="-8832.0" y="8000.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.98" />
+      </properties>
+      <point />
+    </object>
+    <object id="5566" name="cliff_rock_4451" type="cliff_rock" x="-5856.0" y="10096.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.91" />
+      </properties>
+      <point />
+    </object>
+    <object id="5567" name="cliff_rock_4452" type="cliff_rock" x="-4160.0" y="10080.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.76" />
+      </properties>
+      <point />
+    </object>
+    <object id="5568" name="cliff_rock_4453" type="cliff_rock" x="-3360.0" y="6576.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.99" />
+      </properties>
+      <point />
+    </object>
+    <object id="5569" name="cliff_rock_4454" type="cliff_rock" x="-8544.0" y="8304.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.82" />
+      </properties>
+      <point />
+    </object>
+    <object id="5570" name="cliff_rock_4455" type="cliff_rock" x="-12928.0" y="15744.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.1" />
+      </properties>
+      <point />
+    </object>
+    <object id="5571" name="cliff_rock_4456" type="cliff_rock" x="-9088.0" y="8704.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.26" />
+      </properties>
+      <point />
+    </object>
+    <object id="5572" name="cliff_rock_4457" type="cliff_rock" x="-11712.0" y="15040.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.28" />
+      </properties>
+      <point />
+    </object>
+    <object id="5573" name="cliff_rock_4458" type="cliff_rock" x="-8000.0" y="14720.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.03" />
+      </properties>
+      <point />
+    </object>
+    <object id="5574" name="cliff_rock_4459" type="cliff_rock" x="-4032.0" y="8032.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.16" />
+      </properties>
+      <point />
+    </object>
+    <object id="5575" name="cliff_rock_4460" type="cliff_rock" x="-8768.0" y="14464.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.81" />
+      </properties>
+      <point />
+    </object>
+    <object id="5576" name="cliff_rock_4461" type="cliff_rock" x="-8864.0" y="8336.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.92" />
+      </properties>
+      <point />
+    </object>
+    <object id="5577" name="cliff_rock_4462" type="cliff_rock" x="-12640.0" y="14288.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.07" />
+      </properties>
+      <point />
+    </object>
+    <object id="5578" name="cliff_rock_4463" type="cliff_rock" x="-3136.0" y="8864.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.29" />
+      </properties>
+      <point />
+    </object>
+    <object id="5579" name="cliff_rock_4464" type="cliff_rock" x="-6336.0" y="14208.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.27" />
+      </properties>
+      <point />
+    </object>
+    <object id="5580" name="cliff_rock_4465" type="cliff_rock" x="-4832.0" y="10928.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.03" />
+      </properties>
+      <point />
+    </object>
+    <object id="5581" name="cliff_rock_4466" type="cliff_rock" x="-7552.0" y="8256.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.95" />
+      </properties>
+      <point />
+    </object>
+    <object id="5582" name="cliff_rock_4467" type="cliff_rock" x="-5280.0" y="10992.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.82" />
+      </properties>
+      <point />
+    </object>
+    <object id="5583" name="cliff_rock_4468" type="cliff_rock" x="-8928.0" y="14640.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.89" />
+      </properties>
+      <point />
+    </object>
+    <object id="5584" name="cliff_rock_4469" type="cliff_rock" x="-13024.0" y="15600.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.13" />
+      </properties>
+      <point />
+    </object>
+    <object id="5585" name="cliff_rock_4470" type="cliff_rock" x="-3328.0" y="9216.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.06" />
+      </properties>
+      <point />
+    </object>
+    <object id="5586" name="cliff_rock_4471" type="cliff_rock" x="-6272.0" y="8224.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.75" />
+      </properties>
+      <point />
+    </object>
+    <object id="5587" name="cliff_rock_4472" type="cliff_rock" x="-6848.0" y="8000.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.21" />
+      </properties>
+      <point />
+    </object>
+    <object id="5588" name="cliff_rock_4473" type="cliff_rock" x="-1376.0" y="5232.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.15" />
+      </properties>
+      <point />
+    </object>
+    <object id="5589" name="cliff_rock_4474" type="cliff_rock" x="-3648.0" y="6688.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.27" />
+      </properties>
+      <point />
+    </object>
+    <object id="5590" name="cliff_rock_4475" type="cliff_rock" x="-6848.0" y="14592.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.86" />
+      </properties>
+      <point />
+    </object>
+    <object id="5591" name="cliff_rock_4476" type="cliff_rock" x="-8928.0" y="7920.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.13" />
+      </properties>
+      <point />
+    </object>
+    <object id="5592" name="cliff_rock_4477" type="cliff_rock" x="-512.0" y="5184.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.12" />
+      </properties>
+      <point />
+    </object>
+    <object id="5593" name="cliff_rock_4478" type="cliff_rock" x="-6144.0" y="9024.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.77" />
+      </properties>
+      <point />
+    </object>
+    <object id="5594" name="cliff_rock_4479" type="cliff_rock" x="-6816.0" y="8688.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.16" />
+      </properties>
+      <point />
+    </object>
+    <object id="5595" name="cliff_rock_4480" type="cliff_rock" x="-12160.0" y="15968.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.86" />
+      </properties>
+      <point />
+    </object>
+    <object id="5596" name="cliff_rock_4481" type="cliff_rock" x="-5856.0" y="9712.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.23" />
+      </properties>
+      <point />
+    </object>
+    <object id="5597" name="cliff_rock_4482" type="cliff_rock" x="-6464.0" y="14016.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.25" />
+      </properties>
+      <point />
+    </object>
+    <object id="5598" name="cliff_rock_4483" type="cliff_rock" x="-8544.0" y="8144.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.84" />
+      </properties>
+      <point />
+    </object>
+    <object id="5599" name="cliff_rock_4484" type="cliff_rock" x="-4928.0" y="8896.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.87" />
+      </properties>
+      <point />
+    </object>
+    <object id="5600" name="cliff_rock_4485" type="cliff_rock" x="-6592.0" y="13920.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.3" />
+      </properties>
+      <point />
+    </object>
+    <object id="5601" name="cliff_rock_4486" type="cliff_rock" x="-6496.0" y="14512.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.83" />
+      </properties>
+      <point />
+    </object>
+    <object id="5602" name="cliff_rock_4487" type="cliff_rock" x="-8704.0" y="8096.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.19" />
+      </properties>
+      <point />
+    </object>
+    <object id="5603" name="cliff_rock_4488" type="cliff_rock" x="-7040.0" y="14624.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.81" />
+      </properties>
+      <point />
+    </object>
+    <object id="5604" name="cliff_rock_4489" type="cliff_rock" x="-4224.0" y="8320.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.83" />
+      </properties>
+      <point />
+    </object>
+    <object id="5605" name="cliff_rock_4490" type="cliff_rock" x="-1376.0" y="4528.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.87" />
+      </properties>
+      <point />
+    </object>
+    <object id="5606" name="cliff_rock_4491" type="cliff_rock" x="-864.0" y="5584.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.01" />
+      </properties>
+      <point />
+    </object>
+    <object id="5607" name="cliff_rock_4492" type="cliff_rock" x="-6144.0" y="8832.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.16" />
+      </properties>
+      <point />
+    </object>
+    <object id="5608" name="cliff_rock_4493" type="cliff_rock" x="-8416.0" y="14288.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.03" />
+      </properties>
+      <point />
+    </object>
+    <object id="5609" name="cliff_rock_4494" type="cliff_rock" x="-8704.0" y="7936.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.22" />
+      </properties>
+      <point />
+    </object>
+    <object id="5610" name="cliff_rock_4495" type="cliff_rock" x="-8864.0" y="8720.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.85" />
+      </properties>
+      <point />
+    </object>
+    <object id="5611" name="cliff_rock_4496" type="cliff_rock" x="-3840.0" y="6944.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.87" />
+      </properties>
+      <point />
+    </object>
+    <object id="5612" name="cliff_rock_4497" type="cliff_rock" x="-320.0" y="4672.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.29" />
+      </properties>
+      <point />
+    </object>
+    <object id="5613" name="cliff_rock_4498" type="cliff_rock" x="-6720.0" y="14592.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.88" />
+      </properties>
+      <point />
+    </object>
+    <object id="5614" name="cliff_rock_4499" type="cliff_rock" x="-5024.0" y="9072.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.89" />
+      </properties>
+      <point />
+    </object>
+    <object id="5615" name="cliff_rock_4500" type="cliff_rock" x="-6144.0" y="12768.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.18" />
+      </properties>
+      <point />
+    </object>
+    <object id="5616" name="cliff_rock_4501" type="cliff_rock" x="-1248.0" y="5008.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.14" />
+      </properties>
+      <point />
+    </object>
+    <object id="5617" name="cliff_rock_4502" type="cliff_rock" x="-5952.0" y="13376.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.0" />
+      </properties>
+      <point />
+    </object>
+    <object id="5618" name="cliff_rock_4503" type="cliff_rock" x="-7008.0" y="8720.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.07" />
+      </properties>
+      <point />
+    </object>
+    <object id="5619" name="cliff_rock_4504" type="cliff_rock" x="-4544.0" y="10240.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.83" />
+      </properties>
+      <point />
+    </object>
+    <object id="5620" name="cliff_rock_4505" type="cliff_rock" x="-1184.0" y="5584.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.96" />
+      </properties>
+      <point />
+    </object>
+    <object id="5621" name="cliff_rock_4506" type="cliff_rock" x="-8256.0" y="14272.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.83" />
+      </properties>
+      <point />
+    </object>
+    <object id="5622" name="cliff_rock_4507" type="cliff_rock" x="-8512.0" y="14976.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.97" />
+      </properties>
+      <point />
+    </object>
+    <object id="5623" name="cliff_rock_4508" type="cliff_rock" x="-8000.0" y="14272.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.75" />
+      </properties>
+      <point />
+    </object>
+    <object id="5624" name="cliff_rock_4509" type="cliff_rock" x="-11456.0" y="15296.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.91" />
+      </properties>
+      <point />
+    </object>
+    <object id="5625" name="cliff_rock_4510" type="cliff_rock" x="-4256.0" y="8784.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.95" />
+      </properties>
+      <point />
+    </object>
+    <object id="5626" name="cliff_rock_4511" type="cliff_rock" x="-8736.0" y="8720.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.11" />
+      </properties>
+      <point />
+    </object>
+    <object id="5627" name="cliff_rock_4512" type="cliff_rock" x="-1984.0" y="5440.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.16" />
+      </properties>
+      <point />
+    </object>
+    <object id="5628" name="cliff_rock_4513" type="cliff_rock" x="-1728.0" y="5280.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.24" />
+      </properties>
+      <point />
+    </object>
+    <object id="5629" name="cliff_rock_4514" type="cliff_rock" x="-7328.0" y="8176.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="0.95" />
+      </properties>
+      <point />
+    </object>
+    <object id="5630" name="cliff_rock_4515" type="cliff_rock" x="-13184.0" y="14624.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.27" />
+      </properties>
+      <point />
+    </object>
+    <object id="5631" name="cliff_rock_4516" type="cliff_rock" x="-11424.0" y="14640.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.93" />
+      </properties>
+      <point />
+    </object>
+    <object id="5632" name="cliff_rock_4517" type="cliff_rock" x="-7168.0" y="14624.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.08" />
+      </properties>
+      <point />
+    </object>
+    <object id="5633" name="cliff_rock_4518" type="cliff_rock" x="-9216.0" y="14976.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.23" />
+      </properties>
+      <point />
+    </object>
+    <object id="5634" name="cliff_rock_4519" type="cliff_rock" x="-6944.0" y="8592.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.29" />
+      </properties>
+      <point />
+    </object>
+    <object id="5635" name="cliff_rock_4520" type="cliff_rock" x="-6336.0" y="7648.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.04" />
+      </properties>
+      <point />
+    </object>
+    <object id="5636" name="cliff_rock_4521" type="cliff_rock" x="-10176.0" y="8736.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.21" />
+      </properties>
+      <point />
+    </object>
+    <object id="5637" name="cliff_rock_4522" type="cliff_rock" x="-7040.0" y="8384.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.07" />
+      </properties>
+      <point />
+    </object>
+    <object id="5638" name="cliff_rock_4523" type="cliff_rock" x="-11616.0" y="14288.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.9" />
+      </properties>
+      <point />
+    </object>
+    <object id="5639" name="cliff_rock_4524" type="cliff_rock" x="-6016.0" y="12768.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.84" />
+      </properties>
+      <point />
+    </object>
+    <object id="5640" name="cliff_rock_4525" type="cliff_rock" x="-4800.0" y="10784.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.82" />
+      </properties>
+      <point />
+    </object>
+    <object id="5641" name="cliff_rock_4526" type="cliff_rock" x="-3488.0" y="9520.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.85" />
+      </properties>
+      <point />
+    </object>
+    <object id="5642" name="cliff_rock_4527" type="cliff_rock" x="-3936.0" y="7344.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.02" />
+      </properties>
+      <point />
+    </object>
+    <object id="5643" name="cliff_rock_4528" type="cliff_rock" x="-7392.0" y="13840.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.07" />
+      </properties>
+      <point />
+    </object>
+    <object id="5644" name="cliff_rock_4529" type="cliff_rock" x="-5632.0" y="10560.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.0" />
+      </properties>
+      <point />
+    </object>
+    <object id="5645" name="cliff_rock_4530" type="cliff_rock" x="-4288.0" y="10112.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.98" />
+      </properties>
+      <point />
+    </object>
+    <object id="5646" name="cliff_rock_4531" type="cliff_rock" x="-4352.0" y="8512.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.94" />
+      </properties>
+      <point />
+    </object>
+    <object id="5647" name="cliff_rock_4532" type="cliff_rock" x="-7392.0" y="8016.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.93" />
+      </properties>
+      <point />
+    </object>
+    <object id="5648" name="cliff_rock_4533" type="cliff_rock" x="-5920.0" y="8784.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.86" />
+      </properties>
+      <point />
+    </object>
+    <object id="5649" name="cliff_rock_4534" type="cliff_rock" x="-11712.0" y="14720.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.0" />
+      </properties>
+      <point />
+    </object>
+    <object id="5650" name="cliff_rock_4535" type="cliff_rock" x="-6784.0" y="8160.0">
+      <properties>
+        <property name="variant" type="int" value="0" />
+        <property name="scale" type="float" value="1.2" />
+      </properties>
+      <point />
+    </object>
+    <object id="5651" name="cliff_rock_4536" type="cliff_rock" x="-7008.0" y="8240.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.14" />
+      </properties>
+      <point />
+    </object>
+    <object id="5652" name="cliff_rock_4537" type="cliff_rock" x="-13280.0" y="14896.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.88" />
+      </properties>
+      <point />
+    </object>
+    <object id="5653" name="cliff_rock_4538" type="cliff_rock" x="-5344.0" y="9456.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.2" />
+      </properties>
+      <point />
+    </object>
+    <object id="5654" name="cliff_rock_4539" type="cliff_rock" x="-7808.0" y="14752.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.87" />
+      </properties>
+      <point />
+    </object>
+    <object id="5655" name="cliff_rock_4540" type="cliff_rock" x="-6656.0" y="8384.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.22" />
+      </properties>
+      <point />
+    </object>
+    <object id="5656" name="cliff_rock_4541" type="cliff_rock" x="-3680.0" y="9680.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.84" />
+      </properties>
+      <point />
+    </object>
+    <object id="5657" name="cliff_rock_4542" type="cliff_rock" x="-11744.0" y="14256.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.77" />
+      </properties>
+      <point />
+    </object>
+    <object id="5658" name="cliff_rock_4543" type="cliff_rock" x="-1568.0" y="5616.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="0.91" />
+      </properties>
+      <point />
+    </object>
+    <object id="5659" name="cliff_rock_4544" type="cliff_rock" x="-6624.0" y="7632.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.77" />
+      </properties>
+      <point />
+    </object>
+    <object id="5660" name="cliff_rock_4545" type="cliff_rock" x="-7296.0" y="14592.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.08" />
+      </properties>
+      <point />
+    </object>
+    <object id="5661" name="cliff_rock_4546" type="cliff_rock" x="-5856.0" y="9040.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="1.25" />
+      </properties>
+      <point />
+    </object>
+    <object id="5662" name="cliff_rock_4547" type="cliff_rock" x="-2912.0" y="6928.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.8" />
+      </properties>
+      <point />
+    </object>
+    <object id="5663" name="cliff_rock_4548" type="cliff_rock" x="-1824.0" y="5648.0">
+      <properties>
+        <property name="variant" type="int" value="1" />
+        <property name="scale" type="float" value="0.79" />
+      </properties>
+      <point />
+    </object>
+    <object id="5664" name="cliff_rock_4549" type="cliff_rock" x="-6176.0" y="13584.0">
+      <properties>
+        <property name="variant" type="int" value="3" />
+        <property name="scale" type="float" value="1.04" />
+      </properties>
+      <point />
+    </object>
+    <object id="5665" name="cliff_rock_4550" type="cliff_rock" x="-8960.0" y="8256.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="0.99" />
+      </properties>
+      <point />
+    </object>
+    <object id="5666" name="cliff_rock_4551" type="cliff_rock" x="-384.0" y="4416.0">
+      <properties>
+        <property name="variant" type="int" value="2" />
+        <property name="scale" type="float" value="1.02" />
+      </properties>
+      <point />
+    </object>
   </objectgroup>
   <objectgroup id="13" name="CrashSites">
-    <object id="5392" name="Site_0" x="2268.0" y="13468.0">
+    <object id="5667" name="Site_0" x="2268.0" y="13468.0">
       <point />
       <properties>
         <property name="biomes" type="string" value="plains:0.62,desert:0.15,jungle:0.19" />
       </properties>
     </object>
-    <object id="5393" name="Site_1" x="-9432.0" y="11668.0">
+    <object id="5668" name="Site_1" x="-9432.0" y="11668.0">
       <point />
       <properties>
         <property name="biomes" type="string" value="pnw:0.45,arctic:0.35,desert:0.06,tidal:0.13" />
       </properties>
     </object>
-    <object id="5394" name="Site_2" x="10368.0" y="13468.0">
+    <object id="5669" name="Site_2" x="10368.0" y="13468.0">
       <point />
       <properties>
         <property name="biomes" type="string" value="city:0.24,jungle:0.22,swamp:0.44" />
       </properties>
     </object>
-    <object id="5395" name="Site_3" x="-4932.0" y="17968.0">
+    <object id="5670" name="Site_3" x="-4932.0" y="17968.0">
       <point />
       <properties>
         <property name="biomes" type="string" value="plains:0.26,desert:0.35,tidal:0.18" />

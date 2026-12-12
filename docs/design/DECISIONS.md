@@ -21,6 +21,121 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: Water ripples, rocks at cliff feet, and the clunky prisms replaced
+- **Decision (a human asked for cliffs, water, and better versions of the
+  clunky rocks):** (1) Water materials (river, lakes, sea, tide pools,
+  bog) get moving ripples and cool glints in the tile shader
+  (`WATER_RIPPLE` 0.35, `WATER_GLINT` 1.0). (2) The generator puts a new
+  looks-only prop, `cliff_rock` (1.6 to 2.6 m Quaternius rocks), along
+  the foot of every wall, 2.2 m apart: 275 on the planet. It is added
+  last, so every other prop keeps its place (the regenerated map was
+  checked identical apart from these). (3) Code-drawn prisms are replaced
+  by baked CC0 models: `ruin` (rocks stood on end as 1.8 to 4.2 m standing
+  stones), `sea_stack` (6.5 to 12 m rock pillars) and `snow_conifer` (the
+  pines, frosted). Boulders are now all grey nature rocks; the space kit's
+  orange rocks clashed with the grey cliff ground. (4) Slot art picks its
+  model from the prop's place as well as its variant, so sets larger than
+  the map's 4 variants all show. Every number is the agent's call.
+- **Pillars:** Clarity serves (walls read as rock where they meet the
+  ground, water reads as a moving surface, landmarks read as stone, not
+  as UI-like shapes). `cliff_rock` is not a tether anchor, so gameplay is
+  unchanged; ruins and sea stacks keep their anchors. Crunch, Comradery,
+  Creative Builds: neutral.
+- **Why:** these were the shapes a human called clunky. The ruins lose
+  their pulsing cyan line (it read as tech; the stones read as old). The
+  standing stones and sea stacks are the same three rock models narrowed
+  and turned, so they repeat. A dedicated pillar or ruin model would be
+  better.
+- **Status:** Built, needs review
+- **Where:** src/TileRenderer.cpp, include/config/LookConfig.h,
+  tools/maps/ground_detail.py, tools/maps/generate_planet.py (dress),
+  assets/maps/planet.tmx, src/ArenaWorld.cpp (drawSlotArt, drawProp),
+  tools/sprite_forge/actors/prop_{cliff_rock,ruin,sea_stack,snow_conifer,boulder}.py
+
+## 2026-12-12: A brighter floor, so the ground textures show
+- **Decision (a human picked "try a brighter floor" from a preview):** the
+  floor's world values go from 0.045 + 0.200 x tile to 0.060 + 0.320 x tile
+  (`FLOOR_VALUE_MIN`, `FLOOR_VALUE_RANGE` in LookConfig.h). The new values
+  are the agent's calls.
+- **Pillars:** Clarity, both ways. It serves Clarity because ground, paths and
+  materials read outside the light pools. It costs a little because there is
+  less value gap between the floor and the heroes; they stay well
+  brighter (checked in game: crash site, plains, forest).
+- **Why:** with the CC0 ground textures in, most of the screen was still
+  near black away from the heroes' light, so the new ground barely showed.
+  This moves away from ART_DIRECTION.md's "floor values in the bottom
+  fifth of the range": the brightest floor texel is now about 0.38 before
+  light, up from 0.25. Revert by restoring the two constants.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the numbers.
+- **Where:** include/config/LookConfig.h, PR 193
+
+## 2026-12-12: Ground gets CC0 photo textures; grass slot gets Quaternius tufts
+- **Decision (a human picked "ground textures plus grass tufts"):** every
+  walkable ground material gets a CC0 ambientCG texture (15 textures for 24
+  materials; water, sea, river, tidepool and bog stay flat), laid flat
+  across the world in the tile shader at one repeat per 5 tiles (~3.3 m),
+  with a second larger, turned sample to hide the repeat. The texture
+  multiplies the floor's own colour around 1 after the world values, so
+  the palette and the dark floor hold on average (LookConfig
+  GROUND_DETAIL_*; tools/maps/ground_detail.py keeps 35% of the photo's
+  hue, contrast 1.4). `Prop_grass` is filled with Quaternius grass tufts
+  widened to ~1 m clumps. These numbers are the agent's calls.
+- **Pillars:** Clarity serves (ground reads as gravel, grass or rock in
+  the light pools; materials differ by texture as well as hue). Clarity
+  trade: more texture is more busy, so the contrast stays low and the
+  floor stays dark. Crunch, Comradery, Creative Builds: neutral.
+- **Why:** the ground was flat colour per 0.65 m tile with a few code
+  lines, and per-tile textures would repeat every tile. World-space
+  textures fix both. Under the dark floor (ART_DIRECTION: bottom fifth)
+  the texture only shows well inside light pools; out of the light the
+  ground is still near black. Raising the floor's values would show it
+  more but changes the art direction, so it is left for a human. The
+  fern was dropped from the grass set: its pale leaf edges outshone the
+  heroes. `needles` has no real pine-needle texture yet (ambientCG has
+  none; Ground037 is mossy grass). Cliffs only get the rock texture; the
+  rocks along cliff edges and the water shader are not done.
+- **Status:** Built, needs review
+- **Where:** src/TileRenderer.cpp, include/config/LookConfig.h,
+  tools/maps/ground_detail.py, assets/maps/planet_tiles_detail.png,
+  art/textures/ground/ambientcg/, tools/sprite_forge/actors/prop_grass.py,
+  docs/prototype/ground_detail_crash.png
+
+## 2026-12-12: Scenery from free CC0 model packs (Quaternius), baked into prop slots
+- **Decision (a human picked this route: "is there a Mixamo for scenery?"):**
+  scenery props get their art from free CC0 3D model packs, baked by the
+  sprite forge into the existing `Prop_<kind>` slots, the way characters
+  get theirs from models. First test: Quaternius's Stylized Nature MegaKit
+  (free tier) and Ultimate Space Kit, in three slots: `Prop_conifer` (5
+  pines, 9.5 to 13.5 m), `Prop_boulder` (6 rocks, 0.9 to 1.5 m) and
+  `Prop_debris` (6 knocked-over space-base parts, 0.8 to 1.4 m). The
+  agent's calls: every prop sheet is graded after the bake to 62% value
+  and 60% saturation with a cool tint (`_prop_set.py`, WORLD_*), and pines
+  are narrowed to 0.62 of their width (3 to 5 m wide, MAP_PIPELINE.md).
+  Baked slot art now fades to a ghost with a hero behind it, like the
+  placeholders did.
+- **Pillars:** Clarity serves: the forest floor and paths read between the
+  trunks where the placeholder cones were a wall of colour; props stay
+  darker and quieter than heroes; tall props ghost. Crunch, Comradery,
+  Creative Builds: neutral (no gameplay change; placement and collision are
+  unchanged).
+- **Why:** code cannot draw (ART_DIRECTION.md), and image-to-3D costs Meshy
+  credits per prop. CC0 packs are free, commercial-use and already in
+  glTF, which the forge loads. Rejected for now: KayKit (narrower range),
+  CC0 ground textures (next step, separate). Tension: pack art is a generic
+  low-poly look, not the inked comic look; the forge's ink style and the
+  grade pull it closer but not all the way. The crash debris is the weakest
+  of the three: intact kit pieces, small at game scale. `ruin` columns,
+  other biomes' trees and the ground are still placeholders.
+  Licence: the nature kit is from Quaternius's own OpenGameArt upload
+  (CC0, licence file included); the space kit is a CC0 copy on
+  OpenGameArt uploaded by someone else, because the official Drive
+  download hit its quota. Swap in the official download before shipping.
+- **Status:** Built, needs review
+- **Where:** tools/sprite_forge/actors/_prop_set.py, prop_conifer.py,
+  prop_boulder.py, prop_debris.py; art/models/scenery/quaternius/;
+  src/ArenaWorld.cpp (drawSlotArt); docs/prototype/scenery_quaternius_forest.png
+
 ## 2026-12-10: The tank goes to get adds; a chased hero brings them to the tank
 - **Decision (a human: "why isn't the tank picking up that add and/or why
   aren't they bringing the add to the tank?"):** two crew pilot changes.

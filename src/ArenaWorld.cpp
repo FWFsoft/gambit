@@ -193,9 +193,23 @@ bool ArenaView::drawSlotArt(ImDrawList* dl, const std::string& slot, float x,
   if (!sheet) return false;
   const ActorAnim* anim = sheet->find("idle");
   if (!anim) return false;
-  int frame = anim->frames > 0 ? variant % anim->frames : 0;
-  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, toScreen(x, y), scale,
-                 IM_COL32_WHITE, true, frame, 0.0f, true);
+  // The map deals variants 0..3; a sheet may hold more models than that, so
+  // the prop's place picks among them too (stable: the same prop, the same
+  // model, every frame).
+  uint32_t pick = static_cast<uint32_t>(variant) * 7u +
+                  static_cast<uint32_t>(std::fabs(x) * 0.37f) +
+                  static_cast<uint32_t>(std::fabs(y) * 0.11f);
+  int frame = anim->frames > 0 ? static_cast<int>(pick % anim->frames) : 0;
+  ImVec2 feet = toScreen(x, y);
+  // Baked art taller than a hero thins to a ghost with a hero behind it,
+  // like the placeholders it replaces (Clarity).
+  float k = scale * sheet->scale;
+  float left = feet.x - sheet->pivotX * k;
+  float alpha = ghostAlpha(left, left + sheet->cellW * k, feet.y - sheet->pivotY * k,
+                           feet.y + 0.5f * M * scale, y);
+  ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255.0f * alpha));
+  drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, scale, tint, true, frame, 0.0f,
+                 alpha > 0.99f);
   return true;
 }
 
@@ -223,7 +237,8 @@ void ArenaView::drawProp(ImDrawList* dl, const MapProp& p, uint32_t index) {
 
   ImVec2 feet = toScreen(p.x, p.y);
   ImVec2 pts[12];
-  if (p.kind == "boulder") {
+  if (p.kind == "boulder" || p.kind == "cliff_rock") {
+    // cliff_rock: the same rocks along the foot of a wall (generate_planet.py).
     // Waist to head high: cover-sized rocks.
     footprintRound(p.x, p.y, 0.9f * M * s, 7, pts, 0.5f, seed);
     groundShadow(dl, feet, 1.2f * M * s);

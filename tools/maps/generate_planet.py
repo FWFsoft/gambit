@@ -1576,6 +1576,12 @@ def dress(w):
     street_ha = streets.sum() * tile_ha
     scatter("lamp", int(24 * street_ha), streets, 15.0 * METRE)
     scatter("sign", int(10 * street_ha), streets, 22.0 * METRE)
+    # Rocks along the foot of every wall (cliffs, peaks, sealed pockets), so
+    # a wall reads as rock at a glance (Clarity). Looks only: "cliff_rock" is
+    # no tether anchor. Last, so every prop above keeps its place.
+    wall = w["blocked"] & land & ~w["lakes"] & ~w["city"]
+    foot = land & ~w["blocked"] & ~w["city"] & ~w["crash_ground"] & dilate(wall)
+    scatter("cliff_rock", min(2500, int(foot.sum())), foot, 2.2 * METRE)
 
 
 # ---------------------------------------------------------------------------

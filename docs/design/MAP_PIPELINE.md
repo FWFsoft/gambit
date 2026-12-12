@@ -229,12 +229,36 @@ variant). No code change.
 
 | Slot | What |
 | --- | --- |
-| `Prop_<kind>` | `boulder`, `ruin`, `bones`, `debris`, `lamp`, `sign`, `city_block`, `monolith`, `spire`, `ribcage`, `crater`, `freighter`; biome dressing `conifer`, `snow_conifer`, `cactus`, `palm`, `reeds`, `sea_stack`, `jungle_tree`, `cypress`, `grass` |
+| `Prop_<kind>` | `boulder`, `cliff_rock`, `ruin`, `bones`, `debris`, `lamp`, `sign`, `city_block`, `monolith`, `spire`, `ribcage`, `crater`, `freighter`; biome dressing `conifer`, `snow_conifer`, `cactus`, `palm`, `reeds`, `sea_stack`, `jungle_tree`, `cypress`, `grass` |
 | `Prop_flora_<genus>` | `venoxarid`, `cerebrian`, `frigidariant`, `magnarok`, `none` |
 | `Objective_<type>` | `alien_scrapyard`, `capture_outpost`, `salvage_medpacks`, `recover_probe`, `save_the_frogs`, `noxious_gas`, `little_john`, `derelict_turret` (frame 1 = completed) |
 
+**Filled so far** (free CC0 models from Quaternius, baked by the forge,
+`art/models/scenery/quaternius/`): `Prop_conifer`, `Prop_boulder`,
+`Prop_debris`, `Prop_grass`, `Prop_cliff_rock` (rocks the generator puts along the foot of every wall), `Prop_ruin`, `Prop_sea_stack`, `Prop_snow_conifer`. To fill another slot, copy `tools/sprite_forge/actors/prop_boulder.py`:
+list the model files with a real height (and yaw, and a tilt to knock a
+piece over), run `build.py prop_<kind>`. One model per frame, so each is a
+variant; `_prop_set.world_grade` darkens the sheet to the world layer.
+Taller-than-a-hero slot art fades to a ghost with a hero behind it.
+
+![Pine forest before and after](../prototype/scenery_quaternius_forest.png)
+
 Static props need no rig: one view (the camera never turns), a few
-rotations and scales for variety. The ship, its tiers and the roof turrets
+rotations and scales for variety.
+
+**Ground detail:** each ground material also has a CC0 photo texture
+(ambientCG, `art/textures/ground/ambientcg/`), laid flat across the world by
+the tile shader and multiplied into the tile's colour, so the floor stays
+dark and keeps its palette. `python3 tools/maps/ground_detail.py` rebuilds
+`assets/maps/planet_tiles_detail.png` (one layer per `MATERIALS` row; the
+`TEXTURE` table picks the texture); strengths are in `LookConfig.h`
+(`GROUND_DETAIL_*`). A map whose tileset has no `_detail.png` draws as before. Water materials
+(alpha 0 in that atlas) get moving ripples and glints instead
+(`WATER_*` in `LookConfig.h`).
+
+![Sea stacks and water, before and after](../prototype/scenery_sea_stacks.png)
+
+![Ground detail at the crash site, before and after](../prototype/ground_detail_crash.png) The ship, its tiers and the roof turrets
 already went this way (`tools/sprite_forge/actors/ship*.py`).
 
 To add a **new kind**: add it to `dress()` (or a landmark list) in
