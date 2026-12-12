@@ -203,7 +203,7 @@ void testRaidersKeepToTheShip() {
 }
 
 // Suds' Round's On Me! (Q) taunts: it pulls an enemy off a hero with far
-// more threat on it. (Volgore holds with threat instead: MPLUS_SPIKE.md.)
+// more threat on it. (Volgore's taunt is his Chain Hook, tested below.)
 void testDefendersTaunt() {
   for (uint32_t defender : {C::Suds}) {
     World w;
@@ -277,7 +277,8 @@ void testVolgoreIntoTheRed() {
                "and R spends it\n";
 }
 
-// Volgore's Chain Sweep (W) holds by threat, not a taunt (MPLUS_SPIKE.md).
+// Volgore's Chain Sweep (W) holds a pack by threat; his one taunt is the
+// single-target Chain Hook (F).
 void testVolgoreSweepHoldsByThreat() {
   World w;
   w.add(D, C::Volgore, 0.0f, 100.0f);
@@ -290,6 +291,28 @@ void testVolgoreSweepHoldsByThreat() {
   assert(w.at(e).tauntedBy == 0);
   assert(w.targetOf(e) == D);
   std::cout << "  ok: Volgore's sweep takes the enemy by threat\n";
+}
+
+// Volgore's Chain Hook (F) is his taunt: what he hooks fights him for
+// DEFENDER_TAUNT_MS, however hard the ally it left keeps hitting it.
+void testVolgoreChainHookTaunts() {
+  World w;
+  w.add(D, C::Volgore, 0.0f, 100.0f);
+  uint32_t e = w.grunt();
+  w.enemies.addThreat(e, A, 100.0f, 100.0f);
+  w.run(50.0f);
+  assert(w.targetOf(e) == A);
+  w.press(D, InputButtons::CoreF, 0.0f, 0.0f, 50.0f);  // F, aimed at it
+  w.press(D, 0, 0.0f, 0.0f, 50.0f);
+  assert(w.at(e).tauntedBy == D);
+  assert((w.at(e).netFlags2 & EnemyFlags2::Taunted) != 0);
+  // A piles on far more threat; the taunt holds anyway.
+  w.enemies.addThreat(e, A, 100000.0f, 0.0f);
+  w.run(T::DEFENDER_TAUNT_MS - 500.0f);
+  assert(w.targetOf(e) == D);
+  w.run(1000.0f);
+  assert(w.at(e).tauntedBy == 0);
+  std::cout << "  ok: Volgore's Chain Hook taunts what it hooks\n";
 }
 
 void testCiviliansDropPropsOnce() {
@@ -462,6 +485,7 @@ int main() {
   testRaidersKeepToTheShip();
   testDefendersTaunt();
   testVolgoreSweepHoldsByThreat();
+  testVolgoreChainHookTaunts();
   testVolgoreIntoTheRed();
   testCiviliansDropPropsOnce();
   testTrainingDummies();
