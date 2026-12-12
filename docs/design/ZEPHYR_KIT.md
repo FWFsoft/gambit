@@ -57,6 +57,18 @@ panic buttons. It is enemy-side engine work, so every later Playmaker
   and the rest of the pack is still asking for him. Bosses and Behemoths
   are never stunned by a break, so the skill ceiling holds a pack down,
   not a boss fight.
+- **Shatter (2026-12-10).** A break on an enemy that is **still Off
+  Balance** from the last break (a stun-locked mob, or a boss inside its
+  5 s window) shatters it: a burst of 25 damage on it and 10 on every mob
+  within 160 px (the burst carries no poise, so it cannot chain), and
+  every mob it caught is **Shattered** for 2 s: an **Opening** for a
+  Striker (+50%), stunned or not, bosses too. A "SHATTER" word and a
+  burst the size of its reach show it. So a re-break is no longer wasted:
+  holding one mob down in the middle of the pack opens the pack for the
+  Striker; on a lone mob it overwrites a Stun for a small burst, and
+  spreading breaks is better. The burst is modest on purpose: the payoff
+  is the Striker's follow-up (Comradery: "when I win, we win"), and
+  Strikers stay the crew's damage.
 - **Bosses and Behemoths.** A larger bar (300). A break interrupts and
   gives a 5 s Off Balance window (+20% damage taken), with no Stun and no
   Silence. It still cancels a telegraphed attack, which makes the break a

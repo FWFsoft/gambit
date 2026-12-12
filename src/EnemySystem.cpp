@@ -704,6 +704,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   // Poise (docs/design/ZEPHYR_KIT.md): it settles once nobody has shaken
   // it for a while, and Off Balance runs down.
   enemy.offBalanceMs = std::max(0.0f, enemy.offBalanceMs - deltaTime);
+  enemy.shatteredMs = std::max(0.0f, enemy.shatteredMs - deltaTime);
   enemy.poiseIdleMs += deltaTime;
   if (enemy.poise > 0.0f &&
       enemy.poiseIdleMs >= Arena::Tuning::POISE_DRAIN_DELAY_MS) {
