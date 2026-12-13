@@ -167,6 +167,49 @@ class TerrainGrid {
     }
     return false;
   }
+  // The nearest open ground next to open water within `maxDist` of (x, y):
+  // where to lead a Magnarok Burner to quench it (#126). Writes the centre
+  // of that tile and returns true, or false if there is none in reach.
+  bool nearestShore(float x, float y, float maxDist, float& outX,
+                    float& outY) const {
+    if (!loaded) return false;
+    assert(maxDist > 0.0f);
+    float cx, cy;
+    worldToCorner(x, y, cx, cy);
+    const int tx0 = static_cast<int>(std::floor(cx));
+    const int ty0 = static_cast<int>(std::floor(cy));
+    // A tile is at least quarterTileH*2 world px across along either axis.
+    const int span =
+        static_cast<int>(maxDist / std::min(halfTileW, quarterTileH * 2.0f)) + 1;
+    float best = maxDist * maxDist;
+    bool found = false;
+    for (int ty = ty0 - span; ty <= ty0 + span; ty++) {
+      for (int tx = tx0 - span; tx <= tx0 + span; tx++) {
+        if (!inBounds(tx, ty) || blocked[ty * w + tx] != 0) continue;
+        bool shore = false;
+        const int N[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (const auto& n : N) {
+          const int nx = tx + n[0], ny = ty + n[1];
+          if (inBounds(nx, ny) && blocked[ny * w + nx] != 0 &&
+              levels[ny * w + nx] <= WATER_MAX_LEVEL) {
+            shore = true;
+            break;
+          }
+        }
+        if (!shore) continue;
+        float wx, wy;
+        cornerToWorld(tx + 0.5f, ty + 0.5f, wx, wy);
+        const float d = (wx - x) * (wx - x) + (wy - y) * (wy - y);
+        if (d < best) {
+          best = d;
+          outX = wx;
+          outY = wy;
+          found = true;
+        }
+      }
+    }
+    return found;
+  }
   // A body of `radius` standing here touches a blocked cell.
   bool blocksBody(float x, float y, float radius) const {
     if (!loaded) return false;

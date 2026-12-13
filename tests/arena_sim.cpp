@@ -478,6 +478,7 @@ struct JuggernautTrial {
   // hero-seconds spent under its hex; a Burner quenched, and its fire's
   // damage to the crew.
   int bruiserDowns = 0;
+  int bruiserGrabs = 0, bruiserGrabsBroken = 0, bruiserSlams = 0;
   Enemy::HexEnd hexEnd = Enemy::HexEnd::None;
   float hexedSec = 0.0f;
   bool quenched = false;
@@ -701,6 +702,9 @@ void questionTick(Simulation& sim, RunStats& out) {
     t.interrupted = e->castsInterrupted;
     t.completed = e->castsCompleted;
     t.bruiserDowns = e->bruiserDowns;
+    t.bruiserGrabs = e->bruiserGrabs;
+    t.bruiserGrabsBroken = e->bruiserGrabsBroken;
+    t.bruiserSlams = e->bruiserSlams;
     t.hexEnd = e->hexEnd;
     t.hexedSec = e->hexedMs / 1000.0f;
     t.quenched = e->quenched;
@@ -849,13 +853,19 @@ void printQuestions(const std::vector<RunStats>& runs) {
                   killed, seen, downed / n);
     }
     if (q.kind == Arena::EnemyKind::VenoxaridBruiser) {
-      int downs = 0;
+      int downs = 0, grabs = 0, broken = 0, slams = 0;
       for (const RunStats& r : runs) {
         for (const JuggernautTrial& t : r.questions) {
-          if (t.kind == q.kind) downs += t.bruiserDowns;
+          if (t.kind != q.kind) continue;
+          downs += t.bruiserDowns;
+          grabs += t.bruiserGrabs;
+          broken += t.bruiserGrabsBroken;
+          slams += t.bruiserSlams;
         }
       }
-      std::printf("      it downed %.2f heroes per match\n", downs / n);
+      std::printf("      it downed %.2f heroes per match; grabs %d "
+                  "(broken %d, slammed %d)\n",
+                  downs / n, grabs, broken, slams);
     }
     if (q.kind == Arena::EnemyKind::VenoxaridHexTotem) {
       int ends[4] = {0, 0, 0, 0};
@@ -1607,10 +1617,11 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     if (tickMs > opts.slowTickMs && slowTicksReported < 3) {
       slowTicksReported++;
       std::fprintf(stderr,
-                   "seed %u: slow tick %d took %.0f ms (phase %d, %d enemies "
-                   "alive, map %s)\n",
-                   seed, sim.ticks(), tickMs, static_cast<int>(phase),
-                   sim.game().getEnemySystem()->livingCount(),
+                   "seed %u: slow tick %llu took %.0f ms (phase %d, %d "
+                   "enemies alive, map %s)\n",
+                   seed, static_cast<unsigned long long>(sim.ticks()), tickMs,
+                   static_cast<int>(phase),
+                   static_cast<int>(sim.game().getEnemySystem()->livingCount()),
                    mapPath.c_str());
     }
     peakEnemies =

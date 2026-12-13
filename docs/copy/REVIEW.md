@@ -7,7 +7,7 @@ string, edit `assets/text/en.txt` (keep every `{placeholder}`), then
 run `ctest -R Text`. Regenerate this sheet with
 `python3 tools/text/review_sheet.py`.
 
-**886 strings, 122 flagged.**
+**967 strings, 146 flagged.**
 
 | Key | Where it shows | Text | Flag |
 |---|---|---|---|
@@ -61,6 +61,9 @@ run `ctest -R Text`. Regenerate this sheet with
 | `enemy.venoxarid_diver` | Enemy name on the target plate / boss bar | Venoxarid Diver |  |
 | `enemy.venoxarid_warden` | Enemy name on the target plate / boss bar | Venoxarid Warden |  |
 | `enemy.withered_prisoner` | Enemy name on the target plate / boss bar | Withered prisoner |  |
+| `enemy.venoxarid_bruiser` | Enemy name on the target plate / boss bar | Venoxarid Bruiser |  |
+| `enemy.hex_totem` | Enemy name on the target plate / boss bar | Hex totem |  |
+| `enemy.magnarok_burner` | Enemy name on the target plate / boss bar | Magnarok Burner |  |
 | `kit.eliana.title` | Character select sheet, action bar tooltips | the Witch |  |
 | `kit.eliana.passive.name` | Character select sheet, action bar tooltips | Catharsis |  |
 | `kit.eliana.passive.desc` | Character select sheet, action bar tooltips | Damage dealt to nearby Weakened foes heals you and overflows to nearby allies. |  |
@@ -95,16 +98,37 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.gravon.ability3.name` | Character select sheet, action bar tooltips | Blade Rush |  |
 | `kit.gravon.ability3.desc` | Character select sheet, action bar tooltips | Slide forward, then stab the first enemy ahead. |  |
 | `kit.isaac.title` | Character select sheet, action bar tooltips | the Beacon |  |
-| `kit.isaac.passive.name` | Character select sheet, action bar tooltips | Radiance |  |
-| `kit.isaac.passive.desc` | Character select sheet, action bar tooltips | Isaac's healing scales with how many enemies his light touches. |  |
-| `kit.isaac.ability0.name` | Character select sheet, action bar tooltips | Ray of Benevolence |  |
-| `kit.isaac.ability0.desc` | Character select sheet, action bar tooltips | Cone of light. Slows enemies and heals nearby allies for each enemy hit. |  |
-| `kit.isaac.ability1.name` | Character select sheet, action bar tooltips | Lifeline |  |
-| `kit.isaac.ability1.desc` | Character select sheet, action bar tooltips | Hold: bond with an ally, a rock or a tree, healing both of you over the channel (terrain heals Isaac more). Release to be pulled to it. |  |
-| `kit.isaac.ability2.name` | Character select sheet, action bar tooltips | The Blessing of Isaac |  |
-| `kit.isaac.ability2.desc` | Character select sheet, action bar tooltips | Bless an ally or yourself. The blessed target is healed whenever Isaac heals anyone. |  |
-| `kit.isaac.ability3.name` | Character select sheet, action bar tooltips | Flash of Sanctity |  |
-| `kit.isaac.ability3.desc` | Character select sheet, action bar tooltips | Blink to the cursor. Allies near the exit (and you) are purified of their debuffs (Poison becomes Mend), then healed. |  |
+| `kit.isaac.passive.name` | Character select sheet, action bar tooltips | Beacon |  |
+| `kit.isaac.passive.desc` | Character select sheet, action bar tooltips | Healing past full pours into your lantern as Light, up to its capacity. Kindle sets it free. |  |
+| `kit.isaac.ability0.name` | Character select sheet, action bar tooltips | Palm of Light |  |
+| `kit.isaac.ability0.desc` | Character select sheet, action bar tooltips | Auto-attack: an open-handed strike of light. Restores a little mana and builds Devotion. On an ally, a small heal. |  |
+| `kit.isaac.ability1.name` | Character select sheet, action bar tooltips | Benediction |  |
+| `kit.isaac.ability1.desc` | Character select sheet, action bar tooltips | Cast: a great blessing on one ally, healing half their health. Devotion shortens the cast; at full Devotion it is instant. Healing past full pours into your lantern. Cast on your lantern: stores 75 Light, and smites every enemy in its light for 25. | Number in the text, not filled from the code. Long tooltip (248 chars). |
+| `kit.isaac.ability2.name` | Character select sheet, action bar tooltips | Mending |  |
+| `kit.isaac.ability2.desc` | Character select sheet, action bar tooltips | Cast into your lantern, one at a time: your next Kindle puts Mending on everyone it reaches, light that stays on them for 10 sec. Every second it heals a little, cleanses their debuffs and builds Devotion. | Number in the text, not filled from the code. |
+| `kit.isaac.ability3.name` | Character select sheet, action bar tooltips | Hallowing |  |
+| `kit.isaac.ability3.desc` | Character select sheet, action bar tooltips | Instant, 2 charges (one back every 5 sec): blesses an ally with light that heals over 10 sec. Each pulse on a hurt ally builds Devotion; pulses on a healthy one fill your lantern instead. | Number in the text, not filled from the code. |
+| `kit.isaac.ability5.name` | Character select sheet, action bar tooltips | Rekindle |  |
+| `kit.isaac.ability5.desc` | Character select sheet, action bar tooltips | Battle rez. Raise a fallen crewmate you can reach, or one the lantern's light falls on. They rise with 40% health plus all the lantern's Light, and their soul is spent: no battle rez works on them again this run. 2 sec cast. | Number in the text, not filled from the code. Long tooltip (224 chars). |
+| `kit.isaac.ability5.short` | Character select sheet, action bar tooltips | Rekindle |  |
+| `kit.isaac.ability6.name` | Character select sheet, action bar tooltips | Sanctuary |  |
+| `kit.isaac.ability6.desc` | Character select sheet, action bar tooltips | An ally takes no damage for 4 sec. Cast it on your lantern to store it for Kindle. | Number in the text, not filled from the code. |
+| `kit.isaac.ability7.name` | Character select sheet, action bar tooltips | Martyr's Vow |  |
+| `kit.isaac.ability7.desc` | Character select sheet, action bar tooltips | For 8 sec, you take 30% of the damage dealt to an ally. Half of what you take for them comes back as mana. | Number in the text, not filled from the code. |
+| `kit.isaac.ability7.short` | Character select sheet, action bar tooltips | Martyr's Vow |  |
+| `kit.isaac.ability8.name` | Character select sheet, action bar tooltips | Dawn |  |
+| `kit.isaac.ability8.desc` | Character select sheet, action bar tooltips | For 10 sec, your Devotion stays full, and every heal you land also heals everyone in your lantern's light. | Number in the text, not filled from the code. |
+| `kit.isaac.ability10.name` | Character select sheet, action bar tooltips | Kindle |  |
+| `kit.isaac.ability10.desc` | Character select sheet, action bar tooltips | Off the global cooldown, even mid-cast: throw open your lantern. Its Light heals everyone in its light and burns every enemy in it for a fifth as much. A stored Sanctuary, Last Light or Mending lands on each ally. |  |
+| `kit.isaac.ability11.name` | Character select sheet, action bar tooltips | Lantern |  |
+| `kit.isaac.ability11.desc` | Character select sheet, action bar tooltips | Off the global cooldown, even mid-cast: set your lantern on an ally or the ground. Press again to move it. It stores your overflowing healing as Light. A Benediction cast on it smites the enemies in its light. |  |
+| `kit.isaac.ability12.name` | Character select sheet, action bar tooltips | Last Light |  |
+| `kit.isaac.ability12.desc` | Character select sheet, action bar tooltips | Instantly heal an ally to full. Cast it on your lantern to store it for Kindle. |  |
+| `kit.isaac.ability13.name` | Character select sheet, action bar tooltips | Answered Prayer |  |
+| `kit.isaac.ability13.desc` | Character select sheet, action bar tooltips | Off the global cooldown, mid-cast: arm the heal you are casting. If its target would die before it lands, it lands at once and they live. |  |
+| `kit.isaac.ability13.short` | Character select sheet, action bar tooltips | Answered Prayer |  |
+| `kit.isaac.ability14.name` | Character select sheet, action bar tooltips | Intercession |  |
+| `kit.isaac.ability14.desc` | Character select sheet, action bar tooltips | Leap to an ally and take the next heavy hit meant for them. Half of that hit comes back as mana. |  |
 | `kit.jeff.title` | Character select sheet, action bar tooltips | G3F-0427, the Recycler Bot | Number in the text, not filled from the code. |
 | `kit.jeff.passive.name` | Character select sheet, action bar tooltips | Biomass Reactor |  |
 | `kit.jeff.passive.desc` | Character select sheet, action bar tooltips | Each stack of Resonance (up to 10) makes G3F 3% faster and its damage 5% higher. Resonance fades 20s after the last harvest. | Number in the text, not filled from the code. |
@@ -159,14 +183,37 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.mina.title` | Character select sheet, action bar tooltips | the Professional |  |
 | `kit.mina.passive.name` | Character select sheet, action bar tooltips | Not the Goalie |  |
 | `kit.mina.passive.desc` | Character select sheet, action bar tooltips | Explosions going off near Mina grant her +1 Fortified. | Number in the text, not filled from the code. |
-| `kit.mina.ability0.name` | Character select sheet, action bar tooltips | Pass the Ball |  |
-| `kit.mina.ability0.desc` | Character select sheet, action bar tooltips | Kick a bomb ball in a line. Explodes on the first enemy hit. |  |
-| `kit.mina.ability1.name` | Character select sheet, action bar tooltips | The Long Shot |  |
-| `kit.mina.ability1.desc` | Character select sheet, action bar tooltips | Hold: lob an oversized bomb. Distance, radius and damage grow with charge. |  |
-| `kit.mina.ability2.name` | Character select sheet, action bar tooltips | GOAL!!!! |  |
-| `kit.mina.ability2.desc` | Character select sheet, action bar tooltips | Four waves of bomb balls rain on the target area. +1 Vulnerable per wave. | Number in the text, not filled from the code. |
-| `kit.mina.ability3.name` | Character select sheet, action bar tooltips | Handball! |  |
-| `kit.mina.ability3.desc` | Character select sheet, action bar tooltips | Pick up the ball and run. Gain +2 Haste. | Number in the text, not filled from the code. |
+| `kit.mina.ability0.name` | Character select sheet, action bar tooltips | Boot Shot |  |
+| `kit.mina.ability0.desc` | Character select sheet, action bar tooltips | Auto-attack. A mini ball that explodes on contact. It never takes your ball. |  |
+| `kit.mina.ability1.name` | Character select sheet, action bar tooltips | Kick |  |
+| `kit.mina.ability1.desc` | Character select sheet, action bar tooltips | Costs 25 energy. Kick your ball at the enemy nearest the cursor. It bounces off 3 heads, +1 Heat each, and comes back to you. Kick it as it lands for a Perfect Kick: faster, one more head, +1 Heat, harder, and 15 energy back. The Big One goes first when it is at your feet. Without a ball: a mini ball that explodes in a small area. | Number in the text, not filled from the code. Long tooltip (332 chars). |
+| `kit.mina.ability2.name` | Character select sheet, action bar tooltips | Stick |  |
+| `kit.mina.ability2.desc` | Character select sheet, action bar tooltips | A ball flies to one enemy and rides it: +1 Heat every 1.5 sec, and its blast grows 10% a second (up to 60%) until you set it off. The Big One goes first when it is at your feet. Without a ball: a mini sticky bomb that pops after 1 sec. | Number in the text, not filled from the code. Long tooltip (235 chars). |
+| `kit.mina.ability3.name` | Character select sheet, action bar tooltips | Detonate |  |
+| `kit.mina.ability3.desc` | Character select sheet, action bar tooltips | Set your ball off wherever it is: damage and radius grow with its Heat, and with Stick's ramp. At 10 Heat it is a Golazo: allies close by are Empowered. A new ball forms at your feet, cold. | Number in the text, not filled from the code. |
+| `kit.mina.ability5.name` | Character select sheet, action bar tooltips | Penalty |  |
+| `kit.mina.ability5.desc` | Character select sheet, action bar tooltips | Cast: an execute. 30 + 12 per Heat on one enemy, x2.5 below 40% health; your ball's Heat is not spent. With the ball at your feet it goes in and stays on the target. Your next Detonate or Big One that catches that target within 4 sec is an execute on every enemy it hits. Goes to your mark first. | Number in the text, not filled from the code. Long tooltip (296 chars). |
+| `kit.mina.ability6.name` | Character select sheet, action bar tooltips | Bicycle Kick |  |
+| `kit.mina.ability6.desc` | Character select sheet, action bar tooltips | Off the global cooldown: flip backwards. Your ball stays where you stood, armed, keeping its Heat. Without the ball: a mini mine that pops when an enemy steps on it. |  |
+| `kit.mina.ability6.short` | Character select sheet, action bar tooltips | Bicycle |  |
+| `kit.mina.ability7.name` | Character select sheet, action bar tooltips | Scatter Shot |  |
+| `kit.mina.ability7.desc` | Character select sheet, action bar tooltips | Five balls in a fan, each 10 + 6 per Heat, each going off on the first enemy it meets. Your ball's Heat is not spent. Without a ball: three mini balls. | Number in the text, not filled from the code. |
+| `kit.mina.ability7.short` | Character select sheet, action bar tooltips | Scatter |  |
+| `kit.mina.ability8.name` | Character select sheet, action bar tooltips | The Big One |  |
+| `kit.mina.ability8.desc` | Character select sheet, action bar tooltips | A second ball drops at your feet with its own Heat. Kick and Stick send it first; it comes back like yours. Your blasts near it heat it. Press again to set it off; after 12 sec it goes off by itself. | Number in the text, not filled from the code. |
+| `kit.mina.ability8.short` | Character select sheet, action bar tooltips | Big One |  |
+| `kit.mina.ability10.name` | Character select sheet, action bar tooltips | Step-over |  |
+| `kit.mina.ability10.desc` | Character select sheet, action bar tooltips | Off the global cooldown: a quick dash. Running over your ball takes it, ready for a Perfect Kick. |  |
+| `kit.mina.ability11.name` | Character select sheet, action bar tooltips | Mark Your Man |  |
+| `kit.mina.ability11.desc` | Character select sheet, action bar tooltips | Off the global cooldown: put a bounty on an enemy for 12 sec (moving it is quick). Your ball and Penalty go to it first. When it dies, allies close by are Empowered and your ball gains 2 Heat. | Number in the text, not filled from the code. |
+| `kit.mina.ability11.short` | Character select sheet, action bar tooltips | Mark |  |
+| `kit.mina.ability12.name` | Character select sheet, action bar tooltips | In the Zone |  |
+| `kit.mina.ability12.desc` | Character select sheet, action bar tooltips | Off the global cooldown. For 10 sec your ball flies faster, every Kick bounces off one more head, and the Perfect window is twice as wide. | Number in the text, not filled from the code. |
+| `kit.mina.ability13.name` | Character select sheet, action bar tooltips | Dive |  |
+| `kit.mina.ability13.desc` | Character select sheet, action bar tooltips | Off the global cooldown: go down. For 1 sec nothing hurts you, and every enemy forgets you. | Number in the text, not filled from the code. |
+| `kit.mina.ability14.name` | Character select sheet, action bar tooltips | Call for It |  |
+| `kit.mina.ability14.desc` | Character select sheet, action bar tooltips | Off the global cooldown: every ball of yours that is away comes straight back, hitting every enemy on the way, +1 Heat for each. It keeps its Heat and lands ready for a Perfect Kick. | Number in the text, not filled from the code. |
+| `kit.mina.ability14.short` | Character select sheet, action bar tooltips | Call |  |
 | `kit.mordryn.title` | Character select sheet, action bar tooltips | the Shadowguard |  |
 | `kit.mordryn.passive.name` | Character select sheet, action bar tooltips | Demonic Rage |  |
 | `kit.mordryn.passive.desc` | Character select sheet, action bar tooltips | Dealing and taking damage builds Rage. At full Rage, transform into a stronger demon. |  |
@@ -286,7 +333,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.volgore.ability10.name` | Character select sheet, action bar tooltips | Gore |  |
 | `kit.volgore.ability10.desc` | Character select sheet, action bar tooltips | Wound enemies in a cone within Reach, causing them to bleed. Gain Fury while they bleed. |  |
 | `kit.volgore.ability11.name` | Character select sheet, action bar tooltips | Chain Hook |  |
-| `kit.volgore.ability11.desc` | Character select sheet, action bar tooltips | Hook one enemy within twice your Reach and taunt it: it fights you for 3s. Pull the enemy to you. If the enemy is too heavy to move, pull yourself to it. | Number in the text, not filled from the code (`DEFENDER_TAUNT_MS`). Taunt added 2026-12-12; a draft for the human's copy pass. |
+| `kit.volgore.ability11.desc` | Character select sheet, action bar tooltips | Hook one enemy within twice your Reach and taunt it: it fights you for 3s. Pull the enemy to you. If the enemy is too heavy to move, pull yourself to it. | Number in the text, not filled from the code. |
 | `kit.volgore.ability12.name` | Character select sheet, action bar tooltips | Berserker's Howl |  |
 | `kit.volgore.ability12.desc` | Character select sheet, action bar tooltips | Roar, generating high threat against all enemies within twice your Reach and silencing enemy casters in that area for 4 sec. | Number in the text, not filled from the code. |
 | `kit.volgore.ability12.short` | Character select sheet, action bar tooltips | Howl |  |
@@ -307,17 +354,41 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.wade.ability3.name` | Character select sheet, action bar tooltips | Roll |  |
 | `kit.wade.ability3.desc` | Character select sheet, action bar tooltips | Cleanse Slow, Snare and Stun, then roll under and toward the cursor. With Resonance: discharge it to roll much farther. |  |
 | `kit.zephyr.title` | Character select sheet, action bar tooltips | the Galewalker |  |
-| `kit.zephyr.passive.name` | Character select sheet, action bar tooltips | Wind's Favor |  |
-| `kit.zephyr.passive.desc` | Character select sheet, action bar tooltips | Whenever an ability hits an enemy, gain +1 Haste. | Number in the text, not filled from the code. |
-| `kit.zephyr.ability0.name` | Character select sheet, action bar tooltips | Wind Slash |  |
-| `kit.zephyr.ability0.desc` | Character select sheet, action bar tooltips | A piercing gust that pushes enemies away. |  |
-| `kit.zephyr.ability1.name` | Character select sheet, action bar tooltips | Vortex |  |
-| `kit.zephyr.ability1.desc` | Character select sheet, action bar tooltips | Hold: pull enemies toward a point, clustering and Stunning them. |  |
-| `kit.zephyr.ability2.name` | Character select sheet, action bar tooltips | Stolen Breath |  |
-| `kit.zephyr.ability2.desc` | Character select sheet, action bar tooltips | Interrupt: a blade of wind at the enemy under the cursor (casters first). Stops any cast, even a shielded one, and Silences it for 3s. | Number in the text, not filled from the code. |
-| `kit.zephyr.ability2.short` | Character select sheet, action bar tooltips | Stolen Breath |  |
-| `kit.zephyr.ability3.name` | Character select sheet, action bar tooltips | Tempest Dash |  |
-| `kit.zephyr.ability3.desc` | Character select sheet, action bar tooltips | Dash a long distance through enemies. |  |
+| `kit.zephyr.passive.name` | Character select sheet, action bar tooltips | Tailwind |  |
+| `kit.zephyr.passive.desc` | Character select sheet, action bar tooltips | Spending Static with Squall gives you and allies near you Tailwind: Haste, a stack per 2 Static spent, up to 5. It fades a stack at a time 10 sec after your last Squall. Each Static you hold also speeds your casts. Breaking an enemy that is still Off Balance Shatters it: a burst around it, and every enemy it hits is open to Strikers for 2 sec. | Number in the text, not filled from the code. Long tooltip (345 chars). |
+| `kit.zephyr.ability0.name` | Character select sheet, action bar tooltips | Gust |  |
+| `kit.zephyr.ability0.desc` | Character select sheet, action bar tooltips | Auto-attack: a punch of compressed air. A little poise. |  |
+| `kit.zephyr.ability1.name` | Character select sheet, action bar tooltips | Rising Gale |  |
+| `kit.zephyr.ability1.desc` | Character select sheet, action bar tooltips | Cast: a rising gust at your target that adds Static. Each Static makes it hit harder, shake harder and cost more. At 4 Static it is Thunderbolt: lightning on your target for double a full gale's poise, without spending Static. | Number in the text, not filled from the code. Long tooltip (226 chars). |
+| `kit.zephyr.ability1.short` | Character select sheet, action bar tooltips | Rising Gale |  |
+| `kit.zephyr.ability2.name` | Character select sheet, action bar tooltips | Vortex |  |
+| `kit.zephyr.ability2.desc` | Character select sheet, action bar tooltips | Hold: spin up a vortex that drags enemies to its centre. Release to set them down together, a little shaken. |  |
+| `kit.zephyr.ability3.name` | Character select sheet, action bar tooltips | Squall |  |
+| `kit.zephyr.ability3.desc` | Character select sheet, action bar tooltips | Spend all your Static: a slow squall rolls at your target and bursts over everything around it, 10 poise per Static (double on your target). Gives the crew Tailwind. | Number in the text, not filled from the code. |
+| `kit.zephyr.ability5.name` | Character select sheet, action bar tooltips | Stolen Breath |  |
+| `kit.zephyr.ability5.desc` | Character select sheet, action bar tooltips | Interrupt: a blade of wind at the enemy under the cursor (casters first). Stops any cast and Silences it for 4 sec. Costs no mana. | Number in the text, not filled from the code. |
+| `kit.zephyr.ability5.short` | Character select sheet, action bar tooltips | Stolen Breath |  |
+| `kit.zephyr.ability6.name` | Character select sheet, action bar tooltips | Pressure Drop |  |
+| `kit.zephyr.ability6.desc` | Character select sheet, action bar tooltips | The air collapses on one enemy: a large burst of poise. Break it the moment it winds up. |  |
+| `kit.zephyr.ability6.short` | Character select sheet, action bar tooltips | Pressure Drop |  |
+| `kit.zephyr.ability7.name` | Character select sheet, action bar tooltips | Thunderclap |  |
+| `kit.zephyr.ability7.desc` | Character select sheet, action bar tooltips | Lightning strikes you. Enemies around you are thrown back and shaken, the closer the harder. |  |
+| `kit.zephyr.ability7.short` | Character select sheet, action bar tooltips | Thunder clap |  |
+| `kit.zephyr.ability8.name` | Character select sheet, action bar tooltips | Hurricane |  |
+| `kit.zephyr.ability8.desc` | Character select sheet, action bar tooltips | Channel: become the eye of a hurricane. Your Static fills, and for 15 sec enemies drift toward you, your poise is doubled and your mana flows back fast. A Storm Cell seeded in it erupts as it collapses. | Number in the text, not filled from the code. |
+| `kit.zephyr.ability10.name` | Character select sheet, action bar tooltips | Tempest Dash |  |
+| `kit.zephyr.ability10.desc` | Character select sheet, action bar tooltips | Dash a long distance through enemies. |  |
+| `kit.zephyr.ability10.short` | Character select sheet, action bar tooltips | Tempest Dash |  |
+| `kit.zephyr.ability11.name` | Character select sheet, action bar tooltips | Storm Cell |  |
+| `kit.zephyr.ability11.desc` | Character select sheet, action bar tooltips | Seed a storm cell in your target and fill your Static. It stores half the poise the target takes, from anyone, for 12 sec (or until your Hurricane collapses), then erupts: every enemy around it takes all of it at once. | Number in the text, not filled from the code. |
+| `kit.zephyr.ability11.short` | Character select sheet, action bar tooltips | Storm Cell |  |
+| `kit.zephyr.ability12.name` | Character select sheet, action bar tooltips | Calm Before the Storm |  |
+| `kit.zephyr.ability12.desc` | Character select sheet, action bar tooltips | The air goes still: your mana returns faster and faster for 3 sec, filling it. When the calm ends, the storm breaks: 30% more damage and poise for 8 sec. | Number in the text, not filled from the code. |
+| `kit.zephyr.ability12.short` | Character select sheet, action bar tooltips | Calm |  |
+| `kit.zephyr.ability13.name` | Character select sheet, action bar tooltips | Slipstream |  |
+| `kit.zephyr.ability13.desc` | Character select sheet, action bar tooltips | Ride the wind to an ally. They gain 2 Haste, and the enemies around them are blown back. | Number in the text, not filled from the code. |
+| `kit.zephyr.ability14.name` | Character select sheet, action bar tooltips | Updraft |  |
+| `kit.zephyr.ability14.desc` | Character select sheet, action bar tooltips | A column of rising air throws every enemy in it into the air for 1 sec. They land shaken. | Number in the text, not filled from the code. |
 | `ability.flash.name` | Action bar tooltip (Flash, D) | Flash |  |
 | `ability.flash.desc` | Action bar tooltip (Flash, D) | Blink a short way toward the cursor. Everyone has it. |  |
 | `kit.mordryn.demon.ability0.name` | Character select sheet, action bar tooltips | Infernal Cleave |  |
@@ -591,6 +662,12 @@ run `ctest -R Text`. Regenerate this sheet with
 | `banner.warden.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | Heal beside its prisoners to free them |  |
 | `banner.juggernaut.title` | Centre-screen banner (title 34 px, subtitle 15 px) | A JUGGERNAUT |  |
 | `banner.juggernaut.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | Strikers cut its armour. Stagger it for everyone | Jargon: 'Stagger' means stun, grab or knock-up. 'armour' (UK) where items say 'armor'. |
+| `banner.bruiser.title` | Centre-screen banner (title 34 px, subtitle 15 px) | A BRUISER |  |
+| `banner.bruiser.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | Defenders: stand in front of it. It hunts whoever can't | Long for a banner (55 chars; the dark band is sized to the title). |
+| `banner.hex_totem.title` | Centre-screen banner (title 34 px, subtitle 15 px) | A HEX TOTEM |  |
+| `banner.hex_totem.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | Wingers: heal someone in its field to burn it out |  |
+| `banner.burner.title` | Centre-screen banner (title 34 px, subtitle 15 px) | A BURNER |  |
+| `banner.burner.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | Drive it to the water's edge to put its fire out |  |
 | `banner.roof_turret.title` | Centre-screen banner (title 34 px, subtitle 15 px) | ROOF TURRET ONLINE |  |
 | `banner.roof_turret.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | It guards the ship. Hit a foe last and its kill is yours | Unclear: its kills go to whoever hit the foe last. Long for a banner (56 chars; the dark band is sized to the title). |
 | `banner.night.title` | Centre-screen banner (title 34 px, subtitle 15 px) | NIGHT |  |
@@ -650,6 +727,10 @@ run `ctest -R Text`. Regenerate this sheet with
 | `hud.top.victory` | Top bar: round, ship, scrap | VICTORY |  |
 | `hud.top.defeat` | Top bar: round, ship, scrap | DEFEAT |  |
 | `hud.top.ship` | Top bar: round, ship, scrap | SHIP |  |
+| `hud.instance.title` | ? | THE YARD     {time} |  |
+| `hud.instance.forces` | ? | Enemy forces {forces} / {required}  ({pct}%) |  |
+| `hud.instance.deaths` | ? | Deaths {deaths}  (+{penalty} s) |  |
+| `hud.instance.done` | ? | RUN COMPLETE     {time} |  |
 | `hud.top.scrap_maxed` | Top bar: round, ship, scrap | Scrap {scrap}  FORT | Jargon: 'FORT' for a fully upgraded ship. |
 | `hud.top.scrap_upgrade` | Top bar: round, ship, scrap | Scrap {scrap}/{cost}  [U] UPGRADE |  |
 | `hud.top.scrap` | Top bar: round, ship, scrap | Scrap {scrap}/{cost} |  |

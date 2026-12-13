@@ -21,6 +21,66 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: The Bruiser grabs; a Burner only comes where there is water; ArenaSim runs the planet (#126 follow-ups)
+- **Decision:** three follow-ups to the H4 questions (#177):
+  - **The Bruiser grabs.** A haymaker that lands on a hero who cannot
+    stand firm grabs them (once per 7 s): held and stunned for 1.6 s under
+    a red ground ring, then slammed for 3x the haymaker plus Wound 3. The
+    hold breaks if the Bruiser is stunned, takes 700 damage, or a hero who
+    stands firm (a Defender, or Guard, Fortified or Berserk) gets inside the
+    ring. CPU Defenders now run to a Bruiser that is holding someone.
+    Tuning: `Tuning::BRUISER_GRAB_*`, `BRUISER_SLAM_*`.
+  - **A Burner only comes where there is water.** A pack brings a Magnarok
+    Burner only if open water is within 900 px of where it arrives
+    (`BURNER_WATER_RANGE`); otherwise the director picks another question.
+    CPU Playmakers lead it there: they stand on its land side so each gust
+    shoves it toward the nearest shore and aim the Vortex at the shore
+    (`BURNER_LURE_*`).
+  - **ArenaSim on planet.tmx no longer looks hung.** Every enemy push-out
+    and every move scanned all ~5,400 of the planet's collision shapes and
+    parsed each one's type string. Shapes now sit in a 256 px grid (results
+    identical to the full scan; a test checks that), the box test comes
+    first, and the sim prints per-seed progress and reports any tick slower
+    than `--slow-tick-ms` (250). A planet seed went from about 57 s to 7 s
+    of CPU.
+- **Numbers** (ArenaSim, 80 seeds per crew on arena.tmx: seeds 1, 101, 201,
+  301; before = #177 with only the speed-up):
+
+  | crew | wins | crew downs | dead time | Bruiser downs/match |
+  |---|---|---|---|---|
+  | default, before → after | 78 → 79/80 | 1.18 → 1.01 | 27.4 → 28.1% | 0.01 → 0.20 |
+  | Suds/Gravon/Stitches/Zephyr, before → after | 79 → 77/80 | 3.13 → 3.07 | 29.3 → 29.7% | 0.15 → 0.16 |
+
+  Does the Defender matter (default crew, 40 seeds, arena.tmx): with Suds
+  answering, the Bruiser downs 0.28 heroes per match (23 grabs, 9 broken);
+  with Suds idle, 0.58 (54 grabs, 11 broken), and wins fall from 40 to
+  37/40. Before the grab it downed about 0.03 either way.
+
+  Planet.tmx, default crew, 20 seeds: Burners fall from 1.2 to 0.2 per match
+  (quenched 2 of 25 before; 1 of 4 after). 40 seeds with and without the
+  Playmaker idle quenched 6 of 13 and 6 of 10: the lure does not yet
+  measurably beat a Burner that walks to the crew at the shore.
+- **Pillars:** Clarity and Comradery serve: the grab is the Bruiser's
+  question made readable (a ring that says "a Defender stands here, now"),
+  and the Defender's answer shows in the numbers. Strategic Crunch serves:
+  the Bruiser now costs real health when nobody answers it. **Creative
+  Builds / Comradery weaken for the Playmaker on the planet:** most crash
+  sites are thousands of pixels from water, so the Playmaker's third
+  question now rarely comes there (and never on arena.tmx, which has no
+  water). The alternative, a Burner with no answer, was worse for Clarity.
+  The real fix is map side (water near crash sites, or a quench source the
+  crew can carry); not done here.
+- **Why:** #177 left the Bruiser harmless (about 140 health a match, almost
+  never a down) and the Burner untestable. A grab is the strongest readable
+  threat that still has a Defender answer; damage tuning alone had not
+  worked in three passes.
+- **Status:** Built, needs review (no grab animation: the Bruiser still
+  borrows the Elite body, issue #179)
+- **Where:** `src/EnemySystem.cpp`, `include/Enemy.h`, `include/ArenaData.h`,
+  `src/MatchDirector.cpp`, `include/QuestionMix.h`, `include/TerrainGrid.h`,
+  `src/CrewPilot.cpp`, `src/CollisionSystem.cpp`, `tests/arena_sim.cpp`,
+  `tests/test_h4_followups.cpp`, `tests/test_collision.cpp`
+
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
   (`DEFENDER_TAUNT_MS`, the same as Suds' and Namora's), on top of its

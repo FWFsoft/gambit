@@ -539,6 +539,26 @@ target_include_directories(test_collision SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_collision PRIVATE include tests)
 target_link_libraries(test_collision PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_h4_followups
+    tests/test_h4_followups.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_h4_followups PRIVATE include tests)
+target_link_libraries(test_h4_followups PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_camera_fog
     tests/test_camera_fog.cpp
     src/FogOfWar.cpp
@@ -947,6 +967,7 @@ add_test(NAME InputSystem COMMAND test_inputsystem)
 add_test(NAME RemotePlayerInterpolation COMMAND test_remote_player_interpolation)
 add_test(NAME ClientPrediction COMMAND test_client_prediction)
 add_test(NAME CollisionSystem COMMAND test_collision)
+add_test(NAME H4FollowUps COMMAND test_h4_followups)
 add_executable(test_arena_minimap tests/test_arena_minimap.cpp)
 target_include_directories(test_arena_minimap PRIVATE include)
 add_test(NAME ArenaMinimap COMMAND test_arena_minimap)
