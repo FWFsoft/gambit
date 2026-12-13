@@ -1045,8 +1045,9 @@ set_tests_properties(InstanceRoute PROPERTIES
     FAIL_REGULAR_EXPRESSION "LEDGER OUT OF BALANCE")
 # The crew walks the whole instance on foot (path finder, no teleports),
 # crash site to the last boss room: fails on a dead end, a stuck walk, a
-# door that never opens or a spawn nobody can reach.
-add_test(NAME InstanceWalk COMMAND ArenaSim --instance --brain --walk --seed 1)
+# door that never opens or a spawn nobody can reach. God mode: the route
+# is checked, not the difficulty (a wipe would end the walk early).
+add_test(NAME InstanceWalk COMMAND ArenaSim --instance --brain --walk --god --seed 1)
 set_tests_properties(InstanceWalk PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     PASS_REGULAR_EXPRESSION "reached the last boss room"

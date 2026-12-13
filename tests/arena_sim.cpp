@@ -231,6 +231,8 @@ class Simulation {
     float goalX = 0.0f, goalY = 0.0f;
     float metres = 0.0f;
     float lastX = 0.0f, lastY = 0.0f;
+    bool hold = false;  // ahead of the tank: wait for it to lead
+    Path::BlockedFn body;  // the hero's own body against walls
   };
   std::map<uint32_t, Walk> walks;
 
@@ -324,9 +326,18 @@ class Simulation {
     w.metres += std::hypot(me.x - w.lastX, me.y - w.lastY) / 55.0f;
     w.lastX = me.x;
     w.lastY = me.y;
-    while (w.next < w.pts.size() &&
-           std::hypot(w.pts[w.next].x - me.x, w.pts[w.next].y - me.y) <
-               REACHED) {
+    // A waypoint is passed when the hero is on it, or near it with the way
+    // to the one after clear for its body: a corner cut short (a hero held
+    // back, or shoved off the line) otherwise walks into the corner.
+    auto passed = [&](size_t i) {
+      const float d = std::hypot(w.pts[i].x - me.x, w.pts[i].y - me.y);
+      if (d < 10.0f) return true;
+      if (d >= REACHED) return false;
+      if (i + 1 >= w.pts.size() || !w.body) return true;
+      return Path::clearLine(me.x, me.y, w.pts[i + 1].x, w.pts[i + 1].y,
+                             w.body);
+    };
+    while (w.next < w.pts.size() && passed(w.next)) {
       w.next++;
       w.best = 1e9f;
       w.stalled = 0;
@@ -336,6 +347,13 @@ class Simulation {
     input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
     if (w.next >= w.pts.size()) {
       w.done = true;
+      input.moveX = input.moveY = 0;
+      return;
+    }
+    if (w.hold) {
+      // Waiting is not being stuck.
+      w.best = 1e9f;
+      w.stalled = 0;
       input.moveX = input.moveY = 0;
       return;
     }
@@ -2758,6 +2776,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
     sim.addBot(name);
   }
   if (!applyCrewOptions(sim, opts)) return 2;
+  // --god with --walk: the walk check of the route alone (no wipes).
+  if (opts.god) sim.setGodMode();
   MatchDirector& director = *sim.game().getMatchDirector();
   EnemySystem& enemies = *sim.game().getEnemySystem();
   AbilitySystem& abilities = *sim.game().getAbilitySystem();
@@ -2872,6 +2892,10 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       return blocker(x, y);
     };
     sim.walks.clear();
+    auto body = std::make_shared<WalkBlocker>(solid, Config::Player::RADIUS);
+    const Path::BlockedFn bodyBlocked = [body](float x, float y) {
+      return (*body)(x, y);
+    };
     int slot = 0;
     for (auto& [id, p] : players) {
       if (p.characterId == 0 || p.isDead()) continue;
@@ -2892,6 +2916,7 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         return false;
       }
       Simulation::Walk w;
+      w.body = bodyBlocked;
       w.pts = std::move(pts);
       w.goalX = tx;
       w.goalY = ty;
@@ -2899,9 +2924,34 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       w.lastY = p.y;
       sim.walks[id] = std::move(w);
     }
+    // The tank leads, as a crew walks into a pull: no one gets more than
+    // 2 m ahead of it along their path (else the first pack meets whoever
+    // is fastest, often the healer).
+    uint32_t leadId = 0;
+    for (auto& [id, w] : sim.walks) {
+      if (archetypeOf(id, Arena::Archetype::Defender)) leadId = id;
+    }
+    auto pathLeft = [&](const Simulation::Walk& w, const Player& p) {
+      if (w.next >= w.pts.size()) return 0.0f;
+      float left = std::hypot(w.pts[w.next].x - p.x, w.pts[w.next].y - p.y);
+      for (size_t i = w.next + 1; i < w.pts.size(); i++) {
+        left += std::hypot(w.pts[i].x - w.pts[i - 1].x,
+                           w.pts[i].y - w.pts[i - 1].y);
+      }
+      return left;
+    };
     int t = 0;
     bool engaged = false;
     for (; t < 60 * 240; t++) {
+      const bool lead = leadId && sim.walks.count(leadId) &&
+                        !players.at(leadId).isDead() &&
+                        !sim.walks.at(leadId).done;
+      const float leadLeft =
+          lead ? pathLeft(sim.walks.at(leadId), players.at(leadId)) : 0.0f;
+      for (auto& [id, w] : sim.walks) {
+        w.hold = lead && id != leadId &&
+                 pathLeft(w, players.at(id)) < leadLeft - 110.0f;
+      }
       sim.step();
       metrics.step();
       bool all = true;
@@ -2967,8 +3017,20 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       for (const auto& [id, e] : enemies.getEnemies()) {
         if (e.mob != Arena::InstanceMob::None &&
             e.mob != Arena::InstanceMob::Pylon &&
-            e.state != EnemyState::Dead && !e.campGuard) {
+            e.state != EnemyState::Dead && !e.campGuard &&
+            e.targetPlayerId != 0) {
+          // On a hero: the fight has come to the crew. (A mob out of its
+          // camp walking home is not a fight.)
           engaged = true;
+          if (std::getenv("GAMBIT_WALK_DEBUG") && t == 0) {
+            const Player* q = players.count(e.targetPlayerId)
+                                  ? &players.at(e.targetPlayerId) : nullptr;
+            std::printf("  engaged by %s pull %d pack %d at (%.0f, %.0f), "
+                        "%.0f px from its hero, home (%.0f, %.0f)\n",
+                        Arena::instanceMobDef(e.mob).key, e.pull, e.pack, e.x,
+                        e.y, q ? std::hypot(q->x - e.x, q->y - e.y) : -1.0f,
+                        e.homeX, e.homeY);
+          }
         }
       }
       if (engaged) break;
@@ -3540,6 +3602,15 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       r.seconds = t / 60.0f;
       r.firstDeath = firstDeathTick < 0 ? -1.0f : firstDeathTick / 60.0f;
       r.extra = static_cast<int>(extra.size());
+      if (std::getenv("GAMBIT_WALK_DEBUG")) {
+        for (uint32_t id : extra) {
+          Enemy* e = enemies.find(id);
+          if (!e) continue;
+          std::printf("  chained: %s home (%.0f, %.0f)%s\n",
+                      Arena::instanceMobDef(e->mob).key, e->homeX, e->homeY,
+                      e->state == EnemyState::Dead ? " dead" : "");
+        }
+      }
       r.tankShare = engagedTicks > 0 ? onTank / engagedTicks : 0;
       r.castsStarted = enemies.packStats().volleysStarted - volleysStarted0;
       r.castsKicked = enemies.packStats().volleysInterrupted - volleysKicked0;
