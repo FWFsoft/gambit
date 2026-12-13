@@ -21,6 +21,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: The CPU crew walks the instance route; demos with nobody playing
+- **Decision:** in an instance the CPU crew now follows the planned route
+  (INSTANCE_0_PACKS.md) pull by pull: the CPU tank opens on the lowest-
+  numbered planned pull that still has a mob standing, wherever it is (the
+  planet rule, "the nearest pack within 25 m", left the crew milling at the
+  crash site: pull 1 is 62 m away). Skippable packs (pull 0) are fought
+  only when they come to the crew. The crew's navmesh is baked around the
+  crew and that pull, not around the ship. With `--autoplay` every hero is
+  CPU-driven, so the brain leads them all (it used to wait for the "human"
+  tank to pull). New tooling: `tools/demo/capture.sh` records a captioned
+  autoplay demo for check-ins (tools/demo/README.md).
+- **Pillars:** Comradery: CPU teammates can now run the dungeon with a
+  solo player instead of standing at the ship. Strategic Crunch, traded
+  for now: the crew takes the planned route and never chooses a skip (that
+  choice is the players'; a human leading still goes where they like).
+  Clarity: neutral.
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp`, `include/CrewBrain.h`,
+  `src/ServerGameState.cpp`, `src/client_main.cpp` (`--quit-after`, demo
+  captions), `tools/demo/`
+
 ## 2026-12-12: All of Instance 0 on the map, segments 2 and 3 as stand-ins
 - **Decision (an Asana card, "Put segments 2 and 3 on the map with
   stand-in mobs"):** `assets/maps/instance0.tmx` now holds the whole

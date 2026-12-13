@@ -778,6 +778,12 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
     if (useCrewBrain && !crewBrain) {
       crewBrain = std::make_unique<CrewBrain>(collisionSystem, worldWidth,
                                               worldHeight);
+      // --autoplay: the pilot drives the humans' heroes too, so the brain
+      // leads them as its own (else it waits on a "human" tank to pull).
+      crewBrain->setInstance(MatchDirector::instanceMode);
+      if (autopilotHumans) {
+        crewBrain->setCpuCheck([](uint32_t) { return true; });
+      }
     }
     if (crewBrain) {
       crewBrain->setObjectives(objectiveSystem.get());
