@@ -46,6 +46,8 @@ class TestInputReader {
 
  private:
   std::string filePath;
+  // Missing (no script given): said once, not every frame.
+  bool reportedMissing = false;
   std::ifstream file;
   int waitFramesRemaining = 0;
   int lineNumber = 0;
