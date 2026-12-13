@@ -32,8 +32,15 @@ void EffectManager::update(float deltaTime,
     }
   }
 
-  // Update player effects
-  for (auto& [playerId, effects] : playerEffects) {
+  // Update player effects. Iterate a snapshot of the ids: a tick can reach
+  // back into this manager (clear, apply) and change the maps.
+  std::vector<uint32_t> playerIds;
+  playerIds.reserve(playerEffects.size());
+  for (const auto& entry : playerEffects) playerIds.push_back(entry.first);
+  for (uint32_t playerId : playerIds) {
+    auto fxIt = playerEffects.find(playerId);
+    if (fxIt == playerEffects.end()) continue;
+    ActiveEffects& effects = fxIt->second;
     auto playerIt = players.find(playerId);
     if (playerIt != players.end()) {
       Player& player = playerIt->second;
@@ -73,7 +80,13 @@ void EffectManager::update(float deltaTime,
   }
 
   // Update enemy effects
-  for (auto& [enemyId, effects] : enemyEffects) {
+  std::vector<uint32_t> enemyIds;
+  enemyIds.reserve(enemyEffects.size());
+  for (const auto& entry : enemyEffects) enemyIds.push_back(entry.first);
+  for (uint32_t enemyId : enemyIds) {
+    auto fxIt = enemyEffects.find(enemyId);
+    if (fxIt == enemyEffects.end()) continue;
+    ActiveEffects& effects = fxIt->second;
     auto enemyIt = enemies.find(enemyId);
     if (enemyIt != enemies.end()) {
       Enemy& enemy = enemyIt->second;
@@ -309,6 +322,16 @@ ActiveEffects& EffectManager::mutableEffects(uint32_t entityId, bool isEnemy) {
 }
 
 void EffectManager::clearEntity(uint32_t entityId, bool isEnemy) {
+  if (updating) {
+    auto& map = isEnemy ? enemyEffects : playerEffects;
+    auto it = map.find(entityId);
+    if (it != map.end()) {
+      it->second.effects.clear();
+      it->second.stasisMs = 0.0f;
+      clearedDuringUpdate = true;
+    }
+    return;
+  }
   if (isEnemy) {
     enemyEffects.erase(entityId);
   } else {
@@ -401,7 +424,11 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
     activeEffects.stasisMs = std::max(0.0f, activeEffects.stasisMs - deltaTime);
   }
 
-  for (auto& effect : activeEffects.effects) {
+  updating = true;
+  clearedDuringUpdate = false;
+  // Index loop: a tick may clear or add effects on this entity.
+  for (size_t i = 0; i < activeEffects.effects.size(); ++i) {
+    EffectInstance& effect = activeEffects.effects[i];
     // Skip consume-on-use effects (they don't tick duration)
     if (effect.isConsumeOnUse()) {
       continue;
@@ -430,12 +457,15 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
          effect.type == EffectType::Poison)) {
       const float due = dueTick(effect, elapsed);
       if (due <= 0.0f) continue;
-      const float applied =
-          playerDotHandler(entityId, due, effect.sourceId, effect.type);
+      const uint32_t sourceId = effect.sourceId;
+      const EffectType tickType = effect.type;
+      const float applied = playerDotHandler(entityId, due, sourceId, tickType);
+      // `effect` may be gone now (the handler can clear this entity).
       if (applied > 0.0f && dotCallback) {
         dotCallback({entityId, isEnemy, false, applied, entityX, entityY,
-                     effect.sourceId});
+                     sourceId});
       }
+      if (clearedDuringUpdate) break;
       continue;
     }
 
@@ -465,6 +495,12 @@ void EffectManager::updateEntityEffects(uint32_t entityId, bool isEnemy,
                      applied, entityX, entityY, effect.sourceId});
       }
     }
+  }
+
+  updating = false;
+  if (clearedDuringUpdate) {
+    clearedDuringUpdate = false;
+    return;  // nothing left to expire
   }
 
   // Remove expired effects
