@@ -496,6 +496,9 @@ class Run {
  public:
   // With --brain: the pilot rule a hero's brain last fired, and its slot.
   std::function<std::pair<std::string, int>(uint32_t)> ruleOf;
+  // Health the crew lost in pulls, by "<mob>: <mechanic>" or
+  // "<mob> (<cause>)" (the same labels as the death recaps).
+  std::map<std::string, double> lostBySource;
   Run(AbilitySystem& abilities, EnemySystem& enemies,
       std::unordered_map<uint32_t, Player>& players)
       : abilities(abilities), enemies(enemies), players(players) {
@@ -513,7 +516,10 @@ class Run {
       h.source = e.dangerId != 0 && named != dangerNames.end()
                      ? who + ": " + named->second
                      : who + " (" + HealthLedger::causeName(e.cause) + ")";
-      if (inPull) h.avoidable = avoid.hit(e, tick, this->players);
+      if (inPull) {
+        h.avoidable = avoid.hit(e, tick, this->players);
+        lostBySource[h.source] += e.amount;
+      }
       hits.push_back(h);
       for (SaveWatch& w : watching) {
         if (w.target == e.playerId) w.takenAfter += e.amount;
@@ -1063,6 +1069,10 @@ class Run {
           r.result == "cleared";
     }
     out["deaths"] = static_cast<double>(recaps.size());
+    out["health lost"] = avoid.lostInPulls;
+    for (const auto& [source, amount] : lostBySource) {
+      out["health lost: " + source] = amount;
+    }
     {
       const Avoidance::Totals all = avoid.totals(0);
       const double minutes = std::max(1.0, pullTicksTotal / (60.0 * HZ));

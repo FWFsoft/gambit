@@ -152,6 +152,83 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/CrewPilot.cpp` (`isaacInput`)
 
+## 2026-12-13: ArenaSim measures the instance run by default; the old arena match is --legacy-arena
+- **Decision:** tooling only, no gameplay change. `ArenaSim` with no mode
+  flag now plays the mode the team plays: the Instance 0 run
+  (`instance0.tmx`: five trash pulls, then the Iron Juggernaut), the
+  roster of four (Volgore, Isaac, Mina, Zephyr) on the crew brain
+  (`assets/ai/crew/*.xml`), 4x enemy health, permadeath (only Isaac's
+  Rekindle, once per hero), a wipe ends the run. **A run is won** when the
+  boss falls and nobody wiped. The old arena match (arena.tmx, three rounds
+  and a boss, legacy crew Suds/Gravon/Isaac/Zephyr, legacy pilots) is
+  `--legacy-arena`; its flags (`--juggernaut`, `--rounds`, `--matches`...)
+  now error without it. `--instance` and `--brain` still work (no-ops);
+  `--no-brain` selects the legacy pilots. `--idle`, `--pilot`, `--preset`,
+  `--bare`, `--enemy-damage`, `--no-party-healing`, `--god` now also work in
+  the instance run.
+  - **New batch headline** (`--seeds N`): runs won, pulls cleared, wipes by
+    step, seconds per pull, deaths, battle rezzes used, dead time, health
+    lost by source (`<mob>: <mechanic>`, `<mob> (<cause>)`; Volgore's bleed
+    reported apart as kit costs), time to kill by enemy kind, per hero
+    DPS/HPS, damage and healing totals, damage prevented and score. The full
+    mean/95% table follows. About 30 s of CPU per seed for the whole route (12 s
+    for segment 1; the old planet or arena runs took 3 to 7 s).
+  - **Why the instance run and not the planet:** it is what the Mythic+
+    health spike (#180), permadeath (#187), the instance commits (57d9172
+    and after) and the crew brain were all built for; the planet and its
+    tests were cut from the build (57d9172). The old match is dead mode with
+    no 4x-health tuning behind it, so its numbers said nothing.
+- **Baseline** (taken on segment 1 only, 6 steps, before main's route
+  walk/extension landed; after rebasing on the three-segment route, the same
+  default crew on seeds 1..10 wins 9/10 over 18 steps, one wipe at step 6
+  (the first boss), 0.40 deaths a run, 28 s of CPU per seed, segment-1 pull
+  times unchanged: 57, 37, 44, 94, 14; boss 129 s. Rebased on #201; 4 seed groups: 1, 101, 201, 301; default
+  crew 20 seeds each, the others 10 each):
+
+  | crew | runs won | wipes (step) | pulls cleared | deaths/run | rezzes/run | dead time | pull seconds 1..5, boss |
+  |---|---|---|---|---|---|---|---|
+  | Volgore, Isaac, Mina, Zephyr | 78/80 | 2 (both at the boss) | 5.97 of 6 | 0.14 | 0.00 | 1.9% | 55, 37, 49, 83, 17; 134 |
+  | same, all pilots `--pilot 50` (10 seeds each; no effect, see flags) | 40/40 | 0 | 6.00 | 0.00 | 0.00 | 1.8% | 56, 35, 49, 74, 17; 131 |
+  | Gravon, Isaac, Mina, Zephyr (legacy tank) | 2/40 | 37 (19 at pull 1, 8 at 3, 9 at 4) | 1.48 | 5.12 | 1.40 | 3.4% | 123, 58, 106, 102, 12; 178 |
+  | default, `--idle Isaac` (no healer) | 2/40 | 38 (7, 6, 3, 9 at pulls 1 to 4; 13 at the boss) | 2.90 | 3.92 | 0.00 | 2.3% | 59, 36, 56, 55, 20; 109 (15 runs reached it) |
+
+  Default crew per hero (mean per run): Volgore 113 DPS, 42k damage, 6.6k
+  score; Isaac 86 DPS and 26 HPS, 9.7k healing, 445 damage prevented, 6.3k
+  score; Mina 226 DPS, 84k damage, 11.8k score; Zephyr 63 DPS, 23k damage,
+  14.0k score. Health lost per run 13.6k, of which 5.4k is Volgore's bleed
+  (kit cost); the rest is led by the Iron Juggernaut's Piston Stomp (1.05k)
+  and the pylons' Unstable Pulse (0.98k), then Wound/Poison ticks and the
+  Ringleader's Blood Toll. Time to kill from the pull's start: thug 18 s,
+  hexer 24 s, enforcer 28 s, ringleader 35 s, hulk 40 s, pylon 55 s, boss
+  134 s.
+- **What it says (not tuned; measured only):**
+  - **The crew wins 98% and almost never dies** (11 deaths in 80 runs).
+    Permadeath and the battle rez are therefore barely exercised: Isaac, the
+    only rezzer, died first in all three runs that had an early death
+    (stacked Wound ticks in pull 4, once the boss), so a rez was never
+    used with the roster of four. A pull takes 17 to 83 s, the boss 134 s;
+    the "about a minute" target holds for trash. Whatever balance work
+    follows has to be about the boss and the deaths, not about winning.
+  - **Flags, for review, not fixed:** (1) `--pilot Name:N` does nothing to
+    a crew-brain pilot (the 50-skill crew plays the same as skill 100: the
+    skill is read only by the legacy `CrewPilot` decision timer). (2) The
+    harness teleports the crew back onto the fight (`regroups`) 5 times a run
+    in pull 4 (it chains 9 more mobs in: the pilots do not walk to packs
+    that are not yet fighting) and once in pulls 1 and 3; in the real game the
+    crew follows a human, so this is a harness limit, not a pilot bug. (3)
+    The crew is set down 12 m short of every pull and healed between pulls,
+    so walking time and dead time between pulls (Pillar 1's "dead time") are
+    not measured; 1.9% is only the walk in. (4) The Gravon crew shows what a
+    non-tank costs here: Gravon is a Striker, so the crew has no Defender,
+    nothing holds the packs (0% of enemy time on a tank) and the crew
+    wipes at pull 1 half the time.
+- **Pillars:** Strategic Crunch and Clarity serve: balance now gets
+  measured on what players see (a pull's length, who died where and to what).
+  No pillar is traded; nothing in the game changed.
+- **Status:** Built, needs review
+- **Where:** `tests/arena_sim.cpp`, `tests/sim_metrics.h`, `CLAUDE.md`
+  (Balance sim), `docs/design/SIM_METRICS.md` (batch headline)
+
 ## 2026-12-12: The Bruiser grabs; a Burner only comes where there is water; ArenaSim runs the planet (#126 follow-ups)
 - **Decision:** three follow-ups to the H4 questions (#177):
   - **The Bruiser grabs.** A haymaker that lands on a hero who cannot
