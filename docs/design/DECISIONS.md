@@ -21,6 +21,35 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: Eggs in the Brood Pens
+- **Decision:** The plan's 14 eggs are on the map: four by pack 2-02, four
+  by 2-05 (both on the route) and six by the optional north-west pack
+  2-07, on an 8 m ring around each pack. An egg sits still, can't be hit
+  and isn't targeted. It hatches when a hero comes within 70 px
+  (`Tuning::Inst::EGG_STEP_RADIUS`) or when its pack is pulled. The
+  Hatchling is fixed on the hero who stepped on it, or on a random hero
+  (Nascent Hunger, as for the spray's Hatchlings). Eggs give no forces. A
+  reset turns a hatched egg back into an egg.
+- **Pillars:** serves **Strategic Crunch** (the optional room's six eggs
+  make its forces cost more: is it worth it?) and **Clarity** (eggs only
+  wake from things the crew can see coming: walking on them or pulling
+  their pack). **Comradery:** a Hatchling's fixate gives a teammate with
+  CC a clear job, saving the hero it chases. **Clarity cost, flagged:**
+  eggs and Hatchlings use the small Grunt body with a tint the renderer
+  doesn't draw yet, so an unhatched egg looks like a sleeping Grunt, not
+  a pale oval.
+- **Why:** The packs doc puts eggs in segment 2 ("Hatchlings from eggs:
+  fixate; CC and slows"). Hatching on a pull, as well as on a step,
+  keeps eggs from being skipped by pulling the pack away from them; the
+  plan leaves that open. Measured, 8 seeds of the instance walk: 8/8
+  with deaths off. With deaths on, 5/8 clear the dungeon and 3/8 wipe on
+  pull 11 (the pack before the Colossus, a known wall). No run wipes at
+  an egg pull. Pull 8 (2-05 with its eggs) clears in 22-43 s.
+- **Status:** Built, needs review
+- **Where:** `tools/maps/generate_instance.py`, `assets/maps/instance0.tmx`,
+  `src/EnemyInstance.cpp` (egg and hatch), `src/CrewBrain.cpp` and
+  `src/CrewPilot.cpp` (eggs aren't targets), PR "Eggs in the Brood Pens"
+
 ## 2026-12-13: The Slag Colossus, bound by its conduits
 - **Decision:** The segment 3 mini-boss fights with the packs doc's kit,
   in `EnemyBoss.cpp`, numbers `Tuning::Inst::COL_*` (first calls, for

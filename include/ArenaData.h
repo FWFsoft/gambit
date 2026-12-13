@@ -1797,6 +1797,10 @@ constexpr float OVL_RECOIL_RANGE = 800.0f;
 constexpr float OVL_RECOIL_HALF_DEG = 4.0f;
 constexpr float OVL_RECOIL_DAMAGE = 35.0f;
 
+// Eggs (segment 2): a hero this close hatches one (pulling its pack
+// hatches them all).
+constexpr float EGG_STEP_RADIUS = 70.0f;
+
 // The Slag Colossus, segment 3's mini-boss (INSTANCE_0_PACKS.md; built
 // 2026-12-13). First calls, for review.
 // Bound: while any Conduit Pylon stands it cannot be hurt and does not

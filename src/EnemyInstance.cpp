@@ -94,6 +94,11 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
     // 3 fight in melee.
     case InstanceMob::Bleeder:
     case InstanceMob::Hatchling:
+      // From the map, an egg (it hatches when stepped on or when its pack
+      // is pulled); spawnHatchling hatches its own at once.
+      enemy.packRole = Arena::PackRole::None;
+      enemy.egg = spawn.pack >= 0;
+      break;
     case InstanceMob::CoilSpawn:
     case InstanceMob::Colossus:
     case InstanceMob::Conduit:
@@ -142,9 +147,12 @@ void EnemySystem::resetInstanceMobs() {
 // Back to its camp state: full health, no threat, no stacks. The wipe
 // reset sets it home first; a mob that lost every target (evade) walks.
 void EnemySystem::resetInstanceMob(Enemy& e) {
-  // A Coil Spawn or a hatched Hatchling has no camp: a reset puts it back
-  // in the ground.
-  if (e.mob == InstanceMob::CoilSpawn || e.mob == InstanceMob::Hatchling) {
+  // A Coil Spawn or a Hatchling from the Colossus's spray (no pack) has no
+  // camp: a reset puts it back in the ground. An egg's Hatchling goes back
+  // to being an egg.
+  if (e.mob == InstanceMob::Hatchling && e.pack >= 0) e.egg = true;
+  if (e.mob == InstanceMob::CoilSpawn ||
+      (e.mob == InstanceMob::Hatchling && e.pack < 0)) {
     e.health = 0.0f;
     e.state = EnemyState::Dead;
     e.deathTime = accumulatedTime;
@@ -356,6 +364,28 @@ bool EnemySystem::updateInstanceMob(
     return true;
   }
 
+  // An egg: it sits until a hero steps on it or its pack is pulled.
+  if (enemy.egg) {
+    enemy.vx = enemy.vy = 0.0f;
+    enemy.state = EnemyState::Idle;
+    enemy.targetPlayerId = 0;
+    uint32_t stepper = 0;
+    for (const auto& [id, p] : players) {
+      if (p.isAlive() && p.characterId != 0 &&
+          distance(p.x, p.y, enemy.x, enemy.y) <= Inst::EGG_STEP_RADIUS) {
+        stepper = id;
+      }
+    }
+    if (enemy.campGuard && stepper == 0) return true;
+    // Hatch: Nascent Hunger fixes it on a random hero.
+    enemy.egg = false;
+    enemy.campGuard = false;
+    Player* first = randomHeroInSight(enemy, players, 3000.0f);
+    enemy.fixateId = stepper != 0 ? stepper : (first ? first->id : 0);
+    if (enemy.fixateId != 0) enemy.threatEntry(enemy.fixateId).threat = 1e6f;
+    if (combat) combat->fxBurst(enemy.x, enemy.y, 50.0f, VfxTheme::Poison);
+    return true;
+  }
   // A Coil Spawn or a Hatchling (Nascent Hunger) goes for the hero it is
   // fixed on (another if they fell).
   if (enemy.mob == InstanceMob::CoilSpawn ||

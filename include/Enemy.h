@@ -231,6 +231,7 @@ struct Enemy : public Animatable {
   uint32_t fixateId = 0;
   bool spawnCaster = false;
   bool bound = false;  // the Slag Colossus while a Conduit stands: unhurt
+  bool egg = false;    // a Hatchling from the map, not hatched yet
   // A Warden's chained prisoner: not an enemy, nothing targets or hits it
   // (#108). An instance mob on the Prisoner's body (the Venomling) is a foe.
   bool isPrisoner() const {

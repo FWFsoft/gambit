@@ -38,7 +38,7 @@ bool hostile(const Enemy &enemy) {
   if (enemy.isPrisoner())
     return false;
   // The Slag Colossus while its conduits stand: hitting it does nothing.
-  if (enemy.bound)
+  if (enemy.bound || enemy.egg)
     return false;
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }

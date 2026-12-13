@@ -2005,7 +2005,7 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
   }
 
   damage = bossTakes(enemy, damage);  // a Refit shield first
-  if (enemy.bound) damage = 0.0f;     // the Colossus, while a conduit stands
+  if (enemy.bound || enemy.egg) damage = 0.0f;     // the Colossus, while a conduit stands
   enemy.health -= damage;
   // A Coil Spawn's wounds are its Overlord's too.
   if (enemy.mob == Arena::InstanceMob::CoilSpawn) {
