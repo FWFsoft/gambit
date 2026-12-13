@@ -68,6 +68,8 @@ TEST(ArenaPlayerStateRoundTrip) {
   p.kitMode = 0x43;
   p.kitMeter = 77;
   p.linkId = 900001;
+  p.hellbrand = 7;
+  p.hellbrandSecs = 13;
   original.players.push_back(p);
 
   auto serialized = serialize(original);
@@ -88,6 +90,7 @@ TEST(ArenaPlayerStateRoundTrip) {
   assert(q.kitMode == 0x43);
   assert(q.kitMeter == 77);
   assert(q.linkId == 900001);
+  assert(q.hellbrand == 7 && q.hellbrandSecs == 13);
 }
 
 TEST(HelpPingRoundTrip) {

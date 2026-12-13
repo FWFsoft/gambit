@@ -1021,6 +1021,14 @@ void ServerGameState::broadcastStateUpdate() {
     ps.kitMode = player.kitMode;
     ps.kitMeter = player.kitMeter;
     ps.linkId = player.linkId;
+    for (const auto& [enemyId, enemy] : enemySystem->getEnemies()) {
+      for (const Enemy::Boss::Brand& br : enemy.boss.brands) {
+        if (br.playerId != player.id || br.stacks <= 0) continue;
+        ps.hellbrand = static_cast<uint8_t>(std::min(br.stacks, 255));
+        ps.hellbrandSecs = static_cast<uint8_t>(
+            std::clamp(std::ceil(br.ms / 1000.0f), 0.0f, 255.0f));
+      }
+    }
     packet.players.push_back(ps);
   }
 
