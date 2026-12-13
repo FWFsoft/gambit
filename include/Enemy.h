@@ -257,6 +257,17 @@ struct Enemy : public Animatable {
   float burned = 0.0f;  // its fire's damage to heroes (ArenaSim)
   // The Bruiser (#126): heroes it has put down (ArenaSim).
   int bruiserDowns = 0;
+  // Its grab: the hero it holds (0: nobody), how long until the slam, its
+  // health when it grabbed (enough damage since breaks the hold), the
+  // slam's damage, and the wait before it can grab again.
+  uint32_t grabbedId = 0;
+  float grabMs = 0.0f;
+  float grabHealth = 0.0f;
+  float grabSlamDamage = 0.0f;
+  float grabCooldownMs = 0.0f;
+  int bruiserGrabs = 0;        // ArenaSim tallies
+  int bruiserGrabsBroken = 0;
+  int bruiserSlams = 0;
 
   // Threat (issue #106): who it wants to fight. `threat` drives targeting;
   // `hitBy` is the same damage with no multipliers, heals or taunts (what

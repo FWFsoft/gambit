@@ -10,6 +10,9 @@
 //
 // Usage:
 //   ArenaSim [--bots Suds,Gravon,Isaac,Zephyr] [--map assets/maps/arena.tmx]
+//            (assets/maps/planet.tmx: the real map, with water; about 7 s of
+//            CPU per seed against arena.tmx's 3 s)
+//            [--slow-tick-ms 250] (report ticks slower than this on stderr)
 //            [--pilot Name:0..100] [--no-party-healing] [--enemy-damage 1.0] [--question-damage x] [--roaming-packs] [--no-prowlers]
 //            [--wound-refresh 0|1] [--wound-cap N] [--wound-cap-all N] [--wound-scale 0|1]
 //            [--rounds N]     (stop at the end of N rounds, before the boss)
@@ -58,6 +61,8 @@
 //
 // Exit code is non-zero if the match does not finish in time, or if
 // --expect is given and the result differs.
+
+#include <chrono>
 
 #include <spdlog/spdlog.h>
 
@@ -568,6 +573,7 @@ struct JuggernautTrial {
   // hero-seconds spent under its hex; a Burner quenched, and its fire's
   // damage to the crew.
   int bruiserDowns = 0;
+  int bruiserGrabs = 0, bruiserGrabsBroken = 0, bruiserSlams = 0;
   Enemy::HexEnd hexEnd = Enemy::HexEnd::None;
   float hexedSec = 0.0f;
   bool quenched = false;
@@ -658,6 +664,8 @@ struct Options {
   std::string snapshot;   // --snapshot DIR: top-down SVGs of pack trials
   bool camp = false;      // --camp: trial packs wait as a camp, further out
   std::string metrics;    // --metrics FILE: the instance run's metrics, JSON
+  // A tick slower than this (ms of wall time) is reported on stderr.
+  double slowTickMs = 250.0;
 };
 
 // --human / --brain on a simulation whose bots are all added.
@@ -792,6 +800,9 @@ void questionTick(Simulation& sim, RunStats& out) {
     t.interrupted = e->castsInterrupted;
     t.completed = e->castsCompleted;
     t.bruiserDowns = e->bruiserDowns;
+    t.bruiserGrabs = e->bruiserGrabs;
+    t.bruiserGrabsBroken = e->bruiserGrabsBroken;
+    t.bruiserSlams = e->bruiserSlams;
     t.hexEnd = e->hexEnd;
     t.hexedSec = e->hexedMs / 1000.0f;
     t.quenched = e->quenched;
@@ -940,13 +951,19 @@ void printQuestions(const std::vector<RunStats>& runs) {
                   killed, seen, downed / n);
     }
     if (q.kind == Arena::EnemyKind::VenoxaridBruiser) {
-      int downs = 0;
+      int downs = 0, grabs = 0, broken = 0, slams = 0;
       for (const RunStats& r : runs) {
         for (const JuggernautTrial& t : r.questions) {
-          if (t.kind == q.kind) downs += t.bruiserDowns;
+          if (t.kind != q.kind) continue;
+          downs += t.bruiserDowns;
+          grabs += t.bruiserGrabs;
+          broken += t.bruiserGrabsBroken;
+          slams += t.bruiserSlams;
         }
       }
-      std::printf("      it downed %.2f heroes per match\n", downs / n);
+      std::printf("      it downed %.2f heroes per match; grabs %d "
+                  "(broken %d, slammed %d)\n",
+                  downs / n, grabs, broken, slams);
     }
     if (q.kind == Arena::EnemyKind::VenoxaridHexTotem) {
       int ends[4] = {0, 0, 0, 0};
@@ -1639,7 +1656,12 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   // (playtest 2026-12-06: "packs die before I can cast a single spell").
   std::map<uint32_t, int> hurtSince;
   std::map<std::string, std::vector<float>> ttk;
+  // Watchdog: a tick that takes far longer than its 16 ms says where the sim
+  // is stuck (planet.tmx once looked hung: every move scanned 5,400 shapes).
+  using WallClock = std::chrono::steady_clock;
+  int slowTicksReported = 0;
   while (sim.ticks() < maxTicks) {
+    const auto tickStart = WallClock::now();
     sim.step();
     for (const auto& [id, e] : sim.game().getEnemySystem()->getEnemies()) {
       if (e.trainingDummy || e.maxHealth <= 0.0f) continue;
@@ -1688,6 +1710,18 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
       }
     }
     Arena::MatchPhase phase = director.phase();
+    const double tickMs = std::chrono::duration<double, std::milli>(
+                              WallClock::now() - tickStart).count();
+    if (tickMs > opts.slowTickMs && slowTicksReported < 3) {
+      slowTicksReported++;
+      std::fprintf(stderr,
+                   "seed %u: slow tick %llu took %.0f ms (phase %d, %d "
+                   "enemies alive, map %s)\n",
+                   seed, static_cast<unsigned long long>(sim.ticks()), tickMs,
+                   static_cast<int>(phase),
+                   static_cast<int>(sim.game().getEnemySystem()->livingCount()),
+                   mapPath.c_str());
+    }
     peakEnemies =
         std::max(peakEnemies, sim.game().getEnemySystem()->livingCount());
     sampleTick(sim, phase, out);
@@ -1959,12 +1993,21 @@ bool checkRolePilots() {
 
   players.at(3).health = 300.0f;
   input = drive(1);
-  if (!require(input.buttons == (InputButtons::Mobility | InputButtons::Special),
-               "Ray of Benevolence when nobody needs him")) return false;
-  players.at(1).cooldownMs[5] = 1000.0f;
+  // Slot 5 is Rekindle (a battle rez; it was Ray of Benevolence before
+  // permadeath): he does not spend it when nobody is down.
+  if (!require(input.buttons == 0 && input.attackTargetId != 0,
+               "Palm of Light, and no Rekindle, when nobody needs him")) return false;
+  // A body in reach: Rekindle on it, aimed at the ally.
+  players.at(3).health = 0.0f;
   input = drive(1);
-  if (!require(input.attackTargetId != 0 && input.buttons == 0,
-               "Palm of Light on a target otherwise")) return false;
+  if (!require(input.buttons == (InputButtons::Mobility | InputButtons::Special) &&
+                   input.hoverAllyId == 3 && input.aimX == players.at(3).x,
+               "Rekindle on a fallen crewmate in reach")) return false;
+  players.at(3).soulSpent = true;
+  input = drive(1);
+  if (!require(input.buttons == 0, "No Rekindle on a Soul Spent body")) return false;
+  players.at(3).soulSpent = false;
+  players.at(3).health = 300.0f;
 
   enemies.clear();
   players.at(3).x = 0.0f;
@@ -3965,6 +4008,7 @@ int main(int argc, char** argv) {
     else if (arg == "--check-roles") checkRoles = true;
     else if (arg == "--bots") opts.botList = next();
     else if (arg == "--map") opts.mapPath = next();
+    else if (arg == "--slow-tick-ms") opts.slowTickMs = std::atof(next().c_str());
     else if (arg == "--pilot") {
       const std::string setting = next();
       const auto delimiter = setting.find(':');
@@ -4120,7 +4164,14 @@ int main(int argc, char** argv) {
     // Each run builds its own server; drop the last one's subscribers.
     EventBus::instance().clear();
     RunStats stats;
-    if (runMatch(opts, seed + static_cast<unsigned>(k), stats) != 0) {
+    const auto seedStart = std::chrono::steady_clock::now();
+    const int rc = runMatch(opts, seed + static_cast<unsigned>(k), stats);
+    // Progress on stderr, so a long batch never looks hung.
+    std::fprintf(stderr, "seed %u (%d/%d) done in %.1f s\n",
+                 seed + static_cast<unsigned>(k), k + 1, seeds,
+                 std::chrono::duration<double>(
+                     std::chrono::steady_clock::now() - seedStart).count());
+    if (rc != 0) {
       std::fprintf(stderr, "seed %u: match did not finish\n",
                    seed + static_cast<unsigned>(k));
       failures++;

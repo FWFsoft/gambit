@@ -1,3 +1,5 @@
+#include <vector>
+
 #include "CollisionShape.h"
 #include "CollisionSystem.h"
 #include "Logger.h"
@@ -324,6 +326,42 @@ TEST(CollisionSystem_ZeroMovement) {
 // Test Runner
 // ============================================================================
 
+
+// Broad phase (planet.tmx made ArenaSim crawl): on a map big enough to use
+// the grid, every query must give exactly what a full scan gives.
+TEST(CollisionSystem_BroadPhaseMatchesFullScan) {
+  std::vector<CollisionShape> shapes;
+  unsigned rng = 12345;
+  auto rnd = [&rng](float lo, float hi) {
+    rng = rng * 1103515245u + 12345u;
+    return lo + (hi - lo) * static_cast<float>((rng >> 8) & 0xFFFF) / 65535.0f;
+  };
+  const char* types[] = {"terrain", "", "hull", "hull1", "tree"};
+  for (int i = 0; i < 600; i++) {
+    CollisionShape s;
+    s.type = CollisionShape::Type::Rectangle;
+    s.aabb = {rnd(-3000, 3000), rnd(-3000, 3000), rnd(8, 300), rnd(8, 300)};
+    s.objectType = types[i % 5];
+    shapes.push_back(s);
+  }
+  CollisionSystem grid(shapes);
+  CollisionSystem scan(shapes);
+  scan.setBroadPhase(false);
+  for (int q = 0; q < 4000; q++) {
+    float x = rnd(-3200, 3200), y = rnd(-3200, 3200), r = rnd(8, 40);
+    assert(grid.isPositionValid(x, y, r) == scan.isPositionValid(x, y, r));
+    float ax = x, ay = y, bx = x, by = y;
+    grid.pushOutOfTerrain(ax, ay, r);
+    scan.pushOutOfTerrain(bx, by, r);
+    assert(ax == bx && ay == by);
+    float nx1 = x + rnd(-60, 60), ny1 = y + rnd(-60, 60);
+    float nx2 = nx1, ny2 = ny1;
+    bool m1 = grid.checkMovement(x, y, nx1, ny1, r);
+    bool m2 = scan.checkMovement(x, y, nx2, ny2, r);
+    assert(m1 == m2 && nx1 == nx2 && ny1 == ny2);
+  }
+}
+
 int main() {
   Logger::init();
 
@@ -350,6 +388,7 @@ int main() {
   test_CollisionSystem_IsPositionValid_OnEdge();
   test_CollisionSystem_PlayerRadiusAccounting();
   test_CollisionSystem_ZeroMovement();
+  test_CollisionSystem_BroadPhaseMatchesFullScan();
 
   return 0;
 }

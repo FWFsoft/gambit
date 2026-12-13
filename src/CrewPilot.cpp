@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <cstdio>
+
 #include "CollisionSystem.h"
 #include "CrewBrain.h"
 
@@ -629,7 +631,7 @@ bool aimEscape(const Player& me, const Enemy& threat,
 void isaacInput(const Player& me,
                 const std::unordered_map<uint32_t, Player>& players,
                 const Player* patient, const Enemy* target,
-                ClientInputPacket& input) {
+                const Player* fallen, ClientInputPacket& input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   using namespace Arena::Tuning;
   input.buttons = 0;
@@ -639,9 +641,13 @@ void isaacInput(const Player& me,
   auto press = [&](uint8_t buttons) {
     input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
   };
+  // Aim at an ally the way a player hovers one: heals, saves and the lantern
+  // go to the crewmate named in the input (ClientInputPacket::hoverAllyId),
+  // not to whoever is nearest the aim point.
   auto at = [&](const Player& p) {
     input.aimX = p.x;
     input.aimY = p.y;
+    input.hoverAllyId = p.id;
   };
   auto frac = [](const Player& p) { return p.health / std::max(1.0f, p.maxHealth); };
   float lx = me.kitX, ly = me.kitY;
@@ -675,6 +681,14 @@ void isaacInput(const Player& me,
     if (hurtInLight >= 2 && light >= 60.0f && slotReady(me, 10)) {
       press(InputButtons::Flash);  // Kindle
     }
+    return;
+  }
+  // Rekindle (Shift+Q, a battle rez) on a body in reach. Slot 5 was Ray of
+  // Benevolence before permadeath; aimed at an enemy it raised no one.
+  if (fallen && slotReady(me, 5) && mana >= 20.0f &&
+      dist(me.x, me.y, fallen->x, fallen->y) <= ISAAC_HEAL_RANGE * 0.8f) {
+    at(*fallen);
+    press(SHIFT | InputButtons::Special);
     return;
   }
   // The lantern goes on the front once he is fighting.
@@ -720,13 +734,6 @@ void isaacInput(const Player& me,
   if (patientInReach && pf < 0.8f && slotReady(me, 2) && mana >= 6.0f) {
     at(*patient);
     press(InputButtons::Secondary);  // Mending (Grace)
-    return;
-  }
-  if (target && slotReady(me, 5) &&
-      dist(me.x, me.y, target->x, target->y) - target->radius <= 240.0f) {
-    input.aimX = target->x;
-    input.aimY = target->y;
-    press(SHIFT | InputButtons::Special);  // Ray of Benevolence
     return;
   }
   if (patientInReach && pf < 0.95f && slotReady(me, 3) && mana >= 40.0f) {
@@ -1022,6 +1029,60 @@ ClientInputPacket CrewPilot::drive(
       }
     }
 
+    // The Defender breaks a Bruiser's grab (#126): shoulder in beside it
+    // before the slam lands.
+    const Enemy* grabbing = nullptr;
+    if (defender && !idle && useTactics) {
+      float best = 1000.0f;
+      for (const auto& [id, e] : enemies) {
+        if (e.type != Arena::EnemyKind::VenoxaridBruiser || e.grabbedId == 0 ||
+            e.state == EnemyState::Dead) {
+          continue;
+        }
+        const float d = dist(me.x, me.y, e.x, e.y);
+        if (d < best) {
+          best = d;
+          grabbing = &e;
+        }
+      }
+    }
+
+    // The Playmaker answers a Magnarok Burner (#126): stand on its land side
+    // so each gust shoves it toward the nearest shore, and pull it there with
+    // the Vortex. Water at its feet puts its fire out for good.
+    const Enemy* burner = nullptr;
+    const TerrainGrid* ground = collision ? collision->getTerrain() : nullptr;
+    lureRecheckMs -= dtMs;
+    if (playmaker && !idle && useTactics && !prisonerNear && ground) {
+      float best = 900.0f;
+      for (const auto& [id, e] : enemies) {
+        if (e.type != Arena::EnemyKind::MagnarokBurner || e.quenched ||
+            e.state == EnemyState::Dead) {
+          continue;
+        }
+        const float d = dist(me.x, me.y, e.x, e.y);
+        if (d < best) {
+          best = d;
+          burner = &e;
+        }
+      }
+      if (burner) {
+        const bool stale = burner->id != lureBurnerId || lureRecheckMs <= 0.0f ||
+                           dist(burner->x, burner->y, lureBurnerX,
+                                lureBurnerY) > 120.0f;
+        if (stale) {
+          lureBurnerId = burner->id;
+          lureBurnerX = burner->x;
+          lureBurnerY = burner->y;
+          lureRecheckMs = 1000.0f;
+          lureHasShore = ground->nearestShore(
+              burner->x, burner->y, Arena::Tuning::BURNER_LURE_SEARCH,
+              lureShoreX, lureShoreY);
+        }
+        if (!lureHasShore) burner = nullptr;  // no water near: just fight it
+      }
+    }
+
     // A worker carrying scrap to a turret repair spends it there instead of
     // banking it (CrewBrain's objectives).
     const bool working =
@@ -1059,6 +1120,12 @@ ClientInputPacket CrewPilot::drive(
       goalX = blockX;
       goalY = blockY;
       hasGoal = dist(me.x, me.y, goalX, goalY) > 6.0f;
+    } else if (grabbing) {
+      goalX = grabbing->x;
+      goalY = grabbing->y;
+      hasGoal = true;
+      target = grabbing;
+      targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
     } else if (prisonerNear) {
       goalX = prisonerNear->x;
       goalY = prisonerNear->y;
@@ -1066,6 +1133,25 @@ ClientInputPacket CrewPilot::drive(
       target = prisonerWarden;
       targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
       engaging = true;
+    } else if (burner) {
+      // Behind the Burner as seen from the shore, at shoving range.
+      float ux = lureShoreX - burner->x, uy = lureShoreY - burner->y;
+      const float ud = std::max(1.0f, std::sqrt(ux * ux + uy * uy));
+      ux /= ud;
+      uy /= ud;
+      const float standoff =
+          std::min(range * 0.8f, Arena::Tuning::BURNER_LURE_STANDOFF);
+      goalX = burner->x - ux * standoff;
+      goalY = burner->y - uy * standoff;
+      target = burner;
+      targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
+      // In place and in reach: fight from here (the gusts shove it).
+      if (dist(me.x, me.y, goalX, goalY) <= Arena::Tuning::BURNER_LURE_SLACK &&
+          targetDist <= range) {
+        engaging = true;
+      } else {
+        hasGoal = true;
+      }
     } else if (hexTotem) {
       // Inside the field, a little short of the totem itself.
       float hx = me.x - hexTotem->x, hy = me.y - hexTotem->y;
@@ -1311,7 +1397,7 @@ ClientInputPacket CrewPilot::drive(
         crew->rotate(me, players, enemies, target, input)) {
       // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.
     } else if (me.characterId == Arena::CharacterId::Isaac) {
-      isaacInput(me, players, patient, target, input);
+      isaacInput(me, players, patient, target, fallen, input);
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
@@ -1338,8 +1424,13 @@ ClientInputPacket CrewPilot::drive(
           holdFor = 130.0f;
         }
         const auto group = enemies.find(groupId);
-        if (me.characterId == Arena::CharacterId::Zephyr && !urgentTarget &&
-            group != enemies.end() && hostile(group->second)) {
+        if (burner && target == burner) {
+          // The Vortex pulls toward where it is aimed: the water's edge.
+          input.aimX = lureShoreX;
+          input.aimY = lureShoreY;
+        } else if (me.characterId == Arena::CharacterId::Zephyr &&
+                   !urgentTarget && group != enemies.end() &&
+                   hostile(group->second)) {
           input.aimX = group->second.x;
           input.aimY = group->second.y;
         }

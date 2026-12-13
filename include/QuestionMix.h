@@ -35,9 +35,12 @@ inline bool questionFits(const QuestionDef& q, int round, bool raid) {
 // - Archetype first, then a question of theirs: each archetype with a
 //   fitting question is equally likely, so the Playmaker (two questions)
 //   is not asked twice as often as the others.
+// - Never `excluded` either: a question this spot cannot answer (a Magnarok
+//   Burner with no water within reach, #126).
 template <typename Rng>
 EnemyKind pickQuestion(int round, bool raid, EnemyKind last,
-                       EnemyKind pickedThisPack, Rng& rng) {
+                       EnemyKind pickedThisPack, Rng& rng,
+                       EnemyKind excluded = EnemyKind::Count) {
   auto roleOf = [](EnemyKind k, Archetype& out) {
     const QuestionDef* q = questionFor(k);
     if (q) out = q->answeredBy;
@@ -51,7 +54,7 @@ EnemyKind pickQuestion(int round, bool raid, EnemyKind last,
     int n = 0;
     for (const QuestionDef& q : QUESTIONS) {
       if (!questionFits(q, round, raid)) continue;
-      if (q.kind == pickedThisPack) continue;
+      if (q.kind == pickedThisPack || q.kind == excluded) continue;
       if (strictness >= 1 && q.kind == last) continue;
       if (strictness >= 2 && ((hasLastRole && q.answeredBy == lastRole) ||
                               (hasPackRole && q.answeredBy == packRole))) {
