@@ -88,19 +88,21 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   meets it. It fails on a dead end (no path), a stuck walk (3 re-plans), a
   walk that times out, or a door that never opens. With `--god` it checks
   the route alone: **8 of 8 seeds reach the last boss room** with all 4
-  doors open, 0 dead ends, 0 stuck, 1 re-click in all, 561-686 m walked,
-  forces 101-106%. It checks the map, not the live CPU crew's steering:
+  doors open, 0 dead ends, 0 stuck, 0 re-clicks, 539-666 m walked,
+  forces 101-106% (on main after the CPU Isaac healing fix). It checks the map, not the live CPU crew's steering:
   in the game the crew steers by a navmesh baked around a focus point
   (`CrewNav`), not by this path finder.
 - **Flag, walking is harder than the set-down sim:** with deaths on, the
-  walking crew reaches the last room on 2 of 8 seeds (the set-down route,
-  same map: 7 of 8). Two causes: (1) the walk from the yard to the den
+  walking crew reaches the last room on 3 of 8 seeds (the set-down route,
+  same code and map: 8 of 8). Four of the five wipes are on the Juggernaut
+  (two with no adds), one on the 18-mob crash-site pull. Two causes found:
+  (1) the walk from the yard to the den
   passes close enough to **pack 12** (a skippable hulk pack) to pull it,
   and once seen it chases a hero up to 49 m from its home and joins the den
   pulls and the Juggernaut; so on foot that "skippable" pack is not
   skippable, against Strategic Crunch (a skip should be a choice). (2) the
-  Juggernaut is on the edge for the CPU crew (seed 4 wipes on it both
-  ways). Not tuned here (difficulty waits); moving pack 12 off the den path
+  Juggernaut is on the edge for the CPU crew: the same fight from the same
+  start is won or lost on small differences. Not tuned here (difficulty waits); moving pack 12 off the den path
   or checking the leash is its own card.
 - **Status:** Built, needs review
 - **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`, `include/Enemy.h`,
