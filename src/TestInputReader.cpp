@@ -43,8 +43,17 @@ void TestInputReader::reopenFile() {
   }
   file.open(filePath);
   if (!file.is_open()) {
-    Logger::error("Could not open test input file: " + filePath);
+    // The file is reopened every frame (live editing), so a run without a
+    // script would log this ~60 times a second: say it once, and again
+    // only after the file has come and gone.
+    if (!reportedMissing) {
+      Logger::info("No test input file (" + filePath +
+                   "): no scripted input until one appears");
+      reportedMissing = true;
+    }
+    return;
   }
+  reportedMissing = false;
   // Don't reset lineNumber - we need to continue from where we left off
 }
 
