@@ -21,6 +21,39 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: The run ends when the last boss falls, then starts over
+- **Decision:**
+  - **Winning:** an instance run is won when every door is open and the
+    Altar Fiend is dead. Before, walking into the last boss room with the
+    doors open was enough, so a crew could skip the final boss.
+  - **End screen:** a finished run, won or wiped, shows its result
+    ("RUN COMPLETE" or "THE CREW WIPED", with the run clock) in the
+    middle of the screen.
+  - **Restart:** 20 s after a run finishes (`Tuning::Inst::RUN_RESTART_MS`),
+    a fresh run starts at the entrance. Every mob is back in place, the
+    crew is healed and revived, and cooldowns and battle rezzes are reset.
+- **Pillars:**
+  - **Clarity: serves.** The run has an ending you can read: the boss
+    falls, the result shows, and the next run is counted down.
+  - **Strategic Crunch: serves.** The last boss can no longer be skipped,
+    so the clock covers the whole dungeon.
+  - Comradery and Creative Builds: neutral.
+- **Why:**
+  - "Playable start to finish" needs a finish. Before this, a wipe or a
+    win left the crew standing in a dead run until someone restarted the
+    server.
+  - The plan's win condition is the boss's death (CLAUDE.md: "a run is won
+    when the boss falls").
+  - Measured: the 8-seed walk check passes 8/8, and every seed starts a
+    fresh run after the win (the Fiend standing again, forces at 0).
+  - Not checked by eye yet: the end panel's look. The next demo capture
+    will show it.
+- **Status:** Built, needs review
+- **Where:** `src/MatchDirector.cpp` (`updateInstance`,
+  `restartInstanceRun`), the match-state packet (`finished` is now
+  1 won / 2 wiped, plus `restartIn`), `src/ArenaHud.cpp`, `tests/arena_sim.cpp`,
+  PR "The run ends when the last boss falls"
+
 ## 2026-12-13: Boss 3, the Altar Fiend
 - **Decision:** The last boss fights with the plan's kit (INSTANCE_0_PLAN.md,
   Boss 3), in `EnemyBoss.cpp`, numbers `Tuning::Inst::ALT_*` (first calls,

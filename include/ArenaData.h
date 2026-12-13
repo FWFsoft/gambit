@@ -1598,6 +1598,9 @@ constexpr float LINK_DELAY_MS = 250.0f;
 constexpr float SIGHT_STEP = 20.0f;
 // A hero's death adds this to the run clock (shown; no stakes yet).
 constexpr float DEATH_PENALTY_S = 5.0f;
+// After a run ends (won or wiped), the result stays up this long; then a
+// fresh run starts at the entrance.
+constexpr float RUN_RESTART_MS = 20000.0f;
 // Gutter Thug: Leech Bite heals it for this share of the damage it deals.
 constexpr float LEECH_SHARE = 0.5f;
 // Acid Splash: a puddle where it died.

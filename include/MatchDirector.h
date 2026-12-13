@@ -168,6 +168,7 @@ class MatchDirector {
     uint8_t gates = 0;       // bit n: the map has a gate group n
     bool finished = false;
     bool failed = false;     // finished with the whole crew dead
+    float restartMs = 0.0f;  // finished: until a fresh run starts
     float finishX = 0.0f, finishY = 0.0f, finishR = 0.0f;
   };
   const InstanceRun& instanceRun() const { return run; }
@@ -180,6 +181,8 @@ class MatchDirector {
   std::unordered_set<uint32_t> counted;  // instance: deaths already counted
   void updateInstance(float dtMs);
   void startInstanceRun();
+  // A fresh run: the map's mobs back in place, the crew at the entrance.
+  void restartInstanceRun();
   std::unordered_map<uint32_t, Player>& players;
   const TerrainGrid* terrain = nullptr;
   uint8_t regionGenera[Arena::REGION_SLOTS] = {};

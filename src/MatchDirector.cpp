@@ -607,14 +607,36 @@ void MatchDirector::startInstanceRun() {
                " forces needed");
 }
 
+void MatchDirector::restartInstanceRun() {
+  enemies->despawnAll(true);
+  enemies->spawnAllEnemies();
+  abilities->effects().clearAllEnemies();
+  abilities->clearTransient();
+  if (hooks.clearPickups) hooks.clearPickups();
+  bringPlayersHome(true);
+  for (auto& [id, player] : players) {
+    if (!isParticipant(player)) continue;
+    abilities->effects().clearEntity(id, false);
+    abilities->resetPlayerForRound(player);
+  }
+  startInstanceRun();
+  abilities->fxAnnounce(Announcement::RoundStart);
+  Logger::info("Instance: a fresh run");
+}
+
 // --instance: the run. Packs wait where the map put them; the crew pulls
-// them. Doors open when their gate group is dead; reaching the finish with
-// every door open ends the run.
+// them. Doors open when their gate group is dead; with every door open,
+// the last boss's death ends the run.
 void MatchDirector::updateInstance(float dtMs) {
   namespace I = Tuning::Inst;
   const float dt = dtMs / 1000.0f;
   updateDeathsAndRevives(dtMs);
-  if (run.finished) return;
+  if (run.finished) {
+    // The result stays up, then the run starts over.
+    run.restartMs -= dtMs;
+    if (run.restartMs <= 0.0f) restartInstanceRun();
+    return;
+  }
   run.clock += dt;
 
   // Deaths (permadeath, a human, 2026-12-09): each adds to the clock, and
@@ -635,6 +657,7 @@ void MatchDirector::updateInstance(float dtMs) {
     run.wipes++;
     run.failed = true;
     run.finished = true;
+    run.restartMs = I::RUN_RESTART_MS;
     abilities->fxAnnounce(Announcement::Defeat);
     Logger::info("Instance: the crew is dead, the run is over (" +
                  std::to_string(run.deaths) + " deaths)");
@@ -655,14 +678,17 @@ void MatchDirector::updateInstance(float dtMs) {
     Logger::info("Instance: a door opens (doors " + std::to_string(open) + ")");
   }
 
-  // The finish: every door open and a hero standing in the end room.
-  if (run.doorsOpen == run.gates && run.finishR > 0.0f) {
+  // The finish: every door open and the last boss down (walking into its
+  // room is not enough; INSTANCE_0.md, a run is won when the boss falls).
+  bool bossStanding = false;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.isBoss() && e.state != EnemyState::Dead) bossStanding = true;
+  }
+  if (run.doorsOpen == run.gates && !bossStanding) {
     for (const auto& [id, player] : players) {
       if (!isParticipant(player) || player.isDead()) continue;
-      if (dist(player.x, player.y, run.finishX, run.finishY) > run.finishR) {
-        continue;
-      }
       run.finished = true;
+      run.restartMs = I::RUN_RESTART_MS;
       abilities->fxAnnounce(Announcement::Victory);
       char line[160];
       std::snprintf(line, sizeof(line),
@@ -2119,7 +2145,9 @@ MatchStatePacket MatchDirector::buildState() const {
     packet.runClock = run.clock;
     packet.doorsOpen = run.doorsOpen;
     packet.deaths = static_cast<uint16_t>(std::min(run.deaths, 65535));
-    packet.finished = run.finished ? 1 : 0;
+    packet.finished = !run.finished ? 0 : run.failed ? 2 : 1;
+    packet.restartIn = static_cast<uint8_t>(
+        std::ceil(std::max(0.0f, run.restartMs) / 1000.0f));
   }
   for (int i = 0; i < Tuning::ROOF_TURRET_COUNT; i++) {
     const RoofTurret& turret = roofTurrets[i];

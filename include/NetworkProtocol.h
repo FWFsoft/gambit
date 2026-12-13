@@ -670,8 +670,8 @@ struct MatchStatePacket {
   // Instances (--instance, INSTANCE_0.md). instance: 1 while a run is on.
   // forces: the enemy forces killed so far, of forcesRequired. runClock:
   // seconds since the run began (shown; no stakes yet). doorsOpen: bit n =
-  // door n is open. deaths: hero deaths this run. finished: the crew
-  // reached the end of what is built.
+  // door n is open. deaths: hero deaths this run. finished: 1 won (the
+  // last boss down), 2 wiped. restartIn: seconds until a fresh run.
   uint8_t instance = 0;
   uint16_t forces = 0;
   uint16_t forcesRequired = 0;
@@ -679,6 +679,7 @@ struct MatchStatePacket {
   uint8_t doorsOpen = 0;
   uint16_t deaths = 0;
   uint8_t finished = 0;
+  uint8_t restartIn = 0;
 };
 
 struct InfusionSlotPacket {
