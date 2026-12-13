@@ -3939,7 +3939,26 @@ int runInstanceRoute(const Options& opts, unsigned seed,
           return std::to_string(kills(m)) + " deaths led by it";
         };
         const bool overlord = bossReport.name == std::string("Brood Overlord");
-        if (overlord) {
+        const bool fiend = bossReport.name == std::string("The Altar Fiend");
+        if (fiend) {
+          bossReport.mechanics = {
+              M{"Altar Rite", "block every beam", B.beams, B.beamsSoaked,
+                B.beams - B.beamsSoaked,
+                std::to_string(B.rites) + " rites; " + dead("Altar Rite")},
+              M{"Hellbrand", "clear it in a Flaying Sweep", B.brandsDealt,
+                B.brandsDealt - B.bursts, B.bursts,
+                std::to_string(B.stacksCleared) + " stacks cleared, " +
+                    std::to_string(B.burstStacks) + " burst; " +
+                    dead("Hellbrand")},
+              M{"Flaying Sweep", "branded heroes step in", B.sweeps,
+                B.sweepHits, 0, dead("Flaying Sweep")},
+              M{"Chop Down", "tank defensive; clear stacks first", B.chops,
+                B.chops - kills("Chop Down"), kills("Chop Down"),
+                std::to_string(B.puddles) + " puddles; " + dead("Chop Down")},
+              M{"Cleavers", "dodge the blades", B.cleaverTicks, 0,
+                B.cleaverTicks, dead("Whirling Cleavers")},
+          };
+        } else if (overlord) {
           bossReport.mechanics = {
               M{"Brood Venom", "the healer's steady load", B.venomTicks,
                 B.venomTicks, 0, dead("Brood Venom")},

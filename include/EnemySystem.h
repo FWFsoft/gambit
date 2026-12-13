@@ -9,6 +9,7 @@
 #include "Enemy.h"
 #include "EnemySpawn.h"
 #include "EventBus.h"
+#include "NetworkProtocol.h"
 #include "Player.h"
 
 class AbilitySystem;
@@ -246,6 +247,14 @@ class EnemySystem {
   bool updateColossus(Enemy& enemy,
                       std::unordered_map<uint32_t, Player>& players,
                       float deltaTime, bool canAct);
+  // Boss 3, the Altar Fiend (EnemyBoss.cpp).
+  bool updateAltarFiend(Enemy& enemy,
+                        std::unordered_map<uint32_t, Player>& players,
+                        float deltaTime, bool canAct);
+  // Blades or fire tornadoes that wander a boss's room and hurt on touch.
+  void moveWhirls(Enemy& boss, std::unordered_map<uint32_t, Player>& players,
+                  float deltaTime, const char* mechanic, float speed,
+                  float radius, float damage, float leash, VfxTheme theme);
   // A Hatchling at (x, y), fixed on a random hero; `owner` keeps its id.
   uint32_t spawnHatchling(Enemy* owner, float x, float y, int pull,
                           std::unordered_map<uint32_t, Player>& players);

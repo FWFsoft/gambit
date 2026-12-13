@@ -21,6 +21,63 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: Boss 3, the Altar Fiend
+- **Decision:** The last boss fights with the plan's kit (INSTANCE_0_PLAN.md,
+  Boss 3), in `EnemyBoss.cpp`, numbers `Tuning::Inst::ALT_*` (first calls,
+  for review). It runs on a 30 s cycle: Hellbrand, then two Flaying Sweeps,
+  then the Altar Rite.
+  - **Hellbrand**: every 30 s, 4 stacks on every hero (up to 12). Each
+    stack ticks 1 damage a second, and after 17 s the stacks left burst
+    for 10 each.
+  - **Flaying Sweep**: 5 s and 10.5 s after each Hellbrand, a 2 s
+    telegraphed arc (300 px, 130°) aimed at the most-branded hero. It
+    deals 25 damage and clears up to 8 stacks on each hero it hits.
+  - **Altar Rite**: 22 s into each cycle, four beams from the court's
+    corners. Each needs a hero standing halfway along it within 5 s.
+    Blockers split 50 damage. Each unblocked beam Empowers it: +25% damage
+    for 20 s, stacking.
+  - **Chop Down**: every 18 s, three hits of 30 on its target, 0.6 s
+    apart. Each hit on a hero still carrying Hellbrand leaves a 9 s
+    puddle under them.
+  - **Whirling Cleavers**: three blades bounce around the court for the
+    whole fight. They share the Slag Whirls' code, now
+    `EnemySystem::moveWhirls`.
+  - **Health**: 20,000 to 25,000, for the plan's ~3 minutes.
+  - **Crew brain**: a branded hero steps into a Sweep instead of dodging
+    it. The crew blocks one beam each, as with the Juggernaut's cells.
+- **Pillars:**
+  - **Comradery: serves.** Every hero has a beam to block, and missing one
+    makes the boss hit the tank harder. The Sweep turns a hit taken on
+    purpose into the team's cure.
+  - **Clarity: mostly serves.** Every mechanic is telegraphed, and the
+    cycle comes in a fixed order. Clarity costs, flagged:
+    - The Fiend still wears the Warden's body.
+    - Hellbrand stacks have no icon over a hero yet; its tick and burst
+      are hits like any other.
+    - The beams are drawn as tethers and circles, not as the plan's
+      beams from the altar's corners.
+  - **Creative Builds: serves.** Defensives and movement both have a job
+    (stepping in, blocking beams).
+  - **Crunch: neutral.**
+- **Why:** Measured, 8 seeds of the instance walk:
+  - Deaths off: 8/8 clear the dungeon. The Fiend dies in 171–185 s.
+    Beams blocked: 14–20 of 20–24. Hellbrand bursts: 0–1 of 20–24
+    applications.
+  - Deaths on: the 5 runs that reach it kill it in 161–177 s with no
+    deaths. The other 3 wipe on pull 11, as before.
+  - So the fight is easy for the crew brain. Per the pillars, difficulty
+    is not being tuned yet.
+  - The Rite first came every 32 s from 14 s. It then overlapped the
+    Sweeps, and the crew missed whole Rites choosing between them. A
+    fixed cycle with its own slot for each mechanic (Clarity) fixed that.
+  - Not built, against the plan: the Rite's healer-cooldown answer (there
+    is no such cooldown to answer with).
+- **Status:** Built, needs review
+- **Where:** `src/EnemyBoss.cpp` (`updateAltarFiend`, `moveWhirls`, tell
+  31), `include/ArenaData.h` (`ALT_*`), `include/Enemy.h`,
+  `src/CrewBrain.cpp`, `src/ArenaData.cpp`, `tests/arena_sim.cpp` (its
+  boss report), PR "Boss 3, the Altar Fiend"
+
 ## 2026-12-13: Eggs in the Brood Pens
 - **Decision:** The plan's 14 eggs are on the map: four by pack 2-02, four
   by 2-05 (both on the route) and six by the optional north-west pack

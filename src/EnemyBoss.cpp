@@ -97,6 +97,15 @@ void EnemySystem::configureBoss(Enemy& e) {
     e.damage = Arena::instanceMobDef(e.mob).damage * damageMultiplier;
     return;
   }
+  if (e.mob == Arena::InstanceMob::AltarFiend) {
+    b.riteMs = Inst::ALT_RITE_FIRST_MS;
+    b.brandMs = Inst::ALT_BRAND_FIRST_MS;
+    b.chopMs = Inst::ALT_CHOP_FIRST_MS;
+    e.packRole = Arena::PackRole::None;
+    e.speed = Arena::enemyDef(e.type).speed;
+    e.damage = Arena::instanceMobDef(e.mob).damage * damageMultiplier;
+    return;
+  }
   // The heaps stand around where it waits, a third of a turn apart.
   for (int i = 0; i < 3; i++) {
     const float a = TAU * (0.25f + i / 3.0f);
@@ -287,6 +296,26 @@ void EnemySystem::resolveBossTell(Enemy& e, const Enemy::Boss::Tell& t,
                             });
       break;
     }
+    case 31: {  // Flaying Sweep: hurts, and strips Hellbrand
+      combat->fxCone(t.shape.x, t.shape.y, t.shape.dirX, t.shape.dirY,
+                     t.shape.radius, t.shape.halfAngleDeg * 2.0f,
+                     VfxTheme::Blood);
+      const float dmg = Inst::ALT_SWEEP_DAMAGE * damageMultiplier *
+                        (1.0f + Inst::ALT_EMPOWER * b.empower);
+      combat->playersInCone(
+          t.shape.x, t.shape.y, t.shape.dirX, t.shape.dirY, t.shape.radius,
+          t.shape.halfAngleDeg, [&](Player& victim) {
+            combat->damagePlayer(victim, dmg, self);
+            b.sweepHits++;
+            for (Enemy::Boss::Brand& br : b.brands) {
+              if (br.playerId != victim.id) continue;
+              const int cleared = std::min(br.stacks, Inst::ALT_SWEEP_CLEARS);
+              br.stacks -= cleared;
+              b.stacksCleared += cleared;
+            }
+          });
+      break;
+    }
     default:
       break;
   }
@@ -387,52 +416,9 @@ bool EnemySystem::updateColossus(Enemy& e,
   }
 
   // Slag Whirls: they wander, turning off walls and back towards the room.
-  const CollisionSystem* solid = combat->collisionSystem();
-  const bool tick = b.whirlTickMs <= 0.0f;
-  if (tick) b.whirlTickMs = 500.0f;
-  std::uniform_real_distribution<float> spin(0.0f, TAU);
-  for (Enemy::Boss::Whirl& w : b.whirls) {
-    const float step = Inst::COL_WHIRL_SPEED * deltaTime / 1000.0f;
-    float nx = w.x + w.dirX * step, ny = w.y + w.dirY * step;
-    const bool far =
-        std::hypot(nx - e.homeX, ny - e.homeY) > Inst::COL_WHIRL_LEASH;
-    if ((solid && !solid->isPositionValid(nx, ny, 20.0f)) || far) {
-      float a = spin(rng);
-      if (far) a = std::atan2(e.homeY - w.y, e.homeX - w.x) + 0.6f * (spin(rng) / TAU - 0.5f);
-      w.dirX = std::cos(a);
-      w.dirY = std::sin(a);
-      continue;
-    }
-    w.x = nx;
-    w.y = ny;
-    if (!tick) continue;
-    combat->fxTelegraphCircle(w.x, w.y, Inst::COL_WHIRL_RADIUS, 520.0f,
-                              VfxTheme::Fire);
-    Enemy::Telegraph shape;
-    shape.x = w.x;
-    shape.y = w.y;
-    shape.radius = Inst::COL_WHIRL_RADIUS;
-    bool anyone = false;
-    for (auto& [id, p] : players) {
-      if (alive(p) &&
-          std::hypot(p.x - w.x, p.y - w.y) <=
-              Inst::COL_WHIRL_RADIUS + Arena::Tuning::PLAYER_RADIUS * 0.5f) {
-        anyone = true;
-      }
-    }
-    if (!anyone) continue;
-    HealthLedger::DangerScope danger(
-        noteBossDanger(e, "Slag Whirl", shape, 0.0f, 0, false));
-    for (auto& [id, p] : players) {
-      if (!alive(p)) continue;
-      if (std::hypot(p.x - w.x, p.y - w.y) >
-          Inst::COL_WHIRL_RADIUS + Arena::Tuning::PLAYER_RADIUS * 0.5f) {
-        continue;
-      }
-      combat->damagePlayer(p, Inst::COL_WHIRL_DAMAGE * damageMultiplier, e.id,
-                           DamageFlag::Dot);
-    }
-  }
+  moveWhirls(e, players, deltaTime, "Slag Whirl", Inst::COL_WHIRL_SPEED,
+             Inst::COL_WHIRL_RADIUS, Inst::COL_WHIRL_DAMAGE,
+             Inst::COL_WHIRL_LEASH, VfxTheme::Fire);
 
   if (!canAct) return false;
   b.colSprayMs -= deltaTime;
@@ -481,6 +467,354 @@ bool EnemySystem::updateColossus(Enemy& e,
     return true;
   }
   return false;
+}
+
+void EnemySystem::moveWhirls(Enemy& e,
+                             std::unordered_map<uint32_t, Player>& players,
+                             float deltaTime, const char* mechanic, float speed,
+                             float radius, float damage, float leash,
+                             VfxTheme theme) {
+  Enemy::Boss& b = e.boss;
+  const CollisionSystem* solid = combat->collisionSystem();
+  // b.whirlTickMs is counted down by the caller.
+  const bool tick = b.whirlTickMs <= 0.0f;
+  if (tick) b.whirlTickMs = 500.0f;
+  std::uniform_real_distribution<float> spin(0.0f, TAU);
+  const float reach = radius + Arena::Tuning::PLAYER_RADIUS * 0.5f;
+  for (Enemy::Boss::Whirl& w : b.whirls) {
+    const float step = speed * deltaTime / 1000.0f;
+    const float nx = w.x + w.dirX * step, ny = w.y + w.dirY * step;
+    const bool far = std::hypot(nx - e.homeX, ny - e.homeY) > leash;
+    if ((solid && !solid->isPositionValid(nx, ny, 20.0f)) || far) {
+      float a = spin(rng);
+      if (far) {
+        a = std::atan2(e.homeY - w.y, e.homeX - w.x) +
+            0.6f * (spin(rng) / TAU - 0.5f);
+      }
+      w.dirX = std::cos(a);
+      w.dirY = std::sin(a);
+      continue;
+    }
+    w.x = nx;
+    w.y = ny;
+    if (!tick) continue;
+    combat->fxTelegraphCircle(w.x, w.y, radius, 520.0f, theme);
+    Enemy::Telegraph shape;
+    shape.x = w.x;
+    shape.y = w.y;
+    shape.radius = radius;
+    bool anyone = false;
+    for (auto& [id, p] : players) {
+      if (alive(p) && std::hypot(p.x - w.x, p.y - w.y) <= reach) anyone = true;
+    }
+    if (!anyone) continue;
+    HealthLedger::DangerScope danger(
+        noteBossDanger(e, mechanic, shape, 0.0f, 0, false));
+    for (auto& [id, p] : players) {
+      if (!alive(p) || std::hypot(p.x - w.x, p.y - w.y) > reach) continue;
+      combat->damagePlayer(p, damage * damageMultiplier, e.id, DamageFlag::Dot);
+      b.cleaverTicks++;
+    }
+  }
+}
+
+// Boss 3: Altar Rite (soak the beams), Hellbrand (clear it in a Flaying
+// Sweep), Chop Down on the tank and Whirling Cleavers all fight long.
+bool EnemySystem::updateAltarFiend(
+    Enemy& e, std::unordered_map<uint32_t, Player>& players, float deltaTime,
+    bool canAct) {
+  Enemy::Boss& b = e.boss;
+  if (e.campGuard || !combat) return false;  // not pulled yet
+  const float power = 1.0f + Inst::ALT_EMPOWER * b.empower;
+  if (b.whirls.empty() && b.rites == 0 && b.brandsDealt == 0) {
+    // Pulled: the Cleavers start to spin.
+    std::uniform_real_distribution<float> spin(0.0f, TAU);
+    for (int i = 0; i < Inst::ALT_CLEAVERS; i++) {
+      Enemy::Boss::Whirl w;
+      const float a = TAU * i / Inst::ALT_CLEAVERS + spin(rng) * 0.2f;
+      w.x = e.homeX + std::cos(a) * 280.0f;
+      w.y = e.homeY + std::sin(a) * 280.0f;
+      const float d = spin(rng);
+      w.dirX = std::cos(d);
+      w.dirY = std::sin(d);
+      b.whirls.push_back(w);
+    }
+    bossEvent(e, "Whirling Cleavers", "three blades loose in the court");
+  }
+
+  // Telegraphs winding down.
+  for (size_t i = 0; i < b.tells.size();) {
+    b.tells[i].windupMs -= deltaTime;
+    if (b.tells[i].windupMs > 0.0f) {
+      i++;
+      continue;
+    }
+    const Enemy::Boss::Tell t = b.tells[i];
+    b.tells.erase(b.tells.begin() + static_cast<long>(i));
+    resolveBossTell(e, t, players);
+  }
+
+  b.whirlTickMs -= deltaTime;
+  moveWhirls(e, players, deltaTime, "Whirling Cleavers",
+             Inst::ALT_CLEAVER_SPEED, Inst::ALT_CLEAVER_RADIUS,
+             Inst::ALT_CLEAVER_DAMAGE, Inst::ALT_CLEAVER_LEASH,
+             VfxTheme::Steel);
+
+  // Empowered wears off.
+  if (b.empower > 0) {
+    b.empoweredMs -= deltaTime;
+    if (b.empoweredMs <= 0.0f) b.empower = 0;
+  }
+  e.damage = Arena::instanceMobDef(e.mob).damage * damageMultiplier * power;
+
+  // Altar Rite: the beams land.
+  if (!b.cells.empty()) {
+    bool landed = false;
+    for (Enemy::Boss::Cell& c : b.cells) {
+      c.lifeMs -= deltaTime;
+      if (c.lifeMs > 0.0f) continue;
+      landed = true;
+      std::vector<Player*> in;
+      for (auto& [id, p] : players) {
+        if (alive(p) && std::hypot(p.x - c.x, p.y - c.y) <=
+                            Inst::ALT_RITE_RADIUS +
+                                Arena::Tuning::PLAYER_RADIUS * 0.5f) {
+          in.push_back(&p);
+        }
+      }
+      b.beams++;
+      if (in.empty()) {
+        // Unblocked: it drinks the beam.
+        b.empower++;
+        b.empoweredMs = Inst::ALT_EMPOWER_MS;
+        combat->fxTether(c.x, c.y, e.x, e.y, 600.0f, VfxTheme::Blood);
+        continue;
+      }
+      b.beamsSoaked++;
+      Enemy::Telegraph shape;
+      shape.x = c.x;
+      shape.y = c.y;
+      shape.radius = Inst::ALT_RITE_RADIUS;
+      HealthLedger::DangerScope danger(
+          noteBossDanger(e, "Altar Rite", shape, 0.0f, 0, false));
+      const float dmg = Inst::ALT_RITE_DAMAGE * damageMultiplier /
+                        static_cast<float>(in.size());
+      for (Player* p : in) combat->damagePlayer(*p, dmg, e.id);
+      combat->fxBurst(c.x, c.y, Inst::ALT_RITE_RADIUS, VfxTheme::Holy);
+    }
+    if (landed) {
+      b.cells.clear();
+      if (b.empower > 0) {
+        bossEvent(e, "Empowered",
+                  std::to_string(b.empower) + " beams reached it");
+      }
+    } else if (b.whirlTickMs >= 499.0f) {
+      // The beams show, from each corner through where to stand.
+      for (int k = 0; k < 4; k++) {
+        const float cx = e.homeX + ((k & 1) ? 1.0f : -1.0f) * Inst::ALT_RITE_CORNER;
+        const float cy = e.homeY + ((k & 2) ? 1.0f : -1.0f) * Inst::ALT_RITE_CORNER;
+        if (k < static_cast<int>(b.cells.size())) {
+          combat->fxTether(cx, cy, e.x, e.y, 520.0f, VfxTheme::Holy);
+        }
+      }
+    }
+  }
+
+  // Hellbrand: the stacks tick, and burst when their time runs out.
+  b.brandTickMs -= deltaTime;
+  const bool brandTick = b.brandTickMs <= 0.0f;
+  if (brandTick) b.brandTickMs = 1000.0f;
+  for (size_t i = 0; i < b.brands.size();) {
+    Enemy::Boss::Brand& br = b.brands[i];
+    auto it = players.find(br.playerId);
+    if (it == players.end() || !alive(it->second) || br.stacks <= 0) {
+      b.brands.erase(b.brands.begin() + static_cast<long>(i));
+      continue;
+    }
+    Player& p = it->second;
+    br.ms -= deltaTime;
+    if (br.ms <= 0.0f) {
+      Enemy::Telegraph shape;
+      shape.x = p.x;
+      shape.y = p.y;
+      shape.radius = 40.0f;
+      HealthLedger::DangerScope danger(
+          noteBossDanger(e, "Hellbrand", shape, 0.0f, p.id, false));
+      combat->fxBurst(p.x, p.y, 60.0f, VfxTheme::Blood);
+      combat->damagePlayer(p, Inst::ALT_BRAND_BURST * br.stacks *
+                                  damageMultiplier, e.id);
+      b.bursts++;
+      b.burstStacks += br.stacks;
+      b.brands.erase(b.brands.begin() + static_cast<long>(i));
+      continue;
+    }
+    if (brandTick) {
+      Enemy::Telegraph shape;
+      shape.x = p.x;
+      shape.y = p.y;
+      shape.radius = 40.0f;
+      HealthLedger::DangerScope danger(
+          noteBossDanger(e, "Hellbrand", shape, 0.0f, p.id, false));
+      combat->damagePlayer(p, Inst::ALT_BRAND_TICK * br.stacks *
+                                  damageMultiplier, e.id, DamageFlag::Dot);
+    }
+    i++;
+  }
+
+  // Chop Down: the combo, hit by hit.
+  if (b.chopLeft > 0) {
+    e.vx = e.vy = 0.0f;
+    e.state = EnemyState::Idle;
+    b.chopGapMs -= deltaTime;
+    if (b.chopGapMs > 0.0f) return true;
+    b.chopLeft--;
+    b.chopGapMs = Inst::ALT_CHOP_GAP_MS;
+    auto it = players.find(b.chopOn);
+    if (it != players.end() && alive(it->second) &&
+        std::hypot(it->second.x - e.x, it->second.y - e.y) <=
+            Inst::ALT_CHOP_REACH) {
+      Player& p = it->second;
+      Enemy::Telegraph shape;
+      shape.x = p.x;
+      shape.y = p.y;
+      shape.radius = 60.0f;
+      HealthLedger::DangerScope danger(
+          noteBossDanger(e, "Chop Down", shape, 0.0f, p.id, true));
+      combat->fxBurst(p.x, p.y, 50.0f, VfxTheme::Blood);
+      combat->damagePlayer(p, Inst::ALT_CHOP_DAMAGE * damageMultiplier * power,
+                           e.id);
+      if (b.brandStacks(p.id) > 0) {
+        // Branded flesh splits: a puddle where they stood.
+        AbilitySystem::Zone pool;
+        pool.fromEnemy = true;
+        pool.ownerId = e.id;
+        pool.x = p.x;
+        pool.y = p.y;
+        pool.radius = Inst::ALT_PUDDLE_RADIUS;
+        pool.lifeMs = Inst::ALT_PUDDLE_MS;
+        pool.tickMs = 500.0f;
+        pool.theme = VfxTheme::Blood;
+        pool.variant = 1;
+        pool.dangerName = "Hellbrand Puddle";
+        AbilitySystem* sys = combat;
+        const uint32_t owner = e.id;
+        const float tick = Inst::ALT_PUDDLE_DPS * 0.5f * damageMultiplier;
+        pool.onPlayerTick = [sys, owner, tick](AbilitySystem::Zone&, Player& v) {
+          sys->damagePlayer(v, tick, owner, DamageFlag::Dot);
+        };
+        combat->spawnZone(pool);
+        b.puddles++;
+      }
+    }
+    if (b.chopLeft == 0) e.state = EnemyState::Chase;
+    return true;
+  }
+
+  if (!canAct) return false;
+  b.riteMs -= deltaTime;
+  b.brandMs -= deltaTime;
+  b.chopMs -= deltaTime;
+  b.sinceBrandMs += deltaTime;
+
+  if (b.riteMs <= 0.0f && b.cells.empty()) {
+    b.riteMs = Inst::ALT_RITE_EVERY_MS;
+    b.rites++;
+    // Each beam runs from a corner of the court to it: stand halfway.
+    for (int k = 0; k < 4; k++) {
+      const float cx = e.homeX + ((k & 1) ? 1.0f : -1.0f) * Inst::ALT_RITE_CORNER;
+      const float cy = e.homeY + ((k & 2) ? 1.0f : -1.0f) * Inst::ALT_RITE_CORNER;
+      Enemy::Boss::Cell c;
+      c.x = (cx + e.x) * 0.5f;
+      c.y = (cy + e.y) * 0.5f;
+      c.lifeMs = Inst::ALT_RITE_WINDUP_MS;
+      b.cells.push_back(c);
+      combat->fxTelegraphCircle(c.x, c.y, Inst::ALT_RITE_RADIUS,
+                                Inst::ALT_RITE_WINDUP_MS, VfxTheme::Holy);
+      Enemy::Telegraph shape;
+      shape.x = c.x;
+      shape.y = c.y;
+      shape.radius = Inst::ALT_RITE_RADIUS;
+      noteBossDanger(e, "Altar Rite", shape, Inst::ALT_RITE_WINDUP_MS, 0, false);
+    }
+    bossEvent(e, "Altar Rite", "four beams: block each one");
+  }
+
+  if (b.brandMs <= 0.0f) {
+    b.brandMs = Inst::ALT_BRAND_EVERY_MS;
+    b.sinceBrandMs = 0.0f;
+    b.sweepsThisBrand = 0;
+    for (auto& [id, p] : players) {
+      if (!alive(p)) continue;
+      Enemy::Boss::Brand* br = nullptr;
+      for (Enemy::Boss::Brand& x : b.brands) {
+        if (x.playerId == id) br = &x;
+      }
+      if (!br) {
+        b.brands.push_back({id, 0, 0.0f});
+        br = &b.brands.back();
+      }
+      br->stacks = std::min(Inst::ALT_BRAND_MAX, br->stacks + Inst::ALT_BRAND_STACKS);
+      br->ms = Inst::ALT_BRAND_MS;
+      b.brandsDealt++;
+      combat->fxBurst(p.x, p.y, 36.0f, VfxTheme::Blood);
+    }
+    bossEvent(e, "Hellbrand", "take a Flaying Sweep to clear it");
+  }
+
+  const bool sweeping = std::any_of(
+      b.tells.begin(), b.tells.end(),
+      [](const Enemy::Boss::Tell& t) { return t.kind == 31; });
+  const float sweepAt =
+      b.sweepsThisBrand == 0 ? Inst::ALT_SWEEP_AT_1_MS : Inst::ALT_SWEEP_AT_2_MS;
+  if (!sweeping && b.sweepsThisBrand < 2 && b.sinceBrandMs >= sweepAt) {
+    b.sweepsThisBrand++;
+    b.sweeps++;
+    // Aimed at a branded hero (the others can join it).
+    Player* v = nullptr;
+    float most = 0.0f;
+    for (auto& [id, p] : players) {
+      if (!alive(p)) continue;
+      const float stacks = static_cast<float>(b.brandStacks(id));
+      if (stacks > most) {
+        most = stacks;
+        v = &p;
+      }
+    }
+    if (!v) v = randomHeroInSight(e, players, 2000.0f);
+    if (v) {
+      const float dx = v->x - e.x, dy = v->y - e.y;
+      const float d = std::max(1.0f, std::hypot(dx, dy));
+      overlordTell(e, 31, "Flaying Sweep", e.x, e.y, dx / d, dy / d,
+                   Inst::ALT_SWEEP_RANGE, Inst::ALT_SWEEP_HALF_DEG,
+                   Inst::ALT_SWEEP_WINDUP_MS, v->id);
+    }
+  }
+
+  if (b.chopMs <= 0.0f && !sweeping) {
+    auto it = players.find(e.targetPlayerId);
+    if (it != players.end() && alive(it->second) &&
+        std::hypot(it->second.x - e.x, it->second.y - e.y) <=
+            Inst::ALT_CHOP_REACH) {
+      b.chopMs = Inst::ALT_CHOP_EVERY_MS;
+      b.chops++;
+      b.chopLeft = 3;
+      b.chopOn = it->first;
+      b.chopGapMs = Inst::ALT_CHOP_WINDUP_MS;
+      combat->fxTelegraphCircle(it->second.x, it->second.y, 60.0f,
+                                Inst::ALT_CHOP_WINDUP_MS, VfxTheme::Blood);
+      bossEvent(e, "Chop Down", "three hits on the tank");
+      e.vx = e.vy = 0.0f;
+      e.state = EnemyState::Idle;
+      return true;
+    }
+  }
+  // While a Sweep winds up it holds still.
+  if (sweeping) {
+    e.vx = e.vy = 0.0f;
+    e.state = EnemyState::Idle;
+    return true;
+  }
+  return false;  // the shared AI walks and swings
 }
 
 // One of the Overlord's telegraphs: a cone (a line when narrow) that lands

@@ -1566,7 +1566,7 @@ enum class InstanceMob : uint8_t {
   Colossus = 16,       // the mini-boss (holds the gate room's exit)
   Conduit = 17,        // gate: binds the Colossus
   BroodOverlord = 18,  // Boss 2 (no script yet: fights in melee)
-  AltarFiend = 19,     // Boss 3 (no script yet: fights in melee)
+  AltarFiend = 19,     // Boss 3 (EnemyBoss.cpp)
 };
 constexpr int INSTANCE_MOB_COUNT = 20;
 
@@ -1825,6 +1825,55 @@ constexpr float COL_BREATH_WINDUP_MS = 1600.0f;
 constexpr float COL_BREATH_RANGE = 320.0f;
 constexpr float COL_BREATH_HALF_DEG = 40.0f;
 constexpr float COL_BREATH_DAMAGE = 65.0f;
+
+// Boss 3, the Altar Fiend (INSTANCE_0_PLAN.md; built 2026-12-13). Soaks, a
+// debuff cleared by taking a hit on purpose, a tank combo and moving
+// hazards. First calls, for review.
+// Altar Rite: four beams run from the court's corners to it; a hero
+// standing in a beam's path takes it (split between whoever is there). A
+// beam nobody blocks Empowers it (more damage, for a while, stacking).
+constexpr float ALT_RITE_EVERY_MS = 30000.0f;  // the Hellbrand cycle's
+constexpr float ALT_RITE_FIRST_MS = 22000.0f;  // after its second Sweep
+constexpr float ALT_RITE_WINDUP_MS = 5000.0f;
+constexpr float ALT_RITE_CORNER = 320.0f;   // corners: this far each way
+constexpr float ALT_RITE_RADIUS = 55.0f;    // where to stand in a beam
+constexpr float ALT_RITE_DAMAGE = 50.0f;    // split between its soakers
+constexpr float ALT_EMPOWER = 0.25f;        // more damage per beam missed
+constexpr float ALT_EMPOWER_MS = 20000.0f;
+// Hellbrand: stacks on every hero that tick; at expiry what is left
+// bursts. Flaying Sweep clears up to ALT_SWEEP_CLEARS of them.
+constexpr float ALT_BRAND_EVERY_MS = 30000.0f;
+constexpr float ALT_BRAND_FIRST_MS = 5000.0f;
+constexpr int ALT_BRAND_STACKS = 4;           // each time
+constexpr int ALT_BRAND_MAX = 12;
+constexpr float ALT_BRAND_TICK = 1.0f;        // a stack, a second
+constexpr float ALT_BRAND_MS = 17000.0f;      // until it bursts
+constexpr float ALT_BRAND_BURST = 10.0f;      // a stack left
+// Flaying Sweep: twice a Hellbrand, a wide arc. Hits hard; clears stacks.
+constexpr float ALT_SWEEP_AT_1_MS = 5000.0f;  // after each Hellbrand
+constexpr float ALT_SWEEP_AT_2_MS = 10500.0f;
+constexpr float ALT_SWEEP_WINDUP_MS = 2000.0f;
+constexpr float ALT_SWEEP_RANGE = 300.0f;
+constexpr float ALT_SWEEP_HALF_DEG = 65.0f;
+constexpr float ALT_SWEEP_DAMAGE = 25.0f;
+constexpr int ALT_SWEEP_CLEARS = 8;
+// Chop Down: three hits on its target; each leaves a puddle under them if
+// they still carry Hellbrand.
+constexpr float ALT_CHOP_EVERY_MS = 18000.0f;
+constexpr float ALT_CHOP_FIRST_MS = 9000.0f;
+constexpr float ALT_CHOP_WINDUP_MS = 1200.0f;
+constexpr float ALT_CHOP_GAP_MS = 600.0f;
+constexpr float ALT_CHOP_DAMAGE = 30.0f;
+constexpr float ALT_CHOP_REACH = 200.0f;
+constexpr float ALT_PUDDLE_RADIUS = 60.0f;
+constexpr float ALT_PUDDLE_MS = 9000.0f;
+constexpr float ALT_PUDDLE_DPS = 16.0f;
+// Whirling Cleavers: three blades bounce around the court all fight.
+constexpr int ALT_CLEAVERS = 3;
+constexpr float ALT_CLEAVER_SPEED = 95.0f;
+constexpr float ALT_CLEAVER_RADIUS = 45.0f;
+constexpr float ALT_CLEAVER_DAMAGE = 10.0f;   // each half second inside
+constexpr float ALT_CLEAVER_LEASH = 600.0f;
 }  // namespace Inst
 }  // namespace Tuning
 

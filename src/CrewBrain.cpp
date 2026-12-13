@@ -797,6 +797,7 @@ struct Harm {
   float x = 0.0f, y = 0.0f, dirX = 1.0f, dirY = 0.0f;
   float radius = 0.0f, halfAngleDeg = 180.0f;
   float landsMs = 0.0f;
+  uint8_t bossKind = 0;  // a boss tell's kind (31: a Flaying Sweep)
 };
 
 // As the game's hit tests (AbilitySystem::playersInCircle, playersInCone,
@@ -851,6 +852,7 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
       h.radius = t.shape.radius;
       h.halfAngleDeg = t.shape.halfAngleDeg;
       h.landsMs = t.windupMs;
+      h.bossKind = t.kind;
       out.push_back(h);
     }
   }
@@ -996,6 +998,14 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
   hero->dodging = false;
   if (!me.isAlive()) return false;
   std::vector<Harm> harms = harmsAround(enemies, combat);
+  // Branded by the Altar Fiend: a Flaying Sweep is the cure, not a harm.
+  if (const Enemy *boss = activeBoss(enemies)) {
+    if (boss->boss.brandStacks(me.id) > 0) {
+      harms.erase(std::remove_if(harms.begin(), harms.end(),
+                                 [](const Harm &h) { return h.bossKind == 31; }),
+                  harms.end());
+    }
+  }
   // A harm nobody here could leave within a step (Blood Toll's 900) is
   // taken, not dodged: leave it out, or nowhere would ever be clear.
   harms.erase(std::remove_if(
@@ -1263,7 +1273,24 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     const Enemy::Boss &b = boss->boss;
     // Refit: everyone soaks an Overload Cell, one each (by id order, the
     // nearest cell nobody earlier in the order took).
-    if (b.phase == Enemy::BossPhase::Refit && !b.cells.empty()) {
+    const bool rite = boss->mob == Arena::InstanceMob::AltarFiend;
+    // The Altar Fiend's Flaying Sweep: a branded hero steps into it.
+    if (rite && b.brandStacks(me.id) > 0) {
+      for (const Enemy::Boss::Tell &t : b.tells) {
+        if (t.kind != 31)
+          continue;
+        x = t.shape.x + t.shape.dirX * t.shape.radius * 0.45f;
+        y = t.shape.y + t.shape.dirY * t.shape.radius * 0.45f;
+        hero->spotX = x;
+        hero->spotY = y;
+        hero->hasSpot = true;
+        hero->spotTicks = 3;
+        trace[me.id].why = "boss: take the Flaying Sweep (clears Hellbrand)";
+        return true;
+      }
+    }
+    // Refit's Overload Cells and the Altar Rite's beams: soak one each.
+    if ((b.phase == Enemy::BossPhase::Refit || rite) && !b.cells.empty()) {
       std::vector<const Player *> order;
       for (const auto &[id, p] : players) {
         if (crewHero(p))
@@ -1292,7 +1319,8 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
           hero->spotY = y;
           hero->hasSpot = true;
           hero->spotTicks = 3;
-          trace[me.id].why = "boss: soak an Overload Cell";
+          trace[me.id].why =
+              rite ? "boss: block an Altar Rite beam" : "boss: soak an Overload Cell";
           return true;
         }
       }

@@ -174,7 +174,8 @@ struct Enemy : public Animatable {
       // 1 Rivet Spray, 2 Oil Slick, 3 Piston Stomp; the Overlord's 11
       // Vindictive Lunge, 12 Venom Jet, 13 Recoil, 14 Death Coil (the
       // reach to leave; its tethers do the damage). The Colossus's 21 Slag
-      // Spray, 22 Searing Breath.
+      // Spray, 22 Searing Breath. The Altar Fiend's 31 Flaying Sweep (a
+      // branded hero steps in), 32 Chop Down.
       uint8_t kind = 0;
       uint32_t targetId = 0;  // a Lunge: who the jet then aims at
       uint32_t dangerId = 0;
@@ -202,6 +203,31 @@ struct Enemy : public Animatable {
     };
     std::vector<Whirl> whirls;
     bool freed = false;
+    // The Altar Fiend (the Rite's beams are `cells`; its Cleavers are
+    // `whirls`).
+    float riteMs = 0.0f, brandMs = 0.0f, sinceBrandMs = 1e9f, chopMs = 0.0f;
+    int sweepsThisBrand = 0;
+    int chopLeft = 0;           // hits of a Chop Down still to land
+    float chopGapMs = 0.0f;
+    uint32_t chopOn = 0;
+    float empoweredMs = 0.0f;
+    int empower = 0;            // beams missed while it is Empowered
+    float brandTickMs = 0.0f;
+    struct Brand {
+      uint32_t playerId = 0;
+      int stacks = 0;
+      float ms = 0.0f;          // until it bursts
+    };
+    std::vector<Brand> brands;
+    int brandStacks(uint32_t playerId) const {
+      for (const Brand& br : brands) {
+        if (br.playerId == playerId) return br.stacks;
+      }
+      return 0;
+    }
+    int rites = 0, beams = 0, beamsSoaked = 0, brandsDealt = 0,
+        stacksCleared = 0, bursts = 0, burstStacks = 0, sweeps = 0,
+        sweepHits = 0, chops = 0, puddles = 0, cleaverTicks = 0;
     float recoilMs = 0.0f;        // until they Recoil (0: none out)
     int venomTicks = 0, atrophyCasts = 0, atrophyKicked = 0, lunges = 0,
         lungeHits = 0, jets = 0, jetHits = 0, tethersMade = 0,
@@ -216,8 +242,7 @@ struct Enemy : public Animatable {
     float shieldDamage = 0.0f;  // the crew's damage that went into shields
   };
   Boss boss;
-  // An instance boss: it ends a segment. Bosses 1 and 2 have scripts
-  // (EnemyBoss.cpp); Boss 3 fights in melee for now.
+  // An instance boss: it ends a segment. Each has a script (EnemyBoss.cpp).
   bool isBoss() const {
     return mob == Arena::InstanceMob::IronJuggernaut ||
            mob == Arena::InstanceMob::BroodOverlord ||
@@ -225,7 +250,8 @@ struct Enemy : public Animatable {
   }
   bool scriptedBoss() const {
     return mob == Arena::InstanceMob::IronJuggernaut ||
-           mob == Arena::InstanceMob::BroodOverlord;
+           mob == Arena::InstanceMob::BroodOverlord ||
+           mob == Arena::InstanceMob::AltarFiend;
   }
   // A Coil Spawn: the hero it is fixed on, and whether it casts.
   uint32_t fixateId = 0;
