@@ -1895,12 +1895,21 @@ bool checkRolePilots() {
 
   players.at(3).health = 300.0f;
   input = drive(1);
-  if (!require(input.buttons == (InputButtons::Mobility | InputButtons::Special),
-               "Ray of Benevolence when nobody needs him")) return false;
-  players.at(1).cooldownMs[5] = 1000.0f;
+  // Slot 5 is Rekindle (a battle rez; it was Ray of Benevolence before
+  // permadeath): he does not spend it when nobody is down.
+  if (!require(input.buttons == 0 && input.attackTargetId != 0,
+               "Palm of Light, and no Rekindle, when nobody needs him")) return false;
+  // A body in reach: Rekindle on it, aimed at the ally.
+  players.at(3).health = 0.0f;
   input = drive(1);
-  if (!require(input.attackTargetId != 0 && input.buttons == 0,
-               "Palm of Light on a target otherwise")) return false;
+  if (!require(input.buttons == (InputButtons::Mobility | InputButtons::Special) &&
+                   input.hoverAllyId == 3 && input.aimX == players.at(3).x,
+               "Rekindle on a fallen crewmate in reach")) return false;
+  players.at(3).soulSpent = true;
+  input = drive(1);
+  if (!require(input.buttons == 0, "No Rekindle on a Soul Spent body")) return false;
+  players.at(3).soulSpent = false;
+  players.at(3).health = 300.0f;
 
   enemies.clear();
   players.at(3).x = 0.0f;
