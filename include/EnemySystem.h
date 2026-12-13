@@ -236,6 +236,19 @@ class EnemySystem {
   float bossTakes(Enemy& enemy, float damage);
   // A Thug's Acid Splash where it died.
   void acidSplash(const Enemy& thug);
+  // Segments 2 and 3 (EnemyInstance.cpp).
+  void startSpecial(Enemy& enemy, uint8_t which, float ms);
+  void armSurge(Enemy& enemy);
+  void channelTick(Enemy& enemy, std::unordered_map<uint32_t, Player>& players,
+                   bool last);
+  void bloodPuddle(Enemy& bleeder, const Player& victim);
+  // Venomlings that died since the last update: their Venom Bursts.
+  struct Burst {
+    uint32_t id;
+    float x, y;
+  };
+  std::vector<Burst> pendingBursts;
+  void venomBursts(std::unordered_map<uint32_t, Player>& players);
   // Walk toward (gx, gy) around walls: the next point to head for.
   void steer(Enemy& enemy, float gx, float gy, float deltaTime,
              float& outX, float& outY);

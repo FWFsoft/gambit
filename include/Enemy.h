@@ -128,7 +128,12 @@ struct Enemy : public Animatable {
   float specialMs = 0.0f;   // until its next special (spit, breath, toll,
                             // pulse)
   float special2Ms = 0.0f;  // a second clock (the Hulk's Binding Spit)
-  uint8_t special = 0;      // 1 Sweeping Breath, 2 Blood Toll: winding up
+  // Winding up or channelling: 1 Sweeping Breath, 2 Blood Toll, 3 Evolve,
+  // 4 Corrosive Bite, 5 Rattle Chains, 6 Toxic Surge.
+  uint8_t special = 0;
+  bool evolved = false;     // a Brood Hexer: its next bolt hits every hero
+  float surgeAngle = 0.0f;  // Toxic Surge: where its armed lines point
+  bool surgeArmed = false;  // ...and they land on the next second
   float specialWindMs = 0.0f;
   float faceAngle = 0.0f;   // a special's aim (radians)
   // Walking around walls and pillars: the next corner, re-planned often.

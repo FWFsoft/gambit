@@ -1686,6 +1686,64 @@ constexpr int JUG_SLICK_CORRODED = 5;
 // Hammer Arm: every Nth melee swing (Crushing Blow's rule) is a heavy hit
 // on its target: the tank's defensive, the healer's attention.
 constexpr float JUG_MELEE_DAMAGE = 22.0f;
+
+// Segments 2 and 3 (INSTANCE_0_PACKS.md, built 2026-12-13). Every number
+// is an agent's first call on the yard's scale, for review; not tuned.
+// Brood Hexer: Venom Bolt, a hard cast (kick it) at a random hero in
+// sight: damage and Poison (dispel it). Evolve, a soft channel (any crowd
+// control or a kick stops it): if it finishes, its next bolt hits every
+// hero in sight.
+constexpr float BOLT_CAST_MS = 2000.0f;
+constexpr float BOLT_COOLDOWN_MS = 7000.0f;
+constexpr float BOLT_RANGE = 750.0f;
+constexpr float BOLT_DAMAGE = 34.0f;
+constexpr int BOLT_POISON = 3;
+constexpr float EVOLVE_EVERY_MS = 18000.0f;
+constexpr float EVOLVE_MS = 3000.0f;
+// Chain Warden (CC-immune): Corrosive Bite, a heavy hit on its target
+// (the tank's defensive), and Rattle Chains, a channel that hits every
+// hero in reach once a second (the healer's cooldown).
+constexpr float BITE_EVERY_MS = 11000.0f;
+constexpr float BITE_WINDUP_MS = 1200.0f;
+constexpr float BITE_RANGE = 170.0f;
+constexpr float BITE_DAMAGE = 70.0f;
+constexpr float RATTLE_EVERY_MS = 21000.0f;
+constexpr float RATTLE_MS = 4000.0f;
+constexpr float RATTLE_RANGE = 900.0f;
+constexpr float RATTLE_DAMAGE = 12.0f;  // each second
+// Bleeder: Bloodletting. A landed hit leaves a blood puddle under its
+// target (at most one per Bleeder this often): the tank walks the pack out.
+constexpr float BLOOD_EVERY_MS = 2500.0f;
+constexpr float BLOOD_RADIUS = 75.0f;
+constexpr float BLOOD_MS = 8000.0f;
+constexpr float BLOOD_DPS = 16.0f;
+// Cutter: Laced Edge, a cut on a random hero in reach and sight: a hit and
+// a short bleed (Wound stacks: the healer's load).
+constexpr float LACED_EVERY_MS = 6000.0f;
+constexpr float LACED_RANGE = 450.0f;
+constexpr float LACED_DAMAGE = 14.0f;
+constexpr int LACED_WOUND = 2;
+// Altar Chosen: Mass Envenom, a hard cast on every hero in reach (kick
+// every one), and Toxic Surge, a channel nothing stops: every second it
+// pulses every hero in reach and sweeps lines out from itself, telegraphed
+// one second before they land.
+constexpr float ENVENOM_CAST_MS = 2500.0f;
+constexpr float ENVENOM_COOLDOWN_MS = 12000.0f;
+constexpr float ENVENOM_RANGE = 900.0f;
+constexpr float ENVENOM_DAMAGE = 28.0f;
+constexpr int ENVENOM_POISON = 2;
+constexpr float SURGE_EVERY_MS = 24000.0f;
+constexpr float SURGE_MS = 5000.0f;
+constexpr float SURGE_RANGE = 900.0f;
+constexpr float SURGE_PULSE = 8.0f;    // every hero in reach, each second
+constexpr int SURGE_LINES = 3;         // evenly spread, turning each second
+constexpr float SURGE_TURN_DEG = 35.0f;
+constexpr float SURGE_LINE_LENGTH = 750.0f;
+constexpr float SURGE_LINE_HALF_WIDTH = 45.0f;
+constexpr float SURGE_LINE_DAMAGE = 40.0f;
+// Venomling: Venom Burst. Its death hits every hero in reach.
+constexpr float BURST_RANGE = 700.0f;
+constexpr float BURST_DAMAGE = 16.0f;
 }  // namespace Inst
 }  // namespace Tuning
 

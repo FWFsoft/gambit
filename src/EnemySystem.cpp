@@ -584,6 +584,7 @@ void EnemySystem::update(float deltaTime,
                          std::unordered_map<uint32_t, Player>& players,
                          EffectManager* effectManager) {
   accumulatedTime += deltaTime;
+  venomBursts(players);
 
   // Corpses linger briefly so clients can play the death animation.
   for (auto it = enemies.begin(); it != enemies.end();) {
@@ -1785,6 +1786,10 @@ void EnemySystem::resolveAttack(Enemy& enemy,
                 combat->damagePlayer(victim, damage, selfId, DamageFlag::Melee);
             if (dealt > 0.0f) afflict(victim, heavy);
             // A Gutter Thug's Leech Bite heals it.
+            // A Bleeder's Bloodletting: a puddle under whoever it hit.
+            if (dealt > 0.0f && enemy.mob == Arena::InstanceMob::Bleeder) {
+              bloodPuddle(enemy, victim);
+            }
             if (dealt > 0.0f && enemy.mob == Arena::InstanceMob::Thug) {
               enemy.health = std::min(
                   enemy.maxHealth,
@@ -2261,6 +2266,11 @@ void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {
   }
   if (killerId == 0) killerId = enemy.lastHitBy;
   if (enemy.mob == Arena::InstanceMob::Thug) acidSplash(enemy);
+  // A Venomling's Venom Burst goes off on the next update (it needs the
+  // heroes).
+  if (enemy.mob == Arena::InstanceMob::Venomling) {
+    pendingBursts.push_back({enemy.id, enemy.x, enemy.y});
+  }
   if (enemy.isBoss()) {
     enemy.boss.tells.clear();
     enemy.boss.cells.clear();
@@ -2673,10 +2683,25 @@ bool EnemySystem::updateHexer(
   if (enemy.channelCdMs > 0.0f || enemy.state == EnemyState::Attack) {
     return false;  // bolts and kiting, as any caster
   }
+  // Segments 2 and 3 cast on the same frame: the Brood Hexer's Venom Bolt
+  // and the Altar Chosen's Mass Envenom.
+  namespace Inst = T::Inst;
+  const bool bolt = enemy.mob == Arena::InstanceMob::BroodHexer;
+  const bool envenom = enemy.mob == Arena::InstanceMob::Chosen;
+  const float castMs = bolt      ? Inst::BOLT_CAST_MS
+                       : envenom ? Inst::ENVENOM_CAST_MS
+                                 : T::HEXER_CAST_MS;
+  const float reach = bolt      ? Inst::BOLT_RANGE
+                      : envenom ? Inst::ENVENOM_RANGE
+                                : T::HEXER_VOLLEY_RANGE;
+  const char* name = bolt      ? (enemy.evolved ? "Venom Bolt (evolved)"
+                                                : "Venom Bolt")
+                     : envenom ? "Mass Envenom"
+                               : "Venom Volley";
   enemy.state = EnemyState::Attack;
   enemy.channeling = true;
   enemy.hardCast = true;
-  enemy.windupMs = enemy.windupTotalMs = T::HEXER_CAST_MS;
+  enemy.windupMs = enemy.windupTotalMs = castMs;
   enemy.aimX = hero->x;
   enemy.aimY = hero->y;
   enemy.aimedAtShip = false;
@@ -2689,12 +2714,13 @@ bool EnemySystem::updateHexer(
     // A small tell at its feet: the volley reaches most of the screen, so
     // a full-size circle would only tint it. The framed cast bar says what
     // is coming.
-    combat->fxTelegraphCircle(enemy.x, enemy.y, 90.0f,
-                              T::HEXER_CAST_MS, VfxTheme::Shadow);
+    combat->fxTelegraphCircle(enemy.x, enemy.y, 90.0f, castMs,
+                              VfxTheme::Shadow);
     // What it really hits: every hero in range (and, in an instance, in
-    // sight; cover is not counted here).
-    noteTelegraph(enemy, "Venom Volley", enemy.x, enemy.y, 0, 0,
-                  T::HEXER_VOLLEY_RANGE, 180.0f, T::HEXER_CAST_MS, false);
+    // sight; cover is not counted here). A plain Venom Bolt hits one of
+    // them.
+    noteTelegraph(enemy, name, enemy.x, enemy.y, 0, 0, reach, 180.0f, castMs,
+                  false);
   }
   return true;
 }
@@ -2702,6 +2728,7 @@ bool EnemySystem::updateHexer(
 void EnemySystem::finishVolley(Enemy& enemy,
                                std::unordered_map<uint32_t, Player>& players) {
   namespace T = Arena::Tuning;
+  namespace Inst = T::Inst;
   enemy.channeling = false;
   enemy.hardCast = false;
   enemy.castsCompleted++;
@@ -2710,6 +2737,37 @@ void EnemySystem::finishVolley(Enemy& enemy,
   packTally.volleysLanded++;
   if (!combat) return;
   VfxTheme theme = themeFor(Arena::enemyDef(enemy.type).genus);
+  if (enemy.mob == Arena::InstanceMob::BroodHexer ||
+      enemy.mob == Arena::InstanceMob::Chosen) {
+    const bool bolt = enemy.mob == Arena::InstanceMob::BroodHexer;
+    const bool everyone = !bolt || enemy.evolved;
+    enemy.channelCdMs = bolt ? Inst::BOLT_COOLDOWN_MS : Inst::ENVENOM_COOLDOWN_MS;
+    const float reach = bolt ? Inst::BOLT_RANGE : Inst::ENVENOM_RANGE;
+    const float damage =
+        (bolt ? Inst::BOLT_DAMAGE : Inst::ENVENOM_DAMAGE) * damageMultiplier;
+    const int poison = bolt ? Inst::BOLT_POISON : Inst::ENVENOM_POISON;
+    enemy.evolved = false;
+    auto hit = [&](Player& p) {
+      combat->fxBeam(enemy.x, enemy.y, p.x, p.y, 14.0f, 250.0f, theme);
+      combat->fxBurst(p.x, p.y, 36.0f, theme);
+      combat->damagePlayer(p, damage, enemy.id);
+      combat->applyToPlayer(p, EffectType::Poison, poison, enemy.id);
+    };
+    if (!everyone) {
+      if (Player* victim = randomHeroInSight(enemy, players, reach)) {
+        hit(*victim);
+      }
+      return;
+    }
+    combat->fxRing(enemy.x, enemy.y, reach, theme);
+    for (auto& [id, p] : players) {
+      if (!p.isAlive() || p.characterId == 0) continue;
+      if (distance(p.x, p.y, enemy.x, enemy.y) > reach) continue;
+      if (!lineOfSight(enemy.x, enemy.y, p.x, p.y)) continue;
+      hit(p);
+    }
+    return;
+  }
   combat->fxRing(enemy.x, enemy.y, T::HEXER_VOLLEY_RANGE, theme);
   for (auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
@@ -2728,7 +2786,19 @@ void EnemySystem::finishVolley(Enemy& enemy,
 }
 
 bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
-  if (!enemy.channeling || enemy.state == EnemyState::Dead) return false;
+  if (enemy.state == EnemyState::Dead) return false;
+  // A Brood Hexer's Evolve is a soft channel: a kick stops it as any
+  // crowd control does.
+  if (enemy.special == 3) {
+    enemy.special = 0;
+    enemy.state = EnemyState::Chase;
+    enemy.windupMs = 0.0f;
+    enemy.netFlags2 |= EnemyFlags2::Interrupted;
+    packTally.interruptsBy[byPlayerId]++;
+    if (combat) combat->noteInterrupt(byPlayerId, true);
+    return true;
+  }
+  if (!enemy.channeling) return false;
   bool hexer = enemy.packRole == Arena::PackRole::Hexer;
   enemy.state = EnemyState::Chase;
   interruptChannel(enemy);

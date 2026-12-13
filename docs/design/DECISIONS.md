@@ -21,6 +21,53 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: Segments 2 and 3 trash get their kits
+- **Decision:** The stand-ins of segments 2 and 3 fight with the kits in
+  INSTANCE_0_PACKS.md, built as written. Every number is an agent's first
+  call (`Tuning::Inst`, "Segments 2 and 3"), for review, not tuned:
+  - **Brood Hexer**: Venom Bolt, a 2 s hard cast (kick it): 34 damage and
+    3 Poison on a random hero in sight. Evolve, a 3 s soft channel every
+    18 s: any crowd control or a kick stops it; if it finishes, the next
+    bolt hits every hero in sight.
+  - **Chain Warden** (CC-immune): Corrosive Bite, a 1.2 s wound-up 70
+    damage hit on its target, every 11 s. Rattle Chains, a 4 s channel
+    every 21 s: 12 damage a second to every hero within 900 px.
+  - **Bleeder**: Bloodletting. A landed hit leaves an 8 s blood puddle
+    (16 a second) under the hero it hit, at most one per Bleeder every
+    2.5 s.
+  - **Cutter**: Laced Edge, every 6 s a cut on a random hero within
+    450 px: 14 damage and 2 Wound stacks.
+  - **Altar Chosen**: Mass Envenom, a 2.5 s hard cast every 12 s: 28
+    damage and 2 Poison on every hero in sight within 900 px (kick every
+    one). Toxic Surge, a 5 s channel every 24 s that nothing stops: each
+    second it pulses every hero in reach for 8, and three lines (turning
+    35° a second) land 40 damage one second after they are drawn.
+  - **Venomling**: Venom Burst, 16 damage to every hero within 700 px when
+    it dies.
+  - Not built: eggs and Hatchlings (the map has no eggs yet), the
+    Colossus and its conduits, and Bosses 2 and 3. Those are their own
+    pieces.
+- **Pillars:** Clarity: every new hit is drawn before it lands
+  (telegraph circles, cones and lines, cast bars on the hard casts and
+  channels), except Venom Burst and Laced Edge, which are fast hits
+  shown as bursts. Comradery: the kits are built around roles: kicks,
+  dispels, tank defensives and healer cooldowns. Creative Builds: packs
+  now ask for different answers (kicks on the Hexers, movement on the
+  Bleeders, staggered kills on the Venomlings). Strategic Crunch is
+  unchanged.
+- **Why:** The packs doc is the design; this is its first build. The two
+  casters reuse the yard Hexer's hard-cast frame, so the CPU crew already
+  kicks them. Evolve is a soft channel, as the doc says: crowd control
+  stops it.
+- **Flag:** These kits add damage to segments 2 and 3, and the walking
+  CPU crew already wipes on the Juggernaut in 5 of 8 seeds. The 8-seed
+  navigation check runs with deaths off (`--god`), as agreed. How often
+  the crew survives is the separate walking-crew card.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyInstance.cpp`, `src/EnemySystem.cpp` (Venom Bolt and
+  Mass Envenom on the Hexer cast, Bloodletting in the swing, Venom Burst),
+  `include/ArenaData.h` (`Tuning::Inst`)
+
 ## 2026-12-13: The CPU crew walks the instance route; demos with nobody playing
 - **Decision:** in an instance the CPU crew now follows the planned route
   (INSTANCE_0_PACKS.md) pull by pull: the CPU tank opens on the lowest-
