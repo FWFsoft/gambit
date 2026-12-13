@@ -15,7 +15,6 @@
 #include "ArenaData.h"
 #include "EffectManager.h"
 #include "Logger.h"
-#include "MatchDirector.h"
 #include "MovementInput.h"
 #include "ObjectiveSystem.h"
 
@@ -379,7 +378,7 @@ void CrewBrain::update(const Players &players, const Enemies &enemies,
 
   // The crew roams the zone around the ship: bake that, with room to spare.
   // In an instance it walks a route: bake around it and its next pull.
-  if (MatchDirector::instanceMode) {
+  if (instance) {
     focusOnRoute(players, enemies);
   } else if (match.zoneRadius > 0.0f) {
     nav.setFocus(match.shipX, match.shipY,
@@ -595,7 +594,7 @@ bool CrewBrain::choosePull() {
   const Players &players = *world->players;
   const Enemies &enemies = *world->enemies;
   const Player &ref = players.at(anchor);
-  if (MatchDirector::instanceMode) {
+  if (instance) {
     // An instance: the planned route, pull by pull (INSTANCE_0_PACKS.md).
     // The next pull is the lowest-numbered one with anything standing,
     // wherever it is; the tank opens on its nearest mob, a waiting camp

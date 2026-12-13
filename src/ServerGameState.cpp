@@ -780,6 +780,7 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
                                               worldHeight);
       // --autoplay: the pilot drives the humans' heroes too, so the brain
       // leads them as its own (else it waits on a "human" tank to pull).
+      crewBrain->setInstance(MatchDirector::instanceMode);
       if (autopilotHumans) {
         crewBrain->setCpuCheck([](uint32_t) { return true; });
       }
