@@ -445,7 +445,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="79" name="P1-08_hexer_1" x="-2069.6" y="7800.0">
+    <object id="79" name="P1-08_hexer_1" x="-2560.0" y="7648.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -456,7 +456,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="80" name="P1-08_hexer_2" x="-2172.5" y="7902.9">
+    <object id="80" name="P1-08_hexer_2" x="-2592.0" y="7760.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -467,7 +467,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="81" name="P1-08_enforcer_3" x="-2275.4" y="7800.0">
+    <object id="81" name="P1-08_enforcer_3" x="-2592.0" y="7760.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -478,7 +478,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="82" name="P1-08_enforcer_4" x="-2172.5" y="7697.1">
+    <object id="82" name="P1-08_enforcer_4" x="-2560.0" y="7648.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -489,7 +489,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="83" name="P1-08_pylon" x="-1732.5" y="7250.0">
+    <object id="83" name="P1-08_pylon" x="-2528.0" y="7248.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -533,7 +533,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="87" name="P1-09_pylon" x="-1622.5" y="12420.0">
+    <object id="87" name="P1-09_pylon" x="-1888.0" y="12432.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -643,7 +643,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="97" name="P1-12_hexer_1" x="-4281.8" y="12200.0">
+    <object id="97" name="P1-12_hexer_1" x="-4032.0" y="11776.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -654,7 +654,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="98" name="P1-12_hexer_2" x="-4417.9" y="12278.6">
+    <object id="98" name="P1-12_hexer_2" x="-4032.0" y="11776.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -665,7 +665,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="99" name="P1-12_enforcer_3" x="-4417.9" y="12121.4">
+    <object id="99" name="P1-12_enforcer_3" x="-4128.0" y="11696.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -709,7 +709,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="103" name="P1-14_thug_2" x="-3712.5" y="13182.9">
+    <object id="103" name="P1-14_thug_2" x="-3616.0" y="13136.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -720,7 +720,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="104" name="P1-14_thug_3" x="-3815.4" y="13080.0">
+    <object id="104" name="P1-14_thug_3" x="-3680.0" y="13008.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -731,7 +731,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="105" name="P1-14_thug_4" x="-3712.5" y="12977.1">
+    <object id="105" name="P1-14_thug_4" x="-3712.0" y="12960.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1050,7 +1050,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="134" name="P3-01_cutter_2" x="-3537.9" y="27238.6">
+    <object id="134" name="P3-01_cutter_2" x="-3520.0" y="27232.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1061,7 +1061,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="135" name="P3-01_cutter_3" x="-3537.9" y="27081.4">
+    <object id="135" name="P3-01_cutter_3" x="-3456.0" y="27136.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1083,7 +1083,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="137" name="P3-02_cutter_2" x="-3693.3" y="28920.0">
+    <object id="137" name="P3-02_cutter_2" x="-3616.0" y="28912.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1204,7 +1204,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="148" name="P3-06_cutter_2" x="642.1" y="30538.6">
+    <object id="148" name="P3-06_cutter_2" x="672.0" y="30544.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1237,7 +1237,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="151" name="P3-07_venomling_2" x="1635.6" y="31347.9">
+    <object id="151" name="P3-07_venomling_2" x="1632.0" y="31216.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1248,7 +1248,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="152" name="P3-07_venomling_3" x="1499.4" y="31347.9">
+    <object id="152" name="P3-07_venomling_3" x="1504.0" y="31184.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1259,7 +1259,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="153" name="P3-07_venomling_4" x="1431.4" y="31230.0">
+    <object id="153" name="P3-07_venomling_4" x="1472.0" y="31168.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1358,7 +1358,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="162" name="P3-09_venomling_5" x="3739.9" y="30943.7">
+    <object id="162" name="P3-09_venomling_5" x="3744.0" y="30960.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1369,7 +1369,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="163" name="P3-09_venomling_6" x="3843.5" y="30861.1">
+    <object id="163" name="P3-09_venomling_6" x="3840.0" y="30880.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1556,7 +1556,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="180" name="P3-14_chosen_1" x="998.3" y="26610.0">
+    <object id="180" name="P3-14_chosen_1" x="1088.0" y="26688.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1567,7 +1567,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="181" name="P3-14_cutter_2" x="816.7" y="26610.0">
+    <object id="181" name="P3-14_cutter_2" x="1056.0" y="26736.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />
@@ -1688,7 +1688,7 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         <property name="gate" type="int" value="-1" />
       </properties>
     </object>
-    <object id="192" name="P3-17_cutter_3" x="6142.1" y="26421.4">
+    <object id="192" name="P3-17_cutter_3" x="6112.0" y="26480.0">
       <point />
       <properties>
         <property name="enemy_type" type="string" value="venoxarid_grunt" />

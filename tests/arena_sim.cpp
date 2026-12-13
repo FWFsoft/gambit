@@ -96,6 +96,9 @@
 #include "MatchDirector.h"
 #include "NetworkProtocol.h"
 #include "NetworkServer.h"
+#include "MovementInput.h"
+#include "PathFinder.h"
+#include "WalkBlocker.h"
 #include "ServerGameState.h"
 #include "TerrainGrid.h"
 #include "TiledMap.h"
@@ -214,6 +217,23 @@ class Simulation {
   CrewBrain* crewBrain() { return brain.get(); }
   const CollisionSystem* collisionSystem() const { return collision.get(); }
 
+  // --instance --walk: a hero walking a planned path (the route's walk
+  // check). While it has one, its move input comes from the path instead of
+  // its pilot, and it presses nothing: a player clicking to move.
+  struct Walk {
+    std::vector<Path::Point> pts;
+    size_t next = 0;
+    float best = 1e9f;
+    int stalled = 0;
+    bool done = false, stuck = false;
+    int replans = 0;  // stalled and planned again from where it stood
+    int sidestepTicks = 0, sidesteps = 0;  // wiggling off a corner
+    float goalX = 0.0f, goalY = 0.0f;
+    float metres = 0.0f;
+    float lastX = 0.0f, lastY = 0.0f;
+  };
+  std::map<uint32_t, Walk> walks;
+
   void setGodMode() { godMode = true; }
   // --suits: every bot starts with one of every infusion at every grade,
   // so the graded effects run in real fights.
@@ -290,6 +310,59 @@ class Simulation {
       outboundPackets++;
       typeBytes[message[0]] += message.size();
     }
+  }
+
+  // One tick along a walk: toward the next waypoint, the next once within
+  // reach of it. No progress toward a waypoint for 3 s is stuck.
+  static void steerWalk(Walk& w, const Player& me, ClientInputPacket& input) {
+    constexpr float REACHED = 36.0f;
+    constexpr int STUCK_TICKS = 180;
+    if (me.isDead()) {
+      w.done = true;
+      return;
+    }
+    w.metres += std::hypot(me.x - w.lastX, me.y - w.lastY) / 55.0f;
+    w.lastX = me.x;
+    w.lastY = me.y;
+    while (w.next < w.pts.size() &&
+           std::hypot(w.pts[w.next].x - me.x, w.pts[w.next].y - me.y) <
+               REACHED) {
+      w.next++;
+      w.best = 1e9f;
+      w.stalled = 0;
+    }
+    input.buttons = 0;
+    input.attackTargetId = 0;
+    input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+    if (w.next >= w.pts.size()) {
+      w.done = true;
+      input.moveX = input.moveY = 0;
+      return;
+    }
+    const float dx = w.pts[w.next].x - me.x, dy = w.pts[w.next].y - me.y;
+    const float d = std::max(1.0f, std::hypot(dx, dy));
+    // Caught on a corner: step sideways for a moment (alternate sides),
+    // as a player wiggles free, then head on again.
+    if (w.sidestepTicks > 0) {
+      w.sidestepTicks--;
+      const float side = (w.sidesteps % 2) ? 1.0f : -1.0f;
+      input.moveX = MovementInput::toPacketAxis((dx / d * 0.3f - dy / d * side));
+      input.moveY = MovementInput::toPacketAxis((dy / d * 0.3f + dx / d * side));
+      return;
+    }
+    if (d < w.best - 1.0f) {
+      w.best = d;
+      w.stalled = 0;
+    } else if (++w.stalled % 30 == 0 && w.stalled <= STUCK_TICKS) {
+      w.sidesteps++;
+      w.sidestepTicks = 15;
+    } else if (w.stalled > STUCK_TICKS) {
+      w.stuck = w.done = true;
+      input.moveX = input.moveY = 0;
+      return;
+    }
+    input.moveX = MovementInput::toPacketAxis(dx / d);
+    input.moveY = MovementInput::toPacketAxis(dy / d);
   }
 
   void driveBot(Bot& bot) {
@@ -376,9 +449,12 @@ class Simulation {
       }
     }
 
-    const auto input = bot.pilot.drive(
+    auto input = bot.pilot.drive(
         me, players, state->getEnemySystem()->getEnemies(), director.buildState(),
         collision.get(), rng, dtMs, tick, bot.idle);
+    if (auto w = walks.find(bot.id); w != walks.end() && !w->second.done) {
+      steerWalk(w->second, me, input);
+    }
     for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
       uint8_t bit = static_cast<uint8_t>(1u << slot);
       if ((input.buttons & bit) && !(me.buttons & bit)) bot.abilityCasts[slot]++;
@@ -534,6 +610,9 @@ constexpr float DEAD_TIME_RANGE = 600.0f;
 
 struct Options {
   std::string botList = "Suds,Gravon,Isaac,Zephyr";
+  // --instance --walk: the crew walks from the crash site to each pull and
+  // on into the last boss room, instead of being set down at each pull.
+  bool walk = false;
   std::string mapPath = "assets/maps/arena.tmx";
   std::string expect;
   bool god = false;
@@ -2566,7 +2645,9 @@ int runRouteBatch(Options opts, unsigned seed, int seeds) {
     const int rc = runInstanceRoute(opts, s, &one);
     if (rc != 0) {
       std::fprintf(stderr, "seed %u: %s\n", s,
-                   rc == 3 ? "LEDGER OUT OF BALANCE" : "run failed");
+                   rc == 3   ? "LEDGER OUT OF BALANCE"
+                   : rc == 4 ? "WALK FAILED (dead end or stuck)"
+                             : "run failed");
       failures++;
     }
     for (const auto& [key, v] : one) {
@@ -2772,6 +2853,143 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       }
     }
   }
+  // --walk: the living crew walks to (gx, gy) on the game's grid paths
+  // (PathFinder.h, the click-to-move walk) through whatever doors are open.
+  // A path that cannot get there is a dead end; a hero that stops gaining
+  // on its next waypoint for 3 s is stuck. A pull that comes to the crew on
+  // the way ends the walk early (the fight starts where they are).
+  int walkFailures = 0;
+  float walkedMetres = 0.0f, walkedSeconds = 0.0f;
+  // Paths keep a body's width of room from walls: the planner samples its
+  // straight legs every 20 px and the server's body check is five points,
+  // so a tight leg can graze a tile corner the server then blocks.
+  constexpr float WALK_CLEARANCE = Config::Player::RADIUS + 12.0f;
+  constexpr int WALK_REPLANS = 3;
+  int walkReplans = 0;
+  auto walkCrewTo = [&](float gx, float gy, const std::string& what) -> bool {
+    const WalkBlocker blocker(solid, WALK_CLEARANCE);
+    const Path::BlockedFn blocked = [&blocker](float x, float y) {
+      return blocker(x, y);
+    };
+    sim.walks.clear();
+    int slot = 0;
+    for (auto& [id, p] : players) {
+      if (p.characterId == 0 || p.isDead()) continue;
+      const float tx = gx + (slot % 2) * 60.0f - 30.0f;
+      const float ty = gy + (slot / 2) * 60.0f - 30.0f;
+      slot++;
+      std::vector<Path::Point> pts =
+          Path::find(p.x, p.y, tx, ty, blocked, 40.0f, 600000);
+      const float shortBy =
+          pts.empty() ? std::hypot(tx - p.x, ty - p.y)
+                      : std::hypot(tx - pts.back().x, ty - pts.back().y);
+      if (pts.empty() || shortBy > 120.0f) {
+        std::printf("walk to %s: DEAD END for %s, the path ends %.0f m short "
+                    "(from %.0f, %.0f)\n",
+                    what.c_str(), nameOf(id).c_str(), shortBy / 55.0f, p.x, p.y);
+        walkFailures++;
+        sim.walks.clear();
+        return false;
+      }
+      Simulation::Walk w;
+      w.pts = std::move(pts);
+      w.goalX = tx;
+      w.goalY = ty;
+      w.lastX = p.x;
+      w.lastY = p.y;
+      sim.walks[id] = std::move(w);
+    }
+    int t = 0;
+    bool engaged = false;
+    for (; t < 60 * 240; t++) {
+      sim.step();
+      metrics.step();
+      bool all = true;
+      for (auto& [id, w] : sim.walks) {
+        if (w.stuck && w.replans < WALK_REPLANS) {
+          // A player whose walk stalls clicks again: plan anew from here.
+          const Player& p = players.at(id);
+          std::vector<Path::Point> again =
+              Path::find(p.x, p.y, w.goalX, w.goalY, blocked, 40.0f, 600000);
+          if (!again.empty()) {
+            w.pts = std::move(again);
+            w.next = 0;
+            w.best = 1e9f;
+            w.stalled = 0;
+            w.stuck = w.done = false;
+            w.replans++;
+            walkReplans++;
+          }
+        }
+        if (w.stuck) {
+          const Player& p = players.at(id);
+          std::printf("walk to %s: STUCK, %s stopped at (%.0f, %.0f) after "
+                      "%.0f m\n",
+                      what.c_str(), nameOf(id).c_str(), p.x, p.y, w.metres);
+          if (std::getenv("GAMBIT_WALK_DEBUG")) {
+            const Path::Point& n = w.pts[std::min(w.next, w.pts.size() - 1)];
+            std::printf("  next waypoint (%.0f, %.0f) %zu/%zu, valid here %d, "
+                        "valid there %d\n",
+                        n.x, n.y, w.next, w.pts.size(),
+                        solid->isPositionValid(p.x, p.y, 16.0f),
+                        solid->isPositionValid(n.x, n.y, 16.0f));
+            int bad = 0;
+            for (int i = 0; i <= 40; i++) {
+              const float x = p.x + (n.x - p.x) * i / 40.0f;
+              const float y = p.y + (n.y - p.y) * i / 40.0f;
+              if (!solid->isPositionValid(x, y, Config::Player::RADIUS)) bad++;
+            }
+            std::printf("  line blocked at %d/41 samples; hero v (%.0f, %.0f) "
+                        "cast %d forced %.0f speed %.0f\n",
+                        bad, p.vx, p.vy, p.castSlot, p.forcedMs, p.speedMult);
+            for (const auto& [eid, e] : enemies.getEnemies()) {
+              if (e.state == EnemyState::Dead) continue;
+              const float d = std::hypot(e.x - p.x, e.y - p.y);
+              if (d < 200.0f)
+                std::printf("  enemy %s %.0f px away, radius %.0f, camp %d\n",
+                            Arena::instanceMobDef(e.mob).key, d, e.radius,
+                            e.campGuard);
+            }
+            for (const auto& [pid, q] : players) {
+              if (pid == id || q.characterId == 0) continue;
+              const float d = std::hypot(q.x - p.x, q.y - p.y);
+              if (d < 120.0f)
+                std::printf("  hero %s %.0f px away\n", nameOf(pid).c_str(), d);
+            }
+          }
+          walkFailures++;
+          sim.walks.clear();
+          return false;
+        }
+        all = all && w.done;
+      }
+      if (all) break;
+      for (const auto& [id, e] : enemies.getEnemies()) {
+        if (e.mob != Arena::InstanceMob::None &&
+            e.mob != Arena::InstanceMob::Pylon &&
+            e.state != EnemyState::Dead && !e.campGuard) {
+          engaged = true;
+        }
+      }
+      if (engaged) break;
+    }
+    float metres = 0.0f;
+    for (auto& [id, w] : sim.walks) metres = std::max(metres, w.metres);
+    walkedMetres += metres;
+    walkedSeconds += t / 60.0f;
+    sim.walks.clear();
+    if (t >= 60 * 240) {
+      std::printf("walk to %s: TIMED OUT after %.0f m\n", what.c_str(), metres);
+      walkFailures++;
+      return false;
+    }
+    if (!opts.quiet) {
+      std::printf("walk to %s: %.0f m in %.0f s%s\n", what.c_str(), metres,
+                  t / 60.0f, engaged ? " (a pack came to the crew)" : "");
+    }
+    return true;
+  };
+
   bool runOver = false;
   for (size_t si = 0; si < steps.size() && !runOver; si++) {
     const int pull = static_cast<int>(si) + 1;
@@ -2808,6 +3026,43 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         cx = fx / n;
         cy = fy / n;
       }
+      // --walk: 12 m short of it along the walk from where the crew stands.
+      float walkX = cx, walkY = cy;
+      if (opts.walk) {
+        const Player* lead = nullptr;
+        for (auto& [id, p] : players) {
+          if (p.characterId != 0 && p.isAlive() && !lead) lead = &p;
+        }
+        if (lead) {
+          const WalkBlocker blocker(solid, WALK_CLEARANCE);
+          const Path::BlockedFn blocked = [&blocker](float x, float y) {
+            return blocker(x, y);
+          };
+          std::vector<Path::Point> pts =
+              Path::find(lead->x, lead->y, cx, cy, blocked, 40.0f, 600000);
+          pts.insert(pts.begin(), Path::Point{lead->x, lead->y});
+          // Back from the end by 12 m.
+          float left = 12.0f * 55.0f;
+          size_t k = pts.size() - 1;
+          walkX = pts[k].x;
+          walkY = pts[k].y;
+          while (k > 0 && left > 0.0f) {
+            const float seg = std::hypot(pts[k].x - pts[k - 1].x,
+                                         pts[k].y - pts[k - 1].y);
+            if (seg >= left) {
+              const float f = left / std::max(1.0f, seg);
+              walkX = pts[k].x + (pts[k - 1].x - pts[k].x) * f;
+              walkY = pts[k].y + (pts[k - 1].y - pts[k].y) * f;
+              left = 0.0f;
+            } else {
+              left -= seg;
+              k--;
+              walkX = pts[k].x;
+              walkY = pts[k].y;
+            }
+          }
+        }
+      }
       // Set down 12 m short of it, on the side toward the ship.
       float dx = shipX - cx, dy = shipY - cy;
       float d = std::max(1.0f, std::hypot(dx, dy));
@@ -2835,12 +3090,19 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         p.castMs = p.castTotalMs = 0.0f;
         p.resource = p.characterId == Arena::CharacterId::Volgore ? 0.0f : p.resource;
         std::fill(std::begin(p.cooldownMs), std::end(p.cooldownMs), 0.0f);
-        p.x = sx + (slot % 2) * 60.0f - 30.0f;
-        p.y = sy + (slot / 2) * 60.0f - 30.0f;
-        p.vx = p.vy = 0.0f;
-        p.forcedMs = 100.0f;
+        if (!opts.walk) {
+          p.x = sx + (slot % 2) * 60.0f - 30.0f;
+          p.y = sy + (slot / 2) * 60.0f - 30.0f;
+          p.vx = p.vy = 0.0f;
+          p.forcedMs = 100.0f;
+        }
         p.scrapCarried = 0;
         slot++;
+      }
+      if (opts.walk &&
+          !walkCrewTo(walkX, walkY, "pull " + std::to_string(pull))) {
+        runOver = true;
+        break;
       }
       // The tank tags every pack of the pull (the planned chain).
       uint32_t tankId = 0;
@@ -3221,6 +3483,14 @@ int runInstanceRoute(const Options& opts, unsigned seed,
             lostMs = 0.0f;
             r.regroups++;
             int k = 0;
+            // --walk: the crew walks back to the fight (no set-down).
+            std::unique_ptr<WalkBlocker> blocker;
+            Path::BlockedFn blocked;
+            if (opts.walk) {
+              blocker = std::make_unique<WalkBlocker>(solid, WALK_CLEARANCE);
+              blocked = [&blocker](float x, float y) { return (*blocker)(x, y); };
+              sim.walks.clear();
+            }
             for (auto& [id, p] : players) {
               if (p.characterId == 0 || p.isDead()) continue;
               float px = nearestMob->x + std::cos(k * 1.57f) * 220.0f;
@@ -3229,10 +3499,20 @@ int runInstanceRoute(const Options& opts, unsigned seed,
                 px = nearestMob->x;
                 py = nearestMob->y;
               }
+              k++;
+              if (opts.walk) {
+                Simulation::Walk w;
+                w.pts = Path::find(p.x, p.y, px, py, blocked, 40.0f, 600000);
+                w.goalX = px;
+                w.goalY = py;
+                w.lastX = p.x;
+                w.lastY = p.y;
+                sim.walks[id] = std::move(w);
+                continue;
+              }
               p.x = px;
               p.y = py;
               p.forcedMs = 100.0f;
-              k++;
             }
           }
         }
@@ -3243,6 +3523,18 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         if (!anyUp) {
           r.wiped = true;
           break;
+        }
+      }
+      sim.walks.clear();  // --walk: a regroup walk ends with the fight
+      if (std::getenv("GAMBIT_WALK_DEBUG") && !r.cleared && !r.wiped) {
+        for (uint32_t id : mine) {
+          const Enemy* e = enemies.find(id);
+          if (!e || e->state == EnemyState::Dead) continue;
+          std::printf("  left standing: %s at (%.0f, %.0f) home (%.0f, %.0f), "
+                      "valid %d, camp %d, health %.0f\n",
+                      Arena::instanceMobDef(e->mob).key, e->x, e->y, e->homeX,
+                      e->homeY, solid->isPositionValid(e->x, e->y, 16.0f),
+                      e->campGuard, e->health);
         }
       }
       r.seconds = t / 60.0f;
@@ -3435,6 +3727,27 @@ int runInstanceRoute(const Options& opts, unsigned seed,
   // A wipe is seen here the tick it happens; one more lets the director
   // count it (and the last deaths) before the run is read.
   if (runOver) sim.step();
+  // --walk: on into the last boss room. The run finishes there once every
+  // door is open.
+  bool reachedEnd = false;
+  if (opts.walk && !runOver && walkFailures == 0) {
+    const float fx = director.instanceRun().finishX;
+    const float fy = director.instanceRun().finishY;
+    if (walkCrewTo(fx, fy, "the last boss room")) {
+      for (int t = 0; t < 120 && !director.instanceRun().finished; t++) {
+        sim.step();
+      }
+      reachedEnd =
+          director.instanceRun().finished && !director.instanceRun().failed;
+      if (!reachedEnd) {
+        std::printf("walk: in the last boss room but the run did not finish "
+                    "(doors %d of %d open)\n",
+                    __builtin_popcount(director.instanceRun().doorsOpen),
+                    __builtin_popcount(director.instanceRun().gates));
+        walkFailures++;
+      }
+    }
+  }
   const MatchDirector::InstanceRun& run = director.instanceRun();
   int started = 0, kicked = 0, landed = 0;
   for (const PullReport& r : reports) {
@@ -3482,12 +3795,21 @@ int runInstanceRoute(const Options& opts, unsigned seed,
   if (summary) {
     metrics.summarize(*summary);
     (*summary)["wipes"] = run.wipes;
+    if (opts.walk) {
+      (*summary)["walk reached last room"] = reachedEnd ? 1.0 : 0.0;
+      (*summary)["walk dead ends or stuck"] = walkFailures;
+      (*summary)["walk re-clicks"] = walkReplans;
+      (*summary)["walk metres"] = walkedMetres;
+      (*summary)["walk seconds"] = walkedSeconds;
+    }
   }
+  // A walk that hit a dead end or got stuck fails the run (a wipe does not).
+  const int walkRc = opts.walk && walkFailures > 0 ? 4 : 0;
   if (opts.batch) {
     if (!opts.metrics.empty() && !writeMetrics(seedPath(opts.metrics, seed))) {
       return 1;
     }
-    return metrics.balanced() ? 0 : 3;
+    return walkRc ? walkRc : (metrics.balanced() ? 0 : 3);
   }
   std::printf("\nInstance route: crew %s (seed %u)%s\n", crew.c_str(), seed,
               opts.brain ? ", crew brain" : ", classic");
@@ -3498,6 +3820,15 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       100.0f * run.forces / std::max(1, run.forcesRequired),
       __builtin_popcount(run.doorsOpen), __builtin_popcount(run.gates),
       run.deaths, run.wipes);
+  if (opts.walk) {
+    std::printf("  walk: %.0f m in %.0f s, %s, %d dead ends or stuck, "
+                "%d re-clicks (a stalled walk planned again)\n",
+                walkedMetres, walkedSeconds,
+                reachedEnd ? "reached the last boss room (run finished)"
+                           : (runOver ? "the run ended before the last room"
+                                      : "did not reach the last boss room"),
+                walkFailures, walkReplans);
+  }
   std::printf("  volleys: %d started, %d kicked, %d got through\n", started,
               kicked, landed);
   std::printf("  casts by slot (Primary Q W E ShQ ShW ShE R Flash D F ShR ShD ShF):\n");
@@ -3542,7 +3873,7 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       std::printf("  %-10s max health %.0f\n", nameOf(id).c_str(), p.maxHealth);
     }
   }
-  return metrics.balanced() ? 0 : 3;
+  return walkRc ? walkRc : (metrics.balanced() ? 0 : 3);
 }
 
 int main(int argc, char** argv) {
@@ -3685,6 +4016,7 @@ int main(int argc, char** argv) {
     else if (arg == "--camp") opts.camp = true;
     else if (arg == "--metrics") opts.metrics = next();
     else if (arg == "--instance") instanceRoute = true;
+    else if (arg == "--walk") opts.walk = true;
   }
 
   Logger::init();

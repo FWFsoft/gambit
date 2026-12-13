@@ -1043,6 +1043,14 @@ set_tests_properties(InstanceRoute PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     PASS_REGULAR_EXPRESSION "play signals"
     FAIL_REGULAR_EXPRESSION "LEDGER OUT OF BALANCE")
+# The crew walks the whole instance on foot (path finder, no teleports),
+# crash site to the last boss room: fails on a dead end, a stuck walk, a
+# door that never opens or a spawn nobody can reach.
+add_test(NAME InstanceWalk COMMAND ArenaSim --instance --brain --walk --seed 1)
+set_tests_properties(InstanceWalk PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    PASS_REGULAR_EXPRESSION "reached the last boss room"
+    FAIL_REGULAR_EXPRESSION "DEAD END|: STUCK|walk to [^\n]*TIMED OUT|LEDGER OUT OF BALANCE")
 add_test(NAME ManagedCrew COMMAND ArenaSim --check-crew)
 add_test(NAME RoleAwareCrew COMMAND ArenaSim --check-roles)
 set_tests_properties(ManagedCrew RoleAwareCrew PROPERTIES

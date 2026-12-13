@@ -130,6 +130,17 @@ int main() {
   }
   for (int n = 0; n < 4; n++) assert(doors[n] == 1);
 
+  // Nothing stands in a wall: every spawn is on open floor a hero could
+  // stand on (a pylon never moves, so one in a wall could never be broken).
+  for (const EnemySpawn& s : map.getEnemySpawns()) {
+    if (s.mob == InstanceMob::None) continue;
+    solid.setDoorsOpen(0xF);
+    if (!solid.isPositionValid(s.x, s.y, 16.0f)) {
+      std::cout << "in a wall: " << s.name << "\n";
+      assert(false);
+    }
+  }
+
   // The walk: from the crash site, each door opened in turn lets a hero
   // reach the next room and no further; with all four open, the boss 3
   // room (the finish).

@@ -142,9 +142,29 @@ def build(segments):
     level[near] = P.BASE_LEVEL + WALL_LIFT
     level[pillar] = P.BASE_LEVEL + PILLAR_LIFT
 
+    # Where a spawn may stand: open floor a little way in from every wall
+    # and pillar (two tiles, about a metre), so nothing stands in a wall.
+    blocked_or_edge = ~walkable
+    for _ in range(2):
+        blocked_or_edge = P.dilate(blocked_or_edge)
+    inner = walkable & ~blocked_or_edge
     w = dict(g=g, size=size, floor=walkable, wall=wall, near=near, mat=mat,
-             level=level, to_world=to_world, segments=segments)
+             level=level, to_world=to_world, segments=segments, inner=inner,
+             gx=gx, gy=gy)
     return w
+
+
+def snap(w, mx, my):
+    """(mx, my) in metres, moved to the nearest open floor if it is in or
+    against a wall (the layout's mob rings can poke past a room's edge)."""
+    gx, gy, inner = w["gx"], w["gy"], w["inner"]
+    d = np.hypot(gx - mx, gy - my)
+    here = np.unravel_index(np.argmin(d), d.shape)
+    if inner[here]:
+        return mx, my, False
+    d = np.where(inner, d, np.inf)
+    best = np.unravel_index(np.argmin(d), d.shape)
+    return float(gx[best]), float(gy[best]), True
 
 
 def write(w, path):
@@ -193,13 +213,21 @@ def write(w, path):
                          f'x="{dx - half_w:.1f}" y="{dy - half_h + cy:.1f}" '
                          f'width="{2 * half_w:.0f}" height="{2 * half_h:.0f}" />')
 
+    moved = []
+
+    def spot(label, mx, my):
+        sx_m, sy_m, was = snap(w, mx, my)
+        if was:
+            moved.append(f"{label} ({mx:.1f}, {my:.1f}) -> ({sx_m:.1f}, {sy_m:.1f})")
+        return to_world(sx_m, sy_m)
+
     pull_of = {}
     for index, pack in enumerate(L.PACKS):
         if segment_of(pack["id"]) not in built:
             continue
         pull = pack["pull"] or 0
         for k, (mob, mx, my) in enumerate(L.mob_spots(pack)):
-            wx, wy = to_world(mx, my)
+            wx, wy = spot(f"{pack['id']} {mob}", mx, my)
             add("EnemySpawns", P.point_object(next_id[0], f"P{pack['id']}_{mob}_{k + 1}",
                                               wx, wy, cy, [
                 ("enemy_type", "string", "venoxarid_grunt"),
@@ -208,7 +236,7 @@ def write(w, path):
                 ("forces", "int", str(L.MOBS[mob]["forces"])),
                 ("gate", "int", str(DOOR_GATE[GATE_MOBS[mob]] if mob in GATE_MOBS else -1))]))
         if "pylon" in pack:
-            wx, wy = to_world(*pack["pylon"])
+            wx, wy = spot(f"{pack['id']} pylon", *pack["pylon"])
             add("EnemySpawns", P.point_object(next_id[0], f"P{pack['id']}_pylon",
                                               wx, wy, cy, [
                 ("enemy_type", "string", "venoxarid_grunt"),
@@ -226,7 +254,7 @@ def write(w, path):
         seg = int(boss["key"][-1])
         if mob is None or seg not in built:
             continue
-        wx, wy = to_world(boss["x"], boss["y"])
+        wx, wy = spot(boss["key"], boss["x"], boss["y"])
         add("EnemySpawns", P.point_object(next_id[0], f"B{seg}_{mob}", wx, wy, cy, [
             ("enemy_type", "string", "venoxarid_grunt"),
             ("mob", "string", mob), ("pack", "int", str(len(L.PACKS) + b)),
@@ -280,6 +308,8 @@ def write(w, path):
 '''
     path.write_text(tmx)
     mobs = sum(1 for x in groups.get("EnemySpawns", []))
+    for line in moved:
+        print(f"  off the floor, moved: {line}")
     print(f"wrote {path}: {size}x{size} tiles, {mobs} spawns, "
           f"{int(w['floor'].sum())} floor tiles, segments {segs}")
 

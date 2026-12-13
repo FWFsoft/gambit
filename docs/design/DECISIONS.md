@@ -72,13 +72,33 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   brood-pens pull (step 7, the four-pack chain) and, with permadeath, the
   other two wiped on the Brood Overlord at 54% of its health: 63% forces,
   doors 2 of 4. Not tuned: difficulty waits (PILLARS.md, 12-09).
+- **Spawns moved out of walls (segment 1 too):** walking the route on foot
+  found the 1-08 Hex Pylon spawned inside a wall, where melee could not
+  reach it, so the den door could never open in the live game (the
+  teleporting sim had hidden it). The generator now moves any spawn that
+  is not on open floor (2 tiles from any wall) to the nearest open tile: 24
+  spawns moved, most under 3 m, the 1-08 pylon 14.5 m back into its nook
+  (also the 1-09 pylon and some 1-08, 1-12, 1-14 and segment 3 mobs).
+  `test_instance_map` now fails on any spawn in a wall. Clarity and Crunch
+  serve: every pylon you are told to break can be broken.
+- **Walk check (`ArenaSim --instance --brain --walk`, CTest
+  `InstanceWalk`):** the crew walks the whole instance on foot with the
+  server's path finder over the collision map (no teleports), crash site
+  to the last boss room, and fights each pull where it meets it. It fails
+  on a dead end (no path), a stuck walk (3 re-plans), a walk that times
+  out, or a door that never opens. Seed 1: 625 m in 121 s of walking,
+  every door open, run finished in the Altar Fiend's room, 0 dead ends or
+  stuck, 0 re-clicks. 8 seeds: (batch running; results follow in the next commit). It checks the map, not
+  the live CPU crew's steering: in the game the crew steers by a navmesh
+  baked around a focus point (`CrewNav`), not by this path finder.
 - **Status:** Built, needs review
 - **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`, `include/Enemy.h`,
   `src/EnemyInstance.cpp`, `src/EnemySystem.cpp` (and the prisoner checks
   in `src/AbilitySystem.cpp`, `src/CrewBrain.cpp`, `src/CrewPilot.cpp`,
   `src/CharacterKits.cpp`, `src/EffectManager.cpp`, `src/ArenaView.cpp`,
   `src/ClientPrediction.cpp`), `tools/maps/generate_instance.py`,
-  `assets/maps/instance0.tmx`, `tests/test_instance_map.cpp`
+  `assets/maps/instance0.tmx`, `tests/test_instance_map.cpp`,
+  `tests/arena_sim.cpp` (`--walk`), `CMakeLists.txt` (`InstanceWalk`)
 
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
