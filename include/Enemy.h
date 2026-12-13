@@ -145,7 +145,9 @@ struct Enemy : public Animatable {
 
   // Instance bosses (EnemyBoss.cpp). The Iron Juggernaut's fight state; the
   // crew's pilots read it (CrewBrain: soak a cell, drag it to the dull heap).
-  enum class BossPhase : uint8_t { Fight, Salvage, Climb, Refit };
+  // The Juggernaut: Fight, Salvage, Climb, Refit. The Overlord: Fight and
+  // Coil (its tethers).
+  enum class BossPhase : uint8_t { Fight, Salvage, Climb, Refit, Coil };
   struct Boss {
     BossPhase phase = BossPhase::Fight;
     float energy = 0.0f;  // 0..1: Salvage at JUG_SALVAGE_AT, Refit at 1
@@ -169,10 +171,34 @@ struct Enemy : public Animatable {
     struct Tell {
       Telegraph shape;
       float windupMs = 0.0f, totalMs = 0.0f;
-      uint8_t kind = 0;  // 1 Rivet Spray, 2 Oil Slick, 3 Piston Stomp
+      // 1 Rivet Spray, 2 Oil Slick, 3 Piston Stomp; the Overlord's 11
+      // Vindictive Lunge, 12 Venom Jet, 13 Recoil, 14 Death Coil (the
+      // reach to leave; its tethers do the damage).
+      uint8_t kind = 0;
+      uint32_t targetId = 0;  // a Lunge: who the jet then aims at
       uint32_t dangerId = 0;
     };
     std::vector<Tell> tells;
+    // The Brood Overlord.
+    float venomMs = 0.0f, atrophyMs = 0.0f, lungeMs = 0.0f;
+    int atrophyLeft = 0;        // casts left in the chain
+    bool atrophyCasting = false;
+    float atrophyGapMs = 0.0f;  // until the next cast of the chain
+    int coils = 0;              // Death Coils begun
+    struct Tether {
+      uint32_t playerId = 0;
+      float lastX = 0.0f, lastY = 0.0f;
+      bool live = true;
+    };
+    std::vector<Tether> tethers;
+    float tetherTickMs = 0.0f;
+    std::vector<uint32_t> spawn;  // its living Coil Spawn
+    float recoilMs = 0.0f;        // until they Recoil (0: none out)
+    int venomTicks = 0, atrophyCasts = 0, atrophyKicked = 0, lunges = 0,
+        lungeHits = 0, jets = 0, jetHits = 0, tethersMade = 0,
+        tethersSnapped = 0, spawnsMade = 0, spawnsKilled = 0, recoilLines = 0,
+        recoilHits = 0;
+    float tetherDamage = 0.0f, mirrored = 0.0f;
     // Sim tallies (ArenaSim's boss report).
     int stomps = 0, sprays = 0, sprayCones = 0, sprayHits = 0,
         sprayExtra = 0, slicks = 0, slickHits = 0,
@@ -181,16 +207,20 @@ struct Enemy : public Animatable {
     float shieldDamage = 0.0f;  // the crew's damage that went into shields
   };
   Boss boss;
-  // An instance boss: it ends a segment. Only the Iron Juggernaut has a
-  // script (EnemyBoss.cpp); Bosses 2 and 3 fight in melee for now.
+  // An instance boss: it ends a segment. Bosses 1 and 2 have scripts
+  // (EnemyBoss.cpp); Boss 3 fights in melee for now.
   bool isBoss() const {
     return mob == Arena::InstanceMob::IronJuggernaut ||
            mob == Arena::InstanceMob::BroodOverlord ||
            mob == Arena::InstanceMob::AltarFiend;
   }
   bool scriptedBoss() const {
-    return mob == Arena::InstanceMob::IronJuggernaut;
+    return mob == Arena::InstanceMob::IronJuggernaut ||
+           mob == Arena::InstanceMob::BroodOverlord;
   }
+  // A Coil Spawn: the hero it is fixed on, and whether it casts.
+  uint32_t fixateId = 0;
+  bool spawnCaster = false;
   // A Warden's chained prisoner: not an enemy, nothing targets or hits it
   // (#108). An instance mob on the Prisoner's body (the Venomling) is a foe.
   bool isPrisoner() const {

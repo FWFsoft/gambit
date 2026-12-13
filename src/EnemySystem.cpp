@@ -2006,6 +2006,10 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
 
   damage = bossTakes(enemy, damage);  // a Refit shield first
   enemy.health -= damage;
+  // A Coil Spawn's wounds are its Overlord's too.
+  if (enemy.mob == Arena::InstanceMob::CoilSpawn) {
+    mirrorToOverlord(enemy, std::min(damage, damage + enemy.health), attackerId);
+  }
   enemy.sinceHurtMs = 0.0f;
   if (attackerId != 0) {
     enemy.lastHitBy = attackerId;
@@ -2274,6 +2278,15 @@ void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {
   if (enemy.isBoss()) {
     enemy.boss.tells.clear();
     enemy.boss.cells.clear();
+    // Its Coil Spawn go back into the ground with it.
+    for (uint32_t id : enemy.boss.spawn) {
+      auto it = enemies.find(id);
+      if (it == enemies.end() || it->second.state == EnemyState::Dead) continue;
+      it->second.health = 0.0f;
+      it->second.state = EnemyState::Dead;
+      it->second.deathTime = accumulatedTime;
+    }
+    enemy.boss.spawn.clear();
     bossEvent(enemy, "Defeated", "");
   }
   pendingDeaths.push_back({enemy.id, killerId});
@@ -2789,7 +2802,7 @@ bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
   if (enemy.state == EnemyState::Dead) return false;
   // A Brood Hexer's Evolve is a soft channel: a kick stops it as any
   // crowd control does.
-  if (enemy.special == 3) {
+  if (enemy.special == 3 || enemy.special == 7) {
     enemy.special = 0;
     enemy.state = EnemyState::Chase;
     enemy.windupMs = 0.0f;

@@ -224,8 +224,8 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
        5500.0f, 22.0f, 1.0f, true, false, 0},
       {"bleeder", "Bleeder", EnemyKind::VenoxaridGrunt, false, 2600.0f, 10.0f,
        1.0f, false, false, 0xC83232},
-      // Hatchlings and Coil Spawn are not on the map yet (eggs and Boss 2's
-      // script are later cards).
+      // Hatchlings are not on the map yet (eggs are a later card). Coil
+      // Spawn come from Boss 2's Death Coil (EnemyBoss.cpp).
       {"hatchling", "Hatchling", EnemyKind::VenoxaridDiver, false, 1200.0f,
        8.0f, 0.8f, false, false, 0},
       {"coil_spawn", "Coil Spawn", EnemyKind::VenoxaridGrunt, false, 2400.0f,
@@ -244,8 +244,10 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
        0.0f, 1.2f, true, false, 0xFF9040},
       // Bosses 2 and 3 have no model yet: borrowed bodies, tinted and drawn
       // larger (a Clarity cost, DECISIONS.md 2026-12-12).
+      // Boss 2: more health than the Juggernaut, as its Coil Spawn feed it
+      // mirrored damage (about 2.5 minutes is the plan's target).
       {"brood_overlord", "Brood Overlord", EnemyKind::VenoxaridBehemoth, false,
-       20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.25f, true, false, 0x8C50C8},
+       26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.25f, true, false, 0x8C50C8},
       {"altar_fiend", "The Altar Fiend", EnemyKind::VenoxaridWarden, false,
        20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0xD03020},
   };
