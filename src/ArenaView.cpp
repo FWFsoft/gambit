@@ -3357,7 +3357,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       channeler && (view.state.flags2 & EnemyFlags2::Interrupted) != 0;
   bool rallying = channeler && (view.state.flags2 & EnemyFlags2::Rallying) != 0;
   // The Warden and its prisoners (issue #108).
-  bool prisoner = kind == Arena::EnemyKind::VenoxaridPrisoner;
+  bool prisoner =
+      kind == Arena::EnemyKind::VenoxaridPrisoner && view.state.mob == 0;
   bool prisonerFreed =
       prisoner && (view.state.flags2 & EnemyFlags2::PrisonerFreed) != 0;
   bool wardenExposed = kind == Arena::EnemyKind::VenoxaridWarden && !view.dying &&
@@ -4681,7 +4682,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
     // A prisoner shows only the debuffs moved onto it (pips below).
-    bool isPrisoner = Arena::isPrisoner(kind);
+    bool isPrisoner = Arena::isPrisoner(kind) && view.state.mob == 0;
     bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut ||
                       kind == Arena::EnemyKind::VenoxaridBehemoth ||
                       kind == Arena::EnemyKind::VenoxaridChanneler ||
@@ -4691,7 +4692,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     }
     // The Warden: "CHAINED" while its prisoners shield it, "EXPOSED" once
     // they are all free (issue #108).
-    if (kind == Arena::EnemyKind::VenoxaridWarden) {
+    if (kind == Arena::EnemyKind::VenoxaridWarden && view.state.mob == 0) {
       bool exposed = (view.state.flags2 & EnemyFlags2::WardenExposed) != 0;
       text(dl, ImVec2(feet.x, top - 26.0f),
            exposed ? IM_COL32(255, 150, 70, 255) : IM_COL32(175, 175, 190, 255),

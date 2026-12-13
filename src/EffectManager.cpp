@@ -93,7 +93,7 @@ void EffectManager::update(float deltaTime,
       if (enemy.state == EnemyState::Dead) continue;
       // A Warden's prisoner carries the Warden's debuffs but is never hurt
       // by them (issue #108): only freeing it takes it off the chain.
-      if (Arena::isPrisoner(enemy.type)) {
+      if (enemy.isPrisoner()) {
         float keep = enemy.health;
         updateEntityEffects(enemyId, true, effects, enemy.health,
                             enemy.maxHealth, deltaTime, enemy.x, enemy.y);

@@ -1536,9 +1536,10 @@ enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
 
 // ---------------------------------------------------------------------------
 // Instances (docs/design/INSTANCE_0.md, INSTANCE_0_PLAN.md). The mobs of
-// Instance 0's first segment, the yard. Each stands on a checked-in body
-// (an EnemyKind) and carries its own kit; the map names it (spawn property
-// "mob", tools/maps/instance0_layout.py's keys).
+// Instance 0: the yard (segment 1), the brood pens (2) and the altar (3).
+// Each stands on a checked-in body (an EnemyKind) and carries its own kit;
+// the map names it (spawn property "mob", tools/maps/instance0_layout.py's
+// keys).
 // ---------------------------------------------------------------------------
 enum class InstanceMob : uint8_t {
   None = 0,
@@ -1552,8 +1553,22 @@ enum class InstanceMob : uint8_t {
   IronJuggernaut = 7,  // Boss 1 (INSTANCE_0_PLAN.md): Salvage and Refit,
                        // Overload Cells, Breached, Piston Stomp, Rivet
                        // Spray, Oil Slick, Hammer Arm
+  // Segments 2 and 3 (INSTANCE_0_PACKS.md). For now plain stand-ins on
+  // their planned bodies: they walk, swing or cast bolts, nothing more.
+  BroodHexer = 8,      // mid caster: Venom Bolt, Evolve
+  ChainWarden = 9,     // anchor, CC-immune: Corrosive Bite, Rattle Chains
+  Bleeder = 10,        // mid: Bloodletting
+  Hatchling = 11,      // add from the eggs: Hatch, Nascent Hunger
+  CoilSpawn = 12,      // Boss 2's add: Mirror, Toxic Atrophy
+  Cutter = 13,         // mid: Laced Edge
+  Chosen = 14,         // anchor caster: Mass Envenom, Toxic Surge
+  Venomling = 15,      // fodder: Venom Burst
+  Colossus = 16,       // the mini-boss (holds the gate room's exit)
+  Conduit = 17,        // gate: binds the Colossus
+  BroodOverlord = 18,  // Boss 2 (no script yet: fights in melee)
+  AltarFiend = 19,     // Boss 3 (no script yet: fights in melee)
 };
-constexpr int INSTANCE_MOB_COUNT = 8;
+constexpr int INSTANCE_MOB_COUNT = 20;
 
 struct InstanceMobDef {
   const char* key;        // the layout's key ("thug")

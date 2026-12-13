@@ -20,12 +20,13 @@ What goes in the map:
     (finish_x, finish_y, finish_r): reaching it with the doors open ends
     the run.
 
---segments picks which segments are built (default 1: the yard slice).
+--segments picks which segments are built (default 1,2,3: the whole
+instance, which is what assets/maps/instance0.tmx holds; 1 is the yard).
 Rooms and corridors of other segments are left out; a door that would
 lead into them is left as wall.
 
 Usage:
-  python3 tools/maps/generate_instance.py [--segments 1] [--out assets/maps/instance0.tmx]
+  python3 tools/maps/generate_instance.py [--segments 1,2,3] [--out assets/maps/instance0.tmx]
 """
 
 import argparse
@@ -58,12 +59,20 @@ SEGMENT_CORRIDORS = {
     2: ["walk1", "pens", "pen_ne", "pen_s", "pen_nw"],
     3: ["walk2", "gate_exit", "fork_n", "fork_s", "altar"],
 }
-# The door each segment's run ends at, and where the finish disc is.
+# The room each build's run ends in: where the finish disc is.
 SEGMENT_FINISH = {1: "boss1", 2: "boss2", 3: "boss3"}
-# Doors and the gate groups that open them (index = door number).
-DOOR_GATE = {"pylons": 0, "boss1": 1, "boss2": 2, "colossus": 3}
-# Bosses the engine has a fight for (src/EnemyBoss.cpp): layout key -> mob.
-BOSS_MOBS = {"boss1": "iron_juggernaut"}
+# Doors and the gate groups that open them (index = door number). The last
+# boss holds no door (gate -1): the run finishes in its room.
+DOOR_GATE = {"pylons": 0, "boss1": 1, "boss2": 2, "colossus": 3, "boss3": -1}
+# The segment each door leads into: a door into a segment that is not built
+# stays wall.
+DOOR_LEADS_TO = {"pylons": 1, "boss1": 2, "boss2": 3, "colossus": 3}
+# The mob that holds a door shut, other than pylons and bosses.
+GATE_MOBS = {"colossus": "colossus"}
+# Bosses on the map: layout key -> mob. Only the Iron Juggernaut has a
+# script (src/EnemyBoss.cpp); the others fight in melee for now.
+BOSS_MOBS = {"boss1": "iron_juggernaut", "boss2": "brood_overlord",
+             "boss3": "altar_fiend"}
 
 
 def segment_of(pack_id):
@@ -123,7 +132,7 @@ def build(segments):
             dx, dy = bx - ax, by - ay
             t = np.clip(((gx - ax) * dx + (gy - ay) * dy) / (dx * dx + dy * dy), 0, 1)
             mat[np.hypot(gx - (ax + t * dx), gy - (ay + t * dy)) <= width / 2] = P.MAT["path"]
-    for key in SEGMENT_ROOMS[1]:
+    for key in (k for s in segments for k in SEGMENT_ROOMS[s]):
         if key.startswith("boss"):
             x, y, r = L.ROOMS[key]
             mat[np.hypot(gx - x, gy - y) <= r] = P.MAT["pad"]
@@ -133,9 +142,29 @@ def build(segments):
     level[near] = P.BASE_LEVEL + WALL_LIFT
     level[pillar] = P.BASE_LEVEL + PILLAR_LIFT
 
+    # Where a spawn may stand: open floor a little way in from every wall
+    # and pillar (two tiles, about a metre), so nothing stands in a wall.
+    blocked_or_edge = ~walkable
+    for _ in range(2):
+        blocked_or_edge = P.dilate(blocked_or_edge)
+    inner = walkable & ~blocked_or_edge
     w = dict(g=g, size=size, floor=walkable, wall=wall, near=near, mat=mat,
-             level=level, to_world=to_world, segments=segments)
+             level=level, to_world=to_world, segments=segments, inner=inner,
+             gx=gx, gy=gy)
     return w
+
+
+def snap(w, mx, my):
+    """(mx, my) in metres, moved to the nearest open floor if it is in or
+    against a wall (the layout's mob rings can poke past a room's edge)."""
+    gx, gy, inner = w["gx"], w["gy"], w["inner"]
+    d = np.hypot(gx - mx, gy - my)
+    here = np.unravel_index(np.argmin(d), d.shape)
+    if inner[here]:
+        return mx, my, False
+    d = np.where(inner, d, np.inf)
+    best = np.unravel_index(np.argmin(d), d.shape)
+    return float(gx[best]), float(gy[best]), True
 
 
 def write(w, path):
@@ -176,7 +205,7 @@ def write(w, path):
     built = set(w["segments"])
     for door in L.DOORS:
         n = DOOR_GATE[door["opens_on"]]
-        if n >= len(built):        # leads out of what is built: stays wall
+        if DOOR_LEADS_TO[door["opens_on"]] not in built:  # stays wall
             continue
         dx, dy = to_world(door["x"], door["y"])
         half_w, half_h = 1.2 * M, 7.0 * M
@@ -184,22 +213,30 @@ def write(w, path):
                          f'x="{dx - half_w:.1f}" y="{dy - half_h + cy:.1f}" '
                          f'width="{2 * half_w:.0f}" height="{2 * half_h:.0f}" />')
 
+    moved = []
+
+    def spot(label, mx, my):
+        sx_m, sy_m, was = snap(w, mx, my)
+        if was:
+            moved.append(f"{label} ({mx:.1f}, {my:.1f}) -> ({sx_m:.1f}, {sy_m:.1f})")
+        return to_world(sx_m, sy_m)
+
     pull_of = {}
     for index, pack in enumerate(L.PACKS):
         if segment_of(pack["id"]) not in built:
             continue
         pull = pack["pull"] or 0
         for k, (mob, mx, my) in enumerate(L.mob_spots(pack)):
-            wx, wy = to_world(mx, my)
+            wx, wy = spot(f"{pack['id']} {mob}", mx, my)
             add("EnemySpawns", P.point_object(next_id[0], f"P{pack['id']}_{mob}_{k + 1}",
                                               wx, wy, cy, [
                 ("enemy_type", "string", "venoxarid_grunt"),
                 ("mob", "string", mob), ("pack", "int", str(index)),
                 ("pull", "int", str(pull)),
                 ("forces", "int", str(L.MOBS[mob]["forces"])),
-                ("gate", "int", "-1")]))
+                ("gate", "int", str(DOOR_GATE[GATE_MOBS[mob]] if mob in GATE_MOBS else -1))]))
         if "pylon" in pack:
-            wx, wy = to_world(*pack["pylon"])
+            wx, wy = spot(f"{pack['id']} pylon", *pack["pylon"])
             add("EnemySpawns", P.point_object(next_id[0], f"P{pack['id']}_pylon",
                                               wx, wy, cy, [
                 ("enemy_type", "string", "venoxarid_grunt"),
@@ -208,16 +245,16 @@ def write(w, path):
                 ("gate", "int", "0")]))
         pull_of[pack["id"]] = pull
 
-    # Bosses with a script in the engine (key -> the mob key it plays as).
-    # Each holds its segment's exit door (gate group = DOOR_GATE) and is
-    # pulled on its planned pull, after that pull's trash.
+    # Bosses (key -> the mob key it plays as). Each holds its segment's exit
+    # door (gate group = DOOR_GATE; the last holds none) and is pulled on
+    # its planned pull, after that pull's trash.
     boss_pull = {key: pull for pull, key in L.BOSS_PULLS.items()}
     for b, boss in enumerate(L.BOSSES):
         mob = BOSS_MOBS.get(boss["key"])
         seg = int(boss["key"][-1])
         if mob is None or seg not in built:
             continue
-        wx, wy = to_world(boss["x"], boss["y"])
+        wx, wy = spot(boss["key"], boss["x"], boss["y"])
         add("EnemySpawns", P.point_object(next_id[0], f"B{seg}_{mob}", wx, wy, cy, [
             ("enemy_type", "string", "venoxarid_grunt"),
             ("mob", "string", mob), ("pack", "int", str(len(L.PACKS) + b)),
@@ -271,13 +308,15 @@ def write(w, path):
 '''
     path.write_text(tmx)
     mobs = sum(1 for x in groups.get("EnemySpawns", []))
+    for line in moved:
+        print(f"  off the floor, moved: {line}")
     print(f"wrote {path}: {size}x{size} tiles, {mobs} spawns, "
           f"{int(w['floor'].sum())} floor tiles, segments {segs}")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--segments", default="1")
+    ap.add_argument("--segments", default="1,2,3")
     ap.add_argument("--out", default=str(MAPS / "instance0.tmx"))
     a = ap.parse_args()
     segments = sorted(int(s) for s in a.segments.split(","))

@@ -69,6 +69,28 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
     case InstanceMob::IronJuggernaut:
       configureBoss(enemy);
       break;
+    // Segments 2 and 3: plain stand-ins (no kits yet). The melee ones walk
+    // in and swing, the casters (Brood Hexer, Altar Chosen) keep their
+    // range and throw the body's bolt. Bosses 2 and 3 fight in melee.
+    case InstanceMob::BroodHexer:
+    case InstanceMob::ChainWarden:
+    case InstanceMob::Bleeder:
+    case InstanceMob::Hatchling:
+    case InstanceMob::CoilSpawn:
+    case InstanceMob::Cutter:
+    case InstanceMob::Chosen:
+    case InstanceMob::Colossus:
+    case InstanceMob::Conduit:
+    case InstanceMob::BroodOverlord:
+    case InstanceMob::AltarFiend:
+      enemy.packRole = Arena::PackRole::None;
+      break;
+    case InstanceMob::Venomling:
+      // The Prisoner's body never fights: give it a claw's reach.
+      enemy.packRole = Arena::PackRole::None;
+      enemy.attackRange =
+          Arena::enemyDef(Arena::EnemyKind::VenoxaridGrunt).attackRange;
+      break;
     case InstanceMob::None:
       break;
   }
@@ -132,7 +154,7 @@ void EnemySystem::resetInstanceMob(Enemy& e) {
     e.offBalanceMs = 0.0f;
     e.knockMs = e.airMs = 0.0f;
     e.hasWay = false;
-    if (e.isBoss()) configureBoss(e);
+    if (e.scriptedBoss()) configureBoss(e);
     if (combat) combat->effects().clearEntity(id, true);
   }
 }
@@ -304,9 +326,10 @@ bool EnemySystem::updateInstanceMob(
   }
 
   if (enemy.campGuard) return false;  // not pulled yet: the shared AI waits
-  // Bosses run their own fight (EnemyBoss.cpp); the shared AI walks and
-  // swings for them.
-  if (enemy.isBoss()) return updateJuggernaut(enemy, players, deltaTime);
+  // Boss 1 runs its own fight (EnemyBoss.cpp); the shared AI walks and
+  // swings for it. Bosses 2 and 3 have no script yet: the shared AI is
+  // their whole fight.
+  if (enemy.scriptedBoss()) return updateJuggernaut(enemy, players, deltaTime);
   if (canAct) {
     enemy.specialMs -= deltaTime;
     enemy.special2Ms -= deltaTime;

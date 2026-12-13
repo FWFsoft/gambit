@@ -189,7 +189,7 @@ static std::string enemyKey(EnemyKind kind) {
 
 const char* enemyName(EnemyKind kind) { return Text::cstr(enemyKey(kind)); }
 
-// Instance 0's segment 1 mobs (docs/design/INSTANCE_0_PACKS.md). Health is
+// Instance 0's mobs (docs/design/INSTANCE_0_PACKS.md). Health is
 // a first guess: the target is that every hero goes through their whole
 // rotation two or three times before anything in a pull dies (a human,
 // 2026-12-07), measured with ArenaSim --instance, not a kill time.
@@ -214,6 +214,40 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       // survival.
       {"iron_juggernaut", "Iron Juggernaut", EnemyKind::VenoxaridJuggernaut,
        true, 20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0},
+      // Segments 2 and 3: stand-ins with no mechanics yet, health on the
+      // yard's scale (mid 2,200-2,800, anchor 5,000-6,000, mini-boss and
+      // bosses near the Juggernaut). Bodies and tints from
+      // INSTANCE_0_PACKS.md; the client does not draw mob tints yet.
+      {"brood_hexer", "Brood Hexer", EnemyKind::VenoxaridChanneler, false,
+       2200.0f, 10.0f, 1.0f, false, true, 0x9CD25A},
+      {"chain_warden", "Chain Warden", EnemyKind::VenoxaridWarden, false,
+       5500.0f, 22.0f, 1.0f, true, false, 0},
+      {"bleeder", "Bleeder", EnemyKind::VenoxaridGrunt, false, 2600.0f, 10.0f,
+       1.0f, false, false, 0xC83232},
+      // Hatchlings and Coil Spawn are not on the map yet (eggs and Boss 2's
+      // script are later cards).
+      {"hatchling", "Hatchling", EnemyKind::VenoxaridDiver, false, 1200.0f,
+       8.0f, 0.8f, false, false, 0},
+      {"coil_spawn", "Coil Spawn", EnemyKind::VenoxaridGrunt, false, 2400.0f,
+       10.0f, 1.0f, false, false, 0xA070FF},
+      {"cutter", "Cutter", EnemyKind::VenoxaridGrunt, true, 2800.0f, 10.0f,
+       1.0f, false, false, 0xF0E8DC},
+      {"chosen", "Altar Chosen", EnemyKind::VenoxaridChanneler, false, 5000.0f,
+       12.0f, 1.3f, false, true, 0xE8D0B0},
+      // The Prisoner body, made a foe (Enemy::isPrisoner() is false for an
+      // instance mob): it can be targeted and hit.
+      {"venomling", "Venomling", EnemyKind::VenoxaridPrisoner, false, 2000.0f,
+       8.0f, 1.0f, false, false, 0x80FF80},
+      {"colossus", "Slag Colossus", EnemyKind::MagnarokBurner, false, 18000.0f,
+       24.0f, 1.6f, true, false, 0},
+      {"conduit", "Conduit Pylon", EnemyKind::VenoxaridHexTotem, false, 2500.0f,
+       0.0f, 1.2f, true, false, 0xFF9040},
+      // Bosses 2 and 3 have no model yet: borrowed bodies, tinted and drawn
+      // larger (a Clarity cost, DECISIONS.md 2026-12-12).
+      {"brood_overlord", "Brood Overlord", EnemyKind::VenoxaridBehemoth, false,
+       20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.25f, true, false, 0x8C50C8},
+      {"altar_fiend", "The Altar Fiend", EnemyKind::VenoxaridWarden, false,
+       20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0xD03020},
   };
   const int i = static_cast<int>(mob);
   assert(i >= 0 && i < INSTANCE_MOB_COUNT);

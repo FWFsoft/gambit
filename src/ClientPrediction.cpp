@@ -231,8 +231,10 @@ std::vector<Orders::Foe> ClientPrediction::visibleFoes() const {
     }
     // Held by someone (El Presidente's grapple): not a target of its own.
     if ((view.state.flags & EnemyFlags::Grappled) != 0) continue;
-    // A Warden's prisoner is not an enemy (issue #108).
-    if (Arena::isPrisoner(static_cast<Arena::EnemyKind>(view.state.type))) {
+    // A Warden's prisoner is not an enemy (issue #108); an instance mob on
+    // its body (the Venomling) is.
+    if (Arena::isPrisoner(static_cast<Arena::EnemyKind>(view.state.type)) &&
+        view.state.mob == 0) {
       continue;
     }
     float radius =

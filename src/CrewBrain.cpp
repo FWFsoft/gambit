@@ -35,7 +35,7 @@ bool hostile(const Enemy &enemy) {
       enemy.dive != Enemy::Dive::Latched) {
     return false;
   }
-  if (Arena::isPrisoner(enemy.type))
+  if (enemy.isPrisoner())
     return false;
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
@@ -1080,7 +1080,7 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     for (const auto &[id, e] : enemies) {
       if (e.state == EnemyState::Dead || e.targetPlayerId == 0 ||
           e.targetPlayerId == me.id || Arena::isCivilian(e.type) ||
-          Arena::isPrisoner(e.type))
+          e.isPrisoner())
         continue;
       auto victim = players.find(e.targetPlayerId);
       if (victim == players.end() || !crewHero(victim->second))
@@ -1389,7 +1389,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     std::unordered_map<uint32_t, int> onAlly;
     for (const auto &[id, e] : enemies) {
       if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
-          Arena::isPrisoner(e.type)) {
+          e.isPrisoner()) {
         continue;
       }
       const float d = dist(me.x, me.y, e.x, e.y) - e.radius;

@@ -176,7 +176,21 @@ struct Enemy : public Animatable {
     float shieldDamage = 0.0f;  // the crew's damage that went into shields
   };
   Boss boss;
-  bool isBoss() const { return mob == Arena::InstanceMob::IronJuggernaut; }
+  // An instance boss: it ends a segment. Only the Iron Juggernaut has a
+  // script (EnemyBoss.cpp); Bosses 2 and 3 fight in melee for now.
+  bool isBoss() const {
+    return mob == Arena::InstanceMob::IronJuggernaut ||
+           mob == Arena::InstanceMob::BroodOverlord ||
+           mob == Arena::InstanceMob::AltarFiend;
+  }
+  bool scriptedBoss() const {
+    return mob == Arena::InstanceMob::IronJuggernaut;
+  }
+  // A Warden's chained prisoner: not an enemy, nothing targets or hits it
+  // (#108). An instance mob on the Prisoner's body (the Venomling) is a foe.
+  bool isPrisoner() const {
+    return Arena::isPrisoner(type) && mob == Arena::InstanceMob::None;
+  }
 
   // Poise (docs/design/ZEPHYR_KIT.md): 0 up to its bar (Arena::poiseMax).
   // Winded from POISE_WINDED; full breaks it (AbilitySystem::addPoise).
