@@ -312,6 +312,27 @@ This runs 12 unit tests covering:
 - RemotePlayerInterpolation, ClientPrediction, CollisionSystem
 - MusicZone, MusicSystem, AnimationController, AnimationSystem, GameLoop
 
+### Balance sim (ArenaSim)
+
+`ArenaSim` (tests/arena_sim.cpp) runs the real server with CPU crews at many
+times real time. **By default it measures the mode the team plays**: the
+instance run (Instance 0, `assets/maps/instance0.tmx`) with the roster of
+four (Volgore, Isaac, Mina, Zephyr) on the crew brain (`assets/ai/crew/*.xml`),
+with permadeath. A run is won when the boss falls and nobody wiped.
+
+```bash
+./build/ArenaSim --seed 1 --seeds 20 --metrics out.json   # ~12 s of CPU per seed
+# the baseline: --seed 1, 101, 201, 301, each with --seeds 20
+./build/ArenaSim --seed 3                                 # one run, full report
+./build/ArenaSim --legacy-arena --seeds 20                # the old arena match
+```
+
+`--seeds N` prints a headline (wins, pulls cleared, wipes by step, seconds
+per pull, deaths, battle rezzes, dead time, health lost by cause, time to
+kill by enemy, per-hero damage/healing/score) and then every number with a
+95% interval. `--bots`, `--idle`, `--pilot`, `--preset`, `--bare` work in
+both modes. Reading the numbers: `docs/design/SIM_METRICS.md`.
+
 ### Headless Testing (Integration Tests)
 
 The engine supports headless testing for automated verification of game logic without graphics.

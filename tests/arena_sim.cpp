@@ -8,8 +8,26 @@
 // advance, does anything crash or stall, roughly how do the characters
 // compare. It is not a balance oracle: the bots are simple.
 //
+// What it measures (default): the instance run, the mode the team plays.
+// The crew (Volgore, Isaac, Mina, Zephyr, the roster of four) runs the
+// planned pulls of Instance 0 and its boss on assets/maps/instance0.tmx,
+// each CPU on the crew brain (assets/ai/crew/*.xml), with permadeath (only
+// Isaac's Rekindle brings a hero back, once each; a wipe ends the run).
+// A run is WON when the boss falls and nobody wiped. `--seeds N` plays N
+// seeds (about 12 s of CPU each) and prints a headline (wins, pulls
+// cleared, wipes by step, time per pull, deaths, battle rezzes, dead time,
+// health lost by cause, time to kill by enemy, per-hero DPS/HPS/damage/
+// healing/score) and then every number as a mean with a 95% interval.
+// The old arena match (arena.tmx, three rounds and a boss, the legacy crew
+// Suds, Gravon, Isaac, Zephyr on the legacy pilots) is --legacy-arena; all
+// the options below that belong to it say so.
+//
 // Usage:
-//   ArenaSim [--bots Suds,Gravon,Isaac,Zephyr] [--map assets/maps/arena.tmx]
+//   ArenaSim [--seed N] [--seeds N] [--metrics out.json]   (instance run)
+//            [--bots Volgore,Isaac,Mina,Zephyr] [--no-brain]
+//            [--idle Name] [--pilot Name:0..100] [--preset Name=Build]
+//            [--bare Name] [--enemy-damage x] [--no-party-healing] [--god]
+//   ArenaSim --legacy-arena [--bots Suds,Gravon,Isaac,Zephyr] [--map assets/maps/arena.tmx]
 //            (assets/maps/planet.tmx: the real map, with water; about 7 s of
 //            CPU per seed against arena.tmx's 3 s)
 //            [--slow-tick-ms 250] (report ticks slower than this on stderr)
@@ -660,6 +678,9 @@ struct Options {
   int matches = 1;
   float minutes = 20.0f;
   bool brain = false;     // --brain: CPU bots on the crew brain
+  bool legacyArena = false;  // --legacy-arena: the old arena match
+  bool botsSet = false;      // --bots was given
+  bool brainSet = false;     // --brain or --no-brain was given
   std::string human;      // --human Name: stands in for the player
   std::string snapshot;   // --snapshot DIR: top-down SVGs of pack trials
   bool camp = false;      // --camp: trial packs wait as a camp, further out
@@ -2362,9 +2383,40 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
   }
   if (!opts.idle.empty()) sim.setIdle(opts.idle);
   if (!applyCrewOptions(sim, opts)) return 2;
+  if (!opts.idle.empty()) {
+    if (opts.botList.find(opts.idle) == std::string::npos) {
+      std::fprintf(stderr, "--idle %s is not in --bots\n", opts.idle.c_str());
+      return 2;
+    }
+    sim.setIdle(opts.idle);
+  }
+  for (const auto& [pname, skill] : opts.pilotSkills) {
+    if (!sim.setPilotSkill(pname, skill)) {
+      std::fprintf(stderr, "--pilot %s is not in --bots\n", pname.c_str());
+      return 2;
+    }
+  }
+  for (const auto& [pname, build] : opts.presets) {
+    if (!sim.setPreset(pname, build)) {
+      std::fprintf(stderr, "--preset %s is not in --bots\n", pname.c_str());
+      return 2;
+    }
+  }
+  for (const std::string& pname : opts.bare) {
+    if (!sim.setBare(pname)) {
+      std::fprintf(stderr, "--bare %s is not in --bots\n", pname.c_str());
+      return 2;
+    }
+  }
+  if (opts.god) sim.setGodMode();
+  if (opts.suits) sim.setFullSuits();
   MatchDirector& director = *sim.game().getMatchDirector();
   EnemySystem& enemies = *sim.game().getEnemySystem();
   AbilitySystem& abilities = *sim.game().getAbilitySystem();
+  enemies.setDamageMultiplier(opts.enemyDamage);
+  enemies.setWoundRules(opts.wound);
+  abilities.setPlayerHealingEnabled(opts.partyHealing);
+  sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
   director.setQuestionsEnabled(false);
 
   // Into the first round.
@@ -2699,11 +2751,16 @@ int runRouteBatch(Options opts, unsigned seed, int seeds) {
   std::map<std::string, std::vector<double>> values;
   std::vector<std::string> keys;  // in first-seen order
   int failures = 0;
+  double wall = 0.0;
   for (int k = 0; k < seeds; k++) {
     EventBus::instance().clear();
     std::map<std::string, double> one;
     const unsigned s = seed + static_cast<unsigned>(k);
+    const auto seedStart = std::chrono::steady_clock::now();
     const int rc = runInstanceRoute(opts, s, &one);
+    const double took = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - seedStart).count();
+    wall += took;
     if (rc != 0) {
       std::fprintf(stderr, "seed %u: %s\n", s,
                    rc == 3   ? "LEDGER OUT OF BALANCE"
@@ -2715,8 +2772,11 @@ int runRouteBatch(Options opts, unsigned seed, int seeds) {
       if (!values.count(key)) keys.push_back(key);
       values[key].push_back(v);
     }
-    std::fprintf(stderr, "seed %u done\n", s);
+    std::fprintf(stderr, "seed %u (%d/%d) done in %.1f s%s\n", s, k + 1, seeds,
+                 took, one.count("run won") && one["run won"] > 0.5 ? "" : " (not won)");
   }
+  std::fprintf(stderr, "%d seeds in %.0f s (%.1f s per seed)\n", seeds, wall,
+               wall / std::max(1, seeds));
   // Two-sided 95% t quantiles by degrees of freedom (1..30, then normal).
   auto tq = [](size_t df) {
     static const double T[] = {
@@ -2741,6 +2801,89 @@ int runRouteBatch(Options opts, unsigned seed, int seeds) {
     return st;
   };
   std::sort(keys.begin(), keys.end());
+  // A cause of lost health that never came in a seed is 0 there, not absent.
+  for (const std::string& k : keys) {
+    if (k.rfind("health lost: ", 0) != 0) continue;
+    while (static_cast<int>(values[k].size()) < seeds - failures) {
+      values[k].push_back(0.0);
+    }
+  }
+  // The headline: what a balance pass reads first.
+  {
+    auto sum = [&](const std::string& k) {
+      double t = 0;
+      for (double x : values[k]) t += x;
+      return t;
+    };
+    auto mean = [&](const std::string& k) {
+      return values[k].empty() ? 0.0 : sum(k) / values[k].size();
+    };
+    std::printf("\nHeadline (%d seeds, %u..%u, %s):\n", seeds, seed,
+                seed + static_cast<unsigned>(seeds) - 1,
+                opts.botList.c_str());
+    std::printf("  runs won %.0f / %d (%.0f%%); pulls cleared %.1f of %.0f; "
+                "wipes %.0f; deaths per run %.2f; battle rezzes per run %.2f\n",
+                sum("run won"), seeds, 100.0 * mean("run won"),
+                mean("pulls cleared"), mean("pulls in route"), sum("wipes"),
+                mean("deaths"), mean("battle rezzes used"));
+    std::printf("  wipes by step:");
+    bool any = false;
+    for (int k = 1; k <= static_cast<int>(mean("pulls in route")); k++) {
+      const double n = sum("wiped at step " + std::to_string(k));
+      if (n > 0) {
+        std::printf(" step %d x%.0f", k, n);
+        any = true;
+      }
+    }
+    std::printf("%s\n", any ? "" : " none");
+    std::printf("  seconds per pull (first attempt, mean over seeds that reached it):");
+    for (int k = 1; k <= static_cast<int>(mean("pulls in route")); k++) {
+      const std::string key = "pull " + std::to_string(k) + " seconds";
+      if (!values[key].empty()) std::printf(" %d:%.0f", k, mean(key));
+    }
+    std::printf("\n  dead time %.1f%% of fight time; health lost %.0f per run\n",
+                mean("dead time %"), mean("health lost"));
+    {
+      double kit = 0, dot = 0, hits = 0;
+      std::vector<std::pair<double, std::string>> causes;
+      for (const std::string& k : keys) {
+        if (k.rfind("health lost: ", 0) != 0) continue;
+        const double v = mean(k);
+        const std::string name = k.substr(13);
+        if (name.find("(kit health costs)") != std::string::npos) kit += v;
+        else if (name.find("(Wound / Poison ticks)") != std::string::npos) dot += v;
+        else hits += v;
+        causes.push_back({v, name});
+      }
+      std::printf("  health lost per run: enemy hits and mechanics %.0f, Wound/Poison ticks %.0f, kit costs %.0f (Volgore's bleed: spent on purpose)\n",
+                  hits, dot, kit);
+      std::printf("  top causes (mean per run, '<mob>: <mechanic>' or '<mob> (<cause>)'):");
+      std::sort(causes.rbegin(), causes.rend());
+      int shown = 0;
+      for (const auto& [v, name] : causes) {
+        if (v < 1.0 || shown++ >= 12) break;
+        std::printf(" %s %.0f;", name.c_str(), v);
+      }
+    }
+    std::printf("\n  kill time by enemy (s from pull start):");
+    for (const std::string& k : keys) {
+      if (k.rfind("kill s ", 0) == 0) {
+        std::printf(" %s %.0f;", k.substr(7, k.find(" (") - 7).c_str(), mean(k));
+      }
+    }
+    std::printf("\n");
+    std::printf("  %-10s %9s %9s %9s %9s %9s\n", "hero", "DPS", "HPS", "damage",
+                "healing", "score");
+    std::stringstream hs(opts.botList);
+    std::string hn;
+    while (std::getline(hs, hn, ',')) {
+      std::printf("  %-10s %9.0f %9.0f %9.0f %9.0f %9.0f   prevented %.0f, taken/s %.1f\n",
+                  hn.c_str(), mean(hn + " DPS"), mean(hn + " HPS"),
+                  mean(hn + " damage total"), mean(hn + " healing total"),
+                  mean(hn + " score"), mean(hn + " damage prevented total"),
+                  mean(hn + " taken /s"));
+    }
+  }
   std::printf("\nInstance route batch: %d seeds (%u..%u)%s\n", seeds, seed,
               seed + static_cast<unsigned>(seeds) - 1,
               opts.brain ? ", crew brain" : ", classic");
@@ -2805,9 +2948,7 @@ float isaacCleanses(const AbilitySystem::Ledger& L) {
 int runInstanceRoute(const Options& opts, unsigned seed,
                      std::map<std::string, double>* summary = nullptr) {
   Simulation sim(opts.mapPath, seed);
-  const std::string crew = opts.botList == "Suds,Gravon,Isaac,Zephyr"
-                               ? "Volgore,Isaac,Mina,Zephyr"
-                               : opts.botList;
+  const std::string crew = opts.botList;
   std::stringstream names(crew);
   std::string name;
   while (std::getline(names, name, ',')) {
@@ -2820,10 +2961,40 @@ int runInstanceRoute(const Options& opts, unsigned seed,
   }
   if (!applyCrewOptions(sim, opts)) return 2;
   // --god with --walk: the walk check of the route alone (no wipes).
+  if (!opts.idle.empty()) {
+    if (opts.botList.find(opts.idle) == std::string::npos) {
+      std::fprintf(stderr, "--idle %s is not in --bots\n", opts.idle.c_str());
+      return 2;
+    }
+    sim.setIdle(opts.idle);
+  }
+  for (const auto& [pname, skill] : opts.pilotSkills) {
+    if (!sim.setPilotSkill(pname, skill)) {
+      std::fprintf(stderr, "--pilot %s is not in --bots\n", pname.c_str());
+      return 2;
+    }
+  }
+  for (const auto& [pname, build] : opts.presets) {
+    if (!sim.setPreset(pname, build)) {
+      std::fprintf(stderr, "--preset %s is not in --bots\n", pname.c_str());
+      return 2;
+    }
+  }
+  for (const std::string& pname : opts.bare) {
+    if (!sim.setBare(pname)) {
+      std::fprintf(stderr, "--bare %s is not in --bots\n", pname.c_str());
+      return 2;
+    }
+  }
   if (opts.god) sim.setGodMode();
+  if (opts.suits) sim.setFullSuits();
   MatchDirector& director = *sim.game().getMatchDirector();
   EnemySystem& enemies = *sim.game().getEnemySystem();
   AbilitySystem& abilities = *sim.game().getAbilitySystem();
+  enemies.setDamageMultiplier(opts.enemyDamage);
+  enemies.setWoundRules(opts.wound);
+  abilities.setPlayerHealingEnabled(opts.partyHealing);
+  sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
   director.setQuestionsEnabled(false);
   for (int t = 0; t < 60 * 120 && director.phase() != Arena::MatchPhase::Round;
        t++) {
@@ -3095,6 +3266,12 @@ int runInstanceRoute(const Options& opts, unsigned seed,
     return true;
   };
 
+  // Run-level tallies for the summary: time from a pull's start to each
+  // mob's death (by kind), and how much of the fighting time nothing was
+  // near any living hero ("dead time", Pillar 1).
+  std::map<std::string, std::vector<float>> killSeconds;
+  long fightTicksAll = 0, deadTicksAll = 0;
+  int wipeStep = 0, stepsPlayed = 0;
   bool runOver = false;
   for (size_t si = 0; si < steps.size() && !runOver; si++) {
     const int pull = static_cast<int>(si) + 1;
@@ -3269,6 +3446,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       }
       float windowSum = 0, onTank = 0, engagedTicks = 0, lostMs = 0;
       std::set<uint32_t> extra;
+      std::map<uint32_t, int> killTick;  // mob -> tick it was first seen dead
+      long pullDeadTicks = 0;
       const int maxTicks = 60 * 240;
       int t = 0, firstDeathTick = -1;
       // A boss step: its fight, second by second, and its tallies.
@@ -3536,6 +3715,7 @@ int runInstanceRoute(const Options& opts, unsigned seed,
           Enemy* e = enemies.find(id);
           if (!e || e->state == EnemyState::Dead) {
             if (firstDeathTick < 0) firstDeathTick = t;
+            if (!killTick.count(id)) killTick[id] = t;
             continue;
           }
           alive++;
@@ -3549,6 +3729,24 @@ int runInstanceRoute(const Options& opts, unsigned seed,
               !e.campGuard && e.state != EnemyState::Dead) {
             extra.insert(id);
           }
+        }
+        // Dead time: no live enemy of this pull within half a screen of
+        // any living hero.
+        {
+          bool near = false;
+          for (uint32_t id : mine) {
+            Enemy* e = enemies.find(id);
+            if (!e || e->state == EnemyState::Dead) continue;
+            for (auto& [pid, p] : players) {
+              if (p.characterId == 0 || p.isDead()) continue;
+              if (std::hypot(p.x - e->x, p.y - e->y) <= DEAD_TIME_RANGE) {
+                near = true;
+                break;
+              }
+            }
+            if (near) break;
+          }
+          if (!near && alive > 0) pullDeadTicks++;
         }
         if (alive == 0) {
           r.cleared = true;
@@ -3643,6 +3841,16 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         }
       }
       r.seconds = t / 60.0f;
+      stepsPlayed++;
+      fightTicksAll += t;
+      deadTicksAll += pullDeadTicks;
+      for (const auto& [id, kt] : killTick) {
+        auto b = before.find(id);
+        if (b == before.end()) continue;
+        if (b->second.mob == Arena::InstanceMob::None) continue;
+        killSeconds[Arena::instanceMobDef(b->second.mob).key].push_back(kt / 60.0f);
+      }
+      if (r.wiped) wipeStep = pull;
       r.firstDeath = firstDeathTick < 0 ? -1.0f : firstDeathTick / 60.0f;
       r.extra = static_cast<int>(extra.size());
       if (std::getenv("GAMBIT_WALK_DEBUG")) {
@@ -3916,6 +4124,53 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       (*summary)["walk metres"] = walkedMetres;
       (*summary)["walk seconds"] = walkedSeconds;
     }
+    // The run: a win is the last boss of the route down with no wipe.
+    const bool bossDown = summary->count("boss killed") && (*summary)["boss killed"] > 0.5;
+    (*summary)["run won"] = bossDown && run.wipes == 0 ? 1.0 : 0.0;
+    int cleared = 0;
+    for (const PullReport& r : reports) cleared += r.cleared ? 1 : 0;
+    (*summary)["pulls cleared"] = cleared;
+    (*summary)["pulls in route"] = static_cast<double>(steps.size());
+    (*summary)["wipe at step"] = wipeStep;  // 0: no wipe
+    for (size_t k = 1; k <= steps.size(); k++) {
+      (*summary)["wiped at step " + std::to_string(k)] = wipeStep == static_cast<int>(k);
+    }
+    int rezzes = 0, deadAtEnd = 0, soulsSpent = 0;
+    for (auto& [id, p] : players) {
+      if (p.characterId == 0) continue;
+      if (p.soulSpent) soulsSpent++;
+      if (p.isDead()) deadAtEnd++;
+    }
+    rezzes = soulsSpent;  // a spent soul is a battle rez used on that hero
+    (*summary)["battle rezzes used"] = rezzes;
+    (*summary)["heroes dead at end"] = deadAtEnd;
+    (*summary)["fight seconds"] = fightTicksAll / 60.0;
+    (*summary)["seconds per step"] =
+        stepsPlayed ? fightTicksAll / 60.0 / stepsPlayed : 0.0;
+    (*summary)["dead time %"] =
+        fightTicksAll ? 100.0 * deadTicksAll / fightTicksAll : 0.0;
+    for (const auto& [mob, v] : killSeconds) {
+      double sum = 0;
+      for (float x : v) sum += x;
+      (*summary)["kill s " + mob + " (from pull start)"] = sum / v.size();
+    }
+    // Per hero: totals over the whole run and the score the match keeps.
+    for (auto& [id, p] : players) {
+      if (p.characterId == 0) continue;
+      const std::string n = nameOf(id) + " ";
+      (*summary)[n + "score"] = p.score;
+      auto it = abilities.ledgers().find(id);
+      if (it == abilities.ledgers().end()) continue;
+      double dmg = 0, heal = 0, prevented = 0;
+      for (int b = 0; b < AbilitySystem::Ledger::N; b++) {
+        dmg += it->second.damage[b];
+        heal += it->second.heal[b];
+        prevented += it->second.prevented[b];
+      }
+      (*summary)[n + "damage total"] = dmg;
+      (*summary)[n + "healing total"] = heal;
+      (*summary)[n + "damage prevented total"] = prevented;
+    }
   }
   // A walk that hit a dead end or got stuck fails the run (a wipe does not).
   const int walkRc = opts.walk && walkFailures > 0 ? 4 : 0;
@@ -4006,7 +4261,15 @@ int main(int argc, char** argv) {
     };
     if (arg == "--check-crew") checkCrew = true;
     else if (arg == "--check-roles") checkRoles = true;
-    else if (arg == "--bots") opts.botList = next();
+    else if (arg == "--bots") {
+      opts.botList = next();
+      opts.botsSet = true;
+    }
+    else if (arg == "--legacy-arena") opts.legacyArena = true;
+    else if (arg == "--no-brain") {
+      opts.brain = false;
+      opts.brainSet = true;
+    }
     else if (arg == "--map") opts.mapPath = next();
     else if (arg == "--slow-tick-ms") opts.slowTickMs = std::atof(next().c_str());
     else if (arg == "--pilot") {
@@ -4125,12 +4388,15 @@ int main(int argc, char** argv) {
       opts.presets[name] = build;
     } else if (arg == "--bare") opts.bare.insert(next());
     else if (arg == "--pack") packPulls = std::max(1, std::stoi(next()));
-    else if (arg == "--brain") opts.brain = true;
+    else if (arg == "--brain") {
+      opts.brain = true;
+      opts.brainSet = true;
+    }
     else if (arg == "--human") opts.human = next();
     else if (arg == "--snapshot") opts.snapshot = next();
     else if (arg == "--camp") opts.camp = true;
     else if (arg == "--metrics") opts.metrics = next();
-    else if (arg == "--instance") instanceRoute = true;
+    else if (arg == "--instance") instanceRoute = true;  // the default now
     else if (arg == "--walk") opts.walk = true;
   }
 
@@ -4141,8 +4407,24 @@ int main(int argc, char** argv) {
   if (checkCrew) return checkManagedCrew() ? 0 : 1;
   if (checkRoles) return checkRolePilots() ? 0 : 1;
   if (packPulls > 0) return runPackTrials(opts, seed, packPulls);
-  if (instanceRoute) {
+  // The default is the mode the team plays: instance runs with the crew
+  // brain (docs/design/SIM_METRICS.md). The old arena match, three rounds and a
+  // boss, is --legacy-arena.
+  (void)instanceRoute;  // --instance is the default now; kept for old command lines
+  if (!opts.legacyArena) {
+    if (opts.juggernaut || opts.noQuestions || opts.rounds != 0 ||
+        opts.matches != 1 || opts.roamingPacks || !opts.prowlers ||
+        !opts.expect.empty()) {
+      std::fprintf(stderr,
+                   "--juggernaut/--behemoth/--warden/--diver/--channeler, "
+                   "--no-questions, --rounds, --matches, --roaming-packs, "
+                   "--no-prowlers and --expect belong to the old arena "
+                   "match: add --legacy-arena\n");
+      return 2;
+    }
     MatchDirector::instanceMode = true;
+    if (!opts.botsSet) opts.botList = "Volgore,Isaac,Mina,Zephyr";
+    if (!opts.brainSet) opts.brain = true;
     if (opts.mapPath == "assets/maps/arena.tmx") {
       opts.mapPath = "assets/maps/instance0.tmx";
     }

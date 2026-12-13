@@ -1,7 +1,8 @@
 # Reading the sim's metrics
 
-`ArenaSim --instance --brain --seed N [--metrics out.json]` runs the
-instance's pulls with the CPU crew and reports what every hero's every
+`ArenaSim --seed N [--metrics out.json]` (the instance run with the crew
+brain is the default; `--instance --brain` still works, and the old arena
+match is `--legacy-arena`) runs the instance's pulls with the CPU crew and reports what every hero's every
 button did. Use it to answer two questions before changing any tuning:
 
 1. **Are the bots playing their heroes properly?** If they aren't, the sim
@@ -330,7 +331,7 @@ Runs are chaotic: a tiny change moves a pull by 30 to 40 s and deaths
 range from 0 to 7 across seeds. **One run is one sample; never tune on
 one.** Use a batch:
 
-`ArenaSim --instance --brain --seed S --seeds N [--metrics out.json]`
+`ArenaSim --seed S --seeds N [--metrics out.json]` (about 12 s of CPU per seed)
 
 runs seeds S..S+N−1 (S defaults to 7) and prints, for every headline number, the mean, a 95%
 confidence interval (Student's t), the standard deviation, min and max.
@@ -338,6 +339,29 @@ With `--metrics` it writes the batch summary to `out.json` and each run
 to `out.seedK.json`. Compare two versions by whether their intervals
 overlap; with 6 seeds a hero's DPS interval is about ±20%, so a smaller
 change needs more seeds.
+
+### The batch headline
+
+A `--seeds` batch prints a headline before the table. **A run is won** when
+the last boss of the route is down and nobody wiped (`run won`); `pulls
+cleared` counts the route's steps (trash pulls and the boss, 6 on Instance
+0 today); `wiped at step k` says where a wipe ended a run; `battle rezzes
+used` counts spent souls (Rekindle, once per hero); `dead time %` is the
+share of fight time with no live mob of the pull within 600 px of any
+living hero (the crew is set down 12 m short of each pull, so a little is
+built in). `health lost: <mob>: <mechanic>` and `<mob> (<cause>)` split
+every point of health lost in pulls by source; "world (kit health costs)"
+is Volgore's bleed, spent on purpose, and is reported apart from damage
+taken. `kill s <mob>` is the mean seconds from the pull's start to that
+kind's deaths (a pack that chains in later reads longer). Per hero: DPS,
+HPS, `damage total`, `healing total` (effective), `damage prevented total`
+(shields and guards given) and `score` (the match score the hero ends with).
+Keys for causes and mobs that did not occur in a seed count as 0 there.
+
+Known limits: the harness sets the crew down short of every pull and heals
+them between pulls, so walking time between pulls and the CPUs' follow
+behaviour are not measured; `regroups` counts the times the harness had to
+put a crew that lost its fight back on it.
 
 ## Time series and charts
 
