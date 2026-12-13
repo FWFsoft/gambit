@@ -139,6 +139,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   with deaths off. With deaths on, 5/8 clear the dungeon and 3/8 wipe on
   pull 11 (the pack before the Colossus, a known wall). No run wipes at
   an egg pull. Pull 8 (2-05 with its eggs) clears in 22-43 s.
+  Fixed after merging: the Bleeder fell through into the egg case, so
+  every map Bleeder started as an egg (unhittable until its pack was
+  pulled, then fixed on a random hero). ArenaSim now checks that the 14
+  eggs, and only they, start as eggs.
 - **Status:** Built, needs review
 - **Where:** `tools/maps/generate_instance.py`, `assets/maps/instance0.tmx`,
   `src/EnemyInstance.cpp` (egg and hatch), `src/CrewBrain.cpp` and

@@ -3005,6 +3005,22 @@ int runInstanceRoute(const Options& opts, unsigned seed,
     std::fprintf(stderr, "never reached the run\n");
     return 1;
   }
+  // Eggs are the map's Hatchlings and nothing else (a Bleeder once fell
+  // through into the egg case).
+  int eggs = 0;
+  for (const auto& [id, e] : enemies.getEnemies()) {
+    if (!e.egg) continue;
+    eggs++;
+    if (e.mob != Arena::InstanceMob::Hatchling) {
+      std::fprintf(stderr, "an egg that is not a Hatchling (mob %d)\n",
+                   static_cast<int>(e.mob));
+      return 1;
+    }
+  }
+  if (eggs != 14) {
+    std::fprintf(stderr, "%d eggs at the start, not the map's 14\n", eggs);
+    return 1;
+  }
   auto nameOf = [&](uint32_t id) -> std::string {
     for (const Bot& b : sim.allBots()) {
       if (b.id == id) return b.name;

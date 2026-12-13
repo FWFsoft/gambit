@@ -93,13 +93,13 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
       break;
     // The Bleeder's kit is in its swing (Bloodletting,
     // EnemySystem::resolveAttack); the rest run in EnemyBoss.cpp or below.
-    case InstanceMob::Bleeder:
     case InstanceMob::Hatchling:
       // From the map, an egg (it hatches when stepped on or when its pack
       // is pulled); spawnHatchling hatches its own at once.
       enemy.packRole = Arena::PackRole::None;
       enemy.egg = spawn.pack >= 0;
       break;
+    case InstanceMob::Bleeder:
     case InstanceMob::CoilSpawn:
     case InstanceMob::Colossus:
     case InstanceMob::Conduit:
