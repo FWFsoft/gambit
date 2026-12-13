@@ -59,10 +59,19 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   casters reuse the yard Hexer's hard-cast frame, so the CPU crew already
   kicks them. Evolve is a soft channel, as the doc says: crowd control
   stops it.
-- **Flag:** These kits add damage to segments 2 and 3, and the walking
-  CPU crew already wipes on the Juggernaut in 5 of 8 seeds. The 8-seed
-  navigation check runs with deaths off (`--god`), as agreed. How often
-  the crew survives is the separate walking-crew card.
+- **Measured** (ArenaSim `--instance --brain --walk`, seeds 1-8): with
+  deaths off, 8 of 8 reach the last boss room (no dead end or stuck walk).
+  With deaths on, 6 of 8 finish, against 3 of 8 on main. That is not the
+  kits making the run easier: the new mobs draw from the shared random
+  generator at spawn, which reshuffles the Juggernaut fight in segment 1,
+  and every wipe on either build is at the Juggernaut or on pull 1.
+  Segments 2 and 3 now cost deaths (seed 1: 3, none on main) but no wipes.
+  In one run (seed 5) the crew kicked most Venom Bolts and Mass Envenoms;
+  Toxic Surge's lines landed 19 times, mostly on heroes who walked into
+  them.
+- **Flag:** The walking CPU crew's survival is the separate walking-crew
+  card. The 8-seed navigation check runs with deaths off (`--god`), as
+  agreed.
 - **Status:** Built, needs review
 - **Where:** `src/EnemyInstance.cpp`, `src/EnemySystem.cpp` (Venom Bolt and
   Mass Envenom on the Hexer cast, Bloodletting in the swing, Venom Burst),
