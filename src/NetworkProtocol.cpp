@@ -1058,7 +1058,7 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
     writeFloat(buffer, s.y);
     writeUint32(buffer, s.builderId);
   }
-  // The instance block: always written (13 bytes).
+  // The instance block: always written (14 bytes).
   writeUint8(buffer, packet.instance);
   writeUint16(buffer, packet.forces);
   writeUint16(buffer, packet.forcesRequired);
@@ -1066,6 +1066,7 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
   writeUint8(buffer, packet.doorsOpen);
   writeUint16(buffer, packet.deaths);
   writeUint8(buffer, packet.finished);
+  writeUint8(buffer, packet.restartIn);
   return buffer;
 }
 
@@ -1154,7 +1155,7 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
     offset += 12;
     packet.stations.push_back(s);
   }
-  assert(size >= offset + 13);
+  assert(size >= offset + 14);
   packet.instance = readUint8(data + offset);
   packet.forces = readUint16(data + offset + 1);
   packet.forcesRequired = readUint16(data + offset + 3);
@@ -1162,7 +1163,8 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
   packet.doorsOpen = readUint8(data + offset + 9);
   packet.deaths = readUint16(data + offset + 10);
   packet.finished = readUint8(data + offset + 12);
-  offset += 13;
+  packet.restartIn = readUint8(data + offset + 13);
+  offset += 14;
   return packet;
 }
 

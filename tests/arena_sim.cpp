@@ -4112,7 +4112,27 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       }
     }
   }
-  const MatchDirector::InstanceRun& run = director.instanceRun();
+  // The run as it ended (a fresh one replaces it below).
+  const MatchDirector::InstanceRun run = director.instanceRun();
+  // Won: the result stays up, then a fresh run starts at the entrance with
+  // the map's mobs back (the Altar Fiend standing again).
+  if (reachedEnd) {
+    const int wait = static_cast<int>(Arena::Tuning::Inst::RUN_RESTART_MS /
+                                      Config::Timing::TARGET_DELTA_MS) + 10;
+    for (int t = 0; t < wait; t++) sim.step();
+    bool fiend = false;
+    for (const auto& [id, e] : sim.game().getEnemySystem()->getEnemies()) {
+      if (e.mob == Arena::InstanceMob::AltarFiend &&
+          e.state != EnemyState::Dead) {
+        fiend = true;
+      }
+    }
+    const bool fresh = !director.instanceRun().finished &&
+                       director.instanceRun().forces == 0 && fiend;
+    std::printf("walk: %s\n", fresh ? "a fresh run started after the win"
+                                     : "NO fresh run after the win");
+    if (!fresh) walkFailures++;
+  }
   int started = 0, kicked = 0, landed = 0;
   for (const PullReport& r : reports) {
     started += r.castsStarted;

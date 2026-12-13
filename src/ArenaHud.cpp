@@ -1204,13 +1204,33 @@ void ArenaView::drawInstanceBar() {
   ImVec2 a(SCREEN_W * 0.5f - 190.0f, 8.0f), b(SCREEN_W * 0.5f + 190.0f, 78.0f);
   panel(dl, a, b);
   const std::string clock = formatTime(match.runClock);
-  const bool done = match.finished != 0;
+  // finished: 1 won (the last boss down), 2 the crew wiped.
+  const bool done = match.finished == 1;
+  const bool wiped = match.finished == 2;
   const std::string title = Text::fmt(
-      done ? Text::Id::HudInstanceDone : Text::Id::HudInstanceTitle,
+      done    ? Text::Id::HudInstanceDone
+      : wiped ? Text::Id::HudInstanceWiped
+              : Text::Id::HudInstanceTitle,
       {{"time", clock}});
   text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 6.0f),
-       done ? IM_COL32(140, 255, 160, 255) : IM_COL32(255, 255, 255, 255),
+       done    ? IM_COL32(140, 255, 160, 255)
+       : wiped ? IM_COL32(255, 120, 110, 255)
+               : IM_COL32(255, 255, 255, 255),
        20.0f, title.c_str());
+  if (match.finished != 0) {
+    // The result holds the screen, then a fresh run starts at the entrance.
+    const std::string restart = Text::fmt(
+        Text::Id::HudInstanceRestart,
+        {{"seconds", static_cast<int>(match.restartIn)}});
+    ImVec2 ra(SCREEN_W * 0.5f - 170.0f, SCREEN_H * 0.32f);
+    ImVec2 rb(SCREEN_W * 0.5f + 170.0f, SCREEN_H * 0.32f + 64.0f);
+    panel(dl, ra, rb);
+    text(dl, ImVec2(SCREEN_W * 0.5f, ra.y + 8.0f),
+         done ? IM_COL32(140, 255, 160, 255) : IM_COL32(255, 120, 110, 255),
+         24.0f, title.c_str());
+    text(dl, ImVec2(SCREEN_W * 0.5f, ra.y + 40.0f),
+         IM_COL32(240, 225, 200, 255), 14.0f, restart.c_str());
+  }
   const int required = std::max<int>(1, match.forcesRequired);
   const float fraction = std::min(1.0f, match.forces / static_cast<float>(required));
   const int pct = static_cast<int>(std::floor(100.0f * match.forces / required));
