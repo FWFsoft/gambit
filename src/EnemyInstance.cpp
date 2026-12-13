@@ -69,16 +69,32 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
     case InstanceMob::IronJuggernaut:
       configureBoss(enemy);
       break;
-    // Segments 2 and 3: plain stand-ins (no kits yet). The melee ones walk
-    // in and swing, the casters (Brood Hexer, Altar Chosen) keep their
-    // range and throw the body's bolt. Bosses 2 and 3 fight in melee.
+    // Segments 2 and 3. The two casters run the Hexer's hard cast (the
+    // crew kicks it): the Brood Hexer's Venom Bolt, the Chosen's Mass
+    // Envenom.
     case InstanceMob::BroodHexer:
+      enemy.packRole = Arena::PackRole::Hexer;
+      enemy.specialMs = Inst::EVOLVE_EVERY_MS * 0.4f + jitter(rng);
+      break;
+    case InstanceMob::Chosen:
+      enemy.packRole = Arena::PackRole::Hexer;
+      enemy.specialMs = Inst::SURGE_EVERY_MS * 0.35f + jitter(rng);
+      break;
     case InstanceMob::ChainWarden:
+      enemy.packRole = Arena::PackRole::None;
+      enemy.specialMs = Inst::BITE_EVERY_MS * 0.4f + jitter(rng);
+      enemy.special2Ms = Inst::RATTLE_EVERY_MS * 0.5f + jitter(rng);
+      break;
+    case InstanceMob::Cutter:
+      enemy.packRole = Arena::PackRole::None;
+      enemy.specialMs = Inst::LACED_EVERY_MS * 0.5f + jitter(rng);
+      break;
+    // Still stand-ins: the Bleeder's kit is in its swing (Bloodletting,
+    // EnemySystem::resolveAttack); the rest are later cards. Bosses 2 and
+    // 3 fight in melee.
     case InstanceMob::Bleeder:
     case InstanceMob::Hatchling:
     case InstanceMob::CoilSpawn:
-    case InstanceMob::Cutter:
-    case InstanceMob::Chosen:
     case InstanceMob::Colossus:
     case InstanceMob::Conduit:
     case InstanceMob::BroodOverlord:
@@ -142,6 +158,8 @@ void EnemySystem::resetInstanceMob(Enemy& e) {
     e.tauntedBy = 0;
     e.frenzy = 0;
     e.special = 0;
+    e.evolved = false;
+    e.surgeArmed = false;
     e.channeling = false;
     e.hardCast = false;
     e.channelCdMs = -1.0f;
@@ -340,18 +358,32 @@ bool EnemySystem::updateInstanceMob(
     if (it != players.end() && it->second.isAlive()) target = &it->second;
   }
 
-  // Winding up a special: it stands and finishes it.
+  // Winding up a special: it stands and finishes it. Crowd control stops
+  // it, unless the mob is immune or it is Toxic Surge (nothing stops that).
   if (enemy.special != 0) {
-    if (!canAct && !enemy.ccImmune) {
+    if (!canAct && !enemy.ccImmune && enemy.special != 6) {
       enemy.special = 0;
+      enemy.surgeArmed = false;
+      enemy.tell.active = false;
+      enemy.dangerId = 0;
       enemy.state = EnemyState::Chase;
       return false;
     }
     enemy.vx = enemy.vy = 0.0f;
     enemy.state = EnemyState::Attack;
+    // The channels tick once a second of their run.
+    const float before = enemy.windupTotalMs - enemy.specialWindMs;
     enemy.specialWindMs -= deltaTime;
+    const float after = enemy.windupTotalMs - enemy.specialWindMs;
     enemy.windupMs = std::max(0.0f, enemy.specialWindMs);
-    if (enemy.special == 2) enemy.netFlags2 |= EnemyFlags2::Channeling;
+    if (enemy.special == 2 || enemy.special == 3 || enemy.special == 5 ||
+        enemy.special == 6) {
+      enemy.netFlags2 |= EnemyFlags2::Channeling;
+    }
+    if ((enemy.special == 5 || enemy.special == 6) &&
+        std::floor(after / 1000.0f) > std::floor(before / 1000.0f)) {
+      channelTick(enemy, players, after >= enemy.windupTotalMs);
+    }
     if (enemy.specialWindMs > 0.0f) return true;
     const uint8_t which = enemy.special;
     enemy.special = 0;
@@ -374,6 +406,20 @@ bool EnemySystem::updateInstanceMob(
                             Inst::BREATH_HALF_DEG, [&](Player& victim) {
                               combat->damagePlayer(victim, damage, self);
                             });
+    } else if (which == 3) {
+      // Evolve went through: the next Venom Bolt hits every hero.
+      enemy.evolved = true;
+      combat->fxRing(enemy.x, enemy.y, 140.0f, VfxTheme::Poison);
+    } else if (which == 4) {
+      // Corrosive Bite: on whoever it bit at, if they stayed in reach.
+      if (target && distance(target->x, target->y, enemy.x, enemy.y) <=
+                        Inst::BITE_RANGE + 40.0f) {
+        combat->fxBurst(target->x, target->y, 60.0f, VfxTheme::Poison);
+        combat->damagePlayer(*target, Inst::BITE_DAMAGE * damageMultiplier,
+                             enemy.id, DamageFlag::Melee);
+      } else {
+        enemy.specialsLanded--;
+      }
     } else if (which == 2) {
       // Blood Toll: every hero in reach, and a healing absorb on each.
       combat->fxRing(enemy.x, enemy.y, Inst::TOLL_RANGE, VfxTheme::Blood);
@@ -491,9 +537,226 @@ bool EnemySystem::updateInstanceMob(
                     Inst::TOLL_RANGE, 180.0f, Inst::TOLL_CAST_MS, false);
       return true;
     }
+    case InstanceMob::BroodHexer: {
+      // Evolve: a soft channel between bolts. Not while a cast is up, and
+      // not twice before the evolved bolt goes off.
+      if (enemy.specialMs > 0.0f || enemy.channeling || enemy.evolved ||
+          enemy.interruptedMs > 0.0f) {
+        break;
+      }
+      if (!randomHeroInSight(enemy, players, Inst::BOLT_RANGE)) break;
+      enemy.specialMs = Inst::EVOLVE_EVERY_MS;
+      startSpecial(enemy, 3, Inst::EVOLVE_MS);
+      if (combat) {
+        combat->fxTelegraphCircle(enemy.x, enemy.y, 80.0f, Inst::EVOLVE_MS,
+                                  VfxTheme::Poison);
+      }
+      return true;
+    }
+    case InstanceMob::ChainWarden: {
+      if (enemy.special2Ms <= 0.0f) {
+        bool anyone = false;
+        for (const auto& [id, p] : players) {
+          if (p.isAlive() && p.characterId != 0 &&
+              distance(p.x, p.y, enemy.x, enemy.y) <= Inst::RATTLE_RANGE) {
+            anyone = true;
+          }
+        }
+        if (anyone) {
+          // Rattle Chains: four seconds of hits on every hero in reach.
+          enemy.special2Ms = Inst::RATTLE_EVERY_MS;
+          startSpecial(enemy, 5, Inst::RATTLE_MS);
+          if (combat) {
+            combat->fxTelegraphCircle(enemy.x, enemy.y, 120.0f,
+                                      Inst::RATTLE_MS, VfxTheme::Shadow);
+          }
+          noteTelegraph(enemy, "Rattle Chains", enemy.x, enemy.y, 0, 0,
+                        Inst::RATTLE_RANGE, 180.0f, 1000.0f, false);
+          return true;
+        }
+      }
+      if (enemy.specialMs <= 0.0f && target &&
+          distance(target->x, target->y, enemy.x, enemy.y) <=
+              Inst::BITE_RANGE) {
+        // Corrosive Bite: a heavy hit on its target, wound up.
+        enemy.specialMs = Inst::BITE_EVERY_MS;
+        enemy.faceAngle = std::atan2(target->y - enemy.y, target->x - enemy.x);
+        startSpecial(enemy, 4, Inst::BITE_WINDUP_MS);
+        const float dx = std::cos(enemy.faceAngle);
+        const float dy = std::sin(enemy.faceAngle);
+        if (combat) {
+          combat->fxTelegraphCone(enemy.x, enemy.y, dx, dy, Inst::BITE_RANGE,
+                                  40.0f, Inst::BITE_WINDUP_MS);
+        }
+        noteTelegraph(enemy, "Corrosive Bite", enemy.x, enemy.y, dx, dy,
+                      Inst::BITE_RANGE, 40.0f, Inst::BITE_WINDUP_MS, false);
+        return true;
+      }
+      break;
+    }
+    case InstanceMob::Cutter: {
+      // Laced Edge: a cut on a random hero in reach, between swings.
+      if (enemy.specialMs > 0.0f || !combat) break;
+      Player* victim = randomHeroInSight(enemy, players, Inst::LACED_RANGE);
+      if (!victim) break;
+      enemy.specialMs = Inst::LACED_EVERY_MS;
+      combat->fxDashTrail(enemy.x, enemy.y, victim->x, victim->y,
+                          VfxTheme::Blood);
+      combat->fxBurst(victim->x, victim->y, 40.0f, VfxTheme::Blood);
+      const float dealt = combat->damagePlayer(
+          *victim, Inst::LACED_DAMAGE * damageMultiplier, enemy.id);
+      if (dealt > 0.0f) {
+        combat->applyToPlayer(*victim, EffectType::Wound, Inst::LACED_WOUND,
+                              enemy.id);
+      }
+      enemy.specialsLanded++;
+      break;
+    }
+    case InstanceMob::Chosen: {
+      // Toxic Surge: five seconds, lines sweeping out and pulses.
+      if (enemy.specialMs > 0.0f || enemy.channeling ||
+          enemy.interruptedMs > 0.0f) {
+        break;
+      }
+      if (!randomHeroInSight(enemy, players, Inst::SURGE_RANGE)) break;
+      enemy.specialMs = Inst::SURGE_EVERY_MS;
+      startSpecial(enemy, 6, Inst::SURGE_MS);
+      std::uniform_real_distribution<float> turn(0.0f, 2.0f * PI);
+      enemy.surgeAngle = turn(rng);
+      armSurge(enemy);
+      return true;
+    }
     default:
       break;
   }
-  (void)PI;
   return false;
+}
+
+void EnemySystem::startSpecial(Enemy& enemy, uint8_t which, float ms) {
+  enemy.special = which;
+  enemy.specialWindMs = ms;
+  enemy.windupMs = enemy.windupTotalMs = ms;
+  enemy.state = EnemyState::Attack;
+  enemy.vx = enemy.vy = 0.0f;
+}
+
+// Toxic Surge's next lines: drawn now, they land a second later.
+void EnemySystem::armSurge(Enemy& enemy) {
+  enemy.surgeArmed = true;
+  const float halfDeg =
+      std::atan2(Inst::SURGE_LINE_HALF_WIDTH, Inst::SURGE_LINE_LENGTH) * 180.0f /
+      PI;
+  for (int i = 0; i < Inst::SURGE_LINES; i++) {
+    const float a = enemy.surgeAngle + i * 2.0f * PI / Inst::SURGE_LINES;
+    const float dx = std::cos(a), dy = std::sin(a);
+    if (combat) {
+      combat->fxTelegraphCone(enemy.x, enemy.y, dx, dy, Inst::SURGE_LINE_LENGTH,
+                              halfDeg, 1000.0f);
+    }
+    // The ledger holds one tell per mob: the first line stands for all.
+    if (i == 0) {
+      noteTelegraph(enemy, "Toxic Surge", enemy.x, enemy.y, dx, dy,
+                    Inst::SURGE_LINE_LENGTH, halfDeg, 1000.0f, false);
+    }
+  }
+}
+
+// A second of Rattle Chains or Toxic Surge.
+void EnemySystem::channelTick(Enemy& enemy,
+                              std::unordered_map<uint32_t, Player>& players,
+                              bool last) {
+  if (!combat) return;
+  if (enemy.special == 5) {
+    HealthLedger::DangerScope danger(enemy.dangerId);
+    combat->fxRing(enemy.x, enemy.y, Inst::RATTLE_RANGE, VfxTheme::Shadow);
+    for (auto& [id, p] : players) {
+      if (!p.isAlive() || p.characterId == 0) continue;
+      if (distance(p.x, p.y, enemy.x, enemy.y) > Inst::RATTLE_RANGE) continue;
+      combat->damagePlayer(p, Inst::RATTLE_DAMAGE * damageMultiplier, enemy.id,
+                           DamageFlag::Dot);
+    }
+    if (!last) {
+      noteTelegraph(enemy, "Rattle Chains", enemy.x, enemy.y, 0, 0,
+                    Inst::RATTLE_RANGE, 180.0f, 1000.0f, false);
+    }
+    return;
+  }
+  assert(enemy.special == 6);
+  // The pulse: no dodging it, only healing through it.
+  combat->fxRing(enemy.x, enemy.y, Inst::SURGE_RANGE, VfxTheme::Poison);
+  for (auto& [id, p] : players) {
+    if (!p.isAlive() || p.characterId == 0) continue;
+    if (distance(p.x, p.y, enemy.x, enemy.y) > Inst::SURGE_RANGE) continue;
+    combat->damagePlayer(p, Inst::SURGE_PULSE * damageMultiplier, enemy.id,
+                         DamageFlag::Dot);
+  }
+  // The lines drawn a second ago land.
+  if (enemy.surgeArmed) {
+    HealthLedger::DangerScope danger(enemy.dangerId);
+    enemy.dangerId = 0;
+    enemy.tell.active = false;
+    for (int i = 0; i < Inst::SURGE_LINES; i++) {
+      const float a = enemy.surgeAngle + i * 2.0f * PI / Inst::SURGE_LINES;
+      const float dx = std::cos(a), dy = std::sin(a);
+      const float ex = enemy.x + dx * Inst::SURGE_LINE_LENGTH;
+      const float ey = enemy.y + dy * Inst::SURGE_LINE_LENGTH;
+      combat->fxBeam(enemy.x, enemy.y, ex, ey,
+                     Inst::SURGE_LINE_HALF_WIDTH * 2.0f, 300.0f,
+                     VfxTheme::Poison);
+      for (auto& [id, p] : players) {
+        if (!p.isAlive() || p.characterId == 0) continue;
+        const float rx = p.x - enemy.x, ry = p.y - enemy.y;
+        const float along = rx * dx + ry * dy;
+        const float across = std::fabs(rx * dy - ry * dx);
+        if (along < 0.0f || along > Inst::SURGE_LINE_LENGTH ||
+            across > Inst::SURGE_LINE_HALF_WIDTH) {
+          continue;
+        }
+        combat->damagePlayer(p, Inst::SURGE_LINE_DAMAGE * damageMultiplier,
+                             enemy.id);
+      }
+    }
+    enemy.surgeArmed = false;
+  }
+  if (last) return;
+  enemy.surgeAngle += Inst::SURGE_TURN_DEG * PI / 180.0f;
+  armSurge(enemy);
+}
+
+void EnemySystem::venomBursts(std::unordered_map<uint32_t, Player>& players) {
+  for (const Burst& b : pendingBursts) {
+    if (!combat) break;
+    combat->fxRing(b.x, b.y, Inst::BURST_RANGE, VfxTheme::Poison);
+    for (auto& [id, p] : players) {
+      if (!p.isAlive() || p.characterId == 0) continue;
+      if (distance(p.x, p.y, b.x, b.y) > Inst::BURST_RANGE) continue;
+      combat->damagePlayer(p, Inst::BURST_DAMAGE * damageMultiplier, b.id,
+                           DamageFlag::Dot);
+    }
+  }
+  pendingBursts.clear();
+}
+
+void EnemySystem::bloodPuddle(Enemy& bleeder, const Player& victim) {
+  if (!combat || bleeder.special2Ms > 0.0f) return;
+  bleeder.special2Ms = Inst::BLOOD_EVERY_MS;
+  AbilitySystem::Zone pool;
+  pool.fromEnemy = true;
+  pool.ownerId = bleeder.id;
+  pool.x = victim.x;
+  pool.y = victim.y;
+  pool.radius = Inst::BLOOD_RADIUS;
+  pool.lifeMs = Inst::BLOOD_MS;
+  pool.tickMs = 500.0f;
+  pool.theme = VfxTheme::Blood;
+  pool.variant = 1;
+  pool.dangerName = "Bloodletting";
+  AbilitySystem* sys = combat;
+  const uint32_t owner = bleeder.id;
+  const float tick = Inst::BLOOD_DPS * 0.5f * damageMultiplier;
+  pool.onPlayerTick = [sys, owner, tick](AbilitySystem::Zone&, Player& p) {
+    sys->damagePlayer(p, tick, owner, DamageFlag::Dot);
+  };
+  combat->spawnZone(pool);
+  bleeder.specialsLanded++;
 }
