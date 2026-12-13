@@ -1089,15 +1089,52 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (bare Isaac gains more than Courier). Kite almost never fires in the sim
   (the bots don't dodge telegraphs); it should matter more with humans.
   A fix needs a different signal (e.g. credit for enemies Slowed or held
-  while they would have hit someone), which is a design call.
-- **Status:** Accepted (requested by a human) for scoring damage prevented;
-  the 1.5x weight, the 100-point save and the 120-per-5 s cap need review.
+  while they would have hit someone): that is the crowd control credit
+  added below.
+- **Added after review (requested by a human): crowd control credit and
+  Rating.** (1) A hero who holds an enemy that is in attack range of a
+  crewmate (Stun, Grapple, knockback/pull/knock-up, a Root or Slow on the
+  way in, an interrupt) is credited the hits it would have landed, from the
+  enemy's own damage and cadence, in the same pool and cap as the rest.
+  Taunt stays where a hit lands on the taunter, so no time is paid twice.
+  (2) **Rating**: each hero's score as a percent of par for their role,
+  `ROLE_PAR` = Defender 3760, Striker 1200, Winger 690, Playmaker 2280
+  (mean raw score per role over 2 x 80 ArenaSim seeds). Shown beside the
+  raw score on the scoreboard and end screen; the end screen ranks by it,
+  and the round's top-scorer infusion goes to the best rating gained.
+  Crew score is unchanged. Pillars: Comradery serves (a Winger can be the
+  top of the match for doing a Winger's job), Clarity serves (a number that
+  means the same for every role), Creative Builds serves (support builds
+  are no longer scored out of the running). Strategic Crunch trades
+  slightly (holding a pack near the crew is worth points, which nudges
+  the pilots, not the player, to stay close).
+- **Result of the additions** (80 seeds, current main with the sim fix
+  #200). **Courier beats Isaac's bare kit now: 347 against 120** (it was
+  below before; CC adds about 85 points to Courier, and Isaac's own
+  score is small on this main because the crew is wiped by about 285 s).
+  **The target spread is not met.** Top by rating, default crew:
+  Defender 4, Striker 11, Winger 0, Playmaker 65 (raw: 45/1/0/34);
+  Suds/Gravon/Stitches/Zephyr: Winger 80 (raw: Defender 80). A single par
+  per role cannot balance both crews: Isaac and Stitches are both Wingers
+  and score 147 and 1260, and Zephyr scores 4151 with Isaac and 502 with
+  Stitches. A par fitted to the default crew (Defender 4590, Striker 1720,
+  Winger 180, Playmaker 4330) tops 21/21/19/19 there and leaves Stitches
+  on top in 80 of 80 of the other crew. **Needs a human call**: per-kit par
+  instead of per-role, or fix why Isaac/Stitches/Zephyr scores swing 8x.
+  Also: the default crew is wiped by about 285 s (0 of 20 wins) on current
+  main, so every score here is small against the numbers above (Gravon
+  1500 against 7700); worth a look before trusting any calibration.
+- **Status:** Accepted (requested by a human) for scoring damage prevented
+  and the Rating; the 1.5x weight, the 100-point save, the 120-per-5 s cap
+  and the par numbers are calibrated and need review.
 - **Where:** `include/ArenaData.h` (`PREVENTED_*`, `SAVE_*`),
   `src/AbilitySystem.cpp` (`creditPrevented`, `creditCleanse`,
   `creditDodge`, saves in `damagePlayer`), `src/EnemySystem.cpp` (Kite),
   `src/ArenaHud.cpp`, `include/NetworkProtocol.h`, `tests/arena_sim.cpp`
   (`--prevented-share`, `--save-score`, the prevented table),
-  `tests/test_damage_prevented.cpp`, `specs/scoring-and-economy.md`.
+  `tests/test_damage_prevented.cpp`, `specs/scoring-and-economy.md`;
+  crowd control: `EnemySystem::creditControl`, `Tuning::CONTROL_*`; Rating:
+  `Tuning::ROLE_PAR`, `Arena::ratingPercent`, `MatchPlayerState::rating`.
 
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
