@@ -447,10 +447,94 @@ void EnemySystem::resolveBruiser(Enemy& enemy, float damage, float dirX,
                                 T::BRUISER_WEAKENED, selfId);
           combat->applyToPlayer(victim, EffectType::Vulnerable,
                                 T::BRUISER_VULNERABLE, selfId);
+          // The first squishy it catches, it grabs (at most once a while).
+          Enemy* self = find(selfId);
+          if (self && self->grabbedId == 0 && self->grabCooldownMs <= 0.0f &&
+              !victim.isDead()) {
+            self->grabbedId = victim.id;
+            self->grabMs = T::BRUISER_GRAB_MS;
+            self->grabHealth = self->health;
+            self->grabSlamDamage = damage * T::BRUISER_SLAM_MULT;
+            self->bruiserGrabs++;
+            combat->applyToPlayer(victim, EffectType::Stunned, 1, selfId,
+                                  T::BRUISER_GRAB_MS + 100.0f);
+            // The tell: where a Defender must stand to break it, and when
+            // the slam lands.
+            combat->fxTelegraphCircle(
+                self->x, self->y,
+                self->radius + T::PLAYER_RADIUS + T::BRUISER_GRAB_RESCUE_REACH,
+                T::BRUISER_GRAB_MS, VfxTheme::Danger);
+          }
         }
         if (victim.isDead()) downs++;
       });
   if (Enemy* still = find(selfId)) still->bruiserDowns += downs;
+}
+
+void EnemySystem::releaseGrab(Enemy& enemy, Player* victim, bool broken) {
+  namespace T = Arena::Tuning;
+  if (victim && combat) {
+    combat->effects().removeEffect(victim->id, false, EffectType::Stunned);
+  }
+  if (broken) {
+    enemy.bruiserGrabsBroken++;
+    if (combat) combat->fxRing(enemy.x, enemy.y, enemy.radius + 40.0f,
+                               VfxTheme::Steel);
+  }
+  enemy.grabbedId = 0;
+  enemy.grabMs = 0.0f;
+  enemy.grabCooldownMs = T::BRUISER_GRAB_COOLDOWN_MS;
+}
+
+bool EnemySystem::updateBruiserGrab(
+    Enemy& enemy, std::unordered_map<uint32_t, Player>& players, bool canAct,
+    float deltaTime) {
+  namespace T = Arena::Tuning;
+  enemy.grabCooldownMs = std::max(0.0f, enemy.grabCooldownMs - deltaTime);
+  if (enemy.grabbedId == 0) return false;
+  auto it = players.find(enemy.grabbedId);
+  Player* victim = it != players.end() ? &it->second : nullptr;
+  if (!victim || victim->isDead() || !combat ||
+      !combat->isTargetable(*victim)) {
+    releaseGrab(enemy, victim, false);
+    return false;
+  }
+  // What breaks the hold: a stun, enough damage, or a hero who stands firm
+  // shouldering in.
+  bool broken = !canAct ||
+                enemy.grabHealth - enemy.health >= T::BRUISER_GRAB_BREAK_DAMAGE;
+  if (!broken) {
+    const float reach = enemy.radius + T::PLAYER_RADIUS + T::BRUISER_GRAB_RESCUE_REACH;
+    for (const auto& [id, p] : players) {
+      if (id == victim->id || p.isDead() || p.characterId == 0) continue;
+      if (!standsFirm(p)) continue;
+      if (distance(enemy.x, enemy.y, p.x, p.y) <= reach) {
+        broken = true;
+        break;
+      }
+    }
+  }
+  if (broken) {
+    releaseGrab(enemy, victim, true);
+    return false;
+  }
+  enemy.vx = enemy.vy = 0.0f;
+  enemy.grabMs -= deltaTime;
+  if (enemy.grabMs > 0.0f) return true;
+  // The slam.
+  const uint32_t selfId = enemy.id;
+  combat->fxBurst(victim->x, victim->y, 90.0f, VfxTheme::Blood);
+  const float dealt = combat->damagePlayer(*victim, enemy.grabSlamDamage, selfId,
+                                           DamageFlag::Melee);
+  if (dealt > 0.0f) {
+    woundPlayer(enemy.type, selfId, *victim, T::BRUISER_SLAM_WOUND);
+  }
+  Enemy* still = find(selfId);
+  if (!still) return false;
+  still->bruiserSlams++;
+  if (victim->isDead()) still->bruiserDowns++;
+  releaseGrab(*still, victim, false);
+  return false;
 }
 
 void EnemySystem::resetCamps() {
@@ -766,6 +850,12 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   // The Burner's fire burns whatever else it is doing (#126).
   if (enemy.type == EnemyKind::MagnarokBurner) {
     updateBurner(enemy, players, deltaTime);
+  }
+  // A Bruiser holding someone does nothing else until it slams or the hold
+  // breaks (#126).
+  if (enemy.type == EnemyKind::VenoxaridBruiser &&
+      updateBruiserGrab(enemy, players, mods.canAct, deltaTime)) {
+    return;
   }
 
   // The Juggernaut closes its wounds whenever nobody keeps hitting it.

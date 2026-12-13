@@ -300,6 +300,12 @@ class EnemySystem {
   // A Defender, or a hero with Guard, Fortified or Berserk: the Behemoth's
   // smash does not flatten them.
   bool standsFirm(const Player& player) const;
+  // The Bruiser's grab (#126): holds its catch, then slams, unless the hold
+  // breaks. True while it holds someone (it does nothing else then).
+  bool updateBruiserGrab(Enemy& enemy,
+                         std::unordered_map<uint32_t, Player>& players,
+                         bool canAct, float deltaTime);
+  void releaseGrab(Enemy& enemy, Player* victim, bool broken);
   // The Channeler (issue #110): walks behind its pack and starts its rally.
   // False when it has nothing to do but fight (the caster AI then runs).
   bool updateChanneler(Enemy& enemy,

@@ -1014,6 +1014,19 @@ constexpr int BRUISER_VULNERABLE = 1;
 constexpr int BRUISER_FIRM_WOUND = 1;
 constexpr float BRUISER_FIRM_DAMAGE_TAKEN = 0.6f;
 constexpr float BRUISER_PREY_SCORE = 120.0f;
+// Its grab: a haymaker that lands on someone who cannot stand firm grabs
+// them (at most once per GRAB_COOLDOWN_MS). They are held, stunned, for
+// GRAB_MS under a red ground ring, then slammed for SLAM_MULT times the
+// haymaker plus SLAM_WOUND. The hold breaks if the Bruiser is stunned,
+// takes GRAB_BREAK_DAMAGE, or a hero who stands firm (a Defender, Guard,
+// Fortified, Berserk) gets within GRAB_RESCUE_REACH of it: the Defender's
+// answer is to shoulder in.
+constexpr float BRUISER_GRAB_MS = 1600.0f;
+constexpr float BRUISER_GRAB_COOLDOWN_MS = 7000.0f;
+constexpr float BRUISER_SLAM_MULT = 3.0f;
+constexpr int BRUISER_SLAM_WOUND = 3;
+constexpr float BRUISER_GRAB_BREAK_DAMAGE = 700.0f;
+constexpr float BRUISER_GRAB_RESCUE_REACH = 80.0f;
 
 // The Hex totem (H4, #126). It walks in with its pack and, once a hero (or
 // the hull) is within PLANT_RANGE, plants itself: a PLANT_MS telegraph
@@ -1049,6 +1062,15 @@ constexpr float BURNER_AURA_DAMAGE = 4.0f;
 constexpr float BURNER_QUENCH_REACH = 28.0f;
 constexpr float BURNER_QUENCHED_SPEED = 0.75f;
 constexpr float BURNER_BRITTLE_DAMAGE_TAKEN = 1.75f;
+// CPU Playmakers lead a Burner to water (CrewPilot): how far from the
+// Burner they look for a shore, how far behind it they stand to shove it
+// there, and how close to that spot counts as in place.
+constexpr float BURNER_LURE_SEARCH = 1100.0f;
+// A Burner only joins a pack with open water within this reach of where it
+// arrives (MatchDirector), so the Playmaker always has an answer.
+constexpr float BURNER_WATER_RANGE = 900.0f;
+constexpr float BURNER_LURE_STANDOFF = 220.0f;
+constexpr float BURNER_LURE_SLACK = 70.0f;
 // Threat (issue #106): each enemy keeps a table of threat per hero. Damage
 // adds its amount times the hero's threat multiplier (DEFENDER for a
 // Defender, times Player::threatBonus); healing adds HEAL_RATE of the

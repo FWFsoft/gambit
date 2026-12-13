@@ -1084,9 +1084,17 @@ void MatchDirector::addQuestions(float x, float y, bool raid) {
   ax /= len;
   ay /= len;
   EnemyKind picked = EnemyKind::Count;
+  // A Burner is only a question where there is water to lead it to (#126):
+  // most of the planet's crash sites are thousands of pixels from the sea.
+  float shoreX = 0.0f, shoreY = 0.0f;
+  const bool water = terrain && count > 0 &&
+                     terrain->nearestShore(x, y, Tuning::BURNER_WATER_RANGE,
+                                           shoreX, shoreY);
+  const EnemyKind excluded =
+      water ? EnemyKind::Count : EnemyKind::MagnarokBurner;
   for (int i = 0; i < count; i++) {
-    EnemyKind kind =
-        Arena::pickQuestion(currentRound, raid, lastQuestion, picked, rng);
+    EnemyKind kind = Arena::pickQuestion(currentRound, raid, lastQuestion,
+                                         picked, rng, excluded);
     if (kind == EnemyKind::Count) break;
     float qx = x, qy = y;
     Announcement says = Announcement::QuestionJuggernaut;
