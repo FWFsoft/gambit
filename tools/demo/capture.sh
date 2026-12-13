@@ -79,7 +79,7 @@ cp test_output/demo_events.txt "$OUT/" 2>/dev/null || true
 # card (6 s, what is new) holds the first frame; captions are burned in.
 ffmpeg -loglevel error -y -framerate 12 -i test_output/rec_%05d.png \
   -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p \
-  -vf "tpad=start_duration=6:start_mode=clone,scale=960:-2,subtitles=$OUT/captions.srt:force_style='FontName=Inter,FontSize=13,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=3,Outline=6,Shadow=0,MarginV=60,Alignment=8'" \
+  -vf "tpad=start_duration=6:start_mode=clone,scale=960:-2,subtitles=$OUT/captions.srt:force_style='FontName=Inter,FontSize=10,PrimaryColour=&H00FFFFFF,BackColour=&H90000000,OutlineColour=&H90000000,BorderStyle=3,Outline=3,Shadow=0,Alignment=5,MarginL=8,MarginV=8'" \
   -movflags +faststart "$OUT/demo.mp4"
 # Contact sheet: 12 frames spread over the run, 4 across.
 STEP=$(( (FRAMES + 11) / 12 ))

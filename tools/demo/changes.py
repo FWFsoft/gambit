@@ -153,15 +153,29 @@ def write_captions(out, events, prs, hero):
     """captions.srt: an opening card (what is new, what to watch), then a
     caption at each event. Video time = intro + recorded frame / VIDEO_FPS."""
     cues = []
-    new = [p["title"] for p in prs[:3]] or ["nothing merged since the last check-in"]
-    watch = sorted({t for _, t in events if t.startswith(("Into", "Boss:"))})
-    intro = ["New: " + "; ".join(new)]
+    def short(t):
+        return t if len(t) <= 64 else t[:61].rstrip() + "..."
+    new = [short(p["title"]) for p in prs[:3]] or ["nothing merged since the last check-in"]
+    if len(prs) > 3:
+        new.append(f"and {len(prs) - 3} more (see the page)")
+    places = []
+    for _, t in events:
+        if t.startswith("Into "):
+            places.append(t[5:])
+        elif t.startswith("Boss: "):
+            places.append(t[6:].replace(" is pulled", ""))
+    intro = ["What's new:"] + ["- " + n for n in new]
     intro.append(f"Watch: the CPU crew ({hero} on autopilot) runs the instance"
-                 + (", " + ", ".join(w.replace("Boss: ", "").replace(" is pulled", "")
-                                      .replace("Into ", "") for w in watch[:3])
-                    if watch else ""))
+                 + (": " + ", ".join(places[:4]) if places else ""))
     cues.append((0.0, INTRO_S, "\n".join(intro)))
+    # Events of the same moment share one caption.
+    merged = []
     for frame, text in events:
+        if merged and frame - merged[-1][0] <= 3:
+            merged[-1] = (merged[-1][0], merged[-1][1] + "\n" + text)
+        else:
+            merged.append((frame, text))
+    for frame, text in merged:
         t = INTRO_S + frame / VIDEO_FPS
         cues.append((t, t + 4.0, text))
     lines = []
