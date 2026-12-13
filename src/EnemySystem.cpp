@@ -2283,6 +2283,8 @@ void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {
   if (enemy.isBoss()) {
     enemy.boss.tells.clear();
     enemy.boss.cells.clear();
+    enemy.boss.whirls.clear();   // the Altar Fiend's Cleavers
+    enemy.boss.brands.clear();
     // Its Coil Spawn go back into the ground with it.
     for (uint32_t id : enemy.boss.spawn) {
       auto it = enemies.find(id);

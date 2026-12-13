@@ -67,6 +67,8 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
       enemy.specialMs = Inst::PULSE_EVERY_MS;
       break;
     case InstanceMob::IronJuggernaut:
+    case InstanceMob::BroodOverlord:
+    case InstanceMob::AltarFiend:
       configureBoss(enemy);
       break;
     // Segments 2 and 3. The two casters run the Hexer's hard cast (the
@@ -89,9 +91,8 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
       enemy.packRole = Arena::PackRole::None;
       enemy.specialMs = Inst::LACED_EVERY_MS * 0.5f + jitter(rng);
       break;
-    // Still stand-ins: the Bleeder's kit is in its swing (Bloodletting,
-    // EnemySystem::resolveAttack); the rest are later cards. Bosses 2 and
-    // 3 fight in melee.
+    // The Bleeder's kit is in its swing (Bloodletting,
+    // EnemySystem::resolveAttack); the rest run in EnemyBoss.cpp or below.
     case InstanceMob::Bleeder:
     case InstanceMob::Hatchling:
       // From the map, an egg (it hatches when stepped on or when its pack
@@ -102,8 +103,6 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
     case InstanceMob::CoilSpawn:
     case InstanceMob::Colossus:
     case InstanceMob::Conduit:
-    case InstanceMob::BroodOverlord:
-    case InstanceMob::AltarFiend:
       enemy.packRole = Arena::PackRole::None;
       break;
     case InstanceMob::Venomling:
@@ -427,11 +426,13 @@ bool EnemySystem::updateInstanceMob(
   }
 
   if (enemy.campGuard) return false;  // not pulled yet: the shared AI waits
-  // Bosses 1 and 2 run their own fights (EnemyBoss.cpp); the shared AI
-  // walks and swings for them. Boss 3 has no script yet: the shared AI is
-  // its whole fight.
+  // The bosses run their own fights (EnemyBoss.cpp); the shared AI walks
+  // and swings for them.
   if (enemy.mob == InstanceMob::BroodOverlord) {
     return updateOverlord(enemy, players, deltaTime);
+  }
+  if (enemy.mob == InstanceMob::AltarFiend) {
+    return updateAltarFiend(enemy, players, deltaTime, canAct);
   }
   if (enemy.scriptedBoss()) return updateJuggernaut(enemy, players, deltaTime);
   if (canAct) {

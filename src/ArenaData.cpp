@@ -251,7 +251,7 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       {"brood_overlord", "Brood Overlord", EnemyKind::VenoxaridBehemoth, false,
        26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.25f, true, false, 0x8C50C8},
       {"altar_fiend", "The Altar Fiend", EnemyKind::VenoxaridWarden, false,
-       20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0xD03020},
+       25000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0xD03020},
   };
   const int i = static_cast<int>(mob);
   assert(i >= 0 && i < INSTANCE_MOB_COUNT);
