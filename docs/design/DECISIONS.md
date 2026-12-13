@@ -21,6 +21,46 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-12: ArenaSim regression traced; the default CPU Isaac heals again
+- **Decision:** the CPU crew in ArenaSim went from 77-79 wins of 80 (Dec 2)
+  to 0 of 40. Bisected over main (10 seeds each, default crew):
+
+  | commit | change | wins | downs/run | heal covers |
+  |---|---|---|---|---|
+  | f3bd9ea, c133a5e (#174, #177) | last good | 10/10 | 0.4-0.6 | 51-52% |
+  | 2e80d4d (#180) | every enemy 4x health, grunt 70 to 500, elite grunt is the pack Brute; pacing not retuned (the commit says so) | 2/10 | 7.9 | 45% |
+  | ce84e9f (#183) | heals go to the **hovered** crewmate (new `hoverAllyId`) | 6/10 | 11.2 | 19.5% |
+  | d6f2655 (#187) | permadeath, bodies no longer stand up | 0/10 | 5.3 | 7.6% |
+
+  Two of the three are intended design changes (health scale, permadeath,
+  both by a human) that nobody re-tuned the arena match for. The third was a
+  bug: ce84e9f made the kit take the heal target from `hoverAllyId`, and set
+  it in the behaviour-tree pilot, but ArenaSim's default crew uses the
+  legacy `isaacInput`, which only set the aim point. Every Benediction,
+  Sanctuary and Last Light then fell back to Isaac himself. d6f2655 also
+  turned slot 5 into Rekindle, which the legacy pilot kept pressing at
+  enemies (about 2,000 presses a match, no effect).
+  **Fix:** `isaacInput` names the ally it aims at (`hoverAllyId`), and casts
+  Rekindle on a body in reach instead of at an enemy. No game rule changed.
+- **Result (40 seeds from 7, arena.tmx):**
+  - Default crew: wins 0/40 to 10/40; downs 4.72 to 4.62; heal covers 9% to
+    50%; Gravon score 1587 to 4335, Isaac 77 to 1384.
+  - Suds/Gravon/Stitches/Zephyr: unchanged, 1/40, wiped at 171 s. Stitches
+    has no battle rez, so under permadeath the crew only loses heroes and
+    the ship falls with the crew alive. That is a design call (below).
+- **Pillars:** Clarity (the sim must show the game as a player would play it:
+  a healer whose heals reach the crew).
+- **Open (needs a human):**
+  - Enemy health x4 with unchanged damage lengthens every fight; the arena
+    match's round timers, ship health and Wound pressure were built for
+    one-second enemies. Wound is about two thirds of health lost.
+  - Permadeath applies to the arena match (bodies no longer stand up) with
+    one battle rez per hero and only Isaac has one. Crews without a
+    Rekindle (Stitches, MILES, Eliana flavors are proposed, not built)
+    cannot recover.
+- **Status:** Built, needs review
+- **Where:** `src/CrewPilot.cpp` (`isaacInput`)
+
 ## 2026-12-12: The Bruiser grabs; a Burner only comes where there is water; ArenaSim runs the planet (#126 follow-ups)
 - **Decision:** three follow-ups to the H4 questions (#177):
   - **The Bruiser grabs.** A haymaker that lands on a hero who cannot

@@ -631,7 +631,7 @@ bool aimEscape(const Player& me, const Enemy& threat,
 void isaacInput(const Player& me,
                 const std::unordered_map<uint32_t, Player>& players,
                 const Player* patient, const Enemy* target,
-                ClientInputPacket& input) {
+                const Player* fallen, ClientInputPacket& input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   using namespace Arena::Tuning;
   input.buttons = 0;
@@ -641,9 +641,13 @@ void isaacInput(const Player& me,
   auto press = [&](uint8_t buttons) {
     input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
   };
+  // Aim at an ally the way a player hovers one: heals, saves and the lantern
+  // go to the crewmate named in the input (ClientInputPacket::hoverAllyId),
+  // not to whoever is nearest the aim point.
   auto at = [&](const Player& p) {
     input.aimX = p.x;
     input.aimY = p.y;
+    input.hoverAllyId = p.id;
   };
   auto frac = [](const Player& p) { return p.health / std::max(1.0f, p.maxHealth); };
   float lx = me.kitX, ly = me.kitY;
@@ -677,6 +681,14 @@ void isaacInput(const Player& me,
     if (hurtInLight >= 2 && light >= 60.0f && slotReady(me, 10)) {
       press(InputButtons::Flash);  // Kindle
     }
+    return;
+  }
+  // Rekindle (Shift+Q, a battle rez) on a body in reach. Slot 5 was Ray of
+  // Benevolence before permadeath; aimed at an enemy it raised no one.
+  if (fallen && slotReady(me, 5) && mana >= 20.0f &&
+      dist(me.x, me.y, fallen->x, fallen->y) <= ISAAC_HEAL_RANGE * 0.8f) {
+    at(*fallen);
+    press(SHIFT | InputButtons::Special);
     return;
   }
   // The lantern goes on the front once he is fighting.
@@ -722,13 +734,6 @@ void isaacInput(const Player& me,
   if (patientInReach && pf < 0.8f && slotReady(me, 2) && mana >= 6.0f) {
     at(*patient);
     press(InputButtons::Secondary);  // Mending (Grace)
-    return;
-  }
-  if (target && slotReady(me, 5) &&
-      dist(me.x, me.y, target->x, target->y) - target->radius <= 240.0f) {
-    input.aimX = target->x;
-    input.aimY = target->y;
-    press(SHIFT | InputButtons::Special);  // Ray of Benevolence
     return;
   }
   if (patientInReach && pf < 0.95f && slotReady(me, 3) && mana >= 40.0f) {
@@ -1392,7 +1397,7 @@ ClientInputPacket CrewPilot::drive(
         crew->rotate(me, players, enemies, target, input)) {
       // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.
     } else if (me.characterId == Arena::CharacterId::Isaac) {
-      isaacInput(me, players, patient, target, input);
+      isaacInput(me, players, patient, target, fallen, input);
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
