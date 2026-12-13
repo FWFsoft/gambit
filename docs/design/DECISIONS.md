@@ -21,6 +21,71 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: The Slag Colossus, bound by its conduits
+- **Decision:** The segment 3 mini-boss fights with the packs doc's kit,
+  in `EnemyBoss.cpp`, numbers `Tuning::Inst::COL_*` (first calls, for
+  review):
+  - **Bound**: while any of its four Conduit Pylons stands, it takes no
+    damage and does not move or attack. Chains from each conduit show the
+    binding. The conduits are fixtures the crew breaks.
+  - **Slag Spray**: every 14 s, a 1.4 s circle (110 px) on each of three
+    random heroes, 40 damage. Each landing hatches a **Hatchling**
+    (Brood).
+  - **Hatchlings** have Nascent Hunger: each is fixed on a random hero.
+  - **Slag Whirls**: once it is free, three fire tornadoes wander the room
+    at 70 px/s. They deal 10 damage every half second inside them and
+    turn back at walls and at 650 px from its post.
+  - **Searing Breath**: every 16 s, a 1.6 s frontal on its target, 65
+    damage.
+- **Not built, against the packs doc:**
+  - Searing Breath's **pushback**. Nothing in the engine moves heroes from
+    the server yet, and adding it touches client prediction; it is its
+    own piece of work.
+  - **Quench**. The instance map has no coolant pool yet, so the Burner's
+    fire and quench are left off the Colossus as before.
+  - Both are Creative Builds and Clarity costs: one less answer and one
+    less readable hit.
+- **Changed:** Hatchlings now wear a small Grunt body (0.6 scale) instead
+  of the Diver's. The Diver can never be hurt (#107), so a Hatchling on it
+  could not be killed. That is a Clarity cost: an untinted small Grunt
+  reads as trash, as the Coil Spawn do.
+- **Pillars:**
+  - Comradery serves: breaking the conduits is shared work, and each hero
+    handles their own Hatchling.
+  - Creative Builds serves: spread for the spray, AoE for the Brood, and
+    walking around the whirls.
+  - Clarity serves: every hit is telegraphed or always visible (the
+    whirls are drawn every half second).
+  - Strategic Crunch is neutral.
+- **Map:** the four Conduit Pylons were missing from the map. The
+  generator now places them on a 9 m ring around the Colossus. The plan
+  draws them at 14 m, but that put one past the room's edge, where the
+  crew never went.
+- **Health:** conduits 1,500 each (they take full damage; the Hex
+  totem's slow break does not apply to them), Colossus 15,000 (was
+  18,000), so the whole fight fits.
+- **Crew:** the CPU crew does not target a bound Colossus; it breaks the
+  conduits first.
+- **Measured** (ArenaSim `--instance --brain --walk`, seeds 1-8):
+  - Deaths off: 8 of 8 reach the last boss room. The conduits fall in
+    45-65 s; the whole Colossus step (with its two Cutters and 15-24
+    Hatchlings) takes 123-172 s.
+  - Deaths on: 2 of 8 finish, against 3 of 8 with Boss 2 alone (#205).
+    No run wipes at the Colossus. The regenerated map shifts every
+    object id, and that reshuffles the shared random generator: seed 1
+    now wipes on pull 1, and the Juggernaut and the Overlord take the
+    rest, as before.
+  - Typical hits taken from the Colossus per run: Slag Spray 5-11,
+    Searing Breath 3-4, whirl ticks 20-40.
+- **Status:** Built, needs review
+- **Where:** `tools/maps/generate_instance.py` and
+  `assets/maps/instance0.tmx` (conduits), `src/EnemyBoss.cpp`
+  (`updateColossus`, `spawnHatchling`), `src/AbilitySystem.cpp`,
+  `src/EnemyInstance.cpp` (conduits, Hatchling fixate), `src/EnemySystem.cpp`
+  (bound: no damage), `src/CrewBrain.cpp` and `src/CrewPilot.cpp` (the
+  crew sees any mob's extra telegraphs and skips a bound mob),
+  `src/ArenaData.cpp` (Hatchling body, health), `tests/test_instance_map.cpp`
+
 ## 2026-12-13: Boss 2, the Brood Overlord, built as the plan writes it
 - **Decision:** The Overlord fights with the INSTANCE_0_PLAN.md script
   (`EnemyBoss.cpp`, numbers `Tuning::Inst::OVL_*`, all first calls for

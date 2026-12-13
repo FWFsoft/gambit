@@ -49,6 +49,7 @@ bool hostile(const Enemy& enemy) {
     return false;
   }
   if (enemy.isPrisoner()) return false;  // not an enemy (#108)
+  if (enemy.bound) return false;  // the Colossus: break its conduits first
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
 

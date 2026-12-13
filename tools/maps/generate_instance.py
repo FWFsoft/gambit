@@ -243,6 +243,20 @@ def write(w, path):
                 ("mob", "string", "pylon"), ("pack", "int", str(index)),
                 ("pull", "int", str(pull)), ("forces", "int", "0"),
                 ("gate", "int", "0")]))
+        # The Colossus's Conduit Pylons: on a 9 m ring around it, inside its
+        # room (the plan draws them at 14 m; that put one past the room's
+        # edge, out of the fight). Gate -1: the Colossus holds the door.
+        for k in range(pack.get("conduits", 0)):
+            ang = math.pi / 4 + k * math.pi / 2
+            wx, wy = spot(f"{pack['id']} conduit {k + 1}",
+                          pack["x"] + math.cos(ang) * 9,
+                          pack["y"] + math.sin(ang) * 9)
+            add("EnemySpawns", P.point_object(next_id[0], f"P{pack['id']}_conduit_{k + 1}",
+                                              wx, wy, cy, [
+                ("enemy_type", "string", "venoxarid_grunt"),
+                ("mob", "string", "conduit"), ("pack", "int", str(index)),
+                ("pull", "int", str(pull)), ("forces", "int", "0"),
+                ("gate", "int", "-1")]))
         pull_of[pack["id"]] = pull
 
     # Bosses (key -> the mob key it plays as). Each holds its segment's exit

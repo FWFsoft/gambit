@@ -37,7 +37,7 @@ int main() {
   std::map<InstanceMob, int> kinds;
   std::map<InstanceMob, const EnemySpawn*> bosses;
   const EnemySpawn* colossus = nullptr;
-  int forces = 0, pylons = 0;
+  int forces = 0, pylons = 0, conduits = 0;
   std::set<int> pulls;
   for (const EnemySpawn& s : map.getEnemySpawns()) {
     if (s.mob == InstanceMob::None) continue;
@@ -53,7 +53,10 @@ int main() {
       continue;  // a boss stands alone in its room
     }
     packs[s.pack].push_back(&s);
-    if (s.mob == InstanceMob::Pylon) {
+    if (s.mob == InstanceMob::Conduit) {
+      conduits++;
+      assert(s.gate == -1);  // the Colossus holds the door, not its conduits
+    } else if (s.mob == InstanceMob::Pylon) {
       pylons++;
       assert(s.gate == 0);  // the pylons hold the den door
     } else if (s.mob == InstanceMob::Colossus) {
@@ -69,6 +72,7 @@ int main() {
             << " planned pulls, forces " << forces << " of " << required
             << " required\n";
   assert(pylons == 4);
+  assert(conduits == 4);  // the Slag Colossus's binding
   assert(packs.size() == 40);  // INSTANCE_0_PACKS.md: every pack, skips too
   // The planned route: pulls 1 to 15, nothing else.
   assert(pulls.size() == 15);
@@ -101,11 +105,16 @@ int main() {
   for (const auto& [pack, mobs] : packs) {
     const EnemySpawn* anchor = nullptr;
     for (const EnemySpawn* s : mobs) {
-      if (s->mob != InstanceMob::Pylon && !anchor) anchor = s;
+      if (s->mob != InstanceMob::Pylon && s->mob != InstanceMob::Conduit &&
+          !anchor) {
+        anchor = s;
+      }
     }
     assert(anchor);
     for (const EnemySpawn* s : mobs) {
-      if (s->mob == InstanceMob::Pylon) continue;
+      if (s->mob == InstanceMob::Pylon || s->mob == InstanceMob::Conduit) {
+        continue;
+      }
       const float d = std::hypot(s->x - anchor->x, s->y - anchor->y);
       assert(d < 12.0f * 55.0f);
     }

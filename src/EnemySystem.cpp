@@ -2005,6 +2005,7 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
   }
 
   damage = bossTakes(enemy, damage);  // a Refit shield first
+  if (enemy.bound) damage = 0.0f;     // the Colossus, while a conduit stands
   enemy.health -= damage;
   // A Coil Spawn's wounds are its Overlord's too.
   if (enemy.mob == Arena::InstanceMob::CoilSpawn) {
@@ -2274,6 +2275,10 @@ void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {
   // heroes).
   if (enemy.mob == Arena::InstanceMob::Venomling) {
     pendingBursts.push_back({enemy.id, enemy.x, enemy.y});
+  }
+  if (enemy.mob == Arena::InstanceMob::Colossus) {
+    enemy.boss.tells.clear();
+    enemy.boss.whirls.clear();
   }
   if (enemy.isBoss()) {
     enemy.boss.tells.clear();

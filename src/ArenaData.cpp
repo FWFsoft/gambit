@@ -224,10 +224,11 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
        5500.0f, 22.0f, 1.0f, true, false, 0},
       {"bleeder", "Bleeder", EnemyKind::VenoxaridGrunt, false, 2600.0f, 10.0f,
        1.0f, false, false, 0xC83232},
-      // Hatchlings are not on the map yet (eggs are a later card). Coil
-      // Spawn come from Boss 2's Death Coil (EnemyBoss.cpp).
-      {"hatchling", "Hatchling", EnemyKind::VenoxaridDiver, false, 1200.0f,
-       8.0f, 0.8f, false, false, 0},
+      // Hatchlings hatch from the Colossus's Slag Spray (eggs are a later
+      // card). Coil Spawn come from Boss 2's Death Coil (EnemyBoss.cpp).
+      // A small killable body: the Diver's (its first plan) is never hurt.
+      {"hatchling", "Hatchling", EnemyKind::VenoxaridGrunt, false, 1200.0f,
+       8.0f, 0.6f, false, false, 0x80C040},
       {"coil_spawn", "Coil Spawn", EnemyKind::VenoxaridGrunt, false, 2400.0f,
        10.0f, 1.0f, false, false, 0xA070FF},
       {"cutter", "Cutter", EnemyKind::VenoxaridGrunt, true, 2800.0f, 10.0f,
@@ -238,9 +239,10 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       // instance mob): it can be targeted and hit.
       {"venomling", "Venomling", EnemyKind::VenoxaridPrisoner, false, 2000.0f,
        8.0f, 1.0f, false, false, 0x80FF80},
-      {"colossus", "Slag Colossus", EnemyKind::MagnarokBurner, false, 18000.0f,
+      // The Colossus: its four conduits first (1,500 each), then it.
+      {"colossus", "Slag Colossus", EnemyKind::MagnarokBurner, false, 15000.0f,
        24.0f, 1.6f, true, false, 0},
-      {"conduit", "Conduit Pylon", EnemyKind::VenoxaridHexTotem, false, 2500.0f,
+      {"conduit", "Conduit Pylon", EnemyKind::VenoxaridHexTotem, false, 1500.0f,
        0.0f, 1.2f, true, false, 0xFF9040},
       // Bosses 2 and 3 have no model yet: borrowed bodies, tinted and drawn
       // larger (a Clarity cost, DECISIONS.md 2026-12-12).

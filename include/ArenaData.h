@@ -1796,6 +1796,31 @@ constexpr float OVL_RECOIL_WINDUP_MS = 1500.0f;
 constexpr float OVL_RECOIL_RANGE = 800.0f;
 constexpr float OVL_RECOIL_HALF_DEG = 4.0f;
 constexpr float OVL_RECOIL_DAMAGE = 35.0f;
+
+// The Slag Colossus, segment 3's mini-boss (INSTANCE_0_PACKS.md; built
+// 2026-12-13). First calls, for review.
+// Bound: while any Conduit Pylon stands it cannot be hurt and does not
+// move or attack; the conduits are fixtures to break.
+// Slag Spray: a circle on each of three random heroes; each landing hatches
+// a Hatchling (Brood).
+constexpr float COL_SPRAY_EVERY_MS = 14000.0f;
+constexpr float COL_SPRAY_WINDUP_MS = 1400.0f;
+constexpr int COL_SPRAY_TARGETS = 3;
+constexpr float COL_SPRAY_RADIUS = 110.0f;
+constexpr float COL_SPRAY_DAMAGE = 40.0f;
+// Slag Whirls: three slow fire tornadoes wander the room once it is free.
+constexpr int COL_WHIRLS = 3;
+constexpr float COL_WHIRL_SPEED = 70.0f;      // px a second
+constexpr float COL_WHIRL_RADIUS = 70.0f;
+constexpr float COL_WHIRL_DAMAGE = 10.0f;     // each half second inside
+constexpr float COL_WHIRL_LEASH = 650.0f;     // from where it was bound
+// Searing Breath: a frontal on its target, telegraphed. (The plan's
+// pushback is not built: nothing moves heroes yet.)
+constexpr float COL_BREATH_EVERY_MS = 16000.0f;
+constexpr float COL_BREATH_WINDUP_MS = 1600.0f;
+constexpr float COL_BREATH_RANGE = 320.0f;
+constexpr float COL_BREATH_HALF_DEG = 40.0f;
+constexpr float COL_BREATH_DAMAGE = 65.0f;
 }  // namespace Inst
 }  // namespace Tuning
 

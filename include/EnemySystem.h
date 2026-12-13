@@ -242,6 +242,13 @@ class EnemySystem {
   void spawnCoilSpawn(Enemy& boss,
                       std::unordered_map<uint32_t, Player>& players);
   void recoil(Enemy& boss);
+  // The Slag Colossus, segment 3's mini-boss (EnemyBoss.cpp).
+  bool updateColossus(Enemy& enemy,
+                      std::unordered_map<uint32_t, Player>& players,
+                      float deltaTime, bool canAct);
+  // A Hatchling at (x, y), fixed on a random hero; `owner` keeps its id.
+  uint32_t spawnHatchling(Enemy* owner, float x, float y, int pull,
+                          std::unordered_map<uint32_t, Player>& players);
   // Damage on a Coil Spawn, mirrored onto its Overlord.
   void mirrorToOverlord(const Enemy& spawn, float damage, uint32_t attackerId);
   void bossEvent(const Enemy& enemy, const char* what,

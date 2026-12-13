@@ -1190,7 +1190,8 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   // A Hex totem is slow to break by damage (#126): the grey numbers say
   // so. Cleansing it is the quick way.
   if (enemy.type == Arena::EnemyKind::VenoxaridHexTotem &&
-      enemy.mob != Arena::InstanceMob::Pylon) {  // a Hex Pylon just breaks
+      enemy.mob != Arena::InstanceMob::Pylon &&     // a Hex Pylon and a
+      enemy.mob != Arena::InstanceMob::Conduit) {   // Conduit just break
     damage *= Arena::Tuning::HEX_DAMAGE_TAKEN;
     glanced = true;
   }
