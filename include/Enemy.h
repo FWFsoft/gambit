@@ -158,6 +158,8 @@ struct Enemy : public Animatable {
     float climbFromX = 0.0f, climbFromY = 0.0f;
     float shield = 0.0f, shieldMax = 0.0f;
     bool overclocked = false;
+    bool overdrive = false;  // below JUG_OVERDRIVE_AT of its health
+    int overdrives = 0;
     float breachedMs = 0.0f;
     float stompMs = 0.0f, sprayMs = 0.0f, slickMs = 0.0f;
     int refits = 0;

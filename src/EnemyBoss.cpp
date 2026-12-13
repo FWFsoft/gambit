@@ -166,7 +166,8 @@ void EnemySystem::resolveBossTell(Enemy& e, const Enemy::Boss::Tell& t,
   if (!combat) return;
   Enemy::Boss& b = e.boss;
   HealthLedger::DangerScope danger(t.dangerId);
-  const float over = b.overclocked ? Inst::JUG_OVERCLOCK_DAMAGE : 1.0f;
+  const float over = (b.overclocked ? Inst::JUG_OVERCLOCK_DAMAGE : 1.0f) *
+                     (b.overdrive ? Inst::JUG_OVERDRIVE_DAMAGE : 1.0f);
   const uint32_t self = e.id;
   switch (t.kind) {
     case 1: {  // Rivet Spray
@@ -1411,7 +1412,19 @@ bool EnemySystem::updateJuggernaut(Enemy& e,
   }
 
   // Specials, on their own clocks (faster when Overclocked).
-  const float rate = b.overclocked ? Inst::JUG_OVERCLOCK_SPEED : 1.0f;
+  // Overdrive: below JUG_OVERDRIVE_AT of its health the last stretch of the
+  // fight runs hotter. Same three telegraphed attacks, sooner and harder,
+  // and a Stomp right away so the change reads (Clarity).
+  if (!b.overdrive && e.health > 0.0f &&
+      e.health <= Inst::JUG_OVERDRIVE_AT * e.maxHealth) {
+    b.overdrive = true;
+    b.overdrives++;
+    b.stompMs = std::min(b.stompMs, Inst::JUG_OVERDRIVE_STOMP_IN_MS);
+    if (combat) combat->fxBurst(e.x, e.y, 200.0f, VfxTheme::Fire);
+    bossEvent(e, "Overdrive", "attacks come faster and hit harder");
+  }
+  float rate = b.overclocked ? Inst::JUG_OVERCLOCK_SPEED : 1.0f;
+  if (b.overdrive) rate *= Inst::JUG_OVERDRIVE_RATE;
   b.stompMs -= deltaTime * rate;
   b.sprayMs -= deltaTime * rate;
   b.slickMs -= deltaTime * rate;

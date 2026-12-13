@@ -740,6 +740,27 @@ add_executable(test_enemy_wound
 target_include_directories(test_enemy_wound PRIVATE include tests)
 target_link_libraries(test_enemy_wound PRIVATE spdlog::spdlog SDL2::SDL2)
 
+# Instance 0 tuning: the pylon's charged pulse, the Juggernaut's Overdrive.
+add_executable(test_instance_tuning
+    tests/test_instance_tuning.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_instance_tuning PRIVATE include tests)
+target_link_libraries(test_instance_tuning PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_effect_reentrancy
     tests/test_effect_reentrancy.cpp
     src/Logger.cpp
@@ -1058,6 +1079,8 @@ add_test(NAME Infusions COMMAND test_infusions)
 add_test(NAME SignatureTalents COMMAND test_signature_talents)
 add_test(NAME CpuBuilds COMMAND test_cpu_builds)
 add_test(NAME EnemyWound COMMAND test_enemy_wound)
+add_test(NAME InstanceTuning COMMAND test_instance_tuning
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 add_test(NAME EffectReentrancy COMMAND test_effect_reentrancy)
 add_test(NAME HealthLedger COMMAND test_health_ledger)
 add_test(NAME Threat COMMAND test_threat)

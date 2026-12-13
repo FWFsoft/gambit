@@ -88,6 +88,17 @@ int main() {
   assert(bosses[InstanceMob::AltarFiend]->pull == 15);
   assert(bosses[InstanceMob::AltarFiend]->gate == -1);
   assert(colossus && colossus->pull == 10);
+  // Pull 5 (the pack before the first boss) carries an anchor with a
+  // telegraphed mechanic, so it lasts: a Yard Hulk (tuning, 2026-12-13).
+  {
+    bool hulk = false;
+    for (const auto& [pack, members] : packs) {
+      for (const EnemySpawn* m : members) {
+        if (m->pull == 5 && m->mob == InstanceMob::Hulk) hulk = true;
+      }
+    }
+    assert(hulk);
+  }
   // The Brood Pens' eggs: 4 + 4 on the route, 6 in the optional room.
   assert(kinds[InstanceMob::Hatchling] == 14);
   // Every kind of trash of all three segments is in it.

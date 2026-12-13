@@ -85,7 +85,7 @@
             _while="spikeInLight >= 2 &amp;&amp; !lanternHolds &amp;&amp; lanternInReach &amp;&amp; mana >= 8 &amp;&amp; ready6 &amp;&amp; ready10"/>
       <!-- A heavy blow on someone other than the tank: he takes it. -->
       <Cast name="Intercession (before a hit)" slot="14" aim="spike"
-            _while="spike &amp;&amp; spikeOther &amp;&amp; spikeOfMax > 0.2 &amp;&amp; hp > 0.6 &amp;&amp; mana >= 5 &amp;&amp; ready14"/>
+            _while="spike &amp;&amp; spikeOther &amp;&amp; spikeOfMax > 0.2 &amp;&amp; spikeSurvivable &amp;&amp; hp > 0.6 &amp;&amp; mana >= 5 &amp;&amp; ready14"/>
       <!-- A heavy blow on the tank: share it. A pack on them only when he
            wants the mana it pays back (a mana tool, a human, 2026-12-10). -->
       <Cast name="Martyr's Vow (before a hit)" slot="7" aim="tank"

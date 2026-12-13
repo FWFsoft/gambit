@@ -247,7 +247,7 @@ PACKS = [
     dict(id="1-08", x=124, y=-40, mobs={"hexer": 2, "enforcer": 2}, pull=3, pylon=(132, -50)),
     dict(id="1-09", x=124, y=30, mobs={"hulk": 2, "hexer": 1}, pull=4, pylon=(134, 44)),
     dict(id="1-10", x=144, y=8, mobs={"ringleader": 1, "hexer": 1, "enforcer": 2}, pull=4),
-    dict(id="1-11", x=160, y=-10, mobs={"enforcer": 2, "thug": 3}, pull=5),
+    dict(id="1-11", x=160, y=-10, mobs={"hulk": 1, "hexer": 1, "enforcer": 2, "thug": 3}, pull=5),
     dict(id="1-12", x=84, y=40, mobs={"hexer": 2, "enforcer": 1}, pull=None),
     dict(id="1-13", x=112, y=58, mobs={"hulk": 1, "thug": 1}, pull=None),
     dict(id="1-14", x=96, y=56, mobs={"thug": 3, "enforcer": 1}, pull=None),
