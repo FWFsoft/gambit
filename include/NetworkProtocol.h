@@ -143,6 +143,7 @@ constexpr uint8_t Winded = 0x01;      // poise past POISE_WINDED
 constexpr uint8_t OffBalance = 0x02;  // broken: takes more damage
 constexpr uint8_t HeavyPoise = 0x04;  // a boss or the Behemoth: bigger bar
 constexpr uint8_t StormCell = 0x08;   // Zephyr's Storm Cell is on it
+constexpr uint8_t Egg = 0x10;         // an instance egg, not hatched yet
 }  // namespace EnemyFlags3
 
 struct ClientInputPacket {

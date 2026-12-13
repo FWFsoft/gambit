@@ -21,6 +21,35 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: Instance mobs wear their own tint and size; eggs look like eggs
+- **Decision:**
+  - **Tints and sizes:** the client now draws each instance mob with its
+    tint and size from `instanceMobDef`. The server already sent them (the
+    packet's `mob`), but nothing drew them. Hatchlings are now small and
+    green, Coil Spawn purple, Bleeders red, the Ringleader gold and
+    larger, the Overlord purple and larger, and the Fiend red and 1.5x.
+  - **Eggs:** an unhatched egg is drawn as the plan's pale oval: a dull
+    shell with an ink outline and a slow green pulse where the brood
+    stirs. It is no longer a sleeping Grunt, and it shows no health bar.
+  - **Dev switch:** `GAMBIT_START_AT=<spawn name>` (with
+    `GAMBIT_START_OFFSET=dx,dy`) starts an instance run beside a spawn.
+    Use it to look at one place without playing up to it.
+- **Pillars:** serves **Clarity**. Mobs that share a body can now be
+  told apart in a fight, and an egg reads as something to step around,
+  not an enemy to fight. It pays down the Clarity costs flagged in the
+  eggs, Overlord, Colossus and Fiend entries, though borrowed bodies are
+  still borrowed.
+- **Why:** The packet comment already said "the client draws its body,
+  tint and size", but nothing did. Checked by eye in the client with the
+  crew beside pack 2-02 (aggro shortened locally for the look, not
+  committed): two eggs as ovals, a red Bleeder. The pulse is the only
+  glow, in keeping with "the world is dark and quiet"
+  (ART_DIRECTION.md). Hatchlings are 0.6x Grunts and green. Earlier
+  frames showed them before the egg drawing changed.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (`drawEnemy`), `EnemyFlags3::Egg`,
+  `src/ServerGameState.cpp`, PR "Instance mobs wear their own tint and size"
+
 ## 2026-12-13: The run ends when the last boss falls, then starts over
 - **Decision:**
   - **Winning:** an instance run is won when every door is open and the

@@ -3329,6 +3329,28 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     drawTrainingDummy(dl, view, feet, hoverLight, targetRim);
     return;
   }
+  // An egg (INSTANCE_0.md: the plan's pale ovals). It is not a fight yet,
+  // so it is drawn as an egg, not as the Hatchling inside it: a pale shell
+  // with a slow green pulse where the brood stirs.
+  if ((view.state.flags3 & EnemyFlags3::Egg) != 0 && !view.dying) {
+    const float z = camera->zoom;
+    const float pulse =
+        0.5f + 0.5f * std::sin(timeSeconds * 2.2f + view.state.id * 1.7f);
+    drawShadow(dl, feet, 26.0f * z);
+    const ImVec2 c(feet.x, feet.y - 26.0f * z);
+    const ImVec2 r(19.0f * z, 26.0f * z);
+    // Leathery and dull (the world is dark; only the stirring glows).
+    dl->AddEllipseFilled(c, r, IM_COL32(150, 138, 108, 255));
+    dl->AddEllipseFilled(ImVec2(c.x + 4.0f * z, c.y + 6.0f * z),
+                         ImVec2(14.0f * z, 18.0f * z),
+                         IM_COL32(112, 102, 80, 255));
+    dl->AddEllipseFilled(ImVec2(c.x, c.y + 4.0f * z),
+                         ImVec2(9.0f * z, 13.0f * z),
+                         IM_COL32(110, 210, 60, static_cast<int>(110 + 110 * pulse)));
+    dl->AddEllipse(c, r, IM_COL32(20, 16, 14, 255), 0.0f, 0, 3.0f);
+    if (hoverLight != 0) dl->AddEllipse(c, r, hoverLight, 0.0f, 0, 3.0f);
+    return;
+  }
   bool confused = (view.state.flags & EnemyFlags::Confused) != 0;
   bool boss = kind == Arena::EnemyKind::Boss;
   // The Juggernaut's armour is open while it is staggered: drawn breached,
@@ -3424,8 +3446,10 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   float scaleX = scale, scaleY = scale, rotation = 0.0f;
   float offsetX = 0.0f, offsetY = 0.0f;
   // The purple tint only marks the borrowed fallback body.
-  ImU32 tint = boss && !actor ? IM_COL32(200, 130, 255, 255)
-                              : IM_COL32(255, 255, 255, 255);
+  // (An instance boss wears its own tint instead, below.)
+  ImU32 tint = boss && !actor && view.state.mob == 0
+                   ? IM_COL32(200, 130, 255, 255)
+                   : IM_COL32(255, 255, 255, 255);
   int row = 0, frame = 0;
 
   if (sprite) {
@@ -3470,6 +3494,22 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     if (view.hitFlashMs > 0.0f) {
       tint = IM_COL32(255, 110, 110, 255);
       scaleX *= 1.06f;
+    }
+  }
+
+  // An instance mob (INSTANCE_0.md) on a borrowed body: its own tint and
+  // size, so a Hatchling, a Coil Spawn or a boss reads as itself.
+  if (view.state.mob != 0) {
+    const Arena::InstanceMobDef& md = Arena::instanceMobDef(
+        static_cast<Arena::InstanceMob>(view.state.mob));
+    scale *= md.drawScale;  // a forge sheet's size
+    scaleX *= md.drawScale;
+    scaleY *= md.drawScale;
+    girth *= md.drawScale;
+    if (md.tint != 0) {
+      tint = multiplyColor(tint, IM_COL32((md.tint >> 16) & 255,
+                                          (md.tint >> 8) & 255, md.tint & 255,
+                                          255));
     }
   }
 
@@ -4677,8 +4717,17 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
     float spriteHeight = enemyActor ? enemyActor->pivotY * enemyActor->scale * 0.72f
                                     : (sprite ? sprite->cellH : 40);
+    // An egg shows nothing over it: it is not a fight yet.
+    if ((view.state.flags3 & EnemyFlags3::Egg) != 0) continue;
+    const float mobScale =
+        view.state.mob != 0
+            ? Arena::instanceMobDef(
+                  static_cast<Arena::InstanceMob>(view.state.mob))
+                  .drawScale
+            : 1.0f;
     float height = spriteHeight * (enemyActor ? 1.0f : def.drawScale) *
-                   (elite && !ownEliteArt ? 1.22f : 1.0f) * camera->zoom;
+                   mobScale * (elite && !ownEliteArt ? 1.22f : 1.0f) *
+                   camera->zoom;
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
     // A prisoner shows only the debuffs moved onto it (pips below).
