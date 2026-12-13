@@ -1631,7 +1631,7 @@ constexpr float BIND_RANGE = 800.0f;
 constexpr float TOLL_EVERY_MS = 16000.0f;
 constexpr float TOLL_CAST_MS = 1500.0f;
 constexpr float TOLL_RANGE = 900.0f;
-constexpr float TOLL_DAMAGE = 55.0f;
+constexpr float TOLL_DAMAGE = 45.0f;
 constexpr float TOLL_ABSORB = 80.0f;
 // Hex Pylon: Unstable Pulse on every hero within 12 m. Instance 0 tuning
 // (2026-12-13): it used to tick 9 every 2.5 s with no warning, an invisible
@@ -1641,7 +1641,7 @@ constexpr float TOLL_ABSORB = 80.0f;
 constexpr float PULSE_EVERY_MS = 8000.0f;
 constexpr float PULSE_WINDUP_MS = 1200.0f;
 constexpr float PULSE_RADIUS = 660.0f;
-constexpr float PULSE_DAMAGE = 45.0f;
+constexpr float PULSE_DAMAGE = 40.0f;
 
 // Boss 1, the Iron Juggernaut (docs/design/INSTANCE_0_PLAN.md, "The
 // bosses"; built as written, 2026-12-10). Target length about 2 minutes,
@@ -1675,7 +1675,7 @@ constexpr float JUG_BREACHED_TAKEN = 1.5f;
 // Piston Stomp: every hero, wherever they stand.
 constexpr float JUG_STOMP_EVERY_MS = 20000.0f;
 constexpr float JUG_STOMP_WINDUP_MS = 1500.0f;
-constexpr float JUG_STOMP_DAMAGE = 70.0f;
+constexpr float JUG_STOMP_DAMAGE = 60.0f;
 // Rivet Spray: a cone at each of three random heroes.
 constexpr float JUG_SPRAY_EVERY_MS = 14000.0f;
 constexpr float JUG_SPRAY_WINDUP_MS = 1300.0f;
@@ -1703,7 +1703,7 @@ constexpr float JUG_SLICK_DAMAGE = 45.0f;
 constexpr int JUG_SLICK_CORRODED = 5;
 // Hammer Arm: every Nth melee swing (Crushing Blow's rule) is a heavy hit
 // on its target: the tank's defensive, the healer's attention.
-constexpr float JUG_MELEE_DAMAGE = 22.0f;
+constexpr float JUG_MELEE_DAMAGE = 36.0f;
 
 // Segments 2 and 3 (INSTANCE_0_PACKS.md, built 2026-12-13). Every number
 // is an agent's first call on the yard's scale, for review; not tuned.

@@ -2261,7 +2261,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       const float onMe = incoming.count(me.id) ? incoming[me.id] : 0.0f;
       const float onThem = spike ? incoming[spike->id] : 0.0f;
       bb.set("spikeSurvivable",
-             spike && (me.health + me.shield) - onMe > 3.0f * onThem);
+             spike && (me.health + me.shield) - onMe > 2.0f * onThem);
     }
     bb.set("spikeIn", static_cast<double>(spike ? landIn[spike->id] / 1000.0f : 99.0f));
     bb.set("spikeTank", spike && spike->id == tank);
