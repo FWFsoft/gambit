@@ -17,6 +17,23 @@
 //                                                        healer attention
 //
 // Part of EnemySystem; the numbers are Arena::Tuning::Inst::JUG_*.
+//
+// Boss 2, the Brood Overlord, built as the plan writes it (2026-12-13):
+//
+//   Brood Venom     ticks on every hero, all fight      the healer's load
+//   Toxic Atrophy   three hard casts back to back       kick every one
+//   Vindictive      a burrowing charge along a line,    step out of the
+//   Lunge           then a venom jet aimed at the hero  line, then the jet
+//   Tail Lash       its melee on the tank               (minor)
+//   Death Coil      at 66% and 33%: a tether on every   get away from it
+//                   hero until it snaps                 (or dash)
+//   Coil Spawn      five, fixed on heroes; damage on    stack, CC, burst;
+//                   them is mirrored onto it; three     kick or CC the
+//                   cast Toxic Atrophy                  casters
+//   Recoil          after 25 s the Spawn burrow to the  dodge the lines
+//                   centre and send out lines
+//
+// The numbers are Arena::Tuning::Inst::OVL_*.
 
 #include <algorithm>
 #include <cassert>
@@ -62,6 +79,7 @@ const char* EnemySystem::bossPhaseName(BossPhase phase) {
     case BossPhase::Salvage: return "Salvage";
     case BossPhase::Climb: return "Climb";
     case BossPhase::Refit: return "Refit";
+    case BossPhase::Coil: return "Death Coil";
   }
   return "?";
 }
@@ -70,6 +88,15 @@ void EnemySystem::configureBoss(Enemy& e) {
   assert(e.isBoss());
   e.boss = Enemy::Boss{};
   Enemy::Boss& b = e.boss;
+  if (e.mob == Arena::InstanceMob::BroodOverlord) {
+    b.venomMs = Inst::OVL_VENOM_EVERY_MS;
+    b.atrophyMs = Inst::OVL_ATROPHY_EVERY_MS * 0.4f;
+    b.lungeMs = Inst::OVL_LUNGE_EVERY_MS * 0.5f;
+    e.packRole = Arena::PackRole::None;  // Tail Lash: a plain swing
+    e.speed = Arena::enemyDef(e.type).speed;
+    e.damage = Arena::instanceMobDef(e.mob).damage * damageMultiplier;
+    return;
+  }
   // The heaps stand around where it waits, a third of a turn apart.
   for (int i = 0; i < 3; i++) {
     const float a = TAU * (0.25f + i / 3.0f);
@@ -181,9 +208,458 @@ void EnemySystem::resolveBossTell(Enemy& e, const Enemy::Boss::Tell& t,
       }
       break;
     }
+    case 11: {  // Vindictive Lunge: through the line, then the jet
+      const float dmg = Inst::OVL_LUNGE_DAMAGE * damageMultiplier;
+      combat->playersInCone(t.shape.x, t.shape.y, t.shape.dirX, t.shape.dirY,
+                            t.shape.radius, t.shape.halfAngleDeg,
+                            [&](Player& victim) {
+                              combat->damagePlayer(victim, dmg, self);
+                              b.lungeHits++;
+                            });
+      // It surfaces as far along the line as the pit lets it.
+      const CollisionSystem* solid = combat->collisionSystem();
+      const float fromX = e.x, fromY = e.y;
+      for (float d = 20.0f; d <= t.shape.radius * 0.85f; d += 20.0f) {
+        const float nx = t.shape.x + t.shape.dirX * d;
+        const float ny = t.shape.y + t.shape.dirY * d;
+        if (solid && !solid->isPositionValid(nx, ny, 30.0f)) break;
+        e.x = nx;
+        e.y = ny;
+      }
+      combat->fxDashTrail(fromX, fromY, e.x, e.y, VfxTheme::Poison);
+      e.vx = e.vy = 0.0f;
+      e.hasWay = false;
+      float ax = t.shape.dirX, ay = t.shape.dirY;
+      auto it = players.find(t.targetId);
+      if (it != players.end() && alive(it->second)) {
+        const float dx = it->second.x - e.x, dy = it->second.y - e.y;
+        const float d = std::hypot(dx, dy);
+        if (d > 1.0f) {
+          ax = dx / d;
+          ay = dy / d;
+        }
+      }
+      overlordTell(e, 12, "Venom Jet", e.x, e.y, ax, ay, Inst::OVL_JET_RANGE,
+                   Inst::OVL_JET_HALF_DEG, Inst::OVL_JET_WINDUP_MS, t.targetId);
+      b.jets++;
+      break;
+    }
+    case 12:    // Venom Jet
+    case 13: {  // Recoil
+      const bool jet = t.kind == 12;
+      combat->fxCone(t.shape.x, t.shape.y, t.shape.dirX, t.shape.dirY,
+                     t.shape.radius, t.shape.halfAngleDeg * 2.0f,
+                     VfxTheme::Poison);
+      const float dmg =
+          (jet ? Inst::OVL_JET_DAMAGE : Inst::OVL_RECOIL_DAMAGE) *
+          damageMultiplier;
+      combat->playersInCone(t.shape.x, t.shape.y, t.shape.dirX, t.shape.dirY,
+                            t.shape.radius, t.shape.halfAngleDeg,
+                            [&](Player& victim) {
+                              combat->damagePlayer(victim, dmg, self);
+                              if (jet && victim.isAlive()) {
+                                combat->applyToPlayer(victim, EffectType::Poison,
+                                                      Inst::OVL_JET_POISON, self);
+                              }
+                              (jet ? b.jetHits : b.recoilHits)++;
+                            });
+      break;
+    }
     default:
       break;
   }
+}
+
+// One of the Overlord's telegraphs: a cone (a line when narrow) that lands
+// after `windupMs`.
+void EnemySystem::overlordTell(Enemy& boss, uint8_t kind, const char* mechanic,
+                               float x, float y, float dirX, float dirY,
+                               float range, float halfDeg, float windupMs,
+                               uint32_t targetId) {
+  Enemy::Boss::Tell t;
+  t.kind = kind;
+  t.windupMs = t.totalMs = windupMs;
+  t.targetId = targetId;
+  t.shape.active = true;
+  t.shape.cone = halfDeg < 180.0f;
+  t.shape.x = x;
+  t.shape.y = y;
+  t.shape.dirX = dirX;
+  t.shape.dirY = dirY;
+  t.shape.radius = range;
+  t.shape.halfAngleDeg = halfDeg;
+  t.dangerId = noteBossDanger(boss, mechanic, t.shape, windupMs, targetId, false);
+  if (combat) {
+    if (t.shape.cone) {
+      combat->fxTelegraphCone(x, y, dirX, dirY, range, halfDeg, windupMs);
+    } else {
+      combat->fxTelegraphCircle(x, y, range, windupMs, VfxTheme::Poison);
+    }
+  }
+  boss.boss.tells.push_back(t);
+}
+
+void EnemySystem::startDeathCoil(Enemy& e,
+                                 std::unordered_map<uint32_t, Player>& players) {
+  Enemy::Boss& b = e.boss;
+  b.coils++;
+  b.phase = BossPhase::Coil;
+  b.phaseMs = 0.0f;
+  b.tetherTickMs = 0.0f;
+  b.tethers.clear();
+  // A Lunge or a jet in flight still lands; the Atrophy chain stops.
+  b.atrophyLeft = 0;
+  b.atrophyCasting = false;
+  b.atrophyMs = std::max(b.atrophyMs, Inst::OVL_ATROPHY_EVERY_MS * 0.5f);
+  e.channeling = false;
+  e.hardCast = false;
+  e.windupMs = 0.0f;
+  e.state = EnemyState::Chase;
+  e.tell.active = false;
+  e.dangerId = 0;
+  for (auto& [id, p] : players) {
+    if (!alive(p)) continue;
+    Enemy::Boss::Tether t;
+    t.playerId = id;
+    t.lastX = p.x;
+    t.lastY = p.y;
+    b.tethers.push_back(t);
+    b.tethersMade++;
+    if (combat) {
+      combat->fxTether(e.x, e.y, p.x, p.y, 520.0f, VfxTheme::Poison);
+    }
+  }
+  // The reach to leave: what the crew's pilots step out of.
+  overlordTell(e, 14, "Death Coil", e.x, e.y, 0.0f, 0.0f,
+               Inst::OVL_COIL_SNAP_RANGE, 180.0f, Inst::OVL_COIL_MAX_MS, 0);
+  bossEvent(e, "Death Coil",
+            std::to_string(b.tethers.size()) + " tethers (coil " +
+                std::to_string(b.coils) + " of 2)");
+}
+
+void EnemySystem::spawnCoilSpawn(Enemy& e,
+                                 std::unordered_map<uint32_t, Player>& players) {
+  Enemy::Boss& b = e.boss;
+  std::vector<uint32_t> heroes;
+  for (const auto& [id, p] : players) {
+    if (alive(p)) heroes.push_back(id);
+  }
+  if (heroes.empty()) return;
+  std::uniform_int_distribution<size_t> pick(0, heroes.size() - 1);
+  std::uniform_real_distribution<float> spin(0.0f, TAU);
+  const float a0 = spin(rng);
+  const CollisionSystem* solid = combat ? combat->collisionSystem() : nullptr;
+  for (int i = 0; i < Inst::OVL_SPAWN_COUNT; i++) {
+    float x = e.x, y = e.y;
+    for (int tries = 0; tries < 8; tries++) {
+      const float a = a0 + TAU * i / Inst::OVL_SPAWN_COUNT + 0.25f * tries;
+      const float r = Inst::OVL_SPAWN_RING * (1.0f - 0.1f * tries);
+      x = e.x + std::cos(a) * r;
+      y = e.y + std::sin(a) * r;
+      if (!solid || solid->isPositionValid(x, y, 20.0f)) break;
+      x = e.x;
+      y = e.y;
+    }
+    const uint32_t id = spawn(Arena::EnemyKind::VenoxaridGrunt, x, y);
+    Enemy& s = enemies[id];
+    EnemySpawn how{};
+    how.mob = Arena::InstanceMob::CoilSpawn;
+    how.pack = -1;
+    how.pull = e.pull;
+    how.forces = 0;
+    how.gate = -1;
+    configureInstanceMob(s, how);
+    s.campGuard = false;
+    s.fixateId = heroes[pick(rng)];
+    s.spawnCaster = i < Inst::OVL_SPAWN_CASTERS;
+    s.specialMs = Inst::OVL_SPAWN_CAST_EVERY_MS * 0.4f + 900.0f * i;
+    s.threatEntry(s.fixateId).threat = 1e6f;
+    b.spawn.push_back(id);
+    b.spawnsMade++;
+    if (combat) combat->fxBurst(x, y, 50.0f, VfxTheme::Poison);
+  }
+  b.recoilMs = Inst::OVL_RECOIL_AFTER_MS;
+  bossEvent(e, "Coil Spawn",
+            std::to_string(Inst::OVL_SPAWN_COUNT) + " Spawn, " +
+                std::to_string(Inst::OVL_SPAWN_CASTERS) + " casting");
+}
+
+// Recoil: the living Spawn burrow to the centre of the pit and each sends
+// out its lines; then they are gone.
+void EnemySystem::recoil(Enemy& e) {
+  Enemy::Boss& b = e.boss;
+  std::uniform_real_distribution<float> spin(0.0f, TAU);
+  std::uniform_real_distribution<float> near(-120.0f, 120.0f);
+  int burrowed = 0;
+  for (uint32_t id : b.spawn) {
+    auto it = enemies.find(id);
+    if (it == enemies.end() || it->second.state == EnemyState::Dead) continue;
+    Enemy& s = it->second;
+    float x = e.homeX + near(rng), y = e.homeY + near(rng);
+    if (combat) {
+      if (const CollisionSystem* solid = combat->collisionSystem()) {
+        if (!solid->isPositionValid(x, y, 20.0f)) {
+          x = e.homeX;
+          y = e.homeY;
+        }
+      }
+      combat->fxDashTrail(s.x, s.y, x, y, VfxTheme::Poison);
+    }
+    const float a0 = spin(rng);
+    for (int k = 0; k < Inst::OVL_RECOIL_LINES; k++) {
+      const float a = a0 + TAU * k / Inst::OVL_RECOIL_LINES;
+      overlordTell(e, 13, "Recoil", x, y, std::cos(a), std::sin(a),
+                   Inst::OVL_RECOIL_RANGE, Inst::OVL_RECOIL_HALF_DEG,
+                   Inst::OVL_RECOIL_WINDUP_MS, 0);
+      b.recoilLines++;
+    }
+    // Gone into the ground: no forces, no corpse to loot.
+    s.health = 0.0f;
+    s.state = EnemyState::Dead;
+    s.deathTime = accumulatedTime;
+    s.vx = s.vy = 0.0f;
+    burrowed++;
+  }
+  b.spawn.clear();
+  b.recoilMs = 0.0f;
+  if (burrowed > 0) {
+    bossEvent(e, "Recoil", std::to_string(burrowed) + " Spawn burrowed");
+  }
+}
+
+void EnemySystem::mirrorToOverlord(const Enemy& s, float damage,
+                                   uint32_t attackerId) {
+  if (damage <= 0.0f) return;
+  for (auto& [id, o] : enemies) {
+    if (o.mob != Arena::InstanceMob::BroodOverlord ||
+        o.state == EnemyState::Dead) {
+      continue;
+    }
+    if (std::find(o.boss.spawn.begin(), o.boss.spawn.end(), s.id) ==
+        o.boss.spawn.end()) {
+      continue;
+    }
+    const float m = damage * Inst::OVL_MIRROR_SHARE;
+    o.health -= m;
+    o.boss.mirrored += m;
+    o.sinceHurtMs = 0.0f;
+    if (o.health <= 0.0f) kill(o, attackerId);
+    return;
+  }
+}
+
+bool EnemySystem::updateOverlord(Enemy& e,
+                                 std::unordered_map<uint32_t, Player>& players,
+                                 float deltaTime) {
+  Enemy::Boss& b = e.boss;
+  if (e.campGuard) return false;  // not pulled yet
+  b.phaseMs += deltaTime;
+  if (!combat) return false;
+
+  // Telegraphs winding down; each lands where it was aimed.
+  for (size_t i = 0; i < b.tells.size();) {
+    b.tells[i].windupMs -= deltaTime;
+    if (b.tells[i].windupMs > 0.0f) {
+      i++;
+      continue;
+    }
+    const Enemy::Boss::Tell t = b.tells[i];
+    b.tells.erase(b.tells.begin() + static_cast<long>(i));
+    resolveBossTell(e, t, players);
+  }
+
+  // Its Spawn: the dead are dropped; the rest Recoil in time.
+  for (size_t i = 0; i < b.spawn.size();) {
+    auto it = enemies.find(b.spawn[i]);
+    if (it == enemies.end() || it->second.state == EnemyState::Dead) {
+      b.spawnsKilled++;
+      b.spawn.erase(b.spawn.begin() + static_cast<long>(i));
+      continue;
+    }
+    i++;
+  }
+  if (!b.spawn.empty()) {
+    b.recoilMs -= deltaTime;
+    if (b.recoilMs <= 0.0f) recoil(e);
+  }
+
+  // Death Coil: it holds still while the tethers last.
+  if (b.phase == BossPhase::Coil) {
+    e.vx = e.vy = 0.0f;
+    e.state = EnemyState::Idle;
+    e.netFlags2 |= EnemyFlags2::Channeling;
+    b.tetherTickMs -= deltaTime;
+    const bool tick = b.tetherTickMs <= 0.0f;
+    if (tick) b.tetherTickMs = 500.0f;
+    uint32_t dangerId = 0;
+    for (const Enemy::Boss::Tell& t : b.tells) {
+      if (t.kind == 14) dangerId = t.dangerId;
+    }
+    HealthLedger::DangerScope danger(dangerId);
+    int live = 0;
+    for (Enemy::Boss::Tether& t : b.tethers) {
+      if (!t.live) continue;
+      auto it = players.find(t.playerId);
+      if (it == players.end() || !alive(it->second)) {
+        t.live = false;
+        continue;
+      }
+      Player& p = it->second;
+      const float step = std::hypot(p.x - t.lastX, p.y - t.lastY);
+      t.lastX = p.x;
+      t.lastY = p.y;
+      if (std::hypot(p.x - e.x, p.y - e.y) > Inst::OVL_COIL_SNAP_RANGE ||
+          step > Inst::OVL_COIL_DASH_STEP) {
+        t.live = false;
+        b.tethersSnapped++;
+        combat->fxBurst(p.x, p.y, 40.0f, VfxTheme::Poison);
+        continue;
+      }
+      live++;
+      if (tick) {
+        const float dmg = Inst::OVL_COIL_DPS * 0.5f * damageMultiplier;
+        b.tetherDamage += combat->damagePlayer(p, dmg, e.id, DamageFlag::Dot);
+        combat->fxTether(e.x, e.y, p.x, p.y, 520.0f, VfxTheme::Poison);
+      }
+    }
+    if (live == 0 || b.phaseMs >= Inst::OVL_COIL_MAX_MS) {
+      b.tells.erase(std::remove_if(b.tells.begin(), b.tells.end(),
+                                   [](const Enemy::Boss::Tell& t) {
+                                     return t.kind == 14;
+                                   }),
+                    b.tells.end());
+      b.tethers.clear();
+      b.phase = BossPhase::Fight;
+      b.phaseMs = 0.0f;
+      spawnCoilSpawn(e, players);
+    }
+    return true;
+  }
+
+  // Brood Venom: no dodging it, only healing through it.
+  b.venomMs -= deltaTime;
+  if (b.venomMs <= 0.0f) {
+    b.venomMs = Inst::OVL_VENOM_EVERY_MS;
+    Enemy::Telegraph everywhere;
+    everywhere.x = e.x;
+    everywhere.y = e.y;
+    everywhere.radius = 6000.0f;
+    HealthLedger::DangerScope danger(
+        noteBossDanger(e, "Brood Venom", everywhere, 0.0f, 0, false));
+    for (auto& [id, p] : players) {
+      if (!alive(p)) continue;
+      combat->damagePlayer(p, Inst::OVL_VENOM_DAMAGE * damageMultiplier, e.id,
+                           DamageFlag::Dot);
+    }
+    b.venomTicks++;
+  }
+
+  // Toxic Atrophy: the chain of hard casts.
+  if (b.atrophyCasting) {
+    e.vx = e.vy = 0.0f;
+    if (!e.channeling) {
+      // Kicked (EnemySystem::interrupt): on to the next cast.
+      b.atrophyKicked++;
+      b.atrophyCasting = false;
+      b.atrophyLeft--;
+      b.atrophyGapMs = Inst::OVL_ATROPHY_GAP_MS;
+      e.state = EnemyState::Chase;
+      e.tell.active = false;
+      e.dangerId = 0;
+    } else {
+      e.state = EnemyState::Attack;
+      e.netFlags2 |= EnemyFlags2::Channeling;
+      e.windupMs -= deltaTime;
+      if (e.windupMs > 0.0f) return true;
+      HealthLedger::DangerScope danger(e.dangerId);
+      e.dangerId = 0;
+      e.tell.active = false;
+      e.channeling = false;
+      e.hardCast = false;
+      e.windupMs = 0.0f;
+      e.castsCompleted++;
+      e.state = EnemyState::Chase;
+      b.atrophyCasting = false;
+      b.atrophyLeft--;
+      b.atrophyGapMs = Inst::OVL_ATROPHY_GAP_MS;
+      combat->fxRing(e.x, e.y, 700.0f, VfxTheme::Poison);
+      for (auto& [id, p] : players) {
+        if (!alive(p)) continue;
+        combat->fxBurst(p.x, p.y, 36.0f, VfxTheme::Poison);
+        combat->damagePlayer(p, Inst::OVL_ATROPHY_DAMAGE * damageMultiplier,
+                             e.id);
+        if (p.isAlive()) {
+          combat->applyToPlayer(p, EffectType::Poison, Inst::OVL_ATROPHY_POISON,
+                                e.id);
+        }
+      }
+    }
+    if (b.atrophyLeft <= 0) b.atrophyMs = Inst::OVL_ATROPHY_EVERY_MS;
+    return true;
+  }
+
+  // Death Coil at its thresholds (not in the middle of a swing's landing:
+  // the shared AI finishes that first).
+  const float share = e.maxHealth > 0.0f ? e.health / e.maxHealth : 1.0f;
+  if ((b.coils == 0 && share <= Inst::OVL_COIL_AT_1) ||
+      (b.coils == 1 && share <= Inst::OVL_COIL_AT_2)) {
+    startDeathCoil(e, players);
+    return true;
+  }
+
+  b.atrophyMs -= deltaTime;
+  b.lungeMs -= deltaTime;
+  if (b.atrophyLeft == 0 && b.atrophyMs <= 0.0f) {
+    b.atrophyLeft = Inst::OVL_ATROPHY_CHAIN;
+    b.atrophyGapMs = 0.0f;
+    b.atrophyMs = 1e9f;  // set again when the chain ends
+    bossEvent(e, "Toxic Atrophy", "three casts: kick each one");
+  }
+  if (b.atrophyLeft > 0 && e.state != EnemyState::Attack) {
+    b.atrophyGapMs -= deltaTime;
+    if (b.atrophyGapMs <= 0.0f) {
+      b.atrophyCasting = true;
+      b.atrophyCasts++;
+      e.channeling = true;
+      e.hardCast = true;
+      e.state = EnemyState::Attack;
+      e.windupMs = e.windupTotalMs = Inst::OVL_ATROPHY_CAST_MS;
+      e.castsStarted++;
+      e.vx = e.vy = 0.0f;
+      e.netFlags2 |= EnemyFlags2::Channeling;
+      combat->fxTelegraphCircle(e.x, e.y, 90.0f, Inst::OVL_ATROPHY_CAST_MS,
+                                VfxTheme::Poison);
+      // Every hero, wherever they stand: the answer is the kick.
+      noteTelegraph(e, "Toxic Atrophy", e.x, e.y, 0, 0, 6000.0f, 180.0f,
+                    Inst::OVL_ATROPHY_CAST_MS, false);
+      return true;
+    }
+  }
+  bool lungePending = false;
+  for (const Enemy::Boss::Tell& t : b.tells) {
+    if (t.kind == 11 || t.kind == 12) lungePending = true;
+  }
+  if (b.lungeMs <= 0.0f && !lungePending && b.atrophyLeft == 0) {
+    b.lungeMs = Inst::OVL_LUNGE_EVERY_MS;
+    if (Player* v = randomHeroInSight(e, players, 2500.0f)) {
+      const float dx = v->x - e.x, dy = v->y - e.y;
+      const float d = std::max(1.0f, std::hypot(dx, dy));
+      overlordTell(e, 11, "Vindictive Lunge", e.x, e.y, dx / d, dy / d,
+                   Inst::OVL_LUNGE_RANGE, Inst::OVL_LUNGE_HALF_DEG,
+                   Inst::OVL_LUNGE_WINDUP_MS, v->id);
+      b.lunges++;
+    }
+  }
+  // While a Lunge winds up it holds still (it burrows along the line).
+  for (const Enemy::Boss::Tell& t : b.tells) {
+    if (t.kind == 11) {
+      e.vx = e.vy = 0.0f;
+      e.state = EnemyState::Idle;
+      return true;
+    }
+  }
+  // Otherwise the shared AI walks and swings: Tail Lash.
+  return false;
 }
 
 bool EnemySystem::updateJuggernaut(Enemy& e,

@@ -230,6 +230,20 @@ class EnemySystem {
   void resolveBossTell(Enemy& enemy, const Enemy::Boss::Tell& tell,
                        std::unordered_map<uint32_t, Player>& players);
   void endRefit(Enemy& enemy, bool broken);
+  // Boss 2, the Brood Overlord (EnemyBoss.cpp).
+  bool updateOverlord(Enemy& enemy,
+                      std::unordered_map<uint32_t, Player>& players,
+                      float deltaTime);
+  void overlordTell(Enemy& boss, uint8_t kind, const char* mechanic,
+                    float x, float y, float dirX, float dirY, float range,
+                    float halfDeg, float windupMs, uint32_t targetId);
+  void startDeathCoil(Enemy& boss,
+                      std::unordered_map<uint32_t, Player>& players);
+  void spawnCoilSpawn(Enemy& boss,
+                      std::unordered_map<uint32_t, Player>& players);
+  void recoil(Enemy& boss);
+  // Damage on a Coil Spawn, mirrored onto its Overlord.
+  void mirrorToOverlord(const Enemy& spawn, float damage, uint32_t attackerId);
   void bossEvent(const Enemy& enemy, const char* what,
                  const std::string& detail);
   // Damage into a Refit shield first; what is left hurts it.

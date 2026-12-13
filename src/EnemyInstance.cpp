@@ -142,6 +142,14 @@ void EnemySystem::resetInstanceMobs() {
 // Back to its camp state: full health, no threat, no stacks. The wipe
 // reset sets it home first; a mob that lost every target (evade) walks.
 void EnemySystem::resetInstanceMob(Enemy& e) {
+  // A Coil Spawn has no camp: a reset puts it back in the ground.
+  if (e.mob == InstanceMob::CoilSpawn) {
+    e.health = 0.0f;
+    e.state = EnemyState::Dead;
+    e.deathTime = accumulatedTime;
+    e.vx = e.vy = 0.0f;
+    return;
+  }
   {
     const uint32_t id = e.id;
     const Arena::InstanceMobDef& def = Arena::instanceMobDef(e.mob);
@@ -343,10 +351,26 @@ bool EnemySystem::updateInstanceMob(
     return true;
   }
 
+  // A Coil Spawn goes for the hero it is fixed on (another if they fell).
+  if (enemy.mob == InstanceMob::CoilSpawn) {
+    auto fixed = players.find(enemy.fixateId);
+    if (fixed == players.end() || !fixed->second.isAlive()) {
+      Player* next = randomHeroInSight(enemy, players, 3000.0f);
+      enemy.fixateId = next ? next->id : 0;
+    }
+    if (enemy.fixateId != 0) {
+      Enemy::ThreatEntry& t = enemy.threatEntry(enemy.fixateId);
+      t.threat = std::max(t.threat, 1e6f);
+    }
+  }
+
   if (enemy.campGuard) return false;  // not pulled yet: the shared AI waits
-  // Boss 1 runs its own fight (EnemyBoss.cpp); the shared AI walks and
-  // swings for it. Bosses 2 and 3 have no script yet: the shared AI is
-  // their whole fight.
+  // Bosses 1 and 2 run their own fights (EnemyBoss.cpp); the shared AI
+  // walks and swings for them. Boss 3 has no script yet: the shared AI is
+  // its whole fight.
+  if (enemy.mob == InstanceMob::BroodOverlord) {
+    return updateOverlord(enemy, players, deltaTime);
+  }
   if (enemy.scriptedBoss()) return updateJuggernaut(enemy, players, deltaTime);
   if (canAct) {
     enemy.specialMs -= deltaTime;
@@ -377,7 +401,7 @@ bool EnemySystem::updateInstanceMob(
     const float after = enemy.windupTotalMs - enemy.specialWindMs;
     enemy.windupMs = std::max(0.0f, enemy.specialWindMs);
     if (enemy.special == 2 || enemy.special == 3 || enemy.special == 5 ||
-        enemy.special == 6) {
+        enemy.special == 6 || enemy.special == 7) {
       enemy.netFlags2 |= EnemyFlags2::Channeling;
     }
     if ((enemy.special == 5 || enemy.special == 6) &&
@@ -410,6 +434,17 @@ bool EnemySystem::updateInstanceMob(
       // Evolve went through: the next Venom Bolt hits every hero.
       enemy.evolved = true;
       combat->fxRing(enemy.x, enemy.y, 140.0f, VfxTheme::Poison);
+    } else if (which == 7) {
+      // A Coil Spawn's Toxic Atrophy went through: every hero.
+      combat->fxRing(enemy.x, enemy.y, 500.0f, VfxTheme::Poison);
+      for (auto& [id, p] : players) {
+        if (!p.isAlive() || p.characterId == 0) continue;
+        combat->damagePlayer(p, Inst::OVL_SPAWN_CAST_DAMAGE * damageMultiplier,
+                             enemy.id);
+        if (p.isAlive()) {
+          combat->applyToPlayer(p, EffectType::Poison, 1, enemy.id);
+        }
+      }
     } else if (which == 4) {
       // Corrosive Bite: on whoever it bit at, if they stayed in reach.
       if (target && distance(target->x, target->y, enemy.x, enemy.y) <=
@@ -535,6 +570,20 @@ bool EnemySystem::updateInstanceMob(
       // It hits every hero in TOLL_RANGE, not the drawn circle.
       noteTelegraph(enemy, "Blood Toll", enemy.x, enemy.y, 0, 0,
                     Inst::TOLL_RANGE, 180.0f, Inst::TOLL_CAST_MS, false);
+      return true;
+    }
+    case InstanceMob::CoilSpawn: {
+      // Three of the five cast Toxic Atrophy: a soft channel (a kick or any
+      // crowd control stops it).
+      if (!enemy.spawnCaster || enemy.specialMs > 0.0f) break;
+      enemy.specialMs = Inst::OVL_SPAWN_CAST_EVERY_MS;
+      startSpecial(enemy, 7, Inst::OVL_SPAWN_CAST_MS);
+      if (combat) {
+        combat->fxTelegraphCircle(enemy.x, enemy.y, 70.0f,
+                                  Inst::OVL_SPAWN_CAST_MS, VfxTheme::Poison);
+      }
+      noteTelegraph(enemy, "Toxic Atrophy (Spawn)", enemy.x, enemy.y, 0, 0,
+                    6000.0f, 180.0f, Inst::OVL_SPAWN_CAST_MS, false);
       return true;
     }
     case InstanceMob::BroodHexer: {

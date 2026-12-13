@@ -3938,6 +3938,28 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         auto dead = [&](const char* m) {
           return std::to_string(kills(m)) + " deaths led by it";
         };
+        const bool overlord = bossReport.name == std::string("Brood Overlord");
+        if (overlord) {
+          bossReport.mechanics = {
+              M{"Brood Venom", "the healer's steady load", B.venomTicks,
+                B.venomTicks, 0, dead("Brood Venom")},
+              M{"Toxic Atrophy", "kick every cast", B.atrophyCasts, B.atrophyKicked,
+                B.atrophyCasts - B.atrophyKicked, dead("Toxic Atrophy")},
+              M{"Lunge", "step out of the line", B.lunges, B.lunges - B.lungeHits,
+                B.lungeHits, dead("Vindictive Lunge")},
+              M{"Venom Jet", "step out of the frontal", B.jets, B.jets - B.jetHits,
+                B.jetHits, dead("Venom Jet")},
+              M{"Death Coil", "get away from it (or dash)", B.tethersMade,
+                B.tethersSnapped, B.tethersMade - B.tethersSnapped,
+                std::to_string(static_cast<int>(B.tetherDamage)) +
+                    " tether damage; " + dead("Death Coil")},
+              M{"Coil Spawn", "kill them (mirrored onto it)", B.spawnsMade,
+                B.spawnsKilled, B.spawnsMade - B.spawnsKilled,
+                std::to_string(static_cast<int>(B.mirrored)) + " damage mirrored"},
+              M{"Recoil", "dodge the lines", B.recoilLines,
+                B.recoilLines - B.recoilHits, B.recoilHits, dead("Recoil")},
+          };
+        } else
         bossReport.mechanics = {
             M{"Piston Stomp", "be topped up (healer)", B.stomps, B.stomps - kills("Piston Stomp"),
               kills("Piston Stomp"), dead("Piston Stomp")},

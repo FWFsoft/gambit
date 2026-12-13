@@ -21,6 +21,70 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: Boss 2, the Brood Overlord, built as the plan writes it
+- **Decision:** The Overlord fights with the INSTANCE_0_PLAN.md script
+  (`EnemyBoss.cpp`, numbers `Tuning::Inst::OVL_*`, all first calls for
+  review):
+  - **Brood Venom**: 5 damage to every hero every 2 s, all fight except
+    while the tethers are up.
+  - **Toxic Atrophy**: every 32 s, three 2 s hard casts back to back,
+    0.7 s apart. Each one not kicked does 24 damage and 2 Poison to every
+    hero.
+  - **Vindictive Lunge**: every 19 s at a random hero, a 1.5 s line, then
+    it burrows along it (40 damage on the line) and surfaces as far as the
+    pit allows. From there, a 1.3 s Venom Jet frontal aimed at that hero
+    (45 damage and 2 Poison).
+  - **Tail Lash**: its plain melee swing.
+  - **Death Coil**, at 66% and 33% health: it stops, and a tether goes to
+    every hero (14 damage a second). A tether snaps when its hero is more
+    than 520 px away or dashes. All snapped, or 8 s up, then five **Coil
+    Spawn** appear around it. Each is fixed on a random hero, and 35% of
+    the damage dealt to one also hits the Overlord. Three of them cast
+    Toxic Atrophy every 9 s: a 2.5 s soft channel, stopped by a kick or
+    any crowd control, that does 12 damage and 1 Poison to every hero.
+  - **Recoil**: 25 s after the Spawn appear, the living ones burrow to the
+    centre of the pit and each sends out four lines (1.5 s, 35 damage).
+    Then they are gone.
+  - Health 26,000, not the Juggernaut's 20,000, because mirrored damage
+    feeds it. At 20,000 the crew killed it in about 85 s; the target is
+    about 2.5 minutes.
+- **Pillars:**
+  - Comradery serves: each hero snaps their own tether, damage on the Spawn
+    helps the whole crew kill the boss ("when I win, we win"), and the kick
+    chain needs the kicker and the controllers to share the work.
+  - Creative Builds serves: kicks, crowd control, AoE on the Spawn and
+    damage cooldowns all have a job.
+  - Clarity mostly serves: every avoidable hit is telegraphed (lines, the
+    jet cone, the 520 px reach circle while tethered, cast bars on the
+    Atrophies), and Brood Venom is deliberately unavoidable, as the plan
+    says.
+  - Clarity weakens: the Coil Spawn wear the Gutter Thug's body and the
+    client does not draw mob tints yet, so in a fight they look like
+    trash. The Overlord still borrows the Yard Hulk's body (flagged
+    2026-12-12).
+  - Strategic Crunch is neutral.
+- **Why:** The plan is the design. The plan's own control flag holds: the
+  crew has one hard interrupter (Zephyr's Stolen Breath), so most
+  Atrophies get through. That is kept on purpose.
+- **Measured** (ArenaSim `--instance --brain --walk`, seeds 1-8):
+  - Deaths off: 8 of 8 reach the last boss room. The Overlord dies in
+    115-176 s, and Recoil fired in 2 of 8 seeds (in the others the crew
+    killed every Spawn first).
+  - Deaths on: 3 of 8 finish. The Overlord wipes the crew in 1 seed, and
+    in 2 more seeds it kills 3 heroes, who then wipe on pull 11. That is
+    against 6 of 8 with the trash kits alone (#204).
+  - Typical cast counts: 2 to 4 of 6 to 10 Atrophies kicked. 2 of 8
+    tethers snap; the rest run for the full 8 s.
+- **Flag:** Boss 2 is now where the CPU crew fails, as the plan expected.
+  Teaching the crew's pilots to snap tethers and to share kicks belongs to
+  the walking-crew card.
+- **Not checked by eye:** the fight has not been recorded in the client
+  yet. The Monday demo (12 minutes of play) may reach segment 2.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyBoss.cpp`, `src/EnemyInstance.cpp` (Coil Spawn fixate
+  and cast), `src/EnemySystem.cpp` (mirror, cleanup), `include/ArenaData.h`
+  (`OVL_*`), `tests/arena_sim.cpp` (the Overlord's boss report)
+
 ## 2026-12-13: Segments 2 and 3 trash get their kits
 - **Decision:** The stand-ins of segments 2 and 3 fight with the kits in
   INSTANCE_0_PACKS.md, built as written. Every number is an agent's first

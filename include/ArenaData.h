@@ -1744,6 +1744,58 @@ constexpr float SURGE_LINE_DAMAGE = 40.0f;
 // Venomling: Venom Burst. Its death hits every hero in reach.
 constexpr float BURST_RANGE = 700.0f;
 constexpr float BURST_DAMAGE = 16.0f;
+
+// Boss 2, the Brood Overlord (INSTANCE_0_PLAN.md, "Boss 2"; built as
+// written, 2026-12-13). Target length about 2.5 minutes, two Death Coils.
+// Every number is an agent's first call, for review.
+// Brood Venom: ticking damage on every hero, all fight but the tethers.
+constexpr float OVL_VENOM_EVERY_MS = 2000.0f;
+constexpr float OVL_VENOM_DAMAGE = 5.0f;
+// Toxic Atrophy: three hard casts back to back (kick each one).
+constexpr float OVL_ATROPHY_EVERY_MS = 32000.0f;
+constexpr int OVL_ATROPHY_CHAIN = 3;
+constexpr float OVL_ATROPHY_CAST_MS = 2000.0f;
+constexpr float OVL_ATROPHY_GAP_MS = 700.0f;
+constexpr float OVL_ATROPHY_DAMAGE = 24.0f;
+constexpr int OVL_ATROPHY_POISON = 2;
+// Vindictive Lunge: a burrowing charge along a line at a random hero, then
+// a venom jet frontal aimed at them from where it surfaces.
+constexpr float OVL_LUNGE_EVERY_MS = 19000.0f;
+constexpr float OVL_LUNGE_WINDUP_MS = 1500.0f;
+constexpr float OVL_LUNGE_RANGE = 750.0f;
+constexpr float OVL_LUNGE_HALF_DEG = 5.0f;
+constexpr float OVL_LUNGE_DAMAGE = 40.0f;
+constexpr float OVL_JET_WINDUP_MS = 1300.0f;
+constexpr float OVL_JET_RANGE = 450.0f;
+constexpr float OVL_JET_HALF_DEG = 30.0f;
+constexpr float OVL_JET_DAMAGE = 45.0f;
+constexpr int OVL_JET_POISON = 2;
+// Death Coil, at these shares of its health: a tether on every hero that
+// hurts until it snaps (stand this far away, or dash), at most this long.
+// Then the Coil Spawn come.
+constexpr float OVL_COIL_AT_1 = 0.66f;
+constexpr float OVL_COIL_AT_2 = 0.33f;
+constexpr float OVL_COIL_SNAP_RANGE = 520.0f;
+constexpr float OVL_COIL_DASH_STEP = 22.0f;  // px in one tick: a dash
+constexpr float OVL_COIL_MAX_MS = 8000.0f;
+constexpr float OVL_COIL_DPS = 14.0f;
+// Coil Spawn: five, each fixed on a random hero; damage to them is
+// mirrored onto the Overlord; three cast Toxic Atrophy (a soft channel:
+// a kick or crowd control stops it). After Recoil's delay the living ones
+// burrow to the centre and send out shockwave lines, then are gone.
+constexpr int OVL_SPAWN_COUNT = 5;
+constexpr int OVL_SPAWN_CASTERS = 3;
+constexpr float OVL_SPAWN_RING = 300.0f;
+constexpr float OVL_MIRROR_SHARE = 0.35f;
+constexpr float OVL_SPAWN_CAST_EVERY_MS = 9000.0f;
+constexpr float OVL_SPAWN_CAST_MS = 2500.0f;
+constexpr float OVL_SPAWN_CAST_DAMAGE = 12.0f;
+constexpr float OVL_RECOIL_AFTER_MS = 25000.0f;
+constexpr int OVL_RECOIL_LINES = 4;  // per Spawn
+constexpr float OVL_RECOIL_WINDUP_MS = 1500.0f;
+constexpr float OVL_RECOIL_RANGE = 800.0f;
+constexpr float OVL_RECOIL_HALF_DEG = 4.0f;
+constexpr float OVL_RECOIL_DAMAGE = 35.0f;
 }  // namespace Inst
 }  // namespace Tuning
 
