@@ -313,6 +313,7 @@ uint32_t EnemySystem::spawnHatchling(
   how.gate = -1;
   configureInstanceMob(h, how);
   h.campGuard = false;
+  h.egg = false;
   // Nascent Hunger: fixed on a random hero.
   std::vector<uint32_t> heroes;
   for (const auto& [pid, p] : players) {

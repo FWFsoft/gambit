@@ -257,6 +257,20 @@ def write(w, path):
                 ("mob", "string", "conduit"), ("pack", "int", str(index)),
                 ("pull", "int", str(pull)), ("forces", "int", "0"),
                 ("gate", "int", "-1")]))
+        # Eggs (Hatchlings asleep): on an 8 m ring around the pack, as the
+        # plan draws them. They hatch when stepped on or when the pack is
+        # pulled; no forces.
+        for k in range(pack.get("eggs", 0)):
+            ang = 2 * math.pi * k / pack["eggs"] + 0.4
+            wx, wy = spot(f"{pack['id']} egg {k + 1}",
+                          pack["x"] + math.cos(ang) * 8,
+                          pack["y"] + math.sin(ang) * 8)
+            add("EnemySpawns", P.point_object(next_id[0], f"P{pack['id']}_egg_{k + 1}",
+                                              wx, wy, cy, [
+                ("enemy_type", "string", "venoxarid_grunt"),
+                ("mob", "string", "hatchling"), ("pack", "int", str(index)),
+                ("pull", "int", str(pull)), ("forces", "int", "0"),
+                ("gate", "int", "-1")]))
         pull_of[pack["id"]] = pull
 
     # Bosses (key -> the mob key it plays as). Each holds its segment's exit

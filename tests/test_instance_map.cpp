@@ -53,6 +53,7 @@ int main() {
       continue;  // a boss stands alone in its room
     }
     packs[s.pack].push_back(&s);
+    if (s.mob == InstanceMob::Hatchling) assert(s.forces == 0);  // eggs
     if (s.mob == InstanceMob::Conduit) {
       conduits++;
       assert(s.gate == -1);  // the Colossus holds the door, not its conduits
@@ -87,8 +88,9 @@ int main() {
   assert(bosses[InstanceMob::AltarFiend]->pull == 15);
   assert(bosses[InstanceMob::AltarFiend]->gate == -1);
   assert(colossus && colossus->pull == 10);
-  // Every kind of trash of all three segments is in it (Hatchlings come
-  // from eggs and Conduits bind the Colossus: later cards).
+  // The Brood Pens' eggs: 4 + 4 on the route, 6 in the optional room.
+  assert(kinds[InstanceMob::Hatchling] == 14);
+  // Every kind of trash of all three segments is in it.
   for (InstanceMob m :
        {InstanceMob::Thug, InstanceMob::Enforcer, InstanceMob::Hexer,
         InstanceMob::Hulk, InstanceMob::Ringleader, InstanceMob::BroodHexer,

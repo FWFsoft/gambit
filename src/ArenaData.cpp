@@ -224,8 +224,8 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
        5500.0f, 22.0f, 1.0f, true, false, 0},
       {"bleeder", "Bleeder", EnemyKind::VenoxaridGrunt, false, 2600.0f, 10.0f,
        1.0f, false, false, 0xC83232},
-      // Hatchlings hatch from the Colossus's Slag Spray (eggs are a later
-      // card). Coil Spawn come from Boss 2's Death Coil (EnemyBoss.cpp).
+      // Hatchlings hatch from eggs in the Brood Pens (stepped on, or their
+      // pack pulled) and from the Colossus's Slag Spray. Coil Spawn come from Boss 2's Death Coil (EnemyBoss.cpp).
       // A small killable body: the Diver's (its first plan) is never hurt.
       {"hatchling", "Hatchling", EnemyKind::VenoxaridGrunt, false, 1200.0f,
        8.0f, 0.6f, false, false, 0x80C040},
