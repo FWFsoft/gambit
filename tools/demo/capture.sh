@@ -6,7 +6,12 @@
 # a page that shows all three (tools/demo/README.md).
 #
 #   tools/demo/capture.sh [--minutes 5] [--hero Volgore] [--since <git ref
-#                         or date>] [--out demo_out]
+#                         or date>] [--out demo_out] [--boss-seconds 60]
+#
+# After the run it records a short clip at each boss (the crew starts beside
+# it, with GAMBIT_START_AT), since a few minutes of play only reach the
+# first pulls. --boss-seconds 0 skips them; each clip costs about six times
+# its length.
 #
 # Needs a built Client (build/Client), ffmpeg, and a display: with none
 # set, it starts Xvfb on :99. Software GL is slow, so the game runs at
@@ -21,12 +26,14 @@ HERO=Volgore
 SINCE=""
 OUT=demo_out
 EVERY=10  # record every 10th frame: 6 frames per second of play
+BOSS_SECONDS=60
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --minutes) MINUTES="$2"; shift 2 ;;
     --hero) HERO="$2"; shift 2 ;;
     --since) SINCE="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
+    --boss-seconds) BOSS_SECONDS="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -87,6 +94,32 @@ ffmpeg -loglevel error -y -i test_output/rec_%05d.png \
   -vf "select='not(mod(n\,$STEP))',scale=480:-2,tile=4x3" -frames:v 1 \
   "$OUT/contact.jpg"
 cp "test_output/rec_$(printf %05d "$FRAMES").png" "$OUT/last_frame.png"
+
+# A clip at each boss: the crew starts beside it and fights. Shown at twice
+# real speed, like the run. A clip that fails is left out of the page.
+if [[ "$BOSS_SECONDS" -gt 0 ]]; then
+  for BOSS in B1_iron_juggernaut B2_brood_overlord B3_altar_fiend; do
+    rm -rf test_output && mkdir -p test_output
+    echo "demo: boss clip at $BOSS, $BOSS_SECONDS s of play"
+    if SDL_AUDIODRIVER=dummy GAMBIT_START_AT="$BOSS" ./build/Client \
+        --embedded --instance --autoplay "$HERO" --test-mode \
+        --record "$EVERY" --window-size 1280 720 \
+        --quit-after "$BOSS_SECONDS" > "$OUT/$BOSS.log" 2>&1 &&
+        ls test_output/rec_00001.png >/dev/null 2>&1; then
+      ffmpeg -loglevel error -y -framerate 12 -i test_output/rec_%05d.png \
+        -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p \
+        -vf "scale=960:-2" -movflags +faststart "$OUT/$BOSS.mp4" ||
+        echo "demo: could not encode the $BOSS clip" >&2
+    else
+      echo "demo: the $BOSS clip failed: see $OUT/$BOSS.log" >&2
+    fi
+  done
+  # The page lists whichever clips exist.
+  python3 tools/demo/changes.py --since "$SINCE" --out "$OUT" \
+    --commit "$COMMIT" --started "$STARTED" --hero "$HERO" \
+    --frames "$FRAMES" --log "$OUT/client.log" --sim "$OUT/sim.txt" \
+    --events "$OUT/demo_events.txt"
+fi
 
 
 echo "demo: $OUT/index.html ($FRAMES frames, $(du -h "$OUT/demo.mp4" | cut -f1) video)"

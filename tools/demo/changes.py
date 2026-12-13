@@ -242,6 +242,18 @@ def main():
         route_html = ("<h2>The whole route (headless sim, deaths on)</h2>"
                       f"<ul>{li(route)}</ul><details><summary>Every step"
                       f"</summary><ul>{li(steps)}</ul></details>")
+    bosses = [("B1_iron_juggernaut", "Boss 1, the Iron Juggernaut"),
+              ("B2_brood_overlord", "Boss 2, the Brood Overlord"),
+              ("B3_altar_fiend", "Boss 3, the Altar Fiend")]
+    clips = [(f, t) for f, t in bosses if (out / f"{f}.mp4").exists()]
+    boss_html = ""
+    if clips:
+        boss_html = ("<h2>The bosses</h2><p class=\"meta\">The crew starts "
+                     "beside each boss and fights it, at twice real speed. "
+                     "The run above only reaches the first pulls.</p>" +
+                     "".join(f"<h3>{html.escape(t)}</h3><video src=\"{f}.mp4\""
+                             " controls muted playsinline></video>"
+                             for f, t in clips))
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -252,7 +264,7 @@ def main():
 * {{ box-sizing:border-box; min-width:0; }}
 body {{ background:#101218; color:#e6e6ea; font:16px/1.5 system-ui,sans-serif;
        margin:0 auto; max-width:1000px; padding:24px; }}
-h1 {{ font-size:24px; margin:0 0 4px; }} h2 {{ font-size:18px; margin:28px 0 8px; }}
+h1 {{ font-size:24px; margin:0 0 4px; }} h2 {{ font-size:18px; margin:28px 0 8px; }} h3 {{ font-size:15px; margin:16px 0 6px; }}
 .meta {{ color:#9a9caa; }} video, img {{ width:100%; border-radius:6px;
        background:#000; }} li {{ margin:4px 0; }}
 </style></head><body>
@@ -265,6 +277,7 @@ other three, one instance run from the crash site.</p>
 {timeline_html}
 <h2>Through the run</h2>
 <img src="contact.jpg" alt="Twelve frames from the run, in order">
+{boss_html}
 {route_html}
 <h2>Merged since the last check-in ({html.escape(label)})</h2>
 <ul>{li(pr_items)}</ul>

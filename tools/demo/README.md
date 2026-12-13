@@ -7,6 +7,10 @@
   default Volgore) and the CPU crew the other three. It records the first
   `--minutes` of play (default 5), shown at twice real speed.
 - **Contact sheet** (`contact.jpg`): 12 frames spread over the video.
+- **Boss clips** (`B1_iron_juggernaut.mp4` and so on): a short clip at each
+  boss, `--boss-seconds` of play (default 60, 0 skips them). The crew starts
+  beside the boss (`GAMBIT_START_AT`), because a few minutes of the run only
+  reach the first pulls. They add about 25 minutes to the recording.
 - **The whole route** (`sim.txt`): the headless sim walks the crew from the
   crash site to the last boss room and fights every pull, deaths on. It
   shows how far the build goes and where the crew falls, if it does.
@@ -18,8 +22,8 @@
 
 ```bash
 cmake --build build --target Client ArenaSim
-tools/demo/capture.sh --out demo_out          # about 30 minutes
-tools/demo/capture.sh --minutes 1 --out /tmp/d  # a quick look
+tools/demo/capture.sh --out demo_out          # about 55 minutes
+tools/demo/capture.sh --minutes 1 --boss-seconds 10 --out /tmp/d  # a quick look
 ```
 
 It needs `ffmpeg` and an X display; with no `DISPLAY` set it starts
