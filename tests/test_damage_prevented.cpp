@@ -312,9 +312,9 @@ void testRatingIsScoreAgainstRolePar() {
   }
   // The same score rates higher in a role whose par is lower.
   const int score = 1000;
-  assert(Arena::rolePar(Archetype::Winger) < Arena::rolePar(Archetype::Defender));
-  assert(Arena::ratingPercent(Archetype::Winger, score) >
-         Arena::ratingPercent(Archetype::Defender, score));
+  assert(Arena::rolePar(Archetype::Defender) < Arena::rolePar(Archetype::Playmaker));
+  assert(Arena::ratingPercent(Archetype::Defender, score) >
+         Arena::ratingPercent(Archetype::Playmaker, score));
   // By character: Isaac is a Winger, Suds a Defender.
   assert(Arena::ratingPercent(C::Isaac, 0, score) ==
          Arena::ratingPercent(Archetype::Winger, score));

@@ -1140,11 +1140,14 @@ constexpr float CONTROL_SHARE = 1.0f;
 
 // Rating: a hero's score as a percent of what is par for their role
 // (Archetype order: Defender, Striker, Winger, Playmaker), so a Winger's
-// 1500 and a Striker's 8000 can be told apart by how well each did their
-// job. Par is the mean raw score of that role in ArenaSim over 80 seeds,
-// on the default crew and on Suds/Gravon/Stitches/Zephyr
-// (specs/scoring-and-economy.md). Re-measure when scoring changes.
-constexpr float ROLE_PAR[4] = {3760.0f, 1200.0f, 690.0f, 2280.0f};
+// 15000 and a Playmaker's 30000 can be told apart by how well each did their
+// job. Calibrated on the instance run (ArenaSim, all three segments, the
+// default crew Volgore/Isaac/Mina/Zephyr on the crew brain, 80 seeds, scoring
+// with prevented, crowd control and saves on): par is the role's mean raw
+// score scaled so each of the four tops about a quarter of runs by rating.
+// With one hero per role this is a per-kit par, not a per-role one (see
+// specs/scoring-and-economy.md). Re-measure when scoring or the kits change.
+constexpr float ROLE_PAR[4] = {16600.0f, 25900.0f, 25300.0f, 30500.0f};
 constexpr float CONTROL_APPROACH_S = 1.5f;
 // No one earns more than this from prevention in any PREVENTED_CAP_WINDOW_MS.
 constexpr float PREVENTED_CAP_POINTS = 120.0f;

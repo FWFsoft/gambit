@@ -2518,6 +2518,8 @@ int runPackTrials(const Options& opts, unsigned seed, int pulls) {
   enemies.setDamageMultiplier(opts.enemyDamage);
   enemies.setWoundRules(opts.wound);
   abilities.setPlayerHealingEnabled(opts.partyHealing);
+  abilities.setPreventedScoring(opts.preventedShare, opts.saveScore,
+                                opts.controlShare);
   sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
   director.setQuestionsEnabled(false);
 
@@ -2976,6 +2978,7 @@ int runRouteBatch(Options opts, unsigned seed, int seeds) {
     std::printf("\n");
     std::printf("  %-10s %9s %9s %9s %9s %9s\n", "hero", "DPS", "HPS", "damage",
                 "healing", "score");
+    std::printf("  (per hero below: prevented points, CC points, saves, rating, top-by-raw and top-by-rating runs)\n");
     std::stringstream hs(opts.botList);
     std::string hn;
     while (std::getline(hs, hn, ',')) {
@@ -2984,6 +2987,10 @@ int runRouteBatch(Options opts, unsigned seed, int seeds) {
                   mean(hn + " damage total"), mean(hn + " healing total"),
                   mean(hn + " score"), mean(hn + " damage prevented total"),
                   mean(hn + " taken /s"));
+      std::printf("  %-10s   points: prevented %.0f, CC %.0f, saves %.2f; rating %.0f%%; top raw %.0f/%d, top rating %.0f/%d\n",
+                  "", mean(hn + " prevented points"), mean(hn + " cc points"),
+                  mean(hn + " saves"), mean(hn + " rating"),
+                  sum(hn + " top raw"), seeds, sum(hn + " top rating"), seeds);
     }
   }
   std::printf("\nInstance route batch: %d seeds (%u..%u)%s\n", seeds, seed,
@@ -3096,6 +3103,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
   enemies.setDamageMultiplier(opts.enemyDamage);
   enemies.setWoundRules(opts.wound);
   abilities.setPlayerHealingEnabled(opts.partyHealing);
+  abilities.setPreventedScoring(opts.preventedShare, opts.saveScore,
+                                opts.controlShare);
   sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
   director.setQuestionsEnabled(false);
   for (int t = 0; t < 60 * 120 && director.phase() != Arena::MatchPhase::Round;
@@ -4340,10 +4349,54 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       (*summary)["kill s " + mob + " (from pull start)"] = sum / v.size();
     }
     // Per hero: totals over the whole run and the score the match keeps.
+    // Who tops the run, by raw score and by rating (#198).
+    uint32_t topRaw = 0, topRating = 0;
+    for (auto& [id, p] : players) {
+      if (p.characterId == 0) continue;
+      const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+      if (!kit) continue;
+      auto rate = [&](uint32_t pid) {
+        const Player& q = players.at(pid);
+        return Arena::ratingPercent(Arena::kitInfo(q.characterId)->archetype,
+                                    q.score);
+      };
+      if (!topRaw || p.score > players.at(topRaw).score) topRaw = id;
+      if (!topRating || rate(id) > rate(topRating)) topRating = id;
+    }
     for (auto& [id, p] : players) {
       if (p.characterId == 0) continue;
       const std::string n = nameOf(id) + " ";
       (*summary)[n + "score"] = p.score;
+      if (const Arena::KitInfo* kit = Arena::kitInfo(p.characterId)) {
+        (*summary)[n + "rating"] =
+            Arena::ratingPercent(kit->archetype, p.score);
+        (*summary)[n + "role"] = static_cast<double>(kit->archetype);
+      }
+      (*summary)[n + "top raw"] = id == topRaw ? 1 : 0;
+      (*summary)[n + "top rating"] = id == topRating ? 1 : 0;
+      if (auto tl = abilities.tallies().find(id); tl != abilities.tallies().end()) {
+        double cc = 0;
+        for (int k = static_cast<int>(AbilitySystem::Prevent::Stun);
+             k < static_cast<int>(AbilitySystem::Prevent::Count); k++) {
+          cc += tl->second.prevented[k];
+        }
+        static const char* kinds[] = {"guard", "fortified", "shield",
+                                      "intercept", "share", "cleanse", "taunt",
+                                      "kite", "stun", "root", "slow", "shove",
+                                      "interrupt"};
+        static_assert(sizeof(kinds) / sizeof(kinds[0]) ==
+                      static_cast<size_t>(AbilitySystem::Prevent::Count));
+        for (int k = 0; k < static_cast<int>(AbilitySystem::Prevent::Count); k++) {
+          (*summary)[n + "prevented hp: " + kinds[k]] = tl->second.prevented[k];
+        }
+        (*summary)[n + "prevented hp: self"] = tl->second.preventedSelf;
+        (*summary)[n + "prevented points capped"] = tl->second.preventedCapped;
+        (*summary)[n + "prevented points"] = tl->second.preventedPoints;
+        (*summary)[n + "cc hp"] = cc;
+        // Points the control earned, before the window cap.
+        (*summary)[n + "cc points"] = cc * 0.25 * opts.preventedShare;
+        (*summary)[n + "saves"] = tl->second.saves;
+      }
       auto it = abilities.ledgers().find(id);
       if (it == abilities.ledgers().end()) continue;
       double dmg = 0, heal = 0, prevented = 0;

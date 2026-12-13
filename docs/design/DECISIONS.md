@@ -1098,8 +1098,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   enemy's own damage and cadence, in the same pool and cap as the rest.
   Taunt stays where a hit lands on the taunter, so no time is paid twice.
   (2) **Rating**: each hero's score as a percent of par for their role,
-  `ROLE_PAR` = Defender 3760, Striker 1200, Winger 690, Playmaker 2280
-  (mean raw score per role over 2 x 80 ArenaSim seeds). Shown beside the
+  `ROLE_PAR` (first calibrated on the old arena match, now re-calibrated on
+  the instance run, below). Shown beside the
   raw score on the scoreboard and end screen; the end screen ranks by it,
   and the round's top-scorer infusion goes to the best rating gained.
   Crew score is unchanged. Pillars: Comradery serves (a Winger can be the
@@ -1108,25 +1108,71 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   are no longer scored out of the running). Strategic Crunch trades
   slightly (holding a pack near the crew is worth points, which nudges
   the pilots, not the player, to stay close).
-- **Result of the additions** (80 seeds, current main with the sim fix
-  #200). **Courier beats Isaac's bare kit now: 347 against 120** (it was
-  below before; CC adds about 85 points to Courier, and Isaac's own
-  score is small on this main because the crew is wiped by about 285 s).
-  **The target spread is not met.** Top by rating, default crew:
-  Defender 4, Striker 11, Winger 0, Playmaker 65 (raw: 45/1/0/34);
-  Suds/Gravon/Stitches/Zephyr: Winger 80 (raw: Defender 80). A single par
-  per role cannot balance both crews: Isaac and Stitches are both Wingers
-  and score 147 and 1260, and Zephyr scores 4151 with Isaac and 502 with
-  Stitches. A par fitted to the default crew (Defender 4590, Striker 1720,
-  Winger 180, Playmaker 4330) tops 21/21/19/19 there and leaves Stitches
-  on top in 80 of 80 of the other crew. **Needs a human call**: per-kit par
-  instead of per-role, or fix why Isaac/Stitches/Zephyr scores swing 8x.
-  Also: the default crew is wiped by about 285 s (0 of 20 wins) on current
-  main, so every score here is small against the numbers above (Gravon
-  1500 against 7700); worth a look before trusting any calibration.
+- **Result of the additions on the old arena match** (superseded: that mode
+  is `--legacy-arena` now). One par per role could not balance both legacy
+  crews (Isaac and Stitches are both Wingers and score 147 and 1260; a par
+  fitted to one crew left the other with one hero on top in 80 of 80).
+- **Re-measured on the instance run (2026-12-13).** The default mode is now
+  Instance 0, all three segments (18 steps incl. the bosses), crew Volgore /
+  Isaac / Mina / Zephyr on the crew-brain pilots, permadeath, Rekindle only.
+  ArenaSim's `--prevented-share`, `--control-share` and `--save-score` now
+  work on that run and its batch headline prints, per hero, prevented points,
+  CC points, saves, Rating and how often each hero tops by raw score and by
+  Rating. 80 seeds (20 each from 1, 101, 201, 301) for the default crew with
+  #198 on and off (`--prevented-share 0 --save-score 0`); 40 seeds (10 each)
+  for the idle contrasts. Default crew: 93% wins, 0.34 deaths a run, same
+  with #198 on or off (scoring does not change play).
+
+  | per run, #198 on | Volgore (Def) | Isaac (Win) | Mina (Str) | Zephyr (Play) |
+  |---|---|---|---|---|
+  | raw score, on | 16770 | 25312 | 26488 | 30146 |
+  | raw score, off | 16546 | 14877 | 26419 | 29486 |
+  | prevented points (saves incl.) | 224 | 10435 | 69 | 660 |
+  | of which CC points | 16 | 21 | 45 | 350 |
+  | saves | 0 | 37.2 | 0 | 0 |
+  | Rating at the new par | 101% | 100% | 102% | 99% |
+  | top by raw score, on / off (of 80) | 0 / 0 | 3 / 0 | 2 / 6 | 75 / 74 |
+  | top by Rating, on (new par) | 20 | 19 | 22 | 19 |
+  | top by Rating, off (same par) | 23 | 0 | 39 | 18 |
+
+  New `ROLE_PAR` (Defender, Striker, Winger, Playmaker) = **16600, 25900,
+  25300, 30500**: each hero's mean raw score with #198 on, divided by 1.4
+  (the divisor that fits the four tops to a quarter each; a bare mean as par
+  leaves Mina on top in 10% of runs). Per seed batch the tops range 2 to 9
+  of 20 for every hero, so 15-40% holds in every batch. This is fitted to
+  these 80 seeds, so it is in-sample: it says the four pars are consistent
+  with a fair split, not that the split is robust to the next balance pass.
+  With one hero per role this is **a per-kit par in all but name**: if the
+  roster or a kit changes, `ROLE_PAR` has to be re-measured. A per-kit par
+  (a field on `KitInfo`, measured per hero) is the better long-term design
+  once there are two heroes of one role, which the legacy crews already had.
+  **Idle contrasts** (40 seeds each, #198 on): with Isaac idle the crew wins
+  0 of 40 (3.98 deaths a run, wipes early); with Volgore idle 2 of 40 (3.77
+  deaths). The scores then: Isaac idle, others Volgore 5610 / Mina 4876 /
+  Zephyr 6476 (top by raw: Zephyr 72%, Volgore 20%); Volgore idle, Isaac
+  8754 (3014 prevented points, 3.2 saves, Rating 35%) / Mina 13514 /
+  Zephyr 12261. An idle hero scores about nothing (-95 and -23: only the
+  deaths cost); the crew's raw scores shrink to a third because the run ends
+  at the wipe.
+- **Problem found: Isaac's prevented score is mostly cleanse and saves.** Of
+  Isaac's 10435 prevention points a run, about 6000 are cleansing Wound and
+  Poison (about 16,000 HP "kept off" a run, against about 6,300 HP of Wound and
+  Poison that actually ticked on the crew in a one-seed headline) and about 3,700 are saves (37 a run, a
+  save every 40 s of a ~25 minute run); shields, shares, Kite and CC are the
+  rest. That lifts Isaac from 14.9k to 25.3k, so he rates level with the
+  Striker only because #198 pays him this much. The likely cause (not
+  verified) is that a cleanse is credited with the Wound's whole remaining
+  damage every time, and a Wound that is re-applied and cleansed again is
+  paid again. The cap (120 per 5 s) held back
+  only ~600 points a run, so it is not what bounds him. Needs a human call:
+  credit cleanses once per Wound, or by damage that would have landed in a
+  short horizon; and/or lower the save score or raise the save cooldown for
+  a run this long. Not changed here, because it changes how Isaac plays and
+  scores, not just the numbers.
 - **Status:** Accepted (requested by a human) for scoring damage prevented
   and the Rating; the 1.5x weight, the 100-point save, the 120-per-5 s cap
-  and the par numbers are calibrated and need review.
+  and the par numbers (re-calibrated on the instance run) are **needs
+  review**; so is the cleanse and save credit for Isaac (above).
 - **Where:** `include/ArenaData.h` (`PREVENTED_*`, `SAVE_*`),
   `src/AbilitySystem.cpp` (`creditPrevented`, `creditCleanse`,
   `creditDodge`, saves in `damagePlayer`), `src/EnemySystem.cpp` (Kite),
