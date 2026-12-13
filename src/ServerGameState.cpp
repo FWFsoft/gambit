@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <utility>
 
@@ -66,6 +67,28 @@ ServerGameState::ServerGameState(NetworkServer* server,
     hasShip = true;
     Logger::info("Ship position loaded: (" + std::to_string(shipX) + ", " +
                  std::to_string(shipY) + ")");
+  }
+
+  // A developer's shortcut, to look at one part of an instance without
+  // playing up to it: GAMBIT_START_AT=<spawn name> (e.g. P2-02_egg_1)
+  // starts the crew beside that spawn (GAMBIT_START_OFFSET: how far). Not for play: the doors behind are
+  // still shut.
+  if (MatchDirector::instanceMode && world.tiledMap != nullptr) {
+    if (const char* at = std::getenv("GAMBIT_START_AT")) {
+      for (const EnemySpawn& s : world.tiledMap->getEnemySpawns()) {
+        if (s.name != at) continue;
+        // GAMBIT_START_OFFSET="dx,dy": where from it (default 0,-260).
+        float dx = 0.0f, dy = -260.0f;
+        if (const char* off = std::getenv("GAMBIT_START_OFFSET")) {
+          char* rest = nullptr;
+          dx = std::strtof(off, &rest);
+          if (rest && *rest == ',') dy = std::strtof(rest + 1, nullptr);
+        }
+        shipX = s.x + dx;
+        shipY = s.y + dy;
+        Logger::info(std::string("GAMBIT_START_AT: the crew starts by ") + at);
+      }
+    }
   }
 
   // Isaac's Lifeline bonds to the map's trees, cacti and ruins too, though
@@ -1038,6 +1061,7 @@ void ServerGameState::broadcastStateUpdate() {
       if (enemy.offBalanceMs > 0.0f) state.flags3 |= EnemyFlags3::OffBalance;
       if (enemy.heavyPoise()) state.flags3 |= EnemyFlags3::HeavyPoise;
       if (enemy.stormCellBy != 0) state.flags3 |= EnemyFlags3::StormCell;
+      if (enemy.egg) state.flags3 |= EnemyFlags3::Egg;
       state.mob = static_cast<uint8_t>(enemy.mob);
       state.storm = static_cast<uint8_t>(
           std::min(255.0f, std::round(enemy.stormStored)));
