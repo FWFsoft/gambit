@@ -4696,6 +4696,55 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
          IM_COL32(255, 70, 60, 255), 17.0f, Text::cstr(Text::Id::WorldDiverWarning));
   }
 
+  // Hellbrand (the Altar Fiend): a burning sigil on every branded hero, the
+  // ring closing as the burst nears, the stacks and seconds over them, and
+  // for your own hero, the cure. Everyone sees it, so a friend can be told
+  // where the Sweep lands.
+  for (const auto& [id, view] : arena->players()) {
+    const PlayerState& state = view.state;
+    if (state.hellbrand == 0 || state.health <= 0.0f) continue;
+    if (!view.hasPosition && id != me) continue;
+    float vx = view.x, vy = view.y;
+    if (id == me) {
+      vx = local.x;
+      vy = local.y;
+    }
+    ImVec2 feet = toZoomedScreen(vx, vy);
+    const float left = std::min(1.0f, state.hellbrandSecs /
+                                          (Arena::Tuning::Inst::ALT_BRAND_MS / 1000.0f));
+    const float heat = std::min(1.0f, state.hellbrand /
+                                          static_cast<float>(Arena::Tuning::Inst::ALT_BRAND_MAX));
+    const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * (6.0f + 10.0f * (1.0f - left)));
+    const float r = (34.0f + 30.0f * left) * camera->zoom;
+    dl->AddCircleFilled(feet, r, IM_COL32(200, 30, 20, static_cast<int>(30 + 50 * heat)), 32);
+    dl->AddCircle(feet, r, IM_COL32(255, 110, 40, static_cast<int>(150 + 105 * pulse)),
+                  32, 2.0f + 2.0f * heat);
+    // The brand itself: an inked, inverted triangle with a bar.
+    const CharacterDefinition* heroDef =
+        CharacterRegistry::instance().getCharacter(state.characterId);
+    const ActorSheet* heroActor = heroDef ? actorFor(heroDef->name) : nullptr;
+    float height = (heroActor ? heroActor->pivotY * 0.82f : 60.0f) * camera->zoom;
+    ImVec2 sigil(feet.x, feet.y - height - 30.0f);
+    const float s = 11.0f;
+    const ImU32 ink = IM_COL32(14, 6, 8, 255);
+    const ImU32 fire = IM_COL32(255, static_cast<int>(150 - 90 * heat), 40, 255);
+    ImVec2 a(sigil.x - s, sigil.y - s * 0.7f), b(sigil.x + s, sigil.y - s * 0.7f),
+        c(sigil.x, sigil.y + s);
+    dl->AddTriangleFilled(a, b, c, ink);
+    dl->AddTriangle(a, b, c, fire, 2.5f);
+    dl->AddLine(ImVec2(sigil.x - s * 0.5f, sigil.y - s * 0.15f),
+                ImVec2(sigil.x + s * 0.5f, sigil.y - s * 0.15f), fire, 2.0f);
+    const std::string label = Text::fmt(
+        Text::Id::WorldHellbrand, {{"stacks", static_cast<int>(state.hellbrand)},
+                                   {"seconds", static_cast<int>(state.hellbrandSecs)}});
+    text(dl, ImVec2(sigil.x, sigil.y - s - 20.0f), fire, 15.0f, label.c_str());
+    if (id == me) {
+      text(dl, ImVec2(sigil.x, sigil.y - s - 38.0f),
+           IM_COL32(255, 230, 200, static_cast<int>(180 + 75 * pulse)), 14.0f,
+           Text::cstr(Text::Id::WorldHellbrandCure));
+    }
+  }
+
   // Enemies: health bar once hurt (always for elites and the boss)
   for (const auto& [id, view] : arena->enemies()) {
     if (view.dying) continue;

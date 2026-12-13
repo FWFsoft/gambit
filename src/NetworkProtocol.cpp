@@ -126,6 +126,8 @@ std::vector<uint8_t> serialize(const StateUpdatePacket& packet) {
     writeUint8(buffer, player.kitMode);
     writeUint8(buffer, player.kitMeter);
     writeUint32(buffer, player.linkId);
+    writeUint8(buffer, player.hellbrand);
+    writeUint8(buffer, player.hellbrandSecs);
   }
 
   assert(buffer.size() == 7 + packet.players.size() * PLAYER_STATE_BYTES);
@@ -276,6 +278,10 @@ StateUpdatePacket deserializeStateUpdate(const uint8_t* data, size_t size) {
     offset += 1;
     player.linkId = readUint32(data + offset);
     offset += 4;
+    player.hellbrand = readUint8(data + offset);
+    offset += 1;
+    player.hellbrandSecs = readUint8(data + offset);
+    offset += 1;
 
     packet.players.push_back(player);
   }

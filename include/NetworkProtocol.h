@@ -204,8 +204,12 @@ struct PlayerState {
   // Another player the kit is joined to, 0 = none (Isaac: the ally carrying
   // his Blessing, so every client can show who is blessed).
   uint32_t linkId = 0;
+  // Boss marks on this hero, so every client can show them: the Altar
+  // Fiend's Hellbrand stacks and the seconds until they burst.
+  uint8_t hellbrand = 0;
+  uint8_t hellbrandSecs = 0;
 };
-constexpr size_t PLAYER_STATE_BYTES = 109;
+constexpr size_t PLAYER_STATE_BYTES = 111;
 
 struct StateUpdatePacket {
   PacketType type = PacketType::StateUpdate;

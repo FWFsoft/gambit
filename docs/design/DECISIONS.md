@@ -21,6 +21,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-13: Hellbrand shows on the branded hero
+- **Decision:** every hero carrying the Altar Fiend's Hellbrand now shows
+  it, on every client. There is a burning ring at their feet that closes and
+  pulses faster as the burst nears, an inked brand sigil over their head
+  (redder with more stacks), and "HELLBRAND xN  Ns" (stacks, and seconds
+  until it bursts). Your own hero also gets "stand in the Flaying Sweep". The server sends the stacks and
+  seconds in the player state, which grows by 2 bytes to 111.
+- **Pillars:** Clarity (the Boss 3 design review flagged that Hellbrand had
+  no icon, so a hero could carry 12 stacks without knowing it). Comradery:
+  the mark shows on allies too, so the crew can call who needs the Sweep.
+- **Why:** the brand is the fight's main personal mechanic, and the cure
+  (step into a hit you would normally dodge) goes against instinct. It needs
+  to read at a glance, together with what to do about it. The mark goes over
+  the head because the effect frames are easy to miss in the middle of a
+  boss fight. Not done yet: drawing the Rite beams (still
+  tethers) and the Warden body.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (drawOverhead), `include/NetworkProtocol.h`,
+  `src/NetworkProtocol.cpp`, `src/ServerGameState.cpp`, text keys
+  `world.hellbrand` and `world.hellbrand_cure`
+
 ## 2026-12-13: Instance mobs wear their own tint and size; eggs look like eggs
 - **Decision:**
   - **Tints and sizes:** the client now draws each instance mob with its
