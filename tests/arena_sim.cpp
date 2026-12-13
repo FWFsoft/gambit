@@ -51,6 +51,9 @@
 //                            whole end state as round 1 starts, by name or
 //                            spec number 1..18, and never slots again)
 //            [--bare Name]  (that bot keeps an empty suit: its bare kit)
+//            [--tier3-cap N] [--hv-max N] (breadth rules, G5 #127: tier-3
+//                            talents a suit holds, 0 = no limit; genera and
+//                            buffs Hybrid Vigor counts in all, 10 = no limit)
 //            [--seeds N]    (balance table, issue #113: play one match on
 //                            each of N seeds, starting at --seed, and print
 //                            per-hero averages; implies --quiet)
@@ -1190,6 +1193,8 @@ void printTable(const Options& opts, unsigned firstSeed,
   for (const std::string& name : opts.bare) {
     std::printf("Bare: %s keeps an empty suit\n", name.c_str());
   }
+  std::printf("Breadth: tier-3 talents per suit %d (0 = no limit)\n",
+              Arena::suitTier3Cap());
   std::printf("Per hero, mean per match:\n\n");
   std::printf("%-11s %-9s %10s %6s %9s %9s %8s %9s %9s\n", "hero", "role",
               "<half hp s", "downs", "hp lost", "heal out", "heal %",
@@ -3677,6 +3682,8 @@ int main(int argc, char** argv) {
       }
       opts.presets[name] = build;
     } else if (arg == "--bare") opts.bare.insert(next());
+    else if (arg == "--tier3-cap") Arena::setSuitTier3Cap(std::stoi(next()));
+    else if (arg == "--hv-max") Infusions::setHybridVigorMaxCount(std::stoi(next()));
     else if (arg == "--pack") packPulls = std::max(1, std::stoi(next()));
     else if (arg == "--brain") opts.brain = true;
     else if (arg == "--human") opts.human = next();

@@ -779,7 +779,8 @@ enum class NodeState : uint8_t {
   Open,    // can take an infusion now
   Filled,
   Closed,  // another option in this tier was chosen
-  Later    // its tier opens in a later round (suitTierCap)
+  Later,   // its tier opens in a later round (suitTierCap)
+  Capped   // tier 3, but the suit already holds suitTier3Cap() of them
 };
 // The deepest tree tier that can be filled this far into the match: two
 // tiers on the first night, a third from the second, all four from the
@@ -790,6 +791,19 @@ inline int suitTierCap(int round) {
   if (round <= 0) return SUIT_TIER_CAP[0];
   return SUIT_TIER_CAP[round >= 3 ? 3 : round];
 }
+// Breadth (G5 follow-up, #127): a suit holds at most this many tier-3
+// talents (0 = no limit). A deep build takes two, its deep tree's and its
+// shallow tree's, so the limit only bites a suit that goes wide: four
+// trees to tier 3 bought four tier-3 talents for the infusions a deep build
+// spends on one tier 3, one tier 4 and its capstone. Infusions never come
+// back out, so choosing which trees get a tier 3 is a real commitment.
+constexpr int SUIT_TIER3_CAP = 2;
+// The limit in force: SUIT_TIER3_CAP, unless ArenaSim's --tier3-cap set
+// another for a comparison run.
+int suitTier3Cap();
+void setSuitTier3Cap(int cap);  // ArenaSim only
+// Tier-3 nodes filled in a suit whose nodes hold `nodeGenus`.
+int filledTier3(const Genus* nodeGenus);
 NodeState nodeState(const Genus* nodeGenus, bool coreFilled, int node,
                     int maxTier = 4);
 

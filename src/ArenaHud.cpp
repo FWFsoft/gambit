@@ -2624,6 +2624,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
         label = IM_COL32(255, 230, 180, 255);
         break;
       case NodeState::Closed:
+      case NodeState::Capped:  // the suit's tier-3 talents are all taken
         fill = IM_COL32(14, 15, 22, 255);
         ring = IM_COL32(255, 255, 255, 18);
         label = IM_COL32(110, 110, 120, 120);
@@ -2638,8 +2639,9 @@ void ArenaView::drawSuitScreen(bool intermission) {
     }
     // An attuned tree's deep slots wear its genus.
     Genus attuned = suit.attuned[static_cast<int>(node.tree)];
-    if (attuned != Genus::None && state != NodeState::Filled &&
-        state != NodeState::Closed && node.tier >= 3) {
+    const bool shut = state == NodeState::Closed || state == NodeState::Capped;
+    if (attuned != Genus::None && state != NodeState::Filled && !shut &&
+        node.tier >= 3) {
       ring = genusColor(attuned, 0.9f);
     }
     dl->AddCircleFilled(at, nodeRadius, fill, 28);
@@ -2662,7 +2664,7 @@ void ArenaView::drawSuitScreen(bool intermission) {
            letter);
       gradePips(dl, ImVec2(at.x, at.y + 9.0f), suit.grades[i],
                 IM_COL32(255, 255, 255, 235), false, 2.2f);
-    } else if (state != NodeState::Closed && node.tier >= 3) {
+    } else if (!shut && node.tier >= 3) {
       // What the slot needs: two hollow dots for Refined, three for
       // Exalted.
       gradePips(dl, at, Arena::tierMinGrade(node.tier),
@@ -2726,6 +2728,14 @@ void ArenaView::drawSuitScreen(bool intermission) {
           ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f),
                              "%s", Text::cstr(Text::Id::SuitNodeClosesRow));
         }
+        if (node.tier == 3 && Arena::suitTier3Cap() > 0) {
+          ImGui::TextColored(
+              ImVec4(1.0f, 0.6f, 0.4f, 1.0f), "%s",
+              Text::fmt(Text::Id::SuitNodeTier3Count,
+                        {{"n", Arena::filledTier3(suit.nodes) + 1},
+                         {"cap", Arena::suitTier3Cap()}})
+                  .c_str());
+        }
         if (pickedGrade >= Arena::GRADE_REFINED && attuned == Genus::None) {
           ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f),
                              "%s",
@@ -2752,6 +2762,11 @@ void ArenaView::drawSuitScreen(bool intermission) {
         ImGui::TextDisabled("%s", Text::cstr(Text::Id::SuitNodeOpen));
       } else if (state == NodeState::Closed) {
         ImGui::TextDisabled("%s", Text::cstr(Text::Id::SuitNodeClosed));
+      } else if (state == NodeState::Capped) {
+        ImGui::TextDisabled(
+            "%s",
+            Text::fmt(Text::Id::SuitNodeCapped, {{"cap", Arena::suitTier3Cap()}})
+                .c_str());
       } else {
         ImGui::TextDisabled(
             "%s", Text::cstr(suit.core == Genus::None

@@ -42,6 +42,9 @@ void resetLoadout(Player& player);
 void resetForRound(Player& player);
 // Max health the slotted items add (Hide).
 float maxHealthBonus(const Player& player);
+// ArenaSim only (--hv-max): how many genera and buffs Hybrid Vigor counts
+// in all (TalentTuning HYBRID_VIGOR_MAX_COUNT in the game).
+void setHybridVigorMaxCount(int count);
 
 // ---- core ability -----------------------------------------------------------
 // specs/infusion-builds.md, Part 0 (#112).
