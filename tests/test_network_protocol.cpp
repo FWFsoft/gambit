@@ -177,6 +177,7 @@ TEST(ArenaPacketsRoundTrip) {
     a.plays = 7;
     a.preventedScore = 567;
     a.saves = 3;
+    a.rating = 137;
     m.players.push_back(a);
     m.players.push_back(MatchPlayerState());
     auto bytes = serialize(m);
@@ -211,6 +212,7 @@ TEST(ArenaPacketsRoundTrip) {
     assert(out.players[0].plays == 7);
     assert(out.players[0].preventedScore == 567);
     assert(out.players[0].saves == 3);
+    assert(out.players[0].rating == 137);
   }
   {
     InfusionSlotPacket slot;

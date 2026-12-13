@@ -32,7 +32,7 @@
 //            (assets/maps/planet.tmx: the real map, with water; about 7 s of
 //            CPU per seed against arena.tmx's 3 s)
 //            [--slow-tick-ms 250] (report ticks slower than this on stderr)
-//            [--pilot Name:0..100] [--no-party-healing] [--prevented-share 1.25] [--save-score 40] [--enemy-damage 1.0] [--question-damage x] [--roaming-packs] [--no-prowlers]
+//            [--pilot Name:0..100] [--no-party-healing] [--prevented-share 1.25] [--control-share 1.0] [--save-score 40] [--enemy-damage 1.0] [--question-damage x] [--roaming-packs] [--no-prowlers]
 //            [--wound-refresh 0|1] [--wound-cap N] [--wound-cap-all N] [--wound-scale 0|1]
 //            [--rounds N]     (stop at the end of N rounds, before the boss)
 //            [--god] [--minutes 20] [--seed N] [--quiet] [--expect victory]
@@ -539,6 +539,7 @@ const char* phaseName(Arena::MatchPhase phase) {
 struct HeroStats {
   std::string name;
   const char* archetype = "?";
+  Arena::Archetype role = Arena::Archetype::Defender;  // for the rating
   float underHalfSec = 0.0f;  // alive, in a fight, below half health
   int downs = 0;
   // Health lost, sampled every tick: every source counts (hits, damage
@@ -670,6 +671,7 @@ struct Options {
   bool quiet = false;
   bool partyHealing = true;
   float preventedShare = Arena::Tuning::PREVENTED_SHARE;
+  float controlShare = Arena::Tuning::CONTROL_SHARE;
   int saveScore = Arena::Tuning::SAVE_SCORE;
   bool roamingPacks = false;
   bool prowlers = true;
@@ -1229,19 +1231,24 @@ void printScoring(const std::vector<RunStats>& runs) {
   const size_t n = runs.size();
   assert(n > 0);
   const size_t heroCount = runs[0].heroes.size();
+  // The top of a match is the best rating (score against par for the role).
+  auto rating = [](const HeroStats& s) {
+    return Arena::ratingPercent(s.role, s.score);
+  };
   std::vector<int> topCount(heroCount, 0);
   for (const RunStats& r : runs) {
     size_t best = 0;
     for (size_t h = 1; h < r.heroes.size(); h++) {
-      if (r.heroes[h].score > r.heroes[best].score) best = h;
+      if (rating(r.heroes[h]) > rating(r.heroes[best])) best = h;
     }
     topCount[best]++;
   }
-  std::printf("\nScoring, mean per match (setup = crew damage on enemies you "
+  std::printf("\nScoring, mean per match (top = best rating; setup = crew damage on enemies you "
               "controlled or moved):\n");
   std::printf("%-11s %-9s %7s %6s %7s %7s %10s %6s %8s %7s %6s %6s %5s\n",
               "hero", "role", "score", "+/-se", "setup", "setup%", "setup dmg",
               "plays", "caught", "prevent", "prev%", "saves", "top");
+  std::vector<float> ratingPct(heroCount, 0.0f);
   for (size_t h = 0; h < heroCount; h++) {
     float score = 0, setup = 0, setupDamage = 0, prevent = 0;
     double scoreSum = 0.0, scoreSq = 0.0;
@@ -1259,6 +1266,9 @@ void printScoring(const std::vector<RunStats>& runs) {
       saves += s.saves;
     }
     const HeroStats& first = runs[0].heroes[h];
+    double ratingSum = 0.0;
+    for (const RunStats& r : runs) ratingSum += rating(r.heroes[h]);
+    ratingPct[h] = static_cast<float>(ratingSum / static_cast<double>(n));
     // Standard error of the mean score, to tell a build from seed noise.
     const double meanD = scoreSum / static_cast<double>(n);
     const double var =
@@ -1269,17 +1279,19 @@ void printScoring(const std::vector<RunStats>& runs) {
     const float se = static_cast<float>(std::sqrt(var / static_cast<double>(n)));
     std::printf(
         "%-11s %-9s %7.0f %6.0f %7.0f %6.1f%% %10.0f %6.2f %8.1f %7.0f %5.1f%% "
-        "%6.2f %4d/%zu\n",
+        "%6.2f %4d/%zu   rating %4.0f%%\n",
         first.name.c_str(), first.archetype, mean, se, setup / n,
         score > 0.0f ? 100.0f * setup / score : 0.0f, setupDamage / n,
         static_cast<float>(plays) / n,
         plays > 0 ? static_cast<float>(caught) / plays : 0.0f, prevent / n,
         score > 0.0f ? 100.0f * prevent / score : 0.0f,
-        static_cast<float>(saves) / n, topCount[h], n);
+        static_cast<float>(saves) / n, topCount[h], n, ratingPct[h]);
   }
   // Damage prevented, by how (enemy damage kept off crewmates, per match).
   static const char* kinds[] = {"guard", "fortified", "shield", "intercept",
-                                "share", "cleanse", "taunt", "kite"};
+                                "share", "cleanse", "taunt", "kite",
+                                "stun", "root", "slow", "shove",
+                                "interrupt"};
   static_assert(sizeof(kinds) / sizeof(kinds[0]) ==
                 static_cast<size_t>(AbilitySystem::Prevent::Count));
   std::printf("\nDamage prevented, HP per match (kept off crewmates by how; "
@@ -1301,20 +1313,47 @@ void printScoring(const std::vector<RunStats>& runs) {
     for (float v : by) std::printf(" %9.0f", v / n);
     std::printf(" %9.0f %8.1f\n", self / n, capped / n);
   }
-  // Top score by archetype (the role each hero played).
-  std::map<std::string, int> topRole;
-  for (const RunStats& r : runs) {
-    size_t best = 0;
-    for (size_t h = 1; h < r.heroes.size(); h++) {
-      if (r.heroes[h].score > r.heroes[best].score) best = h;
+  // Top score by archetype (the role each hero played), raw and by rating,
+  // and the raw mean per role (what Tuning::ROLE_PAR is calibrated from:
+  // ROLEMEAN role sum-of-scores count, to pool across batches).
+  for (int byRating = 0; byRating < 2; byRating++) {
+    std::map<std::string, int> topRole;
+    for (const RunStats& r : runs) {
+      size_t best = 0;
+      auto value = [&](const HeroStats& s) {
+        return byRating ? Arena::ratingPercent(s.role, s.score) : s.score;
+      };
+      for (size_t h = 1; h < r.heroes.size(); h++) {
+        if (value(r.heroes[h]) > value(r.heroes[best])) best = h;
+      }
+      topRole[r.heroes[best].archetype]++;
     }
-    topRole[r.heroes[best].archetype]++;
+    std::printf(byRating ? "Top rating by role:" : "Top score by role:");
+    for (const char* role : {"Defender", "Striker", "Winger", "Playmaker"}) {
+      std::printf(" %s %d", role, topRole[role]);
+    }
+    std::printf(" (of %zu)\n", n);
   }
-  std::printf("Top score by role:");
-  for (const char* role : {"Defender", "Striker", "Winger", "Playmaker"}) {
-    std::printf(" %s %d", role, topRole[role]);
+  {
+    // One line per hero per match, for calibrating Tuning::ROLE_PAR offline.
+    for (size_t k = 0; k < runs.size(); k++) {
+      for (const HeroStats& s : runs[k].heroes) {
+        std::printf("RUNSCORE %zu %s %s %d\n", k, s.name.c_str(), s.archetype,
+                    s.score);
+      }
+    }
+    std::map<std::string, std::pair<double, int>> roleScore;
+    for (const RunStats& r : runs) {
+      for (const HeroStats& s : r.heroes) {
+        roleScore[s.archetype].first += s.score;
+        roleScore[s.archetype].second++;
+      }
+    }
+    for (const auto& [role, sum] : roleScore) {
+      std::printf("ROLEMEAN %s %.0f %d\n", role.c_str(), sum.first,
+                  sum.second);
+    }
   }
-  std::printf(" (of %zu)\n", n);
 }
 
 // CPU builds (H3, #123): which end-state build each hero worked toward
@@ -1628,7 +1667,8 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
   sim.game().getEnemySystem()->setWoundRules(opts.wound);
   sim.game().getAbilitySystem()->setPlayerHealingEnabled(opts.partyHealing);
   sim.game().getAbilitySystem()->setPreventedScoring(opts.preventedShare,
-                                                     opts.saveScore);
+                                                     opts.saveScore,
+                                                     opts.controlShare);
   sim.game().getEffectManager()->setPlayerHealingEnabled(opts.partyHealing);
   if (opts.god) sim.setGodMode();
   if (opts.suits) sim.setFullSuits();
@@ -1913,6 +1953,7 @@ int runMatch(const Options& opts, unsigned seed, RunStats& out) {
     hero.name = bot.name;
     const Arena::KitInfo* kit = Arena::kitInfo(bot.characterId);
     hero.archetype = kit ? Arena::archetypeName(kit->archetype) : "?";
+    if (kit) hero.role = kit->archetype;
     hero.downs = player.deaths;
     hero.score = player.score;
     hero.setupPoints = player.setupPoints;
@@ -4437,6 +4478,8 @@ int main(int argc, char** argv) {
       opts.partyHealing = false;
     } else if (arg == "--prevented-share") {
       opts.preventedShare = std::max(0.0f, std::stof(next()));
+    } else if (arg == "--control-share") {
+      opts.controlShare = std::max(0.0f, std::stof(next()));
     } else if (arg == "--save-score") {
       opts.saveScore = std::max(0, std::stoi(next()));
     } else if (arg == "--question-damage") {

@@ -205,6 +205,124 @@ void testNoSaveWhenTheyGoDownAnyway() {
   std::cout << "  ok: no save when they go down anyway\n";
 }
 
+// --- Crowd control credit (Tuning::CONTROL_SHARE) -------------------------
+
+// The grunt next to the target, held by `by` with `type`, for `ms`.
+void holdGrunt(World& w, EffectType type, uint32_t by, float x = 2030.0f) {
+  Enemy* g = w.enemies.find(w.grunt);
+  assert(g);
+  g->x = x;
+  g->y = 0.0f;
+  w.combat.applyToEnemy(*g, type, 1, by, 5000.0f);
+}
+void tickEnemies(World& w, float ms) {
+  for (float t = 0.0f; t < ms; t += TICK_MS) {
+    w.enemies.update(TICK_MS, w.players, &w.effects);
+  }
+}
+
+void testStunScoresForTheStunner() {
+  World w;
+  holdGrunt(w, EffectType::Stunned, HELPER);
+  tickEnemies(w, 1000.0f);
+  const float kept = w.tally(HELPER).prevented[static_cast<int>(Prevent::Stun)];
+  const Arena::EnemyKindDef& def = Arena::enemyDef(EnemyKind::VenoxaridGrunt);
+  const float expected = w.enemies.find(w.grunt)->damage * 1000.0f /
+                         (def.windupMs + def.cooldownMs);
+  assert(kept > 0.0f);
+  assert(std::fabs(kept - expected) < expected * 0.05f &&
+         "the hits it would have landed in that time");
+  assert(near(w.points(HELPER), kept * HEAL_RATE * T::PREVENTED_SHARE));
+  assert(w.points(TARGET) == 0.0f);
+  std::cout << "  ok: a stun scores the hits it kept off a crewmate\n";
+}
+
+void testNoCreditWhenNoCrewmateIsThreatened() {
+  World w;
+  holdGrunt(w, EffectType::Stunned, HELPER, 6000.0f);  // far from everyone
+  tickEnemies(w, 1000.0f);
+  assert(w.points(HELPER) == 0.0f);
+  std::cout << "  ok: holding an enemy nobody is near scores nothing\n";
+}
+
+void testControlOfYourselfScoresTheSelfShare() {
+  World w;
+  w.helper().x = 2030.0f;  // the only hero in reach is the one who stuns
+  w.players.erase(TARGET);
+  holdGrunt(w, EffectType::Stunned, HELPER, 2060.0f);
+  tickEnemies(w, 1000.0f);
+  const float kept = w.tally(HELPER).preventedSelf;
+  assert(kept > 0.0f);
+  assert(near(w.points(HELPER), kept * HEAL_RATE * T::PREVENTED_SHARE *
+                                    T::PREVENTED_SELF_SHARE));
+  std::cout << "  ok: control that only protects yourself earns the self share\n";
+}
+
+void testSlowCountsOnlyOnTheWayIn() {
+  World w;
+  // In reach: a slow does not stop an attack, so it earns nothing.
+  holdGrunt(w, EffectType::Slow, HELPER, 2030.0f);
+  tickEnemies(w, 500.0f);
+  assert(w.points(HELPER) == 0.0f);
+  // On its way in, it earns the share of the approach it lost.
+  World v;
+  Enemy* g = v.enemies.find(v.grunt);
+  const float reach = g->attackRange + 15.0f;
+  holdGrunt(v, EffectType::Slow, HELPER, 2000.0f + reach + g->speed * 0.5f);
+  tickEnemies(v, 100.0f);
+  assert(v.tally(HELPER).prevented[static_cast<int>(Prevent::Slow)] > 0.0f);
+  std::cout << "  ok: a slow scores on the way in, not in reach\n";
+}
+
+void testTauntIsNotCreditedTwice() {
+  World w;
+  holdGrunt(w, EffectType::Stunned, TARGET);
+  Enemy* g = w.enemies.find(w.grunt);
+  g->tauntedBy = HELPER;
+  g->tauntMs = 4000.0f;
+  tickEnemies(w, 500.0f);
+  // The stunner (TARGET) is credited for the stun; the taunter gets nothing
+  // for the same time. Taunt scores only where a hit lands on the taunter.
+  assert(w.tally(HELPER).prevented[static_cast<int>(Prevent::Taunt)] == 0.0f);
+  assert(w.points(HELPER) == 0.0f);
+  std::cout << "  ok: control and taunt are not double counted\n";
+}
+
+void testControlSharesTheWindowCap() {
+  World w;
+  holdGrunt(w, EffectType::Stunned, HELPER);
+  w.combat.creditPrevented(HELPER, w.target(), 100000.0f, Prevent::Guard);
+  const float before = w.points(HELPER);
+  assert(near(before, T::PREVENTED_CAP_POINTS));
+  tickEnemies(w, 1000.0f);
+  assert(near(w.points(HELPER), before) && "the cap is one pool");
+  assert(w.tally(HELPER).preventedCapped > 0.0f);
+  std::cout << "  ok: crowd control credit shares the cap\n";
+}
+
+void testRatingIsScoreAgainstRolePar() {
+  using Arena::Archetype;
+  for (Archetype role : {Archetype::Defender, Archetype::Striker,
+                         Archetype::Winger, Archetype::Playmaker}) {
+    const float par = Arena::rolePar(role);
+    assert(par > 0.0f);
+    assert(Arena::ratingPercent(role, static_cast<int>(par)) == 100);
+    assert(Arena::ratingPercent(role, 0) == 0);
+    assert(Arena::ratingPercent(role, static_cast<int>(par * 2.0f)) == 200);
+  }
+  // The same score rates higher in a role whose par is lower.
+  const int score = 1000;
+  assert(Arena::rolePar(Archetype::Winger) < Arena::rolePar(Archetype::Defender));
+  assert(Arena::ratingPercent(Archetype::Winger, score) >
+         Arena::ratingPercent(Archetype::Defender, score));
+  // By character: Isaac is a Winger, Suds a Defender.
+  assert(Arena::ratingPercent(C::Isaac, 0, score) ==
+         Arena::ratingPercent(Archetype::Winger, score));
+  assert(Arena::ratingPercent(C::Suds, 0, score) ==
+         Arena::ratingPercent(Archetype::Defender, score));
+  std::cout << "  ok: rating is score against the role's par\n";
+}
+
 }  // namespace
 
 int main() {
@@ -219,6 +337,13 @@ int main() {
   testTauntScoresAsHelp();
   testSaveOncePerCooldown();
   testNoSaveWhenTheyGoDownAnyway();
+  testStunScoresForTheStunner();
+  testNoCreditWhenNoCrewmateIsThreatened();
+  testControlOfYourselfScoresTheSelfShare();
+  testSlowCountsOnlyOnTheWayIn();
+  testTauntIsNotCreditedTwice();
+  testControlSharesTheWindowCap();
+  testRatingIsScoreAgainstRolePar();
   std::cout << "All damage prevented tests passed\n";
   return 0;
 }

@@ -368,6 +368,11 @@ class EnemySystem {
                    float deltaTime);
   void finishVolley(Enemy& enemy, std::unordered_map<uint32_t, Player>& players);
   // Miasma: the pack's rot on heroes standing in it.
+  // Crowd control credit (Tuning::CONTROL_SHARE): one tick of the hits this
+  // enemy would have landed on a crewmate had a hero not held it.
+  void creditControl(const Enemy& enemy,
+                     const std::unordered_map<uint32_t, Player>& players,
+                     EffectManager* effectManager, float deltaTimeMs);
   void updateMiasma(std::unordered_map<uint32_t, Player>& players,
                     EffectManager* effectManager, float deltaTime);
   float miasmaMs = 0.0f;

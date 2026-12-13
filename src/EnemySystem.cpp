@@ -617,6 +617,7 @@ void EnemySystem::update(float deltaTime,
     updateEnemy(it->second, players, deltaTime, effectManager);
     it = enemies.find(id);
     if (it != enemies.end() && it->second.state != EnemyState::Dead) {
+      creditControl(it->second, players, effectManager, deltaTime);
       blockOnHeroes(it->second, players, effectManager);
     }
     // A cast that left its windup without finishing was interrupted.
@@ -2818,6 +2819,78 @@ void EnemySystem::finishVolley(Enemy& enemy,
   }
 }
 
+void EnemySystem::creditControl(
+    const Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    EffectManager* effectManager, float deltaTimeMs) {
+  if (!combat || !effectManager || enemy.state == EnemyState::Dead ||
+      enemy.ccImmune || enemy.passive || enemy.trainingDummy != 0 ||
+      enemy.targetShip || Arena::isCivilian(enemy.type) ||
+      Arena::isPrisoner(enemy.type)) {
+    return;
+  }
+  const Arena::EnemyKindDef& def = Arena::enemyDef(enemy.type);
+  const float period = def.windupMs + def.cooldownMs;
+  if (period <= 0.0f || enemy.damage <= 0.0f) return;
+
+  // One control per enemy per tick, the hardest first.
+  const ActiveEffects& fx = effectManager->getEnemyEffects(enemy.id);
+  uint32_t by = 0;
+  AbilitySystem::Prevent kind = AbilitySystem::Prevent::Stun;
+  float factor = 0.0f;
+  bool approach = false;  // counts only on the way in, not in range
+  if (const EffectInstance* e = fx.findEffect(EffectType::Stunned)) {
+    by = e->sourceId;
+    factor = 1.0f;
+  } else if (const EffectInstance* e2 = fx.findEffect(EffectType::Grappled)) {
+    by = e2->sourceId;
+    factor = 1.0f;
+  } else if (enemy.airMs > 0.0f || enemy.knockMs > 0.0f) {
+    by = enemy.movedBy;
+    kind = AbilitySystem::Prevent::Shove;
+    factor = 1.0f;
+  } else if (const EffectInstance* e3 = fx.findEffect(EffectType::Snared)) {
+    by = e3->sourceId;
+    kind = AbilitySystem::Prevent::Root;
+    factor = 1.0f;
+    approach = true;
+  } else if (const EffectInstance* e4 = fx.findEffect(EffectType::Slow)) {
+    by = e4->sourceId;
+    kind = AbilitySystem::Prevent::Slow;
+    factor = 1.0f - effectManager->calculateModifiers(enemy.id, true)
+                        .movementSpeedMultiplier;
+    approach = true;
+  }
+  if (by == 0 || factor <= 0.0f) return;
+  auto source = players.find(by);
+  if (source == players.end() || source->second.characterId == 0) return;
+
+  // The crewmate it threatens: the nearest in reach (or about to be), a
+  // crewmate before the controller themself.
+  const Player* victim = nullptr;
+  float victimDist = 0.0f;
+  for (const auto& [pid, hero] : players) {
+    if (!hero.isAlive() || hero.characterId == 0) continue;
+    const float dx = hero.x - enemy.x, dy = hero.y - enemy.y;
+    const float d = std::sqrt(dx * dx + dy * dy);
+    const float reach = enemy.attackRange + 15.0f;
+    const bool inReach = d <= reach;
+    const bool coming =
+        d > reach && d <= reach + enemy.speed * Arena::Tuning::CONTROL_APPROACH_S;
+    if (approach ? !coming : !inReach) continue;
+    const bool better = !victim ||
+                        (victim->id == by && pid != by) ||
+                        ((victim->id == by) == (pid == by) && d < victimDist);
+    if (better) {
+      victim = &hero;
+      victimDist = d;
+    }
+  }
+  if (!victim) return;
+  const float damage =
+      enemy.damage * (deltaTimeMs / period) * factor * combat->controlShare();
+  combat->creditPrevented(by, *victim, damage, kind);
+}
+
 bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
   if (enemy.state == EnemyState::Dead) return false;
   // A Brood Hexer's Evolve is a soft channel: a kick stops it as any
@@ -2845,7 +2918,30 @@ bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
         std::max(enemy.channelCdMs, Arena::Tuning::INTERRUPT_SILENCE_MS);
   }
   packTally.interruptsBy[byPlayerId]++;
-  if (combat) combat->noteInterrupt(byPlayerId, true);  // locked out
+  if (combat) {
+    combat->noteInterrupt(byPlayerId, true);  // locked out
+    // The cast it stopped, kept off the nearest crewmate.
+    const float cast = hexer ? Arena::Tuning::HEXER_VOLLEY_DAMAGE *
+                                   damageMultiplier
+                             : enemy.damage;
+    const Player* near = nullptr;
+    float best = 0.0f;
+    for (const auto& [pid, hero] : combat->allPlayers()) {
+      if (!hero.isAlive() || hero.characterId == 0) continue;
+      const float dx = hero.x - enemy.x, dy = hero.y - enemy.y;
+      const float d2 = dx * dx + dy * dy;
+      if (!near || (near->id == byPlayerId && pid != byPlayerId) ||
+          ((near->id == byPlayerId) == (pid == byPlayerId) && d2 < best)) {
+        near = &hero;
+        best = d2;
+      }
+    }
+    if (near) {
+      combat->creditPrevented(byPlayerId, *near,
+                              cast * combat->controlShare(),
+                              AbilitySystem::Prevent::Interrupt);
+    }
+  }
   return true;
 }
 

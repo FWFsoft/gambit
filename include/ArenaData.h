@@ -271,6 +271,11 @@ enum class FaganRelic : uint8_t { None, TimeCrystal, Horn, LivingMetal };
 
 // Active combat role. Lobby slots use KitInfo::archetype.
 Archetype combatArchetype(const KitInfo& kit, uint8_t resource);
+// Par score for a role (Tuning::ROLE_PAR) and a score against it, in
+// percent (100 = par). Unknown characters rate against the mean par.
+float rolePar(Archetype role);
+int ratingPercent(Archetype role, int score);
+int ratingPercent(uint32_t characterId, uint8_t resource, int score);
 bool canAutoAttackAllies(uint32_t characterId, uint8_t resource);
 
 // The enemy questions (F, #91): each asks one archetype to answer it.
@@ -1125,6 +1130,22 @@ constexpr float SETUP_CREDIT_SHARE = 1.5f;
 // Damage heroes do to themselves or each other never counts.
 constexpr float PREVENTED_SHARE = 1.5f;
 constexpr float PREVENTED_SELF_SHARE = 0.3f;
+// Crowd control credit: while a hero holds an enemy that is in attack range
+// of a crewmate (or, for a Slow or Root, close enough to arrive within
+// CONTROL_APPROACH_S), the hits it would have landed on them in that time
+// are prevented damage, at CONTROL_SHARE of the usual rate. An interrupt
+// scores the one cast it stopped. Taunt is credited where the hit lands
+// (Prevent::Taunt), never here.
+constexpr float CONTROL_SHARE = 1.0f;
+
+// Rating: a hero's score as a percent of what is par for their role
+// (Archetype order: Defender, Striker, Winger, Playmaker), so a Winger's
+// 1500 and a Striker's 8000 can be told apart by how well each did their
+// job. Par is the mean raw score of that role in ArenaSim over 80 seeds,
+// on the default crew and on Suds/Gravon/Stitches/Zephyr
+// (specs/scoring-and-economy.md). Re-measure when scoring changes.
+constexpr float ROLE_PAR[4] = {3760.0f, 1200.0f, 690.0f, 2280.0f};
+constexpr float CONTROL_APPROACH_S = 1.5f;
 // No one earns more than this from prevention in any PREVENTED_CAP_WINDOW_MS.
 constexpr float PREVENTED_CAP_POINTS = 120.0f;
 constexpr float PREVENTED_CAP_WINDOW_MS = 5000.0f;

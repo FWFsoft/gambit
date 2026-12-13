@@ -334,10 +334,13 @@ class AbilitySystem {
   void setPlayerHealingEnabled(bool enabled) { playerHealingEnabled = enabled; }
   // Damage prevented scoring (Arena::Tuning::PREVENTED_SHARE, SAVE_SCORE);
   // ArenaSim overrides them to compare weights.
-  void setPreventedScoring(float share, int saveScore) {
+  void setPreventedScoring(float share, int saveScore,
+                           float controlShare = Arena::Tuning::CONTROL_SHARE) {
     preventedShare = share;
     savePoints = saveScore;
+    controlShare_ = controlShare;
   }
+  float controlShare() const { return controlShare_; }
   void setCombatEnabled(bool enabled) { combatEnabled = enabled; }
   // Night: the crew is camped and nobody walks (speedMult 0, which client
   // prediction also uses).
@@ -383,6 +386,13 @@ class AbilitySystem {
     Cleanse,    // they removed an enemy's Wound or Poison before it ticked
     Taunt,      // it hit them instead: the enemy was held by their taunt
     Kite,       // the crewmate outran a telegraphed hit on their Haste
+    // Crowd control (EnemySystem::creditControl): hits an enemy would have
+    // landed on a crewmate while the hero held it.
+    Stun,       // Stunned or Grappled
+    Root,       // Snared, about to reach a crewmate
+    Slow,       // Slowed on the way to a crewmate (the share it lost)
+    Shove,      // knocked back, pulled or up in the air
+    Interrupt,  // a cast that was stopped
     Count
   };
   // Score `amount` of enemy damage kept off `target` for hero `preventerId`
@@ -940,6 +950,7 @@ class AbilitySystem {
   // Who took how much of the last shareDamage for a hero (for credit).
   std::vector<std::pair<uint32_t, float>> lastShares;
   float preventedShare = Arena::Tuning::PREVENTED_SHARE;
+  float controlShare_ = Arena::Tuning::CONTROL_SHARE;
   int savePoints = Arena::Tuning::SAVE_SCORE;
   bool sharingDamage = false;  // no share of a share
 };
