@@ -15,6 +15,7 @@
 #include "ArenaData.h"
 #include "EffectManager.h"
 #include "Logger.h"
+#include "MatchDirector.h"
 #include "MovementInput.h"
 #include "ObjectiveSystem.h"
 
@@ -377,7 +378,10 @@ void CrewBrain::update(const Players &players, const Enemies &enemies,
   world->dtMs = dtMs;
 
   // The crew roams the zone around the ship: bake that, with room to spare.
-  if (match.zoneRadius > 0.0f) {
+  // In an instance it walks a route: bake around it and its next pull.
+  if (MatchDirector::instanceMode) {
+    focusOnRoute(players, enemies);
+  } else if (match.zoneRadius > 0.0f) {
     nav.setFocus(match.shipX, match.shipY,
                  std::max(match.zoneRadius, 2000.0f) + 600.0f);
   }
@@ -548,10 +552,82 @@ bool CrewBrain::packEngaged() {
 
 bool CrewBrain::tankIsCpu() const { return tank != 0 && isCpu(tank); }
 
+void CrewBrain::focusOnRoute(const Players &players, const Enemies &enemies) {
+  const Player *lead = nullptr;
+  for (uint32_t id : {anchor, tank}) {
+    auto it = players.find(id);
+    if (id != 0 && it != players.end() && crewHero(it->second)) {
+      lead = &it->second;
+      break;
+    }
+  }
+  if (!lead) {
+    for (const auto &[id, p] : players) {
+      if (crewHero(p)) {
+        lead = &p;
+        break;
+      }
+    }
+  }
+  if (!lead)
+    return;
+  float tx = lead->x, ty = lead->y;
+  auto it = enemies.find(pullId);
+  if (pullId != 0 && it != enemies.end() && hostile(it->second)) {
+    tx = it->second.x;
+    ty = it->second.y;
+  }
+  const float d = dist(lead->x, lead->y, tx, ty);
+  const bool inside =
+      routeFocusR > 0.0f &&
+      dist(lead->x, lead->y, routeFocusX, routeFocusY) < routeFocusR - 900.0f &&
+      dist(tx, ty, routeFocusX, routeFocusY) < routeFocusR - 400.0f;
+  if (inside && routeFocusPull == pullId)
+    return;
+  routeFocusPull = pullId;
+  routeFocusX = (lead->x + tx) * 0.5f;
+  routeFocusY = (lead->y + ty) * 0.5f;
+  routeFocusR = d * 0.5f + 2000.0f;
+  nav.setFocus(routeFocusX, routeFocusY, routeFocusR);
+}
+
 bool CrewBrain::choosePull() {
   const Players &players = *world->players;
   const Enemies &enemies = *world->enemies;
   const Player &ref = players.at(anchor);
+  if (MatchDirector::instanceMode) {
+    // An instance: the planned route, pull by pull (INSTANCE_0_PACKS.md).
+    // The next pull is the lowest-numbered one with anything standing,
+    // wherever it is; the tank opens on its nearest mob, a waiting camp
+    // first. Skippable packs (pull 0) are fought only when they come.
+    int next = 0;
+    for (const auto &[id, e] : enemies) {
+      if (e.mob == Arena::InstanceMob::None || e.pull <= 0 || !hostile(e))
+        continue;
+      if (next == 0 || e.pull < next)
+        next = e.pull;
+    }
+    const Enemy *best = nullptr;
+    float bestScore = -1e9f;
+    for (const auto &[id, e] : enemies) {
+      if (e.pull != next || next == 0 || !hostile(e) ||
+          e.mob == Arena::InstanceMob::None || bannedEnemies.count(id))
+        continue;
+      float score = -dist(ref.x, ref.y, e.x, e.y);
+      if (e.campGuard)
+        score += 150.0f;
+      if (id == pullId)
+        score += 200.0f;
+      if (score > bestScore) {
+        bestScore = score;
+        best = &e;
+      }
+    }
+    pullId = best ? best->id : 0;
+    if (pullId)
+      crewMode = Crew::Mode::Pull;
+    return pullId != 0;
+  }
   // The CPU tank leads (it is the anchor): the nearest real pack within
   // reach of it, wherever the human is.
   const float radius = 1400.0f;

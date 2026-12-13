@@ -236,4 +236,10 @@ private:
   float axisX = 1.0f, axisY = 0.0f;
   float packCx = 0.0f, packCy = 0.0f;
   bool fightStarted = false;
+  // An instance (MatchDirector::instanceMode): the navmesh is baked around
+  // the crew and the pull it is heading for, not around the ship; moved
+  // only when the pull changes or the crew nears the baked area's edge.
+  float routeFocusX = 0.0f, routeFocusY = 0.0f, routeFocusR = 0.0f;
+  uint32_t routeFocusPull = 0;
+  void focusOnRoute(const Players &players, const Enemies &enemies);
 };

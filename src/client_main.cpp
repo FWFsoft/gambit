@@ -1,6 +1,9 @@
+#include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <string>
+#include <unordered_map>
 
 #include "AnimationAssetLoader.h"
 #include "AnimationSystem.h"
@@ -18,6 +21,7 @@
 #include "EnemyInterpolation.h"
 #include "EventBus.h"
 #include "GameLoop.h"
+#include "EnemySystem.h"
 #include "GameStateManager.h"
 #include "InputSystem.h"
 #include "imgui.h"
@@ -79,6 +83,7 @@ int main(int argc, char* argv[]) {
   //                       the screen (see scripts/couch.sh)
   bool embeddedMode = false;
   std::string autoplayName;
+  int quitAfterFrames = 0;  // --quit-after: 0 = never
   int controllerIndex = 0;
   bool controllerChosen = false;
   bool hasWindowPos = false;
@@ -118,6 +123,14 @@ int main(int argc, char* argv[]) {
       Logger::info("Pack trial mode enabled");
     } else if (arg == "--record" && i + 1 < argc) {
       Config::TestMode::testConfig.recordInterval = std::atoi(argv[++i]);
+    } else if (arg == "--quit-after" && i + 1 < argc) {
+      // Demo recordings (tools/demo/): close after this many seconds of
+      // play, or a few seconds after an instance run ends.
+      quitAfterFrames = std::atoi(argv[++i]) * 60;
+      if (quitAfterFrames <= 0) {
+        Logger::error("--quit-after takes a number of seconds above 0");
+        return 1;
+      }
     } else if (arg == "--controller" && i + 1 < argc) {
       std::string value = argv[++i];
       const bool isNumber =
@@ -518,6 +531,88 @@ int main(int argc, char* argv[]) {
             break;  // Only one item per frame
           }
         }
+      }
+    }
+
+    // --quit-after: frames of play (counted while Playing), and an
+    // instance run that has ended closes the demo 5 s later.
+    if (quitAfterFrames > 0 &&
+        GameStateManager::instance().getCurrentState() == GameState::Playing) {
+      static int playedFrames = 0, endedFrames = -1;
+      playedFrames++;
+      MatchDirector* director =
+          gameSession && gameSession->getServerState()
+              ? gameSession->getServerState()->getMatchDirector()
+              : nullptr;
+      // What happens, for the demo's captions (tools/demo/): each line is
+      // the recorded frame it happened at, then the text.
+      if (director && MatchDirector::instanceMode &&
+          Config::TestMode::testConfig.recordInterval > 0) {
+        static FILE* events = std::fopen("test_output/demo_events.txt", "w");
+        static uint8_t doorsWas = 0;
+        static int pullWas = 0;
+        static std::unordered_map<uint32_t, int> bossWas;  // 1 pulled, 2 dead
+        const int at = Config::TestMode::testConfig.recordedFrames;
+        auto note = [&](const std::string& text) {
+          if (!events) return;
+          std::fprintf(events, "%d\t%s\n", at, text.c_str());
+          std::fflush(events);
+        };
+        auto segmentOf = [](int pull) {
+          return pull <= 5 ? 1 : pull <= 8 ? 2 : 3;
+        };
+        static const char* SEGMENTS[] = {"", "the Yard (segment 1)",
+                                         "the Brood Pens (segment 2)",
+                                         "the Altar approach (segment 3)"};
+        const auto& run = director->instanceRun();
+        if (run.doorsOpen != doorsWas) {
+          note("Door " + std::to_string(__builtin_popcount(run.doorsOpen)) +
+               " of 4 opens");
+          doorsWas = run.doorsOpen;
+        }
+        EnemySystem* enemies = gameSession->getServerState()->getEnemySystem();
+        assert(enemies);
+        int engaged = 0;
+        for (const auto& [id, e] : enemies->getEnemies()) {
+          if (e.mob == Arena::InstanceMob::None) continue;
+          const bool dead = e.state == EnemyState::Dead;
+          if (!dead && !e.campGuard && e.pull > 0 &&
+              (engaged == 0 || e.pull < engaged)) {
+            engaged = e.pull;
+          }
+          if (!e.isBoss()) continue;
+          const int now = dead ? 2 : (e.campGuard ? 0 : 1);
+          int& was = bossWas[id];
+          const std::string name = Arena::instanceMobDef(e.mob).name;
+          if (now == 1 && was == 0) note("Boss: " + name + " is pulled");
+          if (now == 2 && was != 2) note(name + " is down");
+          was = now;
+        }
+        if (engaged > pullWas) {
+          if (segmentOf(engaged) != segmentOf(std::max(1, pullWas)) ||
+              pullWas == 0) {
+            note(std::string("Into ") + SEGMENTS[segmentOf(engaged)]);
+          }
+          note("Pull " + std::to_string(engaged) + " of 15");
+          pullWas = engaged;
+        }
+        if (run.finished && endedFrames < 0) {
+          note(run.failed ? "The crew wipes: the run is over"
+                          : "Run finished in the last boss room");
+        }
+      }
+      if (endedFrames < 0 && director && MatchDirector::instanceMode &&
+          director->instanceRun().finished) {
+        endedFrames = playedFrames;
+        Logger::info(std::string("Demo: the instance run ended (") +
+                     (director->instanceRun().failed ? "wiped" : "finished") +
+                     ")");
+      }
+      if (playedFrames >= quitAfterFrames ||
+          (endedFrames >= 0 && playedFrames - endedFrames >= 5 * 60)) {
+        Logger::info("Demo: closing after " +
+                     std::to_string(playedFrames / 60) + " s of play");
+        gameLoop.stop();
       }
     }
 
