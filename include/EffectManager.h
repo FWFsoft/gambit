@@ -122,6 +122,14 @@ class EffectManager {
   // Accumulated time for DoT/HoT ticking
   float accumulatedTime;
 
+  // update() is re-entrant by design: a DoT tick goes through the owner's
+  // damage path, which can kill the hero and ask a kit to react
+  // (Gravon's blade form clears the hero's effects). While an entity is
+  // being updated, clearEntity() empties its effects in place instead of
+  // erasing the map node under the loop.
+  bool updating = false;
+  bool clearedDuringUpdate = false;
+
   // Internal helper methods
   void applyEffectInternal(ActiveEffects& activeEffects, EffectType type,
                            uint8_t stacks, float durationMs, uint32_t sourceId,
