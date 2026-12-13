@@ -173,7 +173,8 @@ struct Enemy : public Animatable {
       float windupMs = 0.0f, totalMs = 0.0f;
       // 1 Rivet Spray, 2 Oil Slick, 3 Piston Stomp; the Overlord's 11
       // Vindictive Lunge, 12 Venom Jet, 13 Recoil, 14 Death Coil (the
-      // reach to leave; its tethers do the damage).
+      // reach to leave; its tethers do the damage). The Colossus's 21 Slag
+      // Spray, 22 Searing Breath.
       uint8_t kind = 0;
       uint32_t targetId = 0;  // a Lunge: who the jet then aims at
       uint32_t dangerId = 0;
@@ -192,7 +193,15 @@ struct Enemy : public Animatable {
     };
     std::vector<Tether> tethers;
     float tetherTickMs = 0.0f;
-    std::vector<uint32_t> spawn;  // its living Coil Spawn
+    std::vector<uint32_t> spawn;  // its living Coil Spawn (Hatchlings, for
+                                  // the Colossus)
+    // The Slag Colossus.
+    float colSprayMs = 0.0f, breathMs = 0.0f, whirlTickMs = 0.0f;
+    struct Whirl {
+      float x = 0.0f, y = 0.0f, dirX = 1.0f, dirY = 0.0f;
+    };
+    std::vector<Whirl> whirls;
+    bool freed = false;
     float recoilMs = 0.0f;        // until they Recoil (0: none out)
     int venomTicks = 0, atrophyCasts = 0, atrophyKicked = 0, lunges = 0,
         lungeHits = 0, jets = 0, jetHits = 0, tethersMade = 0,
@@ -221,6 +230,7 @@ struct Enemy : public Animatable {
   // A Coil Spawn: the hero it is fixed on, and whether it casts.
   uint32_t fixateId = 0;
   bool spawnCaster = false;
+  bool bound = false;  // the Slag Colossus while a Conduit stands: unhurt
   // A Warden's chained prisoner: not an enemy, nothing targets or hits it
   // (#108). An instance mob on the Prisoner's body (the Venomling) is a foe.
   bool isPrisoner() const {

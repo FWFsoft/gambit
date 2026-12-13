@@ -37,6 +37,9 @@ bool hostile(const Enemy &enemy) {
   }
   if (enemy.isPrisoner())
     return false;
+  // The Slag Colossus while its conduits stand: hitting it does nothing.
+  if (enemy.bound)
+    return false;
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
 
@@ -834,7 +837,7 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
   }
   // A boss's extra telegraphs (Rivet Spray's cones, Oil Slick's line).
   for (const auto &[id, e] : enemies) {
-    if (!e.isBoss() || e.state == EnemyState::Dead)
+    if (e.boss.tells.empty() || e.state == EnemyState::Dead)
       continue;
     for (const Enemy::Boss::Tell &t : e.boss.tells) {
       if (!t.shape.active || t.totalMs - t.windupMs < CrewBrain::DODGE_REACTION_MS)

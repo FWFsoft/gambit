@@ -265,9 +265,221 @@ void EnemySystem::resolveBossTell(Enemy& e, const Enemy::Boss::Tell& t,
                             });
       break;
     }
+    case 21: {  // Slag Spray: a cleave around the hero, and a Hatchling
+      combat->fxBurst(t.shape.x, t.shape.y, t.shape.radius, VfxTheme::Fire);
+      const float dmg = Inst::COL_SPRAY_DAMAGE * damageMultiplier;
+      combat->playersInCircle(t.shape.x, t.shape.y, t.shape.radius,
+                              [&](Player& victim) {
+                                combat->damagePlayer(victim, dmg, self);
+                              });
+      spawnHatchling(&e, t.shape.x, t.shape.y, e.pull, players);
+      break;
+    }
+    case 22: {  // Searing Breath
+      combat->fxCone(t.shape.x, t.shape.y, t.shape.dirX, t.shape.dirY,
+                     t.shape.radius, t.shape.halfAngleDeg * 2.0f,
+                     VfxTheme::Fire);
+      const float dmg = Inst::COL_BREATH_DAMAGE * damageMultiplier;
+      combat->playersInCone(t.shape.x, t.shape.y, t.shape.dirX, t.shape.dirY,
+                            t.shape.radius, t.shape.halfAngleDeg,
+                            [&](Player& victim) {
+                              combat->damagePlayer(victim, dmg, self);
+                            });
+      break;
+    }
     default:
       break;
   }
+}
+
+uint32_t EnemySystem::spawnHatchling(
+    Enemy* owner, float x, float y, int pull,
+    std::unordered_map<uint32_t, Player>& players) {
+  if (combat) {
+    if (const CollisionSystem* solid = combat->collisionSystem()) {
+      if (!solid->isPositionValid(x, y, 16.0f) && owner) {
+        x = owner->x;
+        y = owner->y;
+      }
+    }
+  }
+  const uint32_t id = spawn(Arena::EnemyKind::VenoxaridGrunt, x, y);
+  Enemy& h = enemies[id];
+  EnemySpawn how{};
+  how.mob = Arena::InstanceMob::Hatchling;
+  how.pack = -1;
+  how.pull = pull;
+  how.forces = 0;
+  how.gate = -1;
+  configureInstanceMob(h, how);
+  h.campGuard = false;
+  // Nascent Hunger: fixed on a random hero.
+  std::vector<uint32_t> heroes;
+  for (const auto& [pid, p] : players) {
+    if (alive(p)) heroes.push_back(pid);
+  }
+  if (!heroes.empty()) {
+    std::uniform_int_distribution<size_t> pick(0, heroes.size() - 1);
+    h.fixateId = heroes[pick(rng)];
+    h.threatEntry(h.fixateId).threat = 1e6f;
+  }
+  if (owner) owner->boss.spawn.push_back(id);
+  if (combat) combat->fxBurst(x, y, 40.0f, VfxTheme::Fire);
+  return id;
+}
+
+bool EnemySystem::updateColossus(Enemy& e,
+                                 std::unordered_map<uint32_t, Player>& players,
+                                 float deltaTime, bool canAct) {
+  Enemy::Boss& b = e.boss;
+  // Bound while any Conduit Pylon stands: unhurt, still, silent.
+  bool bound = false;
+  for (const auto& [id, c] : enemies) {
+    if (c.mob == Arena::InstanceMob::Conduit && c.state != EnemyState::Dead) {
+      bound = true;
+      // The binding shows: a chain from each conduit, now and then.
+      if (combat && !e.campGuard && b.whirlTickMs <= 0.0f) {
+        combat->fxTether(c.x, c.y, e.x, e.y, 1000.0f, VfxTheme::Fire);
+      }
+    }
+  }
+  e.bound = bound;
+  b.whirlTickMs -= deltaTime;
+  if (bound) {
+    if (b.whirlTickMs <= 0.0f) b.whirlTickMs = 1000.0f;
+    e.vx = e.vy = 0.0f;
+    e.state = EnemyState::Idle;
+    e.health = e.maxHealth;
+    return true;
+  }
+  if (e.campGuard) return false;  // not pulled yet
+  if (!combat) return false;
+  if (!b.freed) {
+    // Free: the whirls rise around where it stood bound.
+    b.freed = true;
+    b.colSprayMs = Inst::COL_SPRAY_EVERY_MS * 0.4f;
+    b.breathMs = Inst::COL_BREATH_EVERY_MS * 0.6f;
+    std::uniform_real_distribution<float> spin(0.0f, TAU);
+    for (int i = 0; i < Inst::COL_WHIRLS; i++) {
+      Enemy::Boss::Whirl w;
+      const float a = TAU * i / Inst::COL_WHIRLS + spin(rng) * 0.2f;
+      w.x = e.homeX + std::cos(a) * 300.0f;
+      w.y = e.homeY + std::sin(a) * 300.0f;
+      const float d = spin(rng);
+      w.dirX = std::cos(d);
+      w.dirY = std::sin(d);
+      b.whirls.push_back(w);
+    }
+    bossEvent(e, "Freed", "the conduits are broken");
+  }
+
+  // Telegraphs winding down; each lands where it was aimed.
+  for (size_t i = 0; i < b.tells.size();) {
+    b.tells[i].windupMs -= deltaTime;
+    if (b.tells[i].windupMs > 0.0f) {
+      i++;
+      continue;
+    }
+    const Enemy::Boss::Tell t = b.tells[i];
+    b.tells.erase(b.tells.begin() + static_cast<long>(i));
+    resolveBossTell(e, t, players);
+  }
+
+  // Slag Whirls: they wander, turning off walls and back towards the room.
+  const CollisionSystem* solid = combat->collisionSystem();
+  const bool tick = b.whirlTickMs <= 0.0f;
+  if (tick) b.whirlTickMs = 500.0f;
+  std::uniform_real_distribution<float> spin(0.0f, TAU);
+  for (Enemy::Boss::Whirl& w : b.whirls) {
+    const float step = Inst::COL_WHIRL_SPEED * deltaTime / 1000.0f;
+    float nx = w.x + w.dirX * step, ny = w.y + w.dirY * step;
+    const bool far =
+        std::hypot(nx - e.homeX, ny - e.homeY) > Inst::COL_WHIRL_LEASH;
+    if ((solid && !solid->isPositionValid(nx, ny, 20.0f)) || far) {
+      float a = spin(rng);
+      if (far) a = std::atan2(e.homeY - w.y, e.homeX - w.x) + 0.6f * (spin(rng) / TAU - 0.5f);
+      w.dirX = std::cos(a);
+      w.dirY = std::sin(a);
+      continue;
+    }
+    w.x = nx;
+    w.y = ny;
+    if (!tick) continue;
+    combat->fxTelegraphCircle(w.x, w.y, Inst::COL_WHIRL_RADIUS, 520.0f,
+                              VfxTheme::Fire);
+    Enemy::Telegraph shape;
+    shape.x = w.x;
+    shape.y = w.y;
+    shape.radius = Inst::COL_WHIRL_RADIUS;
+    bool anyone = false;
+    for (auto& [id, p] : players) {
+      if (alive(p) &&
+          std::hypot(p.x - w.x, p.y - w.y) <=
+              Inst::COL_WHIRL_RADIUS + Arena::Tuning::PLAYER_RADIUS * 0.5f) {
+        anyone = true;
+      }
+    }
+    if (!anyone) continue;
+    HealthLedger::DangerScope danger(
+        noteBossDanger(e, "Slag Whirl", shape, 0.0f, 0, false));
+    for (auto& [id, p] : players) {
+      if (!alive(p)) continue;
+      if (std::hypot(p.x - w.x, p.y - w.y) >
+          Inst::COL_WHIRL_RADIUS + Arena::Tuning::PLAYER_RADIUS * 0.5f) {
+        continue;
+      }
+      combat->damagePlayer(p, Inst::COL_WHIRL_DAMAGE * damageMultiplier, e.id,
+                           DamageFlag::Dot);
+    }
+  }
+
+  if (!canAct) return false;
+  b.colSprayMs -= deltaTime;
+  b.breathMs -= deltaTime;
+  if (b.colSprayMs <= 0.0f) {
+    b.colSprayMs = Inst::COL_SPRAY_EVERY_MS;
+    std::vector<Player*> picked;
+    for (int tries = 0; tries < 12 && static_cast<int>(picked.size()) <
+                                          Inst::COL_SPRAY_TARGETS;
+         tries++) {
+      Player* v = randomHeroInSight(e, players, 2000.0f);
+      if (!v) break;
+      if (std::find(picked.begin(), picked.end(), v) == picked.end()) {
+        picked.push_back(v);
+      }
+    }
+    for (Player* v : picked) {
+      overlordTell(e, 21, "Slag Spray", v->x, v->y, 0.0f, 0.0f,
+                   Inst::COL_SPRAY_RADIUS, 180.0f, Inst::COL_SPRAY_WINDUP_MS,
+                   v->id);
+    }
+  }
+  Player* target = nullptr;
+  {
+    auto it = players.find(e.targetPlayerId);
+    if (it != players.end() && alive(it->second)) target = &it->second;
+  }
+  bool breathing = false;
+  for (const Enemy::Boss::Tell& t : b.tells) breathing |= t.kind == 22;
+  if (b.breathMs <= 0.0f && target && !breathing &&
+      std::hypot(target->x - e.x, target->y - e.y) <=
+          Inst::COL_BREATH_RANGE + 60.0f) {
+    b.breathMs = Inst::COL_BREATH_EVERY_MS;
+    const float dx = target->x - e.x, dy = target->y - e.y;
+    const float d = std::max(1.0f, std::hypot(dx, dy));
+    overlordTell(e, 22, "Searing Breath", e.x, e.y, dx / d, dy / d,
+                 Inst::COL_BREATH_RANGE, Inst::COL_BREATH_HALF_DEG,
+                 Inst::COL_BREATH_WINDUP_MS, target->id);
+    breathing = true;
+  }
+  // It holds still while it breathes; otherwise the shared AI walks and
+  // swings.
+  if (breathing) {
+    e.vx = e.vy = 0.0f;
+    e.state = EnemyState::Idle;
+    return true;
+  }
+  return false;
 }
 
 // One of the Overlord's telegraphs: a cone (a line when narrow) that lands

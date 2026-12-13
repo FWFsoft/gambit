@@ -142,8 +142,9 @@ void EnemySystem::resetInstanceMobs() {
 // Back to its camp state: full health, no threat, no stacks. The wipe
 // reset sets it home first; a mob that lost every target (evade) walks.
 void EnemySystem::resetInstanceMob(Enemy& e) {
-  // A Coil Spawn has no camp: a reset puts it back in the ground.
-  if (e.mob == InstanceMob::CoilSpawn) {
+  // A Coil Spawn or a hatched Hatchling has no camp: a reset puts it back
+  // in the ground.
+  if (e.mob == InstanceMob::CoilSpawn || e.mob == InstanceMob::Hatchling) {
     e.health = 0.0f;
     e.state = EnemyState::Dead;
     e.deathTime = accumulatedTime;
@@ -181,6 +182,10 @@ void EnemySystem::resetInstanceMob(Enemy& e) {
     e.knockMs = e.airMs = 0.0f;
     e.hasWay = false;
     if (e.scriptedBoss()) configureBoss(e);
+    if (e.mob == InstanceMob::Colossus) {
+      e.boss = Enemy::Boss{};
+      e.bound = false;
+    }
     if (combat) combat->effects().clearEntity(id, true);
   }
 }
@@ -351,8 +356,10 @@ bool EnemySystem::updateInstanceMob(
     return true;
   }
 
-  // A Coil Spawn goes for the hero it is fixed on (another if they fell).
-  if (enemy.mob == InstanceMob::CoilSpawn) {
+  // A Coil Spawn or a Hatchling (Nascent Hunger) goes for the hero it is
+  // fixed on (another if they fell).
+  if (enemy.mob == InstanceMob::CoilSpawn ||
+      enemy.mob == InstanceMob::Hatchling) {
     auto fixed = players.find(enemy.fixateId);
     if (fixed == players.end() || !fixed->second.isAlive()) {
       Player* next = randomHeroInSight(enemy, players, 3000.0f);
@@ -362,6 +369,31 @@ bool EnemySystem::updateInstanceMob(
       Enemy::ThreatEntry& t = enemy.threatEntry(enemy.fixateId);
       t.threat = std::max(t.threat, 1e6f);
     }
+  }
+
+  // A Conduit Pylon: a fixture that binds the Colossus (updateColossus).
+  // Whoever is near is who it is fighting, so the crew sees it.
+  if (enemy.mob == InstanceMob::Conduit) {
+    enemy.vx = enemy.vy = 0.0f;
+    enemy.state = EnemyState::Idle;
+    enemy.netFlags2 |= EnemyFlags2::HexPlanted;
+    enemy.targetPlayerId = 0;
+    if (enemy.campGuard) return true;
+    float nearest = 1200.0f;
+    for (const auto& [id, p] : players) {
+      if (!p.isAlive() || p.characterId == 0) continue;
+      const float d = distance(p.x, p.y, enemy.x, enemy.y);
+      if (d < nearest) {
+        nearest = d;
+        enemy.targetPlayerId = id;
+      }
+    }
+    if (enemy.targetPlayerId != 0) enemy.state = EnemyState::Chase;
+    return true;
+  }
+  if (enemy.mob == InstanceMob::Colossus &&
+      updateColossus(enemy, players, deltaTime, canAct)) {
+    return true;
   }
 
   if (enemy.campGuard) return false;  // not pulled yet: the shared AI waits
