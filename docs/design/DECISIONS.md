@@ -60,8 +60,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     (stepping in, blocking beams).
   - **Crunch: neutral.**
 - **Why:** Measured, 8 seeds of the instance walk:
-  - Deaths off: 8/8 clear the dungeon. The Fiend dies in 171–185 s.
-    Beams blocked: 14–20 of 20–24. Hellbrand bursts: 0–1 of 20–24
+  - Deaths off: 8/8 clear the dungeon. The Fiend dies in 176–193 s.
+    Beams blocked: 15–19 of 20. Hellbrand bursts: 0–2 of 20–24
     applications.
   - Deaths on: the 5 runs that reach it kill it in 161–177 s with no
     deaths. The other 3 wipe on pull 11, as before.
@@ -70,6 +70,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   - The Rite first came every 32 s from 14 s. It then overlapped the
     Sweeps, and the crew missed whole Rites choosing between them. A
     fixed cycle with its own slot for each mechanic (Clarity) fixed that.
+  - Fixed on the way: a scripted boss's timers were only set on a reset,
+    not when the map first spawned it, so the Overlord and the Fiend
+    opened their fights with every ability ready. Both are configured at
+    spawn now. The Overlord's fight now runs 110–130 s.
   - Not built, against the plan: the Rite's healer-cooldown answer (there
     is no such cooldown to answer with).
 - **Status:** Built, needs review

@@ -67,6 +67,8 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
       enemy.specialMs = Inst::PULSE_EVERY_MS;
       break;
     case InstanceMob::IronJuggernaut:
+    case InstanceMob::BroodOverlord:
+    case InstanceMob::AltarFiend:
       configureBoss(enemy);
       break;
     // Segments 2 and 3. The two casters run the Hexer's hard cast (the
@@ -101,8 +103,6 @@ void EnemySystem::configureInstanceMob(Enemy& enemy, const EnemySpawn& spawn) {
     case InstanceMob::CoilSpawn:
     case InstanceMob::Colossus:
     case InstanceMob::Conduit:
-    case InstanceMob::BroodOverlord:
-    case InstanceMob::AltarFiend:
       enemy.packRole = Arena::PackRole::None;
       break;
     case InstanceMob::Venomling:
