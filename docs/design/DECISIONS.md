@@ -171,14 +171,18 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     lost by source (`<mob>: <mechanic>`, `<mob> (<cause>)`; Volgore's bleed
     reported apart as kit costs), time to kill by enemy kind, per hero
     DPS/HPS, damage and healing totals, damage prevented and score. The full
-    mean/95% table follows. About 12 s of CPU per seed with the machine to
-    itself (the old planet or arena runs took 3 to 7 s).
+    mean/95% table follows. About 30 s of CPU per seed for the whole route (12 s
+    for segment 1; the old planet or arena runs took 3 to 7 s).
   - **Why the instance run and not the planet:** it is what the Mythic+
     health spike (#180), permadeath (#187), the instance commits (57d9172
     and after) and the crew brain were all built for; the planet and its
     tests were cut from the build (57d9172). The old match is dead mode with
     no 4x-health tuning behind it, so its numbers said nothing.
-- **Baseline** (rebased on #201; 4 seed groups: 1, 101, 201, 301; default
+- **Baseline** (taken on segment 1 only, 6 steps, before main's route
+  walk/extension landed; after rebasing on the three-segment route, the same
+  default crew on seeds 1..10 wins 9/10 over 18 steps, one wipe at step 6
+  (the first boss), 0.40 deaths a run, 28 s of CPU per seed, segment-1 pull
+  times unchanged: 57, 37, 44, 94, 14; boss 129 s. Rebased on #201; 4 seed groups: 1, 101, 201, 301; default
   crew 20 seeds each, the others 10 each):
 
   | crew | runs won | wipes (step) | pulls cleared | deaths/run | rezzes/run | dead time | pull seconds 1..5, boss |

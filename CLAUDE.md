@@ -321,7 +321,7 @@ four (Volgore, Isaac, Mina, Zephyr) on the crew brain (`assets/ai/crew/*.xml`),
 with permadeath. A run is won when the boss falls and nobody wiped.
 
 ```bash
-./build/ArenaSim --seed 1 --seeds 20 --metrics out.json   # ~12 s of CPU per seed
+./build/ArenaSim --seed 1 --seeds 20 --metrics out.json   # ~30 s of CPU per seed (the whole route)
 # the baseline: --seed 1, 101, 201, 301, each with --seeds 20
 ./build/ArenaSim --seed 3                                 # one run, full report
 ./build/ArenaSim --legacy-arena --seeds 20                # the old arena match

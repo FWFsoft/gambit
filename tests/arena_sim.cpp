@@ -10,11 +10,12 @@
 //
 // What it measures (default): the instance run, the mode the team plays.
 // The crew (Volgore, Isaac, Mina, Zephyr, the roster of four) runs the
-// planned pulls of Instance 0 and its boss on assets/maps/instance0.tmx,
+// planned pulls of Instance 0 (all three segments, 18 steps with the
+// bosses) on assets/maps/instance0.tmx,
 // each CPU on the crew brain (assets/ai/crew/*.xml), with permadeath (only
 // Isaac's Rekindle brings a hero back, once each; a wipe ends the run).
 // A run is WON when the boss falls and nobody wiped. `--seeds N` plays N
-// seeds (about 12 s of CPU each) and prints a headline (wins, pulls
+// seeds (about 30 s of CPU each) and prints a headline (wins, pulls
 // cleared, wipes by step, time per pull, deaths, battle rezzes, dead time,
 // health lost by cause, time to kill by enemy, per-hero DPS/HPS/damage/
 // healing/score) and then every number as a mean with a 95% interval.

@@ -331,7 +331,7 @@ Runs are chaotic: a tiny change moves a pull by 30 to 40 s and deaths
 range from 0 to 7 across seeds. **One run is one sample; never tune on
 one.** Use a batch:
 
-`ArenaSim --seed S --seeds N [--metrics out.json]` (about 12 s of CPU per seed)
+`ArenaSim --seed S --seeds N [--metrics out.json]` (about 30 s of CPU per seed)
 
 runs seeds S..S+N−1 (S defaults to 7) and prints, for every headline number, the mean, a 95%
 confidence interval (Student's t), the standard deviation, min and max.
@@ -344,8 +344,8 @@ change needs more seeds.
 
 A `--seeds` batch prints a headline before the table. **A run is won** when
 the last boss of the route is down and nobody wiped (`run won`); `pulls
-cleared` counts the route's steps (trash pulls and the boss, 6 on Instance
-0 today); `wiped at step k` says where a wipe ended a run; `battle rezzes
+cleared` counts the route's steps (trash pulls and bosses, 18 on Instance
+0 with all three segments); `wiped at step k` says where a wipe ended a run; `battle rezzes
 used` counts spent souls (Rekindle, once per hero); `dead time %` is the
 share of fight time with no live mob of the pull within 600 px of any
 living hero (the crew is set down 12 m short of each pull, so a little is
