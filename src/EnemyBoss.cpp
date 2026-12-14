@@ -570,7 +570,13 @@ bool EnemySystem::updateAltarFiend(
   // Altar Rite: the beams land.
   if (!b.cells.empty()) {
     bool landed = false;
-    for (Enemy::Boss::Cell& c : b.cells) {
+    for (size_t ci = 0; ci < b.cells.size(); ci++) {
+      Enemy::Boss::Cell& c = b.cells[ci];
+      const int k = static_cast<int>(ci);
+      const float cornerX =
+          e.homeX + ((k & 1) ? 1.0f : -1.0f) * Inst::ALT_RITE_CORNER;
+      const float cornerY =
+          e.homeY + ((k & 2) ? 1.0f : -1.0f) * Inst::ALT_RITE_CORNER;
       c.lifeMs -= deltaTime;
       if (c.lifeMs > 0.0f) continue;
       landed = true;
@@ -587,7 +593,10 @@ bool EnemySystem::updateAltarFiend(
         // Unblocked: it drinks the beam.
         b.empower++;
         b.empoweredMs = Inst::ALT_EMPOWER_MS;
-        combat->fxTether(c.x, c.y, e.x, e.y, 600.0f, VfxTheme::Blood);
+        // Unblocked: the whole beam pours into the Fiend, in blood.
+        combat->fxBeam(cornerX, cornerY, e.x, e.y, 16.0f, 700.0f,
+                       VfxTheme::Blood);
+        combat->fxBurst(e.x, e.y, 70.0f, VfxTheme::Blood);
         continue;
       }
       b.beamsSoaked++;
@@ -600,6 +609,8 @@ bool EnemySystem::updateAltarFiend(
       const float dmg = Inst::ALT_RITE_DAMAGE * damageMultiplier /
                         static_cast<float>(in.size());
       for (Player* p : in) combat->damagePlayer(*p, dmg, e.id);
+      combat->fxBeam(cornerX, cornerY, c.x, c.y, 16.0f, 500.0f,
+                     VfxTheme::Holy);
       combat->fxBurst(c.x, c.y, Inst::ALT_RITE_RADIUS, VfxTheme::Holy);
     }
     if (landed) {
@@ -609,12 +620,32 @@ bool EnemySystem::updateAltarFiend(
                   std::to_string(b.empower) + " beams reached it");
       }
     } else if (b.whirlTickMs >= 499.0f) {
-      // The beams show, from each corner through where to stand.
-      for (int k = 0; k < 4; k++) {
+      // The beams show as light from each corner of the court. A beam runs
+      // on to the Fiend until a hero steps into its cell; then it stops at
+      // that hero, so the crew can see at a glance which are blocked. It
+      // swells as the Rite nears.
+      for (int k = 0; k < 4 && k < static_cast<int>(b.cells.size()); k++) {
+        const Enemy::Boss::Cell& c = b.cells[static_cast<size_t>(k)];
         const float cx = e.homeX + ((k & 1) ? 1.0f : -1.0f) * Inst::ALT_RITE_CORNER;
         const float cy = e.homeY + ((k & 2) ? 1.0f : -1.0f) * Inst::ALT_RITE_CORNER;
-        if (k < static_cast<int>(b.cells.size())) {
-          combat->fxTether(cx, cy, e.x, e.y, 520.0f, VfxTheme::Holy);
+        const float grow =
+            1.0f - std::max(0.0f, c.lifeMs) / Inst::ALT_RITE_WINDUP_MS;
+        const Player* blocker = nullptr;
+        for (const auto& [id, p] : players) {
+          if (alive(p) && std::hypot(p.x - c.x, p.y - c.y) <=
+                              Inst::ALT_RITE_RADIUS +
+                                  Arena::Tuning::PLAYER_RADIUS * 0.5f) {
+            blocker = &p;
+            break;
+          }
+        }
+        combat->fxRing(cx, cy, 26.0f, VfxTheme::Holy);  // the corner's altar
+        if (blocker != nullptr) {
+          combat->fxBeam(cx, cy, blocker->x, blocker->y, 6.0f + 8.0f * grow,
+                         520.0f, VfxTheme::Holy);
+        } else {
+          combat->fxBeam(cx, cy, e.x, e.y, 3.0f + 5.0f * grow, 520.0f,
+                         VfxTheme::Holy);
         }
       }
     }
