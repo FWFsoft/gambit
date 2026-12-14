@@ -825,6 +825,12 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
         !e.tell.active || e.tell.basic)
       continue;
     if (e.windupTotalMs - e.windupMs < CrewBrain::DODGE_REACTION_MS) continue;
+    // A Brood Hexer's plain Venom Bolt hits one hero anywhere in its 750
+    // reach: there is no ground to keep off, only a kick, sight or a heal.
+    // Kept as a harm, it held a hero outside the reach for good while two
+    // hexers took turns casting (the gate-room wipes). Its evolved bolt
+    // hits every hero in reach, and stays a harm.
+    if (e.mob == Arena::InstanceMob::BroodHexer && !e.evolved) continue;
     Harm h;
     h.cone = e.tell.cone;
     h.x = e.tell.x;
