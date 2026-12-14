@@ -145,6 +145,43 @@ void testCleanseOnlyAnEnemysWound() {
   std::cout << "  ok: cleansing scores an enemy's Wound, never a hero's\n";
 }
 
+void testCleanseCreditedOnce() {
+  World w;
+  const auto& def = EffectRegistry::get(EffectType::Wound);
+  const float cap = 4 * def.baseIntensity * def.baseDuration / 1000.0f;
+  auto kept = [&] {
+    return w.tally(HELPER).prevented[static_cast<int>(Prevent::Cleanse)];
+  };
+  // One application, cleansed (the effect is gone, so a second cast finds
+  // nothing) and then re-applied straight away: the same stretch of time
+  // is not credited again.
+  w.combat.applyToPlayer(w.target(), EffectType::Wound, 4, w.grunt);
+  w.combat.creditCleanse(HELPER, TARGET, EffectType::Wound);
+  const float first = kept();
+  assert(first > 0.0f && first <= cap + 0.01f);
+  w.combat.creditCleanse(HELPER, TARGET, EffectType::Wound);  // twice
+  assert(near(kept(), first));
+  // A second cast a second later, same stacks, refreshed or not: still the
+  // same stretch of time, bar the one new second of look-ahead.
+  w.run(1000.0f);
+  w.effects.mutableEffects(TARGET, false)
+      .findEffect(EffectType::Wound)
+      ->remainingDuration -= 1000.0f;
+  w.combat.creditCleanse(HELPER, TARGET, EffectType::Wound);
+  // Only the one new second of the look-ahead, for the same four stacks.
+  const float second = first + 4 * def.baseIntensity * 1.0f;
+  assert(near(kept(), second));
+  // Two stacks added on top (and the timer back to full): the new stacks
+  // for the overlap and every stack for the one new second, nothing more.
+  w.combat.applyToPlayer(w.target(), EffectType::Wound, 2, w.grunt);
+  w.combat.creditCleanse(HELPER, TARGET, EffectType::Wound);
+  const float most = (2 * def.baseDuration / 1000.0f + 6 * 1.0f) *
+                     def.baseIntensity;
+  assert(kept() > second && kept() <= second + most + 0.5f);
+  std::cout << "  ok: a Wound cleansed twice or refreshed is credited once, "
+               "capped\n";
+}
+
 void testWindowCap() {
   World w;
   // Far more than the cap in one window: the rest is held back.
@@ -194,6 +231,18 @@ void testSaveOncePerCooldown() {
   assert(w.target().health > 0.0f);
   assert(w.helper().saves == 2);
   std::cout << "  ok: a save scores once per crewmate per cooldown\n";
+}
+
+void testNoSaveWhenNotLow() {
+  World w;
+  // They keep 600 of 1000 after the hit: a shield helped, but this is
+  // not a save.
+  w.shieldFromHelper(40.0f);
+  w.combat.damagePlayer(w.target(), 40.0f, w.grunt);
+  w.target().health = 700.0f;
+  w.combat.damagePlayer(w.target(), 100.0f, w.grunt);
+  assert(w.helper().saves == 0);
+  std::cout << "  ok: no save above the low-health line\n";
 }
 
 void testNoSaveWhenTheyGoDownAnyway() {
@@ -333,10 +382,12 @@ int main() {
   testAllyShieldScoresForWhoGrantedIt();
   testHeroDamageNeverCounts();
   testCleanseOnlyAnEnemysWound();
+  testCleanseCreditedOnce();
   testWindowCap();
   testTauntScoresAsHelp();
   testSaveOncePerCooldown();
   testNoSaveWhenTheyGoDownAnyway();
+  testNoSaveWhenNotLow();
   testStunScoresForTheStunner();
   testNoCreditWhenNoCrewmateIsThreatened();
   testControlOfYourselfScoresTheSelfShare();

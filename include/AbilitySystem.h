@@ -953,4 +953,10 @@ class AbilitySystem {
   float controlShare_ = Arena::Tuning::CONTROL_SHARE;
   int savePoints = Arena::Tuning::SAVE_SCORE;
   bool sharingDamage = false;  // no share of a share
+  // Cleanse credit already given, per target and debuff (see creditCleanse).
+  struct CleanseCredit {
+    float untilMs = 0.0f;
+    int stacks = 0;
+  };
+  std::unordered_map<uint64_t, CleanseCredit> cleanseCredited;
 };

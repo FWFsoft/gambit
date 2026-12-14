@@ -1147,7 +1147,7 @@ constexpr float CONTROL_SHARE = 1.0f;
 // score scaled so each of the four tops about a quarter of runs by rating.
 // With one hero per role this is a per-kit par, not a per-role one (see
 // specs/scoring-and-economy.md). Re-measure when scoring or the kits change.
-constexpr float ROLE_PAR[4] = {16600.0f, 25900.0f, 25300.0f, 30500.0f};
+constexpr float ROLE_PAR[4] = {16600.0f, 25900.0f, 20000.0f, 30500.0f};
 constexpr float CONTROL_APPROACH_S = 1.5f;
 // No one earns more than this from prevention in any PREVENTED_CAP_WINDOW_MS.
 constexpr float PREVENTED_CAP_POINTS = 120.0f;
@@ -1158,7 +1158,12 @@ constexpr float PREVENTED_CAP_WINDOW_MS = 5000.0f;
 // crewmate per SAVE_COOLDOWN_MS.
 constexpr int SAVE_SCORE = 100;
 constexpr float SAVE_WINDOW_MS = 3000.0f;
-constexpr float SAVE_COOLDOWN_MS = 8000.0f;
+constexpr float SAVE_COOLDOWN_MS = 10000.0f;
+// ...and only when the hit leaves them under this share of their health.
+constexpr float SAVE_BELOW_FRACTION = 0.4f;
+// A cleanse is credited with at most this long of the debuff's damage: a
+// Wound is usually re-applied before it runs its full 6 s.
+constexpr float CLEANSE_HORIZON_MS = 3000.0f;
 // One ability use that catches PLAY_MIN_CAUGHT or more enemies within
 // PLAY_WINDOW_MS is a play: PLAY MADE, with what the crew did to them.
 constexpr float PLAY_WINDOW_MS = 3500.0f;

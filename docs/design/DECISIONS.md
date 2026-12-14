@@ -65,6 +65,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaHud.cpp` (drawMeters), `include/NetworkProtocol.h`
   (`MatchPlayerState::damageDone`, `healingDone`), `src/MatchDirector.cpp`
+## 2026-12-14: Cleanse credit counted once; saves made rare (#198)
+- **Decision:** two scoring fixes on damage prevented. (1) Cleansing a
+  Wound or Poison credits at most what it would still have dealt, and each
+  stretch of its life only once: the credit looks ahead at most 3 s
+  (`CLEANSE_HORIZON_MS`, was the whole remaining duration), remembers per
+  target and debuff how far ahead it has already credited (and with how
+  many stacks), so a second cast, or a refresh before the timer runs out,
+  only scores the new stacks or the new time, and it never exceeds the
+  target's health. (2) A save needs the hit to leave the crewmate under 40%
+  of their health (`SAVE_BELOW_FRACTION`), and the per-crewmate cooldown is
+  10 s (was 8). `SAVE_SCORE` stays 100. Winger par moved with Isaac's score:
+  `ROLE_PAR` Winger 25300 -> 20000 (others unchanged).
+- **Pillars:** Comradery in Competition: "when I win, we win" only holds if
+  the score is the help given, not a counter that runs up on its own;
+  Isaac's cleanse was 16k HP a run against 6.3k HP of Wound and Poison that
+  ticked, and 37 saves a run were noise. Clarity: a save is a moment you
+  can point at. Trades a little against Strategic Crunch for the healer
+  (cleansing is worth less, so it is a closer call against healing).
+- **Why:** instance sim, 20 seeds. Isaac cleanse prevented HP 16k -> 11.7k
+  (credit once, 6 s horizon) -> 7.5k (3 s horizon; Wound and Poison ticks
+  that landed: 7.2k); saves 37 -> 0.45 (under 25%) -> 1.2 (under 40%, 10 s);
+  prevented points 4826 -> 3505; Isaac raw score 25.3k -> 20.0k, so his
+  Rating at the old par would be 79%. Par is set to the new Winger mean
+  (the old par was about the old mean). Rejected: lowering `SAVE_SCORE`
+  (the rate was the problem, not the size).
+  Not re-measured: the top-by-Rating split with the new par (it was Zephyr
+  11, Mina 5, Volgore 4, Isaac 0 of 20 at the old par).
+- **Status:** Built, needs review
+- **Where:** `src/AbilitySystem.cpp` (`creditCleanse`, saves),
+  `include/ArenaData.h`, `tests/test_damage_prevented.cpp`, PR #198
 
 ## 2026-12-14: Volgore takes back what is on his allies
 - **Decision:** three changes to the CPU tank (Volgore):

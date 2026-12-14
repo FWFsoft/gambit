@@ -1430,8 +1430,29 @@ void AbilitySystem::creditCleanse(uint32_t healerId, uint32_t targetId,
   if (effect->sourceId == 0 || findPlayer(effect->sourceId)) return;
   const int removed =
       stacks < 0 ? effect->stacks : std::min<int>(stacks, effect->stacks);
-  const float left = std::max(0.0f, effect->remainingDuration) / 1000.0f;
-  const float value = removed * EffectRegistry::get(type).baseIntensity * left;
+  // What it would still have dealt: remaining time (never more than
+  // CLEANSE_HORIZON_MS) times the tick damage of the stacks removed.
+  const float tickDamage = EffectRegistry::get(type).baseIntensity;
+  const float left =
+      std::clamp(effect->remainingDuration, 0.0f,
+                 std::min(EffectRegistry::get(type).baseDuration,
+                          Arena::Tuning::CLEANSE_HORIZON_MS));
+  // Each stretch of a debuff's life is credited once: a refresh or a second
+  // cleanse inside a window already credited only scores the stacks or the
+  // time not yet counted.
+  CleanseCredit& done =
+      cleanseCredited[(static_cast<uint64_t>(targetId) << 8) |
+                      static_cast<uint8_t>(type)];
+  const float end = timeMs + left;
+  const float overlap =
+      std::max(0.0f, std::min(end, done.untilMs) - timeMs);
+  const float fresh = left - overlap;
+  const int extra = std::max(0, removed - done.stacks);
+  float value = tickDamage * (removed * fresh + extra * overlap) / 1000.0f;
+  done.untilMs = std::max(done.untilMs, end);
+  done.stacks = removed;
+  // And never more than the health it could have taken.
+  value = std::min(value, std::max(0.0f, target->health));
   creditPrevented(healerId, *target, value, Prevent::Cleanse);
 }
 
@@ -1688,7 +1709,11 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   // A save: this enemy hit leaves them standing, but without the crew's
   // help (prevention on this hit, another hero's healing just before) it
   // would have downed them.
+  // Rare on purpose: only a hit that leaves them under SAVE_BELOW_FRACTION
+  // of their health counts, so topping up a bar is not a save.
   if (fromEnemy && savePoints > 0 && player.health - damage > 0.0f &&
+      player.health - damage <
+          player.maxHealth * Arena::Tuning::SAVE_BELOW_FRACTION &&
       timeMs >= player.saveCooldownUntilMs) {
     float healed = 0.0f;
     if (timeMs < player.recentAllyHealUntilMs) healed = player.recentAllyHeal;
