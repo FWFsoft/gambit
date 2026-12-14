@@ -24,8 +24,11 @@
             _while="outer >= 2 &amp;&amp; ready5"/>
       <Cast name="Chain Drag" slot="5" aim="looseCenter"
             _while="loose >= 2 &amp;&amp; ready5"/>
+      <!-- Peel: hitting takes threat back from what is in his swing, so
+           the taunt is for what is not (out of reach) or cannot wait (on
+           an ally under half health). -->
       <Cast name="Chain Hook (peel)" slot="11" aim="loose"
-            _while="loose >= 1 &amp;&amp; ready11"/>
+            _while="hookable >= 1 &amp;&amp; ready11"/>
       <!-- The pull: hook the chosen enemy to him, so the pack comes to the
            tank and not to whoever it sees first. -->
       <Cast name="Chain Hook (pull)" slot="11" aim="target"

@@ -21,6 +21,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: Volgore takes back what is on his allies
+- **Decision:** three changes to the CPU tank (Volgore):
+  1. The arena duty "stand in the Behemoth's path to the ship" no longer
+     fires on instance mobs. The Yard Hulk is built on the Behemoth, so
+     the tank parked beside a Hulk asleep in its camp (up to 1,400 px
+     away) while a pack ate the backline. That is the demo's "Volgore ran
+     on and never pulled them off".
+  2. His target choice puts any enemy on a crewmate that he does not
+     hold (his threat on it is below its top) ahead of the rest (+900),
+     from up to 1,400 px instead of 800, if it is within 500 px of that
+     crewmate. He hits those first, because his hits build threat fast.
+  3. Chain Hook (his taunt) peels only what hitting cannot take back:
+     a mob on an ally that is out of his swing, or on an ally under half
+     health. Before, it fired on any loose mob, even one in his swing.
+- **Pillars:** Clarity: the tank visibly answers a pack on the backline.
+  Comradery: the backline's mistake is the tank's to fix, not a wipe.
+  No change to enemy damage (the review left that open on purpose).
+- **Why:** from the 2026-12-14 demo review ("he should prioritize hitting
+  mobs he doesn't have the highest threat on"). Traced in the real client
+  with `--autoplay`: the pack that a ranged hero pulled stayed on her for
+  about 35 s; now the tank has all but one off her in about 13 s.
+  Instance sim, 48 seeds with deaths on: wins 35 to 38, mob time on the
+  tank 73.6% to 77.2%, hero deaths in pulls 63 to 49. Walk check 8/8.
+  The add pick-up range was tried at 1,400 px and reverted: it sent him
+  after a far camp and back.
+- **Status:** Built, needs review
+- **Where:** `src/CrewPilot.cpp` (focus scoring, Behemoth blocking),
+  `src/CrewBrain.cpp` (`hookable` sensor, `GAMBIT_CREW_TRACE`),
+  `assets/ai/crew/Volgore.xml`
+
 ## 2026-12-14: A server-driven hero runs, not slides
 - **Decision:** your own hero's walk animation and facing follow the
   server's velocity when your keys are not moving you but the server
