@@ -1784,7 +1784,31 @@ void ArenaView::drawMinimap() {
 
   const TerrainGrid* grid = terrain();
   const bool planet = grid && grid->active();
-  if (planet) {
+  const bool dungeon = planet && match.instance;
+  if (dungeon) {
+    // The instance's corridors, all of it (the route is known; there is
+    // nothing to discover): floor where the crew has been is lit, the rest
+    // is dim. Walls and the void around are left dark (2026-12-14 demo
+    // review: "the mini-map just looks black").
+    // Whole-pixel cells on whole-pixel corners: no seams between them.
+    const int cells = 43;
+    const float step = 4.0f;
+    const float x0 = std::floor(centre.x - cells * step * 0.5f);
+    const float y0 = std::floor(centre.y - cells * step * 0.5f);
+    for (int j = 0; j < cells; j++) {
+      for (int i = 0; i < cells; i++) {
+        ImVec2 p(x0 + (i + 0.5f) * step, y0 + (j + 0.5f) * step);
+        if (!inside(p)) continue;
+        const float wx = map.worldX(p.x);
+        const float wy = map.worldY(p.y);
+        if (grid->blockedAt(wx, wy)) continue;
+        const ImU32 col = wasSeen(wx, wy) ? IM_COL32(112, 124, 152, 215)
+                                          : IM_COL32(64, 72, 94, 170);
+        dl->AddRectFilled(ImVec2(p.x - step * 0.5f, p.y - step * 0.5f),
+                          ImVec2(p.x + step * 0.5f, p.y + step * 0.5f), col);
+      }
+    }
+  } else if (planet) {
     // The planet as the crew has seen it: explored land, tinted by the
     // genus that holds it this match. Unexplored is blank: what lives out
     // there is found by going (Clarity once seen, discovery before).
@@ -1859,6 +1883,19 @@ void ArenaView::drawMinimap() {
   // Enemies
   for (const auto& [id, view] : arena->enemies()) {
     if (view.dying) continue;
+    // An instance's bosses are known from the start: a marker at the map's
+    // edge points the way to the next one.
+    const auto mob = static_cast<Arena::InstanceMob>(view.state.mob);
+    const bool instanceBoss =
+        match.instance && (mob == Arena::InstanceMob::IronJuggernaut ||
+                           mob == Arena::InstanceMob::BroodOverlord ||
+                           mob == Arena::InstanceMob::AltarFiend);
+    if (instanceBoss) {
+      ImVec2 p = toMap(view.x, view.y, true);
+      dl->AddCircleFilled(p, 5.0f, IM_COL32(210, 90, 255, 255));
+      dl->AddCircle(p, 7.0f, IM_COL32(255, 255, 255, 160), 16, 1.5f);
+      continue;
+    }
     if (!inSight(view.x, view.y)) continue;  // fog of war
     ImVec2 p = toMap(view.x, view.y, false);
     if (!inside(p)) continue;
@@ -1880,10 +1917,13 @@ void ArenaView::drawMinimap() {
                 IM_COL32(100, 225, 255, 255), 0.0f, 0, 2.0f);
   }
 
-  // Ship
-  dl->AddRectFilled(ImVec2(centre.x - 4, centre.y - 3),
-                    ImVec2(centre.x + 4, centre.y + 3),
-                    IM_COL32(170, 225, 255, 255));
+  // Ship (the map's centre, except in an instance, where it is left
+  // behind at the route's start).
+  {
+    ImVec2 s = toMap(match.shipX, match.shipY, true);
+    dl->AddRectFilled(ImVec2(s.x - 4, s.y - 3), ImVec2(s.x + 4, s.y + 3),
+                      IM_COL32(170, 225, 255, 255));
+  }
 
   // Players
   uint32_t me = localId();
