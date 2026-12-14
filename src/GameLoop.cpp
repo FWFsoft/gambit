@@ -42,6 +42,15 @@ void GameLoop::tick() {
   UpdateEvent updateEvent{TARGET_DELTA_MS, frameNumber++};
   EventBus::instance().publish(updateEvent);
 
+  if (fastForwardDraw) {
+    if (fastForwardDraw()) {
+      EventBus::instance().publish(RenderEvent{1.0f});
+      EventBus::instance().publish(SwapBuffersEvent{});
+    }
+    lastFrameTime = std::chrono::steady_clock::now();
+    return;
+  }
+
   // Render only if we have time
   float interpolation = elapsed / TARGET_DELTA_MS;
   interpolation = std::min(interpolation, 1.0f);

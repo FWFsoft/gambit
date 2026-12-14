@@ -4,13 +4,14 @@
 
 - **Video** (`demo.mp4`): the client plays one instance run from the crash
   site with nobody at the keys. The CPU pilot plays one hero (`--hero`,
-  default Volgore) and the CPU crew the other three. It records the first
-  `--minutes` of play (default 5), shown at twice real speed.
+  default Volgore) and the CPU crew the other three. It records the run to
+  its end (the last boss down, or a wipe), up to `--minutes` of play
+  (default 45; a full run is 20 to 30), shown at twice real speed.
 - **Contact sheet** (`contact.jpg`): 12 frames spread over the video.
 - **Boss clips** (`B1_iron_juggernaut.mp4` and so on): a short clip at each
   boss, `--boss-seconds` of play (default 60, 0 skips them). The crew starts
-  beside the boss (`GAMBIT_START_AT`), because a few minutes of the run only
-  reach the first pulls. They add about 25 minutes to the recording.
+  beside the boss (`GAMBIT_START_AT`): a close look at each, whatever the
+  run did.
 - **The whole route** (`sim.txt`): the headless sim walks the crew from the
   crash site to the last boss room and fights every pull, deaths on. It
   shows how far the build goes and where the crew falls, if it does.
@@ -22,13 +23,17 @@
 
 ```bash
 cmake --build build --target Client ArenaSim
-tools/demo/capture.sh --out demo_out          # about 55 minutes
+tools/demo/capture.sh --out demo_out          # about 20 minutes
 tools/demo/capture.sh --minutes 1 --boss-seconds 10 --out /tmp/d  # a quick look
 ```
 
 It needs `ffmpeg` and an X display; with no `DISPLAY` set it starts
-`Xvfb :99`. With software GL (Mesa) the game runs at about a sixth of real
-time, so 5 minutes of play take about 30 minutes to record.
+`Xvfb :99`. The recording fast-forwards: the client draws only the frames
+it keeps (one in ten) and does not wait for the clock, so even with
+software GL (Mesa) it plays faster than real time: a 21-minute run
+recorded in 14 minutes. Frames are packed into
+video chunks as they come and deleted (a full run's frames would take
+16 GB).
 
 On Linux the client needs an SDL built with desktop GL and GLX. vcpkg
 builds SDL that way only if the GL headers (`libgl-dev`, `libglx-dev`) were
@@ -38,3 +43,4 @@ OpenGL/GLX support", install them and rebuild SDL in vcpkg.
 The client flags it uses: `--embedded --instance --autoplay <Hero>
 --test-mode --record <every N frames> --quit-after <seconds of play>`.
 `--quit-after` also closes the client 5 s after an instance run ends.
+`--record` with `--quit-after` turns on the fast-forward.

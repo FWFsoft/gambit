@@ -647,6 +647,20 @@ int main(int argc, char* argv[]) {
   // packets) in ClientPrediction (shared with WASM client)
   clientPrediction.setupObjectiveEventHandlers();
 
+  // A demo recording (--record with --quit-after) fast-forwards: only the
+  // frames it saves are drawn (the next update saves the one drawn now),
+  // and the loop runs as fast as it can. Menus and the intro draw every
+  // frame. About six times faster under software GL.
+  if (Config::TestMode::testConfig.enabled &&
+      Config::TestMode::testConfig.recordInterval > 0 && quitAfterFrames > 0) {
+    gameLoop.setFastForward([] {
+      const auto& test = Config::TestMode::testConfig;
+      return GameStateManager::instance().getCurrentState() !=
+                 GameState::Playing ||
+             (test.frameCount + 1) % test.recordInterval == 0;
+    });
+  }
+
   // Run the game loop
   gameLoop.run();
 

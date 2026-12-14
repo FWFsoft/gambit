@@ -5,23 +5,24 @@
 # folder with the video, a contact sheet, a short "what changed" list and
 # a page that shows all three (tools/demo/README.md).
 #
-#   tools/demo/capture.sh [--minutes 5] [--hero Volgore] [--since <git ref
+#   tools/demo/capture.sh [--minutes 45] [--hero Volgore] [--since <git ref
 #                         or date>] [--out demo_out] [--boss-seconds 60]
 #
-# After the run it records a short clip at each boss (the crew starts beside
-# it, with GAMBIT_START_AT), since a few minutes of play only reach the
-# first pulls. --boss-seconds 0 skips them; each clip costs about six times
-# its length.
+# The run plays to its end (the last boss down, or a wipe), up to --minutes
+# of play: a full run is 20 to 30 minutes. After it, a short clip at each
+# boss (the crew starts beside it, with GAMBIT_START_AT). --boss-seconds 0
+# skips them.
 #
 # Needs a built Client (build/Client), ffmpeg, and a display: with none
-# set, it starts Xvfb on :99. Software GL is slow, so the game runs at
-# about a sixth of real time: 5 minutes of play take about 30 minutes.
-# The video shows the start of a run; the whole route comes from the
-# headless sim (build/ArenaSim, a walk from the crash site to the last
-# boss room), in seconds, on the same page.
+# set, it starts Xvfb on :99. The recording fast-forwards (only the frames
+# it keeps are drawn), so it runs faster than real time even with
+# software GL: a 21-minute run recorded in 14 minutes. Frames are packed into video as
+# they come (1.3 MB each; a full run would need 16 GB of them). The
+# headless sim's walk of the whole route (build/ArenaSim) is on the same
+# page.
 set -euo pipefail
 
-MINUTES=5
+MINUTES=45
 HERO=Volgore
 SINCE=""
 OUT=demo_out
@@ -57,18 +58,63 @@ rm -rf test_output "$OUT"
 mkdir -p test_output "$OUT"
 COMMIT="$(git rev-parse --short HEAD)"
 STARTED="$(date -u +%Y-%m-%dT%H:%MZ)"
-echo "demo: $HERO, up to $MINUTES min of play, at $COMMIT"
+echo "demo: $HERO, the run to its end (up to $MINUTES min of play), at $COMMIT"
+
+# Pack frames NEXT.. into a video chunk, then delete them. Every 50th
+# frame is kept for the contact sheet, and the newest for last_frame.png.
+CHUNKS="$OUT/chunks"
+SAMPLES="$OUT/samples"
+mkdir -p "$CHUNKS" "$SAMPLES"
+NEXT=1
+pack() {  # pack frames NEXT..$1
+  local last=$1
+  [[ "$last" -ge "$NEXT" ]] || return 0
+  local n
+  for ((n = NEXT; n <= last; n++)); do
+    if (( n % 50 == 1 )); then
+      cp "test_output/rec_$(printf %05d "$n").png" "$SAMPLES/" 2>/dev/null || true
+    fi
+  done
+  ffmpeg -loglevel error -y -framerate 12 -start_number "$NEXT" \
+    -i test_output/rec_%05d.png -frames:v "$((last - NEXT + 1))" \
+    -c:v libx264 -preset veryfast -crf 26 -pix_fmt yuv420p -vf "scale=960:-2" \
+    "$CHUNKS/$(printf %05d "$NEXT").mp4"
+  cp "test_output/rec_$(printf %05d "$last").png" "$OUT/last_frame.png"
+  for ((n = NEXT; n <= last; n++)); do
+    rm -f "test_output/rec_$(printf %05d "$n").png"
+  done
+  NEXT=$((last + 1))
+}
+# The newest whole frame: the client writes each one under a temporary
+# name and renames it, so every rec_*.png is complete.
+newest() {
+  local f
+  f=$(ls test_output/rec_*.png 2>/dev/null | tail -1 || true)
+  [[ -n "$f" ]] && basename "$f" .png | sed 's/rec_0*//' || echo 0
+}
+
 SDL_AUDIODRIVER=dummy ./build/Client --embedded --instance \
   --autoplay "$HERO" --test-mode --record "$EVERY" \
   --window-size 1280 720 --quit-after "$((MINUTES * 60))" \
-  > "$OUT/client.log" 2>&1 || {
+  > "$OUT/client.log" 2>&1 &
+CLIENT=$!
+while kill -0 "$CLIENT" 2>/dev/null; do
+  sleep 20
+  LAST=$(newest)
+  # Leave the newest few: the client may still be writing the next one.
+  if [[ "$LAST" -ge $((NEXT + 300)) ]]; then pack $((LAST - 2)); fi
+done
+wait "$CLIENT" || {
   echo "the client failed: see $OUT/client.log" >&2
   tail -20 "$OUT/client.log" >&2
   exit 1
 }
-
-FRAMES=$(ls test_output/rec_*.png 2>/dev/null | wc -l)
+pack "$(newest)"
+FRAMES=$((NEXT - 1))
 [[ "$FRAMES" -gt 0 ]] || { echo "no frames recorded" >&2; exit 1; }
+ls "$CHUNKS"/*.mp4 | sed "s|.*/|file '|; s|\$|'|" > "$CHUNKS/list.txt"
+ffmpeg -loglevel error -y -f concat -safe 0 -i "$CHUNKS/list.txt" -c copy \
+  "$OUT/run_raw.mp4"
 # The whole route, headless: the crew walks it on foot and fights every
 # pull (deaths on, so it shows where the crew falls, if it does).
 if [[ -x build/ArenaSim ]]; then
@@ -84,16 +130,22 @@ python3 tools/demo/changes.py --since "$SINCE" --out "$OUT" \
 cp test_output/demo_events.txt "$OUT/" 2>/dev/null || true
 # 6 frames a second of play, shown at 12: twice real speed. The opening
 # card (6 s, what is new) holds the first frame; captions are burned in.
-ffmpeg -loglevel error -y -framerate 12 -i test_output/rec_%05d.png \
+ffmpeg -loglevel error -y -i "$OUT/run_raw.mp4" \
   -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p \
-  -vf "tpad=start_duration=6:start_mode=clone,scale=960:-2,subtitles=$OUT/captions.srt:force_style='FontName=Inter,FontSize=10,PrimaryColour=&H00FFFFFF,BackColour=&H90000000,OutlineColour=&H90000000,BorderStyle=3,Outline=3,Shadow=0,Alignment=5,MarginL=8,MarginV=8'" \
+  -vf "tpad=start_duration=6:start_mode=clone,subtitles=$OUT/captions.srt:force_style='FontName=Inter,FontSize=10,PrimaryColour=&H00FFFFFF,BackColour=&H90000000,OutlineColour=&H90000000,BorderStyle=3,Outline=3,Shadow=0,Alignment=5,MarginL=8,MarginV=8'" \
   -movflags +faststart "$OUT/demo.mp4"
-# Contact sheet: 12 frames spread over the run, 4 across.
-STEP=$(( (FRAMES + 11) / 12 ))
-ffmpeg -loglevel error -y -i test_output/rec_%05d.png \
-  -vf "select='not(mod(n\,$STEP))',scale=480:-2,tile=4x3" -frames:v 1 \
-  "$OUT/contact.jpg"
-cp "test_output/rec_$(printf %05d "$FRAMES").png" "$OUT/last_frame.png"
+rm -rf "$CHUNKS" "$OUT/run_raw.mp4"
+# Contact sheet: 12 of the kept frames spread over the run, 4 across.
+mapfile -t KEPT < <(ls "$SAMPLES"/rec_*.png)
+SHEET="$OUT/sheet"
+mkdir -p "$SHEET"
+for ((k = 0; k < 12; k++)); do
+  i=$(( k * (${#KEPT[@]} - 1) / 11 ))
+  cp "${KEPT[$i]}" "$SHEET/$(printf %02d "$k").png"
+done
+ffmpeg -loglevel error -y -framerate 1 -i "$SHEET/%02d.png" \
+  -vf "scale=480:-2,tile=4x3" -frames:v 1 "$OUT/contact.jpg"
+rm -rf "$SHEET" "$SAMPLES"
 
 # A clip at each boss: the crew starts beside it and fights. Shown at twice
 # real speed, like the run. A clip that fails is left out of the page.

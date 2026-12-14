@@ -249,8 +249,8 @@ def main():
     boss_html = ""
     if clips:
         boss_html = ("<h2>The bosses</h2><p class=\"meta\">The crew starts "
-                     "beside each boss and fights it, at twice real speed. "
-                     "The run above only reaches the first pulls.</p>" +
+                     "beside each boss and fights it, at twice real speed: "
+                     "a close look at each, apart from the run above.</p>" +
                      "".join(f"<h3>{html.escape(t)}</h3><video src=\"{f}.mp4\""
                              " controls muted playsinline></video>"
                              for f, t in clips))
@@ -258,7 +258,7 @@ def main():
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alien Arena demo, {html.escape(a.started[:10])}</title>
-<meta name="claude:search" content="A recorded demo of the game Alien Arena with nobody playing: a video of a CPU crew starting a dungeon run, a contact sheet of frames, how far a simulated crew gets through the whole dungeon, and the changes merged since the last check-in. Dark page, video on top.">
+<meta name="claude:search" content="A recorded demo of the game Alien Arena with nobody playing: a video of a CPU crew playing a dungeon run to its end, a contact sheet of frames, how far a simulated crew gets through the whole dungeon, and the changes merged since the last check-in. Dark page, video on top.">
 <style>
 :root {{ color-scheme:dark; }}
 * {{ box-sizing:border-box; min-width:0; }}
