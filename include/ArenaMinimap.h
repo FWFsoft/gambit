@@ -27,9 +27,16 @@ struct ArenaMinimap {
   }
 };
 
+// An instance run (INSTANCE_0.md) walks a long route away from the ship:
+// there the map follows the hero, this far around, like a dungeon map.
+constexpr float INSTANCE_MINIMAP_RANGE = 2400.0f;
+
 template <class Match, class Zones>
 ArenaMinimap arenaMinimap(const Match& match, float playerX, float playerY,
                           const Zones& zones) {
+  if (match.instance) {
+    return ArenaMinimap{playerX, playerY, INSTANCE_MINIMAP_RANGE};
+  }
   ArenaMinimap map{match.shipX, match.shipY,
                    std::max(700.0f, match.zoneRadius * 1.15f)};
   map.include(playerX, playerY);

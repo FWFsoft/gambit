@@ -21,6 +21,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: The mini-map draws the dungeon
+- **Decision:** in an instance run the mini-map follows the hero (2,400
+  px around them) instead of centring on the ship. It draws the instance's
+  floor: lit where the crew has been, dim where it has not; walls and void
+  stay dark. The whole floor shows from the start. The ship sits where it
+  really is (at the route's start). The three bosses always show, as
+  purple markers, pinned to the rim when they are off the map, so they
+  point the way.
+- **Pillars:** Clarity: "the mini-map just looks black the whole time,
+  never shows the dungeon map" (2026-12-14 demo review), and "are the
+  other two bosses on the map?". The planet's rule (unexplored land is
+  blank, to be found by going) is kept for the planet. An instance's route
+  is known in advance, as in the genre's dungeons, so there is nothing
+  to discover there.
+- **Why:** the planet code skipped every cell with no region (the sea),
+  and the instance map has no regions, so nothing was drawn. Centring on
+  a ship 10,000+ px behind also shrank the map to nothing.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaMinimap.h`, `src/ArenaHud.cpp` (drawMinimap),
+  `tests/test_arena_minimap.cpp`
+
 ## 2026-12-14: Live damage and healing meters
 - **Decision:** a meter panel under the scoreboard (top right) shows,
   for the current fight, each hero's damage and healing: total and per
