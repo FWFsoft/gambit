@@ -4908,6 +4908,44 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
              15.0f, hexer ? "VOLLEY!" : "RALLIED!");
       }
     }
+    // The Brood Overlord's Toxic Atrophy: three hard casts in a row that
+    // hit the whole crew. Its only cast, and the one the fight is about,
+    // so it gets the biggest bar in the game: a Hexer's violet in a silver
+    // frame (only an Interrupt stops it), with its name and "INTERRUPTED" when
+    // kicked.
+    if (view.state.mob ==
+        static_cast<uint8_t>(Arena::InstanceMob::BroodOverlord)) {
+      // Its head is often above the screen (it is tall): the bar stays on
+      // screen, under the zone panel.
+      const float w = 180.0f, h = 12.0f;
+      ImVec2 head(
+          std::clamp(feet.x, w * 0.5f + 12.0f,
+                     Config::Screen::WIDTH - w * 0.5f - 12.0f),
+          std::clamp(top - 48.0f, 112.0f,
+                     static_cast<float>(Config::Screen::HEIGHT) - 160.0f));
+      if ((view.state.flags2 & EnemyFlags2::Channeling) != 0) {
+        // A dark plate under the name and bar: the ground here is light.
+        dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 44, head.y - 32),
+                          ImVec2(head.x + w * 0.5f + 44, head.y + h + 10),
+                          IM_COL32(10, 6, 16, 200), 5.0f);
+        dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 5, head.y - 5),
+                          ImVec2(head.x + w * 0.5f + 5, head.y + h + 5),
+                          IM_COL32(225, 230, 245, 255), 3.0f);
+        dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 2, head.y - 2),
+                          ImVec2(head.x + w * 0.5f + 2, head.y + h + 2),
+                          IM_COL32(20, 14, 6, 230), 2.0f);
+        bar(dl, ImVec2(head.x - w * 0.5f, head.y), w, h,
+            view.state.windup / 255.0f, IM_COL32(190, 110, 255, 255));
+        text(dl, ImVec2(head.x, head.y - 20.0f), IM_COL32(225, 200, 255, 255),
+             17.0f, Text::cstr(Text::Id::WorldCastAtrophy));
+      } else if ((view.state.flags2 & EnemyFlags2::Interrupted) != 0) {
+        dl->AddRectFilled(ImVec2(head.x - 80, head.y - 12),
+                          ImVec2(head.x + 80, head.y + 16),
+                          IM_COL32(10, 6, 16, 200), 5.0f);
+        text(dl, ImVec2(head.x, head.y - 6.0f), IM_COL32(255, 255, 255, 255),
+             19.0f, "INTERRUPTED");
+      }
+    }
     // A Brute's Crushing Blow (Mythic+ spike): the Defender's cue for a
     // cooldown, and everyone else's to step out of its cone.
     if (kind == Arena::EnemyKind::VenoxaridGrunt &&

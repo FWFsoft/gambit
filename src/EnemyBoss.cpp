@@ -1032,6 +1032,11 @@ bool EnemySystem::updateOverlord(Enemy& e,
   Enemy::Boss& b = e.boss;
   if (e.campGuard) return false;  // not pulled yet
   b.phaseMs += deltaTime;
+  // A kicked Atrophy cast shows "INTERRUPTED" for a moment, as a
+  // Channeler's does (EnemySystem::interruptChannel starts the timer).
+  e.interruptedMs = std::max(0.0f, e.interruptedMs - deltaTime);
+  if (e.interruptedMs > 0.0f)
+    e.netFlags2 |= EnemyFlags2::Interrupted;
   if (!combat) return false;
 
   // Telegraphs winding down; each lands where it was aimed.

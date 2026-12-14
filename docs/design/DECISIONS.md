@@ -21,6 +21,31 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: The Overlord's Toxic Atrophy gets a named cast bar
+- **Decision:** while the Brood Overlord casts Toxic Atrophy, a 180 px
+  violet bar in a silver frame shows over it, on a dark plate, with
+  "TOXIC ATROPHY - INTERRUPT". It uses the Hexer's hard-cast look,
+  which means only an Interrupt stops it. When it is kicked or broken,
+  "INTERRUPTED" shows for 0.9 s, as over a Channeler. The bar stays on
+  screen under the zone panel when the boss's head is above the top
+  edge. Before, the cast was only a 90 px ring at its feet, often
+  behind the crashed ship, and its kick showed for one tick. The
+  target frame's cast bar now says Toxic Atrophy, not "RALLY".
+- **Pillars:** Clarity: dangerous attacks are telegraphed, and every
+  stop gets feedback. It was asked for so the chain can be judged in a
+  demo clip.
+- **Why:** frames from the B2 demo clip showed no sign of the chain.
+  The Overlord is tall enough that its head, where enemy cast bars
+  go, is above the screen. Checked in a 60 s clip at
+  `GAMBIT_START_AT=B2_brood_overlord`: cast 1 at 0:14 with its bar,
+  "INTERRUPTED", then cast 2's bar filling. Gameplay is unchanged: the
+  0.9 s timer the server now counts down on the Overlord was set by
+  every kick already and read by nothing.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (drawOverhead), `src/ArenaHud.cpp`
+  (target frame), `src/EnemyBoss.cpp` (updateOverlord),
+  `world.cast.atrophy` in `assets/text/en.txt`
+
 ## 2026-12-14: Zephyr keeps Stolen Breath for the Overlord's Toxic Atrophy chain
 - **Decision:** the CPU Zephyr holds Stolen Breath for the Brood
   Overlord's Toxic Atrophy chain from 8 s before it is due (its
