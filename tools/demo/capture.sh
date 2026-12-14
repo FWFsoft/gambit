@@ -9,14 +9,14 @@
 #                         or date>] [--out demo_out] [--boss-seconds 60]
 #
 # The run plays to its end (the last boss down, or a wipe), up to --minutes
-# of play: a full run is about 30 minutes. After it, a short clip at each
+# of play: a full run is 20 to 30 minutes. After it, a short clip at each
 # boss (the crew starts beside it, with GAMBIT_START_AT). --boss-seconds 0
 # skips them.
 #
 # Needs a built Client (build/Client), ffmpeg, and a display: with none
 # set, it starts Xvfb on :99. The recording fast-forwards (only the frames
-# it keeps are drawn), so it runs at about real time even with software
-# GL: a full run takes about 35 minutes. Frames are packed into video as
+# it keeps are drawn), so it runs faster than real time even with
+# software GL: a 21-minute run recorded in 14 minutes. Frames are packed into video as
 # they come (1.3 MB each; a full run would need 16 GB of them). The
 # headless sim's walk of the whole route (build/ArenaSim) is on the same
 # page.

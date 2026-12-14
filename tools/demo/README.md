@@ -6,7 +6,7 @@
   site with nobody at the keys. The CPU pilot plays one hero (`--hero`,
   default Volgore) and the CPU crew the other three. It records the run to
   its end (the last boss down, or a wipe), up to `--minutes` of play
-  (default 45; a full run is about 30), shown at twice real speed.
+  (default 45; a full run is 20 to 30), shown at twice real speed.
 - **Contact sheet** (`contact.jpg`): 12 frames spread over the video.
 - **Boss clips** (`B1_iron_juggernaut.mp4` and so on): a short clip at each
   boss, `--boss-seconds` of play (default 60, 0 skips them). The crew starts
@@ -23,14 +23,15 @@
 
 ```bash
 cmake --build build --target Client ArenaSim
-tools/demo/capture.sh --out demo_out          # about 40 minutes
+tools/demo/capture.sh --out demo_out          # about 20 minutes
 tools/demo/capture.sh --minutes 1 --boss-seconds 10 --out /tmp/d  # a quick look
 ```
 
 It needs `ffmpeg` and an X display; with no `DISPLAY` set it starts
 `Xvfb :99`. The recording fast-forwards: the client draws only the frames
 it keeps (one in ten) and does not wait for the clock, so even with
-software GL (Mesa) it plays at about real time. Frames are packed into
+software GL (Mesa) it plays faster than real time: a 21-minute run
+recorded in 14 minutes. Frames are packed into
 video chunks as they come and deleted (a full run's frames would take
 16 GB).
 
