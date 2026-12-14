@@ -3688,6 +3688,12 @@ int runInstanceRoute(const Options& opts, unsigned seed,
                         p.x, p.y, 100.0f * p.health / p.maxHealth,
                         p.isDead() ? " DEAD" : "",
                         tgt ? Arena::instanceMobDef(tgt->mob).key : "-");
+            if (sim.crewBrain()) {
+              auto tr = sim.crewBrain()->traces().find(pid);
+              if (tr != sim.crewBrain()->traces().end()) {
+                std::printf(" [%s]", tr->second.why);
+              }
+            }
           }
           std::printf("\n");
         }

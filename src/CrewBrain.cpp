@@ -825,6 +825,12 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
         !e.tell.active || e.tell.basic)
       continue;
     if (e.windupTotalMs - e.windupMs < CrewBrain::DODGE_REACTION_MS) continue;
+    // A Brood Hexer's plain Venom Bolt hits one hero anywhere in its 750
+    // reach: there is no ground to keep off, only a kick, sight or a heal.
+    // Kept as a harm, it held a hero outside the reach for good while two
+    // hexers took turns casting (the gate-room wipes). Its evolved bolt
+    // hits every hero in reach, and stays a harm.
+    if (e.mob == Arena::InstanceMob::BroodHexer && !e.evolved) continue;
     Harm h;
     h.cone = e.tell.cone;
     h.x = e.tell.x;
@@ -835,6 +841,19 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
     h.halfAngleDeg = e.tell.halfAngleDeg;
     h.landsMs = e.windupMs;
     out.push_back(h);
+    // Toxic Surge: the tell holds its first line; the others are evenly
+    // spread around it. Without them the crew walked into two lines in
+    // three (the Altar Chosen pulls).
+    if (e.mob == Arena::InstanceMob::Chosen && e.surgeArmed && h.cone) {
+      namespace Inst = Arena::Tuning::Inst;
+      for (int i = 1; i < Inst::SURGE_LINES; i++) {
+        const float a = 6.2831853f * i / Inst::SURGE_LINES;
+        Harm line = h;
+        line.dirX = h.dirX * std::cos(a) - h.dirY * std::sin(a);
+        line.dirY = h.dirX * std::sin(a) + h.dirY * std::cos(a);
+        out.push_back(line);
+      }
+    }
   }
   // A boss's extra telegraphs (Rivet Spray's cones, Oil Slick's line).
   for (const auto &[id, e] : enemies) {

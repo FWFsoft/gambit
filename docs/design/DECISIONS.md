@@ -21,6 +21,31 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: CPU crew no longer waits out a Venom Bolt, and sees every Surge line
+- **Decision:** the CPU crew no longer treats a Brood Hexer's plain Venom
+  Bolt as ground to keep off. It hits one hero anywhere in its 750 reach,
+  so walking cannot dodge it; the answers are a kick, line of sight or a
+  heal. The evolved bolt, which hits everyone in reach, is still avoided.
+  The crew also now sees all three lines of an Altar Chosen's Toxic Surge,
+  not only the first one the enemy reports.
+- **Pillars:** Comradery (a CPU teammate who stands out of the fight for
+  30 s while its friends die is the opposite of "when I win, we win").
+  Clarity is not affected.
+- **Why:** in the gate-room pull (the sim's pull 11: 5 Cutters, 2 Brood
+  Hexers, 4 Venomlings), two hexers taking turns casting kept a CPU
+  hero's fight spot inside a 750 circle for the whole fight. It waited at
+  the edge, did nothing, and the rest bled out. Over 24 deaths-on seeds,
+  pull 11 wipes went from 5 to 0, and full clears from 14 to 15 (the runs
+  that used to wipe there now fall later: at the Altar Chosen pulls, the
+  Overlord and pulls 5 and 6). Over 48 seeds the full-clear rate is
+  unchanged within noise (26 on main, 24 with both fixes): about half.
+  These fixes take one way the crew fails out of the run; they do not make
+  the run winnable on their own. This is the CPU's behaviour, not the
+  game's difficulty: no enemy number changed.
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp` (harmsAround); `tests/arena_sim.cpp`
+  (`GAMBIT_SIM_CREW` now prints each hero's reason)
+
 ## 2026-12-14: The Altar Rite's beams are drawn as beams
 - **Decision:** during the Rite's 5 s windup, each of the four beams is
   drawn as a straight line of light from a ring at its corner of the court
