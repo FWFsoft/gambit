@@ -166,10 +166,28 @@ void volgoreInput(const Player& me,
   }
 }
 
+// The Brood Overlord's Toxic Atrophy chain: three hard casts, 2.7 s
+// apart, every 32 s. It is the cast that matters most in its fight: a
+// Playmaker keeps Stolen Breath for it from 8 s before the chain (its
+// cooldown) until the chain ends. The engaged Overlord, if the chain is
+// under way or due that soon.
+const Enemy* atrophyDue(const std::unordered_map<uint32_t, Enemy>& enemies) {
+  for (const auto& [id, e] : enemies) {
+    if (e.state == EnemyState::Dead || e.targetPlayerId == 0 ||
+        e.mob != Arena::InstanceMob::BroodOverlord) {
+      continue;
+    }
+    if (e.boss.atrophyLeft > 0 || e.boss.atrophyMs <= 8000.0f) return &e;
+  }
+  return nullptr;
+}
+
 // The caster a Playmaker must be ready to kick: an engaged Hexer or
-// Channeler near the fight (camp guards are not pulled yet).
+// Channeler near the fight (camp guards are not pulled yet), or the
+// Overlord when its chain is due.
 const Enemy* kickDuty(const Player& me,
                       const std::unordered_map<uint32_t, Enemy>& enemies) {
+  if (const Enemy* overlord = atrophyDue(enemies)) return overlord;
   const Enemy* best = nullptr;
   float bestD = 1500.0f;
   for (const auto& [id, e] : enemies) {
@@ -243,6 +261,12 @@ void zephyrInput(const Player& me,
     if (e.channeling && d <= 520.0f && (!kick || (e.hardCast && !kick->hardCast))) {
       kick = &e;
     }
+    // The Overlord's own cast outranks every other (its Coil Spawn cast
+    // Toxic Atrophy too).
+    if (e.channeling && e.hardCast && d <= 520.0f &&
+        e.mob == Arena::InstanceMob::BroodOverlord) {
+      kick = &e;
+    }
     if (e.heavyBlow && e.state == EnemyState::Attack && d <= 400.0f &&
         e.poise >= e.poiseMax() * 0.55f) {
       crush = &e;
@@ -252,12 +276,18 @@ void zephyrInput(const Player& me,
   input.aimY = target.y;
   // A key held from last tick must come up before it can be pressed again.
   auto press = [&](uint8_t buttons) {
-    input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
+    input.buttons = Crew::pressKeys(me, buttons);
   };
   auto at = [&](const Enemy& e) {
     input.aimX = e.x;
     input.aimY = e.y;
   };
+  // Stolen Breath is kept for the Overlord's chain while it is due: spent
+  // on anything else, it would be cooling when the chain starts.
+  if (kick && kick->mob != Arena::InstanceMob::BroodOverlord &&
+      atrophyDue(enemies)) {
+    kick = nullptr;
+  }
   // Reactions, off the global cooldown.
   if (kick && (kick->hardCast || kick->windupMs < 900.0f) && slotReady(me, 5)) {
     at(*kick);
@@ -268,7 +298,11 @@ void zephyrInput(const Player& me,
   // Stun). Pressure Drop if 35 finishes it, a Thunderbolt if 50 does,
   // Thunderclap if it stands close enough to be thrown.
   if (kick && kick->hardCast && !slotReady(me, 5)) {
-    const float need = kick->poiseMax() - kick->poise;
+    // Against the Overlord's chain every bit of poise counts toward the
+    // one break that can stop a second cast, so do not wait to finish it.
+    const bool chain = kick->mob == Arena::InstanceMob::BroodOverlord;
+    const float need =
+        chain ? 0.0f : kick->poiseMax() - kick->poise;
     const float d = dist(me.x, me.y, kick->x, kick->y);
     if (need <= 35.0f && d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
       at(*kick);
@@ -279,7 +313,7 @@ void zephyrInput(const Player& me,
       press(SHIFT | InputButtons::Core);  // Thunderclap
       return;
     }
-    if (need <= 50.0f && st >= ZEPHYR_STATIC_MAX && d <= 400.0f &&
+    if (need <= 50.0f && (chain || st >= ZEPHYR_STATIC_MAX) && d <= 400.0f &&
         me.castSlot < 0 && slotReady(me, 1) && mana >= 6.0f) {
       at(*kick);
       press(InputButtons::Special);  // Thunderbolt
