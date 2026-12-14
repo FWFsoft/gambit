@@ -21,6 +21,20 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: A server-driven hero runs, not slides
+- **Decision:** your own hero's walk animation and facing follow the
+  server's velocity when your keys are not moving you but the server
+  is. That happens with `--autoplay`, which every demo uses: the server
+  pilot drives the human hero, the client predicts no movement, and the
+  hero slid along in its idle pose. Hand play is unchanged (your keys
+  still lead).
+- **Pillars:** Clarity: the demo is how the team reads the game, and a
+  sliding hero reads as broken.
+- **Why:** from the 2026-12-14 demo review. Checked in a recording of the
+  opening walk: the run cycle plays.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (drawPlayer)
+
 ## 2026-12-14: Isaac's saves fire on low health, not only on a short time to death
 - **Decision:** the CPU Isaac's Sanctuary on the ally in danger now
   goes out under 30% health whatever the time to death says. Before,

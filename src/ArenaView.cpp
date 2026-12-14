@@ -2535,8 +2535,14 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
   float aimX = state.aimX, aimY = state.aimY;
   if (isLocal) {
     const Player& local = prediction->getLocalPlayer();
-    vx = local.vx;
-    vy = local.vy;
+    // Your own keys move you here first. With nothing pressed but the
+    // server moving you anyway (--autoplay drives the hero from the
+    // server, so a demo's hero slid in its idle pose), its velocity.
+    if (local.vx * local.vx + local.vy * local.vy > 1.0f ||
+        state.vx * state.vx + state.vy * state.vy <= 144.0f) {
+      vx = local.vx;
+      vy = local.vy;
+    }
     aimX = prediction->getAimX();
     aimY = prediction->getAimY();
   }
