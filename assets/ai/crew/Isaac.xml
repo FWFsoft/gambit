@@ -93,16 +93,21 @@
 
       <!-- ==== Someone is going down: the save ladder (cheapest first) ==== -->
       <Cast name="Martyr's Vow" slot="7" aim="danger"
-            _while="dangerOther &amp;&amp; 5 > ttd &amp;&amp; hp > 0.7 &amp;&amp; !dangerSaved &amp;&amp; mana >= 5 &amp;&amp; ready7"/>
+            _while="dangerOther &amp;&amp; (5 > ttd || 0.4 > dangerHp) &amp;&amp; hp > 0.7 &amp;&amp; !dangerSaved &amp;&amp; mana >= 5 &amp;&amp; ready7"/>
       <!-- Sanctuary into the lantern, then Kindle (the stored save makes
            the Kindle spot worth it at once): one Sanctuary on everyone in
            the light. Needs Kindle ready, or it would sit there. -->
       <Cast name="Sanctuary (into the lantern)" slot="6" aim="lantern"
             _while="hurtInLight >= 2 &amp;&amp; dangerInLight &amp;&amp; 3 > ttd &amp;&amp; !lanternHolds &amp;&amp; lanternInReach &amp;&amp; mana >= 8 &amp;&amp; ready6 &amp;&amp; ready10"/>
+      <!-- Low is low, however slowly it is coming (a Wound or Poison
+           drip reads as a long time to death until the last burst): under
+           30% Sanctuary goes out on time to death or not, and under 20%
+           even after a lesser save (a Martyr's Vow) went on them
+           (2026-12-14, the director: saves before an ally dies). -->
       <Cast name="Sanctuary" slot="6" aim="danger"
-            _while="2 > ttd &amp;&amp; !dangerSaved &amp;&amp; mana >= 8 &amp;&amp; ready6"/>
+            _while="(2 > ttd || 0.3 > dangerHp) &amp;&amp; (!dangerSaved || 0.2 > dangerHp) &amp;&amp; mana >= 8 &amp;&amp; ready6"/>
       <Cast name="Last Light" slot="12" aim="danger"
-            _while="(1.2 > ttd || 0.15 > dangerHp) &amp;&amp; !dangerSaved &amp;&amp; !ready6 &amp;&amp; ready12"/>
+            _while="(1.2 > ttd || 0.2 > dangerHp) &amp;&amp; (!dangerSaved || 0.12 > dangerHp) &amp;&amp; !ready6 &amp;&amp; ready12"/>
       <!-- Spread damage over a stretch, not one spike. -->
       <Cast name="Dawn" slot="8" aim="target"
             _while="hurtNear >= 3 &amp;&amp; mana >= 15 &amp;&amp; ready8"/>
