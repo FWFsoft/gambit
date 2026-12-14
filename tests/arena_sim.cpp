@@ -3392,6 +3392,27 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         if (!opts.walk) {
           p.x = sx + (slot % 2) * 60.0f - 30.0f;
           p.y = sy + (slot / 2) * 60.0f - 30.0f;
+          // The square is set down by its middle; a corner of it can be in
+          // a wall, and a hero set down there never moves again. Put that
+          // one on the nearest clear spot around the middle instead.
+          auto clear = [&](float x, float y) {
+            return !solid || solid->isPositionValid(x, y, Config::Player::RADIUS + 4.0f);
+          };
+          if (!clear(p.x, p.y)) {
+            bool found = false;
+            for (float ring = 0.0f; ring <= 240.0f && !found; ring += 30.0f) {
+              for (int k = 0; k < 16 && !found; k++) {
+                const float a = 6.2831853f * (k + 4 * slot) / 16;
+                const float x = sx + std::cos(a) * ring, y = sy + std::sin(a) * ring;
+                if (clear(x, y)) {
+                  p.x = x;
+                  p.y = y;
+                  found = true;
+                }
+              }
+            }
+            assert(found && "no clear spot within 240 of the set-down point");
+          }
           p.vx = p.vy = 0.0f;
           p.forcedMs = 100.0f;
         }
