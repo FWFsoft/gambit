@@ -1056,6 +1056,8 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
     writeFloat(buffer, p.reviveProgress);
     writeInt32(buffer, p.setupScore);
     writeUint16(buffer, p.plays);
+    writeUint32(buffer, p.damageDone);
+    writeUint32(buffer, p.healingDone);
   }
   assert(packet.stations.size() <= 255);
   writeUint8(buffer, static_cast<uint8_t>(packet.stations.size()));
@@ -1139,7 +1141,7 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
       p.nodePart[index] = static_cast<uint8_t>(item & 0x0F);
       p.nodeGrade[index] = readUint8(data + offset++);
     }
-    assert(size >= offset + 1 + 4 + 4 + 2);
+    assert(size >= offset + 1 + 4 + 4 + 2 + 4 + 4);
     p.scrapCarried = readUint8(data + offset);
     offset += 1;
     p.reviveProgress = readFloat(data + offset);
@@ -1148,6 +1150,10 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
     offset += 4;
     p.plays = readUint16(data + offset);
     offset += 2;
+    p.damageDone = readUint32(data + offset);
+    offset += 4;
+    p.healingDone = readUint32(data + offset);
+    offset += 4;
     packet.players.push_back(p);
   }
   assert(size >= offset + 1);

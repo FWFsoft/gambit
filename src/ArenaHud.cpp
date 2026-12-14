@@ -163,6 +163,7 @@ void ArenaView::renderHud() {
   // Held O (Tab cycles targets now, #89 D1); a controller's Y.
   if (!trainingRoom) {
     drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O) || PadState::scoreboardHeld);
+    if (phase != MatchPhase::Lobby) drawMeters();
   }
   // A twelve-slot hero gets the compact HUD gathered round the middle; the
   // rest keep the plate, bar and frames down the left (MPLUS_SPIKE.md).
@@ -1411,6 +1412,160 @@ void ArenaView::drawStatusBar() {
 // ---------------------------------------------------------------------------
 // Scoreboard
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Live meters: damage and healing this fight
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// A meter bar takes the hero's frame colour (the party plates).
+ImU32 meterColour(uint32_t characterId) {
+  switch (characterId) {
+    case Arena::CharacterId::Volgore:
+      return IM_COL32(96, 150, 240, 255);
+    case Arena::CharacterId::Zephyr:
+      return IM_COL32(176, 122, 236, 255);
+    case Arena::CharacterId::Mina:
+      return IM_COL32(240, 122, 92, 255);
+    case Arena::CharacterId::Isaac:
+      return IM_COL32(96, 214, 196, 255);
+    default:
+      return IM_COL32(170, 176, 190, 255);
+  }
+}
+
+void meterNumber(char* out, size_t n, float v) {
+  if (v >= 10000.0f) {
+    std::snprintf(out, n, "%.1fk", v / 1000.0f);
+  } else {
+    std::snprintf(out, n, "%.0f", v);
+  }
+}
+
+}  // namespace
+
+void ArenaView::drawMeters() {
+  constexpr float QUIET_S = 5.0f;  // this long with nothing: the fight ended
+  const MatchStatePacket& match = arena->match();
+  const float now = timeSeconds;
+  // Did anyone's total move this frame? The first move after a quiet spell
+  // starts a new fight, counted from the totals just before it.
+  bool moved = false;
+  for (const auto& p : match.players) {
+    if (p.characterId == 0) continue;
+    auto d = meters.damageLast.find(p.playerId);
+    auto h = meters.healLast.find(p.playerId);
+    if ((d != meters.damageLast.end() && p.damageDone > d->second) ||
+        (h != meters.healLast.end() && p.healingDone > h->second)) {
+      moved = true;
+    }
+  }
+  if (moved) {
+    if (!meters.any || now - meters.lastChangeS > QUIET_S) {
+      meters.damageBase = meters.damageLast;
+      meters.healBase = meters.healLast;
+      meters.startS = now;
+      meters.any = true;
+    }
+    meters.lastChangeS = now;
+  }
+  for (const auto& p : match.players) {
+    if (p.characterId == 0) continue;
+    // Totals only grow within a run; a smaller one is a new run.
+    auto& d = meters.damageLast[p.playerId];
+    auto& h = meters.healLast[p.playerId];
+    if (p.damageDone < d || p.healingDone < h) {
+      meters.damageBase[p.playerId] = 0;
+      meters.healBase[p.playerId] = 0;
+    }
+    d = p.damageDone;
+    h = p.healingDone;
+  }
+  if (!meters.any) return;
+
+  const bool live = now - meters.lastChangeS <= QUIET_S;
+  const float seconds =
+      std::max(1.0f, (live ? now : meters.lastChangeS) - meters.startS);
+  struct Row {
+    uint32_t characterId;
+    bool me;
+    float value;
+  };
+  std::vector<Row> damage, healing;
+  const uint32_t me = localId();
+  for (const auto& p : match.players) {
+    if (p.characterId == 0) continue;
+    auto base = [](const std::unordered_map<uint32_t, uint32_t>& m,
+                   uint32_t id) {
+      auto it = m.find(id);
+      return it == m.end() ? 0u : it->second;
+    };
+    const uint32_t db = base(meters.damageBase, p.playerId);
+    const uint32_t hb = base(meters.healBase, p.playerId);
+    damage.push_back({p.characterId, p.playerId == me,
+                      static_cast<float>(p.damageDone - std::min(db, p.damageDone))});
+    healing.push_back({p.characterId, p.playerId == me,
+                       static_cast<float>(p.healingDone - std::min(hb, p.healingDone))});
+  }
+  auto byValue = [](const Row& a, const Row& b) { return a.value > b.value; };
+  std::sort(damage.begin(), damage.end(), byValue);
+  std::sort(healing.begin(), healing.end(), byValue);
+  healing.erase(std::remove_if(healing.begin(), healing.end(),
+                               [](const Row& r) { return r.value < 1.0f; }),
+                healing.end());
+
+  // Under the compact scoreboard, the same width.
+  size_t scoreRows = 0;
+  for (const auto& p : match.players) {
+    if (p.characterId != 0) scoreRows++;
+  }
+  const float width = 190.0f, rowH = 16.0f, headH = 17.0f;
+  const float x0 = SCREEN_W - width - 10.0f;
+  const float y0 = 8.0f + 10.0f + 18.0f * scoreRows + 6.0f;
+  const float height = 8.0f + 2.0f * headH + rowH * damage.size() +
+                       rowH * std::max<size_t>(1, healing.size()) + 6.0f;
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  ImVec2 a(x0, y0), b(x0 + width, y0 + height);
+  panel(dl, a, b);
+
+  float y = y0 + 4.0f;
+  auto section = [&](Text::Id title, const std::vector<Row>& rows) {
+    // Title, then the fight's length (live) or how long it lasted.
+    text(dl, ImVec2(x0 + 8.0f, y), IM_COL32(200, 205, 220, 230), 12.0f,
+         Text::cstr(title), false);
+    char clock[24];
+    const int whole = static_cast<int>(seconds);
+    std::snprintf(clock, sizeof clock, "%d:%02d", whole / 60, whole % 60);
+    ImVec2 cs = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, clock);
+    text(dl, ImVec2(x0 + width - 8.0f - cs.x, y),
+         live ? IM_COL32(255, 220, 120, 230) : IM_COL32(150, 155, 170, 200),
+         12.0f, clock, false);
+    y += headH;
+    const float top = rows.empty() ? 1.0f : std::max(1.0f, rows.front().value);
+    for (const Row& r : rows) {
+      const float fx = (width - 12.0f) * (r.value / top);
+      dl->AddRectFilled(ImVec2(x0 + 6.0f, y), ImVec2(x0 + width - 6.0f, y + rowH - 2.0f),
+                        IM_COL32(255, 255, 255, 18), 2.0f);
+      dl->AddRectFilled(ImVec2(x0 + 6.0f, y), ImVec2(x0 + 6.0f + fx, y + rowH - 2.0f),
+                        withAlpha(meterColour(r.characterId), 0.72f), 2.0f);
+      const ImU32 ink = r.me ? IM_COL32(255, 236, 160, 255)
+                             : IM_COL32(245, 247, 252, 255);
+      text(dl, ImVec2(x0 + 10.0f, y), ink, 12.0f, characterName(r.characterId),
+           false);
+      char total[16], rate[16], both[40];
+      meterNumber(total, sizeof total, r.value);
+      meterNumber(rate, sizeof rate, r.value / seconds);
+      std::snprintf(both, sizeof both, "%s  (%s/s)", total, rate);
+      ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, both);
+      text(dl, ImVec2(x0 + width - 10.0f - ts.x, y), ink, 12.0f, both, false);
+      y += rowH;
+    }
+    if (rows.empty()) y += rowH;
+  };
+  section(Text::Id::MeterDamage, damage);
+  section(Text::Id::MeterHealing, healing);
+}
 
 void ArenaView::drawScoreboard(bool expanded) {
   const MatchStatePacket& match = arena->match();

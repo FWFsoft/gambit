@@ -2190,6 +2190,16 @@ MatchStatePacket MatchDirector::buildState() const {
     p.reviveProgress = player.reviveProgress;
     p.setupScore = static_cast<int32_t>(player.setupPoints);
     p.plays = player.playsMade;
+    if (abilities) {
+      const auto& tallies = abilities->tallies();
+      if (auto t = tallies.find(id); t != tallies.end()) {
+        float dealt = 0.0f;
+        for (float d : t->second.damageDealt) dealt += d;
+        p.damageDone = static_cast<uint32_t>(std::max(0.0f, dealt));
+        p.healingDone = static_cast<uint32_t>(
+            std::max(0.0f, t->second.healingGiven + t->second.selfHealing));
+      }
+    }
     packet.players.push_back(p);
   }
   return packet;
