@@ -779,6 +779,15 @@ banner.play_made.sub = {name}: {caught} caught  -  {kills} kills  -  {damage} cr
 banner.probe.title = PROBE ONLINE
 banner.probe.sub = Its scan maps the land around it
 float.play_made = PLAY MADE
+banner.role_burst.title = OPENING BURST
+banner.role_burst.sub = {name}: {damage} damage in the first 6 s
+float.role_burst = BURST
+banner.role_save.title = SAVE
+banner.role_save.sub = {name} kept {ally} standing
+float.role_save = SAVE
+banner.role_pull.title = CLEAN PULL
+banner.role_pull.sub = {name} has all {count} in {seconds} s
+float.role_pull = PULLED
 float.cant_cast = CAN'T CAST
 
 # ---- HUD: target plate, action bar, top bar (src/ArenaHud.cpp)

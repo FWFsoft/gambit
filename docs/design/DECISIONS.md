@@ -61,6 +61,42 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: Each role's moment is called out on screen
+- **Decision:** the server notices three moments, and every client shows
+  each one as a banner and a floating word over the hero, coloured by
+  role:
+  - **OPENING BURST** (Striker, orange): when a fight starts (an enemy
+    engages after 3 s with none), the crew's most damage in its first 6 s,
+    if a Striker did it and it is at least 300. "Mina: 1498 damage in the
+    first 6 s."
+  - **CLEAN PULL** (Defender, steel blue): within 6 s of the start, every
+    enemy of the packs in the fight (3 or more) is on one Defender. "Volgore
+    has all 5 in 3.1 s."
+  - **SAVE** (mint): the game's existing save rule (a hit that would have
+    downed an ally, survived thanks to another hero's prevention or
+    healing). "Isaac kept Mina standing." It was only a number on the
+    scoreboard before.
+
+  Each fires at most once a fight (saves keep their own cooldown), so they
+  stay rare.
+- **Pillars:** Comradery serves: it makes individual contribution visible,
+  and all three moments are ones that help the crew ("when I win, we
+  win"). The burst is the only one that ranks, and it names only the
+  Striker, never who did less. Clarity serves (who did what, where), with
+  a small clutter cost: a banner can stack with PLAY MADE and boss
+  banners. Crunch and Creative Builds are neutral.
+- **Why:** asked for Friday's demo: "make each role's moment visible:
+  Mina's opening burst, Isaac's saves, Volgore's fast pulls." Checked in a
+  recorded instance run (240 s, Volgore autoplay): three clean pulls and
+  three opening bursts fired, and the banner and word read over the fight.
+  No save happened in that window, so the save banner was not seen on
+  screen (same code path). The thresholds (3 s, 6 s, 300, 3) are
+  presentation, not tuning: no number of the game changed.
+- **Status:** Built, needs review
+- **Where:** `src/AbilitySystem.cpp` (`updateRoleMoments`, the save
+  site), `include/ArenaData.h` (ROLE_*), `include/NetworkProtocol.h`
+  (GameEventKind::RoleMoment), `src/ArenaClient.cpp`, `assets/text/en.txt`
+
 ## 2026-12-14: Zephyr stops the Overlord's whole Toxic Atrophy chain himself
 - **Decision:** the CPU Zephyr plays the Brood Overlord's Toxic Atrophy
   chain (three 2 s casts) as one kick and two poise breaks:

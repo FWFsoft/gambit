@@ -260,6 +260,57 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       break;
     }
 
+    case GameEventKind::RoleMoment: {
+      // Each role's best moment, for everyone: they are rare (an opening
+      // burst and a clean pull at most once a fight, saves seldom), and
+      // seeing a crewmate's is the point ("when I win, we win").
+      auto nameOf = [&](uint32_t id) -> std::string {
+        auto it = playerViews.find(id);
+        const Arena::KitInfo* kit =
+            it != playerViews.end() ? Arena::kitInfo(it->second.state.characterId)
+                                    : nullptr;
+        return kit ? kit->name : "";
+      };
+      Text::Id title = Text::Id::BannerRoleBurstTitle, sub = Text::Id::BannerRoleBurstSub,
+               floatText = Text::Id::FloatRoleBurst;
+      uint32_t colour = 0xFF4A6CFF;  // the Striker's warm red-orange (ABGR)
+      if (p.param == RoleMoment::Save) {
+        title = Text::Id::BannerRoleSaveTitle;
+        sub = Text::Id::BannerRoleSaveSub;
+        floatText = Text::Id::FloatRoleSave;
+        colour = 0xFFA8F070;  // the heal's mint
+      } else if (p.param == RoleMoment::Pull) {
+        title = Text::Id::BannerRolePullTitle;
+        sub = Text::Id::BannerRolePullSub;
+        floatText = Text::Id::FloatRolePull;
+        colour = 0xFFF0D8B0;  // steel blue
+      } else if (p.param != RoleMoment::Burst) {
+        break;
+      }
+      std::string line;
+      if (p.param == RoleMoment::Burst) {
+        line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
+                               {"damage", Text::num(p.value, 0)}});
+      } else if (p.param == RoleMoment::Save) {
+        line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
+                               {"ally", nameOf(p.extraId)}});
+      } else {
+        line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
+                               {"count", static_cast<int>(p.value)},
+                               {"seconds", Text::num(p.value2, 1)}});
+      }
+      pushBanner(Text::get(title), line, colour, 2200.0f);
+      FloatText text;
+      text.x = p.x;
+      text.y = p.y - 110.0f;
+      text.text = Text::get(floatText);
+      text.color = colour;
+      text.size = 26.0f;
+      text.lifeMs = 1800.0f;
+      texts.push_back(text);
+      break;
+    }
+
     case GameEventKind::AttackCancelled: {
       // The swing was cancelled before its hit: cut the animation short.
       auto it = playerViews.find(p.sourceId);

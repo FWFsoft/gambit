@@ -518,9 +518,20 @@ enum class GameEventKind : uint8_t {
   CastStart = 30,
   // The cast sourceId started was stopped before it completed.
   CastStopped = 31,
+  // A role's moment, called out on screen (RoleMoment below, in param).
+  // sourceId = the hero, extraId = the ally saved (Save), at x,y.
+  // value = damage (Burst), enemies held (Pull); value2 = seconds (Pull).
+  RoleMoment = 32,
   // Client-only (never sent): impact flash where a hit landed.
   HitSpark = 200
 };
+
+// GameEventKind::RoleMoment's param: what each role's best moment is.
+namespace RoleMoment {
+constexpr uint8_t Burst = 1;  // the Striker's opening burst
+constexpr uint8_t Save = 2;   // a hit that would have downed an ally did not
+constexpr uint8_t Pull = 3;   // the Defender holds the whole pack, early
+}  // namespace RoleMoment
 
 // What happened to an effect (GameEventKind::EffectVerb, param).
 enum class EffectVerb : uint8_t {

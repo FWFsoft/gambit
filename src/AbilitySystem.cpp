@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <unordered_set>
 
 #include "CollisionSystem.h"
 #include "EffectManager.h"
@@ -167,6 +168,7 @@ void AbilitySystem::update(float dtMs) {
   updateProjectiles(dtMs);
   updateZones(dtMs);
   updatePlays();
+  updateRoleMoments(dtMs);
 }
 
 void AbilitySystem::setInput(Player& player, uint8_t buttons, float aimX,
@@ -1732,6 +1734,7 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
         tally[by->id].saves++;
         tally[by->id].preventedPoints += points;
         player.saveCooldownUntilMs = timeMs + Arena::Tuning::SAVE_COOLDOWN_MS;
+        emitRoleMoment(RoleMoment::Save, *by, player.id, 0.0f, 0.0f);
       }
     }
   }
@@ -2563,6 +2566,109 @@ void AbilitySystem::creditSetup(const Player& attacker, const Enemy& enemy,
   setter->scoreAccum += points;
   setter->setupPoints += points;
   tally[setter->id].setupDamage += applied;
+}
+
+float AbilitySystem::dealtTotal(uint32_t playerId) const {
+  auto t = tally.find(playerId);
+  if (t == tally.end()) return 0.0f;
+  float sum = 0.0f;
+  for (float d : t->second.damageDealt) sum += d;
+  return sum;
+}
+
+void AbilitySystem::emitRoleMoment(uint8_t kind, const Player& hero,
+                                   uint32_t allyId, float value,
+                                   float value2) {
+  GameEventPacket moment;
+  moment.kind = GameEventKind::RoleMoment;
+  moment.sourceId = hero.id;
+  moment.extraId = allyId;
+  moment.x = hero.x;
+  moment.y = hero.y;
+  moment.param = kind;
+  moment.value = value;
+  moment.value2 = value2;
+  emit(moment);
+  Logger::info("Role moment " + std::to_string(kind) + ": hero " +
+               std::to_string(hero.id) + " ally " + std::to_string(allyId) +
+               " value " + std::to_string(value) + " at " +
+               std::to_string(timeMs / 1000.0f) + " s");
+}
+
+void AbilitySystem::updateRoleMoments(float dtMs) {
+  using namespace Arena::Tuning;
+  // Who the engaged enemies are on, and which packs are in the fight.
+  int engaged = 0;
+  std::unordered_map<uint32_t, int> on;
+  std::unordered_set<int> packs;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.state == EnemyState::Dead || e.isPrisoner() ||
+        Arena::isCivilian(e.type) || e.targetPlayerId == 0) {
+      continue;
+    }
+    engaged++;
+    on[e.targetPlayerId]++;
+    if (e.pack >= 0) packs.insert(e.pack);
+  }
+  // Members of those packs not engaged yet: the pull is not done.
+  int waiting = 0;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.state != EnemyState::Dead && e.targetPlayerId == 0 && e.pack >= 0 &&
+        packs.count(e.pack) != 0) {
+      waiting++;
+    }
+  }
+  if (engaged == 0) {
+    fight.quietMs += dtMs;
+    if (fight.quietMs >= ROLE_QUIET_MS) fight.on = false;
+    return;
+  }
+  fight.quietMs = 0.0f;
+  if (!fight.on) {
+    fight = Fight{};
+    fight.on = true;
+    fight.startMs = timeMs;
+    for (const auto& [id, p] : players) fight.dealtAtStart[id] = dealtTotal(id);
+  }
+  const float into = timeMs - fight.startMs;
+  auto archetypeOf = [](const Player& p) {
+    const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+    return kit ? kit->archetype : Arena::Archetype::Playmaker;
+  };
+  // The clean pull: every enemy of the packs pulled on one Defender, early.
+  if (!fight.pullDone && into <= ROLE_PULL_WINDOW_MS && waiting == 0) {
+    for (const auto& [id, n] : on) {
+      if (n != engaged || n < ROLE_PULL_MIN) continue;
+      const Player* tank = findPlayer(id);
+      if (!tank || !tank->isAlive() ||
+          archetypeOf(*tank) != Arena::Archetype::Defender) {
+        continue;
+      }
+      fight.pullDone = true;
+      emitRoleMoment(RoleMoment::Pull, *tank, 0, static_cast<float>(n),
+                     into / 1000.0f);
+    }
+  }
+  // The opening burst: the crew's most damage in the window, a Striker's.
+  if (!fight.burstDone && into >= ROLE_BURST_WINDOW_MS) {
+    fight.burstDone = true;
+    const Player* best = nullptr;
+    float bestDealt = 0.0f;
+    for (const auto& [id, p] : players) {
+      if (p.characterId == 0) continue;
+      auto at = fight.dealtAtStart.find(id);
+      const float dealt =
+          dealtTotal(id) - (at != fight.dealtAtStart.end() ? at->second : 0.0f);
+      if (dealt > bestDealt) {
+        bestDealt = dealt;
+        best = &p;
+      }
+    }
+    if (best && bestDealt >= ROLE_BURST_MIN &&
+        archetypeOf(*best) == Arena::Archetype::Striker) {
+      emitRoleMoment(RoleMoment::Burst, *best, 0, bestDealt, 0.0f);
+    }
+  }
 }
 
 void AbilitySystem::updatePlays() {

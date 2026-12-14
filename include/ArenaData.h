@@ -1168,6 +1168,16 @@ constexpr float CLEANSE_HORIZON_MS = 3000.0f;
 // PLAY_WINDOW_MS is a play: PLAY MADE, with what the crew did to them.
 constexpr float PLAY_WINDOW_MS = 3500.0f;
 constexpr int PLAY_MIN_CAUGHT = 3;
+// Role moments (GameEventKind::RoleMoment). A fight starts when an enemy
+// engages after ROLE_QUIET_MS with none engaged. Its opening burst is the
+// Striker's, when their damage in the first ROLE_BURST_WINDOW_MS is the
+// crew's most; its clean pull is the Defender's, when every engaged enemy
+// (ROLE_PULL_MIN or more) is on them within ROLE_PULL_WINDOW_MS.
+constexpr float ROLE_QUIET_MS = 3000.0f;
+constexpr float ROLE_BURST_WINDOW_MS = 6000.0f;
+constexpr float ROLE_BURST_MIN = 300.0f;
+constexpr float ROLE_PULL_WINDOW_MS = 6000.0f;
+constexpr int ROLE_PULL_MIN = 3;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 

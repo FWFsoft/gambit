@@ -905,6 +905,20 @@ class AbilitySystem {
   };
   std::vector<Play> plays;
   void updatePlays();
+  // Role moments (Arena::Tuning::ROLE_*): the fight under way, and what
+  // each hero had dealt when it started.
+  struct Fight {
+    bool on = false;
+    float quietMs = 0.0f;
+    float startMs = 0.0f;
+    bool burstDone = false, pullDone = false;
+    std::unordered_map<uint32_t, float> dealtAtStart;
+  };
+  Fight fight;
+  void updateRoleMoments(float dtMs);
+  void emitRoleMoment(uint8_t kind, const Player& hero, uint32_t allyId,
+                      float value, float value2);
+  float dealtTotal(uint32_t playerId) const;
   // Crew damage `applied` to `enemy` by `attacker`: setup credit to its
   // Playmaker, and to any play it was caught in.
   void creditSetup(const Player& attacker, const Enemy& enemy, float applied);
