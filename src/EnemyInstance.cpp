@@ -335,17 +335,26 @@ bool EnemySystem::updateInstanceMob(
     }
     if (enemy.targetPlayerId != 0) enemy.state = EnemyState::Chase;
     enemy.specialMs -= deltaTime;
-    if (enemy.specialMs <= 0.0f) {
+    auto heroesInPulse = [&]() {
+      int n = 0;
+      for (const auto& [id, p] : players) {
+        if (!p.isAlive() || p.characterId == 0) continue;
+        if (distance(p.x, p.y, enemy.x, enemy.y) <= Inst::PULSE_RADIUS) n++;
+      }
+      return n;
+    };
+    if (enemy.special == 3) {
+      // Charging: a ring on the ground, then the hit.
+      enemy.state = EnemyState::Attack;
+      enemy.specialWindMs -= deltaTime;
+      enemy.windupMs = std::max(0.0f, enemy.specialWindMs);
+      if (enemy.specialWindMs > 0.0f) return true;
+      enemy.special = 0;
+      enemy.state = EnemyState::Idle;
       enemy.specialMs = Inst::PULSE_EVERY_MS;
+      HealthLedger::DangerScope danger(enemy.dangerId);
+      enemy.dangerId = 0;
       bool anyone = false;
-      // No warning: the pylon and its reach are always there to see.
-      HealthLedger::Danger pulse;
-      pulse.enemyId = enemy.id;
-      pulse.mechanic = "Unstable Pulse";
-      pulse.x = enemy.x;
-      pulse.y = enemy.y;
-      pulse.radius = Inst::PULSE_RADIUS;
-      HealthLedger::DangerScope danger(HealthLedger::noteDanger(pulse));
       for (auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
         if (distance(p.x, p.y, enemy.x, enemy.y) > Inst::PULSE_RADIUS) continue;
@@ -358,6 +367,24 @@ bool EnemySystem::updateInstanceMob(
       if (anyone && combat) {
         combat->fxRing(enemy.x, enemy.y, Inst::PULSE_RADIUS, VfxTheme::Shadow);
         enemy.specialsLanded++;
+      }
+    } else if (enemy.specialMs <= 0.0f && heroesInPulse() > 0) {
+      // Reach is a circle no one can walk out of in time: noted as a danger
+      // (so recaps name it) but not as a shape for the pilots to flee.
+      enemy.special = 3;
+      enemy.specialWindMs = Inst::PULSE_WINDUP_MS;
+      enemy.windupMs = enemy.windupTotalMs = Inst::PULSE_WINDUP_MS;
+      HealthLedger::Danger pulse;
+      pulse.enemyId = enemy.id;
+      pulse.mechanic = "Unstable Pulse";
+      pulse.x = enemy.x;
+      pulse.y = enemy.y;
+      pulse.radius = Inst::PULSE_RADIUS;
+      pulse.windupMs = Inst::PULSE_WINDUP_MS;
+      enemy.dangerId = HealthLedger::noteDanger(pulse);
+      if (combat) {
+        combat->fxTelegraphCircle(enemy.x, enemy.y, Inst::PULSE_RADIUS,
+                                  Inst::PULSE_WINDUP_MS, VfxTheme::Shadow);
       }
     }
     return true;

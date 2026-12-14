@@ -1867,8 +1867,50 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
               dist(p.x, p.y, e.x, e.y) <= Inst::TOLL_RANGE)
             book(pid, Inst::TOLL_DAMAGE * mult);
         }
+      } else if (e.special == 3) {
+        // Unstable Pulse: everyone within its reach.
+        for (const auto &[pid, p] : players) {
+          if (!p.isDead() && p.characterId != 0 &&
+              dist(p.x, p.y, e.x, e.y) <= Inst::PULSE_RADIUS)
+            book(pid, Inst::PULSE_DAMAGE);
+        }
       } else if (e.targetPlayerId != 0) {
         book(e.targetPlayerId, e.damage * (e.heavyBlow ? 2.0f : 1.0f));
+      }
+    }
+    // A boss's telegraphs that have not landed: Piston Stomp (everyone),
+    // Rivet Spray and Oil Slick (whoever is in the cone). The healer reads
+    // them too (instance 0 tuning, 2026-12-13: Isaac used to die first to a
+    // Stomp and a Spray together, having seen neither coming).
+    for (const auto &[eid, e] : enemies) {
+      if (!e.isBoss() || e.state == EnemyState::Dead)
+        continue;
+      const float rate = (e.boss.overclocked ? Inst::JUG_OVERCLOCK_DAMAGE : 1.0f) *
+                         (e.boss.overdrive ? Inst::JUG_OVERDRIVE_DAMAGE : 1.0f);
+      for (const Enemy::Boss::Tell &t : e.boss.tells) {
+        if (t.windupMs <= 0.0f)
+          continue;
+        const float dmg = (t.kind == 3   ? Inst::JUG_STOMP_DAMAGE
+                           : t.kind == 1 ? Inst::JUG_SPRAY_DAMAGE
+                                         : Inst::JUG_SLICK_DAMAGE) *
+                          rate;
+        const float cosHalf =
+            std::cos(t.shape.halfAngleDeg * 3.14159f / 180.0f);
+        for (const auto &[pid, p] : players) {
+          if (p.isDead() || p.characterId == 0)
+            continue;
+          if (t.kind != 3) {
+            const float dx = p.x - t.shape.x, dy = p.y - t.shape.y;
+            const float d = std::hypot(dx, dy);
+            if (d > t.shape.radius ||
+                (d >= 1.0f &&
+                 (dx * t.shape.dirX + dy * t.shape.dirY) / d < cosHalf))
+              continue;
+          }
+          incoming[pid] += dmg;
+          auto l = landIn.find(pid);
+          landIn[pid] = l == landIn.end() ? t.windupMs : std::min(l->second, t.windupMs);
+        }
       }
     }
     const Player *spike = nullptr;
@@ -2211,6 +2253,16 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("spikePct", static_cast<double>(spikePct));
     bb.set("spikeOfMax", static_cast<double>(
         spike ? incoming[spike->id] / std::max(1.0f, spike->maxHealth) : 0.0f));
+    // Could Isaac stand the hit himself? Intercession makes the blow his: not
+    // when it, with whatever else is on him, would put him down (instance 0
+    // tuning, 2026-12-13: he used to leap into a Sweeping Breath and die
+    // first in every crew that lost anyone).
+    {
+      const float onMe = incoming.count(me.id) ? incoming[me.id] : 0.0f;
+      const float onThem = spike ? incoming[spike->id] : 0.0f;
+      bb.set("spikeSurvivable",
+             spike && (me.health + me.shield) - onMe > 2.0f * onThem);
+    }
     bb.set("spikeIn", static_cast<double>(spike ? landIn[spike->id] / 1000.0f : 99.0f));
     bb.set("spikeTank", spike && spike->id == tank);
     bb.set("spikeSelf", spike && spike->id == me.id);

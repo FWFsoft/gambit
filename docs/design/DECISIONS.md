@@ -629,6 +629,119 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Mass Envenom on the Hexer cast, Bloodletting in the swing, Venom Burst),
   `include/ArenaData.h` (`Tuning::Inst`)
 
+## 2026-12-13: Instance 0 difficulty pass: telegraphed threat, a Hulk in pull 5, the boss turns up at 40%
+- **Decision:** the default crew won 90% of the full route (36/40) and
+  almost never died (0.45 deaths a run, Rekindle used in 1 of 40 runs), so
+  Pillar 1's "every decision carries weight" was not being tested. Target
+  after the pass: win 70 to 85%, a real share of runs with a death, wipes
+  spread over the route, pulls about a minute, no-healer and no-tank crews
+  still lose clearly. Five levers, all behind tuning constants
+  (`include/ArenaData.h`, `Arena::Tuning::Inst`):
+  1. **Unstable Pulse is a charged hit, not a tick.** The Hex Pylon used to
+     tick 9 every 2.5 s with no warning (an invisible damage over time, the
+     biggest single source of health lost after the bleed). Now a ring
+     charges for `PULSE_WINDUP_MS` 1200, then it lands `PULSE_DAMAGE` 40
+     every `PULSE_EVERY_MS` 8000 (was 9 / 2500: 5.0 a second against 3.6, a
+     little more damage, all of it seen coming). It only charges when a hero
+     is in reach. The healer's pilot books it as a coming spike.
+  2. **Telegraphed anchor and boss hits are bigger** (every one has a cone,
+     ring or windup already): Sweeping Breath 70 to 115, Blood Toll 30 to
+     45 with its healing absorb 60 to 80, Piston Stomp 45 to 60, Rivet Spray
+     50 to 85, Oil Slick 30 to 45. Anchor melee up so the tank has something
+     to answer: Yard Hulk 24 to 38, Ringleader 20 to 32, Enforcer 10 to 12,
+     Juggernaut melee 22 to 36. No Wound or Poison change (enemy Wound was
+     already about a third of health lost).
+  3. **Pull 5 carries an anchor.** 1-11 was 2 Enforcer + 3 Gutter Thug (13
+     forces, 15 s). Now a Yard Hulk and a Hexer join (45 forces, 39 s): its
+     Sweeping Breath, Binding Spit (a dispel) and Venom Volley (a kick) make
+     the pull before the first boss ask something. The generator's layout
+     (`tools/maps/instance0_layout.py`) and `assets/maps/instance0.tmx` are
+     regenerated, `INSTANCE_0_PACKS.md` too. 39 s is still short of a
+     minute: the pack's mob count, not its health, is what fits that spot.
+  4. **Overdrive.** At 40% of its health (`JUG_OVERDRIVE_AT`) the Iron
+     Juggernaut's Stomp, Spray and Slick come 1.5x as often
+     (`JUG_OVERDRIVE_RATE`) and hit 1.15x as hard (`JUG_OVERDRIVE_DAMAGE`),
+     and a Stomp lands within 3 s so the change is announced by a hit
+     the crew can see. It adds no health and no new attack: the last third
+     is the test, so a crew that has been losing heroes cannot coast. (No
+     player banner yet: see Art and UI below.)
+  5. **Pilot: the healer reads boss telegraphs, and does not leap into a
+     hit that could kill him.** `CrewBrain` booked only trash windups as
+     incoming spikes; Isaac now also sees a Stomp, Spray cone or Slick in
+     its windup, and pre-heals or shields on it. His Intercession (he takes
+     the ally's next heavy hit) used to be cast whenever he was above 60%
+     health; it now needs his health left after what is already on him to
+     exceed twice the hit (`spikeSurvivable`). This is a pilot fix, not a
+     design change: in every crew that lost anyone Isaac was the first to
+     die (11 of 12 first deaths at one setting), which makes the only battle
+     rez unusable.
+- **Result** (instance route, default crew, 4 seed groups x 10: seeds
+  1, 101, 201, 301; 10 per group, not 20, because the full route is about 30 s
+  of CPU a seed; the "before" is origin/main at #203 with the same flags):
+
+  | crew | runs won | not won (step) | deaths/run | runs with a death | rezzes/run | dead time | pull seconds 1..6 |
+  |---|---|---|---|---|---|---|---|
+  | default, before | 36/40 (90%) | 4 (6, 17, 18, 18) | 0.45 | not recorded | 0.03 | 0.6% | 56, 36, 43, 92, 16, 132 |
+  | default, after | 33/40 (82%) | 7 (4, 6, 7, 10, 15, 16, 18) | 0.78 | 10 of 40 | 0.08 | 0.7% | 56, 39, 44, 89, 39, 129 |
+  | `--idle Isaac` (no healer), before | 0/10 | 10 (steps 1 to 7) | 3.90 | all | 0.00 | 1.4% | 55, 41, 41, 66, 19 |
+  | `--idle Isaac`, after | 0/10 | 10 (5 at step 1, 4 at 2, 1 at 3) | 4.00 | all | 0.00 | 1.4% | 55, 30, 70 |
+  | Gravon for Volgore (no tank), before | 0/10 | 10 (4 at step 1, 2 at 2, 4 at 4) | 6.10 | all | 2.10 | 3.2% | 170, 59, 174, 48 |
+  | Gravon, after | 0/10 | 10 (3, 1, 3, 2, 1 at steps 1, 3, 4, 5, 10) | 5.20 | all | 1.20 | 4.1% | 126, 64, 121, 115, 58 |
+
+  (No-healer and no-tank crews: seeds 1 to 10 only.) What kills now, per
+  run, from the health ledger: Blood Toll 1.6k, Piston Stomp 1.5k, Unstable
+  Pulse 1.45k, Sweeping Breath 0.75k (all telegraphed), against Wound and
+  Poison ticks 5.9k across the whole route (was 5.9k: untouched), Volgore's
+  bleed 16k (a kit cost, untouched). Top damage sources before: Unstable
+  Pulse 1.07k, Piston Stomp 1.0k, Blood Toll 1.1k, then Wound ticks.
+  For scale, the sim at `--enemy-damage 1.5` (everything, Wound included;
+  seed group 1 only, before the map change) gave 8/10 and at 2.0 gave 4/10: the five levers above get the same effect without
+  doubling the invisible damage.
+- **Pillars:** Strategic Crunch (the point: a quarter of the runs now lose a
+  hero and a real decision about who to save, and the last stretch of the
+  boss is a test); Clarity (every added point of damage is on a hit with a
+  ring, cone or windup, and the pylon no longer ticks unseen); Comradery in
+  Competition (a lost hero is a team problem, "when I win, we win"). It
+  trades against Creative Builds & Dynamic Play only in the sense that a
+  harder Stomp favours crews with a shield or a heal ready; nothing was
+  taken from a hero.
+- **What I did not do, and why:** no hero nerfs; `ENEMY_HEALTH_SCALE` stays
+  4.0 and permadeath stays (decisions #180 and #187). No new Wound or
+  Poison. The boss has no extra health, no second Refit.
+- **Open (for a human, and for the teammate who owns #180 and #187):**
+  - **Isaac still dies first** (7 of the 10 runs with a death; the other
+    three were Zephyr twice and Volgore once), and only 3 of 31 deaths were
+    rezzed. He has the lowest health (220) of a crew whose group hits (Stomp,
+    Toll, Pulse) land on everyone alike, and four of his buttons spend his
+    own health. With one rezzer, "the healer dies" is a loss, not a
+    Rekindle moment. Options: give Isaac a defensive of his own, a second
+    rez source (a Winger-only rule today, #187), or make group hits scale
+    on max health. Not done: it is a kit and a #187 question.
+  - **Pull 5 is 39 s, not 60** (was 16). A second anchor would get closer
+    but is a bigger change to the layout than this pass should make.
+  - **The sim's limits stand** (see #202): `--pilot` skill does nothing for
+    crew-brain pilots, the crew perfectly dodges every cone and ring, and
+    the harness teleports the crew back to a pull and does not measure the
+    walk. A human crew misses more telegraphs, so a human win rate on
+    this tuning will be lower than 82%. Segments 2 and 3 are still stand-in
+    mobs with no mechanics; 4 of the 7 non-wins are theirs.
+  - Noise: 40 runs is about +/- 12 points at 95%, and seed groups ranged
+    from 70% to 90%.
+- **Art and UI the mechanics want (none made):** a boss banner and a short
+  "OVERDRIVE" read on the Juggernaut (a hot-red tint and steam on its
+  actor); the ring for Unstable Pulse could use its own colour (it reuses the
+  shadow ring); Sweeping Breath on the Hulk in pull 5 has no new asset. No
+  new player-facing text: mechanic names are the existing ledger and
+  telegraph names.
+- **Status:** Built, needs review. The teammate who owns the Mythic+
+  direction (#180 health, #187 permadeath) should review the numbers and the
+  Isaac question above.
+- **Where:** `include/ArenaData.h` (Inst tuning), `src/EnemyInstance.cpp`
+  (pylon), `src/EnemyBoss.cpp` (Overdrive), `src/ArenaData.cpp` (anchor
+  melee), `src/CrewBrain.cpp` and `assets/ai/crew/Isaac.xml` (the healer's
+  reads), `tools/maps/instance0_layout.py` and `assets/maps/instance0.tmx`
+  (pull 5), `tests/test_instance_tuning.cpp` and `tests/test_instance_map.cpp`.
+
 ## 2026-12-13: The CPU crew walks the instance route; demos with nobody playing
 - **Decision:** in an instance the CPU crew now follows the planned route
   (INSTANCE_0_PACKS.md) pull by pull: the CPU tank opens on the lowest-
