@@ -3384,9 +3384,11 @@ int runInstanceRoute(const Options& opts, unsigned seed,
         p.deathTime = 0.0f;
         p.reviveProgress = 0.0f;
         p.healAbsorb = 0.0f;
-        // A cast from the last fight does not carry into this one.
-        p.castSlot = -1;
-        p.castMs = p.castTotalMs = 0.0f;
+        // A cast from the last fight does not carry into this one. Stopped
+        // as the game stops one, so the kit hears of it: Zephyr's Rising
+        // Gale stays locked on its target until then, and a lock left on a
+        // dead mob kept him from ever casting it again.
+        abilities.cancelCastForced(p);
         p.resource = p.characterId == Arena::CharacterId::Volgore ? 0.0f : p.resource;
         std::fill(std::begin(p.cooldownMs), std::end(p.cooldownMs), 0.0f);
         if (!opts.walk) {
@@ -3695,6 +3697,32 @@ int runInstanceRoute(const Options& opts, unsigned seed,
               }
             }
             wasCasting[eid] = c;
+          }
+        }
+        // GAMBIT_SIM_ATROPHY: the Overlord's chain and Zephyr's answers, ten
+        // times a second from 10 s before it is due until it ends.
+        if (std::getenv("GAMBIT_SIM_ATROPHY") && t % 6 == 0) {
+          for (auto& [eid, e] : enemies.getEnemies()) {
+            if (e.mob != Arena::InstanceMob::BroodOverlord || e.state == EnemyState::Dead) continue;
+            const auto& b = e.boss;
+            if (b.atrophyLeft == 0 && b.atrophyMs > 10000.0f) continue;
+            for (auto& [pid, p] : players) {
+              if (p.characterId != Arena::CharacterId::Zephyr) continue;
+              std::printf("    atrophy t=%.1fs due %.1f left %d cast %d wind %.0f kicked %d/%d poise %.0f cell %.0f by %u | zephyr %.0f px static %d mana %d cast %d cd kick %.1f drop %.1f clap %.1f cell %.1f calm %.1f hurr %.1f gcd %.1f\n",
+                          t / 60.0f, b.atrophyMs / 1000.0f, b.atrophyLeft, (int)b.atrophyCasting,
+                          e.windupMs, b.atrophyKicked, b.atrophyCasts, e.poise, e.stormStored,
+                          e.stormCellBy, std::hypot(p.x - e.x, p.y - e.y), p.kitMode & 7,
+                          p.resource, p.castSlot, p.cooldownMs[5] / 1000.0f,
+                          p.cooldownMs[6] / 1000.0f, p.cooldownMs[7] / 1000.0f,
+                          p.cooldownMs[11] / 1000.0f, p.cooldownMs[12] / 1000.0f,
+                          p.cooldownMs[8] / 1000.0f, p.gcdMs / 1000.0f);
+              if (std::getenv("GAMBIT_SIM_ATROPHY")[0] == '2')
+                std::printf("      lock %d tgt %u aim (%.0f,%.0f) boss (%.0f,%.0f) r %.0f lockMs %.0f silenced %d btn %02x\n",
+                            p.kitCounter[3], p.attackTargetId, p.aimX, p.aimY, e.x, e.y, e.radius,
+                            p.actionLockMs,
+                            (int)!abilities.effects().calculateModifiers(pid, false).canUseAbilities,
+                            p.buttons);
+            }
           }
         }
         // GAMBIT_SIM_CREW=<pull>: where the crew is, every 2 s of that pull.

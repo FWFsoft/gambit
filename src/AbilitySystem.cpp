@@ -878,6 +878,10 @@ void AbilitySystem::cancelCastByMove(Player& player) {
   stopCast(player, STOP_MOVED, player.id);
 }
 
+void AbilitySystem::cancelCastForced(Player& player) {
+  stopCast(player, STOP_FORCED);
+}
+
 void AbilitySystem::stopCast(Player& player, int reason, uint32_t by) {
   if (player.castSlot < 0) return;
   GameEventPacket stopped;
