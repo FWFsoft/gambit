@@ -392,6 +392,16 @@ class ArenaView {
   void drawStatusBar();
   void drawInstanceBar();  // an instance run (INSTANCE_0.md)
   void drawScoreboard(bool expanded);
+  // Live damage and healing meters for the current fight (under the
+  // scoreboard). A fight starts at the first damage or healing after 5 s
+  // of quiet and is shown, frozen, until the next one starts.
+  void drawMeters();
+  struct MeterFight {
+    std::unordered_map<uint32_t, uint32_t> damageBase, healBase;
+    std::unordered_map<uint32_t, uint32_t> damageLast, healLast;
+    float startS = 0.0f, lastChangeS = -1e9f;
+    bool any = false;
+  } meters;
   void drawBanners();
   void drawMinimap();
   void drawSuitScreen(bool intermission);

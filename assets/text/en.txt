@@ -835,6 +835,8 @@ hud.top.ship_arrow = SHIP
 
 # ---- Scoreboard, camera, suit tooltips (src/ArenaHud.cpp)
 score.title = SCOREBOARD
+meter.damage = DAMAGE
+meter.healing = HEALING
 score.col.character = Character
 score.col.score = Score
 score.col.setup = Setup

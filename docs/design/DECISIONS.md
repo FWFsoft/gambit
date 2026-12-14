@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: Live damage and healing meters
+- **Decision:** a meter panel under the scoreboard (top right) shows,
+  for the current fight, each hero's damage and healing: total and per
+  second, as bars in the hero's frame colour, highest first, you in
+  gold. A fight starts at the first damage or healing after 5 s of quiet;
+  the clock is gold while it runs, and the last fight stays up, greyed,
+  until the next one starts. Healing counts heals on others and on
+  yourself, so Volgore's self-sustain shows. The server sends each hero's
+  run totals in the match state; the client splits them into fights. The
+  demo recordings capture the window, so they show it too.
+- **Pillars:** Clarity: "I'm not seeing any meters to get live feedback
+  on your numbers" (the 2026-12-14 demo review). Comradery in Competition
+  trade: a meter is a ranking, and rankings can turn a crew on its
+  weakest player. It is per fight, not per run, and shows healing next
+  to damage, so a support player's work is visible too. Worth watching
+  in playtests.
+- **Why:** players of the genre expect meters, and they are how a
+  playtester checks a build (Creative Builds) against the sim's numbers.
+  Rejected: a pop-up summary after each pull (not live), and
+  run totals only (a bad pull hides in a long run).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaHud.cpp` (drawMeters), `include/NetworkProtocol.h`
+  (`MatchPlayerState::damageDone`, `healingDone`), `src/MatchDirector.cpp`
+
 ## 2026-12-14: Volgore takes back what is on his allies
 - **Decision:** three changes to the CPU tank (Volgore):
   1. The arena duty "stand in the Behemoth's path to the ship" no longer

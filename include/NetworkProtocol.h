@@ -639,6 +639,10 @@ struct MatchPlayerState {
   float reviveProgress = 0.0f;  // 0-1 while being revived
   int32_t setupScore = 0;  // of `score`, earned as setup credit (#120)
   uint16_t plays = 0;      // plays made (#120)
+  // Run totals for the live meters (whole points): damage to enemies, and
+  // healing applied (to others and to self).
+  uint32_t damageDone = 0;
+  uint32_t healingDone = 0;
 };
 
 // A field station in play tonight (MatchStatePacket::stations).

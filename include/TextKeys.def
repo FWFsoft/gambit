@@ -113,6 +113,8 @@ TEXT_KEY(HudShipArrow, "hud.top.ship_arrow", "")
 
 // ---- Scoreboard, camera, suit tooltips (src/ArenaHud.cpp)
 TEXT_KEY(ScoreTitle, "score.title", "")
+TEXT_KEY(MeterDamage, "meter.damage", "")
+TEXT_KEY(MeterHealing, "meter.healing", "")
 TEXT_KEY(ScoreColCharacter, "score.col.character", "")
 TEXT_KEY(ScoreColScore, "score.col.score", "")
 TEXT_KEY(ScoreColSetup, "score.col.setup", "")
