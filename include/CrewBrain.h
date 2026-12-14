@@ -56,6 +56,14 @@ namespace Crew {
 enum class Mode : uint8_t { Idle, Travel, Pull, Work, Fight };
 const char *modeName(Mode mode);
 
+// The keys a CPU sends to press `buttons` this tick. A key still held is
+// let up first (a press is an edge). And on a twelve-slot kit the server
+// counts Shift held on either of the last two ticks into a new press
+// (AbilitySystem::updateAbilityInput), so a plain key straight after a
+// Shift chord would fire its Shift ability: Zephyr's Thunderbolt after a
+// Pressure Drop came out as Stolen Breath. Shift is let up first.
+uint8_t pressKeys(const Player &me, uint8_t buttons);
+
 enum class Post : uint8_t { Tank, Melee, Ranged, Healer };
 
 struct Order {

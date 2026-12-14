@@ -4149,7 +4149,10 @@ void ArenaView::drawCompactHud() {
         }
         // Its cast, under the frame, framed when only an Interrupt stops it.
         if ((foe->flags2 & EnemyFlags2::Channeling) != 0) {
-          const bool hard = (foe->flags2 & EnemyFlags2::Hexer) != 0;
+          const bool atrophy =
+              foe->mob ==
+              static_cast<uint8_t>(Arena::InstanceMob::BroodOverlord);
+          const bool hard = atrophy || (foe->flags2 & EnemyFlags2::Hexer) != 0;
           ImVec2 c(a.x, a.y + frameH + 3.0f);
           if (hard) {
             dl->AddRectFilled(ImVec2(c.x - 2.0f, c.y - 2.0f),
@@ -4160,7 +4163,9 @@ void ArenaView::drawCompactHud() {
               hard ? IM_COL32(190, 110, 255, 255) : IM_COL32(255, 205, 70, 255),
               IM_COL32(20, 16, 10, 235));
           text(dl, ImVec2(c.x + 3.0f, c.y), IM_COL32(20, 12, 30, 255), 9.0f,
-               Text::cstr(hard ? Text::Id::HudCastVolley : Text::Id::HudCastRally),
+               Text::cstr(atrophy ? Text::Id::WorldCastAtrophy
+                          : hard  ? Text::Id::HudCastVolley
+                                  : Text::Id::HudCastRally),
                false);
         }
       }

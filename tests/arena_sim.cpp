@@ -3668,8 +3668,8 @@ int runInstanceRoute(const Options& opts, unsigned seed,
             if (c && !wasCasting[eid]) {
               for (auto& [pid, p] : players) {
                 if (p.characterId != Arena::CharacterId::Zephyr) continue;
-                std::printf("    volley t=%.1fs hexer %u: zephyr %.0f px, kick cd %.0f, casting %d, dead %d, stunned? mana %d\n",
-                            t / 60.0f, eid, std::hypot(p.x - e.x, p.y - e.y),
+                std::printf("    volley t=%.1fs hexer %u poise %.0f/%.0f: zephyr %.0f px, kick cd %.0f, casting %d, dead %d, stunned? mana %d\n",
+                            t / 60.0f, eid, e.poise, e.poiseMax(), std::hypot(p.x - e.x, p.y - e.y),
                             p.cooldownMs[5], p.castSlot, (int)p.isDead(), p.resource);
               }
             }

@@ -21,6 +21,82 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: The Overlord's Toxic Atrophy gets a named cast bar
+- **Decision:** while the Brood Overlord casts Toxic Atrophy, a 180 px
+  violet bar in a silver frame shows over it, on a dark plate, with
+  "TOXIC ATROPHY - INTERRUPT". It uses the Hexer's hard-cast look,
+  which means only an Interrupt stops it. When it is kicked or broken,
+  "INTERRUPTED" shows for 0.9 s, as over a Channeler. The bar stays on
+  screen under the zone panel when the boss's head is above the top
+  edge. Before, the cast was only a 90 px ring at its feet, often
+  behind the crashed ship, and its kick showed for one tick. The
+  target frame's cast bar now says Toxic Atrophy, not "RALLY".
+- **Pillars:** Clarity: dangerous attacks are telegraphed, and every
+  stop gets feedback. It was asked for so the chain can be judged in a
+  demo clip.
+- **Why:** frames from the B2 demo clip showed no sign of the chain.
+  The Overlord is tall enough that its head, where enemy cast bars
+  go, is above the screen. Checked in a 60 s clip at
+  `GAMBIT_START_AT=B2_brood_overlord`: cast 1 at 0:14 with its bar,
+  "INTERRUPTED", then cast 2's bar filling. Gameplay is unchanged: the
+  0.9 s timer the server now counts down on the Overlord was set by
+  every kick already and read by nothing.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (drawOverhead), `src/ArenaHud.cpp`
+  (target frame), `src/EnemyBoss.cpp` (updateOverlord),
+  `world.cast.atrophy` in `assets/text/en.txt`
+
+## 2026-12-14: Zephyr keeps Stolen Breath for the Overlord's Toxic Atrophy chain
+- **Decision:** the CPU Zephyr holds Stolen Breath for the Brood
+  Overlord's Toxic Atrophy chain from 8 s before it is due (its
+  cooldown) until the chain ends, and kicks the Overlord's cast ahead of
+  any other. With Stolen Breath cooling during the chain, he pours his
+  poise tools (Pressure Drop, Thunderclap, Thunderbolt) into the cast
+  for a break. And his key presses no longer fire Stolen Breath by
+  accident. On a twelve-slot kit the server counts Shift held on the
+  last two ticks into a new press. A plain Thunderbolt one tick after a
+  Shift chord (Pressure Drop) therefore came out as Stolen Breath too,
+  wasted on whatever stood near his aim. That was 245 of his 391
+  Stolen Breaths over seeds 1 to 8. He now lets Shift up for a tick first
+  (`Crew::pressKeys`). No design change: the Overlord, its chain and
+  Zephyr's kit are as they were.
+- **What his kit cannot do (8 s cooldown, casts 2.7 s apart):** the
+  chain is three 2.0 s hard casts with 0.7 s between them, so a cast
+  starts every 2.7 s. A kick ends a cast at once, so kicking only
+  speeds the chain up. Kick cast 1 as it starts (t = 0) and cast 2
+  starts at 0.7 s, cast 3 at 3.4 s, and the chain is over by 5.4 s.
+  Stolen Breath is back at 8.0 s. Kick each cast as late as possible
+  and cast 3 still ends by 7.4 s. **Zephyr can stop at most one cast
+  of three with Stolen Breath.** Kicking all three would need a cooldown
+  of about 2.6 s or less. Kicking two would need about 5 s. The 4 s
+  Silence a kick leaves does not slow the chain: the Overlord's next
+  Atrophy cast does not check Silenced. A second stop has to come from
+  a poise break. The boss's poise bar is 300, and the crew has it at
+  about 130 to 260 when the chain starts. Zephyr pouring poise in did
+  not turn that into a regular second stop (see below). A third stop
+  is out of his reach.
+- **Pillars:** Clarity (the chain is the Overlord's telegraphed
+  "kick every cast" moment, and a Zephyr who kicks at random beforehand
+  reads as broken). Comradery (the Playmaker's kick is his job for the
+  team). The design question (is one stop in three right for a
+  "kick every cast" mechanic?) is left to a demo, as asked. Flagged:
+  the boss's own text says "three casts: kick each one", and no single
+  hero can do that.
+- **Why / numbers:** 48 deaths-on seeds each, the same seeds:
+  before 96 of 289 Atrophy casts stopped (33%), 14 chains with no stop,
+  29/48 full clears. With the reserve and the poise pour only: 94/283,
+  13 chains with no stop, 34/48. With the press fix too (shipped): 114
+  of 321 stopped (35.5%), 8 chains with no stop, 31/48 clears, 3
+  Overlord wipes. Clears move within the noise of 48 seeds (about +/-
+  7). The chain numbers are the real change. Rejected: applying the
+  press fix to every CPU hero's presses. It cut clears to 23/48, with
+  6 pull 1 wipes against 1, so Mina's and Isaac's presses stay as they
+  were until that is understood.
+- **Status:** Built, needs review
+- **Where:** `src/CrewPilot.cpp` (`atrophyDue`, `kickDuty`,
+  `zephyrInput`), `src/CrewBrain.cpp` (`Crew::pressKeys`),
+  `tests/arena_sim.cpp` (GAMBIT_SIM_KICK prints the boss's poise)
+
 ## 2026-12-14: CPU crew no longer waits out a Venom Bolt, and sees every Surge line
 - **Decision:** the CPU crew no longer treats a Brood Hexer's plain Venom
   Bolt as ground to keep off. It hits one hero anywhere in its 750 reach,

@@ -58,6 +58,22 @@ constexpr float TANK_PICKUP_RANGE = 1000.0f;
 // An enemy this close and on a hero is chasing them.
 constexpr float CHASE_RANGE = 350.0f;
 
+} // namespace
+
+uint8_t Crew::pressKeys(const Player &me, uint8_t buttons) {
+  if ((me.buttons & buttons) == buttons)
+    return 0;
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  const Arena::KitInfo *kit = Arena::kitInfo(me.characterId);
+  if (kit && kit->twelveSlot && (buttons & SHIFT) == 0 &&
+      ((me.buttons | me.prevButtons) & SHIFT) != 0) {
+    return 0;
+  }
+  return buttons;
+}
+
+namespace {
+
 // Buttons for a slot, per kit layout (the inverse of slotsFromButtons).
 uint8_t buttonsForSlot(const Arena::KitInfo &kit, int slot) {
   using namespace InputButtons;
