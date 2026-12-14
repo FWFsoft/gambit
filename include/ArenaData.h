@@ -271,6 +271,11 @@ enum class FaganRelic : uint8_t { None, TimeCrystal, Horn, LivingMetal };
 
 // Active combat role. Lobby slots use KitInfo::archetype.
 Archetype combatArchetype(const KitInfo& kit, uint8_t resource);
+// Par score for a role (Tuning::ROLE_PAR) and a score against it, in
+// percent (100 = par). Unknown characters rate against the mean par.
+float rolePar(Archetype role);
+int ratingPercent(Archetype role, int score);
+int ratingPercent(uint32_t characterId, uint8_t resource, int score);
 bool canAutoAttackAllies(uint32_t characterId, uint8_t resource);
 
 // The enemy questions (F, #91): each asks one archetype to answer it.
@@ -1115,6 +1120,50 @@ constexpr float LET_ME_SEE_THAT_MIN_HEAL = 20.0f;
 
 constexpr float SETUP_WINDOW_MS = 3000.0f;
 constexpr float SETUP_CREDIT_SHARE = 1.5f;
+
+// Damage prevented (#127 follow-up, specs/scoring-and-economy.md). Enemy
+// damage a hero keeps off a crewmate (their Guard or Fortified soaking it,
+// their shield absorbing it, stepping in front of it, taking a share of it,
+// cleansing an enemy's Wound or Poison before it ticks) scores for that hero
+// at PREVENTED_SHARE of what the same amount of healing scores. Keeping it
+// off yourself scores PREVENTED_SELF_SHARE of that (like healing yourself).
+// Damage heroes do to themselves or each other never counts.
+constexpr float PREVENTED_SHARE = 1.5f;
+constexpr float PREVENTED_SELF_SHARE = 0.3f;
+// Crowd control credit: while a hero holds an enemy that is in attack range
+// of a crewmate (or, for a Slow or Root, close enough to arrive within
+// CONTROL_APPROACH_S), the hits it would have landed on them in that time
+// are prevented damage, at CONTROL_SHARE of the usual rate. An interrupt
+// scores the one cast it stopped. Taunt is credited where the hit lands
+// (Prevent::Taunt), never here.
+constexpr float CONTROL_SHARE = 1.0f;
+
+// Rating: a hero's score as a percent of what is par for their role
+// (Archetype order: Defender, Striker, Winger, Playmaker), so a Winger's
+// 15000 and a Playmaker's 30000 can be told apart by how well each did their
+// job. Calibrated on the instance run (ArenaSim, all three segments, the
+// default crew Volgore/Isaac/Mina/Zephyr on the crew brain, 80 seeds, scoring
+// with prevented, crowd control and saves on): par is the role's mean raw
+// score scaled so each of the four tops about a quarter of runs by rating.
+// With one hero per role this is a per-kit par, not a per-role one (see
+// specs/scoring-and-economy.md). Re-measure when scoring or the kits change.
+constexpr float ROLE_PAR[4] = {16600.0f, 25900.0f, 20000.0f, 30500.0f};
+constexpr float CONTROL_APPROACH_S = 1.5f;
+// No one earns more than this from prevention in any PREVENTED_CAP_WINDOW_MS.
+constexpr float PREVENTED_CAP_POINTS = 120.0f;
+constexpr float PREVENTED_CAP_WINDOW_MS = 5000.0f;
+// A save: an enemy hit that would have downed a crewmate without the help
+// they got (prevention on that hit, or another hero's healing in the last
+// SAVE_WINDOW_MS) scores SAVE_SCORE for whoever helped most. One save per
+// crewmate per SAVE_COOLDOWN_MS.
+constexpr int SAVE_SCORE = 100;
+constexpr float SAVE_WINDOW_MS = 3000.0f;
+constexpr float SAVE_COOLDOWN_MS = 10000.0f;
+// ...and only when the hit leaves them under this share of their health.
+constexpr float SAVE_BELOW_FRACTION = 0.4f;
+// A cleanse is credited with at most this long of the debuff's damage: a
+// Wound is usually re-applied before it runs its full 6 s.
+constexpr float CLEANSE_HORIZON_MS = 3000.0f;
 // One ability use that catches PLAY_MIN_CAUGHT or more enemies within
 // PLAY_WINDOW_MS is a play: PLAY MADE, with what the crew did to them.
 constexpr float PLAY_WINDOW_MS = 3500.0f;

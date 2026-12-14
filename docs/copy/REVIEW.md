@@ -7,7 +7,7 @@ string, edit `assets/text/en.txt` (keep every `{placeholder}`), then
 run `ctest -R Text`. Regenerate this sheet with
 `python3 tools/text/review_sheet.py`.
 
-**967 strings, 146 flagged.**
+**971 strings, 146 flagged.**
 
 | Key | Where it shows | Text | Flag |
 |---|---|---|---|
@@ -743,6 +743,9 @@ run `ctest -R Text`. Regenerate this sheet with
 | `score.col.score` | Scoreboard (O) and end screen | Score |  |
 | `score.col.setup` | Scoreboard (O) and end screen | Setup |  |
 | `score.col.plays` | Scoreboard (O) and end screen | Plays |  |
+| `score.col.prevented` | Scoreboard (O) and end screen | Prevented |  |
+| `score.col.saves` | Scoreboard (O) and end screen | Saves |  |
+| `score.col.rating` | Scoreboard (O) and end screen | Rating |  |
 | `score.col.kills` | Scoreboard (O) and end screen | Kills |  |
 | `score.col.deaths` | Scoreboard (O) and end screen | Deaths |  |
 | `score.col.core` | Scoreboard (O) and end screen | Core |  |
@@ -851,6 +854,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `end.crew_down` | Victory / defeat screen | The whole crew went down. |  |
 | `end.tag_cpu` | Victory / defeat screen |   (CPU) |  |
 | `end.tag_ready` | Victory / defeat screen |   (ready) |  |
+| `end.tag_top` | Victory / defeat screen |   (top for their role) |  |
 | `end.waiting` | Victory / defeat screen | WAITING FOR CREW...  [R] |  |
 | `end.play_again` | Victory / defeat screen | PLAY AGAIN  [R] |  |
 | `down.title` | Downed overlay | YOU ARE DOWN |  |

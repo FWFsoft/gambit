@@ -643,6 +643,9 @@ struct MatchPlayerState {
   // healing applied (to others and to self).
   uint32_t damageDone = 0;
   uint32_t healingDone = 0;
+  int32_t preventedScore = 0;  // of `score`, for damage kept off the crew
+  uint16_t saves = 0;          // crewmates kept standing (Tuning::SAVE_*)
+  uint16_t rating = 0;         // score as a percent of par for their role
 };
 
 // A field station in play tonight (MatchStatePacket::stations).

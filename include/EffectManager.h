@@ -71,6 +71,7 @@ class EffectManager {
 
   struct ConsumeResult {
     float guardPrevented = 0.0f;  // damage a Guard stack soaked
+    uint32_t guardSourceId = 0;   // who applied that Guard
     float exposeAdded = 0.0f;     // damage an Expose stack added
   };
 

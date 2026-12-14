@@ -272,6 +272,7 @@ EffectManager::ConsumeResult EffectManager::consumeOnDamage(
     float totalReduction =
         std::min(0.9f, reductionPerStack * guard->stacks);
     result.guardPrevented = incomingDamage * totalReduction;
+    result.guardSourceId = guard->sourceId;
     incomingDamage *= (1.0f - totalReduction);
 
     // Consume one stack

@@ -993,7 +993,7 @@ static constexpr size_t MATCH_HEADER_BYTES =
 // Fixed part of a player entry; then 3 bytes per filled suit node.
 static constexpr size_t MATCH_PLAYER_BYTES =
     4 + 1 + 4 + 2 + 1 + 1 + 1 + 1 + 1 +
-    Arena::GENUS_COUNT * Arena::PART_COUNT * Arena::GRADE_COUNT + 1 + 1 + 4 + 4 + 2;
+    Arena::GENUS_COUNT * Arena::PART_COUNT * Arena::GRADE_COUNT + 1 + 1 + 4 + 4 + 2 + 2;
 
 std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
   std::vector<uint8_t> buffer;
@@ -1058,6 +1058,9 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
     writeUint16(buffer, p.plays);
     writeUint32(buffer, p.damageDone);
     writeUint32(buffer, p.healingDone);
+    writeInt32(buffer, p.preventedScore);
+    writeUint16(buffer, p.saves);
+    writeUint16(buffer, p.rating);
   }
   assert(packet.stations.size() <= 255);
   writeUint8(buffer, static_cast<uint8_t>(packet.stations.size()));
@@ -1141,7 +1144,7 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
       p.nodePart[index] = static_cast<uint8_t>(item & 0x0F);
       p.nodeGrade[index] = readUint8(data + offset++);
     }
-    assert(size >= offset + 1 + 4 + 4 + 2 + 4 + 4);
+    assert(size >= offset + 1 + 4 + 4 + 2 + 4 + 4 + 4 + 2 + 2);
     p.scrapCarried = readUint8(data + offset);
     offset += 1;
     p.reviveProgress = readFloat(data + offset);
@@ -1154,6 +1157,12 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
     offset += 4;
     p.healingDone = readUint32(data + offset);
     offset += 4;
+    p.preventedScore = readInt32(data + offset);
+    offset += 4;
+    p.saves = readUint16(data + offset);
+    offset += 2;
+    p.rating = readUint16(data + offset);
+    offset += 2;
     packet.players.push_back(p);
   }
   assert(size >= offset + 1);

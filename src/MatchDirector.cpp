@@ -325,13 +325,17 @@ void MatchDirector::startRound(int round) {
 void MatchDirector::endRound() {
   // Night falls where everyone stands (makeCamp, in startIntermission).
   // "When I win, we win": the round's top scorer earns an extra infusion.
+  // The top scorer for their role: score gained against par (Rating), so a
+  // Winger's good round is as likely to win it as a Striker's.
   uint32_t mvp = 0;
-  int32_t best = 0;
+  float best = 0.0f;
   for (auto& [id, player] : players) {
     if (!isParticipant(player)) continue;
     int32_t gained = player.score - roundStartScore[id];
-    if (gained > best) {
-      best = gained;
+    float rated = static_cast<float>(
+        Arena::ratingPercent(player.characterId, player.resource, gained));
+    if (gained > 0 && rated > best) {
+      best = rated;
       mvp = id;
     }
   }
@@ -458,6 +462,10 @@ void MatchDirector::resetMatch() {
     player.score = 0;
     player.scoreAccum = 0.0f;
     player.setupPoints = 0.0f;
+    player.preventedPoints = 0.0f;
+    player.saves = 0;
+    player.preventWindowPoints = 0.0f;
+    player.preventWindowEndMs = 0.0f;
     player.playsMade = 0;
     player.kills = 0;
     player.deaths = 0;
@@ -2200,6 +2208,11 @@ MatchStatePacket MatchDirector::buildState() const {
             std::max(0.0f, t->second.healingGiven + t->second.selfHealing));
       }
     }
+    p.preventedScore = static_cast<int32_t>(player.preventedPoints);
+    p.saves = player.saves;
+    p.rating = static_cast<uint16_t>(std::clamp(
+        Arena::ratingPercent(player.characterId, player.resource, player.score),
+        0, 65535));
     packet.players.push_back(p);
   }
   return packet;

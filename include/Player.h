@@ -208,6 +208,18 @@ struct Player : public Animatable {
   // enemies they controlled or moved, and plays made (one ability use
   // catching PLAY_MIN_CAUGHT or more).
   float setupPoints = 0.0f;
+  // Damage prevented: points earned keeping enemy damage off the crew,
+  // and saves made (Arena::Tuning::PREVENTED_*, SAVE_*).
+  float preventedPoints = 0.0f;
+  uint16_t saves = 0;
+  float preventWindowPoints = 0.0f;  // earned in the current cap window
+  float preventWindowEndMs = 0.0f;
+  // Who last healed this hero (not themselves), how much in the save
+  // window, and until when; and when a save on this hero can count again.
+  uint32_t recentAllyHealBy = 0;
+  float recentAllyHeal = 0.0f;
+  float recentAllyHealUntilMs = 0.0f;
+  float saveCooldownUntilMs = 0.0f;
   uint16_t playsMade = 0;
   uint32_t playCast = 0;  // counts ability uses: a play is one use
   int32_t score = 0;
