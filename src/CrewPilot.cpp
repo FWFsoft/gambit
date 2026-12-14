@@ -242,6 +242,14 @@ void zephyrInput(const Player& me,
                  const std::unordered_map<uint32_t, Enemy>& enemies,
                  const Enemy& target, ClientInputPacket& input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
+  // The Atrophy plan's numbers (measured, ArenaSim GAMBIT_SIM_ATROPHY): the
+  // crew chips about 13 poise a second into the boss, a Thunderbolt about
+  // 70; a kick 0.4 s before the cast lands still lands first.
+  constexpr float ATROPHY_LATE_KICK_MS = 400.0f;
+  constexpr float ATROPHY_BREAK_SOON = 40.0f;
+  constexpr float ATROPHY_CHIP_PER_S = 15.0f;
+  constexpr float ATROPHY_BOLT_POISE = 80.0f;
+  constexpr float ATROPHY_GALE_MS = 700.0f;  // a Gale's cast, at 4 Static
   using namespace Arena::Tuning;
   const int st = me.kitMode & ZEPHYR_STATIC_MASK;
   const int tailwind = (me.kitMode & ZEPHYR_TAILWIND_MASK) >> ZEPHYR_TAILWIND_SHIFT;
@@ -287,6 +295,60 @@ void zephyrInput(const Player& me,
   if (kick && kick->mob != Arena::InstanceMob::BroodOverlord &&
       atrophyDue(enemies)) {
     kick = nullptr;
+  }
+  // The Overlord's Toxic Atrophy chain: three 2 s casts, 0.7 s apart, and a
+  // kick or a break only brings the next one sooner. Stolen Breath (8 s)
+  // stops one; the other two are poise breaks (300 on the boss), so the
+  // bar is the plan: filled to just short of a break before the chain,
+  // never broken between casts (that stops nothing), poured into while a
+  // cast runs, and the kick goes late in a cast no break will reach.
+  if (const Enemy* ovl = atrophyDue(enemies)) {
+    const Enemy::Boss& b = ovl->boss;
+    const float d = dist(me.x, me.y, ovl->x, ovl->y);
+    const float full = ovl->poiseMax();
+    // A Gale under way that lands before this cast does counts as poise
+    // already in.
+    const bool boltIn = me.castSlot == 1 && st >= ZEPHYR_STATIC_MAX &&
+                        me.castTotalMs - me.castMs < ovl->windupMs;
+    const float soon = ovl->poise + (boltIn ? ATROPHY_BOLT_POISE : 0.0f);
+    if (b.atrophyCasting && ovl->channeling) {
+      if (slotReady(me, 5) && ovl->windupMs <= ATROPHY_LATE_KICK_MS &&
+          soon < full - ATROPHY_BREAK_SOON) {
+        at(*ovl);
+        press(SHIFT | InputButtons::Special);  // Stolen Breath
+        return;
+      }
+      if (d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
+        at(*ovl);
+        press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+        return;
+      }
+      if (d <= 200.0f && slotReady(me, 7) && mana >= 10.0f) {
+        press(SHIFT | InputButtons::Core);  // Thunderclap
+        return;
+      }
+      if (me.castSlot >= 0) return;  // a Gale on its way: let it land
+      // A Gale that would land after this cast ends, and break the bar
+      // then, stops nothing and empties it for the next.
+      const bool late = ovl->windupMs < ATROPHY_GALE_MS;
+      if (d <= 400.0f && slotReady(me, 1) && mana >= 6.0f &&
+          (!late || ovl->poise + ATROPHY_BOLT_POISE < full)) {
+        at(*ovl);
+        press(InputButtons::Special);  // Gale / Thunderbolt
+        return;
+      }
+    } else if (&target == ovl) {
+      // Before the chain, or between its casts: hold off a bolt that would
+      // break it now. The crew's chip fills it meanwhile.
+      const float dueS = b.atrophyLeft > 0
+                             ? b.atrophyGapMs / 1000.0f
+                             : std::max(0.0f, b.atrophyMs / 1000.0f);
+      const float coming = ovl->poise + ATROPHY_CHIP_PER_S * dueS;
+      if (coming + ATROPHY_BOLT_POISE >= full) {
+        input.buttons = 0;  // the auto-attack goes on
+        return;
+      }
+    }
   }
   // Reactions, off the global cooldown.
   if (kick && (kick->hardCast || kick->windupMs < 900.0f) && slotReady(me, 5)) {

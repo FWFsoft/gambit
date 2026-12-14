@@ -61,6 +61,41 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: Zephyr stops the Overlord's whole Toxic Atrophy chain himself
+- **Decision:** the CPU Zephyr plays the Brood Overlord's Toxic Atrophy
+  chain (three 2 s casts) as one kick and two poise breaks:
+  - **Before the chain:** he fills the boss's poise bar (300) to just short
+    of a break. He holds off any Thunderbolt that would break it before the
+    first cast.
+  - **During a cast:** he pours poise into it (Pressure Drop, Thunderclap,
+    Thunderbolt). He kicks with Stolen Breath only late in a cast (0.4 s
+    left) that no break will reach, counting a bolt already on its way.
+  - **Between casts:** he never breaks the bar (that stops nothing), and he
+    starts no Gale that would land after the cast ends.
+
+  No enemy or kit number changed. The thresholds are the pilot's own
+  (`zephyrInput`: ATROPHY_*).
+- **Pillars:** Clarity (the chain's banner says "kick each one", and now
+  the crew's Playmaker answers it). Comradery (his breaks and kick spare
+  the whole crew three Atrophy hits and their poison; "when I win, we
+  win"). Creative Builds (the answer uses the kit's poise system, not only
+  the kick button).
+- **Correction to the entry below ("Zephyr keeps Stolen Breath..."):**
+  its "a third stop is out of his reach" was measured with a sim bug.
+  Zephyr's Rising Gale stayed locked on a dead mob after the sim's
+  between-pull reset, so he had no Gale or Thunderbolt at the Overlord
+  (#226). With his kit working, a Thunderbolt is about 70 poise and the
+  crew chips about 13 a second, so two breaks fit inside one chain.
+- **Why / numbers:** 48 deaths-on seeds each, on top of #226. Atrophy
+  casts stopped went from 91/157 (58%) to 133/159 (84%). Overlord fights
+  with every cast stopped went from 3/46 to 22/46. Full clears stayed at
+  43/48 (Overlord wipes 1 to 1). Not every chain yet: when the bar is low
+  at the first cast, or a crewmate's chip breaks it in a gap, one cast
+  still lands.
+- **Status:** Built, needs review
+- **Where:** `src/CrewPilot.cpp` (`zephyrInput`, the Atrophy block);
+  `tests/arena_sim.cpp` (GAMBIT_SIM_ATROPHY)
+
 ## 2026-12-14: The mini-map draws the dungeon
 - **Decision:** in an instance run the mini-map follows the hero (2,400
   px around them) instead of centring on the ship. It draws the instance's
