@@ -65,6 +65,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaHud.cpp` (drawMeters), `include/NetworkProtocol.h`
   (`MatchPlayerState::damageDone`, `healingDone`), `src/MatchDirector.cpp`
+## 2026-12-14: Cleanse credit counted once; saves made rare (#198)
+- **Decision:** two scoring fixes on damage prevented. (1) Cleansing a
+  Wound or Poison credits at most what it would still have dealt, and each
+  stretch of its life only once: the credit looks ahead at most 3 s
+  (`CLEANSE_HORIZON_MS`, was the whole remaining duration), remembers per
+  target and debuff how far ahead it has already credited (and with how
+  many stacks), so a second cast, or a refresh before the timer runs out,
+  only scores the new stacks or the new time, and it never exceeds the
+  target's health. (2) A save needs the hit to leave the crewmate under 40%
+  of their health (`SAVE_BELOW_FRACTION`), and the per-crewmate cooldown is
+  10 s (was 8). `SAVE_SCORE` stays 100. Winger par moved with Isaac's score:
+  `ROLE_PAR` Winger 25300 -> 20000 (others unchanged).
+- **Pillars:** Comradery in Competition: "when I win, we win" only holds if
+  the score is the help given, not a counter that runs up on its own;
+  Isaac's cleanse was 16k HP a run against 6.3k HP of Wound and Poison that
+  ticked, and 37 saves a run were noise. Clarity: a save is a moment you
+  can point at. Trades a little against Strategic Crunch for the healer
+  (cleansing is worth less, so it is a closer call against healing).
+- **Why:** instance sim, 20 seeds. Isaac cleanse prevented HP 16k -> 11.7k
+  (credit once, 6 s horizon) -> 7.5k (3 s horizon; Wound and Poison ticks
+  that landed: 7.2k); saves 37 -> 0.45 (under 25%) -> 1.2 (under 40%, 10 s);
+  prevented points 4826 -> 3505; Isaac raw score 25.3k -> 20.0k, so his
+  Rating at the old par would be 79%. Par is set to the new Winger mean
+  (the old par was about the old mean). Rejected: lowering `SAVE_SCORE`
+  (the rate was the problem, not the size).
+  Not re-measured: the top-by-Rating split with the new par (it was Zephyr
+  11, Mina 5, Volgore 4, Isaac 0 of 20 at the old par).
+- **Status:** Built, needs review
+- **Where:** `src/AbilitySystem.cpp` (`creditCleanse`, saves),
+  `include/ArenaData.h`, `tests/test_damage_prevented.cpp`, PR #198
 
 ## 2026-12-14: Volgore takes back what is on his allies
 - **Decision:** three changes to the CPU tank (Volgore):
@@ -1030,6 +1060,157 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/MatchDirector.cpp`, `include/QuestionMix.h`, `include/TerrainGrid.h`,
   `src/CrewPilot.cpp`, `src/CollisionSystem.cpp`, `tests/arena_sim.cpp`,
   `tests/test_h4_followups.cpp`, `tests/test_collision.cpp`
+
+## 2026-12-12: Damage prevented scores, and saves (G5 follow-up, #127)
+- **Decision:** enemy damage a hero keeps off a crewmate scores for that
+  hero at **1.5x** what the same healing scores (`PREVENTED_SHARE`, 0.375
+  points per point). It counts: their Guard or Fortified soaking it, their
+  shield absorbing it, stepping in or redirecting it, taking a share of it,
+  cleansing or purifying an enemy's Wound or Poison (what it had left to
+  tick), a taunted enemy hitting its taunter instead of the crew (Taunt),
+  and a hasted crewmate outrunning a telegraphed hit (Kite, to the Haste's
+  giver). Keeping it off yourself scores 0.3 of that. A **save** (an enemy
+  hit that leaves a crewmate standing but would have downed them without
+  that help, or without another hero's healing in the last 3 s) scores
+  **100** to whoever helped most, once per crewmate per 8 s. Damage with no
+  enemy behind it, and cleansing a hero's own Wound (Stitches, Suds,
+  Patch Up), never count. No one earns more than 120 prevention points in
+  any 5 s. The scoreboard and end screen show **Prevented** and **Saves**
+  columns (string table).
+- **Pillars:** Comradery serves ("When I win, we win": keeping the crew up
+  now shows on your score). Clarity serves (two new columns say who held
+  the line). Creative Builds serves slightly (protective builds score).
+  Crunch neutral.
+- **Why:** ArenaSim, 80 seeds per row (20 each from 1, 101, 201, 301), on
+  main with #178 (Isaac/Mina kits), before #177. Weights tried, default crew
+  (Suds / Gravon / Isaac / Zephyr), mean score and top-score count:
+
+  | Prevented x heal, save | Suds (Def) | Gravon (Str) | Isaac (Win) | Zephyr (Play) | Top D/S/W/P |
+  |---|---|---|---|---|---|
+  | off | 4002 | 7720 | 1581 | 4809 | 3/76/0/1 |
+  | 1.0, 40 | 4294 | 7738 | 2070 | 4820 | 4/75/0/1 |
+  | **1.5, 100 (chosen)** | 4425 | 7753 | 2350 | 4821 | 4/75/0/1 |
+  | 2.0, 100 | 4546 | 7761 | 2502 | 4825 | 4/75/0/1 |
+  | 3.0, 150 | 4743 | 7748 | 2768 | 4854 | 4/75/0/1 |
+
+  Suds / Gravon / Stitches / Zephyr: off 4142 / 5766 / 3329 / 4822, top
+  15/44/2/19; chosen 4570 / 5664 / 3462 / 4792, top 18/41/4/17; 3.0 and 150
+  top 22/43/3/12.
+
+  Winger and Defender builds vs the bare kit, chosen weight (off in
+  brackets): Isaac bare 2307 (1508); Battery 4030 (3442); Plague Doctor
+  4602 (4173); Courier **2072 (1452)**; Core Loop 3764 (3060); Chimera 5266
+  (4444). Suds bare 4122 (3638); Thornwall 6828 (6487); Pressure Keg 7014
+  (6615); Glacier Turret 8392 (7995); Core Loop 6828 (6182); Chimera 7862
+  (7366).
+
+  1.5x is where the user pointed ("weighted more"). Higher weights add
+  little: no weight up to 3x changes who tops the default crew, and the cap
+  starts eating Isaac's cleanses above that. The ceiling is structural: the
+  crew loses a few thousand health a match while a Striker deals tens of
+  thousands, so any score for health kept off the crew is bounded by how
+  much trouble the crew gets into.
+- **Not met: Courier still scores below Isaac's bare kit** (2072 vs 2307;
+  it was 1452 vs 1508 with prevention off). Courier cuts crew downs
+  (1.50 to 0.78) through tempo and its Frigidariant Slow, so the crew gets
+  into less trouble and there is less to prevent or save. Rejected: a
+  "boost" credit for crew damage dealt under your Haste (about 20-35 points
+  a match: allies are rarely hasted when they hit), and higher weights
+  (bare Isaac gains more than Courier). Kite almost never fires in the sim
+  (the bots don't dodge telegraphs); it should matter more with humans.
+  A fix needs a different signal (e.g. credit for enemies Slowed or held
+  while they would have hit someone): that is the crowd control credit
+  added below.
+- **Added after review (requested by a human): crowd control credit and
+  Rating.** (1) A hero who holds an enemy that is in attack range of a
+  crewmate (Stun, Grapple, knockback/pull/knock-up, a Root or Slow on the
+  way in, an interrupt) is credited the hits it would have landed, from the
+  enemy's own damage and cadence, in the same pool and cap as the rest.
+  Taunt stays where a hit lands on the taunter, so no time is paid twice.
+  (2) **Rating**: each hero's score as a percent of par for their role,
+  `ROLE_PAR` (first calibrated on the old arena match, now re-calibrated on
+  the instance run, below). Shown beside the
+  raw score on the scoreboard and end screen; the end screen ranks by it,
+  and the round's top-scorer infusion goes to the best rating gained.
+  Crew score is unchanged. Pillars: Comradery serves (a Winger can be the
+  top of the match for doing a Winger's job), Clarity serves (a number that
+  means the same for every role), Creative Builds serves (support builds
+  are no longer scored out of the running). Strategic Crunch trades
+  slightly (holding a pack near the crew is worth points, which nudges
+  the pilots, not the player, to stay close).
+- **Result of the additions on the old arena match** (superseded: that mode
+  is `--legacy-arena` now). One par per role could not balance both legacy
+  crews (Isaac and Stitches are both Wingers and score 147 and 1260; a par
+  fitted to one crew left the other with one hero on top in 80 of 80).
+- **Re-measured on the instance run (2026-12-13).** The default mode is now
+  Instance 0, all three segments (18 steps incl. the bosses), crew Volgore /
+  Isaac / Mina / Zephyr on the crew-brain pilots, permadeath, Rekindle only.
+  ArenaSim's `--prevented-share`, `--control-share` and `--save-score` now
+  work on that run and its batch headline prints, per hero, prevented points,
+  CC points, saves, Rating and how often each hero tops by raw score and by
+  Rating. 80 seeds (20 each from 1, 101, 201, 301) for the default crew with
+  #198 on and off (`--prevented-share 0 --save-score 0`); 40 seeds (10 each)
+  for the idle contrasts. Default crew: 93% wins, 0.34 deaths a run, same
+  with #198 on or off (scoring does not change play).
+
+  | per run, #198 on | Volgore (Def) | Isaac (Win) | Mina (Str) | Zephyr (Play) |
+  |---|---|---|---|---|
+  | raw score, on | 16770 | 25312 | 26488 | 30146 |
+  | raw score, off | 16546 | 14877 | 26419 | 29486 |
+  | prevented points (saves incl.) | 224 | 10435 | 69 | 660 |
+  | of which CC points | 16 | 21 | 45 | 350 |
+  | saves | 0 | 37.2 | 0 | 0 |
+  | Rating at the new par | 101% | 100% | 102% | 99% |
+  | top by raw score, on / off (of 80) | 0 / 0 | 3 / 0 | 2 / 6 | 75 / 74 |
+  | top by Rating, on (new par) | 20 | 19 | 22 | 19 |
+  | top by Rating, off (same par) | 23 | 0 | 39 | 18 |
+
+  New `ROLE_PAR` (Defender, Striker, Winger, Playmaker) = **16600, 25900,
+  25300, 30500**: each hero's mean raw score with #198 on, divided by 1.4
+  (the divisor that fits the four tops to a quarter each; a bare mean as par
+  leaves Mina on top in 10% of runs). Per seed batch the tops range 2 to 9
+  of 20 for every hero, so 15-40% holds in every batch. This is fitted to
+  these 80 seeds, so it is in-sample: it says the four pars are consistent
+  with a fair split, not that the split is robust to the next balance pass.
+  With one hero per role this is **a per-kit par in all but name**: if the
+  roster or a kit changes, `ROLE_PAR` has to be re-measured. A per-kit par
+  (a field on `KitInfo`, measured per hero) is the better long-term design
+  once there are two heroes of one role, which the legacy crews already had.
+  **Idle contrasts** (40 seeds each, #198 on): with Isaac idle the crew wins
+  0 of 40 (3.98 deaths a run, wipes early); with Volgore idle 2 of 40 (3.77
+  deaths). The scores then: Isaac idle, others Volgore 5610 / Mina 4876 /
+  Zephyr 6476 (top by raw: Zephyr 72%, Volgore 20%); Volgore idle, Isaac
+  8754 (3014 prevented points, 3.2 saves, Rating 35%) / Mina 13514 /
+  Zephyr 12261. An idle hero scores about nothing (-95 and -23: only the
+  deaths cost); the crew's raw scores shrink to a third because the run ends
+  at the wipe.
+- **Problem found: Isaac's prevented score is mostly cleanse and saves.** Of
+  Isaac's 10435 prevention points a run, about 6000 are cleansing Wound and
+  Poison (about 16,000 HP "kept off" a run, against about 6,300 HP of Wound and
+  Poison that actually ticked on the crew in a one-seed headline) and about 3,700 are saves (37 a run, a
+  save every 40 s of a ~25 minute run); shields, shares, Kite and CC are the
+  rest. That lifts Isaac from 14.9k to 25.3k, so he rates level with the
+  Striker only because #198 pays him this much. The likely cause (not
+  verified) is that a cleanse is credited with the Wound's whole remaining
+  damage every time, and a Wound that is re-applied and cleansed again is
+  paid again. The cap (120 per 5 s) held back
+  only ~600 points a run, so it is not what bounds him. Needs a human call:
+  credit cleanses once per Wound, or by damage that would have landed in a
+  short horizon; and/or lower the save score or raise the save cooldown for
+  a run this long. Not changed here, because it changes how Isaac plays and
+  scores, not just the numbers.
+- **Status:** Accepted (requested by a human) for scoring damage prevented
+  and the Rating; the 1.5x weight, the 100-point save, the 120-per-5 s cap
+  and the par numbers (re-calibrated on the instance run) are **needs
+  review**; so is the cleanse and save credit for Isaac (above).
+- **Where:** `include/ArenaData.h` (`PREVENTED_*`, `SAVE_*`),
+  `src/AbilitySystem.cpp` (`creditPrevented`, `creditCleanse`,
+  `creditDodge`, saves in `damagePlayer`), `src/EnemySystem.cpp` (Kite),
+  `src/ArenaHud.cpp`, `include/NetworkProtocol.h`, `tests/arena_sim.cpp`
+  (`--prevented-share`, `--save-score`, the prevented table),
+  `tests/test_damage_prevented.cpp`, `specs/scoring-and-economy.md`;
+  crowd control: `EnemySystem::creditControl`, `Tuning::CONTROL_*`; Rating:
+  `Tuning::ROLE_PAR`, `Arena::ratingPercent`, `MatchPlayerState::rating`.
 
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s

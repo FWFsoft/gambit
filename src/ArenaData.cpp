@@ -982,6 +982,29 @@ Archetype combatArchetype(const KitInfo& kit, uint8_t resource) {
   return kit.archetype;
 }
 
+float rolePar(Archetype role) {
+  const size_t index = static_cast<size_t>(role);
+  assert(index < 4 && "an archetype has a par score");
+  const float par = Tuning::ROLE_PAR[index];
+  assert(par > 0.0f && "par scores are positive");
+  return par;
+}
+
+int ratingPercent(Archetype role, int score) {
+  return static_cast<int>(
+      std::lround(100.0f * static_cast<float>(score) / rolePar(role)));
+}
+
+int ratingPercent(uint32_t characterId, uint8_t resource, int score) {
+  const KitInfo* kit = kitInfo(characterId);
+  if (!kit) {
+    float mean = 0.0f;
+    for (float par : Tuning::ROLE_PAR) mean += par / 4.0f;
+    return static_cast<int>(std::lround(100.0f * score / mean));
+  }
+  return ratingPercent(combatArchetype(*kit, resource), score);
+}
+
 bool canAutoAttackAllies(uint32_t characterId, uint8_t resource) {
   const KitInfo* kit = kitInfo(characterId);
   return kit && combatArchetype(*kit, resource) == Archetype::Winger;

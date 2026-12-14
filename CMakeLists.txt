@@ -781,6 +781,26 @@ add_executable(test_effect_reentrancy
 target_include_directories(test_effect_reentrancy PRIVATE include tests)
 target_link_libraries(test_effect_reentrancy PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_damage_prevented
+    tests/test_damage_prevented.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_damage_prevented PRIVATE include tests)
+target_link_libraries(test_damage_prevented PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_threat
     tests/test_threat.cpp
     src/Logger.cpp
@@ -1082,6 +1102,7 @@ add_test(NAME EnemyWound COMMAND test_enemy_wound)
 add_test(NAME InstanceTuning COMMAND test_instance_tuning
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 add_test(NAME EffectReentrancy COMMAND test_effect_reentrancy)
+add_test(NAME DamagePrevented COMMAND test_damage_prevented)
 add_test(NAME HealthLedger COMMAND test_health_ledger)
 add_test(NAME Threat COMMAND test_threat)
 add_test(NAME SetupCredit COMMAND test_setup_credit)

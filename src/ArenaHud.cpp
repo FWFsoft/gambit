@@ -1624,11 +1624,14 @@ void ArenaView::drawScoreboard(bool expanded) {
                    ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove);
   ImGui::TextUnformatted(Text::cstr(Text::Id::ScoreTitle));
   ImGui::Separator();
-  if (ImGui::BeginTable("scores", 8, ImGuiTableFlags_SizingFixedFit)) {
+  if (ImGui::BeginTable("scores", 11, ImGuiTableFlags_SizingFixedFit)) {
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColCharacter), 0, 110.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColScore), 0, 70.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColRating), 0, 60.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColSetup), 0, 55.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColPlays), 0, 45.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColPrevented), 0, 75.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColSaves), 0, 45.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColKills), 0, 50.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColDeaths), 0, 55.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColCore), 0, 170.0f);
@@ -1643,6 +1646,8 @@ void ArenaView::drawScoreboard(bool expanded) {
       ImGui::TableNextColumn();
       ImGui::TextColored(colour, "%d", p->score);
       ImGui::TableNextColumn();
+      ImGui::TextColored(colour, "%d%%", p->rating);
+      ImGui::TableNextColumn();
       if (p->setupScore > 0) {
         ImGui::Text("%d", p->setupScore);
       } else {
@@ -1651,6 +1656,19 @@ void ArenaView::drawScoreboard(bool expanded) {
       ImGui::TableNextColumn();
       if (p->plays > 0) {
         ImGui::Text("%d", p->plays);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      // Damage prevented: points for enemy damage kept off the crew, saves.
+      ImGui::TableNextColumn();
+      if (p->preventedScore > 0) {
+        ImGui::Text("%d", p->preventedScore);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      ImGui::TableNextColumn();
+      if (p->saves > 0) {
+        ImGui::Text("%d", p->saves);
       } else {
         ImGui::TextDisabled("-");
       }
@@ -3338,6 +3356,9 @@ void ArenaView::drawEndScreen() {
   }
   std::sort(rows.begin(), rows.end(),
             [](const MatchPlayerState* a, const MatchPlayerState* b) {
+              // Ranked by rating (score against par for their role); the
+              // crew's score is the sum of the raw scores, as ever.
+              if (a->rating != b->rating) return a->rating > b->rating;
               return a->score > b->score;
             });
 
@@ -3360,12 +3381,15 @@ void ArenaView::drawEndScreen() {
                                       ? Text::Id::EndShipDestroyed
                                       : Text::Id::EndCrewDown)));
   ImGui::Separator();
-  if (ImGui::BeginTable("final", 7, ImGuiTableFlags_SizingFixedFit)) {
+  if (ImGui::BeginTable("final", 10, ImGuiTableFlags_SizingFixedFit)) {
     ImGui::TableSetupColumn("#", 0, 24.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColCharacter), 0, 150.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColScore), 0, 90.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColRating), 0, 70.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColSetup), 0, 70.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColPlays), 0, 55.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColPrevented), 0, 80.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColSaves), 0, 55.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColKills), 0, 70.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColDeaths), 0, 70.0f);
     ImGui::TableHeadersRow();
@@ -3378,13 +3402,16 @@ void ArenaView::drawEndScreen() {
       ImGui::TextColored(p->playerId == localId()
                              ? ImVec4(1.0f, 0.9f, 0.55f, 1.0f)
                              : ImVec4(0.9f, 0.92f, 0.98f, 1.0f),
-                         "%s%s", characterName(p->characterId),
+                         "%s%s%s", characterName(p->characterId),
                          isCpuPlayer(p->playerId)
                              ? Text::cstr(Text::Id::EndTagCpu)
                          : p->ready ? Text::cstr(Text::Id::EndTagReady)
-                                    : "");
+                                    : "",
+                         i == 0 ? Text::cstr(Text::Id::EndTagTop) : "");
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->score);
+      ImGui::TableNextColumn();
+      ImGui::Text("%d%%", p->rating);
       ImGui::TableNextColumn();
       if (p->setupScore > 0) {
         ImGui::Text("%d", p->setupScore);
@@ -3394,6 +3421,19 @@ void ArenaView::drawEndScreen() {
       ImGui::TableNextColumn();
       if (p->plays > 0) {
         ImGui::Text("%d", p->plays);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      // Damage prevented: points for enemy damage kept off the crew, saves.
+      ImGui::TableNextColumn();
+      if (p->preventedScore > 0) {
+        ImGui::Text("%d", p->preventedScore);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      ImGui::TableNextColumn();
+      if (p->saves > 0) {
+        ImGui::Text("%d", p->saves);
       } else {
         ImGui::TextDisabled("-");
       }
