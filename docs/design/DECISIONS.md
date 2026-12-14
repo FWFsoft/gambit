@@ -21,6 +21,42 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: Isaac's saves fire on low health, not only on a short time to death
+- **Decision:** the CPU Isaac's Sanctuary on the ally in danger now
+  goes out under 30% health whatever the time to death says. Before,
+  it waited for under 2 s. It also goes out under 20% even if a lesser
+  save (a Martyr's Vow) went on them in the last 4 s. Last Light: under
+  20% (was 15%), or under 12% after another save. Martyr's Vow: under
+  40% health as well as under 5 s to death. A fix in the brain: a save
+  cast before a blow lands (Intercession, a Sanctuary or Vow before a
+  hit) no longer marks whoever is in danger at that moment as saved. It
+  marks only the ally it went on. Until now, the ally in danger could
+  be someone else entirely, and got no save for 4 s. The cleanse
+  threshold is unchanged, as the director asked.
+- **Pillars:** Comradery (a healer whose big buttons sit ready while a
+  friend dies is the opposite of "when I win, we win"). Clarity is
+  untouched. This is CPU behaviour, not tuning: the kit's numbers are
+  the same.
+- **Why:** over 48 deaths-on seeds, 11 of Isaac's own 17 deaths came
+  with Sanctuary or Last Light ready. A trace showed why. Wound and
+  Poison drip slowly, so time to death reads as several seconds right
+  up to the last burst. And after one save, the 4 s "saved" mark kept
+  the others in the pocket while he went from 28% to 0. With the
+  change, over the same 48 seeds: deaths 79 -> 63, Isaac's own 17 ->
+  12, of them with a save ready 11 -> 4, crew deaths after Isaac fell
+  43 -> 32, Overlord wipes 3 -> 3, gate-room wipes 5 -> 2, full clears
+  31 -> 35 (within the noise of 48 seeds, about +/- 7). Not fixed:
+  ally deaths with Isaac alive but out of his 480 px reach (13, the
+  same), and 5 in reach with a save ready, some of them a burst of
+  40% or more in under a second. Tried and rejected: treating any ally
+  under 8 s x their health share as in danger (low is danger even with
+  nothing hitting them). It spent the saves early: 29/48 clears, 6
+  Juggernaut wipes against 1. Applied only under 20% health, it changed
+  no decision in 48 seeds.
+- **Status:** Built, needs review
+- **Where:** `assets/ai/crew/Isaac.xml` (Martyr's Vow, Sanctuary, Last
+  Light), `src/CrewBrain.cpp` (the saved mark)
+
 ## 2026-12-14: The Overlord's Toxic Atrophy gets a named cast bar
 - **Decision:** while the Brood Overlord casts Toxic Atrophy, a 180 px
   violet bar in a silver frame shows over it, on a dark plate, with

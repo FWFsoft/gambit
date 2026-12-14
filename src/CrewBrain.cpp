@@ -2290,7 +2290,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       if (dist(p.x, p.y, hero->aims["spike"].first, hero->aims["spike"].second) < 1.0f)
         hero->savedMs[pid] = 4000.0f;
     }
-    hero->savedMs[hero->dangerId] = 4000.0f;
+    // Only the one it went on: whoever is in danger now may be someone
+    // else, and still needs a save of their own.
   }
   return true;
 }
