@@ -21,6 +21,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-14: The Altar Rite's beams are drawn as beams
+- **Decision:** during the Rite's 5 s windup, each of the four beams is
+  drawn as a straight line of light from a ring at its corner of the court
+  (the corner's altar). An open beam runs on to the Fiend; once a hero
+  stands in its cell, it stops at that hero. The beams swell as the Rite
+  nears. When the Rite lands, a blocked beam flares white into its cell,
+  and an unblocked one pours into the Fiend in blood with a burst, so it is
+  clear why the Fiend is Empowered. These replace the wavy tethers. There
+  are no new rules or numbers.
+- **Pillars:** Clarity (the Boss 3 review flagged the beams as tethers:
+  nothing showed where they came from or which ones were blocked).
+  Comradery: a glance shows which beam still needs a body, so the crew can
+  split up without a call.
+- **Why:** the mechanic is "put a body in each beam", so the beam has to
+  look like something a body can stop. It is drawn with the existing
+  `fxBeam` event, so the client and the protocol are unchanged. Still flat
+  pending art: the corner altars are rings for now, not set pieces.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyBoss.cpp` (updateAltarFiend)
+
 ## 2026-12-13: Hellbrand shows on the branded hero
 - **Decision:** every hero carrying the Altar Fiend's Hellbrand now shows
   it, on every client. There is a burning ring at their feet that closes and
