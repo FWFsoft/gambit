@@ -432,6 +432,34 @@ void CrewBrain::update(const Players &players, const Enemies &enemies,
     }
   }
   crewTree->tickExactlyOnce();
+  if (std::getenv("GAMBIT_CREW_TRACE")) {
+    static float traceMs = 0.0f;
+    traceMs += dtMs;
+    if (traceMs >= 500.0f) {
+      traceMs = 0.0f;
+      auto t = players.find(tank);
+      if (t != players.end()) {
+        Hero *th = heroFor(t->second);
+        std::fprintf(stderr,
+                     "[crew] mode %d pull %u tank (%.0f,%.0f) spot %d "
+                     "(%.0f,%.0f) pack (%.0f,%.0f) cast %d v (%.0f,%.0f)\n",
+                     static_cast<int>(crewMode), pullId, t->second.x,
+                     t->second.y, th->hasSpot, th->spotX, th->spotY, packCx,
+                     packCy, t->second.castSlot, t->second.vx, t->second.vy);
+      }
+      for (const auto &[id, e] : enemies) {
+        if (!hostile(e) || e.targetPlayerId == 0 || e.targetPlayerId == tank)
+          continue;
+        std::fprintf(stderr,
+                     "[crew]   enemy %u on %u, %.0f from tank, threat %.0f "
+                     "top %.0f\n",
+                     id, e.targetPlayerId,
+                     t != players.end() ? dist(t->second.x, t->second.y, e.x, e.y)
+                                        : -1.0f,
+                     e.threatOf(tank), e.topThreat());
+      }
+    }
+  }
 }
 
 bool CrewBrain::chooseAnchor() {
@@ -1522,7 +1550,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
 
   if (me.characterId == Arena::CharacterId::Volgore) {
     const float reach = Arena::volgoreReach(me.resource);
-    int near = 0, casters = 0, looseCount = 0, outer = 0;
+    int near = 0, casters = 0, looseCount = 0, outer = 0, hookable = 0;
     float ox = 0.0f, oy = 0.0f;
     const Enemy *loose = nullptr;
     const Enemy *crush = nullptr;
@@ -1554,6 +1582,13 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       auto victim = players.find(e.targetPlayerId);
       if (victim != players.end() && victim->first != me.id) {
         onAlly[victim->first]++;
+        // Taunt only what hitting will not take back: out of his swing,
+        // or on an ally who cannot wait for it (a human, 2026-12-14).
+        if (d <= 2.0f * reach &&
+            (d > reach || victim->second.health <
+                              0.5f * victim->second.maxHealth)) {
+          hookable++;
+        }
         if (d <= 2.0f * reach) {
           if (!loose || d < dist(me.x, me.y, loose->x, loose->y))
             loose = &e;
@@ -1575,6 +1610,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("near", static_cast<double>(near));
     bb.set("casters", static_cast<double>(casters));
     bb.set("loose", static_cast<double>(looseCount));
+    bb.set("hookable", static_cast<double>(hookable));
     bb.set("outer", static_cast<double>(outer));
     if (outer > 0)
       hero->aims["outerCenter"] = {ox / outer, oy / outer};

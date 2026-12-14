@@ -826,7 +826,12 @@ ClientInputPacket CrewPilot::drive(
         nearest = &enemy;
         nearestDist = gap;
       }
+      // The arena's Behemoth walks on the ship. An instance mob built on it
+      // (the Yard Hulk) does not: blocking its "path to the ship" parked
+      // the tank by a Hulk asleep in its camp while a pack ate the
+      // backline (the 2026-12-14 demo, between pulls 1 and 2).
       if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth &&
+          enemy.mob == Arena::InstanceMob::None &&
           (!behemoth ||
            gap < dist(me.x, me.y, behemoth->x, behemoth->y) - behemoth->radius))
         behemoth = &enemy;
@@ -886,7 +891,19 @@ ClientInputPacket CrewPilot::drive(
           const float distance = dist(me.x, me.y, enemy.x, enemy.y);
           const bool boss = id == match.bossId;
           const bool raid = defendingShip(enemy);
-          if (distance > (raid ? 3000.0f : 800.0f) && !boss) continue;
+          // An enemy on a crewmate that the Defender does not hold: his to
+          // take back, by hitting it (he builds threat fast), from further
+          // than he would walk to start a fight.
+          const auto onWhom = players.find(enemy.targetPlayerId);
+          const bool notHeld =
+              defender && onWhom != players.end() && onWhom->first != me.id &&
+              onWhom->second.isAlive() && onWhom->second.characterId != 0 &&
+              dist(enemy.x, enemy.y, onWhom->second.x, onWhom->second.y) <
+                  500.0f &&
+              enemy.threatOf(me.id) < enemy.topThreat();
+          if (distance > (raid ? 3000.0f : (notHeld ? 1400.0f : 800.0f)) &&
+              !boss)
+            continue;
           float score = -distance;
           if (boss) score += 1600.0f;
           if (striker && enemy.type == Arena::EnemyKind::VenoxaridJuggernaut) {
@@ -925,6 +942,9 @@ ClientInputPacket CrewPilot::drive(
             score += 120.0f + 420.0f * missingHealth(ally) / ally.maxHealth;
             if (enemy.state == EnemyState::Attack) score += 130.0f;
           }
+          // Hit what he does not hold before what he does: what is on him
+          // already stays on him (a human, 2026-12-14).
+          if (notHeld) score += 900.0f;
           if (striker || (playmaker && strikerAlly)) {
             int neighbors = 0;
             for (const auto& [otherId, other] : enemies) {
