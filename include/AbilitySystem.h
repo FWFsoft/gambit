@@ -490,6 +490,9 @@ class AbilitySystem {
   };
   // A new move order mid-cast (ServerGameState): the cast stops.
   void cancelCastByMove(Player& player);
+  // A cast in progress ends without landing, moved by the game (the kit
+  // hears of it, as for any stop). Nothing if the player is not casting.
+  void cancelCastForced(Player& player);
   // Every cast that ended without landing, for the metrics: the hero, the
   // slot, why, and who did it (the enemy or hero whose control or push
   // stopped it; 0 if none).
