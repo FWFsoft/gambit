@@ -12,7 +12,13 @@
 #include <filesystem>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <cstdio>
+#include <cstring>
 #include <vector>
+
+#ifndef __EMSCRIPTEN__
+#include <zlib.h>
+#endif
 
 #include "GameStateManager.h"
 #include "Logger.h"
@@ -503,6 +509,76 @@ void RenderSystem::drawObjective(const ClientObjective& objective) {
   }
 }
 
+#ifndef __EMSCRIPTEN__
+namespace {
+
+// A PNG of top-down RGBA rows, written as RGB at zlib's fastest level.
+// SDL_image's writer took about 0.45 s for a 1280x720 frame, most of a
+// demo recording's time (tools/demo/); this takes a small part of that.
+bool writeFastPng(const std::string& path, const uint8_t* rgba, int width,
+                  int height, int pitch) {
+  std::vector<uint8_t> raw(static_cast<size_t>(height) * (1 + width * 3));
+  size_t o = 0;
+  // Filter "Up" (each byte less the one above it): the world is mostly
+  // dark and even, so this packs about three times smaller than none.
+  for (int y = 0; y < height; y++) {
+    raw[o++] = 2;  // filter: Up
+    const uint8_t* row = rgba + static_cast<size_t>(y) * pitch;
+    const uint8_t* above =
+        y > 0 ? rgba + static_cast<size_t>(y - 1) * pitch : nullptr;
+    for (int x = 0; x < width; x++) {
+      for (int c = 0; c < 3; c++) {
+        const uint8_t up = above ? above[x * 4 + c] : 0;
+        raw[o++] = static_cast<uint8_t>(row[x * 4 + c] - up);
+      }
+    }
+  }
+  uLongf packedSize = compressBound(static_cast<uLong>(raw.size()));
+  std::vector<uint8_t> packed(packedSize);
+  if (compress2(packed.data(), &packedSize, raw.data(),
+                static_cast<uLong>(raw.size()), Z_BEST_SPEED) != Z_OK) {
+    return false;
+  }
+  FILE* f = std::fopen(path.c_str(), "wb");
+  if (!f) return false;
+  auto be32 = [](uint8_t* p, uint32_t v) {
+    p[0] = static_cast<uint8_t>(v >> 24);
+    p[1] = static_cast<uint8_t>(v >> 16);
+    p[2] = static_cast<uint8_t>(v >> 8);
+    p[3] = static_cast<uint8_t>(v);
+  };
+  auto chunk = [&](const char* type, const uint8_t* data, uint32_t size) {
+    uint8_t head[8];
+    be32(head, size);
+    std::memcpy(head + 4, type, 4);
+    uLong crc = crc32(0L, head + 4, 4);
+    if (size > 0) crc = crc32(crc, data, size);
+    uint8_t tail[4];
+    be32(tail, static_cast<uint32_t>(crc));
+    std::fwrite(head, 1, 8, f);
+    if (size > 0) std::fwrite(data, 1, size, f);
+    std::fwrite(tail, 1, 4, f);
+  };
+  static const uint8_t SIGNATURE[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+  std::fwrite(SIGNATURE, 1, 8, f);
+  uint8_t ihdr[13];
+  be32(ihdr, static_cast<uint32_t>(width));
+  be32(ihdr + 4, static_cast<uint32_t>(height));
+  ihdr[8] = 8;   // bit depth
+  ihdr[9] = 2;   // colour type: RGB
+  ihdr[10] = 0;  // compression
+  ihdr[11] = 0;  // filter method
+  ihdr[12] = 0;  // no interlace
+  chunk("IHDR", ihdr, 13);
+  chunk("IDAT", packed.data(), static_cast<uint32_t>(packedSize));
+  chunk("IEND", nullptr, 0);
+  const bool ok = std::ferror(f) == 0;
+  return std::fclose(f) == 0 && ok;
+}
+
+}  // namespace
+#endif
+
 void RenderSystem::captureScreenshot(const std::string& path) {
   // Ensure output directory exists
   std::filesystem::path filePath(path);
@@ -556,7 +632,13 @@ void RenderSystem::captureScreenshot(const std::string& path) {
   // Save to PNG using atomic write (write to temp file, then rename)
   // This prevents race conditions where readers get partial/corrupt files
   std::string tempPath = path + ".tmp";
-  if (IMG_SavePNG(flipped, tempPath.c_str()) != 0) {
+#ifndef __EMSCRIPTEN__
+  const bool saved = writeFastPng(tempPath, dstPixels, width, height,
+                                  flipped->pitch);
+#else
+  const bool saved = IMG_SavePNG(flipped, tempPath.c_str()) == 0;
+#endif
+  if (!saved) {
     Logger::error("Failed to save screenshot to " + path + ": " +
                   std::string(IMG_GetError()));
   } else {
