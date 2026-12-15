@@ -225,6 +225,12 @@ class ArenaClient {
   std::vector<LogLine> deathRecap(uint32_t heroId,
                                   float windowMs = 6000.0f) const;
 
+  // Hero select in a co-op lobby: each player's hover and highlighted hero
+  // (LobbyCursorPacket), by player id. Their locked-in pick is in match().
+  const std::unordered_map<uint32_t, LobbyCursorPacket>& lobbyCursors() const {
+    return cursors;
+  }
+
   // Stats for the HUD / debugging
   uint32_t eventsReceived() const { return eventCount; }
 
@@ -238,6 +244,7 @@ class ArenaClient {
   std::vector<Zone> groundZones;
   std::vector<FloatText> texts;
   std::unordered_map<uint32_t, Meter> meters;
+  std::unordered_map<uint32_t, LobbyCursorPacket> cursors;
   void meterAdd(uint32_t by, float damage, float healing);
   std::vector<Banner> bannerQueue;
   uint32_t localPlayerId = 0;

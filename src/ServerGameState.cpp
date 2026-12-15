@@ -451,6 +451,11 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
     shipPacket.y = shipY;
     server->send(e.clientId, serialize(shipPacket));
   }
+
+  // Who is hovering and holding which hero, if a hero select is under way.
+  for (const auto& [id, cursor] : lobbyCursors) {
+    server->send(e.clientId, serialize(cursor));
+  }
 }
 
 void ServerGameState::onClientDisconnected(const ClientDisconnectedEvent& e) {
@@ -458,6 +463,7 @@ void ServerGameState::onClientDisconnected(const ClientDisconnectedEvent& e) {
 
   players.erase(playerId);
   lastHelpPingTick.erase(playerId);
+  lobbyCursors.erase(playerId);
   director->onPlayerLeft(playerId);
   effectManager->clearEntity(playerId, false);
 
@@ -593,6 +599,15 @@ void ServerGameState::onNetworkPacketReceived(
     case PacketType::AbandonMatch: {
       auto playerIt = players.find(e.clientId);
       if (playerIt != players.end()) director->onAbandon(playerIt->second);
+      break;
+    }
+
+    case PacketType::LobbyCursor: {
+      if (e.size != LOBBY_CURSOR_SIZE || players.count(e.clientId) == 0) break;
+      LobbyCursorPacket cursor = deserializeLobbyCursor(e.data, e.size);
+      cursor.playerId = e.clientId;  // only ever your own
+      lobbyCursors[e.clientId] = cursor;
+      server->broadcastPacket(serialize(cursor));
       break;
     }
 

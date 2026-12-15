@@ -103,6 +103,13 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
     case PacketType::PlayerLeft: {
       PlayerLeftPacket packet = deserializePlayerLeft(e.data, e.size);
       playerViews.erase(packet.playerId);
+      cursors.erase(packet.playerId);
+      break;
+    }
+    case PacketType::LobbyCursor: {
+      if (e.size != LOBBY_CURSOR_SIZE) break;
+      const LobbyCursorPacket packet = deserializeLobbyCursor(e.data, e.size);
+      cursors[packet.playerId] = packet;
       break;
     }
     case PacketType::HelpPing: {

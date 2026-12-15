@@ -6,8 +6,11 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl2.h>
 
+#include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "CharacterRegistry.h"
 #include "ArenaClient.h"
@@ -446,10 +449,67 @@ void UISystem::renderCharacterSelect() {
   const auto& rows = characterRows();
   const auto* arena = arenaView ? arenaView->arenaClient() : nullptr;
   const uint32_t localId = clientPrediction->getLocalPlayerId();
+
+  // A co-op lobby (two or more people): everyone chooses here and sees what
+  // the others hover, hold and lock in, live (LobbyCursorPacket). Locking in
+  // keeps you on this screen; the host starts the run from it and everyone
+  // goes in together. Alone, Confirm goes straight to the ship as before.
+  const MatchStatePacket* match =
+      arena && arena->hasMatch() ? &arena->match() : nullptr;
+  const bool inLobby = match && arena->phase() == Arena::MatchPhase::Lobby;
+  std::vector<uint32_t> humans;  // P1 (the host), P2, ...
+  if (match) {
+    for (const auto& p : match->players) {
+      if (!isCpuPlayer(p.playerId)) humans.push_back(p.playerId);
+    }
+  }
+  // The host is P1; the rest in the order they joined (ids count up).
+  std::sort(humans.begin(), humans.end(), [&](uint32_t a, uint32_t b) {
+    const bool hostA = match->hostId == a, hostB = match->hostId == b;
+    return hostA != hostB ? hostA : a < b;
+  });
+  const bool coop = inLobby && humans.size() >= 2;
+  coopSelect = coop;
+  const bool isHost = coop && match->hostId == localId;
+  const bool lockedIn = CharacterSelectionState::instance().hasSelection();
+  if (lockedIn && match && !inLobby) {
+    // The host started the run: in you go.
+    GameStateManager::instance().transitionTo(GameState::Playing);
+    return;
+  }
+  auto lockedOf = [&](uint32_t id) -> uint32_t {
+    if (!match) return 0;
+    for (const auto& p : match->players) {
+      if (p.playerId == id) return p.characterId;
+    }
+    return 0;
+  };
+  auto slotOf = [&](uint32_t id) -> int {
+    for (size_t i = 0; i < humans.size(); i++) {
+      if (humans[i] == id) return static_cast<int>(i);
+    }
+    return 0;
+  };
+  auto slotName = [&](uint32_t id) {
+    return "P" + std::to_string(slotOf(id) + 1);
+  };
+  // One colour a player, by join order, on their tags and their crew card.
+  static const ImU32 SLOT_COLOURS[4] = {
+      IM_COL32(255, 196, 70, 255), IM_COL32(80, 200, 255, 255),
+      IM_COL32(255, 110, 190, 255), IM_COL32(150, 230, 90, 255)};
+  auto slotColour = [&](uint32_t id) { return SLOT_COLOURS[slotOf(id) % 4]; };
+  auto nameOf = [&](uint32_t characterId) -> std::string {
+    const CharacterDefinition* c =
+        CharacterRegistry::instance().getCharacter(characterId);
+    return c ? c->name : std::string();
+  };
   const auto* selectedKit = Arena::kitInfo(selectedCharacterId);
   const float previewWidth = std::min(440.0f, windowSize.x * 0.38f);
   const float gridWidth = std::min(760.0f, windowSize.x - previewWidth - 85.0f);
-  const float gridHeight = std::max(100.0f, windowSize.y - 185.0f);
+  // The crew row sits under the grid in a co-op lobby.
+  const float crewRowHeight = coop ? 62.0f : 0.0f;
+  const float gridHeight =
+      std::max(100.0f, windowSize.y - 185.0f - (coop ? crewRowHeight + 8.0f : 0.0f));
   const auto& style = ImGui::GetStyle();
   const float portraitSize = std::max(30.0f, std::min({
       112.0f,
@@ -557,7 +617,7 @@ void UISystem::renderCharacterSelect() {
                             0.0f, 0, 3.0f);
         }
 
-        if (clicked && playable) {
+        if (clicked && playable && !(coop && lockedIn)) {
           selectedCharacterId = character.id;
           keyboardFocusedIndex = index;
           Logger::info("Selected character: " + character.name);
@@ -578,7 +638,7 @@ void UISystem::renderCharacterSelect() {
 
         ImGui::PopStyleColor();
 
-        if (clicked && playable) {
+        if (clicked && playable && !(coop && lockedIn)) {
           selectedCharacterId = character.id;
           keyboardFocusedIndex = index;
           Logger::info("Selected character: " + character.name);
@@ -586,6 +646,46 @@ void UISystem::renderCharacterSelect() {
 
         if (ImGui::IsItemHovered()) {
           hoveredCharacterId = character.id;
+        }
+      }
+
+      // The others on this portrait: a tag each, in their colour. Filled:
+      // locked in or holding it; outlined: their mouse is on it.
+      if (coop) {
+        const ImVec2 ra = ImGui::GetItemRectMin(), rb = ImGui::GetItemRectMax();
+        ImDrawList* marks = ImGui::GetWindowDrawList();
+        int tag = 0;
+        for (uint32_t id : humans) {
+          if (id == localId) continue;
+          const uint32_t locked = lockedOf(id);
+          const auto cur = arena->lobbyCursors().find(id);
+          const bool known = cur != arena->lobbyCursors().end();
+          const bool isLocked = locked == character.id;
+          const bool holding =
+              locked == 0 && known && cur->second.pickId == character.id;
+          const bool looking = known && cur->second.hoverId == character.id;
+          if (!isLocked && !holding && !looking) continue;
+          const ImU32 colour = slotColour(id);
+          const float inset = 1.0f + 4.0f * tag;
+          marks->AddRect(ImVec2(ra.x + inset, ra.y + inset),
+                         ImVec2(rb.x - inset, rb.y - inset), colour, 0.0f, 0,
+                         isLocked || holding ? 3.0f : 1.5f);
+          const std::string label =
+              slotName(id) + (isLocked ? " IN" : holding ? "" : "?");
+          const ImVec2 size = ImGui::CalcTextSize(label.c_str());
+          const ImVec2 ta(ra.x + 4.0f, ra.y + 4.0f + 18.0f * tag);
+          const ImVec2 tb(ta.x + size.x + 8.0f, ta.y + size.y + 2.0f);
+          if (isLocked || holding) {
+            marks->AddRectFilled(ta, tb, colour, 3.0f);
+            marks->AddText(ImVec2(ta.x + 4.0f, ta.y + 1.0f),
+                           IM_COL32(10, 10, 16, 255), label.c_str());
+          } else {
+            marks->AddRectFilled(ta, tb, IM_COL32(10, 10, 16, 220), 3.0f);
+            marks->AddRect(ta, tb, colour, 3.0f);
+            marks->AddText(ImVec2(ta.x + 4.0f, ta.y + 1.0f), colour,
+                           label.c_str());
+          }
+          tag++;
         }
       }
 
@@ -607,6 +707,71 @@ void UISystem::renderCharacterSelect() {
 
   ImGui::End();
   ImGui::PopStyleVar();
+
+  // The crew, under the grid: who each player is and what they are doing.
+  if (coop) {
+    ImGui::SetNextWindowPos(ImVec2(30, 96 + gridHeight + 8.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(windowSize.x - 60.0f, crewRowHeight),
+                             ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.85f);
+    ImGui::Begin("##Crew", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoBringToFrontOnFocus |
+                     ImGuiWindowFlags_NoSavedSettings);
+    ImDrawList* crewDl = ImGui::GetWindowDrawList();
+    const float columns = static_cast<float>(std::max<size_t>(4, humans.size()));
+    const float columnWidth =
+        (ImGui::GetContentRegionAvail().x + style.ItemSpacing.x) / columns;
+    const ImVec2 origin = ImGui::GetCursorPos();
+    for (size_t i = 0; i < humans.size(); i++) {
+      const uint32_t id = humans[i];
+      const bool me = id == localId;
+      ImGui::SetCursorPos(ImVec2(origin.x + columnWidth * i, origin.y));
+      ImGui::BeginGroup();
+      const ImVec2 sw = ImGui::GetCursorScreenPos();
+      crewDl->AddRectFilled(ImVec2(sw.x, sw.y + 2.0f),
+                            ImVec2(sw.x + 12.0f, sw.y + 14.0f), slotColour(id),
+                            2.0f);
+      ImGui::Dummy(ImVec2(16.0f, 14.0f));
+      ImGui::SameLine();
+      std::string title = slotName(id);
+      const bool host = match->hostId == id;
+      if (host || me) {
+        title += " (";
+        if (host) title += Text::get(Text::Id::LobbyCrewHost);
+        if (host && me) title += ", ";
+        if (me) title += Text::get(Text::Id::LobbyCrewYou);
+        title += ")";
+      }
+      ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(slotColour(id)), "%s",
+                         title.c_str());
+      // Locked in (the server has it), holding, looking, or choosing.
+      const uint32_t locked = lockedOf(id);
+      uint32_t holding = 0, looking = 0;
+      if (me) {
+        holding = selectedCharacterId;
+        looking = hoveredCharacterId;
+      } else {
+        const auto cur = arena->lobbyCursors().find(id);
+        if (cur != arena->lobbyCursors().end()) {
+          holding = cur->second.pickId;
+          looking = cur->second.hoverId;
+        }
+      }
+      const std::string status =
+          locked != 0   ? Text::fmt(Text::Id::LobbyCrewLocked, {{"name", nameOf(locked)}})
+          : holding != 0 ? Text::fmt(Text::Id::LobbyCrewHolding, {{"name", nameOf(holding)}})
+          : looking != 0 ? Text::fmt(Text::Id::LobbyCrewLooking, {{"name", nameOf(looking)}})
+                         : Text::get(Text::Id::LobbyCrewChoosing);
+      if (locked != 0) {
+        ImGui::TextColored(ImVec4(0.6f, 1.0f, 0.7f, 1.0f), "%s", status.c_str());
+      } else {
+        ImGui::TextDisabled("%s", status.c_str());
+      }
+      ImGui::EndGroup();
+    }
+    ImGui::End();
+  }
 
   // RIGHT: character sheet (art + kit)
   ImGui::SetNextWindowPos(ImVec2(windowSize.x - 30, 96), ImGuiCond_Always,
@@ -714,7 +879,13 @@ void UISystem::renderCharacterSelect() {
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
 
   selectedKit = Arena::kitInfo(selectedCharacterId);
-  if (selectedKit && !Arena::isOnRoster(selectedCharacterId)) {
+  if (coop && lockedIn) {
+    // Locked in: change your mind, and (the host) start the run.
+    if (ImGui::Button(Text::cstr(Text::Id::LobbyChangeHero), ImVec2(200, 50))) {
+      CharacterSelectionState::instance().reset();
+      clientPrediction->resetCharacterSelection();
+    }
+  } else if (selectedKit && !Arena::isOnRoster(selectedCharacterId)) {
     // An old kit, off the roster until it is redesigned.
     ImGui::BeginDisabled();
     ImGui::Button("Being redesigned", ImVec2(300, 50));
@@ -724,22 +895,65 @@ void UISystem::renderCharacterSelect() {
     ImGui::Button(Text::cstr(Text::Id::CharSelArchetypeTaken), ImVec2(300, 50));
     ImGui::EndDisabled();
   } else if (selectedKit) {
-    if (ImGui::Button(Text::cstr(Text::Id::CharSelConfirm), ImVec2(300, 50))) {
-      // Save selection to state
+    if (ImGui::Button(Text::cstr(coop ? Text::Id::LobbyLockIn
+                                      : Text::Id::CharSelConfirm),
+                      ImVec2(coop ? 200 : 300, 50))) {
+      // Save selection to state (the server hears of it on the next update)
       CharacterSelectionState::instance().setSelectedCharacter(
           selectedCharacterId);
 
-      // Transition to Playing state (skip MainMenu as per user request)
-      GameStateManager::instance().transitionTo(GameState::Playing);
+      // Alone: straight in. Co-op: stay, and go in when the host starts.
+      if (!coop) GameStateManager::instance().transitionTo(GameState::Playing);
     }
   } else {
     ImGui::BeginDisabled();
     ImGui::Button(Text::cstr(Text::Id::CharSelSelectPrompt), ImVec2(300, 50));
     ImGui::EndDisabled();
   }
+  if (coop) {
+    ImGui::SameLine();
+    if (isHost) {
+      // The server starts only once the host's own pick has landed.
+      const bool canStart = lockedOf(localId) != 0;
+      ImGui::BeginDisabled(!canStart);
+      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.55f, 0.3f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                            ImVec4(0.28f, 0.68f, 0.38f, 1.0f));
+      if (ImGui::Button(Text::cstr(Text::Id::LobbyStart), ImVec2(200, 50))) {
+        PlayerReadyPacket packet;
+        packet.ready = 1;
+        clientPrediction->sendToServer(serialize(packet));
+      }
+      ImGui::PopStyleColor(2);
+      ImGui::EndDisabled();
+      ImGui::TextDisabled("%s", Text::cstr(canStart ? Text::Id::LobbyCpuFill
+                                                    : Text::Id::LobbyLockFirst));
+    } else {
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextColored(
+          ImVec4(1.0f, 0.9f, 0.6f, 1.0f), "%s",
+          Text::fmt(Text::Id::LobbyWaitingFor, {{"slot", slotName(match->hostId)}})
+              .c_str());
+    }
+  }
 
   ImGui::End();
   ImGui::PopStyleVar();
+
+  // Tell the others what we are looking at and holding (only on a change).
+  if (inLobby) {
+    assert(hoveredCharacterId < 256 && selectedCharacterId < 256);
+    const auto hover = static_cast<uint8_t>(hoveredCharacterId);
+    const auto pick = static_cast<uint8_t>(lockedIn ? 0 : selectedCharacterId);
+    if (hover != sentHover || pick != sentPick) {
+      LobbyCursorPacket cursor;
+      cursor.hoverId = hover;
+      cursor.pickId = pick;
+      clientPrediction->sendToServer(serialize(cursor));
+      sentHover = hover;
+      sentPick = pick;
+    }
+  }
 }
 
 void UISystem::renderMainMenu() {
@@ -1688,6 +1902,10 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
   if (lastRenderedState != GameState::CharacterSelect) {
     return;  // this key press is what brought us here
   }
+  // Locked in to a co-op lobby: Change hero first.
+  if (coopSelect && CharacterSelectionState::instance().hasSelection()) {
+    return;
+  }
 
   const auto& rows = characterRows();
   int rowIndex = 0;
@@ -1734,7 +1952,10 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
       selectedCharacterId = id;
       if (e.key == SDLK_RETURN) {
         CharacterSelectionState::instance().setSelectedCharacter(id);
-        GameStateManager::instance().transitionTo(GameState::Playing);
+        // In a co-op lobby, Enter locks in; the host's Start takes you in.
+        if (!coopSelect) {
+          GameStateManager::instance().transitionTo(GameState::Playing);
+        }
       }
       break;
     }

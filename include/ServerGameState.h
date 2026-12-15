@@ -68,6 +68,9 @@ class ServerGameState {
   // When each player last called for help (server ticks), for the
   // HELP_PING_COOLDOWN_MS rate limit.
   std::unordered_map<uint32_t, uint32_t> lastHelpPingTick;
+  // Each player's hover and pick in a co-op hero select (LobbyCursorPacket),
+  // the latest of each, for players who join after it was sent.
+  std::unordered_map<uint32_t, LobbyCursorPacket> lobbyCursors;
   // What each enemy last looked like on the wire (only changes and a
   // periodic refresh are re-sent).
   std::unordered_map<uint32_t, NetworkEnemyState> lastSentEnemy;
