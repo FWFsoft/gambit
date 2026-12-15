@@ -198,13 +198,16 @@ bool ArenaView::renderIntro(float dt) {
   // Picked, and so has everyone else: the intro is about to start (the
   // selection is on its way to the server, while the first frames load the
   // sprite sheets). Hold on its opening black rather than flash the lobby.
+  // Not in co-op: there the lobby waits for the host's Start (drawLobby).
   if (arena->hasMatch() && arena->phase() == Arena::MatchPhase::Lobby &&
       CharacterSelectionState::instance().hasSelection()) {
     bool everyone = true;
+    int humans = 0;
     for (const MatchPlayerState& p : arena->match().players) {
       if (p.playerId != localId() && p.characterId == 0) everyone = false;
+      if (!isCpuPlayer(p.playerId)) humans++;
     }
-    if (everyone) {
+    if (everyone && humans < 2) {
       TextureManager::instance().get("assets/cutscene/stars.png");
       TextureManager::instance().get("assets/cutscene/planet.png");
       TextureManager::instance().get("assets/cutscene/ship.png");

@@ -68,7 +68,12 @@ class MatchDirector {
   // characterId 0 means the player went back to the main menu: they leave
   // the fight and may pick any character again.
   void onCharacterSelected(Player& player, uint32_t characterId);
+  // Ready. In a co-op lobby (two or more people connected), the host's
+  // ready is Start: the run waits for it instead of starting on its own.
   void onReady(Player& player, bool ready);
+  // The host: the longest-connected person (lowest client id), 0 if none.
+  uint32_t hostId() const;
+  int connectedHumans() const;
   // node: an Arena::suitNode index, or Arena::CORE_NODE.
   void onSlotInfusion(Player& player, Arena::Genus genus,
                       Arena::InfusionPart part, int grade, int node);
@@ -197,6 +202,7 @@ class MatchDirector {
   float worldWidth, worldHeight;
   Hooks hooks;
   bool managedCrew;
+  bool startRequested = false;  // the host pressed Start (lobby)
   bool roamingPacks = false;
   bool prowlers = true;
   float quietSec = 0.0f;  // no enemy near any living crewmate (prowlers)

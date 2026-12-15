@@ -61,6 +61,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-15: The host starts a co-op run
+- **Decision:** With two or more people connected, the lobby no longer
+  starts the run when everyone has picked. The host (whoever has been
+  connected longest; if they leave, the next one) sees "YOU'RE THE HOST"
+  and a **Start run** button (R works too), enabled once they have picked
+  a hero. Everyone else sees "WAITING FOR THE HOST: Isaac (the host)
+  starts the run". The host can start before everyone has picked: anyone
+  still choosing drops in at the ship when they pick, as late joiners
+  already do. Alone, nothing changes: the run starts as soon as you pick.
+  The black "about to start" hold the client shows after picking now
+  happens only when alone, so in co-op the lobby (and the button) stays
+  on screen.
+- **Pillars:** Comradery serves: nobody is pulled into the crash while a
+  friend is still reading kits, and the crew can talk before the run; one
+  slow picker cannot hold everyone hostage either, because the host can
+  go and they drop in late. Clarity serves: everyone sees who starts it
+  and what they are waiting for. Crunch and Creative Builds: neutral.
+- **Why:** Rejected: everyone readying up (one AFK player blocks the
+  whole crew), and a countdown once everyone has picked (still starts
+  before people have talked). The host is the lowest client id, so it
+  needs no election and passes on cleanly when they leave. Solo keeps the
+  auto-start, since one more click there buys nothing.
+- **Status:** Built, needs review
+- **Where:** `src/MatchDirector.cpp` (`updateLobby`, `onReady`,
+  `hostId`), `MatchStatePacket::hostId`, `src/ArenaHud.cpp` (`drawLobby`),
+  `src/ArenaIntro.cpp` (the hold), `tests/test_character_swap.cpp`,
+  `tests/arena_sim.cpp` (managed crew).
+
 ## 2026-12-15: Death recap and a combat log
 - **Decision:** When your hero goes down, under "YOU ARE DOWN" a box says
   what did it ("Downed by Iron Juggernaut: Rivet Spray") and lists the

@@ -328,8 +328,8 @@ void ArenaView::handleHotkeys() {
     prediction->sendToServer(serialize(packet));
   };
 
-  // R: ready up (lobby countdown is automatic; this is for intermission and
-  // the end screen).
+  // R: ready up (intermission and the end screen), or, for the host of a
+  // co-op lobby, Start.
   // Not in a fight: R is the ultimate there (MPLUS_SPIKE.md).
   const bool inFight = arena->phase() == Arena::MatchPhase::Round ||
                        arena->phase() == Arena::MatchPhase::BossFight;
@@ -3326,29 +3326,82 @@ void ArenaView::drawLobby() {
   const MatchStatePacket& match = arena->match();
   int total = static_cast<int>(match.players.size());
   int picked = 0;
+  int humans = 0;
+  bool mePicked = false;
+  uint32_t hostCharacter = 0;
   for (const auto& p : match.players) {
     if (p.characterId != 0) picked++;
+    if (!isCpuPlayer(p.playerId)) humans++;
+    if (p.playerId == localId()) mePicked = p.characterId != 0;
+    if (p.playerId == match.hostId) hostCharacter = p.characterId;
   }
-  ImVec2 a(SCREEN_W * 0.5f - 260.0f, 200.0f), b(SCREEN_W * 0.5f + 260.0f, 300.0f);
+  // Co-op (MatchDirector::updateLobby): the host launches the run. Alone,
+  // it starts as soon as you pick.
+  const bool coop = humans >= 2;
+  const bool isHost = coop && match.hostId == localId();
+  ImVec2 a(SCREEN_W * 0.5f - 260.0f, 200.0f);
+  ImVec2 b(SCREEN_W * 0.5f + 260.0f, isHost ? 372.0f : coop ? 340.0f : 300.0f);
   panel(dl, a, b, 0.8f);
-  if (picked == total && match.timeRemaining > 0.0f) {
+  const float cx = SCREEN_W * 0.5f;
+  if (!coop && picked == total && match.timeRemaining > 0.0f) {
     char line[48];
     std::snprintf(line, sizeof(line), "%s",
                   Text::fmt(Text::Id::LobbyDeploying,
                             {{"seconds", Text::num(std::ceil(match.timeRemaining), 0)}})
                       .c_str());
-    text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 18.0f), IM_COL32(255, 230, 150, 255),
-         30.0f, line);
+    text(dl, ImVec2(cx, a.y + 18.0f), IM_COL32(255, 230, 150, 255), 30.0f, line);
   } else {
-    text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 18.0f), IM_COL32(255, 255, 255, 255),
-         24.0f, Text::cstr(Text::Id::LobbyWaiting));
+    Text::Id title = !coop     ? Text::Id::LobbyWaiting
+                     : isHost  ? (mePicked ? Text::Id::LobbyHostReady
+                                           : Text::Id::LobbyHostPick)
+                               : Text::Id::LobbyWaitingHost;
+    text(dl, ImVec2(cx, a.y + 18.0f), IM_COL32(255, 255, 255, 255), 24.0f,
+         Text::cstr(title));
   }
   char line[64];
   std::snprintf(line, sizeof(line), "%s",
                 Text::fmt(Text::Id::LobbyPicked, {{"picked", picked}, {"total", total}})
                     .c_str());
-  text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 62.0f), IM_COL32(200, 210, 230, 255),
-       14.0f, line);
+  text(dl, ImVec2(cx, a.y + 62.0f), IM_COL32(200, 210, 230, 255), 14.0f, line);
+  if (!coop) return;
+
+  if (!isHost) {
+    const std::string who =
+        hostCharacter != 0
+            ? Text::fmt(Text::Id::LobbyHostStarts,
+                        {{"name", characterName(hostCharacter)}})
+            : std::string(Text::cstr(Text::Id::LobbyHostStartsPlain));
+    text(dl, ImVec2(cx, a.y + 96.0f), IM_COL32(255, 230, 150, 255), 16.0f,
+         who.c_str());
+    return;
+  }
+  // The host's Start: the same message as ready (R starts it too).
+  const ImVec2 size(240.0f, 38.0f);
+  ImGui::SetNextWindowPos(ImVec2(cx, a.y + 84.0f), ImGuiCond_Always,
+                          ImVec2(0.5f, 0.0f));
+  ImGui::SetNextWindowBgAlpha(0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::Begin("LobbyStart", nullptr,
+               ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                   ImGuiWindowFlags_AlwaysAutoResize |
+                   ImGuiWindowFlags_NoSavedSettings);
+  ImGui::BeginDisabled(!mePicked);
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.55f, 0.3f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.68f, 0.38f, 1.0f));
+  ImGui::SetWindowFontScale(1.5f);
+  if (ImGui::Button(Text::cstr(Text::Id::LobbyStart), size)) {
+    PlayerReadyPacket packet;
+    packet.ready = 1;
+    prediction->sendToServer(serialize(packet));
+  }
+  ImGui::SetWindowFontScale(1.0f);
+  ImGui::PopStyleColor(2);
+  ImGui::EndDisabled();
+  ImGui::End();
+  ImGui::PopStyleVar();
+  text(dl, ImVec2(cx, a.y + 142.0f), IM_COL32(170, 180, 200, 255), 13.0f,
+       Text::cstr(picked < total ? Text::Id::LobbyStartLate
+                                 : Text::Id::LobbyStartHint));
 }
 
 void ArenaView::drawEndScreen() {

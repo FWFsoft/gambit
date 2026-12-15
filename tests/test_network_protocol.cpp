@@ -307,13 +307,15 @@ TEST(ArenaPacketsRoundTrip) {
     run.deaths = 3;
     run.finished = 2;
     run.restartIn = 17;
+    run.hostId = 3;
     auto runBytes = serialize(run);
     MatchStatePacket runOut =
         deserializeMatchState(runBytes.data(), runBytes.size());
     assert(runOut.instance == 1 && runOut.forces == 412 &&
            runOut.forcesRequired == 820 && runOut.runClock == 431.5f &&
            runOut.doorsOpen == 0x5 && runOut.deaths == 3 &&
-           runOut.finished == 2 && runOut.restartIn == 17);
+           runOut.finished == 2 && runOut.restartIn == 17 &&
+           runOut.hostId == 3);
 
     AbandonMatchPacket abandon;
     auto abandonBytes = serialize(abandon);

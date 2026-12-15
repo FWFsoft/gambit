@@ -2237,6 +2237,17 @@ bool checkManagedCrew() {
       players.at(2).characterId != 0) return fail("duplicate role rejection");
   select(2, Arena::CharacterId::Isaac);
   sim.step();
+  // Co-op: everyone picked, but the run waits for the host's Start.
+  if (director.phase() != Arena::MatchPhase::Lobby) return fail("co-op lobby waits");
+  {
+    PlayerReadyPacket start;
+    start.ready = 1;
+    sendPacket(2, serialize(start));  // not the host
+    sim.step();
+    if (director.phase() != Arena::MatchPhase::Lobby) return fail("only the host starts");
+    sendPacket(1, serialize(start));
+    sim.step();
+  }
   if (director.phase() != Arena::MatchPhase::Intro || !hasCrew(2)) return fail("two-player lobby start");
 
   // Leave and rejoin through the menu. A player takes over the role slot
