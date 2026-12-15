@@ -82,6 +82,11 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Why:** All five wipes began with Isaac dying to something he could
   have walked out of; none was the fight winning. Classed and fixed one by
   one, never by making enemies weaker. Clear counts were not the goal.
+  Measured (48 seeds, deaths on): clears 43 to 47, hero deaths on pulls 21
+  to 5, wipes 5 to 1 (the one left is not yet classified). Caveat: the sim's
+  difficulty reads lower now, because the crew stops dying to its own
+  mistakes; any earlier tuning judged against the old numbers was judged
+  against a weaker crew.
 - **Status:** Built, needs review
 - **Where:** `src/CrewBrain.cpp`, `docs/design/WIPES.md`,
   `tests/arena_sim.cpp` (finer crew trace), PR (wipe review)
