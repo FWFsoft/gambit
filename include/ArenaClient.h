@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -203,6 +204,27 @@ class ArenaClient {
     return it == meters.end() ? nullptr : &it->second;
   }
 
+  // The combat log: every hit on a hero (CombatLogPacket, named), every
+  // heal and every down, newest last. The scrolling log (L) and the death
+  // recap read it.
+  struct LogLine {
+    float atMs = 0;
+    uint8_t kind = 0;       // CombatLogKind, or LOG_HEAL / LOG_DOWN
+    uint32_t heroId = 0;    // who it happened to
+    uint32_t otherId = 0;   // the enemy, or the healer
+    float amount = 0;
+    float healthAfter = -1;  // -1: not known (heals)
+    std::string who, what;   // the enemy's name and its mechanic
+  };
+  static constexpr uint8_t LOG_HEAL = 10;
+  static constexpr uint8_t LOG_DOWN = 11;
+  static constexpr size_t LOG_MAX = 500;
+  const std::deque<LogLine>& combatLog() const { return logLines; }
+  // What happened to `heroId` in the `windowMs` up to their last down,
+  // oldest first (empty if they have not gone down).
+  std::vector<LogLine> deathRecap(uint32_t heroId,
+                                  float windowMs = 6000.0f) const;
+
   // Stats for the HUD / debugging
   uint32_t eventsReceived() const { return eventCount; }
 
@@ -220,6 +242,8 @@ class ArenaClient {
   std::vector<Banner> bannerQueue;
   uint32_t localPlayerId = 0;
   std::vector<HelpPing> pings;
+  std::deque<LogLine> logLines;
+  void addLogLine(LogLine line);
   float timeMs = 0.0f;
   std::vector<Reveal> reveals;
   uint32_t eventCount = 0;

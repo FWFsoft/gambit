@@ -1,3 +1,5 @@
+#include <string>
+
 #include "Logger.h"
 #include "NetworkProtocol.h"
 #include "test_utils.h"
@@ -91,6 +93,29 @@ TEST(ArenaPlayerStateRoundTrip) {
   assert(q.kitMeter == 77);
   assert(q.linkId == 900001);
   assert(q.hellbrand == 7 && q.hellbrandSecs == 13);
+}
+
+TEST(CombatLogRoundTrip) {
+  CombatLogPacket log;
+  log.kind = CombatLogKind::Dot;
+  log.heroId = 7;
+  log.sourceId = 900123;
+  log.amount = 98.5f;
+  log.healthAfter = 0.0f;
+  setCombatLogName(log.who, "Iron Juggernaut");
+  // Longer than the field: cut to fit, still terminated.
+  setCombatLogName(log.what, "A mechanic with a very long name indeed");
+  auto bytes = serialize(log);
+  assert(bytes.size() == COMBAT_LOG_BYTES);
+  assert(bytes[0] == static_cast<uint8_t>(PacketType::CombatLog));
+  CombatLogPacket out = deserializeCombatLog(bytes.data(), bytes.size());
+  assert(out.kind == CombatLogKind::Dot && out.heroId == 7);
+  assert(out.sourceId == 900123 && out.amount == 98.5f);
+  assert(out.healthAfter == 0.0f);
+  assert(std::string(out.who) == "Iron Juggernaut");
+  assert(std::string(out.what) == "A mechanic with a very ");
+  setCombatLogName(log.what, nullptr);
+  assert(log.what[0] == 0);
 }
 
 TEST(HelpPingRoundTrip) {

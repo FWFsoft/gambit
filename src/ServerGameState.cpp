@@ -171,6 +171,11 @@ ServerGameState::ServerGameState(NetworkServer* server,
     abilitySystem->reseed(*seed);
   }
 
+  // Every hit on a hero, named, for the combat log and the death recap.
+  abilitySystem->setCombatLogFn([this](const CombatLogPacket& log) {
+    this->server->broadcastPacket(serialize(log));
+  });
+
   // Damage-over-time ticks show numbers and count toward the source's score.
   effectManager->setDotCallback([this](const EffectManager::DotTick& tick) {
     GameEventPacket number;

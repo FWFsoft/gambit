@@ -39,7 +39,8 @@ enum class PacketType : uint8_t {
   InfusionCombine = 30,    // Client → Server (two infusions → next grade)
   AbandonMatch = 31,       // Client → Server (left to the menu for good)
   BuildFieldStation = 32,  // Client → Server (spend scrap: suit in the wild)
-  HelpPing = 33            // Both ways: "I need help" (server stamps who/where)
+  HelpPing = 33,           // Both ways: "I need help" (server stamps who/where)
+  CombatLog = 34           // Server → Client: a hero lost health (who, what)
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -746,6 +747,33 @@ constexpr size_t HELP_PING_BYTES = 13;
 // One call per player per this long; more is noise, not information.
 constexpr float HELP_PING_COOLDOWN_MS = 3000.0f;
 
+// A hero lost health: who did it and with what, for the combat log and the
+// death recap. Names travel as text (what a player reads), cut to fit.
+namespace CombatLogKind {
+constexpr uint8_t Hit = 1;     // an enemy's hit or mechanic
+constexpr uint8_t Dot = 2;     // Wound or Poison ticking
+constexpr uint8_t Shared = 3;  // a crewmate's hit passed on to this hero
+constexpr uint8_t Other = 4;   // anything else (a kit's own cost, the zone)
+}  // namespace CombatLogKind
+constexpr size_t COMBAT_LOG_NAME = 24;
+struct CombatLogPacket {
+  PacketType type = PacketType::CombatLog;
+  uint8_t kind = CombatLogKind::Hit;
+  uint32_t heroId = 0;
+  uint32_t sourceId = 0;  // the enemy (0: none)
+  float amount = 0.0f;    // what the hit was worth, shields included
+  float healthAfter = 0.0f;
+  char who[COMBAT_LOG_NAME] = {};   // the enemy's name ("" for none)
+  char what[COMBAT_LOG_NAME] = {};  // the mechanic ("" for a plain hit)
+};
+constexpr size_t COMBAT_LOG_BYTES = 1 + 1 + 4 + 4 + 4 + 4 + 2 * COMBAT_LOG_NAME;
+// Copies a name into a packet's field, cut to fit and always terminated.
+inline void setCombatLogName(char (&field)[COMBAT_LOG_NAME], const char* name) {
+  size_t i = 0;
+  for (; name && name[i] != 0 && i + 1 < COMBAT_LOG_NAME; i++) field[i] = name[i];
+  for (; i < COMBAT_LOG_NAME; i++) field[i] = 0;
+}
+
 // Set up a field station where you camped (intermission, away from the
 // ship). The server places it at your position and takes the scrap.
 struct BuildFieldStationPacket {
@@ -823,6 +851,8 @@ BuildFieldStationPacket deserializeBuildFieldStation(const uint8_t* data,
                                                      size_t size);
 std::vector<uint8_t> serialize(const HelpPingPacket& packet);
 HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const CombatLogPacket& packet);
+CombatLogPacket deserializeCombatLog(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const InfusionCombinePacket& packet);
 InfusionCombinePacket deserializeInfusionCombine(const uint8_t* data,
                                                  size_t size);

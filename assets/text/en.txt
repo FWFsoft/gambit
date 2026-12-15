@@ -975,6 +975,21 @@ end.play_again = PLAY AGAIN  [R]
 down.title = YOU ARE DOWN
 down.reviving = Being revived...
 down.how_to_revive = A crewmate can revive you by standing over you. Otherwise you are back next round.
+recap.title = WHAT HIT YOU
+recap.killer = Downed by {who}: {what}
+recap.killer_plain = Downed by {who}
+recap.hint = L: combat log
+log.title = Combat log (L)
+log.only_me = Only me
+log.heals = Heals
+log.empty = Nothing has happened yet.
+log.hit = hit
+log.shared = shared from a crewmate
+log.other = other
+log.down = DOWN
+log.healed_by = healed by {name}
+log.healed = healed
+log.left = {percent}% left
 
 # ---- Prompts at objectives (src/ArenaHud.cpp; [F]/[B] become pad buttons)
 prompt.outpost = Outpost: kill every guard in the camp  ({done}/{need} down)

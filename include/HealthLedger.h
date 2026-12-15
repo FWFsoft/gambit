@@ -64,8 +64,8 @@ inline void record(const Entry& entry) {
 // A danger the crew could see coming: an enemy's telegraphed attack (the
 // area it will really hit, which is not always the size of its drawing)
 // or an enemy's ground zone. ArenaSim uses them to tell avoidable hits
-// from the rest (docs/design/SIM_METRICS.md, "Avoidable damage"). Noted
-// only while a danger sink listens; the game never reads them.
+// from the rest (docs/design/SIM_METRICS.md, "Avoidable damage"). The game
+// reads only their names (mechanicOf).
 struct Danger {
   enum class Shape : uint8_t { Circle, Cone };
   uint32_t id = 0;
@@ -89,12 +89,37 @@ inline DangerSink& dangerSink() {
   return current;
 }
 
-// Notes a danger and returns its id (0 when nobody listens).
+// The names of the dangers noted lately, by id: the game reads these for
+// the combat log and the death recap (what hit you), so they are kept
+// whether or not a sink listens.
+struct MechanicNames {
+  static constexpr uint32_t N = 1024;
+  uint32_t id[N] = {};
+  const char* name[N] = {};
+};
+
+inline MechanicNames& mechanicNames() {
+  static MechanicNames names;
+  return names;
+}
+
+// The name a player would call danger `id` (nullptr: none, or too old).
+inline const char* mechanicOf(uint32_t id) {
+  if (id == 0) return nullptr;
+  const MechanicNames& m = mechanicNames();
+  const uint32_t i = id % MechanicNames::N;
+  return m.id[i] == id ? m.name[i] : nullptr;
+}
+
+// Notes a danger and returns its id.
 inline uint32_t noteDanger(Danger danger) {
-  if (!dangerSink()) return 0;
   static uint32_t next = 0;
   danger.id = ++next;
-  dangerSink()(danger);
+  if (danger.id == 0) danger.id = ++next;  // wrapped
+  MechanicNames& m = mechanicNames();
+  m.id[danger.id % MechanicNames::N] = danger.id;
+  m.name[danger.id % MechanicNames::N] = danger.mechanic;
+  if (dangerSink()) dangerSink()(danger);
   return danger.id;
 }
 
