@@ -1360,3 +1360,24 @@ DebugCommandPacket deserializeDebugCommand(const uint8_t* data, size_t size) {
   packet.arg = readUint8(data + 2);
   return packet;
 }
+
+std::vector<uint8_t> serialize(const MapInfoPacket& packet) {
+  assert(!packet.path.empty() && packet.path.size() <= MAP_INFO_PATH_MAX);
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint8(buffer, packet.mode);
+  writeUint8(buffer, static_cast<uint8_t>(packet.path.size()));
+  buffer.insert(buffer.end(), packet.path.begin(), packet.path.end());
+  return buffer;
+}
+
+MapInfoPacket deserializeMapInfo(const uint8_t* data, size_t size) {
+  assert(size >= 3);
+  assert(data[0] == static_cast<uint8_t>(PacketType::MapInfo));
+  MapInfoPacket packet;
+  packet.mode = data[1];
+  const size_t length = data[2];
+  assert(length > 0 && length <= MAP_INFO_PATH_MAX && size >= 3 + length);
+  packet.path.assign(reinterpret_cast<const char*>(data + 3), length);
+  return packet;
+}

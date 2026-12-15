@@ -207,6 +207,34 @@ int main(int argc, char* argv[]) {
       return EXIT_FAILURE;
     }
     clientPtr = &networkClient;
+    // The server says which map it hosts; load that one, whatever flags
+    // this client was started with. A tester who left off --instance
+    // still lands in Instance 0 (PLAYTEST.md).
+    std::string hostedPath;
+    uint8_t hostedMode = MapMode::Arena;
+    const bool told = networkClient.awaitMapInfo(3000, hostedPath, hostedMode);
+    // The path comes over the wire: only a map under assets/maps is loaded.
+    const bool safe = hostedPath.rfind("assets/maps/", 0) == 0 &&
+                      hostedPath.find("..") == std::string::npos;
+    if (told && !safe) {
+      Logger::info("The server named a map outside assets/maps (" + hostedPath +
+                   "): ignored");
+    }
+    if (told && safe) {
+      const std::string mine = MapSelectionState::instance().getSelectedMapPath();
+      if (hostedPath != mine) {
+        Logger::info("The server hosts " + hostedPath + " (this client was set for " +
+                     mine + "): loading the server's map");
+      }
+      MapSelectionState::instance().setSelectedMap(hostedPath);
+      MatchDirector::instanceMode = hostedMode == MapMode::Instance;
+      MatchDirector::trainingMode = hostedMode == MapMode::Training;
+      MatchDirector::packTrialMode = hostedMode == MapMode::PackTrial;
+      ArenaView::trainingRoom = MatchDirector::trainingMode;
+    } else if (!told) {
+      Logger::info("The server did not say which map it hosts (an older server?); "
+                   "loading " + MapSelectionState::instance().getSelectedMapPath());
+    }
   }
 
   NetworkClient& client = *clientPtr;
