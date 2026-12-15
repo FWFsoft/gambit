@@ -1381,3 +1381,23 @@ MapInfoPacket deserializeMapInfo(const uint8_t* data, size_t size) {
   packet.path.assign(reinterpret_cast<const char*>(data + 3), length);
   return packet;
 }
+
+std::vector<uint8_t> serialize(const LobbyCursorPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint32(buffer, packet.playerId);
+  writeUint8(buffer, packet.hoverId);
+  writeUint8(buffer, packet.pickId);
+  assert(buffer.size() == LOBBY_CURSOR_SIZE);
+  return buffer;
+}
+
+LobbyCursorPacket deserializeLobbyCursor(const uint8_t* data, size_t size) {
+  assert(size == LOBBY_CURSOR_SIZE);
+  assert(data[0] == static_cast<uint8_t>(PacketType::LobbyCursor));
+  LobbyCursorPacket packet;
+  packet.playerId = readUint32(data + 1);
+  packet.hoverId = readUint8(data + 5);
+  packet.pickId = readUint8(data + 6);
+  return packet;
+}

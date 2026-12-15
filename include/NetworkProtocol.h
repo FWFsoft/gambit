@@ -42,7 +42,8 @@ enum class PacketType : uint8_t {
   BuildFieldStation = 32,  // Client → Server (spend scrap: suit in the wild)
   HelpPing = 33,           // Both ways: "I need help" (server stamps who/where)
   CombatLog = 34,          // Server → Client: a hero lost health (who, what)
-  MapInfo = 35             // Server → Client, first on join: the map it hosts
+  MapInfo = 35,            // Server → Client, first on join: the map it hosts
+  LobbyCursor = 36         // Both ways: a player's hover and pick in hero select
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -787,6 +788,18 @@ struct MapInfoPacket {
   uint8_t mode = MapMode::Arena;
   std::string path;  // e.g. assets/maps/instance0.tmx
 };
+// Hero select in a co-op lobby: what a player's mouse is on and which hero
+// they have highlighted, so everyone sees everyone choose. The client sends
+// its own (playerId ignored); the server stamps the sender and relays it to
+// every client, and sends the latest of each to a player who joins.
+struct LobbyCursorPacket {
+  PacketType type = PacketType::LobbyCursor;
+  uint32_t playerId = 0;
+  uint8_t hoverId = 0;  // character under the mouse, 0 = none
+  uint8_t pickId = 0;   // character highlighted (not yet locked in), 0 = none
+};
+constexpr size_t LOBBY_CURSOR_SIZE = 7;  // 1 + 4 + 1 + 1
+
 // Copies a name into a packet's field, cut to fit and always terminated.
 inline void setCombatLogName(char (&field)[COMBAT_LOG_NAME], const char* name) {
   size_t i = 0;
@@ -875,6 +888,8 @@ std::vector<uint8_t> serialize(const CombatLogPacket& packet);
 CombatLogPacket deserializeCombatLog(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const MapInfoPacket& packet);
 MapInfoPacket deserializeMapInfo(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const LobbyCursorPacket& packet);
+LobbyCursorPacket deserializeLobbyCursor(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const InfusionCombinePacket& packet);
 InfusionCombinePacket deserializeInfusionCombine(const uint8_t* data,
                                                  size_t size);

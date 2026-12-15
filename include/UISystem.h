@@ -132,6 +132,12 @@ class UISystem {
   uint32_t selectedCharacterId;  // Character selected for preview (0 = none)
   float selectionAnimationTime;  // For pulsing/growing effect
   int keyboardFocusedIndex;      // Character focused by keyboard (-1 = none)
+  // Co-op hero select: the hover and pick last sent (LobbyCursorPacket), so
+  // a packet goes only when they change. 255: nothing sent yet.
+  uint8_t sentHover = 255;
+  uint8_t sentPick = 255;
+  // Whether this screen is a co-op lobby (two or more people choosing).
+  bool coopSelect = false;
 
   // Keyboard navigation event handlers
   void onKeyDown(const KeyDownEvent& e);

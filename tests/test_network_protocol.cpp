@@ -108,6 +108,21 @@ TEST(MapInfoRoundTrip) {
   assert(out.path == "assets/maps/instance0.tmx");
 }
 
+TEST(LobbyCursorRoundTrip) {
+  // What a player hovers and holds in a co-op hero select reaches the crew.
+  LobbyCursorPacket cursor;
+  cursor.playerId = 3;
+  cursor.hoverId = 7;
+  cursor.pickId = 12;
+  auto bytes = serialize(cursor);
+  assert(bytes.size() == LOBBY_CURSOR_SIZE);
+  assert(bytes[0] == static_cast<uint8_t>(PacketType::LobbyCursor));
+  LobbyCursorPacket out = deserializeLobbyCursor(bytes.data(), bytes.size());
+  assert(out.playerId == 3);
+  assert(out.hoverId == 7);
+  assert(out.pickId == 12);
+}
+
 TEST(CombatLogRoundTrip) {
   CombatLogPacket log;
   log.kind = CombatLogKind::Dot;
@@ -830,6 +845,9 @@ int main() {
   test_ClientInputSerialization();
   test_ArenaPlayerStateRoundTrip();
   test_HelpPingRoundTrip();
+  test_MapInfoRoundTrip();
+  test_LobbyCursorRoundTrip();
+  test_CombatLogRoundTrip();
   test_ArenaPacketsRoundTrip();
   test_StateUpdateSerialization();
   test_PlayerJoinedSerialization();

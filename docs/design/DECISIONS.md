@@ -61,6 +61,43 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-15: Co-op hero select, chosen together
+- **Decision:** With two or more people in the lobby, everyone stays on
+  the hero select screen until the host starts. Each person sees, live,
+  what the others are looking at (an outlined tag, "P3?"), holding (a
+  filled tag, "P2") and have locked in ("P1 IN"), on the portraits and in
+  a crew row under the grid ("P1 (host, you): Locked in: Volgore", "P2:
+  Holding Mina", "P3: Looking at Isaac"). Each player has a colour by
+  slot, and the host is always P1. Confirm becomes **Lock in**, then
+  **Change hero**. The host's **Start run** sits beside it, enabled once
+  their own pick has landed; everyone else reads "Waiting for P1 (the
+  host) to start the run". On Start, everyone locked in goes in together.
+  Anyone still choosing stays on the screen and drops in at the ship when
+  they lock in, and empty roles fill with CPU heroes, as before. Alone,
+  nothing changes. The in-world lobby panel (#231) stays for a player who
+  locked in alone and was joined later.
+- **Pillars:** Comradery serves: picking is done together; you see a
+  friend eyeing the Striker before you take it, and nobody is dropped
+  into the crash alone. Clarity serves: who is who, who is ready and who
+  starts is on screen. Creative Builds serves a little: the crew can see
+  the roles fill and talk about a line-up before anyone commits. Crunch:
+  neutral.
+- **Why:** Noah asked for a character select screen where everyone sees
+  each other's hover and selection, and the host starts from it. Players
+  have no names yet, so they are P1 to P4. Rejected: showing only locked
+  picks (the asked-for part is seeing people choose), and letting anyone
+  start (one click would pull a friend in mid-read). A locked-in player
+  cannot click other portraits until Change hero, so a tag never claims
+  something they are not holding. The portraits are still small (40 px on
+  a 720 px screen): the grid's height is shared by the 15 kits in
+  development. Not changed here.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/UISystem.cpp` (`renderCharacterSelect`),
+  `LobbyCursorPacket` (`include/NetworkProtocol.h`),
+  `src/ServerGameState.cpp` (relay, sent on join), `src/ArenaClient.cpp`
+  (`lobbyCursors`), `assets/text/en.txt` (`lobby.*`),
+  `tests/test_network_protocol.cpp`.
+
 ## 2026-12-15: The host starts a co-op run
 - **Decision:** With two or more people connected, the lobby no longer
   starts the run when everyone has picked. The host (whoever has been
