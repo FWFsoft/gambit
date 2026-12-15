@@ -404,14 +404,29 @@ class ArenaView {
   // bar lists the sources behind the number.
   void drawMeters();
   struct MeterWindow {
+    uint32_t id = 0;  // stable across closes (ImGui ids, popups)
     Meters::Stat stat = Meters::Stat::Damage;
     Meters::Segment segment = Meters::Segment::Current;
+    bool collapsed = false;  // header only
+    bool locked = true;      // unlocked: drag to move, grip to resize
+    bool docked = true;      // stacked under the scoreboard (never moved)
+    bool place = false;      // put it at x, y, w, h next frame
+    float x = 0.0f, y = 0.0f;
+    float w = 220.0f;
+    float h = 0.0f;  // 0: as tall as its rows
   };
   std::vector<MeterWindow> meterWindows = {
-      {Meters::Stat::Damage, Meters::Segment::Current},
-      {Meters::Stat::Healing, Meters::Segment::Current}};
-  // Draws one window at y and returns where the next one goes.
-  float drawMeterWindow(size_t index, float x, float y, float width);
+      {1, Meters::Stat::Damage, Meters::Segment::Current},
+      {2, Meters::Stat::Healing, Meters::Segment::Current}};
+  uint32_t nextMeterWindowId = 3;
+  // What a window asked for this frame (applied after all are drawn).
+  struct MeterAsk {
+    float bottom = 0.0f;  // where the next docked window goes
+    bool duplicate = false;
+    bool close = false;
+  };
+  // Draws one window; a docked one goes at (right edge, stackY).
+  MeterAsk drawMeterWindow(size_t index, float stackY);
   std::string meterSourceName(uint32_t heroId, const Meters::Source& s) const;
   void drawBanners();
   void drawMinimap();

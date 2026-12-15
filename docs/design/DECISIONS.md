@@ -61,6 +61,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-15: Meter windows you arrange yourself
+- **Decision:** Every meter window has a collapse arrow at the left of its
+  header (header only, one click) and a window menu (the dots at the
+  right, or a right click anywhere on it): **Duplicate** (a copy right
+  after it, so two views of the same stat or segment can sit side by
+  side), **Collapse/Show the bars**, **Unlock/Lock** and **Close**.
+  Close is greyed out on the last window ("The last meter window stays
+  open"). An unlocked window gets a dashed gold edge and a resize grip;
+  it can be dragged anywhere and resized, and it keeps that place and
+  size once locked again. Windows never moved stay stacked under the
+  scoreboard and close up when one leaves the stack. Layouts are not
+  saved between sessions yet.
+- **Pillars:** Clarity serves: each player puts the numbers they care
+  about where they can read them and collapses the rest, and the dashed
+  edge says plainly when a window will move. Clarity trades a little: a
+  player can now cover the fight with meters; the default layout still
+  sits out of the way under the scoreboard. Comradery, Creative Builds
+  and Crunch: neutral.
+- **Why:** Noah asked for duplicate, collapse, close (unless it is the
+  last window) and lock/unlock with move and resize. The four window
+  actions sit in one small menu rather than four header icons, because
+  the 220 px header already holds the stat and the segment clock, the
+  two things clicked most; collapse keeps its own arrow because it is
+  the one used mid-fight.
+- **Status:** Accepted (requested by a human)
+
 ## 2026-12-15: Meters you can point at any number
 - **Decision:** The meters under the scoreboard become windows. Each
   window shows one stat, picked from its header: Damage done, DPS,
