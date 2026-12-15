@@ -123,6 +123,29 @@ TEST(LobbyCursorRoundTrip) {
   assert(out.pickId == 12);
 }
 
+TEST(MeterLedgerRoundTrip) {
+  // Only the buttons that did something go on the wire, and come back
+  // where they were.
+  MeterLedgerPacket ledger;
+  ledger.heroId = 0x40000002u;
+  ledger.run = 3;
+  ledger.damage[0] = 1200;
+  ledger.threat[0] = 2400;
+  ledger.healing[4] = 75000;
+  ledger.interrupts[METER_SOURCE_BREAK] = 2;
+  auto bytes = serialize(ledger);
+  assert(bytes.size() == METER_LEDGER_HEAD + 3 * METER_LEDGER_ENTRY);
+  MeterLedgerPacket out = deserializeMeterLedger(bytes.data(), bytes.size());
+  assert(out.heroId == 0x40000002u && out.run == 3);
+  assert(out.damage[0] == 1200 && out.threat[0] == 2400);
+  assert(out.healing[4] == 75000 && out.damage[4] == 0);
+  assert(out.interrupts[METER_SOURCE_BREAK] == 2);
+  assert(out.damage[1] == 0 && out.healing[0] == 0);
+  MeterLedgerPacket empty;
+  bytes = serialize(empty);
+  assert(bytes.size() == METER_LEDGER_HEAD);
+}
+
 TEST(CombatLogRoundTrip) {
   CombatLogPacket log;
   log.kind = CombatLogKind::Dot;
@@ -847,6 +870,7 @@ int main() {
   test_HelpPingRoundTrip();
   test_MapInfoRoundTrip();
   test_LobbyCursorRoundTrip();
+  test_MeterLedgerRoundTrip();
   test_CombatLogRoundTrip();
   test_ArenaPacketsRoundTrip();
   test_StateUpdateSerialization();

@@ -61,6 +61,41 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-15: Meters you can point at any number
+- **Decision:** The meters under the scoreboard become windows. Each
+  window shows one stat, picked from its header: Damage done, DPS,
+  Healing, HPS, Damage taken, Threat or Interrupts (the list is a table,
+  so more can follow). Its other header button switches between the
+  **Current fight** (from the first number after 5 s of quiet; it stays
+  up, frozen, until the next fight) and **Overall** (the whole run; its
+  clock and rates count fight time only, not the walk between pulls).
+  Hovering a hero's bar lists the sources behind the number with their
+  share: for damage, healing, threat and interrupts the abilities that
+  did it (plus "Passives and other" and "Poise breaks"); for damage taken
+  the enemy and mechanic that dealt it. Two windows open by default,
+  Damage done and Healing, as before. Numbers come from the server's
+  combat ledger (the one the sim reads) since the run started, so every
+  client shows the same totals; damage taken comes from the combat log.
+  Duplicating, collapsing, closing and moving windows come next.
+- **Pillars:** Clarity serves: who is doing what, and why, is a hover
+  away, and the tank can see their threat and the kicker their stops.
+  Comradery serves, carefully: the meter shows each role's own work
+  (heals, threat, interrupts, damage taken), not only damage, so a good
+  healer or kicker is seen too. It trades a little: a damage meter invites
+  comparing, and the pillar says never deny each other's fun. The
+  defaults (your damage and the crew's healing) keep that as it was.
+  Creative Builds serves: hovering shows which buttons carry a build,
+  so players can learn and compare builds. Crunch: neutral.
+- **Why:** Noah asked for a per-window stat switch (healing, damage,
+  DPS, damage taken, threat, interrupts, maybe more), current-fight and
+  overall segments, and a hover that shows the sources. HPS was added as
+  DPS's pair. The server sends each hero's ledger by ability about twice
+  a second, only when it moved (MeterLedgerPacket), rather than tagging
+  every damage event with its ability. Interrupts count every enemy cast
+  a hero stopped, hard (kick, break) or soft (stun, knock), as the
+  ledger does.
+- **Status:** Accepted (requested by a human)
+
 ## 2026-12-15: Co-op hero select, chosen together
 - **Decision:** With two or more people in the lobby, everyone stays on
   the hero select screen until the host starts. Each person sees, live,

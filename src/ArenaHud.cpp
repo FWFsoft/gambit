@@ -9,6 +9,7 @@
 #include "PadState.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -1451,126 +1452,260 @@ void meterNumber(char* out, size_t n, float v) {
 
 }  // namespace
 
+namespace {
+
+Text::Id meterStatName(Meters::Stat stat) {
+  switch (stat) {
+    case Meters::Stat::Damage: return Text::Id::MeterStatDamage;
+    case Meters::Stat::Dps: return Text::Id::MeterStatDps;
+    case Meters::Stat::Healing: return Text::Id::MeterStatHealing;
+    case Meters::Stat::Hps: return Text::Id::MeterStatHps;
+    case Meters::Stat::Taken: return Text::Id::MeterStatTaken;
+    case Meters::Stat::Threat: return Text::Id::MeterStatThreat;
+    case Meters::Stat::Interrupts: return Text::Id::MeterStatInterrupts;
+    case Meters::Stat::Count: break;
+  }
+  assert(false && "a meter stat without a name");
+  return Text::Id::MeterStatDamage;
+}
+
+// A number as the meter shows it: a total, and its rate where that helps.
+void meterValue(char* out, size_t n, Meters::Stat stat, float value,
+                float seconds) {
+  char total[16], rate[16];
+  meterNumber(total, sizeof total, value);
+  switch (stat) {
+    case Meters::Stat::Damage:
+    case Meters::Stat::Healing:
+      meterNumber(rate, sizeof rate, value / seconds);
+      std::snprintf(out, n, "%s  (%s/s)", total, rate);
+      return;
+    case Meters::Stat::Dps:
+    case Meters::Stat::Hps:
+      std::snprintf(out, n, "%s/s", total);
+      return;
+    default:
+      std::snprintf(out, n, "%s", total);
+      return;
+  }
+}
+
+}  // namespace
+
+std::string ArenaView::meterSourceName(uint32_t heroId,
+                                       const Meters::Source& s) const {
+  if (s.slot < 0) return s.name;
+  if (s.slot == METER_SOURCE_OTHER) return Text::cstr(Text::Id::MeterSourceOther);
+  if (s.slot == METER_SOURCE_BREAK) return Text::cstr(Text::Id::MeterSourceBreak);
+  if (s.slot == static_cast<int>(Arena::AbilitySlot::Flash)) return Arena::flashAbility().name;
+  const MatchPlayerState* hero = nullptr;
+  for (const auto& p : arena->match().players) {
+    if (p.playerId == heroId) hero = &p;
+  }
+  if (hero && s.slot == static_cast<int>(Arena::AbilitySlot::Core) && hero->coreGenus != 0) {
+    return Arena::coreAbility(static_cast<Arena::Genus>(hero->coreGenus)).name;
+  }
+  if (hero) {
+    if (const Arena::KitInfo* kit = Arena::kitInfo(hero->characterId)) {
+      if (const Arena::AbilityInfo* a = Arena::slotAbility(*kit, s.slot)) {
+        return a->name;
+      }
+    }
+  }
+  return Text::fmt(Text::Id::MeterSourceSlot, {{"slot", s.slot + 1}});
+}
+
 void ArenaView::drawMeters() {
-  constexpr float QUIET_S = 5.0f;  // this long with nothing: the fight ended
-  const MatchStatePacket& match = arena->match();
-  const float now = timeSeconds;
-  // Did anyone's total move this frame? The first move after a quiet spell
-  // starts a new fight, counted from the totals just before it.
-  bool moved = false;
-  for (const auto& p : match.players) {
-    if (p.characterId == 0) continue;
-    auto d = meters.damageLast.find(p.playerId);
-    auto h = meters.healLast.find(p.playerId);
-    if ((d != meters.damageLast.end() && p.damageDone > d->second) ||
-        (h != meters.healLast.end() && p.healingDone > h->second)) {
-      moved = true;
-    }
-  }
-  if (moved) {
-    if (!meters.any || now - meters.lastChangeS > QUIET_S) {
-      meters.damageBase = meters.damageLast;
-      meters.healBase = meters.healLast;
-      meters.startS = now;
-      meters.any = true;
-    }
-    meters.lastChangeS = now;
-  }
-  for (const auto& p : match.players) {
-    if (p.characterId == 0) continue;
-    // Totals only grow within a run; a smaller one is a new run.
-    auto& d = meters.damageLast[p.playerId];
-    auto& h = meters.healLast[p.playerId];
-    if (p.damageDone < d || p.healingDone < h) {
-      meters.damageBase[p.playerId] = 0;
-      meters.healBase[p.playerId] = 0;
-    }
-    d = p.damageDone;
-    h = p.healingDone;
-  }
-  if (!meters.any) return;
-
-  const bool live = now - meters.lastChangeS <= QUIET_S;
-  const float seconds =
-      std::max(1.0f, (live ? now : meters.lastChangeS) - meters.startS);
-  struct Row {
-    uint32_t characterId;
-    bool me;
-    float value;
-  };
-  std::vector<Row> damage, healing;
-  const uint32_t me = localId();
-  for (const auto& p : match.players) {
-    if (p.characterId == 0) continue;
-    auto base = [](const std::unordered_map<uint32_t, uint32_t>& m,
-                   uint32_t id) {
-      auto it = m.find(id);
-      return it == m.end() ? 0u : it->second;
-    };
-    const uint32_t db = base(meters.damageBase, p.playerId);
-    const uint32_t hb = base(meters.healBase, p.playerId);
-    damage.push_back({p.characterId, p.playerId == me,
-                      static_cast<float>(p.damageDone - std::min(db, p.damageDone))});
-    healing.push_back({p.characterId, p.playerId == me,
-                       static_cast<float>(p.healingDone - std::min(hb, p.healingDone))});
-  }
-  auto byValue = [](const Row& a, const Row& b) { return a.value > b.value; };
-  std::sort(damage.begin(), damage.end(), byValue);
-  std::sort(healing.begin(), healing.end(), byValue);
-  healing.erase(std::remove_if(healing.begin(), healing.end(),
-                               [](const Row& r) { return r.value < 1.0f; }),
-                healing.end());
-
-  // Under the compact scoreboard, the same width.
+  // Under the compact scoreboard, the same right edge.
   size_t scoreRows = 0;
-  for (const auto& p : match.players) {
+  for (const auto& p : arena->match().players) {
     if (p.characterId != 0) scoreRows++;
   }
-  const float width = 190.0f, rowH = 16.0f, headH = 17.0f;
+  const float width = 220.0f;
   const float x0 = SCREEN_W - width - 10.0f;
-  const float y0 = 8.0f + 10.0f + 18.0f * scoreRows + 6.0f;
-  const float height = 8.0f + 2.0f * headH + rowH * damage.size() +
-                       rowH * std::max<size_t>(1, healing.size()) + 6.0f;
-  ImDrawList* dl = ImGui::GetBackgroundDrawList();
-  ImVec2 a(x0, y0), b(x0 + width, y0 + height);
-  panel(dl, a, b);
+  float y = 8.0f + 10.0f + 18.0f * scoreRows + 6.0f;
+  for (size_t i = 0; i < meterWindows.size(); i++) {
+    y = drawMeterWindow(i, x0, y, width) + 6.0f;
+  }
+}
 
-  float y = y0 + 4.0f;
-  auto section = [&](Text::Id title, const std::vector<Row>& rows) {
-    // Title, then the fight's length (live) or how long it lasted.
-    text(dl, ImVec2(x0 + 8.0f, y), IM_COL32(200, 205, 220, 230), 12.0f,
-         Text::cstr(title), false);
-    char clock[24];
-    const int whole = static_cast<int>(seconds);
-    std::snprintf(clock, sizeof clock, "%d:%02d", whole / 60, whole % 60);
-    ImVec2 cs = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, clock);
-    text(dl, ImVec2(x0 + width - 8.0f - cs.x, y),
-         live ? IM_COL32(255, 220, 120, 230) : IM_COL32(150, 155, 170, 200),
-         12.0f, clock, false);
-    y += headH;
-    const float top = rows.empty() ? 1.0f : std::max(1.0f, rows.front().value);
-    for (const Row& r : rows) {
-      const float fx = (width - 12.0f) * (r.value / top);
-      dl->AddRectFilled(ImVec2(x0 + 6.0f, y), ImVec2(x0 + width - 6.0f, y + rowH - 2.0f),
-                        IM_COL32(255, 255, 255, 18), 2.0f);
-      dl->AddRectFilled(ImVec2(x0 + 6.0f, y), ImVec2(x0 + 6.0f + fx, y + rowH - 2.0f),
-                        withAlpha(meterColour(r.characterId), 0.72f), 2.0f);
-      const ImU32 ink = r.me ? IM_COL32(255, 236, 160, 255)
-                             : IM_COL32(245, 247, 252, 255);
-      text(dl, ImVec2(x0 + 10.0f, y), ink, 12.0f, characterName(r.characterId),
-           false);
-      char total[16], rate[16], both[40];
-      meterNumber(total, sizeof total, r.value);
-      meterNumber(rate, sizeof rate, r.value / seconds);
-      std::snprintf(both, sizeof both, "%s  (%s/s)", total, rate);
-      ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, both);
-      text(dl, ImVec2(x0 + width - 10.0f - ts.x, y), ink, 12.0f, both, false);
-      y += rowH;
-    }
-    if (rows.empty()) y += rowH;
+float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
+                                 float width) {
+  assert(index < meterWindows.size());
+  MeterWindow& w = meterWindows[index];
+  const Meters::Book& book = arena->meterBook();
+  const float now = arena->nowSeconds();
+  const MatchStatePacket& match = arena->match();
+  const uint32_t me = localId();
+
+  struct Row {
+    uint32_t heroId;
+    uint32_t characterId;
+    float value;
   };
-  section(Text::Id::MeterDamage, damage);
-  section(Text::Id::MeterHealing, healing);
+  std::vector<Row> rows;
+  for (const Meters::Row& r : book.rows(w.stat, w.segment, now)) {
+    for (const auto& p : match.players) {
+      if (p.playerId == r.heroId && p.characterId != 0) {
+        rows.push_back({r.heroId, p.characterId, r.value});
+      }
+    }
+  }
+  const float seconds = book.seconds(w.segment, now);
+  const bool live = book.live(now);
+
+  const float rowH = 16.0f, headH = 19.0f;
+  const float height =
+      4.0f + headH + rowH * std::max<size_t>(1, rows.size()) + 4.0f;
+  char id[24];
+  std::snprintf(id, sizeof id, "##meter%zu", index);
+  ImGui::SetNextWindowPos(ImVec2(x0, y0));
+  ImGui::SetNextWindowSize(ImVec2(width, height));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
+  ImGui::Begin(id, nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                   ImGuiWindowFlags_NoSavedSettings |
+                   ImGuiWindowFlags_NoFocusOnAppearing |
+                   ImGuiWindowFlags_NoBringToFrontOnFocus |
+                   ImGuiWindowFlags_NoNav);
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  const ImVec2 a(x0, y0), b(x0 + width, y0 + height);
+  panel(dl, a, b);
+  const ImVec2 mouse = ImGui::GetIO().MousePos;
+  auto over = [&](ImVec2 p, ImVec2 q) {
+    return ImGui::IsWindowHovered() && mouse.x >= p.x && mouse.x < q.x &&
+           mouse.y >= p.y && mouse.y < q.y;
+  };
+
+  // Header: the stat (click for the menu) and the segment with its clock
+  // (click to switch between this fight and the whole run).
+  float y = y0 + 4.0f;
+  const char* statName = Text::cstr(meterStatName(w.stat));
+  char statLabel[48];
+  std::snprintf(statLabel, sizeof statLabel, "%s  v", statName);
+  const ImVec2 sSize =
+      ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, statLabel);
+  const ImVec2 sa(x0 + 4.0f, y - 2.0f), sb(x0 + 12.0f + sSize.x, y + headH - 3.0f);
+  const bool statHot = over(sa, sb);
+  if (statHot) dl->AddRectFilled(sa, sb, IM_COL32(255, 255, 255, 30), 3.0f);
+  text(dl, ImVec2(x0 + 8.0f, y), IM_COL32(220, 225, 240, 240), 12.0f,
+       statLabel, false);
+  char popup[32];
+  std::snprintf(popup, sizeof popup, "meterstat%zu", index);
+  if (statHot) {
+    ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterStatTip));
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) ImGui::OpenPopup(popup);
+  }
+  if (ImGui::BeginPopup(popup)) {
+    for (int s = 0; s < Meters::STAT_COUNT; s++) {
+      const auto stat = static_cast<Meters::Stat>(s);
+      if (ImGui::Selectable(Text::cstr(meterStatName(stat)), stat == w.stat)) {
+        w.stat = stat;
+      }
+    }
+    ImGui::EndPopup();
+  }
+
+  char seg[48];
+  const int whole = static_cast<int>(seconds);
+  std::snprintf(seg, sizeof seg, "%s %d:%02d",
+                Text::cstr(w.segment == Meters::Segment::Current
+                               ? Text::Id::MeterSegCurrent
+                               : Text::Id::MeterSegOverall),
+                whole / 60, whole % 60);
+  const ImVec2 gSize = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, seg);
+  const ImVec2 ga(x0 + width - 12.0f - gSize.x, y - 2.0f),
+      gb(x0 + width - 4.0f, y + headH - 3.0f);
+  const bool segHot = over(ga, gb);
+  if (segHot) {
+    dl->AddRectFilled(ga, gb, IM_COL32(255, 255, 255, 30), 3.0f);
+    ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterSegTip));
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+      w.segment = w.segment == Meters::Segment::Current
+                      ? Meters::Segment::Overall
+                      : Meters::Segment::Current;
+    }
+  }
+  const bool ticking = live && w.segment == Meters::Segment::Current;
+  text(dl, ImVec2(ga.x + 4.0f, y),
+       ticking ? IM_COL32(255, 220, 120, 230) : IM_COL32(150, 155, 170, 220),
+       12.0f, seg, false);
+  y += headH;
+
+  if (rows.empty()) {
+    text(dl, ImVec2(x0 + 10.0f, y), IM_COL32(150, 155, 170, 200), 12.0f,
+         Text::cstr(Text::Id::MeterNoFight), false);
+  }
+  const float top = rows.empty() ? 1.0f : std::max(1.0f, rows.front().value);
+  for (const Row& r : rows) {
+    const ImVec2 ra(x0 + 6.0f, y), rb(x0 + width - 6.0f, y + rowH - 2.0f);
+    const bool hot = over(ra, ImVec2(rb.x, y + rowH));
+    const float fx = (width - 12.0f) * (r.value / top);
+    dl->AddRectFilled(ra, rb, IM_COL32(255, 255, 255, hot ? 40 : 18), 2.0f);
+    dl->AddRectFilled(ra, ImVec2(ra.x + fx, rb.y),
+                      withAlpha(meterColour(r.characterId), hot ? 0.9f : 0.72f),
+                      2.0f);
+    const ImU32 ink = r.heroId == me ? IM_COL32(255, 236, 160, 255)
+                                     : IM_COL32(245, 247, 252, 255);
+    text(dl, ImVec2(x0 + 10.0f, y), ink, 12.0f, characterName(r.characterId),
+         false);
+    char value[40];
+    meterValue(value, sizeof value, w.stat, r.value, seconds);
+    ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, value);
+    text(dl, ImVec2(x0 + width - 10.0f - ts.x, y), ink, 12.0f, value, false);
+
+    if (hot) {
+      // What the number is made of.
+      const auto sources = book.sources(r.heroId, w.stat, w.segment, now);
+      ImGui::BeginTooltip();
+      ImGui::TextColored(
+          ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",
+          Text::fmt(Text::Id::MeterTipTotal,
+                    {{"hero", characterName(r.characterId)},
+                     {"stat", Text::cstr(meterStatName(w.stat))}})
+              .c_str());
+      ImGui::SameLine();
+      ImGui::TextDisabled("%s", Text::cstr(w.segment == Meters::Segment::Current
+                                               ? Text::Id::MeterSegCurrent
+                                               : Text::Id::MeterSegOverall));
+      constexpr size_t SHOWN = 10;
+      if (ImGui::BeginTable("sources", 3, ImGuiTableFlags_SizingFixedFit)) {
+        for (size_t i = 0; i < sources.size() && i < SHOWN; i++) {
+          const Meters::Source& src = sources[i];
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::TextUnformatted(meterSourceName(r.heroId, src).c_str());
+          ImGui::TableNextColumn();
+          // A source's total (its rate where the stat is a rate).
+          char v[40];
+          if (w.stat == Meters::Stat::Dps || w.stat == Meters::Stat::Hps) {
+            meterValue(v, sizeof v, w.stat, src.value, seconds);
+          } else {
+            meterNumber(v, sizeof v, src.value);
+          }
+          ImGui::TextUnformatted(v);
+          ImGui::TableNextColumn();
+          ImGui::TextDisabled("%.0f%%", 100.0f * src.value / r.value);
+        }
+        ImGui::EndTable();
+      }
+      if (sources.size() > SHOWN) {
+        float rest = 0.0f;
+        for (size_t i = SHOWN; i < sources.size(); i++) rest += sources[i].value;
+        ImGui::TextDisabled("+%zu more (%.0f%%)", sources.size() - SHOWN,
+                            100.0f * rest / r.value);
+      }
+      ImGui::EndTooltip();
+    }
+    y += rowH;
+  }
+  ImGui::End();
+  ImGui::PopStyleColor();
+  ImGui::PopStyleVar(2);
+  return y0 + height;
 }
 
 void ArenaView::drawScoreboard(bool expanded) {

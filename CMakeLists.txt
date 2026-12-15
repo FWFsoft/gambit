@@ -459,6 +459,15 @@ target_include_directories(test_network_protocol SYSTEM PRIVATE ${ENET_INCLUDE_D
 target_include_directories(test_network_protocol PRIVATE include tests)
 target_link_libraries(test_network_protocol PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_meter_book
+    tests/test_meter_book.cpp
+    src/Logger.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_meter_book SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_meter_book PRIVATE include tests)
+target_link_libraries(test_meter_book PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_eventbus
     tests/test_eventbus.cpp
     src/Logger.cpp
@@ -1023,6 +1032,7 @@ endif()
 # Register tests with CTest
 add_test(NAME PlayerMovement COMMAND test_player)
 add_test(NAME NetworkProtocol COMMAND test_network_protocol)
+add_test(NAME MeterBook COMMAND test_meter_book)
 add_test(NAME EventBus COMMAND test_eventbus)
 add_test(NAME InputSystem COMMAND test_inputsystem)
 add_test(NAME RemotePlayerInterpolation COMMAND test_remote_player_interpolation)

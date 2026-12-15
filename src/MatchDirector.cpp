@@ -604,6 +604,7 @@ void MatchDirector::startIntro() {
   abilities->setCombatEnabled(false);
   abilities->setMovementLocked(true);
   for (auto& [id, player] : players) player.ready = false;
+  if (hooks.runStarted) hooks.runStarted();
   Logger::info("Match: intro");
 }
 
@@ -641,6 +642,7 @@ void MatchDirector::startInstanceRun() {
   counted.clear();
   // Battle rez: one per crewmate per run (Soul Spent lasts the run).
   for (auto& [id, player] : players) player.soulSpent = false;
+  if (hooks.runStarted) hooks.runStarted();
   Logger::info("Instance: run started, " + std::to_string(run.forcesRequired) +
                " forces needed");
 }

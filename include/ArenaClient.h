@@ -9,6 +9,7 @@
 
 #include "ArenaData.h"
 #include "EventBus.h"
+#include "MeterBook.h"
 #include "NetworkProtocol.h"
 
 // Client-side picture of the match, built purely from server packets.
@@ -231,6 +232,10 @@ class ArenaClient {
     return cursors;
   }
 
+  // The meters' numbers: every hero this run, by source and fight.
+  const Meters::Book& meterBook() const { return meterNumbers; }
+  float nowSeconds() const { return timeMs / 1000.0f; }
+
   // Stats for the HUD / debugging
   uint32_t eventsReceived() const { return eventCount; }
 
@@ -245,6 +250,7 @@ class ArenaClient {
   std::vector<FloatText> texts;
   std::unordered_map<uint32_t, Meter> meters;
   std::unordered_map<uint32_t, LobbyCursorPacket> cursors;
+  Meters::Book meterNumbers;
   void meterAdd(uint32_t by, float damage, float healing);
   std::vector<Banner> bannerQueue;
   uint32_t localPlayerId = 0;

@@ -43,7 +43,8 @@ enum class PacketType : uint8_t {
   HelpPing = 33,           // Both ways: "I need help" (server stamps who/where)
   CombatLog = 34,          // Server → Client: a hero lost health (who, what)
   MapInfo = 35,            // Server → Client, first on join: the map it hosts
-  LobbyCursor = 36         // Both ways: a player's hover and pick in hero select
+  LobbyCursor = 36,        // Both ways: a player's hover and pick in hero select
+  MeterLedger = 37         // Server → Client: a hero's meter numbers by ability
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -800,6 +801,28 @@ struct LobbyCursorPacket {
 };
 constexpr size_t LOBBY_CURSOR_SIZE = 7;  // 1 + 4 + 1 + 1
 
+// The meters: what one hero has done this run, by the button that did it
+// (AbilitySystem::Ledger, whole points). Source n < Arena::SLOT_COUNT is an
+// ability slot; METER_SOURCE_OTHER is passives, guards and reactions;
+// METER_SOURCE_BREAK is what poise breaks did. Sent about twice a second
+// while the numbers move. `run` counts runs: a new value means the numbers
+// started again from zero.
+constexpr int METER_SOURCE_OTHER = Arena::SLOT_COUNT;
+constexpr int METER_SOURCE_BREAK = Arena::SLOT_COUNT + 1;
+constexpr int METER_SOURCES = Arena::SLOT_COUNT + 2;
+struct MeterLedgerPacket {
+  PacketType type = PacketType::MeterLedger;
+  uint32_t heroId = 0;
+  uint16_t run = 0;
+  uint32_t damage[METER_SOURCES] = {};      // to enemies, after armour
+  uint32_t healing[METER_SOURCES] = {};     // health restored to anyone
+  uint32_t threat[METER_SOURCES] = {};      // threat generated
+  uint16_t interrupts[METER_SOURCES] = {};  // enemy casts stopped
+};
+// 1 + 4 + 2 + 1 (count), then per source with any number: 1 + 4 * 3 + 2.
+constexpr size_t METER_LEDGER_HEAD = 8;
+constexpr size_t METER_LEDGER_ENTRY = 15;
+
 // Copies a name into a packet's field, cut to fit and always terminated.
 inline void setCombatLogName(char (&field)[COMBAT_LOG_NAME], const char* name) {
   size_t i = 0;
@@ -890,6 +913,8 @@ std::vector<uint8_t> serialize(const MapInfoPacket& packet);
 MapInfoPacket deserializeMapInfo(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const LobbyCursorPacket& packet);
 LobbyCursorPacket deserializeLobbyCursor(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const MeterLedgerPacket& packet);
+MeterLedgerPacket deserializeMeterLedger(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const InfusionCombinePacket& packet);
 InfusionCombinePacket deserializeInfusionCombine(const uint8_t* data,
                                                  size_t size);
