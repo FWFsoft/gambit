@@ -1516,23 +1516,41 @@ std::string ArenaView::meterSourceName(uint32_t heroId,
 }
 
 void ArenaView::drawMeters() {
-  // Under the compact scoreboard, the same right edge.
+  // Docked windows stack under the compact scoreboard, on its right edge;
+  // a window that was moved stays where it was put.
   size_t scoreRows = 0;
   for (const auto& p : arena->match().players) {
     if (p.characterId != 0) scoreRows++;
   }
-  const float width = 220.0f;
-  const float x0 = SCREEN_W - width - 10.0f;
-  float y = 8.0f + 10.0f + 18.0f * scoreRows + 6.0f;
+  float stackY = 8.0f + 10.0f + 18.0f * scoreRows + 6.0f;
+  size_t duplicate = meterWindows.size(), close = meterWindows.size();
   for (size_t i = 0; i < meterWindows.size(); i++) {
-    y = drawMeterWindow(i, x0, y, width) + 6.0f;
+    const MeterAsk ask = drawMeterWindow(i, stackY);
+    if (meterWindows[i].docked) stackY = ask.bottom + 6.0f;
+    if (ask.duplicate) duplicate = i;
+    if (ask.close) close = i;
   }
+  if (duplicate < meterWindows.size()) {
+    // The copy goes right after it: in the stack if the original is
+    // docked, else just below it.
+    MeterWindow copy = meterWindows[duplicate];
+    copy.id = nextMeterWindowId++;
+    if (!copy.docked) {
+      const float tall = copy.h > 0.0f ? copy.h : 60.0f;
+      copy.y = std::min(copy.y + tall + 6.0f, SCREEN_H - tall);
+      copy.place = true;
+    }
+    meterWindows.insert(meterWindows.begin() + duplicate + 1, copy);
+  } else if (close < meterWindows.size() && meterWindows.size() > 1) {
+    meterWindows.erase(meterWindows.begin() + close);
+  }
+  assert(!meterWindows.empty());
 }
 
-float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
-                                 float width) {
+ArenaView::MeterAsk ArenaView::drawMeterWindow(size_t index, float stackY) {
   assert(index < meterWindows.size());
   MeterWindow& w = meterWindows[index];
+  MeterAsk ask;
   const Meters::Book& book = arena->meterBook();
   const float now = arena->nowSeconds();
   const MatchStatePacket& match = arena->match();
@@ -1555,55 +1573,117 @@ float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
   const bool live = book.live(now);
 
   const float rowH = 16.0f, headH = 19.0f;
-  const float height =
+  const float headOnly = 4.0f + headH;
+  const float fit =
       4.0f + headH + rowH * std::max<size_t>(1, rows.size()) + 4.0f;
+  const float wantH = w.collapsed ? headOnly : (w.h > 0.0f ? w.h : fit);
+  if (w.docked) {
+    w.x = SCREEN_W - w.w - 10.0f;
+    w.y = stackY;
+  }
   char id[24];
-  std::snprintf(id, sizeof id, "##meter%zu", index);
-  ImGui::SetNextWindowPos(ImVec2(x0, y0));
-  ImGui::SetNextWindowSize(ImVec2(width, height));
+  std::snprintf(id, sizeof id, "##meter%u", w.id);
+  ImGui::SetNextWindowSizeConstraints(
+      ImVec2(170.0f, w.collapsed ? headOnly : headOnly + rowH + 4.0f),
+      ImVec2(600.0f, w.collapsed ? headOnly : 520.0f));
+  if (w.locked || w.place || w.collapsed) {
+    ImGui::SetNextWindowPos(ImVec2(w.x, w.y));
+    ImGui::SetNextWindowSize(ImVec2(w.w, wantH));
+    w.place = false;
+  }
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
   ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
-  ImGui::Begin(id, nullptr,
-               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-                   ImGuiWindowFlags_NoSavedSettings |
-                   ImGuiWindowFlags_NoFocusOnAppearing |
-                   ImGuiWindowFlags_NoBringToFrontOnFocus |
-                   ImGuiWindowFlags_NoNav);
+  ImGuiWindowFlags flags =
+      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar |
+      ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse |
+      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav;
+  if (w.locked) flags |= ImGuiWindowFlags_NoMove;
+  if (w.locked || w.collapsed) flags |= ImGuiWindowFlags_NoResize;
+  ImGui::Begin(id, nullptr, flags);
+  // Where it really is (an unlocked window was maybe dragged or resized).
+  const ImVec2 at = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+  if (!w.locked) {
+    w.x = at.x;
+    w.y = at.y;
+    w.w = size.x;
+    if (!w.collapsed) w.h = size.y;
+  }
+  const float x0 = at.x, y0 = at.y, width = size.x, height = size.y;
+  ask.bottom = y0 + height;
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const ImVec2 a(x0, y0), b(x0 + width, y0 + height);
   panel(dl, a, b);
+  if (!w.locked) {
+    // Unlocked: a dashed edge and a grip, so it reads as movable.
+    const ImU32 edge = IM_COL32(255, 220, 120, 200);
+    for (float x = a.x; x < b.x; x += 8.0f) {
+      dl->AddLine(ImVec2(x, a.y), ImVec2(std::min(x + 4.0f, b.x), a.y), edge);
+      dl->AddLine(ImVec2(x, b.y - 1), ImVec2(std::min(x + 4.0f, b.x), b.y - 1), edge);
+    }
+    for (float y = a.y; y < b.y; y += 8.0f) {
+      dl->AddLine(ImVec2(a.x, y), ImVec2(a.x, std::min(y + 4.0f, b.y)), edge);
+      dl->AddLine(ImVec2(b.x - 1, y), ImVec2(b.x - 1, std::min(y + 4.0f, b.y)), edge);
+    }
+    if (!w.collapsed) {
+      dl->AddTriangleFilled(ImVec2(b.x - 2, b.y - 12), ImVec2(b.x - 2, b.y - 2),
+                            ImVec2(b.x - 12, b.y - 2), edge);
+    }
+  }
   const ImVec2 mouse = ImGui::GetIO().MousePos;
   auto over = [&](ImVec2 p, ImVec2 q) {
     return ImGui::IsWindowHovered() && mouse.x >= p.x && mouse.x < q.x &&
            mouse.y >= p.y && mouse.y < q.y;
   };
+  auto clicked = [&](ImVec2 p, ImVec2 q) {
+    // A click, not the end of a drag that moved the window.
+    return over(p, q) && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+           ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x == 0.0f &&
+           ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).y == 0.0f;
+  };
 
-  // Header: the stat (click for the menu) and the segment with its clock
-  // (click to switch between this fight and the whole run).
+  // Header: collapse, the stat (click for the menu), the segment with its
+  // clock (click: this fight or the whole run), and the window menu.
   float y = y0 + 4.0f;
+  const ImU32 iconInk = IM_COL32(200, 205, 220, 200);
+  const ImVec2 ca(x0 + 3.0f, y - 2.0f), cb(x0 + 17.0f, y + headH - 3.0f);
+  const bool collapseHot = over(ca, cb);
+  if (collapseHot) {
+    dl->AddRectFilled(ca, cb, IM_COL32(255, 255, 255, 30), 3.0f);
+    ImGui::SetTooltip("%s", Text::cstr(w.collapsed ? Text::Id::MeterExpand
+                                                   : Text::Id::MeterCollapse));
+  }
+  if (w.collapsed) {
+    dl->AddTriangleFilled(ImVec2(x0 + 7.0f, y + 2.0f), ImVec2(x0 + 7.0f, y + 11.0f),
+                          ImVec2(x0 + 12.0f, y + 6.5f), iconInk);
+  } else {
+    dl->AddTriangleFilled(ImVec2(x0 + 5.5f, y + 4.0f), ImVec2(x0 + 14.5f, y + 4.0f),
+                          ImVec2(x0 + 10.0f, y + 9.0f), iconInk);
+  }
+  bool toggleCollapse = clicked(ca, cb);
+
+  const float sx = x0 + 18.0f;
   const char* statName = Text::cstr(meterStatName(w.stat));
   const ImVec2 sSize =
       ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, statName);
-  const ImVec2 sa(x0 + 4.0f, y - 2.0f), sb(x0 + 24.0f + sSize.x, y + headH - 3.0f);
+  const ImVec2 sa(sx, y - 2.0f), sb(sx + 18.0f + sSize.x, y + headH - 3.0f);
   const bool statHot = over(sa, sb);
   if (statHot) dl->AddRectFilled(sa, sb, IM_COL32(255, 255, 255, 30), 3.0f);
-  text(dl, ImVec2(x0 + 8.0f, y), IM_COL32(220, 225, 240, 240), 12.0f,
+  text(dl, ImVec2(sx + 3.0f, y), IM_COL32(220, 225, 240, 240), 12.0f,
        statName, false);
   {
     // A small arrow: this opens a menu.
-    const float ax = x0 + 14.0f + sSize.x, ay = y + 5.0f;
+    const float ax = sx + 8.0f + sSize.x, ay = y + 5.0f;
     dl->AddTriangleFilled(ImVec2(ax, ay), ImVec2(ax + 7.0f, ay),
                           ImVec2(ax + 3.5f, ay + 4.0f),
                           IM_COL32(200, 205, 220, statHot ? 255 : 170));
   }
   char popup[32];
-  std::snprintf(popup, sizeof popup, "meterstat%zu", index);
-  if (statHot) {
-    ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterStatTip));
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) ImGui::OpenPopup(popup);
-  }
+  std::snprintf(popup, sizeof popup, "meterstat%u", w.id);
+  if (statHot) ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterStatTip));
+  if (clicked(sa, sb)) ImGui::OpenPopup(popup);
   ImGui::SetNextWindowPos(ImVec2(sa.x, sb.y + 2.0f), ImGuiCond_Appearing);
   if (ImGui::BeginPopup(popup)) {
     for (int s = 0; s < Meters::STAT_COUNT; s++) {
@@ -1615,6 +1695,56 @@ float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
     ImGui::EndPopup();
   }
 
+  // The window menu (also on a right click anywhere on the window).
+  const ImVec2 ma(x0 + width - 18.0f, y - 2.0f), mb(x0 + width - 3.0f, y + headH - 3.0f);
+  const bool menuHot = over(ma, mb);
+  if (menuHot) {
+    dl->AddRectFilled(ma, mb, IM_COL32(255, 255, 255, 30), 3.0f);
+    ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterMenuTip));
+  }
+  for (int d = 0; d < 3; d++) {
+    dl->AddCircleFilled(ImVec2(ma.x + 7.5f, y + 2.5f + d * 4.0f), 1.4f,
+                        menuHot ? IM_COL32(255, 255, 255, 255) : iconInk);
+  }
+  char wmenu[32];
+  std::snprintf(wmenu, sizeof wmenu, "meterwin%u", w.id);
+  if (clicked(ma, mb) ||
+      (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right))) {
+    ImGui::OpenPopup(wmenu);
+  }
+  if (ImGui::BeginPopup(wmenu)) {
+    if (ImGui::MenuItem(Text::cstr(Text::Id::MeterDuplicate))) ask.duplicate = true;
+    if (ImGui::MenuItem(Text::cstr(w.collapsed ? Text::Id::MeterExpand
+                                               : Text::Id::MeterCollapse))) {
+      toggleCollapse = true;
+    }
+    if (ImGui::MenuItem(Text::cstr(w.locked ? Text::Id::MeterUnlock
+                                            : Text::Id::MeterLock))) {
+      if (w.locked) {
+        // Free it where it stands, at the size it has.
+        w.docked = false;
+        w.x = x0;
+        w.y = y0;
+        w.w = width;
+        if (!w.collapsed) w.h = height;
+      }
+      w.locked = !w.locked;
+      w.place = true;
+    }
+    const bool last = meterWindows.size() <= 1;
+    if (ImGui::MenuItem(Text::cstr(Text::Id::MeterClose), nullptr, false, !last)) {
+      ask.close = true;
+    }
+    if (last && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterCloseLast));
+    }
+    ImGui::EndPopup();
+  }
+  if (toggleCollapse) {
+    w.collapsed = !w.collapsed;
+    w.place = true;
+  }
+
   char seg[48];
   const int whole = static_cast<int>(seconds);
   std::snprintf(seg, sizeof seg, "%s %d:%02d",
@@ -1623,25 +1753,26 @@ float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
                                : Text::Id::MeterSegOverall),
                 whole / 60, whole % 60);
   const ImVec2 gSize = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, seg);
-  const ImVec2 ga(x0 + width - 12.0f - gSize.x, y - 2.0f),
-      gb(x0 + width - 4.0f, y + headH - 3.0f);
+  const ImVec2 ga(ma.x - 8.0f - gSize.x, y - 2.0f), gb(ma.x - 2.0f, y + headH - 3.0f);
   const bool segHot = over(ga, gb);
   if (segHot) {
     dl->AddRectFilled(ga, gb, IM_COL32(255, 255, 255, 30), 3.0f);
     ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterSegTip));
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-      w.segment = w.segment == Meters::Segment::Current
-                      ? Meters::Segment::Overall
-                      : Meters::Segment::Current;
-    }
+  }
+  if (clicked(ga, gb)) {
+    w.segment = w.segment == Meters::Segment::Current
+                    ? Meters::Segment::Overall
+                    : Meters::Segment::Current;
   }
   const bool ticking = live && w.segment == Meters::Segment::Current;
   text(dl, ImVec2(ga.x + 4.0f, y),
        ticking ? IM_COL32(255, 220, 120, 230) : IM_COL32(150, 155, 170, 220),
        12.0f, seg, false);
   y += headH;
+  if (w.collapsed) rows.clear();
+  dl->PushClipRect(a, b, true);
 
-  if (rows.empty()) {
+  if (rows.empty() && !w.collapsed) {
     text(dl, ImVec2(x0 + 10.0f, y), IM_COL32(150, 155, 170, 200), 12.0f,
          Text::cstr(Text::Id::MeterNoFight), false);
   }
@@ -1663,7 +1794,7 @@ float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
     ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, value);
     text(dl, ImVec2(x0 + width - 10.0f - ts.x, y), ink, 12.0f, value, false);
 
-    if (hot) {
+    if (hot && y + rowH <= y0 + height) {
       // What the number is made of.
       const auto sources = book.sources(r.heroId, w.stat, w.segment, now);
       // Left of the meters, so the screen edge never cuts it.
@@ -1711,10 +1842,11 @@ float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
     }
     y += rowH;
   }
+  dl->PopClipRect();
   ImGui::End();
   ImGui::PopStyleColor();
-  ImGui::PopStyleVar(2);
-  return y0 + height;
+  ImGui::PopStyleVar(3);
+  return ask;
 }
 
 void ArenaView::drawScoreboard(bool expanded) {
