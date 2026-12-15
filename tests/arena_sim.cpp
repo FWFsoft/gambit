@@ -3835,10 +3835,15 @@ int runInstanceRoute(const Options& opts, unsigned seed,
             }
           }
         }
-        // GAMBIT_SIM_CREW=<pull>: where the crew is, every 2 s of that pull.
+        // GAMBIT_SIM_CREW=<pull>: where the crew is, every 2 s of that pull
+        // (GAMBIT_SIM_CREW_EVERY=<frames> for a finer look, e.g. 6).
+        static const int crewEvery = [] {
+          const char* v = std::getenv("GAMBIT_SIM_CREW_EVERY");
+          return v && std::atoi(v) > 0 ? std::atoi(v) : 120;
+        }();
         if (const char* crewPull = std::getenv("GAMBIT_SIM_CREW");
-            crewPull && std::atoi(crewPull) == pull && t % 120 == 0) {
-          std::printf("    t=%ds %s", t / 60,
+            crewPull && std::atoi(crewPull) == pull && t % crewEvery == 0) {
+          std::printf("    t=%.1fs %s", t / 60.0f,
                       sim.crewBrain() ? Crew::modeName(sim.crewBrain()->mode()) : "");
           for (auto& [pid, p] : players) {
             if (p.characterId == 0) continue;
@@ -3847,11 +3852,22 @@ int runInstanceRoute(const Options& opts, unsigned seed,
                         p.x, p.y, 100.0f * p.health / p.maxHealth,
                         p.isDead() ? " DEAD" : "",
                         tgt ? Arena::instanceMobDef(tgt->mob).key : "-");
+            if (p.castSlot >= 0) {
+              std::printf(" cast %d %.0f/%.0f", p.castSlot, p.castMs, p.castTotalMs);
+            }
             if (sim.crewBrain()) {
               auto tr = sim.crewBrain()->traces().find(pid);
               if (tr != sim.crewBrain()->traces().end()) {
                 std::printf(" [%s]", tr->second.why);
               }
+            }
+          }
+          for (const auto& [eid, e] : enemies.getEnemies()) {
+            for (const Enemy::Boss::Tell& tl : e.boss.tells) {
+              if (!tl.shape.active) continue;
+              std::printf("  | tell %d in %.0f ms dir (%.2f,%.2f) from (%.0f,%.0f)",
+                          tl.kind, tl.windupMs, tl.shape.dirX, tl.shape.dirY,
+                          tl.shape.x, tl.shape.y);
             }
           }
           std::printf("\n");
