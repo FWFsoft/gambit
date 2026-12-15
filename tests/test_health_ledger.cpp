@@ -3,6 +3,7 @@
 // health goes. Also the raid and prowler tags it relies on.
 
 #include <cassert>
+#include <cstring>
 #include <cmath>
 #include <iostream>
 #include <unordered_map>
@@ -190,12 +191,18 @@ void testNoSinkNoCost() {
 }  // namespace
 
 // Dangers (the sim's avoidable damage): hits inside a DangerScope carry
-// its id, an enemy's ground zone is noted with its area and its ticks carry
-// it, and nothing is noted while nobody listens.
+// its id, and an enemy's ground zone is noted with its area and its ticks
+// carry it. With no sink a danger still gets an id and keeps its name (the
+// combat log names the mechanic), but nobody is called.
 void testDangers() {
   World w;
   uint32_t grunt = w.enemies.spawn(EnemyKind::VenoxaridGrunt, 900.0f, 0.0f);
-  assert(HealthLedger::noteDanger({}) == 0);  // no danger sink yet
+  {
+    HealthLedger::Danger unheard;
+    unheard.mechanic = "unheard";
+    const uint32_t quiet = HealthLedger::noteDanger(unheard);  // no sink yet
+    assert(quiet != 0 && std::strcmp(HealthLedger::mechanicOf(quiet), "unheard") == 0);
+  }
 
   std::vector<HealthLedger::Danger> noted;
   HealthLedger::dangerSink() = [&](const HealthLedger::Danger& d) {
