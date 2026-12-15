@@ -1584,21 +1584,27 @@ float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
   // (click to switch between this fight and the whole run).
   float y = y0 + 4.0f;
   const char* statName = Text::cstr(meterStatName(w.stat));
-  char statLabel[48];
-  std::snprintf(statLabel, sizeof statLabel, "%s  v", statName);
   const ImVec2 sSize =
-      ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, statLabel);
-  const ImVec2 sa(x0 + 4.0f, y - 2.0f), sb(x0 + 12.0f + sSize.x, y + headH - 3.0f);
+      ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, statName);
+  const ImVec2 sa(x0 + 4.0f, y - 2.0f), sb(x0 + 24.0f + sSize.x, y + headH - 3.0f);
   const bool statHot = over(sa, sb);
   if (statHot) dl->AddRectFilled(sa, sb, IM_COL32(255, 255, 255, 30), 3.0f);
   text(dl, ImVec2(x0 + 8.0f, y), IM_COL32(220, 225, 240, 240), 12.0f,
-       statLabel, false);
+       statName, false);
+  {
+    // A small arrow: this opens a menu.
+    const float ax = x0 + 14.0f + sSize.x, ay = y + 5.0f;
+    dl->AddTriangleFilled(ImVec2(ax, ay), ImVec2(ax + 7.0f, ay),
+                          ImVec2(ax + 3.5f, ay + 4.0f),
+                          IM_COL32(200, 205, 220, statHot ? 255 : 170));
+  }
   char popup[32];
   std::snprintf(popup, sizeof popup, "meterstat%zu", index);
   if (statHot) {
     ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterStatTip));
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) ImGui::OpenPopup(popup);
   }
+  ImGui::SetNextWindowPos(ImVec2(sa.x, sb.y + 2.0f), ImGuiCond_Appearing);
   if (ImGui::BeginPopup(popup)) {
     for (int s = 0; s < Meters::STAT_COUNT; s++) {
       const auto stat = static_cast<Meters::Stat>(s);
@@ -1613,7 +1619,7 @@ float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
   const int whole = static_cast<int>(seconds);
   std::snprintf(seg, sizeof seg, "%s %d:%02d",
                 Text::cstr(w.segment == Meters::Segment::Current
-                               ? Text::Id::MeterSegCurrent
+                               ? Text::Id::MeterSegCurrentShort
                                : Text::Id::MeterSegOverall),
                 whole / 60, whole % 60);
   const ImVec2 gSize = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, seg);
@@ -1660,6 +1666,9 @@ float ArenaView::drawMeterWindow(size_t index, float x0, float y0,
     if (hot) {
       // What the number is made of.
       const auto sources = book.sources(r.heroId, w.stat, w.segment, now);
+      // Left of the meters, so the screen edge never cuts it.
+      ImGui::SetNextWindowPos(ImVec2(x0 - 8.0f, y), ImGuiCond_Always,
+                              ImVec2(1.0f, 0.0f));
       ImGui::BeginTooltip();
       ImGui::TextColored(
           ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",

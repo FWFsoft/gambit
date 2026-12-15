@@ -854,6 +854,7 @@ meter.stat.taken = Damage taken
 meter.stat.threat = Threat
 meter.stat.interrupts = Interrupts
 meter.seg.current = Current fight
+meter.seg.current_short = Fight
 meter.seg.overall = Overall
 meter.seg.tip = Click: current fight or the whole run
 meter.stat.tip = Click: choose what this meter shows
