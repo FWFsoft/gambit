@@ -57,4 +57,19 @@ Fixes (one PR, crew brain only, no enemy numbers changed):
 
 After: the five seeds clear with no deaths. The full batch is below.
 
-AFTER_BATCH
+### After the fixes, same 48 seeds
+
+| | main (#228) | after |
+|---|---|---|
+| Clears | 43 | 47 |
+| Hero deaths on pulls | 21 | 5 |
+| Wipes | 5 | 1 |
+
+The one wipe left (seed 9, The Altar Fiend on pull 18) again began with
+Isaac dying, three pulls earlier (pull 15 at 24 s: a Yard Hulk's Sweeping
+Breath 66, avoidable, its slam 38 and its bleed 50). **Not yet classified:**
+it has not been traced. It is the next one to read.
+
+The random draws differ once anything changes, so a seed that wiped before
+is not the same run after; the five seeds above were each checked on their
+own (all clear, no deaths) as well as in the batch.
