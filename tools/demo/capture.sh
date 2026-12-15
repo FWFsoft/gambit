@@ -7,11 +7,20 @@
 #
 #   tools/demo/capture.sh [--minutes 45] [--hero Volgore] [--since <git ref
 #                         or date>] [--out demo_out] [--boss-seconds 60]
+#                         [--moments 1] [--moments-only]
 #
 # The run plays to its end (the last boss down, or a wipe), up to --minutes
 # of play: a full run is 20 to 30 minutes. After it, a short clip at each
 # boss (the crew starts beside it, with GAMBIT_START_AT). --boss-seconds 0
 # skips them.
+#
+# Then one clip per role's moment (--moments 0 skips them, --moments-only
+# records only them): Mina's opening burst, Isaac's saves, Volgore's fast
+# pull and Zephyr on the Brood Overlord's Toxic Atrophy chain. Each pilots
+# that hero, so the camera is on them. The client logs every role moment
+# ("Role moment <kind>: hero <id>"); the clip is cut around the first one
+# by the piloted hero (id 1), from 10 s of play before it to 15 s after. Saves are rare, so
+# Isaac's clip tries each boss fight in turn until he makes one.
 #
 # Needs a built Client (build/Client), ffmpeg, and a display: with none
 # set, it starts Xvfb on :99. The recording fast-forwards (only the frames
@@ -28,6 +37,8 @@ SINCE=""
 OUT=demo_out
 EVERY=10  # record every 10th frame: 6 frames per second of play
 BOSS_SECONDS=60
+MOMENTS=1
+MOMENTS_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --minutes) MINUTES="$2"; shift 2 ;;
@@ -35,6 +46,8 @@ while [[ $# -gt 0 ]]; do
     --since) SINCE="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     --boss-seconds) BOSS_SECONDS="$2"; shift 2 ;;
+    --moments) MOMENTS="$2"; shift 2 ;;
+    --moments-only) MOMENTS=1; MOMENTS_ONLY=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -58,7 +71,8 @@ rm -rf test_output "$OUT"
 mkdir -p test_output "$OUT"
 COMMIT="$(git rev-parse --short HEAD)"
 STARTED="$(date -u +%Y-%m-%dT%H:%MZ)"
-echo "demo: $HERO, the run to its end (up to $MINUTES min of play), at $COMMIT"
+[[ "$MOMENTS_ONLY" -eq 1 ]] ||
+  echo "demo: $HERO, the run to its end (up to $MINUTES min of play), at $COMMIT"
 
 # Pack frames NEXT.. into a video chunk, then delete them. Every 50th
 # frame is kept for the contact sheet, and the newest for last_frame.png.
@@ -92,6 +106,69 @@ newest() {
   f=$(ls test_output/rec_*.png 2>/dev/null | tail -1 || true)
   [[ -n "$f" ]] && basename "$f" .png | sed 's/rec_0*//' || echo 0
 }
+
+# One role's moment: moment <name> <hero> <start spawn or ""> <kind or 0>
+# <most seconds of play>. Kind 0: no moment to wait for, the whole clip.
+# Otherwise the client is stopped 15 s of play after the moment, and the
+# clip is cut from 10 s before it (or the start). Frames are 6 a second of play.
+moment() {
+  local name=$1 hero=$2 at=$3 kind=$4 secs=$5
+  local log="$OUT/moment_$name.log" from=1 to=0 t
+  rm -rf test_output && mkdir -p test_output
+  echo "demo: $name's moment ($hero), up to $secs s of play"
+  GAMBIT_START_AT="$at" SDL_AUDIODRIVER=dummy ./build/Client --embedded \
+    --instance --autoplay "$hero" --test-mode --record "$EVERY" \
+    --window-size 1280 720 --quit-after "$secs" > "$log" 2>&1 &
+  local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 2
+    [[ "$kind" -gt 0 ]] || continue
+    if [[ "$to" -eq 0 ]]; then
+      t=$(grep -m1 -oE "Role moment $kind: hero 1 .* at [0-9.]+ s" "$log" |
+          sed -E 's/.* at ([0-9.]+) s/\1/' || true)
+      [[ -n "$t" ]] || continue
+      from=$(awk -v t="$t" 'BEGIN { f = int(t * 6) - 60; print (f < 1 ? 1 : f) }')
+      to=$(awk -v t="$t" 'BEGIN { print int(t * 6) + 90 }')
+      echo "demo: $name's moment at $t s of play"
+    fi
+    if [[ "$(newest)" -ge "$to" ]]; then kill "$pid" 2>/dev/null || true; fi
+  done
+  wait "$pid" 2>/dev/null || true
+  if [[ "$kind" -gt 0 && "$to" -eq 0 ]]; then
+    echo "demo: no $name moment in $secs s of play: no clip" >&2
+    return 0
+  fi
+  local last
+  last=$(newest)
+  [[ "$kind" -gt 0 && "$to" -lt "$last" ]] && last=$to
+  [[ "$last" -gt "$from" ]] || { echo "demo: the $name clip has no frames" >&2; return 0; }
+  ffmpeg -loglevel error -y -framerate 12 -start_number "$from" \
+    -i test_output/rec_%05d.png -frames:v "$((last - from + 1))" \
+    -c:v libx264 -preset veryfast -crf 28 -pix_fmt yuv420p \
+    -vf "scale=960:-2" -movflags +faststart "$OUT/moment_$name.mp4" ||
+    echo "demo: could not encode the $name clip" >&2
+}
+moments() {
+  [[ "$MOMENTS" -gt 0 ]] || return 0
+  moment mina Mina P1-03_hexer_1 1 60
+  moment volgore Volgore P1-03_hexer_1 3 60
+  # Saves are rare (none in 20 minutes of the route once): the boss fights,
+  # where the crew takes the most damage, until one comes.
+  for at in B2_brood_overlord B3_altar_fiend B1_iron_juggernaut; do
+    [[ -f "$OUT/moment_isaac.mp4" ]] && break
+    moment isaac Isaac "$at" 2 240
+  done
+  moment zephyr Zephyr B2_brood_overlord 0 90
+}
+
+if [[ "$MOMENTS_ONLY" -eq 1 ]]; then
+  rmdir "$CHUNKS" "$SAMPLES"
+  moments
+  python3 tools/demo/changes.py --moments-only --out "$OUT" \
+    --commit "$COMMIT" --started "$STARTED"
+  echo "demo: $OUT/index.html (role moments)"
+  exit 0
+fi
 
 SDL_AUDIODRIVER=dummy ./build/Client --embedded --instance \
   --autoplay "$HERO" --test-mode --record "$EVERY" \
@@ -166,6 +243,9 @@ if [[ "$BOSS_SECONDS" -gt 0 ]]; then
       echo "demo: the $BOSS clip failed: see $OUT/$BOSS.log" >&2
     fi
   done
+fi
+moments
+if [[ "$BOSS_SECONDS" -gt 0 || "$MOMENTS" -gt 0 ]]; then
   # The page lists whichever clips exist.
   python3 tools/demo/changes.py --since "$SINCE" --out "$OUT" \
     --commit "$COMMIT" --started "$STARTED" --hero "$HERO" \

@@ -12,6 +12,17 @@
   boss, `--boss-seconds` of play (default 60, 0 skips them). The crew starts
   beside the boss (`GAMBIT_START_AT`): a close look at each, whatever the
   run did.
+- **Each role's moment** (`moment_mina.mp4` and so on): one clip a role,
+  the pilot on that hero so the camera is on them, each captioned with what
+  to watch for. Mina's opening burst and Volgore's fast pull start the crew
+  by a fresh pull (`P1-03`); Isaac's save tries each boss fight in turn
+  (up to 4 minutes each) until he makes one, since saves are rare; Zephyr's is the Brood
+  Overlord fight and its Toxic Atrophy chain. The game logs each moment it
+  calls out on screen ("Role moment <kind>: hero <id> ... at <s> s"); a
+  clip is cut from 10 s of play before the first one by the piloted hero
+  to 15 s after. A moment that never comes leaves its clip out, and the
+  page says so. `--moments 0` skips them; `--moments-only` records just
+  them, on a page of their own.
 - **The whole route** (`sim.txt`): the headless sim walks the crew from the
   crash site to the last boss room and fights every pull, deaths on. It
   shows how far the build goes and where the crew falls, if it does.
@@ -25,6 +36,7 @@
 cmake --build build --target Client ArenaSim
 tools/demo/capture.sh --out demo_out          # about 20 minutes
 tools/demo/capture.sh --minutes 1 --boss-seconds 10 --out /tmp/d  # a quick look
+tools/demo/capture.sh --moments-only --out moments_out  # the four role clips
 ```
 
 It needs `ffmpeg` and an X display; with no `DISPLAY` set it starts
