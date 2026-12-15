@@ -48,9 +48,12 @@ Fixes (one PR, crew brain only, no enemy numbers changed):
    picks another way out (27).
 5. Toxic Surge's lines are judged as the bands they are, landing on the
    channel's next whole second (44).
-6. A dodge sets off at once and walks all the way to its spot: no arrival
-   hysteresis (45), and no 16 px "close enough" short of a spot with 10 to
-   spare (20, below).
+6. A hero still in harm sets off for the dodge spot at once and walks all
+   the way: no arrival hysteresis (45), and no 16 px "close enough" short of
+   a spot with 10 to spare (20, below). Waiting a telegraph out, out of
+   harm, keeps the old arrival: tried with an exact arrival everywhere,
+   heroes jittered round their spots, every step cancelled a cast, and the
+   batch got worse (44 clears, 16 deaths).
 
 After: the five seeds clear with no deaths. The full batch is below.
 

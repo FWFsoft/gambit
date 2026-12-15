@@ -1514,11 +1514,14 @@ void CrewBrain::steer(const Player &me, bool go, float x, float y,
   input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   input.moveX = input.moveY = 0;
   const float d = dist(me.x, me.y, x, y);
-  // Arrive, and only set off again once the spot has moved away. A dodge
-  // sets off at once and goes all the way: its spot is often a 40 step
-  // with 10 to spare, and a healer stood in a ground zone to his death
-  // for the 48 (seed 45), and in Rivet Spray for the 16 (seed 20).
-  if (direct ? d > 3.0f : hero->arrived ? d > 48.0f : d > 16.0f)
+  // Arrive, and only set off again once the spot has moved away. A hero
+  // still in harm sets off at once and goes all the way: the dodge spot is
+  // often a 40 step with 10 to spare, and a healer stood in a ground zone
+  // to his death for the 48 (seed 45), and in Rivet Spray for the 16
+  // (seed 20). Waiting a telegraph out, out of harm, keeps the 16: closer,
+  // heroes jittered round the spot and every step cancelled a cast.
+  const bool escaping = direct && hero->dodging;
+  if (escaping ? d > 3.0f : hero->arrived ? d > 48.0f : d > 16.0f)
     hero->arrived = false;
   else
     hero->arrived = true;
