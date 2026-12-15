@@ -268,6 +268,13 @@ class ArenaView {
   Arena::Genus ascendFlashGenus = Arena::Genus::None;
   void trackAscensions();
   bool suitScreenOpen = false;  // toggled with B outside intermission
+  // The combat log (L): every hit on a hero, heal and down, scrollable.
+  bool combatLogOpen = false;
+  bool logOnlyMe = true;
+  bool logHeals = false;
+  void drawCombatLog();
+  void drawDeathRecap(float top);
+  std::string logLineText(const ArenaClient::LogLine& line) const;
   bool suitShownThisFrame = false;
   // The ship's tier last frame, and until when the suit screen stands aside
   // to show a freshly upgraded ship.

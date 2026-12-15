@@ -219,6 +219,7 @@ void ArenaView::renderHud() {
   if (phase == MatchPhase::Round || phase == MatchPhase::BossFight) {
     drawDownedOverlay();
   }
+  if (combatLogOpen) drawCombatLog();
 
   drawPadAllyTarget();
 
@@ -415,6 +416,11 @@ void ArenaView::handleHotkeys() {
       camera->y = stops[tourStop].second - liftAt(stops[tourStop].first,
                                                    stops[tourStop].second);
     }
+  }
+  // L: the combat log, to read back what happened.
+  if (ImGui::IsKeyPressed(ImGuiKey_L, false) &&
+      !ImGui::GetIO().WantTextInput) {
+    combatLogOpen = !combatLogOpen;
   }
   // Z: nameplates on / off (saved by UISystem).
   if (ImGui::IsKeyPressed(ImGuiKey_Z, false) &&
@@ -3476,6 +3482,150 @@ void ArenaView::drawDownedOverlay() {
          IM_COL32(235, 235, 245, 255), 15.0f,
          Text::cstr(Text::Id::DownHowToRevive));
   }
+  // Below the body, so a crewmate coming to raise you stays in sight.
+  drawDeathRecap(SCREEN_H * 0.5f + 70.0f);
+}
+
+// A line of the combat log: "-98  Rivet Spray (Iron Juggernaut)  56% left".
+std::string ArenaView::logLineText(const ArenaClient::LogLine& l) const {
+  auto heroName = [&](uint32_t id) -> std::string {
+    auto it = arena->players().find(id);
+    return it == arena->players().end()
+               ? std::string("?")
+               : std::string(characterName(it->second.state.characterId));
+  };
+  char amount[24];
+  std::string out;
+  if (l.kind == ArenaClient::LOG_HEAL) {
+    std::snprintf(amount, sizeof amount, "+%.0f  ", l.amount);
+    out = amount;
+    out += l.otherId != 0 && l.otherId != l.heroId
+               ? Text::fmt(Text::Id::LogHealedBy, {{"name", heroName(l.otherId)}})
+               : std::string(Text::cstr(Text::Id::LogHealed));
+    return out;
+  }
+  if (l.kind == ArenaClient::LOG_DOWN) {
+    out = Text::cstr(Text::Id::LogDown);
+  } else {
+    std::snprintf(amount, sizeof amount, "-%.0f  ", l.amount);
+    out = amount;
+  }
+  if (l.kind == CombatLogKind::Shared) {
+    out += Text::cstr(Text::Id::LogShared);
+  } else if (l.kind == CombatLogKind::Other) {
+    out += Text::cstr(Text::Id::LogOther);
+  } else {
+    if (l.kind == ArenaClient::LOG_DOWN) out += "  ";
+    out += l.what.empty() ? Text::cstr(Text::Id::LogHit) : l.what;
+    if (!l.who.empty()) out += " (" + l.who + ")";
+  }
+  if (l.kind != ArenaClient::LOG_DOWN && l.healthAfter >= 0.0f) {
+    auto it = arena->players().find(l.heroId);
+    const float maxHealth =
+        it == arena->players().end() ? 0.0f : it->second.state.maxHealth;
+    if (maxHealth > 0.0f) {
+      out += "   " + Text::fmt(Text::Id::LogLeft,
+                               {{"percent", static_cast<int>(std::round(
+                                                100.0f * l.healthAfter /
+                                                maxHealth))}});
+    }
+  }
+  return out;
+}
+
+// What hit you, under "YOU ARE DOWN": the blow that did it, then the last
+// six seconds, newest first (Clarity: a death you can read is one you can
+// learn from).
+void ArenaView::drawDeathRecap(float top) {
+  const std::vector<ArenaClient::LogLine> recap = arena->deathRecap(localId());
+  if (recap.empty()) return;
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  // The blow that did it: the last hit in the window.
+  const ArenaClient::LogLine* blow = nullptr;
+  for (const auto& l : recap) {
+    if (l.kind != ArenaClient::LOG_HEAL) blow = &l;
+  }
+  const float cx = SCREEN_W * 0.5f;
+  const int shown = std::min<int>(8, static_cast<int>(recap.size()));
+  const float w = 460.0f, h = 70.0f + shown * 18.0f;
+  dl->AddRectFilled(ImVec2(cx - w * 0.5f, top), ImVec2(cx + w * 0.5f, top + h),
+                    IM_COL32(10, 6, 8, 200), 6.0f);
+  text(dl, ImVec2(cx, top + 14.0f), IM_COL32(255, 200, 170, 255), 13.0f,
+       Text::cstr(Text::Id::RecapTitle));
+  if (blow) {
+    // "Downed by Iron Juggernaut: Rivet Spray"; with one name, just it.
+    std::string line;
+    if (!blow->who.empty() && !blow->what.empty()) {
+      line = Text::fmt(Text::Id::RecapKiller,
+                       {{"who", blow->who}, {"what", blow->what}});
+    } else {
+      const std::string one =
+          !blow->who.empty()    ? blow->who
+          : !blow->what.empty() ? blow->what
+          : blow->kind == CombatLogKind::Shared
+              ? std::string(Text::cstr(Text::Id::LogShared))
+              : std::string(Text::cstr(Text::Id::LogOther));
+      line = Text::fmt(Text::Id::RecapKillerPlain, {{"who", one}});
+    }
+    text(dl, ImVec2(cx, top + 34.0f), IM_COL32(255, 120, 110, 255), 17.0f,
+         line.c_str());
+  }
+  float y = top + 58.0f;
+  for (int i = 0; i < shown; i++) {
+    const auto& l = recap[recap.size() - 1 - i];
+    const ImU32 colour = l.kind == ArenaClient::LOG_HEAL
+                             ? IM_COL32(140, 240, 170, 255)
+                             : IM_COL32(235, 225, 225, 255);
+    text(dl, ImVec2(cx, y), colour, 13.0f, logLineText(l).c_str());
+    y += 18.0f;
+  }
+  text(dl, ImVec2(cx, top + h - 6.0f), IM_COL32(170, 170, 185, 255), 11.0f,
+       Text::cstr(Text::Id::RecapHint));
+}
+
+// The combat log (L): scroll back through what happened to you (or the
+// whole crew), newest at the bottom.
+void ArenaView::drawCombatLog() {
+  ImGui::SetNextWindowSize(ImVec2(520.0f, 300.0f), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowPos(ImVec2(SCREEN_W - 540.0f, SCREEN_H - 480.0f),
+                          ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowBgAlpha(0.82f);
+  if (!ImGui::Begin(Text::cstr(Text::Id::LogTitle), &combatLogOpen,
+                    ImGuiWindowFlags_NoCollapse)) {
+    ImGui::End();
+    return;
+  }
+  ImGui::Checkbox(Text::cstr(Text::Id::LogOnlyMe), &logOnlyMe);
+  ImGui::SameLine();
+  ImGui::Checkbox(Text::cstr(Text::Id::LogHeals), &logHeals);
+  ImGui::Separator();
+  ImGui::BeginChild("lines", ImVec2(0, 0), false,
+                    ImGuiWindowFlags_HorizontalScrollbar);
+  // Stay at the bottom unless the reader has scrolled up.
+  const bool follow = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4.0f;
+  const uint32_t me = localId();
+  int drawn = 0;
+  for (const ArenaClient::LogLine& l : arena->combatLog()) {
+    if (logOnlyMe && l.heroId != me && l.otherId != me) continue;
+    if (!logHeals && l.kind == ArenaClient::LOG_HEAL) continue;
+    const int s = static_cast<int>(l.atMs / 1000.0f);
+    std::string hero = "?";
+    if (auto it = arena->players().find(l.heroId); it != arena->players().end()) {
+      hero = characterName(it->second.state.characterId);
+    }
+    const ImVec4 colour =
+        l.kind == ArenaClient::LOG_DOWN   ? ImVec4(1.0f, 0.4f, 0.35f, 1.0f)
+        : l.kind == ArenaClient::LOG_HEAL ? ImVec4(0.55f, 0.94f, 0.67f, 1.0f)
+        : l.heroId == me                  ? ImVec4(0.95f, 0.88f, 0.86f, 1.0f)
+                                          : ImVec4(0.75f, 0.75f, 0.8f, 1.0f);
+    ImGui::TextColored(colour, "%d:%02d  %-8s %s", s / 60, s % 60, hero.c_str(),
+                       logLineText(l).c_str());
+    drawn++;
+  }
+  if (drawn == 0) ImGui::TextDisabled("%s", Text::cstr(Text::Id::LogEmpty));
+  if (follow) ImGui::SetScrollHereY(1.0f);
+  ImGui::EndChild();
+  ImGui::End();
 }
 
 void ArenaView::drawPrompts() {

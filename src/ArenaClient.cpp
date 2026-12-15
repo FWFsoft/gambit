@@ -120,6 +120,24 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
       pings.push_back(ping);
       break;
     }
+    case PacketType::CombatLog: {
+      const CombatLogPacket packet = deserializeCombatLog(e.data, e.size);
+      LogLine line;
+      line.kind = packet.kind;
+      line.heroId = packet.heroId;
+      line.otherId = packet.sourceId;
+      line.amount = packet.amount;
+      line.healthAfter = packet.healthAfter;
+      line.who = packet.who;
+      line.what = packet.what;
+      addLogLine(line);
+      if (packet.healthAfter <= 0.0f) {
+        // The hit that downed them: the recap's headline.
+        line.kind = LOG_DOWN;
+        addLogLine(line);
+      }
+      break;
+    }
     case PacketType::GameEvent:
       eventCount++;
       onGameEvent(deserializeGameEvent(e.data, e.size));
@@ -528,6 +546,14 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
 
     case GameEventKind::Heal: {
       auto healed = playerViews.find(p.sourceId);
+      if (healed != playerViews.end() && !p.sourceIsEnemy) {
+        LogLine line;
+        line.kind = LOG_HEAL;
+        line.heroId = p.sourceId;
+        line.otherId = p.extraId;
+        line.amount = p.value;
+        addLogLine(line);
+      }
       if (healed != playerViews.end()) {
         healed->second.rollHealed += p.value;
         healed->second.rollHealedQuietMs = 0.0f;
@@ -946,4 +972,27 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
                                      return b.ageMs >= b.lifeMs;
                                    }),
                     bannerQueue.end());
+}
+
+void ArenaClient::addLogLine(LogLine line) {
+  line.atMs = timeMs;
+  logLines.push_back(std::move(line));
+  while (logLines.size() > LOG_MAX) logLines.pop_front();
+}
+
+std::vector<ArenaClient::LogLine> ArenaClient::deathRecap(uint32_t heroId,
+                                                          float windowMs) const {
+  std::vector<LogLine> out;
+  auto down = std::find_if(logLines.rbegin(), logLines.rend(),
+                           [&](const LogLine& l) {
+                             return l.kind == LOG_DOWN && l.heroId == heroId;
+                           });
+  if (down == logLines.rend()) return out;
+  const float until = down->atMs;
+  for (const LogLine& l : logLines) {
+    if (l.heroId != heroId || l.kind == LOG_DOWN) continue;
+    if (l.atMs < until - windowMs || l.atMs > until) continue;
+    out.push_back(l);
+  }
+  return out;
 }

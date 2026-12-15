@@ -61,6 +61,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-15: Death recap and a combat log
+- **Decision:** When your hero goes down, under "YOU ARE DOWN" a box says
+  what did it ("Downed by Iron Juggernaut: Rivet Spray") and lists the
+  last 6 s, newest first: each hit's amount, mechanic, enemy and the health
+  left, with heals in green. **L** opens a combat log, a window you can
+  scroll back through: every hit on a hero (named), every down, and heals
+  if you tick them. It shows only you by default and the crew with one
+  click. The server now sends each hit on a hero with the enemy's and
+  mechanic's names (a new CombatLog packet); mechanic names come from the
+  telegraphs the enemies already note.
+- **Pillars:** Clarity serves: a death you can read is one you can learn
+  from, and "what hit me" was the question the wipe review needed a
+  debugger to answer. Comradery serves a little: the crew view shows who
+  is taking what, so a healer can see why a tank fell. Crunch and Creative
+  Builds: neutral. Clutter: the recap shows only while you are down, and
+  the log only when opened.
+- **Why:** Rejected: building names from the existing damage numbers (they
+  carry no attacker or mechanic), and a fixed mechanic-id table (names come
+  from many places; a table would drift). Names travel as text, cut at 23
+  characters.
+- **Status:** Built, needs review
+- **Where:** `include/NetworkProtocol.h` (CombatLogPacket),
+  `include/HealthLedger.h` (names kept), `src/AbilitySystem.cpp`,
+  `src/ServerGameState.cpp`, `src/ArenaClient.cpp`, `src/ArenaHud.cpp`,
+  `assets/text/en.txt`; PR (combat log)
+
 ## 2026-12-15: The crew steps out of harm the way a player would
 - **Decision:** Six fixes to how the CPU crew dodges, from the review of
   every wipe in the 48-seed deaths-on batch (`docs/design/WIPES.md`). No

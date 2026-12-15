@@ -1753,6 +1753,7 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   number.param = 2;
   if (flags & DamageFlag::Dot) number.param |= 4;
   emit(number);
+  logHeroDamage(player, total, sourceEnemyId, flags);
 
   if (player.health <= 0.0f) {
     if (kit && kit->onLethal(*this, player)) {
@@ -3144,6 +3145,42 @@ void AbilitySystem::updateZones(float dtMs) {
 
 void AbilitySystem::emit(const GameEventPacket& packet) {
   if (emitFn) emitFn(packet);
+}
+
+// The combat log's line for a hit on a hero: who did it, with what, and
+// what the hero had left (the death recap is the last of these).
+void AbilitySystem::logHeroDamage(const Player& player, float total,
+                                  uint32_t sourceEnemyId, uint32_t flags) {
+  if (!combatLogFn) return;
+  CombatLogPacket log;
+  log.heroId = player.id;
+  log.amount = total;
+  log.healthAfter = std::max(0.0f, player.health);
+  if (const Enemy* source = findEnemy(sourceEnemyId)) {
+    log.sourceId = source->id;
+    setCombatLogName(log.who,
+                     source->mob != Arena::InstanceMob::None
+                         ? Arena::instanceMobDef(source->mob).name
+                         : Arena::enemyName(source->type));
+  }
+  const HealthLedger::Cause* cause = HealthLedger::overrideSlot();
+  if (cause && *cause == HealthLedger::Cause::EffectDot &&
+      HealthLedger::overrideDetail() >= 0) {
+    log.kind = CombatLogKind::Dot;
+    setCombatLogName(log.what,
+                     EffectRegistry::get(static_cast<EffectType>(
+                                             HealthLedger::overrideDetail()))
+                         .name);
+  } else if (flags & DamageFlag::Shared) {
+    log.kind = CombatLogKind::Shared;
+  } else if (log.sourceId == 0) {
+    log.kind = CombatLogKind::Other;
+  } else {
+    log.kind = CombatLogKind::Hit;
+    setCombatLogName(log.what,
+                     HealthLedger::mechanicOf(HealthLedger::dangerSlot()));
+  }
+  combatLogFn(log);
 }
 
 void AbilitySystem::fxSlash(float x, float y, float dirX, float dirY,

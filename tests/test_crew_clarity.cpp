@@ -117,6 +117,33 @@ int main() {
   tick(ArenaClient::HELP_PING_LIFE_MS + 50.0f);
   assert(client.helpPings().empty());
 
+  // The combat log: named hits, heals, and the down the recap reads back.
+  {
+    CombatLogPacket hit;
+    hit.heroId = 1;
+    hit.sourceId = 500;
+    hit.amount = 60.0f;
+    hit.healthAfter = 40.0f;
+    setCombatLogName(hit.who, "Iron Juggernaut");
+    setCombatLogName(hit.what, "Piston Stomp");
+    deliver(serialize(hit));
+    tick(1000.0f);
+    hit.amount = 98.0f;
+    hit.healthAfter = 0.0f;
+    setCombatLogName(hit.what, "Rivet Spray");
+    deliver(serialize(hit));
+    // Hit, hit, and the down.
+    assert(client.combatLog().size() >= 3);
+    assert(client.combatLog().back().kind == ArenaClient::LOG_DOWN);
+    assert(client.combatLog().back().what == "Rivet Spray");
+    const auto recap = client.deathRecap(1);
+    assert(recap.size() == 2);
+    assert(recap[0].what == "Piston Stomp" && recap[1].what == "Rivet Spray");
+    assert(recap[1].who == "Iron Juggernaut");
+    // Someone who has not gone down has no recap.
+    assert(client.deathRecap(3).empty());
+  }
+
   std::cout << "Crew clarity passed\n";
   return 0;
 }

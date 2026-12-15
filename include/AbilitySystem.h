@@ -618,6 +618,11 @@ class AbilitySystem {
 
   // ---- VFX (broadcast to clients) ----------------------------------------
   void emit(const GameEventPacket& packet);
+  // The combat log (hits on heroes, for the log and the death recap).
+  using CombatLogFn = std::function<void(const CombatLogPacket&)>;
+  void setCombatLogFn(CombatLogFn fn) { combatLogFn = std::move(fn); }
+  void logHeroDamage(const Player& player, float total, uint32_t sourceEnemyId,
+                     uint32_t flags);
   // ownerId: the player swinging, so the trail holds with their hitstop.
   // reverse: the trail sweeps from the swinger's right to their left.
   // chain: Volgore's thrown chain (clients draw the hook at the trail's
@@ -872,6 +877,7 @@ class AbilitySystem {
   const CollisionSystem* collision;
   float worldWidth, worldHeight;
   EmitFn emitFn;
+  CombatLogFn combatLogFn;
   bool playerHealingEnabled = true;
   bool combatEnabled = true;
   bool movementLocked = false;

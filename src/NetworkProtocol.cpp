@@ -1295,6 +1295,37 @@ HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size) {
   return packet;
 }
 
+std::vector<uint8_t> serialize(const CombatLogPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint8(buffer, packet.kind);
+  writeUint32(buffer, packet.heroId);
+  writeUint32(buffer, packet.sourceId);
+  writeFloat(buffer, packet.amount);
+  writeFloat(buffer, packet.healthAfter);
+  for (char c : packet.who) writeUint8(buffer, static_cast<uint8_t>(c));
+  for (char c : packet.what) writeUint8(buffer, static_cast<uint8_t>(c));
+  assert(buffer.size() == COMBAT_LOG_BYTES);
+  return buffer;
+}
+
+CombatLogPacket deserializeCombatLog(const uint8_t* data, size_t size) {
+  assert(size >= COMBAT_LOG_BYTES);
+  assert(data[0] == static_cast<uint8_t>(PacketType::CombatLog));
+  (void)size;
+  CombatLogPacket packet;
+  packet.kind = data[1];
+  packet.heroId = readUint32(data + 2);
+  packet.sourceId = readUint32(data + 6);
+  packet.amount = readFloat(data + 10);
+  packet.healthAfter = readFloat(data + 14);
+  std::memcpy(packet.who, data + 18, COMBAT_LOG_NAME);
+  std::memcpy(packet.what, data + 18 + COMBAT_LOG_NAME, COMBAT_LOG_NAME);
+  packet.who[COMBAT_LOG_NAME - 1] = 0;  // a name always ends
+  packet.what[COMBAT_LOG_NAME - 1] = 0;
+  return packet;
+}
+
 std::vector<uint8_t> serialize(const BuildFieldStationPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));
