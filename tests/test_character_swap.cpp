@@ -32,18 +32,23 @@ struct World {
   MatchDirector director{players, &enemies, &combat, 0.0f,
                          0.0f,    8000.0f,  4000.0f, MatchDirector::Hooks{}};
 
-  World() {
+  explicit World(bool start = true) {
     enemies.setCombat(&combat);
+    if (!start) return;
     for (uint32_t id : {HERO, ALLY}) {
-      Player p;
-      p.id = id;
-      players[id] = p;
-      director.onPlayerJoined(players[id]);
+      join(id);
       director.onCharacterSelected(players[id], Arena::CharacterId::Wade);
-      director.onReady(players[id], true);
+      director.onReady(players[id], true);  // the host's ready is Start
     }
     run(Arena::Intro::LENGTH * 1000.0f + 500.0f);
     assert(director.phase() == Arena::MatchPhase::Round);
+  }
+
+  void join(uint32_t id) {
+    Player p;
+    p.id = id;
+    players[id] = p;
+    director.onPlayerJoined(players[id]);
   }
 
   Player& hero() { return players[HERO]; }
@@ -135,6 +140,58 @@ void lastOneOutResetsTheMatch() {
   std::cout << "  the last one to abandon resets the match\n";
 }
 
+void coopLobbyWaitsForTheHost() {
+  // Co-op: picking does not start the run; the host's Start does.
+  World w(false);
+  w.join(HERO);
+  w.join(ALLY);
+  assert(w.director.hostId() == HERO);
+  w.director.onCharacterSelected(w.players[HERO], Arena::CharacterId::Wade);
+  w.director.onCharacterSelected(w.players[ALLY], Arena::CharacterId::Suds);
+  w.run(3000.0f);
+  assert(w.director.phase() == Arena::MatchPhase::Lobby);
+  w.director.onReady(w.players[ALLY], true);  // not the host: just ready
+  w.run(500.0f);
+  assert(w.director.phase() == Arena::MatchPhase::Lobby);
+  w.director.onReady(w.players[HERO], true);
+  w.run(100.0f);
+  assert(w.director.phase() == Arena::MatchPhase::Intro);
+  std::cout << "  the co-op lobby waits for the host's Start\n";
+}
+
+void hostMustPickAndCanLeaveTheRole() {
+  World w(false);
+  w.join(HERO);
+  w.join(ALLY);
+  w.director.onCharacterSelected(w.players[ALLY], Arena::CharacterId::Suds);
+  // A host who has not picked cannot start.
+  w.director.onReady(w.players[HERO], true);
+  w.run(500.0f);
+  assert(w.director.phase() == Arena::MatchPhase::Lobby);
+  // The host leaves: the next to have joined hosts. Alone now, the run
+  // starts on the pick as it always has.
+  w.players.erase(HERO);
+  w.director.onPlayerLeft(HERO);
+  assert(w.director.hostId() == ALLY);
+  w.run(100.0f);
+  assert(w.director.phase() == Arena::MatchPhase::Intro);
+  std::cout << "  the host must pick; when they leave, the next one hosts\n";
+}
+
+void startingLeavesLatePickersToDropIn() {
+  World w(false);
+  w.join(HERO);
+  w.join(ALLY);
+  w.director.onCharacterSelected(w.players[HERO], Arena::CharacterId::Wade);
+  w.director.onReady(w.players[HERO], true);
+  w.run(Arena::Intro::LENGTH * 1000.0f + 500.0f);
+  assert(w.director.phase() == Arena::MatchPhase::Round);
+  assert(w.players[ALLY].characterId == 0);
+  w.director.onCharacterSelected(w.players[ALLY], Arena::CharacterId::Suds);
+  assert(w.players[ALLY].characterId == Arena::CharacterId::Suds);
+  std::cout << "  whoever is still choosing joins once the run is on\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Character swap\n";
@@ -143,6 +200,9 @@ int main() {
   leavingWhileDownComesBackDown();
   abandoningWhileOthersPlayKeepsTheirMatch();
   lastOneOutResetsTheMatch();
+  coopLobbyWaitsForTheHost();
+  hostMustPickAndCanLeaveTheRole();
+  startingLeavesLatePickersToDropIn();
   std::cout << "All character-swap tests passed\n";
   return 0;
 }

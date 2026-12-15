@@ -704,6 +704,8 @@ struct MatchStatePacket {
   uint16_t deaths = 0;
   uint8_t finished = 0;
   uint8_t restartIn = 0;
+  // The host (MatchDirector::hostId): in a co-op lobby, they press Start.
+  uint32_t hostId = 0;
 };
 
 struct InfusionSlotPacket {

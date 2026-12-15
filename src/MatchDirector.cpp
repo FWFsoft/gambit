@@ -516,10 +516,40 @@ void MatchDirector::update(float dtMs) {
   }
 }
 
+uint32_t MatchDirector::hostId() const {
+  // The host is the person who has been here longest: the lowest client id
+  // still connected (ids only grow). If they leave, the next one takes over.
+  uint32_t host = 0;
+  for (const auto& [id, player] : players) {
+    if (isCpuPlayer(id)) continue;
+    if (host == 0 || id < host) host = id;
+  }
+  return host;
+}
+
+int MatchDirector::connectedHumans() const {
+  int count = 0;
+  for (const auto& [id, player] : players) {
+    if (!isCpuPlayer(id)) count++;
+  }
+  return count;
+}
+
 void MatchDirector::updateLobby(float dtMs) {
   (void)dtMs;
-  // Start once everyone connected has picked a character: straight into
-  // the crash intro, which is the count-in.
+  // Co-op: the host launches the run (Start in the lobby), so nobody is
+  // pulled into the crash while a friend is still choosing. Whoever has not
+  // picked by then drops in at the ship when they do (late join).
+  if (connectedHumans() >= 2) {
+    const auto host = players.find(hostId());
+    const bool hostReady = host != players.end() && isParticipant(host->second);
+    if (startRequested && hostReady) startIntro();
+    startRequested = false;
+    return;
+  }
+  startRequested = false;
+  // Alone (or a CPU-only sim): start once everyone has picked a character,
+  // straight into the crash intro, which is the count-in.
   int total = static_cast<int>(players.size());
   int picked = participantCount();
   const bool allRolesPicked = managedCrew &&
@@ -1567,6 +1597,12 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
 
 void MatchDirector::onReady(Player& player, bool ready) {
   player.ready = ready;
+  // In the lobby, the host's ready is Start (ArenaView::drawLobby).
+  if (currentPhase == MatchPhase::Lobby && ready && player.id == hostId() &&
+      isParticipant(player)) {
+    startRequested = true;
+    Logger::info("Match: the host started the run");
+  }
   // During the intro, ready is "skip": anyone skipping skips it for the
   // whole crew, straight to the fade-in (everyone still gets up).
   if (currentPhase == MatchPhase::Intro && ready && isParticipant(player)) {
@@ -2145,6 +2181,7 @@ MatchStatePacket MatchDirector::buildState() const {
   packet.scrapBanked = static_cast<uint16_t>(scrapBanked);
   packet.shipTier = static_cast<uint8_t>(tier);
   packet.bossId = bossId;
+  packet.hostId = hostId();
   packet.stations = stations;
   if (instanceMode) {
     packet.instance = 1;

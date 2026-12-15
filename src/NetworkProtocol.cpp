@@ -1078,6 +1078,7 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
   writeUint16(buffer, packet.deaths);
   writeUint8(buffer, packet.finished);
   writeUint8(buffer, packet.restartIn);
+  writeUint32(buffer, packet.hostId);
   return buffer;
 }
 
@@ -1186,6 +1187,9 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
   packet.finished = readUint8(data + offset + 12);
   packet.restartIn = readUint8(data + offset + 13);
   offset += 14;
+  assert(size >= offset + 4);
+  packet.hostId = readUint32(data + offset);
+  offset += 4;
   return packet;
 }
 
