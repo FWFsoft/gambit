@@ -67,9 +67,54 @@ After: the five seeds clear with no deaths. The full batch is below.
 
 The one wipe left (seed 9, The Altar Fiend on pull 18) again began with
 Isaac dying, three pulls earlier (pull 15 at 24 s: a Yard Hulk's Sweeping
-Breath 66, avoidable, its slam 38 and its bleed 50). **Not yet classified:**
-it has not been traced. It is the next one to read.
+Breath 66, avoidable, its slam 38 and its bleed 50). Classified below: a
+crew mistake.
 
 The random draws differ once anything changes, so a seed that wiped before
 is not the same run after; the five seeds above were each checked on their
 own (all clear, no deaths) as well as in the batch.
+
+## 2026-12-15: seed 9, The Altar Fiend (pull 18)
+
+**Crew mistake.** Main after #231 still wipes here, and it starts the same
+way: Isaac dies on pull 15 at 23.9 s, Mina dies on pull 16 to Blood Toll with
+no healer left, and the Altar Fiend ends the run on pull 18.
+
+Isaac's last 5 s: Sweeping Breath 66 (avoidable), bleed 50, slam 38. The
+slam was a Yard Hulk's basic swing aimed at Volgore; the crew does not dodge
+basic attacks, by design. The Breath is the mistake. It is a cone 300 long,
+45 degrees each side, with a 1650 ms wind-up, and Isaac started inside it:
+
+1. He was finishing a 923 ms heal while crew spacing drifted him across the
+   cone. A cast that ends inside the dodge's time budget is allowed to
+   finish, and it was.
+2. He then stepped out, but was let go at the edge with no margin at all.
+   His next step toward his healing spot (and the crew's spacing push) took
+   him back over the line, he started another heal there, and the Breath
+   landed on his body.
+
+**Not fixed yet.** Five crew-brain fixes were tried. Each cleared seed 9
+with no deaths, and each made the 48-seed batch worse, so none was merged:
+
+| Try | What it did | Clears | Deaths on pulls | Wipes |
+|---|---|---|---|---|
+| main (#231) | | 47 | 5 | 1 (seed 9) |
+| 1 | Out of any harm, wait at the dodge spot until clear by 10 px; a cast finishing in a telegraph stands still for it | 42 | 24 | 6 |
+| 2 | The same, telegraphs only (not ground zones) | 44 | 16 | 4 |
+| 3 | The edge wait only, telegraphs only | 44 | 16 | 4 |
+| 4 | The edge wait only for a hero leaving a telegraph it dodged | 45 | 12 | 3 |
+| 5 | Try 4, only in the last 1.2 s before the telegraph lands | 45 | 14 | 3 |
+
+Why they hurt: waiting at the edge of a telegraph keeps a hero off its
+goal. For a healer that means away from where it heals, standing in bleed
+and wound ticks. Seed 23, pull 3 (clean on main) lost Isaac at 11.8 s in
+tries 2 to 5: on main he walks off and heals himself, while with the wait he
+is held 2.5 s at a long telegraph's edge and dies to ticks. The new deaths
+are mostly to ticks and unavoidable hits, not to the telegraphs the wait
+was for.
+
+What a fix needs: let go at the edge without walking back in. That means
+moving along the edge toward the goal, or letting the spacing push skip a
+hero standing at a telegraph's edge, rather than holding the hero still.
+That is the next thing to try. The wipe stays classified as a crew
+mistake until then.
