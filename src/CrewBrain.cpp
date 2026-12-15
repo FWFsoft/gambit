@@ -184,6 +184,12 @@ struct CrewBrain::Hero {
   bool dodging = false;
   bool hasDodge = false;
   float dodgeX = 0.0f, dodgeY = 0.0f;
+  // Walking to a dodge spot and not moving (a body in the way: the dodge
+  // reads walls, not enemies): that way is barred for a second.
+  float lastX = 0.0f, lastY = 0.0f;
+  int stuckTicks = 0;
+  int barredTicks = 0;
+  float barredX = 0.0f, barredY = 0.0f;
 };
 
 struct CrewBrain::World {
@@ -838,6 +844,10 @@ namespace {
 // already does).
 struct Harm {
   bool cone = false, zone = false;
+  // A straight band (Toxic Surge's lines): `radius` long, `halfWidth` to
+  // each side, judged on the hero's centre as the game does.
+  bool line = false;
+  float halfWidth = 0.0f;
   float x = 0.0f, y = 0.0f, dirX = 1.0f, dirY = 0.0f;
   float radius = 0.0f, halfAngleDeg = 180.0f;
   float landsMs = 0.0f;
@@ -849,6 +859,12 @@ struct Harm {
 bool inHarm(const Harm &h, float px, float py, float margin) {
   const float R = Arena::Tuning::PLAYER_RADIUS + margin;
   const float dx = px - h.x, dy = py - h.y;
+  if (h.line) {
+    const float along = dx * h.dirX + dy * h.dirY;
+    const float across = std::fabs(dx * h.dirY - dy * h.dirX);
+    return along >= -margin && along <= h.radius + margin &&
+           across <= h.halfWidth + margin + 4.0f;
+  }
   const float d = std::hypot(dx, dy);
   if (!h.cone) return d <= h.radius + R;
   if (d > h.radius + R) return false;
@@ -890,6 +906,15 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
     // three (the Altar Chosen pulls).
     if (e.mob == Arena::InstanceMob::Chosen && e.surgeArmed && h.cone) {
       namespace Inst = Arena::Tuning::Inst;
+      // The lines are bands 45 wide each side, not cones: near the Chosen
+      // a cone of the same far width is a sliver, and a healer standing
+      // close took six lines he thought were clear (seed 44).
+      // They land on the channel's next whole second, not at its end.
+      const float run = e.windupTotalMs - e.windupMs;
+      out.back().line = true;
+      out.back().halfWidth = Inst::SURGE_LINE_HALF_WIDTH;
+      out.back().landsMs = 1000.0f * std::floor(run / 1000.0f + 1.0f) - run;
+      h = out.back();
       for (int i = 1; i < Inst::SURGE_LINES; i++) {
         const float a = 6.2831853f * i / Inst::SURGE_LINES;
         Harm line = h;
@@ -1050,7 +1075,10 @@ void CrewBrain::holdCasts(const Player &me, ClientInputPacket &input) const {
     // so only the exact chord is that button.
     const bool pressed =
         kit->twelveSlot ? input.buttons == b : (input.buttons & b) == b;
-    if (pressed && (me.buttons & b) != b)
+    // A fresh press, or a held one that would start a new cast (a held
+    // button repeats: Zephyr holds Gale, and stood still in Rivet Spray's
+    // cone casting another). A cast already under way is the dodge's call.
+    if (pressed && ((me.buttons & b) != b || me.castSlot < 0))
       input.buttons &= static_cast<uint8_t>(kit->twelveSlot ? 0 : ~b);
   }
 }
@@ -1058,8 +1086,35 @@ void CrewBrain::holdCasts(const Player &me, ClientInputPacket &input) const {
 bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
                       float &y) {
   Hero *hero = heroFor(me);
+  const bool wasDodging = hero->dodging;
   hero->dodging = false;
   if (!me.isAlive()) return false;
+  if (hero->barredTicks > 0) hero->barredTicks--;
+  // Stuck: last tick walked toward the spot, and stood where it was. A
+  // healer pushed into a Bleeder's body for four seconds in its blood
+  // pool, the spot behind it clear on the map (seed 27).
+  if (wasDodging && hero->hasDodge && me.castSlot < 0 &&
+      me.speedMult > 0.01f && dist(me.x, me.y, hero->lastX, hero->lastY) < 0.5f) {
+    if (++hero->stuckTicks >= 15) {
+      const float bx = hero->dodgeX - me.x, by = hero->dodgeY - me.y;
+      const float bl = std::max(1.0f, std::hypot(bx, by));
+      hero->barredX = bx / bl;
+      hero->barredY = by / bl;
+      hero->barredTicks = 60;
+      hero->hasDodge = false;
+      hero->stuckTicks = 0;
+    }
+  } else {
+    hero->stuckTicks = 0;
+  }
+  hero->lastX = me.x;
+  hero->lastY = me.y;
+  auto barred = [&](float cx, float cy) {
+    if (hero->barredTicks <= 0) return false;
+    const float vx = cx - me.x, vy = cy - me.y;
+    const float vl = std::hypot(vx, vy);
+    return vl > 1.0f && (vx * hero->barredX + vy * hero->barredY) / vl > 0.7f;
+  };
   std::vector<Harm> harms = harmsAround(enemies, combat);
   // Branded by the Altar Fiend: a Flaying Sweep is the cure, not a harm.
   if (const Enemy *boss = activeBoss(enemies)) {
@@ -1095,7 +1150,14 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
     else
       soonest = std::min(soonest, h.landsMs);
   }
-  const float speed = std::max(1.0f, me.moveSpeed * me.speedMult);
+  // A cast plants the hero (speed 0) until a move cancels it: cost the
+  // walk at walking pace, plus the tick or two the cancel takes. Read as
+  // 0, it made every telegraph look too late to leave, and a healer stood
+  // in Rivet Spray finishing a 2.5 s heal at 41% health.
+  const bool planted = me.castSlot >= 0 && me.speedMult <= 0.01f;
+  const float speed =
+      std::max(1.0f, me.moveSpeed * (planted ? 1.0f : me.speedMult));
+  const float cancelMs = planted ? 50.0f : 0.0f;
   // A spot clear of everything, walkable, as near as can be; toward the
   // fight spot when two are about as near.
   // Where the navmesh reaches, it must agree; it is baked around the ship,
@@ -1124,9 +1186,16 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
   if (!inAny) {
     // Out of it: do not walk back in while it is up. Wait at the dodge
     // spot (or here) for it to land; fighting from there is fine.
+    // Nor walk back through it: the straight way to the goal counts too.
+    // A healer stepped out of Rivet Spray's cone, was let go toward his
+    // spot on the far side, and walked back in as it landed.
     bool goalHarmed = false;
     for (const Harm &h : harms) {
-      if (inHarm(h, x, y, 0.0f)) goalHarmed = true;
+      for (int k = 1; k <= 8 && !goalHarmed; k++) {
+        const float f = k / 8.0f;
+        if (inHarm(h, me.x + (x - me.x) * f, me.y + (y - me.y) * f, 0.0f))
+          goalHarmed = true;
+      }
     }
     if (!goalHarmed) {
       hero->hasDodge = false;
@@ -1147,7 +1216,8 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
   if (hero->hasDodge) {
     // Keep last tick's spot while it is still safe (no zig-zag).
     const float d = dist(me.x, me.y, hero->dodgeX, hero->dodgeY);
-    if (d <= DODGE_MAX_STEP && safe(hero->dodgeX, hero->dodgeY)) {
+    if (d <= DODGE_MAX_STEP && safe(hero->dodgeX, hero->dodgeY) &&
+        !barred(hero->dodgeX, hero->dodgeY)) {
       bestX = hero->dodgeX;
       bestY = hero->dodgeY;
       bestD = d;
@@ -1161,7 +1231,7 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
         const float ang = 6.2831853f * k / 16;
         const float cx = me.x + std::cos(ang) * ring;
         const float cy = me.y + std::sin(ang) * ring;
-        if (!safe(cx, cy)) continue;
+        if (!safe(cx, cy) || barred(cx, cy)) continue;
         const float toward =
             hero->hasSpot ? dist(cx, cy, hero->spotX, hero->spotY) : 0.0f;
         const float cost = ring + 0.25f * toward;
@@ -1178,7 +1248,7 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
   }
   hero->hasDodge = false;
   if (best >= 1e9f) return false;  // nowhere clear within reach: take it
-  const float walkMs = 1000.0f * bestD / speed;
+  const float walkMs = 1000.0f * bestD / speed + cancelMs;
   // A telegraph we cannot get out of in time: keep fighting (unless a
   // zone is hurting us too).
   if (!inZone && walkMs > soonest) return false;
@@ -1444,8 +1514,11 @@ void CrewBrain::steer(const Player &me, bool go, float x, float y,
   input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   input.moveX = input.moveY = 0;
   const float d = dist(me.x, me.y, x, y);
-  // Arrive, and only set off again once the spot has moved away.
-  if (hero->arrived ? d > 48.0f : d > 16.0f)
+  // Arrive, and only set off again once the spot has moved away. A dodge
+  // sets off at once and goes all the way: its spot is often a 40 step
+  // with 10 to spare, and a healer stood in a ground zone to his death
+  // for the 48 (seed 45), and in Rivet Spray for the 16 (seed 20).
+  if (direct ? d > 3.0f : hero->arrived ? d > 48.0f : d > 16.0f)
     hero->arrived = false;
   else
     hero->arrived = true;

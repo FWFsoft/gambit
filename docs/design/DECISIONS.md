@@ -61,6 +61,31 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-15: The crew steps out of harm the way a player would
+- **Decision:** Six fixes to how the CPU crew dodges, from the review of
+  every wipe in the 48-seed deaths-on batch (`docs/design/WIPES.md`). No
+  enemy numbers changed.
+  1. Out of a telegraph, a hero does not walk back through it to reach
+     their spot.
+  2. While dodging, a held button cannot start a new cast.
+  3. A hero planted by a cast costs the walk out at walking pace (a move
+     cancels the cast), not at speed 0.
+  4. A dodge blocked by a body for 250 ms tries another way out.
+  5. Toxic Surge's lines are judged as the 45-wide bands they are, not as
+     thin cones.
+  6. A dodge to a spot 40 away sets off at once.
+- **Pillars:** Clarity serves: the fights' telegraphs now mean to the CPU
+  crew what they mean to a player, so the sim measures the fights, not the
+  crew's blind spots. Comradery serves a little: a CPU crewmate in a human
+  crew no longer dies to a cone it was already out of. Strategic Crunch and
+  Creative Builds: neutral.
+- **Why:** All five wipes began with Isaac dying to something he could
+  have walked out of; none was the fight winning. Classed and fixed one by
+  one, never by making enemies weaker. Clear counts were not the goal.
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp`, `docs/design/WIPES.md`,
+  `tests/arena_sim.cpp` (finer crew trace), PR (wipe review)
+
 ## 2026-12-14: Each role's moment is called out on screen
 - **Decision:** the server notices three moments, and every client shows
   each one as a banner and a floating word over the hero, coloured by
