@@ -63,6 +63,7 @@ int main(int argc, char* argv[]) {
     return EXIT_FAILURE;
   }
   Logger::info("Hosting map " + mapPath);
+  ServerGameState::hostedMap = mapPath;
 
   CollisionSystem collisionSystem(map.getCollisionShapes(), &map.terrain());
   Logger::info("Collision system initialized with " +

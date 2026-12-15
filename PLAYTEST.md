@@ -210,6 +210,12 @@ For friends outside your network, forward UDP 1234 to the host or use a
 virtual LAN tool (Tailscale, ZeroTier) and connect to that address.
 Everyone must run the same build.
 
+The map and mode are the server's to choose: start it with `--instance`
+(or `--training`, `--map <path>`), and each client loads whatever the
+server hosts when it joins, whatever flags the client was given. A client
+that was set for another map says so in its log ("The server hosts ...:
+loading the server's map").
+
 ## What is real and what is placeholder
 
 - **Characters:** Wade, El Presidente, Suds and Gravon are built by the sprite forge

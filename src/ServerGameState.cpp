@@ -391,6 +391,17 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
 
   Logger::info("Player " + std::to_string(playerId) + " joined");
 
+  // The map first, before anything the client draws on it.
+  if (!hostedMap.empty()) {
+    MapInfoPacket mapInfo;
+    mapInfo.path = hostedMap;
+    mapInfo.mode = MatchDirector::instanceMode   ? MapMode::Instance
+                   : MatchDirector::trainingMode ? MapMode::Training
+                   : MatchDirector::packTrialMode ? MapMode::PackTrial
+                                                  : MapMode::Arena;
+    server->send(e.clientId, serialize(mapInfo));
+  }
+
   // Send new player's own PlayerJoined packet to them FIRST
   // (so they recognize it as their local player before receiving existing
   // players)
@@ -633,6 +644,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 }
 
 bool ServerGameState::autopilotHumans = false;
+std::string ServerGameState::hostedMap;
 bool ServerGameState::useCrewBrain = true;
 
 void ServerGameState::spaceCrew(float dtMs) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <optional>
 
 #include "CrewBrain.h"
@@ -33,6 +34,10 @@ class ServerGameState {
   // --autoplay (demo recordings): human heroes are driven by the CPU pilot
   // too, and their own input is ignored.
   static bool autopilotHumans;
+  // The map this server hosts (server_main sets it). Sent to each client
+  // first on join (MapInfoPacket), so the client loads it. Empty: none
+  // sent (embedded play, where client and server share the process).
+  static std::string hostedMap;
   // CPU heroes run on the crew brain (navmesh crowd, coordinator and
   // rotation trees). False: the classic CrewPilot rules.
   static bool useCrewBrain;

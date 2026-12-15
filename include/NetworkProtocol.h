@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "ArenaData.h"
@@ -40,7 +41,8 @@ enum class PacketType : uint8_t {
   AbandonMatch = 31,       // Client → Server (left to the menu for good)
   BuildFieldStation = 32,  // Client → Server (spend scrap: suit in the wild)
   HelpPing = 33,           // Both ways: "I need help" (server stamps who/where)
-  CombatLog = 34           // Server → Client: a hero lost health (who, what)
+  CombatLog = 34,          // Server → Client: a hero lost health (who, what)
+  MapInfo = 35             // Server → Client, first on join: the map it hosts
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -769,6 +771,22 @@ struct CombatLogPacket {
   char what[COMBAT_LOG_NAME] = {};  // the mechanic ("" for a plain hit)
 };
 constexpr size_t COMBAT_LOG_BYTES = 1 + 1 + 4 + 4 + 4 + 4 + 2 * COMBAT_LOG_NAME;
+
+// The map the server hosts and how it runs it, sent to each client first
+// thing on join, so a client loads the server's map whatever flags it was
+// started with (PLAYTEST.md).
+namespace MapMode {
+constexpr uint8_t Arena = 0;
+constexpr uint8_t Instance = 1;
+constexpr uint8_t Training = 2;
+constexpr uint8_t PackTrial = 3;
+}  // namespace MapMode
+constexpr size_t MAP_INFO_PATH_MAX = 200;
+struct MapInfoPacket {
+  PacketType type = PacketType::MapInfo;
+  uint8_t mode = MapMode::Arena;
+  std::string path;  // e.g. assets/maps/instance0.tmx
+};
 // Copies a name into a packet's field, cut to fit and always terminated.
 inline void setCombatLogName(char (&field)[COMBAT_LOG_NAME], const char* name) {
   size_t i = 0;
@@ -855,6 +873,8 @@ std::vector<uint8_t> serialize(const HelpPingPacket& packet);
 HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const CombatLogPacket& packet);
 CombatLogPacket deserializeCombatLog(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const MapInfoPacket& packet);
+MapInfoPacket deserializeMapInfo(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const InfusionCombinePacket& packet);
 InfusionCombinePacket deserializeInfusionCombine(const uint8_t* data,
                                                  size_t size);

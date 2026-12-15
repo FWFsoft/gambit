@@ -95,6 +95,19 @@ TEST(ArenaPlayerStateRoundTrip) {
   assert(q.hellbrand == 7 && q.hellbrandSecs == 13);
 }
 
+TEST(MapInfoRoundTrip) {
+  // The map a server hosts reaches the joining client whole.
+  MapInfoPacket info;
+  info.mode = MapMode::Instance;
+  info.path = "assets/maps/instance0.tmx";
+  auto bytes = serialize(info);
+  assert(bytes.size() == 3 + info.path.size());
+  assert(bytes[0] == static_cast<uint8_t>(PacketType::MapInfo));
+  MapInfoPacket out = deserializeMapInfo(bytes.data(), bytes.size());
+  assert(out.mode == MapMode::Instance);
+  assert(out.path == "assets/maps/instance0.tmx");
+}
+
 TEST(CombatLogRoundTrip) {
   CombatLogPacket log;
   log.kind = CombatLogKind::Dot;
