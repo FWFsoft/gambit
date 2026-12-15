@@ -845,6 +845,9 @@ int main() {
   test_ClientInputSerialization();
   test_ArenaPlayerStateRoundTrip();
   test_HelpPingRoundTrip();
+  test_MapInfoRoundTrip();
+  test_LobbyCursorRoundTrip();
+  test_CombatLogRoundTrip();
   test_ArenaPacketsRoundTrip();
   test_StateUpdateSerialization();
   test_PlayerJoinedSerialization();
