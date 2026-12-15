@@ -187,18 +187,86 @@ def write_captions(out, events, prs, hero):
             for f, t in events]
 
 
+# The role-moment clips capture.sh records (moment_<name>.mp4): who, and
+# what to watch for, so the viewer knows what each clip is trying to show.
+MOMENTS = [
+    ("mina", "Mina's opening burst",
+     "The pilot plays Mina into a fresh pull. Watch her damage bar race "
+     "ahead in the first 6 s; the OPENING BURST banner names her total."),
+    ("volgore", "Volgore's fast pull",
+     "The pilot plays Volgore into the same pull. Watch every enemy of the "
+     "pack turn onto him in the first seconds; the CLEAN PULL banner says "
+     "how many he holds."),
+    ("isaac", "Isaac's save",
+     "The pilot plays Isaac at the bosses until he makes a save (rare). "
+     "Watch the crewmate's health bar: a hit that would have downed them "
+     "leaves them standing, and the SAVE banner names who Isaac kept up."),
+    ("zephyr", "Zephyr on the Brood Overlord's Toxic Atrophy",
+     "The pilot plays Zephyr at Boss 2. Watch the big violet cast bar: "
+     "Toxic Atrophy comes three times in a row, and it reads INTERRUPTED "
+     "when Zephyr stops it. The question for the demo is whether he can "
+     "stop all three alone."),
+]
+
+
+def moments_html(out):
+    clips = [m for m in MOMENTS if (out / f"moment_{m[0]}.mp4").exists()]
+    if not clips:
+        return ""
+    return ("<h2>Each role's moment</h2><p class=\"meta\">One short clip a "
+            "role, at twice real speed, the camera on that hero. Cut around "
+            "the moment the game called out.</p>" +
+            "".join(f"<h3>{html.escape(t)}</h3><p>{html.escape(w)}</p>"
+                    f"<video src=\"moment_{n}.mp4\" controls muted "
+                    "playsinline></video>" for n, t, w in clips))
+
+
+def moments_page(a, out):
+    missing = [t for n, t, _ in MOMENTS
+               if not (out / f"moment_{n}.mp4").exists()]
+    note = ("" if not missing else "<p class=\"meta\">No clip (the moment "
+            "did not happen in the time given): " +
+            html.escape(", ".join(missing)) + ".</p>")
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alien Arena role moments, {html.escape(a.started[:10])}</title>
+<meta name="claude:search" content="Short recorded clips from the game Alien Arena, one per hero role: a striker's opening burst, a healer's save, a tank's pull and an interrupt on a boss's chained cast. Each clip has a caption saying what to watch for. Dark page of videos.">
+<style>
+:root {{ color-scheme:dark; }}
+* {{ box-sizing:border-box; min-width:0; }}
+body {{ background:#101218; color:#e6e6ea; font:16px/1.5 system-ui,sans-serif;
+       margin:0 auto; max-width:1000px; padding:24px; }}
+h1 {{ font-size:24px; margin:0 0 4px; }} h2 {{ font-size:18px; margin:28px 0 8px; }}
+h3 {{ font-size:15px; margin:20px 0 4px; }} p {{ margin:0 0 8px; }}
+.meta {{ color:#9a9caa; }} video {{ width:100%; border-radius:6px; background:#000; }}
+</style></head><body>
+<h1>Each role's moment</h1>
+<p class="meta">Main at {html.escape(a.commit)}, recorded {html.escape(a.started)}.
+Nobody playing: the CPU pilot plays the hero named, the CPU crew the rest.</p>
+{note}
+{moments_html(out)}
+</body></html>
+"""
+    (out / "index.html").write_text(page)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--since", default="")
     ap.add_argument("--out", required=True)
     ap.add_argument("--commit", required=True)
     ap.add_argument("--started", required=True)
-    ap.add_argument("--hero", required=True)
+    ap.add_argument("--hero", default="")
+    ap.add_argument("--moments-only", action="store_true")
     ap.add_argument("--frames", type=int, default=0)
     ap.add_argument("--log", default="")
     ap.add_argument("--sim", default="")
     ap.add_argument("--events", default="")
     a = ap.parse_args()
+    if a.moments_only:
+        moments_page(a, Path(a.out))
+        return
 
     args, label = since_args(a.since)
     prs = merged_prs(args)
@@ -278,6 +346,7 @@ other three, one instance run from the crash site.</p>
 <h2>Through the run</h2>
 <img src="contact.jpg" alt="Twelve frames from the run, in order">
 {boss_html}
+{moments_html(out)}
 {route_html}
 <h2>Merged since the last check-in ({html.escape(label)})</h2>
 <ul>{li(pr_items)}</ul>
