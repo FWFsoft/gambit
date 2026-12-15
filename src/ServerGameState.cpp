@@ -147,6 +147,7 @@ ServerGameState::ServerGameState(NetworkServer* server,
     cpuBuilds.erase(id);
     this->server->broadcastPacket(serialize(PlayerLeftPacket{PacketType::PlayerLeft, id}));
   };
+  hooks.runStarted = [this]() { startMeterRun(); };
   director = std::make_unique<MatchDirector>(
       players, enemySystem.get(), abilitySystem.get(), shipX, shipY,
       worldWidth, worldHeight, hooks, managedCrew);
@@ -388,6 +389,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
 
   players[playerId] = player;
   director->onPlayerJoined(players[playerId]);
+  meterSent.clear();  // the newcomer gets every hero's meters next send
 
   Logger::info("Player " + std::to_string(playerId) + " joined");
 
@@ -917,6 +919,75 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Broadcast state update every frame
   broadcastStateUpdate();
+  broadcastMeters(e.deltaTime);
+}
+
+MeterLedgerPacket ServerGameState::meterTotals(uint32_t heroId) const {
+  static_assert(AbilitySystem::Ledger::N == METER_SOURCES,
+                "the meter packet carries every ledger bucket");
+  MeterLedgerPacket out;
+  out.heroId = heroId;
+  out.run = meterRun;
+  const auto& ledgers = abilitySystem->ledgers();
+  auto it = ledgers.find(heroId);
+  if (it == ledgers.end()) return out;
+  const AbilitySystem::Ledger& l = it->second;
+  auto whole = [](float v) {
+    return static_cast<uint32_t>(std::max(0.0f, std::round(v)));
+  };
+  for (int i = 0; i < METER_SOURCES; i++) {
+    out.damage[i] = whole(l.damage[i]);
+    out.healing[i] = whole(l.heal[i]);
+    out.threat[i] = whole(l.threat[i]);
+    out.interrupts[i] = static_cast<uint16_t>(
+        std::min(65535, std::max(0, l.kicksHard[i] + l.kicksSoft[i])));
+  }
+  return out;
+}
+
+void ServerGameState::startMeterRun() {
+  // The ledger is never reset (ArenaSim reads it across runs): the meters
+  // count from what it held when the run began.
+  meterRun++;
+  meterBase.clear();
+  meterSent.clear();
+  for (const auto& [id, ledger] : abilitySystem->ledgers()) {
+    meterBase[id] = meterTotals(id);
+  }
+  meterClockMs = METER_SEND_MS;  // send the zeros straight away
+}
+
+void ServerGameState::broadcastMeters(float dtMs) {
+  meterClockMs += dtMs;
+  if (meterClockMs < METER_SEND_MS) return;
+  meterClockMs = 0.0f;
+  for (const auto& [id, player] : players) {
+    if (player.characterId == 0) continue;
+    MeterLedgerPacket now = meterTotals(id);
+    auto base = meterBase.find(id);
+    if (base != meterBase.end()) {
+      for (int i = 0; i < METER_SOURCES; i++) {
+        auto less = [](auto v, auto b) { return v > b ? v - b : 0; };
+        now.damage[i] = less(now.damage[i], base->second.damage[i]);
+        now.healing[i] = less(now.healing[i], base->second.healing[i]);
+        now.threat[i] = less(now.threat[i], base->second.threat[i]);
+        now.interrupts[i] = static_cast<uint16_t>(
+            less(now.interrupts[i], base->second.interrupts[i]));
+      }
+    }
+    auto sent = meterSent.find(id);
+    auto same = [](const MeterLedgerPacket& a, const MeterLedgerPacket& b) {
+      return a.run == b.run &&
+             std::equal(a.damage, a.damage + METER_SOURCES, b.damage) &&
+             std::equal(a.healing, a.healing + METER_SOURCES, b.healing) &&
+             std::equal(a.threat, a.threat + METER_SOURCES, b.threat) &&
+             std::equal(a.interrupts, a.interrupts + METER_SOURCES,
+                        b.interrupts);
+    };
+    if (sent != meterSent.end() && same(sent->second, now)) continue;
+    meterSent[id] = now;
+    server->broadcastPacket(serialize(now));
+  }
 }
 
 void ServerGameState::handleEnemyDeaths() {

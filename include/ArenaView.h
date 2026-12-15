@@ -399,16 +399,20 @@ class ArenaView {
   void drawStatusBar();
   void drawInstanceBar();  // an instance run (INSTANCE_0.md)
   void drawScoreboard(bool expanded);
-  // Live damage and healing meters for the current fight (under the
-  // scoreboard). A fight starts at the first damage or healing after 5 s
-  // of quiet and is shown, frozen, until the next one starts.
+  // Live meters under the scoreboard (MeterBook.h). Each window shows one
+  // stat for one segment; its header switches both, and hovering a hero's
+  // bar lists the sources behind the number.
   void drawMeters();
-  struct MeterFight {
-    std::unordered_map<uint32_t, uint32_t> damageBase, healBase;
-    std::unordered_map<uint32_t, uint32_t> damageLast, healLast;
-    float startS = 0.0f, lastChangeS = -1e9f;
-    bool any = false;
-  } meters;
+  struct MeterWindow {
+    Meters::Stat stat = Meters::Stat::Damage;
+    Meters::Segment segment = Meters::Segment::Current;
+  };
+  std::vector<MeterWindow> meterWindows = {
+      {Meters::Stat::Damage, Meters::Segment::Current},
+      {Meters::Stat::Healing, Meters::Segment::Current}};
+  // Draws one window at y and returns where the next one goes.
+  float drawMeterWindow(size_t index, float x, float y, float width);
+  std::string meterSourceName(uint32_t heroId, const Meters::Source& s) const;
   void drawBanners();
   void drawMinimap();
   void drawSuitScreen(bool intermission);

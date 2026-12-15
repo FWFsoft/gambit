@@ -138,6 +138,23 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
       line.who = packet.who;
       line.what = packet.what;
       addLogLine(line);
+      // Damage taken, by what dealt it, for the meters.
+      std::string source;
+      switch (packet.kind) {
+        case CombatLogKind::Hit:
+          source = line.what.empty() ? line.who : line.who + ": " + line.what;
+          break;
+        case CombatLogKind::Dot:
+          source = Text::fmt(Text::Id::MeterTakenDot, {{"effect", line.what}});
+          break;
+        case CombatLogKind::Shared:
+          source = Text::cstr(Text::Id::MeterTakenShared);
+          break;
+        default:
+          source = Text::cstr(Text::Id::MeterTakenOther);
+          break;
+      }
+      meterNumbers.addTaken(packet.heroId, source, packet.amount, nowSeconds());
       if (packet.healthAfter <= 0.0f) {
         // The hit that downed them: the recap's headline.
         line.kind = LOG_DOWN;
@@ -145,6 +162,10 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
       }
       break;
     }
+    case PacketType::MeterLedger:
+      meterNumbers.setLedger(deserializeMeterLedger(e.data, e.size),
+                             nowSeconds());
+      break;
     case PacketType::GameEvent:
       eventCount++;
       onGameEvent(deserializeGameEvent(e.data, e.size));

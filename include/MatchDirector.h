@@ -34,6 +34,8 @@ class MatchDirector {
     // footprint changes.
     std::function<void(int tier)> setShipTier;
     std::function<void(uint32_t)> cpuRemoved;
+    // A match or an instance run began: the meters start again.
+    std::function<void()> runStarted;
   };
 
   MatchDirector(std::unordered_map<uint32_t, Player>& players,

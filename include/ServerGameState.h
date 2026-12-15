@@ -122,6 +122,15 @@ class ServerGameState {
   void processEquipItem(uint32_t clientId, const uint8_t* data, size_t size);
   void broadcastStateUpdate();
   void broadcastInventoryUpdate(uint32_t playerId);
+  // The meters (MeterLedgerPacket): each hero's ledger since the run
+  // started, sent every METER_SEND_MS to everyone when it moved.
+  static constexpr float METER_SEND_MS = 500.0f;
+  float meterClockMs = 0.0f;
+  uint16_t meterRun = 0;
+  std::unordered_map<uint32_t, MeterLedgerPacket> meterBase, meterSent;
+  MeterLedgerPacket meterTotals(uint32_t heroId) const;
+  void startMeterRun();
+  void broadcastMeters(float dtMs);
 
   // Helper methods for player spawning
   Player createPlayer(uint32_t playerId);

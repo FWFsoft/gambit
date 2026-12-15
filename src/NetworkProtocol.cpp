@@ -1401,3 +1401,53 @@ LobbyCursorPacket deserializeLobbyCursor(const uint8_t* data, size_t size) {
   packet.pickId = readUint8(data + 6);
   return packet;
 }
+
+std::vector<uint8_t> serialize(const MeterLedgerPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint32(buffer, packet.heroId);
+  writeUint16(buffer, packet.run);
+  uint8_t count = 0;
+  for (int i = 0; i < METER_SOURCES; i++) {
+    if (packet.damage[i] || packet.healing[i] || packet.threat[i] ||
+        packet.interrupts[i]) {
+      count++;
+    }
+  }
+  writeUint8(buffer, count);
+  for (int i = 0; i < METER_SOURCES; i++) {
+    if (!(packet.damage[i] || packet.healing[i] || packet.threat[i] ||
+          packet.interrupts[i])) {
+      continue;
+    }
+    writeUint8(buffer, static_cast<uint8_t>(i));
+    writeUint32(buffer, packet.damage[i]);
+    writeUint32(buffer, packet.healing[i]);
+    writeUint32(buffer, packet.threat[i]);
+    writeUint16(buffer, packet.interrupts[i]);
+  }
+  assert(buffer.size() == METER_LEDGER_HEAD + count * METER_LEDGER_ENTRY);
+  return buffer;
+}
+
+MeterLedgerPacket deserializeMeterLedger(const uint8_t* data, size_t size) {
+  assert(size >= METER_LEDGER_HEAD);
+  assert(data[0] == static_cast<uint8_t>(PacketType::MeterLedger));
+  MeterLedgerPacket packet;
+  packet.heroId = readUint32(data + 1);
+  packet.run = readUint16(data + 5);
+  const size_t count = readUint8(data + 7);
+  assert(count <= static_cast<size_t>(METER_SOURCES));
+  assert(size == METER_LEDGER_HEAD + count * METER_LEDGER_ENTRY);
+  size_t at = METER_LEDGER_HEAD;
+  for (size_t n = 0; n < count; n++) {
+    const int i = readUint8(data + at);
+    assert(i < METER_SOURCES);
+    packet.damage[i] = readUint32(data + at + 1);
+    packet.healing[i] = readUint32(data + at + 5);
+    packet.threat[i] = readUint32(data + at + 9);
+    packet.interrupts[i] = readUint16(data + at + 13);
+    at += METER_LEDGER_ENTRY;
+  }
+  return packet;
+}
