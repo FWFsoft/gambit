@@ -61,6 +61,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: The dungeon HUD names the segment, without the arena's prompts
+- **Decision:** In an instance run the header names the segment you are in
+  (THE YARD, THE BROOD PENS, THE ALTAR APPROACH, from the doors opened)
+  instead of THE YARD all run. The arena's "Carrying N scrap: bank it in
+  the ring around the ship" line and the DAYBREAK "Go anywhere. Night
+  falls where you stand" banner no longer show there.
+- **Pillars:** Clarity (serves): the screen says where you are and drops
+  instructions for systems the dungeon doesn't have (INSTANCE_0.md: scrap
+  banking and night are off for now).
+- **Why:** Found while checking the bar's "rooms read as a place" line on
+  main. Scrap still drops in the dungeon; whether it should is a separate
+  question for a human (it no longer tells you to bank it).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaHud.cpp`, `src/MatchDirector.cpp`,
+  `assets/text/en.txt` (`hud.instance.*`)
+
+---
+
 ## 2026-12-16: One page on your role, and a way back
 - **Decision:** After Confirm (or Lock in, co-op) on hero select, one page
   tells you your role: your job in one line, four tips on how to do it,
