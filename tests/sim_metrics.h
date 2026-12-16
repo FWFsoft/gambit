@@ -255,6 +255,10 @@ struct Avoidance {
     lostBy[e.playerId] += e.amount;
     lostBySecond[e.playerId][tick / HZ] += e.amount;
     if (e.dangerId == 0) return false;
+    // Taken for a crewmate (Isaac's Intercession and Martyr's Vow): where
+    // the sharer stood had nothing to do with it. Counted as his walk-ins,
+    // these were most of Isaac's Crushing Blow and Corrosive Bite hits.
+    if (e.cause == HealthLedger::Cause::Shared) return false;
     auto it = seen.find(e.dangerId);
     if (it == seen.end()) return false;
     const Seen& s = it->second;
