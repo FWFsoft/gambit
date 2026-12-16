@@ -57,6 +57,9 @@ class UISystem {
   // Menu rendering
   void renderTitleScreen();
   void renderCharacterSelect();
+  // The role page: after Confirm, one screen on the chosen hero's role,
+  // then into the run (or Lock in, co-op) or back to hero select.
+  void renderRoleBrief(bool coop, const MatchStatePacket* match);
   void renderMainMenu();
   void renderSettingsPanel();
   // Tell the music and sound systems the current audio settings.
@@ -118,6 +121,8 @@ class UISystem {
   // The character you left a running match with for the main menu (0: not
   // away). Rejoin picks it again; Abandon gives the place up (issue #52).
   uint32_t awayCharacterId = 0;
+  // The hero whose role page is up (0: none).
+  uint32_t roleBriefFor = 0;
   std::deque<Notification> notifications;  // Active pickup notifications
   std::deque<ObjectiveNotification>
       objectiveNotifications;  // Active objective notifications

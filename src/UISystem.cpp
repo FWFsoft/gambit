@@ -25,6 +25,7 @@
 #include "ItemRegistry.h"
 #include "Logger.h"
 #include "MapSelectionState.h"
+#include "MatchDirector.h"
 #include "NetworkClient.h"
 #include "Player.h"
 #include "Texture.h"
@@ -477,6 +478,10 @@ void UISystem::renderCharacterSelect() {
     GameStateManager::instance().transitionTo(GameState::Playing);
     return;
   }
+  if (roleBriefFor != 0) {
+    renderRoleBrief(coop, match);
+    return;
+  }
   auto lockedOf = [&](uint32_t id) -> uint32_t {
     if (!match) return 0;
     for (const auto& p : match->players) {
@@ -898,12 +903,8 @@ void UISystem::renderCharacterSelect() {
     if (ImGui::Button(Text::cstr(coop ? Text::Id::LobbyLockIn
                                       : Text::Id::CharSelConfirm),
                       ImVec2(coop ? 200 : 300, 50))) {
-      // Save selection to state (the server hears of it on the next update)
-      CharacterSelectionState::instance().setSelectedCharacter(
-          selectedCharacterId);
-
-      // Alone: straight in. Co-op: stay, and go in when the host starts.
-      if (!coop) GameStateManager::instance().transitionTo(GameState::Playing);
+      // First the role page; it commits the pick (renderRoleBrief).
+      roleBriefFor = selectedCharacterId;
     }
   } else {
     ImGui::BeginDisabled();
@@ -954,6 +955,158 @@ void UISystem::renderCharacterSelect() {
       sentPick = pick;
     }
   }
+}
+
+namespace {
+
+struct RoleText {
+  Text::Id job, how, moment;
+};
+
+RoleText roleText(Arena::Archetype role) {
+  switch (role) {
+    case Arena::Archetype::Defender:
+      return {Text::Id::RoleDefenderJob, Text::Id::RoleDefenderHow,
+              Text::Id::RoleDefenderMoment};
+    case Arena::Archetype::Winger:
+      return {Text::Id::RoleWingerJob, Text::Id::RoleWingerHow,
+              Text::Id::RoleWingerMoment};
+    case Arena::Archetype::Striker:
+      return {Text::Id::RoleStrikerJob, Text::Id::RoleStrikerHow,
+              Text::Id::RoleStrikerMoment};
+    case Arena::Archetype::Playmaker:
+      return {Text::Id::RolePlaymakerJob, Text::Id::RolePlaymakerHow,
+              Text::Id::RolePlaymakerMoment};
+  }
+  assert(false && "a crew role has role text");
+  return {Text::Id::RoleDefenderJob, Text::Id::RoleDefenderHow,
+          Text::Id::RoleDefenderMoment};
+}
+
+}  // namespace
+
+void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
+  const CharacterDefinition* hero =
+      CharacterRegistry::instance().getCharacter(roleBriefFor);
+  const Arena::KitInfo* kit = Arena::kitInfo(roleBriefFor);
+  if (!hero || !kit) {
+    roleBriefFor = 0;
+    return;
+  }
+  const RoleText words = roleText(kit->archetype);
+  const ImVec2 screen = ImGui::GetIO().DisplaySize;
+  const ImVec4 gold(1.0f, 0.82f, 0.35f, 1.0f);
+
+  // Under the screen's title, as tall as what it says.
+  const float width = std::min(900.0f, screen.x - 60.0f);
+  ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, 110.0f), ImGuiCond_Always,
+                          ImVec2(0.5f, 0.0f));
+  ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f),
+                                      ImVec2(width, screen.y - 200.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f, 18.0f));
+  ImGui::Begin("##RoleBrief", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                   ImGuiWindowFlags_AlwaysAutoResize);
+
+  // Art on the left, the role on the right.
+  Texture* art = TextureManager::instance().get(hero->getCharacterPreviewPath());
+  const float artW = 220.0f;
+  if (art && art->isLoaded()) {
+    ImGui::Image((ImTextureID)(intptr_t)art->getID(), ImVec2(artW, artW * 1.5f));
+    ImGui::SameLine(0.0f, 24.0f);
+  }
+  ImGui::BeginGroup();
+  ImGui::SetWindowFontScale(1.8f);
+  ImGui::TextUnformatted(
+      Text::fmt(Text::Id::RoleBriefTitle,
+                {{"hero", hero->name},
+                 {"role", Arena::archetypeName(kit->archetype)}})
+          .c_str());
+  ImGui::SetWindowFontScale(1.0f);
+  ImGui::Spacing();
+  ImGui::TextColored(gold, "%s", Text::cstr(Text::Id::RoleBriefJobHeading));
+  ImGui::SetWindowFontScale(1.25f);
+  ImGui::TextWrapped("%s", Text::cstr(words.job));
+  ImGui::SetWindowFontScale(1.0f);
+  ImGui::Spacing();
+  ImGui::TextColored(gold, "%s", Text::cstr(Text::Id::RoleBriefHowHeading));
+  // One line a tip, separated by '|' in the text table.
+  const std::string how = Text::get(words.how);
+  size_t from = 0;
+  while (from <= how.size()) {
+    const size_t bar = how.find('|', from);
+    const std::string tip =
+        how.substr(from, bar == std::string::npos ? std::string::npos : bar - from);
+    ImGui::Bullet();
+    ImGui::TextWrapped("%s", tip.c_str());
+    if (bar == std::string::npos) break;
+    from = bar + 1;
+  }
+  ImGui::Spacing();
+  ImGui::TextColored(gold, "%s", Text::cstr(Text::Id::RoleBriefMomentHeading));
+  ImGui::TextWrapped("%s", Text::cstr(words.moment));
+  ImGui::Spacing();
+  ImGui::TextColored(gold, "%s", Text::cstr(Text::Id::RoleBriefCrewHeading));
+  for (auto role : Arena::CREW_ROLES) {
+    if (role == kit->archetype) continue;
+    std::string who;
+    if (match) {
+      for (const auto& p : match->players) {
+        const Arena::KitInfo* theirs = Arena::kitInfo(p.characterId);
+        if (!theirs || theirs->archetype != role) continue;
+        const CharacterDefinition* c =
+            CharacterRegistry::instance().getCharacter(p.characterId);
+        if (c) who = c->name + (isCpuPlayer(p.playerId) ? " (CPU)" : "");
+      }
+    }
+    if (who.empty()) {
+      // Nobody holds it yet: the CPU will, with the roster's hero.
+      for (uint32_t id : Arena::charactersForRole(role)) {
+        const CharacterDefinition* c =
+            CharacterRegistry::instance().getCharacter(id);
+        if (c && Arena::isOnRoster(id)) {
+          who = c->name + " (CPU)";
+          break;
+        }
+      }
+    }
+    if (who.empty()) continue;
+    ImGui::TextUnformatted(
+        Text::fmt(Text::Id::RoleBriefCrewLine,
+                  {{"role", Arena::archetypeName(role)}, {"hero", who}})
+            .c_str());
+  }
+  ImGui::TextDisabled("%s", Text::cstr(Text::Id::RoleBriefCrewCpu));
+  ImGui::EndGroup();
+  ImGui::End();
+  ImGui::PopStyleVar();
+
+  // The two ways on, under the page.
+  ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y - 50.0f),
+                          ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowBgAlpha(0.8f);
+  ImGui::Begin("##RoleBriefButtons", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
+  if (ImGui::Button(Text::cstr(Text::Id::RoleBriefBack), ImVec2(260, 50))) {
+    roleBriefFor = 0;
+  }
+  ImGui::SameLine();
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.55f, 0.3f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.68f, 0.38f, 1.0f));
+  if (ImGui::Button(Text::cstr(coop ? Text::Id::LobbyLockIn
+                                    : Text::Id::RoleBriefStart),
+                    ImVec2(260, 50))) {
+    // Save the pick (the server hears of it on the next update). Alone:
+    // straight in. Co-op: back on the lobby, locked in, until the host
+    // starts.
+    CharacterSelectionState::instance().setSelectedCharacter(roleBriefFor);
+    roleBriefFor = 0;
+    if (!coop) GameStateManager::instance().transitionTo(GameState::Playing);
+  }
+  ImGui::PopStyleColor(2);
+  ImGui::End();
 }
 
 void UISystem::renderMainMenu() {
@@ -1221,11 +1374,13 @@ void UISystem::renderPauseMenu() {
   // Centered pause menu
   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
   ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  // Instance runs add Change hero and Restart run; the browser has no Quit.
+  float pauseH = 250.0f;
 #ifdef __EMSCRIPTEN__
-  ImGui::SetNextWindowSize(ImVec2(300, 200), ImGuiCond_Always);  // no Quit
-#else
-  ImGui::SetNextWindowSize(ImVec2(300, 250), ImGuiCond_Always);
+  pauseH -= 50.0f;
 #endif
+  if (MatchDirector::instanceMode) pauseH += 96.0f;
+  ImGui::SetNextWindowSize(ImVec2(300, pauseH), ImGuiCond_Always);
 
   ImGui::Begin((Text::get(Text::Id::PauseWindowTitle) + "###Paused").c_str(),
                nullptr,
@@ -1249,6 +1404,29 @@ void UISystem::renderPauseMenu() {
   }
 
   ImGui::Spacing();
+
+  // An instance run: change hero (give up this place, pick again) or start
+  // the run over from the entrance (the host, for everyone).
+  if (MatchDirector::instanceMode) {
+    if (ImGui::Button(Text::cstr(Text::Id::PauseChangeHero), ImVec2(-1, 40))) {
+      clientPrediction->sendToServer(serialize(AbandonMatchPacket()));
+      CharacterSelectionState::instance().reset();
+      clientPrediction->resetCharacterSelection();
+      GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+    }
+    ImGui::Spacing();
+    const auto* arena = arenaView ? arenaView->arenaClient() : nullptr;
+    const bool host = arena && arena->hasMatch() &&
+                      arena->match().hostId == clientPrediction->getLocalPlayerId();
+    ImGui::BeginDisabled(!host);
+    if (ImGui::Button(Text::cstr(Text::Id::PauseRestartRun), ImVec2(-1, 40))) {
+      clientPrediction->sendToServer(serialize(RestartRunPacket()));
+      GameStateManager::instance().transitionTo(GameState::Playing);
+    }
+    ImGui::EndDisabled();
+    if (!host) ImGui::TextDisabled("%s", Text::cstr(Text::Id::PauseRestartHostOnly));
+    ImGui::Spacing();
+  }
 
   // Leave to the main menu. The match keeps running for the crew; this
   // client stops showing and playing it, and can Rejoin or Abandon there.

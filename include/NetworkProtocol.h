@@ -47,7 +47,8 @@ enum class PacketType : uint8_t {
   MeterLedger = 37,        // Server → Client: a hero's meter numbers by ability
   Hello = 38,              // Client → Server, first: the client's rejoin token
   Welcome = 39,            // Server → Client: the token to keep (a fresh join)
-  Rejoined = 40            // Server → Client: you are back on your hero
+  Rejoined = 40,           // Server → Client: you are back on your hero
+  RestartRun = 41          // Client → Server: the host starts the run over
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -744,6 +745,12 @@ struct AbandonMatchPacket {
   PacketType type = PacketType::AbandonMatch;
 };
 
+// An instance run, from the entrance again, for the whole crew. Only the
+// host's counts (MatchDirector::hostId).
+struct RestartRunPacket {
+  PacketType type = PacketType::RestartRun;
+};
+
 // "I need help" (one key). The client sends it bare; the server stamps the
 // sender and where they stand, rate-limits it, and sends it to everyone,
 // so the whole crew sees and hears the call.
@@ -927,6 +934,8 @@ std::vector<uint8_t> serialize(const ShipUpgradePacket& packet);
 ShipUpgradePacket deserializeShipUpgrade(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const AbandonMatchPacket& packet);
 AbandonMatchPacket deserializeAbandonMatch(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const RestartRunPacket& packet);
+RestartRunPacket deserializeRestartRun(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const BuildFieldStationPacket& packet);
 BuildFieldStationPacket deserializeBuildFieldStation(const uint8_t* data,
                                                      size_t size);
