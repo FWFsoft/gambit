@@ -182,14 +182,15 @@ class MatchDirector {
   // A Warden's prisoner broke free at (x, y) (issue #108): it drops scrap
   // and maybe an infusion, and whoever freed it scores.
   void onPrisonerFreed(float x, float y, uint32_t freerId);
+  // A fresh run: the map's mobs back in place, the crew at the entrance
+  // (after a result, or when the host restarts it).
+  void restartInstanceRun();
 
  private:
   InstanceRun run;
   std::unordered_set<uint32_t> counted;  // instance: deaths already counted
   void updateInstance(float dtMs);
   void startInstanceRun();
-  // A fresh run: the map's mobs back in place, the crew at the entrance.
-  void restartInstanceRun();
   std::unordered_map<uint32_t, Player>& players;
   const TerrainGrid* terrain = nullptr;
   uint8_t regionGenera[Arena::REGION_SLOTS] = {};
