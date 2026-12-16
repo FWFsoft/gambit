@@ -77,6 +77,140 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** include/ArenaData.h, src/ArenaData.cpp, src/ArenaView.cpp.
   Before/after: `docs/design/img/boss2_overlord_body.jpg`
 
+## 2026-12-16: Instance 0 look pass, segment 3: the way to the altar
+- **Decision:** segment 3 and Boss 3 get their own floor, light, height
+  and set pieces, from the story in `INSTANCE0_NARRATIVE.md`.
+  - **Floor and palette:** the walk from the pit is grey stone under a
+    cold light; the gate room is black basalt with embers in the grit
+    (the bound Colossus's fire); the forks redden halfway; the court and
+    the altar are red rock under red light.
+  - **Height:** the gate room is ringed by a ledge two levels up (open
+    where the ways in and out meet it); both forks climb three levels to
+    the court; the altar is a dais two levels above the court.
+  - **Light sources:** processional braziers along both forks, closer
+    together near the altar (orange, then red), and four around the
+    court; molten seams glowing in the gate room's walls; the altar's own
+    red light, the brightest scenery light on the map.
+  - **Set pieces:** the binding (seams in the walls around the
+    Colossus); the processional; four standing stones on the dais, one at
+    each corner Altar Rite's beams come from.
+- **Pillars:** **Clarity: serves.** The stones show where the beams will
+  start before the first cast. **Departs from the narrative, for
+  Clarity:** the story puts the molten cracks on the floor between the
+  conduits; they are in the walls instead, because Slag Spray's circles
+  and the Slag Whirls are on that floor. **Trade, flagged:** the Fiend's
+  red telegraphs sit on a red-lit floor; they still read (outlined, in
+  the screenshots), but with less contrast than on the old blue. If that
+  shows in play, cool the altar light before touching the telegraphs.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+- **Why it changes nothing that plays:** floor plan, walls, spawns,
+  collision unchanged; height is gameplay-neutral; the new kinds (brazier,
+  magma_seam, altar_stone, altar_heart) are looks only and not tether
+  anchors. ArenaSim seed 3 writes byte-identical metrics on main's map and
+  this one; walk check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py, src/ArenaWorld.cpp,
+  assets/maps/instance0.tmx. Before/after: `docs/design/img/instance0_look_seg3.jpg`
+
+## 2026-12-16: Instance 0 look pass, segment 2: the Brood Pens
+- **Decision:** segment 2 gets its own floor, light, height and set
+  pieces, from the story in `INSTANCE0_NARRATIVE.md` (same request as
+  segment 1).
+  - **Floor and palette:** the pens and their corridors are mud; the egg
+    rooms are moss; the Overlord's pit is marsh. Ambient props set the
+    sight light to a sick green through the pens and violet in the pit.
+  - **Height:** the walk down from the scrapyard ramps four levels to
+    pen level; the egg rooms are sunk two levels (their side corridors
+    ramp down); the Overlord's room is a pit, two levels down at the rim
+    and three at its middle, so the rim reads as a ledge.
+  - **Light sources:** brood sacs, veined pods half sunk into the walls,
+    pulse and light the floor green in the egg rooms and corridors and
+    violet around the pit.
+  - **Set pieces:** old cell bars along the pens corridor walls, the
+    station the Crest took over; the sunken egg rooms; the violet pit.
+- **Pillars:** **Clarity: serves.** Each room reads as a place, and the
+  sacs sit in the walls, never on walkable floor, so their glow can't be
+  mistaken for a ground hazard. **Trade, flagged:** green light in the
+  pens is close to the green of poison zones; the sacs are kept in the
+  walls and their pools dim (strength 5.5) so the zones stay brighter.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+- **Why it changes nothing that plays:** walkable floor, walls, spawns
+  are unchanged; height is gameplay-neutral; the new props are looks only
+  and not tether anchors. ArenaSim seed 3 writes byte-identical metrics on
+  main's map and this one; walk check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py, src/ArenaWorld.cpp,
+  assets/maps/instance0.tmx. Before/after: `docs/design/img/instance0_look_seg2.jpg`
+
+## 2026-12-16: Instance 0 look pass, segment 1: the Crest's yard
+- **Decision:** segment 1 gets its own floor, light, height and set
+  pieces, from the story in `INSTANCE0_NARRATIVE.md` (requested by a
+  human: "atmosphere for Instance 0... real care, no spend").
+  - **Floor and palette:** the yard is packed dirt with a beaten path to
+    the den; the scrapyard (Boss 1) is dark gravel. Each place sets the
+    colour of the crew's sight light through invisible `ambient` props
+    (the yard: warm dust), and dims it to half, so fires carry the scene.
+    Places without ambient props (the planet) keep the cool default.
+  - **Height:** the yard's four edge rooms are terraces three levels up,
+    with a sharp ledge; walkable ground that drops two or more levels
+    gets a lit lip (`drawBlockedEdges`). The den steps ramp up four levels
+    to the scrapyard, which stands above the yard.
+  - **Light sources:** a burn barrel beside every yard pack and two at
+    the entry, each lighting a warm pool with falloff; hull plates cut from
+    the crew's ship (in the ship's orange, with a stencil stripe) along
+    the den approach and the scrapyard's rim, sparking blue-white now and
+    then.
+  - **Set piece:** the Juggernaut's three Refit heaps, drawn where its
+    script puts them (they were invisible).
+- **Pillars:** **Clarity: serves.** You can tell where you are from one
+  frame, the scrapyard heaps show where the boss will climb, and ledges
+  read as high ground. Nothing new glows on the walkable floor that could
+  be mistaken for a hazard: fires stand on barrels, sparks on plates.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+  **Trade, flagged:** the yard is darker away from fires and heroes (sight
+  light at half strength). Heroes and enemies stay the brightest things on
+  screen. **Not yet:** terrace edges follow the tile grid and zigzag; a
+  ledge you walk up anywhere pops a hero up three levels in one tile.
+- **Why it changes nothing that plays:** the walkable floor, walls,
+  pillars, doors and spawns are the same; height is gameplay-neutral in
+  the engine; props are looks only and no new kind is a tether anchor.
+  ArenaSim seed 3 writes byte-identical metrics on the old and new map;
+  walk check 8/8.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py (new), tools/maps/generate_instance.py,
+  assets/maps/instance0.tmx, src/ArenaWorld.cpp (drawSetPiece, ambientAt,
+  sceneryLights), src/ArenaView.cpp (sight light tint, ledge lips),
+  include/ArenaView.h
+
+## 2026-12-16: Bloodletting puddles keep clear floor between them
+- **Decision:** a Bleeder's blood puddle never lands touching a live one:
+  every two puddles keep at least 70 px (about a body and a half) of
+  clean floor between their edges (`Inst::BLOOD_GAP`). A hit that would
+  break this leaves no puddle, and the Bleeder's next hit tries again.
+  The puddle's size, damage and life are unchanged.
+- **Pillars:** **Clarity: serves.** Puddles no longer merge into one
+  blood field, so a hero standing in one can see a way out that does not
+  run through the next. Comradery: serves (fewer deaths). Crunch and
+  Creative Builds: neutral. **Trade, flagged:** the floor holds fewer
+  puddles, so Bloodletting asks less of the tank. Damage taken from it
+  falls from 190 to 61 a run (80 seeds). If the pens should press harder,
+  raise `BLOOD_DPS` or shorten `BLOOD_EVERY_MS` rather than let puddles
+  touch again.
+- **Why:** requested by a human ("fix Bloodletting so the way out of one
+  pool doesn't cross the next"). Two crew-side tries (escape spots that
+  avoid other pools, path costs) did not move the number. Over 80 seeds
+  against main after #252: Bloodletting avoidable hits 1.75 -> 0.66 a run
+  (-1.09 +- 0.45), clean runs 75 -> 79, deaths 20 -> 5. Rattle Chains rose
+  1.00 -> 1.45 (+- 0.40, at the edge of noise); the line-8 count leaves
+  Rattle Chains out as a design call. No other mechanic moved beyond the
+  noise.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaData.h (`BLOOD_GAP`), src/EnemyInstance.cpp
+  (`bloodPuddle`)
+
 ## 2026-12-16: Toxic Surge's lines land where they were drawn
 - **Decision:** the Altar Chosen's Toxic Surge lines now land from the
   spot the Chosen stood on when they were drawn, the tell, not from where

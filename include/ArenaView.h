@@ -370,6 +370,14 @@ class ArenaView {
   // stands behind it, else 1. Heroes must never vanish (Clarity).
   float ghostAlpha(float left, float right, float top, float bottom, float frontY) const;
   void drawLandmark(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  // Instance 0's set pieces (docs/design/INSTANCE0_NARRATIVE.md): burn
+  // barrels, hull plates, scrap heaps... False if `prop` is none of them.
+  bool drawSetPiece(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  // The light a place casts on what the crew can see: the map's "ambient"
+  // props (Instance 0's segments) blended at (x, y). Writes the colour and
+  // a strength scale; false where no ambient prop reaches (the planet).
+  bool ambientAt(float x, float y, ArenaDraw::Rgb& colour,
+                 float& strength) const;
   void drawObjectiveSite(ImDrawList* dl, const ClientObjective& objective,
                          uint32_t id);
   void drawDistant(ImDrawList* dl);

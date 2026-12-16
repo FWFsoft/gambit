@@ -1531,10 +1531,15 @@ void ArenaView::collectLights(
           std::abs(source.y - camera->y) > halfH + radius) {
         continue;
       }
+      // A place with its own light (an instance segment's ambient props)
+      // colours this wash and dims it, so its fires and glows carry the
+      // scene (INSTANCE0_NARRATIVE.md). Elsewhere: the cool default.
+      Rgb tint{C::SIGHT_LIGHT_R, C::SIGHT_LIGHT_G, C::SIGHT_LIGHT_B};
+      float scale = 1.0f;
+      ambientAt(source.x, source.y, tint, scale);
       out.push_back({source.x, source.y - liftAt(source.x, source.y), radius,
-                     C::SIGHT_LIGHT_R,
-                     C::SIGHT_LIGHT_G, C::SIGHT_LIGHT_B,
-                     C::SIGHT_LIGHT_STRENGTH, 1.0f});
+                     tint.r, tint.g, tint.b,
+                     C::SIGHT_LIGHT_STRENGTH * scale, 1.0f});
     }
   }
 
@@ -1716,12 +1721,24 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
       {0, 1, 0, 1, 1, 1},   // lower left
       {0, -1, 0, 0, 1, 0},  // upper right
   };
+  // A ledge: walkable ground that drops this many levels to the next tile
+  // gets a lit lip, so a terrace reads as high ground (Clarity).
+  constexpr int LEDGE_LEVELS = 2;
+  const ImU32 lip = IM_COL32(215, 205, 188, 120);
   for (int ty = y0; ty <= y1; ty++) {
     for (int tx = x0; tx <= x1; tx++) {
       if (grid->blockedTile(tx, ty)) continue;
       for (const Side& side : SIDES) {
         int nx = tx + side.dx, ny = ty + side.dy;
-        if (!grid->inBounds(nx, ny) || !grid->blockedTile(nx, ny)) continue;
+        if (!grid->inBounds(nx, ny)) continue;
+        if (!grid->blockedTile(nx, ny)) {
+          if (grid->levelOf(tx, ty) - grid->levelOf(nx, ny) >= LEDGE_LEVELS) {
+            ImVec2 a = corner(tx + side.ax, ty + side.ay);
+            ImVec2 b = corner(tx + side.bx, ty + side.by);
+            dl->AddLine(a, b, lip, 1.5f);
+          }
+          continue;
+        }
         ImVec2 a = corner(tx + side.ax, ty + side.ay);
         ImVec2 b = corner(tx + side.bx, ty + side.by);
         // Sea and lakes sit low (level 2 and under); anything else blocked
