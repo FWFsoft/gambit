@@ -1895,8 +1895,11 @@ void ArenaView::drawGround(ImDrawList* dl) {
     float fadeOut = std::min(1.0f, (zone.lifeMs - zone.ageMs) / 400.0f);
     float alpha = std::max(0.0f, std::min(fadeIn, fadeOut));
     // Enemy hazards are outlined in red so "don't stand here" is unmistakable.
+    // An ink stroke under it keeps it readable on any lit floor (the
+    // altar's red, the pens' light): DECISIONS.md, telegraph contrast.
     ImU32 edge = zone.fromEnemy ? themeColor(VfxTheme::Danger, 0.8f * alpha)
                                 : themeColor(zone.theme, 0.7f * alpha);
+    const ImU32 inkEdge = IM_COL32(8, 4, 6, static_cast<int>(190 * alpha));
 
     if (zone.variant == Arena::JeffMode::BiomassZone) {
       // Remains of a slain enemy: a glowing heap that pulses brighter as it
@@ -1940,6 +1943,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
         dl->AddCircleFilled(p, r + zone.radius * 0.25f,
                             themeColor(zone.theme, 0.10f * alpha), 24);
       }
+      if (zone.fromEnemy) dl->AddCircle(centre, zone.radius, inkEdge, 48, 5.5f);
       dl->AddCircle(centre, zone.radius, edge, 48, 2.0f);
     } else if (zone.variant == 1) {
       // Pool
@@ -1949,6 +1953,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       dl->AddCircle(centre, zone.radius * ripple,
                     themeHot(zone.theme, 0.35f * alpha * (1.0f - ripple)), 32,
                     2.0f);
+      if (zone.fromEnemy) dl->AddCircle(centre, zone.radius, inkEdge, 32, 5.5f);
       dl->AddCircle(centre, zone.radius, edge, 32, 2.0f);
     } else {
       // Vortex: rotating arcs pulling inward
@@ -1971,15 +1976,19 @@ void ArenaView::drawGround(ImDrawList* dl) {
     float t = f.ageMs / f.lifeMs;
     if (f.kind == GameEventKind::TelegraphCircle) {
       ImVec2 centre = toScreen(f.x, f.y);
-      dl->AddCircleFilled(centre, f.value, themeColor(f.theme, 0.10f), 40);
+      dl->AddCircleFilled(centre, f.value, themeColor(f.theme, 0.14f), 40);
       dl->AddCircleFilled(centre, f.value * t, themeColor(f.theme, 0.26f), 40);
-      dl->AddCircle(centre, f.value, themeColor(f.theme, 0.95f), 40, 2.5f);
+      // Ink under a lifted rim: reads on any floor, red-lit or teal-lit.
+      dl->AddCircle(centre, f.value, IM_COL32(8, 4, 6, 200), 40, 7.0f);
+      dl->AddCircle(centre, f.value, themeRim(f.theme, 1.0f), 40, 3.0f);
     } else if (f.kind == GameEventKind::TelegraphCone) {
       ImVec2 origin = toScreen(f.x, f.y);
       float angle = std::atan2(f.y2, f.x2);
       float half = f.param * PI / 180.0f;
-      sector(dl, origin, f.value, angle, half, themeColor(f.theme, 0.10f),
-             themeColor(f.theme, 0.9f), 2.0f);
+      sector(dl, origin, f.value, angle, half, themeColor(f.theme, 0.14f),
+             IM_COL32(8, 4, 6, 200), 7.0f);
+      sector(dl, origin, f.value, angle, half, 0, themeRim(f.theme, 1.0f),
+             3.0f);
       sector(dl, origin, f.value * t, angle, half, themeColor(f.theme, 0.28f),
              0);
     }
