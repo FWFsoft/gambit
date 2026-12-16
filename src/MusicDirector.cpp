@@ -3,44 +3,44 @@
 #include <cassert>
 #include <utility>
 
-const char *moodKey(MusicMood mood) {
+const char* moodKey(MusicMood mood) {
   switch (mood) {
-  case MusicMood::Confident:
-    return "confident";
-  case MusicMood::Weakened:
-    return "weakened";
-  case MusicMood::Alone:
-    return "alone";
+    case MusicMood::Confident:
+      return "confident";
+    case MusicMood::Weakened:
+      return "weakened";
+    case MusicMood::Alone:
+      return "alone";
   }
   assert(false && "unknown mood");
   return "confident";
 }
 
-const char *instanceSegmentKey(int segment) {
+const char* instanceSegmentKey(int segment) {
   switch (segment) {
-  case 1:
-    return "yard";
-  case 2:
-    return "brood_pens";
-  case 3:
-    return "altar";
-  default:
-    return "";
+    case 1:
+      return "yard";
+    case 2:
+      return "brood_pens";
+    case 3:
+      return "altar";
+    default:
+      return "";
   }
 }
 
-const char *instanceBossKey(Arena::InstanceMob mob) {
+const char* instanceBossKey(Arena::InstanceMob mob) {
   switch (mob) {
-  case Arena::InstanceMob::IronJuggernaut:
-    return "juggernaut";
-  case Arena::InstanceMob::BroodOverlord:
-    return "overlord";
-  case Arena::InstanceMob::Colossus:
-    return "colossus";
-  case Arena::InstanceMob::AltarFiend:
-    return "altar_fiend";
-  default:
-    return "";
+    case Arena::InstanceMob::IronJuggernaut:
+      return "juggernaut";
+    case Arena::InstanceMob::BroodOverlord:
+      return "overlord";
+    case Arena::InstanceMob::Colossus:
+      return "colossus";
+    case Arena::InstanceMob::AltarFiend:
+      return "altar_fiend";
+    default:
+      return "";
   }
 }
 
@@ -48,27 +48,24 @@ MusicMood moodFor(int partySize, int alive) {
   assert(partySize >= 0 && alive >= 0);
   // Solo play is always Confident; otherwise everyone standing is
   // Confident, the last one standing is Alone, anything between Weakened.
-  if (partySize <= 1 || alive >= partySize)
-    return MusicMood::Confident;
-  if (alive <= 1)
-    return MusicMood::Alone;
+  if (partySize <= 1 || alive >= partySize) return MusicMood::Confident;
+  if (alive <= 1) return MusicMood::Alone;
   return MusicMood::Weakened;
 }
 
 MusicDirector::MusicDirector(
-    std::function<bool(const std::string &)> hasPlaylist)
+    std::function<bool(const std::string&)> hasPlaylist)
     : has(std::move(hasPlaylist)) {
   assert(has);
 }
 
-bool MusicDirector::hasPlaceMusic(const std::string &place) const {
-  if (place.empty())
-    return false;
+bool MusicDirector::hasPlaceMusic(const std::string& place) const {
+  if (place.empty()) return false;
   return has(place + ".confident") || has(place + ".weakened") ||
          has(place + ".alone");
 }
 
-std::string MusicDirector::placePlaylist(const std::string &place,
+std::string MusicDirector::placePlaylist(const std::string& place,
                                          MusicMood mood) const {
   // The mood's own playlist, else the nearest one the place has.
   static const MusicMood order[3][3] = {
@@ -77,13 +74,12 @@ std::string MusicDirector::placePlaylist(const std::string &place,
       {MusicMood::Alone, MusicMood::Weakened, MusicMood::Confident}};
   for (MusicMood m : order[static_cast<int>(mood)]) {
     std::string key = place + "." + moodKey(m);
-    if (has(key))
-      return key;
+    if (has(key)) return key;
   }
   return "";
 }
 
-void MusicDirector::track(const Inputs &in, float dt) {
+void MusicDirector::track(const Inputs& in, float dt) {
   std::string place;
   const float landingReach =
       settledPlace == "landing" ? LANDING_EXIT_RADIUS : LANDING_RADIUS;
@@ -154,7 +150,7 @@ void MusicDirector::leaveMatch() {
   firstContactDone = true;
 }
 
-std::string MusicDirector::update(const Inputs &in, float dt) {
+std::string MusicDirector::update(const Inputs& in, float dt) {
   assert(dt >= 0.0f);
   using Arena::MatchPhase;
   std::string want;
@@ -183,15 +179,13 @@ std::string MusicDirector::update(const Inputs &in, float dt) {
     want = firstContactPlaying ? "first_contact" : "";
   } else if (in.phase == MatchPhase::Intermission) {
     // Back at the ship. First Contact, if still going, is over for good.
-    if (firstContactPlaying)
-      firstContactDone = true;
+    if (firstContactPlaying) firstContactDone = true;
     firstContactPlaying = false;
-    settled = false; // the next round settles where it starts
+    settled = false;  // the next round settles where it starts
     want = has("lobby") ? "lobby" : "";
   } else if (in.phase == MatchPhase::Round) {
     track(in, dt);
-    if (in.round > 1)
-      firstContactDone = true;
+    if (in.round > 1) firstContactDone = true;
     if (!firstContactDone && has("first_contact")) {
       if (firstContactPlaying && in.trackEnded && current == "first_contact") {
         firstContactDone = true;
@@ -236,7 +230,6 @@ std::string MusicDirector::update(const Inputs &in, float dt) {
     want = "";
   }
 
-  if (!want.empty())
-    current = want;
+  if (!want.empty()) current = want;
   return want;
 }

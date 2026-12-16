@@ -14,23 +14,40 @@ namespace {
 
 // The playlists that exist today: four scored biomes (Tidal has no boss
 // track), the landing zone and the lobby. Plains and the rest have none.
-const std::set<std::string> PLAYLISTS = {
-    "lobby", "first_contact", "landing.confident", "landing.weakened",
-    "landing.alone", "pnw.confident", "pnw.weakened", "pnw.alone", "pnw.boss",
-    "desert.confident", "desert.weakened", "desert.alone", "desert.boss",
-    "city.confident", "city.weakened", "city.alone", "city.boss",
-    "tidal.confident", "tidal.weakened", "tidal.alone", "boss",
-    // The dungeon (Instance 0).
-    "yard.trash", "brood_pens.trash", "juggernaut.boss", "overlord.boss"};
+const std::set<std::string> PLAYLISTS = {"lobby",
+                                         "first_contact",
+                                         "landing.confident",
+                                         "landing.weakened",
+                                         "landing.alone",
+                                         "pnw.confident",
+                                         "pnw.weakened",
+                                         "pnw.alone",
+                                         "pnw.boss",
+                                         "desert.confident",
+                                         "desert.weakened",
+                                         "desert.alone",
+                                         "desert.boss",
+                                         "city.confident",
+                                         "city.weakened",
+                                         "city.alone",
+                                         "city.boss",
+                                         "tidal.confident",
+                                         "tidal.weakened",
+                                         "tidal.alone",
+                                         "boss"};
+// The dungeon's (Instance 0): two segments' trash and two bosses scored.
+const std::set<std::string> DUNGEON = {"yard.trash", "brood_pens.trash",
+                                       "juggernaut.boss", "overlord.boss"};
 
 MusicDirector director() {
-  return MusicDirector(
-      [](const std::string &key) { return PLAYLISTS.count(key) > 0; });
+  return MusicDirector([](const std::string& key) {
+    return PLAYLISTS.count(key) > 0 || DUNGEON.count(key) > 0;
+  });
 }
 
 MusicDirector::Inputs round1(int party = 4, int alive = 4,
                              float distToShip = 0.0f,
-                             const std::string &biome = "pnw") {
+                             const std::string& biome = "pnw") {
   MusicDirector::Inputs in;
   in.hasMatch = true;
   in.phase = MatchPhase::Round;
@@ -44,7 +61,7 @@ MusicDirector::Inputs round1(int party = 4, int alive = 4,
 }
 
 // Run `seconds` of frames at 60 FPS; returns the last answer.
-std::string run(MusicDirector &d, MusicDirector::Inputs in, float seconds) {
+std::string run(MusicDirector& d, MusicDirector::Inputs in, float seconds) {
   std::string out;
   int frames = static_cast<int>(seconds * 60.0f + 0.5f);
   for (int i = 0; i < frames; i++) {
@@ -55,7 +72,7 @@ std::string run(MusicDirector &d, MusicDirector::Inputs in, float seconds) {
 }
 
 // Skip First Contact: start the round, then report its track ending.
-void pastFirstContact(MusicDirector &d, MusicDirector::Inputs in) {
+void pastFirstContact(MusicDirector& d, MusicDirector::Inputs in) {
   assert(d.update(in, 0.016f) == "first_contact");
   in.trackEnded = true;
   d.update(in, 0.016f);
@@ -63,7 +80,7 @@ void pastFirstContact(MusicDirector &d, MusicDirector::Inputs in) {
 
 void testMoods() {
   // The designer's table.
-  assert(moodFor(1, 1) == MusicMood::Confident); // solo: always
+  assert(moodFor(1, 1) == MusicMood::Confident);  // solo: always
   assert(moodFor(1, 0) == MusicMood::Confident);
   assert(moodFor(2, 2) == MusicMood::Confident);
   assert(moodFor(2, 1) == MusicMood::Alone);
@@ -71,7 +88,7 @@ void testMoods() {
   assert(moodFor(3, 2) == MusicMood::Weakened);
   assert(moodFor(3, 1) == MusicMood::Alone);
   assert(moodFor(4, 4) == MusicMood::Confident);
-  assert(moodFor(4, 3) == MusicMood::Weakened); // decided 2026-11-18
+  assert(moodFor(4, 3) == MusicMood::Weakened);  // decided 2026-11-18
   assert(moodFor(4, 2) == MusicMood::Weakened);
   assert(moodFor(4, 1) == MusicMood::Alone);
 }
@@ -157,7 +174,7 @@ void testRadio() {
   assert(t.onAir && t.position == 60.0);
   // A track that ended while away: the next one.
   assert(!radioTune(10.0, 300.0, 200.0).onAir);
-  assert(!radioTune(10.0, 208.0, 200.0).onAir); // too near the end
+  assert(!radioTune(10.0, 208.0, 200.0).onAir);  // too near the end
   // Unknown length: from the top.
   t = radioTune(10.0, 70.0, 0.0);
   assert(t.onAir && t.position == 0.0);
@@ -212,7 +229,7 @@ void testSolo() {
   MusicDirector d = director();
   MusicDirector::Inputs in = round1(1, 1, 3000.0f, "tidal");
   pastFirstContact(d, in);
-  in.alive = 0; // down: still Confident in single player
+  in.alive = 0;  // down: still Confident in single player
   assert(run(d, in, 10.0f) == "tidal.confident");
 }
 
@@ -222,11 +239,11 @@ void testBoss() {
   in.phase = MatchPhase::BossFight;
   in.shipBiome = "desert";
   assert(d.update(in, 0.016f) == "desert.boss");
-  in.shipBiome = "tidal"; // no boss track of its own yet
+  in.shipBiome = "tidal";  // no boss track of its own yet
   assert(d.update(in, 0.016f) == "boss");
   in.phase = MatchPhase::Victory;
   assert(in.runEnded());
-  assert(d.update(in, 0.016f).empty()); // fade to silence
+  assert(d.update(in, 0.016f).empty());  // fade to silence
 }
 
 // The dungeon: First Contact, then each segment's trash music, and a boss
@@ -242,10 +259,10 @@ void testInstance() {
   assert(d.update(in, 0.016f) == "brood_pens.trash");
   in.bossFight = "overlord";
   assert(d.update(in, 0.016f) == "overlord.boss");
-  in.bossFight = "colossus"; // no track of its own: the shared boss list
+  in.bossFight = "colossus";  // no track of its own: the shared boss list
   assert(d.update(in, 0.016f) == "boss");
   in.bossFight.clear();
-  in.segment = 3; // no altar.trash: back to the place rules
+  in.segment = 3;  // no altar.trash: back to the place rules
   assert(d.update(in, 0.016f) == "city.confident");
 
   // A boss pulled before First Contact ends still cuts in.
@@ -311,7 +328,7 @@ void testLeaveAndRejoin() {
   MusicDirector d = director();
   MusicDirector::Inputs in = round1(4, 4, 0.0f);
   assert(d.update(in, 0.016f) == "first_contact");
-  d.leaveMatch(); // Leave to Main Menu, still in round 1
+  d.leaveMatch();  // Leave to Main Menu, still in round 1
   std::string back = run(d, in, 2.0f);
   assert(back != "first_contact");
   assert(back == "landing.confident");
@@ -324,7 +341,7 @@ void testLeaveAndRejoin() {
   assert(d.update(intro, 0.016f) == "first_contact");
 }
 
-} // namespace
+}  // namespace
 
 int main() {
   testMoods();

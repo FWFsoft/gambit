@@ -17,11 +17,13 @@
 #include "Player.h"
 #include "TiledMap.h"
 
-MusicSystem::MusicSystem(const ClientPrediction *prediction,
-                         const TiledMap *map)
-    : clientPrediction(prediction), tiledMap(map), volume(DEFAULT_VOLUME),
+MusicSystem::MusicSystem(const ClientPrediction* prediction,
+                         const TiledMap* map)
+    : clientPrediction(prediction),
+      tiledMap(map),
+      volume(DEFAULT_VOLUME),
       director(
-          [this](const std::string &key) { return playlists.count(key) > 0; }) {
+          [this](const std::string& key) { return playlists.count(key) > 0; }) {
   loadPlaylists();
 
   // Initialize SDL_mixer
@@ -37,11 +39,11 @@ MusicSystem::MusicSystem(const ClientPrediction *prediction,
 
   // Subscribe to UpdateEvent
   EventBus::instance().subscribe<UpdateEvent>(
-      [this](const UpdateEvent &e) { onUpdate(e); });
+      [this](const UpdateEvent& e) { onUpdate(e); });
 
   // The player's audio settings (UISystem): master x music, and mute.
   EventBus::instance().subscribe<AudioSettingsChangedEvent>(
-      [this](const AudioSettingsChangedEvent &e) {
+      [this](const AudioSettingsChangedEvent& e) {
         settingsGain = e.musicGain;
         applyVolume();
       });
@@ -49,7 +51,7 @@ MusicSystem::MusicSystem(const ClientPrediction *prediction,
 
 MusicSystem::~MusicSystem() {
   // Free all loaded music
-  for (auto &[name, music] : loadedTracks) {
+  for (auto& [name, music] : loadedTracks) {
     if (music) {
       Mix_FreeMusic(music);
     }
@@ -59,9 +61,9 @@ MusicSystem::~MusicSystem() {
   Mix_CloseAudio();
 }
 
-void MusicSystem::onUpdate(const UpdateEvent &e) {
+void MusicSystem::onUpdate(const UpdateEvent& e) {
   if (arenaClient && hasPlaylists()) {
-    followMatch(e.deltaTime / 1000.0f); // deltaTime is in milliseconds
+    followMatch(e.deltaTime / 1000.0f);  // deltaTime is in milliseconds
   } else {
     checkZoneTransition();
   }
@@ -77,27 +79,24 @@ void MusicSystem::loadPlaylists() {
   std::string line;
   int tracks = 0;
   while (std::getline(file, line)) {
-    if (line.empty() || line[0] == '#')
-      continue;
+    if (line.empty() || line[0] == '#') continue;
     std::istringstream row(line);
     std::string key, path;
     row >> key;
     std::getline(row >> std::ws, path);
-    if (key.empty() || path.empty())
-      continue;
+    if (key.empty() || path.empty()) continue;
     playlists[key].push_back(path);
     tracks++;
   }
   // "boss": every biome's boss music, for a biome without its own.
   if (!playlists.count("boss")) {
     std::vector<std::string> all;
-    for (const auto &[key, files] : playlists) {
+    for (const auto& [key, files] : playlists) {
       if (key.size() > 5 && key.compare(key.size() - 5, 5, ".boss") == 0) {
         all.insert(all.end(), files.begin(), files.end());
       }
     }
-    if (!all.empty())
-      playlists["boss"] = all;
+    if (!all.empty()) playlists["boss"] = all;
   }
   Logger::info("Loaded " + std::to_string(playlists.size()) + " playlists (" +
                std::to_string(tracks) + " tracks)");
@@ -105,17 +104,15 @@ void MusicSystem::loadPlaylists() {
 
 MusicDirector::Inputs MusicSystem::readMatch() const {
   MusicDirector::Inputs in;
-  if (!arenaClient || !arenaClient->hasMatch())
-    return in;
-  const MatchStatePacket &match = arenaClient->match();
+  if (!arenaClient || !arenaClient->hasMatch()) return in;
+  const MatchStatePacket& match = arenaClient->match();
   in.hasMatch = true;
   in.phase = static_cast<Arena::MatchPhase>(match.phase);
   in.round = match.round;
   const uint32_t me = clientPrediction->getLocalPlayerId();
-  const Player &local = clientPrediction->getLocalPlayer();
-  for (const MatchPlayerState &p : match.players) {
-    if (p.characterId == 0)
-      continue; // not playing (still picking)
+  const Player& local = clientPrediction->getLocalPlayer();
+  for (const MatchPlayerState& p : match.players) {
+    if (p.characterId == 0) continue;  // not playing (still picking)
     in.partySize++;
     bool alive = true;
     if (p.playerId == me) {
@@ -126,13 +123,11 @@ MusicDirector::Inputs MusicSystem::readMatch() const {
         alive = it->second.state.health > 0.0f;
       }
     }
-    if (alive)
-      in.alive++;
+    if (alive) in.alive++;
   }
-  if (in.partySize == 0)
-    in.partySize = in.alive = 1;
+  if (in.partySize == 0) in.partySize = in.alive = 1;
   in.distToShip = std::hypot(local.x - match.shipX, local.y - match.shipY);
-  const TerrainGrid &grid = tiledMap->terrain();
+  const TerrainGrid& grid = tiledMap->terrain();
   in.biome = biomeKey(biomeFromId(grid.biomeAt(local.x, local.y)));
   in.shipBiome = biomeKey(biomeFromId(grid.biomeAt(match.shipX, match.shipY)));
   if (match.instance != 0) {
@@ -142,8 +137,8 @@ MusicDirector::Inputs MusicSystem::readMatch() const {
     const int doors = __builtin_popcount(match.doorsOpen);
     in.segment = doors < 2 ? 1 : doors == 2 ? 2 : 3;
     if (enemies) {
-      for (const auto &[id, e] : enemies->latest()) {
-        const char *key = instanceBossKey(e.mob);
+      for (const auto& [id, e] : enemies->latest()) {
+        const char* key = instanceBossKey(e.mob);
         if (key[0] != '\0' &&
             (e.state == EnemyState::Chase || e.state == EnemyState::Attack)) {
           in.bossFight = key;
@@ -237,26 +232,25 @@ void MusicSystem::followMatch(float dtSeconds) {
   }
 }
 
-std::string MusicSystem::pickTrack(const std::vector<std::string> &files,
-                                   const std::string &avoid) {
+std::string MusicSystem::pickTrack(const std::vector<std::string>& files,
+                                   const std::string& avoid) {
   assert(!files.empty());
   // Shuffle, but never the same track twice in a row.
   std::string file = files[std::uniform_int_distribution<size_t>(
       0, files.size() - 1)(shuffle)];
   if (files.size() > 1) {
     while (file == avoid) {
-      file = files[std::uniform_int_distribution<size_t>(0, files.size() -
-                                                                1)(shuffle)];
+      file = files[std::uniform_int_distribution<size_t>(
+          0, files.size() - 1)(shuffle)];
     }
   }
   return file;
 }
 
-void MusicSystem::startPlaylist(const std::string &key) {
+void MusicSystem::startPlaylist(const std::string& key) {
   auto it = playlists.find(key);
-  if (it == playlists.end() || it->second.empty())
-    return;
-  const std::vector<std::string> &files = it->second;
+  if (it == playlists.end() || it->second.empty()) return;
+  const std::vector<std::string>& files = it->second;
   const bool radio = isRadioPlaylist(key);
 
   std::string file;
@@ -269,14 +263,15 @@ void MusicSystem::startPlaylist(const std::string &key) {
       // A channel first tuned in mid-match has been playing all along:
       // join a track somewhere in its first two thirds.
       file = pickTrack(files, "");
-      Mix_Music *probe = loadMusic(file);
+      Mix_Music* probe = loadMusic(file);
       double duration = probe ? musicDuration(probe) : 0.0;
-      position = duration > 0.0 ? std::uniform_real_distribution<double>(
-                                      0.0, duration * 0.66)(shuffle)
-                                : 0.0;
+      position = duration > 0.0
+                     ? std::uniform_real_distribution<double>(
+                           0.0, duration * 0.66)(shuffle)
+                     : 0.0;
       channels[key] = {file, radioClock - position};
     } else {
-      Mix_Music *playing = loadMusic(channel->second.file);
+      Mix_Music* playing = loadMusic(channel->second.file);
       double duration = playing ? musicDuration(playing) : 0.0;
       RadioTune tune =
           radioTune(channel->second.startedAt, radioClock, duration);
@@ -292,9 +287,8 @@ void MusicSystem::startPlaylist(const std::string &key) {
     }
   }
 
-  Mix_Music *music = loadMusic(file);
-  if (!music)
-    return;
+  Mix_Music* music = loadMusic(file);
+  if (!music) return;
   const bool dial = radio && isRadioPlaylist(currentPlaylist);
   // Play once (0 and 1 both mean once across SDL_mixer versions): the end
   // of a track is when the playlist moves on.
@@ -322,18 +316,18 @@ void MusicSystem::checkZoneTransition() {
   assert(clientPrediction != nullptr && "ClientPrediction is null");
   assert(tiledMap != nullptr && "TiledMap is null");
 
-  const Player &player = clientPrediction->getLocalPlayer();
-  const auto &zones = tiledMap->getMusicZones();
+  const Player& player = clientPrediction->getLocalPlayer();
+  const auto& zones = tiledMap->getMusicZones();
 
   // Find which zone player is in (if any)
   std::string newZoneName;
   std::string newTrackName;
 
-  for (const auto &zone : zones) {
+  for (const auto& zone : zones) {
     if (zone.contains(player.x, player.y)) {
       newZoneName = zone.name;
       newTrackName = zone.trackName;
-      break; // Use first matching zone
+      break;  // Use first matching zone
     }
   }
 
@@ -354,13 +348,13 @@ void MusicSystem::checkZoneTransition() {
   }
 }
 
-void MusicSystem::playTrack(const std::string &trackName, int fadeMs) {
+void MusicSystem::playTrack(const std::string& trackName, int fadeMs) {
   if (trackName == currentTrack) {
-    return; // Already playing this track
+    return;  // Already playing this track
   }
 
   // Load music if not already loaded
-  Mix_Music *music = loadMusic(trackName);
+  Mix_Music* music = loadMusic(trackName);
   if (!music) {
     Logger::error("Failed to load music: " + trackName);
     return;
@@ -368,7 +362,7 @@ void MusicSystem::playTrack(const std::string &trackName, int fadeMs) {
 
   // Mix_FadeInMusic will automatically stop any currently playing music
   // Use a shorter fade for smoother transitions (200ms instead of 500ms)
-  int actualFadeMs = fadeMs / 2; // Halve the fade time for quicker transitions
+  int actualFadeMs = fadeMs / 2;  // Halve the fade time for quicker transitions
 
   if (Mix_FadeInMusic(music, LOOP_FOREVER, actualFadeMs) == -1) {
     Logger::error("Failed to play music: " + std::string(Mix_GetError()));
@@ -397,16 +391,16 @@ void MusicSystem::applyVolume() {
   Mix_VolumeMusic(static_cast<int>(gain * SDL_MIXER_MAX_VOLUME));
 }
 
-double MusicSystem::musicDuration(Mix_Music *music) {
+double MusicSystem::musicDuration(Mix_Music* music) {
 #if SDL_MIXER_VERSION_ATLEAST(2, 6, 0)
   return Mix_MusicDuration(music);
 #else
   (void)music;
-  return 0.0; // no seeking on old SDL_mixer: channels restart
+  return 0.0;  // no seeking on old SDL_mixer: channels restart
 #endif
 }
 
-Mix_Music *MusicSystem::loadMusic(const std::string &filename) {
+Mix_Music* MusicSystem::loadMusic(const std::string& filename) {
   assert(!filename.empty() && "Music filename is empty");
 
   // Check cache first
@@ -417,7 +411,7 @@ Mix_Music *MusicSystem::loadMusic(const std::string &filename) {
 
   // Load from assets/music/
   std::string filepath = "assets/music/" + filename;
-  Mix_Music *music = Mix_LoadMUS(filepath.c_str());
+  Mix_Music* music = Mix_LoadMUS(filepath.c_str());
 
   if (!music) {
     Logger::error("Mix_LoadMUS failed for " + filepath + ": " +

@@ -18,15 +18,15 @@ class TiledMap;
 struct UpdateEvent;
 
 class MusicSystem {
-public:
+ public:
   // Audio configuration constants
-  static constexpr int AUDIO_FREQUENCY = 44100;    // CD quality audio
-  static constexpr int AUDIO_CHANNELS = 2;         // Stereo
-  static constexpr int AUDIO_CHUNK_SIZE = 2048;    // Sample buffer size
-  static constexpr int DEFAULT_FADE_MS = 500;      // Default crossfade duration
-  static constexpr float DEFAULT_VOLUME = 0.5f;    // 50% volume
-  static constexpr int SDL_MIXER_MAX_VOLUME = 128; // SDL_mixer volume range
-  static constexpr int LOOP_FOREVER = -1;          // SDL_mixer loop infinite
+  static constexpr int AUDIO_FREQUENCY = 44100;  // CD quality audio
+  static constexpr int AUDIO_CHANNELS = 2;       // Stereo
+  static constexpr int AUDIO_CHUNK_SIZE = 2048;  // Sample buffer size
+  static constexpr int DEFAULT_FADE_MS = 500;    // Default crossfade duration
+  static constexpr float DEFAULT_VOLUME = 0.5f;  // 50% volume
+  static constexpr int SDL_MIXER_MAX_VOLUME = 128;  // SDL_mixer volume range
+  static constexpr int LOOP_FOREVER = -1;           // SDL_mixer loop infinite
 
   // Crossfade between playlists: the old track fades out, then the new one
   // fades in.
@@ -34,33 +34,33 @@ public:
   // Turning the radio dial between two place channels: quicker, so it feels
   // like a change of station, not a new song.
   static constexpr int RADIO_FADE_MS = 600;
-  static constexpr const char *PLAYLIST_FILE = "assets/music/music.txt";
+  static constexpr const char* PLAYLIST_FILE = "assets/music/music.txt";
 
-  MusicSystem(const ClientPrediction *prediction, const TiledMap *map);
+  MusicSystem(const ClientPrediction* prediction, const TiledMap* map);
   ~MusicSystem();
 
   // The match as the client sees it. With it and a playlist file, music
   // follows the match (MusicDirector); without, the map's music zones.
-  void setArena(const ArenaClient *arena) { arenaClient = arena; }
+  void setArena(const ArenaClient* arena) { arenaClient = arena; }
   // The enemies the client sees: in an instance run a boss in a fight
   // brings in its music.
-  void setEnemies(const EnemyInterpolation *known) { enemies = known; }
+  void setEnemies(const EnemyInterpolation* known) { enemies = known; }
   bool hasPlaylists() const { return !playlists.empty(); }
 
   // Manually trigger music change (for future event-based system)
-  void playTrack(const std::string &trackName, int fadeMs = DEFAULT_FADE_MS);
+  void playTrack(const std::string& trackName, int fadeMs = DEFAULT_FADE_MS);
   void stopMusic(int fadeMs = DEFAULT_FADE_MS);
-  void setVolume(float volume); // 0.0-1.0
+  void setVolume(float volume);  // 0.0-1.0
 
-private:
-  const ClientPrediction *clientPrediction;
-  const TiledMap *tiledMap;
+ private:
+  const ClientPrediction* clientPrediction;
+  const TiledMap* tiledMap;
 
-  const ArenaClient *arenaClient = nullptr;
+  const ArenaClient* arenaClient = nullptr;
 
-  const EnemyInterpolation *enemies = nullptr;
+  const EnemyInterpolation* enemies = nullptr;
 
-  std::unordered_map<std::string, Mix_Music *> loadedTracks;
+  std::unordered_map<std::string, Mix_Music*> loadedTracks;
   std::string currentTrack;
   std::string currentZoneName;
   float volume;
@@ -70,8 +70,8 @@ private:
   // Playlists (assets/music/music.txt): key -> files under assets/music/.
   std::unordered_map<std::string, std::vector<std::string>> playlists;
   MusicDirector director;
-  std::string currentPlaylist; // what our music is playing ("" = none)
-  std::string pendingPlaylist; // waiting for a fade out to finish
+  std::string currentPlaylist;  // what our music is playing ("" = none)
+  std::string pendingPlaylist;  // waiting for a fade out to finish
   std::mt19937 shuffle{std::random_device{}()};
   // The radio (isRadioPlaylist): each channel's track and when it started,
   // on the match clock.
@@ -80,19 +80,19 @@ private:
     double startedAt = 0.0;
   };
   std::unordered_map<std::string, RadioChannel> channels;
-  double radioClock = 0.0; // seconds since the match's first round began
+  double radioClock = 0.0;  // seconds since the match's first round began
 
-  std::string pickTrack(const std::vector<std::string> &files,
-                        const std::string &avoid);
+  std::string pickTrack(const std::vector<std::string>& files,
+                        const std::string& avoid);
 
-  void onUpdate(const UpdateEvent &e);
-  void applyVolume(); // volume x settingsGain to SDL_mixer
+  void onUpdate(const UpdateEvent& e);
+  void applyVolume();  // volume x settingsGain to SDL_mixer
   void checkZoneTransition();
   void loadPlaylists();
   void followMatch(float dtSeconds);
   MusicDirector::Inputs readMatch() const;
-  void startPlaylist(const std::string &key);
-  Mix_Music *loadMusic(const std::string &filename);
+  void startPlaylist(const std::string& key);
+  Mix_Music* loadMusic(const std::string& filename);
   // Seconds, or 0 if SDL_mixer cannot tell (then the radio cannot seek).
-  static double musicDuration(Mix_Music *music);
+  static double musicDuration(Mix_Music* music);
 };
