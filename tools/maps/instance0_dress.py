@@ -24,7 +24,7 @@ import numpy as np
 
 import instance0_layout as L
 
-DRESSED = {1, 2}
+DRESSED = {1, 2, 3}
 
 M = L.METRE_PX
 
@@ -128,6 +128,41 @@ def floor_and_height(w, MAT):
         paint(pit, "marsh")
         lift(pit & (d <= br - 3.5), -2)
         lift(pit & (d <= br * 0.45), -3)
+
+
+    if 3 in DRESSED:
+        # The way to the altar: the pens' wet floor gives way to dark stone,
+        # then to the red rock of the court.
+        walk2, _ = corridor(w, "walk2")
+        gate = room(w, "gate")
+        gate_exit, _ = corridor(w, "gate_exit")
+        paint(walk2, "rock")
+        # The gate room: black basalt, embers in the grit from the bound
+        # Colossus's fire.
+        paint(gate | gate_exit, "scar")
+        # The gate room is ringed by a ledge two levels up, open where the
+        # ways in and out meet it.
+        gx_, gy_, gr = L.ROOMS["gate"]
+        d_gate = np.hypot(w["gx"] - gx_, w["gy"] - gy_)
+        ways = corridor(w, "walk2", 2.0)[0] | corridor(w, "gate_exit", 2.0)[0]
+        lift(gate & (d_gate >= gr - 4.0) & ~ways, 2)
+        # The processional forks climb to the court; the stone reddens.
+        for n in ("fork_n", "fork_s"):
+            fork, fork_t = corridor(w, n)
+            paint(fork & (fork_t < 0.5), "rock")
+            paint(fork & (fork_t >= 0.5), "redrock")
+            lift(fork & ~gate, 3.0 * fork_t)
+        court = room(w, "court") | corridor(w, "altar")[0]
+        paint(court, "redrock")
+        lift(court, 3)
+        # The altar: a raised dais of scorched stone in the Fiend's room.
+        bx, by, br = L.ROOMS["boss3"]
+        d_b3 = np.hypot(w["gx"] - bx, w["gy"] - by)
+        boss3 = room(w, "boss3")
+        paint(boss3, "redrock")
+        lift(boss3, 3)
+        paint(boss3 & (d_b3 <= 9.0), "scar")
+        lift(boss3 & (d_b3 <= 9.0), 5)
 
     # Platforms keep a sharp edge (a ledge the client draws a lip on,
     # ArenaView::drawBlockedEdges); ramps are graded where they are laid
@@ -256,4 +291,61 @@ def set_pieces(w, snap, spawn_at):
         x, y, r = L.ROOMS["boss2"]
         put("ambient", x, y, variant=2, scale=r + 10.0, tall=0.5)
         put("ambient", 248, 10, variant=0, scale=16.0, tall=0.5)  # leaving the yard
+    if 3 in DRESSED:
+        # The gate room: molten seams in its walls, the Colossus's fire
+        # drained through the stone toward the altar. In the walls, not on
+        # the floor: Slag Spray's circles and the Whirls are on the floor.
+        for x, y, nx, ny in edge_spots(w, room(w, "gate"), 6.0, rng):
+            put("magma_seam", x - nx * 0.9, y - ny * 0.9, variant=int(rng.integers(0, 4)),
+                width=round(nx, 3), depth=round(ny, 3))
+        # Processional braziers along both forks, closer together as the
+        # way nears the altar, and around the court.
+        for n in ("fork_n", "fork_s"):
+            pts, width = L.CORRIDORS[n]
+            segs = list(zip(pts, pts[1:]))
+            lengths = [math.hypot(bx - ax, by - ay) for (ax, ay), (bx, by) in segs]
+            total = sum(lengths)
+            along = 6.0
+            side = 1
+            while along < total - 2.0:
+                done = 0.0
+                for ((ax, ay), (bx, by)), seg in zip(segs, lengths):
+                    if along <= done + seg:
+                        u = (along - done) / seg
+                        dx, dy = (bx - ax) / seg, (by - ay) / seg
+                        cx, cy = ax + dx * seg * u, ay + dy * seg * u
+                        break
+                    done += seg
+                off = (width / 2 - 1.3) * side
+                x, y, _ = snap(cx - dy * off, cy + dx * off)
+                t = along / total
+                put("brazier", x, y, variant=0 if t < 0.5 else 1)
+                side = -side
+                along += 13.0 - 7.0 * t
+        cx_, cy_, cr = L.ROOMS["court"]
+        for k in range(4):
+            a = math.pi * (0.25 + 0.5 * k)
+            x, y, _ = snap(cx_ + math.cos(a) * (cr - 3.0), cy_ + math.sin(a) * (cr - 3.0))
+            put("brazier", x, y, variant=1)
+        # The altar: a standing stone at each corner Altar Rite's beams come
+        # from (EnemyBoss.cpp, ALT_RITE_CORNER from the Fiend's home), and
+        # the altar's own red light, the brightest scenery light on the map.
+        hx, hy = spawn_at("boss3")
+        corner = 320.0 / M
+        for k in range(4):
+            put("altar_stone", hx + (corner if k & 1 else -corner),
+                hy + (corner if k & 2 else -corner), variant=k)
+        put("altar_heart", hx, hy)
+        # The light turns from cold to red the deeper you go.
+        for x, y in ((24, 215), (40, 285), (75, 318)):
+            put("ambient", x, y, variant=3, scale=20.0, tall=0.5)
+        x, y, r = L.ROOMS["gate"]
+        put("ambient", x, y, variant=3, scale=r + 8.0, tall=0.5)
+        for x, y in ((185, 330), (195, 300), (190, 385)):
+            put("ambient", x, y, variant=3, scale=16.0, tall=0.5)
+        for x, y in ((240, 302), (232, 385), (262, 350)):
+            put("ambient", x, y, variant=4, scale=18.0, tall=0.5)
+        for n in ("court", "boss3"):
+            x, y, r = L.ROOMS[n]
+            put("ambient", x, y, variant=4, scale=r + 8.0, tall=0.5)
     return out
