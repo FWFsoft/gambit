@@ -60,6 +60,31 @@ along. A song that ended while you were away has moved on to the
 channel's next one. (SDL_mixer plays one song at a time, so the dial is a
 short fade out then in, not an overlap.)
 
+## The dungeon
+
+Instance 0 (the run the team plays) has its own rules on top of the ones
+above:
+
+- **First Contact** opens the run, as in the arena.
+- **Trash music per segment.** After First Contact, each segment plays its
+  own playlist: `yard.trash` (the Yard, before the Brood Pens door),
+  `brood_pens.trash` (after the second door), `altar.trash` (the Altar
+  approach, after the third). The segment comes from the doors the run
+  has opened. A segment with no playlist falls back to `instance.trash`,
+  then to the place rules above.
+- **Boss music cuts in.** While a boss is fighting (chasing or attacking
+  anyone), its playlist plays: `juggernaut.boss`, `overlord.boss`,
+  `colossus.boss`, `altar_fiend.boss`, else the shared `boss`. It cuts
+  in over First Contact too. It holds until that boss dies, even while it
+  steps out between phases, and the segment's trash music comes back 8 s
+  later.
+
+Noah's dungeon tracks (due Thu Dec 17) drop in with the importer: one
+folder per segment (`The Yard`, `Brood Pens`, `The Altar`) and one per
+boss (`Iron Juggernaut`, `Brood Overlord`, `Slag Colossus`,
+`Altar Fiend`); no category tag needed. Until then `music.txt` points
+each key at a stand-in from the old biomes, which the import replaces.
+
 ## Adding music
 
 1. Put tracks in a folder per place, the category in brackets at the end

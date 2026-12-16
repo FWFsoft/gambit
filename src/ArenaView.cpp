@@ -4861,6 +4861,20 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     // left of the health bar's row. Enemies on no hero have none.
     bool fighting = view.state.state == static_cast<uint8_t>(EnemyState::Chase) ||
                     view.state.state == static_cast<uint8_t>(EnemyState::Attack);
+    // Taunted: "TAUNTED" over it, popping in when the taunt lands, so the
+    // Defender's moment reads in the fight. White: for a tick after the
+    // taunt its target can still be the hero it was on.
+    if (fighting && (view.state.flags2 & EnemyFlags2::Taunted) != 0) {
+      const double now = ImGui::GetTime();
+      auto since = tauntSince.try_emplace(id, now).first;
+      const float age = static_cast<float>(now - since->second);
+      const float pop = std::max(0.0f, 1.0f - age / 0.35f);
+      text(dl, ImVec2(feet.x, top - 28.0f - 6.0f * pop),
+           IM_COL32(255, 255, 255, 255),
+           14.0f + 10.0f * pop, Text::cstr(Text::Id::EnemyTaunted));
+    } else {
+      tauntSince.erase(id);
+    }
     if (fighting && view.state.targetId != 0 && detail) {
       auto holder = arena->players().find(view.state.targetId);
       if (holder != arena->players().end()) {
