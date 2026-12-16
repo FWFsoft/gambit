@@ -61,6 +61,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: A ground-zone tick on a hero held by control is not counted as avoidable
+- **Decision:** the instance sim's avoidable-damage count (bar line 8)
+  judges a ground zone's tick on a hero held by control (stunned,
+  snared, grappled, confused) as "locked (CC)", not "stood in it", when
+  the control caught them before they could have walked out. A hero who
+  had time to leave before they were caught still counts. Nothing in the
+  game changed; this is how the sim counts.
+- **Pillars:** Clarity (neutral, measurement only): the line 8 number
+  should count hits a player could have walked away from. **Flag:** this
+  is a counting change, like Isaac's shares and Flaying Sweep before it.
+  It moves Acid Splash under the bar by how it is counted, not by how the
+  crew plays.
+- **Why:** bar line 8. Most Acid Splash ticks left after #251 were one
+  tank snared among three puddles: in seed 3, Volgore could not move for
+  four seconds and took 18 "stood in it" ticks. Over 80 seeds with the
+  same runs (deaths and every other mechanic identical), Acid Splash
+  goes from 1.16 to 0.60 avoidable hits a run. Bloodletting is unchanged
+  (1.75): none of its hits were on a held hero.
+- **Status:** Built, needs review
+- **Where:** tests/sim_metrics.h, docs/design/SIM_METRICS.md
+
 ## 2026-12-16: Volgore's CPU pilot holds a full-bar leap that would land in a puddle
 - **Decision:** the CPU Volgore no longer spends a full fury bar on
   Reaver's Cleave while the spot the leap lands on (beside his target) is

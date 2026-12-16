@@ -259,11 +259,16 @@ does not count: a new move order stops it and spends nothing. A hit from it is j
 | walked in | yes | outside it when it started, hit anyway |
 | time to walk out | yes | reaction + locked time + the walk fit in the warning |
 | stood in it | yes | a ground zone that had been down long enough to walk out of from its centre |
-| locked (CC) | no | the walk fit, but control held them too long |
+| locked (CC) | no | the walk fit, but control held them too long; for a ground zone, control (stunned, snared, grappled, confused) caught them in it before they could have walked out, and still held them when it ticked |
 | too far in | no | even free to move, the warning was too short |
 | landed under them | no | a ground zone too fresh to have left yet |
 | no warning | no | no telegraph (the Hex Pylon's always-on pulse) |
 | taken on purpose | no | the mechanic's answer is to take it: a hero carrying Hellbrand when a Flaying Sweep starts (the sweep clears it) |
+
+A ground zone is judged at each tick: a hero who had time to leave
+before control caught them stood in it; one caught before they could
+have left, and still held, was locked in. Volgore snared in three Acid
+Splash puddles for four seconds (seed 3) was all "stood in it" before.
 
 A hit passed on from a crewmate (Isaac's Intercession and Martyr's Vow, the
 Share the Load talent) is not judged at all: where the hero who took the

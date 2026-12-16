@@ -258,6 +258,20 @@ void testDangers() {
   assert(Avoidance::escape(cone, 400.0f, 0.0f) == 0.0f);   // past it
   const float mid = Avoidance::escape(cone, 200.0f, 0.0f);
   assert(mid > 0.0f && mid < 116.0f + 0.01f);  // the far end is 116 away
+  // A ground zone's tick: too fresh to have left, stood in it, or held in
+  // it by control from before they could have walked out.
+  using V = Avoidance::Verdict;
+  Avoidance::Taken tick;
+  tick.ground = true;
+  tick.groundWalkMs = 400.0f;  // reaction 300: leaving took 700 ms
+  tick.ageMs = 600.0f;
+  assert(Avoidance::judge(tick, 300.0f) == V::LandedUnder);
+  tick.ageMs = 1100.0f;
+  assert(Avoidance::judge(tick, 300.0f) == V::StayedIn);
+  tick.heldMs = 900.0f;  // snared at 200 ms, before they could leave
+  assert(Avoidance::judge(tick, 300.0f) == V::Locked);
+  tick.heldMs = 300.0f;  // snared at 800 ms: they had time to go
+  assert(Avoidance::judge(tick, 300.0f) == V::StayedIn);
   std::cout << "  ok: dangers tag their hits; the way out is measured\n";
 }
 

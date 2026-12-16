@@ -151,12 +151,20 @@ struct Avoidance {
     bool basic = false, ground = false, isTarget = false, known = false;
     At at;
     float windupMs = 0.0f, ageMs = 0.0f, groundWalkMs = 0.0f;
+    // A ground tick: how long control (stun, snare, grapple, confusion)
+    // had held the hero when it hurt; -1 when they were free to walk.
+    float heldMs = -1.0f;
   };
 
   static Verdict judge(const Taken& t, float reactionMs) {
     if (t.ground) {
-      return t.ageMs >= reactionMs + t.groundWalkMs ? Verdict::StayedIn
-                                                    : Verdict::LandedUnder;
+      if (t.ageMs < reactionMs + t.groundWalkMs) return Verdict::LandedUnder;
+      // Held since before they could have walked out: control kept them in.
+      if (t.heldMs >= 0.0f &&
+          t.ageMs - t.heldMs < reactionMs + t.groundWalkMs) {
+        return Verdict::Locked;
+      }
+      return Verdict::StayedIn;
     }
     if (t.windupMs <= 0.0f) return Verdict::NoWarning;
     if (!t.known) return Verdict::Unknown;
@@ -204,6 +212,30 @@ struct Avoidance {
   static float speedOf(const Player& p) {
     return std::max(1.0f,
                     p.moveSpeed * (p.speedMult > 0.0f ? p.speedMult : 1.0f));
+  }
+
+  // Whether control holds the hero where they are: stunned, grappled,
+  // snared (rooted) or confused. Not a swing's lock: that is their choice.
+  static bool heldByControl(uint32_t id, const EffectManager& effects) {
+    for (const EffectInstance& e : effects.getPlayerEffects(id).effects) {
+      if (e.type == EffectType::Stunned || e.type == EffectType::Grappled ||
+          e.type == EffectType::Snared || e.type == EffectType::Confused) {
+        return true;
+      }
+    }
+    return false;
+  }
+  // The tick each held hero's control began (watchHolds, every tick).
+  std::map<uint32_t, int> heldSince;
+  void watchHolds(int tick, const std::unordered_map<uint32_t, Player>& players,
+                  const EffectManager& effects) {
+    for (const auto& [id, p] : players) {
+      if (p.isAlive() && heldByControl(id, effects)) {
+        heldSince.emplace(id, tick);
+      } else {
+        heldSince.erase(id);
+      }
+    }
   }
 
   // How long the hero cannot walk from now: a modern swing's lock, stun,
@@ -289,6 +321,10 @@ struct Avoidance {
           p != players.end() ? speedOf(p->second) : Config::Player::SPEED;
       t.groundWalkMs =
           1000.0f * (s.d.radius + Arena::Tuning::PLAYER_RADIUS * 0.5f) / speed;
+      auto held = heldSince.find(e.playerId);
+      if (held != heldSince.end()) {
+        t.heldMs = 1000.0f * (tick - held->second) / HZ;
+      }
     }
     taken.push_back(t);
     return !t.basic && avoidable(judge(t, REACTION_MS));
@@ -772,6 +808,7 @@ class Run {
   // After every sim.step() of a pull.
   void step() {
     tick++;
+    avoid.watchHolds(tick, players, abilities.effects());
     pullTick++;
     pullTicksTotal++;
     for (uint32_t id : order) {
@@ -1958,7 +1995,8 @@ class Run {
           t.amount, t.basic ? "true" : "false", t.ground ? "true" : "false",
           t.isTarget ? "true" : "false", Avoidance::verdictName(v),
           Avoidance::avoidable(v) && !t.basic ? "true" : "false", t.windupMs,
-          t.at.lockedMs, t.at.walkMs, t.ageMs);
+          t.ground ? std::max(0.0f, t.heldMs) : t.at.lockedMs, t.at.walkMs,
+          t.ageMs);
     }
     std::fprintf(f, "], \"lostBySecond\": {");
     bool firstHero = true;
