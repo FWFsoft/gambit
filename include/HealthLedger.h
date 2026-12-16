@@ -67,7 +67,7 @@ inline void record(const Entry& entry) {
 // from the rest (docs/design/SIM_METRICS.md, "Avoidable damage"). The game
 // reads only their names (mechanicOf).
 struct Danger {
-  enum class Shape : uint8_t { Circle, Cone };
+  enum class Shape : uint8_t { Circle, Cone, Line };
   uint32_t id = 0;
   uint32_t enemyId = 0;
   const char* mechanic = "";  // what a player would call it
@@ -76,6 +76,7 @@ struct Danger {
   float dirX = 1.0f, dirY = 0.0f;  // cone: which way it points
   float radius = 0.0f;             // without the hero's own radius
   float halfAngleDeg = 180.0f;     // cone
+  float halfWidth = 0.0f;  // line: a band `radius` long, judged on the centre
   float windupMs = 0.0f;  // warning before it lands (0: none, or ground)
   uint32_t targetId = 0;  // the hero it was aimed at (0: an area)
   bool basic = false;     // an ordinary swing, not a mechanic

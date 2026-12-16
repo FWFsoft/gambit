@@ -134,6 +134,7 @@ struct Enemy : public Animatable {
   bool evolved = false;     // a Brood Hexer: its next bolt hits every hero
   float surgeAngle = 0.0f;  // Toxic Surge: where its armed lines point
   bool surgeArmed = false;  // ...and they land on the next second
+  uint32_t surgeDangers[3] = {};  // each armed line's Danger (the ledger's)
   float specialWindMs = 0.0f;
   float faceAngle = 0.0f;   // a special's aim (radians)
   // Walking around walls and pillars: the next corner, re-planned often.

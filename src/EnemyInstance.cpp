@@ -792,11 +792,18 @@ void EnemySystem::armSurge(Enemy& enemy) {
       combat->fxTelegraphCone(enemy.x, enemy.y, dx, dy, Inst::SURGE_LINE_LENGTH,
                               halfDeg, 1000.0f);
     }
-    // The ledger holds one tell per mob: the first line stands for all.
-    if (i == 0) {
-      noteTelegraph(enemy, "Toxic Surge", enemy.x, enemy.y, dx, dy,
-                    Inst::SURGE_LINE_LENGTH, halfDeg, 1000.0f, false);
-    }
+  }
+  // Each line is its own Danger, a band as the hit test below is, so a hit
+  // is judged against the line that landed it. Judged against the first
+  // line as a thin cone, most hits read as walk-ins. The mob holds one
+  // tell: noted last, the first line stands for all.
+  static_assert(Inst::SURGE_LINES <= 3, "Enemy::surgeDangers holds three");
+  for (int i = Inst::SURGE_LINES - 1; i >= 0; i--) {
+    const float a = enemy.surgeAngle + i * 2.0f * PI / Inst::SURGE_LINES;
+    noteTelegraph(enemy, "Toxic Surge", enemy.x, enemy.y, std::cos(a),
+                  std::sin(a), Inst::SURGE_LINE_LENGTH, halfDeg, 1000.0f,
+                  false, Inst::SURGE_LINE_HALF_WIDTH);
+    enemy.surgeDangers[i] = enemy.dangerId;
   }
 }
 
@@ -831,10 +838,10 @@ void EnemySystem::channelTick(Enemy& enemy,
   }
   // The lines drawn a second ago land.
   if (enemy.surgeArmed) {
-    HealthLedger::DangerScope danger(enemy.dangerId);
     enemy.dangerId = 0;
     enemy.tell.active = false;
     for (int i = 0; i < Inst::SURGE_LINES; i++) {
+      HealthLedger::DangerScope danger(enemy.surgeDangers[i]);
       const float a = enemy.surgeAngle + i * 2.0f * PI / Inst::SURGE_LINES;
       const float dx = std::cos(a), dy = std::sin(a);
       const float ex = enemy.x + dx * Inst::SURGE_LINE_LENGTH;

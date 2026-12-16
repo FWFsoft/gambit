@@ -61,6 +61,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: The crew dodges Toxic Surge's lines where they really land
+- **Decision:** the CPU crew judges the Altar Chosen's Toxic Surge lines
+  from where the Chosen stands when they land, not where they were drawn.
+  The instance sim records each of the three lines as its own danger, a
+  band like the game's hit test, so a hit is judged against the line that
+  dealt it. No enemy numbers changed.
+- **Pillars:** Comradery (serves): fewer crew deaths to a dodgeable hit.
+  Crunch and Creative Builds: neutral. **Clarity (conflict, flagged, not
+  changed):** the Chosen drifts about 40 px a second while it channels,
+  and its lines land from where it is then, not where they were drawn. A
+  player who steps out of the drawn line can still be hit. The crew now
+  dodges the real lines; the telegraph is still off. Needs a call: land
+  the lines from where they were drawn, or keep the Chosen still while it
+  channels.
+- **Why:** bar line 8. A healer stepped out of the drawn line and was hit
+  by the moved one (seed 1, pull 13). Over 80 seeds, Toxic Surge avoidable
+  hits drop from 2.88 to 0.57 a run, under the bar. Clean runs 78 -> 77
+  and deaths 9 -> 13 (one seed, 29, loses Isaac to poison on pull 16 and
+  wipes at the Altar Fiend), within the noise. Every other mechanic is
+  unchanged. Judging every line against the first, as a thin cone, read
+  most of these hits as walk-ins; they were heroes inside a line who did
+  not get out.
+- **Status:** Built, needs review
+- **Where:** src/CrewBrain.cpp, src/EnemyInstance.cpp,
+  src/EnemySystem.cpp, include/HealthLedger.h, tests/sim_metrics.h
+
 ## 2026-12-16: Isaac's shares of a crewmate's hit are marked shared
 - **Decision:** the health Isaac takes for a crewmate (Intercession takes
   the whole heavy hit, Martyr's Vow a share of every hit) is now dealt as
