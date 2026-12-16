@@ -61,6 +61,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Boss 2 is drawn with its own Overlord body
+- **Decision:** the Brood Overlord is drawn with the `VenoxaridOverlord`
+  forge sheet (made for it, never used) instead of a violet-tinted Yard
+  Hulk, at 1.6x so it stands over the Hulks the crew fought on the way.
+  Client only: it keeps the Behemoth's rules (`instanceMobActor`). The
+  sheet has idle, run, attack, hit and death; the Hulk's braced and
+  blocked poses fall back to idle.
+- **Pillars:** **Clarity: serves.** The boss no longer reads as a big
+  copy of trash; its own shape at a glance. Crunch, Comradery, Creative
+  Builds: neutral.
+- **Why:** requested by a human (the model audit's free win 1,
+  `INSTANCE0_MODEL_AUDIT.md`). Walk check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaData.h, src/ArenaData.cpp, src/ArenaView.cpp.
+  Before/after: `docs/design/img/boss2_overlord_body.jpg`
+
 ## 2026-12-16: Toxic Surge's lines land where they were drawn
 - **Decision:** the Altar Chosen's Toxic Surge lines now land from the
   spot the Chosen stood on when they were drawn, the tell, not from where

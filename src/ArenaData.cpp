@@ -248,14 +248,27 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       // larger (a Clarity cost, DECISIONS.md 2026-12-12).
       // Boss 2: more health than the Juggernaut, as its Coil Spawn feed it
       // mirrored damage (about 2.5 minutes is the plan's target).
+      // Drawn with its own Overlord sheet (instanceMobActor), 1.6x so it
+      // stands over the Yard Hulks; the tint is for the fallback body only.
       {"brood_overlord", "Brood Overlord", EnemyKind::VenoxaridBehemoth, false,
-       26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.25f, true, false, 0x8C50C8},
+       26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0x8C50C8},
       {"altar_fiend", "The Altar Fiend", EnemyKind::VenoxaridWarden, false,
        25000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0xD03020},
   };
   const int i = static_cast<int>(mob);
   assert(i >= 0 && i < INSTANCE_MOB_COUNT);
   return DEFS[i];
+}
+
+const char* instanceMobActor(InstanceMob mob) {
+  switch (mob) {
+    // Boss 2 on its own body, not a violet Yard Hulk
+    // (INSTANCE0_MODEL_AUDIT.md, free win 1).
+    case InstanceMob::BroodOverlord:
+      return "VenoxaridOverlord";
+    default:
+      return nullptr;
+  }
 }
 
 InstanceMob instanceMobFromKey(const char* key) {

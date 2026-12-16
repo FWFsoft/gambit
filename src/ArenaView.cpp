@@ -3436,6 +3436,13 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
                           : hexTotemKind && !hexPlanted && !view.dying
                               ? "VenoxaridChanneler"
                               : Arena::enemyActorName(kind, elite);
+  // An instance mob with a sheet of its own (Boss 2's Overlord).
+  const char* ownMobActor =
+      view.state.mob != 0
+          ? Arena::instanceMobActor(static_cast<Arena::InstanceMob>(view.state.mob))
+          : nullptr;
+  if (ownMobActor && actorFor(ownMobActor)) actorName = ownMobActor;
+  else ownMobActor = nullptr;
   const ActorSheet* actor = actorFor(actorName);
   if (breached && !actor) actor = actorFor(Arena::enemyActorName(kind, elite));
   // An elite with its own sheet is already drawn at elite size, and a forge
@@ -3512,7 +3519,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     scaleX *= md.drawScale;
     scaleY *= md.drawScale;
     girth *= md.drawScale;
-    if (md.tint != 0) {
+    if (md.tint != 0 && !ownMobActor) {  // an own sheet is its own colour
       tint = multiplyColor(tint, IM_COL32((md.tint >> 16) & 255,
                                           (md.tint >> 8) & 255, md.tint & 255,
                                           255));
@@ -4767,8 +4774,12 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       continue;
     }
     bool elite = (view.state.flags & EnemyFlags::Elite) != 0;
-    const ActorSheet* enemyActor =
-        actorFor(Arena::enemyActorName(kind, elite));
+    const char* mobActor =
+        view.state.mob != 0
+            ? Arena::instanceMobActor(static_cast<Arena::InstanceMob>(view.state.mob))
+            : nullptr;
+    const ActorSheet* enemyActor = mobActor ? actorFor(mobActor) : nullptr;
+    if (!enemyActor) enemyActor = actorFor(Arena::enemyActorName(kind, elite));
     bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
     float spriteHeight = enemyActor ? enemyActor->pivotY * enemyActor->scale * 0.72f
                                     : (sprite ? sprite->cellH : 40);
