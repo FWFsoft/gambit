@@ -56,6 +56,8 @@ class ServerGameState {
   float getShipX() const { return shipX; }
   float getShipY() const { return shipY; }
   std::unordered_map<uint32_t, Player>& getPlayers() { return players; }
+  // A hero whose player dropped mid-run, kept for their rejoin.
+  bool isHeldForRejoin(uint32_t heroId) const { return heldMs.count(heroId) != 0; }
 
  private:
   NetworkServer* server;
@@ -122,6 +124,22 @@ class ServerGameState {
   void processEquipItem(uint32_t clientId, const uint8_t* data, size_t size);
   void broadcastStateUpdate();
   void broadcastInventoryUpdate(uint32_t playerId);
+  // Rejoin mid-run (HelloPacket). A player whose connection drops while
+  // their hero is in a run is not removed: the hero stays, piloted by the
+  // CPU, for REJOIN_HOLD_MS, and a client that says the same token takes
+  // it back. A hero keeps its id for good; a rejoined connection maps to
+  // it (heroOf / connOf), every other connection is its own hero.
+  static constexpr float REJOIN_HOLD_MS = 5.0f * 60.0f * 1000.0f;
+  std::unordered_map<uint32_t, uint64_t> rejoinToken;  // hero -> token
+  std::unordered_map<uint32_t, uint32_t> heroOfConn, connOfHero;
+  std::unordered_map<uint32_t, float> heldMs;  // held heroes, ms held
+  std::mt19937_64 tokenRng{std::random_device{}()};
+  uint32_t heroOf(uint32_t conn) const;
+  uint32_t connOf(uint32_t hero) const;
+  void welcomeNewcomer(uint32_t conn, uint32_t playerId);
+  void removePlayer(uint32_t playerId);
+  void onHello(uint32_t conn, const HelloPacket& hello);
+  void releaseHeldHeroes(float dtMs);
   // The meters (MeterLedgerPacket): each hero's ledger since the run
   // started, sent every METER_SEND_MS to everyone when it moved.
   static constexpr float METER_SEND_MS = 500.0f;

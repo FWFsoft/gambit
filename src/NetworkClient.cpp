@@ -79,3 +79,43 @@ bool NetworkClient::awaitMapInfo(int timeoutMs, std::string& path,
   }
   return false;
 }
+
+NetworkClient::Greeting NetworkClient::greet(uint64_t token, int timeoutMs) {
+  Greeting out;
+  out.token = token;
+  if (!transport || !transport->isConnected()) return out;
+  HelloPacket hello;
+  hello.token = token;
+  send(serialize(hello));
+  const auto until =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+  while (std::chrono::steady_clock::now() < until) {
+    TransportEvent event;
+    while (transport->poll(event)) {
+      if (event.type != TransportEventType::RECEIVE || event.data.empty()) {
+        continue;
+      }
+      const auto type = static_cast<PacketType>(event.data[0]);
+      if (type == PacketType::Welcome && event.data.size() == WELCOME_SIZE) {
+        out.answered = true;
+        out.token =
+            deserializeWelcome(event.data.data(), event.data.size()).token;
+        return out;
+      }
+      if (type == PacketType::Rejoined && event.data.size() == REJOINED_SIZE) {
+        const RejoinedPacket back =
+            deserializeRejoined(event.data.data(), event.data.size());
+        out.answered = out.rejoined = true;
+        out.token = back.token;
+        out.heroId = back.playerId;
+        out.characterId = back.characterId;
+        // Heard as the placeholder the server made on connect: drop it.
+        held.clear();
+        return out;
+      }
+      held.push_back(std::move(event.data));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return out;
+}

@@ -1,6 +1,8 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -54,6 +56,42 @@
 #include "GameSession.h"
 #include "Settings.h"
 #include "Text.h"
+
+namespace {
+
+// Where this client keeps the server's rejoin token between launches: a
+// client that crashed or lost its connection is relaunched and walks back
+// into the hero it left (ServerGameState holds the hero for five minutes).
+// Each couch slot keeps its own, so two windows on one machine don't swap.
+std::string rejoinTokenPath(int couchSlot) {
+  if (const char* forced = std::getenv("GAMBIT_REJOIN_TOKEN_FILE")) {
+    return forced;
+  }
+  const char* home = std::getenv("HOME");
+  const std::string dir = std::string(home ? home : ".") + "/.gambit";
+  const std::string slot = couchSlot >= 0 ? "_slot" + std::to_string(couchSlot) : "";
+  return dir + "/rejoin_token" + slot;
+}
+
+uint64_t loadRejoinToken(const std::string& path) {
+  std::ifstream in(path);
+  std::string hex;
+  if (!(in >> hex) || hex.empty() || hex.size() > 16) {
+    return 0;
+  }
+  return std::strtoull(hex.c_str(), nullptr, 16);
+}
+
+void saveRejoinToken(const std::string& path, uint64_t token) {
+  std::error_code ec;
+  std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
+  std::ofstream out(path, std::ios::trunc);
+  char hex[17];
+  std::snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(token));
+  out << hex << "\n";
+}
+
+}  // namespace
 
 int main(int argc, char* argv[]) {
   Logger::init();
@@ -237,11 +275,31 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // A relaunched client gets its hero back: it shows the server the token
+  // it was handed last time. The answer comes before any world state.
+  uint8_t rejoinedCharacter = 0;
+  if (!embeddedMode) {
+    const std::string tokenPath = rejoinTokenPath(couchSlot);
+    const NetworkClient::Greeting g =
+        clientPtr->greet(loadRejoinToken(tokenPath), 3000);
+    if (g.answered) {
+      saveRejoinToken(tokenPath, g.token);
+    }
+    if (g.rejoined) {
+      rejoinedCharacter = g.characterId;
+      Logger::info("Rejoined: back on hero " + std::to_string(g.heroId));
+    }
+  }
+
   NetworkClient& client = *clientPtr;
 
   // Start in title screen (or, for --autoplay, straight into play).
   GameStateManager::instance().transitionTo(GameState::TitleScreen);
-  if (!autoplayName.empty()) {
+  if (rejoinedCharacter != 0) {
+    CharacterSelectionState::instance().setSelectedCharacter(rejoinedCharacter);
+    GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+    GameStateManager::instance().transitionTo(GameState::Playing);
+  } else if (!autoplayName.empty()) {
     for (const CharacterDefinition& c :
          CharacterRegistry::instance().getAllCharacters()) {
       if (c.name == autoplayName) {
