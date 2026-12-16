@@ -50,7 +50,22 @@ FOLDERS = {
     "landing zone": "landing",
     "intermission": "lobby",
     "character select": "lobby",
+    # Instance 0 (docs/design/MUSIC.md, "The dungeon"): a folder per
+    # segment (its trash music) and per boss (that boss's fight).
+    "the yard": "yard",
+    "brood pens": "brood_pens",
+    "the brood pens": "brood_pens",
+    "the altar": "altar",
+    "iron juggernaut": "juggernaut",
+    "brood overlord": "overlord",
+    "slag colossus": "colossus",
+    "altar fiend": "altar_fiend",
+    "the altar fiend": "altar_fiend",
 }
+# Dungeon folders: every track in a segment folder is that segment's trash
+# music, every track in a boss folder that boss's fight; no tag needed.
+SEGMENTS = {"yard", "brood_pens", "altar"}
+BOSSES = {"juggernaut", "overlord", "colossus", "altar_fiend"}
 # A folder already named by its key (pnw, landing, lobby...) maps to itself.
 FOLDERS.update({k: k for k in set(FOLDERS.values())})
 AUDIO = {".mp3", ".wav", ".m4a", ".ogg", ".flac"}
@@ -69,6 +84,10 @@ def categories(prefix, stem):
     """Playlist keys a track belongs to."""
     if prefix == "lobby":
         return ["lobby"]
+    if prefix in SEGMENTS:
+        return [f"{prefix}.trash"]
+    if prefix in BOSSES:
+        return [f"{prefix}.boss"]
     tag = re.findall(r"\(([^)]*)\)", stem)
     tag = tag[-1].lower() if tag else ""
     if prefix == "landing":
@@ -174,7 +193,10 @@ def main():
              "# <playlist key> <file under assets/music/>. Written by",
              "# tools/music/import_music.py; edit by hand to move a track.",
              "# Keys: lobby, first_contact, landing.<mood>, <biome>.<mood>,",
-             "# <biome>.boss. Moods: confident, weakened, alone.", ""]
+             "# <biome>.boss. Moods: confident, weakened, alone.",
+             "# Instance 0 (MUSIC.md, \"The dungeon\"): <segment>.trash for yard,",
+             "# brood_pens and altar; <boss>.boss for juggernaut, overlord,",
+             "# colossus and altar_fiend.", ""]
     for key in sorted(playlists):
         for path in sorted(set(playlists[key])):
             lines.append(f"{key} {path}")

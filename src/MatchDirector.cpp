@@ -318,7 +318,8 @@ void MatchDirector::startRound(int round) {
   if (instanceMode) startInstanceRun();
   if (round > 1) dawnAmbush();
   abilities->setCombatEnabled(true);
-  abilities->fxAnnounce(Announcement::RoundStart);
+  // DAYBREAK is the arena's day; an instance run has no night.
+  if (!instanceMode) abilities->fxAnnounce(Announcement::RoundStart);
   Logger::info("Match: round " + std::to_string(round) + " started");
 }
 
@@ -660,7 +661,6 @@ void MatchDirector::restartInstanceRun() {
     abilities->resetPlayerForRound(player);
   }
   startInstanceRun();
-  abilities->fxAnnounce(Announcement::RoundStart);
   Logger::info("Instance: a fresh run");
 }
 
