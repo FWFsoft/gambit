@@ -133,6 +133,63 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   sceneryLights), src/ArenaView.cpp (sight light tint, ledge lips),
   include/ArenaView.h
 
+## 2026-12-16: Bloodletting puddles keep clear floor between them
+- **Decision:** a Bleeder's blood puddle never lands touching a live one:
+  every two puddles keep at least 70 px (about a body and a half) of
+  clean floor between their edges (`Inst::BLOOD_GAP`). A hit that would
+  break this leaves no puddle, and the Bleeder's next hit tries again.
+  The puddle's size, damage and life are unchanged.
+- **Pillars:** **Clarity: serves.** Puddles no longer merge into one
+  blood field, so a hero standing in one can see a way out that does not
+  run through the next. Comradery: serves (fewer deaths). Crunch and
+  Creative Builds: neutral. **Trade, flagged:** the floor holds fewer
+  puddles, so Bloodletting asks less of the tank. Damage taken from it
+  falls from 190 to 61 a run (80 seeds). If the pens should press harder,
+  raise `BLOOD_DPS` or shorten `BLOOD_EVERY_MS` rather than let puddles
+  touch again.
+- **Why:** requested by a human ("fix Bloodletting so the way out of one
+  pool doesn't cross the next"). Two crew-side tries (escape spots that
+  avoid other pools, path costs) did not move the number. Over 80 seeds
+  against main after #252: Bloodletting avoidable hits 1.75 -> 0.66 a run
+  (-1.09 +- 0.45), clean runs 75 -> 79, deaths 20 -> 5. Rattle Chains rose
+  1.00 -> 1.45 (+- 0.40, at the edge of noise); the line-8 count leaves
+  Rattle Chains out as a design call. No other mechanic moved beyond the
+  noise.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaData.h (`BLOOD_GAP`), src/EnemyInstance.cpp
+  (`bloodPuddle`)
+
+
+## 2026-12-16: Toxic Surge's lines land where they were drawn
+- **Decision:** the Altar Chosen's Toxic Surge lines now land from the
+  spot the Chosen stood on when they were drawn, the tell, not from where
+  it has drifted to by then. The crew's workaround of judging the lines
+  from the Chosen's current spot (#250) is removed: it reads the drawn
+  lines, as a player does.
+- **Pillars:** **Clarity: serves.** It resolves the conflict flagged in
+  "The crew dodges Toxic Surge's lines where they really land": a player
+  who steps out of a drawn line is now safe. Comradery: serves (fewer
+  deaths to a dodge that was right). Crunch and Creative Builds: neutral.
+- **Why:** requested by a human. Over the same 80 seeds against main
+  after #252: Toxic Surge avoidable hits 0.60 -> 0.09 a run, all
+  mechanics 55.21 -> 54.62, clean runs 75 -> 76, deaths 20 -> 16. No
+  other mechanic moved beyond the noise.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/Enemy.h (surgeX, surgeY), src/EnemyInstance.cpp,
+  src/CrewBrain.cpp
+
+## 2026-12-16: Blood Toll's circle shows its real reach
+- **Decision:** the Ringleader's Blood Toll telegraph is drawn at
+  TOLL_RANGE (900), the reach it actually hits, instead of a 120 ring at
+  its feet. The tint covers most of the screen while it winds up: the
+  answer is to heal through it, not to step out.
+- **Pillars:** Clarity (serves): a telegraph that drew 120 and hit 900
+  read as a dodge nobody could make. Comradery: neutral; the healer's
+  job is unchanged. Crunch and Creative Builds: neutral.
+- **Why:** requested with the line 8 counting call (Blood Toll is healed
+  through, so it is not counted as avoidable). No numbers changed.
+- **Status:** Accepted (requested by a human)
+- **Where:** src/EnemyInstance.cpp
 ## 2026-12-16: Line 8 counts only hits a player could dodge
 - **Decision:** the instance sim's avoidable-hit count (bar line 8)
   leaves out Unstable Pulse, Blood Toll and Rattle Chains (healed

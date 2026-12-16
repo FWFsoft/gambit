@@ -911,11 +911,7 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
       // close took six lines he thought were clear (seed 44).
       // They land on the channel's next whole second, not at its end.
       const float run = e.windupTotalMs - e.windupMs;
-      // They land from where the Chosen is when they land, not where they
-      // were drawn: it drifts while it channels, 40 px in a second, and a
-      // healer who stepped out of the drawn line was hit by the real one.
-      out.back().x = e.x;
-      out.back().y = e.y;
+      // They land from where they were drawn (the tell), as a player sees.
       out.back().line = true;
       out.back().halfWidth = Inst::SURGE_LINE_HALF_WIDTH;
       out.back().landsMs = 1000.0f * std::floor(run / 1000.0f + 1.0f) - run;
