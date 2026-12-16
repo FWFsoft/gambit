@@ -1643,9 +1643,8 @@ struct InstanceMobDef {
 };
 const InstanceMobDef& instanceMobDef(InstanceMob mob);
 // A mob drawn with its own forge sheet instead of its body's (the client
-// only; the body's rules still apply), or nullptr. With its own sheet the
-// mob's tint is not applied (the sheet is its own colour); its drawScale
-// still is.
+// only; the body's rules still apply), or nullptr. The mob's tint and
+// drawScale still apply on top of the sheet.
 const char* instanceMobActor(InstanceMob mob);
 // The layout key's mob, or None.
 InstanceMob instanceMobFromKey(const char* key);

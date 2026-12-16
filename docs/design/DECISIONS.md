@@ -81,6 +81,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   telegraphs), src/ArenaWorld.cpp (the pens' light). Before/after:
   `docs/design/img/telegraph_contrast.jpg`
 
+## 2026-12-16: Hatchlings are drawn with the Diver's body
+- **Decision:** Hatchlings are drawn with the `VenoxaridDiver` forge
+  sheet (a small, fast Venoxarid, the body they were first planned on)
+  instead of a shrunken Grunt, still tinted the brood's green and at 0.6x.
+  Client only: they keep the Grunt's rules. The Brood Overlord's tint is
+  set to none, as it now has its own sheet in its own colours; mob tints
+  apply on top of an own sheet again, so the green stays on Hatchlings.
+- **Pillars:** **Clarity: serves.** A Hatchling no longer shares a shape
+  with the Thugs, Bleeders and Coil Spawn; green still marks it as brood.
+  Crunch, Comradery, Creative Builds: neutral.
+- **Why:** requested by a human (the model audit's free win 2). Walk
+  check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human)
+- **Where:** src/ArenaData.cpp, src/ArenaView.cpp, include/ArenaData.h.
+  Before/after: `docs/design/img/hatchling_diver_body.jpg`
+
 ## 2026-12-16: Boss 2 is drawn with its own Overlord body
 - **Decision:** the Brood Overlord is drawn with the `VenoxaridOverlord`
   forge sheet (made for it, never used) instead of a violet-tinted Yard
