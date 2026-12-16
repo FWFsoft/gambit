@@ -146,7 +146,8 @@ public:
   // instead of the fight spot. A cast under way is finished first when
   // there is time to finish it and still get clear; otherwise walking
   // cancels it. Basic swings are not dodged: taking them is the tank's
-  // job. False: nothing to step out of.
+  // job. False: nothing to step out of. x, y come in as the hero's goal
+  // (it is not walked back to through a telegraph) and go out as the spot.
   bool dodge(const Player &me, const Enemies &enemies, float &x, float &y);
   // Stepping out of something this tick (no new casts: one would root).
   bool dodging(uint32_t id) const;
