@@ -187,6 +187,8 @@ class ArenaView {
   // The local player's hitstop last frame: a rise means a hit just landed.
   float lastLocalHitStopMs = 0.0f;
   std::unordered_map<uint32_t, AnimState> enemyAnim;
+  // When each enemy's current taunt began (ImGui time), for the word's pop.
+  std::unordered_map<uint32_t, double> tauntSince;
   // Where each carrier's hands were last drawn, so a grappled foe can be
   // pinned to them (and drawn in front of or behind the carrier).
   struct CarryPoint {

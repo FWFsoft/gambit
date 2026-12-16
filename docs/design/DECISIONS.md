@@ -61,6 +61,23 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: TAUNTED over a taunted enemy
+- **Decision:** While an enemy is taunted, the word TAUNTED sits over it
+  (14 px, white), popping in larger for 0.35 s when the taunt lands. Before, the only sign was a thicker white edge on the
+  5 px "who it's on" diamond.
+- **Pillars:** Clarity (serves): the Defender's taunt reads in the fight,
+  for them and for the crew. Comradery (serves): the crew sees the tank
+  take the enemy off them. Clutter: one word per taunted enemy, only while
+  the taunt lasts (Volgore's hook: one enemy, 3 s).
+- **Why:** The ready-to-show bar asks to show Volgore's taunt; on main it
+  could not be seen in a screenshot. White, not the taunter's crew colour:
+  for a tick after the taunt the enemy's target can still be the hero it
+  was on, and the word showed in their colour. Rejected: a tether line from enemy to
+  taunter (the hook already draws its chain, and a second line would clash
+  with beams and telegraphs).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp`, `assets/text/en.txt` (`enemy.taunted`)
+
 ## 2026-12-16: The down screen says how you come back
 - **Decision:** When a hero goes down, the screen now says "Only Isaac's
   Rekindle (his battle rez) can raise you. Otherwise you are out until the
