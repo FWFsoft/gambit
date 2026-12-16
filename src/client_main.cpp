@@ -110,6 +110,8 @@ int main(int argc, char* argv[]) {
   //   --map <path.tmx>    map to load (must match the server's map)
   //   --test-mode         scripted input + screenshots (see visual-test skill)
   //   --record <n>        with --test-mode: save every nth frame for clips
+  //   --runs <n>          with --quit-after: close after the nth instance
+  //                       run ends, not the first (stability checks)
   //   --controller <n>    game controller for this client: 0 = first
   //                       (default), 1 = second, ... or "none". Passing it
   //                       also keeps the controller working while the
@@ -122,6 +124,7 @@ int main(int argc, char* argv[]) {
   bool embeddedMode = false;
   std::string autoplayName;
   int quitAfterFrames = 0;  // --quit-after: 0 = never
+  int runsBeforeQuit = 1;   // --runs: instance runs to see end before closing
   int controllerIndex = 0;
   bool controllerChosen = false;
   bool hasWindowPos = false;
@@ -167,6 +170,14 @@ int main(int argc, char* argv[]) {
       quitAfterFrames = std::atoi(argv[++i]) * 60;
       if (quitAfterFrames <= 0) {
         Logger::error("--quit-after takes a number of seconds above 0");
+        return 1;
+      }
+    } else if (arg == "--runs" && i + 1 < argc) {
+      // With --quit-after: play this many instance runs back to back (each
+      // restarts by itself after its result) and close after the last.
+      runsBeforeQuit = std::atoi(argv[++i]);
+      if (runsBeforeQuit <= 0) {
+        Logger::error("--runs takes a number of runs above 0");
         return 1;
       }
     } else if (arg == "--controller" && i + 1 < argc) {
@@ -651,7 +662,7 @@ int main(int argc, char* argv[]) {
                                          "the Brood Pens (segment 2)",
                                          "the Altar approach (segment 3)"};
         const auto& run = director->instanceRun();
-        if (run.doorsOpen != doorsWas) {
+        if (run.doorsOpen != doorsWas && run.doorsOpen != 0) {
           note("Door " + std::to_string(__builtin_popcount(run.doorsOpen)) +
                " of 4 opens");
           doorsWas = run.doorsOpen;
@@ -682,18 +693,37 @@ int main(int argc, char* argv[]) {
           note("Pull " + std::to_string(engaged) + " of 15");
           pullWas = engaged;
         }
-        if (run.finished && endedFrames < 0) {
+        static bool notedEnd = false;
+        if (run.finished && !notedEnd) {
           note(run.failed ? "The crew wipes: the run is over"
                           : "Run finished in the last boss room");
         }
+        if (!run.finished && notedEnd) {
+          // A fresh run: its pulls, doors and bosses count from the start.
+          note("A fresh run starts");
+          pullWas = 0;
+          doorsWas = 0;
+          bossWas.clear();
+        }
+        notedEnd = run.finished;
       }
-      if (endedFrames < 0 && director && MatchDirector::instanceMode &&
-          director->instanceRun().finished) {
-        endedFrames = playedFrames;
+      // Each run that ends is counted once; the demo closes after the
+      // --runs'th (a fresh run starts by itself in between).
+      static bool runWasFinished = false;
+      static int runsEnded = 0;
+      const bool runFinished = director && MatchDirector::instanceMode &&
+                               director->instanceRun().finished;
+      if (runFinished && !runWasFinished) {
+        runsEnded++;
         Logger::info(std::string("Demo: the instance run ended (") +
                      (director->instanceRun().failed ? "wiped" : "finished") +
-                     ")");
+                     "), run " + std::to_string(runsEnded) + " of " +
+                     std::to_string(runsBeforeQuit));
+        if (endedFrames < 0 && runsEnded >= runsBeforeQuit) {
+          endedFrames = playedFrames;
+        }
       }
+      runWasFinished = runFinished;
       if (playedFrames >= quitAfterFrames ||
           (endedFrames >= 0 && playedFrames - endedFrames >= 5 * 60)) {
         Logger::info("Demo: closing after " +
