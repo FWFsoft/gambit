@@ -61,6 +61,37 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Instance 0 look pass, segment 2: the Brood Pens
+- **Decision:** segment 2 gets its own floor, light, height and set
+  pieces, from the story in `INSTANCE0_NARRATIVE.md` (same request as
+  segment 1).
+  - **Floor and palette:** the pens and their corridors are mud; the egg
+    rooms are moss; the Overlord's pit is marsh. Ambient props set the
+    sight light to a sick green through the pens and violet in the pit.
+  - **Height:** the walk down from the scrapyard ramps four levels to
+    pen level; the egg rooms are sunk two levels (their side corridors
+    ramp down); the Overlord's room is a pit, two levels down at the rim
+    and three at its middle, so the rim reads as a ledge.
+  - **Light sources:** brood sacs, veined pods half sunk into the walls,
+    pulse and light the floor green in the egg rooms and corridors and
+    violet around the pit.
+  - **Set pieces:** old cell bars along the pens corridor walls, the
+    station the Crest took over; the sunken egg rooms; the violet pit.
+- **Pillars:** **Clarity: serves.** Each room reads as a place, and the
+  sacs sit in the walls, never on walkable floor, so their glow can't be
+  mistaken for a ground hazard. **Trade, flagged:** green light in the
+  pens is close to the green of poison zones; the sacs are kept in the
+  walls and their pools dim (strength 5.5) so the zones stay brighter.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+- **Why it changes nothing that plays:** walkable floor, walls, spawns
+  are unchanged; height is gameplay-neutral; the new props are looks only
+  and not tether anchors. ArenaSim seed 3 writes byte-identical metrics on
+  main's map and this one; walk check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py, src/ArenaWorld.cpp,
+  assets/maps/instance0.tmx. Before/after: `docs/design/img/instance0_look_seg2.jpg`
+
 ## 2026-12-16: Instance 0 look pass, segment 1: the Crest's yard
 - **Decision:** segment 1 gets its own floor, light, height and set
   pieces, from the story in `INSTANCE0_NARRATIVE.md` (requested by a

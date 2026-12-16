@@ -24,7 +24,7 @@ import numpy as np
 
 import instance0_layout as L
 
-DRESSED = {1}
+DRESSED = {1, 2}
 
 M = L.METRE_PX
 
@@ -102,6 +102,32 @@ def floor_and_height(w, MAT):
         # The den steps climb to the scrapyard, raised well above the yard.
         lift(den, 4.0 * den_t)
         lift(room(w, "boss1"), 4)
+
+    if 2 in DRESSED:
+        # The Brood Pens: the yard's dirt gives way to wet floor.
+        walk1, walk1_t = corridor(w, "walk1")
+        pens, _ = corridor(w, "pens")
+        paint(walk1, "mud")
+        paint(pens, "mud")
+        egg_rooms = np.zeros(floor.shape, bool)
+        for n in ("pen_ne", "pen_s", "pen_nw"):
+            side, side_t = corridor(w, n)
+            paint(side, "mud")
+            egg_rooms |= room(w, n)
+            # The side passages ramp down into the sunken pens.
+            lift(side & ~pens, -2.0 * side_t)
+        paint(egg_rooms, "moss")
+        lift(egg_rooms, -2)
+        # The long walk down from the scrapyard (four levels up) to the pens.
+        lift(walk1 & ~room(w, "boss1"), 4.0 * np.clip(1.0 - walk1_t / 0.45, 0.0, 1.0))
+        # The Overlord's pit: a rim at floor level, a drop to a ring two
+        # levels down, and its floor three down.
+        bx, by, br = L.ROOMS["boss2"]
+        d = np.hypot(w["gx"] - bx, w["gy"] - by)
+        pit = room(w, "boss2")
+        paint(pit, "marsh")
+        lift(pit & (d <= br - 3.5), -2)
+        lift(pit & (d <= br * 0.45), -3)
 
     # Platforms keep a sharp edge (a ledge the client draws a lip on,
     # ArenaView::drawBlockedEdges); ramps are graded where they are laid
@@ -202,4 +228,32 @@ def set_pieces(w, snap, spawn_at):
         for x, y, nx, ny in edge_spots(w, room(w, "boss1"), 7.0, rng):
             put("hull_plate", x, y, variant=int(rng.integers(0, 4)),
                 width=round(nx, 3), depth=round(ny, 3))
+    if 2 in DRESSED:
+        # Brood sacs: clusters of glowing pods grown into the pens' walls,
+        # the brood's own light. Set into the wall, never on the floor, so
+        # they are never taken for the eggs (which are enemies).
+        def into_wall(spots, depth_m=1.3):
+            return [(x - nx * depth_m, y - ny * depth_m, nx, ny) for x, y, nx, ny in spots]
+
+        egg_rooms = room(w, "pen_ne") | room(w, "pen_s") | room(w, "pen_nw")
+        for x, y, nx, ny in into_wall(edge_spots(w, egg_rooms, 5.0, rng)):
+            put("brood_sac", x, y, variant=0, width=round(nx, 3), depth=round(ny, 3))
+        pens = corridor(w, "pens")[0] | corridor(w, "walk1")[0] & disc(w, 255, 140, 30)
+        for x, y, nx, ny in into_wall(edge_spots(w, pens, 11.0, rng)):
+            put("brood_sac", x, y, variant=0, width=round(nx, 3), depth=round(ny, 3))
+        # The pit glows violet from the Overlord's own brood.
+        for x, y, nx, ny in into_wall(edge_spots(w, room(w, "boss2"), 8.0, rng)):
+            put("brood_sac", x, y, variant=1, width=round(nx, 3), depth=round(ny, 3))
+        # Cell bars: the Coalition's old pens line the corridor walls.
+        for x, y, nx, ny in edge_spots(w, corridor(w, "pens")[0], 7.0, rng):
+            put("cell_bars", x - nx * 0.9, y - ny * 0.9, width=round(nx, 3), depth=round(ny, 3))
+        # The pens' light: the brood's sick green; the pit's violet.
+        for x, y in ((262, 60), (268, 115), (240, 150), (205, 150), (168, 150), (134, 150)):
+            put("ambient", x, y, variant=1, scale=20.0, tall=0.45)
+        for n in ("pen_ne", "pen_s", "pen_nw"):
+            x, y, r = L.ROOMS[n]
+            put("ambient", x, y, variant=1, scale=r + 8.0, tall=0.45)
+        x, y, r = L.ROOMS["boss2"]
+        put("ambient", x, y, variant=2, scale=r + 10.0, tall=0.5)
+        put("ambient", 248, 10, variant=0, scale=16.0, tall=0.5)  # leaving the yard
     return out

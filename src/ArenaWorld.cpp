@@ -1032,6 +1032,55 @@ bool ArenaView::drawSetPiece(ImDrawList* dl, const MapProp& p, uint32_t seed) {
     }
     return true;
   }
+  if (p.kind == "brood_sac") {
+    // A cluster of pods grown into the wall, lit from inside: the brood's
+    // light (variant 0 sick green, 1 the pit's violet). Waist to head high
+    // on the wall face, veined, pulsing slowly out of step.
+    const Rgb c = p.variant == 1 ? Rgb{0.72f, 0.45f, 1.0f} : Rgb{0.50f, 1.0f, 0.32f};
+    const float pulse = 0.6f + 0.4f * std::sin(t * 1.3f + placeSeed(p) * 0.01f);
+    for (int i = 0; i < 5; i++) {
+      float ox = (hash01(seed + i) - 0.5f) * 1.2f * M;
+      float oy = (0.5f + 1.2f * hash01(seed + 10u + i)) * M;
+      float r = (0.22f + 0.18f * hash01(seed + 20u + i)) * M;
+      ImVec2 pc(feet.x + ox, feet.y - oy);
+      dl->AddEllipseFilled(pc, ImVec2(r, r * 1.25f), rgbA(0.06f, 0.08f, 0.05f, 0.95f), 0.0f, 14);
+      dl->AddEllipseFilled(pc, ImVec2(r * 0.72f, r * 0.95f),
+                           tone(c, 0.55f + 0.35f * pulse, 0.55f), 0.0f, 14);
+      dl->AddEllipseFilled(ImVec2(pc.x - r * 0.2f, pc.y - r * 0.3f), ImVec2(r * 0.25f, r * 0.3f),
+                           tone(c, 0.8f * pulse, 1.2f), 0.0f, 10);
+      dl->AddEllipse(pc, ImVec2(r, r * 1.25f), INK, 0.0f, 14, 1.5f);
+    }
+    glow(dl, ImVec2(feet.x, feet.y - 1.0f * M), 1.0f * M, c, 0.35f * pulse);
+    return true;
+  }
+  if (p.kind == "cell_bars") {
+    // The Coalition's old pen bars along the wall: a rail and six bars,
+    // two and a half metres tall, along the wall (width, depth: the way
+    // into the room).
+    float nx = p.width, ny = p.depth;
+    float nl = std::sqrt(nx * nx + ny * ny);
+    if (nl < 0.01f) {
+      nx = 0.0f;
+      ny = 1.0f;
+    } else {
+      nx /= nl;
+      ny /= nl;
+    }
+    const float tx = -ny, ty = nx;  // along the wall
+    const float half = 1.6f * M, tall = 2.5f * M;
+    ImVec2 a = toScreen(p.x - tx * half, p.y - ty * half);
+    ImVec2 b = toScreen(p.x + tx * half, p.y + ty * half);
+    for (int i = 0; i <= 6; i++) {
+      float u = i / 6.0f;
+      ImVec2 f(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u);
+      dl->AddLine(f, ImVec2(f.x, f.y - tall), INK, 5.0f);
+      dl->AddLine(f, ImVec2(f.x, f.y - tall), tone(METAL.lit, 1.0f, 1.3f), 2.5f);
+    }
+    dl->AddLine(ImVec2(a.x, a.y - tall), ImVec2(b.x, b.y - tall), INK, 6.0f);
+    dl->AddLine(ImVec2(a.x, a.y - tall), ImVec2(b.x, b.y - tall), tone(METAL.lit, 1.0f, 1.3f), 3.0f);
+    dl->AddLine(ImVec2(a.x, a.y - tall * 0.15f), ImVec2(b.x, b.y - tall * 0.15f), tone(RUST.lit), 3.0f);
+    return true;
+  }
   return false;
 }
 
@@ -1324,6 +1373,10 @@ void ArenaView::sceneryLights(
         float spark = sparkAt(timeSeconds, placeSeed(p));
         if (spark > 0.0f) add(p.x, p.y, 220.0f, {0.55f, 0.75f, 1.0f}, 7.0f * spark);
         if (p.kind == "scrap_heap") add(p.x, p.y, 300.0f, {1.0f, 0.45f, 0.15f}, 3.0f);
+      } else if (p.kind == "brood_sac") {
+        float pulse = 0.6f + 0.4f * std::sin(timeSeconds * 1.3f + placeSeed(p) * 0.01f);
+        Rgb c = p.variant == 1 ? Rgb{0.62f, 0.30f, 1.0f} : Rgb{0.35f, 1.0f, 0.18f};
+        add(p.x, p.y, 300.0f, c, 5.5f * pulse);
       } else if (p.kind == "flora") {
         Arena::Genus g = regionGenusAt(p.x, p.y);
         if (g != Arena::Genus::None) add(p.x, p.y, 70.0f, genusRgb(g), 0.18f);
