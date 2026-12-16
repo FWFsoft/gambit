@@ -783,6 +783,10 @@ void EnemySystem::startSpecial(Enemy& enemy, uint8_t which, float ms) {
 // Toxic Surge's next lines: drawn now, they land a second later.
 void EnemySystem::armSurge(Enemy& enemy) {
   enemy.surgeArmed = true;
+  // They land from here, where they are drawn, even if the Chosen drifts
+  // while it channels: a player who steps out of the drawn line is safe.
+  enemy.surgeX = enemy.x;
+  enemy.surgeY = enemy.y;
   const float halfDeg =
       std::atan2(Inst::SURGE_LINE_HALF_WIDTH, Inst::SURGE_LINE_LENGTH) * 180.0f /
       PI;
@@ -845,14 +849,14 @@ void EnemySystem::channelTick(Enemy& enemy,
       HealthLedger::DangerScope danger(enemy.surgeDangers[i]);
       const float a = enemy.surgeAngle + i * 2.0f * PI / Inst::SURGE_LINES;
       const float dx = std::cos(a), dy = std::sin(a);
-      const float ex = enemy.x + dx * Inst::SURGE_LINE_LENGTH;
-      const float ey = enemy.y + dy * Inst::SURGE_LINE_LENGTH;
-      combat->fxBeam(enemy.x, enemy.y, ex, ey,
+      const float ex = enemy.surgeX + dx * Inst::SURGE_LINE_LENGTH;
+      const float ey = enemy.surgeY + dy * Inst::SURGE_LINE_LENGTH;
+      combat->fxBeam(enemy.surgeX, enemy.surgeY, ex, ey,
                      Inst::SURGE_LINE_HALF_WIDTH * 2.0f, 300.0f,
                      VfxTheme::Poison);
       for (auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
-        const float rx = p.x - enemy.x, ry = p.y - enemy.y;
+        const float rx = p.x - enemy.surgeX, ry = p.y - enemy.surgeY;
         const float along = rx * dx + ry * dy;
         const float across = std::fabs(rx * dy - ry * dx);
         if (along < 0.0f || along > Inst::SURGE_LINE_LENGTH ||
