@@ -61,6 +61,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: One page on your role, and a way back
+- **Decision:** After Confirm (or Lock in, co-op) on hero select, one page
+  tells you your role: your job in one line, four tips on how to do it,
+  your role's moment (CLEAN PULL, SAVE, OPENING BURST, PLAY MADE: the same
+  banners the game shows) and who plays the other three roles (CPU heroes
+  marked). It has two buttons: **Back to hero select** and **Into the run**.
+  In an instance run, the pause menu adds **Change hero** (give up your
+  place and pick again; alone, the run starts over) and **Restart run**
+  (from the entrance, for the whole crew; only the host can, others see it
+  greyed with why).
+- **Pillars:** Comradery in Competition (serves): the page frames every
+  role as what it does *for the crew*, and names the moment that shows it.
+  Clarity (serves): a new player knows their job before the first pull.
+  Creative Builds (neutral): the page is about the role, not the kit, so it
+  doesn't steer builds. Crunch (neutral).
+- **Note:** the tips are written from `ARCHETYPES.md` and the role-moment
+  rules, not from playtests; they are text in `assets/text/en.txt`
+  (`role.*`), easy to change.
+- **Status:** Accepted (requested by a human).
+
 ## 2026-12-16: Rejoin mid-run keeps your place
 - **Decision:** A player who drops out of a run (crash, closed window, lost
   connection) gets their hero back by launching the client again. The server

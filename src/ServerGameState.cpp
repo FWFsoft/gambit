@@ -717,6 +717,19 @@ void ServerGameState::onNetworkPacketReceived(
       break;
     }
 
+    case PacketType::RestartRun: {
+      // The host starts the instance run over, from the entrance.
+      auto playerIt = players.find(e.clientId);
+      if (playerIt != players.end() && MatchDirector::instanceMode &&
+          director->phase() != Arena::MatchPhase::Lobby &&
+          director->hostId() == e.clientId) {
+        Logger::info("Player " + std::to_string(e.clientId) +
+                     " restarted the run");
+        director->restartInstanceRun();
+      }
+      break;
+    }
+
     case PacketType::LobbyCursor: {
       if (e.size != LOBBY_CURSOR_SIZE || players.count(e.clientId) == 0) break;
       LobbyCursorPacket cursor = deserializeLobbyCursor(e.data, e.size);
