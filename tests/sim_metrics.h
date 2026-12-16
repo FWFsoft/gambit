@@ -98,6 +98,7 @@ struct Avoidance {
     LandedUnder,  // a ground zone, too fresh to have left yet
     Unknown,      // no snapshot of the hero when it started
     Wanted,       // the answer is to take it (branded, in a Flaying Sweep)
+    ByDesign,     // left out of the count by a design call (Line 8)
     COUNT
   };
   static const char* verdictName(Verdict v) {
@@ -120,6 +121,8 @@ struct Avoidance {
         return "unknown";
       case Verdict::Wanted:
         return "taken on purpose";
+      case Verdict::ByDesign:
+        return "not counted (design call)";
       case Verdict::COUNT:
         break;
     }
@@ -151,12 +154,14 @@ struct Avoidance {
     bool basic = false, ground = false, isTarget = false, known = false;
     At at;
     float windupMs = 0.0f, ageMs = 0.0f, groundWalkMs = 0.0f;
+    bool byDesign = false;  // left out of the count (designCall)
     // A ground tick: how long control (stun, snare, grapple, confusion)
     // had held the hero when it hurt; -1 when they were free to walk.
     float heldMs = -1.0f;
   };
 
   static Verdict judge(const Taken& t, float reactionMs) {
+    if (t.byDesign) return Verdict::ByDesign;
     if (t.ground) {
       if (t.ageMs < reactionMs + t.groundWalkMs) return Verdict::LandedUnder;
       // Held since before they could have walked out: control kept them in.
@@ -213,6 +218,26 @@ struct Avoidance {
     return std::max(1.0f,
                     p.moveSpeed * (p.speedMult > 0.0f ? p.speedMult : 1.0f));
   }
+
+  // The line 8 decision (DECISIONS.md, 2026-12-16): count only hits a
+  // player could dodge. Not counted: Unstable Pulse, Blood Toll and Rattle
+  // Chains (answered with healing, not feet); Crushing Blow and Corrosive
+  // Bite on the tank (a defensive answers them); a Death Coil tether's
+  // first two ticks on each hero (they land before anyone can react).
+  // nth: this hit's number for this hero from this danger, from 1.
+  static bool designCall(const std::string& mechanic, bool onTank, int nth) {
+    if (mechanic == "Unstable Pulse" || mechanic == "Blood Toll" ||
+        mechanic == "Rattle Chains") {
+      return true;
+    }
+    if (mechanic == "Crushing Blow" || mechanic == "Corrosive Bite") {
+      return onTank;
+    }
+    if (mechanic == "Death Coil") return nth <= 2;
+    return false;
+  }
+  // Hits so far from each danger, per hero.
+  std::map<std::pair<uint32_t, uint32_t>, int> hitsFrom;
 
   // Whether control holds the hero where they are: stunned, grappled,
   // snared (rooted) or confused. Not a swing's lock: that is their choice.
@@ -315,6 +340,18 @@ struct Avoidance {
     auto at = s.heroes.find(e.playerId);
     t.known = at != s.heroes.end();
     if (t.known) t.at = at->second;
+    {
+      auto p = players.find(e.playerId);
+      bool onTank = false;
+      if (p != players.end()) {
+        if (const Arena::KitInfo* kit = Arena::kitInfo(p->second.characterId)) {
+          onTank = Arena::combatArchetype(*kit, p->second.resource) ==
+                   Arena::Archetype::Defender;
+        }
+      }
+      const int nth = ++hitsFrom[{e.dangerId, e.playerId}];
+      t.byDesign = designCall(t.mechanic, onTank, nth);
+    }
     if (t.ground) {
       auto p = players.find(e.playerId);
       const float speed =

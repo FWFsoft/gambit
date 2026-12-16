@@ -61,6 +61,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Line 8 counts only hits a player could dodge
+- **Decision:** the instance sim's avoidable-hit count (bar line 8)
+  leaves out Unstable Pulse, Blood Toll and Rattle Chains (healed
+  through, not walked out of), Crushing Blow and Corrosive Bite on the
+  tank (a defensive answers them), and the first two ticks of a Death
+  Coil tether on each hero (they land before anyone can react). The
+  hits are still recorded, with the verdict "not counted (design
+  call)", and still count toward health lost. No gameplay changed.
+- **Pillars:** Clarity (serves): line 8 now asks one question, could a
+  player have walked away from it. Comradery: neutral; the healer and
+  tank answers stay their jobs. Crunch and Creative Builds: neutral.
+- **Why:** the call on what counts was the open question behind line 8.
+  Over 80 seeds on the same runs: all mechanics 55.2 -> 16.4 avoidable
+  hits a run; Death Coil 25.1 -> 9.8 (ticks after the first two, while
+  the hero walks out), Crushing Blow 3.3 -> 0.2 and Corrosive Bite
+  3.4 -> 0.6 (hits on the other heroes). Still over 1: Death Coil and
+  Bloodletting (1.75).
+- **Status:** Accepted (requested by a human)
+- **Where:** tests/sim_metrics.h, docs/design/SIM_METRICS.md
+
 ## 2026-12-16: A ground-zone tick on a hero held by control is not counted as avoidable
 - **Decision:** the instance sim's avoidable-damage count (bar line 8)
   judges a ground zone's tick on a hero held by control (stunned,

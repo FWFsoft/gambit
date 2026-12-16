@@ -272,6 +272,20 @@ void testDangers() {
   assert(Avoidance::judge(tick, 300.0f) == V::Locked);
   tick.heldMs = 300.0f;  // snared at 800 ms: they had time to go
   assert(Avoidance::judge(tick, 300.0f) == V::StayedIn);
+  // The line 8 design call: what is left out of the count.
+  assert(Avoidance::designCall("Blood Toll", false, 1));
+  assert(Avoidance::designCall("Unstable Pulse", false, 5));
+  assert(Avoidance::designCall("Rattle Chains", false, 1));
+  assert(Avoidance::designCall("Crushing Blow", true, 1));
+  assert(!Avoidance::designCall("Crushing Blow", false, 1));
+  assert(!Avoidance::designCall("Corrosive Bite", false, 1));
+  assert(Avoidance::designCall("Death Coil", false, 2));
+  assert(!Avoidance::designCall("Death Coil", false, 3));
+  assert(!Avoidance::designCall("Acid Splash", true, 1));
+  Avoidance::Taken called = tick;
+  called.byDesign = true;
+  assert(Avoidance::judge(called, 300.0f) == V::ByDesign);
+  assert(!Avoidance::avoidable(V::ByDesign));
   std::cout << "  ok: dangers tag their hits; the way out is measured\n";
 }
 
