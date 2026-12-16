@@ -61,6 +61,29 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: The crew walks out of a Death Coil tether
+- **Decision:** A CPU hero tethered by the Brood Overlord's Death Coil now
+  walks straight out of its reach (520 px, to 580 from the Overlord,
+  turning up to 90 degrees around a wall) to snap the tether, as a player
+  would, then waits outside until the coil ends. Before, the crew's dodge
+  only looked 240 px around a hero and left out any harm it could not
+  clear in that step, so the whole crew stood tethered for the full 8 s of
+  both coils. No enemy numbers changed.
+- **Pillars:** Clarity (serves): the crew answers the mechanic the way its
+  telegraph asks, so a human learns the answer by watching. Comradery
+  (serves): the healer is no longer topping up eight seconds of avoidable
+  ticks on everyone.
+- **Why:** Bar line 8 ("one avoidable hit or fewer per mechanic"). Death
+  Coil was the worst mechanic by far: 111 avoidable hits a run on main
+  (20 seeds), 27.9 with this change. Each tether tick (every 0.5 s)
+  counts as a hit, so the walk out still costs about three ticks per hero
+  per coil; getting under one would need the crew to dash (a step over
+  22 px in a tick snaps it at once), which is later work. Wins
+  unchanged: 19/20 seeds (the one wipe moved from seed 9 to seed 12,
+  pull 11) and 47/48 over seeds 1-48 (main also 47/48).
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp` (`CrewBrain::dodge`)
+
 ## 2026-12-16: The dungeon HUD names the segment, without the arena's prompts
 - **Decision:** In an instance run the header names the segment you are in
   (THE YARD, THE BROOD PENS, THE ALTAR APPROACH, from the doors opened)

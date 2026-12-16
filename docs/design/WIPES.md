@@ -74,6 +74,36 @@ The random draws differ once anything changes, so a seed that wiped before
 is not the same run after; the five seeds above were each checked on their
 own (all clear, no deaths) as well as in the batch.
 
+## 2026-12-16: seed 12, the pull after the Brood Overlord (pull 11), with #246
+
+**Crew mistake, not fixed yet.** With the Death Coil snap (#246) seed 9
+clears and the one wipe in 20 seeds moves to seed 12. It starts the same way
+as the others: **Isaac dies first**, on the Brood Overlord (pull 10) at
+87.2 s.
+
+The trace (`GAMBIT_SIM_CREW=10 ./build/ArenaSim --seed 12`): Isaac drifts
+from 98% to 46% over five seconds on Wound and Poison ticks (12 Wound stacks)
+while he heals others. At 46% he starts a 923 ms heal next to Volgore. At
+86.3 s the Overlord's slam takes him from 35% to 19% and stuns him, which
+breaks the cast. He stays stunned and dies at 87.2 s. Sanctuary, Last Light,
+Martyr's Vow, Answered Prayer and Rekindle were all ready. His last save was
+a Sanctuary on Volgore 33 s before. None of the damage was a telegraph, so
+the avoidance count shows 0.
+
+Two crew mistakes, the same family as the 2026-12-14 note on Isaac's saves.
+He stood in reach of the boss's slam beside the tank. And he started a long
+heal at 46% with Wound stacking instead of saving himself first. His
+Sanctuary fires under 30%, and the slam jumped him past that while stunned.
+
+With no healer, Mina and Zephyr die to coil spawn Wound ticks ten seconds
+later. Volgore kills the Overlord alone and dies on the next pack (pull 11,
+4 volleys, nobody left to kick), which is the wipe the report names.
+
+What a fix needs: Isaac keeps out of the boss's slam reach when he is not
+the tank, and he saves himself before a long cast when he is under half
+health with stacks on. Either change has to clear the 48-seed batch without
+spending saves early, which the 2026-12-14 attempt at "low is danger" did.
+
 ## 2026-12-15: seed 9, The Altar Fiend (pull 18)
 
 **Crew mistake.** Main after #231 still wipes here, and it starts the same
