@@ -9,7 +9,7 @@
 #include "ArenaClient.h"
 #include "Biome.h"
 #include "ClientPrediction.h"
-#include "EnemyInterpolation.h"
+#include "Enemy.h"
 #include "EventBus.h"
 #include "GameStateManager.h"
 #include "Logger.h"
@@ -136,14 +136,15 @@ MusicDirector::Inputs MusicSystem::readMatch() const {
     in.instance = true;
     const int doors = __builtin_popcount(match.doorsOpen);
     in.segment = doors < 2 ? 1 : doors == 2 ? 2 : 3;
-    if (enemies) {
-      for (const auto& [id, e] : enemies->latest()) {
-        const char* key = instanceBossKey(e.mob);
-        if (key[0] != '\0' &&
-            (e.state == EnemyState::Chase || e.state == EnemyState::Attack)) {
-          in.bossFight = key;
-          break;
-        }
+    for (const auto& [id, view] : arenaClient->enemies()) {
+      if (view.dying) continue;
+      const auto mob = static_cast<Arena::InstanceMob>(view.state.mob);
+      const auto state = static_cast<EnemyState>(view.state.state);
+      const char* key = instanceBossKey(mob);
+      if (key[0] != '\0' &&
+          (state == EnemyState::Chase || state == EnemyState::Attack)) {
+        in.bossFight = key;
+        break;
       }
     }
   }

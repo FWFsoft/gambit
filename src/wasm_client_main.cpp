@@ -138,7 +138,6 @@ int main(int argc, char* argv[]) {
   static ArenaClient arenaClient;
   // Music follows the match: phase, the party's state, the biome.
   musicSystem.setArena(&arenaClient);
-  musicSystem.setEnemies(&enemyInterpolation);
   static ArenaView arenaView(&arenaClient, &clientPrediction, &effectTracker,
                              &camera);
   uiSystem.setArenaView(&arenaView);

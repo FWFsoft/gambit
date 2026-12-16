@@ -37,9 +37,6 @@ class EnemyInterpolation {
   // Get all enemy IDs
   std::vector<uint32_t> getEnemyIds() const;
 
-  // The latest state of every enemy the client knows (no interpolation).
-  const std::unordered_map<uint32_t, Enemy>& latest() const { return enemies; }
-
  private:
   AnimationSystem* animationSystem;
   std::unordered_map<uint32_t, Enemy> enemies;

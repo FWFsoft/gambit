@@ -12,7 +12,6 @@
 
 // Forward declarations
 class ArenaClient;
-class EnemyInterpolation;
 class ClientPrediction;
 class TiledMap;
 struct UpdateEvent;
@@ -42,9 +41,6 @@ class MusicSystem {
   // The match as the client sees it. With it and a playlist file, music
   // follows the match (MusicDirector); without, the map's music zones.
   void setArena(const ArenaClient* arena) { arenaClient = arena; }
-  // The enemies the client sees: in an instance run a boss in a fight
-  // brings in its music.
-  void setEnemies(const EnemyInterpolation* known) { enemies = known; }
   bool hasPlaylists() const { return !playlists.empty(); }
 
   // Manually trigger music change (for future event-based system)
@@ -57,8 +53,6 @@ class MusicSystem {
   const TiledMap* tiledMap;
 
   const ArenaClient* arenaClient = nullptr;
-
-  const EnemyInterpolation* enemies = nullptr;
 
   std::unordered_map<std::string, Mix_Music*> loadedTracks;
   std::string currentTrack;
