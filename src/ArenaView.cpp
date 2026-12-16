@@ -4873,7 +4873,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                          ? rgba(crewRgb(holder->second.state.characterId), 1.0f)
                          : IM_COL32(255, 255, 255, 255);
       text(dl, ImVec2(feet.x, top - 28.0f - 6.0f * pop), colour,
-           12.0f + 8.0f * pop, Text::cstr(Text::Id::EnemyTaunted));
+           14.0f + 10.0f * pop, Text::cstr(Text::Id::EnemyTaunted));
     } else {
       tauntSince.erase(id);
     }
