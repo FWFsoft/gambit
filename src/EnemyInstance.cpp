@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstring>
 
 #include "AbilitySystem.h"
 #include "CollisionSystem.h"
@@ -890,6 +891,16 @@ void EnemySystem::venomBursts(std::unordered_map<uint32_t, Player>& players) {
 
 void EnemySystem::bloodPuddle(Enemy& bleeder, const Player& victim) {
   if (!combat || bleeder.special2Ms > 0.0f) return;
+  // Clean floor between puddles (Inst::BLOOD_GAP), so a way out of one
+  // always exists that does not cross the next.
+  const float apart = 2.0f * Inst::BLOOD_RADIUS + Inst::BLOOD_GAP;
+  for (const AbilitySystem::Zone& z : combat->allZones()) {
+    if (z.dangerName == nullptr ||
+        std::strcmp(z.dangerName, "Bloodletting") != 0) {
+      continue;
+    }
+    if (distance(z.x, z.y, victim.x, victim.y) < apart) return;
+  }
   bleeder.special2Ms = Inst::BLOOD_EVERY_MS;
   AbilitySystem::Zone pool;
   pool.fromEnemy = true;

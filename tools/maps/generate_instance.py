@@ -39,6 +39,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_planet as P  # noqa: E402  (tile size, materials, tmx helpers)
 import instance0_layout as L  # noqa: E402
+import instance0_dress as D  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 MAPS = REPO / "assets" / "maps"
@@ -151,6 +152,9 @@ def build(segments):
     w = dict(g=g, size=size, floor=walkable, wall=wall, near=near, mat=mat,
              level=level, to_world=to_world, segments=segments, inner=inner,
              gx=gx, gy=gy)
+    # The look (docs/design/INSTANCE0_NARRATIVE.md): each segment's floor,
+    # palette and height. Never the walkable floor or anything that plays.
+    D.floor_and_height(w, P.MAT)
     return w
 
 
@@ -215,10 +219,13 @@ def write(w, path):
 
     moved = []
 
+    placed = {}  # spawn name -> where it landed, in metres (set pieces)
+
     def spot(label, mx, my):
         sx_m, sy_m, was = snap(w, mx, my)
         if was:
             moved.append(f"{label} ({mx:.1f}, {my:.1f}) -> ({sx_m:.1f}, {sy_m:.1f})")
+        placed[label] = (sx_m, sy_m)
         return to_world(sx_m, sy_m)
 
     pull_of = {}
@@ -290,11 +297,23 @@ def write(w, path):
             ("forces", "int", "0"),
             ("gate", "int", str(DOOR_GATE[boss["key"]]))]))
 
+    # Set pieces and light sources (looks only: the Props layer), after
+    # every spawn so their object ids stay as they were.
+    for kind, mx, my, props in D.set_pieces(w, lambda x, y: snap(w, x, y),
+                                            lambda key: placed[key]):
+        px, py = to_world(mx, my)
+        fields = [("variant", "int", str(props.get("variant", 0)))]
+        for key in ("scale", "width", "depth", "tall"):
+            if key in props:
+                fields.append((key, "float", f"{props[key]:g}"))
+        add("Props", P.point_object(next_id[0], kind, px, py, cy, fields)
+            .replace(f'name="{kind}"', f'name="{kind}" type="{kind}"', 1))
+
     finish = L.ROOMS[SEGMENT_FINISH[max(built)]]
     fx, fy = to_world(finish[0], finish[1])
     required = L.FORCES_REQUIRED
 
-    order = ["Ship", "PlayerSpawns", "EnemySpawns", "Collision"]
+    order = ["Ship", "PlayerSpawns", "EnemySpawns", "Collision", "Props"]
     xml_groups = []
     layer_id = 6
     for name in order:

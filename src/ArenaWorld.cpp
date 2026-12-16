@@ -236,6 +236,7 @@ void ArenaView::drawProp(ImDrawList* dl, const MapProp& p, uint32_t index) {
     drawCityBlock(dl, p, seed);
     return;
   }
+  if (drawSetPiece(dl, p, seed)) return;
   if (drawSlotArt(dl, "Prop_" + p.kind, p.x, p.y, p.variant, s)) return;
   if (drawVegetation(dl, p, seed)) return;
 
@@ -863,6 +864,290 @@ void ArenaView::drawLandmark(ImDrawList* dl, const MapProp& p, uint32_t seed) {
 }
 
 // ---------------------------------------------------------------------------
+// Instance 0's set pieces (docs/design/INSTANCE0_NARRATIVE.md). Looks only:
+// none blocks, none is a tether anchor. Their light is in sceneryLights.
+// ---------------------------------------------------------------------------
+
+namespace {
+constexpr Stone RUST{{0.34f, 0.22f, 0.16f}, {0.26f, 0.16f, 0.12f},
+                     {0.12f, 0.08f, 0.07f}};
+// The crew's own hull: the ship's weathered orange, so a player knows the
+// plates from the wreck they walked past.
+constexpr Stone HULL{{0.52f, 0.34f, 0.20f}, {0.40f, 0.25f, 0.15f},
+                     {0.18f, 0.11f, 0.08f}};
+constexpr Rgb FIRE{1.0f, 0.55f, 0.22f};
+constexpr Rgb SPARK{0.75f, 0.88f, 1.0f};
+
+// A prop's own seed from where it stands (the same in drawing and light).
+uint32_t placeSeed(const MapProp& p) {
+  return static_cast<uint32_t>(std::fabs(p.x) * 3.1f + std::fabs(p.y) * 7.7f);
+}
+
+// How bright a cut edge sparks at time t: mostly dark, a burst now and then.
+float sparkAt(float t, uint32_t seed) {
+  const float period = 1.7f + 1.6f * hash01(seed);
+  const float phase = std::fmod(t + 3.1f * hash01(seed + 5u), period);
+  return phase < 0.18f ? 1.0f - phase / 0.18f : 0.0f;
+}
+}  // namespace
+
+namespace {
+// Each place's light (an "ambient" prop's variant): what colour the crew's
+// sight casts there. Dim and coloured, under the fires and glows.
+constexpr Rgb AMBIENT[] = {
+    {0.95f, 0.72f, 0.48f},  // 0 the yard: dust and firelight
+    {0.55f, 0.90f, 0.45f},  // 1 the pens: the brood's sick green
+    {0.72f, 0.50f, 1.00f},  // 2 the pit: violet from below
+    {0.72f, 0.74f, 0.88f},  // 3 the gate room: cold basalt
+    {1.00f, 0.42f, 0.34f},  // 4 the court and the altar: blood red
+};
+constexpr int AMBIENT_COUNT = sizeof(AMBIENT) / sizeof(AMBIENT[0]);
+}  // namespace
+
+bool ArenaView::ambientAt(float x, float y, Rgb& colour, float& strength) const {
+  if (!props) return false;
+  // Blend every ambient prop that reaches (x, y), nearer centres weighing
+  // more, so walking from one place to the next fades the light across.
+  float r = 0.0f, g = 0.0f, b = 0.0f, k = 0.0f, total = 0.0f;
+  for (const MapProp& p : *props) {
+    if (p.kind != "ambient") continue;
+    const float reach = p.scale * M;
+    const float d = std::sqrt((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y));
+    if (d >= reach) continue;
+    const float wgt = 1.0f - d / reach;
+    const Rgb& c = AMBIENT[std::clamp(p.variant, 0, AMBIENT_COUNT - 1)];
+    r += c.r * wgt;
+    g += c.g * wgt;
+    b += c.b * wgt;
+    k += (p.tall > 0.0f ? p.tall : 1.0f) * wgt;
+    total += wgt;
+  }
+  if (total <= 0.0f) return false;
+  colour = {r / total, g / total, b / total};
+  strength = k / total;
+  return true;
+}
+
+bool ArenaView::drawSetPiece(ImDrawList* dl, const MapProp& p, uint32_t seed) {
+  if (p.kind == "ambient") return true;  // light only (ambientAt)
+  const float t = timeSeconds;
+  ImVec2 feet = toScreen(p.x, p.y);
+  ImVec2 pts[12];
+  // A box on the ground along world direction (dx, dy): half `len` along
+  // it, half `thick` across.
+  auto box = [&](float cx, float cy, float dx, float dy, float len, float thick) {
+    const float nx = -dy, ny = dx;
+    const float sx[4] = {-1, 1, 1, -1}, sy[4] = {-1, -1, 1, 1};
+    for (int i = 0; i < 4; i++) {
+      pts[i] = toScreen(cx + dx * len * sx[i] + nx * thick * sy[i],
+                        cy + dy * len * sx[i] + ny * thick * sy[i]);
+    }
+  };
+
+  if (p.kind == "burn_barrel") {
+    // A rusted drum with a fire in it: the yard's light, where the gang
+    // stands.
+    footprintRound(p.x, p.y, 0.33f * M, 8, pts);
+    groundShadow(dl, feet, 0.55f * M);
+    const float tall = 0.95f * M;
+    prism(dl, pts, 8, tall, 1.0f, RUST);
+    ImVec2 rim(feet.x, feet.y - tall);
+    dl->AddEllipseFilled(rim, ImVec2(0.30f * M, 0.13f * M), IM_COL32(20, 8, 4, 255), 0.0f, 14);
+    float flick = 0.75f + 0.25f * std::sin(t * 11.0f + seed) * std::sin(t * 7.3f + seed * 0.3f);
+    glow(dl, ImVec2(rim.x, rim.y - 0.25f * M), 0.75f * M, FIRE, 0.55f * flick);
+    for (int i = 0; i < 4; i++) {
+      float sway = std::sin(t * (6.0f + i) + seed + i * 1.7f) * 0.06f * M;
+      float h = (0.35f + 0.25f * hash01(seed + i) ) * M * flick;
+      float x0 = rim.x + (i - 1.5f) * 0.12f * M;
+      ImVec2 tri[3] = {ImVec2(x0 - 0.09f * M, rim.y), ImVec2(x0 + 0.09f * M, rim.y),
+                       ImVec2(x0 + sway, rim.y - h)};
+      dl->AddConvexPolyFilled(tri, 3, rgbA(1.0f, 0.45f + 0.15f * i, 0.12f, 0.85f));
+    }
+    // Embers rising off it.
+    for (int i = 0; i < 3; i++) {
+      float u = std::fmod(t * 0.6f + hash01(seed + 11u * i), 1.0f);
+      ImVec2 e(rim.x + std::sin(u * 6.0f + i) * 0.2f * M, rim.y - 0.3f * M - u * 1.3f * M);
+      dl->AddCircleFilled(e, 1.8f, rgbA(1.0f, 0.6f, 0.2f, 1.0f - u), 6);
+    }
+    return true;
+  }
+  if (p.kind == "hull_plate") {
+    // A plate cut off the crew's ship, leaning on the wall (width, depth:
+    // the way from the wall into the room). Its torn edge still sparks.
+    float nx = p.width, ny = p.depth;
+    float nl = std::sqrt(nx * nx + ny * ny);
+    if (nl < 0.01f) {
+      nx = 0.0f;
+      ny = 1.0f;
+    } else {
+      nx /= nl;
+      ny /= nl;
+    }
+    const float along = 0.8f + 0.5f * hash01(seed);
+    box(p.x - nx * 0.2f * M, p.y - ny * 0.2f * M, -ny, nx, along * M, 0.12f * M);
+    groundShadow(dl, feet, along * M);
+    const float tall = (1.1f + 0.7f * hash01(seed + 3u)) * M;
+    prism(dl, pts, 4, tall, 0.92f, HULL);
+    // The crew's ship stencil: a pale stripe across the plate.
+    ImVec2 a(feet.x - along * 0.6f * M, feet.y - tall * 0.55f);
+    ImVec2 b(feet.x + along * 0.6f * M, feet.y - tall * 0.45f);
+    dl->AddLine(a, b, rgbA(0.85f, 0.80f, 0.62f, 0.55f), 4.0f);
+    float spark = sparkAt(t, placeSeed(p));
+    if (spark > 0.0f) {
+      ImVec2 c(feet.x + (hash01(seed + 7u) - 0.5f) * along * M, feet.y - tall);
+      glow(dl, c, 0.45f * M, SPARK, 0.9f * spark);
+      for (int i = 0; i < 4; i++) {
+        float ang = PI * (1.1f + 0.8f * hash01(seed + 20u + i));
+        float len = (0.25f + 0.4f * hash01(seed + 30u + i)) * M * (1.0f - spark * 0.3f);
+        dl->AddLine(c, ImVec2(c.x + std::cos(ang) * len, c.y - std::sin(ang) * len * -1.0f),
+                    rgbA(0.9f, 0.95f, 1.0f, spark), 2.0f);
+      }
+    }
+    return true;
+  }
+  if (p.kind == "scrap_heap") {
+    // One of the Juggernaut's three heaps: a mound of hull, drums and plate
+    // it climbs to refit. 3.5 m across, a little over head high.
+    groundShadow(dl, feet, 2.2f * M, 0.5f);
+    footprintRound(p.x, p.y, 1.75f * M, 10, pts, 0.35f, seed);
+    const float tall = 2.1f * M;
+    prism(dl, pts, 10, tall, 0.30f, RUST);
+    // Plates and spars sticking out of the pile, in the crew's hull colour.
+    for (int i = 0; i < 7; i++) {
+      float a = (i / 7.0f + 0.1f * hash01(seed + i)) * 2.0f * PI;
+      float up = 0.25f + 0.55f * hash01(seed + 50u + i);
+      float out = (1.0f - up) * 1.4f * M;
+      ImVec2 base(feet.x + std::cos(a) * out, feet.y - up * tall + std::sin(a) * out * 0.45f);
+      ImVec2 tip(base.x + std::cos(a + 0.6f) * 0.55f * M, base.y - (0.35f + 0.4f * hash01(seed + 70u + i)) * M);
+      dl->AddLine(base, tip, INK, 7.0f);
+      dl->AddLine(base, tip, tone(i % 2 ? HULL.lit : METAL.lit), 4.5f);
+    }
+    // A drum half sunk in the top.
+    footprintRound(p.x + 0.2f * M, p.y - 0.1f * M, 0.3f * M, 8, pts);
+    for (int i = 0; i < 8; i++) pts[i].y -= tall * 0.85f;
+    prism(dl, pts, 8, 0.55f * M, 1.0f, METAL);
+    float spark = sparkAt(t, placeSeed(p));
+    if (spark > 0.0f) {
+      glow(dl, ImVec2(feet.x + 0.4f * M, feet.y - 1.4f * M), 0.6f * M, SPARK, spark);
+    }
+    return true;
+  }
+  if (p.kind == "brood_sac") {
+    // A cluster of pods grown into the wall, lit from inside: the brood's
+    // light (variant 0 sick green, 1 the pit's violet). Waist to head high
+    // on the wall face, veined, pulsing slowly out of step.
+    const Rgb c = p.variant == 1 ? Rgb{0.72f, 0.45f, 1.0f} : Rgb{0.50f, 1.0f, 0.32f};
+    const float pulse = 0.6f + 0.4f * std::sin(t * 1.3f + placeSeed(p) * 0.01f);
+    for (int i = 0; i < 5; i++) {
+      float ox = (hash01(seed + i) - 0.5f) * 1.2f * M;
+      float oy = (0.5f + 1.2f * hash01(seed + 10u + i)) * M;
+      float r = (0.22f + 0.18f * hash01(seed + 20u + i)) * M;
+      ImVec2 pc(feet.x + ox, feet.y - oy);
+      dl->AddEllipseFilled(pc, ImVec2(r, r * 1.25f), rgbA(0.06f, 0.08f, 0.05f, 0.95f), 0.0f, 14);
+      dl->AddEllipseFilled(pc, ImVec2(r * 0.72f, r * 0.95f),
+                           tone(c, 0.55f + 0.35f * pulse, 0.55f), 0.0f, 14);
+      dl->AddEllipseFilled(ImVec2(pc.x - r * 0.2f, pc.y - r * 0.3f), ImVec2(r * 0.25f, r * 0.3f),
+                           tone(c, 0.8f * pulse, 1.2f), 0.0f, 10);
+      dl->AddEllipse(pc, ImVec2(r, r * 1.25f), INK, 0.0f, 14, 1.5f);
+    }
+    glow(dl, ImVec2(feet.x, feet.y - 1.0f * M), 1.0f * M, c, 0.35f * pulse);
+    return true;
+  }
+  if (p.kind == "cell_bars") {
+    // The Coalition's old pen bars along the wall: a rail and six bars,
+    // two and a half metres tall, along the wall (width, depth: the way
+    // into the room).
+    float nx = p.width, ny = p.depth;
+    float nl = std::sqrt(nx * nx + ny * ny);
+    if (nl < 0.01f) {
+      nx = 0.0f;
+      ny = 1.0f;
+    } else {
+      nx /= nl;
+      ny /= nl;
+    }
+    const float tx = -ny, ty = nx;  // along the wall
+    const float half = 1.6f * M, tall = 2.5f * M;
+    ImVec2 a = toScreen(p.x - tx * half, p.y - ty * half);
+    ImVec2 b = toScreen(p.x + tx * half, p.y + ty * half);
+    for (int i = 0; i <= 6; i++) {
+      float u = i / 6.0f;
+      ImVec2 f(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u);
+      dl->AddLine(f, ImVec2(f.x, f.y - tall), INK, 5.0f);
+      dl->AddLine(f, ImVec2(f.x, f.y - tall), tone(METAL.lit, 1.0f, 1.3f), 2.5f);
+    }
+    dl->AddLine(ImVec2(a.x, a.y - tall), ImVec2(b.x, b.y - tall), INK, 6.0f);
+    dl->AddLine(ImVec2(a.x, a.y - tall), ImVec2(b.x, b.y - tall), tone(METAL.lit, 1.0f, 1.3f), 3.0f);
+    dl->AddLine(ImVec2(a.x, a.y - tall * 0.15f), ImVec2(b.x, b.y - tall * 0.15f), tone(RUST.lit), 3.0f);
+    return true;
+  }
+  if (p.kind == "altar_heart") return true;  // light only (sceneryLights)
+  if (p.kind == "brazier") {
+    // A processional brazier: a stone bowl on a short column, a fire in
+    // it (variant 0 orange, 1 the altar's red, nearer the altar).
+    const Rgb c = p.variant == 1 ? Rgb{1.0f, 0.30f, 0.18f} : FIRE;
+    footprintRound(p.x, p.y, 0.22f * M, 8, pts);
+    groundShadow(dl, feet, 0.5f * M);
+    const float col = 0.75f * M;
+    prism(dl, pts, 8, col, 1.0f, OBSIDIAN);
+    footprintRound(p.x, p.y, 0.42f * M, 10, pts);
+    for (int i = 0; i < 10; i++) pts[i].y -= col;
+    prism(dl, pts, 10, 0.22f * M, 1.25f, OBSIDIAN);
+    ImVec2 rim(feet.x, feet.y - col - 0.22f * M);
+    dl->AddEllipseFilled(rim, ImVec2(0.46f * M, 0.18f * M), IM_COL32(18, 6, 4, 255), 0.0f, 14);
+    float flick = 0.75f + 0.25f * std::sin(t * 10.0f + seed) * std::sin(t * 6.7f + seed * 0.3f);
+    glow(dl, ImVec2(rim.x, rim.y - 0.3f * M), 0.85f * M, c, 0.55f * flick);
+    for (int i = 0; i < 5; i++) {
+      float sway = std::sin(t * (6.0f + i) + seed + i * 1.3f) * 0.07f * M;
+      float h = (0.4f + 0.3f * hash01(seed + i)) * M * flick;
+      float x0 = rim.x + (i - 2.0f) * 0.13f * M;
+      ImVec2 tri[3] = {ImVec2(x0 - 0.1f * M, rim.y), ImVec2(x0 + 0.1f * M, rim.y),
+                       ImVec2(x0 + sway, rim.y - h)};
+      dl->AddConvexPolyFilled(tri, 3, rgbA(c.r, c.g + 0.12f * i, c.b, 0.85f));
+    }
+    return true;
+  }
+  if (p.kind == "magma_seam") {
+    // A crack in the gate room's wall glowing molten orange: the bound
+    // Colossus's fire, drained through the stone. On the wall face, a jagged
+    // line from the foot to head height, breathing slowly.
+    const float breathe = 0.65f + 0.35f * std::sin(t * 0.9f + placeSeed(p) * 0.013f);
+    const float tx = -p.depth, ty = p.width;  // along the wall
+    ImVec2 line[7];
+    float sx = 0.0f;
+    for (int i = 0; i < 7; i++) {
+      float u = i / 6.0f;
+      sx += (hash01(seed + i) - 0.5f) * 0.55f * M;
+      ImVec2 f = toScreen(p.x + tx * sx, p.y + ty * sx);
+      line[i] = ImVec2(f.x, f.y - u * (1.6f + 0.8f * hash01(seed + 40u)) * M);
+    }
+    dl->AddPolyline(line, 7, INK, 0, 10.0f);
+    dl->AddPolyline(line, 7, rgbA(1.0f, 0.35f, 0.08f, 0.95f), 0, 6.0f);
+    dl->AddPolyline(line, 7, rgbA(1.0f, 0.80f, 0.40f, 0.95f * breathe), 0, 2.5f);
+    glow(dl, line[3], 1.1f * M, {1.0f, 0.45f, 0.12f}, 0.45f * breathe);
+    return true;
+  }
+  if (p.kind == "altar_stone") {
+    // A standing stone at one of the altar's four corners, where Altar
+    // Rite's beams come from: basalt, cut with red runes that glow.
+    footprintRound(p.x, p.y, 0.45f * M, 6, pts, 0.2f, seed);
+    groundShadow(dl, feet, 0.8f * M);
+    const float tall = (2.3f + 0.3f * hash01(seed)) * M;
+    prism(dl, pts, 6, tall, 0.55f, OBSIDIAN);
+    const float pulse = 0.7f + 0.3f * std::sin(t * 1.6f + p.variant * 1.57f);
+    for (int i = 0; i < 4; i++) {
+      float y0 = feet.y - tall * (0.25f + 0.17f * i);
+      float w0 = 0.18f * M * (1.0f - 0.12f * i);
+      dl->AddLine(ImVec2(feet.x - w0, y0), ImVec2(feet.x + w0, y0 - 0.08f * M),
+                  rgbA(1.0f, 0.25f, 0.18f, 0.9f * pulse), 2.5f);
+    }
+    glow(dl, ImVec2(feet.x, feet.y - tall * 0.5f), 0.7f * M, {1.0f, 0.25f, 0.2f}, 0.35f * pulse);
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
 // Objective set pieces: each objective is a place, not a reticle
 // ---------------------------------------------------------------------------
 
@@ -1143,6 +1428,31 @@ void ArenaView::sceneryLights(
       else if (p.kind == "crater") add(p.x, p.y, 300.0f, {0.4f, 1.0f, 0.6f}, 0.6f);
       else if (p.kind == "lamp" || p.kind == "sign") {
         add(p.x, p.y, 110.0f, genusRgb(regionGenusAt(p.x, p.y)), 0.35f);
+      } else if (p.kind == "burn_barrel") {
+        float flick = 0.85f + 0.15f * std::sin(timeSeconds * 9.0f + p.x * 0.01f);
+        add(p.x, p.y, 380.0f, {1.0f, 0.42f, 0.12f}, 8.5f * flick);
+      } else if (p.kind == "hull_plate" || p.kind == "scrap_heap") {
+        // Cut edges spark: a blue-white flash now and then.
+        float spark = sparkAt(timeSeconds, placeSeed(p));
+        if (spark > 0.0f) add(p.x, p.y, 220.0f, {0.55f, 0.75f, 1.0f}, 7.0f * spark);
+        if (p.kind == "scrap_heap") add(p.x, p.y, 300.0f, {1.0f, 0.45f, 0.15f}, 3.0f);
+      } else if (p.kind == "brood_sac") {
+        float pulse = 0.6f + 0.4f * std::sin(timeSeconds * 1.3f + placeSeed(p) * 0.01f);
+        Rgb c = p.variant == 1 ? Rgb{0.62f, 0.30f, 1.0f} : Rgb{0.35f, 1.0f, 0.18f};
+        add(p.x, p.y, 300.0f, c, 5.5f * pulse);
+      } else if (p.kind == "brazier") {
+        float flick = 0.85f + 0.15f * std::sin(timeSeconds * 8.0f + p.x * 0.01f);
+        Rgb c = p.variant == 1 ? Rgb{1.0f, 0.20f, 0.10f} : Rgb{1.0f, 0.42f, 0.12f};
+        add(p.x, p.y, 360.0f, c, 7.5f * flick);
+      } else if (p.kind == "magma_seam") {
+        float breathe = 0.65f + 0.35f * std::sin(timeSeconds * 0.9f + placeSeed(p) * 0.013f);
+        add(p.x, p.y, 300.0f, {1.0f, 0.40f, 0.10f}, 7.0f * breathe);
+      } else if (p.kind == "altar_stone") {
+        add(p.x, p.y, 300.0f, {1.0f, 0.22f, 0.16f}, 5.0f);
+      } else if (p.kind == "altar_heart") {
+        // The altar's own light: the brightest scenery light on the map.
+        float pulse = 0.85f + 0.15f * std::sin(timeSeconds * 1.6f);
+        add(p.x, p.y, 760.0f, {1.0f, 0.18f, 0.12f}, 9.0f * pulse);
       } else if (p.kind == "flora") {
         Arena::Genus g = regionGenusAt(p.x, p.y);
         if (g != Arena::Genus::None) add(p.x, p.y, 70.0f, genusRgb(g), 0.18f);
