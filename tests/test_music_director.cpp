@@ -259,9 +259,18 @@ void testInstance() {
   assert(d.update(in, 0.016f) == "brood_pens.trash");
   in.bossFight = "overlord";
   assert(d.update(in, 0.016f) == "overlord.boss");
+  // A boss that steps out of the fight (a phase change) keeps its music
+  // for a while, then the segment's trash music comes back.
+  in.bossFight.clear();
+  assert(run(d, in, MusicDirector::BOSS_LINGER_S - 1.0f) == "overlord.boss");
+  in.bossFight = "overlord";
+  assert(d.update(in, 0.016f) == "overlord.boss");
+  in.bossFight.clear();
+  assert(run(d, in, MusicDirector::BOSS_LINGER_S + 0.5f) == "brood_pens.trash");
   in.bossFight = "colossus";  // no track of its own: the shared boss list
   assert(d.update(in, 0.016f) == "boss");
   in.bossFight.clear();
+  run(d, in, MusicDirector::BOSS_LINGER_S + 0.5f);
   in.segment = 3;  // no altar.trash: back to the place rules
   assert(d.update(in, 0.016f) == "city.confident");
 
@@ -274,6 +283,7 @@ void testInstance() {
   in2.bossFight = "juggernaut";
   assert(d2.update(in2, 0.016f) == "juggernaut.boss");
   in2.bossFight.clear();
+  run(d2, in2, MusicDirector::BOSS_LINGER_S + 0.5f);
   assert(d2.update(in2, 0.016f) == "yard.trash");
 
   // Outside the dungeon the keys are ignored.

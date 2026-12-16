@@ -66,7 +66,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   own trash playlist (`yard.trash`, `brood_pens.trash`, `altar.trash`,
   from the doors opened), and a boss in a fight plays its own playlist
   (`juggernaut.boss`, `overlord.boss`, `colossus.boss`,
-  `altar_fiend.boss`, else `boss`), cutting in over First Contact.
+  `altar_fiend.boss`, else `boss`), cutting in over First Contact. It
+  stays 8 s after the boss last fought, so a boss that steps out between
+  phases (the Brood Overlord does) doesn't flip the music back and forth.
   Stand-ins from the old biome tracks fill every key until Noah's tracks
   arrive; the importer takes his folders (`The Yard`, `Iron Juggernaut`,
   ...) with no renaming.

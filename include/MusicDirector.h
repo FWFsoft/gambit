@@ -77,6 +77,9 @@ class MusicDirector {
   static constexpr float ZONE_HOLD_S = 5.0f;
   static constexpr float WORSEN_HOLD_S = 1.5f;
   static constexpr float IMPROVE_HOLD_S = 6.0f;
+  // The dungeon: a boss's music stays this long after it last fought, so a
+  // boss that steps out between phases doesn't flip the music back and forth.
+  static constexpr float BOSS_LINGER_S = 8.0f;
 
   struct Inputs {
     bool characterSelect = false;  // the character select screen
@@ -131,7 +134,9 @@ class MusicDirector {
   MusicMood settledMood = MusicMood::Confident;
   MusicMood pendingMood = MusicMood::Confident;
   float moodTimer = 0.0f;
-  std::string current;  // the last playlist asked for
+  std::string current;     // the last playlist asked for
+  std::string lastBoss;    // the dungeon boss last seen fighting
+  float bossQuiet = 0.0f;  // seconds since it was
 
   bool hasPlaceMusic(const std::string& place) const;
   std::string placePlaylist(const std::string& place, MusicMood mood) const;

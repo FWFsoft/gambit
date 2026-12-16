@@ -143,6 +143,8 @@ void MusicDirector::reset() {
   placeTimer = moodTimer = 0.0f;
   settledMood = pendingMood = MusicMood::Confident;
   current.clear();
+  lastBoss.clear();
+  bossQuiet = 0.0f;
 }
 
 void MusicDirector::leaveMatch() {
@@ -199,11 +201,18 @@ std::string MusicDirector::update(const Inputs& in, float dt) {
     if (in.instance) {
       // The dungeon: a boss cuts in over anything (First Contact too);
       // between bosses each segment has its own trash music.
-      std::string bossKey;
       if (!in.bossFight.empty()) {
-        bossKey = has(in.bossFight + ".boss") ? in.bossFight + ".boss"
-                  : has("boss")               ? "boss"
-                                              : "";
+        lastBoss = in.bossFight;
+        bossQuiet = 0.0f;
+      } else if (!lastBoss.empty()) {
+        bossQuiet += dt;
+        if (bossQuiet >= BOSS_LINGER_S) lastBoss.clear();
+      }
+      std::string bossKey;
+      if (!lastBoss.empty()) {
+        bossKey = has(lastBoss + ".boss") ? lastBoss + ".boss"
+                  : has("boss")           ? "boss"
+                                          : "";
       }
       if (!bossKey.empty()) {
         firstContactPlaying = false;

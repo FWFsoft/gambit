@@ -76,7 +76,8 @@ above:
   anyone), its playlist plays: `juggernaut.boss`, `overlord.boss`,
   `colossus.boss`, `altar_fiend.boss`, else the shared `boss`. It cuts
   in over First Contact too, and the segment's trash music comes back
-  when the fight ends.
+  8 s after the boss last fought (so a boss stepping out between phases
+  doesn't flip the music).
 
 Noah's dungeon tracks (due Thu Dec 17) drop in with the importer: one
 folder per segment (`The Yard`, `Brood Pens`, `The Altar`) and one per
