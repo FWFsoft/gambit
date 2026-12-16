@@ -61,6 +61,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Bloodletting puddles keep clear floor between them
+- **Decision:** a Bleeder's blood puddle never lands touching a live one:
+  every two puddles keep at least 70 px (about a body and a half) of
+  clean floor between their edges (`Inst::BLOOD_GAP`). A hit that would
+  break this leaves no puddle, and the Bleeder's next hit tries again.
+  The puddle's size, damage and life are unchanged.
+- **Pillars:** **Clarity: serves.** Puddles no longer merge into one
+  blood field, so a hero standing in one can see a way out that does not
+  run through the next. Comradery: serves (fewer deaths). Crunch and
+  Creative Builds: neutral. **Trade, flagged:** the floor holds fewer
+  puddles, so Bloodletting asks less of the tank. Damage taken from it
+  falls from 190 to 61 a run (80 seeds). If the pens should press harder,
+  raise `BLOOD_DPS` or shorten `BLOOD_EVERY_MS` rather than let puddles
+  touch again.
+- **Why:** requested by a human ("fix Bloodletting so the way out of one
+  pool doesn't cross the next"). Two crew-side tries (escape spots that
+  avoid other pools, path costs) did not move the number. Over 80 seeds
+  against main after #252: Bloodletting avoidable hits 1.75 -> 0.66 a run
+  (-1.09 +- 0.45), clean runs 75 -> 79, deaths 20 -> 5. Rattle Chains rose
+  1.00 -> 1.45 (+- 0.40, at the edge of noise); the line-8 count leaves
+  Rattle Chains out as a design call. No other mechanic moved beyond the
+  noise.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaData.h (`BLOOD_GAP`), src/EnemyInstance.cpp
+  (`bloodPuddle`)
+
 ## 2026-12-16: Line 8 counts only hits a player could dodge
 - **Decision:** the instance sim's avoidable-hit count (bar line 8)
   leaves out Unstable Pulse, Blood Toll and Rattle Chains (healed
