@@ -61,6 +61,19 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Blood Toll's circle shows its real reach
+- **Decision:** the Ringleader's Blood Toll telegraph is drawn at
+  TOLL_RANGE (900), the reach it actually hits, instead of a 120 ring at
+  its feet. The tint covers most of the screen while it winds up: the
+  answer is to heal through it, not to step out.
+- **Pillars:** Clarity (serves): a telegraph that drew 120 and hit 900
+  read as a dodge nobody could make. Comradery: neutral; the healer's
+  job is unchanged. Crunch and Creative Builds: neutral.
+- **Why:** requested with the line 8 counting call (Blood Toll is healed
+  through, so it is not counted as avoidable). No numbers changed.
+- **Status:** Accepted (requested by a human)
+- **Where:** src/EnemyInstance.cpp
+
 ## 2026-12-16: A ground-zone tick on a hero held by control is not counted as avoidable
 - **Decision:** the instance sim's avoidable-damage count (bar line 8)
   judges a ground zone's tick on a hero held by control (stunned,
