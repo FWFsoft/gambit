@@ -61,6 +61,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: The down screen says how you come back
+- **Decision:** When a hero goes down, the screen now says "Only Isaac's
+  Rekindle (his battle rez) can raise you. Otherwise you are out until the
+  next run." and the crew's PLAYER DOWN banner says "Only Isaac's Rekindle
+  can raise them". Before, both told players to stand over the body to
+  revive and promised a return "next round".
+- **Pillars:** Clarity (serves): the text matches the rules (permadeath,
+  one battle rez). Comradery (serves a little): it names who can save a
+  fallen crewmate, so the healer knows it is on them.
+- **Why:** Found while checking the ready-to-show bar's death-recap line on
+  main: the old arena text survived the move to permadeath and the dungeon
+  has no rounds.
+- **Status:** Built, needs review
+- **Where:** `assets/text/en.txt` (`down.how_to_revive`,
+  `banner.player_down.sub`)
+
 ## 2026-12-16: The dungeon plays trash music per segment and each boss's own
 - **Decision:** In Instance 0, after First Contact, each segment plays its
   own trash playlist (`yard.trash`, `brood_pens.trash`, `altar.trash`,
