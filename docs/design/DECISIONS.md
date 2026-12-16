@@ -61,6 +61,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Rejoin mid-run keeps your place
+- **Decision:** A player who drops out of a run (crash, closed window, lost
+  connection) gets their hero back by launching the client again. The server
+  hands each client a token when it connects; the native client keeps it in
+  `~/.gambit/rejoin_token` (one per couch slot) and shows it on the next
+  launch. While the player is gone, their hero stays in the run, flown by the
+  CPU crew brain, for up to five minutes; after that, or once the run ends,
+  the hero leaves as before. A rejoining client lands straight in play on the
+  same hero, with its health, cooldowns, items and meters intact.
+  - Leaving to the menu on purpose is not a drop: that hero is not held.
+  - Not yet: reconnecting inside a running client (it must be relaunched),
+    and the browser client (it doesn't keep a token, so it joins fresh).
+- **Pillars:** Comradery in Competition (serves): one player's bad
+  connection no longer costs the crew a hero, and their score and place on
+  the meters wait for them. Clarity (neutral): the CPU flies the held hero
+  the way it flies any crew member, so the party frames don't change.
+- **Status:** Accepted (requested by a human).
+
 ## 2026-12-15: Meter windows you arrange yourself
 - **Decision:** Every meter window has a collapse arrow at the left of its
   header (header only, one click) and a window menu (the dots at the

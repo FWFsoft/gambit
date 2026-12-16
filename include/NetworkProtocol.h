@@ -44,7 +44,10 @@ enum class PacketType : uint8_t {
   CombatLog = 34,          // Server → Client: a hero lost health (who, what)
   MapInfo = 35,            // Server → Client, first on join: the map it hosts
   LobbyCursor = 36,        // Both ways: a player's hover and pick in hero select
-  MeterLedger = 37         // Server → Client: a hero's meter numbers by ability
+  MeterLedger = 37,        // Server → Client: a hero's meter numbers by ability
+  Hello = 38,              // Client → Server, first: the client's rejoin token
+  Welcome = 39,            // Server → Client: the token to keep (a fresh join)
+  Rejoined = 40            // Server → Client: you are back on your hero
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -819,6 +822,28 @@ struct MeterLedgerPacket {
   uint32_t threat[METER_SOURCES] = {};      // threat generated
   uint16_t interrupts[METER_SOURCES] = {};  // enemy casts stopped
 };
+// Rejoin mid-run (docs/design/DECISIONS.md, "Rejoin mid-run keeps your
+// place"). A client keeps a token on disk and says it first thing after
+// MapInfo (Hello, token 0: none yet). The server answers Welcome with the
+// token to keep, or, when the token belongs to a hero held for a rejoin,
+// Rejoined: that hero is this client's again. A Rejoined client drops
+// what it had heard and gets the newcomer's welcome again, as that hero.
+struct HelloPacket {
+  PacketType type = PacketType::Hello;
+  uint64_t token = 0;
+};
+struct WelcomePacket {
+  PacketType type = PacketType::Welcome;
+  uint64_t token = 0;
+};
+struct RejoinedPacket {
+  PacketType type = PacketType::Rejoined;
+  uint32_t playerId = 0;    // the hero's id, now this client's
+  uint8_t characterId = 0;  // its hero
+  uint64_t token = 0;
+};
+constexpr size_t HELLO_SIZE = 9, WELCOME_SIZE = 9, REJOINED_SIZE = 14;
+
 // 1 + 4 + 2 + 1 (count), then per source with any number: 1 + 4 * 3 + 2.
 constexpr size_t METER_LEDGER_HEAD = 8;
 constexpr size_t METER_LEDGER_ENTRY = 15;
@@ -915,6 +940,12 @@ std::vector<uint8_t> serialize(const LobbyCursorPacket& packet);
 LobbyCursorPacket deserializeLobbyCursor(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const MeterLedgerPacket& packet);
 MeterLedgerPacket deserializeMeterLedger(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const HelloPacket& packet);
+HelloPacket deserializeHello(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const WelcomePacket& packet);
+WelcomePacket deserializeWelcome(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const RejoinedPacket& packet);
+RejoinedPacket deserializeRejoined(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const InfusionCombinePacket& packet);
 InfusionCombinePacket deserializeInfusionCombine(const uint8_t* data,
                                                  size_t size);

@@ -1451,3 +1451,66 @@ MeterLedgerPacket deserializeMeterLedger(const uint8_t* data, size_t size) {
   }
   return packet;
 }
+
+namespace {
+void writeToken(std::vector<uint8_t>& buffer, uint64_t token) {
+  writeUint32(buffer, static_cast<uint32_t>(token & 0xffffffffu));
+  writeUint32(buffer, static_cast<uint32_t>(token >> 32));
+}
+uint64_t readToken(const uint8_t* data) {
+  return static_cast<uint64_t>(readUint32(data)) |
+         (static_cast<uint64_t>(readUint32(data + 4)) << 32);
+}
+}  // namespace
+
+std::vector<uint8_t> serialize(const HelloPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeToken(buffer, packet.token);
+  assert(buffer.size() == HELLO_SIZE);
+  return buffer;
+}
+
+HelloPacket deserializeHello(const uint8_t* data, size_t size) {
+  assert(size == HELLO_SIZE);
+  assert(data[0] == static_cast<uint8_t>(PacketType::Hello));
+  HelloPacket packet;
+  packet.token = readToken(data + 1);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const WelcomePacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeToken(buffer, packet.token);
+  assert(buffer.size() == WELCOME_SIZE);
+  return buffer;
+}
+
+WelcomePacket deserializeWelcome(const uint8_t* data, size_t size) {
+  assert(size == WELCOME_SIZE);
+  assert(data[0] == static_cast<uint8_t>(PacketType::Welcome));
+  WelcomePacket packet;
+  packet.token = readToken(data + 1);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const RejoinedPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint32(buffer, packet.playerId);
+  writeUint8(buffer, packet.characterId);
+  writeToken(buffer, packet.token);
+  assert(buffer.size() == REJOINED_SIZE);
+  return buffer;
+}
+
+RejoinedPacket deserializeRejoined(const uint8_t* data, size_t size) {
+  assert(size == REJOINED_SIZE);
+  assert(data[0] == static_cast<uint8_t>(PacketType::Rejoined));
+  RejoinedPacket packet;
+  packet.playerId = readUint32(data + 1);
+  packet.characterId = readUint8(data + 5);
+  packet.token = readToken(data + 6);
+  return packet;
+}

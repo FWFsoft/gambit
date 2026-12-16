@@ -2259,6 +2259,43 @@ bool checkManagedCrew() {
   EventBus::instance().publish(ClientDisconnectedEvent{2});
   if (!hasCrew(3)) return fail("CPU replacement");
 
+  // Rejoin mid-run: a dropped player's hero is held (the CPU flies it),
+  // a stranger's token does not claim it, and the right token does.
+  {
+    const auto hello = [](uint32_t conn, uint64_t token) {
+      HelloPacket h;
+      h.token = token;
+      sendPacket(conn, serialize(h));
+    };
+    const uint64_t token = 0x5eed1234abcdULL;
+    EventBus::instance().publish(ClientConnectedEvent{3});
+    hello(3, token);
+    select(3, Arena::CharacterId::Isaac);
+    if (!hasCrew(2)) return fail("rejoin: takes the slot");
+    players.at(3).health = 123.0f;
+    EventBus::instance().publish(ClientDisconnectedEvent{3});
+    if (players.count(3) == 0 || !game.isHeldForRejoin(3))
+      return fail("rejoin: hero held on drop");
+    EventBus::instance().publish(ClientConnectedEvent{4});
+    hello(4, token ^ 1);
+    if (players.count(4) == 0 || !game.isHeldForRejoin(3))
+      return fail("rejoin: a wrong token claims nothing");
+    select(4, 0);
+    EventBus::instance().publish(ClientDisconnectedEvent{4});
+    EventBus::instance().publish(ClientConnectedEvent{5});
+    hello(5, token);
+    if (players.count(5) != 0 || game.isHeldForRejoin(3) ||
+        players.at(3).health != 123.0f)
+      return fail("rejoin: the token takes the hero back");
+    // Back on the hero, packets from the new connection steer it: leaving
+    // to the menu frees the slot for the CPU again.
+    select(5, 0);
+    if (!hasCrew(3)) return fail("rejoin: the new connection drives the hero");
+    EventBus::instance().publish(ClientDisconnectedEvent{5});
+    if (players.count(3) != 0) return fail("rejoin: a menu leaver is not held");
+    if (!hasCrew(3)) return fail("CPU replacement after rejoin");
+  }
+
   PlayerReadyPacket ready;
   ready.ready = 1;
   sendPacket(1, serialize(ready));
