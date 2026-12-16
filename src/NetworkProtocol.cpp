@@ -1278,6 +1278,19 @@ AbandonMatchPacket deserializeAbandonMatch(const uint8_t* data, size_t size) {
   return AbandonMatchPacket();
 }
 
+std::vector<uint8_t> serialize(const RestartRunPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  return buffer;
+}
+
+RestartRunPacket deserializeRestartRun(const uint8_t* data, size_t size) {
+  assert(size >= 1);
+  assert(data[0] == static_cast<uint8_t>(PacketType::RestartRun));
+  (void)size;
+  return RestartRunPacket();
+}
+
 std::vector<uint8_t> serialize(const HelpPingPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));

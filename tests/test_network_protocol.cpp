@@ -395,6 +395,11 @@ TEST(ArenaPacketsRoundTrip) {
     assert(deserializeAbandonMatch(abandonBytes.data(), abandonBytes.size())
                .type == PacketType::AbandonMatch);
 
+    auto restartBytes = serialize(RestartRunPacket());
+    assert(restartBytes.size() == 1);
+    assert(deserializeRestartRun(restartBytes.data(), restartBytes.size())
+               .type == PacketType::RestartRun);
+
     DebugCommandPacket debug;
     debug.command = static_cast<uint8_t>(DebugCommandKind::SpawnWave);
     debug.arg = 9;
