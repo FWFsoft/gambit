@@ -711,8 +711,6 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
     case GameEventKind::Announcement: {
       switch (static_cast<Announcement>(p.param)) {
         case Announcement::RoundStart:
-          // The arena's day; an instance run has no night (INSTANCE_0.md).
-          if (matchState.instance != 0) break;
           pushBanner(Text::get(Text::Id::BannerDaybreakTitle),
                      Text::get(Text::Id::BannerDaybreakSub),
                      0xFFFFE0A0);
