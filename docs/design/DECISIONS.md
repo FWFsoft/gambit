@@ -61,6 +61,17 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: The browser link opens the dungeon
+- **Decision:** The browser build (the GitHub Pages link) now plays the
+  Instance 0 dungeon run with the CPU crew, the same as the native
+  `--embedded --instance`. Before, it opened the old planet arena.
+- **Pillars:** Clarity (serves): a friend who opens the link plays the game
+  the team is showing, not an older mode.
+- **Known cost:** the download is large (about 380 MB of assets, mostly
+  sprites and music), so the first load is slow. Trimming it is later work.
+- **Status:** Accepted (requested by a human).
+- **Where:** `src/wasm_client_main.cpp`; PR #240
+
 ## 2026-12-16: One page on your role, and a way back
 - **Decision:** After Confirm (or Lock in, co-op) on hero select, one page
   tells you your role: your job in one line, four tips on how to do it,
