@@ -65,7 +65,7 @@ struct Hit {
   int tick = 0;
   uint32_t playerId = 0;
   float amount = 0.0f;
-  std::string source;      // mob name and cause
+  std::string source;  // mob name and cause
   bool avoidable = false;  // Avoidance's verdict, at REACTION_MS
 };
 
@@ -97,7 +97,7 @@ struct Avoidance {
     NoWarning,    // no telegraph (an always-on pulse)
     LandedUnder,  // a ground zone, too fresh to have left yet
     Unknown,      // no snapshot of the hero when it started
-    Wanted,  // the answer is to take it (a branded hero in a Flaying Sweep)
+    Wanted,       // the answer is to take it (branded, in a Flaying Sweep)
     COUNT
   };
   static const char* verdictName(Verdict v) {
@@ -319,19 +319,18 @@ struct SaveWatch {
 struct Recap {
   std::string hero;
   int pull = 0;
-  float second = 0.0f;                                 // into the pull
+  float second = 0.0f;  // into the pull
   std::vector<std::pair<std::string, float>> sources;  // last 5 s, most first
   float biggest = 0.0f;
   std::string biggestFrom;
-  float hpTrail[6] = {};                // health fraction 5, 4, ... 0 s before
-  std::vector<std::string> readyOwn;    // own buttons ready at death
-  std::vector<std::string> isaacSaves;  // "Last Light 12s", "Sanctuary ready"
-  std::string lastSave;                 // Isaac's last save before it
+  float hpTrail[6] = {};  // health fraction 5, 4, ... 0 s before
+  std::vector<std::string> readyOwn;      // own buttons ready at death
+  std::vector<std::string> isaacSaves;    // "Last Light 12s", "Sanctuary ready"
+  std::string lastSave;                   // Isaac's last save before it
   float healerDistance = -1.0f;
   float avoidable = 0.0f;  // of the last 5 s, health lost to avoidable hits
   float lastFive = 0.0f;   // all health lost in the last 5 s
-  int stacks = 0,
-      maxStacks = 0;  // cleansable debuff stacks at death / most in 5 s
+  int stacks = 0, maxStacks = 0;  // cleansable debuff stacks at death / most in 5 s
   std::string debuffs;
   bool mending = false, mendingIn5 = false;  // Isaac's Mending light on them
   bool lastLightReady = false, sanctuaryReady = false;
@@ -340,7 +339,7 @@ struct Recap {
 struct Hero {
   std::string name;
   uint32_t characterId = 0;
-  int fightTicks = 0;                   // alive, during a pull
+  int fightTicks = 0;  // alive, during a pull
   std::array<int, SLOTS> readyTicks{};  // off cooldown and alive in a fight
   std::array<bool, SLOTS> exists{};
   std::array<bool, SLOTS> timed{};  // a cooldown of 3 s or more: idle counts
@@ -439,9 +438,9 @@ struct Series {
     std::array<std::array<float, SLOT_AMOUNTS>, BUCKETS> slot{};
     float hp = 0.0f, shield = 0.0f;  // at the end of the sample
     float alive = 0.0f, hardCc = 0.0f, casting = 0.0f;  // seconds of it
-    float hpMin = 0.0f;  // lowest health fraction in the sample (0 dead)
+    float hpMin = 0.0f;   // lowest health fraction in the sample (0 dead)
     float below50 = 0.0f, below25 = 0.0f;  // seconds alive under 50%, 25%
-    float maxHp = 0.0f;        // max health at the end of the sample
+    float maxHp = 0.0f;   // max health at the end of the sample
     std::vector<float> gauge;  // the kit's resources at the end (gaugesOf)
   };
   struct Sample {
@@ -464,12 +463,12 @@ struct Gauge {
 inline std::vector<Gauge> gaugesOf(uint32_t characterId) {
   using namespace Arena::Tuning;
   if (characterId == Arena::CharacterId::Isaac) {
-    return {
-        {"mana", ISAAC_MANA_MAX,
-         [](const Player& p) { return static_cast<float>(p.resource); }},
-        {"devotion", ISAAC_DEVOTION_MAX,
-         [](const Player& p) { return p.propY; }},
-        {"light", ISAAC_LIGHT_MAX, [](const Player& p) { return p.propX; }}};
+    return {{"mana", ISAAC_MANA_MAX,
+             [](const Player& p) { return static_cast<float>(p.resource); }},
+            {"devotion", ISAAC_DEVOTION_MAX,
+             [](const Player& p) { return p.propY; }},
+            {"light", ISAAC_LIGHT_MAX,
+             [](const Player& p) { return p.propX; }}};
   }
   return {};
 }
@@ -851,8 +850,7 @@ class Run {
             h.debuffOn[name]++;
             const EffectDefinition& def = EffectRegistry::get(e.type);
             if (def.hasOpposite &&
-                EffectRegistry::getCategory(def.oppositeEffect) !=
-                    EffectCategory::Debuff &&
+                EffectRegistry::getCategory(def.oppositeEffect) != EffectCategory::Debuff &&
                 !fx.hasEffect(EffectType::Doomed))
               cleansable = true;
           }
@@ -880,30 +878,23 @@ class Run {
           for (const EffectInstance& e : fx.effects) {
             const EffectDefinition& def = EffectRegistry::get(e.type);
             if (def.category != EffectCategory::Debuff || !def.hasOpposite ||
-                EffectRegistry::getCategory(def.oppositeEffect) ==
-                    EffectCategory::Debuff)
+                EffectRegistry::getCategory(def.oppositeEffect) == EffectCategory::Debuff)
               continue;
             stacks += std::max(1, static_cast<int>(e.stacks));
-            what += std::string(what.empty() ? "" : " ") + def.name + "x" +
-                    std::to_string(std::max(1, static_cast<int>(e.stacks)));
+            what += std::string(what.empty() ? "" : " ") + def.name + "x" + std::to_string(std::max(1, static_cast<int>(e.stacks)));
           }
           bool mend = false;
           for (uint32_t other : order) {
             const Player& q = players.at(other);
-            if (q.characterId != Arena::CharacterId::Isaac || q.isDead())
-              continue;
-            if (Kit* k = abilities.kitFor(q);
-                k && k->lastingHealMs(q, id) > 0.0f)
-              mend = true;
+            if (q.characterId != Arena::CharacterId::Isaac || q.isDead()) continue;
+            if (Kit* k = abilities.kitFor(q); k && k->lastingHealMs(q, id) > 0.0f) mend = true;
           }
           h.lastStacks = stacks;
           h.lastDebuffs = what;
           h.stackTrail.push_back(stacks);
           h.mendTrail.push_back(mend ? 1 : 0);
-          while (static_cast<int>(h.stackTrail.size()) > RECAP_TICKS)
-            h.stackTrail.pop_front();
-          while (static_cast<int>(h.mendTrail.size()) > RECAP_TICKS)
-            h.mendTrail.pop_front();
+          while (static_cast<int>(h.stackTrail.size()) > RECAP_TICKS) h.stackTrail.pop_front();
+          while (static_cast<int>(h.mendTrail.size()) > RECAP_TICKS) h.mendTrail.pop_front();
         }
         h.ccTaken += hard;
         h.iCc += hard;
@@ -944,8 +935,7 @@ class Run {
           // The ally it went to, as the kit reports it (0: into the
           // lantern, or it found no one).
           auto ct = abilities.castTarget.find(id);
-          const uint32_t best =
-              ct == abilities.castTarget.end() ? 0 : ct->second;
+          const uint32_t best = ct == abilities.castTarget.end() ? 0 : ct->second;
           if (!best || !players.count(best)) continue;
           const Player& q = players.at(best);
           const float bestFrac = q.health / std::max(1.0f, q.maxHealth);
@@ -973,8 +963,7 @@ class Run {
       finishSave(*it);
       it = watching.erase(it);
     }
-    while (!hits.empty() && tick - hits.front().tick > RECAP_TICKS)
-      hits.pop_front();
+    while (!hits.empty() && tick - hits.front().tick > RECAP_TICKS) hits.pop_front();
   }
 
   // A hero just went down.
@@ -1003,12 +992,10 @@ class Run {
       const int back = (5 - k) * HZ;
       const int idx = static_cast<int>(h.hp.size()) - 1 - back;
       r.hpTrail[k] = idx >= 0 && idx < static_cast<int>(h.hp.size())
-                         ? h.hp[idx]
-                         : (h.hp.empty() ? 1.0f : h.hp.front());
+                         ? h.hp[idx] : (h.hp.empty() ? 1.0f : h.hp.front());
     }
     for (int s = 1; s < SLOTS; s++) {
-      if (h.timed[s] && p.cooldownMs[s] <= 0.0f)
-        r.readyOwn.push_back(h.names[s]);
+      if (h.timed[s] && p.cooldownMs[s] <= 0.0f) r.readyOwn.push_back(h.names[s]);
     }
     r.stacks = h.lastStacks;
     r.debuffs = h.lastDebuffs;
@@ -1312,17 +1299,14 @@ class Run {
       std::printf("      casts stopped: %s\n", orNone(stops).c_str());
     }
 
-    std::printf(
-        "  damage by target (thug enforcer hexer hulk ringleader pylon):\n");
+    std::printf("  damage by target (thug enforcer hexer hulk ringleader pylon):\n");
     for (uint32_t id : order) {
       const Ledger L = ledgerOf(id);
       float sum = 0;
-      for (int m = 1; m < Arena::INSTANCE_MOB_COUNT; m++)
-        sum += L.damageToMob[m];
+      for (int m = 1; m < Arena::INSTANCE_MOB_COUNT; m++) sum += L.damageToMob[m];
       std::printf("    %-8s", heroes.at(id).name.c_str());
       for (int m = 1; m < Arena::INSTANCE_MOB_COUNT; m++) {
-        std::printf(" %4.0f%%",
-                    sum > 0 ? 100.0f * L.damageToMob[m] / sum : 0.0f);
+        std::printf(" %4.0f%%", sum > 0 ? 100.0f * L.damageToMob[m] / sum : 0.0f);
       }
       std::printf("\n");
     }
@@ -1360,8 +1344,7 @@ class Run {
         add(" silence %.1fs", h.silenceGiven[s] / static_cast<double>(HZ));
         if (other && what.empty()) continue;
         const float idle = !other && h.timed[s] && h.fightTicks
-                               ? 100.0f * h.readyTicks[s] / h.fightTicks
-                               : -1.0f;
+                               ? 100.0f * h.readyTicks[s] / h.fightTicks : -1.0f;
         if (other) {
           std::printf(
               "      %-22s %5s %14s%s\n",
@@ -1429,8 +1412,7 @@ class Run {
       for (float f : r.hpTrail) std::printf(" %.0f%%", 100.0f * f);
       std::printf("\n      last 5s:");
       for (size_t k = 0; k < r.sources.size() && k < 4; k++) {
-        std::printf(" %s %.0f;", r.sources[k].first.c_str(),
-                    r.sources[k].second);
+        std::printf(" %s %.0f;", r.sources[k].first.c_str(), r.sources[k].second);
       }
       std::printf(" biggest %.0f from %s\n", r.biggest, r.biggestFrom.c_str());
       std::printf("      own ready:");
@@ -1518,10 +1500,9 @@ class Run {
           h.silenceTaken / static_cast<float>(HZ), L.ampOnMe, L.overkill,
           h.movedOff);
       for (int m = 1; m < Arena::INSTANCE_MOB_COUNT; m++) {
-        std::fprintf(
-            f, "%s\"%s\": %.0f", m > 1 ? ", " : "",
-            Arena::instanceMobDef(static_cast<Arena::InstanceMob>(m)).key,
-            L.damageToMob[m]);
+        std::fprintf(f, "%s\"%s\": %.0f", m > 1 ? ", " : "",
+                     Arena::instanceMobDef(static_cast<Arena::InstanceMob>(m)).key,
+                     L.damageToMob[m]);
       }
       std::fprintf(f, "},\n   \"mitigatedOnMe\": {");
       for (int k = 0; k < AbilitySystem::MIT_KINDS; k++) {
@@ -1555,15 +1536,14 @@ class Run {
       {
         const float ft = static_cast<float>(std::max(1, h.fightTicks));
         std::fprintf(f,
-                     "},\n   \"debuffs\": {\"anyShare\": %.3f, "
-                     "\"cleansableShare\": %.3f, "
+                     "},\n   \"debuffs\": {\"anyShare\": %.3f, \"cleansableShare\": %.3f, "
                      "\"avgCount\": %.3f, \"avgStacks\": %.3f, \"share\": {",
-                     h.debuffAny / ft, h.debuffCleansable / ft,
-                     h.debuffCount / ft, h.debuffStacks / ft);
+                     h.debuffAny / ft, h.debuffCleansable / ft, h.debuffCount / ft,
+                     h.debuffStacks / ft);
         first = true;
         for (const auto& [name, n] : h.debuffOn) {
-          std::fprintf(f, "%s\"%s\": %.3f", first ? "" : ", ",
-                       jsonEscape(name).c_str(), n / ft);
+          std::fprintf(f, "%s\"%s\": %.3f", first ? "" : ", ", jsonEscape(name).c_str(),
+                       n / ft);
           first = false;
         }
       }
@@ -1648,28 +1628,23 @@ class Run {
     std::fprintf(f, "],\n\"deaths\": [");
     for (size_t i = 0; i < recaps.size(); i++) {
       const Recap& r = recaps[i];
-      std::fprintf(f,
-                   "%s\n  {\"hero\": \"%s\", \"pull\": %d, \"second\": %.1f, "
+      std::fprintf(f, "%s\n  {\"hero\": \"%s\", \"pull\": %d, \"second\": %.1f, "
                    "\"biggest\": %.0f, \"biggestFrom\": \"%s\", \"hpTrail\": [",
                    i ? "," : "", jsonEscape(r.hero).c_str(), r.pull, r.second,
                    r.biggest, jsonEscape(r.biggestFrom).c_str());
-      for (int k = 0; k < 6; k++)
-        std::fprintf(f, "%s%.2f", k ? ", " : "", r.hpTrail[k]);
+      for (int k = 0; k < 6; k++) std::fprintf(f, "%s%.2f", k ? ", " : "", r.hpTrail[k]);
       std::fprintf(f, "], \"sources\": {");
       for (size_t k = 0; k < r.sources.size(); k++) {
         std::fprintf(f, "%s\"%s\": %.0f", k ? ", " : "",
-                     jsonEscape(r.sources[k].first).c_str(),
-                     r.sources[k].second);
+                     jsonEscape(r.sources[k].first).c_str(), r.sources[k].second);
       }
       std::fprintf(f, "}, \"readyOwn\": [");
       for (size_t k = 0; k < r.readyOwn.size(); k++) {
-        std::fprintf(f, "%s\"%s\"", k ? ", " : "",
-                     jsonEscape(r.readyOwn[k]).c_str());
+        std::fprintf(f, "%s\"%s\"", k ? ", " : "", jsonEscape(r.readyOwn[k]).c_str());
       }
       std::fprintf(f, "], \"isaac\": [");
       for (size_t k = 0; k < r.isaacSaves.size(); k++) {
-        std::fprintf(f, "%s\"%s\"", k ? ", " : "",
-                     jsonEscape(r.isaacSaves[k]).c_str());
+        std::fprintf(f, "%s\"%s\"", k ? ", " : "", jsonEscape(r.isaacSaves[k]).c_str());
       }
       std::fprintf(f,
                    "], \"isaacDistance\": %.0f, \"lastSave\": \"%s\", "
@@ -1710,8 +1685,7 @@ class Run {
       std::fprintf(f, "], \"phases\": [");
       for (size_t k = 0; k < b.phases.size(); k++) {
         const BossReport::Span& s = b.phases[k];
-        std::fprintf(f,
-                     "%s{\"name\": \"%s\", \"t0\": %.1f, \"t1\": %.1f, "
+        std::fprintf(f, "%s{\"name\": \"%s\", \"t0\": %.1f, \"t1\": %.1f, "
                      "\"detail\": \"%s\"}",
                      k ? "," : "", jsonEscape(s.name).c_str(), s.t0, s.t1,
                      jsonEscape(s.detail).c_str());
@@ -1814,8 +1788,7 @@ class Run {
                        gauges[g].name, gauges[g].max);
           for (size_t i = 0; i < v.size(); i++) {
             const auto& gv = v[i].heroes[h].gauge;
-            std::fprintf(f, "%s%.2f", i ? "," : "",
-                         g < gv.size() ? gv[g] : 0.0f);
+            std::fprintf(f, "%s%.2f", i ? "," : "", g < gv.size() ? gv[g] : 0.0f);
           }
           std::fprintf(f, "]}");
         }
@@ -2152,8 +2125,7 @@ class Run {
       hs.below50 = h.iBelow50 / static_cast<float>(HZ);
       hs.below25 = h.iBelow25 / static_cast<float>(HZ);
       hs.maxHp = h.iMaxHp > 0.0f ? h.iMaxHp : p.maxHealth;
-      for (const Gauge& g : gaugesOf(p.characterId))
-        hs.gauge.push_back(g.read(p));
+      for (const Gauge& g : gaugesOf(p.characterId)) hs.gauge.push_back(g.read(p));
       h.iHpMin = 2.0f;
       h.iBelow50 = h.iBelow25 = 0;
       smp.heroes.push_back(hs);
@@ -2318,8 +2290,7 @@ class Run {
 
   AbilitySystem::Ledger ledgerOf(uint32_t id) const {
     auto it = abilities.ledgers().find(id);
-    return it == abilities.ledgers().end() ? AbilitySystem::Ledger{}
-                                           : it->second;
+    return it == abilities.ledgers().end() ? AbilitySystem::Ledger{} : it->second;
   }
   std::array<uint32_t, SLOTS> usesOf(uint32_t id) const {
     auto it = abilities.slotUses.find(id);
@@ -2333,8 +2304,7 @@ class Run {
     const auto uses = usesOf(id);
     int used = 0, total = 0;
     for (int s = 1; s < SLOTS; s++) {
-      if (!h.exists[s] || s == static_cast<int>(Arena::AbilitySlot::Flash))
-        continue;
+      if (!h.exists[s] || s == static_cast<int>(Arena::AbilitySlot::Flash)) continue;
       total++;
       used += uses[s] > 0;
     }
@@ -2376,11 +2346,10 @@ class Run {
       if (h.characterId == CI::Mina) {
         int full = 0;
         for (int x : h.heatAtSpend) full += x >= 5;
-        std::printf(
-            "    Mina: ball spent %zu times at %.1f Heat (%d at 5+), Big One "
-            "%zu times at %.1f\n",
-            h.heatAtSpend.size(), mean(h.heatAtSpend), full,
-            h.bigAtSpend.size(), mean(h.bigAtSpend));
+        std::printf("    Mina: ball spent %zu times at %.1f Heat (%d at 5+), Big One "
+                    "%zu times at %.1f\n",
+                    h.heatAtSpend.size(), mean(h.heatAtSpend), full,
+                    h.bigAtSpend.size(), mean(h.bigAtSpend));
         auto k = [&](const char* key) {
           auto it = h.kit.find(key);
           return it == h.kit.end() ? 0.0f : it->second;
@@ -2410,17 +2379,15 @@ class Run {
             k("ball.ground"), k("ball.stuck"), h.chaseTicks / float(HZ),
             h.moveTicks / float(HZ));
       } else if (h.characterId == CI::Zephyr) {
-        std::printf(
-            "    Zephyr: %d Storm Cells, %d after a Calm (%.1fs from Calm), "
-            "%d with a Hurricane; casts fizzled %d, stopped by CC %d\n",
-            h.cells, h.cellsAfterCalm, meanF(h.calmToCell),
-            h.cellsWithHurricane, h.fizzled, h.cancelledByCc);
+        std::printf("    Zephyr: %d Storm Cells, %d after a Calm (%.1fs from Calm), "
+                    "%d with a Hurricane; casts fizzled %d, stopped by CC %d\n",
+                    h.cells, h.cellsAfterCalm, meanF(h.calmToCell),
+                    h.cellsWithHurricane, h.fizzled, h.cancelledByCc);
       } else if (h.characterId == CI::Isaac) {
-        std::printf(
-            "    Isaac: %d saves; %d on an ally above 60%%, %d where the "
-            "ally then took under 15%% in 4s, %d where the ally died anyway "
-            "\n",
-            h.saves, h.savesEarly, h.savesWasted, h.savesThenDied);
+        std::printf("    Isaac: %d saves; %d on an ally above 60%%, %d where the "
+                    "ally then took under 15%% in 4s, %d where the ally died anyway "
+                    "\n",
+                    h.saves, h.savesEarly, h.savesWasted, h.savesThenDied);
       }
     }
   }
@@ -2428,21 +2395,17 @@ class Run {
   void writeSignals(FILE* f, const Hero& h) const {
     namespace CI = Arena::CharacterId;
     if (h.characterId == CI::Mina) {
-      std::fprintf(
-          f,
-          "\"ballSpends\": %zu, \"heatAtSpend\": %.2f, \"bigSpends\": %zu, "
-          "\"bigHeatAtSpend\": %.2f",
-          h.heatAtSpend.size(), mean(h.heatAtSpend), h.bigAtSpend.size(),
-          mean(h.bigAtSpend));
+      std::fprintf(f, "\"ballSpends\": %zu, \"heatAtSpend\": %.2f, \"bigSpends\": %zu, "
+                   "\"bigHeatAtSpend\": %.2f",
+                   h.heatAtSpend.size(), mean(h.heatAtSpend), h.bigAtSpend.size(),
+                   mean(h.bigAtSpend));
     } else if (h.characterId == CI::Zephyr) {
-      std::fprintf(
-          f,
-          "\"stormCells\": %d, \"cellsAfterCalm\": %d, \"calmToCell\": %.2f, "
-          "\"cellsWithHurricane\": %d",
-          h.cells, h.cellsAfterCalm, meanF(h.calmToCell), h.cellsWithHurricane);
+      std::fprintf(f, "\"stormCells\": %d, \"cellsAfterCalm\": %d, \"calmToCell\": %.2f, "
+                   "\"cellsWithHurricane\": %d",
+                   h.cells, h.cellsAfterCalm, meanF(h.calmToCell),
+                   h.cellsWithHurricane);
     } else if (h.characterId == CI::Isaac) {
-      std::fprintf(f,
-                   "\"saves\": %d, \"savesEarly\": %d, \"savesWasted\": %d, "
+      std::fprintf(f, "\"saves\": %d, \"savesEarly\": %d, \"savesWasted\": %d, "
                    "\"savesThenDied\": %d",
                    h.saves, h.savesEarly, h.savesWasted, h.savesThenDied);
     }
