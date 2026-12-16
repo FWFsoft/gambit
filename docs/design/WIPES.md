@@ -74,6 +74,32 @@ The random draws differ once anything changes, so a seed that wiped before
 is not the same run after; the five seeds above were each checked on their
 own (all clear, no deaths) as well as in the batch.
 
+## 2026-12-16: seed 12, the pull after the Brood Overlord (pull 11), with #246
+
+**Crew mistake, not fixed yet.** With the Death Coil snap (#246) seed 9
+clears and the one wipe in 20 seeds moves to seed 12. It starts the same way
+as the others: **Isaac dies first**, on the Brood Overlord (pull 10) at
+87.2 s.
+
+Isaac's trail over his last 5 s: 98%, 70%, 61%, 50%, 35%, dead. The damage:
+Wound and Poison ticks 111 (12 Wound stacks), the Overlord's slam 72 (a basic
+attack, not dodged by design), coil spawn swings 17, Brood Venom 15. None of
+it was avoidable. Sanctuary, Last Light, Martyr's Vow, Answered Prayer and
+Rekindle were all ready. His last save was a Sanctuary on Volgore 33 s
+before. Last Light fires under 20%, and he went from 35% to dead in one
+step, so it never had a tick to fire in. A healer losing 63% in four seconds
+with every save ready is the mistake: a player would have spent Sanctuary
+or Last Light on himself at 50%.
+
+With no healer, Mina and Zephyr die to coil spawn Wound ticks ten seconds
+later. Volgore kills the Overlord alone and dies on the next pack (pull 11,
+4 volleys, nobody left to kick), which is the wipe the report names.
+
+What a fix needs: Isaac's own saves on a fast fall, not only on a level
+(for example Last Light or Sanctuary on himself under 40% when he lost 30%
+or more in the last 2 s with Wound stacks on). The 2026-12-14 save rules
+note the same gap ("a burst of 40% or more in under a second").
+
 ## 2026-12-15: seed 9, The Altar Fiend (pull 18)
 
 **Crew mistake.** Main after #231 still wipes here, and it starts the same
