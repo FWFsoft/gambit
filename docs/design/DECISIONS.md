@@ -103,6 +103,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   include/ArenaView.h
 
 
+## 2026-12-16: Toxic Surge's lines land where they were drawn
+- **Decision:** the Altar Chosen's Toxic Surge lines now land from the
+  spot the Chosen stood on when they were drawn, the tell, not from where
+  it has drifted to by then. The crew's workaround of judging the lines
+  from the Chosen's current spot (#250) is removed: it reads the drawn
+  lines, as a player does.
+- **Pillars:** **Clarity: serves.** It resolves the conflict flagged in
+  "The crew dodges Toxic Surge's lines where they really land": a player
+  who steps out of a drawn line is now safe. Comradery: serves (fewer
+  deaths to a dodge that was right). Crunch and Creative Builds: neutral.
+- **Why:** requested by a human. Over the same 80 seeds against main
+  after #252: Toxic Surge avoidable hits 0.60 -> 0.09 a run, all
+  mechanics 55.21 -> 54.62, clean runs 75 -> 76, deaths 20 -> 16. No
+  other mechanic moved beyond the noise.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/Enemy.h (surgeX, surgeY), src/EnemyInstance.cpp,
+  src/CrewBrain.cpp
+
 ## 2026-12-16: Blood Toll's circle shows its real reach
 - **Decision:** the Ringleader's Blood Toll telegraph is drawn at
   TOLL_RANGE (900), the reach it actually hits, instead of a 120 ring at
