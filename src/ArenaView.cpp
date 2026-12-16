@@ -3536,7 +3536,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     scaleX *= md.drawScale;
     scaleY *= md.drawScale;
     girth *= md.drawScale;
-    if (md.tint != 0 && !ownMobActor) {  // an own sheet is its own colour
+    if (md.tint != 0) {
       tint = multiplyColor(tint, IM_COL32((md.tint >> 16) & 255,
                                           (md.tint >> 8) & 255, md.tint & 255,
                                           255));

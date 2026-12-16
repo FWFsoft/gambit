@@ -249,9 +249,9 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       // Boss 2: more health than the Juggernaut, as its Coil Spawn feed it
       // mirrored damage (about 2.5 minutes is the plan's target).
       // Drawn with its own Overlord sheet (instanceMobActor), 1.6x so it
-      // stands over the Yard Hulks; the tint is for the fallback body only.
+      // stands over the Yard Hulks, in its own colours (no tint).
       {"brood_overlord", "Brood Overlord", EnemyKind::VenoxaridBehemoth, false,
-       26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0x8C50C8},
+       26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0},
       {"altar_fiend", "The Altar Fiend", EnemyKind::VenoxaridWarden, false,
        25000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0xD03020},
   };
@@ -266,6 +266,11 @@ const char* instanceMobActor(InstanceMob mob) {
     // (INSTANCE0_MODEL_AUDIT.md, free win 1).
     case InstanceMob::BroodOverlord:
       return "VenoxaridOverlord";
+    // Hatchlings on the Diver's sheet: a small, fast Venoxarid, not a
+    // shrunken Thug (free win 2), still tinted the brood's green. They
+    // keep the Grunt's rules.
+    case InstanceMob::Hatchling:
+      return "VenoxaridDiver";
     default:
       return nullptr;
   }
