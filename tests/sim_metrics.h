@@ -178,6 +178,14 @@ struct Avoidance {
     if (d.shape == HealthLedger::Danger::Shape::Circle) {
       return std::max(0.0f, d.radius + R - dist);
     }
+    if (d.shape == HealthLedger::Danger::Shape::Line) {
+      // A band (Toxic Surge's lines): judged on the hero's centre.
+      const float along = dx * d.dirX + dy * d.dirY;
+      const float across = std::fabs(dx * d.dirY - dy * d.dirX);
+      if (along < 0.0f || along > d.radius || across > d.halfWidth)
+        return 0.0f;
+      return std::min(d.halfWidth - across + 1.0f, d.radius - along + 1.0f);
+    }
     // A cone (AbilitySystem::playersInCone): out the far end, or sideways
     // past its nearer edge.
     if (dist > d.radius + R) return 0.0f;

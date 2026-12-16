@@ -1435,7 +1435,7 @@ void EnemySystem::separate(Enemy& enemy) {
 void EnemySystem::noteTelegraph(Enemy& enemy, const char* mechanic, float x,
                                 float y, float dirX, float dirY, float radius,
                                 float halfAngleDeg, float windupMs,
-                                bool basic) {
+                                bool basic, float lineHalfWidth) {
   enemy.tell.active = true;
   enemy.tell.basic = basic;
   enemy.tell.cone = halfAngleDeg < 180.0f;
@@ -1456,6 +1456,10 @@ void EnemySystem::noteTelegraph(Enemy& enemy, const char* mechanic, float x,
   danger.dirY = dirY;
   danger.radius = radius;
   danger.halfAngleDeg = halfAngleDeg;
+  if (lineHalfWidth > 0.0f) {
+    danger.shape = HealthLedger::Danger::Shape::Line;
+    danger.halfWidth = lineHalfWidth;
+  }
   danger.windupMs = windupMs;
   danger.targetId = enemy.targetPlayerId;
   danger.basic = basic;

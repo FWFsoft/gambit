@@ -409,7 +409,7 @@ class EnemySystem {
   // sim's avoidable damage. Does nothing unless the sim listens.
   void noteTelegraph(Enemy& enemy, const char* mechanic, float x, float y,
                      float dirX, float dirY, float radius, float halfAngleDeg,
-                     float windupMs, bool basic);
+                     float windupMs, bool basic, float lineHalfWidth = 0.0f);
   void resolveAttack(Enemy& enemy,
                      std::unordered_map<uint32_t, Player>& players,
                      EffectManager* effectManager);
