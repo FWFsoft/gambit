@@ -61,6 +61,47 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Instance 0 look pass, segment 1: the Crest's yard
+- **Decision:** segment 1 gets its own floor, light, height and set
+  pieces, from the story in `INSTANCE0_NARRATIVE.md` (requested by a
+  human: "atmosphere for Instance 0... real care, no spend").
+  - **Floor and palette:** the yard is packed dirt with a beaten path to
+    the den; the scrapyard (Boss 1) is dark gravel. Each place sets the
+    colour of the crew's sight light through invisible `ambient` props
+    (the yard: warm dust), and dims it to half, so fires carry the scene.
+    Places without ambient props (the planet) keep the cool default.
+  - **Height:** the yard's four edge rooms are terraces three levels up,
+    with a sharp ledge; walkable ground that drops two or more levels
+    gets a lit lip (`drawBlockedEdges`). The den steps ramp up four levels
+    to the scrapyard, which stands above the yard.
+  - **Light sources:** a burn barrel beside every yard pack and two at
+    the entry, each lighting a warm pool with falloff; hull plates cut from
+    the crew's ship (in the ship's orange, with a stencil stripe) along
+    the den approach and the scrapyard's rim, sparking blue-white now and
+    then.
+  - **Set piece:** the Juggernaut's three Refit heaps, drawn where its
+    script puts them (they were invisible).
+- **Pillars:** **Clarity: serves.** You can tell where you are from one
+  frame, the scrapyard heaps show where the boss will climb, and ledges
+  read as high ground. Nothing new glows on the walkable floor that could
+  be mistaken for a hazard: fires stand on barrels, sparks on plates.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+  **Trade, flagged:** the yard is darker away from fires and heroes (sight
+  light at half strength). Heroes and enemies stay the brightest things on
+  screen. **Not yet:** terrace edges follow the tile grid and zigzag; a
+  ledge you walk up anywhere pops a hero up three levels in one tile.
+- **Why it changes nothing that plays:** the walkable floor, walls,
+  pillars, doors and spawns are the same; height is gameplay-neutral in
+  the engine; props are looks only and no new kind is a tether anchor.
+  ArenaSim seed 3 writes byte-identical metrics on the old and new map;
+  walk check 8/8.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py (new), tools/maps/generate_instance.py,
+  assets/maps/instance0.tmx, src/ArenaWorld.cpp (drawSetPiece, ambientAt,
+  sceneryLights), src/ArenaView.cpp (sight light tint, ledge lips),
+  include/ArenaView.h
+
 ## 2026-12-16: Line 8 counts only hits a player could dodge
 - **Decision:** the instance sim's avoidable-hit count (bar line 8)
   leaves out Unstable Pulse, Blood Toll and Rattle Chains (healed
