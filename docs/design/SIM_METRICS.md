@@ -264,6 +264,7 @@ does not count: a new move order stops it and spends nothing. A hit from it is j
 | landed under them | no | a ground zone too fresh to have left yet |
 | no warning | no | no telegraph (the Hex Pylon's always-on pulse) |
 | taken on purpose | no | the mechanic's answer is to take it: a hero carrying Hellbrand when a Flaying Sweep starts (the sweep clears it) |
+| not counted (design call) | no | the line 8 decision (2026-12-16): count only hits a player could dodge. Unstable Pulse, Blood Toll and Rattle Chains (healed through, not walked out of); Crushing Blow and Corrosive Bite on the tank (a defensive answers them); a Death Coil tether's first two ticks on each hero (they land before anyone can react) |
 
 A ground zone is judged at each tick: a hero who had time to leave
 before control caught them stood in it; one caught before they could
