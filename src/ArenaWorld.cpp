@@ -898,7 +898,7 @@ constexpr Rgb AMBIENT[] = {
     {0.95f, 0.72f, 0.48f},  // 0 the yard: dust and firelight
     {0.55f, 0.90f, 0.45f},  // 1 the pens: the brood's sick green
     {0.72f, 0.50f, 1.00f},  // 2 the pit: violet from below
-    {0.62f, 0.74f, 1.00f},  // 3 the gate room: cold
+    {0.72f, 0.74f, 0.88f},  // 3 the gate room: cold basalt
     {1.00f, 0.42f, 0.34f},  // 4 the court and the altar: blood red
 };
 constexpr int AMBIENT_COUNT = sizeof(AMBIENT) / sizeof(AMBIENT[0]);
@@ -1079,6 +1079,69 @@ bool ArenaView::drawSetPiece(ImDrawList* dl, const MapProp& p, uint32_t seed) {
     dl->AddLine(ImVec2(a.x, a.y - tall), ImVec2(b.x, b.y - tall), INK, 6.0f);
     dl->AddLine(ImVec2(a.x, a.y - tall), ImVec2(b.x, b.y - tall), tone(METAL.lit, 1.0f, 1.3f), 3.0f);
     dl->AddLine(ImVec2(a.x, a.y - tall * 0.15f), ImVec2(b.x, b.y - tall * 0.15f), tone(RUST.lit), 3.0f);
+    return true;
+  }
+  if (p.kind == "altar_heart") return true;  // light only (sceneryLights)
+  if (p.kind == "brazier") {
+    // A processional brazier: a stone bowl on a short column, a fire in
+    // it (variant 0 orange, 1 the altar's red, nearer the altar).
+    const Rgb c = p.variant == 1 ? Rgb{1.0f, 0.30f, 0.18f} : FIRE;
+    footprintRound(p.x, p.y, 0.22f * M, 8, pts);
+    groundShadow(dl, feet, 0.5f * M);
+    const float col = 0.75f * M;
+    prism(dl, pts, 8, col, 1.0f, OBSIDIAN);
+    footprintRound(p.x, p.y, 0.42f * M, 10, pts);
+    for (int i = 0; i < 10; i++) pts[i].y -= col;
+    prism(dl, pts, 10, 0.22f * M, 1.25f, OBSIDIAN);
+    ImVec2 rim(feet.x, feet.y - col - 0.22f * M);
+    dl->AddEllipseFilled(rim, ImVec2(0.46f * M, 0.18f * M), IM_COL32(18, 6, 4, 255), 0.0f, 14);
+    float flick = 0.75f + 0.25f * std::sin(t * 10.0f + seed) * std::sin(t * 6.7f + seed * 0.3f);
+    glow(dl, ImVec2(rim.x, rim.y - 0.3f * M), 0.85f * M, c, 0.55f * flick);
+    for (int i = 0; i < 5; i++) {
+      float sway = std::sin(t * (6.0f + i) + seed + i * 1.3f) * 0.07f * M;
+      float h = (0.4f + 0.3f * hash01(seed + i)) * M * flick;
+      float x0 = rim.x + (i - 2.0f) * 0.13f * M;
+      ImVec2 tri[3] = {ImVec2(x0 - 0.1f * M, rim.y), ImVec2(x0 + 0.1f * M, rim.y),
+                       ImVec2(x0 + sway, rim.y - h)};
+      dl->AddConvexPolyFilled(tri, 3, rgbA(c.r, c.g + 0.12f * i, c.b, 0.85f));
+    }
+    return true;
+  }
+  if (p.kind == "magma_seam") {
+    // A crack in the gate room's wall glowing molten orange: the bound
+    // Colossus's fire, drained through the stone. On the wall face, a jagged
+    // line from the foot to head height, breathing slowly.
+    const float breathe = 0.65f + 0.35f * std::sin(t * 0.9f + placeSeed(p) * 0.013f);
+    const float tx = -p.depth, ty = p.width;  // along the wall
+    ImVec2 line[7];
+    float sx = 0.0f;
+    for (int i = 0; i < 7; i++) {
+      float u = i / 6.0f;
+      sx += (hash01(seed + i) - 0.5f) * 0.55f * M;
+      ImVec2 f = toScreen(p.x + tx * sx, p.y + ty * sx);
+      line[i] = ImVec2(f.x, f.y - u * (1.6f + 0.8f * hash01(seed + 40u)) * M);
+    }
+    dl->AddPolyline(line, 7, INK, 0, 10.0f);
+    dl->AddPolyline(line, 7, rgbA(1.0f, 0.35f, 0.08f, 0.95f), 0, 6.0f);
+    dl->AddPolyline(line, 7, rgbA(1.0f, 0.80f, 0.40f, 0.95f * breathe), 0, 2.5f);
+    glow(dl, line[3], 1.1f * M, {1.0f, 0.45f, 0.12f}, 0.45f * breathe);
+    return true;
+  }
+  if (p.kind == "altar_stone") {
+    // A standing stone at one of the altar's four corners, where Altar
+    // Rite's beams come from: basalt, cut with red runes that glow.
+    footprintRound(p.x, p.y, 0.45f * M, 6, pts, 0.2f, seed);
+    groundShadow(dl, feet, 0.8f * M);
+    const float tall = (2.3f + 0.3f * hash01(seed)) * M;
+    prism(dl, pts, 6, tall, 0.55f, OBSIDIAN);
+    const float pulse = 0.7f + 0.3f * std::sin(t * 1.6f + p.variant * 1.57f);
+    for (int i = 0; i < 4; i++) {
+      float y0 = feet.y - tall * (0.25f + 0.17f * i);
+      float w0 = 0.18f * M * (1.0f - 0.12f * i);
+      dl->AddLine(ImVec2(feet.x - w0, y0), ImVec2(feet.x + w0, y0 - 0.08f * M),
+                  rgbA(1.0f, 0.25f, 0.18f, 0.9f * pulse), 2.5f);
+    }
+    glow(dl, ImVec2(feet.x, feet.y - tall * 0.5f), 0.7f * M, {1.0f, 0.25f, 0.2f}, 0.35f * pulse);
     return true;
   }
   return false;
@@ -1377,6 +1440,19 @@ void ArenaView::sceneryLights(
         float pulse = 0.6f + 0.4f * std::sin(timeSeconds * 1.3f + placeSeed(p) * 0.01f);
         Rgb c = p.variant == 1 ? Rgb{0.62f, 0.30f, 1.0f} : Rgb{0.35f, 1.0f, 0.18f};
         add(p.x, p.y, 300.0f, c, 5.5f * pulse);
+      } else if (p.kind == "brazier") {
+        float flick = 0.85f + 0.15f * std::sin(timeSeconds * 8.0f + p.x * 0.01f);
+        Rgb c = p.variant == 1 ? Rgb{1.0f, 0.20f, 0.10f} : Rgb{1.0f, 0.42f, 0.12f};
+        add(p.x, p.y, 360.0f, c, 7.5f * flick);
+      } else if (p.kind == "magma_seam") {
+        float breathe = 0.65f + 0.35f * std::sin(timeSeconds * 0.9f + placeSeed(p) * 0.013f);
+        add(p.x, p.y, 300.0f, {1.0f, 0.40f, 0.10f}, 7.0f * breathe);
+      } else if (p.kind == "altar_stone") {
+        add(p.x, p.y, 300.0f, {1.0f, 0.22f, 0.16f}, 5.0f);
+      } else if (p.kind == "altar_heart") {
+        // The altar's own light: the brightest scenery light on the map.
+        float pulse = 0.85f + 0.15f * std::sin(timeSeconds * 1.6f);
+        add(p.x, p.y, 760.0f, {1.0f, 0.18f, 0.12f}, 9.0f * pulse);
       } else if (p.kind == "flora") {
         Arena::Genus g = regionGenusAt(p.x, p.y);
         if (g != Arena::Genus::None) add(p.x, p.y, 70.0f, genusRgb(g), 0.18f);

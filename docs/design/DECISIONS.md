@@ -61,6 +61,42 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Instance 0 look pass, segment 3: the way to the altar
+- **Decision:** segment 3 and Boss 3 get their own floor, light, height
+  and set pieces, from the story in `INSTANCE0_NARRATIVE.md`.
+  - **Floor and palette:** the walk from the pit is grey stone under a
+    cold light; the gate room is black basalt with embers in the grit
+    (the bound Colossus's fire); the forks redden halfway; the court and
+    the altar are red rock under red light.
+  - **Height:** the gate room is ringed by a ledge two levels up (open
+    where the ways in and out meet it); both forks climb three levels to
+    the court; the altar is a dais two levels above the court.
+  - **Light sources:** processional braziers along both forks, closer
+    together near the altar (orange, then red), and four around the
+    court; molten seams glowing in the gate room's walls; the altar's own
+    red light, the brightest scenery light on the map.
+  - **Set pieces:** the binding (seams in the walls around the
+    Colossus); the processional; four standing stones on the dais, one at
+    each corner Altar Rite's beams come from.
+- **Pillars:** **Clarity: serves.** The stones show where the beams will
+  start before the first cast. **Departs from the narrative, for
+  Clarity:** the story puts the molten cracks on the floor between the
+  conduits; they are in the walls instead, because Slag Spray's circles
+  and the Slag Whirls are on that floor. **Trade, flagged:** the Fiend's
+  red telegraphs sit on a red-lit floor; they still read (outlined, in
+  the screenshots), but with less contrast than on the old blue. If that
+  shows in play, cool the altar light before touching the telegraphs.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+- **Why it changes nothing that plays:** floor plan, walls, spawns,
+  collision unchanged; height is gameplay-neutral; the new kinds (brazier,
+  magma_seam, altar_stone, altar_heart) are looks only and not tether
+  anchors. ArenaSim seed 3 writes byte-identical metrics on main's map and
+  this one; walk check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py, src/ArenaWorld.cpp,
+  assets/maps/instance0.tmx. Before/after: `docs/design/img/instance0_look_seg3.jpg`
+
 ## 2026-12-16: Instance 0 look pass, segment 2: the Brood Pens
 - **Decision:** segment 2 gets its own floor, light, height and set
   pieces, from the story in `INSTANCE0_NARRATIVE.md` (same request as
