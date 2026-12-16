@@ -2322,6 +2322,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("ttd", static_cast<double>(std::min(dangerTtd, 99.0f)));
     bb.set("dangerTank", danger && danger->id == tank);
     bb.set("dangerOther", danger && danger->id != me.id);
+    bb.set("dangerSelf", danger && danger->id == me.id);
     bb.set("dangerHp", static_cast<double>(danger ? frac(*danger) : 1.0f));
     bb.set("dangerSaved", danger && hero->savedMs[danger->id] > 0.0f);
     // The heal he is casting is on the ally in danger (Answered Prayer

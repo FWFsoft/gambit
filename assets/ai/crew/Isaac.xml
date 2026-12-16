@@ -104,6 +104,12 @@
            30% Sanctuary goes out on time to death or not, and under 20%
            even after a lesser save (a Martyr's Vow) went on them
            (2026-12-14, the director: saves before an ally dies). -->
+      <!-- Himself under half health and falling: Sanctuary before the
+           next blow, not after. A stun (the Brood Overlord's slam) can
+           take him past 30% and leave him unable to cast at all
+           (2026-12-16, seed 12). -->
+      <Cast name="Sanctuary (himself, falling)" slot="6" aim="danger"
+            _while="dangerSelf &amp;&amp; 0.5 > dangerHp &amp;&amp; 6 > ttd &amp;&amp; !dangerSaved &amp;&amp; mana >= 8 &amp;&amp; ready6"/>
       <Cast name="Sanctuary" slot="6" aim="danger"
             _while="(2 > ttd || 0.3 > dangerHp) &amp;&amp; (!dangerSaved || 0.2 > dangerHp) &amp;&amp; mana >= 8 &amp;&amp; ready6"/>
       <Cast name="Last Light" slot="12" aim="danger"

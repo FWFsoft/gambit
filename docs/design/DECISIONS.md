@@ -61,6 +61,28 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Isaac saves himself before he is low, not after
+- **Decision:** the CPU Isaac casts Sanctuary on himself when he is the
+  crewmate in most danger, under 50% health and under 6 s from death at
+  the rate he is losing health, if no save went on him in the last 4 s.
+  Before, his Sanctuary waited for under 30% or under 2 s to death,
+  whoever was in danger. No kit numbers changed.
+- **Pillars:** Comradery (serves): with permadeath, the healer falling
+  first ends the run for everyone. Every wipe classified so far began
+  with Isaac dying. Crunch and Creative Builds are untouched: this is CPU
+  behaviour, not tuning. Clarity: neutral.
+- **Why:** bar line 7 (crew mistakes fixed). The one wipe left with #246,
+  seed 12, began with Isaac at 46% with 12 Wound stacks starting a long
+  heal beside the tank. The Overlord's slam took him to 19% and stunned
+  him, and he died stunned with every save ready (docs/design/WIPES.md).
+  With the change, seeds 1-48: 48/48 won (was 47/48), deaths 5 -> 1,
+  no wipes. The 2026-12-14 note rejected treating any low ally as in
+  danger because it spent the saves early; this applies only to himself
+  and still needs damage coming in.
+- **Status:** Built, needs review
+- **Where:** `assets/ai/crew/Isaac.xml` (Sanctuary (himself, falling)),
+  `src/CrewBrain.cpp` (`dangerSelf`)
+
 ## 2026-12-16: The crew walks out of a Death Coil tether
 - **Decision:** A CPU hero tethered by the Brood Overlord's Death Coil now
   walks straight out of its reach (520 px, to 580 from the Overlord,
