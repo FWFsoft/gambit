@@ -146,6 +146,27 @@ TEST(MeterLedgerRoundTrip) {
   assert(bytes.size() == METER_LEDGER_HEAD);
 }
 
+TEST(RejoinPacketsRoundTrip) {
+  // The rejoin handshake keeps all 64 bits of a token.
+  HelloPacket hello;
+  hello.token = 0xfedcba9876543210ull;
+  auto bytes = serialize(hello);
+  assert(bytes.size() == HELLO_SIZE);
+  assert(deserializeHello(bytes.data(), bytes.size()).token == hello.token);
+  WelcomePacket welcome;
+  welcome.token = 0x0123456789abcdefull;
+  bytes = serialize(welcome);
+  assert(deserializeWelcome(bytes.data(), bytes.size()).token == welcome.token);
+  RejoinedPacket back;
+  back.playerId = 5;
+  back.characterId = 3;
+  back.token = 0x8000000000000001ull;
+  bytes = serialize(back);
+  assert(bytes.size() == REJOINED_SIZE);
+  RejoinedPacket out = deserializeRejoined(bytes.data(), bytes.size());
+  assert(out.playerId == 5 && out.characterId == 3 && out.token == back.token);
+}
+
 TEST(CombatLogRoundTrip) {
   CombatLogPacket log;
   log.kind = CombatLogKind::Dot;
@@ -871,6 +892,7 @@ int main() {
   test_MapInfoRoundTrip();
   test_LobbyCursorRoundTrip();
   test_MeterLedgerRoundTrip();
+  test_RejoinPacketsRoundTrip();
   test_CombatLogRoundTrip();
   test_ArenaPacketsRoundTrip();
   test_StateUpdateSerialization();

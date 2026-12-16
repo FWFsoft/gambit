@@ -393,6 +393,13 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
 
   Logger::info("Player " + std::to_string(playerId) + " joined");
 
+  welcomeNewcomer(e.clientId, playerId);
+}
+
+// What a newcomer is told, in order: the map, who they are, who else is
+// here, then the world. A rejoined client hears it again as its hero.
+void ServerGameState::welcomeNewcomer(uint32_t conn, uint32_t playerId) {
+  const Player& player = players.at(playerId);
   // The map first, before anything the client draws on it.
   if (!hostedMap.empty()) {
     MapInfoPacket mapInfo;
@@ -401,7 +408,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
                    : MatchDirector::trainingMode ? MapMode::Training
                    : MatchDirector::packTrialMode ? MapMode::PackTrial
                                                   : MapMode::Arena;
-    server->send(e.clientId, serialize(mapInfo));
+    server->send(conn, serialize(mapInfo));
   }
 
   // Send new player's own PlayerJoined packet to them FIRST
@@ -412,7 +419,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
   newPlayerPacket.r = player.r;
   newPlayerPacket.g = player.g;
   newPlayerPacket.b = player.b;
-  server->send(e.clientId, serialize(newPlayerPacket));
+  server->send(conn, serialize(newPlayerPacket));
 
   // Then send existing players to new client
   for (const auto& [existingId, existingPlayer] : players) {
@@ -422,7 +429,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
       existingPacket.r = existingPlayer.r;
       existingPacket.g = existingPlayer.g;
       existingPacket.b = existingPlayer.b;
-      server->send(e.clientId, serialize(existingPacket));
+      server->send(conn, serialize(existingPacket));
       Logger::info("Sent existing player " + std::to_string(existingId) +
                    " to new player " + std::to_string(playerId));
     }
@@ -433,7 +440,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
 
   // Send all objectives to the new client
   if (objectiveSystem) {
-    broadcastAllObjectives(e.clientId);
+    broadcastAllObjectives(conn);
   }
 
   for (const auto& [id, item] : worldItems) {
@@ -443,7 +450,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
     packet.itemId = item.itemId;
     packet.x = item.x;
     packet.y = item.y;
-    server->send(e.clientId, serialize(packet));
+    server->send(conn, serialize(packet));
   }
 
   // Send ship position to new client
@@ -451,21 +458,43 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
     ShipLocationPacket shipPacket;
     shipPacket.x = shipX;
     shipPacket.y = shipY;
-    server->send(e.clientId, serialize(shipPacket));
+    server->send(conn, serialize(shipPacket));
   }
 
   // Who is hovering and holding which hero, if a hero select is under way.
   for (const auto& [id, cursor] : lobbyCursors) {
-    server->send(e.clientId, serialize(cursor));
+    server->send(conn, serialize(cursor));
   }
 }
 
 void ServerGameState::onClientDisconnected(const ClientDisconnectedEvent& e) {
-  uint32_t playerId = e.clientId;
+  const uint32_t playerId = heroOf(e.clientId);
+  heroOfConn.erase(e.clientId);
+  connOfHero.erase(playerId);
+  auto it = players.find(playerId);
+  // A hero in a run is held for its player's rejoin, if they can say who
+  // they are (a token); the CPU flies it meanwhile so the crew is not a
+  // hero short.
+  const bool inRun = director->phase() != Arena::MatchPhase::Lobby;
+  if (it != players.end() && inRun && it->second.characterId != 0 &&
+      !isCpuPlayer(playerId) && rejoinToken.count(playerId) != 0) {
+    heldMs[playerId] = 0.0f;
+    lobbyCursors.erase(playerId);
+    Logger::info("Player " + std::to_string(playerId) +
+                 " dropped: their hero is held for a rejoin");
+    return;
+  }
+  removePlayer(playerId);
+}
 
+// The player is gone for good: their hero leaves the match.
+void ServerGameState::removePlayer(uint32_t playerId) {
   players.erase(playerId);
   lastHelpPingTick.erase(playerId);
   lobbyCursors.erase(playerId);
+  rejoinToken.erase(playerId);
+  heldMs.erase(playerId);
+  cpuPilots.erase(playerId);
   director->onPlayerLeft(playerId);
   effectManager->clearEntity(playerId, false);
 
@@ -478,15 +507,99 @@ void ServerGameState::onClientDisconnected(const ClientDisconnectedEvent& e) {
   server->broadcastPacket(serialize(packet));
 }
 
+uint32_t ServerGameState::heroOf(uint32_t conn) const {
+  auto it = heroOfConn.find(conn);
+  return it == heroOfConn.end() ? conn : it->second;
+}
+
+uint32_t ServerGameState::connOf(uint32_t hero) const {
+  auto it = connOfHero.find(hero);
+  return it == connOfHero.end() ? hero : it->second;
+}
+
+void ServerGameState::onHello(uint32_t conn, const HelloPacket& hello) {
+  // Only a fresh connection says hello, and only once.
+  if (heroOfConn.count(conn) != 0 || players.count(conn) == 0) return;
+  if (hello.token != 0) {
+    for (const auto& [hero, ms] : heldMs) {
+      auto t = rejoinToken.find(hero);
+      if (t == rejoinToken.end() || t->second != hello.token) continue;
+      // Back on their hero: the placeholder made on connect goes, the
+      // connection speaks for the hero, and the client hears the welcome
+      // again as that hero.
+      const uint32_t heroId = hero;
+      heldMs.erase(heroId);
+      players.erase(conn);
+      lobbyCursors.erase(conn);
+      director->onPlayerLeft(conn);
+      PlayerLeftPacket gone;
+      gone.playerId = conn;
+      server->broadcastPacket(serialize(gone));
+      heroOfConn[conn] = heroId;
+      connOfHero[heroId] = conn;
+      Player& back = players.at(heroId);
+      back.lastInputSequence = 0;  // a fresh client counts from zero
+      RejoinedPacket rejoined;
+      rejoined.playerId = heroId;
+      rejoined.characterId = static_cast<uint8_t>(back.characterId);
+      rejoined.token = hello.token;
+      server->send(conn, serialize(rejoined));
+      welcomeNewcomer(conn, heroId);
+      meterSent.clear();
+      if (abilitySystem) broadcastInventoryUpdate(heroId);
+      Logger::info("Player " + std::to_string(heroId) +
+                   " rejoined on connection " + std::to_string(conn));
+      return;
+    }
+  }
+  // A fresh join: keep their token, unless another player here has it (two
+  // clients from one folder) or they have none; then deal a new one.
+  uint64_t token = hello.token;
+  for (const auto& [hero, t] : rejoinToken) {
+    if (t == token) token = 0;
+  }
+  while (token == 0) token = tokenRng();
+  rejoinToken[conn] = token;
+  WelcomePacket welcome;
+  welcome.token = token;
+  server->send(conn, serialize(welcome));
+}
+
+void ServerGameState::releaseHeldHeroes(float dtMs) {
+  std::vector<uint32_t> expired;
+  for (auto& [hero, ms] : heldMs) {
+    ms += dtMs;
+    // Held past the wait, or the run is over: let it go.
+    if (ms >= REJOIN_HOLD_MS ||
+        director->phase() == Arena::MatchPhase::Lobby) {
+      expired.push_back(hero);
+    }
+  }
+  for (uint32_t hero : expired) {
+    Logger::info("Player " + std::to_string(hero) +
+                 " did not rejoin: their hero leaves");
+    removePlayer(hero);
+  }
+}
+
 void ServerGameState::onNetworkPacketReceived(
-    const NetworkPacketReceivedEvent& e) {
-  if (e.size == 0) return;
+    const NetworkPacketReceivedEvent& raw) {
+  if (raw.size == 0) return;
 
   // In embedded mode, server and client share the same EventBus.
   // Skip client-side events (clientId == 0) — only process real client messages.
-  if (e.clientId == 0) return;
+  if (raw.clientId == 0) return;
 
-  PacketType type = static_cast<PacketType>(e.data[0]);
+  PacketType type = static_cast<PacketType>(raw.data[0]);
+  if (type == PacketType::Hello) {
+    if (raw.size == HELLO_SIZE) {
+      onHello(raw.clientId, deserializeHello(raw.data, raw.size));
+    }
+    return;
+  }
+  // From here on the sender is their hero (a rejoined connection speaks
+  // for the hero it took back).
+  const NetworkPacketReceivedEvent e{heroOf(raw.clientId), raw.data, raw.size};
 
   switch (type) {
     case PacketType::ClientInput:
@@ -521,7 +634,7 @@ void ServerGameState::onNetworkPacketReceived(
         if (charPacket.characterId != 0 && playerIt->second.characterId == 0) {
           CharacterSelectedPacket rejected;
           rejected.characterId = 0;
-          server->send(e.clientId, serialize(rejected));
+          server->send(connOf(e.clientId), serialize(rejected));
         }
       }
       break;
@@ -830,7 +943,9 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
     collisionSystem->setDoorsOpen(director->instanceRun().doorsOpen);
   }
   if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
-  if (director->inCombat() && (director->hasCpuCrew() || autopilotHumans)) {
+  releaseHeldHeroes(e.deltaTime);
+  if (director->inCombat() &&
+      (director->hasCpuCrew() || autopilotHumans || !heldMs.empty())) {
     const auto match = director->buildState();
     if (useCrewBrain && !crewBrain) {
       crewBrain = std::make_unique<CrewBrain>(collisionSystem, worldWidth,
@@ -838,9 +953,11 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
       // --autoplay: the pilot drives the humans' heroes too, so the brain
       // leads them as its own (else it waits on a "human" tank to pull).
       crewBrain->setInstance(MatchDirector::instanceMode);
-      if (autopilotHumans) {
-        crewBrain->setCpuCheck([](uint32_t) { return true; });
-      }
+      // The brain leads CPU heroes, and humans' too under --autoplay or
+      // while their player is away (held for a rejoin).
+      crewBrain->setCpuCheck([this](uint32_t id) {
+        return autopilotHumans || isCpuPlayer(id) || isHeldForRejoin(id);
+      });
     }
     if (crewBrain) {
       crewBrain->setObjectives(objectiveSystem.get());
@@ -852,7 +969,10 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
     for (auto& [id, player] : players) {
       cpuPilots[id].setBrain(crewBrain.get());
       if (!isCpuPlayer(id)) {
-        if (!autopilotHumans || player.characterId == 0) continue;
+        // Humans fly themselves, unless --autoplay, or they dropped and
+        // their hero waits for them (the pilot keeps its place meanwhile).
+        const bool piloted = autopilotHumans || isHeldForRejoin(id);
+        if (!piloted || player.characterId == 0) continue;
         player.lastInputSequence = 0;  // the pilot keeps its own count
       }
       auto input = cpuPilots[id].drive(
@@ -2170,7 +2290,7 @@ void ServerGameState::resetWorld() {
   objectiveSystem->initialize(siteObjectives());
   initializeLittleJohnGuardians();
   for (const auto& [id, player] : players) {
-    if (!isCpuPlayer(id)) broadcastAllObjectives(id);
+    if (!isCpuPlayer(id) && !isHeldForRejoin(id)) broadcastAllObjectives(connOf(id));
   }
 }
 
