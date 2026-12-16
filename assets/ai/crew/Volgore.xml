@@ -40,8 +40,10 @@
       <!-- The rotation, on the global cooldown. -->
       <Cast name="Chain Sweep" slot="2" aim="target"
             _while="near >= 1 &amp;&amp; ready2"/>
+      <!-- Spending a full bar waits while the leap would land him in a
+           puddle or a telegraph; the heal when he is low does not. -->
       <Cast name="Reaver's Cleave" slot="3" aim="target"
-            _while="ready3 &amp;&amp; fury >= 40 &amp;&amp; (inRed || 0.35 > hp || fury >= 90)"/>
+            _while="ready3 &amp;&amp; fury >= 40 &amp;&amp; (inRed || 0.35 > hp || (fury >= 90 &amp;&amp; !landHarmed))"/>
       <Cast name="Gore" slot="10" aim="target"
             _while="near >= 1 &amp;&amp; ready10"/>
       <Cast name="Blood Price" slot="1" aim="target"

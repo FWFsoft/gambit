@@ -61,6 +61,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Volgore's CPU pilot holds a full-bar leap that would land in a puddle
+- **Decision:** the CPU Volgore no longer spends a full fury bar on
+  Reaver's Cleave while the spot the leap lands on (beside his target) is
+  in an enemy ground zone or a telegraph. He waits for the target to step
+  out, or walks in. When he is low or in the red, he still leaps for the
+  heal, puddle or not. The crew brain gains a `landHarmed` sensor for
+  this. No kit or enemy numbers changed.
+- **Pillars:** Comradery (serves): the tank stops eating hits a player
+  would see coming. Clarity (serves): the puddles mean what they show.
+  Creative Builds (neutral): the leap is unchanged for players. Crunch:
+  neutral.
+- **Why:** bar line 8. Most avoidable Acid Splash hits were not slow
+  walking: the tank walked out of the puddle, then Reaver's Cleave leapt
+  him back into it (seed 1, pull 2; six of eight later-tick hits over
+  seeds 2-9). The same leap was landing in Bleeder blood pools. Over 80
+  seeds: Acid Splash 1.98 -> 1.16 avoidable hits a run, Bloodletting
+  3.02 -> 1.75, Hellbrand Puddle 0.20 -> 0.06, every other mechanic within
+  noise. Clean runs 77 -> 75 (five wipes against three, on five other
+  seeds; no seed wiped in both, which reads as the usual reshuffle, not a
+  cause). Holding the leap in every case, the heal included, cut the same
+  hits but went 77 -> 74 with 25 deaths, so the heal is kept.
+- **Status:** Built, needs review
+- **Where:** src/CrewBrain.cpp, assets/ai/crew/Volgore.xml
+
 ## 2026-12-16: The crew dodges Toxic Surge's lines where they really land
 - **Decision:** the CPU crew judges the Altar Chosen's Toxic Surge lines
   from where the Chosen stands when they land, not where they were drawn.
