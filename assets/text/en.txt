@@ -799,6 +799,8 @@ hud.aggro.idle = IDLE
 hud.aggro.taunted_by_you = TAUNTED BY YOU
 hud.aggro.on_you = ON YOU
 hud.aggro.taunted_by = TAUNTED BY {hero}
+# Over an enemy a Defender has taunted, in the taunter's crew colour.
+enemy.taunted = TAUNTED
 hud.aggro.on = ON {hero}
 hud.aggro.a_crewmate = A CREWMATE
 hud.aggro.confused = CONFUSED
