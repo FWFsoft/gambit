@@ -61,6 +61,31 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: The dungeon plays trash music per segment and each boss's own
+- **Decision:** In Instance 0, after First Contact, each segment plays its
+  own trash playlist (`yard.trash`, `brood_pens.trash`, `altar.trash`,
+  from the doors opened), and a boss in a fight plays its own playlist
+  (`juggernaut.boss`, `overlord.boss`, `colossus.boss`,
+  `altar_fiend.boss`, else `boss`), cutting in over First Contact.
+  Stand-ins from the old biome tracks fill every key until Noah's tracks
+  arrive; the importer takes his folders (`The Yard`, `Iron Juggernaut`,
+  ...) with no renaming.
+- **Pillars:** Clarity (the music says where you are and that a boss is
+  up, so a fight's start reads without looking at the HUD).
+- **Why:** The ready-to-show bar asks that "trash and bosses play Noah's
+  music", with his tracks due Thu. Before this the dungeon played First
+  Contact, then the landing playlist for the whole run: the dungeon has
+  no biomes, so the arena's place rules never changed track and no boss
+  track ever played (the dungeon's boss fights are pulls, not the arena's
+  BossFight phase). A boss counts as fighting while it chases or attacks;
+  the stand-ins are placeholders, not a choice of tone.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/MusicDirector.cpp`, `src/MusicSystem.cpp`,
+  `assets/music/music.txt`, `tools/music/import_music.py`,
+  `docs/design/MUSIC.md` ("The dungeon"), `tests/test_music_director.cpp`
+
+---
+
 ## 2026-12-16: Rejoin mid-run keeps your place
 - **Decision:** A player who drops out of a run (crash, closed window, lost
   connection) gets their hero back by launching the client again. The server
