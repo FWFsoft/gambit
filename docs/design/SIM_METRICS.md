@@ -265,6 +265,10 @@ does not count: a new move order stops it and spends nothing. A hit from it is j
 | no warning | no | no telegraph (the Hex Pylon's always-on pulse) |
 | taken on purpose | no | the mechanic's answer is to take it: a hero carrying Hellbrand when a Flaying Sweep starts (the sweep clears it) |
 
+A hit passed on from a crewmate (Isaac's Intercession and Martyr's Vow, the
+Share the Load talent) is not judged at all: where the hero who took the
+share stood had nothing to do with it. It still counts toward health lost.
+
 The reaction allowed is 300 ms (`SimMetrics::REACTION_MS`); the report
 also gives the headline at 0 and 600 ms. Only walking counts: breaking
 line of sight (Venom Volley), a dash or a kick are not credited, so this

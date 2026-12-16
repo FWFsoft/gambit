@@ -1649,7 +1649,7 @@ class IsaacKit : public Kit {
       s.interAlly = 0;
       sys.fxTether(self.x, self.y, target->x, target->y, 300.0f,
                    VfxTheme::Holy);
-      sys.damagePlayer(self, damage, 0);
+      sys.damagePlayer(self, damage, 0, DamageFlag::Shared);
       sys.noteGuardSlot(SF);
       addMana(sys, self.id, s, damage * PAIN_TO_MANA, "intercession");
       return 0.0f;
@@ -1657,7 +1657,7 @@ class IsaacKit : public Kit {
     // Martyr's Vow: he takes a share.
     if (s.vowMs > 0.0f && s.vowAlly == targetId) {
       const float share = damage * VOW_SHARE;
-      sys.damagePlayer(self, share, 0);
+      sys.damagePlayer(self, share, 0, DamageFlag::Shared);
       sys.noteGuardSlot(SE);  // after: his own hit resets the note
       addMana(sys, self.id, s, share * PAIN_TO_MANA, "vow");
       damage -= share;

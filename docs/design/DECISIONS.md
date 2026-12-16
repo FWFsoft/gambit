@@ -61,6 +61,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Isaac's shares of a crewmate's hit are marked shared
+- **Decision:** the health Isaac takes for a crewmate (Intercession takes
+  the whole heavy hit, Martyr's Vow a share of every hit) is now dealt as
+  a shared hit, as Share the Load's already is. So the combat log shows it
+  as shared rather than as "other", and Share the Load does not pass it on
+  a second time. The instance sim no longer judges a shared hit by where
+  Isaac stood. No numbers changed.
+- **Pillars:** Clarity (serves): the log says what happened, Isaac paying
+  for the tank. Comradery: neutral (the save works as before). Crunch and
+  Creative Builds: neutral. A Share the Load carrier next to a vowed Isaac
+  no longer takes a cut of Isaac's share; that combination was never
+  designed, and passing one ally's sacrifice on to a third is what the
+  shared flag is there to stop.
+- **Why:** bar line 8 (one avoidable hit or fewer per mechanic). The sim
+  counted Isaac's shares as hits he walked into: 32 of his 40 Crushing
+  Blow "walk-ins" were 7.2-damage Vow shares, and his full-size Corrosive
+  Bites were Intercessions. Over 40 seeds, avoidable hits drop from 70.9
+  to 63.0 a run, on every mechanic (Bloodletting 5.2 to 3.4, Crushing Blow
+  4.8 to 3.9, Corrosive Bite 4.0 to 3.3). Runs are the same: 40/40 clean,
+  1 death in both.
+- **Status:** Built, needs review
+- **Where:** src/CharacterKits.cpp (Isaac), tests/sim_metrics.h,
+  docs/design/SIM_METRICS.md
+
 ## 2026-12-16: Isaac saves himself before he is low, not after
 - **Decision:** the CPU Isaac casts Sanctuary on himself when he is the
   crewmate in most danger, under 50% health and under 6 s from death at
