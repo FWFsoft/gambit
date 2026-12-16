@@ -29,6 +29,7 @@
 #include "ItemRegistry.h"
 #include "Logger.h"
 #include "MapSelectionState.h"
+#include "MatchDirector.h"
 #include "MusicSystem.h"
 #include "SfxSystem.h"
 #include "MusicZoneDebugRenderer.h"
@@ -64,6 +65,12 @@ int main(int argc, char* argv[]) {
   if (!ItemRegistry::instance().loadFromCSV("assets/items.csv")) {
     Logger::error("Failed to load items.csv - inventory will be empty");
   }
+
+  // The browser build is the link a friend opens: it plays what the team
+  // plays, the Instance 0 dungeon run (the native client's --embedded
+  // --instance), not the old planet arena.
+  MatchDirector::instanceMode = true;
+  MapSelectionState::instance().setSelectedMap("assets/maps/instance0.tmx");
 
   // Create embedded game session (client + server in same process)
   auto gameSession = GameSession::create();
