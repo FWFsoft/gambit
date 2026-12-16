@@ -1183,6 +1183,39 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
     }
     return true;
   };
+  // Death Coil (the Brood Overlord): a tether on you hurts until it snaps
+  // at OVL_COIL_SNAP_RANGE. That reach is past any dodge step, so it is
+  // dropped from the harms above; walk straight out of it instead, as a
+  // player would, a little to the side when a wall is in the way.
+  if (const Enemy *boss = activeBoss(enemies)) {
+    const Enemy::Boss &b = boss->boss;
+    bool tethered = false;
+    for (const Enemy::Boss::Tether &t : b.tethers) {
+      tethered |= b.phase == Enemy::BossPhase::Coil && t.live &&
+                  t.playerId == me.id;
+    }
+    if (tethered) {
+      const float out = Arena::Tuning::Inst::OVL_COIL_SNAP_RANGE + 60.0f;
+      float ax = me.x - boss->x, ay = me.y - boss->y;
+      const float al = std::hypot(ax, ay);
+      const float a0 = al > 1.0f ? std::atan2(ay, ax) : 0.0f;
+      static const float TURNS[] = {0.0f,  0.35f,  -0.35f, 0.7f,
+                                    -0.7f, 1.05f, -1.05f, 1.57f, -1.57f};
+      for (float turn : TURNS) {
+        const float cx = boss->x + std::cos(a0 + turn) * out;
+        const float cy = boss->y + std::sin(a0 + turn) * out;
+        if (!standable(cx, cy) || barred(cx, cy)) continue;
+        x = cx;
+        y = cy;
+        hero->dodging = true;
+        hero->hasDodge = true;
+        hero->dodgeX = cx;
+        hero->dodgeY = cy;
+        trace[me.id].why = "dodge: snapping a Death Coil tether";
+        return true;
+      }
+    }
+  }
   if (!inAny) {
     // Out of it: do not walk back in while it is up. Wait at the dodge
     // spot (or here) for it to land; fighting from there is fine.
