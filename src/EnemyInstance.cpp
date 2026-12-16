@@ -655,10 +655,11 @@ bool EnemySystem::updateInstanceMob(
       enemy.state = EnemyState::Attack;
       enemy.vx = enemy.vy = 0.0f;
       if (combat) {
-        combat->fxTelegraphCircle(enemy.x, enemy.y, 120.0f, Inst::TOLL_CAST_MS,
-                                  VfxTheme::Blood);
+        // Drawn at its real reach: every hero in TOLL_RANGE is hit. It
+        // used to draw 120 and hit 900, so it read as a dodge.
+        combat->fxTelegraphCircle(enemy.x, enemy.y, Inst::TOLL_RANGE,
+                                  Inst::TOLL_CAST_MS, VfxTheme::Blood);
       }
-      // It hits every hero in TOLL_RANGE, not the drawn circle.
       noteTelegraph(enemy, "Blood Toll", enemy.x, enemy.y, 0, 0,
                     Inst::TOLL_RANGE, 180.0f, Inst::TOLL_CAST_MS, false);
       return true;
