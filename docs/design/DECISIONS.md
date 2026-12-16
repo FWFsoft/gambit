@@ -61,6 +61,16 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: The browser link opens the dungeon
+- **Decision:** The browser build (the GitHub Pages link) now plays the
+  Instance 0 dungeon run with the CPU crew, the same as the native
+  `--embedded --instance`. Before, it opened the old planet arena.
+- **Pillars:** Clarity (serves): a friend who opens the link plays the game
+  the team is showing, not an older mode.
+- **Known cost:** the download is large (about 380 MB of assets, mostly
+  sprites and music), so the first load is slow. Trimming it is later work.
+- **Status:** Accepted (requested by a human).
+
 ## 2026-12-15: Meter windows you arrange yourself
 - **Decision:** Every meter window has a collapse arrow at the left of its
   header (header only, one click) and a window menu (the dots at the
