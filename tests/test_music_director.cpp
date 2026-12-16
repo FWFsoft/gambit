@@ -35,10 +35,14 @@ const std::set<std::string> PLAYLISTS = {"lobby",
                                          "tidal.weakened",
                                          "tidal.alone",
                                          "boss"};
+// The dungeon's (Instance 0): two segments' trash and two bosses scored.
+const std::set<std::string> DUNGEON = {"yard.trash", "brood_pens.trash",
+                                       "juggernaut.boss", "overlord.boss"};
 
 MusicDirector director() {
-  return MusicDirector(
-      [](const std::string& key) { return PLAYLISTS.count(key) > 0; });
+  return MusicDirector([](const std::string& key) {
+    return PLAYLISTS.count(key) > 0 || DUNGEON.count(key) > 0;
+  });
 }
 
 MusicDirector::Inputs round1(int party = 4, int alive = 4,
@@ -242,6 +246,55 @@ void testBoss() {
   assert(d.update(in, 0.016f).empty());  // fade to silence
 }
 
+// The dungeon: First Contact, then each segment's trash music, and a boss
+// cuts in (over First Contact too) while it fights.
+void testInstance() {
+  MusicDirector d = director();
+  MusicDirector::Inputs in = round1(4, 4, 3000.0f, "city");
+  in.instance = true;
+  in.segment = 1;
+  pastFirstContact(d, in);
+  assert(d.update(in, 0.016f) == "yard.trash");
+  in.segment = 2;
+  assert(d.update(in, 0.016f) == "brood_pens.trash");
+  in.bossFight = "overlord";
+  assert(d.update(in, 0.016f) == "overlord.boss");
+  // A boss that steps out of the fight (a phase change) keeps its music
+  // for a while, then the segment's trash music comes back.
+  in.bossFight.clear();
+  assert(run(d, in, MusicDirector::BOSS_LINGER_S - 1.0f) == "overlord.boss");
+  in.bossFight = "overlord";
+  assert(d.update(in, 0.016f) == "overlord.boss");
+  in.bossFight.clear();
+  assert(run(d, in, MusicDirector::BOSS_LINGER_S + 0.5f) == "brood_pens.trash");
+  in.bossFight = "colossus";  // no track of its own: the shared boss list
+  assert(d.update(in, 0.016f) == "boss");
+  in.bossFight.clear();
+  run(d, in, MusicDirector::BOSS_LINGER_S + 0.5f);
+  in.segment = 3;  // no altar.trash: back to the place rules
+  assert(d.update(in, 0.016f) == "city.confident");
+
+  // A boss pulled before First Contact ends still cuts in.
+  MusicDirector d2 = director();
+  MusicDirector::Inputs in2 = round1();
+  in2.instance = true;
+  in2.segment = 1;
+  assert(d2.update(in2, 0.016f) == "first_contact");
+  in2.bossFight = "juggernaut";
+  assert(d2.update(in2, 0.016f) == "juggernaut.boss");
+  in2.bossFight.clear();
+  run(d2, in2, MusicDirector::BOSS_LINGER_S + 0.5f);
+  assert(d2.update(in2, 0.016f) == "yard.trash");
+
+  // Outside the dungeon the keys are ignored.
+  MusicDirector d3 = director();
+  MusicDirector::Inputs in3 = round1(4, 4, 3000.0f, "city");
+  in3.segment = 1;
+  in3.bossFight = "juggernaut";
+  pastFirstContact(d3, in3);
+  assert(d3.update(in3, 0.016f) == "city.confident");
+}
+
 void testRunEndAndRestart() {
   for (MatchPhase end : {MatchPhase::Defeat, MatchPhase::Victory}) {
     for (bool firstContactFinished : {false, true}) {
@@ -310,6 +363,7 @@ int main() {
   testDeaths();
   testSolo();
   testBoss();
+  testInstance();
   testRunEndAndRestart();
   testLeaveAndRejoin();
   std::cout << "MusicDirector: all rules hold\n";

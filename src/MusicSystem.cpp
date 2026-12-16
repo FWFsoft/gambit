@@ -9,6 +9,7 @@
 #include "ArenaClient.h"
 #include "Biome.h"
 #include "ClientPrediction.h"
+#include "Enemy.h"
 #include "EventBus.h"
 #include "GameStateManager.h"
 #include "Logger.h"
@@ -129,6 +130,37 @@ MusicDirector::Inputs MusicSystem::readMatch() const {
   const TerrainGrid& grid = tiledMap->terrain();
   in.biome = biomeKey(biomeFromId(grid.biomeAt(local.x, local.y)));
   in.shipBiome = biomeKey(biomeFromId(grid.biomeAt(match.shipX, match.shipY)));
+  if (match.instance != 0) {
+    // The run's segment from its doors (door 1 opens the Juggernaut's room,
+    // 2 the Brood Pens, 3 the Altar approach), and a boss in a fight.
+    in.instance = true;
+    const int doors = __builtin_popcount(match.doorsOpen);
+    in.segment = doors < 2 ? 1 : doors == 2 ? 2 : 3;
+    // A boss is in a fight from when it first chases or attacks until it
+    // dies: bosses step out between phases (the Brood Overlord does), and
+    // the music should not follow every step.
+    for (auto it = engagedBosses.begin(); it != engagedBosses.end();) {
+      auto view = arenaClient->enemies().find(*it);
+      const bool gone =
+          view == arenaClient->enemies().end() || view->second.dying ||
+          view->second.state.state == static_cast<uint8_t>(EnemyState::Dead);
+      it = gone ? engagedBosses.erase(it) : std::next(it);
+    }
+    for (const auto& [id, view] : arenaClient->enemies()) {
+      if (view.dying) continue;
+      const auto mob = static_cast<Arena::InstanceMob>(view.state.mob);
+      const auto state = static_cast<EnemyState>(view.state.state);
+      const char* key = instanceBossKey(mob);
+      if (key[0] == '\0') continue;
+      if (state == EnemyState::Chase || state == EnemyState::Attack) {
+        engagedBosses.insert(id);
+      }
+      if (engagedBosses.count(id) != 0) {
+        in.bossFight = key;
+        break;
+      }
+    }
+  }
   return in;
 }
 
@@ -247,10 +279,9 @@ void MusicSystem::startPlaylist(const std::string& key) {
       file = pickTrack(files, "");
       Mix_Music* probe = loadMusic(file);
       double duration = probe ? musicDuration(probe) : 0.0;
-      position = duration > 0.0
-                     ? std::uniform_real_distribution<double>(
-                           0.0, duration * 0.66)(shuffle)
-                     : 0.0;
+      position = duration > 0.0 ? std::uniform_real_distribution<double>(
+                                      0.0, duration * 0.66)(shuffle)
+                                : 0.0;
       channels[key] = {file, radioClock - position};
     } else {
       Mix_Music* playing = loadMusic(channel->second.file);

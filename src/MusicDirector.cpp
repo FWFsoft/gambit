@@ -16,6 +16,34 @@ const char* moodKey(MusicMood mood) {
   return "confident";
 }
 
+const char* instanceSegmentKey(int segment) {
+  switch (segment) {
+    case 1:
+      return "yard";
+    case 2:
+      return "brood_pens";
+    case 3:
+      return "altar";
+    default:
+      return "";
+  }
+}
+
+const char* instanceBossKey(Arena::InstanceMob mob) {
+  switch (mob) {
+    case Arena::InstanceMob::IronJuggernaut:
+      return "juggernaut";
+    case Arena::InstanceMob::BroodOverlord:
+      return "overlord";
+    case Arena::InstanceMob::Colossus:
+      return "colossus";
+    case Arena::InstanceMob::AltarFiend:
+      return "altar_fiend";
+    default:
+      return "";
+  }
+}
+
 MusicMood moodFor(int partySize, int alive) {
   assert(partySize >= 0 && alive >= 0);
   // Solo play is always Confident; otherwise everyone standing is
@@ -115,6 +143,8 @@ void MusicDirector::reset() {
   placeTimer = moodTimer = 0.0f;
   settledMood = pendingMood = MusicMood::Confident;
   current.clear();
+  lastBoss.clear();
+  bossQuiet = 0.0f;
 }
 
 void MusicDirector::leaveMatch() {
@@ -168,6 +198,35 @@ std::string MusicDirector::update(const Inputs& in, float dt) {
     }
     want = firstContactPlaying ? "first_contact"
                                : placePlaylist(settledPlace, settledMood);
+    if (in.instance) {
+      // The dungeon: a boss cuts in over anything (First Contact too);
+      // between bosses each segment has its own trash music.
+      if (!in.bossFight.empty()) {
+        lastBoss = in.bossFight;
+        bossQuiet = 0.0f;
+      } else if (!lastBoss.empty()) {
+        bossQuiet += dt;
+        if (bossQuiet >= BOSS_LINGER_S) lastBoss.clear();
+      }
+      std::string bossKey;
+      if (!lastBoss.empty()) {
+        bossKey = has(lastBoss + ".boss") ? lastBoss + ".boss"
+                  : has("boss")           ? "boss"
+                                          : "";
+      }
+      if (!bossKey.empty()) {
+        firstContactPlaying = false;
+        firstContactDone = true;
+        want = bossKey;
+      } else if (!firstContactPlaying) {
+        const std::string segment = instanceSegmentKey(in.segment);
+        if (!segment.empty() && has(segment + ".trash")) {
+          want = segment + ".trash";
+        } else if (has("instance.trash")) {
+          want = "instance.trash";
+        }
+      }
+    }
   } else if (in.phase == MatchPhase::BossFight) {
     firstContactPlaying = false;
     firstContactDone = true;
