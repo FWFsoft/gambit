@@ -76,7 +76,8 @@ own (all clear, no deaths) as well as in the batch.
 
 ## 2026-12-16: seed 12, the pull after the Brood Overlord (pull 11), with #246
 
-**Crew mistake, not fixed yet.** With the Death Coil snap (#246) seed 9
+**Crew mistake, fixed** by Isaac's self-save (seeds 1-48: 48/48, deaths
+5 -> 1). With the Death Coil snap (#246) seed 9
 clears and the one wipe in 20 seeds moves to seed 12. It starts the same way
 as the others: **Isaac dies first**, on the Brood Overlord (pull 10) at
 87.2 s.
