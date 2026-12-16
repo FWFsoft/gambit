@@ -1215,11 +1215,17 @@ void ArenaView::drawInstanceBar() {
   // finished: 1 won (the last boss down), 2 the crew wiped.
   const bool done = match.finished == 1;
   const bool wiped = match.finished == 2;
+  // The segment from the doors opened: door 1 opens the Juggernaut's room,
+  // 2 the Brood Pens (after it), 3 the Altar approach (after the Overlord).
+  const int doors = __builtin_popcount(match.doorsOpen);
+  const Text::Id place = doors < 2    ? Text::Id::HudInstanceYard
+                         : doors == 2 ? Text::Id::HudInstanceBroodPens
+                                      : Text::Id::HudInstanceAltar;
   const std::string title = Text::fmt(
       done    ? Text::Id::HudInstanceDone
       : wiped ? Text::Id::HudInstanceWiped
               : Text::Id::HudInstanceTitle,
-      {{"time", clock}});
+      {{"place", Text::get(place)}, {"time", clock}});
   text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 6.0f),
        done    ? IM_COL32(140, 255, 160, 255)
        : wiped ? IM_COL32(255, 120, 110, 255)
@@ -4098,7 +4104,8 @@ void ArenaView::drawPrompts() {
       }
     }
   }
-  if (!prompt && me && me->scrapCarried > 0) {
+  // No scrap banking in an instance run (INSTANCE_0.md, "Off for now").
+  if (!prompt && me && me->scrapCarried > 0 && arena->match().instance == 0) {
     // What you carry, and what it buys once banked.
     const MatchStatePacket& match = arena->match();
     int tier =

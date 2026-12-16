@@ -828,7 +828,11 @@ hud.top.final_stand = FINAL STAND
 hud.top.victory = VICTORY
 hud.top.defeat = DEFEAT
 hud.top.ship = SHIP
-hud.instance.title = THE YARD     {time}
+hud.instance.title = {place}     {time}
+# The segment you are in, from the doors the run has opened.
+hud.instance.yard = THE YARD
+hud.instance.brood_pens = THE BROOD PENS
+hud.instance.altar = THE ALTAR APPROACH
 hud.instance.forces = Enemy forces {forces} / {required}  ({pct}%)
 hud.instance.deaths = Deaths {deaths}  (+{penalty} s)
 hud.instance.done = RUN COMPLETE     {time}
