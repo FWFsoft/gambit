@@ -1642,6 +1642,11 @@ struct InstanceMobDef {
   uint32_t tint;          // 0xRRGGBB multiplied over the body; 0 = none
 };
 const InstanceMobDef& instanceMobDef(InstanceMob mob);
+// A mob drawn with its own forge sheet instead of its body's (the client
+// only; the body's rules still apply), or nullptr. With its own sheet the
+// mob's tint is not applied (the sheet is its own colour); its drawScale
+// still is.
+const char* instanceMobActor(InstanceMob mob);
 // The layout key's mob, or None.
 InstanceMob instanceMobFromKey(const char* key);
 
@@ -1794,6 +1799,11 @@ constexpr float BLOOD_EVERY_MS = 2500.0f;
 constexpr float BLOOD_RADIUS = 75.0f;
 constexpr float BLOOD_MS = 8000.0f;
 constexpr float BLOOD_DPS = 16.0f;
+// A puddle never lands touching a live one: between two puddles there is
+// always this much clean floor (about a body's width and a half), so the way
+// out of one never runs through the next. A hit that would break this
+// leaves no puddle, and the Bleeder's next hit tries again.
+constexpr float BLOOD_GAP = 70.0f;
 // Cutter: Laced Edge, a cut on a random hero in reach and sight: a hit and
 // a short bleed (Wound stacks: the healer's load).
 constexpr float LACED_EVERY_MS = 6000.0f;
