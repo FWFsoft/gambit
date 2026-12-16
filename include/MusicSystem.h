@@ -5,6 +5,7 @@
 #include <random>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "MusicDirector.h"
@@ -53,6 +54,9 @@ class MusicSystem {
   const TiledMap* tiledMap;
 
   const ArenaClient* arenaClient = nullptr;
+  // Dungeon bosses that have joined a fight and are still alive (their
+  // music holds through phases where they step out).
+  mutable std::unordered_set<uint32_t> engagedBosses;
 
   std::unordered_map<std::string, Mix_Music*> loadedTracks;
   std::string currentTrack;

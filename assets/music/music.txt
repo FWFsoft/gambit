@@ -3,6 +3,9 @@
 # tools/music/import_music.py; edit by hand to move a track.
 # Keys: lobby, first_contact, landing.<mood>, <biome>.<mood>,
 # <biome>.boss. Moods: confident, weakened, alone.
+# Instance 0 (MUSIC.md, "The dungeon"): <segment>.trash for yard,
+# brood_pens and altar; <boss>.boss for juggernaut, overlord,
+# colossus and altar_fiend.
 
 city.alone city/cigarette_solo.ogg
 city.alone city/silantara.ogg
@@ -37,3 +40,10 @@ pnw.weakened pnw/two_fists_against_the_fog.ogg
 tidal.alone tidal/no_echo_returns.ogg
 tidal.confident tidal/descent_into_wonder.ogg
 tidal.weakened tidal/shared_weight.ogg
+yard.trash landing/frontier_pulse.ogg
+brood_pens.trash tidal/descent_into_wonder.ogg
+altar.trash desert/ghosts_in_the_dust.ogg
+juggernaut.boss city/the_heat.ogg
+overlord.boss pnw/where_spruce_becomes_teeth.ogg
+colossus.boss desert/dust_devil_showdown.ogg
+altar_fiend.boss desert/blood_on_the_sand.ogg
