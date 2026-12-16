@@ -97,6 +97,7 @@ struct Avoidance {
     NoWarning,    // no telegraph (an always-on pulse)
     LandedUnder,  // a ground zone, too fresh to have left yet
     Unknown,      // no snapshot of the hero when it started
+    Wanted,       // the answer is to take it (branded, in a Flaying Sweep)
     COUNT
   };
   static const char* verdictName(Verdict v) {
@@ -117,6 +118,8 @@ struct Avoidance {
         return "landed under them";
       case Verdict::Unknown:
         return "unknown";
+      case Verdict::Wanted:
+        return "taken on purpose";
       case Verdict::COUNT:
         break;
     }
@@ -131,6 +134,7 @@ struct Avoidance {
   // move, and ms of walking to get clear.
   struct At {
     bool inside = false;
+    bool wanted = false;  // the mechanic's answer for this hero is to take it
     float lockedMs = 0.0f, walkMs = 0.0f;
   };
   struct Seen {
@@ -156,6 +160,7 @@ struct Avoidance {
     }
     if (t.windupMs <= 0.0f) return Verdict::NoWarning;
     if (!t.known) return Verdict::Unknown;
+    if (t.at.wanted) return Verdict::Wanted;
     if (!t.at.inside) return Verdict::WalkedIn;
     if (reactionMs + t.at.lockedMs + t.at.walkMs <= t.windupMs) {
       return Verdict::WalkOut;
@@ -214,9 +219,11 @@ struct Avoidance {
   // time ranges).
   std::map<uint32_t, std::map<int, float>> lostBySecond;
 
+  // wanted: whether a hero should take this danger on purpose, by id.
   void note(const HealthLedger::Danger& d, int tick,
             const std::unordered_map<uint32_t, Player>& players,
-            const EffectManager& effects) {
+            const EffectManager& effects,
+            const std::function<bool(uint32_t)>& wanted = nullptr) {
     Seen& s = seen[d.id];
     s.d = d;
     s.tick = tick;
@@ -226,6 +233,7 @@ struct Avoidance {
       At at;
       const float out = escape(d, p.x, p.y);
       at.inside = out > 0.0f;
+      at.wanted = wanted && wanted(id);
       at.lockedMs = lockedMs(p, effects);
       at.walkMs = 1000.0f * out / speedOf(p);
       s.heroes[id] = at;
@@ -528,7 +536,18 @@ class Run {
     HealthLedger::dangerSink() = [this](const HealthLedger::Danger& d) {
       dangerNames[d.id] = d.mechanic;
       if (dangerNames.size() > 4096) dangerNames.erase(dangerNames.begin());
-      avoid.note(d, tick, this->players, this->abilities.effects());
+      // The Altar Fiend's Flaying Sweep clears Hellbrand: a branded hero is
+      // meant to stand in it (INSTANCE_0_PLAN.md), so that hit is not
+      // avoidable damage.
+      std::function<bool(uint32_t)> wanted;
+      if (std::string(d.mechanic) == "Flaying Sweep") {
+        if (const Enemy* boss = this->enemies.find(d.enemyId)) {
+          wanted = [boss](uint32_t id) {
+            return boss->boss.brandStacks(id) > 0;
+          };
+        }
+      }
+      avoid.note(d, tick, this->players, this->abilities.effects(), wanted);
     };
     // Casts that did not land, from the engine: why, and whose doing.
     abilities.castStopSink = [this](uint32_t playerId, int slot, int reason,

@@ -263,6 +263,7 @@ does not count: a new move order stops it and spends nothing. A hit from it is j
 | too far in | no | even free to move, the warning was too short |
 | landed under them | no | a ground zone too fresh to have left yet |
 | no warning | no | no telegraph (the Hex Pylon's always-on pulse) |
+| taken on purpose | no | the mechanic's answer is to take it: a hero carrying Hellbrand when a Flaying Sweep starts (the sweep clears it) |
 
 The reaction allowed is 300 ms (`SimMetrics::REACTION_MS`); the report
 also gives the headline at 0 and 600 ms. Only walking counts: breaking
