@@ -1654,6 +1654,25 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   bb.set("tUnengaged",
          target && target->targetPlayerId == 0 && !target->targetShip);
   bb.set("pulling", target && order.pullId == target->id);
+  // A leap to the target (Volgore's Reaver's Cleave) would land in harm:
+  // an enemy's ground zone or a telegraph. A player waits for the target
+  // to step out, or walks; the leap put the tank back in Acid Splash
+  // puddles he had just walked out of (seed 1).
+  bool landHarmed = false;
+  if (target) {
+    float lx = me.x - target->x, ly = me.y - target->y;
+    const float l = std::max(1.0f, std::hypot(lx, ly));
+    const float back = target->radius + Arena::Tuning::PLAYER_RADIUS + 4.0f;
+    lx = target->x + lx / l * back;
+    ly = target->y + ly / l * back;
+    for (const Harm &h : harmsAround(enemies, combat)) {
+      if (inHarm(h, lx, ly, 0.0f)) {
+        landHarmed = true;
+        break;
+      }
+    }
+  }
+  bb.set("landHarmed", landHarmed);
   hero->aims["self"] = {me.x, me.y};
   hero->aimAlly.clear();
   hero->aimAlly["self"] = me.id;
