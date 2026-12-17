@@ -1200,8 +1200,12 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
       float ax = me.x - boss->x, ay = me.y - boss->y;
       const float al = std::hypot(ax, ay);
       const float a0 = al > 1.0f ? std::atan2(ay, ax) : 0.0f;
-      static const float TURNS[] = {0.0f,  0.35f,  -0.35f, 0.7f,
-                                    -0.7f, 1.05f, -1.05f, 1.57f, -1.57f};
+      // Straight out first; then round the ring, all the way to the far
+      // side past the boss when a wall is behind (a striker backed against
+      // the pit wall stood in her tether for the whole 8 s, seed 10).
+      static const float TURNS[] = {0.0f,  0.35f,  -0.35f, 0.7f,  -0.7f,
+                                    1.05f, -1.05f, 1.57f,  -1.57f, 2.09f,
+                                    -2.09f, 2.62f, -2.62f, 3.14f};
       for (float turn : TURNS) {
         const float cx = boss->x + std::cos(a0 + turn) * out;
         const float cy = boss->y + std::sin(a0 + turn) * out;

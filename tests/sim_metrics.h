@@ -222,8 +222,9 @@ struct Avoidance {
   // The line 8 decision (DECISIONS.md, 2026-12-16): count only hits a
   // player could dodge. Not counted: Unstable Pulse, Blood Toll and Rattle
   // Chains (answered with healing, not feet); Crushing Blow and Corrosive
-  // Bite on the tank (a defensive answers them); a Death Coil tether's
-  // first two ticks on each hero (they land before anyone can react).
+  // Bite on the tank (a defensive answers them). A Death Coil tether is
+  // counted from its first tick: it has a grace (OVL_COIL_GRACE_MS) to
+  // walk out in, so every tick lands on a hero who had time to leave.
   // nth: this hit's number for this hero from this danger, from 1.
   static bool designCall(const std::string& mechanic, bool onTank, int nth) {
     if (mechanic == "Unstable Pulse" || mechanic == "Blood Toll" ||
@@ -233,7 +234,7 @@ struct Avoidance {
     if (mechanic == "Crushing Blow" || mechanic == "Corrosive Bite") {
       return onTank;
     }
-    if (mechanic == "Death Coil") return nth <= 2;
+    (void)nth;
     return false;
   }
   // Hits so far from each danger, per hero.
