@@ -1865,6 +1865,11 @@ constexpr float OVL_COIL_SNAP_RANGE = 520.0f;
 constexpr float OVL_COIL_DASH_STEP = 22.0f;  // px in one tick: a dash
 constexpr float OVL_COIL_MAX_MS = 8000.0f;
 constexpr float OVL_COIL_DPS = 14.0f;
+// The tether bites only after this long: time to walk out of the reach.
+// From the boss's feet that walk is up to about 2.2 s (90th percentile
+// over 48 seeds); before the grace the first ticks landed while every
+// hero was still walking out as fast as they could.
+constexpr float OVL_COIL_GRACE_MS = 2500.0f;
 // Coil Spawn: five, each fixed on a random hero; damage to them is
 // mirrored onto the Overlord; three cast Toxic Atrophy (a soft channel:
 // a kick or crowd control stops it). After Recoil's delay the living ones

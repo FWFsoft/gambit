@@ -61,6 +61,33 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-17: Death Coil's tether gives 2.5 s to walk out before it bites
+- **Decision:** the Brood Overlord's Death Coil tether no longer hurts
+  for its first 2.5 s (`OVL_COIL_GRACE_MS`). The line still draws from
+  the cast, and walking past the reach (or dashing) still snaps it at
+  once. Every tick after the grace counts toward bar line 8; the old
+  "first two ticks are not counted" rule is gone. The CPU crew also
+  looks round the whole ring for a way out, past the boss, when a wall
+  is behind them.
+- **Pillars:** Clarity (serves): the tether only hurts heroes who had
+  time to leave, so a hit means "you stayed". Crunch: neutral. Comradery:
+  neutral; less healing work in the coil (tether damage about 180 to
+  under 20 a run), which trades a little of the healer's pressure at
+  Boss 2. Creative Builds: neutral.
+- **Why:** bar line 8. Over 48 seeds on main (378 tethers) the crew
+  walked out in 1.0 s median, 2.2 s at the 90th percentile, but ticks
+  landed every 0.5 s from the cast: even walking straight out at the
+  cast left 8.9 counted ticks a run. Separately, 7 tethers were held the
+  full 8 s by a hero backed against the pit wall (the crew found no way
+  out), about 1.5 ticks a run; fixed. A 2.0 s grace would leave 1.4 a
+  run, 2.5 s leaves 0.3. Flag: over 192 seeds the grace build wiped at
+  Boss 2 four times (Coil Spawn wounds, all in seeds 1-96), the build
+  without it never; healer casts and cleanses there are the same, and
+  no cause was found, so it is read as noise but worth watching.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaData.h, src/EnemyBoss.cpp, src/CrewBrain.cpp,
+  tests/sim_metrics.h, docs/design/SIM_METRICS.md
+
 ## 2026-12-16: Telegraphs keep their contrast on the new floors
 - **Decision:** enemy telegraphs (circles and cones) and the edges of
   enemy ground hazards get a dark ink stroke under them, and the

@@ -279,7 +279,8 @@ void testDangers() {
   assert(Avoidance::designCall("Crushing Blow", true, 1));
   assert(!Avoidance::designCall("Crushing Blow", false, 1));
   assert(!Avoidance::designCall("Corrosive Bite", false, 1));
-  assert(Avoidance::designCall("Death Coil", false, 2));
+  // Death Coil has a grace to walk out in: every tick counts.
+  assert(!Avoidance::designCall("Death Coil", false, 1));
   assert(!Avoidance::designCall("Death Coil", false, 3));
   assert(!Avoidance::designCall("Acid Splash", true, 1));
   Avoidance::Taken called = tick;

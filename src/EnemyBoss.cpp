@@ -1101,8 +1101,13 @@ bool EnemySystem::updateOverlord(Enemy& e,
       }
       live++;
       if (tick) {
-        const float dmg = Inst::OVL_COIL_DPS * 0.5f * damageMultiplier;
-        b.tetherDamage += combat->damagePlayer(p, dmg, e.id, DamageFlag::Dot);
+        // In the grace the line still shows (you are tethered) but does
+        // not hurt yet.
+        if (b.phaseMs >= Inst::OVL_COIL_GRACE_MS) {
+          const float dmg = Inst::OVL_COIL_DPS * 0.5f * damageMultiplier;
+          b.tetherDamage +=
+              combat->damagePlayer(p, dmg, e.id, DamageFlag::Dot);
+        }
         combat->fxTether(e.x, e.y, p.x, p.y, 520.0f, VfxTheme::Poison);
       }
     }
