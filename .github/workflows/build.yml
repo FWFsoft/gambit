@@ -142,6 +142,13 @@ jobs:
         if ($log -notmatch "TitleScreen -> CharacterSelect") { throw "the client did not reach the lobby" }
         if (-not (Test-Path windows-lobby.png)) { throw "no screenshot" }
         Write-Host "Client.exe connected and reached the lobby"
+        # The screenshot also goes into the log, for readers (and agents)
+        # who can read job logs but not download artifacts.
+        Write-Host "::group::windows-lobby.png (base64)"
+        Write-Host "LOBBY_PNG_BEGIN"
+        Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/windows-lobby.png")))
+        Write-Host "LOBBY_PNG_END"
+        Write-Host "::endgroup::"
 
     - name: Upload the zip
       uses: actions/upload-artifact@v4
