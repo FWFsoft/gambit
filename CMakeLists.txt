@@ -25,8 +25,22 @@ option(ENABLE_COVERAGE "Enable code coverage" OFF)
 # Without this it compiles at -O0, and the game runs at a fraction of 60 FPS.
 # -O2 without NDEBUG: optimised, with every assert still on (Tiger Style).
 # Coverage builds and explicit build types (Debug, Release...) are left alone.
-if(NOT CMAKE_BUILD_TYPE AND NOT ENABLE_COVERAGE)
+if(NOT CMAKE_BUILD_TYPE AND NOT ENABLE_COVERAGE AND NOT MSVC)
     add_compile_options(-O2)
+endif()
+
+# Windows (MSVC): the tester build (.github/workflows/build.yml,
+# windows-build; docs/WINDOWS_TESTERS.md). Release, but with asserts kept
+# like the native -O2 build: NDEBUG is taken out of the Release flags.
+# SDL_MAIN_HANDLED: our main() stays main() (no SDL2main), a console app,
+# so testers see the log.
+if(MSVC)
+    add_compile_definitions(SDL_MAIN_HANDLED NOMINMAX _USE_MATH_DEFINES
+                            _CRT_SECURE_NO_WARNINGS)
+    add_compile_options(/utf-8 /bigobj /Zc:__cplusplus /EHsc)
+    foreach(flags CMAKE_CXX_FLAGS_RELEASE CMAKE_C_FLAGS_RELEASE)
+        string(REPLACE "/DNDEBUG" "" ${flags} "${${flags}}")
+    endforeach()
 endif()
 
 # Emscripten detection
@@ -100,6 +114,10 @@ else()
     find_path(ENET_INCLUDE_DIR enet/enet.h)
     find_library(ENET_LIBRARY enet)
 
+    if(WIN32 AND ENET_LIBRARY)
+        # ENet's sockets and timer on Windows.
+        list(APPEND ENET_LIBRARY ws2_32 winmm)
+    endif()
     if(ENET_INCLUDE_DIR AND ENET_LIBRARY)
         message(STATUS "Found ENet:")
         message(STATUS "  Include directories: ${ENET_INCLUDE_DIR}")
