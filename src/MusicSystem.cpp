@@ -1,6 +1,7 @@
 #include "MusicSystem.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cassert>
 #include <cmath>
 #include <fstream>
@@ -134,7 +135,8 @@ MusicDirector::Inputs MusicSystem::readMatch() const {
     // The run's segment from its doors (door 1 opens the Juggernaut's room,
     // 2 the Brood Pens, 3 the Altar approach), and a boss in a fight.
     in.instance = true;
-    const int doors = __builtin_popcount(match.doorsOpen);
+    const int doors =
+        static_cast<int>(std::bitset<32>(match.doorsOpen).count());
     in.segment = doors < 2 ? 1 : doors == 2 ? 2 : 3;
     // A boss is in a fight from when it first chases or attacks until it
     // dies: bosses step out between phases (the Brood Overlord does), and

@@ -1,3 +1,4 @@
+#include <bitset>
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -652,7 +653,9 @@ int main(int argc, char* argv[]) {
                                          "the Altar approach (segment 3)"};
         const auto& run = director->instanceRun();
         if (run.doorsOpen != doorsWas) {
-          note("Door " + std::to_string(__builtin_popcount(run.doorsOpen)) +
+          note("Door " +
+               std::to_string(
+                   static_cast<int>(std::bitset<32>(run.doorsOpen).count())) +
                " of 4 opens");
           doorsWas = run.doorsOpen;
         }

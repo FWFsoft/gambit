@@ -4,6 +4,7 @@
 // top of the world, under any window). Screens you click on (the suit /
 // infusion screen, scoreboard) are regular ImGui windows.
 
+#include <bitset>
 #include <imgui.h>
 
 #include "PadState.h"
@@ -1217,7 +1218,7 @@ void ArenaView::drawInstanceBar() {
   const bool wiped = match.finished == 2;
   // The segment from the doors opened: door 1 opens the Juggernaut's room,
   // 2 the Brood Pens (after it), 3 the Altar approach (after the Overlord).
-  const int doors = __builtin_popcount(match.doorsOpen);
+  const int doors = static_cast<int>(std::bitset<32>(match.doorsOpen).count());
   const Text::Id place = doors < 2    ? Text::Id::HudInstanceYard
                          : doors == 2 ? Text::Id::HudInstanceBroodPens
                                       : Text::Id::HudInstanceAltar;
