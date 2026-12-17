@@ -80,7 +80,7 @@ jobs:
     - name: Configure CMake
       shell: pwsh
       run: >
-        cmake -B build-win -G "Visual Studio 17 2022" -A x64
+        cmake -B build-win -A x64
         -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
         -DVCPKG_TARGET_TRIPLET=x64-windows
         -DGAMBIT_WITH_GROOT=OFF
@@ -99,7 +99,7 @@ jobs:
         Copy-Item build-win/Release/*.dll $dist
         # The Visual C++ runtime, app-local, so testers need no installer.
         $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
-        $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC143.CRT" -Directory | Select-Object -Last 1
+        $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Select-Object -Last 1
         Copy-Item "$($crt.FullName)/*.dll" $dist
         Copy-Item -Recurse assets $dist/assets
         Copy-Item docs/windows/README.txt $dist/README.txt
