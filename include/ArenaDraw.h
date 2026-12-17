@@ -91,6 +91,17 @@ inline ImU32 themeColor(VfxTheme theme, float alpha) {
   return rgba(themeRgb(theme), alpha);
 }
 
+// A telegraph's rim: the theme colour lifted a little toward white, so it
+// still reads as its colour (danger red) but stands off a floor lit the
+// same colour. Drawn over an ink stroke.
+inline ImU32 themeRim(VfxTheme theme, float alpha) {
+  Rgb c = themeRgb(theme);
+  c.r = c.r + (1.0f - c.r) * 0.28f;
+  c.g = c.g + (1.0f - c.g) * 0.28f;
+  c.b = c.b + (1.0f - c.b) * 0.28f;
+  return rgba(c, alpha);
+}
+
 // Lighter version of a theme colour, for hot cores and highlights.
 inline ImU32 themeHot(VfxTheme theme, float alpha) {
   Rgb c = themeRgb(theme);

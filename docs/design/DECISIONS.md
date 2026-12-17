@@ -61,6 +61,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-16: Telegraphs keep their contrast on the new floors
+- **Decision:** enemy telegraphs (circles and cones) and the edges of
+  enemy ground hazards get a dark ink stroke under them, and the
+  telegraph rim is its colour lifted a little toward white (still danger
+  red), with a slightly stronger fill. The pens' light, ambient and brood
+  sacs, moves from green to a sickly teal, so poison's green stays its
+  own colour.
+- **Pillars:** **Clarity: serves.** Resolves both trades flagged in the
+  segment 2 and 3 look passes: the Fiend's red cone faded into the
+  altar's red floor, and poison green sat on a green-lit floor. The game's
+  colour language (red danger, green poison) is kept; the scenery and the
+  outline give way, not the telegraphs. **Departs from the narrative:**
+  the pens are "sick green" in `INSTANCE0_NARRATIVE.md`; they are teal.
+  Crunch, Comradery, Creative Builds: neutral.
+- **Why:** requested by a human. Walk check 8/8; ctest 46/46. Client only.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaDraw.h (themeRim), src/ArenaView.cpp (zones and
+  telegraphs), src/ArenaWorld.cpp (the pens' light). Before/after:
+  `docs/design/img/telegraph_contrast.jpg`
+
 ## 2026-12-16: Hatchlings are drawn with the Diver's body
 - **Decision:** Hatchlings are drawn with the `VenoxaridDiver` forge
   sheet (a small, fast Venoxarid, the body they were first planned on)

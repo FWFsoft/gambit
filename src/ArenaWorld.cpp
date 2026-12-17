@@ -896,7 +896,7 @@ namespace {
 // sight casts there. Dim and coloured, under the fires and glows.
 constexpr Rgb AMBIENT[] = {
     {0.95f, 0.72f, 0.48f},  // 0 the yard: dust and firelight
-    {0.55f, 0.90f, 0.45f},  // 1 the pens: the brood's sick green
+    {0.36f, 0.86f, 0.78f},  // 1 the pens: the brood's sick teal (not poison green)
     {0.72f, 0.50f, 1.00f},  // 2 the pit: violet from below
     {0.72f, 0.74f, 0.88f},  // 3 the gate room: cold basalt
     {1.00f, 0.42f, 0.34f},  // 4 the court and the altar: blood red
@@ -1034,9 +1034,9 @@ bool ArenaView::drawSetPiece(ImDrawList* dl, const MapProp& p, uint32_t seed) {
   }
   if (p.kind == "brood_sac") {
     // A cluster of pods grown into the wall, lit from inside: the brood's
-    // light (variant 0 sick green, 1 the pit's violet). Waist to head high
+    // light (variant 0 sick teal, kept apart from poison's green; 1 the pit's violet). Waist to head high
     // on the wall face, veined, pulsing slowly out of step.
-    const Rgb c = p.variant == 1 ? Rgb{0.72f, 0.45f, 1.0f} : Rgb{0.50f, 1.0f, 0.32f};
+    const Rgb c = p.variant == 1 ? Rgb{0.72f, 0.45f, 1.0f} : Rgb{0.32f, 1.0f, 0.82f};
     const float pulse = 0.6f + 0.4f * std::sin(t * 1.3f + placeSeed(p) * 0.01f);
     for (int i = 0; i < 5; i++) {
       float ox = (hash01(seed + i) - 0.5f) * 1.2f * M;
@@ -1438,7 +1438,7 @@ void ArenaView::sceneryLights(
         if (p.kind == "scrap_heap") add(p.x, p.y, 300.0f, {1.0f, 0.45f, 0.15f}, 3.0f);
       } else if (p.kind == "brood_sac") {
         float pulse = 0.6f + 0.4f * std::sin(timeSeconds * 1.3f + placeSeed(p) * 0.01f);
-        Rgb c = p.variant == 1 ? Rgb{0.62f, 0.30f, 1.0f} : Rgb{0.35f, 1.0f, 0.18f};
+        Rgb c = p.variant == 1 ? Rgb{0.62f, 0.30f, 1.0f} : Rgb{0.18f, 0.95f, 0.75f};
         add(p.x, p.y, 300.0f, c, 5.5f * pulse);
       } else if (p.kind == "brazier") {
         float flick = 0.85f + 0.15f * std::sin(timeSeconds * 8.0f + p.x * 0.01f);
