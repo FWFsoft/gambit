@@ -970,8 +970,8 @@ ClientInputPacket CrewPilot::drive(
           if (boss) score += 1600.0f;
           // A Coil Spawn is fixed on one crewmate (no taunt moves it) and
           // its damage is mirrored onto the Overlord, so the crew kills
-          // them before the boss: first those on whoever has the most of
-          // them and the least health (often the healer), the weakest
+          // them before the boss: first those on whoever is lowest (often
+          // the healer; how many are on them counts for less), the weakest
           // first, so they die one at a time. Left to cleave, two or three
           // on Isaac outlived him (seeds 3, 14, 26).
           if (enemy.mob == Arena::InstanceMob::CoilSpawn) {
@@ -986,8 +986,8 @@ ClientInputPacket CrewPilot::drive(
                   ++onThem;
               }
               const Player& ally = fixed->second;
-              score += 1800.0f + 250.0f * static_cast<float>(onThem - 1) +
-                       600.0f * missingHealth(ally) / ally.maxHealth +
+              score += 1800.0f + 120.0f * static_cast<float>(onThem - 1) +
+                       1200.0f * missingHealth(ally) / ally.maxHealth +
                        300.0f * (1.0f - enemy.health / enemy.maxHealth);
             }
           }

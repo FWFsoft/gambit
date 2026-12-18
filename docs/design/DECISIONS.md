@@ -61,6 +61,25 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: The crew kills Coil Spawn before the Overlord
+- **Decision:** In the Brood Overlord fight, the CPU crew turns to a Coil
+  Spawn fixed on a crewmate before the boss: those on whoever is lowest
+  first (how many are on them counts for less), the weakest Spawn first.
+  No enemy numbers changed.
+- **Pillars:** Clarity and Comradery serve: the crew now answers the
+  mechanic the way the plan writes it ("stack, CC, burst") and protects
+  the healer the Spawn picked, which reads as a team. Crunch and Creative
+  Builds: neutral.
+- **Why:** The Boss 2 wipes on main were Isaac dying under two or three
+  Spawn the crew never focused (`docs/design/WIPES.md`, 2026-12-18). Damage
+  on a Spawn is mirrored 35% onto the Overlord, so the kill slows by about
+  1.4 s on average. 48 seeds, main / fixed: clears 45 / 48, Overlord
+  deaths 6 / 0. Rejected: weighting the number of Spawn on a hero most
+  (seed 6 lost Isaac to one Spawn while the crew cleared three off a
+  healthy Mina).
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CrewPilot.cpp` (focus scoring)
+
 ## 2026-12-17: Death Coil's tether gives 2.5 s to walk out before it bites
 - **Decision:** the Brood Overlord's Death Coil tether no longer hurts
   for its first 2.5 s (`OVL_COIL_GRACE_MS`). The line still draws from
