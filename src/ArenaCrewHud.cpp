@@ -166,8 +166,14 @@ void ArenaView::drawCrewFrames() {
       Logger::info("Crew frame clicked: player " + std::to_string(id));
       frameClickedId = id;
       frameClickedAt = timeSeconds;
+      // A dead crewmate's frame opens their death recap (again: shuts it).
+      if (dead)
+        recapHeroId = recapHeroId == id ? 0 : id;
     }
     const bool hovered = ImGui::IsItemHovered();
+    if (hovered && dead) {
+      ImGui::SetTooltip("%s", Text::cstr(Text::Id::RecapOpenHint));
+    }
     if (hovered && prediction) prediction->noteFrameHover(id);
     ImGui::PopID();
 

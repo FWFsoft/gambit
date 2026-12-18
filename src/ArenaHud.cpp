@@ -222,6 +222,7 @@ void ArenaView::renderHud() {
     drawDownedOverlay();
   }
   if (combatLogOpen) drawCombatLog();
+  drawRecapPanel();
 
   drawPadAllyTarget();
 
@@ -3814,9 +3815,13 @@ void ArenaView::drawDownedOverlay() {
     text(dl, ImVec2(SCREEN_W * 0.5f, SCREEN_H * 0.5f - 50.0f),
          IM_COL32(180, 255, 200, 255), 15.0f, Text::cstr(Text::Id::DownReviving));
   } else {
+    // Rekindle is Isaac's: a downed Isaac has no one to raise him.
+    const Arena::KitInfo *kit = Arena::kitInfo(it->second.state.characterId);
+    const bool isaac = kit && std::string(kit->name) == "Isaac";
     text(dl, ImVec2(SCREEN_W * 0.5f, SCREEN_H * 0.5f - 70.0f),
          IM_COL32(235, 235, 245, 255), 15.0f,
-         Text::cstr(Text::Id::DownHowToRevive));
+         Text::cstr(isaac ? Text::Id::DownNoReviver
+                          : Text::Id::DownHowToRevive));
   }
   // Below the body, so a crewmate coming to raise you stays in sight.
   drawDeathRecap(SCREEN_H * 0.5f + 70.0f);
@@ -3869,54 +3874,145 @@ std::string ArenaView::logLineText(const ArenaClient::LogLine& l) const {
   return out;
 }
 
-// What hit you, under "YOU ARE DOWN": the blow that did it, then the last
-// six seconds, newest first (Clarity: a death you can read is one you can
-// learn from).
-void ArenaView::drawDeathRecap(float top) {
-  const std::vector<ArenaClient::LogLine> recap = arena->deathRecap(localId());
-  if (recap.empty()) return;
-  ImDrawList* dl = ImGui::GetBackgroundDrawList();
-  // The blow that did it: the last hit in the window.
-  const ArenaClient::LogLine* blow = nullptr;
-  for (const auto& l : recap) {
-    if (l.kind != ArenaClient::LOG_HEAL) blow = &l;
+// A death recap as lines of text: the killing blow, health over the last
+// 5 s, damage by source, the biggest hit and their own cooldowns (the sim's
+// recap fields, SIM_METRICS.md "Death recaps"). The downed box and the crew
+// frame's panel both draw these (Clarity: a death you can read is one you
+// can learn from).
+namespace {
+struct RecapLine {
+  std::string text;
+  ImU32 colour;
+  float size;
+};
+std::vector<RecapLine> recapLines(const ArenaClient::Recap &r) {
+  std::vector<RecapLine> out;
+  if (!r.down)
+    return out;
+  const ImU32 plain = IM_COL32(235, 225, 225, 255);
+  const ImU32 dim = IM_COL32(170, 170, 185, 255);
+  auto amount = [](float v) { return static_cast<int>(std::round(v)); };
+  out.push_back({Text::fmt(Text::Id::RecapKillingBlow,
+                           {{"source", r.killingBlow},
+                            {"amount", amount(r.killingAmount)}}),
+                 IM_COL32(255, 120, 110, 255), 17.0f});
+  std::string trail;
+  for (float f : r.hpTrail) {
+    trail += (trail.empty() ? "" : " ") +
+             std::to_string(static_cast<int>(std::round(100.0f * f))) + "%";
   }
+  out.push_back(
+      {Text::fmt(Text::Id::RecapHealth, {{"trail", trail}}), plain, 13.0f});
+  out.push_back({Text::cstr(Text::Id::RecapLast5), dim, 12.0f});
+  for (size_t k = 0; k < r.sources.size() && k < 3; k++) {
+    out.push_back({r.sources[k].first + "   " +
+                       std::to_string(amount(r.sources[k].second)),
+                   plain, 13.0f});
+  }
+  if (r.biggest > 0.0f) {
+    out.push_back(
+        {Text::fmt(Text::Id::RecapBiggest,
+                   {{"amount", amount(r.biggest)}, {"source", r.biggestFrom}}),
+         plain, 13.0f});
+  }
+  auto list = [](const std::vector<std::string> &items) {
+    const size_t most = 4;
+    std::string text;
+    for (size_t i = 0; i < items.size() && i < most; i++) {
+      if (i)
+        text += ", ";
+      text += items[i];
+    }
+    if (items.size() > most) {
+      text +=
+          " " + Text::fmt(Text::Id::RecapMore,
+                          {{"count", static_cast<int>(items.size() - most)}});
+    }
+    return text;
+  };
+  std::vector<std::string> ready, cooling;
+  for (const auto &c : r.cooldowns) {
+    if (c.leftMs <= 0.0f) {
+      ready.push_back(c.name);
+    } else {
+      cooling.push_back(
+          c.name + " " +
+          std::to_string(static_cast<int>(std::ceil(c.leftMs / 1000.0f))) +
+          "s");
+    }
+  }
+  out.push_back({ready.empty()
+                     ? std::string(Text::cstr(Text::Id::RecapNoneReady))
+                     : Text::fmt(Text::Id::RecapReady, {{"list", list(ready)}}),
+                 IM_COL32(255, 215, 120, 255), 13.0f});
+  if (!cooling.empty()) {
+    out.push_back({Text::fmt(Text::Id::RecapCooling, {{"list", list(cooling)}}),
+                   dim, 12.0f});
+  }
+  return out;
+}
+} // namespace
+
+// Under "YOU ARE DOWN": your own recap.
+void ArenaView::drawDeathRecap(float top) {
+  const std::vector<RecapLine> lines = recapLines(arena->recapOf(localId()));
+  if (lines.empty())
+    return;
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
   const float cx = SCREEN_W * 0.5f;
-  const int shown = std::min<int>(8, static_cast<int>(recap.size()));
-  const float w = 460.0f, h = 70.0f + shown * 18.0f;
+  const float w = 560.0f;
+  float h = 50.0f;
+  for (const auto &l : lines)
+    h += l.size + 5.0f;
+  // Clear of the ability bar and the party frames above it (a dead player
+  // clicks those to open a crewmate's recap), however many lines it has.
+  top = std::min(top, SCREEN_H - 140.0f - h);
   dl->AddRectFilled(ImVec2(cx - w * 0.5f, top), ImVec2(cx + w * 0.5f, top + h),
                     IM_COL32(10, 6, 8, 200), 6.0f);
   text(dl, ImVec2(cx, top + 14.0f), IM_COL32(255, 200, 170, 255), 13.0f,
        Text::cstr(Text::Id::RecapTitle));
-  if (blow) {
-    // "Downed by Iron Juggernaut: Rivet Spray"; with one name, just it.
-    std::string line;
-    if (!blow->who.empty() && !blow->what.empty()) {
-      line = Text::fmt(Text::Id::RecapKiller,
-                       {{"who", blow->who}, {"what", blow->what}});
-    } else {
-      const std::string one =
-          !blow->who.empty()    ? blow->who
-          : !blow->what.empty() ? blow->what
-          : blow->kind == CombatLogKind::Shared
-              ? std::string(Text::cstr(Text::Id::LogShared))
-              : std::string(Text::cstr(Text::Id::LogOther));
-      line = Text::fmt(Text::Id::RecapKillerPlain, {{"who", one}});
-    }
-    text(dl, ImVec2(cx, top + 34.0f), IM_COL32(255, 120, 110, 255), 17.0f,
-         line.c_str());
+  float y = top + 32.0f;
+  for (const auto &l : lines) {
+    y += l.size * 0.5f;
+    text(dl, ImVec2(cx, y), l.colour, l.size, l.text.c_str());
+    y += l.size * 0.5f + 5.0f;
   }
-  float y = top + 58.0f;
-  for (int i = 0; i < shown; i++) {
-    const auto& l = recap[recap.size() - 1 - i];
-    const ImU32 colour = l.kind == ArenaClient::LOG_HEAL
-                             ? IM_COL32(140, 240, 170, 255)
-                             : IM_COL32(235, 225, 225, 255);
-    text(dl, ImVec2(cx, y), colour, 13.0f, logLineText(l).c_str());
-    y += 18.0f;
-  }
-  text(dl, ImVec2(cx, top + h - 6.0f), IM_COL32(170, 170, 185, 255), 11.0f,
+  text(dl, ImVec2(cx, top + h - 8.0f), IM_COL32(170, 170, 185, 255), 11.0f,
        Text::cstr(Text::Id::RecapHint));
+}
+
+// Any crewmate's recap, opened from their dead frame (click it again, or
+// the window's close box, to shut it; it shuts when they are raised).
+void ArenaView::drawRecapPanel() {
+  if (recapHeroId == 0)
+    return;
+  auto hero = arena->players().find(recapHeroId);
+  const ArenaClient::Recap recap = arena->recapOf(recapHeroId);
+  if (hero == arena->players().end() || !recap.down ||
+      hero->second.state.health > 0.0f) {
+    recapHeroId = 0;
+    return;
+  }
+  const Arena::KitInfo *kit = Arena::kitInfo(hero->second.state.characterId);
+  const std::string title =
+      Text::fmt(Text::Id::RecapPanelTitle,
+                {{"name", kit ? std::string(kit->name) : std::string("?")}}) +
+      "###deathrecap";
+  ImGui::SetNextWindowPos(ImVec2(300.0f, 120.0f), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(440.0f, 0.0f), ImGuiCond_Always);
+  bool open = true;
+  if (ImGui::Begin(title.c_str(), &open,
+                   ImGuiWindowFlags_NoSavedSettings |
+                       ImGuiWindowFlags_NoCollapse)) {
+    for (const auto &l : recapLines(recap)) {
+      ImGui::PushStyleColor(ImGuiCol_Text, l.colour);
+      ImGui::TextWrapped("%s", l.text.c_str());
+      ImGui::PopStyleColor();
+    }
+  }
+  ImGui::End();
+  if (!open)
+    recapHeroId = 0;
 }
 
 // The combat log (L): scroll back through what happened to you (or the
@@ -4508,8 +4604,15 @@ void ArenaView::drawCompactHud() {
       ImGui::PushID(static_cast<int>(id));
       if (ImGui::InvisibleButton("frame", ImVec2(fw, fh))) {
         EventBus::instance().publish(AllyFrameClickedEvent{id});
+        // A dead crewmate's frame opens their death recap (again: shuts it).
+        if (dead)
+          recapHeroId = recapHeroId == id ? 0 : id;
       }
-      if (ImGui::IsItemHovered()) prediction->noteFrameHover(id);
+      if (ImGui::IsItemHovered()) {
+        prediction->noteFrameHover(id);
+        if (dead)
+          ImGui::SetTooltip("%s", Text::cstr(Text::Id::RecapOpenHint));
+      }
       ImGui::PopID();
       const Rgb role =
           pk ? archetypeRgb(Arena::combatArchetype(*pk, ps.resource))

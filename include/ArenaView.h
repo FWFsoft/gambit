@@ -276,6 +276,9 @@ class ArenaView {
   bool logHeals = false;
   void drawCombatLog();
   void drawDeathRecap(float top);
+  // A crewmate's death recap, opened from their dead crew frame.
+  uint32_t recapHeroId = 0;
+  void drawRecapPanel();
   std::string logLineText(const ArenaClient::LogLine& line) const;
   bool suitShownThisFrame = false;
   // The ship's tier last frame, and until when the suit screen stands aside

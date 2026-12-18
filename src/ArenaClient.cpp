@@ -156,9 +156,14 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
       }
       meterNumbers.addTaken(packet.heroId, source, packet.amount, nowSeconds());
       if (packet.healthAfter <= 0.0f) {
-        // The hit that downed them: the recap's headline.
+        // The hit that downed them: the recap's headline, and what they
+        // still had ready (the last state the server sent).
         line.kind = LOG_DOWN;
         addLogLine(line);
+        auto hero = playerViews.find(packet.heroId);
+        downCooldowns[packet.heroId] = hero == playerViews.end()
+                                           ? std::vector<CooldownAtDown>{}
+                                           : longCooldowns(hero->second.state);
       }
       break;
     }
@@ -1006,6 +1011,102 @@ void ArenaClient::addLogLine(LogLine line) {
   line.atMs = timeMs;
   logLines.push_back(std::move(line));
   while (logLines.size() > LOG_MAX) logLines.pop_front();
+}
+
+std::vector<ArenaClient::CooldownAtDown>
+ArenaClient::longCooldowns(const PlayerState &state) {
+  std::vector<CooldownAtDown> out;
+  const Arena::KitInfo *kit = Arena::kitInfo(state.characterId);
+  if (!kit)
+    return out;
+  for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
+    const Arena::AbilityInfo *ability = Arena::slotAbility(*kit, slot);
+    if (slot == 0 || !ability || ability->cooldownMs < RECAP_COOLDOWN_MS)
+      continue;
+    out.push_back({ability->name, state.cooldowns[slot] * 10.0f});
+  }
+  std::stable_sort(out.begin(), out.end(),
+                   [](const CooldownAtDown &a, const CooldownAtDown &b) {
+                     return a.leftMs < b.leftMs;
+                   });
+  return out;
+}
+
+std::vector<ArenaClient::CooldownAtDown>
+ArenaClient::cooldownsAtDown(uint32_t heroId) const {
+  auto it = downCooldowns.find(heroId);
+  return it == downCooldowns.end() ? std::vector<CooldownAtDown>{} : it->second;
+}
+
+std::string ArenaClient::recapSource(const LogLine &line) {
+  if (!line.who.empty() && !line.what.empty())
+    return line.who + ": " + line.what;
+  if (!line.who.empty())
+    return line.who;
+  if (!line.what.empty())
+    return line.what;
+  return Text::cstr(line.kind == CombatLogKind::Shared ? Text::Id::LogShared
+                                                       : Text::Id::LogOther);
+}
+
+ArenaClient::Recap ArenaClient::recapOf(uint32_t heroId) const {
+  Recap r;
+  auto down =
+      std::find_if(logLines.rbegin(), logLines.rend(), [&](const LogLine &l) {
+        return l.kind == LOG_DOWN && l.heroId == heroId;
+      });
+  if (down == logLines.rend())
+    return r;
+  r.down = true;
+  r.killingBlow = recapSource(*down);
+  r.killingAmount = down->amount;
+  r.cooldowns = cooldownsAtDown(heroId);
+  float maxHealth = 0.0f;
+  if (auto hero = playerViews.find(heroId); hero != playerViews.end()) {
+    maxHealth = hero->second.state.maxHealth;
+  }
+  // Damage by source and the biggest hit, over the last 5 s.
+  const std::vector<LogLine> hits = deathRecap(heroId, RECAP_WINDOW_MS);
+  std::vector<const LogLine *> taken;
+  for (const LogLine &l : hits) {
+    if (l.kind == LOG_HEAL)
+      continue;
+    taken.push_back(&l);
+    const std::string from = recapSource(l);
+    auto it = std::find_if(r.sources.begin(), r.sources.end(),
+                           [&](const auto &kv) { return kv.first == from; });
+    if (it == r.sources.end()) {
+      r.sources.emplace_back(from, l.amount);
+    } else {
+      it->second += l.amount;
+    }
+    if (l.amount > r.biggest) {
+      r.biggest = l.amount;
+      r.biggestFrom = from;
+    }
+  }
+  std::stable_sort(
+      r.sources.begin(), r.sources.end(),
+      [](const auto &a, const auto &b) { return a.second > b.second; });
+  // Health 5 s .. 0 s before: what each hit left (the log's own numbers);
+  // before the first hit in the window, what that hit found.
+  for (int k = 0; k < 5; k++) {
+    const float at = down->atMs - (5 - k) * 1000.0f;
+    float health = -1.0f;
+    for (const LogLine *l : taken) {
+      if (l->atMs <= at && l->healthAfter >= 0.0f)
+        health = l->healthAfter;
+    }
+    if (health < 0.0f) {
+      health = taken.empty() ? maxHealth
+                             : std::max(0.0f, taken.front()->healthAfter) +
+                                   taken.front()->amount;
+    }
+    r.hpTrail[k] =
+        maxHealth > 0.0f ? std::clamp(health / maxHealth, 0.0f, 1.0f) : 0.0f;
+  }
+  r.hpTrail[5] = 0.0f;
+  return r;
 }
 
 std::vector<ArenaClient::LogLine> ArenaClient::deathRecap(uint32_t heroId,
