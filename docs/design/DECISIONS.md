@@ -61,6 +61,35 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: The death recap says which cooldowns were still ready
+- **Decision:** Under the hits, the recap adds "Ready when you fell:" and
+  the hero's long cooldowns (15 s or more) that were off cooldown when the
+  killing blow landed, then "Still cooling:" the others with the seconds
+  left (four names a line, then "+N more"). If none were ready it says so.
+  The client takes this from the last state the server sent before the
+  down; the server already sends every hero's cooldowns, so no packet
+  changed. Short rotation spells (Palm of Light, Kindle) are left out.
+  Two fixes found in the screenshot: the taller box moves up so it stays
+  clear of the ability bar, and a downed Isaac no longer reads "Only
+  Isaac's Rekindle can raise you" (Rekindle is his; it now says no one
+  can raise him).
+- **Pillars:** Clarity serves: the recap now answers "what could I have
+  pressed?" as well as "what hit me?", and a death with Last Light ready
+  reads as a lesson, not bad luck. Creative Builds serves a little: it
+  shows which defensive tools a kit has. Crunch and Comradery: neutral.
+  Clutter: two lines, shown only while you are down.
+- **Why:** The 15 s line keeps the list to the buttons that decide a
+  death (defensives, saves, escapes) rather than every spell a hero
+  presses on cooldown. Rejected: reading cooldowns at the moment of the
+  hit on the server and sending them in the CombatLog packet (a bigger
+  packet for a value every client already has, at most one state update
+  old).
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/ArenaClient.h` (`longCooldowns`, `cooldownsAtDown`),
+  `src/ArenaClient.cpp`, `src/ArenaHud.cpp` (`drawDeathRecap`),
+  (`drawDownedOverlay`), `include/TextKeys.def`, `assets/text/en.txt`,
+  `tests/test_crew_clarity.cpp`
+
 ## 2026-12-17: Death Coil's tether gives 2.5 s to walk out before it bites
 - **Decision:** the Brood Overlord's Death Coil tether no longer hurts
   for its first 2.5 s (`OVL_COIL_GRACE_MS`). The line still draws from

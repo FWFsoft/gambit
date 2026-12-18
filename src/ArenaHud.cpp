@@ -3814,9 +3814,13 @@ void ArenaView::drawDownedOverlay() {
     text(dl, ImVec2(SCREEN_W * 0.5f, SCREEN_H * 0.5f - 50.0f),
          IM_COL32(180, 255, 200, 255), 15.0f, Text::cstr(Text::Id::DownReviving));
   } else {
+    // Rekindle is Isaac's: a downed Isaac has no one to raise him.
+    const Arena::KitInfo *kit = Arena::kitInfo(it->second.state.characterId);
+    const bool isaac = kit && std::string(kit->name) == "Isaac";
     text(dl, ImVec2(SCREEN_W * 0.5f, SCREEN_H * 0.5f - 70.0f),
          IM_COL32(235, 235, 245, 255), 15.0f,
-         Text::cstr(Text::Id::DownHowToRevive));
+         Text::cstr(isaac ? Text::Id::DownNoReviver
+                          : Text::Id::DownHowToRevive));
   }
   // Below the body, so a crewmate coming to raise you stays in sight.
   drawDeathRecap(SCREEN_H * 0.5f + 70.0f);
@@ -3881,9 +3885,43 @@ void ArenaView::drawDeathRecap(float top) {
   for (const auto& l : recap) {
     if (l.kind != ArenaClient::LOG_HEAL) blow = &l;
   }
+  // What they still had: long cooldowns ready (and the rest, with time
+  // left) when they went down.
+  const std::vector<ArenaClient::CooldownAtDown> cds =
+      arena->cooldownsAtDown(localId());
+  auto list = [](const std::vector<std::string> &items) {
+    const size_t most = 4;
+    std::string out;
+    for (size_t i = 0; i < items.size() && i < most; i++) {
+      if (i)
+        out += ", ";
+      out += items[i];
+    }
+    if (items.size() > most) {
+      out +=
+          " " + Text::fmt(Text::Id::RecapMore,
+                          {{"count", static_cast<int>(items.size() - most)}});
+    }
+    return out;
+  };
+  std::vector<std::string> ready, cooling;
+  for (const auto &c : cds) {
+    if (c.leftMs <= 0.0f) {
+      ready.push_back(c.name);
+    } else {
+      cooling.push_back(
+          c.name + " " +
+          std::to_string(static_cast<int>(std::ceil(c.leftMs / 1000.0f))) +
+          "s");
+    }
+  }
+  const int cdLines = cds.empty() ? 0 : (cooling.empty() ? 1 : 2);
   const float cx = SCREEN_W * 0.5f;
   const int shown = std::min<int>(8, static_cast<int>(recap.size()));
-  const float w = 460.0f, h = 70.0f + shown * 18.0f;
+  const float w = 560.0f,
+              h = 70.0f + (shown + cdLines) * 18.0f + (cdLines ? 6.0f : 0.0f);
+  // Clear of the ability bar, however many lines it has.
+  top = std::min(top, SCREEN_H - 84.0f - h);
   dl->AddRectFilled(ImVec2(cx - w * 0.5f, top), ImVec2(cx + w * 0.5f, top + h),
                     IM_COL32(10, 6, 8, 200), 6.0f);
   text(dl, ImVec2(cx, top + 14.0f), IM_COL32(255, 200, 170, 255), 13.0f,
@@ -3914,6 +3952,21 @@ void ArenaView::drawDeathRecap(float top) {
                              : IM_COL32(235, 225, 225, 255);
     text(dl, ImVec2(cx, y), colour, 13.0f, logLineText(l).c_str());
     y += 18.0f;
+  }
+  if (cdLines) {
+    y += 6.0f;
+    const std::string readyLine =
+        ready.empty()
+            ? std::string(Text::cstr(Text::Id::RecapNoneReady))
+            : Text::fmt(Text::Id::RecapReady, {{"list", list(ready)}});
+    text(dl, ImVec2(cx, y), IM_COL32(255, 215, 120, 255), 13.0f,
+         readyLine.c_str());
+    y += 18.0f;
+    if (!cooling.empty()) {
+      text(
+          dl, ImVec2(cx, y), IM_COL32(170, 170, 185, 255), 12.0f,
+          Text::fmt(Text::Id::RecapCooling, {{"list", list(cooling)}}).c_str());
+    }
   }
   text(dl, ImVec2(cx, top + h - 6.0f), IM_COL32(170, 170, 185, 255), 11.0f,
        Text::cstr(Text::Id::RecapHint));

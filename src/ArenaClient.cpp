@@ -156,9 +156,14 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
       }
       meterNumbers.addTaken(packet.heroId, source, packet.amount, nowSeconds());
       if (packet.healthAfter <= 0.0f) {
-        // The hit that downed them: the recap's headline.
+        // The hit that downed them: the recap's headline, and what they
+        // still had ready (the last state the server sent).
         line.kind = LOG_DOWN;
         addLogLine(line);
+        auto hero = playerViews.find(packet.heroId);
+        downCooldowns[packet.heroId] = hero == playerViews.end()
+                                           ? std::vector<CooldownAtDown>{}
+                                           : longCooldowns(hero->second.state);
       }
       break;
     }
@@ -1006,6 +1011,31 @@ void ArenaClient::addLogLine(LogLine line) {
   line.atMs = timeMs;
   logLines.push_back(std::move(line));
   while (logLines.size() > LOG_MAX) logLines.pop_front();
+}
+
+std::vector<ArenaClient::CooldownAtDown>
+ArenaClient::longCooldowns(const PlayerState &state) {
+  std::vector<CooldownAtDown> out;
+  const Arena::KitInfo *kit = Arena::kitInfo(state.characterId);
+  if (!kit)
+    return out;
+  for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
+    const Arena::AbilityInfo *ability = Arena::slotAbility(*kit, slot);
+    if (!ability || ability->cooldownMs < RECAP_COOLDOWN_MS)
+      continue;
+    out.push_back({ability->name, state.cooldowns[slot] * 10.0f});
+  }
+  std::stable_sort(out.begin(), out.end(),
+                   [](const CooldownAtDown &a, const CooldownAtDown &b) {
+                     return a.leftMs < b.leftMs;
+                   });
+  return out;
+}
+
+std::vector<ArenaClient::CooldownAtDown>
+ArenaClient::cooldownsAtDown(uint32_t heroId) const {
+  auto it = downCooldowns.find(heroId);
+  return it == downCooldowns.end() ? std::vector<CooldownAtDown>{} : it->second;
 }
 
 std::vector<ArenaClient::LogLine> ArenaClient::deathRecap(uint32_t heroId,

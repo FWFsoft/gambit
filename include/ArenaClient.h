@@ -225,6 +225,18 @@ class ArenaClient {
   // oldest first (empty if they have not gone down).
   std::vector<LogLine> deathRecap(uint32_t heroId,
                                   float windowMs = 6000.0f) const;
+  // The recap's other question: what could they still have pressed? Their
+  // long cooldowns (RECAP_COOLDOWN_MS or more) at the moment they went
+  // down, ready ones first, then the rest by time left.
+  struct CooldownAtDown {
+    std::string name;
+    float leftMs = 0; // 0: it was ready
+  };
+  static constexpr float RECAP_COOLDOWN_MS = 15000.0f;
+  static std::vector<CooldownAtDown> longCooldowns(const PlayerState &state);
+  // Those cooldowns at `heroId`'s last down (empty if they have not gone
+  // down, or their kit has none).
+  std::vector<CooldownAtDown> cooldownsAtDown(uint32_t heroId) const;
 
   // Hero select in a co-op lobby: each player's hover and highlighted hero
   // (LobbyCursorPacket), by player id. Their locked-in pick is in match().
@@ -256,6 +268,7 @@ class ArenaClient {
   uint32_t localPlayerId = 0;
   std::vector<HelpPing> pings;
   std::deque<LogLine> logLines;
+  std::unordered_map<uint32_t, std::vector<CooldownAtDown>> downCooldowns;
   void addLogLine(LogLine line);
   float timeMs = 0.0f;
   std::vector<Reveal> reveals;

@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #include "ArenaClient.h"
@@ -128,6 +129,27 @@ int main() {
     setCombatLogName(hit.what, "Piston Stomp");
     deliver(serialize(hit));
     tick(1000.0f);
+    // Isaac (hero 1) as the server last saw him: Last Light and Answered
+    // Prayer ready, Dawn 30 s from ready, Rekindle 4.5 s; Palm of Light and
+    // Kindle are short and never listed.
+    {
+      StateUpdatePacket state;
+      state.serverTick = 2;
+      PlayerState p{};
+      p.playerId = 1;
+      p.health = 40.0f;
+      p.maxHealth = 100.0f;
+      p.characterId = 4;
+      p.cooldowns[8] = 3000;  // Dawn, in 10 ms units
+      p.cooldowns[5] = 450;   // Rekindle
+      p.cooldowns[6] = 1;     // Sanctuary, 10 ms left: not ready
+      p.cooldowns[14] = 2000; // Intercession
+      p.cooldowns[7] = 100;   // Martyr's Vow
+      p.cooldowns[10] = 200;  // Kindle (short: not listed)
+      state.players.push_back(p);
+      deliver(serialize(state));
+    }
+    assert(client.cooldownsAtDown(1).empty()); // not down yet
     hit.amount = 98.0f;
     hit.healthAfter = 0.0f;
     setCombatLogName(hit.what, "Rivet Spray");
@@ -140,8 +162,24 @@ int main() {
     assert(recap.size() == 2);
     assert(recap[0].what == "Piston Stomp" && recap[1].what == "Rivet Spray");
     assert(recap[1].who == "Iron Juggernaut");
+    // What he still had: ready ones first, then by time left, and only
+    // cooldowns of RECAP_COOLDOWN_MS or more.
+    const auto cds = client.cooldownsAtDown(1);
+    std::vector<std::string> ready, cooling;
+    for (const auto &c : cds) {
+      assert(c.name != std::string("Palm of Light") &&
+             c.name != std::string("Kindle"));
+      (c.leftMs <= 0.0f ? ready : cooling).push_back(c.name);
+    }
+    assert(
+        (ready == std::vector<std::string>{"Last Light", "Answered Prayer"}));
+    assert((cooling == std::vector<std::string>{"Sanctuary", "Martyr's Vow",
+                                                "Rekindle", "Intercession",
+                                                "Dawn"}));
+    assert(std::fabs(cds.back().leftMs - 30000.0f) < 1.0f);
     // Someone who has not gone down has no recap.
     assert(client.deathRecap(3).empty());
+    assert(client.cooldownsAtDown(3).empty());
   }
 
   std::cout << "Crew clarity passed\n";
