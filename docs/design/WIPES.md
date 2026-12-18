@@ -19,6 +19,34 @@ damage in its last 5 s and how much of it was avoidable. Then trace the pull:
 prints the crew's spots, casts and dodge reasons ten times a second, with
 any boss telegraphs in flight.
 
+## 2026-12-18: Boss 2's Coil Spawn on Isaac (main 86f7ecd, 48 seeds)
+
+Three wipes (seeds 3, 14, 26), one story: **Isaac died first at the Brood
+Overlord**, at 75 to 91 s, and with permadeath the crew wiped without a
+healer on the next pull (or, in seed 26, two pulls on). His last 5 s were
+Coil Spawn Wound and Poison ticks and swings, 0 of it avoidable, with Last
+Light and Rekindle ready.
+
+**Verdict: crew mistake.** A trace of each Spawn wave (fixed-on hero,
+health, distance, every 0.5 s) showed two or three of the five Spawn fixed
+on Isaac, and all five losing health at the same slow rate: nobody was
+killing them, they only took cleave. The crew's targeting gave the boss
++1600 and the Spawn nothing, so everyone hit the Overlord. A Spawn cannot
+be taunted (it is fixed on its hero), so the tank could not take them off
+him either. Isaac's Spawn were still at 40 to 70% when he died. The
+fight's answer is "stack, CC, burst", and damage on a Spawn is mirrored
+35% onto the Overlord, so killing them first costs little.
+
+Fixed in `src/CrewPilot.cpp`: a Coil Spawn fixed on a living crewmate
+outranks the boss, first those on whoever is lowest (how many are on them
+counts for less), the weakest first, so they die one at a time. A first
+version weighted the count more and left seed 6's Isaac (one Spawn on
+him, three on a healthy Mina) to die; the lowest crewmate now comes first.
+
+Same 48 seeds (deaths on), main / fixed: clears 45 / 48, deaths on pulls
+12 / 0, deaths at the Brood Overlord 6 / 0, its kill 90.6 / 92.0 s
+(mean). No enemy changed.
+
 ## 2026-12-15: main after #228, 48 seeds deaths on (43 clears)
 
 Five wipes. All five began the same way: **Isaac died first**, and with
