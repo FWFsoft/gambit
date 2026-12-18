@@ -226,13 +226,31 @@ class ArenaClient {
   std::vector<LogLine> deathRecap(uint32_t heroId,
                                   float windowMs = 6000.0f) const;
   // The recap's other question: what could they still have pressed? Their
-  // long cooldowns (RECAP_COOLDOWN_MS or more) at the moment they went
-  // down, ready ones first, then the rest by time left.
+  // own buttons with a cooldown of RECAP_COOLDOWN_MS or more (no
+  // auto-attack, as the sim's "own ready") at the moment they went down,
+  // ready ones first, then the rest by time left.
   struct CooldownAtDown {
     std::string name;
     float leftMs = 0; // 0: it was ready
   };
-  static constexpr float RECAP_COOLDOWN_MS = 15000.0f;
+  static constexpr float RECAP_COOLDOWN_MS = 3000.0f;
+  // A death recap, the fields and labels of the sim's (tests/sim_metrics.h,
+  // SIM_METRICS.md "Death recaps"), built from the combat log only.
+  struct Recap {
+    bool down = false;       // false: they have not gone down
+    std::string killingBlow; // "Iron Juggernaut: Rivet Spray"
+    float killingAmount = 0;
+    std::vector<std::pair<std::string, float>> sources; // last 5 s, most first
+    float biggest = 0;
+    std::string biggestFrom;
+    float hpTrail[6] = {}; // health share 5, 4, ... 0 s before
+    std::vector<CooldownAtDown> cooldowns;
+  };
+  static constexpr float RECAP_WINDOW_MS = 5000.0f;
+  Recap recapOf(uint32_t heroId) const;
+  // What a hit is called in the recap: "<enemy>: <mechanic>", or whichever
+  // of the two it has (the sim's "<mob>: <mechanic>").
+  static std::string recapSource(const LogLine &line);
   static std::vector<CooldownAtDown> longCooldowns(const PlayerState &state);
   // Those cooldowns at `heroId`'s last down (empty if they have not gone
   // down, or their kit has none).

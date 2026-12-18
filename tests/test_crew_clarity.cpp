@@ -118,57 +118,83 @@ int main() {
   tick(ArenaClient::HELP_PING_LIFE_MS + 50.0f);
   assert(client.helpPings().empty());
 
-  // The combat log: named hits, heals, and the down the recap reads back.
+  // The death recap (the card's test): a known run of hits on Isaac
+  // (hero 1, 200 health) and the down; the recap names the killing blow,
+  // the top source, the biggest hit, his health over the last 5 s and the
+  // cooldowns he had ready, all from the combat log.
   {
-    CombatLogPacket hit;
-    hit.heroId = 1;
-    hit.sourceId = 500;
-    hit.amount = 60.0f;
-    hit.healthAfter = 40.0f;
-    setCombatLogName(hit.who, "Iron Juggernaut");
-    setCombatLogName(hit.what, "Piston Stomp");
-    deliver(serialize(hit));
-    tick(1000.0f);
-    // Isaac (hero 1) as the server last saw him: Last Light and Answered
-    // Prayer ready, Dawn 30 s from ready, Rekindle 4.5 s; Palm of Light and
-    // Kindle are short and never listed.
-    {
+    auto logHit = [&](float amount, float healthAfter, const char *who,
+                      const char *what) {
+      CombatLogPacket hit;
+      hit.heroId = 1;
+      hit.sourceId = 500;
+      hit.amount = amount;
+      hit.healthAfter = healthAfter;
+      setCombatLogName(hit.who, who);
+      setCombatLogName(hit.what, what);
+      deliver(serialize(hit));
+    };
+    addPlayer(1, 200.0f, 200.0f);
+    logHit(60.0f, 140.0f, "Iron Juggernaut", "Piston Stomp"); // T
+    tick(400.0f);
+    logHit(60.0f, 80.0f, "Iron Juggernaut", "Piston Stomp"); // T+0.4
+    tick(1300.0f);
+    logHit(30.0f, 50.0f, "Gutter Thug", "swing"); // T+1.7
+    // Isaac as the server last saw him: Last Light, Answered Prayer and
+    // Kindle (2.5 s, under the 3 s line) off cooldown; the rest cooling.
+    // (The server sends it every tick; the client forgets a player it has
+    // not heard of for a while.)
+    auto sendState = [&]() {
       StateUpdatePacket state;
       state.serverTick = 2;
       PlayerState p{};
       p.playerId = 1;
-      p.health = 40.0f;
-      p.maxHealth = 100.0f;
+      p.health = 50.0f;
+      p.maxHealth = 200.0f;
       p.characterId = 4;
-      p.cooldowns[8] = 3000;  // Dawn, in 10 ms units
-      p.cooldowns[5] = 450;   // Rekindle
+      p.cooldowns[0] = 50;    // Palm of Light (auto-attack: never listed)
+      p.cooldowns[5] = 450;   // Rekindle, in 10 ms units
       p.cooldowns[6] = 1;     // Sanctuary, 10 ms left: not ready
-      p.cooldowns[14] = 2000; // Intercession
       p.cooldowns[7] = 100;   // Martyr's Vow
-      p.cooldowns[10] = 200;  // Kindle (short: not listed)
+      p.cooldowns[8] = 3000;  // Dawn
+      p.cooldowns[11] = 100;  // Lantern (1.5 s: never listed)
+      p.cooldowns[14] = 2000; // Intercession
       state.players.push_back(p);
       deliver(serialize(state));
+    };
+    sendState();
+    assert(!client.recapOf(1).down); // not down yet
+    for (int k = 0; k < 3; k++) {
+      tick(500.0f);
+      sendState();
     }
-    assert(client.cooldownsAtDown(1).empty()); // not down yet
-    hit.amount = 98.0f;
-    hit.healthAfter = 0.0f;
-    setCombatLogName(hit.what, "Rivet Spray");
-    deliver(serialize(hit));
-    // Hit, hit, and the down.
-    assert(client.combatLog().size() >= 3);
+    logHit(50.0f, 0.0f, "Iron Juggernaut", "Rivet Spray"); // T+3.2: down
     assert(client.combatLog().back().kind == ArenaClient::LOG_DOWN);
-    assert(client.combatLog().back().what == "Rivet Spray");
-    const auto recap = client.deathRecap(1);
-    assert(recap.size() == 2);
-    assert(recap[0].what == "Piston Stomp" && recap[1].what == "Rivet Spray");
-    assert(recap[1].who == "Iron Juggernaut");
-    // What he still had: ready ones first, then by time left, and only
-    // cooldowns of RECAP_COOLDOWN_MS or more.
-    const auto cds = client.cooldownsAtDown(1);
+
+    const ArenaClient::Recap r = client.recapOf(1);
+    assert(r.down);
+    assert(r.killingBlow == "Iron Juggernaut: Rivet Spray");
+    assert(r.killingAmount == 50.0f);
+    // Top source: the two Stomps (120) over the Spray that finished it.
+    assert(r.sources.size() == 3);
+    assert(r.sources[0].first == "Iron Juggernaut: Piston Stomp");
+    assert(r.sources[0].second == 120.0f);
+    assert(r.sources[1].first == "Iron Juggernaut: Rivet Spray");
+    assert(r.sources[2].first == "Gutter Thug: swing");
+    assert(r.biggest == 60.0f &&
+           r.biggestFrom == "Iron Juggernaut: Piston Stomp");
+    // Health 5 s .. 0 s before: full, full, after the first Stomp, after
+    // the second, after the swing, down.
+    const float trail[6] = {1.0f, 1.0f, 0.7f, 0.4f, 0.25f, 0.0f};
+    for (int k = 0; k < 6; k++)
+      assert(std::fabs(r.hpTrail[k] - trail[k]) < 1e-4f);
+    // His own cooldowns of 3 s or more: ready ones first (kit order), then
+    // by time left; Palm of Light, Kindle and the Lantern are not listed.
     std::vector<std::string> ready, cooling;
-    for (const auto &c : cds) {
+    for (const auto &c : r.cooldowns) {
       assert(c.name != std::string("Palm of Light") &&
-             c.name != std::string("Kindle"));
+             c.name != std::string("Kindle") &&
+             c.name != std::string("Lantern"));
       (c.leftMs <= 0.0f ? ready : cooling).push_back(c.name);
     }
     assert(
@@ -176,10 +202,13 @@ int main() {
     assert((cooling == std::vector<std::string>{"Sanctuary", "Martyr's Vow",
                                                 "Rekindle", "Intercession",
                                                 "Dawn"}));
-    assert(std::fabs(cds.back().leftMs - 30000.0f) < 1.0f);
+    assert(std::fabs(r.cooldowns.back().leftMs - 30000.0f) < 1.0f);
+    // The hits in the window, oldest first, for the log's view of it.
+    const auto lines = client.deathRecap(1);
+    assert(lines.size() == 4 && lines[3].what == "Rivet Spray");
     // Someone who has not gone down has no recap.
-    assert(client.deathRecap(3).empty());
-    assert(client.cooldownsAtDown(3).empty());
+    assert(!client.recapOf(3).down);
+    assert(client.deathRecap(3).empty() && client.cooldownsAtDown(3).empty());
   }
 
   std::cout << "Crew clarity passed\n";
