@@ -16,11 +16,16 @@
   the pilot on that hero so the camera is on them, each captioned with what
   to watch for. Mina's opening burst and Volgore's fast pull start the crew
   by a fresh pull (`P1-03`); Isaac's save tries each boss fight in turn
-  (up to 4 minutes each) until he makes one, since saves are rare; Zephyr's is the Brood
-  Overlord fight and its Toxic Atrophy chain. The game logs each moment it
-  calls out on screen ("Role moment <kind>: hero <id> ... at <s> s"); a
-  clip is cut from 10 s of play before the first one by the piloted hero
-  to 15 s after. A moment that never comes leaves its clip out, and the
+  (up to 4 minutes each) until he makes one, since saves are rare; Zephyr's is a
+  Toxic Atrophy chain at the Brood Overlord that he stops all three casts
+  of alone. The game logs each moment it calls out on screen ("Role moment
+  <kind>: hero <id> ... at <s> s") and the end of each Atrophy chain
+  ("Toxic Atrophy chain ends: 3 of 3 stopped, all by hero <id> (who
+  stopped each cast) at <s> s"); a clip is cut from 10 s of play before
+  the first one by the piloted hero (16 s for Zephyr's, to show the whole
+  chain) to 15 s after. A fight plays the same way from the same start,
+  so Zephyr's tries start the crew at up to eight spots around the boss
+  (`GAMBIT_START_OFFSET`) until one gives a chain he stops alone. A moment that never comes leaves its clip out, and the
   page says so. `--moments 0` skips them; `--moments-only` records just
   them, on a page of their own.
 - **The whole route** (`sim.txt`): the headless sim walks the crew from the

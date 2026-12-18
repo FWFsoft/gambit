@@ -107,40 +107,44 @@ newest() {
   [[ -n "$f" ]] && basename "$f" .png | sed 's/rec_0*//' || echo 0
 }
 
-# One role's moment: moment <name> <hero> <start spawn or ""> <kind or 0>
-# <most seconds of play>. Kind 0: no moment to wait for, the whole clip.
-# Otherwise the client is stopped 15 s of play after the moment, and the
-# clip is cut from 10 s before it (or the start). Frames are 6 a second of play.
+# One role's moment: moment <name> <hero> <start spawn or ""> <cue or 0>
+# <most seconds of play> [seconds before the cue] [start offset "dx,dy"].
+# The cue is the start of the log line that marks the moment, which ends
+# "at <s> s" (the piloted hero is hero 1). Cue 0: no moment to wait for,
+# the whole clip. Otherwise the client is stopped 15 s of play after the
+# moment, and the clip is cut from 10 s (or the given seconds) before it,
+# or the start. Frames are 6 a second of play.
 moment() {
-  local name=$1 hero=$2 at=$3 kind=$4 secs=$5
+  local name=$1 hero=$2 at=$3 kind=$4 secs=$5 before=${6:-10} off=${7:-}
   local log="$OUT/moment_$name.log" from=1 to=0 t
   rm -rf test_output && mkdir -p test_output
-  echo "demo: $name's moment ($hero), up to $secs s of play"
-  GAMBIT_START_AT="$at" SDL_AUDIODRIVER=dummy ./build/Client --embedded \
+  echo "demo: $name's moment ($hero), up to $secs s of play${off:+, start offset $off}"
+  GAMBIT_START_AT="$at" GAMBIT_START_OFFSET="$off" SDL_AUDIODRIVER=dummy \
+    ./build/Client --embedded \
     --instance --autoplay "$hero" --test-mode --record "$EVERY" \
     --window-size 1280 720 --quit-after "$secs" > "$log" 2>&1 &
   local pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 2
-    [[ "$kind" -gt 0 ]] || continue
+    [[ "$kind" != 0 ]] || continue
     if [[ "$to" -eq 0 ]]; then
-      t=$(grep -m1 -oE "Role moment $kind: hero 1 .* at [0-9.]+ s" "$log" |
+      t=$(grep -m1 -oE "$kind.* at [0-9.]+ s" "$log" |
           sed -E 's/.* at ([0-9.]+) s/\1/' || true)
       [[ -n "$t" ]] || continue
-      from=$(awk -v t="$t" 'BEGIN { f = int(t * 6) - 60; print (f < 1 ? 1 : f) }')
+      from=$(awk -v t="$t" -v b="$before" 'BEGIN { f = int((t - b) * 6); print (f < 1 ? 1 : f) }')
       to=$(awk -v t="$t" 'BEGIN { print int(t * 6) + 90 }')
       echo "demo: $name's moment at $t s of play"
     fi
     if [[ "$(newest)" -ge "$to" ]]; then kill "$pid" 2>/dev/null || true; fi
   done
   wait "$pid" 2>/dev/null || true
-  if [[ "$kind" -gt 0 && "$to" -eq 0 ]]; then
+  if [[ "$kind" != 0 && "$to" -eq 0 ]]; then
     echo "demo: no $name moment in $secs s of play: no clip" >&2
     return 0
   fi
   local last
   last=$(newest)
-  [[ "$kind" -gt 0 && "$to" -lt "$last" ]] && last=$to
+  [[ "$kind" != 0 && "$to" -lt "$last" ]] && last=$to
   [[ "$last" -gt "$from" ]] || { echo "demo: the $name clip has no frames" >&2; return 0; }
   ffmpeg -loglevel error -y -framerate 12 -start_number "$from" \
     -i test_output/rec_%05d.png -frames:v "$((last - from + 1))" \
@@ -150,15 +154,23 @@ moment() {
 }
 moments() {
   [[ "$MOMENTS" -gt 0 ]] || return 0
-  moment mina Mina P1-03_hexer_1 1 60
-  moment volgore Volgore P1-03_hexer_1 3 60
+  moment mina Mina P1-03_hexer_1 "Role moment 1: hero 1 " 60
+  moment volgore Volgore P1-03_hexer_1 "Role moment 3: hero 1 " 60
   # Saves are rare (none in 20 minutes of the route once): the boss fights,
   # where the crew takes the most damage, until one comes.
   for at in B2_brood_overlord B3_altar_fiend B1_iron_juggernaut; do
     [[ -f "$OUT/moment_isaac.mp4" ]] && break
-    moment isaac Isaac "$at" 2 240
+    moment isaac Isaac "$at" "Role moment 2: hero 1 " 240
   done
-  moment zephyr Zephyr B2_brood_overlord 0 90
+  # Zephyr's: a Toxic Atrophy chain he stops all three casts of himself
+  # (most chains, not all: a crewmate's kick or a landed cast spoils it).
+  # A fight goes the same way each time from the same start, so each try
+  # starts the crew somewhere else around the boss.
+  for off in 0,-260 260,0 -260,0 0,260 180,-180 -180,180 -180,-180 180,180; do
+    [[ -f "$OUT/moment_zephyr.mp4" ]] && break
+    moment zephyr Zephyr B2_brood_overlord \
+      "Toxic Atrophy chain ends: 3 of 3 stopped, all by hero 1 " 150 16 "$off"
+  done
 }
 
 if [[ "$MOMENTS_ONLY" -eq 1 ]]; then

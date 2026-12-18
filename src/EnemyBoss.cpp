@@ -43,6 +43,7 @@
 #include "CollisionSystem.h"
 #include "EnemySystem.h"
 #include "HealthLedger.h"
+#include "Logger.h"
 
 namespace Inst = Arena::Tuning::Inst;
 using BossPhase = Enemy::BossPhase;
@@ -849,6 +850,20 @@ bool EnemySystem::updateAltarFiend(
   return false;  // the shared AI walks and swings
 }
 
+// The end of a Toxic Atrophy chain, in the log: how many casts were stopped
+// and, when one hero stopped every one, who (the demo capture's cue for
+// the Playmaker's moment).
+void EnemySystem::logAtrophyChain(const Enemy::Boss &b) const {
+  std::string line =
+      "Toxic Atrophy chain ends: " + std::to_string(b.atrophyChainStops) +
+      " of " + std::to_string(Inst::OVL_ATROPHY_CHAIN) + " stopped";
+  if (b.atrophyChainStops == Inst::OVL_ATROPHY_CHAIN && !b.atrophyChainShared) {
+    line += ", all by hero " + std::to_string(b.atrophyChainBy);
+  }
+  Logger::info(line + " (" + b.atrophyChainLog + ") at " +
+               std::to_string(nowMs() / 1000.0f) + " s");
+}
+
 // One of the Overlord's telegraphs: a cone (a line when narrow) that lands
 // after `windupMs`.
 void EnemySystem::overlordTell(Enemy& boss, uint8_t kind, const char* mechanic,
@@ -1149,8 +1164,18 @@ bool EnemySystem::updateOverlord(Enemy& e,
     if (!e.channeling) {
       // Kicked (EnemySystem::interrupt): on to the next cast.
       b.atrophyKicked++;
+      const uint32_t by = b.atrophyCastStopBy;
+      if (by == 0 || (b.atrophyChainBy != 0 && b.atrophyChainBy != by)) {
+        b.atrophyChainShared = true;
+      }
+      b.atrophyChainBy = by;
+      b.atrophyChainStops++;
+      b.atrophyChainLog += (b.atrophyChainLog.empty() ? "" : ", ") +
+                           std::string("hero ") + std::to_string(by);
       b.atrophyCasting = false;
       b.atrophyLeft--;
+      if (b.atrophyLeft == 0)
+        logAtrophyChain(b);
       b.atrophyGapMs = Inst::OVL_ATROPHY_GAP_MS;
       e.state = EnemyState::Chase;
       e.tell.active = false;
@@ -1167,9 +1192,12 @@ bool EnemySystem::updateOverlord(Enemy& e,
       e.hardCast = false;
       e.windupMs = 0.0f;
       e.castsCompleted++;
+      b.atrophyChainLog += b.atrophyChainLog.empty() ? "landed" : ", landed";
       e.state = EnemyState::Chase;
       b.atrophyCasting = false;
       b.atrophyLeft--;
+      if (b.atrophyLeft == 0)
+        logAtrophyChain(b);
       b.atrophyGapMs = Inst::OVL_ATROPHY_GAP_MS;
       combat->fxRing(e.x, e.y, 700.0f, VfxTheme::Poison);
       for (auto& [id, p] : players) {
@@ -1201,6 +1229,10 @@ bool EnemySystem::updateOverlord(Enemy& e,
   if (b.atrophyLeft == 0 && b.atrophyMs <= 0.0f) {
     b.atrophyLeft = Inst::OVL_ATROPHY_CHAIN;
     b.atrophyGapMs = 0.0f;
+    b.atrophyCastStopBy = b.atrophyChainBy = 0;
+    b.atrophyChainStops = 0;
+    b.atrophyChainShared = false;
+    b.atrophyChainLog.clear();
     b.atrophyMs = 1e9f;  // set again when the chain ends
     bossEvent(e, "Toxic Atrophy", "three casts: kick each one");
   }
@@ -1208,6 +1240,7 @@ bool EnemySystem::updateOverlord(Enemy& e,
     b.atrophyGapMs -= deltaTime;
     if (b.atrophyGapMs <= 0.0f) {
       b.atrophyCasting = true;
+      b.atrophyCastStopBy = 0;
       b.atrophyCasts++;
       e.channeling = true;
       e.hardCast = true;
