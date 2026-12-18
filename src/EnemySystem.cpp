@@ -2909,6 +2909,8 @@ bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
     return true;
   }
   if (!enemy.channeling) return false;
+  if (enemy.boss.atrophyCasting)
+    enemy.boss.atrophyCastStopBy = byPlayerId;
   bool hexer = enemy.packRole == Arena::PackRole::Hexer;
   enemy.state = EnemyState::Chase;
   interruptChannel(enemy);

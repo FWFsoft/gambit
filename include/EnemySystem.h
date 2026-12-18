@@ -260,6 +260,7 @@ class EnemySystem {
                           std::unordered_map<uint32_t, Player>& players);
   // Damage on a Coil Spawn, mirrored onto its Overlord.
   void mirrorToOverlord(const Enemy& spawn, float damage, uint32_t attackerId);
+  void logAtrophyChain(const Enemy::Boss &b) const;
   void bossEvent(const Enemy& enemy, const char* what,
                  const std::string& detail);
   // Damage into a Refit shield first; what is left hurts it.

@@ -201,11 +201,12 @@ MOMENTS = [
      "The pilot plays Isaac at the bosses until he makes a save (rare). "
      "Watch the crewmate's health bar: a hit that would have downed them "
      "leaves them standing, and the SAVE banner names who Isaac kept up."),
-    ("zephyr", "Zephyr on the Brood Overlord's Toxic Atrophy",
-     "The pilot plays Zephyr at Boss 2. Watch the big violet cast bar: "
-     "Toxic Atrophy comes three times in a row, and it reads INTERRUPTED "
-     "when Zephyr stops it. The question for the demo is whether he can "
-     "stop all three alone."),
+    ("zephyr", "Zephyr stops Boss 2's cast chain alone",
+     "The pilot plays Zephyr at the Brood Overlord, and the clip is cut "
+     "around a Toxic Atrophy chain he stopped all three casts of himself "
+     "(the game logs who stops each). Watch the big violet cast bar: it "
+     "comes three times in a row, and reads INTERRUPTED each time he "
+     "kicks it or breaks the boss's poise."),
 ]
 
 

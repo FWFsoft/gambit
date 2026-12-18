@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "Animatable.h"
@@ -190,6 +191,12 @@ struct Enemy : public Animatable {
     int atrophyLeft = 0;        // casts left in the chain
     bool atrophyCasting = false;
     float atrophyGapMs = 0.0f;  // until the next cast of the chain
+    // Who stopped this cast (EnemySystem::interrupt), and the chain's tally:
+    // how many casts were stopped, and by whom if every one was one hero's.
+    uint32_t atrophyCastStopBy = 0, atrophyChainBy = 0;
+    int atrophyChainStops = 0;
+    bool atrophyChainShared = false;
+    std::string atrophyChainLog; // each cast: who stopped it, or landed
     int coils = 0;              // Death Coils begun
     struct Tether {
       uint32_t playerId = 0;
