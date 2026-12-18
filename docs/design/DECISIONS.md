@@ -61,34 +61,45 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
-## 2026-12-18: The death recap says which cooldowns were still ready
-- **Decision:** Under the hits, the recap adds "Ready when you fell:" and
-  the hero's long cooldowns (15 s or more) that were off cooldown when the
-  killing blow landed, then "Still cooling:" the others with the seconds
-  left (four names a line, then "+N more"). If none were ready it says so.
-  The client takes this from the last state the server sent before the
-  down; the server already sends every hero's cooldowns, so no packet
-  changed. Short rotation spells (Palm of Light, Kindle) are left out.
-  Two fixes found in the screenshot: the taller box moves up so it stays
-  clear of the ability bar, and a downed Isaac no longer reads "Only
-  Isaac's Rekindle can raise you" (Rekindle is his; it now says no one
-  can raise him).
-- **Pillars:** Clarity serves: the recap now answers "what could I have
-  pressed?" as well as "what hit me?", and a death with Last Light ready
-  reads as a lesson, not bad luck. Creative Builds serves a little: it
-  shows which defensive tools a kit has. Crunch and Comradery: neutral.
-  Clutter: two lines, shown only while you are down.
-- **Why:** The 15 s line keeps the list to the buttons that decide a
-  death (defensives, saves, escapes) rather than every spell a hero
-  presses on cooldown. Rejected: reading cooldowns at the moment of the
-  hit on the server and sending them in the CombatLog packet (a bigger
+## 2026-12-18: The death recap shows the last 5 s and which cooldowns were ready
+- **Decision:** When your hero goes down, the "What hit you" box shows,
+  in order: the killing blow (source and amount), your health at 5, 4,
+  3, 2, 1 and 0 s before the down, damage taken in the last 5 s by
+  source (top three), the biggest hit, "Own ready:" your cooldowns of
+  3 s or more that were off cooldown, and "Still cooling:" the rest with
+  the seconds left (four names a line, then "+N more"). Clicking a dead
+  crew or party frame opens the same recap for that hero in a small
+  window. The data comes from the combat log the client already keeps,
+  plus the last state the server sent before the down (the server
+  already sends every hero's cooldowns, so no packet changed). Fields
+  and labels follow the sim's recap (`tests/sim_metrics.h`,
+  SIM_METRICS.md "Death recaps"), including the 3 s "own ready" line.
+  The old hit-by-hit list moved out of the box; it stays in the L log.
+  Layout fixes from the screenshots: the box sits above the party
+  frames and the ability bar, and a downed Isaac no longer reads "Only
+  Isaac's Rekindle can raise you" (it now says no one can raise him).
+- **Pillars:** Clarity serves: the recap answers "what hit me, how fast,
+  and what could I have pressed?", so a death with Last Light ready
+  reads as a lesson, not bad luck. Comradery serves a little: anyone
+  can open a crewmate's recap from their frame and see why they fell,
+  without blame text. Creative Builds serves a little: it shows which
+  defensive tools a kit has. Crunch: neutral. Clutter: the box shows
+  only while you are down, and the crew window only on a click.
+- **Why:** Matching the sim's fields means the numbers players see and
+  the numbers we tune with are the same. Summing by source reads faster
+  than a list of hits. Rejected: reading cooldowns on the server at the
+  moment of the hit and sending them in the CombatLog packet (a bigger
   packet for a value every client already has, at most one state update
-  old).
-- **Status:** Accepted (requested by a human)
-- **Where:** `include/ArenaClient.h` (`longCooldowns`, `cooldownsAtDown`),
-  `src/ArenaClient.cpp`, `src/ArenaHud.cpp` (`drawDeathRecap`),
-  (`drawDownedOverlay`), `include/TextKeys.def`, `assets/text/en.txt`,
-  `tests/test_crew_clarity.cpp`
+  old); a second recording path for the recap (the card asks for the
+  combat log as the one source).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaClient.h` (`Recap`, `recapOf`, `longCooldowns`,
+  `cooldownsAtDown`), `src/ArenaClient.cpp`, `src/ArenaHud.cpp`
+  (`drawDeathRecap`, `drawRecapPanel`, party frames, `drawDownedOverlay`),
+  `src/ArenaCrewHud.cpp` (dead frame opens the recap),
+  `include/TextKeys.def`, `assets/text/en.txt`,
+  `tests/test_crew_clarity.cpp`; screenshot of a real death in an instance
+  run: `docs/design/img/death_recap.png`
 
 ## 2026-12-17: Death Coil's tether gives 2.5 s to walk out before it bites
 - **Decision:** the Brood Overlord's Death Coil tether no longer hurts

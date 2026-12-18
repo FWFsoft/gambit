@@ -3904,7 +3904,7 @@ std::vector<RecapLine> recapLines(const ArenaClient::Recap &r) {
   out.push_back(
       {Text::fmt(Text::Id::RecapHealth, {{"trail", trail}}), plain, 13.0f});
   out.push_back({Text::cstr(Text::Id::RecapLast5), dim, 12.0f});
-  for (size_t k = 0; k < r.sources.size() && k < 4; k++) {
+  for (size_t k = 0; k < r.sources.size() && k < 3; k++) {
     out.push_back({r.sources[k].first + "   " +
                        std::to_string(amount(r.sources[k].second)),
                    plain, 13.0f});
@@ -3964,8 +3964,9 @@ void ArenaView::drawDeathRecap(float top) {
   float h = 50.0f;
   for (const auto &l : lines)
     h += l.size + 5.0f;
-  // Clear of the ability bar, however many lines it has.
-  top = std::min(top, SCREEN_H - 84.0f - h);
+  // Clear of the ability bar and the party frames above it (a dead player
+  // clicks those to open a crewmate's recap), however many lines it has.
+  top = std::min(top, SCREEN_H - 140.0f - h);
   dl->AddRectFilled(ImVec2(cx - w * 0.5f, top), ImVec2(cx + w * 0.5f, top + h),
                     IM_COL32(10, 6, 8, 200), 6.0f);
   text(dl, ImVec2(cx, top + 14.0f), IM_COL32(255, 200, 170, 255), 13.0f,
@@ -4603,8 +4604,15 @@ void ArenaView::drawCompactHud() {
       ImGui::PushID(static_cast<int>(id));
       if (ImGui::InvisibleButton("frame", ImVec2(fw, fh))) {
         EventBus::instance().publish(AllyFrameClickedEvent{id});
+        // A dead crewmate's frame opens their death recap (again: shuts it).
+        if (dead)
+          recapHeroId = recapHeroId == id ? 0 : id;
       }
-      if (ImGui::IsItemHovered()) prediction->noteFrameHover(id);
+      if (ImGui::IsItemHovered()) {
+        prediction->noteFrameHover(id);
+        if (dead)
+          ImGui::SetTooltip("%s", Text::cstr(Text::Id::RecapOpenHint));
+      }
       ImGui::PopID();
       const Rgb role =
           pk ? archetypeRgb(Arena::combatArchetype(*pk, ps.resource))
