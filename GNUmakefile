@@ -52,7 +52,7 @@ run-server: build  ## Start the Gambit server on 0.0.0.0:1234
 		exit 1; \
 	fi
 	@echo "Starting Gambit Server on 0.0.0.0:1234..."
-	./build/Server
+	./build/Server --allow-debug
 
 run-client: build  ## Start a single Gambit client
 	@if [ ! -f "build/Client" ]; then \

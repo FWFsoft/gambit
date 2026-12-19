@@ -175,10 +175,29 @@ void testUnrealAim(Harness& h) {
   std::cout << "unreal aim ok\n";
 }
 
+// Random messages send heroes home and end the run. Bring both back, so the
+// rest of the messages reach a live fight and not an empty lobby.
+void keepRunGoing(Harness& h) {
+  for (int tries = 0; tries < 8; tries++) {
+    const auto& players = h.game->getPlayers();
+    const bool ann = players.at(ANN).characterId != 0;
+    const bool ben = players.at(BEN).characterId != 0;
+    if (ann && ben && h.director().inCombat()) return;
+    CharacterSelectedPacket pick;
+    pick.characterId = Arena::CharacterId::Volgore;
+    if (!ann) send(ANN, serialize(pick));
+    pick.characterId = Arena::CharacterId::Zephyr;
+    if (!ben) send(BEN, serialize(pick));
+    if (!h.director().inCombat()) h.debug(ANN, DebugCommandKind::SkipPhase);
+    h.tick(2);
+  }
+}
+
 void testFuzz(Harness& h, uint32_t seed, int count) {
   std::mt19937 rng(seed);
   auto pick = [&rng](size_t n) { return static_cast<size_t>(rng() % n); };
-  uint32_t seq = 100000;
+  static uint32_t seq = 100000;
+  int live = 0;  // messages that reached a fight with a hero in it
   for (int i = 0; i < count; i++) {
     // The sender: a player, the other player, someone unknown, the extremes.
     const uint32_t ids[] = {ANN, BEN, ANN, BEN, 0u, 1u, 99u, 0xFFFFFFFFu,
@@ -290,14 +309,24 @@ void testFuzz(Harness& h, uint32_t seed, int count) {
         break;
       }
     }
-    // The server's own debug commands are a different test: here they may
-    // only come in as noise, and are locked.
+    if (h.director().inCombat() &&
+        (h.game->getPlayers().at(ANN).characterId != 0 ||
+         h.game->getPlayers().at(BEN).characterId != 0)) {
+      live++;
+    }
+    // Debug commands are allowed here: they are noise too, and reach more of
+    // the server than a locked one would (the lock has its own test).
     send(from, bytes);
-    if (i % 25 == 0) h.tick(1 + pick(4));
+    if (i % 25 == 0) {
+      h.tick(1 + pick(4));
+      keepRunGoing(h);
+    }
     if (i % 1000 == 0) assertWorldIsReal(h);
   }
   h.tick(120);
   assertWorldIsReal(h);
+  std::cout << "  " << live << " of " << count << " in a live run\n";
+  assert(live > count / 2);  // or this test is only shaking an empty lobby
 }
 
 // A server that locked debug commands ignores them all; an open one obeys.
