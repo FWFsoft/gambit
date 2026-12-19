@@ -21,6 +21,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: One target for the zipped Windows client
+- **Decision:** `cmake --build build-win --config Release --target windows-zip`
+  builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`
+  (exes, DLLs, app-local Visual C++ runtime, assets, README.txt, VERSION.txt).
+  CI's windows-build job calls the same target; the PowerShell packaging step
+  is gone. The zip is built from an explicit list: assets come from
+  `git ls-files assets`, so settings.ini and test output cannot get in; a
+  missing DLL or readme stops the build. VERSION.txt marks a build with
+  uncommitted changes "-dirty". The zip still carries the old game name
+  (AlienArena-windows-...), for a human to decide. On macOS and Linux the
+  target stops with a message; PLAYTEST.md has the `gh` command that downloads
+  CI's latest zip.
+- **Pillars:** Tooling only; affects no pillar.
+- **Why:** Hand steps for a tester build drift from what CI ships. One script
+  has one copy of the logic. A cross-compiler was rejected: not worth the
+  weight for a build only Windows testers use.
+- **Status:** Built, needs review
+- **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
+  `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
+
 ## 2026-12-18: Direct joins the host saved in Settings
 - **Decision:** Settings has a "Host address" field (IPv4 or host name, optional
   `:port`, saved as `host=` in settings.ini, empty by default). In the lobby,

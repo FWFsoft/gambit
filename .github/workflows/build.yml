@@ -85,28 +85,11 @@ jobs:
         -DVCPKG_TARGET_TRIPLET=x64-windows
         -DGAMBIT_WITH_GROOT=OFF
 
-    - name: Build
-      run: cmake --build build-win --config Release --target Client Server --parallel
-
-    - name: Package the zip
-      shell: pwsh
-      run: |
-        $sha = "${{ github.sha }}".Substring(0, 7)
-        $name = "AlienArena-windows-$sha"
-        $dist = "dist/$name"
-        New-Item -ItemType Directory -Force $dist | Out-Null
-        Copy-Item build-win/Release/*.exe $dist
-        Copy-Item build-win/Release/*.dll $dist
-        # The Visual C++ runtime, app-local, so testers need no installer.
-        $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
-        $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Select-Object -Last 1
-        Copy-Item "$($crt.FullName)/*.dll" $dist
-        Copy-Item -Recurse assets $dist/assets
-        Copy-Item docs/windows/README.txt $dist/README.txt
-        "Alien Arena Windows test build`r`ncommit ${{ github.sha }}`r`nbuilt $(Get-Date -Format u)" | Set-Content $dist/VERSION.txt
-        Compress-Archive -Path $dist -DestinationPath "dist/$name.zip"
-        "ZIP_NAME=$name" | Out-File -Append $env:GITHUB_ENV
-        Get-ChildItem $dist | Format-Table Name, Length
+    # Builds Client and Server, then dist/AlienArena-windows-<sha>.zip and its
+    # name in ZIP_NAME (cmake/WindowsZip.cmake, cmake/MakeWindowsZip.cmake).
+    # The same one command makes the zip on a developer's Windows PC.
+    - name: Build and package the zip
+      run: cmake --build build-win --config Release --target windows-zip --parallel
 
     - name: Launch test (Server.exe, Client.exe --connect, lobby)
       shell: pwsh
