@@ -23,6 +23,7 @@
 #include "RunEndingClient.h"
 #include "RunExit.h"
 #include "RunRecap.h"
+#include "RunRecapStore.h"
 #include "ServerGameState.h"
 #include "TiledMap.h"
 #include "WorldConfig.h"
@@ -537,6 +538,64 @@ void testMomentsLog() {
   std::cout << "role moments log ok\n";
 }
 
+
+// The client's copy of a recap, and when "already shown" holds. The run
+// number restarts with every server process, so a run is told apart by the
+// server's epoch as well, and a copy that was never shown does not outlive
+// its connection.
+RunRecapPacket recapOf(uint32_t epoch, uint16_t run) {
+  RunRecapPacket p;
+  p.epoch = epoch;
+  p.run = run;
+  return p;
+}
+
+void pressTitleThenRecap() {
+  RunRecap::store().endingTitle = true;
+  assert(RunRecap::recapNext());
+  RunRecap::shown();
+  RunRecap::store().endingTitle = false;
+}
+
+void testRecapStore() {
+  RunRecap::reset();
+  // Run 1 of a server is shown...
+  RunRecap::received(recapOf(111, 1));
+  pressTitleThenRecap();
+  assert(!RunRecap::store().packet);
+  // ...and run 1 of another host (or the same host after a restart: the run
+  // number starts again) is a different run, and shows.
+  RunRecap::received(recapOf(222, 1));
+  assert(RunRecap::store().packet.has_value());
+  pressTitleThenRecap();
+
+  // A rejoin at the ending hears the same recap again: not shown twice.
+  RunRecap::received(recapOf(222, 1));
+  assert(!RunRecap::store().packet.has_value());
+  // Leaving and coming back to the same server (the memory goes with the
+  // connection, the shown run does not) hears it again: still once.
+  RunRecap::connectionChanged();
+  RunRecap::received(recapOf(222, 1));
+  assert(!RunRecap::store().packet.has_value());
+  // A second run on the same host shows its own.
+  RunRecap::received(recapOf(222, 2));
+  assert(RunRecap::store().packet.has_value());
+  pressTitleThenRecap();
+
+  // A recap that was never shown (disconnect, quit to home) is not kept into
+  // a later run, or a later server.
+  RunRecap::received(recapOf(222, 3));
+  RunRecap::store().endingTitle = true;
+  RunRecap::connectionChanged();
+  assert(!RunRecap::store().packet.has_value());
+  assert(!RunRecap::recapNext());
+  // A reconnect at the ending is sent it again, and shows it once.
+  RunRecap::received(recapOf(222, 3));
+  assert(RunRecap::store().packet.has_value());
+  pressTitleThenRecap();
+  std::cout << "recap store ok\n";
+}
+
 void testRecapOnTheServer(Harness& h) {
   constexpr uint32_t CHI = 5;
   h.join(ANN, Arena::CharacterId::Volgore);
@@ -649,6 +708,84 @@ void testRecapOnTheServer(Harness& h) {
   std::cout << "recap on the server ok\n";
 }
 
+
+// More heroes take part in a long run than there are rows (leavers, joiners,
+// stand-ins use up places): anyone in the run at the win is always listed,
+// the rest fill what is left, those who gave most first, the packet stays
+// bounded, and the crew row counts everyone.
+void testRecapManyHeroes(Harness& h) {
+  h.letDie = 0;
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.start();
+  MatchDirector& d = h.director();
+  // Ten heroes pass through; each deals more than the one before, and the
+  // first one dies before leaving (a death on a hero who may get no row).
+  uint64_t crewDamage = static_cast<uint64_t>(hit(h, ANN, 33.0f));
+  const uint32_t FIRST = 20;
+  const int GUESTS = 10;
+  for (int i = 0; i < GUESTS; i++) {
+    const uint32_t id = FIRST + i;
+    h.join(id, Arena::CharacterId::Zephyr);
+    h.tick(2);
+    crewDamage += static_cast<uint64_t>(hit(h, id, 10.0f * (i + 1)));
+    h.tick(2);
+    if (i == 0) {
+      h.letDie = id;
+      h.player(id).health = 0.0f;
+      h.tick(3);
+      h.letDie = 0;
+    }
+    send(id, serialize(AbandonMatchPacket()));
+    h.tick(3);
+  }
+  // A late hero arrives when every place is long gone, and goes down.
+  constexpr uint32_t LATE = 60;
+  h.join(LATE, Arena::CharacterId::Mina);
+  h.tick(2);
+  h.letDie = LATE;
+  h.player(LATE).health = 0.0f;
+  h.tick(3);
+  assert(d.instanceRun().deaths == 2);
+
+  d.debugFinishRun();
+  const RunRecapPacket* recap = d.runRecap();
+  assert(recap != nullptr);
+  assert(recap->rows.size() == static_cast<size_t>(RUN_RECAP_MAX_ROWS));
+  assert(serialize(*recap).size() <= RUN_RECAP_MAX_BYTES);  // bounded
+  // Everyone in the run now is listed, even the late one with nothing but a
+  // death; the leavers who gave most fill the rest.
+  assert(rowOf(*recap, ANN) && rowOf(*recap, LATE));
+  assert(rowOf(*recap, LATE)->deaths == 1);
+  const RunRecapRow* best = rowOf(*recap, FIRST + GUESTS - 1);
+  assert(best != nullptr);
+  assert(rowOf(*recap, FIRST + 1) == nullptr);  // gave least, cut
+  // The crew row is everyone's, not the rows': its damage is all that was
+  // dealt, its deaths are the run's, and "more" says how many are not shown.
+  assert(std::fabs(static_cast<double>(recap->crewDamage) -
+                   static_cast<double>(crewDamage)) <= 12.0);
+  uint64_t listed = 0;
+  for (const RunRecapRow& r : recap->rows) listed += r.damage;
+  assert(listed < recap->crewDamage);
+  assert(recap->deaths == 2);
+  assert(recap->more == GUESTS + 2 - (RUN_RECAP_MAX_ROWS - 0));
+  // The first guest died and left with little: counted in the crew, not
+  // listed.
+  assert(rowOf(*recap, FIRST) == nullptr);
+  // The wire carries it.
+  const RunRecapPacket back =
+      deserializeRunRecap(serialize(*recap).data(), serialize(*recap).size());
+  assert(back.more == recap->more && back.crewDamage == recap->crewDamage);
+  h.tick(2);
+  assert(recapsIn(h.drain()).size() == 1);
+
+  send(ANN, serialize(AbandonMatchPacket()));
+  send(LATE, serialize(AbandonMatchPacket()));
+  h.letDie = 0;
+  h.tick(8);
+  assert(d.phase() == Arena::MatchPhase::Lobby);
+  std::cout << "recap with more heroes than rows ok\n";
+}
+
 // A wipe makes no recap (today's behaviour).
 void testRecapCpuAndWipe(Harness& h) {
   h.join(ANN, Arena::CharacterId::Zephyr);
@@ -681,7 +818,9 @@ int main() {
   testEndingOnTheServer(h);
   testNobodyPressesAndAnewPick(h);
   testDisconnectAndWipe(h);
+  testRecapStore();
   testRecapOnTheServer(h);
+  testRecapManyHeroes(h);
   testRecapCpuAndWipe(h);
   std::cout << "all run exit tests passed\n";
   return 0;

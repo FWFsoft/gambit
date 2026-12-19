@@ -913,8 +913,12 @@ TEST(NetworkProtocol_BoundaryValues) {
 void test_RunRecapRoundTrip() {
   RunRecapPacket p;
   p.run = 513;
+  p.epoch = 0xDEADBEEFu;
   p.clock = 1234.5f;
   p.deaths = 11;
+  p.crewDamage = 0xFFFFFFF0u;
+  p.crewHealing = 0xFFFFFFF1u;
+  p.more = 200;
   for (int i = 0; i < RUN_RECAP_MAX_ROWS; i++) {
     RunRecapRow r;
     r.playerId = 1000u + i;
@@ -936,9 +940,11 @@ void test_RunRecapRoundTrip() {
   }
   const std::vector<uint8_t> bytes = serialize(p);
   assert(bytes.size() == RUN_RECAP_MAX_BYTES);
-  assert(RUN_RECAP_MAX_BYTES == 175);  // bounded: one packet, never fragmented
+  assert(RUN_RECAP_MAX_BYTES == 188);  // bounded: one packet, never fragmented
   const RunRecapPacket q = deserializeRunRecap(bytes.data(), bytes.size());
   assert(q.run == 513 && q.clock == 1234.5f && q.deaths == 11);
+  assert(q.epoch == 0xDEADBEEFu && q.more == 200);
+  assert(q.crewDamage == 0xFFFFFFF0u && q.crewHealing == 0xFFFFFFF1u);
   assert(q.rows.size() == p.rows.size() && q.moments.size() == p.moments.size());
   for (size_t i = 0; i < p.rows.size(); i++) {
     assert(q.rows[i].playerId == p.rows[i].playerId);

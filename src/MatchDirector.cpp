@@ -703,7 +703,9 @@ void MatchDirector::updateInstance(float dtMs) {
     }
     if (counted.insert(id).second) {
       run.deaths++;
-      roster[id].deaths++;
+      // (noteRoster ran this tick: everyone in the run is on the roster.)
+      const auto entry = roster.find(id);
+      if (entry != roster.end()) entry->second.deaths++;
       run.clock += I::DEATH_PENALTY_S;
     }
   }
@@ -792,16 +794,15 @@ void MatchDirector::endRunToLobby() {
   resetMatch();
 }
 
-// Who is in the run now is who is in its recap: a hero stays listed after
-// they leave (their numbers are part of the run), and a CPU that fills in is
-// a hero of its own. At most RUN_RECAP_MAX_ROWS.
+// Every hero that is in the run, or was, is on the roster: a hero stays
+// listed after they leave (their numbers are part of the run), and a CPU
+// that fills in is a hero of its own. Which of them get a row is decided at
+// the win (takeRecap); the roster only has a sanity bound.
 void MatchDirector::noteRoster() {
+  constexpr size_t ROSTER_MAX = 255;  // "more" is one byte
   for (const auto& [id, player] : players) {
     if (!isParticipant(player)) continue;
-    if (roster.count(id) == 0 &&
-        roster.size() >= static_cast<size_t>(RUN_RECAP_MAX_ROWS)) {
-      continue;
-    }
+    if (roster.count(id) == 0 && roster.size() >= ROSTER_MAX) continue;
     RosterEntry& entry = roster[id];
     entry.characterId = static_cast<uint8_t>(player.characterId);
     entry.cpu = isCpuPlayer(id);
@@ -810,41 +811,86 @@ void MatchDirector::noteRoster() {
 
 // The recap of a won run, as of this tick: the server's own count, before
 // anyone leaves, so every screen shows the same thing.
+//
+// Rows: at most RUN_RECAP_MAX_ROWS. Anyone in the run at the win is always
+// listed; the places left go to the heroes who were in it and are gone, those
+// who gave most first (damage plus healing, then deaths, then the lower id).
+// A hero a role moment names is kept ahead of the rest of those, so a moment
+// never names someone who is not on screen. The crew row is everyone's, rows
+// or not: crewDamage, crewHealing and deaths cover all heroes, and "more"
+// says how many have no row.
 void MatchDirector::takeRecap() {
   noteRoster();
   recap = RunRecapPacket{};
   recap.clock = run.clock;
   recap.deaths = static_cast<uint16_t>(std::min(run.deaths, 65535));
-  // People first, then the CPU heroes; each in the order they joined.
-  for (const bool cpu : {false, true}) {
-    for (const auto& [id, entry] : roster) {
-      if (entry.cpu != cpu) continue;
-      RunRecapRow row;
-      row.playerId = id;
-      row.characterId = entry.characterId;
-      row.cpu = cpu ? 1 : 0;
-      row.deaths = static_cast<uint8_t>(std::min(entry.deaths, 255));
-      recap.rows.push_back(row);
-    }
+  for (const auto& [id, entry] : roster) {
+    RunRecapRow row;
+    row.playerId = id;
+    row.characterId = entry.characterId;
+    row.cpu = entry.cpu ? 1 : 0;
+    row.deaths = static_cast<uint8_t>(std::min(entry.deaths, 255));
+    recap.rows.push_back(row);
   }
   if (hooks.recapFill) hooks.recapFill(recap);
+  auto inRun = [this](const RunRecapRow& row) {
+    auto it = players.find(row.playerId);
+    return it != players.end() && isParticipant(it->second);
+  };
   // A hero who is gone and did nothing took no part (a CPU stand-in a player
-  // replaced at the start, someone who left at once): not listed. Anyone
-  // still in the run is listed, whatever their numbers.
+  // replaced at the start, someone who left at once): not counted at all.
   recap.rows.erase(
       std::remove_if(recap.rows.begin(), recap.rows.end(),
-                     [this](const RunRecapRow& row) {
-                       auto it = players.find(row.playerId);
-                       const bool in =
-                           it != players.end() && isParticipant(it->second);
-                       return !in && row.damage == 0 && row.healing == 0 &&
-                              row.deaths == 0;
+                     [&](const RunRecapRow& row) {
+                       return !inRun(row) && row.damage == 0 &&
+                              row.healing == 0 && row.deaths == 0;
                      }),
       recap.rows.end());
+  uint64_t crewDamage = 0, crewHealing = 0;
+  for (const RunRecapRow& row : recap.rows) {
+    crewDamage += row.damage;
+    crewHealing += row.healing;
+  }
+  recap.crewDamage = static_cast<uint32_t>(std::min<uint64_t>(crewDamage, UINT32_MAX));
+  recap.crewHealing = static_cast<uint32_t>(std::min<uint64_t>(crewHealing, UINT32_MAX));
+
+  // Who gets a row: those in the run first (people before CPUs, then by id),
+  // then moment heroes, then the rest by what they gave.
+  auto named = [&](const RunRecapRow& row) {
+    for (const RunRecapMoment& m : recap.moments) {
+      if (m.heroId == row.playerId) return true;
+    }
+    return false;
+  };
+  auto tier = [&](const RunRecapRow& row) { return inRun(row) ? 0 : named(row) ? 1 : 2; };
+  std::sort(recap.rows.begin(), recap.rows.end(),
+            [&](const RunRecapRow& a, const RunRecapRow& b) {
+              if (tier(a) != tier(b)) return tier(a) < tier(b);
+              if (tier(a) == 0) {
+                if (a.cpu != b.cpu) return a.cpu < b.cpu;
+                return a.playerId < b.playerId;
+              }
+              const uint64_t ga = static_cast<uint64_t>(a.damage) + a.healing;
+              const uint64_t gb = static_cast<uint64_t>(b.damage) + b.healing;
+              if (ga != gb) return ga > gb;
+              if (a.deaths != b.deaths) return a.deaths > b.deaths;
+              return a.playerId < b.playerId;
+            });
+  const size_t took = recap.rows.size();
+  if (recap.rows.size() > static_cast<size_t>(RUN_RECAP_MAX_ROWS)) {
+    recap.rows.resize(static_cast<size_t>(RUN_RECAP_MAX_ROWS));
+  }
+  recap.more = static_cast<uint8_t>(std::min<size_t>(took - recap.rows.size(), 255));
+  // On screen: people before CPUs, each in the order they joined.
+  std::sort(recap.rows.begin(), recap.rows.end(),
+            [](const RunRecapRow& a, const RunRecapRow& b) {
+              if (a.cpu != b.cpu) return a.cpu < b.cpu;
+              return a.playerId < b.playerId;
+            });
   hasRecap = true;
   recapTaken++;
   Logger::info("Instance: recap taken, " + std::to_string(recap.rows.size()) +
-               " heroes");
+               " heroes listed, " + std::to_string(recap.more) + " more");
 }
 
 void MatchDirector::debugFinishRun() {

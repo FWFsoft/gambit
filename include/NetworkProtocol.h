@@ -802,14 +802,23 @@ struct RunRecapMoment {
 };
 struct RunRecapPacket {
   PacketType type = PacketType::RunRecap;
-  uint16_t run = 0;      // the meters' run number
+  // Which run, for a client to tell this one from one it has shown: the
+  // meters' run number restarts with every server process, so the number is
+  // paired with a per-process random epoch.
+  uint16_t run = 0;
+  uint32_t epoch = 0;
   float clock = 0.0f;    // the run's time as the HUD shows it, penalties in
-  uint16_t deaths = 0;   // the crew's total (the sum of the rows')
+  uint16_t deaths = 0;   // the whole crew's total, listed or not
+  // The whole crew's totals, from every hero that took part, so the crew row
+  // is honest when more heroes took part than there are rows.
+  uint32_t crewDamage = 0;
+  uint32_t crewHealing = 0;
+  uint8_t more = 0;      // heroes that took part but have no row
   std::vector<RunRecapRow> rows;
   std::vector<RunRecapMoment> moments;
 };
-// 1 + 2 + 4 + 2 + 1 + 1, then 15 per row and 11 per moment.
-constexpr size_t RUN_RECAP_HEAD = 11;
+// 1 + 2 + 4 + 4 + 2 + 4 + 4 + 1 + 1 + 1, then 15 per row and 11 per moment.
+constexpr size_t RUN_RECAP_HEAD = 24;
 constexpr size_t RUN_RECAP_ROW = 15;
 constexpr size_t RUN_RECAP_MOMENT = 11;
 constexpr size_t RUN_RECAP_MAX_BYTES =

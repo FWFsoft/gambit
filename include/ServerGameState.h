@@ -186,6 +186,8 @@ class ServerGameState {
   void fillRecap(RunRecapPacket& recap) const;
   void sendRecap();
   uint32_t recapSent = 0;
+  // Names this server process to a client: the run number restarts with it.
+  uint32_t recapEpoch = std::random_device{}();
 
   // Helper methods for player spawning
   Player createPlayer(uint32_t playerId);

@@ -1273,6 +1273,7 @@ run_recap.col.deaths = DEATHS
 run_recap.you = YOU
 run_recap.cpu = CPU
 run_recap.crew = THE CREW
+run_recap.more = + {count} more
 run_recap.moments = ROLE MOMENTS
 run_recap.moment.burst = OPENING BURST  {name}: {damage} damage in the first 6 s
 run_recap.moment.save = SAVES  {name}: {count}

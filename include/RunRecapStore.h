@@ -15,7 +15,11 @@ namespace RunRecap {
 struct Store {
   std::optional<RunRecapPacket> packet;  // the last recap heard, until shown
   bool endingTitle = false;              // the title on screen is the ending's
-  uint16_t shownRun = 0;                 // the run last shown (when has shown)
+  // The run last shown: the server's epoch (random per server process) with
+  // its run number, which restarts with every process. Compared together, a
+  // run on another host, or on this one after a restart, is a new run.
+  uint32_t shownEpoch = 0;
+  uint16_t shownRun = 0;
   bool hasShown = false;
 };
 
@@ -24,11 +28,21 @@ inline Store& store() {
   return s;
 }
 
-// A recap arrived (or arrived again: a rejoin hears it a second time). One
-// that was already shown is not shown twice.
+inline void reset() { store() = Store{}; }
+
+// The connection was lost or made again, or the match was left: a recap not
+// yet shown is dropped (a server at its ending sends it again to a client
+// that comes back; a server that has moved on does not). What was shown stays
+// shown, so hearing the same recap again does not show it twice.
+inline void connectionChanged() { store().packet.reset(); }
+
+// A recap arrived (or arrived again: a rejoin hears it a second time). The
+// one already shown is not shown twice.
 inline void received(const RunRecapPacket& packet) {
   Store& s = store();
-  if (s.hasShown && s.shownRun == packet.run) return;
+  if (s.hasShown && s.shownEpoch == packet.epoch && s.shownRun == packet.run) {
+    return;
+  }
   s.packet = packet;
 }
 
@@ -42,6 +56,7 @@ inline bool recapNext() {
 inline void shown() {
   Store& s = store();
   if (s.packet) {
+    s.shownEpoch = s.packet->epoch;
     s.shownRun = s.packet->run;
     s.hasShown = true;
   }

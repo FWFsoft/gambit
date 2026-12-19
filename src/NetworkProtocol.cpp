@@ -1317,8 +1317,12 @@ std::vector<uint8_t> serialize(const RunRecapPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));
   writeUint16(buffer, packet.run);
+  writeUint32(buffer, packet.epoch);
   writeFloat(buffer, packet.clock);
   writeUint16(buffer, packet.deaths);
+  writeUint32(buffer, packet.crewDamage);
+  writeUint32(buffer, packet.crewHealing);
+  writeUint8(buffer, packet.more);
   writeUint8(buffer, static_cast<uint8_t>(packet.rows.size()));
   writeUint8(buffer, static_cast<uint8_t>(packet.moments.size()));
   for (const RunRecapRow& r : packet.rows) {
@@ -1348,10 +1352,14 @@ RunRecapPacket deserializeRunRecap(const uint8_t* data, size_t size) {
   assert(data[0] == static_cast<uint8_t>(PacketType::RunRecap));
   RunRecapPacket packet;
   packet.run = readUint16(data + 1);
-  packet.clock = readFloat(data + 3);
-  packet.deaths = readUint16(data + 7);
-  const size_t rows = readUint8(data + 9);
-  const size_t moments = readUint8(data + 10);
+  packet.epoch = readUint32(data + 3);
+  packet.clock = readFloat(data + 7);
+  packet.deaths = readUint16(data + 11);
+  packet.crewDamage = readUint32(data + 13);
+  packet.crewHealing = readUint32(data + 17);
+  packet.more = readUint8(data + 21);
+  const size_t rows = readUint8(data + 22);
+  const size_t moments = readUint8(data + 23);
   assert(rows <= static_cast<size_t>(RUN_RECAP_MAX_ROWS));
   assert(moments <= static_cast<size_t>(RUN_RECAP_MAX_MOMENTS));
   assert(size == RUN_RECAP_HEAD + rows * RUN_RECAP_ROW +

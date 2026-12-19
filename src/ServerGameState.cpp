@@ -1241,6 +1241,7 @@ MeterLedgerPacket ServerGameState::meterTotals(uint32_t heroId) const {
 // plus the roles' moments. Taken once, as the run is won.
 void ServerGameState::fillRecap(RunRecapPacket& recap) const {
   recap.run = meterRun;
+  recap.epoch = recapEpoch;
   for (RunRecapRow& row : recap.rows) {
     const MeterLedgerPacket now = meterTotals(row.playerId);
     const auto base = meterBase.find(row.playerId);

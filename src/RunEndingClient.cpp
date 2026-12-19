@@ -138,6 +138,11 @@ void setUpClient(ClientPrediction& prediction, ArenaClient& arena) {
       Logger::info("Run ending: the title");
       gsm.transitionTo(GameState::TitleScreen);
     }
+    // At the home screen with a recap that was never shown (the player left
+    // the run some other way): it is not kept for a later run.
+    if (gsm.getCurrentState() == GameState::MainMenu && !g_onEndingTitle) {
+      RunRecap::connectionChanged();
+    }
     // A run is on again after a result (a restart, or the lobby): a recap
     // that was never shown is not kept into it. Seen as the result going
     // away, not as "no result yet": the recap can arrive a tick before the

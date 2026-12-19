@@ -128,11 +128,9 @@ void draw(const RunRecapPacket& recap, uint32_t localId, float shownS,
   text(dl, ImVec2(colDeaths, top - 6.0f), alpha(MUTED), 13.0f,
        Text::cstr(Text::Id::RunRecapColDeaths), true);
 
-  uint64_t crewDamage = 0, crewHealing = 0;
-  for (const RunRecapRow& r : recap.rows) {
-    crewDamage += r.damage;
-  }
-  for (const RunRecapRow& r : recap.rows) crewHealing += r.healing;
+  // The crew's totals are the server's, over every hero that took part: with
+  // more heroes than rows they are more than the rows add up to.
+  const uint64_t crewDamage = recap.crewDamage, crewHealing = recap.crewHealing;
 
   const int n = static_cast<int>(recap.rows.size());
   const float rowH = rowHeight(n);
@@ -194,6 +192,13 @@ void draw(const RunRecapPacket& recap, uint32_t localId, float shownS,
               alpha(IM_COL32(255, 255, 255, 60)));
   text(dl, ImVec2(left + 28.0f, cy + 16.0f), alpha(WHITE), 20.0f,
        Text::cstr(Text::Id::RunRecapCrew), false);
+  if (recap.more > 0) {
+    const float labelW = ImGui::GetFont()->CalcTextSizeA(
+        20.0f, 10000.0f, 0.0f, Text::cstr(Text::Id::RunRecapCrew)).x;
+    text(dl, ImVec2(left + 28.0f + labelW + 10.0f, cy + 21.0f), alpha(MUTED), 13.0f,
+         Text::fmt(Text::Id::RunRecapMore,
+                   {{"count", static_cast<int>(recap.more)}}).c_str(), false);
+  }
   text(dl, ImVec2(colDamage, cy + 14.0f), alpha(WHITE), 24.0f,
        grouped(static_cast<uint32_t>(std::min<uint64_t>(crewDamage, UINT32_MAX))).c_str(), false);
   text(dl, ImVec2(colHealing, cy + 14.0f), alpha(WHITE), 24.0f,
