@@ -822,6 +822,7 @@ hud.tooltip.cooldown = Cooldown {seconds}s
 hud.bar.passive = Passive: {name}
 hud.bar.infusions_in_pack = Infusions in pack: {count}
 hud.bar.suit_scores_pad = [BACK] suit   [Y] scores
+hud.bar.suit_scores_pad_twelve = [BACK] tap: suit   [BACK] hold: scores
 hud.bar.suit_scores = [B] suit   [O] scores
 hud.top.crash_site = CRASH SITE
 hud.top.round = ROUND {round} / {rounds}     {time}

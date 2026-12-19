@@ -42,6 +42,9 @@ constexpr float PAD_MENU_FLICK = 0.60f;      // left stick as a menu D-pad
 // (PadState::aimReach); aiming by moving uses a fixed distance.
 constexpr float PAD_AIM_MIN = 110.0f;
 constexpr float PAD_AIM_MOVING = 200.0f;
+// Twelve-slot kits: Back held this long is the scoreboard, a shorter tap is
+// the suit screen.
+constexpr float PAD_BACK_HOLD_MS = 250.0f;
 // sin(22.5 deg): splits the stick circle into eight equal move sectors.
 constexpr float PAD_SECTOR = 0.3827f;
 
@@ -119,6 +122,9 @@ InputSystem::InputSystem(ClientPrediction* clientPrediction,
         padMenuX = padMenuY = 0;
         PadState::holding = false;
         PadState::scoreboardHeld = false;
+        PadState::ltHeld = false;
+        padBackPending = false;
+        padBackHeldMs = 0.0f;
       });
 
   // Subscribe to update events to publish input state
@@ -410,6 +416,12 @@ void InputSystem::onControllerButton(const ControllerButtonEvent& e) {
     // Always take releases so a held button can never get stuck.
     padHeld &= ~bit;
     padStale &= ~bit;
+    if (bit == PadBit::Back && padBackPending) {
+      padBackPending = false;
+      if (padBackHeldMs < PAD_BACK_HOLD_MS) {
+        PadState::toggleSuitRequested = true;
+      }
+    }
     return;
   }
   padHeld |= bit;
@@ -536,11 +548,22 @@ void InputSystem::padPress(uint32_t bit) {
   }
 
   PadState::active = true;
-  if (bit == PadBit::Back) PadState::toggleSuitRequested = true;
+  if (bit == PadBit::Back) {
+    if (PadState::twelveSlot) {
+      // Decided on release: a tap is the suit, a hold is the scoreboard.
+      padBackPending = true;
+      padBackHeldMs = 0.0f;
+    } else {
+      PadState::toggleSuitRequested = true;
+    }
+  }
   // Inventory is on a stick click, out of the way: it stops your hero, so
   // it must not be easy to hit by accident in a fight.
   if (bit == PadBit::R3) padMenuKey(SDLK_i);
-  if (bit == PadBit::X) EventBus::instance().publish(InteractInputEvent{});
+  // Twelve-slot kits spend X on Q; interact is the D-pad's down.
+  if (bit == (PadState::twelveSlot ? PadBit::Down : PadBit::X)) {
+    EventBus::instance().publish(InteractInputEvent{});
+  }
 }
 
 // Where the controller wants to walk: D-pad first, then the left stick.
@@ -552,7 +575,8 @@ void InputSystem::padMoveDirection(float& x, float& y) const {
   if (held & PadBit::Left) x -= 1.0f;
   if (held & PadBit::Right) x += 1.0f;
   if (held & PadBit::Up) y -= 1.0f;
-  if (held & PadBit::Down) y += 1.0f;
+  // On a twelve-slot kit D-pad down interacts instead of walking south.
+  if ((held & PadBit::Down) && !PadState::twelveSlot) y += 1.0f;
   if (x == 0.0f && y == 0.0f &&
       std::hypot(padLeftX, padLeftY) > PAD_MOVE_DEADZONE) {
     x = padLeftX;
@@ -570,7 +594,18 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
   if (!padGameplayActive()) padStale |= padHeld;
   PadState::holding = padHeld != 0 ||
                       std::hypot(padLeftX, padLeftY) > PAD_MOVE_DEADZONE;
-  PadState::scoreboardHeld = (padHeld & PadBit::Y) != 0;
+  if (padBackPending) {
+    if ((padHeld & PadBit::Back) != 0 && padGameplayActive()) {
+      padBackHeldMs += e.deltaTime;
+    } else {
+      padBackPending = false;  // a menu opened over it: not a tap
+    }
+  }
+  PadState::scoreboardHeld =
+      PadState::twelveSlot
+          ? (padBackPending && padBackHeldMs >= PAD_BACK_HOLD_MS)
+          : (padHeld & PadBit::Y) != 0;
+  PadState::ltHeld = false;
 
   // Only publish input during Playing state
   if (GameStateManager::instance().getCurrentState() != GameState::Playing) {
@@ -605,10 +640,24 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
   if (padGameplayActive()) {
     const uint32_t held = padHeld & ~padStale;
     if (held & PadBit::RT) input.buttons |= InputButtons::Primary;
-    if (held & PadBit::LT) input.buttons |= InputButtons::Secondary;
-    if (held & PadBit::RB) input.buttons |= InputButtons::Special;
-    if (held & PadBit::LB) input.buttons |= InputButtons::Core;
-    if (held & PadBit::A) input.buttons |= InputButtons::Mobility;
+    if (PadState::twelveSlot) {
+      // Q W E / D / R / F on the face buttons and shoulders; LT is Shift.
+      if (held & PadBit::LT) {
+        input.buttons |= InputButtons::Mobility;
+        PadState::ltHeld = true;
+      }
+      if (held & PadBit::X) input.buttons |= InputButtons::Special;
+      if (held & PadBit::Y) input.buttons |= InputButtons::Secondary;
+      if (held & PadBit::B) input.buttons |= InputButtons::Core;
+      if (held & PadBit::A) input.buttons |= InputButtons::Flash;
+      if (held & PadBit::RB) input.buttons |= InputButtons::Ultimate;
+      if (held & PadBit::LB) input.buttons |= InputButtons::CoreF;
+    } else {
+      if (held & PadBit::LT) input.buttons |= InputButtons::Secondary;
+      if (held & PadBit::RB) input.buttons |= InputButtons::Special;
+      if (held & PadBit::LB) input.buttons |= InputButtons::Core;
+      if (held & PadBit::A) input.buttons |= InputButtons::Mobility;
+    }
 
     // Movement is 8-way on the wire: snap the stick to the nearest sector.
     float moveX, moveY;

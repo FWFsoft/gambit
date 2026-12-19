@@ -51,9 +51,13 @@ const char* KEYBOARD_SLOT_KEYS[Arena::SLOT_COUNT] = {
 const char* TWELVE_SLOT_KEYS[Arena::SLOT_COUNT] = {
     "AUTO", "Q", "W", "E", "", "S+Q", "S+W", "S+E",
     "R",    "",  "D", "F", "S+R", "S+D", "S+F"};
-// The controller is not mapped for the spike's new slots.
 const char* PAD_SLOT_KEYS[Arena::SLOT_COUNT] = {
     "RT", "LT", "RB", "A", "LB", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"};
+// A twelve-slot kit on a controller: RT auto, X Y B = Q W E, RB R, A D,
+// LB F, and LT held is Shift.
+const char* PAD_TWELVE_SLOT_KEYS[Arena::SLOT_COUNT] = {
+    "RT", "X", "Y",  "B",  "",       "LT+X", "LT+Y", "LT+B",
+    "RB", "",  "A",  "LB", "LT+RB", "LT+A", "LT+LB"};
 // The order the bar shows the slots in. A twelve-slot bar mirrors the keys:
 // the plain row below, the Shift row above it.
 const int CLASSIC_BAR[] = {0, 1, 2, 3, 4, 9};
@@ -79,8 +83,11 @@ Texture* abilityIcon(const char* path) {
 // the scheme decides: classic has no key for the auto-attack (RMB on an
 // enemy, or A then LMB) and the second ability on W.
 const char* slotKey(int slot, bool modern, uint32_t characterId) {
-  if (PadState::active) return PAD_SLOT_KEYS[slot];
   const Arena::KitInfo* kit = Arena::kitInfo(characterId);
+  if (PadState::active) {
+    return kit && kit->twelveSlot ? PAD_TWELVE_SLOT_KEYS[slot]
+                                  : PAD_SLOT_KEYS[slot];
+  }
   if (kit && kit->twelveSlot) return TWELVE_SLOT_KEYS[slot];
   if (!modern && slot == 0 && Arena::hasAutoAttack(characterId)) return "AUTO";
   if (!modern && slot == 1) return "W";
@@ -118,10 +125,12 @@ void panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha = 0.72f) {
 // A keyboard prompt with the controller's buttons named instead: [F]
 // (interact) becomes [X], [B] (suit) becomes [BACK]. Writes into `out`.
 const char* padPrompt(const char* prompt, char* out, size_t size) {
+  // A twelve-slot kit has X on Q: interact is the D-pad's down.
+  const char* interact = PadState::twelveSlot ? "[DOWN]" : "[X]";
   std::string result;
   for (const char* c = prompt; *c; c++) {
     if (std::strncmp(c, "[F]", 3) == 0) {
-      result += "[X]";
+      result += interact;
       c += 2;
     } else if (std::strncmp(c, "[B]", 3) == 0) {
       result += "[BACK]";
@@ -173,6 +182,7 @@ void ArenaView::renderHud() {
   if (auto me = arena->players().find(localId()); me != arena->players().end()) {
     myKit = Arena::kitInfo(me->second.state.characterId);
   }
+  PadState::twelveSlot = myKit && myKit->twelveSlot;
   if (myKit && myKit->twelveSlot) {
     if (phase != MatchPhase::Lobby) drawCompactHud();
     if (phase != MatchPhase::Lobby) drawCrewEdgeCues();
@@ -847,7 +857,8 @@ void ArenaView::drawAbilityBar() {
   };
   std::vector<Tile> tiles;
   const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
-                         ImGui::IsKeyDown(ImGuiKey_RightShift);
+                         ImGui::IsKeyDown(ImGuiKey_RightShift) ||
+                         PadState::ltHeld;
   for (int i = 0; i < barCount; i++) {
     const float x = left + i * (slotBox + gap);
     if (!twelve) {
@@ -1195,8 +1206,11 @@ void ArenaView::drawAbilityBar() {
            12.0f, buffer, false);
       text(dl, ImVec2(a.x + 8.0f, a.y + 36.0f), IM_COL32(150, 150, 165, 255),
            11.0f,
-           Text::cstr(PadState::active ? Text::Id::HudSuitScoresPad
-                                       : Text::Id::HudSuitScores),
+           Text::cstr(PadState::active
+                          ? (PadState::twelveSlot
+                                 ? Text::Id::HudSuitScoresPadTwelve
+                                 : Text::Id::HudSuitScoresPad)
+                          : Text::Id::HudSuitScores),
            false);
     }
   }
@@ -4460,7 +4474,8 @@ void ArenaView::drawCompactHud() {
   static const int TOP[cols] = {5, 6, 7, 12, 13, 14};    // Shift+Q W E R D F
   static const int BOTTOM[cols] = {1, 2, 3, -1, 10, 11};  // Q W E (R) D F
   const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
-                         ImGui::IsKeyDown(ImGuiKey_RightShift);
+                         ImGui::IsKeyDown(ImGuiKey_RightShift) ||
+                         PadState::ltHeld;
 
   auto drawTile = [&](int slot, ImVec2 a, float size, bool dim) {
     ImVec2 b(a.x + size, a.y + size);

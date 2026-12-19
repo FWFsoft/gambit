@@ -90,6 +90,12 @@ class InputSystem {
   //   Start                Pause                     (ESC)
   //   Back                 Suit infusions            (B)
   //   Y (hold)             Scoreboard                (TAB)
+  // A twelve-slot hero (PadState::twelveSlot) has this instead:
+  //   RT                   auto-attack
+  //   LT (held)            Shift: every button below gives its Shift version
+  //   X Y B                Q W E        A  D        RB  R        LB  F
+  //   D-pad down           Interact (the D-pad's other three still walk)
+  //   Back (tap / hold)    Suit infusions / Scoreboard
   //   Right stick click    Inventory                 (I)
   //
   // In menus the controller navigates instead (D-pad / stick, A, B).
@@ -98,6 +104,9 @@ class InputSystem {
   float padLeftX = 0.0f, padLeftY = 0.0f;
   float padRightX = 0.0f, padRightY = 0.0f;
   int padMenuX = 0, padMenuY = 0;  // left stick as a D-pad, for menus
+  // Twelve-slot kits: Back is a tap (suit screen) or a hold (scoreboard).
+  bool padBackPending = false;
+  float padBackHeldMs = 0.0f;
   float padAimX = 0.0f;            // aim offset from the hero, world px
   float padAimY = 0.0f;
 
