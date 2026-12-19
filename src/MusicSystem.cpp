@@ -178,28 +178,37 @@ void MusicSystem::followMatch(float dtSeconds) {
   GameState state = GameStateManager::instance().getCurrentState();
   if (state == GameState::TitleScreen || state == GameState::MainMenu ||
       state == GameState::RunRecap) {
-    // The recap keeps the title's track: it is the same moment.
+    // The title and the recap play First Contact; the home screen the lobby
+    // song (MUSIC.md).
     followMenu(state != GameState::MainMenu);
     return;
   }
-  if (menuLoop) {
-    // Out of the menus (character select, a match): the title's looping
-    // track does not carry on; the director's music fades in after it.
-    menuLoop = false;
-    if (Mix_PlayingMusic() && Mix_FadingMusic() != MIX_FADING_OUT) {
-      Mix_FadeOutMusic(PLAYLIST_FADE_MS);
-    }
-    currentPlaylist.clear();
-    currentTrack.clear();
-  }
-  // Our track finished (each plays once; the playlist moves on).
-  const bool ended = !currentPlaylist.empty() && pendingPlaylist.empty() &&
-                     !Mix_PlayingMusic();
-
   MusicDirector::Inputs in = readMatch();
   in.characterSelect = state == GameState::CharacterSelect;
-  in.trackEnded = ended;
+  // Our track finished (each plays once; the playlist moves on). A menu
+  // loop never "ends": SDL_mixer seeks it back itself.
+  in.trackEnded = !menuLoop && !currentPlaylist.empty() &&
+                  pendingPlaylist.empty() && !Mix_PlayingMusic();
+  const bool ended = in.trackEnded;
   std::string want = director.update(in, dtSeconds);
+  if (menuLoop) {
+    if (MusicDirector::carriesMenuSong(currentPlaylist, want) &&
+        pendingPlaylist.empty()) {
+      // The home screen's song carries on into character select and the
+      // lobby: the same track, still looping, not restarted.
+      want.clear();
+    } else {
+      // Out of the menus into a match (or a song the menu is not playing):
+      // the looping track fades out and the director's music fades in
+      // after it.
+      menuLoop = false;
+      if (Mix_PlayingMusic() && Mix_FadingMusic() != MIX_FADING_OUT) {
+        Mix_FadeOutMusic(PLAYLIST_FADE_MS);
+      }
+      currentPlaylist.clear();
+      currentTrack.clear();
+    }
+  }
   if (in.runEnded()) {
     // Cancel even a queued transition. Clear ownership immediately so later
     // frames cannot restart a finished track or repeatedly extend the fade.
@@ -277,7 +286,10 @@ void MusicSystem::followMenu(bool title) {
     menuLoop = false;
     return;
   }
-  if (want == currentPlaylist && pendingPlaylist.empty()) return;  // on
+  if (want == currentPlaylist && pendingPlaylist.empty() &&
+      (menuLoop || Mix_PlayingMusic())) {
+    return;  // already on (a lobby song the director started plays out)
+  }
   if (want != pendingPlaylist) {
     pendingPlaylist = want;
     Logger::info(

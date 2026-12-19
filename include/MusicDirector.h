@@ -9,7 +9,9 @@
 // logic, no audio, so the rules are testable (tests/test_music_director.cpp).
 // The rules are the designer's (docs/design/MUSIC.md):
 //
-//   Character select, lobby, intermission    "lobby" (loops)
+//   Home screen, character select, lobby,
+//   intermission                              "lobby" (the home screen's
+//                                             loop carries on, no restart)
 //   The crash intro and the first round       "first_contact" until it ends
 //   In the ship's home ring                   "landing.<mood>"
 //   Elsewhere                                 "<biome>.<mood>"
@@ -120,12 +122,19 @@ class MusicDirector {
   // runEnded() instead means silence: the audio owner must fade out.
   std::string update(const Inputs& in, float dtSeconds);
 
-  // The menu screens before a match. The title plays First Contact, which
-  // carries on over the home screen when the player presses through (no
-  // restart); a home screen reached any other way (back from a match) is
-  // silent. `playing` is the playlist now on. "" means silence.
+  // The menu screens before a match. The title (and the run recap after it)
+  // plays First Contact; the home screen, however it was reached (pressed
+  // through the title, back from a match, home after the ending), plays the
+  // lobby song, which carries on into the lobby and character select.
+  // `playing` is the playlist now on. "" means silence.
   enum class Menu { Title, Home };
   std::string menu(Menu screen, const std::string& playing) const;
+
+  // Character select and the lobby keep the song the home screen started:
+  // true when `playing` (looping from the home screen) is what update()
+  // `want`s, so the song is not restarted.
+  static bool carriesMenuSong(const std::string& playing,
+                              const std::string& want);
 
   MusicMood mood() const { return settledMood; }
   const std::string& place() const { return settledPlace; }

@@ -351,21 +351,23 @@ void testLeaveAndRejoin() {
   assert(d.update(intro, 0.016f) == "first_contact");
 }
 
-// The menus before a match: the title plays First Contact, which carries on
-// over the home screen when the player presses through (no restart); the
-// home screen reached any other way is silent.
+// The menus before a match: the title (and the recap) play First Contact; the
+// home screen, however reached, plays the lobby song, which carries on into
+// the lobby and character select without a restart.
 void testMenus() {
   using Menu = MusicDirector::Menu;
   MusicDirector d = director();
   assert(d.menu(Menu::Title, "") == "first_contact");
   assert(d.menu(Menu::Title, "first_contact") == "first_contact");
   assert(d.menu(Menu::Title, "desert.confident") == "first_contact");
-  // Pressed through: the same track, not a new one.
-  assert(d.menu(Menu::Home, "first_contact") == "first_contact");
-  // Back from a match, or nothing playing: quiet.
-  assert(d.menu(Menu::Home, "") == "");
-  assert(d.menu(Menu::Home, "desert.confident") == "");
-  // No First Contact in the playlists (a build without the music): silence.
+  // Pressed through the title: crossfade to the lobby song.
+  assert(d.menu(Menu::Home, "first_contact") == "lobby");
+  // Home after a match, after the ending (the recap's First Contact is
+  // playing), or with nothing playing: the lobby song.
+  assert(d.menu(Menu::Home, "") == "lobby");
+  assert(d.menu(Menu::Home, "desert.confident") == "lobby");
+  assert(d.menu(Menu::Home, "lobby") == "lobby");
+  // No such playlists in a build without the music: silence.
   MusicDirector none([](const std::string&) { return false; });
   assert(none.menu(Menu::Title, "") == "");
   assert(none.menu(Menu::Home, "first_contact") == "");
@@ -373,6 +375,62 @@ void testMenus() {
   MusicDirector::Inputs intro = round1();
   intro.phase = MatchPhase::Intro;
   assert(d.update(intro, 0.016f) == "first_contact");
+}
+
+// Home, then the lobby and character select, and back: one song, never
+// restarted; a run starting moves on (MusicSystem fades the loop out).
+void testHomeToLobbyCarriesOn() {
+  using Menu = MusicDirector::Menu;
+  MusicDirector d = director();
+  std::string playing = d.menu(Menu::Title, "");
+  assert(playing == "first_contact");
+  playing = d.menu(Menu::Home, playing);
+  assert(playing == "lobby");
+  // Character select: the director wants the lobby song, which is already on.
+  MusicDirector::Inputs pick;
+  pick.characterSelect = true;
+  std::string want = d.update(pick, 0.016f);
+  assert(want == "lobby");
+  assert(MusicDirector::carriesMenuSong(playing, want));
+  // The server's lobby (a match not started) is the same song.
+  MusicDirector::Inputs lobby;
+  lobby.hasMatch = true;
+  lobby.phase = MatchPhase::Lobby;
+  want = d.update(lobby, 0.016f);
+  assert(want == "lobby" && MusicDirector::carriesMenuSong(playing, want));
+  // Esc back home: still the lobby song.
+  assert(d.menu(Menu::Home, playing) == "lobby");
+  // The run starts: the crash intro wants First Contact, not the carried
+  // song, so the loop fades out and the new music follows.
+  MusicDirector::Inputs intro = round1();
+  intro.phase = MatchPhase::Intro;
+  want = d.update(intro, 0.016f);
+  assert(want == "first_contact");
+  assert(!MusicDirector::carriesMenuSong(playing, want));
+  // Not the lobby song playing: nothing to carry.
+  assert(!MusicDirector::carriesMenuSong("first_contact", "lobby"));
+  assert(!MusicDirector::carriesMenuSong("", "lobby"));
+}
+
+// After a won run: the ending's title and the recap keep First Contact (the
+// title's moment), then home plays the lobby song. A lost or left run goes
+// straight home, silent no longer.
+void testHomeAfterRun() {
+  using Menu = MusicDirector::Menu;
+  MusicDirector d = director();
+  // A match's song is on when the ending's title comes up.
+  assert(d.menu(Menu::Title, "landing.confident") == "first_contact");
+  assert(d.menu(Menu::Title, "first_contact") == "first_contact");
+  assert(d.menu(Menu::Home, "first_contact") == "lobby");
+  // Leaving a match for home (and a later rejoin) still gets the song.
+  d.leaveMatch();
+  assert(d.menu(Menu::Home, "desert.confident") == "lobby");
+  // Settings, the Heroes page, the connection panels and the pause menu are
+  // panels over the same screen, not screens: asking again while the song
+  // plays gives the same song, so nothing restarts or stops.
+  for (int frame = 0; frame < 3; ++frame) {
+    assert(d.menu(Menu::Home, "lobby") == "lobby");
+  }
 }
 
 }  // namespace
@@ -391,6 +449,8 @@ int main() {
   testRunEndAndRestart();
   testLeaveAndRejoin();
   testMenus();
+  testHomeToLobbyCarriesOn();
+  testHomeAfterRun();
   std::cout << "MusicDirector: all rules hold\n";
   return 0;
 }
