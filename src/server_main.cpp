@@ -27,10 +27,21 @@ int main(int argc, char* argv[]) {
 
   //   --map <path.tmx>    map to host (clients must load the same one)
   //   --instance          a dungeon run (default map instance0.tmx)
+  //   --port <n>          UDP port to listen on (default 1234), for a second
+  //                       server on one machine or a test
   std::string mapPath = "assets/maps/planet.tmx";
+  uint16_t port = Config::Network::PORT;
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
     if (arg == "--map" && i + 1 < argc) mapPath = argv[++i];
+    if (arg == "--port" && i + 1 < argc) {
+      const int p = std::atoi(argv[++i]);
+      if (p < 1 || p > 65535) {
+        Logger::error("--port takes a number from 1 to 65535");
+        return EXIT_FAILURE;
+      }
+      port = static_cast<uint16_t>(p);
+    }
     if (arg == "--pack-trial") MatchDirector::packTrialMode = true;
     if (arg == "--training") MatchDirector::trainingMode = true;
     if (arg == "--instance") MatchDirector::instanceMode = true;
@@ -64,7 +75,7 @@ int main(int argc, char* argv[]) {
   auto transport = std::make_unique<ENetServerTransport>();
   NetworkServer server(std::move(transport));
   if (!server.initialize(Config::Network::SERVER_BIND_ADDRESS,
-                         Config::Network::PORT)) {
+                         port)) {
     return EXIT_FAILURE;
   }
 
