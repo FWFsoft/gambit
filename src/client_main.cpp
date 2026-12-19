@@ -14,6 +14,7 @@
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
+#include "RunEndingClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -168,6 +169,14 @@ int main(int argc, char* argv[]) {
       // MPLUS_SPIKE.md: rounds are Mythic+ pack trials (with --embedded).
       MatchDirector::packTrialMode = true;
       Logger::info("Pack trial mode enabled");
+    } else if (arg == "--exit-now") {
+      // Debug (with --embedded --instance): win the run a few seconds in
+      // (default 5), the crew near the exit, to reach the ending quickly.
+      ServerGameState::debugExitNowSec = 5.0f;
+      if (i + 1 < argc && argv[i + 1][0] != '-') {
+        ServerGameState::debugExitNowSec =
+            static_cast<float>(std::atof(argv[++i]));
+      }
     } else if (arg == "--moment" && i + 1 < argc) {
       ServerGameState::debugMoment = argv[++i];
       if (i + 1 < argc && argv[i + 1][0] != '-') {
@@ -448,6 +457,8 @@ int main(int argc, char* argv[]) {
   uiSystem.setArenaView(&arenaView);
   // Scripted camera moments (CameraMomentClient.h): shared with the browser.
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
+  // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
+  RunEnding::setUpClient(clientPrediction, arenaClient);
   if (!ServerGameState::debugMoment.empty() &&
       CameraMoments::table().indexOf(ServerGameState::debugMoment) == 0) {
     Logger::error("--moment: no camera moment named '" +

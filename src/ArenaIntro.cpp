@@ -284,6 +284,63 @@ void Arena::Intro::drawOpeningShot(ImDrawList* dl, float e) {
   }
 }
 
+// The title picture: the opening shot and the bars, at rest, fitted to the
+// window (IntroShot.h). The title screen draws it with zoom 1 and alpha 1;
+// the dungeon exit's ending draws it pulled in toward the planet and faded,
+// and arrives at exactly this picture.
+void Arena::Intro::drawTitlePicture(ImDrawList* dl, ImVec2 windowSize,
+                                    ImVec2 fb, float zoom, float alpha) {
+  // The UI is laid out at 1280x720 and stretched to the window, which would
+  // squash the planet in a 4:3 or a half-width window: keep the shot round
+  // by drawing it at the window's smaller scale, centred (black around it).
+  const float fit = std::min(fb.x, fb.y);
+  const bool fitted = fb.x > 0.0f && fb.y > 0.0f && (std::fabs(fb.x - fb.y) > 0.001f);
+  if (fitted && alpha >= 1.0f) {
+    dl->AddRectFilled(ImVec2(0, 0), windowSize, IM_COL32(0, 0, 0, 255));
+  }
+  const int firstVertex = dl->VtxBuffer.Size;
+  drawOpeningShot(dl, 0.0f);
+  if (zoom != 1.0f) {
+    for (int i = firstVertex; i < dl->VtxBuffer.Size; i++) {
+      ImDrawVert& v = dl->VtxBuffer[i];
+      v.pos.x = PLANET_CENTER.x + (v.pos.x - PLANET_CENTER.x) * zoom;
+      v.pos.y = PLANET_CENTER.y + (v.pos.y - PLANET_CENTER.y) * zoom;
+    }
+  }
+  drawLetterbox(dl);
+  if (fitted) {
+    const ImVec2 c(windowSize.x * 0.5f, windowSize.y * 0.5f);
+    for (int i = firstVertex; i < dl->VtxBuffer.Size; i++) {
+      ImDrawVert& v = dl->VtxBuffer[i];
+      v.pos.x = c.x + (v.pos.x - c.x) * fit / fb.x;
+      v.pos.y = c.y + (v.pos.y - c.y) * fit / fb.y;
+    }
+    // The sky is drawn larger than the shot: black out what spills past it.
+    const float halfW = windowSize.x * 0.5f * fit / fb.x;
+    const float halfH = windowSize.y * 0.5f * fit / fb.y;
+    const ImU32 black = IM_COL32(0, 0, 0, 255);
+    const ImVec2 big(windowSize.x + 200.0f, windowSize.y + 200.0f);
+    dl->AddRectFilled(ImVec2(-100.0f, -100.0f), ImVec2(big.x, c.y - halfH),
+                      black);
+    dl->AddRectFilled(ImVec2(-100.0f, c.y + halfH), big, black);
+    dl->AddRectFilled(ImVec2(-100.0f, c.y - halfH),
+                      ImVec2(c.x - halfW, c.y + halfH), black);
+    dl->AddRectFilled(ImVec2(c.x + halfW, c.y - halfH),
+                      ImVec2(big.x, c.y + halfH), black);
+  }
+  if (alpha < 1.0f) {
+    // Fade the whole picture (it is drawn over something else): scale each
+    // vertex's alpha.
+    const float a = std::clamp(alpha, 0.0f, 1.0f);
+    for (int i = firstVertex; i < dl->VtxBuffer.Size; i++) {
+      ImDrawVert& v = dl->VtxBuffer[i];
+      const unsigned int old = (v.col >> IM_COL32_A_SHIFT) & 0xFF;
+      v.col = (v.col & ~IM_COL32_A_MASK) |
+              (static_cast<unsigned int>(old * a + 0.5f) << IM_COL32_A_SHIFT);
+    }
+  }
+}
+
 // The two bars of a cutscene. A letterbox is the last 8 vertices of what
 // the intro draws (its camera moves everything before them).
 void Arena::Intro::drawLetterbox(ImDrawList* dl) {

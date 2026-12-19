@@ -47,6 +47,12 @@ class ServerGameState {
   // human first plays a fight. Nothing else starts a moment in this build.
   static std::string debugMoment;
   static float debugMomentDelaySec;
+  // --exit-now [seconds]: the debug flag for the dungeon exit. Wins the
+  // instance run that many seconds (default 5) after a human first plays it,
+  // with the crew a short walk from the open exit. Negative: off.
+  static float debugExitNowSec;
+  // The ending's moment (assets/camera_moments.csv).
+  static constexpr const char* EXIT_MOMENT = "exit_broll";
   // Starts a named moment now (tests, the debug flag). False if unknown.
   bool startCameraMoment(const std::string& name);
   bool cameraMomentRunning() const { return moment.running(); }
@@ -124,6 +130,12 @@ class ServerGameState {
   void freezeInputs();
   // Returns true while a moment holds the fight still this tick.
   bool updateCameraMoment(float dtMs);
+  // The dungeon exit's ending (RunExit.h): starts the b-roll moment when the
+  // countdown runs out, and tells the director when it is over.
+  void updateRunEnding(float dtMs);
+  bool brollRunning = false;
+  bool debugExitFired = false;
+  float debugExitClock = 0.0f;
   void sendCameraMoment(uint32_t conn);
 
   std::unordered_map<uint32_t, CrewPilot> cpuPilots;

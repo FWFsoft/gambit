@@ -17,6 +17,14 @@ constexpr float LETTERBOX_H = 54.0f;
 // from black (the caller does) and does not draw the bars.
 void drawOpeningShot(ImDrawList* dl, float elapsed);
 
+// The title screen's picture: drawOpeningShot at rest plus the bars, fitted
+// to the window (windowSize in UI units, fb the framebuffer scale, as ImGui
+// reports them). zoom pulls it in toward the planet (1 = at rest) and alpha
+// fades it over what is below (1 = opaque). zoom 1 and alpha 1 is exactly the
+// title; the dungeon exit's ending arrives there from the overworld.
+void drawTitlePicture(ImDrawList* dl, ImVec2 windowSize, ImVec2 fb,
+                      float zoom = 1.0f, float alpha = 1.0f);
+
 // The letterbox bars. Draw them after everything the intro's camera moves.
 void drawLetterbox(ImDrawList* dl);
 

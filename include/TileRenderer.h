@@ -31,6 +31,16 @@ class TileRenderer {
   // is lit by its light map whenever a scene is open.
   void setPresentation(const PresentationLayer* layer) { presentation = layer; }
 
+  // A second renderer for another map on the same tileset (the dungeon exit's
+  // overworld b-roll): takes the tileset and the ground detail from the one
+  // that has already drawn, so nothing is decoded again, and draws only the
+  // tiles whose centre lies inside the world rectangle (the b-roll's path).
+  // Call both before the first render. False if `from` has not drawn yet.
+  bool adoptTextures(const TileRenderer& from);
+  void setRegion(float minX, float maxX, float minY, float maxY);
+  // Builds the vertices now, so the first frame that shows the map does not.
+  void prime(const TiledMap& map);
+
  private:
   Camera* camera;
   SpriteRenderer* spriteRenderer;
@@ -50,6 +60,10 @@ class TileRenderer {
   GLint uniformDetailParams;
   GLint uniformWaterParams;
   GLuint detailTexture = 0;  // ground detail array, 0 if the map has none
+  bool ownsDetail = true;    // false: borrowed from another renderer
+  bool hasRegion = false;
+  float regionMinX = 0.0f, regionMaxX = 0.0f, regionMinY = 0.0f,
+        regionMaxY = 0.0f;
   // x, y, u, v, shade, ground x, ground y, material layer
   static constexpr int FLOATS_PER_VERTEX = 8;
   std::vector<float> batchVertices;

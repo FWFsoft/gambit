@@ -37,6 +37,7 @@
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
 #include "IntroShot.h"
+#include "RunEndingClient.h"
 #include "TitleScreen.h"
 #include "Text.h"
 #include "HomeScreen.h"
@@ -103,7 +104,20 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   // The prompt's pulse starts from its dimmest each time the title shows.
   EventBus::instance().subscribe<GameStateChangedEvent>(
       [this](const GameStateChangedEvent& e) {
-        if (e.newState == GameState::TitleScreen) titleShownAt = currentTime;
+        if (e.newState == GameState::TitleScreen) {
+          titleShownAt = currentTime;
+          titlePromptFrom = -1.0f;
+          if (RunEnding::takeTitleFromEnding()) {
+            titleShownAt = currentTime - Title::FADE_IN_S;
+            titlePromptFrom = currentTime;
+          }
+        }
+        // The press that leaves the ending's title: out of the run, home.
+        if (e.previousState == GameState::TitleScreen &&
+            e.newState != GameState::TitleScreen && this->clientPrediction) {
+          RunEnding::onTitlePressed(*this->clientPrediction);
+          awayCharacterId = 0;
+        }
       });
 
   EventBus::instance().subscribe<RenderEvent>(
@@ -315,39 +329,8 @@ void UISystem::renderTitleScreen() {
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
                    ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground);
   ImDrawList* shot = ImGui::GetWindowDrawList();
-  // The UI is laid out at 1280x720 and stretched to the window, which would
-  // squash the planet in a 4:3 or a half-width window: keep the shot round
-  // by drawing it at the window's smaller scale, centred (black around it).
-  const ImVec2 fb = ImGui::GetIO().DisplayFramebufferScale;
-  const float fit = std::min(fb.x, fb.y);
-  const bool fitted = fb.x > 0.0f && fb.y > 0.0f &&
-                      (std::fabs(fb.x - fb.y) > 0.001f);
-  if (fitted) {
-    shot->AddRectFilled(ImVec2(0, 0), windowSize, IM_COL32(0, 0, 0, 255));
-  }
-  const int firstVertex = shot->VtxBuffer.Size;
-  Arena::Intro::drawOpeningShot(shot, 0.0f);
-  Arena::Intro::drawLetterbox(shot);
-  if (fitted) {
-    const ImVec2 c(windowSize.x * 0.5f, windowSize.y * 0.5f);
-    for (int i = firstVertex; i < shot->VtxBuffer.Size; i++) {
-      ImDrawVert& v = shot->VtxBuffer[i];
-      v.pos.x = c.x + (v.pos.x - c.x) * fit / fb.x;
-      v.pos.y = c.y + (v.pos.y - c.y) * fit / fb.y;
-    }
-    // The sky is drawn larger than the shot: black out what spills past it.
-    const float halfW = windowSize.x * 0.5f * fit / fb.x;
-    const float halfH = windowSize.y * 0.5f * fit / fb.y;
-    const ImU32 black = IM_COL32(0, 0, 0, 255);
-    const ImVec2 big(windowSize.x + 200.0f, windowSize.y + 200.0f);
-    shot->AddRectFilled(ImVec2(-100.0f, -100.0f),
-                        ImVec2(big.x, c.y - halfH), black);
-    shot->AddRectFilled(ImVec2(-100.0f, c.y + halfH), big, black);
-    shot->AddRectFilled(ImVec2(-100.0f, c.y - halfH),
-                        ImVec2(c.x - halfW, c.y + halfH), black);
-    shot->AddRectFilled(ImVec2(c.x + halfW, c.y - halfH),
-                        ImVec2(big.x, c.y + halfH), black);
-  }
+  Arena::Intro::drawTitlePicture(shot, windowSize,
+                                 ImGui::GetIO().DisplayFramebufferScale);
   // Up from black, a little faster than the intro's own fade.
   const float black = 1.0f - std::min(1.0f, shown / Title::FADE_IN_S);
   if (black > 0.0f) {
@@ -372,8 +355,10 @@ void UISystem::renderTitleScreen() {
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs |
                    ImGuiWindowFlags_AlwaysAutoResize);
 
-  const float alpha =
-      Title::promptAlpha(shown) * (1.0f - black);
+  float alpha = Title::promptAlpha(shown) * (1.0f - black);
+  if (titlePromptFrom >= 0.0f) {
+    alpha *= std::min(1.0f, (currentTime - titlePromptFrom) / 0.6f);
+  }
   ImGui::SetWindowFontScale(1.35f);
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.92f, 0.95f, 1.0f, alpha));
   ImGui::TextUnformatted(Text::cstr(Text::Id::MenuPressAnyKey));

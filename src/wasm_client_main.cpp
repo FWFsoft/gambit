@@ -14,6 +14,7 @@
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
+#include "RunEndingClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -152,6 +153,8 @@ int main(int argc, char* argv[]) {
   // Scripted camera moments: the in-page server can start one, so this
   // client must play it (shared with the native client).
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
+  // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
+  RunEnding::setUpClient(clientPrediction, arenaClient);
   // Esc closes the settings panel or suit screen before it pauses.
   inputSystem.setOverlayCloser(
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });

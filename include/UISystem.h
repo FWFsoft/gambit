@@ -159,6 +159,10 @@ class UISystem {
   // Title screen assets
   Texture* titleScreenBackground;
   float titleShownAt;  // currentTime when the title last appeared
+  // The dungeon exit's ending lands on the title with the picture already
+  // up: no fade from black, and the prompt fades in from this time. -1 for
+  // an ordinary title.
+  float titlePromptFrom = -1.0f;
 
   // Character selection state
   uint32_t hoveredCharacterId;   // Character mouse is over (0 = none)

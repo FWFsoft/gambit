@@ -12,6 +12,7 @@
 #include "Enemy.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "RunExit.h"
 
 class AbilitySystem;
 class EnemySystem;
@@ -179,6 +180,16 @@ class MatchDirector {
     float finishX = 0.0f, finishY = 0.0f, finishR = 0.0f;
   };
   const InstanceRun& instanceRun() const { return run; }
+  // The way out of a won run (RunExit.h): an exit opens in the last room when
+  // the last boss falls. Off until a map names where it stands, so the sim
+  // and maps without one keep the old result-then-restart.
+  void setInstanceExit(float x, float y) { exitRun.place(x, y); }
+  void setExitEnabled(bool on) { exitRun.setEnabled(on); }
+  const RunExit::Machine& exitState() const { return exitRun; }
+  // The b-roll moment ran out (or never started): the title picture.
+  void onExitBrollEnded() { exitRun.brollEnded(); }
+  // --exit-now: win the run on the spot and open the exit, the crew near it.
+  void debugFinishRun();
   // A Warden's prisoner broke free at (x, y) (issue #108): it drops scrap
   // and maybe an infusion, and whoever freed it scores.
   void onPrisonerFreed(float x, float y, uint32_t freerId);
@@ -188,6 +199,9 @@ class MatchDirector {
 
  private:
   InstanceRun run;
+  RunExit::Machine exitRun;
+  void updateExit(float dtMs);
+  void endRunToLobby();
   std::unordered_set<uint32_t> counted;  // instance: deaths already counted
   void updateInstance(float dtMs);
   void startInstanceRun();

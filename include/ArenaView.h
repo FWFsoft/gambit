@@ -250,6 +250,11 @@ class ArenaView {
   bool introSkipSent = false;
   unsigned int introGlowTexture = 0;
   bool renderIntro(float dt);  // true while the intro owns the frame
+  // The dungeon exit (ArenaEnding.cpp): the b-roll that owns the frame after
+  // a won run, the ring where the crew leaves, and its minimap marker.
+  bool renderEnding();
+  void drawExit(ImDrawList* dl);
+  void drawExitOnMinimap(ImDrawList* dl);
   void drawIntroSpace(ImDrawList* dl, float elapsed);
   void drawIntroSkip(ImDrawList* dl, float elapsed, float dt);
   unsigned int introGlow();

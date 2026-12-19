@@ -1108,6 +1108,7 @@ void ArenaView::render() {
   suitShownThisFrame = false;
 
   if (renderIntro(dt)) return;
+  if (renderEnding()) return;
   updateFog();
   // The background draw list sits under every ImGui window: the world.
   renderWorld(ImGui::GetBackgroundDrawList());
@@ -1753,6 +1754,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
 
 void ArenaView::drawGround(ImDrawList* dl) {
   drawBlockedEdges(dl);
+  drawExit(dl);
   const MatchStatePacket& match = arena->match();
   Arena::MatchPhase phase = arena->phase();
   bool fighting = phase == Arena::MatchPhase::Round ||
