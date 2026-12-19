@@ -21,6 +21,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: The game runs at real speed on every machine
+- **Decision:** The game loop follows a fixed schedule of 60 ticks a second
+  (`FramePacer`). Before, each tick was timed from the end of the last sleep,
+  so a system that sleeps too long slowed the game down for good (and one
+  that sleeps exactly ran it about 3% fast, by calculation). On a Mac
+  hosting a run, 30 s of game took 40 s; now it takes 31. After a short
+  stall the loop catches up; more than 100 ms behind, the rest is let go.
+  Fights, cooldowns and the run timer are as designed, so a host that ran
+  slow now feels faster. The browser build and the demo recorder pace
+  themselves and are unchanged.
+- **Pillars:** Clarity (a telegraph lasts as long as it says) and Strategic
+  Crunch (a minute on the run timer is a minute). No numbers were tuned.
+- **Why:** Runs must not play at a different speed depending on who hosts. A
+  finer sleep alone was rejected: it makes the error smaller, not zero.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/FramePacer.h`, `src/GameLoop.cpp`,
+  `tests/test_frame_pacer.cpp`
+
 ## 2026-12-19: Meter windows remember their layout
 - **Decision:** Each meter window's stat, segment, collapsed, locked and docked
   state, size and (if undocked) position are saved to

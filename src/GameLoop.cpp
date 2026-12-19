@@ -47,6 +47,7 @@ void GameLoop::tick() {
       EventBus::instance().publish(RenderEvent{1.0f});
       EventBus::instance().publish(SwapBuffersEvent{});
     }
+    pacer.restart();
     lastFrameTime = std::chrono::steady_clock::now();
     return;
   }
@@ -61,13 +62,10 @@ void GameLoop::tick() {
   // Swap buffers after all rendering is complete
   EventBus::instance().publish(SwapBuffersEvent{});
 
-  // Sleep to maintain 60 FPS
   auto endTime = std::chrono::steady_clock::now();
   float frameDuration =
       std::chrono::duration<float, std::milli>(endTime - lastFrameTime)
           .count();
-
-  float sleepTime = TARGET_DELTA_MS - frameDuration;
 
   // Tiger Style: Warn if frame rate drops significantly (> 30ms = 33 FPS)
   // Only log significant performance issues to reduce noise
@@ -91,9 +89,15 @@ void GameLoop::tick() {
     }
   }
 
-  if (sleepTime > 0) {
-    SDL_Delay(static_cast<uint32_t>(sleepTime));
-  }
+  // On a schedule, not "a frame's time from now": a sleep that runs long is
+  // made up by the next wait (FramePacer.h). Rounded down to whole ms; the
+  // schedule makes that up too.
+  const double nowMs =
+      std::chrono::duration<double, std::milli>(
+          std::chrono::steady_clock::now().time_since_epoch())
+          .count();
+  const double waitMs = pacer.waitAfterTick(nowMs);
+  if (waitMs >= 1.0) SDL_Delay(static_cast<uint32_t>(waitMs));
 
   lastFrameTime = std::chrono::steady_clock::now();
 #endif
