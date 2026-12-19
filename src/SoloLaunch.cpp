@@ -87,3 +87,7 @@ bool startSoloClient() {
 bool startTrainingClient() {
   return startClientWith(LobbyScreen::trainingArguments(), "Training");
 }
+
+bool startDirectClient(const std::string& address) {
+  return startClientWith(LobbyScreen::directArguments(address), "Direct");
+}
