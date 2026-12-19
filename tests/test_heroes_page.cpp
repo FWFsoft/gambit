@@ -226,6 +226,20 @@ void testNavigation() {
   }
 }
 
+// A hero you move to starts at the top, however far the last was scrolled.
+void testNewHeroStartsAtTheTop() {
+  Harness h;
+  h.frames(4);
+  assert(h.last.bodyOverflows);
+  h.press(ImGuiKey_PageDown);
+  // The page key scrolls; it does not also move to another hero.
+  assert(h.state.selected == heroOrder()[0]);
+  assert(h.last.bodyScroll > 0.0f);
+  h.press(ImGuiKey_DownArrow);
+  assert(h.state.selected == heroOrder()[1]);
+  assert(h.last.bodyScroll == 0.0f);
+}
+
 void testEveryHeroDraws() {
   // Every hero's page draws, with and without a story, in every scheme.
   for (uint32_t id : heroOrder()) {
@@ -280,6 +294,7 @@ int main() {
   testStoryParsing();
   testShippedStoryFile();
   testNavigation();
+  testNewHeroStartsAtTheTop();
   testEveryHeroDraws();
   testBack();
   testEmptyRosterDoesNotCrash();

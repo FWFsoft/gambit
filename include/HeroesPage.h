@@ -93,7 +93,7 @@ struct State {
   uint32_t selected = 0;           // 0: the first hero
   std::optional<uint32_t> focusRequest;  // put keyboard focus here
   bool firstFrame = true;
-  float scrollRequest = 0.0f;
+  uint32_t shown = 0;              // whose details were drawn last
 };
 
 struct Context {
@@ -108,6 +108,7 @@ struct Result {
   bool back = false;                   // the Back button was pressed
   uint32_t focusedHero = 0;            // the hero keyboard focus is on
   bool bodyOverflows = false;          // the detail pane has a scrollbar
+  float bodyScroll = 0.0f;             // how far down the detail pane is
 };
 
 // Draws the page over the whole display. Call between NewFrame and Render.

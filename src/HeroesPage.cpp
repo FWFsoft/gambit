@@ -1,5 +1,7 @@
 #include "HeroesPage.h"
 
+#include <imgui_internal.h>  // SetKeyOwner
+
 #include <algorithm>
 #include <cassert>
 #include <fstream>
@@ -478,7 +480,15 @@ Result draw(State& state, const Context& ctx, ImVec2 display) {
   ImGui::SetWindowFontScale(scale);
   const CharacterDefinition* shown = registry.getCharacter(state.selected);
   if (shown) {
+    // Another hero starts at the top, whatever the last one was scrolled to.
+    if (state.shown != shown->id) ImGui::SetScrollY(0.0f);
+    state.shown = shown->id;
+    result.bodyScroll = ImGui::GetScrollY();
     // Page keys and the pad's shoulders scroll (nothing in here takes focus).
+    // Owned here, or Dear ImGui's own navigation also jumps down the hero list.
+    const ImGuiID owner = ImGui::GetID("##pageKeys");
+    ImGui::SetKeyOwner(ImGuiKey_PageDown, owner);
+    ImGui::SetKeyOwner(ImGuiKey_PageUp, owner);
     const float page = ImGui::GetWindowHeight() * 0.85f;
     if (ImGui::IsKeyPressed(ImGuiKey_PageDown) ||
         ImGui::IsKeyPressed(ImGuiKey_GamepadR1)) {
