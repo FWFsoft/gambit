@@ -21,6 +21,29 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: The lobby song plays on the home screen and carries through the lobby
+- **Decision:** Pressing through the title crossfades First Contact to the
+  lobby song (the intermission and select track, jazzy), using the existing
+  1.5 s fades. The title keeps First Contact. The home screen plays the lobby
+  song however it is reached (from the title, back from a match, after the
+  ending); it loops and carries on, not restarted, into the lobby and
+  character select and back. A run starting fades it out and the run's music
+  fades in. After a won run the ending's title and the recap keep First
+  Contact (the simplest thing: they are the title's moment, as before) and
+  home then fades to the lobby song. Settings, the Heroes page, the connection
+  panels and the pause menu are panels over a screen and leave the song alone.
+  Solo, Training and Direct start a new client process: the song starts again
+  there (fading in); no hand-off. Music volume and mute apply as before.
+- **Pillars:** Clarity (the home screen sounds like a calm place, the run like
+  a different one). Does not touch the later "crash intro" card: First Contact
+  from the title is unchanged and only the home screen differs.
+- **Why:** The client should feel lighter than the opening. Silence at home
+  after a match felt like a bug. Carrying the same looping track avoids the
+  restart gap on every screen change.
+- **Status:** Built, needs review
+- **Where:** `MusicDirector::menu`, `carriesMenuSong`, `MusicSystem::followMatch`,
+  docs/design/MUSIC.md
+
 ## 2026-12-18: One target for the zipped Windows client
 - **Decision:** `cmake --build build-win --config Release --target windows-zip`
   builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`

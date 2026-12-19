@@ -153,9 +153,14 @@ void MusicDirector::leaveMatch() {
 }
 
 std::string MusicDirector::menu(Menu screen, const std::string& playing) const {
+  (void)playing;  // every menu screen has one song, whatever was playing
   if (screen == Menu::Title) return has("first_contact") ? "first_contact" : "";
-  return playing == "first_contact" && has("first_contact") ? "first_contact"
-                                                             : "";
+  return has("lobby") ? "lobby" : "";
+}
+
+bool MusicDirector::carriesMenuSong(const std::string& playing,
+                                    const std::string& want) {
+  return playing == "lobby" && want == "lobby";
 }
 
 std::string MusicDirector::update(const Inputs& in, float dt) {
