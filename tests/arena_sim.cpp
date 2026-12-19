@@ -206,6 +206,13 @@ class Simulation {
                       collision.get(), &map);
     state = std::make_unique<ServerGameState>(server.get(), world, managedCrew,
                                               seed);
+    // The way out of a won run (RunExit.h) waits for humans to walk to it,
+    // then goes home to the lobby. The sim's crew never walks there, so the
+    // exit stays shut and a won run restarts, as --autoplay does: the walk
+    // check's "a fresh run started after the win" depends on it.
+    if (MatchDirector::instanceMode) {
+      state->getMatchDirector()->setExitEnabled(false);
+    }
   }
 
   bool setPilotSkill(const std::string& name, int skill) {
