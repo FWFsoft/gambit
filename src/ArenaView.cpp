@@ -754,13 +754,16 @@ std::string actionClip(const std::string& character, int slot,
   }
   if (character == "Wade") {
     // The server picks the form (Arena::WadeForm); play what it threw.
-    // Stand-ins from his first boxing clips until the Mixamo set is in
-    // (docs/design/wade-kit.md; art/models/README.md, Wade's list).
+    // Clips are Mixamo takes retargeted onto him
+    // (docs/design/wade-mixamo-list.md). The held states (on the canvas, on
+    // the stool, in the guard) are played from his kit bits instead; see
+    // wadeHeldClip.
     switch (variant) {
     case Arena::WadeForm::Jab:
     case Arena::WadeForm::Paw:
       return "jab";
     case Arena::WadeForm::Cross:
+    case Arena::WadeForm::GuardRelease: // the counter out of the guard
       return "cross";
     case Arena::WadeForm::LeadHook:
       return "hook_L";
@@ -768,23 +771,27 @@ std::string actionClip(const std::string& character, int slot,
       return "hook_R";
     case Arena::WadeForm::BodyJab:
     case Arena::WadeForm::BodyCross:
-      return "cross_body";
+      return "body";
     case Arena::WadeForm::LiverShot:
-      return "hook_body";
+      return "liver";
     case Arena::WadeForm::Uppercut:
     case Arena::WadeForm::FinalRound:
-      return "uppercut_R";
+      return "uppercut";
     case Arena::WadeForm::Step:
-      return "roll";
+      return "step";
     case Arena::WadeForm::Slip:
-    case Arena::WadeForm::Guard:
       return "slip";
-    case Arena::WadeForm::GuardRelease:
-      return "haymaker";
+    case Arena::WadeForm::Guard:
+      return "guard";
+    case Arena::WadeForm::Sit:
+    case Arena::WadeForm::PickCall:
+      return "sit";
+    case Arena::WadeForm::KoNod:
+      return "ko_nod";
     case Arena::WadeForm::Rise:
-      return "uppercut_L";
+      return "get_up";
     default:
-      return ""; // the stool, a call taken, the nod: no clip yet
+      return "";
     }
   }
   if (character == "Suds") {
@@ -2961,6 +2968,30 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
         clip = rise;
         elapsed = sinceRise;
         anim.clip.clear();
+      }
+    }
+    if (!clip && state.characterId == Arena::CharacterId::Wade) {
+      // Held states come from his kit bits, not a cast: down on the canvas,
+      // on the stool, or holding the guard. Each plays its clip once and
+      // holds the last frame until the bit clears.
+      using namespace Arena::Tuning;
+      uint8_t held = (state.kitMode & WADE_DOWN_BIT)      ? WADE_DOWN_BIT
+                     : (state.kitMode & WADE_SITTING_BIT) ? WADE_SITTING_BIT
+                     : (state.kitMode & WADE_GUARD_BIT)   ? WADE_GUARD_BIT
+                                                          : 0;
+      WadeView& wv = wadeViews[state.playerId];
+      if (held != wv.held) {
+        wv.held = held;
+        wv.since = timeSeconds;
+      }
+      if (held != 0 && !dead) {
+        clip = actor->find(held == WADE_DOWN_BIT      ? "knockdown"
+                           : held == WADE_SITTING_BIT ? "sit"
+                                                      : "guard");
+        if (clip) {
+          elapsed = timeSeconds - wv.since;
+          anim.clip.clear();
+        }
       }
     }
     const bool gravonDrawn =

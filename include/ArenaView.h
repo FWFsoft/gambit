@@ -167,6 +167,14 @@ class ArenaView {
     bool seen = false;
   };
   std::unordered_map<uint32_t, GravonView> gravonViews;
+  // Wade: which held state (on the canvas, on the stool, in the guard) the
+  // server says he is in, and since when, to play its clip through once and
+  // hold the last frame.
+  struct WadeView {
+    uint8_t held = 0;  // one of the WADE_*_BIT held bits, or 0
+    float since = -100.0f;
+  };
+  std::unordered_map<uint32_t, WadeView> wadeViews;
   void updateGravonView(const PlayerState& state);
   // The blade alone: stuck in the floor (direction < 0) or on a carrier's
   // back facing `direction`.

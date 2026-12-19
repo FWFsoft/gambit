@@ -21,6 +21,42 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: Wade's kit animations come from Mixamo
+- **Decision:** Wade's 18 kit forms now play 14 Mixamo takes retargeted
+  onto his model, in place of the stand-ins from his first hand-keyed
+  boxing clips. Jab and Paw: a lead jab. Cross and GuardRelease: a cross.
+  LeadHook and RearHook: one head hook, mirrored for the right hand. Body
+  jab and body cross: a body jab. LiverShot: a long body hook. Uppercut and
+  The Final Round: a rear uppercut. Step: a boxing step. Slip: a dodge.
+  Guard: a high center block. Beat the Count: knocked down, then getting up
+  (Rise). The stool and taking a call: stand to sit. KoNod: one hard nod.
+  His idle, run, hit and death stay as they were. The list and the picked
+  titles are in `docs/design/wade-mixamo-list.md`.
+  - Each clip eases in from his square guard and back out to it, because
+    the Mixamo boxer stands bladed and a straight cut would snap his stance.
+  - The knockdown, the stool and the guard now hold while the server holds
+    them (WADE_DOWN_BIT, WADE_SITTING_BIT, WADE_GUARD_BIT): the clip plays
+    once and holds its last frame. Before this, he stood in his idle while
+    down or sitting.
+- **Pillars:** Clarity: every punch now reads as its own shape (a straight,
+  a hook, a body shot, an uppercut), so teammates can tell what he threw.
+  The held states show what the HUD already says: he is down and counting,
+  or on the stool. Strategic Crunch: being down or sitting is a time cost,
+  and now it can be seen. The KO nod is one firm nod, not a celebration,
+  because that suits his by-the-book character.
+- **Why:** Noah asked for his kit from Mixamo, as Isaac, Volgore and Zephyr
+  were done. Rejected: separate takes for the lead and rear hooks (Mixamo's
+  Mirror gives the other hand of the same punch, so the pair match), and
+  hand-keying the knockdown and the stool (Mixamo has both). Some clips
+  share a take (body jab and body cross, uppercut and The Final Round), so
+  those pairs differ only in their effects, not their pose. That is a small
+  cost to Clarity, flagged here.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/_wade_mesh.py` (MOCAP_KIT),
+  `art/models/mocap/Wade_*.json`, `assets/sprites/actors/Wade.png`,
+  `src/ArenaView.cpp` (Wade's clip switch and held states),
+  `include/ArenaView.h` (WadeView)
+
 ## 2026-12-19: Wade's kit, the Boxer (part 1: the twelve buttons)
 - **Decision:** Wade's prototype kit (Simple Punches, Uppercuts, Slip, Roll)
   is replaced by the twelve-button Boxer from Noah's dossier

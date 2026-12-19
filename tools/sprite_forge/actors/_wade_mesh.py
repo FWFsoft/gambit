@@ -81,7 +81,109 @@ def current():
 
 
 def clips():
-    return anim.bake(current(), rig(), guard())
+    """His idle, run, hit and death from the saved animation, and his kit
+    from Mixamo (MOCAP_KIT). The first boxing clips that stood in for the
+    kit are left out of the sheet."""
+    keep = {"idle", "run", "hit", "death"}
+    baked = [c for c in anim.bake(current(), rig(), guard()) if c.name in keep]
+    return baked + mocap_kit()
+
+
+# ---------------------------------------------------------------------------
+# The kit from Mixamo (docs/design/wade-mixamo-list.md)
+# ---------------------------------------------------------------------------
+
+# Mixamo takes retargeted onto him (tools/sprite_forge/mixamo.py) and saved
+# as art/models/mocap/Wade_<take>.json. name: (take, window of the take
+# (0..1), frames, fps, blend). Windows were picked from each take's motion
+# profile (where the body moves). None loop: the held states (guard, the
+# stool, the canvas) hold their last frame (src/ArenaView.cpp). The game
+# names which clip each Arena::WadeForm plays in src/ArenaView.cpp.
+#
+# The Mixamo boxer stands bladed (hips about 45 degrees side-on) and Wade's
+# guard is a square peek-a-boo, so a clip cut straight in would snap his
+# stance. `blend` eases from his guard into the take ("in"), back out to it
+# at the end ("out"), or both. The punches keep the take's own aim: the jab
+# lands straight ahead because of the blade.
+MOCAP_KIT = {
+    "jab": ("jab", (0.0, 0.5), 8, 20, "both"),                # Q, the auto
+    "cross": ("cross", (0.3, 0.72), 9, 22, "both"),           # W, Guard's counter
+    "hook_L": ("hook", (0.08, 0.55), 9, 20, "both"),          # E, lead hand
+    "hook_R": ("hook_mirror", (0.08, 0.55), 9, 20, "both"),   # E, rear hand
+    "body": ("body_jab", (0.0, 0.5), 8, 20, "both"),          # Shift-Q, Shift-W
+    "liver": ("liver", (0.22, 0.55), 9, 18, "both"),          # Shift-E
+    "uppercut": ("uppercut", (0.05, 0.5), 10, 18, "both"),    # F, R
+    "step": ("step", (0.0, 1.0), 6, 24, "both"),              # D
+    "slip": ("slip", (0.18, 0.42), 7, 16, "both"),            # Shift-D
+    "guard": ("guard", (0.0, 0.25), 6, 16, "in"),             # Shift-R held
+    "knockdown": ("knockdown", (0.15, 0.9), 12, 12, "in"),    # Beat the Count: down
+    "get_up": ("get_up", (0.0, 0.8), 14, 14, "out"),          # ...and up
+    "sit": ("sit", (0.0, 0.92), 12, 12, "in"),                # Shift-F, the stool
+    "ko_nod": ("ko_nod", (0.0, 0.5), 8, 14, "both"),          # the knockout nod
+}
+BLEND_IN = 0.25     # of the clip, eased from the guard into the take
+BLEND_OUT = 0.3     # ...and from the take back to the guard
+GUARD_HEIGHT = -0.03   # the hips' drop in his idle guard
+
+
+def _load_mocap(take):
+    import json
+    path = os.path.join(REPO, f"art/models/mocap/Wade_{take}.json")
+    assert os.path.exists(path), f"missing {path}: retarget it with mixamo.py"
+    with open(path) as f:
+        return json.load(f)
+
+
+def _weight(u, blend):
+    """How much of the take shows at u (0..1): 0 is his guard."""
+    def smooth(x):
+        x = min(1.0, max(0.0, x))
+        return x * x * (3 - 2 * x)
+    w = 1.0
+    if blend in ("in", "both"):
+        w = min(w, smooth(u / BLEND_IN))
+    if blend in ("out", "both"):
+        w = min(w, smooth((1.0 - u) / BLEND_OUT))
+    return w
+
+
+def _mix(a, b, w):
+    """Joint angles from a toward b, each the short way round."""
+    out = []
+    for x, y in zip(a, b):
+        d = (y - x + 180.0) % 360.0 - 180.0
+        out.append(x + d * w)
+    return tuple(out)
+
+
+def mocap_clip(name, spec, base):
+    from forge import Clip, Key
+    take, (w0, w1), frames, fps, blend = spec
+    assert 0.0 <= w0 < w1 <= 1.0, f"{name}: bad window {w0}..{w1}"
+    assert blend in ("in", "out", "both"), f"{name}: bad blend {blend}"
+    data = _load_mocap(take)
+    src = data["frames"]
+    last = len(src) - 1
+    a, b = int(round(w0 * last)), int(round(w1 * last))
+    keys = []
+    for i in range(frames):
+        u = i / max(1, frames - 1)
+        fr = src[min(last, int(round(a + (b - a) * u)))]
+        w = _weight(u, blend)
+        pose = dict(base)
+        for j, v in fr["pose"].items():
+            pose[j] = _mix(base[j][:3], v, w) if j in base else tuple(v)
+        # In place: the game moves him, so no horizontal travel. Height is
+        # the take's own: his knees bend with it, and the canvas and the
+        # stool are low.
+        z = GUARD_HEIGHT + (fr["offset"][2] - GUARD_HEIGHT) * w
+        keys.append(Key(u, pose, (0.0, 0.0, z), (0, 0, 0), "linear"))
+    return Clip(name, frames, fps, False, keys, overlap=0.0)
+
+
+def mocap_kit():
+    base = guard()
+    return [mocap_clip(name, spec, base) for name, spec in MOCAP_KIT.items()]
 
 
 # ---------------------------------------------------------------------------
