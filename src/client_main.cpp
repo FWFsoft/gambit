@@ -667,10 +667,13 @@ int main(int argc, char* argv[]) {
       // Periodic screenshot capture
       Config::TestMode::testConfig.frameCount++;
       auto& testConfig = Config::TestMode::testConfig;
+      // GAMBIT_RECORD_ALL=1 also records the menus (the dungeon exit's
+      // ending ends on the title and the home screen).
+      static const bool recordAll = std::getenv("GAMBIT_RECORD_ALL") != nullptr;
       if (testConfig.recordInterval > 0 &&
           testConfig.frameCount % testConfig.recordInterval == 0 &&
-          GameStateManager::instance().getCurrentState() ==
-              GameState::Playing) {
+          (recordAll || GameStateManager::instance().getCurrentState() ==
+                            GameState::Playing)) {
         char name[64];
         std::snprintf(name, sizeof(name), "test_output/rec_%05d.png",
                       ++testConfig.recordedFrames);

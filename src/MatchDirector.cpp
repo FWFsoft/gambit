@@ -803,6 +803,9 @@ void MatchDirector::debugFinishRun() {
       player.vx = player.vy = 0.0f;
       player.forcedVx = player.forcedVy = 0.0f;
       player.forcedMs = 100.0f;
+      // The debug jump skips the fight, so the packs of the rooms behind
+      // are still about: keep the crew up for the walk to the exit.
+      player.godMode = true;
     }
     Logger::info("Instance: --exit-now, the run is won and the exit is open");
   }
