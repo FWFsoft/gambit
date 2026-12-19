@@ -9,6 +9,7 @@
 #include "EnemyInterpolation.h"
 #include "EventBus.h"
 #include "GameState.h"
+#include "LobbyScreen.h"
 #include "RemotePlayerInterpolation.h"
 #include "Settings.h"
 
@@ -68,7 +69,7 @@ class UISystem {
   // player is away from a running match.
   void renderHomeScreen();
   void renderHeroesPlaceholder();
-  void renderOfflineNote();
+  void renderLobby(float displayW, float displayH, float scale);
   void renderSettingsPanel();
   // Tell the music and sound systems the current audio settings.
   void publishAudio();
@@ -132,9 +133,17 @@ class UISystem {
   bool showSettings;
   bool showHeroes = false;  // the roster placeholder from the Heroes tile
   bool soloFailed = false;  // Solo with AI could not start a client
-  bool showOfflineNote = false;  // Play with no server: you would be alone
+  // The lobby Play opens (home screen panel): four player boxes and modes.
+  bool showLobby = false;
+  // Set when the lobby sends you to hero select, so Esc there lands back
+  // in the lobby on the mode you chose.
+  bool lobbyReturn = false;
+  std::optional<LobbyScreen::Mode> lobbyFocus;  // mode to hand focus to
+  Text::Id lobbyNote = Text::Id::LobbyNoHost;
+  bool lobbyNoteShown = false;
+  LobbyScreen::Mode lobbyFocused = LobbyScreen::Mode::Training;
   // Which panel was open last frame, to hand focus back to its tile.
-  bool homeHadHeroes = false, homeHadSettings = false, homeHadOfflineNote = false;
+  bool homeHadHeroes = false, homeHadSettings = false, homeHadLobby = false;
   // The character you left a running match with for the main menu (0: not
   // away). Rejoin picks it again; Abandon gives the place up (issue #52).
   uint32_t awayCharacterId = 0;

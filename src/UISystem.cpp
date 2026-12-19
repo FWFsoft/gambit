@@ -39,6 +39,7 @@
 #include "Text.h"
 #include "HomeScreen.h"
 #include "HomeTiles.h"
+#include "LobbyScreen.h"
 #ifndef __EMSCRIPTEN__
 #include "SoloLaunch.h"
 #endif
@@ -1163,6 +1164,17 @@ void UISystem::renderHomeScreen() {
     ImGui::PopStyleVar();
   }
 
+  // Coming back from hero select (Esc) puts you back in the lobby.
+  if (lastRenderedState == GameState::CharacterSelect && lobbyReturn) {
+    showLobby = true;
+  }
+  lobbyReturn = false;
+  if (showLobby) {
+    renderLobby(display.x, display.y, scale);
+    homeHadLobby = true;
+    return;
+  }
+
   // One slim row below the heroes' faces, above the logo.
   const float gap = 12.0f * scale;
   const float count = static_cast<float>(tiles.size());
@@ -1180,14 +1192,14 @@ void UISystem::renderHomeScreen() {
     focusRequest = HomeScreen::Tile::Heroes;
   } else if (homeHadSettings && !showSettings) {
     focusRequest = HomeScreen::Tile::Settings;
-  } else if (homeHadOfflineNote && !showOfflineNote) {
+  } else if (homeHadLobby && !showLobby) {
     focusRequest = HomeScreen::Tile::Play;
   }
   homeHadHeroes = showHeroes;
   homeHadSettings = showSettings;
-  homeHadOfflineNote = showOfflineNote;
+  homeHadLobby = false;
 
-  const bool panelOpen = showHeroes || showSettings || showOfflineNote;
+  const bool panelOpen = showHeroes || showSettings;
   ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.50f),
                           ImGuiCond_Always, ImVec2(0.5f, 0.0f));
   ImGui::SetNextWindowSize(ImVec2(rowW + 8.0f, tileH + 8.0f + (HomeScreen::hasQuit(platform) ? 44.0f * scale : 0.0f)),
@@ -1222,11 +1234,12 @@ void UISystem::renderHomeScreen() {
     soloFailed = false;
     switch (*result.activated) {
       case HomeScreen::Tile::Play:
-        // The lobby. The mode picker (Tutorial, Training, Direct join) is
-        // its own card; until then Play goes where Start Game went. With
-        // no server, say so first: "with others" would be alone.
-        if (HomeScreen::offline) {
-          showOfflineNote = true;
+        // The lobby, where the player picks a mode. The browser has only
+        // the dungeon, so Play goes straight to hero select there.
+        if (LobbyScreen::playOpensLobby(platform)) {
+          showLobby = true;
+          lobbyNoteShown = false;
+          lobbyFocus = LobbyScreen::startingMode(HomeScreen::embeddedServer);
         } else {
           GameStateManager::instance().transitionTo(GameState::CharacterSelect);
         }
@@ -1271,31 +1284,146 @@ void UISystem::renderHomeScreen() {
     ImGui::End();
   }
 
-  if (showOfflineNote) renderOfflineNote();
   if (showHeroes) renderHeroesPlaceholder();
 }
 
-// Play with no server: this client runs its own, so the player is alone.
-void UISystem::renderOfflineNote() {
-  ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-  ImGui::SetNextWindowPos(ImVec2(center.x, center.y * 0.62f), ImGuiCond_Always,
-                          ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(460.0f, 0.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin("###HomeOffline", nullptr,
+// The lobby: your name and three empty boxes (or the other humans on this
+// server), and the modes to pick from. Esc / B / Back return to the home
+// screen with focus on Play.
+void UISystem::renderLobby(float displayW, float displayH, float scale) {
+  const ImVec2 display(displayW, displayH);
+  const std::vector<LobbyScreen::ModeInfo> modes = LobbyScreen::modes();
+  const float gap = 12.0f * scale;
+  const float count = static_cast<float>(modes.size());
+  const float tileW = std::min((display.x - 100.0f * scale) / count - gap,
+                               display.y * 0.24f);
+  const float tileH = std::clamp(display.y * 0.17f, 100.0f, 200.0f);
+  const float rowW = tileW * count + gap * (count - 1.0f);
+
+  // Other humans this client knows of (a joined server's match state).
+  std::vector<std::string> others;
+  const ArenaClient* arena = arenaView ? arenaView->arenaClient() : nullptr;
+  if (arena && arena->hasMatch() && clientPrediction) {
+    for (const auto& player : arena->match().players) {
+      if (player.playerId == clientPrediction->getLocalPlayerId() ||
+          isCpuPlayer(player.playerId)) {
+        continue;
+      }
+      others.push_back(Text::fmt(Text::Id::LobbyPlayer,
+                                 {{"number", std::to_string(player.playerId)}}));
+    }
+  }
+  const std::vector<LobbyScreen::Slot> slots =
+      LobbyScreen::slots(LobbyScreen::playerName(), others, lobbyFocused);
+
+  const std::optional<LobbyScreen::Mode> focusRequest = lobbyFocus;
+  lobbyFocus.reset();
+
+  ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.40f),
+                          ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+  ImGui::SetNextWindowSize(ImVec2(rowW + 8.0f, display.y * 0.50f), ImGuiCond_Always);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
+  ImGui::Begin("###HomeLobby", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
-  ImGui::TextWrapped("%s", Text::cstr(Text::Id::HomeOfflineNote));
-  ImGui::Spacing();
-  if (ImGui::Button(Text::cstr(Text::Id::HomeContinue), ImVec2(200, 40))) {
-    showOfflineNote = false;
-    GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  const ImU32 accent = IM_COL32(70, 200, 255, 255);
+
+  // The four boxes.
+  const float boxGap = gap;
+  const float boxW = (rowW - boxGap * 3.0f) / 4.0f;
+  const float boxH = 54.0f * scale;
+  const ImVec2 origin = ImGui::GetCursorScreenPos();
+  for (size_t i = 0; i < slots.size(); i++) {
+    const LobbyScreen::Slot& slot = slots[i];
+    const ImVec2 lo(origin.x + (boxW + boxGap) * static_cast<float>(i), origin.y);
+    const ImVec2 hi(lo.x + boxW, lo.y + boxH);
+    const bool filled = !slot.name.empty();
+    dl->AddRectFilled(lo, hi,
+                      slot.unused ? IM_COL32(10, 11, 16, 120)
+                      : filled    ? IM_COL32(18, 34, 52, 220)
+                                  : IM_COL32(8, 12, 20, 170),
+                      3.0f);
+    dl->AddRect(lo, hi,
+                slot.you ? accent
+                : slot.unused ? IM_COL32(70, 74, 86, 100)
+                              : IM_COL32(70, 200, 255, 90),
+                3.0f, 0, slot.you ? 2.0f : 1.0f);
+    const char* text =
+        filled ? slot.name.c_str()
+               : Text::cstr(slot.unused ? Text::Id::LobbyUnused
+                                        : Text::Id::LobbyOpen);
+    const ImU32 col = filled ? IM_COL32(245, 248, 255, 255)
+                             : IM_COL32(120, 124, 136, 255);
+    const float size = ImGui::GetFontSize() * (filled ? 1.3f : 1.0f) * scale;
+    dl->AddText(ImGui::GetFont(), size,
+                ImVec2(lo.x + 12.0f * scale,
+                       lo.y + (boxH - size) * 0.5f),
+                col, text);
   }
-  ImGui::SameLine();
-  if (ImGui::Button(Text::cstr(Text::Id::HomeBack), ImVec2(200, 40))) {
-    showOfflineNote = false;
+  ImGui::Dummy(ImVec2(rowW, boxH + 14.0f * scale));
+
+  const ImVec2 titleAt = ImGui::GetCursorScreenPos();
+  dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.1f * scale, titleAt,
+              IM_COL32(170, 184, 205, 255), Text::cstr(Text::Id::LobbyTitle));
+  ImGui::Dummy(ImVec2(rowW, ImGui::GetFontSize() * 1.1f * scale + 8.0f * scale));
+
+  const HomeScreen::LobbyModesResult result =
+      HomeScreen::drawModeTiles(modes, tileW, tileH, gap, scale, focusRequest);
+  if (result.focused) lobbyFocused = *result.focused;
+
+  // Why a mode did not start.
+  ImGui::Dummy(ImVec2(0, 6.0f * scale));
+  if (lobbyNoteShown) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.5f, 0.4f, 1.0f));
+    ImGui::TextUnformatted(Text::cstr(lobbyNote));
+    ImGui::PopStyleColor();
+  } else {
+    ImGui::Dummy(ImVec2(0, ImGui::GetTextLineHeight()));
   }
+  ImGui::Dummy(ImVec2(0, 10.0f * scale));
+  // Back, under the row and in the same window so the keyboard and pad reach
+  // it (Down from a tile); it is Esc / B too.
+  ImGui::SetCursorPosX(4.0f);
+  bool back = ImGui::Button(Text::cstr(Text::Id::HomeBack),
+                            ImVec2(110.0f * scale, 30.0f * scale));
   ImGui::End();
+  ImGui::PopStyleVar();
+
+  if (back) {
+    showLobby = false;
+    return;
+  }
+  if (!result.activated) return;
+
+  const LobbyScreen::Mode mode = *result.activated;
+  lobbyNoteShown = false;
+  switch (LobbyScreen::modeAction(mode, HomeScreen::embeddedServer,
+                                  MatchDirector::trainingMode)) {
+    case LobbyScreen::Action::None:
+      break;
+    case LobbyScreen::Action::RelaunchTraining:
+#ifndef __EMSCRIPTEN__
+      if (startTrainingClient()) {
+        window->close();  // only once the new process is running
+        break;
+      }
+#endif
+      lobbyNote = Text::Id::LobbyTrainingFailed;
+      lobbyNoteShown = true;
+      break;
+    case LobbyScreen::Action::GoToHeroSelect:
+      lobbyReturn = true;
+      lobbyFocus = mode;
+      showLobby = false;
+      GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+      break;
+    case LobbyScreen::Action::NoHost:
+      lobbyNote = Text::Id::LobbyNoHost;
+      lobbyNoteShown = true;
+      break;
+  }
 }
 
 // Until the hero browser lands: the roster by role, with a note.
@@ -2365,8 +2493,8 @@ bool UISystem::closeTopOverlay(GameState state) {
     }
     return true;
   }
-  if (showOfflineNote) {
-    showOfflineNote = false;
+  if (showLobby) {
+    showLobby = false;
     return true;
   }
   if (showHeroes) {

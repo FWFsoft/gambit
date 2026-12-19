@@ -21,6 +21,53 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: Play opens a lobby with a mode picker
+- **Decision:** Play on the home screen now opens a lobby: four player
+  boxes (you first, then any other humans this client knows of, then
+  "Open") over five mode tiles in the home screen's own look: **Training**,
+  **Tutorial**, **Direct**, and **Quick play** and **Ranked** locked
+  ("Coming later."). Esc, B or the Back button return to the home screen
+  with focus on Play; Esc on hero select returns to the lobby, on the mode
+  you chose. Choices:
+  - **Training** starts for real: it relaunches the client as
+    `--embedded --training --start-at-heroes` (the way Solo with AI does) and
+    closes the old window, so the player needs no server. Training takes one
+    player, so the three other boxes dim and say "Not in this mode" while it
+    is focused. If the new process cannot start, the lobby says so.
+  - **Tutorial is locked, "Coming later."** There is no tutorial content, so
+    nothing is faked. One hook for the tutorial card: flip
+    `LobbyScreen::tutorialReady` and add its start to `LobbyScreen::modeAction`.
+  - **Direct** goes to today's hero select when this client is connected to a
+    server over the network. With no host (the client started its own
+    in-process server), it says "No host found. Start a host, then pick Direct
+    again." in the lobby. That replaces #271's "No server found" panel on
+    Play, so the message is shown once, and where the player asked to join
+    someone. The "Direct: join the host saved in Settings" card changes
+    `LobbyScreen::modeAction` (the one test of "is there a host") and adds the
+    four-player join.
+  - **Starting focus** is Direct when a host answered, else Training, so a
+    tester who ran `--connect` is one Enter from hero select (the Windows CI
+    launch test sends that extra Enter).
+  - **Browser:** Play still goes straight to hero select, as before. Training
+    needs a second process and Direct a host, and the browser link's one mode
+    is the dungeon.
+  - **Player name:** none exists in the game (no accounts, no setting), so the
+    box says "You". Other humans show as "Player <id>".
+  - The `--training`, `--instance` and `--connect` flags stay: the lobby
+    relaunches with them and developers use them.
+- **Pillars:** Clarity (serves): every way into the game is one screen with
+  the locked ones visibly locked and a reason when a mode cannot start.
+  Comradery in Competition (serves, a little): the four boxes show the crew a
+  player is about to run with. No pillar traded against.
+- **Why:** The card asked for the picker; Tutorial and in-process Training
+  (no relaunch) are their own cards. Rejected: a fake tutorial tile, and
+  keeping the offline panel on Play (it would warn about a host the player
+  never asked for).
+- **Status:** Built, needs review
+- **Where:** `include/LobbyScreen.h`, `src/UISystem.cpp` (`renderLobby`),
+  `src/HomeTiles.cpp`, `src/SoloLaunch.cpp`, `tests/test_lobby_screen.cpp`,
+  `assets/text/en.txt`, `.github/workflows/build.yml`
+
 ## 2026-12-18: Scripted camera moments (engine, one sample)
 - **Decision:** The server can take every player's camera for a few seconds,
   swing it through a list of points (a map position, a map object, the boss,
