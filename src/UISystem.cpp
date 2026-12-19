@@ -40,8 +40,8 @@
 #include "HomeScreen.h"
 #include "HomeTiles.h"
 #include "LobbyScreen.h"
-#ifndef __EMSCRIPTEN__
 #include "HostAddress.h"
+#ifndef __EMSCRIPTEN__
 #include "SoloLaunch.h"
 #endif
 
@@ -1722,6 +1722,7 @@ void UISystem::renderSettingsPanel() {
   }
   ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsNameplatesTip));
 
+#ifndef __EMSCRIPTEN__  // the browser build has no Direct
   // Direct: the host the lobby joins. Typed text goes to the field and not
   // to the game (the window withholds keys from the game while it is
   // active); saved when you leave the field, if it reads as an address.
@@ -1763,6 +1764,7 @@ void UISystem::renderSettingsPanel() {
   } else if (padOnly) {
     ImGui::TextDisabled("%s", Text::cstr(Text::Id::SettingsHostPad));
   }
+#endif
 
   ImGui::Spacing();
   ImGui::Separator();

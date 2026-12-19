@@ -153,8 +153,8 @@ class UISystem {
   bool lobbyNoteShown = false;
 #ifndef __EMSCRIPTEN__
   DirectJoin directJoin;       // the attempt on the saved host
-  std::string directAddress;   // what it is reaching, for the lines
 #endif
+  std::string directAddress;   // what Direct is reaching, for the lines
   // The Settings host field's text while it is being edited.
   char hostBuf[HOST_BUF] = {0};
   bool hostBufLoaded = false;
