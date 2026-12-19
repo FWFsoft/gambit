@@ -10,7 +10,6 @@ once, so we pick a time together.
 - Tailscale invite link: **[TAILSCALE INVITE]**
 - Host address: **[HOST ADDRESS]**
 - Where to send feedback: **[FEEDBACK PLACE]**
-- Where to write solo-play notes: **[SOLO NOTES PLACE]**
 
 ## 1. Get the game
 
@@ -137,8 +136,10 @@ How to take a screenshot on Windows:
 - Press **Windows + PrintScreen**. The screen flickers and a file is saved in
   `Pictures > Screenshots`.
 
-If you played alone (Training or **Solo with AI**), write your notes in
-**[SOLO NOTES PLACE]**, not in the feedback place.
+If you played alone (Training or **Solo with AI**), send it to the same place
+and start with the word **SOLO**. There is a
+[short template](playtest/SOLO_NOTES.md#template) to copy. We keep all solo
+notes together on that page.
 
 If the game crashes or acts strangely, also screenshot the black console
 window behind it.

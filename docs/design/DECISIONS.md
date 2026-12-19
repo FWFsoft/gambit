@@ -21,6 +21,16 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: Solo-play notes live in one file
+- **Decision:** Notes from anyone playing alone go in
+  `docs/playtest/SOLO_NOTES.md`, which has a short template. Testers have no
+  access to the repo, so they send the note to the usual feedback place,
+  starting with SOLO, and the team adds it to the file.
+- **Pillars:** Process only; affects no pillar.
+- **Why:** Notes were getting lost across chats. A form or tool is out of scope.
+- **Status:** Built, needs review
+- **Where:** `docs/playtest/SOLO_NOTES.md`, `docs/TESTER_GUIDE.md`
+
 ## 2026-12-19: The game runs at real speed on every machine
 - **Decision:** The game loop follows a fixed schedule of 60 ticks a second
   (`FramePacer`). Before, each tick was timed from the end of the last sleep,
