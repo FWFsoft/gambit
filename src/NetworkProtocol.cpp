@@ -1079,6 +1079,13 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
   writeUint8(buffer, packet.finished);
   writeUint8(buffer, packet.restartIn);
   writeUint32(buffer, packet.hostId);
+  // The exit block: always written (12 bytes).
+  writeUint8(buffer, packet.exitStage);
+  writeUint8(buffer, packet.exitCountdown);
+  writeUint8(buffer, packet.exitHere);
+  writeUint8(buffer, packet.exitCounted);
+  writeFloat(buffer, packet.exitX);
+  writeFloat(buffer, packet.exitY);
   writeUint8(buffer, packet.crewNeeded);
   return buffer;
 }
@@ -1188,10 +1195,18 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
   packet.finished = readUint8(data + offset + 12);
   packet.restartIn = readUint8(data + offset + 13);
   offset += 14;
-  assert(size >= offset + 5);
+  assert(size >= offset + 17);
   packet.hostId = readUint32(data + offset);
-  packet.crewNeeded = readUint8(data + offset + 4);
-  offset += 5;
+  offset += 4;
+  packet.exitStage = readUint8(data + offset);
+  packet.exitCountdown = readUint8(data + offset + 1);
+  packet.exitHere = readUint8(data + offset + 2);
+  packet.exitCounted = readUint8(data + offset + 3);
+  packet.exitX = readFloat(data + offset + 4);
+  packet.exitY = readFloat(data + offset + 8);
+  offset += 12;
+  packet.crewNeeded = readUint8(data + offset);
+  offset += 1;
   return packet;
 }
 

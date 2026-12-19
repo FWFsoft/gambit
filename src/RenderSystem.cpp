@@ -24,6 +24,7 @@
 #include "Logger.h"
 #include "OpenGLUtils.h"
 #include "PresentationLayer.h"
+#include "RunEndingClient.h"
 #include "Texture.h"
 #include "TextureManager.h"
 #include "config/LookConfig.h"
@@ -94,7 +95,39 @@ RenderSystem::RenderSystem(Window* window, ClientPrediction* clientPrediction,
       [this](const RenderEvent& e) { onRender(e); });
 }
 
+// The overworld arrives (RunEnding::setUpClient) while the crew walks to the
+// exit: build its part of the ground now, so the b-roll's first frame does
+// not. Gone again when the ending is over.
+void RenderSystem::prepareOverworld() {
+  RunEnding::Scene& scene = RunEnding::scene();
+  const TiledMap* planet = scene.overworld.map();
+  if (!planet) {
+    overworldTiles.reset();
+    overworldPrimed = false;
+    return;
+  }
+  if (overworldPrimed) return;
+  overworldPrimed = true;  // one try: a failure leaves the b-roll to the void
+  auto tiles = std::make_unique<TileRenderer>(camera, spriteRenderer.get(),
+                                              whitePixelTexture.get());
+  tiles->setPresentation(presentation.get());
+  if (!tiles->adoptTextures(*tileRenderer)) {
+    Logger::info("Overworld b-roll: the tileset is not up yet, no overworld");
+    return;
+  }
+  const RunEnding::Region region = RunEnding::regionOf("exit_broll");
+  if (region.valid) {
+    tiles->setRegion(region.minX, region.maxX, region.minY, region.maxY);
+  }
+  const Uint32 t0 = SDL_GetTicks();
+  tiles->prime(*planet);
+  Logger::info("Overworld b-roll: ground built in " +
+               std::to_string(SDL_GetTicks() - t0) + " ms");
+  overworldTiles = std::move(tiles);
+}
+
 void RenderSystem::onRender(const RenderEvent& e) {
+  prepareOverworld();
   // Menus never draw the match behind them (it keeps running on the server).
   GameState currentState = GameStateManager::instance().getCurrentState();
   if (!showsMatchWorld(currentState)) {
@@ -131,6 +164,15 @@ void RenderSystem::onRender(const RenderEvent& e) {
   if (!legacyEntities) {
     // Arena mode: ground only. Everything standing on it is drawn by
     // ArenaView during the UI pass.
+    if (RunEnding::scene().showing && overworldTiles) {
+      // The ending's b-roll: the open world, not the dungeon. Nothing else
+      // of the dungeon's ground (debug overlays) is drawn over it.
+      overworldTiles->render(*RunEnding::scene().overworld.map(),
+                             [](float, float) {});
+      glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+      OpenGLUtils::checkGLError("RenderSystem::onRender");
+      return;
+    }
     tileRenderer->render(*tiledMap, [](float, float) {});
     if (musicZoneDebugRenderer) musicZoneDebugRenderer->render();
     if (collisionDebugRenderer) {

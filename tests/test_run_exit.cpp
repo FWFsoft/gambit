@@ -1,0 +1,469 @@
+// The dungeon exit (include/RunExit.h, docs/design/DECISIONS.md "Dungeon exit,
+// open-world b-roll and back to the home screen"): who triggers the ending,
+// its timeline, a late joiner, and the return to the lobby, on the real server.
+#undef NDEBUG
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "AbilitySystem.h"
+#include "CameraMoment.h"
+#include "CollisionSystem.h"
+#include "EventBus.h"
+#include "InMemoryChannel.h"
+#include "ItemRegistry.h"
+#include "Logger.h"
+#include "MatchDirector.h"
+#include "NetworkProtocol.h"
+#include "NetworkServer.h"
+#include "RunEndingClient.h"
+#include "RunExit.h"
+#include "ServerGameState.h"
+#include "TiledMap.h"
+#include "WorldConfig.h"
+#include "config/TimingConfig.h"
+#include "transport/InMemoryServerTransport.h"
+
+using RunExit::Human;
+using RunExit::Machine;
+using RunExit::Stage;
+
+namespace {
+
+constexpr float EX = 1000.0f, EY = 2000.0f;
+
+Human at(uint32_t id, bool inRing, bool alive = true) {
+  Human h;
+  h.id = id;
+  h.alive = alive;
+  h.x = inRing ? EX + 50.0f : EX + 5000.0f;
+  h.y = EY;
+  return h;
+}
+
+Machine opened() {
+  Machine m;
+  m.place(EX, EY);
+  assert(m.open());
+  assert(m.stage() == Stage::Open);
+  return m;
+}
+
+// Runs the machine for up to `seconds`; returns when it left Leaving.
+float runUntilBroll(Machine& m, const std::vector<Human>& humans,
+                    float seconds = 200.0f) {
+  float t = 0.0f;
+  while (t < seconds) {
+    t += 0.1f;
+    if (m.update(0.1f, humans)) return t;
+  }
+  return -1.0f;
+}
+
+void testRule() {
+  // Off until a map names the exit: the sim and maps without one.
+  Machine off;
+  assert(!off.enabled() && !off.open() && off.stage() == Stage::None);
+
+  // Alone: reaching the ring starts a countdown, and being the only one
+  // there cuts it to ALL_THERE_S.
+  Machine alone = opened();
+  assert(!alone.update(0.1f, {at(1, false)}));
+  assert(alone.stage() == Stage::Open);
+  assert(!alone.update(0.1f, {at(1, true)}));
+  assert(alone.stage() == Stage::Leaving);
+  const float aloneT = runUntilBroll(alone, {at(1, true)});
+  assert(aloneT > 0.0f && aloneT <= RunExit::ALL_THERE_S + 0.3f);
+
+  // With CPU heroes: they are not in the list the director passes, so a
+  // human alone with three CPUs is still "everyone".
+  Machine withCpus = opened();
+  withCpus.update(0.1f, {at(1, true)});
+  assert(runUntilBroll(withCpus, {at(1, true)}) <= RunExit::ALL_THERE_S + 0.3f);
+
+  // A blocker: one human at the ring, one who never moves. The countdown
+  // runs out anyway, in LEAVE_S, and nobody is waited for.
+  Machine blocked = opened();
+  const std::vector<Human> two = {at(1, true), at(2, false)};
+  blocked.update(0.1f, two);
+  assert(blocked.stage() == Stage::Leaving);
+  assert(blocked.here() == 1 && blocked.counted() == 2);
+  const float blockedT = runUntilBroll(blocked, two);
+  assert(blockedT > RunExit::ALL_THERE_S && blockedT <= RunExit::LEAVE_S + 0.3f);
+
+  // The first one stepping back out does not cancel it.
+  Machine leaves = opened();
+  leaves.update(0.1f, {at(1, true), at(2, false)});
+  assert(leaves.stage() == Stage::Leaving);
+  leaves.update(0.1f, {at(1, false), at(2, false)});
+  assert(leaves.stage() == Stage::Leaving);
+  assert(runUntilBroll(leaves, {at(1, false), at(2, false)}) > 0.0f);
+
+  // A dead player does not count and does not block: the living one at the
+  // ring is everyone.
+  Machine dead = opened();
+  const std::vector<Human> withDead = {at(1, true), at(2, false, false)};
+  dead.update(0.1f, withDead);
+  assert(dead.counted() == 1 && dead.here() == 1);
+  assert(runUntilBroll(dead, withDead) <= RunExit::ALL_THERE_S + 0.3f);
+
+  // A disconnect is a human gone from the list: the one left decides.
+  Machine gone = opened();
+  gone.update(0.1f, {at(1, true), at(2, false)});
+  assert(gone.counted() == 2);
+  assert(runUntilBroll(gone, {at(1, true)}) <= RunExit::LEAVE_S);
+
+  // Nobody comes (everyone away or down): it starts by itself.
+  Machine nobody = opened();
+  float t = 0.0f;
+  while (nobody.stage() == Stage::Open && t < 200.0f) {
+    nobody.update(1.0f, {at(1, false)});
+    t += 1.0f;
+  }
+  assert(nobody.stage() == Stage::Leaving && t >= RunExit::OPEN_WAIT_S - 1.0f);
+  Machine nobodyAlive = opened();
+  t = 0.0f;
+  while (nobodyAlive.stage() == Stage::Open && t < 200.0f) {
+    nobodyAlive.update(1.0f, {});
+    t += 1.0f;
+  }
+  assert(nobodyAlive.stage() == Stage::Leaving);
+
+  // The stages in order, and the title waits for everyone or the clock.
+  Machine run = opened();
+  run.update(0.1f, {at(1, true)});
+  assert(runUntilBroll(run, {at(1, true)}) > 0.0f);
+  assert(run.stage() == Stage::Broll);
+  assert(!run.titleDone(1.0f, 1));  // not the title yet
+  run.brollEnded();
+  assert(run.stage() == Stage::Title);
+  assert(!run.titleDone(1.0f, 2));
+  assert(run.titleDone(0.1f, 0));  // all pressed
+  Machine slow = opened();
+  slow.update(0.1f, {at(1, true)});
+  runUntilBroll(slow, {at(1, true)});
+  slow.brollEnded();
+  assert(!slow.titleDone(RunExit::TITLE_WAIT_S - 1.0f, 1));
+  assert(slow.titleDone(2.0f, 1));  // nobody pressed: the clock
+  std::cout << "exit rule ok\n";
+}
+
+void testLandsOnTitle() {
+  using namespace RunEnding;
+  assert(landsOnTitle(true, STAGE_TITLE, true, 3));    // in the run
+  assert(!landsOnTitle(true, STAGE_TITLE, true, 0));   // left the run / new pick not handled yet
+  assert(!landsOnTitle(true, STAGE_TITLE, false, 0));  // not listed
+  assert(landsOnTitle(true, STAGE_TITLE, true, 20));   // rejoiner or late joiner with a hero
+  assert(!landsOnTitle(true, STAGE_BROLL, true, 3));   // wrong stage
+  assert(!landsOnTitle(true, 0, true, 3));
+  assert(!landsOnTitle(false, STAGE_TITLE, true, 3));  // not in the world
+  std::cout << "lands on title ok\n";
+}
+
+void testLook() {
+  const float d = 10.5f;
+  // The overworld alone until the last seconds; the title's picture exactly
+  // at the end.
+  assert(RunEnding::look(0.0f, d).pictureAlpha == 0.0f);
+  assert(RunEnding::look(d - RunEnding::ZOOM_OFF_S - 0.01f, d).pictureAlpha == 0.0f);
+  float last = 0.0f;
+  for (float t = d - RunEnding::ZOOM_OFF_S; t <= d; t += 0.05f) {
+    const RunEnding::Look l = RunEnding::look(t, d);
+    assert(l.pictureAlpha >= last - 1e-4f);
+    assert(l.pictureZoom >= 1.0f && l.pictureZoom <= RunEnding::PICTURE_ZOOM_FROM + 1e-4f);
+    last = l.pictureAlpha;
+  }
+  const RunEnding::Look end = RunEnding::look(d, d);
+  assert(end.pictureAlpha == 1.0f && end.pictureZoom == 1.0f);
+  const RunEnding::Look rest = RunEnding::look(d - RunEnding::REST_S, d);
+  assert(rest.pictureAlpha == 1.0f && rest.pictureZoom == 1.0f);
+  std::cout << "ending look ok\n";
+}
+
+// ---- the real server ---------------------------------------------------------
+
+void send(uint32_t client, const std::vector<uint8_t>& data) {
+  EventBus::instance().publish(
+      NetworkPacketReceivedEvent{client, data.data(), data.size()});
+}
+
+struct Harness {
+  std::shared_ptr<InMemoryChannel> channel = createInMemoryChannel();
+  std::unique_ptr<NetworkServer> server;
+  TiledMap map;
+  std::unique_ptr<CollisionSystem> collision;
+  std::unique_ptr<ServerGameState> game;
+  uint64_t frame = 0;
+  // Volgore bleeds for his power: the heroes here are kept on their feet so
+  // the ending, not the hero kits, is what is under test.
+  bool keepOnFeet = true;
+
+  Harness() {
+    MatchDirector::instanceMode = true;
+    server = std::make_unique<NetworkServer>(
+        std::make_unique<InMemoryServerTransport>(channel));
+    server->initialize("test", 0);
+    const bool loaded = map.load("assets/maps/instance0.tmx");
+    assert(loaded);
+    collision = std::make_unique<CollisionSystem>(map.getCollisionShapes(),
+                                                  &map.terrain());
+    WorldConfig world(map.getWorldWidth(), map.getWorldHeight(),
+                      collision.get(), &map);
+    game = std::make_unique<ServerGameState>(server.get(), world, false, 7u);
+  }
+  ~Harness() { MatchDirector::instanceMode = false; }
+  void tick(int n = 1) {
+    for (int i = 0; i < n; i++) {
+      if (keepOnFeet) {
+        for (auto& [id, p] : game->getPlayers()) {
+          if (p.characterId != 0 && p.health > 0.0f) p.health = p.maxHealth;
+        }
+      }
+      EventBus::instance().publish(
+          UpdateEvent{Config::Timing::TARGET_DELTA_MS, frame++});
+    }
+  }
+  void tickSeconds(float s) { tick(static_cast<int>(std::ceil(s * 60.0f))); }
+  std::vector<std::vector<uint8_t>> drain() {
+    std::vector<std::vector<uint8_t>> out;
+    while (channel->hasServerToClient()) {
+      auto m = channel->popServerToClient();
+      if (m.empty()) break;
+      out.push_back(std::move(m));
+    }
+    return out;
+  }
+  MatchDirector& director() { return *game->getMatchDirector(); }
+  Player& player(uint32_t id) { return game->getPlayers().at(id); }
+  void join(uint32_t id, uint32_t character) {
+    EventBus::instance().publish(ClientConnectedEvent{id});
+    CharacterSelectedPacket pick;
+    pick.characterId = character;
+    send(id, serialize(pick));
+  }
+  void start() {
+    DebugCommandPacket skip;
+    skip.command = static_cast<uint8_t>(DebugCommandKind::SkipPhase);
+    send(3, serialize(skip));
+    tick(3);
+    assert(director().inCombat());
+    for (auto& [id, p] : game->getPlayers()) p.health = p.maxHealth;
+  }
+  void stand(uint32_t id, bool inRing) {
+    Player& p = player(id);
+    p.x = director().exitState().x() + (inRing ? 40.0f : 4000.0f);
+    p.y = director().exitState().y();
+  }
+};
+
+constexpr uint32_t ANN = 3, BEN = 4;
+
+// Latest MatchState the server sent.
+MatchStatePacket lastState(const std::vector<std::vector<uint8_t>>& packets) {
+  MatchStatePacket out;
+  bool any = false;
+  for (const auto& m : packets) {
+    if (m[0] != static_cast<uint8_t>(PacketType::MatchState)) continue;
+    out = deserializeMatchState(m.data(), m.size());
+    any = true;
+  }
+  assert(any);
+  return out;
+}
+
+void testEndingOnTheServer(Harness& h) {
+  CameraMoments::Table table;
+  std::string error;
+  const bool loaded =
+      CameraMoments::loadFile("assets/camera_moments.csv", table, error);
+  assert(loaded);
+  CameraMoments::setTableForTests(table);
+  const int broll = table.indexOf("exit_broll");
+  assert(broll != 0);
+  const float brollLength = table.byIndex(broll)->duration();
+  assert(brollLength > 8.0f && brollLength < 13.0f);  // roughly ten seconds
+
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.join(BEN, Arena::CharacterId::Zephyr);
+  h.start();
+  MatchDirector& d = h.director();
+  assert(d.exitState().enabled());  // the map names run_exit
+  assert(d.exitState().stage() == Stage::None);
+
+  // The exit opens when the run is won (--exit-now's path), the crew near it.
+  d.debugFinishRun();
+  assert(d.instanceRun().finished && !d.instanceRun().failed);
+  assert(d.exitState().stage() == Stage::Open);
+  h.tick(7);  // the match state goes out ten times a second
+  MatchStatePacket s = lastState(h.drain());
+  assert(s.exitStage == 1 && s.finished == 1 && s.restartIn == 0);
+  assert(s.exitX == d.exitState().x() && s.exitY == d.exitState().y());
+
+  // The old restart does not fire while the exit holds the run.
+  h.tickSeconds(25.0f);
+  assert(d.instanceRun().finished && d.exitState().stage() == Stage::Open);
+
+  // Ann reaches the ring; Ben stays away (a blocker). A countdown runs.
+  h.stand(ANN, true);
+  h.stand(BEN, false);
+  h.tick(7);
+  s = lastState(h.drain());
+  assert(s.exitStage == 2 && s.exitCounted == 2 && s.exitHere == 1 &&
+         s.exitCountdown >= 7);
+
+  // It runs out whatever Ben does: the b-roll moment starts for everyone.
+  h.tickSeconds(RunExit::LEAVE_S + 0.5f);
+  assert(h.game->cameraMomentRunning());
+  assert(d.exitState().stage() == Stage::Broll);
+  // The crew is held: the run's clock stops while it plays.
+  const float clock = d.instanceRun().clock;
+  h.drain();
+  h.tickSeconds(2.0f);
+  assert(d.instanceRun().clock == clock);
+  std::vector<std::vector<uint8_t>> packets = h.drain();
+  int momentPackets = 0;
+  for (const auto& m : packets) {
+    if (m[0] != static_cast<uint8_t>(PacketType::CameraMoment)) continue;
+    const CameraMomentPacket p = deserializeCameraMoment(m.data(), m.size());
+    assert(p.index == broll);
+    momentPackets++;
+  }
+  assert(momentPackets >= 100);  // sent as state, every tick
+  assert(lastState(packets).exitStage == 3);
+
+  // A late joiner is told both the moment and the stage at once.
+  EventBus::instance().publish(ClientConnectedEvent{1});
+  bool toldMoment = false;
+  for (const auto& m : h.drain()) {
+    if (m[0] != static_cast<uint8_t>(PacketType::CameraMoment)) continue;
+    const CameraMomentPacket p = deserializeCameraMoment(m.data(), m.size());
+    toldMoment = p.index == broll && p.elapsed > 1.5f;
+  }
+  assert(toldMoment);
+  h.tick(7);
+  assert(lastState(h.drain()).exitStage == 3);
+
+  // The moment ends where the table says, and the title picture follows.
+  h.tickSeconds(brollLength);
+  assert(!h.game->cameraMomentRunning());
+  h.tick(8);
+  assert(d.exitState().stage() == Stage::Title);
+  assert(lastState(h.drain()).exitStage == 4);
+  assert(d.phase() != Arena::MatchPhase::Lobby);
+
+  // Ann presses (leaves the run); Ben has not: the run waits for him.
+  send(ANN, serialize(AbandonMatchPacket()));
+  h.tick(2);
+  assert(d.phase() != Arena::MatchPhase::Lobby);
+  assert(d.exitState().stage() == Stage::Title);
+  // Ben presses too: everyone has left, back to the lobby.
+  send(BEN, serialize(AbandonMatchPacket()));
+  h.tick(8);
+  assert(d.phase() == Arena::MatchPhase::Lobby);
+  assert(d.exitState().stage() == Stage::None);
+  s = lastState(h.drain());
+  assert(s.exitStage == 0 && s.phase == static_cast<uint8_t>(Arena::MatchPhase::Lobby));
+
+  // A second run starts: hero select, then play, as after any run.
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.start();
+  assert(d.inCombat() && !d.instanceRun().finished);
+  assert(d.exitState().stage() == Stage::None);
+  std::cout << "ending on the server ok\n";
+}
+
+void testNobodyPressesAndAnewPick(Harness& h) {
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.join(BEN, Arena::CharacterId::Zephyr);
+  h.start();
+  MatchDirector& d = h.director();
+  d.debugFinishRun();
+  // Nobody reaches the ring in time: it starts by itself.
+  h.tickSeconds(RunExit::OPEN_WAIT_S + RunExit::LEAVE_S + 1.0f);
+  assert(d.exitState().stage() == Stage::Broll || h.game->cameraMomentRunning());
+  h.tickSeconds(20.0f);
+  assert(d.exitState().stage() == Stage::Title);
+  // Nobody presses either: the lobby comes back by the clock, and the
+  // players who never pressed are out of the run (a press goes home).
+  h.tickSeconds(RunExit::TITLE_WAIT_S + 1.0f);
+  assert(d.phase() == Arena::MatchPhase::Lobby);
+  assert(h.player(ANN).characterId == 0 && h.player(BEN).characterId == 0);
+
+  // Ann on the title, Ben goes home and picks a hero again at once: the old
+  // run is closed for both, and Ben's pick is a lobby pick.
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.join(BEN, Arena::CharacterId::Zephyr);
+  h.start();
+  d.debugFinishRun();
+  h.stand(ANN, true);
+  h.stand(BEN, true);
+  h.tickSeconds(RunExit::ALL_THERE_S + 1.0f);
+  h.tickSeconds(15.0f);
+  assert(d.exitState().stage() == Stage::Title);
+  send(BEN, serialize(AbandonMatchPacket()));
+  h.tick(2);
+  assert(d.exitState().stage() == Stage::Title);
+  CharacterSelectedPacket again;
+  again.characterId = Arena::CharacterId::Zephyr;
+  send(BEN, serialize(again));
+  h.tick(2);
+  assert(d.phase() == Arena::MatchPhase::Lobby);
+  assert(h.player(ANN).characterId == 0 && h.player(BEN).characterId != 0);
+  std::cout << "nobody presses / a new pick ok\n";
+}
+
+void testDisconnectAndWipe(Harness& h) {
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.join(BEN, Arena::CharacterId::Zephyr);
+  h.start();
+  MatchDirector& d = h.director();
+  d.debugFinishRun();
+  h.stand(ANN, true);
+  h.stand(BEN, false);
+  h.tick(2);
+  assert(d.exitState().stage() == Stage::Leaving);
+  // The blocker drops off: Ann is everyone now, and it is cut short.
+  EventBus::instance().publish(ClientDisconnectedEvent{BEN});
+  h.tickSeconds(RunExit::ALL_THERE_S + 1.0f);
+  assert(h.game->cameraMomentRunning() || d.exitState().stage() == Stage::Broll);
+  // Let it play out; Ann presses: the lobby is back with nobody in it.
+  h.tickSeconds(20.0f);
+  assert(d.exitState().stage() == Stage::Title);
+  send(ANN, serialize(AbandonMatchPacket()));
+  h.tick(2);
+  assert(d.phase() == Arena::MatchPhase::Lobby);
+
+  // A wipe keeps today's behaviour: the result, then a fresh run, no exit.
+  h.keepOnFeet = false;
+  h.join(ANN, Arena::CharacterId::Zephyr);
+  h.start();
+  h.player(ANN).health = 0.0f;
+  h.tick(8);
+  assert(d.instanceRun().finished && d.instanceRun().failed);
+  assert(d.exitState().stage() == Stage::None);
+  assert(lastState(h.drain()).restartIn > 0);
+  h.tickSeconds(21.0f);  // the result holds, then a fresh run from the start
+  assert(!d.instanceRun().finished);
+  std::cout << "disconnect and wipe ok\n";
+}
+
+}  // namespace
+
+int main() {
+  Logger::init();
+  ItemRegistry::instance().loadFromCSV("assets/items.csv");
+  testRule();
+  testLandsOnTitle();
+  testLook();
+  // One server for all of it: a ServerGameState stays subscribed to the
+  // event bus for the life of the process.
+  Harness h;
+  testEndingOnTheServer(h);
+  testNobodyPressesAndAnewPick(h);
+  testDisconnectAndWipe(h);
+  std::cout << "all run exit tests passed\n";
+  return 0;
+}

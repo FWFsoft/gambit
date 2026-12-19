@@ -14,6 +14,7 @@
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
+#include "RunEndingClient.h"
 #include "PromptsClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
@@ -189,6 +190,14 @@ int main(int argc, char* argv[]) {
       // MPLUS_SPIKE.md: rounds are Mythic+ pack trials (with --embedded).
       MatchDirector::packTrialMode = true;
       Logger::info("Pack trial mode enabled");
+    } else if (arg == "--exit-now") {
+      // Debug (with --embedded --instance): win the run a few seconds in
+      // (default 5), the crew near the exit, to reach the ending quickly.
+      ServerGameState::debugExitNowSec = 5.0f;
+      if (i + 1 < argc && argv[i + 1][0] != '-') {
+        ServerGameState::debugExitNowSec =
+            static_cast<float>(std::atof(argv[++i]));
+      }
     } else if (arg == "--moment" && i + 1 < argc) {
       ServerGameState::debugMoment = argv[++i];
       if (i + 1 < argc && argv[i + 1][0] != '-') {
@@ -518,6 +527,8 @@ int main(int argc, char* argv[]) {
   uiSystem.setArenaView(&arenaView);
   // Scripted camera moments (CameraMomentClient.h): shared with the browser.
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
+  // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
+  RunEnding::setUpClient(clientPrediction, arenaClient);
   // One-time tutorial prompts (PromptsClient.h): off unless --prompts.
   Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,
                        promptsReset);
@@ -744,10 +755,13 @@ int main(int argc, char* argv[]) {
       // Periodic screenshot capture
       Config::TestMode::testConfig.frameCount++;
       auto& testConfig = Config::TestMode::testConfig;
+      // GAMBIT_RECORD_ALL=1 also records the menus (the dungeon exit's
+      // ending ends on the title and the home screen).
+      static const bool recordAll = std::getenv("GAMBIT_RECORD_ALL") != nullptr;
       if (testConfig.recordInterval > 0 &&
           testConfig.frameCount % testConfig.recordInterval == 0 &&
-          GameStateManager::instance().getCurrentState() ==
-              GameState::Playing) {
+          (recordAll || GameStateManager::instance().getCurrentState() ==
+                            GameState::Playing)) {
         char name[64];
         std::snprintf(name, sizeof(name), "test_output/rec_%05d.png",
                       ++testConfig.recordedFrames);

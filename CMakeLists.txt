@@ -233,6 +233,7 @@ add_executable(Server
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
 )
 target_include_directories(Server SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(Server PRIVATE include)
@@ -329,6 +330,7 @@ add_executable(Client
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
     src/FogOfWar.cpp
@@ -339,12 +341,18 @@ add_executable(Client
     src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
+    src/ArenaEnding.cpp
+    src/RunEndingClient.cpp
+    src/OverworldBroll.cpp
     src/ArenaWorld.cpp
 )
 target_include_directories(Client SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(Client PRIVATE include)
 target_include_directories(Client SYSTEM PRIVATE src/imgui_backends)
+# std::async (the overworld b-roll loads on a worker thread)
+find_package(Threads REQUIRED)
 target_link_libraries(Client PRIVATE
+    Threads::Threads
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
@@ -451,6 +459,7 @@ add_executable(ArenaSim
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
 )
 # The sim's metrics are hand-written printf JSON: a format/argument mismatch
 # must not build.
@@ -497,6 +506,7 @@ add_executable(test_camera_moment
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
 )
 target_include_directories(test_camera_moment PRIVATE include tests)
 target_link_libraries(test_camera_moment PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
@@ -506,6 +516,50 @@ elseif(TARGET PkgConfig::TMXLITE)
     target_link_libraries(test_camera_moment PRIVATE PkgConfig::TMXLITE)
 endif()
 add_test(NAME CameraMoment COMMAND test_camera_moment
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+# The dungeon exit: who triggers the ending, its timeline, a late joiner and
+# the return to the lobby, on the real server.
+add_executable(test_run_exit
+    tests/test_run_exit.cpp
+    src/Logger.cpp
+    src/NetworkServer.cpp
+    src/transport/InMemoryServerTransport.cpp
+    src/NetworkProtocol.cpp
+    src/ServerGameState.cpp
+    src/CameraMoment.cpp
+    src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
+    src/CpuBuilds.cpp
+    src/TiledMap.cpp
+    src/CollisionSystem.cpp
+    src/AnimationController.cpp
+    src/AnimationSystem.cpp
+    src/AnimationAssetLoader.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/ItemRegistry.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ObjectiveSystem.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/MatchDirector.cpp
+    src/RunExit.cpp
+)
+target_include_directories(test_run_exit PRIVATE include tests)
+target_link_libraries(test_run_exit PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
+if(tmxlite_FOUND)
+    target_link_libraries(test_run_exit PRIVATE tmxlite::tmxlite)
+elseif(TARGET PkgConfig::TMXLITE)
+    target_link_libraries(test_run_exit PRIVATE PkgConfig::TMXLITE)
+endif()
+add_test(NAME RunExit COMMAND test_run_exit
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 
@@ -976,6 +1030,7 @@ add_executable(test_character_swap
     src/ItemRegistry.cpp
     src/AnimationController.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
 )
 target_include_directories(test_character_swap PRIVATE include tests)
 target_link_libraries(test_character_swap PRIVATE spdlog::spdlog SDL2::SDL2)
@@ -997,6 +1052,7 @@ add_executable(test_admin_start
     src/ItemRegistry.cpp
     src/AnimationController.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
     src/NetworkProtocol.cpp
 )
 target_include_directories(test_admin_start PRIVATE include tests)
@@ -1563,6 +1619,7 @@ set(WASM_CLIENT_SOURCES
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
     src/FogOfWar.cpp
@@ -1573,6 +1630,9 @@ set(WASM_CLIENT_SOURCES
     src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
+    src/ArenaEnding.cpp
+    src/RunEndingClient.cpp
+    src/OverworldBroll.cpp
     src/ArenaWorld.cpp
 )
 
