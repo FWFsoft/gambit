@@ -103,7 +103,6 @@ jobs:
         Copy-Item "$($crt.FullName)/*.dll" $dist
         Copy-Item -Recurse assets $dist/assets
         Copy-Item docs/windows/README.txt $dist/README.txt
-        Copy-Item docs/windows/Connect.bat $dist/Connect.bat
         "Alien Arena Windows test build`r`ncommit ${{ github.sha }}`r`nbuilt $(Get-Date -Format u)" | Set-Content $dist/VERSION.txt
         Compress-Archive -Path $dist -DestinationPath "dist/$name.zip"
         "ZIP_NAME=$name" | Out-File -Append $env:GITHUB_ENV

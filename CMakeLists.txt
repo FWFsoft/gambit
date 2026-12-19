@@ -299,6 +299,7 @@ add_executable(Client
     src/UISystem.cpp
     src/HomeTiles.cpp
     src/SoloLaunch.cpp
+    src/DirectJoin.cpp
     src/GameStateManager.cpp
     src/Settings.cpp
     src/ItemRegistry.cpp
@@ -973,6 +974,28 @@ add_executable(test_character_swap
 target_include_directories(test_character_swap PRIVATE include tests)
 target_link_libraries(test_character_swap PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_admin_start
+    tests/test_admin_start.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+    src/MatchDirector.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_admin_start PRIVATE include tests)
+target_link_libraries(test_admin_start PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_isaac_kit
     tests/test_isaac_kit.cpp
     src/Logger.cpp
@@ -1094,6 +1117,24 @@ add_executable(test_settings
 )
 target_include_directories(test_settings PRIVATE include tests)
 target_link_libraries(test_settings PRIVATE spdlog::spdlog)
+
+# The Direct host address: what parses, what is turned away (no network).
+add_executable(test_host_address tests/test_host_address.cpp)
+target_include_directories(test_host_address PRIVATE include tests)
+add_test(NAME HostAddress COMMAND test_host_address)
+
+# Direct's attempt on the saved host (a thread over the loopback).
+add_executable(test_direct_join
+    tests/test_direct_join.cpp
+    src/DirectJoin.cpp
+    src/transport/ENetTransport.cpp
+    src/transport/ENetServerTransport.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_direct_join SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_direct_join PRIVATE include tests)
+target_link_libraries(test_direct_join PRIVATE spdlog::spdlog ${ENET_LIBRARY})
+add_test(NAME DirectJoin COMMAND test_direct_join)
 
 # The first instance (docs/design/INSTANCE_0.md) as the engine loads it
 add_executable(test_instance_map
@@ -1234,6 +1275,7 @@ add_test(NAME MatchReadiness COMMAND test_match_readiness)
 add_test(NAME IsaacKit COMMAND test_isaac_kit)
 add_test(NAME MinaKit COMMAND test_mina_kit)
 add_test(NAME CharacterSwap COMMAND test_character_swap)
+add_test(NAME AdminStart COMMAND test_admin_start)
 add_test(NAME MusicDirector COMMAND test_music_director)
 add_test(NAME HitSounds COMMAND test_hit_sounds)
 add_test(NAME AbilitySounds COMMAND test_ability_sounds)

@@ -7,6 +7,8 @@
 #include <bitset>
 #include <imgui.h>
 
+#include "AdminMode.h"
+#include "LobbyStart.h"
 #include "CameraMoment.h"
 #include "PadState.h"
 
@@ -373,6 +375,7 @@ void ArenaView::handleHotkeys() {
     const MatchPlayerState* me = arena->matchPlayer(localId());
     PlayerReadyPacket packet;
     packet.ready = (me && me->ready) ? 0 : 1;
+    packet.admin = AdminMode::enabled() ? 1 : 0;
     prediction->sendToServer(serialize(packet));
   }
   // The suit screen is only yours to open and close during play. In the
@@ -3658,8 +3661,18 @@ void ArenaView::drawLobby() {
   }
   // Co-op (MatchDirector::updateLobby): the host launches the run. Alone,
   // it starts as soon as you pick.
-  const bool coop = humans >= 2;
-  const bool isHost = coop && match.hostId == localId();
+  // A hosted run (MatchDirector::fullCrewHumans) waits for the crew even with
+  // one person in, and only an admin client starts it early.
+  const bool hosted = match.crewNeeded > 0;
+  int humansLocked = 0;
+  for (const auto& p : match.players) {
+    if (!isCpuPlayer(p.playerId) && p.characterId != 0) humansLocked++;
+  }
+  const LobbyStart::View startView =
+      LobbyStart::view(match.crewNeeded, AdminMode::enabled(), humans,
+                       match.hostId == localId());
+  const bool coop = startView.coop;
+  const bool isHost = coop && startView.canStart;
   ImVec2 a(SCREEN_W * 0.5f - 260.0f, 200.0f);
   ImVec2 b(SCREEN_W * 0.5f + 260.0f, isHost ? 372.0f : coop ? 340.0f : 300.0f);
   panel(dl, a, b, 0.8f);
@@ -3673,9 +3686,11 @@ void ArenaView::drawLobby() {
     text(dl, ImVec2(cx, a.y + 18.0f), IM_COL32(255, 230, 150, 255), 30.0f, line);
   } else {
     Text::Id title = !coop     ? Text::Id::LobbyWaiting
-                     : isHost  ? (mePicked ? Text::Id::LobbyHostReady
+                     : isHost  ? (mePicked ? (hosted ? Text::Id::LobbyAdminReady
+                                                     : Text::Id::LobbyHostReady)
                                            : Text::Id::LobbyHostPick)
-                               : Text::Id::LobbyWaitingHost;
+                               : hosted ? Text::Id::LobbyWaiting
+                                        : Text::Id::LobbyWaitingHost;
     text(dl, ImVec2(cx, a.y + 18.0f), IM_COL32(255, 255, 255, 255), 24.0f,
          Text::cstr(title));
   }
@@ -3686,6 +3701,13 @@ void ArenaView::drawLobby() {
   text(dl, ImVec2(cx, a.y + 62.0f), IM_COL32(200, 210, 230, 255), 14.0f, line);
   if (!coop) return;
 
+  if (!isHost && hosted) {
+    text(dl, ImVec2(cx, a.y + 96.0f), IM_COL32(255, 230, 150, 255), 16.0f,
+         Text::fmt(Text::Id::LobbyWaitingCrew,
+                   {{"locked", humansLocked}, {"needed", match.crewNeeded}})
+             .c_str());
+    return;
+  }
   if (!isHost) {
     const std::string who =
         hostCharacter != 0
@@ -3713,6 +3735,7 @@ void ArenaView::drawLobby() {
   if (ImGui::Button(Text::cstr(Text::Id::LobbyStart), size)) {
     PlayerReadyPacket packet;
     packet.ready = 1;
+    packet.admin = AdminMode::enabled() ? 1 : 0;
     prediction->sendToServer(serialize(packet));
   }
   ImGui::SetWindowFontScale(1.0f);

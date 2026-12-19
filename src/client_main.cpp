@@ -31,6 +31,7 @@
 #include "imgui.h"
 #include "ItemRegistry.h"
 #include "HomeScreen.h"
+#include "HostAddress.h"
 #include "Logger.h"
 #include "MatchDirector.h"
 #include "ServerGameState.h"
@@ -58,6 +59,7 @@
 #include "transport/ENetTransport.h"
 #include "transport/InMemoryTransport.h"
 #include "GameSession.h"
+#include "AdminMode.h"
 #include "Settings.h"
 #include "Text.h"
 
@@ -103,14 +105,21 @@ int main(int argc, char* argv[]) {
   // Pick the text language before anything reads text (include/Text.h).
   {
     Settings saved;
-    saved.load(Settings::DEFAULT_FILENAME);
+    saved.load(Settings::path());
     Text::setLocale(saved.language);
   }
 
   // Parse command line arguments
+  //   --admin             admin mode: start a hosted run with 1 to 3 humans
+  //                       (the same as admin=true in settings.ini)
   //   --embedded          run the server inside this process (solo play)
   //   --pack-trial        with --embedded: rounds are Mythic+ pack trials
-  //   --connect <host>    server address (default 127.0.0.1)
+  //   --connect <host>    server address, "host" or "host:port" (default
+  //                       127.0.0.1). Exits if nobody answers.
+  //   --direct <host>     the same, for the client Direct (lobby) starts once
+  //                       the host in Settings has answered: if the host has
+  //                       gone since, start on the home screen's lobby with
+  //                       a note instead of exiting
   //   --map <path.tmx>    map to load (must match the server's map)
   //   --test-mode         scripted input + screenshots (see visual-test skill)
   //   --moment <name> [s] with --embedded: play that camera moment once, s
@@ -138,6 +147,9 @@ int main(int argc, char* argv[]) {
   int windowW = 0, windowH = 0;
   int couchSlot = -1;
   std::string serverAddress = Config::Network::SERVER_ADDRESS;
+  uint16_t serverPort = Config::Network::PORT;
+  bool directNamed = false;  // --direct given
+  bool directFailed = false;  // --direct, and nobody answered
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
     if (arg == "--test-mode") {
@@ -212,16 +224,47 @@ int main(int argc, char* argv[]) {
         Logger::error("--couch-slot takes 0 (left) or 1 (right)");
         return EXIT_FAILURE;
       }
+    } else if (arg == "--admin") {
+      // Admin mode (AdminMode.h): Start a hosted run with 1 to 3 humans.
+      AdminMode::enable();
     } else if (arg == "--start-at-heroes") {
       // Solo with AI relaunches the client with this (see HomeScreen.h).
       startAtHeroes = true;
-    } else if (arg == "--connect" && i + 1 < argc) {
+    } else if ((arg == "--connect" || arg == "--direct") && i + 1 < argc) {
       serverAddress = argv[++i];
-      connectNamed = true;
+      // "host:port" is read as such; anything else is tried as given.
+      const HostAddress::Parsed named = HostAddress::parse(serverAddress);
+      if (named.ok) {
+        serverAddress = named.host;
+        serverPort = named.port;
+      }
+      if (arg == "--direct") {
+        directNamed = true;
+      } else {
+        connectNamed = true;
+      }
     } else if (arg == "--map" && i + 1 < argc) {
       MapSelectionState::instance().setSelectedMap(argv[++i]);
     }
   }
+
+  // GAMBIT_TEST_SCRIPTS=a.txt:b.txt: scripted input for a client and the
+  // clients it starts (Solo, Training, Direct relaunch the process): this
+  // process takes the first script and leaves the rest in the environment
+  // for the next. A test hook; it turns on --test-mode.
+#ifndef _WIN32
+  if (const char* scripts = std::getenv("GAMBIT_TEST_SCRIPTS")) {
+    const std::string list = scripts;
+    const size_t colon = list.find(':');
+    Config::TestMode::testConfig.enabled = true;
+    Config::TestMode::testConfig.inputCommandPath = list.substr(0, colon);
+    if (colon == std::string::npos) {
+      unsetenv("GAMBIT_TEST_SCRIPTS");
+    } else {
+      setenv("GAMBIT_TEST_SCRIPTS", list.substr(colon + 1).c_str(), 1);
+    }
+  }
+#endif
 
   // Training is a plain room unless --map names another map.
   bool mapNamed = false;
@@ -255,10 +298,13 @@ int main(int argc, char* argv[]) {
   } else {
     // Network mode: connect to remote server
     static auto transport = std::make_unique<ENetTransport>();
+    // No flags: only a look for a server on this machine, which answers at
+    // once or not at all. Don't hold up the window for the full timeout.
+    if (!connectNamed && !directNamed) transport->setConnectTimeout(700);
     static NetworkClient networkClient(std::move(transport));
     Logger::info("Connecting to " + serverAddress + ":" +
-                 std::to_string(Config::Network::PORT));
-    if (!networkClient.connect(serverAddress, Config::Network::PORT)) {
+                 std::to_string(serverPort));
+    if (!networkClient.connect(serverAddress, serverPort)) {
       if (connectNamed) {
         Logger::error("Could not reach a server at " + serverAddress +
                       ". Start ./build/Server first, or run with --embedded.");
@@ -266,7 +312,11 @@ int main(int argc, char* argv[]) {
       }
       // No flags and no server running: start on this machine, so the home
       // screen still opens, and Solo with AI and Training work. The lobby's
-      // Direct says there is no host (HomeScreen::embeddedServer).
+      // Direct then tries the host saved in Settings (HomeScreen::embeddedServer).
+      // A --direct client whose host answered a moment ago and has gone
+      // since lands here too, in the lobby, with a note (directFailed).
+      directFailed = directNamed;
+      startAtHeroes = false;
       Logger::info("No server at " + serverAddress +
                    ": running the server in this process");
       embeddedMode = true;
@@ -332,7 +382,9 @@ int main(int argc, char* argv[]) {
 
   // Start in title screen (or, for --autoplay, straight into play).
   GameStateManager::instance().transitionTo(GameState::TitleScreen);
-  if (startAtHeroes) {
+  // A Direct client whose hero was held goes back into it, as a relaunch
+  // after a lost connection does; otherwise Direct lands on hero select.
+  if (startAtHeroes && !(directNamed && rejoinedCharacter != 0)) {
     GameStateManager::instance().transitionTo(GameState::CharacterSelect);
   } else if (rejoinedCharacter != 0) {
     CharacterSelectionState::instance().setSelectedCharacter(rejoinedCharacter);
@@ -440,6 +492,15 @@ int main(int argc, char* argv[]) {
                     &effectTracker, &remoteInterpolation, &enemyInterpolation,
                     &camera);
 
+  if (directFailed) {
+    GameStateManager::instance().transitionTo(GameState::MainMenu);
+    HostAddress::Parsed gone;
+    gone.host = serverAddress;
+    gone.port = serverPort;
+    uiSystem.openLobby(Text::fmt(Text::Id::LobbyDirectHostGone,
+                                 {{"host", HostAddress::display(gone)}}));
+  }
+
   // The match as the client sees it, and the view that draws it.
   ArenaClient arenaClient;
   // Music follows the match: phase, the party's state, the biome.
@@ -476,7 +537,7 @@ int main(int argc, char* argv[]) {
     const std::string tokenPath = rejoinTokenPath(couchSlot);
     ClientReconnect::Settings link;
     link.host = serverAddress;
-    link.port = Config::Network::PORT;
+    link.port = serverPort;
     reconnect = std::make_unique<ClientReconnect>(
         client, link, sessionToken,
         [tokenPath](uint64_t token) { saveRejoinToken(tokenPath, token); });
@@ -566,6 +627,21 @@ int main(int argc, char* argv[]) {
               keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
               keyEvent.key.keysym.mod = 0;
               SDL_PushEvent(&keyEvent);
+            }
+            break;
+          }
+          case TestInputReader::CommandType::TEXT: {
+            // As the OS delivers typed characters (SDL_TEXTINPUT holds up
+            // to 31 bytes), which is what a focused ImGui text field reads.
+            const std::string& text = command->stringArg;
+            for (size_t at = 0; at < text.size(); at += 16) {
+              SDL_Event textEvent;
+              SDL_zero(textEvent);
+              textEvent.type = SDL_TEXTINPUT;
+              textEvent.text.windowID = testWindowId;
+              std::snprintf(textEvent.text.text, sizeof(textEvent.text.text),
+                            "%s", text.substr(at, 16).c_str());
+              SDL_PushEvent(&textEvent);
             }
             break;
           }
