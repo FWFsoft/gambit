@@ -618,7 +618,10 @@ TEST(InputSystem_PadMenus) {
   gsm.transitionTo(GameState::TitleScreen);
   padButton(SDL_CONTROLLER_BUTTON_X, true);
   padButton(SDL_CONTROLLER_BUTTON_X, false);
-  assert(gsm.getCurrentState() == GameState::CharacterSelect);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+
+  // Home screen: the buttons are ImGui navigation. Play opens the lobby.
+  gsm.transitionTo(GameState::CharacterSelect);
 
   // Character select: D-pad and stick flicks move, A confirms.
   keys.clear();

@@ -35,6 +35,11 @@
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
 #include "Text.h"
+#include "HomeScreen.h"
+#if !defined(__EMSCRIPTEN__) && !defined(_WIN32)
+#include <spawn.h>
+extern char** environ;
+#endif
 
 UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
                    NetworkClient* client, DamageNumberSystem* damageNumbers,
@@ -1109,7 +1114,207 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   ImGui::End();
 }
 
+namespace {
+
+// Start another client running Instance 0 on its own in-process server (the
+// one --embedded --instance makes), straight at hero select. True once it
+// is running; the caller then closes this window. Not offered in the
+// browser (HomeScreen::tiles) and not available on Windows.
+bool startSoloClient() {
+#if defined(__EMSCRIPTEN__) || defined(_WIN32)
+  return false;
+#else
+  if (HomeScreen::selfPath.empty()) return false;
+  std::vector<std::string> args = {HomeScreen::selfPath};
+  for (const std::string& a : HomeScreen::soloArguments()) args.push_back(a);
+  std::vector<char*> argv;
+  for (std::string& a : args) argv.push_back(a.data());
+  argv.push_back(nullptr);
+  pid_t pid = 0;
+  const int rc =
+      posix_spawn(&pid, argv[0], nullptr, nullptr, argv.data(), environ);
+  if (rc != 0) {
+    Logger::error("Solo with AI: could not start " + HomeScreen::selfPath);
+    return false;
+  }
+  Logger::info("Solo with AI: started a client running Instance 0");
+  return true;
+#endif
+}
+
+}  // namespace
+
+void UISystem::renderHomeScreen() {
+  const HomeScreen::Platform platform = HomeScreen::thisPlatform();
+  const std::vector<HomeScreen::TileInfo> tiles = HomeScreen::tiles(platform);
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+
+  // The title art, dimmed, behind the tiles.
+  if (titleScreenBackground) {
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(display);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::Begin("##HomeBackground", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground |
+                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::GetWindowDrawList()->AddImage(
+        (ImTextureID)(intptr_t)titleScreenBackground->getID(), ImVec2(0, 0),
+        display, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(115, 115, 128, 255));
+    ImGui::End();
+    ImGui::PopStyleVar();
+  }
+
+  // Tiles: one row, centred, sized to fit the window.
+  const float gap = 14.0f;
+  const float count = static_cast<float>(tiles.size());
+  const float tileW = std::clamp(
+      (display.x - 80.0f - gap * (count - 1.0f)) / count, 120.0f, 210.0f);
+  const float tileH = std::min(tileW * 1.25f, display.y * 0.45f);
+  const float rowW = tileW * count + gap * (count - 1.0f);
+
+  ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.5f),
+                          ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(rowW + 40.0f, tileH + 8.0f),
+                           ImGuiCond_Always);
+  ImGui::SetNextWindowBgAlpha(0.55f);
+  ImGui::Begin("###HomeTiles", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                   ImGuiWindowFlags_NoScrollbar);
+
+  static const ImVec4 accents[] = {
+      ImVec4(0.20f, 0.55f, 0.30f, 1.0f),  // Play
+      ImVec4(0.25f, 0.45f, 0.70f, 1.0f),  // Solo
+      ImVec4(0.65f, 0.45f, 0.20f, 1.0f),  // Heroes
+      ImVec4(0.40f, 0.40f, 0.48f, 1.0f),  // Settings
+      ImVec4(0.30f, 0.30f, 0.33f, 1.0f),  // Shop (locked)
+  };
+
+  bool first = true;
+  for (const HomeScreen::TileInfo& t : tiles) {
+    if (!first) ImGui::SameLine(0.0f, gap);
+    first = false;
+    const ImVec4 accent = accents[static_cast<int>(t.tile)];
+    ImGui::PushID(static_cast<int>(t.tile));
+    ImGui::BeginGroup();
+    ImGui::PushStyleColor(ImGuiCol_Button, accent);
+    ImGui::PushStyleColor(
+        ImGuiCol_ButtonHovered,
+        ImVec4(accent.x + 0.12f, accent.y + 0.12f, accent.z + 0.12f, 1.0f));
+    ImGui::PushStyleColor(
+        ImGuiCol_ButtonActive,
+        ImVec4(accent.x + 0.2f, accent.y + 0.2f, accent.z + 0.2f, 1.0f));
+    if (!t.live) ImGui::BeginDisabled();
+    ImGui::SetWindowFontScale(1.6f);
+    const bool pressed =
+        ImGui::Button(Text::cstr(t.label), ImVec2(tileW, tileH - 60.0f));
+    ImGui::SetWindowFontScale(1.0f);
+    if (!t.live) ImGui::EndDisabled();
+    ImGui::PopStyleColor(3);
+    // The one-line hint under the tile, wrapped to its width.
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + tileW);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.8f, 0.8f, 0.85f, 1.0f));
+    ImGui::TextWrapped("%s", Text::cstr(t.hint));
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+    ImGui::EndGroup();
+    ImGui::PopID();
+
+    if (!pressed) continue;
+    switch (t.tile) {
+      case HomeScreen::Tile::Play:
+        // The lobby. The mode picker (Tutorial, Training, Direct join) is
+        // its own card; until then Play goes where Start Game went.
+        GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+        break;
+      case HomeScreen::Tile::Solo:
+        soloFailed = false;
+        if (HomeScreen::soloAction(HomeScreen::embeddedServer,
+                                   MatchDirector::instanceMode) ==
+            HomeScreen::SoloAction::GoToHeroSelect) {
+          GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+        } else if (startSoloClient()) {
+          window->close();
+        } else {
+          soloFailed = true;
+        }
+        break;
+      case HomeScreen::Tile::Heroes:
+        showHeroes = true;
+        break;
+      case HomeScreen::Tile::Settings:
+        showSettings = true;
+        break;
+      case HomeScreen::Tile::Shop:
+        break;
+    }
+  }
+
+  if (soloFailed) {
+    ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.5f, 0.4f, 1.0f));
+    ImGui::TextUnformatted(Text::cstr(Text::Id::HomeSoloFailed));
+    ImGui::PopStyleColor();
+  }
+  ImGui::End();
+
+  if (HomeScreen::hasQuit(platform)) {
+    ImGui::SetNextWindowPos(ImVec2(display.x - 20, display.y - 20),
+                            ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.5f);
+    ImGui::Begin("##HomeQuit", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                     ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_AlwaysAutoResize);
+    if (ImGui::Button(Text::cstr(Text::Id::MenuQuit), ImVec2(100, 30))) {
+      Logger::info("Quit: the Quit button (home screen)");
+      window->close();
+    }
+    ImGui::End();
+  }
+
+  if (showHeroes) renderHeroesPlaceholder();
+}
+
+// Until the hero browser lands: the roster by role, with a note.
+void UISystem::renderHeroesPlaceholder() {
+  ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+  ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(520.0f, 0.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowFocus();
+  ImGui::Begin((Text::get(Text::Id::HomeHeroes) + "###HomeHeroes").c_str(),
+               nullptr,
+               ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                   ImGuiWindowFlags_NoCollapse |
+                   ImGuiWindowFlags_AlwaysAutoResize);
+  ImGui::TextWrapped("%s", Text::cstr(Text::Id::HomeHeroesNote));
+  ImGui::Separator();
+  for (const CharacterRow& row : characterRows()) {
+    if (!row.label || row.characters.empty()) continue;
+    std::string names;
+    for (const CharacterDefinition* c : row.characters) {
+      if (!names.empty()) names += ", ";
+      names += c->name;
+    }
+    ImGui::TextDisabled("%s", row.label);
+    ImGui::TextWrapped("%s", names.c_str());
+    ImGui::Spacing();
+  }
+  if (ImGui::Button(Text::cstr(Text::Id::HomeClose), ImVec2(-1, 40))) {
+    showHeroes = false;
+  }
+  ImGui::End();
+}
+
 void UISystem::renderMainMenu() {
+  // Away from a running match: the Rejoin / Abandon panel below. Otherwise
+  // the home screen.
+  if (awayCharacterId == 0) {
+    renderHomeScreen();
+    return;
+  }
   // Center the menu window
   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
   ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -1180,8 +1385,6 @@ void UISystem::renderMainMenu() {
       awayCharacterId = 0;
       GameStateManager::instance().transitionTo(GameState::CharacterSelect);
     }
-  } else if (ImGui::Button(Text::cstr(Text::Id::MenuStartGame), ImVec2(-1, 40))) {
-    GameStateManager::instance().transitionTo(GameState::CharacterSelect);
   }
 
   ImGui::Spacing();
