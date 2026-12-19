@@ -11,6 +11,7 @@
 #include "Camera.h"
 #include "EffectVisuals.h"
 #include "FogOfWar.h"
+#include "MeterLayout.h"
 #include "PresentationLayer.h"
 #include "TerrainGrid.h"
 #include "ArenaDraw.h"
@@ -442,6 +443,23 @@ class ArenaView {
       {1, Meters::Stat::Damage, Meters::Segment::Current},
       {2, Meters::Stat::Healing, Meters::Segment::Current}};
   uint32_t nextMeterWindowId = 3;
+  // Keeping the layout between launches (MeterLayout.h). An empty path
+  // keeps nothing (the browser, test and demo runs).
+ public:
+  // Reads the saved layout from `path` (the default stays if there is none
+  // or it is damaged) and keeps it up to date from now on.
+  void useMeterLayoutFile(const std::string& path);
+  // Writes a layout change that has not been written yet.
+  void flushMeterLayout();
+  ~ArenaView();
+
+ private:
+  std::string meterLayoutPath;
+  std::string meterLayoutSeen;   // last frame's layout text
+  std::string meterLayoutSaved;  // what the file holds
+  double meterLayoutChangedAt = 0.0;
+  void keepMeterLayout();
+  std::vector<Meters::LayoutWindow> meterLayout() const;
   // What a window asked for this frame (applied after all are drawn).
   struct MeterAsk {
     float bottom = 0.0f;  // where the next docked window goes

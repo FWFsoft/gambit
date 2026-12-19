@@ -27,6 +27,7 @@
 #include "EffectTracker.h"
 #include "Infusions.h"
 #include "Logger.h"
+#include "MeterLayout.h"
 #include "PresentationLayer.h"
 #include "Texture.h"
 #include "TextureManager.h"
@@ -340,6 +341,76 @@ ArenaView::ArenaView(ArenaClient* arena, ClientPrediction* prediction,
   // Picking up an infusion says what it is and what to do with it.
   EventBus::instance().subscribe<ItemPickedUpEvent>(
       [this](const ItemPickedUpEvent& e) { onLocalPickup(e.itemId); });
+}
+
+std::vector<Meters::LayoutWindow> ArenaView::meterLayout() const {
+  std::vector<Meters::LayoutWindow> out;
+  for (const auto& w : meterWindows) {
+    out.push_back({w.stat, w.segment, w.collapsed, w.locked, w.docked, w.x, w.y,
+                   w.w, w.h});
+  }
+  return out;
+}
+
+ArenaView::~ArenaView() { flushMeterLayout(); }
+
+void ArenaView::useMeterLayoutFile(const std::string& path) {
+  meterLayoutPath = path;
+  if (path.empty()) return;
+  std::vector<Meters::LayoutWindow> loaded;
+  std::string error;
+  if (Meters::loadLayout(path, static_cast<float>(Config::Screen::WIDTH),
+                         static_cast<float>(Config::Screen::HEIGHT), loaded,
+                         error)) {
+    meterWindows.clear();
+    nextMeterWindowId = 1;
+    for (const auto& l : loaded) {
+      MeterWindow w;
+      w.id = nextMeterWindowId++;
+      w.stat = l.stat;
+      w.segment = l.segment;
+      w.collapsed = l.collapsed;
+      w.locked = l.locked;
+      w.docked = l.docked;
+      w.x = l.x;
+      w.y = l.y;
+      w.w = l.w;
+      w.h = l.h;
+      w.place = !l.docked;  // a docked one is placed by the stack
+      meterWindows.push_back(w);
+    }
+    Logger::info("Meters: layout restored from " + path);
+  } else if (error != "no file") {
+    // One line, and the default layout stays (the next change replaces it).
+    Logger::info("Meters: ignoring " + path + " (" + error + "); default layout");
+  }
+  meterLayoutSeen = meterLayoutSaved = Meters::serializeLayout(meterLayout());
+}
+
+void ArenaView::flushMeterLayout() {
+  if (meterLayoutPath.empty()) return;
+  const std::string now = Meters::serializeLayout(meterLayout());
+  if (now == meterLayoutSaved) return;
+  if (Meters::saveLayout(meterLayoutPath, meterLayout())) {
+    meterLayoutSaved = now;
+  } else {
+    Logger::error("Meters: could not save " + meterLayoutPath);
+    meterLayoutSaved = now;  // do not retry every frame
+  }
+}
+
+// Called every frame the meters draw: writes once the layout has stayed
+// the same for a moment, so a drag is one write, not sixty a second.
+void ArenaView::keepMeterLayout() {
+  if (meterLayoutPath.empty()) return;
+  const std::string now = Meters::serializeLayout(meterLayout());
+  const double t = ImGui::GetTime();
+  if (now != meterLayoutSeen) {
+    meterLayoutSeen = now;
+    meterLayoutChangedAt = t;
+  } else if (now != meterLayoutSaved && t - meterLayoutChangedAt >= 0.6) {
+    flushMeterLayout();
+  }
 }
 
 void ArenaView::onLocalPickup(uint32_t itemId) {

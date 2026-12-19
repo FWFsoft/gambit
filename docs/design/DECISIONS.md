@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: Meter windows remember their layout
+- **Decision:** Each meter window's stat, segment, collapsed, locked and docked
+  state, size and (if undocked) position are saved to
+  `~/.gambit/meter_layout` (`_slot0` / `_slot1` per couch slot, like the
+  prompts file; `GAMBIT_METER_LAYOUT_FILE` overrides) and restored at launch.
+  Written 0.6 s after the last change (not while dragging) and when the view
+  closes, through a temp file and a rename. A missing or damaged file (bad
+  text, unknown stat, NaN or out-of-range numbers, no windows, over 32,
+  newer version) gives the default Damage + Healing pair and one log line;
+  a window loaded off screen is pulled back on. Stat and segment are saved by
+  name. The last window cannot be closed, so a relaunch always shows at
+  least one. Segment is only "current fight" or "whole run" (no past fights
+  exist), and both mean the new run's own. The browser build and
+  `--test-mode` / `--autoplay` runs keep nothing (unless the env override
+  names a file). What the meters show and look like is unchanged.
+- **Pillars:** Clarity (the player's own readout stays the way they set it).
+  No trade-off.
+- **Why:** The layout reset every launch, so players redid it each run.
+  Per-slot files and the prompts' write pattern were reused, no new library.
+  Test runs would otherwise overwrite a real player's layout.
+- **Status:** Built, needs review
+- **Where:** `include/MeterLayout.h`, `src/MeterLayout.cpp`,
+  `tests/test_meter_layout.cpp`, `ArenaView::useMeterLayoutFile`
+
 ## 2026-12-18: One target for the zipped Windows client
 - **Decision:** `cmake --build build-win --config Release --target windows-zip`
   builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`
