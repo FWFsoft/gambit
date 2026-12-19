@@ -17,9 +17,11 @@ class ENetTransport : public INetworkTransport {
   void send(const uint8_t* data, size_t length, bool reliable = true) override;
   bool poll(TransportEvent& event) override;
   bool isConnected() const override;
+  void setConnectTimeout(int ms) override { connectTimeoutMs = ms; }
 
  private:
   ENetHost* client;
   ENetPeer* peer;
   bool connected;
+  int connectTimeoutMs = 5000;
 };

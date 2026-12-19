@@ -37,6 +37,7 @@
 #include "MusicSystem.h"
 #include "SfxSystem.h"
 #include "MusicZoneDebugRenderer.h"
+#include "ClientReconnect.h"
 #include "NetworkClient.h"
 #include "NetworkProtocol.h"
 #include "Objective.h"
@@ -303,12 +304,14 @@ int main(int argc, char* argv[]) {
   // A relaunched client gets its hero back: it shows the server the token
   // it was handed last time. The answer comes before any world state.
   uint8_t rejoinedCharacter = 0;
+  uint64_t sessionToken = 0;  // what this session was dealt
   if (!embeddedMode) {
     const std::string tokenPath = rejoinTokenPath(couchSlot);
     const NetworkClient::Greeting g =
         clientPtr->greet(loadRejoinToken(tokenPath), 3000);
     if (g.answered) {
       saveRejoinToken(tokenPath, g.token);
+      sessionToken = g.token;
     }
     if (g.rejoined) {
       rejoinedCharacter = g.characterId;
@@ -447,6 +450,51 @@ int main(int argc, char* argv[]) {
   AnimationAssetLoader::loadPlayerAnimations(
       *localPlayer.getAnimationController(), "assets/player_animated.png");
   animationSystem.registerEntity(&localPlayer);
+
+  // A network client that loses its connection says so, tries again by
+  // itself and lands back on its own hero (ClientReconnect.h).
+  std::unique_ptr<ClientReconnect> reconnect;
+  if (!gameSession) {
+    const std::string tokenPath = rejoinTokenPath(couchSlot);
+    ClientReconnect::Settings link;
+    link.host = serverAddress;
+    link.port = Config::Network::PORT;
+    reconnect = std::make_unique<ClientReconnect>(
+        client, link, sessionToken,
+        [tokenPath](uint64_t token) { saveRejoinToken(tokenPath, token); });
+    reconnect->expectRejoin = [] {
+      return showsMatchWorld(GameStateManager::instance().getCurrentState()) &&
+             CharacterSelectionState::instance().hasSelection();
+    };
+    reconnect->onReset = [&] {
+      clientPrediction.resetForReconnect();
+      remoteInterpolation.resetForReconnect();
+      enemyInterpolation.resetForReconnect();
+      effectTracker.resetForReconnect();
+      damageNumberSystem.resetForReconnect();
+      arenaClient.resetForReconnect();
+    };
+    reconnect->onBack = [&](bool rejoined, uint32_t heroId,
+                            uint8_t characterId) {
+      auto& state = GameStateManager::instance();
+      if (rejoined) {
+        // Their own hero, where it stands: straight back into play.
+        CharacterSelectionState::instance().setSelectedCharacter(characterId);
+        if (state.getCurrentState() != GameState::Playing) {
+          state.transitionTo(GameState::CharacterSelect);
+          state.transitionTo(GameState::Playing);
+        }
+        Logger::info("Rejoined: back on hero " + std::to_string(heroId));
+      } else if (showsMatchWorld(state.getCurrentState())) {
+        // The server has no hero for us (it restarted, or let it go): pick
+        // again rather than play a hero nobody is driving.
+        CharacterSelectionState::instance().reset();
+        clientPrediction.getLocalPlayerMutable().characterId = 0;
+        state.transitionTo(GameState::CharacterSelect);
+      }
+    };
+    uiSystem.setReconnect(reconnect.get());
+  }
 
   // Initialize test input reader if test mode enabled
   std::unique_ptr<TestInputReader> testInputReader;
@@ -614,6 +662,7 @@ int main(int argc, char* argv[]) {
       gameSession->tick();
     } else {
       client.run();
+      if (reconnect) reconnect->tick(steadyMs());
     }
 
     // Auto-pickup detection for nearby world items

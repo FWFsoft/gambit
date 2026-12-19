@@ -17,6 +17,12 @@ class EffectTracker {
   const std::vector<EffectInstance>& getEffects(uint32_t entityId,
                                                 bool isEnemy) const;
 
+  // The connection was lost and made again: forget every effect.
+  void resetForReconnect() {
+    playerEffects.clear();
+    enemyEffects.clear();
+  }
+
   // Check if entity has any effects
   bool hasEffects(uint32_t entityId, bool isEnemy) const;
 

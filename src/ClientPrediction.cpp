@@ -572,6 +572,25 @@ void ClientPrediction::resetCharacterSelection() {
   client->send(serialize(leave));
 }
 
+void ClientPrediction::resetForReconnect() {
+  worldItems.clear();
+  objectives.clear();
+  hasShip = false;
+  inputHistory.clear();
+  // The server counts a returning client's inputs from zero again.
+  localInputSequence = 0;
+  receivedLocalPlayerId = false;
+  sentCharacterSelection = false;
+  selection = Selection{};
+  order = Orders::Order{};
+  attackTarget = 0;
+  armed = false;
+  castPrimary = false;
+  castHolding = false;
+  padPrimaryHeld = false;
+  hoverFoe = hoverAlly = hoverMirror = frameHover = 0;
+}
+
 void ClientPrediction::onNetworkPacketReceived(
     const NetworkPacketReceivedEvent& e) {
   if (e.size == 0) return;

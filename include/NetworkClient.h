@@ -41,7 +41,22 @@ class NetworkClient {
   };
   Greeting greet(uint64_t token, int timeoutMs);
 
+  // The connection dropped under us (the server went away or timed us
+  // out). Set by run(); a new connection clears it.
+  bool connectionLost() const { return lost; }
+  bool isConnected() const { return transport && transport->isConnected(); }
+
+  // Come back after a drop: a fresh connection, then the same handshake as
+  // a launch (map, hello). False if the server could not be reached or did
+  // not answer; the client is then disconnected again. `waitMs` bounds each
+  // wait. What the new session said before the answer is kept and run()
+  // publishes it, so call this only when the client's old state is ready to
+  // be replaced.
+  bool reopen(const std::string& host, uint16_t port, uint64_t token,
+              int waitMs, Greeting& greeting);
+
  private:
   std::unique_ptr<INetworkTransport> transport;
   std::deque<std::vector<uint8_t>> held;
+  bool lost = false;
 };

@@ -190,6 +190,25 @@ class ArenaClient {
   // Who is playing on this client (callouts about you are louder).
   void setLocalPlayer(uint32_t playerId) { localPlayerId = playerId; }
   float nowMs() const { return timeMs; }
+  // The connection was lost and made again: forget the old session's
+  // heroes, foes, effects, banners, log and meters. The match state stays
+  // until the new one arrives, so no phase banner plays twice.
+  void resetForReconnect() {
+    playerViews.clear();
+    enemyViews.clear();
+    fx.clear();
+    shots.clear();
+    groundZones.clear();
+    texts.clear();
+    meters.clear();
+    cursors.clear();
+    meterNumbers = Meters::Book{};
+    bannerQueue.clear();
+    pings.clear();
+    logLines.clear();
+    downCooldowns.clear();
+    reveals.clear();
+  }
 
   // Damage and healing meter, per hero (training mode shows yours). A fight
   // starts on the first hit and ends after 5 s with nothing dealt; the last

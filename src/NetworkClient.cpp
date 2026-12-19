@@ -40,6 +40,9 @@ void NetworkClient::run() {
     if (event.type == TransportEventType::RECEIVE) {
       EventBus::instance().publish(NetworkPacketReceivedEvent{
           0, event.data.data(), event.data.size()});
+    } else if (event.type == TransportEventType::DISCONNECT) {
+      lost = true;
+      break;
     }
   }
 }
@@ -118,4 +121,25 @@ NetworkClient::Greeting NetworkClient::greet(uint64_t token, int timeoutMs) {
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   return out;
+}
+
+bool NetworkClient::reopen(const std::string& host, uint16_t port,
+                           uint64_t token, int waitMs, Greeting& greeting) {
+  greeting = Greeting{};
+  greeting.token = token;
+  held.clear();
+  if (!transport) return false;
+  if (transport->isConnected()) transport->disconnect();
+  transport->setConnectTimeout(waitMs);
+  if (!transport->connect(host, port)) return false;
+  lost = false;
+  std::string path;
+  uint8_t mode = 0;
+  awaitMapInfo(waitMs, path, mode);  // the same map; only kept in order
+  greeting = greet(token, waitMs);
+  if (!greeting.answered) {
+    transport->disconnect();
+    return false;
+  }
+  return true;
 }

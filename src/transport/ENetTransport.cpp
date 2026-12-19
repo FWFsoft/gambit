@@ -13,6 +13,14 @@ ENetTransport::~ENetTransport() {
 }
 
 bool ENetTransport::connect(const std::string& host, uint16_t port) {
+  // A reconnect starts from nothing: drop the host of the lost connection.
+  if (client) {
+    enet_host_destroy(client);
+    client = nullptr;
+    peer = nullptr;
+    connected = false;
+    enet_deinitialize();
+  }
   if (enet_initialize() != 0) {
     Logger::error("An error occurred while initializing ENet.");
     return false;
@@ -37,7 +45,7 @@ bool ENetTransport::connect(const std::string& host, uint16_t port) {
   }
 
   ENetEvent event;
-  if (enet_host_service(client, &event, 5000) > 0 &&
+  if (enet_host_service(client, &event, connectTimeoutMs) > 0 &&
       event.type == ENET_EVENT_TYPE_CONNECT) {
     Logger::info("Connected to " + host + ":" + std::to_string(port));
     connected = true;
@@ -89,6 +97,15 @@ bool ENetTransport::poll(TransportEvent& event) {
       event.data.assign(enetEvent.packet->data,
                         enetEvent.packet->data + enetEvent.packet->dataLength);
       enet_packet_destroy(enetEvent.packet);
+      return true;
+    }
+    if (enetEvent.type == ENET_EVENT_TYPE_DISCONNECT) {
+      // The server went away (or timed us out): say so, so the client can
+      // try to come back.
+      Logger::info("Connection to the server lost.");
+      connected = false;
+      event.type = TransportEventType::DISCONNECT;
+      event.data.clear();
       return true;
     }
   }
