@@ -58,11 +58,16 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
       forth through the door in one run never replays it.
     - **Not in a fight.** If any enemy is chasing or attacking when someone
       steps through, it waits until the crew is out of combat. If the
-      Juggernaut is awake before it plays (a pull, a hook, a leap), it is
+      Juggernaut is awake before it plays (pulled from range), it is
       skipped for the run: there is nothing left to reveal.
-    - **Dead, away, late.** A dead hero never starts it. A hero who got
-      through the shut door by a dash or leap starts it the moment the door
-      opens. A new run sends everyone home (west of the door), so nobody
+    - **Dead, away, late.** A dead hero never starts it. Nobody can
+      cross a shut door: walking and dashes already stopped at it, and now
+      **a blink (Flash and the kit blinks) stops just short of a shut door**
+      too (swept path with the hero's radius, so a corner cannot slip past;
+      the cooldown is spent, as for any blocked blink), and a Diver's leap and
+      the Hurricane's pull do not cross one. A hero found through a shut
+      door anyway (a safety net, not an expected case) starts it the moment
+      the door opens. A new run sends everyone home (west of the door), so nobody
       begins on the wrong side; a rejoiner is put back where the run keeps
       them (the same as before).
     - **Where it lives.** The moment is tied to the instance map (its two

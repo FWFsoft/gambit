@@ -2273,6 +2273,18 @@ void AbilitySystem::dashPlayer(Player& player, float dirX, float dirY,
 void AbilitySystem::blinkPlayer(Player& player, float x, float y) {
   float fromX = player.x, fromY = player.y;
   clampToWorld(x, y);
+  if (collision) {
+    // A shut door is a wall to a blink (a leap over rock is fine, a door
+    // is not): the hero lands just short of it, on the side they started.
+    const float t = collision->closedDoorOnPath(
+        fromX, fromY, x, y, Arena::Tuning::PLAYER_RADIUS);
+    if (t < 1.0f) {
+      const float len = std::hypot(x - fromX, y - fromY);
+      const float stop = std::max(0.0f, t * len - 2.0f) / std::max(len, 0.001f);
+      x = fromX + (x - fromX) * stop;
+      y = fromY + (y - fromY) * stop;
+    }
+  }
   if (collision &&
       !collision->isPositionValid(x, y, Arena::Tuning::PLAYER_RADIUS)) {
     // Blocked destination: stay put rather than land inside a wall.

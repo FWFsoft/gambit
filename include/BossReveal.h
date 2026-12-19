@@ -48,8 +48,11 @@ inline bool through(const Facts& f, const Hero& h) {
 
 // The rule:
 //  - Never before the door is open, and never twice in a run.
-//  - If the boss is already awake (someone pulled it, by range or by a
-//    leap), there is nothing to reveal: skip it for the run.
+//  - If the boss is already awake (someone pulled him from range), there is
+//    nothing to reveal: skip it for the run. A shut door cannot be crossed
+//    (walking, dashing, Flash and the other blinks all stop at it), so "a hero
+//    is through while the door is shut" is a safety net only: it starts the
+//    moment the door opens.
 //  - Starts when a LIVING hero is through the door. With a fight going on
 //    anywhere (an enemy chasing or attacking) it waits until the crew is out
 //    of combat, so a reveal never freezes a fight the crew is in the middle

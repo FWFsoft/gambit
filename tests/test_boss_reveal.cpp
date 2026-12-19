@@ -230,7 +230,7 @@ void testRevealOnTheServer(Harness& h) {
   const Spots s = spots(h);
   assert(h.director().instanceRun().doorsOpen == 0);  // the den door is shut
 
-  // Beyond the threshold with the door SHUT (a leap, a dash): nothing yet.
+  // Beyond the threshold with the door SHUT (a safety net, not a way the game lets it happen): nothing yet.
   place(h.player(ANN), s.thrX + 300.0f, s.thrY);
   h.tickSeconds(1.0f);
   assert(!h.game->cameraMomentRunning() && !d.instanceRun().bossSeen);
@@ -369,16 +369,121 @@ void testMap(Harness& h) {
   std::cout << "map and moment agree ok\n";
 }
 
+
+// ---- Flash across doors -------------------------------------------------------
+
+// Casts the real Flash (D) from (x, y) toward (aimX, aimY) and returns where
+// the hero ends up. Waits out the cooldown first.
+void flashFrom(Harness& h, uint32_t id, float x, float y, float aimX, float aimY,
+               float& endX, float& endY) {
+  Player& p = h.player(id);
+  p.cooldownMs[static_cast<int>(Arena::AbilitySlot::Flash)] = 0.0f;
+  p.actionLockMs = 0.0f;
+  p.gcdMs = 0.0f;
+  place(p, x, y);
+  h.tick(2);
+  place(p, x, y);
+  ClientInputPacket in{};
+  in.inputSequence = ++h.frame;
+  send(id, serialize(in));  // let go first: a cast needs a fresh press
+  h.tick(2);
+  place(p, x, y);
+  in.inputSequence = ++h.frame;
+  in.buttons = InputButtons::Flash;
+  in.aimX = aimX;
+  in.aimY = aimY;
+  send(id, serialize(in));
+  h.tick(3);
+  endX = p.x;
+  endY = p.y;
+}
+
+// A hero beside each SHUT door aims across it and casts Flash: nobody ends up
+// beyond it. Open door: Flash crosses. Walls and pillars: as before (the blink
+// is blocked only when it would land in one).
+void testFlashAndDoors(Harness& h) {
+  MatchDirector& d = h.director();
+  d.restartInstanceRun();
+  // Flash (D) is the generic blink of a nine-slot kit; Gravon has it.
+  constexpr uint32_t GRAV = 5;
+  h.join(GRAV, Arena::CharacterId::Gravon);
+  h.tick(3);
+  assert(h.player(GRAV).characterId == Arena::CharacterId::Gravon);
+  const char* names[4] = {"Den door", "Boss 1 exit", "Boss 2 exit", "Gate room exit"};
+  for (int door = 0; door < 4; door++) {
+    float dx = 0, dy = 0;
+    const bool found = h.map.findMarker(names[door], dx, dy);
+    assert(found);
+    int tried = 0;
+    for (float side : {-1.0f, 1.0f}) {
+      // 40 px from the door's face (the box is 132 px thick), aiming straight across.
+      const float sx = dx + side * (66.0f + 40.0f);
+      if (!h.collision->isPositionValid(sx, dy, 16.0f)) continue;
+      tried++;
+      float ex = 0, ey = 0;
+      flashFrom(h, GRAV, sx, dy, sx - side * 300.0f, dy, ex, ey);
+      float cx = 0, cy = 0;
+      flashFrom(h, GRAV, sx, dy, sx + side * 120.0f, dy, cx, cy);
+      std::cout << "  control away: " << sx << " -> " << cx << "\n";
+      assert(std::fabs(cx - sx) > 50.0f && "Flash works in open ground");
+      flashFrom(h, GRAV, sx, dy, sx - side * 300.0f, dy, ex, ey);
+      std::cout << names[door] << " side " << side << ": " << sx << " -> " << ex << "\n";
+      // Still on the side it started: the door is a wall.
+      assert((ex - dx) * side > 0.0f);
+      // A diagonal that clips the door's corner does not slip through either.
+      flashFrom(h, GRAV, sx, dy + 300.0f, sx - side * 220.0f, dy - 60.0f, ex, ey);
+      assert((ex - dx) * side > 0.0f || std::fabs(ey - dy) > 385.0f);
+    }
+    assert(tried > 0 && "a hero can stand beside every door");
+  }
+  // The den door open: Flash crosses it as it always did.
+  breakPylons(h);
+  h.tick(3);
+  float dx = 0, dy = 0;
+  h.map.findMarker("Den door", dx, dy);
+  float ex = 0, ey = 0;
+  flashFrom(h, GRAV, dx - 106.0f, dy, dx + 400.0f, dy, ex, ey);
+  assert(ex > dx + 66.0f);
+  std::cout << "flash and doors ok\n";
+}
+
+// The swept test on its own: only a CLOSED door stops a jump, and a corner or
+// a diagonal cannot slip through; rocks and walls are not its business.
+void testDoorPath() {
+  CollisionShape door;
+  door.type = CollisionShape::Type::Rectangle;
+  door.aabb = AABB{100.0f, -400.0f, 130.0f, 800.0f};  // x 100..230
+  door.objectType = "door0";
+  CollisionShape rock = door;
+  rock.aabb = AABB{500.0f, -50.0f, 100.0f, 100.0f};
+  rock.objectType = "terrain";
+  std::vector<CollisionShape> shapes = {door, rock};
+  CollisionSystem sys(shapes, nullptr);
+  sys.setDoorsOpen(0);
+  assert(sys.closedDoorOnPath(0, 0, 300, 0, 16) < 1.0f);        // straight across
+  assert(sys.closedDoorOnPath(0, 0, 300, 0, 16) > 0.2f);        // lands short
+  assert(sys.closedDoorOnPath(0, 390, 300, 390, 16) < 1.0f);    // along the door's end
+  assert(sys.closedDoorOnPath(0, 420, 300, 395, 16) < 1.0f);    // clips the corner (radius)
+  assert(sys.closedDoorOnPath(0, 0, 80, 0, 16) == 1.0f);        // stops before it
+  assert(sys.closedDoorOnPath(250, 0, 450, 0, 16) == 1.0f);     // starts past it
+  assert(sys.closedDoorOnPath(450, 0, 700, 0, 16) == 1.0f);     // over a rock: allowed
+  sys.setDoorsOpen(1);
+  assert(sys.closedDoorOnPath(0, 0, 300, 0, 16) == 1.0f);       // open: crosses
+  std::cout << "door path ok\n";
+}
+
 }  // namespace
 
 int main() {
   Logger::init();
   ItemRegistry::instance().loadFromCSV("assets/items.csv");
   testRule();
+  testDoorPath();
   Harness h;
   testMap(h);
   testRevealOnTheServer(h);
   testNewRunDeadFightAwake(h);
+  testFlashAndDoors(h);
   std::cout << "all boss reveal tests passed\n";
   return 0;
 }
