@@ -73,7 +73,9 @@ class MatchDirector {
   void onCharacterSelected(Player& player, uint32_t characterId);
   // Ready. In a co-op lobby (two or more people connected), the host's
   // ready is Start: the run waits for it instead of starting on its own.
-  void onReady(Player& player, bool ready);
+  // admin: the client says it runs admin mode (Settings admin=true or
+  // --admin); it only matters with fullCrewHumans on.
+  void onReady(Player& player, bool ready, bool admin = false);
   // The host: the longest-connected person (lowest client id), 0 if none.
   uint32_t hostId() const;
   int connectedHumans() const;
@@ -163,6 +165,14 @@ class MatchDirector {
   // packs, a forces bar, doors held by gate groups, a run clock with no
   // stakes yet, and a wipe resets the packs and sends the crew home.
   static bool instanceMode;
+  // A hosted run (the Server binary with --instance; testers join it over the
+  // network): the lobby waits for this many humans to lock in a hero (0 = off,
+  // the rule is not used: Solo, Training, --embedded, the sim and the tests
+  // keep the old start). With it on, the run starts by itself at that many
+  // humans locked in; fewer start only when a locked-in human whose client
+  // says it is an admin presses Start (onReady's `admin`). Convenience for
+  // the team's own Monday runs, not security: the claim is just a byte.
+  static int fullCrewHumans;
   // From the map (generate_instance.py): forces needed, and the finish disc.
   void setInstanceMap(int forcesRequired, float finishX, float finishY,
                       float finishR);

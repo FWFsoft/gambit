@@ -42,6 +42,18 @@ has a `VERSION.txt`; `/opt/gambit-server/current/VERSION` is the server's).
 Other distros are not supported yet: the script stops with a message. Debian
 derivatives (Ubuntu, Mint, Pop!_OS...) work.
 
+## Starting a run: testers and admins
+
+The server waits until four players have locked in a hero, then starts the
+run by itself. Testers see "Waiting for players: n of 4 locked in" and no
+Start button. To start with 1 to 3 players (CPU heroes fill the empty
+roles), the person who is running the session turns on admin mode on their
+**client**: put `admin=true` in that client's `settings.ini`, or start it with
+`--admin`. Any admin client that has locked in a hero gets **Start run**,
+whether or not it is the first to have joined. Nothing changes on the
+server or in the systemd unit, and it is a convenience, not security:
+anyone who knows the line can use it.
+
 ## Update
 
 ```bash
