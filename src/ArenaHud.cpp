@@ -4871,6 +4871,128 @@ void ArenaView::drawCompactHud() {
            IM_COL32(255, 215, 130, 255), 9.0f, lightText, false);
       under += 3.0f + 6.0f;
     }
+    // Wade (docs/design/wade-kit.md): gas under his health, the momentum
+    // as a tug-of-war bar (back foot left, on top right), and the round,
+    // how tired he is and the corner's call beside it. On the stool, the
+    // three calls to take with Q, W or E, over his head.
+    if (state.characterId == Arena::CharacterId::Wade) {
+      using namespace Arena::Tuning;
+      const float gasH = 9.0f;
+      ImVec2 g0(a.x, a.y + frameH + 3.0f);
+      bar(dl, g0, frameW, gasH, state.resource / 100.0f,
+          state.resource >= 25 ? IM_COL32(240, 200, 90, 255)
+                               : IM_COL32(200, 110, 60, 255),
+          IM_COL32(22, 18, 10, 235));
+      char gasText[8];
+      std::snprintf(gasText, sizeof(gasText), "%d", state.resource);
+      text(dl, ImVec2(g0.x + frameW * 0.5f, g0.y - 2.0f),
+           IM_COL32(255, 245, 220, 255), 9.0f, gasText);
+      under += 3.0f + gasH;
+      // Momentum: from the middle out, red to the back foot, gold on top.
+      const float m = Arena::Tuning::wadeMomentum(state.kitMeter);
+      const float mH = 7.0f;
+      ImVec2 m0(a.x, a.y + under + 3.0f);
+      dl->AddRectFilled(m0, ImVec2(m0.x + frameW, m0.y + mH),
+                        IM_COL32(18, 14, 16, 235), 1.5f);
+      const float mid = m0.x + frameW * 0.5f;
+      const float end = mid + frameW * 0.5f * (m / 100.0f);
+      const bool top = m >= 40.0f, back = m <= -40.0f;
+      dl->AddRectFilled(ImVec2(std::min(mid, end), m0.y),
+                        ImVec2(std::max(mid, end), m0.y + mH),
+                        top         ? IM_COL32(255, 214, 90, 255)
+                        : back      ? IM_COL32(220, 70, 60, 255)
+                        : m >= 0.0f ? IM_COL32(200, 170, 110, 255)
+                                    : IM_COL32(170, 100, 90, 255),
+                        1.5f);
+      for (float t : {-0.4f, 0.4f}) {
+        const float x = mid + frameW * 0.5f * t;
+        dl->AddLine(ImVec2(x, m0.y), ImVec2(x, m0.y + mH),
+                    IM_COL32(255, 240, 220, 170), 1.0f);
+      }
+      dl->AddLine(ImVec2(mid, m0.y - 1.0f), ImVec2(mid, m0.y + mH + 1.0f),
+                  IM_COL32(255, 255, 255, 220), 1.0f);
+      under += 3.0f + mH;
+      // The round, how tired, and what he is.
+      std::string line = Text::fmt(Text::Id::HudWadeRound,
+                                   {{"round", static_cast<int>(state.kitY)}});
+      const int tired = static_cast<int>(std::lround(state.kitX * 100.0f));
+      if (tired > 0) {
+        line += "  " + Text::fmt(Text::Id::HudWadeTired, {{"percent", tired}});
+      }
+      const uint8_t mode = state.kitMode;
+      if (mode & WADE_FINAL_BIT) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeFinal);
+      } else if (mode & WADE_SPENT_BIT) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeSpent);
+      } else if (top) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeOnTop);
+      } else if (back) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeBackFoot);
+      }
+      if (mode & WADE_COUNTER_BIT) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeCounter);
+      }
+      if (mode & WADE_CLINCH_BIT) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeClinch);
+      }
+      text(dl, ImVec2(a.x, a.y + under + 2.0f),
+           top    ? IM_COL32(255, 220, 120, 255)
+           : back ? IM_COL32(255, 140, 120, 255)
+                  : IM_COL32(235, 225, 210, 255),
+           10.0f, line.c_str(), false);
+      under += 2.0f + 11.0f;
+      // The call he took for this round, and how much of it has landed.
+      const WadeCall taken = wadeCall(state.propX);
+      if (taken != WadeCall::None && !(mode & WADE_SITTING_BIT)) {
+        static const int LENGTHS[] = {0, 3, 3, 3, 3, 3, 2};
+        const int idx = static_cast<int>(taken);
+        const std::string callName = Text::cstr(static_cast<Text::Id>(
+            static_cast<int>(Text::Id::HudWadeCall1) + idx - 1));
+        const std::string callLine =
+            Text::fmt(Text::Id::HudWadeCallNow,
+                      {{"call", callName},
+                       {"landed", static_cast<int>(state.propY)},
+                       {"total", LENGTHS[idx]}});
+        text(dl, ImVec2(a.x, a.y + under + 2.0f), IM_COL32(170, 220, 255, 255),
+             10.0f, callLine.c_str(), false);
+        under += 2.0f + 11.0f;
+      }
+      if (mode & WADE_SITTING_BIT) {
+        // The corner talks: three calls over his head.
+        static const char *KEYS[3] = {"Q", "W", "E"};
+        const float px = cx, py = SCREEN_H * 0.30f;
+        const float boxW = 300.0f, boxH = 18.0f + 3 * 18.0f + 14.0f;
+        ImVec2 b0(px - boxW * 0.5f, py), b1(px + boxW * 0.5f, py + boxH);
+        dl->AddRectFilled(b0, b1, IM_COL32(12, 10, 14, 225), 5.0f);
+        dl->AddRect(b0, b1, IM_COL32(255, 220, 140, 220), 5.0f);
+        text(dl, ImVec2(px, py + 4.0f), IM_COL32(255, 230, 170, 255), 13.0f,
+             Text::cstr(Text::Id::HudWadeCorner));
+        const int pick = wadeTaken(state.propX);
+        for (int i = 0; i < 3; i++) {
+          const int idx = static_cast<int>(wadeOffered(state.propX, i));
+          if (idx <= 0)
+            continue;
+          const std::string callName = Text::cstr(static_cast<Text::Id>(
+              static_cast<int>(Text::Id::HudWadeCall1) + idx - 1));
+          const std::string opt =
+              Text::fmt(Text::Id::HudWadeCallOption,
+                        {{"key", KEYS[i]}, {"call", callName}});
+          text(dl, ImVec2(b0.x + 16.0f, py + 22.0f + i * 18.0f),
+               pick == i + 1 ? IM_COL32(255, 220, 110, 255)
+                             : IM_COL32(230, 230, 240, 255),
+               13.0f, opt.c_str(), false);
+        }
+        // The stool's ticks left.
+        const int left = static_cast<int>(state.propY);
+        for (int i = 0; i < 8; i++) {
+          ImVec2 q(b0.x + 16.0f + i * 14.0f, b1.y - 10.0f);
+          dl->AddRectFilled(q, ImVec2(q.x + 10.0f, q.y + 5.0f),
+                            i < left ? IM_COL32(120, 220, 255, 255)
+                                     : IM_COL32(40, 40, 50, 220),
+                            1.5f);
+        }
+      }
+    }
     // Mina (MINA_KIT.md): her ball's Heat as ten pips, and where it is.
     if (state.characterId == Arena::CharacterId::Mina) {
       using namespace Arena::Tuning;

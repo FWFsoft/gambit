@@ -32,12 +32,12 @@ struct World {
   MatchDirector director{players, &enemies, &combat, 0.0f,
                          0.0f,    8000.0f,  4000.0f, MatchDirector::Hooks{}};
 
-  explicit World(bool start = true) {
+  explicit World(bool start = true, uint32_t pick = Arena::CharacterId::Wade) {
     enemies.setCombat(&combat);
     if (!start) return;
     for (uint32_t id : {HERO, ALLY}) {
       join(id);
-      director.onCharacterSelected(players[id], Arena::CharacterId::Wade);
+      director.onCharacterSelected(players[id], pick);
       director.onReady(players[id], true);  // the host's ready is Start
     }
     run(Arena::Intro::LENGTH * 1000.0f + 500.0f);
@@ -84,7 +84,8 @@ void mainMenuFreesThePick() {
 }
 
 void leavingWhileDownComesBackDown() {
-  World w;
+  // A hero with no death save (Wade's Beat the Count would keep him up).
+  World w(true, Arena::CharacterId::Nolan);
   w.hero().x = 2500.0f;
   w.hero().y = 1800.0f;
   w.hero().health = 0.0f;

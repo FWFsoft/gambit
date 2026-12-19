@@ -541,28 +541,28 @@ constexpr uint8_t RavagerFull = 1;    // slot 1: the fully charged slam
 constexpr uint8_t RushStab = 1;       // slot 3: the second beat, the thrust
 }  // namespace GravonForm
 
-// Wade's ability forms. The server picks one per cast (Player::castVariant)
-// and sends it with the AbilityCast event; the client maps it to a clip.
-// Boxing numbers: 1 jab, 2 cross, 3 lead hook, 4 rear hook, 5 lead
-// uppercut, 6 rear uppercut. "Body" is the same punch thrown downstairs.
+// Wade's ability forms (docs/design/wade-kit.md). The server picks one per
+// cast (Player::castVariant) and sends it with the AbilityCast event; the
+// client maps it to a clip. Boxing numbers: 1 jab, 2 cross, 3 hook.
 namespace WadeForm {
-// Simple Punches (slot 0)
-constexpr uint8_t Jab = 0;        // 1
-constexpr uint8_t Cross = 1;      // 2
-constexpr uint8_t LeadHook = 2;   // 3
-constexpr uint8_t RearHook = 3;   // 4
-constexpr uint8_t CrossBody = 4;  // 2 to the body
-constexpr uint8_t HookBody = 5;   // 3 to the body
-constexpr uint8_t PunchCount = 6;
-// Uppercuts (slot 1)
-constexpr uint8_t LeadUppercut = 0;  // 5
-constexpr uint8_t RearUppercut = 1;  // 6
-// Slip (slot 2)
-constexpr uint8_t SlipChamber = 0;
-constexpr uint8_t Haymaker = 1;  // the counter
-// Roll (slot 3)
-constexpr uint8_t Roll = 0;
-constexpr uint8_t ResonanceRoll = 1;
+constexpr uint8_t Jab = 0;      // Q, the 1
+constexpr uint8_t Cross = 1;    // W, the 2
+constexpr uint8_t LeadHook = 2; // E, the 3 (hooks alternate hands)
+constexpr uint8_t RearHook = 3;
+constexpr uint8_t BodyJab = 4;       // Shift-Q
+constexpr uint8_t BodyCross = 5;     // Shift-W
+constexpr uint8_t LiverShot = 6;     // Shift-E
+constexpr uint8_t Uppercut = 7;      // F, the Power Shot
+constexpr uint8_t Paw = 8;           // the auto: a pawing jab
+constexpr uint8_t Step = 9;          // D, Footwork
+constexpr uint8_t Slip = 10;         // Shift-D
+constexpr uint8_t Sit = 11;          // Shift-F, onto the stool
+constexpr uint8_t Guard = 12;        // Shift-R held
+constexpr uint8_t GuardRelease = 13; // Shift-R let go: the counter
+constexpr uint8_t FinalRound = 14;   // R
+constexpr uint8_t PickCall = 15;     // Q/W/E on the stool: take a call
+constexpr uint8_t KoNod = 16;        // the knockout flourish
+constexpr uint8_t Rise = 17;         // up off the canvas
 }  // namespace WadeForm
 
 // ---------------------------------------------------------------------------
@@ -1533,6 +1533,50 @@ constexpr uint8_t MINA_DIVE_BIT = 0x40;
 constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
+// Wade, the Boxer (docs/design/wade-kit.md; numbers in
+// include/config/WadeConfig.h). Replicated: gas in resource (0-100),
+// momentum + 100 in kitMeter (0 back foot ... 200 on top), fatigue (0-1) in
+// kitX, the round in kitY, the corner's calls in propX (wadeCalls), and in
+// propY what the mode is counting (the stool's ticks left, the ref's count,
+// or the punches of the call landed so far). These bits in kitMode:
+constexpr uint8_t WADE_SITTING_BIT = 0x01; // on the stool
+constexpr uint8_t WADE_DOWN_BIT = 0x02;    // knocked down, the ref counting
+constexpr uint8_t WADE_FINAL_BIT = 0x04;   // The Final Round
+constexpr uint8_t WADE_COUNTER_BIT = 0x08; // slipped one: next punch counters
+constexpr uint8_t WADE_GUARD_BIT = 0x10;
+constexpr uint8_t WADE_CLINCH_BIT = 0x20;
+constexpr uint8_t WADE_SPENT_BIT = 0x40; // after The Final Round
+constexpr uint8_t WADE_BELL_BIT = 0x80;  // the speed burst after the bell
+// The corner's calls: a combination and a lean for the round.
+enum class WadeCall : uint8_t {
+  None = 0,
+  OneOneTwo,    // 1-1-2, keep your hands up
+  OneTwoThree,  // 1-2-3, double up the jab
+  WorkTheBody,  // body jab, body cross, liver shot
+  Knockout,     // 2-3-2, go for the knockout
+  BodyThenHead, // body jab, body cross, hook
+  StickAndMove, // 1-2, then move
+  Count
+};
+// propX packs the three calls offered (3 bits each) and which was taken
+// (1-3 in the next 2 bits, 0 for none yet).
+inline float wadePackCalls(WadeCall a, WadeCall b, WadeCall c, int taken) {
+  return static_cast<float>(static_cast<int>(a) | static_cast<int>(b) << 3 |
+                            static_cast<int>(c) << 6 | taken << 9);
+}
+inline WadeCall wadeOffered(float propX, int i) {
+  return static_cast<WadeCall>((static_cast<int>(propX) >> (3 * i)) & 0x07);
+}
+inline int wadeTaken(float propX) {
+  return (static_cast<int>(propX) >> 9) & 0x03;
+}
+inline WadeCall wadeCall(float propX) {
+  const int t = wadeTaken(propX);
+  return t == 0 ? WadeCall::None : wadeOffered(propX, t - 1);
+}
+inline float wadeMomentum(uint8_t kitMeter) {
+  return static_cast<float>(kitMeter) - 100.0f;
+}
 
 // The pack. Brutes: the Venoxarid enforcer, built to be tanked.
 constexpr int PACK_BRUTES = 3;

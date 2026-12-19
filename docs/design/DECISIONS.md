@@ -21,6 +21,81 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: Wade's kit, the Boxer (part 1: the twelve buttons)
+- **Decision:** Wade's prototype kit (Simple Punches, Uppercuts, Slip, Roll)
+  is replaced by the twelve-button Boxer from Noah's dossier
+  (`docs/design/wade-kit.md`). Every number is the dossier's first pass,
+  kept as config in `include/config/WadeConfig.h`:
+  - **Systems:** gas (100, 12/s), a round clock that counts combat time
+    only (within 5 s of a hit landed or taken), fatigue from 30 s to 90 s
+    of it (gas regen -50%, punches -20% damage and -15% speed, +20% damage
+    taken at full), momentum from -100 to +100 (on top at +40, back foot at
+    -40) with the dossier's swings and drift, Worn Down (5 stacks, 8 s,
+    +4% head-shot damage a stack).
+  - **Buttons:** Pawing Jab (auto), Q Jab, W Cross, E Hook, Shift-Q/W/E body
+    jab, body cross and Liver Shot (head and body forms share a cooldown),
+    D Footwork, Shift-D Slip, F Power Shot, Shift-F Go to the Corner,
+    R The Final Round, Shift-R Guard with the clinch, passive Beat the Count.
+  - **HUD:** gas under his health, momentum as a tug-of-war bar, the round,
+    how tired he is, ON TOP / BACK FOOT / COUNTER / SPENT, and the call he
+    took and how much of it has landed. On the stool, the three calls over
+    the action. For everyone: the ref's count over him while he is down,
+    with the ring allies shout him up from, and a gold ring while he is on
+    top.
+- **Calls made where the dossier left room (all proposals, for review):**
+  - The three calls are taken **with Q, W or E while he sits**: he can't
+    punch on the stool, so the punch keys are free, and the call he takes is
+    under the same key as its first punch would be. No pick by the bell: the
+    first call. A taken call ignores that key's cooldown.
+  - **Six calls**, three per sit, no two alike: 1-1-2 (hands up: Guard
+    blocks 15% more), 1-2-3 (jabs cost half), work the body (body shots
+    cost 25% less), 2-3-2 for the knockout (Power Shot +20%), body, body,
+    then the hook (Worn Down lasts 4 s longer), and 1-2, then move (Footwork
+    recharges 50% faster). The dossier named three of these leans; the
+    other three calls and every lean value are new.
+  - A **real combination that is not the call** (1-2, 1-2-3, 2-3-2, body
+    then head...) pays +6 momentum, half a called combo, so throwing real
+    combinations pays and the call pays more. Mashing one key pays nothing.
+    A whiff breaks the combination.
+  - The **Body Cross slows 20%**, not the dossier's 30%: Slow comes in 20%
+    stacks, and the Liver Shot's two stacks (40%) stay the bigger one.
+  - The **Pawing Jab lands at once** (no wind-up), so it stays the free
+    gap-filler.
+  - **Partial sits:** each tick on the stool clears an eighth of a full
+    round's fatigue, so a sit cut short by hits leaves him partly tired.
+    Spent after The Final Round counts as a full round of fatigue when he
+    sits, and the ticks clear it.
+  - **Guard** lets go by itself at 3 s or when the gas runs out. The clinch
+    holds the enemy with Grappled (it can't swing) while he stays within
+    60 of exactly one non-boss enemy.
+  - **Beat the Count:** while down he can't act, can't be hit and enemies
+    ignore him. With no crewmate standing he stays down; alone (training,
+    no crew) he gets up.
+  - Punches on an Off Balance (Poise-broken) enemy swing the momentum
+    twice as far: the dossier's Playmaker synergy.
+- **Pillars:** Strategic Crunch (when to sit, when to spend the momentum,
+  the call versus the punch the fight needs), Creative Builds (a small
+  build choice every round), Clarity (the bar, the round, the count and the
+  bell). **Flagged:** Clarity is at risk for a first-time player: gas,
+  fatigue, momentum and calls are a lot at once. The dossier answers it
+  with the tutorial order, which is not built. Comradery risk from the
+  dossier stands: a Wade who sits often could slow the pulls (measure it
+  once his pilot is in).
+- **Why:** built as the dossier says, with its numbers as config so the
+  first playtest can move them. Animations are stand-ins from his first
+  boxing clips until the Mixamo set is downloaded (the stool, a call taken
+  and the knockout nod have no clip yet).
+- **Not yet:** Wade stays off the roster (not on hero select, never a CPU)
+  until his CPU pilot lands in the next PR. Nolan's old Resonance gift to
+  Wade now does nothing; Nolan is off the roster and is being redesigned
+  as a Playmaker anyway. Tests that used Wade as a plain hero that dies
+  (infusions, character swap) now use Nolan.
+- **Status:** Built, needs review
+- **Where:** `src/WadeKit.cpp`, `include/config/WadeConfig.h`,
+  `include/ArenaData.h` (WadeForm, WADE_* bits, WadeCall), `src/ArenaData.cpp`,
+  `src/ArenaHud.cpp`, `src/ArenaCrewHud.cpp`, `src/ArenaView.cpp`,
+  `assets/text/en.txt`, `tests/test_wade_kit.cpp`
+
 ## 2026-12-19: The server ignores bad messages and locks debug commands
 - **Decision:** A client's aim that is not a real number (NaN, infinity)
   keeps the player's last good aim, and one far outside the map is held to
