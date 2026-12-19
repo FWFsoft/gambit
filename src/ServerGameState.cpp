@@ -461,6 +461,9 @@ void ServerGameState::welcomeNewcomer(uint32_t conn, uint32_t playerId) {
     server->send(conn, serialize(shipPacket));
   }
 
+  // A moment in progress: the newcomer joins it where the others are.
+  if (moment.running()) sendCameraMoment(conn);
+
   // Who is hovering and holding which hero, if a hero select is under way.
   for (const auto& [id, cursor] : lobbyCursors) {
     server->send(conn, serialize(cursor));
@@ -783,10 +786,23 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   auto playerIt = players.find(clientId);
   if (playerIt == players.end() || isCpuPlayer(clientId)) return;
   if (autopilotHumans && director && director->inCombat()) return;
-  applyClientInput(playerIt->second, deserializeClientInput(data, size));
+  ClientInputPacket input = deserializeClientInput(data, size);
+  if (moment.running()) {
+    // A camera moment holds the crew: nothing pressed counts, and the
+    // sequence still advances so prediction stays in step.
+    input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+    input.moveX = input.moveY = 0;
+    input.buttons = 0;
+    input.attackTargetId = 0;
+    input.controlFlags &= ControlFlags::Modern;
+    input.hoverAllyId = 0;
+  }
+  applyClientInput(playerIt->second, input);
 }
 
 bool ServerGameState::autopilotHumans = false;
+std::string ServerGameState::debugMoment;
+float ServerGameState::debugMomentDelaySec = 8.0f;
 std::string ServerGameState::hostedMap;
 bool ServerGameState::useCrewBrain = true;
 
@@ -937,8 +953,91 @@ void ServerGameState::applyClientInput(Player& player,
   applyInput(player, movementInput, modifiers);
 }
 
+// Every player's held buttons and orders drop to nothing: what they were
+// pressing when a moment began (or ended) must not fire on its own.
+void ServerGameState::freezeInputs() {
+  for (auto& [id, player] : players) {
+    abilitySystem->setInput(player, 0, player.aimX, player.aimY);
+    abilitySystem->setAttackOrder(player, 0, 0);
+    player.moveHeld = false;
+  }
+}
+
+bool ServerGameState::startCameraMoment(const std::string& name) {
+  const int index = CameraMoments::table().indexOf(name);
+  if (index == 0 || !moment.start(CameraMoments::table(), index)) {
+    Logger::error("Camera moment '" + name + "' does not exist");
+    return false;
+  }
+  momentEndPackets = 0;
+  freezeInputs();
+  Logger::info("Camera moment '" + name + "' starts: the fight waits (" +
+               std::to_string(
+                   CameraMoments::table().byIndex(index)->duration()) +
+               " s)");
+  sendCameraMoment(0);
+  return true;
+}
+
+// conn 0: everyone. The moment is state, not an event: it is sent every tick
+// while it runs, so a client that joins late or misses a packet is caught up
+// by the next one.
+void ServerGameState::sendCameraMoment(uint32_t conn) {
+  CameraMomentPacket packet;
+  packet.index = static_cast<uint8_t>(moment.running() ? moment.index() : 0);
+  packet.elapsed = moment.running() ? moment.elapsed() : 0.0f;
+  if (conn == 0) {
+    server->broadcastPacket(serialize(packet));
+  } else {
+    server->send(conn, serialize(packet));
+  }
+}
+
+bool ServerGameState::updateCameraMoment(float dtMs) {
+  // The debug flag: once, after a human has been in a fight a while.
+  if (!debugMoment.empty() && !debugMomentFired && !moment.running() &&
+      director && director->inCombat()) {
+    bool humanPlaying = false;
+    for (const auto& [id, player] : players) {
+      if (!isCpuPlayer(id) && player.characterId != 0) humanPlaying = true;
+    }
+    if (humanPlaying) {
+      debugMomentClock += dtMs / 1000.0f;
+      if (debugMomentClock >= debugMomentDelaySec) {
+        debugMomentFired = true;
+        startCameraMoment(debugMoment);
+      }
+    }
+  }
+  if (moment.running()) {
+    const bool still = moment.tick(dtMs / 1000.0f);
+    if (still) {
+      sendCameraMoment(0);
+      return true;
+    }
+    // It ran out this tick. The crew wakes with nothing held, and the
+    // clients are told it is over a few times in case one is lost.
+    freezeInputs();
+    momentEndPackets = 3;
+    Logger::info("Camera moment ends: the fight resumes");
+  }
+  if (momentEndPackets > 0) {
+    momentEndPackets--;
+    sendCameraMoment(0);
+  }
+  return false;
+}
+
 void ServerGameState::onUpdate(const UpdateEvent& e) {
   serverTick++;
+
+  // A scripted camera moment holds the fight still: no enemy acts, no
+  // cooldown, effect, projectile, ground zone or damage over time advances,
+  // and the run's clocks wait with them.
+  if (updateCameraMoment(e.deltaTime)) {
+    broadcastStateUpdate();
+    return;
+  }
 
   // React to everything that died since the last tick: score, loot, kit
   // hooks, objectives, and telling the clients.

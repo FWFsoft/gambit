@@ -1,0 +1,27 @@
+# Scripted camera moments (include/CameraMoment.h): the game takes the camera,
+# shows a place or an enemy, and hands it back. One row a point:
+#
+#   moment,target,ref,x,y,zoom,travel,hold,ease
+#
+#   moment   the name (lowercase, digits, underscores); rows of one moment
+#            sit together. The moment plays its rows top to bottom.
+#   target   pos     the map position (x, y)
+#            marker  a named map object (ref), plus an offset (x, y)
+#            boss    the boss, plus an offset (x, y); stays put if none
+#            hero    the local player's hero, plus an offset: every moment
+#                    ends on one, the camera's way back
+#            bars    not a point: travel / hold are the seconds the letterbox
+#                    bars take to come in / go out (default 0.4 each)
+#   zoom     world magnification (0.25 to 4); blank keeps the starting zoom
+#   travel   seconds to swing there      hold   seconds to stay there
+#   ease     linear, in, out or smooth (default smooth)
+#
+# The shots are first guesses for review, not tuned.
+moment,target,ref,x,y,zoom,travel,hold,ease
+# sample: the debug flag's moment (--moment sample), placed for Instance 0's
+# crash site (the ship at -8992,-8800): closes in on the wreck, pulls back for a
+# wide look east over the yard, and returns to the hero.
+sample,bars,,,,,0.6,0.6,
+sample,pos,,-8992,-8900,1.1,1.8,1.2,smooth
+sample,pos,,-8000,-8700,0.55,2.0,1.0,smooth
+sample,hero,,,,,1.6,0,smooth

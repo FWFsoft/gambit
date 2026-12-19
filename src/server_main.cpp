@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <cassert>
 #include <csignal>
 #include <memory>
@@ -10,6 +11,7 @@
 #include "Logger.h"
 #include "MatchDirector.h"
 #include "NetworkServer.h"
+#include "CameraMoment.h"
 #include "ServerGameState.h"
 #include "TiledMap.h"
 #include "WorldConfig.h"
@@ -32,6 +34,15 @@ int main(int argc, char* argv[]) {
     if (arg == "--pack-trial") MatchDirector::packTrialMode = true;
     if (arg == "--training") MatchDirector::trainingMode = true;
     if (arg == "--instance") MatchDirector::instanceMode = true;
+    // Debug: play a camera moment (assets/camera_moments.csv) once in the
+    // first fight, after an optional number of seconds (default 8).
+    if (arg == "--moment" && i + 1 < argc) {
+      ServerGameState::debugMoment = argv[++i];
+      if (i + 1 < argc && argv[i + 1][0] != '-') {
+        ServerGameState::debugMomentDelaySec =
+            static_cast<float>(std::atof(argv[++i]));
+      }
+    }
   }
   bool mapNamed = false;
   for (int i = 1; i < argc; i++) {
@@ -63,6 +74,17 @@ int main(int argc, char* argv[]) {
     return EXIT_FAILURE;
   }
   Logger::info("Hosting map " + mapPath);
+  CameraMoments::loadGlobalOrDie(
+      "assets/camera_moments.csv",
+      [&map](const std::string& name, float& x, float& y) {
+        return map.findMarker(name, x, y);
+      });
+  if (!ServerGameState::debugMoment.empty() &&
+      CameraMoments::table().indexOf(ServerGameState::debugMoment) == 0) {
+    Logger::error("--moment: no camera moment named '" +
+                  ServerGameState::debugMoment + "'");
+    return EXIT_FAILURE;
+  }
   ServerGameState::hostedMap = mapPath;
 
   CollisionSystem collisionSystem(map.getCollisionShapes(), &map.terrain());

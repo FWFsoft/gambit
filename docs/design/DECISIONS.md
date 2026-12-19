@@ -21,6 +21,68 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: Scripted camera moments (engine, one sample)
+- **Decision:** The server can take every player's camera for a few seconds,
+  swing it through a list of points (a map position, a map object, the boss,
+  or back to your own hero), and hand it back. Moments are rows in
+  `assets/camera_moments.csv` (points, zoom, travel, hold, easing, letterbox
+  timing); new ones need no code. The server holds the clock and sends the
+  moment and its elapsed time every tick; every client plays that moment from
+  that time. Choices:
+  - **The fight waits completely.** While a moment runs the server advances
+    nothing but the clock: no damage, no cooldown, effect or damage-over-time
+    ticking, projectiles and ground zones stand still, enemies and CPU heroes
+    do not act. Everything resumes where it was.
+  - **The run timer waits too** (round clock, instance run clock, storm,
+    spawns). A scene the crew cannot act in must not cost them time, or a
+    story beat would be a hidden penalty on the run.
+  - **Input is held, not queued.** Keys, mouse and pad are neutral for the
+    moment (the server also ignores what a client sends). Whatever button was
+    down when it ends stays dead until it is let go, so nothing fires on
+    return; a fresh press works at once. Walking carries on if the key is
+    still down.
+  - **The HUD hides** (frames, bars, minimap, banners) and only the letterbox
+    bars show: the moment is a shot, and the HUD would cover the scene and
+    show controls the player cannot use. World-space things (enemy health
+    bars, damage numbers) stay: they are part of the scene.
+  - **Camera hand-back:** the previous Locked / Unlocked mode and zoom come
+    back. The last leg swings to the player's own hero, so a locked camera
+    resumes without a jump; an unlocked one stays over the hero.
+  - **Safe against loss:** the moment is state, not an event, sent every tick,
+    so a late joiner or rejoiner is caught up by the next packet, and a
+    client lets go by itself 0.5 s after the packets stop.
+  - **Browser build covered.** The native and browser clients share one
+    wiring helper (`CameraMomentClient`), the CSV is in the WASM preload
+    (all of `assets/`), and the in-page server finds the same table. Checked
+    by compiling the WASM target in CI only; not run in a browser. There is
+    no option mechanism in the browser build, so a moment cannot be
+    triggered there yet (the flag is native-only).
+  - **A client that does not know the moment** (a different build, or no
+    data) still holds input and shows the letterbox bars while the server
+    holds its hero, and lets go with the server, so a freeze is never
+    unexplained. The camera is left alone.
+  - Reachable only by the debug flag `--moment <name> [seconds]` (Server, or
+    Client with `--embedded`); normal play never starts one. One sample moment
+    ships (`sample`); the three real moments have their own cards.
+- **Pillars:** Clarity (a telegraphed, shared shot: everyone sees the same
+  thing at the same time, and dangerous things are not hidden by a fight that
+  keeps going). Comradery in Competition (nobody is ahead or behind for
+  looking away; the whole crew is held together). Trades against Strategic
+  Crunch only in that a moment adds a few seconds in which nothing can be
+  chosen; the timer waiting keeps that from costing run time.
+- **Why:** The simplest fair rule is "the world stops": it needs no per-system
+  freeze flags, and nothing in flight can drift. Letting the timer run was
+  rejected (a free penalty for a cutscene); running enemies was rejected
+  (deaths while the player cannot act). The first points come from each
+  player's own camera, so the opening swing differs slightly by where each
+  was looking; every point after is the same on every screen. All timings in
+  the sample are first guesses for review.
+- **Status:** Built, needs review
+- **Where:** include/CameraMoment.h, src/CameraMoment.cpp,
+  assets/camera_moments.csv, include/Camera.h, src/ServerGameState.cpp,
+  src/InputSystem.cpp, src/ArenaHud.cpp, include/NetworkProtocol.h
+  (CameraMomentPacket), tests/test_camera_moment.cpp
+
 ## 2026-12-18: Host setup script runs the game server as a service
 - **Decision:** `tools/host/setup.sh` builds the server (CI's pinned vcpkg) and
   installs it as the systemd service `gambit-server`, running

@@ -1278,6 +1278,24 @@ AbandonMatchPacket deserializeAbandonMatch(const uint8_t* data, size_t size) {
   return AbandonMatchPacket();
 }
 
+std::vector<uint8_t> serialize(const CameraMomentPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint8(buffer, packet.index);
+  writeFloat(buffer, packet.elapsed);
+  assert(buffer.size() == CAMERA_MOMENT_BYTES);
+  return buffer;
+}
+
+CameraMomentPacket deserializeCameraMoment(const uint8_t* data, size_t size) {
+  assert(size >= CAMERA_MOMENT_BYTES);
+  assert(data[0] == static_cast<uint8_t>(PacketType::CameraMoment));
+  CameraMomentPacket packet;
+  packet.index = readUint8(data + 1);
+  packet.elapsed = readFloat(data + 2);
+  return packet;
+}
+
 std::vector<uint8_t> serialize(const RestartRunPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));

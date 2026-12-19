@@ -48,7 +48,8 @@ enum class PacketType : uint8_t {
   Hello = 38,              // Client → Server, first: the client's rejoin token
   Welcome = 39,            // Server → Client: the token to keep (a fresh join)
   Rejoined = 40,           // Server → Client: you are back on your hero
-  RestartRun = 41          // Client → Server: the host starts the run over
+  RestartRun = 41,         // Client → Server: the host starts the run over
+  CameraMoment = 42        // Server → Client: the scripted camera moment running
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -751,6 +752,19 @@ struct RestartRunPacket {
   PacketType type = PacketType::RestartRun;
 };
 
+// The scripted camera moment the server is running (CameraMoment.h), sent
+// every tick while it runs and a few times as it ends. index: 1-based into the
+// moment table (0 = none); elapsed: seconds into it on the server's clock.
+// Every client plays that moment from that time, so every screen is in step,
+// and a client that joins late, or misses packets, picks it up from the next.
+struct CameraMomentPacket {
+  PacketType type = PacketType::CameraMoment;
+  uint8_t index = 0;
+  float elapsed = 0.0f;
+};
+// Size: 6 bytes (1 + 1 + 4)
+constexpr size_t CAMERA_MOMENT_BYTES = 6;
+
 // "I need help" (one key). The client sends it bare; the server stamps the
 // sender and where they stand, rate-limits it, and sends it to everyone,
 // so the whole crew sees and hears the call.
@@ -934,6 +948,8 @@ std::vector<uint8_t> serialize(const ShipUpgradePacket& packet);
 ShipUpgradePacket deserializeShipUpgrade(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const AbandonMatchPacket& packet);
 AbandonMatchPacket deserializeAbandonMatch(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const CameraMomentPacket& packet);
+CameraMomentPacket deserializeCameraMoment(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const RestartRunPacket& packet);
 RestartRunPacket deserializeRestartRun(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const BuildFieldStationPacket& packet);
