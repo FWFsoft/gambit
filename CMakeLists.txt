@@ -554,6 +554,7 @@ add_executable(test_run_exit
     src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
+    src/WadeKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -597,6 +598,7 @@ add_executable(test_boss_reveal
     src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
+    src/WadeKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -1131,6 +1133,7 @@ add_executable(test_admin_start
     src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
+    src/WadeKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
