@@ -132,6 +132,7 @@ class UISystem {
   GameState lastRenderedState = GameState::TitleScreen;
   Settings settings;  // applied and saved as they change
   bool showSettings;
+  float titleFocusedS = 0.0f;  // how long the window has had focus (title)
   bool showHeroes = false;  // the roster placeholder from the Heroes tile
   bool soloFailed = false;  // Solo with AI could not start a client
   // The lobby Play opens (home screen panel): four player boxes and modes.
@@ -157,7 +158,11 @@ class UISystem {
 
   // Title screen assets
   Texture* titleScreenBackground;
-  Mix_Music* titleMusic;
+  float titleShownAt;  // currentTime when the title last appeared
+  // The dungeon exit's ending lands on the title with the picture already
+  // up: no fade from black, and the prompt fades in from this time. -1 for
+  // an ordinary title.
+  float titlePromptFrom = -1.0f;
 
   // Character selection state
   uint32_t hoveredCharacterId;   // Character mouse is over (0 = none)

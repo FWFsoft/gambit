@@ -433,6 +433,8 @@ void MatchDirector::resetMatch() {
     if (isCpuPlayer(id)) removeCpu(id);
   }
   clearFieldStations();  // they last one night
+  exitRun.reset();
+  run.finished = run.failed = false;
   currentPhase = MatchPhase::Lobby;
   away.clear();  // a new match: nobody is away from it
   leftForMenu.clear();
@@ -636,6 +638,7 @@ void MatchDirector::startInstanceRun() {
   fresh.finishX = run.finishX;
   fresh.finishY = run.finishY;
   fresh.finishR = run.finishR;
+  exitRun.reset();
   for (const auto& [id, e] : enemies->getEnemies()) {
     if (e.gate >= 0 && e.gate < 8) fresh.gates |= static_cast<uint8_t>(1u << e.gate);
   }
@@ -671,6 +674,10 @@ void MatchDirector::updateInstance(float dtMs) {
   namespace I = Tuning::Inst;
   const float dt = dtMs / 1000.0f;
   updateDeathsAndRevives(dtMs);
+  if (run.finished && exitRun.active()) {
+    updateExit(dtMs);  // a won run leaves by its exit; no restart
+    return;
+  }
   if (run.finished) {
     // The result stays up, then the run starts over.
     run.restartMs -= dtMs;
@@ -730,6 +737,9 @@ void MatchDirector::updateInstance(float dtMs) {
       run.finished = true;
       run.restartMs = I::RUN_RESTART_MS;
       abilities->fxAnnounce(Announcement::Victory);
+      if (exitRun.open()) {
+        Logger::info("Instance: the exit is open");
+      }
       char line[160];
       std::snprintf(line, sizeof(line),
                     "Instance: finished in %.0f s, forces %d/%d (%.0f%%), "
@@ -740,6 +750,64 @@ void MatchDirector::updateInstance(float dtMs) {
       Logger::info(line);
       break;
     }
+  }
+}
+
+// A won run: the exit stands open in the last room. The people it counts are
+// the connected humans with a hero in the run (RunExit.h); CPU heroes do not
+// wait and the dead do not block. Runs only while the director does: the
+// b-roll's camera moment holds the server (ServerGameState).
+void MatchDirector::updateExit(float dtMs) {
+  const float dt = dtMs / 1000.0f;
+  std::vector<RunExit::Human> humans;
+  for (const auto& [id, player] : players) {
+    if (isCpuPlayer(id) || !isParticipant(player)) continue;
+    humans.push_back({id, !player.isDead(), player.x, player.y});
+  }
+  if (exitRun.update(dt, humans)) {
+    Logger::info("Instance: the crew leaves, the b-roll starts");
+  }
+  if (exitRun.stage() == RunExit::Stage::Title &&
+      exitRun.titleDone(dt, humanParticipantCount())) {
+    Logger::info("Instance: the ending is over, back to the lobby");
+    endRunToLobby();
+  }
+}
+
+// The run is over for good: whoever is still on the title screen is out of
+// it (they go home on their next press), and the lobby is ready for the next
+// run.
+void MatchDirector::endRunToLobby() {
+  for (auto& [id, player] : players) {
+    if (!isCpuPlayer(id) && isParticipant(player)) leaveToMenu(player);
+  }
+  resetMatch();
+}
+
+void MatchDirector::debugFinishRun() {
+  if (!instanceMode || run.finished) return;
+  run.finished = true;
+  run.failed = false;
+  run.restartMs = Tuning::Inst::RUN_RESTART_MS;
+  // A won run has no one left standing to fight (and the debug flag skips
+  // the fight, so nothing is left to hurt a crew that is not fighting).
+  enemies->despawnAll(false);
+  abilities->effects().clearAllEnemies();
+  if (exitRun.open()) {
+    // The crew a short walk from the exit, in a row.
+    int i = 0;
+    for (auto& [id, player] : players) {
+      if (!isParticipant(player)) continue;
+      player.x = exitRun.x() - 700.0f;
+      player.y = exitRun.y() + (i++ - 1) * 120.0f;
+      player.vx = player.vy = 0.0f;
+      player.forcedVx = player.forcedVy = 0.0f;
+      player.forcedMs = 100.0f;
+      // The debug jump skips the fight, so the packs of the rooms behind
+      // are still about: keep the crew up for the walk to the exit.
+      player.godMode = true;
+    }
+    Logger::info("Instance: --exit-now, the run is won and the exit is open");
   }
 }
 
@@ -1538,6 +1606,14 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
                  " has no kit yet, ignoring selection");
     return;
   }
+  // Someone who went home from the ending picks a hero again while the rest
+  // are still on the title: the old run is closed for everyone, and this is
+  // a pick in the lobby (nobody is dropped into a finished dungeon).
+  if (instanceMode && exitRun.stage() == RunExit::Stage::Title &&
+      player.characterId == 0) {
+    Logger::info("Match: a new pick during the ending, back to the lobby");
+    endRunToLobby();
+  }
   // Characters are locked once a player is in the fight. Going back to the
   // main menu (characterId 0 above) takes them out of it.
   bool swappable = currentPhase == MatchPhase::Lobby || player.characterId == 0;
@@ -2193,8 +2269,17 @@ MatchStatePacket MatchDirector::buildState() const {
     packet.doorsOpen = run.doorsOpen;
     packet.deaths = static_cast<uint16_t>(std::min(run.deaths, 65535));
     packet.finished = !run.finished ? 0 : run.failed ? 2 : 1;
-    packet.restartIn = static_cast<uint8_t>(
-        std::ceil(std::max(0.0f, run.restartMs) / 1000.0f));
+    packet.restartIn = exitRun.active()
+                           ? 0
+                           : static_cast<uint8_t>(std::ceil(
+                                 std::max(0.0f, run.restartMs) / 1000.0f));
+    packet.exitStage = static_cast<uint8_t>(exitRun.stage());
+    packet.exitCountdown =
+        static_cast<uint8_t>(std::ceil(std::max(0.0f, exitRun.countdown())));
+    packet.exitHere = static_cast<uint8_t>(std::min(exitRun.here(), 255));
+    packet.exitCounted = static_cast<uint8_t>(std::min(exitRun.counted(), 255));
+    packet.exitX = exitRun.x();
+    packet.exitY = exitRun.y();
   }
   for (int i = 0; i < Tuning::ROOF_TURRET_COUNT; i++) {
     const RoofTurret& turret = roofTurrets[i];

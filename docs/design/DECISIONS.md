@@ -21,6 +21,127 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: Dungeon exit: a way out, an ending on every screen, home
+- **Decision:** After the Altar Fiend falls (a won Direct run), an exit opens
+  in the last room: a green ring with a light column, an "EXIT" label, a dot on
+  the minimap, and the line "The way out is open. Walk to the ring." in the
+  run-complete panel. Players keep today's loot and result moment. The rule:
+  - **Nobody left behind, nobody can block.** The first living human to stand
+    in the ring (330 px) starts a visible 8 s countdown ("Leaving in 6 s,
+    1 of 2 at the ring"). When every living human is in the ring it is cut to
+    2 s. If nobody walks in for 90 s it starts anyway. Once started it cannot
+    be cancelled (stepping out, dying, or disconnecting changes nothing).
+    Dead and disconnected players are not counted; CPU heroes are not
+    counted.
+  - **The ending is server-driven, in step.** The server then plays the
+    camera moment `exit_broll` (about 11 s): the camera flies over the open
+    world (the planet map, drawn read-only by the client from `planet.tmx`),
+    then dissolves into, and zooms off to, exactly the title picture (the
+    shared IntroShot code) with "Press any button to continue", and the same
+    music rule as the title (First Contact). Late joiners catch up from the
+    moment packets; lost packets are harmless (the clock is state, resent
+    every tick).
+  - **No skip.** The moment holds everyone's input; a skip would break the
+    "in step on every screen" requirement.
+  - **After the press:** the recap hook (`RunEnding::afterPress()`, goes
+    straight home until the recap screen exists), then **home**, which is the
+    home screen (main menu) for every client type: Direct / `--connect`, Solo
+    (embedded), Training, and the browser build all send AbandonMatch and
+    reset their hero choice, then land on the home screen. Solo and Training
+    are fixed at process start, so choosing them again from home relaunches
+    as before; Direct picks go to hero select against the reset server.
+    The server returns to its lobby when everyone has pressed, or after 60 s
+    at the title. If a player goes home and picks a hero again while others
+    still sit at the title, the old run is closed for everyone first.
+  - **Unchanged:** a wipe keeps the result and the 20 s restart. Maps with no
+    `run_exit` marker (every map but `instance0`), pack-trial, training,
+    open-world, `--autoplay` and the sim keep the old restart loop, so
+    nothing hangs at an exit.
+  - Debug: `--exit-now [s]` on Server or Client wins the run after `s`
+    seconds (default 5), puts the crew 700 px from the exit and keeps them up.
+  - Music: the match music runs through the b-roll, then fades out as First
+    Contact fades in on the title (a fade, not a crossfade).
+- **Pillars:** Comradery in Competition (nobody left behind, nobody can block
+  or be held up by a dead or dropped teammate, the 8 s clock is public).
+  Clarity (the exit is visible and on the minimap, a line says where to go,
+  the countdown names how many are at the ring, the ending is the same shot
+  for everyone). Strategic Crunch: untimed, a note only; the walk to the exit
+  and the countdown are not tuned, and the run clock is already stopped when
+  the run is won.
+- **Why:** The first draft of an ending that closes a run for the whole
+  party must not let one player trap the others, so a first-in timer that
+  cannot be cancelled beats "everyone must stand in the ring". Playing the
+  b-roll as a camera moment reuses the existing sync, late-join and loss
+  handling instead of a new channel. The server and client each load one map
+  for the life of the process, so the b-roll is a client-only read-only
+  scene rather than a map switch. A skip was rejected for sync. Existing art
+  only: the overworld uses the planet tiles, the title picture is the
+  existing shot. Flag for review: first-guess camera path, the 60 s / 90 s /
+  8 s numbers, and the strings (copy needs a human pass).
+- **Status:** Built, needs review
+- **Where:** `include/RunExit.h`, `src/RunExit.cpp`,
+  `src/RunEndingClient.cpp`, `src/ArenaEnding.cpp`, `src/OverworldBroll.cpp`,
+  `src/MatchDirector.cpp`, `src/ServerGameState.cpp`,
+  `assets/camera_moments.csv`, `assets/maps/instance0.tmx`
+  (`run_exit` marker), `tests/test_run_exit.cpp`
+
+## 2026-12-18: First boot: the planet title with First Contact
+- **Decision:** The title screen is the crash intro's opening shot, the stars
+  and the planet with the intro's letterbox bars, held still, with "Press any
+  button to continue" in the lower bar, swelling about once a second (0.4 to
+  1.0 brightness, a sine; no hard on and off). First Contact plays from the
+  title and loops for as long as the player waits. Any key or pad button moves
+  on, except a modifier or lock key alone (Shift, Ctrl, Alt, Cmd, Caps Lock,
+  Num Lock) and anything in the first 0.35 s of the title (a key still down
+  from launching the game). A left click anywhere but on Settings and Quit
+  moves on too, except the click that gives the window focus. Esc never does. Today every press goes to the home screen. "Where a press
+  goes" is one function (`Title::pressDestination`, `include/TitleScreen.h`)
+  with a first-boot branch (the crash intro) for the next card, "Press any
+  button: crash intro into Wade waking up", which also needs the saved
+  first-boot flag; `Title::firstBoot()` is false until then.
+  - **Held still, not drifting.** The intro's sky drifts about 24 px over
+    its first 12.7 s; the title draws the shot at its starting position
+    (the same code, `Arena::Intro::drawOpeningShot`), so the intro, when it
+    follows, begins from exactly this picture with no jump. A drift on the
+    title would have to be unwound or jumped. The only motion is the prompt.
+  - **The game's name leaves the title.** The key art and the BLUE ZONE logo
+    are gone from the title; the planet shot has no name. The home screen,
+    one press later, still has both (it is unchanged). Not added back: the
+    card asks for the planet and the prompt only, and a logo over the shot
+    would break the match with the intro's first frame. Flagged for review:
+    if the name should show on the first screen, a small wordmark in the top
+    bar is the least invasive place.
+  - **Music on the way home.** The title plays First Contact, looping.
+    Pressing through to the home screen keeps the same track playing (no
+    restart); character select then crossfades to the lobby song as before.
+    A home screen reached from a match is silent, as before. The crash still
+    starts First Contact from the beginning (the next card makes it unbroken).
+    The old title song (`assets/music/landing_screen.ogg`) is no longer used.
+  - **The loop.** `first_contact.ogg` starts at full level within 50 ms and
+    its last 8 s fade from a mean level of 0.12 to 0.015 (not silence), 262 s
+    long. Looping it is a drop from the quiet tail to the loud opening: no
+    gap and no click (the sample step at the join is 0.036), but it is a cut,
+    not a crossfade. Nobody has listened to it.
+  - **Shown round at any window shape.** The UI is laid out at 1280x720 and
+    stretched; the title draws the shot at the window's smaller scale, centred
+    with black around it, so the planet is never an oval (the intro and the
+    home screen still stretch).
+- **Pillars:** Clarity (the first screen says what to do and nothing else
+  competes; a gentle prompt that is readable on black). Strategic Crunch and
+  Comradery are not touched. It serves the tone, "the fear of the unknown",
+  with the planet and the music before anything else. It trades away the
+  game's name on the first screen (see above).
+- **Why:** The brief for the first boot is tone: the planet, the music, one
+  instruction. Rejected: a slow drift (a jump into the intro), a logo over the
+  planet (not what the card asks for; the intro's first frame has none), a
+  fast blink (harsh; 1 Hz swell is gentle).
+- **Status:** Built, needs review
+- **Where:** `include/TitleScreen.h`, `src/TitleScreen.cpp`,
+  `include/IntroShot.h`, `src/ArenaIntro.cpp`, `src/UISystem.cpp`,
+  `src/InputSystem.cpp`, `src/MusicSystem.cpp`, `src/MusicDirector.cpp`,
+  `docs/design/MUSIC.md`, `assets/text/en.txt`
+  (`menu.title.press_any_key`: "Press any button to continue"),
+  `tests/test_title_screen.cpp`
 ## 2026-12-18: Play opens a lobby with a mode picker
 - **Decision:** Play on the home screen now opens a lobby: four player
   boxes (you first, then any other humans this client knows of, then

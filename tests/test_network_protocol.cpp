@@ -380,6 +380,12 @@ TEST(ArenaPacketsRoundTrip) {
     run.finished = 2;
     run.restartIn = 17;
     run.hostId = 3;
+    run.exitStage = 2;
+    run.exitCountdown = 6;
+    run.exitHere = 1;
+    run.exitCounted = 3;
+    run.exitX = 7947.5f;
+    run.exitY = 8690.0f;
     auto runBytes = serialize(run);
     MatchStatePacket runOut =
         deserializeMatchState(runBytes.data(), runBytes.size());
@@ -388,6 +394,10 @@ TEST(ArenaPacketsRoundTrip) {
            runOut.doorsOpen == 0x5 && runOut.deaths == 3 &&
            runOut.finished == 2 && runOut.restartIn == 17 &&
            runOut.hostId == 3);
+    // The dungeon exit's block (RunExit.h) round-trips.
+    assert(runOut.exitStage == 2 && runOut.exitCountdown == 6 &&
+           runOut.exitHere == 1 && runOut.exitCounted == 3 &&
+           runOut.exitX == 7947.5f && runOut.exitY == 8690.0f);
 
     AbandonMatchPacket abandon;
     auto abandonBytes = serialize(abandon);

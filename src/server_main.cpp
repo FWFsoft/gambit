@@ -36,6 +36,15 @@ int main(int argc, char* argv[]) {
     if (arg == "--instance") MatchDirector::instanceMode = true;
     // Debug: play a camera moment (assets/camera_moments.csv) once in the
     // first fight, after an optional number of seconds (default 8).
+    if (arg == "--exit-now") {
+      // Debug: win the instance run a few seconds in (default 5), the crew
+      // near the exit, to reach the ending quickly.
+      ServerGameState::debugExitNowSec = 5.0f;
+      if (i + 1 < argc && argv[i + 1][0] != '-') {
+        ServerGameState::debugExitNowSec =
+            static_cast<float>(std::atof(argv[++i]));
+      }
+    }
     if (arg == "--moment" && i + 1 < argc) {
       ServerGameState::debugMoment = argv[++i];
       if (i + 1 < argc && argv[i + 1][0] != '-') {

@@ -841,6 +841,9 @@ hud.instance.deaths = Deaths {deaths}  (+{penalty} s)
 hud.instance.done = RUN COMPLETE     {time}
 hud.instance.wiped = THE CREW WIPED     {time}
 hud.instance.restart = A fresh run starts in {seconds} s
+hud.exit.open = The way out is open. Walk to the ring.
+hud.exit.leaving = Leaving in {seconds} s   ({here} of {counted} at the ring)
+hud.exit.label = EXIT
 hud.top.scrap_maxed = Scrap {scrap}  FORT
 hud.top.scrap_upgrade = Scrap {scrap}/{cost}  [U] UPGRADE
 hud.top.scrap = Scrap {scrap}/{cost}
@@ -1127,7 +1130,7 @@ hud.cast.volley = Volley - interrupt
 hud.cast.rally = Rally
 
 # ---- Menus: title and character select (src/UISystem.cpp)
-menu.title.press_any_key = Press any key to continue
+menu.title.press_any_key = Press any button to continue
 menu.charsel.in_development_row = Kits in development
 menu.charsel.title = Select Your Character
 menu.charsel.role_taken = Taken

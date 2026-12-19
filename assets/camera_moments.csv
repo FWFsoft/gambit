@@ -25,3 +25,16 @@ sample,bars,,,,,0.6,0.6,
 sample,pos,,-8992,-8900,1.1,1.8,1.2,smooth
 sample,pos,,-8000,-8700,0.55,2.0,1.0,smooth
 sample,hero,,,,,1.6,0,smooth
+
+# exit_broll: the dungeon exit's ending (RunEndingClient.h). The shots are in
+# the OPEN WORLD (assets/maps/planet.tmx), not on the dungeon map: from the
+# crash site (the ship at 2268,684) east over the land, then up and away. The
+# client draws the planet's ground for it and, over the last 3 s, brings the
+# title's picture up over it (RunEnding::look), so the last shot is the title.
+# Bars stay shut at the end (the title has its own). About ten seconds.
+exit_broll,bars,,,,,0.6,0,
+exit_broll,pos,,2268,500,1.0,0,1.6,smooth
+exit_broll,pos,,5200,350,0.7,3.0,0.2,smooth
+exit_broll,pos,,8200,-200,0.5,2.8,0,smooth
+exit_broll,pos,,8200,-200,0.25,3.0,0.3,smooth
+exit_broll,hero,,,,,0,0,smooth

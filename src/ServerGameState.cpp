@@ -162,6 +162,13 @@ ServerGameState::ServerGameState(NetworkServer* server,
                                map.getMapFloat("finish_x", 0.0f),
                                map.getMapFloat("finish_y", 0.0f),
                                map.getMapFloat("finish_r", 0.0f));
+      // The way out: a map object named run_exit. --autoplay heroes never
+      // walk to it, so the demo and soak runs keep their restart loop.
+      float exitX = 0.0f, exitY = 0.0f;
+      if (map.findMarker("run_exit", exitX, exitY)) {
+        director->setInstanceExit(exitX, exitY);
+        director->setExitEnabled(!autopilotHumans);
+      }
     }
   }
 
@@ -801,6 +808,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 }
 
 bool ServerGameState::autopilotHumans = false;
+float ServerGameState::debugExitNowSec = -1.0f;
 std::string ServerGameState::debugMoment;
 float ServerGameState::debugMomentDelaySec = 8.0f;
 std::string ServerGameState::hostedMap;
@@ -1028,8 +1036,39 @@ bool ServerGameState::updateCameraMoment(float dtMs) {
   return false;
 }
 
+void ServerGameState::updateRunEnding(float dtMs) {
+  if (!director || !MatchDirector::instanceMode) return;
+  // The debug flag: win the run a few seconds in.
+  if (debugExitNowSec >= 0.0f && !debugExitFired && director->inCombat()) {
+    bool humanPlaying = false;
+    for (const auto& [id, player] : players) {
+      if (!isCpuPlayer(id) && player.characterId != 0) humanPlaying = true;
+    }
+    if (humanPlaying) {
+      debugExitClock += dtMs / 1000.0f;
+      if (debugExitClock >= debugExitNowSec) {
+        debugExitFired = true;
+        director->debugFinishRun();
+      }
+    }
+  }
+  const RunExit::Stage stage = director->exitState().stage();
+  if (stage == RunExit::Stage::Broll && !brollRunning && !moment.running()) {
+    // The countdown ran out: the b-roll, on every screen at once. If the
+    // moment is missing, go straight to the title picture.
+    brollRunning = startCameraMoment(EXIT_MOMENT);
+    if (!brollRunning) director->onExitBrollEnded();
+  } else if (brollRunning && !moment.running()) {
+    brollRunning = false;
+    director->onExitBrollEnded();
+  } else if (stage == RunExit::Stage::None) {
+    brollRunning = false;
+  }
+}
+
 void ServerGameState::onUpdate(const UpdateEvent& e) {
   serverTick++;
+  updateRunEnding(e.deltaTime);
 
   // A scripted camera moment holds the fight still: no enemy acts, no
   // cooldown, effect, projectile, ground zone or damage over time advances,

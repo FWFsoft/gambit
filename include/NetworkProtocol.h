@@ -713,6 +713,14 @@ struct MatchStatePacket {
   uint16_t deaths = 0;
   uint8_t finished = 0;
   uint8_t restartIn = 0;
+  // The way out of a won run (RunExit.h): exitStage 0 none, 1 open, 2
+  // leaving (countdown), 3 the b-roll, 4 the title. exitHere of exitCounted
+  // living humans stand in the ring at (exitX, exitY).
+  uint8_t exitStage = 0;
+  uint8_t exitCountdown = 0;
+  uint8_t exitHere = 0;
+  uint8_t exitCounted = 0;
+  float exitX = 0.0f, exitY = 0.0f;
   // The host (MatchDirector::hostId): in a co-op lobby, they press Start.
   uint32_t hostId = 0;
 };

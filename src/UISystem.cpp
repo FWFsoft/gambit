@@ -36,6 +36,9 @@
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
+#include "IntroShot.h"
+#include "RunEndingClient.h"
+#include "TitleScreen.h"
 #include "Text.h"
 #include "HomeScreen.h"
 #include "HomeTiles.h"
@@ -60,7 +63,7 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
       showSettings(false),
       currentTime(0.0f),
       titleScreenBackground(nullptr),
-      titleMusic(nullptr),
+      titleShownAt(0.0f),
       hoveredCharacterId(0),
       selectedCharacterId(0),
       selectionAnimationTime(0.0f),
@@ -96,38 +99,26 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
     Logger::error("Failed to load title screen background");
   }
 
-  // Load title screen music (SDL_mixer already initialized by MusicSystem)
-  titleMusic = Mix_LoadMUS("assets/music/landing_screen.ogg");
-  if (!titleMusic) {
-    Logger::error("Failed to load title screen music: " +
-                  std::string(Mix_GetError()));
-  }
-
-  // Subscribe to state changes to control title music
+  // The title's music (First Contact, looping) belongs to MusicSystem,
+  // which follows the game state and the player's volume and mute.
+  // The prompt's pulse starts from its dimmest each time the title shows.
   EventBus::instance().subscribe<GameStateChangedEvent>(
       [this](const GameStateChangedEvent& e) {
-        // Start title music when entering TitleScreen
-        if (e.newState == GameState::TitleScreen && titleMusic) {
-          Mix_VolumeMusic(64);                   // 50% volume
-          Mix_FadeInMusic(titleMusic, -1, 500);  // Loop forever, 500ms fade
-          Logger::info("Started title screen music");
+        if (e.newState == GameState::TitleScreen) {
+          titleShownAt = currentTime;
+          titlePromptFrom = -1.0f;
+          if (RunEnding::takeTitleFromEnding()) {
+            titleShownAt = currentTime - Title::FADE_IN_S;
+            titlePromptFrom = currentTime;
+          }
         }
-        // Fade out title music when leaving TitleScreen
-        else if (e.previousState == GameState::TitleScreen && titleMusic) {
-          Mix_FadeOutMusic(500);  // 500ms fade out
-          Logger::info("Faded out title screen music");
+        // The press that leaves the ending's title: out of the run, home.
+        if (e.previousState == GameState::TitleScreen &&
+            e.newState != GameState::TitleScreen && this->clientPrediction) {
+          RunEnding::onTitlePressed(*this->clientPrediction);
+          awayCharacterId = 0;
         }
       });
-
-  // If we're already in TitleScreen state (transition happened before UISystem
-  // was created), start the music now
-  if (GameStateManager::instance().getCurrentState() ==
-          GameState::TitleScreen &&
-      titleMusic) {
-    Mix_VolumeMusic(64);
-    Mix_FadeInMusic(titleMusic, -1, 500);
-    Logger::info("Started title screen music (initial state)");
-  }
 
   EventBus::instance().subscribe<RenderEvent>(
       [this](const RenderEvent& e) { onRender(e); });
@@ -157,11 +148,7 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   Logger::info("UISystem initialized");
 }
 
-UISystem::~UISystem() {
-  if (titleMusic) {
-    Mix_FreeMusic(titleMusic);
-  }
-}
+UISystem::~UISystem() {}
 
 void UISystem::onRender(const RenderEvent& e) { render(); }
 
@@ -329,27 +316,34 @@ void UISystem::render() {
 
 void UISystem::renderTitleScreen() {
   ImVec2 windowSize = ImGui::GetIO().DisplaySize;
+  const float shown = std::max(0.0f, currentTime - titleShownAt);
 
-  // Fullscreen background image
-  if (titleScreenBackground) {
-    ImGui::SetNextWindowPos(ImVec2(0, 0));
-    ImGui::SetNextWindowSize(windowSize);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::Begin("##TitleBackground", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground);
-
-    ImGui::Image((ImTextureID)(intptr_t)titleScreenBackground->getID(),
-                 windowSize);
-
-    ImGui::End();
-    ImGui::PopStyleVar();
+  // The crash intro's opening shot, at rest: the same drawing the intro
+  // starts with (ArenaIntro.cpp), so the two can join without a jump.
+  ImGui::SetNextWindowPos(ImVec2(0, 0));
+  ImGui::SetNextWindowSize(windowSize);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::Begin("##TitleBackground", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                   ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground);
+  ImDrawList* shot = ImGui::GetWindowDrawList();
+  Arena::Intro::drawTitlePicture(shot, windowSize,
+                                 ImGui::GetIO().DisplayFramebufferScale);
+  // Up from black, a little faster than the intro's own fade.
+  const float black = 1.0f - std::min(1.0f, shown / Title::FADE_IN_S);
+  if (black > 0.0f) {
+    shot->AddRectFilled(ImVec2(0, 0), windowSize,
+                        IM_COL32(0, 0, 0, static_cast<int>(black * 255.0f)));
   }
+  ImGui::End();
+  ImGui::PopStyleVar(2);
 
-  // "Press any key to continue" prompt at bottom
+  // "Press any button to continue", a slow swell about once a second.
   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-  float yPos = windowSize.y * 0.92f;
+  // In the lower letterbox bar: black behind it, whatever the planet does.
+  float yPos = windowSize.y - Arena::Intro::LETTERBOX_H * 0.5f;
   ImGui::SetNextWindowPos(ImVec2(center.x, yPos), ImGuiCond_Always,
                           ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowBgAlpha(0.0f);
@@ -358,11 +352,15 @@ void UISystem::renderTitleScreen() {
 
   ImGui::Begin("##TitlePrompt", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs |
+                   ImGuiWindowFlags_AlwaysAutoResize);
 
-  // Pulsing text effect
-  float alpha = 0.6f + 0.4f * sinf(currentTime * 3.0f);
-  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, alpha));
+  float alpha = Title::promptAlpha(shown) * (1.0f - black);
+  if (titlePromptFrom >= 0.0f) {
+    alpha *= std::min(1.0f, (currentTime - titlePromptFrom) / 0.6f);
+  }
+  ImGui::SetWindowFontScale(1.35f);
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.92f, 0.95f, 1.0f, alpha));
   ImGui::TextUnformatted(Text::cstr(Text::Id::MenuPressAnyKey));
   ImGui::PopStyleColor();
   ImGui::PopStyleVar();
@@ -398,9 +396,24 @@ void UISystem::renderTitleScreen() {
   ImGui::End();
   ImGui::PopStyleVar();
 
+  titleFocusedS = SDL_GetKeyboardFocus() != nullptr
+                      ? titleFocusedS + ImGui::GetIO().DeltaTime
+                      : 0.0f;
+
   // Render settings panel if open
   if (showSettings) {
     renderSettingsPanel();
+    return;
+  }
+
+  // A click anywhere but on the buttons is a press too. It goes the way a
+  // pad button does, as Enter, so the same rules apply (Title::PressGate).
+  // The click that gives the window focus arrives here as well (ImGui's SDL
+  // backend turns that on), so the window must have had focus for a moment.
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+      !ImGui::GetIO().WantCaptureMouse &&
+      Title::clickCounts(titleFocusedS)) {
+    EventBus::instance().publish(KeyDownEvent{SDLK_RETURN});
   }
 }
 

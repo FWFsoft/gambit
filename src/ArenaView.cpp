@@ -2,6 +2,7 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
+#include "RunEndingClient.h"
 
 #include <imgui.h>
 
@@ -1108,6 +1109,7 @@ void ArenaView::render() {
   suitShownThisFrame = false;
 
   if (renderIntro(dt)) return;
+  if (renderEnding()) return;
   updateFog();
   // The background draw list sits under every ImGui window: the world.
   renderWorld(ImGui::GetBackgroundDrawList());
@@ -1491,6 +1493,13 @@ void ArenaView::collectLights(
   namespace L = Config::Look;
   const float halfW = Config::Screen::WIDTH * 0.5f / camera->zoom;
   const float halfH = Config::Screen::HEIGHT * 0.5f / camera->zoom;
+  // The ending's b-roll flies over the open world in daylight: one wide pool
+  // lights the whole shot (the dungeon's own lights are far away).
+  if (RunEnding::scene().showing) {
+    const float radius = std::max(halfW, halfH * 2.0f) * 1.6f;
+    out.push_back({camera->x, camera->y, radius, 0.95f, 0.98f, 1.0f, 3.4f});
+    return;
+  }
   // Most important first: once the list is full the rest is dropped.
   // Pools are placed where the ground is drawn: lifted by its height.
   auto add = [&](float x, float y, float radius, Rgb c, float strength) {
@@ -1753,6 +1762,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
 
 void ArenaView::drawGround(ImDrawList* dl) {
   drawBlockedEdges(dl);
+  drawExit(dl);
   const MatchStatePacket& match = arena->match();
   Arena::MatchPhase phase = arena->phase();
   bool fighting = phase == Arena::MatchPhase::Round ||

@@ -63,6 +63,12 @@ class RenderSystem {
   Texture* playerTexture;  // Managed by TextureManager, not owned
   Texture* shipTexture;    // Managed by TextureManager, not owned
   bool legacyEntities = true;
+  // The dungeon exit's b-roll ground (RunEndingClient.h): the open world,
+  // drawn by a second tile renderer that shares the tileset and the ground
+  // detail with the first and holds only the b-roll's part of the map.
+  std::unique_ptr<TileRenderer> overworldTiles;
+  bool overworldPrimed = false;
+  void prepareOverworld();
 
   void onRender(const RenderEvent& e);
   void drawPlayer(const Player& player);
