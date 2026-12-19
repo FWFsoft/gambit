@@ -46,7 +46,9 @@ sleep 1
 # Start $NUM_CLIENTS clients
 echo "Starting $NUM_CLIENTS clients..."
 for i in $(seq 1 ${NUM_CLIENTS}); do
-    ./build/Client &
+    # Each client keeps its own rejoin token, so a client that reconnects or
+    # relaunches can only ever get its own hero back.
+    GAMBIT_REJOIN_TOKEN_FILE="$HOME/.gambit/rejoin_token_dev$i" ./build/Client &
     PIDS+=($!)
     sleep 1
 done

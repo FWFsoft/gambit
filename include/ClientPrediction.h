@@ -67,6 +67,12 @@ class ClientPrediction {
   // so the next pick is accepted, and send that pick again.
   void resetCharacterSelection();
 
+  // The connection was lost and made again: forget what the old session
+  // told this client (items, objectives, the ship, unacknowledged inputs,
+  // the selection and the order in hand) so the new session's welcome fills
+  // it fresh. The hero's own place comes back from the server.
+  void resetForReconnect();
+
   uint32_t getLocalPlayerId() const { return localPlayerId; }
   // Cursor position in world space as last sent to the server.
   float getAimX() const { return aimX; }

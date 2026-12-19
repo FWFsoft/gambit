@@ -15,6 +15,7 @@
 class Window;
 class ClientPrediction;
 class NetworkClient;
+class ClientReconnect;
 class Texture;
 class DamageNumberSystem;
 class EffectTracker;
@@ -40,6 +41,8 @@ class UISystem {
   // (replacing the old placeholder HUD).
   // Also hands the view the saved nameplates setting.
   void setArenaView(ArenaView* view);
+  // The lost-connection panel (a network client only).
+  void setReconnect(ClientReconnect* r) { reconnect = r; }
 
   // Closes the top-most overlay this system draws in `state` (the settings
   // panel, then the arena's suit screen); false if none was open. Wired to
@@ -73,6 +76,8 @@ class UISystem {
   // Game UI rendering
   void renderHUD();
   void renderPauseMenu();
+  void renderReconnectOverlay();
+  void reconnectToMenu();
   void renderInventory();
   void renderArenaInventory();
   void renderDeathScreen();
@@ -117,6 +122,8 @@ class UISystem {
   EnemyInterpolation* enemyInterpolation;
   Camera* camera;
   ArenaView* arenaView = nullptr;
+  bool reconnectShown = false;
+  ClientReconnect* reconnect = nullptr;  // not owned; null when embedded
   PresentationLayer* presentation = nullptr;  // not owned; may be null
   // State shown on the last rendered frame. A key press that changes state
   // (title -> character select) must not also act on the new screen.

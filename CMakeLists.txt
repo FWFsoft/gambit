@@ -255,6 +255,7 @@ add_executable(Client
     src/client_main.cpp
     src/Logger.cpp
     src/NetworkClient.cpp
+    src/ClientReconnect.cpp
     src/transport/ENetTransport.cpp
     src/FileSystem.cpp
     src/Window.cpp
@@ -478,6 +479,17 @@ add_executable(test_network_protocol
 target_include_directories(test_network_protocol SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_network_protocol PRIVATE include tests)
 target_link_libraries(test_network_protocol PRIVATE spdlog::spdlog SDL2::SDL2)
+
+add_executable(test_reconnect
+    tests/test_reconnect.cpp
+    src/Logger.cpp
+    src/NetworkProtocol.cpp
+    src/NetworkClient.cpp
+    src/ClientReconnect.cpp
+)
+target_include_directories(test_reconnect SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_reconnect PRIVATE include tests)
+target_link_libraries(test_reconnect PRIVATE spdlog::spdlog SDL2::SDL2)
 
 add_executable(test_meter_book
     tests/test_meter_book.cpp
@@ -1052,6 +1064,7 @@ endif()
 # Register tests with CTest
 add_test(NAME PlayerMovement COMMAND test_player)
 add_test(NAME NetworkProtocol COMMAND test_network_protocol)
+add_test(NAME Reconnect COMMAND test_reconnect)
 add_test(NAME MeterBook COMMAND test_meter_book)
 add_test(NAME EventBus COMMAND test_eventbus)
 add_test(NAME InputSystem COMMAND test_inputsystem)
@@ -1183,7 +1196,8 @@ set_tests_properties(InstanceWalk PROPERTIES
     FAIL_REGULAR_EXPRESSION "DEAD END|: STUCK|walk to [^\n]*TIMED OUT|LEDGER OUT OF BALANCE")
 add_test(NAME ManagedCrew COMMAND ArenaSim --check-crew)
 add_test(NAME RoleAwareCrew COMMAND ArenaSim --check-roles)
-set_tests_properties(ManagedCrew RoleAwareCrew PROPERTIES
+add_test(NAME RejoinMidPull COMMAND ArenaSim --check-rejoin)
+set_tests_properties(ManagedCrew RoleAwareCrew RejoinMidPull PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
 # Explicit configure-time opt-in for externally managed server tests.

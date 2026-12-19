@@ -19,6 +19,7 @@
 #include "ArenaView.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
+#include "ClientReconnect.h"
 #include "DamageNumberSystem.h"
 #include "Effect.h"
 #include "EffectTracker.h"
@@ -164,6 +165,8 @@ UISystem::~UISystem() {
 void UISystem::onRender(const RenderEvent& e) { render(); }
 
 void UISystem::render() {
+  // The lost-connection panel is up over the match world (set last frame).
+  const bool reconnectUp = reconnectShown;
   // A controller navigates ImGui panels (pause, suit infusions, end screen)
   // with the D-pad / A / B, but only while one is up: during play the same
   // buttons belong to the hero. Title and character select are driven as
@@ -173,7 +176,7 @@ void UISystem::render() {
     const bool menuUp =
         state == GameState::Paused || state == GameState::Inventory ||
         state == GameState::MainMenu ||
-        (state == GameState::Playing && PadState::overlayOpen);
+        (state == GameState::Playing && PadState::overlayOpen && !reconnectUp);
     ImGuiIO& io = ImGui::GetIO();
     // Arrow keys, Tab and Enter walk the home screen's tiles; in play they
     // belong to the game.
@@ -285,6 +288,21 @@ void UISystem::render() {
     if (currentState == GameState::Playing && damageNumberSystem) {
       damageNumberSystem->render();
     }
+  }
+
+  // A lost connection: say so over whatever the match was showing, and
+  // keep the hero's buttons for the panel (its choices are keys and pad).
+  reconnectShown = reconnect &&
+                   reconnect->phase() != ClientReconnect::Phase::Online &&
+                   showsMatchWorld(currentState);
+  PadState::reconnectPanel =
+      !reconnectShown ? 0
+                      : (reconnect->phase() == ClientReconnect::Phase::GaveUp ? 2 : 1);
+  if (reconnectShown) {
+    renderReconnectOverlay();
+    PadState::overlayOpen = true;
+  } else {
+    PadState::reconnectChoice = 0;
   }
 
   lastRenderedState = currentState;
@@ -1656,6 +1674,91 @@ void UISystem::renderPauseMenu() {
   ImGui::End();
 }
 
+// Back to the menu from the lost-connection panel. The client keeps trying
+// quietly, so a hero held for it is waiting when it picks one again.
+void UISystem::reconnectToMenu() {
+  reconnect->retry(steadyMs());
+  GameStateManager::instance().transitionTo(GameState::TitleScreen);
+}
+
+void UISystem::renderReconnectOverlay() {
+  const bool gaveUp = reconnect->phase() == ClientReconnect::Phase::GaveUp;
+  const int64_t now = steadyMs();
+  const bool pad = PadState::active;
+
+  ImGui::SetNextWindowPos(ImVec2(0, 0));
+  ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.55f));
+  ImGui::Begin("ReconnectDim", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs);
+  ImGui::End();
+  ImGui::PopStyleColor();
+
+  ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),
+                          ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(380, gaveUp ? 180.0f : 135.0f),
+                           ImGuiCond_Always);
+  ImGui::Begin("###Reconnect", nullptr,
+               ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar |
+                   ImGuiWindowFlags_NoNav);
+  ImGui::TextUnformatted(Text::cstr(Text::Id::ReconnectTitle));
+  ImGui::Separator();
+  ImGui::Spacing();
+  if (!gaveUp) {
+    ImGui::TextUnformatted(
+        Text::fmt(Text::Id::ReconnectTrying,
+                  {{"n", std::to_string(reconnect->attempt())},
+                   {"max", std::to_string(reconnect->maxAttempts())}})
+            .c_str());
+    const int64_t wait = reconnect->msUntilNext(now);
+    ImGui::TextDisabled(
+        "%s", (wait > 0 ? Text::fmt(Text::Id::ReconnectNext,
+                                    {{"seconds", std::to_string((wait + 999) / 1000)}})
+                        : Text::get(Text::Id::ReconnectNow))
+                  .c_str());
+    ImGui::Spacing();
+    ImGui::TextWrapped("%s", Text::cstr(Text::Id::ReconnectKept));
+    ImGui::End();
+    return;
+  }
+
+  ImGui::TextUnformatted(Text::cstr(Text::Id::ReconnectGaveUp));
+  ImGui::Spacing();
+  // The choices: Enter / A and Esc / B. The first is the one in hand
+  // (lit), so it is plain which button the confirm key presses.
+  bool retry = ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+               ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) ||
+               PadState::reconnectChoice == 1;
+  bool menu = PadState::reconnectChoice == 2;
+  PadState::reconnectChoice = 0;
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.75f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.0f);
+  if (ImGui::Button(
+          Text::fmt(Text::Id::ReconnectRetry, {{"key", pad ? "A" : "Enter"}})
+              .c_str(),
+          ImVec2(-1, 40))) {
+    retry = true;
+  }
+  ImGui::PopStyleVar();
+  ImGui::PopStyleColor(2);
+  ImGui::Spacing();
+  if (ImGui::Button(
+          Text::fmt(Text::Id::ReconnectMenu, {{"key", pad ? "B" : "Esc"}})
+              .c_str(),
+          ImVec2(-1, 40))) {
+    menu = true;
+  }
+  ImGui::End();
+  if (retry) {
+    reconnect->retry(now);
+  } else if (menu) {
+    reconnectToMenu();
+  }
+}
+
 void UISystem::renderDeathScreen() {
   // Dark red overlay (darker and more dramatic than pause)
   ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -2254,6 +2357,14 @@ void UISystem::renderObjectiveActivity() {
 }
 
 bool UISystem::closeTopOverlay(GameState state) {
+  // Esc on the lost-connection panel: back to the menu once it gave up (it
+  // never opens the pause menu behind it).
+  if (reconnectShown) {
+    if (reconnect->phase() == ClientReconnect::Phase::GaveUp) {
+      reconnectToMenu();
+    }
+    return true;
+  }
   if (showOfflineNote) {
     showOfflineNote = false;
     return true;

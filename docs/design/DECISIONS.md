@@ -21,6 +21,52 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: A dropped connection reconnects inside the running client
+- **Decision:** When a native client loses its connection mid-run it says
+  "Connection lost" over the match (what try it is on, and when the next
+  one is), tries again by itself, and on success lands back on its own hero
+  where it stands. Tries come 1, 2, 4, 8, 8, 8, 8, 8 s apart (8 in all,
+  about 40 s), well inside the five minutes the server holds the hero. If
+  all fail it says so and offers "Try again" (Enter, or A on a pad,
+  lit as the default) and "Main menu" (Esc, or B); the labels show the
+  pad's buttons once a pad is in use, and the panel owns the pad while it
+  is up (nothing reaches the hero, the pause menu or the suit screen). The
+  panel stays live while a try waits for a dead host (connect is polled
+  across frames); from the menu the client keeps
+  trying quietly. Everything the old session left on the client (prediction,
+  remote players, enemies, effects, match view, damage numbers) is cleared
+  before the new session's welcome arrives, so nothing is doubled.
+  - A server may not know yet that the old connection died (up to its own
+    30 s timeout). It then deals a new player; a client that was in a run
+    does not believe that for 35 s, drops the try and asks again, so a
+    flaky link cannot end with two heroes.
+  - Identity: the token lives in memory for the session and is only
+    written to `~/.gambit/rejoin_token`, never read back, so two clients
+    sharing one file cannot take each other's hero. `scripts/dev.sh` now
+    gives each of its clients its own token file. The server already gave a
+    new token to a client showing the token of a live hero.
+  - Browser: not done. The WASM build runs the server in the same page
+    (embedded) and has no network transport, so there is no connection to
+    lose and no one to rejoin. A browser rejoin needs a WebSocket transport
+    and server listener first (specs/001-wasm-cross-platform/); the token
+    would then go in localStorage.
+- **Pillars:** Comradery in Competition (serves): a hiccup no longer costs
+  the crew a hero or a player their place, with no relaunch. Clarity
+  (serves): the player is told plainly what is happening and what they can
+  do, with a way out on keys and pad. Neutral on Strategic Crunch and
+  Creative Builds.
+- **Why:** #239 made a relaunch rejoin; a flaky link should not need one.
+  Tries are not tuned for difficulty; the spacing is a connection policy.
+  The 35 s patience trades a slower comeback in one case (server restarted
+  mid-run: ~35 s before the client accepts a new player) for never
+  duplicating a hero.
+- **Status:** Built, needs review (the on-screen wording is a first pass for
+  a human copy pass).
+- **Where:** `include/ClientReconnect.h`, `src/ClientReconnect.cpp`,
+  `NetworkClient::reopen`, `ENetTransport` (reports the drop),
+  `UISystem::renderReconnectOverlay`, `src/client_main.cpp`, tests
+  `Reconnect` and `RejoinMidPull`.
+
 ## 2026-12-18: Client home screen with tiles
 - **Decision:** After the title, any key or pad button opens a home screen:
   tiles Play, Solo with AI, Heroes, Settings and a locked Shop ("Coming

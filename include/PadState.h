@@ -21,6 +21,13 @@ inline bool active = false;
 // end screen). Set by the HUD every frame.
 inline bool overlayOpen = false;
 
+// The lost-connection panel (UISystem::renderReconnectOverlay): 0 not up,
+// 1 trying again, 2 gave up and waiting for a choice. While it is up the
+// pad's A picks "Try again" and B "Main menu" (reconnectChoice 1 / 2,
+// consumed by the panel); nothing else on the pad acts.
+inline uint8_t reconnectPanel = 0;
+inline uint8_t reconnectChoice = 0;
+
 // The controller asked to open / close the suit screen (Back button).
 // Consumed by the HUD.
 inline bool toggleSuitRequested = false;

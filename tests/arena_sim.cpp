@@ -2360,6 +2360,170 @@ bool checkManagedCrew() {
 }
 
 
+// "Rejoin mid-run keeps your place": client 2 drops in the middle of a pull
+// and comes back, twice. The hero it plays stays where it stands (position,
+// health, cooldowns) when the CPU takes it over and when the player returns,
+// and no second hero appears. A stranger's token claims nothing.
+bool checkRejoinMidPull() {
+  MatchDirector::instanceMode = true;
+  Simulation sim("assets/maps/instance0.tmx", 11, true);
+  auto& game = sim.game();
+  auto& players = game.getPlayers();
+  auto& enemies = game.getEnemySystem()->getEnemies();
+  auto& director = *game.getMatchDirector();
+  const auto fail = [](const char* stage) {
+    std::fprintf(stderr, "Rejoin mid-pull failed during %s\n", stage);
+    return false;
+  };
+  const auto hello = [](uint32_t conn, uint64_t token) {
+    HelloPacket h;
+    h.token = token;
+    sendPacket(conn, serialize(h));
+  };
+  const auto select = [](uint32_t conn, uint32_t characterId) {
+    CharacterSelectedPacket pick;
+    pick.characterId = characterId;
+    sendPacket(conn, serialize(pick));
+  };
+  const auto heroes = [&] {
+    size_t n = 0;
+    for (const auto& [id, p] : players) n += p.characterId != 0;
+    return n;
+  };
+  const auto engaged = [&] {
+    for (const auto& [id, e] : enemies) {
+      if (e.state != EnemyState::Dead && e.targetPlayerId != 0 &&
+          (e.state == EnemyState::Chase || e.state == EnemyState::Attack)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const uint64_t tokenOne = 0xa11ce0001ULL, tokenTwo = 0xb0b0002ULL;
+  EventBus::instance().publish(ClientConnectedEvent{1});
+  hello(1, tokenOne);
+  select(1, Arena::CharacterId::Wade);
+  EventBus::instance().publish(ClientConnectedEvent{2});
+  hello(2, tokenTwo);
+  select(2, Arena::CharacterId::Isaac);
+  sim.step();
+  PlayerReadyPacket start;
+  start.ready = 1;
+  sendPacket(1, serialize(start));
+  for (int i = 0; i < 2400 && !director.inCombat(); ++i) {
+    sim.step();
+    if (director.phase() == Arena::MatchPhase::Intro) sendPacket(1, serialize(start));
+  }
+  if (!director.inCombat()) return fail("start of the run");
+  const size_t crew = heroes();
+  if (crew != std::size(Arena::CREW_ROLES)) return fail("crew size");
+
+  // Put the two heroes at the first pull and wait for the pack to engage.
+  const Enemy* first = nullptr;
+  for (const auto& [id, e] : enemies) {
+    if (e.state != EnemyState::Dead && e.pull == 1 &&
+        (!first || id < first->id)) {
+      first = &e;
+    }
+  }
+  if (!first) return fail("finding the first pull");
+  for (uint32_t id : {1u, 2u}) {
+    players.at(id).x = first->x - 120.0f;
+    players.at(id).y = first->y;
+  }
+  bool pulling = false;
+  for (int i = 0; i < 1200 && !pulling; ++i) {
+    sim.step();
+    pulling = engaged();
+  }
+  if (!pulling) return fail("the pull engaging");
+
+  struct Held {
+    float x, y, health, cooldown;
+  };
+  const auto snap = [&] {
+    const Player& p = players.at(2);
+    return Held{p.x, p.y, p.health, p.cooldownMs[3]};
+  };
+  const float dt = Config::Timing::TARGET_DELTA_MS;
+  // Something running down on the hero, so cooldowns are checked too.
+  players.at(2).cooldownMs[3] = 45000.0f;
+  players.at(2).health = std::min(players.at(2).health, 317.0f);
+
+  uint32_t conn = 2;
+  uint64_t token = tokenTwo;
+  for (int round = 1; round <= 2; ++round) {
+    const Held before = snap();
+    EventBus::instance().publish(ClientDisconnectedEvent{conn});
+    // The hero is held where it stands, and nothing was reset.
+    if (!game.isHeldForRejoin(2) || players.count(2) == 0) return fail("hold on drop");
+    const Held held = snap();
+    if (held.x != before.x || held.y != before.y || held.health != before.health ||
+        held.cooldown != before.cooldown) {
+      return fail("the hero changing the instant its player drops");
+    }
+    if (heroes() != crew) return fail("hero count after the drop");
+
+    // The CPU flies it mid-pull: one tick later it is still right there,
+    // its cooldown ran down rather than reset, and nobody else took its id.
+    sim.step();
+    const Held cpu = snap();
+    if (std::hypot(cpu.x - held.x, cpu.y - held.y) > 40.0f)
+      return fail("the CPU jumping the hero on takeover");
+    if (cpu.cooldown > held.cooldown || cpu.cooldown < held.cooldown - 2.0f * dt)
+      return fail("the cooldown continuing under the CPU");
+    for (int i = 0; i < 120; ++i) sim.step();
+    if (!game.isHeldForRejoin(2) || heroes() != crew) return fail("CPU flying the hero");
+    if (players.at(2).cooldownMs[3] >= held.cooldown)
+      return fail("the cooldown running down under the CPU");
+
+    // A stranger's token claims nothing.
+    const uint32_t stranger = 10 + round;
+    EventBus::instance().publish(ClientConnectedEvent{stranger});
+    hello(stranger, token ^ 0xff);
+    if (!game.isHeldForRejoin(2)) return fail("a wrong token claiming the hero");
+    EventBus::instance().publish(ClientDisconnectedEvent{stranger});
+    if (heroes() != crew) return fail("hero count after a stranger");
+
+    // Two clients on one machine can share a token file: a client showing
+    // the token of a hero whose player is still connected takes nothing.
+    const uint32_t twin = 30 + round;
+    EventBus::instance().publish(ClientConnectedEvent{twin});
+    hello(twin, tokenOne);
+    if (players.count(1) == 0 || players.at(1).characterId == 0 ||
+        players.count(twin) == 0 || players.at(twin).characterId != 0)
+      return fail("a live hero's token taking it over");
+    EventBus::instance().publish(ClientDisconnectedEvent{twin});
+    if (heroes() != crew) return fail("hero count after a twin");
+
+    // The player returns: same hero, where the CPU left it.
+    const Held away = snap();
+    const uint32_t back = 20 + round;
+    EventBus::instance().publish(ClientConnectedEvent{back});
+    hello(back, token);
+    if (game.isHeldForRejoin(2)) return fail("the token taking the hero back");
+    if (players.count(back) != 0) return fail("a second hero appearing");
+    if (heroes() != crew) return fail("hero count after the return");
+    const Held home = snap();
+    if (home.x != away.x || home.y != away.y || home.health != away.health ||
+        home.cooldown != away.cooldown) {
+      return fail("the hero changing the instant its player returns");
+    }
+    sim.step();
+    const Held next = snap();
+    if (std::hypot(next.x - away.x, next.y - away.y) > 40.0f)
+      return fail("the hero jumping after the return");
+    if (next.cooldown > away.cooldown ||
+        next.cooldown < away.cooldown - 2.0f * dt)
+      return fail("the cooldown continuing after the return");
+    for (int i = 0; i < 30; ++i) sim.step();
+    if (heroes() != crew || players.count(2) == 0) return fail("play after the return");
+    conn = back;  // the next drop is this connection's
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Mythic+ pack trials (docs/design/MPLUS_SPIKE.md)
 // ---------------------------------------------------------------------------
@@ -4602,6 +4766,7 @@ int main(int argc, char** argv) {
   int seeds = 0;
   bool checkCrew = false;
   bool checkRoles = false;
+  bool checkRejoin = false;
   int packPulls = 0;
   bool instanceRoute = false;
 
@@ -4611,6 +4776,7 @@ int main(int argc, char** argv) {
       return i + 1 < argc ? argv[++i] : "";
     };
     if (arg == "--check-crew") checkCrew = true;
+    else if (arg == "--check-rejoin") checkRejoin = true;
     else if (arg == "--check-roles") checkRoles = true;
     else if (arg == "--bots") {
       opts.botList = next();
@@ -4763,6 +4929,7 @@ int main(int argc, char** argv) {
 
   if (checkCrew) return checkManagedCrew() ? 0 : 1;
   if (checkRoles) return checkRolePilots() ? 0 : 1;
+  if (checkRejoin) return checkRejoinMidPull() ? 0 : 1;
   if (packPulls > 0) return runPackTrials(opts, seed, packPulls);
   // The default is the mode the team plays: instance runs with the crew
   // brain (docs/design/SIM_METRICS.md). The old arena match, three rounds and a

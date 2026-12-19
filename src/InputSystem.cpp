@@ -502,6 +502,17 @@ void InputSystem::padPress(uint32_t bit) {
     padStale |= bit;
   }
 
+  // The lost-connection panel owns the pad: A tries again, B goes to the
+  // menu, nothing reaches the hero, the pause menu or the suit screen.
+  if (PadState::reconnectPanel != 0 && showsMatchWorld(state)) {
+    PadState::active = true;  // the panel shows the pad's buttons
+    if (PadState::reconnectPanel == 2) {
+      if (bit == PadBit::A) PadState::reconnectChoice = 1;
+      if (bit == PadBit::B) PadState::reconnectChoice = 2;
+    }
+    return;
+  }
+
   switch (state) {
     case GameState::TitleScreen:
       padMenuKey(SDLK_RETURN);  // any button starts

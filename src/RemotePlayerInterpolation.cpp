@@ -165,6 +165,17 @@ void RemotePlayerInterpolation::onPlayerJoined(uint32_t playerId, uint8_t r,
                std::to_string(g) + "," + std::to_string(b) + ")");
 }
 
+void RemotePlayerInterpolation::resetForReconnect() {
+  if (animationSystem) {
+    for (auto& [id, player] : remotePlayers) {
+      animationSystem->unregisterEntity(&player);
+    }
+  }
+  remotePlayers.clear();
+  snapshotBuffers.clear();
+  localPlayerIdConfirmed = false;
+}
+
 void RemotePlayerInterpolation::onPlayerLeft(uint32_t playerId) {
   // Unregister from animation system before erasing
   if (animationSystem) {

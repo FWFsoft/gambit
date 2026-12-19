@@ -605,6 +605,60 @@ TEST(InputSystem_PadAllyPick) {
   assert(PadAim::allyTargeting(Arena::CharacterId::Mina).buttons == 0);
 }
 
+// The lost-connection panel owns the pad: A and B choose (once it gave up),
+// and nothing else reaches the hero, the pause menu, the suit screen or the
+// menus' key presses.
+TEST(InputSystem_PadReconnectPanel) {
+  padReset();
+  GameStateManager& gsm = GameStateManager::instance();
+  InputSystem inputSystem(nullptr);
+  std::vector<SDL_Keycode> keys;
+  EventBus::instance().subscribe<KeyDownEvent>(
+      [&](const KeyDownEvent& e) { keys.push_back(e.key); });
+  PadState::reconnectChoice = 0;
+
+  // Trying: every button is ignored, and the panel now shows pad buttons.
+  PadState::reconnectPanel = 1;
+  PadState::overlayOpen = true;  // the panel sets this while it is up
+  for (uint8_t b : {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+                    SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+                    SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_BACK}) {
+    padButton(b, true);
+    padButton(b, false);
+  }
+  assert(PadState::reconnectChoice == 0);
+  assert(PadState::active);
+  assert(keys.empty());
+  assert(!PadState::toggleSuitRequested);
+  assert(gsm.getCurrentState() == GameState::Playing);
+
+  // Gave up: A tries again, B goes to the menu; held, they fire no ability.
+  PadState::reconnectPanel = 2;
+  padButton(SDL_CONTROLLER_BUTTON_A, true);
+  assert(PadState::reconnectChoice == 1);
+  assert(padTick().buttons == 0);
+  padButton(SDL_CONTROLLER_BUTTON_A, false);
+  PadState::reconnectChoice = 0;
+  padButton(SDL_CONTROLLER_BUTTON_B, true);
+  assert(PadState::reconnectChoice == 2);
+  assert(padTick().buttons == 0);
+  padButton(SDL_CONTROLLER_BUTTON_B, false);
+  padButton(SDL_CONTROLLER_BUTTON_START, true);
+  padButton(SDL_CONTROLLER_BUTTON_START, false);
+  assert(keys.empty());
+  assert(!PadState::toggleSuitRequested);
+  assert(gsm.getCurrentState() == GameState::Playing);
+
+  // The panel gone, the pad plays again, and A that was held through it
+  // does not dash until it is pressed afresh.
+  PadState::reconnectPanel = 0;
+  PadState::reconnectChoice = 0;
+  PadState::overlayOpen = false;
+  padButton(SDL_CONTROLLER_BUTTON_A, true);
+  assert(padTick().buttons == InputButtons::Mobility);
+  padButton(SDL_CONTROLLER_BUTTON_A, false);
+}
+
 TEST(InputSystem_PadMenus) {
   padReset();
   GameStateManager& gsm = GameStateManager::instance();
@@ -689,6 +743,7 @@ int main() {
   test_InputSystem_PadAim();
   test_InputSystem_PadAllyPick();
   test_InputSystem_PadMenus();
+  test_InputSystem_PadReconnectPanel();
   test_InputSystem_PadHeldThroughPauseAndDisconnect();
 
   return 0;

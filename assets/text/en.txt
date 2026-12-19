@@ -1200,6 +1200,16 @@ menu.pause.heading = Game Paused
 menu.pause.resume = Resume (ESC)
 menu.pause.leave = Leave to Main Menu
 
+# ---- Lost connection (src/UISystem.cpp, renderReconnectOverlay)
+reconnect.title = Connection lost
+reconnect.trying = Reconnecting: try {n} of {max}
+reconnect.next = Next try in {seconds} s
+reconnect.kept = Your hero is held while you are away.
+reconnect.gave_up = Could not reconnect.
+reconnect.now = Trying now...
+reconnect.retry = Try again ({key})
+reconnect.menu = Main menu ({key})
+
 # ---- Crew cards and help pings (src/ArenaCrewHud.cpp)
 crew.down = DOWN
 crew.help = HELP!
