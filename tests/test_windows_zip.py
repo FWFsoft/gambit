@@ -112,7 +112,8 @@ class WindowsZipTests(unittest.TestCase):
     def assert_fails(self, text):
         r = self.run_script()
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn(text, r.stderr)
+        # CMake wraps FATAL_ERROR text at a width that depends on the path.
+        self.assertIn(text, " ".join(r.stderr.split()))
         self.assertEqual(list(self.out.glob("*.zip")) if self.out.exists() else [], [])
 
     def test_missing_runtime_dll_file(self):
