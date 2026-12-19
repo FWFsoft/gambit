@@ -1,0 +1,51 @@
+# Installed to /etc/systemd/system/gambit-server.service by tools/host/setup.sh.
+# Runs the game server exactly as an Instance 0 playtest host starts it:
+#   ./Server --instance        (map assets/maps/instance0.tmx, UDP port 1234)
+# The server loads assets/ relative to its working directory, so the working
+# directory is the release folder that holds both Server and assets/.
+[Unit]
+Description=Blue Zone game server (Instance 0, UDP 1234)
+Documentation=file:@INSTALL_DIR@/current/README-host.md
+After=network-online.target
+Wants=network-online.target
+# Never give up after quick crashes: keep retrying every RestartSec.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@SERVICE_USER@
+Group=@SERVICE_USER@
+WorkingDirectory=@INSTALL_DIR@/current
+ExecStart=@INSTALL_DIR@/current/Server --instance
+# Restart after a crash or a non-zero exit, but not after `systemctl stop`.
+Restart=always
+RestartSec=3
+# The server only handles SIGINT (a clean "shutting down" line), so stop it with that.
+KillSignal=SIGINT
+TimeoutStopSec=10
+# stdout and stderr go to the journal: journalctl -u gambit-server
+
+# Hardening. The server only needs to read its own folder and use UDP.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

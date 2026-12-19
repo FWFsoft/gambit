@@ -42,6 +42,8 @@ IF IT DOES NOT CONNECT
    - Is Tailscale "Connected", on both your PC and the host's?
    - Can you reach the host? In a command prompt: tailscale ping <address>
    - Is the host's server running? It listens on UDP port 1234.
+     (A Linux host installed with tools/host/setup.sh keeps it running as
+     a service; on that machine: journalctl -u gambit-server)
    - Everyone must run the same build. VERSION.txt says which one this is;
      the host's server must be the same commit.
    - The black console window behind the game shows the log. If something

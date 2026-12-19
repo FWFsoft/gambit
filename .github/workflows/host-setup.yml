@@ -1,0 +1,128 @@
+name: Host setup script
+
+# Runs tools/host/setup.sh on a real Ubuntu runner (systemd is PID 1 there):
+# install, service active, UDP port bound, a client joins, crash and
+# restart, second run (update), uninstall. Only when the script changes.
+on:
+  pull_request:
+    paths:
+      - 'tools/host/**'
+      - '.github/workflows/host-setup.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/host/**'
+      - '.github/workflows/host-setup.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-setup-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  host-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash  # adds pipefail, so `setup.sh | tee` cannot hide a failure
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: shellcheck
+      run: shellcheck tools/host/setup.sh
+
+    - name: Restore the vcpkg binary cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/vcpkg/archives
+        key: host-vcpkg-${{ hashFiles('vcpkg.json') }}-${{ hashFiles('tools/host/setup.sh') }}
+        restore-keys: |
+          host-vcpkg-${{ hashFiles('vcpkg.json') }}-
+          host-vcpkg-
+
+    - name: Refuses to install while another program holds the port
+      run: |
+        python3 -c 'import socket,time; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(("0.0.0.0",1234)); time.sleep(60)' &
+        holder=$!
+        sleep 1
+        if tools/host/setup.sh > refused.log 2>&1; then cat refused.log; exit 1; fi
+        grep 'already using UDP 1234' refused.log
+        test ! -e /opt/gambit-server
+        kill "$holder"
+
+    - name: Install (first run)
+      run: tools/host/setup.sh 2>&1 | tee install.log
+
+    - name: Join address was printed
+      run: grep -A1 'Testers join with this address' install.log
+
+    - name: Service is enabled, active, and UDP 1234 is bound
+      run: |
+        systemctl is-enabled gambit-server
+        systemctl is-active gambit-server
+        sudo ss -lunp | grep ':1234 '
+        ps -o user= -p "$(systemctl show -p MainPID --value gambit-server)" | grep -x gambit
+        sudo systemctl show gambit-server -p ExecStart | grep -- '--instance'
+        journalctl -u gambit-server --no-pager | grep 'Hosting map assets/maps/instance0.tmx'
+
+    - name: A client joins
+      run: |
+        cmake --build ~/.cache/gambit-host/build --target HeadlessClient --parallel "$(nproc)"
+        timeout 60 ~/.cache/gambit-host/build/HeadlessClient --frames 180 --log-events > headless.log 2>&1 || (cat headless.log; exit 1)
+        sleep 1
+        journalctl -u gambit-server --no-pager | grep -E 'Client [0-9]+ connected'
+
+    - name: Crash (kill -9) and automatic restart
+      run: |
+        old="$(systemctl show -p MainPID --value gambit-server)"
+        sudo kill -9 "$old"
+        for _ in $(seq 1 20); do
+          new="$(systemctl show -p MainPID --value gambit-server)"
+          if [ "$new" != "0" ] && [ "$new" != "$old" ] && systemctl is-active --quiet gambit-server; then
+            echo "restarted: pid $old -> $new"; exit 0
+          fi
+          sleep 1
+        done
+        journalctl -u gambit-server --no-pager | tail -30
+        exit 1
+
+    - name: Port is bound again after the restart
+      run: sudo ss -lunp | grep ':1234 '
+
+    - name: Update (second run)
+      run: |
+        old="$(systemctl show -p MainPID --value gambit-server)"
+        tools/host/setup.sh 2>&1 | tee update.log
+        new="$(systemctl show -p MainPID --value gambit-server)"
+        test "$old" != "$new"
+        systemctl is-active gambit-server
+        sudo ss -lunp | grep ':1234 '
+        test "$(ls -1 /opt/gambit-server/releases | wc -l)" = 2
+        readlink /opt/gambit-server/current
+
+    - name: Status command
+      run: tools/host/setup.sh --status
+
+    - name: Uninstall
+      run: |
+        tools/host/setup.sh --uninstall
+        if systemctl is-active --quiet gambit-server; then echo "still active"; exit 1; fi
+        test ! -e /etc/systemd/system/gambit-server.service
+        test ! -e /opt/gambit-server
+        if getent passwd gambit; then echo "user still there"; exit 1; fi
+        if sudo ss -lunp | grep ':1234 '; then echo "port still bound"; exit 1; fi
+
+    - name: Uninstall again is a no-op
+      run: tools/host/setup.sh --uninstall
+
+    - name: Logs on failure
+      if: failure()
+      run: |
+        sudo journalctl -u gambit-server --no-pager | tail -80 || true
+        systemctl status gambit-server --no-pager || true
