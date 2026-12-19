@@ -75,6 +75,11 @@ void testButtons() {
         // Every button has a name and a key.
         assert(b.info && b.info->name && *b.info->name);
         assert(b.key && *b.key);
+        // The page shows the kit's own text; a gap would show as a blank.
+        if (!b.info->description || !*b.info->description) {
+          std::cerr << nameOf(id) << " slot " << b.slot << ": no text\n";
+          assert(false);
+        }
         (b.shiftRow ? shift : plain)++;
         keys.insert(b.key);
       }

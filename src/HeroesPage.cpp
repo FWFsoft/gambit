@@ -226,7 +226,8 @@ void drawButton(const Button& b, const Context& ctx, float wrapW) {
                           {{"seconds", Text::num(b.info->cooldownMs / 1000.0f, 0)}})
                     .c_str());
     }
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW - iconW);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW -
+                           (iconW > 0.0f ? iconW + 8.0f * scale : 0.0f));
     ImGui::PushStyleColor(ImGuiCol_Text, DIM);
     ImGui::TextUnformatted(b.info->description ? b.info->description : "");
     ImGui::PopStyleColor();
@@ -373,7 +374,7 @@ Result draw(State& state, const Context& ctx, ImVec2 display) {
 
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(display);
-  ImGui::SetNextWindowBgAlpha(0.90f);
+  ImGui::SetNextWindowBgAlpha(0.97f);
   if (firstFrame) ImGui::SetNextWindowFocus();  // above the home tiles
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
                       ImVec2(26.0f * scale, 18.0f * scale));
@@ -422,11 +423,16 @@ Result draw(State& state, const Context& ctx, ImVec2 display) {
       ImGui::PushID(static_cast<int>(id));
       const float rowH = 62.0f * scale;
       if (focusRequest && *focusRequest == id) ImGui::SetKeyboardFocusHere();
+      // Dark tints, not ImGui's bright blue: the frame below is the focus.
+      ImGui::PushStyleColor(ImGuiCol_Header, IM_COL32(18, 34, 52, 235));
+      ImGui::PushStyleColor(ImGuiCol_HeaderHovered, IM_COL32(18, 34, 52, 235));
+      ImGui::PushStyleColor(ImGuiCol_HeaderActive, IM_COL32(24, 44, 66, 235));
       if (ImGui::Selectable("##hero", state.selected == id,
                             ImGuiSelectableFlags_None,
                             ImVec2(listW - 12.0f * scale, rowH))) {
         state.selected = id;
       }
+      ImGui::PopStyleColor(3);
       const bool focused = ImGui::IsItemFocused();
       if (focused) {
         state.selected = id;
