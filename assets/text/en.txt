@@ -1127,7 +1127,7 @@ hud.cast.volley = Volley - interrupt
 hud.cast.rally = Rally
 
 # ---- Menus: title and character select (src/UISystem.cpp)
-menu.title.press_any_key = Press any key to continue
+menu.title.press_any_key = Press any button to continue
 menu.charsel.in_development_row = Kits in development
 menu.charsel.title = Select Your Character
 menu.charsel.role_taken = Taken

@@ -169,20 +169,18 @@ MusicDirector::Inputs MusicSystem::readMatch() const {
 void MusicSystem::followMatch(float dtSeconds) {
   GameState state = GameStateManager::instance().getCurrentState();
   if (state == GameState::TitleScreen || state == GameState::MainMenu) {
-    // The title screen plays its own music (UISystem). Leaving a match for
-    // the main menu: the match's music goes with it.
-    if (!currentPlaylist.empty() && Mix_PlayingMusic() &&
-        Mix_FadingMusic() != MIX_FADING_OUT) {
+    followMenu(state == GameState::TitleScreen);
+    return;
+  }
+  if (menuLoop) {
+    // Out of the menus (character select, a match): the title's looping
+    // track does not carry on; the director's music fades in after it.
+    menuLoop = false;
+    if (Mix_PlayingMusic() && Mix_FadingMusic() != MIX_FADING_OUT) {
       Mix_FadeOutMusic(PLAYLIST_FADE_MS);
     }
     currentPlaylist.clear();
-    pendingPlaylist.clear();
     currentTrack.clear();
-    channels.clear();
-    radioClock = 0.0;
-    // Rejoin returns to the same run: no second First Contact.
-    director.leaveMatch();
-    return;
   }
   // Our track finished (each plays once; the playlist moves on).
   const bool ended = !currentPlaylist.empty() && pendingPlaylist.empty() &&
@@ -246,6 +244,56 @@ void MusicSystem::followMatch(float dtSeconds) {
     }
     startPlaylist(currentPlaylist);
   }
+}
+
+void MusicSystem::followMenu(bool title) {
+  // Leaving a match for the menus: the match's music goes with it, and
+  // rejoining returns to the same run (no second First Contact).
+  channels.clear();
+  radioClock = 0.0;
+  director.leaveMatch();
+
+  const std::string want = director.menu(
+      title ? MusicDirector::Menu::Title : MusicDirector::Menu::Home,
+      menuLoop ? currentPlaylist : std::string());
+  if (want.empty()) {
+    if (!currentPlaylist.empty() && Mix_PlayingMusic() &&
+        Mix_FadingMusic() != MIX_FADING_OUT) {
+      Mix_FadeOutMusic(PLAYLIST_FADE_MS);
+    }
+    currentPlaylist.clear();
+    pendingPlaylist.clear();
+    currentTrack.clear();
+    menuLoop = false;
+    return;
+  }
+  if (want == currentPlaylist && pendingPlaylist.empty()) return;  // on
+  if (want != pendingPlaylist) {
+    pendingPlaylist = want;
+    Logger::info(
+        "Music: " +
+        (currentPlaylist.empty() ? std::string("-") : currentPlaylist) +
+        " -> " + want + " (menu)");
+  }
+  if (Mix_PlayingMusic()) {
+    if (Mix_FadingMusic() != MIX_FADING_OUT) Mix_FadeOutMusic(PLAYLIST_FADE_MS);
+    return;  // never start over a fading track
+  }
+  pendingPlaylist.clear();
+  auto files = playlists.find(want);
+  if (files == playlists.end() || files->second.empty()) return;
+  Mix_Music* music = loadMusic(files->second.front());
+  if (!music) return;
+  // The menu track loops for as long as the player waits: SDL_mixer seeks
+  // the decoder back to the start with no gap, where a track that "ends"
+  // and is started again would leave a silence and a fade-in.
+  if (Mix_FadeInMusic(music, LOOP_FOREVER, PLAYLIST_FADE_MS) == -1) {
+    Logger::error("Failed to play music: " + std::string(Mix_GetError()));
+    return;
+  }
+  currentTrack = files->second.front();
+  currentPlaylist = want;
+  menuLoop = true;
 }
 
 std::string MusicSystem::pickTrack(const std::vector<std::string>& files,

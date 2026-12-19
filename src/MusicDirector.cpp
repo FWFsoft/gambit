@@ -152,6 +152,12 @@ void MusicDirector::leaveMatch() {
   firstContactDone = true;
 }
 
+std::string MusicDirector::menu(Menu screen, const std::string& playing) const {
+  if (screen == Menu::Title) return has("first_contact") ? "first_contact" : "";
+  return playing == "first_contact" && has("first_contact") ? "first_contact"
+                                                             : "";
+}
+
 std::string MusicDirector::update(const Inputs& in, float dt) {
   assert(dt >= 0.0f);
   using Arena::MatchPhase;
