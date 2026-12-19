@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "AdminMode.h"
 #include "HomeScreen.h"
 #include "Logger.h"
 #include "LobbyScreen.h"
@@ -18,8 +19,11 @@ extern char** environ;
 
 namespace {
 
-bool startClientWith(const std::vector<std::string>& arguments,
+bool startClientWith(const std::vector<std::string>& given,
                      const std::string& what) {
+  // Admin mode set with --admin (not in settings.ini) follows the relaunch.
+  std::vector<std::string> arguments = given;
+  if (AdminMode::enabled()) arguments.push_back("--admin");
 #ifdef _WIN32
   // This executable's own path; the working directory is inherited, so
   // assets load the same way.
@@ -86,4 +90,8 @@ bool startSoloClient() {
 
 bool startTrainingClient() {
   return startClientWith(LobbyScreen::trainingArguments(), "Training");
+}
+
+bool startDirectClient(const std::string& address) {
+  return startClientWith(LobbyScreen::directArguments(address), "Direct");
 }

@@ -64,6 +64,21 @@ void testPulse() {
 
 }  // namespace
 
+void testRecapGate() {
+  // The press that left the title must not also leave the recap: longer
+  // than the title's own wait, and modifiers never count.
+  Title::RecapGate gate;
+  assert(!gate.accepts(SDLK_RETURN));
+  gate.tick(Title::RecapGate::GRACE_MS - 1.0f);
+  assert(!gate.accepts(SDLK_RETURN));
+  gate.tick(1.0f);
+  assert(gate.accepts(SDLK_RETURN) && gate.accepts(SDLK_a));
+  assert(!gate.accepts(SDLK_LSHIFT) && !gate.accepts(SDLK_CAPSLOCK));
+  gate.reset();
+  assert(!gate.accepts(SDLK_RETURN));
+  assert(Title::RecapGate::GRACE_MS > Title::PressGate::GRACE_MS);
+}
+
 void testClicks() {
   assert(!Title::clickCounts(0.0f));  // the click that focused the window
   assert(!Title::clickCounts(0.05f));
@@ -76,6 +91,7 @@ int main() {
   testKeys();
   testGate();
   testPulse();
+  testRecapGate();
   std::cout << "TitleScreen: all rules hold\n";
   return 0;
 }

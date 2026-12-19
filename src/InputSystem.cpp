@@ -1,5 +1,6 @@
 #include "InputSystem.h"
 #include "TitleScreen.h"
+#include "RunRecapStore.h"
 
 #include "Camera.h"
 #include "CameraMoment.h"
@@ -179,7 +180,10 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
     if (!titleGate.accepts(e.key)) return;
     switch (Title::pressDestination(Title::firstBoot())) {
       case Title::Destination::HomeScreen:
-        gsm.transitionTo(GameState::MainMenu);
+        // The ending's title goes to the run recap first, if this client
+        // has one; everything else goes home.
+        gsm.transitionTo(RunRecap::recapNext() ? GameState::RunRecap
+                                               : GameState::MainMenu);
         break;
       case Title::Destination::CrashIntro:
         // The first-boot roll into the crash intro is the card "Press any
@@ -188,6 +192,15 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
         gsm.transitionTo(GameState::MainMenu);
         break;
     }
+    return;
+  }
+
+  // RunRecap: any button goes home, after the guard. The server has been told
+  // already (the press on the title); this screen only reads.
+  if (currentState == GameState::RunRecap) {
+    if (!recapGate.accepts(e.key)) return;
+    RunRecap::shown();
+    gsm.transitionTo(GameState::MainMenu);
     return;
   }
 
@@ -532,7 +545,8 @@ void InputSystem::padPress(uint32_t bit) {
 
   switch (state) {
     case GameState::TitleScreen:
-      padMenuKey(SDLK_RETURN);  // any button starts
+    case GameState::RunRecap:
+      padMenuKey(SDLK_RETURN);  // any button starts, or goes home
       return;
 
     case GameState::CharacterSelect:
@@ -628,6 +642,11 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
     titleGate.tick(e.deltaTime);
   } else {
     titleGate.reset();
+  }
+  if (GameStateManager::instance().getCurrentState() == GameState::RunRecap) {
+    recapGate.tick(e.deltaTime);
+  } else {
+    recapGate.reset();
   }
   // Buttons held through a menu do nothing until they are released.
   if (!padGameplayActive()) padStale |= padHeld;

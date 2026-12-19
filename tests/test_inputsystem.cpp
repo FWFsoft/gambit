@@ -10,6 +10,7 @@
 #include "Logger.h"
 #include "PadAim.h"
 #include "PadState.h"
+#include "RunRecapStore.h"
 #include "TitleScreen.h"
 #include "test_utils.h"
 
@@ -734,8 +735,89 @@ TEST(InputSystem_PadMenus) {
   PadState::toggleSuitRequested = false;
 }
 
+// The run recap after an ending: the title's press goes to it only when this
+// client has the recap; the press that left the title does not also leave the
+// recap (a guard), a modifier on its own never does, and a button on the pad
+// does.
+TEST(InputSystem_RunRecapPress) {
+  padReset();
+  GameStateManager& gsm = GameStateManager::instance();
+  InputSystem inputSystem(nullptr);
+  auto key = [](SDL_Keycode k) {
+    EventBus::instance().publish(KeyDownEvent{k});
+  };
+  auto wait = [](float ms) {
+    EventBus::instance().publish(UpdateEvent{ms, 1});
+  };
+
+  // Not the ending's title, or no recap heard: a press goes home.
+  RunRecap::store() = RunRecap::Store{};
+  gsm.transitionTo(GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_RETURN);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+
+  RunRecapPacket packet;
+  packet.run = 7;
+  RunRecap::received(packet);
+  gsm.transitionTo(GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_RETURN);  // a recap, but not the ending's title: home
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+  RunRecap::store() = RunRecap::Store{};
+
+  // The ending's title with a recap: the press goes to the recap.
+  RunRecap::received(packet);
+  RunRecap::store().endingTitle = true;
+  gsm.transitionTo(GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_RETURN);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+
+  // The press that left the title, repeated at once, does not skip it.
+  key(SDLK_RETURN);
+  key(SDLK_SPACE);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  wait(Title::RecapGate::GRACE_MS - 20.0f);
+  key(SDLK_RETURN);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  wait(20.0f);
+  key(SDLK_LSHIFT);  // a modifier on its own is not a press
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  key(SDLK_a);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+  assert(!RunRecap::store().packet.has_value());  // shown: not kept
+
+  // The same packet heard again (a rejoin) is not shown twice.
+  RunRecap::received(packet);
+  assert(!RunRecap::store().packet.has_value());
+  packet.run = 8;  // a later run's recap is
+  RunRecap::received(packet);
+  assert(RunRecap::store().packet.has_value());
+  RunRecap::store() = RunRecap::Store{};
+
+  // A controller button is a press too, after the guard.
+  RunRecap::received(packet);
+  RunRecap::store().endingTitle = true;
+  gsm.transitionTo(GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  padButton(SDL_CONTROLLER_BUTTON_X, true);
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  padButton(SDL_CONTROLLER_BUTTON_X, true);  // too soon
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  wait(Title::RecapGate::GRACE_MS);
+  padButton(SDL_CONTROLLER_BUTTON_X, true);
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+  RunRecap::store() = RunRecap::Store{};
+  gsm.transitionTo(GameState::Playing);
+}
+
 int main() {
   Logger::init();
+  test_InputSystem_RunRecapPress();
 
   test_InputSystem_KeyBindings();
   test_InputSystem_AllDirections();

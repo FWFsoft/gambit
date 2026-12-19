@@ -21,6 +21,88 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: One target for the zipped Windows client
+- **Decision:** `cmake --build build-win --config Release --target windows-zip`
+  builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`
+  (exes, DLLs, app-local Visual C++ runtime, assets, README.txt, VERSION.txt).
+  CI's windows-build job calls the same target; the PowerShell packaging step
+  is gone. The zip is built from an explicit list: assets come from
+  `git ls-files assets`, so settings.ini and test output cannot get in; a
+  missing DLL or readme stops the build. VERSION.txt marks a build with
+  uncommitted changes "-dirty". The zip still carries the old game name
+  (AlienArena-windows-...), for a human to decide. On macOS and Linux the
+  target stops with a message; PLAYTEST.md has the `gh` command that downloads
+  CI's latest zip.
+- **Pillars:** Tooling only; affects no pillar.
+- **Why:** Hand steps for a tester build drift from what CI ships. One script
+  has one copy of the logic. A cross-compiler was rejected: not worth the
+  weight for a build only Windows testers use.
+- **Status:** Built, needs review
+- **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
+  `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
+
+## 2026-12-18: Admin mode starts a hosted run with 1 to 3 humans
+- **Decision:** On a hosted run (the `Server` binary with `--instance`, joined
+  with Direct or `--connect`) the lobby now starts by itself when **four
+  humans have locked in a hero**. Testers get no Start button and no mention of
+  CPU heroes (the role rows say "Open", the role page lists "Open"); they see
+  "Waiting for players: n of 4 locked in". A client in **admin mode**
+  (`admin=true` in settings.ini, or `--admin`; no menu, hidden from testers)
+  gets **Start run** once it has locked in, with 1 to 3 humans, and CPU
+  heroes fill the empty roles. Any locked-in admin client can start, host or
+  not. The server enforces it: a Start from a client that does not say it is
+  an admin is ignored below four (`PlayerReadyPacket::admin`; the claim is a
+  byte, a convenience and not security). Solo with AI, Training, `--embedded`,
+  `--autoplay`, the browser build, the sim and the tests keep the old start
+  (their server is on the player's machine and never sets the rule). After a
+  wipe or a win the instance run restarts in place, so the rule applies again
+  only when everyone has left and the lobby resets.
+- **Pillars:** Comradery in Competition (a hosted run is the crew's, four
+  people, and nobody can start it out from under a friend who is still
+  choosing; the host role no longer gives that power); Clarity (a waiting
+  line says what the lobby needs). Trades against nothing; the team's
+  Monday run with two CPU seats is the reason for admin mode.
+- **Why:** Before, the host (lowest client id) saw Start with any number of
+  humans and the line "Empty roles are filled by CPU heroes", so a tester who
+  joined first could start a one-person run. The rule lives on the server so
+  a hidden button is not the only guard; it is only a Server flag path, so
+  nothing in Solo changes. Alternatives rejected: a host-only admin (the
+  admin may not be first to join); a server flag (the person who starts is
+  the one at a client). Four locked in starts by itself rather than needing
+  the host's click, like the alone path already does.
+- **Status:** Built, needs review (new text in assets/text/en.txt)
+- **Where:** include/AdminMode.h, LobbyStart.h, MatchDirector.h,
+  NetworkProtocol.h; src/MatchDirector.cpp, ServerGameState.cpp,
+  server_main.cpp, UISystem.cpp, ArenaHud.cpp; tests/test_admin_start.cpp;
+  stacked on PR #277.
+
+## 2026-12-18: Direct joins the host saved in Settings
+- **Decision:** Settings has a "Host address" field (IPv4 or host name, optional
+  `:port`, saved as `host=` in settings.ini, empty by default). In the lobby,
+  **Direct** on a client with no server of its own tries that host without
+  freezing the window ("Reaching ...", Cancel / Esc / B stops it, 4 s timeout).
+  When the host answers, a new client starts with `--direct <address>
+  --start-at-heroes` and the old window closes (the way Solo and Training
+  relaunch): it lands on hero select in the host's lobby, up to four humans
+  in one lobby, and keeps the "Connection lost" retry and rejoin token. If the
+  host has gone in between, the new client opens the lobby with a note
+  instead of exiting. Failures say what happened: no address saved, name not
+  found, no answer (is it running, is Tailscale on). A client started with
+  `--connect` keeps its connection and wins over the saved address.
+  Connect.bat is gone from the zip.
+- **Pillars:** Comradery in Competition (a tester joins the team's lobby in
+  two clicks, once set up); Clarity (every failure has a plain line, and the
+  attempt can be cancelled). No pillar traded against.
+- **Why:** Relaunch over in-process switching: the client's map, prediction
+  and systems are built around one server at startup, and the relaunch path
+  already exists. The attempt runs on a thread because name lookup and the
+  wait both block. Known gap: the server has no player cap, so a fifth human
+  joins (colors repeat) and a late joiner picks a hero and drops in at the
+  ship; nobody is left on a dead screen.
+- **Status:** Built, needs review (new text is in assets/text/en.txt)
+- **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
+  UISystem.cpp, client_main.cpp; PR for the "Direct" card.
+
 ## 2026-12-19: The Altar Fiend's roar: the camera shows him, he roars, the fight starts
 - **Decision (an Asana card, "Camera moment: the Altar Fiend's roar"):** the
   final boss is introduced with the same reveal as Boss 1, then he is pulled.
@@ -178,6 +260,120 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_boss_reveal.cpp`, `tests/arena_sim.cpp`; PR (stacked on #282
   and #278)
 
+## 2026-12-19: Run recap: the crew's numbers after the ending, before home
+- **Decision:** After the ending's title (a won run), the press goes to one
+  recap screen, then a second press goes home. It shows, on one 1280x720
+  screen with no scrolling: the run's time (the HUD's clock, death penalties
+  in) and the crew's deaths; a row per hero with portrait, name, role,
+  **YOU** (your hero) or **CPU**, damage, healing and deaths, each damage and
+  healing number with a bar of the *crew's* total (a share of what we did
+  together, not a rank); a "THE CREW" row with the totals; and each role's
+  moment, only if it happened.
+  - **The server counts it, once.** The tick the last boss falls the server
+    takes the recap and sends it reliably to everyone (`RunRecap`, at most 188
+    bytes); a client that joins or rejoins while the ending is up is sent it
+    as it arrives. Every client shows the same numbers, whatever it heard or
+    missed. A client keeps its own copy before it leaves the run (the press on
+    the title sends `AbandonMatch`, and the others may start a new run), and a
+    client with no copy goes straight home.
+  - **"Already shown" is per server and run.** A run is named by the server's
+    run number together with a random per-process epoch (the number restarts
+    with every server process, so on its own it swallowed the recap of run 1
+    on another host or after a restart). A recap that was shown is not shown
+    again when a rejoin hears it a second time; a recap that was never shown
+    is dropped on a lost or remade connection (the server sends it again if it
+    is still at its ending) and when the client is at home without the
+    ending's title up. A second run on the same host has a new run number and
+    shows its own.
+  - **Where the numbers come from.** Damage and healing are the meters'
+    ledger on the server (the same count as the live meters, summed over every
+    button, less the ledger when the run began), so a recap row equals the
+    meter's Overall number for a client that watched all run (tested). They are
+    damage to enemies *after armour and after overkill* (capped at the enemy's
+    health) and healing *actually applied* (overheal is not counted; self-heals
+    are). The game has no pets; what a hero's projectiles, zones and effects
+    deal is booked to that hero, exactly as the meters book it. A leaver's last few tenths of a second may be missing from
+    a client's live meter (it only sends for heroes in the run); the recap has
+    them. Deaths are counted per hero per run in the director, the same
+    count as the HUD's crew total (a hero revived and downed again counts
+    twice). The older `damageDone` / `healingDone` fields in `MatchState` are
+    never reset between runs and are not used.
+  - **Against the HUD.** The recap is taken on the tick the last boss falls.
+    The live meters keep counting what is already in flight after it, so a
+    recap can read a little under the meter a client was watching (measured in
+    one real run: Volgore, Isaac and Zephyr identical, Mina 5,334 in the recap
+    against 5,407 on the HUD shortly after, about 1%). Deaths and time are
+    exactly the HUD's: the run stops counting both at the win.
+  - **Debug.** `Server --autopilot` lets the CPU pilot fly the humans' heroes
+    (to get real numbers with `--exit-now`); `--exit-now` now also keeps the
+    exit on under autopilot and re-arms for a second run; the pilot stops
+    flying once the run is won in that mode (the crew near the exit made the
+    server bake a navmesh for 8 s and drop the clients). Also fixed, in
+    the PR this is stacked on: the "RUN COMPLETE" line passed a `place` that
+    its string has no slot for, which asserts on a debug client the moment a
+    run is won.
+  - **Who is listed.** Every hero that was in the run at any tick of it, a
+    player or a CPU, in the order: people, then CPU heroes, each by id. A
+    player who left or dropped keeps their row (their numbers are part of the
+    run), with the hero they last played; a CPU that took over is its own
+    row. A hero who is gone and did nothing (a CPU stand-in replaced by a
+    player at the start; someone who left at once) is not listed or counted.
+    **At most 8 rows, chosen like this:** anyone in the run at the win is
+    always listed (people, then CPU, by id); a hero a role moment names comes
+    next, so a moment never names someone who is not on screen; the places
+    left go to the heroes who left, those who gave most first (damage plus
+    healing, then deaths, then the lower id). On screen the rows are people
+    first, then CPU, each by id. **The crew row is everyone's**, listed or not:
+    the server sends the crew's damage, healing and deaths over all heroes, and
+    the number not listed, so the crew row never disagrees with the rows
+    quietly (it reads "+ N more" beside THE CREW). A listed hero's bar is still
+    a share of that crew total. Numbers of a billion or more read "4.3B", of
+    100 million or more "123.4M".
+  - **Role moments** (provisional): the recap names what the game already
+    announces, from the same events, over the whole run. OPENING BURST
+    (Striker): the biggest of the run, who and how much. CLEAN PULL
+    (Defender): the pull that held the most enemies (the faster if tied), who,
+    how many, how fast. SAVE (Winger): the hero with the most saves (lower id
+    if tied) and how many. PLAY MADE (Playmaker): the hero with the most plays
+    and how many. Each shows only if it happened. Nothing is scored or ranked
+    against another role.
+  - **Press rules.** Any key, click or controller button, as on the title
+    (modifiers alone do not count), after a 0.7 s guard, so the press that left
+    the title does not also skip the recap. Settings and Quit are not on this
+    screen. The title's music carries on. A second run starts clean: the
+    server clears the recap, the moments and the roster when a run starts, and
+    a client drops an unshown recap when the result goes away.
+  - **Not built:** a wipe keeps today's behaviour (the result, then the 20 s
+    restart, no recap). It would be easy to add: `MatchDirector::takeRecap()`
+    could run at the wipe and the client could show the screen when
+    `finished == 2`; left out because the card asks for a party that exits.
+- **Pillars:** Comradery in Competition (serves): the screen shows what each
+  player gave the crew, as a share of the crew's total, in the order people
+  joined, with no ranking, no "worst" label, and a crew row: "When I win, we
+  win". Clarity (serves): one screen, big numbers, the role colours and
+  portraits from the crew frames, YOU and CPU marked, and every number is one
+  the HUD showed. Strategic Crunch and Creative Builds: neutral, nothing is
+  tuned and no scoring is added. Trade-off: damage numbers still invite
+  comparison; the bars are shares of the crew's total, and the order is by id,
+  not by value.
+- **Why:** The meters are counted on the server and sent to every client, so
+  the server is the one place that cannot disagree with itself, and a late
+  joiner or a client that dropped packets gets the same screen. The
+  alternatives rejected: counting on each client from events (a rejoiner
+  would show different numbers) and sending the totals in every state packet
+  (wasteful, and a run has one result). The recap is its own game state, so
+  the title and the home screen are untouched. Flag for review: the layout, the
+  0.7 s guard, the moment rules above (what counts is a guess from the
+  existing banners), and the strings (copy needs a human pass).
+- **Status:** Built, needs review
+- **Where:** `include/RunRecap.h`, `include/RunRecapStore.h`,
+  `include/RunRecapScreen.h`, `src/RunRecapScreen.cpp`, `src/MatchDirector.cpp`
+  (`takeRecap`), `src/ServerGameState.cpp` (`fillRecap`, `sendRecap`),
+  `src/AbilitySystem.cpp` (moments), `src/RunEndingClient.cpp`,
+  `src/InputSystem.cpp`, `src/UISystem.cpp`, `include/NetworkProtocol.h`
+  (`RunRecap`), `assets/text/en.txt` (`run_recap.*`); stacked on PR #282 and
+  #278; debug flag `Server --autopilot`
+
 ## 2026-12-18: Dungeon exit: a way out, an ending on every screen, home
 - **Decision:** After the Altar Fiend falls (a won Direct run), an exit opens
   in the last room: a green ring with a light column, an "EXIT" label, a dot on
@@ -299,6 +495,99 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `docs/design/MUSIC.md`, `assets/text/en.txt`
   (`menu.title.press_any_key`: "Press any button to continue"),
   `tests/test_title_screen.cpp`
+
+## 2026-12-18: One-time tutorial prompts
+- **Decision:** a system for short on-screen prompts that teach one thing at
+  the moment it matters, shown once per player. Prompts are **off by
+  default** (a normal run never shows one): the tutorial run turns them on
+  with `Prompts::setEnabled(true)`, and `--prompts` turns them on in any run
+  to try them (`--prompts-reset` forgets what was seen). Each prompt is a row
+  in `assets/prompts.csv` (id, trigger, text key, seconds, priority, optional
+  `ends_on`); the wording is in `assets/text/en.txt` under `prompt.*`, with
+  the rest of the game's text, so there is one place to edit words and a
+  translation can reword them. Five example prompts are wired, all
+  provisional: first pull (an enemy gives chase), first telegraph, first
+  gear (an infusion picked up), first slot into the suit, first boss.
+  - One at a time, in the top-left corner (clear of the round panel and
+    banners at the top middle, the meters top right, the crew frames from
+    y 92, the ability bar at the bottom, and the hero in the middle). Others
+    queue by priority; one whose moment has passed (10 s of waiting) is
+    dropped and not marked seen. It closes after its time, on `H` or the
+    pad's left-stick click (neither is used in play), or when the player
+    does the thing it teaches (`ends_on`).
+  - It counts as seen after 1 s on screen, and is remembered in
+    `~/.gambit/prompts_seen` (per couch slot, like the rejoin token; never in
+    settings.ini). A missing or damaged file means nothing seen.
+  - Held (clock stopped, nothing drawn) during a camera moment, pause and
+    menus, death, and the reconnect panel.
+  - `{key:interact}`, `{key:suit}`, `{key:scoreboard}`, `{key:attack}`,
+    `{key:dismiss}` in text show the player's own key or button (classic,
+    modern or controller).
+- **Pillars:** Clarity (feedback and recognition): the player is told what a
+  red mark or a pickup is when it first matters, and the line says how to
+  close it. Trades against Creative Builds and Dynamic Play only in that
+  the first run is guided; once per player and off by default keep that
+  small.
+- **Why:** the tutorial must teach without walls of text. Wording in en.txt
+  rather than in the csv keeps a single place for words and for
+  translations; the csv holds behaviour only. Alternatives rejected: prompts
+  on in every run (would interrupt players who know the game mid-fight), and
+  a pop-up in the middle of the screen (covers the hero and telegraphs).
+  The wording is provisional: a human rewrites it. The tutorial's route and
+  content are out of scope until the design questions are answered.
+- **Status:** Built, needs review
+- **Where:** include/Prompts.h, src/Prompts.cpp, include/PromptsClient.h,
+  src/PromptsClient.cpp, assets/prompts.csv, assets/text/en.txt,
+  tests/test_prompts.cpp, hooks in src/ArenaHud.cpp, src/ArenaClient.cpp,
+  src/client_main.cpp, src/wasm_client_main.cpp
+
+## 2026-12-18: Heroes page: buttons, suit tree place and story
+- **Decision:** the Heroes tile on the home screen opens a full-screen page
+  (replacing the roster placeholder). Left: the playable heroes grouped by
+  role, in hero select's role order (Playmaker, Striker, Winger, Defender),
+  each with portrait, name and title. Right: the chosen hero's art, title,
+  role, health and speed, passive, the auto-attack and the twelve buttons
+  (plain row Q W E R D F, then the Shift row), each with the key for the
+  control scheme in use (classic, modern, or controller when a pad is
+  active), its icon, name, cooldown and text, all read from the kit data
+  hero select uses. Also a "Suit tree" box and a "Story" section.
+  - **Who is listed:** hero select's rule (`Arena::isOnRoster` with a kit), so
+    a new hero appears by itself when their kit lands. Kits in development
+    are not listed: hero select shows them dimmed with "kit in development"
+    but there is nothing to browse for them (no buttons, no suit), and a
+    page of blanks would be noise (Clarity).
+  - **Suit tree: not built.** The suit rework is not designed, so the box
+    says "Coming with the suit rework." and shows nothing of today's suit.
+    The place is `drawHero` in `src/HeroesPage.cpp` (the "Suit tree" block
+    in the right column); the card's done-when item for the suit tree is not
+    met until the rework lands.
+  - **Stories:** `assets/text/stories/en.txt`, one `hero.<name>.story = text`
+    line per hero in the text-file format, with the format explained at the
+    top. A subfolder, so it follows the language setting (a translation in
+    `stories/<locale>.txt` lays over English) without landing in `en.txt`,
+    where the test that checks every key against the code would flag it. A
+    hero with no story (missing or empty line) shows "No story yet." No story
+    is written: the four lines are empty for the writer to fill.
+  - **Controls:** arrows, D-pad or mouse move through heroes and the detail
+    follows focus; Esc, controller B and the Back button return to the home
+    screen with the Heroes tile selected. Page Up/Down and LB/RB scroll the
+    detail, which scrolls only where it does not fit (every hero's kit text
+    is longer than one screen at 1280x720).
+  - The key labels moved from `ArenaHud.cpp` to `include/SlotKeys.h` so the
+    HUD and this page share them. The Heroes tile hint is now "Buttons, suit
+    and story."
+- **Pillars:** Clarity (a hero's buttons and what they do are readable
+  before a run, with the same key labels as the HUD); Creative Builds &
+  Dynamic Play (players can compare kits to plan a crew). No pillar traded.
+- **Why:** reuse the data hero select already shows rather than copying
+  text, so a kit change cannot leave this page stale. Listing only roster
+  heroes avoids pages with missing buttons. Not inventing a suit tree
+  avoids showing today's suit as if it were the new one.
+- **Status:** Built, needs review
+- **Where:** `include/HeroesPage.h`, `src/HeroesPage.cpp`,
+  `include/SlotKeys.h`, `assets/text/stories/en.txt`, `tests/test_heroes_page.cpp`;
+  screenshots `docs/design/img/heroes_page_*.jpg`; PR
+
 ## 2026-12-18: Play opens a lobby with a mode picker
 - **Decision:** Play on the home screen now opens a lobby: four player
   boxes (you first, then any other humans this client knows of, then

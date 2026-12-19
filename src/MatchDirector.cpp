@@ -435,6 +435,8 @@ void MatchDirector::resetMatch() {
   clearFieldStations();  // they last one night
   exitRun.reset();
   run.finished = run.failed = false;
+  roster.clear();  // the lobby holds no recap
+  hasRecap = false;
   currentPhase = MatchPhase::Lobby;
   away.clear();  // a new match: nobody is away from it
   leftForMenu.clear();
@@ -540,6 +542,15 @@ int MatchDirector::connectedHumans() const {
 
 void MatchDirector::updateLobby(float dtMs) {
   (void)dtMs;
+  if (fullCrewHumans > 0) {
+    // A hosted run: it starts when enough humans have locked in, or when an
+    // admin client starts it with fewer (CPU heroes take the empty roles
+    // in startIntro). Nobody else can start it early, host or not.
+    const bool full = humanParticipantCount() >= fullCrewHumans;
+    if ((full || startRequested) && humanParticipantCount() >= 1) startIntro();
+    startRequested = false;
+    return;
+  }
   // Co-op: the host launches the run (Start in the lobby), so nobody is
   // pulled into the crash while a friend is still choosing. Whoever has not
   // picked by then drops in at the ship when they do (late join).
@@ -622,6 +633,7 @@ void MatchDirector::updateIntro(float dtMs) {
 bool MatchDirector::packTrialMode = false;
 bool MatchDirector::trainingMode = false;
 bool MatchDirector::instanceMode = false;
+int MatchDirector::fullCrewHumans = 0;
 
 void MatchDirector::setInstanceMap(int forcesRequired, float finishX,
                                    float finishY, float finishR) {
@@ -644,6 +656,9 @@ void MatchDirector::startInstanceRun() {
   }
   run = fresh;
   counted.clear();
+  roster.clear();
+  hasRecap = false;
+  recap = RunRecapPacket{};
   // Battle rez: one per crewmate per run (Soul Spent lasts the run).
   for (auto& [id, player] : players) player.soulSpent = false;
   if (hooks.runStarted) hooks.runStarted();
@@ -685,6 +700,7 @@ void MatchDirector::updateInstance(float dtMs) {
     return;
   }
   run.clock += dt;
+  noteRoster();
 
   // Deaths (permadeath, a human, 2026-12-09): each adds to the clock, and
   // the dead stay dead for the run unless a Winger's battle rez raises
@@ -697,6 +713,9 @@ void MatchDirector::updateInstance(float dtMs) {
     }
     if (counted.insert(id).second) {
       run.deaths++;
+      // (noteRoster ran this tick: everyone in the run is on the roster.)
+      const auto entry = roster.find(id);
+      if (entry != roster.end()) entry->second.deaths++;
       run.clock += I::DEATH_PENALTY_S;
     }
   }
@@ -736,6 +755,7 @@ void MatchDirector::updateInstance(float dtMs) {
       if (!isParticipant(player) || player.isDead()) continue;
       run.finished = true;
       run.restartMs = I::RUN_RESTART_MS;
+      takeRecap();
       abilities->fxAnnounce(Announcement::Victory);
       if (exitRun.open()) {
         Logger::info("Instance: the exit is open");
@@ -784,10 +804,110 @@ void MatchDirector::endRunToLobby() {
   resetMatch();
 }
 
+// Every hero that is in the run, or was, is on the roster: a hero stays
+// listed after they leave (their numbers are part of the run), and a CPU
+// that fills in is a hero of its own. Which of them get a row is decided at
+// the win (takeRecap); the roster only has a sanity bound.
+void MatchDirector::noteRoster() {
+  constexpr size_t ROSTER_MAX = 255;  // "more" is one byte
+  for (const auto& [id, player] : players) {
+    if (!isParticipant(player)) continue;
+    if (roster.count(id) == 0 && roster.size() >= ROSTER_MAX) continue;
+    RosterEntry& entry = roster[id];
+    entry.characterId = static_cast<uint8_t>(player.characterId);
+    entry.cpu = isCpuPlayer(id);
+  }
+}
+
+// The recap of a won run, as of this tick: the server's own count, before
+// anyone leaves, so every screen shows the same thing.
+//
+// Rows: at most RUN_RECAP_MAX_ROWS. Anyone in the run at the win is always
+// listed; the places left go to the heroes who were in it and are gone, those
+// who gave most first (damage plus healing, then deaths, then the lower id).
+// A hero a role moment names is kept ahead of the rest of those, so a moment
+// never names someone who is not on screen. The crew row is everyone's, rows
+// or not: crewDamage, crewHealing and deaths cover all heroes, and "more"
+// says how many have no row.
+void MatchDirector::takeRecap() {
+  noteRoster();
+  recap = RunRecapPacket{};
+  recap.clock = run.clock;
+  recap.deaths = static_cast<uint16_t>(std::min(run.deaths, 65535));
+  for (const auto& [id, entry] : roster) {
+    RunRecapRow row;
+    row.playerId = id;
+    row.characterId = entry.characterId;
+    row.cpu = entry.cpu ? 1 : 0;
+    row.deaths = static_cast<uint8_t>(std::min(entry.deaths, 255));
+    recap.rows.push_back(row);
+  }
+  if (hooks.recapFill) hooks.recapFill(recap);
+  auto inRun = [this](const RunRecapRow& row) {
+    auto it = players.find(row.playerId);
+    return it != players.end() && isParticipant(it->second);
+  };
+  // A hero who is gone and did nothing took no part (a CPU stand-in a player
+  // replaced at the start, someone who left at once): not counted at all.
+  recap.rows.erase(
+      std::remove_if(recap.rows.begin(), recap.rows.end(),
+                     [&](const RunRecapRow& row) {
+                       return !inRun(row) && row.damage == 0 &&
+                              row.healing == 0 && row.deaths == 0;
+                     }),
+      recap.rows.end());
+  uint64_t crewDamage = 0, crewHealing = 0;
+  for (const RunRecapRow& row : recap.rows) {
+    crewDamage += row.damage;
+    crewHealing += row.healing;
+  }
+  recap.crewDamage = static_cast<uint32_t>(std::min<uint64_t>(crewDamage, UINT32_MAX));
+  recap.crewHealing = static_cast<uint32_t>(std::min<uint64_t>(crewHealing, UINT32_MAX));
+
+  // Who gets a row: those in the run first (people before CPUs, then by id),
+  // then moment heroes, then the rest by what they gave.
+  auto named = [&](const RunRecapRow& row) {
+    for (const RunRecapMoment& m : recap.moments) {
+      if (m.heroId == row.playerId) return true;
+    }
+    return false;
+  };
+  auto tier = [&](const RunRecapRow& row) { return inRun(row) ? 0 : named(row) ? 1 : 2; };
+  std::sort(recap.rows.begin(), recap.rows.end(),
+            [&](const RunRecapRow& a, const RunRecapRow& b) {
+              if (tier(a) != tier(b)) return tier(a) < tier(b);
+              if (tier(a) == 0) {
+                if (a.cpu != b.cpu) return a.cpu < b.cpu;
+                return a.playerId < b.playerId;
+              }
+              const uint64_t ga = static_cast<uint64_t>(a.damage) + a.healing;
+              const uint64_t gb = static_cast<uint64_t>(b.damage) + b.healing;
+              if (ga != gb) return ga > gb;
+              if (a.deaths != b.deaths) return a.deaths > b.deaths;
+              return a.playerId < b.playerId;
+            });
+  const size_t took = recap.rows.size();
+  if (recap.rows.size() > static_cast<size_t>(RUN_RECAP_MAX_ROWS)) {
+    recap.rows.resize(static_cast<size_t>(RUN_RECAP_MAX_ROWS));
+  }
+  recap.more = static_cast<uint8_t>(std::min<size_t>(took - recap.rows.size(), 255));
+  // On screen: people before CPUs, each in the order they joined.
+  std::sort(recap.rows.begin(), recap.rows.end(),
+            [](const RunRecapRow& a, const RunRecapRow& b) {
+              if (a.cpu != b.cpu) return a.cpu < b.cpu;
+              return a.playerId < b.playerId;
+            });
+  hasRecap = true;
+  recapTaken++;
+  Logger::info("Instance: recap taken, " + std::to_string(recap.rows.size()) +
+               " heroes listed, " + std::to_string(recap.more) + " more");
+}
+
 void MatchDirector::debugFinishRun() {
   if (!instanceMode || run.finished) return;
   run.finished = true;
   run.failed = false;
+  takeRecap();
   run.restartMs = Tuning::Inst::RUN_RESTART_MS;
   // A won run has no one left standing to fight (and the debug flag skips
   // the fight, so nothing is left to hurt a crew that is not fighting).
@@ -1673,8 +1793,23 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
   if (joiningLate) fillCrew();
 }
 
-void MatchDirector::onReady(Player& player, bool ready) {
+void MatchDirector::onReady(Player& player, bool ready, bool admin) {
   player.ready = ready;
+  if (currentPhase == MatchPhase::Lobby && fullCrewHumans > 0) {
+    // Any locked-in admin client may start, host or not: the host is only
+    // whoever connected first, and the admin may be someone else.
+    if (ready && admin && isParticipant(player) && !isCpuPlayer(player.id)) {
+      startRequested = true;
+      Logger::info("Match: admin " + std::to_string(player.id) +
+                   " started the run with " +
+                   std::to_string(humanParticipantCount()) + " human(s)");
+    } else if (ready && isParticipant(player)) {
+      Logger::info("Match: player " + std::to_string(player.id) +
+                   " pressed Start, not an admin: waiting for " +
+                   std::to_string(fullCrewHumans) + " players");
+    }
+    return;
+  }
   // In the lobby, the host's ready is Start (ArenaView::drawLobby).
   if (currentPhase == MatchPhase::Lobby && ready && player.id == hostId() &&
       isParticipant(player)) {
@@ -2260,6 +2395,7 @@ MatchStatePacket MatchDirector::buildState() const {
   packet.shipTier = static_cast<uint8_t>(tier);
   packet.bossId = bossId;
   packet.hostId = hostId();
+  packet.crewNeeded = static_cast<uint8_t>(fullCrewHumans);
   packet.stations = stations;
   if (instanceMode) {
     packet.instance = 1;

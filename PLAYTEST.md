@@ -10,8 +10,11 @@ built to be cheap to change.
 
 ## The loop
 
-1. **Lobby.** Everyone picks a character. Once all connected players have
-   picked, the drop starts after a short countdown.
+1. **Lobby.** Everyone picks a character and locks in. Alone on your own
+   machine (Solo, Training) the drop starts once you have picked. On a hosted
+   run (`Server --instance`, joined with Direct or `--connect`) it starts by
+   itself when four players have locked in, and the lobby says how many are
+   still needed. Fewer players need admin mode (below).
 2. **Round (3 of them, ~2.5 to 3 min each).** You start at the crashed ship.
    Aliens pour in from all sides; each quarter of the map belongs to one
    genus (north ice, east fire, south poison, west psychic; the minimap
@@ -212,8 +215,26 @@ virtual LAN tool (Tailscale, ZeroTier) and connect to that address.
 Testers on Windows don't need to build: CI's `windows-build` job makes a
 zip of Client.exe and Server.exe with everything they need, and a
 one-page guide (`docs/windows/README.txt`: join the Tailscale network,
-unzip, double-click `Connect.bat`, type the host's address).
+unzip, run `Client.exe`, save the host's address once in Settings, then
+Play, Direct in the lobby).
 Everyone must run the same build.
+
+To make that zip yourself, on a Windows PC with Visual Studio, after
+configuring once (`cmake -B build-win -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows -DGAMBIT_WITH_GROOT=OFF`),
+one line builds the game and writes `dist/AlienArena-windows-<sha>.zip` (client,
+server, DLLs, assets, README.txt, VERSION.txt), the same zip CI makes:
+
+```
+cmake --build build-win --config Release --target windows-zip
+```
+
+macOS and Linux cannot build the Windows client; there the target stops with
+a message. Download the zip CI built for the latest main instead (needs the
+`gh` CLI, signed in; it lands in `AlienArena-windows-<sha>/`):
+
+```bash
+gh run download "$(gh run list --repo FWFsoft/gambit --workflow build.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')" --repo FWFsoft/gambit --pattern 'AlienArena-windows-*'
+```
 
 To host from a Linux box (Debian/Ubuntu) that should always be up for
 testers, run `tools/host/setup.sh` once: it builds the server, installs it
@@ -221,6 +242,24 @@ as a systemd service that starts on boot and restarts on a crash (running
 `./Server --instance`), and prints the address to give testers. Running it
 again updates; see `tools/host/README.md` for update, stop, logs and
 uninstall.
+
+#### Admin mode: start a hosted run with 1 to 3 players
+
+For the team's own runs (Noah, Matt), not for testers. On a hosted run
+the lobby only starts at four humans. With admin mode on, the lobby of that
+client shows **Start run** once you have locked in a hero, and CPU heroes
+take the empty roles. Turn it on for a client in either way:
+
+- add a line `admin=true` to that client's `settings.ini` (next to
+  `Client.exe`; there is no menu for it, and the game keeps the line when it
+  saves settings), or
+- start it with `--admin`: `./build/Client --connect 192.168.1.20 --admin`.
+
+Any admin client can start, whether or not it is the host (the host is just
+whoever joined first). It must have locked in a hero itself. It is a
+convenience switch, not a permission system: the client tells the server it is
+an admin and the server believes it. Solo with AI, Training and the sim do not
+need it and ignore it. Never commit `settings.ini`.
 
 The map and mode are the server's to choose: start it with `--instance`
 (or `--training`, `--map <path>`), and each client loads whatever the
