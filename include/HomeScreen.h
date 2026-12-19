@@ -118,8 +118,5 @@ inline std::string windowsCommandLine(const std::string& exe,
 // Set by client_main at startup.
 inline std::string selfPath;  // argv[0]: how to start another client
 inline bool embeddedServer = false;
-// No server was reachable and none was named: this client runs its own, so
-// "Play with others" would be alone. The home screen says so.
-inline bool offline = false;
 
 }  // namespace HomeScreen

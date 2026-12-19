@@ -125,7 +125,7 @@ jobs:
         $env:SDL_AUDIODRIVER = "dummy"
         Push-Location $game
         New-Item -ItemType Directory -Force test_output | Out-Null
-        "WAIT 300`nKEY_DOWN Enter`nWAIT 5`nKEY_UP Enter`nWAIT 90`nKEY_DOWN Enter`nWAIT 5`nKEY_UP Enter" | Set-Content test_input.txt
+        "WAIT 300`nKEY_DOWN Enter`nWAIT 5`nKEY_UP Enter`nWAIT 90`nKEY_DOWN Enter`nWAIT 5`nKEY_UP Enter`nWAIT 90`nKEY_DOWN Enter`nWAIT 5`nKEY_UP Enter" | Set-Content test_input.txt
         $server = Start-Process ./Server.exe -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err
         Start-Sleep 5
         $client = Start-Process ./Client.exe -ArgumentList "--connect 127.0.0.1 --test-mode --window-size 1280 720" -PassThru -RedirectStandardOutput client.log -RedirectStandardError client.err
@@ -137,7 +137,8 @@ jobs:
         Get-Content client.log, client.err | Select-Object -Last 40
         Get-Content server.log | Select-Object -Last 15
         $log = Get-Content client.log -Raw
-        # Title, then the home screen (Play is focused), then the lobby.
+        # Title, the home screen (Play is focused), the lobby (Direct is
+        # focused when a server answered), then hero select.
         Pop-Location
         if ($log -notmatch "Connected to 127.0.0.1") { throw "the client did not connect" }
         if ($log -notmatch "MainMenu -> CharacterSelect") { throw "the client did not reach the lobby" }

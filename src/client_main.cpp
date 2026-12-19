@@ -265,11 +265,11 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
       }
       // No flags and no server running: start on this machine, so the home
-      // screen still opens and Solo with AI works.
+      // screen still opens, and Solo with AI and Training work. The lobby's
+      // Direct says there is no host (HomeScreen::embeddedServer).
       Logger::info("No server at " + serverAddress +
                    ": running the server in this process");
       embeddedMode = true;
-      HomeScreen::offline = true;
       gameSession = GameSession::create();
       if (!gameSession) {
         Logger::error("Failed to create embedded game session");

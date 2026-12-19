@@ -5,6 +5,7 @@
 
 #include "HomeScreen.h"
 #include "Logger.h"
+#include "LobbyScreen.h"
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -15,7 +16,10 @@
 extern char** environ;
 #endif
 
-bool startSoloClient() {
+namespace {
+
+bool startClientWith(const std::vector<std::string>& arguments,
+                     const std::string& what) {
 #ifdef _WIN32
   // This executable's own path; the working directory is inherited, so
   // assets load the same way.
@@ -23,7 +27,7 @@ bool startSoloClient() {
   const DWORD n = GetModuleFileNameW(nullptr, exe.data(),
                                      static_cast<DWORD>(exe.size()));
   if (n == 0 || n >= exe.size()) {
-    Logger::error("Solo with AI: could not find this program's path");
+    Logger::error(what + ": could not find this program's path");
     return false;
   }
   exe.resize(n);
@@ -35,7 +39,7 @@ bool startSoloClient() {
                       static_cast<int>(utf8Exe.size()), nullptr, nullptr);
   utf8Exe.resize(utf8Exe.empty() ? 0 : utf8Exe.size() - 1);  // the NUL
   const std::string line = HomeScreen::windowsCommandLine(
-      utf8Exe, HomeScreen::soloArguments());
+      utf8Exe, arguments);
   std::wstring wline(static_cast<size_t>(MultiByteToWideChar(
                          CP_UTF8, 0, line.c_str(), -1, nullptr, 0)),
                      L'\0');
@@ -47,18 +51,18 @@ bool startSoloClient() {
   PROCESS_INFORMATION pi{};
   if (!CreateProcessW(exe.c_str(), wline.data(), nullptr, nullptr, FALSE, 0,
                       nullptr, nullptr, &si, &pi)) {
-    Logger::error("Solo with AI: CreateProcessW failed, error " +
+    Logger::error(what + ": CreateProcessW failed, error " +
                   std::to_string(GetLastError()));
     return false;
   }
   CloseHandle(pi.hThread);
   CloseHandle(pi.hProcess);
-  Logger::info("Solo with AI: started a client running Instance 0");
+  Logger::info(what + ": started a new client");
   return true;
 #else
   if (HomeScreen::selfPath.empty()) return false;
   std::vector<std::string> args = {HomeScreen::selfPath};
-  for (const std::string& a : HomeScreen::soloArguments()) args.push_back(a);
+  for (const std::string& a : arguments) args.push_back(a);
   std::vector<char*> argv;
   for (std::string& a : args) argv.push_back(a.data());
   argv.push_back(nullptr);
@@ -66,10 +70,20 @@ bool startSoloClient() {
   const int rc =
       posix_spawn(&pid, argv[0], nullptr, nullptr, argv.data(), environ);
   if (rc != 0) {
-    Logger::error("Solo with AI: could not start " + HomeScreen::selfPath);
+    Logger::error(what + ": could not start " + HomeScreen::selfPath);
     return false;
   }
-  Logger::info("Solo with AI: started a client running Instance 0");
+  Logger::info(what + ": started a new client");
   return true;
 #endif
+}
+
+}  // namespace
+
+bool startSoloClient() {
+  return startClientWith(HomeScreen::soloArguments(), "Solo with AI");
+}
+
+bool startTrainingClient() {
+  return startClientWith(LobbyScreen::trainingArguments(), "Training");
 }

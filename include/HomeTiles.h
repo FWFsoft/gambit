@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "HomeScreen.h"
+#include "LobbyScreen.h"
 
 namespace HomeScreen {
 
@@ -24,5 +25,16 @@ struct TilesResult {
 TilesResult drawTiles(const std::vector<TileInfo>& tiles, float tileW,
                       float tileH, float gap, float scale,
                       std::optional<Tile> focusRequest);
+
+struct LobbyModesResult {
+  std::optional<LobbyScreen::Mode> activated;
+  std::optional<LobbyScreen::Mode> focused;
+};
+
+// The lobby's row of mode tiles, in the same look. A locked mode takes no
+// focus and cannot be activated.
+LobbyModesResult drawModeTiles(const std::vector<LobbyScreen::ModeInfo>& modes,
+                               float tileW, float tileH, float gap, float scale,
+                               std::optional<LobbyScreen::Mode> focusRequest);
 
 }  // namespace HomeScreen
