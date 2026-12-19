@@ -16,6 +16,7 @@
 #include "ItemRegistry.h"
 #include "Logger.h"
 #include "NetworkServer.h"
+#include "RunRecap.h"
 #include "TiledMap.h"
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
@@ -148,6 +149,7 @@ ServerGameState::ServerGameState(NetworkServer* server,
     this->server->broadcastPacket(serialize(PlayerLeftPacket{PacketType::PlayerLeft, id}));
   };
   hooks.runStarted = [this]() { startMeterRun(); };
+  hooks.recapFill = [this](RunRecapPacket& recap) { fillRecap(recap); };
   director = std::make_unique<MatchDirector>(
       players, enemySystem.get(), abilitySystem.get(), shipX, shipY,
       worldWidth, worldHeight, hooks, managedCrew);
@@ -470,6 +472,13 @@ void ServerGameState::welcomeNewcomer(uint32_t conn, uint32_t playerId) {
 
   // A moment in progress: the newcomer joins it where the others are.
   if (moment.running()) sendCameraMoment(conn);
+
+  // The ending is up: the run's recap is theirs too.
+  if (director && director->exitState().active()) {
+    if (const RunRecapPacket* recap = director->runRecap()) {
+      server->send(conn, serialize(*recap));
+    }
+  }
 
   // Who is hovering and holding which hero, if a hero select is under way.
   for (const auto& [id, cursor] : lobbyCursors) {
@@ -1089,6 +1098,7 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Match flow: phases, spawns, the zone, the ship, revives.
   director->update(e.deltaTime);
+  sendRecap();  // the tick a run is won
   // Instance doors follow the run (clients follow MatchState).
   if (MatchDirector::instanceMode && collisionSystem) {
     collisionSystem->setDoorsOpen(director->instanceRun().doorsOpen);
@@ -1216,10 +1226,44 @@ MeterLedgerPacket ServerGameState::meterTotals(uint32_t heroId) const {
   return out;
 }
 
+// The numbers of a won run: the same count the live meters show (the
+// ledger now, less the ledger when the run began), summed over every button,
+// plus the roles' moments. Taken once, as the run is won.
+void ServerGameState::fillRecap(RunRecapPacket& recap) const {
+  recap.run = meterRun;
+  for (RunRecapRow& row : recap.rows) {
+    const MeterLedgerPacket now = meterTotals(row.playerId);
+    const auto base = meterBase.find(row.playerId);
+    uint64_t damage = 0, healing = 0;
+    for (int i = 0; i < METER_SOURCES; i++) {
+      const uint32_t d0 = base != meterBase.end() ? base->second.damage[i] : 0;
+      const uint32_t h0 = base != meterBase.end() ? base->second.healing[i] : 0;
+      damage += RunRecap::since(now.damage[i], d0);
+      healing += RunRecap::since(now.healing[i], h0);
+    }
+    row.damage = static_cast<uint32_t>(std::min<uint64_t>(damage, UINT32_MAX));
+    row.healing = static_cast<uint32_t>(std::min<uint64_t>(healing, UINT32_MAX));
+  }
+  recap.moments = abilitySystem->roleMoments().best();
+}
+
+// The recap goes out once, reliably, the tick the run is won; a client that
+// joins or rejoins while the ending is up is sent it as it arrives.
+void ServerGameState::sendRecap() {
+  if (!director) return;
+  const uint32_t serial = director->recapSerial();
+  if (serial == recapSent) return;
+  recapSent = serial;
+  if (const RunRecapPacket* recap = director->runRecap()) {
+    server->broadcastPacket(serialize(*recap));
+  }
+}
+
 void ServerGameState::startMeterRun() {
   // The ledger is never reset (ArenaSim reads it across runs): the meters
   // count from what it held when the run began.
   meterRun++;
+  abilitySystem->clearRoleMoments();
   meterBase.clear();
   meterSent.clear();
   for (const auto& [id, ledger] : abilitySystem->ledgers()) {

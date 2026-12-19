@@ -11,6 +11,7 @@
 #include "GameState.h"
 #include "GameStateManager.h"
 #include "Logger.h"
+#include "RunRecapStore.h"
 #include "Text.h"
 
 namespace RunEnding {
@@ -63,15 +64,16 @@ bool takeTitleFromEnding() {
 bool onEndingTitle() { return g_onEndingTitle; }
 
 AfterPress afterPress() {
-  // The recap screen is the next card ("Run recap screen when the party
-  // exits"). When it exists, this returns Recap and the screen shows the
-  // run's numbers before the home screen. Until then: straight home.
-  return AfterPress::Home;
+  // The recap (docs/design/DECISIONS.md, "Run recap") shows the run's numbers
+  // before the home screen. A client with none, or one not on the ending's
+  // title, goes straight home.
+  return RunRecap::recapNext() ? AfterPress::Recap : AfterPress::Home;
 }
 
 void onTitlePressed(ClientPrediction& prediction) {
   if (!g_onEndingTitle) return;
   g_onEndingTitle = false;
+  RunRecap::store().endingTitle = false;
   // This player is out of the run: the server puts the run back in its
   // lobby once everyone is (or after a timeout), whatever mode this client
   // joined by. Home is the home screen either way, and picking a mode again
@@ -79,10 +81,11 @@ void onTitlePressed(ClientPrediction& prediction) {
   prediction.sendToServer(serialize(AbandonMatchPacket()));
   CharacterSelectionState::instance().reset();
   prediction.resetCharacterSelection();
-  Logger::info("Run ending: left the run, home");
-  if (afterPress() == AfterPress::Recap) {
-    // The recap card's screen goes here, then the home screen.
-  }
+  Logger::info("Run ending: left the run, " +
+               std::string(GameStateManager::instance().getCurrentState() ==
+                                   GameState::RunRecap
+                               ? "to the recap"
+                               : "home"));
 }
 
 std::string hintLine(const MatchStatePacket& match) {
@@ -96,6 +99,15 @@ std::string hintLine(const MatchStatePacket& match) {
 }
 
 void setUpClient(ClientPrediction& prediction, ArenaClient& arena) {
+  // The server's recap, once, when the run is won (and again to a client that
+  // joins or rejoins at the ending). Kept here, whatever the server does next.
+  EventBus::instance().subscribe<NetworkPacketReceivedEvent>(
+      [](const NetworkPacketReceivedEvent& e) {
+        if (e.size >= RUN_RECAP_HEAD &&
+            e.data[0] == static_cast<uint8_t>(PacketType::RunRecap)) {
+          RunRecap::received(deserializeRunRecap(e.data, e.size));
+        }
+      });
   EventBus::instance().subscribe<UpdateEvent>([&arena, &prediction](const UpdateEvent&) {
     Scene& sc = scene();
     const uint8_t stage = arena.hasMatch() ? arena.match().exitStage : 0;
@@ -122,8 +134,23 @@ void setUpClient(ClientPrediction& prediction, ArenaClient& arena) {
                      me ? me->characterId : 0)) {
       g_titleFromEnding = true;
       g_onEndingTitle = true;
+      RunRecap::store().endingTitle = true;
       Logger::info("Run ending: the title");
       gsm.transitionTo(GameState::TitleScreen);
+    }
+    // A run is on again after a result (a restart, or the lobby): a recap
+    // that was never shown is not kept into it. Seen as the result going
+    // away, not as "no result yet": the recap can arrive a tick before the
+    // MatchState that says the run is won.
+    if (arena.hasMatch() && arena.match().instance) {
+      static bool sawResult = false;
+      if (arena.match().finished != 0) {
+        sawResult = true;
+      } else if (sawResult && !g_onEndingTitle &&
+                 gsm.getCurrentState() != GameState::RunRecap) {
+        sawResult = false;
+        RunRecap::store().packet.reset();
+      }
     }
     // The server went back to its lobby: the memory goes back too.
     if (stage == 0 && !sc.broll) sc.overworld.release();

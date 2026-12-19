@@ -47,6 +47,23 @@ class PressGate {
   float sinceShown = 0.0f;
 };
 
+// The run recap after an ending: a button there goes home, unless it is the
+// press that left the title (a key repeat, a double tap, a button held for a
+// moment). Longer than the title's own grace, since the recap is read.
+class RecapGate {
+ public:
+  static constexpr float GRACE_MS = 700.0f;
+
+  void reset() { sinceShown = 0.0f; }
+  void tick(float dtMs) { sinceShown += dtMs; }
+  bool accepts(SDL_Keycode key) const {
+    return sinceShown >= GRACE_MS && !isModifierKey(key);
+  }
+
+ private:
+  float sinceShown = 0.0f;
+};
+
 // Whether a mouse click on the title is a press, `focusedSeconds` after the
 // window got focus: the click that focused it is not one.
 constexpr float CLICK_FOCUS_S = 0.25f;

@@ -168,8 +168,10 @@ MusicDirector::Inputs MusicSystem::readMatch() const {
 
 void MusicSystem::followMatch(float dtSeconds) {
   GameState state = GameStateManager::instance().getCurrentState();
-  if (state == GameState::TitleScreen || state == GameState::MainMenu) {
-    followMenu(state == GameState::TitleScreen);
+  if (state == GameState::TitleScreen || state == GameState::MainMenu ||
+      state == GameState::RunRecap) {
+    // The recap keeps the title's track: it is the same moment.
+    followMenu(state != GameState::MainMenu);
     return;
   }
   if (menuLoop) {

@@ -1311,6 +1311,74 @@ CameraMomentPacket deserializeCameraMoment(const uint8_t* data, size_t size) {
   return packet;
 }
 
+std::vector<uint8_t> serialize(const RunRecapPacket& packet) {
+  assert(packet.rows.size() <= static_cast<size_t>(RUN_RECAP_MAX_ROWS));
+  assert(packet.moments.size() <= static_cast<size_t>(RUN_RECAP_MAX_MOMENTS));
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint16(buffer, packet.run);
+  writeFloat(buffer, packet.clock);
+  writeUint16(buffer, packet.deaths);
+  writeUint8(buffer, static_cast<uint8_t>(packet.rows.size()));
+  writeUint8(buffer, static_cast<uint8_t>(packet.moments.size()));
+  for (const RunRecapRow& r : packet.rows) {
+    writeUint32(buffer, r.playerId);
+    writeUint8(buffer, r.characterId);
+    writeUint8(buffer, r.cpu);
+    writeUint8(buffer, r.deaths);
+    writeUint32(buffer, r.damage);
+    writeUint32(buffer, r.healing);
+  }
+  for (const RunRecapMoment& m : packet.moments) {
+    writeUint8(buffer, m.kind);
+    writeUint32(buffer, m.heroId);
+    writeUint16(buffer, m.count);
+    writeUint16(buffer, m.value);
+    writeUint16(buffer, m.tenths);
+  }
+  assert(buffer.size() == RUN_RECAP_HEAD +
+                              packet.rows.size() * RUN_RECAP_ROW +
+                              packet.moments.size() * RUN_RECAP_MOMENT);
+  assert(buffer.size() <= RUN_RECAP_MAX_BYTES);
+  return buffer;
+}
+
+RunRecapPacket deserializeRunRecap(const uint8_t* data, size_t size) {
+  assert(size >= RUN_RECAP_HEAD);
+  assert(data[0] == static_cast<uint8_t>(PacketType::RunRecap));
+  RunRecapPacket packet;
+  packet.run = readUint16(data + 1);
+  packet.clock = readFloat(data + 3);
+  packet.deaths = readUint16(data + 7);
+  const size_t rows = readUint8(data + 9);
+  const size_t moments = readUint8(data + 10);
+  assert(rows <= static_cast<size_t>(RUN_RECAP_MAX_ROWS));
+  assert(moments <= static_cast<size_t>(RUN_RECAP_MAX_MOMENTS));
+  assert(size == RUN_RECAP_HEAD + rows * RUN_RECAP_ROW +
+                     moments * RUN_RECAP_MOMENT);
+  size_t at = RUN_RECAP_HEAD;
+  for (size_t i = 0; i < rows; i++, at += RUN_RECAP_ROW) {
+    RunRecapRow r;
+    r.playerId = readUint32(data + at);
+    r.characterId = readUint8(data + at + 4);
+    r.cpu = readUint8(data + at + 5);
+    r.deaths = readUint8(data + at + 6);
+    r.damage = readUint32(data + at + 7);
+    r.healing = readUint32(data + at + 11);
+    packet.rows.push_back(r);
+  }
+  for (size_t i = 0; i < moments; i++, at += RUN_RECAP_MOMENT) {
+    RunRecapMoment m;
+    m.kind = readUint8(data + at);
+    m.heroId = readUint32(data + at + 1);
+    m.count = readUint16(data + at + 5);
+    m.value = readUint16(data + at + 7);
+    m.tenths = readUint16(data + at + 9);
+    packet.moments.push_back(m);
+  }
+  return packet;
+}
+
 std::vector<uint8_t> serialize(const RestartRunPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));

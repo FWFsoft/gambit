@@ -49,7 +49,8 @@ enum class PacketType : uint8_t {
   Welcome = 39,            // Server → Client: the token to keep (a fresh join)
   Rejoined = 40,           // Server → Client: you are back on your hero
   RestartRun = 41,         // Client → Server: the host starts the run over
-  CameraMoment = 42        // Server → Client: the scripted camera moment running
+  CameraMoment = 42,       // Server → Client: the scripted camera moment running
+  RunRecap = 43            // Server → Client: the won run's numbers, once
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -541,6 +542,9 @@ namespace RoleMoment {
 constexpr uint8_t Burst = 1;  // the Striker's opening burst
 constexpr uint8_t Save = 2;   // a hit that would have downed an ally did not
 constexpr uint8_t Pull = 3;   // the Defender holds the whole pack, early
+// Not an event: the Playmaker's PLAY MADE (GameEventKind::PlayMade) as the
+// run recap names it (RunRecapMoment::kind).
+constexpr uint8_t Play = 4;
 }  // namespace RoleMoment
 
 // What happened to an effect (GameEventKind::EffectVerb, param).
@@ -773,6 +777,45 @@ struct CameraMomentPacket {
 // Size: 6 bytes (1 + 1 + 4)
 constexpr size_t CAMERA_MOMENT_BYTES = 6;
 
+// The numbers of a won run, sent once (reliably) when the last boss falls and
+// again to anyone who joins or rejoins while the ending is up. They are the
+// server's own count, taken at the win, so every screen shows the same
+// thing (docs/design/DECISIONS.md, "Run recap"). One row per hero that took
+// part (a player, or a CPU), at most RUN_RECAP_MAX_ROWS; one moment per role
+// that happened, at most RUN_RECAP_MAX_MOMENTS.
+constexpr int RUN_RECAP_MAX_ROWS = 8;
+constexpr int RUN_RECAP_MAX_MOMENTS = 4;
+struct RunRecapRow {
+  uint32_t playerId = 0;
+  uint8_t characterId = 0;  // the hero they played (their last, if they left)
+  uint8_t cpu = 0;          // 1: a CPU hero
+  uint8_t deaths = 0;       // times this hero went down this run
+  uint32_t damage = 0;      // to enemies, after armour (the meters' number)
+  uint32_t healing = 0;     // health restored to anyone (the meters' number)
+};
+struct RunRecapMoment {
+  uint8_t kind = 0;      // RoleMoment::Burst / Save / Pull / Play
+  uint32_t heroId = 0;   // who (a playerId in the rows)
+  uint16_t count = 0;    // how many times this hero did it this run
+  uint16_t value = 0;    // Burst: damage; Pull: enemies held
+  uint16_t tenths = 0;   // Pull: seconds, in tenths
+};
+struct RunRecapPacket {
+  PacketType type = PacketType::RunRecap;
+  uint16_t run = 0;      // the meters' run number
+  float clock = 0.0f;    // the run's time as the HUD shows it, penalties in
+  uint16_t deaths = 0;   // the crew's total (the sum of the rows')
+  std::vector<RunRecapRow> rows;
+  std::vector<RunRecapMoment> moments;
+};
+// 1 + 2 + 4 + 2 + 1 + 1, then 15 per row and 11 per moment.
+constexpr size_t RUN_RECAP_HEAD = 11;
+constexpr size_t RUN_RECAP_ROW = 15;
+constexpr size_t RUN_RECAP_MOMENT = 11;
+constexpr size_t RUN_RECAP_MAX_BYTES =
+    RUN_RECAP_HEAD + RUN_RECAP_MAX_ROWS * RUN_RECAP_ROW +
+    RUN_RECAP_MAX_MOMENTS * RUN_RECAP_MOMENT;
+
 // "I need help" (one key). The client sends it bare; the server stamps the
 // sender and where they stand, rate-limits it, and sends it to everyone,
 // so the whole crew sees and hears the call.
@@ -960,6 +1003,8 @@ std::vector<uint8_t> serialize(const CameraMomentPacket& packet);
 CameraMomentPacket deserializeCameraMoment(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const RestartRunPacket& packet);
 RestartRunPacket deserializeRestartRun(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const RunRecapPacket& packet);
+RunRecapPacket deserializeRunRecap(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const BuildFieldStationPacket& packet);
 BuildFieldStationPacket deserializeBuildFieldStation(const uint8_t* data,
                                                      size_t size);
