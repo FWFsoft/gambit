@@ -3,6 +3,7 @@
 #include <string>
 #include <optional>
 
+#include "CameraMoment.h"
 #include "CrewBrain.h"
 #include "CrewPilot.h"
 
@@ -41,6 +42,14 @@ class ServerGameState {
   // CPU heroes run on the crew brain (navmesh crowd, coordinator and
   // rotation trees). False: the classic CrewPilot rules.
   static bool useCrewBrain;
+  // --moment <name> [seconds]: the debug flag. Plays that camera moment
+  // (assets/camera_moments.csv) once, this many seconds (default 8) after a
+  // human first plays a fight. Nothing else starts a moment in this build.
+  static std::string debugMoment;
+  static float debugMomentDelaySec;
+  // Starts a named moment now (tests, the debug flag). False if unknown.
+  bool startCameraMoment(const std::string& name);
+  bool cameraMomentRunning() const { return moment.running(); }
   ServerGameState(NetworkServer* server, const WorldConfig& world,
                   bool managedCrew = true,
                   std::optional<uint32_t> seed = std::nullopt);
@@ -105,6 +114,17 @@ class ServerGameState {
   void onClientDisconnected(const ClientDisconnectedEvent& e);
   void onNetworkPacketReceived(const NetworkPacketReceivedEvent& e);
   void onUpdate(const UpdateEvent& e);
+
+  // Scripted camera moment (CameraMoment.h): the server's clock. While it
+  // runs onUpdate advances nothing but the clock, so the fight waits.
+  CameraMoments::Playback moment;
+  int momentEndPackets = 0;      // "no moment" sent a few times as it ends
+  bool debugMomentFired = false;
+  float debugMomentClock = 0.0f;
+  void freezeInputs();
+  // Returns true while a moment holds the fight still this tick.
+  bool updateCameraMoment(float dtMs);
+  void sendCameraMoment(uint32_t conn);
 
   std::unordered_map<uint32_t, CrewPilot> cpuPilots;
   // The CPU crew's shared brain (CrewBrain.h), made the first time CPUs

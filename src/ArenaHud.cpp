@@ -7,6 +7,7 @@
 #include <bitset>
 #include <imgui.h>
 
+#include "CameraMoment.h"
 #include "PadState.h"
 
 #include <algorithm>
@@ -21,6 +22,7 @@
 #include "ArenaDraw.h"
 #include "ArenaMinimap.h"
 #include "ArenaView.h"
+#include "CameraMoment.h"
 #include "CharacterRegistry.h"
 #include "ClientPrediction.h"
 #include "PadAim.h"
@@ -160,6 +162,12 @@ bool ArenaView::closeSuitScreen() {
 
 void ArenaView::renderHud() {
   handleHotkeys();
+  // A scripted camera moment shows the scene and nothing else: the HUD
+  // steps aside for the letterbox bars (CameraMoment.h).
+  if (CameraMoments::Viewer::hudHidden()) {
+    drawMomentBars();
+    return;
+  }
   if (!arena->hasMatch()) {
     text(ImGui::GetBackgroundDrawList(), ImVec2(SCREEN_W * 0.5f, 60.0f),
          IM_COL32(255, 255, 255, 220), 18.0f, Text::cstr(Text::Id::HudConnecting));
@@ -263,6 +271,21 @@ void ArenaView::renderHud() {
       drawSwordCursor(ImGui::GetForegroundDrawList(), io.MousePos);
     }
   }
+}
+
+// Letterbox bars for a scripted camera moment: they close in from the top and
+// bottom of the screen and open again as it ends.
+void ArenaView::drawMomentBars() {
+  const float bars = CameraMoments::Viewer::installed
+                         ? CameraMoments::Viewer::installed->bars()
+                         : 0.0f;
+  if (bars <= 0.0f) return;
+  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  const float band = SCREEN_H * 0.12f * bars;
+  dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(SCREEN_W, band),
+                    IM_COL32(0, 0, 0, 255));
+  dl->AddRectFilled(ImVec2(0.0f, SCREEN_H - band), ImVec2(SCREEN_W, SCREEN_H),
+                    IM_COL32(0, 0, 0, 255));
 }
 
 // A sword pointing up and left, its tip on the hotspot: inked outline, steel

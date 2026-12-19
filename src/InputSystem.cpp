@@ -1,6 +1,7 @@
 #include "InputSystem.h"
 
 #include "Camera.h"
+#include "CameraMoment.h"
 #include "ClickOrders.h"
 #include "ClientPrediction.h"
 #include "GameStateManager.h"
@@ -291,7 +292,10 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
   if (e.key == SDLK_f) {
     if (!interactHeld) {
       interactHeld = true;
-      EventBus::instance().publish(InteractInputEvent{});
+      // A camera moment holds the crew: this press is not kept for later.
+      if (!CameraMoments::Viewer::inputHeld()) {
+        EventBus::instance().publish(InteractInputEvent{});
+      }
     }
   }
 
@@ -576,7 +580,8 @@ void InputSystem::padPress(uint32_t bit) {
   // it must not be easy to hit by accident in a fight.
   if (bit == PadBit::R3) padMenuKey(SDLK_i);
   // Twelve-slot kits spend X on Q; interact is the D-pad's down.
-  if (bit == (PadState::twelveSlot ? PadBit::Down : PadBit::X)) {
+  if (bit == (PadState::twelveSlot ? PadBit::Down : PadBit::X) &&
+      !CameraMoments::Viewer::inputHeld()) {
     EventBus::instance().publish(InteractInputEvent{});
   }
 }
@@ -711,6 +716,17 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
     if (input.order == static_cast<uint8_t>(Orders::Click::MoveHold)) {
       input.order = 0;
     }
+  }
+
+  // A scripted camera moment (CameraMoment.h) holds the crew's input: keys,
+  // mouse and pad alike are neutral while it runs, and what was held when it
+  // ends stays dead until let go.
+  if (CameraMoments::Viewer* moment = CameraMoments::Viewer::installed) {
+    if (moment->holdingInput()) {
+      pendingOrder = 0;
+      attackMoveArmed = false;
+    }
+    moment->filterInput(input);
   }
 
   EventBus::instance().publish(input);

@@ -393,6 +393,7 @@ class ArenaView {
 
   // HUD
   void renderHud();
+  void drawMomentBars();
   void drawAbilityBar();
   // Twelve-slot heroes: the compact, centre-gathered HUD.
   void drawCompactHud();

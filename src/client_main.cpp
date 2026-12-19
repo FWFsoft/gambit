@@ -13,6 +13,7 @@
 #include "ArenaClient.h"
 #include "ArenaView.h"
 #include "Camera.h"
+#include "CameraMomentClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -112,6 +113,8 @@ int main(int argc, char* argv[]) {
   //   --connect <host>    server address (default 127.0.0.1)
   //   --map <path.tmx>    map to load (must match the server's map)
   //   --test-mode         scripted input + screenshots (see visual-test skill)
+  //   --moment <name> [s] with --embedded: play that camera moment once, s
+  //                       seconds (default 8) into the first fight (debug)
   //   --record <n>        with --test-mode: save every nth frame for clips
   //   --controller <n>    game controller for this client: 0 = first
   //                       (default), 1 = second, ... or "none". Passing it
@@ -165,6 +168,12 @@ int main(int argc, char* argv[]) {
       // MPLUS_SPIKE.md: rounds are Mythic+ pack trials (with --embedded).
       MatchDirector::packTrialMode = true;
       Logger::info("Pack trial mode enabled");
+    } else if (arg == "--moment" && i + 1 < argc) {
+      ServerGameState::debugMoment = argv[++i];
+      if (i + 1 < argc && argv[i + 1][0] != '-') {
+        ServerGameState::debugMomentDelaySec =
+            static_cast<float>(std::atof(argv[++i]));
+      }
     } else if (arg == "--record" && i + 1 < argc) {
       Config::TestMode::testConfig.recordInterval = std::atoi(argv[++i]);
     } else if (arg == "--quit-after" && i + 1 < argc) {
@@ -382,6 +391,7 @@ int main(int argc, char* argv[]) {
   CollisionDebugRenderer collisionDebugRenderer(&camera, &collisionSystem);
   MusicZoneDebugRenderer musicZoneDebugRenderer(&camera, &map);
 
+
   uint32_t localPlayerId = (uint32_t)(uintptr_t)&client;
   WorldConfig world(map.getWorldWidth(), map.getWorldHeight(),
                     &collisionSystem);
@@ -436,6 +446,14 @@ int main(int argc, char* argv[]) {
   musicSystem.setArena(&arenaClient);
   ArenaView arenaView(&arenaClient, &clientPrediction, &effectTracker, &camera);
   uiSystem.setArenaView(&arenaView);
+  // Scripted camera moments (CameraMomentClient.h): shared with the browser.
+  CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
+  if (!ServerGameState::debugMoment.empty() &&
+      CameraMoments::table().indexOf(ServerGameState::debugMoment) == 0) {
+    Logger::error("--moment: no camera moment named '" +
+                  ServerGameState::debugMoment + "'");
+    return EXIT_FAILURE;
+  }
   // Esc closes the settings panel or suit screen before it pauses.
   inputSystem.setOverlayCloser(
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });

@@ -210,6 +210,7 @@ add_executable(Server
     src/NetworkProtocol.cpp
     src/GameLoop.cpp
     src/ServerGameState.cpp
+    src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
@@ -261,6 +262,7 @@ add_executable(Client
     src/Window.cpp
     src/GameLoop.cpp
     src/InputSystem.cpp
+    src/CameraMoment.cpp
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
     src/ArenaData.cpp
@@ -329,6 +331,7 @@ add_executable(Client
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
+    src/CameraMomentClient.cpp
     src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
     src/ArenaWorld.cpp
@@ -367,6 +370,7 @@ add_executable(HeadlessClient
     src/MockWindow.cpp
     src/GameLoop.cpp
     src/InputSystem.cpp
+    src/CameraMoment.cpp
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
     src/ArenaData.cpp
@@ -418,6 +422,7 @@ add_executable(ArenaSim
     src/transport/InMemoryServerTransport.cpp
     src/NetworkProtocol.cpp
     src/ServerGameState.cpp
+    src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
@@ -453,6 +458,50 @@ elseif(TARGET PkgConfig::TMXLITE)
         PkgConfig::TMXLITE
     )
 endif()
+
+# Scripted camera moments: timeline, data checks, two viewers in step, input
+# held, and the real server holding the fight still.
+add_executable(test_camera_moment
+    tests/test_camera_moment.cpp
+    src/Logger.cpp
+    src/NetworkServer.cpp
+    src/transport/InMemoryServerTransport.cpp
+    src/NetworkProtocol.cpp
+    src/ServerGameState.cpp
+    src/CameraMoment.cpp
+    src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
+    src/CpuBuilds.cpp
+    src/TiledMap.cpp
+    src/CollisionSystem.cpp
+    src/AnimationController.cpp
+    src/AnimationSystem.cpp
+    src/AnimationAssetLoader.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/ItemRegistry.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ObjectiveSystem.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/MatchDirector.cpp
+)
+target_include_directories(test_camera_moment PRIVATE include tests)
+target_link_libraries(test_camera_moment PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
+if(tmxlite_FOUND)
+    target_link_libraries(test_camera_moment PRIVATE tmxlite::tmxlite)
+elseif(TARGET PkgConfig::TMXLITE)
+    target_link_libraries(test_camera_moment PRIVATE PkgConfig::TMXLITE)
+endif()
+add_test(NAME CameraMoment COMMAND test_camera_moment
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 
 # Enable testing
 enable_testing()
@@ -514,6 +563,7 @@ add_executable(test_inputsystem
     tests/test_inputsystem.cpp
     src/Logger.cpp
     src/InputSystem.cpp
+    src/CameraMoment.cpp
     src/GameLoop.cpp
     src/NetworkProtocol.cpp
     src/GameStateManager.cpp
@@ -972,6 +1022,7 @@ add_executable(test_headless_movement
     src/MockWindow.cpp
     src/GameLoop.cpp
     src/InputSystem.cpp
+    src/CameraMoment.cpp
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
     src/ArenaData.cpp
@@ -1342,6 +1393,7 @@ set(WASM_CLIENT_SOURCES
     src/Window.cpp
     src/GameLoop.cpp
     src/InputSystem.cpp
+    src/CameraMoment.cpp
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
     src/RemotePlayerInterpolation.cpp
@@ -1406,6 +1458,7 @@ set(WASM_CLIENT_SOURCES
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
+    src/CameraMomentClient.cpp
     src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
     src/ArenaWorld.cpp

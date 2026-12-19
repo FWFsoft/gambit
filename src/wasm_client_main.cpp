@@ -13,6 +13,7 @@
 #include "ArenaClient.h"
 #include "ArenaView.h"
 #include "Camera.h"
+#include "CameraMomentClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -148,6 +149,9 @@ int main(int argc, char* argv[]) {
   static ArenaView arenaView(&arenaClient, &clientPrediction, &effectTracker,
                              &camera);
   uiSystem.setArenaView(&arenaView);
+  // Scripted camera moments: the in-page server can start one, so this
+  // client must play it (shared with the native client).
+  CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
   // Esc closes the settings panel or suit screen before it pauses.
   inputSystem.setOverlayCloser(
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });

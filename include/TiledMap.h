@@ -51,6 +51,10 @@ class TiledMap {
     float x = 0.0f, y = 0.0f;
   };
   const std::vector<CrashSite>& getCrashSites() const { return crashSites; }
+  // Any named object on any object layer, by name (camera moments look at
+  // these). The position is in world coordinates, like the rest; a shape
+  // gives its centre. False if there is no such name.
+  bool findMarker(const std::string& name, float& x, float& y) const;
   float getShipX() const { return shipX; }
   float getShipY() const { return shipY; }
 
@@ -75,6 +79,11 @@ class TiledMap {
   std::vector<CrashSite> crashSites;
   TerrainGrid terrainGrid;
   std::vector<MapProp> props;
+  struct Marker {
+    std::string name;
+    float x, y;
+  };
+  std::vector<Marker> markers;
   float shipX = 0.0f;
   float shipY = 0.0f;
   bool hasShip = false;
@@ -86,4 +95,5 @@ class TiledMap {
   void extractObjectives();
   void extractTerrain();
   void extractProps();
+  void extractMarkers();
 };

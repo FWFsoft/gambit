@@ -400,6 +400,16 @@ TEST(ArenaPacketsRoundTrip) {
     assert(deserializeRestartRun(restartBytes.data(), restartBytes.size())
                .type == PacketType::RestartRun);
 
+    CameraMomentPacket moment;
+    moment.index = 3;
+    moment.elapsed = 2.75f;
+    auto momentBytes = serialize(moment);
+    assert(momentBytes.size() == CAMERA_MOMENT_BYTES);
+    assert(momentBytes[0] == static_cast<uint8_t>(PacketType::CameraMoment));
+    auto momentOut =
+        deserializeCameraMoment(momentBytes.data(), momentBytes.size());
+    assert(momentOut.index == 3 && momentOut.elapsed == 2.75f);
+
     DebugCommandPacket debug;
     debug.command = static_cast<uint8_t>(DebugCommandKind::SpawnWave);
     debug.arg = 9;
