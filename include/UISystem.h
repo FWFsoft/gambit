@@ -71,6 +71,7 @@ class UISystem {
 
   // Menu rendering
   void renderTitleScreen();
+  void renderRunRecap();
   void renderCharacterSelect();
   // The role page: after Confirm, one screen on the chosen hero's role,
   // then into the run (or Lock in, co-op) or back to hero select.
@@ -142,6 +143,7 @@ class UISystem {
   GameState lastRenderedState = GameState::TitleScreen;
   Settings settings;  // applied and saved as they change
   bool showSettings;
+  float recapShownAt = 0.0f;   // when the run recap came up
   bool showHeroes = false;  // the Heroes page, from the Heroes tile
   HeroesPage::State heroesPage;
   float titleFocusedS = 0.0f;  // how long the window has had focus (title)

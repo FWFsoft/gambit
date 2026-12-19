@@ -35,6 +35,7 @@
 #include "HomeScreen.h"
 #include "HostAddress.h"
 #include "Logger.h"
+#include "RunRecapStore.h"
 #include "MatchDirector.h"
 #include "ServerGameState.h"
 #include "MapSelectionState.h"
@@ -578,6 +579,7 @@ int main(int argc, char* argv[]) {
     };
     reconnect->onReset = [&] {
       clientPrediction.resetForReconnect();
+      RunRecap::connectionChanged();
       remoteInterpolation.resetForReconnect();
       enemyInterpolation.resetForReconnect();
       effectTracker.resetForReconnect();

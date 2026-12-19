@@ -12,6 +12,7 @@
 #include "AbilitySystem.h"
 #include "CameraMoment.h"
 #include "CollisionSystem.h"
+#include "EnemySystem.h"
 #include "EventBus.h"
 #include "InMemoryChannel.h"
 #include "ItemRegistry.h"
@@ -21,6 +22,8 @@
 #include "NetworkServer.h"
 #include "RunEndingClient.h"
 #include "RunExit.h"
+#include "RunRecap.h"
+#include "RunRecapStore.h"
 #include "ServerGameState.h"
 #include "TiledMap.h"
 #include "WorldConfig.h"
@@ -200,6 +203,7 @@ struct Harness {
   // Volgore bleeds for his power: the heroes here are kept on their feet so
   // the ending, not the hero kits, is what is under test.
   bool keepOnFeet = true;
+  uint32_t letDie = 0;  // one hero not kept on its feet (a death to count)
 
   Harness() {
     MatchDirector::instanceMode = true;
@@ -219,7 +223,9 @@ struct Harness {
     for (int i = 0; i < n; i++) {
       if (keepOnFeet) {
         for (auto& [id, p] : game->getPlayers()) {
-          if (p.characterId != 0 && p.health > 0.0f) p.health = p.maxHealth;
+          if (id != letDie && p.characterId != 0 && p.health > 0.0f) {
+            p.health = p.maxHealth;
+          }
         }
       }
       EventBus::instance().publish(
@@ -450,6 +456,353 @@ void testDisconnectAndWipe(Harness& h) {
   std::cout << "disconnect and wipe ok\n";
 }
 
+// ---- the run recap -----------------------------------------------------------
+
+// All the RunRecap packets in what the server sent, in order.
+std::vector<RunRecapPacket> recapsIn(
+    const std::vector<std::vector<uint8_t>>& packets) {
+  std::vector<RunRecapPacket> out;
+  for (const auto& m : packets) {
+    if (m[0] == static_cast<uint8_t>(PacketType::RunRecap)) {
+      out.push_back(deserializeRunRecap(m.data(), m.size()));
+    }
+  }
+  return out;
+}
+
+const RunRecapRow* rowOf(const RunRecapPacket& r, uint32_t id) {
+  for (const RunRecapRow& row : r.rows) {
+    if (row.playerId == id) return &row;
+  }
+  return nullptr;
+}
+
+// What the live meters would show for a hero: the last MeterLedger sent,
+// summed over every button.
+uint64_t meterSum(const std::vector<std::vector<uint8_t>>& packets,
+                  uint32_t hero, bool healing) {
+  uint64_t sum = 0;
+  for (const auto& m : packets) {
+    if (m[0] != static_cast<uint8_t>(PacketType::MeterLedger)) continue;
+    const MeterLedgerPacket p = deserializeMeterLedger(m.data(), m.size());
+    if (p.heroId != hero) continue;
+    sum = 0;
+    for (int i = 0; i < METER_SOURCES; i++) {
+      sum += healing ? p.healing[i] : p.damage[i];
+    }
+  }
+  return sum;
+}
+
+// Real damage and healing through the ability system; returns what was applied.
+float hit(Harness& h, uint32_t attacker, float amount) {
+  float applied = 0.0f;
+  for (auto& [id, e] : h.game->getEnemySystem()->getEnemies()) {
+    if (e.state == EnemyState::Dead || e.isBoss()) continue;
+    applied = h.game->getAbilitySystem()->damageEnemy(attacker, e, amount);
+    if (applied > 0.0f) break;
+  }
+  assert(applied > 0.0f);
+  return applied;
+}
+
+void testMomentsLog() {
+  RunRecap::Moments log;
+  assert(log.best().empty());  // nothing happened: nothing shown
+  log.note(RoleMoment::Burst, 3, 800.0f);
+  log.note(RoleMoment::Burst, 4, 1200.0f);
+  log.note(RoleMoment::Burst, 4, 500.0f);
+  log.note(RoleMoment::Pull, 5, 3.0f, 2.0f);
+  log.note(RoleMoment::Pull, 6, 5.0f, 4.0f);
+  log.note(RoleMoment::Pull, 5, 5.0f, 3.5f);  // as many, faster: the best
+  log.note(RoleMoment::Save, 8);
+  log.note(RoleMoment::Save, 7);
+  log.note(RoleMoment::Save, 7);
+  log.note(RoleMoment::Save, 8);   // 7 and 8 tie on two: the lower id
+  log.note(RoleMoment::Play, 9);
+  log.note(RoleMoment::Play, 9);
+  log.note(99, 1);  // not a moment: ignored
+  const auto best = log.best();
+  assert(best.size() == 4);
+  assert(best[0].kind == RoleMoment::Burst && best[0].heroId == 4 &&
+         best[0].value == 1200 && best[0].count == 2);
+  assert(best[1].kind == RoleMoment::Save && best[1].heroId == 7 &&
+         best[1].count == 2);
+  assert(best[2].kind == RoleMoment::Pull && best[2].heroId == 5 &&
+         best[2].value == 5 && best[2].tenths == 35 && best[2].count == 2);
+  assert(best[3].kind == RoleMoment::Play && best[3].heroId == 9 &&
+         best[3].count == 2);
+  log.reset();
+  assert(log.best().empty());
+  assert(RunRecap::since(10, 4) == 6 && RunRecap::since(4, 10) == 0);
+  std::cout << "role moments log ok\n";
+}
+
+
+// The client's copy of a recap, and when "already shown" holds. The run
+// number restarts with every server process, so a run is told apart by the
+// server's epoch as well, and a copy that was never shown does not outlive
+// its connection.
+RunRecapPacket recapOf(uint32_t epoch, uint16_t run) {
+  RunRecapPacket p;
+  p.epoch = epoch;
+  p.run = run;
+  return p;
+}
+
+void pressTitleThenRecap() {
+  RunRecap::store().endingTitle = true;
+  assert(RunRecap::recapNext());
+  RunRecap::shown();
+  RunRecap::store().endingTitle = false;
+}
+
+void testRecapStore() {
+  RunRecap::reset();
+  // Run 1 of a server is shown...
+  RunRecap::received(recapOf(111, 1));
+  pressTitleThenRecap();
+  assert(!RunRecap::store().packet);
+  // ...and run 1 of another host (or the same host after a restart: the run
+  // number starts again) is a different run, and shows.
+  RunRecap::received(recapOf(222, 1));
+  assert(RunRecap::store().packet.has_value());
+  pressTitleThenRecap();
+
+  // A rejoin at the ending hears the same recap again: not shown twice.
+  RunRecap::received(recapOf(222, 1));
+  assert(!RunRecap::store().packet.has_value());
+  // Leaving and coming back to the same server (the memory goes with the
+  // connection, the shown run does not) hears it again: still once.
+  RunRecap::connectionChanged();
+  RunRecap::received(recapOf(222, 1));
+  assert(!RunRecap::store().packet.has_value());
+  // A second run on the same host shows its own.
+  RunRecap::received(recapOf(222, 2));
+  assert(RunRecap::store().packet.has_value());
+  pressTitleThenRecap();
+
+  // A recap that was never shown (disconnect, quit to home) is not kept into
+  // a later run, or a later server.
+  RunRecap::received(recapOf(222, 3));
+  RunRecap::store().endingTitle = true;
+  RunRecap::connectionChanged();
+  assert(!RunRecap::store().packet.has_value());
+  assert(!RunRecap::recapNext());
+  // A reconnect at the ending is sent it again, and shows it once.
+  RunRecap::received(recapOf(222, 3));
+  assert(RunRecap::store().packet.has_value());
+  pressTitleThenRecap();
+  std::cout << "recap store ok\n";
+}
+
+void testRecapOnTheServer(Harness& h) {
+  constexpr uint32_t CHI = 5;
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.join(BEN, Arena::CharacterId::Zephyr);
+  h.join(CHI, Arena::CharacterId::Mina);
+  h.start();
+  MatchDirector& d = h.director();
+  assert(d.runRecap() == nullptr);  // nothing before a win
+
+  // Real work: Ann deals damage and heals Ben; Chi deals some, then Ben dies
+  // (a death on his row) and Chi goes home (a leaver keeps her row).
+  const float annDamage = hit(h, ANN, 90.0f) + hit(h, ANN, 70.0f);
+  const float chiDamage = hit(h, CHI, 40.0f);
+  Player& ben = h.player(BEN);
+  ben.health = ben.maxHealth - 60.0f;
+  const float healed = h.game->getAbilitySystem()->healPlayer(ANN, ben, 45.0f);
+  assert(healed > 0.0f);
+  h.letDie = BEN;
+  ben.health = 0.0f;
+  h.tick(4);
+  assert(d.instanceRun().deaths == 1 && h.player(BEN).isDead());
+  send(CHI, serialize(AbandonMatchPacket()));
+  h.tick(2);
+  assert(h.player(CHI).characterId == 0);
+  // Dan joins and leaves at once, doing nothing: not part of the recap.
+  constexpr uint32_t DAN = 6;
+  h.join(DAN, Arena::CharacterId::Isaac);
+  h.tick(2);
+  send(DAN, serialize(AbandonMatchPacket()));
+  h.tick(2);
+  h.tickSeconds(0.7f);  // the meters go out twice a second
+  const auto meters = h.drain();
+
+  // The win: the recap is taken that tick, from the server's own count.
+  d.debugFinishRun();
+  const RunRecapPacket* recap = d.runRecap();
+  assert(recap != nullptr);
+  assert(recap->clock == d.instanceRun().clock);
+  assert(recap->deaths == 1);
+  assert(recap->rows.size() == 3);
+  const RunRecapRow* ann = rowOf(*recap, ANN);
+  const RunRecapRow* bn = rowOf(*recap, BEN);
+  const RunRecapRow* chi = rowOf(*recap, CHI);
+  assert(ann && bn && chi);  // the leaver is listed
+  assert(ann->characterId == Arena::CharacterId::Volgore && !ann->cpu);
+  assert(chi->characterId == Arena::CharacterId::Mina);  // her last hero
+  assert(rowOf(*recap, DAN) == nullptr);  // left, did nothing: not listed
+  assert(std::fabs(static_cast<float>(ann->damage) - annDamage) <= 1.0f);
+  assert(std::fabs(static_cast<float>(chi->damage) - chiDamage) <= 1.0f);
+  assert(std::fabs(static_cast<float>(ann->healing) - healed) <= 1.0f);
+  assert(bn->damage == 0 && bn->healing == 0);
+  assert(ann->deaths == 0 && bn->deaths == 1 && chi->deaths == 0);
+  uint32_t deathSum = 0;
+  for (const RunRecapRow& r : recap->rows) deathSum += r.deaths;
+  assert(deathSum == recap->deaths);
+  // The same as the live meters: the number a client saw all run.
+  assert(meterSum(meters, ANN, false) == ann->damage);
+  assert(meterSum(meters, ANN, true) == ann->healing);
+  // (A hero who left before the next meter send is not in it: the meters
+  // only send for heroes in the run. The recap is the server's count.)
+
+  // Sent once, reliably, as the win happens; not again every tick.
+  h.tick(2);
+  auto sent = h.drain();
+  std::vector<RunRecapPacket> heard = recapsIn(sent);
+  assert(heard.size() == 1);
+  assert(heard[0].rows.size() == 3 && heard[0].clock == recap->clock);
+  const RunRecapRow* heardAnn = rowOf(heard[0], ANN);
+  assert(heardAnn && heardAnn->damage == ann->damage);
+  h.tickSeconds(3.0f);
+  assert(recapsIn(h.drain()).empty());
+
+  // A late joiner at the ending gets it too, as they arrive. (The in-memory
+  // transport carries one client, id 1.)
+  EventBus::instance().publish(ClientConnectedEvent{1});
+  heard = recapsIn(h.drain());
+  assert(heard.size() == 1 && heard[0].rows.size() == 3);
+
+  // Everyone goes home; the lobby holds no recap, and a joiner there is not
+  // sent one.
+  send(ANN, serialize(AbandonMatchPacket()));
+  send(BEN, serialize(AbandonMatchPacket()));
+  h.tick(8);
+  assert(d.phase() == Arena::MatchPhase::Lobby);
+  assert(d.runRecap() == nullptr);
+  h.drain();
+  EventBus::instance().publish(ClientConnectedEvent{1});
+  assert(recapsIn(h.drain()).empty());
+
+  // A second run starts clean: its own numbers, its own heroes.
+  h.letDie = 0;
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.start();
+  assert(d.runRecap() == nullptr && d.instanceRun().deaths == 0);
+  const float second = hit(h, ANN, 25.0f);
+  d.debugFinishRun();
+  recap = d.runRecap();
+  assert(recap && recap->deaths == 0);
+  assert(recap->rows.size() == 1);  // Ben and Chi were not in this run
+  const RunRecapRow* again = rowOf(*recap, ANN);
+  assert(again && std::fabs(static_cast<float>(again->damage) - second) <= 1.0f);
+  assert(again->healing == 0 && again->deaths == 0);
+  h.tick(2);
+  heard = recapsIn(h.drain());
+  assert(heard.size() == 1 && heard[0].run != 0);
+  // It is a different run to the meters, so a client keeps it apart.
+  send(ANN, serialize(AbandonMatchPacket()));
+  h.tick(8);
+  assert(d.phase() == Arena::MatchPhase::Lobby);
+  std::cout << "recap on the server ok\n";
+}
+
+
+// More heroes take part in a long run than there are rows (leavers, joiners,
+// stand-ins use up places): anyone in the run at the win is always listed,
+// the rest fill what is left, those who gave most first, the packet stays
+// bounded, and the crew row counts everyone.
+void testRecapManyHeroes(Harness& h) {
+  h.letDie = 0;
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.start();
+  MatchDirector& d = h.director();
+  // Ten heroes pass through; each deals more than the one before, and the
+  // first one dies before leaving (a death on a hero who may get no row).
+  uint64_t crewDamage = static_cast<uint64_t>(hit(h, ANN, 33.0f));
+  const uint32_t FIRST = 20;
+  const int GUESTS = 10;
+  for (int i = 0; i < GUESTS; i++) {
+    const uint32_t id = FIRST + i;
+    h.join(id, Arena::CharacterId::Zephyr);
+    h.tick(2);
+    crewDamage += static_cast<uint64_t>(hit(h, id, 10.0f * (i + 1)));
+    h.tick(2);
+    if (i == 0) {
+      h.letDie = id;
+      h.player(id).health = 0.0f;
+      h.tick(3);
+      h.letDie = 0;
+    }
+    send(id, serialize(AbandonMatchPacket()));
+    h.tick(3);
+  }
+  // A late hero arrives when every place is long gone, and goes down.
+  constexpr uint32_t LATE = 60;
+  h.join(LATE, Arena::CharacterId::Mina);
+  h.tick(2);
+  h.letDie = LATE;
+  h.player(LATE).health = 0.0f;
+  h.tick(3);
+  assert(d.instanceRun().deaths == 2);
+
+  d.debugFinishRun();
+  const RunRecapPacket* recap = d.runRecap();
+  assert(recap != nullptr);
+  assert(recap->rows.size() == static_cast<size_t>(RUN_RECAP_MAX_ROWS));
+  assert(serialize(*recap).size() <= RUN_RECAP_MAX_BYTES);  // bounded
+  // Everyone in the run now is listed, even the late one with nothing but a
+  // death; the leavers who gave most fill the rest.
+  assert(rowOf(*recap, ANN) && rowOf(*recap, LATE));
+  assert(rowOf(*recap, LATE)->deaths == 1);
+  const RunRecapRow* best = rowOf(*recap, FIRST + GUESTS - 1);
+  assert(best != nullptr);
+  assert(rowOf(*recap, FIRST + 1) == nullptr);  // gave least, cut
+  // The crew row is everyone's, not the rows': its damage is all that was
+  // dealt, its deaths are the run's, and "more" says how many are not shown.
+  assert(std::fabs(static_cast<double>(recap->crewDamage) -
+                   static_cast<double>(crewDamage)) <= 12.0);
+  uint64_t listed = 0;
+  for (const RunRecapRow& r : recap->rows) listed += r.damage;
+  assert(listed < recap->crewDamage);
+  assert(recap->deaths == 2);
+  assert(recap->more == GUESTS + 2 - (RUN_RECAP_MAX_ROWS - 0));
+  // The first guest died and left with little: counted in the crew, not
+  // listed.
+  assert(rowOf(*recap, FIRST) == nullptr);
+  // The wire carries it.
+  const RunRecapPacket back =
+      deserializeRunRecap(serialize(*recap).data(), serialize(*recap).size());
+  assert(back.more == recap->more && back.crewDamage == recap->crewDamage);
+  h.tick(2);
+  assert(recapsIn(h.drain()).size() == 1);
+
+  send(ANN, serialize(AbandonMatchPacket()));
+  send(LATE, serialize(AbandonMatchPacket()));
+  h.letDie = 0;
+  h.tick(8);
+  assert(d.phase() == Arena::MatchPhase::Lobby);
+  std::cout << "recap with more heroes than rows ok\n";
+}
+
+// A wipe makes no recap (today's behaviour).
+void testRecapCpuAndWipe(Harness& h) {
+  h.join(ANN, Arena::CharacterId::Zephyr);
+  h.start();
+  MatchDirector& d = h.director();
+  h.keepOnFeet = false;
+  h.player(ANN).health = 0.0f;
+  h.tick(8);
+  assert(d.instanceRun().finished && d.instanceRun().failed);
+  assert(d.runRecap() == nullptr);  // a wipe keeps today's behaviour
+  h.keepOnFeet = true;
+  h.tickSeconds(21.0f);
+  send(ANN, serialize(AbandonMatchPacket()));
+  h.tick(8);
+  std::cout << "no recap on a wipe ok\n";
+}
+
 }  // namespace
 
 int main() {
@@ -458,12 +811,17 @@ int main() {
   testRule();
   testLandsOnTitle();
   testLook();
+  testMomentsLog();
   // One server for all of it: a ServerGameState stays subscribed to the
   // event bus for the life of the process.
   Harness h;
   testEndingOnTheServer(h);
   testNobodyPressesAndAnewPick(h);
   testDisconnectAndWipe(h);
+  testRecapStore();
+  testRecapOnTheServer(h);
+  testRecapManyHeroes(h);
+  testRecapCpuAndWipe(h);
   std::cout << "all run exit tests passed\n";
   return 0;
 }

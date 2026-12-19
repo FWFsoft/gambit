@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <random>
 #include <unordered_map>
 #include <unordered_set>
@@ -37,6 +38,9 @@ class MatchDirector {
     std::function<void(uint32_t)> cpuRemoved;
     // A match or an instance run began: the meters start again.
     std::function<void()> runStarted;
+    // A run was won: fill in the numbers only the server's meters hold (each
+    // row's damage and healing, the run number, the roles' moments).
+    std::function<void(RunRecapPacket&)> recapFill;
   };
 
   MatchDirector(std::unordered_map<uint32_t, Player>& players,
@@ -194,6 +198,12 @@ class MatchDirector {
     bool bossSeen = false;
   };
   const InstanceRun& instanceRun() const { return run; }
+  // The run recap (RunRecap.h): taken once, the tick the last boss falls,
+  // from the heroes that took part. Null until a run is won, and again from
+  // the next run's start. recapSerial() moves each time one is taken, so
+  // the server knows when to send it.
+  const RunRecapPacket* runRecap() const { return hasRecap ? &recap : nullptr; }
+  uint32_t recapSerial() const { return recapTaken; }
   void markBossSeen() { run.bossSeen = true; }
   // The way out of a won run (RunExit.h): an exit opens in the last room when
   // the last boss falls. Off until a map names where it stands, so the sim
@@ -218,6 +228,19 @@ class MatchDirector {
   void updateExit(float dtMs);
   void endRunToLobby();
   std::unordered_set<uint32_t> counted;  // instance: deaths already counted
+  // Every hero that was in this run (a leaver keeps their row; a CPU that
+  // filled in is its own), with its last hero and deaths this run.
+  struct RosterEntry {
+    uint8_t characterId = 0;
+    bool cpu = false;
+    int deaths = 0;
+  };
+  std::map<uint32_t, RosterEntry> roster;
+  void noteRoster();
+  void takeRecap();
+  RunRecapPacket recap;
+  bool hasRecap = false;
+  uint32_t recapTaken = 0;
   void updateInstance(float dtMs);
   void startInstanceRun();
   std::unordered_map<uint32_t, Player>& players;

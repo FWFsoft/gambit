@@ -15,6 +15,7 @@
 #include "Enemy.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "RunRecap.h"
 
 class AbilitySystem;
 class CollisionSystem;
@@ -716,6 +717,10 @@ class AbilitySystem {
   const std::unordered_map<uint32_t, Tally>& tallies() const {
     return tally;
   }
+  // Each role's moment this run, for the run recap. Cleared when a run
+  // starts (the tallies above are not).
+  const RunRecap::Moments& roleMoments() const { return roleLog; }
+  void clearRoleMoments() { roleLog.reset(); }
 
   // What a hero's damage gained from someone's multiplier, for the ledger.
   enum AmpKind {
@@ -921,6 +926,7 @@ class AbilitySystem {
     std::unordered_map<uint32_t, float> dealtAtStart;
   };
   Fight fight;
+  RunRecap::Moments roleLog;
   void updateRoleMoments(float dtMs);
   void emitRoleMoment(uint8_t kind, const Player& hero, uint32_t allyId,
                       float value, float value2);

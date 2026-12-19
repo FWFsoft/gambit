@@ -45,6 +45,9 @@ int main(int argc, char* argv[]) {
     if (arg == "--pack-trial") MatchDirector::packTrialMode = true;
     if (arg == "--training") MatchDirector::trainingMode = true;
     if (arg == "--instance") MatchDirector::instanceMode = true;
+    // Debug: the CPU pilot flies the humans' heroes too, so a run with
+    // no one at the keys still fights (use with --exit-now for real numbers).
+    if (arg == "--autopilot") ServerGameState::autopilotHumans = true;
     // Debug: play a camera moment (assets/camera_moments.csv) once in the
     // first fight, after an optional number of seconds (default 8).
     if (arg == "--exit-now") {

@@ -41,6 +41,8 @@
 #include "config/ScreenConfig.h"
 #include "IntroShot.h"
 #include "RunEndingClient.h"
+#include "RunRecapScreen.h"
+#include "RunRecapStore.h"
 #include "TitleScreen.h"
 #include "Text.h"
 #include "HomeScreen.h"
@@ -112,6 +114,7 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   // The prompt's pulse starts from its dimmest each time the title shows.
   EventBus::instance().subscribe<GameStateChangedEvent>(
       [this](const GameStateChangedEvent& e) {
+        if (e.newState == GameState::RunRecap) recapShownAt = currentTime;
         if (e.newState == GameState::TitleScreen) {
           titleShownAt = currentTime;
           titlePromptFrom = -1.0f;
@@ -267,6 +270,9 @@ void UISystem::render() {
         renderInventory();
       }
       break;
+    case GameState::RunRecap:
+      renderRunRecap();
+      break;
   }
 
   // The arena view has its own prompts, effect chips and damage numbers.
@@ -322,6 +328,29 @@ void UISystem::render() {
   // Render ImGui
   ImGui::Render();
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+}
+
+// The run recap after an ending: the server's numbers, kept by this client
+// (RunRecapStore.h). No buttons: Settings and Quit are not on this screen, so
+// nothing but a press goes on. A click anywhere is a press, by the same rule
+// as on the title.
+void UISystem::renderRunRecap() {
+  const ImVec2 windowSize = ImGui::GetIO().DisplaySize;
+  const auto& recap = RunRecap::store().packet;
+  if (recap) {
+    RunRecapScreen::draw(*recap,
+                         clientPrediction ? clientPrediction->getLocalPlayerId() : 0,
+                         std::max(0.0f, currentTime - recapShownAt), windowSize,
+                         ImGui::GetIO().DisplayFramebufferScale);
+  }
+  titleFocusedS = SDL_GetKeyboardFocus() != nullptr
+                      ? titleFocusedS + ImGui::GetIO().DeltaTime
+                      : 0.0f;
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+      !ImGui::GetIO().WantCaptureMouse &&
+      Title::clickCounts(titleFocusedS)) {
+    EventBus::instance().publish(KeyDownEvent{SDLK_RETURN});
+  }
 }
 
 void UISystem::renderTitleScreen() {

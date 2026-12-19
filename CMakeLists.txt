@@ -299,6 +299,7 @@ add_executable(Client
     src/Effect.cpp
     src/EffectTracker.cpp
     src/UISystem.cpp
+    src/RunRecapScreen.cpp
     src/HomeTiles.cpp
     src/HeroesPage.cpp
     src/SoloLaunch.cpp
@@ -1634,6 +1635,7 @@ set(WASM_CLIENT_SOURCES
     src/Effect.cpp
     src/EffectTracker.cpp
     src/UISystem.cpp
+    src/RunRecapScreen.cpp
     src/HomeTiles.cpp
     src/HeroesPage.cpp
     src/GameStateManager.cpp
