@@ -40,7 +40,9 @@ invite to their Tailscale network and the address of their server.
    "Reaching <address>..." and the window stays live; Esc or "Cancel"
    stops it. When the host answers, the game window reopens on the
    character select screen, in the host's lobby. Up to four players share
-   one lobby. Pick a character with a green frame. The host starts the run.
+   one lobby. Pick a character with a green frame and lock in. The run
+   starts by itself when four players have locked in; until then the screen
+   says how many are still needed.
 
    If the host does not answer, a line under the modes says so: check the
    address in Settings, start the host, then pick Direct again. You do not

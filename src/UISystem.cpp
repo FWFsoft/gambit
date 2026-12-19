@@ -601,7 +601,8 @@ void UISystem::renderCharacterSelect() {
           Text::cstr(taken ? Text::Id::CharSelRoleTaken
                      : selectedKit && selectedKit->archetype == role
                          ? Text::Id::CharSelRoleYourPick
-                         : Text::Id::CharSelRoleCpu);
+                         : startView.mentionCpu ? Text::Id::CharSelRoleCpu
+                                                : Text::Id::LobbyOpen);
       ImGui::TextUnformatted(Text::fmt(Text::Id::CharSelRoleRow,
                                        {{"role", row.label}, {"who", occupant}})
                                  .c_str());
@@ -1113,7 +1114,7 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   ImGui::Spacing();
   ImGui::TextColored(gold, "%s", Text::cstr(Text::Id::RoleBriefCrewHeading));
   // A tester on a hosted run is never told about CPU heroes (admin mode off).
-  const bool noCpuTalk = match && match->crewNeeded > 0 && !AdminMode::enabled();  // LobbyStart::View::mentionCpu
+  const bool noCpuTalk = match && match->crewNeeded > 0 && !AdminMode::enabled();
   for (auto role : Arena::CREW_ROLES) {
     if (role == kit->archetype) continue;
     std::string who;
