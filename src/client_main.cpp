@@ -465,6 +465,14 @@ int main(int argc, char* argv[]) {
                   ServerGameState::debugMoment + "'");
     return EXIT_FAILURE;
   }
+  if (!ServerGameState::debugMoment.empty() &&
+      !CameraMoments::table()
+           .byIndex(CameraMoments::table().indexOf(ServerGameState::debugMoment))
+           ->onThisMap) {
+    Logger::error("--moment: '" + ServerGameState::debugMoment +
+                  "' looks at something this map does not have");
+    return EXIT_FAILURE;
+  }
   // Esc closes the settings panel or suit screen before it pauses.
   inputSystem.setOverlayCloser(
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });

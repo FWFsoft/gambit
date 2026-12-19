@@ -262,18 +262,24 @@ bool loadFile(const std::string& path, Table& out, std::string& error) {
   return parse(ss.str(), path, out, error);
 }
 
+bool checkMarkers(const Moment& m, const MarkerLookup& lookup,
+                  std::string& error) {
+  for (const Point& p : m.points) {
+    if (p.target != Target::Marker) continue;
+    float x, y;
+    if (!lookup || !lookup(p.ref, x, y)) {
+      error = "camera moment '" + m.name + "' looks at marker '" + p.ref +
+              "', which is not an object on this map";
+      return false;
+    }
+  }
+  return true;
+}
+
 bool checkMarkers(const Table& t, const MarkerLookup& lookup,
                   std::string& error) {
   for (const Moment& m : t.moments) {
-    for (const Point& p : m.points) {
-      if (p.target != Target::Marker) continue;
-      float x, y;
-      if (!lookup || !lookup(p.ref, x, y)) {
-        error = "camera moment '" + m.name + "' looks at marker '" + p.ref +
-                "', which is not an object on this map";
-        return false;
-      }
-    }
+    if (!checkMarkers(m, lookup, error)) return false;
   }
   return true;
 }
@@ -291,10 +297,13 @@ void setTableForTests(const Table& t) { globalTable() = t; }
 void loadGlobalOrDie(const std::string& path, const MarkerLookup& markers) {
   Table t;
   std::string error;
-  if (!loadFile(path, t, error) ||
-      (markers && !checkMarkers(t, markers, error))) {
+  if (!loadFile(path, t, error)) {
     Logger::error("Camera moments: " + error);
     std::exit(EXIT_FAILURE);
+  }
+  for (Moment& m : t.moments) {
+    m.onThisMap = !markers || checkMarkers(m, markers, error);
+    if (!m.onThisMap) Logger::info("Camera moments: not used here: " + error);
   }
   globalTable() = t;
   Logger::info("Camera moments: " + std::to_string(t.moments.size()) +

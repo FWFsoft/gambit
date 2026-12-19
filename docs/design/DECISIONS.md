@@ -74,6 +74,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
       markers), not to the real run's mode, so any run on `instance0.tmx` has
       it, including the tutorial run once it exists. Maps without the markers
       (training, the pack trial, the open world) never play it.
+  - **A moment belongs to the maps that have its markers.** The moments file
+    loads on every map, so on a map without the Juggernaut (the open world,
+    training) this moment is marked unusable and never starts, instead of
+    stopping the game. A test checks that every moment fits a shipped map.
   - **The camera sees what it shows.** While any camera moment runs, the
     fog of war lifts where the camera looks (a source at the camera, 900 px at
     zoom 1), or the Juggernaut would be a black room. The ground the camera

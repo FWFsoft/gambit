@@ -94,6 +94,14 @@ int main(int argc, char* argv[]) {
                   ServerGameState::debugMoment + "'");
     return EXIT_FAILURE;
   }
+  if (!ServerGameState::debugMoment.empty() &&
+      !CameraMoments::table()
+           .byIndex(CameraMoments::table().indexOf(ServerGameState::debugMoment))
+           ->onThisMap) {
+    Logger::error("--moment: '" + ServerGameState::debugMoment +
+                  "' looks at something this map does not have");
+    return EXIT_FAILURE;
+  }
   ServerGameState::hostedMap = mapPath;
 
   CollisionSystem collisionSystem(map.getCollisionShapes(), &map.terrain());

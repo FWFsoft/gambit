@@ -67,6 +67,10 @@ struct Moment {
   std::vector<Cue> cues;
   float barsIn = 0.4f;   // seconds the letterbox bars take to close in
   float barsOut = 0.4f;  // seconds they take to open at the end
+  // The running map has every marker this moment looks at. A moment of another
+  // map keeps its place in the table (its index is on the wire) but never
+  // starts here.
+  bool onThisMap = true;
   float duration() const;
 };
 
@@ -85,15 +89,20 @@ bool parse(const std::string& text, const std::string& source, Table& out,
            std::string& error);
 bool loadFile(const std::string& path, Table& out, std::string& error);
 
-// Every marker a moment names must exist on the map. lookup returns false for
-// an unknown marker.
+// Does the map have every marker this moment (or every moment) names? lookup
+// returns false for an unknown marker; `error` says which one.
 using MarkerLookup = std::function<bool(const std::string&, float&, float&)>;
+bool checkMarkers(const Moment& moment, const MarkerLookup& lookup,
+                  std::string& error);
 bool checkMarkers(const Table& table, const MarkerLookup& lookup,
                   std::string& error);
 
 // The table the running game uses. loadGlobalOrDie logs the problem and exits
 // the process with a failure: a typo in the data stops the game at start-up,
-// not mid-fight. `markers` may be empty (no map to check against).
+// not mid-fight. `markers` may be empty (no map to check against). The game
+// hosts many maps, so a moment whose markers this one lacks is not an error: it
+// is marked (Moment::onThisMap). tests/test_camera_moment.cpp checks that every
+// moment in the file fits a map we ship, which catches a misspelt marker.
 const Table& table();
 void setTableForTests(const Table& t);
 void loadGlobalOrDie(const std::string& path, const MarkerLookup& markers);
