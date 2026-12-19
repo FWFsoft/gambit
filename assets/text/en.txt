@@ -1015,6 +1015,8 @@ lobby.crew.you = you
 lobby.lock_in = Lock in
 lobby.change_hero = Change hero
 lobby.waiting_for = Waiting for {slot} (the host) to start the run
+lobby.waiting_crew = Waiting for players: {locked} of {needed} locked in. The run starts when all {needed} are.
+lobby.admin_ready = ADMIN: START WHEN READY
 lobby.cpu_fill = Empty roles are filled by CPU heroes. Anyone still choosing drops in at the ship.
 lobby.lock_first = Lock in a hero to start
 # The role page: one screen on your role, after you pick a hero.

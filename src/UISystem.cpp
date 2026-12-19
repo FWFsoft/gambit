@@ -1,5 +1,8 @@
 #include "UISystem.h"
 
+#include "AdminMode.h"
+#include "LobbyStart.h"
+
 #include "PadState.h"
 
 #include <imgui.h>
@@ -69,6 +72,7 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
       showCoordinates(false) {
   // Load settings; the music and sound systems (made before us) apply them.
   settings.load(Settings::path());
+  if (settings.admin) AdminMode::enable();
   publishAudio();
   EventBus::instance().publish(
       ControlSchemeChangedEvent{settings.modernControls});
@@ -504,9 +508,24 @@ void UISystem::renderCharacterSelect() {
     const bool hostA = match->hostId == a, hostB = match->hostId == b;
     return hostA != hostB ? hostA : a < b;
   });
-  const bool coop = inLobby && humans.size() >= 2;
+  // A hosted run (MatchDirector::fullCrewHumans): the lobby waits for the
+  // crew even with one person in it, and only an admin client starts it
+  // early. Otherwise the host starts it, as before.
+  const bool hosted = inLobby && match->crewNeeded > 0;
+  const LobbyStart::View startView =
+      inLobby ? LobbyStart::view(match->crewNeeded, AdminMode::enabled(),
+                                 static_cast<int>(humans.size()),
+                                 match->hostId == localId)
+              : LobbyStart::View{};
+  const bool coop = inLobby && startView.coop;
   coopSelect = coop;
-  const bool isHost = coop && match->hostId == localId;
+  const bool isHost = coop && startView.canStart;
+  int humansLocked = 0;
+  if (match) {
+    for (const auto& p : match->players) {
+      if (!isCpuPlayer(p.playerId) && p.characterId != 0) humansLocked++;
+    }
+  }
   const bool lockedIn = CharacterSelectionState::instance().hasSelection();
   if (lockedIn && match && !inLobby) {
     // The host started the run: in you go.
@@ -775,7 +794,7 @@ void UISystem::renderCharacterSelect() {
       ImGui::Dummy(ImVec2(16.0f, 14.0f));
       ImGui::SameLine();
       std::string title = slotName(id);
-      const bool host = match->hostId == id;
+      const bool host = !hosted && match->hostId == id;
       if (host || me) {
         title += " (";
         if (host) title += Text::get(Text::Id::LobbyCrewHost);
@@ -958,12 +977,22 @@ void UISystem::renderCharacterSelect() {
       if (ImGui::Button(Text::cstr(Text::Id::LobbyStart), ImVec2(200, 50))) {
         PlayerReadyPacket packet;
         packet.ready = 1;
+        packet.admin = AdminMode::enabled() ? 1 : 0;
         clientPrediction->sendToServer(serialize(packet));
       }
       ImGui::PopStyleColor(2);
       ImGui::EndDisabled();
       ImGui::TextDisabled("%s", Text::cstr(canStart ? Text::Id::LobbyCpuFill
                                                     : Text::Id::LobbyLockFirst));
+    } else if (startView.waitingForCrew) {
+      // Not an admin: the run starts by itself at a full crew. Say what it
+      // is waiting for.
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextColored(
+          ImVec4(1.0f, 0.9f, 0.6f, 1.0f), "%s",
+          Text::fmt(Text::Id::LobbyWaitingCrew,
+                    {{"locked", humansLocked}, {"needed", match->crewNeeded}})
+              .c_str());
     } else {
       ImGui::AlignTextToFramePadding();
       ImGui::TextColored(
@@ -1083,6 +1112,8 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   ImGui::TextWrapped("%s", Text::cstr(words.moment));
   ImGui::Spacing();
   ImGui::TextColored(gold, "%s", Text::cstr(Text::Id::RoleBriefCrewHeading));
+  // A tester on a hosted run is never told about CPU heroes (admin mode off).
+  const bool noCpuTalk = match && match->crewNeeded > 0 && !AdminMode::enabled();  // LobbyStart::View::mentionCpu
   for (auto role : Arena::CREW_ROLES) {
     if (role == kit->archetype) continue;
     std::string who;
@@ -1094,6 +1125,9 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
             CharacterRegistry::instance().getCharacter(p.characterId);
         if (c) who = c->name + (isCpuPlayer(p.playerId) ? " (CPU)" : "");
       }
+    }
+    if (who.empty() && noCpuTalk) {
+      who = Text::get(Text::Id::LobbyOpen);  // a tester: no CPU heroes here
     }
     if (who.empty()) {
       // Nobody holds it yet: the CPU will, with the roster's hero.
@@ -1112,7 +1146,9 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
                   {{"role", Arena::archetypeName(role)}, {"hero", who}})
             .c_str());
   }
-  ImGui::TextDisabled("%s", Text::cstr(Text::Id::RoleBriefCrewCpu));
+  if (!noCpuTalk) {
+    ImGui::TextDisabled("%s", Text::cstr(Text::Id::RoleBriefCrewCpu));
+  }
   ImGui::EndGroup();
   ImGui::End();
   ImGui::PopStyleVar();

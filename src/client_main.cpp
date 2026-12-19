@@ -59,6 +59,7 @@
 #include "transport/ENetTransport.h"
 #include "transport/InMemoryTransport.h"
 #include "GameSession.h"
+#include "AdminMode.h"
 #include "Settings.h"
 #include "Text.h"
 
@@ -109,6 +110,8 @@ int main(int argc, char* argv[]) {
   }
 
   // Parse command line arguments
+  //   --admin             admin mode: start a hosted run with 1 to 3 humans
+  //                       (the same as admin=true in settings.ini)
   //   --embedded          run the server inside this process (solo play)
   //   --pack-trial        with --embedded: rounds are Mythic+ pack trials
   //   --connect <host>    server address, "host" or "host:port" (default
@@ -221,6 +224,9 @@ int main(int argc, char* argv[]) {
         Logger::error("--couch-slot takes 0 (left) or 1 (right)");
         return EXIT_FAILURE;
       }
+    } else if (arg == "--admin") {
+      // Admin mode (AdminMode.h): Start a hosted run with 1 to 3 humans.
+      AdminMode::enable();
     } else if (arg == "--start-at-heroes") {
       // Solo with AI relaunches the client with this (see HomeScreen.h).
       startAtHeroes = true;

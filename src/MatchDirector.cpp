@@ -538,6 +538,15 @@ int MatchDirector::connectedHumans() const {
 
 void MatchDirector::updateLobby(float dtMs) {
   (void)dtMs;
+  if (fullCrewHumans > 0) {
+    // A hosted run: it starts when enough humans have locked in, or when an
+    // admin client starts it with fewer (CPU heroes take the empty roles
+    // in startIntro). Nobody else can start it early, host or not.
+    const bool full = humanParticipantCount() >= fullCrewHumans;
+    if ((full || startRequested) && humanParticipantCount() >= 1) startIntro();
+    startRequested = false;
+    return;
+  }
   // Co-op: the host launches the run (Start in the lobby), so nobody is
   // pulled into the crash while a friend is still choosing. Whoever has not
   // picked by then drops in at the ship when they do (late join).
@@ -620,6 +629,7 @@ void MatchDirector::updateIntro(float dtMs) {
 bool MatchDirector::packTrialMode = false;
 bool MatchDirector::trainingMode = false;
 bool MatchDirector::instanceMode = false;
+int MatchDirector::fullCrewHumans = 0;
 
 void MatchDirector::setInstanceMap(int forcesRequired, float finishX,
                                    float finishY, float finishR) {
@@ -1597,8 +1607,23 @@ void MatchDirector::onCharacterSelected(Player& player, uint32_t characterId) {
   if (joiningLate) fillCrew();
 }
 
-void MatchDirector::onReady(Player& player, bool ready) {
+void MatchDirector::onReady(Player& player, bool ready, bool admin) {
   player.ready = ready;
+  if (currentPhase == MatchPhase::Lobby && fullCrewHumans > 0) {
+    // Any locked-in admin client may start, host or not: the host is only
+    // whoever connected first, and the admin may be someone else.
+    if (ready && admin && isParticipant(player) && !isCpuPlayer(player.id)) {
+      startRequested = true;
+      Logger::info("Match: admin " + std::to_string(player.id) +
+                   " started the run with " +
+                   std::to_string(humanParticipantCount()) + " human(s)");
+    } else if (ready && isParticipant(player)) {
+      Logger::info("Match: player " + std::to_string(player.id) +
+                   " pressed Start, not an admin: waiting for " +
+                   std::to_string(fullCrewHumans) + " players");
+    }
+    return;
+  }
   // In the lobby, the host's ready is Start (ArenaView::drawLobby).
   if (currentPhase == MatchPhase::Lobby && ready && player.id == hostId() &&
       isParticipant(player)) {
@@ -2184,6 +2209,7 @@ MatchStatePacket MatchDirector::buildState() const {
   packet.shipTier = static_cast<uint8_t>(tier);
   packet.bossId = bossId;
   packet.hostId = hostId();
+  packet.crewNeeded = static_cast<uint8_t>(fullCrewHumans);
   packet.stations = stations;
   if (instanceMode) {
     packet.instance = 1;

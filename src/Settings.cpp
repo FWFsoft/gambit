@@ -66,6 +66,9 @@ bool Settings::load(const std::string& filename) {
     else if (key == "host") {
       hostAddress = value;
     }
+    else if (key == "admin") {
+      admin = (value == "true" || value == "1");
+    }
     // Text
     else if (key == "language") {
       language = value.empty() ? "en" : value;
@@ -108,6 +111,8 @@ bool Settings::save(const std::string& filename) const {
 
   file << "# Direct: the host to join from the lobby (address or name[:port])\n";
   file << "host=" << hostAddress << "\n\n";
+
+  if (admin) file << "# Admin mode: start a hosted run with 1 to 3 players\nadmin=true\n\n";
 
   file << "# Text: assets/text/<language>.txt (en is always the fallback)\n";
   file << "language=" << language << "\n";
