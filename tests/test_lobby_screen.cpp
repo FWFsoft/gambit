@@ -58,10 +58,27 @@ void testActions() {
   assert(modeAction(Mode::Training, true, false) == Action::RelaunchTraining);
   assert(modeAction(Mode::Training, false, true) == Action::RelaunchTraining);
   assert(modeAction(Mode::Training, false, false) == Action::RelaunchTraining);
-  // Direct: today's hero select when talking to a server, else say no host.
+  // Direct: hero select when talking to a server (--connect wins over the
+  // saved address, saved or not); with only an in-process server, the saved
+  // host is tried, and with none saved the lobby says where to set it.
   assert(modeAction(Mode::Direct, false, false) == Action::GoToHeroSelect);
   assert(modeAction(Mode::Direct, false, true) == Action::GoToHeroSelect);
-  assert(modeAction(Mode::Direct, true, false) == Action::NoHost);
+  assert(modeAction(Mode::Direct, false, false, Link::Online, true) ==
+         Action::GoToHeroSelect);
+  assert(modeAction(Mode::Direct, true, false) == Action::NoAddress);
+  assert(modeAction(Mode::Direct, true, false, Link::Online, false) ==
+         Action::NoAddress);
+  assert(modeAction(Mode::Direct, true, false, Link::Online, true) ==
+         Action::JoinHost);
+  // An attempt already out: pressing again does not start a second one.
+  assert(modeAction(Mode::Direct, true, false, Link::Online, true, true) ==
+         Action::Joining);
+  // After a failed try the player can pick Direct again (nothing is stuck).
+  assert(modeAction(Mode::Direct, true, false, Link::Online, true, false) ==
+         Action::JoinHost);
+  // A joining flag means nothing to a client that is already connected.
+  assert(modeAction(Mode::Direct, false, false, Link::Online, true, true) ==
+         Action::GoToHeroSelect);
 
   // The link: Direct only goes on while it is up.
   assert(modeAction(Mode::Direct, false, false, Link::Online) ==
@@ -73,17 +90,26 @@ void testActions() {
   // ...and works again once it returns.
   assert(modeAction(Mode::Direct, false, false, Link::Online) ==
          Action::GoToHeroSelect);
-  // No host beats the link (an in-process server has none).
+  // An in-process server has no link to lose.
   assert(modeAction(Mode::Direct, true, false, Link::Retrying) ==
-         Action::NoHost);
+         Action::NoAddress);
+  assert(modeAction(Mode::Direct, true, false, Link::GaveUp, true) ==
+         Action::JoinHost);
   // Training and the locked modes ignore the link.
   assert(modeAction(Mode::Training, false, false, Link::Retrying) ==
          Action::RelaunchTraining);
   assert(modeAction(Mode::Ranked, false, false, Link::Retrying) ==
          Action::None);
-  // The no-host text no longer promises a re-check.
-  assert(Text::get(Text::Id::LobbyNoHost).find("restart the game") !=
-         std::string::npos);
+  // The no-address text says where to fix it, and does not tell anyone to
+  // restart: Direct tries again as often as it is picked.
+  const std::string noAddress = Text::get(Text::Id::LobbyNoAddress);
+  assert(noAddress.find("Settings") != std::string::npos);
+  assert(noAddress.find("restart") == std::string::npos);
+
+  // The relaunch for Direct carries the address and goes to hero select.
+  const auto direct = directArguments("my-host:1235");
+  assert(direct.size() == 3 && direct[0] == "--direct" &&
+         direct[1] == "my-host:1235" && direct[2] == "--start-at-heroes");
 
   const auto args = trainingArguments();
   auto hasArg = [&](const char* a) {
@@ -98,6 +124,8 @@ void testActions() {
 void testStartingMode() {
   assert(startingMode(false) == Mode::Direct);  // a host answered
   assert(startingMode(true) == Mode::Training);
+  assert(startingMode(true, true) == Mode::Direct);  // an address is saved
+  assert(startingMode(false, true) == Mode::Direct);
   assert(isLive(startingMode(true)) && isLive(startingMode(false)));
 }
 

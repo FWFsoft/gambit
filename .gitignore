@@ -77,3 +77,4 @@ tools/sprite_forge/.venv/
 
 # Local secrets (MESHY_API_KEY); .env.example is the template
 .env
+dist/

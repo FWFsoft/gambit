@@ -67,7 +67,9 @@ enum class Action {
   None,              // locked: nothing happens
   RelaunchTraining,  // start `--embedded --training` and close this window
   GoToHeroSelect,    // go on to hero select in this process
-  NoHost,            // Direct with no host to join: say so
+  NoAddress,         // Direct with no host address saved: say where to set it
+  JoinHost,          // Direct: try the saved host, and join it if it answers
+  Joining,           // Direct while an attempt is out: nothing new, say so
   LinkLost,          // Direct while the link is down and retrying: say so
   RetryLink,         // Direct after the link gave up: try again, say so
 };
@@ -78,19 +80,30 @@ enum class Link { Online, Retrying, GaveUp };
 
 // Training runs on a server inside the client process (--embedded
 // --training); a client that is not already that starts one, as Solo does.
-// Direct goes on to hero select only when this client is talking to a server
-// over the network. The Direct card ("join the host saved in Settings")
-// replaces that test with a connection to the saved address.
-// The Direct card replaces the NoHost / link checks with a live attempt.
+//
+// Direct has three ways in, by what this client already is:
+//  - Talking to a server over the network (started with --connect, or a
+//    server answered at startup): it is connected, so go on to hero select.
+//    --connect wins over the saved address for that launch.
+//  - Running its own in-process server (no flags, no server found), with a
+//    host address saved in Settings: try that host without freezing the
+//    window (DirectJoin). If it answers, a new client joins it
+//    (directArguments) and this window closes. `joining`: an attempt is
+//    already out, so a second press does nothing.
+//  - Running its own server and no address saved: say where to set it.
 inline Action modeAction(Mode mode, bool embeddedServer, bool trainingMode,
-                         Link link = Link::Online) {
+                         Link link = Link::Online, bool hostSaved = false,
+                         bool joining = false) {
   if (!isLive(mode)) return Action::None;
   switch (mode) {
     case Mode::Training:
       return embeddedServer && trainingMode ? Action::GoToHeroSelect
                                             : Action::RelaunchTraining;
     case Mode::Direct:
-      if (embeddedServer) return Action::NoHost;
+      if (embeddedServer) {
+        if (joining) return Action::Joining;
+        return hostSaved ? Action::JoinHost : Action::NoAddress;
+      }
       if (link == Link::Retrying) return Action::LinkLost;
       if (link == Link::GaveUp) return Action::RetryLink;
       return Action::GoToHeroSelect;
@@ -105,9 +118,17 @@ inline std::vector<std::string> trainingArguments() {
   return {"--embedded", "--training", "--start-at-heroes"};
 }
 
-// Where focus starts: Direct when a host is there to join, else Training.
-inline Mode startingMode(bool embeddedServer) {
-  return embeddedServer ? Mode::Training : Mode::Direct;
+// The arguments of the new client for Direct: --direct joins that host (like
+// --connect) but, if the host has vanished since it answered, falls back to
+// the home screen and its lobby with a note instead of exiting.
+inline std::vector<std::string> directArguments(const std::string& address) {
+  return {"--direct", address, "--start-at-heroes"};
+}
+
+// Where focus starts: Direct when there is a host to join (a server this
+// client is talking to, or an address saved), else Training.
+inline Mode startingMode(bool embeddedServer, bool hostSaved = false) {
+  return embeddedServer && !hostSaved ? Mode::Training : Mode::Direct;
 }
 
 struct Slot {

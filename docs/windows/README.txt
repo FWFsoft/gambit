@@ -20,25 +20,42 @@ invite to their Tailscale network and the address of their server.
    game needs its "assets" folder next to it.
 
 
-3. RUN AND CONNECT
+3. SAVE THE HOST'S ADDRESS (once)
 
-   In the folder, double-click "Connect.bat".
-   Type the server address the host gave you (for example 100.101.102.103
-   or the host's machine name, like noah-desktop) and press Enter.
+   Double-click "Client.exe". If Windows says "Windows protected your PC":
+   click "More info", then "Run anyway". The build is not signed.
 
-   If Windows says "Windows protected your PC": click "More info", then
-   "Run anyway". The build is not signed.
+   Press any key at the title screen. On the home screen open "Settings".
+   Under "Direct", click the "Host address" box and type the address the
+   host gave you (for example 100.101.102.103, or the host's machine name,
+   like my-host), then press Enter. It is saved: you do not type it again,
+   even after you close the game. Click "Done".
 
-   The title screen comes up. Press any key: you are in the lobby, and
-   the host sees you join. Pick a character with a green frame. The host
-   starts the run.
+   To join a port other than 1234, add it: 100.101.102.103:1235.
 
-   From a command prompt, the same thing is:
+
+4. JOIN
+
+   Home screen, "Play". In the lobby pick "Direct". The game says
+   "Reaching <address>..." and the window stays live; Esc or "Cancel"
+   stops it. When the host answers, the game window reopens on the
+   character select screen, in the host's lobby. Up to four players share
+   one lobby. Pick a character with a green frame. The host starts the run.
+
+   If the host does not answer, a line under the modes says so: check the
+   address in Settings, start the host, then pick Direct again. You do not
+   have to restart the game.
+
+   From a command prompt you can skip all this:
        Client.exe --connect <address>
 
 
 IF IT DOES NOT CONNECT
 
+   - "No host address. Set one in Settings.": you have not saved one yet
+     (step 3).
+   - "Could not find ...": the name is not known. Use the host's Tailscale
+     IP address instead, or check the spelling.
    - Is Tailscale "Connected", on both your PC and the host's?
    - Can you reach the host? In a command prompt: tailscale ping <address>
    - Is the host's server running? It listens on UDP port 1234.
