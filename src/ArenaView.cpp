@@ -753,22 +753,38 @@ std::string actionClip(const std::string& character, int slot,
     }
   }
   if (character == "Wade") {
-    // The server picks the punch (Arena::WadeForm); play what it threw.
-    switch (slot) {
-      case 0: {
-        static const char* PUNCHES[Arena::WadeForm::PunchCount] = {
-            "jab", "cross", "hook_L", "hook_R", "cross_body", "hook_body"};
-        return PUNCHES[variant < Arena::WadeForm::PunchCount ? variant : 0];
-      }
-      case 1:
-        return variant == Arena::WadeForm::RearUppercut ? "uppercut_R"
-                                                        : "uppercut_L";
-      case 2:
-        return variant == Arena::WadeForm::Haymaker ? "haymaker" : "slip";
-      case 3:
-        return "roll";
-      default:
-        return "cross";
+    // The server picks the form (Arena::WadeForm); play what it threw.
+    // Stand-ins from his first boxing clips until the Mixamo set is in
+    // (docs/design/wade-kit.md; art/models/README.md, Wade's list).
+    switch (variant) {
+    case Arena::WadeForm::Jab:
+    case Arena::WadeForm::Paw:
+      return "jab";
+    case Arena::WadeForm::Cross:
+      return "cross";
+    case Arena::WadeForm::LeadHook:
+      return "hook_L";
+    case Arena::WadeForm::RearHook:
+      return "hook_R";
+    case Arena::WadeForm::BodyJab:
+    case Arena::WadeForm::BodyCross:
+      return "cross_body";
+    case Arena::WadeForm::LiverShot:
+      return "hook_body";
+    case Arena::WadeForm::Uppercut:
+    case Arena::WadeForm::FinalRound:
+      return "uppercut_R";
+    case Arena::WadeForm::Step:
+      return "roll";
+    case Arena::WadeForm::Slip:
+    case Arena::WadeForm::Guard:
+      return "slip";
+    case Arena::WadeForm::GuardRelease:
+      return "haymaker";
+    case Arena::WadeForm::Rise:
+      return "uppercut_L";
+    default:
+      return ""; // the stool, a call taken, the nod: no clip yet
     }
   }
   if (character == "Suds") {

@@ -1,0 +1,183 @@
+#pragma once
+
+#include <cstdint>
+
+// Wade, the Boxer (docs/design/wade-kit.md). Every number in the dossier is
+// a first-pass proposal, kept here as config so it can be tuned without
+// touching the kit (src/CharacterKits.cpp, WadeKit). Where a value here
+// differs from the dossier, the comment says why.
+
+namespace Config {
+namespace Wade {
+
+// ---- Gas: a stamina bar that punches spend ---------------------------------
+constexpr float GAS_MAX = 100.0f;
+constexpr float GAS_REGEN = 12.0f; // a second, while fresh
+
+// ---- Rounds and fatigue ----------------------------------------------------
+// The round clock counts only time in combat: within this long of his last
+// hit landed or taken.
+constexpr float COMBAT_MS = 5000.0f;
+// No fatigue for the first 30 s of combat time in a round, full by 90 s.
+constexpr float FATIGUE_START_MS = 30000.0f;
+constexpr float FATIGUE_FULL_MS = 90000.0f;
+// At full fatigue.
+constexpr float FATIGUE_GAS_REGEN_CUT = 0.50f;
+constexpr float FATIGUE_DAMAGE_CUT = 0.20f;
+constexpr float FATIGUE_SPEED_CUT = 0.15f; // punches come slower
+constexpr float FATIGUE_DAMAGE_TAKEN = 0.20f;
+
+// ---- Momentum: a tug-of-war from the back foot to on top --------------------
+constexpr float MOMENTUM_MAX = 100.0f;
+constexpr float ON_TOP = 40.0f;     // at or above: on top
+constexpr float BACK_FOOT = -40.0f; // at or below: on the back foot
+constexpr float MOMENTUM_PUNCH = 2.0f;
+constexpr float MOMENTUM_CROSS = 4.0f;
+constexpr float MOMENTUM_CALLED_COMBO = 12.0f;
+// A real combination that is not the corner's call (1-2, 1-2-3, 2-3-2,
+// body then head...). Not in the dossier ("real boxing combos pay off"
+// gives no number): half a called combo, so the call stays worth more.
+constexpr float MOMENTUM_COMBO = 6.0f;
+constexpr float MOMENTUM_COUNTER = 25.0f;
+// Hit taken: this much per 5% of his max health.
+constexpr float MOMENTUM_HIT_PER_5PCT = 5.0f;
+constexpr float MOMENTUM_WHIFF = 3.0f;
+// Drift toward the back foot once fatigue starts, rising to the second at
+// full fatigue (a second).
+constexpr float MOMENTUM_DRIFT_START = 1.0f;
+constexpr float MOMENTUM_DRIFT_FULL = 3.0f;
+constexpr float MOMENTUM_KO = 8.0f; // the knockout flourish
+// Party synergy: punches on a Poise-broken (Off Balance) enemy give this
+// many times the momentum.
+constexpr float MOMENTUM_OFF_BALANCE_MULT = 2.0f;
+
+// ---- Called combos ---------------------------------------------------------
+// A combination counts if each punch lands within this of the last.
+constexpr float COMBO_WINDOW_MS = 1200.0f;
+// A Footwork step keeps it alive: a punch this soon after the step counts.
+constexpr float COMBO_STEP_GRACE_MS = 400.0f;
+// Landing the corner's call: its last punch hits this much harder.
+constexpr float CALLED_COMBO_DAMAGE = 1.25f;
+
+// ---- Worn Down: body shots make them fold later -----------------------------
+constexpr int WORN_MAX = 5;
+constexpr float WORN_MS = 8000.0f;       // refreshed by each body shot
+constexpr float WORN_HEAD_BONUS = 0.04f; // a stack, on head shots
+
+// ---- The punches -----------------------------------------------------------
+// Pawing Jab (auto): free, never part of a combination. It lands at once.
+constexpr float PAW_DAMAGE = 8.0f;
+constexpr float PAW_SWING_MS = 800.0f;
+constexpr float PAW_REACH = 90.0f;
+// Q Jab (1).
+constexpr float JAB_DAMAGE = 14.0f;
+constexpr float JAB_GAS = 8.0f;
+constexpr float JAB_LOCKOUT_MS = 350.0f;
+constexpr float JAB_REACH = 110.0f;
+// W Cross (2).
+constexpr float CROSS_DAMAGE = 30.0f;
+constexpr float CROSS_GAS = 15.0f;
+constexpr float CROSS_COOLDOWN_MS = 2000.0f;
+constexpr float CROSS_REACH = 95.0f;
+// E Hook (3): a wide arc that hits the pack.
+constexpr float HOOK_DAMAGE = 22.0f;
+constexpr float HOOK_GAS = 20.0f;
+constexpr float HOOK_COOLDOWN_MS = 1500.0f;
+constexpr float HOOK_REACH = 90.0f;
+constexpr float HOOK_ARC_DEGREES = 140.0f;
+constexpr int HOOK_MAX_TARGETS = 5;
+// Shift-Q Body Jab.
+constexpr float BODY_JAB_DAMAGE = 10.0f;
+constexpr float BODY_JAB_GAS = 8.0f;
+constexpr float BODY_JAB_REACH = 100.0f;
+constexpr int BODY_JAB_WORN = 1;
+// Shift-W Body Cross. The dossier's 30% slow: Slow comes in 20% stacks, so
+// one stack (20%), below the Liver Shot's two (40%).
+constexpr float BODY_CROSS_DAMAGE = 22.0f;
+constexpr float BODY_CROSS_GAS = 15.0f;
+constexpr float BODY_CROSS_REACH = 95.0f;
+constexpr int BODY_CROSS_WORN = 2;
+constexpr int BODY_CROSS_SLOW_STACKS = 1;
+constexpr float BODY_CROSS_SLOW_MS = 2000.0f;
+// Shift-E Liver Shot: cashes in every Worn Down stack.
+constexpr float LIVER_DAMAGE = 25.0f;
+constexpr float LIVER_PER_STACK = 15.0f;
+constexpr float LIVER_GAS = 22.0f;
+constexpr float LIVER_REACH = 90.0f;
+constexpr int LIVER_SLOW_STACKS = 2; // 40%
+constexpr float LIVER_SLOW_MS = 2000.0f;
+// A punch aimed at the cursor takes the enemy nearest the cursor within its
+// reach, in this cone toward the cursor.
+constexpr float PUNCH_CONE_DEGREES = 70.0f;
+
+// ---- D Footwork ------------------------------------------------------------
+constexpr float STEP_DISTANCE = 120.0f;
+constexpr float STEP_MS = 150.0f;
+constexpr int STEP_CHARGES = 2;
+constexpr float STEP_RECHARGE_MS = 6000.0f;
+constexpr float STEP_GAS = 3.0f;
+
+// ---- Shift-D Slip ----------------------------------------------------------
+constexpr float SLIP_MS = 400.0f;
+constexpr float SLIP_BACK_FOOT_MS = 600.0f;
+constexpr float SLIP_COOLDOWN_MS = 8000.0f;
+constexpr float COUNTER_WINDOW_MS = 1500.0f;
+constexpr float COUNTER_DAMAGE = 1.75f;
+
+// ---- F Power Shot (the uppercut) --------------------------------------------
+constexpr float POWER_MOMENTUM = 40.0f; // spent
+constexpr float POWER_WINDUP_MS = 250.0f;
+constexpr float POWER_DAMAGE = 90.0f;
+constexpr float POWER_REACH = 90.0f;
+constexpr float POWER_KNOCKBACK = 90.0f;
+constexpr float POWER_GAS = 25.0f;
+constexpr float POWER_COOLDOWN_MS = 6000.0f;
+
+// ---- Shift-F Go to the Corner ----------------------------------------------
+constexpr int CORNER_TICKS = 8;
+constexpr float CORNER_TICK_MS = 500.0f;
+constexpr float CORNER_COOLDOWN_MS = 15000.0f;
+constexpr float BELL_SPEED = 1.40f; // the speed burst after the bell
+constexpr float BELL_MS = 2500.0f;
+// How many calls the corner offers each time he sits.
+constexpr int CALLS_OFFERED = 3;
+// Each call's lean: a small bonus for the round he takes it in. The
+// dossier names three leans ("keep your hands up", "work the body", "go for
+// the knockout"); the other three calls and every value here are new.
+constexpr float LEAN_HANDS_UP_BLOCK = 0.15f;  // 1-1-2: Guard blocks more
+constexpr float LEAN_JAB_GAS = 0.5f;          // 1-2-3: jabs cost half
+constexpr float LEAN_BODY_GAS = 0.75f;        // work the body: body shots
+constexpr float LEAN_KNOCKOUT_POWER = 1.20f;  // go for the KO: Power Shot
+constexpr float LEAN_WORN_EXTRA_MS = 4000.0f; // body then head: Worn Down
+constexpr float LEAN_STEP_RECHARGE = 1.5f;    // 1-2, then move: Footwork
+
+// ---- Shift-R Guard (and the clinch) ----------------------------------------
+constexpr float GUARD_MAX_MS = 3000.0f;
+constexpr float GUARD_BLOCK = 0.60f; // less damage from the front
+constexpr float GUARD_BLOCK_BACK_FOOT = 0.75f;
+constexpr float GUARD_SPEED = 0.5f;
+constexpr float GUARD_GAS_PER_S = 5.0f;
+constexpr float GUARD_COOLDOWN_MS = 10000.0f; // from when he lets go
+constexpr float GUARD_RELEASE_BASE = 30.0f;
+constexpr float GUARD_RELEASE_SHARE = 0.60f; // of the damage soaked
+constexpr float GUARD_RELEASE_CAP = 120.0f;
+constexpr float GUARD_RELEASE_REACH = 110.0f;
+constexpr float GUARD_RELEASE_CONE_DEGREES = 60.0f;
+constexpr float CLINCH_REACH = 60.0f; // to the enemy's edge
+constexpr float CLINCH_GAS_PER_S = 15.0f;
+
+// ---- R The Final Round (ultimate) ------------------------------------------
+constexpr float FINAL_ROUND_MS = 12000.0f;
+constexpr float FINAL_ROUND_COOLDOWN_MS = 100000.0f;
+constexpr float FINAL_ROUND_GAS_COST = 0.5f;
+
+// ---- Beat the Count (passive) ----------------------------------------------
+constexpr float COUNT_MS = 9000.0f; // the ref counts 1 to 9
+constexpr float COUNT_ALLY_REACH = 250.0f;
+constexpr float COUNT_ALLY_SPEED = 0.5f; // +50% count speed per ally near
+constexpr float COUNT_RISE_HEALTH = 0.40f;
+constexpr float COUNT_RISE_UNTOUCHABLE_MS = 1500.0f;
+constexpr float COUNT_COOLDOWN_MS = 180000.0f;
+
+} // namespace Wade
+} // namespace Config

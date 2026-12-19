@@ -24,10 +24,11 @@
 #include "EffectTracker.h"
 #include "EventBus.h"
 #include "Logger.h"
+#include "Text.h"
 #include "Texture.h"
 #include "TextureManager.h"
 #include "config/ScreenConfig.h"
-#include "Text.h"
+#include "config/WadeConfig.h"
 
 using namespace ArenaDraw;
 
@@ -625,6 +626,53 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
     const float away = ball == MINA_BALL_RETURNING ? -1.0f : 1.0f;
     drawBall(at, 11.0f, full, heat, false, (mina.kitX - fx) * away,
              (mina.kitY - fy) * away, moving);
+  }
+
+  // Wade (docs/design/wade-kit.md), for everyone: down and counting (the
+  // ref's number over him, big, so the crew comes to shout him up), on the
+  // stool (the bucket's ring), and on top (a gold ring at his feet).
+  for (const auto &[id, view] : arena->players()) {
+    if (view.state.characterId != Arena::CharacterId::Wade)
+      continue;
+    const PlayerState &wade = view.state;
+    if (wade.health <= 0.0f)
+      continue;
+    using namespace Arena::Tuning;
+    float fx = wade.x, fy = wade.y;
+    positionOf(id, fx, fy);
+    if (!inSight(fx, fy))
+      continue;
+    const ImVec2 feet = toScreen(fx, fy);
+    const float head = heightOf(wade.characterId);
+    if (wade.kitMode & WADE_DOWN_BIT) {
+      const int count = std::clamp(static_cast<int>(wade.propY) + 1, 1, 9);
+      char n[4];
+      std::snprintf(n, sizeof(n), "%d", count);
+      const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 6.0f);
+      const ImVec2 c(feet.x, feet.y - head - 26.0f);
+      dl->AddCircleFilled(c, 20.0f, IM_COL32(10, 8, 12, 220));
+      dl->AddCircle(c, 20.0f + 3.0f * pulse, IM_COL32(255, 240, 200, 230), 0,
+                    2.5f);
+      text(dl, ImVec2(c.x, c.y - 14.0f), IM_COL32(255, 245, 220, 255), 26.0f,
+           n);
+      // The reach allies shout him up from.
+      const float r = Config::Wade::COUNT_ALLY_REACH;
+      dl->AddEllipse(feet, ImVec2(r, r * 0.5f),
+                     IM_COL32(255, 240, 200, static_cast<int>(60 + 60 * pulse)),
+                     0.0f, 48, 2.0f);
+      continue;
+    }
+    if (wade.kitMode & WADE_SITTING_BIT) {
+      dl->AddEllipse(feet, ImVec2(30.0f, 13.0f), IM_COL32(120, 220, 255, 200),
+                     0.0f, 24, 2.0f);
+    }
+    const float m = wadeMomentum(wade.kitMeter);
+    if (m >= 40.0f || (wade.kitMode & WADE_FINAL_BIT)) {
+      const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 4.0f);
+      dl->AddEllipse(feet, ImVec2(26.0f, 11.0f),
+                     IM_COL32(255, 210, 90, static_cast<int>(150 + 90 * pulse)),
+                     0.0f, 24, 2.5f);
+    }
   }
 
   // Help calls: rings spreading from where the caller stood.

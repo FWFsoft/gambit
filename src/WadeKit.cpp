@@ -1,0 +1,1063 @@
+// Wade, the Boxer (Striker): docs/design/wade-kit.md. Numbers in
+// include/config/WadeConfig.h.
+//
+// One rhythm: a round starts fresh, he fades as it runs long, and going to
+// the corner ends it and resets him. Gas, fatigue and momentum all hang on
+// that round clock.
+//
+// Kits are shared per character type, so his state lives in `state`, keyed
+// by his player id, and is mirrored each tick into the replicated fields
+// (Arena::Tuning::WADE_*): gas in resource, momentum + 100 in kitMeter,
+// fatigue in kitX, the round in kitY, the corner's calls in propX, and what
+// the mode is counting in propY.
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <memory>
+#include <unordered_map>
+#include <vector>
+
+#include "AbilitySystem.h"
+#include "EffectManager.h"
+#include "EnemySystem.h"
+#include "HealthLedger.h"
+#include "config/WadeConfig.h"
+
+namespace {
+
+namespace W = Config::Wade;
+using Arena::Tuning::WadeCall;
+
+float dist(float x0, float y0, float x1, float y1) {
+  return std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+}
+
+// The punches, as a combination remembers them.
+enum Punch : uint8_t { None = 0, J, C, H, BJ, BC, L };
+
+bool isHead(Punch p) { return p == J || p == C || p == H; }
+
+// The corner's calls (Arena::Tuning::WadeCall), as punch sequences.
+struct CallDef {
+  std::array<Punch, 3> seq;
+  int length;
+};
+CallDef callDef(WadeCall call) {
+  switch (call) {
+  case WadeCall::OneOneTwo:
+    return {{J, J, C}, 3};
+  case WadeCall::OneTwoThree:
+    return {{J, C, H}, 3};
+  case WadeCall::WorkTheBody:
+    return {{BJ, BC, L}, 3};
+  case WadeCall::Knockout:
+    return {{C, H, C}, 3};
+  case WadeCall::BodyThenHead:
+    return {{BJ, BC, H}, 3};
+  case WadeCall::StickAndMove:
+    return {{J, C, None}, 2};
+  default:
+    return {{None, None, None}, 0};
+  }
+}
+
+// Real boxing combinations: they pay a little momentum even when they are
+// not the call. Mashing one punch is not one of them.
+const std::vector<std::vector<Punch>> &realCombos() {
+  static const std::vector<std::vector<Punch>> combos = {
+      {J, C},  {J, C, H}, {J, J, C}, {C, H, C},  {BJ, H},
+      {BC, H}, {BJ, C},   {L, H},    {BJ, BC, L}};
+  return combos;
+}
+
+bool endsWith(const std::vector<Punch> &seq, const Punch *tail, int n) {
+  if (static_cast<int>(seq.size()) < n)
+    return false;
+  for (int i = 0; i < n; i++) {
+    if (seq[seq.size() - n + i] != tail[i])
+      return false;
+  }
+  return true;
+}
+
+class WadeKit : public Kit {
+public:
+  static constexpr int Q = 1, Wk = 2, E = 3, SQ = 5, SW = 6, SE = 7;
+  static constexpr int ULT = 8, D = 10, F = 11, SR = 12, SD = 13, SF = 14;
+
+  struct Worn {
+    int stacks = 0;
+    float untilMs = 0.0f;
+  };
+
+  struct State {
+    float gas = W::GAS_MAX;
+    float momentum = 0.0f;
+    int round = 1;
+    float roundClockMs = 0.0f; // combat time this round
+    float lastCombatMs = -1e9f;
+    bool spent = false;   // after The Final Round, until the corner
+    float finalMs = 0.0f; // The Final Round left
+    float bellMs = 0.0f;  // the speed burst after the bell
+    // The combination in progress: punches landed, and until when the
+    // next one still counts.
+    std::vector<Punch> seq;
+    float comboUntilMs = 0.0f;
+    // The corner's calls: three offered, one taken (0 none, 1-3).
+    std::array<WadeCall, 3> offered{WadeCall::None, WadeCall::None,
+                                    WadeCall::None};
+    int taken = 0;
+    std::unordered_map<uint32_t, Worn> worn;
+    int stepCharges = W::STEP_CHARGES;
+    float stepRechargeMs = 0.0f;
+    float slipMs = 0.0f;
+    float counterMs = 0.0f;
+    bool rearHook = false;
+    // Q W E's cooldowns as of the last tick: a call taken on the stool
+    // leaves them as they were.
+    std::array<float, 3> punchCooldown{};
+    // On the stool.
+    bool sitting = false;
+    int ticksLeft = 0, ticksLanded = 0;
+    float tickMs = 0.0f;
+    // Guard.
+    bool guarding = false;
+    float soaked = 0.0f;
+    uint32_t clinchOn = 0;
+    // Beat the Count.
+    bool down = false;
+    float countMs = 0.0f;
+    float countCooldownMs = 0.0f;
+  };
+
+  // ---- casts ----------------------------------------------------------------
+  void cast(AbilityContext &ctx, int slot) override {
+    AbilitySystem &sys = ctx.sys;
+    Player &self = ctx.self;
+    State &s = of(self);
+    if (s.sitting && (slot == Q || slot == Wk || slot == E)) {
+      // Taking a call is not a punch: the key's cooldown stays as it was.
+      takeCall(sys, self, s, slot - Q + 1);
+      self.cooldownMs[slot] = s.punchCooldown[slot - Q];
+      self.castVariant = Arena::WadeForm::PickCall;
+      return;
+    }
+    switch (slot) {
+    case 0:
+      paw(sys, self, s);
+      break;
+    case Q:
+      punch(ctx, s, J);
+      break;
+    case Wk:
+      punch(ctx, s, C);
+      break;
+    case E:
+      hook(ctx, s);
+      break;
+    case SQ:
+      punch(ctx, s, BJ);
+      break;
+    case SW:
+      punch(ctx, s, BC);
+      break;
+    case SE:
+      punch(ctx, s, L);
+      break;
+    case F:
+      powerShot(sys, self, s, ctx.dirX, ctx.dirY, false);
+      break;
+    case D:
+      step(ctx, s);
+      break;
+    case SD:
+      slip(sys, self, s);
+      break;
+    case SF:
+      sit(sys, self, s);
+      break;
+    case SR:
+      releaseGuard(sys, self, s, ctx.dirX, ctx.dirY);
+      break;
+    case ULT:
+      finalRound(sys, self, s);
+      break;
+    default:
+      break;
+    }
+    // A tired fighter's punches come slower.
+    if (slot != SR && slot != SF && slot != ULT && slot != SD) {
+      const float slow = 1.0f - W::FATIGUE_SPEED_CUT * fatigue(s);
+      self.cooldownMs[slot] /= slow;
+    }
+    // The head and body forms of a punch share a cooldown.
+    const int pair = partner(slot);
+    if (pair >= 0)
+      self.cooldownMs[pair] = self.cooldownMs[slot];
+  }
+
+  bool canCast(AbilitySystem &, const Player &self, int slot) override {
+    const State *sp = peek(self);
+    if (!sp)
+      return true;
+    const State &s = *sp;
+    if (s.down)
+      return false;
+    if (s.sitting)
+      return slot == Q || slot == Wk || slot == E;
+    if (s.guarding && slot != D && slot != SR)
+      return false;
+    switch (slot) {
+    case Q:
+      return s.gas >= gasFor(s, J);
+    case Wk:
+      return s.gas >= gasFor(s, C);
+    case E:
+      return s.gas >= gasFor(s, H);
+    case SQ:
+      return s.gas >= gasFor(s, BJ);
+    case SW:
+      return s.gas >= gasFor(s, BC);
+    case SE:
+      return s.gas >= gasFor(s, L);
+    case F:
+      return (s.finalMs > 0.0f || s.momentum >= W::ON_TOP) &&
+             s.gas >= cost(s, W::POWER_GAS);
+    case D:
+      return s.stepCharges > 0 && s.gas >= W::STEP_GAS;
+    default:
+      return true;
+    }
+  }
+
+  // On the stool, Q W E take a call whatever their cooldowns.
+  bool canRecast(const Player &self, int slot) const override {
+    const State *sp = peek(self);
+    return sp && sp->sitting && (slot == Q || slot == Wk || slot == E);
+  }
+
+  bool castsDuringChannel(const Player &self, int channelSlot,
+                          int slot) const override {
+    (void)self;
+    // Footwork moves the shell.
+    return channelSlot == SR && slot == D;
+  }
+
+  // ---- Guard (held) ---------------------------------------------------------
+  void chargeTick(AbilityContext &ctx, int slot, float dtMs) override {
+    if (slot != SR)
+      return;
+    AbilitySystem &sys = ctx.sys;
+    Player &self = ctx.self;
+    State &s = of(self);
+    if (!s.guarding) {
+      s.guarding = true;
+      s.soaked = 0.0f;
+      self.castVariant = Arena::WadeForm::Guard;
+    }
+    // Up against one enemy (not a boss): a clinch.
+    s.clinchOn = 0;
+    Enemy *close = nullptr;
+    int near = 0;
+    sys.enemiesInCircle(
+        self.x, self.y, W::CLINCH_REACH + 30.0f, [&](Enemy &enemy) {
+          if (dist(self.x, self.y, enemy.x, enemy.y) - enemy.radius <=
+              W::CLINCH_REACH) {
+            near++;
+            close = &enemy;
+          }
+        });
+    if (near == 1 && close && !close->isBoss() &&
+        close->type != Arena::EnemyKind::Boss) {
+      s.clinchOn = close->id;
+      sys.applyToEnemy(*close, EffectType::Grappled, 1, self.id, 250.0f);
+      s.gas =
+          std::min(W::GAS_MAX, s.gas + W::CLINCH_GAS_PER_S * dtMs / 1000.0f);
+    } else {
+      s.gas = std::max(0.0f, s.gas - W::GUARD_GAS_PER_S * dtMs / 1000.0f);
+    }
+    // Up to 3 s, or until the gas runs out: then he lets go.
+    if (self.chargeMs >= W::GUARD_MAX_MS || s.gas <= 0.0f) {
+      self.chargeSlot = -1;
+      self.cooldownMs[SR] = W::GUARD_COOLDOWN_MS;
+      releaseGuard(sys, self, s, ctx.dirX, ctx.dirY);
+    }
+  }
+
+  // ---- damage in and out ------------------------------------------------
+  float onTakeDamage(AbilitySystem &sys, Player &self, float damage,
+                     uint32_t sourceEnemyId) override {
+    State &s = of(self);
+    if (s.down)
+      return 0.0f;
+    if (s.slipMs > 0.0f && sourceEnemyId != 0) {
+      // Slipped it: no damage, the cooldown back, the counter loaded.
+      s.slipMs = 0.0f;
+      s.counterMs = W::COUNTER_WINDOW_MS;
+      self.cooldownMs[SD] = 0.0f;
+      sys.noteGuardSlot(SD);
+      sys.creditDodge(self, damage);
+      sys.fxRing(self.x, self.y, 34.0f, VfxTheme::Steel);
+      sys.kitNote(self.id, "slip.slipped");
+      return 0.0f;
+    }
+    s.lastCombatMs = sys.nowMs();
+    float taken = damage * (1.0f + W::FATIGUE_DAMAGE_TAKEN * fatigue(s));
+    if (s.guarding && sourceEnemyId != 0) {
+      if (Enemy *from = sys.findEnemy(sourceEnemyId)) {
+        if (inFront(self, from->x, from->y)) {
+          const float block = std::min(
+              0.9f, (backFoot(s) ? W::GUARD_BLOCK_BACK_FOOT : W::GUARD_BLOCK) +
+                        (call(s) == WadeCall::OneOneTwo ? W::LEAN_HANDS_UP_BLOCK
+                                                        : 0.0f));
+          const float soaked = taken * block;
+          s.soaked += soaked;
+          taken -= soaked;
+          sys.noteGuardSlot(SR);
+        }
+      }
+    }
+    // Every 5% of his health a hit takes swings the momentum back.
+    if (s.finalMs <= 0.0f && taken > 0.0f) {
+      const float share = taken / std::max(1.0f, self.maxHealth);
+      addMomentum(s, -W::MOMENTUM_HIT_PER_5PCT * (share / 0.05f));
+    }
+    // On the stool: each hit costs him the next tick.
+    if (s.sitting && taken > 0.0f && s.ticksLeft > 0) {
+      s.ticksLeft--;
+      sys.kitNote(self.id, "corner.ticksLost");
+    }
+    return taken;
+  }
+
+  void onDealDamage(AbilitySystem &sys, Player &self, Enemy &enemy,
+                    float damage, uint32_t flags) override {
+    (void)damage;
+    (void)flags;
+    State &s = of(self);
+    s.lastCombatMs = sys.nowMs();
+    if (enemy.state == EnemyState::Dead || enemy.health <= 0.0f) {
+      knockout(sys, self, s);
+    }
+  }
+
+  // ---- Beat the Count -----------------------------------------------------
+  bool onLethal(AbilitySystem &sys, Player &self) override {
+    State &s = of(self);
+    if (s.down)
+      return true; // already counting: nothing gets through
+    if (s.countCooldownMs > 0.0f)
+      return false;
+    s.down = true;
+    s.countMs = 0.0f;
+    s.countCooldownMs = W::COUNT_COOLDOWN_MS;
+    s.sitting = false;
+    s.guarding = false;
+    s.finalMs = 0.0f;
+    self.chargeSlot = -1;
+    self.intangibleMs = std::max(self.intangibleMs, W::COUNT_MS + 500.0f);
+    self.hiddenMs = std::max(self.hiddenMs, W::COUNT_MS + 500.0f);
+    self.forcedVx = self.forcedVy = 0.0f;
+    sys.fxBurst(self.x, self.y, 70.0f, VfxTheme::Steel);
+    sys.kitNote(self.id, "count.knockdowns");
+    sys.kitSpan(self.id, -1, true, "Beat the Count");
+    return true;
+  }
+
+  float speedMultiplier(const Player &self) const override {
+    const State *sp = peek(self);
+    if (!sp)
+      return 1.0f;
+    if (sp->down || sp->sitting)
+      return 0.0f;
+    float m = 1.0f;
+    if (sp->guarding)
+      m *= W::GUARD_SPEED;
+    if (sp->bellMs > 0.0f)
+      m *= W::BELL_SPEED;
+    return m;
+  }
+
+  // ---- upkeep -------------------------------------------------------------
+  void tick(AbilitySystem &sys, Player &self, float dtMs) override {
+    State &s = of(self);
+    const float now = sys.nowMs();
+    const float secs = dtMs / 1000.0f;
+    if (self.isDead()) {
+      s.down = s.sitting = s.guarding = false;
+      mirror(self, s);
+      return;
+    }
+    s.countCooldownMs = std::max(0.0f, s.countCooldownMs - dtMs);
+    if (s.down) {
+      countTick(sys, self, s, dtMs);
+      mirror(self, s);
+      return;
+    }
+    if (self.chargeSlot != SR && s.guarding)
+      s.guarding = false;
+
+    // The round clock counts combat time only.
+    const bool inCombat = now - s.lastCombatMs <= W::COMBAT_MS;
+    if (inCombat && s.finalMs <= 0.0f && !s.sitting) {
+      s.roundClockMs += dtMs;
+      sys.kitNote(self.id, "round.combatSeconds", secs);
+    }
+    s.finalMs = std::max(0.0f, s.finalMs - dtMs);
+    s.bellMs = std::max(0.0f, s.bellMs - dtMs);
+    s.slipMs = std::max(0.0f, s.slipMs - dtMs);
+    s.counterMs = std::max(0.0f, s.counterMs - dtMs);
+
+    // Gas.
+    if (!s.guarding && !s.sitting) {
+      const float regen =
+          W::GAS_REGEN * (1.0f - W::FATIGUE_GAS_REGEN_CUT * fatigue(s));
+      s.gas = std::min(W::GAS_MAX, s.gas + regen * secs);
+    }
+    // Momentum drifts to the back foot as he tires.
+    const float f = fatigue(s);
+    if (s.finalMs > 0.0f) {
+      s.momentum = std::max(s.momentum, W::ON_TOP);
+    } else if (f > 0.0f && inCombat) {
+      const float drift =
+          W::MOMENTUM_DRIFT_START +
+          (W::MOMENTUM_DRIFT_FULL - W::MOMENTUM_DRIFT_START) * f;
+      addMomentum(s, -drift * secs);
+    }
+    // Footwork charges come back one at a time.
+    if (s.stepCharges < W::STEP_CHARGES) {
+      const float rate =
+          call(s) == WadeCall::StickAndMove ? W::LEAN_STEP_RECHARGE : 1.0f;
+      s.stepRechargeMs -= dtMs * rate;
+      if (s.stepRechargeMs <= 0.0f) {
+        s.stepCharges++;
+        s.stepRechargeMs =
+            s.stepCharges < W::STEP_CHARGES ? W::STEP_RECHARGE_MS : 0.0f;
+      }
+    }
+    // Worn Down falls off.
+    for (auto it = s.worn.begin(); it != s.worn.end();) {
+      Enemy *e = sys.findEnemy(it->first);
+      if (!e || e->state == EnemyState::Dead || it->second.untilMs <= now) {
+        it = s.worn.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    if (now > s.comboUntilMs)
+      s.seq.clear();
+    if (s.sitting)
+      stoolTick(sys, self, s, dtMs);
+
+    for (int i = 0; i < 3; i++)
+      s.punchCooldown[i] = self.cooldownMs[Q + i];
+    sys.kitNote(self.id, "gas.seconds", s.gas * secs);
+    if (onTop(s))
+      sys.kitNote(self.id, "momentum.onTopSeconds", secs);
+    if (backFoot(s))
+      sys.kitNote(self.id, "momentum.backFootSeconds", secs);
+    mirror(self, s);
+  }
+
+  void onRoundStart(Player &self) override { state[self.id] = State{}; }
+
+private:
+  std::unordered_map<uint32_t, State> state;
+
+  State &of(const Player &self) { return state[self.id]; }
+  const State *peek(const Player &self) const {
+    auto it = state.find(self.id);
+    return it == state.end() ? nullptr : &it->second;
+  }
+
+  static int partner(int slot) {
+    switch (slot) {
+    case Q:
+      return SQ;
+    case SQ:
+      return Q;
+    case Wk:
+      return SW;
+    case SW:
+      return Wk;
+    case E:
+      return SE;
+    case SE:
+      return E;
+    default:
+      return -1;
+    }
+  }
+
+  // ---- the systems ------------------------------------------------------
+  static float fatigue(const State &s) {
+    if (s.finalMs > 0.0f)
+      return 0.0f; // The Final Round: he does not tire
+    if (s.spent)
+      return 1.0f;
+    return std::clamp((s.roundClockMs - W::FATIGUE_START_MS) /
+                          (W::FATIGUE_FULL_MS - W::FATIGUE_START_MS),
+                      0.0f, 1.0f);
+  }
+  static bool onTop(const State &s) { return s.momentum >= W::ON_TOP; }
+  static bool backFoot(const State &s) { return s.momentum <= W::BACK_FOOT; }
+  static WadeCall call(const State &s) {
+    return s.taken == 0 ? WadeCall::None : s.offered[s.taken - 1];
+  }
+  static void addMomentum(State &s, float amount) {
+    s.momentum =
+        std::clamp(s.momentum + amount, -W::MOMENTUM_MAX, W::MOMENTUM_MAX);
+    if (s.finalMs > 0.0f)
+      s.momentum = std::max(s.momentum, W::ON_TOP);
+  }
+  static float cost(const State &s, float gas) {
+    return s.finalMs > 0.0f ? gas * W::FINAL_ROUND_GAS_COST : gas;
+  }
+  static float gasFor(const State &s, Punch p) {
+    float g = 0.0f;
+    switch (p) {
+    case J:
+      g = W::JAB_GAS;
+      if (call(s) == WadeCall::OneTwoThree)
+        g *= W::LEAN_JAB_GAS;
+      break;
+    case C:
+      g = W::CROSS_GAS;
+      break;
+    case H:
+      g = W::HOOK_GAS;
+      break;
+    case BJ:
+      g = W::BODY_JAB_GAS;
+      break;
+    case BC:
+      g = W::BODY_CROSS_GAS;
+      break;
+    case L:
+      g = W::LIVER_GAS;
+      break;
+    default:
+      break;
+    }
+    if (!isHead(p) && p != None && call(s) == WadeCall::WorkTheBody) {
+      g *= W::LEAN_BODY_GAS;
+    }
+    return cost(s, g);
+  }
+  static bool inFront(const Player &self, float x, float y) {
+    const float ax = self.aimX - self.x, ay = self.aimY - self.y;
+    const float bx = x - self.x, by = y - self.y;
+    return ax * bx + ay * by >= 0.0f;
+  }
+
+  // The enemy a punch aimed at the cursor lands on: the one nearest the
+  // cursor within reach, in the cone toward it; else the nearest in reach.
+  static Enemy *punchTarget(AbilitySystem &sys, const Player &self, float dirX,
+                            float dirY, float reach) {
+    Enemy *best = nullptr;
+    float bestD = 1e9f;
+    sys.enemiesInCone(
+        self.x, self.y, dirX, dirY, reach, W::PUNCH_CONE_DEGREES,
+        [&](Enemy &enemy) {
+          if (Arena::isCivilian(enemy.type) || enemy.isPrisoner()) {
+            return;
+          }
+          const float d = dist(self.aimX, self.aimY, enemy.x, enemy.y);
+          if (d < bestD) {
+            bestD = d;
+            best = &enemy;
+          }
+        });
+    return best;
+  }
+
+  // A punch landed (or is about to): the combination it extends, whether it
+  // completes the call, and the momentum it is worth. Returns the damage
+  // multiplier for this punch.
+  float land(AbilitySystem &sys, Player &self, State &s, Punch p,
+             const Enemy &on, bool &calledDone) {
+    calledDone = false;
+    const float now = sys.nowMs();
+    if (now > s.comboUntilMs)
+      s.seq.clear();
+    s.seq.push_back(p);
+    if (s.seq.size() > 6)
+      s.seq.erase(s.seq.begin());
+    s.comboUntilMs = now + W::COMBO_WINDOW_MS;
+    float mult = 1.0f;
+    const float swing =
+        on.offBalanceMs > 0.0f ? W::MOMENTUM_OFF_BALANCE_MULT : 1.0f;
+    addMomentum(s, (p == C ? W::MOMENTUM_CROSS : W::MOMENTUM_PUNCH) * swing);
+    if (s.counterMs > 0.0f) {
+      s.counterMs = 0.0f;
+      mult *= W::COUNTER_DAMAGE;
+      addMomentum(s, W::MOMENTUM_COUNTER * swing);
+      sys.fxRing(self.x, self.y, 50.0f, VfxTheme::Fire);
+      sys.kitNote(self.id, "slip.counters");
+    }
+    const CallDef def = callDef(call(s));
+    if (def.length > 0 && endsWith(s.seq, def.seq.data(), def.length)) {
+      calledDone = true;
+      mult *= W::CALLED_COMBO_DAMAGE;
+      addMomentum(s, W::MOMENTUM_CALLED_COMBO * swing);
+      s.seq.clear();
+      sys.fxRing(self.x, self.y, 70.0f, VfxTheme::Holy);
+      sys.kitNote(self.id, "combo.called");
+      return mult;
+    }
+    for (const auto &combo : realCombos()) {
+      if (endsWith(s.seq, combo.data(), static_cast<int>(combo.size()))) {
+        addMomentum(s, W::MOMENTUM_COMBO * swing);
+        sys.kitNote(self.id, "combo.real");
+        break;
+      }
+    }
+    return mult;
+  }
+
+  float punchDamage(const State &s, Punch p, uint32_t enemyId,
+                    float base) const {
+    float dmg = base * (1.0f - W::FATIGUE_DAMAGE_CUT * fatigue(s));
+    if (isHead(p) || p == None) {
+      auto it = s.worn.find(enemyId);
+      if (it != s.worn.end())
+        dmg *= 1.0f + W::WORN_HEAD_BONUS * it->second.stacks;
+    }
+    return dmg;
+  }
+
+  void addWorn(AbilitySystem &sys, const Player &self, State &s, Enemy &enemy,
+               int stacks) {
+    Worn &w = s.worn[enemy.id];
+    w.stacks = std::min(W::WORN_MAX, w.stacks + stacks);
+    w.untilMs =
+        sys.nowMs() + W::WORN_MS +
+        (call(s) == WadeCall::BodyThenHead ? W::LEAN_WORN_EXTRA_MS : 0.0f);
+    sys.kitNote(self.id, "worn.applied", static_cast<float>(stacks));
+  }
+
+  void whiff(AbilitySystem &sys, Player &self, State &s) {
+    s.seq.clear();
+    addMomentum(s, -W::MOMENTUM_WHIFF);
+    sys.kitNote(self.id, "punch.whiffs");
+  }
+
+  // The Pawing Jab lands at once, on the target the auto named.
+  void paw(AbilitySystem &sys, Player &self, State &s) {
+    self.castVariant = Arena::WadeForm::Paw;
+    Enemy *target = sys.findEnemy(self.castTargetId);
+    if (!target || target->state == EnemyState::Dead)
+      return;
+    const float d = dist(self.x, self.y, target->x, target->y);
+    const float dx = (target->x - self.x) / std::max(1.0f, d);
+    const float dy = (target->y - self.y) / std::max(1.0f, d);
+    sys.fxSlash(self.x, self.y, dx, dy, W::PAW_REACH, 40.0f, VfxTheme::Steel,
+                self.id);
+    sys.damageEnemy(self.id, *target,
+                    punchDamage(s, None, target->id, W::PAW_DAMAGE),
+                    DamageFlag::Basic | DamageFlag::Melee);
+  }
+
+  void punch(AbilityContext &ctx, State &s, Punch p) {
+    AbilitySystem &sys = ctx.sys;
+    Player &self = ctx.self;
+    float reach = 0.0f, base = 0.0f;
+    uint8_t form = 0;
+    switch (p) {
+    case J:
+      reach = W::JAB_REACH, base = W::JAB_DAMAGE;
+      form = Arena::WadeForm::Jab;
+      break;
+    case C:
+      reach = W::CROSS_REACH, base = W::CROSS_DAMAGE;
+      form = Arena::WadeForm::Cross;
+      break;
+    case BJ:
+      reach = W::BODY_JAB_REACH, base = W::BODY_JAB_DAMAGE;
+      form = Arena::WadeForm::BodyJab;
+      break;
+    case BC:
+      reach = W::BODY_CROSS_REACH, base = W::BODY_CROSS_DAMAGE;
+      form = Arena::WadeForm::BodyCross;
+      break;
+    case L:
+      reach = W::LIVER_REACH, base = W::LIVER_DAMAGE;
+      form = Arena::WadeForm::LiverShot;
+      break;
+    default:
+      assert(false && "punch() throws the single-target punches");
+      return;
+    }
+    self.castVariant = form;
+    s.gas = std::max(0.0f, s.gas - gasFor(s, p));
+    if (p == J)
+      s.stepCharges = std::min(W::STEP_CHARGES, s.stepCharges + 1);
+    sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, reach,
+                p == C || p == BC ? 36.0f : 50.0f, VfxTheme::Steel, self.id,
+                p == C || p == BC);
+    Enemy *target = punchTarget(sys, self, ctx.dirX, ctx.dirY, reach);
+    if (!target) {
+      whiff(sys, self, s);
+      return;
+    }
+    bool called = false;
+    const float mult = land(sys, self, s, p, *target, called);
+    float dmg = punchDamage(s, p, target->id, base);
+    if (p == L) {
+      auto it = s.worn.find(target->id);
+      const int stacks = it == s.worn.end() ? 0 : it->second.stacks;
+      dmg += W::LIVER_PER_STACK * stacks *
+             (1.0f - W::FATIGUE_DAMAGE_CUT * fatigue(s));
+      if (it != s.worn.end())
+        s.worn.erase(it);
+      sys.kitNote(self.id, "liver.stacksCashed", static_cast<float>(stacks));
+      sys.applyToEnemy(*target, EffectType::Slow, W::LIVER_SLOW_STACKS, self.id,
+                       W::LIVER_SLOW_MS);
+    }
+    const uint32_t targetId = target->id;
+    sys.damageEnemy(self.id, *target, dmg * mult, DamageFlag::Melee);
+    Enemy *still = sys.findEnemy(targetId);
+    if (still && still->state != EnemyState::Dead) {
+      if (p == BJ)
+        addWorn(sys, self, s, *still, W::BODY_JAB_WORN);
+      if (p == BC) {
+        addWorn(sys, self, s, *still, W::BODY_CROSS_WORN);
+        sys.applyToEnemy(*still, EffectType::Slow, W::BODY_CROSS_SLOW_STACKS,
+                         self.id, W::BODY_CROSS_SLOW_MS);
+      }
+    }
+    if (called && s.finalMs > 0.0f) {
+      powerShot(sys, self, s, ctx.dirX, ctx.dirY, true);
+    }
+  }
+
+  void hook(AbilityContext &ctx, State &s) {
+    AbilitySystem &sys = ctx.sys;
+    Player &self = ctx.self;
+    s.rearHook = !s.rearHook;
+    self.castVariant =
+        s.rearHook ? Arena::WadeForm::RearHook : Arena::WadeForm::LeadHook;
+    s.gas = std::max(0.0f, s.gas - gasFor(s, H));
+    sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
+                W::HOOK_ARC_DEGREES, VfxTheme::Steel, self.id, s.rearHook);
+    std::vector<uint32_t> hit;
+    sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
+                      W::HOOK_ARC_DEGREES * 0.5f, [&](Enemy &enemy) {
+                        if (Arena::isCivilian(enemy.type) ||
+                            enemy.isPrisoner()) {
+                          return;
+                        }
+                        hit.push_back(enemy.id);
+                      });
+    if (hit.empty()) {
+      whiff(sys, self, s);
+      return;
+    }
+    // The nearest first, up to five.
+    std::sort(hit.begin(), hit.end(), [&](uint32_t a, uint32_t b) {
+      Enemy *ea = sys.findEnemy(a);
+      Enemy *eb = sys.findEnemy(b);
+      return dist(self.x, self.y, ea->x, ea->y) <
+             dist(self.x, self.y, eb->x, eb->y);
+    });
+    if (static_cast<int>(hit.size()) > W::HOOK_MAX_TARGETS) {
+      hit.resize(W::HOOK_MAX_TARGETS);
+    }
+    bool called = false;
+    const float mult = land(sys, self, s, H, *sys.findEnemy(hit[0]), called);
+    for (uint32_t id : hit) {
+      Enemy *enemy = sys.findEnemy(id);
+      if (!enemy || enemy->state == EnemyState::Dead)
+        continue;
+      sys.damageEnemy(self.id, *enemy,
+                      punchDamage(s, H, id, W::HOOK_DAMAGE) * mult,
+                      DamageFlag::Melee);
+    }
+    if (called && s.finalMs > 0.0f) {
+      powerShot(sys, self, s, ctx.dirX, ctx.dirY, true);
+    }
+  }
+
+  void powerShot(AbilitySystem &sys, Player &self, State &s, float dirX,
+                 float dirY, bool free) {
+    if (!free) {
+      if (s.finalMs <= 0.0f)
+        addMomentum(s, -W::POWER_MOMENTUM);
+      s.gas = std::max(0.0f, s.gas - cost(s, W::POWER_GAS));
+    }
+    self.castVariant = Arena::WadeForm::Uppercut;
+    if (free) {
+      // A called combination in The Final Round ends in one: tell clients.
+      GameEventPacket cast;
+      cast.kind = GameEventKind::AbilityCast;
+      cast.sourceId = self.id;
+      cast.x = self.x;
+      cast.y = self.y;
+      cast.x2 = self.x + dirX * 100.0f;
+      cast.y2 = self.y + dirY * 100.0f;
+      cast.value = W::POWER_WINDUP_MS + 200.0f;
+      cast.param = static_cast<uint8_t>(F);
+      cast.extraId = Arena::WadeForm::Uppercut;
+      sys.emit(cast);
+    }
+    // Planted for the wind-up.
+    self.forcedVx = self.forcedVy = 0.0f;
+    self.forcedGhost = false;
+    self.forcedMs = std::max(self.forcedMs, W::POWER_WINDUP_MS);
+    sys.fxTelegraphCone(self.x, self.y, dirX, dirY, W::POWER_REACH, 25.0f,
+                        W::POWER_WINDUP_MS);
+    const uint32_t selfId = self.id;
+    AbilitySystem *sp = &sys;
+    const bool knockout = call(s) == WadeCall::Knockout;
+    sys.schedule(
+        W::POWER_WINDUP_MS, [this, sp, selfId, dirX, dirY, knockout]() {
+          Player *me = sp->findPlayer(selfId);
+          if (!me || !me->isAlive())
+            return;
+          State &st = of(*me);
+          if (st.down)
+            return;
+          Enemy *target = punchTarget(*sp, *me, dirX, dirY, W::POWER_REACH);
+          sp->fxSlash(me->x, me->y, dirX, dirY, W::POWER_REACH, 40.0f,
+                      VfxTheme::Fire, me->id);
+          if (!target) {
+            whiff(*sp, *me, st);
+            return;
+          }
+          bool called = false;
+          const float mult = land(*sp, *me, st, None, *target, called);
+          float dmg = punchDamage(st, None, target->id, W::POWER_DAMAGE) * mult;
+          if (knockout)
+            dmg *= W::LEAN_KNOCKOUT_POWER;
+          sp->fxBurst(target->x, target->y, 50.0f, VfxTheme::Fire);
+          sp->knockbackEnemy(*target, me->x, me->y, W::POWER_KNOCKBACK);
+          sp->damageEnemy(selfId, *target, dmg, DamageFlag::Melee);
+          sp->kitNote(selfId, "power.landed");
+        });
+  }
+
+  void step(AbilityContext &ctx, State &s) {
+    AbilitySystem &sys = ctx.sys;
+    Player &self = ctx.self;
+    self.castVariant = Arena::WadeForm::Step;
+    s.gas = std::max(0.0f, s.gas - W::STEP_GAS);
+    if (s.stepCharges == W::STEP_CHARGES)
+      s.stepRechargeMs = W::STEP_RECHARGE_MS;
+    s.stepCharges--;
+    const float d = dist(self.x, self.y, self.aimX, self.aimY);
+    const float reach = std::min(W::STEP_DISTANCE, std::max(30.0f, d));
+    sys.dashPlayer(self, ctx.dirX, ctx.dirY, reach, W::STEP_MS, false);
+    // Stepping between punches keeps the combination alive.
+    if (!s.seq.empty() && sys.nowMs() <= s.comboUntilMs) {
+      s.comboUntilMs = std::max(s.comboUntilMs, sys.nowMs() + W::STEP_MS +
+                                                    W::COMBO_STEP_GRACE_MS);
+    }
+  }
+
+  void slip(AbilitySystem &sys, Player &self, State &s) {
+    self.castVariant = Arena::WadeForm::Slip;
+    s.slipMs = backFoot(s) ? W::SLIP_BACK_FOOT_MS : W::SLIP_MS;
+    sys.fxRing(self.x, self.y, 40.0f, VfxTheme::Steel);
+  }
+
+  void releaseGuard(AbilitySystem &sys, Player &self, State &s, float dirX,
+                    float dirY) {
+    if (!s.guarding)
+      return;
+    s.guarding = false;
+    s.clinchOn = 0;
+    self.castVariant = Arena::WadeForm::GuardRelease;
+    const float dmg =
+        std::min(W::GUARD_RELEASE_CAP,
+                 W::GUARD_RELEASE_BASE + W::GUARD_RELEASE_SHARE * s.soaked);
+    sys.kitNote(self.id, "guard.soaked", s.soaked);
+    s.soaked = 0.0f;
+    sys.fxCone(self.x, self.y, dirX, dirY, W::GUARD_RELEASE_REACH,
+               W::GUARD_RELEASE_CONE_DEGREES, VfxTheme::Steel);
+    sys.enemiesInCone(self.x, self.y, dirX, dirY, W::GUARD_RELEASE_REACH,
+                      W::GUARD_RELEASE_CONE_DEGREES * 0.5f, [&](Enemy &enemy) {
+                        if (Arena::isCivilian(enemy.type) ||
+                            enemy.isPrisoner()) {
+                          return;
+                        }
+                        sys.damageEnemy(self.id, enemy, dmg, DamageFlag::Melee);
+                      });
+  }
+
+  void sit(AbilitySystem &sys, Player &self, State &s) {
+    self.castVariant = Arena::WadeForm::Sit;
+    s.sitting = true;
+    s.ticksLeft = W::CORNER_TICKS;
+    s.ticksLanded = 0;
+    s.tickMs = 0.0f;
+    // Spent after The Final Round: as tired as a full round, until the
+    // stool clears it a tick at a time.
+    if (s.spent) {
+      s.spent = false;
+      s.roundClockMs = std::max(s.roundClockMs, W::FATIGUE_FULL_MS);
+    }
+    // Three calls for the next round, no two alike.
+    std::array<int, static_cast<int>(WadeCall::Count) - 1> pool{};
+    for (size_t i = 0; i < pool.size(); i++)
+      pool[i] = static_cast<int>(i) + 1;
+    for (int i = 0; i < W::CALLS_OFFERED; i++) {
+      const int left = static_cast<int>(pool.size()) - i;
+      int pick = i + static_cast<int>(sys.random01() * left);
+      pick = std::min(pick, static_cast<int>(pool.size()) - 1);
+      std::swap(pool[i], pool[pick]);
+      s.offered[i] = static_cast<WadeCall>(pool[i]);
+    }
+    s.taken = 0;
+    sys.fxRing(self.x, self.y, 60.0f, VfxTheme::Neutral);
+    sys.kitNote(self.id, "corner.sits");
+    sys.kitSpan(self.id, SF, true, "on the stool");
+  }
+
+  void takeCall(AbilitySystem &sys, Player &self, State &s, int which) {
+    assert(which >= 1 && which <= W::CALLS_OFFERED);
+    s.taken = which;
+    sys.fxRing(self.x, self.y, 30.0f, VfxTheme::Holy);
+  }
+
+  void stoolTick(AbilitySystem &sys, Player &self, State &s, float dtMs) {
+    s.tickMs += dtMs;
+    while (s.tickMs >= W::CORNER_TICK_MS && s.ticksLeft > 0) {
+      s.tickMs -= W::CORNER_TICK_MS;
+      s.ticksLeft--;
+      s.ticksLanded++;
+      s.gas = std::min(W::GAS_MAX, s.gas + W::GAS_MAX / W::CORNER_TICKS);
+      s.roundClockMs =
+          std::max(0.0f, s.roundClockMs - W::FATIGUE_FULL_MS / W::CORNER_TICKS);
+    }
+    if (s.ticksLeft > 0)
+      return;
+    // The bell: a new round.
+    s.sitting = false;
+    s.momentum = 0.0f;
+    s.round++;
+    s.seq.clear();
+    if (s.taken == 0)
+      s.taken = 1; // no pick: the corner's first call
+    s.bellMs = W::BELL_MS;
+    sys.fxRing(self.x, self.y, 90.0f, VfxTheme::Holy);
+    sys.kitNote(self.id, "corner.ticksLanded",
+                static_cast<float>(s.ticksLanded));
+    sys.kitSpan(self.id, SF, false, "the bell");
+  }
+
+  void finalRound(AbilitySystem &sys, Player &self, State &s) {
+    self.castVariant = Arena::WadeForm::FinalRound;
+    s.finalMs = W::FINAL_ROUND_MS;
+    s.spent = true; // when it ends: fully tired until the corner
+    s.momentum = std::max(s.momentum, W::ON_TOP);
+    sys.fxBurst(self.x, self.y, 120.0f, VfxTheme::Holy);
+    sys.kitNote(self.id, "finalRound.casts");
+  }
+
+  void knockout(AbilitySystem &sys, Player &self, State &s) {
+    // Quiet and earned: a nod and a glove tap, and a little momentum.
+    addMomentum(s, W::MOMENTUM_KO);
+    sys.kitNote(self.id, "ko.count");
+  }
+
+  void countTick(AbilitySystem &sys, Player &self, State &s, float dtMs) {
+    // If the whole party is down during the count, he stays down.
+    int others = 0, standing = 0, near = 0;
+    for (auto &[id, p] : sys.allPlayers()) {
+      if (id == self.id || p.characterId == 0 || p.trainingDummy)
+        continue;
+      others++;
+      if (p.isAlive()) {
+        standing++;
+        if (dist(self.x, self.y, p.x, p.y) <= W::COUNT_ALLY_REACH)
+          near++;
+      }
+    }
+    if (others > 0 && standing == 0) {
+      s.down = false;
+      HealthLedger::record(
+          {self.id, HealthLedger::Cause::KitCost, self.health, 0, -1});
+      self.health = 0.0f;
+      self.deathSeen = true;
+      self.intangibleMs = self.hiddenMs = 0.0f;
+      sys.kitSpan(self.id, -1, false, "stayed down");
+      return;
+    }
+    self.intangibleMs = std::max(self.intangibleMs, 200.0f);
+    self.hiddenMs = std::max(self.hiddenMs, 200.0f);
+    s.countMs += dtMs * (1.0f + W::COUNT_ALLY_SPEED * near);
+    if (near > 0)
+      sys.kitNote(self.id, "count.shoutedSeconds", dtMs / 1000.0f);
+    if (s.countMs < W::COUNT_MS)
+      return;
+    // Up off the canvas.
+    s.down = false;
+    self.health = std::max(self.health, self.maxHealth * W::COUNT_RISE_HEALTH);
+    s.gas = W::GAS_MAX;
+    s.momentum = W::MOMENTUM_MAX;
+    self.intangibleMs = W::COUNT_RISE_UNTOUCHABLE_MS;
+    self.hiddenMs = 0.0f;
+    self.castVariant = Arena::WadeForm::Rise;
+    GameEventPacket rise;
+    rise.kind = GameEventKind::AbilityCast;
+    rise.sourceId = self.id;
+    rise.x = rise.x2 = self.x;
+    rise.y = rise.y2 = self.y;
+    rise.value = 600.0f;
+    rise.param = 0xFF;
+    rise.extraId = Arena::WadeForm::Rise;
+    sys.emit(rise);
+    sys.fxBurst(self.x, self.y, 110.0f, VfxTheme::Holy);
+    sys.kitNote(self.id, "count.beaten");
+    sys.kitSpan(self.id, -1, false, "beat the count");
+  }
+
+  void mirror(Player &self, const State &s) {
+    using namespace Arena::Tuning;
+    self.resource =
+        static_cast<uint8_t>(std::lround(std::clamp(s.gas, 0.0f, 100.0f)));
+    self.kitMeter = static_cast<uint8_t>(
+        std::lround(std::clamp(s.momentum + 100.0f, 0.0f, 200.0f)));
+    self.kitX = fatigue(s);
+    self.kitY = static_cast<float>(s.round);
+    self.propX =
+        wadePackCalls(s.offered[0], s.offered[1], s.offered[2], s.taken);
+    if (s.down) {
+      self.propY = s.countMs / W::COUNT_MS * 9.0f;
+    } else if (s.sitting) {
+      self.propY = static_cast<float>(s.ticksLeft);
+    } else {
+      // How much of the call he has landed so far.
+      const CallDef def = callDef(call(s));
+      int landed = 0;
+      for (int n =
+               std::min<int>(def.length - 1, static_cast<int>(s.seq.size()));
+           n > 0; n--) {
+        if (endsWith(s.seq, def.seq.data(), n)) {
+          landed = n;
+          break;
+        }
+      }
+      self.propY = static_cast<float>(landed);
+    }
+    self.kitMode = static_cast<uint8_t>(
+        (s.sitting ? WADE_SITTING_BIT : 0) | (s.down ? WADE_DOWN_BIT : 0) |
+        (s.finalMs > 0.0f ? WADE_FINAL_BIT : 0) |
+        (s.counterMs > 0.0f ? WADE_COUNTER_BIT : 0) |
+        (s.guarding ? WADE_GUARD_BIT : 0) |
+        (s.clinchOn != 0 ? WADE_CLINCH_BIT : 0) |
+        (s.spent && s.finalMs <= 0.0f ? WADE_SPENT_BIT : 0) |
+        (s.bellMs > 0.0f ? WADE_BELL_BIT : 0));
+    // For the CPU pilot (server side): Footwork charges, and the slip's
+    // counter window.
+    self.kitCounter[0] = s.stepCharges;
+    self.kitTimer[0] = s.counterMs;
+    self.kitAnchored = s.down || s.sitting;
+  }
+};
+
+} // namespace
+
+std::unique_ptr<Kit> makeWadeKit() { return std::make_unique<WadeKit>(); }
