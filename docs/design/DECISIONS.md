@@ -21,6 +21,21 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: Host setup script runs the game server as a service
+- **Decision:** `tools/host/setup.sh` builds the server (CI's pinned vcpkg) and
+  installs it as the systemd service `gambit-server`, running
+  `./Server --instance` on UDP 1234 as a dedicated unprivileged user, started
+  on boot, restarted on crash (3 s delay, no start limit). Re-running is the
+  update; a restart ends any run in progress. Tailscale and the firewall are
+  never touched; the script prints the address and the firewall command.
+- **Pillars:** None directly (tooling). Supports Comradery in Competition by
+  keeping a shared server up for the team.
+- **Why:** Testers join a host directly, and a hand-started server dies with
+  the host's terminal or a reboot. A restart drops a run in progress (state is
+  in memory), so updates should happen between sessions; accepted for now.
+- **Status:** Built, needs review
+- **Where:** tools/host/, .github/workflows/host-setup.yml, PLAYTEST.md
+
 ## 2026-12-18: A dropped connection reconnects inside the running client
 - **Decision:** When a native client loses its connection mid-run it says
   "Connection lost" over the match (what try it is on, and when the next

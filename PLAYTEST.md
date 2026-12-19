@@ -215,6 +215,13 @@ one-page guide (`docs/windows/README.txt`: join the Tailscale network,
 unzip, double-click `Connect.bat`, type the host's address).
 Everyone must run the same build.
 
+To host from a Linux box (Debian/Ubuntu) that should always be up for
+testers, run `tools/host/setup.sh` once: it builds the server, installs it
+as a systemd service that starts on boot and restarts on a crash (running
+`./Server --instance`), and prints the address to give testers. Running it
+again updates; see `tools/host/README.md` for update, stop, logs and
+uninstall.
+
 The map and mode are the server's to choose: start it with `--instance`
 (or `--training`, `--map <path>`), and each client loads whatever the
 server hosts when it joins, whatever flags the client was given. A client
