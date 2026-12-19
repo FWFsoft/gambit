@@ -178,8 +178,13 @@ class MatchDirector {
     bool failed = false;     // finished with the whole crew dead
     float restartMs = 0.0f;  // finished: until a fresh run starts
     float finishX = 0.0f, finishY = 0.0f, finishR = 0.0f;
+    // Boss 1's reveal (BossReveal.h) has played, or was skipped, in this run.
+    // A fresh run (a wipe, a restart) starts with it false: the door is shut
+    // again and the Juggernaut is new to the crew.
+    bool bossSeen = false;
   };
   const InstanceRun& instanceRun() const { return run; }
+  void markBossSeen() { run.bossSeen = true; }
   // The way out of a won run (RunExit.h): an exit opens in the last room when
   // the last boss falls. Off until a map names where it stands, so the sim
   // and maps without one keep the old result-then-restart.

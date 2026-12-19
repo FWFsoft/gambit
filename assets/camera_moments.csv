@@ -38,3 +38,13 @@ exit_broll,pos,,5200,350,0.7,3.0,0.2,smooth
 exit_broll,pos,,8200,-200,0.5,2.8,0,smooth
 exit_broll,pos,,8200,-200,0.25,3.0,0.3,smooth
 exit_broll,hero,,,,,0,0,smooth
+
+# boss1_reveal: the door into Boss 1 (BossReveal.h). Played once a run, when the
+# first living hero steps through the open den door (the marker boss1_reveal,
+# 5 m past it): the camera swings east along the corridor to the Iron
+# Juggernaut, holds on it, and returns to the hero. About 4.5 seconds. The
+# boss is a marker (B1_iron_juggernaut, where it stands asleep) because an
+# instance boss has no match boss id; the offset lifts the shot to its chest.
+boss1_reveal,bars,,,,,0.5,0.5,
+boss1_reveal,marker,B1_iron_juggernaut,0,-70,0.9,1.7,1.6,smooth
+boss1_reveal,hero,,,,,1.2,0,smooth

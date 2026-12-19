@@ -169,6 +169,12 @@ ServerGameState::ServerGameState(NetworkServer* server,
         director->setInstanceExit(exitX, exitY);
         director->setExitEnabled(!autopilotHumans);
       }
+      // Boss 1's reveal: the den door and the point just past it. A map
+      // without both (a trimmed instance) never plays it.
+      BossReveal::Facts& reveal = revealMap;
+      reveal.enabled =
+          map.findMarker("Den door", reveal.doorX, reveal.doorY) &&
+          map.findMarker("boss1_reveal", reveal.thresholdX, reveal.thresholdY);
     }
   }
 
@@ -1066,9 +1072,50 @@ void ServerGameState::updateRunEnding(float dtMs) {
   }
 }
 
+// Boss 1's reveal (BossReveal.h, DECISIONS.md "A door into Boss 1"). The
+// rule is BossReveal::decide; this gathers the facts. It lives in the instance
+// map (its markers), not in the real run's mode, so any run on that map has it
+// (the tutorials will). Nothing here touches a cooldown, health or the boss:
+// the moment holds the whole fight still, like any other.
+void ServerGameState::updateBossReveal() {
+  if (!revealMap.enabled || !director || !MatchDirector::instanceMode) return;
+  const MatchDirector::InstanceRun& run = director->instanceRun();
+  if (!director->inCombat() || run.finished) return;
+  BossReveal::Facts facts = revealMap;
+  facts.doorOpen = (run.doorsOpen & 1u) != 0;  // door 0: the den door
+  facts.seen = run.bossSeen;
+  facts.momentRunning = moment.running();
+  for (const auto& [id, e] : enemySystem->getEnemies()) {
+    if (e.state == EnemyState::Dead) continue;
+    if (e.mob == Arena::InstanceMob::IronJuggernaut) {
+      facts.bossAsleep = e.state == EnemyState::Idle;
+    } else if (e.state == EnemyState::Chase || e.state == EnemyState::Attack) {
+      facts.fightOn = true;
+    }
+  }
+  for (const auto& [id, player] : players) {
+    if (player.characterId == 0) continue;
+    facts.heroes.push_back({player.x, player.y, !player.isDead()});
+  }
+  switch (BossReveal::decide(facts)) {
+    case BossReveal::Verdict::Wait:
+      break;
+    case BossReveal::Verdict::Skip:
+      director->markBossSeen();
+      Logger::info("Boss 1 reveal: the Juggernaut is awake, no reveal");
+      break;
+    case BossReveal::Verdict::Play:
+      director->markBossSeen();
+      Logger::info("Boss 1 reveal: a hero is through the den door");
+      startCameraMoment(BOSS1_MOMENT);
+      break;
+  }
+}
+
 void ServerGameState::onUpdate(const UpdateEvent& e) {
   serverTick++;
   updateRunEnding(e.deltaTime);
+  updateBossReveal();
 
   // A scripted camera moment holds the fight still: no enemy acts, no
   // cooldown, effect, projectile, ground zone or damage over time advances,

@@ -2,6 +2,7 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
+#include "CameraMoment.h"
 #include "RunEndingClient.h"
 
 #include <imgui.h>
@@ -1409,6 +1410,15 @@ void ArenaView::collectSight(std::vector<FogOfWar::Source>& out) const {
   }
   if (arena->hasMatch()) {
     out.push_back({arena->match().shipX, arena->match().shipY, C::SHIP_SIGHT});
+  }
+  // A scripted camera moment shows what it shows: the camera sees where it
+  // looks, so the thing it swings to (a boss in a dark room) is not hidden by
+  // the fog the crew has not walked into. The ground it passes stays
+  // explored, as if the crew had seen it.
+  if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+    if (v->active()) {
+      out.push_back({camera->x, camera->y, 900.0f / camera->zoom});
+    }
   }
   if (out.empty()) {
     // Before the match exists (connecting): at least see around yourself.
@@ -4131,7 +4141,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
     float depth;
     int kind;  // 0 player, 1 enemy, 2 pickup, 3 ship, 4 Nyx's CRT, 5 swarm,
                // 6 Gravon's blade on a carrier's back, 7 a terrain rock,
-               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece
+               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece,
+               // 11 a shut instance door
     const void* ptr;
     uint32_t id;
     float x, y;
@@ -4245,6 +4256,14 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       items.push_back({shape.aabb.y + shape.aabb.height, 7, &shape, 0,
                        shape.aabb.x, shape.aabb.y});
     }
+    // Instance doors that are shut (they draw nothing once open).
+    for (const CollisionShape& shape : solid->getShapes()) {
+      if (!solid->isClosedDoor(shape)) continue;
+      const float cy = shape.aabb.y + shape.aabb.height * 0.5f;
+      items.push_back({cy, 11, &shape,
+                       static_cast<uint32_t>(CollisionSystem::doorOf(shape)),
+                       shape.aabb.x + shape.aabb.width * 0.5f, cy});
+    }
   }
 
   // The hull is a long diagonal, so one depth cannot place everything
@@ -4318,6 +4337,10 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       case 10:
         drawObjectiveSite(dl, *static_cast<const ClientObjective*>(item.ptr),
                           item.id);
+        break;
+      case 11:
+        drawDoor(dl, *static_cast<const CollisionShape*>(item.ptr),
+                 static_cast<int>(item.id));
         break;
       case 7: {
         const auto& rock = *static_cast<const CollisionShape*>(item.ptr);

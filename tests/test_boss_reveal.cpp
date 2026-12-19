@@ -1,0 +1,384 @@
+// The door into Boss 1 (include/BossReveal.h, docs/design/DECISIONS.md "A door
+// into Boss 1"): the rule, and the real server playing the reveal once the den
+// door is open and a living hero steps through.
+#undef NDEBUG
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "AbilitySystem.h"
+#include "BossReveal.h"
+#include "CameraMoment.h"
+#include "CollisionSystem.h"
+#include "EnemySystem.h"
+#include "EventBus.h"
+#include "InMemoryChannel.h"
+#include "ItemRegistry.h"
+#include "Logger.h"
+#include "MatchDirector.h"
+#include "NetworkProtocol.h"
+#include "NetworkServer.h"
+#include "ServerGameState.h"
+#include "TiledMap.h"
+#include "WorldConfig.h"
+#include "config/TimingConfig.h"
+#include "transport/InMemoryServerTransport.h"
+
+using BossReveal::Facts;
+using BossReveal::Hero;
+using BossReveal::Verdict;
+
+namespace {
+
+// ---- the rule ---------------------------------------------------------------
+
+Facts ready() {
+  Facts f;
+  f.enabled = true;
+  f.doorX = 100.0f;
+  f.doorY = 0.0f;
+  f.thresholdX = 200.0f;
+  f.thresholdY = 0.0f;
+  f.doorOpen = true;
+  f.bossAsleep = true;
+  f.heroes = {Hero{500.0f, 0.0f, true}};
+  return f;
+}
+
+void testRule() {
+  assert(BossReveal::decide(ready()) == Verdict::Play);
+
+  Facts f = ready();
+  f.enabled = false;  // a map with no markers (training, the pack trial...)
+  assert(BossReveal::decide(f) == Verdict::Wait);
+
+  f = ready();
+  f.doorOpen = false;  // the door is shut: nothing, even for a hero beyond it
+  assert(BossReveal::decide(f) == Verdict::Wait);
+
+  f = ready();
+  f.heroes = {Hero{150.0f, 0.0f, true}};  // between the door and the threshold
+  assert(BossReveal::decide(f) == Verdict::Wait);
+  f.heroes = {Hero{-900.0f, 0.0f, true}};  // on the near side
+  assert(BossReveal::decide(f) == Verdict::Wait);
+
+  f = ready();
+  f.heroes = {Hero{500.0f, 0.0f, false}};  // a dead hero beyond it does not start it
+  assert(BossReveal::decide(f) == Verdict::Wait);
+  f.heroes.push_back(Hero{210.0f, 40.0f, true});  // a living one does
+  assert(BossReveal::decide(f) == Verdict::Play);
+
+  f = ready();
+  f.seen = true;  // once a run
+  assert(BossReveal::decide(f) == Verdict::Wait);
+
+  f = ready();
+  f.fightOn = true;  // a fight in progress: wait for the crew to be out of it
+  assert(BossReveal::decide(f) == Verdict::Wait);
+  f.fightOn = false;
+  assert(BossReveal::decide(f) == Verdict::Play);
+
+  f = ready();
+  f.momentRunning = true;  // another moment holds the screen
+  assert(BossReveal::decide(f) == Verdict::Wait);
+
+  f = ready();
+  f.bossAsleep = false;  // pulled already: nothing to reveal
+  assert(BossReveal::decide(f) == Verdict::Skip);
+
+  // The map's direction is its own: a door that opens to the west.
+  f = ready();
+  f.doorX = 100.0f;
+  f.thresholdX = 0.0f;
+  f.heroes = {Hero{500.0f, 0.0f, true}};
+  assert(BossReveal::decide(f) == Verdict::Wait);
+  f.heroes = {Hero{-50.0f, 0.0f, true}};
+  assert(BossReveal::decide(f) == Verdict::Play);
+  std::cout << "reveal rule ok\n";
+}
+
+// ---- the real server ---------------------------------------------------------
+
+void send(uint32_t client, const std::vector<uint8_t>& data) {
+  EventBus::instance().publish(
+      NetworkPacketReceivedEvent{client, data.data(), data.size()});
+}
+
+struct Harness {
+  std::shared_ptr<InMemoryChannel> channel = createInMemoryChannel();
+  std::unique_ptr<NetworkServer> server;
+  TiledMap map;
+  std::unique_ptr<CollisionSystem> collision;
+  std::unique_ptr<ServerGameState> game;
+  uint64_t frame = 0;
+  // Volgore bleeds for his power: the heroes here are kept on their feet so
+  // the ending, not the hero kits, is what is under test.
+  bool keepOnFeet = true;
+
+  Harness() {
+    MatchDirector::instanceMode = true;
+    server = std::make_unique<NetworkServer>(
+        std::make_unique<InMemoryServerTransport>(channel));
+    server->initialize("test", 0);
+    const bool loaded = map.load("assets/maps/instance0.tmx");
+    assert(loaded);
+    collision = std::make_unique<CollisionSystem>(map.getCollisionShapes(),
+                                                  &map.terrain());
+    WorldConfig world(map.getWorldWidth(), map.getWorldHeight(),
+                      collision.get(), &map);
+    game = std::make_unique<ServerGameState>(server.get(), world, false, 7u);
+  }
+  ~Harness() { MatchDirector::instanceMode = false; }
+  void tick(int n = 1) {
+    for (int i = 0; i < n; i++) {
+      if (keepOnFeet) {
+        for (auto& [id, p] : game->getPlayers()) {
+          if (p.characterId != 0 && p.health > 0.0f) p.health = p.maxHealth;
+        }
+      }
+      EventBus::instance().publish(
+          UpdateEvent{Config::Timing::TARGET_DELTA_MS, frame++});
+    }
+  }
+  void tickSeconds(float s) { tick(static_cast<int>(std::ceil(s * 60.0f))); }
+  std::vector<std::vector<uint8_t>> drain() {
+    std::vector<std::vector<uint8_t>> out;
+    while (channel->hasServerToClient()) {
+      auto m = channel->popServerToClient();
+      if (m.empty()) break;
+      out.push_back(std::move(m));
+    }
+    return out;
+  }
+  MatchDirector& director() { return *game->getMatchDirector(); }
+  Player& player(uint32_t id) { return game->getPlayers().at(id); }
+  void join(uint32_t id, uint32_t character) {
+    EventBus::instance().publish(ClientConnectedEvent{id});
+    CharacterSelectedPacket pick;
+    pick.characterId = character;
+    send(id, serialize(pick));
+  }
+  void start() {
+    DebugCommandPacket skip;
+    skip.command = static_cast<uint8_t>(DebugCommandKind::SkipPhase);
+    send(3, serialize(skip));
+    tick(3);
+    assert(director().inCombat());
+    for (auto& [id, p] : game->getPlayers()) p.health = p.maxHealth;
+  }
+};
+
+constexpr uint32_t ANN = 3, BEN = 4;
+
+// Opens the den door the way the game does: every enemy of gate 0 is dead.
+void breakPylons(Harness& h) {
+  int n = 0;
+  for (auto& [id, e] : h.game->getEnemySystem()->getEnemies()) {
+    if (e.gate == 0 && e.state != EnemyState::Dead) {
+      e.state = EnemyState::Dead;
+      n++;
+    }
+  }
+  assert(n == 4);  // four Hex Pylons hold the den door
+}
+
+Enemy& boss(Harness& h) {
+  for (auto& [id, e] : h.game->getEnemySystem()->getEnemies()) {
+    if (e.mob == Arena::InstanceMob::IronJuggernaut) return e;
+  }
+  assert(false && "no Iron Juggernaut");
+  return h.game->getEnemySystem()->getEnemies().begin()->second;
+}
+
+// Where the map puts the markers.
+struct Spots {
+  float doorX, doorY, thrX, thrY;
+};
+Spots spots(const Harness& h) {
+  Spots s{};
+  bool ok = h.map.findMarker("Den door", s.doorX, s.doorY) &&
+            h.map.findMarker("boss1_reveal", s.thrX, s.thrY);
+  assert(ok && "the map names the Den door and boss1_reveal");
+  return s;
+}
+
+void place(Player& p, float x, float y) {
+  p.x = x;
+  p.y = y;
+}
+
+// The whole story on the real server, instance0.
+void testRevealOnTheServer(Harness& h) {
+  CameraMoments::Table table;
+  std::string error;
+  const bool loaded =
+      CameraMoments::loadFile("assets/camera_moments.csv", table, error);
+  assert(loaded);
+  CameraMoments::setTableForTests(table);
+  const int reveal = table.indexOf("boss1_reveal");
+  assert(reveal != 0);
+  const float length = table.byIndex(reveal)->duration();
+  assert(length >= 3.0f && length <= 5.0f);  // a few seconds, not a cutscene
+
+  h.join(ANN, Arena::CharacterId::Volgore);
+  h.join(BEN, Arena::CharacterId::Zephyr);
+  h.start();
+  MatchDirector& d = h.director();
+  const Spots s = spots(h);
+  assert(h.director().instanceRun().doorsOpen == 0);  // the den door is shut
+
+  // Beyond the threshold with the door SHUT (a leap, a dash): nothing yet.
+  place(h.player(ANN), s.thrX + 300.0f, s.thrY);
+  h.tickSeconds(1.0f);
+  assert(!h.game->cameraMomentRunning() && !d.instanceRun().bossSeen);
+
+  // The pylons fall, the door opens, and a hero is already through: it plays.
+  breakPylons(h);
+  h.tick(2);
+  assert((d.instanceRun().doorsOpen & 1u) == 1u);
+  assert(h.game->cameraMomentRunning());
+  assert(d.instanceRun().bossSeen);
+
+  // While it plays the world waits: the run's clock, the boss and cooldowns.
+  const float clock = d.instanceRun().clock;
+  Enemy& juggernaut = boss(h);
+  const float bossHealth = juggernaut.health;
+  const float bossX = juggernaut.x, bossY = juggernaut.y;
+  h.drain();
+  h.tickSeconds(length - 0.5f);
+  assert(h.game->cameraMomentRunning());
+  assert(d.instanceRun().clock == clock);
+  assert(juggernaut.state == EnemyState::Idle && juggernaut.health == bossHealth);
+  // It is the server's moment: every client is told the same index.
+  int told = 0;
+  for (const auto& m : h.drain()) {
+    if (m[0] != static_cast<uint8_t>(PacketType::CameraMoment)) continue;
+    assert(deserializeCameraMoment(m.data(), m.size()).index == reveal);
+    told++;
+  }
+  assert(told > 30);
+
+  // It ends on its own, and the boss is still asleep where it stood: the
+  // reveal pulled nothing.
+  h.tickSeconds(1.0f);
+  assert(!h.game->cameraMomentRunning());
+  assert(juggernaut.state == EnemyState::Idle && juggernaut.x == bossX &&
+         juggernaut.y == bossY);
+  assert(d.instanceRun().clock > clock);  // the run goes on
+
+  // Once: standing there, or walking back and through again, does not replay.
+  h.tickSeconds(5.0f);
+  place(h.player(BEN), s.thrX - 600.0f, s.thrY);
+  h.tickSeconds(1.0f);
+  place(h.player(BEN), s.thrX + 600.0f, s.thrY);
+  h.tickSeconds(3.0f);
+  assert(!h.game->cameraMomentRunning());
+
+  std::cout << "reveal on the server ok\n";
+}
+
+// A wipe is a fresh run: the door is shut again, nobody is on the far side,
+// and the reveal is owed again (the Juggernaut is new to a crew that starts
+// over). Then: a dead hero, a fight in progress, a boss already awake.
+void testNewRunDeadFightAwake(Harness& h) {
+  MatchDirector& d = h.director();
+  const Spots s = spots(h);
+  assert(d.instanceRun().bossSeen);
+  d.restartInstanceRun();
+  assert(!d.instanceRun().bossSeen && d.instanceRun().doorsOpen == 0);
+  assert(!h.game->cameraMomentRunning());
+  // Nobody is trapped past the shut door: the crew is home, west of it.
+  for (auto& [id, p] : h.game->getPlayers()) {
+    if (p.characterId == 0) continue;
+    assert(p.x < s.doorX);
+  }
+
+  // A dead hero beyond the threshold does not start it; Ann through it does.
+  h.keepOnFeet = false;
+  breakPylons(h);
+  h.tick(2);
+  assert((d.instanceRun().doorsOpen & 1u) == 1u);
+  place(h.player(BEN), s.thrX + 300.0f, s.thrY);
+  h.player(BEN).health = 0.0f;
+  h.tick(2);
+  assert(h.player(BEN).isDead() && !h.player(ANN).isDead());
+  h.tickSeconds(1.0f);
+  assert(!h.game->cameraMomentRunning());
+
+  // The living one steps through, but a fight is on: it waits for the crew
+  // to be out of combat.
+  place(h.player(ANN), s.thrX + 200.0f, s.thrY);
+  Enemy* chaser = nullptr;
+  for (auto& [id, e] : h.game->getEnemySystem()->getEnemies()) {
+    if (e.state == EnemyState::Idle && !e.isBoss() && e.gate < 0) {
+      chaser = &e;
+      break;
+    }
+  }
+  assert(chaser);
+  for (int i = 0; i < 60; i++) {  // its own AI would let go of nobody
+    chaser->state = EnemyState::Chase;
+    h.tick();
+  }
+  assert(!h.game->cameraMomentRunning() && !d.instanceRun().bossSeen);
+  chaser->state = EnemyState::Idle;
+  h.tick(2);
+  assert(h.game->cameraMomentRunning() && d.instanceRun().bossSeen);
+  h.tickSeconds(6.0f);
+  assert(!h.game->cameraMomentRunning());
+
+  // A boss that was pulled before anyone was through (a hook, a leap):
+  // nothing to reveal, and no moment is owed later in the run.
+  d.restartInstanceRun();
+  breakPylons(h);
+  place(h.player(ANN), s.thrX + 200.0f, s.thrY);
+  for (int i = 0; i < 60; i++) {
+    boss(h).state = EnemyState::Chase;
+    h.tick();
+  }
+  assert(!h.game->cameraMomentRunning() && d.instanceRun().bossSeen);
+  std::cout << "new run, dead hero, fight and awake boss ok\n";
+}
+
+// The map and the moment agree: the markers the moment names are on the map,
+// the door sits between the crew's yard and the Juggernaut, and the
+// Juggernaut is outside its aggro of the threshold.
+void testMap(Harness& h) {
+  const Spots s = spots(h);
+  float bx = 0, by = 0;
+  const bool found = h.map.findMarker("B1_iron_juggernaut", bx, by);
+  assert(found);
+  assert(s.thrX > s.doorX && bx > s.thrX);  // west to east, in that order
+  const float d = std::hypot(bx - s.thrX, by - s.thrY);
+  assert(d > 990.0f + 300.0f);  // outside aggro range, and room to spare
+  CameraMoments::Table table;
+  std::string error;
+  const bool loaded =
+      CameraMoments::loadFile("assets/camera_moments.csv", table, error);
+  assert(loaded);
+  const bool ok = CameraMoments::checkMarkers(
+      table,
+      [&h](const std::string& name, float& x, float& y) {
+        return h.map.findMarker(name, x, y);
+      },
+      error);
+  assert(ok);
+  std::cout << "map and moment agree ok\n";
+}
+
+}  // namespace
+
+int main() {
+  Logger::init();
+  ItemRegistry::instance().loadFromCSV("assets/items.csv");
+  testRule();
+  Harness h;
+  testMap(h);
+  testRevealOnTheServer(h);
+  testNewRunDeadFightAwake(h);
+  std::cout << "all boss reveal tests passed\n";
+  return 0;
+}

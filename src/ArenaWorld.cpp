@@ -26,6 +26,7 @@
 #include "ArenaView.h"
 #include "ClientPrediction.h"
 #include "CollisionSystem.h"
+#include "Enemy.h"
 #include "config/ScreenConfig.h"
 #include "config/WorldScale.h"
 
@@ -1342,6 +1343,64 @@ void ArenaView::drawObjectiveSite(ImDrawList* dl, const ClientObjective& o,
     }
     default:
       break;
+  }
+}
+
+// A shut door across a corridor (Instance 0, CollisionSystem "door<n>"). The
+// box is 2.4 m through and wider than the corridor; the corridor is 10 m
+// across, so the posts stand 5 m either side of the middle. Slate posts, a row
+// of light bars between them and a glowing patch on the ground: a gate that
+// is plainly shut. The pylon door (0) shows one violet pip for every Hex
+// Pylon still standing: break them all and it opens.
+void ArenaView::drawDoor(ImDrawList* dl, const CollisionShape& door, int index) {
+  const AABB& b = door.aabb;
+  const float cx = b.x + b.width * 0.5f, cy = b.y + b.height * 0.5f;
+  const float half = 5.0f * M, post = 3.4f * M, bar = 2.6f * M;
+  const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 2.2f);
+  // The patch on the ground the door shuts.
+  ImVec2 ground[4] = {toScreen(cx - b.width * 0.5f, cy - half),
+                      toScreen(cx + b.width * 0.5f, cy - half),
+                      toScreen(cx + b.width * 0.5f, cy + half),
+                      toScreen(cx - b.width * 0.5f, cy + half)};
+  dl->AddConvexPolyFilled(ground, 4, rgbA(0.7f, 0.4f, 1.0f, 0.10f + 0.07f * pulse));
+  dl->AddPolyline(ground, 4, rgbA(0.7f, 0.4f, 1.0f, 0.55f), ImDrawFlags_Closed, 2.0f);
+  // Light bars, the lit curtain of the gate.
+  const int bars = 9;
+  for (int i = 0; i < bars; i++) {
+    const float y = cy - half + (2.0f * half) * (i + 0.5f) / bars;
+    ImVec2 foot = toScreen(cx, y);
+    dl->AddRectFilledMultiColor(
+        ImVec2(foot.x - 5.0f, foot.y - bar), ImVec2(foot.x + 5.0f, foot.y),
+        rgbA(0.8f, 0.55f, 1.0f, 0.10f), rgbA(0.8f, 0.55f, 1.0f, 0.10f),
+        rgbA(0.7f, 0.4f, 1.0f, 0.45f + 0.2f * pulse),
+        rgbA(0.7f, 0.4f, 1.0f, 0.45f + 0.2f * pulse));
+  }
+  ImVec2 pts[4];
+  for (int side = -1; side <= 1; side += 2) {
+    footprintBox(cx, cy + side * half, 0.7f * M, 0.7f * M, 0.0f, pts);
+    prism(dl, pts, 4, post, 0.85f, SLATE);
+    glow(dl, toScreen(cx, cy + side * half), 0.9f * M,
+         {0.7f, 0.4f, 1.0f}, 0.25f + 0.2f * pulse);
+  }
+  // What opens it. Only the pylon door counts anything; the others open
+  // when a boss falls.
+  if (index != 0 || !arena->hasMatch()) return;
+  int standing = 0;
+  for (const auto& [id, view] : arena->enemies()) {
+    if (view.state.mob == static_cast<uint8_t>(Arena::InstanceMob::Pylon) &&
+        view.state.state != static_cast<uint8_t>(EnemyState::Dead) &&
+        !view.dying) {
+      standing++;
+    }
+  }
+  const ImVec2 mid = toScreen(cx, cy);
+  for (int i = 0; i < standing; i++) {
+    const ImVec2 p(mid.x + (i - (standing - 1) * 0.5f) * 22.0f, mid.y - post - 26.0f);
+    const float r = 7.0f + 1.5f * pulse;
+    ImVec2 d[4] = {ImVec2(p.x, p.y - r), ImVec2(p.x + r, p.y), ImVec2(p.x, p.y + r),
+                   ImVec2(p.x - r, p.y)};
+    dl->AddConvexPolyFilled(d, 4, rgbA(0.7f, 0.4f, 1.0f, 0.9f));
+    dl->AddPolyline(d, 4, INK, ImDrawFlags_Closed, 2.0f);
   }
 }
 
