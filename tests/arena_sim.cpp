@@ -103,6 +103,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "CameraMoment.h"
 #include "ArenaData.h"
 #include "CpuBuilds.h"
 #include "CrewBrain.h"
@@ -182,6 +183,22 @@ class Simulation {
     if (!loaded) {
       std::fprintf(stderr, "failed to load map %s\n", mapPath.c_str());
       std::exit(2);
+    }
+    // The game's camera moments (Boss 1's reveal plays on the instance map,
+    // as it does in a real run: the crew is held a few seconds).
+    {
+      static const bool momentsLoaded = [] {
+        CameraMoments::Table moments;
+        std::string error;
+        if (!CameraMoments::loadFile("assets/camera_moments.csv", moments,
+                                     error)) {
+          std::fprintf(stderr, "camera moments: %s\n", error.c_str());
+          std::exit(2);
+        }
+        CameraMoments::setTableForTests(moments);
+        return true;
+      }();
+      (void)momentsLoaded;
     }
     collision = std::make_unique<CollisionSystem>(map.getCollisionShapes(),
                                                     &map.terrain());

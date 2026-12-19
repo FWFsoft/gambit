@@ -103,6 +103,97 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
   UISystem.cpp, client_main.cpp; PR for the "Direct" card.
 
+## 2026-12-19: A door into Boss 1: the camera swings to the Juggernaut
+- **Decision (an Asana card, "Camera moment: a door into Boss 1"):** the party
+  no longer walks up on the Iron Juggernaut. The den door already stood in
+  front of his corridor; now it is seen and it leads somewhere.
+  - **The door is the existing den door** (gate group 0, map object "Den
+    door", 172 m along the yard). It opens when the **four Hex Pylons** are
+    dead. They stand in packs 1-02, 1-04, 1-08 and 1-09 (pulls 1 to 4 of the
+    route); nothing else holds it. No second door mechanism was added.
+  - **Optional packs are not made mandatory.** Pull 5 (1-11, the Hulk's pack
+    at the door) is on the route but holds nothing: the crew may skip it. The
+    four packs 1-12 to 1-15 are off the route and hold nothing. The door
+    asks for the four pylons and no packs: killing a pylon needs its guards
+    out of the way only if you want to break it safely. The forces bar (820
+    of 1,064 on the map) is a score, not a lock: it opens no door, so it
+    is unchanged.
+  - **A shut door reads shut.** Until now the door was an invisible wall.
+    It is now two slate posts, a row of violet light bars and a glowing patch
+    on the ground, with **one violet pip above it for every Hex Pylon still
+    standing** (count down to zero, then the door opens with the existing
+    "objective complete" call-out). Drawn in the world, no text.
+  - **The reveal.** A map point, `boss1_reveal`, sits 5 m past the door. The
+    first **living** hero (CPU heroes count, the dead never do) to stand
+    beyond it, with the door open, starts the camera moment `boss1_reveal`
+    (`assets/camera_moments.csv`): letterbox bars, a 1.7 s swing along the
+    corridor to the Juggernaut, 1.6 s on him, 1.2 s back to each player's own
+    hero. 4.5 s. The point is 35 m from him, outside his 18 m aggro, and the
+    server holds the fight still for the whole moment, so he is not pulled:
+    no enemy, cooldown, effect, damage over time, health regeneration or the
+    run clock advances (the same as every camera moment today, so the run
+    clock does not count it and nobody gains or loses anything).
+  - **Rules (simplest fair):**
+    - **Once per run.** A wipe ends an instance run (permadeath: everyone
+      dead), and the next run puts the packs, the pylons and the door back, so
+      it is a new run and the reveal plays again, once. Walking back and
+      forth through the door in one run never replays it.
+    - **Not in a fight.** If any enemy is chasing or attacking when someone
+      steps through, it waits until the crew is out of combat. If the
+      Juggernaut is awake before it plays (pulled from range), it is
+      skipped for the run: there is nothing left to reveal.
+    - **Dead, away, late.** A dead hero never starts it. Nobody can
+      cross a shut door: walking and dashes already stopped at it, and now
+      **a blink (Flash and the kit blinks) stops just short of a shut door**
+      too (swept path with the hero's radius, so a corner cannot slip past;
+      the cooldown is spent, as for any blocked blink), and a Diver's leap and
+      the Hurricane's pull do not cross one. A hero found through a shut
+      door anyway (a safety net, not an expected case) starts it the moment
+      the door opens. A new run sends everyone home (west of the door), so nobody
+      begins on the wrong side; a rejoiner is put back where the run keeps
+      them (the same as before).
+    - **Where it lives.** The moment is tied to the instance map (its two
+      markers), not to the real run's mode, so any run on `instance0.tmx` has
+      it, including the tutorial run once it exists. Maps without the markers
+      (training, the pack trial, the open world) never play it.
+  - **A moment belongs to the maps that have its markers.** The moments file
+    loads on every map, so on a map without the Juggernaut (the open world,
+    training) this moment is marked unusable and never starts, instead of
+    stopping the game. A test checks that every moment fits a shipped map.
+  - **The camera sees what it shows.** While any camera moment runs, the
+    fog of war lifts where the camera looks (a source at the camera, 900 px at
+    zoom 1), or the Juggernaut would be a black room. The ground the camera
+    crossed stays explored afterwards. This applies to every moment (the
+    sample moment too); the ending's b-roll draws the open world, not the
+    dungeon, so it is not affected.
+- **Pillars:** Clarity serves (the door is visible, what opens it is
+  countable, and the biggest fight of the first segment is introduced rather
+  than stumbled into); Comradery serves (the same shot on every screen, in
+  step, and no one pays for it); Strategic Crunch is neutral (the 4.5 s is
+  free time, the route and what is required are as before, optional packs
+  stay optional). Creative Builds: neutral.
+- **Why:** the card asked for a door the party steps through before a camera
+  reveal. The door already existed; the missing parts were that it could not
+  be seen and nothing marked the moment of stepping in. Making the packs
+  before him mandatory was rejected (Strategic Crunch: skippable pulls
+  must stay skippable). Starting on the boss's aggro was rejected (the
+  freeze would arrive with him already awake); a point 35 m out leaves the
+  camera 4 to 5 s of walking before anyone is in range.
+- **Flags, not hidden:** (1) the door and pip art is placeholder-grade code
+  drawing (no new art, per the card); it wants a look. (2) The shot is a first
+  guess for review, 4.5 s. (3) The lifted fog is a rule change for all
+  moments. (4) `ArenaSim` now loads the camera moments so the sim plays the
+  reveal; its "seconds per pull" for the Boss 1 pull grows by the 4.5 s the
+  crew is held, which is not fight time.
+- **Status:** Built, needs review
+- **Where:** `include/BossReveal.h`, `src/ServerGameState.cpp`
+  (`updateBossReveal`), `include/MatchDirector.h` (`bossSeen`),
+  `tools/maps/instance0_layout.py` and `generate_instance.py` (the
+  `boss1_reveal` point; the map is regenerated), `assets/camera_moments.csv`,
+  `src/ArenaWorld.cpp` (`drawDoor`), `src/ArenaView.cpp`,
+  `tests/test_boss_reveal.cpp`, `tests/arena_sim.cpp`; PR (stacked on #282
+  and #278)
+
 ## 2026-12-18: Dungeon exit: a way out, an ending on every screen, home
 - **Decision:** After the Altar Fiend falls (a won Direct run), an exit opens
   in the last room: a green ring with a light column, an "EXIT" label, a dot on

@@ -635,11 +635,47 @@ void testServerHoldsTheFight() {
 
 }  // namespace
 
+// The shipped file against the shipped maps. The same table loads on every map
+// (the open world, training, the dungeon), so a moment made for one map must
+// neither stop the game on another nor play there; and each must fit at
+// least one map, or its marker is misspelt.
+void testEveryMapLoadsTheShippedMoments() {
+  const char* maps[] = {"assets/maps/planet.tmx", "assets/maps/training.tmx",
+                        "assets/maps/instance0.tmx"};
+  const Table before = table();
+  std::vector<bool> fits;
+  int reveal = 0;
+  for (const char* path : maps) {
+    TiledMap map;
+    const bool loaded = map.load(path);
+    assert(loaded);
+    // Exits the process if the moments cannot load on this map.
+    loadGlobalOrDie("assets/camera_moments.csv",
+                    [&map](const std::string& name, float& x, float& y) {
+                      return map.findMarker(name, x, y);
+                    });
+    const Table& t = table();
+    fits.resize(t.moments.size(), false);
+    for (size_t i = 0; i < t.moments.size(); i++) {
+      if (t.moments[i].onThisMap) fits[i] = true;
+    }
+    reveal = t.indexOf("boss1_reveal");
+    assert(reveal != 0);  // the same index everywhere: it goes on the wire
+    const bool dungeon = std::string(path) == "assets/maps/instance0.tmx";
+    assert(t.byIndex(reveal)->onThisMap == dungeon);
+    assert(t.byIndex(t.indexOf("sample"))->onThisMap);  // needs no marker
+  }
+  for (const bool fit : fits) assert(fit);
+  setTableForTests(before);
+  std::cout << "every map loads the shipped moments ok\n";
+}
+
 int main() {
   Logger::init();
   ItemRegistry::instance().loadFromCSV("assets/items.csv");
   testTimelineMaths();
   testValidation();
+  testEveryMapLoadsTheShippedMoments();
   testTwoViewersInStep();
   testCameraHandedBack();
   testInputHeldAndNotLeaking();

@@ -3,6 +3,7 @@
 #include <string>
 #include <optional>
 
+#include "BossReveal.h"
 #include "CameraMoment.h"
 #include "CrewBrain.h"
 #include "CrewPilot.h"
@@ -53,6 +54,9 @@ class ServerGameState {
   static float debugExitNowSec;
   // The ending's moment (assets/camera_moments.csv).
   static constexpr const char* EXIT_MOMENT = "exit_broll";
+  // The reveal of Boss 1 (BossReveal.h): played once per instance run when
+  // the first living hero steps through the open den door.
+  static constexpr const char* BOSS1_MOMENT = "boss1_reveal";
   // Starts a named moment now (tests, the debug flag). False if unknown.
   bool startCameraMoment(const std::string& name);
   bool cameraMomentRunning() const { return moment.running(); }
@@ -133,6 +137,9 @@ class ServerGameState {
   // The dungeon exit's ending (RunExit.h): starts the b-roll moment when the
   // countdown runs out, and tells the director when it is over.
   void updateRunEnding(float dtMs);
+  // Boss 1's reveal (BossReveal.h): the rule, fed the server's facts.
+  void updateBossReveal();
+  BossReveal::Facts revealMap;  // the markers, set up for an instance map
   bool brollRunning = false;
   bool debugExitFired = false;
   float debugExitClock = 0.0f;

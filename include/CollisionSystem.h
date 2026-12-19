@@ -70,6 +70,13 @@ class CollisionSystem {
     const int door = doorOf(shape);
     return door >= 0 && ((doorsOpen >> door) & 1u) == 0;
   }
+  // A jump (blink, teleport) in a straight line from (x0, y0) to (x1, y1) by
+  // something `radius` wide: how far along it, 0..1, it first touches a
+  // CLOSED door (the segment swept against each door's box grown by the
+  // radius, so a diagonal or a corner cannot slip through). 1 if it crosses
+  // none. Walls and rocks are not looked at: a jump over them is allowed.
+  float closedDoorOnPath(float x0, float y0, float x1, float y1,
+                         float radius) const;
   // Blocks movement now (a hull box of another tier or site does not, nor
   // an open door).
   bool isSolid(const CollisionShape& shape) const {
