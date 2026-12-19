@@ -334,6 +334,7 @@ add_executable(Client
     src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
+    src/MeterLayout.cpp
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
@@ -1273,6 +1274,16 @@ add_test(NAME PlayerMovement COMMAND test_player)
 add_test(NAME NetworkProtocol COMMAND test_network_protocol)
 add_test(NAME Reconnect COMMAND test_reconnect)
 add_test(NAME MeterBook COMMAND test_meter_book)
+add_executable(test_meter_layout
+    tests/test_meter_layout.cpp
+    src/MeterLayout.cpp
+    src/Logger.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_meter_layout SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_meter_layout PRIVATE include tests)
+target_link_libraries(test_meter_layout PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME MeterLayout COMMAND test_meter_layout)
 add_test(NAME EventBus COMMAND test_eventbus)
 add_test(NAME InputSystem COMMAND test_inputsystem)
 add_test(NAME RemotePlayerInterpolation COMMAND test_remote_player_interpolation)
@@ -1667,6 +1678,7 @@ set(WASM_CLIENT_SOURCES
     src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
+    src/MeterLayout.cpp
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp

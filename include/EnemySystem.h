@@ -146,6 +146,11 @@ class EnemySystem {
                  float durationMs);
 
   std::unordered_map<uint32_t, Enemy>& getEnemies() { return enemies; }
+  // Wakes an instance boss that is standing at its post and puts it on a
+  // hero, the way a pull does (it leaves its post, its first attacks keep
+  // their own timers and telegraphs). False if it is not there, already
+  // awake or dead. The Altar Fiend's roar ends with this.
+  bool pullInstanceBoss(Arena::InstanceMob mob, uint32_t heroId);
   const std::unordered_map<uint32_t, Enemy>& getEnemies() const {
     return enemies;
   }

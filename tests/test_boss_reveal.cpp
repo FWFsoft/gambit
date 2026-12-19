@@ -2,6 +2,7 @@
 // into Boss 1"): the rule, and the real server playing the reveal once the den
 // door is open and a living hero steps through.
 #undef NDEBUG
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -370,6 +371,228 @@ void testMap(Harness& h) {
 }
 
 
+
+// ---- the Altar Fiend's roar -----------------------------------------------------
+
+Enemy& fiend(Harness& h) {
+  for (auto& [id, e] : h.game->getEnemySystem()->getEnemies()) {
+    if (e.mob == Arena::InstanceMob::AltarFiend) return e;
+  }
+  assert(false && "no Altar Fiend");
+  return h.game->getEnemySystem()->getEnemies().begin()->second;
+}
+
+// Everything but the Fiend stands down, so the court's and the room's packs
+// are not the thing under test (the first living hero past the point would
+// pull them, and the reveal waits for a quiet moment on purpose).
+void clearForFiend(Harness& h) {
+  for (auto& [id, e] : h.game->getEnemySystem()->getEnemies()) {
+    if (e.mob != Arena::InstanceMob::AltarFiend) e.state = EnemyState::Dead;
+  }
+}
+
+struct AltarSpots {
+  float thrX, thrY, fiendX, fiendY;
+};
+AltarSpots altarSpots(const Harness& h) {
+  AltarSpots s{};
+  const bool ok = h.map.findMarker("boss3_reveal", s.thrX, s.thrY) &&
+                  h.map.findMarker("B3_altar_fiend", s.fiendX, s.fiendY);
+  assert(ok && "the map names boss3_reveal and the Fiend");
+  return s;
+}
+
+// The rule serves both bosses: no door, so the "from" point is only a
+// direction, and a door that is always open.
+void testAltarRule() {
+  Facts f;
+  f.enabled = true;
+  f.thresholdX = 296.0f;
+  f.thresholdY = 0.0f;
+  f.doorX = 2.0f * 296.0f - 330.0f;  // the point behind the threshold
+  f.doorY = 0.0f;
+  f.doorOpen = true;
+  f.bossAsleep = true;
+  f.heroes = {Hero{290.0f, 0.0f, true}};  // the near side
+  assert(BossReveal::decide(f) == Verdict::Wait);
+  f.heroes = {Hero{300.0f, 0.0f, true}};  // past it
+  assert(BossReveal::decide(f) == Verdict::Play);
+  f.heroes = {Hero{300.0f, 0.0f, false}};  // dead
+  assert(BossReveal::decide(f) == Verdict::Wait);
+  std::cout << "altar rule ok\n";
+}
+
+void testAltarMap(Harness& h) {
+  const AltarSpots s = altarSpots(h);
+  // Outside his aggro (990 px) with room to spare, and on his side of the
+  // map's corridor: the court is to the west, he is to the east.
+  assert(std::hypot(s.fiendX - s.thrX, s.fiendY - s.thrY) > 990.0f + 100.0f);
+  assert(s.fiendX > s.thrX);
+  CameraMoments::Table table;
+  std::string error;
+  const bool loaded =
+      CameraMoments::loadFile("assets/camera_moments.csv", table, error);
+  assert(loaded);
+  const CameraMoments::Moment* roar = table.byIndex(table.indexOf("altar_roar"));
+  assert(roar);
+  // 4 to 6 seconds, one beat, landing while he is held in shot (after the
+  // push-in, before the swing back).
+  assert(roar->duration() >= 4.0f && roar->duration() <= 6.0f);
+  assert(roar->cues.size() == 1 && roar->cues[0].name == "roar");
+  assert(roar->cues[0].at > 1.5f && roar->cues[0].at < roar->duration() - 2.0f);
+  // Closer than Boss 1's shot.
+  const CameraMoments::Moment* first = table.byIndex(table.indexOf("boss1_reveal"));
+  float closest = 0.0f, closestFirst = 0.0f;
+  for (const auto& p : roar->points) closest = std::max(closest, p.zoom);
+  for (const auto& p : first->points) closestFirst = std::max(closestFirst, p.zoom);
+  assert(closest > closestFirst);
+  std::cout << "altar map and moment agree ok\n";
+}
+
+void testAltarRoarOnTheServer(Harness& h) {
+  MatchDirector& d = h.director();
+  const AltarSpots s = altarSpots(h);
+  CameraMoments::Table table;
+  std::string error;
+  const bool loaded =
+      CameraMoments::loadFile("assets/camera_moments.csv", table, error);
+  assert(loaded);
+  CameraMoments::setTableForTests(table);
+  const int roarIndex = table.indexOf("altar_roar");
+  const float length = table.byIndex(roarIndex)->duration();
+
+  h.keepOnFeet = false;  // so a hit would show
+  d.restartInstanceRun();
+  clearForFiend(h);
+  assert(!d.instanceRun().altarSeen);
+  Enemy& f = fiend(h);
+  assert(f.campGuard && f.state != EnemyState::Dead);
+
+  // Ann is past the point, Ben far behind in the yard: it starts for Ann.
+  place(h.player(ANN), s.thrX + 60.0f, s.thrY);
+  const Player ben = h.player(BEN);
+  assert(std::hypot(ben.x - s.fiendX, ben.y - s.fiendY) > 5000.0f);
+  h.tick(2);
+  assert(h.game->cameraMomentRunning() && d.instanceRun().altarSeen);
+  assert(!d.instanceRun().bossSeen);  // Boss 1's flag is its own
+
+  // While it plays the world waits and the Fiend is still at his post, with
+  // every timer where it was (the first attacks keep their telegraphs).
+  const float clock = d.instanceRun().clock;
+  const float fx = f.x, fy = f.y, hp = f.health;
+  const float brand = f.boss.brandMs, rite = f.boss.riteMs, chop = f.boss.chopMs;
+  const float annHealth = h.player(ANN).health;
+  h.drain();
+  h.tickSeconds(length - 0.5f);
+  assert(h.game->cameraMomentRunning());
+  assert(d.instanceRun().clock == clock && f.campGuard && f.x == fx &&
+         f.y == fy && f.health == hp && f.boss.brandMs == brand &&
+         f.boss.riteMs == rite && f.boss.chopMs == chop &&
+         f.boss.whirls.empty());
+  assert(h.player(ANN).health == annHealth);
+  int told = 0;
+  for (const auto& m : h.drain()) {
+    if (m[0] != static_cast<uint8_t>(PacketType::CameraMoment)) continue;
+    assert(deserializeCameraMoment(m.data(), m.size()).index == roarIndex);
+    told++;
+  }
+  assert(told > 30);
+
+  // It ends: he is awake and on Ann (the nearest living hero), not on Ben.
+  h.tickSeconds(0.6f);
+  assert(!h.game->cameraMomentRunning());
+  // His own opener, the Flaying Sweep, is winding up with its usual
+  // telegraph (the roar changed nothing about his kit); he is on Ann.
+  assert(!f.campGuard && f.targetPlayerId == ANN);
+  h.tick();
+  assert(f.state == EnemyState::Chase || !f.boss.tells.empty());
+  assert(!f.boss.tells.empty() && f.boss.tells[0].windupMs > 1500.0f);
+  // Nobody has been hit, and he is a long walk away: the crew has time. His
+  // timers started at the pull (they ran for a few ticks at most).
+  assert(h.player(ANN).health == annHealth && h.player(BEN).health == ben.health);
+  assert(f.boss.brandMs > brand - 300.0f && f.boss.riteMs > rite - 300.0f &&
+         f.boss.chopMs > chop - 300.0f);
+  h.tickSeconds(2.0f);
+  assert(h.player(ANN).health == annHealth);
+  assert(std::hypot(f.x - s.thrX, f.y - s.thrY) > 150.0f);  // not on top of her yet
+  assert(d.instanceRun().clock > clock);
+
+  // Once: walking away and back does not replay it.
+  place(h.player(ANN), s.thrX - 900.0f, s.thrY);
+  h.tickSeconds(1.0f);
+  place(h.player(ANN), s.thrX + 60.0f, s.thrY);
+  h.tickSeconds(2.0f);
+  assert(!h.game->cameraMomentRunning());
+  std::cout << "altar roar on the server ok\n";
+}
+
+void testAltarCasesAndNewRun(Harness& h) {
+  MatchDirector& d = h.director();
+  const AltarSpots s = altarSpots(h);
+
+  // A new run owes it again.
+  assert(d.instanceRun().altarSeen);
+  d.restartInstanceRun();
+  assert(!d.instanceRun().altarSeen);
+  clearForFiend(h);
+  Enemy& f = fiend(h);
+  assert(f.campGuard);
+  place(h.player(ANN), s.thrX - 600.0f, s.thrY);  // home again, west of it
+  place(h.player(BEN), s.thrX - 700.0f, s.thrY);
+  h.tick(2);
+  assert(!h.game->cameraMomentRunning());
+
+  // A dead hero past the point never starts it.
+  place(h.player(BEN), s.thrX + 200.0f, s.thrY);
+  h.player(BEN).health = 0.0f;
+  h.tick(2);
+  assert(h.player(BEN).isDead());
+  h.tickSeconds(1.0f);
+  assert(!h.game->cameraMomentRunning() && !d.instanceRun().altarSeen);
+
+  // A living one does, but not in a fight: it waits for the crew to be out
+  // of combat.
+  place(h.player(ANN), s.thrX + 60.0f, s.thrY);
+  assert(!h.player(ANN).isDead());
+  Enemy* chaser = nullptr;
+  for (auto& [id, e] : h.game->getEnemySystem()->getEnemies()) {
+    if (e.mob != Arena::InstanceMob::AltarFiend) {
+      chaser = &e;
+      break;
+    }
+  }
+  assert(chaser);
+  for (int i = 0; i < 60; i++) {
+    chaser->state = EnemyState::Chase;
+    h.tick();
+  }
+  assert(!h.game->cameraMomentRunning() && !d.instanceRun().altarSeen);
+  chaser->state = EnemyState::Dead;
+  h.tick(2);
+  assert(h.game->cameraMomentRunning() && d.instanceRun().altarSeen);
+  h.tickSeconds(6.5f);
+  assert(!h.game->cameraMomentRunning() && !f.campGuard);
+
+  // Pulled from range before anyone was through: no reveal, none owed later,
+  // and no roar (the roar is part of the moment).
+  d.restartInstanceRun();
+  clearForFiend(h);
+  Enemy& g = fiend(h);
+  assert(g.campGuard);
+  place(h.player(ANN), s.thrX - 600.0f, s.thrY);
+  place(h.player(BEN), s.thrX - 700.0f, s.thrY);
+  h.player(BEN).health = h.player(BEN).maxHealth;
+  h.tick(2);
+  g.campGuard = false;  // someone pulled him from range
+  g.state = EnemyState::Chase;
+  place(h.player(ANN), s.thrX + 60.0f, s.thrY);
+  h.tick(3);
+  assert(!h.game->cameraMomentRunning() && d.instanceRun().altarSeen);
+  h.tickSeconds(2.0f);
+  assert(!h.game->cameraMomentRunning());
+  std::cout << "altar new run, dead hero, fight and awake boss ok\n";
+}
+
 // ---- Flash across doors -------------------------------------------------------
 
 // Casts the real Flash (D) from (x, y) toward (aimX, aimY) and returns where
@@ -483,6 +706,10 @@ int main() {
   testMap(h);
   testRevealOnTheServer(h);
   testNewRunDeadFightAwake(h);
+  testAltarRule();
+  testAltarMap(h);
+  testAltarRoarOnTheServer(h);
+  testAltarCasesAndNewRun(h);
   testFlashAndDoors(h);
   std::cout << "all boss reveal tests passed\n";
   return 0;

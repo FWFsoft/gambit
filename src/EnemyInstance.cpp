@@ -135,6 +135,18 @@ void EnemySystem::engagePack(Enemy& puller, uint32_t playerId) {
   }
 }
 
+bool EnemySystem::pullInstanceBoss(Arena::InstanceMob mob, uint32_t heroId) {
+  for (auto& [id, e] : enemies) {
+    if (e.mob != mob || e.state == EnemyState::Dead || !e.campGuard) continue;
+    assert(e.isBoss());
+    engagePack(e, heroId);
+    e.state = EnemyState::Chase;
+    e.targetPlayerId = heroId;
+    return true;
+  }
+  return false;
+}
+
 void EnemySystem::resetInstanceMobs() {
   for (auto& [id, e] : enemies) {
     if (e.mob == InstanceMob::None || e.state == EnemyState::Dead) continue;

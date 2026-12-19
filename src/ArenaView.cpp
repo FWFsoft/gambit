@@ -27,6 +27,7 @@
 #include "EffectTracker.h"
 #include "Infusions.h"
 #include "Logger.h"
+#include "MeterLayout.h"
 #include "PresentationLayer.h"
 #include "Texture.h"
 #include "TextureManager.h"
@@ -237,6 +238,9 @@ ImU32 multiplyColor(ImU32 a, ImU32 b) {
                   ch(a, IM_COL32_A_SHIFT) * ch(b, IM_COL32_A_SHIFT) / 255);
 }
 
+// How long the Altar Fiend's roar shows after its cue lands (camera_moments.csv).
+constexpr float ROAR_SECONDS = 1.5f;
+
 // Contact shadow. `alpha` is relative: 0.35 is a body standing on the ground.
 void drawShadow(ImDrawList* dl, ImVec2 feet, float radius, float alpha = 0.35f) {
   if (!look.layer) {
@@ -340,6 +344,76 @@ ArenaView::ArenaView(ArenaClient* arena, ClientPrediction* prediction,
   // Picking up an infusion says what it is and what to do with it.
   EventBus::instance().subscribe<ItemPickedUpEvent>(
       [this](const ItemPickedUpEvent& e) { onLocalPickup(e.itemId); });
+}
+
+std::vector<Meters::LayoutWindow> ArenaView::meterLayout() const {
+  std::vector<Meters::LayoutWindow> out;
+  for (const auto& w : meterWindows) {
+    out.push_back({w.stat, w.segment, w.collapsed, w.locked, w.docked, w.x, w.y,
+                   w.w, w.h});
+  }
+  return out;
+}
+
+ArenaView::~ArenaView() { flushMeterLayout(); }
+
+void ArenaView::useMeterLayoutFile(const std::string& path) {
+  meterLayoutPath = path;
+  if (path.empty()) return;
+  std::vector<Meters::LayoutWindow> loaded;
+  std::string error;
+  if (Meters::loadLayout(path, static_cast<float>(Config::Screen::WIDTH),
+                         static_cast<float>(Config::Screen::HEIGHT), loaded,
+                         error)) {
+    meterWindows.clear();
+    nextMeterWindowId = 1;
+    for (const auto& l : loaded) {
+      MeterWindow w;
+      w.id = nextMeterWindowId++;
+      w.stat = l.stat;
+      w.segment = l.segment;
+      w.collapsed = l.collapsed;
+      w.locked = l.locked;
+      w.docked = l.docked;
+      w.x = l.x;
+      w.y = l.y;
+      w.w = l.w;
+      w.h = l.h;
+      w.place = !l.docked;  // a docked one is placed by the stack
+      meterWindows.push_back(w);
+    }
+    Logger::info("Meters: layout restored from " + path);
+  } else if (error != "no file") {
+    // One line, and the default layout stays (the next change replaces it).
+    Logger::info("Meters: ignoring " + path + " (" + error + "); default layout");
+  }
+  meterLayoutSeen = meterLayoutSaved = Meters::serializeLayout(meterLayout());
+}
+
+void ArenaView::flushMeterLayout() {
+  if (meterLayoutPath.empty()) return;
+  const std::string now = Meters::serializeLayout(meterLayout());
+  if (now == meterLayoutSaved) return;
+  if (Meters::saveLayout(meterLayoutPath, meterLayout())) {
+    meterLayoutSaved = now;
+  } else {
+    Logger::error("Meters: could not save " + meterLayoutPath);
+    meterLayoutSaved = now;  // do not retry every frame
+  }
+}
+
+// Called every frame the meters draw: writes once the layout has stayed
+// the same for a moment, so a drag is one write, not sixty a second.
+void ArenaView::keepMeterLayout() {
+  if (meterLayoutPath.empty()) return;
+  const std::string now = Meters::serializeLayout(meterLayout());
+  const double t = ImGui::GetTime();
+  if (now != meterLayoutSeen) {
+    meterLayoutSeen = now;
+    meterLayoutChangedAt = t;
+  } else if (now != meterLayoutSaved && t - meterLayoutChangedAt >= 0.6) {
+    flushMeterLayout();
+  }
 }
 
 void ArenaView::onLocalPickup(uint32_t itemId) {
@@ -1152,6 +1226,15 @@ void ArenaView::renderWorld(ImDrawList* dl) {
       effectFx.kick(std::min(5.0f, 0.8f + held / 70.0f));
     }
     lastLocalHitStopMs = held;
+  }
+  // The Altar Fiend's roar shakes the screen lightly, fading with it. (There
+  // is no reduced-shake setting yet; this uses the same shake every effect
+  // does, so one setting will cover it when it comes.)
+  if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+    const float roarAge = v->cueAge("roar");
+    if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
+      effectFx.kick(0.5f + 2.5f * (1.0f - roarAge / ROAR_SECONDS));
+    }
   }
   // Big effect moments (detonations, corruptions) shake the world a little.
   ImVec2 shake = effectFx.shakeOffset();
@@ -3526,7 +3609,44 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     }
   }
 
-  if (!view.dying) {
+  // The Altar Fiend's roar (the camera moment's "roar" cue): he rears in his
+  // own windup pose (back, swollen, glowing), holds it shaking, and snaps
+  // forward as the sound ends; rings of light run out over the floor. The
+  // server holds his fight still meanwhile, so this is all the client's.
+  float roarAge = -1.0f;
+  if (!view.dying && view.state.mob ==
+                         static_cast<uint8_t>(Arena::InstanceMob::AltarFiend)) {
+    if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+      roarAge = v->cueAge("roar");
+    }
+  }
+  if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
+    // 0 to 1 rearing (0.35 s), held to 1.2 s, then released.
+    const float t = roarAge < 0.35f ? roarAge / 0.35f
+                    : roarAge < 1.2f ? 1.0f
+                                     : 1.0f - (roarAge - 1.2f) / 0.3f;
+    const float dir = view.faceLeft ? 1.0f : -1.0f;
+    offsetX += dir * 5.0f * t;
+    scaleX *= 1.0f + 0.10f * t;
+    scaleY *= 1.0f + 0.14f * t;
+    const int glow = static_cast<int>(130 * t);
+    tint = IM_COL32(255, 255 - glow, 255 - glow, 255);
+    if (roarAge >= 0.35f && roarAge < 1.2f) {
+      offsetX += std::sin(roarAge * 70.0f) * 2.5f;  // the held roar shakes him
+    }
+    // Three rings of light running out over the floor, one after another.
+    const float z = camera->zoom;
+    for (int i = 0; i < 3; i++) {
+      const float k = (roarAge - 0.18f * i) / 1.1f;
+      if (k <= 0.0f || k >= 1.0f) continue;
+      const float r = (60.0f + 640.0f * k) * z;
+      const int alpha = static_cast<int>(230.0f * (1.0f - k) * (1.0f - k));
+      dl->AddEllipse(feet, ImVec2(r, r * 0.5f),
+                     IM_COL32(255, 205, 140, alpha), 0.0f, 48, 5.0f * z);
+      dl->AddEllipse(feet, ImVec2(r * 0.97f, r * 0.485f),
+                     IM_COL32(255, 120, 60, alpha / 2), 0.0f, 48, 9.0f * z);
+    }
+  } else if (!view.dying) {
     if (view.attackMs > 0.0f && view.attackTotalMs > 0.0f) {
       // Windup: rear back, swell and glow toward the hit.
       float t = 1.0f - view.attackMs / view.attackTotalMs;

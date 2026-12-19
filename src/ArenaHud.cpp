@@ -1586,6 +1586,7 @@ void ArenaView::drawMeters() {
     meterWindows.erase(meterWindows.begin() + close);
   }
   assert(!meterWindows.empty());
+  keepMeterLayout();
 }
 
 ArenaView::MeterAsk ArenaView::drawMeterWindow(size_t index, float stackY) {

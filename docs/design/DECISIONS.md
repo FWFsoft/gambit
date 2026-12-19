@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: Meter windows remember their layout
+- **Decision:** Each meter window's stat, segment, collapsed, locked and docked
+  state, size and (if undocked) position are saved to
+  `~/.gambit/meter_layout` (`_slot0` / `_slot1` per couch slot, like the
+  prompts file; `GAMBIT_METER_LAYOUT_FILE` overrides) and restored at launch.
+  Written 0.6 s after the last change (not while dragging) and when the view
+  closes, through a temp file and a rename. A missing or damaged file (bad
+  text, unknown stat, NaN or out-of-range numbers, no windows, over 32,
+  newer version) gives the default Damage + Healing pair and one log line;
+  a window loaded off screen is pulled back on. Stat and segment are saved by
+  name. The last window cannot be closed, so a relaunch always shows at
+  least one. Segment is only "current fight" or "whole run" (no past fights
+  exist), and both mean the new run's own. The browser build and
+  `--test-mode` / `--autoplay` runs keep nothing (unless the env override
+  names a file). What the meters show and look like is unchanged.
+- **Pillars:** Clarity (the player's own readout stays the way they set it).
+  No trade-off.
+- **Why:** The layout reset every launch, so players redid it each run.
+  Per-slot files and the prompts' write pattern were reused, no new library.
+  Test runs would otherwise overwrite a real player's layout.
+- **Status:** Built, needs review
+- **Where:** `include/MeterLayout.h`, `src/MeterLayout.cpp`,
+  `tests/test_meter_layout.cpp`, `ArenaView::useMeterLayoutFile`
+
 ## 2026-12-19: The lobby song plays on the home screen and carries through the lobby
 - **Decision:** Pressing through the title crossfades First Contact to the
   lobby song (the intermission and select track, jazzy), using the existing
@@ -63,6 +87,20 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
   `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
+
+## 2026-12-19: Tester guide for the demo rounds
+- **Decision:** `docs/TESTER_GUIDE.md` is a one-page guide for a Windows
+  tester alone: zip, Tailscale, saving the host in Settings, Direct, hero
+  pick, the hosted run, feedback (a death recap screenshot counts) and a
+  table of the game's own error lines. The zip's README.txt keeps its steps
+  and now points to the guide; its title says Blue Zone.
+- **Pillars:** Clarity (a tester can tell what the game expects and report
+  what they saw). Comradery (four testers get into one lobby without help).
+- **Why:** Wording is a draft for a human to review. Download link, invite,
+  host address, feedback place and solo-notes place are fill-ins.
+- **Status:** Built, needs review
+- **Where:** docs/TESTER_GUIDE.md, docs/windows/README.txt; stacked on #280
+  and #277.
 
 ## 2026-12-18: Admin mode starts a hosted run with 1 to 3 humans
 - **Decision:** On a hosted run (the `Server` binary with `--instance`, joined
@@ -125,6 +163,72 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review (new text is in assets/text/en.txt)
 - **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
   UISystem.cpp, client_main.cpp; PR for the "Direct" card.
+
+## 2026-12-19: The Altar Fiend's roar: the camera shows him, he roars, the fight starts
+- **Decision (an Asana card, "Camera moment: the Altar Fiend's roar"):** the
+  final boss is introduced with the same reveal as Boss 1, then he is pulled.
+  - **One rule for both bosses.** `BossReveal::decide` is unchanged and serves
+    both; the server runs it once per boss with that boss's facts
+    (`ServerGameState::updateBossReveal`). Boss 1's behaviour, tests and fight
+    start (on the pull) are as before.
+  - **No door before him, and none added.** The reveal needs only a point: the
+    map point `boss3_reveal` (made by the map generator, `instance0_layout.py`)
+    sits just inside his room, 21 m from him and 3 m outside his 18 m aggro. The
+    first **living** hero past it, with no enemy chasing or attacking, starts the
+    camera moment `altar_roar`. Once per run (a new run owes it again); a dead
+    hero never starts it; a late joiner or rejoiner sees it in step (the clock is
+    server state, as for every moment). If he is pulled from range first it is
+    skipped for the run, and **the roar does not sound** (it is part of the moment).
+  - **The shot** (5.2 s): bars, a 1.5 s swing to him, a push-in to zoom 1.3
+    (Boss 1's closest is 0.9), a hold. A new "cue" row in the moment data lands
+    the beat `roar` at 2.4 s: he rears in his own windup pose (back, swollen,
+    glowing, shaking), three rings of light run out over the floor, the screen
+    shakes lightly (the same shake every effect uses; there is no reduced-shake
+    setting yet, so none could be respected) and a placeholder roar plays.
+    Music: his boss track starts with the roar (not before), and plays on.
+  - **The roar starts the fight.** When the moment ends he is awake and on the
+    nearest living hero (`EnemySystem::pullInstanceBoss`, the same state a pull
+    makes). Nobody is hit during it (the whole fight is held still, as for any
+    moment); every timer of his kit starts at the pull, so his opener (a Flaying
+    Sweep with its 2 s telegraph) and the rest are as in a normal pull. He is 19 to
+    21 m away when released, so the crew has a walk's worth of time to react.
+    Heroes far behind join as they would after any pull.
+  - **Why 21 m.** First built at 34 m (the mouth of the corridor): the CPU crew
+    then fought him in the corridor, away from the room his Altar Rite and Cleavers
+    are laid out around, and lost a walked run (seed 1) it wins on the base. At
+    21 m he comes from where the crew would have pulled him; 4 of 4 walked runs win.
+  - **Placeholder roar:** `assets/sfx/roar_1.ogg`, 1.8 s, made by
+    `tools/sfx/make_roar.sh` from a synthesised growl, brown noise and the game's
+    own CC0 fire sound slowed down; peak -4.3 dBFS, RMS -14.6 dB (louder than the
+    -20 dB ability sounds, on purpose: it is the loudest moment of the run). Noah
+    owns the final one; replace the file and nothing else changes.
+  - **Tutorial seam (not built):** the tutorial run does not exist yet. What
+    happens when the moment ends is the single function
+    `ServerGameState::revealMomentEnded()`; the tutorial will end the run there
+    (a closing line, the fade home) instead of pulling.
+- **Pillars:** Clarity serves (the last boss is introduced rather than
+  stumbled into, and the roar and the telegraphed opener say "it begins");
+  Strategic Crunch neutral (no fight tuning; 5.2 s of free time that no clock
+  counts); Comradery serves (one shot on every screen, in step, nobody pays);
+  Creative Builds neutral.
+- **Why:** reuse over copy: the card's roar needed the same rule, the same once
+  per run and the same held fight as Boss 1. A door before him was rejected: the
+  goal is met without one.
+- **Flags, not hidden:** (1) pulling him ourselves means the heroes behind the
+  first one may be far; this is the same as a tank pulling alone. (2) A hero who
+  is the first through is the one he comes for, whether or not they are the tank;
+  the CPU crew copes (walked sim runs below). (3) The roar is a placeholder
+  that a person must listen to. (4) The pose is his existing windup, no new art.
+  (5) In the sim's default mode the crew is set down inside his aggro, so the
+  reveal is skipped there and nothing changes; `--walk` shows it.
+- **Status:** Built, needs review
+- **Where:** `include/BossReveal.h`, `src/ServerGameState.cpp`,
+  `src/EnemyInstance.cpp` (`pullInstanceBoss`), `include/CameraMoment.h` and
+  `src/CameraMoment.cpp` (cues), `assets/camera_moments.csv`,
+  `tools/maps/instance0_layout.py` (the point; map regenerated),
+  `src/ArenaView.cpp`, `src/SfxSystem.cpp`, `src/MusicSystem.cpp`,
+  `tools/sfx/make_roar.sh`, `tests/test_boss_reveal.cpp`,
+  `tests/test_camera_moment.cpp`; PR (stacked on #284, #282 and #278)
 
 ## 2026-12-19: A door into Boss 1: the camera swings to the Juggernaut
 - **Decision (an Asana card, "Camera moment: a door into Boss 1"):** the party

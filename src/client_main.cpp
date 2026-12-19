@@ -15,6 +15,7 @@
 #include "Camera.h"
 #include "CameraMomentClient.h"
 #include "RunEndingClient.h"
+#include "MeterLayout.h"
 #include "PromptsClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
@@ -530,6 +531,16 @@ int main(int argc, char* argv[]) {
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
   // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
   RunEnding::setUpClient(clientPrediction, arenaClient);
+  // The meter windows keep their layout between launches, one file per
+  // couch slot. A test or demo run (--test-mode, --autoplay) neither reads
+  // nor writes a player's file unless GAMBIT_METER_LAYOUT_FILE names one.
+  {
+    const bool scripted =
+        Config::TestMode::testConfig.enabled || !autoplayName.empty();
+    if (!scripted || std::getenv("GAMBIT_METER_LAYOUT_FILE")) {
+      arenaView.useMeterLayoutFile(Meters::layoutFilePath(couchSlot));
+    }
+  }
   // One-time tutorial prompts (PromptsClient.h): off unless --prompts.
   Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,
                        promptsReset);

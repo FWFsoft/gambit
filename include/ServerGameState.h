@@ -3,6 +3,7 @@
 #include <string>
 #include <optional>
 
+#include "ArenaData.h"
 #include "BossReveal.h"
 #include "CameraMoment.h"
 #include "CrewBrain.h"
@@ -57,6 +58,9 @@ class ServerGameState {
   // The reveal of Boss 1 (BossReveal.h): played once per instance run when
   // the first living hero steps through the open den door.
   static constexpr const char* BOSS1_MOMENT = "boss1_reveal";
+  // The Altar Fiend's reveal and roar: the same rule, with no door; when the
+  // moment ends he is awake and on the nearest living hero.
+  static constexpr const char* ALTAR_MOMENT = "altar_roar";
   // Starts a named moment now (tests, the debug flag). False if unknown.
   bool startCameraMoment(const std::string& name);
   bool cameraMomentRunning() const { return moment.running(); }
@@ -137,9 +141,18 @@ class ServerGameState {
   // The dungeon exit's ending (RunExit.h): starts the b-roll moment when the
   // countdown runs out, and tells the director when it is over.
   void updateRunEnding(float dtMs);
-  // Boss 1's reveal (BossReveal.h): the rule, fed the server's facts.
+  // The bosses' reveals (BossReveal.h): the rule, fed the server's facts.
   void updateBossReveal();
-  BossReveal::Facts revealMap;  // the markers, set up for an instance map
+  struct Reveal {
+    BossReveal::Facts map;        // the markers, set up for an instance map
+    const char* momentName = "";  // the camera moment it plays
+    const char* label = "";       // for the log
+    Arena::InstanceMob mob = Arena::InstanceMob::None;
+    bool pullsAtEnd = false;      // the moment ends with the boss pulled
+  };
+  Reveal reveals[2];              // [0] the Juggernaut, [1] the Altar Fiend
+  Reveal* momentReveal = nullptr; // the reveal whose moment is running
+  void revealMomentEnded();       // what happens when the roar is over
   bool brollRunning = false;
   bool debugExitFired = false;
   float debugExitClock = 0.0f;
