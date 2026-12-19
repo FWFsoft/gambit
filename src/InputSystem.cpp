@@ -170,16 +170,17 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
     return;
   }
 
-  // TitleScreen: any key advances to character select
+  // TitleScreen: any key advances to the home screen. (First boot will go
+  // through the crash intro and tutorial first: their cards.)
   if (currentState == GameState::TitleScreen) {
-    gsm.transitionTo(GameState::CharacterSelect);
+    gsm.transitionTo(GameState::MainMenu);
     return;
   }
 
-  // CharacterSelect: ESC returns to title screen
+  // CharacterSelect: ESC returns to the home screen
   if (currentState == GameState::CharacterSelect) {
     if (e.key == SDLK_ESCAPE) {
-      gsm.transitionTo(GameState::TitleScreen);
+      gsm.transitionTo(GameState::MainMenu);
     }
     return;  // All other input handled by ImGui clicks
   }
@@ -528,6 +529,9 @@ void InputSystem::padPress(uint32_t bit) {
       return;
 
     case GameState::MainMenu:
+      // The tiles are ImGui gamepad navigation (UISystem); B closes a panel
+      // opened from one.
+      if (bit == PadBit::B) padMenuKey(SDLK_ESCAPE);
       return;
 
     case GameState::Playing:

@@ -29,6 +29,7 @@
 #include "InputSystem.h"
 #include "imgui.h"
 #include "ItemRegistry.h"
+#include "HomeScreen.h"
 #include "Logger.h"
 #include "MatchDirector.h"
 #include "ServerGameState.h"
@@ -121,6 +122,9 @@ int main(int argc, char* argv[]) {
   //                       (0 = left, 1 = right) of two side by side across
   //                       the screen (see scripts/couch.sh)
   bool embeddedMode = false;
+  bool connectNamed = false;    // --connect given: never fall back to solo
+  bool startAtHeroes = false;   // --start-at-heroes: past title and home
+  HomeScreen::selfPath = argv[0];
   std::string autoplayName;
   int quitAfterFrames = 0;  // --quit-after: 0 = never
   int controllerIndex = 0;
@@ -198,8 +202,12 @@ int main(int argc, char* argv[]) {
         Logger::error("--couch-slot takes 0 (left) or 1 (right)");
         return EXIT_FAILURE;
       }
+    } else if (arg == "--start-at-heroes") {
+      // Solo with AI relaunches the client with this (see HomeScreen.h).
+      startAtHeroes = true;
     } else if (arg == "--connect" && i + 1 < argc) {
       serverAddress = argv[++i];
+      connectNamed = true;
     } else if (arg == "--map" && i + 1 < argc) {
       MapSelectionState::instance().setSelectedMap(argv[++i]);
     }
@@ -241,10 +249,24 @@ int main(int argc, char* argv[]) {
     Logger::info("Connecting to " + serverAddress + ":" +
                  std::to_string(Config::Network::PORT));
     if (!networkClient.connect(serverAddress, Config::Network::PORT)) {
-      Logger::error("Could not reach a server at " + serverAddress +
-                    ". Start ./build/Server first, or run with --embedded.");
-      return EXIT_FAILURE;
-    }
+      if (connectNamed) {
+        Logger::error("Could not reach a server at " + serverAddress +
+                      ". Start ./build/Server first, or run with --embedded.");
+        return EXIT_FAILURE;
+      }
+      // No flags and no server running: start on this machine, so the home
+      // screen still opens and Solo with AI works.
+      Logger::info("No server at " + serverAddress +
+                   ": running the server in this process");
+      embeddedMode = true;
+      HomeScreen::offline = true;
+      gameSession = GameSession::create();
+      if (!gameSession) {
+        Logger::error("Failed to create embedded game session");
+        return EXIT_FAILURE;
+      }
+      clientPtr = gameSession->getClient();
+    } else {
     clientPtr = &networkClient;
     // The server says which map it hosts; load that one, whatever flags
     // this client was started with. A tester who left off --instance
@@ -274,7 +296,9 @@ int main(int argc, char* argv[]) {
       Logger::info("The server did not say which map it hosts (an older server?); "
                    "loading " + MapSelectionState::instance().getSelectedMapPath());
     }
+    }
   }
+  HomeScreen::embeddedServer = embeddedMode;
 
   // A relaunched client gets its hero back: it shows the server the token
   // it was handed last time. The answer comes before any world state.
@@ -296,7 +320,9 @@ int main(int argc, char* argv[]) {
 
   // Start in title screen (or, for --autoplay, straight into play).
   GameStateManager::instance().transitionTo(GameState::TitleScreen);
-  if (rejoinedCharacter != 0) {
+  if (startAtHeroes) {
+    GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+  } else if (rejoinedCharacter != 0) {
     CharacterSelectionState::instance().setSelectedCharacter(rejoinedCharacter);
     GameStateManager::instance().transitionTo(GameState::CharacterSelect);
     GameStateManager::instance().transitionTo(GameState::Playing);

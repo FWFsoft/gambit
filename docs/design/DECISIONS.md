@@ -21,6 +21,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: Client home screen with tiles
+- **Decision:** After the title, any key or pad button opens a home screen:
+  tiles Play, Solo with AI, Heroes, Settings and a locked Shop ("Coming
+  later"), plus a Quit button (not in the browser). Play goes to hero select
+  (the lobby) until the mode picker card lands. Solo with AI runs Instance 0
+  with CPU heroes in the other seats on the player's machine: from a client
+  that is not already running its own Instance 0 server it starts a new
+  client (`--embedded --instance --start-at-heroes`) and closes itself. A
+  client started with no flags and no server running now runs its own server
+  in-process instead of exiting, so the home screen opens with nothing else
+  running (`--connect` still fails loudly). Esc on hero select returns to the
+  home screen. Heroes opens a roster list as a placeholder. The browser build
+  hides Solo; Quit sits under the tiles (not in the browser) so a pad and the
+  keyboard reach it. Solo also relaunches on Windows (CreateProcessW). The
+  look: one slim row below the heroes' faces and above the BLUE ZONE logo,
+  dark translucent tiles with a single cyan accent from the logo, a bright
+  frame on the focused or hovered tile, Play focused on arrival, the Shop
+  dimmed with a padlock. With no server found, Play says "No server found.
+  You will play alone with CPU heroes." and asks Continue or Back.
+- **Pillars:** Clarity: one screen says what can be done and what is not
+  ready yet (locked Shop). Comradery: Play (with others) is the first tile.
+  No pillar is traded against.
+- **Why:** The server a client talks to is chosen at process start, so a true
+  in-process Solo from a network client needs the "Training and Tutorial run
+  with no server" card; relaunching is the smallest honest version. Copy
+  needs a human pass.
+- **Status:** Built, needs review
+- **Where:** include/HomeScreen.h, src/UISystem.cpp, src/InputSystem.cpp,
+  src/client_main.cpp, tests/test_home_screen.cpp, assets/text/en.txt
+
 ## 2026-12-18: Controller gets the full twelve-slot kit
 - **Decision:** A twelve-slot hero on a pad plays RT auto-attack, X Y B =
   Q W E, A = D (Flash), RB = R (Ultimate), LB = F, and LT held is Shift

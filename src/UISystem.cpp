@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,11 @@
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
 #include "Text.h"
+#include "HomeScreen.h"
+#include "HomeTiles.h"
+#ifndef __EMSCRIPTEN__
+#include "SoloLaunch.h"
+#endif
 
 UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
                    NetworkClient* client, DamageNumberSystem* damageNumbers,
@@ -169,6 +175,13 @@ void UISystem::render() {
         state == GameState::MainMenu ||
         (state == GameState::Playing && PadState::overlayOpen);
     ImGuiIO& io = ImGui::GetIO();
+    // Arrow keys, Tab and Enter walk the home screen's tiles; in play they
+    // belong to the game.
+    if (state == GameState::MainMenu) {
+      io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    } else {
+      io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+    }
     const bool navOn = (io.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0;
     if (!PadState::bound || !menuUp) {
       io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
@@ -1109,7 +1122,201 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   ImGui::End();
 }
 
+void UISystem::renderHomeScreen() {
+  const HomeScreen::Platform platform = HomeScreen::thisPlatform();
+  const std::vector<HomeScreen::TileInfo> tiles = HomeScreen::tiles(platform);
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  const float scale = std::clamp(display.y / 720.0f, 1.0f, 2.0f);
+
+  // The title art, dimmed a little, behind the tiles.
+  if (titleScreenBackground) {
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(display);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::Begin("##HomeBackground", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground |
+                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::GetWindowDrawList()->AddImage(
+        (ImTextureID)(intptr_t)titleScreenBackground->getID(), ImVec2(0, 0),
+        display, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(170, 170, 180, 255));
+    ImGui::End();
+    ImGui::PopStyleVar();
+  }
+
+  // One slim row below the heroes' faces, above the logo.
+  const float gap = 12.0f * scale;
+  const float count = static_cast<float>(tiles.size());
+  const float tileW = std::min((display.x - 100.0f * scale) / count - gap,
+                               display.y * 0.30f);
+  const float tileH = std::clamp(display.y * 0.19f, 110.0f, 220.0f);
+  const float rowW = tileW * count + gap * (count - 1.0f);
+
+  // Focus goes to Play when the screen first shows, and back to the tile
+  // that opened a panel when the panel closes.
+  std::optional<HomeScreen::Tile> focusRequest;
+  if (lastRenderedState != GameState::MainMenu) {
+    focusRequest = HomeScreen::Tile::Play;
+  } else if (homeHadHeroes && !showHeroes) {
+    focusRequest = HomeScreen::Tile::Heroes;
+  } else if (homeHadSettings && !showSettings) {
+    focusRequest = HomeScreen::Tile::Settings;
+  } else if (homeHadOfflineNote && !showOfflineNote) {
+    focusRequest = HomeScreen::Tile::Play;
+  }
+  homeHadHeroes = showHeroes;
+  homeHadSettings = showSettings;
+  homeHadOfflineNote = showOfflineNote;
+
+  const bool panelOpen = showHeroes || showSettings || showOfflineNote;
+  ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.50f),
+                          ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+  ImGui::SetNextWindowSize(ImVec2(rowW + 8.0f, tileH + 8.0f + (HomeScreen::hasQuit(platform) ? 44.0f * scale : 0.0f)),
+      ImGuiCond_Always);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
+  ImGui::Begin("###HomeTiles", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+  const HomeScreen::TilesResult result = HomeScreen::drawTiles(
+      tiles, tileW, tileH, gap, scale, panelOpen ? std::nullopt : focusRequest);
+  // Quit under the row, in the same window so the keyboard and pad reach it
+  // (Down from a tile).
+  if (HomeScreen::hasQuit(platform)) {
+    ImGui::SetCursorPosX(rowW + 4.0f - 110.0f * scale);
+    ImGui::Dummy(ImVec2(0, 6.0f * scale));
+    ImGui::SetCursorPosX(rowW + 4.0f - 110.0f * scale);
+    if (ImGui::Button(Text::cstr(Text::Id::MenuQuit),
+                      ImVec2(110.0f * scale, 30.0f * scale))) {
+      Logger::info("Quit: the Quit button (home screen)");
+      window->close();
+    }
+  }
+  ImGui::End();
+  ImGui::PopStyleVar();
+
+  if (result.hoveredLocked) {
+    ImGui::SetTooltip("%s", Text::cstr(Text::Id::HomeShopHint));
+  }
+
+  if (!panelOpen && result.activated) {
+    soloFailed = false;
+    switch (*result.activated) {
+      case HomeScreen::Tile::Play:
+        // The lobby. The mode picker (Tutorial, Training, Direct join) is
+        // its own card; until then Play goes where Start Game went. With
+        // no server, say so first: "with others" would be alone.
+        if (HomeScreen::offline) {
+          showOfflineNote = true;
+        } else {
+          GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+        }
+        break;
+      case HomeScreen::Tile::Solo:
+        if (HomeScreen::soloAction(HomeScreen::embeddedServer,
+                                   MatchDirector::instanceMode) ==
+            HomeScreen::SoloAction::GoToHeroSelect) {
+          GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+        } else {
+#ifndef __EMSCRIPTEN__
+          if (startSoloClient()) {
+            window->close();  // only once the new process is running
+            break;
+          }
+#endif
+          soloFailed = true;
+        }
+        break;
+      case HomeScreen::Tile::Heroes:
+        showHeroes = true;
+        break;
+      case HomeScreen::Tile::Settings:
+        showSettings = true;
+        break;
+      case HomeScreen::Tile::Shop:
+        break;
+    }
+  }
+
+  if (soloFailed) {
+    ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.50f - 8.0f),
+                            ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.7f);
+    ImGui::Begin("##HomeSoloFailed", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.5f, 0.4f, 1.0f));
+    ImGui::TextUnformatted(Text::cstr(Text::Id::HomeSoloFailed));
+    ImGui::PopStyleColor();
+    ImGui::End();
+  }
+
+  if (showOfflineNote) renderOfflineNote();
+  if (showHeroes) renderHeroesPlaceholder();
+}
+
+// Play with no server: this client runs its own, so the player is alone.
+void UISystem::renderOfflineNote() {
+  ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+  ImGui::SetNextWindowPos(ImVec2(center.x, center.y * 0.62f), ImGuiCond_Always,
+                          ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(460.0f, 0.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowFocus();
+  ImGui::Begin("###HomeOffline", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
+  ImGui::TextWrapped("%s", Text::cstr(Text::Id::HomeOfflineNote));
+  ImGui::Spacing();
+  if (ImGui::Button(Text::cstr(Text::Id::HomeContinue), ImVec2(200, 40))) {
+    showOfflineNote = false;
+    GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+  }
+  ImGui::SameLine();
+  if (ImGui::Button(Text::cstr(Text::Id::HomeBack), ImVec2(200, 40))) {
+    showOfflineNote = false;
+  }
+  ImGui::End();
+}
+
+// Until the hero browser lands: the roster by role, with a note.
+void UISystem::renderHeroesPlaceholder() {
+  ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+  ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(520.0f, 0.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowFocus();
+  ImGui::Begin((Text::get(Text::Id::HomeHeroes) + "###HomeHeroes").c_str(),
+               nullptr,
+               ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                   ImGuiWindowFlags_NoCollapse |
+                   ImGuiWindowFlags_AlwaysAutoResize);
+  ImGui::TextWrapped("%s", Text::cstr(Text::Id::HomeHeroesNote));
+  ImGui::Separator();
+  for (const CharacterRow& row : characterRows()) {
+    if (!row.label || row.characters.empty()) continue;
+    std::string names;
+    for (const CharacterDefinition* c : row.characters) {
+      if (!names.empty()) names += ", ";
+      names += c->name;
+    }
+    ImGui::TextDisabled("%s", row.label);
+    ImGui::TextWrapped("%s", names.c_str());
+    ImGui::Spacing();
+  }
+  if (ImGui::Button(Text::cstr(Text::Id::HomeClose), ImVec2(-1, 40))) {
+    showHeroes = false;
+  }
+  ImGui::End();
+}
+
 void UISystem::renderMainMenu() {
+  // Away from a running match: the Rejoin / Abandon panel below. Otherwise
+  // the home screen.
+  if (awayCharacterId == 0) {
+    renderHomeScreen();
+    return;
+  }
   // Center the menu window
   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
   ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -1180,8 +1387,6 @@ void UISystem::renderMainMenu() {
       awayCharacterId = 0;
       GameStateManager::instance().transitionTo(GameState::CharacterSelect);
     }
-  } else if (ImGui::Button(Text::cstr(Text::Id::MenuStartGame), ImVec2(-1, 40))) {
-    GameStateManager::instance().transitionTo(GameState::CharacterSelect);
   }
 
   ImGui::Spacing();
@@ -2049,6 +2254,14 @@ void UISystem::renderObjectiveActivity() {
 }
 
 bool UISystem::closeTopOverlay(GameState state) {
+  if (showOfflineNote) {
+    showOfflineNote = false;
+    return true;
+  }
+  if (showHeroes) {
+    showHeroes = false;
+    return true;
+  }
   if (showSettings) {
     showSettings = false;
     return true;

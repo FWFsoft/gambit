@@ -294,6 +294,8 @@ add_executable(Client
     src/Effect.cpp
     src/EffectTracker.cpp
     src/UISystem.cpp
+    src/HomeTiles.cpp
+    src/SoloLaunch.cpp
     src/GameStateManager.cpp
     src/Settings.cpp
     src/ItemRegistry.cpp
@@ -1115,6 +1117,19 @@ target_include_directories(test_text PRIVATE include tests)
 target_link_libraries(test_text PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME Text COMMAND test_text)
 
+# Home screen tiles and the Solo with AI decision (no window).
+add_executable(test_home_screen
+    tests/test_home_screen.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/HomeTiles.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_home_screen PRIVATE include tests)
+target_link_libraries(test_home_screen PRIVATE spdlog::spdlog SDL2::SDL2 imgui::imgui)
+add_test(NAME HomeScreen COMMAND test_home_screen
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 add_test(NAME LifelineAnchors COMMAND test_lifeline_anchors)
 add_test(NAME CameraAndFogOfWar COMMAND test_camera_fog)
 add_test(NAME MusicZone COMMAND test_music_zone)
@@ -1345,6 +1360,7 @@ set(WASM_CLIENT_SOURCES
     src/Effect.cpp
     src/EffectTracker.cpp
     src/UISystem.cpp
+    src/HomeTiles.cpp
     src/GameStateManager.cpp
     src/Settings.cpp
     src/ItemRegistry.cpp
