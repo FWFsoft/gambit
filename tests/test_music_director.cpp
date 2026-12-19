@@ -351,6 +351,30 @@ void testLeaveAndRejoin() {
   assert(d.update(intro, 0.016f) == "first_contact");
 }
 
+// The menus before a match: the title plays First Contact, which carries on
+// over the home screen when the player presses through (no restart); the
+// home screen reached any other way is silent.
+void testMenus() {
+  using Menu = MusicDirector::Menu;
+  MusicDirector d = director();
+  assert(d.menu(Menu::Title, "") == "first_contact");
+  assert(d.menu(Menu::Title, "first_contact") == "first_contact");
+  assert(d.menu(Menu::Title, "desert.confident") == "first_contact");
+  // Pressed through: the same track, not a new one.
+  assert(d.menu(Menu::Home, "first_contact") == "first_contact");
+  // Back from a match, or nothing playing: quiet.
+  assert(d.menu(Menu::Home, "") == "");
+  assert(d.menu(Menu::Home, "desert.confident") == "");
+  // No First Contact in the playlists (a build without the music): silence.
+  MusicDirector none([](const std::string&) { return false; });
+  assert(none.menu(Menu::Title, "") == "");
+  assert(none.menu(Menu::Home, "first_contact") == "");
+  // Menu music does not use up the crash's First Contact.
+  MusicDirector::Inputs intro = round1();
+  intro.phase = MatchPhase::Intro;
+  assert(d.update(intro, 0.016f) == "first_contact");
+}
+
 }  // namespace
 
 int main() {
@@ -366,6 +390,7 @@ int main() {
   testInstance();
   testRunEndAndRestart();
   testLeaveAndRejoin();
+  testMenus();
   std::cout << "MusicDirector: all rules hold\n";
   return 0;
 }

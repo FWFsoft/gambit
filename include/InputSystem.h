@@ -7,6 +7,7 @@
 #include "GameState.h"
 #include "MusicZoneDebugRenderer.h"
 #include "ObjectiveDebugRenderer.h"
+#include "TitleScreen.h"
 
 struct Camera;
 class ClientPrediction;
@@ -99,6 +100,7 @@ class InputSystem {
   //   Right stick click    Inventory                 (I)
   //
   // In menus the controller navigates instead (D-pad / stick, A, B).
+  Title::PressGate titleGate;  // when the title may be pressed through
   uint32_t padHeld = 0;   // PadBit mask of buttons / triggers held now
   uint32_t padStale = 0;  // held since a menu: ignored until released
   float padLeftX = 0.0f, padLeftY = 0.0f;
