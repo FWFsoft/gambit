@@ -31,12 +31,21 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   together, not a rank); a "THE CREW" row with the totals; and each role's
   moment, only if it happened.
   - **The server counts it, once.** The tick the last boss falls the server
-    takes the recap and sends it reliably to everyone (`RunRecap`, at most 175
+    takes the recap and sends it reliably to everyone (`RunRecap`, at most 188
     bytes); a client that joins or rejoins while the ending is up is sent it
     as it arrives. Every client shows the same numbers, whatever it heard or
     missed. A client keeps its own copy before it leaves the run (the press on
     the title sends `AbandonMatch`, and the others may start a new run), and a
     client with no copy goes straight home.
+  - **"Already shown" is per server and run.** A run is named by the server's
+    run number together with a random per-process epoch (the number restarts
+    with every server process, so on its own it swallowed the recap of run 1
+    on another host or after a restart). A recap that was shown is not shown
+    again when a rejoin hears it a second time; a recap that was never shown
+    is dropped on a lost or remade connection (the server sends it again if it
+    is still at its ending) and when the client is at home without the
+    ending's title up. A second run on the same host has a new run number and
+    shows its own.
   - **Where the numbers come from.** Damage and healing are the meters'
     ledger on the server (the same count as the live meters, summed over every
     button, less the ledger when the run began), so a recap row equals the
@@ -69,7 +78,18 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     player who left or dropped keeps their row (their numbers are part of the
     run), with the hero they last played; a CPU that took over is its own
     row. A hero who is gone and did nothing (a CPU stand-in replaced by a
-    player at the start; someone who left at once) is not listed. At most 8.
+    player at the start; someone who left at once) is not listed or counted.
+    **At most 8 rows, chosen like this:** anyone in the run at the win is
+    always listed (people, then CPU, by id); a hero a role moment names comes
+    next, so a moment never names someone who is not on screen; the places
+    left go to the heroes who left, those who gave most first (damage plus
+    healing, then deaths, then the lower id). On screen the rows are people
+    first, then CPU, each by id. **The crew row is everyone's**, listed or not:
+    the server sends the crew's damage, healing and deaths over all heroes, and
+    the number not listed, so the crew row never disagrees with the rows
+    quietly (it reads "+ N more" beside THE CREW). A listed hero's bar is still
+    a share of that crew total. Numbers of a billion or more read "4.3B", of
+    100 million or more "123.4M".
   - **Role moments** (provisional): the recap names what the game already
     announces, from the same events, over the whole run. OPENING BURST
     (Striker): the biggest of the run, who and how much. CLEAN PULL

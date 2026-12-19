@@ -16,8 +16,13 @@
 namespace RunRecapScreen {
 
 // A count with thousands separators: 1234567 -> "1,234,567". From 100 million
-// up it is "123.4M", so the biggest number still fits its column.
+// up it is "123.4M", and from a billion "4.3B", so the biggest number still fits its column.
 inline std::string grouped(uint32_t n) {
+  if (n >= 1000000000u) {
+    char buffer[24];
+    std::snprintf(buffer, sizeof(buffer), "%.1fB", n / 1000000000.0);
+    return buffer;
+  }
   if (n >= 100000000u) {
     char buffer[24];
     std::snprintf(buffer, sizeof(buffer), "%.1fM", n / 1000000.0);
