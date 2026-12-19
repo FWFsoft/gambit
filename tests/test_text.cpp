@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "ArenaData.h"
+#include "Prompts.h"
 #include "Text.h"
 
 #ifndef GAMBIT_SOURCE_DIR
@@ -114,6 +115,18 @@ void test_LocaleFiles() {
   }
   std::set<std::string> tableKeys;
   for (const std::string& key : Arena::textKeys()) tableKeys.insert(key);
+  {
+    // The one-time prompts' wording (assets/prompts.csv names the keys).
+    Prompts::Table prompts;
+    std::string perror;
+    assert(Prompts::loadFile(
+        (std::filesystem::path(GAMBIT_SOURCE_DIR) / "assets" / "prompts.csv")
+            .string(),
+        prompts, perror));
+    for (const std::string& key : Prompts::textKeys(prompts)) {
+      tableKeys.insert(key);
+    }
+  }
 
   std::filesystem::path dir =
       std::filesystem::path(GAMBIT_SOURCE_DIR) / "assets" / "text";

@@ -14,6 +14,7 @@ const std::unordered_map<std::string, SDL_Scancode> TestInputReader::keyMap = {
     {"Escape", SDL_SCANCODE_ESCAPE}, {"E", SDL_SCANCODE_E},
     {"I", SDL_SCANCODE_I},           {"Tab", SDL_SCANCODE_TAB},
     {"F1", SDL_SCANCODE_F1},         {"Q", SDL_SCANCODE_Q},
+    {"PageUp", SDL_SCANCODE_PAGEUP}, {"PageDown", SDL_SCANCODE_PAGEDOWN},
     {"F", SDL_SCANCODE_F},           {"R", SDL_SCANCODE_R},
     {"B", SDL_SCANCODE_B},           {"Shift", SDL_SCANCODE_LSHIFT},
     {"F5", SDL_SCANCODE_F5},         {"F6", SDL_SCANCODE_F6},
@@ -147,6 +148,13 @@ std::optional<TestInputReader::Command> TestInputReader::parseLine(
       cmd.stringArg = "screenshot";
     }
     Logger::info("TestInput: SCREENSHOT " + cmd.stringArg);
+    return cmd;
+  } else if (commandStr == "TEXT") {
+    // Everything after "TEXT ": a field's text may hold any character but a
+    // line break.
+    cmd.type = CommandType::TEXT;
+    std::getline(iss >> std::ws, cmd.stringArg);
+    Logger::info("TestInput: TEXT " + cmd.stringArg);
     return cmd;
   } else if (commandStr == "MOUSE_MOVE") {
     cmd.type = CommandType::MOUSE_MOVE;

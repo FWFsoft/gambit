@@ -750,11 +750,12 @@ void ServerGameState::onNetworkPacketReceived(
     }
 
     case PacketType::PlayerReady: {
-      if (e.size < 2) break;
+      if (e.size < PLAYER_READY_BYTES) break;
       PlayerReadyPacket packet = deserializePlayerReady(e.data, e.size);
       auto playerIt = players.find(e.clientId);
       if (playerIt != players.end()) {
-        director->onReady(playerIt->second, packet.ready != 0);
+        director->onReady(playerIt->second, packet.ready != 0,
+                          packet.admin != 0);
       }
       break;
     }
