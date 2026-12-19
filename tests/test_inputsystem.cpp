@@ -10,6 +10,7 @@
 #include "Logger.h"
 #include "PadAim.h"
 #include "PadState.h"
+#include "TitleScreen.h"
 #include "test_utils.h"
 
 TEST(InputSystem_KeyBindings) {
@@ -668,8 +669,12 @@ TEST(InputSystem_PadMenus) {
   EventBus::instance().subscribe<KeyDownEvent>(
       [&](const KeyDownEvent& e) { keys.push_back(e.key); });
 
-  // Title: any button starts.
+  // Title: any button starts, once the first moments have passed.
   gsm.transitionTo(GameState::TitleScreen);
+  padButton(SDL_CONTROLLER_BUTTON_X, true);
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  assert(gsm.getCurrentState() == GameState::TitleScreen);  // too soon
+  EventBus::instance().publish(UpdateEvent{Title::PressGate::GRACE_MS, 1});
   padButton(SDL_CONTROLLER_BUTTON_X, true);
   padButton(SDL_CONTROLLER_BUTTON_X, false);
   assert(gsm.getCurrentState() == GameState::MainMenu);
@@ -747,4 +752,41 @@ int main() {
   test_InputSystem_PadHeldThroughPauseAndDisconnect();
 
   return 0;
+}
+
+// The title screen: a key moves on after the first moments, a modifier on
+// its own never does, and leaving the title and coming back starts the wait
+// again.
+TEST(InputSystem_TitlePress) {
+  padReset();
+  GameStateManager& gsm = GameStateManager::instance();
+  InputSystem inputSystem(nullptr);
+  auto key = [](SDL_Keycode k) {
+    EventBus::instance().publish(KeyDownEvent{k});
+  };
+  auto wait = [](float ms) {
+    EventBus::instance().publish(UpdateEvent{ms, 1});
+  };
+
+  gsm.transitionTo(GameState::TitleScreen);
+  key(SDLK_SPACE);  // a key held from launch: too soon
+  assert(gsm.getCurrentState() == GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_LSHIFT);
+  key(SDLK_CAPSLOCK);
+  key(SDLK_LGUI);
+  assert(gsm.getCurrentState() == GameState::TitleScreen);
+  key(SDLK_a);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+
+  // Back on the title (a later visit): the wait starts again.
+  gsm.transitionTo(GameState::Playing);
+  wait(16.0f);
+  gsm.transitionTo(GameState::TitleScreen);
+  key(SDLK_a);
+  assert(gsm.getCurrentState() == GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_RETURN);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+  gsm.transitionTo(GameState::Playing);
 }

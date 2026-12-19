@@ -14,6 +14,7 @@
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
+#include "PromptsClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -146,6 +147,7 @@ int main(int argc, char* argv[]) {
   int windowX = 0, windowY = 0;
   int windowW = 0, windowH = 0;
   int couchSlot = -1;
+  bool promptsOn = false, promptsReset = false;
   std::string serverAddress = Config::Network::SERVER_ADDRESS;
   uint16_t serverPort = Config::Network::PORT;
   bool directNamed = false;  // --direct given
@@ -172,6 +174,13 @@ int main(int argc, char* argv[]) {
       MatchDirector::trainingMode = true;
       ArenaView::trainingRoom = true;
       Logger::info("Training mode enabled");
+    } else if (arg == "--prompts") {
+      // One-time tutorial prompts, normally off (the tutorial run turns
+      // them on): try them in any run.
+      promptsOn = true;
+    } else if (arg == "--prompts-reset") {
+      // Forget which prompts this player has seen (with --prompts).
+      promptsReset = true;
     } else if (arg == "--instance") {
       // INSTANCE_0.md: a dungeon run on the instance map (with --embedded).
       MatchDirector::instanceMode = true;
@@ -509,6 +518,9 @@ int main(int argc, char* argv[]) {
   uiSystem.setArenaView(&arenaView);
   // Scripted camera moments (CameraMomentClient.h): shared with the browser.
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
+  // One-time tutorial prompts (PromptsClient.h): off unless --prompts.
+  Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,
+                       promptsReset);
   if (!ServerGameState::debugMoment.empty() &&
       CameraMoments::table().indexOf(ServerGameState::debugMoment) == 0) {
     Logger::error("--moment: no camera moment named '" +

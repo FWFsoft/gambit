@@ -10,6 +10,7 @@
 #include "AdminMode.h"
 #include "LobbyStart.h"
 #include "CameraMoment.h"
+#include "PromptsClient.h"
 #include "PadState.h"
 
 #include <algorithm>
@@ -205,6 +206,7 @@ void ArenaView::renderHud() {
     }
   }
   drawPrompts();
+  Prompts::frame();  // one-time tutorial prompts (PromptsClient.h)
   drawCameraHud();
   drawEffectLabPanel();
   if (trainingRoom && phase != MatchPhase::Lobby) drawTrainingMeter();
@@ -1263,11 +1265,12 @@ void ArenaView::drawInstanceBar() {
   const Text::Id place = doors < 2    ? Text::Id::HudInstanceYard
                          : doors == 2 ? Text::Id::HudInstanceBroodPens
                                       : Text::Id::HudInstanceAltar;
-  const std::string title = Text::fmt(
-      done    ? Text::Id::HudInstanceDone
-      : wiped ? Text::Id::HudInstanceWiped
-              : Text::Id::HudInstanceTitle,
-      {{"place", Text::get(place)}, {"time", clock}});
+  // The result lines take only the time; the live title also names the place.
+  const std::string title =
+      done    ? Text::fmt(Text::Id::HudInstanceDone, {{"time", clock}})
+      : wiped ? Text::fmt(Text::Id::HudInstanceWiped, {{"time", clock}})
+              : Text::fmt(Text::Id::HudInstanceTitle,
+                          {{"place", Text::get(place)}, {"time", clock}});
   text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 6.0f),
        done    ? IM_COL32(140, 255, 160, 255)
        : wiped ? IM_COL32(255, 120, 110, 255)

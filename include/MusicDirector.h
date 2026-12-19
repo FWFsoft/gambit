@@ -120,6 +120,13 @@ class MusicDirector {
   // runEnded() instead means silence: the audio owner must fade out.
   std::string update(const Inputs& in, float dtSeconds);
 
+  // The menu screens before a match. The title plays First Contact, which
+  // carries on over the home screen when the player presses through (no
+  // restart); a home screen reached any other way (back from a match) is
+  // silent. `playing` is the playlist now on. "" means silence.
+  enum class Menu { Title, Home };
+  std::string menu(Menu screen, const std::string& playing) const;
+
   MusicMood mood() const { return settledMood; }
   const std::string& place() const { return settledPlace; }
 

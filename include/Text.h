@@ -54,6 +54,9 @@ const std::string& locale();
 const std::string& get(Id id);
 const char* cstr(Id id);
 const std::string& get(const std::string& key);
+// The text as written, {placeholders} and all, for a caller that fills its
+// own (include/Prompts.h's {key:interact}).
+const std::string& raw(const std::string& key);
 const char* cstr(const std::string& key);
 
 // One placeholder value. Floats print with %g unless pre-formatted with

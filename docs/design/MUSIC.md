@@ -8,6 +8,7 @@ Which music plays when. The rules are the designer's; the code is
 
 | When | Plays |
 | --- | --- |
+| The title screen | **First Contact**, looping for as long as the player waits. Pressing through to the home screen keeps it playing (no restart); the lobby song takes over at character select. A home screen reached from a match is silent |
 | Character select, the lobby, intermission between rounds | the intermission and character select song, looping |
 | The crash (the intro, then round 1) | **First Contact**, once, until it ends, wherever the crew goes: it starts with the crash intro and plays on into round 1 unbroken |
 | At the crash site (the ash ground around the ship: in at 1,300 px, out past 1,700 px) | the landing zone's songs: one for Confident, one for Weakened and Alone |

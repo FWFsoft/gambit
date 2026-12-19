@@ -1,0 +1,292 @@
+# Wade — The Boxer: design dossier v0.1
+
+Dec 18, 2026 · Noah Denier
+
+## Status
+
+Wade’s fantasy, core systems, twelve-button layout and every design question from the first draft are settled as of Dec 19; the numbers and the build paths are still proposals. This is enough to build a first playable sandbox and the tutorial’s teaching order, not a balanced release kit.
+
+- **DECIDED:** Noah set it in the session, in his words or by his pick.
+- **PROPOSED:** a default suggested to make testing possible. Build it as data or config and flag it for review.
+- **OPEN:** needs Noah’s call.
+- **REJECTED:** considered and dropped.
+
+All numbers are first-pass prototype values, not balance. The current prototype kit in the repo (Simple Punches, Uppercuts, Slip, Roll) is raw material that this dossier replaces.
+
+## Character brief
+
+- **Name:** Wade, the Old Head.
+- **Role:** Striker. Melee, short range, sustained single-target damage with pack cleave from hooks.
+- **Primary fantasy (DECIDED):** the Boxer, the whole archetype. Wade is the only Boxer on the roster, so his kit covers every element of boxing rather than one style.
+- **Player promise:** “I’m playing the Boxer, so I should be able to work behind my jab, throw real combinations, go to the body, slip and counter, sit in my corner between rounds, and get up off the canvas when they think I’m done.”
+- **Core tension (DECIDED):** where the momentum is swinging. He moves between the back foot, biding his time, and pressing when momentum swings his way, instead of exhausting himself on constant offense.
+- **Demeanor (DECIDED):** less flashy than Nolan, by the book and simple, no unnecessary flair.
+- **Story role:** the game’s main character and the tutorial hero. The game opens in a “fear of the unknown” tone after the crash; Wade is the player’s first body in the world, and his kit teaches Striker basics while still having depth.
+- **Look (from ART\_DIRECTION.md):** a veteran boxer with a tight white crop, a full dark beard, black tiger stripes from the left shoulder to the wrist, white forearm wraps, a brown belt over baggy khakis and bandaged shins. Peek-a-boo guard: gloves at the cheeks, elbows tucked, chin down, slight forward crouch.
+- **Signature moments (DECIDED):** sitting on his stool between rounds with the bucket, and beating the count to get up off the canvas, Rocky style.
+- **Anti-fantasy (PROPOSED):** no kicks (Nolan’s), no throws or grapples (El Presidente’s), no weapons, no magic, no flashy flourishes.
+- **Distinct from the other Strikers:** Mina is a ranged marksman with a C4 ball, Heat and a timing ring. Judas is timed blade draws and delayed damage. Wade is close-range punching, a stamina economy and a momentum tug-of-war. Volgore owns “stronger when hurt”, so Wade’s momentum never reads missing health.
+
+## Core systems
+
+Wade runs on one rhythm: a round starts fresh, he fades as it runs long, and going to the corner ends it and resets him. Gas, fatigue and momentum all hang on that round clock.
+
+He can sit any time, but sitting early wastes a fresh round, and sitting late means he fought tired.
+
+### Rounds (DECIDED)
+
+- A round runs from one corner to the next. There is no separate timer bell.
+- Going to the corner ends the round: the bell rings when he sits, and the HUD shows the next round number.
+- **PROPOSED:** the round clock only counts time in combat, so walking between pulls does not tire him.
+
+### Gas (PROPOSED)
+
+- A stamina bar that punches spend. Footwork, Slip and Guard cost little or nothing.
+- Prototype values: 100 max, 12 back a second while fresh.
+- Constant swinging empties it, so a smart Wade waits for momentum instead of mashing.
+
+### Fatigue (DECIDED: both effects)
+
+- A long round tires him two ways: his gas comes back slower and his punches lose snap, and his chin weakens so he takes more damage.
+- **PROPOSED values:** no fatigue for the first 30 s of combat time in a round, then it ramps to full by 90 s. At full: gas regen −50%, punch damage −20%, punch speed −15%, damage taken +20%.
+
+### Momentum (DECIDED: swings both ways)
+
+- A tug-of-war bar from the back foot to on top. It starts at the middle after each corner.
+- **On top:** his power shots open up (F becomes available, see below).
+- **On the back foot:** his guard and counters get stronger, and a clean counter swings it hard back his way.
+- **What moves it (DECIDED):** landed punches and combos pull it his way; hits taken and whiffs push it back; it also drifts toward the back foot as he tires in a long round.
+- **PROPOSED values:** range −100 to +100. On top at +40 or more, back foot at −40 or less. Landed punch +2, cross +4, called combo landed +12, counter +25; hit taken −5 per 5% of max health, whiff −3; drift −1 a second once fatigue starts, rising to −3 at full fatigue.
+
+### The corner (DECIDED)
+
+- **Go to the Corner** can be used any time. Players usually use it between pulls, and can try it during a boss fight. Long boss fights get no special rule: picking a lull to sit is part of the skill (DECIDED).
+- He flips out a stool and a bucket of water, pats his head, and gets back out there.
+- Finishing it gives a burst of temporary speed, to catch up to the party or dodge out of something.
+- Sitting ends the round, refills gas and clears fatigue, and resets momentum to even (DECIDED).
+- Sitting works like a WoW channel (DECIDED): each hit knocks the meter back and he loses ticks of the refill. A hit never knocks him off the stool.
+- **PROPOSED:** a 4 s channel in 8 ticks, and a 15 s cooldown to stop stool spam.
+
+### Corner advice (DECIDED: pick one of three)
+
+- Each time he sits, the corner offers three calls and he takes one for the next round.
+- A call names a combo and a lean, for example “1-1-2, keep your hands up”, “work the body” or “go for the knockout”.
+- **DECIDED tension:** following the called combo pays off, but each punch also has its own job, so the player keeps choosing between the call and what the fight needs.
+- **PROPOSED:** landing the called combo gives +12 momentum and +25% damage on its last punch. The lean is a small bonus for the round, such as cheaper body shots or a stronger guard.
+
+### Called combos (DECIDED: numbered punches on keys)
+
+- Q is the 1 (jab), W the 2 (cross), E the 3 (hook). Shift on a punch key throws the same punch to the body.
+- Real boxing combos pay off: 1-2, 1-2-3, 1-1-2, 2-3-2, and body-then-head. Mashing one key or whiffing does not.
+- **PROPOSED:** a combo counts if each punch lands within 1.2 s of the last. Stepping with Footwork between punches keeps it alive.
+
+### Worn Down (PROPOSED)
+
+- Body shots stack Worn Down on an enemy: up to 5 stacks, 8 s, refreshed by each body shot.
+- Each stack makes Wade’s head shots deal +4% to that enemy, so body work early makes them fold later.
+- The liver shot (Shift-E) cashes in all stacks for a burst.
+
+## Twelve-button overview
+
+Punches live on Q, W and E, their Shift versions go to the body, and the rest of the board covers footwork, defense, the power shot, the corner and the ultimate. Noah accepted this layout on Dec 18; rows marked “Layout accepted” have their slot and job agreed but their details still proposed.
+
+| Key | Name | What it does | Status |
+| --- | --- | --- | --- |
+| Passive | Beat the Count | A lethal hit knocks him down instead. The ref counts to 9, nearby allies speed it up, and he gets back up. Long cooldown. | Decided |
+| Auto | Pawing Jab | A light jab that costs no gas, so a tired Wade can still keep them honest. | Layout accepted |
+| Q | Jab (1) | Cheap, fast, longest reach, low damage. Grants a Footwork charge. | Decided |
+| W | Cross (2) | Costs more gas, his biggest single-target hit, pulls momentum the most. | Decided |
+| E | Hook (3) | Costs the most gas, short cooldown, a wide arc that hits the pack. Alternates hands. | Decided |
+| Shift-Q | Body Jab | Cheap. One stack of Worn Down. | Decided |
+| Shift-W | Body Cross | Two stacks of Worn Down and a slow, because their legs go. | Decided |
+| Shift-E | Liver Shot | Cashes in all Worn Down stacks for a burst. The enemy doubles over and slows, not a stun. | Decided |
+| D | Footwork | A short step in, out or around. Two charges. Stepping between punches keeps a combo alive. | Layout accepted |
+| Shift-D | Slip | Head movement. If he slips a hit, his next punch is a counter that swings momentum hard. | Layout accepted |
+| F | Power Shot | The uppercut. Only while on top: spends momentum for a big hit. | Layout accepted |
+| Shift-F | Go to the Corner | Stool, bucket, bell. Refills gas, clears fatigue, ends the round, speed burst after. | Decided |
+| R | The Final Round | Ultimate. For a while he does not tire, momentum stays on top, and called combos end in a power shot. Spent after. | Layout accepted |
+| Shift-R | Guard | Hold to shell up, rope-a-dope style. Damage he soaks charges a counter, and letting go unloads it. Up close, it’s a clinch. | Layout accepted |
+
+R as the ultimate follows the game’s convention. Shift-F for the corner keeps the frequent F free for the power shot; the corner is mostly used between pulls.
+
+## Ability specs and prototype values
+
+Every number here is PROPOSED, a first pass sized against the current prototype (a 15-damage punch, a 70-damage haymaker). Build them as config.
+
+### Punches
+
+| Key | Punch | Damage | Gas | Cooldown | Reach and shape | Extra |
+| --- | --- | --- | --- | --- | --- | --- |
+| Auto | Pawing Jab | 8 | 0 | 0.8 s swing | 90, one target | Fills gaps; never counts toward a called combo |
+| Q | Jab | 14 | 8 | none (0.35 s lockout) | 110, one target | +1 Footwork charge, up to 2 |
+| W | Cross | 30 | 15 | 2 s | 95, one target | +4 momentum on hit |
+| E | Hook | 22 each | 20 | 1.5 s | 90, 140° arc, up to 5 | Alternates lead and rear hand |
+| Shift-Q | Body Jab | 10 | 8 | none | 100, one target | +1 Worn Down |
+| Shift-W | Body Cross | 22 | 15 | 2 s | 95, one target | +2 Worn Down, 30% slow for 2 s |
+| Shift-E | Liver Shot | 25 + 15 a stack | 22 | 1.5 s | 90, one target | Spends all Worn Down; 40% slow for 2 s |
+
+- **PROPOSED:** a head punch and its body version share one cooldown, so W or Shift-W is a choice, not a double.
+- Fatigue scales punch damage and speed as Core systems says.
+- A whiff (no target in reach) costs the gas and −3 momentum.
+
+### Footwork (D)
+
+- A 120-unit step toward the cursor in 0.15 s. Two charges, 6 s each to come back, 3 gas.
+- A punch thrown within 0.4 s after a step counts as part of the current combo.
+- Usable during Guard to reposition the shell.
+
+### Slip (Shift-D)
+
+- A 0.4 s head-movement window, 0.6 s while on the back foot. No gas, 8 s cooldown.
+- If an attack would hit him in the window, he takes no damage and the cooldown resets.
+- His next punch within 1.5 s is a Counter: ×1.75 damage and +25 momentum.
+- Replaces the prototype’s automatic haymaker: the counter is the player’s own punch, so the player chooses jab, cross or hook.
+
+### Power Shot (F)
+
+- Usable only while on top (momentum +40 or more). Spends 40 momentum.
+- A 0.25 s wind-up uppercut: 90 damage, 90 reach, a short knockback. 25 gas, 6 s cooldown.
+- During The Final Round it costs no momentum.
+
+### Go to the Corner (Shift-F)
+
+- A 4 s channel in 8 ticks of 0.5 s: stool, bucket, a pat on the head. He can’t move or punch while sitting.
+- Each tick gives back an eighth of his gas and clears an eighth of his fatigue.
+- Pushback, like a WoW channel (DECIDED): each hit costs him the next tick, so the channel ends sooner with less refilled. A hit never knocks him off the stool.
+- When the channel ends, however many ticks landed: momentum to even, the round number goes up, and the corner offers three calls for the next round.
+- Then the bell: +40% move speed for 2.5 s.
+- 15 s cooldown.
+
+### Guard (Shift-R)
+
+- Hold to shell up for up to 3 s. Takes 60% less damage from the front (75% on the back foot). Moves at half speed, can’t punch.
+- Damage soaked is stored. Letting go throws a counter haymaker in a 60° cone: 30 + 60% of the stored damage, capped at 120.
+- Costs 5 gas a second held. 10 s cooldown, starting when he lets go.
+- **The clinch (DECIDED: folded into Guard):** guarding right up against one enemy ties them up. Neither of them attacks while he holds, and he gets gas back instead of spending it. PROPOSED: within 60 units, +15 gas a second, and bosses can’t be clinched.
+
+### The Final Round (R, ultimate)
+
+- 12 s. Fatigue stops, momentum is held on top, every called combo ends in a free power shot, and gas costs drop by half.
+- When it ends he is spent (DECIDED): full fatigue until he next goes to the corner. That makes the corner the natural follow-up.
+- 100 s cooldown.
+
+### Beat the Count (passive, DECIDED: long cooldown only)
+
+- A lethal hit knocks him down instead of killing him. He can’t act, and enemies ignore him.
+- The ref counts from 1 to 9 over his head, about 9 s. Each ally within 250 units makes the count 50% faster, so the crew can shout him up.
+- He rises with 40% health, full gas and momentum fully on top, untouchable for 1.5 s.
+- 180 s cooldown, and the corner does not shorten it.
+- If the whole party goes down during the count, he stays down.
+
+### Knockout flourish (passive, DECIDED)
+
+- His swagger is quiet and earned, to fit a by-the-book veteran. A knockout earns a nod and a glove tap, plus a little momentum. No button.
+- **PROPOSED:** +8 momentum per kill; the nod plays only when he isn’t mid-punch, so it never costs him time.
+
+## A round in play, and the tutorial order
+
+### A representative 15 seconds (PROPOSED values)
+
+The corner’s call for this round is “1-1-2, keep your hands up”. Wade starts fresh, with full gas and momentum in the middle.
+
+1. **0 to 2 s:** jab, jab, cross on the lead enemy. The called 1-1-2 lands: +12 momentum and a harder cross. The two jabs also bank two Footwork charges. Gas 100 to 69.
+2. **2 to 4 s:** the pack bunches on the tank. A hook clips three of them. He steps behind the elite and throws a body jab and a body cross: 3 Worn Down stacks and a slow.
+3. **4 to 6 s:** momentum crosses +40, so he’s on top. Power Shot on the elite for 90, spending 40 momentum.
+4. **6 to 8 s:** gas is low. He paws with the free auto while it recovers. The elite winds up on him; he slips it, and his next cross is a counter at ×1.75 for +25 momentum.
+5. **8 to 10 s:** liver shot cashes in the 3 stacks for 70 and folds the elite.
+6. **10 to 15 s:** the pack is down. While the tank sets up the next pull, he sits on the stool for 4 s, picks “work the body” for round 2, hears the bell, and the speed burst catches him up.
+
+Every press had a reason: the jabs bought footwork and the call, the hook answered the pack, the body work set up the liver shot, the slip turned defense into momentum, and the corner reset the clock before fatigue began at 30 s.
+
+### Tutorial teaching order (PROPOSED)
+
+The tutorial is a streamlined first dungeon after the crash. Each beat adds one idea:
+
+1. **The jab and the 1-2** on the first grunt at the crash site.
+2. **Footwork**, earned by jabbing.
+3. **The hook** on the first small pack.
+4. **Body shots and the liver shot** on a tougher enemy that shrugs off head shots.
+5. **Momentum and the Power Shot** once the bar first swings on top.
+6. **Slip and the counter** against one slow, clearly telegraphed swing.
+7. **Go to the Corner** after the first real pull: the stool and bucket moment, and the first pick of three calls.
+8. **Guard** against a barrage he can’t slip.
+9. **Beat the Count** as a scripted beat: the tutorial boss drops him, the crew shouts him up, and he rises. It is the game’s first story moment, the main character refusing to stay down in the face of the unknown.
+10. **The Final Round** unlocks for the end of that boss fight.
+
+## Party play, pillars and builds
+
+### Party synergy (PROPOSED)
+
+- **Nolan, a Playmaker (DECIDED):** Wade’s partner. Nolan sets up, Wade cashes in: his Poise breaks are Wade’s knockdown windows. The repo’s prototype has Nolan as a Striker, which changes with his own kit.
+- **Any Playmaker (PROPOSED):** Wade’s punches on a Poise-broken enemy give double momentum, so the Playmaker’s setup feeds his Power Shot.
+- **Defender:** a held pack lets him land called combos, and the tank’s pull pacing is what gives him corner time. “Give the champ a breather” becomes a group conversation.
+- **Winger and everyone:** standing near Wade while he’s down speeds up the count, so the crew gets to be part of the Rocky moment.
+
+### Pillars check
+
+- **Strategic Crunch:** when to sit, when to spend momentum, and whether to throw the corner’s call or the punch the fight needs. Two good players will time rounds differently.
+- **Comradery in Competition:** allies shout him up and set up his knockdown windows. **Risk:** a Wade who sits too often slows the group; watch pull pace in playtests.
+- **Creative Builds:** the pick of three calls is a small build choice every round, and the four boxing styles below give run-long directions.
+- **Clarity:** the momentum bar, round number, count over his head and the bell give clear cues. **Risk:** gas, fatigue, momentum and calls are a lot for a first-time player, so the tutorial adds them one at a time.
+
+### Build directions (PROPOSED): the four boxing styles
+
+The classic styles become his upgrade paths, so a run can shape him into any of them.
+
+- **Out-boxer:** the jab grants 2 Footwork charges, steps leave a small hit on enemies passed, and the jab’s reach grows.
+- **Swarmer:** Worn Down holds up to 8 stacks, and the liver shot spreads half its stacks to nearby enemies.
+- **Counterpuncher:** a longer Slip window, counters refund gas, and Guard’s release scales harder.
+- **Slugger:** Power Shot opens at +20 momentum, and a Power Shot kill swings momentum fully on top.
+
+**Horizontal options (PROPOSED):** “Cut man”, where allies near his stool heal a little while he sits, covers some healing after the Winger falls. A “ref’s break” upgrade could make Guard’s release a lockout interrupt after the Playmaker falls.
+
+**Late-run power (OPEN):** “championship rounds”, where later rounds bring more fatigue but more heart.
+
+## Open questions, decision log and tests
+
+### Open questions
+
+- [ ] Championship rounds for late-run power.
+- [ ] The details of each build direction.
+- [ ] Every prototype number in this dossier, after the first playtest.
+
+### Decision log (Dec 18, 2026)
+
+| When (ET) | Decision | Status |
+| --- | --- | --- |
+| Dec 19, 10:03 AM | Nolan, Wade’s partner, is a Playmaker | DECIDED |
+| Dec 19, 10:02 AM | No special rule for long boss fights | DECIDED |
+| Dec 18, 11:36 PM | The Final Round leaves him fully tired until the corner | DECIDED |
+| Dec 18, 10:35 PM | Sitting works like a WoW channel: hits cost ticks, never knock him off | DECIDED |
+| Dec 18, 9:56 PM | The corner resets momentum to even | DECIDED |
+| Dec 18, 9:56 PM | Swagger is a quiet knockout flourish | DECIDED |
+| Dec 18, 9:40 PM | The clinch folds into Guard | DECIDED |
+| Dec 18, 6:13 PM | Beat the Count re-arms on a long cooldown only; the corner doesn’t touch it | DECIDED |
+| Dec 18, 6:13 PM | Beat the Count re-arms in the corner | REJECTED |
+| Dec 18, 6:12 PM | Corner advice: pick one of three calls each time he sits | DECIDED |
+| Dec 18, 6:11 PM | Punch jobs: jab, cross, hook, body jab, body cross, liver shot as specified | DECIDED |
+| Dec 18, 6:09 PM | Layout tracks; build tension between the corner’s call and each punch’s own job | DECIDED |
+| Dec 18, 6:05 PM | Shift on a punch key throws the same punch to the body | DECIDED |
+| Dec 18, 6:04 PM | Numbered punches on keys | DECIDED |
+| Dec 18, 6:03 PM | Momentum also drifts toward the back foot as he tires | DECIDED |
+| Dec 18, 6:02 PM | Momentum swings both ways | DECIDED |
+| Dec 18, 6:01 PM | A long round slows his gas and punches and weakens his chin | DECIDED |
+| Dec 18, 6:00 PM | Going to the corner ends the round | DECIDED |
+| Dec 18, 6:00 PM | A timer bell that ends rounds on its own | REJECTED |
+| Dec 18, 5:58 PM | Go to the Corner usable any time; speed burst on finishing | DECIDED |
+| Dec 18, 5:54 PM | Rounds and the corner, and getting up off the canvas, are core; momentum tension is the core fantasy; by the book, no flair | DECIDED |
+| Dec 18, 5:44 PM | The Boxer, whole archetype, as his only fantasy | DECIDED |
+| Dec 18, 5:44 PM | Narrow fantasies (counterpuncher, pressure fighter, first into the dark) | REJECTED |
+
+### Test cases
+
+- A fresh player clears the tutorial’s first pull using only jab, cross and hook, and can say what the 1-2 did.
+- Mashing one punch key empties gas faster than throwing the corner’s call, and lands less damage.
+- With a good tank and no hits taken, momentum still drifts to the back foot by about 60 s into a round.
+- Sitting between pulls never makes Wade lag behind a normal pull pace; time it with a real tank.
+- Sitting mid-boss is a real gamble: each hit visibly costs a tick, and players can read from the meter how much refill they lost.
+- Beat the Count: a lethal hit gives a count of about 9 s alone and about 6 s with one ally near; the knockdown can’t fire twice inside 180 s.
+- Slip a projectile, a melee swing and a ground telegraph: each counts as a slip or not, as the effect list says.
+- Liver shot at 0, 3 and 5 stacks; Worn Down falls off after 8 s without a body shot.
+- The Final Round’s end leaves him at full fatigue, and going to the corner right after clears it.
+- Readability: in a four-player fight, teammates can tell when Wade is down and counting, and when he’s on top.
