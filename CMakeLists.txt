@@ -332,6 +332,8 @@ add_executable(Client
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
     src/CameraMomentClient.cpp
+    src/Prompts.cpp
+    src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
     src/ArenaWorld.cpp
@@ -1174,12 +1176,26 @@ add_test(NAME CrewDodge COMMAND test_crew_dodge
 add_executable(test_text
     tests/test_text.cpp
     src/ArenaData.cpp
+    src/Prompts.cpp
     src/Text.cpp
     src/Logger.cpp
 )
 target_include_directories(test_text PRIVATE include tests)
 target_link_libraries(test_text PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME Text COMMAND test_text)
+
+# One-time prompts: data checks, once per player, queue order, holds, the
+# seen file and control labels (no window).
+add_executable(test_prompts
+    tests/test_prompts.cpp
+    src/Prompts.cpp
+    src/Text.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_prompts PRIVATE include tests)
+target_link_libraries(test_prompts PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME Prompts COMMAND test_prompts
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 # Home screen tiles and the Solo with AI decision (no window).
 add_executable(test_home_screen
@@ -1472,6 +1488,8 @@ set(WASM_CLIENT_SOURCES
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
     src/CameraMomentClient.cpp
+    src/Prompts.cpp
+    src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
     src/ArenaWorld.cpp

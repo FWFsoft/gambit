@@ -8,6 +8,7 @@
 #include <imgui.h>
 
 #include "CameraMoment.h"
+#include "PromptsClient.h"
 #include "PadState.h"
 
 #include <algorithm>
@@ -203,6 +204,7 @@ void ArenaView::renderHud() {
     }
   }
   drawPrompts();
+  Prompts::frame();  // one-time tutorial prompts (PromptsClient.h)
   drawCameraHud();
   drawEffectLabPanel();
   if (trainingRoom && phase != MatchPhase::Lobby) drawTrainingMeter();
