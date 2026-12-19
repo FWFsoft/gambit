@@ -13,6 +13,7 @@
 #include <memory>
 #include <random>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "EffectManager.h"
@@ -44,6 +45,11 @@ class ServerGameState {
   // CPU heroes run on the crew brain (navmesh crowd, coordinator and
   // rotation trees). False: the classic CrewPilot rules.
   static bool useCrewBrain;
+  // Whether debug commands (DebugCommand packets: skip phase, god mode,
+  // spawn bosses, free infusions) are obeyed. On by default (Solo, Training,
+  // the sims and the tests); the hosted Server program turns it off unless
+  // started with --allow-debug, so a tester cannot cheat the shared run.
+  static bool debugCommandsAllowed;
   // --moment <name> [seconds]: the debug flag. Plays that camera moment
   // (assets/camera_moments.csv) once, this many seconds (default 8) after a
   // human first plays a fight. Nothing else starts a moment in this build.
@@ -93,6 +99,8 @@ class ServerGameState {
   // When each player last called for help (server ticks), for the
   // HELP_PING_COOLDOWN_MS rate limit.
   std::unordered_map<uint32_t, uint32_t> lastHelpPingTick;
+  // Players whose refused debug command was already logged (once each).
+  std::unordered_set<uint32_t> debugRefusedLogged;
   // Each player's hover and pick in a co-op hero select (LobbyCursorPacket),
   // the latest of each, for players who join after it was sent.
   std::unordered_map<uint32_t, LobbyCursorPacket> lobbyCursors;

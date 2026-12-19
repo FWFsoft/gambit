@@ -39,7 +39,7 @@ echo ""
 
 # Start server
 echo "Starting server..."
-./build/Server &
+./build/Server --allow-debug &
 PIDS+=($!)
 sleep 1
 

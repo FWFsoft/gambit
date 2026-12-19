@@ -267,6 +267,11 @@ server hosts when it joins, whatever flags the client was given. A client
 that was set for another map says so in its log ("The server hosts ...:
 loading the server's map").
 
+A hosted server refuses the debug keys (skip phase, god mode, spawns, free
+infusions) from clients and says so once per player in its log. To allow
+them, for your own testing, start it with `--allow-debug`, as the local dev
+scripts do. Solo with AI and Training are not hosted and keep them.
+
 ## What is real and what is placeholder
 
 - **Characters:** Wade, El Presidente, Suds and Gravon are built by the sprite forge

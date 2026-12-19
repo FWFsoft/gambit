@@ -40,7 +40,7 @@ echo ""
 echo "Press Ctrl+C to stop all processes..."
 echo ""
 
-./build/Server &
+./build/Server --allow-debug &
 PIDS+=($!)
 sleep 1
 

@@ -96,6 +96,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaHud.cpp`, `src/ArenaCrewHud.cpp`, `src/ArenaView.cpp`,
   `assets/text/en.txt`, `tests/test_wade_kit.cpp`
 
+## 2026-12-19: The server ignores bad messages and locks debug commands
+- **Decision:** A client's aim that is not a real number (NaN, infinity)
+  keeps the player's last good aim, and one far outside the map is held to
+  the world's width or height from the centre, before anything reads it. A hosted `Server` refuses
+  debug commands (skip phase, god mode, spawns, free infusions, training
+  allies) unless started with `--allow-debug`, and logs the refusal once per
+  player. Solo with AI, Training (embedded) and the sims keep them. Not done
+  here: passwords, flood protection, and the `admin` start flag in
+  PlayerReady, which the server still believes.
+- **Pillars:** Clarity (a bad message could put NaN in the effects other
+  players' screens draw); Comradery in Competition (no one can cheat the
+  shared run or break a teammate's game). No change to how a fair game plays.
+- **Why:** A hosted run is shared with testers; one crafted message must not
+  stop it or spoil it. Only what comes off the network is handled gently;
+  asserts on our own logic stay. Alternative rejected: checking at each use
+  of the aim (dozens of places).
+- **Status:** Built, needs review
+- **Where:** `src/ServerGameState.cpp`, `src/server_main.cpp`,
+  `tests/test_bad_messages.cpp`; PLAYTEST.md, tools/host/README.md
+
 ## 2026-12-19: Solo-play notes live in one file
 - **Decision:** Notes from anyone playing alone go in
   `docs/playtest/SOLO_NOTES.md`, which has a short template. Testers have no
