@@ -259,6 +259,7 @@ int main(int argc, char* argv[]) {
       Logger::info("No server at " + serverAddress +
                    ": running the server in this process");
       embeddedMode = true;
+      HomeScreen::offline = true;
       gameSession = GameSession::create();
       if (!gameSession) {
         Logger::error("Failed to create embedded game session");

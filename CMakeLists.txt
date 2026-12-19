@@ -293,7 +293,10 @@ add_executable(Client
     src/DamageNumberSystem.cpp
     src/Effect.cpp
     src/EffectTracker.cpp
+    src/HomeTiles.cpp
     src/UISystem.cpp
+    src/HomeTiles.cpp
+    src/SoloLaunch.cpp
     src/GameStateManager.cpp
     src/Settings.cpp
     src/ItemRegistry.cpp
@@ -1120,10 +1123,11 @@ add_executable(test_home_screen
     tests/test_home_screen.cpp
     src/ArenaData.cpp
     src/Text.cpp
+    src/HomeTiles.cpp
     src/Logger.cpp
 )
 target_include_directories(test_home_screen PRIVATE include tests)
-target_link_libraries(test_home_screen PRIVATE spdlog::spdlog SDL2::SDL2)
+target_link_libraries(test_home_screen PRIVATE spdlog::spdlog SDL2::SDL2 imgui::imgui)
 add_test(NAME HomeScreen COMMAND test_home_screen
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 

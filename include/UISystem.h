@@ -65,6 +65,7 @@ class UISystem {
   // player is away from a running match.
   void renderHomeScreen();
   void renderHeroesPlaceholder();
+  void renderOfflineNote();
   void renderSettingsPanel();
   // Tell the music and sound systems the current audio settings.
   void publishAudio();
@@ -124,6 +125,9 @@ class UISystem {
   bool showSettings;
   bool showHeroes = false;  // the roster placeholder from the Heroes tile
   bool soloFailed = false;  // Solo with AI could not start a client
+  bool showOfflineNote = false;  // Play with no server: you would be alone
+  // Which panel was open last frame, to hand focus back to its tile.
+  bool homeHadHeroes = false, homeHadSettings = false, homeHadOfflineNote = false;
   // The character you left a running match with for the main menu (0: not
   // away). Rejoin picks it again; Abandon gives the place up (issue #52).
   uint32_t awayCharacterId = 0;

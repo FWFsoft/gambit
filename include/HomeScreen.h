@@ -78,8 +78,48 @@ inline std::vector<std::string> soloArguments() {
   return {"--embedded", "--instance", "--start-at-heroes"};
 }
 
+// One argument as the Windows C runtime reads it back (CommandLineToArgvW
+// rules): quoted when empty or holding a space, tab or quote; backslashes
+// before a quote doubled, and the quote escaped.
+inline std::string quoteWindowsArg(const std::string& arg) {
+  if (!arg.empty() && arg.find_first_of(" \t\n\v\"") == std::string::npos) {
+    return arg;
+  }
+  std::string out = "\"";
+  size_t backslashes = 0;
+  for (char c : arg) {
+    if (c == '\\') {
+      backslashes++;
+      continue;
+    }
+    if (c == '"') {
+      out.append(backslashes * 2 + 1, '\\');
+      out += '"';
+    } else {
+      out.append(backslashes, '\\');
+      out += c;
+    }
+    backslashes = 0;
+  }
+  // Backslashes before the closing quote must not escape it.
+  out.append(backslashes * 2, '\\');
+  out += '"';
+  return out;
+}
+
+// The whole Windows command line: the program, then its arguments.
+inline std::string windowsCommandLine(const std::string& exe,
+                                      const std::vector<std::string>& args) {
+  std::string line = quoteWindowsArg(exe);
+  for (const std::string& a : args) line += " " + quoteWindowsArg(a);
+  return line;
+}
+
 // Set by client_main at startup.
 inline std::string selfPath;  // argv[0]: how to start another client
 inline bool embeddedServer = false;
+// No server was reachable and none was named: this client runs its own, so
+// "Play with others" would be alone. The home screen says so.
+inline bool offline = false;
 
 }  // namespace HomeScreen

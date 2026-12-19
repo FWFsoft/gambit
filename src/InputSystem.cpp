@@ -529,6 +529,9 @@ void InputSystem::padPress(uint32_t bit) {
       return;
 
     case GameState::MainMenu:
+      // The tiles are ImGui gamepad navigation (UISystem); B closes a panel
+      // opened from one.
+      if (bit == PadBit::B) padMenuKey(SDLK_ESCAPE);
       return;
 
     case GameState::Playing:

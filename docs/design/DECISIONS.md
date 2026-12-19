@@ -33,7 +33,13 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   in-process instead of exiting, so the home screen opens with nothing else
   running (`--connect` still fails loudly). Esc on hero select returns to the
   home screen. Heroes opens a roster list as a placeholder. The browser build
-  hides Solo and Quit.
+  hides Solo; Quit sits under the tiles (not in the browser) so a pad and the
+  keyboard reach it. Solo also relaunches on Windows (CreateProcessW). The
+  look: one slim row below the heroes' faces and above the BLUE ZONE logo,
+  dark translucent tiles with a single cyan accent from the logo, a bright
+  frame on the focused or hovered tile, Play focused on arrival, the Shop
+  dimmed with a padlock. With no server found, Play says "No server found.
+  You will play alone with CPU heroes." and asks Continue or Back.
 - **Pillars:** Clarity: one screen says what can be done and what is not
   ready yet (locked Shop). Comradery: Play (with others) is the first tile.
   No pillar is traded against.
