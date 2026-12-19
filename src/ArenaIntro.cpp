@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "ArenaView.h"
+#include "IntroShot.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
 #include "NetworkProtocol.h"
@@ -259,25 +260,11 @@ bool ArenaView::renderIntro(float dt) {
   return true;
 }
 
-void ArenaView::drawIntroSpace(ImDrawList* dl, float e) {
-  // The shot is finished art: put the (empty) world scene on screen first,
-  // so the bloom and grade made for the world do not wash the shot out.
-  if (presentation && presentation->sceneOpen() &&
-      !presentation->resolveQueued()) {
-    dl->AddCallback(
-        [](const ImDrawList*, const ImDrawCmd* cmd) {
-          static_cast<PresentationLayer*>(cmd->UserCallbackData)->resolve();
-        },
-        presentation);
-    dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
-    presentation->markResolveQueued();
-  }
-  const int firstVertex = dl->VtxBuffer.Size;
+// The opening shot, shared with the title screen (IntroShot.h): the sky
+// and the planet, as they are `e` seconds in.
+void Arena::Intro::drawOpeningShot(ImDrawList* dl, float e) {
   Texture* stars = TextureManager::instance().get("assets/cutscene/stars.png");
   Texture* planet = TextureManager::instance().get("assets/cutscene/planet.png");
-  Texture* ship = TextureManager::instance().get("assets/cutscene/ship.png");
-  const unsigned int glow = introGlow();
-
   // Oversized: the shake below must never show an edge.
   dl->AddRectFilled(ImVec2(-100.0f, -100.0f),
                     ImVec2(SCREEN_W + 100.0f, SCREEN_H + 100.0f),
@@ -295,6 +282,35 @@ void ArenaView::drawIntroSpace(ImDrawList* dl, float e) {
                  ImVec2(PLANET_CENTER.x - half, PLANET_CENTER.y - half),
                  ImVec2(PLANET_CENTER.x + half, PLANET_CENTER.y + half));
   }
+}
+
+// The two bars of a cutscene. A letterbox is the last 8 vertices of what
+// the intro draws (its camera moves everything before them).
+void Arena::Intro::drawLetterbox(ImDrawList* dl) {
+  dl->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, LETTERBOX_H),
+                    IM_COL32(0, 0, 0, 255));
+  dl->AddRectFilled(ImVec2(0, SCREEN_H - LETTERBOX_H),
+                    ImVec2(SCREEN_W, SCREEN_H), IM_COL32(0, 0, 0, 255));
+}
+
+void ArenaView::drawIntroSpace(ImDrawList* dl, float e) {
+  // The shot is finished art: put the (empty) world scene on screen first,
+  // so the bloom and grade made for the world do not wash the shot out.
+  if (presentation && presentation->sceneOpen() &&
+      !presentation->resolveQueued()) {
+    dl->AddCallback(
+        [](const ImDrawList*, const ImDrawCmd* cmd) {
+          static_cast<PresentationLayer*>(cmd->UserCallbackData)->resolve();
+        },
+        presentation);
+    dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    presentation->markResolveQueued();
+  }
+  const int firstVertex = dl->VtxBuffer.Size;
+  Texture* ship = TextureManager::instance().get("assets/cutscene/ship.png");
+  const unsigned int glow = introGlow();
+
+  Arena::Intro::drawOpeningShot(dl, e);
 
   const ImVec2 tailDir = tailDirection();
   const float flown = std::min(e, I::SHIP_IMPACT);
@@ -452,10 +468,7 @@ void ArenaView::drawIntroSpace(ImDrawList* dl, float e) {
                       rgba(0, 0, 0, black));
   }
   // Letterbox: this is a cutscene, not play.
-  dl->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, 54.0f),
-                    IM_COL32(0, 0, 0, 255));
-  dl->AddRectFilled(ImVec2(0, SCREEN_H - 54.0f), ImVec2(SCREEN_W, SCREEN_H),
-                    IM_COL32(0, 0, 0, 255));
+  Arena::Intro::drawLetterbox(dl);
 
   // The camera: a slow push in on the planet, a jolt as the ship tears
   // past, and a rumble building to the crash.

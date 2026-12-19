@@ -587,8 +587,19 @@ void RenderSystem::captureScreenshot(const std::string& path) {
   }
 
   // Read pixels from OpenGL framebuffer
+  // The whole framebuffer: on a display with more pixels than points
+  // (Retina) it is larger than the game's 1280x720, and reading only that
+  // much would save the bottom-left corner.
   int width = Config::Screen::WIDTH;
   int height = Config::Screen::HEIGHT;
+  if (SDL_Window* current = SDL_GL_GetCurrentWindow()) {
+    int drawW = 0, drawH = 0;
+    SDL_GL_GetDrawableSize(current, &drawW, &drawH);
+    if (drawW > 0 && drawH > 0) {
+      width = drawW;
+      height = drawH;
+    }
+  }
 
   std::vector<uint8_t> pixels(width * height * 4);
   glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
