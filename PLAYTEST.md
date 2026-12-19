@@ -216,6 +216,23 @@ unzip, run `Client.exe`, save the host's address once in Settings, then
 Play, Direct in the lobby).
 Everyone must run the same build.
 
+To make that zip yourself, on a Windows PC with Visual Studio, after
+configuring once (`cmake -B build-win -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows -DGAMBIT_WITH_GROOT=OFF`),
+one line builds the game and writes `dist/AlienArena-windows-<sha>.zip` (client,
+server, DLLs, assets, README.txt, VERSION.txt), the same zip CI makes:
+
+```
+cmake --build build-win --config Release --target windows-zip
+```
+
+macOS and Linux cannot build the Windows client; there the target stops with
+a message. Download the zip CI built for the latest main instead (needs the
+`gh` CLI, signed in; it lands in `AlienArena-windows-<sha>/`):
+
+```bash
+gh run download "$(gh run list --repo FWFsoft/gambit --workflow build.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')" --repo FWFsoft/gambit --pattern 'AlienArena-windows-*'
+```
+
 To host from a Linux box (Debian/Ubuntu) that should always be up for
 testers, run `tools/host/setup.sh` once: it builds the server, installs it
 as a systemd service that starts on boot and restarts on a crash (running

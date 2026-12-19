@@ -1292,6 +1292,9 @@ set_tests_properties(ManagedCrew RoleAwareCrew RejoinMidPull PROPERTIES
 # Explicit configure-time opt-in for externally managed server tests.
 include(cmake/ServerIntegrationTests.cmake)
 
+# The zipped Windows tester build: one target, used by CI too.
+include(cmake/WindowsZip.cmake)
+
 # Enable code coverage for test targets
 if(ENABLE_COVERAGE)
     target_compile_options(test_player PRIVATE --coverage)
