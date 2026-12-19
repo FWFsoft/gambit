@@ -100,6 +100,11 @@ This project includes Claude Code skills that streamline development workflows. 
 | `/pre-commit` | Run pre-commit hooks (clang-format, clang-tidy) on all files |
 | `/search <symbol>` | Find definitions and usages of a symbol across the entire codebase |
 
+To run the hooks on every commit, install them once per clone with
+`uvx pre-commit install`. They format C++ and refuse leftover conflict markers.
+CI also checks for markers, because git skips the hook on
+`git rebase --continue`.
+
 ### How Skills Work
 
 Skills follow the Claude Agent Skills format with YAML frontmatter. Each skill is a directory in `.claude/skills/` containing a `SKILL.md` file:
