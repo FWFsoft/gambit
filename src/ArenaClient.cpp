@@ -261,9 +261,11 @@ void ArenaClient::meterAdd(uint32_t by, float damage, float healing) {
 
 void ArenaClient::onGameEvent(const GameEventPacket& p) {
   VfxTheme theme = static_cast<VfxTheme>(p.param2);
-  // An enemy's warning marker: the one-time prompts may want to say so.
-  if (p.kind == GameEventKind::TelegraphCircle ||
-      p.kind == GameEventKind::TelegraphCone) {
+  // An enemy's warning marker: the one-time prompts may want to say so. Only
+  // the red ones: heroes mark their own leaps with other colours.
+  if ((p.kind == GameEventKind::TelegraphCircle ||
+       p.kind == GameEventKind::TelegraphCone) &&
+      theme == VfxTheme::Danger) {
     EventBus::instance().publish(
         Prompts::PromptTriggerEvent{Prompts::Trigger::FirstTelegraph});
   }

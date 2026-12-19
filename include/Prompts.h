@@ -38,7 +38,7 @@ namespace Prompts {
 #define PROMPT_TRIGGERS(X)                                                    \
   /* a foe comes for the crew: the first enemy that gives chase */            \
   X(FirstPull, "first_pull")                                                  \
-  /* an enemy's warning marker appears on the ground */                       \
+  /* an enemy's red warning marker appears on the ground */                   \
   X(FirstTelegraph, "first_telegraph")                                        \
   /* you pick up an infusion (gear) */                                        \
   X(FirstGear, "first_gear")                                                  \
