@@ -1,0 +1,23 @@
+# Hero stories, English: the short story each hero shows on the Heroes page.
+#
+# Format (the same as assets/text/en.txt):
+#   hero.<name>.story = text
+# <name> is the hero's name in lower case: hero.volgore.story,
+# hero.isaac.story, hero.mina.story, hero.zephyr.story. A new hero's line
+# is hero.<their name>.story.
+#   - One line per hero. Write \n inside the text for a line break (a blank
+#     line between paragraphs is two: \n\n). The page wraps long lines.
+#   - Lines starting with # are comments. Each key may appear only once.
+#   - Wrap the text in "quotes" to keep spaces at either end (rarely needed).
+#   - Do not use {curly braces}: the game reads them as values to fill in.
+#   - An empty line (nothing after the =) or a missing line shows
+#     "No story yet." on the page.
+# Another language: copy this file to assets/text/stories/<locale>.txt and
+# translate it; heroes it leaves out show the English.
+# If a line is malformed the game says which line in its log
+# and shows "No story yet." for every hero until it is fixed.
+
+hero.volgore.story =
+hero.isaac.story =
+hero.mina.story =
+hero.zephyr.story =

@@ -21,6 +21,179 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: One target for the zipped Windows client
+- **Decision:** `cmake --build build-win --config Release --target windows-zip`
+  builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`
+  (exes, DLLs, app-local Visual C++ runtime, assets, README.txt, VERSION.txt).
+  CI's windows-build job calls the same target; the PowerShell packaging step
+  is gone. The zip is built from an explicit list: assets come from
+  `git ls-files assets`, so settings.ini and test output cannot get in; a
+  missing DLL or readme stops the build. VERSION.txt marks a build with
+  uncommitted changes "-dirty". The zip still carries the old game name
+  (AlienArena-windows-...), for a human to decide. On macOS and Linux the
+  target stops with a message; PLAYTEST.md has the `gh` command that downloads
+  CI's latest zip.
+- **Pillars:** Tooling only; affects no pillar.
+- **Why:** Hand steps for a tester build drift from what CI ships. One script
+  has one copy of the logic. A cross-compiler was rejected: not worth the
+  weight for a build only Windows testers use.
+- **Status:** Built, needs review
+- **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
+  `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
+
+## 2026-12-18: Admin mode starts a hosted run with 1 to 3 humans
+- **Decision:** On a hosted run (the `Server` binary with `--instance`, joined
+  with Direct or `--connect`) the lobby now starts by itself when **four
+  humans have locked in a hero**. Testers get no Start button and no mention of
+  CPU heroes (the role rows say "Open", the role page lists "Open"); they see
+  "Waiting for players: n of 4 locked in". A client in **admin mode**
+  (`admin=true` in settings.ini, or `--admin`; no menu, hidden from testers)
+  gets **Start run** once it has locked in, with 1 to 3 humans, and CPU
+  heroes fill the empty roles. Any locked-in admin client can start, host or
+  not. The server enforces it: a Start from a client that does not say it is
+  an admin is ignored below four (`PlayerReadyPacket::admin`; the claim is a
+  byte, a convenience and not security). Solo with AI, Training, `--embedded`,
+  `--autoplay`, the browser build, the sim and the tests keep the old start
+  (their server is on the player's machine and never sets the rule). After a
+  wipe or a win the instance run restarts in place, so the rule applies again
+  only when everyone has left and the lobby resets.
+- **Pillars:** Comradery in Competition (a hosted run is the crew's, four
+  people, and nobody can start it out from under a friend who is still
+  choosing; the host role no longer gives that power); Clarity (a waiting
+  line says what the lobby needs). Trades against nothing; the team's
+  Monday run with two CPU seats is the reason for admin mode.
+- **Why:** Before, the host (lowest client id) saw Start with any number of
+  humans and the line "Empty roles are filled by CPU heroes", so a tester who
+  joined first could start a one-person run. The rule lives on the server so
+  a hidden button is not the only guard; it is only a Server flag path, so
+  nothing in Solo changes. Alternatives rejected: a host-only admin (the
+  admin may not be first to join); a server flag (the person who starts is
+  the one at a client). Four locked in starts by itself rather than needing
+  the host's click, like the alone path already does.
+- **Status:** Built, needs review (new text in assets/text/en.txt)
+- **Where:** include/AdminMode.h, LobbyStart.h, MatchDirector.h,
+  NetworkProtocol.h; src/MatchDirector.cpp, ServerGameState.cpp,
+  server_main.cpp, UISystem.cpp, ArenaHud.cpp; tests/test_admin_start.cpp;
+  stacked on PR #277.
+
+## 2026-12-18: Direct joins the host saved in Settings
+- **Decision:** Settings has a "Host address" field (IPv4 or host name, optional
+  `:port`, saved as `host=` in settings.ini, empty by default). In the lobby,
+  **Direct** on a client with no server of its own tries that host without
+  freezing the window ("Reaching ...", Cancel / Esc / B stops it, 4 s timeout).
+  When the host answers, a new client starts with `--direct <address>
+  --start-at-heroes` and the old window closes (the way Solo and Training
+  relaunch): it lands on hero select in the host's lobby, up to four humans
+  in one lobby, and keeps the "Connection lost" retry and rejoin token. If the
+  host has gone in between, the new client opens the lobby with a note
+  instead of exiting. Failures say what happened: no address saved, name not
+  found, no answer (is it running, is Tailscale on). A client started with
+  `--connect` keeps its connection and wins over the saved address.
+  Connect.bat is gone from the zip.
+- **Pillars:** Comradery in Competition (a tester joins the team's lobby in
+  two clicks, once set up); Clarity (every failure has a plain line, and the
+  attempt can be cancelled). No pillar traded against.
+- **Why:** Relaunch over in-process switching: the client's map, prediction
+  and systems are built around one server at startup, and the relaunch path
+  already exists. The attempt runs on a thread because name lookup and the
+  wait both block. Known gap: the server has no player cap, so a fifth human
+  joins (colors repeat) and a late joiner picks a hero and drops in at the
+  ship; nobody is left on a dead screen.
+- **Status:** Built, needs review (new text is in assets/text/en.txt)
+- **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
+  UISystem.cpp, client_main.cpp; PR for the "Direct" card.
+
+## 2026-12-19: A door into Boss 1: the camera swings to the Juggernaut
+- **Decision (an Asana card, "Camera moment: a door into Boss 1"):** the party
+  no longer walks up on the Iron Juggernaut. The den door already stood in
+  front of his corridor; now it is seen and it leads somewhere.
+  - **The door is the existing den door** (gate group 0, map object "Den
+    door", 172 m along the yard). It opens when the **four Hex Pylons** are
+    dead. They stand in packs 1-02, 1-04, 1-08 and 1-09 (pulls 1 to 4 of the
+    route); nothing else holds it. No second door mechanism was added.
+  - **Optional packs are not made mandatory.** Pull 5 (1-11, the Hulk's pack
+    at the door) is on the route but holds nothing: the crew may skip it. The
+    four packs 1-12 to 1-15 are off the route and hold nothing. The door
+    asks for the four pylons and no packs: killing a pylon needs its guards
+    out of the way only if you want to break it safely. The forces bar (820
+    of 1,064 on the map) is a score, not a lock: it opens no door, so it
+    is unchanged.
+  - **A shut door reads shut.** Until now the door was an invisible wall.
+    It is now two slate posts, a row of violet light bars and a glowing patch
+    on the ground, with **one violet pip above it for every Hex Pylon still
+    standing** (count down to zero, then the door opens with the existing
+    "objective complete" call-out). Drawn in the world, no text.
+  - **The reveal.** A map point, `boss1_reveal`, sits 5 m past the door. The
+    first **living** hero (CPU heroes count, the dead never do) to stand
+    beyond it, with the door open, starts the camera moment `boss1_reveal`
+    (`assets/camera_moments.csv`): letterbox bars, a 1.7 s swing along the
+    corridor to the Juggernaut, 1.6 s on him, 1.2 s back to each player's own
+    hero. 4.5 s. The point is 35 m from him, outside his 18 m aggro, and the
+    server holds the fight still for the whole moment, so he is not pulled:
+    no enemy, cooldown, effect, damage over time, health regeneration or the
+    run clock advances (the same as every camera moment today, so the run
+    clock does not count it and nobody gains or loses anything).
+  - **Rules (simplest fair):**
+    - **Once per run.** A wipe ends an instance run (permadeath: everyone
+      dead), and the next run puts the packs, the pylons and the door back, so
+      it is a new run and the reveal plays again, once. Walking back and
+      forth through the door in one run never replays it.
+    - **Not in a fight.** If any enemy is chasing or attacking when someone
+      steps through, it waits until the crew is out of combat. If the
+      Juggernaut is awake before it plays (pulled from range), it is
+      skipped for the run: there is nothing left to reveal.
+    - **Dead, away, late.** A dead hero never starts it. Nobody can
+      cross a shut door: walking and dashes already stopped at it, and now
+      **a blink (Flash and the kit blinks) stops just short of a shut door**
+      too (swept path with the hero's radius, so a corner cannot slip past;
+      the cooldown is spent, as for any blocked blink), and a Diver's leap and
+      the Hurricane's pull do not cross one. A hero found through a shut
+      door anyway (a safety net, not an expected case) starts it the moment
+      the door opens. A new run sends everyone home (west of the door), so nobody
+      begins on the wrong side; a rejoiner is put back where the run keeps
+      them (the same as before).
+    - **Where it lives.** The moment is tied to the instance map (its two
+      markers), not to the real run's mode, so any run on `instance0.tmx` has
+      it, including the tutorial run once it exists. Maps without the markers
+      (training, the pack trial, the open world) never play it.
+  - **A moment belongs to the maps that have its markers.** The moments file
+    loads on every map, so on a map without the Juggernaut (the open world,
+    training) this moment is marked unusable and never starts, instead of
+    stopping the game. A test checks that every moment fits a shipped map.
+  - **The camera sees what it shows.** While any camera moment runs, the
+    fog of war lifts where the camera looks (a source at the camera, 900 px at
+    zoom 1), or the Juggernaut would be a black room. The ground the camera
+    crossed stays explored afterwards. This applies to every moment (the
+    sample moment too); the ending's b-roll draws the open world, not the
+    dungeon, so it is not affected.
+- **Pillars:** Clarity serves (the door is visible, what opens it is
+  countable, and the biggest fight of the first segment is introduced rather
+  than stumbled into); Comradery serves (the same shot on every screen, in
+  step, and no one pays for it); Strategic Crunch is neutral (the 4.5 s is
+  free time, the route and what is required are as before, optional packs
+  stay optional). Creative Builds: neutral.
+- **Why:** the card asked for a door the party steps through before a camera
+  reveal. The door already existed; the missing parts were that it could not
+  be seen and nothing marked the moment of stepping in. Making the packs
+  before him mandatory was rejected (Strategic Crunch: skippable pulls
+  must stay skippable). Starting on the boss's aggro was rejected (the
+  freeze would arrive with him already awake); a point 35 m out leaves the
+  camera 4 to 5 s of walking before anyone is in range.
+- **Flags, not hidden:** (1) the door and pip art is placeholder-grade code
+  drawing (no new art, per the card); it wants a look. (2) The shot is a first
+  guess for review, 4.5 s. (3) The lifted fog is a rule change for all
+  moments. (4) `ArenaSim` now loads the camera moments so the sim plays the
+  reveal; its "seconds per pull" for the Boss 1 pull grows by the 4.5 s the
+  crew is held, which is not fight time.
+- **Status:** Built, needs review
+- **Where:** `include/BossReveal.h`, `src/ServerGameState.cpp`
+  (`updateBossReveal`), `include/MatchDirector.h` (`bossSeen`),
+  `tools/maps/instance0_layout.py` and `generate_instance.py` (the
+  `boss1_reveal` point; the map is regenerated), `assets/camera_moments.csv`,
+  `src/ArenaWorld.cpp` (`drawDoor`), `src/ArenaView.cpp`,
+  `tests/test_boss_reveal.cpp`, `tests/arena_sim.cpp`; PR (stacked on #282
+  and #278)
+
 ## 2026-12-19: Run recap: the crew's numbers after the ending, before home
 - **Decision:** After the ending's title (a won run), the press goes to one
   recap screen, then a second press goes home. It shows, on one 1280x720
@@ -256,6 +429,99 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `docs/design/MUSIC.md`, `assets/text/en.txt`
   (`menu.title.press_any_key`: "Press any button to continue"),
   `tests/test_title_screen.cpp`
+
+## 2026-12-18: One-time tutorial prompts
+- **Decision:** a system for short on-screen prompts that teach one thing at
+  the moment it matters, shown once per player. Prompts are **off by
+  default** (a normal run never shows one): the tutorial run turns them on
+  with `Prompts::setEnabled(true)`, and `--prompts` turns them on in any run
+  to try them (`--prompts-reset` forgets what was seen). Each prompt is a row
+  in `assets/prompts.csv` (id, trigger, text key, seconds, priority, optional
+  `ends_on`); the wording is in `assets/text/en.txt` under `prompt.*`, with
+  the rest of the game's text, so there is one place to edit words and a
+  translation can reword them. Five example prompts are wired, all
+  provisional: first pull (an enemy gives chase), first telegraph, first
+  gear (an infusion picked up), first slot into the suit, first boss.
+  - One at a time, in the top-left corner (clear of the round panel and
+    banners at the top middle, the meters top right, the crew frames from
+    y 92, the ability bar at the bottom, and the hero in the middle). Others
+    queue by priority; one whose moment has passed (10 s of waiting) is
+    dropped and not marked seen. It closes after its time, on `H` or the
+    pad's left-stick click (neither is used in play), or when the player
+    does the thing it teaches (`ends_on`).
+  - It counts as seen after 1 s on screen, and is remembered in
+    `~/.gambit/prompts_seen` (per couch slot, like the rejoin token; never in
+    settings.ini). A missing or damaged file means nothing seen.
+  - Held (clock stopped, nothing drawn) during a camera moment, pause and
+    menus, death, and the reconnect panel.
+  - `{key:interact}`, `{key:suit}`, `{key:scoreboard}`, `{key:attack}`,
+    `{key:dismiss}` in text show the player's own key or button (classic,
+    modern or controller).
+- **Pillars:** Clarity (feedback and recognition): the player is told what a
+  red mark or a pickup is when it first matters, and the line says how to
+  close it. Trades against Creative Builds and Dynamic Play only in that
+  the first run is guided; once per player and off by default keep that
+  small.
+- **Why:** the tutorial must teach without walls of text. Wording in en.txt
+  rather than in the csv keeps a single place for words and for
+  translations; the csv holds behaviour only. Alternatives rejected: prompts
+  on in every run (would interrupt players who know the game mid-fight), and
+  a pop-up in the middle of the screen (covers the hero and telegraphs).
+  The wording is provisional: a human rewrites it. The tutorial's route and
+  content are out of scope until the design questions are answered.
+- **Status:** Built, needs review
+- **Where:** include/Prompts.h, src/Prompts.cpp, include/PromptsClient.h,
+  src/PromptsClient.cpp, assets/prompts.csv, assets/text/en.txt,
+  tests/test_prompts.cpp, hooks in src/ArenaHud.cpp, src/ArenaClient.cpp,
+  src/client_main.cpp, src/wasm_client_main.cpp
+
+## 2026-12-18: Heroes page: buttons, suit tree place and story
+- **Decision:** the Heroes tile on the home screen opens a full-screen page
+  (replacing the roster placeholder). Left: the playable heroes grouped by
+  role, in hero select's role order (Playmaker, Striker, Winger, Defender),
+  each with portrait, name and title. Right: the chosen hero's art, title,
+  role, health and speed, passive, the auto-attack and the twelve buttons
+  (plain row Q W E R D F, then the Shift row), each with the key for the
+  control scheme in use (classic, modern, or controller when a pad is
+  active), its icon, name, cooldown and text, all read from the kit data
+  hero select uses. Also a "Suit tree" box and a "Story" section.
+  - **Who is listed:** hero select's rule (`Arena::isOnRoster` with a kit), so
+    a new hero appears by itself when their kit lands. Kits in development
+    are not listed: hero select shows them dimmed with "kit in development"
+    but there is nothing to browse for them (no buttons, no suit), and a
+    page of blanks would be noise (Clarity).
+  - **Suit tree: not built.** The suit rework is not designed, so the box
+    says "Coming with the suit rework." and shows nothing of today's suit.
+    The place is `drawHero` in `src/HeroesPage.cpp` (the "Suit tree" block
+    in the right column); the card's done-when item for the suit tree is not
+    met until the rework lands.
+  - **Stories:** `assets/text/stories/en.txt`, one `hero.<name>.story = text`
+    line per hero in the text-file format, with the format explained at the
+    top. A subfolder, so it follows the language setting (a translation in
+    `stories/<locale>.txt` lays over English) without landing in `en.txt`,
+    where the test that checks every key against the code would flag it. A
+    hero with no story (missing or empty line) shows "No story yet." No story
+    is written: the four lines are empty for the writer to fill.
+  - **Controls:** arrows, D-pad or mouse move through heroes and the detail
+    follows focus; Esc, controller B and the Back button return to the home
+    screen with the Heroes tile selected. Page Up/Down and LB/RB scroll the
+    detail, which scrolls only where it does not fit (every hero's kit text
+    is longer than one screen at 1280x720).
+  - The key labels moved from `ArenaHud.cpp` to `include/SlotKeys.h` so the
+    HUD and this page share them. The Heroes tile hint is now "Buttons, suit
+    and story."
+- **Pillars:** Clarity (a hero's buttons and what they do are readable
+  before a run, with the same key labels as the HUD); Creative Builds &
+  Dynamic Play (players can compare kits to plan a crew). No pillar traded.
+- **Why:** reuse the data hero select already shows rather than copying
+  text, so a kit change cannot leave this page stale. Listing only roster
+  heroes avoids pages with missing buttons. Not inventing a suit tree
+  avoids showing today's suit as if it were the new one.
+- **Status:** Built, needs review
+- **Where:** `include/HeroesPage.h`, `src/HeroesPage.cpp`,
+  `include/SlotKeys.h`, `assets/text/stories/en.txt`, `tests/test_heroes_page.cpp`;
+  screenshots `docs/design/img/heroes_page_*.jpg`; PR
+
 ## 2026-12-18: Play opens a lobby with a mode picker
 - **Decision:** Play on the home screen now opens a lobby: four player
   boxes (you first, then any other humans this client knows of, then

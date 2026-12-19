@@ -388,6 +388,10 @@ class ArenaView {
                  float& strength) const;
   void drawObjectiveSite(ImDrawList* dl, const ClientObjective& objective,
                          uint32_t id);
+  // A shut instance door (CollisionSystem "door<n>"): slate posts, a barred
+  // field of light between them, and, for the pylon door, one pip a pylon
+  // still standing (what opens it).
+  void drawDoor(ImDrawList* dl, const CollisionShape& door, int index);
   void drawDistant(ImDrawList* dl);
   void sceneryLights(const std::function<void(float, float, float,
                                               ArenaDraw::Rgb, float)>& add) const;

@@ -318,6 +318,12 @@ def write(w, path):
     # the altar. Added after every other object so their ids stay as they were.
     ex, ey = to_world(finish[0] - 16.0, finish[1])
     add("Exits", P.point_object(next_id[0], "run_exit", ex, ey, cy))
+    # Named points the server looks for (the reveal of Boss 1): only when the
+    # door they sit beside is on the map. Added last, so no id above moves.
+    for marker in L.MARKERS:
+        if DOOR_LEADS_TO["pylons"] in built:
+            mx_, my_ = to_world(marker["x"], marker["y"])
+            add("Exits", P.point_object(next_id[0], marker["name"], mx_, my_, cy))
 
     order = ["Ship", "PlayerSpawns", "EnemySpawns", "Collision", "Props",
              "Exits"]

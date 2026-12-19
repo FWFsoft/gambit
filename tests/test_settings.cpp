@@ -1,6 +1,7 @@
 // Audio settings (Settings): the slider curve, master x channel, mute, and
 // a hand-edited settings file clamped into range. See docs/design/SFX.md.
 
+#undef NDEBUG
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -63,6 +64,54 @@ void loadClampsAndRoundTrips() {
   std::remove(path);
 }
 
+// The Direct host: empty when nothing is saved (or the key is missing from
+// an older file), kept as typed, and back after a restart.
+void hostAddressIsSavedAndMissingKeyIsEmpty() {
+  assert(Settings{}.hostAddress.empty());
+
+  const char* path = "test_settings_host_tmp.ini";
+  {
+    std::ofstream f(path);
+    f << "masterVolume=1\nmuted=false\n";  // an older file: no host key
+  }
+  Settings old;
+  old.hostAddress = "stale";
+  assert(old.load(path));
+  assert(old.hostAddress == "stale");  // missing key leaves the default alone
+  Settings fresh;
+  assert(fresh.load(path) && fresh.hostAddress.empty());
+
+  Settings s;
+  s.hostAddress = "100.64.0.10:1235";
+  s.nameplates = true;
+  assert(s.save(path));
+  Settings back;
+  assert(back.load(path));
+  assert(back.hostAddress == "100.64.0.10:1235" && back.nameplates);
+  // Saving a cleared field clears it.
+  s.hostAddress.clear();
+  assert(s.save(path));
+  Settings cleared;
+  cleared.hostAddress = "x";
+  assert(cleared.load(path) && cleared.hostAddress.empty());
+  // A hand-edited value with spaces around it is trimmed on load.
+  {
+    std::ofstream f(path);
+    f << "host =   my-host  \n";
+  }
+  Settings spaced;
+  assert(spaced.load(path) && spaced.hostAddress == "my-host");
+  std::remove(path);
+}
+
+void pathHonoursTheEnvironment() {
+  unsetenv("GAMBIT_SETTINGS_FILE");
+  assert(Settings::path() == Settings::DEFAULT_FILENAME);
+  setenv("GAMBIT_SETTINGS_FILE", "other_settings.ini", 1);
+  assert(Settings::path() == "other_settings.ini");
+  unsetenv("GAMBIT_SETTINGS_FILE");
+}
+
 }  // namespace
 
 int main() {
@@ -71,6 +120,10 @@ int main() {
   masterScalesBothChannels();
   muteSilencesEverything();
   loadClampsAndRoundTrips();
+  hostAddressIsSavedAndMissingKeyIsEmpty();
+#ifndef _WIN32
+  pathHonoursTheEnvironment();
+#endif
   std::cout << "test_settings: all passed\n";
   return 0;
 }

@@ -222,6 +222,16 @@ DOORS = [
     dict(name="Gate room exit", x=153, y=333, opens_on="colossus", note="Slag Colossus dead"),
 ]
 
+# Named points the game looks for (not collision, not spawns). boss1_reveal is
+# 5 m past the Den door, in the corridor to the Iron Juggernaut: the first
+# living hero to stand beyond it, with the door open, starts the reveal (the
+# camera moment "boss1_reveal", assets/camera_moments.csv). It is 35 m from the
+# Juggernaut, outside its 18 m aggro, so the camera swings before anyone is in
+# range. The Den door's own box is a marker too ("Den door").
+MARKERS = [
+    dict(name="boss1_reveal", x=177, y=-5, note="past the Den door, 35 m from Boss 1"),
+]
+
 BOSSES = [
     dict(key="boss1", name="Iron Juggernaut", x=212, y=-5, body="VenoxaridJuggernaut / Breached"),
     dict(key="boss2", name="Brood Overlord", x=86, y=155, body="VenoxaridOverlord"),
