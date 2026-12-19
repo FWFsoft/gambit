@@ -27,6 +27,11 @@ struct LocalInputEvent;
 //                 on one, and the camera swings back to it
 //         bars    not a point: travel / hold are the seconds the letterbox
 //                 bars take to come in and to go out (default 0.4 each)
+//         cue     not a point: a beat. ref names it, travel is the second of
+//                 the moment it lands on (hold stays blank). The client
+//                 reads it with Viewer::cueAge and does what the cue is for
+//                 (the Altar Fiend's "roar": a sound, a ring of light, a
+//                 light camera shake, his rearing pose)
 // zoom:   world magnification; blank keeps the zoom the moment began with
 // ease:   linear, in, out or smooth (default smooth)
 //
@@ -50,11 +55,22 @@ struct Point {
   Ease ease = Ease::Smooth;
 };
 
+// A named beat inside a moment, at a second of the moment's clock.
+struct Cue {
+  std::string name;
+  float at = 0.0f;
+};
+
 struct Moment {
   std::string name;
   std::vector<Point> points;
+  std::vector<Cue> cues;
   float barsIn = 0.4f;   // seconds the letterbox bars take to close in
   float barsOut = 0.4f;  // seconds they take to open at the end
+  // The running map has every marker this moment looks at. A moment of another
+  // map keeps its place in the table (its index is on the wire) but never
+  // starts here.
+  bool onThisMap = true;
   float duration() const;
 };
 
@@ -73,15 +89,20 @@ bool parse(const std::string& text, const std::string& source, Table& out,
            std::string& error);
 bool loadFile(const std::string& path, Table& out, std::string& error);
 
-// Every marker a moment names must exist on the map. lookup returns false for
-// an unknown marker.
+// Does the map have every marker this moment (or every moment) names? lookup
+// returns false for an unknown marker; `error` says which one.
 using MarkerLookup = std::function<bool(const std::string&, float&, float&)>;
+bool checkMarkers(const Moment& moment, const MarkerLookup& lookup,
+                  std::string& error);
 bool checkMarkers(const Table& table, const MarkerLookup& lookup,
                   std::string& error);
 
 // The table the running game uses. loadGlobalOrDie logs the problem and exits
 // the process with a failure: a typo in the data stops the game at start-up,
-// not mid-fight. `markers` may be empty (no map to check against).
+// not mid-fight. `markers` may be empty (no map to check against). The game
+// hosts many maps, so a moment whose markers this one lacks is not an error: it
+// is marked (Moment::onThisMap). tests/test_camera_moment.cpp checks that every
+// moment in the file fits a map we ship, which catches a misspelt marker.
 const Table& table();
 void setTableForTests(const Table& t);
 void loadGlobalOrDie(const std::string& path, const MarkerLookup& markers);
@@ -156,6 +177,10 @@ class Viewer {
   bool holding() const { return current != nullptr || unknownMoment; }
   const Moment* moment() const { return current; }
   float elapsed() const { return time; }
+  // Seconds since the named cue of the running moment landed, or -1 while
+  // it has not (or no moment, or no such cue). Every client reads the
+  // server's clock, so every screen sees the same beat at the same time.
+  float cueAge(const char* name) const;
 
   // Puts the camera where the moment says, taking it on the first call and
   // handing it back (mode and zoom restored) as soon as the moment is over.

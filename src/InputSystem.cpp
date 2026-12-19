@@ -1,4 +1,6 @@
 #include "InputSystem.h"
+#include "TitleScreen.h"
+#include "RunRecapStore.h"
 
 #include "Camera.h"
 #include "CameraMoment.h"
@@ -171,9 +173,33 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
     return;
   }
 
-  // TitleScreen: any key advances to the home screen. (First boot will go
-  // through the crash intro and tutorial first: their cards.)
+  // TitleScreen: any key (or pad button, which arrives as Enter) moves on.
+  // Not a modifier on its own, and not in the first moments: a key still
+  // down from launching the game.
   if (currentState == GameState::TitleScreen) {
+    if (!titleGate.accepts(e.key)) return;
+    switch (Title::pressDestination(Title::firstBoot())) {
+      case Title::Destination::HomeScreen:
+        // The ending's title goes to the run recap first, if this client
+        // has one; everything else goes home.
+        gsm.transitionTo(RunRecap::recapNext() ? GameState::RunRecap
+                                               : GameState::MainMenu);
+        break;
+      case Title::Destination::CrashIntro:
+        // The first-boot roll into the crash intro is the card "Press any
+        // button: crash intro into Wade waking up". Until it lands, home.
+        Logger::info("Title: first boot has no crash-intro path yet");
+        gsm.transitionTo(GameState::MainMenu);
+        break;
+    }
+    return;
+  }
+
+  // RunRecap: any button goes home, after the guard. The server has been told
+  // already (the press on the title); this screen only reads.
+  if (currentState == GameState::RunRecap) {
+    if (!recapGate.accepts(e.key)) return;
+    RunRecap::shown();
     gsm.transitionTo(GameState::MainMenu);
     return;
   }
@@ -519,7 +545,8 @@ void InputSystem::padPress(uint32_t bit) {
 
   switch (state) {
     case GameState::TitleScreen:
-      padMenuKey(SDLK_RETURN);  // any button starts
+    case GameState::RunRecap:
+      padMenuKey(SDLK_RETURN);  // any button starts, or goes home
       return;
 
     case GameState::CharacterSelect:
@@ -610,6 +637,17 @@ void InputSystem::padMoveDirection(float& x, float& y) const {
 }
 
 void InputSystem::onUpdate(const UpdateEvent& e) {
+  if (GameStateManager::instance().getCurrentState() ==
+      GameState::TitleScreen) {
+    titleGate.tick(e.deltaTime);
+  } else {
+    titleGate.reset();
+  }
+  if (GameStateManager::instance().getCurrentState() == GameState::RunRecap) {
+    recapGate.tick(e.deltaTime);
+  } else {
+    recapGate.reset();
+  }
   // Buttons held through a menu do nothing until they are released.
   if (!padGameplayActive()) padStale |= padHeld;
   PadState::holding = padHeld != 0 ||

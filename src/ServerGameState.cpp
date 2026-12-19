@@ -16,6 +16,7 @@
 #include "ItemRegistry.h"
 #include "Logger.h"
 #include "NetworkServer.h"
+#include "RunRecap.h"
 #include "TiledMap.h"
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
@@ -148,6 +149,7 @@ ServerGameState::ServerGameState(NetworkServer* server,
     this->server->broadcastPacket(serialize(PlayerLeftPacket{PacketType::PlayerLeft, id}));
   };
   hooks.runStarted = [this]() { startMeterRun(); };
+  hooks.recapFill = [this](RunRecapPacket& recap) { fillRecap(recap); };
   director = std::make_unique<MatchDirector>(
       players, enemySystem.get(), abilitySystem.get(), shipX, shipY,
       worldWidth, worldHeight, hooks, managedCrew);
@@ -162,6 +164,43 @@ ServerGameState::ServerGameState(NetworkServer* server,
                                map.getMapFloat("finish_x", 0.0f),
                                map.getMapFloat("finish_y", 0.0f),
                                map.getMapFloat("finish_r", 0.0f));
+      // The way out: a map object named run_exit. --autoplay heroes never
+      // walk to it, so the demo and soak runs keep their restart loop.
+      float exitX = 0.0f, exitY = 0.0f;
+      if (map.findMarker("run_exit", exitX, exitY)) {
+        director->setInstanceExit(exitX, exitY);
+        // (--exit-now keeps it: that run is meant to reach the ending.)
+        director->setExitEnabled(!autopilotHumans || debugExitNowSec >= 0.0f);
+      }
+      // Boss 1's reveal: the den door and the point just past it. A map
+      // without both (a trimmed instance) never plays it.
+      Reveal& first = reveals[0];
+      first.momentName = BOSS1_MOMENT;
+      first.label = "Boss 1 reveal";
+      first.mob = Arena::InstanceMob::IronJuggernaut;
+      BossReveal::Facts& reveal = first.map;
+      reveal.enabled =
+          map.findMarker("Den door", reveal.doorX, reveal.doorY) &&
+          map.findMarker("boss1_reveal", reveal.thresholdX, reveal.thresholdY);
+      // The Altar Fiend's: the point at the mouth of his room and his own
+      // spot. There is no door, so "from" is the point on the far side of the
+      // threshold from him (only the direction counts), and he is awake only
+      // when pulled. A map without both never plays it.
+      Reveal& last = reveals[1];
+      last.momentName = ALTAR_MOMENT;
+      last.label = "Altar Fiend reveal";
+      last.mob = Arena::InstanceMob::AltarFiend;
+      last.pullsAtEnd = true;
+      BossReveal::Facts& altar = last.map;
+      float fiendX = 0.0f, fiendY = 0.0f;
+      altar.enabled =
+          map.findMarker("boss3_reveal", altar.thresholdX, altar.thresholdY) &&
+          map.findMarker("B3_altar_fiend", fiendX, fiendY);
+      if (altar.enabled) {
+        altar.doorX = 2.0f * altar.thresholdX - fiendX;
+        altar.doorY = 2.0f * altar.thresholdY - fiendY;
+        altar.doorOpen = true;
+      }
     }
   }
 
@@ -463,6 +502,13 @@ void ServerGameState::welcomeNewcomer(uint32_t conn, uint32_t playerId) {
 
   // A moment in progress: the newcomer joins it where the others are.
   if (moment.running()) sendCameraMoment(conn);
+
+  // The ending is up: the run's recap is theirs too.
+  if (director && director->exitState().active()) {
+    if (const RunRecapPacket* recap = director->runRecap()) {
+      server->send(conn, serialize(*recap));
+    }
+  }
 
   // Who is hovering and holding which hero, if a hero select is under way.
   for (const auto& [id, cursor] : lobbyCursors) {
@@ -802,6 +848,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 }
 
 bool ServerGameState::autopilotHumans = false;
+float ServerGameState::debugExitNowSec = -1.0f;
 std::string ServerGameState::debugMoment;
 float ServerGameState::debugMomentDelaySec = 8.0f;
 std::string ServerGameState::hostedMap;
@@ -966,6 +1013,10 @@ void ServerGameState::freezeInputs() {
 
 bool ServerGameState::startCameraMoment(const std::string& name) {
   const int index = CameraMoments::table().indexOf(name);
+  if (index != 0 && !CameraMoments::table().byIndex(index)->onThisMap) {
+    Logger::error("Camera moment '" + name + "' is for another map");
+    return false;
+  }
   if (index == 0 || !moment.start(CameraMoments::table(), index)) {
     Logger::error("Camera moment '" + name + "' does not exist");
     return false;
@@ -1021,6 +1072,7 @@ bool ServerGameState::updateCameraMoment(float dtMs) {
     freezeInputs();
     momentEndPackets = 3;
     Logger::info("Camera moment ends: the fight resumes");
+    revealMomentEnded();
   }
   if (momentEndPackets > 0) {
     momentEndPackets--;
@@ -1029,8 +1081,129 @@ bool ServerGameState::updateCameraMoment(float dtMs) {
   return false;
 }
 
+void ServerGameState::updateRunEnding(float dtMs) {
+  if (!director || !MatchDirector::instanceMode) return;
+  // The debug flag: win the run a few seconds in.
+  // (Back in the lobby it arms again: a second run is won the same way.)
+  if (!director->inCombat()) {
+    debugExitFired = false;
+    debugExitClock = 0.0f;
+  }
+  if (debugExitNowSec >= 0.0f && !debugExitFired && director->inCombat()) {
+    bool humanPlaying = false;
+    for (const auto& [id, player] : players) {
+      if (!isCpuPlayer(id) && player.characterId != 0) humanPlaying = true;
+    }
+    if (humanPlaying) {
+      debugExitClock += dtMs / 1000.0f;
+      if (debugExitClock >= debugExitNowSec) {
+        debugExitFired = true;
+        director->debugFinishRun();
+      }
+    }
+  }
+  const RunExit::Stage stage = director->exitState().stage();
+  if (stage == RunExit::Stage::Broll && !brollRunning && !moment.running()) {
+    // The countdown ran out: the b-roll, on every screen at once. If the
+    // moment is missing, go straight to the title picture.
+    brollRunning = startCameraMoment(EXIT_MOMENT);
+    if (!brollRunning) director->onExitBrollEnded();
+  } else if (brollRunning && !moment.running()) {
+    brollRunning = false;
+    director->onExitBrollEnded();
+  } else if (stage == RunExit::Stage::None) {
+    brollRunning = false;
+  }
+}
+
+// The bosses' reveals (BossReveal.h, DECISIONS.md "A door into Boss 1" and
+// "The Altar Fiend's roar"). The rule is BossReveal::decide, one rule for both
+// bosses; this gathers each one's facts. It lives in the instance map (its
+// markers), not in the real run's mode, so any run on that map has it (the
+// tutorials will). Nothing here touches a cooldown, health or the boss: the
+// moment holds the whole fight still, like any other.
+void ServerGameState::updateBossReveal() {
+  if (!director || !MatchDirector::instanceMode) return;
+  const MatchDirector::InstanceRun& run = director->instanceRun();
+  if (!director->inCombat() || run.finished) return;
+  for (Reveal& reveal : reveals) {
+    if (!reveal.map.enabled) continue;
+    const bool altar = reveal.mob == Arena::InstanceMob::AltarFiend;
+    BossReveal::Facts facts = reveal.map;
+    if (!altar) facts.doorOpen = (run.doorsOpen & 1u) != 0;  // the den door
+    facts.seen = altar ? run.altarSeen : run.bossSeen;
+    facts.momentRunning = moment.running();
+    for (const auto& [id, e] : enemySystem->getEnemies()) {
+      if (e.state == EnemyState::Dead) continue;
+      if (e.mob == reveal.mob) {
+        // The Juggernaut stands idle until pulled; the Fiend stands at his
+        // post (campGuard) until pulled or hurt.
+        facts.bossAsleep = altar ? e.campGuard : e.state == EnemyState::Idle;
+      } else if (e.state == EnemyState::Chase ||
+                 e.state == EnemyState::Attack) {
+        facts.fightOn = true;
+      }
+    }
+    for (const auto& [id, player] : players) {
+      if (player.characterId == 0) continue;
+      facts.heroes.push_back({player.x, player.y, !player.isDead()});
+    }
+    const BossReveal::Verdict verdict = BossReveal::decide(facts);
+    if (verdict == BossReveal::Verdict::Wait) continue;
+    if (altar) {
+      director->markAltarSeen();
+    } else {
+      director->markBossSeen();
+    }
+    if (verdict == BossReveal::Verdict::Skip) {
+      Logger::info(std::string(reveal.label) + ": he is awake, no reveal");
+      continue;
+    }
+    Logger::info(std::string(reveal.label) +
+                 ": a hero is through, the moment starts");
+    if (startCameraMoment(reveal.momentName)) momentReveal = &reveal;
+    return;  // one moment at a time
+  }
+}
+
+// The moment ran out. A reveal that ends in a pull (the Altar Fiend's roar)
+// wakes him now and puts him on the nearest living hero: the same pull a
+// tank's first hit makes, with every attack still on its own timer and
+// telegraph. This is the one place the tutorial run will change: it will end
+// the run here (a closing line, the fade home) instead of pulling.
+void ServerGameState::revealMomentEnded() {
+  Reveal* reveal = momentReveal;
+  momentReveal = nullptr;
+  if (!reveal || !reveal->pullsAtEnd) return;
+  float bossX = 0.0f, bossY = 0.0f;
+  bool found = false;
+  for (const auto& [id, e] : enemySystem->getEnemies()) {
+    if (e.mob == reveal->mob && e.state != EnemyState::Dead && e.campGuard) {
+      bossX = e.x;
+      bossY = e.y;
+      found = true;
+    }
+  }
+  if (!found) return;
+  uint32_t nearest = 0;
+  float best = 1e18f;
+  for (const auto& [id, player] : players) {
+    if (player.characterId == 0 || player.isDead()) continue;
+    const float d = std::hypot(player.x - bossX, player.y - bossY);
+    if (d < best) {
+      best = d;
+      nearest = id;
+    }
+  }
+  if (nearest == 0) return;  // nobody left standing: he stays at his post
+  enemySystem->pullInstanceBoss(reveal->mob, nearest);
+  Logger::info(std::string(reveal->label) + ": the roar ends, he is pulled");
+}
+
 void ServerGameState::onUpdate(const UpdateEvent& e) {
   serverTick++;
+  updateRunEnding(e.deltaTime);
+  updateBossReveal();
 
   // A scripted camera moment holds the fight still: no enemy acts, no
   // cooldown, effect, projectile, ground zone or damage over time advances,
@@ -1051,13 +1224,18 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Match flow: phases, spawns, the zone, the ship, revives.
   director->update(e.deltaTime);
+  sendRecap();  // the tick a run is won
   // Instance doors follow the run (clients follow MatchState).
   if (MatchDirector::instanceMode && collisionSystem) {
     collisionSystem->setDoorsOpen(director->instanceRun().doorsOpen);
   }
   if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
   releaseHeldHeroes(e.deltaTime);
-  if (director->inCombat() &&
+  // (--autopilot stops flying once the run is won: the crew near the exit
+  // would bake a navmesh over the whole level on this thread and stall the
+  // server for seconds, dropping the clients the ending is meant to show.)
+  const bool debugEndingStill = autopilotHumans && director->instanceRun().finished;
+  if (director->inCombat() && !debugEndingStill &&
       (director->hasCpuCrew() || autopilotHumans || !heldMs.empty())) {
     const auto match = director->buildState();
     if (useCrewBrain && !crewBrain) {
@@ -1178,10 +1356,45 @@ MeterLedgerPacket ServerGameState::meterTotals(uint32_t heroId) const {
   return out;
 }
 
+// The numbers of a won run: the same count the live meters show (the
+// ledger now, less the ledger when the run began), summed over every button,
+// plus the roles' moments. Taken once, as the run is won.
+void ServerGameState::fillRecap(RunRecapPacket& recap) const {
+  recap.run = meterRun;
+  recap.epoch = recapEpoch;
+  for (RunRecapRow& row : recap.rows) {
+    const MeterLedgerPacket now = meterTotals(row.playerId);
+    const auto base = meterBase.find(row.playerId);
+    uint64_t damage = 0, healing = 0;
+    for (int i = 0; i < METER_SOURCES; i++) {
+      const uint32_t d0 = base != meterBase.end() ? base->second.damage[i] : 0;
+      const uint32_t h0 = base != meterBase.end() ? base->second.healing[i] : 0;
+      damage += RunRecap::since(now.damage[i], d0);
+      healing += RunRecap::since(now.healing[i], h0);
+    }
+    row.damage = static_cast<uint32_t>(std::min<uint64_t>(damage, UINT32_MAX));
+    row.healing = static_cast<uint32_t>(std::min<uint64_t>(healing, UINT32_MAX));
+  }
+  recap.moments = abilitySystem->roleMoments().best();
+}
+
+// The recap goes out once, reliably, the tick the run is won; a client that
+// joins or rejoins while the ending is up is sent it as it arrives.
+void ServerGameState::sendRecap() {
+  if (!director) return;
+  const uint32_t serial = director->recapSerial();
+  if (serial == recapSent) return;
+  recapSent = serial;
+  if (const RunRecapPacket* recap = director->runRecap()) {
+    server->broadcastPacket(serialize(*recap));
+  }
+}
+
 void ServerGameState::startMeterRun() {
   // The ledger is never reset (ArenaSim reads it across runs): the meters
   // count from what it held when the run began.
   meterRun++;
+  abilitySystem->clearRoleMoments();
   meterBase.clear();
   meterSent.clear();
   for (const auto& [id, ledger] : abilitySystem->ledgers()) {

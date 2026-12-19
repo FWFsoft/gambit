@@ -259,6 +259,17 @@ const std::string& get(const std::string& key) {
   return it->second;
 }
 
+const std::string& raw(const std::string& key) {
+  Table& t = ready();
+  auto it = t.values.find(key);
+  if (it == t.values.end()) {
+    Logger::error("Text: missing key " + key);
+    assert(false && "text key missing from assets/text/en.txt");
+    return missing(key);
+  }
+  return it->second;
+}
+
 const char* cstr(const std::string& key) { return get(key).c_str(); }
 
 std::string fmt(Id id, std::initializer_list<Arg> args) {
@@ -355,8 +366,9 @@ bool parse(const std::string& contents,
     for (const std::string& name : placeholders(value)) {
       if (name.empty() ||
           !std::all_of(name.begin(), name.end(), [](char c) {
+            // ':' is for {key:interact}, filled by Prompts::expand.
             return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                   c == '_';
+                   c == '_' || c == ':';
           })) {
         error = "line " + std::to_string(number) + ": bad placeholder {" +
                 name + "}";

@@ -10,6 +10,7 @@
 #include "EnemyInterpolation.h"
 #include "EventBus.h"
 #include "GameState.h"
+#include "HeroesPage.h"
 #include "LobbyScreen.h"
 #include "RemotePlayerInterpolation.h"
 #include "Settings.h"
@@ -70,6 +71,7 @@ class UISystem {
 
   // Menu rendering
   void renderTitleScreen();
+  void renderRunRecap();
   void renderCharacterSelect();
   // The role page: after Confirm, one screen on the chosen hero's role,
   // then into the run (or Lock in, co-op) or back to hero select.
@@ -78,7 +80,7 @@ class UISystem {
   // The tiles (include/HomeScreen.h); renderMainMenu draws them unless the
   // player is away from a running match.
   void renderHomeScreen();
-  void renderHeroesPlaceholder();
+  void renderHeroesPage();
   void renderLobby(float displayW, float displayH, float scale);
   void renderSettingsPanel();
   // Tell the music and sound systems the current audio settings.
@@ -141,7 +143,10 @@ class UISystem {
   GameState lastRenderedState = GameState::TitleScreen;
   Settings settings;  // applied and saved as they change
   bool showSettings;
-  bool showHeroes = false;  // the roster placeholder from the Heroes tile
+  float recapShownAt = 0.0f;   // when the run recap came up
+  bool showHeroes = false;  // the Heroes page, from the Heroes tile
+  HeroesPage::State heroesPage;
+  float titleFocusedS = 0.0f;  // how long the window has had focus (title)
   bool soloFailed = false;  // Solo with AI could not start a client
   // The lobby Play opens (home screen panel): four player boxes and modes.
   bool showLobby = false;
@@ -174,7 +179,11 @@ class UISystem {
 
   // Title screen assets
   Texture* titleScreenBackground;
-  Mix_Music* titleMusic;
+  float titleShownAt;  // currentTime when the title last appeared
+  // The dungeon exit's ending lands on the title with the picture already
+  // up: no fade from black, and the prompt fades in from this time. -1 for
+  // an ordinary title.
+  float titlePromptFrom = -1.0f;
 
   // Character selection state
   uint32_t hoveredCharacterId;   // Character mouse is over (0 = none)

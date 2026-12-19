@@ -21,6 +21,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: One target for the zipped Windows client
+- **Decision:** `cmake --build build-win --config Release --target windows-zip`
+  builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`
+  (exes, DLLs, app-local Visual C++ runtime, assets, README.txt, VERSION.txt).
+  CI's windows-build job calls the same target; the PowerShell packaging step
+  is gone. The zip is built from an explicit list: assets come from
+  `git ls-files assets`, so settings.ini and test output cannot get in; a
+  missing DLL or readme stops the build. VERSION.txt marks a build with
+  uncommitted changes "-dirty". The zip still carries the old game name
+  (AlienArena-windows-...), for a human to decide. On macOS and Linux the
+  target stops with a message; PLAYTEST.md has the `gh` command that downloads
+  CI's latest zip.
+- **Pillars:** Tooling only; affects no pillar.
+- **Why:** Hand steps for a tester build drift from what CI ships. One script
+  has one copy of the logic. A cross-compiler was rejected: not worth the
+  weight for a build only Windows testers use.
+- **Status:** Built, needs review
+- **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
+  `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
+
 ## 2026-12-19: Tester guide for the demo rounds
 - **Decision:** `docs/TESTER_GUIDE.md` is a one-page guide for a Windows
   tester alone: zip, Tailscale, saving the host in Settings, Direct, hero
@@ -96,6 +116,491 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review (new text is in assets/text/en.txt)
 - **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
   UISystem.cpp, client_main.cpp; PR for the "Direct" card.
+
+## 2026-12-19: The Altar Fiend's roar: the camera shows him, he roars, the fight starts
+- **Decision (an Asana card, "Camera moment: the Altar Fiend's roar"):** the
+  final boss is introduced with the same reveal as Boss 1, then he is pulled.
+  - **One rule for both bosses.** `BossReveal::decide` is unchanged and serves
+    both; the server runs it once per boss with that boss's facts
+    (`ServerGameState::updateBossReveal`). Boss 1's behaviour, tests and fight
+    start (on the pull) are as before.
+  - **No door before him, and none added.** The reveal needs only a point: the
+    map point `boss3_reveal` (made by the map generator, `instance0_layout.py`)
+    sits just inside his room, 21 m from him and 3 m outside his 18 m aggro. The
+    first **living** hero past it, with no enemy chasing or attacking, starts the
+    camera moment `altar_roar`. Once per run (a new run owes it again); a dead
+    hero never starts it; a late joiner or rejoiner sees it in step (the clock is
+    server state, as for every moment). If he is pulled from range first it is
+    skipped for the run, and **the roar does not sound** (it is part of the moment).
+  - **The shot** (5.2 s): bars, a 1.5 s swing to him, a push-in to zoom 1.3
+    (Boss 1's closest is 0.9), a hold. A new "cue" row in the moment data lands
+    the beat `roar` at 2.4 s: he rears in his own windup pose (back, swollen,
+    glowing, shaking), three rings of light run out over the floor, the screen
+    shakes lightly (the same shake every effect uses; there is no reduced-shake
+    setting yet, so none could be respected) and a placeholder roar plays.
+    Music: his boss track starts with the roar (not before), and plays on.
+  - **The roar starts the fight.** When the moment ends he is awake and on the
+    nearest living hero (`EnemySystem::pullInstanceBoss`, the same state a pull
+    makes). Nobody is hit during it (the whole fight is held still, as for any
+    moment); every timer of his kit starts at the pull, so his opener (a Flaying
+    Sweep with its 2 s telegraph) and the rest are as in a normal pull. He is 19 to
+    21 m away when released, so the crew has a walk's worth of time to react.
+    Heroes far behind join as they would after any pull.
+  - **Why 21 m.** First built at 34 m (the mouth of the corridor): the CPU crew
+    then fought him in the corridor, away from the room his Altar Rite and Cleavers
+    are laid out around, and lost a walked run (seed 1) it wins on the base. At
+    21 m he comes from where the crew would have pulled him; 4 of 4 walked runs win.
+  - **Placeholder roar:** `assets/sfx/roar_1.ogg`, 1.8 s, made by
+    `tools/sfx/make_roar.sh` from a synthesised growl, brown noise and the game's
+    own CC0 fire sound slowed down; peak -4.3 dBFS, RMS -14.6 dB (louder than the
+    -20 dB ability sounds, on purpose: it is the loudest moment of the run). Noah
+    owns the final one; replace the file and nothing else changes.
+  - **Tutorial seam (not built):** the tutorial run does not exist yet. What
+    happens when the moment ends is the single function
+    `ServerGameState::revealMomentEnded()`; the tutorial will end the run there
+    (a closing line, the fade home) instead of pulling.
+- **Pillars:** Clarity serves (the last boss is introduced rather than
+  stumbled into, and the roar and the telegraphed opener say "it begins");
+  Strategic Crunch neutral (no fight tuning; 5.2 s of free time that no clock
+  counts); Comradery serves (one shot on every screen, in step, nobody pays);
+  Creative Builds neutral.
+- **Why:** reuse over copy: the card's roar needed the same rule, the same once
+  per run and the same held fight as Boss 1. A door before him was rejected: the
+  goal is met without one.
+- **Flags, not hidden:** (1) pulling him ourselves means the heroes behind the
+  first one may be far; this is the same as a tank pulling alone. (2) A hero who
+  is the first through is the one he comes for, whether or not they are the tank;
+  the CPU crew copes (walked sim runs below). (3) The roar is a placeholder
+  that a person must listen to. (4) The pose is his existing windup, no new art.
+  (5) In the sim's default mode the crew is set down inside his aggro, so the
+  reveal is skipped there and nothing changes; `--walk` shows it.
+- **Status:** Built, needs review
+- **Where:** `include/BossReveal.h`, `src/ServerGameState.cpp`,
+  `src/EnemyInstance.cpp` (`pullInstanceBoss`), `include/CameraMoment.h` and
+  `src/CameraMoment.cpp` (cues), `assets/camera_moments.csv`,
+  `tools/maps/instance0_layout.py` (the point; map regenerated),
+  `src/ArenaView.cpp`, `src/SfxSystem.cpp`, `src/MusicSystem.cpp`,
+  `tools/sfx/make_roar.sh`, `tests/test_boss_reveal.cpp`,
+  `tests/test_camera_moment.cpp`; PR (stacked on #284, #282 and #278)
+
+## 2026-12-19: A door into Boss 1: the camera swings to the Juggernaut
+- **Decision (an Asana card, "Camera moment: a door into Boss 1"):** the party
+  no longer walks up on the Iron Juggernaut. The den door already stood in
+  front of his corridor; now it is seen and it leads somewhere.
+  - **The door is the existing den door** (gate group 0, map object "Den
+    door", 172 m along the yard). It opens when the **four Hex Pylons** are
+    dead. They stand in packs 1-02, 1-04, 1-08 and 1-09 (pulls 1 to 4 of the
+    route); nothing else holds it. No second door mechanism was added.
+  - **Optional packs are not made mandatory.** Pull 5 (1-11, the Hulk's pack
+    at the door) is on the route but holds nothing: the crew may skip it. The
+    four packs 1-12 to 1-15 are off the route and hold nothing. The door
+    asks for the four pylons and no packs: killing a pylon needs its guards
+    out of the way only if you want to break it safely. The forces bar (820
+    of 1,064 on the map) is a score, not a lock: it opens no door, so it
+    is unchanged.
+  - **A shut door reads shut.** Until now the door was an invisible wall.
+    It is now two slate posts, a row of violet light bars and a glowing patch
+    on the ground, with **one violet pip above it for every Hex Pylon still
+    standing** (count down to zero, then the door opens with the existing
+    "objective complete" call-out). Drawn in the world, no text.
+  - **The reveal.** A map point, `boss1_reveal`, sits 5 m past the door. The
+    first **living** hero (CPU heroes count, the dead never do) to stand
+    beyond it, with the door open, starts the camera moment `boss1_reveal`
+    (`assets/camera_moments.csv`): letterbox bars, a 1.7 s swing along the
+    corridor to the Juggernaut, 1.6 s on him, 1.2 s back to each player's own
+    hero. 4.5 s. The point is 35 m from him, outside his 18 m aggro, and the
+    server holds the fight still for the whole moment, so he is not pulled:
+    no enemy, cooldown, effect, damage over time, health regeneration or the
+    run clock advances (the same as every camera moment today, so the run
+    clock does not count it and nobody gains or loses anything).
+  - **Rules (simplest fair):**
+    - **Once per run.** A wipe ends an instance run (permadeath: everyone
+      dead), and the next run puts the packs, the pylons and the door back, so
+      it is a new run and the reveal plays again, once. Walking back and
+      forth through the door in one run never replays it.
+    - **Not in a fight.** If any enemy is chasing or attacking when someone
+      steps through, it waits until the crew is out of combat. If the
+      Juggernaut is awake before it plays (pulled from range), it is
+      skipped for the run: there is nothing left to reveal.
+    - **Dead, away, late.** A dead hero never starts it. Nobody can
+      cross a shut door: walking and dashes already stopped at it, and now
+      **a blink (Flash and the kit blinks) stops just short of a shut door**
+      too (swept path with the hero's radius, so a corner cannot slip past;
+      the cooldown is spent, as for any blocked blink), and a Diver's leap and
+      the Hurricane's pull do not cross one. A hero found through a shut
+      door anyway (a safety net, not an expected case) starts it the moment
+      the door opens. A new run sends everyone home (west of the door), so nobody
+      begins on the wrong side; a rejoiner is put back where the run keeps
+      them (the same as before).
+    - **Where it lives.** The moment is tied to the instance map (its two
+      markers), not to the real run's mode, so any run on `instance0.tmx` has
+      it, including the tutorial run once it exists. Maps without the markers
+      (training, the pack trial, the open world) never play it.
+  - **A moment belongs to the maps that have its markers.** The moments file
+    loads on every map, so on a map without the Juggernaut (the open world,
+    training) this moment is marked unusable and never starts, instead of
+    stopping the game. A test checks that every moment fits a shipped map.
+  - **The camera sees what it shows.** While any camera moment runs, the
+    fog of war lifts where the camera looks (a source at the camera, 900 px at
+    zoom 1), or the Juggernaut would be a black room. The ground the camera
+    crossed stays explored afterwards. This applies to every moment (the
+    sample moment too); the ending's b-roll draws the open world, not the
+    dungeon, so it is not affected.
+- **Pillars:** Clarity serves (the door is visible, what opens it is
+  countable, and the biggest fight of the first segment is introduced rather
+  than stumbled into); Comradery serves (the same shot on every screen, in
+  step, and no one pays for it); Strategic Crunch is neutral (the 4.5 s is
+  free time, the route and what is required are as before, optional packs
+  stay optional). Creative Builds: neutral.
+- **Why:** the card asked for a door the party steps through before a camera
+  reveal. The door already existed; the missing parts were that it could not
+  be seen and nothing marked the moment of stepping in. Making the packs
+  before him mandatory was rejected (Strategic Crunch: skippable pulls
+  must stay skippable). Starting on the boss's aggro was rejected (the
+  freeze would arrive with him already awake); a point 35 m out leaves the
+  camera 4 to 5 s of walking before anyone is in range.
+- **Flags, not hidden:** (1) the door and pip art is placeholder-grade code
+  drawing (no new art, per the card); it wants a look. (2) The shot is a first
+  guess for review, 4.5 s. (3) The lifted fog is a rule change for all
+  moments. (4) `ArenaSim` now loads the camera moments so the sim plays the
+  reveal; its "seconds per pull" for the Boss 1 pull grows by the 4.5 s the
+  crew is held, which is not fight time.
+- **Status:** Built, needs review
+- **Where:** `include/BossReveal.h`, `src/ServerGameState.cpp`
+  (`updateBossReveal`), `include/MatchDirector.h` (`bossSeen`),
+  `tools/maps/instance0_layout.py` and `generate_instance.py` (the
+  `boss1_reveal` point; the map is regenerated), `assets/camera_moments.csv`,
+  `src/ArenaWorld.cpp` (`drawDoor`), `src/ArenaView.cpp`,
+  `tests/test_boss_reveal.cpp`, `tests/arena_sim.cpp`; PR (stacked on #282
+  and #278)
+
+## 2026-12-19: Run recap: the crew's numbers after the ending, before home
+- **Decision:** After the ending's title (a won run), the press goes to one
+  recap screen, then a second press goes home. It shows, on one 1280x720
+  screen with no scrolling: the run's time (the HUD's clock, death penalties
+  in) and the crew's deaths; a row per hero with portrait, name, role,
+  **YOU** (your hero) or **CPU**, damage, healing and deaths, each damage and
+  healing number with a bar of the *crew's* total (a share of what we did
+  together, not a rank); a "THE CREW" row with the totals; and each role's
+  moment, only if it happened.
+  - **The server counts it, once.** The tick the last boss falls the server
+    takes the recap and sends it reliably to everyone (`RunRecap`, at most 188
+    bytes); a client that joins or rejoins while the ending is up is sent it
+    as it arrives. Every client shows the same numbers, whatever it heard or
+    missed. A client keeps its own copy before it leaves the run (the press on
+    the title sends `AbandonMatch`, and the others may start a new run), and a
+    client with no copy goes straight home.
+  - **"Already shown" is per server and run.** A run is named by the server's
+    run number together with a random per-process epoch (the number restarts
+    with every server process, so on its own it swallowed the recap of run 1
+    on another host or after a restart). A recap that was shown is not shown
+    again when a rejoin hears it a second time; a recap that was never shown
+    is dropped on a lost or remade connection (the server sends it again if it
+    is still at its ending) and when the client is at home without the
+    ending's title up. A second run on the same host has a new run number and
+    shows its own.
+  - **Where the numbers come from.** Damage and healing are the meters'
+    ledger on the server (the same count as the live meters, summed over every
+    button, less the ledger when the run began), so a recap row equals the
+    meter's Overall number for a client that watched all run (tested). They are
+    damage to enemies *after armour and after overkill* (capped at the enemy's
+    health) and healing *actually applied* (overheal is not counted; self-heals
+    are). The game has no pets; what a hero's projectiles, zones and effects
+    deal is booked to that hero, exactly as the meters book it. A leaver's last few tenths of a second may be missing from
+    a client's live meter (it only sends for heroes in the run); the recap has
+    them. Deaths are counted per hero per run in the director, the same
+    count as the HUD's crew total (a hero revived and downed again counts
+    twice). The older `damageDone` / `healingDone` fields in `MatchState` are
+    never reset between runs and are not used.
+  - **Against the HUD.** The recap is taken on the tick the last boss falls.
+    The live meters keep counting what is already in flight after it, so a
+    recap can read a little under the meter a client was watching (measured in
+    one real run: Volgore, Isaac and Zephyr identical, Mina 5,334 in the recap
+    against 5,407 on the HUD shortly after, about 1%). Deaths and time are
+    exactly the HUD's: the run stops counting both at the win.
+  - **Debug.** `Server --autopilot` lets the CPU pilot fly the humans' heroes
+    (to get real numbers with `--exit-now`); `--exit-now` now also keeps the
+    exit on under autopilot and re-arms for a second run; the pilot stops
+    flying once the run is won in that mode (the crew near the exit made the
+    server bake a navmesh for 8 s and drop the clients). Also fixed, in
+    the PR this is stacked on: the "RUN COMPLETE" line passed a `place` that
+    its string has no slot for, which asserts on a debug client the moment a
+    run is won.
+  - **Who is listed.** Every hero that was in the run at any tick of it, a
+    player or a CPU, in the order: people, then CPU heroes, each by id. A
+    player who left or dropped keeps their row (their numbers are part of the
+    run), with the hero they last played; a CPU that took over is its own
+    row. A hero who is gone and did nothing (a CPU stand-in replaced by a
+    player at the start; someone who left at once) is not listed or counted.
+    **At most 8 rows, chosen like this:** anyone in the run at the win is
+    always listed (people, then CPU, by id); a hero a role moment names comes
+    next, so a moment never names someone who is not on screen; the places
+    left go to the heroes who left, those who gave most first (damage plus
+    healing, then deaths, then the lower id). On screen the rows are people
+    first, then CPU, each by id. **The crew row is everyone's**, listed or not:
+    the server sends the crew's damage, healing and deaths over all heroes, and
+    the number not listed, so the crew row never disagrees with the rows
+    quietly (it reads "+ N more" beside THE CREW). A listed hero's bar is still
+    a share of that crew total. Numbers of a billion or more read "4.3B", of
+    100 million or more "123.4M".
+  - **Role moments** (provisional): the recap names what the game already
+    announces, from the same events, over the whole run. OPENING BURST
+    (Striker): the biggest of the run, who and how much. CLEAN PULL
+    (Defender): the pull that held the most enemies (the faster if tied), who,
+    how many, how fast. SAVE (Winger): the hero with the most saves (lower id
+    if tied) and how many. PLAY MADE (Playmaker): the hero with the most plays
+    and how many. Each shows only if it happened. Nothing is scored or ranked
+    against another role.
+  - **Press rules.** Any key, click or controller button, as on the title
+    (modifiers alone do not count), after a 0.7 s guard, so the press that left
+    the title does not also skip the recap. Settings and Quit are not on this
+    screen. The title's music carries on. A second run starts clean: the
+    server clears the recap, the moments and the roster when a run starts, and
+    a client drops an unshown recap when the result goes away.
+  - **Not built:** a wipe keeps today's behaviour (the result, then the 20 s
+    restart, no recap). It would be easy to add: `MatchDirector::takeRecap()`
+    could run at the wipe and the client could show the screen when
+    `finished == 2`; left out because the card asks for a party that exits.
+- **Pillars:** Comradery in Competition (serves): the screen shows what each
+  player gave the crew, as a share of the crew's total, in the order people
+  joined, with no ranking, no "worst" label, and a crew row: "When I win, we
+  win". Clarity (serves): one screen, big numbers, the role colours and
+  portraits from the crew frames, YOU and CPU marked, and every number is one
+  the HUD showed. Strategic Crunch and Creative Builds: neutral, nothing is
+  tuned and no scoring is added. Trade-off: damage numbers still invite
+  comparison; the bars are shares of the crew's total, and the order is by id,
+  not by value.
+- **Why:** The meters are counted on the server and sent to every client, so
+  the server is the one place that cannot disagree with itself, and a late
+  joiner or a client that dropped packets gets the same screen. The
+  alternatives rejected: counting on each client from events (a rejoiner
+  would show different numbers) and sending the totals in every state packet
+  (wasteful, and a run has one result). The recap is its own game state, so
+  the title and the home screen are untouched. Flag for review: the layout, the
+  0.7 s guard, the moment rules above (what counts is a guess from the
+  existing banners), and the strings (copy needs a human pass).
+- **Status:** Built, needs review
+- **Where:** `include/RunRecap.h`, `include/RunRecapStore.h`,
+  `include/RunRecapScreen.h`, `src/RunRecapScreen.cpp`, `src/MatchDirector.cpp`
+  (`takeRecap`), `src/ServerGameState.cpp` (`fillRecap`, `sendRecap`),
+  `src/AbilitySystem.cpp` (moments), `src/RunEndingClient.cpp`,
+  `src/InputSystem.cpp`, `src/UISystem.cpp`, `include/NetworkProtocol.h`
+  (`RunRecap`), `assets/text/en.txt` (`run_recap.*`); stacked on PR #282 and
+  #278; debug flag `Server --autopilot`
+
+## 2026-12-18: Dungeon exit: a way out, an ending on every screen, home
+- **Decision:** After the Altar Fiend falls (a won Direct run), an exit opens
+  in the last room: a green ring with a light column, an "EXIT" label, a dot on
+  the minimap, and the line "The way out is open. Walk to the ring." in the
+  run-complete panel. Players keep today's loot and result moment. The rule:
+  - **Nobody left behind, nobody can block.** The first living human to stand
+    in the ring (330 px) starts a visible 8 s countdown ("Leaving in 6 s,
+    1 of 2 at the ring"). When every living human is in the ring it is cut to
+    2 s. If nobody walks in for 90 s it starts anyway. Once started it cannot
+    be cancelled (stepping out, dying, or disconnecting changes nothing).
+    Dead and disconnected players are not counted; CPU heroes are not
+    counted.
+  - **The ending is server-driven, in step.** The server then plays the
+    camera moment `exit_broll` (about 11 s): the camera flies over the open
+    world (the planet map, drawn read-only by the client from `planet.tmx`),
+    then dissolves into, and zooms off to, exactly the title picture (the
+    shared IntroShot code) with "Press any button to continue", and the same
+    music rule as the title (First Contact). Late joiners catch up from the
+    moment packets; lost packets are harmless (the clock is state, resent
+    every tick).
+  - **No skip.** The moment holds everyone's input; a skip would break the
+    "in step on every screen" requirement.
+  - **After the press:** the recap hook (`RunEnding::afterPress()`, goes
+    straight home until the recap screen exists), then **home**, which is the
+    home screen (main menu) for every client type: Direct / `--connect`, Solo
+    (embedded), Training, and the browser build all send AbandonMatch and
+    reset their hero choice, then land on the home screen. Solo and Training
+    are fixed at process start, so choosing them again from home relaunches
+    as before; Direct picks go to hero select against the reset server.
+    The server returns to its lobby when everyone has pressed, or after 60 s
+    at the title. If a player goes home and picks a hero again while others
+    still sit at the title, the old run is closed for everyone first.
+  - **Unchanged:** a wipe keeps the result and the 20 s restart. Maps with no
+    `run_exit` marker (every map but `instance0`), pack-trial, training,
+    open-world, `--autoplay` and the sim keep the old restart loop, so
+    nothing hangs at an exit.
+  - Debug: `--exit-now [s]` on Server or Client wins the run after `s`
+    seconds (default 5), puts the crew 700 px from the exit and keeps them up.
+  - Music: the match music runs through the b-roll, then fades out as First
+    Contact fades in on the title (a fade, not a crossfade).
+- **Pillars:** Comradery in Competition (nobody left behind, nobody can block
+  or be held up by a dead or dropped teammate, the 8 s clock is public).
+  Clarity (the exit is visible and on the minimap, a line says where to go,
+  the countdown names how many are at the ring, the ending is the same shot
+  for everyone). Strategic Crunch: untimed, a note only; the walk to the exit
+  and the countdown are not tuned, and the run clock is already stopped when
+  the run is won.
+- **Why:** The first draft of an ending that closes a run for the whole
+  party must not let one player trap the others, so a first-in timer that
+  cannot be cancelled beats "everyone must stand in the ring". Playing the
+  b-roll as a camera moment reuses the existing sync, late-join and loss
+  handling instead of a new channel. The server and client each load one map
+  for the life of the process, so the b-roll is a client-only read-only
+  scene rather than a map switch. A skip was rejected for sync. Existing art
+  only: the overworld uses the planet tiles, the title picture is the
+  existing shot. Flag for review: first-guess camera path, the 60 s / 90 s /
+  8 s numbers, and the strings (copy needs a human pass).
+- **Status:** Built, needs review
+- **Where:** `include/RunExit.h`, `src/RunExit.cpp`,
+  `src/RunEndingClient.cpp`, `src/ArenaEnding.cpp`, `src/OverworldBroll.cpp`,
+  `src/MatchDirector.cpp`, `src/ServerGameState.cpp`,
+  `assets/camera_moments.csv`, `assets/maps/instance0.tmx`
+  (`run_exit` marker), `tests/test_run_exit.cpp`
+
+## 2026-12-18: First boot: the planet title with First Contact
+- **Decision:** The title screen is the crash intro's opening shot, the stars
+  and the planet with the intro's letterbox bars, held still, with "Press any
+  button to continue" in the lower bar, swelling about once a second (0.4 to
+  1.0 brightness, a sine; no hard on and off). First Contact plays from the
+  title and loops for as long as the player waits. Any key or pad button moves
+  on, except a modifier or lock key alone (Shift, Ctrl, Alt, Cmd, Caps Lock,
+  Num Lock) and anything in the first 0.35 s of the title (a key still down
+  from launching the game). A left click anywhere but on Settings and Quit
+  moves on too, except the click that gives the window focus. Esc never does. Today every press goes to the home screen. "Where a press
+  goes" is one function (`Title::pressDestination`, `include/TitleScreen.h`)
+  with a first-boot branch (the crash intro) for the next card, "Press any
+  button: crash intro into Wade waking up", which also needs the saved
+  first-boot flag; `Title::firstBoot()` is false until then.
+  - **Held still, not drifting.** The intro's sky drifts about 24 px over
+    its first 12.7 s; the title draws the shot at its starting position
+    (the same code, `Arena::Intro::drawOpeningShot`), so the intro, when it
+    follows, begins from exactly this picture with no jump. A drift on the
+    title would have to be unwound or jumped. The only motion is the prompt.
+  - **The game's name leaves the title.** The key art and the BLUE ZONE logo
+    are gone from the title; the planet shot has no name. The home screen,
+    one press later, still has both (it is unchanged). Not added back: the
+    card asks for the planet and the prompt only, and a logo over the shot
+    would break the match with the intro's first frame. Flagged for review:
+    if the name should show on the first screen, a small wordmark in the top
+    bar is the least invasive place.
+  - **Music on the way home.** The title plays First Contact, looping.
+    Pressing through to the home screen keeps the same track playing (no
+    restart); character select then crossfades to the lobby song as before.
+    A home screen reached from a match is silent, as before. The crash still
+    starts First Contact from the beginning (the next card makes it unbroken).
+    The old title song (`assets/music/landing_screen.ogg`) is no longer used.
+  - **The loop.** `first_contact.ogg` starts at full level within 50 ms and
+    its last 8 s fade from a mean level of 0.12 to 0.015 (not silence), 262 s
+    long. Looping it is a drop from the quiet tail to the loud opening: no
+    gap and no click (the sample step at the join is 0.036), but it is a cut,
+    not a crossfade. Nobody has listened to it.
+  - **Shown round at any window shape.** The UI is laid out at 1280x720 and
+    stretched; the title draws the shot at the window's smaller scale, centred
+    with black around it, so the planet is never an oval (the intro and the
+    home screen still stretch).
+- **Pillars:** Clarity (the first screen says what to do and nothing else
+  competes; a gentle prompt that is readable on black). Strategic Crunch and
+  Comradery are not touched. It serves the tone, "the fear of the unknown",
+  with the planet and the music before anything else. It trades away the
+  game's name on the first screen (see above).
+- **Why:** The brief for the first boot is tone: the planet, the music, one
+  instruction. Rejected: a slow drift (a jump into the intro), a logo over the
+  planet (not what the card asks for; the intro's first frame has none), a
+  fast blink (harsh; 1 Hz swell is gentle).
+- **Status:** Built, needs review
+- **Where:** `include/TitleScreen.h`, `src/TitleScreen.cpp`,
+  `include/IntroShot.h`, `src/ArenaIntro.cpp`, `src/UISystem.cpp`,
+  `src/InputSystem.cpp`, `src/MusicSystem.cpp`, `src/MusicDirector.cpp`,
+  `docs/design/MUSIC.md`, `assets/text/en.txt`
+  (`menu.title.press_any_key`: "Press any button to continue"),
+  `tests/test_title_screen.cpp`
+
+## 2026-12-18: One-time tutorial prompts
+- **Decision:** a system for short on-screen prompts that teach one thing at
+  the moment it matters, shown once per player. Prompts are **off by
+  default** (a normal run never shows one): the tutorial run turns them on
+  with `Prompts::setEnabled(true)`, and `--prompts` turns them on in any run
+  to try them (`--prompts-reset` forgets what was seen). Each prompt is a row
+  in `assets/prompts.csv` (id, trigger, text key, seconds, priority, optional
+  `ends_on`); the wording is in `assets/text/en.txt` under `prompt.*`, with
+  the rest of the game's text, so there is one place to edit words and a
+  translation can reword them. Five example prompts are wired, all
+  provisional: first pull (an enemy gives chase), first telegraph, first
+  gear (an infusion picked up), first slot into the suit, first boss.
+  - One at a time, in the top-left corner (clear of the round panel and
+    banners at the top middle, the meters top right, the crew frames from
+    y 92, the ability bar at the bottom, and the hero in the middle). Others
+    queue by priority; one whose moment has passed (10 s of waiting) is
+    dropped and not marked seen. It closes after its time, on `H` or the
+    pad's left-stick click (neither is used in play), or when the player
+    does the thing it teaches (`ends_on`).
+  - It counts as seen after 1 s on screen, and is remembered in
+    `~/.gambit/prompts_seen` (per couch slot, like the rejoin token; never in
+    settings.ini). A missing or damaged file means nothing seen.
+  - Held (clock stopped, nothing drawn) during a camera moment, pause and
+    menus, death, and the reconnect panel.
+  - `{key:interact}`, `{key:suit}`, `{key:scoreboard}`, `{key:attack}`,
+    `{key:dismiss}` in text show the player's own key or button (classic,
+    modern or controller).
+- **Pillars:** Clarity (feedback and recognition): the player is told what a
+  red mark or a pickup is when it first matters, and the line says how to
+  close it. Trades against Creative Builds and Dynamic Play only in that
+  the first run is guided; once per player and off by default keep that
+  small.
+- **Why:** the tutorial must teach without walls of text. Wording in en.txt
+  rather than in the csv keeps a single place for words and for
+  translations; the csv holds behaviour only. Alternatives rejected: prompts
+  on in every run (would interrupt players who know the game mid-fight), and
+  a pop-up in the middle of the screen (covers the hero and telegraphs).
+  The wording is provisional: a human rewrites it. The tutorial's route and
+  content are out of scope until the design questions are answered.
+- **Status:** Built, needs review
+- **Where:** include/Prompts.h, src/Prompts.cpp, include/PromptsClient.h,
+  src/PromptsClient.cpp, assets/prompts.csv, assets/text/en.txt,
+  tests/test_prompts.cpp, hooks in src/ArenaHud.cpp, src/ArenaClient.cpp,
+  src/client_main.cpp, src/wasm_client_main.cpp
+
+## 2026-12-18: Heroes page: buttons, suit tree place and story
+- **Decision:** the Heroes tile on the home screen opens a full-screen page
+  (replacing the roster placeholder). Left: the playable heroes grouped by
+  role, in hero select's role order (Playmaker, Striker, Winger, Defender),
+  each with portrait, name and title. Right: the chosen hero's art, title,
+  role, health and speed, passive, the auto-attack and the twelve buttons
+  (plain row Q W E R D F, then the Shift row), each with the key for the
+  control scheme in use (classic, modern, or controller when a pad is
+  active), its icon, name, cooldown and text, all read from the kit data
+  hero select uses. Also a "Suit tree" box and a "Story" section.
+  - **Who is listed:** hero select's rule (`Arena::isOnRoster` with a kit), so
+    a new hero appears by itself when their kit lands. Kits in development
+    are not listed: hero select shows them dimmed with "kit in development"
+    but there is nothing to browse for them (no buttons, no suit), and a
+    page of blanks would be noise (Clarity).
+  - **Suit tree: not built.** The suit rework is not designed, so the box
+    says "Coming with the suit rework." and shows nothing of today's suit.
+    The place is `drawHero` in `src/HeroesPage.cpp` (the "Suit tree" block
+    in the right column); the card's done-when item for the suit tree is not
+    met until the rework lands.
+  - **Stories:** `assets/text/stories/en.txt`, one `hero.<name>.story = text`
+    line per hero in the text-file format, with the format explained at the
+    top. A subfolder, so it follows the language setting (a translation in
+    `stories/<locale>.txt` lays over English) without landing in `en.txt`,
+    where the test that checks every key against the code would flag it. A
+    hero with no story (missing or empty line) shows "No story yet." No story
+    is written: the four lines are empty for the writer to fill.
+  - **Controls:** arrows, D-pad or mouse move through heroes and the detail
+    follows focus; Esc, controller B and the Back button return to the home
+    screen with the Heroes tile selected. Page Up/Down and LB/RB scroll the
+    detail, which scrolls only where it does not fit (every hero's kit text
+    is longer than one screen at 1280x720).
+  - The key labels moved from `ArenaHud.cpp` to `include/SlotKeys.h` so the
+    HUD and this page share them. The Heroes tile hint is now "Buttons, suit
+    and story."
+- **Pillars:** Clarity (a hero's buttons and what they do are readable
+  before a run, with the same key labels as the HUD); Creative Builds &
+  Dynamic Play (players can compare kits to plan a crew). No pillar traded.
+- **Why:** reuse the data hero select already shows rather than copying
+  text, so a kit change cannot leave this page stale. Listing only roster
+  heroes avoids pages with missing buttons. Not inventing a suit tree
+  avoids showing today's suit as if it were the new one.
+- **Status:** Built, needs review
+- **Where:** `include/HeroesPage.h`, `src/HeroesPage.cpp`,
+  `include/SlotKeys.h`, `assets/text/stories/en.txt`, `tests/test_heroes_page.cpp`;
+  screenshots `docs/design/img/heroes_page_*.jpg`; PR
 
 ## 2026-12-18: Play opens a lobby with a mode picker
 - **Decision:** Play on the home screen now opens a lobby: four player

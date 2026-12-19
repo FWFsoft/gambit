@@ -10,6 +10,7 @@
 #include "AdminMode.h"
 #include "LobbyStart.h"
 #include "CameraMoment.h"
+#include "PromptsClient.h"
 #include "PadState.h"
 
 #include <algorithm>
@@ -28,6 +29,8 @@
 #include "CharacterRegistry.h"
 #include "ClientPrediction.h"
 #include "PadAim.h"
+#include "RunEndingClient.h"
+#include "SlotKeys.h"
 #include "Effect.h"
 #include "EffectTracker.h"
 #include "Enemy.h"
@@ -49,19 +52,6 @@ namespace {
 constexpr float SCREEN_W = static_cast<float>(Config::Screen::WIDTH);
 constexpr float SCREEN_H = static_cast<float>(Config::Screen::HEIGHT);
 
-const char* KEYBOARD_SLOT_KEYS[Arena::SLOT_COUNT] = {
-    "LMB", "RMB", "Q", "SHIFT", "E", "", "", "", "", "D", "", "", "", "", ""};
-// Twelve-slot kits (VOLGORE_KIT.md): Q W E R D F, and each with Shift.
-const char* TWELVE_SLOT_KEYS[Arena::SLOT_COUNT] = {
-    "AUTO", "Q", "W", "E", "", "S+Q", "S+W", "S+E",
-    "R",    "",  "D", "F", "S+R", "S+D", "S+F"};
-const char* PAD_SLOT_KEYS[Arena::SLOT_COUNT] = {
-    "RT", "LT", "RB", "A", "LB", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"};
-// A twelve-slot kit on a controller: RT auto, X Y B = Q W E, RB R, A D,
-// LB F, and LT held is Shift.
-const char* PAD_TWELVE_SLOT_KEYS[Arena::SLOT_COUNT] = {
-    "RT", "X", "Y",  "B",  "",       "LT+X", "LT+Y", "LT+B",
-    "RB", "",  "A",  "LB", "LT+RB", "LT+A", "LT+LB"};
 // The order the bar shows the slots in. A twelve-slot bar mirrors the keys:
 // the plain row below, the Shift row above it.
 const int CLASSIC_BAR[] = {0, 1, 2, 3, 4, 9};
@@ -82,20 +72,15 @@ Texture* abilityIcon(const char* path) {
   return tex;
 }
 
-// The prompt for an ability slot on the device the player is holding.
-// The key a slot is on. A controller in use shows its buttons. Otherwise
-// the scheme decides: classic has no key for the auto-attack (RMB on an
-// enemy, or A then LMB) and the second ability on W.
+// The prompt for an ability slot on the device the player is holding (the
+// labels are SlotKeys::label, shared with the Heroes page).
 const char* slotKey(int slot, bool modern, uint32_t characterId) {
   const Arena::KitInfo* kit = Arena::kitInfo(characterId);
-  if (PadState::active) {
-    return kit && kit->twelveSlot ? PAD_TWELVE_SLOT_KEYS[slot]
-                                  : PAD_SLOT_KEYS[slot];
-  }
-  if (kit && kit->twelveSlot) return TWELVE_SLOT_KEYS[slot];
-  if (!modern && slot == 0 && Arena::hasAutoAttack(characterId)) return "AUTO";
-  if (!modern && slot == 1) return "W";
-  return KEYBOARD_SLOT_KEYS[slot];
+  const SlotKeys::Scheme scheme = PadState::active ? SlotKeys::Scheme::Controller
+                                  : modern         ? SlotKeys::Scheme::Modern
+                                                   : SlotKeys::Scheme::Classic;
+  return SlotKeys::label(slot, scheme, kit && kit->twelveSlot,
+                         Arena::hasAutoAttack(characterId));
 }
 
 const char* characterName(uint32_t characterId) {
@@ -205,6 +190,7 @@ void ArenaView::renderHud() {
     }
   }
   drawPrompts();
+  Prompts::frame();  // one-time tutorial prompts (PromptsClient.h)
   drawCameraHud();
   drawEffectLabPanel();
   if (trainingRoom && phase != MatchPhase::Lobby) drawTrainingMeter();
@@ -1263,11 +1249,12 @@ void ArenaView::drawInstanceBar() {
   const Text::Id place = doors < 2    ? Text::Id::HudInstanceYard
                          : doors == 2 ? Text::Id::HudInstanceBroodPens
                                       : Text::Id::HudInstanceAltar;
-  const std::string title = Text::fmt(
-      done    ? Text::Id::HudInstanceDone
-      : wiped ? Text::Id::HudInstanceWiped
-              : Text::Id::HudInstanceTitle,
-      {{"place", Text::get(place)}, {"time", clock}});
+  // The result lines take only the time; the live title also names the place.
+  const std::string title =
+      done    ? Text::fmt(Text::Id::HudInstanceDone, {{"time", clock}})
+      : wiped ? Text::fmt(Text::Id::HudInstanceWiped, {{"time", clock}})
+              : Text::fmt(Text::Id::HudInstanceTitle,
+                          {{"place", Text::get(place)}, {"time", clock}});
   text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 6.0f),
        done    ? IM_COL32(140, 255, 160, 255)
        : wiped ? IM_COL32(255, 120, 110, 255)
@@ -1275,11 +1262,17 @@ void ArenaView::drawInstanceBar() {
        20.0f, title.c_str());
   if (match.finished != 0) {
     // The result holds the screen, then a fresh run starts at the entrance.
-    const std::string restart = Text::fmt(
-        Text::Id::HudInstanceRestart,
-        {{"seconds", static_cast<int>(match.restartIn)}});
-    ImVec2 ra(SCREEN_W * 0.5f - 170.0f, SCREEN_H * 0.32f);
-    ImVec2 rb(SCREEN_W * 0.5f + 170.0f, SCREEN_H * 0.32f + 64.0f);
+    // A won run leaves by its exit: the line says where to go.
+    const std::string restart =
+        match.exitStage != 0
+            ? RunEnding::hintLine(match)
+            : Text::fmt(Text::Id::HudInstanceRestart,
+                        {{"seconds", static_cast<int>(match.restartIn)}});
+    // Under the top bar, not mid-screen: while a won run's exit is open the
+    // ring (and its name and countdown) must stay clear of the panel.
+    const float panelY = match.exitStage != 0 ? 92.0f : SCREEN_H * 0.32f;
+    ImVec2 ra(SCREEN_W * 0.5f - 170.0f, panelY);
+    ImVec2 rb(SCREEN_W * 0.5f + 170.0f, panelY + 64.0f);
     panel(dl, ra, rb);
     text(dl, ImVec2(SCREEN_W * 0.5f, ra.y + 8.0f),
          done ? IM_COL32(140, 255, 160, 255) : IM_COL32(255, 120, 110, 255),
@@ -2214,6 +2207,8 @@ void ArenaView::drawMinimap() {
                          ImVec2(p.x, p.y + 4), ImVec2(p.x - 4, p.y)};
     dl->AddConvexPolyFilled(diamond, 4, colour);
   }
+
+  drawExitOnMinimap(dl);
 
   // Pickups
   for (const auto& [id, item] : prediction->getWorldItems()) {

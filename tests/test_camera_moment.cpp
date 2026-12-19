@@ -176,6 +176,45 @@ bool rejects(const std::string& csv, const std::string& expectInMessage) {
   return error.find("x.csv") != std::string::npos;  // names its source
 }
 
+// A cue is a named beat at a second of the moment's clock; every screen
+// reads it from the server's time.
+void testCues() {
+  const char* csv =
+      "moment,target,ref,x,y,zoom,travel,hold,ease\n"
+      "roary,pos,,0,0,1,1,3,\n"
+      "roary,hero,,,,,1,0,\n"
+      "roary,cue,roar,,,,2.5,,\n";
+  Table t;
+  std::string error;
+  assert(parse(csv, "cue", t, error));
+  const Moment* m = t.byIndex(1);
+  assert(m && m->cues.size() == 1 && m->cues[0].name == "roar");
+  assert(near(m->cues[0].at, 2.5f) && near(m->duration(), 5.0f));
+  Viewer v(&t);
+  assert(v.cueAge("roar") < 0.0f);  // no moment running
+  v.onPacket(1, 2.0f);
+  assert(v.cueAge("roar") < 0.0f);  // not landed yet
+  assert(v.cueAge("nothing") < 0.0f);
+  v.advance(0.6f);
+  v.onPacket(1, 2.6f);
+  assert(near(v.cueAge("roar"), 0.1f, 0.06f));  // landed 0.1 s ago
+  v.onPacket(0, 0.0f);
+  assert(v.cueAge("roar") < 0.0f);  // over
+  // Bad cues name the line.
+  Table bad;
+  for (const char* row :
+       {"roary,cue,,,,,2,,\n", "roary,cue,Roar,,,,2,,\n",
+        "roary,cue,roar,1,,,2,,\n", "roary,cue,roar,,,,2,1,\n",
+        "roary,cue,roar,,,,2,,\nroary,cue,roar,,,,3,,\n",
+        "roary,cue,roar,,,,5,,\n"}) {
+    const std::string text =
+        "roary,pos,,0,0,1,1,3,\nroary,hero,,,,,1,0,\n" + std::string(row);
+    assert(!parse(text, "cue", bad, error));
+    assert(!error.empty());
+  }
+  std::cout << "cues ok\n";
+}
+
 void testValidation() {
   const std::string hero = "m,hero,,,,,1,0,\n";
   assert(rejects("m,pos,,1,1\n", "line 1: expected 9 columns"));
@@ -635,11 +674,51 @@ void testServerHoldsTheFight() {
 
 }  // namespace
 
+// The shipped file against the shipped maps. The same table loads on every map
+// (the open world, training, the dungeon), so a moment made for one map must
+// neither stop the game on another nor play there; and each must fit at
+// least one map, or its marker is misspelt.
+void testEveryMapLoadsTheShippedMoments() {
+  const char* maps[] = {"assets/maps/planet.tmx", "assets/maps/training.tmx",
+                        "assets/maps/instance0.tmx"};
+  const Table before = table();
+  std::vector<bool> fits;
+  int reveal = 0;
+  for (const char* path : maps) {
+    TiledMap map;
+    const bool loaded = map.load(path);
+    assert(loaded);
+    // Exits the process if the moments cannot load on this map.
+    loadGlobalOrDie("assets/camera_moments.csv",
+                    [&map](const std::string& name, float& x, float& y) {
+                      return map.findMarker(name, x, y);
+                    });
+    const Table& t = table();
+    fits.resize(t.moments.size(), false);
+    for (size_t i = 0; i < t.moments.size(); i++) {
+      if (t.moments[i].onThisMap) fits[i] = true;
+    }
+    reveal = t.indexOf("boss1_reveal");
+    assert(reveal != 0);  // the same index everywhere: it goes on the wire
+    const bool dungeon = std::string(path) == "assets/maps/instance0.tmx";
+    assert(t.byIndex(reveal)->onThisMap == dungeon);
+    const int roar = t.indexOf("altar_roar");
+    assert(roar != 0);
+    assert(t.byIndex(roar)->onThisMap == dungeon);  // instance0 only
+    assert(t.byIndex(t.indexOf("sample"))->onThisMap);  // needs no marker
+  }
+  for (const bool fit : fits) assert(fit);
+  setTableForTests(before);
+  std::cout << "every map loads the shipped moments ok\n";
+}
+
 int main() {
   Logger::init();
   ItemRegistry::instance().loadFromCSV("assets/items.csv");
   testTimelineMaths();
   testValidation();
+  testCues();
+  testEveryMapLoadsTheShippedMoments();
   testTwoViewersInStep();
   testCameraHandedBack();
   testInputHeldAndNotLeaking();

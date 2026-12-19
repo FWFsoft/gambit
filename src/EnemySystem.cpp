@@ -2204,6 +2204,15 @@ void EnemySystem::updateDiver(Enemy& enemy,
       enemy.windupMs = std::max(0.0f, T::DIVER_TELEGRAPH_MS - enemy.diveMs);
       enemy.vx = enemy.vy = 0.0f;
       if (enemy.diveMs < T::DIVER_TELEGRAPH_MS) return;
+      // A shut door is a wall to a leap: no jump across it.
+      if (const CollisionSystem* solid = combat ? combat->collisionSystem() : nullptr) {
+        if (solid->closedDoorOnPath(enemy.x, enemy.y, victim->x, victim->y,
+                                    enemy.radius) < 1.0f) {
+          enemy.dive = Enemy::Dive::Stalk;
+          enemy.diveCdMs = 1500.0f;
+          return;
+        }
+      }
       enemy.dive = Enemy::Dive::Leap;
       enemy.diveMs = 0.0f;
       enemy.diveFromX = enemy.x;

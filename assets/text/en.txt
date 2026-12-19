@@ -841,6 +841,9 @@ hud.instance.deaths = Deaths {deaths}  (+{penalty} s)
 hud.instance.done = RUN COMPLETE     {time}
 hud.instance.wiped = THE CREW WIPED     {time}
 hud.instance.restart = A fresh run starts in {seconds} s
+hud.exit.open = The way out is open. Walk to the ring.
+hud.exit.leaving = Leaving in {seconds} s   ({here} of {counted} at the ring)
+hud.exit.label = EXIT
 hud.top.scrap_maxed = Scrap {scrap}  FORT
 hud.top.scrap_upgrade = Scrap {scrap}/{cost}  [U] UPGRADE
 hud.top.scrap = Scrap {scrap}/{cost}
@@ -1129,7 +1132,7 @@ hud.cast.volley = Volley - interrupt
 hud.cast.rally = Rally
 
 # ---- Menus: title and character select (src/UISystem.cpp)
-menu.title.press_any_key = Press any key to continue
+menu.title.press_any_key = Press any button to continue
 menu.charsel.in_development_row = Kits in development
 menu.charsel.title = Select Your Character
 menu.charsel.role_taken = Taken
@@ -1173,13 +1176,23 @@ menu.home.solo = Solo with AI
 menu.home.solo_hint = Run Instance 0 on this machine with CPU heroes.
 menu.home.solo_failed = Could not start a solo run.
 menu.home.heroes = Heroes
-menu.home.heroes_hint = See the roster.
-menu.home.heroes_note = Hero details are coming. This is the roster.
+menu.home.heroes_hint = Buttons, suit and story.
 menu.home.settings_hint = Audio, controls and display.
 menu.home.shop = Shop
 menu.home.shop_hint = Coming later.
-menu.home.close = Close
 menu.home.back = Back
+heroes.buttons = Buttons
+heroes.row_plain = Plain keys
+heroes.row_shift_key = With Shift held
+heroes.row_shift_pad = With LT held
+heroes.auto = Auto-attack
+heroes.slot_empty = Not set
+heroes.suit_tree = Suit tree
+heroes.suit_soon = Coming with the suit rework.
+heroes.story = Story
+heroes.story_none = No story yet.
+heroes.none = No heroes yet.
+heroes.scroll = Scroll: mouse wheel, Page Up and Down, LB and RB.
 menu.lobby.title = Pick a mode
 menu.lobby.you = You
 menu.lobby.player = Player {number}
@@ -1273,3 +1286,30 @@ world.cast.volley = VOLLEY - INTERRUPT
 world.cast.rally = RALLY
 world.cast.atrophy = TOXIC ATROPHY - INTERRUPT
 world.scrap_carried = SCRAP {scrap}
+
+# The run recap, after a won run's ending title.
+run_recap.title = RUN COMPLETE
+run_recap.time = Time {time}
+run_recap.no_deaths = No deaths
+run_recap.col.damage = DAMAGE
+run_recap.col.healing = HEALING
+run_recap.col.deaths = DEATHS
+run_recap.you = YOU
+run_recap.cpu = CPU
+run_recap.crew = THE CREW
+run_recap.more = + {count} more
+run_recap.moments = ROLE MOMENTS
+run_recap.moment.burst = OPENING BURST  {name}: {damage} damage in the first 6 s
+run_recap.moment.save = SAVES  {name}: {count}
+run_recap.moment.pull = CLEAN PULL  {name}: all {count} in {seconds} s
+run_recap.moment.play = PLAY MADE  {name}: {count}
+
+# ---- One-time tutorial prompts (assets/prompts.csv, include/Prompts.h) ------
+# One line a prompt; {key:...} shows the player's own key or button
+# (interact, suit, scoreboard, attack, dismiss). Wording is provisional.
+prompt.hint = {key:dismiss} to close
+prompt.first_pull = A pack is coming for the crew. Fight it together.
+prompt.first_telegraph = A red mark on the ground is an attack about to land. Step out of it before it fills.
+prompt.first_gear = You picked up gear. Press {key:suit} to open your suit and slot it in.
+prompt.first_suit_slot = Slotted. Gear in your suit changes what your abilities do.
+prompt.first_boss = The boss is here. Watch for its red marks and keep moving.

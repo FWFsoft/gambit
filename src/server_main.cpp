@@ -45,8 +45,20 @@ int main(int argc, char* argv[]) {
     if (arg == "--pack-trial") MatchDirector::packTrialMode = true;
     if (arg == "--training") MatchDirector::trainingMode = true;
     if (arg == "--instance") MatchDirector::instanceMode = true;
+    // Debug: the CPU pilot flies the humans' heroes too, so a run with
+    // no one at the keys still fights (use with --exit-now for real numbers).
+    if (arg == "--autopilot") ServerGameState::autopilotHumans = true;
     // Debug: play a camera moment (assets/camera_moments.csv) once in the
     // first fight, after an optional number of seconds (default 8).
+    if (arg == "--exit-now") {
+      // Debug: win the instance run a few seconds in (default 5), the crew
+      // near the exit, to reach the ending quickly.
+      ServerGameState::debugExitNowSec = 5.0f;
+      if (i + 1 < argc && argv[i + 1][0] != '-') {
+        ServerGameState::debugExitNowSec =
+            static_cast<float>(std::atof(argv[++i]));
+      }
+    }
     if (arg == "--moment" && i + 1 < argc) {
       ServerGameState::debugMoment = argv[++i];
       if (i + 1 < argc && argv[i + 1][0] != '-') {
@@ -102,6 +114,14 @@ int main(int argc, char* argv[]) {
       CameraMoments::table().indexOf(ServerGameState::debugMoment) == 0) {
     Logger::error("--moment: no camera moment named '" +
                   ServerGameState::debugMoment + "'");
+    return EXIT_FAILURE;
+  }
+  if (!ServerGameState::debugMoment.empty() &&
+      !CameraMoments::table()
+           .byIndex(CameraMoments::table().indexOf(ServerGameState::debugMoment))
+           ->onThisMap) {
+    Logger::error("--moment: '" + ServerGameState::debugMoment +
+                  "' looks at something this map does not have");
     return EXIT_FAILURE;
   }
   ServerGameState::hostedMap = mapPath;

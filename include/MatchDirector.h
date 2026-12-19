@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <random>
 #include <unordered_map>
 #include <unordered_set>
@@ -12,6 +13,7 @@
 #include "Enemy.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "RunExit.h"
 
 class AbilitySystem;
 class EnemySystem;
@@ -36,6 +38,9 @@ class MatchDirector {
     std::function<void(uint32_t)> cpuRemoved;
     // A match or an instance run began: the meters start again.
     std::function<void()> runStarted;
+    // A run was won: fill in the numbers only the server's meters hold (each
+    // row's damage and healing, the run number, the roles' moments).
+    std::function<void(RunRecapPacket&)> recapFill;
   };
 
   MatchDirector(std::unordered_map<uint32_t, Player>& players,
@@ -187,8 +192,32 @@ class MatchDirector {
     bool failed = false;     // finished with the whole crew dead
     float restartMs = 0.0f;  // finished: until a fresh run starts
     float finishX = 0.0f, finishY = 0.0f, finishR = 0.0f;
+    // Boss 1's reveal (BossReveal.h) has played, or was skipped, in this run.
+    // A fresh run (a wipe, a restart) starts with it false: the door is shut
+    // again and the Juggernaut is new to the crew.
+    bool bossSeen = false;
+    // The Altar Fiend's reveal and roar: the same rule, the same once per run.
+    bool altarSeen = false;
   };
   const InstanceRun& instanceRun() const { return run; }
+  // The run recap (RunRecap.h): taken once, the tick the last boss falls,
+  // from the heroes that took part. Null until a run is won, and again from
+  // the next run's start. recapSerial() moves each time one is taken, so
+  // the server knows when to send it.
+  const RunRecapPacket* runRecap() const { return hasRecap ? &recap : nullptr; }
+  uint32_t recapSerial() const { return recapTaken; }
+  void markBossSeen() { run.bossSeen = true; }
+  void markAltarSeen() { run.altarSeen = true; }
+  // The way out of a won run (RunExit.h): an exit opens in the last room when
+  // the last boss falls. Off until a map names where it stands, so the sim
+  // and maps without one keep the old result-then-restart.
+  void setInstanceExit(float x, float y) { exitRun.place(x, y); }
+  void setExitEnabled(bool on) { exitRun.setEnabled(on); }
+  const RunExit::Machine& exitState() const { return exitRun; }
+  // The b-roll moment ran out (or never started): the title picture.
+  void onExitBrollEnded() { exitRun.brollEnded(); }
+  // --exit-now: win the run on the spot and open the exit, the crew near it.
+  void debugFinishRun();
   // A Warden's prisoner broke free at (x, y) (issue #108): it drops scrap
   // and maybe an infusion, and whoever freed it scores.
   void onPrisonerFreed(float x, float y, uint32_t freerId);
@@ -198,7 +227,23 @@ class MatchDirector {
 
  private:
   InstanceRun run;
+  RunExit::Machine exitRun;
+  void updateExit(float dtMs);
+  void endRunToLobby();
   std::unordered_set<uint32_t> counted;  // instance: deaths already counted
+  // Every hero that was in this run (a leaver keeps their row; a CPU that
+  // filled in is its own), with its last hero and deaths this run.
+  struct RosterEntry {
+    uint8_t characterId = 0;
+    bool cpu = false;
+    int deaths = 0;
+  };
+  std::map<uint32_t, RosterEntry> roster;
+  void noteRoster();
+  void takeRecap();
+  RunRecapPacket recap;
+  bool hasRecap = false;
+  uint32_t recapTaken = 0;
   void updateInstance(float dtMs);
   void startInstanceRun();
   std::unordered_map<uint32_t, Player>& players;

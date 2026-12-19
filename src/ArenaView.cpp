@@ -2,6 +2,8 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
+#include "CameraMoment.h"
+#include "RunEndingClient.h"
 
 #include <imgui.h>
 
@@ -234,6 +236,9 @@ ImU32 multiplyColor(ImU32 a, ImU32 b) {
                   ch(a, IM_COL32_B_SHIFT) * ch(b, IM_COL32_B_SHIFT) / 255,
                   ch(a, IM_COL32_A_SHIFT) * ch(b, IM_COL32_A_SHIFT) / 255);
 }
+
+// How long the Altar Fiend's roar shows after its cue lands (camera_moments.csv).
+constexpr float ROAR_SECONDS = 1.5f;
 
 // Contact shadow. `alpha` is relative: 0.35 is a body standing on the ground.
 void drawShadow(ImDrawList* dl, ImVec2 feet, float radius, float alpha = 0.35f) {
@@ -1108,6 +1113,7 @@ void ArenaView::render() {
   suitShownThisFrame = false;
 
   if (renderIntro(dt)) return;
+  if (renderEnding()) return;
   updateFog();
   // The background draw list sits under every ImGui window: the world.
   renderWorld(ImGui::GetBackgroundDrawList());
@@ -1149,6 +1155,15 @@ void ArenaView::renderWorld(ImDrawList* dl) {
       effectFx.kick(std::min(5.0f, 0.8f + held / 70.0f));
     }
     lastLocalHitStopMs = held;
+  }
+  // The Altar Fiend's roar shakes the screen lightly, fading with it. (There
+  // is no reduced-shake setting yet; this uses the same shake every effect
+  // does, so one setting will cover it when it comes.)
+  if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+    const float roarAge = v->cueAge("roar");
+    if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
+      effectFx.kick(0.5f + 2.5f * (1.0f - roarAge / ROAR_SECONDS));
+    }
   }
   // Big effect moments (detonations, corruptions) shake the world a little.
   ImVec2 shake = effectFx.shakeOffset();
@@ -1408,6 +1423,15 @@ void ArenaView::collectSight(std::vector<FogOfWar::Source>& out) const {
   if (arena->hasMatch()) {
     out.push_back({arena->match().shipX, arena->match().shipY, C::SHIP_SIGHT});
   }
+  // A scripted camera moment shows what it shows: the camera sees where it
+  // looks, so the thing it swings to (a boss in a dark room) is not hidden by
+  // the fog the crew has not walked into. The ground it passes stays
+  // explored, as if the crew had seen it.
+  if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+    if (v->active()) {
+      out.push_back({camera->x, camera->y, 900.0f / camera->zoom});
+    }
+  }
   if (out.empty()) {
     // Before the match exists (connecting): at least see around yourself.
     out.push_back({local.x, local.y, C::PLAYER_SIGHT});
@@ -1491,6 +1515,13 @@ void ArenaView::collectLights(
   namespace L = Config::Look;
   const float halfW = Config::Screen::WIDTH * 0.5f / camera->zoom;
   const float halfH = Config::Screen::HEIGHT * 0.5f / camera->zoom;
+  // The ending's b-roll flies over the open world in daylight: one wide pool
+  // lights the whole shot (the dungeon's own lights are far away).
+  if (RunEnding::scene().showing) {
+    const float radius = std::max(halfW, halfH * 2.0f) * 1.6f;
+    out.push_back({camera->x, camera->y, radius, 0.95f, 0.98f, 1.0f, 3.4f});
+    return;
+  }
   // Most important first: once the list is full the rest is dropped.
   // Pools are placed where the ground is drawn: lifted by its height.
   auto add = [&](float x, float y, float radius, Rgb c, float strength) {
@@ -1753,6 +1784,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
 
 void ArenaView::drawGround(ImDrawList* dl) {
   drawBlockedEdges(dl);
+  drawExit(dl);
   const MatchStatePacket& match = arena->match();
   Arena::MatchPhase phase = arena->phase();
   bool fighting = phase == Arena::MatchPhase::Round ||
@@ -3506,7 +3538,44 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     }
   }
 
-  if (!view.dying) {
+  // The Altar Fiend's roar (the camera moment's "roar" cue): he rears in his
+  // own windup pose (back, swollen, glowing), holds it shaking, and snaps
+  // forward as the sound ends; rings of light run out over the floor. The
+  // server holds his fight still meanwhile, so this is all the client's.
+  float roarAge = -1.0f;
+  if (!view.dying && view.state.mob ==
+                         static_cast<uint8_t>(Arena::InstanceMob::AltarFiend)) {
+    if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+      roarAge = v->cueAge("roar");
+    }
+  }
+  if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
+    // 0 to 1 rearing (0.35 s), held to 1.2 s, then released.
+    const float t = roarAge < 0.35f ? roarAge / 0.35f
+                    : roarAge < 1.2f ? 1.0f
+                                     : 1.0f - (roarAge - 1.2f) / 0.3f;
+    const float dir = view.faceLeft ? 1.0f : -1.0f;
+    offsetX += dir * 5.0f * t;
+    scaleX *= 1.0f + 0.10f * t;
+    scaleY *= 1.0f + 0.14f * t;
+    const int glow = static_cast<int>(130 * t);
+    tint = IM_COL32(255, 255 - glow, 255 - glow, 255);
+    if (roarAge >= 0.35f && roarAge < 1.2f) {
+      offsetX += std::sin(roarAge * 70.0f) * 2.5f;  // the held roar shakes him
+    }
+    // Three rings of light running out over the floor, one after another.
+    const float z = camera->zoom;
+    for (int i = 0; i < 3; i++) {
+      const float k = (roarAge - 0.18f * i) / 1.1f;
+      if (k <= 0.0f || k >= 1.0f) continue;
+      const float r = (60.0f + 640.0f * k) * z;
+      const int alpha = static_cast<int>(230.0f * (1.0f - k) * (1.0f - k));
+      dl->AddEllipse(feet, ImVec2(r, r * 0.5f),
+                     IM_COL32(255, 205, 140, alpha), 0.0f, 48, 5.0f * z);
+      dl->AddEllipse(feet, ImVec2(r * 0.97f, r * 0.485f),
+                     IM_COL32(255, 120, 60, alpha / 2), 0.0f, 48, 9.0f * z);
+    }
+  } else if (!view.dying) {
     if (view.attackMs > 0.0f && view.attackTotalMs > 0.0f) {
       // Windup: rear back, swell and glow toward the hit.
       float t = 1.0f - view.attackMs / view.attackTotalMs;
@@ -4121,7 +4190,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
     float depth;
     int kind;  // 0 player, 1 enemy, 2 pickup, 3 ship, 4 Nyx's CRT, 5 swarm,
                // 6 Gravon's blade on a carrier's back, 7 a terrain rock,
-               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece
+               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece,
+               // 11 a shut instance door
     const void* ptr;
     uint32_t id;
     float x, y;
@@ -4235,6 +4305,14 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       items.push_back({shape.aabb.y + shape.aabb.height, 7, &shape, 0,
                        shape.aabb.x, shape.aabb.y});
     }
+    // Instance doors that are shut (they draw nothing once open).
+    for (const CollisionShape& shape : solid->getShapes()) {
+      if (!solid->isClosedDoor(shape)) continue;
+      const float cy = shape.aabb.y + shape.aabb.height * 0.5f;
+      items.push_back({cy, 11, &shape,
+                       static_cast<uint32_t>(CollisionSystem::doorOf(shape)),
+                       shape.aabb.x + shape.aabb.width * 0.5f, cy});
+    }
   }
 
   // The hull is a long diagonal, so one depth cannot place everything
@@ -4308,6 +4386,10 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       case 10:
         drawObjectiveSite(dl, *static_cast<const ClientObjective*>(item.ptr),
                           item.id);
+        break;
+      case 11:
+        drawDoor(dl, *static_cast<const CollisionShape*>(item.ptr),
+                 static_cast<int>(item.id));
         break;
       case 7: {
         const auto& rock = *static_cast<const CollisionShape*>(item.ptr);

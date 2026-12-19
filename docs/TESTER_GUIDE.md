@@ -87,8 +87,14 @@ dungeon you have cleared). Clear packs together. Some attacks are drawn on the
 floor before they land: step out of them.
 
 If a hero goes down, only Isaac's **Rekindle** (his battle rez) can raise
-them. Otherwise they are out until the next run. After a wipe or a win, a new
+them. Otherwise they are out until the next run. After a wipe, a new
 run starts in a few seconds.
+
+When the last boss falls, a ring marked **EXIT** appears in his room. Walk
+into it. A short ending plays, then a planet with **Press any button to
+continue**. Press a button to see how the run went (**RUN COMPLETE**), and
+another to go back to the home screen. To play again, click **Play**, then
+**Direct**.
 
 Controls (the default, click to move):
 

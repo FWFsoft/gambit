@@ -14,6 +14,8 @@
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
+#include "RunEndingClient.h"
+#include "PromptsClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -33,6 +35,7 @@
 #include "HomeScreen.h"
 #include "HostAddress.h"
 #include "Logger.h"
+#include "RunRecapStore.h"
 #include "MatchDirector.h"
 #include "ServerGameState.h"
 #include "MapSelectionState.h"
@@ -146,6 +149,7 @@ int main(int argc, char* argv[]) {
   int windowX = 0, windowY = 0;
   int windowW = 0, windowH = 0;
   int couchSlot = -1;
+  bool promptsOn = false, promptsReset = false;
   std::string serverAddress = Config::Network::SERVER_ADDRESS;
   uint16_t serverPort = Config::Network::PORT;
   bool directNamed = false;  // --direct given
@@ -172,6 +176,13 @@ int main(int argc, char* argv[]) {
       MatchDirector::trainingMode = true;
       ArenaView::trainingRoom = true;
       Logger::info("Training mode enabled");
+    } else if (arg == "--prompts") {
+      // One-time tutorial prompts, normally off (the tutorial run turns
+      // them on): try them in any run.
+      promptsOn = true;
+    } else if (arg == "--prompts-reset") {
+      // Forget which prompts this player has seen (with --prompts).
+      promptsReset = true;
     } else if (arg == "--instance") {
       // INSTANCE_0.md: a dungeon run on the instance map (with --embedded).
       MatchDirector::instanceMode = true;
@@ -180,6 +191,14 @@ int main(int argc, char* argv[]) {
       // MPLUS_SPIKE.md: rounds are Mythic+ pack trials (with --embedded).
       MatchDirector::packTrialMode = true;
       Logger::info("Pack trial mode enabled");
+    } else if (arg == "--exit-now") {
+      // Debug (with --embedded --instance): win the run a few seconds in
+      // (default 5), the crew near the exit, to reach the ending quickly.
+      ServerGameState::debugExitNowSec = 5.0f;
+      if (i + 1 < argc && argv[i + 1][0] != '-') {
+        ServerGameState::debugExitNowSec =
+            static_cast<float>(std::atof(argv[++i]));
+      }
     } else if (arg == "--moment" && i + 1 < argc) {
       ServerGameState::debugMoment = argv[++i];
       if (i + 1 < argc && argv[i + 1][0] != '-') {
@@ -509,10 +528,23 @@ int main(int argc, char* argv[]) {
   uiSystem.setArenaView(&arenaView);
   // Scripted camera moments (CameraMomentClient.h): shared with the browser.
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
+  // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
+  RunEnding::setUpClient(clientPrediction, arenaClient);
+  // One-time tutorial prompts (PromptsClient.h): off unless --prompts.
+  Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,
+                       promptsReset);
   if (!ServerGameState::debugMoment.empty() &&
       CameraMoments::table().indexOf(ServerGameState::debugMoment) == 0) {
     Logger::error("--moment: no camera moment named '" +
                   ServerGameState::debugMoment + "'");
+    return EXIT_FAILURE;
+  }
+  if (!ServerGameState::debugMoment.empty() &&
+      !CameraMoments::table()
+           .byIndex(CameraMoments::table().indexOf(ServerGameState::debugMoment))
+           ->onThisMap) {
+    Logger::error("--moment: '" + ServerGameState::debugMoment +
+                  "' looks at something this map does not have");
     return EXIT_FAILURE;
   }
   // Esc closes the settings panel or suit screen before it pauses.
@@ -547,6 +579,7 @@ int main(int argc, char* argv[]) {
     };
     reconnect->onReset = [&] {
       clientPrediction.resetForReconnect();
+      RunRecap::connectionChanged();
       remoteInterpolation.resetForReconnect();
       enemyInterpolation.resetForReconnect();
       effectTracker.resetForReconnect();
@@ -732,10 +765,13 @@ int main(int argc, char* argv[]) {
       // Periodic screenshot capture
       Config::TestMode::testConfig.frameCount++;
       auto& testConfig = Config::TestMode::testConfig;
+      // GAMBIT_RECORD_ALL=1 also records the menus (the dungeon exit's
+      // ending ends on the title and the home screen).
+      static const bool recordAll = std::getenv("GAMBIT_RECORD_ALL") != nullptr;
       if (testConfig.recordInterval > 0 &&
           testConfig.frameCount % testConfig.recordInterval == 0 &&
-          GameStateManager::instance().getCurrentState() ==
-              GameState::Playing) {
+          (recordAll || GameStateManager::instance().getCurrentState() ==
+                            GameState::Playing)) {
         char name[64];
         std::snprintf(name, sizeof(name), "test_output/rec_%05d.png",
                       ++testConfig.recordedFrames);

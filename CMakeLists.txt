@@ -233,6 +233,7 @@ add_executable(Server
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
 )
 target_include_directories(Server SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(Server PRIVATE include)
@@ -262,6 +263,7 @@ add_executable(Client
     src/Window.cpp
     src/GameLoop.cpp
     src/InputSystem.cpp
+    src/TitleScreen.cpp
     src/CameraMoment.cpp
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
@@ -297,7 +299,9 @@ add_executable(Client
     src/Effect.cpp
     src/EffectTracker.cpp
     src/UISystem.cpp
+    src/RunRecapScreen.cpp
     src/HomeTiles.cpp
+    src/HeroesPage.cpp
     src/SoloLaunch.cpp
     src/DirectJoin.cpp
     src/GameStateManager.cpp
@@ -327,20 +331,29 @@ add_executable(Client
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
     src/CameraMomentClient.cpp
+    src/Prompts.cpp
+    src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
+    src/ArenaEnding.cpp
+    src/RunEndingClient.cpp
+    src/OverworldBroll.cpp
     src/ArenaWorld.cpp
 )
 target_include_directories(Client SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(Client PRIVATE include)
 target_include_directories(Client SYSTEM PRIVATE src/imgui_backends)
+# std::async (the overworld b-roll loads on a worker thread)
+find_package(Threads REQUIRED)
 target_link_libraries(Client PRIVATE
+    Threads::Threads
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
@@ -371,6 +384,7 @@ add_executable(HeadlessClient
     src/MockWindow.cpp
     src/GameLoop.cpp
     src/InputSystem.cpp
+    src/TitleScreen.cpp
     src/CameraMoment.cpp
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
@@ -446,6 +460,7 @@ add_executable(ArenaSim
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
 )
 # The sim's metrics are hand-written printf JSON: a format/argument mismatch
 # must not build.
@@ -492,6 +507,7 @@ add_executable(test_camera_moment
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
 )
 target_include_directories(test_camera_moment PRIVATE include tests)
 target_link_libraries(test_camera_moment PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
@@ -501,6 +517,93 @@ elseif(TARGET PkgConfig::TMXLITE)
     target_link_libraries(test_camera_moment PRIVATE PkgConfig::TMXLITE)
 endif()
 add_test(NAME CameraMoment COMMAND test_camera_moment
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+# The dungeon exit: who triggers the ending, its timeline, a late joiner and
+# the return to the lobby, on the real server.
+add_executable(test_run_exit
+    tests/test_run_exit.cpp
+    src/Logger.cpp
+    src/NetworkServer.cpp
+    src/transport/InMemoryServerTransport.cpp
+    src/NetworkProtocol.cpp
+    src/ServerGameState.cpp
+    src/CameraMoment.cpp
+    src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
+    src/CpuBuilds.cpp
+    src/TiledMap.cpp
+    src/CollisionSystem.cpp
+    src/AnimationController.cpp
+    src/AnimationSystem.cpp
+    src/AnimationAssetLoader.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/ItemRegistry.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ObjectiveSystem.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/MatchDirector.cpp
+    src/RunExit.cpp
+)
+target_include_directories(test_run_exit PRIVATE include tests)
+target_link_libraries(test_run_exit PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
+if(tmxlite_FOUND)
+    target_link_libraries(test_run_exit PRIVATE tmxlite::tmxlite)
+elseif(TARGET PkgConfig::TMXLITE)
+    target_link_libraries(test_run_exit PRIVATE PkgConfig::TMXLITE)
+endif()
+add_test(NAME RunExit COMMAND test_run_exit
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+# Boss 1's door: the reveal rule, and the real server playing it once.
+add_executable(test_boss_reveal
+    tests/test_boss_reveal.cpp
+    src/Logger.cpp
+    src/NetworkServer.cpp
+    src/transport/InMemoryServerTransport.cpp
+    src/NetworkProtocol.cpp
+    src/ServerGameState.cpp
+    src/CameraMoment.cpp
+    src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
+    src/CpuBuilds.cpp
+    src/TiledMap.cpp
+    src/CollisionSystem.cpp
+    src/AnimationController.cpp
+    src/AnimationSystem.cpp
+    src/AnimationAssetLoader.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/ItemRegistry.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ObjectiveSystem.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/MatchDirector.cpp
+    src/RunExit.cpp
+)
+target_include_directories(test_boss_reveal PRIVATE include tests)
+target_link_libraries(test_boss_reveal PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
+if(tmxlite_FOUND)
+    target_link_libraries(test_boss_reveal PRIVATE tmxlite::tmxlite)
+elseif(TARGET PkgConfig::TMXLITE)
+    target_link_libraries(test_boss_reveal PRIVATE PkgConfig::TMXLITE)
+endif()
+add_test(NAME BossReveal COMMAND test_boss_reveal
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 
@@ -564,6 +667,7 @@ add_executable(test_inputsystem
     tests/test_inputsystem.cpp
     src/Logger.cpp
     src/InputSystem.cpp
+    src/TitleScreen.cpp
     src/CameraMoment.cpp
     src/GameLoop.cpp
     src/NetworkProtocol.cpp
@@ -970,6 +1074,7 @@ add_executable(test_character_swap
     src/ItemRegistry.cpp
     src/AnimationController.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
 )
 target_include_directories(test_character_swap PRIVATE include tests)
 target_link_libraries(test_character_swap PRIVATE spdlog::spdlog SDL2::SDL2)
@@ -991,6 +1096,7 @@ add_executable(test_admin_start
     src/ItemRegistry.cpp
     src/AnimationController.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
     src/NetworkProtocol.cpp
 )
 target_include_directories(test_admin_start PRIVATE include tests)
@@ -1045,6 +1151,7 @@ add_executable(test_headless_movement
     src/MockWindow.cpp
     src/GameLoop.cpp
     src/InputSystem.cpp
+    src/TitleScreen.cpp
     src/CameraMoment.cpp
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
@@ -1094,6 +1201,14 @@ add_executable(test_music_director
     src/MusicDirector.cpp
 )
 target_include_directories(test_music_director PRIVATE include tests)
+
+# The title screen's press rules and prompt (no window needed).
+add_executable(test_title_screen
+    tests/test_title_screen.cpp
+    src/TitleScreen.cpp
+)
+target_include_directories(test_title_screen PRIVATE include tests)
+target_link_libraries(test_title_screen PRIVATE SDL2::SDL2)
 
 # Hit sound rules: which hits sound, how loud, where they pan.
 add_executable(test_hit_sounds
@@ -1215,12 +1330,32 @@ add_test(NAME CrewDodge COMMAND test_crew_dodge
 add_executable(test_text
     tests/test_text.cpp
     src/ArenaData.cpp
+    src/Prompts.cpp
     src/Text.cpp
     src/Logger.cpp
 )
 target_include_directories(test_text PRIVATE include tests)
 target_link_libraries(test_text PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME Text COMMAND test_text)
+# Every Text::fmt call fills exactly its text's placeholders (reads the source).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME TextCalls COMMAND ${Python3_EXECUTABLE}
+             ${CMAKE_SOURCE_DIR}/tests/test_text_calls.py)
+endif()
+
+# One-time prompts: data checks, once per player, queue order, holds, the
+# seen file and control labels (no window).
+add_executable(test_prompts
+    tests/test_prompts.cpp
+    src/Prompts.cpp
+    src/Text.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_prompts PRIVATE include tests)
+target_link_libraries(test_prompts PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME Prompts COMMAND test_prompts
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 # Home screen tiles and the Solo with AI decision (no window).
 add_executable(test_home_screen
@@ -1246,6 +1381,20 @@ add_executable(test_lobby_screen
 target_include_directories(test_lobby_screen PRIVATE include tests)
 target_link_libraries(test_lobby_screen PRIVATE spdlog::spdlog SDL2::SDL2 imgui::imgui)
 add_test(NAME LobbyScreen COMMAND test_lobby_screen
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+# The Heroes page: who is listed, their buttons, the story file, navigation.
+add_executable(test_heroes_page
+    tests/test_heroes_page.cpp
+    src/HeroesPage.cpp
+    src/ArenaData.cpp
+    src/CharacterRegistry.cpp
+    src/Text.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_heroes_page PRIVATE include tests)
+target_link_libraries(test_heroes_page PRIVATE spdlog::spdlog SDL2::SDL2 imgui::imgui)
+add_test(NAME HeroesPage COMMAND test_heroes_page
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 add_test(NAME LifelineAnchors COMMAND test_lifeline_anchors)
@@ -1277,6 +1426,7 @@ add_test(NAME MinaKit COMMAND test_mina_kit)
 add_test(NAME CharacterSwap COMMAND test_character_swap)
 add_test(NAME AdminStart COMMAND test_admin_start)
 add_test(NAME MusicDirector COMMAND test_music_director)
+add_test(NAME TitleScreen COMMAND test_title_screen)
 add_test(NAME HitSounds COMMAND test_hit_sounds)
 add_test(NAME AbilitySounds COMMAND test_ability_sounds)
 add_test(NAME Settings COMMAND test_settings)
@@ -1308,6 +1458,9 @@ set_tests_properties(ManagedCrew RoleAwareCrew RejoinMidPull PROPERTIES
 
 # Explicit configure-time opt-in for externally managed server tests.
 include(cmake/ServerIntegrationTests.cmake)
+
+# The zipped Windows tester build: one target, used by CI too.
+include(cmake/WindowsZip.cmake)
 
 # Enable code coverage for test targets
 if(ENABLE_COVERAGE)
@@ -1448,6 +1601,7 @@ set(WASM_CLIENT_SOURCES
     src/Window.cpp
     src/GameLoop.cpp
     src/InputSystem.cpp
+    src/TitleScreen.cpp
     src/CameraMoment.cpp
     src/NetworkProtocol.cpp
     src/ClientPrediction.cpp
@@ -1481,7 +1635,9 @@ set(WASM_CLIENT_SOURCES
     src/Effect.cpp
     src/EffectTracker.cpp
     src/UISystem.cpp
+    src/RunRecapScreen.cpp
     src/HomeTiles.cpp
+    src/HeroesPage.cpp
     src/GameStateManager.cpp
     src/Settings.cpp
     src/ItemRegistry.cpp
@@ -1508,14 +1664,20 @@ set(WASM_CLIENT_SOURCES
     src/CharacterKits.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
     src/ArenaClient.cpp
     src/ArenaView.cpp
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
     src/CameraMomentClient.cpp
+    src/Prompts.cpp
+    src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
     src/ArenaIntro.cpp
+    src/ArenaEnding.cpp
+    src/RunEndingClient.cpp
+    src/OverworldBroll.cpp
     src/ArenaWorld.cpp
 )
 

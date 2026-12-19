@@ -6,7 +6,8 @@ enum class GameState {
   MainMenu,         // Title screen, settings, quit
   Playing,          // Gameplay, HUD visible
   Paused,           // Pause menu, gameplay frozen
-  Inventory         // Inventory screen, gameplay frozen
+  Inventory,        // Inventory screen, gameplay frozen
+  RunRecap          // After a won run's ending title: the run's numbers
 };
 
 // Whether the match world is on screen (and audible): playing, or a pause
