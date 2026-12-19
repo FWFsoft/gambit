@@ -47,7 +47,11 @@ bool ENetTransport::open(const std::string& host, uint16_t port) {
   }
 
   ENetAddress address;
-  enet_address_set_host(&address, host.c_str());
+  // An unknown name is a failed try, not an uninitialised address.
+  if (enet_address_set_host(&address, host.c_str()) != 0) {
+    Logger::error("Could not find the host " + host);
+    return false;
+  }
   address.port = port;
 
   peer = enet_host_connect(client, &address, 2, 0);

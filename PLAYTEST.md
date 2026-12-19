@@ -212,7 +212,8 @@ virtual LAN tool (Tailscale, ZeroTier) and connect to that address.
 Testers on Windows don't need to build: CI's `windows-build` job makes a
 zip of Client.exe and Server.exe with everything they need, and a
 one-page guide (`docs/windows/README.txt`: join the Tailscale network,
-unzip, double-click `Connect.bat`, type the host's address).
+unzip, run `Client.exe`, save the host's address once in Settings, then
+Play, Direct in the lobby).
 Everyone must run the same build.
 
 To host from a Linux box (Debian/Ubuntu) that should always be up for
