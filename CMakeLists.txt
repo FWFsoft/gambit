@@ -1180,6 +1180,12 @@ add_executable(test_text
 target_include_directories(test_text PRIVATE include tests)
 target_link_libraries(test_text PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME Text COMMAND test_text)
+# Every Text::fmt call fills exactly its text's placeholders (reads the source).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME TextCalls COMMAND ${Python3_EXECUTABLE}
+             ${CMAKE_SOURCE_DIR}/tests/test_text_calls.py)
+endif()
 
 # Home screen tiles and the Solo with AI decision (no window).
 add_executable(test_home_screen
