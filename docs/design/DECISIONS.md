@@ -21,6 +21,33 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: Controller gets the full twelve-slot kit
+- **Decision:** A twelve-slot hero on a pad plays RT auto-attack, X Y B =
+  Q W E, A = D (Flash), RB = R (Ultimate), LB = F, and LT held is Shift
+  (each button then gives its Shift version). Interact moves to D-pad down
+  (down no longer walks; up, left, right and the stick still do). Back tap
+  opens the suit screen, Back held 0.25 s shows the scoreboard (was Y). Start
+  and R3 are unchanged. The bar shows pad glyphs (X, Y, B, RB, A, LB and
+  LT+X ...), the Shift row lights while LT is held, and the suit/scores hint
+  names the Back tap and hold. Heroes that are not twelve-slot keep the old
+  pad layout.
+- **Pillars:** Clarity: every ability is reachable and labelled, and the
+  reactions sit on the same buttons for every hero of a role. Creative
+  Builds: a pad player is no longer locked out of R, D, F and the Shift row.
+  Trades against: reactions need LT plus a face button
+  (two fingers), and interact is on the D-pad, a slower reach than a face
+  button. Reactions are the urgent verbs, so this is worth watching in play.
+- **Why:** The pad could not reach six of the twelve slots. Face buttons
+  take the rotation because it is pressed most; LT as a layer is the common
+  pad convention. Interact on D-pad down was the request; alternatives
+  were L3 (pressed by accident while walking) and Back (hold/tap already used).
+  Back tap vs hold splits cleanly at 250 ms with the scoreboard only showing
+  after the threshold. Interact text still reads "[DOWN]". Copy needs a human
+  pass.
+- **Status:** Accepted (requested by a human)
+- **Where:** src/InputSystem.cpp, src/ArenaHud.cpp, include/PadState.h,
+  tests/test_inputsystem.cpp, docs/design/MPLUS_SPIKE.md
+
 ## 2026-12-08: Venoxarid Diver gets a hand-keyed pounce
 - **Decision:** The Diver's `attack` is now data
   (`art/models/VenoxaridDiver.anim.json`), keyed on frames 5 (coil), 6 (leap),

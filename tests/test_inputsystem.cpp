@@ -279,6 +279,8 @@ void padReset() {
   PadState::holding = false;
   PadState::aimReach = PadAim::DEFAULT_REACH;
   PadState::scoreboardHeld = false;
+  PadState::twelveSlot = false;
+  PadState::ltHeld = false;
   PadState::bound = true;
   PadState::active = false;
   PadState::overlayOpen = false;
@@ -330,6 +332,122 @@ TEST(InputSystem_PadAbilityButtons) {
       [&](const InteractInputEvent&) { interacts++; });
   padButton(SDL_CONTROLLER_BUTTON_X, true);
   assert(interacts == 1);
+}
+
+// A twelve-slot hero: X Y B A RB LB are Q W E D R F, and LT held is Shift.
+TEST(InputSystem_PadTwelveSlotButtons) {
+  padReset();
+  PadState::twelveSlot = true;
+  InputSystem inputSystem(nullptr);
+  using namespace InputButtons;
+
+  struct Case {
+    uint8_t pad;
+    uint8_t wire;
+  };
+  const Case cases[] = {
+      {SDL_CONTROLLER_BUTTON_X, Special},          // Q
+      {SDL_CONTROLLER_BUTTON_Y, Secondary},        // W
+      {SDL_CONTROLLER_BUTTON_B, Core},             // E
+      {SDL_CONTROLLER_BUTTON_A, Flash},            // D
+      {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, Ultimate},  // R
+      {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, CoreF},      // F
+  };
+  padAxis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1.0f);
+  assert(padTick().buttons == Primary);
+  padAxis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 0.0f);
+  for (const Case& c : cases) {
+    padButton(c.pad, true);
+    assert(padTick().buttons == c.wire);
+    assert(!PadState::ltHeld);
+    padButton(c.pad, false);
+    assert(padTick().buttons == 0);
+  }
+
+  // LT held is Shift: LT+X is Shift+Q, and so on down the row.
+  padAxis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1.0f);
+  assert(padTick().buttons == Mobility);
+  assert(PadState::ltHeld);
+  for (const Case& c : cases) {
+    padButton(c.pad, true);
+    assert(padTick().buttons == (c.wire | Mobility));
+    padButton(c.pad, false);
+  }
+  padAxis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 0.0f);
+  assert(padTick().buttons == 0);
+  assert(!PadState::ltHeld);
+
+  // Ally abilities are the same wire buttons, so they still snap onto allies.
+  const uint8_t ally =
+      PadAim::allyTargeting(Arena::CharacterId::Isaac).buttons;
+  padButton(SDL_CONTROLLER_BUTTON_Y, true);
+  assert((padTick().buttons & ally) != 0);
+  padButton(SDL_CONTROLLER_BUTTON_Y, false);
+
+  // Interact is D-pad down, which no longer walks south; the rest still walk.
+  int interacts = 0;
+  EventBus::instance().subscribe<InteractInputEvent>(
+      [&](const InteractInputEvent&) { interacts++; });
+  padButton(SDL_CONTROLLER_BUTTON_X, true);
+  assert(interacts == 0);
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true);
+  assert(interacts == 1);
+  assert(!padTick().moveDown);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_UP, true);
+  assert(padTick().moveUp);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_UP, false);
+  // The stick still walks south.
+  padAxis(SDL_CONTROLLER_AXIS_LEFTY, 1.0f);
+  assert(padTick().moveDown);
+  padAxis(SDL_CONTROLLER_AXIS_LEFTY, 0.0f);
+}
+
+// Twelve-slot kits: Back is a tap for the suit screen, a hold for the
+// scoreboard; Y does neither.
+TEST(InputSystem_PadTwelveSlotBack) {
+  padReset();
+  PadState::twelveSlot = true;
+  InputSystem inputSystem(nullptr);
+
+  padButton(SDL_CONTROLLER_BUTTON_BACK, true);
+  padTick();
+  assert(!PadState::scoreboardHeld);
+  padButton(SDL_CONTROLLER_BUTTON_BACK, false);
+  assert(PadState::toggleSuitRequested);
+  PadState::toggleSuitRequested = false;
+
+  padButton(SDL_CONTROLLER_BUTTON_BACK, true);
+  for (int i = 0; i < 30; i++) padTick();  // ~500 ms
+  assert(PadState::scoreboardHeld);
+  assert(!PadState::toggleSuitRequested);
+  padButton(SDL_CONTROLLER_BUTTON_BACK, false);
+  assert(!PadState::toggleSuitRequested);
+  padTick();
+  assert(!PadState::scoreboardHeld);
+
+  padButton(SDL_CONTROLLER_BUTTON_START, true);  // pause, Start unchanged
+  padButton(SDL_CONTROLLER_BUTTON_START, false);
+  assert(GameStateManager::instance().getCurrentState() == GameState::Paused);
+}
+
+// The legacy kits keep their pad layout.
+TEST(InputSystem_PadLegacyUnchangedAfterTwelveSlot) {
+  padReset();
+  InputSystem inputSystem(nullptr);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true);
+  assert(padTick().moveDown);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false);
+  padButton(SDL_CONTROLLER_BUTTON_Y, true);
+  assert(padTick().buttons == 0);
+  assert(PadState::scoreboardHeld);
+  padButton(SDL_CONTROLLER_BUTTON_Y, false);
+  padButton(SDL_CONTROLLER_BUTTON_BACK, true);
+  assert(PadState::toggleSuitRequested);
+  PadState::toggleSuitRequested = false;
+  padButton(SDL_CONTROLLER_BUTTON_BACK, false);
+  assert(!PadState::toggleSuitRequested);
 }
 
 // The left stick and the D-pad both walk, snapped to eight directions.

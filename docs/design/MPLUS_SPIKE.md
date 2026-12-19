@@ -36,6 +36,25 @@ League's layout with WoW's depth.
 | F | **Infusion core** (was E) |
 | 1-6 | Usable items (later, not this spike) |
 
+**Controller (twelve-slot kits).** Same slots, one pad column. LT held is
+Shift, so every button below also has its Shift version.
+
+| Pad | Keyboard | Does |
+| --- | --- | --- |
+| RT | Space / auto | Auto-attack |
+| X, Y, B | Q, W, E | Rotation (LT+X, LT+Y, LT+B: the reactions) |
+| RB | R | Ultimate (LT+RB: Shift+R) |
+| A | D | Flash (LT+A: Shift+D) |
+| LB | F | Infusion core (LT+LB: Shift+F) |
+| D-pad down | F (interact) | Interact. Up, left and right still walk; the left stick walks every way |
+| Back, tap | B | Suit screen |
+| Back, hold (0.25 s) | O | Scoreboard |
+| Start, R3 | Esc, I | Menu, inventory (unchanged) |
+
+Heroes that are not twelve-slot keep the old pad layout (RT, LT, RB, LB, A,
+X to interact, Y for scores). Ally targeting follows the buttons, because it
+keys on the same wire buttons as the keyboard.
+
 **Global cooldown (GCD), from WoW:** rotation spells and the ultimate share a
 short global cooldown (first guess 0.6 s). Reactions, D, F and items are off
 it, so reacting is never blocked by a filler. **Cast times:** a spell may
@@ -179,8 +198,8 @@ decided after the kit plays well.
   Volgore's Fury meter on E, the red bar over his health, and "INTO THE RED".
   His Reach ring is drawn at his feet for everyone.
 - **Not built yet:** cast times (none of Volgore's spells needs one); a
-  controller mapping for the new slots; F still also interacts with
-  objectives.
+  F still also interacts with objectives. The controller mapping for the
+  new slots is built (Controls, above).
 - **Bots:** Volgore has his own pilot. Against a Mythic+ pack the rest of
   the crew waits for the Defender to pull.
 
