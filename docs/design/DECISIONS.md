@@ -41,6 +41,41 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
   `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
 
+## 2026-12-18: Admin mode starts a hosted run with 1 to 3 humans
+- **Decision:** On a hosted run (the `Server` binary with `--instance`, joined
+  with Direct or `--connect`) the lobby now starts by itself when **four
+  humans have locked in a hero**. Testers get no Start button and no mention of
+  CPU heroes (the role rows say "Open", the role page lists "Open"); they see
+  "Waiting for players: n of 4 locked in". A client in **admin mode**
+  (`admin=true` in settings.ini, or `--admin`; no menu, hidden from testers)
+  gets **Start run** once it has locked in, with 1 to 3 humans, and CPU
+  heroes fill the empty roles. Any locked-in admin client can start, host or
+  not. The server enforces it: a Start from a client that does not say it is
+  an admin is ignored below four (`PlayerReadyPacket::admin`; the claim is a
+  byte, a convenience and not security). Solo with AI, Training, `--embedded`,
+  `--autoplay`, the browser build, the sim and the tests keep the old start
+  (their server is on the player's machine and never sets the rule). After a
+  wipe or a win the instance run restarts in place, so the rule applies again
+  only when everyone has left and the lobby resets.
+- **Pillars:** Comradery in Competition (a hosted run is the crew's, four
+  people, and nobody can start it out from under a friend who is still
+  choosing; the host role no longer gives that power); Clarity (a waiting
+  line says what the lobby needs). Trades against nothing; the team's
+  Monday run with two CPU seats is the reason for admin mode.
+- **Why:** Before, the host (lowest client id) saw Start with any number of
+  humans and the line "Empty roles are filled by CPU heroes", so a tester who
+  joined first could start a one-person run. The rule lives on the server so
+  a hidden button is not the only guard; it is only a Server flag path, so
+  nothing in Solo changes. Alternatives rejected: a host-only admin (the
+  admin may not be first to join); a server flag (the person who starts is
+  the one at a client). Four locked in starts by itself rather than needing
+  the host's click, like the alone path already does.
+- **Status:** Built, needs review (new text in assets/text/en.txt)
+- **Where:** include/AdminMode.h, LobbyStart.h, MatchDirector.h,
+  NetworkProtocol.h; src/MatchDirector.cpp, ServerGameState.cpp,
+  server_main.cpp, UISystem.cpp, ArenaHud.cpp; tests/test_admin_start.cpp;
+  stacked on PR #277.
+
 ## 2026-12-18: Direct joins the host saved in Settings
 - **Decision:** Settings has a "Host address" field (IPv4 or host name, optional
   `:port`, saved as `host=` in settings.ini, empty by default). In the lobby,

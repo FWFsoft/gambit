@@ -979,6 +979,28 @@ add_executable(test_character_swap
 target_include_directories(test_character_swap PRIVATE include tests)
 target_link_libraries(test_character_swap PRIVATE spdlog::spdlog SDL2::SDL2)
 
+add_executable(test_admin_start
+    tests/test_admin_start.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+    src/MatchDirector.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_admin_start PRIVATE include tests)
+target_link_libraries(test_admin_start PRIVATE spdlog::spdlog SDL2::SDL2)
+
 add_executable(test_isaac_kit
     tests/test_isaac_kit.cpp
     src/Logger.cpp
@@ -1287,6 +1309,7 @@ add_test(NAME MatchReadiness COMMAND test_match_readiness)
 add_test(NAME IsaacKit COMMAND test_isaac_kit)
 add_test(NAME MinaKit COMMAND test_mina_kit)
 add_test(NAME CharacterSwap COMMAND test_character_swap)
+add_test(NAME AdminStart COMMAND test_admin_start)
 add_test(NAME MusicDirector COMMAND test_music_director)
 add_test(NAME TitleScreen COMMAND test_title_screen)
 add_test(NAME HitSounds COMMAND test_hit_sounds)

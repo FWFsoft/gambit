@@ -715,6 +715,9 @@ struct MatchStatePacket {
   uint8_t restartIn = 0;
   // The host (MatchDirector::hostId): in a co-op lobby, they press Start.
   uint32_t hostId = 0;
+  // Hosted run (MatchDirector::fullCrewHumans): humans who must lock in
+  // before it starts by itself, 0 when the lobby starts the old way.
+  uint8_t crewNeeded = 0;
 };
 
 struct InfusionSlotPacket {
@@ -885,7 +888,11 @@ struct BuildFieldStationPacket {
 struct PlayerReadyPacket {
   PacketType type = PacketType::PlayerReady;
   uint8_t ready = 1;
+  // 1: this client runs admin mode (AdminMode.h). Only the lobby of a hosted
+  // run reads it. A convenience switch, not security. Size: 3 bytes.
+  uint8_t admin = 0;
 };
+constexpr size_t PLAYER_READY_BYTES = 3;
 
 enum class DebugCommandKind : uint8_t {
   SkipPhase = 1,      // jump to the next phase

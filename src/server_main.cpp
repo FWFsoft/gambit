@@ -65,6 +65,14 @@ int main(int argc, char* argv[]) {
   if (MatchDirector::instanceMode && !mapNamed) {
     mapPath = "assets/maps/instance0.tmx";  // INSTANCE_0.md
   }
+  // A hosted instance run (the testers' Direct): four humans lock in and it
+  // starts; fewer only when an admin client starts it (MatchDirector.h).
+  if (MatchDirector::instanceMode && !MatchDirector::trainingMode) {
+    MatchDirector::fullCrewHumans = static_cast<int>(std::size(Arena::CREW_ROLES));
+    Logger::info("Hosted run: starts at " +
+                 std::to_string(MatchDirector::fullCrewHumans) +
+                 " humans locked in, or when an admin client starts it");
+  }
   signal(SIGINT, signalHandler);
 
   // Load item definitions

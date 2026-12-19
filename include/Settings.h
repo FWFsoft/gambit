@@ -33,6 +33,11 @@ struct Settings {
   // Empty until the player sets one. Saved as host=.
   std::string hostAddress;
 
+  // Admin mode (include/AdminMode.h): start a hosted run with fewer than four
+  // humans. Hand-edited only, no menu; written back only when on, so a
+  // tester's file never mentions it. Saved as admin=.
+  bool admin = false;
+
   // What the audio systems apply (0..1): the sliders through a perceptual
   // curve, master times the channel, 0 when muted. docs/design/SFX.md.
   float musicGain() const { return gain(musicVolume); }
