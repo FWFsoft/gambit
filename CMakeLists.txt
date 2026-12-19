@@ -293,7 +293,6 @@ add_executable(Client
     src/DamageNumberSystem.cpp
     src/Effect.cpp
     src/EffectTracker.cpp
-    src/HomeTiles.cpp
     src/UISystem.cpp
     src/HomeTiles.cpp
     src/SoloLaunch.cpp
@@ -1361,6 +1360,7 @@ set(WASM_CLIENT_SOURCES
     src/Effect.cpp
     src/EffectTracker.cpp
     src/UISystem.cpp
+    src/HomeTiles.cpp
     src/GameStateManager.cpp
     src/Settings.cpp
     src/ItemRegistry.cpp
