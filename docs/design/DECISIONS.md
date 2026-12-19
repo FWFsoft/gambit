@@ -21,6 +21,33 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: Direct joins the host saved in Settings
+- **Decision:** Settings has a "Host address" field (IPv4 or host name, optional
+  `:port`, saved as `host=` in settings.ini, empty by default). In the lobby,
+  **Direct** on a client with no server of its own tries that host without
+  freezing the window ("Reaching ...", Cancel / Esc / B stops it, 4 s timeout).
+  When the host answers, a new client starts with `--direct <address>
+  --start-at-heroes` and the old window closes (the way Solo and Training
+  relaunch): it lands on hero select in the host's lobby, up to four humans
+  in one lobby, and keeps the "Connection lost" retry and rejoin token. If the
+  host has gone in between, the new client opens the lobby with a note
+  instead of exiting. Failures say what happened: no address saved, name not
+  found, no answer (is it running, is Tailscale on). A client started with
+  `--connect` keeps its connection and wins over the saved address.
+  Connect.bat is gone from the zip.
+- **Pillars:** Comradery in Competition (a tester joins the team's lobby in
+  two clicks, once set up); Clarity (every failure has a plain line, and the
+  attempt can be cancelled). No pillar traded against.
+- **Why:** Relaunch over in-process switching: the client's map, prediction
+  and systems are built around one server at startup, and the relaunch path
+  already exists. The attempt runs on a thread because name lookup and the
+  wait both block. Known gap: the server has no player cap, so a fifth human
+  joins (colors repeat) and a late joiner picks a hero and drops in at the
+  ship; nobody is left on a dead screen.
+- **Status:** Built, needs review (new text is in assets/text/en.txt)
+- **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
+  UISystem.cpp, client_main.cpp; PR for the "Direct" card.
+
 ## 2026-12-18: Play opens a lobby with a mode picker
 - **Decision:** Play on the home screen now opens a lobby: four player
   boxes (you first, then any other humans this client knows of, then

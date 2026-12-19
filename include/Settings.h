@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdlib>
 #include <string>
 
 struct Settings {
@@ -27,6 +28,11 @@ struct Settings {
   // Read once at startup.
   std::string language = "en";
 
+  // Direct (the lobby): the host to join, as typed in Settings: an IPv4
+  // address or host name, with an optional :port (include/HostAddress.h).
+  // Empty until the player sets one. Saved as host=.
+  std::string hostAddress;
+
   // What the audio systems apply (0..1): the sliders through a perceptual
   // curve, master times the channel, 0 when muted. docs/design/SFX.md.
   float musicGain() const { return gain(musicVolume); }
@@ -45,6 +51,15 @@ struct Settings {
 
   // Default filename
   static constexpr const char* DEFAULT_FILENAME = "settings.ini";
+
+  // Where this client reads and writes settings: GAMBIT_SETTINGS_FILE if
+  // set (several clients on one machine, each with its own), else
+  // DEFAULT_FILENAME in the working directory (next to Client.exe on
+  // Windows, where the zip is unpacked).
+  static std::string path() {
+    const char* forced = std::getenv("GAMBIT_SETTINGS_FILE");
+    return forced && *forced ? forced : DEFAULT_FILENAME;
+  }
 
  private:
   float gain(float channel) const {
