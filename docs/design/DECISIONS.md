@@ -21,6 +21,72 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: The Altar Fiend's roar: the camera shows him, he roars, the fight starts
+- **Decision (an Asana card, "Camera moment: the Altar Fiend's roar"):** the
+  final boss is introduced with the same reveal as Boss 1, then he is pulled.
+  - **One rule for both bosses.** `BossReveal::decide` is unchanged and serves
+    both; the server runs it once per boss with that boss's facts
+    (`ServerGameState::updateBossReveal`). Boss 1's behaviour, tests and fight
+    start (on the pull) are as before.
+  - **No door before him, and none added.** The reveal needs only a point: the
+    map point `boss3_reveal` (made by the map generator, `instance0_layout.py`)
+    sits just inside his room, 21 m from him and 3 m outside his 18 m aggro. The
+    first **living** hero past it, with no enemy chasing or attacking, starts the
+    camera moment `altar_roar`. Once per run (a new run owes it again); a dead
+    hero never starts it; a late joiner or rejoiner sees it in step (the clock is
+    server state, as for every moment). If he is pulled from range first it is
+    skipped for the run, and **the roar does not sound** (it is part of the moment).
+  - **The shot** (5.2 s): bars, a 1.5 s swing to him, a push-in to zoom 1.3
+    (Boss 1's closest is 0.9), a hold. A new "cue" row in the moment data lands
+    the beat `roar` at 2.4 s: he rears in his own windup pose (back, swollen,
+    glowing, shaking), three rings of light run out over the floor, the screen
+    shakes lightly (the same shake every effect uses; there is no reduced-shake
+    setting yet, so none could be respected) and a placeholder roar plays.
+    Music: his boss track starts with the roar (not before), and plays on.
+  - **The roar starts the fight.** When the moment ends he is awake and on the
+    nearest living hero (`EnemySystem::pullInstanceBoss`, the same state a pull
+    makes). Nobody is hit during it (the whole fight is held still, as for any
+    moment); every timer of his kit starts at the pull, so his opener (a Flaying
+    Sweep with its 2 s telegraph) and the rest are as in a normal pull. He is 19 to
+    21 m away when released, so the crew has a walk's worth of time to react.
+    Heroes far behind join as they would after any pull.
+  - **Why 21 m.** First built at 34 m (the mouth of the corridor): the CPU crew
+    then fought him in the corridor, away from the room his Altar Rite and Cleavers
+    are laid out around, and lost a walked run (seed 1) it wins on the base. At
+    21 m he comes from where the crew would have pulled him; 4 of 4 walked runs win.
+  - **Placeholder roar:** `assets/sfx/roar_1.ogg`, 1.8 s, made by
+    `tools/sfx/make_roar.sh` from a synthesised growl, brown noise and the game's
+    own CC0 fire sound slowed down; peak -4.3 dBFS, RMS -14.6 dB (louder than the
+    -20 dB ability sounds, on purpose: it is the loudest moment of the run). Noah
+    owns the final one; replace the file and nothing else changes.
+  - **Tutorial seam (not built):** the tutorial run does not exist yet. What
+    happens when the moment ends is the single function
+    `ServerGameState::revealMomentEnded()`; the tutorial will end the run there
+    (a closing line, the fade home) instead of pulling.
+- **Pillars:** Clarity serves (the last boss is introduced rather than
+  stumbled into, and the roar and the telegraphed opener say "it begins");
+  Strategic Crunch neutral (no fight tuning; 5.2 s of free time that no clock
+  counts); Comradery serves (one shot on every screen, in step, nobody pays);
+  Creative Builds neutral.
+- **Why:** reuse over copy: the card's roar needed the same rule, the same once
+  per run and the same held fight as Boss 1. A door before him was rejected: the
+  goal is met without one.
+- **Flags, not hidden:** (1) pulling him ourselves means the heroes behind the
+  first one may be far; this is the same as a tank pulling alone. (2) A hero who
+  is the first through is the one he comes for, whether or not they are the tank;
+  the CPU crew copes (walked sim runs below). (3) The roar is a placeholder
+  that a person must listen to. (4) The pose is his existing windup, no new art.
+  (5) In the sim's default mode the crew is set down inside his aggro, so the
+  reveal is skipped there and nothing changes; `--walk` shows it.
+- **Status:** Built, needs review
+- **Where:** `include/BossReveal.h`, `src/ServerGameState.cpp`,
+  `src/EnemyInstance.cpp` (`pullInstanceBoss`), `include/CameraMoment.h` and
+  `src/CameraMoment.cpp` (cues), `assets/camera_moments.csv`,
+  `tools/maps/instance0_layout.py` (the point; map regenerated),
+  `src/ArenaView.cpp`, `src/SfxSystem.cpp`, `src/MusicSystem.cpp`,
+  `tools/sfx/make_roar.sh`, `tests/test_boss_reveal.cpp`,
+  `tests/test_camera_moment.cpp`; PR (stacked on #284, #282 and #278)
+
 ## 2026-12-19: A door into Boss 1: the camera swings to the Juggernaut
 - **Decision (an Asana card, "Camera moment: a door into Boss 1"):** the party
   no longer walks up on the Iron Juggernaut. The den door already stood in
