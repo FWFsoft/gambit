@@ -1,0 +1,43 @@
+#include "TitleScreen.h"
+
+#include <cassert>
+#include <cmath>
+
+namespace Title {
+
+Destination pressDestination(bool firstBoot) {
+  // First boot goes into the crash intro; the card that builds that fills
+  // the CrashIntro case in InputSystem. Everyone else goes home.
+  return firstBoot ? Destination::CrashIntro : Destination::HomeScreen;
+}
+
+bool firstBoot() { return false; }
+
+bool isModifierKey(SDL_Keycode key) {
+  switch (key) {
+    case SDLK_LSHIFT:
+    case SDLK_RSHIFT:
+    case SDLK_LCTRL:
+    case SDLK_RCTRL:
+    case SDLK_LALT:
+    case SDLK_RALT:
+    case SDLK_LGUI:
+    case SDLK_RGUI:
+    case SDLK_CAPSLOCK:
+    case SDLK_NUMLOCKCLEAR:
+    case SDLK_SCROLLLOCK:
+    case SDLK_MODE:
+      return true;
+    default:
+      return false;
+  }
+}
+
+float promptAlpha(float seconds) {
+  assert(seconds >= 0.0f);
+  const float swell =
+      0.5f - 0.5f * std::cos(seconds * PROMPT_HZ * 2.0f * 3.14159265f);
+  return PROMPT_MIN + (1.0f - PROMPT_MIN) * swell;
+}
+
+}  // namespace Title

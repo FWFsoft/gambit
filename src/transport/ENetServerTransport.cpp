@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "Logger.h"
+#include "transport/ProbeHello.h"
 
 ENetServerTransport::ENetServerTransport()
     : server(nullptr), nextClientId(1) {}
@@ -41,9 +42,19 @@ bool ENetServerTransport::initialize(const std::string& address,
 
 bool ENetServerTransport::poll(TransportEvent& event) {
   ENetEvent enetEvent;
-  int result = enet_host_service(server, &enetEvent, 0);
-  if (result <= 0) {
-    return false;
+  // Probes (ProbeHello.h) are answered by ENet and skipped here: their peer
+  // carries no client id, and no client has id 0.
+  while (true) {
+    if (enet_host_service(server, &enetEvent, 0) <= 0) return false;
+    if (enetEvent.type == ENET_EVENT_TYPE_CONNECT) {
+      if (enetEvent.data != PROBE_HELLO) break;
+      enetEvent.peer->data = nullptr;
+      continue;
+    }
+    if (enetEvent.peer->data != nullptr) break;
+    if (enetEvent.type == ENET_EVENT_TYPE_RECEIVE) {
+      enet_packet_destroy(enetEvent.packet);
+    }
   }
 
   switch (enetEvent.type) {

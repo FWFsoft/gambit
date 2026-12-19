@@ -149,6 +149,13 @@ std::optional<TestInputReader::Command> TestInputReader::parseLine(
     }
     Logger::info("TestInput: SCREENSHOT " + cmd.stringArg);
     return cmd;
+  } else if (commandStr == "TEXT") {
+    // Everything after "TEXT ": a field's text may hold any character but a
+    // line break.
+    cmd.type = CommandType::TEXT;
+    std::getline(iss >> std::ws, cmd.stringArg);
+    Logger::info("TestInput: TEXT " + cmd.stringArg);
+    return cmd;
   } else if (commandStr == "MOUSE_MOVE") {
     cmd.type = CommandType::MOUSE_MOVE;
     iss >> cmd.intArg >> cmd.intArg2;

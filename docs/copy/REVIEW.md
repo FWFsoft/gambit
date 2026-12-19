@@ -900,7 +900,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `hud.compact.you` | Compact HUD | You |  |
 | `hud.cast.volley` | Enemy cast bar | Volley - interrupt |  |
 | `hud.cast.rally` | Enemy cast bar | Rally |  |
-| `menu.title.press_any_key` | Title screen | Press any key to continue |  |
+| `menu.title.press_any_key` | Title screen | Press any button to continue |  |
 | `menu.charsel.in_development_row` | Character select | Kits in development | Dev wording. |
 | `menu.charsel.title` | Character select | Select Your Character |  |
 | `menu.charsel.role_taken` | Character select | Taken |  |

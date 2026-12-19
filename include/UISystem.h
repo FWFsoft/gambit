@@ -14,6 +14,9 @@
 #include "LobbyScreen.h"
 #include "RemotePlayerInterpolation.h"
 #include "Settings.h"
+#ifndef __EMSCRIPTEN__
+#include "DirectJoin.h"
+#endif
 
 class Window;
 class ClientPrediction;
@@ -30,6 +33,12 @@ struct ItemDefinition;
 // Subscribes to RenderEvent to draw UI after game world
 class UISystem {
  public:
+  static constexpr size_t HOST_BUF = 260;
+
+  // Start on the lobby with a line on it (a Direct client whose host went
+  // away between answering and joining).
+  void openLobby(const std::string& note);
+
   UISystem(Window* window, ClientPrediction* clientPrediction,
            NetworkClient* client, DamageNumberSystem* damageNumbers,
            EffectTracker* effectTracker,
@@ -135,6 +144,7 @@ class UISystem {
   bool showSettings;
   bool showHeroes = false;  // the Heroes page, from the Heroes tile
   HeroesPage::State heroesPage;
+  float titleFocusedS = 0.0f;  // how long the window has had focus (title)
   bool soloFailed = false;  // Solo with AI could not start a client
   // The lobby Play opens (home screen panel): four player boxes and modes.
   bool showLobby = false;
@@ -142,8 +152,16 @@ class UISystem {
   // in the lobby on the mode you chose.
   bool lobbyReturn = false;
   std::optional<LobbyScreen::Mode> lobbyFocus;  // mode to hand focus to
-  Text::Id lobbyNote = Text::Id::LobbyNoHost;
+  std::string lobbyNote;  // why a mode did not start (shown when set)
   bool lobbyNoteShown = false;
+#ifndef __EMSCRIPTEN__
+  DirectJoin directJoin;       // the attempt on the saved host
+#endif
+  std::string directAddress;   // what Direct is reaching, for the lines
+  // The Settings host field's text while it is being edited.
+  char hostBuf[HOST_BUF] = {0};
+  bool hostBufLoaded = false;
+  bool hostBad = false;
   LobbyScreen::Mode lobbyFocused = LobbyScreen::Mode::Training;
   // Which panel was open last frame, to hand focus back to its tile.
   bool homeHadHeroes = false, homeHadSettings = false, homeHadLobby = false;
@@ -159,7 +177,7 @@ class UISystem {
 
   // Title screen assets
   Texture* titleScreenBackground;
-  Mix_Music* titleMusic;
+  float titleShownAt;  // currentTime when the title last appeared
 
   // Character selection state
   uint32_t hoveredCharacterId;   // Character mouse is over (0 = none)

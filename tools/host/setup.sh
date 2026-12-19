@@ -86,7 +86,7 @@ print_address() {
   echo "Testers join with this address:"
   if [ -n "$ts_ip" ]; then
     echo "    ${ts_ip}        (Tailscale)"
-    echo "    Windows: Connect.bat, then type ${ts_ip}"
+    echo "    Windows: Client.exe, Settings, Host address: ${ts_ip}, then Play, Direct"
     echo "    Linux/Mac: ./build/Client --connect ${ts_ip}"
   elif [ -n "$lan_ip" ]; then
     echo "    ${lan_ip}        (LAN address)"

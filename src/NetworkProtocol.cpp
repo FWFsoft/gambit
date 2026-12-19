@@ -1079,6 +1079,7 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
   writeUint8(buffer, packet.finished);
   writeUint8(buffer, packet.restartIn);
   writeUint32(buffer, packet.hostId);
+  writeUint8(buffer, packet.crewNeeded);
   return buffer;
 }
 
@@ -1187,9 +1188,10 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
   packet.finished = readUint8(data + offset + 12);
   packet.restartIn = readUint8(data + offset + 13);
   offset += 14;
-  assert(size >= offset + 4);
+  assert(size >= offset + 5);
   packet.hostId = readUint32(data + offset);
-  offset += 4;
+  packet.crewNeeded = readUint8(data + offset + 4);
+  offset += 5;
   return packet;
 }
 
@@ -1241,14 +1243,17 @@ std::vector<uint8_t> serialize(const PlayerReadyPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));
   writeUint8(buffer, packet.ready);
+  writeUint8(buffer, packet.admin);
+  assert(buffer.size() == PLAYER_READY_BYTES);
   return buffer;
 }
 
 PlayerReadyPacket deserializePlayerReady(const uint8_t* data, size_t size) {
-  assert(size >= 2);
+  assert(size >= PLAYER_READY_BYTES);
   assert(data[0] == static_cast<uint8_t>(PacketType::PlayerReady));
   PlayerReadyPacket packet;
   packet.ready = readUint8(data + 1);
+  packet.admin = readUint8(data + 2);
   return packet;
 }
 
