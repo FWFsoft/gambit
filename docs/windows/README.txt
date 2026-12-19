@@ -1,5 +1,5 @@
-ALIEN ARENA: WINDOWS TEST BUILD
-===============================
+BLUE ZONE (ALIEN ARENA): WINDOWS TEST BUILD
+===========================================
 
 You need: Windows 10 or 11 (64-bit), a graphics card with OpenGL 3.3
 (any PC from the last ten years), and Tailscale. The host gives you an
@@ -75,4 +75,5 @@ CONTROLS (the default, click to move)
    Q special, W second ability, Left Shift mobility, E core ability.
    Mouse: aim abilities. Y: lock or unlock the camera.
    Esc: menu. To move with WASD instead: Esc, Settings, Controls.
-   The full list is in PLAYTEST.md in the game's source.
+   The full guide, with feedback steps, is docs/TESTER_GUIDE.md on the
+   game's GitHub page. Ask the host for the link.
