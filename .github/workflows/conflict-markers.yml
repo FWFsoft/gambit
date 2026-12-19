@@ -1,0 +1,31 @@
+name: Conflict markers
+
+# Fails when a committed file still holds git conflict markers. The local
+# pre-commit hook cannot be relied on for this: git does not run it on
+# `git rebase --continue`.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  conflict-markers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Look for conflict markers
+      run: |
+        # git grep exits 0 on a match, 1 on none, higher on an error.
+        status=0
+        git grep -nIE '^(<{7}|>{7})( |$)' || status=$?
+        if [ "$status" -eq 0 ]; then
+          echo "::error::Conflict markers were committed (listed above)."
+          exit 1
+        fi
+        [ "$status" -eq 1 ]

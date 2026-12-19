@@ -1,5 +1,11 @@
 fail_fast: false
 repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+    - id: check-merge-conflict
+      # Without this it only checks while a merge or rebase is under way.
+      args: [--assume-in-merge]
   - repo: https://github.com/pocc/pre-commit-hooks
     rev: v1.3.5
     hooks:
