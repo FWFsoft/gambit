@@ -9,6 +9,7 @@
 
 #include "ArenaClient.h"
 #include "Biome.h"
+#include "CameraMoment.h"
 #include "ClientPrediction.h"
 #include "Enemy.h"
 #include "EventBus.h"
@@ -162,6 +163,13 @@ MusicDirector::Inputs MusicSystem::readMatch() const {
         break;
       }
     }
+  }
+  // The Altar Fiend's roar (a camera moment, CameraMoment.h): his track starts
+  // with the roar, a second or two before he is pulled, and plays on into the
+  // fight. Before the roar the court's own music plays.
+  if (in.instance && in.bossFight.empty()) {
+    const CameraMoments::Viewer* v = CameraMoments::Viewer::installed;
+    if (v && v->cueAge("roar") >= 0.0f) in.bossFight = "altar_fiend";
   }
   return in;
 }

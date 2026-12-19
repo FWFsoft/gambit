@@ -174,10 +174,33 @@ ServerGameState::ServerGameState(NetworkServer* server,
       }
       // Boss 1's reveal: the den door and the point just past it. A map
       // without both (a trimmed instance) never plays it.
-      BossReveal::Facts& reveal = revealMap;
+      Reveal& first = reveals[0];
+      first.momentName = BOSS1_MOMENT;
+      first.label = "Boss 1 reveal";
+      first.mob = Arena::InstanceMob::IronJuggernaut;
+      BossReveal::Facts& reveal = first.map;
       reveal.enabled =
           map.findMarker("Den door", reveal.doorX, reveal.doorY) &&
           map.findMarker("boss1_reveal", reveal.thresholdX, reveal.thresholdY);
+      // The Altar Fiend's: the point at the mouth of his room and his own
+      // spot. There is no door, so "from" is the point on the far side of the
+      // threshold from him (only the direction counts), and he is awake only
+      // when pulled. A map without both never plays it.
+      Reveal& last = reveals[1];
+      last.momentName = ALTAR_MOMENT;
+      last.label = "Altar Fiend reveal";
+      last.mob = Arena::InstanceMob::AltarFiend;
+      last.pullsAtEnd = true;
+      BossReveal::Facts& altar = last.map;
+      float fiendX = 0.0f, fiendY = 0.0f;
+      altar.enabled =
+          map.findMarker("boss3_reveal", altar.thresholdX, altar.thresholdY) &&
+          map.findMarker("B3_altar_fiend", fiendX, fiendY);
+      if (altar.enabled) {
+        altar.doorX = 2.0f * altar.thresholdX - fiendX;
+        altar.doorY = 2.0f * altar.thresholdY - fiendY;
+        altar.doorOpen = true;
+      }
     }
   }
 
@@ -1049,6 +1072,7 @@ bool ServerGameState::updateCameraMoment(float dtMs) {
     freezeInputs();
     momentEndPackets = 3;
     Logger::info("Camera moment ends: the fight resumes");
+    revealMomentEnded();
   }
   if (momentEndPackets > 0) {
     momentEndPackets--;
@@ -1092,44 +1116,88 @@ void ServerGameState::updateRunEnding(float dtMs) {
   }
 }
 
-// Boss 1's reveal (BossReveal.h, DECISIONS.md "A door into Boss 1"). The
-// rule is BossReveal::decide; this gathers the facts. It lives in the instance
-// map (its markers), not in the real run's mode, so any run on that map has it
-// (the tutorials will). Nothing here touches a cooldown, health or the boss:
-// the moment holds the whole fight still, like any other.
+// The bosses' reveals (BossReveal.h, DECISIONS.md "A door into Boss 1" and
+// "The Altar Fiend's roar"). The rule is BossReveal::decide, one rule for both
+// bosses; this gathers each one's facts. It lives in the instance map (its
+// markers), not in the real run's mode, so any run on that map has it (the
+// tutorials will). Nothing here touches a cooldown, health or the boss: the
+// moment holds the whole fight still, like any other.
 void ServerGameState::updateBossReveal() {
-  if (!revealMap.enabled || !director || !MatchDirector::instanceMode) return;
+  if (!director || !MatchDirector::instanceMode) return;
   const MatchDirector::InstanceRun& run = director->instanceRun();
   if (!director->inCombat() || run.finished) return;
-  BossReveal::Facts facts = revealMap;
-  facts.doorOpen = (run.doorsOpen & 1u) != 0;  // door 0: the den door
-  facts.seen = run.bossSeen;
-  facts.momentRunning = moment.running();
+  for (Reveal& reveal : reveals) {
+    if (!reveal.map.enabled) continue;
+    const bool altar = reveal.mob == Arena::InstanceMob::AltarFiend;
+    BossReveal::Facts facts = reveal.map;
+    if (!altar) facts.doorOpen = (run.doorsOpen & 1u) != 0;  // the den door
+    facts.seen = altar ? run.altarSeen : run.bossSeen;
+    facts.momentRunning = moment.running();
+    for (const auto& [id, e] : enemySystem->getEnemies()) {
+      if (e.state == EnemyState::Dead) continue;
+      if (e.mob == reveal.mob) {
+        // The Juggernaut stands idle until pulled; the Fiend stands at his
+        // post (campGuard) until pulled or hurt.
+        facts.bossAsleep = altar ? e.campGuard : e.state == EnemyState::Idle;
+      } else if (e.state == EnemyState::Chase ||
+                 e.state == EnemyState::Attack) {
+        facts.fightOn = true;
+      }
+    }
+    for (const auto& [id, player] : players) {
+      if (player.characterId == 0) continue;
+      facts.heroes.push_back({player.x, player.y, !player.isDead()});
+    }
+    const BossReveal::Verdict verdict = BossReveal::decide(facts);
+    if (verdict == BossReveal::Verdict::Wait) continue;
+    if (altar) {
+      director->markAltarSeen();
+    } else {
+      director->markBossSeen();
+    }
+    if (verdict == BossReveal::Verdict::Skip) {
+      Logger::info(std::string(reveal.label) + ": he is awake, no reveal");
+      continue;
+    }
+    Logger::info(std::string(reveal.label) +
+                 ": a hero is through, the moment starts");
+    if (startCameraMoment(reveal.momentName)) momentReveal = &reveal;
+    return;  // one moment at a time
+  }
+}
+
+// The moment ran out. A reveal that ends in a pull (the Altar Fiend's roar)
+// wakes him now and puts him on the nearest living hero: the same pull a
+// tank's first hit makes, with every attack still on its own timer and
+// telegraph. This is the one place the tutorial run will change: it will end
+// the run here (a closing line, the fade home) instead of pulling.
+void ServerGameState::revealMomentEnded() {
+  Reveal* reveal = momentReveal;
+  momentReveal = nullptr;
+  if (!reveal || !reveal->pullsAtEnd) return;
+  float bossX = 0.0f, bossY = 0.0f;
+  bool found = false;
   for (const auto& [id, e] : enemySystem->getEnemies()) {
-    if (e.state == EnemyState::Dead) continue;
-    if (e.mob == Arena::InstanceMob::IronJuggernaut) {
-      facts.bossAsleep = e.state == EnemyState::Idle;
-    } else if (e.state == EnemyState::Chase || e.state == EnemyState::Attack) {
-      facts.fightOn = true;
+    if (e.mob == reveal->mob && e.state != EnemyState::Dead && e.campGuard) {
+      bossX = e.x;
+      bossY = e.y;
+      found = true;
     }
   }
+  if (!found) return;
+  uint32_t nearest = 0;
+  float best = 1e18f;
   for (const auto& [id, player] : players) {
-    if (player.characterId == 0) continue;
-    facts.heroes.push_back({player.x, player.y, !player.isDead()});
+    if (player.characterId == 0 || player.isDead()) continue;
+    const float d = std::hypot(player.x - bossX, player.y - bossY);
+    if (d < best) {
+      best = d;
+      nearest = id;
+    }
   }
-  switch (BossReveal::decide(facts)) {
-    case BossReveal::Verdict::Wait:
-      break;
-    case BossReveal::Verdict::Skip:
-      director->markBossSeen();
-      Logger::info("Boss 1 reveal: the Juggernaut is awake, no reveal");
-      break;
-    case BossReveal::Verdict::Play:
-      director->markBossSeen();
-      Logger::info("Boss 1 reveal: a hero is through the den door");
-      startCameraMoment(BOSS1_MOMENT);
-      break;
-  }
+  if (nearest == 0) return;  // nobody left standing: he stays at his post
+  enemySystem->pullInstanceBoss(reveal->mob, nearest);
+  Logger::info(std::string(reveal->label) + ": the roar ends, he is pulled");
 }
 
 void ServerGameState::onUpdate(const UpdateEvent& e) {

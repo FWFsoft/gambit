@@ -321,7 +321,7 @@ def write(w, path):
     # Named points the server looks for (the reveal of Boss 1): only when the
     # door they sit beside is on the map. Added last, so no id above moves.
     for marker in L.MARKERS:
-        if DOOR_LEADS_TO["pylons"] in built:
+        if marker["segment"] in built:
             mx_, my_ = to_world(marker["x"], marker["y"])
             add("Exits", P.point_object(next_id[0], marker["name"], mx_, my_, cy))
 
