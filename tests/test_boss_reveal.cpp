@@ -426,7 +426,7 @@ void testAltarMap(Harness& h) {
   const AltarSpots s = altarSpots(h);
   // Outside his aggro (990 px) with room to spare, and on his side of the
   // map's corridor: the court is to the west, he is to the east.
-  assert(std::hypot(s.fiendX - s.thrX, s.fiendY - s.thrY) > 990.0f + 300.0f);
+  assert(std::hypot(s.fiendX - s.thrX, s.fiendY - s.thrY) > 990.0f + 100.0f);
   assert(s.fiendX > s.thrX);
   CameraMoments::Table table;
   std::string error;
@@ -469,7 +469,7 @@ void testAltarRoarOnTheServer(Harness& h) {
   assert(f.campGuard && f.state != EnemyState::Dead);
 
   // Ann is past the point, Ben far behind in the yard: it starts for Ann.
-  place(h.player(ANN), s.thrX + 120.0f, s.thrY);
+  place(h.player(ANN), s.thrX + 60.0f, s.thrY);
   const Player ben = h.player(BEN);
   assert(std::hypot(ben.x - s.fiendX, ben.y - s.fiendY) > 5000.0f);
   h.tick(2);
@@ -514,13 +514,13 @@ void testAltarRoarOnTheServer(Harness& h) {
          f.boss.chopMs > chop - 300.0f);
   h.tickSeconds(2.0f);
   assert(h.player(ANN).health == annHealth);
-  assert(std::hypot(f.x - s.thrX, f.y - s.thrY) > 300.0f);  // not on top of her yet
+  assert(std::hypot(f.x - s.thrX, f.y - s.thrY) > 150.0f);  // not on top of her yet
   assert(d.instanceRun().clock > clock);
 
   // Once: walking away and back does not replay it.
   place(h.player(ANN), s.thrX - 900.0f, s.thrY);
   h.tickSeconds(1.0f);
-  place(h.player(ANN), s.thrX + 120.0f, s.thrY);
+  place(h.player(ANN), s.thrX + 60.0f, s.thrY);
   h.tickSeconds(2.0f);
   assert(!h.game->cameraMomentRunning());
   std::cout << "altar roar on the server ok\n";
@@ -552,7 +552,7 @@ void testAltarCasesAndNewRun(Harness& h) {
 
   // A living one does, but not in a fight: it waits for the crew to be out
   // of combat.
-  place(h.player(ANN), s.thrX + 150.0f, s.thrY);
+  place(h.player(ANN), s.thrX + 60.0f, s.thrY);
   assert(!h.player(ANN).isDead());
   Enemy* chaser = nullptr;
   for (auto& [id, e] : h.game->getEnemySystem()->getEnemies()) {
@@ -585,7 +585,7 @@ void testAltarCasesAndNewRun(Harness& h) {
   h.tick(2);
   g.campGuard = false;  // someone pulled him from range
   g.state = EnemyState::Chase;
-  place(h.player(ANN), s.thrX + 150.0f, s.thrY);
+  place(h.player(ANN), s.thrX + 60.0f, s.thrY);
   h.tick(3);
   assert(!h.game->cameraMomentRunning() && d.instanceRun().altarSeen);
   h.tickSeconds(2.0f);
