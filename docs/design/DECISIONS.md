@@ -41,6 +41,20 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
   `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
 
+## 2026-12-19: Tester guide for the demo rounds
+- **Decision:** `docs/TESTER_GUIDE.md` is a one-page guide for a Windows
+  tester alone: zip, Tailscale, saving the host in Settings, Direct, hero
+  pick, the hosted run, feedback (a death recap screenshot counts) and a
+  table of the game's own error lines. The zip's README.txt keeps its steps
+  and now points to the guide; its title says Blue Zone.
+- **Pillars:** Clarity (a tester can tell what the game expects and report
+  what they saw). Comradery (four testers get into one lobby without help).
+- **Why:** Wording is a draft for a human to review. Download link, invite,
+  host address, feedback place and solo-notes place are fill-ins.
+- **Status:** Built, needs review
+- **Where:** docs/TESTER_GUIDE.md, docs/windows/README.txt; stacked on #280
+  and #277.
+
 ## 2026-12-18: Admin mode starts a hosted run with 1 to 3 humans
 - **Decision:** On a hosted run (the `Server` binary with `--instance`, joined
   with Direct or `--connect`) the lobby now starts by itself when **four
