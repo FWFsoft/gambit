@@ -57,11 +57,16 @@ void ArenaView::drawExit(ImDrawList* dl) {
         IM_COL32(EXIT_R, EXIT_G, EXIT_B, 0), IM_COL32(EXIT_R, EXIT_G, EXIT_B, 0),
         IM_COL32(EXIT_R, EXIT_G, EXIT_B, 26), IM_COL32(EXIT_R, EXIT_G, EXIT_B, 26));
   }
-  text(dl, ImVec2(c.x, c.y - 178.0f), IM_COL32(EXIT_R, EXIT_G, EXIT_B, 255), 20.0f,
+  // The name and the number sit in the ring, held inside the part of the
+  // screen below the top bar and the result panel and above the hero bars,
+  // so they are readable wherever the ring is when you walk up to it.
+  const float lx = std::clamp(c.x, 60.0f, SCREEN_W - 60.0f);
+  const float ly = std::clamp(c.y - 56.0f, 176.0f, SCREEN_H - 170.0f);
+  text(dl, ImVec2(lx, ly), IM_COL32(EXIT_R, EXIT_G, EXIT_B, 255), 20.0f,
        Text::cstr(Text::Id::HudExitLabel));
   if (counting) {
     const std::string n = std::to_string(static_cast<int>(match.exitCountdown));
-    text(dl, ImVec2(c.x, c.y - 150.0f), IM_COL32(255, 255, 255, 255), 28.0f,
+    text(dl, ImVec2(lx, ly + 24.0f), IM_COL32(255, 255, 255, 255), 28.0f,
          n.c_str());
   }
 }

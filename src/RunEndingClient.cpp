@@ -96,8 +96,7 @@ std::string hintLine(const MatchStatePacket& match) {
 }
 
 void setUpClient(ClientPrediction& prediction, ArenaClient& arena) {
-  (void)prediction;
-  EventBus::instance().subscribe<UpdateEvent>([&arena](const UpdateEvent&) {
+  EventBus::instance().subscribe<UpdateEvent>([&arena, &prediction](const UpdateEvent&) {
     Scene& sc = scene();
     const uint8_t stage = arena.hasMatch() ? arena.match().exitStage : 0;
     GameStateManager& gsm = GameStateManager::instance();
@@ -117,7 +116,10 @@ void setUpClient(ClientPrediction& prediction, ArenaClient& arena) {
 
     // The b-roll is over: the title picture, on every screen. Also for a
     // client that was away from the world, or rejoined into it late.
-    if (inWorld && stage == STAGE_TITLE) {
+    const MatchPlayerState* me = arena.hasMatch()
+        ? arena.matchPlayer(prediction.getLocalPlayerId()) : nullptr;
+    if (landsOnTitle(inWorld, stage, me != nullptr,
+                     me ? me->characterId : 0)) {
       g_titleFromEnding = true;
       g_onEndingTitle = true;
       Logger::info("Run ending: the title");

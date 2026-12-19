@@ -151,6 +151,18 @@ void testRule() {
   std::cout << "exit rule ok\n";
 }
 
+void testLandsOnTitle() {
+  using namespace RunEnding;
+  assert(landsOnTitle(true, STAGE_TITLE, true, 3));    // in the run
+  assert(!landsOnTitle(true, STAGE_TITLE, true, 0));   // left the run / new pick not handled yet
+  assert(!landsOnTitle(true, STAGE_TITLE, false, 0));  // not listed
+  assert(landsOnTitle(true, STAGE_TITLE, true, 20));   // rejoiner or late joiner with a hero
+  assert(!landsOnTitle(true, STAGE_BROLL, true, 3));   // wrong stage
+  assert(!landsOnTitle(true, 0, true, 3));
+  assert(!landsOnTitle(false, STAGE_TITLE, true, 3));  // not in the world
+  std::cout << "lands on title ok\n";
+}
+
 void testLook() {
   const float d = 10.5f;
   // The overworld alone until the last seconds; the title's picture exactly
@@ -444,6 +456,7 @@ int main() {
   Logger::init();
   ItemRegistry::instance().loadFromCSV("assets/items.csv");
   testRule();
+  testLandsOnTitle();
   testLook();
   // One server for all of it: a ServerGameState stays subscribed to the
   // event bus for the life of the process.

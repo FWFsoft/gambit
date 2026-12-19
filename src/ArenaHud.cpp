@@ -1279,8 +1279,11 @@ void ArenaView::drawInstanceBar() {
             ? RunEnding::hintLine(match)
             : Text::fmt(Text::Id::HudInstanceRestart,
                         {{"seconds", static_cast<int>(match.restartIn)}});
-    ImVec2 ra(SCREEN_W * 0.5f - 170.0f, SCREEN_H * 0.32f);
-    ImVec2 rb(SCREEN_W * 0.5f + 170.0f, SCREEN_H * 0.32f + 64.0f);
+    // Under the top bar, not mid-screen: while a won run's exit is open the
+    // ring (and its name and countdown) must stay clear of the panel.
+    const float panelY = match.exitStage != 0 ? 92.0f : SCREEN_H * 0.32f;
+    ImVec2 ra(SCREEN_W * 0.5f - 170.0f, panelY);
+    ImVec2 rb(SCREEN_W * 0.5f + 170.0f, panelY + 64.0f);
     panel(dl, ra, rb);
     text(dl, ImVec2(SCREEN_W * 0.5f, ra.y + 8.0f),
          done ? IM_COL32(140, 255, 160, 255) : IM_COL32(255, 120, 110, 255),

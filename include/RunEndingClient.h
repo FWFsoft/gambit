@@ -23,6 +23,17 @@ namespace RunEnding {
 constexpr uint8_t STAGE_OPEN = 1, STAGE_LEAVING = 2, STAGE_BROLL = 3,
                   STAGE_TITLE = 4;
 
+// Does this client land on the ending's title? Only while it is in the world,
+// the server says the ending is at its title stage, and the server lists this
+// player in the run with a hero. A player who pressed (AbandonMatch) or went
+// home and picked again has no hero in the server's list until it has handled
+// the new pick, and by then the stage is reset: a stale last MatchState must
+// not throw them back. A dead player or a rejoiner still holds a hero.
+inline bool landsOnTitle(bool inWorld, uint8_t stage, bool listed,
+                         uint8_t characterId) {
+  return inWorld && stage == STAGE_TITLE && listed && characterId != 0;
+}
+
 // The last seconds of the b-roll: the picture of the title comes up over the
 // overworld, pulled in toward the planet, and settles on the title exactly.
 constexpr float ZOOM_OFF_S = 3.0f;
