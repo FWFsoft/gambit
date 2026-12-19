@@ -53,6 +53,26 @@ check_platform() {
   [ -f "${REPO_DIR}/CMakeLists.txt" ] && [ -d "${REPO_DIR}/assets" ] || die "Cannot find the game repo at ${REPO_DIR}."
 }
 
+# Who is listening on the game port, as ss prints it (empty: nobody).
+port_holder() { as_root ss -Hlunp "sport = :${PORT}" 2>/dev/null || true; }
+
+# True when the service itself, not some other process, holds the port.
+service_holds_port() {
+  local pid
+  pid="$(systemctl show -p MainPID --value "${SERVICE_NAME}.service" 2>/dev/null || true)"
+  [ -n "$pid" ] && [ "$pid" != "0" ] && port_holder | grep -q "pid=${pid},"
+}
+
+# A server started by hand would keep the service from getting the port.
+check_port() {
+  local holder
+  holder="$(port_holder)"
+  if [ -n "$holder" ] && ! service_holds_port; then
+    printf '%s\n' "$holder" >&2
+    die "Another program is already using UDP ${PORT} (above). If it is a game server you started by hand, stop it, then run this again."
+  fi
+}
+
 # --- address ----------------------------------------------------------------
 print_address() {
   local ts_ip="" lan_ip=""
@@ -196,7 +216,7 @@ install_release() {
 verify_running() {
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if systemctl is-active --quiet "${SERVICE_NAME}.service" \
-      && as_root ss -lunp 2>/dev/null | grep -q ":${PORT} "; then
+      && service_holds_port; then
       say "The server is running and listening on UDP ${PORT}."
       return 0
     fi
@@ -218,9 +238,11 @@ This will:
   4. enable the systemd service '${SERVICE_NAME}' (starts on boot, restarts on crash)
 It does not touch Tailscale or any firewall. If the build fails, a running server is left alone.
 MSG
+  check_port
   install_build_deps
   setup_vcpkg
   build_server
+  check_port  # again: the build takes long enough for one to be started
   install_release
   verify_running
   print_address

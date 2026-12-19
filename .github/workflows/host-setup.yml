@@ -26,6 +26,9 @@ jobs:
   host-setup:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash  # adds pipefail, so `setup.sh | tee` cannot hide a failure
     steps:
     - uses: actions/checkout@v4
       with:
@@ -42,6 +45,16 @@ jobs:
         restore-keys: |
           host-vcpkg-${{ hashFiles('vcpkg.json') }}-
           host-vcpkg-
+
+    - name: Refuses to install while another program holds the port
+      run: |
+        python3 -c 'import socket,time; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(("0.0.0.0",1234)); time.sleep(60)' &
+        holder=$!
+        sleep 1
+        if tools/host/setup.sh > refused.log 2>&1; then cat refused.log; exit 1; fi
+        grep 'already using UDP 1234' refused.log
+        test ! -e /opt/gambit-server
+        kill "$holder"
 
     - name: Install (first run)
       run: tools/host/setup.sh 2>&1 | tee install.log
@@ -99,11 +112,11 @@ jobs:
     - name: Uninstall
       run: |
         tools/host/setup.sh --uninstall
-        ! systemctl is-active --quiet gambit-server
+        if systemctl is-active --quiet gambit-server; then echo "still active"; exit 1; fi
         test ! -e /etc/systemd/system/gambit-server.service
         test ! -e /opt/gambit-server
-        ! getent passwd gambit
-        ! sudo ss -lunp | grep ':1234 '
+        if getent passwd gambit; then echo "user still there"; exit 1; fi
+        if sudo ss -lunp | grep ':1234 '; then echo "port still bound"; exit 1; fi
 
     - name: Uninstall again is a no-op
       run: tools/host/setup.sh --uninstall

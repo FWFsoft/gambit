@@ -29,6 +29,8 @@ What you get:
   and `assets/`, owned by root), with `/opt/gambit-server/current` pointing
   at the live one. The unit is `/etc/systemd/system/gambit-server.service`.
 - It restarts 3 seconds after a crash and never stops retrying.
+- Stop any server you started by hand first. The script refuses to install
+  while another program is using UDP 1234.
 
 The script does not install or configure Tailscale and does not open any
 firewall port. It prints the address (the Tailscale IP if `tailscale` is
