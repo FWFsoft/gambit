@@ -123,15 +123,19 @@ NetworkClient::Greeting NetworkClient::greet(uint64_t token, int timeoutMs) {
   return out;
 }
 
-bool NetworkClient::reopen(const std::string& host, uint16_t port,
-                           uint64_t token, int waitMs, Greeting& greeting) {
-  greeting = Greeting{};
-  greeting.token = token;
+bool NetworkClient::beginReopen(const std::string& host, uint16_t port,
+                                int waitMs) {
   held.clear();
   if (!transport) return false;
   if (transport->isConnected()) transport->disconnect();
   transport->setConnectTimeout(waitMs);
-  if (!transport->connect(host, port)) return false;
+  return transport->beginConnect(host, port);
+}
+
+bool NetworkClient::finishReopen(uint64_t token, int waitMs,
+                                 Greeting& greeting) {
+  greeting = Greeting{};
+  greeting.token = token;
   lost = false;
   std::string path;
   uint8_t mode = 0;

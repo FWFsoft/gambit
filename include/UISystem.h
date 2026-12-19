@@ -77,6 +77,7 @@ class UISystem {
   void renderHUD();
   void renderPauseMenu();
   void renderReconnectOverlay();
+  void reconnectToMenu();
   void renderInventory();
   void renderArenaInventory();
   void renderDeathScreen();

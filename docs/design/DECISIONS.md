@@ -27,8 +27,12 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   one is), tries again by itself, and on success lands back on its own hero
   where it stands. Tries come 1, 2, 4, 8, 8, 8, 8, 8 s apart (8 in all,
   about 40 s), well inside the five minutes the server holds the hero. If
-  all fail it says so and offers "Try again" (Enter, or A on a pad) and
-  "Main menu" (M, or the D-pad and A); from the menu the client keeps
+  all fail it says so and offers "Try again" (Enter, or A on a pad,
+  lit as the default) and "Main menu" (Esc, or B); the labels show the
+  pad's buttons once a pad is in use, and the panel owns the pad while it
+  is up (nothing reaches the hero, the pause menu or the suit screen). The
+  panel stays live while a try waits for a dead host (connect is polled
+  across frames); from the menu the client keeps
   trying quietly. Everything the old session left on the client (prediction,
   remote players, enemies, effects, match view, damage numbers) is cleared
   before the new session's welcome arrives, so nothing is doubled.

@@ -38,15 +38,42 @@ class ScriptedTransport : public INetworkTransport {
   int disconnectCalls = 0;
   std::vector<uint64_t> helloTokens;
 
+  // async: a connect stays Pending for pendingTicks asks (a dead host
+  // that never answers), the way the real transport does across frames.
+  bool async = false;
+  int pendingTicks = 3;
+  int pendingLeft = 0;
+  int statusAsks = 0;
+
   bool connect(const std::string&, uint16_t) override {
     connectCalls++;
     if (answer == Answer::Down) return false;
+    bringUp();
+    return true;
+  }
+  bool beginConnect(const std::string& host, uint16_t port) override {
+    if (!async) return connect(host, port);
+    connectCalls++;
+    pendingLeft = pendingTicks;
+    return true;
+  }
+  ConnectStatus connectStatus() override {
+    if (!async) return INetworkTransport::connectStatus();
+    statusAsks++;
+    if (pendingLeft > 0) {
+      pendingLeft--;
+      return ConnectStatus::Pending;
+    }
+    if (answer == Answer::Down) return ConnectStatus::Failed;
+    if (!up) bringUp();
+    return ConnectStatus::Connected;
+  }
+  void bringUp() {
     up = true;
     MapInfoPacket map;
     map.mode = MapMode::Instance;
     map.path = "assets/maps/instance0.tmx";
     inbox.push_back(serialize(map));
-    return true;
   }
   void disconnect() override {
     disconnectCalls++;
@@ -285,6 +312,48 @@ void testFreshAnswerAcceptedAfterPatienceOrOutsideARun() {
   }
 }
 
+// A dead host never answers: the try stays pending across frames, and the
+// panel's clock and the player's choices keep working meanwhile.
+void testPendingConnectDoesNotBlock() {
+  auto transport = std::make_unique<DroppingTransport>();
+  DroppingTransport* t = transport.get();
+  t->answer = Answer::Rejoin;
+  CHECK(t->connect("host", 1234));
+  Rig rig(std::move(transport), 0x5555);
+  t->cut();
+  rig.client.run();
+  t->dropped = true;
+  t->answer = Answer::Down;
+  t->async = true;
+  t->pendingTicks = 3;
+  int64_t now = 0;
+  rig.reconnect.tick(now);
+  now += 1000;
+  rig.reconnect.tick(now);  // the first try starts and is pending
+  CHECK(t->connectCalls == 2);
+  CHECK(rig.reconnect.phase() == ClientReconnect::Phase::Retrying);
+  CHECK(rig.reconnect.trying());
+  // Frames go by with the try pending: nothing blocks, nothing else starts.
+  rig.reconnect.tick(now + 16);
+  rig.reconnect.tick(now + 32);
+  CHECK(rig.reconnect.trying());
+  CHECK(t->connectCalls == 2);
+  // It fails after its wait; the next try keeps the schedule (2 s on).
+  rig.reconnect.tick(now + 48);
+  rig.reconnect.tick(now + 64);
+  CHECK(!rig.reconnect.trying());
+  CHECK(rig.reconnect.attempt() == 2);
+  CHECK(rig.reconnect.msUntilNext(now + 64) > 1900);
+  // The server comes back; the next try gets through and rejoins.
+  t->answer = Answer::Rejoin;
+  t->dropped = false;
+  now += 2100;
+  rig.reconnect.tick(now);
+  for (int i = 0; i < 6; ++i) rig.reconnect.tick(now + 16 * (i + 1));
+  CHECK(rig.reconnect.phase() == ClientReconnect::Phase::Online);
+  CHECK(rig.log.size() == 2 && rig.log[1] == "rejoined:3");
+}
+
 }  // namespace
 
 int main() {
@@ -293,6 +362,7 @@ int main() {
   testDropRetryGiveUpAndReturn();
   testFreshAnswerIsNotBelievedWhileTheServerCatchesUp();
   testFreshAnswerAcceptedAfterPatienceOrOutsideARun();
+  testPendingConnectDoesNotBlock();
   std::printf("test_reconnect: all passed\n");
   return 0;
 }

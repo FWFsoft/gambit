@@ -127,6 +127,8 @@ class ClientReconnect {
   }
 
   Phase phase() const { return phase_; }
+  // A try is out, waiting for the server to answer.
+  bool trying() const { return connecting_; }
   int attempt() const { return policy_.attempts() + 1; }  // the try to come
   int maxAttempts() const { return ReconnectPolicy::MAX_ATTEMPTS; }
   int64_t msUntilNext(int64_t nowMs) const {
@@ -140,4 +142,6 @@ class ClientReconnect {
   std::function<void(uint64_t)> saveToken_;
   ReconnectPolicy policy_;
   Phase phase_ = Phase::Online;
+  bool connecting_ = false;  // a try waits for the server to answer
+  void failed(int64_t nowMs);
 };

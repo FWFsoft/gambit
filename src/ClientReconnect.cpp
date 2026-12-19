@@ -10,6 +10,14 @@ ClientReconnect::ClientReconnect(NetworkClient& client, Settings settings,
       token_(token),
       saveToken_(std::move(saveToken)) {}
 
+void ClientReconnect::failed(int64_t nowMs) {
+  policy_.onAttemptFailed(nowMs);
+  if (policy_.state() == ReconnectPolicy::State::GaveUp) {
+    Logger::info("Reconnect: giving up");
+    phase_ = Phase::GaveUp;
+  }
+}
+
 void ClientReconnect::tick(int64_t nowMs) {
   if (phase_ == Phase::Online) {
     if (!client_.connectionLost()) return;
@@ -18,14 +26,31 @@ void ClientReconnect::tick(int64_t nowMs) {
     phase_ = Phase::Retrying;
     return;
   }
-  if (phase_ != Phase::Retrying || !policy_.shouldTry(nowMs)) return;
+  if (phase_ != Phase::Retrying) return;
 
-  Logger::info("Reconnect: try " + std::to_string(policy_.attempts() + 1) +
-               " of " + std::to_string(ReconnectPolicy::MAX_ATTEMPTS));
+  if (!connecting_) {
+    if (!policy_.shouldTry(nowMs)) return;
+    Logger::info("Reconnect: try " + std::to_string(policy_.attempts() + 1) +
+                 " of " + std::to_string(ReconnectPolicy::MAX_ATTEMPTS));
+    if (!client_.beginReopen(settings_.host, settings_.port,
+                             settings_.waitMs)) {
+      failed(nowMs);
+      return;
+    }
+    connecting_ = true;
+  }
+  // Waiting for the server: the frame goes on, and the panel with it.
+  const auto status = client_.connectStatus();
+  if (status == INetworkTransport::ConnectStatus::Pending) return;
+  connecting_ = false;
+  if (status == INetworkTransport::ConnectStatus::Failed) {
+    failed(nowMs);
+    return;
+  }
+
   NetworkClient::Greeting greeting;
   const uint64_t token = token_;
-  bool ok = client_.reopen(settings_.host, settings_.port, token,
-                           settings_.waitMs, greeting);
+  bool ok = client_.finishReopen(token, settings_.waitMs, greeting);
   if (ok && !greeting.rejoined && token != 0 && expectRejoin &&
       expectRejoin() && nowMs - policy_.lostAt() < settings_.patienceMs) {
     // The server answered with a new player: it may not know yet that the
@@ -35,11 +60,7 @@ void ClientReconnect::tick(int64_t nowMs) {
     ok = false;
   }
   if (!ok) {
-    policy_.onAttemptFailed(nowMs);
-    if (policy_.state() == ReconnectPolicy::State::GaveUp) {
-      Logger::info("Reconnect: giving up");
-      phase_ = Phase::GaveUp;
-    }
+    failed(nowMs);
     return;
   }
   token_ = greeting.token;

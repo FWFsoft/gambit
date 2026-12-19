@@ -1206,8 +1206,9 @@ reconnect.trying = Reconnecting: try {n} of {max}
 reconnect.next = Next try in {seconds} s
 reconnect.kept = Your hero is held while you are away.
 reconnect.gave_up = Could not reconnect.
-reconnect.retry = Try again (Enter)
-reconnect.menu = Main menu (M)
+reconnect.now = Trying now...
+reconnect.retry = Try again ({key})
+reconnect.menu = Main menu ({key})
 
 # ---- Crew cards and help pings (src/ArenaCrewHud.cpp)
 crew.down = DOWN

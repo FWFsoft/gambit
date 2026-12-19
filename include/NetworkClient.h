@@ -46,14 +46,19 @@ class NetworkClient {
   bool connectionLost() const { return lost; }
   bool isConnected() const { return transport && transport->isConnected(); }
 
-  // Come back after a drop: a fresh connection, then the same handshake as
-  // a launch (map, hello). False if the server could not be reached or did
-  // not answer; the client is then disconnected again. `waitMs` bounds each
-  // wait. What the new session said before the answer is kept and run()
-  // publishes it, so call this only when the client's old state is ready to
-  // be replaced.
-  bool reopen(const std::string& host, uint16_t port, uint64_t token,
-              int waitMs, Greeting& greeting);
+  // Come back after a drop, in two parts so the window stays live: begin
+  // starts a fresh connection (false: it failed at once; `waitMs` bounds
+  // it); connectStatus is asked every frame until it is not Pending; then
+  // finishReopen runs the same handshake as a launch (map, hello) and
+  // fills `greeting`. False if the server did not answer; the client is
+  // then disconnected again. What the new session said before the answer is
+  // kept and run() publishes it, so finish only when the client's old
+  // state is ready to be replaced.
+  bool beginReopen(const std::string& host, uint16_t port, int waitMs);
+  INetworkTransport::ConnectStatus connectStatus() {
+    return transport->connectStatus();
+  }
+  bool finishReopen(uint64_t token, int waitMs, Greeting& greeting);
 
  private:
   std::unique_ptr<INetworkTransport> transport;

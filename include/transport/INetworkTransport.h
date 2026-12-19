@@ -18,4 +18,15 @@ class INetworkTransport {
   // How long connect() may wait for the server, in ms. A reconnect inside
   // a running client uses a short wait so the window does not freeze.
   virtual void setConnectTimeout(int /*ms*/) {}
+
+  // Connect without waiting: beginConnect starts it (false: it failed at
+  // once), and connectStatus is asked every frame until it is not Pending.
+  // The defaults connect in one blocking call.
+  enum class ConnectStatus { Pending, Connected, Failed };
+  virtual bool beginConnect(const std::string& host, uint16_t port) {
+    return connect(host, port);
+  }
+  virtual ConnectStatus connectStatus() {
+    return isConnected() ? ConnectStatus::Connected : ConnectStatus::Failed;
+  }
 };
