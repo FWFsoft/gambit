@@ -3,6 +3,7 @@
 #include <SDL_mixer.h>
 
 #include <deque>
+#include <optional>
 #include <string>
 
 #include "Camera.h"
