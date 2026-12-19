@@ -273,6 +273,8 @@ class Kit {
 
 // Defined in CharacterKits.cpp. nullptr for characters without a kit.
 std::unique_ptr<Kit> makeKit(uint32_t characterId);
+// Wade, the Boxer (src/WadeKit.cpp, docs/design/wade-kit.md).
+std::unique_ptr<Kit> makeWadeKit();
 
 // Server-side combat: turns player input into abilities and owns the damage
 // pipeline, projectiles, ground zones and timed callbacks. Kits, enemies and
