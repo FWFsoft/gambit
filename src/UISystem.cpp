@@ -1373,11 +1373,25 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
       HomeScreen::drawModeTiles(modes, tileW, tileH, gap, scale, focusRequest);
   if (result.focused) lobbyFocused = *result.focused;
 
-  // Why a mode did not start.
+  // Why a mode did not start, or that the link is down (shown while it is,
+  // gone when it returns). On a dark backing: the art is busy.
   ImGui::Dummy(ImVec2(0, 6.0f * scale));
-  if (lobbyNoteShown) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.5f, 0.4f, 1.0f));
-    ImGui::TextUnformatted(Text::cstr(lobbyNote));
+  const bool linkDown =
+      reconnect && reconnect->phase() == ClientReconnect::Phase::Retrying;
+  const bool showNote = linkDown || lobbyNoteShown;
+  const Text::Id noteId = linkDown ? Text::Id::LobbyLinkLost : lobbyNote;
+  if (showNote) {
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 size = ImGui::CalcTextSize(Text::cstr(noteId));
+    const float pad = 6.0f * scale;
+    dl->AddRectFilled(ImVec2(at.x - pad, at.y - pad * 0.5f),
+                      ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
+                      IM_COL32(8, 12, 20, 225), 3.0f);
+    dl->AddRect(ImVec2(at.x - pad, at.y - pad * 0.5f),
+                ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
+                IM_COL32(255, 128, 100, 140), 3.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
+    ImGui::TextUnformatted(Text::cstr(noteId));
     ImGui::PopStyleColor();
   } else {
     ImGui::Dummy(ImVec2(0, ImGui::GetTextLineHeight()));
@@ -1399,8 +1413,16 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
 
   const LobbyScreen::Mode mode = *result.activated;
   lobbyNoteShown = false;
+  LobbyScreen::Link link = LobbyScreen::Link::Online;
+  if (reconnect) {
+    link = reconnect->phase() == ClientReconnect::Phase::Retrying
+               ? LobbyScreen::Link::Retrying
+           : reconnect->phase() == ClientReconnect::Phase::GaveUp
+               ? LobbyScreen::Link::GaveUp
+               : LobbyScreen::Link::Online;
+  }
   switch (LobbyScreen::modeAction(mode, HomeScreen::embeddedServer,
-                                  MatchDirector::trainingMode)) {
+                                  MatchDirector::trainingMode, link)) {
     case LobbyScreen::Action::None:
       break;
     case LobbyScreen::Action::RelaunchTraining:
@@ -1419,6 +1441,11 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
       showLobby = false;
       GameStateManager::instance().transitionTo(GameState::CharacterSelect);
       break;
+    case LobbyScreen::Action::RetryLink:
+      reconnect->retry(steadyMs());  // the line shows while it tries
+      break;
+    case LobbyScreen::Action::LinkLost:
+      break;  // the line is already up
     case LobbyScreen::Action::NoHost:
       lobbyNote = Text::Id::LobbyNoHost;
       lobbyNoteShown = true;

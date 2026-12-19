@@ -63,6 +63,28 @@ void testActions() {
   assert(modeAction(Mode::Direct, false, true) == Action::GoToHeroSelect);
   assert(modeAction(Mode::Direct, true, false) == Action::NoHost);
 
+  // The link: Direct only goes on while it is up.
+  assert(modeAction(Mode::Direct, false, false, Link::Online) ==
+         Action::GoToHeroSelect);
+  assert(modeAction(Mode::Direct, false, false, Link::Retrying) ==
+         Action::LinkLost);
+  assert(modeAction(Mode::Direct, false, false, Link::GaveUp) ==
+         Action::RetryLink);
+  // ...and works again once it returns.
+  assert(modeAction(Mode::Direct, false, false, Link::Online) ==
+         Action::GoToHeroSelect);
+  // No host beats the link (an in-process server has none).
+  assert(modeAction(Mode::Direct, true, false, Link::Retrying) ==
+         Action::NoHost);
+  // Training and the locked modes ignore the link.
+  assert(modeAction(Mode::Training, false, false, Link::Retrying) ==
+         Action::RelaunchTraining);
+  assert(modeAction(Mode::Ranked, false, false, Link::Retrying) ==
+         Action::None);
+  // The no-host text no longer promises a re-check.
+  assert(Text::get(Text::Id::LobbyNoHost).find("restart the game") !=
+         std::string::npos);
+
   const auto args = trainingArguments();
   auto hasArg = [&](const char* a) {
     return std::find(args.begin(), args.end(), a) != args.end();

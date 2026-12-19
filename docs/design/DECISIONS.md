@@ -40,11 +40,18 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   - **Direct** goes to today's hero select when this client is connected to a
     server over the network. With no host (the client started its own
     in-process server), it says "No host found. Start a host, then pick Direct
-    again." in the lobby. That replaces #271's "No server found" panel on
-    Play, so the message is shown once, and where the player asked to join
-    someone. The "Direct: join the host saved in Settings" card changes
+    again." in the lobby (the line says "restart the game": the check is made once
+    at startup, and the Direct card replaces it with a live attempt). That
+    replaces #271's "No server found" panel on Play, so the message is shown
+    once, and where the player asked to join someone. The "Direct: join the host saved in Settings" card changes
     `LobbyScreen::modeAction` (the one test of "is there a host") and adds the
     four-player join.
+  - **Connection lost in the lobby.** The line "Connection lost. Trying again."
+    shows (on a dark backing, so it reads over the art) while the client's
+    reconnect is retrying, and goes when the link returns. Direct while it is
+    retrying stays in the lobby; once the client has given up, picking Direct
+    calls retry() and the same line shows. Direct works again as soon as the
+    link is back. Training and the locked modes ignore the link.
   - **Starting focus** is Direct when a host answered, else Training, so a
     tester who ran `--connect` is one Enter from hero select (the Windows CI
     launch test sends that extra Enter).

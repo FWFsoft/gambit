@@ -68,21 +68,32 @@ enum class Action {
   RelaunchTraining,  // start `--embedded --training` and close this window
   GoToHeroSelect,    // go on to hero select in this process
   NoHost,            // Direct with no host to join: say so
+  LinkLost,          // Direct while the link is down and retrying: say so
+  RetryLink,         // Direct after the link gave up: try again, say so
 };
+
+// The client's link to its server (ClientReconnect::Phase, without the
+// dependency). Always Online for a client with no network link.
+enum class Link { Online, Retrying, GaveUp };
 
 // Training runs on a server inside the client process (--embedded
 // --training); a client that is not already that starts one, as Solo does.
 // Direct goes on to hero select only when this client is talking to a server
 // over the network. The Direct card ("join the host saved in Settings")
 // replaces that test with a connection to the saved address.
-inline Action modeAction(Mode mode, bool embeddedServer, bool trainingMode) {
+// The Direct card replaces the NoHost / link checks with a live attempt.
+inline Action modeAction(Mode mode, bool embeddedServer, bool trainingMode,
+                         Link link = Link::Online) {
   if (!isLive(mode)) return Action::None;
   switch (mode) {
     case Mode::Training:
       return embeddedServer && trainingMode ? Action::GoToHeroSelect
                                             : Action::RelaunchTraining;
     case Mode::Direct:
-      return embeddedServer ? Action::NoHost : Action::GoToHeroSelect;
+      if (embeddedServer) return Action::NoHost;
+      if (link == Link::Retrying) return Action::LinkLost;
+      if (link == Link::GaveUp) return Action::RetryLink;
+      return Action::GoToHeroSelect;
     default:
       return Action::None;
   }
