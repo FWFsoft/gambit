@@ -801,6 +801,15 @@ void ServerGameState::onNetworkPacketReceived(
 
     case PacketType::DebugCommand: {
       if (e.size < 3) break;
+      if (!debugCommandsAllowed) {
+        // A hosted server without --allow-debug: say so once per player.
+        if (debugRefusedLogged.insert(e.clientId).second) {
+          Logger::info("Player " + std::to_string(e.clientId) +
+                       " sent a debug command; refused (start the server "
+                       "with --allow-debug to allow them)");
+        }
+        break;
+      }
       DebugCommandPacket packet = deserializeDebugCommand(e.data, e.size);
       auto playerIt = players.find(e.clientId);
       if (playerIt != players.end() &&
@@ -834,6 +843,18 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   if (playerIt == players.end() || isCpuPlayer(clientId)) return;
   if (autopilotHumans && director && director->inCombat()) return;
   ClientInputPacket input = deserializeClientInput(data, size);
+  // The aim comes off the network: a number that is not real (NaN,
+  // infinity) keeps the last good aim, and one far outside the map is held
+  // to its edge, before anything (targeting, casts, broadcasts) reads it.
+  {
+    const float bound = std::max(worldWidth, worldHeight);
+    auto sane = [bound](float v, float last) {
+      if (!std::isfinite(v)) return last;
+      return bound > 0.0f ? std::max(-bound, std::min(bound, v)) : v;
+    };
+    input.aimX = sane(input.aimX, playerIt->second.aimX);
+    input.aimY = sane(input.aimY, playerIt->second.aimY);
+  }
   if (moment.running()) {
     // A camera moment holds the crew: nothing pressed counts, and the
     // sequence still advances so prediction stays in step.
@@ -848,6 +869,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
 }
 
 bool ServerGameState::autopilotHumans = false;
+bool ServerGameState::debugCommandsAllowed = true;
 float ServerGameState::debugExitNowSec = -1.0f;
 std::string ServerGameState::debugMoment;
 float ServerGameState::debugMomentDelaySec = 8.0f;

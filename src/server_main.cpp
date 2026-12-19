@@ -27,12 +27,17 @@ int main(int argc, char* argv[]) {
 
   //   --map <path.tmx>    map to host (clients must load the same one)
   //   --instance          a dungeon run (default map instance0.tmx)
+  //   --allow-debug       obey debug commands from clients (off when hosted)
   //   --port <n>          UDP port to listen on (default 1234), for a second
   //                       server on one machine or a test
   std::string mapPath = "assets/maps/planet.tmx";
   uint16_t port = Config::Network::PORT;
+  // A hosted server refuses debug commands (skip phase, god mode, spawns,
+  // free infusions) unless started with --allow-debug.
+  ServerGameState::debugCommandsAllowed = false;
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
+    if (arg == "--allow-debug") ServerGameState::debugCommandsAllowed = true;
     if (arg == "--map" && i + 1 < argc) mapPath = argv[++i];
     if (arg == "--port" && i + 1 < argc) {
       const int p = std::atoi(argv[++i]);
@@ -85,6 +90,9 @@ int main(int argc, char* argv[]) {
                  std::to_string(MatchDirector::fullCrewHumans) +
                  " humans locked in, or when an admin client starts it");
   }
+  Logger::info(ServerGameState::debugCommandsAllowed
+                   ? "Debug commands: allowed (--allow-debug)"
+                   : "Debug commands: refused (start with --allow-debug to allow)");
   signal(SIGINT, signalHandler);
 
   // Load item definitions

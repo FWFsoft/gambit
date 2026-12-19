@@ -564,6 +564,50 @@ endif()
 add_test(NAME RunExit COMMAND test_run_exit
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
+# Bad messages: random, cut-short and extreme client messages of every type
+# at the real server, and the debug-command lock.
+add_executable(test_bad_messages
+    tests/test_bad_messages.cpp
+    src/Logger.cpp
+    src/NetworkServer.cpp
+    src/transport/InMemoryServerTransport.cpp
+    src/NetworkProtocol.cpp
+    src/ServerGameState.cpp
+    src/CameraMoment.cpp
+    src/CrewPilot.cpp
+    src/CrewNav.cpp
+    src/CrewBrain.cpp
+    src/CpuBuilds.cpp
+    src/TiledMap.cpp
+    src/CollisionSystem.cpp
+    src/AnimationController.cpp
+    src/AnimationSystem.cpp
+    src/AnimationAssetLoader.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/ItemRegistry.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ObjectiveSystem.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/Infusions.cpp
+    src/MatchDirector.cpp
+    src/RunExit.cpp
+)
+target_include_directories(test_bad_messages PRIVATE include tests)
+target_link_libraries(test_bad_messages PRIVATE SDL2::SDL2 spdlog::spdlog ${CREW_AI_LIBS})
+if(tmxlite_FOUND)
+    target_link_libraries(test_bad_messages PRIVATE tmxlite::tmxlite)
+elseif(TARGET PkgConfig::TMXLITE)
+    target_link_libraries(test_bad_messages PRIVATE PkgConfig::TMXLITE)
+endif()
+add_test(NAME BadMessages COMMAND test_bad_messages
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 # Boss 1's door: the reveal rule, and the real server playing it once.
 add_executable(test_boss_reveal
     tests/test_boss_reveal.cpp

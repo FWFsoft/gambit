@@ -263,7 +263,12 @@ need it and ignore it. Never commit `settings.ini`.
 
 The map and mode are the server's to choose: start it with `--instance`
 (or `--training`, `--map <path>`), and each client loads whatever the
-server hosts when it joins, whatever flags the client was given. A client
+server hosts when it joins, whatever flags the client was given.
+
+A hosted server refuses the debug keys (skip phase, god mode, spawns, free
+infusions) from clients and says so once per player in its log. To allow
+them, for your own testing, start it with `--allow-debug`. Solo with AI and
+Training are not hosted and keep them. A client
 that was set for another map says so in its log ("The server hosts ...:
 loading the server's map").
 

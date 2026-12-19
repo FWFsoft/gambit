@@ -86,6 +86,10 @@ To change the server flags (for example `--training`), run
 `ExecStart=` (empty) then `ExecStart=/opt/gambit-server/current/Server --training`.
 `setup.sh` leaves such an override alone.
 
+The hosted server refuses debug commands from clients (skip phase, god mode,
+spawns, free infusions). Add `--allow-debug` to the `ExecStart=` line to
+turn them on, for example on a private test server.
+
 ## Uninstall
 
 ```bash
