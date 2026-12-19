@@ -299,6 +299,7 @@ add_executable(Client
     src/EffectTracker.cpp
     src/UISystem.cpp
     src/HomeTiles.cpp
+    src/HeroesPage.cpp
     src/SoloLaunch.cpp
     src/DirectJoin.cpp
     src/GameStateManager.cpp
@@ -1282,6 +1283,20 @@ target_link_libraries(test_lobby_screen PRIVATE spdlog::spdlog SDL2::SDL2 imgui:
 add_test(NAME LobbyScreen COMMAND test_lobby_screen
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
+# The Heroes page: who is listed, their buttons, the story file, navigation.
+add_executable(test_heroes_page
+    tests/test_heroes_page.cpp
+    src/HeroesPage.cpp
+    src/ArenaData.cpp
+    src/CharacterRegistry.cpp
+    src/Text.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_heroes_page PRIVATE include tests)
+target_link_libraries(test_heroes_page PRIVATE spdlog::spdlog SDL2::SDL2 imgui::imgui)
+add_test(NAME HeroesPage COMMAND test_heroes_page
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 add_test(NAME LifelineAnchors COMMAND test_lifeline_anchors)
 add_test(NAME CameraAndFogOfWar COMMAND test_camera_fog)
 add_test(NAME MusicZone COMMAND test_music_zone)
@@ -1521,6 +1536,7 @@ set(WASM_CLIENT_SOURCES
     src/EffectTracker.cpp
     src/UISystem.cpp
     src/HomeTiles.cpp
+    src/HeroesPage.cpp
     src/GameStateManager.cpp
     src/Settings.cpp
     src/ItemRegistry.cpp

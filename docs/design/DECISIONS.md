@@ -206,7 +206,52 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   tests/test_prompts.cpp, hooks in src/ArenaHud.cpp, src/ArenaClient.cpp,
   src/client_main.cpp, src/wasm_client_main.cpp
 
----
+## 2026-12-18: Heroes page: buttons, suit tree place and story
+- **Decision:** the Heroes tile on the home screen opens a full-screen page
+  (replacing the roster placeholder). Left: the playable heroes grouped by
+  role, in hero select's role order (Playmaker, Striker, Winger, Defender),
+  each with portrait, name and title. Right: the chosen hero's art, title,
+  role, health and speed, passive, the auto-attack and the twelve buttons
+  (plain row Q W E R D F, then the Shift row), each with the key for the
+  control scheme in use (classic, modern, or controller when a pad is
+  active), its icon, name, cooldown and text, all read from the kit data
+  hero select uses. Also a "Suit tree" box and a "Story" section.
+  - **Who is listed:** hero select's rule (`Arena::isOnRoster` with a kit), so
+    a new hero appears by itself when their kit lands. Kits in development
+    are not listed: hero select shows them dimmed with "kit in development"
+    but there is nothing to browse for them (no buttons, no suit), and a
+    page of blanks would be noise (Clarity).
+  - **Suit tree: not built.** The suit rework is not designed, so the box
+    says "Coming with the suit rework." and shows nothing of today's suit.
+    The place is `drawHero` in `src/HeroesPage.cpp` (the "Suit tree" block
+    in the right column); the card's done-when item for the suit tree is not
+    met until the rework lands.
+  - **Stories:** `assets/text/stories/en.txt`, one `hero.<name>.story = text`
+    line per hero in the text-file format, with the format explained at the
+    top. A subfolder, so it follows the language setting (a translation in
+    `stories/<locale>.txt` lays over English) without landing in `en.txt`,
+    where the test that checks every key against the code would flag it. A
+    hero with no story (missing or empty line) shows "No story yet." No story
+    is written: the four lines are empty for the writer to fill.
+  - **Controls:** arrows, D-pad or mouse move through heroes and the detail
+    follows focus; Esc, controller B and the Back button return to the home
+    screen with the Heroes tile selected. Page Up/Down and LB/RB scroll the
+    detail, which scrolls only where it does not fit (every hero's kit text
+    is longer than one screen at 1280x720).
+  - The key labels moved from `ArenaHud.cpp` to `include/SlotKeys.h` so the
+    HUD and this page share them. The Heroes tile hint is now "Buttons, suit
+    and story."
+- **Pillars:** Clarity (a hero's buttons and what they do are readable
+  before a run, with the same key labels as the HUD); Creative Builds &
+  Dynamic Play (players can compare kits to plan a crew). No pillar traded.
+- **Why:** reuse the data hero select already shows rather than copying
+  text, so a kit change cannot leave this page stale. Listing only roster
+  heroes avoids pages with missing buttons. Not inventing a suit tree
+  avoids showing today's suit as if it were the new one.
+- **Status:** Built, needs review
+- **Where:** `include/HeroesPage.h`, `src/HeroesPage.cpp`,
+  `include/SlotKeys.h`, `assets/text/stories/en.txt`, `tests/test_heroes_page.cpp`;
+  screenshots `docs/design/img/heroes_page_*.jpg`; PR
 
 ## 2026-12-18: Play opens a lobby with a mode picker
 - **Decision:** Play on the home screen now opens a lobby: four player

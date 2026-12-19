@@ -43,7 +43,10 @@
 #include "TitleScreen.h"
 #include "Text.h"
 #include "HomeScreen.h"
+#include <filesystem>
+
 #include "HomeTiles.h"
+#include "SlotKeys.h"
 #include "LobbyScreen.h"
 #include "HostAddress.h"
 #ifndef __EMSCRIPTEN__
@@ -1331,6 +1334,7 @@ void UISystem::renderHomeScreen() {
         break;
       case HomeScreen::Tile::Heroes:
         showHeroes = true;
+        heroesPage = HeroesPage::State{};
         break;
       case HomeScreen::Tile::Settings:
         showSettings = true;
@@ -1354,7 +1358,7 @@ void UISystem::renderHomeScreen() {
     ImGui::End();
   }
 
-  if (showHeroes) renderHeroesPlaceholder();
+  if (showHeroes) renderHeroesPage();
 }
 
 // The lobby: your name and three empty boxes (or the other humans on this
@@ -1588,34 +1592,21 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
   }
 }
 
-// Until the hero browser lands: the roster by role, with a note.
-void UISystem::renderHeroesPlaceholder() {
-  ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-  ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(520.0f, 0.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin((Text::get(Text::Id::HomeHeroes) + "###HomeHeroes").c_str(),
-               nullptr,
-               ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                   ImGuiWindowFlags_NoCollapse |
-                   ImGuiWindowFlags_AlwaysAutoResize);
-  ImGui::TextWrapped("%s", Text::cstr(Text::Id::HomeHeroesNote));
-  ImGui::Separator();
-  for (const CharacterRow& row : characterRows()) {
-    if (!row.label || row.characters.empty()) continue;
-    std::string names;
-    for (const CharacterDefinition* c : row.characters) {
-      if (!names.empty()) names += ", ";
-      names += c->name;
-    }
-    ImGui::TextDisabled("%s", row.label);
-    ImGui::TextWrapped("%s", names.c_str());
-    ImGui::Spacing();
-  }
-  if (ImGui::Button(Text::cstr(Text::Id::HomeClose), ImVec2(-1, 40))) {
-    showHeroes = false;
-  }
-  ImGui::End();
+// The Heroes page (HeroesPage.cpp): every playable hero by role. Esc and the
+// pad's B close it (closeTopOverlay), as does its Back button.
+void UISystem::renderHeroesPage() {
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  HeroesPage::Context ctx;
+  ctx.scale = std::clamp(display.y / 720.0f, 1.0f, 2.0f);
+  ctx.scheme = PadState::active          ? SlotKeys::Scheme::Controller
+               : settings.modernControls ? SlotKeys::Scheme::Modern
+                                         : SlotKeys::Scheme::Classic;
+  ctx.texture = [](const std::string& path) -> ImTextureID {
+    if (!std::filesystem::exists(path)) return 0;
+    Texture* tex = TextureManager::instance().get(path);
+    return tex && tex->isLoaded() ? (ImTextureID)(intptr_t)tex->getID() : 0;
+  };
+  if (HeroesPage::draw(heroesPage, ctx, display).back) showHeroes = false;
 }
 
 void UISystem::renderMainMenu() {

@@ -10,6 +10,7 @@
 #include "EnemyInterpolation.h"
 #include "EventBus.h"
 #include "GameState.h"
+#include "HeroesPage.h"
 #include "LobbyScreen.h"
 #include "RemotePlayerInterpolation.h"
 #include "Settings.h"
@@ -78,7 +79,7 @@ class UISystem {
   // The tiles (include/HomeScreen.h); renderMainMenu draws them unless the
   // player is away from a running match.
   void renderHomeScreen();
-  void renderHeroesPlaceholder();
+  void renderHeroesPage();
   void renderLobby(float displayW, float displayH, float scale);
   void renderSettingsPanel();
   // Tell the music and sound systems the current audio settings.
@@ -141,8 +142,9 @@ class UISystem {
   GameState lastRenderedState = GameState::TitleScreen;
   Settings settings;  // applied and saved as they change
   bool showSettings;
+  bool showHeroes = false;  // the Heroes page, from the Heroes tile
+  HeroesPage::State heroesPage;
   float titleFocusedS = 0.0f;  // how long the window has had focus (title)
-  bool showHeroes = false;  // the roster placeholder from the Heroes tile
   bool soloFailed = false;  // Solo with AI could not start a client
   // The lobby Play opens (home screen panel): four player boxes and modes.
   bool showLobby = false;
