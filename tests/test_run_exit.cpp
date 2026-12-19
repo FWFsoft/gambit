@@ -561,6 +561,12 @@ void testRecapOnTheServer(Harness& h) {
   send(CHI, serialize(AbandonMatchPacket()));
   h.tick(2);
   assert(h.player(CHI).characterId == 0);
+  // Dan joins and leaves at once, doing nothing: not part of the recap.
+  constexpr uint32_t DAN = 6;
+  h.join(DAN, Arena::CharacterId::Isaac);
+  h.tick(2);
+  send(DAN, serialize(AbandonMatchPacket()));
+  h.tick(2);
   h.tickSeconds(0.7f);  // the meters go out twice a second
   const auto meters = h.drain();
 
@@ -577,6 +583,7 @@ void testRecapOnTheServer(Harness& h) {
   assert(ann && bn && chi);  // the leaver is listed
   assert(ann->characterId == Arena::CharacterId::Volgore && !ann->cpu);
   assert(chi->characterId == Arena::CharacterId::Mina);  // her last hero
+  assert(rowOf(*recap, DAN) == nullptr);  // left, did nothing: not listed
   assert(std::fabs(static_cast<float>(ann->damage) - annDamage) <= 1.0f);
   assert(std::fabs(static_cast<float>(chi->damage) - chiDamage) <= 1.0f);
   assert(std::fabs(static_cast<float>(ann->healing) - healed) <= 1.0f);

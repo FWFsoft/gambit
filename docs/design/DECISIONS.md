@@ -21,6 +21,100 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: Run recap: the crew's numbers after the ending, before home
+- **Decision:** After the ending's title (a won run), the press goes to one
+  recap screen, then a second press goes home. It shows, on one 1280x720
+  screen with no scrolling: the run's time (the HUD's clock, death penalties
+  in) and the crew's deaths; a row per hero with portrait, name, role,
+  **YOU** (your hero) or **CPU**, damage, healing and deaths, each damage and
+  healing number with a bar of the *crew's* total (a share of what we did
+  together, not a rank); a "THE CREW" row with the totals; and each role's
+  moment, only if it happened.
+  - **The server counts it, once.** The tick the last boss falls the server
+    takes the recap and sends it reliably to everyone (`RunRecap`, at most 175
+    bytes); a client that joins or rejoins while the ending is up is sent it
+    as it arrives. Every client shows the same numbers, whatever it heard or
+    missed. A client keeps its own copy before it leaves the run (the press on
+    the title sends `AbandonMatch`, and the others may start a new run), and a
+    client with no copy goes straight home.
+  - **Where the numbers come from.** Damage and healing are the meters'
+    ledger on the server (the same count as the live meters, summed over every
+    button, less the ledger when the run began), so a recap row equals the
+    meter's Overall number for a client that watched all run (tested). They are
+    damage to enemies *after armour and after overkill* (capped at the enemy's
+    health) and healing *actually applied* (overheal is not counted; self-heals
+    are). The game has no pets; what a hero's projectiles, zones and effects
+    deal is booked to that hero, exactly as the meters book it. A leaver's last few tenths of a second may be missing from
+    a client's live meter (it only sends for heroes in the run); the recap has
+    them. Deaths are counted per hero per run in the director, the same
+    count as the HUD's crew total (a hero revived and downed again counts
+    twice). The older `damageDone` / `healingDone` fields in `MatchState` are
+    never reset between runs and are not used.
+  - **Against the HUD.** The recap is taken on the tick the last boss falls.
+    The live meters keep counting what is already in flight after it, so a
+    recap can read a little under the meter a client was watching (measured in
+    one real run: Volgore, Isaac and Zephyr identical, Mina 5,334 in the recap
+    against 5,407 on the HUD shortly after, about 1%). Deaths and time are
+    exactly the HUD's: the run stops counting both at the win.
+  - **Debug.** `Server --autopilot` lets the CPU pilot fly the humans' heroes
+    (to get real numbers with `--exit-now`); `--exit-now` now also keeps the
+    exit on under autopilot and re-arms for a second run; the pilot stops
+    flying once the run is won in that mode (the crew near the exit made the
+    server bake a navmesh for 8 s and drop the clients). Also fixed, in
+    the PR this is stacked on: the "RUN COMPLETE" line passed a `place` that
+    its string has no slot for, which asserts on a debug client the moment a
+    run is won.
+  - **Who is listed.** Every hero that was in the run at any tick of it, a
+    player or a CPU, in the order: people, then CPU heroes, each by id. A
+    player who left or dropped keeps their row (their numbers are part of the
+    run), with the hero they last played; a CPU that took over is its own
+    row. A hero who is gone and did nothing (a CPU stand-in replaced by a
+    player at the start; someone who left at once) is not listed. At most 8.
+  - **Role moments** (provisional): the recap names what the game already
+    announces, from the same events, over the whole run. OPENING BURST
+    (Striker): the biggest of the run, who and how much. CLEAN PULL
+    (Defender): the pull that held the most enemies (the faster if tied), who,
+    how many, how fast. SAVE (Winger): the hero with the most saves (lower id
+    if tied) and how many. PLAY MADE (Playmaker): the hero with the most plays
+    and how many. Each shows only if it happened. Nothing is scored or ranked
+    against another role.
+  - **Press rules.** Any key, click or controller button, as on the title
+    (modifiers alone do not count), after a 0.7 s guard, so the press that left
+    the title does not also skip the recap. Settings and Quit are not on this
+    screen. The title's music carries on. A second run starts clean: the
+    server clears the recap, the moments and the roster when a run starts, and
+    a client drops an unshown recap when the result goes away.
+  - **Not built:** a wipe keeps today's behaviour (the result, then the 20 s
+    restart, no recap). It would be easy to add: `MatchDirector::takeRecap()`
+    could run at the wipe and the client could show the screen when
+    `finished == 2`; left out because the card asks for a party that exits.
+- **Pillars:** Comradery in Competition (serves): the screen shows what each
+  player gave the crew, as a share of the crew's total, in the order people
+  joined, with no ranking, no "worst" label, and a crew row: "When I win, we
+  win". Clarity (serves): one screen, big numbers, the role colours and
+  portraits from the crew frames, YOU and CPU marked, and every number is one
+  the HUD showed. Strategic Crunch and Creative Builds: neutral, nothing is
+  tuned and no scoring is added. Trade-off: damage numbers still invite
+  comparison; the bars are shares of the crew's total, and the order is by id,
+  not by value.
+- **Why:** The meters are counted on the server and sent to every client, so
+  the server is the one place that cannot disagree with itself, and a late
+  joiner or a client that dropped packets gets the same screen. The
+  alternatives rejected: counting on each client from events (a rejoiner
+  would show different numbers) and sending the totals in every state packet
+  (wasteful, and a run has one result). The recap is its own game state, so
+  the title and the home screen are untouched. Flag for review: the layout, the
+  0.7 s guard, the moment rules above (what counts is a guess from the
+  existing banners), and the strings (copy needs a human pass).
+- **Status:** Built, needs review
+- **Where:** `include/RunRecap.h`, `include/RunRecapStore.h`,
+  `include/RunRecapScreen.h`, `src/RunRecapScreen.cpp`, `src/MatchDirector.cpp`
+  (`takeRecap`), `src/ServerGameState.cpp` (`fillRecap`, `sendRecap`),
+  `src/AbilitySystem.cpp` (moments), `src/RunEndingClient.cpp`,
+  `src/InputSystem.cpp`, `src/UISystem.cpp`, `include/NetworkProtocol.h`
+  (`RunRecap`), `assets/text/en.txt` (`run_recap.*`); stacked on PR #282 and
+  #278; debug flag `Server --autopilot`
+
 ## 2026-12-18: Dungeon exit: a way out, an ending on every screen, home
 - **Decision:** After the Altar Fiend falls (a won Direct run), an exit opens
   in the last room: a green ring with a light column, an "EXIT" label, a dot on

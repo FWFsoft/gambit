@@ -828,6 +828,19 @@ void MatchDirector::takeRecap() {
     }
   }
   if (hooks.recapFill) hooks.recapFill(recap);
+  // A hero who is gone and did nothing took no part (a CPU stand-in a player
+  // replaced at the start, someone who left at once): not listed. Anyone
+  // still in the run is listed, whatever their numbers.
+  recap.rows.erase(
+      std::remove_if(recap.rows.begin(), recap.rows.end(),
+                     [this](const RunRecapRow& row) {
+                       auto it = players.find(row.playerId);
+                       const bool in =
+                           it != players.end() && isParticipant(it->second);
+                       return !in && row.damage == 0 && row.healing == 0 &&
+                              row.deaths == 0;
+                     }),
+      recap.rows.end());
   hasRecap = true;
   recapTaken++;
   Logger::info("Instance: recap taken, " + std::to_string(recap.rows.size()) +

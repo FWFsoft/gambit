@@ -169,7 +169,8 @@ ServerGameState::ServerGameState(NetworkServer* server,
       float exitX = 0.0f, exitY = 0.0f;
       if (map.findMarker("run_exit", exitX, exitY)) {
         director->setInstanceExit(exitX, exitY);
-        director->setExitEnabled(!autopilotHumans);
+        // (--exit-now keeps it: that run is meant to reach the ending.)
+        director->setExitEnabled(!autopilotHumans || debugExitNowSec >= 0.0f);
       }
     }
   }
@@ -1048,6 +1049,11 @@ bool ServerGameState::updateCameraMoment(float dtMs) {
 void ServerGameState::updateRunEnding(float dtMs) {
   if (!director || !MatchDirector::instanceMode) return;
   // The debug flag: win the run a few seconds in.
+  // (Back in the lobby it arms again: a second run is won the same way.)
+  if (!director->inCombat()) {
+    debugExitFired = false;
+    debugExitClock = 0.0f;
+  }
   if (debugExitNowSec >= 0.0f && !debugExitFired && director->inCombat()) {
     bool humanPlaying = false;
     for (const auto& [id, player] : players) {
@@ -1105,7 +1111,11 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
   }
   if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
   releaseHeldHeroes(e.deltaTime);
-  if (director->inCombat() &&
+  // (--autopilot stops flying once the run is won: the crew near the exit
+  // would bake a navmesh over the whole level on this thread and stall the
+  // server for seconds, dropping the clients the ending is meant to show.)
+  const bool debugEndingStill = autopilotHumans && director->instanceRun().finished;
+  if (director->inCombat() && !debugEndingStill &&
       (director->hasCpuCrew() || autopilotHumans || !heldMs.empty())) {
     const auto match = director->buildState();
     if (useCrewBrain && !crewBrain) {
