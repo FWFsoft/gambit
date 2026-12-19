@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="1176" height="1176" tilewidth="64" tileheight="64" infinite="0" nextlayerid="12" nextobjectid="470">
+<map version="1.10" tiledversion="1.10.2" orientation="isometric" renderorder="right-down" width="1176" height="1176" tilewidth="64" tileheight="64" infinite="0" nextlayerid="12" nextobjectid="471">
   <properties>
     <property name="generator" value="tools/maps/generate_instance.py --segments 1,2,3" />
     <property name="instance" value="instance0" />
@@ -3896,6 +3896,9 @@ eNrswQEBAAAAgJD+r+4ICgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
       <point />
     </object>
     <object id="469" name="boss1_reveal" x="742.5" y="9725.0">
+      <point />
+    </object>
+    <object id="470" name="boss3_reveal" x="7287.5" y="27490.0">
       <point />
     </object>
   </objectgroup>

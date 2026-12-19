@@ -182,9 +182,12 @@ class MatchDirector {
     // A fresh run (a wipe, a restart) starts with it false: the door is shut
     // again and the Juggernaut is new to the crew.
     bool bossSeen = false;
+    // The Altar Fiend's reveal and roar: the same rule, the same once per run.
+    bool altarSeen = false;
   };
   const InstanceRun& instanceRun() const { return run; }
   void markBossSeen() { run.bossSeen = true; }
+  void markAltarSeen() { run.altarSeen = true; }
   // The way out of a won run (RunExit.h): an exit opens in the last room when
   // the last boss falls. Off until a map names where it stands, so the sim
   // and maps without one keep the old result-then-restart.

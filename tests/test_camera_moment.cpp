@@ -176,6 +176,45 @@ bool rejects(const std::string& csv, const std::string& expectInMessage) {
   return error.find("x.csv") != std::string::npos;  // names its source
 }
 
+// A cue is a named beat at a second of the moment's clock; every screen
+// reads it from the server's time.
+void testCues() {
+  const char* csv =
+      "moment,target,ref,x,y,zoom,travel,hold,ease\n"
+      "roary,pos,,0,0,1,1,3,\n"
+      "roary,hero,,,,,1,0,\n"
+      "roary,cue,roar,,,,2.5,,\n";
+  Table t;
+  std::string error;
+  assert(parse(csv, "cue", t, error));
+  const Moment* m = t.byIndex(1);
+  assert(m && m->cues.size() == 1 && m->cues[0].name == "roar");
+  assert(near(m->cues[0].at, 2.5f) && near(m->duration(), 5.0f));
+  Viewer v(&t);
+  assert(v.cueAge("roar") < 0.0f);  // no moment running
+  v.onPacket(1, 2.0f);
+  assert(v.cueAge("roar") < 0.0f);  // not landed yet
+  assert(v.cueAge("nothing") < 0.0f);
+  v.advance(0.6f);
+  v.onPacket(1, 2.6f);
+  assert(near(v.cueAge("roar"), 0.1f, 0.06f));  // landed 0.1 s ago
+  v.onPacket(0, 0.0f);
+  assert(v.cueAge("roar") < 0.0f);  // over
+  // Bad cues name the line.
+  Table bad;
+  for (const char* row :
+       {"roary,cue,,,,,2,,\n", "roary,cue,Roar,,,,2,,\n",
+        "roary,cue,roar,1,,,2,,\n", "roary,cue,roar,,,,2,1,\n",
+        "roary,cue,roar,,,,2,,\nroary,cue,roar,,,,3,,\n",
+        "roary,cue,roar,,,,5,,\n"}) {
+    const std::string text =
+        "roary,pos,,0,0,1,1,3,\nroary,hero,,,,,1,0,\n" + std::string(row);
+    assert(!parse(text, "cue", bad, error));
+    assert(!error.empty());
+  }
+  std::cout << "cues ok\n";
+}
+
 void testValidation() {
   const std::string hero = "m,hero,,,,,1,0,\n";
   assert(rejects("m,pos,,1,1\n", "line 1: expected 9 columns"));
@@ -640,6 +679,7 @@ int main() {
   ItemRegistry::instance().loadFromCSV("assets/items.csv");
   testTimelineMaths();
   testValidation();
+  testCues();
   testTwoViewersInStep();
   testCameraHandedBack();
   testInputHeldAndNotLeaking();

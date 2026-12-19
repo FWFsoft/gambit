@@ -228,8 +228,18 @@ DOORS = [
 # camera moment "boss1_reveal", assets/camera_moments.csv). It is 35 m from the
 # Juggernaut, outside its 18 m aggro, so the camera swings before anyone is in
 # range. The Den door's own box is a marker too ("Den door").
+#
+# boss3_reveal is the Altar Fiend's: the mouth of the corridor into his room
+# (the "altar" corridor runs x 290..300; his room is x 296..352), 34 m from him
+# and outside his 18 m aggro. There is no door before him: the first living
+# hero past it, out of a fight, starts the reveal and his roar (the camera
+# moment "altar_roar"); when it ends he is awake and pulled. "segment" is the
+# segment the point belongs to: it is written only when that segment is built.
 MARKERS = [
-    dict(name="boss1_reveal", x=177, y=-5, note="past the Den door, 35 m from Boss 1"),
+    dict(name="boss1_reveal", x=177, y=-5, segment=1,
+         note="past the Den door, 35 m from Boss 1"),
+    dict(name="boss3_reveal", x=296, y=318, segment=3,
+         note="mouth of the corridor into the Altar Fiend's room, 34 m from him"),
 ]
 
 BOSSES = [

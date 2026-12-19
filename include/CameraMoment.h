@@ -27,6 +27,11 @@ struct LocalInputEvent;
 //                 on one, and the camera swings back to it
 //         bars    not a point: travel / hold are the seconds the letterbox
 //                 bars take to come in and to go out (default 0.4 each)
+//         cue     not a point: a beat. ref names it, travel is the second of
+//                 the moment it lands on (hold stays blank). The client
+//                 reads it with Viewer::cueAge and does what the cue is for
+//                 (the Altar Fiend's "roar": a sound, a ring of light, a
+//                 light camera shake, his rearing pose)
 // zoom:   world magnification; blank keeps the zoom the moment began with
 // ease:   linear, in, out or smooth (default smooth)
 //
@@ -50,9 +55,16 @@ struct Point {
   Ease ease = Ease::Smooth;
 };
 
+// A named beat inside a moment, at a second of the moment's clock.
+struct Cue {
+  std::string name;
+  float at = 0.0f;
+};
+
 struct Moment {
   std::string name;
   std::vector<Point> points;
+  std::vector<Cue> cues;
   float barsIn = 0.4f;   // seconds the letterbox bars take to close in
   float barsOut = 0.4f;  // seconds they take to open at the end
   float duration() const;
@@ -156,6 +168,10 @@ class Viewer {
   bool holding() const { return current != nullptr || unknownMoment; }
   const Moment* moment() const { return current; }
   float elapsed() const { return time; }
+  // Seconds since the named cue of the running moment landed, or -1 while
+  // it has not (or no moment, or no such cue). Every client reads the
+  // server's clock, so every screen sees the same beat at the same time.
+  float cueAge(const char* name) const;
 
   // Puts the camera where the moment says, taking it on the first call and
   // handing it back (mode and zoom restored) as soon as the moment is over.
