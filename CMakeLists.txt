@@ -1095,6 +1095,7 @@ add_executable(test_admin_start
     src/ItemRegistry.cpp
     src/AnimationController.cpp
     src/MatchDirector.cpp
+    src/RunExit.cpp
     src/NetworkProtocol.cpp
 )
 target_include_directories(test_admin_start PRIVATE include tests)
