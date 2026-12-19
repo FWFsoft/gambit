@@ -126,6 +126,53 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`menu.title.press_any_key`: "Press any button to continue"),
   `tests/test_title_screen.cpp`
 
+## 2026-12-18: One-time tutorial prompts
+- **Decision:** a system for short on-screen prompts that teach one thing at
+  the moment it matters, shown once per player. Prompts are **off by
+  default** (a normal run never shows one): the tutorial run turns them on
+  with `Prompts::setEnabled(true)`, and `--prompts` turns them on in any run
+  to try them (`--prompts-reset` forgets what was seen). Each prompt is a row
+  in `assets/prompts.csv` (id, trigger, text key, seconds, priority, optional
+  `ends_on`); the wording is in `assets/text/en.txt` under `prompt.*`, with
+  the rest of the game's text, so there is one place to edit words and a
+  translation can reword them. Five example prompts are wired, all
+  provisional: first pull (an enemy gives chase), first telegraph, first
+  gear (an infusion picked up), first slot into the suit, first boss.
+  - One at a time, in the top-left corner (clear of the round panel and
+    banners at the top middle, the meters top right, the crew frames from
+    y 92, the ability bar at the bottom, and the hero in the middle). Others
+    queue by priority; one whose moment has passed (10 s of waiting) is
+    dropped and not marked seen. It closes after its time, on `H` or the
+    pad's left-stick click (neither is used in play), or when the player
+    does the thing it teaches (`ends_on`).
+  - It counts as seen after 1 s on screen, and is remembered in
+    `~/.gambit/prompts_seen` (per couch slot, like the rejoin token; never in
+    settings.ini). A missing or damaged file means nothing seen.
+  - Held (clock stopped, nothing drawn) during a camera moment, pause and
+    menus, death, and the reconnect panel.
+  - `{key:interact}`, `{key:suit}`, `{key:scoreboard}`, `{key:attack}`,
+    `{key:dismiss}` in text show the player's own key or button (classic,
+    modern or controller).
+- **Pillars:** Clarity (feedback and recognition): the player is told what a
+  red mark or a pickup is when it first matters, and the line says how to
+  close it. Trades against Creative Builds and Dynamic Play only in that
+  the first run is guided; once per player and off by default keep that
+  small.
+- **Why:** the tutorial must teach without walls of text. Wording in en.txt
+  rather than in the csv keeps a single place for words and for
+  translations; the csv holds behaviour only. Alternatives rejected: prompts
+  on in every run (would interrupt players who know the game mid-fight), and
+  a pop-up in the middle of the screen (covers the hero and telegraphs).
+  The wording is provisional: a human rewrites it. The tutorial's route and
+  content are out of scope until the design questions are answered.
+- **Status:** Built, needs review
+- **Where:** include/Prompts.h, src/Prompts.cpp, include/PromptsClient.h,
+  src/PromptsClient.cpp, assets/prompts.csv, assets/text/en.txt,
+  tests/test_prompts.cpp, hooks in src/ArenaHud.cpp, src/ArenaClient.cpp,
+  src/client_main.cpp, src/wasm_client_main.cpp
+
+---
+
 ## 2026-12-18: Play opens a lobby with a mode picker
 - **Decision:** Play on the home screen now opens a lobby: four player
   boxes (you first, then any other humans this client knows of, then

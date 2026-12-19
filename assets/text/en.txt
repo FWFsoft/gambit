@@ -1271,3 +1271,13 @@ world.cast.volley = VOLLEY - INTERRUPT
 world.cast.rally = RALLY
 world.cast.atrophy = TOXIC ATROPHY - INTERRUPT
 world.scrap_carried = SCRAP {scrap}
+
+# ---- One-time tutorial prompts (assets/prompts.csv, include/Prompts.h) ------
+# One line a prompt; {key:...} shows the player's own key or button
+# (interact, suit, scoreboard, attack, dismiss). Wording is provisional.
+prompt.hint = {key:dismiss} to close
+prompt.first_pull = A pack is coming for the crew. Fight it together.
+prompt.first_telegraph = A red mark on the ground is an attack about to land. Step out of it before it fills.
+prompt.first_gear = You picked up gear. Press {key:suit} to open your suit and slot it in.
+prompt.first_suit_slot = Slotted. Gear in your suit changes what your abilities do.
+prompt.first_boss = The boss is here. Watch for its red marks and keep moving.
