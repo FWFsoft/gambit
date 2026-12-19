@@ -3539,6 +3539,13 @@ class ZephyrKit : public Kit {
         float d = std::sqrt(dx * dx + dy * dy);
         if (d <= 50.0f + enemy.radius) return;
         float step = std::min(HURRICANE_PULL * dt, d - 50.0f - enemy.radius);
+        // The pull never drags a pack through a shut door.
+        if (const CollisionSystem* solid = sys.collisionSystem()) {
+          if (solid->closedDoorOnPath(enemy.x, enemy.y, enemy.x + dx / d * step,
+                                      enemy.y + dy / d * step, enemy.radius) < 1.0f) {
+            return;
+          }
+        }
         enemy.x += dx / d * step;
         enemy.y += dy / d * step;
         sys.clampToWorld(enemy.x, enemy.y);

@@ -49,7 +49,8 @@ enum class PacketType : uint8_t {
   Welcome = 39,            // Server → Client: the token to keep (a fresh join)
   Rejoined = 40,           // Server → Client: you are back on your hero
   RestartRun = 41,         // Client → Server: the host starts the run over
-  CameraMoment = 42        // Server → Client: the scripted camera moment running
+  CameraMoment = 42,       // Server → Client: the scripted camera moment running
+  RunRecap = 43            // Server → Client: the won run's numbers, once
 };
 
 // Ability buttons carried in ClientInputPacket::buttons (held state).
@@ -541,6 +542,9 @@ namespace RoleMoment {
 constexpr uint8_t Burst = 1;  // the Striker's opening burst
 constexpr uint8_t Save = 2;   // a hit that would have downed an ally did not
 constexpr uint8_t Pull = 3;   // the Defender holds the whole pack, early
+// Not an event: the Playmaker's PLAY MADE (GameEventKind::PlayMade) as the
+// run recap names it (RunRecapMoment::kind).
+constexpr uint8_t Play = 4;
 }  // namespace RoleMoment
 
 // What happened to an effect (GameEventKind::EffectVerb, param).
@@ -713,8 +717,19 @@ struct MatchStatePacket {
   uint16_t deaths = 0;
   uint8_t finished = 0;
   uint8_t restartIn = 0;
+  // The way out of a won run (RunExit.h): exitStage 0 none, 1 open, 2
+  // leaving (countdown), 3 the b-roll, 4 the title. exitHere of exitCounted
+  // living humans stand in the ring at (exitX, exitY).
+  uint8_t exitStage = 0;
+  uint8_t exitCountdown = 0;
+  uint8_t exitHere = 0;
+  uint8_t exitCounted = 0;
+  float exitX = 0.0f, exitY = 0.0f;
   // The host (MatchDirector::hostId): in a co-op lobby, they press Start.
   uint32_t hostId = 0;
+  // Hosted run (MatchDirector::fullCrewHumans): humans who must lock in
+  // before it starts by itself, 0 when the lobby starts the old way.
+  uint8_t crewNeeded = 0;
 };
 
 struct InfusionSlotPacket {
@@ -764,6 +779,54 @@ struct CameraMomentPacket {
 };
 // Size: 6 bytes (1 + 1 + 4)
 constexpr size_t CAMERA_MOMENT_BYTES = 6;
+
+// The numbers of a won run, sent once (reliably) when the last boss falls and
+// again to anyone who joins or rejoins while the ending is up. They are the
+// server's own count, taken at the win, so every screen shows the same
+// thing (docs/design/DECISIONS.md, "Run recap"). One row per hero that took
+// part (a player, or a CPU), at most RUN_RECAP_MAX_ROWS; one moment per role
+// that happened, at most RUN_RECAP_MAX_MOMENTS.
+constexpr int RUN_RECAP_MAX_ROWS = 8;
+constexpr int RUN_RECAP_MAX_MOMENTS = 4;
+struct RunRecapRow {
+  uint32_t playerId = 0;
+  uint8_t characterId = 0;  // the hero they played (their last, if they left)
+  uint8_t cpu = 0;          // 1: a CPU hero
+  uint8_t deaths = 0;       // times this hero went down this run
+  uint32_t damage = 0;      // to enemies, after armour (the meters' number)
+  uint32_t healing = 0;     // health restored to anyone (the meters' number)
+};
+struct RunRecapMoment {
+  uint8_t kind = 0;      // RoleMoment::Burst / Save / Pull / Play
+  uint32_t heroId = 0;   // who (a playerId in the rows)
+  uint16_t count = 0;    // how many times this hero did it this run
+  uint16_t value = 0;    // Burst: damage; Pull: enemies held
+  uint16_t tenths = 0;   // Pull: seconds, in tenths
+};
+struct RunRecapPacket {
+  PacketType type = PacketType::RunRecap;
+  // Which run, for a client to tell this one from one it has shown: the
+  // meters' run number restarts with every server process, so the number is
+  // paired with a per-process random epoch.
+  uint16_t run = 0;
+  uint32_t epoch = 0;
+  float clock = 0.0f;    // the run's time as the HUD shows it, penalties in
+  uint16_t deaths = 0;   // the whole crew's total, listed or not
+  // The whole crew's totals, from every hero that took part, so the crew row
+  // is honest when more heroes took part than there are rows.
+  uint32_t crewDamage = 0;
+  uint32_t crewHealing = 0;
+  uint8_t more = 0;      // heroes that took part but have no row
+  std::vector<RunRecapRow> rows;
+  std::vector<RunRecapMoment> moments;
+};
+// 1 + 2 + 4 + 4 + 2 + 4 + 4 + 1 + 1 + 1, then 15 per row and 11 per moment.
+constexpr size_t RUN_RECAP_HEAD = 24;
+constexpr size_t RUN_RECAP_ROW = 15;
+constexpr size_t RUN_RECAP_MOMENT = 11;
+constexpr size_t RUN_RECAP_MAX_BYTES =
+    RUN_RECAP_HEAD + RUN_RECAP_MAX_ROWS * RUN_RECAP_ROW +
+    RUN_RECAP_MAX_MOMENTS * RUN_RECAP_MOMENT;
 
 // "I need help" (one key). The client sends it bare; the server stamps the
 // sender and where they stand, rate-limits it, and sends it to everyone,
@@ -885,7 +948,11 @@ struct BuildFieldStationPacket {
 struct PlayerReadyPacket {
   PacketType type = PacketType::PlayerReady;
   uint8_t ready = 1;
+  // 1: this client runs admin mode (AdminMode.h). Only the lobby of a hosted
+  // run reads it. A convenience switch, not security. Size: 3 bytes.
+  uint8_t admin = 0;
 };
+constexpr size_t PLAYER_READY_BYTES = 3;
 
 enum class DebugCommandKind : uint8_t {
   SkipPhase = 1,      // jump to the next phase
@@ -952,6 +1019,8 @@ std::vector<uint8_t> serialize(const CameraMomentPacket& packet);
 CameraMomentPacket deserializeCameraMoment(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const RestartRunPacket& packet);
 RestartRunPacket deserializeRestartRun(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const RunRecapPacket& packet);
+RunRecapPacket deserializeRunRecap(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const BuildFieldStationPacket& packet);
 BuildFieldStationPacket deserializeBuildFieldStation(const uint8_t* data,
                                                      size_t size);

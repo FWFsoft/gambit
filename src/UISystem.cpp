@@ -1,5 +1,8 @@
 #include "UISystem.h"
 
+#include "AdminMode.h"
+#include "LobbyStart.h"
+
 #include "PadState.h"
 
 #include <imgui.h>
@@ -36,10 +39,19 @@
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
+#include "IntroShot.h"
+#include "RunEndingClient.h"
+#include "RunRecapScreen.h"
+#include "RunRecapStore.h"
+#include "TitleScreen.h"
 #include "Text.h"
 #include "HomeScreen.h"
+#include <filesystem>
+
 #include "HomeTiles.h"
+#include "SlotKeys.h"
 #include "LobbyScreen.h"
+#include "HostAddress.h"
 #ifndef __EMSCRIPTEN__
 #include "SoloLaunch.h"
 #endif
@@ -60,14 +72,15 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
       showSettings(false),
       currentTime(0.0f),
       titleScreenBackground(nullptr),
-      titleMusic(nullptr),
+      titleShownAt(0.0f),
       hoveredCharacterId(0),
       selectedCharacterId(0),
       selectionAnimationTime(0.0f),
       keyboardFocusedIndex(-1),
       showCoordinates(false) {
   // Load settings; the music and sound systems (made before us) apply them.
-  settings.load(Settings::DEFAULT_FILENAME);
+  settings.load(Settings::path());
+  if (settings.admin) AdminMode::enable();
   publishAudio();
   EventBus::instance().publish(
       ControlSchemeChangedEvent{settings.modernControls});
@@ -75,14 +88,14 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   EventBus::instance().subscribe<NameplatesToggledEvent>(
       [this](const NameplatesToggledEvent& e) {
         settings.nameplates = e.on;
-        settings.save(Settings::DEFAULT_FILENAME);
+        settings.save(Settings::path());
       });
   // M / F2 (InputSystem): the same mute as the Settings checkbox, saved.
   EventBus::instance().subscribe<ToggleMuteEvent>(
       [this](const ToggleMuteEvent&) {
         settings.muted = !settings.muted;
         publishAudio();
-        settings.save(Settings::DEFAULT_FILENAME);
+        settings.save(Settings::path());
       });
 
   // Subscribe to keyboard events for navigation
@@ -96,38 +109,27 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
     Logger::error("Failed to load title screen background");
   }
 
-  // Load title screen music (SDL_mixer already initialized by MusicSystem)
-  titleMusic = Mix_LoadMUS("assets/music/landing_screen.ogg");
-  if (!titleMusic) {
-    Logger::error("Failed to load title screen music: " +
-                  std::string(Mix_GetError()));
-  }
-
-  // Subscribe to state changes to control title music
+  // The title's music (First Contact, looping) belongs to MusicSystem,
+  // which follows the game state and the player's volume and mute.
+  // The prompt's pulse starts from its dimmest each time the title shows.
   EventBus::instance().subscribe<GameStateChangedEvent>(
       [this](const GameStateChangedEvent& e) {
-        // Start title music when entering TitleScreen
-        if (e.newState == GameState::TitleScreen && titleMusic) {
-          Mix_VolumeMusic(64);                   // 50% volume
-          Mix_FadeInMusic(titleMusic, -1, 500);  // Loop forever, 500ms fade
-          Logger::info("Started title screen music");
+        if (e.newState == GameState::RunRecap) recapShownAt = currentTime;
+        if (e.newState == GameState::TitleScreen) {
+          titleShownAt = currentTime;
+          titlePromptFrom = -1.0f;
+          if (RunEnding::takeTitleFromEnding()) {
+            titleShownAt = currentTime - Title::FADE_IN_S;
+            titlePromptFrom = currentTime;
+          }
         }
-        // Fade out title music when leaving TitleScreen
-        else if (e.previousState == GameState::TitleScreen && titleMusic) {
-          Mix_FadeOutMusic(500);  // 500ms fade out
-          Logger::info("Faded out title screen music");
+        // The press that leaves the ending's title: out of the run, home.
+        if (e.previousState == GameState::TitleScreen &&
+            e.newState != GameState::TitleScreen && this->clientPrediction) {
+          RunEnding::onTitlePressed(*this->clientPrediction);
+          awayCharacterId = 0;
         }
       });
-
-  // If we're already in TitleScreen state (transition happened before UISystem
-  // was created), start the music now
-  if (GameStateManager::instance().getCurrentState() ==
-          GameState::TitleScreen &&
-      titleMusic) {
-    Mix_VolumeMusic(64);
-    Mix_FadeInMusic(titleMusic, -1, 500);
-    Logger::info("Started title screen music (initial state)");
-  }
 
   EventBus::instance().subscribe<RenderEvent>(
       [this](const RenderEvent& e) { onRender(e); });
@@ -157,11 +159,7 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   Logger::info("UISystem initialized");
 }
 
-UISystem::~UISystem() {
-  if (titleMusic) {
-    Mix_FreeMusic(titleMusic);
-  }
-}
+UISystem::~UISystem() {}
 
 void UISystem::onRender(const RenderEvent& e) { render(); }
 
@@ -228,6 +226,8 @@ void UISystem::render() {
     showSettings = false;
   }
 
+  if (!showSettings) hostBufLoaded = false;  // read the saved host next time
+
   switch (currentState) {
     case GameState::TitleScreen:
       renderTitleScreen();
@@ -269,6 +269,9 @@ void UISystem::render() {
       } else {
         renderInventory();
       }
+      break;
+    case GameState::RunRecap:
+      renderRunRecap();
       break;
   }
 
@@ -327,29 +330,59 @@ void UISystem::render() {
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 
+// The run recap after an ending: the server's numbers, kept by this client
+// (RunRecapStore.h). No buttons: Settings and Quit are not on this screen, so
+// nothing but a press goes on. A click anywhere is a press, by the same rule
+// as on the title.
+void UISystem::renderRunRecap() {
+  const ImVec2 windowSize = ImGui::GetIO().DisplaySize;
+  const auto& recap = RunRecap::store().packet;
+  if (recap) {
+    RunRecapScreen::draw(*recap,
+                         clientPrediction ? clientPrediction->getLocalPlayerId() : 0,
+                         std::max(0.0f, currentTime - recapShownAt), windowSize,
+                         ImGui::GetIO().DisplayFramebufferScale);
+  }
+  titleFocusedS = SDL_GetKeyboardFocus() != nullptr
+                      ? titleFocusedS + ImGui::GetIO().DeltaTime
+                      : 0.0f;
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+      !ImGui::GetIO().WantCaptureMouse &&
+      Title::clickCounts(titleFocusedS)) {
+    EventBus::instance().publish(KeyDownEvent{SDLK_RETURN});
+  }
+}
+
 void UISystem::renderTitleScreen() {
   ImVec2 windowSize = ImGui::GetIO().DisplaySize;
+  const float shown = std::max(0.0f, currentTime - titleShownAt);
 
-  // Fullscreen background image
-  if (titleScreenBackground) {
-    ImGui::SetNextWindowPos(ImVec2(0, 0));
-    ImGui::SetNextWindowSize(windowSize);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::Begin("##TitleBackground", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground);
-
-    ImGui::Image((ImTextureID)(intptr_t)titleScreenBackground->getID(),
-                 windowSize);
-
-    ImGui::End();
-    ImGui::PopStyleVar();
+  // The crash intro's opening shot, at rest: the same drawing the intro
+  // starts with (ArenaIntro.cpp), so the two can join without a jump.
+  ImGui::SetNextWindowPos(ImVec2(0, 0));
+  ImGui::SetNextWindowSize(windowSize);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::Begin("##TitleBackground", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                   ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground);
+  ImDrawList* shot = ImGui::GetWindowDrawList();
+  Arena::Intro::drawTitlePicture(shot, windowSize,
+                                 ImGui::GetIO().DisplayFramebufferScale);
+  // Up from black, a little faster than the intro's own fade.
+  const float black = 1.0f - std::min(1.0f, shown / Title::FADE_IN_S);
+  if (black > 0.0f) {
+    shot->AddRectFilled(ImVec2(0, 0), windowSize,
+                        IM_COL32(0, 0, 0, static_cast<int>(black * 255.0f)));
   }
+  ImGui::End();
+  ImGui::PopStyleVar(2);
 
-  // "Press any key to continue" prompt at bottom
+  // "Press any button to continue", a slow swell about once a second.
   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-  float yPos = windowSize.y * 0.92f;
+  // In the lower letterbox bar: black behind it, whatever the planet does.
+  float yPos = windowSize.y - Arena::Intro::LETTERBOX_H * 0.5f;
   ImGui::SetNextWindowPos(ImVec2(center.x, yPos), ImGuiCond_Always,
                           ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowBgAlpha(0.0f);
@@ -358,11 +391,15 @@ void UISystem::renderTitleScreen() {
 
   ImGui::Begin("##TitlePrompt", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs |
+                   ImGuiWindowFlags_AlwaysAutoResize);
 
-  // Pulsing text effect
-  float alpha = 0.6f + 0.4f * sinf(currentTime * 3.0f);
-  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, alpha));
+  float alpha = Title::promptAlpha(shown) * (1.0f - black);
+  if (titlePromptFrom >= 0.0f) {
+    alpha *= std::min(1.0f, (currentTime - titlePromptFrom) / 0.6f);
+  }
+  ImGui::SetWindowFontScale(1.35f);
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.92f, 0.95f, 1.0f, alpha));
   ImGui::TextUnformatted(Text::cstr(Text::Id::MenuPressAnyKey));
   ImGui::PopStyleColor();
   ImGui::PopStyleVar();
@@ -398,9 +435,24 @@ void UISystem::renderTitleScreen() {
   ImGui::End();
   ImGui::PopStyleVar();
 
+  titleFocusedS = SDL_GetKeyboardFocus() != nullptr
+                      ? titleFocusedS + ImGui::GetIO().DeltaTime
+                      : 0.0f;
+
   // Render settings panel if open
   if (showSettings) {
     renderSettingsPanel();
+    return;
+  }
+
+  // A click anywhere but on the buttons is a press too. It goes the way a
+  // pad button does, as Enter, so the same rules apply (Title::PressGate).
+  // The click that gives the window focus arrives here as well (ImGui's SDL
+  // backend turns that on), so the window must have had focus for a moment.
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+      !ImGui::GetIO().WantCaptureMouse &&
+      Title::clickCounts(titleFocusedS)) {
+    EventBus::instance().publish(KeyDownEvent{SDLK_RETURN});
   }
 }
 
@@ -501,9 +553,24 @@ void UISystem::renderCharacterSelect() {
     const bool hostA = match->hostId == a, hostB = match->hostId == b;
     return hostA != hostB ? hostA : a < b;
   });
-  const bool coop = inLobby && humans.size() >= 2;
+  // A hosted run (MatchDirector::fullCrewHumans): the lobby waits for the
+  // crew even with one person in it, and only an admin client starts it
+  // early. Otherwise the host starts it, as before.
+  const bool hosted = inLobby && match->crewNeeded > 0;
+  const LobbyStart::View startView =
+      inLobby ? LobbyStart::view(match->crewNeeded, AdminMode::enabled(),
+                                 static_cast<int>(humans.size()),
+                                 match->hostId == localId)
+              : LobbyStart::View{};
+  const bool coop = inLobby && startView.coop;
   coopSelect = coop;
-  const bool isHost = coop && match->hostId == localId;
+  const bool isHost = coop && startView.canStart;
+  int humansLocked = 0;
+  if (match) {
+    for (const auto& p : match->players) {
+      if (!isCpuPlayer(p.playerId) && p.characterId != 0) humansLocked++;
+    }
+  }
   const bool lockedIn = CharacterSelectionState::instance().hasSelection();
   if (lockedIn && match && !inLobby) {
     // The host started the run: in you go.
@@ -579,7 +646,8 @@ void UISystem::renderCharacterSelect() {
           Text::cstr(taken ? Text::Id::CharSelRoleTaken
                      : selectedKit && selectedKit->archetype == role
                          ? Text::Id::CharSelRoleYourPick
-                         : Text::Id::CharSelRoleCpu);
+                         : startView.mentionCpu ? Text::Id::CharSelRoleCpu
+                                                : Text::Id::LobbyOpen);
       ImGui::TextUnformatted(Text::fmt(Text::Id::CharSelRoleRow,
                                        {{"role", row.label}, {"who", occupant}})
                                  .c_str());
@@ -772,7 +840,7 @@ void UISystem::renderCharacterSelect() {
       ImGui::Dummy(ImVec2(16.0f, 14.0f));
       ImGui::SameLine();
       std::string title = slotName(id);
-      const bool host = match->hostId == id;
+      const bool host = !hosted && match->hostId == id;
       if (host || me) {
         title += " (";
         if (host) title += Text::get(Text::Id::LobbyCrewHost);
@@ -955,12 +1023,22 @@ void UISystem::renderCharacterSelect() {
       if (ImGui::Button(Text::cstr(Text::Id::LobbyStart), ImVec2(200, 50))) {
         PlayerReadyPacket packet;
         packet.ready = 1;
+        packet.admin = AdminMode::enabled() ? 1 : 0;
         clientPrediction->sendToServer(serialize(packet));
       }
       ImGui::PopStyleColor(2);
       ImGui::EndDisabled();
       ImGui::TextDisabled("%s", Text::cstr(canStart ? Text::Id::LobbyCpuFill
                                                     : Text::Id::LobbyLockFirst));
+    } else if (startView.waitingForCrew) {
+      // Not an admin: the run starts by itself at a full crew. Say what it
+      // is waiting for.
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextColored(
+          ImVec4(1.0f, 0.9f, 0.6f, 1.0f), "%s",
+          Text::fmt(Text::Id::LobbyWaitingCrew,
+                    {{"locked", humansLocked}, {"needed", match->crewNeeded}})
+              .c_str());
     } else {
       ImGui::AlignTextToFramePadding();
       ImGui::TextColored(
@@ -1080,6 +1158,8 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   ImGui::TextWrapped("%s", Text::cstr(words.moment));
   ImGui::Spacing();
   ImGui::TextColored(gold, "%s", Text::cstr(Text::Id::RoleBriefCrewHeading));
+  // A tester on a hosted run is never told about CPU heroes (admin mode off).
+  const bool noCpuTalk = match && match->crewNeeded > 0 && !AdminMode::enabled();
   for (auto role : Arena::CREW_ROLES) {
     if (role == kit->archetype) continue;
     std::string who;
@@ -1091,6 +1171,9 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
             CharacterRegistry::instance().getCharacter(p.characterId);
         if (c) who = c->name + (isCpuPlayer(p.playerId) ? " (CPU)" : "");
       }
+    }
+    if (who.empty() && noCpuTalk) {
+      who = Text::get(Text::Id::LobbyOpen);  // a tester: no CPU heroes here
     }
     if (who.empty()) {
       // Nobody holds it yet: the CPU will, with the roster's hero.
@@ -1109,7 +1192,9 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
                   {{"role", Arena::archetypeName(role)}, {"hero", who}})
             .c_str());
   }
-  ImGui::TextDisabled("%s", Text::cstr(Text::Id::RoleBriefCrewCpu));
+  if (!noCpuTalk) {
+    ImGui::TextDisabled("%s", Text::cstr(Text::Id::RoleBriefCrewCpu));
+  }
   ImGui::EndGroup();
   ImGui::End();
   ImGui::PopStyleVar();
@@ -1239,7 +1324,9 @@ void UISystem::renderHomeScreen() {
         if (LobbyScreen::playOpensLobby(platform)) {
           showLobby = true;
           lobbyNoteShown = false;
-          lobbyFocus = LobbyScreen::startingMode(HomeScreen::embeddedServer);
+          lobbyFocus = LobbyScreen::startingMode(
+              HomeScreen::embeddedServer,
+              HostAddress::parse(settings.hostAddress).ok);
         } else {
           GameStateManager::instance().transitionTo(GameState::CharacterSelect);
         }
@@ -1261,6 +1348,7 @@ void UISystem::renderHomeScreen() {
         break;
       case HomeScreen::Tile::Heroes:
         showHeroes = true;
+        heroesPage = HeroesPage::State{};
         break;
       case HomeScreen::Tile::Settings:
         showSettings = true;
@@ -1284,7 +1372,7 @@ void UISystem::renderHomeScreen() {
     ImGui::End();
   }
 
-  if (showHeroes) renderHeroesPlaceholder();
+  if (showHeroes) renderHeroesPage();
 }
 
 // The lobby: your name and three empty boxes (or the other humans on this
@@ -1378,20 +1466,36 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
   ImGui::Dummy(ImVec2(0, 6.0f * scale));
   const bool linkDown =
       reconnect && reconnect->phase() == ClientReconnect::Phase::Retrying;
-  const bool showNote = linkDown || lobbyNoteShown;
-  const Text::Id noteId = linkDown ? Text::Id::LobbyLinkLost : lobbyNote;
-  if (showNote) {
+#ifndef __EMSCRIPTEN__
+  const bool joining = directJoin.trying();
+#else
+  const bool joining = false;
+#endif
+  // One line: the attempt in flight, else the link, else the last answer.
+  std::string line;
+  if (joining) {
+    line = Text::fmt(Text::Id::LobbyDirectTrying, {{"host", directAddress}});
+  } else if (linkDown) {
+    line = Text::get(Text::Id::LobbyLinkLost);
+  } else if (lobbyNoteShown) {
+    line = lobbyNote;
+  }
+  if (!line.empty()) {
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const ImVec2 size = ImGui::CalcTextSize(Text::cstr(noteId));
+    const ImVec2 size = ImGui::CalcTextSize(line.c_str());
     const float pad = 6.0f * scale;
     dl->AddRectFilled(ImVec2(at.x - pad, at.y - pad * 0.5f),
                       ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
                       IM_COL32(8, 12, 20, 225), 3.0f);
     dl->AddRect(ImVec2(at.x - pad, at.y - pad * 0.5f),
                 ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
-                IM_COL32(255, 128, 100, 140), 3.0f);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
-    ImGui::TextUnformatted(Text::cstr(noteId));
+                joining ? IM_COL32(70, 200, 255, 140)
+                        : IM_COL32(255, 128, 100, 140),
+                3.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, joining
+                                             ? ImVec4(0.8f, 0.95f, 1.0f, 1.0f)
+                                             : ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
+    ImGui::TextUnformatted(line.c_str());
     ImGui::PopStyleColor();
   } else {
     ImGui::Dummy(ImVec2(0, ImGui::GetTextLineHeight()));
@@ -1402,8 +1506,46 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
   ImGui::SetCursorPosX(4.0f);
   bool back = ImGui::Button(Text::cstr(Text::Id::HomeBack),
                             ImVec2(110.0f * scale, 30.0f * scale));
+  // While Direct is reaching for the host: Cancel, beside Back (Esc / B too).
+  bool cancel = false;
+  if (joining) {
+    ImGui::SameLine();
+    cancel = ImGui::Button(Text::cstr(Text::Id::LobbyDirectCancel),
+                           ImVec2(110.0f * scale, 30.0f * scale));
+  }
   ImGui::End();
   ImGui::PopStyleVar();
+
+#ifndef __EMSCRIPTEN__
+  // The attempt's answer, once it has one. The window never waited for it.
+  if (cancel || back) {
+    directJoin.cancel();
+    if (cancel) lobbyFocus = LobbyScreen::Mode::Direct;  // the button had it
+  }
+  switch (directJoin.state()) {
+    case DirectJoin::State::Reached:
+      directJoin.cancel();
+      if (startDirectClient(directAddress)) {
+        window->close();  // only once the new process is running
+        return;
+      }
+      lobbyNote = Text::get(Text::Id::LobbyDirectLaunchFailed);
+      lobbyNoteShown = true;
+      break;
+    case DirectJoin::State::NotFound:
+    case DirectJoin::State::NoAnswer:
+      lobbyNote = Text::fmt(
+          directJoin.state() == DirectJoin::State::NotFound
+              ? Text::Id::LobbyDirectNotFound
+              : Text::Id::LobbyDirectNoAnswer,
+          {{"host", directAddress}});
+      lobbyNoteShown = true;
+      directJoin.cancel();
+      break;
+    default:
+      break;
+  }
+#endif
 
   if (back) {
     showLobby = false;
@@ -1421,8 +1563,10 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
                ? LobbyScreen::Link::GaveUp
                : LobbyScreen::Link::Online;
   }
+  const HostAddress::Parsed saved = HostAddress::parse(settings.hostAddress);
   switch (LobbyScreen::modeAction(mode, HomeScreen::embeddedServer,
-                                  MatchDirector::trainingMode, link)) {
+                                  MatchDirector::trainingMode, link, saved.ok,
+                                  joining)) {
     case LobbyScreen::Action::None:
       break;
     case LobbyScreen::Action::RelaunchTraining:
@@ -1432,7 +1576,7 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
         break;
       }
 #endif
-      lobbyNote = Text::Id::LobbyTrainingFailed;
+      lobbyNote = Text::get(Text::Id::LobbyTrainingFailed);
       lobbyNoteShown = true;
       break;
     case LobbyScreen::Action::GoToHeroSelect:
@@ -1446,41 +1590,37 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
       break;
     case LobbyScreen::Action::LinkLost:
       break;  // the line is already up
-    case LobbyScreen::Action::NoHost:
-      lobbyNote = Text::Id::LobbyNoHost;
+    case LobbyScreen::Action::NoAddress:
+      lobbyNote = Text::get(Text::Id::LobbyNoAddress);
       lobbyNoteShown = true;
+      break;
+    case LobbyScreen::Action::Joining:
+      break;  // the line is already up, with Cancel
+    case LobbyScreen::Action::JoinHost:
+#ifndef __EMSCRIPTEN__
+      directAddress = HostAddress::display(saved);
+      Logger::info("Direct: trying " + directAddress);
+      directJoin.start(saved.host, saved.port);
+#endif
       break;
   }
 }
 
-// Until the hero browser lands: the roster by role, with a note.
-void UISystem::renderHeroesPlaceholder() {
-  ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-  ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(520.0f, 0.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin((Text::get(Text::Id::HomeHeroes) + "###HomeHeroes").c_str(),
-               nullptr,
-               ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                   ImGuiWindowFlags_NoCollapse |
-                   ImGuiWindowFlags_AlwaysAutoResize);
-  ImGui::TextWrapped("%s", Text::cstr(Text::Id::HomeHeroesNote));
-  ImGui::Separator();
-  for (const CharacterRow& row : characterRows()) {
-    if (!row.label || row.characters.empty()) continue;
-    std::string names;
-    for (const CharacterDefinition* c : row.characters) {
-      if (!names.empty()) names += ", ";
-      names += c->name;
-    }
-    ImGui::TextDisabled("%s", row.label);
-    ImGui::TextWrapped("%s", names.c_str());
-    ImGui::Spacing();
-  }
-  if (ImGui::Button(Text::cstr(Text::Id::HomeClose), ImVec2(-1, 40))) {
-    showHeroes = false;
-  }
-  ImGui::End();
+// The Heroes page (HeroesPage.cpp): every playable hero by role. Esc and the
+// pad's B close it (closeTopOverlay), as does its Back button.
+void UISystem::renderHeroesPage() {
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  HeroesPage::Context ctx;
+  ctx.scale = std::clamp(display.y / 720.0f, 1.0f, 2.0f);
+  ctx.scheme = PadState::active          ? SlotKeys::Scheme::Controller
+               : settings.modernControls ? SlotKeys::Scheme::Modern
+                                         : SlotKeys::Scheme::Classic;
+  ctx.texture = [](const std::string& path) -> ImTextureID {
+    if (!std::filesystem::exists(path)) return 0;
+    Texture* tex = TextureManager::instance().get(path);
+    return tex && tex->isLoaded() ? (ImTextureID)(intptr_t)tex->getID() : 0;
+  };
+  if (HeroesPage::draw(heroesPage, ctx, display).back) showHeroes = false;
 }
 
 void UISystem::renderMainMenu() {
@@ -1628,7 +1768,7 @@ void UISystem::renderSettingsPanel() {
     finished = true;
   }
   if (changed) publishAudio();
-  if (finished) settings.save(Settings::DEFAULT_FILENAME);
+  if (finished) settings.save(Settings::path());
 
   ImGui::SeparatorText(Text::cstr(Text::Id::SettingsControls));
   int scheme = settings.modernControls ? 1 : 0;
@@ -1642,15 +1782,59 @@ void UISystem::renderSettingsPanel() {
     settings.modernControls = scheme == 1;
     EventBus::instance().publish(
         ControlSchemeChangedEvent{settings.modernControls});
-    settings.save(Settings::DEFAULT_FILENAME);
+    settings.save(Settings::path());
   }
 
   ImGui::SeparatorText(Text::cstr(Text::Id::SettingsDisplay));
   if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsNameplates), &settings.nameplates)) {
     if (arenaView) arenaView->setNameplates(settings.nameplates);
-    settings.save(Settings::DEFAULT_FILENAME);
+    settings.save(Settings::path());
   }
   ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsNameplatesTip));
+
+#ifndef __EMSCRIPTEN__  // the browser build has no Direct
+  // Direct: the host the lobby joins. Typed text goes to the field and not
+  // to the game (the window withholds keys from the game while it is
+  // active); saved when you leave the field, if it reads as an address.
+  ImGui::SeparatorText(Text::cstr(Text::Id::SettingsDirect));
+  if (!hostBufLoaded) {
+    std::snprintf(hostBuf, sizeof(hostBuf), "%s", settings.hostAddress.c_str());
+    hostBufLoaded = true;
+    hostBad = false;
+  }
+  // A pad cannot type: the field shows the saved host, read only, and is
+  // skipped by navigation, so a controller user moves straight past it.
+  const bool padOnly = PadState::active;
+  ImGui::TextUnformatted(Text::cstr(Text::Id::SettingsHost));
+  ImGui::SetNextItemWidth(-1);
+  if (padOnly) ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+  ImGui::InputTextWithHint(
+      "##HostAddress", Text::cstr(Text::Id::SettingsHostHint), hostBuf,
+      sizeof(hostBuf),
+      padOnly ? ImGuiInputTextFlags_ReadOnly : ImGuiInputTextFlags_None);
+  const bool hostEdited = ImGui::IsItemDeactivatedAfterEdit();
+  if (padOnly) ImGui::PopItemFlag();
+  ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsHostTip));
+  if (hostEdited && !padOnly) {
+    const HostAddress::Parsed parsed = HostAddress::parse(hostBuf);
+    if (parsed.ok || parsed.empty) {
+      hostBad = false;
+      settings.hostAddress = parsed.empty ? "" : HostAddress::trim(hostBuf);
+      std::snprintf(hostBuf, sizeof(hostBuf), "%s",
+                    settings.hostAddress.c_str());
+      settings.save(Settings::path());
+    } else {
+      hostBad = true;  // keep what was saved; the line says why
+    }
+  }
+  if (hostBad) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
+    ImGui::TextWrapped("%s", Text::cstr(Text::Id::SettingsHostBad));
+    ImGui::PopStyleColor();
+  } else if (padOnly) {
+    ImGui::TextDisabled("%s", Text::cstr(Text::Id::SettingsHostPad));
+  }
+#endif
 
   ImGui::Spacing();
   ImGui::Separator();
@@ -2511,6 +2695,13 @@ void UISystem::renderObjectiveActivity() {
   ImGui::End();
 }
 
+void UISystem::openLobby(const std::string& note) {
+  showLobby = true;
+  lobbyNote = note;
+  lobbyNoteShown = !note.empty();
+  lobbyFocus = LobbyScreen::Mode::Direct;
+}
+
 bool UISystem::closeTopOverlay(GameState state) {
   // Esc on the lost-connection panel: back to the menu once it gave up (it
   // never opens the pause menu behind it).
@@ -2521,6 +2712,13 @@ bool UISystem::closeTopOverlay(GameState state) {
     return true;
   }
   if (showLobby) {
+#ifndef __EMSCRIPTEN__
+    if (directJoin.trying()) {  // Esc / B: stop reaching, stay in the lobby
+      directJoin.cancel();
+      lobbyFocus = LobbyScreen::Mode::Direct;  // Esc moved focus off it
+      return true;
+    }
+#endif
     showLobby = false;
     return true;
   }

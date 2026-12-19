@@ -1,0 +1,25 @@
+# One-time tutorial prompts (include/Prompts.h): a short line that teaches one
+# thing at the moment it matters, shown once per player. One row a prompt:
+#
+#   id,trigger,text,seconds,priority,ends_on
+#
+#   id        lowercase letters, digits, underscores. The player's "seen" file
+#             remembers it, so never reuse an id for a different lesson.
+#   trigger   first_pull, first_telegraph, first_gear, first_suit_slot or
+#             first_boss (the list is PROMPT_TRIGGERS in include/Prompts.h)
+#   text      a key in assets/text/en.txt: the wording is there, with the rest
+#             of the game's text. It may name a control, e.g. {key:suit}
+#             (interact, suit, scoreboard, attack, dismiss): the player's own
+#             key or button is shown.
+#   seconds   how long it stays up (1 to 30)
+#   priority  when several wait, the highest shows first (0 to 100)
+#   ends_on   optional: doing the thing (this trigger) closes the prompt
+#
+# Prompts are off unless the tutorial run (or --prompts) turns them on.
+# These four are provisional examples while the tutorial's content is open.
+id,trigger,text,seconds,priority,ends_on
+first_pull,first_pull,prompt.first_pull,9,60,
+first_telegraph,first_telegraph,prompt.first_telegraph,9,70,
+first_gear,first_gear,prompt.first_gear,10,40,first_suit_slot
+first_suit_slot,first_suit_slot,prompt.first_suit_slot,8,30,
+first_boss,first_boss,prompt.first_boss,9,80,

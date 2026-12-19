@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string>
 
+#include "CameraMoment.h"
 #include "ClientPrediction.h"
 #include "EventBus.h"
 #include "GameStateManager.h"
@@ -47,6 +48,7 @@ SfxSystem::SfxSystem(const ClientPrediction* prediction)
     if (name) load(tints[t], std::string("assets/sfx/ability/tint_") + name);
   }
   load(helpPing, "assets/sfx/help_ping");
+  load(roar, "assets/sfx/roar");
   ready = true;
 
   EventBus::instance().subscribe<NetworkPacketReceivedEvent>(
@@ -81,6 +83,8 @@ SfxSystem::~SfxSystem() {
   freeAll(hits);
   freeAll(shapes);
   freeAll(tints);
+  for (Mix_Chunk* chunk : roar.variants) Mix_FreeChunk(chunk);
+  for (Mix_Chunk* chunk : helpPing.variants) Mix_FreeChunk(chunk);
 }
 
 void SfxSystem::load(SoundBank& bank, const std::string& stem) {
@@ -177,6 +181,14 @@ void SfxSystem::onUpdate(const UpdateEvent& e) {
   timeMs += e.deltaTime;
   if (!ready) return;
   if (!showsMatchWorld(GameStateManager::instance().getCurrentState())) return;
+  // The roar sounds as its beat lands. A client that joins after it has
+  // landed (age past 0.4 s) does not start it late.
+  const CameraMoments::Viewer* viewer = CameraMoments::Viewer::installed;
+  const float roarAge = viewer ? viewer->cueAge("roar") : -1.0f;
+  if (roarAge >= 0.0f && roarAge < 0.4f && lastRoarAge < 0.0f) {
+    play(roar, 0.0f, 1, 1.0f, 0.0f);
+  }
+  lastRoarAge = roarAge;
   const Player& local = clientPrediction->getLocalPlayer();
   for (const AbilitySounds::Cue& cue : grouper.onTick(
            timeMs, clientPrediction->getLocalPlayerId(), local.x, local.y)) {

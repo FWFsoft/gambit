@@ -3,6 +3,8 @@
 #include <string>
 #include <optional>
 
+#include "ArenaData.h"
+#include "BossReveal.h"
 #include "CameraMoment.h"
 #include "CrewBrain.h"
 #include "CrewPilot.h"
@@ -47,6 +49,18 @@ class ServerGameState {
   // human first plays a fight. Nothing else starts a moment in this build.
   static std::string debugMoment;
   static float debugMomentDelaySec;
+  // --exit-now [seconds]: the debug flag for the dungeon exit. Wins the
+  // instance run that many seconds (default 5) after a human first plays it,
+  // with the crew a short walk from the open exit. Negative: off.
+  static float debugExitNowSec;
+  // The ending's moment (assets/camera_moments.csv).
+  static constexpr const char* EXIT_MOMENT = "exit_broll";
+  // The reveal of Boss 1 (BossReveal.h): played once per instance run when
+  // the first living hero steps through the open den door.
+  static constexpr const char* BOSS1_MOMENT = "boss1_reveal";
+  // The Altar Fiend's reveal and roar: the same rule, with no door; when the
+  // moment ends he is awake and on the nearest living hero.
+  static constexpr const char* ALTAR_MOMENT = "altar_roar";
   // Starts a named moment now (tests, the debug flag). False if unknown.
   bool startCameraMoment(const std::string& name);
   bool cameraMomentRunning() const { return moment.running(); }
@@ -124,6 +138,24 @@ class ServerGameState {
   void freezeInputs();
   // Returns true while a moment holds the fight still this tick.
   bool updateCameraMoment(float dtMs);
+  // The dungeon exit's ending (RunExit.h): starts the b-roll moment when the
+  // countdown runs out, and tells the director when it is over.
+  void updateRunEnding(float dtMs);
+  // The bosses' reveals (BossReveal.h): the rule, fed the server's facts.
+  void updateBossReveal();
+  struct Reveal {
+    BossReveal::Facts map;        // the markers, set up for an instance map
+    const char* momentName = "";  // the camera moment it plays
+    const char* label = "";       // for the log
+    Arena::InstanceMob mob = Arena::InstanceMob::None;
+    bool pullsAtEnd = false;      // the moment ends with the boss pulled
+  };
+  Reveal reveals[2];              // [0] the Juggernaut, [1] the Altar Fiend
+  Reveal* momentReveal = nullptr; // the reveal whose moment is running
+  void revealMomentEnded();       // what happens when the roar is over
+  bool brollRunning = false;
+  bool debugExitFired = false;
+  float debugExitClock = 0.0f;
   void sendCameraMoment(uint32_t conn);
 
   std::unordered_map<uint32_t, CrewPilot> cpuPilots;
@@ -169,6 +201,13 @@ class ServerGameState {
   MeterLedgerPacket meterTotals(uint32_t heroId) const;
   void startMeterRun();
   void broadcastMeters(float dtMs);
+  // The run recap (MatchDirector::runRecap): its numbers from the meters, and
+  // the one reliable send per win.
+  void fillRecap(RunRecapPacket& recap) const;
+  void sendRecap();
+  uint32_t recapSent = 0;
+  // Names this server process to a client: the run number restarts with it.
+  uint32_t recapEpoch = std::random_device{}();
 
   // Helper methods for player spawning
   Player createPlayer(uint32_t playerId);

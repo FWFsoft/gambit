@@ -18,7 +18,8 @@ void GameStateManager::transitionTo(GameState newState) {
 
   // Log state transition
   const char* stateNames[] = {"TitleScreen", "CharacterSelect", "MainMenu",
-                              "Playing",     "Paused",          "Inventory"};
+                              "Playing",     "Paused",          "Inventory",
+                              "RunRecap"};
   Logger::info("Game state transition: " +
                std::string(stateNames[static_cast<int>(previousState)]) +
                " -> " + std::string(stateNames[static_cast<int>(newState)]));

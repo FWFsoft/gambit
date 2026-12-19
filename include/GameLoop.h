@@ -1,7 +1,10 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
+
+#include "FramePacer.h"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -32,6 +35,7 @@ class GameLoop {
   std::chrono::steady_clock::time_point lastFrameTime;
 
   static constexpr float TARGET_DELTA_MS = 16.67f;  // 60 FPS
+  FramePacer pacer{TARGET_DELTA_MS};
   static constexpr float MAX_FRAME_TIME_MS =
       33.0f;  // 30 FPS minimum (Tiger Style threshold)
 

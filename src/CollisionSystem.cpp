@@ -175,6 +175,38 @@ void CollisionSystem::resolveCollision(float oldX, float oldY, float& newX,
   newY = oldY;
 }
 
+float CollisionSystem::closedDoorOnPath(float x0, float y0, float x1, float y1,
+                                        float radius) const {
+  const float dx = x1 - x0, dy = y1 - y0;
+  float first = 1.0f;
+  for (uint32_t idx : shapesNear(std::min(x0, x1) - radius, std::min(y0, y1) - radius,
+                                 std::max(x0, x1) + radius, std::max(y0, y1) + radius)) {
+    const CollisionShape& shape = collisionShapes[idx];
+    if (shape.type != CollisionShape::Type::Rectangle || !isClosedDoor(shape)) continue;
+    // Slab test of the segment against the box grown by the radius.
+    const float minX = shape.aabb.x - radius, maxX = shape.aabb.x + shape.aabb.width + radius;
+    const float minY = shape.aabb.y - radius, maxY = shape.aabb.y + shape.aabb.height + radius;
+    float t0 = 0.0f, t1 = 1.0f;
+    bool hit = true;
+    const float origin[2] = {x0, y0}, delta[2] = {dx, dy};
+    const float lo[2] = {minX, minY}, hi[2] = {maxX, maxY};
+    for (int axis = 0; axis < 2 && hit; axis++) {
+      if (std::fabs(delta[axis]) < 1e-6f) {
+        if (origin[axis] < lo[axis] || origin[axis] > hi[axis]) hit = false;
+      } else {
+        float a = (lo[axis] - origin[axis]) / delta[axis];
+        float b = (hi[axis] - origin[axis]) / delta[axis];
+        if (a > b) std::swap(a, b);
+        t0 = std::max(t0, a);
+        t1 = std::min(t1, b);
+        if (t0 > t1) hit = false;
+      }
+    }
+    if (hit) first = std::min(first, t0);
+  }
+  return first;
+}
+
 int CollisionSystem::hullTierOf(const CollisionShape& shape) {
   // "hull", "hull1".."hull9", each optionally "@<site>" (a landing site).
   const std::string& full = shape.objectType;

@@ -66,7 +66,7 @@ jobs:
       run: |
         systemctl is-enabled gambit-server
         systemctl is-active gambit-server
-        sudo ss -lunp | grep ':1234 '
+        timeout 10 bash -c "until sudo ss -lunp | grep ':1234 '; do sleep 0.5; done"
         ps -o user= -p "$(systemctl show -p MainPID --value gambit-server)" | grep -x gambit
         sudo systemctl show gambit-server -p ExecStart | grep -- '--instance'
         journalctl -u gambit-server --no-pager | grep 'Hosting map assets/maps/instance0.tmx'
@@ -93,7 +93,9 @@ jobs:
         exit 1
 
     - name: Port is bound again after the restart
-      run: sudo ss -lunp | grep ':1234 '
+      # systemd says active when the process starts, a moment before it binds.
+      run: |
+        timeout 10 bash -c "until sudo ss -lunp | grep ':1234 '; do sleep 0.5; done"
 
     - name: Update (second run)
       run: |
@@ -102,7 +104,7 @@ jobs:
         new="$(systemctl show -p MainPID --value gambit-server)"
         test "$old" != "$new"
         systemctl is-active gambit-server
-        sudo ss -lunp | grep ':1234 '
+        timeout 10 bash -c "until sudo ss -lunp | grep ':1234 '; do sleep 0.5; done"
         test "$(ls -1 /opt/gambit-server/releases | wc -l)" = 2
         readlink /opt/gambit-server/current
 

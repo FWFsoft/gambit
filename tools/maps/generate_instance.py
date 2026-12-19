@@ -313,7 +313,20 @@ def write(w, path):
     fx, fy = to_world(finish[0], finish[1])
     required = L.FORCES_REQUIRED
 
-    order = ["Ship", "PlayerSpawns", "EnemySpawns", "Collision", "Props"]
+    # The way out of a won run (docs/design/DECISIONS.md, "Dungeon exit"):
+    # 16 m inside the last room on the side the crew came in by, clear of
+    # the altar. Added after every other object so their ids stay as they were.
+    ex, ey = to_world(finish[0] - 16.0, finish[1])
+    add("Exits", P.point_object(next_id[0], "run_exit", ex, ey, cy))
+    # Named points the server looks for (the reveal of Boss 1): only when the
+    # door they sit beside is on the map. Added last, so no id above moves.
+    for marker in L.MARKERS:
+        if marker["segment"] in built:
+            mx_, my_ = to_world(marker["x"], marker["y"])
+            add("Exits", P.point_object(next_id[0], marker["name"], mx_, my_, cy))
+
+    order = ["Ship", "PlayerSpawns", "EnemySpawns", "Collision", "Props",
+             "Exits"]
     xml_groups = []
     layer_id = 6
     for name in order:

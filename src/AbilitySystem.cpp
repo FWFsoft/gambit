@@ -2273,6 +2273,18 @@ void AbilitySystem::dashPlayer(Player& player, float dirX, float dirY,
 void AbilitySystem::blinkPlayer(Player& player, float x, float y) {
   float fromX = player.x, fromY = player.y;
   clampToWorld(x, y);
+  if (collision) {
+    // A shut door is a wall to a blink (a leap over rock is fine, a door
+    // is not): the hero lands just short of it, on the side they started.
+    const float t = collision->closedDoorOnPath(
+        fromX, fromY, x, y, Arena::Tuning::PLAYER_RADIUS);
+    if (t < 1.0f) {
+      const float len = std::hypot(x - fromX, y - fromY);
+      const float stop = std::max(0.0f, t * len - 2.0f) / std::max(len, 0.001f);
+      x = fromX + (x - fromX) * stop;
+      y = fromY + (y - fromY) * stop;
+    }
+  }
   if (collision &&
       !collision->isPositionValid(x, y, Arena::Tuning::PLAYER_RADIUS)) {
     // Blocked destination: stay put rather than land inside a wall.
@@ -2590,6 +2602,7 @@ void AbilitySystem::emitRoleMoment(uint8_t kind, const Player& hero,
   moment.value = value;
   moment.value2 = value2;
   emit(moment);
+  roleLog.note(kind, hero.id, value, value2);
   Logger::info("Role moment " + std::to_string(kind) + ": hero " +
                std::to_string(hero.id) + " ally " + std::to_string(allyId) +
                " value " + std::to_string(value) + " at " +
@@ -2699,6 +2712,7 @@ void AbilitySystem::updatePlays() {
     made.param = static_cast<uint8_t>(std::min(caught, 255));
     made.param2 = static_cast<uint8_t>(std::min(play.kills, 255));
     emit(made);
+    roleLog.note(RoleMoment::Play, player->id);
   }
 }
 

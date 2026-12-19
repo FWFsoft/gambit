@@ -151,6 +151,25 @@ bool parse(const std::string& text, const std::string& source, Table& out,
       continue;
     }
 
+    if (f[1] == "cue") {
+      if (f[2].empty() || !validName(f[2])) {
+        return fail("a cue needs its name in the ref column (lowercase "
+                    "letters, digits and underscores)");
+      }
+      if (!f[3].empty() || !f[4].empty() || !f[5].empty() || hold != 0.0f) {
+        return fail("a cue takes only a name and the second it lands on "
+                    "(the travel column)");
+      }
+      for (const Cue& c : m.cues) {
+        if (c.name == f[2]) {
+          return fail("moment '" + name + "' has two cues named '" + f[2] +
+                      "'");
+        }
+      }
+      m.cues.push_back({f[2], travel});
+      continue;
+    }
+
     Point p;
     if (f[1] == "pos") p.target = Target::Pos;
     else if (f[1] == "marker") p.target = Target::Marker;
@@ -158,7 +177,7 @@ bool parse(const std::string& text, const std::string& source, Table& out,
     else if (f[1] == "hero") p.target = Target::Hero;
     else {
       return fail("unknown target '" + f[1] +
-                  "' (use pos, marker, boss, hero or bars)");
+                  "' (use pos, marker, boss, hero, bars or cue)");
     }
     if (!m.points.empty() && m.points.back().target == Target::Hero) {
       return fail("a hero point must be the last point of its moment");
@@ -216,6 +235,13 @@ bool parse(const std::string& text, const std::string& source, Table& out,
               std::to_string(static_cast<int>(MAX_MOMENT_SECONDS)) + " s";
       return false;
     }
+    for (const Cue& c : m.cues) {
+      if (c.at >= m.duration()) {
+        error = source + ": moment '" + m.name + "' cue '" + c.name +
+                "' lands after the moment is over";
+        return false;
+      }
+    }
     if (m.barsIn + m.barsOut > m.duration()) {
       error = source + ": moment '" + m.name +
               "' bars take longer than the moment";
@@ -236,18 +262,24 @@ bool loadFile(const std::string& path, Table& out, std::string& error) {
   return parse(ss.str(), path, out, error);
 }
 
+bool checkMarkers(const Moment& m, const MarkerLookup& lookup,
+                  std::string& error) {
+  for (const Point& p : m.points) {
+    if (p.target != Target::Marker) continue;
+    float x, y;
+    if (!lookup || !lookup(p.ref, x, y)) {
+      error = "camera moment '" + m.name + "' looks at marker '" + p.ref +
+              "', which is not an object on this map";
+      return false;
+    }
+  }
+  return true;
+}
+
 bool checkMarkers(const Table& t, const MarkerLookup& lookup,
                   std::string& error) {
   for (const Moment& m : t.moments) {
-    for (const Point& p : m.points) {
-      if (p.target != Target::Marker) continue;
-      float x, y;
-      if (!lookup || !lookup(p.ref, x, y)) {
-        error = "camera moment '" + m.name + "' looks at marker '" + p.ref +
-                "', which is not an object on this map";
-        return false;
-      }
-    }
+    if (!checkMarkers(m, lookup, error)) return false;
   }
   return true;
 }
@@ -265,10 +297,13 @@ void setTableForTests(const Table& t) { globalTable() = t; }
 void loadGlobalOrDie(const std::string& path, const MarkerLookup& markers) {
   Table t;
   std::string error;
-  if (!loadFile(path, t, error) ||
-      (markers && !checkMarkers(t, markers, error))) {
+  if (!loadFile(path, t, error)) {
     Logger::error("Camera moments: " + error);
     std::exit(EXIT_FAILURE);
+  }
+  for (Moment& m : t.moments) {
+    m.onThisMap = !markers || checkMarkers(m, markers, error);
+    if (!m.onThisMap) Logger::info("Camera moments: not used here: " + error);
   }
   globalTable() = t;
   Logger::info("Camera moments: " + std::to_string(t.moments.size()) +
@@ -441,6 +476,14 @@ void Viewer::advance(float dtSeconds) {
   if (sinceServer > SILENCE_LIMIT || time >= current->duration() + 0.25f) {
     finish();
   }
+}
+
+float Viewer::cueAge(const char* name) const {
+  if (!current) return -1.0f;
+  for (const Cue& c : current->cues) {
+    if (c.name == name) return time >= c.at ? time - c.at : -1.0f;
+  }
+  return -1.0f;
 }
 
 void Viewer::finish() {
