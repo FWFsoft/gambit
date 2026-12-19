@@ -599,6 +599,7 @@ add_executable(test_bad_messages
     src/Text.cpp
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
+    src/WadeKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
