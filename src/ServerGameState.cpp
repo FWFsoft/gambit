@@ -979,6 +979,10 @@ void ServerGameState::freezeInputs() {
 
 bool ServerGameState::startCameraMoment(const std::string& name) {
   const int index = CameraMoments::table().indexOf(name);
+  if (index != 0 && !CameraMoments::table().byIndex(index)->onThisMap) {
+    Logger::error("Camera moment '" + name + "' is for another map");
+    return false;
+  }
   if (index == 0 || !moment.start(CameraMoments::table(), index)) {
     Logger::error("Camera moment '" + name + "' does not exist");
     return false;
