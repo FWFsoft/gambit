@@ -1,4 +1,5 @@
 #include "InputSystem.h"
+#include "TitleScreen.h"
 
 #include "Camera.h"
 #include "CameraMoment.h"
@@ -171,10 +172,22 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
     return;
   }
 
-  // TitleScreen: any key advances to the home screen. (First boot will go
-  // through the crash intro and tutorial first: their cards.)
+  // TitleScreen: any key (or pad button, which arrives as Enter) moves on.
+  // Not a modifier on its own, and not in the first moments: a key still
+  // down from launching the game.
   if (currentState == GameState::TitleScreen) {
-    gsm.transitionTo(GameState::MainMenu);
+    if (!titleGate.accepts(e.key)) return;
+    switch (Title::pressDestination(Title::firstBoot())) {
+      case Title::Destination::HomeScreen:
+        gsm.transitionTo(GameState::MainMenu);
+        break;
+      case Title::Destination::CrashIntro:
+        // The first-boot roll into the crash intro is the card "Press any
+        // button: crash intro into Wade waking up". Until it lands, home.
+        Logger::info("Title: first boot has no crash-intro path yet");
+        gsm.transitionTo(GameState::MainMenu);
+        break;
+    }
     return;
   }
 
@@ -610,6 +623,12 @@ void InputSystem::padMoveDirection(float& x, float& y) const {
 }
 
 void InputSystem::onUpdate(const UpdateEvent& e) {
+  if (GameStateManager::instance().getCurrentState() ==
+      GameState::TitleScreen) {
+    titleGate.tick(e.deltaTime);
+  } else {
+    titleGate.reset();
+  }
   // Buttons held through a menu do nothing until they are released.
   if (!padGameplayActive()) padStale |= padHeld;
   PadState::holding = padHeld != 0 ||

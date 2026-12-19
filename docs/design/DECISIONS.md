@@ -21,6 +21,111 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-18: One target for the zipped Windows client
+- **Decision:** `cmake --build build-win --config Release --target windows-zip`
+  builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`
+  (exes, DLLs, app-local Visual C++ runtime, assets, README.txt, VERSION.txt).
+  CI's windows-build job calls the same target; the PowerShell packaging step
+  is gone. The zip is built from an explicit list: assets come from
+  `git ls-files assets`, so settings.ini and test output cannot get in; a
+  missing DLL or readme stops the build. VERSION.txt marks a build with
+  uncommitted changes "-dirty". The zip still carries the old game name
+  (AlienArena-windows-...), for a human to decide. On macOS and Linux the
+  target stops with a message; PLAYTEST.md has the `gh` command that downloads
+  CI's latest zip.
+- **Pillars:** Tooling only; affects no pillar.
+- **Why:** Hand steps for a tester build drift from what CI ships. One script
+  has one copy of the logic. A cross-compiler was rejected: not worth the
+  weight for a build only Windows testers use.
+- **Status:** Built, needs review
+- **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
+  `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
+
+## 2026-12-18: Direct joins the host saved in Settings
+- **Decision:** Settings has a "Host address" field (IPv4 or host name, optional
+  `:port`, saved as `host=` in settings.ini, empty by default). In the lobby,
+  **Direct** on a client with no server of its own tries that host without
+  freezing the window ("Reaching ...", Cancel / Esc / B stops it, 4 s timeout).
+  When the host answers, a new client starts with `--direct <address>
+  --start-at-heroes` and the old window closes (the way Solo and Training
+  relaunch): it lands on hero select in the host's lobby, up to four humans
+  in one lobby, and keeps the "Connection lost" retry and rejoin token. If the
+  host has gone in between, the new client opens the lobby with a note
+  instead of exiting. Failures say what happened: no address saved, name not
+  found, no answer (is it running, is Tailscale on). A client started with
+  `--connect` keeps its connection and wins over the saved address.
+  Connect.bat is gone from the zip.
+- **Pillars:** Comradery in Competition (a tester joins the team's lobby in
+  two clicks, once set up); Clarity (every failure has a plain line, and the
+  attempt can be cancelled). No pillar traded against.
+- **Why:** Relaunch over in-process switching: the client's map, prediction
+  and systems are built around one server at startup, and the relaunch path
+  already exists. The attempt runs on a thread because name lookup and the
+  wait both block. Known gap: the server has no player cap, so a fifth human
+  joins (colors repeat) and a late joiner picks a hero and drops in at the
+  ship; nobody is left on a dead screen.
+- **Status:** Built, needs review (new text is in assets/text/en.txt)
+- **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
+  UISystem.cpp, client_main.cpp; PR for the "Direct" card.
+
+## 2026-12-18: First boot: the planet title with First Contact
+- **Decision:** The title screen is the crash intro's opening shot, the stars
+  and the planet with the intro's letterbox bars, held still, with "Press any
+  button to continue" in the lower bar, swelling about once a second (0.4 to
+  1.0 brightness, a sine; no hard on and off). First Contact plays from the
+  title and loops for as long as the player waits. Any key or pad button moves
+  on, except a modifier or lock key alone (Shift, Ctrl, Alt, Cmd, Caps Lock,
+  Num Lock) and anything in the first 0.35 s of the title (a key still down
+  from launching the game). A left click anywhere but on Settings and Quit
+  moves on too, except the click that gives the window focus. Esc never does. Today every press goes to the home screen. "Where a press
+  goes" is one function (`Title::pressDestination`, `include/TitleScreen.h`)
+  with a first-boot branch (the crash intro) for the next card, "Press any
+  button: crash intro into Wade waking up", which also needs the saved
+  first-boot flag; `Title::firstBoot()` is false until then.
+  - **Held still, not drifting.** The intro's sky drifts about 24 px over
+    its first 12.7 s; the title draws the shot at its starting position
+    (the same code, `Arena::Intro::drawOpeningShot`), so the intro, when it
+    follows, begins from exactly this picture with no jump. A drift on the
+    title would have to be unwound or jumped. The only motion is the prompt.
+  - **The game's name leaves the title.** The key art and the BLUE ZONE logo
+    are gone from the title; the planet shot has no name. The home screen,
+    one press later, still has both (it is unchanged). Not added back: the
+    card asks for the planet and the prompt only, and a logo over the shot
+    would break the match with the intro's first frame. Flagged for review:
+    if the name should show on the first screen, a small wordmark in the top
+    bar is the least invasive place.
+  - **Music on the way home.** The title plays First Contact, looping.
+    Pressing through to the home screen keeps the same track playing (no
+    restart); character select then crossfades to the lobby song as before.
+    A home screen reached from a match is silent, as before. The crash still
+    starts First Contact from the beginning (the next card makes it unbroken).
+    The old title song (`assets/music/landing_screen.ogg`) is no longer used.
+  - **The loop.** `first_contact.ogg` starts at full level within 50 ms and
+    its last 8 s fade from a mean level of 0.12 to 0.015 (not silence), 262 s
+    long. Looping it is a drop from the quiet tail to the loud opening: no
+    gap and no click (the sample step at the join is 0.036), but it is a cut,
+    not a crossfade. Nobody has listened to it.
+  - **Shown round at any window shape.** The UI is laid out at 1280x720 and
+    stretched; the title draws the shot at the window's smaller scale, centred
+    with black around it, so the planet is never an oval (the intro and the
+    home screen still stretch).
+- **Pillars:** Clarity (the first screen says what to do and nothing else
+  competes; a gentle prompt that is readable on black). Strategic Crunch and
+  Comradery are not touched. It serves the tone, "the fear of the unknown",
+  with the planet and the music before anything else. It trades away the
+  game's name on the first screen (see above).
+- **Why:** The brief for the first boot is tone: the planet, the music, one
+  instruction. Rejected: a slow drift (a jump into the intro), a logo over the
+  planet (not what the card asks for; the intro's first frame has none), a
+  fast blink (harsh; 1 Hz swell is gentle).
+- **Status:** Built, needs review
+- **Where:** `include/TitleScreen.h`, `src/TitleScreen.cpp`,
+  `include/IntroShot.h`, `src/ArenaIntro.cpp`, `src/UISystem.cpp`,
+  `src/InputSystem.cpp`, `src/MusicSystem.cpp`, `src/MusicDirector.cpp`,
+  `docs/design/MUSIC.md`, `assets/text/en.txt`
+  (`menu.title.press_any_key`: "Press any button to continue"),
+  `tests/test_title_screen.cpp`
+
 ## 2026-12-18: One-time tutorial prompts
 - **Decision:** a system for short on-screen prompts that teach one thing at
   the moment it matters, shown once per player. Prompts are **off by

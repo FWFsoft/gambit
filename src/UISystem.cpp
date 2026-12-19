@@ -36,10 +36,13 @@
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
+#include "IntroShot.h"
+#include "TitleScreen.h"
 #include "Text.h"
 #include "HomeScreen.h"
 #include "HomeTiles.h"
 #include "LobbyScreen.h"
+#include "HostAddress.h"
 #ifndef __EMSCRIPTEN__
 #include "SoloLaunch.h"
 #endif
@@ -60,14 +63,14 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
       showSettings(false),
       currentTime(0.0f),
       titleScreenBackground(nullptr),
-      titleMusic(nullptr),
+      titleShownAt(0.0f),
       hoveredCharacterId(0),
       selectedCharacterId(0),
       selectionAnimationTime(0.0f),
       keyboardFocusedIndex(-1),
       showCoordinates(false) {
   // Load settings; the music and sound systems (made before us) apply them.
-  settings.load(Settings::DEFAULT_FILENAME);
+  settings.load(Settings::path());
   publishAudio();
   EventBus::instance().publish(
       ControlSchemeChangedEvent{settings.modernControls});
@@ -75,14 +78,14 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   EventBus::instance().subscribe<NameplatesToggledEvent>(
       [this](const NameplatesToggledEvent& e) {
         settings.nameplates = e.on;
-        settings.save(Settings::DEFAULT_FILENAME);
+        settings.save(Settings::path());
       });
   // M / F2 (InputSystem): the same mute as the Settings checkbox, saved.
   EventBus::instance().subscribe<ToggleMuteEvent>(
       [this](const ToggleMuteEvent&) {
         settings.muted = !settings.muted;
         publishAudio();
-        settings.save(Settings::DEFAULT_FILENAME);
+        settings.save(Settings::path());
       });
 
   // Subscribe to keyboard events for navigation
@@ -96,38 +99,13 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
     Logger::error("Failed to load title screen background");
   }
 
-  // Load title screen music (SDL_mixer already initialized by MusicSystem)
-  titleMusic = Mix_LoadMUS("assets/music/landing_screen.ogg");
-  if (!titleMusic) {
-    Logger::error("Failed to load title screen music: " +
-                  std::string(Mix_GetError()));
-  }
-
-  // Subscribe to state changes to control title music
+  // The title's music (First Contact, looping) belongs to MusicSystem,
+  // which follows the game state and the player's volume and mute.
+  // The prompt's pulse starts from its dimmest each time the title shows.
   EventBus::instance().subscribe<GameStateChangedEvent>(
       [this](const GameStateChangedEvent& e) {
-        // Start title music when entering TitleScreen
-        if (e.newState == GameState::TitleScreen && titleMusic) {
-          Mix_VolumeMusic(64);                   // 50% volume
-          Mix_FadeInMusic(titleMusic, -1, 500);  // Loop forever, 500ms fade
-          Logger::info("Started title screen music");
-        }
-        // Fade out title music when leaving TitleScreen
-        else if (e.previousState == GameState::TitleScreen && titleMusic) {
-          Mix_FadeOutMusic(500);  // 500ms fade out
-          Logger::info("Faded out title screen music");
-        }
+        if (e.newState == GameState::TitleScreen) titleShownAt = currentTime;
       });
-
-  // If we're already in TitleScreen state (transition happened before UISystem
-  // was created), start the music now
-  if (GameStateManager::instance().getCurrentState() ==
-          GameState::TitleScreen &&
-      titleMusic) {
-    Mix_VolumeMusic(64);
-    Mix_FadeInMusic(titleMusic, -1, 500);
-    Logger::info("Started title screen music (initial state)");
-  }
 
   EventBus::instance().subscribe<RenderEvent>(
       [this](const RenderEvent& e) { onRender(e); });
@@ -157,11 +135,7 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   Logger::info("UISystem initialized");
 }
 
-UISystem::~UISystem() {
-  if (titleMusic) {
-    Mix_FreeMusic(titleMusic);
-  }
-}
+UISystem::~UISystem() {}
 
 void UISystem::onRender(const RenderEvent& e) { render(); }
 
@@ -227,6 +201,8 @@ void UISystem::render() {
       currentState != GameState::Paused) {
     showSettings = false;
   }
+
+  if (!showSettings) hostBufLoaded = false;  // read the saved host next time
 
   switch (currentState) {
     case GameState::TitleScreen:
@@ -329,27 +305,65 @@ void UISystem::render() {
 
 void UISystem::renderTitleScreen() {
   ImVec2 windowSize = ImGui::GetIO().DisplaySize;
+  const float shown = std::max(0.0f, currentTime - titleShownAt);
 
-  // Fullscreen background image
-  if (titleScreenBackground) {
-    ImGui::SetNextWindowPos(ImVec2(0, 0));
-    ImGui::SetNextWindowSize(windowSize);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::Begin("##TitleBackground", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground);
-
-    ImGui::Image((ImTextureID)(intptr_t)titleScreenBackground->getID(),
-                 windowSize);
-
-    ImGui::End();
-    ImGui::PopStyleVar();
+  // The crash intro's opening shot, at rest: the same drawing the intro
+  // starts with (ArenaIntro.cpp), so the two can join without a jump.
+  ImGui::SetNextWindowPos(ImVec2(0, 0));
+  ImGui::SetNextWindowSize(windowSize);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::Begin("##TitleBackground", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                   ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground);
+  ImDrawList* shot = ImGui::GetWindowDrawList();
+  // The UI is laid out at 1280x720 and stretched to the window, which would
+  // squash the planet in a 4:3 or a half-width window: keep the shot round
+  // by drawing it at the window's smaller scale, centred (black around it).
+  const ImVec2 fb = ImGui::GetIO().DisplayFramebufferScale;
+  const float fit = std::min(fb.x, fb.y);
+  const bool fitted = fb.x > 0.0f && fb.y > 0.0f &&
+                      (std::fabs(fb.x - fb.y) > 0.001f);
+  if (fitted) {
+    shot->AddRectFilled(ImVec2(0, 0), windowSize, IM_COL32(0, 0, 0, 255));
   }
+  const int firstVertex = shot->VtxBuffer.Size;
+  Arena::Intro::drawOpeningShot(shot, 0.0f);
+  Arena::Intro::drawLetterbox(shot);
+  if (fitted) {
+    const ImVec2 c(windowSize.x * 0.5f, windowSize.y * 0.5f);
+    for (int i = firstVertex; i < shot->VtxBuffer.Size; i++) {
+      ImDrawVert& v = shot->VtxBuffer[i];
+      v.pos.x = c.x + (v.pos.x - c.x) * fit / fb.x;
+      v.pos.y = c.y + (v.pos.y - c.y) * fit / fb.y;
+    }
+    // The sky is drawn larger than the shot: black out what spills past it.
+    const float halfW = windowSize.x * 0.5f * fit / fb.x;
+    const float halfH = windowSize.y * 0.5f * fit / fb.y;
+    const ImU32 black = IM_COL32(0, 0, 0, 255);
+    const ImVec2 big(windowSize.x + 200.0f, windowSize.y + 200.0f);
+    shot->AddRectFilled(ImVec2(-100.0f, -100.0f),
+                        ImVec2(big.x, c.y - halfH), black);
+    shot->AddRectFilled(ImVec2(-100.0f, c.y + halfH), big, black);
+    shot->AddRectFilled(ImVec2(-100.0f, c.y - halfH),
+                        ImVec2(c.x - halfW, c.y + halfH), black);
+    shot->AddRectFilled(ImVec2(c.x + halfW, c.y - halfH),
+                        ImVec2(big.x, c.y + halfH), black);
+  }
+  // Up from black, a little faster than the intro's own fade.
+  const float black = 1.0f - std::min(1.0f, shown / Title::FADE_IN_S);
+  if (black > 0.0f) {
+    shot->AddRectFilled(ImVec2(0, 0), windowSize,
+                        IM_COL32(0, 0, 0, static_cast<int>(black * 255.0f)));
+  }
+  ImGui::End();
+  ImGui::PopStyleVar(2);
 
-  // "Press any key to continue" prompt at bottom
+  // "Press any button to continue", a slow swell about once a second.
   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-  float yPos = windowSize.y * 0.92f;
+  // In the lower letterbox bar: black behind it, whatever the planet does.
+  float yPos = windowSize.y - Arena::Intro::LETTERBOX_H * 0.5f;
   ImGui::SetNextWindowPos(ImVec2(center.x, yPos), ImGuiCond_Always,
                           ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowBgAlpha(0.0f);
@@ -358,11 +372,13 @@ void UISystem::renderTitleScreen() {
 
   ImGui::Begin("##TitlePrompt", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs |
+                   ImGuiWindowFlags_AlwaysAutoResize);
 
-  // Pulsing text effect
-  float alpha = 0.6f + 0.4f * sinf(currentTime * 3.0f);
-  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, alpha));
+  const float alpha =
+      Title::promptAlpha(shown) * (1.0f - black);
+  ImGui::SetWindowFontScale(1.35f);
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.92f, 0.95f, 1.0f, alpha));
   ImGui::TextUnformatted(Text::cstr(Text::Id::MenuPressAnyKey));
   ImGui::PopStyleColor();
   ImGui::PopStyleVar();
@@ -398,9 +414,24 @@ void UISystem::renderTitleScreen() {
   ImGui::End();
   ImGui::PopStyleVar();
 
+  titleFocusedS = SDL_GetKeyboardFocus() != nullptr
+                      ? titleFocusedS + ImGui::GetIO().DeltaTime
+                      : 0.0f;
+
   // Render settings panel if open
   if (showSettings) {
     renderSettingsPanel();
+    return;
+  }
+
+  // A click anywhere but on the buttons is a press too. It goes the way a
+  // pad button does, as Enter, so the same rules apply (Title::PressGate).
+  // The click that gives the window focus arrives here as well (ImGui's SDL
+  // backend turns that on), so the window must have had focus for a moment.
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+      !ImGui::GetIO().WantCaptureMouse &&
+      Title::clickCounts(titleFocusedS)) {
+    EventBus::instance().publish(KeyDownEvent{SDLK_RETURN});
   }
 }
 
@@ -1239,7 +1270,9 @@ void UISystem::renderHomeScreen() {
         if (LobbyScreen::playOpensLobby(platform)) {
           showLobby = true;
           lobbyNoteShown = false;
-          lobbyFocus = LobbyScreen::startingMode(HomeScreen::embeddedServer);
+          lobbyFocus = LobbyScreen::startingMode(
+              HomeScreen::embeddedServer,
+              HostAddress::parse(settings.hostAddress).ok);
         } else {
           GameStateManager::instance().transitionTo(GameState::CharacterSelect);
         }
@@ -1378,20 +1411,36 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
   ImGui::Dummy(ImVec2(0, 6.0f * scale));
   const bool linkDown =
       reconnect && reconnect->phase() == ClientReconnect::Phase::Retrying;
-  const bool showNote = linkDown || lobbyNoteShown;
-  const Text::Id noteId = linkDown ? Text::Id::LobbyLinkLost : lobbyNote;
-  if (showNote) {
+#ifndef __EMSCRIPTEN__
+  const bool joining = directJoin.trying();
+#else
+  const bool joining = false;
+#endif
+  // One line: the attempt in flight, else the link, else the last answer.
+  std::string line;
+  if (joining) {
+    line = Text::fmt(Text::Id::LobbyDirectTrying, {{"host", directAddress}});
+  } else if (linkDown) {
+    line = Text::get(Text::Id::LobbyLinkLost);
+  } else if (lobbyNoteShown) {
+    line = lobbyNote;
+  }
+  if (!line.empty()) {
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const ImVec2 size = ImGui::CalcTextSize(Text::cstr(noteId));
+    const ImVec2 size = ImGui::CalcTextSize(line.c_str());
     const float pad = 6.0f * scale;
     dl->AddRectFilled(ImVec2(at.x - pad, at.y - pad * 0.5f),
                       ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
                       IM_COL32(8, 12, 20, 225), 3.0f);
     dl->AddRect(ImVec2(at.x - pad, at.y - pad * 0.5f),
                 ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
-                IM_COL32(255, 128, 100, 140), 3.0f);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
-    ImGui::TextUnformatted(Text::cstr(noteId));
+                joining ? IM_COL32(70, 200, 255, 140)
+                        : IM_COL32(255, 128, 100, 140),
+                3.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, joining
+                                             ? ImVec4(0.8f, 0.95f, 1.0f, 1.0f)
+                                             : ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
+    ImGui::TextUnformatted(line.c_str());
     ImGui::PopStyleColor();
   } else {
     ImGui::Dummy(ImVec2(0, ImGui::GetTextLineHeight()));
@@ -1402,8 +1451,46 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
   ImGui::SetCursorPosX(4.0f);
   bool back = ImGui::Button(Text::cstr(Text::Id::HomeBack),
                             ImVec2(110.0f * scale, 30.0f * scale));
+  // While Direct is reaching for the host: Cancel, beside Back (Esc / B too).
+  bool cancel = false;
+  if (joining) {
+    ImGui::SameLine();
+    cancel = ImGui::Button(Text::cstr(Text::Id::LobbyDirectCancel),
+                           ImVec2(110.0f * scale, 30.0f * scale));
+  }
   ImGui::End();
   ImGui::PopStyleVar();
+
+#ifndef __EMSCRIPTEN__
+  // The attempt's answer, once it has one. The window never waited for it.
+  if (cancel || back) {
+    directJoin.cancel();
+    if (cancel) lobbyFocus = LobbyScreen::Mode::Direct;  // the button had it
+  }
+  switch (directJoin.state()) {
+    case DirectJoin::State::Reached:
+      directJoin.cancel();
+      if (startDirectClient(directAddress)) {
+        window->close();  // only once the new process is running
+        return;
+      }
+      lobbyNote = Text::get(Text::Id::LobbyDirectLaunchFailed);
+      lobbyNoteShown = true;
+      break;
+    case DirectJoin::State::NotFound:
+    case DirectJoin::State::NoAnswer:
+      lobbyNote = Text::fmt(
+          directJoin.state() == DirectJoin::State::NotFound
+              ? Text::Id::LobbyDirectNotFound
+              : Text::Id::LobbyDirectNoAnswer,
+          {{"host", directAddress}});
+      lobbyNoteShown = true;
+      directJoin.cancel();
+      break;
+    default:
+      break;
+  }
+#endif
 
   if (back) {
     showLobby = false;
@@ -1421,8 +1508,10 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
                ? LobbyScreen::Link::GaveUp
                : LobbyScreen::Link::Online;
   }
+  const HostAddress::Parsed saved = HostAddress::parse(settings.hostAddress);
   switch (LobbyScreen::modeAction(mode, HomeScreen::embeddedServer,
-                                  MatchDirector::trainingMode, link)) {
+                                  MatchDirector::trainingMode, link, saved.ok,
+                                  joining)) {
     case LobbyScreen::Action::None:
       break;
     case LobbyScreen::Action::RelaunchTraining:
@@ -1432,7 +1521,7 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
         break;
       }
 #endif
-      lobbyNote = Text::Id::LobbyTrainingFailed;
+      lobbyNote = Text::get(Text::Id::LobbyTrainingFailed);
       lobbyNoteShown = true;
       break;
     case LobbyScreen::Action::GoToHeroSelect:
@@ -1446,9 +1535,18 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
       break;
     case LobbyScreen::Action::LinkLost:
       break;  // the line is already up
-    case LobbyScreen::Action::NoHost:
-      lobbyNote = Text::Id::LobbyNoHost;
+    case LobbyScreen::Action::NoAddress:
+      lobbyNote = Text::get(Text::Id::LobbyNoAddress);
       lobbyNoteShown = true;
+      break;
+    case LobbyScreen::Action::Joining:
+      break;  // the line is already up, with Cancel
+    case LobbyScreen::Action::JoinHost:
+#ifndef __EMSCRIPTEN__
+      directAddress = HostAddress::display(saved);
+      Logger::info("Direct: trying " + directAddress);
+      directJoin.start(saved.host, saved.port);
+#endif
       break;
   }
 }
@@ -1628,7 +1726,7 @@ void UISystem::renderSettingsPanel() {
     finished = true;
   }
   if (changed) publishAudio();
-  if (finished) settings.save(Settings::DEFAULT_FILENAME);
+  if (finished) settings.save(Settings::path());
 
   ImGui::SeparatorText(Text::cstr(Text::Id::SettingsControls));
   int scheme = settings.modernControls ? 1 : 0;
@@ -1642,15 +1740,59 @@ void UISystem::renderSettingsPanel() {
     settings.modernControls = scheme == 1;
     EventBus::instance().publish(
         ControlSchemeChangedEvent{settings.modernControls});
-    settings.save(Settings::DEFAULT_FILENAME);
+    settings.save(Settings::path());
   }
 
   ImGui::SeparatorText(Text::cstr(Text::Id::SettingsDisplay));
   if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsNameplates), &settings.nameplates)) {
     if (arenaView) arenaView->setNameplates(settings.nameplates);
-    settings.save(Settings::DEFAULT_FILENAME);
+    settings.save(Settings::path());
   }
   ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsNameplatesTip));
+
+#ifndef __EMSCRIPTEN__  // the browser build has no Direct
+  // Direct: the host the lobby joins. Typed text goes to the field and not
+  // to the game (the window withholds keys from the game while it is
+  // active); saved when you leave the field, if it reads as an address.
+  ImGui::SeparatorText(Text::cstr(Text::Id::SettingsDirect));
+  if (!hostBufLoaded) {
+    std::snprintf(hostBuf, sizeof(hostBuf), "%s", settings.hostAddress.c_str());
+    hostBufLoaded = true;
+    hostBad = false;
+  }
+  // A pad cannot type: the field shows the saved host, read only, and is
+  // skipped by navigation, so a controller user moves straight past it.
+  const bool padOnly = PadState::active;
+  ImGui::TextUnformatted(Text::cstr(Text::Id::SettingsHost));
+  ImGui::SetNextItemWidth(-1);
+  if (padOnly) ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+  ImGui::InputTextWithHint(
+      "##HostAddress", Text::cstr(Text::Id::SettingsHostHint), hostBuf,
+      sizeof(hostBuf),
+      padOnly ? ImGuiInputTextFlags_ReadOnly : ImGuiInputTextFlags_None);
+  const bool hostEdited = ImGui::IsItemDeactivatedAfterEdit();
+  if (padOnly) ImGui::PopItemFlag();
+  ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsHostTip));
+  if (hostEdited && !padOnly) {
+    const HostAddress::Parsed parsed = HostAddress::parse(hostBuf);
+    if (parsed.ok || parsed.empty) {
+      hostBad = false;
+      settings.hostAddress = parsed.empty ? "" : HostAddress::trim(hostBuf);
+      std::snprintf(hostBuf, sizeof(hostBuf), "%s",
+                    settings.hostAddress.c_str());
+      settings.save(Settings::path());
+    } else {
+      hostBad = true;  // keep what was saved; the line says why
+    }
+  }
+  if (hostBad) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
+    ImGui::TextWrapped("%s", Text::cstr(Text::Id::SettingsHostBad));
+    ImGui::PopStyleColor();
+  } else if (padOnly) {
+    ImGui::TextDisabled("%s", Text::cstr(Text::Id::SettingsHostPad));
+  }
+#endif
 
   ImGui::Spacing();
   ImGui::Separator();
@@ -2511,6 +2653,13 @@ void UISystem::renderObjectiveActivity() {
   ImGui::End();
 }
 
+void UISystem::openLobby(const std::string& note) {
+  showLobby = true;
+  lobbyNote = note;
+  lobbyNoteShown = !note.empty();
+  lobbyFocus = LobbyScreen::Mode::Direct;
+}
+
 bool UISystem::closeTopOverlay(GameState state) {
   // Esc on the lost-connection panel: back to the menu once it gave up (it
   // never opens the pause menu behind it).
@@ -2521,6 +2670,13 @@ bool UISystem::closeTopOverlay(GameState state) {
     return true;
   }
   if (showLobby) {
+#ifndef __EMSCRIPTEN__
+    if (directJoin.trying()) {  // Esc / B: stop reaching, stay in the lobby
+      directJoin.cancel();
+      lobbyFocus = LobbyScreen::Mode::Direct;  // Esc moved focus off it
+      return true;
+    }
+#endif
     showLobby = false;
     return true;
   }

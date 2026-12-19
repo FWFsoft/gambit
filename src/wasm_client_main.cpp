@@ -58,7 +58,7 @@ int main(int argc, char* argv[]) {
   // Pick the text language before anything reads text (include/Text.h).
   {
     Settings saved;
-    saved.load(Settings::DEFAULT_FILENAME);
+    saved.load(Settings::path());
     Text::setLocale(saved.language);
   }
   Logger::info("=== WASM Client Starting ===");
