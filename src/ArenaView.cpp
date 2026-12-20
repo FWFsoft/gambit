@@ -3598,7 +3598,6 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool diverMarking = diver && !view.dying && !diverLatched &&
                       view.state.state == static_cast<uint8_t>(EnemyState::Attack);
   // The H4 questions (#126).
-  const bool bruiserKind = kind == Arena::EnemyKind::VenoxaridBruiser;
   const bool hexTotemKind = kind == Arena::EnemyKind::VenoxaridHexTotem;
   const bool burnerKind = kind == Arena::EnemyKind::MagnarokBurner;
   const bool hexPlanted = hexTotemKind && !view.dying &&
@@ -3607,10 +3606,10 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       burnerKind && (view.state.flags2 & EnemyFlags2::BurnerQuenched) != 0;
   const char* actorName = breached ? "VenoxaridJuggernautBreached"
                           : burnerQuenched ? "MagnarokBurnerQuenched"
-                          // A Hex totem is carried in by a hexer (on a
-                          // Channeler's body) until it is planted.
+                          // A Hex totem is carried in by a hexer until it is
+                          // planted.
                           : hexTotemKind && !hexPlanted && !view.dying
-                              ? "VenoxaridChanneler"
+                              ? "VenoxaridHexer"
                               : Arena::enemyActorName(kind, elite);
   // An instance mob with a sheet of its own (Boss 2's Overlord).
   const char* ownMobActor =
@@ -3827,12 +3826,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     tint = multiplyColor(tint, IM_COL32(255, 245, 210, 255));
   }
 
-  // The H4 questions (#126) borrow other enemies' bodies until their
-  // models are made: each gets its own tint, and its mechanic is drawn on
-  // the ground, so none reads as the enemy it borrows from.
-  if (bruiserKind) {
-    tint = multiplyColor(tint, IM_COL32(255, 135, 125, 255));
-  }
+  // The H4 questions (#126): each one's mechanic is drawn on the ground.
   if (hexTotemKind && !view.dying) {
     const int debuff = (view.state.flags2 & EnemyFlags2::HexDebuffMask) >>
                        EnemyFlags2::HexDebuffShift;
@@ -3841,9 +3835,6 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     const ImU32 col = debuff == 0   ? IM_COL32(120, 190, 255, 255)
                       : debuff == 1 ? IM_COL32(185, 135, 255, 255)
                                     : IM_COL32(255, 85, 85, 255);
-    // The hexer carrying it is a Channeler's body: violet, so it does not
-    // read as a Channeler.
-    if (!hexPlanted) tint = multiplyColor(tint, IM_COL32(205, 150, 255, 255));
     if (hexPlanted) {
       const float pulse = 0.5f + 0.5f * std::sin(view.animTime * 3.0f);
       const float r = Arena::Tuning::HEX_FIELD_RADIUS;

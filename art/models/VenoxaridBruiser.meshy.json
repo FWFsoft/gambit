@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "name": "VenoxaridBruiser",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "VenoxaridBruiser_front_gpt.png",
+    "VenoxaridBruiser_back_gpt.png"
+  ],
+  "from_task": null,
+  "task_id": "01a29200-cbcd-77d9-bece-c791cf32654f",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "VenoxaridBruiser",
+  "saved": "2026-12-19"
+}

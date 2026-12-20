@@ -425,8 +425,15 @@ one per role, each told apart by body plan and pose, not just size:
   carry the genus glow. Channelling, its arms open in a wide V either
   side of the halo. (The brief's hype man with a megaphone was dropped
   for this model.)
-- **Bruiser: the Elite.** The Bruiser role uses the existing Elite body
-  (decided 2026-11-28); no new model.
+- **Bruiser: one giant fist.** As tall as the Elite and much wider,
+  hunched, the head sunk between spiked shoulders. Lopsided: the right
+  forearm and fist, cast in iron and chained, are twice the left and hang
+  by his knees. The fist swings the haymaker. (Until 2026-12-19 he borrowed
+  the Elite's body, tinted red.)
+- **Hexer: the totem bearer.** Small, skinny and stooped under a tall empty
+  carrying rack that rises well above its head, hooks and chains hanging
+  from it. Same cult and colours as the Channeler; the square rack against
+  its round halo tells them apart. One hand on a strap, the other arm out.
 - **Juggernaut: the wall.** Twice a hero, upright and top-heavy, in purple
   riot plate bolted from scrap: a chest slab with the gang's glyph, stacked
   square pauldrons, plated shins, flat where the Elite is spiked. A second

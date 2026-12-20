@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "name": "VenoxaridHexer",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "VenoxaridHexer_front_gpt.png",
+    "VenoxaridHexer_back_gpt.png"
+  ],
+  "from_task": null,
+  "task_id": "01a29202-a957-7718-baf2-7d2bce1c1522",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "VenoxaridHexer",
+  "saved": "2026-12-19"
+}

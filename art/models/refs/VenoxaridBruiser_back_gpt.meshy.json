@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a291fe-870a-74d7-b2fe-1e3e467671ab",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "The exact same character seen directly from behind, back view, turnaround sheet style. Same neutral A-pose, same proportions, same scale and framing, same costume, colours and rendering. The giant iron-knuckled arm is the character's right arm, so from behind it appears on the right side of the picture. The back of the sleeveless black leather vest is plain with metal shoulder spikes. Plain pure white background, no ground, no cast shadow, no text.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridBruiser_front_gpt.png"
+ ]
+}

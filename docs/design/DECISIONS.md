@@ -21,6 +21,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: The Bruiser and the Hexer get their own bodies (#179)
+- **Decision:** the Bruiser and the hexer that carries the Hex totem in no
+  longer borrow the Elite's and the Channeler's bodies, and their red and
+  violet tints are gone. The Bruiser is hunched and lopsided, with one
+  giant iron-cast fist; his attack is the thugs' overhand right, swung with
+  it. The Hexer is small and stooped under a tall empty carrying rack, one
+  hand on a strap. Both reuse existing clips (the thugs', the Channeler's)
+  with a posture of their own. No rules or numbers changed.
+- **Pillars:** Clarity: shape tells them apart now, not a tint that hit
+  flashes and coloured light can hide, and the fist says which hand to
+  watch. Others neutral.
+- **Why:** #179. This reverses "Bruiser: the Elite, no new model"
+  (2026-11-28). The concept pictures came from an image model (GPT Image)
+  through Meshy, with our own Elite and Channeler as references, because
+  the team has no artist. The silhouette check flags neither as a
+  look-alike. The closest pair is the Bruiser and the Elite, same gang and
+  same height, seen side on. A Hexer with both hands on the straps was
+  rejected: its outline matched Mina and MILES.
+- **Open:** the carried totem is still not drawn in the rack. Neither enemy
+  is on Instance 0's route: its Hexers still wear the Channeler's body and
+  its Ringleader the Elite's.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_bruiser.py`,
+  `venoxarid_hexer.py`, `tools/sprite_forge/skin.py` (`bolted`),
+  `art/models/VenoxaridBruiser.glb`, `VenoxaridHexer.glb`,
+  `src/ArenaData.cpp`, `src/ArenaView.cpp`;
+  before and after: `docs/design/img/bruiser-hexer.png`
+
 ## 2026-12-19: Wade idles in a Mixamo boxer's stance
 - **Decision:** Wade's idle is now a Mixamo boxing idle, the whole loop at
   its own speed (20 frames at 9 fps): bladed, knees bent, arms up, with the
