@@ -58,19 +58,16 @@ Notes:
   code.
 - GuardRelease (the counter out of Guard) reuses `cross`.
 - Sitting covers the stool and taking a call (PickCall plays while seated).
-- Run, hit and death are not on this list: his current ones stay. His idle
-  is now a stance from the `step` take (frame 8, with a bounce and a weight
-  shift added in code), so it needs no download of its own. If a better
-  Mixamo boxing idle is wanted later (search "boxing idle"), same settings,
-  save as `Wade_idle.fbx`, retarget as above and point `IDLE_TAKE` in
-  `_wade_mesh.py` at it.
+- The idle is a Mixamo boxing idle (search "boxing idle"), retargeted as
+  `Wade_idle.json` and played whole. Run, hit and death are not on this
+  list: his current ones stay.
 
 ## How the takes are used
 
 `tools/sprite_forge/actors/_wade_mesh.py`, `MOCAP_KIT`, names each clip's
 window of its take, frame count and fps. His idle is a Mixamo boxer stance,
-so each clip eases in from his idle stance and back out to it (`blend`); the held states (guard, knockdown, sit) ease in only and
-hold their last frame. The client (`src/ArenaView.cpp`) plays the
+so each clip eases in from his idle stance and back out to it (`blend`);
+the held states (guard, knockdown, sit) ease in only and hold their last frame. The client (`src/ArenaView.cpp`) plays the
 knockdown, the stool and the guard from his kit bits (WADE_DOWN_BIT,
 WADE_SITTING_BIT, WADE_GUARD_BIT) for as long as the server holds them.
 
