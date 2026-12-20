@@ -3,7 +3,7 @@
 // The host password (card "Optional password for a hosted server").
 //
 // What goes over the wire, before the server accepts a connection (all of it
-// on ENet channel 0, first byte below PacketType's range so nothing else can
+// on ENet channel 0, first byte above PacketType's range so nothing else can
 // be mistaken for it):
 //
 //   server -> peer  CHALLENGE  [0xA1][salt 16][nonce 32]   (locked server)

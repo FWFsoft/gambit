@@ -44,12 +44,15 @@ int main(int argc, char* argv[]) {
     std::string arg = argv[i];
     if (arg == "--allow-debug") ServerGameState::debugCommandsAllowed = true;
     if (arg == "--map" && i + 1 < argc) mapPath = argv[++i];
-    if (arg == "--password-file" && i + 1 < argc) passwordFile = argv[++i];
     // Refuse the mistakes that would leave the server open or show the
-    // password in a process list.
-    if (arg == "--password-file" && i + 1 >= argc) {
-      Logger::error("--password-file needs a file name");
-      return EXIT_FAILURE;
+    // password in a process list. An empty name is one: a script whose
+    // variable was not set.
+    if (arg == "--password-file") {
+      if (i + 1 < argc) passwordFile = argv[++i];
+      if (passwordFile.empty()) {
+        Logger::error("--password-file needs a file name");
+        return EXIT_FAILURE;
+      }
     }
     if (arg == "--password" || arg.rfind("--password=", 0) == 0) {
       Logger::error(
