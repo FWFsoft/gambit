@@ -12,6 +12,10 @@ pull), so they show how often a player sees each body in one run.
 
 ## Who shares a body today
 
+*Update 2026-12-19: the Cutter, the Altar Chosen and the Altar Fiend now
+have their own bodies (numbers 1 to 3 of the ranked list below), with no
+tint. The table shows how it was before.*
+
 | Body (model) | Wears it | On the route | How they are told apart |
 |---|---|---|---|
 | **VenoxaridElite** | Enforcer (seg 1), **Cutter** (seg 3), **Ringleader** (seg 1-3) | 20 + 20 + 6 = **46** | Cutter: white paint tint. Ringleader: gold, drawn 1.35x |
@@ -61,7 +65,7 @@ Ranked by what each adds: how often it is on screen, how different its
 answer is from the kind it shares a body with (Clarity), and how much of
 the story it carries.
 
-1. **The Altar Fiend (Boss 3).** The end of the instance, on a Chain
+1. **The Altar Fiend (Boss 3).** *Done 2026-12-19.* The end of the instance, on a Chain
    Warden's body. *Look:* the thing the altar was built to call: taller
    than the Juggernaut, gaunt and long-armed, black basalt skin cracked
    with the altar's red light (the same red as the court's light and the
@@ -70,13 +74,13 @@ the story it carries.
    Colossus was to its conduits). It should never read as a hero, so not
    Mordryn's demon. Poses: idle, walk, melee, a two-arm cast (Altar
    Rite), a death.
-2. **Cutter.** 20 on the route, all of segment 3's trash, on the
+2. **Cutter.** *Done 2026-12-19.* 20 on the route, all of segment 3's trash, on the
    Enforcer's body. *Look:* a lean, painted Venoxarid cultist: bare
    arms in white ritual paint (bands and handprints), a hooked blade in
    each hand, a cloth hood, hunched forward. Lighter and faster-looking
    than the Enforcer's armoured brawler, so seg 1 and seg 3 read as two
    different gangs, the second one devoted.
-3. **Altar Chosen.** Only 3 on the route, but each one casts Toxic
+3. **Altar Chosen.** *Done 2026-12-19.* Only 3 on the route, but each one casts Toxic
    Surge, the lines a player must read. *Look:* a robed priest taller
    than the Hexer, a bone mask, a censer or a burning staff held high
    (the cast reads from the raised arm), toxic green smoke from the

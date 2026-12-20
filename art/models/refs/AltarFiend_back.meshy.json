@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a29222-1063-725a-8665-45cc41f7e34a",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "The exact same character seen directly from behind, back view, turnaround sheet style. Same neutral A-pose, same proportions, same scale and framing, same costume, colours and rendering. Plain pure white background, no ground, no cast shadow, no text, no smoke. A spine of jagged basalt slabs runs down the back with red light in the cracks. The stone crown is seen from behind. Shackles and short hanging chains on both wrists.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "AltarFiend_front.png"
+ ]
+}

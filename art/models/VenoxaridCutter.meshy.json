@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "name": "VenoxaridCutter",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "VenoxaridCutter_front.png",
+    "VenoxaridCutter_back.png"
+  ],
+  "from_task": null,
+  "task_id": "01a29225-d995-76d2-96d5-78909449235a",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "VenoxaridCutter",
+  "saved": "2026-12-19"
+}

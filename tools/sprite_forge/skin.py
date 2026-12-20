@@ -588,6 +588,73 @@ class Skin:
         _set_coords(self.obj.data, _apply(self.rest, self.idx, self.w, mats))
 
 
+def grade(skin, gain, saturation):
+    """Darken and grey a body's own texture, where Meshy's version came back
+    lighter or browner than the concept art. Changes the loaded image only."""
+    images = {n.image for m in skin.albedo_mats if m.node_tree
+              for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
+    assert images, "grade: the body has no texture"
+    for image in images:
+        px = np.empty(len(image.pixels), dtype=np.float32)
+        image.pixels.foreach_get(px)
+        rgba = px.reshape(-1, 4)
+        grey = rgba[:, :3] @ np.array((0.299, 0.587, 0.114), np.float32)
+        rgba[:, :3] = np.clip(
+            (grey[:, None] + (rgba[:, :3] - grey[:, None]) * saturation) * gain, 0, 1)
+        image.pixels.foreach_set(px)
+        image.update()
+
+
+def light_faces(model, skin, path, height, front, back, material, is_lit, yaw=0.0, widen=1):
+    """Make the parts that glow in the concept art glow on the model.
+
+    Meshy strips light out of its textures, so a body lit from inside (the
+    Altar Fiend's cracks) comes back dark. This lays the front and back
+    concept pictures over the mesh, matching their outlines, and gives every
+    face whose picture is lit to `material` (a glow material: no shadow, no
+    ink). is_lit(rgb) takes an Nx3 array of 0-255 and returns N booleans.
+    widen grows the lit lines to that many picture pixels: a crack thinner
+    than an art pixel only shows as specks.
+    Returns how many faces were lit."""
+    from PIL import Image, ImageFilter
+    obj, v = load_mesh(path, height, yaw)
+    me = obj.data
+    tri = np.empty(len(me.loops), dtype=np.int64)
+    me.loops.foreach_get("vertex_index", tri)
+    assert len(tri) == 3 * len(me.polygons), f"{path}: not all triangles"
+    assert len(me.polygons) == len(skin.obj.data.polygons)
+    corners = v[tri.reshape(-1, 3)]
+    centre = corners.mean(1)
+    facing = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])[:, 1]
+    lit = np.zeros(len(centre), dtype=bool)
+    low, high = v.min(0), v.max(0)
+    for picture, flip, seen in ((front, False, facing < 0), (back, True, facing >= 0)):
+        rgb = np.asarray(Image.open(picture).convert("RGB")).astype(np.int32)
+        ys, xs = np.nonzero(rgb.min(2) < 200)          # on a white page
+        u = (centre[:, 0] - low[0]) / (high[0] - low[0])
+        if flip:
+            u = 1.0 - u
+        t = (high[2] - centre[:, 2]) / (high[2] - low[2])
+        px = np.round(xs.min() + u * (xs.max() - xs.min())).astype(int)
+        py = np.round(ys.min() + t * (ys.max() - ys.min())).astype(int)
+        mask = is_lit(rgb.reshape(-1, 3)).reshape(rgb.shape[:2])
+        if widen > 1:
+            grown = Image.fromarray(mask.astype(np.uint8) * 255)
+            mask = np.asarray(grown.filter(ImageFilter.MaxFilter(widen))) > 0
+        lit |= seen & mask[py, px]
+    bpy.data.objects.remove(obj, do_unlink=True)
+    slot = len(skin.id_mats)
+    skin.obj.data.materials.append(model.materials[material].bmat)
+    skin.id_mats.append(model.materials[material].bmat)
+    skin.albedo_mats.append(model.materials[material].bmat)
+    index = np.empty(len(lit), dtype=np.int32)
+    skin.obj.data.polygons.foreach_get("material_index", index)
+    index[lit] = slot
+    skin.obj.data.polygons.foreach_set("material_index", index)
+    skin.obj.data.update()
+    return int(lit.sum())
+
+
 def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
             tails=HUMANOID_TAILS, down=HUMANOID_DOWN, level=HUMANOID_LEVEL,
             cache=True, log=print, centre_x=0.0, hands=False, collars=False,

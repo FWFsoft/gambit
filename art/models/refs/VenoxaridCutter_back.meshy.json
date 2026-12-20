@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a29222-ce1a-74aa-ba89-0d1e1304b43b",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "The exact same character seen directly from behind, back view, turnaround sheet style. Same neutral A-pose, same proportions, same scale and framing, same costume, colours and rendering. Plain pure white background, no ground, no cast shadow, no text, no smoke. The pointed bone-white hood is seen from behind with its ragged hem on the shoulders, crimson wraps cross the bare spotted back, and a ragged loincloth hangs behind. Both hooked sickles point outward, away from the body.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridCutter_front.png"
+ ]
+}

@@ -21,6 +21,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: Segment 3 gets its own bodies: Cutter, Altar Chosen, Altar Fiend
+- **Decision:** the three no longer borrow the Elite's, the Channeler's and
+  the Warden's bodies, and their tints are gone. The Cutter is a hooded
+  cultist with two hooked sickles. The Altar Chosen is a tall masked priest
+  who holds a green censer straight out, and high when casting. The Altar
+  Fiend is a crowned basalt giant lit red from inside, and throws both
+  claws wide over his crown for every windup, and for his roar. No rules, numbers or drawn
+  scales (1.0, 1.3, 1.5) changed. The reveal camera is aimed higher and
+  pushes in less (zoom 1.05, was 1.3): it cut off his head and claws.
+- **Pillars:** Clarity: segment 3's trash, its must-kick caster and the last
+  boss are told apart by shape, not by a tint that the court's red light
+  shifts. Others neutral.
+- **Why:** numbers 1 to 3 in `INSTANCE0_MODEL_AUDIT.md`. Made as the Bruiser
+  and the Hexer were: GPT Image concepts through Meshy, as we have no
+  artist. Meshy takes light out of its textures, so the Fiend's glowing
+  cracks are put back from the concept pictures (`skin.light_faces`).
+- **Open:** the silhouette check flags neither the Cutter nor the Fiend, but
+  the Chosen is just over the limit (0.72) side on, against Gravon (0.74)
+  and the Hex totem (0.72). With the arm down it was much worse (Jeff,
+  0.78). The check measures the sheet before the game draws the Chosen 1.3
+  times larger.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/altar_fiend.py`,
+  `venoxarid_cutter.py`, `venoxarid_chosen.py`, `tools/sprite_forge/skin.py`
+  (`light_faces`, `grade`), `src/ArenaData.cpp` (`instanceMobActor`),
+  `src/ArenaView.cpp` (the roar), `assets/camera_moments.csv`;
+  in the game: `docs/design/img/segment3-bodies.png`
+
 ## 2026-12-19: The Bruiser and the Hexer get their own bodies (#179)
 - **Decision:** the Bruiser and the hexer that carries the Hex totem in no
   longer borrow the Elite's and the Channeler's bodies, and their red and

@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "name": "VenoxaridChosen",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "VenoxaridChosen_front.png",
+    "VenoxaridChosen_back.png"
+  ],
+  "from_task": null,
+  "task_id": "01a29227-13aa-73f2-a546-84001d6082db",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "VenoxaridChosen",
+  "saved": "2026-12-19"
+}

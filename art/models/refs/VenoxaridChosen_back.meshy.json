@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a29223-b42e-7270-a3e5-e16b056a93d0",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "The exact same character seen directly from behind, back view, turnaround sheet style. Same neutral A-pose, same proportions, same scale and framing, same costume, colours and rendering. Plain pure white background, no ground, no cast shadow, no text, no smoke. The censer is in the character's right hand, so from behind it is on the right side of the picture. The tall split mitre is seen from behind. The robe falls straight to the floor with one long painted bone-white banner down the back.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridChosen_front.png"
+ ]
+}
