@@ -212,6 +212,7 @@ add_executable(Server
     src/ServerGameState.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
+    src/WadePilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -318,6 +319,7 @@ add_executable(Client
     src/NetworkServer.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/WadePilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -442,6 +444,7 @@ add_executable(ArenaSim
     src/ServerGameState.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
+    src/WadePilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -490,6 +493,7 @@ add_executable(test_camera_moment
     src/ServerGameState.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
+    src/WadePilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -535,6 +539,7 @@ add_executable(test_run_exit
     src/ServerGameState.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
+    src/WadePilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -580,6 +585,7 @@ add_executable(test_bad_messages
     src/ServerGameState.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
+    src/WadePilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -624,6 +630,7 @@ add_executable(test_boss_reveal
     src/ServerGameState.cpp
     src/CameraMoment.cpp
     src/CrewPilot.cpp
+    src/WadePilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -1426,6 +1433,26 @@ add_test(NAME CrewDodge COMMAND test_crew_dodge
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 
+# Wade's CPU pilot: its main decisions (WadePilot).
+add_executable(test_wade_pilot
+    tests/test_wade_pilot.cpp
+    src/WadePilot.cpp
+    src/CrewBrain.cpp
+    src/CrewNav.cpp
+    src/CollisionSystem.cpp
+    src/ObjectiveSystem.cpp
+    src/EffectManager.cpp
+    src/Effect.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AnimationController.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_wade_pilot PRIVATE include tests)
+target_link_libraries(test_wade_pilot PRIVATE spdlog::spdlog SDL2::SDL2 ${CREW_AI_LIBS})
+add_test(NAME WadePilot COMMAND test_wade_pilot
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 # Player-facing text (issue #85): keys, placeholders, locale files.
 add_executable(test_text
     tests/test_text.cpp
@@ -1754,6 +1781,7 @@ set(WASM_CLIENT_SOURCES
     src/NetworkServer.cpp
     src/ServerGameState.cpp
     src/CrewPilot.cpp
+    src/WadePilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp

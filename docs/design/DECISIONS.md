@@ -21,6 +21,58 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-20: A CPU pilot for Wade (tutorials, admin mode, the sim)
+- **Decision:** Wade gets a pilot, `WadePilot` (called from `CrewPilot`), so
+  a CPU can play him. It sends only the keys a person has: it reads his gas,
+  momentum, fatigue, round, the corner's calls and the counter light off the
+  HUD, and the enemies' wind-ups. It stays in punching range of the tank's
+  target (the crew brain walks him). It throws the corner's call when it fits
+  the target (the two body calls only on a tough one; the knockout call only
+  with a Footwork charge to spare) and otherwise a real combination (1-2,
+  1-1-2, 1-2-3, or body jab, body cross, liver shot on a tough target). It
+  never repeats one key. It hooks when three are in the arc (two when gas is
+  high), Power Shots when on top, cashes in Worn Down with the liver shot at
+  three stacks, slips a swing in its last 70 to 320 ms and throws the
+  strongest punch as the counter, guards a barrage or a big hit it cannot
+  slip, steps in to close a gap or out of a telegraph, and sits on the stool
+  when the party waits for the tank and he is tired, low on gas or has no call
+  yet (mid-fight only when spent or empty and nothing is on him). It uses The
+  Final Round on bosses, four or more on the crew, or a 5000-health target,
+  and sits after it. Down on the canvas it presses nothing. At lower skill
+  the pilot stops reacting (no slip, guard or footwork), plans no combination
+  and does not sit.
+- **Sim (instance, crew brain, 8 seeds each):** the four with Mina as the
+  Striker: 8/8 won both batches, 0.25 and 0 deaths a run, 823 and 820 s of
+  pull time. With Wade in Mina's place: 7/8 won on seeds 1 to 8 (one wipe, 0.62
+  deaths a run), 8/8 on seeds 101 to 108 (0.12 deaths), 1166 and 1148 s of pull
+  time. Before the pilot (the generic auto-attacker): 8/8 won, 1344 s. Wade
+  does 71 damage a second, Mina 256 (Wade 78k to 81k damage a run, Mina about
+  209k); before the pilot Wade did 22. The kit explains it: he
+  spends about 13 gas a second against 12 coming back, so the pilot is at
+  the kit's limit, not short of presses.
+- **Pillars:** Creative Builds: serves, as the pilot uses all twelve
+  buttons and picks its call and its combination by what is in front of it.
+  Clarity: neutral (no new text or visuals); the pilot's choices are readable
+  in the HUD it reads. Crunch: serves, as it trades a 4 s sit for gas and
+  fatigue and chooses when. Comradery: it sits only when the party waits and
+  does not hold anyone up. Flagged: Wade at 71 DPS is a quarter of Mina's, and
+  a crew with him clears slower and a little less safely. That is the kit's
+  numbers (gas bound), not the pilot, and was not touched.
+- **Why:** a pilot is a plan over several presses (a combination, stacks put
+  on whom), and the crew's behaviour trees keep no memory between ticks, so it
+  is code like Zephyr's, not an XML tree. That also means no new data file to
+  package. Alternatives rejected: a tree with a combo counter in the brain
+  (more plumbing for the same result); giving the pilot his server-side
+  state (not what a player can see).
+- **Calls made here, for review:** what counts as a tough target (2400
+  health, since every mob in the instance has 1200 or more); which call he
+  prefers on the stool (1-2-3, then 1-1-2, the body calls if a tough target
+  was seen lately); sit when tired at 25% fatigue or under 50 gas; the Final
+  Round at 5000 health.
+- **Status:** Built, needs review
+- **Where:** `include/WadePilot.h`, `src/WadePilot.cpp`,
+  `src/CrewPilot.cpp`, `tests/test_wade_pilot.cpp`; PR #302
+
 ## 2026-12-19: Segment 3 gets its own bodies: Cutter, Altar Chosen, Altar Fiend
 - **Decision:** the three no longer borrow the Elite's, the Channeler's and
   the Warden's bodies, and their tints are gone. The Cutter is a hooded

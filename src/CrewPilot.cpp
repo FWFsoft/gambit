@@ -1545,6 +1545,20 @@ ClientInputPacket CrewPilot::drive(
       zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Wade) {
+      // Wade's own pilot (WadePilot): runs with no target too, for the
+      // corner between pulls and the count when he is down.
+      WadePilot::Sense sense;
+      sense.tactics = useTactics;
+      // The party waits on the tank (Pull) or has nothing to do (Idle): a
+      // good time to sit. Without a brain, only the no-fight check applies.
+      sense.lull = !crew || crew->mode() == Crew::Mode::Pull ||
+                   crew->mode() == Crew::Mode::Idle;
+      sense.leaving = dodgeNow;
+      sense.leaveX = goalX;
+      sense.leaveY = goalY;
+      sense.bossId = match.bossId;
+      wade.decide(me, enemies, target, sense, dtMs, input);
     } else if (target) {
       input.aimX = target->x;
       input.aimY = target->y;
