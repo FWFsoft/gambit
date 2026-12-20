@@ -71,7 +71,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Round at 5000 health.
 - **Status:** Built, needs review
 - **Where:** `include/WadePilot.h`, `src/WadePilot.cpp`,
-  `src/CrewPilot.cpp`, `tests/test_wade_pilot.cpp`; PR
+  `src/CrewPilot.cpp`, `tests/test_wade_pilot.cpp`; PR #302
 
 ## 2026-12-19: Segment 3 gets its own bodies: Cutter, Altar Chosen, Altar Fiend
 - **Decision:** the three no longer borrow the Elite's, the Channeler's and
