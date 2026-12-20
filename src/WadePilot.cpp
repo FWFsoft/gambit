@@ -21,9 +21,14 @@ constexpr int sQ = 1, sW = 2, sE = 3, sSQ = 5, sSW = 6, sSE = 7, sR = 8,
 // How long he waits to see a punch start its cooldown before he decides the
 // server refused it (not enough gas, a lock).
 constexpr float PENDING_MS = 120.0f;
-// What counts as a tough target, worth body work and a liver shot: a Brute
-// is 1400 (Arena::BRUTE_HEALTH); a trash pack mob is a few hundred.
-constexpr float TOUGH_HEALTH = 700.0f;
+// What counts as a tough target, worth body work and a liver shot. The
+// instance's mobs run 1200 to 2800 health (a pack's grunts and casters at
+// the low end, brutes and elites above 2400), then 5000+ for the big ones
+// and bosses.
+constexpr float TOUGH_HEALTH = 2400.0f;
+// A target this big (or a boss, or four on the crew) is worth The Final
+// Round.
+constexpr float FINAL_ROUND_HEALTH = 5000.0f;
 // A hit this close to landing is worth a slip: the window is 0.4 s, and a
 // press takes a tick or two to arrive.
 constexpr float SLIP_MIN_WINDUP_MS = 70.0f;
@@ -54,52 +59,82 @@ bool hostile(const Enemy& enemy) {
 // As the server judges a press: the action lock holds every button.
 bool slotReady(const Player& player, int slot) {
   const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
-  const Arena::AbilityInfo* info = kit ? Arena::slotAbility(*kit, slot) : nullptr;
+  const Arena::AbilityInfo* info =
+      kit ? Arena::slotAbility(*kit, slot) : nullptr;
   return info && player.cooldownMs[slot] <= 0.0f &&
          player.actionLockMs <= 0.0f && (!info->onGcd || player.gcdMs <= 0.0f);
 }
 
 uint8_t keysFor(int slot) {
   switch (slot) {
-    case sQ: return InputButtons::Special;
-    case sW: return InputButtons::Secondary;
-    case sE: return InputButtons::Core;
-    case sSQ: return SHIFT | InputButtons::Special;
-    case sSW: return SHIFT | InputButtons::Secondary;
-    case sSE: return SHIFT | InputButtons::Core;
-    case sR: return InputButtons::Ultimate;
-    case sD: return InputButtons::Flash;
-    case sF: return InputButtons::CoreF;
-    case sGuard: return SHIFT | InputButtons::Ultimate;
-    case sSlip: return SHIFT | InputButtons::Flash;
-    case sCorner: return SHIFT | InputButtons::CoreF;
-    default: return 0;
+    case sQ:
+      return InputButtons::Special;
+    case sW:
+      return InputButtons::Secondary;
+    case sE:
+      return InputButtons::Core;
+    case sSQ:
+      return SHIFT | InputButtons::Special;
+    case sSW:
+      return SHIFT | InputButtons::Secondary;
+    case sSE:
+      return SHIFT | InputButtons::Core;
+    case sR:
+      return InputButtons::Ultimate;
+    case sD:
+      return InputButtons::Flash;
+    case sF:
+      return InputButtons::CoreF;
+    case sGuard:
+      return SHIFT | InputButtons::Ultimate;
+    case sSlip:
+      return SHIFT | InputButtons::Flash;
+    case sCorner:
+      return SHIFT | InputButtons::CoreF;
+    default:
+      return 0;
   }
 }
 
 int slotOf(Punch p) {
   switch (p) {
-    case WadePilot::J: return sQ;
-    case WadePilot::C: return sW;
-    case WadePilot::H: return sE;
-    case WadePilot::BJ: return sSQ;
-    case WadePilot::BC: return sSW;
-    case WadePilot::L: return sSE;
-    default: return -1;
+    case WadePilot::J:
+      return sQ;
+    case WadePilot::C:
+      return sW;
+    case WadePilot::H:
+      return sE;
+    case WadePilot::BJ:
+      return sSQ;
+    case WadePilot::BC:
+      return sSW;
+    case WadePilot::L:
+      return sSE;
+    default:
+      return -1;
   }
 }
 
-bool isBody(Punch p) { return p == WadePilot::BJ || p == WadePilot::BC || p == WadePilot::L; }
+bool isBody(Punch p) {
+  return p == WadePilot::BJ || p == WadePilot::BC || p == WadePilot::L;
+}
 
 float reachOf(Punch p) {
   switch (p) {
-    case WadePilot::J: return W::JAB_REACH;
-    case WadePilot::C: return W::CROSS_REACH;
-    case WadePilot::H: return W::HOOK_REACH;
-    case WadePilot::BJ: return W::BODY_JAB_REACH;
-    case WadePilot::BC: return W::BODY_CROSS_REACH;
-    case WadePilot::L: return W::LIVER_REACH;
-    default: return 0.0f;
+    case WadePilot::J:
+      return W::JAB_REACH;
+    case WadePilot::C:
+      return W::CROSS_REACH;
+    case WadePilot::H:
+      return W::HOOK_REACH;
+    case WadePilot::BJ:
+      return W::BODY_JAB_REACH;
+    case WadePilot::BC:
+      return W::BODY_CROSS_REACH;
+    case WadePilot::L:
+      return W::LIVER_REACH;
+    default:
+      return 0.0f;
   }
 }
 
@@ -111,13 +146,20 @@ struct CallDef {
 };
 CallDef callDef(WadeCall call) {
   switch (call) {
-    case WadeCall::OneOneTwo: return {{WadePilot::J, WadePilot::J, WadePilot::C}, 3};
-    case WadeCall::OneTwoThree: return {{WadePilot::J, WadePilot::C, WadePilot::H}, 3};
-    case WadeCall::WorkTheBody: return {{WadePilot::BJ, WadePilot::BC, WadePilot::L}, 3};
-    case WadeCall::Knockout: return {{WadePilot::C, WadePilot::H, WadePilot::C}, 3};
-    case WadeCall::BodyThenHead: return {{WadePilot::BJ, WadePilot::BC, WadePilot::H}, 3};
-    case WadeCall::StickAndMove: return {{WadePilot::J, WadePilot::C, WadePilot::None}, 2};
-    default: return {{WadePilot::None, WadePilot::None, WadePilot::None}, 0};
+    case WadeCall::OneOneTwo:
+      return {{WadePilot::J, WadePilot::J, WadePilot::C}, 3};
+    case WadeCall::OneTwoThree:
+      return {{WadePilot::J, WadePilot::C, WadePilot::H}, 3};
+    case WadeCall::WorkTheBody:
+      return {{WadePilot::BJ, WadePilot::BC, WadePilot::L}, 3};
+    case WadeCall::Knockout:
+      return {{WadePilot::C, WadePilot::H, WadePilot::C}, 3};
+    case WadeCall::BodyThenHead:
+      return {{WadePilot::BJ, WadePilot::BC, WadePilot::H}, 3};
+    case WadeCall::StickAndMove:
+      return {{WadePilot::J, WadePilot::C, WadePilot::None}, 2};
+    default:
+      return {{WadePilot::None, WadePilot::None, WadePilot::None}, 0};
   }
 }
 
@@ -128,12 +170,23 @@ float gasCost(Punch p, WadeCall call, bool final) {
     case WadePilot::J:
       g = W::JAB_GAS * (call == WadeCall::OneTwoThree ? W::LEAN_JAB_GAS : 1.0f);
       break;
-    case WadePilot::C: g = W::CROSS_GAS; break;
-    case WadePilot::H: g = W::HOOK_GAS; break;
-    case WadePilot::BJ: g = W::BODY_JAB_GAS; break;
-    case WadePilot::BC: g = W::BODY_CROSS_GAS; break;
-    case WadePilot::L: g = W::LIVER_GAS; break;
-    default: break;
+    case WadePilot::C:
+      g = W::CROSS_GAS;
+      break;
+    case WadePilot::H:
+      g = W::HOOK_GAS;
+      break;
+    case WadePilot::BJ:
+      g = W::BODY_JAB_GAS;
+      break;
+    case WadePilot::BC:
+      g = W::BODY_CROSS_GAS;
+      break;
+    case WadePilot::L:
+      g = W::LIVER_GAS;
+      break;
+    default:
+      break;
   }
   if (isBody(p) && call == WadeCall::WorkTheBody) g *= W::LEAN_BODY_GAS;
   return final ? g * W::FINAL_ROUND_GAS_COST : g;
@@ -144,25 +197,31 @@ float gasCost(Punch p, WadeCall call, bool final) {
 // between punches (the cross is on a 2 s cooldown), so it comes last.
 int callScore(WadeCall call, bool toughSeen) {
   switch (call) {
-    case WadeCall::OneTwoThree: return 6;
-    case WadeCall::OneOneTwo: return 5;
-    case WadeCall::WorkTheBody: return toughSeen ? 8 : 4;
-    case WadeCall::BodyThenHead: return toughSeen ? 7 : 3;
-    case WadeCall::StickAndMove: return 3;
-    case WadeCall::Knockout: return 2;
-    default: return 0;
+    case WadeCall::OneTwoThree:
+      return 6;
+    case WadeCall::OneOneTwo:
+      return 5;
+    case WadeCall::WorkTheBody:
+      return toughSeen ? 8 : 4;
+    case WadeCall::BodyThenHead:
+      return toughSeen ? 7 : 3;
+    case WadeCall::StickAndMove:
+      return 3;
+    case WadeCall::Knockout:
+      return 2;
+    default:
+      return 0;
   }
 }
 
-bool tough(const Enemy& e) {
-  return e.maxHealth >= TOUGH_HEALTH || e.isBoss();
-}
+bool tough(const Enemy& e) { return e.maxHealth >= TOUGH_HEALTH || e.isBoss(); }
 
 }  // namespace
 
 int WadePilot::wornOn(uint32_t enemyId) const {
   auto it = worn.find(enemyId);
-  return it == worn.end() || it->second.untilMs <= nowMs ? 0 : it->second.stacks;
+  return it == worn.end() || it->second.untilMs <= nowMs ? 0
+                                                         : it->second.stacks;
 }
 
 void WadePilot::clearPlan() {
@@ -175,7 +234,8 @@ void WadePilot::clearPlan() {
 void WadePilot::resolvePending(
     const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies) {
   if (pendingSlot < 0) return;
-  const bool started = me.cooldownMs[pendingSlot] > 0.0f || me.actionLockMs > 0.0f;
+  const bool started =
+      me.cooldownMs[pendingSlot] > 0.0f || me.actionLockMs > 0.0f;
   if (!started) {
     if (nowMs - pendingMs > PENDING_MS) {
       pendingSlot = -1;  // refused
@@ -193,7 +253,7 @@ void WadePilot::resolvePending(
     Worn& w = worn[pendingTarget];
     if (w.untilMs <= nowMs) w.stacks = 0;
     w.stacks = std::min(W::WORN_MAX, w.stacks + (p == BJ ? W::BODY_JAB_WORN
-                                                          : W::BODY_CROSS_WORN));
+                                                         : W::BODY_CROSS_WORN));
     w.untilMs = nowMs + W::WORN_MS +
                 (call == WadeCall::BodyThenHead ? W::LEAN_WORN_EXTRA_MS : 0.0f);
   }
@@ -329,14 +389,19 @@ void WadePilot::decide(const Player& me,
     // shell up. Not while there is nothing to shell against.
     int soon = 0;
     bool heavy = false;
+    bool bigThreat = false;  // a hit from something that hits hard
     for (const Enemy* t : threats) {
-      if (t->windupMs <= 600.0f) soon++;
+      if (t->windupMs <= 600.0f) {
+        soon++;
+        if (tough(*t)) bigThreat = true;
+      }
       if (t->heavyBlow || t->isBoss()) heavy = true;
     }
     const bool slipReady = slotReady(me, sSlip) && nowMs >= slipLockUntilMs;
-    if (soon > 0 && slotReady(me, sGuard) && gas >= 1.0f && nowMs >= pressLockUntilMs &&
+    if (soon > 0 && slotReady(me, sGuard) && gas >= 1.0f &&
+        nowMs >= pressLockUntilMs &&
         (soon >= 3 || (soon >= 2 && hp < 0.6f) || (heavy && !slipReady) ||
-         (hp < 0.35f && !slipReady))) {
+         (!slipReady && (hp < 0.6f || bigThreat)))) {
       aimAt(threats.front()->x, threats.front()->y);
       if (press(sGuard)) {
         guardHold = true;
@@ -348,7 +413,8 @@ void WadePilot::decide(const Player& me,
     // A swing about to land: slip it, and the next punch is a counter.
     if (slipReady && !counter) {
       for (const Enemy* t : threats) {
-        if (t->windupMs >= SLIP_MIN_WINDUP_MS && t->windupMs <= SLIP_MAX_WINDUP_MS) {
+        if (t->windupMs >= SLIP_MIN_WINDUP_MS &&
+            t->windupMs <= SLIP_MAX_WINDUP_MS) {
           if (press(sSlip)) slipLockUntilMs = nowMs + 500.0f;
           return;
         }
@@ -357,14 +423,16 @@ void WadePilot::decide(const Player& me,
   }
 
   // ---- The corner --------------------------------------------------------
-  if (tactics && !pending && slotReady(me, sCorner) && nowMs >= pressLockUntilMs) {
+  if (tactics && !pending && slotReady(me, sCorner) &&
+      nowMs >= pressLockUntilMs) {
     bool sit = false;
-    const bool engaged = aggroNear > 0 || (target && target->targetPlayerId != 0);
+    const bool engaged =
+        aggroNear > 0 || (target && target->targetPlayerId != 0);
     if (!engaged) {
       // Between pulls, with the party waiting for the tank: reset the
       // round, and take a call (he starts with none).
-      const bool worth = wadeTaken(me.propX) == 0 || fatigue >= 0.25f ||
-                         gas < 50.0f || spent;
+      const bool worth =
+          wadeTaken(me.propX) == 0 || fatigue >= 0.25f || gas < 50.0f || spent;
       sit = sense.lull && worth;
     } else {
       // In a fight: only when he is spent or empty and nothing is on him.
@@ -416,11 +484,12 @@ void WadePilot::decide(const Player& me,
   // The Final Round: a boss, or a pack of four or more on the crew.
   int packNear = 0;
   for (const Enemy* e : foes) {
-    if (e->targetPlayerId != 0 && dist(me.x, me.y, e->x, e->y) <= 350.0f) packNear++;
+    if (e->targetPlayerId != 0 && dist(me.x, me.y, e->x, e->y) <= 350.0f)
+      packNear++;
   }
   if (tactics && !final && !spent && slotReady(me, sR) &&
       nowMs >= pressLockUntilMs && tEdge <= 100.0f &&
-      (bossy || packNear >= 4 || t.maxHealth >= 1400.0f)) {
+      (bossy || packNear >= 4 || t.maxHealth >= FINAL_ROUND_HEALTH)) {
     if (press(sR)) pressLockUntilMs = nowMs + 400.0f;
     return;
   }
@@ -437,8 +506,8 @@ void WadePilot::decide(const Player& me,
       const float gd = std::max(1.0f, dist(me.x, me.y, g->x, g->y));
       if (gd - g->radius > W::HOOK_REACH - 6.0f) continue;
       const float cosA = ((g->x - me.x) * dx + (g->y - me.y) * dy) / gd;
-      const float angle = std::acos(std::clamp(cosA, -1.0f, 1.0f)) -
-                          std::atan2(g->radius, gd);
+      const float angle =
+          std::acos(std::clamp(cosA, -1.0f, 1.0f)) - std::atan2(g->radius, gd);
       if (angle <= W::HOOK_ARC_DEGREES * 0.5f * 3.14159265f / 180.0f) count++;
     }
     if (count > hookCount) {
@@ -450,7 +519,8 @@ void WadePilot::decide(const Player& me,
 
   const int worn_ = wornOn(t.id);
   const bool powerOK = onTop && slotReady(me, sF) &&
-                       (final || gas >= W::POWER_GAS) && tEdge <= W::POWER_REACH - 6.0f;
+                       (final || gas >= W::POWER_GAS) &&
+                       tEdge <= W::POWER_REACH - 6.0f;
   const bool liverOK = canThrow(L) && reachOK(L) && worn_ > 0;
 
   // A slipped hit: the next punch is a counter (x1.75, +25 momentum), so it
@@ -462,10 +532,22 @@ void WadePilot::decide(const Player& me,
       if (press(sF)) pressLockUntilMs = nowMs + 300.0f;
       return;
     }
-    if (liverOK && worn_ >= 2) { throwAt(L, t.x, t.y); return; }
-    if (canThrow(C) && reachOK(C)) { throwAt(C, t.x, t.y); return; }
-    if (hookCount >= 2 && canThrow(H)) { throwAt(H, hookX, hookY); return; }
-    if (canThrow(J) && reachOK(J)) { throwAt(J, t.x, t.y); return; }
+    if (liverOK && worn_ >= 2) {
+      throwAt(L, t.x, t.y);
+      return;
+    }
+    if (canThrow(C) && reachOK(C)) {
+      throwAt(C, t.x, t.y);
+      return;
+    }
+    if (hookCount >= 2 && canThrow(H)) {
+      throwAt(H, hookX, hookY);
+      return;
+    }
+    if (canThrow(J) && reachOK(J)) {
+      throwAt(J, t.x, t.y);
+      return;
+    }
     return;
   }
 
@@ -499,8 +581,10 @@ void WadePilot::decide(const Player& me,
   // ---- A combination ------------------------------------------------------
   if (!tactics) {
     // A novice: the odd jab or cross when he can, no plan.
-    if (canThrow(C) && reachOK(C) && gas >= 40.0f) throwAt(C, t.x, t.y);
-    else if (canThrow(J) && reachOK(J) && gas >= 60.0f) throwAt(J, t.x, t.y);
+    if (canThrow(C) && reachOK(C) && gas >= 40.0f)
+      throwAt(C, t.x, t.y);
+    else if (canThrow(J) && reachOK(J) && gas >= 60.0f)
+      throwAt(J, t.x, t.y);
     return;
   }
   if (planIdx > 0 && nowMs > planWindowMs) clearPlan();
@@ -511,9 +595,12 @@ void WadePilot::decide(const Player& me,
     const float cd = me.cooldownMs[slot];
     const float windowLeft = planWindowMs - nowMs;
     if (canThrow(next) && reachOK(next)) {
-      if (next == H) throwAt(H, hookCount > 0 ? hookX : t.x, hookCount > 0 ? hookY : t.y);
-      else throwAt(next, t.x, t.y);
-    } else if (gas >= gasCost(next, call, final) && cd > 0.0f && cd <= windowLeft - 50.0f) {
+      if (next == H)
+        throwAt(H, hookCount > 0 ? hookX : t.x, hookCount > 0 ? hookY : t.y);
+      else
+        throwAt(next, t.x, t.y);
+    } else if (gas >= gasCost(next, call, final) && cd > 0.0f &&
+               cd <= windowLeft - 50.0f) {
       // Cooling, and it will be ready inside the window: wait for it.
     } else if (gas >= gasCost(next, call, final) && cd > 0.0f && steps > 0 &&
                nowMs >= stepLockUntilMs && windowLeft <= 300.0f &&
@@ -540,17 +627,21 @@ void WadePilot::decide(const Player& me,
     const bool fits =
         (call == WadeCall::WorkTheBody || call == WadeCall::BodyThenHead)
             ? isTough
-            : call == WadeCall::Knockout ? (isTough && steps > 0) : true;
+        : call == WadeCall::Knockout ? (isTough && steps > 0)
+                                     : true;
     if (fits) {
       seq.assign(def.seq.begin(), def.seq.begin() + def.length);
       isCall = true;
     }
   }
   if (seq.empty()) {
-    if (isTough) seq = {BJ, BC, L};
-    else if (packOnMe >= 2) seq = {J, C, H};
-    else seq = (defaultRotation++ % 2 == 0) ? std::vector<Punch>{J, C}
-                                             : std::vector<Punch>{J, J, C};
+    if (isTough)
+      seq = {BJ, BC, L};
+    else if (packOnMe >= 2)
+      seq = {J, C, H};
+    else
+      seq = (defaultRotation++ % 2 == 0) ? std::vector<Punch>{J, C}
+                                         : std::vector<Punch>{J, J, C};
   }
   // Can he throw all of it? Gas for every punch (and the Power Shot kept
   // back while on top); the later punches' cooldowns ready by the time he
@@ -569,7 +660,8 @@ void WadePilot::decide(const Player& me,
     if (seq[i] == C || seq[i] == BC) crossFamily++;
   }
   if (crossFamily >= 2 && steps == 0) ok = false;
-  const float reserve = (onTop && !final) ? POWER_RESERVE : 0.0f;
+  const float reserve =
+      (onTop && !final && me.cooldownMs[sF] < 2500.0f) ? POWER_RESERVE : 0.0f;
   if (!ok || gas < need + reserve) return;  // the free jab does the work
   // The plan counts from the first punch seen thrown (resolvePending); if
   // the press is refused it is cleared there.
@@ -578,14 +670,14 @@ void WadePilot::decide(const Player& me,
   planIsCall = isCall;
   planWindowMs = nowMs + COMBO_WINDOW_MS;
   const Punch first = seq[0];
-  const bool sent = first == H
-                        ? throwAt(H, hookCount > 0 ? hookX : t.x,
-                                  hookCount > 0 ? hookY : t.y)
-                        : throwAt(first, t.x, t.y);
+  const bool sent = first == H ? throwAt(H, hookCount > 0 ? hookX : t.x,
+                                         hookCount > 0 ? hookY : t.y)
+                               : throwAt(first, t.x, t.y);
   if (!sent) clearPlan();
 }
 
 void WadePilot::extendWindow() {
   // A step keeps the combination alive: a punch within 0.4 s of it counts.
-  planWindowMs = std::max(planWindowMs, nowMs + W::STEP_MS + W::COMBO_STEP_GRACE_MS - 50.0f);
+  planWindowMs = std::max(planWindowMs,
+                          nowMs + W::STEP_MS + W::COMBO_STEP_GRACE_MS - 50.0f);
 }

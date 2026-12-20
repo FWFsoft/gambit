@@ -77,23 +77,31 @@ struct Rig {
   void fire(int slot) {
     auto setCd = [&](int s, float ms) { me.cooldownMs[s] = ms; };
     auto gasCost = [&](float g) { setGas(std::max(0.0f, gasF - g)); };
-    if ((me.kitMode & WADE_SITTING_BIT) && (slot == sQ || slot == sW || slot == sE)) {
+    if ((me.kitMode & WADE_SITTING_BIT) &&
+        (slot == sQ || slot == sW || slot == sE)) {
       // On the stool a punch key takes that call.
-      me.propX = wadePackCalls(wadeOffered(me.propX, 0), wadeOffered(me.propX, 1),
-                               wadeOffered(me.propX, 2), slot);
+      me.propX =
+          wadePackCalls(wadeOffered(me.propX, 0), wadeOffered(me.propX, 1),
+                        wadeOffered(me.propX, 2), slot);
       return;
     }
     switch (slot) {
-      case sQ: case sSQ:
-        setCd(sQ, W::JAB_LOCKOUT_MS); setCd(sSQ, W::JAB_LOCKOUT_MS);
+      case sQ:
+      case sSQ:
+        setCd(sQ, W::JAB_LOCKOUT_MS);
+        setCd(sSQ, W::JAB_LOCKOUT_MS);
         gasCost(W::JAB_GAS);
         break;
-      case sW: case sSW:
-        setCd(sW, W::CROSS_COOLDOWN_MS); setCd(sSW, W::CROSS_COOLDOWN_MS);
+      case sW:
+      case sSW:
+        setCd(sW, W::CROSS_COOLDOWN_MS);
+        setCd(sSW, W::CROSS_COOLDOWN_MS);
         gasCost(W::CROSS_GAS);
         break;
-      case sE: case sSE:
-        setCd(sE, W::HOOK_COOLDOWN_MS); setCd(sSE, W::HOOK_COOLDOWN_MS);
+      case sE:
+      case sSE:
+        setCd(sE, W::HOOK_COOLDOWN_MS);
+        setCd(sSE, W::HOOK_COOLDOWN_MS);
         gasCost(slot == sE ? W::HOOK_GAS : W::LIVER_GAS);
         break;
       case sF:
@@ -133,7 +141,8 @@ struct Rig {
     if (!(me.kitMode & (WADE_GUARD_BIT | WADE_SITTING_BIT))) {
       setGas(std::min(100.0f, gasF + W::GAS_REGEN * TICK_MS / 1000.0f));
     }
-    for (auto& [id, e] : enemies) e.windupMs = std::max(0.0f, e.windupMs - TICK_MS);
+    for (auto& [id, e] : enemies)
+      e.windupMs = std::max(0.0f, e.windupMs - TICK_MS);
     ClientInputPacket in;
     me.buttons = heldBefore;
     pilot.decide(me, enemies, target, sense, TICK_MS, in);
@@ -176,7 +185,7 @@ bool isPunch(int s) {
 // Throws real combinations: never one key over and over.
 void test_ComboNotMash() {
   Rig r;
-  Enemy& t = r.foe(10, 70.0f, 0.0f, 600.0f);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
   r.run(20000.0f, &t);
   std::vector<int> punches;
   for (int s : r.pressed)
@@ -201,7 +210,7 @@ void test_ComboNotMash() {
 void test_ThrowsTheCall() {
   Rig r;
   r.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
-  Enemy& t = r.foe(10, 70.0f, 0.0f, 600.0f);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
   r.run(4000.0f, &t);
   std::vector<int> punches;
   for (int s : r.pressed)
@@ -212,7 +221,8 @@ void test_ThrowsTheCall() {
   // The same call again once the cross is back.
   bool again = false;
   for (size_t i = 3; i + 2 < punches.size(); i++) {
-    if (punches[i] == sQ && punches[i + 1] == sQ && punches[i + 2] == sW) again = true;
+    if (punches[i] == sQ && punches[i + 1] == sQ && punches[i + 2] == sW)
+      again = true;
   }
   assert(again);
   std::cout << "  ok: throws the corner's call, 1-1-2, in order\n";
@@ -221,12 +231,12 @@ void test_ThrowsTheCall() {
 // The Power Shot only when he is on top.
 void test_PowerShotOnlyOnTop() {
   Rig r;
-  Enemy& t = r.foe(10, 70.0f, 0.0f, 600.0f);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
   r.setMomentum(10.0f);
   r.run(3000.0f, &t);
   assert(!r.pressedSlot(sF));
   Rig on;
-  Enemy& t2 = on.foe(10, 70.0f, 0.0f, 600.0f);
+  Enemy& t2 = on.foe(10, 70.0f, 0.0f, 1500.0f);
   on.setMomentum(60.0f);
   on.run(1000.0f, &t2);
   assert(on.pressedSlot(sF));
@@ -244,7 +254,8 @@ void test_CornerOnlyWhenSafe() {
   // Fresh, with a call and a full tank: not worth it.
   Rig fresh;
   fresh.sense.lull = true;
-  fresh.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
+  fresh.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout,
+                 1);
   fresh.run(500.0f, nullptr);
   assert(!fresh.pressedSlot(sCorner));
 
@@ -253,7 +264,8 @@ void test_CornerOnlyWhenSafe() {
   busy.sense.lull = true;
   busy.me.kitX = 0.9f;
   busy.setGas(5.0f);
-  busy.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
+  busy.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout,
+                1);
   Enemy& g = busy.foe(10, 60.0f, 0.0f);
   g.targetPlayerId = ME;
   busy.run(500.0f, &g);
@@ -263,7 +275,8 @@ void test_CornerOnlyWhenSafe() {
   Rig tired;
   tired.sense.lull = true;
   tired.me.kitX = 0.5f;
-  tired.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
+  tired.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout,
+                 1);
   tired.run(500.0f, nullptr);
   assert(tired.pressedSlot(sCorner));
 
@@ -285,7 +298,8 @@ void test_StoolAndCanvas() {
   int picks = 0, picked = -1;
   bool afterCorner = false;
   for (int s : r.pressed) {
-    if (s == sCorner) afterCorner = true;
+    if (s == sCorner)
+      afterCorner = true;
     else if (afterCorner && (s == sQ || s == sW || s == sE)) {
       picks++;
       picked = s;
@@ -302,14 +316,15 @@ void test_StoolAndCanvas() {
   Enemy& t = down.foe(10, 60.0f, 0.0f);
   down.run(1000.0f, &t);
   assert(down.pressed.empty());
-  std::cout << "  ok: picks one call on the stool; presses nothing on the canvas\n";
+  std::cout
+      << "  ok: picks one call on the stool; presses nothing on the canvas\n";
 }
 
 // Slips a telegraphed swing, then counters with the strong punch.
 void test_SlipThenCounter() {
   Rig r;
   r.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
-  Enemy& t = r.foe(10, 70.0f, 0.0f, 600.0f);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
   t.targetPlayerId = ME;
   t.state = EnemyState::Attack;
   t.windupTotalMs = 900.0f;
@@ -358,7 +373,7 @@ void test_SlipThenCounter() {
 // Body work on a tough target stacks Worn Down, then the liver shot cashes it.
 void test_LiverShotAfterStacks() {
   Rig r;
-  Enemy& t = r.foe(10, 70.0f, 0.0f, 1400.0f);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 3000.0f);
   r.run(6000.0f, &t);
   int firstLiver = -1;
   for (size_t i = 0; i < r.pressed.size(); i++) {
@@ -375,10 +390,11 @@ void test_LiverShotAfterStacks() {
   assert(body >= 2 && "stacks before the liver shot");
   // A trash mob gets no body work.
   Rig trash;
-  Enemy& g = trash.foe(10, 70.0f, 0.0f, 120.0f);
+  Enemy& g = trash.foe(10, 70.0f, 0.0f, 1200.0f);
   trash.run(3000.0f, &g);
   assert(trash.count(sSQ) + trash.count(sSW) + trash.count(sSE) == 0);
-  std::cout << "  ok: body shots stack Worn Down, then the liver shot cashes in\n";
+  std::cout
+      << "  ok: body shots stack Worn Down, then the liver shot cashes in\n";
 }
 
 // Several in the arc: a hook, swung at the pack.
@@ -391,7 +407,7 @@ void test_HookForThePack() {
   r.tick(&a);
   assert(r.pressedSlot(sE));
   Rig lone;
-  Enemy& b = lone.foe(10, 70.0f, 0.0f, 600.0f);
+  Enemy& b = lone.foe(10, 70.0f, 0.0f, 1500.0f);
   lone.run(3000.0f, &b);
   assert(lone.count(sE) == 0 || lone.count(sE) < lone.count(sQ));
   std::cout << "  ok: hooks when the pack is in the arc\n";
@@ -435,7 +451,7 @@ void test_FinalRoundOnABoss() {
   r.run(500.0f, &boss);
   assert(r.pressedSlot(sR));
   Rig trash;
-  Enemy& g = trash.foe(10, 70.0f, 0.0f, 150.0f);
+  Enemy& g = trash.foe(10, 70.0f, 0.0f, 1200.0f);
   trash.run(2000.0f, &g);
   assert(!trash.pressedSlot(sR));
   std::cout << "  ok: The Final Round on a boss only\n";
