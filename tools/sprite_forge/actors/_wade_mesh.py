@@ -81,12 +81,13 @@ def current():
 
 
 def clips():
-    """His idle, run, hit and death from the saved animation, and his kit
-    from Mixamo (MOCAP_KIT). The first boxing clips that stood in for the
+    """His run, hit and death from the saved animation, his idle and his kit
+    from Mixamo (Wade_idle.json, MOCAP_KIT). The first boxing clips that stood in for the
     kit are left out of the sheet."""
-    keep = {"idle", "run", "hit", "death"}
+    keep = {"run", "hit", "death"}
     baked = [c for c in anim.bake(current(), rig(), guard()) if c.name in keep]
-    return baked + mocap_kit()
+    baked = [from_stance(c) if c.name == "hit" else c for c in baked]
+    return [idle_clip()] + baked + mocap_kit()
 
 
 # ---------------------------------------------------------------------------
@@ -121,9 +122,12 @@ MOCAP_KIT = {
     "sit": ("sit", (0.0, 0.92), 12, 12, "in"),                # Shift-F, the stool
     "ko_nod": ("ko_nod", (0.0, 0.5), 8, 14, "both"),          # the knockout nod
 }
-BLEND_IN = 0.25     # of the clip, eased from the guard into the take
-BLEND_OUT = 0.3     # ...and from the take back to the guard
-GUARD_HEIGHT = -0.03   # the hips' drop in his idle guard
+# His idle is a Mixamo boxing idle (Wade_idle.json), the whole loop at its own
+# speed. Every kit clip eases out of its first frame and back into it, so they
+# join the idle without a snap.
+IDLE_FRAMES, IDLE_FPS = 20, 9
+BLEND_IN = 0.25     # of the clip, eased from the idle into the take
+BLEND_OUT = 0.3     # ...and from the take back to the idle
 
 
 def _load_mocap(take):
@@ -135,7 +139,7 @@ def _load_mocap(take):
 
 
 def _weight(u, blend):
-    """How much of the take shows at u (0..1): 0 is his guard."""
+    """How much of the take shows at u (0..1): 0 is his idle."""
     def smooth(x):
         x = min(1.0, max(0.0, x))
         return x * x * (3 - 2 * x)
@@ -176,13 +180,50 @@ def mocap_clip(name, spec, base):
         # In place: the game moves him, so no horizontal travel. Height is
         # the take's own: his knees bend with it, and the canvas and the
         # stool are low.
-        z = GUARD_HEIGHT + (fr["offset"][2] - GUARD_HEIGHT) * w
+        home = stance_height()
+        z = home + (fr["offset"][2] - home) * w
         keys.append(Key(u, pose, (0.0, 0.0, z), (0, 0, 0), "linear"))
     return Clip(name, frames, fps, False, keys, overlap=0.0)
 
 
+def stance(frame=0):
+    """His idle stance: one frame of the Mixamo boxing idle on his body."""
+    out = dict(guard())
+    for j, v in _load_mocap("idle")["frames"][frame]["pose"].items():
+        out[j] = tuple(v)
+    return out
+
+
+def stance_height(frame=0):
+    return _load_mocap("idle")["frames"][frame]["offset"][2]
+
+
+def idle_clip():
+    from forge import Clip, Key
+    last = len(_load_mocap("idle")["frames"]) - 1      # the same pose as frame 0
+    keys = []
+    for i in range(IDLE_FRAMES + 1):
+        f = int(round(last * i / IDLE_FRAMES)) % last
+        keys.append(Key(i / IDLE_FRAMES, stance(f), (0.0, 0.0, stance_height(f)),
+                        (0, 0, 0), "linear"))
+    return Clip("idle", IDLE_FRAMES, IDLE_FPS, True, keys, overlap=0.0)
+
+
+def from_stance(clip):
+    """A clip made for the old guard, eased out of his idle stance and back."""
+    from forge import Clip, Key
+    home, z0, keys = stance(), stance_height(), []
+    for k in clip.keys:
+        w = _weight(k.t, "both")
+        pose = {j: _mix(home[j][:3], v[:3], w) + tuple(v[3:]) if j in home else v
+                for j, v in k.pose.items()}
+        x, y, z = k.offset
+        keys.append(Key(k.t, pose, (x * w, y * w, z0 + (z - z0) * w), k.rot, "linear"))
+    return Clip(clip.name, clip.frames, clip.fps, clip.loop, keys, overlap=0.0)
+
+
 def mocap_kit():
-    base = guard()
+    base = stance()
     return [mocap_clip(name, spec, base) for name, spec in MOCAP_KIT.items()]
 
 

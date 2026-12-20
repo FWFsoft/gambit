@@ -21,6 +21,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-19: Wade idles in a Mixamo boxer's stance
+- **Decision:** Wade's idle is now a Mixamo boxing idle, the whole loop at
+  its own speed (20 frames at 9 fps): bladed, knees bent, arms up, with the
+  take's own bounce. It replaces the square guard a human posed on this
+  body. His kit clips and his hit clip now start and end in the new stance,
+  so they join the idle without a snap. Run and death are unchanged.
+- **Pillars:** Clarity. He reads as a boxer while he stands still.
+- **Why:** The silhouette check flagged his old idle against five others,
+  and **it still flags the new one against five**: Nolan (0.77, limit 0.72),
+  MILES, Namora, the Venoxarid Businessman and Eliana. An earlier try, a
+  frame from the middle of a step, passed the check but looked like a lunge.
+  Turning the new stance only passes at 45 degrees away from his aim. The
+  thresholds were left alone. By eye, colour and gear separate him from all
+  but Nolan, who has a similar stance and also an orange top.
+- **Open:** accept the flags, or tell him and Nolan apart another way (a
+  signature shape or colour on one of them).
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/_wade_mesh.py` (`idle_clip`,
+  `from_stance`), `art/models/mocap/Wade_idle.json`,
+  `assets/sprites/actors/Wade.png`
+
 ## 2026-12-19: Wade's kit animations come from Mixamo
 - **Decision:** Wade's 18 kit forms now play 14 Mixamo takes retargeted
   onto his model, in place of the stand-ins from his first hand-keyed
