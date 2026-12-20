@@ -126,13 +126,17 @@ jobs:
       run: |
         tools/host/setup.sh
         sudo test -e /etc/gambit-server/password.env
-        journalctl -u gambit-server --no-pager -n 40 | grep 'Password: required to join'
+        # This start's log only: the one before it said something too.
+        pid="$(systemctl show -p MainPID --value gambit-server)"
+        journalctl _PID="$pid" --no-pager | grep 'Password: required to join'
 
     - name: Remove the password
       run: |
         tools/host/setup.sh --remove-password
         sudo test ! -e /etc/gambit-server/password.env
-        journalctl -u gambit-server --no-pager -n 40 | grep 'Password: none'
+        # This start's log only: the one before it said something too.
+        pid="$(systemctl show -p MainPID --value gambit-server)"
+        journalctl _PID="$pid" --no-pager | grep 'Password: none'
 
     - name: Uninstall
       run: |

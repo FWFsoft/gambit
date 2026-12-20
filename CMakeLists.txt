@@ -143,8 +143,12 @@ else()
     find_package(tmxlite CONFIG QUIET)
 
     if(NOT tmxlite_FOUND)
-        # Try pkg-config (for system installations)
-        find_package(PkgConfig QUIET)
+        # Try pkg-config (for system installations). Not on Windows: vcpkg's
+        # pkg-config finds it there too (libsodium brings one along), but then
+        # tmxlite.dll is not copied next to the exes and they do not start.
+        if(NOT WIN32)
+            find_package(PkgConfig QUIET)
+        endif()
         if(PkgConfig_FOUND)
             pkg_check_modules(TMXLITE IMPORTED_TARGET tmxlite)
         endif()
