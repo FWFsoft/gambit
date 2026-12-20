@@ -64,6 +64,8 @@ bool NetworkClient::awaitMapInfo(int timeoutMs, std::string& path,
   const auto until =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
   while (std::chrono::steady_clock::now() < until) {
+    // Turned away for the password: no map is coming, do not wait for it.
+    if (transport->authProblem() != PasswordAuth::Problem::None) return false;
     TransportEvent event;
     while (transport->poll(event)) {
       if (event.type != TransportEventType::RECEIVE || event.data.empty()) {

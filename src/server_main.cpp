@@ -17,6 +17,7 @@
 #include "WorldConfig.h"
 #include "config/NetworkConfig.h"
 #include "transport/ENetServerTransport.h"
+#include "transport/PasswordAuth.h"
 
 volatile bool serverRunning = true;
 
@@ -28,9 +29,13 @@ int main(int argc, char* argv[]) {
   //   --map <path.tmx>    map to host (clients must load the same one)
   //   --instance          a dungeon run (default map instance0.tmx)
   //   --allow-debug       obey debug commands from clients (off when hosted)
+  //   --password-file <p> file holding the host password (one line). The
+  //                       password may instead be in GAMBIT_SERVER_PASSWORD;
+  //                       never a command-line value (process lists show it)
   //   --port <n>          UDP port to listen on (default 1234), for a second
   //                       server on one machine or a test
   std::string mapPath = "assets/maps/planet.tmx";
+  std::string passwordFile;
   uint16_t port = Config::Network::PORT;
   // A hosted server refuses debug commands (skip phase, god mode, spawns,
   // free infusions) unless started with --allow-debug.
@@ -39,6 +44,19 @@ int main(int argc, char* argv[]) {
     std::string arg = argv[i];
     if (arg == "--allow-debug") ServerGameState::debugCommandsAllowed = true;
     if (arg == "--map" && i + 1 < argc) mapPath = argv[++i];
+    if (arg == "--password-file" && i + 1 < argc) passwordFile = argv[++i];
+    // Refuse the mistakes that would leave the server open or show the
+    // password in a process list.
+    if (arg == "--password-file" && i + 1 >= argc) {
+      Logger::error("--password-file needs a file name");
+      return EXIT_FAILURE;
+    }
+    if (arg == "--password" || arg.rfind("--password=", 0) == 0) {
+      Logger::error(
+          "The password is not taken on the command line (a process list "
+          "shows it). Set GAMBIT_SERVER_PASSWORD or use --password-file");
+      return EXIT_FAILURE;
+    }
     if (arg == "--port" && i + 1 < argc) {
       const int p = std::atoi(argv[++i]);
       if (p < 1 || p > 65535) {
@@ -101,6 +119,25 @@ int main(int argc, char* argv[]) {
   }
 
   auto transport = std::make_unique<ENetServerTransport>();
+  // Optional host password: a set-but-empty one or an unreadable file stops
+  // the server, so a mistake never leaves it open by accident.
+  PasswordAuth::HostPassword hostPassword =
+      PasswordAuth::readHostPassword(passwordFile);
+  if (!hostPassword.ok) {
+    Logger::error("Password: " + hostPassword.error);
+    return EXIT_FAILURE;
+  }
+  if (hostPassword.locked) {
+    const bool set = transport->setPassword(hostPassword.password);
+    PasswordAuth::wipe(hostPassword.password);
+    if (!set) {
+      Logger::error("Password: could not set it up (libsodium)");
+      return EXIT_FAILURE;
+    }
+    Logger::info("Password: required to join");
+  } else {
+    Logger::info("Password: none (anyone who can reach this port may join)");
+  }
   NetworkServer server(std::move(transport));
   if (!server.initialize(Config::Network::SERVER_BIND_ADDRESS,
                          port)) {

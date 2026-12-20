@@ -428,6 +428,45 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `art/models/mocap/Wade_*.json`, `assets/sprites/actors/Wade.png`,
   `src/ArenaView.cpp` (Wade's clip switch and held states),
   `include/ArenaView.h` (WadeView)
+## 2026-12-19: Optional password for a hosted server
+- **Decision:** A host may set a password (`GAMBIT_SERVER_PASSWORD`, or
+  `--password-file <path>`; never a command-line value, and an empty one or
+  an unreadable file stops the server). With none set, joining is exactly as
+  before. A locked server hands each new connection a challenge (a random
+  salt per server start, a fresh nonce per connection) and reports the
+  connection to the game only after it answers right, so no player, seat,
+  host role or broadcast exists for anyone who has not. The answer is
+  `crypto_auth(context || salt || nonce)` under an Argon2id key (libsodium),
+  so the password is never sent. A wrong answer is refused and disconnected,
+  a connection that never answers is dropped after 5 s, and after 3 misses an
+  address is refused for 1 s, 2 s, 4 s ... up to 60 s. Direct asks for the
+  password in a small panel when the host needs one, says when it was wrong
+  or tries were too many, and asks again without a restart. A controller
+  cannot type: the panel says to use a keyboard (as the host address field
+  does). The joining client gets the password in its environment
+  (`GAMBIT_JOIN_PASSWORD`), not its command line, and keeps it in memory so a
+  dropped link rejoins without asking. Linux hosts:
+  `tools/host/setup.sh --set-password` (a root-only file read by the unit).
+- **Pillars:** Clarity (the panel names the problem: needs a password, wrong,
+  wait); Comradery in Competition (a host can keep a session to the people
+  they invited). Trades nothing against Strategic Crunch or Creative Builds.
+  Does not touch play.
+- **Why:** The card asked for a password people can use today; Tailscale
+  stays the recommended way to host. Rejected: sending the password (or a
+  hash of it) as text; our own cryptography; hashing on every attempt on the
+  server (an attacker could use it to burn CPU: the key is derived once).
+  **Known limits, plainly:** someone who records a join can guess the
+  password offline (Argon2 makes each guess slow, a weak password still
+  falls); the server does not prove itself to the client; the game traffic
+  after the join is not encrypted; the limiter keys on the address, so
+  players behind one NAT share a wait; the password is in the joining
+  client's environment while it runs (readable by the same user and root),
+  and in the lobby window's memory until wiped.
+- **Status:** Built, needs review
+- **Where:** `include/transport/PasswordAuth.h`, `TryLimiter.h`,
+  `src/transport/ENetServerTransport.cpp` (the gate), `ENetTransport.cpp`,
+  `src/DirectJoin.cpp`, `UISystem::drawPasswordPanel`, `SoloLaunch.cpp`,
+  `tools/host/`, `tests/test_host_password.cpp`; PR (draft)
 
 ## 2026-12-19: Wade's kit, the Boxer (part 1: the twelve buttons)
 - **Decision:** Wade's prototype kit (Simple Punches, Uppercuts, Slip, Roll)

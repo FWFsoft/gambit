@@ -54,6 +54,9 @@
 #include "HostAddress.h"
 #ifndef __EMSCRIPTEN__
 #include "SoloLaunch.h"
+#ifndef __EMSCRIPTEN__
+#include "transport/PasswordAuth.h"
+#endif
 #endif
 
 UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
@@ -1520,17 +1523,35 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
   // The attempt's answer, once it has one. The window never waited for it.
   if (cancel || back) {
     directJoin.cancel();
+    PasswordAuth::wipe(directPassword);
     if (cancel) lobbyFocus = LobbyScreen::Mode::Direct;  // the button had it
   }
+  if (passwordPrompt) drawPasswordPanel(scale);
   switch (directJoin.state()) {
-    case DirectJoin::State::Reached:
+    case DirectJoin::State::Reached: {
       directJoin.cancel();
-      if (startDirectClient(directAddress)) {
+      const bool started = startDirectClient(directAddress, directPassword);
+      PasswordAuth::wipe(directPassword);
+      if (started) {
         window->close();  // only once the new process is running
         return;
       }
       lobbyNote = Text::get(Text::Id::LobbyDirectLaunchFailed);
       lobbyNoteShown = true;
+      break;
+    }
+    case DirectJoin::State::NeedsPassword:
+    case DirectJoin::State::WrongPassword:
+    case DirectJoin::State::TooManyTries:
+      // Ask (again): the host wants a password, or did not take that one.
+      passwordNote =
+          directJoin.state() == DirectJoin::State::WrongPassword    ? 1
+          : directJoin.state() == DirectJoin::State::TooManyTries ? 2
+                                                                    : 0;
+      directJoin.cancel();
+      PasswordAuth::wipe(directPassword);
+      passwordPrompt = true;
+      passwordOpen = true;
       break;
     case DirectJoin::State::NotFound:
     case DirectJoin::State::NoAnswer:
@@ -1601,10 +1622,95 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
       directAddress = HostAddress::display(saved);
       Logger::info("Direct: trying " + directAddress);
       directJoin.start(saved.host, saved.port);
+      directPassword.clear();
 #endif
       break;
   }
 }
+
+#ifndef __EMSCRIPTEN__
+void UISystem::closePasswordPrompt() {
+  passwordPrompt = false;
+  PasswordAuth::wipe(passwordBuf, sizeof(passwordBuf));
+}
+
+// The panel Direct opens for a host with a password. A modal, so the lobby
+// behind it is not reached by keys or pad. A pad cannot type: it says so and
+// offers Cancel only (the Settings host field does the same).
+void UISystem::drawPasswordPanel(float scale) {
+  if (passwordOpen) {
+    ImGui::OpenPopup("##DirectPassword");
+    passwordOpen = false;
+  }
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.45f),
+                          ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(440.0f * scale, 0.0f));
+  const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar |
+                                 ImGuiWindowFlags_NoResize |
+                                 ImGuiWindowFlags_NoMove |
+                                 ImGuiWindowFlags_NoSavedSettings;
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                      ImVec2(16.0f * scale, 14.0f * scale));
+  const bool shown = ImGui::BeginPopupModal("##DirectPassword", nullptr, flags);
+  ImGui::PopStyleVar();
+  if (!shown) return;
+  if (!passwordPrompt) {
+    ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    return;
+  }
+  ImGui::TextWrapped("%s",
+                     Text::fmt(Text::Id::LobbyPasswordTitle,
+                               {{"host", directAddress}}).c_str());
+  if (passwordNote != 0) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
+    ImGui::TextWrapped("%s",
+                       Text::cstr(passwordNote == 1
+                                      ? Text::Id::LobbyPasswordWrong
+                                      : Text::Id::LobbyPasswordWait));
+    ImGui::PopStyleColor();
+  }
+  ImGui::Spacing();
+  bool submit = false;
+  const bool padOnly = PadState::active;
+  if (padOnly) {
+    ImGui::TextWrapped("%s", Text::cstr(Text::Id::LobbyPasswordPad));
+  } else {
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(-1);
+    submit = ImGui::InputTextWithHint(
+        "##Password", Text::cstr(Text::Id::LobbyPasswordHint), passwordBuf,
+        sizeof(passwordBuf),
+        ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
+  }
+  ImGui::Spacing();
+  if (!padOnly) {
+    if (ImGui::Button(Text::cstr(Text::Id::LobbyPasswordJoin),
+                      ImVec2(130.0f * scale, 30.0f * scale))) {
+      submit = true;
+    }
+    ImGui::SameLine();
+  }
+  const bool cancel = ImGui::Button(Text::cstr(Text::Id::LobbyDirectCancel),
+                                    ImVec2(130.0f * scale, 30.0f * scale));
+  if (submit && passwordBuf[0] != '\0') {
+    // Check it on the attempt's own thread; the text leaves the field now.
+    const HostAddress::Parsed saved = HostAddress::parse(settings.hostAddress);
+    directPassword = passwordBuf;
+    PasswordAuth::wipe(passwordBuf, sizeof(passwordBuf));
+    passwordPrompt = false;
+    directJoin.start(saved.host, saved.port, DirectJoin::ANSWER_TIMEOUT_MS,
+                     directPassword);
+    ImGui::CloseCurrentPopup();
+  } else if (cancel) {
+    closePasswordPrompt();
+    lobbyFocus = LobbyScreen::Mode::Direct;
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::EndPopup();
+}
+#endif
 
 // The Heroes page (HeroesPage.cpp): every playable hero by role. Esc and the
 // pad's B close it (closeTopOverlay), as does its Back button.
@@ -2713,8 +2819,14 @@ bool UISystem::closeTopOverlay(GameState state) {
   }
   if (showLobby) {
 #ifndef __EMSCRIPTEN__
+    if (passwordPrompt) {  // Esc / B: no password after all
+      closePasswordPrompt();
+      lobbyFocus = LobbyScreen::Mode::Direct;
+      return true;
+    }
     if (directJoin.trying()) {  // Esc / B: stop reaching, stay in the lobby
       directJoin.cancel();
+      PasswordAuth::wipe(directPassword);
       lobbyFocus = LobbyScreen::Mode::Direct;  // Esc moved focus off it
       return true;
     }

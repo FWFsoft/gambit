@@ -89,6 +89,26 @@ whether or not it is the first to have joined. Nothing changes on the
 server or in the systemd unit, and it is a convenience, not security:
 anyone who knows the line can use it.
 
+## Password (optional)
+
+```bash
+tools/host/setup.sh --set-password      # asks for it (not shown), restarts the server
+tools/host/setup.sh --remove-password   # anyone who can reach the port may join again
+```
+
+The password goes in `/etc/gambit-server/password.env` (root only, mode
+0600), which the unit reads with `EnvironmentFile=`. It is never on the
+command line or in the journal. Updates (`setup.sh`) leave it alone;
+`--uninstall` deletes it. A password that is empty or unreadable stops the
+server at start (see `journalctl -u gambit-server`) instead of leaving it
+open. Players are asked for it when they pick Direct.
+
+What it does and does not do: players prove they know it without sending it
+(libsodium, Argon2id), the server drops a connection that does not answer, and
+one address that keeps guessing is slowed down. It does not encrypt the game
+traffic, and someone who records a join can guess the password offline
+(slowly). Tailscale is still the better protection; use both.
+
 ## Update
 
 ```bash

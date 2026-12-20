@@ -212,6 +212,16 @@ The server listens on UDP port 1234. Players connect with:
 For friends outside your network, forward UDP 1234 to the host or use a
 virtual LAN tool (Tailscale, ZeroTier) and connect to that address.
 
+A host can ask for a password. Set `GAMBIT_SERVER_PASSWORD` in the server's
+environment, or point `--password-file <path>` at a file with the password on
+one line (never a command-line value: process lists show those). A set but
+empty password, or a file that cannot be read, stops the server at start. On a
+Linux host from `tools/host/setup.sh`, run `tools/host/setup.sh
+--set-password`. Players then pick Direct and are asked for it. The password is
+never sent or logged, but it only keeps casual visitors out: someone who
+records the exchange can guess it offline (slowly), and the game traffic is
+not encrypted. Tailscale stays the way to host.
+
 Testers on Windows don't need to build: CI's `windows-build` job makes a
 zip of Client.exe and Server.exe with everything they need, and a
 one-page guide (`docs/windows/README.txt`: join the Tailscale network,

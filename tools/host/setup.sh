@@ -4,6 +4,8 @@
 #   tools/host/setup.sh               install, or update if already installed
 #   tools/host/setup.sh --uninstall   remove what this script installed
 #   tools/host/setup.sh --status      show the service and the join address
+#   tools/host/setup.sh --set-password     ask for a host password and restart
+#   tools/host/setup.sh --remove-password  go back to a server anyone can join
 #   tools/host/setup.sh --help
 #
 # Run it as your normal user from a checkout of the repo (it uses sudo only
@@ -17,6 +19,11 @@ SERVICE_NAME="gambit-server"
 SERVICE_USER="gambit"
 INSTALL_DIR="/opt/gambit-server"
 UNIT_PATH="/etc/systemd/system/${SERVICE_NAME}.service"
+# The optional host password, read by the unit (EnvironmentFile). Root-owned,
+# mode 0600. Updates and reinstalls leave it alone; only --uninstall and
+# --remove-password delete it.
+PASSWORD_DIR="/etc/gambit-server"
+PASSWORD_FILE="${PASSWORD_DIR}/password.env"
 PORT=1234
 KEEP_RELEASES=3
 CACHE_DIR="${GAMBIT_HOST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/gambit-host}"
@@ -32,7 +39,7 @@ SUDO=()
 if [ "$(id -u)" -ne 0 ]; then SUDO=(sudo); fi
 as_root() { "${SUDO[@]}" "$@"; }
 
-usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # --- checks -----------------------------------------------------------------
 check_platform() {
@@ -186,6 +193,7 @@ commit_id() {
 
 render_unit() {
   sed -e "s|@INSTALL_DIR@|${INSTALL_DIR}|g" -e "s|@SERVICE_USER@|${SERVICE_USER}|g" \
+    -e "s|@PASSWORD_FILE@|${PASSWORD_FILE}|g" \
     "${SCRIPT_DIR}/gambit-server.service"
 }
 
@@ -280,6 +288,7 @@ do_uninstall() {
   say "Removing the ${SERVICE_NAME} service, ${INSTALL_DIR} and the unit file (sudo)"
   as_root systemctl disable --now "${SERVICE_NAME}.service" 2>/dev/null || true
   as_root rm -f "${UNIT_PATH}"
+  as_root rm -rf -- "${PASSWORD_DIR}"
   as_root systemctl daemon-reload
   as_root systemctl reset-failed "${SERVICE_NAME}.service" 2>/dev/null || true
   local created_user=""
@@ -293,10 +302,48 @@ do_uninstall() {
   note "Left alone: apt packages, and the build cache in ${CACHE_DIR} (safe to delete: rm -rf '${CACHE_DIR}')."
 }
 
+# Asks for the password (not shown, not kept in the shell history or a
+# process list) and writes it where the unit reads it. From a pipe it reads
+# one line, for scripts. Then restarts: a run in progress ends.
+do_set_password() {
+  check_platform
+  [ -e "${UNIT_PATH}" ] || die "The server is not installed yet. Run tools/host/setup.sh first."
+  local pw="" file_text
+  if [ -t 0 ]; then
+    read -r -s -p "New host password: " pw
+    echo
+  else
+    IFS= read -r pw || true
+  fi
+  [ -n "$pw" ] || die "No password given, nothing changed."
+  [ "${#pw}" -le 128 ] || die "That password is longer than 128 characters."
+  # systemd's EnvironmentFile: in double quotes the value is kept as typed,
+  # but a backslash and a double quote need a backslash.
+  pw="${pw//\\/\\\\}"
+  pw="${pw//\"/\\\"}"
+  file_text="GAMBIT_SERVER_PASSWORD=\"${pw}\""
+  as_root install -d -m 0700 -o root -g root "${PASSWORD_DIR}"
+  printf '%s\n' "${file_text}" | as_root install -m 0600 -o root -g root /dev/stdin "${PASSWORD_FILE}"
+  say "Saved to ${PASSWORD_FILE} (root only). Restarting the server (a run in progress ends)."
+  as_root systemctl restart "${SERVICE_NAME}.service"
+  verify_running
+  note "Players are asked for the password when they pick Direct."
+  note "Tailscale is still the safer way to host: this password is not a substitute for it."
+}
+
+do_remove_password() {
+  check_platform
+  as_root rm -f "${PASSWORD_FILE}"
+  say "Password removed. Restarting the server: anyone who can reach it may join."
+  as_root systemctl restart "${SERVICE_NAME}.service"
+  verify_running
+}
+
 do_status() {
   check_platform
   systemctl status "${SERVICE_NAME}.service" --no-pager || true
   [ -r "${INSTALL_DIR}/current/VERSION" ] && echo "Installed commit: $(cat "${INSTALL_DIR}/current/VERSION")"
+  if as_root test -e "${PASSWORD_FILE}"; then echo "Password: set (${PASSWORD_FILE})"; else echo "Password: none (anyone who can reach the port may join)"; fi
   print_address
   print_firewall_hint
 }
@@ -308,6 +355,8 @@ case "${1:-install}" in
   install | --install) do_install ;;
   --uninstall | uninstall) do_uninstall ;;
   --status | status) do_status ;;
+  --set-password) do_set_password ;;
+  --remove-password) do_remove_password ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
 esac
