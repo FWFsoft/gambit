@@ -10,6 +10,7 @@
 #include "Enemy.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "WadePilot.h"
 #include "WalkBlocker.h"
 
 class CrewBrain;
@@ -61,6 +62,7 @@ class CrewPilot {
   Orders::Order order;
   std::unique_ptr<WalkBlocker> walkBlocker;
   CrewBrain* brain = nullptr;
+  WadePilot wade;  // Wade's presses (WadePilot.h); the walking stays here
   uint32_t interactWanted = 0;
   float interactCooldownMs = 0.0f;  // between interact presses
   std::function<bool(uint32_t)> isCpu = isCpuPlayer;
