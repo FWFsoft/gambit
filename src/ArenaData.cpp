@@ -310,12 +310,11 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
       return "VenoxaridWarden";
     case EnemyKind::VenoxaridPrisoner:
       return "VenoxaridPrisoner";
-    // The H4 questions (#126). The Bruiser has no model yet: it borrows
-    // the elite thug's body (the client tints it). The totem is carried
-    // in on a Channeler's body (ArenaView), then planted as its own prop;
+    // The H4 questions (#126, bodies #179). The totem is carried in by a
+    // hexer with its own sheet (ArenaView), then planted as its own prop;
     // a quenched Burner has its own sheet too (ArenaView).
     case EnemyKind::VenoxaridBruiser:
-      return "VenoxaridElite";
+      return "VenoxaridBruiser";
     case EnemyKind::VenoxaridHexTotem:
       return "VenoxaridHexTotem";
     case EnemyKind::MagnarokBurner:

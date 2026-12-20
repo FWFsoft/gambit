@@ -591,7 +591,7 @@ class Skin:
 def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
             tails=HUMANOID_TAILS, down=HUMANOID_DOWN, level=HUMANOID_LEVEL,
             cache=True, log=print, centre_x=0.0, hands=False, collars=False,
-            rigid=(), floors=(), jaw=None):
+            rigid=(), floors=(), jaw=None, bolted=()):
     """Everything attach() does short of touching a Model. Returns a dict:
     obj, imported (Nx3), fit, weights, rest (Nx3), rest_pos, skeleton.
     hands=True adds the fingers joints (HUMANOID_HANDS); collars=True adds
@@ -602,6 +602,10 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
     automatic weights, for hard parts that are not limbs (Jeff's tank
     treads). Each is (joint, z_max, abs_x_max): every vertex below z_max
     and within abs_x_max of the centre line follows `joint` alone.
+
+    bolted: the same for a hard part that is not under the body (the
+    Hexer's carrying rack). Each is (joint, (x0, y0, z0), (x1, y1, z1)), a
+    box in the imported pose: every vertex inside it follows `joint` alone.
 
     floors: heights below which some joints may not pull the surface, for
     loose cloth that hangs beside a limb (Lilith's coat hem by her hands).
@@ -639,6 +643,13 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
     for joint, z_max, x_max in rigid:
         assert joint in names_, f"rigid: no joint {joint}"
         inside = (v[:, 2] < z_max) & (np.abs(v[:, 0]) <= x_max)
+        w = w.copy()
+        w[inside] = 0.0
+        w[inside, names_.index(joint)] = 1.0
+    for joint, low, high in bolted:
+        assert joint in names_, f"bolted: no joint {joint}"
+        inside = ((v >= np.array(low)) & (v <= np.array(high))).all(1)
+        assert inside.any(), f"bolted: the box for {joint} is empty"
         w = w.copy()
         w[inside] = 0.0
         w[inside, names_.index(joint)] = 1.0

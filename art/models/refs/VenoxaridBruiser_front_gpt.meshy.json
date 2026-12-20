@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a291fc-7f22-7772-8d05-307414797c8b",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "One single character, full body, front view, standing in a neutral A-pose, arms held away from the body, legs apart. Plain pure white background, soft even studio lighting, no cast shadow, no ground, no text. Stylized 3D action-game character with the same species, rendering style and palette family as the reference: bold simple shapes, heroic exaggeration, clean colour blocks, crisp readable silhouette. A NEW character, not the one in the reference: a hulking alien street brawler, much wider than tall-looking, hunched. Octopus-like alien head with a beard of short lime-green tentacles, small and sunk low between enormous broad shoulders, small glowing eyes. Lime-green skin with purple spots. Its right arm is hugely oversized: a massive forearm and a giant closed fist hanging almost to the ground, wrapped in a dented iron knuckle cast held on with chains and taped bandages. Its left arm is normal sized with an open hand. Short bowed legs. Strongly lopsided outline. Punk gang outfit: sleeveless black leather vest with metal shoulder spikes, torn purple track pants with white side stripes, chunky black-and-white boots, a lime-green venom canister on the belt.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridElite.preview.png"
+ ]
+}

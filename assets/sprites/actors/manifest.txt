@@ -301,6 +301,12 @@ anim VenoxaridBehemoth blocked 224 8 8 1
 anim VenoxaridBehemoth braced 288 8 6 1
 anim VenoxaridBehemoth hit 352 4 12 0
 anim VenoxaridBehemoth death 384 12 10 0
+actor VenoxaridBruiser assets/sprites/actors/VenoxaridBruiser.png 320 256 160 204 16 1 smooth
+anim VenoxaridBruiser idle 0 8 8 1
+anim VenoxaridBruiser run 64 8 12 1
+anim VenoxaridBruiser attack 128 9 16 0
+anim VenoxaridBruiser hit 200 4 16 0
+anim VenoxaridBruiser death 232 9 12 0
 actor VenoxaridBusinessman assets/sprites/actors/VenoxaridBusinessman.png 112 108 56 91 16 1 smooth
 anim VenoxaridBusinessman idle 0 6 7 1
 anim VenoxaridBusinessman carry 48 6 7 1
@@ -344,6 +350,15 @@ anim VenoxaridGrunt hit 200 4 16 0
 anim VenoxaridGrunt death 232 9 12 0
 actor VenoxaridHexTotem assets/sprites/actors/VenoxaridHexTotem.png 120 156 60 136 8 1 smooth
 anim VenoxaridHexTotem idle 0 1 1 1
+actor VenoxaridHexer assets/sprites/actors/VenoxaridHexer.png 208 200 104 160 23 1 smooth
+anim VenoxaridHexer idle 0 8 8 1
+anim VenoxaridHexer run 64 8 10 1
+anim VenoxaridHexer plant 128 6 12 0
+anim VenoxaridHexer channel 176 12 12 1
+anim VenoxaridHexer interrupted 272 8 14 0
+anim VenoxaridHexer rally 336 8 12 0
+anim VenoxaridHexer hit 400 4 16 0
+anim VenoxaridHexer death 432 9 12 0
 actor VenoxaridJuggernaut assets/sprites/actors/VenoxaridJuggernaut.png 300 300 150 236 19 1 smooth
 anim VenoxaridJuggernaut idle 0 8 6 1
 anim VenoxaridJuggernaut run 64 8 8 1
