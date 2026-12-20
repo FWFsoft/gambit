@@ -3990,6 +3990,14 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     } else if (view.dying) {
       clip = actor->find("death");
       elapsed = view.deathMs / 1000.0f;
+    } else if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
+      // The roar is his windup (claws wide, core bare): up, held, down.
+      clip = actor->find("attack");
+      if (clip) {
+        const float up = roarAge < 1.2f ? std::min(1.0f, roarAge / 0.35f)
+                                        : 1.0f - (roarAge - 1.2f) / 0.3f;
+        forced = static_cast<int>(std::max(0.0f, up) * clip->frames * 0.45f);
+      }
     } else if (view.attackMs > 0.0f || view.strikeMs > 0.0f) {
       // Hold the coil for the whole telegraph, then strike when it lands.
       clip = actor->find("attack");

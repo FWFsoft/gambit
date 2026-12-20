@@ -1,3 +1,9 @@
+actor AltarFiend assets/sprites/actors/AltarFiend.png 220 210 110 170 18 2 smooth
+anim AltarFiend idle 0 8 5 1
+anim AltarFiend run 64 8 8 1
+anim AltarFiend attack 128 12 12 0
+anim AltarFiend hit 224 4 16 0
+anim AltarFiend death 256 9 12 0
 actor CivilianProps assets/sprites/actors/CivilianProps.png 44 44 22 31 16 1 smooth
 anim CivilianProps GrandmaBagA 0 1 1 1
 anim CivilianProps GrandmaBagB 8 1 1 1
@@ -322,6 +328,21 @@ anim VenoxaridChanneler interrupted 272 8 14 0
 anim VenoxaridChanneler rally 336 8 12 0
 anim VenoxaridChanneler hit 400 4 16 0
 anim VenoxaridChanneler death 432 9 12 0
+actor VenoxaridChosen assets/sprites/actors/VenoxaridChosen.png 224 220 112 164 23 1 smooth
+anim VenoxaridChosen idle 0 8 8 1
+anim VenoxaridChosen run 64 8 10 1
+anim VenoxaridChosen plant 128 6 12 0
+anim VenoxaridChosen channel 176 12 12 1
+anim VenoxaridChosen interrupted 272 8 14 0
+anim VenoxaridChosen rally 336 8 12 0
+anim VenoxaridChosen hit 400 4 16 0
+anim VenoxaridChosen death 432 9 12 0
+actor VenoxaridCutter assets/sprites/actors/VenoxaridCutter.png 264 216 132 164 16 1 smooth
+anim VenoxaridCutter idle 0 8 9 1
+anim VenoxaridCutter run 64 8 14 1
+anim VenoxaridCutter attack 128 9 16 0
+anim VenoxaridCutter hit 200 4 16 0
+anim VenoxaridCutter death 232 9 12 0
 actor VenoxaridDiver assets/sprites/actors/VenoxaridDiver.png 264 184 132 140 18 1 smooth
 anim VenoxaridDiver idle 0 8 10 1
 anim VenoxaridDiver run 64 8 14 1

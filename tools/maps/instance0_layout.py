@@ -107,14 +107,14 @@ MOBS = {
     "cutter": dict(
         ref="Blade of the Altar (random-target extra damage)",
         name="Cutter", seg=3, tier="mid", forces=5,
-        body="VenoxaridElite", tint="white ritual paint", cc_immune=False,
+        body="VenoxaridCutter", tint=None, cc_immune=False,
         mechanics=[
             ("Laced Edge", "every few seconds cuts a random hero: a short bleed", "healer load"),
         ]),
     "chosen": dict(
         ref="Ula'tek's Chosen (must-kick group cast, line-attack channel)",
         name="Altar Chosen", seg=3, tier="anchor", forces=25,
-        body="VenoxaridChanneler", tint="ritual paint, drawn larger", cc_immune=False,
+        body="VenoxaridChosen", tint="drawn larger", cc_immune=False,
         mechanics=[
             ("Mass Envenom", "a cast that hits every hero", "interrupt every cast"),
             ("Toxic Surge", "a 5 s channel: line attacks sweep out from it, and every hero takes pulsing damage", "dodge the lines; healer cooldown"),
@@ -247,7 +247,7 @@ MARKERS = [
 BOSSES = [
     dict(key="boss1", name="Iron Juggernaut", x=212, y=-5, body="VenoxaridJuggernaut / Breached"),
     dict(key="boss2", name="Brood Overlord", x=86, y=155, body="VenoxaridOverlord"),
-    dict(key="boss3", name="The Altar Fiend", x=330, y=318, body="MordrynDemon"),
+    dict(key="boss3", name="The Altar Fiend", x=330, y=318, body="AltarFiend"),
 ]
 
 # ---------------------------------------------------------------------------

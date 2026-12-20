@@ -233,9 +233,9 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       {"coil_spawn", "Coil Spawn", EnemyKind::VenoxaridGrunt, false, 2400.0f,
        10.0f, 1.0f, false, false, 0xA070FF},
       {"cutter", "Cutter", EnemyKind::VenoxaridGrunt, true, 2800.0f, 10.0f,
-       1.0f, false, false, 0xF0E8DC},
+       1.0f, false, false, 0},
       {"chosen", "Altar Chosen", EnemyKind::VenoxaridChanneler, false, 5000.0f,
-       12.0f, 1.3f, false, true, 0xE8D0B0},
+       12.0f, 1.3f, false, true, 0},
       // The Prisoner body, made a foe (Enemy::isPrisoner() is false for an
       // instance mob): it can be targeted and hit.
       {"venomling", "Venomling", EnemyKind::VenoxaridPrisoner, false, 2000.0f,
@@ -245,8 +245,8 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
        24.0f, 1.6f, true, false, 0},
       {"conduit", "Conduit Pylon", EnemyKind::VenoxaridHexTotem, false, 1500.0f,
        0.0f, 1.2f, true, false, 0xFF9040},
-      // Bosses 2 and 3 have no model yet: borrowed bodies, tinted and drawn
-      // larger (a Clarity cost, DECISIONS.md 2026-12-12).
+      // Bosses 2 and 3 borrow a kind's rules but wear their own sheets
+      // (instanceMobActor), drawn larger.
       // Boss 2: more health than the Juggernaut, as its Coil Spawn feed it
       // mirrored damage (about 2.5 minutes is the plan's target).
       // Drawn with its own Overlord sheet (instanceMobActor), 1.6x so it
@@ -254,7 +254,7 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       {"brood_overlord", "Brood Overlord", EnemyKind::VenoxaridBehemoth, false,
        26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0},
       {"altar_fiend", "The Altar Fiend", EnemyKind::VenoxaridWarden, false,
-       25000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0xD03020},
+       25000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0},
   };
   const int i = static_cast<int>(mob);
   assert(i >= 0 && i < INSTANCE_MOB_COUNT);
@@ -272,6 +272,13 @@ const char* instanceMobActor(InstanceMob mob) {
     // keep the Grunt's rules.
     case InstanceMob::Hatchling:
       return "VenoxaridDiver";
+    // Segment 3's own bodies, in their own colours.
+    case InstanceMob::Cutter:
+      return "VenoxaridCutter";
+    case InstanceMob::Chosen:
+      return "VenoxaridChosen";
+    case InstanceMob::AltarFiend:
+      return "AltarFiend";
     default:
       return nullptr;
   }

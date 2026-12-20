@@ -1,0 +1,15 @@
+{
+ "kind": "image-to-image",
+ "task": "01a2921a-a6f8-7310-a8bc-6c1d1051ea19",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "One single character, full body, front view, standing in a neutral A-pose, arms held well away from the body, legs apart, nothing touching the legs. Plain pure white background, soft even studio lighting, no cast shadow, no ground, no text, no smoke or particles. Stylized 3D action-game character in the same rendering style as the reference: bold simple shapes, heroic exaggeration, clean colour blocks, crisp readable silhouette at small size. A NEW character, not the one in the reference. A lean, fast alien cultist killer, hunched forward. Octopus-like alien head with a short beard of lime-green tentacles, under a ragged bone-white cloth hood with a pointed peak. Lime-green skin with purple spots; bare wiry arms covered in white ritual paint, in bands and handprints. Bare chest with one large white painted handprint, crossed by dark crimson cloth wraps. Ragged short crimson loincloth, wrapped shins, bare clawed feet. Holds a large hooked sickle blade of pale steel in EACH hand, blades pointing outward and away from the body. No armour, no jacket, no spikes.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridGrunt.preview.png",
+  "VenoxaridChanneler.preview.png"
+ ]
+}
