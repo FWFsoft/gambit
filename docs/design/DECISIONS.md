@@ -21,6 +21,28 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-21: Wade's CPU pilot no longer counts a refused punch as thrown
+- **Decision:** the pilot books a punch as thrown only when that punch's own
+  cooldown starts. Before, any action lock counted, and the free Pawing Jab
+  sets one, so 6% of his presses were refused by the server but booked as
+  thrown. After a refusal he keeps his combination and presses the same punch
+  again. He also stops pressing while a step or a wind-up carries him, and
+  treats the gas on the HUD as rounded up. No kit number changes, and no
+  combination window.
+- **Sim (instance, Volgore, Isaac, Wade, Zephyr, seeds 1 to 96):** damage a
+  second 71.5 before and 72.7 after; the corner's call landed 115 and 124
+  times a run; refused punches counted as thrown 70 and 0; other refused
+  presses 127 and 73; crews wiped 8 and 7; deaths a run 0.35 and 0.29. On
+  seeds 1 to 8 alone one crew wiped after the fix and none before; the
+  96-seed wipe rate is the same.
+- **Pillars:** Clarity: serves, as a CPU Wade throws the call shown on his HUD
+  whole more often. The others are untouched.
+- **Why:** it is a counting bug and small: it is not what holds his damage
+  down.
+- **Status:** Built, needs review
+- **Where:** `src/WadePilot.cpp` (`resolvePending`, `slotReady`),
+  `tests/test_wade_pilot.cpp`
+
 ## 2026-12-20: A CPU pilot for Wade (tutorials, admin mode, the sim)
 - **Decision:** Wade gets a pilot, `WadePilot` (called from `CrewPilot`), so
   a CPU can play him. It sends only the keys a person has: it reads his gas,

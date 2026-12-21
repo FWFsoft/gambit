@@ -36,6 +36,7 @@ struct Rig {
   ClientInputPacket last;
   uint8_t heldBefore = 0;
   float gasF = 100.0f;  // the gas, unrounded
+  int refuse = 0;       // presses to refuse: the free jab's lock got in first
   void setGas(float g) {
     gasF = g;
     me.resource = static_cast<uint8_t>(std::lround(g));
@@ -137,6 +138,7 @@ struct Rig {
 
   void tick(const Enemy* target) {
     // Time passes: cooldowns run down, gas comes back.
+    me.actionLockMs = std::max(0.0f, me.actionLockMs - TICK_MS);
     for (float& cd : me.cooldownMs) cd = std::max(0.0f, cd - TICK_MS);
     if (!(me.kitMode & (WADE_GUARD_BIT | WADE_SITTING_BIT))) {
       setGas(std::min(100.0f, gasF + W::GAS_REGEN * TICK_MS / 1000.0f));
@@ -153,7 +155,12 @@ struct Rig {
       const int slot = pilot.lastSlot();
       pressed.push_back(slot);
       pressedAt.push_back(nowMs);
-      fire(slot);
+      if (refuse > 0) {
+        refuse--;
+        me.actionLockMs = 80.0f;  // the free jab's
+      } else {
+        fire(slot);
+      }
     }
     // Guard is held: release when the pilot stops sending it.
     if ((me.kitMode & WADE_GUARD_BIT) && in.buttons == 0) {
@@ -470,6 +477,49 @@ void test_StepsOutOfDanger() {
   std::cout << "  ok: Footwork out of danger, toward the way out\n";
 }
 
+// A press the free jab's lock refused was not thrown: he books nothing for
+// it and presses the same punch again, and the call still comes out whole.
+void test_RefusedPunchIsNotThrown() {
+  Rig r;
+  r.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
+  r.refuse = 1;
+  while (r.pressed.empty()) r.tick(&t);
+  r.tick(&t);
+  assert(r.pilot.thrown().empty());
+  assert(r.pilot.log().refused == 1);
+  r.run(3000.0f, &t);
+  assert(r.pressed.size() >= 4);
+  assert(r.pressed[0] == sQ && r.pressed[1] == sQ && r.pressed[2] == sQ &&
+         r.pressed[3] == sW);  // the refused jab, then 1-1-2
+  // A refused body punch lays no Worn Down.
+  Rig body;
+  body.setCalls(WadeCall::WorkTheBody, WadeCall::OneOneTwo, WadeCall::Knockout,
+                1);
+  Enemy& tough = body.foe(10, 70.0f, 0.0f, 20000.0f);
+  body.me.cooldownMs[sR] = 1.0e6f;
+  body.refuse = 1;
+  while (body.pressed.empty()) body.tick(&tough);
+  assert(body.pressed[0] == sSQ || body.pressed[0] == sSW);
+  body.tick(&tough);
+  assert(body.pilot.wornOn(10) == 0);
+  std::cout << "  ok: a refused punch is not thrown\n";
+}
+
+// He presses nothing the server is sure to refuse: while a step or a wind-up
+// carries him.
+void test_NoPressSureToBeRefused() {
+  Rig r;
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
+  r.me.forcedMs = 1.0e6f;
+  r.run(1000.0f, &t);
+  assert(r.pressed.empty());
+  r.me.forcedMs = 0.0f;
+  r.run(200.0f, &t);
+  assert(!r.pressed.empty());
+  std::cout << "  ok: no press while carried\n";
+}
+
 // The log: every tick has one reason, and every press is answered.
 void test_LogAddsUp() {
   using Why = WadePilot::Why;
@@ -485,7 +535,7 @@ void test_LogAddsUp() {
   for (float v : log.whyMs) total += v;
   assert(std::abs(total - r.nowMs) < 1.0f);
   assert(ms(r, Why::Punching) > 0.0f && ms(r, Why::OutOfRange) == 0.0f);
-  assert(log.presses > 0 && log.refused == 0 && log.miscounted == 0);
+  assert(log.presses > 0 && log.refused == 0);
   assert(log.presses - log.thrown <= 1);  // the last may be unanswered
   assert(log.callsTried >= 1 && log.callsDone >= 1);
   assert(log.callsDone <= log.callsTried);
@@ -518,6 +568,8 @@ int main() {
   test_GuardAgainstABarrage();
   test_FinalRoundOnABoss();
   test_StepsOutOfDanger();
+  test_RefusedPunchIsNotThrown();
+  test_NoPressSureToBeRefused();
   test_LogAddsUp();
   std::cout << "All Wade pilot tests passed\n";
   return 0;

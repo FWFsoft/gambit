@@ -66,7 +66,6 @@ class WadePilot {
   };
   // Why a combination he had started was given up.
   enum class Drop : uint8_t {
-    Refused,   // the server turned a press down
     Broken,    // a different punch than the plan's was booked
     Gas,
     TooSlow,   // the next punch was not ready or in reach in time
@@ -87,9 +86,6 @@ class WadePilot {
     int presses = 0;    // punches pressed
     int thrown = 0;     // of them, booked as thrown
     int refused = 0;    // booked as refused
-    // Booked as thrown, but the punch's cooldown never started: the server
-    // refused it (its action lock was the free jab's).
-    int miscounted = 0;
   };
   const Log& log() const { return counts; }
   static const char* whyName(Why why);

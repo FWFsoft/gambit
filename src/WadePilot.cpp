@@ -63,7 +63,8 @@ bool slotReady(const Player& player, int slot) {
   const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
   const Arena::AbilityInfo* info =
       kit ? Arena::slotAbility(*kit, slot) : nullptr;
-  return info && player.cooldownMs[slot] <= 0.0f &&
+  // Nothing goes out while a step or a wind-up is carrying him.
+  return info && player.forcedMs <= 0.0f && player.cooldownMs[slot] <= 0.0f &&
          player.actionLockMs <= 0.0f && (!info->onGcd || player.gcdMs <= 0.0f);
 }
 
@@ -251,9 +252,8 @@ const char* WadePilot::whyName(Why why) {
 }
 
 const char* WadePilot::dropName(Drop drop) {
-  static const char* names[] = {"refused", "broken", "gas",   "tooSlow",
-                                "counter", "power",  "liver", "hook",
-                                "guard",   "corner"};
+  static const char* names[] = {"broken", "gas",   "tooSlow", "counter", "power",
+                                "liver",  "hook",  "guard",   "corner"};
   static_assert(std::size(names) == static_cast<size_t>(Drop::Count));
   assert(drop < Drop::Count);
   return names[static_cast<size_t>(drop)];
@@ -263,19 +263,18 @@ const char* WadePilot::dropName(Drop drop) {
 void WadePilot::resolvePending(
     const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies) {
   if (pendingSlot < 0) return;
-  const bool started =
-      me.cooldownMs[pendingSlot] > 0.0f || me.actionLockMs > 0.0f;
-  if (!started) {
-    if (nowMs - pendingMs > PENDING_MS) {
-      pendingSlot = -1;  // refused
+  // Only the punch's own cooldown says it was thrown. An action lock without
+  // it is the free jab's, which got in first: the server refused the press.
+  // The plan stands either way, and he presses the same punch again.
+  if (me.cooldownMs[pendingSlot] <= 0.0f) {
+    if (me.actionLockMs > 0.0f || nowMs - pendingMs > PENDING_MS) {
+      pendingSlot = -1;
       counts.refused++;
-      if (planIdx > 0) dropPlan(Drop::Refused);
     }
     return;
   }
   const Punch p = pendingPunch;
   counts.thrown++;
-  if (me.cooldownMs[pendingSlot] <= 0.0f) counts.miscounted++;
   const WadeCall call = Arena::Tuning::wadeCall(me.propX);
   history.push_back(p);
   if (history.size() > 64) history.erase(history.begin());
@@ -329,7 +328,8 @@ void WadePilot::choose(const Player& me,
   const bool counter = (mode & WADE_COUNTER_BIT) != 0;
   const bool guarding = (mode & WADE_GUARD_BIT) != 0 || me.chargeSlot == sGuard;
   const bool spent = (mode & WADE_SPENT_BIT) != 0;
-  const float gas = static_cast<float>(me.resource);
+  // The HUD's gas is rounded: "20" can be 19.6, and a 20-gas punch is refused.
+  const float gas = static_cast<float>(me.resource) - 0.5f;
   const float momentum = wadeMomentum(me.kitMeter);
   const float fatigue = me.kitX;
   const int steps = me.kitCounter[0];
