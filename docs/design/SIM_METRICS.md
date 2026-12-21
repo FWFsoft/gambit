@@ -456,7 +456,6 @@ absent when a person plays):
 | `pilot.callsTried`, `.callsDone`, `.combosTried`, `.combosDone` | called combinations and his own, started and finished by his count (`combo.called` is the kit's) |
 | `pilot.callDropped.<reason>`, `pilot.comboDropped.<reason>` | why he gave one up |
 | `pilot.presses`, `.thrown`, `.refused` | punches pressed, and how he booked them |
-| `pilot.miscounted` | of `thrown`, the ones the server had refused |
 
 `python3 tools/sim_charts/wade_report.py wade/s*.json --vs mina/s*.json`
 prints all of it, one column a seed.

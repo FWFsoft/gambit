@@ -3440,7 +3440,6 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       out["pilot.presses"] = log.presses;
       out["pilot.thrown"] = log.thrown;
       out["pilot.refused"] = log.refused;
-      out["pilot.miscounted"] = log.miscounted;
     }
     return out;
   };

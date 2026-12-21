@@ -107,8 +107,7 @@ def wade(run):
                                        max(1, k("hit.liver")))
     out["-- presses"] = None
     out["punches pressed"] = k("pilot.presses")
-    out["refused, and he knew"] = k("pilot.refused")
-    out["refused, counted as thrown"] = k("pilot.miscounted")
+    out["refused"] = k("pilot.refused")
     out["-- where his time went, % of the fight"] = None
     for key in sorted(x for x in kit if x.startswith("pilot.why.")):
         out[key[len("pilot.why."):] + " %"] = pct(k(key))
