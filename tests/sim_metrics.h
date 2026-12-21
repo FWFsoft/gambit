@@ -460,6 +460,7 @@ struct Hero {
   std::string castWhy;
   // The kit's own counts (AbilitySystem::kitNote), during pulls only.
   std::map<std::string, float> kit, lastKit;
+  std::map<std::string, float> lastPilot;  // pilotCounts at the last tick
   // Movement in fights; for Mina, the part spent going after a ball that
   // will not come back by itself (lying on the ground, or riding an enemy).
   float lastX = 0.0f, lastY = 0.0f;
@@ -496,6 +497,9 @@ struct Hero {
   std::map<std::string, int> givenAllies, givenEnemies;
   // Ledger totals when the pull started, and ticks alive in it.
   float pullStart[6] = {};
+  float firstDamage = -1.0f;  // s into the pull
+  int stoolTicks = 0;         // Wade, this pull
+  bool stoolAtOpen = false;
   int pullAliveTicks = 0;
   // This sample so far: ticks alive, hard controlled, casting; the lowest
   // health fraction (0 while dead; above 1 until a tick is seen); ticks
@@ -582,6 +586,12 @@ struct PullRow {
     std::string name;
     float alive = 0, dmg = 0, heal = 0, threat = 0, poise = 0, mitig = 0,
           amp = 0;
+    // Seconds from the pull's start to this hero's first damage (-1 none).
+    float firstDamage = -1.0f;
+    // Wade: seconds on the stool in this pull, and whether he was sitting
+    // when the crew's first damage of the pull landed.
+    float stool = 0.0f;
+    bool stoolAtOpen = false;
   };
   std::vector<PerHero> heroes;
 };
@@ -590,6 +600,9 @@ class Run {
  public:
   // With --brain: the pilot rule a hero's brain last fired, and its slot.
   std::function<std::pair<std::string, int>(uint32_t)> ruleOf;
+  // Counts a hero's pilot keeps (WadePilot::Log), as running totals: booked
+  // with the kit's own counts, during pulls only.
+  std::function<std::map<std::string, float>(uint32_t)> pilotCounts;
   // Health the crew lost in pulls, by "<mob>: <mechanic>" or
   // "<mob> (<cause>)" (the same labels as the death recaps).
   std::map<std::string, double> lostBySource;
@@ -753,6 +766,7 @@ class Run {
     attempt = pullIndex == lastPullIndex ? attempt + 1 : 1;
     lastPullIndex = pullIndex;
     inPull = true;
+    pullOpened = false;
     sinceSample = 0;
     iEngaged = iHardCc = iSilenced = 0;
     for (auto& [id, h] : heroes) {
@@ -775,6 +789,10 @@ class Run {
       }
       h.lastUses = usesOf(id);
       h.lastKit = L.kit;
+      if (pilotCounts) h.lastPilot = pilotCounts(id);
+      h.firstDamage = -1.0f;
+      h.stoolTicks = 0;
+      h.stoolAtOpen = false;
       h.lastX = players.at(id).x;
       h.lastY = players.at(id).y;
     }
@@ -838,6 +856,9 @@ class Run {
       ph.poise = now[3] - h.pullStart[3];
       ph.mitig = now[4] - h.pullStart[4];
       ph.amp = now[5] - h.pullStart[5];
+      ph.firstDamage = h.firstDamage;
+      ph.stool = h.stoolTicks / static_cast<float>(HZ);
+      ph.stoolAtOpen = h.stoolAtOpen;
       row.heroes.push_back(ph);
     }
     pullRows.push_back(row);
@@ -885,6 +906,12 @@ class Run {
         for (const auto& [key, total] : L.kit) {
           h.kit[key] += total - h.lastKit[key];
           h.lastKit[key] = total;
+        }
+        if (pilotCounts) {
+          for (const auto& [key, total] : pilotCounts(id)) {
+            h.kit[key] += total - h.lastPilot[key];
+            h.lastPilot[key] = total;
+          }
         }
       }
       {
@@ -1039,6 +1066,7 @@ class Run {
         }
       }
     }
+    stepOpening();
     stepEnemies();
     if (++sinceSample >= HZ) sample();
     // Saves whose 4 s are up: judge them.
@@ -1544,10 +1572,13 @@ class Run {
         std::fprintf(f,
                      "%s{\"name\": \"%s\", \"alive\": %.1f, \"dps\": %.1f, "
                      "\"hps\": %.1f, \"tps\": %.1f, \"pps\": %.2f, "
-                     "\"mitigationPs\": %.1f, \"ampPs\": %.1f}",
+                     "\"mitigationPs\": %.1f, \"ampPs\": %.1f, "
+                     "\"firstDamage\": %.1f, \"stool\": %.1f, "
+                     "\"stoolAtOpen\": %s}",
                      k ? ", " : "", jsonEscape(p.name).c_str(), p.alive,
                      p.dmg / a, p.heal / a, p.threat / a, p.poise / a,
-                     p.mitig / a, p.amp / a);
+                     p.mitig / a, p.amp / a, p.firstDamage, p.stool,
+                     p.stoolAtOpen ? "true" : "false");
       }
       std::fprintf(f, "]}");
     }
@@ -2126,6 +2157,7 @@ class Run {
   int attempt = 0, lastPullIndex = 0, pullDeaths = 0;
   std::vector<PullRow> pullRows;
   bool inPull = false;
+  bool pullOpened = false;  // the crew has done damage in this pull
   int sinceSample = 0;
   int iEngaged = 0, iHardCc = 0, iSilenced = 0;  // enemy-ticks this sample
   Series series;
@@ -2177,6 +2209,35 @@ class Run {
     out[8] = L.rawIn;
     for (int k = 0; k < AbilitySystem::MIT_KINDS; k++)
       out[9] += L.mitigatedOnMe[k];
+  }
+
+  // Who opened this pull and when: each hero's first damage, and whether
+  // Wade was on the stool when the crew's first damage landed.
+  void stepOpening() {
+    if (!inPull) return;
+    bool opens = false;
+    for (uint32_t id : order) {
+      Hero& h = heroes[id];
+      const Player& p = players.at(id);
+      if (p.characterId == Arena::CharacterId::Wade && p.isAlive() &&
+          (p.kitMode & Arena::Tuning::WADE_SITTING_BIT)) {
+        h.stoolTicks++;
+      }
+      if (h.firstDamage >= 0.0f) continue;
+      float now[6];
+      totals(id, now);
+      if (now[0] <= h.pullStart[0]) continue;
+      h.firstDamage = pullTick / static_cast<float>(HZ);
+      opens = opens || !pullOpened;
+    }
+    if (!opens) return;
+    pullOpened = true;
+    for (uint32_t id : order) {
+      const Player& p = players.at(id);
+      heroes[id].stoolAtOpen =
+          p.characterId == Arena::CharacterId::Wade &&
+          (p.kitMode & Arena::Tuning::WADE_SITTING_BIT) != 0;
+    }
   }
 
   void sample() {

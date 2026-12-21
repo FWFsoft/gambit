@@ -1,7 +1,9 @@
 #include "WadePilot.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
+#include <iterator>
 
 #include "ArenaData.h"
 #include "CrewBrain.h"
@@ -230,6 +232,33 @@ void WadePilot::clearPlan() {
   planIsCall = false;
 }
 
+void WadePilot::dropPlan(Drop drop) {
+  if (planIdx > 0) {
+    (planIsCall ? counts.callDrops : counts.comboDrops)[static_cast<size_t>(
+        drop)]++;
+  }
+  clearPlan();
+}
+
+const char* WadePilot::whyName(Why why) {
+  static const char* names[] = {
+      "punching",   "recovering", "defending", "moving",
+      "outOfRange", "noTarget",   "cooldown",  "gasEmpty",
+      "gasSaving",  "stool",      "canvas",    "other"};
+  static_assert(std::size(names) == static_cast<size_t>(Why::Count));
+  assert(why < Why::Count);
+  return names[static_cast<size_t>(why)];
+}
+
+const char* WadePilot::dropName(Drop drop) {
+  static const char* names[] = {"refused", "broken", "gas",   "tooSlow",
+                                "counter", "power",  "liver", "hook",
+                                "guard",   "corner"};
+  static_assert(std::size(names) == static_cast<size_t>(Drop::Count));
+  assert(drop < Drop::Count);
+  return names[static_cast<size_t>(drop)];
+}
+
 // A punch pressed: did it start its cooldown? Then it was thrown.
 void WadePilot::resolvePending(
     const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies) {
@@ -239,11 +268,14 @@ void WadePilot::resolvePending(
   if (!started) {
     if (nowMs - pendingMs > PENDING_MS) {
       pendingSlot = -1;  // refused
-      if (planIdx > 0) clearPlan();
+      counts.refused++;
+      if (planIdx > 0) dropPlan(Drop::Refused);
     }
     return;
   }
   const Punch p = pendingPunch;
+  counts.thrown++;
+  if (me.cooldownMs[pendingSlot] <= 0.0f) counts.miscounted++;
   const WadeCall call = Arena::Tuning::wadeCall(me.propX);
   history.push_back(p);
   if (history.size() > 64) history.erase(history.begin());
@@ -258,12 +290,16 @@ void WadePilot::resolvePending(
                 (call == WadeCall::BodyThenHead ? W::LEAN_WORN_EXTRA_MS : 0.0f);
   }
   if (!planSeq.empty() && planIdx < planSeq.size() && planSeq[planIdx] == p) {
+    if (planIdx == 0) (planIsCall ? counts.callsTried : counts.combosTried)++;
     planIdx++;
     planLastMs = nowMs;
     planWindowMs = nowMs + COMBO_WINDOW_MS;
-    if (planIdx >= planSeq.size()) clearPlan();
+    if (planIdx >= planSeq.size()) {
+      (planIsCall ? counts.callsDone : counts.combosDone)++;
+      clearPlan();
+    }
   } else if (!planSeq.empty()) {
-    clearPlan();  // something else was thrown: the combination is broken
+    dropPlan(Drop::Broken);  // something else was thrown: the combination is broken
   }
   pendingSlot = -1;
 }
@@ -272,9 +308,18 @@ void WadePilot::decide(const Player& me,
                        const std::unordered_map<uint32_t, Enemy>& enemies,
                        const Enemy* target, const Sense& sense, float dtMs,
                        ClientInputPacket& input) {
-  using namespace Arena::Tuning;
   nowMs += dtMs;
   resolvePending(me, enemies);
+  why = Why::Other;
+  choose(me, enemies, target, sense, input);
+  counts.whyMs[static_cast<size_t>(why)] += dtMs;
+}
+
+void WadePilot::choose(const Player& me,
+                       const std::unordered_map<uint32_t, Enemy>& enemies,
+                       const Enemy* target, const Sense& sense,
+                       ClientInputPacket& input) {
+  using namespace Arena::Tuning;
   input.buttons = 0;
 
   const uint8_t mode = me.kitMode;
@@ -307,15 +352,17 @@ void WadePilot::decide(const Player& me,
 
   // On the canvas: the ref is counting. Nothing to press, nowhere to go.
   if (down) {
+    why = Why::Canvas;
     input.moveX = input.moveY = 0;
-    clearPlan();
+    dropPlan(Drop::Corner);
     guardHold = false;
     return;
   }
   // On the stool: take a call, then sit it out.
   if (sitting) {
+    why = Why::Stool;
     input.moveX = input.moveY = 0;
-    clearPlan();
+    dropPlan(Drop::Corner);
     guardHold = false;
     if (wadeCall(me.propX) == WadeCall::None && tactics) {
       const bool toughSeen = nowMs - toughSeenMs <= 25000.0f;
@@ -359,6 +406,7 @@ void WadePilot::decide(const Player& me,
 
   // ---- Guard: held while a barrage lands; letting go unloads it ----------
   if (guardHold) {
+    why = Why::Defending;
     const bool on = guarding || nowMs - guardStartMs < 250.0f;
     const bool threatened = !threats.empty() || nowMs - lastThreatMs < 350.0f;
     if (on && threatened && nowMs - guardStartMs < GUARD_HOLD_MS) {
@@ -378,6 +426,7 @@ void WadePilot::decide(const Player& me,
     if (sense.leaving && steps > 0 && gas >= W::STEP_GAS &&
         nowMs >= stepLockUntilMs && slotReady(me, sD) &&
         dist(me.x, me.y, sense.leaveX, sense.leaveY) > 50.0f) {
+      why = Why::Moving;
       aimAt(sense.leaveX, sense.leaveY);
       if (press(sD)) {
         stepLockUntilMs = nowMs + 450.0f;
@@ -402,11 +451,12 @@ void WadePilot::decide(const Player& me,
         nowMs >= pressLockUntilMs &&
         (soon >= 3 || (soon >= 2 && hp < 0.6f) || (heavy && !slipReady) ||
          (!slipReady && (hp < 0.6f || bigThreat)))) {
+      why = Why::Defending;
       aimAt(threats.front()->x, threats.front()->y);
       if (press(sGuard)) {
         guardHold = true;
         guardStartMs = nowMs;
-        clearPlan();
+        dropPlan(Drop::Guard);
       }
       return;
     }
@@ -415,6 +465,7 @@ void WadePilot::decide(const Player& me,
       for (const Enemy* t : threats) {
         if (t->windupMs >= SLIP_MIN_WINDUP_MS &&
             t->windupMs <= SLIP_MAX_WINDUP_MS) {
+          why = Why::Defending;
           if (press(sSlip)) slipLockUntilMs = nowMs + 500.0f;
           return;
         }
@@ -441,13 +492,17 @@ void WadePilot::decide(const Player& me,
       sit = bad && !chasedOrHit && threats.empty() && !sense.leaving;
     }
     if (sit) {
+      why = Why::Stool;
       if (press(sCorner)) pressLockUntilMs = nowMs + 400.0f;
-      clearPlan();
+      dropPlan(Drop::Corner);
       return;
     }
   }
 
-  if (!target || pending) return;
+  if (!target || pending) {
+    why = target ? Why::Recovering : Why::NoTarget;
+    return;
+  }
 
   // ---- Offence -----------------------------------------------------------
   const Enemy& t = *target;
@@ -457,9 +512,20 @@ void WadePilot::decide(const Player& me,
   auto canThrow = [&](Punch p) {
     return slotReady(me, slotOf(p)) && gas >= gasCost(p, call, final);
   };
+  // In reach with nothing pressed: short of `need` gas (can he pay for even
+  // the punch `next`?), locked, or waiting on a cooldown.
+  auto idleWhy = [&](Punch next, float need) {
+    if (gas < gasCost(next, call, final)) return Why::GasEmpty;
+    if (gas < need) return Why::GasSaving;
+    if (me.actionLockMs > 0.0f) return Why::Recovering;
+    if (!reachOK(next)) return Why::OutOfRange;
+    return Why::Cooldown;
+  };
   auto throwAt = [&](Punch p, float ax, float ay) {
     aimAt(ax, ay);
     if (!press(slotOf(p))) return false;
+    why = Why::Punching;
+    counts.presses++;
     pendingSlot = slotOf(p);
     pendingPunch = p;
     pendingTarget = t.id;
@@ -470,6 +536,7 @@ void WadePilot::decide(const Player& me,
   // Too far to punch: step in if the gap is wide and he has charges, else
   // let the walk close it (the free jab keeps going meanwhile).
   if (tEdge > 112.0f) {
+    why = sense.leaving ? Why::Moving : Why::OutOfRange;
     if (tactics && tEdge > 150.0f && tEdge < 450.0f && steps >= 2 &&
         gas >= 30.0f && nowMs >= stepLockUntilMs && slotReady(me, sD) &&
         t.targetPlayerId != 0 && !sense.leaving) {
@@ -526,9 +593,11 @@ void WadePilot::decide(const Player& me,
   // A slipped hit: the next punch is a counter (x1.75, +25 momentum), so it
   // is the strongest one he has.
   if (counter) {
-    clearPlan();
+    dropPlan(Drop::Counter);
+    why = idleWhy(J, 0.0f);
     if (powerOK) {
       aimAt(t.x, t.y);
+      why = Why::Punching;
       if (press(sF)) pressLockUntilMs = nowMs + 300.0f;
       return;
     }
@@ -554,10 +623,15 @@ void WadePilot::decide(const Player& me,
   // The Power Shot: on top, and on something worth 90.
   if (powerOK && (final || bossy || isTough || t.health > 150.0f)) {
     aimAt(t.x, t.y);
+    why = Why::Punching;
     if (press(sF)) pressLockUntilMs = nowMs + 300.0f;
-    clearPlan();
+    dropPlan(Drop::Power);
     return;
   }
+  auto planEndsOn = [&](Punch p) {
+    return planIdx > 0 && planIdx + 1 == planSeq.size() &&
+           planSeq[planIdx] == p;
+  };
   // Cash the body work in: three stacks or more, or about to lapse.
   float wornLeft = 0.0f;
   {
@@ -565,15 +639,17 @@ void WadePilot::decide(const Player& me,
     if (it != worn.end()) wornLeft = it->second.untilMs - nowMs;
   }
   if (liverOK && (worn_ >= 3 || (worn_ >= 1 && wornLeft < 1500.0f))) {
-    clearPlan();
-    throwAt(L, t.x, t.y);
+    // The liver shot may be the punch the combination ends on: then this is
+    // the combination, not a break from it.
+    if (!planEndsOn(L)) dropPlan(Drop::Liver);
+    if (!throwAt(L, t.x, t.y)) clearPlan();
     return;
   }
   // The pack is in the arc: a hook.
   if (hookCount >= 3 || (hookCount >= 2 && gas >= 70.0f)) {
     if (canThrow(H) && !(planIdx > 0 && planIsCall && planSeq[planIdx] != H)) {
-      clearPlan();
-      throwAt(H, hookX, hookY);
+      if (!planEndsOn(H)) dropPlan(Drop::Hook);
+      if (!throwAt(H, hookX, hookY)) clearPlan();
       return;
     }
   }
@@ -581,19 +657,21 @@ void WadePilot::decide(const Player& me,
   // ---- A combination ------------------------------------------------------
   if (!tactics) {
     // A novice: the odd jab or cross when he can, no plan.
+    why = idleWhy(J, 60.0f);
     if (canThrow(C) && reachOK(C) && gas >= 40.0f)
       throwAt(C, t.x, t.y);
     else if (canThrow(J) && reachOK(J) && gas >= 60.0f)
       throwAt(J, t.x, t.y);
     return;
   }
-  if (planIdx > 0 && nowMs > planWindowMs) clearPlan();
+  if (planIdx > 0 && nowMs > planWindowMs) dropPlan(Drop::TooSlow);
   if (!planSeq.empty() && planIdx > 0) {
     // In the middle of one: the next punch, or a step to keep it alive.
     const Punch next = planSeq[planIdx];
     const int slot = slotOf(next);
     const float cd = me.cooldownMs[slot];
     const float windowLeft = planWindowMs - nowMs;
+    why = idleWhy(next, 0.0f);
     if (canThrow(next) && reachOK(next)) {
       if (next == H)
         throwAt(H, hookCount > 0 ? hookX : t.x, hookCount > 0 ? hookY : t.y);
@@ -614,7 +692,7 @@ void WadePilot::decide(const Player& me,
       }
     } else if (windowLeft <= 0.0f || cd > windowLeft + 450.0f ||
                gas < gasCost(next, call, final)) {
-      clearPlan();
+      dropPlan(gas < gasCost(next, call, final) ? Drop::Gas : Drop::TooSlow);
     }
     return;
   }
@@ -662,7 +740,10 @@ void WadePilot::decide(const Player& me,
   if (crossFamily >= 2 && steps == 0) ok = false;
   const float reserve =
       (onTop && !final && me.cooldownMs[sF] < 2500.0f) ? POWER_RESERVE : 0.0f;
-  if (!ok || gas < need + reserve) return;  // the free jab does the work
+  if (!ok || gas < need + reserve) {  // the free jab does the work
+    why = idleWhy(seq[0], need + reserve);
+    return;
+  }
   // The plan counts from the first punch seen thrown (resolvePending); if
   // the press is refused it is cleared there.
   planSeq = seq;

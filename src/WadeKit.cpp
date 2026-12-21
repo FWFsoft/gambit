@@ -16,6 +16,7 @@
 #include <cassert>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -38,6 +39,26 @@ float dist(float x0, float y0, float x1, float y1) {
 enum Punch : uint8_t { None = 0, J, C, H, BJ, BC, L };
 
 bool isHead(Punch p) { return p == J || p == C || p == H; }
+
+// A punch's name in the sim's kit counts (None: the Power Shot).
+const char *punchKey(Punch p) {
+  switch (p) {
+  case J:
+    return "jab";
+  case C:
+    return "cross";
+  case H:
+    return "hook";
+  case BJ:
+    return "bodyJab";
+  case BC:
+    return "bodyCross";
+  case L:
+    return "liver";
+  default:
+    return "power";
+  }
+}
 
 // The corner's calls (Arena::Tuning::WadeCall), as punch sequences.
 struct CallDef {
@@ -392,6 +413,7 @@ public:
     }
     s.countCooldownMs = std::max(0.0f, s.countCooldownMs - dtMs);
     if (s.down) {
+      sys.kitNote(self.id, "count.downSeconds", secs);
       countTick(sys, self, s, dtMs);
       mirror(self, s);
       return;
@@ -404,6 +426,7 @@ public:
     if (inCombat && s.finalMs <= 0.0f && !s.sitting) {
       s.roundClockMs += dtMs;
       sys.kitNote(self.id, "round.combatSeconds", secs);
+      sys.kitNote(self.id, "round.fatigueSeconds", fatigue(s) * secs);
     }
     s.finalMs = std::max(0.0f, s.finalMs - dtMs);
     s.bellMs = std::max(0.0f, s.bellMs - dtMs);
@@ -411,6 +434,10 @@ public:
     s.counterMs = std::max(0.0f, s.counterMs - dtMs);
 
     // Gas.
+    if (s.sitting)
+      sys.kitNote(self.id, "corner.stoolSeconds", secs);
+    if (s.gas >= W::GAS_MAX)
+      sys.kitNote(self.id, "gas.fullSeconds", secs);
     if (!s.guarding && !s.sitting) {
       const float regen =
           W::GAS_REGEN * (1.0f - W::FATIGUE_GAS_REGEN_CUT * fatigue(s));
@@ -579,6 +606,7 @@ private:
   float land(AbilitySystem &sys, Player &self, State &s, Punch p,
              const Enemy &on, bool &calledDone) {
     calledDone = false;
+    sys.kitNote(self.id, std::string("hit.") + punchKey(p));
     const float now = sys.nowMs();
     if (now > s.comboUntilMs)
       s.seq.clear();
@@ -638,7 +666,8 @@ private:
     sys.kitNote(self.id, "worn.applied", static_cast<float>(stacks));
   }
 
-  void whiff(AbilitySystem &sys, Player &self, State &s) {
+  void whiff(AbilitySystem &sys, Player &self, State &s, Punch p) {
+    sys.kitNote(self.id, std::string("whiff.") + punchKey(p));
     s.seq.clear();
     addMomentum(s, -W::MOMENTUM_WHIFF);
     sys.kitNote(self.id, "punch.whiffs");
@@ -648,8 +677,11 @@ private:
   void paw(AbilitySystem &sys, Player &self, State &s) {
     self.castVariant = Arena::WadeForm::Paw;
     Enemy *target = sys.findEnemy(self.castTargetId);
-    if (!target || target->state == EnemyState::Dead)
+    if (!target || target->state == EnemyState::Dead) {
+      sys.kitNote(self.id, "whiff.paw");
       return;
+    }
+    sys.kitNote(self.id, "hit.paw");
     const float d = dist(self.x, self.y, target->x, target->y);
     const float dx = (target->x - self.x) / std::max(1.0f, d);
     const float dy = (target->y - self.y) / std::max(1.0f, d);
@@ -691,6 +723,7 @@ private:
       return;
     }
     self.castVariant = form;
+    sys.kitNote(self.id, "gas.spent", std::min(s.gas, gasFor(s, p)));
     s.gas = std::max(0.0f, s.gas - gasFor(s, p));
     if (p == J)
       s.stepCharges = std::min(W::STEP_CHARGES, s.stepCharges + 1);
@@ -699,7 +732,7 @@ private:
                 p == C || p == BC);
     Enemy *target = punchTarget(sys, self, ctx.dirX, ctx.dirY, reach);
     if (!target) {
-      whiff(sys, self, s);
+      whiff(sys, self, s, p);
       return;
     }
     bool called = false;
@@ -713,6 +746,8 @@ private:
       if (it != s.worn.end())
         s.worn.erase(it);
       sys.kitNote(self.id, "liver.stacksCashed", static_cast<float>(stacks));
+      if (stacks == 0)
+        sys.kitNote(self.id, "liver.empty");
       sys.applyToEnemy(*target, EffectType::Slow, W::LIVER_SLOW_STACKS, self.id,
                        W::LIVER_SLOW_MS);
     }
@@ -739,6 +774,7 @@ private:
     s.rearHook = !s.rearHook;
     self.castVariant =
         s.rearHook ? Arena::WadeForm::RearHook : Arena::WadeForm::LeadHook;
+    sys.kitNote(self.id, "gas.spent", std::min(s.gas, gasFor(s, H)));
     s.gas = std::max(0.0f, s.gas - gasFor(s, H));
     sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
                 W::HOOK_ARC_DEGREES, VfxTheme::Steel, self.id, s.rearHook);
@@ -752,7 +788,7 @@ private:
                         hit.push_back(enemy.id);
                       });
     if (hit.empty()) {
-      whiff(sys, self, s);
+      whiff(sys, self, s, H);
       return;
     }
     // The nearest first, up to five.
@@ -767,6 +803,7 @@ private:
     }
     bool called = false;
     const float mult = land(sys, self, s, H, *sys.findEnemy(hit[0]), called);
+    sys.kitNote(self.id, "hook.enemiesHit", static_cast<float>(hit.size()));
     for (uint32_t id : hit) {
       Enemy *enemy = sys.findEnemy(id);
       if (!enemy || enemy->state == EnemyState::Dead)
@@ -785,6 +822,7 @@ private:
     if (!free) {
       if (s.finalMs <= 0.0f)
         addMomentum(s, -W::POWER_MOMENTUM);
+      sys.kitNote(self.id, "gas.spent", std::min(s.gas, cost(s, W::POWER_GAS)));
       s.gas = std::max(0.0f, s.gas - cost(s, W::POWER_GAS));
     }
     self.castVariant = Arena::WadeForm::Uppercut;
@@ -823,7 +861,7 @@ private:
           sp->fxSlash(me->x, me->y, dirX, dirY, W::POWER_REACH, 40.0f,
                       VfxTheme::Fire, me->id);
           if (!target) {
-            whiff(*sp, *me, st);
+            whiff(*sp, *me, st, None);
             return;
           }
           bool called = false;
@@ -888,6 +926,9 @@ private:
 
   void sit(AbilitySystem &sys, Player &self, State &s) {
     self.castVariant = Arena::WadeForm::Sit;
+    // The round he is ending: how long it ran, and how tired it left him.
+    sys.kitNote(self.id, "round.secondsAtSit", s.roundClockMs / 1000.0f);
+    sys.kitNote(self.id, "round.fatigueAtSit", fatigue(s));
     s.sitting = true;
     s.ticksLeft = W::CORNER_TICKS;
     s.ticksLanded = 0;
