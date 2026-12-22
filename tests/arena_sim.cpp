@@ -3416,6 +3416,34 @@ int runInstanceRoute(const Options& opts, unsigned seed,
       return {it->second.lastCast, it->second.lastSlot};
     };
   }
+  // Wade's pilot says what it tried and why it held back.
+  metrics.pilotCounts = [&sim](uint32_t id) {
+    std::map<std::string, float> out;
+    for (const Bot& b : sim.allBots()) {
+      if (b.id != id || b.characterId != Arena::CharacterId::Wade) continue;
+      const WadePilot::Log& log = b.pilot.wadePilot().log();
+      for (size_t i = 0; i < log.whyMs.size(); i++) {
+        out[std::string("pilot.why.") +
+            WadePilot::whyName(static_cast<WadePilot::Why>(i))] =
+            log.whyMs[i] / 1000.0f;
+      }
+      for (size_t i = 0; i < log.callDrops.size(); i++) {
+        const std::string name =
+            WadePilot::dropName(static_cast<WadePilot::Drop>(i));
+        out["pilot.callDropped." + name] = log.callDrops[i];
+        out["pilot.comboDropped." + name] = log.comboDrops[i];
+      }
+      out["pilot.callsTried"] = log.callsTried;
+      out["pilot.callsDone"] = log.callsDone;
+      out["pilot.combosTried"] = log.combosTried;
+      out["pilot.combosDone"] = log.combosDone;
+      out["pilot.presses"] = log.presses;
+      out["pilot.thrown"] = log.thrown;
+      out["pilot.refused"] = log.refused;
+      out["pilot.miscounted"] = log.miscounted;
+    }
+    return out;
+  };
   for (auto& [id, p] : players) {
     if (p.characterId != 0) metrics.addHero(id, nameOf(id));
   }
