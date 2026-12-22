@@ -90,6 +90,12 @@ struct World {
     tick(buttons, 1);
     tick(0, 1);
   }
+  // Every pressed ability is on the global cooldown: wait it out (it runs
+  // on his action clock, which fatigue slows).
+  void gcd() {
+    while (wade().gcdMs > 0.0f || wade().actionLockMs > 0.0f)
+      tick(0, 1);
+  }
   float gas() { return wade().resource; }
   float momentum() { return wadeMomentum(wade().kitMeter); }
   float note(const std::string &key) {
@@ -125,7 +131,7 @@ void test_PunchesSpendGas() {
   // Throw jabs until he can't: then the press does nothing.
   for (int i = 0; i < 30; i++) {
     w.press(Q);
-    w.run(W::JAB_LOCKOUT_MS / 0.85f + 20.0f);
+    w.gcd();
   }
   const float before = w.enemy(foe).health;
   w.wade().cooldownMs[1] = 0.0f;
@@ -134,6 +140,35 @@ void test_PunchesSpendGas() {
     assert(w.enemy(foe).health == before);
   }
   std::cout << "  PunchesSpendGas ok\n";
+}
+
+// Every pressed ability is on the global cooldown, so two punches never
+// land inside one GCD; the Pawing Jab (his auto-attack) is off it.
+void test_PressedAbilitiesShareTheGcd() {
+  const Arena::KitInfo *kit = Arena::kitInfo(Arena::CharacterId::Wade);
+  assert(kit);
+  for (int slot = 1; slot < Arena::SLOT_COUNT; slot++) {
+    const Arena::AbilityInfo *a = Arena::slotAbility(*kit, slot);
+    if (a)
+      assert(a->onGcd);
+  }
+  assert(!Arena::slotAbility(*kit, 0)->onGcd);
+
+  World w;
+  w.foe(60.0f, 0.0f);
+  w.press(Q);
+  assert(w.wade().gcdMs > 0.0f);
+  const float gasAfterJab = w.gas();
+  // A cross and a hook pressed inside the jab's GCD: neither goes.
+  w.press(Wb);
+  w.press(SHIFT | E);
+  assert(w.wade().cooldownMs[2] == 0.0f && w.wade().cooldownMs[3] == 0.0f);
+  assert(w.gas() >= gasAfterJab);
+  // Once it is up, the cross goes.
+  w.gcd();
+  w.press(Wb);
+  assert(w.wade().cooldownMs[2] > 0.0f);
+  std::cout << "  PressedAbilitiesShareTheGcd ok\n";
 }
 
 // The head and body forms of a punch share a cooldown.
@@ -168,6 +203,7 @@ void test_CornerEndsTheRound() {
   w.run(400.0f);
   w.press(Wb);
   assert(w.momentum() > 0.0f);
+  w.gcd();
   const float gasBefore = w.gas();
   w.press(SHIFT | F);
   assert(w.wade().kitMode & WADE_SITTING_BIT);
@@ -226,9 +262,9 @@ void test_CalledCombo() {
     assert(wadeCall(w.wade().propX) == WadeCall::OneOneTwo);
     w.run(3000.0f); // the bell's burst ends
     w.press(Q);
-    w.run(W::JAB_LOCKOUT_MS + 200.0f);
+    w.gcd();
     w.press(Q);
-    w.run(W::JAB_LOCKOUT_MS + 200.0f);
+    w.gcd();
     assert(w.wade().propY == 2.0f); // two of the call landed
     w.press(Wb);
     assert(w.note("combo.called") == 1.0f);
@@ -241,14 +277,14 @@ void test_CalledCombo() {
   m.foe(60.0f, 0.0f);
   for (int i = 0; i < 5; i++) {
     m.press(Q);
-    m.run(W::JAB_LOCKOUT_MS + 200.0f);
+    m.gcd();
   }
   assert(m.note("combo.real") == 0.0f && m.note("combo.called") == 0.0f);
   // A real combination that is not the call still pays a little.
   World r;
   r.foe(60.0f, 0.0f);
   r.press(Q);
-  r.run(W::JAB_LOCKOUT_MS + 200.0f);
+  r.gcd();
   r.press(Wb);
   assert(r.note("combo.real") == 1.0f);
   std::cout << "  CalledCombo ok\n";
@@ -271,7 +307,7 @@ void test_LiverShotCashesWornDown() {
         w.press(SHIFT | Q);
         laid += 1;
       }
-      w.run(100.0f);
+      w.gcd();
     }
     w.run(2100.0f); // slows off, gas back
     const float before = w.enemy(foe).health;
@@ -318,9 +354,9 @@ void test_PowerShotNeedsMomentum() {
   for (int i = 0; i < 12 && w.momentum() < W::ON_TOP; i++) {
     w.wade().cooldownMs[2] = 0.0f;
     w.press(Wb);
-    w.run(W::JAB_LOCKOUT_MS + 200.0f);
+    w.gcd();
     w.press(Q);
-    w.run(W::JAB_LOCKOUT_MS + 200.0f);
+    w.gcd();
     w.wade().resource = 100;
   }
   assert(w.momentum() >= W::ON_TOP);
@@ -346,7 +382,7 @@ void test_SlipCounters() {
   assert(w.wade().cooldownMs[13] == 0.0f);
   w.tick(0, 1);
   assert(w.wade().kitMode & WADE_COUNTER_BIT);
-  w.run(100.0f);
+  w.gcd();
   w.press(Q);
   assert(w.note("slip.counters") == 1.0f);
   assert(w.momentum() >= W::MOMENTUM_COUNTER);
@@ -377,7 +413,8 @@ void test_Clinch() {
   World w;
   uint32_t foe = w.foe(40.0f, 0.0f);
   w.wade().resource = 0;
-  w.press(Q); // spend some gas first
+  w.press(E); // spend some gas first (more than a GCD wins back)
+  w.gcd();
   const float g0 = w.gas();
   w.aimX = 40.0f;
   w.tick(SHIFT | R, 60);
@@ -394,13 +431,13 @@ void test_Footwork() {
   w.foe(60.0f, 0.0f);
   w.aimX = 300.0f;
   w.press(D);
-  w.run(200.0f);
+  w.gcd();
   w.press(D);
-  w.run(200.0f);
+  w.gcd();
   assert(w.wade().kitCounter[0] == 0);
   const float x = w.wade().x;
   w.press(D); // none left
-  w.run(200.0f);
+  w.gcd();
   assert(w.wade().x == x);
   w.aimX = x + 60.0f;
   w.press(Q);
@@ -475,6 +512,7 @@ int main() {
   Logger::init();
   std::cout << "Wade's kit\n";
   test_PunchesSpendGas();
+  test_PressedAbilitiesShareTheGcd();
   test_HeadAndBodyShareACooldown();
   test_WhiffCostsMomentum();
   test_CornerEndsTheRound();
