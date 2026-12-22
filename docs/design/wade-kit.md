@@ -113,6 +113,13 @@ R as the ultimate follows the game’s convention. Shift-F for the corner keeps 
 
 Every number here is PROPOSED, a first pass sized against the current prototype (a 15-damage punch, a 70-damage haymaker). Build them as config.
 
+### Global cooldown
+
+- **DECIDED (Noah, Dec 22):** every pressed ability is on the global cooldown, the same 0.6 s the other twelve-slot heroes use (`Arena::GLOBAL_COOLDOWN_MS`): Q W E, Shift-Q W E, D, Shift-D, F, Shift-F, R and Shift-R. Two pressed abilities can never go off inside one GCD.
+- The Pawing Jab is off it: it is his auto-attack and keeps swinging under the GCD.
+- The per-punch cooldowns below still apply on top. The Jab's 0.35 s lockout is shorter than the GCD, so in practice the GCD paces the Jab.
+- On the stool, Q W E take one of the corner's calls; that is a choice, not a punch, and still goes whatever the cooldowns.
+
 ### Punches
 
 | Key | Punch | Damage | Gas | Cooldown | Reach and shape | Extra |

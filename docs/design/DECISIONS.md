@@ -21,6 +21,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-22: Wade's pressed abilities are on the GCD
+- **Decision:** All twelve of Wade's pressed abilities trigger and wait on
+  the global cooldown, the same 0.6 s (`Arena::GLOBAL_COOLDOWN_MS`) the
+  other twelve-slot heroes use: Jab, Cross, Hook, Body Jab, Body Cross,
+  Liver Shot, Footwork, Slip, Power Shot, Go to the Corner, The Final Round
+  and Guard. The Pawing Jab, his auto-attack, stays off it. No damage, gas
+  or cooldown number changed.
+- **Pillars:** Clarity: one press at a time reads on the timeline and on
+  screen; before this, several punches could land in the same tick.
+  Strategic Crunch: each 0.6 s is now a choice of one button, not all the
+  ready ones. Comradery: neutral. Creative Builds: no button goes over half
+  his damage (Hook is the top at 22%). It
+  trades against Dynamic Play for this kit: Slip and Footwork were
+  reactions (off the GCD, no action lock) and now cost a GCD and wait on
+  one, so a slip right after a punch is gone. Footwork's step stretches the
+  combination to 0.55 s after it (0.15 s step + 0.4 s grace), less than the
+  GCD, so that stretch can no longer be used: a punch after a step counts
+  only if the combination's own 1.2 s window is still open.
+- **Why:** Asked for by Noah ("ensure his moves are all on the GCD"). The
+  8-seed instance sim (seeds 1-8, Volgore, Isaac, Wade, Zephyr, with the PR
+  #303 logging) moves Wade from 73.6 ± 3.6 to 57.5 ± 1.6 DPS; every run is
+  still won, with no deaths. Gaps under 0.6 s between his presses fall from
+  5561 to 198, and those 198 are all calls taken on the stool. No numbers
+  were re-tuned for the change.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/ArenaData.cpp` (Wade's `KitInfo`),
+  `tests/test_wade_kit.cpp`, `docs/design/wade-kit.md`
+
 ## 2026-12-20: A CPU pilot for Wade (tutorials, admin mode, the sim)
 - **Decision:** Wade gets a pilot, `WadePilot` (called from `CrewPilot`), so
   a CPU can play him. It sends only the keys a person has: it reads his gas,
