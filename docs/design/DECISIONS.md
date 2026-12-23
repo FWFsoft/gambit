@@ -29,7 +29,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   corner combos could not finish without a Footwork step, so an offer
   holding them was a dead pick; now every combo can pay its reward.
   Strategic Crunch: gas and the GCD now pace the Cross instead of a
-  cooldown, so spamming it costs gas that the rest of the call needs.
+  cooldown, so spamming it costs gas that the rest of the call needs; the
+  cooldown no longer forces the W-or-something-else choice (a trade).
+  Comradery in Competition: neutral. Clarity: neutral (the Cross icon
+  shows only the GCD sweep, which is the truth).
 - **Why:** Noah's call (Dec 23), resolving the conflict logged in the entry
   below. Calls made here, for review:
   - The Body Cross (Shift-W) keeps its own 2 s cooldown (a new constant,
