@@ -156,11 +156,15 @@ Keys: 1 = Jab (Q), 2 = Cross (W), 3 = Hook (E), 1B = Body Jab (Shift-Q), 2B = Bo
   - **overcap, momentum:** Power Shot at +90 momentum or more.
   - **overcap, stacks expiring:** Liver Shot with under 1.5 s left on the stacks.
   - **overcap, stacks piling up:** Liver Shot when the next body shot of the call would push the stacks past 5.
-- **Built as (calls made here, for review):** in the middle of a combination only the two stack-overcap rules may fire; the rest wait for the combination to finish. When several rules hold at once, the overcap rules for stacks win over the proc. On the stool the pilot ranks the offer: 1-2-3, then 1-1-2, then 1H-1B-1H; 1-1B-2B and 1B-2B rise against tough targets; it takes 2-3-2 and 2-1B-2 only when nothing else is offered (see the conflict below).
+- **Built as (calls made here, for review):** in the middle of a combination only the two stack-overcap rules may fire; the rest wait for the combination to finish. When several rules hold at once, the overcap rules for stacks win over the proc. On the stool the pilot ranks the offer: 1-2-3, then 1-1-2, then 1H-1B-1H; 1-1B-2B and 1B-2B rise against tough targets; it takes 2-3-2 and 2-1B-2 only when nothing else is offered. That ranking was set while the Cross had a cooldown and the two could not finish; it is unchanged since the cooldown went (see below) and is up for review.
 
-### Conflict to review: two crosses in three punches
+### Two crosses in three punches (DECIDED: the Cross has no cooldown)
 
-2-3-2 and 2-1B-2 throw the Cross twice in three punches. The Cross has a 2 s cooldown (first pass) and the combo window after the middle punch is 1.2 s, so the second Cross is still cooling when the window closes. Only a Footwork step between punches (0.4 s grace) stretches the window far enough. The design asks for both as written; they were built as written, and no number was changed to make them fit. The sim counts how often each is offered, taken and completed.
+2-3-2 and 2-1B-2 throw the Cross twice in three punches. With its old 2 s cooldown the second Cross was still cooling when the 1.2 s combo window closed, so only a Footwork step could land them.
+
+- **DECIDED (Noah, Dec 23):** the Cross (W) has no cooldown. It stays on the GCD and keeps its 15 gas, so the GCD and gas are what pace it. No other number changed.
+- **Built as (a call made here, for review):** the Body Cross (Shift-W) keeps its own 2 s cooldown, and the two no longer share one: a Cross does not reset the Body Cross's cooldown, and a Body Cross does not put the Cross on cooldown.
+- The sim counts how often each combo is offered, taken and completed.
 
 ## Twelve-button overview
 
@@ -202,13 +206,13 @@ Every number here is PROPOSED, a first pass sized against the current prototype 
 | --- | --- | --- | --- | --- | --- | --- |
 | Auto | Pawing Jab | 8 | 0 | 0.8 s swing | 90, one target | Fills gaps; never counts toward a called combo |
 | Q | Jab | 14 | 8 | none (0.35 s lockout) | 110, one target | +1 Footwork charge, up to 2 |
-| W | Cross | 30 | 15 | 2 s | 95, one target | +4 momentum on hit |
+| W | Cross | 30 | 15 | none (GCD only; Noah, Dec 23) | 95, one target | +4 momentum on hit |
 | E | Hook | 22 each | 20 | 1.5 s | 90, 140° arc, up to 5 | Alternates lead and rear hand |
 | Shift-Q | Body Jab | 10 | 8 | none | 100, one target | +1 Worn Down |
 | Shift-W | Body Cross | 22 | 15 | 2 s | 95, one target | +2 Worn Down, 30% slow for 2 s |
 | Shift-E | Liver Shot | 25 + 15 a stack | 22 | 1.5 s | 90, one target | Spends all Worn Down; 40% slow for 2 s |
 
-- **PROPOSED:** a head punch and its body version share one cooldown, so W or Shift-W is a choice, not a double.
+- **PROPOSED:** a head punch and its body version share one cooldown, so Q or Shift-Q, and E or Shift-E, is a choice, not a double. The Cross is the exception: it has no cooldown (Noah, Dec 23), and the Body Cross keeps its own 2 s.
 - Fatigue scales punch damage and speed as Core systems says.
 - A whiff (no target in reach) costs the gas and −3 momentum.
 
@@ -342,6 +346,7 @@ The classic styles become his upgrade paths, so a run can shape him into any of 
 | Dec 23 | Procs on Jab, Cross, Body Jab and Body Cross (none on Hook); chances first pass, not Noah’s | DECIDED |
 | Dec 23 | Seven corner combos (1-1-2, 1-2-3, 2-3-2, 1H-1B-1H, 1B-2B, 1-1B-2B, 2-1B-2), each with its reward on its last punch; numbers first pass, not Noah’s | DECIDED |
 | Dec 23 | The corner offers three, loosely random; the 1-1-2 family is damped to a quarter once one is drawn | DECIDED |
+| Dec 23 | The Cross (W) has no cooldown, so 2-3-2 and 2-1B-2 can finish; it stays on the GCD and keeps its gas cost | DECIDED |
 | Dec 19, 10:03 AM | Nolan, Wade’s partner, is a Playmaker | DECIDED |
 | Dec 19, 10:02 AM | No special rule for long boss fights | DECIDED |
 | Dec 18, 11:36 PM | The Final Round leaves him fully tired until the corner | DECIDED |

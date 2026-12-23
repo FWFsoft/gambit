@@ -21,6 +21,41 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
+- **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2
+  can land their second Cross inside the 1.2 s combo window. It stays on
+  the GCD (0.6 s) and keeps its 15 gas. No other number changed.
+- **Pillars:** Creative Builds & Dynamic Play serves: two of the seven
+  corner combos could not finish without a Footwork step, so an offer
+  holding them was a dead pick; now every combo can pay its reward.
+  Strategic Crunch: gas and the GCD now pace the Cross instead of a
+  cooldown, so spamming it costs gas that the rest of the call needs.
+- **Why:** Noah's call (Dec 23), resolving the conflict logged in the entry
+  below. Calls made here, for review:
+  - The Body Cross (Shift-W) keeps its own 2 s cooldown (a new constant,
+    `BODY_CROSS_COOLDOWN_MS`, same value), and the two no longer share a
+    cooldown: sharing one that is zero would have wiped the Body Cross's.
+    The Jab and Hook pairs still share theirs.
+  - The CPU pilot used to drop a plan with two Crosses unless it held a
+    Footwork charge; that guard existed only for the old cooldown and is
+    gone. The pilot saw a punch go out by its key's cooldown rising; it now
+    also counts the GCD starting, since a Cross starts no cooldown.
+  - The pilot's stool ranking is unchanged: it still takes 2-3-2 and
+    2-1B-2 only when nothing else is offered. That ranking was set when
+    they could not finish; it is left for review.
+- **Sim:** 8 seeds (`--seed 1 --seeds 8 --bots Volgore,Isaac,Wade,Zephyr`),
+  main then this change: all 8 runs won both times, no wipes or deaths.
+  Wade DPS 58.8 ±1.5 then 58.2 ±4.2 (noise); Cross presses a run 83 then
+  69, its damage share 5.3% then 4.2%. 2-3-2 and 2-1B-2 were offered about
+  13-14 times a run and picked 0 times in both batches (the pilot's stool
+  ranking), so the sim does not exercise them finishing; the kit and pilot
+  tests do.
+- **Status:** Accepted (requested by a human); calls above need review
+- **Where:** `include/config/WadeConfig.h`, `src/ArenaData.cpp`,
+  `src/WadeKit.cpp`, `src/WadePilot.cpp`, `assets/text/en.txt`,
+  `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`,
+  `docs/design/wade-kit.md`
+
 ## 2026-12-23: Wade's procs, finishers and corner combos (Noah's Dec 23 design)
 - **Decision:** built Noah's Dec 23 design as written; every number in it is
   a first pass, not Noah's, and lives in `include/config/WadeConfig.h`.
@@ -59,7 +94,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   throw the Cross twice in three punches, but the Cross cools 2 s and the
   window after the middle punch is 1.2 s, so only a Footwork step lands
   the second Cross. Built as written, no number changed; the pilot ranks
-  both last.
+  both last. (Resolved Dec 23: the Cross has no cooldown, entry above.)
 - **Status:** Accepted (requested by a human; numbers first pass, calls above need review)
 - **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`, `include/config/WadeConfig.h`,
   `include/ArenaData.h`, `src/ArenaHud.cpp`, `assets/text/en.txt`,
