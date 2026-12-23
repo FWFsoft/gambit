@@ -21,6 +21,19 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-22: Wade's ability icons
+- **Decision:** Wade's twelve buttons, the Pawing Jab and his Beat the
+  Count passive use the human-made icon sheet (14 tiles, cropped square to
+  128 px like Volgore's, Zephyr's and Isaac's): `assets/ui/abilities/wade_*.png`.
+  No number, pilot rule or text changed.
+- **Pillars:** Clarity: the HUD and the sim timeline show what each button
+  is at a glance instead of a text tile.
+- **Why:** a human supplied the sheet and asked for it to be wired in. The
+  tiles on the sheet were a few pixels taller than wide, so each is centre
+  cropped to a square (a few pixels off the top and bottom), not stretched.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (Wade's `KitInfo`), `assets/ui/abilities/`
+
 ## 2026-12-22: Wade's pressed abilities are on the GCD
 - **Decision:** All twelve of Wade's pressed abilities trigger and wait on
   the global cooldown, the same 0.6 s (`Arena::GLOBAL_COOLDOWN_MS`) the
