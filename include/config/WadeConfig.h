@@ -141,15 +141,46 @@ constexpr float BELL_SPEED = 1.40f; // the speed burst after the bell
 constexpr float BELL_MS = 2500.0f;
 // How many calls the corner offers each time he sits.
 constexpr int CALLS_OFFERED = 3;
-// Each call's lean: a small bonus for the round he takes it in. The
-// dossier names three leans ("keep your hands up", "work the body", "go for
-// the knockout"); the other three calls and every value here are new.
-constexpr float LEAN_HANDS_UP_BLOCK = 0.15f;  // 1-1-2: Guard blocks more
-constexpr float LEAN_JAB_GAS = 0.5f;          // 1-2-3: jabs cost half
-constexpr float LEAN_BODY_GAS = 0.75f;        // work the body: body shots
-constexpr float LEAN_KNOCKOUT_POWER = 1.20f;  // go for the KO: Power Shot
-constexpr float LEAN_WORN_EXTRA_MS = 4000.0f; // body then head: Worn Down
-constexpr float LEAN_STEP_RECHARGE = 1.5f;    // 1-2, then move: Footwork
+// Each call's lean: a small bonus for the round he takes it in. Only the
+// three calls that survive Noah's Dec 23 combos keep one (unchanged); the
+// other three calls went with their leans.
+constexpr float LEAN_HANDS_UP_BLOCK = 0.15f; // 1-1-2: Guard blocks more
+constexpr float LEAN_JAB_GAS = 0.5f;         // 1-2-3: jabs cost half
+constexpr float LEAN_KNOCKOUT_POWER = 1.20f; // 2-3-2: Power Shot
+
+// ---- Procs (Noah, Dec 23). Every number here: first pass, not Noah's -------
+// A proc rolls when its punch lands. Hook has none.
+constexpr float PROC_JAB = 0.15f;        // Power Shot's cooldown reset, harder
+constexpr float PROC_CROSS = 0.20f;      // the next Power Shot is free
+constexpr float PROC_BODY_JAB = 0.15f;   // Liver Shot's cooldown reset, harder
+constexpr float PROC_BODY_CROSS = 0.20f; // the next Liver Shot leaves half
+constexpr float PROC_POWER_DAMAGE = 1.20f; // the Jab proc's Power Shot
+constexpr float PROC_LIVER_STACK = 1.20f;  // the Body Jab proc: a stack
+// counts this much harder
+
+// ---- Corner combos (Noah, Dec 23). Every number: first pass, not Noah's ---
+// 1-1-2, 1H-1B-1H: a head buff stack, 1-1B-2B, 1H-1B-1H: a body buff
+// stack. Each stack adds this to its pair's proc chances, up to the max.
+// Stacks last until Go to the Corner.
+constexpr float BUFF_PROC_PER_STACK = 0.03f;
+constexpr int BUFF_MAX_STACKS = 5;
+// 1-2-3: the final Hook.
+constexpr float COMBO_123_HOOK_DAMAGE = 1.20f;
+constexpr int COMBO_123_HOOK_TARGETS = 10;
+// 2-3-2: the final Cross adds a share of the target's max health and of
+// its missing health, each capped.
+constexpr float COMBO_232_MAX_SHARE = 0.03f;
+constexpr float COMBO_232_MAX_CAP = 90.0f;
+constexpr float COMBO_232_MISSING_SHARE = 0.08f;
+constexpr float COMBO_232_MISSING_CAP = 150.0f;
+// 1B-2B: extra Worn Down on the final Body Cross.
+constexpr int COMBO_1B2B_WORN = 2;
+// 2-1B-2: off Slip's and Guard's cooldowns.
+constexpr float COMBO_21B2_COOLDOWN_MS = 3000.0f;
+// The offer: each combo's weight, and the 1-1-2 family's (1-1-2, 1H-1B-1H,
+// 1-1B-2B) once one of them is drawn, for the rest of that offer.
+constexpr float OFFER_WEIGHT = 1.0f;
+constexpr float OFFER_FAMILY_DAMP = 0.25f;
 
 // ---- Shift-R Guard (and the clinch) ----------------------------------------
 constexpr float GUARD_MAX_MS = 3000.0f;

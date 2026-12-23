@@ -110,6 +110,38 @@ struct World {
   void hitBy(uint32_t enemyId, float amount) {
     combat.damagePlayer(wade(), amount, enemyId);
   }
+  // Sit until the corner offers `want` (the offer is random), take it and
+  // sit the stool out. False if it never came.
+  bool takeCall(WadeCall want) {
+    for (int tries = 0; tries < 300; tries++) {
+      wade().cooldownMs[14] = 0.0f;
+      gcd();
+      press(InputButtons::Mobility | InputButtons::CoreF);
+      assert(wade().kitMode & WADE_SITTING_BIT);
+      int slot = 0;
+      for (int i = 0; i < 3; i++) {
+        if (wadeOffered(wade().propX, i) == want)
+          slot = i + 1;
+      }
+      if (slot != 0)
+        press(slot == 1 ? Q : slot == 2 ? Wb : E);
+      run(W::CORNER_TICKS * W::CORNER_TICK_MS + 100.0f);
+      if (slot != 0) {
+        assert(wadeCall(wade().propX) == want);
+        run(W::BELL_MS + 100.0f);
+        return true;
+      }
+    }
+    return false;
+  }
+  int procs() { return wade().kitCounter[3]; }
+  // Throw a punch (keys) with its cooldown waived, then wait out the GCD.
+  void throwNow(uint8_t keys, int slot) {
+    wade().cooldownMs[slot] = 0.0f;
+    wade().resource = 100;
+    press(keys);
+    gcd();
+  }
   // Sit through the whole stool and take call `which` (1-3).
   void corner(int which) {
     press(SHIFT | F);
@@ -345,29 +377,293 @@ void test_MomentumDrifts() {
 
 // Power Shot: only while on top, and it spends momentum.
 void test_PowerShotNeedsMomentum() {
-  World w;
-  uint32_t foe = w.foe(60.0f, 0.0f);
-  w.press(F);
-  w.run(400.0f);
-  assert(w.note("power.landed") == 0.0f);
-  // Build it: crosses and jabs.
-  for (int i = 0; i < 12 && w.momentum() < W::ON_TOP; i++) {
-    w.wade().cooldownMs[2] = 0.0f;
-    w.press(Wb);
-    w.gcd();
-    w.press(Q);
-    w.gcd();
-    w.wade().resource = 100;
+  for (uint32_t seed = 1;; seed++) {
+    assert(seed < 100);
+    World w;
+    w.combat.reseed(seed);
+    uint32_t foe = w.foe(60.0f, 0.0f);
+    w.press(F);
+    w.run(400.0f);
+    assert(w.note("power.landed") == 0.0f);
+    // Build it: crosses and jabs.
+    for (int i = 0; i < 12 && w.momentum() < W::ON_TOP; i++) {
+      w.wade().cooldownMs[2] = 0.0f;
+      w.press(Wb);
+      w.gcd();
+      w.press(Q);
+      w.gcd();
+      w.wade().resource = 100;
+    }
+    assert(w.momentum() >= W::ON_TOP);
+    // A proc would make it free or harder: this case is the plain shot.
+    if (w.procs() != 0)
+      continue;
+    const float m = w.momentum();
+    const float before = w.enemy(foe).health;
+    w.press(F);
+    w.run(W::POWER_WINDUP_MS + 100.0f);
+    assert(w.note("power.landed") == 1.0f);
+    assert(w.momentum() < m - W::POWER_MOMENTUM + 10.0f);
+    assert(before - w.enemy(foe).health >= W::POWER_DAMAGE * 0.6f);
+    break;
   }
-  assert(w.momentum() >= W::ON_TOP);
-  const float m = w.momentum();
-  const float before = w.enemy(foe).health;
-  w.press(F);
-  w.run(W::POWER_WINDUP_MS + 100.0f);
-  assert(w.note("power.landed") == 1.0f);
-  assert(w.momentum() < m - W::POWER_MOMENTUM + 10.0f);
-  assert(before - w.enemy(foe).health >= W::POWER_DAMAGE * 0.6f);
   std::cout << "  PowerShotNeedsMomentum ok\n";
+}
+
+// ---- Noah's Dec 23 design: procs, finishers, corner combos -----------------
+
+// Each proc fires at about its chance; the Hook never procs.
+void test_ProcRates() {
+  World w;
+  uint32_t foe = w.foe(60.0f, 0.0f, 1.0e7f);
+  // Rolls only on a punch that lands: count the ones that took health off
+  // (a gassed punch never leaves the corner of his mouth).
+  auto landed = [&](uint8_t keys, int slot, int n) {
+    int hits = 0;
+    for (int i = 0; i < n; i++) {
+      const float before = w.enemy(foe).health;
+      w.throwNow(keys, slot);
+      if (w.enemy(foe).health < before)
+        hits++;
+      w.run(1200.0f); // breathe: gas comes back
+    }
+    return hits;
+  };
+  const int jabs = landed(Q, 1, 400);
+  assert(jabs >= 200);
+  const float jab = w.note("proc.jab") / jabs;
+  assert(jab > W::PROC_JAB - 0.06f && jab < W::PROC_JAB + 0.06f);
+  const int crosses = landed(Wb, 2, 400);
+  assert(crosses >= 200);
+  const float cross = w.note("proc.cross") / crosses;
+  assert(cross > W::PROC_CROSS - 0.06f && cross < W::PROC_CROSS + 0.06f);
+  const float before = w.note("proc.jab") + w.note("proc.cross");
+  landed(E, 3, 100);
+  assert(w.note("proc.jab") + w.note("proc.cross") == before); // hooks: none
+  assert(w.note("proc.bodyJab") == 0.0f && w.note("proc.bodyCross") == 0.0f);
+  std::cout << "  ProcRates ok (jab " << jab << ", cross " << cross << ")\n";
+}
+
+// The Jab's proc resets the Power Shot's cooldown and makes the next one
+// harder; the Cross's makes the next one free, even off the top.
+void test_PowerShotProcs() {
+  {
+    World w;
+    w.foe(60.0f, 0.0f);
+    w.wade().cooldownMs[11] = 5000.0f;
+    for (int i = 0; i < 200 && !(w.procs() & WADE_PROC_POWER_HARD); i++)
+      w.throwNow(Q, 1);
+    assert(w.procs() & WADE_PROC_POWER_HARD);
+    assert(w.wade().cooldownMs[11] == 0.0f);
+  }
+  {
+    World w;
+    uint32_t foe = w.foe(60.0f, 0.0f);
+    for (int i = 0; i < 200 && !(w.procs() & WADE_PROC_POWER_FREE); i++) {
+      w.throwNow(Wb, 2);
+      w.wade().kitMeter = 100; // keep the momentum even
+    }
+    assert(w.procs() & WADE_PROC_POWER_FREE);
+    // Not on top: still goes, and spends no momentum.
+    w.run(500.0f);
+    const float m = w.momentum();
+    assert(m < W::ON_TOP);
+    const float before = w.enemy(foe).health;
+    w.wade().cooldownMs[11] = 0.0f;
+    w.press(F);
+    w.run(W::POWER_WINDUP_MS + 100.0f);
+    assert(w.note("power.landed") == 1.0f);
+    assert(w.note("proc.spent.cross") == 1.0f);
+    assert(!(w.procs() & WADE_PROC_POWER_FREE));
+    assert(w.momentum() >= m - 0.5f);
+    assert(before - w.enemy(foe).health >= W::POWER_DAMAGE * 0.6f);
+  }
+  std::cout << "  PowerShotProcs ok\n";
+}
+
+// The Body Jab's proc resets the Liver Shot's cooldown and makes each stack
+// count harder; the Body Cross's leaves half the stacks behind.
+void test_LiverShotProcs() {
+  {
+    World w;
+    w.foe(60.0f, 0.0f);
+    for (int i = 0; i < 200 && !(w.procs() & WADE_PROC_LIVER_HARD); i++) {
+      w.wade().cooldownMs[7] = w.wade().cooldownMs[3] = 5000.0f;
+      w.throwNow(SHIFT | Q, 5);
+    }
+    assert(w.procs() & WADE_PROC_LIVER_HARD);
+    assert(w.wade().cooldownMs[7] == 0.0f && w.wade().cooldownMs[3] == 0.0f);
+    w.throwNow(SHIFT | E, 7);
+    assert(w.note("proc.spent.bodyJab") == 1.0f);
+    assert(!(w.procs() & WADE_PROC_LIVER_HARD));
+  }
+  {
+    World w;
+    w.foe(60.0f, 0.0f);
+    for (int i = 0; i < 200 && !(w.procs() & WADE_PROC_LIVER_HALF); i++)
+      w.throwNow(SHIFT | Wb, 6);
+    assert(w.procs() & WADE_PROC_LIVER_HALF);
+    // Five stacks on: half, rounded down, stay behind.
+    w.throwNow(SHIFT | Wb, 6);
+    w.throwNow(SHIFT | Wb, 6);
+    w.throwNow(SHIFT | E, 7);
+    assert(w.note("liver.stacksCashed") == static_cast<float>(W::WORN_MAX));
+    assert(w.note("liver.stacksLeft") == static_cast<float>(W::WORN_MAX / 2));
+    w.throwNow(SHIFT | E, 7);
+    assert(w.note("liver.stacksCashed") ==
+           static_cast<float>(W::WORN_MAX + W::WORN_MAX / 2));
+  }
+  std::cout << "  LiverShotProcs ok\n";
+}
+
+// A finisher is in no combination: two jabs of 1-1-2, then a Liver Shot,
+// and the call still stands at two landed.
+void test_FinishersAreInNoCombo() {
+  World w;
+  w.foe(60.0f, 0.0f);
+  assert(w.takeCall(WadeCall::OneOneTwo));
+  w.press(Q);
+  w.gcd();
+  w.press(Q);
+  assert(w.wade().propY == 2.0f);
+  w.gcd();
+  w.press(SHIFT | E);
+  w.tick(0, 1);
+  assert(w.wade().propY == 2.0f);
+  assert(w.note("combo.real") == 0.0f);
+  std::cout << "  FinishersAreInNoCombo ok\n";
+}
+
+// Each corner combo pays its own reward on its last punch.
+void test_ComboRewards() {
+  // 1-1-2: a head buff stack, until the corner.
+  {
+    World w;
+    w.foe(60.0f, 0.0f);
+    assert(w.takeCall(WadeCall::OneOneTwo));
+    w.throwNow(Q, 1);
+    w.throwNow(Q, 1);
+    w.throwNow(Wb, 2);
+    assert(w.note("combo.completed.1-1-2") == 1.0f);
+    assert(w.wade().kitCounter[1] == 1 && w.wade().kitCounter[2] == 0);
+    w.wade().cooldownMs[14] = 0.0f;
+    w.press(SHIFT | F);
+    w.tick(0, 1);
+    assert(w.wade().kitCounter[1] == 0);
+  }
+  // 1H-1B-1H: one of each.
+  {
+    World w;
+    w.foe(60.0f, 0.0f);
+    assert(w.takeCall(WadeCall::HeadBodyHead));
+    w.throwNow(Q, 1);
+    w.throwNow(SHIFT | Q, 5);
+    w.throwNow(Q, 1);
+    assert(w.note("combo.completed.1H-1B-1H") == 1.0f);
+    assert(w.wade().kitCounter[1] == 1 && w.wade().kitCounter[2] == 1);
+  }
+  // 1-1B-2B: a body buff stack; five at most.
+  {
+    World w;
+    w.foe(60.0f, 0.0f);
+    assert(w.takeCall(WadeCall::OneBodyBody));
+    for (int i = 0; i < W::BUFF_MAX_STACKS + 2; i++) {
+      w.throwNow(Q, 1);
+      w.throwNow(SHIFT | Q, 5);
+      w.throwNow(SHIFT | Wb, 6);
+    }
+    assert(w.note("combo.completed.1-1B-2B") ==
+           static_cast<float>(W::BUFF_MAX_STACKS + 2));
+    assert(w.wade().kitCounter[2] == W::BUFF_MAX_STACKS);
+  }
+  // 1B-2B: two extra Worn Down (1 + 2 + 2 = 5).
+  {
+    World w;
+    w.foe(60.0f, 0.0f);
+    assert(w.takeCall(WadeCall::BodyBody));
+    w.throwNow(SHIFT | Q, 5);
+    w.throwNow(SHIFT | Wb, 6);
+    assert(w.note("combo.completed.1B-2B") == 1.0f);
+    assert(w.note("worn.applied") ==
+           static_cast<float>(W::BODY_JAB_WORN + W::BODY_CROSS_WORN +
+                              W::COMBO_1B2B_WORN));
+  }
+  // 1-2-3: the last hook reaches ten.
+  {
+    World w;
+    for (int i = 0; i < 8; i++)
+      w.foe(55.0f, -42.0f + 12.0f * i);
+    assert(w.takeCall(WadeCall::OneTwoThree));
+    w.throwNow(Q, 1);
+    w.throwNow(Wb, 2);
+    w.throwNow(E, 3);
+    assert(w.note("combo.completed.1-2-3") == 1.0f);
+    assert(w.note("combo.123.hookTargets") == 8.0f);
+  }
+  // 2-3-2: the last cross adds an execute (the cross's cooldown waived).
+  {
+    World w;
+    uint32_t foe = w.foe(60.0f, 0.0f, 2000.0f);
+    assert(w.takeCall(WadeCall::TwoThreeTwo));
+    w.enemy(foe).health = 600.0f; // 1400 missing
+    w.throwNow(Wb, 2);
+    w.throwNow(E, 3);
+    w.throwNow(Wb, 2);
+    assert(w.note("combo.completed.2-3-2") == 1.0f);
+    const float execute = w.note("combo.232.execute");
+    // 3% of 2000 = 60, plus 8% of (1400 + the two punches) capped at 150.
+    assert(execute >= 60.0f + 112.0f - 1.0f &&
+           execute <= 60.0f + W::COMBO_232_MISSING_CAP + 0.01f);
+  }
+  // 2-1B-2: 3 s off Slip's and Guard's cooldowns.
+  {
+    World w;
+    w.foe(60.0f, 0.0f);
+    assert(w.takeCall(WadeCall::TwoBodyTwo));
+    w.throwNow(Wb, 2);
+    w.throwNow(SHIFT | Q, 5);
+    w.wade().cooldownMs[13] = w.wade().cooldownMs[12] = 5000.0f;
+    w.throwNow(Wb, 2);
+    assert(w.note("combo.completed.2-1B-2") == 1.0f);
+    assert(w.wade().cooldownMs[13] <
+           5000.0f - W::COMBO_21B2_COOLDOWN_MS + 100.0f);
+    assert(w.wade().cooldownMs[12] <
+           5000.0f - W::COMBO_21B2_COOLDOWN_MS + 100.0f);
+  }
+  std::cout << "  ComboRewards ok\n";
+}
+
+// The offer: three of the seven, no two alike; the 1-1-2 family rarely
+// shows two of its three together.
+void test_OfferDampsTheFamily() {
+  World w;
+  const int sits = 400;
+  int twoOfFamily = 0;
+  std::unordered_map<int, int> seen;
+  for (int i = 0; i < sits; i++) {
+    w.wade().cooldownMs[14] = 0.0f;
+    w.gcd();
+    w.press(SHIFT | F);
+    int family = 0;
+    for (int k = 0; k < 3; k++) {
+      const WadeCall c = wadeOffered(w.wade().propX, k);
+      assert(c != WadeCall::None);
+      for (int j = 0; j < k; j++)
+        assert(wadeOffered(w.wade().propX, j) != c);
+      seen[static_cast<int>(c)]++;
+      if (c == WadeCall::OneOneTwo || c == WadeCall::HeadBodyHead ||
+          c == WadeCall::OneBodyBody)
+        family++;
+    }
+    if (family >= 2)
+      twoOfFamily++;
+    w.run(W::CORNER_TICKS * W::CORNER_TICK_MS + 100.0f);
+  }
+  assert(seen.size() == 7); // every combo comes up
+  // Undamped it would be 13/35 (37%) of offers; damped, about 15%.
+  const float share = static_cast<float>(twoOfFamily) / sits;
+  assert(share < 0.25f);
+  std::cout << "  OfferDampsTheFamily ok (" << share * 100.0f << "%)\n";
 }
 
 // Slip: a hit in the window does nothing, the cooldown comes back, and the
@@ -521,6 +817,12 @@ int main() {
   test_LiverShotCashesWornDown();
   test_MomentumDrifts();
   test_PowerShotNeedsMomentum();
+  test_ProcRates();
+  test_PowerShotProcs();
+  test_LiverShotProcs();
+  test_FinishersAreInNoCombo();
+  test_ComboRewards();
+  test_OfferDampsTheFamily();
   test_SlipCounters();
   test_GuardSoaksFromTheFront();
   test_Clinch();

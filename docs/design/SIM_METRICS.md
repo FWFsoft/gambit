@@ -434,6 +434,19 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `ball.feet`, `.out`, `.back`, `.gone`, `.ground`, `.stuck` | seconds the ball spent in each state |
 | `stepover.pickup`, `recall.count`, `mark.paid` | Step-over took the ball; Call for It; a bounty paid |
 
+Wade's procs, finishers and corner combos (Dec 23):
+
+| Key | What |
+| --- | --- |
+| `proc.jab`, `proc.cross`, `proc.bodyJab`, `proc.bodyCross` | Procs fired, by the punch that rolled them |
+| `proc.spent.jab`, `proc.spent.cross`, `proc.spent.bodyJab`, `proc.spent.bodyCross` | Procs cashed in by the finisher they feed |
+| `combo.offered.<combo>`, `combo.picked.<combo>`, `combo.completed.<combo>` | Corner combos drawn, taken on the stool, and landed (the reward paid); `<combo>` is `1-1-2`, `1-2-3`, `2-3-2`, `1H-1B-1H`, `1B-2B`, `1-1B-2B` or `2-1B-2` |
+| `buff.headStacks`, `buff.bodyStacks` | Buff stacks gained (the gauges `head buff stacks` and `body buff stacks` show them over time) |
+| `combo.123.hookTargets`, `combo.232.execute` | Targets the 1-2-3's last Hook hit; damage the 2-3-2's execute added |
+| `liver.stacksCashed`, `liver.stacksLeft` | Worn Down stacks a Liver Shot cashed, and the stacks the Body Cross proc left behind |
+
+His pilot names a rule on every press; the finisher rules start with `finisher:` (`proc`, `max damage (...)`, `overcap (...)`).
+
 Poise breaks and Shatter, booked to the breaker (Zephyr, mostly):
 
 | Key | What |
@@ -487,7 +500,9 @@ drop and its set-off) and the average per cast. Hover a button's name or icon fo
 across any chart** to select a time range: every chart, the events, the
 ability timeline and the by-ability bars narrow to it. The pinned header
 shows the range; Clear selection (or Esc) gives back the whole view. `python3 tools/sim_charts/bundle.py run.json
-out.html` makes one file with the run inside, to share.
+out.html` makes one file with the run inside, to share. Add `--kit-seeds name.seed1.json ... name.seedN.json` to give the
+kit-counter card (each hero's `kit` counts, with procs, finishers by rule and
+corner combos laid out as tables) the batch's totals beside the run's own.
 
 ## JSON
 

@@ -10,12 +10,18 @@
 // (Arena::Tuning::WADE_*): gas in resource, momentum + 100 in kitMeter,
 // fatigue in kitX, the round in kitY, the corner's calls in propX, and what
 // the mode is counting in propY.
+//
+// Noah's Dec 23 design: Liver Shot and Power Shot are finishers, off every
+// combination; Jab, Cross, Body Jab and Body Cross roll procs that feed them;
+// and the corner offers seven combos, each with its own reward on its last
+// punch. Every number of it is a first pass, not Noah's (WadeConfig.h).
 
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -50,25 +56,55 @@ CallDef callDef(WadeCall call) {
     return {{J, J, C}, 3};
   case WadeCall::OneTwoThree:
     return {{J, C, H}, 3};
-  case WadeCall::WorkTheBody:
-    return {{BJ, BC, L}, 3};
-  case WadeCall::Knockout:
+  case WadeCall::TwoThreeTwo:
     return {{C, H, C}, 3};
-  case WadeCall::BodyThenHead:
-    return {{BJ, BC, H}, 3};
-  case WadeCall::StickAndMove:
-    return {{J, C, None}, 2};
+  case WadeCall::HeadBodyHead:
+    return {{J, BJ, J}, 3};
+  case WadeCall::BodyBody:
+    return {{BJ, BC, None}, 2};
+  case WadeCall::OneBodyBody:
+    return {{J, BJ, BC}, 3};
+  case WadeCall::TwoBodyTwo:
+    return {{C, BJ, C}, 3};
   default:
     return {{None, None, None}, 0};
   }
 }
 
+// The name the sim's counters use for a call ("combo.completed.1-1-2").
+const char *callKey(WadeCall call) {
+  switch (call) {
+  case WadeCall::OneOneTwo:
+    return "1-1-2";
+  case WadeCall::OneTwoThree:
+    return "1-2-3";
+  case WadeCall::TwoThreeTwo:
+    return "2-3-2";
+  case WadeCall::HeadBodyHead:
+    return "1H-1B-1H";
+  case WadeCall::BodyBody:
+    return "1B-2B";
+  case WadeCall::OneBodyBody:
+    return "1-1B-2B";
+  case WadeCall::TwoBodyTwo:
+    return "2-1B-2";
+  default:
+    return "none";
+  }
+}
+
+// 1-1-2, 1H-1B-1H and 1-1B-2B: one family on the corner's offer.
+bool inFamily(WadeCall call) {
+  return call == WadeCall::OneOneTwo || call == WadeCall::HeadBodyHead ||
+         call == WadeCall::OneBodyBody;
+}
+
 // Real boxing combinations: they pay a little momentum even when they are
-// not the call. Mashing one punch is not one of them.
+// not the call. Mashing one punch is not one of them, and the finishers
+// (Liver Shot, Power Shot) are in none.
 const std::vector<std::vector<Punch>> &realCombos() {
   static const std::vector<std::vector<Punch>> combos = {
-      {J, C},  {J, C, H}, {J, J, C}, {C, H, C},  {BJ, H},
-      {BC, H}, {BJ, C},   {L, H},    {BJ, BC, L}};
+      {J, C}, {J, C, H}, {J, J, C}, {C, H, C}, {BJ, H}, {BC, H}, {BJ, C}};
   return combos;
 }
 
@@ -110,6 +146,10 @@ public:
                                     WadeCall::None};
     int taken = 0;
     std::unordered_map<uint32_t, Worn> worn;
+    // Procs waiting for their finisher (Arena::Tuning::WADE_PROC_* bits),
+    // and the corner combos' buff stacks, until the corner.
+    int procs = 0;
+    int headStacks = 0, bodyStacks = 0;
     int stepCharges = W::STEP_CHARGES;
     float stepRechargeMs = 0.0f;
     float slipMs = 0.0f;
@@ -223,7 +263,9 @@ public:
     case SE:
       return s.gas >= gasFor(s, L);
     case F:
-      return (s.finalMs > 0.0f || s.momentum >= W::ON_TOP) &&
+      // The Cross's proc makes it free: no momentum to pay, so no gate.
+      return (s.finalMs > 0.0f || s.momentum >= W::ON_TOP ||
+              (s.procs & Arena::Tuning::WADE_PROC_POWER_FREE)) &&
              s.gas >= cost(s, W::POWER_GAS);
     case D:
       return s.stepCharges > 0 && s.gas >= W::STEP_GAS;
@@ -428,9 +470,7 @@ public:
     }
     // Footwork charges come back one at a time.
     if (s.stepCharges < W::STEP_CHARGES) {
-      const float rate =
-          call(s) == WadeCall::StickAndMove ? W::LEAN_STEP_RECHARGE : 1.0f;
-      s.stepRechargeMs -= dtMs * rate;
+      s.stepRechargeMs -= dtMs;
       if (s.stepRechargeMs <= 0.0f) {
         s.stepCharges++;
         s.stepRechargeMs =
@@ -541,9 +581,6 @@ private:
     default:
       break;
     }
-    if (!isHead(p) && p != None && call(s) == WadeCall::WorkTheBody) {
-      g *= W::LEAN_BODY_GAS;
-    }
     return cost(s, g);
   }
   static bool inFront(const Player &self, float x, float y) {
@@ -573,20 +610,46 @@ private:
     return best;
   }
 
+  // Would this punch, landing now, complete the corner's call?
+  static bool completesCall(const State &s, Punch p, float now) {
+    const CallDef def = callDef(call(s));
+    if (def.length == 0)
+      return false;
+    std::vector<Punch> seq =
+        now > s.comboUntilMs ? std::vector<Punch>{} : s.seq;
+    seq.push_back(p);
+    return endsWith(seq, def.seq.data(), def.length);
+  }
+
   // A punch landed (or is about to): the combination it extends, whether it
   // completes the call, and the momentum it is worth. Returns the damage
-  // multiplier for this punch.
+  // multiplier for this punch. A finisher (Liver Shot, Power Shot) is in no
+  // combination: it neither extends, breaks nor completes one, but it still
+  // swings momentum and uses up a loaded counter.
   float land(AbilitySystem &sys, Player &self, State &s, Punch p,
-             const Enemy &on, bool &calledDone) {
+             const Enemy &on, bool &calledDone, bool finisher = false) {
     calledDone = false;
     const float now = sys.nowMs();
+    float mult = 1.0f;
+    if (finisher) {
+      const float swing =
+          on.offBalanceMs > 0.0f ? W::MOMENTUM_OFF_BALANCE_MULT : 1.0f;
+      addMomentum(s, W::MOMENTUM_PUNCH * swing);
+      if (s.counterMs > 0.0f) {
+        s.counterMs = 0.0f;
+        mult *= W::COUNTER_DAMAGE;
+        addMomentum(s, W::MOMENTUM_COUNTER * swing);
+        sys.fxRing(self.x, self.y, 50.0f, VfxTheme::Fire);
+        sys.kitNote(self.id, "slip.counters");
+      }
+      return mult;
+    }
     if (now > s.comboUntilMs)
       s.seq.clear();
     s.seq.push_back(p);
     if (s.seq.size() > 6)
       s.seq.erase(s.seq.begin());
     s.comboUntilMs = now + W::COMBO_WINDOW_MS;
-    float mult = 1.0f;
     const float swing =
         on.offBalanceMs > 0.0f ? W::MOMENTUM_OFF_BALANCE_MULT : 1.0f;
     addMomentum(s, (p == C ? W::MOMENTUM_CROSS : W::MOMENTUM_PUNCH) * swing);
@@ -605,6 +668,7 @@ private:
       s.seq.clear();
       sys.fxRing(self.x, self.y, 70.0f, VfxTheme::Holy);
       sys.kitNote(self.id, "combo.called");
+      comboReward(sys, self, s);
       return mult;
     }
     for (const auto &combo : realCombos()) {
@@ -632,14 +696,15 @@ private:
                int stacks) {
     Worn &w = s.worn[enemy.id];
     w.stacks = std::min(W::WORN_MAX, w.stacks + stacks);
-    w.untilMs =
-        sys.nowMs() + W::WORN_MS +
-        (call(s) == WadeCall::BodyThenHead ? W::LEAN_WORN_EXTRA_MS : 0.0f);
+    w.untilMs = sys.nowMs() + W::WORN_MS;
     sys.kitNote(self.id, "worn.applied", static_cast<float>(stacks));
   }
 
-  void whiff(AbilitySystem &sys, Player &self, State &s) {
-    s.seq.clear();
+  // A finisher that misses still breaks no combination.
+  void whiff(AbilitySystem &sys, Player &self, State &s,
+             bool finisher = false) {
+    if (!finisher)
+      s.seq.clear();
     addMomentum(s, -W::MOMENTUM_WHIFF);
     sys.kitNote(self.id, "punch.whiffs");
   }
@@ -699,35 +764,70 @@ private:
                 p == C || p == BC);
     Enemy *target = punchTarget(sys, self, ctx.dirX, ctx.dirY, reach);
     if (!target) {
-      whiff(sys, self, s);
+      whiff(sys, self, s, p == L);
       return;
     }
+    using namespace Arena::Tuning;
     bool called = false;
-    const float mult = land(sys, self, s, p, *target, called);
+    const WadeCall theCall = call(s);
+    const float mult = land(sys, self, s, p, *target, called, p == L);
     float dmg = punchDamage(s, p, target->id, base);
     if (p == L) {
       auto it = s.worn.find(target->id);
       const int stacks = it == s.worn.end() ? 0 : it->second.stacks;
-      dmg += W::LIVER_PER_STACK * stacks *
-             (1.0f - W::FATIGUE_DAMAGE_CUT * fatigue(s));
-      if (it != s.worn.end())
-        s.worn.erase(it);
+      float perStack = W::LIVER_PER_STACK;
+      if (s.procs & WADE_PROC_LIVER_HARD) {
+        perStack *= W::PROC_LIVER_STACK;
+        s.procs &= ~WADE_PROC_LIVER_HARD;
+        sys.kitNote(self.id, "proc.spent.bodyJab");
+      }
+      dmg += perStack * stacks * (1.0f - W::FATIGUE_DAMAGE_CUT * fatigue(s));
+      int left = 0;
+      if (s.procs & WADE_PROC_LIVER_HALF) {
+        left = stacks / 2;
+        s.procs &= ~WADE_PROC_LIVER_HALF;
+        sys.kitNote(self.id, "proc.spent.bodyCross");
+      }
+      if (it != s.worn.end()) {
+        if (left > 0)
+          it->second.stacks = left; // they keep their timer
+        else
+          s.worn.erase(it);
+      }
       sys.kitNote(self.id, "liver.stacksCashed", static_cast<float>(stacks));
+      if (left > 0)
+        sys.kitNote(self.id, "liver.stacksLeft", static_cast<float>(left));
       sys.applyToEnemy(*target, EffectType::Slow, W::LIVER_SLOW_STACKS, self.id,
                        W::LIVER_SLOW_MS);
     }
+    // 2-3-2: the last cross executes, a share of its max and its missing
+    // health on top (after the other multipliers, not scaled by them).
+    float execute = 0.0f;
+    if (called && theCall == WadeCall::TwoThreeTwo) {
+      execute =
+          std::min(W::COMBO_232_MAX_CAP,
+                   W::COMBO_232_MAX_SHARE * target->maxHealth) +
+          std::min(W::COMBO_232_MISSING_CAP,
+                   W::COMBO_232_MISSING_SHARE *
+                       std::max(0.0f, target->maxHealth - target->health));
+      sys.kitNote(self.id, "combo.232.execute", execute);
+    }
     const uint32_t targetId = target->id;
-    sys.damageEnemy(self.id, *target, dmg * mult, DamageFlag::Melee);
+    sys.damageEnemy(self.id, *target, dmg * mult + execute, DamageFlag::Melee);
     Enemy *still = sys.findEnemy(targetId);
     if (still && still->state != EnemyState::Dead) {
       if (p == BJ)
         addWorn(sys, self, s, *still, W::BODY_JAB_WORN);
       if (p == BC) {
-        addWorn(sys, self, s, *still, W::BODY_CROSS_WORN);
+        int worn = W::BODY_CROSS_WORN;
+        if (called && theCall == WadeCall::BodyBody)
+          worn += W::COMBO_1B2B_WORN;
+        addWorn(sys, self, s, *still, worn);
         sys.applyToEnemy(*still, EffectType::Slow, W::BODY_CROSS_SLOW_STACKS,
                          self.id, W::BODY_CROSS_SLOW_MS);
       }
     }
+    rollProc(sys, self, s, p);
     if (called && s.finalMs > 0.0f) {
       powerShot(sys, self, s, ctx.dirX, ctx.dirY, true);
     }
@@ -755,18 +855,27 @@ private:
       whiff(sys, self, s);
       return;
     }
-    // The nearest first, up to five.
+    // The nearest first, up to five (ten on the 1-2-3's last hook).
     std::sort(hit.begin(), hit.end(), [&](uint32_t a, uint32_t b) {
       Enemy *ea = sys.findEnemy(a);
       Enemy *eb = sys.findEnemy(b);
       return dist(self.x, self.y, ea->x, ea->y) <
              dist(self.x, self.y, eb->x, eb->y);
     });
-    if (static_cast<int>(hit.size()) > W::HOOK_MAX_TARGETS) {
-      hit.resize(W::HOOK_MAX_TARGETS);
+    const bool oneTwoThree =
+        call(s) == WadeCall::OneTwoThree && completesCall(s, H, sys.nowMs());
+    const int most =
+        oneTwoThree ? W::COMBO_123_HOOK_TARGETS : W::HOOK_MAX_TARGETS;
+    if (static_cast<int>(hit.size()) > most) {
+      hit.resize(most);
     }
     bool called = false;
-    const float mult = land(sys, self, s, H, *sys.findEnemy(hit[0]), called);
+    float mult = land(sys, self, s, H, *sys.findEnemy(hit[0]), called);
+    if (called && oneTwoThree) {
+      mult *= W::COMBO_123_HOOK_DAMAGE;
+      sys.kitNote(self.id, "combo.123.hookTargets",
+                  static_cast<float>(hit.size()));
+    }
     for (uint32_t id : hit) {
       Enemy *enemy = sys.findEnemy(id);
       if (!enemy || enemy->state == EnemyState::Dead)
@@ -782,9 +891,22 @@ private:
 
   void powerShot(AbilitySystem &sys, Player &self, State &s, float dirX,
                  float dirY, bool free) {
+    using namespace Arena::Tuning;
+    // `free`: the one The Final Round's called combination ends in. It
+    // leaves the procs alone.
+    bool harder = false;
     if (!free) {
-      if (s.finalMs <= 0.0f)
+      if (s.procs & WADE_PROC_POWER_FREE) {
+        s.procs &= ~WADE_PROC_POWER_FREE; // no momentum spent
+        sys.kitNote(self.id, "proc.spent.cross");
+      } else if (s.finalMs <= 0.0f) {
         addMomentum(s, -W::POWER_MOMENTUM);
+      }
+      if (s.procs & WADE_PROC_POWER_HARD) {
+        s.procs &= ~WADE_PROC_POWER_HARD;
+        harder = true;
+        sys.kitNote(self.id, "proc.spent.jab");
+      }
       s.gas = std::max(0.0f, s.gas - cost(s, W::POWER_GAS));
     }
     self.castVariant = Arena::WadeForm::Uppercut;
@@ -810,9 +932,9 @@ private:
                         W::POWER_WINDUP_MS);
     const uint32_t selfId = self.id;
     AbilitySystem *sp = &sys;
-    const bool knockout = call(s) == WadeCall::Knockout;
+    const bool knockout = call(s) == WadeCall::TwoThreeTwo;
     sys.schedule(
-        W::POWER_WINDUP_MS, [this, sp, selfId, dirX, dirY, knockout]() {
+        W::POWER_WINDUP_MS, [this, sp, selfId, dirX, dirY, knockout, harder]() {
           Player *me = sp->findPlayer(selfId);
           if (!me || !me->isAlive())
             return;
@@ -823,14 +945,17 @@ private:
           sp->fxSlash(me->x, me->y, dirX, dirY, W::POWER_REACH, 40.0f,
                       VfxTheme::Fire, me->id);
           if (!target) {
-            whiff(*sp, *me, st);
+            whiff(*sp, *me, st, /*finisher=*/true);
             return;
           }
           bool called = false;
-          const float mult = land(*sp, *me, st, None, *target, called);
+          const float mult =
+              land(*sp, *me, st, None, *target, called, /*finisher=*/true);
           float dmg = punchDamage(st, None, target->id, W::POWER_DAMAGE) * mult;
           if (knockout)
             dmg *= W::LEAN_KNOCKOUT_POWER;
+          if (harder)
+            dmg *= W::PROC_POWER_DAMAGE;
           sp->fxBurst(target->x, target->y, 50.0f, VfxTheme::Fire);
           sp->knockbackEnemy(*target, me->x, me->y, W::POWER_KNOCKBACK);
           sp->damageEnemy(selfId, *target, dmg, DamageFlag::Melee);
@@ -898,17 +1023,9 @@ private:
       s.spent = false;
       s.roundClockMs = std::max(s.roundClockMs, W::FATIGUE_FULL_MS);
     }
-    // Three calls for the next round, no two alike.
-    std::array<int, static_cast<int>(WadeCall::Count) - 1> pool{};
-    for (size_t i = 0; i < pool.size(); i++)
-      pool[i] = static_cast<int>(i) + 1;
-    for (int i = 0; i < W::CALLS_OFFERED; i++) {
-      const int left = static_cast<int>(pool.size()) - i;
-      int pick = i + static_cast<int>(sys.random01() * left);
-      pick = std::min(pick, static_cast<int>(pool.size()) - 1);
-      std::swap(pool[i], pool[pick]);
-      s.offered[i] = static_cast<WadeCall>(pool[i]);
-    }
+    // The combos' buff stacks last until he sits.
+    s.headStacks = s.bodyStacks = 0;
+    offer(sys, self, s);
     s.taken = 0;
     sys.fxRing(self.x, self.y, 60.0f, VfxTheme::Neutral);
     sys.kitNote(self.id, "corner.sits");
@@ -940,11 +1057,116 @@ private:
     s.seq.clear();
     if (s.taken == 0)
       s.taken = 1; // no pick: the corner's first call
+    sys.kitNote(self.id, std::string("combo.picked.") + callKey(call(s)));
     s.bellMs = W::BELL_MS;
     sys.fxRing(self.x, self.y, 90.0f, VfxTheme::Holy);
     sys.kitNote(self.id, "corner.ticksLanded",
                 static_cast<float>(s.ticksLanded));
     sys.kitSpan(self.id, SF, false, "the bell");
+  }
+
+  // Three of the seven combos, no two alike, loosely random. Once one of
+  // the 1-1-2 family is drawn, the other two weigh a quarter as much for
+  // the rest of this offer.
+  void offer(AbilitySystem &sys, Player &self, State &s) {
+    constexpr int N = static_cast<int>(WadeCall::Count) - 1;
+    std::array<bool, N> drawn{};
+    bool family = false;
+    for (int i = 0; i < W::CALLS_OFFERED; i++) {
+      std::array<float, N> weight{};
+      float total = 0.0f;
+      for (int c = 0; c < N; c++) {
+        if (drawn[c])
+          continue;
+        const WadeCall call = static_cast<WadeCall>(c + 1);
+        weight[c] = W::OFFER_WEIGHT *
+                    (family && inFamily(call) ? W::OFFER_FAMILY_DAMP : 1.0f);
+        total += weight[c];
+      }
+      assert(total > 0.0f);
+      float roll = sys.random01() * total;
+      int pick = -1;
+      for (int c = 0; c < N; c++) {
+        if (weight[c] <= 0.0f)
+          continue;
+        pick = c;
+        if (roll < weight[c])
+          break;
+        roll -= weight[c];
+      }
+      assert(pick >= 0);
+      drawn[pick] = true;
+      s.offered[i] = static_cast<WadeCall>(pick + 1);
+      family = family || inFamily(s.offered[i]);
+      sys.kitNote(self.id,
+                  std::string("combo.offered.") + callKey(s.offered[i]));
+    }
+  }
+
+  // The call's own reward, on its last punch (the ones that do not depend
+  // on what it hit; punch() and hook() add the rest).
+  void comboReward(AbilitySystem &sys, Player &self, State &s) {
+    const WadeCall c = call(s);
+    sys.kitNote(self.id, std::string("combo.completed.") + callKey(c));
+    if (c == WadeCall::OneOneTwo || c == WadeCall::HeadBodyHead) {
+      if (s.headStacks < W::BUFF_MAX_STACKS) {
+        s.headStacks++;
+        sys.kitNote(self.id, "buff.headStacks");
+      }
+    }
+    if (c == WadeCall::OneBodyBody || c == WadeCall::HeadBodyHead) {
+      if (s.bodyStacks < W::BUFF_MAX_STACKS) {
+        s.bodyStacks++;
+        sys.kitNote(self.id, "buff.bodyStacks");
+      }
+    }
+    if (c == WadeCall::TwoBodyTwo) {
+      for (int slot : {SD, SR})
+        self.cooldownMs[slot] =
+            std::max(0.0f, self.cooldownMs[slot] - W::COMBO_21B2_COOLDOWN_MS);
+    }
+  }
+
+  // A punch landed: its proc, if it has one. The buff stacks add to the
+  // chance.
+  void rollProc(AbilitySystem &sys, Player &self, State &s, Punch p) {
+    using namespace Arena::Tuning;
+    float chance = 0.0f;
+    int bit = 0;
+    const char *note = nullptr;
+    switch (p) {
+    case J:
+      chance = W::PROC_JAB + W::BUFF_PROC_PER_STACK * s.headStacks;
+      bit = WADE_PROC_POWER_HARD, note = "proc.jab";
+      break;
+    case C:
+      chance = W::PROC_CROSS + W::BUFF_PROC_PER_STACK * s.headStacks;
+      bit = WADE_PROC_POWER_FREE, note = "proc.cross";
+      break;
+    case BJ:
+      chance = W::PROC_BODY_JAB + W::BUFF_PROC_PER_STACK * s.bodyStacks;
+      bit = WADE_PROC_LIVER_HARD, note = "proc.bodyJab";
+      break;
+    case BC:
+      chance = W::PROC_BODY_CROSS + W::BUFF_PROC_PER_STACK * s.bodyStacks;
+      bit = WADE_PROC_LIVER_HALF, note = "proc.bodyCross";
+      break;
+    default:
+      return; // Hook and the finishers have none
+    }
+    if (sys.random01() >= chance)
+      return;
+    s.procs |= bit;
+    if (p == J)
+      self.cooldownMs[F] = 0.0f; // Power Shot's cooldown reset
+    if (p == BJ) {
+      // Liver Shot's cooldown reset (it shares the Hook's).
+      self.cooldownMs[SE] = 0.0f;
+      self.cooldownMs[E] = 0.0f;
+    }
+    sys.fxRing(self.x, self.y, 44.0f,
+               p == J || p == BJ ? VfxTheme::Holy : VfxTheme::Fire);
+    sys.kitNote(self.id, note);
   }
 
   void finalRound(AbilitySystem &sys, Player &self, State &s) {
@@ -1053,6 +1275,9 @@ private:
     // For the CPU pilot (server side): Footwork charges, and the slip's
     // counter window.
     self.kitCounter[0] = s.stepCharges;
+    self.kitCounter[1] = s.headStacks;
+    self.kitCounter[2] = s.bodyStacks;
+    self.kitCounter[3] = s.procs;
     self.kitTimer[0] = s.counterMs;
     self.kitAnchored = s.down || s.sitting;
   }

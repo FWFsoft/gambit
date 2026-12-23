@@ -1547,17 +1547,22 @@ constexpr uint8_t WADE_GUARD_BIT = 0x10;
 constexpr uint8_t WADE_CLINCH_BIT = 0x20;
 constexpr uint8_t WADE_SPENT_BIT = 0x40; // after The Final Round
 constexpr uint8_t WADE_BELL_BIT = 0x80;  // the speed burst after the bell
-// The corner's calls: a combination and a lean for the round.
+// The corner's calls (Noah's corner combos, Dec 23): each pays its own
+// reward on its last punch (docs/design/wade-kit.md). 1 jab, 2 cross,
+// 3 hook, B to the body, H to the head.
 enum class WadeCall : uint8_t {
   None = 0,
-  OneOneTwo,    // 1-1-2, keep your hands up
-  OneTwoThree,  // 1-2-3, double up the jab
-  WorkTheBody,  // body jab, body cross, liver shot
-  Knockout,     // 2-3-2, go for the knockout
-  BodyThenHead, // body jab, body cross, hook
-  StickAndMove, // 1-2, then move
+  OneOneTwo,    // 1-1-2: a head buff stack (Jab and Cross procs)
+  OneTwoThree,  // 1-2-3: the hook hits harder and wider
+  TwoThreeTwo,  // 2-3-2: an execute on the last cross
+  HeadBodyHead, // 1H-1B-1H: a head and a body buff stack
+  BodyBody,     // 1B-2B: two extra Worn Down
+  OneBodyBody,  // 1-1B-2B: a body buff stack (Body Jab and Body Cross procs)
+  TwoBodyTwo,   // 2-1B-2: Slip's and Guard's cooldowns shorter
   Count
 };
+static_assert(static_cast<int>(WadeCall::Count) <= 8,
+              "wadePackCalls packs a call in 3 bits");
 // propX packs the three calls offered (3 bits each) and which was taken
 // (1-3 in the next 2 bits, 0 for none yet).
 inline float wadePackCalls(WadeCall a, WadeCall b, WadeCall c, int taken) {
@@ -1574,6 +1579,13 @@ inline WadeCall wadeCall(float propX) {
   const int t = wadeTaken(propX);
   return t == 0 ? WadeCall::None : wadeOffered(propX, t - 1);
 }
+// Server side only (the CPU pilot and the sim read them; not replicated):
+// Player::kitCounter[1] and [2] hold the head and body buff stacks, and
+// kitCounter[3] the procs waiting, as these bits.
+constexpr int WADE_PROC_POWER_HARD = 0x01; // Jab: next Power Shot harder
+constexpr int WADE_PROC_POWER_FREE = 0x02; // Cross: next Power Shot free
+constexpr int WADE_PROC_LIVER_HARD = 0x04; // Body Jab: stacks count harder
+constexpr int WADE_PROC_LIVER_HALF = 0x08; // Body Cross: half stays behind
 inline float wadeMomentum(uint8_t kitMeter) {
   return static_cast<float>(kitMeter) - 100.0f;
 }

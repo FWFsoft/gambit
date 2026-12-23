@@ -27,6 +27,7 @@
 #include "EnemySystem.h"
 #include "HealthLedger.h"
 #include "Player.h"
+#include "config/WadeConfig.h"
 
 namespace SimMetrics {
 
@@ -540,7 +541,8 @@ struct Series {
 
 // A kit's resources, sampled each second for the charts: name, the most it
 // holds, and where it is read from on the Player. Only kits whose resources
-// shape the pilot's choices so far (Isaac: mana, Devotion, Light).
+// shape the pilot's choices so far (Isaac: mana, Devotion, Light; Wade: the
+// corner combos' head and body buff stacks).
 struct Gauge {
   const char* name;
   float max;
@@ -555,6 +557,13 @@ inline std::vector<Gauge> gaugesOf(uint32_t characterId) {
              [](const Player& p) { return p.propY; }},
             {"light", ISAAC_LIGHT_MAX,
              [](const Player& p) { return p.propX; }}};
+  }
+  if (characterId == Arena::CharacterId::Wade) {
+    // Server-side mirrors (WadeKit's mirror): kitCounter[1] and [2].
+    return {{"head buff stacks", static_cast<float>(Config::Wade::BUFF_MAX_STACKS),
+             [](const Player& p) { return static_cast<float>(p.kitCounter[1]); }},
+            {"body buff stacks", static_cast<float>(Config::Wade::BUFF_MAX_STACKS),
+             [](const Player& p) { return static_cast<float>(p.kitCounter[2]); }}};
   }
   return {};
 }
