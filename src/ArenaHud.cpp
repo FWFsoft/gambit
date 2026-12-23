@@ -4944,7 +4944,11 @@ void ArenaView::drawCompactHud() {
       // The call he took for this round, and how much of it has landed.
       const WadeCall taken = wadeCall(state.propX);
       if (taken != WadeCall::None && !(mode & WADE_SITTING_BIT)) {
-        static const int LENGTHS[] = {0, 3, 3, 3, 3, 3, 2};
+        // The calls' lengths, by Arena::Tuning::WadeCall.
+        static const int LENGTHS[] = {0, 3, 3, 3, 3, 2, 3, 3};
+        static_assert(sizeof(LENGTHS) / sizeof(LENGTHS[0]) ==
+                          static_cast<size_t>(WadeCall::Count),
+                      "one length per call");
         const int idx = static_cast<int>(taken);
         const std::string callName = Text::cstr(static_cast<Text::Id>(
             static_cast<int>(Text::Id::HudWadeCall1) + idx - 1));

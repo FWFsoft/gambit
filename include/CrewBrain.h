@@ -176,6 +176,12 @@ public:
   const std::unordered_map<uint32_t, Crew::Trace> &traces() const {
     return trace;
   }
+  // A pilot with its own code instead of a tree (WadePilot) names the rule
+  // behind a press, as the trees' Cast node does: the sim logs it.
+  void notePress(uint32_t playerId, const std::string &rule, int slot) {
+    trace[playerId].lastCast = rule;
+    trace[playerId].lastSlot = slot;
+  }
   float fightAxisX() const { return axisX; }
   float fightAxisY() const { return axisY; }
   float packX() const { return packCx; }

@@ -9,9 +9,15 @@
 // It is a class rather than a tree because a combination is a plan over
 // several presses (what was thrown, when, which stacks of Worn Down he has
 // put on whom), and a behaviour tree here has no memory between ticks.
+//
+// Noah's Dec 23 design: the corner's call is the filler, and the finishers
+// (Liver Shot, Power Shot) go only by their rules: on a proc, for max
+// damage, or against overcapping. Every press names the rule that made it
+// (lastRule), which the sim logs as it does the trees' presses.
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -49,6 +55,10 @@ class WadePilot {
   // For tests and debugging: the kit slot of the last press this pilot
   // sent (-1 before any), and what it thinks it has put on an enemy.
   int lastSlot() const { return lastSlotPressed; }
+  // The rule behind the last press ("finisher: proc", "combo: 1-1-2"...),
+  // and whether this tick's decide() pressed something.
+  const std::string& lastRule() const { return lastRuleName; }
+  bool pressedNow() const { return pressedThisTick; }
   int wornOn(uint32_t enemyId) const;
   const std::vector<Punch>& plan() const { return planSeq; }
   // Punches thrown (seen to start their cooldown), oldest first.
@@ -62,12 +72,15 @@ class WadePilot {
 
   float nowMs = 0.0f;
   int lastSlotPressed = -1;
+  std::string lastRuleName;
+  bool pressedThisTick = false;
 
   // A punch pressed and not yet seen to start its cooldown.
   int pendingSlot = -1;
   Punch pendingPunch = None;
   uint32_t pendingTarget = 0;
   float pendingMs = 0.0f;
+  int pendingProcs = 0;  // the procs waiting when it was pressed
 
   std::vector<Punch> history;
   std::unordered_map<uint32_t, Worn> worn;

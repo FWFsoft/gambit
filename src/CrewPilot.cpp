@@ -1559,6 +1559,10 @@ ClientInputPacket CrewPilot::drive(
       sense.leaveY = goalY;
       sense.bossId = match.bossId;
       wade.decide(me, enemies, target, sense, dtMs, input);
+      // The rule behind the press, for the sim's timeline.
+      if (crew && wade.pressedNow()) {
+        crew->notePress(me.id, wade.lastRule(), wade.lastSlot());
+      }
     } else if (target) {
       input.aimX = target->x;
       input.aimY = target->y;

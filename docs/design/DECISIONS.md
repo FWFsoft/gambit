@@ -21,6 +21,51 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-23: Wade's procs, finishers and corner combos (Noah's Dec 23 design)
+- **Decision:** built Noah's Dec 23 design as written; every number in it is
+  a first pass, not Noah's, and lives in `include/config/WadeConfig.h`.
+  - Liver Shot and Power Shot are finishers: in no combination, pressed
+    only on a proc, for max damage, or against overcapping.
+  - Procs (Hook has none): Jab 15% resets Power Shot and makes it 20%
+    harder; Cross 20% makes the next Power Shot free (no momentum); Body
+    Jab 15% resets Liver Shot and counts each stack 20% harder; Body Cross
+    20% makes the next Liver Shot leave half its stacks.
+  - Seven corner combos, rewards on the last punch: 1-1-2 (head buff
+    stack, +3% Jab/Cross proc chance, max 5, until the corner), 1-2-3
+    (Hook 20% harder, 10 targets), 2-3-2 (3% max health capped 90 plus 8%
+    missing capped 150), 1H-1B-1H (a head and a body buff stack), 1B-2B
+    (+2 Worn Down), 1-1B-2B (body buff stack, +3% Body Jab/Body Cross proc
+    chance), 2-1B-2 (3 s off Slip and Guard).
+  - The corner offers three, weight 1 each; once one of 1-1-2, 1H-1B-1H,
+    1-1B-2B is drawn the other two drop to a quarter for that offer.
+  - The CPU pilot takes the called combo as filler, fires finishers only
+    by those rules and names the rule on each press.
+- **Pillars:** Creative Builds & Dynamic Play (procs and buff families make
+  each corner offer change how he plays, and no fixed combo is always
+  right); Strategic Crunch (each offer is a choice between damage now,
+  proc fishing and utility); Clarity is traded against: procs show only
+  as a ring on Wade, and the HUD shows neither waiting procs nor buff
+  stacks yet.
+- **Why:** Noah's design, requested by a human as written. Calls made here
+  for review (also in `docs/design/wade-kit.md`): a finisher neither
+  extends nor breaks a combination; procs do not stack and survive the
+  corner; the free Power Shot can be thrown off the top; half the stacks
+  rounds down and keeps their timer; the 2-3-2 execute is added after the
+  general call reward (+12 momentum, last punch 25% harder, kept); buff
+  stacks clear on the stool; the old calls "work the body", "body, body,
+  then the hook" and "1-2, then move" are gone with their leans, the three
+  surviving calls keep theirs; pilot thresholds +90 momentum, under 1.5 s
+  of stacks left, stacks piling past 5. **Conflict:** 2-3-2 and 2-1B-2
+  throw the Cross twice in three punches, but the Cross cools 2 s and the
+  window after the middle punch is 1.2 s, so only a Footwork step lands
+  the second Cross. Built as written, no number changed; the pilot ranks
+  both last.
+- **Status:** Accepted (requested by a human; numbers first pass, calls above need review)
+- **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`, `include/config/WadeConfig.h`,
+  `include/ArenaData.h`, `src/ArenaHud.cpp`, `assets/text/en.txt`,
+  `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`,
+  `tools/sim_charts/` (kit-counter card), `docs/design/wade-kit.md`
+
 ## 2026-12-22: Wade's ability icons
 - **Decision:** Wade's twelve buttons, the Pawing Jab and his Beat the
   Count passive use the human-made icon sheet (14 tiles, cropped square to
