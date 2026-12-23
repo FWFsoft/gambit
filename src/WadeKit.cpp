@@ -232,7 +232,9 @@ public:
       const float slow = 1.0f - W::FATIGUE_SPEED_CUT * fatigue(s);
       self.cooldownMs[slot] /= slow;
     }
-    // The head and body forms of a punch share a cooldown.
+    // The head and body forms of a punch share a cooldown, except the
+    // Cross, which has none (Noah, Dec 23): the Body Cross keeps its own
+    // and neither one touches the other's.
     const int pair = partner(slot);
     if (pair >= 0)
       self.cooldownMs[pair] = self.cooldownMs[slot];
@@ -518,10 +520,9 @@ private:
       return SQ;
     case SQ:
       return Q;
-    case Wk:
-      return SW;
+    case Wk: // the Cross has no cooldown to share
     case SW:
-      return Wk;
+      return -1;
     case E:
       return SE;
     case SE:

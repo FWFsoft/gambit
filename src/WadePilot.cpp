@@ -200,9 +200,10 @@ float gasCost(Punch p, WadeCall call, bool final) {
 
 // Which call he takes on the stool (calls made here, for review). 1-2-3
 // (cheap jabs, a wide hook) and 1-1-2 fit any fight; the body calls fit a
-// tough target; 1H-1B-1H fishes for both buffs. 2-3-2 and 2-1B-2 throw the
-// cross twice, and its 2 s cooldown outlasts the 1.2 s window (a step's
-// grace ends inside the GCD), so he cannot land them: they come last.
+// tough target; 1H-1B-1H fishes for both buffs. 2-3-2 and 2-1B-2 still
+// come last: that ranking was set while the Cross had a 2 s cooldown and
+// they could not finish. The Cross has none now (Noah, Dec 23); the
+// ranking is unchanged and left for review.
 int callScore(WadeCall call, bool toughSeen) {
   switch (call) {
     case WadeCall::OneTwoThree:
@@ -294,8 +295,11 @@ void WadePilot::clearPlan() {
 void WadePilot::resolvePending(
     const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies) {
   if (pendingSlot < 0) return;
-  const bool started =
-      me.cooldownMs[pendingSlot] > 0.0f || me.actionLockMs > 0.0f;
+  // A punch went if its key started cooling, the action lock took hold, or
+  // the GCD started (he presses only with the GCD clear). The Cross has no
+  // cooldown of its own, so only the GCD shows it went.
+  const bool started = me.cooldownMs[pendingSlot] > 0.0f ||
+                       me.actionLockMs > 0.0f || me.gcdMs > 0.0f;
   if (!started) {
     if (nowMs - pendingMs > PENDING_MS) {
       pendingSlot = -1;  // refused
@@ -759,7 +763,6 @@ void WadePilot::decide(const Player& me,
   // gets to them.
   float need = 0.0f;
   bool ok = true;
-  int crossFamily = 0;
   for (size_t i = 0; i < seq.size(); i++) {
     need += gasCost(seq[i], call, final);
     const int slot = slotOf(seq[i]);
@@ -768,9 +771,7 @@ void WadePilot::decide(const Player& me,
                : cd > static_cast<float>(i) * 450.0f + 150.0f) {
       ok = false;
     }
-    if (seq[i] == C || seq[i] == BC) crossFamily++;
   }
-  if (crossFamily >= 2 && steps == 0) ok = false;
   // Gas kept back for a Power Shot he means to throw soon.
   const bool powerSoon = (powerProc && (onTop || freeShot)) ||
                          (!final && momentum >= OVERCAP_MOMENTUM);

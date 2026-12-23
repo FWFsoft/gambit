@@ -78,6 +78,10 @@ struct Rig {
   void fire(int slot) {
     auto setCd = [&](int s, float ms) { me.cooldownMs[s] = ms; };
     auto gasCost = [&](float g) { setGas(std::max(0.0f, gasF - g)); };
+    // The rig holds the GCD for one tick only: enough for the pilot to see
+    // the press went (the Cross has no cooldown to show it), short enough
+    // to keep these tests' timings. The kit tests run the real GCD.
+    if (slot != 0) me.gcdMs = 1.5f * TICK_MS;
     if ((me.kitMode & WADE_SITTING_BIT) &&
         (slot == sQ || slot == sW || slot == sE)) {
       // On the stool a punch key takes that call.
@@ -95,8 +99,10 @@ struct Rig {
         break;
       case sW:
       case sSW:
-        setCd(sW, W::CROSS_COOLDOWN_MS);
-        setCd(sSW, W::CROSS_COOLDOWN_MS);
+        // The Cross has no cooldown; the Body Cross keeps its own, and
+        // neither touches the other's.
+        setCd(slot, slot == sW ? W::CROSS_COOLDOWN_MS
+                               : W::BODY_CROSS_COOLDOWN_MS);
         gasCost(W::CROSS_GAS);
         break;
       case sE:
@@ -141,6 +147,7 @@ struct Rig {
   void tick(const Enemy* target) {
     // Time passes: cooldowns run down, gas comes back.
     for (float& cd : me.cooldownMs) cd = std::max(0.0f, cd - TICK_MS);
+    me.gcdMs = std::max(0.0f, me.gcdMs - TICK_MS);
     if (!(me.kitMode & (WADE_GUARD_BIT | WADE_SITTING_BIT))) {
       setGas(std::min(100.0f, gasF + W::GAS_REGEN * TICK_MS / 1000.0f));
     }
@@ -319,8 +326,8 @@ void test_LiverShotOnlyByItsRules() {
   std::cout << "  ok: Liver Shot only by its finisher rules\n";
 }
 
-// On the stool he never takes a call he cannot land (2-3-2, 2-1B-2 throw
-// the cross twice inside its cooldown).
+// On the stool he still ranks 2-3-2 and 2-1B-2 last (a ranking set while
+// the Cross had a cooldown; left as it was, for review).
 void test_StoolAvoidsTwoCrosses() {
   Rig r;
   r.me.kitMode = WADE_SITTING_BIT;
@@ -330,6 +337,37 @@ void test_StoolAvoidsTwoCrosses() {
   assert(r.pressedSlot(sE));
   assert(r.pilot.lastRule() == "stool: take 1-2-3");
   std::cout << "  ok: takes a call he can land\n";
+}
+
+// With 2-3-2 or 2-1B-2 as the call he throws all of it, and with no
+// Footwork charges to stretch the window: the Cross has no cooldown.
+void test_ThrowsTheTwoCrossCalls() {
+  struct Case {
+    WadeCall call;
+    int seq[3];
+  };
+  const Case cases[] = {{WadeCall::TwoThreeTwo, {sW, sE, sW}},
+                        {WadeCall::TwoBodyTwo, {sW, sSQ, sW}}};
+  for (const Case& c : cases) {
+    Rig r;
+    r.me.kitCounter[0] = 0;  // no steps
+    r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, c.call, 3);
+    Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
+    r.run(3000.0f, &t);
+    std::vector<int> punches;
+    std::vector<float> at;
+    for (size_t i = 0; i < r.pressed.size(); i++)
+      if (isPunch(r.pressed[i])) {
+        punches.push_back(r.pressed[i]);
+        at.push_back(r.pressedAt[i]);
+      }
+    assert(punches.size() >= 3);
+    for (int i = 0; i < 3; i++) assert(punches[i] == c.seq[i]);
+    // Each inside the combo window of the last.
+    assert(at[1] - at[0] <= W::COMBO_WINDOW_MS);
+    assert(at[2] - at[1] <= W::COMBO_WINDOW_MS);
+  }
+  std::cout << "  ok: throws 2-3-2 and 2-1B-2 through, no step needed\n";
 }
 
 // The corner: between pulls when the party waits, never with something on him.
@@ -421,8 +459,9 @@ void test_SlipThenCounter() {
   t.windupMs = 600.0f;
   r.tick(&t);
   assert(!r.pressedSlot(sSlip));
-  // Close to landing: slip.
+  // Close to landing: slip (the GCD of whatever he threw is up by then).
   r.enemies[10].windupMs = 250.0f;
+  r.me.gcdMs = 0.0f;
   r.tick(&r.enemies[10]);
   assert(r.pressedSlot(sSlip));
   // Slipped: the counter is loaded. On top, it goes on a Power Shot (max
@@ -575,6 +614,7 @@ int main() {
   test_PowerShotOnlyByItsRules();
   test_LiverShotOnlyByItsRules();
   test_StoolAvoidsTwoCrosses();
+  test_ThrowsTheTwoCrossCalls();
   test_CornerOnlyWhenSafe();
   test_StoolAndCanvas();
   test_SlipThenCounter();

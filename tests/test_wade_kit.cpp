@@ -194,26 +194,81 @@ void test_PressedAbilitiesShareTheGcd() {
   // A cross and a hook pressed inside the jab's GCD: neither goes.
   w.press(Wb);
   w.press(SHIFT | E);
-  assert(w.wade().cooldownMs[2] == 0.0f && w.wade().cooldownMs[3] == 0.0f);
+  assert(w.wade().cooldownMs[3] == 0.0f);
   assert(w.gas() >= gasAfterJab);
-  // Once it is up, the cross goes.
+  // Once it is up, the cross goes (it has no cooldown of its own: the GCD
+  // is all that paces it).
   w.gcd();
+  const float gasBeforeCross = w.gas();
   w.press(Wb);
-  assert(w.wade().cooldownMs[2] > 0.0f);
+  assert(w.gas() < gasBeforeCross);
+  assert(w.wade().gcdMs > 0.0f);
+  assert(w.wade().cooldownMs[2] == 0.0f);
   std::cout << "  PressedAbilitiesShareTheGcd ok\n";
 }
 
-// The head and body forms of a punch share a cooldown.
+// The head and body forms of a punch share a cooldown, except the Cross,
+// which has none (Noah, Dec 23): the Body Cross keeps its own.
 void test_HeadAndBodyShareACooldown() {
   World w;
   w.foe(60.0f, 0.0f);
-  w.press(Wb);
-  assert(w.wade().cooldownMs[2] > 0.0f);
-  assert(w.wade().cooldownMs[6] == w.wade().cooldownMs[2]);
-  w.run(W::CROSS_COOLDOWN_MS + 100.0f);
   w.press(SHIFT | E);
   assert(w.wade().cooldownMs[3] > 0.0f && w.wade().cooldownMs[7] > 0.0f);
+  assert(w.wade().cooldownMs[3] == w.wade().cooldownMs[7]);
+  // The Cross: no cooldown, and it leaves the Body Cross's alone.
+  w.gcd();
+  w.press(Wb);
+  assert(w.wade().cooldownMs[2] == 0.0f && w.wade().cooldownMs[6] == 0.0f);
+  w.gcd();
+  w.press(SHIFT | Wb);
+  assert(w.wade().cooldownMs[6] > 0.0f);
+  assert(w.wade().cooldownMs[2] == 0.0f); // the Body Cross does not lock it
+  const float bodyLeft = w.wade().cooldownMs[6];
+  w.gcd();
+  w.press(Wb);
+  assert(w.wade().cooldownMs[6] > 0.0f && w.wade().cooldownMs[6] < bodyLeft);
   std::cout << "  HeadAndBodyShareACooldown ok\n";
+}
+
+// 2-3-2 and 2-1B-2 throw the Cross twice in three punches. With no Cross
+// cooldown they finish on plain presses one GCD apart: no cooldown waived,
+// no Footwork step.
+void test_TwoCrossCombosFinish() {
+  {
+    World w;
+    uint32_t foe = w.foe(60.0f, 0.0f, 1.0e6f);
+    assert(w.takeCall(WadeCall::TwoThreeTwo));
+    const int steps = w.wade().kitCounter[0];
+    const float before = w.enemy(foe).health;
+    w.gcd();
+    w.press(Wb);
+    w.gcd();
+    w.press(E);
+    w.gcd();
+    w.press(Wb);
+    w.gcd();
+    assert(w.wade().kitCounter[0] == steps); // no step taken
+    assert(w.note("combo.completed.2-3-2") == 1.0f);
+    assert(w.note("combo.232.execute") > 0.0f);
+    assert(w.enemy(foe).health < before);
+  }
+  {
+    World w;
+    w.foe(60.0f, 0.0f, 1.0e6f);
+    assert(w.takeCall(WadeCall::TwoBodyTwo));
+    w.gcd();
+    w.press(Wb);
+    w.gcd();
+    w.press(SHIFT | Q);
+    w.gcd();
+    w.wade().cooldownMs[13] = w.wade().cooldownMs[12] = 5000.0f;
+    w.press(Wb);
+    w.gcd();
+    assert(w.note("combo.completed.2-1B-2") == 1.0f);
+    assert(w.wade().cooldownMs[13] <
+           5000.0f - W::COMBO_21B2_COOLDOWN_MS + 100.0f);
+  }
+  std::cout << "  TwoCrossCombosFinish ok\n";
 }
 
 // A whiff costs the gas and the momentum.
@@ -387,7 +442,6 @@ void test_PowerShotNeedsMomentum() {
     assert(w.note("power.landed") == 0.0f);
     // Build it: crosses and jabs.
     for (int i = 0; i < 12 && w.momentum() < W::ON_TOP; i++) {
-      w.wade().cooldownMs[2] = 0.0f;
       w.press(Wb);
       w.gcd();
       w.press(Q);
@@ -600,7 +654,7 @@ void test_ComboRewards() {
     assert(w.note("combo.completed.1-2-3") == 1.0f);
     assert(w.note("combo.123.hookTargets") == 8.0f);
   }
-  // 2-3-2: the last cross adds an execute (the cross's cooldown waived).
+  // 2-3-2: the last cross adds an execute.
   {
     World w;
     uint32_t foe = w.foe(60.0f, 0.0f, 2000.0f);
@@ -810,6 +864,7 @@ int main() {
   test_PunchesSpendGas();
   test_PressedAbilitiesShareTheGcd();
   test_HeadAndBodyShareACooldown();
+  test_TwoCrossCombosFinish();
   test_WhiffCostsMomentum();
   test_CornerEndsTheRound();
   test_HitsCostTicks();

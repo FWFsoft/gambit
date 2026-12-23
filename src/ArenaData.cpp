@@ -739,7 +739,7 @@ static const KitInfo KITS[] = {
           Config::Wade::JAB_LOCKOUT_MS, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_sq_body_jab.png"},
          {"kit.wade.ability6.name", "kit.wade.ability6.desc",
-          Config::Wade::CROSS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          Config::Wade::BODY_CROSS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_sw_body_cross.png"},
          {"kit.wade.ability7.name", "kit.wade.ability7.desc",
           Config::Wade::HOOK_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,

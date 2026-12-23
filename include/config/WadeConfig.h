@@ -77,7 +77,9 @@ constexpr float JAB_REACH = 110.0f;
 // W Cross (2).
 constexpr float CROSS_DAMAGE = 30.0f;
 constexpr float CROSS_GAS = 15.0f;
-constexpr float CROSS_COOLDOWN_MS = 2000.0f;
+// No cooldown (Noah, Dec 23): the GCD paces it, so 2-3-2 and 2-1B-2 can
+// land their second Cross inside the combo window.
+constexpr float CROSS_COOLDOWN_MS = 0.0f;
 constexpr float CROSS_REACH = 95.0f;
 // E Hook (3): a wide arc that hits the pack.
 constexpr float HOOK_DAMAGE = 22.0f;
@@ -95,6 +97,8 @@ constexpr int BODY_JAB_WORN = 1;
 // one stack (20%), below the Liver Shot's two (40%).
 constexpr float BODY_CROSS_DAMAGE = 22.0f;
 constexpr float BODY_CROSS_GAS = 15.0f;
+// Its own cooldown, unchanged; it no longer shares one with the Cross.
+constexpr float BODY_CROSS_COOLDOWN_MS = 2000.0f;
 constexpr float BODY_CROSS_REACH = 95.0f;
 constexpr int BODY_CROSS_WORN = 2;
 constexpr int BODY_CROSS_SLOW_STACKS = 1;
