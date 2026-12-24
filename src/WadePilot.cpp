@@ -170,8 +170,8 @@ CallDef callDef(WadeCall call) {
   }
 }
 
-// Gas a punch costs him now (the lean of the call, The Final Round).
-float gasCost(Punch p, WadeCall call, bool final) {
+// Gas a punch costs him now (the lean of the call).
+float gasCost(Punch p, WadeCall call) {
   float g = 0.0f;
   switch (p) {
     case WadePilot::J:
@@ -195,7 +195,7 @@ float gasCost(Punch p, WadeCall call, bool final) {
     default:
       break;
   }
-  return final ? g * W::FINAL_ROUND_GAS_COST : g;
+  return g;
 }
 
 // Which call he takes on the stool (calls made here, for review). 1-2-3
@@ -370,7 +370,7 @@ void WadePilot::decide(const Player& me,
   const float fatigue = me.kitX;
   const int steps = me.kitCounter[0];
   const WadeCall call = wadeCall(me.propX);
-  const bool onTop = final || momentum >= W::ON_TOP;
+  const bool onTop = momentum >= W::ON_TOP;
   const float hp = me.health / std::max(1.0f, me.maxHealth);
   const bool tactics = sense.tactics;
 
@@ -548,7 +548,7 @@ void WadePilot::decide(const Player& me,
   const bool bossy = t.isBoss() || t.id == sense.bossId;
   auto reachOK = [&](Punch p) { return tEdge <= reachOf(p) - 6.0f; };
   auto canThrow = [&](Punch p) {
-    return slotReady(me, slotOf(p)) && gas >= gasCost(p, call, final);
+    return slotReady(me, slotOf(p)) && gas >= gasCost(p, call);
   };
   auto throwAt = [&](Punch p, float ax, float ay, const std::string& rule) {
     aimAt(ax, ay);
@@ -575,7 +575,9 @@ void WadePilot::decide(const Player& me,
     return;
   }
 
-  // The Final Round: a boss, or a pack of four or more on the crew.
+  // The Final Round, a damage window (Noah, Dec 24: halved cooldowns and
+  // GCD, so the same rotation twice as fast): on a boss, a big target, or a
+  // pack of four or more on the crew, never while spent.
   int packNear = 0;
   for (const Enemy* e : foes) {
     if (e->targetPlayerId != 0 && dist(me.x, me.y, e->x, e->y) <= 350.0f)
@@ -584,7 +586,7 @@ void WadePilot::decide(const Player& me,
   if (tactics && !final && !spent && slotReady(me, sR) &&
       nowMs >= pressLockUntilMs && tEdge <= 100.0f &&
       (bossy || packNear >= 4 || t.maxHealth >= FINAL_ROUND_HEALTH)) {
-    if (press(sR, "final round: a boss, a big pack or a big target"))
+    if (press(sR, "final round: a damage window (boss, big pack or big target)"))
       pressLockUntilMs = nowMs + 400.0f;
     return;
   }
@@ -627,8 +629,7 @@ void WadePilot::decide(const Player& me,
   const bool powerProc =
       (procs & (WADE_PROC_POWER_HARD | WADE_PROC_POWER_FREE)) != 0;
   const bool powerOK = (onTop || freeShot) && slotReady(me, sF) &&
-                       gas >= (final ? W::POWER_GAS * W::FINAL_ROUND_GAS_COST
-                                     : W::POWER_GAS) &&
+                       gas >= W::POWER_GAS &&
                        tEdge <= W::POWER_REACH - 6.0f;
   if (powerOK && !midPlan) {
     const char* why = nullptr;
@@ -636,8 +637,12 @@ void WadePilot::decide(const Player& me,
       why = "finisher: proc";
     else if (counter && onTop)
       why = "finisher: max damage (counter loaded)";
-    else if (!final && momentum >= OVERCAP_MOMENTUM)
+    else if (momentum >= OVERCAP_MOMENTUM)
       why = "finisher: overcap (momentum)";
+    else if (final && onTop)
+      // In the window the Power Shot is back in 3 s: spend the momentum
+      // down rather than bank it.
+      why = "finisher: final round, spend the momentum";
     if (why) {
       aimAt(t.x, t.y);
       if (press(sF, why)) pressLockUntilMs = nowMs + 300.0f;
@@ -720,10 +725,10 @@ void WadePilot::decide(const Player& me,
                 rule);
       else
         throwAt(next, t.x, t.y, rule);
-    } else if (gas >= gasCost(next, call, final) && cd > 0.0f &&
+    } else if (gas >= gasCost(next, call) && cd > 0.0f &&
                cd <= windowLeft - 50.0f) {
       // Cooling, and it will be ready inside the window: wait for it.
-    } else if (gas >= gasCost(next, call, final) && cd > 0.0f && steps > 0 &&
+    } else if (gas >= gasCost(next, call) && cd > 0.0f && steps > 0 &&
                nowMs >= stepLockUntilMs && windowLeft <= 300.0f &&
                cd <= windowLeft + 450.0f && slotReady(me, sD)) {
       // Footwork between punches keeps the combination alive.
@@ -734,7 +739,7 @@ void WadePilot::decide(const Player& me,
         extendWindow();
       }
     } else if (windowLeft <= 0.0f || cd > windowLeft + 450.0f ||
-               gas < gasCost(next, call, final)) {
+               gas < gasCost(next, call)) {
       clearPlan();
     }
     return;
@@ -764,7 +769,7 @@ void WadePilot::decide(const Player& me,
   float need = 0.0f;
   bool ok = true;
   for (size_t i = 0; i < seq.size(); i++) {
-    need += gasCost(seq[i], call, final);
+    need += gasCost(seq[i], call);
     const int slot = slotOf(seq[i]);
     const float cd = me.cooldownMs[slot];
     if (i == 0 ? !(canThrow(seq[i]) && reachOK(seq[i]))
@@ -774,7 +779,7 @@ void WadePilot::decide(const Player& me,
   }
   // Gas kept back for a Power Shot he means to throw soon.
   const bool powerSoon = (powerProc && (onTop || freeShot)) ||
-                         (!final && momentum >= OVERCAP_MOMENTUM);
+                         (final && onTop) || momentum >= OVERCAP_MOMENTUM;
   const float reserve =
       (powerSoon && me.cooldownMs[sF] < 2500.0f) ? POWER_RESERVE : 0.0f;
   if (!ok || gas < need + reserve) return;  // the free jab does the work

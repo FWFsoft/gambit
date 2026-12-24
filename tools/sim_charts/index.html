@@ -217,7 +217,7 @@ const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
 // kind "level": a state sampled each second (fraction or count), smoothed.
 // raw: drawn as recorded, never smoothed (so a one-second dip or spike shows).
 const HERO_CHARTS = [
-  { key: "damage", title: "Damage per second", note: "Damage dealt to enemies", kind: "rate" },
+  { key: "damage", title: "Damage per second", note: "Damage dealt to enemies. Shaded, with a dashed start line and R: an ultimate window (Wade's The Final Round), in its hero's colour. Untick the other heroes to read one hero's spike", kind: "rate" },
   { key: "heal", title: "Healing per second", note: "Effective healing (overheal excluded)", kind: "rate" },
   { key: "threat", title: "Threat per second", note: "Threat generated", kind: "rate" },
   { key: "poise", title: "Poise damage per second", note: "Poise taken off enemies", kind: "rate" },
@@ -569,6 +569,25 @@ function lineChart(grid, def, lines, wide) {
     el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--grid)" }, svg);
     const tx = el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }, svg);
     tx.textContent = def.pct ? Math.round(v * 100) + "%" : fmt(v);
+  }
+  // On the damage chart: each ultimate window the kit reports as a span
+  // (slot 8: Wade's The Final Round), shaded in its hero's colour, so a
+  // damage spike can be read against the press.
+  if (def.key === "damage") {
+    const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+    for (const e of run.events || []) {
+      if (e.kind !== "span" || e.slot !== 8 || state.hidden.has(e.hero)) continue;
+      const a = Math.max(e.t, t0), b = Math.min(e.t + e.dur, t1);
+      if (b <= a) continue;
+      el("rect", { x: x(a), y: m.t, width: Math.max(2, x(b) - x(a)), height: H - m.t - m.b,
+        fill: `var(${run.color[e.hero]})`, "fill-opacity": 0.16 }, svg);
+      el("line", { x1: x(a), x2: x(a), y1: m.t, y2: H - m.b, stroke: `var(${run.color[e.hero]})`,
+        "stroke-width": 1.5, "stroke-dasharray": "3 2" }, svg);
+      // The full name where the band has room for it (one pull), else "R".
+      const wide = x(b) - x(a) >= 130;
+      const lab = el("text", { x: x(a) + 3, y: m.t + 11, style: `fill:var(${run.color[e.hero]});font-size:11px;font-weight:600` }, svg);
+      lab.textContent = wide ? `${e.hero}: ${e.what}` : "R";
+    }
   }
   for (const ln of lines) {
     let d = "";

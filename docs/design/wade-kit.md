@@ -184,7 +184,7 @@ Punches live on Q, W and E, their Shift versions go to the body, and the rest of
 | Shift-D | Slip | Head movement. If he slips a hit, his next punch is a counter that swings momentum hard. | Layout accepted |
 | F | Power Shot | A finisher: the uppercut. Only while on top: spends momentum for a big hit. Not part of any combo (Dec 23). | Layout accepted |
 | Shift-F | Go to the Corner | Stool, bucket, bell. Refills gas, clears fatigue, ends the round, speed burst after. | Decided |
-| R | The Final Round | Ultimate. For a while he does not tire, momentum stays on top, and called combos end in a power shot. Spent after. | Layout accepted |
+| R | The Final Round | Ultimate. For 12 s his cooldowns and his GCD are halved: the rotation he has mastered, twice as fast. Spent after. | Decided (Dec 24) |
 | Shift-R | Guard | Hold to shell up, rope-a-dope style. Damage he soaks charges a counter, and letting go unloads it. Up close, it’s a clinch. | Layout accepted |
 
 R as the ultimate follows the game’s convention. Shift-F for the corner keeps the frequent F free for the power shot; the corner is mostly used between pulls.
@@ -233,7 +233,6 @@ Every number here is PROPOSED, a first pass sized against the current prototype 
 
 - Usable only while on top (momentum +40 or more). Spends 40 momentum.
 - A 0.25 s wind-up uppercut: 90 damage, 90 reach, a short knockback. 25 gas, 6 s cooldown.
-- During The Final Round it costs no momentum.
 - Dec 23: a finisher. The Jab’s proc resets its cooldown and adds 20% (first pass, not Noah’s) to the next one; the Cross’s proc makes the next one free, usable off the top.
 
 ### Go to the Corner (Shift-F)
@@ -254,7 +253,9 @@ Every number here is PROPOSED, a first pass sized against the current prototype 
 
 ### The Final Round (R, ultimate)
 
-- 12 s. Fatigue stops, momentum is held on top, every called combo ends in a free power shot, and gas costs drop by half.
+- **DECIDED (Noah, Dec 24):** 12 s. Every regular ability's cooldown is halved, and so is his global cooldown (0.6 s to 0.3 s). The same rotation, twice as fast: in his words, "take their rotation they have mastered and 2x it".
+- Nothing else. Fatigue still builds, momentum still moves, gas costs are full and called combos end in no free Power Shot. Noah: "I don't think he needs those effects with the new design"; the intent is to "force him to actually fatigue and spend the momentum down".
+- Halved: any cooldown that starts inside the window, on Q W E, Shift-Q W E, Shift-D, F, Shift-F and Shift-R. Not halved: R's own 100 s, the Pawing Jab's swing, and Footwork's charges, which recharge as before.
 - When it ends he is spent (DECIDED): full fatigue until he next goes to the corner. That makes the corner the natural follow-up.
 - 100 s cooldown.
 
@@ -342,6 +343,7 @@ The classic styles become his upgrade paths, so a run can shape him into any of 
 
 | When (ET) | Decision | Status |
 | --- | --- | --- |
+| Dec 24 | The Final Round is now halved cooldowns and GCD for 12 s; no fatigue stop, no momentum hold, no free Power Shots, no gas discount | DECIDED |
 | Dec 23 | Liver Shot and Power Shot are finishers, off every combo; pressed on a proc, for max damage, or against overcapping | DECIDED |
 | Dec 23 | Procs on Jab, Cross, Body Jab and Body Cross (none on Hook); chances first pass, not Noah’s | DECIDED |
 | Dec 23 | Seven corner combos (1-1-2, 1-2-3, 2-3-2, 1H-1B-1H, 1B-2B, 1-1B-2B, 2-1B-2), each with its reward on its last punch; numbers first pass, not Noah’s | DECIDED |
