@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <cstdio>
+
 #include "CollisionSystem.h"
 #include "CrewBrain.h"
 
@@ -46,7 +48,9 @@ bool hostile(const Enemy& enemy) {
       enemy.dive != Enemy::Dive::Latched) {
     return false;
   }
-  if (Arena::isPrisoner(enemy.type)) return false;  // not an enemy (#108)
+  if (enemy.isPrisoner()) return false;  // not an enemy (#108)
+  if (enemy.bound) return false;  // the Colossus: break its conduits first
+  if (enemy.egg) return false;    // not hatched: walk around it
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
 
@@ -79,7 +83,7 @@ void volgoreInput(const Player& me,
   std::unordered_map<uint32_t, int> onAlly;
   for (const auto& [id, e] : enemies) {
     if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
-        Arena::isPrisoner(e.type)) {
+        e.isPrisoner()) {
       continue;
     }
     const float d = dist(me.x, me.y, e.x, e.y) - e.radius;
@@ -162,10 +166,28 @@ void volgoreInput(const Player& me,
   }
 }
 
+// The Brood Overlord's Toxic Atrophy chain: three hard casts, 2.7 s
+// apart, every 32 s. It is the cast that matters most in its fight: a
+// Playmaker keeps Stolen Breath for it from 8 s before the chain (its
+// cooldown) until the chain ends. The engaged Overlord, if the chain is
+// under way or due that soon.
+const Enemy* atrophyDue(const std::unordered_map<uint32_t, Enemy>& enemies) {
+  for (const auto& [id, e] : enemies) {
+    if (e.state == EnemyState::Dead || e.targetPlayerId == 0 ||
+        e.mob != Arena::InstanceMob::BroodOverlord) {
+      continue;
+    }
+    if (e.boss.atrophyLeft > 0 || e.boss.atrophyMs <= 8000.0f) return &e;
+  }
+  return nullptr;
+}
+
 // The caster a Playmaker must be ready to kick: an engaged Hexer or
-// Channeler near the fight (camp guards are not pulled yet).
+// Channeler near the fight (camp guards are not pulled yet), or the
+// Overlord when its chain is due.
 const Enemy* kickDuty(const Player& me,
                       const std::unordered_map<uint32_t, Enemy>& enemies) {
+  if (const Enemy* overlord = atrophyDue(enemies)) return overlord;
   const Enemy* best = nullptr;
   float bestD = 1500.0f;
   for (const auto& [id, e] : enemies) {
@@ -220,6 +242,14 @@ void zephyrInput(const Player& me,
                  const std::unordered_map<uint32_t, Enemy>& enemies,
                  const Enemy& target, ClientInputPacket& input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
+  // The Atrophy plan's numbers (measured, ArenaSim GAMBIT_SIM_ATROPHY): the
+  // crew chips about 13 poise a second into the boss, a Thunderbolt about
+  // 70; a kick 0.4 s before the cast lands still lands first.
+  constexpr float ATROPHY_LATE_KICK_MS = 400.0f;
+  constexpr float ATROPHY_BREAK_SOON = 40.0f;
+  constexpr float ATROPHY_CHIP_PER_S = 15.0f;
+  constexpr float ATROPHY_BOLT_POISE = 80.0f;
+  constexpr float ATROPHY_GALE_MS = 700.0f;  // a Gale's cast, at 4 Static
   using namespace Arena::Tuning;
   const int st = me.kitMode & ZEPHYR_STATIC_MASK;
   const int tailwind = (me.kitMode & ZEPHYR_TAILWIND_MASK) >> ZEPHYR_TAILWIND_SHIFT;
@@ -230,13 +260,19 @@ void zephyrInput(const Player& me,
   const Enemy* crush = nullptr;
   for (const auto& [id, e] : enemies) {
     if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
-        Arena::isPrisoner(e.type)) {
+        e.isPrisoner()) {
       continue;
     }
     const float d = dist(me.x, me.y, e.x, e.y);
     if (d <= 420.0f) near++;
     if (d <= 140.0f + e.radius) close++;
     if (e.channeling && d <= 520.0f && (!kick || (e.hardCast && !kick->hardCast))) {
+      kick = &e;
+    }
+    // The Overlord's own cast outranks every other (its Coil Spawn cast
+    // Toxic Atrophy too).
+    if (e.channeling && e.hardCast && d <= 520.0f &&
+        e.mob == Arena::InstanceMob::BroodOverlord) {
       kick = &e;
     }
     if (e.heavyBlow && e.state == EnemyState::Attack && d <= 400.0f &&
@@ -248,12 +284,72 @@ void zephyrInput(const Player& me,
   input.aimY = target.y;
   // A key held from last tick must come up before it can be pressed again.
   auto press = [&](uint8_t buttons) {
-    input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
+    input.buttons = Crew::pressKeys(me, buttons);
   };
   auto at = [&](const Enemy& e) {
     input.aimX = e.x;
     input.aimY = e.y;
   };
+  // Stolen Breath is kept for the Overlord's chain while it is due: spent
+  // on anything else, it would be cooling when the chain starts.
+  if (kick && kick->mob != Arena::InstanceMob::BroodOverlord &&
+      atrophyDue(enemies)) {
+    kick = nullptr;
+  }
+  // The Overlord's Toxic Atrophy chain: three 2 s casts, 0.7 s apart, and a
+  // kick or a break only brings the next one sooner. Stolen Breath (8 s)
+  // stops one; the other two are poise breaks (300 on the boss), so the
+  // bar is the plan: filled to just short of a break before the chain,
+  // never broken between casts (that stops nothing), poured into while a
+  // cast runs, and the kick goes late in a cast no break will reach.
+  if (const Enemy* ovl = atrophyDue(enemies)) {
+    const Enemy::Boss& b = ovl->boss;
+    const float d = dist(me.x, me.y, ovl->x, ovl->y);
+    const float full = ovl->poiseMax();
+    // A Gale under way that lands before this cast does counts as poise
+    // already in.
+    const bool boltIn = me.castSlot == 1 && st >= ZEPHYR_STATIC_MAX &&
+                        me.castTotalMs - me.castMs < ovl->windupMs;
+    const float soon = ovl->poise + (boltIn ? ATROPHY_BOLT_POISE : 0.0f);
+    if (b.atrophyCasting && ovl->channeling) {
+      if (slotReady(me, 5) && ovl->windupMs <= ATROPHY_LATE_KICK_MS &&
+          soon < full - ATROPHY_BREAK_SOON) {
+        at(*ovl);
+        press(SHIFT | InputButtons::Special);  // Stolen Breath
+        return;
+      }
+      if (d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
+        at(*ovl);
+        press(SHIFT | InputButtons::Secondary);  // Pressure Drop
+        return;
+      }
+      if (d <= 200.0f && slotReady(me, 7) && mana >= 10.0f) {
+        press(SHIFT | InputButtons::Core);  // Thunderclap
+        return;
+      }
+      if (me.castSlot >= 0) return;  // a Gale on its way: let it land
+      // A Gale that would land after this cast ends, and break the bar
+      // then, stops nothing and empties it for the next.
+      const bool late = ovl->windupMs < ATROPHY_GALE_MS;
+      if (d <= 400.0f && slotReady(me, 1) && mana >= 6.0f &&
+          (!late || ovl->poise + ATROPHY_BOLT_POISE < full)) {
+        at(*ovl);
+        press(InputButtons::Special);  // Gale / Thunderbolt
+        return;
+      }
+    } else if (&target == ovl) {
+      // Before the chain, or between its casts: hold off a bolt that would
+      // break it now. The crew's chip fills it meanwhile.
+      const float dueS = b.atrophyLeft > 0
+                             ? b.atrophyGapMs / 1000.0f
+                             : std::max(0.0f, b.atrophyMs / 1000.0f);
+      const float coming = ovl->poise + ATROPHY_CHIP_PER_S * dueS;
+      if (coming + ATROPHY_BOLT_POISE >= full) {
+        input.buttons = 0;  // the auto-attack goes on
+        return;
+      }
+    }
+  }
   // Reactions, off the global cooldown.
   if (kick && (kick->hardCast || kick->windupMs < 900.0f) && slotReady(me, 5)) {
     at(*kick);
@@ -264,7 +360,11 @@ void zephyrInput(const Player& me,
   // Stun). Pressure Drop if 35 finishes it, a Thunderbolt if 50 does,
   // Thunderclap if it stands close enough to be thrown.
   if (kick && kick->hardCast && !slotReady(me, 5)) {
-    const float need = kick->poiseMax() - kick->poise;
+    // Against the Overlord's chain every bit of poise counts toward the
+    // one break that can stop a second cast, so do not wait to finish it.
+    const bool chain = kick->mob == Arena::InstanceMob::BroodOverlord;
+    const float need =
+        chain ? 0.0f : kick->poiseMax() - kick->poise;
     const float d = dist(me.x, me.y, kick->x, kick->y);
     if (need <= 35.0f && d <= 400.0f && slotReady(me, 6) && mana >= 10.0f) {
       at(*kick);
@@ -275,7 +375,7 @@ void zephyrInput(const Player& me,
       press(SHIFT | InputButtons::Core);  // Thunderclap
       return;
     }
-    if (need <= 50.0f && st >= ZEPHYR_STATIC_MAX && d <= 400.0f &&
+    if (need <= 50.0f && (chain || st >= ZEPHYR_STATIC_MAX) && d <= 400.0f &&
         me.castSlot < 0 && slotReady(me, 1) && mana >= 6.0f) {
       at(*kick);
       press(InputButtons::Special);  // Thunderbolt
@@ -629,7 +729,7 @@ bool aimEscape(const Player& me, const Enemy& threat,
 void isaacInput(const Player& me,
                 const std::unordered_map<uint32_t, Player>& players,
                 const Player* patient, const Enemy* target,
-                ClientInputPacket& input) {
+                const Player* fallen, ClientInputPacket& input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   using namespace Arena::Tuning;
   input.buttons = 0;
@@ -639,9 +739,13 @@ void isaacInput(const Player& me,
   auto press = [&](uint8_t buttons) {
     input.buttons = (me.buttons & buttons) == buttons ? 0 : buttons;
   };
+  // Aim at an ally the way a player hovers one: heals, saves and the lantern
+  // go to the crewmate named in the input (ClientInputPacket::hoverAllyId),
+  // not to whoever is nearest the aim point.
   auto at = [&](const Player& p) {
     input.aimX = p.x;
     input.aimY = p.y;
+    input.hoverAllyId = p.id;
   };
   auto frac = [](const Player& p) { return p.health / std::max(1.0f, p.maxHealth); };
   float lx = me.kitX, ly = me.kitY;
@@ -675,6 +779,14 @@ void isaacInput(const Player& me,
     if (hurtInLight >= 2 && light >= 60.0f && slotReady(me, 10)) {
       press(InputButtons::Flash);  // Kindle
     }
+    return;
+  }
+  // Rekindle (Shift+Q, a battle rez) on a body in reach. Slot 5 was Ray of
+  // Benevolence before permadeath; aimed at an enemy it raised no one.
+  if (fallen && slotReady(me, 5) && mana >= 20.0f &&
+      dist(me.x, me.y, fallen->x, fallen->y) <= ISAAC_HEAL_RANGE * 0.8f) {
+    at(*fallen);
+    press(SHIFT | InputButtons::Special);
     return;
   }
   // The lantern goes on the front once he is fighting.
@@ -720,13 +832,6 @@ void isaacInput(const Player& me,
   if (patientInReach && pf < 0.8f && slotReady(me, 2) && mana >= 6.0f) {
     at(*patient);
     press(InputButtons::Secondary);  // Mending (Grace)
-    return;
-  }
-  if (target && slotReady(me, 5) &&
-      dist(me.x, me.y, target->x, target->y) - target->radius <= 240.0f) {
-    input.aimX = target->x;
-    input.aimY = target->y;
-    press(SHIFT | InputButtons::Special);  // Ray of Benevolence
     return;
   }
   if (patientInReach && pf < 0.95f && slotReady(me, 3) && mana >= 40.0f) {
@@ -783,7 +888,12 @@ ClientInputPacket CrewPilot::drive(
         nearest = &enemy;
         nearestDist = gap;
       }
+      // The arena's Behemoth walks on the ship. An instance mob built on it
+      // (the Yard Hulk) does not: blocking its "path to the ship" parked
+      // the tank by a Hulk asleep in its camp while a pack ate the
+      // backline (the 2026-12-14 demo, between pulls 1 and 2).
       if (enemy.type == Arena::EnemyKind::VenoxaridBehemoth &&
+          enemy.mob == Arena::InstanceMob::None &&
           (!behemoth ||
            gap < dist(me.x, me.y, behemoth->x, behemoth->y) - behemoth->radius))
         behemoth = &enemy;
@@ -843,9 +953,44 @@ ClientInputPacket CrewPilot::drive(
           const float distance = dist(me.x, me.y, enemy.x, enemy.y);
           const bool boss = id == match.bossId;
           const bool raid = defendingShip(enemy);
-          if (distance > (raid ? 3000.0f : 800.0f) && !boss) continue;
+          // An enemy on a crewmate that the Defender does not hold: his to
+          // take back, by hitting it (he builds threat fast), from further
+          // than he would walk to start a fight.
+          const auto onWhom = players.find(enemy.targetPlayerId);
+          const bool notHeld =
+              defender && onWhom != players.end() && onWhom->first != me.id &&
+              onWhom->second.isAlive() && onWhom->second.characterId != 0 &&
+              dist(enemy.x, enemy.y, onWhom->second.x, onWhom->second.y) <
+                  500.0f &&
+              enemy.threatOf(me.id) < enemy.topThreat();
+          if (distance > (raid ? 3000.0f : (notHeld ? 1400.0f : 800.0f)) &&
+              !boss)
+            continue;
           float score = -distance;
           if (boss) score += 1600.0f;
+          // A Coil Spawn is fixed on one crewmate (no taunt moves it) and
+          // its damage is mirrored onto the Overlord, so the crew kills
+          // them before the boss: first those on whoever is lowest (often
+          // the healer; how many are on them counts for less), the weakest
+          // first, so they die one at a time. Left to cleave, two or three
+          // on Isaac outlived him (seeds 3, 14, 26).
+          if (enemy.mob == Arena::InstanceMob::CoilSpawn) {
+            const auto fixed = players.find(enemy.fixateId);
+            if (fixed != players.end() && fixed->second.isAlive() &&
+                fixed->second.characterId != 0) {
+              int onThem = 0;
+              for (const auto& [otherId, other] : enemies) {
+                if (hostile(other) &&
+                    other.mob == Arena::InstanceMob::CoilSpawn &&
+                    other.fixateId == enemy.fixateId)
+                  ++onThem;
+              }
+              const Player& ally = fixed->second;
+              score += 1800.0f + 120.0f * static_cast<float>(onThem - 1) +
+                       1200.0f * missingHealth(ally) / ally.maxHealth +
+                       300.0f * (1.0f - enemy.health / enemy.maxHealth);
+            }
+          }
           if (striker && enemy.type == Arena::EnemyKind::VenoxaridJuggernaut) {
             score += 1200.0f;
           }
@@ -882,6 +1027,9 @@ ClientInputPacket CrewPilot::drive(
             score += 120.0f + 420.0f * missingHealth(ally) / ally.maxHealth;
             if (enemy.state == EnemyState::Attack) score += 130.0f;
           }
+          // Hit what he does not hold before what he does: what is on him
+          // already stays on him (a human, 2026-12-14).
+          if (notHeld) score += 900.0f;
           if (striker || (playmaker && strikerAlly)) {
             int neighbors = 0;
             for (const auto& [otherId, other] : enemies) {
@@ -989,7 +1137,7 @@ ClientInputPacket CrewPilot::drive(
     if (winger && !idle && useTactics) {
       float best = 900.0f;
       for (const auto& [id, e] : enemies) {
-        if (!Arena::isPrisoner(e.type) || e.freed ||
+        if (!e.isPrisoner() || e.freed ||
             e.state == EnemyState::Dead) {
           continue;
         }
@@ -1019,6 +1167,60 @@ ClientInputPacket CrewPilot::drive(
           best = d;
           hexTotem = &e;
         }
+      }
+    }
+
+    // The Defender breaks a Bruiser's grab (#126): shoulder in beside it
+    // before the slam lands.
+    const Enemy* grabbing = nullptr;
+    if (defender && !idle && useTactics) {
+      float best = 1000.0f;
+      for (const auto& [id, e] : enemies) {
+        if (e.type != Arena::EnemyKind::VenoxaridBruiser || e.grabbedId == 0 ||
+            e.state == EnemyState::Dead) {
+          continue;
+        }
+        const float d = dist(me.x, me.y, e.x, e.y);
+        if (d < best) {
+          best = d;
+          grabbing = &e;
+        }
+      }
+    }
+
+    // The Playmaker answers a Magnarok Burner (#126): stand on its land side
+    // so each gust shoves it toward the nearest shore, and pull it there with
+    // the Vortex. Water at its feet puts its fire out for good.
+    const Enemy* burner = nullptr;
+    const TerrainGrid* ground = collision ? collision->getTerrain() : nullptr;
+    lureRecheckMs -= dtMs;
+    if (playmaker && !idle && useTactics && !prisonerNear && ground) {
+      float best = 900.0f;
+      for (const auto& [id, e] : enemies) {
+        if (e.type != Arena::EnemyKind::MagnarokBurner || e.quenched ||
+            e.state == EnemyState::Dead) {
+          continue;
+        }
+        const float d = dist(me.x, me.y, e.x, e.y);
+        if (d < best) {
+          best = d;
+          burner = &e;
+        }
+      }
+      if (burner) {
+        const bool stale = burner->id != lureBurnerId || lureRecheckMs <= 0.0f ||
+                           dist(burner->x, burner->y, lureBurnerX,
+                                lureBurnerY) > 120.0f;
+        if (stale) {
+          lureBurnerId = burner->id;
+          lureBurnerX = burner->x;
+          lureBurnerY = burner->y;
+          lureRecheckMs = 1000.0f;
+          lureHasShore = ground->nearestShore(
+              burner->x, burner->y, Arena::Tuning::BURNER_LURE_SEARCH,
+              lureShoreX, lureShoreY);
+        }
+        if (!lureHasShore) burner = nullptr;  // no water near: just fight it
       }
     }
 
@@ -1059,6 +1261,12 @@ ClientInputPacket CrewPilot::drive(
       goalX = blockX;
       goalY = blockY;
       hasGoal = dist(me.x, me.y, goalX, goalY) > 6.0f;
+    } else if (grabbing) {
+      goalX = grabbing->x;
+      goalY = grabbing->y;
+      hasGoal = true;
+      target = grabbing;
+      targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
     } else if (prisonerNear) {
       goalX = prisonerNear->x;
       goalY = prisonerNear->y;
@@ -1066,6 +1274,25 @@ ClientInputPacket CrewPilot::drive(
       target = prisonerWarden;
       targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
       engaging = true;
+    } else if (burner) {
+      // Behind the Burner as seen from the shore, at shoving range.
+      float ux = lureShoreX - burner->x, uy = lureShoreY - burner->y;
+      const float ud = std::max(1.0f, std::sqrt(ux * ux + uy * uy));
+      ux /= ud;
+      uy /= ud;
+      const float standoff =
+          std::min(range * 0.8f, Arena::Tuning::BURNER_LURE_STANDOFF);
+      goalX = burner->x - ux * standoff;
+      goalY = burner->y - uy * standoff;
+      target = burner;
+      targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
+      // In place and in reach: fight from here (the gusts shove it).
+      if (dist(me.x, me.y, goalX, goalY) <= Arena::Tuning::BURNER_LURE_SLACK &&
+          targetDist <= range) {
+        engaging = true;
+      } else {
+        hasGoal = true;
+      }
     } else if (hexTotem) {
       // Inside the field, a little short of the totem itself.
       float hx = me.x - hexTotem->x, hy = me.y - hexTotem->y;
@@ -1260,7 +1487,7 @@ ClientInputPacket CrewPilot::drive(
       // Attack order on the target: the steering replaces the walk.
       std::vector<Orders::Foe> foes;
       for (const auto& [id, enemy] : enemies) {
-        if (enemy.state == EnemyState::Dead || Arena::isPrisoner(enemy.type))
+        if (enemy.state == EnemyState::Dead || enemy.isPrisoner())
           continue;
         foes.push_back({id, enemy.x, enemy.y, enemy.radius});
       }
@@ -1311,13 +1538,31 @@ ClientInputPacket CrewPilot::drive(
         crew->rotate(me, players, enemies, target, input)) {
       // The hero's behaviour tree (assets/ai/crew/<Name>.xml) pressed it.
     } else if (me.characterId == Arena::CharacterId::Isaac) {
-      isaacInput(me, players, patient, target, input);
+      isaacInput(me, players, patient, target, fallen, input);
     } else if (me.characterId == Arena::CharacterId::Volgore && target) {
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
       zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Wade) {
+      // Wade's own pilot (WadePilot): runs with no target too, for the
+      // corner between pulls and the count when he is down.
+      WadePilot::Sense sense;
+      sense.tactics = useTactics;
+      // The party waits on the tank (Pull) or has nothing to do (Idle): a
+      // good time to sit. Without a brain, only the no-fight check applies.
+      sense.lull = !crew || crew->mode() == Crew::Mode::Pull ||
+                   crew->mode() == Crew::Mode::Idle;
+      sense.leaving = dodgeNow;
+      sense.leaveX = goalX;
+      sense.leaveY = goalY;
+      sense.bossId = match.bossId;
+      wade.decide(me, enemies, target, sense, dtMs, input);
+      // The rule behind the press, for the sim's timeline.
+      if (crew && wade.pressedNow()) {
+        crew->notePress(me.id, wade.lastRule(), wade.lastSlot());
+      }
     } else if (target) {
       input.aimX = target->x;
       input.aimY = target->y;
@@ -1338,8 +1583,13 @@ ClientInputPacket CrewPilot::drive(
           holdFor = 130.0f;
         }
         const auto group = enemies.find(groupId);
-        if (me.characterId == Arena::CharacterId::Zephyr && !urgentTarget &&
-            group != enemies.end() && hostile(group->second)) {
+        if (burner && target == burner) {
+          // The Vortex pulls toward where it is aimed: the water's edge.
+          input.aimX = lureShoreX;
+          input.aimY = lureShoreY;
+        } else if (me.characterId == Arena::CharacterId::Zephyr &&
+                   !urgentTarget && group != enemies.end() &&
+                   hostile(group->second)) {
           input.aimX = group->second.x;
           input.aimY = group->second.y;
         }

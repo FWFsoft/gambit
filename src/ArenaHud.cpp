@@ -4,11 +4,17 @@
 // top of the world, under any window). Screens you click on (the suit /
 // infusion screen, scoreboard) are regular ImGui windows.
 
+#include <bitset>
 #include <imgui.h>
 
+#include "AdminMode.h"
+#include "LobbyStart.h"
+#include "CameraMoment.h"
+#include "PromptsClient.h"
 #include "PadState.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -19,9 +25,12 @@
 #include "ArenaDraw.h"
 #include "ArenaMinimap.h"
 #include "ArenaView.h"
+#include "CameraMoment.h"
 #include "CharacterRegistry.h"
 #include "ClientPrediction.h"
 #include "PadAim.h"
+#include "RunEndingClient.h"
+#include "SlotKeys.h"
 #include "Effect.h"
 #include "EffectTracker.h"
 #include "Enemy.h"
@@ -43,15 +52,6 @@ namespace {
 constexpr float SCREEN_W = static_cast<float>(Config::Screen::WIDTH);
 constexpr float SCREEN_H = static_cast<float>(Config::Screen::HEIGHT);
 
-const char* KEYBOARD_SLOT_KEYS[Arena::SLOT_COUNT] = {
-    "LMB", "RMB", "Q", "SHIFT", "E", "", "", "", "", "D", "", "", "", "", ""};
-// Twelve-slot kits (VOLGORE_KIT.md): Q W E R D F, and each with Shift.
-const char* TWELVE_SLOT_KEYS[Arena::SLOT_COUNT] = {
-    "AUTO", "Q", "W", "E", "", "S+Q", "S+W", "S+E",
-    "R",    "",  "D", "F", "S+R", "S+D", "S+F"};
-// The controller is not mapped for the spike's new slots.
-const char* PAD_SLOT_KEYS[Arena::SLOT_COUNT] = {
-    "RT", "LT", "RB", "A", "LB", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"};
 // The order the bar shows the slots in. A twelve-slot bar mirrors the keys:
 // the plain row below, the Shift row above it.
 const int CLASSIC_BAR[] = {0, 1, 2, 3, 4, 9};
@@ -72,17 +72,15 @@ Texture* abilityIcon(const char* path) {
   return tex;
 }
 
-// The prompt for an ability slot on the device the player is holding.
-// The key a slot is on. A controller in use shows its buttons. Otherwise
-// the scheme decides: classic has no key for the auto-attack (RMB on an
-// enemy, or A then LMB) and the second ability on W.
+// The prompt for an ability slot on the device the player is holding (the
+// labels are SlotKeys::label, shared with the Heroes page).
 const char* slotKey(int slot, bool modern, uint32_t characterId) {
-  if (PadState::active) return PAD_SLOT_KEYS[slot];
   const Arena::KitInfo* kit = Arena::kitInfo(characterId);
-  if (kit && kit->twelveSlot) return TWELVE_SLOT_KEYS[slot];
-  if (!modern && slot == 0 && Arena::hasAutoAttack(characterId)) return "AUTO";
-  if (!modern && slot == 1) return "W";
-  return KEYBOARD_SLOT_KEYS[slot];
+  const SlotKeys::Scheme scheme = PadState::active ? SlotKeys::Scheme::Controller
+                                  : modern         ? SlotKeys::Scheme::Modern
+                                                   : SlotKeys::Scheme::Classic;
+  return SlotKeys::label(slot, scheme, kit && kit->twelveSlot,
+                         Arena::hasAutoAttack(characterId));
 }
 
 const char* characterName(uint32_t characterId) {
@@ -116,10 +114,12 @@ void panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha = 0.72f) {
 // A keyboard prompt with the controller's buttons named instead: [F]
 // (interact) becomes [X], [B] (suit) becomes [BACK]. Writes into `out`.
 const char* padPrompt(const char* prompt, char* out, size_t size) {
+  // A twelve-slot kit has X on Q: interact is the D-pad's down.
+  const char* interact = PadState::twelveSlot ? "[DOWN]" : "[X]";
   std::string result;
   for (const char* c = prompt; *c; c++) {
     if (std::strncmp(c, "[F]", 3) == 0) {
-      result += "[X]";
+      result += interact;
       c += 2;
     } else if (std::strncmp(c, "[B]", 3) == 0) {
       result += "[BACK]";
@@ -149,6 +149,12 @@ bool ArenaView::closeSuitScreen() {
 
 void ArenaView::renderHud() {
   handleHotkeys();
+  // A scripted camera moment shows the scene and nothing else: the HUD
+  // steps aside for the letterbox bars (CameraMoment.h).
+  if (CameraMoments::Viewer::hudHidden()) {
+    drawMomentBars();
+    return;
+  }
   if (!arena->hasMatch()) {
     text(ImGui::GetBackgroundDrawList(), ImVec2(SCREEN_W * 0.5f, 60.0f),
          IM_COL32(255, 255, 255, 220), 18.0f, Text::cstr(Text::Id::HudConnecting));
@@ -163,6 +169,7 @@ void ArenaView::renderHud() {
   // Held O (Tab cycles targets now, #89 D1); a controller's Y.
   if (!trainingRoom) {
     drawScoreboard(ImGui::IsKeyDown(ImGuiKey_O) || PadState::scoreboardHeld);
+    if (phase != MatchPhase::Lobby) drawMeters();
   }
   // A twelve-slot hero gets the compact HUD gathered round the middle; the
   // rest keep the plate, bar and frames down the left (MPLUS_SPIKE.md).
@@ -170,6 +177,7 @@ void ArenaView::renderHud() {
   if (auto me = arena->players().find(localId()); me != arena->players().end()) {
     myKit = Arena::kitInfo(me->second.state.characterId);
   }
+  PadState::twelveSlot = myKit && myKit->twelveSlot;
   if (myKit && myKit->twelveSlot) {
     if (phase != MatchPhase::Lobby) drawCompactHud();
     if (phase != MatchPhase::Lobby) drawCrewEdgeCues();
@@ -182,6 +190,7 @@ void ArenaView::renderHud() {
     }
   }
   drawPrompts();
+  Prompts::frame();  // one-time tutorial prompts (PromptsClient.h)
   drawCameraHud();
   drawEffectLabPanel();
   if (trainingRoom && phase != MatchPhase::Lobby) drawTrainingMeter();
@@ -218,6 +227,8 @@ void ArenaView::renderHud() {
   if (phase == MatchPhase::Round || phase == MatchPhase::BossFight) {
     drawDownedOverlay();
   }
+  if (combatLogOpen) drawCombatLog();
+  drawRecapPanel();
 
   drawPadAllyTarget();
 
@@ -248,6 +259,21 @@ void ArenaView::renderHud() {
       drawSwordCursor(ImGui::GetForegroundDrawList(), io.MousePos);
     }
   }
+}
+
+// Letterbox bars for a scripted camera moment: they close in from the top and
+// bottom of the screen and open again as it ends.
+void ArenaView::drawMomentBars() {
+  const float bars = CameraMoments::Viewer::installed
+                         ? CameraMoments::Viewer::installed->bars()
+                         : 0.0f;
+  if (bars <= 0.0f) return;
+  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  const float band = SCREEN_H * 0.12f * bars;
+  dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(SCREEN_W, band),
+                    IM_COL32(0, 0, 0, 255));
+  dl->AddRectFilled(ImVec2(0.0f, SCREEN_H - band), ImVec2(SCREEN_W, SCREEN_H),
+                    IM_COL32(0, 0, 0, 255));
 }
 
 // A sword pointing up and left, its tip on the hotspot: inked outline, steel
@@ -326,8 +352,8 @@ void ArenaView::handleHotkeys() {
     prediction->sendToServer(serialize(packet));
   };
 
-  // R: ready up (lobby countdown is automatic; this is for intermission and
-  // the end screen).
+  // R: ready up (intermission and the end screen), or, for the host of a
+  // co-op lobby, Start.
   // Not in a fight: R is the ultimate there (MPLUS_SPIKE.md).
   const bool inFight = arena->phase() == Arena::MatchPhase::Round ||
                        arena->phase() == Arena::MatchPhase::BossFight;
@@ -335,6 +361,7 @@ void ArenaView::handleHotkeys() {
     const MatchPlayerState* me = arena->matchPlayer(localId());
     PlayerReadyPacket packet;
     packet.ready = (me && me->ready) ? 0 : 1;
+    packet.admin = AdminMode::enabled() ? 1 : 0;
     prediction->sendToServer(serialize(packet));
   }
   // The suit screen is only yours to open and close during play. In the
@@ -414,6 +441,11 @@ void ArenaView::handleHotkeys() {
       camera->y = stops[tourStop].second - liftAt(stops[tourStop].first,
                                                    stops[tourStop].second);
     }
+  }
+  // L: the combat log, to read back what happened.
+  if (ImGui::IsKeyPressed(ImGuiKey_L, false) &&
+      !ImGui::GetIO().WantTextInput) {
+    combatLogOpen = !combatLogOpen;
   }
   // Z: nameplates on / off (saved by UISystem).
   if (ImGui::IsKeyPressed(ImGuiKey_Z, false) &&
@@ -837,7 +869,8 @@ void ArenaView::drawAbilityBar() {
   };
   std::vector<Tile> tiles;
   const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
-                         ImGui::IsKeyDown(ImGuiKey_RightShift);
+                         ImGui::IsKeyDown(ImGuiKey_RightShift) ||
+                         PadState::ltHeld;
   for (int i = 0; i < barCount; i++) {
     const float x = left + i * (slotBox + gap);
     if (!twelve) {
@@ -1185,8 +1218,11 @@ void ArenaView::drawAbilityBar() {
            12.0f, buffer, false);
       text(dl, ImVec2(a.x + 8.0f, a.y + 36.0f), IM_COL32(150, 150, 165, 255),
            11.0f,
-           Text::cstr(PadState::active ? Text::Id::HudSuitScoresPad
-                                       : Text::Id::HudSuitScores),
+           Text::cstr(PadState::active
+                          ? (PadState::twelveSlot
+                                 ? Text::Id::HudSuitScoresPadTwelve
+                                 : Text::Id::HudSuitScoresPad)
+                          : Text::Id::HudSuitScores),
            false);
     }
   }
@@ -1204,13 +1240,46 @@ void ArenaView::drawInstanceBar() {
   ImVec2 a(SCREEN_W * 0.5f - 190.0f, 8.0f), b(SCREEN_W * 0.5f + 190.0f, 78.0f);
   panel(dl, a, b);
   const std::string clock = formatTime(match.runClock);
-  const bool done = match.finished != 0;
-  const std::string title = Text::fmt(
-      done ? Text::Id::HudInstanceDone : Text::Id::HudInstanceTitle,
-      {{"time", clock}});
+  // finished: 1 won (the last boss down), 2 the crew wiped.
+  const bool done = match.finished == 1;
+  const bool wiped = match.finished == 2;
+  // The segment from the doors opened: door 1 opens the Juggernaut's room,
+  // 2 the Brood Pens (after it), 3 the Altar approach (after the Overlord).
+  const int doors = static_cast<int>(std::bitset<32>(match.doorsOpen).count());
+  const Text::Id place = doors < 2    ? Text::Id::HudInstanceYard
+                         : doors == 2 ? Text::Id::HudInstanceBroodPens
+                                      : Text::Id::HudInstanceAltar;
+  // The result lines take only the time; the live title also names the place.
+  const std::string title =
+      done    ? Text::fmt(Text::Id::HudInstanceDone, {{"time", clock}})
+      : wiped ? Text::fmt(Text::Id::HudInstanceWiped, {{"time", clock}})
+              : Text::fmt(Text::Id::HudInstanceTitle,
+                          {{"place", Text::get(place)}, {"time", clock}});
   text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 6.0f),
-       done ? IM_COL32(140, 255, 160, 255) : IM_COL32(255, 255, 255, 255),
+       done    ? IM_COL32(140, 255, 160, 255)
+       : wiped ? IM_COL32(255, 120, 110, 255)
+               : IM_COL32(255, 255, 255, 255),
        20.0f, title.c_str());
+  if (match.finished != 0) {
+    // The result holds the screen, then a fresh run starts at the entrance.
+    // A won run leaves by its exit: the line says where to go.
+    const std::string restart =
+        match.exitStage != 0
+            ? RunEnding::hintLine(match)
+            : Text::fmt(Text::Id::HudInstanceRestart,
+                        {{"seconds", static_cast<int>(match.restartIn)}});
+    // Under the top bar, not mid-screen: while a won run's exit is open the
+    // ring (and its name and countdown) must stay clear of the panel.
+    const float panelY = match.exitStage != 0 ? 92.0f : SCREEN_H * 0.32f;
+    ImVec2 ra(SCREEN_W * 0.5f - 170.0f, panelY);
+    ImVec2 rb(SCREEN_W * 0.5f + 170.0f, panelY + 64.0f);
+    panel(dl, ra, rb);
+    text(dl, ImVec2(SCREEN_W * 0.5f, ra.y + 8.0f),
+         done ? IM_COL32(140, 255, 160, 255) : IM_COL32(255, 120, 110, 255),
+         24.0f, title.c_str());
+    text(dl, ImVec2(SCREEN_W * 0.5f, ra.y + 40.0f),
+         IM_COL32(240, 225, 200, 255), 14.0f, restart.c_str());
+  }
   const int required = std::max<int>(1, match.forcesRequired);
   const float fraction = std::min(1.0f, match.forces / static_cast<float>(required));
   const int pct = static_cast<int>(std::floor(100.0f * match.forces / required));
@@ -1392,6 +1461,436 @@ void ArenaView::drawStatusBar() {
 // Scoreboard
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Live meters: damage and healing this fight
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// A meter bar takes the hero's frame colour (the party plates).
+ImU32 meterColour(uint32_t characterId) {
+  switch (characterId) {
+    case Arena::CharacterId::Volgore:
+      return IM_COL32(96, 150, 240, 255);
+    case Arena::CharacterId::Zephyr:
+      return IM_COL32(176, 122, 236, 255);
+    case Arena::CharacterId::Mina:
+      return IM_COL32(240, 122, 92, 255);
+    case Arena::CharacterId::Isaac:
+      return IM_COL32(96, 214, 196, 255);
+    default:
+      return IM_COL32(170, 176, 190, 255);
+  }
+}
+
+void meterNumber(char* out, size_t n, float v) {
+  if (v >= 10000.0f) {
+    std::snprintf(out, n, "%.1fk", v / 1000.0f);
+  } else {
+    std::snprintf(out, n, "%.0f", v);
+  }
+}
+
+}  // namespace
+
+namespace {
+
+Text::Id meterStatName(Meters::Stat stat) {
+  switch (stat) {
+    case Meters::Stat::Damage: return Text::Id::MeterStatDamage;
+    case Meters::Stat::Dps: return Text::Id::MeterStatDps;
+    case Meters::Stat::Healing: return Text::Id::MeterStatHealing;
+    case Meters::Stat::Hps: return Text::Id::MeterStatHps;
+    case Meters::Stat::Taken: return Text::Id::MeterStatTaken;
+    case Meters::Stat::Threat: return Text::Id::MeterStatThreat;
+    case Meters::Stat::Interrupts: return Text::Id::MeterStatInterrupts;
+    case Meters::Stat::Count: break;
+  }
+  assert(false && "a meter stat without a name");
+  return Text::Id::MeterStatDamage;
+}
+
+// A number as the meter shows it: a total, and its rate where that helps.
+void meterValue(char* out, size_t n, Meters::Stat stat, float value,
+                float seconds) {
+  char total[16], rate[16];
+  meterNumber(total, sizeof total, value);
+  switch (stat) {
+    case Meters::Stat::Damage:
+    case Meters::Stat::Healing:
+      meterNumber(rate, sizeof rate, value / seconds);
+      std::snprintf(out, n, "%s  (%s/s)", total, rate);
+      return;
+    case Meters::Stat::Dps:
+    case Meters::Stat::Hps:
+      std::snprintf(out, n, "%s/s", total);
+      return;
+    default:
+      std::snprintf(out, n, "%s", total);
+      return;
+  }
+}
+
+}  // namespace
+
+std::string ArenaView::meterSourceName(uint32_t heroId,
+                                       const Meters::Source& s) const {
+  if (s.slot < 0) return s.name;
+  if (s.slot == METER_SOURCE_OTHER) return Text::cstr(Text::Id::MeterSourceOther);
+  if (s.slot == METER_SOURCE_BREAK) return Text::cstr(Text::Id::MeterSourceBreak);
+  if (s.slot == static_cast<int>(Arena::AbilitySlot::Flash)) return Arena::flashAbility().name;
+  const MatchPlayerState* hero = nullptr;
+  for (const auto& p : arena->match().players) {
+    if (p.playerId == heroId) hero = &p;
+  }
+  if (hero && s.slot == static_cast<int>(Arena::AbilitySlot::Core) && hero->coreGenus != 0) {
+    return Arena::coreAbility(static_cast<Arena::Genus>(hero->coreGenus)).name;
+  }
+  if (hero) {
+    if (const Arena::KitInfo* kit = Arena::kitInfo(hero->characterId)) {
+      if (const Arena::AbilityInfo* a = Arena::slotAbility(*kit, s.slot)) {
+        return a->name;
+      }
+    }
+  }
+  return Text::fmt(Text::Id::MeterSourceSlot, {{"slot", s.slot + 1}});
+}
+
+void ArenaView::drawMeters() {
+  // Docked windows stack under the compact scoreboard, on its right edge;
+  // a window that was moved stays where it was put.
+  size_t scoreRows = 0;
+  for (const auto& p : arena->match().players) {
+    if (p.characterId != 0) scoreRows++;
+  }
+  float stackY = 8.0f + 10.0f + 18.0f * scoreRows + 6.0f;
+  size_t duplicate = meterWindows.size(), close = meterWindows.size();
+  for (size_t i = 0; i < meterWindows.size(); i++) {
+    const MeterAsk ask = drawMeterWindow(i, stackY);
+    if (meterWindows[i].docked) stackY = ask.bottom + 6.0f;
+    if (ask.duplicate) duplicate = i;
+    if (ask.close) close = i;
+  }
+  if (duplicate < meterWindows.size()) {
+    // The copy goes right after it: in the stack if the original is
+    // docked, else just below it.
+    MeterWindow copy = meterWindows[duplicate];
+    copy.id = nextMeterWindowId++;
+    if (!copy.docked) {
+      const float tall = copy.h > 0.0f ? copy.h : 60.0f;
+      copy.y = std::min(copy.y + tall + 6.0f, SCREEN_H - tall);
+      copy.place = true;
+    }
+    meterWindows.insert(meterWindows.begin() + duplicate + 1, copy);
+  } else if (close < meterWindows.size() && meterWindows.size() > 1) {
+    meterWindows.erase(meterWindows.begin() + close);
+  }
+  assert(!meterWindows.empty());
+  keepMeterLayout();
+}
+
+ArenaView::MeterAsk ArenaView::drawMeterWindow(size_t index, float stackY) {
+  assert(index < meterWindows.size());
+  MeterWindow& w = meterWindows[index];
+  MeterAsk ask;
+  const Meters::Book& book = arena->meterBook();
+  const float now = arena->nowSeconds();
+  const MatchStatePacket& match = arena->match();
+  const uint32_t me = localId();
+
+  struct Row {
+    uint32_t heroId;
+    uint32_t characterId;
+    float value;
+  };
+  std::vector<Row> rows;
+  for (const Meters::Row& r : book.rows(w.stat, w.segment, now)) {
+    for (const auto& p : match.players) {
+      if (p.playerId == r.heroId && p.characterId != 0) {
+        rows.push_back({r.heroId, p.characterId, r.value});
+      }
+    }
+  }
+  const float seconds = book.seconds(w.segment, now);
+  const bool live = book.live(now);
+
+  const float rowH = 16.0f, headH = 19.0f;
+  const float headOnly = 4.0f + headH;
+  const float fit =
+      4.0f + headH + rowH * std::max<size_t>(1, rows.size()) + 4.0f;
+  const float wantH = w.collapsed ? headOnly : (w.h > 0.0f ? w.h : fit);
+  if (w.docked) {
+    w.x = SCREEN_W - w.w - 10.0f;
+    w.y = stackY;
+  }
+  char id[24];
+  std::snprintf(id, sizeof id, "##meter%u", w.id);
+  ImGui::SetNextWindowSizeConstraints(
+      ImVec2(170.0f, w.collapsed ? headOnly : headOnly + rowH + 4.0f),
+      ImVec2(600.0f, w.collapsed ? headOnly : 520.0f));
+  if (w.locked || w.place || w.collapsed) {
+    ImGui::SetNextWindowPos(ImVec2(w.x, w.y));
+    ImGui::SetNextWindowSize(ImVec2(w.w, wantH));
+    w.place = false;
+  }
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
+  ImGuiWindowFlags flags =
+      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar |
+      ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse |
+      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav;
+  if (w.locked) flags |= ImGuiWindowFlags_NoMove;
+  if (w.locked || w.collapsed) flags |= ImGuiWindowFlags_NoResize;
+  ImGui::Begin(id, nullptr, flags);
+  // Where it really is (an unlocked window was maybe dragged or resized).
+  const ImVec2 at = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+  if (!w.locked) {
+    w.x = at.x;
+    w.y = at.y;
+    w.w = size.x;
+    if (!w.collapsed) w.h = size.y;
+  }
+  const float x0 = at.x, y0 = at.y, width = size.x, height = size.y;
+  ask.bottom = y0 + height;
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  const ImVec2 a(x0, y0), b(x0 + width, y0 + height);
+  panel(dl, a, b);
+  if (!w.locked) {
+    // Unlocked: a dashed edge and a grip, so it reads as movable.
+    const ImU32 edge = IM_COL32(255, 220, 120, 200);
+    for (float x = a.x; x < b.x; x += 8.0f) {
+      dl->AddLine(ImVec2(x, a.y), ImVec2(std::min(x + 4.0f, b.x), a.y), edge);
+      dl->AddLine(ImVec2(x, b.y - 1), ImVec2(std::min(x + 4.0f, b.x), b.y - 1), edge);
+    }
+    for (float y = a.y; y < b.y; y += 8.0f) {
+      dl->AddLine(ImVec2(a.x, y), ImVec2(a.x, std::min(y + 4.0f, b.y)), edge);
+      dl->AddLine(ImVec2(b.x - 1, y), ImVec2(b.x - 1, std::min(y + 4.0f, b.y)), edge);
+    }
+    if (!w.collapsed) {
+      dl->AddTriangleFilled(ImVec2(b.x - 2, b.y - 12), ImVec2(b.x - 2, b.y - 2),
+                            ImVec2(b.x - 12, b.y - 2), edge);
+    }
+  }
+  const ImVec2 mouse = ImGui::GetIO().MousePos;
+  auto over = [&](ImVec2 p, ImVec2 q) {
+    return ImGui::IsWindowHovered() && mouse.x >= p.x && mouse.x < q.x &&
+           mouse.y >= p.y && mouse.y < q.y;
+  };
+  auto clicked = [&](ImVec2 p, ImVec2 q) {
+    // A click, not the end of a drag that moved the window.
+    return over(p, q) && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+           ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x == 0.0f &&
+           ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).y == 0.0f;
+  };
+
+  // Header: collapse, the stat (click for the menu), the segment with its
+  // clock (click: this fight or the whole run), and the window menu.
+  float y = y0 + 4.0f;
+  const ImU32 iconInk = IM_COL32(200, 205, 220, 200);
+  const ImVec2 ca(x0 + 3.0f, y - 2.0f), cb(x0 + 17.0f, y + headH - 3.0f);
+  const bool collapseHot = over(ca, cb);
+  if (collapseHot) {
+    dl->AddRectFilled(ca, cb, IM_COL32(255, 255, 255, 30), 3.0f);
+    ImGui::SetTooltip("%s", Text::cstr(w.collapsed ? Text::Id::MeterExpand
+                                                   : Text::Id::MeterCollapse));
+  }
+  if (w.collapsed) {
+    dl->AddTriangleFilled(ImVec2(x0 + 7.0f, y + 2.0f), ImVec2(x0 + 7.0f, y + 11.0f),
+                          ImVec2(x0 + 12.0f, y + 6.5f), iconInk);
+  } else {
+    dl->AddTriangleFilled(ImVec2(x0 + 5.5f, y + 4.0f), ImVec2(x0 + 14.5f, y + 4.0f),
+                          ImVec2(x0 + 10.0f, y + 9.0f), iconInk);
+  }
+  bool toggleCollapse = clicked(ca, cb);
+
+  const float sx = x0 + 18.0f;
+  const char* statName = Text::cstr(meterStatName(w.stat));
+  const ImVec2 sSize =
+      ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, statName);
+  const ImVec2 sa(sx, y - 2.0f), sb(sx + 18.0f + sSize.x, y + headH - 3.0f);
+  const bool statHot = over(sa, sb);
+  if (statHot) dl->AddRectFilled(sa, sb, IM_COL32(255, 255, 255, 30), 3.0f);
+  text(dl, ImVec2(sx + 3.0f, y), IM_COL32(220, 225, 240, 240), 12.0f,
+       statName, false);
+  {
+    // A small arrow: this opens a menu.
+    const float ax = sx + 8.0f + sSize.x, ay = y + 5.0f;
+    dl->AddTriangleFilled(ImVec2(ax, ay), ImVec2(ax + 7.0f, ay),
+                          ImVec2(ax + 3.5f, ay + 4.0f),
+                          IM_COL32(200, 205, 220, statHot ? 255 : 170));
+  }
+  char popup[32];
+  std::snprintf(popup, sizeof popup, "meterstat%u", w.id);
+  if (statHot) ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterStatTip));
+  if (clicked(sa, sb)) ImGui::OpenPopup(popup);
+  ImGui::SetNextWindowPos(ImVec2(sa.x, sb.y + 2.0f), ImGuiCond_Appearing);
+  if (ImGui::BeginPopup(popup)) {
+    for (int s = 0; s < Meters::STAT_COUNT; s++) {
+      const auto stat = static_cast<Meters::Stat>(s);
+      if (ImGui::Selectable(Text::cstr(meterStatName(stat)), stat == w.stat)) {
+        w.stat = stat;
+      }
+    }
+    ImGui::EndPopup();
+  }
+
+  // The window menu (also on a right click anywhere on the window).
+  const ImVec2 ma(x0 + width - 18.0f, y - 2.0f), mb(x0 + width - 3.0f, y + headH - 3.0f);
+  const bool menuHot = over(ma, mb);
+  if (menuHot) {
+    dl->AddRectFilled(ma, mb, IM_COL32(255, 255, 255, 30), 3.0f);
+    ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterMenuTip));
+  }
+  for (int d = 0; d < 3; d++) {
+    dl->AddCircleFilled(ImVec2(ma.x + 7.5f, y + 2.5f + d * 4.0f), 1.4f,
+                        menuHot ? IM_COL32(255, 255, 255, 255) : iconInk);
+  }
+  char wmenu[32];
+  std::snprintf(wmenu, sizeof wmenu, "meterwin%u", w.id);
+  if (clicked(ma, mb) ||
+      (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right))) {
+    ImGui::OpenPopup(wmenu);
+  }
+  if (ImGui::BeginPopup(wmenu)) {
+    if (ImGui::MenuItem(Text::cstr(Text::Id::MeterDuplicate))) ask.duplicate = true;
+    if (ImGui::MenuItem(Text::cstr(w.collapsed ? Text::Id::MeterExpand
+                                               : Text::Id::MeterCollapse))) {
+      toggleCollapse = true;
+    }
+    if (ImGui::MenuItem(Text::cstr(w.locked ? Text::Id::MeterUnlock
+                                            : Text::Id::MeterLock))) {
+      if (w.locked) {
+        // Free it where it stands, at the size it has.
+        w.docked = false;
+        w.x = x0;
+        w.y = y0;
+        w.w = width;
+        if (!w.collapsed) w.h = height;
+      }
+      w.locked = !w.locked;
+      w.place = true;
+    }
+    const bool last = meterWindows.size() <= 1;
+    if (ImGui::MenuItem(Text::cstr(Text::Id::MeterClose), nullptr, false, !last)) {
+      ask.close = true;
+    }
+    if (last && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterCloseLast));
+    }
+    ImGui::EndPopup();
+  }
+  if (toggleCollapse) {
+    w.collapsed = !w.collapsed;
+    w.place = true;
+  }
+
+  char seg[48];
+  const int whole = static_cast<int>(seconds);
+  std::snprintf(seg, sizeof seg, "%s %d:%02d",
+                Text::cstr(w.segment == Meters::Segment::Current
+                               ? Text::Id::MeterSegCurrentShort
+                               : Text::Id::MeterSegOverall),
+                whole / 60, whole % 60);
+  const ImVec2 gSize = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, seg);
+  const ImVec2 ga(ma.x - 8.0f - gSize.x, y - 2.0f), gb(ma.x - 2.0f, y + headH - 3.0f);
+  const bool segHot = over(ga, gb);
+  if (segHot) {
+    dl->AddRectFilled(ga, gb, IM_COL32(255, 255, 255, 30), 3.0f);
+    ImGui::SetTooltip("%s", Text::cstr(Text::Id::MeterSegTip));
+  }
+  if (clicked(ga, gb)) {
+    w.segment = w.segment == Meters::Segment::Current
+                    ? Meters::Segment::Overall
+                    : Meters::Segment::Current;
+  }
+  const bool ticking = live && w.segment == Meters::Segment::Current;
+  text(dl, ImVec2(ga.x + 4.0f, y),
+       ticking ? IM_COL32(255, 220, 120, 230) : IM_COL32(150, 155, 170, 220),
+       12.0f, seg, false);
+  y += headH;
+  if (w.collapsed) rows.clear();
+  dl->PushClipRect(a, b, true);
+
+  if (rows.empty() && !w.collapsed) {
+    text(dl, ImVec2(x0 + 10.0f, y), IM_COL32(150, 155, 170, 200), 12.0f,
+         Text::cstr(Text::Id::MeterNoFight), false);
+  }
+  const float top = rows.empty() ? 1.0f : std::max(1.0f, rows.front().value);
+  for (const Row& r : rows) {
+    const ImVec2 ra(x0 + 6.0f, y), rb(x0 + width - 6.0f, y + rowH - 2.0f);
+    const bool hot = over(ra, ImVec2(rb.x, y + rowH));
+    const float fx = (width - 12.0f) * (r.value / top);
+    dl->AddRectFilled(ra, rb, IM_COL32(255, 255, 255, hot ? 40 : 18), 2.0f);
+    dl->AddRectFilled(ra, ImVec2(ra.x + fx, rb.y),
+                      withAlpha(meterColour(r.characterId), hot ? 0.9f : 0.72f),
+                      2.0f);
+    const ImU32 ink = r.heroId == me ? IM_COL32(255, 236, 160, 255)
+                                     : IM_COL32(245, 247, 252, 255);
+    text(dl, ImVec2(x0 + 10.0f, y), ink, 12.0f, characterName(r.characterId),
+         false);
+    char value[40];
+    meterValue(value, sizeof value, w.stat, r.value, seconds);
+    ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(12.0f, 1000.0f, 0.0f, value);
+    text(dl, ImVec2(x0 + width - 10.0f - ts.x, y), ink, 12.0f, value, false);
+
+    if (hot && y + rowH <= y0 + height) {
+      // What the number is made of.
+      const auto sources = book.sources(r.heroId, w.stat, w.segment, now);
+      // Left of the meters, so the screen edge never cuts it.
+      ImGui::SetNextWindowPos(ImVec2(x0 - 8.0f, y), ImGuiCond_Always,
+                              ImVec2(1.0f, 0.0f));
+      ImGui::BeginTooltip();
+      ImGui::TextColored(
+          ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",
+          Text::fmt(Text::Id::MeterTipTotal,
+                    {{"hero", characterName(r.characterId)},
+                     {"stat", Text::cstr(meterStatName(w.stat))}})
+              .c_str());
+      ImGui::SameLine();
+      ImGui::TextDisabled("%s", Text::cstr(w.segment == Meters::Segment::Current
+                                               ? Text::Id::MeterSegCurrent
+                                               : Text::Id::MeterSegOverall));
+      constexpr size_t SHOWN = 10;
+      if (ImGui::BeginTable("sources", 3, ImGuiTableFlags_SizingFixedFit)) {
+        for (size_t i = 0; i < sources.size() && i < SHOWN; i++) {
+          const Meters::Source& src = sources[i];
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::TextUnformatted(meterSourceName(r.heroId, src).c_str());
+          ImGui::TableNextColumn();
+          // A source's total (its rate where the stat is a rate).
+          char v[40];
+          if (w.stat == Meters::Stat::Dps || w.stat == Meters::Stat::Hps) {
+            meterValue(v, sizeof v, w.stat, src.value, seconds);
+          } else {
+            meterNumber(v, sizeof v, src.value);
+          }
+          ImGui::TextUnformatted(v);
+          ImGui::TableNextColumn();
+          ImGui::TextDisabled("%.0f%%", 100.0f * src.value / r.value);
+        }
+        ImGui::EndTable();
+      }
+      if (sources.size() > SHOWN) {
+        float rest = 0.0f;
+        for (size_t i = SHOWN; i < sources.size(); i++) rest += sources[i].value;
+        ImGui::TextDisabled("+%zu more (%.0f%%)", sources.size() - SHOWN,
+                            100.0f * rest / r.value);
+      }
+      ImGui::EndTooltip();
+    }
+    y += rowH;
+  }
+  dl->PopClipRect();
+  ImGui::End();
+  ImGui::PopStyleColor();
+  ImGui::PopStyleVar(3);
+  return ask;
+}
+
 void ArenaView::drawScoreboard(bool expanded) {
   const MatchStatePacket& match = arena->match();
   std::vector<const MatchPlayerState*> rows;
@@ -1449,11 +1948,14 @@ void ArenaView::drawScoreboard(bool expanded) {
                    ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove);
   ImGui::TextUnformatted(Text::cstr(Text::Id::ScoreTitle));
   ImGui::Separator();
-  if (ImGui::BeginTable("scores", 8, ImGuiTableFlags_SizingFixedFit)) {
+  if (ImGui::BeginTable("scores", 11, ImGuiTableFlags_SizingFixedFit)) {
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColCharacter), 0, 110.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColScore), 0, 70.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColRating), 0, 60.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColSetup), 0, 55.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColPlays), 0, 45.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColPrevented), 0, 75.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColSaves), 0, 45.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColKills), 0, 50.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColDeaths), 0, 55.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColCore), 0, 170.0f);
@@ -1468,6 +1970,8 @@ void ArenaView::drawScoreboard(bool expanded) {
       ImGui::TableNextColumn();
       ImGui::TextColored(colour, "%d", p->score);
       ImGui::TableNextColumn();
+      ImGui::TextColored(colour, "%d%%", p->rating);
+      ImGui::TableNextColumn();
       if (p->setupScore > 0) {
         ImGui::Text("%d", p->setupScore);
       } else {
@@ -1476,6 +1980,19 @@ void ArenaView::drawScoreboard(bool expanded) {
       ImGui::TableNextColumn();
       if (p->plays > 0) {
         ImGui::Text("%d", p->plays);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      // Damage prevented: points for enemy damage kept off the crew, saves.
+      ImGui::TableNextColumn();
+      if (p->preventedScore > 0) {
+        ImGui::Text("%d", p->preventedScore);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      ImGui::TableNextColumn();
+      if (p->saves > 0) {
+        ImGui::Text("%d", p->saves);
       } else {
         ImGui::TextDisabled("-");
       }
@@ -1609,7 +2126,31 @@ void ArenaView::drawMinimap() {
 
   const TerrainGrid* grid = terrain();
   const bool planet = grid && grid->active();
-  if (planet) {
+  const bool dungeon = planet && match.instance;
+  if (dungeon) {
+    // The instance's corridors, all of it (the route is known; there is
+    // nothing to discover): floor where the crew has been is lit, the rest
+    // is dim. Walls and the void around are left dark (2026-12-14 demo
+    // review: "the mini-map just looks black").
+    // Whole-pixel cells on whole-pixel corners: no seams between them.
+    const int cells = 43;
+    const float step = 4.0f;
+    const float x0 = std::floor(centre.x - cells * step * 0.5f);
+    const float y0 = std::floor(centre.y - cells * step * 0.5f);
+    for (int j = 0; j < cells; j++) {
+      for (int i = 0; i < cells; i++) {
+        ImVec2 p(x0 + (i + 0.5f) * step, y0 + (j + 0.5f) * step);
+        if (!inside(p)) continue;
+        const float wx = map.worldX(p.x);
+        const float wy = map.worldY(p.y);
+        if (grid->blockedAt(wx, wy)) continue;
+        const ImU32 col = wasSeen(wx, wy) ? IM_COL32(112, 124, 152, 215)
+                                          : IM_COL32(64, 72, 94, 170);
+        dl->AddRectFilled(ImVec2(p.x - step * 0.5f, p.y - step * 0.5f),
+                          ImVec2(p.x + step * 0.5f, p.y + step * 0.5f), col);
+      }
+    }
+  } else if (planet) {
     // The planet as the crew has seen it: explored land, tinted by the
     // genus that holds it this match. Unexplored is blank: what lives out
     // there is found by going (Clarity once seen, discovery before).
@@ -1668,6 +2209,8 @@ void ArenaView::drawMinimap() {
     dl->AddConvexPolyFilled(diamond, 4, colour);
   }
 
+  drawExitOnMinimap(dl);
+
   // Pickups
   for (const auto& [id, item] : prediction->getWorldItems()) {
     if (!wasSeen(item.x, item.y)) continue;
@@ -1684,6 +2227,19 @@ void ArenaView::drawMinimap() {
   // Enemies
   for (const auto& [id, view] : arena->enemies()) {
     if (view.dying) continue;
+    // An instance's bosses are known from the start: a marker at the map's
+    // edge points the way to the next one.
+    const auto mob = static_cast<Arena::InstanceMob>(view.state.mob);
+    const bool instanceBoss =
+        match.instance && (mob == Arena::InstanceMob::IronJuggernaut ||
+                           mob == Arena::InstanceMob::BroodOverlord ||
+                           mob == Arena::InstanceMob::AltarFiend);
+    if (instanceBoss) {
+      ImVec2 p = toMap(view.x, view.y, true);
+      dl->AddCircleFilled(p, 5.0f, IM_COL32(210, 90, 255, 255));
+      dl->AddCircle(p, 7.0f, IM_COL32(255, 255, 255, 160), 16, 1.5f);
+      continue;
+    }
     if (!inSight(view.x, view.y)) continue;  // fog of war
     ImVec2 p = toMap(view.x, view.y, false);
     if (!inside(p)) continue;
@@ -1705,10 +2261,13 @@ void ArenaView::drawMinimap() {
                 IM_COL32(100, 225, 255, 255), 0.0f, 0, 2.0f);
   }
 
-  // Ship
-  dl->AddRectFilled(ImVec2(centre.x - 4, centre.y - 3),
-                    ImVec2(centre.x + 4, centre.y + 3),
-                    IM_COL32(170, 225, 255, 255));
+  // Ship (the map's centre, except in an instance, where it is left
+  // behind at the route's start).
+  {
+    ImVec2 s = toMap(match.shipX, match.shipY, true);
+    dl->AddRectFilled(ImVec2(s.x - 4, s.y - 3), ImVec2(s.x + 4, s.y + 3),
+                      IM_COL32(170, 225, 255, 255));
+  }
 
   // Players
   uint32_t me = localId();
@@ -3102,29 +3661,102 @@ void ArenaView::drawLobby() {
   const MatchStatePacket& match = arena->match();
   int total = static_cast<int>(match.players.size());
   int picked = 0;
+  int humans = 0;
+  bool mePicked = false;
+  uint32_t hostCharacter = 0;
   for (const auto& p : match.players) {
     if (p.characterId != 0) picked++;
+    if (!isCpuPlayer(p.playerId)) humans++;
+    if (p.playerId == localId()) mePicked = p.characterId != 0;
+    if (p.playerId == match.hostId) hostCharacter = p.characterId;
   }
-  ImVec2 a(SCREEN_W * 0.5f - 260.0f, 200.0f), b(SCREEN_W * 0.5f + 260.0f, 300.0f);
+  // Co-op (MatchDirector::updateLobby): the host launches the run. Alone,
+  // it starts as soon as you pick.
+  // A hosted run (MatchDirector::fullCrewHumans) waits for the crew even with
+  // one person in, and only an admin client starts it early.
+  const bool hosted = match.crewNeeded > 0;
+  int humansLocked = 0;
+  for (const auto& p : match.players) {
+    if (!isCpuPlayer(p.playerId) && p.characterId != 0) humansLocked++;
+  }
+  const LobbyStart::View startView =
+      LobbyStart::view(match.crewNeeded, AdminMode::enabled(), humans,
+                       match.hostId == localId());
+  const bool coop = startView.coop;
+  const bool isHost = coop && startView.canStart;
+  ImVec2 a(SCREEN_W * 0.5f - 260.0f, 200.0f);
+  ImVec2 b(SCREEN_W * 0.5f + 260.0f, isHost ? 372.0f : coop ? 340.0f : 300.0f);
   panel(dl, a, b, 0.8f);
-  if (picked == total && match.timeRemaining > 0.0f) {
+  const float cx = SCREEN_W * 0.5f;
+  if (!coop && picked == total && match.timeRemaining > 0.0f) {
     char line[48];
     std::snprintf(line, sizeof(line), "%s",
                   Text::fmt(Text::Id::LobbyDeploying,
                             {{"seconds", Text::num(std::ceil(match.timeRemaining), 0)}})
                       .c_str());
-    text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 18.0f), IM_COL32(255, 230, 150, 255),
-         30.0f, line);
+    text(dl, ImVec2(cx, a.y + 18.0f), IM_COL32(255, 230, 150, 255), 30.0f, line);
   } else {
-    text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 18.0f), IM_COL32(255, 255, 255, 255),
-         24.0f, Text::cstr(Text::Id::LobbyWaiting));
+    Text::Id title = !coop     ? Text::Id::LobbyWaiting
+                     : isHost  ? (mePicked ? (hosted ? Text::Id::LobbyAdminReady
+                                                     : Text::Id::LobbyHostReady)
+                                           : Text::Id::LobbyHostPick)
+                               : hosted ? Text::Id::LobbyWaiting
+                                        : Text::Id::LobbyWaitingHost;
+    text(dl, ImVec2(cx, a.y + 18.0f), IM_COL32(255, 255, 255, 255), 24.0f,
+         Text::cstr(title));
   }
   char line[64];
   std::snprintf(line, sizeof(line), "%s",
                 Text::fmt(Text::Id::LobbyPicked, {{"picked", picked}, {"total", total}})
                     .c_str());
-  text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 62.0f), IM_COL32(200, 210, 230, 255),
-       14.0f, line);
+  text(dl, ImVec2(cx, a.y + 62.0f), IM_COL32(200, 210, 230, 255), 14.0f, line);
+  if (!coop) return;
+
+  if (!isHost && hosted) {
+    text(dl, ImVec2(cx, a.y + 96.0f), IM_COL32(255, 230, 150, 255), 16.0f,
+         Text::fmt(Text::Id::LobbyWaitingCrew,
+                   {{"locked", humansLocked}, {"needed", match.crewNeeded}})
+             .c_str());
+    return;
+  }
+  if (!isHost) {
+    const std::string who =
+        hostCharacter != 0
+            ? Text::fmt(Text::Id::LobbyHostStarts,
+                        {{"name", characterName(hostCharacter)}})
+            : std::string(Text::cstr(Text::Id::LobbyHostStartsPlain));
+    text(dl, ImVec2(cx, a.y + 96.0f), IM_COL32(255, 230, 150, 255), 16.0f,
+         who.c_str());
+    return;
+  }
+  // The host's Start: the same message as ready (R starts it too).
+  const ImVec2 size(240.0f, 38.0f);
+  ImGui::SetNextWindowPos(ImVec2(cx, a.y + 84.0f), ImGuiCond_Always,
+                          ImVec2(0.5f, 0.0f));
+  ImGui::SetNextWindowBgAlpha(0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::Begin("LobbyStart", nullptr,
+               ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                   ImGuiWindowFlags_AlwaysAutoResize |
+                   ImGuiWindowFlags_NoSavedSettings);
+  ImGui::BeginDisabled(!mePicked);
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.55f, 0.3f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.68f, 0.38f, 1.0f));
+  ImGui::SetWindowFontScale(1.5f);
+  if (ImGui::Button(Text::cstr(Text::Id::LobbyStart), size)) {
+    PlayerReadyPacket packet;
+    packet.ready = 1;
+    packet.admin = AdminMode::enabled() ? 1 : 0;
+    prediction->sendToServer(serialize(packet));
+  }
+  ImGui::SetWindowFontScale(1.0f);
+  ImGui::PopStyleColor(2);
+  ImGui::EndDisabled();
+  ImGui::End();
+  ImGui::PopStyleVar();
+  text(dl, ImVec2(cx, a.y + 142.0f), IM_COL32(170, 180, 200, 255), 13.0f,
+       Text::cstr(picked < total ? Text::Id::LobbyStartLate
+                                 : Text::Id::LobbyStartHint));
 }
 
 void ArenaView::drawEndScreen() {
@@ -3138,6 +3770,9 @@ void ArenaView::drawEndScreen() {
   }
   std::sort(rows.begin(), rows.end(),
             [](const MatchPlayerState* a, const MatchPlayerState* b) {
+              // Ranked by rating (score against par for their role); the
+              // crew's score is the sum of the raw scores, as ever.
+              if (a->rating != b->rating) return a->rating > b->rating;
               return a->score > b->score;
             });
 
@@ -3160,12 +3795,15 @@ void ArenaView::drawEndScreen() {
                                       ? Text::Id::EndShipDestroyed
                                       : Text::Id::EndCrewDown)));
   ImGui::Separator();
-  if (ImGui::BeginTable("final", 7, ImGuiTableFlags_SizingFixedFit)) {
+  if (ImGui::BeginTable("final", 10, ImGuiTableFlags_SizingFixedFit)) {
     ImGui::TableSetupColumn("#", 0, 24.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColCharacter), 0, 150.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColScore), 0, 90.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColRating), 0, 70.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColSetup), 0, 70.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColPlays), 0, 55.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColPrevented), 0, 80.0f);
+    ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColSaves), 0, 55.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColKills), 0, 70.0f);
     ImGui::TableSetupColumn(Text::cstr(Text::Id::ScoreColDeaths), 0, 70.0f);
     ImGui::TableHeadersRow();
@@ -3178,13 +3816,16 @@ void ArenaView::drawEndScreen() {
       ImGui::TextColored(p->playerId == localId()
                              ? ImVec4(1.0f, 0.9f, 0.55f, 1.0f)
                              : ImVec4(0.9f, 0.92f, 0.98f, 1.0f),
-                         "%s%s", characterName(p->characterId),
+                         "%s%s%s", characterName(p->characterId),
                          isCpuPlayer(p->playerId)
                              ? Text::cstr(Text::Id::EndTagCpu)
                          : p->ready ? Text::cstr(Text::Id::EndTagReady)
-                                    : "");
+                                    : "",
+                         i == 0 ? Text::cstr(Text::Id::EndTagTop) : "");
       ImGui::TableNextColumn();
       ImGui::Text("%d", p->score);
+      ImGui::TableNextColumn();
+      ImGui::Text("%d%%", p->rating);
       ImGui::TableNextColumn();
       if (p->setupScore > 0) {
         ImGui::Text("%d", p->setupScore);
@@ -3194,6 +3835,19 @@ void ArenaView::drawEndScreen() {
       ImGui::TableNextColumn();
       if (p->plays > 0) {
         ImGui::Text("%d", p->plays);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      // Damage prevented: points for enemy damage kept off the crew, saves.
+      ImGui::TableNextColumn();
+      if (p->preventedScore > 0) {
+        ImGui::Text("%d", p->preventedScore);
+      } else {
+        ImGui::TextDisabled("-");
+      }
+      ImGui::TableNextColumn();
+      if (p->saves > 0) {
+        ImGui::Text("%d", p->saves);
       } else {
         ImGui::TextDisabled("-");
       }
@@ -3232,10 +3886,249 @@ void ArenaView::drawDownedOverlay() {
     text(dl, ImVec2(SCREEN_W * 0.5f, SCREEN_H * 0.5f - 50.0f),
          IM_COL32(180, 255, 200, 255), 15.0f, Text::cstr(Text::Id::DownReviving));
   } else {
+    // Rekindle is Isaac's: a downed Isaac has no one to raise him.
+    const Arena::KitInfo *kit = Arena::kitInfo(it->second.state.characterId);
+    const bool isaac = kit && std::string(kit->name) == "Isaac";
     text(dl, ImVec2(SCREEN_W * 0.5f, SCREEN_H * 0.5f - 70.0f),
          IM_COL32(235, 235, 245, 255), 15.0f,
-         Text::cstr(Text::Id::DownHowToRevive));
+         Text::cstr(isaac ? Text::Id::DownNoReviver
+                          : Text::Id::DownHowToRevive));
   }
+  // Below the body, so a crewmate coming to raise you stays in sight.
+  drawDeathRecap(SCREEN_H * 0.5f + 70.0f);
+}
+
+// A line of the combat log: "-98  Rivet Spray (Iron Juggernaut)  56% left".
+std::string ArenaView::logLineText(const ArenaClient::LogLine& l) const {
+  auto heroName = [&](uint32_t id) -> std::string {
+    auto it = arena->players().find(id);
+    return it == arena->players().end()
+               ? std::string("?")
+               : std::string(characterName(it->second.state.characterId));
+  };
+  char amount[24];
+  std::string out;
+  if (l.kind == ArenaClient::LOG_HEAL) {
+    std::snprintf(amount, sizeof amount, "+%.0f  ", l.amount);
+    out = amount;
+    out += l.otherId != 0 && l.otherId != l.heroId
+               ? Text::fmt(Text::Id::LogHealedBy, {{"name", heroName(l.otherId)}})
+               : std::string(Text::cstr(Text::Id::LogHealed));
+    return out;
+  }
+  if (l.kind == ArenaClient::LOG_DOWN) {
+    out = Text::cstr(Text::Id::LogDown);
+  } else {
+    std::snprintf(amount, sizeof amount, "-%.0f  ", l.amount);
+    out = amount;
+  }
+  if (l.kind == CombatLogKind::Shared) {
+    out += Text::cstr(Text::Id::LogShared);
+  } else if (l.kind == CombatLogKind::Other) {
+    out += Text::cstr(Text::Id::LogOther);
+  } else {
+    if (l.kind == ArenaClient::LOG_DOWN) out += "  ";
+    out += l.what.empty() ? Text::cstr(Text::Id::LogHit) : l.what;
+    if (!l.who.empty()) out += " (" + l.who + ")";
+  }
+  if (l.kind != ArenaClient::LOG_DOWN && l.healthAfter >= 0.0f) {
+    auto it = arena->players().find(l.heroId);
+    const float maxHealth =
+        it == arena->players().end() ? 0.0f : it->second.state.maxHealth;
+    if (maxHealth > 0.0f) {
+      out += "   " + Text::fmt(Text::Id::LogLeft,
+                               {{"percent", static_cast<int>(std::round(
+                                                100.0f * l.healthAfter /
+                                                maxHealth))}});
+    }
+  }
+  return out;
+}
+
+// A death recap as lines of text: the killing blow, health over the last
+// 5 s, damage by source, the biggest hit and their own cooldowns (the sim's
+// recap fields, SIM_METRICS.md "Death recaps"). The downed box and the crew
+// frame's panel both draw these (Clarity: a death you can read is one you
+// can learn from).
+namespace {
+struct RecapLine {
+  std::string text;
+  ImU32 colour;
+  float size;
+};
+std::vector<RecapLine> recapLines(const ArenaClient::Recap &r) {
+  std::vector<RecapLine> out;
+  if (!r.down)
+    return out;
+  const ImU32 plain = IM_COL32(235, 225, 225, 255);
+  const ImU32 dim = IM_COL32(170, 170, 185, 255);
+  auto amount = [](float v) { return static_cast<int>(std::round(v)); };
+  out.push_back({Text::fmt(Text::Id::RecapKillingBlow,
+                           {{"source", r.killingBlow},
+                            {"amount", amount(r.killingAmount)}}),
+                 IM_COL32(255, 120, 110, 255), 17.0f});
+  std::string trail;
+  for (float f : r.hpTrail) {
+    trail += (trail.empty() ? "" : " ") +
+             std::to_string(static_cast<int>(std::round(100.0f * f))) + "%";
+  }
+  out.push_back(
+      {Text::fmt(Text::Id::RecapHealth, {{"trail", trail}}), plain, 13.0f});
+  out.push_back({Text::cstr(Text::Id::RecapLast5), dim, 12.0f});
+  for (size_t k = 0; k < r.sources.size() && k < 3; k++) {
+    out.push_back({r.sources[k].first + "   " +
+                       std::to_string(amount(r.sources[k].second)),
+                   plain, 13.0f});
+  }
+  if (r.biggest > 0.0f) {
+    out.push_back(
+        {Text::fmt(Text::Id::RecapBiggest,
+                   {{"amount", amount(r.biggest)}, {"source", r.biggestFrom}}),
+         plain, 13.0f});
+  }
+  auto list = [](const std::vector<std::string> &items) {
+    const size_t most = 4;
+    std::string text;
+    for (size_t i = 0; i < items.size() && i < most; i++) {
+      if (i)
+        text += ", ";
+      text += items[i];
+    }
+    if (items.size() > most) {
+      text +=
+          " " + Text::fmt(Text::Id::RecapMore,
+                          {{"count", static_cast<int>(items.size() - most)}});
+    }
+    return text;
+  };
+  std::vector<std::string> ready, cooling;
+  for (const auto &c : r.cooldowns) {
+    if (c.leftMs <= 0.0f) {
+      ready.push_back(c.name);
+    } else {
+      cooling.push_back(
+          c.name + " " +
+          std::to_string(static_cast<int>(std::ceil(c.leftMs / 1000.0f))) +
+          "s");
+    }
+  }
+  out.push_back({ready.empty()
+                     ? std::string(Text::cstr(Text::Id::RecapNoneReady))
+                     : Text::fmt(Text::Id::RecapReady, {{"list", list(ready)}}),
+                 IM_COL32(255, 215, 120, 255), 13.0f});
+  if (!cooling.empty()) {
+    out.push_back({Text::fmt(Text::Id::RecapCooling, {{"list", list(cooling)}}),
+                   dim, 12.0f});
+  }
+  return out;
+}
+} // namespace
+
+// Under "YOU ARE DOWN": your own recap.
+void ArenaView::drawDeathRecap(float top) {
+  const std::vector<RecapLine> lines = recapLines(arena->recapOf(localId()));
+  if (lines.empty())
+    return;
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  const float cx = SCREEN_W * 0.5f;
+  const float w = 560.0f;
+  float h = 50.0f;
+  for (const auto &l : lines)
+    h += l.size + 5.0f;
+  // Clear of the ability bar and the party frames above it (a dead player
+  // clicks those to open a crewmate's recap), however many lines it has.
+  top = std::min(top, SCREEN_H - 140.0f - h);
+  dl->AddRectFilled(ImVec2(cx - w * 0.5f, top), ImVec2(cx + w * 0.5f, top + h),
+                    IM_COL32(10, 6, 8, 200), 6.0f);
+  text(dl, ImVec2(cx, top + 14.0f), IM_COL32(255, 200, 170, 255), 13.0f,
+       Text::cstr(Text::Id::RecapTitle));
+  float y = top + 32.0f;
+  for (const auto &l : lines) {
+    y += l.size * 0.5f;
+    text(dl, ImVec2(cx, y), l.colour, l.size, l.text.c_str());
+    y += l.size * 0.5f + 5.0f;
+  }
+  text(dl, ImVec2(cx, top + h - 8.0f), IM_COL32(170, 170, 185, 255), 11.0f,
+       Text::cstr(Text::Id::RecapHint));
+}
+
+// Any crewmate's recap, opened from their dead frame (click it again, or
+// the window's close box, to shut it; it shuts when they are raised).
+void ArenaView::drawRecapPanel() {
+  if (recapHeroId == 0)
+    return;
+  auto hero = arena->players().find(recapHeroId);
+  const ArenaClient::Recap recap = arena->recapOf(recapHeroId);
+  if (hero == arena->players().end() || !recap.down ||
+      hero->second.state.health > 0.0f) {
+    recapHeroId = 0;
+    return;
+  }
+  const Arena::KitInfo *kit = Arena::kitInfo(hero->second.state.characterId);
+  const std::string title =
+      Text::fmt(Text::Id::RecapPanelTitle,
+                {{"name", kit ? std::string(kit->name) : std::string("?")}}) +
+      "###deathrecap";
+  ImGui::SetNextWindowPos(ImVec2(300.0f, 120.0f), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(440.0f, 0.0f), ImGuiCond_Always);
+  bool open = true;
+  if (ImGui::Begin(title.c_str(), &open,
+                   ImGuiWindowFlags_NoSavedSettings |
+                       ImGuiWindowFlags_NoCollapse)) {
+    for (const auto &l : recapLines(recap)) {
+      ImGui::PushStyleColor(ImGuiCol_Text, l.colour);
+      ImGui::TextWrapped("%s", l.text.c_str());
+      ImGui::PopStyleColor();
+    }
+  }
+  ImGui::End();
+  if (!open)
+    recapHeroId = 0;
+}
+
+// The combat log (L): scroll back through what happened to you (or the
+// whole crew), newest at the bottom.
+void ArenaView::drawCombatLog() {
+  ImGui::SetNextWindowSize(ImVec2(520.0f, 300.0f), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowPos(ImVec2(SCREEN_W - 540.0f, SCREEN_H - 480.0f),
+                          ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowBgAlpha(0.82f);
+  if (!ImGui::Begin(Text::cstr(Text::Id::LogTitle), &combatLogOpen,
+                    ImGuiWindowFlags_NoCollapse)) {
+    ImGui::End();
+    return;
+  }
+  ImGui::Checkbox(Text::cstr(Text::Id::LogOnlyMe), &logOnlyMe);
+  ImGui::SameLine();
+  ImGui::Checkbox(Text::cstr(Text::Id::LogHeals), &logHeals);
+  ImGui::Separator();
+  ImGui::BeginChild("lines", ImVec2(0, 0), false,
+                    ImGuiWindowFlags_HorizontalScrollbar);
+  // Stay at the bottom unless the reader has scrolled up.
+  const bool follow = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4.0f;
+  const uint32_t me = localId();
+  int drawn = 0;
+  for (const ArenaClient::LogLine& l : arena->combatLog()) {
+    if (logOnlyMe && l.heroId != me && l.otherId != me) continue;
+    if (!logHeals && l.kind == ArenaClient::LOG_HEAL) continue;
+    const int s = static_cast<int>(l.atMs / 1000.0f);
+    std::string hero = "?";
+    if (auto it = arena->players().find(l.heroId); it != arena->players().end()) {
+      hero = characterName(it->second.state.characterId);
+    }
+    const ImVec4 colour =
+        l.kind == ArenaClient::LOG_DOWN   ? ImVec4(1.0f, 0.4f, 0.35f, 1.0f)
+        : l.kind == ArenaClient::LOG_HEAL ? ImVec4(0.55f, 0.94f, 0.67f, 1.0f)
+        : l.heroId == me                  ? ImVec4(0.95f, 0.88f, 0.86f, 1.0f)
+                                          : ImVec4(0.75f, 0.75f, 0.8f, 1.0f);
+    ImGui::TextColored(colour, "%d:%02d  %-8s %s", s / 60, s % 60, hero.c_str(),
+                       logLineText(l).c_str());
+    drawn++;
+  }
+  if (drawn == 0) ImGui::TextDisabled("%s", Text::cstr(Text::Id::LogEmpty));
+  if (follow) ImGui::SetScrollHereY(1.0f);
+  ImGui::EndChild();
+  ImGui::End();
 }
 
 void ArenaView::drawPrompts() {
@@ -3379,7 +4272,8 @@ void ArenaView::drawPrompts() {
       }
     }
   }
-  if (!prompt && me && me->scrapCarried > 0) {
+  // No scrap banking in an instance run (INSTANCE_0.md, "Off for now").
+  if (!prompt && me && me->scrapCarried > 0 && arena->match().instance == 0) {
     // What you carry, and what it buys once banked.
     const MatchStatePacket& match = arena->match();
     int tier =
@@ -3637,7 +4531,8 @@ void ArenaView::drawCompactHud() {
   static const int TOP[cols] = {5, 6, 7, 12, 13, 14};    // Shift+Q W E R D F
   static const int BOTTOM[cols] = {1, 2, 3, -1, 10, 11};  // Q W E (R) D F
   const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
-                         ImGui::IsKeyDown(ImGuiKey_RightShift);
+                         ImGui::IsKeyDown(ImGuiKey_RightShift) ||
+                         PadState::ltHeld;
 
   auto drawTile = [&](int slot, ImVec2 a, float size, bool dim) {
     ImVec2 b(a.x + size, a.y + size);
@@ -3781,8 +4676,15 @@ void ArenaView::drawCompactHud() {
       ImGui::PushID(static_cast<int>(id));
       if (ImGui::InvisibleButton("frame", ImVec2(fw, fh))) {
         EventBus::instance().publish(AllyFrameClickedEvent{id});
+        // A dead crewmate's frame opens their death recap (again: shuts it).
+        if (dead)
+          recapHeroId = recapHeroId == id ? 0 : id;
       }
-      if (ImGui::IsItemHovered()) prediction->noteFrameHover(id);
+      if (ImGui::IsItemHovered()) {
+        prediction->noteFrameHover(id);
+        if (dead)
+          ImGui::SetTooltip("%s", Text::cstr(Text::Id::RecapOpenHint));
+      }
       ImGui::PopID();
       const Rgb role =
           pk ? archetypeRgb(Arena::combatArchetype(*pk, ps.resource))
@@ -3984,6 +4886,132 @@ void ArenaView::drawCompactHud() {
            IM_COL32(255, 215, 130, 255), 9.0f, lightText, false);
       under += 3.0f + 6.0f;
     }
+    // Wade (docs/design/wade-kit.md): gas under his health, the momentum
+    // as a tug-of-war bar (back foot left, on top right), and the round,
+    // how tired he is and the corner's call beside it. On the stool, the
+    // three calls to take with Q, W or E, over his head.
+    if (state.characterId == Arena::CharacterId::Wade) {
+      using namespace Arena::Tuning;
+      const float gasH = 9.0f;
+      ImVec2 g0(a.x, a.y + frameH + 3.0f);
+      bar(dl, g0, frameW, gasH, state.resource / 100.0f,
+          state.resource >= 25 ? IM_COL32(240, 200, 90, 255)
+                               : IM_COL32(200, 110, 60, 255),
+          IM_COL32(22, 18, 10, 235));
+      char gasText[8];
+      std::snprintf(gasText, sizeof(gasText), "%d", state.resource);
+      text(dl, ImVec2(g0.x + frameW * 0.5f, g0.y - 2.0f),
+           IM_COL32(255, 245, 220, 255), 9.0f, gasText);
+      under += 3.0f + gasH;
+      // Momentum: from the middle out, red to the back foot, gold on top.
+      const float m = Arena::Tuning::wadeMomentum(state.kitMeter);
+      const float mH = 7.0f;
+      ImVec2 m0(a.x, a.y + under + 3.0f);
+      dl->AddRectFilled(m0, ImVec2(m0.x + frameW, m0.y + mH),
+                        IM_COL32(18, 14, 16, 235), 1.5f);
+      const float mid = m0.x + frameW * 0.5f;
+      const float end = mid + frameW * 0.5f * (m / 100.0f);
+      const bool top = m >= 40.0f, back = m <= -40.0f;
+      dl->AddRectFilled(ImVec2(std::min(mid, end), m0.y),
+                        ImVec2(std::max(mid, end), m0.y + mH),
+                        top         ? IM_COL32(255, 214, 90, 255)
+                        : back      ? IM_COL32(220, 70, 60, 255)
+                        : m >= 0.0f ? IM_COL32(200, 170, 110, 255)
+                                    : IM_COL32(170, 100, 90, 255),
+                        1.5f);
+      for (float t : {-0.4f, 0.4f}) {
+        const float x = mid + frameW * 0.5f * t;
+        dl->AddLine(ImVec2(x, m0.y), ImVec2(x, m0.y + mH),
+                    IM_COL32(255, 240, 220, 170), 1.0f);
+      }
+      dl->AddLine(ImVec2(mid, m0.y - 1.0f), ImVec2(mid, m0.y + mH + 1.0f),
+                  IM_COL32(255, 255, 255, 220), 1.0f);
+      under += 3.0f + mH;
+      // The round, how tired, and what he is.
+      std::string line = Text::fmt(Text::Id::HudWadeRound,
+                                   {{"round", static_cast<int>(state.kitY)}});
+      const int tired = static_cast<int>(std::lround(state.kitX * 100.0f));
+      if (tired > 0) {
+        line += "  " + Text::fmt(Text::Id::HudWadeTired, {{"percent", tired}});
+      }
+      const uint8_t mode = state.kitMode;
+      if (mode & WADE_FINAL_BIT) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeFinal);
+      } else if (mode & WADE_SPENT_BIT) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeSpent);
+      } else if (top) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeOnTop);
+      } else if (back) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeBackFoot);
+      }
+      if (mode & WADE_COUNTER_BIT) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeCounter);
+      }
+      if (mode & WADE_CLINCH_BIT) {
+        line += std::string("  ") + Text::cstr(Text::Id::HudWadeClinch);
+      }
+      text(dl, ImVec2(a.x, a.y + under + 2.0f),
+           top    ? IM_COL32(255, 220, 120, 255)
+           : back ? IM_COL32(255, 140, 120, 255)
+                  : IM_COL32(235, 225, 210, 255),
+           10.0f, line.c_str(), false);
+      under += 2.0f + 11.0f;
+      // The call he took for this round, and how much of it has landed.
+      const WadeCall taken = wadeCall(state.propX);
+      if (taken != WadeCall::None && !(mode & WADE_SITTING_BIT)) {
+        // The calls' lengths, by Arena::Tuning::WadeCall.
+        static const int LENGTHS[] = {0, 3, 3, 3, 3, 2, 3, 3};
+        static_assert(sizeof(LENGTHS) / sizeof(LENGTHS[0]) ==
+                          static_cast<size_t>(WadeCall::Count),
+                      "one length per call");
+        const int idx = static_cast<int>(taken);
+        const std::string callName = Text::cstr(static_cast<Text::Id>(
+            static_cast<int>(Text::Id::HudWadeCall1) + idx - 1));
+        const std::string callLine =
+            Text::fmt(Text::Id::HudWadeCallNow,
+                      {{"call", callName},
+                       {"landed", static_cast<int>(state.propY)},
+                       {"total", LENGTHS[idx]}});
+        text(dl, ImVec2(a.x, a.y + under + 2.0f), IM_COL32(170, 220, 255, 255),
+             10.0f, callLine.c_str(), false);
+        under += 2.0f + 11.0f;
+      }
+      if (mode & WADE_SITTING_BIT) {
+        // The corner talks: three calls over his head.
+        static const char *KEYS[3] = {"Q", "W", "E"};
+        const float px = cx, py = SCREEN_H * 0.30f;
+        const float boxW = 300.0f, boxH = 18.0f + 3 * 18.0f + 14.0f;
+        ImVec2 b0(px - boxW * 0.5f, py), b1(px + boxW * 0.5f, py + boxH);
+        dl->AddRectFilled(b0, b1, IM_COL32(12, 10, 14, 225), 5.0f);
+        dl->AddRect(b0, b1, IM_COL32(255, 220, 140, 220), 5.0f);
+        text(dl, ImVec2(px, py + 4.0f), IM_COL32(255, 230, 170, 255), 13.0f,
+             Text::cstr(Text::Id::HudWadeCorner));
+        const int pick = wadeTaken(state.propX);
+        for (int i = 0; i < 3; i++) {
+          const int idx = static_cast<int>(wadeOffered(state.propX, i));
+          if (idx <= 0)
+            continue;
+          const std::string callName = Text::cstr(static_cast<Text::Id>(
+              static_cast<int>(Text::Id::HudWadeCall1) + idx - 1));
+          const std::string opt =
+              Text::fmt(Text::Id::HudWadeCallOption,
+                        {{"key", KEYS[i]}, {"call", callName}});
+          text(dl, ImVec2(b0.x + 16.0f, py + 22.0f + i * 18.0f),
+               pick == i + 1 ? IM_COL32(255, 220, 110, 255)
+                             : IM_COL32(230, 230, 240, 255),
+               13.0f, opt.c_str(), false);
+        }
+        // The stool's ticks left.
+        const int left = static_cast<int>(state.propY);
+        for (int i = 0; i < 8; i++) {
+          ImVec2 q(b0.x + 16.0f + i * 14.0f, b1.y - 10.0f);
+          dl->AddRectFilled(q, ImVec2(q.x + 10.0f, q.y + 5.0f),
+                            i < left ? IM_COL32(120, 220, 255, 255)
+                                     : IM_COL32(40, 40, 50, 220),
+                            1.5f);
+        }
+      }
+    }
     // Mina (MINA_KIT.md): her ball's Heat as ten pips, and where it is.
     if (state.characterId == Arena::CharacterId::Mina) {
       using namespace Arena::Tuning;
@@ -4144,7 +5172,10 @@ void ArenaView::drawCompactHud() {
         }
         // Its cast, under the frame, framed when only an Interrupt stops it.
         if ((foe->flags2 & EnemyFlags2::Channeling) != 0) {
-          const bool hard = (foe->flags2 & EnemyFlags2::Hexer) != 0;
+          const bool atrophy =
+              foe->mob ==
+              static_cast<uint8_t>(Arena::InstanceMob::BroodOverlord);
+          const bool hard = atrophy || (foe->flags2 & EnemyFlags2::Hexer) != 0;
           ImVec2 c(a.x, a.y + frameH + 3.0f);
           if (hard) {
             dl->AddRectFilled(ImVec2(c.x - 2.0f, c.y - 2.0f),
@@ -4155,7 +5186,9 @@ void ArenaView::drawCompactHud() {
               hard ? IM_COL32(190, 110, 255, 255) : IM_COL32(255, 205, 70, 255),
               IM_COL32(20, 16, 10, 235));
           text(dl, ImVec2(c.x + 3.0f, c.y), IM_COL32(20, 12, 30, 255), 9.0f,
-               Text::cstr(hard ? Text::Id::HudCastVolley : Text::Id::HudCastRally),
+               Text::cstr(atrophy ? Text::Id::WorldCastAtrophy
+                          : hard  ? Text::Id::HudCastVolley
+                                  : Text::Id::HudCastRally),
                false);
         }
       }

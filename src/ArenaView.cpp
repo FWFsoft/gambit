@@ -2,6 +2,8 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
+#include "CameraMoment.h"
+#include "RunEndingClient.h"
 
 #include <imgui.h>
 
@@ -25,6 +27,7 @@
 #include "EffectTracker.h"
 #include "Infusions.h"
 #include "Logger.h"
+#include "MeterLayout.h"
 #include "PresentationLayer.h"
 #include "Texture.h"
 #include "TextureManager.h"
@@ -235,6 +238,9 @@ ImU32 multiplyColor(ImU32 a, ImU32 b) {
                   ch(a, IM_COL32_A_SHIFT) * ch(b, IM_COL32_A_SHIFT) / 255);
 }
 
+// How long the Altar Fiend's roar shows after its cue lands (camera_moments.csv).
+constexpr float ROAR_SECONDS = 1.5f;
+
 // Contact shadow. `alpha` is relative: 0.35 is a body standing on the ground.
 void drawShadow(ImDrawList* dl, ImVec2 feet, float radius, float alpha = 0.35f) {
   if (!look.layer) {
@@ -338,6 +344,76 @@ ArenaView::ArenaView(ArenaClient* arena, ClientPrediction* prediction,
   // Picking up an infusion says what it is and what to do with it.
   EventBus::instance().subscribe<ItemPickedUpEvent>(
       [this](const ItemPickedUpEvent& e) { onLocalPickup(e.itemId); });
+}
+
+std::vector<Meters::LayoutWindow> ArenaView::meterLayout() const {
+  std::vector<Meters::LayoutWindow> out;
+  for (const auto& w : meterWindows) {
+    out.push_back({w.stat, w.segment, w.collapsed, w.locked, w.docked, w.x, w.y,
+                   w.w, w.h});
+  }
+  return out;
+}
+
+ArenaView::~ArenaView() { flushMeterLayout(); }
+
+void ArenaView::useMeterLayoutFile(const std::string& path) {
+  meterLayoutPath = path;
+  if (path.empty()) return;
+  std::vector<Meters::LayoutWindow> loaded;
+  std::string error;
+  if (Meters::loadLayout(path, static_cast<float>(Config::Screen::WIDTH),
+                         static_cast<float>(Config::Screen::HEIGHT), loaded,
+                         error)) {
+    meterWindows.clear();
+    nextMeterWindowId = 1;
+    for (const auto& l : loaded) {
+      MeterWindow w;
+      w.id = nextMeterWindowId++;
+      w.stat = l.stat;
+      w.segment = l.segment;
+      w.collapsed = l.collapsed;
+      w.locked = l.locked;
+      w.docked = l.docked;
+      w.x = l.x;
+      w.y = l.y;
+      w.w = l.w;
+      w.h = l.h;
+      w.place = !l.docked;  // a docked one is placed by the stack
+      meterWindows.push_back(w);
+    }
+    Logger::info("Meters: layout restored from " + path);
+  } else if (error != "no file") {
+    // One line, and the default layout stays (the next change replaces it).
+    Logger::info("Meters: ignoring " + path + " (" + error + "); default layout");
+  }
+  meterLayoutSeen = meterLayoutSaved = Meters::serializeLayout(meterLayout());
+}
+
+void ArenaView::flushMeterLayout() {
+  if (meterLayoutPath.empty()) return;
+  const std::string now = Meters::serializeLayout(meterLayout());
+  if (now == meterLayoutSaved) return;
+  if (Meters::saveLayout(meterLayoutPath, meterLayout())) {
+    meterLayoutSaved = now;
+  } else {
+    Logger::error("Meters: could not save " + meterLayoutPath);
+    meterLayoutSaved = now;  // do not retry every frame
+  }
+}
+
+// Called every frame the meters draw: writes once the layout has stayed
+// the same for a moment, so a drag is one write, not sixty a second.
+void ArenaView::keepMeterLayout() {
+  if (meterLayoutPath.empty()) return;
+  const std::string now = Meters::serializeLayout(meterLayout());
+  const double t = ImGui::GetTime();
+  if (now != meterLayoutSeen) {
+    meterLayoutSeen = now;
+    meterLayoutChangedAt = t;
+  } else if (now != meterLayoutSaved && t - meterLayoutChangedAt >= 0.6) {
+    flushMeterLayout();
+  }
 }
 
 void ArenaView::onLocalPickup(uint32_t itemId) {
@@ -677,22 +753,45 @@ std::string actionClip(const std::string& character, int slot,
     }
   }
   if (character == "Wade") {
-    // The server picks the punch (Arena::WadeForm); play what it threw.
-    switch (slot) {
-      case 0: {
-        static const char* PUNCHES[Arena::WadeForm::PunchCount] = {
-            "jab", "cross", "hook_L", "hook_R", "cross_body", "hook_body"};
-        return PUNCHES[variant < Arena::WadeForm::PunchCount ? variant : 0];
-      }
-      case 1:
-        return variant == Arena::WadeForm::RearUppercut ? "uppercut_R"
-                                                        : "uppercut_L";
-      case 2:
-        return variant == Arena::WadeForm::Haymaker ? "haymaker" : "slip";
-      case 3:
-        return "roll";
-      default:
-        return "cross";
+    // The server picks the form (Arena::WadeForm); play what it threw.
+    // Clips are Mixamo takes retargeted onto him
+    // (docs/design/wade-mixamo-list.md). The held states (on the canvas, on
+    // the stool, in the guard) are played from his kit bits instead; see
+    // wadeHeldClip.
+    switch (variant) {
+    case Arena::WadeForm::Jab:
+    case Arena::WadeForm::Paw:
+      return "jab";
+    case Arena::WadeForm::Cross:
+    case Arena::WadeForm::GuardRelease: // the counter out of the guard
+      return "cross";
+    case Arena::WadeForm::LeadHook:
+      return "hook_L";
+    case Arena::WadeForm::RearHook:
+      return "hook_R";
+    case Arena::WadeForm::BodyJab:
+    case Arena::WadeForm::BodyCross:
+      return "body";
+    case Arena::WadeForm::LiverShot:
+      return "liver";
+    case Arena::WadeForm::Uppercut:
+    case Arena::WadeForm::FinalRound:
+      return "uppercut";
+    case Arena::WadeForm::Step:
+      return "step";
+    case Arena::WadeForm::Slip:
+      return "slip";
+    case Arena::WadeForm::Guard:
+      return "guard";
+    case Arena::WadeForm::Sit:
+    case Arena::WadeForm::PickCall:
+      return "sit";
+    case Arena::WadeForm::KoNod:
+      return "ko_nod";
+    case Arena::WadeForm::Rise:
+      return "get_up";
+    default:
+      return "";
     }
   }
   if (character == "Suds") {
@@ -1108,6 +1207,7 @@ void ArenaView::render() {
   suitShownThisFrame = false;
 
   if (renderIntro(dt)) return;
+  if (renderEnding()) return;
   updateFog();
   // The background draw list sits under every ImGui window: the world.
   renderWorld(ImGui::GetBackgroundDrawList());
@@ -1149,6 +1249,15 @@ void ArenaView::renderWorld(ImDrawList* dl) {
       effectFx.kick(std::min(5.0f, 0.8f + held / 70.0f));
     }
     lastLocalHitStopMs = held;
+  }
+  // The Altar Fiend's roar shakes the screen lightly, fading with it. (There
+  // is no reduced-shake setting yet; this uses the same shake every effect
+  // does, so one setting will cover it when it comes.)
+  if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+    const float roarAge = v->cueAge("roar");
+    if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
+      effectFx.kick(0.5f + 2.5f * (1.0f - roarAge / ROAR_SECONDS));
+    }
   }
   // Big effect moments (detonations, corruptions) shake the world a little.
   ImVec2 shake = effectFx.shakeOffset();
@@ -1408,6 +1517,15 @@ void ArenaView::collectSight(std::vector<FogOfWar::Source>& out) const {
   if (arena->hasMatch()) {
     out.push_back({arena->match().shipX, arena->match().shipY, C::SHIP_SIGHT});
   }
+  // A scripted camera moment shows what it shows: the camera sees where it
+  // looks, so the thing it swings to (a boss in a dark room) is not hidden by
+  // the fog the crew has not walked into. The ground it passes stays
+  // explored, as if the crew had seen it.
+  if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+    if (v->active()) {
+      out.push_back({camera->x, camera->y, 900.0f / camera->zoom});
+    }
+  }
   if (out.empty()) {
     // Before the match exists (connecting): at least see around yourself.
     out.push_back({local.x, local.y, C::PLAYER_SIGHT});
@@ -1491,6 +1609,13 @@ void ArenaView::collectLights(
   namespace L = Config::Look;
   const float halfW = Config::Screen::WIDTH * 0.5f / camera->zoom;
   const float halfH = Config::Screen::HEIGHT * 0.5f / camera->zoom;
+  // The ending's b-roll flies over the open world in daylight: one wide pool
+  // lights the whole shot (the dungeon's own lights are far away).
+  if (RunEnding::scene().showing) {
+    const float radius = std::max(halfW, halfH * 2.0f) * 1.6f;
+    out.push_back({camera->x, camera->y, radius, 0.95f, 0.98f, 1.0f, 3.4f});
+    return;
+  }
   // Most important first: once the list is full the rest is dropped.
   // Pools are placed where the ground is drawn: lifted by its height.
   auto add = [&](float x, float y, float radius, Rgb c, float strength) {
@@ -1531,10 +1656,15 @@ void ArenaView::collectLights(
           std::abs(source.y - camera->y) > halfH + radius) {
         continue;
       }
+      // A place with its own light (an instance segment's ambient props)
+      // colours this wash and dims it, so its fires and glows carry the
+      // scene (INSTANCE0_NARRATIVE.md). Elsewhere: the cool default.
+      Rgb tint{C::SIGHT_LIGHT_R, C::SIGHT_LIGHT_G, C::SIGHT_LIGHT_B};
+      float scale = 1.0f;
+      ambientAt(source.x, source.y, tint, scale);
       out.push_back({source.x, source.y - liftAt(source.x, source.y), radius,
-                     C::SIGHT_LIGHT_R,
-                     C::SIGHT_LIGHT_G, C::SIGHT_LIGHT_B,
-                     C::SIGHT_LIGHT_STRENGTH, 1.0f});
+                     tint.r, tint.g, tint.b,
+                     C::SIGHT_LIGHT_STRENGTH * scale, 1.0f});
     }
   }
 
@@ -1716,12 +1846,24 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
       {0, 1, 0, 1, 1, 1},   // lower left
       {0, -1, 0, 0, 1, 0},  // upper right
   };
+  // A ledge: walkable ground that drops this many levels to the next tile
+  // gets a lit lip, so a terrace reads as high ground (Clarity).
+  constexpr int LEDGE_LEVELS = 2;
+  const ImU32 lip = IM_COL32(215, 205, 188, 120);
   for (int ty = y0; ty <= y1; ty++) {
     for (int tx = x0; tx <= x1; tx++) {
       if (grid->blockedTile(tx, ty)) continue;
       for (const Side& side : SIDES) {
         int nx = tx + side.dx, ny = ty + side.dy;
-        if (!grid->inBounds(nx, ny) || !grid->blockedTile(nx, ny)) continue;
+        if (!grid->inBounds(nx, ny)) continue;
+        if (!grid->blockedTile(nx, ny)) {
+          if (grid->levelOf(tx, ty) - grid->levelOf(nx, ny) >= LEDGE_LEVELS) {
+            ImVec2 a = corner(tx + side.ax, ty + side.ay);
+            ImVec2 b = corner(tx + side.bx, ty + side.by);
+            dl->AddLine(a, b, lip, 1.5f);
+          }
+          continue;
+        }
         ImVec2 a = corner(tx + side.ax, ty + side.ay);
         ImVec2 b = corner(tx + side.bx, ty + side.by);
         // Sea and lakes sit low (level 2 and under); anything else blocked
@@ -1736,6 +1878,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
 
 void ArenaView::drawGround(ImDrawList* dl) {
   drawBlockedEdges(dl);
+  drawExit(dl);
   const MatchStatePacket& match = arena->match();
   Arena::MatchPhase phase = arena->phase();
   bool fighting = phase == Arena::MatchPhase::Round ||
@@ -1878,8 +2021,11 @@ void ArenaView::drawGround(ImDrawList* dl) {
     float fadeOut = std::min(1.0f, (zone.lifeMs - zone.ageMs) / 400.0f);
     float alpha = std::max(0.0f, std::min(fadeIn, fadeOut));
     // Enemy hazards are outlined in red so "don't stand here" is unmistakable.
+    // An ink stroke under it keeps it readable on any lit floor (the
+    // altar's red, the pens' light): DECISIONS.md, telegraph contrast.
     ImU32 edge = zone.fromEnemy ? themeColor(VfxTheme::Danger, 0.8f * alpha)
                                 : themeColor(zone.theme, 0.7f * alpha);
+    const ImU32 inkEdge = IM_COL32(8, 4, 6, static_cast<int>(190 * alpha));
 
     if (zone.variant == Arena::JeffMode::BiomassZone) {
       // Remains of a slain enemy: a glowing heap that pulses brighter as it
@@ -1923,6 +2069,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
         dl->AddCircleFilled(p, r + zone.radius * 0.25f,
                             themeColor(zone.theme, 0.10f * alpha), 24);
       }
+      if (zone.fromEnemy) dl->AddCircle(centre, zone.radius, inkEdge, 48, 5.5f);
       dl->AddCircle(centre, zone.radius, edge, 48, 2.0f);
     } else if (zone.variant == 1) {
       // Pool
@@ -1932,6 +2079,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       dl->AddCircle(centre, zone.radius * ripple,
                     themeHot(zone.theme, 0.35f * alpha * (1.0f - ripple)), 32,
                     2.0f);
+      if (zone.fromEnemy) dl->AddCircle(centre, zone.radius, inkEdge, 32, 5.5f);
       dl->AddCircle(centre, zone.radius, edge, 32, 2.0f);
     } else {
       // Vortex: rotating arcs pulling inward
@@ -1954,15 +2102,19 @@ void ArenaView::drawGround(ImDrawList* dl) {
     float t = f.ageMs / f.lifeMs;
     if (f.kind == GameEventKind::TelegraphCircle) {
       ImVec2 centre = toScreen(f.x, f.y);
-      dl->AddCircleFilled(centre, f.value, themeColor(f.theme, 0.10f), 40);
+      dl->AddCircleFilled(centre, f.value, themeColor(f.theme, 0.14f), 40);
       dl->AddCircleFilled(centre, f.value * t, themeColor(f.theme, 0.26f), 40);
-      dl->AddCircle(centre, f.value, themeColor(f.theme, 0.95f), 40, 2.5f);
+      // Ink under a lifted rim: reads on any floor, red-lit or teal-lit.
+      dl->AddCircle(centre, f.value, IM_COL32(8, 4, 6, 200), 40, 7.0f);
+      dl->AddCircle(centre, f.value, themeRim(f.theme, 1.0f), 40, 3.0f);
     } else if (f.kind == GameEventKind::TelegraphCone) {
       ImVec2 origin = toScreen(f.x, f.y);
       float angle = std::atan2(f.y2, f.x2);
       float half = f.param * PI / 180.0f;
-      sector(dl, origin, f.value, angle, half, themeColor(f.theme, 0.10f),
-             themeColor(f.theme, 0.9f), 2.0f);
+      sector(dl, origin, f.value, angle, half, themeColor(f.theme, 0.14f),
+             IM_COL32(8, 4, 6, 200), 7.0f);
+      sector(dl, origin, f.value, angle, half, 0, themeRim(f.theme, 1.0f),
+             3.0f);
       sector(dl, origin, f.value * t, angle, half, themeColor(f.theme, 0.28f),
              0);
     }
@@ -2535,8 +2687,14 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
   float aimX = state.aimX, aimY = state.aimY;
   if (isLocal) {
     const Player& local = prediction->getLocalPlayer();
-    vx = local.vx;
-    vy = local.vy;
+    // Your own keys move you here first. With nothing pressed but the
+    // server moving you anyway (--autoplay drives the hero from the
+    // server, so a demo's hero slid in its idle pose), its velocity.
+    if (local.vx * local.vx + local.vy * local.vy > 1.0f ||
+        state.vx * state.vx + state.vy * state.vy <= 144.0f) {
+      vx = local.vx;
+      vy = local.vy;
+    }
     aimX = prediction->getAimX();
     aimY = prediction->getAimY();
   }
@@ -2810,6 +2968,30 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
         clip = rise;
         elapsed = sinceRise;
         anim.clip.clear();
+      }
+    }
+    if (!clip && state.characterId == Arena::CharacterId::Wade) {
+      // Held states come from his kit bits, not a cast: down on the canvas,
+      // on the stool, or holding the guard. Each plays its clip once and
+      // holds the last frame until the bit clears.
+      using namespace Arena::Tuning;
+      uint8_t held = (state.kitMode & WADE_DOWN_BIT)      ? WADE_DOWN_BIT
+                     : (state.kitMode & WADE_SITTING_BIT) ? WADE_SITTING_BIT
+                     : (state.kitMode & WADE_GUARD_BIT)   ? WADE_GUARD_BIT
+                                                          : 0;
+      WadeView& wv = wadeViews[state.playerId];
+      if (held != wv.held) {
+        wv.held = held;
+        wv.since = timeSeconds;
+      }
+      if (held != 0 && !dead) {
+        clip = actor->find(held == WADE_DOWN_BIT      ? "knockdown"
+                           : held == WADE_SITTING_BIT ? "sit"
+                                                      : "guard");
+        if (clip) {
+          elapsed = timeSeconds - wv.since;
+          anim.clip.clear();
+        }
       }
     }
     const bool gravonDrawn =
@@ -3329,6 +3511,28 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     drawTrainingDummy(dl, view, feet, hoverLight, targetRim);
     return;
   }
+  // An egg (INSTANCE_0.md: the plan's pale ovals). It is not a fight yet,
+  // so it is drawn as an egg, not as the Hatchling inside it: a pale shell
+  // with a slow green pulse where the brood stirs.
+  if ((view.state.flags3 & EnemyFlags3::Egg) != 0 && !view.dying) {
+    const float z = camera->zoom;
+    const float pulse =
+        0.5f + 0.5f * std::sin(timeSeconds * 2.2f + view.state.id * 1.7f);
+    drawShadow(dl, feet, 26.0f * z);
+    const ImVec2 c(feet.x, feet.y - 26.0f * z);
+    const ImVec2 r(19.0f * z, 26.0f * z);
+    // Leathery and dull (the world is dark; only the stirring glows).
+    dl->AddEllipseFilled(c, r, IM_COL32(150, 138, 108, 255));
+    dl->AddEllipseFilled(ImVec2(c.x + 4.0f * z, c.y + 6.0f * z),
+                         ImVec2(14.0f * z, 18.0f * z),
+                         IM_COL32(112, 102, 80, 255));
+    dl->AddEllipseFilled(ImVec2(c.x, c.y + 4.0f * z),
+                         ImVec2(9.0f * z, 13.0f * z),
+                         IM_COL32(110, 210, 60, static_cast<int>(110 + 110 * pulse)));
+    dl->AddEllipse(c, r, IM_COL32(20, 16, 14, 255), 0.0f, 0, 3.0f);
+    if (hoverLight != 0) dl->AddEllipse(c, r, hoverLight, 0.0f, 0, 3.0f);
+    return;
+  }
   bool confused = (view.state.flags & EnemyFlags::Confused) != 0;
   bool boss = kind == Arena::EnemyKind::Boss;
   // The Juggernaut's armour is open while it is staggered: drawn breached,
@@ -3357,7 +3561,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       channeler && (view.state.flags2 & EnemyFlags2::Interrupted) != 0;
   bool rallying = channeler && (view.state.flags2 & EnemyFlags2::Rallying) != 0;
   // The Warden and its prisoners (issue #108).
-  bool prisoner = kind == Arena::EnemyKind::VenoxaridPrisoner;
+  bool prisoner =
+      kind == Arena::EnemyKind::VenoxaridPrisoner && view.state.mob == 0;
   bool prisonerFreed =
       prisoner && (view.state.flags2 & EnemyFlags2::PrisonerFreed) != 0;
   bool wardenExposed = kind == Arena::EnemyKind::VenoxaridWarden && !view.dying &&
@@ -3393,7 +3598,6 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   bool diverMarking = diver && !view.dying && !diverLatched &&
                       view.state.state == static_cast<uint8_t>(EnemyState::Attack);
   // The H4 questions (#126).
-  const bool bruiserKind = kind == Arena::EnemyKind::VenoxaridBruiser;
   const bool hexTotemKind = kind == Arena::EnemyKind::VenoxaridHexTotem;
   const bool burnerKind = kind == Arena::EnemyKind::MagnarokBurner;
   const bool hexPlanted = hexTotemKind && !view.dying &&
@@ -3402,11 +3606,18 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       burnerKind && (view.state.flags2 & EnemyFlags2::BurnerQuenched) != 0;
   const char* actorName = breached ? "VenoxaridJuggernautBreached"
                           : burnerQuenched ? "MagnarokBurnerQuenched"
-                          // A Hex totem is carried in by a hexer (on a
-                          // Channeler's body) until it is planted.
+                          // A Hex totem is carried in by a hexer until it is
+                          // planted.
                           : hexTotemKind && !hexPlanted && !view.dying
-                              ? "VenoxaridChanneler"
+                              ? "VenoxaridHexer"
                               : Arena::enemyActorName(kind, elite);
+  // An instance mob with a sheet of its own (Boss 2's Overlord).
+  const char* ownMobActor =
+      view.state.mob != 0
+          ? Arena::instanceMobActor(static_cast<Arena::InstanceMob>(view.state.mob))
+          : nullptr;
+  if (ownMobActor && actorFor(ownMobActor)) actorName = ownMobActor;
+  else ownMobActor = nullptr;
   const ActorSheet* actor = actorFor(actorName);
   if (breached && !actor) actor = actorFor(Arena::enemyActorName(kind, elite));
   // An elite with its own sheet is already drawn at elite size, and a forge
@@ -3423,8 +3634,10 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   float scaleX = scale, scaleY = scale, rotation = 0.0f;
   float offsetX = 0.0f, offsetY = 0.0f;
   // The purple tint only marks the borrowed fallback body.
-  ImU32 tint = boss && !actor ? IM_COL32(200, 130, 255, 255)
-                              : IM_COL32(255, 255, 255, 255);
+  // (An instance boss wears its own tint instead, below.)
+  ImU32 tint = boss && !actor && view.state.mob == 0
+                   ? IM_COL32(200, 130, 255, 255)
+                   : IM_COL32(255, 255, 255, 255);
   int row = 0, frame = 0;
 
   if (sprite) {
@@ -3442,7 +3655,44 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     }
   }
 
-  if (!view.dying) {
+  // The Altar Fiend's roar (the camera moment's "roar" cue): he rears in his
+  // own windup pose (back, swollen, glowing), holds it shaking, and snaps
+  // forward as the sound ends; rings of light run out over the floor. The
+  // server holds his fight still meanwhile, so this is all the client's.
+  float roarAge = -1.0f;
+  if (!view.dying && view.state.mob ==
+                         static_cast<uint8_t>(Arena::InstanceMob::AltarFiend)) {
+    if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+      roarAge = v->cueAge("roar");
+    }
+  }
+  if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
+    // 0 to 1 rearing (0.35 s), held to 1.2 s, then released.
+    const float t = roarAge < 0.35f ? roarAge / 0.35f
+                    : roarAge < 1.2f ? 1.0f
+                                     : 1.0f - (roarAge - 1.2f) / 0.3f;
+    const float dir = view.faceLeft ? 1.0f : -1.0f;
+    offsetX += dir * 5.0f * t;
+    scaleX *= 1.0f + 0.10f * t;
+    scaleY *= 1.0f + 0.14f * t;
+    const int glow = static_cast<int>(130 * t);
+    tint = IM_COL32(255, 255 - glow, 255 - glow, 255);
+    if (roarAge >= 0.35f && roarAge < 1.2f) {
+      offsetX += std::sin(roarAge * 70.0f) * 2.5f;  // the held roar shakes him
+    }
+    // Three rings of light running out over the floor, one after another.
+    const float z = camera->zoom;
+    for (int i = 0; i < 3; i++) {
+      const float k = (roarAge - 0.18f * i) / 1.1f;
+      if (k <= 0.0f || k >= 1.0f) continue;
+      const float r = (60.0f + 640.0f * k) * z;
+      const int alpha = static_cast<int>(230.0f * (1.0f - k) * (1.0f - k));
+      dl->AddEllipse(feet, ImVec2(r, r * 0.5f),
+                     IM_COL32(255, 205, 140, alpha), 0.0f, 48, 5.0f * z);
+      dl->AddEllipse(feet, ImVec2(r * 0.97f, r * 0.485f),
+                     IM_COL32(255, 120, 60, alpha / 2), 0.0f, 48, 9.0f * z);
+    }
+  } else if (!view.dying) {
     if (view.attackMs > 0.0f && view.attackTotalMs > 0.0f) {
       // Windup: rear back, swell and glow toward the hit.
       float t = 1.0f - view.attackMs / view.attackTotalMs;
@@ -3469,6 +3719,22 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     if (view.hitFlashMs > 0.0f) {
       tint = IM_COL32(255, 110, 110, 255);
       scaleX *= 1.06f;
+    }
+  }
+
+  // An instance mob (INSTANCE_0.md) on a borrowed body: its own tint and
+  // size, so a Hatchling, a Coil Spawn or a boss reads as itself.
+  if (view.state.mob != 0) {
+    const Arena::InstanceMobDef& md = Arena::instanceMobDef(
+        static_cast<Arena::InstanceMob>(view.state.mob));
+    scale *= md.drawScale;  // a forge sheet's size
+    scaleX *= md.drawScale;
+    scaleY *= md.drawScale;
+    girth *= md.drawScale;
+    if (md.tint != 0) {
+      tint = multiplyColor(tint, IM_COL32((md.tint >> 16) & 255,
+                                          (md.tint >> 8) & 255, md.tint & 255,
+                                          255));
     }
   }
 
@@ -3560,12 +3826,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     tint = multiplyColor(tint, IM_COL32(255, 245, 210, 255));
   }
 
-  // The H4 questions (#126) borrow other enemies' bodies until their
-  // models are made: each gets its own tint, and its mechanic is drawn on
-  // the ground, so none reads as the enemy it borrows from.
-  if (bruiserKind) {
-    tint = multiplyColor(tint, IM_COL32(255, 135, 125, 255));
-  }
+  // The H4 questions (#126): each one's mechanic is drawn on the ground.
   if (hexTotemKind && !view.dying) {
     const int debuff = (view.state.flags2 & EnemyFlags2::HexDebuffMask) >>
                        EnemyFlags2::HexDebuffShift;
@@ -3574,9 +3835,6 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     const ImU32 col = debuff == 0   ? IM_COL32(120, 190, 255, 255)
                       : debuff == 1 ? IM_COL32(185, 135, 255, 255)
                                     : IM_COL32(255, 85, 85, 255);
-    // The hexer carrying it is a Channeler's body: violet, so it does not
-    // read as a Channeler.
-    if (!hexPlanted) tint = multiplyColor(tint, IM_COL32(205, 150, 255, 255));
     if (hexPlanted) {
       const float pulse = 0.5f + 0.5f * std::sin(view.animTime * 3.0f);
       const float r = Arena::Tuning::HEX_FIELD_RADIUS;
@@ -3732,6 +3990,14 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     } else if (view.dying) {
       clip = actor->find("death");
       elapsed = view.deathMs / 1000.0f;
+    } else if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
+      // The roar is his windup (claws wide, core bare): up, held, down.
+      clip = actor->find("attack");
+      if (clip) {
+        const float up = roarAge < 1.2f ? std::min(1.0f, roarAge / 0.35f)
+                                        : 1.0f - (roarAge - 1.2f) / 0.3f;
+        forced = static_cast<int>(std::max(0.0f, up) * clip->frames * 0.45f);
+      }
     } else if (view.attackMs > 0.0f || view.strikeMs > 0.0f) {
       // Hold the coil for the whole telegraph, then strike when it lands.
       clip = actor->find("attack");
@@ -4041,7 +4307,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
     float depth;
     int kind;  // 0 player, 1 enemy, 2 pickup, 3 ship, 4 Nyx's CRT, 5 swarm,
                // 6 Gravon's blade on a carrier's back, 7 a terrain rock,
-               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece
+               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece,
+               // 11 a shut instance door
     const void* ptr;
     uint32_t id;
     float x, y;
@@ -4155,6 +4422,14 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       items.push_back({shape.aabb.y + shape.aabb.height, 7, &shape, 0,
                        shape.aabb.x, shape.aabb.y});
     }
+    // Instance doors that are shut (they draw nothing once open).
+    for (const CollisionShape& shape : solid->getShapes()) {
+      if (!solid->isClosedDoor(shape)) continue;
+      const float cy = shape.aabb.y + shape.aabb.height * 0.5f;
+      items.push_back({cy, 11, &shape,
+                       static_cast<uint32_t>(CollisionSystem::doorOf(shape)),
+                       shape.aabb.x + shape.aabb.width * 0.5f, cy});
+    }
   }
 
   // The hull is a long diagonal, so one depth cannot place everything
@@ -4228,6 +4503,10 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       case 10:
         drawObjectiveSite(dl, *static_cast<const ClientObjective*>(item.ptr),
                           item.id);
+        break;
+      case 11:
+        drawDoor(dl, *static_cast<const CollisionShape*>(item.ptr),
+                 static_cast<int>(item.id));
         break;
       case 7: {
         const auto& rock = *static_cast<const CollisionShape*>(item.ptr);
@@ -4655,6 +4934,55 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
          IM_COL32(255, 70, 60, 255), 17.0f, Text::cstr(Text::Id::WorldDiverWarning));
   }
 
+  // Hellbrand (the Altar Fiend): a burning sigil on every branded hero, the
+  // ring closing as the burst nears, the stacks and seconds over them, and
+  // for your own hero, the cure. Everyone sees it, so a friend can be told
+  // where the Sweep lands.
+  for (const auto& [id, view] : arena->players()) {
+    const PlayerState& state = view.state;
+    if (state.hellbrand == 0 || state.health <= 0.0f) continue;
+    if (!view.hasPosition && id != me) continue;
+    float vx = view.x, vy = view.y;
+    if (id == me) {
+      vx = local.x;
+      vy = local.y;
+    }
+    ImVec2 feet = toZoomedScreen(vx, vy);
+    const float left = std::min(1.0f, state.hellbrandSecs /
+                                          (Arena::Tuning::Inst::ALT_BRAND_MS / 1000.0f));
+    const float heat = std::min(1.0f, state.hellbrand /
+                                          static_cast<float>(Arena::Tuning::Inst::ALT_BRAND_MAX));
+    const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * (6.0f + 10.0f * (1.0f - left)));
+    const float r = (34.0f + 30.0f * left) * camera->zoom;
+    dl->AddCircleFilled(feet, r, IM_COL32(200, 30, 20, static_cast<int>(30 + 50 * heat)), 32);
+    dl->AddCircle(feet, r, IM_COL32(255, 110, 40, static_cast<int>(150 + 105 * pulse)),
+                  32, 2.0f + 2.0f * heat);
+    // The brand itself: an inked, inverted triangle with a bar.
+    const CharacterDefinition* heroDef =
+        CharacterRegistry::instance().getCharacter(state.characterId);
+    const ActorSheet* heroActor = heroDef ? actorFor(heroDef->name) : nullptr;
+    float height = (heroActor ? heroActor->pivotY * 0.82f : 60.0f) * camera->zoom;
+    ImVec2 sigil(feet.x, feet.y - height - 30.0f);
+    const float s = 11.0f;
+    const ImU32 ink = IM_COL32(14, 6, 8, 255);
+    const ImU32 fire = IM_COL32(255, static_cast<int>(150 - 90 * heat), 40, 255);
+    ImVec2 a(sigil.x - s, sigil.y - s * 0.7f), b(sigil.x + s, sigil.y - s * 0.7f),
+        c(sigil.x, sigil.y + s);
+    dl->AddTriangleFilled(a, b, c, ink);
+    dl->AddTriangle(a, b, c, fire, 2.5f);
+    dl->AddLine(ImVec2(sigil.x - s * 0.5f, sigil.y - s * 0.15f),
+                ImVec2(sigil.x + s * 0.5f, sigil.y - s * 0.15f), fire, 2.0f);
+    const std::string label = Text::fmt(
+        Text::Id::WorldHellbrand, {{"stacks", static_cast<int>(state.hellbrand)},
+                                   {"seconds", static_cast<int>(state.hellbrandSecs)}});
+    text(dl, ImVec2(sigil.x, sigil.y - s - 20.0f), fire, 15.0f, label.c_str());
+    if (id == me) {
+      text(dl, ImVec2(sigil.x, sigil.y - s - 38.0f),
+           IM_COL32(255, 230, 200, static_cast<int>(180 + 75 * pulse)), 14.0f,
+           Text::cstr(Text::Id::WorldHellbrandCure));
+    }
+  }
+
   // Enemies: health bar once hurt (always for elites and the boss)
   for (const auto& [id, view] : arena->enemies()) {
     if (view.dying) continue;
@@ -4671,17 +4999,30 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       continue;
     }
     bool elite = (view.state.flags & EnemyFlags::Elite) != 0;
-    const ActorSheet* enemyActor =
-        actorFor(Arena::enemyActorName(kind, elite));
+    const char* mobActor =
+        view.state.mob != 0
+            ? Arena::instanceMobActor(static_cast<Arena::InstanceMob>(view.state.mob))
+            : nullptr;
+    const ActorSheet* enemyActor = mobActor ? actorFor(mobActor) : nullptr;
+    if (!enemyActor) enemyActor = actorFor(Arena::enemyActorName(kind, elite));
     bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
     float spriteHeight = enemyActor ? enemyActor->pivotY * enemyActor->scale * 0.72f
                                     : (sprite ? sprite->cellH : 40);
+    // An egg shows nothing over it: it is not a fight yet.
+    if ((view.state.flags3 & EnemyFlags3::Egg) != 0) continue;
+    const float mobScale =
+        view.state.mob != 0
+            ? Arena::instanceMobDef(
+                  static_cast<Arena::InstanceMob>(view.state.mob))
+                  .drawScale
+            : 1.0f;
     float height = spriteHeight * (enemyActor ? 1.0f : def.drawScale) *
-                   (elite && !ownEliteArt ? 1.22f : 1.0f) * camera->zoom;
+                   mobScale * (elite && !ownEliteArt ? 1.22f : 1.0f) *
+                   camera->zoom;
     float top = feet.y - height - 8.0f;
     bool hurt = view.state.health < view.state.maxHealth - 0.5f;
     // A prisoner shows only the debuffs moved onto it (pips below).
-    bool isPrisoner = Arena::isPrisoner(kind);
+    bool isPrisoner = Arena::isPrisoner(kind) && view.state.mob == 0;
     bool juggernaut = kind == Arena::EnemyKind::VenoxaridJuggernaut ||
                       kind == Arena::EnemyKind::VenoxaridBehemoth ||
                       kind == Arena::EnemyKind::VenoxaridChanneler ||
@@ -4691,7 +5032,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     }
     // The Warden: "CHAINED" while its prisoners shield it, "EXPOSED" once
     // they are all free (issue #108).
-    if (kind == Arena::EnemyKind::VenoxaridWarden) {
+    if (kind == Arena::EnemyKind::VenoxaridWarden && view.state.mob == 0) {
       bool exposed = (view.state.flags2 & EnemyFlags2::WardenExposed) != 0;
       text(dl, ImVec2(feet.x, top - 26.0f),
            exposed ? IM_COL32(255, 150, 70, 255) : IM_COL32(175, 175, 190, 255),
@@ -4756,6 +5097,20 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     // left of the health bar's row. Enemies on no hero have none.
     bool fighting = view.state.state == static_cast<uint8_t>(EnemyState::Chase) ||
                     view.state.state == static_cast<uint8_t>(EnemyState::Attack);
+    // Taunted: "TAUNTED" over it, popping in when the taunt lands, so the
+    // Defender's moment reads in the fight. White: for a tick after the
+    // taunt its target can still be the hero it was on.
+    if (fighting && (view.state.flags2 & EnemyFlags2::Taunted) != 0) {
+      const double now = ImGui::GetTime();
+      auto since = tauntSince.try_emplace(id, now).first;
+      const float age = static_cast<float>(now - since->second);
+      const float pop = std::max(0.0f, 1.0f - age / 0.35f);
+      text(dl, ImVec2(feet.x, top - 28.0f - 6.0f * pop),
+           IM_COL32(255, 255, 255, 255),
+           14.0f + 10.0f * pop, Text::cstr(Text::Id::EnemyTaunted));
+    } else {
+      tauntSince.erase(id);
+    }
     if (fighting && view.state.targetId != 0 && detail) {
       auto holder = arena->players().find(view.state.targetId);
       if (holder != arena->players().end()) {
@@ -4807,6 +5162,44 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
         text(dl, ImVec2(head.x, head.y - 2.0f),
              hexer ? IM_COL32(200, 120, 255, 255) : IM_COL32(255, 120, 80, 255),
              15.0f, hexer ? "VOLLEY!" : "RALLIED!");
+      }
+    }
+    // The Brood Overlord's Toxic Atrophy: three hard casts in a row that
+    // hit the whole crew. Its only cast, and the one the fight is about,
+    // so it gets the biggest bar in the game: a Hexer's violet in a silver
+    // frame (only an Interrupt stops it), with its name and "INTERRUPTED" when
+    // kicked.
+    if (view.state.mob ==
+        static_cast<uint8_t>(Arena::InstanceMob::BroodOverlord)) {
+      // Its head is often above the screen (it is tall): the bar stays on
+      // screen, under the zone panel.
+      const float w = 180.0f, h = 12.0f;
+      ImVec2 head(
+          std::clamp(feet.x, w * 0.5f + 12.0f,
+                     Config::Screen::WIDTH - w * 0.5f - 12.0f),
+          std::clamp(top - 48.0f, 112.0f,
+                     static_cast<float>(Config::Screen::HEIGHT) - 160.0f));
+      if ((view.state.flags2 & EnemyFlags2::Channeling) != 0) {
+        // A dark plate under the name and bar: the ground here is light.
+        dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 44, head.y - 32),
+                          ImVec2(head.x + w * 0.5f + 44, head.y + h + 10),
+                          IM_COL32(10, 6, 16, 200), 5.0f);
+        dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 5, head.y - 5),
+                          ImVec2(head.x + w * 0.5f + 5, head.y + h + 5),
+                          IM_COL32(225, 230, 245, 255), 3.0f);
+        dl->AddRectFilled(ImVec2(head.x - w * 0.5f - 2, head.y - 2),
+                          ImVec2(head.x + w * 0.5f + 2, head.y + h + 2),
+                          IM_COL32(20, 14, 6, 230), 2.0f);
+        bar(dl, ImVec2(head.x - w * 0.5f, head.y), w, h,
+            view.state.windup / 255.0f, IM_COL32(190, 110, 255, 255));
+        text(dl, ImVec2(head.x, head.y - 20.0f), IM_COL32(225, 200, 255, 255),
+             17.0f, Text::cstr(Text::Id::WorldCastAtrophy));
+      } else if ((view.state.flags2 & EnemyFlags2::Interrupted) != 0) {
+        dl->AddRectFilled(ImVec2(head.x - 80, head.y - 12),
+                          ImVec2(head.x + 80, head.y + 16),
+                          IM_COL32(10, 6, 16, 200), 5.0f);
+        text(dl, ImVec2(head.x, head.y - 6.0f), IM_COL32(255, 255, 255, 255),
+             19.0f, "INTERRUPTED");
       }
     }
     // A Brute's Crushing Blow (Mythic+ spike): the Defender's cue for a

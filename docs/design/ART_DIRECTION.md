@@ -425,8 +425,27 @@ one per role, each told apart by body plan and pose, not just size:
   carry the genus glow. Channelling, its arms open in a wide V either
   side of the halo. (The brief's hype man with a megaphone was dropped
   for this model.)
-- **Bruiser: the Elite.** The Bruiser role uses the existing Elite body
-  (decided 2026-11-28); no new model.
+- **Bruiser: one giant fist.** As tall as the Elite and much wider,
+  hunched, the head sunk between spiked shoulders. Lopsided: the right
+  forearm and fist, cast in iron and chained, are twice the left and hang
+  by his knees. The fist swings the haymaker. (Until 2026-12-19 he borrowed
+  the Elite's body, tinted red.)
+- **Hexer: the totem bearer.** Small, skinny and stooped under a tall empty
+  carrying rack that rises well above its head, hooks and chains hanging
+  from it. Same cult and colours as the Channeler; the square rack against
+  its round halo tells them apart. One hand on a strap, the other arm out.
+- **Cutter: the hood and two hooks.** Lean and fast where the Elite is an
+  armoured brawler. A peaked bone-white hood, bare arms in white ritual
+  paint, a big hooked sickle in each fist, held wide. Crouched forward.
+- **Altar Chosen: the priest.** Tall, upright and narrow: a split bone
+  mitre, a blank mask, a robe to the floor with no feet showing, so it
+  glides. The right arm holds a smoking green censer straight out; raised
+  high, it is casting. The Hexers crouch; this one stands.
+- **Altar Fiend: the thing in the altar.** Gaunt, long-armed, claws at its
+  knees, a crown of broken standing stones and horn. Grey-black basalt lit
+  from inside by the altar's red, broken shackles on both wrists. No
+  clothes, no weapon, no human stance: never a hero. Both claws thrown wide
+  over the crown, the core in its ribs bared, is every windup.
 - **Juggernaut: the wall.** Twice a hero, upright and top-heavy, in purple
   riot plate bolted from scrap: a chest slab with the gang's glyph, stacked
   square pauldrons, plated shins, flat where the Elite is spiked. A second

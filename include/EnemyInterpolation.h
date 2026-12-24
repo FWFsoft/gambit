@@ -27,6 +27,10 @@ class EnemyInterpolation {
   // Update enemy state from network packet
   void updateEnemyState(const NetworkEnemyState& state);
 
+  // The connection was lost and made again: drop every enemy; the new
+  // session's updates bring back the ones still standing.
+  void resetForReconnect();
+
   // Remove enemy (when died or despawned)
   void removeEnemy(uint32_t enemyId);
 

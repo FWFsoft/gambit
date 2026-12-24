@@ -52,7 +52,9 @@ struct World {
     for (uint32_t id : {P1, P2}) {
       Player p;
       p.id = id;
-      p.characterId = Arena::CharacterId::Wade;
+      // A plain Striker with no death save of his own (Wade's Beat the
+      // Count would keep a "dead" hero up in these tests).
+      p.characterId = Arena::CharacterId::Nolan;
       p.x = id == P1 ? 0.0f : 60.0f;
       p.y = 0.0f;
       players[id] = p;

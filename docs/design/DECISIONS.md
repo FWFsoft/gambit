@@ -82,6 +82,3473 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`--tier3-cap`, `--hv-max`), `tests/test_infusions.cpp`,
   `tests/test_cpu_builds.cpp`, `assets/text/en.txt`.
 
+---
+
+## 2026-12-24: Wade's damage raised to about Mina's (first pass)
+- **Decision:** Wade's damage numbers go up so a run's total comes close to
+  Mina's. Old to new: Pawing Jab 8 to 20, Jab 14 to 60, Cross 30 to 185,
+  Hook 22 to 175 an enemy, Body Jab 10 to 45, Body Cross 22 to 110, Liver
+  Shot 25 + 15 a stack to 125 + 75, Power Shot 90 to 430, 1-2-3's last Hook
+  +20% to +50%, 2-3-2's caps 90 and 150 to 390 and 650, Guard's release
+  30 + 60% (cap 120) to 130 + 260% (cap 520). Nothing else moved: not gas,
+  cooldowns, procs or momentum, and no other hero.
+- **Pillars:** Creative Builds & Dynamic Play serves: Wade becomes a real
+  pick next to Mina, with no button over 36% of his damage. Strategic Crunch
+  serves: Hook for the pack or Cross and finishers for the priority target is
+  now a choice with weight. Comradery trades a little: he takes a bigger
+  share of a fixed pool of enemy health, so the other three heroes' totals
+  drop. Clarity: neutral, but his numbers on screen are 2.5 to 8 times
+  bigger.
+- **Why:** Noah's call (Dec 24): "make Wade deal similar DPS/damage to
+  Mina". Instance sim, seeds 1 to 8, with Volgore, Isaac and Zephyr:
+  - Total a run: Mina 206,941; Wade 71,026 before, 198,967 after (4% under).
+  - Trash damage a second: Mina 342; Wade 58 before, 250 after.
+  - Boss-fight damage a second: Mina 111; Wade 57 before, 231 after.
+  - Boss kills (Juggernaut, Brood Overlord, Altar Fiend): Mina's crew 99,
+    90, 121 s; Wade's 106, 137, 131 s before, 59, 86, 67 s after.
+  - Runs won: 8 of 8 in all three, no deaths. Over 104 seeds (1 to 104):
+    Mina 2 wipes, Wade before 5, Wade after 6; nearly all start with Isaac
+    dying.
+  Calls made here, for review:
+  - Matching her total while she stays ahead on packs means he is about
+    twice her damage in boss fights, and the last boss falls in about half
+    the time. If that is too fast, lower Liver Shot and Power Shot first.
+  - A Hook of 200 with a Cross of 135 also matched her total. Rejected: it
+    made the Hook his best punch on one target too, against Noah's "the
+    Cross is his biggest single-target hit".
+  - Guard and 2-3-2 were scaled with the rest, but the CPU almost never uses
+    one and has not taken the other, so they are untested.
+  - The CPU plays both heroes; a player's Wade or Mina may land elsewhere.
+- **Status:** Built, needs review (requested by Noah; the values are not
+  Noah's)
+- **Where:** `include/config/WadeConfig.h`, `docs/design/wade-kit.md`,
+  `assets/text/en.txt`; the per-hit log behind the target counts is in
+  `tests/sim_metrics.h`
+
+---
+
+## 2026-12-24: Loading a run no longer drops players from the host
+- **Decision:** while a client reads a run's art (about 7 s on a fast PC, on
+  its main thread) it answers the server after each sheet, so the server
+  keeps its place. Nothing the game hears is acted on until loading is done.
+- **Pillars:** Comradery in Competition: friends stay in the run they started
+  together. Clarity: no "Connection lost" at the start of a run.
+- **Why:** a server drops a client that is silent for 5 s or more. In the
+  first two-client test on one PC both players were dropped as the run began.
+  Rejected: a longer server timeout, which would leave a hero whose player
+  really is gone standing idle for longer before a CPU takes over. The screen
+  still stands still while it loads; loading in the background is a bigger
+  change.
+- **Status:** Built, needs review
+- **Where:** `INetworkTransport::keepAlive`, `TextureManager::onLoaded`,
+  `src/client_main.cpp`, `tests/test_loading_keepalive.cpp`
+
+## 2026-12-24: Wade's The Final Round is his rotation at double speed (Noah's design)
+- **Decision:** The Final Round (R) is now 12 s of halved cooldowns and a
+  halved GCD (0.6 s to 0.3 s), and nothing else. Every cooldown that starts
+  in the window is halved (Q W E, Shift-Q W E, Shift-D, F, Shift-F, Shift-R);
+  R's own 100 s, the Pawing Jab's swing and Footwork's charges are not.
+  Removed: no fatigue, momentum held on top, half gas costs, and the free
+  Power Shot at the end of called combos. Kept: when it ends he is fully
+  tired until he next sits in the corner, and the 100 s cooldown. Wade's CPU
+  pilot presses it as a damage window (as before: a boss, a big target or a
+  pack of four or more) and, inside it, throws the Power Shot whenever he is
+  on top, to spend the momentum down. No other number changed.
+- **Pillars:** Strategic Crunch serves: inside the window gas and fatigue
+  still bite, so he must choose what to spend the doubled tempo on, which
+  is Noah's intent ("force him to actually fatigue and spend the momentum
+  down"). Creative Builds & Dynamic Play serves: it doubles whatever
+  rotation the player has built ("take their rotation they have mastered
+  and 2x it") instead of adding its own effects. Clarity: a visible damage
+  window (see the numbers); one risk, flagged below. Comradery: neutral.
+- **Why:** Noah's call (Dec 24): "I don't think he needs those effects with
+  the new design". Numbers (instance sim, 8 seeds, Volgore, Isaac, Wade,
+  Zephyr; main before, this change after): Wade's DPS 58.2 ± 4.2 before,
+  58.1 ± 1.9 after; runs won 8 of 8 both; deaths 0 both. Inside the windows
+  Wade averages about 80 damage a second against 54 outside (×1.49 across
+  the 8 seeds, ×1.32 to ×1.66 per seed); the old Final Round's windows were
+  ×1.69. Power Shot presses 68.5 to 90.8 a run. Calls made here, for review:
+  - "Halved" means a cooldown that starts inside the window is halved; one
+    already running when R is pressed keeps its time. The auto-attack's
+    swing is left alone (it is not a pressed ability).
+  - The pilot's new rule (Power Shot whenever on top in the window) is mine,
+    to make it a damage window; the press rule for R is unchanged.
+  - Clarity risk: the HUD's cooldown sweeps are drawn against the full
+    cooldown, so a halved one starts half done and the GCD sweep starts at
+    half. Not changed here.
+- **Status:** Built, needs review (requested by Noah)
+- **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`,
+  `include/config/WadeConfig.h`, `docs/design/wade-kit.md`,
+  `assets/text/en.txt`, `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`;
+  the windows are kit spans in the sim and are shaded on the chart
+  viewer's damage chart (`tools/sim_charts/index.html`)
+
+---
+
+## 2026-12-24: Host a co-op run from your own Linux PC, without root
+- **Decision:** `tools/host/coop.sh` builds main in its own clone, runs
+  `./Server --instance` on UDP 1234 as a user service, and prints the
+  Tailscale name (or address) to give the others and which Windows zip matches
+  the build. `--play` opens the host's own game in admin mode, so two people
+  can start and CPU heroes take the other seats. Running it again never
+  restarts a server that is up; `--update` does. `setup.sh` prints the
+  Tailscale name too.
+- **Pillars:** Tooling only. Supports Comradery in Competition: two friends
+  can get into a run together without anyone typing a server command.
+- **Why:** `setup.sh` is for an always-on Debian box: it needs root and apt,
+  and the first host's PC runs Arch. The server never moves to a newer main by
+  itself, because every player needs the same build and main moves daily. It
+  does not start on a PC with a public internet address.
+- **Status:** Built, needs review
+- **Where:** `tools/host/coop.sh`, `tools/host/setup.sh`,
+  `tools/host/README.md`, `.github/workflows/host-setup.yml`
+
+## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
+- **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2
+  can land their second Cross inside the 1.2 s combo window. It stays on
+  the GCD (0.6 s) and keeps its 15 gas. No other number changed.
+- **Pillars:** Creative Builds & Dynamic Play serves: two of the seven
+  corner combos could not finish without a Footwork step, so an offer
+  holding them was a dead pick; now every combo can pay its reward.
+  Strategic Crunch: gas and the GCD now pace the Cross instead of a
+  cooldown, so spamming it costs gas that the rest of the call needs; the
+  cooldown no longer forces the W-or-something-else choice (a trade).
+  Comradery in Competition: neutral. Clarity: neutral (the Cross icon
+  shows only the GCD sweep, which is the truth).
+- **Why:** Noah's call (Dec 23), resolving the conflict logged in the entry
+  below. Calls made here, for review:
+  - The Body Cross (Shift-W) keeps its own 2 s cooldown (a new constant,
+    `BODY_CROSS_COOLDOWN_MS`, same value), and the two no longer share a
+    cooldown: sharing one that is zero would have wiped the Body Cross's.
+    The Jab and Hook pairs still share theirs.
+  - The CPU pilot used to drop a plan with two Crosses unless it held a
+    Footwork charge; that guard existed only for the old cooldown and is
+    gone. The pilot saw a punch go out by its key's cooldown rising; it now
+    also counts the GCD starting, since a Cross starts no cooldown.
+  - The pilot's stool ranking is unchanged: it still takes 2-3-2 and
+    2-1B-2 only when nothing else is offered. That ranking was set when
+    they could not finish; it is left for review.
+- **Sim:** 8 seeds (`--seed 1 --seeds 8 --bots Volgore,Isaac,Wade,Zephyr`),
+  main then this change: all 8 runs won both times, no wipes or deaths.
+  Wade DPS 58.8 ±1.5 then 58.2 ±4.2 (noise); Cross presses a run 83 then
+  69, its damage share 5.3% then 4.2%. 2-3-2 and 2-1B-2 were offered about
+  13-14 times a run and picked 0 times in both batches (the pilot's stool
+  ranking), so the sim does not exercise them finishing; the kit and pilot
+  tests do.
+- **Status:** Accepted (requested by a human); calls above need review
+- **Where:** `include/config/WadeConfig.h`, `src/ArenaData.cpp`,
+  `src/WadeKit.cpp`, `src/WadePilot.cpp`, `assets/text/en.txt`,
+  `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`,
+  `docs/design/wade-kit.md`
+
+## 2026-12-23: Wade's procs, finishers and corner combos (Noah's Dec 23 design)
+- **Decision:** built Noah's Dec 23 design as written; every number in it is
+  a first pass, not Noah's, and lives in `include/config/WadeConfig.h`.
+  - Liver Shot and Power Shot are finishers: in no combination, pressed
+    only on a proc, for max damage, or against overcapping.
+  - Procs (Hook has none): Jab 15% resets Power Shot and makes it 20%
+    harder; Cross 20% makes the next Power Shot free (no momentum); Body
+    Jab 15% resets Liver Shot and counts each stack 20% harder; Body Cross
+    20% makes the next Liver Shot leave half its stacks.
+  - Seven corner combos, rewards on the last punch: 1-1-2 (head buff
+    stack, +3% Jab/Cross proc chance, max 5, until the corner), 1-2-3
+    (Hook 20% harder, 10 targets), 2-3-2 (3% max health capped 90 plus 8%
+    missing capped 150), 1H-1B-1H (a head and a body buff stack), 1B-2B
+    (+2 Worn Down), 1-1B-2B (body buff stack, +3% Body Jab/Body Cross proc
+    chance), 2-1B-2 (3 s off Slip and Guard).
+  - The corner offers three, weight 1 each; once one of 1-1-2, 1H-1B-1H,
+    1-1B-2B is drawn the other two drop to a quarter for that offer.
+  - The CPU pilot takes the called combo as filler, fires finishers only
+    by those rules and names the rule on each press.
+- **Pillars:** Creative Builds & Dynamic Play (procs and buff families make
+  each corner offer change how he plays, and no fixed combo is always
+  right); Strategic Crunch (each offer is a choice between damage now,
+  proc fishing and utility); Clarity is traded against: procs show only
+  as a ring on Wade, and the HUD shows neither waiting procs nor buff
+  stacks yet.
+- **Why:** Noah's design, requested by a human as written. Calls made here
+  for review (also in `docs/design/wade-kit.md`): a finisher neither
+  extends nor breaks a combination; procs do not stack and survive the
+  corner; the free Power Shot can be thrown off the top; half the stacks
+  rounds down and keeps their timer; the 2-3-2 execute is added after the
+  general call reward (+12 momentum, last punch 25% harder, kept); buff
+  stacks clear on the stool; the old calls "work the body", "body, body,
+  then the hook" and "1-2, then move" are gone with their leans, the three
+  surviving calls keep theirs; pilot thresholds +90 momentum, under 1.5 s
+  of stacks left, stacks piling past 5. **Conflict:** 2-3-2 and 2-1B-2
+  throw the Cross twice in three punches, but the Cross cools 2 s and the
+  window after the middle punch is 1.2 s, so only a Footwork step lands
+  the second Cross. Built as written, no number changed; the pilot ranks
+  both last. (Resolved Dec 23: the Cross has no cooldown, entry above.)
+- **Status:** Accepted (requested by a human; numbers first pass, calls above need review)
+- **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`, `include/config/WadeConfig.h`,
+  `include/ArenaData.h`, `src/ArenaHud.cpp`, `assets/text/en.txt`,
+  `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`,
+  `tools/sim_charts/` (kit-counter card), `docs/design/wade-kit.md`
+
+## 2026-12-22: Wade's ability icons
+- **Decision:** Wade's twelve buttons, the Pawing Jab and his Beat the
+  Count passive use the human-made icon sheet (14 tiles, cropped square to
+  128 px like Volgore's, Zephyr's and Isaac's): `assets/ui/abilities/wade_*.png`.
+  No number, pilot rule or text changed.
+- **Pillars:** Clarity: the HUD and the sim timeline show what each button
+  is at a glance instead of a text tile.
+- **Why:** a human supplied the sheet and asked for it to be wired in. The
+  tiles on the sheet were a few pixels taller than wide, so each is centre
+  cropped to a square (a few pixels off the top and bottom), not stretched.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (Wade's `KitInfo`), `assets/ui/abilities/`
+
+## 2026-12-22: Wade's pressed abilities are on the GCD
+- **Decision:** All twelve of Wade's pressed abilities trigger and wait on
+  the global cooldown, the same 0.6 s (`Arena::GLOBAL_COOLDOWN_MS`) the
+  other twelve-slot heroes use: Jab, Cross, Hook, Body Jab, Body Cross,
+  Liver Shot, Footwork, Slip, Power Shot, Go to the Corner, The Final Round
+  and Guard. The Pawing Jab, his auto-attack, stays off it. No damage, gas
+  or cooldown number changed.
+- **Pillars:** Clarity: one press at a time reads on the timeline and on
+  screen; before this, several punches could land in the same tick.
+  Strategic Crunch: each 0.6 s is now a choice of one button, not all the
+  ready ones. Comradery: neutral. Creative Builds: no button goes over half
+  his damage (Hook is the top at 22%). It
+  trades against Dynamic Play for this kit: Slip and Footwork were
+  reactions (off the GCD, no action lock) and now cost a GCD and wait on
+  one, so a slip right after a punch is gone. Footwork's step stretches the
+  combination to 0.55 s after it (0.15 s step + 0.4 s grace), less than the
+  GCD, so that stretch can no longer be used: a punch after a step counts
+  only if the combination's own 1.2 s window is still open.
+- **Why:** Asked for by Noah ("ensure his moves are all on the GCD"). The
+  8-seed instance sim (seeds 1-8, Volgore, Isaac, Wade, Zephyr, with the PR
+  #303 logging) moves Wade from 73.6 ± 3.6 to 57.5 ± 1.6 DPS; every run is
+  still won, with no deaths. Gaps under 0.6 s between his presses fall from
+  5561 to 198, and those 198 are all calls taken on the stool. No numbers
+  were re-tuned for the change.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/ArenaData.cpp` (Wade's `KitInfo`),
+  `tests/test_wade_kit.cpp`, `docs/design/wade-kit.md`
+
+## 2026-12-20: A CPU pilot for Wade (tutorials, admin mode, the sim)
+- **Decision:** Wade gets a pilot, `WadePilot` (called from `CrewPilot`), so
+  a CPU can play him. It sends only the keys a person has: it reads his gas,
+  momentum, fatigue, round, the corner's calls and the counter light off the
+  HUD, and the enemies' wind-ups. It stays in punching range of the tank's
+  target (the crew brain walks him). It throws the corner's call when it fits
+  the target (the two body calls only on a tough one; the knockout call only
+  with a Footwork charge to spare) and otherwise a real combination (1-2,
+  1-1-2, 1-2-3, or body jab, body cross, liver shot on a tough target). It
+  never repeats one key. It hooks when three are in the arc (two when gas is
+  high), Power Shots when on top, cashes in Worn Down with the liver shot at
+  three stacks, slips a swing in its last 70 to 320 ms and throws the
+  strongest punch as the counter, guards a barrage or a big hit it cannot
+  slip, steps in to close a gap or out of a telegraph, and sits on the stool
+  when the party waits for the tank and he is tired, low on gas or has no call
+  yet (mid-fight only when spent or empty and nothing is on him). It uses The
+  Final Round on bosses, four or more on the crew, or a 5000-health target,
+  and sits after it. Down on the canvas it presses nothing. At lower skill
+  the pilot stops reacting (no slip, guard or footwork), plans no combination
+  and does not sit.
+- **Sim (instance, crew brain, 8 seeds each):** the four with Mina as the
+  Striker: 8/8 won both batches, 0.25 and 0 deaths a run, 823 and 820 s of
+  pull time. With Wade in Mina's place: 7/8 won on seeds 1 to 8 (one wipe, 0.62
+  deaths a run), 8/8 on seeds 101 to 108 (0.12 deaths), 1166 and 1148 s of pull
+  time. Before the pilot (the generic auto-attacker): 8/8 won, 1344 s. Wade
+  does 71 damage a second, Mina 256 (Wade 78k to 81k damage a run, Mina about
+  209k); before the pilot Wade did 22. The kit explains it: he
+  spends about 13 gas a second against 12 coming back, so the pilot is at
+  the kit's limit, not short of presses.
+- **Pillars:** Creative Builds: serves, as the pilot uses all twelve
+  buttons and picks its call and its combination by what is in front of it.
+  Clarity: neutral (no new text or visuals); the pilot's choices are readable
+  in the HUD it reads. Crunch: serves, as it trades a 4 s sit for gas and
+  fatigue and chooses when. Comradery: it sits only when the party waits and
+  does not hold anyone up. Flagged: Wade at 71 DPS is a quarter of Mina's, and
+  a crew with him clears slower and a little less safely. That is the kit's
+  numbers (gas bound), not the pilot, and was not touched.
+- **Why:** a pilot is a plan over several presses (a combination, stacks put
+  on whom), and the crew's behaviour trees keep no memory between ticks, so it
+  is code like Zephyr's, not an XML tree. That also means no new data file to
+  package. Alternatives rejected: a tree with a combo counter in the brain
+  (more plumbing for the same result); giving the pilot his server-side
+  state (not what a player can see).
+- **Calls made here, for review:** what counts as a tough target (2400
+  health, since every mob in the instance has 1200 or more); which call he
+  prefers on the stool (1-2-3, then 1-1-2, the body calls if a tough target
+  was seen lately); sit when tired at 25% fatigue or under 50 gas; the Final
+  Round at 5000 health.
+- **Status:** Built, needs review
+- **Where:** `include/WadePilot.h`, `src/WadePilot.cpp`,
+  `src/CrewPilot.cpp`, `tests/test_wade_pilot.cpp`; PR #302
+
+## 2026-12-19: Segment 3 gets its own bodies: Cutter, Altar Chosen, Altar Fiend
+- **Decision:** the three no longer borrow the Elite's, the Channeler's and
+  the Warden's bodies, and their tints are gone. The Cutter is a hooded
+  cultist with two hooked sickles. The Altar Chosen is a tall masked priest
+  who holds a green censer straight out, and high when casting. The Altar
+  Fiend is a crowned basalt giant lit red from inside, and throws both
+  claws wide over his crown for every windup, and for his roar. No rules, numbers or drawn
+  scales (1.0, 1.3, 1.5) changed. The reveal camera is aimed higher and
+  pushes in less (zoom 1.05, was 1.3): it cut off his head and claws.
+- **Pillars:** Clarity: segment 3's trash, its must-kick caster and the last
+  boss are told apart by shape, not by a tint that the court's red light
+  shifts. Others neutral.
+- **Why:** numbers 1 to 3 in `INSTANCE0_MODEL_AUDIT.md`. Made as the Bruiser
+  and the Hexer were: GPT Image concepts through Meshy, as we have no
+  artist. Meshy takes light out of its textures, so the Fiend's glowing
+  cracks are put back from the concept pictures (`skin.light_faces`).
+- **Open:** the silhouette check flags neither the Cutter nor the Fiend, but
+  the Chosen is just over the limit (0.72) side on, against Gravon (0.74)
+  and the Hex totem (0.72). With the arm down it was much worse (Jeff,
+  0.78). The check measures the sheet before the game draws the Chosen 1.3
+  times larger.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/altar_fiend.py`,
+  `venoxarid_cutter.py`, `venoxarid_chosen.py`, `tools/sprite_forge/skin.py`
+  (`light_faces`, `grade`), `src/ArenaData.cpp` (`instanceMobActor`),
+  `src/ArenaView.cpp` (the roar), `assets/camera_moments.csv`;
+  in the game: `docs/design/img/segment3-bodies.png`
+
+## 2026-12-19: The Bruiser and the Hexer get their own bodies (#179)
+- **Decision:** the Bruiser and the hexer that carries the Hex totem in no
+  longer borrow the Elite's and the Channeler's bodies, and their red and
+  violet tints are gone. The Bruiser is hunched and lopsided, with one
+  giant iron-cast fist; his attack is the thugs' overhand right, swung with
+  it. The Hexer is small and stooped under a tall empty carrying rack, one
+  hand on a strap. Both reuse existing clips (the thugs', the Channeler's)
+  with a posture of their own. No rules or numbers changed.
+- **Pillars:** Clarity: shape tells them apart now, not a tint that hit
+  flashes and coloured light can hide, and the fist says which hand to
+  watch. Others neutral.
+- **Why:** #179. This reverses "Bruiser: the Elite, no new model"
+  (2026-11-28). The concept pictures came from an image model (GPT Image)
+  through Meshy, with our own Elite and Channeler as references, because
+  the team has no artist. The silhouette check flags neither as a
+  look-alike. The closest pair is the Bruiser and the Elite, same gang and
+  same height, seen side on. A Hexer with both hands on the straps was
+  rejected: its outline matched Mina and MILES.
+- **Open:** the carried totem is still not drawn in the rack. Neither enemy
+  is on Instance 0's route: its Hexers still wear the Channeler's body and
+  its Ringleader the Elite's.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_bruiser.py`,
+  `venoxarid_hexer.py`, `tools/sprite_forge/skin.py` (`bolted`),
+  `art/models/VenoxaridBruiser.glb`, `VenoxaridHexer.glb`,
+  `src/ArenaData.cpp`, `src/ArenaView.cpp`;
+  before and after: `docs/design/img/bruiser-hexer.png`
+
+## 2026-12-19: Wade idles in a Mixamo boxer's stance
+- **Decision:** Wade's idle is now a Mixamo boxing idle, the whole loop at
+  its own speed (20 frames at 9 fps): bladed, knees bent, arms up, with the
+  take's own bounce. It replaces the square guard a human posed on this
+  body. His kit clips and his hit clip now start and end in the new stance,
+  so they join the idle without a snap. Run and death are unchanged.
+- **Pillars:** Clarity. He reads as a boxer while he stands still.
+- **Why:** The silhouette check flagged his old idle against five others,
+  and **it still flags the new one against five**: Nolan (0.77, limit 0.72),
+  MILES, Namora, the Venoxarid Businessman and Eliana. An earlier try, a
+  frame from the middle of a step, passed the check but looked like a lunge.
+  Turning the new stance only passes at 45 degrees away from his aim. The
+  thresholds were left alone. By eye, colour and gear separate him from all
+  but Nolan, who has a similar stance and also an orange top.
+- **Open:** accept the flags, or tell him and Nolan apart another way (a
+  signature shape or colour on one of them).
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/_wade_mesh.py` (`idle_clip`,
+  `from_stance`), `art/models/mocap/Wade_idle.json`,
+  `assets/sprites/actors/Wade.png`
+
+## 2026-12-19: Wade's kit animations come from Mixamo
+- **Decision:** Wade's 18 kit forms now play 14 Mixamo takes retargeted
+  onto his model, in place of the stand-ins from his first hand-keyed
+  boxing clips. Jab and Paw: a lead jab. Cross and GuardRelease: a cross.
+  LeadHook and RearHook: one head hook, mirrored for the right hand. Body
+  jab and body cross: a body jab. LiverShot: a long body hook. Uppercut and
+  The Final Round: a rear uppercut. Step: a boxing step. Slip: a dodge.
+  Guard: a high center block. Beat the Count: knocked down, then getting up
+  (Rise). The stool and taking a call: stand to sit. KoNod: one hard nod.
+  His idle, run, hit and death stay as they were. The list and the picked
+  titles are in `docs/design/wade-mixamo-list.md`.
+  - Each clip eases in from his square guard and back out to it, because
+    the Mixamo boxer stands bladed and a straight cut would snap his stance.
+  - The knockdown, the stool and the guard now hold while the server holds
+    them (WADE_DOWN_BIT, WADE_SITTING_BIT, WADE_GUARD_BIT): the clip plays
+    once and holds its last frame. Before this, he stood in his idle while
+    down or sitting.
+- **Pillars:** Clarity: every punch now reads as its own shape (a straight,
+  a hook, a body shot, an uppercut), so teammates can tell what he threw.
+  The held states show what the HUD already says: he is down and counting,
+  or on the stool. Strategic Crunch: being down or sitting is a time cost,
+  and now it can be seen. The KO nod is one firm nod, not a celebration,
+  because that suits his by-the-book character.
+- **Why:** Noah asked for his kit from Mixamo, as Isaac, Volgore and Zephyr
+  were done. Rejected: separate takes for the lead and rear hooks (Mixamo's
+  Mirror gives the other hand of the same punch, so the pair match), and
+  hand-keying the knockdown and the stool (Mixamo has both). Some clips
+  share a take (body jab and body cross, uppercut and The Final Round), so
+  those pairs differ only in their effects, not their pose. That is a small
+  cost to Clarity, flagged here.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/_wade_mesh.py` (MOCAP_KIT),
+  `art/models/mocap/Wade_*.json`, `assets/sprites/actors/Wade.png`,
+  `src/ArenaView.cpp` (Wade's clip switch and held states),
+  `include/ArenaView.h` (WadeView)
+
+## 2026-12-19: Wade's kit, the Boxer (part 1: the twelve buttons)
+- **Decision:** Wade's prototype kit (Simple Punches, Uppercuts, Slip, Roll)
+  is replaced by the twelve-button Boxer from Noah's dossier
+  (`docs/design/wade-kit.md`). Every number is the dossier's first pass,
+  kept as config in `include/config/WadeConfig.h`:
+  - **Systems:** gas (100, 12/s), a round clock that counts combat time
+    only (within 5 s of a hit landed or taken), fatigue from 30 s to 90 s
+    of it (gas regen -50%, punches -20% damage and -15% speed, +20% damage
+    taken at full), momentum from -100 to +100 (on top at +40, back foot at
+    -40) with the dossier's swings and drift, Worn Down (5 stacks, 8 s,
+    +4% head-shot damage a stack).
+  - **Buttons:** Pawing Jab (auto), Q Jab, W Cross, E Hook, Shift-Q/W/E body
+    jab, body cross and Liver Shot (head and body forms share a cooldown),
+    D Footwork, Shift-D Slip, F Power Shot, Shift-F Go to the Corner,
+    R The Final Round, Shift-R Guard with the clinch, passive Beat the Count.
+  - **HUD:** gas under his health, momentum as a tug-of-war bar, the round,
+    how tired he is, ON TOP / BACK FOOT / COUNTER / SPENT, and the call he
+    took and how much of it has landed. On the stool, the three calls over
+    the action. For everyone: the ref's count over him while he is down,
+    with the ring allies shout him up from, and a gold ring while he is on
+    top.
+- **Calls made where the dossier left room (all proposals, for review):**
+  - The three calls are taken **with Q, W or E while he sits**: he can't
+    punch on the stool, so the punch keys are free, and the call he takes is
+    under the same key as its first punch would be. No pick by the bell: the
+    first call. A taken call ignores that key's cooldown.
+  - **Six calls**, three per sit, no two alike: 1-1-2 (hands up: Guard
+    blocks 15% more), 1-2-3 (jabs cost half), work the body (body shots
+    cost 25% less), 2-3-2 for the knockout (Power Shot +20%), body, body,
+    then the hook (Worn Down lasts 4 s longer), and 1-2, then move (Footwork
+    recharges 50% faster). The dossier named three of these leans; the
+    other three calls and every lean value are new.
+  - A **real combination that is not the call** (1-2, 1-2-3, 2-3-2, body
+    then head...) pays +6 momentum, half a called combo, so throwing real
+    combinations pays and the call pays more. Mashing one key pays nothing.
+    A whiff breaks the combination.
+  - The **Body Cross slows 20%**, not the dossier's 30%: Slow comes in 20%
+    stacks, and the Liver Shot's two stacks (40%) stay the bigger one.
+  - The **Pawing Jab lands at once** (no wind-up), so it stays the free
+    gap-filler.
+  - **Partial sits:** each tick on the stool clears an eighth of a full
+    round's fatigue, so a sit cut short by hits leaves him partly tired.
+    Spent after The Final Round counts as a full round of fatigue when he
+    sits, and the ticks clear it.
+  - **Guard** lets go by itself at 3 s or when the gas runs out. The clinch
+    holds the enemy with Grappled (it can't swing) while he stays within
+    60 of exactly one non-boss enemy.
+  - **Beat the Count:** while down he can't act, can't be hit and enemies
+    ignore him. With no crewmate standing he stays down; alone (training,
+    no crew) he gets up.
+  - Punches on an Off Balance (Poise-broken) enemy swing the momentum
+    twice as far: the dossier's Playmaker synergy.
+- **Pillars:** Strategic Crunch (when to sit, when to spend the momentum,
+  the call versus the punch the fight needs), Creative Builds (a small
+  build choice every round), Clarity (the bar, the round, the count and the
+  bell). **Flagged:** Clarity is at risk for a first-time player: gas,
+  fatigue, momentum and calls are a lot at once. The dossier answers it
+  with the tutorial order, which is not built. Comradery risk from the
+  dossier stands: a Wade who sits often could slow the pulls (measure it
+  once his pilot is in).
+- **Why:** built as the dossier says, with its numbers as config so the
+  first playtest can move them. Animations are stand-ins from his first
+  boxing clips until the Mixamo set is downloaded (the stool, a call taken
+  and the knockout nod have no clip yet).
+- **Not yet:** Wade stays off the roster (not on hero select, never a CPU)
+  until his CPU pilot lands in the next PR. Nolan's old Resonance gift to
+  Wade now does nothing; Nolan is off the roster and is being redesigned
+  as a Playmaker anyway. Tests that used Wade as a plain hero that dies
+  (infusions, character swap) now use Nolan.
+- **Status:** Built, needs review
+- **Where:** `src/WadeKit.cpp`, `include/config/WadeConfig.h`,
+  `include/ArenaData.h` (WadeForm, WADE_* bits, WadeCall), `src/ArenaData.cpp`,
+  `src/ArenaHud.cpp`, `src/ArenaCrewHud.cpp`, `src/ArenaView.cpp`,
+  `assets/text/en.txt`, `tests/test_wade_kit.cpp`
+
+## 2026-12-19: The server ignores bad messages and locks debug commands
+- **Decision:** A client's aim that is not a real number (NaN, infinity)
+  keeps the player's last good aim, and one far outside the map is held to
+  the world's width or height from the centre, before anything reads it. A hosted `Server` refuses
+  debug commands (skip phase, god mode, spawns, free infusions, training
+  allies) unless started with `--allow-debug`, and logs the refusal once per
+  player. Solo with AI, Training (embedded) and the sims keep them. Not done
+  here: passwords, flood protection, and the `admin` start flag in
+  PlayerReady, which the server still believes.
+- **Pillars:** Clarity (a bad message could put NaN in the effects other
+  players' screens draw); Comradery in Competition (no one can cheat the
+  shared run or break a teammate's game). No change to how a fair game plays.
+- **Why:** A hosted run is shared with testers; one crafted message must not
+  stop it or spoil it. Only what comes off the network is handled gently;
+  asserts on our own logic stay. Alternative rejected: checking at each use
+  of the aim (dozens of places).
+- **Status:** Built, needs review
+- **Where:** `src/ServerGameState.cpp`, `src/server_main.cpp`,
+  `tests/test_bad_messages.cpp`; PLAYTEST.md, tools/host/README.md
+
+## 2026-12-19: Solo-play notes live in one file
+- **Decision:** Notes from anyone playing alone go in
+  `docs/playtest/SOLO_NOTES.md`, which has a short template. Testers have no
+  access to the repo, so they send the note to the usual feedback place,
+  starting with SOLO, and the team adds it to the file.
+- **Pillars:** Process only; affects no pillar.
+- **Why:** Notes were getting lost across chats. A form or tool is out of scope.
+- **Status:** Built, needs review
+- **Where:** `docs/playtest/SOLO_NOTES.md`, `docs/TESTER_GUIDE.md`
+
+## 2026-12-19: The game runs at real speed on every machine
+- **Decision:** The game loop follows a fixed schedule of 60 ticks a second
+  (`FramePacer`). Before, each tick was timed from the end of the last sleep,
+  so a system that sleeps too long slowed the game down for good (and one
+  that sleeps exactly ran it about 3% fast, by calculation). On a Mac
+  hosting a run, 30 s of game took 40 s; now it takes 31. After a short
+  stall the loop catches up; more than 100 ms behind, the rest is let go.
+  Fights, cooldowns and the run timer are as designed, so a host that ran
+  slow now feels faster. The browser build and the demo recorder pace
+  themselves and are unchanged.
+- **Pillars:** Clarity (a telegraph lasts as long as it says) and Strategic
+  Crunch (a minute on the run timer is a minute). No numbers were tuned.
+- **Why:** Runs must not play at a different speed depending on who hosts. A
+  finer sleep alone was rejected: it makes the error smaller, not zero.
+- **Status:** Accepted (requested by a human)
+- **Where:** `include/FramePacer.h`, `src/GameLoop.cpp`,
+  `tests/test_frame_pacer.cpp`
+
+## 2026-12-19: Meter windows remember their layout
+- **Decision:** Each meter window's stat, segment, collapsed, locked and docked
+  state, size and (if undocked) position are saved to
+  `~/.gambit/meter_layout` (`_slot0` / `_slot1` per couch slot, like the
+  prompts file; `GAMBIT_METER_LAYOUT_FILE` overrides) and restored at launch.
+  Written 0.6 s after the last change (not while dragging) and when the view
+  closes, through a temp file and a rename. A missing or damaged file (bad
+  text, unknown stat, NaN or out-of-range numbers, no windows, over 32,
+  newer version) gives the default Damage + Healing pair and one log line;
+  a window loaded off screen is pulled back on. Stat and segment are saved by
+  name. The last window cannot be closed, so a relaunch always shows at
+  least one. Segment is only "current fight" or "whole run" (no past fights
+  exist), and both mean the new run's own. The browser build and
+  `--test-mode` / `--autoplay` runs keep nothing (unless the env override
+  names a file). What the meters show and look like is unchanged.
+- **Pillars:** Clarity (the player's own readout stays the way they set it).
+  No trade-off.
+- **Why:** The layout reset every launch, so players redid it each run.
+  Per-slot files and the prompts' write pattern were reused, no new library.
+  Test runs would otherwise overwrite a real player's layout.
+- **Status:** Built, needs review
+- **Where:** `include/MeterLayout.h`, `src/MeterLayout.cpp`,
+  `tests/test_meter_layout.cpp`, `ArenaView::useMeterLayoutFile`
+
+## 2026-12-19: The lobby song plays on the home screen and carries through the lobby
+- **Decision:** Pressing through the title crossfades First Contact to the
+  lobby song (the intermission and select track, jazzy), using the existing
+  1.5 s fades. The title keeps First Contact. The home screen plays the lobby
+  song however it is reached (from the title, back from a match, after the
+  ending); it loops and carries on, not restarted, into the lobby and
+  character select and back. A run starting fades it out and the run's music
+  fades in. After a won run the ending's title and the recap keep First
+  Contact (the simplest thing: they are the title's moment, as before) and
+  home then fades to the lobby song. Settings, the Heroes page, the connection
+  panels and the pause menu are panels over a screen and leave the song alone.
+  Solo, Training and Direct start a new client process: the song starts again
+  there (fading in); no hand-off. Music volume and mute apply as before.
+- **Pillars:** Clarity (the home screen sounds like a calm place, the run like
+  a different one). Does not touch the later "crash intro" card: First Contact
+  from the title is unchanged and only the home screen differs.
+- **Why:** The client should feel lighter than the opening. Silence at home
+  after a match felt like a bug. Carrying the same looping track avoids the
+  restart gap on every screen change.
+- **Status:** Built, needs review
+- **Where:** `MusicDirector::menu`, `carriesMenuSong`, `MusicSystem::followMatch`,
+  docs/design/MUSIC.md
+
+## 2026-12-18: One target for the zipped Windows client
+- **Decision:** `cmake --build build-win --config Release --target windows-zip`
+  builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`
+  (exes, DLLs, app-local Visual C++ runtime, assets, README.txt, VERSION.txt).
+  CI's windows-build job calls the same target; the PowerShell packaging step
+  is gone. The zip is built from an explicit list: assets come from
+  `git ls-files assets`, so settings.ini and test output cannot get in; a
+  missing DLL or readme stops the build. VERSION.txt marks a build with
+  uncommitted changes "-dirty". The zip still carries the old game name
+  (AlienArena-windows-...), for a human to decide. On macOS and Linux the
+  target stops with a message; PLAYTEST.md has the `gh` command that downloads
+  CI's latest zip.
+- **Pillars:** Tooling only; affects no pillar.
+- **Why:** Hand steps for a tester build drift from what CI ships. One script
+  has one copy of the logic. A cross-compiler was rejected: not worth the
+  weight for a build only Windows testers use.
+- **Status:** Built, needs review
+- **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
+  `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
+
+## 2026-12-19: Tester guide for the demo rounds
+- **Decision:** `docs/TESTER_GUIDE.md` is a one-page guide for a Windows
+  tester alone: zip, Tailscale, saving the host in Settings, Direct, hero
+  pick, the hosted run, feedback (a death recap screenshot counts) and a
+  table of the game's own error lines. The zip's README.txt keeps its steps
+  and now points to the guide; its title says Blue Zone.
+- **Pillars:** Clarity (a tester can tell what the game expects and report
+  what they saw). Comradery (four testers get into one lobby without help).
+- **Why:** Wording is a draft for a human to review. Download link, invite,
+  host address, feedback place and solo-notes place are fill-ins.
+- **Status:** Built, needs review
+- **Where:** docs/TESTER_GUIDE.md, docs/windows/README.txt; stacked on #280
+  and #277.
+
+## 2026-12-18: Admin mode starts a hosted run with 1 to 3 humans
+- **Decision:** On a hosted run (the `Server` binary with `--instance`, joined
+  with Direct or `--connect`) the lobby now starts by itself when **four
+  humans have locked in a hero**. Testers get no Start button and no mention of
+  CPU heroes (the role rows say "Open", the role page lists "Open"); they see
+  "Waiting for players: n of 4 locked in". A client in **admin mode**
+  (`admin=true` in settings.ini, or `--admin`; no menu, hidden from testers)
+  gets **Start run** once it has locked in, with 1 to 3 humans, and CPU
+  heroes fill the empty roles. Any locked-in admin client can start, host or
+  not. The server enforces it: a Start from a client that does not say it is
+  an admin is ignored below four (`PlayerReadyPacket::admin`; the claim is a
+  byte, a convenience and not security). Solo with AI, Training, `--embedded`,
+  `--autoplay`, the browser build, the sim and the tests keep the old start
+  (their server is on the player's machine and never sets the rule). After a
+  wipe or a win the instance run restarts in place, so the rule applies again
+  only when everyone has left and the lobby resets.
+- **Pillars:** Comradery in Competition (a hosted run is the crew's, four
+  people, and nobody can start it out from under a friend who is still
+  choosing; the host role no longer gives that power); Clarity (a waiting
+  line says what the lobby needs). Trades against nothing; the team's
+  Monday run with two CPU seats is the reason for admin mode.
+- **Why:** Before, the host (lowest client id) saw Start with any number of
+  humans and the line "Empty roles are filled by CPU heroes", so a tester who
+  joined first could start a one-person run. The rule lives on the server so
+  a hidden button is not the only guard; it is only a Server flag path, so
+  nothing in Solo changes. Alternatives rejected: a host-only admin (the
+  admin may not be first to join); a server flag (the person who starts is
+  the one at a client). Four locked in starts by itself rather than needing
+  the host's click, like the alone path already does.
+- **Status:** Built, needs review (new text in assets/text/en.txt)
+- **Where:** include/AdminMode.h, LobbyStart.h, MatchDirector.h,
+  NetworkProtocol.h; src/MatchDirector.cpp, ServerGameState.cpp,
+  server_main.cpp, UISystem.cpp, ArenaHud.cpp; tests/test_admin_start.cpp;
+  stacked on PR #277.
+
+## 2026-12-18: Direct joins the host saved in Settings
+- **Decision:** Settings has a "Host address" field (IPv4 or host name, optional
+  `:port`, saved as `host=` in settings.ini, empty by default). In the lobby,
+  **Direct** on a client with no server of its own tries that host without
+  freezing the window ("Reaching ...", Cancel / Esc / B stops it, 4 s timeout).
+  When the host answers, a new client starts with `--direct <address>
+  --start-at-heroes` and the old window closes (the way Solo and Training
+  relaunch): it lands on hero select in the host's lobby, up to four humans
+  in one lobby, and keeps the "Connection lost" retry and rejoin token. If the
+  host has gone in between, the new client opens the lobby with a note
+  instead of exiting. Failures say what happened: no address saved, name not
+  found, no answer (is it running, is Tailscale on). A client started with
+  `--connect` keeps its connection and wins over the saved address.
+  Connect.bat is gone from the zip.
+- **Pillars:** Comradery in Competition (a tester joins the team's lobby in
+  two clicks, once set up); Clarity (every failure has a plain line, and the
+  attempt can be cancelled). No pillar traded against.
+- **Why:** Relaunch over in-process switching: the client's map, prediction
+  and systems are built around one server at startup, and the relaunch path
+  already exists. The attempt runs on a thread because name lookup and the
+  wait both block. Known gap: the server has no player cap, so a fifth human
+  joins (colors repeat) and a late joiner picks a hero and drops in at the
+  ship; nobody is left on a dead screen.
+- **Status:** Built, needs review (new text is in assets/text/en.txt)
+- **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
+  UISystem.cpp, client_main.cpp; PR for the "Direct" card.
+
+## 2026-12-19: The Altar Fiend's roar: the camera shows him, he roars, the fight starts
+- **Decision (an Asana card, "Camera moment: the Altar Fiend's roar"):** the
+  final boss is introduced with the same reveal as Boss 1, then he is pulled.
+  - **One rule for both bosses.** `BossReveal::decide` is unchanged and serves
+    both; the server runs it once per boss with that boss's facts
+    (`ServerGameState::updateBossReveal`). Boss 1's behaviour, tests and fight
+    start (on the pull) are as before.
+  - **No door before him, and none added.** The reveal needs only a point: the
+    map point `boss3_reveal` (made by the map generator, `instance0_layout.py`)
+    sits just inside his room, 21 m from him and 3 m outside his 18 m aggro. The
+    first **living** hero past it, with no enemy chasing or attacking, starts the
+    camera moment `altar_roar`. Once per run (a new run owes it again); a dead
+    hero never starts it; a late joiner or rejoiner sees it in step (the clock is
+    server state, as for every moment). If he is pulled from range first it is
+    skipped for the run, and **the roar does not sound** (it is part of the moment).
+  - **The shot** (5.2 s): bars, a 1.5 s swing to him, a push-in to zoom 1.3
+    (Boss 1's closest is 0.9), a hold. A new "cue" row in the moment data lands
+    the beat `roar` at 2.4 s: he rears in his own windup pose (back, swollen,
+    glowing, shaking), three rings of light run out over the floor, the screen
+    shakes lightly (the same shake every effect uses; there is no reduced-shake
+    setting yet, so none could be respected) and a placeholder roar plays.
+    Music: his boss track starts with the roar (not before), and plays on.
+  - **The roar starts the fight.** When the moment ends he is awake and on the
+    nearest living hero (`EnemySystem::pullInstanceBoss`, the same state a pull
+    makes). Nobody is hit during it (the whole fight is held still, as for any
+    moment); every timer of his kit starts at the pull, so his opener (a Flaying
+    Sweep with its 2 s telegraph) and the rest are as in a normal pull. He is 19 to
+    21 m away when released, so the crew has a walk's worth of time to react.
+    Heroes far behind join as they would after any pull.
+  - **Why 21 m.** First built at 34 m (the mouth of the corridor): the CPU crew
+    then fought him in the corridor, away from the room his Altar Rite and Cleavers
+    are laid out around, and lost a walked run (seed 1) it wins on the base. At
+    21 m he comes from where the crew would have pulled him; 4 of 4 walked runs win.
+  - **Placeholder roar:** `assets/sfx/roar_1.ogg`, 1.8 s, made by
+    `tools/sfx/make_roar.sh` from a synthesised growl, brown noise and the game's
+    own CC0 fire sound slowed down; peak -4.3 dBFS, RMS -14.6 dB (louder than the
+    -20 dB ability sounds, on purpose: it is the loudest moment of the run). Noah
+    owns the final one; replace the file and nothing else changes.
+  - **Tutorial seam (not built):** the tutorial run does not exist yet. What
+    happens when the moment ends is the single function
+    `ServerGameState::revealMomentEnded()`; the tutorial will end the run there
+    (a closing line, the fade home) instead of pulling.
+- **Pillars:** Clarity serves (the last boss is introduced rather than
+  stumbled into, and the roar and the telegraphed opener say "it begins");
+  Strategic Crunch neutral (no fight tuning; 5.2 s of free time that no clock
+  counts); Comradery serves (one shot on every screen, in step, nobody pays);
+  Creative Builds neutral.
+- **Why:** reuse over copy: the card's roar needed the same rule, the same once
+  per run and the same held fight as Boss 1. A door before him was rejected: the
+  goal is met without one.
+- **Flags, not hidden:** (1) pulling him ourselves means the heroes behind the
+  first one may be far; this is the same as a tank pulling alone. (2) A hero who
+  is the first through is the one he comes for, whether or not they are the tank;
+  the CPU crew copes (walked sim runs below). (3) The roar is a placeholder
+  that a person must listen to. (4) The pose is his existing windup, no new art.
+  (5) In the sim's default mode the crew is set down inside his aggro, so the
+  reveal is skipped there and nothing changes; `--walk` shows it.
+- **Status:** Built, needs review
+- **Where:** `include/BossReveal.h`, `src/ServerGameState.cpp`,
+  `src/EnemyInstance.cpp` (`pullInstanceBoss`), `include/CameraMoment.h` and
+  `src/CameraMoment.cpp` (cues), `assets/camera_moments.csv`,
+  `tools/maps/instance0_layout.py` (the point; map regenerated),
+  `src/ArenaView.cpp`, `src/SfxSystem.cpp`, `src/MusicSystem.cpp`,
+  `tools/sfx/make_roar.sh`, `tests/test_boss_reveal.cpp`,
+  `tests/test_camera_moment.cpp`; PR (stacked on #284, #282 and #278)
+
+## 2026-12-19: A door into Boss 1: the camera swings to the Juggernaut
+- **Decision (an Asana card, "Camera moment: a door into Boss 1"):** the party
+  no longer walks up on the Iron Juggernaut. The den door already stood in
+  front of his corridor; now it is seen and it leads somewhere.
+  - **The door is the existing den door** (gate group 0, map object "Den
+    door", 172 m along the yard). It opens when the **four Hex Pylons** are
+    dead. They stand in packs 1-02, 1-04, 1-08 and 1-09 (pulls 1 to 4 of the
+    route); nothing else holds it. No second door mechanism was added.
+  - **Optional packs are not made mandatory.** Pull 5 (1-11, the Hulk's pack
+    at the door) is on the route but holds nothing: the crew may skip it. The
+    four packs 1-12 to 1-15 are off the route and hold nothing. The door
+    asks for the four pylons and no packs: killing a pylon needs its guards
+    out of the way only if you want to break it safely. The forces bar (820
+    of 1,064 on the map) is a score, not a lock: it opens no door, so it
+    is unchanged.
+  - **A shut door reads shut.** Until now the door was an invisible wall.
+    It is now two slate posts, a row of violet light bars and a glowing patch
+    on the ground, with **one violet pip above it for every Hex Pylon still
+    standing** (count down to zero, then the door opens with the existing
+    "objective complete" call-out). Drawn in the world, no text.
+  - **The reveal.** A map point, `boss1_reveal`, sits 5 m past the door. The
+    first **living** hero (CPU heroes count, the dead never do) to stand
+    beyond it, with the door open, starts the camera moment `boss1_reveal`
+    (`assets/camera_moments.csv`): letterbox bars, a 1.7 s swing along the
+    corridor to the Juggernaut, 1.6 s on him, 1.2 s back to each player's own
+    hero. 4.5 s. The point is 35 m from him, outside his 18 m aggro, and the
+    server holds the fight still for the whole moment, so he is not pulled:
+    no enemy, cooldown, effect, damage over time, health regeneration or the
+    run clock advances (the same as every camera moment today, so the run
+    clock does not count it and nobody gains or loses anything).
+  - **Rules (simplest fair):**
+    - **Once per run.** A wipe ends an instance run (permadeath: everyone
+      dead), and the next run puts the packs, the pylons and the door back, so
+      it is a new run and the reveal plays again, once. Walking back and
+      forth through the door in one run never replays it.
+    - **Not in a fight.** If any enemy is chasing or attacking when someone
+      steps through, it waits until the crew is out of combat. If the
+      Juggernaut is awake before it plays (pulled from range), it is
+      skipped for the run: there is nothing left to reveal.
+    - **Dead, away, late.** A dead hero never starts it. Nobody can
+      cross a shut door: walking and dashes already stopped at it, and now
+      **a blink (Flash and the kit blinks) stops just short of a shut door**
+      too (swept path with the hero's radius, so a corner cannot slip past;
+      the cooldown is spent, as for any blocked blink), and a Diver's leap and
+      the Hurricane's pull do not cross one. A hero found through a shut
+      door anyway (a safety net, not an expected case) starts it the moment
+      the door opens. A new run sends everyone home (west of the door), so nobody
+      begins on the wrong side; a rejoiner is put back where the run keeps
+      them (the same as before).
+    - **Where it lives.** The moment is tied to the instance map (its two
+      markers), not to the real run's mode, so any run on `instance0.tmx` has
+      it, including the tutorial run once it exists. Maps without the markers
+      (training, the pack trial, the open world) never play it.
+  - **A moment belongs to the maps that have its markers.** The moments file
+    loads on every map, so on a map without the Juggernaut (the open world,
+    training) this moment is marked unusable and never starts, instead of
+    stopping the game. A test checks that every moment fits a shipped map.
+  - **The camera sees what it shows.** While any camera moment runs, the
+    fog of war lifts where the camera looks (a source at the camera, 900 px at
+    zoom 1), or the Juggernaut would be a black room. The ground the camera
+    crossed stays explored afterwards. This applies to every moment (the
+    sample moment too); the ending's b-roll draws the open world, not the
+    dungeon, so it is not affected.
+- **Pillars:** Clarity serves (the door is visible, what opens it is
+  countable, and the biggest fight of the first segment is introduced rather
+  than stumbled into); Comradery serves (the same shot on every screen, in
+  step, and no one pays for it); Strategic Crunch is neutral (the 4.5 s is
+  free time, the route and what is required are as before, optional packs
+  stay optional). Creative Builds: neutral.
+- **Why:** the card asked for a door the party steps through before a camera
+  reveal. The door already existed; the missing parts were that it could not
+  be seen and nothing marked the moment of stepping in. Making the packs
+  before him mandatory was rejected (Strategic Crunch: skippable pulls
+  must stay skippable). Starting on the boss's aggro was rejected (the
+  freeze would arrive with him already awake); a point 35 m out leaves the
+  camera 4 to 5 s of walking before anyone is in range.
+- **Flags, not hidden:** (1) the door and pip art is placeholder-grade code
+  drawing (no new art, per the card); it wants a look. (2) The shot is a first
+  guess for review, 4.5 s. (3) The lifted fog is a rule change for all
+  moments. (4) `ArenaSim` now loads the camera moments so the sim plays the
+  reveal; its "seconds per pull" for the Boss 1 pull grows by the 4.5 s the
+  crew is held, which is not fight time.
+- **Status:** Built, needs review
+- **Where:** `include/BossReveal.h`, `src/ServerGameState.cpp`
+  (`updateBossReveal`), `include/MatchDirector.h` (`bossSeen`),
+  `tools/maps/instance0_layout.py` and `generate_instance.py` (the
+  `boss1_reveal` point; the map is regenerated), `assets/camera_moments.csv`,
+  `src/ArenaWorld.cpp` (`drawDoor`), `src/ArenaView.cpp`,
+  `tests/test_boss_reveal.cpp`, `tests/arena_sim.cpp`; PR (stacked on #282
+  and #278)
+
+## 2026-12-19: Run recap: the crew's numbers after the ending, before home
+- **Decision:** After the ending's title (a won run), the press goes to one
+  recap screen, then a second press goes home. It shows, on one 1280x720
+  screen with no scrolling: the run's time (the HUD's clock, death penalties
+  in) and the crew's deaths; a row per hero with portrait, name, role,
+  **YOU** (your hero) or **CPU**, damage, healing and deaths, each damage and
+  healing number with a bar of the *crew's* total (a share of what we did
+  together, not a rank); a "THE CREW" row with the totals; and each role's
+  moment, only if it happened.
+  - **The server counts it, once.** The tick the last boss falls the server
+    takes the recap and sends it reliably to everyone (`RunRecap`, at most 188
+    bytes); a client that joins or rejoins while the ending is up is sent it
+    as it arrives. Every client shows the same numbers, whatever it heard or
+    missed. A client keeps its own copy before it leaves the run (the press on
+    the title sends `AbandonMatch`, and the others may start a new run), and a
+    client with no copy goes straight home.
+  - **"Already shown" is per server and run.** A run is named by the server's
+    run number together with a random per-process epoch (the number restarts
+    with every server process, so on its own it swallowed the recap of run 1
+    on another host or after a restart). A recap that was shown is not shown
+    again when a rejoin hears it a second time; a recap that was never shown
+    is dropped on a lost or remade connection (the server sends it again if it
+    is still at its ending) and when the client is at home without the
+    ending's title up. A second run on the same host has a new run number and
+    shows its own.
+  - **Where the numbers come from.** Damage and healing are the meters'
+    ledger on the server (the same count as the live meters, summed over every
+    button, less the ledger when the run began), so a recap row equals the
+    meter's Overall number for a client that watched all run (tested). They are
+    damage to enemies *after armour and after overkill* (capped at the enemy's
+    health) and healing *actually applied* (overheal is not counted; self-heals
+    are). The game has no pets; what a hero's projectiles, zones and effects
+    deal is booked to that hero, exactly as the meters book it. A leaver's last few tenths of a second may be missing from
+    a client's live meter (it only sends for heroes in the run); the recap has
+    them. Deaths are counted per hero per run in the director, the same
+    count as the HUD's crew total (a hero revived and downed again counts
+    twice). The older `damageDone` / `healingDone` fields in `MatchState` are
+    never reset between runs and are not used.
+  - **Against the HUD.** The recap is taken on the tick the last boss falls.
+    The live meters keep counting what is already in flight after it, so a
+    recap can read a little under the meter a client was watching (measured in
+    one real run: Volgore, Isaac and Zephyr identical, Mina 5,334 in the recap
+    against 5,407 on the HUD shortly after, about 1%). Deaths and time are
+    exactly the HUD's: the run stops counting both at the win.
+  - **Debug.** `Server --autopilot` lets the CPU pilot fly the humans' heroes
+    (to get real numbers with `--exit-now`); `--exit-now` now also keeps the
+    exit on under autopilot and re-arms for a second run; the pilot stops
+    flying once the run is won in that mode (the crew near the exit made the
+    server bake a navmesh for 8 s and drop the clients). Also fixed, in
+    the PR this is stacked on: the "RUN COMPLETE" line passed a `place` that
+    its string has no slot for, which asserts on a debug client the moment a
+    run is won.
+  - **Who is listed.** Every hero that was in the run at any tick of it, a
+    player or a CPU, in the order: people, then CPU heroes, each by id. A
+    player who left or dropped keeps their row (their numbers are part of the
+    run), with the hero they last played; a CPU that took over is its own
+    row. A hero who is gone and did nothing (a CPU stand-in replaced by a
+    player at the start; someone who left at once) is not listed or counted.
+    **At most 8 rows, chosen like this:** anyone in the run at the win is
+    always listed (people, then CPU, by id); a hero a role moment names comes
+    next, so a moment never names someone who is not on screen; the places
+    left go to the heroes who left, those who gave most first (damage plus
+    healing, then deaths, then the lower id). On screen the rows are people
+    first, then CPU, each by id. **The crew row is everyone's**, listed or not:
+    the server sends the crew's damage, healing and deaths over all heroes, and
+    the number not listed, so the crew row never disagrees with the rows
+    quietly (it reads "+ N more" beside THE CREW). A listed hero's bar is still
+    a share of that crew total. Numbers of a billion or more read "4.3B", of
+    100 million or more "123.4M".
+  - **Role moments** (provisional): the recap names what the game already
+    announces, from the same events, over the whole run. OPENING BURST
+    (Striker): the biggest of the run, who and how much. CLEAN PULL
+    (Defender): the pull that held the most enemies (the faster if tied), who,
+    how many, how fast. SAVE (Winger): the hero with the most saves (lower id
+    if tied) and how many. PLAY MADE (Playmaker): the hero with the most plays
+    and how many. Each shows only if it happened. Nothing is scored or ranked
+    against another role.
+  - **Press rules.** Any key, click or controller button, as on the title
+    (modifiers alone do not count), after a 0.7 s guard, so the press that left
+    the title does not also skip the recap. Settings and Quit are not on this
+    screen. The title's music carries on. A second run starts clean: the
+    server clears the recap, the moments and the roster when a run starts, and
+    a client drops an unshown recap when the result goes away.
+  - **Not built:** a wipe keeps today's behaviour (the result, then the 20 s
+    restart, no recap). It would be easy to add: `MatchDirector::takeRecap()`
+    could run at the wipe and the client could show the screen when
+    `finished == 2`; left out because the card asks for a party that exits.
+- **Pillars:** Comradery in Competition (serves): the screen shows what each
+  player gave the crew, as a share of the crew's total, in the order people
+  joined, with no ranking, no "worst" label, and a crew row: "When I win, we
+  win". Clarity (serves): one screen, big numbers, the role colours and
+  portraits from the crew frames, YOU and CPU marked, and every number is one
+  the HUD showed. Strategic Crunch and Creative Builds: neutral, nothing is
+  tuned and no scoring is added. Trade-off: damage numbers still invite
+  comparison; the bars are shares of the crew's total, and the order is by id,
+  not by value.
+- **Why:** The meters are counted on the server and sent to every client, so
+  the server is the one place that cannot disagree with itself, and a late
+  joiner or a client that dropped packets gets the same screen. The
+  alternatives rejected: counting on each client from events (a rejoiner
+  would show different numbers) and sending the totals in every state packet
+  (wasteful, and a run has one result). The recap is its own game state, so
+  the title and the home screen are untouched. Flag for review: the layout, the
+  0.7 s guard, the moment rules above (what counts is a guess from the
+  existing banners), and the strings (copy needs a human pass).
+- **Status:** Built, needs review
+- **Where:** `include/RunRecap.h`, `include/RunRecapStore.h`,
+  `include/RunRecapScreen.h`, `src/RunRecapScreen.cpp`, `src/MatchDirector.cpp`
+  (`takeRecap`), `src/ServerGameState.cpp` (`fillRecap`, `sendRecap`),
+  `src/AbilitySystem.cpp` (moments), `src/RunEndingClient.cpp`,
+  `src/InputSystem.cpp`, `src/UISystem.cpp`, `include/NetworkProtocol.h`
+  (`RunRecap`), `assets/text/en.txt` (`run_recap.*`); stacked on PR #282 and
+  #278; debug flag `Server --autopilot`
+
+## 2026-12-18: Dungeon exit: a way out, an ending on every screen, home
+- **Decision:** After the Altar Fiend falls (a won Direct run), an exit opens
+  in the last room: a green ring with a light column, an "EXIT" label, a dot on
+  the minimap, and the line "The way out is open. Walk to the ring." in the
+  run-complete panel. Players keep today's loot and result moment. The rule:
+  - **Nobody left behind, nobody can block.** The first living human to stand
+    in the ring (330 px) starts a visible 8 s countdown ("Leaving in 6 s,
+    1 of 2 at the ring"). When every living human is in the ring it is cut to
+    2 s. If nobody walks in for 90 s it starts anyway. Once started it cannot
+    be cancelled (stepping out, dying, or disconnecting changes nothing).
+    Dead and disconnected players are not counted; CPU heroes are not
+    counted.
+  - **The ending is server-driven, in step.** The server then plays the
+    camera moment `exit_broll` (about 11 s): the camera flies over the open
+    world (the planet map, drawn read-only by the client from `planet.tmx`),
+    then dissolves into, and zooms off to, exactly the title picture (the
+    shared IntroShot code) with "Press any button to continue", and the same
+    music rule as the title (First Contact). Late joiners catch up from the
+    moment packets; lost packets are harmless (the clock is state, resent
+    every tick).
+  - **No skip.** The moment holds everyone's input; a skip would break the
+    "in step on every screen" requirement.
+  - **After the press:** the recap hook (`RunEnding::afterPress()`, goes
+    straight home until the recap screen exists), then **home**, which is the
+    home screen (main menu) for every client type: Direct / `--connect`, Solo
+    (embedded), Training, and the browser build all send AbandonMatch and
+    reset their hero choice, then land on the home screen. Solo and Training
+    are fixed at process start, so choosing them again from home relaunches
+    as before; Direct picks go to hero select against the reset server.
+    The server returns to its lobby when everyone has pressed, or after 60 s
+    at the title. If a player goes home and picks a hero again while others
+    still sit at the title, the old run is closed for everyone first.
+  - **Unchanged:** a wipe keeps the result and the 20 s restart. Maps with no
+    `run_exit` marker (every map but `instance0`), pack-trial, training,
+    open-world, `--autoplay` and the sim keep the old restart loop, so
+    nothing hangs at an exit.
+  - Debug: `--exit-now [s]` on Server or Client wins the run after `s`
+    seconds (default 5), puts the crew 700 px from the exit and keeps them up.
+  - Music: the match music runs through the b-roll, then fades out as First
+    Contact fades in on the title (a fade, not a crossfade).
+- **Pillars:** Comradery in Competition (nobody left behind, nobody can block
+  or be held up by a dead or dropped teammate, the 8 s clock is public).
+  Clarity (the exit is visible and on the minimap, a line says where to go,
+  the countdown names how many are at the ring, the ending is the same shot
+  for everyone). Strategic Crunch: untimed, a note only; the walk to the exit
+  and the countdown are not tuned, and the run clock is already stopped when
+  the run is won.
+- **Why:** The first draft of an ending that closes a run for the whole
+  party must not let one player trap the others, so a first-in timer that
+  cannot be cancelled beats "everyone must stand in the ring". Playing the
+  b-roll as a camera moment reuses the existing sync, late-join and loss
+  handling instead of a new channel. The server and client each load one map
+  for the life of the process, so the b-roll is a client-only read-only
+  scene rather than a map switch. A skip was rejected for sync. Existing art
+  only: the overworld uses the planet tiles, the title picture is the
+  existing shot. Flag for review: first-guess camera path, the 60 s / 90 s /
+  8 s numbers, and the strings (copy needs a human pass).
+- **Status:** Built, needs review
+- **Where:** `include/RunExit.h`, `src/RunExit.cpp`,
+  `src/RunEndingClient.cpp`, `src/ArenaEnding.cpp`, `src/OverworldBroll.cpp`,
+  `src/MatchDirector.cpp`, `src/ServerGameState.cpp`,
+  `assets/camera_moments.csv`, `assets/maps/instance0.tmx`
+  (`run_exit` marker), `tests/test_run_exit.cpp`
+
+## 2026-12-18: First boot: the planet title with First Contact
+- **Decision:** The title screen is the crash intro's opening shot, the stars
+  and the planet with the intro's letterbox bars, held still, with "Press any
+  button to continue" in the lower bar, swelling about once a second (0.4 to
+  1.0 brightness, a sine; no hard on and off). First Contact plays from the
+  title and loops for as long as the player waits. Any key or pad button moves
+  on, except a modifier or lock key alone (Shift, Ctrl, Alt, Cmd, Caps Lock,
+  Num Lock) and anything in the first 0.35 s of the title (a key still down
+  from launching the game). A left click anywhere but on Settings and Quit
+  moves on too, except the click that gives the window focus. Esc never does. Today every press goes to the home screen. "Where a press
+  goes" is one function (`Title::pressDestination`, `include/TitleScreen.h`)
+  with a first-boot branch (the crash intro) for the next card, "Press any
+  button: crash intro into Wade waking up", which also needs the saved
+  first-boot flag; `Title::firstBoot()` is false until then.
+  - **Held still, not drifting.** The intro's sky drifts about 24 px over
+    its first 12.7 s; the title draws the shot at its starting position
+    (the same code, `Arena::Intro::drawOpeningShot`), so the intro, when it
+    follows, begins from exactly this picture with no jump. A drift on the
+    title would have to be unwound or jumped. The only motion is the prompt.
+  - **The game's name leaves the title.** The key art and the BLUE ZONE logo
+    are gone from the title; the planet shot has no name. The home screen,
+    one press later, still has both (it is unchanged). Not added back: the
+    card asks for the planet and the prompt only, and a logo over the shot
+    would break the match with the intro's first frame. Flagged for review:
+    if the name should show on the first screen, a small wordmark in the top
+    bar is the least invasive place.
+  - **Music on the way home.** The title plays First Contact, looping.
+    Pressing through to the home screen keeps the same track playing (no
+    restart); character select then crossfades to the lobby song as before.
+    A home screen reached from a match is silent, as before. The crash still
+    starts First Contact from the beginning (the next card makes it unbroken).
+    The old title song (`assets/music/landing_screen.ogg`) is no longer used.
+  - **The loop.** `first_contact.ogg` starts at full level within 50 ms and
+    its last 8 s fade from a mean level of 0.12 to 0.015 (not silence), 262 s
+    long. Looping it is a drop from the quiet tail to the loud opening: no
+    gap and no click (the sample step at the join is 0.036), but it is a cut,
+    not a crossfade. Nobody has listened to it.
+  - **Shown round at any window shape.** The UI is laid out at 1280x720 and
+    stretched; the title draws the shot at the window's smaller scale, centred
+    with black around it, so the planet is never an oval (the intro and the
+    home screen still stretch).
+- **Pillars:** Clarity (the first screen says what to do and nothing else
+  competes; a gentle prompt that is readable on black). Strategic Crunch and
+  Comradery are not touched. It serves the tone, "the fear of the unknown",
+  with the planet and the music before anything else. It trades away the
+  game's name on the first screen (see above).
+- **Why:** The brief for the first boot is tone: the planet, the music, one
+  instruction. Rejected: a slow drift (a jump into the intro), a logo over the
+  planet (not what the card asks for; the intro's first frame has none), a
+  fast blink (harsh; 1 Hz swell is gentle).
+- **Status:** Built, needs review
+- **Where:** `include/TitleScreen.h`, `src/TitleScreen.cpp`,
+  `include/IntroShot.h`, `src/ArenaIntro.cpp`, `src/UISystem.cpp`,
+  `src/InputSystem.cpp`, `src/MusicSystem.cpp`, `src/MusicDirector.cpp`,
+  `docs/design/MUSIC.md`, `assets/text/en.txt`
+  (`menu.title.press_any_key`: "Press any button to continue"),
+  `tests/test_title_screen.cpp`
+
+## 2026-12-18: One-time tutorial prompts
+- **Decision:** a system for short on-screen prompts that teach one thing at
+  the moment it matters, shown once per player. Prompts are **off by
+  default** (a normal run never shows one): the tutorial run turns them on
+  with `Prompts::setEnabled(true)`, and `--prompts` turns them on in any run
+  to try them (`--prompts-reset` forgets what was seen). Each prompt is a row
+  in `assets/prompts.csv` (id, trigger, text key, seconds, priority, optional
+  `ends_on`); the wording is in `assets/text/en.txt` under `prompt.*`, with
+  the rest of the game's text, so there is one place to edit words and a
+  translation can reword them. Five example prompts are wired, all
+  provisional: first pull (an enemy gives chase), first telegraph, first
+  gear (an infusion picked up), first slot into the suit, first boss.
+  - One at a time, in the top-left corner (clear of the round panel and
+    banners at the top middle, the meters top right, the crew frames from
+    y 92, the ability bar at the bottom, and the hero in the middle). Others
+    queue by priority; one whose moment has passed (10 s of waiting) is
+    dropped and not marked seen. It closes after its time, on `H` or the
+    pad's left-stick click (neither is used in play), or when the player
+    does the thing it teaches (`ends_on`).
+  - It counts as seen after 1 s on screen, and is remembered in
+    `~/.gambit/prompts_seen` (per couch slot, like the rejoin token; never in
+    settings.ini). A missing or damaged file means nothing seen.
+  - Held (clock stopped, nothing drawn) during a camera moment, pause and
+    menus, death, and the reconnect panel.
+  - `{key:interact}`, `{key:suit}`, `{key:scoreboard}`, `{key:attack}`,
+    `{key:dismiss}` in text show the player's own key or button (classic,
+    modern or controller).
+- **Pillars:** Clarity (feedback and recognition): the player is told what a
+  red mark or a pickup is when it first matters, and the line says how to
+  close it. Trades against Creative Builds and Dynamic Play only in that
+  the first run is guided; once per player and off by default keep that
+  small.
+- **Why:** the tutorial must teach without walls of text. Wording in en.txt
+  rather than in the csv keeps a single place for words and for
+  translations; the csv holds behaviour only. Alternatives rejected: prompts
+  on in every run (would interrupt players who know the game mid-fight), and
+  a pop-up in the middle of the screen (covers the hero and telegraphs).
+  The wording is provisional: a human rewrites it. The tutorial's route and
+  content are out of scope until the design questions are answered.
+- **Status:** Built, needs review
+- **Where:** include/Prompts.h, src/Prompts.cpp, include/PromptsClient.h,
+  src/PromptsClient.cpp, assets/prompts.csv, assets/text/en.txt,
+  tests/test_prompts.cpp, hooks in src/ArenaHud.cpp, src/ArenaClient.cpp,
+  src/client_main.cpp, src/wasm_client_main.cpp
+
+## 2026-12-18: Heroes page: buttons, suit tree place and story
+- **Decision:** the Heroes tile on the home screen opens a full-screen page
+  (replacing the roster placeholder). Left: the playable heroes grouped by
+  role, in hero select's role order (Playmaker, Striker, Winger, Defender),
+  each with portrait, name and title. Right: the chosen hero's art, title,
+  role, health and speed, passive, the auto-attack and the twelve buttons
+  (plain row Q W E R D F, then the Shift row), each with the key for the
+  control scheme in use (classic, modern, or controller when a pad is
+  active), its icon, name, cooldown and text, all read from the kit data
+  hero select uses. Also a "Suit tree" box and a "Story" section.
+  - **Who is listed:** hero select's rule (`Arena::isOnRoster` with a kit), so
+    a new hero appears by itself when their kit lands. Kits in development
+    are not listed: hero select shows them dimmed with "kit in development"
+    but there is nothing to browse for them (no buttons, no suit), and a
+    page of blanks would be noise (Clarity).
+  - **Suit tree: not built.** The suit rework is not designed, so the box
+    says "Coming with the suit rework." and shows nothing of today's suit.
+    The place is `drawHero` in `src/HeroesPage.cpp` (the "Suit tree" block
+    in the right column); the card's done-when item for the suit tree is not
+    met until the rework lands.
+  - **Stories:** `assets/text/stories/en.txt`, one `hero.<name>.story = text`
+    line per hero in the text-file format, with the format explained at the
+    top. A subfolder, so it follows the language setting (a translation in
+    `stories/<locale>.txt` lays over English) without landing in `en.txt`,
+    where the test that checks every key against the code would flag it. A
+    hero with no story (missing or empty line) shows "No story yet." No story
+    is written: the four lines are empty for the writer to fill.
+  - **Controls:** arrows, D-pad or mouse move through heroes and the detail
+    follows focus; Esc, controller B and the Back button return to the home
+    screen with the Heroes tile selected. Page Up/Down and LB/RB scroll the
+    detail, which scrolls only where it does not fit (every hero's kit text
+    is longer than one screen at 1280x720).
+  - The key labels moved from `ArenaHud.cpp` to `include/SlotKeys.h` so the
+    HUD and this page share them. The Heroes tile hint is now "Buttons, suit
+    and story."
+- **Pillars:** Clarity (a hero's buttons and what they do are readable
+  before a run, with the same key labels as the HUD); Creative Builds &
+  Dynamic Play (players can compare kits to plan a crew). No pillar traded.
+- **Why:** reuse the data hero select already shows rather than copying
+  text, so a kit change cannot leave this page stale. Listing only roster
+  heroes avoids pages with missing buttons. Not inventing a suit tree
+  avoids showing today's suit as if it were the new one.
+- **Status:** Built, needs review
+- **Where:** `include/HeroesPage.h`, `src/HeroesPage.cpp`,
+  `include/SlotKeys.h`, `assets/text/stories/en.txt`, `tests/test_heroes_page.cpp`;
+  screenshots `docs/design/img/heroes_page_*.jpg`; PR
+
+## 2026-12-18: Play opens a lobby with a mode picker
+- **Decision:** Play on the home screen now opens a lobby: four player
+  boxes (you first, then any other humans this client knows of, then
+  "Open") over five mode tiles in the home screen's own look: **Training**,
+  **Tutorial**, **Direct**, and **Quick play** and **Ranked** locked
+  ("Coming later."). Esc, B or the Back button return to the home screen
+  with focus on Play; Esc on hero select returns to the lobby, on the mode
+  you chose. Choices:
+  - **Training** starts for real: it relaunches the client as
+    `--embedded --training --start-at-heroes` (the way Solo with AI does) and
+    closes the old window, so the player needs no server. Training takes one
+    player, so the three other boxes dim and say "Not in this mode" while it
+    is focused. If the new process cannot start, the lobby says so.
+  - **Tutorial is locked, "Coming later."** There is no tutorial content, so
+    nothing is faked. One hook for the tutorial card: flip
+    `LobbyScreen::tutorialReady` and add its start to `LobbyScreen::modeAction`.
+  - **Direct** goes to today's hero select when this client is connected to a
+    server over the network. With no host (the client started its own
+    in-process server), it says "No host found. Start a host, then pick Direct
+    again." in the lobby (the line says "restart the game": the check is made once
+    at startup, and the Direct card replaces it with a live attempt). That
+    replaces #271's "No server found" panel on Play, so the message is shown
+    once, and where the player asked to join someone. The "Direct: join the host saved in Settings" card changes
+    `LobbyScreen::modeAction` (the one test of "is there a host") and adds the
+    four-player join.
+  - **Connection lost in the lobby.** The line "Connection lost. Trying again."
+    shows (on a dark backing, so it reads over the art) while the client's
+    reconnect is retrying, and goes when the link returns. Direct while it is
+    retrying stays in the lobby; once the client has given up, picking Direct
+    calls retry() and the same line shows. Direct works again as soon as the
+    link is back. Training and the locked modes ignore the link.
+  - **Starting focus** is Direct when a host answered, else Training, so a
+    tester who ran `--connect` is one Enter from hero select (the Windows CI
+    launch test sends that extra Enter).
+  - **Browser:** Play still goes straight to hero select, as before. Training
+    needs a second process and Direct a host, and the browser link's one mode
+    is the dungeon.
+  - **Player name:** none exists in the game (no accounts, no setting), so the
+    box says "You". Other humans show as "Player <id>".
+  - The `--training`, `--instance` and `--connect` flags stay: the lobby
+    relaunches with them and developers use them.
+- **Pillars:** Clarity (serves): every way into the game is one screen with
+  the locked ones visibly locked and a reason when a mode cannot start.
+  Comradery in Competition (serves, a little): the four boxes show the crew a
+  player is about to run with. No pillar traded against.
+- **Why:** The card asked for the picker; Tutorial and in-process Training
+  (no relaunch) are their own cards. Rejected: a fake tutorial tile, and
+  keeping the offline panel on Play (it would warn about a host the player
+  never asked for).
+- **Status:** Built, needs review
+- **Where:** `include/LobbyScreen.h`, `src/UISystem.cpp` (`renderLobby`),
+  `src/HomeTiles.cpp`, `src/SoloLaunch.cpp`, `tests/test_lobby_screen.cpp`,
+  `assets/text/en.txt`, `.github/workflows/build.yml`
+
+## 2026-12-18: Scripted camera moments (engine, one sample)
+- **Decision:** The server can take every player's camera for a few seconds,
+  swing it through a list of points (a map position, a map object, the boss,
+  or back to your own hero), and hand it back. Moments are rows in
+  `assets/camera_moments.csv` (points, zoom, travel, hold, easing, letterbox
+  timing); new ones need no code. The server holds the clock and sends the
+  moment and its elapsed time every tick; every client plays that moment from
+  that time. Choices:
+  - **The fight waits completely.** While a moment runs the server advances
+    nothing but the clock: no damage, no cooldown, effect or damage-over-time
+    ticking, projectiles and ground zones stand still, enemies and CPU heroes
+    do not act. Everything resumes where it was.
+  - **The run timer waits too** (round clock, instance run clock, storm,
+    spawns). A scene the crew cannot act in must not cost them time, or a
+    story beat would be a hidden penalty on the run.
+  - **Input is held, not queued.** Keys, mouse and pad are neutral for the
+    moment (the server also ignores what a client sends). Whatever button was
+    down when it ends stays dead until it is let go, so nothing fires on
+    return; a fresh press works at once. Walking carries on if the key is
+    still down.
+  - **The HUD hides** (frames, bars, minimap, banners) and only the letterbox
+    bars show: the moment is a shot, and the HUD would cover the scene and
+    show controls the player cannot use. World-space things (enemy health
+    bars, damage numbers) stay: they are part of the scene.
+  - **Camera hand-back:** the previous Locked / Unlocked mode and zoom come
+    back. The last leg swings to the player's own hero, so a locked camera
+    resumes without a jump; an unlocked one stays over the hero.
+  - **Safe against loss:** the moment is state, not an event, sent every tick,
+    so a late joiner or rejoiner is caught up by the next packet, and a
+    client lets go by itself 0.5 s after the packets stop.
+  - **Browser build covered.** The native and browser clients share one
+    wiring helper (`CameraMomentClient`), the CSV is in the WASM preload
+    (all of `assets/`), and the in-page server finds the same table. Checked
+    by compiling the WASM target in CI only; not run in a browser. There is
+    no option mechanism in the browser build, so a moment cannot be
+    triggered there yet (the flag is native-only).
+  - **A client that does not know the moment** (a different build, or no
+    data) still holds input and shows the letterbox bars while the server
+    holds its hero, and lets go with the server, so a freeze is never
+    unexplained. The camera is left alone.
+  - Reachable only by the debug flag `--moment <name> [seconds]` (Server, or
+    Client with `--embedded`); normal play never starts one. One sample moment
+    ships (`sample`); the three real moments have their own cards.
+- **Pillars:** Clarity (a telegraphed, shared shot: everyone sees the same
+  thing at the same time, and dangerous things are not hidden by a fight that
+  keeps going). Comradery in Competition (nobody is ahead or behind for
+  looking away; the whole crew is held together). Trades against Strategic
+  Crunch only in that a moment adds a few seconds in which nothing can be
+  chosen; the timer waiting keeps that from costing run time.
+- **Why:** The simplest fair rule is "the world stops": it needs no per-system
+  freeze flags, and nothing in flight can drift. Letting the timer run was
+  rejected (a free penalty for a cutscene); running enemies was rejected
+  (deaths while the player cannot act). The first points come from each
+  player's own camera, so the opening swing differs slightly by where each
+  was looking; every point after is the same on every screen. All timings in
+  the sample are first guesses for review.
+- **Status:** Built, needs review
+- **Where:** include/CameraMoment.h, src/CameraMoment.cpp,
+  assets/camera_moments.csv, include/Camera.h, src/ServerGameState.cpp,
+  src/InputSystem.cpp, src/ArenaHud.cpp, include/NetworkProtocol.h
+  (CameraMomentPacket), tests/test_camera_moment.cpp
+
+## 2026-12-18: Host setup script runs the game server as a service
+- **Decision:** `tools/host/setup.sh` builds the server (CI's pinned vcpkg) and
+  installs it as the systemd service `gambit-server`, running
+  `./Server --instance` on UDP 1234 as a dedicated unprivileged user, started
+  on boot, restarted on crash (3 s delay, no start limit). Re-running is the
+  update; a restart ends any run in progress. Tailscale and the firewall are
+  never touched; the script prints the address and the firewall command.
+- **Pillars:** None directly (tooling). Supports Comradery in Competition by
+  keeping a shared server up for the team.
+- **Why:** Testers join a host directly, and a hand-started server dies with
+  the host's terminal or a reboot. A restart drops a run in progress (state is
+  in memory), so updates should happen between sessions; accepted for now.
+- **Status:** Built, needs review
+- **Where:** tools/host/, .github/workflows/host-setup.yml, PLAYTEST.md
+
+## 2026-12-18: A dropped connection reconnects inside the running client
+- **Decision:** When a native client loses its connection mid-run it says
+  "Connection lost" over the match (what try it is on, and when the next
+  one is), tries again by itself, and on success lands back on its own hero
+  where it stands. Tries come 1, 2, 4, 8, 8, 8, 8, 8 s apart (8 in all,
+  about 40 s), well inside the five minutes the server holds the hero. If
+  all fail it says so and offers "Try again" (Enter, or A on a pad,
+  lit as the default) and "Main menu" (Esc, or B); the labels show the
+  pad's buttons once a pad is in use, and the panel owns the pad while it
+  is up (nothing reaches the hero, the pause menu or the suit screen). The
+  panel stays live while a try waits for a dead host (connect is polled
+  across frames); from the menu the client keeps
+  trying quietly. Everything the old session left on the client (prediction,
+  remote players, enemies, effects, match view, damage numbers) is cleared
+  before the new session's welcome arrives, so nothing is doubled.
+  - A server may not know yet that the old connection died (up to its own
+    30 s timeout). It then deals a new player; a client that was in a run
+    does not believe that for 35 s, drops the try and asks again, so a
+    flaky link cannot end with two heroes.
+  - Identity: the token lives in memory for the session and is only
+    written to `~/.gambit/rejoin_token`, never read back, so two clients
+    sharing one file cannot take each other's hero. `scripts/dev.sh` now
+    gives each of its clients its own token file. The server already gave a
+    new token to a client showing the token of a live hero.
+  - Browser: not done. The WASM build runs the server in the same page
+    (embedded) and has no network transport, so there is no connection to
+    lose and no one to rejoin. A browser rejoin needs a WebSocket transport
+    and server listener first (specs/001-wasm-cross-platform/); the token
+    would then go in localStorage.
+- **Pillars:** Comradery in Competition (serves): a hiccup no longer costs
+  the crew a hero or a player their place, with no relaunch. Clarity
+  (serves): the player is told plainly what is happening and what they can
+  do, with a way out on keys and pad. Neutral on Strategic Crunch and
+  Creative Builds.
+- **Why:** #239 made a relaunch rejoin; a flaky link should not need one.
+  Tries are not tuned for difficulty; the spacing is a connection policy.
+  The 35 s patience trades a slower comeback in one case (server restarted
+  mid-run: ~35 s before the client accepts a new player) for never
+  duplicating a hero.
+- **Status:** Built, needs review (the on-screen wording is a first pass for
+  a human copy pass).
+- **Where:** `include/ClientReconnect.h`, `src/ClientReconnect.cpp`,
+  `NetworkClient::reopen`, `ENetTransport` (reports the drop),
+  `UISystem::renderReconnectOverlay`, `src/client_main.cpp`, tests
+  `Reconnect` and `RejoinMidPull`.
+
+## 2026-12-18: Client home screen with tiles
+- **Decision:** After the title, any key or pad button opens a home screen:
+  tiles Play, Solo with AI, Heroes, Settings and a locked Shop ("Coming
+  later"), plus a Quit button (not in the browser). Play goes to hero select
+  (the lobby) until the mode picker card lands. Solo with AI runs Instance 0
+  with CPU heroes in the other seats on the player's machine: from a client
+  that is not already running its own Instance 0 server it starts a new
+  client (`--embedded --instance --start-at-heroes`) and closes itself. A
+  client started with no flags and no server running now runs its own server
+  in-process instead of exiting, so the home screen opens with nothing else
+  running (`--connect` still fails loudly). Esc on hero select returns to the
+  home screen. Heroes opens a roster list as a placeholder. The browser build
+  hides Solo; Quit sits under the tiles (not in the browser) so a pad and the
+  keyboard reach it. Solo also relaunches on Windows (CreateProcessW). The
+  look: one slim row below the heroes' faces and above the BLUE ZONE logo,
+  dark translucent tiles with a single cyan accent from the logo, a bright
+  frame on the focused or hovered tile, Play focused on arrival, the Shop
+  dimmed with a padlock. With no server found, Play says "No server found.
+  You will play alone with CPU heroes." and asks Continue or Back.
+- **Pillars:** Clarity: one screen says what can be done and what is not
+  ready yet (locked Shop). Comradery: Play (with others) is the first tile.
+  No pillar is traded against.
+- **Why:** The server a client talks to is chosen at process start, so a true
+  in-process Solo from a network client needs the "Training and Tutorial run
+  with no server" card; relaunching is the smallest honest version. Copy
+  needs a human pass.
+- **Status:** Built, needs review
+- **Where:** include/HomeScreen.h, src/UISystem.cpp, src/InputSystem.cpp,
+  src/client_main.cpp, tests/test_home_screen.cpp, assets/text/en.txt
+
+## 2026-12-18: Controller gets the full twelve-slot kit
+- **Decision:** A twelve-slot hero on a pad plays RT auto-attack, X Y B =
+  Q W E, A = D (Flash), RB = R (Ultimate), LB = F, and LT held is Shift
+  (each button then gives its Shift version). Interact moves to D-pad down
+  (down no longer walks; up, left, right and the stick still do). Back tap
+  opens the suit screen, Back held 0.25 s shows the scoreboard (was Y). Start
+  and R3 are unchanged. The bar shows pad glyphs (X, Y, B, RB, A, LB and
+  LT+X ...), the Shift row lights while LT is held, and the suit/scores hint
+  names the Back tap and hold. Heroes that are not twelve-slot keep the old
+  pad layout.
+- **Pillars:** Clarity: every ability is reachable and labelled, and the
+  reactions sit on the same buttons for every hero of a role. Creative
+  Builds: a pad player is no longer locked out of R, D, F and the Shift row.
+  Trades against: reactions need LT plus a face button
+  (two fingers), and interact is on the D-pad, a slower reach than a face
+  button. Reactions are the urgent verbs, so this is worth watching in play.
+- **Why:** The pad could not reach six of the twelve slots. Face buttons
+  take the rotation because it is pressed most; LT as a layer is the common
+  pad convention. Interact on D-pad down was the request; alternatives
+  were L3 (pressed by accident while walking) and Back (hold/tap already used).
+  Back tap vs hold splits cleanly at 250 ms with the scoreboard only showing
+  after the threshold. Interact text still reads "[DOWN]". Copy needs a human
+  pass.
+- **Status:** Accepted (requested by a human)
+- **Where:** src/InputSystem.cpp, src/ArenaHud.cpp, include/PadState.h,
+  tests/test_inputsystem.cpp, docs/design/MPLUS_SPIKE.md
+
+## 2026-12-08: Venoxarid Diver gets a hand-keyed pounce
+- **Decision:** The Diver's `attack` is now data
+  (`art/models/VenoxaridDiver.anim.json`), keyed on frames 5 (coil), 6 (leap),
+  8 (flight), 10 (landing) and 11 (recovery); frame 0 is the idle stance. A
+  human posed the keys in the pose editor against three Meshy reference models
+  (`art/models/refs/DiverLeap1..3.glb`) made from one key-pose sheet. Timing
+  is unchanged (12 frames at 14 fps), so the server telegraph and client hold
+  are untouched. Idle, run, maul, caught, hit and death are the old code-posed
+  motion solved into controls.
+  - **Hand-tuned after posing:** the leap and landing hand targets were pushed
+    forward (y -1.25 and -1.3) because the strongly pitched trunk left the
+    posed arms trailing behind the shoulders; the landing root was raised.
+  - **Tooling (affects every actor):** the pose editor's ghosts are scaled to
+    the rig's surface area (a crouch or leap no longer blows up), and the
+    "This key" card has a Body tilt (pitch, roll, turn) saved as the key's
+    `rot`. The tilt control was only syntax-checked, not exercised in a
+    browser. `gif.py` makes the preview GIFs.
+- **Pillars:** Clarity serves: a visible crouch, then a long dive and a braced
+  landing, reads as "something is about to jump at me", the telegraph the
+  pouncer needs. Strategic Crunch, Comradery and Creative Builds: neutral.
+- **Why:** Next Venoxarid enemy after the Grunt and Elite. Meshy cost: 102
+  credits (12 for the key-pose sheet, 90 for three 30-credit models).
+  Checks: `silhouette.py --legacy` still flags the Diver as a look-alike of
+  Fagan, Kade, the Grunt, the Hex Totem and Wade; this is the idle shape,
+  unchanged and pre-existing. Looked at the attack in four directions
+  (`docs/prototype/diver_attack.gif`). **Honest assessment:** the human
+  reviewer called it "good enough, not great". From the front (S) the dive and
+  landing are end-on and collapse into a head-and-shoulders cluster; the
+  landing hands were adjusted by number, not posed; frame 9 was not closely
+  inspected. Not seen in the game (it does not build here).
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/venoxarid_diver.py`,
+  `tools/sprite_forge/actors/_venox_data.py`,
+  `tools/sprite_forge/pose_editor.py`, `tools/sprite_forge/pose_editor.html`,
+  `art/models/VenoxaridDiver.anim.json`, `art/models/refs/Diver*`,
+  `assets/sprites/actors/VenoxaridDiver.png`,
+  `docs/prototype/diver_attack.gif`, `docs/prototype/diver_attack_slow.gif`
+
+---
+
+## 2026-12-18: The death recap shows the last 5 s and which cooldowns were ready
+- **Decision:** When your hero goes down, the "What hit you" box shows,
+  in order: the killing blow (source and amount), your health at 5, 4,
+  3, 2, 1 and 0 s before the down, damage taken in the last 5 s by
+  source (top three), the biggest hit, "Own ready:" your cooldowns of
+  3 s or more that were off cooldown, and "Still cooling:" the rest with
+  the seconds left (four names a line, then "+N more"). Clicking a dead
+  crew or party frame opens the same recap for that hero in a small
+  window. The data comes from the combat log the client already keeps,
+  plus the last state the server sent before the down (the server
+  already sends every hero's cooldowns, so no packet changed). Fields
+  and labels follow the sim's recap (`tests/sim_metrics.h`,
+  SIM_METRICS.md "Death recaps"), including the 3 s "own ready" line.
+  The old hit-by-hit list moved out of the box; it stays in the L log.
+  Layout fixes from the screenshots: the box sits above the party
+  frames and the ability bar, and a downed Isaac no longer reads "Only
+  Isaac's Rekindle can raise you" (it now says no one can raise him).
+- **Pillars:** Clarity serves: the recap answers "what hit me, how fast,
+  and what could I have pressed?", so a death with Last Light ready
+  reads as a lesson, not bad luck. Comradery serves a little: anyone
+  can open a crewmate's recap from their frame and see why they fell,
+  without blame text. Creative Builds serves a little: it shows which
+  defensive tools a kit has. Crunch: neutral. Clutter: the box shows
+  only while you are down, and the crew window only on a click.
+- **Why:** Matching the sim's fields means the numbers players see and
+  the numbers we tune with are the same. Summing by source reads faster
+  than a list of hits. Rejected: reading cooldowns on the server at the
+  moment of the hit and sending them in the CombatLog packet (a bigger
+  packet for a value every client already has, at most one state update
+  old); a second recording path for the recap (the card asks for the
+  combat log as the one source).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaClient.h` (`Recap`, `recapOf`, `longCooldowns`,
+  `cooldownsAtDown`), `src/ArenaClient.cpp`, `src/ArenaHud.cpp`
+  (`drawDeathRecap`, `drawRecapPanel`, party frames, `drawDownedOverlay`),
+  `src/ArenaCrewHud.cpp` (dead frame opens the recap),
+  `include/TextKeys.def`, `assets/text/en.txt`,
+  `tests/test_crew_clarity.cpp`; screenshot of a real death in an instance
+  run: `docs/design/img/death_recap.png`
+
+## 2026-12-18: The crew kills Coil Spawn before the Overlord
+- **Decision:** In the Brood Overlord fight, the CPU crew turns to a Coil
+  Spawn fixed on a crewmate before the boss: those on whoever is lowest
+  first (how many are on them counts for less), the weakest Spawn first.
+  No enemy numbers changed.
+- **Pillars:** Clarity and Comradery serve: the crew now answers the
+  mechanic the way the plan writes it ("stack, CC, burst") and protects
+  the healer the Spawn picked, which reads as a team. Crunch and Creative
+  Builds: neutral.
+- **Why:** The Boss 2 wipes on main were Isaac dying under two or three
+  Spawn the crew never focused (`docs/design/WIPES.md`, 2026-12-18). Damage
+  on a Spawn is mirrored 35% onto the Overlord, so the kill slows by about
+  1.4 s on average. 48 seeds, main / fixed: clears 45 / 48, Overlord
+  deaths 6 / 0. Rejected: weighting the number of Spawn on a hero most
+  (seed 6 lost Isaac to one Spawn while the crew cleared three off a
+  healthy Mina).
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/CrewPilot.cpp` (focus scoring)
+
+## 2026-12-17: Death Coil's tether gives 2.5 s to walk out before it bites
+- **Decision:** the Brood Overlord's Death Coil tether no longer hurts
+  for its first 2.5 s (`OVL_COIL_GRACE_MS`). The line still draws from
+  the cast, and walking past the reach (or dashing) still snaps it at
+  once. Every tick after the grace counts toward bar line 8; the old
+  "first two ticks are not counted" rule is gone. The CPU crew also
+  looks round the whole ring for a way out, past the boss, when a wall
+  is behind them.
+- **Pillars:** Clarity (serves): the tether only hurts heroes who had
+  time to leave, so a hit means "you stayed". Crunch: neutral. Comradery:
+  neutral; less healing work in the coil (tether damage about 180 to
+  under 20 a run), which trades a little of the healer's pressure at
+  Boss 2. Creative Builds: neutral.
+- **Why:** bar line 8. Over 48 seeds on main (378 tethers) the crew
+  walked out in 1.0 s median, 2.2 s at the 90th percentile, but ticks
+  landed every 0.5 s from the cast: even walking straight out at the
+  cast left 8.9 counted ticks a run. Separately, 7 tethers were held the
+  full 8 s by a hero backed against the pit wall (the crew found no way
+  out), about 1.5 ticks a run; fixed. A 2.0 s grace would leave 1.4 a
+  run, 2.5 s leaves 0.3. Flag: over 192 seeds the grace build wiped at
+  Boss 2 four times (Coil Spawn wounds, all in seeds 1-96), the build
+  without it never; healer casts and cleanses there are the same, and
+  no cause was found, so it is read as noise but worth watching.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaData.h, src/EnemyBoss.cpp, src/CrewBrain.cpp,
+  tests/sim_metrics.h, docs/design/SIM_METRICS.md
+
+## 2026-12-16: Telegraphs keep their contrast on the new floors
+- **Decision:** enemy telegraphs (circles and cones) and the edges of
+  enemy ground hazards get a dark ink stroke under them, and the
+  telegraph rim is its colour lifted a little toward white (still danger
+  red), with a slightly stronger fill. The pens' light, ambient and brood
+  sacs, moves from green to a sickly teal, so poison's green stays its
+  own colour.
+- **Pillars:** **Clarity: serves.** Resolves both trades flagged in the
+  segment 2 and 3 look passes: the Fiend's red cone faded into the
+  altar's red floor, and poison green sat on a green-lit floor. The game's
+  colour language (red danger, green poison) is kept; the scenery and the
+  outline give way, not the telegraphs. **Departs from the narrative:**
+  the pens are "sick green" in `INSTANCE0_NARRATIVE.md`; they are teal.
+  Crunch, Comradery, Creative Builds: neutral.
+- **Why:** requested by a human. Walk check 8/8; ctest 46/46. Client only.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaDraw.h (themeRim), src/ArenaView.cpp (zones and
+  telegraphs), src/ArenaWorld.cpp (the pens' light). Before/after:
+  `docs/design/img/telegraph_contrast.jpg`
+
+## 2026-12-16: Hatchlings are drawn with the Diver's body
+- **Decision:** Hatchlings are drawn with the `VenoxaridDiver` forge
+  sheet (a small, fast Venoxarid, the body they were first planned on)
+  instead of a shrunken Grunt, still tinted the brood's green and at 0.6x.
+  Client only: they keep the Grunt's rules. The Brood Overlord's tint is
+  set to none, as it now has its own sheet in its own colours; mob tints
+  apply on top of an own sheet again, so the green stays on Hatchlings.
+- **Pillars:** **Clarity: serves.** A Hatchling no longer shares a shape
+  with the Thugs, Bleeders and Coil Spawn; green still marks it as brood.
+  Crunch, Comradery, Creative Builds: neutral.
+- **Why:** requested by a human (the model audit's free win 2). Walk
+  check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human)
+- **Where:** src/ArenaData.cpp, src/ArenaView.cpp, include/ArenaData.h.
+  Before/after: `docs/design/img/hatchling_diver_body.jpg`
+
+## 2026-12-16: Boss 2 is drawn with its own Overlord body
+- **Decision:** the Brood Overlord is drawn with the `VenoxaridOverlord`
+  forge sheet (made for it, never used) instead of a violet-tinted Yard
+  Hulk, at 1.6x so it stands over the Hulks the crew fought on the way.
+  Client only: it keeps the Behemoth's rules (`instanceMobActor`). The
+  sheet has idle, run, attack, hit and death; the Hulk's braced and
+  blocked poses fall back to idle.
+- **Pillars:** **Clarity: serves.** The boss no longer reads as a big
+  copy of trash; its own shape at a glance. Crunch, Comradery, Creative
+  Builds: neutral.
+- **Why:** requested by a human (the model audit's free win 1,
+  `INSTANCE0_MODEL_AUDIT.md`). Walk check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaData.h, src/ArenaData.cpp, src/ArenaView.cpp.
+  Before/after: `docs/design/img/boss2_overlord_body.jpg`
+
+## 2026-12-16: Instance 0 look pass, segment 3: the way to the altar
+- **Decision:** segment 3 and Boss 3 get their own floor, light, height
+  and set pieces, from the story in `INSTANCE0_NARRATIVE.md`.
+  - **Floor and palette:** the walk from the pit is grey stone under a
+    cold light; the gate room is black basalt with embers in the grit
+    (the bound Colossus's fire); the forks redden halfway; the court and
+    the altar are red rock under red light.
+  - **Height:** the gate room is ringed by a ledge two levels up (open
+    where the ways in and out meet it); both forks climb three levels to
+    the court; the altar is a dais two levels above the court.
+  - **Light sources:** processional braziers along both forks, closer
+    together near the altar (orange, then red), and four around the
+    court; molten seams glowing in the gate room's walls; the altar's own
+    red light, the brightest scenery light on the map.
+  - **Set pieces:** the binding (seams in the walls around the
+    Colossus); the processional; four standing stones on the dais, one at
+    each corner Altar Rite's beams come from.
+- **Pillars:** **Clarity: serves.** The stones show where the beams will
+  start before the first cast. **Departs from the narrative, for
+  Clarity:** the story puts the molten cracks on the floor between the
+  conduits; they are in the walls instead, because Slag Spray's circles
+  and the Slag Whirls are on that floor. **Trade, flagged:** the Fiend's
+  red telegraphs sit on a red-lit floor; they still read (outlined, in
+  the screenshots), but with less contrast than on the old blue. If that
+  shows in play, cool the altar light before touching the telegraphs.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+- **Why it changes nothing that plays:** floor plan, walls, spawns,
+  collision unchanged; height is gameplay-neutral; the new kinds (brazier,
+  magma_seam, altar_stone, altar_heart) are looks only and not tether
+  anchors. ArenaSim seed 3 writes byte-identical metrics on main's map and
+  this one; walk check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py, src/ArenaWorld.cpp,
+  assets/maps/instance0.tmx. Before/after: `docs/design/img/instance0_look_seg3.jpg`
+
+## 2026-12-16: Instance 0 look pass, segment 2: the Brood Pens
+- **Decision:** segment 2 gets its own floor, light, height and set
+  pieces, from the story in `INSTANCE0_NARRATIVE.md` (same request as
+  segment 1).
+  - **Floor and palette:** the pens and their corridors are mud; the egg
+    rooms are moss; the Overlord's pit is marsh. Ambient props set the
+    sight light to a sick green through the pens and violet in the pit.
+  - **Height:** the walk down from the scrapyard ramps four levels to
+    pen level; the egg rooms are sunk two levels (their side corridors
+    ramp down); the Overlord's room is a pit, two levels down at the rim
+    and three at its middle, so the rim reads as a ledge.
+  - **Light sources:** brood sacs, veined pods half sunk into the walls,
+    pulse and light the floor green in the egg rooms and corridors and
+    violet around the pit.
+  - **Set pieces:** old cell bars along the pens corridor walls, the
+    station the Crest took over; the sunken egg rooms; the violet pit.
+- **Pillars:** **Clarity: serves.** Each room reads as a place, and the
+  sacs sit in the walls, never on walkable floor, so their glow can't be
+  mistaken for a ground hazard. **Trade, flagged:** green light in the
+  pens is close to the green of poison zones; the sacs are kept in the
+  walls and their pools dim (strength 5.5) so the zones stay brighter.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+- **Why it changes nothing that plays:** walkable floor, walls, spawns
+  are unchanged; height is gameplay-neutral; the new props are looks only
+  and not tether anchors. ArenaSim seed 3 writes byte-identical metrics on
+  main's map and this one; walk check 8/8; ctest 46/46.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py, src/ArenaWorld.cpp,
+  assets/maps/instance0.tmx. Before/after: `docs/design/img/instance0_look_seg2.jpg`
+
+## 2026-12-16: Instance 0 look pass, segment 1: the Crest's yard
+- **Decision:** segment 1 gets its own floor, light, height and set
+  pieces, from the story in `INSTANCE0_NARRATIVE.md` (requested by a
+  human: "atmosphere for Instance 0... real care, no spend").
+  - **Floor and palette:** the yard is packed dirt with a beaten path to
+    the den; the scrapyard (Boss 1) is dark gravel. Each place sets the
+    colour of the crew's sight light through invisible `ambient` props
+    (the yard: warm dust), and dims it to half, so fires carry the scene.
+    Places without ambient props (the planet) keep the cool default.
+  - **Height:** the yard's four edge rooms are terraces three levels up,
+    with a sharp ledge; walkable ground that drops two or more levels
+    gets a lit lip (`drawBlockedEdges`). The den steps ramp up four levels
+    to the scrapyard, which stands above the yard.
+  - **Light sources:** a burn barrel beside every yard pack and two at
+    the entry, each lighting a warm pool with falloff; hull plates cut from
+    the crew's ship (in the ship's orange, with a stencil stripe) along
+    the den approach and the scrapyard's rim, sparking blue-white now and
+    then.
+  - **Set piece:** the Juggernaut's three Refit heaps, drawn where its
+    script puts them (they were invisible).
+- **Pillars:** **Clarity: serves.** You can tell where you are from one
+  frame, the scrapyard heaps show where the boss will climb, and ledges
+  read as high ground. Nothing new glows on the walkable floor that could
+  be mistaken for a hazard: fires stand on barrels, sparks on plates.
+  Crunch, Comradery, Creative Builds: neutral (nothing that plays changes).
+  **Trade, flagged:** the yard is darker away from fires and heroes (sight
+  light at half strength). Heroes and enemies stay the brightest things on
+  screen. **Not yet:** terrace edges follow the tile grid and zigzag; a
+  ledge you walk up anywhere pops a hero up three levels in one tile.
+- **Why it changes nothing that plays:** the walkable floor, walls,
+  pillars, doors and spawns are the same; height is gameplay-neutral in
+  the engine; props are looks only and no new kind is a tether anchor.
+  ArenaSim seed 3 writes byte-identical metrics on the old and new map;
+  walk check 8/8.
+- **Status:** Accepted (requested by a human) for the direction; Built,
+  needs review for the look.
+- **Where:** tools/maps/instance0_dress.py (new), tools/maps/generate_instance.py,
+  assets/maps/instance0.tmx, src/ArenaWorld.cpp (drawSetPiece, ambientAt,
+  sceneryLights), src/ArenaView.cpp (sight light tint, ledge lips),
+  include/ArenaView.h
+
+## 2026-12-16: Bloodletting puddles keep clear floor between them
+- **Decision:** a Bleeder's blood puddle never lands touching a live one:
+  every two puddles keep at least 70 px (about a body and a half) of
+  clean floor between their edges (`Inst::BLOOD_GAP`). A hit that would
+  break this leaves no puddle, and the Bleeder's next hit tries again.
+  The puddle's size, damage and life are unchanged.
+- **Pillars:** **Clarity: serves.** Puddles no longer merge into one
+  blood field, so a hero standing in one can see a way out that does not
+  run through the next. Comradery: serves (fewer deaths). Crunch and
+  Creative Builds: neutral. **Trade, flagged:** the floor holds fewer
+  puddles, so Bloodletting asks less of the tank. Damage taken from it
+  falls from 190 to 61 a run (80 seeds). If the pens should press harder,
+  raise `BLOOD_DPS` or shorten `BLOOD_EVERY_MS` rather than let puddles
+  touch again.
+- **Why:** requested by a human ("fix Bloodletting so the way out of one
+  pool doesn't cross the next"). Two crew-side tries (escape spots that
+  avoid other pools, path costs) did not move the number. Over 80 seeds
+  against main after #252: Bloodletting avoidable hits 1.75 -> 0.66 a run
+  (-1.09 +- 0.45), clean runs 75 -> 79, deaths 20 -> 5. Rattle Chains rose
+  1.00 -> 1.45 (+- 0.40, at the edge of noise); the line-8 count leaves
+  Rattle Chains out as a design call. No other mechanic moved beyond the
+  noise.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/ArenaData.h (`BLOOD_GAP`), src/EnemyInstance.cpp
+  (`bloodPuddle`)
+
+## 2026-12-16: Toxic Surge's lines land where they were drawn
+- **Decision:** the Altar Chosen's Toxic Surge lines now land from the
+  spot the Chosen stood on when they were drawn, the tell, not from where
+  it has drifted to by then. The crew's workaround of judging the lines
+  from the Chosen's current spot (#250) is removed: it reads the drawn
+  lines, as a player does.
+- **Pillars:** **Clarity: serves.** It resolves the conflict flagged in
+  "The crew dodges Toxic Surge's lines where they really land": a player
+  who steps out of a drawn line is now safe. Comradery: serves (fewer
+  deaths to a dodge that was right). Crunch and Creative Builds: neutral.
+- **Why:** requested by a human. Over the same 80 seeds against main
+  after #252: Toxic Surge avoidable hits 0.60 -> 0.09 a run, all
+  mechanics 55.21 -> 54.62, clean runs 75 -> 76, deaths 20 -> 16. No
+  other mechanic moved beyond the noise.
+- **Status:** Accepted (requested by a human)
+- **Where:** include/Enemy.h (surgeX, surgeY), src/EnemyInstance.cpp,
+  src/CrewBrain.cpp
+
+## 2026-12-16: Blood Toll's circle shows its real reach
+- **Decision:** the Ringleader's Blood Toll telegraph is drawn at
+  TOLL_RANGE (900), the reach it actually hits, instead of a 120 ring at
+  its feet. The tint covers most of the screen while it winds up: the
+  answer is to heal through it, not to step out.
+- **Pillars:** Clarity (serves): a telegraph that drew 120 and hit 900
+  read as a dodge nobody could make. Comradery: neutral; the healer's
+  job is unchanged. Crunch and Creative Builds: neutral.
+- **Why:** requested with the line 8 counting call (Blood Toll is healed
+  through, so it is not counted as avoidable). No numbers changed.
+- **Status:** Accepted (requested by a human)
+- **Where:** src/EnemyInstance.cpp
+## 2026-12-16: Line 8 counts only hits a player could dodge
+- **Decision:** the instance sim's avoidable-hit count (bar line 8)
+  leaves out Unstable Pulse, Blood Toll and Rattle Chains (healed
+  through, not walked out of), Crushing Blow and Corrosive Bite on the
+  tank (a defensive answers them), and the first two ticks of a Death
+  Coil tether on each hero (they land before anyone can react). The
+  hits are still recorded, with the verdict "not counted (design
+  call)", and still count toward health lost. No gameplay changed.
+- **Pillars:** Clarity (serves): line 8 now asks one question, could a
+  player have walked away from it. Comradery: neutral; the healer and
+  tank answers stay their jobs. Crunch and Creative Builds: neutral.
+- **Why:** the call on what counts was the open question behind line 8.
+  Over 80 seeds on the same runs: all mechanics 55.2 -> 16.4 avoidable
+  hits a run; Death Coil 25.1 -> 9.8 (ticks after the first two, while
+  the hero walks out), Crushing Blow 3.3 -> 0.2 and Corrosive Bite
+  3.4 -> 0.6 (hits on the other heroes). Still over 1: Death Coil and
+  Bloodletting (1.75).
+- **Status:** Accepted (requested by a human)
+- **Where:** tests/sim_metrics.h, docs/design/SIM_METRICS.md
+
+## 2026-12-16: A ground-zone tick on a hero held by control is not counted as avoidable
+- **Decision:** the instance sim's avoidable-damage count (bar line 8)
+  judges a ground zone's tick on a hero held by control (stunned,
+  snared, grappled, confused) as "locked (CC)", not "stood in it", when
+  the control caught them before they could have walked out. A hero who
+  had time to leave before they were caught still counts. Nothing in the
+  game changed; this is how the sim counts.
+- **Pillars:** Clarity (neutral, measurement only): the line 8 number
+  should count hits a player could have walked away from. **Flag:** this
+  is a counting change, like Isaac's shares and Flaying Sweep before it.
+  It moves Acid Splash under the bar by how it is counted, not by how the
+  crew plays.
+- **Why:** bar line 8. Most Acid Splash ticks left after #251 were one
+  tank snared among three puddles: in seed 3, Volgore could not move for
+  four seconds and took 18 "stood in it" ticks. Over 80 seeds with the
+  same runs (deaths and every other mechanic identical), Acid Splash
+  goes from 1.16 to 0.60 avoidable hits a run. Bloodletting is unchanged
+  (1.75): none of its hits were on a held hero.
+- **Status:** Built, needs review
+- **Where:** tests/sim_metrics.h, docs/design/SIM_METRICS.md
+
+## 2026-12-16: Volgore's CPU pilot holds a full-bar leap that would land in a puddle
+- **Decision:** the CPU Volgore no longer spends a full fury bar on
+  Reaver's Cleave while the spot the leap lands on (beside his target) is
+  in an enemy ground zone or a telegraph. He waits for the target to step
+  out, or walks in. When he is low or in the red, he still leaps for the
+  heal, puddle or not. The crew brain gains a `landHarmed` sensor for
+  this. No kit or enemy numbers changed.
+- **Pillars:** Comradery (serves): the tank stops eating hits a player
+  would see coming. Clarity (serves): the puddles mean what they show.
+  Creative Builds (neutral): the leap is unchanged for players. Crunch:
+  neutral.
+- **Why:** bar line 8. Most avoidable Acid Splash hits were not slow
+  walking: the tank walked out of the puddle, then Reaver's Cleave leapt
+  him back into it (seed 1, pull 2; six of eight later-tick hits over
+  seeds 2-9). The same leap was landing in Bleeder blood pools. Over 80
+  seeds: Acid Splash 1.98 -> 1.16 avoidable hits a run, Bloodletting
+  3.02 -> 1.75, Hellbrand Puddle 0.20 -> 0.06, every other mechanic within
+  noise. Clean runs 77 -> 75 (five wipes against three, on five other
+  seeds; no seed wiped in both, which reads as the usual reshuffle, not a
+  cause). Holding the leap in every case, the heal included, cut the same
+  hits but went 77 -> 74 with 25 deaths, so the heal is kept.
+- **Status:** Built, needs review
+- **Where:** src/CrewBrain.cpp, assets/ai/crew/Volgore.xml
+
+## 2026-12-16: The crew dodges Toxic Surge's lines where they really land
+- **Decision:** the CPU crew judges the Altar Chosen's Toxic Surge lines
+  from where the Chosen stands when they land, not where they were drawn.
+  The instance sim records each of the three lines as its own danger, a
+  band like the game's hit test, so a hit is judged against the line that
+  dealt it. No enemy numbers changed.
+- **Pillars:** Comradery (serves): fewer crew deaths to a dodgeable hit.
+  Crunch and Creative Builds: neutral. **Clarity (conflict, flagged, not
+  changed):** the Chosen drifts about 40 px a second while it channels,
+  and its lines land from where it is then, not where they were drawn. A
+  player who steps out of the drawn line can still be hit. The crew now
+  dodges the real lines; the telegraph is still off. Needs a call: land
+  the lines from where they were drawn, or keep the Chosen still while it
+  channels.
+- **Why:** bar line 8. A healer stepped out of the drawn line and was hit
+  by the moved one (seed 1, pull 13). Over 80 seeds, Toxic Surge avoidable
+  hits drop from 2.88 to 0.57 a run, under the bar. Clean runs 78 -> 77
+  and deaths 9 -> 13 (one seed, 29, loses Isaac to poison on pull 16 and
+  wipes at the Altar Fiend), within the noise. Every other mechanic is
+  unchanged. Judging every line against the first, as a thin cone, read
+  most of these hits as walk-ins; they were heroes inside a line who did
+  not get out.
+- **Status:** Built, needs review
+- **Where:** src/CrewBrain.cpp, src/EnemyInstance.cpp,
+  src/EnemySystem.cpp, include/HealthLedger.h, tests/sim_metrics.h
+
+## 2026-12-16: Isaac's shares of a crewmate's hit are marked shared
+- **Decision:** the health Isaac takes for a crewmate (Intercession takes
+  the whole heavy hit, Martyr's Vow a share of every hit) is now dealt as
+  a shared hit, as Share the Load's already is. So the combat log shows it
+  as shared rather than as "other", and Share the Load does not pass it on
+  a second time. The instance sim no longer judges a shared hit by where
+  Isaac stood. No numbers changed.
+- **Pillars:** Clarity (serves): the log says what happened, Isaac paying
+  for the tank. Comradery: neutral (the save works as before). Crunch and
+  Creative Builds: neutral. A Share the Load carrier next to a vowed Isaac
+  no longer takes a cut of Isaac's share; that combination was never
+  designed, and passing one ally's sacrifice on to a third is what the
+  shared flag is there to stop.
+- **Why:** bar line 8 (one avoidable hit or fewer per mechanic). The sim
+  counted Isaac's shares as hits he walked into: 32 of his 40 Crushing
+  Blow "walk-ins" were 7.2-damage Vow shares, and his full-size Corrosive
+  Bites were Intercessions. Over 40 seeds, avoidable hits drop from 70.9
+  to 63.0 a run, on every mechanic (Bloodletting 5.2 to 3.4, Crushing Blow
+  4.8 to 3.9, Corrosive Bite 4.0 to 3.3). Runs are the same: 40/40 clean,
+  1 death in both.
+- **Status:** Built, needs review
+- **Where:** src/CharacterKits.cpp (Isaac), tests/sim_metrics.h,
+  docs/design/SIM_METRICS.md
+
+## 2026-12-16: Isaac saves himself before he is low, not after
+- **Decision:** the CPU Isaac casts Sanctuary on himself when he is the
+  crewmate in most danger, under 50% health and under 6 s from death at
+  the rate he is losing health, if no save went on him in the last 4 s.
+  Before, his Sanctuary waited for under 30% or under 2 s to death,
+  whoever was in danger. No kit numbers changed.
+- **Pillars:** Comradery (serves): with permadeath, the healer falling
+  first ends the run for everyone. Every wipe classified so far began
+  with Isaac dying. Crunch and Creative Builds are untouched: this is CPU
+  behaviour, not tuning. Clarity: neutral.
+- **Why:** bar line 7 (crew mistakes fixed). The one wipe left with #246,
+  seed 12, began with Isaac at 46% with 12 Wound stacks starting a long
+  heal beside the tank. The Overlord's slam took him to 19% and stunned
+  him, and he died stunned with every save ready (docs/design/WIPES.md).
+  With the change, seeds 1-48: 48/48 won (was 47/48), deaths 5 -> 1,
+  no wipes. The 2026-12-14 note rejected treating any low ally as in
+  danger because it spent the saves early; this applies only to himself
+  and still needs damage coming in.
+- **Status:** Built, needs review
+- **Where:** `assets/ai/crew/Isaac.xml` (Sanctuary (himself, falling)),
+  `src/CrewBrain.cpp` (`dangerSelf`)
+
+## 2026-12-16: The crew walks out of a Death Coil tether
+- **Decision:** A CPU hero tethered by the Brood Overlord's Death Coil now
+  walks straight out of its reach (520 px, to 580 from the Overlord,
+  turning up to 90 degrees around a wall) to snap the tether, as a player
+  would, then waits outside until the coil ends. Before, the crew's dodge
+  only looked 240 px around a hero and left out any harm it could not
+  clear in that step, so the whole crew stood tethered for the full 8 s of
+  both coils. No enemy numbers changed.
+- **Pillars:** Clarity (serves): the crew answers the mechanic the way its
+  telegraph asks, so a human learns the answer by watching. Comradery
+  (serves): the healer is no longer topping up eight seconds of avoidable
+  ticks on everyone.
+- **Why:** Bar line 8 ("one avoidable hit or fewer per mechanic"). Death
+  Coil was the worst mechanic by far: 111 avoidable hits a run on main
+  (20 seeds), 27.9 with this change. Each tether tick (every 0.5 s)
+  counts as a hit, so the walk out still costs about three ticks per hero
+  per coil; getting under one would need the crew to dash (a step over
+  22 px in a tick snaps it at once), which is later work. Wins
+  unchanged: 19/20 seeds (the one wipe moved from seed 9 to seed 12,
+  pull 11) and 47/48 over seeds 1-48 (main also 47/48).
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp` (`CrewBrain::dodge`)
+
+## 2026-12-16: The dungeon HUD names the segment, without the arena's prompts
+- **Decision:** In an instance run the header names the segment you are in
+  (THE YARD, THE BROOD PENS, THE ALTAR APPROACH, from the doors opened)
+  instead of THE YARD all run. The arena's "Carrying N scrap: bank it in
+  the ring around the ship" line and the DAYBREAK "Go anywhere. Night
+  falls where you stand" banner no longer show there.
+- **Pillars:** Clarity (serves): the screen says where you are and drops
+  instructions for systems the dungeon doesn't have (INSTANCE_0.md: scrap
+  banking and night are off for now).
+- **Why:** Found while checking the bar's "rooms read as a place" line on
+  main. Scrap still drops in the dungeon; whether it should is a separate
+  question for a human (it no longer tells you to bank it).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaHud.cpp`, `src/MatchDirector.cpp`,
+  `assets/text/en.txt` (`hud.instance.*`)
+
+## 2026-12-16: TAUNTED over a taunted enemy
+- **Decision:** While an enemy is taunted, the word TAUNTED sits over it
+  (14 px, white), popping in larger for 0.35 s when the taunt lands. Before, the only sign was a thicker white edge on the
+  5 px "who it's on" diamond.
+- **Pillars:** Clarity (serves): the Defender's taunt reads in the fight,
+  for them and for the crew. Comradery (serves): the crew sees the tank
+  take the enemy off them. Clutter: one word per taunted enemy, only while
+  the taunt lasts (Volgore's hook: one enemy, 3 s).
+- **Why:** The ready-to-show bar asks to show Volgore's taunt; on main it
+  could not be seen in a screenshot. White, not the taunter's crew colour:
+  for a tick after the taunt the enemy's target can still be the hero it
+  was on, and the word showed in their colour. Rejected: a tether line from enemy to
+  taunter (the hook already draws its chain, and a second line would clash
+  with beams and telegraphs).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp`, `assets/text/en.txt` (`enemy.taunted`)
+
+## 2026-12-16: The down screen says how you come back
+- **Decision:** When a hero goes down, the screen now says "Only Isaac's
+  Rekindle (his battle rez) can raise you. Otherwise you are out until the
+  next run." and the crew's PLAYER DOWN banner says "Only Isaac's Rekindle
+  can raise them". Before, both told players to stand over the body to
+  revive and promised a return "next round".
+- **Pillars:** Clarity (serves): the text matches the rules (permadeath,
+  one battle rez). Comradery (serves a little): it names who can save a
+  fallen crewmate, so the healer knows it is on them.
+- **Why:** Found while checking the ready-to-show bar's death-recap line on
+  main: the old arena text survived the move to permadeath and the dungeon
+  has no rounds.
+- **Status:** Built, needs review
+- **Where:** `assets/text/en.txt` (`down.how_to_revive`,
+  `banner.player_down.sub`)
+
+## 2026-12-16: The dungeon plays trash music per segment and each boss's own
+- **Decision:** In Instance 0, after First Contact, each segment plays its
+  own trash playlist (`yard.trash`, `brood_pens.trash`, `altar.trash`,
+  from the doors opened), and a boss in a fight plays its own playlist
+  (`juggernaut.boss`, `overlord.boss`, `colossus.boss`,
+  `altar_fiend.boss`, else `boss`), cutting in over First Contact. Once a
+  boss joins the fight its music holds until it dies (bosses step out
+  between phases; the Brood Overlord does), then 8 s more before the trash
+  music returns.
+  Stand-ins from the old biome tracks fill every key until Noah's tracks
+  arrive; the importer takes his folders (`The Yard`, `Iron Juggernaut`,
+  ...) with no renaming.
+- **Pillars:** Clarity (the music says where you are and that a boss is
+  up, so a fight's start reads without looking at the HUD).
+- **Why:** The ready-to-show bar asks that "trash and bosses play Noah's
+  music", with his tracks due Thu. Before this the dungeon played First
+  Contact, then the landing playlist for the whole run: the dungeon has
+  no biomes, so the arena's place rules never changed track and no boss
+  track ever played (the dungeon's boss fights are pulls, not the arena's
+  BossFight phase). A boss counts as fighting while it chases or attacks;
+  the stand-ins are placeholders, not a choice of tone.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/MusicDirector.cpp`, `src/MusicSystem.cpp`,
+  `assets/music/music.txt`, `tools/music/import_music.py`,
+  `docs/design/MUSIC.md` ("The dungeon"), `tests/test_music_director.cpp`
+
+---
+
+## 2026-12-16: The browser link opens the dungeon
+- **Decision:** The browser build (the GitHub Pages link) now plays the
+  Instance 0 dungeon run with the CPU crew, the same as the native
+  `--embedded --instance`. Before, it opened the old planet arena.
+- **Pillars:** Clarity (serves): a friend who opens the link plays the game
+  the team is showing, not an older mode.
+- **Known cost:** the download is large (about 380 MB of assets, mostly
+  sprites and music), so the first load is slow. Trimming it is later work.
+- **Status:** Accepted (requested by a human).
+- **Where:** `src/wasm_client_main.cpp`; PR #240
+
+## 2026-12-16: One page on your role, and a way back
+- **Decision:** After Confirm (or Lock in, co-op) on hero select, one page
+  tells you your role: your job in one line, four tips on how to do it,
+  your role's moment (CLEAN PULL, SAVE, OPENING BURST, PLAY MADE: the same
+  banners the game shows) and who plays the other three roles (CPU heroes
+  marked). It has two buttons: **Back to hero select** and **Into the run**.
+  In an instance run, the pause menu adds **Change hero** (give up your
+  place and pick again; alone, the run starts over) and **Restart run**
+  (from the entrance, for the whole crew; only the host can, others see it
+  greyed with why).
+- **Pillars:** Comradery in Competition (serves): the page frames every
+  role as what it does *for the crew*, and names the moment that shows it.
+  Clarity (serves): a new player knows their job before the first pull.
+  Creative Builds (neutral): the page is about the role, not the kit, so it
+  doesn't steer builds. Crunch (neutral).
+- **Note:** the tips are written from `ARCHETYPES.md` and the role-moment
+  rules, not from playtests; they are text in `assets/text/en.txt`
+  (`role.*`), easy to change.
+- **Status:** Accepted (requested by a human).
+
+## 2026-12-16: Rejoin mid-run keeps your place
+- **Decision:** A player who drops out of a run (crash, closed window, lost
+  connection) gets their hero back by launching the client again. The server
+  hands each client a token when it connects; the native client keeps it in
+  `~/.gambit/rejoin_token` (one per couch slot) and shows it on the next
+  launch. While the player is gone, their hero stays in the run, flown by the
+  CPU crew brain, for up to five minutes; after that, or once the run ends,
+  the hero leaves as before. A rejoining client lands straight in play on the
+  same hero, with its health, cooldowns, items and meters intact.
+  - Leaving to the menu on purpose is not a drop: that hero is not held.
+  - Not yet: reconnecting inside a running client (it must be relaunched),
+    and the browser client (it doesn't keep a token, so it joins fresh).
+- **Pillars:** Comradery in Competition (serves): one player's bad
+  connection no longer costs the crew a hero, and their score and place on
+  the meters wait for them. Clarity (neutral): the CPU flies the held hero
+  the way it flies any crew member, so the party frames don't change.
+- **Status:** Accepted (requested by a human).
+
+## 2026-12-15: Meter windows you arrange yourself
+- **Decision:** Every meter window has a collapse arrow at the left of its
+  header (header only, one click) and a window menu (the dots at the
+  right, or a right click anywhere on it): **Duplicate** (a copy right
+  after it, so two views of the same stat or segment can sit side by
+  side), **Collapse/Show the bars**, **Unlock/Lock** and **Close**.
+  Close is greyed out on the last window ("The last meter window stays
+  open"). An unlocked window gets a dashed gold edge and a resize grip;
+  it can be dragged anywhere and resized, and it keeps that place and
+  size once locked again. Windows never moved stay stacked under the
+  scoreboard and close up when one leaves the stack. Layouts are not
+  saved between sessions yet.
+- **Pillars:** Clarity serves: each player puts the numbers they care
+  about where they can read them and collapses the rest, and the dashed
+  edge says plainly when a window will move. Clarity trades a little: a
+  player can now cover the fight with meters; the default layout still
+  sits out of the way under the scoreboard. Comradery, Creative Builds
+  and Crunch: neutral.
+- **Why:** Noah asked for duplicate, collapse, close (unless it is the
+  last window) and lock/unlock with move and resize. The four window
+  actions sit in one small menu rather than four header icons, because
+  the 220 px header already holds the stat and the segment clock, the
+  two things clicked most; collapse keeps its own arrow because it is
+  the one used mid-fight.
+- **Status:** Accepted (requested by a human)
+
+## 2026-12-15: Meters you can point at any number
+- **Decision:** The meters under the scoreboard become windows. Each
+  window shows one stat, picked from its header: Damage done, DPS,
+  Healing, HPS, Damage taken, Threat or Interrupts (the list is a table,
+  so more can follow). Its other header button switches between the
+  **Current fight** (from the first number after 5 s of quiet; it stays
+  up, frozen, until the next fight) and **Overall** (the whole run; its
+  clock and rates count fight time only, not the walk between pulls).
+  Hovering a hero's bar lists the sources behind the number with their
+  share: for damage, healing, threat and interrupts the abilities that
+  did it (plus "Passives and other" and "Poise breaks"); for damage taken
+  the enemy and mechanic that dealt it. Two windows open by default,
+  Damage done and Healing, as before. Numbers come from the server's
+  combat ledger (the one the sim reads) since the run started, so every
+  client shows the same totals; damage taken comes from the combat log.
+  Duplicating, collapsing, closing and moving windows come next.
+- **Pillars:** Clarity serves: who is doing what, and why, is a hover
+  away, and the tank can see their threat and the kicker their stops.
+  Comradery serves, carefully: the meter shows each role's own work
+  (heals, threat, interrupts, damage taken), not only damage, so a good
+  healer or kicker is seen too. It trades a little: a damage meter invites
+  comparing, and the pillar says never deny each other's fun. The
+  defaults (your damage and the crew's healing) keep that as it was.
+  Creative Builds serves: hovering shows which buttons carry a build,
+  so players can learn and compare builds. Crunch: neutral.
+- **Why:** Noah asked for a per-window stat switch (healing, damage,
+  DPS, damage taken, threat, interrupts, maybe more), current-fight and
+  overall segments, and a hover that shows the sources. HPS was added as
+  DPS's pair. The server sends each hero's ledger by ability about twice
+  a second, only when it moved (MeterLedgerPacket), rather than tagging
+  every damage event with its ability. Interrupts count every enemy cast
+  a hero stopped, hard (kick, break) or soft (stun, knock), as the
+  ledger does.
+- **Status:** Accepted (requested by a human)
+
+## 2026-12-15: Co-op hero select, chosen together
+- **Decision:** With two or more people in the lobby, everyone stays on
+  the hero select screen until the host starts. Each person sees, live,
+  what the others are looking at (an outlined tag, "P3?"), holding (a
+  filled tag, "P2") and have locked in ("P1 IN"), on the portraits and in
+  a crew row under the grid ("P1 (host, you): Locked in: Volgore", "P2:
+  Holding Mina", "P3: Looking at Isaac"). Each player has a colour by
+  slot, and the host is always P1. Confirm becomes **Lock in**, then
+  **Change hero**. The host's **Start run** sits beside it, enabled once
+  their own pick has landed; everyone else reads "Waiting for P1 (the
+  host) to start the run". On Start, everyone locked in goes in together.
+  Anyone still choosing stays on the screen and drops in at the ship when
+  they lock in, and empty roles fill with CPU heroes, as before. Alone,
+  nothing changes. The in-world lobby panel (#231) stays for a player who
+  locked in alone and was joined later.
+- **Pillars:** Comradery serves: picking is done together; you see a
+  friend eyeing the Striker before you take it, and nobody is dropped
+  into the crash alone. Clarity serves: who is who, who is ready and who
+  starts is on screen. Creative Builds serves a little: the crew can see
+  the roles fill and talk about a line-up before anyone commits. Crunch:
+  neutral.
+- **Why:** Noah asked for a character select screen where everyone sees
+  each other's hover and selection, and the host starts from it. Players
+  have no names yet, so they are P1 to P4. Rejected: showing only locked
+  picks (the asked-for part is seeing people choose), and letting anyone
+  start (one click would pull a friend in mid-read). A locked-in player
+  cannot click other portraits until Change hero, so a tag never claims
+  something they are not holding. The portraits are still small (40 px on
+  a 720 px screen): the grid's height is shared by the 15 kits in
+  development. Not changed here.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/UISystem.cpp` (`renderCharacterSelect`),
+  `LobbyCursorPacket` (`include/NetworkProtocol.h`),
+  `src/ServerGameState.cpp` (relay, sent on join), `src/ArenaClient.cpp`
+  (`lobbyCursors`), `assets/text/en.txt` (`lobby.*`),
+  `tests/test_network_protocol.cpp`.
+
+## 2026-12-15: The host starts a co-op run
+- **Decision:** With two or more people connected, the lobby no longer
+  starts the run when everyone has picked. The host (whoever has been
+  connected longest; if they leave, the next one) sees "YOU'RE THE HOST"
+  and a **Start run** button (R works too), enabled once they have picked
+  a hero. Everyone else sees "WAITING FOR THE HOST: Isaac (the host)
+  starts the run". The host can start before everyone has picked: anyone
+  still choosing drops in at the ship when they pick, as late joiners
+  already do. Alone, nothing changes: the run starts as soon as you pick.
+  The black "about to start" hold the client shows after picking now
+  happens only when alone, so in co-op the lobby (and the button) stays
+  on screen.
+- **Pillars:** Comradery serves: nobody is pulled into the crash while a
+  friend is still reading kits, and the crew can talk before the run; one
+  slow picker cannot hold everyone hostage either, because the host can
+  go and they drop in late. Clarity serves: everyone sees who starts it
+  and what they are waiting for. Crunch and Creative Builds: neutral.
+- **Why:** Rejected: everyone readying up (one AFK player blocks the
+  whole crew), and a countdown once everyone has picked (still starts
+  before people have talked). The host is the lowest client id, so it
+  needs no election and passes on cleanly when they leave. Solo keeps the
+  auto-start, since one more click there buys nothing.
+- **Status:** Built, needs review
+- **Where:** `src/MatchDirector.cpp` (`updateLobby`, `onReady`,
+  `hostId`), `MatchStatePacket::hostId`, `src/ArenaHud.cpp` (`drawLobby`),
+  `src/ArenaIntro.cpp` (the hold), `tests/test_character_swap.cpp`,
+  `tests/arena_sim.cpp` (managed crew).
+
+## 2026-12-15: Death recap and a combat log
+- **Decision:** When your hero goes down, under "YOU ARE DOWN" a box says
+  what did it ("Downed by Iron Juggernaut: Rivet Spray") and lists the
+  last 6 s, newest first: each hit's amount, mechanic, enemy and the health
+  left, with heals in green. **L** opens a combat log, a window you can
+  scroll back through: every hit on a hero (named), every down, and heals
+  if you tick them. It shows only you by default and the crew with one
+  click. The server now sends each hit on a hero with the enemy's and
+  mechanic's names (a new CombatLog packet); mechanic names come from the
+  telegraphs the enemies already note.
+- **Pillars:** Clarity serves: a death you can read is one you can learn
+  from, and "what hit me" was the question the wipe review needed a
+  debugger to answer. Comradery serves a little: the crew view shows who
+  is taking what, so a healer can see why a tank fell. Crunch and Creative
+  Builds: neutral. Clutter: the recap shows only while you are down, and
+  the log only when opened.
+- **Why:** Rejected: building names from the existing damage numbers (they
+  carry no attacker or mechanic), and a fixed mechanic-id table (names come
+  from many places; a table would drift). Names travel as text, cut at 23
+  characters.
+- **Status:** Built, needs review
+- **Where:** `include/NetworkProtocol.h` (CombatLogPacket),
+  `include/HealthLedger.h` (names kept), `src/AbilitySystem.cpp`,
+  `src/ServerGameState.cpp`, `src/ArenaClient.cpp`, `src/ArenaHud.cpp`,
+  `assets/text/en.txt`; PR (combat log)
+
+## 2026-12-15: The crew steps out of harm the way a player would
+- **Decision:** Six fixes to how the CPU crew dodges, from the review of
+  every wipe in the 48-seed deaths-on batch (`docs/design/WIPES.md`). No
+  enemy numbers changed.
+  1. Out of a telegraph, a hero does not walk back through it to reach
+     their spot.
+  2. While dodging, a held button cannot start a new cast.
+  3. A hero planted by a cast costs the walk out at walking pace (a move
+     cancels the cast), not at speed 0.
+  4. A dodge blocked by a body for 250 ms tries another way out.
+  5. Toxic Surge's lines are judged as the 45-wide bands they are, not as
+     thin cones.
+  6. A dodge to a spot 40 away sets off at once.
+- **Pillars:** Clarity serves: the fights' telegraphs now mean to the CPU
+  crew what they mean to a player, so the sim measures the fights, not the
+  crew's blind spots. Comradery serves a little: a CPU crewmate in a human
+  crew no longer dies to a cone it was already out of. Strategic Crunch and
+  Creative Builds: neutral.
+- **Why:** All five wipes began with Isaac dying to something he could
+  have walked out of; none was the fight winning. Classed and fixed one by
+  one, never by making enemies weaker. Clear counts were not the goal.
+  Measured (48 seeds, deaths on): clears 43 to 47, hero deaths on pulls 21
+  to 5, wipes 5 to 1 (the one left is not yet classified). Caveat: the sim's
+  difficulty reads lower now, because the crew stops dying to its own
+  mistakes; any earlier tuning judged against the old numbers was judged
+  against a weaker crew.
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp`, `docs/design/WIPES.md`,
+  `tests/arena_sim.cpp` (finer crew trace), PR (wipe review)
+
+## 2026-12-14: Each role's moment is called out on screen
+- **Decision:** the server notices three moments, and every client shows
+  each one as a banner and a floating word over the hero, coloured by
+  role:
+  - **OPENING BURST** (Striker, orange): when a fight starts (an enemy
+    engages after 3 s with none), the crew's most damage in its first 6 s,
+    if a Striker did it and it is at least 300. "Mina: 1498 damage in the
+    first 6 s."
+  - **CLEAN PULL** (Defender, steel blue): within 6 s of the start, every
+    enemy of the packs in the fight (3 or more) is on one Defender. "Volgore
+    has all 5 in 3.1 s."
+  - **SAVE** (mint): the game's existing save rule (a hit that would have
+    downed an ally, survived thanks to another hero's prevention or
+    healing). "Isaac kept Mina standing." It was only a number on the
+    scoreboard before.
+
+  Each fires at most once a fight (saves keep their own cooldown), so they
+  stay rare.
+- **Pillars:** Comradery serves: it makes individual contribution visible,
+  and all three moments are ones that help the crew ("when I win, we
+  win"). The burst is the only one that ranks, and it names only the
+  Striker, never who did less. Clarity serves (who did what, where), with
+  a small clutter cost: a banner can stack with PLAY MADE and boss
+  banners. Crunch and Creative Builds are neutral.
+- **Why:** asked for Friday's demo: "make each role's moment visible:
+  Mina's opening burst, Isaac's saves, Volgore's fast pulls." Checked in a
+  recorded instance run (240 s, Volgore autoplay): three clean pulls and
+  three opening bursts fired, and the banner and word read over the fight.
+  No save happened in that window, so the save banner was not seen on
+  screen (same code path). The thresholds (3 s, 6 s, 300, 3) are
+  presentation, not tuning: no number of the game changed.
+- **Status:** Built, needs review
+- **Where:** `src/AbilitySystem.cpp` (`updateRoleMoments`, the save
+  site), `include/ArenaData.h` (ROLE_*), `include/NetworkProtocol.h`
+  (GameEventKind::RoleMoment), `src/ArenaClient.cpp`, `assets/text/en.txt`
+
+## 2026-12-14: Zephyr stops the Overlord's whole Toxic Atrophy chain himself
+- **Decision:** the CPU Zephyr plays the Brood Overlord's Toxic Atrophy
+  chain (three 2 s casts) as one kick and two poise breaks:
+  - **Before the chain:** he fills the boss's poise bar (300) to just short
+    of a break. He holds off any Thunderbolt that would break it before the
+    first cast.
+  - **During a cast:** he pours poise into it (Pressure Drop, Thunderclap,
+    Thunderbolt). He kicks with Stolen Breath only late in a cast (0.4 s
+    left) that no break will reach, counting a bolt already on its way.
+  - **Between casts:** he never breaks the bar (that stops nothing), and he
+    starts no Gale that would land after the cast ends.
+
+  No enemy or kit number changed. The thresholds are the pilot's own
+  (`zephyrInput`: ATROPHY_*).
+- **Pillars:** Clarity (the chain's banner says "kick each one", and now
+  the crew's Playmaker answers it). Comradery (his breaks and kick spare
+  the whole crew three Atrophy hits and their poison; "when I win, we
+  win"). Creative Builds (the answer uses the kit's poise system, not only
+  the kick button).
+- **Correction to the entry below ("Zephyr keeps Stolen Breath..."):**
+  its "a third stop is out of his reach" was measured with a sim bug.
+  Zephyr's Rising Gale stayed locked on a dead mob after the sim's
+  between-pull reset, so he had no Gale or Thunderbolt at the Overlord
+  (#226). With his kit working, a Thunderbolt is about 70 poise and the
+  crew chips about 13 a second, so two breaks fit inside one chain.
+- **Why / numbers:** 48 deaths-on seeds each, on top of #226. Atrophy
+  casts stopped went from 91/157 (58%) to 133/159 (84%). Overlord fights
+  with every cast stopped went from 3/46 to 22/46. Full clears stayed at
+  43/48 (Overlord wipes 1 to 1). Not every chain yet: when the bar is low
+  at the first cast, or a crewmate's chip breaks it in a gap, one cast
+  still lands.
+- **Status:** Built, needs review
+- **Where:** `src/CrewPilot.cpp` (`zephyrInput`, the Atrophy block);
+  `tests/arena_sim.cpp` (GAMBIT_SIM_ATROPHY)
+
+## 2026-12-14: The mini-map draws the dungeon
+- **Decision:** in an instance run the mini-map follows the hero (2,400
+  px around them) instead of centring on the ship. It draws the instance's
+  floor: lit where the crew has been, dim where it has not; walls and void
+  stay dark. The whole floor shows from the start. The ship sits where it
+  really is (at the route's start). The three bosses always show, as
+  purple markers, pinned to the rim when they are off the map, so they
+  point the way.
+- **Pillars:** Clarity: "the mini-map just looks black the whole time,
+  never shows the dungeon map" (2026-12-14 demo review), and "are the
+  other two bosses on the map?". The planet's rule (unexplored land is
+  blank, to be found by going) is kept for the planet. An instance's route
+  is known in advance, as in the genre's dungeons, so there is nothing
+  to discover there.
+- **Why:** the planet code skipped every cell with no region (the sea),
+  and the instance map has no regions, so nothing was drawn. Centring on
+  a ship 10,000+ px behind also shrank the map to nothing.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaMinimap.h`, `src/ArenaHud.cpp` (drawMinimap),
+  `tests/test_arena_minimap.cpp`
+
+## 2026-12-14: Live damage and healing meters
+- **Decision:** a meter panel under the scoreboard (top right) shows,
+  for the current fight, each hero's damage and healing: total and per
+  second, as bars in the hero's frame colour, highest first, you in
+  gold. A fight starts at the first damage or healing after 5 s of quiet;
+  the clock is gold while it runs, and the last fight stays up, greyed,
+  until the next one starts. Healing counts heals on others and on
+  yourself, so Volgore's self-sustain shows. The server sends each hero's
+  run totals in the match state; the client splits them into fights. The
+  demo recordings capture the window, so they show it too.
+- **Pillars:** Clarity: "I'm not seeing any meters to get live feedback
+  on your numbers" (the 2026-12-14 demo review). Comradery in Competition
+  trade: a meter is a ranking, and rankings can turn a crew on its
+  weakest player. It is per fight, not per run, and shows healing next
+  to damage, so a support player's work is visible too. Worth watching
+  in playtests.
+- **Why:** players of the genre expect meters, and they are how a
+  playtester checks a build (Creative Builds) against the sim's numbers.
+  Rejected: a pop-up summary after each pull (not live), and
+  run totals only (a bad pull hides in a long run).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaHud.cpp` (drawMeters), `include/NetworkProtocol.h`
+  (`MatchPlayerState::damageDone`, `healingDone`), `src/MatchDirector.cpp`
+## 2026-12-14: Cleanse credit counted once; saves made rare (#198)
+- **Decision:** two scoring fixes on damage prevented. (1) Cleansing a
+  Wound or Poison credits at most what it would still have dealt, and each
+  stretch of its life only once: the credit looks ahead at most 3 s
+  (`CLEANSE_HORIZON_MS`, was the whole remaining duration), remembers per
+  target and debuff how far ahead it has already credited (and with how
+  many stacks), so a second cast, or a refresh before the timer runs out,
+  only scores the new stacks or the new time, and it never exceeds the
+  target's health. (2) A save needs the hit to leave the crewmate under 40%
+  of their health (`SAVE_BELOW_FRACTION`), and the per-crewmate cooldown is
+  10 s (was 8). `SAVE_SCORE` stays 100. Winger par moved with Isaac's score:
+  `ROLE_PAR` Winger 25300 -> 20000 (others unchanged).
+- **Pillars:** Comradery in Competition: "when I win, we win" only holds if
+  the score is the help given, not a counter that runs up on its own;
+  Isaac's cleanse was 16k HP a run against 6.3k HP of Wound and Poison that
+  ticked, and 37 saves a run were noise. Clarity: a save is a moment you
+  can point at. Trades a little against Strategic Crunch for the healer
+  (cleansing is worth less, so it is a closer call against healing).
+- **Why:** instance sim, 20 seeds. Isaac cleanse prevented HP 16k -> 11.7k
+  (credit once, 6 s horizon) -> 7.5k (3 s horizon; Wound and Poison ticks
+  that landed: 7.2k); saves 37 -> 0.45 (under 25%) -> 1.2 (under 40%, 10 s);
+  prevented points 4826 -> 3505; Isaac raw score 25.3k -> 20.0k, so his
+  Rating at the old par would be 79%. Par is set to the new Winger mean
+  (the old par was about the old mean). Rejected: lowering `SAVE_SCORE`
+  (the rate was the problem, not the size).
+  Not re-measured: the top-by-Rating split with the new par (it was Zephyr
+  11, Mina 5, Volgore 4, Isaac 0 of 20 at the old par).
+- **Status:** Built, needs review
+- **Where:** `src/AbilitySystem.cpp` (`creditCleanse`, saves),
+  `include/ArenaData.h`, `tests/test_damage_prevented.cpp`, PR #198
+
+## 2026-12-14: Volgore takes back what is on his allies
+- **Decision:** three changes to the CPU tank (Volgore):
+  1. The arena duty "stand in the Behemoth's path to the ship" no longer
+     fires on instance mobs. The Yard Hulk is built on the Behemoth, so
+     the tank parked beside a Hulk asleep in its camp (up to 1,400 px
+     away) while a pack ate the backline. That is the demo's "Volgore ran
+     on and never pulled them off".
+  2. His target choice puts any enemy on a crewmate that he does not
+     hold (his threat on it is below its top) ahead of the rest (+900),
+     from up to 1,400 px instead of 800, if it is within 500 px of that
+     crewmate. He hits those first, because his hits build threat fast.
+  3. Chain Hook (his taunt) peels only what hitting cannot take back:
+     a mob on an ally that is out of his swing, or on an ally under half
+     health. Before, it fired on any loose mob, even one in his swing.
+- **Pillars:** Clarity: the tank visibly answers a pack on the backline.
+  Comradery: the backline's mistake is the tank's to fix, not a wipe.
+  No change to enemy damage (the review left that open on purpose).
+- **Why:** from the 2026-12-14 demo review ("he should prioritize hitting
+  mobs he doesn't have the highest threat on"). Traced in the real client
+  with `--autoplay`: the pack that a ranged hero pulled stayed on her for
+  about 35 s; now the tank has all but one off her in about 13 s.
+  Instance sim, 48 seeds with deaths on: wins 35 to 38, mob time on the
+  tank 73.6% to 77.2%, hero deaths in pulls 63 to 49. Walk check 8/8.
+  The add pick-up range was tried at 1,400 px and reverted: it sent him
+  after a far camp and back.
+- **Status:** Built, needs review
+- **Where:** `src/CrewPilot.cpp` (focus scoring, Behemoth blocking),
+  `src/CrewBrain.cpp` (`hookable` sensor, `GAMBIT_CREW_TRACE`),
+  `assets/ai/crew/Volgore.xml`
+
+## 2026-12-14: A server-driven hero runs, not slides
+- **Decision:** your own hero's walk animation and facing follow the
+  server's velocity when your keys are not moving you but the server
+  is. That happens with `--autoplay`, which every demo uses: the server
+  pilot drives the human hero, the client predicts no movement, and the
+  hero slid along in its idle pose. Hand play is unchanged (your keys
+  still lead).
+- **Pillars:** Clarity: the demo is how the team reads the game, and a
+  sliding hero reads as broken.
+- **Why:** from the 2026-12-14 demo review. Checked in a recording of the
+  opening walk: the run cycle plays.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (drawPlayer)
+
+## 2026-12-14: Isaac's saves fire on low health, not only on a short time to death
+- **Decision:** the CPU Isaac's Sanctuary on the ally in danger now
+  goes out under 30% health whatever the time to death says. Before,
+  it waited for under 2 s. It also goes out under 20% even if a lesser
+  save (a Martyr's Vow) went on them in the last 4 s. Last Light: under
+  20% (was 15%), or under 12% after another save. Martyr's Vow: under
+  40% health as well as under 5 s to death. A fix in the brain: a save
+  cast before a blow lands (Intercession, a Sanctuary or Vow before a
+  hit) no longer marks whoever is in danger at that moment as saved. It
+  marks only the ally it went on. Until now, the ally in danger could
+  be someone else entirely, and got no save for 4 s. The cleanse
+  threshold is unchanged, as the director asked.
+- **Pillars:** Comradery (a healer whose big buttons sit ready while a
+  friend dies is the opposite of "when I win, we win"). Clarity is
+  untouched. This is CPU behaviour, not tuning: the kit's numbers are
+  the same.
+- **Why:** over 48 deaths-on seeds, 11 of Isaac's own 17 deaths came
+  with Sanctuary or Last Light ready. A trace showed why. Wound and
+  Poison drip slowly, so time to death reads as several seconds right
+  up to the last burst. And after one save, the 4 s "saved" mark kept
+  the others in the pocket while he went from 28% to 0. With the
+  change, over the same 48 seeds: deaths 79 -> 63, Isaac's own 17 ->
+  12, of them with a save ready 11 -> 4, crew deaths after Isaac fell
+  43 -> 32, Overlord wipes 3 -> 3, gate-room wipes 5 -> 2, full clears
+  31 -> 35 (within the noise of 48 seeds, about +/- 7). Not fixed:
+  ally deaths with Isaac alive but out of his 480 px reach (13, the
+  same), and 5 in reach with a save ready, some of them a burst of
+  40% or more in under a second. Tried and rejected: treating any ally
+  under 8 s x their health share as in danger (low is danger even with
+  nothing hitting them). It spent the saves early: 29/48 clears, 6
+  Juggernaut wipes against 1. Applied only under 20% health, it changed
+  no decision in 48 seeds.
+- **Status:** Built, needs review
+- **Where:** `assets/ai/crew/Isaac.xml` (Martyr's Vow, Sanctuary, Last
+  Light), `src/CrewBrain.cpp` (the saved mark)
+
+## 2026-12-14: The Overlord's Toxic Atrophy gets a named cast bar
+- **Decision:** while the Brood Overlord casts Toxic Atrophy, a 180 px
+  violet bar in a silver frame shows over it, on a dark plate, with
+  "TOXIC ATROPHY - INTERRUPT". It uses the Hexer's hard-cast look,
+  which means only an Interrupt stops it. When it is kicked or broken,
+  "INTERRUPTED" shows for 0.9 s, as over a Channeler. The bar stays on
+  screen under the zone panel when the boss's head is above the top
+  edge. Before, the cast was only a 90 px ring at its feet, often
+  behind the crashed ship, and its kick showed for one tick. The
+  target frame's cast bar now says Toxic Atrophy, not "RALLY".
+- **Pillars:** Clarity: dangerous attacks are telegraphed, and every
+  stop gets feedback. It was asked for so the chain can be judged in a
+  demo clip.
+- **Why:** frames from the B2 demo clip showed no sign of the chain.
+  The Overlord is tall enough that its head, where enemy cast bars
+  go, is above the screen. Checked in a 60 s clip at
+  `GAMBIT_START_AT=B2_brood_overlord`: cast 1 at 0:14 with its bar,
+  "INTERRUPTED", then cast 2's bar filling. Gameplay is unchanged: the
+  0.9 s timer the server now counts down on the Overlord was set by
+  every kick already and read by nothing.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (drawOverhead), `src/ArenaHud.cpp`
+  (target frame), `src/EnemyBoss.cpp` (updateOverlord),
+  `world.cast.atrophy` in `assets/text/en.txt`
+
+## 2026-12-14: Zephyr keeps Stolen Breath for the Overlord's Toxic Atrophy chain
+- **Decision:** the CPU Zephyr holds Stolen Breath for the Brood
+  Overlord's Toxic Atrophy chain from 8 s before it is due (its
+  cooldown) until the chain ends, and kicks the Overlord's cast ahead of
+  any other. With Stolen Breath cooling during the chain, he pours his
+  poise tools (Pressure Drop, Thunderclap, Thunderbolt) into the cast
+  for a break. And his key presses no longer fire Stolen Breath by
+  accident. On a twelve-slot kit the server counts Shift held on the
+  last two ticks into a new press. A plain Thunderbolt one tick after a
+  Shift chord (Pressure Drop) therefore came out as Stolen Breath too,
+  wasted on whatever stood near his aim. That was 245 of his 391
+  Stolen Breaths over seeds 1 to 8. He now lets Shift up for a tick first
+  (`Crew::pressKeys`). No design change: the Overlord, its chain and
+  Zephyr's kit are as they were.
+- **What his kit cannot do (8 s cooldown, casts 2.7 s apart):** the
+  chain is three 2.0 s hard casts with 0.7 s between them, so a cast
+  starts every 2.7 s. A kick ends a cast at once, so kicking only
+  speeds the chain up. Kick cast 1 as it starts (t = 0) and cast 2
+  starts at 0.7 s, cast 3 at 3.4 s, and the chain is over by 5.4 s.
+  Stolen Breath is back at 8.0 s. Kick each cast as late as possible
+  and cast 3 still ends by 7.4 s. **Zephyr can stop at most one cast
+  of three with Stolen Breath.** Kicking all three would need a cooldown
+  of about 2.6 s or less. Kicking two would need about 5 s. The 4 s
+  Silence a kick leaves does not slow the chain: the Overlord's next
+  Atrophy cast does not check Silenced. A second stop has to come from
+  a poise break. The boss's poise bar is 300, and the crew has it at
+  about 130 to 260 when the chain starts. Zephyr pouring poise in did
+  not turn that into a regular second stop (see below). A third stop
+  is out of his reach.
+- **Pillars:** Clarity (the chain is the Overlord's telegraphed
+  "kick every cast" moment, and a Zephyr who kicks at random beforehand
+  reads as broken). Comradery (the Playmaker's kick is his job for the
+  team). The design question (is one stop in three right for a
+  "kick every cast" mechanic?) is left to a demo, as asked. Flagged:
+  the boss's own text says "three casts: kick each one", and no single
+  hero can do that.
+- **Why / numbers:** 48 deaths-on seeds each, the same seeds:
+  before 96 of 289 Atrophy casts stopped (33%), 14 chains with no stop,
+  29/48 full clears. With the reserve and the poise pour only: 94/283,
+  13 chains with no stop, 34/48. With the press fix too (shipped): 114
+  of 321 stopped (35.5%), 8 chains with no stop, 31/48 clears, 3
+  Overlord wipes. Clears move within the noise of 48 seeds (about +/-
+  7). The chain numbers are the real change. Rejected: applying the
+  press fix to every CPU hero's presses. It cut clears to 23/48, with
+  6 pull 1 wipes against 1, so Mina's and Isaac's presses stay as they
+  were until that is understood.
+- **Status:** Built, needs review
+- **Where:** `src/CrewPilot.cpp` (`atrophyDue`, `kickDuty`,
+  `zephyrInput`), `src/CrewBrain.cpp` (`Crew::pressKeys`),
+  `tests/arena_sim.cpp` (GAMBIT_SIM_KICK prints the boss's poise)
+
+## 2026-12-14: CPU crew no longer waits out a Venom Bolt, and sees every Surge line
+- **Decision:** the CPU crew no longer treats a Brood Hexer's plain Venom
+  Bolt as ground to keep off. It hits one hero anywhere in its 750 reach,
+  so walking cannot dodge it; the answers are a kick, line of sight or a
+  heal. The evolved bolt, which hits everyone in reach, is still avoided.
+  The crew also now sees all three lines of an Altar Chosen's Toxic Surge,
+  not only the first one the enemy reports.
+- **Pillars:** Comradery (a CPU teammate who stands out of the fight for
+  30 s while its friends die is the opposite of "when I win, we win").
+  Clarity is not affected.
+- **Why:** in the gate-room pull (the sim's pull 11: 5 Cutters, 2 Brood
+  Hexers, 4 Venomlings), two hexers taking turns casting kept a CPU
+  hero's fight spot inside a 750 circle for the whole fight. It waited at
+  the edge, did nothing, and the rest bled out. Over 24 deaths-on seeds,
+  pull 11 wipes went from 5 to 0, and full clears from 14 to 15 (the runs
+  that used to wipe there now fall later: at the Altar Chosen pulls, the
+  Overlord and pulls 5 and 6). Over 48 seeds the full-clear rate is
+  unchanged within noise (26 on main, 24 with both fixes): about half.
+  These fixes take one way the crew fails out of the run; they do not make
+  the run winnable on their own. This is the CPU's behaviour, not the
+  game's difficulty: no enemy number changed.
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp` (harmsAround); `tests/arena_sim.cpp`
+  (`GAMBIT_SIM_CREW` now prints each hero's reason)
+
+## 2026-12-14: The Altar Rite's beams are drawn as beams
+- **Decision:** during the Rite's 5 s windup, each of the four beams is
+  drawn as a straight line of light from a ring at its corner of the court
+  (the corner's altar). An open beam runs on to the Fiend; once a hero
+  stands in its cell, it stops at that hero. The beams swell as the Rite
+  nears. When the Rite lands, a blocked beam flares white into its cell,
+  and an unblocked one pours into the Fiend in blood with a burst, so it is
+  clear why the Fiend is Empowered. These replace the wavy tethers. There
+  are no new rules or numbers.
+- **Pillars:** Clarity (the Boss 3 review flagged the beams as tethers:
+  nothing showed where they came from or which ones were blocked).
+  Comradery: a glance shows which beam still needs a body, so the crew can
+  split up without a call.
+- **Why:** the mechanic is "put a body in each beam", so the beam has to
+  look like something a body can stop. It is drawn with the existing
+  `fxBeam` event, so the client and the protocol are unchanged. Still flat
+  pending art: the corner altars are rings for now, not set pieces.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyBoss.cpp` (updateAltarFiend)
+
+## 2026-12-13: Hellbrand shows on the branded hero
+- **Decision:** every hero carrying the Altar Fiend's Hellbrand now shows
+  it, on every client. There is a burning ring at their feet that closes and
+  pulses faster as the burst nears, an inked brand sigil over their head
+  (redder with more stacks), and "HELLBRAND xN  Ns" (stacks, and seconds
+  until it bursts). Your own hero also gets "stand in the Flaying Sweep". The server sends the stacks and
+  seconds in the player state, which grows by 2 bytes to 111.
+- **Pillars:** Clarity (the Boss 3 design review flagged that Hellbrand had
+  no icon, so a hero could carry 12 stacks without knowing it). Comradery:
+  the mark shows on allies too, so the crew can call who needs the Sweep.
+- **Why:** the brand is the fight's main personal mechanic, and the cure
+  (step into a hit you would normally dodge) goes against instinct. It needs
+  to read at a glance, together with what to do about it. The mark goes over
+  the head because the effect frames are easy to miss in the middle of a
+  boss fight. Not done yet: drawing the Rite beams (still
+  tethers) and the Warden body.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (drawOverhead), `include/NetworkProtocol.h`,
+  `src/NetworkProtocol.cpp`, `src/ServerGameState.cpp`, text keys
+  `world.hellbrand` and `world.hellbrand_cure`
+
+## 2026-12-13: Instance mobs wear their own tint and size; eggs look like eggs
+- **Decision:**
+  - **Tints and sizes:** the client now draws each instance mob with its
+    tint and size from `instanceMobDef`. The server already sent them (the
+    packet's `mob`), but nothing drew them. Hatchlings are now small and
+    green, Coil Spawn purple, Bleeders red, the Ringleader gold and
+    larger, the Overlord purple and larger, and the Fiend red and 1.5x.
+  - **Eggs:** an unhatched egg is drawn as the plan's pale oval: a dull
+    shell with an ink outline and a slow green pulse where the brood
+    stirs. It is no longer a sleeping Grunt, and it shows no health bar.
+  - **Dev switch:** `GAMBIT_START_AT=<spawn name>` (with
+    `GAMBIT_START_OFFSET=dx,dy`) starts an instance run beside a spawn.
+    Use it to look at one place without playing up to it.
+- **Pillars:** serves **Clarity**. Mobs that share a body can now be
+  told apart in a fight, and an egg reads as something to step around,
+  not an enemy to fight. It pays down the Clarity costs flagged in the
+  eggs, Overlord, Colossus and Fiend entries, though borrowed bodies are
+  still borrowed.
+- **Why:** The packet comment already said "the client draws its body,
+  tint and size", but nothing did. Checked by eye in the client with the
+  crew beside pack 2-02 (aggro shortened locally for the look, not
+  committed): two eggs as ovals, a red Bleeder. The pulse is the only
+  glow, in keeping with "the world is dark and quiet"
+  (ART_DIRECTION.md). Hatchlings are 0.6x Grunts and green. Earlier
+  frames showed them before the egg drawing changed.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaView.cpp` (`drawEnemy`), `EnemyFlags3::Egg`,
+  `src/ServerGameState.cpp`, PR "Instance mobs wear their own tint and size"
+
+## 2026-12-13: The run ends when the last boss falls, then starts over
+- **Decision:**
+  - **Winning:** an instance run is won when every door is open and the
+    Altar Fiend is dead. Before, walking into the last boss room with the
+    doors open was enough, so a crew could skip the final boss.
+  - **End screen:** a finished run, won or wiped, shows its result
+    ("RUN COMPLETE" or "THE CREW WIPED", with the run clock) in the
+    middle of the screen.
+  - **Restart:** 20 s after a run finishes (`Tuning::Inst::RUN_RESTART_MS`),
+    a fresh run starts at the entrance. Every mob is back in place, the
+    crew is healed and revived, and cooldowns and battle rezzes are reset.
+- **Pillars:**
+  - **Clarity: serves.** The run has an ending you can read: the boss
+    falls, the result shows, and the next run is counted down.
+  - **Strategic Crunch: serves.** The last boss can no longer be skipped,
+    so the clock covers the whole dungeon.
+  - Comradery and Creative Builds: neutral.
+- **Why:**
+  - "Playable start to finish" needs a finish. Before this, a wipe or a
+    win left the crew standing in a dead run until someone restarted the
+    server.
+  - The plan's win condition is the boss's death (CLAUDE.md: "a run is won
+    when the boss falls").
+  - Measured: the 8-seed walk check passes 8/8, and every seed starts a
+    fresh run after the win (the Fiend standing again, forces at 0).
+  - Not checked by eye yet: the end panel's look. The next demo capture
+    will show it.
+- **Status:** Built, needs review
+- **Where:** `src/MatchDirector.cpp` (`updateInstance`,
+  `restartInstanceRun`), the match-state packet (`finished` is now
+  1 won / 2 wiped, plus `restartIn`), `src/ArenaHud.cpp`, `tests/arena_sim.cpp`,
+  PR "The run ends when the last boss falls"
+
+## 2026-12-13: Boss 3, the Altar Fiend
+- **Decision:** The last boss fights with the plan's kit (INSTANCE_0_PLAN.md,
+  Boss 3), in `EnemyBoss.cpp`, numbers `Tuning::Inst::ALT_*` (first calls,
+  for review). It runs on a 30 s cycle: Hellbrand, then two Flaying Sweeps,
+  then the Altar Rite.
+  - **Hellbrand**: every 30 s, 4 stacks on every hero (up to 12). Each
+    stack ticks 1 damage a second, and after 17 s the stacks left burst
+    for 10 each.
+  - **Flaying Sweep**: 5 s and 10.5 s after each Hellbrand, a 2 s
+    telegraphed arc (300 px, 130°) aimed at the most-branded hero. It
+    deals 25 damage and clears up to 8 stacks on each hero it hits.
+  - **Altar Rite**: 22 s into each cycle, four beams from the court's
+    corners. Each needs a hero standing halfway along it within 5 s.
+    Blockers split 50 damage. Each unblocked beam Empowers it: +25% damage
+    for 20 s, stacking.
+  - **Chop Down**: every 18 s, three hits of 30 on its target, 0.6 s
+    apart. Each hit on a hero still carrying Hellbrand leaves a 9 s
+    puddle under them.
+  - **Whirling Cleavers**: three blades bounce around the court for the
+    whole fight. They share the Slag Whirls' code, now
+    `EnemySystem::moveWhirls`.
+  - **Health**: 20,000 to 25,000, for the plan's ~3 minutes.
+  - **Crew brain**: a branded hero steps into a Sweep instead of dodging
+    it. The crew blocks one beam each, as with the Juggernaut's cells.
+- **Pillars:**
+  - **Comradery: serves.** Every hero has a beam to block, and missing one
+    makes the boss hit the tank harder. The Sweep turns a hit taken on
+    purpose into the team's cure.
+  - **Clarity: mostly serves.** Every mechanic is telegraphed, and the
+    cycle comes in a fixed order. Clarity costs, flagged:
+    - The Fiend still wears the Warden's body.
+    - Hellbrand stacks have no icon over a hero yet; its tick and burst
+      are hits like any other.
+    - The beams are drawn as tethers and circles, not as the plan's
+      beams from the altar's corners.
+  - **Creative Builds: serves.** Defensives and movement both have a job
+    (stepping in, blocking beams).
+  - **Crunch: neutral.**
+- **Why:** Measured, 8 seeds of the instance walk:
+  - Deaths off: 8/8 clear the dungeon. The Fiend dies in 176–193 s.
+    Beams blocked: 15–19 of 20. Hellbrand bursts: 0–2 of 20–24
+    applications.
+  - Deaths on: the 5 runs that reach it kill it in 161–177 s with no
+    deaths. The other 3 wipe on pull 11, as before.
+  - So the fight is easy for the crew brain. Per the pillars, difficulty
+    is not being tuned yet.
+  - The Rite first came every 32 s from 14 s. It then overlapped the
+    Sweeps, and the crew missed whole Rites choosing between them. A
+    fixed cycle with its own slot for each mechanic (Clarity) fixed that.
+  - Fixed on the way: a scripted boss's timers were only set on a reset,
+    not when the map first spawned it, so the Overlord and the Fiend
+    opened their fights with every ability ready. Both are configured at
+    spawn now. The Overlord's fight now runs 110–130 s.
+  - Not built, against the plan: the Rite's healer-cooldown answer (there
+    is no such cooldown to answer with).
+- **Status:** Built, needs review
+- **Where:** `src/EnemyBoss.cpp` (`updateAltarFiend`, `moveWhirls`, tell
+  31), `include/ArenaData.h` (`ALT_*`), `include/Enemy.h`,
+  `src/CrewBrain.cpp`, `src/ArenaData.cpp`, `tests/arena_sim.cpp` (its
+  boss report), PR "Boss 3, the Altar Fiend"
+
+## 2026-12-13: Eggs in the Brood Pens
+- **Decision:** The plan's 14 eggs are on the map: four by pack 2-02, four
+  by 2-05 (both on the route) and six by the optional north-west pack
+  2-07, on an 8 m ring around each pack. An egg sits still, can't be hit
+  and isn't targeted. It hatches when a hero comes within 70 px
+  (`Tuning::Inst::EGG_STEP_RADIUS`) or when its pack is pulled. The
+  Hatchling is fixed on the hero who stepped on it, or on a random hero
+  (Nascent Hunger, as for the spray's Hatchlings). Eggs give no forces. A
+  reset turns a hatched egg back into an egg.
+- **Pillars:** serves **Strategic Crunch** (the optional room's six eggs
+  make its forces cost more: is it worth it?) and **Clarity** (eggs only
+  wake from things the crew can see coming: walking on them or pulling
+  their pack). **Comradery:** a Hatchling's fixate gives a teammate with
+  CC a clear job, saving the hero it chases. **Clarity cost, flagged:**
+  eggs and Hatchlings use the small Grunt body with a tint the renderer
+  doesn't draw yet, so an unhatched egg looks like a sleeping Grunt, not
+  a pale oval.
+- **Why:** The packs doc puts eggs in segment 2 ("Hatchlings from eggs:
+  fixate; CC and slows"). Hatching on a pull, as well as on a step,
+  keeps eggs from being skipped by pulling the pack away from them; the
+  plan leaves that open. Measured, 8 seeds of the instance walk: 8/8
+  with deaths off. With deaths on, 5/8 clear the dungeon and 3/8 wipe on
+  pull 11 (the pack before the Colossus, a known wall). No run wipes at
+  an egg pull. Pull 8 (2-05 with its eggs) clears in 22-43 s.
+  Fixed after merging: the Bleeder fell through into the egg case, so
+  every map Bleeder started as an egg (unhittable until its pack was
+  pulled, then fixed on a random hero). ArenaSim now checks that the 14
+  eggs, and only they, start as eggs.
+- **Status:** Built, needs review
+- **Where:** `tools/maps/generate_instance.py`, `assets/maps/instance0.tmx`,
+  `src/EnemyInstance.cpp` (egg and hatch), `src/CrewBrain.cpp` and
+  `src/CrewPilot.cpp` (eggs aren't targets), PR "Eggs in the Brood Pens"
+
+## 2026-12-13: The Slag Colossus, bound by its conduits
+- **Decision:** The segment 3 mini-boss fights with the packs doc's kit,
+  in `EnemyBoss.cpp`, numbers `Tuning::Inst::COL_*` (first calls, for
+  review):
+  - **Bound**: while any of its four Conduit Pylons stands, it takes no
+    damage and does not move or attack. Chains from each conduit show the
+    binding. The conduits are fixtures the crew breaks.
+  - **Slag Spray**: every 14 s, a 1.4 s circle (110 px) on each of three
+    random heroes, 40 damage. Each landing hatches a **Hatchling**
+    (Brood).
+  - **Hatchlings** have Nascent Hunger: each is fixed on a random hero.
+  - **Slag Whirls**: once it is free, three fire tornadoes wander the room
+    at 70 px/s. They deal 10 damage every half second inside them and
+    turn back at walls and at 650 px from its post.
+  - **Searing Breath**: every 16 s, a 1.6 s frontal on its target, 65
+    damage.
+- **Not built, against the packs doc:**
+  - Searing Breath's **pushback**. Nothing in the engine moves heroes from
+    the server yet, and adding it touches client prediction; it is its
+    own piece of work.
+  - **Quench**. The instance map has no coolant pool yet, so the Burner's
+    fire and quench are left off the Colossus as before.
+  - Both are Creative Builds and Clarity costs: one less answer and one
+    less readable hit.
+- **Changed:** Hatchlings now wear a small Grunt body (0.6 scale) instead
+  of the Diver's. The Diver can never be hurt (#107), so a Hatchling on it
+  could not be killed. That is a Clarity cost: an untinted small Grunt
+  reads as trash, as the Coil Spawn do.
+- **Pillars:**
+  - Comradery serves: breaking the conduits is shared work, and each hero
+    handles their own Hatchling.
+  - Creative Builds serves: spread for the spray, AoE for the Brood, and
+    walking around the whirls.
+  - Clarity serves: every hit is telegraphed or always visible (the
+    whirls are drawn every half second).
+  - Strategic Crunch is neutral.
+- **Map:** the four Conduit Pylons were missing from the map. The
+  generator now places them on a 9 m ring around the Colossus. The plan
+  draws them at 14 m, but that put one past the room's edge, where the
+  crew never went.
+- **Health:** conduits 1,500 each (they take full damage; the Hex
+  totem's slow break does not apply to them), Colossus 15,000 (was
+  18,000), so the whole fight fits.
+- **Crew:** the CPU crew does not target a bound Colossus; it breaks the
+  conduits first.
+- **Measured** (ArenaSim `--instance --brain --walk`, seeds 1-8):
+  - Deaths off: 8 of 8 reach the last boss room. The conduits fall in
+    45-65 s; the whole Colossus step (with its two Cutters and 15-24
+    Hatchlings) takes 123-172 s.
+  - Deaths on: 2 of 8 finish, against 3 of 8 with Boss 2 alone (#205).
+    No run wipes at the Colossus. The regenerated map shifts every
+    object id, and that reshuffles the shared random generator: seed 1
+    now wipes on pull 1, and the Juggernaut and the Overlord take the
+    rest, as before.
+  - Typical hits taken from the Colossus per run: Slag Spray 5-11,
+    Searing Breath 3-4, whirl ticks 20-40.
+- **Status:** Built, needs review
+- **Where:** `tools/maps/generate_instance.py` and
+  `assets/maps/instance0.tmx` (conduits), `src/EnemyBoss.cpp`
+  (`updateColossus`, `spawnHatchling`), `src/AbilitySystem.cpp`,
+  `src/EnemyInstance.cpp` (conduits, Hatchling fixate), `src/EnemySystem.cpp`
+  (bound: no damage), `src/CrewBrain.cpp` and `src/CrewPilot.cpp` (the
+  crew sees any mob's extra telegraphs and skips a bound mob),
+  `src/ArenaData.cpp` (Hatchling body, health), `tests/test_instance_map.cpp`
+
+## 2026-12-13: Boss 2, the Brood Overlord, built as the plan writes it
+- **Decision:** The Overlord fights with the INSTANCE_0_PLAN.md script
+  (`EnemyBoss.cpp`, numbers `Tuning::Inst::OVL_*`, all first calls for
+  review):
+  - **Brood Venom**: 5 damage to every hero every 2 s, all fight except
+    while the tethers are up.
+  - **Toxic Atrophy**: every 32 s, three 2 s hard casts back to back,
+    0.7 s apart. Each one not kicked does 24 damage and 2 Poison to every
+    hero.
+  - **Vindictive Lunge**: every 19 s at a random hero, a 1.5 s line, then
+    it burrows along it (40 damage on the line) and surfaces as far as the
+    pit allows. From there, a 1.3 s Venom Jet frontal aimed at that hero
+    (45 damage and 2 Poison).
+  - **Tail Lash**: its plain melee swing.
+  - **Death Coil**, at 66% and 33% health: it stops, and a tether goes to
+    every hero (14 damage a second). A tether snaps when its hero is more
+    than 520 px away or dashes. All snapped, or 8 s up, then five **Coil
+    Spawn** appear around it. Each is fixed on a random hero, and 35% of
+    the damage dealt to one also hits the Overlord. Three of them cast
+    Toxic Atrophy every 9 s: a 2.5 s soft channel, stopped by a kick or
+    any crowd control, that does 12 damage and 1 Poison to every hero.
+  - **Recoil**: 25 s after the Spawn appear, the living ones burrow to the
+    centre of the pit and each sends out four lines (1.5 s, 35 damage).
+    Then they are gone.
+  - Health 26,000, not the Juggernaut's 20,000, because mirrored damage
+    feeds it. At 20,000 the crew killed it in about 85 s; the target is
+    about 2.5 minutes.
+- **Pillars:**
+  - Comradery serves: each hero snaps their own tether, damage on the Spawn
+    helps the whole crew kill the boss ("when I win, we win"), and the kick
+    chain needs the kicker and the controllers to share the work.
+  - Creative Builds serves: kicks, crowd control, AoE on the Spawn and
+    damage cooldowns all have a job.
+  - Clarity mostly serves: every avoidable hit is telegraphed (lines, the
+    jet cone, the 520 px reach circle while tethered, cast bars on the
+    Atrophies), and Brood Venom is deliberately unavoidable, as the plan
+    says.
+  - Clarity weakens: the Coil Spawn wear the Gutter Thug's body and the
+    client does not draw mob tints yet, so in a fight they look like
+    trash. The Overlord still borrows the Yard Hulk's body (flagged
+    2026-12-12).
+  - Strategic Crunch is neutral.
+- **Why:** The plan is the design. The plan's own control flag holds: the
+  crew has one hard interrupter (Zephyr's Stolen Breath), so most
+  Atrophies get through. That is kept on purpose.
+- **Measured** (ArenaSim `--instance --brain --walk`, seeds 1-8):
+  - Deaths off: 8 of 8 reach the last boss room. The Overlord dies in
+    115-176 s, and Recoil fired in 2 of 8 seeds (in the others the crew
+    killed every Spawn first).
+  - Deaths on: 3 of 8 finish. The Overlord wipes the crew in 1 seed, and
+    in 2 more seeds it kills 3 heroes, who then wipe on pull 11. That is
+    against 6 of 8 with the trash kits alone (#204).
+  - Typical cast counts: 2 to 4 of 6 to 10 Atrophies kicked. 2 of 8
+    tethers snap; the rest run for the full 8 s.
+- **Flag:** Boss 2 is now where the CPU crew fails, as the plan expected.
+  Teaching the crew's pilots to snap tethers and to share kicks belongs to
+  the walking-crew card.
+- **Not checked by eye:** the fight has not been recorded in the client
+  yet. The Monday demo (12 minutes of play) may reach segment 2.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyBoss.cpp`, `src/EnemyInstance.cpp` (Coil Spawn fixate
+  and cast), `src/EnemySystem.cpp` (mirror, cleanup), `include/ArenaData.h`
+  (`OVL_*`), `tests/arena_sim.cpp` (the Overlord's boss report)
+
+## 2026-12-13: Segments 2 and 3 trash get their kits
+- **Decision:** The stand-ins of segments 2 and 3 fight with the kits in
+  INSTANCE_0_PACKS.md, built as written. Every number is an agent's first
+  call (`Tuning::Inst`, "Segments 2 and 3"), for review, not tuned:
+  - **Brood Hexer**: Venom Bolt, a 2 s hard cast (kick it): 34 damage and
+    3 Poison on a random hero in sight. Evolve, a 3 s soft channel every
+    18 s: any crowd control or a kick stops it; if it finishes, the next
+    bolt hits every hero in sight.
+  - **Chain Warden** (CC-immune): Corrosive Bite, a 1.2 s wound-up 70
+    damage hit on its target, every 11 s. Rattle Chains, a 4 s channel
+    every 21 s: 12 damage a second to every hero within 900 px.
+  - **Bleeder**: Bloodletting. A landed hit leaves an 8 s blood puddle
+    (16 a second) under the hero it hit, at most one per Bleeder every
+    2.5 s.
+  - **Cutter**: Laced Edge, every 6 s a cut on a random hero within
+    450 px: 14 damage and 2 Wound stacks.
+  - **Altar Chosen**: Mass Envenom, a 2.5 s hard cast every 12 s: 28
+    damage and 2 Poison on every hero in sight within 900 px (kick every
+    one). Toxic Surge, a 5 s channel every 24 s that nothing stops: each
+    second it pulses every hero in reach for 8, and three lines (turning
+    35° a second) land 40 damage one second after they are drawn.
+  - **Venomling**: Venom Burst, 16 damage to every hero within 700 px when
+    it dies.
+  - Not built: eggs and Hatchlings (the map has no eggs yet), the
+    Colossus and its conduits, and Bosses 2 and 3. Those are their own
+    pieces.
+- **Pillars:** Clarity: every new hit is drawn before it lands
+  (telegraph circles, cones and lines, cast bars on the hard casts and
+  channels), except Venom Burst and Laced Edge, which are fast hits
+  shown as bursts. Comradery: the kits are built around roles: kicks,
+  dispels, tank defensives and healer cooldowns. Creative Builds: packs
+  now ask for different answers (kicks on the Hexers, movement on the
+  Bleeders, staggered kills on the Venomlings). Strategic Crunch is
+  unchanged.
+- **Why:** The packs doc is the design; this is its first build. The two
+  casters reuse the yard Hexer's hard-cast frame, so the CPU crew already
+  kicks them. Evolve is a soft channel, as the doc says: crowd control
+  stops it.
+- **Measured** (ArenaSim `--instance --brain --walk`, seeds 1-8): with
+  deaths off, 8 of 8 reach the last boss room (no dead end or stuck walk).
+  With deaths on, 6 of 8 finish, against 3 of 8 on main. That is not the
+  kits making the run easier: the new mobs draw from the shared random
+  generator at spawn, which reshuffles the Juggernaut fight in segment 1,
+  and every wipe on either build is at the Juggernaut or on pull 1.
+  Segments 2 and 3 now cost deaths (seed 1: 3, none on main) but no wipes.
+  In one run (seed 5) the crew kicked most Venom Bolts and Mass Envenoms;
+  Toxic Surge's lines landed 19 times, mostly on heroes who walked into
+  them.
+- **Flag:** The walking CPU crew's survival is the separate walking-crew
+  card. The 8-seed navigation check runs with deaths off (`--god`), as
+  agreed.
+- **Status:** Built, needs review
+- **Where:** `src/EnemyInstance.cpp`, `src/EnemySystem.cpp` (Venom Bolt and
+  Mass Envenom on the Hexer cast, Bloodletting in the swing, Venom Burst),
+  `include/ArenaData.h` (`Tuning::Inst`)
+
+## 2026-12-13: Instance 0 difficulty pass: telegraphed threat, a Hulk in pull 5, the boss turns up at 40%
+- **Decision:** the default crew won 90% of the full route (36/40) and
+  almost never died (0.45 deaths a run, Rekindle used in 1 of 40 runs), so
+  Pillar 1's "every decision carries weight" was not being tested. Target
+  after the pass: win 70 to 85%, a real share of runs with a death, wipes
+  spread over the route, pulls about a minute, no-healer and no-tank crews
+  still lose clearly. Five levers, all behind tuning constants
+  (`include/ArenaData.h`, `Arena::Tuning::Inst`):
+  1. **Unstable Pulse is a charged hit, not a tick.** The Hex Pylon used to
+     tick 9 every 2.5 s with no warning (an invisible damage over time, the
+     biggest single source of health lost after the bleed). Now a ring
+     charges for `PULSE_WINDUP_MS` 1200, then it lands `PULSE_DAMAGE` 40
+     every `PULSE_EVERY_MS` 8000 (was 9 / 2500: 5.0 a second against 3.6, a
+     little more damage, all of it seen coming). It only charges when a hero
+     is in reach. The healer's pilot books it as a coming spike.
+  2. **Telegraphed anchor and boss hits are bigger** (every one has a cone,
+     ring or windup already): Sweeping Breath 70 to 115, Blood Toll 30 to
+     45 with its healing absorb 60 to 80, Piston Stomp 45 to 60, Rivet Spray
+     50 to 85, Oil Slick 30 to 45. Anchor melee up so the tank has something
+     to answer: Yard Hulk 24 to 38, Ringleader 20 to 32, Enforcer 10 to 12,
+     Juggernaut melee 22 to 36. No Wound or Poison change (enemy Wound was
+     already about a third of health lost).
+  3. **Pull 5 carries an anchor.** 1-11 was 2 Enforcer + 3 Gutter Thug (13
+     forces, 15 s). Now a Yard Hulk and a Hexer join (45 forces, 39 s): its
+     Sweeping Breath, Binding Spit (a dispel) and Venom Volley (a kick) make
+     the pull before the first boss ask something. The generator's layout
+     (`tools/maps/instance0_layout.py`) and `assets/maps/instance0.tmx` are
+     regenerated, `INSTANCE_0_PACKS.md` too. 39 s is still short of a
+     minute: the pack's mob count, not its health, is what fits that spot.
+  4. **Overdrive.** At 40% of its health (`JUG_OVERDRIVE_AT`) the Iron
+     Juggernaut's Stomp, Spray and Slick come 1.5x as often
+     (`JUG_OVERDRIVE_RATE`) and hit 1.15x as hard (`JUG_OVERDRIVE_DAMAGE`),
+     and a Stomp lands within 3 s so the change is announced by a hit
+     the crew can see. It adds no health and no new attack: the last third
+     is the test, so a crew that has been losing heroes cannot coast. (No
+     player banner yet: see Art and UI below.)
+  5. **Pilot: the healer reads boss telegraphs, and does not leap into a
+     hit that could kill him.** `CrewBrain` booked only trash windups as
+     incoming spikes; Isaac now also sees a Stomp, Spray cone or Slick in
+     its windup, and pre-heals or shields on it. His Intercession (he takes
+     the ally's next heavy hit) used to be cast whenever he was above 60%
+     health; it now needs his health left after what is already on him to
+     exceed twice the hit (`spikeSurvivable`). This is a pilot fix, not a
+     design change: in every crew that lost anyone Isaac was the first to
+     die (11 of 12 first deaths at one setting), which makes the only battle
+     rez unusable.
+- **Result** (instance route, default crew, 4 seed groups x 10: seeds
+  1, 101, 201, 301; 10 per group, not 20, because the full route is about 30 s
+  of CPU a seed; the "before" is origin/main at #203 with the same flags):
+
+  | crew | runs won | not won (step) | deaths/run | runs with a death | rezzes/run | dead time | pull seconds 1..6 |
+  |---|---|---|---|---|---|---|---|
+  | default, before | 36/40 (90%) | 4 (6, 17, 18, 18) | 0.45 | not recorded | 0.03 | 0.6% | 56, 36, 43, 92, 16, 132 |
+  | default, after | 33/40 (82%) | 7 (4, 6, 7, 10, 15, 16, 18) | 0.78 | 10 of 40 | 0.08 | 0.7% | 56, 39, 44, 89, 39, 129 |
+  | `--idle Isaac` (no healer), before | 0/10 | 10 (steps 1 to 7) | 3.90 | all | 0.00 | 1.4% | 55, 41, 41, 66, 19 |
+  | `--idle Isaac`, after | 0/10 | 10 (5 at step 1, 4 at 2, 1 at 3) | 4.00 | all | 0.00 | 1.4% | 55, 30, 70 |
+  | Gravon for Volgore (no tank), before | 0/10 | 10 (4 at step 1, 2 at 2, 4 at 4) | 6.10 | all | 2.10 | 3.2% | 170, 59, 174, 48 |
+  | Gravon, after | 0/10 | 10 (3, 1, 3, 2, 1 at steps 1, 3, 4, 5, 10) | 5.20 | all | 1.20 | 4.1% | 126, 64, 121, 115, 58 |
+
+  (No-healer and no-tank crews: seeds 1 to 10 only.) What kills now, per
+  run, from the health ledger: Blood Toll 1.6k, Piston Stomp 1.5k, Unstable
+  Pulse 1.45k, Sweeping Breath 0.75k (all telegraphed), against Wound and
+  Poison ticks 5.9k across the whole route (was 5.9k: untouched), Volgore's
+  bleed 16k (a kit cost, untouched). Top damage sources before: Unstable
+  Pulse 1.07k, Piston Stomp 1.0k, Blood Toll 1.1k, then Wound ticks.
+  For scale, the sim at `--enemy-damage 1.5` (everything, Wound included;
+  seed group 1 only, before the map change) gave 8/10 and at 2.0 gave 4/10: the five levers above get the same effect without
+  doubling the invisible damage.
+- **Pillars:** Strategic Crunch (the point: a quarter of the runs now lose a
+  hero and a real decision about who to save, and the last stretch of the
+  boss is a test); Clarity (every added point of damage is on a hit with a
+  ring, cone or windup, and the pylon no longer ticks unseen); Comradery in
+  Competition (a lost hero is a team problem, "when I win, we win"). It
+  trades against Creative Builds & Dynamic Play only in the sense that a
+  harder Stomp favours crews with a shield or a heal ready; nothing was
+  taken from a hero.
+- **What I did not do, and why:** no hero nerfs; `ENEMY_HEALTH_SCALE` stays
+  4.0 and permadeath stays (decisions #180 and #187). No new Wound or
+  Poison. The boss has no extra health, no second Refit.
+- **Open (for a human, and for the teammate who owns #180 and #187):**
+  - **Isaac still dies first** (7 of the 10 runs with a death; the other
+    three were Zephyr twice and Volgore once), and only 3 of 31 deaths were
+    rezzed. He has the lowest health (220) of a crew whose group hits (Stomp,
+    Toll, Pulse) land on everyone alike, and four of his buttons spend his
+    own health. With one rezzer, "the healer dies" is a loss, not a
+    Rekindle moment. Options: give Isaac a defensive of his own, a second
+    rez source (a Winger-only rule today, #187), or make group hits scale
+    on max health. Not done: it is a kit and a #187 question.
+  - **Pull 5 is 39 s, not 60** (was 16). A second anchor would get closer
+    but is a bigger change to the layout than this pass should make.
+  - **The sim's limits stand** (see #202): `--pilot` skill does nothing for
+    crew-brain pilots, the crew perfectly dodges every cone and ring, and
+    the harness teleports the crew back to a pull and does not measure the
+    walk. A human crew misses more telegraphs, so a human win rate on
+    this tuning will be lower than 82%. Segments 2 and 3 are still stand-in
+    mobs with no mechanics; 4 of the 7 non-wins are theirs.
+  - Noise: 40 runs is about +/- 12 points at 95%, and seed groups ranged
+    from 70% to 90%.
+- **Art and UI the mechanics want (none made):** a boss banner and a short
+  "OVERDRIVE" read on the Juggernaut (a hot-red tint and steam on its
+  actor); the ring for Unstable Pulse could use its own colour (it reuses the
+  shadow ring); Sweeping Breath on the Hulk in pull 5 has no new asset. No
+  new player-facing text: mechanic names are the existing ledger and
+  telegraph names.
+- **Status:** Built, needs review. The teammate who owns the Mythic+
+  direction (#180 health, #187 permadeath) should review the numbers and the
+  Isaac question above.
+- **Where:** `include/ArenaData.h` (Inst tuning), `src/EnemyInstance.cpp`
+  (pylon), `src/EnemyBoss.cpp` (Overdrive), `src/ArenaData.cpp` (anchor
+  melee), `src/CrewBrain.cpp` and `assets/ai/crew/Isaac.xml` (the healer's
+  reads), `tools/maps/instance0_layout.py` and `assets/maps/instance0.tmx`
+  (pull 5), `tests/test_instance_tuning.cpp` and `tests/test_instance_map.cpp`.
+
+## 2026-12-13: The CPU crew walks the instance route; demos with nobody playing
+- **Decision:** in an instance the CPU crew now follows the planned route
+  (INSTANCE_0_PACKS.md) pull by pull: the CPU tank opens on the lowest-
+  numbered planned pull that still has a mob standing, wherever it is (the
+  planet rule, "the nearest pack within 25 m", left the crew milling at the
+  crash site: pull 1 is 62 m away). Skippable packs (pull 0) are fought
+  only when they come to the crew. The crew's navmesh is baked around the
+  crew and that pull, not around the ship. With `--autoplay` every hero is
+  CPU-driven, so the brain leads them all (it used to wait for the "human"
+  tank to pull). New tooling: `tools/demo/capture.sh` records a captioned
+  autoplay demo for check-ins (tools/demo/README.md).
+- **Pillars:** Comradery: CPU teammates can now run the dungeon with a
+  solo player instead of standing at the ship. Strategic Crunch, traded
+  for now: the crew takes the planned route and never chooses a skip (that
+  choice is the players'; a human leading still goes where they like).
+  Clarity: neutral.
+- **Status:** Built, needs review
+- **Where:** `src/CrewBrain.cpp`, `include/CrewBrain.h`,
+  `src/ServerGameState.cpp`, `src/client_main.cpp` (`--quit-after`, demo
+  captions), `tools/demo/`
+
+## 2026-12-12: All of Instance 0 on the map, segments 2 and 3 as stand-ins
+- **Decision (an Asana card, "Put segments 2 and 3 on the map with
+  stand-in mobs"):** `assets/maps/instance0.tmx` now holds the whole
+  instance: three segments, all 40 packs (15 planned pulls, the skippable
+  packs too), three boss rooms and four doors (den door: the four pylons;
+  boss 1 exit: the Iron Juggernaut; boss 2 exit: the Brood Overlord; gate
+  room exit: the Slag Colossus). The Altar Fiend holds no door; the run
+  finishes in its room. Every segment 2 and 3 mob that stands in a pack is
+  a plain stand-in on its planned body (INSTANCE_0_PACKS.md): it walks in
+  and swings, or keeps its range and throws the body's bolt. No mechanics.
+  Health on the yard's scale: Bleeder 2,600, Brood Hexer 2,200, Cutter
+  2,800, Venomling 2,000, Chain Warden 5,500, Altar Chosen 5,000, Slag
+  Colossus 18,000, Brood Overlord and Altar Fiend 20,000 (the Juggernaut's).
+  Hatchlings, Coil Spawn and Conduit Pylons are defined but not placed:
+  eggs, Boss 2's adds and the conduits are later cards.
+- **Stand-ins wear a body, not its rules:** the Chain Warden and the Altar
+  Fiend (Warden body) drag no prisoners and show no CHAINED/EXPOSED label;
+  the Colossus (Burner body) has no fire aura and no quench (no pool on the
+  map yet); the Brood Hexer and Altar Chosen (Channeler body) do not
+  rally. The Venomling keeps the Prisoner body, which is untargetable on the
+  planet: `Enemy::isPrisoner()` is now false for an instance mob, so the
+  crew and players can target and hit it.
+- **Bosses 2 and 3 have no model:** the Brood Overlord borrows the
+  Behemoth's body, the Altar Fiend the Warden's, each tinted and drawn
+  larger in its data (x1.25 and x1.5; violet and crimson), each on a body no
+  other mob in its own segment wears. Only the Juggernaut runs a script;
+  the other two fight in melee (`Enemy::scriptedBoss()`).
+- **Pillars:** Strategic Crunch serves (the full route exists, with its
+  skippable packs and the south/north fork: the choices the plan was built
+  around can now be made on the map). Clarity **weakens** for now (below).
+  Comradery and Creative Builds: neutral (no mechanics yet).
+- **Clarity cost, flagged:** the client draws an instance mob by its body
+  only; mob tints and draw scales are not drawn (already true of the
+  Ringleader's gold). So on screen Boss 2 is a plain Behemoth, Boss 3 a
+  plain Warden, the Bleeder and Coil Spawn look like Gutter Thugs, the
+  Cutter like an Enforcer, the Brood Hexer and Altar Chosen like Hexers.
+  The larger bosses are larger in the game (their hit radius), not on
+  screen. Drawing tints and draw scales on the client is the fix; it also
+  changes how segment 1 looks (the Juggernaut is set to x1.6), so it wants
+  its own card and a look at the result.
+- **Flag (the card's call):** with no door on Boss 3, the run ends when a
+  hero steps into its room with the four doors open; it does not have to
+  die. Giving it a gate number without a door would make the kill required.
+- **Sim (`ArenaSim --instance --brain --seed 1 --seeds 8`):** every one of
+  the 15 planned pulls is fought (18 sim steps: the three bosses are steps of
+  their own). 7 of 8 seeds clear the whole route, all 4 doors open, forces
+  103-107%; boss fights 126.8 s mean (Overlord 137 s, Altar Fiend 132 s,
+  Juggernaut 138 s); 0.6 deaths a run. Seed 6 lost two heroes in the first
+  brood-pens pull (step 7, the four-pack chain) and, with permadeath, the
+  other two wiped on the Brood Overlord at 54% of its health: 63% forces,
+  doors 2 of 4. Not tuned: difficulty waits (PILLARS.md, 12-09).
+- **Spawns moved out of walls (segment 1 too):** walking the route on foot
+  found the 1-08 Hex Pylon spawned inside a wall, where melee could not
+  reach it, so the den door could never open in the live game (the
+  teleporting sim had hidden it). The generator now moves any spawn that
+  is not on open floor (2 tiles from any wall) to the nearest open tile: 24
+  spawns moved, most under 3 m, the 1-08 pylon 14.5 m back into its nook
+  (also the 1-09 pylon and some 1-08, 1-12, 1-14 and segment 3 mobs).
+  `test_instance_map` now fails on any spawn in a wall. Clarity and Crunch
+  serve: every pylon you are told to break can be broken.
+- **Walk check (`ArenaSim --instance --brain --walk [--god]`, CTest
+  `InstanceWalk`):** the crew walks the whole instance on foot with the
+  server's path finder over the collision map (no teleports), the tank in
+  front, crash site to the last boss room, and fights each pull where it
+  meets it. It fails on a dead end (no path), a stuck walk (3 re-plans), a
+  walk that times out, or a door that never opens. With `--god` it checks
+  the route alone: **8 of 8 seeds reach the last boss room** with all 4
+  doors open, 0 dead ends, 0 stuck, 0 re-clicks, 539-666 m walked,
+  forces 101-106% (on main after the CPU Isaac healing fix). It checks the map, not the live CPU crew's steering:
+  in the game the crew steers by a navmesh baked around a focus point
+  (`CrewNav`), not by this path finder.
+- **Flag, walking is harder than the set-down sim:** with deaths on, the
+  walking crew reaches the last room on 3 of 8 seeds (the set-down route,
+  same code and map: 8 of 8). Four of the five wipes are on the Juggernaut
+  (two with no adds), one on the 18-mob crash-site pull. Two causes found:
+  (1) the walk from the yard to the den
+  passes close enough to **pack 12** (a skippable hulk pack) to pull it,
+  and once seen it chases a hero up to 49 m from its home and joins the den
+  pulls and the Juggernaut; so on foot that "skippable" pack is not
+  skippable, against Strategic Crunch (a skip should be a choice). (2) the
+  Juggernaut is on the edge for the CPU crew: the same fight from the same
+  start is won or lost on small differences. Not tuned here (difficulty waits); moving pack 12 off the den path
+  or checking the leash is its own card.
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h`, `src/ArenaData.cpp`, `include/Enemy.h`,
+  `src/EnemyInstance.cpp`, `src/EnemySystem.cpp` (and the prisoner checks
+  in `src/AbilitySystem.cpp`, `src/CrewBrain.cpp`, `src/CrewPilot.cpp`,
+  `src/CharacterKits.cpp`, `src/EffectManager.cpp`, `src/ArenaView.cpp`,
+  `src/ClientPrediction.cpp`), `tools/maps/generate_instance.py`,
+  `assets/maps/instance0.tmx`, `tests/test_instance_map.cpp`,
+  `tests/arena_sim.cpp` (`--walk`), `CMakeLists.txt` (`InstanceWalk`)
+## 2026-12-12: ArenaSim regression traced; the default CPU Isaac heals again
+- **Decision:** the CPU crew in ArenaSim went from 77-79 wins of 80 (Dec 2)
+  to 0 of 40. Bisected over main (10 seeds each, default crew):
+
+  | commit | change | wins | downs/run | heal covers |
+  |---|---|---|---|---|
+  | f3bd9ea, c133a5e (#174, #177) | last good | 10/10 | 0.4-0.6 | 51-52% |
+  | 2e80d4d (#180) | every enemy 4x health, grunt 70 to 500, elite grunt is the pack Brute; pacing not retuned (the commit says so) | 2/10 | 7.9 | 45% |
+  | ce84e9f (#183) | heals go to the **hovered** crewmate (new `hoverAllyId`) | 6/10 | 11.2 | 19.5% |
+  | d6f2655 (#187) | permadeath, bodies no longer stand up | 0/10 | 5.3 | 7.6% |
+
+  Two of the three are intended design changes (health scale, permadeath,
+  both by a human) that nobody re-tuned the arena match for. The third was a
+  bug: ce84e9f made the kit take the heal target from `hoverAllyId`, and set
+  it in the behaviour-tree pilot, but ArenaSim's default crew uses the
+  legacy `isaacInput`, which only set the aim point. Every Benediction,
+  Sanctuary and Last Light then fell back to Isaac himself. d6f2655 also
+  turned slot 5 into Rekindle, which the legacy pilot kept pressing at
+  enemies (about 2,000 presses a match, no effect).
+  **Fix:** `isaacInput` names the ally it aims at (`hoverAllyId`), and casts
+  Rekindle on a body in reach instead of at an enemy. No game rule changed.
+- **Result (40 seeds from 7, arena.tmx):**
+  - Default crew: wins 0/40 to 10/40; downs 4.72 to 4.62; heal covers 9% to
+    50%; Gravon score 1587 to 4335, Isaac 77 to 1384.
+  - Suds/Gravon/Stitches/Zephyr: unchanged, 1/40, wiped at 171 s. Stitches
+    has no battle rez, so under permadeath the crew only loses heroes and
+    the ship falls with the crew alive. That is a design call (below).
+- **Pillars:** Clarity (the sim must show the game as a player would play it:
+  a healer whose heals reach the crew).
+- **Open (needs a human):**
+  - Enemy health x4 with unchanged damage lengthens every fight; the arena
+    match's round timers, ship health and Wound pressure were built for
+    one-second enemies. Wound is about two thirds of health lost.
+  - Permadeath applies to the arena match (bodies no longer stand up) with
+    one battle rez per hero and only Isaac has one. Crews without a
+    Rekindle (Stitches, MILES, Eliana flavors are proposed, not built)
+    cannot recover.
+- **Status:** Built, needs review
+- **Where:** `src/CrewPilot.cpp` (`isaacInput`)
+
+## 2026-12-13: ArenaSim measures the instance run by default; the old arena match is --legacy-arena
+- **Decision:** tooling only, no gameplay change. `ArenaSim` with no mode
+  flag now plays the mode the team plays: the Instance 0 run
+  (`instance0.tmx`: five trash pulls, then the Iron Juggernaut), the
+  roster of four (Volgore, Isaac, Mina, Zephyr) on the crew brain
+  (`assets/ai/crew/*.xml`), 4x enemy health, permadeath (only Isaac's
+  Rekindle, once per hero), a wipe ends the run. **A run is won** when the
+  boss falls and nobody wiped. The old arena match (arena.tmx, three rounds
+  and a boss, legacy crew Suds/Gravon/Isaac/Zephyr, legacy pilots) is
+  `--legacy-arena`; its flags (`--juggernaut`, `--rounds`, `--matches`...)
+  now error without it. `--instance` and `--brain` still work (no-ops);
+  `--no-brain` selects the legacy pilots. `--idle`, `--pilot`, `--preset`,
+  `--bare`, `--enemy-damage`, `--no-party-healing`, `--god` now also work in
+  the instance run.
+  - **New batch headline** (`--seeds N`): runs won, pulls cleared, wipes by
+    step, seconds per pull, deaths, battle rezzes used, dead time, health
+    lost by source (`<mob>: <mechanic>`, `<mob> (<cause>)`; Volgore's bleed
+    reported apart as kit costs), time to kill by enemy kind, per hero
+    DPS/HPS, damage and healing totals, damage prevented and score. The full
+    mean/95% table follows. About 30 s of CPU per seed for the whole route (12 s
+    for segment 1; the old planet or arena runs took 3 to 7 s).
+  - **Why the instance run and not the planet:** it is what the Mythic+
+    health spike (#180), permadeath (#187), the instance commits (57d9172
+    and after) and the crew brain were all built for; the planet and its
+    tests were cut from the build (57d9172). The old match is dead mode with
+    no 4x-health tuning behind it, so its numbers said nothing.
+- **Baseline** (taken on segment 1 only, 6 steps, before main's route
+  walk/extension landed; after rebasing on the three-segment route, the same
+  default crew on seeds 1..10 wins 9/10 over 18 steps, one wipe at step 6
+  (the first boss), 0.40 deaths a run, 28 s of CPU per seed, segment-1 pull
+  times unchanged: 57, 37, 44, 94, 14; boss 129 s. Rebased on #201; 4 seed groups: 1, 101, 201, 301; default
+  crew 20 seeds each, the others 10 each):
+
+  | crew | runs won | wipes (step) | pulls cleared | deaths/run | rezzes/run | dead time | pull seconds 1..5, boss |
+  |---|---|---|---|---|---|---|---|
+  | Volgore, Isaac, Mina, Zephyr | 78/80 | 2 (both at the boss) | 5.97 of 6 | 0.14 | 0.00 | 1.9% | 55, 37, 49, 83, 17; 134 |
+  | same, all pilots `--pilot 50` (10 seeds each; no effect, see flags) | 40/40 | 0 | 6.00 | 0.00 | 0.00 | 1.8% | 56, 35, 49, 74, 17; 131 |
+  | Gravon, Isaac, Mina, Zephyr (legacy tank) | 2/40 | 37 (19 at pull 1, 8 at 3, 9 at 4) | 1.48 | 5.12 | 1.40 | 3.4% | 123, 58, 106, 102, 12; 178 |
+  | default, `--idle Isaac` (no healer) | 2/40 | 38 (7, 6, 3, 9 at pulls 1 to 4; 13 at the boss) | 2.90 | 3.92 | 0.00 | 2.3% | 59, 36, 56, 55, 20; 109 (15 runs reached it) |
+
+  Default crew per hero (mean per run): Volgore 113 DPS, 42k damage, 6.6k
+  score; Isaac 86 DPS and 26 HPS, 9.7k healing, 445 damage prevented, 6.3k
+  score; Mina 226 DPS, 84k damage, 11.8k score; Zephyr 63 DPS, 23k damage,
+  14.0k score. Health lost per run 13.6k, of which 5.4k is Volgore's bleed
+  (kit cost); the rest is led by the Iron Juggernaut's Piston Stomp (1.05k)
+  and the pylons' Unstable Pulse (0.98k), then Wound/Poison ticks and the
+  Ringleader's Blood Toll. Time to kill from the pull's start: thug 18 s,
+  hexer 24 s, enforcer 28 s, ringleader 35 s, hulk 40 s, pylon 55 s, boss
+  134 s.
+- **What it says (not tuned; measured only):**
+  - **The crew wins 98% and almost never dies** (11 deaths in 80 runs).
+    Permadeath and the battle rez are therefore barely exercised: Isaac, the
+    only rezzer, died first in all three runs that had an early death
+    (stacked Wound ticks in pull 4, once the boss), so a rez was never
+    used with the roster of four. A pull takes 17 to 83 s, the boss 134 s;
+    the "about a minute" target holds for trash. Whatever balance work
+    follows has to be about the boss and the deaths, not about winning.
+  - **Flags, for review, not fixed:** (1) `--pilot Name:N` does nothing to
+    a crew-brain pilot (the 50-skill crew plays the same as skill 100: the
+    skill is read only by the legacy `CrewPilot` decision timer). (2) The
+    harness teleports the crew back onto the fight (`regroups`) 5 times a run
+    in pull 4 (it chains 9 more mobs in: the pilots do not walk to packs
+    that are not yet fighting) and once in pulls 1 and 3; in the real game the
+    crew follows a human, so this is a harness limit, not a pilot bug. (3)
+    The crew is set down 12 m short of every pull and healed between pulls,
+    so walking time and dead time between pulls (Pillar 1's "dead time") are
+    not measured; 1.9% is only the walk in. (4) The Gravon crew shows what a
+    non-tank costs here: Gravon is a Striker, so the crew has no Defender,
+    nothing holds the packs (0% of enemy time on a tank) and the crew
+    wipes at pull 1 half the time.
+- **Pillars:** Strategic Crunch and Clarity serve: balance now gets
+  measured on what players see (a pull's length, who died where and to what).
+  No pillar is traded; nothing in the game changed.
+- **Status:** Built, needs review
+- **Where:** `tests/arena_sim.cpp`, `tests/sim_metrics.h`, `CLAUDE.md`
+  (Balance sim), `docs/design/SIM_METRICS.md` (batch headline)
+
+## 2026-12-12: The Bruiser grabs; a Burner only comes where there is water; ArenaSim runs the planet (#126 follow-ups)
+- **Decision:** three follow-ups to the H4 questions (#177):
+  - **The Bruiser grabs.** A haymaker that lands on a hero who cannot
+    stand firm grabs them (once per 7 s): held and stunned for 1.6 s under
+    a red ground ring, then slammed for 3x the haymaker plus Wound 3. The
+    hold breaks if the Bruiser is stunned, takes 700 damage, or a hero who
+    stands firm (a Defender, or Guard, Fortified or Berserk) gets inside the
+    ring. CPU Defenders now run to a Bruiser that is holding someone.
+    Tuning: `Tuning::BRUISER_GRAB_*`, `BRUISER_SLAM_*`.
+  - **A Burner only comes where there is water.** A pack brings a Magnarok
+    Burner only if open water is within 900 px of where it arrives
+    (`BURNER_WATER_RANGE`); otherwise the director picks another question.
+    CPU Playmakers lead it there: they stand on its land side so each gust
+    shoves it toward the nearest shore and aim the Vortex at the shore
+    (`BURNER_LURE_*`).
+  - **ArenaSim on planet.tmx no longer looks hung.** Every enemy push-out
+    and every move scanned all ~5,400 of the planet's collision shapes and
+    parsed each one's type string. Shapes now sit in a 256 px grid (results
+    identical to the full scan; a test checks that), the box test comes
+    first, and the sim prints per-seed progress and reports any tick slower
+    than `--slow-tick-ms` (250). A planet seed went from about 57 s to 7 s
+    of CPU.
+- **Numbers** (ArenaSim, 80 seeds per crew on arena.tmx: seeds 1, 101, 201,
+  301; before = #177 with only the speed-up):
+
+  | crew | wins | crew downs | dead time | Bruiser downs/match |
+  |---|---|---|---|---|
+  | default, before → after | 78 → 79/80 | 1.18 → 1.01 | 27.4 → 28.1% | 0.01 → 0.20 |
+  | Suds/Gravon/Stitches/Zephyr, before → after | 79 → 77/80 | 3.13 → 3.07 | 29.3 → 29.7% | 0.15 → 0.16 |
+
+  Does the Defender matter (default crew, 40 seeds, arena.tmx): with Suds
+  answering, the Bruiser downs 0.28 heroes per match (23 grabs, 9 broken);
+  with Suds idle, 0.58 (54 grabs, 11 broken), and wins fall from 40 to
+  37/40. Before the grab it downed about 0.03 either way.
+
+  Planet.tmx, default crew, 20 seeds: Burners fall from 1.2 to 0.2 per match
+  (quenched 2 of 25 before; 1 of 4 after). 40 seeds with and without the
+  Playmaker idle quenched 6 of 13 and 6 of 10: the lure does not yet
+  measurably beat a Burner that walks to the crew at the shore.
+- **Pillars:** Clarity and Comradery serve: the grab is the Bruiser's
+  question made readable (a ring that says "a Defender stands here, now"),
+  and the Defender's answer shows in the numbers. Strategic Crunch serves:
+  the Bruiser now costs real health when nobody answers it. **Creative
+  Builds / Comradery weaken for the Playmaker on the planet:** most crash
+  sites are thousands of pixels from water, so the Playmaker's third
+  question now rarely comes there (and never on arena.tmx, which has no
+  water). The alternative, a Burner with no answer, was worse for Clarity.
+  The real fix is map side (water near crash sites, or a quench source the
+  crew can carry); not done here.
+- **Why:** #177 left the Bruiser harmless (about 140 health a match, almost
+  never a down) and the Burner untestable. A grab is the strongest readable
+  threat that still has a Defender answer; damage tuning alone had not
+  worked in three passes.
+- **Status:** Built, needs review (no grab animation: the Bruiser still
+  borrows the Elite body, issue #179)
+- **Where:** `src/EnemySystem.cpp`, `include/Enemy.h`, `include/ArenaData.h`,
+  `src/MatchDirector.cpp`, `include/QuestionMix.h`, `include/TerrainGrid.h`,
+  `src/CrewPilot.cpp`, `src/CollisionSystem.cpp`, `tests/arena_sim.cpp`,
+  `tests/test_h4_followups.cpp`, `tests/test_collision.cpp`
+
+## 2026-12-12: Damage prevented scores, and saves (G5 follow-up, #127)
+- **Decision:** enemy damage a hero keeps off a crewmate scores for that
+  hero at **1.5x** what the same healing scores (`PREVENTED_SHARE`, 0.375
+  points per point). It counts: their Guard or Fortified soaking it, their
+  shield absorbing it, stepping in or redirecting it, taking a share of it,
+  cleansing or purifying an enemy's Wound or Poison (what it had left to
+  tick), a taunted enemy hitting its taunter instead of the crew (Taunt),
+  and a hasted crewmate outrunning a telegraphed hit (Kite, to the Haste's
+  giver). Keeping it off yourself scores 0.3 of that. A **save** (an enemy
+  hit that leaves a crewmate standing but would have downed them without
+  that help, or without another hero's healing in the last 3 s) scores
+  **100** to whoever helped most, once per crewmate per 8 s. Damage with no
+  enemy behind it, and cleansing a hero's own Wound (Stitches, Suds,
+  Patch Up), never count. No one earns more than 120 prevention points in
+  any 5 s. The scoreboard and end screen show **Prevented** and **Saves**
+  columns (string table).
+- **Pillars:** Comradery serves ("When I win, we win": keeping the crew up
+  now shows on your score). Clarity serves (two new columns say who held
+  the line). Creative Builds serves slightly (protective builds score).
+  Crunch neutral.
+- **Why:** ArenaSim, 80 seeds per row (20 each from 1, 101, 201, 301), on
+  main with #178 (Isaac/Mina kits), before #177. Weights tried, default crew
+  (Suds / Gravon / Isaac / Zephyr), mean score and top-score count:
+
+  | Prevented x heal, save | Suds (Def) | Gravon (Str) | Isaac (Win) | Zephyr (Play) | Top D/S/W/P |
+  |---|---|---|---|---|---|
+  | off | 4002 | 7720 | 1581 | 4809 | 3/76/0/1 |
+  | 1.0, 40 | 4294 | 7738 | 2070 | 4820 | 4/75/0/1 |
+  | **1.5, 100 (chosen)** | 4425 | 7753 | 2350 | 4821 | 4/75/0/1 |
+  | 2.0, 100 | 4546 | 7761 | 2502 | 4825 | 4/75/0/1 |
+  | 3.0, 150 | 4743 | 7748 | 2768 | 4854 | 4/75/0/1 |
+
+  Suds / Gravon / Stitches / Zephyr: off 4142 / 5766 / 3329 / 4822, top
+  15/44/2/19; chosen 4570 / 5664 / 3462 / 4792, top 18/41/4/17; 3.0 and 150
+  top 22/43/3/12.
+
+  Winger and Defender builds vs the bare kit, chosen weight (off in
+  brackets): Isaac bare 2307 (1508); Battery 4030 (3442); Plague Doctor
+  4602 (4173); Courier **2072 (1452)**; Core Loop 3764 (3060); Chimera 5266
+  (4444). Suds bare 4122 (3638); Thornwall 6828 (6487); Pressure Keg 7014
+  (6615); Glacier Turret 8392 (7995); Core Loop 6828 (6182); Chimera 7862
+  (7366).
+
+  1.5x is where the user pointed ("weighted more"). Higher weights add
+  little: no weight up to 3x changes who tops the default crew, and the cap
+  starts eating Isaac's cleanses above that. The ceiling is structural: the
+  crew loses a few thousand health a match while a Striker deals tens of
+  thousands, so any score for health kept off the crew is bounded by how
+  much trouble the crew gets into.
+- **Not met: Courier still scores below Isaac's bare kit** (2072 vs 2307;
+  it was 1452 vs 1508 with prevention off). Courier cuts crew downs
+  (1.50 to 0.78) through tempo and its Frigidariant Slow, so the crew gets
+  into less trouble and there is less to prevent or save. Rejected: a
+  "boost" credit for crew damage dealt under your Haste (about 20-35 points
+  a match: allies are rarely hasted when they hit), and higher weights
+  (bare Isaac gains more than Courier). Kite almost never fires in the sim
+  (the bots don't dodge telegraphs); it should matter more with humans.
+  A fix needs a different signal (e.g. credit for enemies Slowed or held
+  while they would have hit someone): that is the crowd control credit
+  added below.
+- **Added after review (requested by a human): crowd control credit and
+  Rating.** (1) A hero who holds an enemy that is in attack range of a
+  crewmate (Stun, Grapple, knockback/pull/knock-up, a Root or Slow on the
+  way in, an interrupt) is credited the hits it would have landed, from the
+  enemy's own damage and cadence, in the same pool and cap as the rest.
+  Taunt stays where a hit lands on the taunter, so no time is paid twice.
+  (2) **Rating**: each hero's score as a percent of par for their role,
+  `ROLE_PAR` (first calibrated on the old arena match, now re-calibrated on
+  the instance run, below). Shown beside the
+  raw score on the scoreboard and end screen; the end screen ranks by it,
+  and the round's top-scorer infusion goes to the best rating gained.
+  Crew score is unchanged. Pillars: Comradery serves (a Winger can be the
+  top of the match for doing a Winger's job), Clarity serves (a number that
+  means the same for every role), Creative Builds serves (support builds
+  are no longer scored out of the running). Strategic Crunch trades
+  slightly (holding a pack near the crew is worth points, which nudges
+  the pilots, not the player, to stay close).
+- **Result of the additions on the old arena match** (superseded: that mode
+  is `--legacy-arena` now). One par per role could not balance both legacy
+  crews (Isaac and Stitches are both Wingers and score 147 and 1260; a par
+  fitted to one crew left the other with one hero on top in 80 of 80).
+- **Re-measured on the instance run (2026-12-13).** The default mode is now
+  Instance 0, all three segments (18 steps incl. the bosses), crew Volgore /
+  Isaac / Mina / Zephyr on the crew-brain pilots, permadeath, Rekindle only.
+  ArenaSim's `--prevented-share`, `--control-share` and `--save-score` now
+  work on that run and its batch headline prints, per hero, prevented points,
+  CC points, saves, Rating and how often each hero tops by raw score and by
+  Rating. 80 seeds (20 each from 1, 101, 201, 301) for the default crew with
+  #198 on and off (`--prevented-share 0 --save-score 0`); 40 seeds (10 each)
+  for the idle contrasts. Default crew: 93% wins, 0.34 deaths a run, same
+  with #198 on or off (scoring does not change play).
+
+  | per run, #198 on | Volgore (Def) | Isaac (Win) | Mina (Str) | Zephyr (Play) |
+  |---|---|---|---|---|
+  | raw score, on | 16770 | 25312 | 26488 | 30146 |
+  | raw score, off | 16546 | 14877 | 26419 | 29486 |
+  | prevented points (saves incl.) | 224 | 10435 | 69 | 660 |
+  | of which CC points | 16 | 21 | 45 | 350 |
+  | saves | 0 | 37.2 | 0 | 0 |
+  | Rating at the new par | 101% | 100% | 102% | 99% |
+  | top by raw score, on / off (of 80) | 0 / 0 | 3 / 0 | 2 / 6 | 75 / 74 |
+  | top by Rating, on (new par) | 20 | 19 | 22 | 19 |
+  | top by Rating, off (same par) | 23 | 0 | 39 | 18 |
+
+  New `ROLE_PAR` (Defender, Striker, Winger, Playmaker) = **16600, 25900,
+  25300, 30500**: each hero's mean raw score with #198 on, divided by 1.4
+  (the divisor that fits the four tops to a quarter each; a bare mean as par
+  leaves Mina on top in 10% of runs). Per seed batch the tops range 2 to 9
+  of 20 for every hero, so 15-40% holds in every batch. This is fitted to
+  these 80 seeds, so it is in-sample: it says the four pars are consistent
+  with a fair split, not that the split is robust to the next balance pass.
+  With one hero per role this is **a per-kit par in all but name**: if the
+  roster or a kit changes, `ROLE_PAR` has to be re-measured. A per-kit par
+  (a field on `KitInfo`, measured per hero) is the better long-term design
+  once there are two heroes of one role, which the legacy crews already had.
+  **Idle contrasts** (40 seeds each, #198 on): with Isaac idle the crew wins
+  0 of 40 (3.98 deaths a run, wipes early); with Volgore idle 2 of 40 (3.77
+  deaths). The scores then: Isaac idle, others Volgore 5610 / Mina 4876 /
+  Zephyr 6476 (top by raw: Zephyr 72%, Volgore 20%); Volgore idle, Isaac
+  8754 (3014 prevented points, 3.2 saves, Rating 35%) / Mina 13514 /
+  Zephyr 12261. An idle hero scores about nothing (-95 and -23: only the
+  deaths cost); the crew's raw scores shrink to a third because the run ends
+  at the wipe.
+- **Problem found: Isaac's prevented score is mostly cleanse and saves.** Of
+  Isaac's 10435 prevention points a run, about 6000 are cleansing Wound and
+  Poison (about 16,000 HP "kept off" a run, against about 6,300 HP of Wound and
+  Poison that actually ticked on the crew in a one-seed headline) and about 3,700 are saves (37 a run, a
+  save every 40 s of a ~25 minute run); shields, shares, Kite and CC are the
+  rest. That lifts Isaac from 14.9k to 25.3k, so he rates level with the
+  Striker only because #198 pays him this much. The likely cause (not
+  verified) is that a cleanse is credited with the Wound's whole remaining
+  damage every time, and a Wound that is re-applied and cleansed again is
+  paid again. The cap (120 per 5 s) held back
+  only ~600 points a run, so it is not what bounds him. Needs a human call:
+  credit cleanses once per Wound, or by damage that would have landed in a
+  short horizon; and/or lower the save score or raise the save cooldown for
+  a run this long. Not changed here, because it changes how Isaac plays and
+  scores, not just the numbers.
+- **Status:** Accepted (requested by a human) for scoring damage prevented
+  and the Rating; the 1.5x weight, the 100-point save, the 120-per-5 s cap
+  and the par numbers (re-calibrated on the instance run) are **needs
+  review**; so is the cleanse and save credit for Isaac (above).
+- **Where:** `include/ArenaData.h` (`PREVENTED_*`, `SAVE_*`),
+  `src/AbilitySystem.cpp` (`creditPrevented`, `creditCleanse`,
+  `creditDodge`, saves in `damagePlayer`), `src/EnemySystem.cpp` (Kite),
+  `src/ArenaHud.cpp`, `include/NetworkProtocol.h`, `tests/arena_sim.cpp`
+  (`--prevented-share`, `--save-score`, the prevented table),
+  `tests/test_damage_prevented.cpp`, `specs/scoring-and-economy.md`;
+  crowd control: `EnemySystem::creditControl`, `Tuning::CONTROL_*`; Rating:
+  `Tuning::ROLE_PAR`, `Arena::ratingPercent`, `MatchPlayerState::rating`.
+
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
   (`DEFENDER_TAUNT_MS`, the same as Suds' and Namora's), on top of its

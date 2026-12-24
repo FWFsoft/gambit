@@ -8,11 +8,15 @@ Which music plays when. The rules are the designer's; the code is
 
 | When | Plays |
 | --- | --- |
-| Character select, the lobby, intermission between rounds | the intermission and character select song, looping |
+| The title screen | **First Contact**, looping for as long as the player waits |
+| The home screen | the **lobby song**, looping. Pressing through the title crossfades to it (the existing 1.5 s fades); a home screen reached from a match or after the ending plays it too. It carries on, not restarted, into the lobby and character select and back. Settings, the Heroes page, the connection panels and the pause menu are panels over a screen and never touch it |
+| After a won run | the ending's title and the run recap keep **First Contact** (one moment, as before); home then fades to the lobby song |
+| Character select, the lobby, intermission between rounds | the lobby song, looping |
 | The crash (the intro, then round 1) | **First Contact**, once, until it ends, wherever the crew goes: it starts with the crash intro and plays on into round 1 unbroken |
 | At the crash site (the ash ground around the ship: in at 1,300 px, out past 1,700 px) | the landing zone's songs: one for Confident, one for Weakened and Alone |
 | Anywhere else | the biome's songs for the crew's mood |
 | The boss fight | the boss music of the biome the ship landed in; any biome's boss music if it has none |
+| A run starting | the lobby song fades out (1.5 s) and the run's music fades in after it |
 | Victory, defeat | fade out over 1.5 s, then stay silent until the next run or character select |
 
 **Mood** follows the party, as the designer set it:
@@ -32,6 +36,12 @@ Between playlists the old track fades out and the new one fades in over
 1.5 s. A completed run cancels pending music and forgets its radio channels;
 the next run starts First Contact from the beginning, not its old position.
 Individual knockdowns still follow the party mood rules while the run continues.
+
+Solo, Training and Direct start a new client process that lands on character
+select and closes the old window, so the song cannot carry across: it starts
+again, fading in, in the new process. No hand-off between processes.
+
+The player's music volume and mute apply as they do to every track.
 
 ## Steady, not twitchy
 
@@ -59,6 +69,31 @@ joins a song somewhere in its first two thirds, as if it had been on all
 along. A song that ended while you were away has moved on to the
 channel's next one. (SDL_mixer plays one song at a time, so the dial is a
 short fade out then in, not an overlap.)
+
+## The dungeon
+
+Instance 0 (the run the team plays) has its own rules on top of the ones
+above:
+
+- **First Contact** opens the run, as in the arena.
+- **Trash music per segment.** After First Contact, each segment plays its
+  own playlist: `yard.trash` (the Yard, before the Brood Pens door),
+  `brood_pens.trash` (after the second door), `altar.trash` (the Altar
+  approach, after the third). The segment comes from the doors the run
+  has opened. A segment with no playlist falls back to `instance.trash`,
+  then to the place rules above.
+- **Boss music cuts in.** While a boss is fighting (chasing or attacking
+  anyone), its playlist plays: `juggernaut.boss`, `overlord.boss`,
+  `colossus.boss`, `altar_fiend.boss`, else the shared `boss`. It cuts
+  in over First Contact too. It holds until that boss dies, even while it
+  steps out between phases, and the segment's trash music comes back 8 s
+  later.
+
+Noah's dungeon tracks (due Thu Dec 17) drop in with the importer: one
+folder per segment (`The Yard`, `Brood Pens`, `The Altar`) and one per
+boss (`Iron Juggernaut`, `Brood Overlord`, `Slag Colossus`,
+`Altar Fiend`); no category tag needed. Until then `music.txt` points
+each key at a stand-in from the old biomes, which the import replaces.
 
 ## Adding music
 

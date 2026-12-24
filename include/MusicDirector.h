@@ -9,11 +9,23 @@
 // logic, no audio, so the rules are testable (tests/test_music_director.cpp).
 // The rules are the designer's (docs/design/MUSIC.md):
 //
-//   Character select, lobby, intermission    "lobby" (loops)
+//   Home screen, character select, lobby,
+//   intermission                              "lobby" (the home screen's
+//                                             loop carries on, no restart)
 //   The crash intro and the first round       "first_contact" until it ends
 //   In the ship's home ring                   "landing.<mood>"
 //   Elsewhere                                 "<biome>.<mood>"
 //   Boss fight                                "<ship biome>.boss", else "boss"
+//
+// An instance run (the dungeon) instead plays, after First Contact:
+//
+//   A boss (or the Slag Colossus) in a fight  "<boss>.boss", else "boss"
+//   Otherwise                                  "<segment>.trash", else
+//                                              "instance.trash", else the
+//                                              place rules above
+//
+// Segments are yard, brood_pens and altar; bosses juggernaut, overlord,
+// colossus and altar_fiend (instanceSegmentKey, instanceBossKey).
 //
 // Mood follows the party: Confident while everyone is alive (always, solo),
 // Alone when one is left, Weakened in between.
@@ -49,6 +61,11 @@ inline RadioTune radioTune(double startedAt, double now, double duration) {
 
 const char* moodKey(MusicMood mood);
 
+// The instance's playlist names: segment 1..3, and a boss's music key for
+// an Arena::InstanceMob ("" for anything that is not a boss).
+const char* instanceSegmentKey(int segment);
+const char* instanceBossKey(Arena::InstanceMob mob);
+
 // The mood for a party of `partySize` heroes with `alive` standing.
 MusicMood moodFor(int partySize, int alive);
 
@@ -62,6 +79,9 @@ class MusicDirector {
   static constexpr float ZONE_HOLD_S = 5.0f;
   static constexpr float WORSEN_HOLD_S = 1.5f;
   static constexpr float IMPROVE_HOLD_S = 6.0f;
+  // The dungeon: a boss's music stays this long after it last fought, so a
+  // boss that steps out between phases doesn't flip the music back and forth.
+  static constexpr float BOSS_LINGER_S = 8.0f;
 
   struct Inputs {
     bool characterSelect = false;  // the character select screen
@@ -74,6 +94,10 @@ class MusicDirector {
     std::string biome;        // biome key under the local hero ("" = none)
     std::string shipBiome;    // biome key the ship landed in
     bool trackEnded = false;  // the playing track just finished
+    // An instance run (INSTANCE_0.md): music by segment, not by biome.
+    bool instance = false;
+    int segment = 0;        // 1 the Yard, 2 the Brood Pens, 3 the Altar
+    std::string bossFight;  // the boss in a fight now ("" = none): its key
 
     bool runEnded() const {
       // Character select can precede the server's next lobby snapshot.
@@ -98,6 +122,20 @@ class MusicDirector {
   // runEnded() instead means silence: the audio owner must fade out.
   std::string update(const Inputs& in, float dtSeconds);
 
+  // The menu screens before a match. The title (and the run recap after it)
+  // plays First Contact; the home screen, however it was reached (pressed
+  // through the title, back from a match, home after the ending), plays the
+  // lobby song, which carries on into the lobby and character select.
+  // `playing` is the playlist now on. "" means silence.
+  enum class Menu { Title, Home };
+  std::string menu(Menu screen, const std::string& playing) const;
+
+  // Character select and the lobby keep the song the home screen started:
+  // true when `playing` (looping from the home screen) is what update()
+  // `want`s, so the song is not restarted.
+  static bool carriesMenuSong(const std::string& playing,
+                              const std::string& want);
+
   MusicMood mood() const { return settledMood; }
   const std::string& place() const { return settledPlace; }
 
@@ -112,7 +150,9 @@ class MusicDirector {
   MusicMood settledMood = MusicMood::Confident;
   MusicMood pendingMood = MusicMood::Confident;
   float moodTimer = 0.0f;
-  std::string current;  // the last playlist asked for
+  std::string current;     // the last playlist asked for
+  std::string lastBoss;    // the dungeon boss last seen fighting
+  float bossQuiet = 0.0f;  // seconds since it was
 
   bool hasPlaceMusic(const std::string& place) const;
   std::string placePlaylist(const std::string& place, MusicMood mood) const;

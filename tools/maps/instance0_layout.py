@@ -107,14 +107,14 @@ MOBS = {
     "cutter": dict(
         ref="Blade of the Altar (random-target extra damage)",
         name="Cutter", seg=3, tier="mid", forces=5,
-        body="VenoxaridElite", tint="white ritual paint", cc_immune=False,
+        body="VenoxaridCutter", tint=None, cc_immune=False,
         mechanics=[
             ("Laced Edge", "every few seconds cuts a random hero: a short bleed", "healer load"),
         ]),
     "chosen": dict(
         ref="Ula'tek's Chosen (must-kick group cast, line-attack channel)",
         name="Altar Chosen", seg=3, tier="anchor", forces=25,
-        body="VenoxaridChanneler", tint="ritual paint, drawn larger", cc_immune=False,
+        body="VenoxaridChosen", tint="drawn larger", cc_immune=False,
         mechanics=[
             ("Mass Envenom", "a cast that hits every hero", "interrupt every cast"),
             ("Toxic Surge", "a 5 s channel: line attacks sweep out from it, and every hero takes pulsing damage", "dodge the lines; healer cooldown"),
@@ -222,10 +222,32 @@ DOORS = [
     dict(name="Gate room exit", x=153, y=333, opens_on="colossus", note="Slag Colossus dead"),
 ]
 
+# Named points the game looks for (not collision, not spawns). boss1_reveal is
+# 5 m past the Den door, in the corridor to the Iron Juggernaut: the first
+# living hero to stand beyond it, with the door open, starts the reveal (the
+# camera moment "boss1_reveal", assets/camera_moments.csv). It is 35 m from the
+# Juggernaut, outside its 18 m aggro, so the camera swings before anyone is in
+# range. The Den door's own box is a marker too ("Den door").
+#
+# boss3_reveal is the Altar Fiend's: just inside his room (the "altar" corridor
+# runs x 290..300; his room is x 296..352), 21 m from him and 3 m outside his
+# 18 m aggro. There is no door before him: the first living hero past it, out
+# of a fight, starts the reveal and his roar (the camera moment "altar_roar");
+# when it ends he is awake and pulled. It is close on purpose: his fight (the
+# Altar Rite's beams, the Cleavers) is built around his own room, so he must
+# be pulled from where the crew would have pulled him, not from the corridor. "segment" is the
+# segment the point belongs to: it is written only when that segment is built.
+MARKERS = [
+    dict(name="boss1_reveal", x=177, y=-5, segment=1,
+         note="past the Den door, 35 m from Boss 1"),
+    dict(name="boss3_reveal", x=309, y=318, segment=3,
+         note="inside the Altar Fiend's room, 21 m from him"),
+]
+
 BOSSES = [
     dict(key="boss1", name="Iron Juggernaut", x=212, y=-5, body="VenoxaridJuggernaut / Breached"),
     dict(key="boss2", name="Brood Overlord", x=86, y=155, body="VenoxaridOverlord"),
-    dict(key="boss3", name="The Altar Fiend", x=330, y=318, body="MordrynDemon"),
+    dict(key="boss3", name="The Altar Fiend", x=330, y=318, body="AltarFiend"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -247,7 +269,7 @@ PACKS = [
     dict(id="1-08", x=124, y=-40, mobs={"hexer": 2, "enforcer": 2}, pull=3, pylon=(132, -50)),
     dict(id="1-09", x=124, y=30, mobs={"hulk": 2, "hexer": 1}, pull=4, pylon=(134, 44)),
     dict(id="1-10", x=144, y=8, mobs={"ringleader": 1, "hexer": 1, "enforcer": 2}, pull=4),
-    dict(id="1-11", x=160, y=-10, mobs={"enforcer": 2, "thug": 3}, pull=5),
+    dict(id="1-11", x=160, y=-10, mobs={"hulk": 1, "hexer": 1, "enforcer": 2, "thug": 3}, pull=5),
     dict(id="1-12", x=84, y=40, mobs={"hexer": 2, "enforcer": 1}, pull=None),
     dict(id="1-13", x=112, y=58, mobs={"hulk": 1, "thug": 1}, pull=None),
     dict(id="1-14", x=96, y=56, mobs={"thug": 3, "enforcer": 1}, pull=None),

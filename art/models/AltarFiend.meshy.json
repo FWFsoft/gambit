@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "name": "AltarFiend",
+    "ai_model": "latest",
+    "texture_model": "meshy-7",
+    "pose_mode": "a-pose",
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 40000,
+    "should_texture": true,
+    "enable_pbr": false,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "credits": 30,
+  "inputs": [
+    "AltarFiend_front.png",
+    "AltarFiend_back.png"
+  ],
+  "from_task": null,
+  "task_id": "01a29224-9f68-74c9-ba88-bda2c3c14c0c",
+  "endpoint": "multi-image-to-3d",
+  "task_name": "AltarFiend",
+  "saved": "2026-12-19"
+}

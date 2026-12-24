@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a29219-ff04-75ff-a914-4ebd91e96294",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "One single character, full body, front view, standing in a neutral A-pose, arms held well away from the body, legs apart, nothing touching the legs. Plain pure white background, soft even studio lighting, no cast shadow, no ground, no text, no smoke or particles. Stylized 3D action-game character in the same rendering style as the reference: bold simple shapes, heroic exaggeration, clean colour blocks, crisp readable silhouette at small size. A NEW character, not the one in the reference. The final boss: an ancient demon-like thing called up by a stone altar. Towering, gaunt and long-armed, with a small waist, a deep ribcage, and huge clawed hands that hang to its knees. Skin of cracked black basalt, with blood-red light glowing through the cracks, brightest in the chest. A jagged crown of broken standing stones and horn rises from its head. A narrow, inhuman skull face with no nose and burning red eyes. Broken iron shackles on both wrists, each with one short length of thick chain hanging straight down. Digitigrade stone legs with clawed feet. No wings, no clothes, no weapons, not humanlike, not heroic.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "MagnarokBurner.preview.png"
+ ]
+}

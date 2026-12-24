@@ -10,6 +10,8 @@
 #include "Logger.h"
 #include "PadAim.h"
 #include "PadState.h"
+#include "RunRecapStore.h"
+#include "TitleScreen.h"
 #include "test_utils.h"
 
 TEST(InputSystem_KeyBindings) {
@@ -279,6 +281,8 @@ void padReset() {
   PadState::holding = false;
   PadState::aimReach = PadAim::DEFAULT_REACH;
   PadState::scoreboardHeld = false;
+  PadState::twelveSlot = false;
+  PadState::ltHeld = false;
   PadState::bound = true;
   PadState::active = false;
   PadState::overlayOpen = false;
@@ -330,6 +334,122 @@ TEST(InputSystem_PadAbilityButtons) {
       [&](const InteractInputEvent&) { interacts++; });
   padButton(SDL_CONTROLLER_BUTTON_X, true);
   assert(interacts == 1);
+}
+
+// A twelve-slot hero: X Y B A RB LB are Q W E D R F, and LT held is Shift.
+TEST(InputSystem_PadTwelveSlotButtons) {
+  padReset();
+  PadState::twelveSlot = true;
+  InputSystem inputSystem(nullptr);
+  using namespace InputButtons;
+
+  struct Case {
+    uint8_t pad;
+    uint8_t wire;
+  };
+  const Case cases[] = {
+      {SDL_CONTROLLER_BUTTON_X, Special},          // Q
+      {SDL_CONTROLLER_BUTTON_Y, Secondary},        // W
+      {SDL_CONTROLLER_BUTTON_B, Core},             // E
+      {SDL_CONTROLLER_BUTTON_A, Flash},            // D
+      {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, Ultimate},  // R
+      {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, CoreF},      // F
+  };
+  padAxis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1.0f);
+  assert(padTick().buttons == Primary);
+  padAxis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 0.0f);
+  for (const Case& c : cases) {
+    padButton(c.pad, true);
+    assert(padTick().buttons == c.wire);
+    assert(!PadState::ltHeld);
+    padButton(c.pad, false);
+    assert(padTick().buttons == 0);
+  }
+
+  // LT held is Shift: LT+X is Shift+Q, and so on down the row.
+  padAxis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1.0f);
+  assert(padTick().buttons == Mobility);
+  assert(PadState::ltHeld);
+  for (const Case& c : cases) {
+    padButton(c.pad, true);
+    assert(padTick().buttons == (c.wire | Mobility));
+    padButton(c.pad, false);
+  }
+  padAxis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 0.0f);
+  assert(padTick().buttons == 0);
+  assert(!PadState::ltHeld);
+
+  // Ally abilities are the same wire buttons, so they still snap onto allies.
+  const uint8_t ally =
+      PadAim::allyTargeting(Arena::CharacterId::Isaac).buttons;
+  padButton(SDL_CONTROLLER_BUTTON_Y, true);
+  assert((padTick().buttons & ally) != 0);
+  padButton(SDL_CONTROLLER_BUTTON_Y, false);
+
+  // Interact is D-pad down, which no longer walks south; the rest still walk.
+  int interacts = 0;
+  EventBus::instance().subscribe<InteractInputEvent>(
+      [&](const InteractInputEvent&) { interacts++; });
+  padButton(SDL_CONTROLLER_BUTTON_X, true);
+  assert(interacts == 0);
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true);
+  assert(interacts == 1);
+  assert(!padTick().moveDown);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_UP, true);
+  assert(padTick().moveUp);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_UP, false);
+  // The stick still walks south.
+  padAxis(SDL_CONTROLLER_AXIS_LEFTY, 1.0f);
+  assert(padTick().moveDown);
+  padAxis(SDL_CONTROLLER_AXIS_LEFTY, 0.0f);
+}
+
+// Twelve-slot kits: Back is a tap for the suit screen, a hold for the
+// scoreboard; Y does neither.
+TEST(InputSystem_PadTwelveSlotBack) {
+  padReset();
+  PadState::twelveSlot = true;
+  InputSystem inputSystem(nullptr);
+
+  padButton(SDL_CONTROLLER_BUTTON_BACK, true);
+  padTick();
+  assert(!PadState::scoreboardHeld);
+  padButton(SDL_CONTROLLER_BUTTON_BACK, false);
+  assert(PadState::toggleSuitRequested);
+  PadState::toggleSuitRequested = false;
+
+  padButton(SDL_CONTROLLER_BUTTON_BACK, true);
+  for (int i = 0; i < 30; i++) padTick();  // ~500 ms
+  assert(PadState::scoreboardHeld);
+  assert(!PadState::toggleSuitRequested);
+  padButton(SDL_CONTROLLER_BUTTON_BACK, false);
+  assert(!PadState::toggleSuitRequested);
+  padTick();
+  assert(!PadState::scoreboardHeld);
+
+  padButton(SDL_CONTROLLER_BUTTON_START, true);  // pause, Start unchanged
+  padButton(SDL_CONTROLLER_BUTTON_START, false);
+  assert(GameStateManager::instance().getCurrentState() == GameState::Paused);
+}
+
+// The legacy kits keep their pad layout.
+TEST(InputSystem_PadLegacyUnchangedAfterTwelveSlot) {
+  padReset();
+  InputSystem inputSystem(nullptr);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true);
+  assert(padTick().moveDown);
+  padButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false);
+  padButton(SDL_CONTROLLER_BUTTON_Y, true);
+  assert(padTick().buttons == 0);
+  assert(PadState::scoreboardHeld);
+  padButton(SDL_CONTROLLER_BUTTON_Y, false);
+  padButton(SDL_CONTROLLER_BUTTON_BACK, true);
+  assert(PadState::toggleSuitRequested);
+  PadState::toggleSuitRequested = false;
+  padButton(SDL_CONTROLLER_BUTTON_BACK, false);
+  assert(!PadState::toggleSuitRequested);
 }
 
 // The left stick and the D-pad both walk, snapped to eight directions.
@@ -487,6 +607,60 @@ TEST(InputSystem_PadAllyPick) {
   assert(PadAim::allyTargeting(Arena::CharacterId::Mina).buttons == 0);
 }
 
+// The lost-connection panel owns the pad: A and B choose (once it gave up),
+// and nothing else reaches the hero, the pause menu, the suit screen or the
+// menus' key presses.
+TEST(InputSystem_PadReconnectPanel) {
+  padReset();
+  GameStateManager& gsm = GameStateManager::instance();
+  InputSystem inputSystem(nullptr);
+  std::vector<SDL_Keycode> keys;
+  EventBus::instance().subscribe<KeyDownEvent>(
+      [&](const KeyDownEvent& e) { keys.push_back(e.key); });
+  PadState::reconnectChoice = 0;
+
+  // Trying: every button is ignored, and the panel now shows pad buttons.
+  PadState::reconnectPanel = 1;
+  PadState::overlayOpen = true;  // the panel sets this while it is up
+  for (uint8_t b : {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+                    SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+                    SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_BACK}) {
+    padButton(b, true);
+    padButton(b, false);
+  }
+  assert(PadState::reconnectChoice == 0);
+  assert(PadState::active);
+  assert(keys.empty());
+  assert(!PadState::toggleSuitRequested);
+  assert(gsm.getCurrentState() == GameState::Playing);
+
+  // Gave up: A tries again, B goes to the menu; held, they fire no ability.
+  PadState::reconnectPanel = 2;
+  padButton(SDL_CONTROLLER_BUTTON_A, true);
+  assert(PadState::reconnectChoice == 1);
+  assert(padTick().buttons == 0);
+  padButton(SDL_CONTROLLER_BUTTON_A, false);
+  PadState::reconnectChoice = 0;
+  padButton(SDL_CONTROLLER_BUTTON_B, true);
+  assert(PadState::reconnectChoice == 2);
+  assert(padTick().buttons == 0);
+  padButton(SDL_CONTROLLER_BUTTON_B, false);
+  padButton(SDL_CONTROLLER_BUTTON_START, true);
+  padButton(SDL_CONTROLLER_BUTTON_START, false);
+  assert(keys.empty());
+  assert(!PadState::toggleSuitRequested);
+  assert(gsm.getCurrentState() == GameState::Playing);
+
+  // The panel gone, the pad plays again, and A that was held through it
+  // does not dash until it is pressed afresh.
+  PadState::reconnectPanel = 0;
+  PadState::reconnectChoice = 0;
+  PadState::overlayOpen = false;
+  padButton(SDL_CONTROLLER_BUTTON_A, true);
+  assert(padTick().buttons == InputButtons::Mobility);
+  padButton(SDL_CONTROLLER_BUTTON_A, false);
+}
+
 TEST(InputSystem_PadMenus) {
   padReset();
   GameStateManager& gsm = GameStateManager::instance();
@@ -496,11 +670,18 @@ TEST(InputSystem_PadMenus) {
   EventBus::instance().subscribe<KeyDownEvent>(
       [&](const KeyDownEvent& e) { keys.push_back(e.key); });
 
-  // Title: any button starts.
+  // Title: any button starts, once the first moments have passed.
   gsm.transitionTo(GameState::TitleScreen);
   padButton(SDL_CONTROLLER_BUTTON_X, true);
   padButton(SDL_CONTROLLER_BUTTON_X, false);
-  assert(gsm.getCurrentState() == GameState::CharacterSelect);
+  assert(gsm.getCurrentState() == GameState::TitleScreen);  // too soon
+  EventBus::instance().publish(UpdateEvent{Title::PressGate::GRACE_MS, 1});
+  padButton(SDL_CONTROLLER_BUTTON_X, true);
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+
+  // Home screen: the buttons are ImGui navigation. Play opens the lobby.
+  gsm.transitionTo(GameState::CharacterSelect);
 
   // Character select: D-pad and stick flicks move, A confirms.
   keys.clear();
@@ -554,8 +735,89 @@ TEST(InputSystem_PadMenus) {
   PadState::toggleSuitRequested = false;
 }
 
+// The run recap after an ending: the title's press goes to it only when this
+// client has the recap; the press that left the title does not also leave the
+// recap (a guard), a modifier on its own never does, and a button on the pad
+// does.
+TEST(InputSystem_RunRecapPress) {
+  padReset();
+  GameStateManager& gsm = GameStateManager::instance();
+  InputSystem inputSystem(nullptr);
+  auto key = [](SDL_Keycode k) {
+    EventBus::instance().publish(KeyDownEvent{k});
+  };
+  auto wait = [](float ms) {
+    EventBus::instance().publish(UpdateEvent{ms, 1});
+  };
+
+  // Not the ending's title, or no recap heard: a press goes home.
+  RunRecap::store() = RunRecap::Store{};
+  gsm.transitionTo(GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_RETURN);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+
+  RunRecapPacket packet;
+  packet.run = 7;
+  RunRecap::received(packet);
+  gsm.transitionTo(GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_RETURN);  // a recap, but not the ending's title: home
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+  RunRecap::store() = RunRecap::Store{};
+
+  // The ending's title with a recap: the press goes to the recap.
+  RunRecap::received(packet);
+  RunRecap::store().endingTitle = true;
+  gsm.transitionTo(GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_RETURN);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+
+  // The press that left the title, repeated at once, does not skip it.
+  key(SDLK_RETURN);
+  key(SDLK_SPACE);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  wait(Title::RecapGate::GRACE_MS - 20.0f);
+  key(SDLK_RETURN);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  wait(20.0f);
+  key(SDLK_LSHIFT);  // a modifier on its own is not a press
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  key(SDLK_a);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+  assert(!RunRecap::store().packet.has_value());  // shown: not kept
+
+  // The same packet heard again (a rejoin) is not shown twice.
+  RunRecap::received(packet);
+  assert(!RunRecap::store().packet.has_value());
+  packet.run = 8;  // a later run's recap is
+  RunRecap::received(packet);
+  assert(RunRecap::store().packet.has_value());
+  RunRecap::store() = RunRecap::Store{};
+
+  // A controller button is a press too, after the guard.
+  RunRecap::received(packet);
+  RunRecap::store().endingTitle = true;
+  gsm.transitionTo(GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  padButton(SDL_CONTROLLER_BUTTON_X, true);
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  padButton(SDL_CONTROLLER_BUTTON_X, true);  // too soon
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  assert(gsm.getCurrentState() == GameState::RunRecap);
+  wait(Title::RecapGate::GRACE_MS);
+  padButton(SDL_CONTROLLER_BUTTON_X, true);
+  padButton(SDL_CONTROLLER_BUTTON_X, false);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+  RunRecap::store() = RunRecap::Store{};
+  gsm.transitionTo(GameState::Playing);
+}
+
 int main() {
   Logger::init();
+  test_InputSystem_RunRecapPress();
 
   test_InputSystem_KeyBindings();
   test_InputSystem_AllDirections();
@@ -568,7 +830,45 @@ int main() {
   test_InputSystem_PadAim();
   test_InputSystem_PadAllyPick();
   test_InputSystem_PadMenus();
+  test_InputSystem_PadReconnectPanel();
   test_InputSystem_PadHeldThroughPauseAndDisconnect();
 
   return 0;
+}
+
+// The title screen: a key moves on after the first moments, a modifier on
+// its own never does, and leaving the title and coming back starts the wait
+// again.
+TEST(InputSystem_TitlePress) {
+  padReset();
+  GameStateManager& gsm = GameStateManager::instance();
+  InputSystem inputSystem(nullptr);
+  auto key = [](SDL_Keycode k) {
+    EventBus::instance().publish(KeyDownEvent{k});
+  };
+  auto wait = [](float ms) {
+    EventBus::instance().publish(UpdateEvent{ms, 1});
+  };
+
+  gsm.transitionTo(GameState::TitleScreen);
+  key(SDLK_SPACE);  // a key held from launch: too soon
+  assert(gsm.getCurrentState() == GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_LSHIFT);
+  key(SDLK_CAPSLOCK);
+  key(SDLK_LGUI);
+  assert(gsm.getCurrentState() == GameState::TitleScreen);
+  key(SDLK_a);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+
+  // Back on the title (a later visit): the wait starts again.
+  gsm.transitionTo(GameState::Playing);
+  wait(16.0f);
+  gsm.transitionTo(GameState::TitleScreen);
+  key(SDLK_a);
+  assert(gsm.getCurrentState() == GameState::TitleScreen);
+  wait(Title::PressGate::GRACE_MS);
+  key(SDLK_RETURN);
+  assert(gsm.getCurrentState() == GameState::MainMenu);
+  gsm.transitionTo(GameState::Playing);
 }

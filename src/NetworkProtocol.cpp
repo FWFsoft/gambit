@@ -126,6 +126,8 @@ std::vector<uint8_t> serialize(const StateUpdatePacket& packet) {
     writeUint8(buffer, player.kitMode);
     writeUint8(buffer, player.kitMeter);
     writeUint32(buffer, player.linkId);
+    writeUint8(buffer, player.hellbrand);
+    writeUint8(buffer, player.hellbrandSecs);
   }
 
   assert(buffer.size() == 7 + packet.players.size() * PLAYER_STATE_BYTES);
@@ -276,6 +278,10 @@ StateUpdatePacket deserializeStateUpdate(const uint8_t* data, size_t size) {
     offset += 1;
     player.linkId = readUint32(data + offset);
     offset += 4;
+    player.hellbrand = readUint8(data + offset);
+    offset += 1;
+    player.hellbrandSecs = readUint8(data + offset);
+    offset += 1;
 
     packet.players.push_back(player);
   }
@@ -987,7 +993,7 @@ static constexpr size_t MATCH_HEADER_BYTES =
 // Fixed part of a player entry; then 3 bytes per filled suit node.
 static constexpr size_t MATCH_PLAYER_BYTES =
     4 + 1 + 4 + 2 + 1 + 1 + 1 + 1 + 1 +
-    Arena::GENUS_COUNT * Arena::PART_COUNT * Arena::GRADE_COUNT + 1 + 1 + 4 + 4 + 2;
+    Arena::GENUS_COUNT * Arena::PART_COUNT * Arena::GRADE_COUNT + 1 + 1 + 4 + 4 + 2 + 2;
 
 std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
   std::vector<uint8_t> buffer;
@@ -1050,6 +1056,11 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
     writeFloat(buffer, p.reviveProgress);
     writeInt32(buffer, p.setupScore);
     writeUint16(buffer, p.plays);
+    writeUint32(buffer, p.damageDone);
+    writeUint32(buffer, p.healingDone);
+    writeInt32(buffer, p.preventedScore);
+    writeUint16(buffer, p.saves);
+    writeUint16(buffer, p.rating);
   }
   assert(packet.stations.size() <= 255);
   writeUint8(buffer, static_cast<uint8_t>(packet.stations.size()));
@@ -1058,7 +1069,7 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
     writeFloat(buffer, s.y);
     writeUint32(buffer, s.builderId);
   }
-  // The instance block: always written (13 bytes).
+  // The instance block: always written (14 bytes).
   writeUint8(buffer, packet.instance);
   writeUint16(buffer, packet.forces);
   writeUint16(buffer, packet.forcesRequired);
@@ -1066,6 +1077,16 @@ std::vector<uint8_t> serialize(const MatchStatePacket& packet) {
   writeUint8(buffer, packet.doorsOpen);
   writeUint16(buffer, packet.deaths);
   writeUint8(buffer, packet.finished);
+  writeUint8(buffer, packet.restartIn);
+  writeUint32(buffer, packet.hostId);
+  // The exit block: always written (12 bytes).
+  writeUint8(buffer, packet.exitStage);
+  writeUint8(buffer, packet.exitCountdown);
+  writeUint8(buffer, packet.exitHere);
+  writeUint8(buffer, packet.exitCounted);
+  writeFloat(buffer, packet.exitX);
+  writeFloat(buffer, packet.exitY);
+  writeUint8(buffer, packet.crewNeeded);
   return buffer;
 }
 
@@ -1132,7 +1153,7 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
       p.nodePart[index] = static_cast<uint8_t>(item & 0x0F);
       p.nodeGrade[index] = readUint8(data + offset++);
     }
-    assert(size >= offset + 1 + 4 + 4 + 2);
+    assert(size >= offset + 1 + 4 + 4 + 2 + 4 + 4 + 4 + 2 + 2);
     p.scrapCarried = readUint8(data + offset);
     offset += 1;
     p.reviveProgress = readFloat(data + offset);
@@ -1140,6 +1161,16 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
     p.setupScore = readInt32(data + offset);
     offset += 4;
     p.plays = readUint16(data + offset);
+    offset += 2;
+    p.damageDone = readUint32(data + offset);
+    offset += 4;
+    p.healingDone = readUint32(data + offset);
+    offset += 4;
+    p.preventedScore = readInt32(data + offset);
+    offset += 4;
+    p.saves = readUint16(data + offset);
+    offset += 2;
+    p.rating = readUint16(data + offset);
     offset += 2;
     packet.players.push_back(p);
   }
@@ -1154,7 +1185,7 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
     offset += 12;
     packet.stations.push_back(s);
   }
-  assert(size >= offset + 13);
+  assert(size >= offset + 14);
   packet.instance = readUint8(data + offset);
   packet.forces = readUint16(data + offset + 1);
   packet.forcesRequired = readUint16(data + offset + 3);
@@ -1162,7 +1193,20 @@ MatchStatePacket deserializeMatchState(const uint8_t* data, size_t size) {
   packet.doorsOpen = readUint8(data + offset + 9);
   packet.deaths = readUint16(data + offset + 10);
   packet.finished = readUint8(data + offset + 12);
-  offset += 13;
+  packet.restartIn = readUint8(data + offset + 13);
+  offset += 14;
+  assert(size >= offset + 17);
+  packet.hostId = readUint32(data + offset);
+  offset += 4;
+  packet.exitStage = readUint8(data + offset);
+  packet.exitCountdown = readUint8(data + offset + 1);
+  packet.exitHere = readUint8(data + offset + 2);
+  packet.exitCounted = readUint8(data + offset + 3);
+  packet.exitX = readFloat(data + offset + 4);
+  packet.exitY = readFloat(data + offset + 8);
+  offset += 12;
+  packet.crewNeeded = readUint8(data + offset);
+  offset += 1;
   return packet;
 }
 
@@ -1214,14 +1258,17 @@ std::vector<uint8_t> serialize(const PlayerReadyPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));
   writeUint8(buffer, packet.ready);
+  writeUint8(buffer, packet.admin);
+  assert(buffer.size() == PLAYER_READY_BYTES);
   return buffer;
 }
 
 PlayerReadyPacket deserializePlayerReady(const uint8_t* data, size_t size) {
-  assert(size >= 2);
+  assert(size >= PLAYER_READY_BYTES);
   assert(data[0] == static_cast<uint8_t>(PacketType::PlayerReady));
   PlayerReadyPacket packet;
   packet.ready = readUint8(data + 1);
+  packet.admin = readUint8(data + 2);
   return packet;
 }
 
@@ -1251,6 +1298,113 @@ AbandonMatchPacket deserializeAbandonMatch(const uint8_t* data, size_t size) {
   return AbandonMatchPacket();
 }
 
+std::vector<uint8_t> serialize(const CameraMomentPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint8(buffer, packet.index);
+  writeFloat(buffer, packet.elapsed);
+  assert(buffer.size() == CAMERA_MOMENT_BYTES);
+  return buffer;
+}
+
+CameraMomentPacket deserializeCameraMoment(const uint8_t* data, size_t size) {
+  assert(size >= CAMERA_MOMENT_BYTES);
+  assert(data[0] == static_cast<uint8_t>(PacketType::CameraMoment));
+  CameraMomentPacket packet;
+  packet.index = readUint8(data + 1);
+  packet.elapsed = readFloat(data + 2);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const RunRecapPacket& packet) {
+  assert(packet.rows.size() <= static_cast<size_t>(RUN_RECAP_MAX_ROWS));
+  assert(packet.moments.size() <= static_cast<size_t>(RUN_RECAP_MAX_MOMENTS));
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint16(buffer, packet.run);
+  writeUint32(buffer, packet.epoch);
+  writeFloat(buffer, packet.clock);
+  writeUint16(buffer, packet.deaths);
+  writeUint32(buffer, packet.crewDamage);
+  writeUint32(buffer, packet.crewHealing);
+  writeUint8(buffer, packet.more);
+  writeUint8(buffer, static_cast<uint8_t>(packet.rows.size()));
+  writeUint8(buffer, static_cast<uint8_t>(packet.moments.size()));
+  for (const RunRecapRow& r : packet.rows) {
+    writeUint32(buffer, r.playerId);
+    writeUint8(buffer, r.characterId);
+    writeUint8(buffer, r.cpu);
+    writeUint8(buffer, r.deaths);
+    writeUint32(buffer, r.damage);
+    writeUint32(buffer, r.healing);
+  }
+  for (const RunRecapMoment& m : packet.moments) {
+    writeUint8(buffer, m.kind);
+    writeUint32(buffer, m.heroId);
+    writeUint16(buffer, m.count);
+    writeUint16(buffer, m.value);
+    writeUint16(buffer, m.tenths);
+  }
+  assert(buffer.size() == RUN_RECAP_HEAD +
+                              packet.rows.size() * RUN_RECAP_ROW +
+                              packet.moments.size() * RUN_RECAP_MOMENT);
+  assert(buffer.size() <= RUN_RECAP_MAX_BYTES);
+  return buffer;
+}
+
+RunRecapPacket deserializeRunRecap(const uint8_t* data, size_t size) {
+  assert(size >= RUN_RECAP_HEAD);
+  assert(data[0] == static_cast<uint8_t>(PacketType::RunRecap));
+  RunRecapPacket packet;
+  packet.run = readUint16(data + 1);
+  packet.epoch = readUint32(data + 3);
+  packet.clock = readFloat(data + 7);
+  packet.deaths = readUint16(data + 11);
+  packet.crewDamage = readUint32(data + 13);
+  packet.crewHealing = readUint32(data + 17);
+  packet.more = readUint8(data + 21);
+  const size_t rows = readUint8(data + 22);
+  const size_t moments = readUint8(data + 23);
+  assert(rows <= static_cast<size_t>(RUN_RECAP_MAX_ROWS));
+  assert(moments <= static_cast<size_t>(RUN_RECAP_MAX_MOMENTS));
+  assert(size == RUN_RECAP_HEAD + rows * RUN_RECAP_ROW +
+                     moments * RUN_RECAP_MOMENT);
+  size_t at = RUN_RECAP_HEAD;
+  for (size_t i = 0; i < rows; i++, at += RUN_RECAP_ROW) {
+    RunRecapRow r;
+    r.playerId = readUint32(data + at);
+    r.characterId = readUint8(data + at + 4);
+    r.cpu = readUint8(data + at + 5);
+    r.deaths = readUint8(data + at + 6);
+    r.damage = readUint32(data + at + 7);
+    r.healing = readUint32(data + at + 11);
+    packet.rows.push_back(r);
+  }
+  for (size_t i = 0; i < moments; i++, at += RUN_RECAP_MOMENT) {
+    RunRecapMoment m;
+    m.kind = readUint8(data + at);
+    m.heroId = readUint32(data + at + 1);
+    m.count = readUint16(data + at + 5);
+    m.value = readUint16(data + at + 7);
+    m.tenths = readUint16(data + at + 9);
+    packet.moments.push_back(m);
+  }
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const RestartRunPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  return buffer;
+}
+
+RestartRunPacket deserializeRestartRun(const uint8_t* data, size_t size) {
+  assert(size >= 1);
+  assert(data[0] == static_cast<uint8_t>(PacketType::RestartRun));
+  (void)size;
+  return RestartRunPacket();
+}
+
 std::vector<uint8_t> serialize(const HelpPingPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));
@@ -1269,6 +1423,37 @@ HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size) {
   packet.playerId = readUint32(data + 1);
   packet.x = readFloat(data + 5);
   packet.y = readFloat(data + 9);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const CombatLogPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint8(buffer, packet.kind);
+  writeUint32(buffer, packet.heroId);
+  writeUint32(buffer, packet.sourceId);
+  writeFloat(buffer, packet.amount);
+  writeFloat(buffer, packet.healthAfter);
+  for (char c : packet.who) writeUint8(buffer, static_cast<uint8_t>(c));
+  for (char c : packet.what) writeUint8(buffer, static_cast<uint8_t>(c));
+  assert(buffer.size() == COMBAT_LOG_BYTES);
+  return buffer;
+}
+
+CombatLogPacket deserializeCombatLog(const uint8_t* data, size_t size) {
+  assert(size >= COMBAT_LOG_BYTES);
+  assert(data[0] == static_cast<uint8_t>(PacketType::CombatLog));
+  (void)size;
+  CombatLogPacket packet;
+  packet.kind = data[1];
+  packet.heroId = readUint32(data + 2);
+  packet.sourceId = readUint32(data + 6);
+  packet.amount = readFloat(data + 10);
+  packet.healthAfter = readFloat(data + 14);
+  std::memcpy(packet.who, data + 18, COMBAT_LOG_NAME);
+  std::memcpy(packet.what, data + 18 + COMBAT_LOG_NAME, COMBAT_LOG_NAME);
+  packet.who[COMBAT_LOG_NAME - 1] = 0;  // a name always ends
+  packet.what[COMBAT_LOG_NAME - 1] = 0;
   return packet;
 }
 
@@ -1300,5 +1485,159 @@ DebugCommandPacket deserializeDebugCommand(const uint8_t* data, size_t size) {
   DebugCommandPacket packet;
   packet.command = readUint8(data + 1);
   packet.arg = readUint8(data + 2);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const MapInfoPacket& packet) {
+  assert(!packet.path.empty() && packet.path.size() <= MAP_INFO_PATH_MAX);
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint8(buffer, packet.mode);
+  writeUint8(buffer, static_cast<uint8_t>(packet.path.size()));
+  buffer.insert(buffer.end(), packet.path.begin(), packet.path.end());
+  return buffer;
+}
+
+MapInfoPacket deserializeMapInfo(const uint8_t* data, size_t size) {
+  assert(size >= 3);
+  assert(data[0] == static_cast<uint8_t>(PacketType::MapInfo));
+  MapInfoPacket packet;
+  packet.mode = data[1];
+  const size_t length = data[2];
+  assert(length > 0 && length <= MAP_INFO_PATH_MAX && size >= 3 + length);
+  packet.path.assign(reinterpret_cast<const char*>(data + 3), length);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const LobbyCursorPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint32(buffer, packet.playerId);
+  writeUint8(buffer, packet.hoverId);
+  writeUint8(buffer, packet.pickId);
+  assert(buffer.size() == LOBBY_CURSOR_SIZE);
+  return buffer;
+}
+
+LobbyCursorPacket deserializeLobbyCursor(const uint8_t* data, size_t size) {
+  assert(size == LOBBY_CURSOR_SIZE);
+  assert(data[0] == static_cast<uint8_t>(PacketType::LobbyCursor));
+  LobbyCursorPacket packet;
+  packet.playerId = readUint32(data + 1);
+  packet.hoverId = readUint8(data + 5);
+  packet.pickId = readUint8(data + 6);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const MeterLedgerPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint32(buffer, packet.heroId);
+  writeUint16(buffer, packet.run);
+  uint8_t count = 0;
+  for (int i = 0; i < METER_SOURCES; i++) {
+    if (packet.damage[i] || packet.healing[i] || packet.threat[i] ||
+        packet.interrupts[i]) {
+      count++;
+    }
+  }
+  writeUint8(buffer, count);
+  for (int i = 0; i < METER_SOURCES; i++) {
+    if (!(packet.damage[i] || packet.healing[i] || packet.threat[i] ||
+          packet.interrupts[i])) {
+      continue;
+    }
+    writeUint8(buffer, static_cast<uint8_t>(i));
+    writeUint32(buffer, packet.damage[i]);
+    writeUint32(buffer, packet.healing[i]);
+    writeUint32(buffer, packet.threat[i]);
+    writeUint16(buffer, packet.interrupts[i]);
+  }
+  assert(buffer.size() == METER_LEDGER_HEAD + count * METER_LEDGER_ENTRY);
+  return buffer;
+}
+
+MeterLedgerPacket deserializeMeterLedger(const uint8_t* data, size_t size) {
+  assert(size >= METER_LEDGER_HEAD);
+  assert(data[0] == static_cast<uint8_t>(PacketType::MeterLedger));
+  MeterLedgerPacket packet;
+  packet.heroId = readUint32(data + 1);
+  packet.run = readUint16(data + 5);
+  const size_t count = readUint8(data + 7);
+  assert(count <= static_cast<size_t>(METER_SOURCES));
+  assert(size == METER_LEDGER_HEAD + count * METER_LEDGER_ENTRY);
+  size_t at = METER_LEDGER_HEAD;
+  for (size_t n = 0; n < count; n++) {
+    const int i = readUint8(data + at);
+    assert(i < METER_SOURCES);
+    packet.damage[i] = readUint32(data + at + 1);
+    packet.healing[i] = readUint32(data + at + 5);
+    packet.threat[i] = readUint32(data + at + 9);
+    packet.interrupts[i] = readUint16(data + at + 13);
+    at += METER_LEDGER_ENTRY;
+  }
+  return packet;
+}
+
+namespace {
+void writeToken(std::vector<uint8_t>& buffer, uint64_t token) {
+  writeUint32(buffer, static_cast<uint32_t>(token & 0xffffffffu));
+  writeUint32(buffer, static_cast<uint32_t>(token >> 32));
+}
+uint64_t readToken(const uint8_t* data) {
+  return static_cast<uint64_t>(readUint32(data)) |
+         (static_cast<uint64_t>(readUint32(data + 4)) << 32);
+}
+}  // namespace
+
+std::vector<uint8_t> serialize(const HelloPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeToken(buffer, packet.token);
+  assert(buffer.size() == HELLO_SIZE);
+  return buffer;
+}
+
+HelloPacket deserializeHello(const uint8_t* data, size_t size) {
+  assert(size == HELLO_SIZE);
+  assert(data[0] == static_cast<uint8_t>(PacketType::Hello));
+  HelloPacket packet;
+  packet.token = readToken(data + 1);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const WelcomePacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeToken(buffer, packet.token);
+  assert(buffer.size() == WELCOME_SIZE);
+  return buffer;
+}
+
+WelcomePacket deserializeWelcome(const uint8_t* data, size_t size) {
+  assert(size == WELCOME_SIZE);
+  assert(data[0] == static_cast<uint8_t>(PacketType::Welcome));
+  WelcomePacket packet;
+  packet.token = readToken(data + 1);
+  return packet;
+}
+
+std::vector<uint8_t> serialize(const RejoinedPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint32(buffer, packet.playerId);
+  writeUint8(buffer, packet.characterId);
+  writeToken(buffer, packet.token);
+  assert(buffer.size() == REJOINED_SIZE);
+  return buffer;
+}
+
+RejoinedPacket deserializeRejoined(const uint8_t* data, size_t size) {
+  assert(size == REJOINED_SIZE);
+  assert(data[0] == static_cast<uint8_t>(PacketType::Rejoined));
+  RejoinedPacket packet;
+  packet.playerId = readUint32(data + 1);
+  packet.characterId = readUint8(data + 5);
+  packet.token = readToken(data + 6);
   return packet;
 }

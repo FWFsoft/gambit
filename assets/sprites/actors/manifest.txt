@@ -1,3 +1,9 @@
+actor AltarFiend assets/sprites/actors/AltarFiend.png 220 210 110 170 18 2 smooth
+anim AltarFiend idle 0 8 5 1
+anim AltarFiend run 64 8 8 1
+anim AltarFiend attack 128 12 12 0
+anim AltarFiend hit 224 4 16 0
+anim AltarFiend death 256 9 12 0
 actor CivilianProps assets/sprites/actors/CivilianProps.png 44 44 22 31 16 1 smooth
 anim CivilianProps GrandmaBagA 0 1 1 1
 anim CivilianProps GrandmaBagB 8 1 1 1
@@ -301,6 +307,12 @@ anim VenoxaridBehemoth blocked 224 8 8 1
 anim VenoxaridBehemoth braced 288 8 6 1
 anim VenoxaridBehemoth hit 352 4 12 0
 anim VenoxaridBehemoth death 384 12 10 0
+actor VenoxaridBruiser assets/sprites/actors/VenoxaridBruiser.png 320 256 160 204 16 1 smooth
+anim VenoxaridBruiser idle 0 8 8 1
+anim VenoxaridBruiser run 64 8 12 1
+anim VenoxaridBruiser attack 128 9 16 0
+anim VenoxaridBruiser hit 200 4 16 0
+anim VenoxaridBruiser death 232 9 12 0
 actor VenoxaridBusinessman assets/sprites/actors/VenoxaridBusinessman.png 112 108 56 91 16 1 smooth
 anim VenoxaridBusinessman idle 0 6 7 1
 anim VenoxaridBusinessman carry 48 6 7 1
@@ -316,6 +328,21 @@ anim VenoxaridChanneler interrupted 272 8 14 0
 anim VenoxaridChanneler rally 336 8 12 0
 anim VenoxaridChanneler hit 400 4 16 0
 anim VenoxaridChanneler death 432 9 12 0
+actor VenoxaridChosen assets/sprites/actors/VenoxaridChosen.png 224 220 112 164 23 1 smooth
+anim VenoxaridChosen idle 0 8 8 1
+anim VenoxaridChosen run 64 8 10 1
+anim VenoxaridChosen plant 128 6 12 0
+anim VenoxaridChosen channel 176 12 12 1
+anim VenoxaridChosen interrupted 272 8 14 0
+anim VenoxaridChosen rally 336 8 12 0
+anim VenoxaridChosen hit 400 4 16 0
+anim VenoxaridChosen death 432 9 12 0
+actor VenoxaridCutter assets/sprites/actors/VenoxaridCutter.png 264 216 132 164 16 1 smooth
+anim VenoxaridCutter idle 0 8 9 1
+anim VenoxaridCutter run 64 8 14 1
+anim VenoxaridCutter attack 128 9 16 0
+anim VenoxaridCutter hit 200 4 16 0
+anim VenoxaridCutter death 232 9 12 0
 actor VenoxaridDiver assets/sprites/actors/VenoxaridDiver.png 264 184 132 140 18 1 smooth
 anim VenoxaridDiver idle 0 8 10 1
 anim VenoxaridDiver run 64 8 14 1
@@ -344,6 +371,15 @@ anim VenoxaridGrunt hit 200 4 16 0
 anim VenoxaridGrunt death 232 9 12 0
 actor VenoxaridHexTotem assets/sprites/actors/VenoxaridHexTotem.png 120 156 60 136 8 1 smooth
 anim VenoxaridHexTotem idle 0 1 1 1
+actor VenoxaridHexer assets/sprites/actors/VenoxaridHexer.png 208 200 104 160 23 1 smooth
+anim VenoxaridHexer idle 0 8 8 1
+anim VenoxaridHexer run 64 8 10 1
+anim VenoxaridHexer plant 128 6 12 0
+anim VenoxaridHexer channel 176 12 12 1
+anim VenoxaridHexer interrupted 272 8 14 0
+anim VenoxaridHexer rally 336 8 12 0
+anim VenoxaridHexer hit 400 4 16 0
+anim VenoxaridHexer death 432 9 12 0
 actor VenoxaridJuggernaut assets/sprites/actors/VenoxaridJuggernaut.png 300 300 150 236 19 1 smooth
 anim VenoxaridJuggernaut idle 0 8 6 1
 anim VenoxaridJuggernaut run 64 8 8 1
@@ -406,22 +442,25 @@ actor VolgoreChain assets/sprites/actors/VolgoreChain.png 140 140 70 70 16 1 smo
 anim VolgoreChain hook 0 1 1 1
 anim VolgoreChain link_a 8 1 1 1
 anim VolgoreChain link_b 16 1 1 1
-actor Wade assets/sprites/actors/Wade.png 176 156 88 128 34 1 smooth
-anim Wade idle 0 12 12 1
-anim Wade run 96 10 15 1
-anim Wade jab 176 8 24 0
-anim Wade cross 240 9 24 0
-anim Wade hook_L 312 9 24 0
-anim Wade hook_R 384 10 24 0
-anim Wade cross_body 464 9 24 0
-anim Wade hook_body 536 9 24 0
-anim Wade uppercut_L 608 12 24 0
-anim Wade uppercut_R 704 12 24 0
-anim Wade slip 800 13 20 0
-anim Wade haymaker 904 15 24 0
-anim Wade roll 1024 10 20 0
-anim Wade hit 1104 6 20 0
-anim Wade death 1152 12 14 0
+actor Wade assets/sprites/actors/Wade.png 176 156 88 128 36 1 smooth
+anim Wade idle 0 20 9 1
+anim Wade run 160 10 15 1
+anim Wade hit 240 6 20 0
+anim Wade death 288 12 14 0
+anim Wade jab 384 8 20 0
+anim Wade cross 448 9 22 0
+anim Wade hook_L 520 9 20 0
+anim Wade hook_R 592 9 20 0
+anim Wade body 664 8 20 0
+anim Wade liver 728 9 18 0
+anim Wade uppercut 800 10 18 0
+anim Wade step 880 6 24 0
+anim Wade slip 928 7 16 0
+anim Wade guard 984 6 16 0
+anim Wade knockdown 1032 12 12 0
+anim Wade get_up 1128 14 14 0
+anim Wade sit 1240 12 12 0
+anim Wade ko_nod 1336 8 14 0
 actor Zephyr assets/sprites/actors/Zephyr.png 204 180 102 140 34 1 smooth
 anim Zephyr idle 0 12 6 1
 anim Zephyr run 96 8 11 1

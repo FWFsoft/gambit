@@ -588,10 +588,77 @@ class Skin:
         _set_coords(self.obj.data, _apply(self.rest, self.idx, self.w, mats))
 
 
+def grade(skin, gain, saturation):
+    """Darken and grey a body's own texture, where Meshy's version came back
+    lighter or browner than the concept art. Changes the loaded image only."""
+    images = {n.image for m in skin.albedo_mats if m.node_tree
+              for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
+    assert images, "grade: the body has no texture"
+    for image in images:
+        px = np.empty(len(image.pixels), dtype=np.float32)
+        image.pixels.foreach_get(px)
+        rgba = px.reshape(-1, 4)
+        grey = rgba[:, :3] @ np.array((0.299, 0.587, 0.114), np.float32)
+        rgba[:, :3] = np.clip(
+            (grey[:, None] + (rgba[:, :3] - grey[:, None]) * saturation) * gain, 0, 1)
+        image.pixels.foreach_set(px)
+        image.update()
+
+
+def light_faces(model, skin, path, height, front, back, material, is_lit, yaw=0.0, widen=1):
+    """Make the parts that glow in the concept art glow on the model.
+
+    Meshy strips light out of its textures, so a body lit from inside (the
+    Altar Fiend's cracks) comes back dark. This lays the front and back
+    concept pictures over the mesh, matching their outlines, and gives every
+    face whose picture is lit to `material` (a glow material: no shadow, no
+    ink). is_lit(rgb) takes an Nx3 array of 0-255 and returns N booleans.
+    widen grows the lit lines to that many picture pixels: a crack thinner
+    than an art pixel only shows as specks.
+    Returns how many faces were lit."""
+    from PIL import Image, ImageFilter
+    obj, v = load_mesh(path, height, yaw)
+    me = obj.data
+    tri = np.empty(len(me.loops), dtype=np.int64)
+    me.loops.foreach_get("vertex_index", tri)
+    assert len(tri) == 3 * len(me.polygons), f"{path}: not all triangles"
+    assert len(me.polygons) == len(skin.obj.data.polygons)
+    corners = v[tri.reshape(-1, 3)]
+    centre = corners.mean(1)
+    facing = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])[:, 1]
+    lit = np.zeros(len(centre), dtype=bool)
+    low, high = v.min(0), v.max(0)
+    for picture, flip, seen in ((front, False, facing < 0), (back, True, facing >= 0)):
+        rgb = np.asarray(Image.open(picture).convert("RGB")).astype(np.int32)
+        ys, xs = np.nonzero(rgb.min(2) < 200)          # on a white page
+        u = (centre[:, 0] - low[0]) / (high[0] - low[0])
+        if flip:
+            u = 1.0 - u
+        t = (high[2] - centre[:, 2]) / (high[2] - low[2])
+        px = np.round(xs.min() + u * (xs.max() - xs.min())).astype(int)
+        py = np.round(ys.min() + t * (ys.max() - ys.min())).astype(int)
+        mask = is_lit(rgb.reshape(-1, 3)).reshape(rgb.shape[:2])
+        if widen > 1:
+            grown = Image.fromarray(mask.astype(np.uint8) * 255)
+            mask = np.asarray(grown.filter(ImageFilter.MaxFilter(widen))) > 0
+        lit |= seen & mask[py, px]
+    bpy.data.objects.remove(obj, do_unlink=True)
+    slot = len(skin.id_mats)
+    skin.obj.data.materials.append(model.materials[material].bmat)
+    skin.id_mats.append(model.materials[material].bmat)
+    skin.albedo_mats.append(model.materials[material].bmat)
+    index = np.empty(len(lit), dtype=np.int32)
+    skin.obj.data.polygons.foreach_get("material_index", index)
+    index[lit] = slot
+    skin.obj.data.polygons.foreach_set("material_index", index)
+    skin.obj.data.update()
+    return int(lit.sum())
+
+
 def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
             tails=HUMANOID_TAILS, down=HUMANOID_DOWN, level=HUMANOID_LEVEL,
             cache=True, log=print, centre_x=0.0, hands=False, collars=False,
-            rigid=(), floors=(), jaw=None):
+            rigid=(), floors=(), jaw=None, bolted=()):
     """Everything attach() does short of touching a Model. Returns a dict:
     obj, imported (Nx3), fit, weights, rest (Nx3), rest_pos, skeleton.
     hands=True adds the fingers joints (HUMANOID_HANDS); collars=True adds
@@ -602,6 +669,10 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
     automatic weights, for hard parts that are not limbs (Jeff's tank
     treads). Each is (joint, z_max, abs_x_max): every vertex below z_max
     and within abs_x_max of the centre line follows `joint` alone.
+
+    bolted: the same for a hard part that is not under the body (the
+    Hexer's carrying rack). Each is (joint, (x0, y0, z0), (x1, y1, z1)), a
+    box in the imported pose: every vertex inside it follows `joint` alone.
 
     floors: heights below which some joints may not pull the surface, for
     loose cloth that hangs beside a limb (Lilith's coat hem by her hands).
@@ -639,6 +710,13 @@ def prepare(path, height, fit=None, yaw=0.0, skeleton=HUMANOID,
     for joint, z_max, x_max in rigid:
         assert joint in names_, f"rigid: no joint {joint}"
         inside = (v[:, 2] < z_max) & (np.abs(v[:, 0]) <= x_max)
+        w = w.copy()
+        w[inside] = 0.0
+        w[inside, names_.index(joint)] = 1.0
+    for joint, low, high in bolted:
+        assert joint in names_, f"bolted: no joint {joint}"
+        inside = ((v >= np.array(low)) & (v <= np.array(high))).all(1)
+        assert inside.any(), f"bolted: the box for {joint} is empty"
         w = w.copy()
         w[inside] = 0.0
         w[inside, names_.index(joint)] = 1.0

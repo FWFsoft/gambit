@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <unordered_set>
 
 #include "CollisionSystem.h"
 #include "EffectManager.h"
@@ -167,6 +168,7 @@ void AbilitySystem::update(float dtMs) {
   updateProjectiles(dtMs);
   updateZones(dtMs);
   updatePlays();
+  updateRoleMoments(dtMs);
 }
 
 void AbilitySystem::setInput(Player& player, uint8_t buttons, float aimX,
@@ -359,6 +361,11 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.shield = 0.0f;
   player.shieldParts.clear();
   player.shieldMs = 0.0f;
+  player.shieldBy = 0;
+  player.recentAllyHealBy = 0;
+  player.recentAllyHeal = 0.0f;
+  player.recentAllyHealUntilMs = 0.0f;
+  player.saveCooldownUntilMs = 0.0f;
   player.resource = 0;
   for (float& t : player.kitTimer) t = 0.0f;
   for (int& c : player.kitCounter) c = 0;
@@ -878,6 +885,10 @@ void AbilitySystem::cancelCastByMove(Player& player) {
   stopCast(player, STOP_MOVED, player.id);
 }
 
+void AbilitySystem::cancelCastForced(Player& player) {
+  stopCast(player, STOP_FORCED);
+}
+
 void AbilitySystem::stopCast(Player& player, int reason, uint32_t by) {
   if (player.castSlot < 0) return;
   GameEventPacket stopped;
@@ -992,7 +1003,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
                                  float amount, uint32_t flags) {
   if (enemy.state == EnemyState::Dead || amount <= 0.0f) return 0.0f;
 
-  if (Arena::isPrisoner(enemy.type)) return 0.0f;  // never hit (#108)
+  if (enemy.isPrisoner()) return 0.0f;  // never hit (#108)
 
   // The Diver (issue #107): hits do nothing. Say so ("IMMUNE"), throttled
   // so damage over time does not flood it; it still notes who swung.
@@ -1190,7 +1201,8 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
   // A Hex totem is slow to break by damage (#126): the grey numbers say
   // so. Cleansing it is the quick way.
   if (enemy.type == Arena::EnemyKind::VenoxaridHexTotem &&
-      enemy.mob != Arena::InstanceMob::Pylon) {  // a Hex Pylon just breaks
+      enemy.mob != Arena::InstanceMob::Pylon &&     // a Hex Pylon and a
+      enemy.mob != Arena::InstanceMob::Conduit) {   // Conduit just break
     damage *= Arena::Tuning::HEX_DAMAGE_TAKEN;
     glanced = true;
   }
@@ -1209,6 +1221,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     Ledger& l = ledger[attacker->id];
     const int at = ledgerSlot(attacker->id);
     l.damage[at] += applied;
+    if (hitSink) hitSink(attacker->id, at, enemy.id, applied, damage);
     l.hits[at]++;
     if (l.lastHitMs[at] != timeMs + 1.0f) {
       l.lastHitMs[at] = timeMs + 1.0f;
@@ -1365,6 +1378,91 @@ bool AbilitySystem::isArchetype(const Player& player,
   return info && Arena::combatArchetype(*info, player.resource) == role;
 }
 
+// Damage prevented (Arena::Tuning::PREVENTED_*): scores like healing, at
+// PREVENTED_SHARE, for enemy damage a hero keeps off a crewmate (a fraction
+// for yourself), and never more than PREVENTED_CAP_POINTS a window.
+float AbilitySystem::creditPrevented(uint32_t preventerId, const Player& target,
+                                     float amount, Prevent kind) {
+  namespace T = Arena::Tuning;
+  if (amount <= 0.0f || preventerId == 0) return 0.0f;
+  Player* preventer = findPlayer(preventerId);
+  if (!preventer || preventer->characterId == 0) return 0.0f;
+  // A taunted enemy's hit lands on the taunter, but it is the crew it was
+  // kept off: it scores as help, not as looking after yourself.
+  const bool self = preventer->id == target.id && kind != Prevent::Taunt;
+  Tally& t = tally[preventer->id];
+  if (self) {
+    t.preventedSelf += amount;
+  } else {
+    t.prevented[static_cast<int>(kind)] += amount;
+  }
+  float points = amount * SCORE_PER_HEAL * preventedShare *
+                 (self ? T::PREVENTED_SELF_SHARE : 1.0f);
+  if (timeMs >= preventer->preventWindowEndMs) {
+    preventer->preventWindowPoints = 0.0f;
+    preventer->preventWindowEndMs = timeMs + T::PREVENTED_CAP_WINDOW_MS;
+  }
+  const float room =
+      std::max(0.0f, T::PREVENTED_CAP_POINTS - preventer->preventWindowPoints);
+  if (points > room) {
+    t.preventedCapped += points - room;
+    points = room;
+  }
+  preventer->preventWindowPoints += points;
+  preventer->scoreAccum += points;
+  preventer->preventedPoints += points;
+  t.preventedPoints += points;
+  return points;
+}
+
+void AbilitySystem::creditDodge(const Player& target, float damage) {
+  if (target.isDead() || damage <= 0.0f) return;
+  const EffectInstance* haste =
+      effectManager->getPlayerEffects(target.id).findEffect(EffectType::Haste);
+  if (!haste || haste->sourceId == target.id) return;
+  creditPrevented(haste->sourceId, target, damage, Prevent::Kite);
+}
+
+void AbilitySystem::creditCleanse(uint32_t healerId, uint32_t targetId,
+                                  EffectType type, int stacks) {
+  if (type != EffectType::Wound && type != EffectType::Poison) return;
+  Player* target = findPlayer(targetId);
+  if (!target || target->isDead()) return;
+  const EffectInstance* effect =
+      effectManager->getPlayerEffects(targetId).findEffect(type);
+  if (!effect) return;
+  // Only an enemy's: a hero's own Wound (Stitches' fuel, Suds' Frothy,
+  // Patch Up) is the crew's business, and cleansing it scores nothing.
+  // Hero and enemy ids can coincide; a match counts as a hero's.
+  if (effect->sourceId == 0 || findPlayer(effect->sourceId)) return;
+  const int removed =
+      stacks < 0 ? effect->stacks : std::min<int>(stacks, effect->stacks);
+  // What it would still have dealt: remaining time (never more than
+  // CLEANSE_HORIZON_MS) times the tick damage of the stacks removed.
+  const float tickDamage = EffectRegistry::get(type).baseIntensity;
+  const float left =
+      std::clamp(effect->remainingDuration, 0.0f,
+                 std::min(EffectRegistry::get(type).baseDuration,
+                          Arena::Tuning::CLEANSE_HORIZON_MS));
+  // Each stretch of a debuff's life is credited once: a refresh or a second
+  // cleanse inside a window already credited only scores the stacks or the
+  // time not yet counted.
+  CleanseCredit& done =
+      cleanseCredited[(static_cast<uint64_t>(targetId) << 8) |
+                      static_cast<uint8_t>(type)];
+  const float end = timeMs + left;
+  const float overlap =
+      std::max(0.0f, std::min(end, done.untilMs) - timeMs);
+  const float fresh = left - overlap;
+  const int extra = std::max(0, removed - done.stacks);
+  float value = tickDamage * (removed * fresh + extra * overlap) / 1000.0f;
+  done.untilMs = std::max(done.untilMs, end);
+  done.stacks = removed;
+  // And never more than the health it could have taken.
+  value = std::min(value, std::max(0.0f, target->health));
+  creditPrevented(healerId, *target, value, Prevent::Cleanse);
+}
+
 // Health taken by damagePlayer, by cause, for ArenaSim's ledger.
 void AbilitySystem::recordLoss(const Player& player, float lost,
                                uint32_t sourceEnemyId, uint32_t flags) {
@@ -1449,6 +1547,23 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   }
   if (damage <= 0.0f || player.intangibleMs > 0.0f) return 0.0f;
 
+  // Damage prevented: only an enemy's damage counts. `helped` is what other
+  // heroes kept off this hit (for a save), `helper` who kept off the most.
+  const bool fromEnemy =
+      sourceEnemyId != 0 && !(flags & (DamageFlag::Shared | DamageFlag::Proc));
+  float helped = 0.0f, helperBest = 0.0f;
+  uint32_t helper = 0;
+  auto credit = [&](uint32_t by, float amount, Prevent kind) {
+    if (!fromEnemy || amount <= 0.0f || by == 0) return;
+    creditPrevented(by, player, amount, kind);
+    if (by == player.id || !findPlayer(by)) return;
+    helped += amount;
+    if (amount > helperBest) {
+      helperBest = amount;
+      helper = by;
+    }
+  };
+
   if (auto* enemy = findEnemy(sourceEnemyId);
       enemy && !(flags & DamageFlag::Dot)) {
     for (auto& [id, observer] : players) {
@@ -1462,6 +1577,10 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
           ledger[observer.id].prevented[guardSlot] += before - damage;
         }
         book(before, damage, observer.id, guardSlot, MIT_GUARD);
+        if (observer.id != player.id && damage < before) {
+          credit(observer.id, before - std::max(0.0f, damage),
+                 Prevent::Intercept);
+        }
       }
     }
   }
@@ -1502,6 +1621,7 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     if (consumed.guardPrevented > 0.0f) {
       notifyGuardLost(false, player.id, player.x, player.y,
                       consumed.guardPrevented);
+      credit(consumed.guardSourceId, consumed.guardPrevented, Prevent::Guard);
     }
     prevented += consumed.guardPrevented;
     noteMitigation(player.id, guardBy, guardBySlot, MIT_GUARD_FX,
@@ -1509,7 +1629,14 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     victim.ampOnMe += consumed.exposeAdded;
     bookTakenMultiplier(raw - consumed.guardPrevented + consumed.exposeAdded);
     if (fortified > 0) {
-      prevented += (raw - consumed.guardPrevented) * std::min(0.9f, fortCut);
+      const float soaked =
+          (raw - consumed.guardPrevented) * std::min(0.9f, fortCut);
+      prevented += soaked;
+      if (const EffectInstance* fort =
+              effectManager->getPlayerEffects(player.id).findEffect(
+                  EffectType::Fortified)) {
+        credit(fort->sourceId, soaked, Prevent::Fortified);
+      }
     }
   }
 
@@ -1538,9 +1665,16 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     book(before, damage, player.id, Ledger::OTHER, MIT_INFUSION);
   }
   damage = shareDamage(false, player.id, damage);
+  for (const auto& [by, taken] : lastShares) credit(by, taken, Prevent::Share);
   if (damage <= 0.0f) return 0.0f;
 
   float total = damage;
+  // Taunt: this enemy is held on this hero by their own taunt, so the hit
+  // is one the crew didn't take.
+  if (fromEnemy && source && source->tauntedBy == player.id &&
+      source->tauntMs > 0.0f) {
+    creditPrevented(player.id, player, total, Prevent::Taunt);
+  }
   if (source) crewDamageByKind[static_cast<int>(source->type)] += total;
   if (player.shield > 0.0f) {
     float absorbed = std::min(player.shield, damage);
@@ -1571,12 +1705,40 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     damage -= absorbed;
     prevented += absorbed;
     victim.shieldedOnMe += absorbed;
+    credit(player.shieldBy ? player.shieldBy : player.id, absorbed,
+           Prevent::Shield);
     if (player.shield <= 0.0f) {
       player.shieldMs = 0.0f;
       player.shieldParts.clear();
     }
   }
   if (prevented > 0.0f) Infusions::onDamagePrevented(player, prevented);
+  // A save: this enemy hit leaves them standing, but without the crew's
+  // help (prevention on this hit, another hero's healing just before) it
+  // would have downed them.
+  // Rare on purpose: only a hit that leaves them under SAVE_BELOW_FRACTION
+  // of their health counts, so topping up a bar is not a save.
+  if (fromEnemy && savePoints > 0 && player.health - damage > 0.0f &&
+      player.health - damage <
+          player.maxHealth * Arena::Tuning::SAVE_BELOW_FRACTION &&
+      timeMs >= player.saveCooldownUntilMs) {
+    float healed = 0.0f;
+    if (timeMs < player.recentAllyHealUntilMs) healed = player.recentAllyHeal;
+    if (player.health - damage - helped - healed <= 0.0f) {
+      const uint32_t saver =
+          healed > helperBest ? player.recentAllyHealBy : helper;
+      if (Player* by = findPlayer(saver); by && by->id != player.id) {
+        const float points = static_cast<float>(savePoints);
+        by->scoreAccum += points;
+        by->preventedPoints += points;
+        by->saves++;
+        tally[by->id].saves++;
+        tally[by->id].preventedPoints += points;
+        player.saveCooldownUntilMs = timeMs + Arena::Tuning::SAVE_COOLDOWN_MS;
+        emitRoleMoment(RoleMoment::Save, *by, player.id, 0.0f, 0.0f);
+      }
+    }
+  }
   const float healthBefore = player.health;
   player.health -= damage;
   recordLoss(player, healthBefore - std::max(0.0f, player.health),
@@ -1592,6 +1754,7 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   number.param = 2;
   if (flags & DamageFlag::Dot) number.param |= 4;
   emit(number);
+  logHeroDamage(player, total, sourceEnemyId, flags);
 
   if (player.health <= 0.0f) {
     if (kit && kit->onLethal(*this, player)) {
@@ -1624,6 +1787,7 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
       ids.push_back(id);
     }
   }
+  lastShares.clear();
   for (uint32_t id : ids) {
     Player* sharer = findPlayer(id);
     if (!sharer) continue;
@@ -1636,6 +1800,7 @@ float AbilitySystem::shareDamage(bool isEnemy, uint32_t targetId,
             before - damage;
         noteMitigation(targetId, id, guardNote >= 0 ? guardNote : Ledger::OTHER,
                        MIT_SHARED, before - damage);
+        lastShares.emplace_back(id, before - std::max(0.0f, damage));
       }
     }
   }
@@ -1687,6 +1852,13 @@ float AbilitySystem::healPlayer(uint32_t healerId, Player& target, float amount,
     enemies->addHealThreat(healer->id, target.id,
                            applied * threatMultiplier(*healer));
   }
+  if (healer && healer->id != target.id && applied > 0.0f) {
+    // For saves: healing from crewmates in the last SAVE_WINDOW_MS.
+    if (timeMs >= target.recentAllyHealUntilMs) target.recentAllyHeal = 0.0f;
+    target.recentAllyHeal += applied;
+    target.recentAllyHealBy = healer->id;
+    target.recentAllyHealUntilMs = timeMs + Arena::Tuning::SAVE_WINDOW_MS;
+  }
   if (healer) {
     Tally& t = tally[healer->id];
     (healer->id == target.id ? t.selfHealing : t.healingGiven) += applied;
@@ -1724,7 +1896,7 @@ void AbilitySystem::applyToEnemy(Enemy& enemy, EffectType type, int stacks,
   const EffectDefinition& def = EffectRegistry::get(type);
   float duration = durationMs >= 0.0f ? durationMs : def.baseDuration;
 
-  if (Arena::isPrisoner(enemy.type)) return;
+  if (enemy.isPrisoner()) return;
   // Instance anchors (INSTANCE_0.md) are immune to crowd control: stuns,
   // roots, grabs, confusion, silences. Slows and damage effects still land.
   if (enemy.ccImmune &&
@@ -1973,6 +2145,9 @@ int flipEffects(AbilitySystem& sys, EffectManager& manager, uint32_t sourceId,
   }
   int flipped = 0;
   for (const Flip& flip : flips) {
+    if (!isEnemy && from == EffectCategory::Debuff) {
+      sys.creditCleanse(sourceId, targetId, flip.was);
+    }
     manager.removeEffect(targetId, isEnemy, flip.was);
     float x = 0.0f, y = 0.0f;
     int after = 0;
@@ -2099,6 +2274,18 @@ void AbilitySystem::dashPlayer(Player& player, float dirX, float dirY,
 void AbilitySystem::blinkPlayer(Player& player, float x, float y) {
   float fromX = player.x, fromY = player.y;
   clampToWorld(x, y);
+  if (collision) {
+    // A shut door is a wall to a blink (a leap over rock is fine, a door
+    // is not): the hero lands just short of it, on the side they started.
+    const float t = collision->closedDoorOnPath(
+        fromX, fromY, x, y, Arena::Tuning::PLAYER_RADIUS);
+    if (t < 1.0f) {
+      const float len = std::hypot(x - fromX, y - fromY);
+      const float stop = std::max(0.0f, t * len - 2.0f) / std::max(len, 0.001f);
+      x = fromX + (x - fromX) * stop;
+      y = fromY + (y - fromY) * stop;
+    }
+  }
   if (collision &&
       !collision->isPositionValid(x, y, Arena::Tuning::PLAYER_RADIUS)) {
     // Blocked destination: stay put rather than land inside a wall.
@@ -2144,7 +2331,7 @@ void AbilitySystem::tauntEnemy(uint32_t playerId, Enemy& enemy,
                                float durationMs) {
   assert(durationMs > 0.0f);
   if (!enemies || enemy.state == EnemyState::Dead) return;
-  if (Arena::isPrisoner(enemy.type)) return;  // chained, it fights no one
+  if (enemy.isPrisoner()) return;  // chained, it fights no one
   enemies->taunt(enemy.id, playerId, durationMs);
   noteSetup(playerId, enemy);
 }
@@ -2167,7 +2354,7 @@ void AbilitySystem::pullEnemy(Enemy& enemy, float toX, float toY,
 bool AbilitySystem::addPoise(uint32_t attackerId, Enemy& enemy, float amount,
                              bool store) {
   if (amount <= 0.0f || enemy.state == EnemyState::Dead) return false;
-  if (Arena::isPrisoner(enemy.type) || Arena::isCivilian(enemy.type) ||
+  if (enemy.isPrisoner() || Arena::isCivilian(enemy.type) ||
       enemy.type == Arena::EnemyKind::VenoxaridDiver) {
     return false;
   }
@@ -2306,7 +2493,7 @@ void AbilitySystem::shatter(uint32_t attackerId, Enemy &enemy) {
   emit(burst);
   int splashed = 0;
   enemiesInCircle(x, y, SHATTER_RADIUS, [&](Enemy &hit) {
-    if (Arena::isPrisoner(hit.type) || Arena::isCivilian(hit.type))
+    if (hit.isPrisoner() || Arena::isCivilian(hit.type))
       return;
     const bool centre = hit.id == centreId;
     // Open first, so the Striker's next hit finds it open.
@@ -2346,7 +2533,7 @@ void AbilitySystem::noteDisplaced(Enemy& enemy) {
 }
 
 void AbilitySystem::noteSetup(uint32_t playerId, Enemy& enemy) {
-  if (enemy.state == EnemyState::Dead || Arena::isPrisoner(enemy.type)) return;
+  if (enemy.state == EnemyState::Dead || enemy.isPrisoner()) return;
   Player* player = findPlayer(playerId);
   if (!player) return;
   const Arena::KitInfo* info = Arena::kitInfo(player->characterId);
@@ -2395,6 +2582,110 @@ void AbilitySystem::creditSetup(const Player& attacker, const Enemy& enemy,
   tally[setter->id].setupDamage += applied;
 }
 
+float AbilitySystem::dealtTotal(uint32_t playerId) const {
+  auto t = tally.find(playerId);
+  if (t == tally.end()) return 0.0f;
+  float sum = 0.0f;
+  for (float d : t->second.damageDealt) sum += d;
+  return sum;
+}
+
+void AbilitySystem::emitRoleMoment(uint8_t kind, const Player& hero,
+                                   uint32_t allyId, float value,
+                                   float value2) {
+  GameEventPacket moment;
+  moment.kind = GameEventKind::RoleMoment;
+  moment.sourceId = hero.id;
+  moment.extraId = allyId;
+  moment.x = hero.x;
+  moment.y = hero.y;
+  moment.param = kind;
+  moment.value = value;
+  moment.value2 = value2;
+  emit(moment);
+  roleLog.note(kind, hero.id, value, value2);
+  Logger::info("Role moment " + std::to_string(kind) + ": hero " +
+               std::to_string(hero.id) + " ally " + std::to_string(allyId) +
+               " value " + std::to_string(value) + " at " +
+               std::to_string(timeMs / 1000.0f) + " s");
+}
+
+void AbilitySystem::updateRoleMoments(float dtMs) {
+  using namespace Arena::Tuning;
+  // Who the engaged enemies are on, and which packs are in the fight.
+  int engaged = 0;
+  std::unordered_map<uint32_t, int> on;
+  std::unordered_set<int> packs;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.state == EnemyState::Dead || e.isPrisoner() ||
+        Arena::isCivilian(e.type) || e.targetPlayerId == 0) {
+      continue;
+    }
+    engaged++;
+    on[e.targetPlayerId]++;
+    if (e.pack >= 0) packs.insert(e.pack);
+  }
+  // Members of those packs not engaged yet: the pull is not done.
+  int waiting = 0;
+  for (const auto& [id, e] : enemies->getEnemies()) {
+    if (e.state != EnemyState::Dead && e.targetPlayerId == 0 && e.pack >= 0 &&
+        packs.count(e.pack) != 0) {
+      waiting++;
+    }
+  }
+  if (engaged == 0) {
+    fight.quietMs += dtMs;
+    if (fight.quietMs >= ROLE_QUIET_MS) fight.on = false;
+    return;
+  }
+  fight.quietMs = 0.0f;
+  if (!fight.on) {
+    fight = Fight{};
+    fight.on = true;
+    fight.startMs = timeMs;
+    for (const auto& [id, p] : players) fight.dealtAtStart[id] = dealtTotal(id);
+  }
+  const float into = timeMs - fight.startMs;
+  auto archetypeOf = [](const Player& p) {
+    const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
+    return kit ? kit->archetype : Arena::Archetype::Playmaker;
+  };
+  // The clean pull: every enemy of the packs pulled on one Defender, early.
+  if (!fight.pullDone && into <= ROLE_PULL_WINDOW_MS && waiting == 0) {
+    for (const auto& [id, n] : on) {
+      if (n != engaged || n < ROLE_PULL_MIN) continue;
+      const Player* tank = findPlayer(id);
+      if (!tank || !tank->isAlive() ||
+          archetypeOf(*tank) != Arena::Archetype::Defender) {
+        continue;
+      }
+      fight.pullDone = true;
+      emitRoleMoment(RoleMoment::Pull, *tank, 0, static_cast<float>(n),
+                     into / 1000.0f);
+    }
+  }
+  // The opening burst: the crew's most damage in the window, a Striker's.
+  if (!fight.burstDone && into >= ROLE_BURST_WINDOW_MS) {
+    fight.burstDone = true;
+    const Player* best = nullptr;
+    float bestDealt = 0.0f;
+    for (const auto& [id, p] : players) {
+      if (p.characterId == 0) continue;
+      auto at = fight.dealtAtStart.find(id);
+      const float dealt =
+          dealtTotal(id) - (at != fight.dealtAtStart.end() ? at->second : 0.0f);
+      if (dealt > bestDealt) {
+        bestDealt = dealt;
+        best = &p;
+      }
+    }
+    if (best && bestDealt >= ROLE_BURST_MIN &&
+        archetypeOf(*best) == Arena::Archetype::Striker) {
+      emitRoleMoment(RoleMoment::Burst, *best, 0, bestDealt, 0.0f);
+    }
+  }
+}
+
 void AbilitySystem::updatePlays() {
   for (size_t i = 0; i < plays.size();) {
     if (plays[i].endsMs > timeMs) {
@@ -2422,6 +2713,7 @@ void AbilitySystem::updatePlays() {
     made.param = static_cast<uint8_t>(std::min(caught, 255));
     made.param2 = static_cast<uint8_t>(std::min(play.kills, 255));
     emit(made);
+    roleLog.note(RoleMoment::Play, player->id);
   }
 }
 
@@ -2445,7 +2737,7 @@ std::vector<uint32_t> AbilitySystem::enemyIdsNear(float x, float y,
   std::vector<uint32_t> ids;
   for (const auto& [id, enemy] : enemies->getEnemies()) {
     if (enemy.state == EnemyState::Dead) continue;
-    if (Arena::isPrisoner(enemy.type)) continue;  // not an enemy (#108)
+    if (enemy.isPrisoner()) continue;  // not an enemy (#108)
     float reach = radius + enemy.radius;
     float dx = enemy.x - x;
     float dy = enemy.y - y;
@@ -2868,6 +3160,42 @@ void AbilitySystem::updateZones(float dtMs) {
 
 void AbilitySystem::emit(const GameEventPacket& packet) {
   if (emitFn) emitFn(packet);
+}
+
+// The combat log's line for a hit on a hero: who did it, with what, and
+// what the hero had left (the death recap is the last of these).
+void AbilitySystem::logHeroDamage(const Player& player, float total,
+                                  uint32_t sourceEnemyId, uint32_t flags) {
+  if (!combatLogFn) return;
+  CombatLogPacket log;
+  log.heroId = player.id;
+  log.amount = total;
+  log.healthAfter = std::max(0.0f, player.health);
+  if (const Enemy* source = findEnemy(sourceEnemyId)) {
+    log.sourceId = source->id;
+    setCombatLogName(log.who,
+                     source->mob != Arena::InstanceMob::None
+                         ? Arena::instanceMobDef(source->mob).name
+                         : Arena::enemyName(source->type));
+  }
+  const HealthLedger::Cause* cause = HealthLedger::overrideSlot();
+  if (cause && *cause == HealthLedger::Cause::EffectDot &&
+      HealthLedger::overrideDetail() >= 0) {
+    log.kind = CombatLogKind::Dot;
+    setCombatLogName(log.what,
+                     EffectRegistry::get(static_cast<EffectType>(
+                                             HealthLedger::overrideDetail()))
+                         .name);
+  } else if (flags & DamageFlag::Shared) {
+    log.kind = CombatLogKind::Shared;
+  } else if (log.sourceId == 0) {
+    log.kind = CombatLogKind::Other;
+  } else {
+    log.kind = CombatLogKind::Hit;
+    setCombatLogName(log.what,
+                     HealthLedger::mechanicOf(HealthLedger::dangerSlot()));
+  }
+  combatLogFn(log);
 }
 
 void AbilitySystem::fxSlash(float x, float y, float dirX, float dirY,

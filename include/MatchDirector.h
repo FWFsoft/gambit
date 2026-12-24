@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <random>
 #include <unordered_map>
 #include <unordered_set>
@@ -12,6 +13,7 @@
 #include "Enemy.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "RunExit.h"
 
 class AbilitySystem;
 class EnemySystem;
@@ -34,6 +36,11 @@ class MatchDirector {
     // footprint changes.
     std::function<void(int tier)> setShipTier;
     std::function<void(uint32_t)> cpuRemoved;
+    // A match or an instance run began: the meters start again.
+    std::function<void()> runStarted;
+    // A run was won: fill in the numbers only the server's meters hold (each
+    // row's damage and healing, the run number, the roles' moments).
+    std::function<void(RunRecapPacket&)> recapFill;
   };
 
   MatchDirector(std::unordered_map<uint32_t, Player>& players,
@@ -68,7 +75,14 @@ class MatchDirector {
   // characterId 0 means the player went back to the main menu: they leave
   // the fight and may pick any character again.
   void onCharacterSelected(Player& player, uint32_t characterId);
-  void onReady(Player& player, bool ready);
+  // Ready. In a co-op lobby (two or more people connected), the host's
+  // ready is Start: the run waits for it instead of starting on its own.
+  // admin: the client says it runs admin mode (Settings admin=true or
+  // --admin); it only matters with fullCrewHumans on.
+  void onReady(Player& player, bool ready, bool admin = false);
+  // The host: the longest-connected person (lowest client id), 0 if none.
+  uint32_t hostId() const;
+  int connectedHumans() const;
   // node: an Arena::suitNode index, or Arena::CORE_NODE.
   void onSlotInfusion(Player& player, Arena::Genus genus,
                       Arena::InfusionPart part, int grade, int node);
@@ -155,6 +169,14 @@ class MatchDirector {
   // packs, a forces bar, doors held by gate groups, a run clock with no
   // stakes yet, and a wipe resets the packs and sends the crew home.
   static bool instanceMode;
+  // A hosted run (the Server binary with --instance; testers join it over the
+  // network): the lobby waits for this many humans to lock in a hero (0 = off,
+  // the rule is not used: Solo, Training, --embedded, the sim and the tests
+  // keep the old start). With it on, the run starts by itself at that many
+  // humans locked in; fewer start only when a locked-in human whose client
+  // says it is an admin presses Start (onReady's `admin`). Convenience for
+  // the team's own Monday runs, not security: the claim is just a byte.
+  static int fullCrewHumans;
   // From the map (generate_instance.py): forces needed, and the finish disc.
   void setInstanceMap(int forcesRequired, float finishX, float finishY,
                       float finishR);
@@ -168,16 +190,60 @@ class MatchDirector {
     uint8_t gates = 0;       // bit n: the map has a gate group n
     bool finished = false;
     bool failed = false;     // finished with the whole crew dead
+    float restartMs = 0.0f;  // finished: until a fresh run starts
     float finishX = 0.0f, finishY = 0.0f, finishR = 0.0f;
+    // Boss 1's reveal (BossReveal.h) has played, or was skipped, in this run.
+    // A fresh run (a wipe, a restart) starts with it false: the door is shut
+    // again and the Juggernaut is new to the crew.
+    bool bossSeen = false;
+    // The Altar Fiend's reveal and roar: the same rule, the same once per run.
+    bool altarSeen = false;
   };
   const InstanceRun& instanceRun() const { return run; }
+  // The run recap (RunRecap.h): taken once, the tick the last boss falls,
+  // from the heroes that took part. Null until a run is won, and again from
+  // the next run's start. recapSerial() moves each time one is taken, so
+  // the server knows when to send it.
+  const RunRecapPacket* runRecap() const { return hasRecap ? &recap : nullptr; }
+  uint32_t recapSerial() const { return recapTaken; }
+  void markBossSeen() { run.bossSeen = true; }
+  void markAltarSeen() { run.altarSeen = true; }
+  // The way out of a won run (RunExit.h): an exit opens in the last room when
+  // the last boss falls. Off until a map names where it stands, so the sim
+  // and maps without one keep the old result-then-restart.
+  void setInstanceExit(float x, float y) { exitRun.place(x, y); }
+  void setExitEnabled(bool on) { exitRun.setEnabled(on); }
+  const RunExit::Machine& exitState() const { return exitRun; }
+  // The b-roll moment ran out (or never started): the title picture.
+  void onExitBrollEnded() { exitRun.brollEnded(); }
+  // --exit-now: win the run on the spot and open the exit, the crew near it.
+  void debugFinishRun();
   // A Warden's prisoner broke free at (x, y) (issue #108): it drops scrap
   // and maybe an infusion, and whoever freed it scores.
   void onPrisonerFreed(float x, float y, uint32_t freerId);
+  // A fresh run: the map's mobs back in place, the crew at the entrance
+  // (after a result, or when the host restarts it).
+  void restartInstanceRun();
 
  private:
   InstanceRun run;
+  RunExit::Machine exitRun;
+  void updateExit(float dtMs);
+  void endRunToLobby();
   std::unordered_set<uint32_t> counted;  // instance: deaths already counted
+  // Every hero that was in this run (a leaver keeps their row; a CPU that
+  // filled in is its own), with its last hero and deaths this run.
+  struct RosterEntry {
+    uint8_t characterId = 0;
+    bool cpu = false;
+    int deaths = 0;
+  };
+  std::map<uint32_t, RosterEntry> roster;
+  void noteRoster();
+  void takeRecap();
+  RunRecapPacket recap;
+  bool hasRecap = false;
+  uint32_t recapTaken = 0;
   void updateInstance(float dtMs);
   void startInstanceRun();
   std::unordered_map<uint32_t, Player>& players;
@@ -194,6 +260,7 @@ class MatchDirector {
   float worldWidth, worldHeight;
   Hooks hooks;
   bool managedCrew;
+  bool startRequested = false;  // the host pressed Start (lobby)
   bool roamingPacks = false;
   bool prowlers = true;
   float quietSec = 0.0f;  // no enemy near any living crewmate (prowlers)

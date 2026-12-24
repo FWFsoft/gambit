@@ -56,6 +56,14 @@ namespace Crew {
 enum class Mode : uint8_t { Idle, Travel, Pull, Work, Fight };
 const char *modeName(Mode mode);
 
+// The keys a CPU sends to press `buttons` this tick. A key still held is
+// let up first (a press is an edge). And on a twelve-slot kit the server
+// counts Shift held on either of the last two ticks into a new press
+// (AbilitySystem::updateAbilityInput), so a plain key straight after a
+// Shift chord would fire its Shift ability: Zephyr's Thunderbolt after a
+// Pressure Drop came out as Stolen Breath. Shift is let up first.
+uint8_t pressKeys(const Player &me, uint8_t buttons);
+
 enum class Post : uint8_t { Tank, Melee, Ranged, Healer };
 
 struct Order {
@@ -98,6 +106,9 @@ public:
     isCpu = std::move(check);
   }
   bool drives(uint32_t id) const { return isCpu(id); }
+  // An instance run (MatchDirector::instanceMode): the crew walks the
+  // planned route, pull by pull, instead of roaming around the ship.
+  void setInstance(bool value) { instance = value; }
   // The match's objectives (only the landed site's are in play). Not owned;
   // null: the crew ignores objectives.
   void setObjectives(const ObjectiveSystem *value) { objectiveSystem = value; }
@@ -135,7 +146,8 @@ public:
   // instead of the fight spot. A cast under way is finished first when
   // there is time to finish it and still get clear; otherwise walking
   // cancels it. Basic swings are not dodged: taking them is the tank's
-  // job. False: nothing to step out of.
+  // job. False: nothing to step out of. x, y come in as the hero's goal
+  // (it is not walked back to through a telegraph) and go out as the spot.
   bool dodge(const Player &me, const Enemies &enemies, float &x, float &y);
   // Stepping out of something this tick (no new casts: one would root).
   bool dodging(uint32_t id) const;
@@ -163,6 +175,12 @@ public:
   CrewNav &navigation() { return nav; }
   const std::unordered_map<uint32_t, Crew::Trace> &traces() const {
     return trace;
+  }
+  // A pilot with its own code instead of a tree (WadePilot) names the rule
+  // behind a press, as the trees' Cast node does: the sim logs it.
+  void notePress(uint32_t playerId, const std::string &rule, int slot) {
+    trace[playerId].lastCast = rule;
+    trace[playerId].lastSlot = slot;
   }
   float fightAxisX() const { return axisX; }
   float fightAxisY() const { return axisY; }
@@ -236,4 +254,11 @@ private:
   float axisX = 1.0f, axisY = 0.0f;
   float packCx = 0.0f, packCy = 0.0f;
   bool fightStarted = false;
+  // An instance (setInstance): the navmesh is baked around
+  // the crew and the pull it is heading for, not around the ship; moved
+  // only when the pull changes or the crew nears the baked area's edge.
+  bool instance = false;
+  float routeFocusX = 0.0f, routeFocusY = 0.0f, routeFocusR = 0.0f;
+  uint32_t routeFocusPull = 0;
+  void focusOnRoute(const Players &players, const Enemies &enemies);
 };

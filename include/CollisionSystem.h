@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -69,6 +70,13 @@ class CollisionSystem {
     const int door = doorOf(shape);
     return door >= 0 && ((doorsOpen >> door) & 1u) == 0;
   }
+  // A jump (blink, teleport) in a straight line from (x0, y0) to (x1, y1) by
+  // something `radius` wide: how far along it, 0..1, it first touches a
+  // CLOSED door (the segment swept against each door's box grown by the
+  // radius, so a diagonal or a corner cannot slip through). 1 if it crosses
+  // none. Walls and rocks are not looked at: a jump over them is allowed.
+  float closedDoorOnPath(float x0, float y0, float x1, float y1,
+                         float radius) const;
   // Blocks movement now (a hull box of another tier or site does not, nor
   // an open door).
   bool isSolid(const CollisionShape& shape) const {
@@ -100,6 +108,9 @@ class CollisionSystem {
   // Move (x, y) the shortest way out of every terrain piece and hull box it
   // overlaps.
   void pushOutOfTerrain(float& x, float& y, float radius) const;
+  // Tests: false makes every query scan all shapes (the reference the
+  // broad-phase grid must match exactly).
+  void setBroadPhase(bool on) { broadPhase = on; }
 
  private:
   const std::vector<CollisionShape>& collisionShapes;
@@ -108,6 +119,25 @@ class CollisionSystem {
   int hullTier = 0;
   int hullSite = -1;
   uint8_t doorsOpen = 0;
+
+  // ---- Broad phase. A big map (planet.tmx: ~5,400 shapes) made every
+  // movement and push-out a scan of every shape, which is what made ArenaSim
+  // crawl there. Shapes are bucketed in a uniform grid, built on first use
+  // and rebuilt if the shape list changes. Small maps keep the plain scan.
+  static constexpr float GRID_CELL = 256.0f;
+  static constexpr size_t GRID_MIN_SHAPES = 64;
+  mutable std::vector<std::vector<uint32_t>> grid;
+  mutable std::vector<uint32_t> gridScratch;
+  mutable float gridMinX = 0.0f, gridMinY = 0.0f;
+  mutable int gridW = 0, gridH = 0;
+  mutable const CollisionShape* gridBuiltData = nullptr;
+  mutable size_t gridBuiltSize = 0;
+  bool broadPhase = true;
+  void ensureGrid() const;
+  // Indices of the shapes whose box may overlap [minX,maxX]x[minY,maxY], in
+  // their original order (so results match the full scan).
+  const std::vector<uint32_t>& shapesNear(float minX, float minY, float maxX,
+                                          float maxY) const;
 
   bool terrainBlocks(float x, float y, float radius) const {
     return terrain && terrain->blocksBody(x, y, radius);

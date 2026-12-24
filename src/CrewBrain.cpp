@@ -35,7 +35,10 @@ bool hostile(const Enemy &enemy) {
       enemy.dive != Enemy::Dive::Latched) {
     return false;
   }
-  if (Arena::isPrisoner(enemy.type))
+  if (enemy.isPrisoner())
+    return false;
+  // The Slag Colossus while its conduits stand: hitting it does nothing.
+  if (enemy.bound || enemy.egg)
     return false;
   return enemy.state != EnemyState::Dead && !Arena::isCivilian(enemy.type);
 }
@@ -54,6 +57,22 @@ const Enemy *activeBoss(const std::unordered_map<uint32_t, Enemy> &enemies) {
 constexpr float TANK_PICKUP_RANGE = 1000.0f;
 // An enemy this close and on a hero is chasing them.
 constexpr float CHASE_RANGE = 350.0f;
+
+} // namespace
+
+uint8_t Crew::pressKeys(const Player &me, uint8_t buttons) {
+  if ((me.buttons & buttons) == buttons)
+    return 0;
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  const Arena::KitInfo *kit = Arena::kitInfo(me.characterId);
+  if (kit && kit->twelveSlot && (buttons & SHIFT) == 0 &&
+      ((me.buttons | me.prevButtons) & SHIFT) != 0) {
+    return 0;
+  }
+  return buttons;
+}
+
+namespace {
 
 // Buttons for a slot, per kit layout (the inverse of slotsFromButtons).
 uint8_t buttonsForSlot(const Arena::KitInfo &kit, int slot) {
@@ -165,6 +184,12 @@ struct CrewBrain::Hero {
   bool dodging = false;
   bool hasDodge = false;
   float dodgeX = 0.0f, dodgeY = 0.0f;
+  // Walking to a dodge spot and not moving (a body in the way: the dodge
+  // reads walls, not enemies): that way is barred for a second.
+  float lastX = 0.0f, lastY = 0.0f;
+  int stuckTicks = 0;
+  int barredTicks = 0;
+  float barredX = 0.0f, barredY = 0.0f;
 };
 
 struct CrewBrain::World {
@@ -377,7 +402,10 @@ void CrewBrain::update(const Players &players, const Enemies &enemies,
   world->dtMs = dtMs;
 
   // The crew roams the zone around the ship: bake that, with room to spare.
-  if (match.zoneRadius > 0.0f) {
+  // In an instance it walks a route: bake around it and its next pull.
+  if (instance) {
+    focusOnRoute(players, enemies);
+  } else if (match.zoneRadius > 0.0f) {
     nav.setFocus(match.shipX, match.shipY,
                  std::max(match.zoneRadius, 2000.0f) + 600.0f);
   }
@@ -410,6 +438,34 @@ void CrewBrain::update(const Players &players, const Enemies &enemies,
     }
   }
   crewTree->tickExactlyOnce();
+  if (std::getenv("GAMBIT_CREW_TRACE")) {
+    static float traceMs = 0.0f;
+    traceMs += dtMs;
+    if (traceMs >= 500.0f) {
+      traceMs = 0.0f;
+      auto t = players.find(tank);
+      if (t != players.end()) {
+        Hero *th = heroFor(t->second);
+        std::fprintf(stderr,
+                     "[crew] mode %d pull %u tank (%.0f,%.0f) spot %d "
+                     "(%.0f,%.0f) pack (%.0f,%.0f) cast %d v (%.0f,%.0f)\n",
+                     static_cast<int>(crewMode), pullId, t->second.x,
+                     t->second.y, th->hasSpot, th->spotX, th->spotY, packCx,
+                     packCy, t->second.castSlot, t->second.vx, t->second.vy);
+      }
+      for (const auto &[id, e] : enemies) {
+        if (!hostile(e) || e.targetPlayerId == 0 || e.targetPlayerId == tank)
+          continue;
+        std::fprintf(stderr,
+                     "[crew]   enemy %u on %u, %.0f from tank, threat %.0f "
+                     "top %.0f\n",
+                     id, e.targetPlayerId,
+                     t != players.end() ? dist(t->second.x, t->second.y, e.x, e.y)
+                                        : -1.0f,
+                     e.threatOf(tank), e.topThreat());
+      }
+    }
+  }
 }
 
 bool CrewBrain::chooseAnchor() {
@@ -548,10 +604,82 @@ bool CrewBrain::packEngaged() {
 
 bool CrewBrain::tankIsCpu() const { return tank != 0 && isCpu(tank); }
 
+void CrewBrain::focusOnRoute(const Players &players, const Enemies &enemies) {
+  const Player *lead = nullptr;
+  for (uint32_t id : {anchor, tank}) {
+    auto it = players.find(id);
+    if (id != 0 && it != players.end() && crewHero(it->second)) {
+      lead = &it->second;
+      break;
+    }
+  }
+  if (!lead) {
+    for (const auto &[id, p] : players) {
+      if (crewHero(p)) {
+        lead = &p;
+        break;
+      }
+    }
+  }
+  if (!lead)
+    return;
+  float tx = lead->x, ty = lead->y;
+  auto it = enemies.find(pullId);
+  if (pullId != 0 && it != enemies.end() && hostile(it->second)) {
+    tx = it->second.x;
+    ty = it->second.y;
+  }
+  const float d = dist(lead->x, lead->y, tx, ty);
+  const bool inside =
+      routeFocusR > 0.0f &&
+      dist(lead->x, lead->y, routeFocusX, routeFocusY) < routeFocusR - 900.0f &&
+      dist(tx, ty, routeFocusX, routeFocusY) < routeFocusR - 400.0f;
+  if (inside && routeFocusPull == pullId)
+    return;
+  routeFocusPull = pullId;
+  routeFocusX = (lead->x + tx) * 0.5f;
+  routeFocusY = (lead->y + ty) * 0.5f;
+  routeFocusR = d * 0.5f + 2000.0f;
+  nav.setFocus(routeFocusX, routeFocusY, routeFocusR);
+}
+
 bool CrewBrain::choosePull() {
   const Players &players = *world->players;
   const Enemies &enemies = *world->enemies;
   const Player &ref = players.at(anchor);
+  if (instance) {
+    // An instance: the planned route, pull by pull (INSTANCE_0_PACKS.md).
+    // The next pull is the lowest-numbered one with anything standing,
+    // wherever it is; the tank opens on its nearest mob, a waiting camp
+    // first. Skippable packs (pull 0) are fought only when they come.
+    int next = 0;
+    for (const auto &[id, e] : enemies) {
+      if (e.mob == Arena::InstanceMob::None || e.pull <= 0 || !hostile(e))
+        continue;
+      if (next == 0 || e.pull < next)
+        next = e.pull;
+    }
+    const Enemy *best = nullptr;
+    float bestScore = -1e9f;
+    for (const auto &[id, e] : enemies) {
+      if (e.pull != next || next == 0 || !hostile(e) ||
+          e.mob == Arena::InstanceMob::None || bannedEnemies.count(id))
+        continue;
+      float score = -dist(ref.x, ref.y, e.x, e.y);
+      if (e.campGuard)
+        score += 150.0f;
+      if (id == pullId)
+        score += 200.0f;
+      if (score > bestScore) {
+        bestScore = score;
+        best = &e;
+      }
+    }
+    pullId = best ? best->id : 0;
+    if (pullId)
+      crewMode = Crew::Mode::Pull;
+    return pullId != 0;
+  }
   // The CPU tank leads (it is the anchor): the nearest real pack within
   // reach of it, wherever the human is.
   const float radius = 1400.0f;
@@ -716,9 +844,14 @@ namespace {
 // already does).
 struct Harm {
   bool cone = false, zone = false;
+  // A straight band (Toxic Surge's lines): `radius` long, `halfWidth` to
+  // each side, judged on the hero's centre as the game does.
+  bool line = false;
+  float halfWidth = 0.0f;
   float x = 0.0f, y = 0.0f, dirX = 1.0f, dirY = 0.0f;
   float radius = 0.0f, halfAngleDeg = 180.0f;
   float landsMs = 0.0f;
+  uint8_t bossKind = 0;  // a boss tell's kind (31: a Flaying Sweep)
 };
 
 // As the game's hit tests (AbilitySystem::playersInCircle, playersInCone,
@@ -726,6 +859,12 @@ struct Harm {
 bool inHarm(const Harm &h, float px, float py, float margin) {
   const float R = Arena::Tuning::PLAYER_RADIUS + margin;
   const float dx = px - h.x, dy = py - h.y;
+  if (h.line) {
+    const float along = dx * h.dirX + dy * h.dirY;
+    const float across = std::fabs(dx * h.dirY - dy * h.dirX);
+    return along >= -margin && along <= h.radius + margin &&
+           across <= h.halfWidth + margin + 4.0f;
+  }
   const float d = std::hypot(dx, dy);
   if (!h.cone) return d <= h.radius + R;
   if (d > h.radius + R) return false;
@@ -746,6 +885,12 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
         !e.tell.active || e.tell.basic)
       continue;
     if (e.windupTotalMs - e.windupMs < CrewBrain::DODGE_REACTION_MS) continue;
+    // A Brood Hexer's plain Venom Bolt hits one hero anywhere in its 750
+    // reach: there is no ground to keep off, only a kick, sight or a heal.
+    // Kept as a harm, it held a hero outside the reach for good while two
+    // hexers took turns casting (the gate-room wipes). Its evolved bolt
+    // hits every hero in reach, and stays a harm.
+    if (e.mob == Arena::InstanceMob::BroodHexer && !e.evolved) continue;
     Harm h;
     h.cone = e.tell.cone;
     h.x = e.tell.x;
@@ -756,10 +901,33 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
     h.halfAngleDeg = e.tell.halfAngleDeg;
     h.landsMs = e.windupMs;
     out.push_back(h);
+    // Toxic Surge: the tell holds its first line; the others are evenly
+    // spread around it. Without them the crew walked into two lines in
+    // three (the Altar Chosen pulls).
+    if (e.mob == Arena::InstanceMob::Chosen && e.surgeArmed && h.cone) {
+      namespace Inst = Arena::Tuning::Inst;
+      // The lines are bands 45 wide each side, not cones: near the Chosen
+      // a cone of the same far width is a sliver, and a healer standing
+      // close took six lines he thought were clear (seed 44).
+      // They land on the channel's next whole second, not at its end.
+      const float run = e.windupTotalMs - e.windupMs;
+      // They land from where they were drawn (the tell), as a player sees.
+      out.back().line = true;
+      out.back().halfWidth = Inst::SURGE_LINE_HALF_WIDTH;
+      out.back().landsMs = 1000.0f * std::floor(run / 1000.0f + 1.0f) - run;
+      h = out.back();
+      for (int i = 1; i < Inst::SURGE_LINES; i++) {
+        const float a = 6.2831853f * i / Inst::SURGE_LINES;
+        Harm line = h;
+        line.dirX = h.dirX * std::cos(a) - h.dirY * std::sin(a);
+        line.dirY = h.dirX * std::sin(a) + h.dirY * std::cos(a);
+        out.push_back(line);
+      }
+    }
   }
   // A boss's extra telegraphs (Rivet Spray's cones, Oil Slick's line).
   for (const auto &[id, e] : enemies) {
-    if (!e.isBoss() || e.state == EnemyState::Dead)
+    if (e.boss.tells.empty() || e.state == EnemyState::Dead)
       continue;
     for (const Enemy::Boss::Tell &t : e.boss.tells) {
       if (!t.shape.active || t.totalMs - t.windupMs < CrewBrain::DODGE_REACTION_MS)
@@ -773,6 +941,7 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
       h.radius = t.shape.radius;
       h.halfAngleDeg = t.shape.halfAngleDeg;
       h.landsMs = t.windupMs;
+      h.bossKind = t.kind;
       out.push_back(h);
     }
   }
@@ -907,7 +1076,10 @@ void CrewBrain::holdCasts(const Player &me, ClientInputPacket &input) const {
     // so only the exact chord is that button.
     const bool pressed =
         kit->twelveSlot ? input.buttons == b : (input.buttons & b) == b;
-    if (pressed && (me.buttons & b) != b)
+    // A fresh press, or a held one that would start a new cast (a held
+    // button repeats: Zephyr holds Gale, and stood still in Rivet Spray's
+    // cone casting another). A cast already under way is the dodge's call.
+    if (pressed && ((me.buttons & b) != b || me.castSlot < 0))
       input.buttons &= static_cast<uint8_t>(kit->twelveSlot ? 0 : ~b);
   }
 }
@@ -915,9 +1087,44 @@ void CrewBrain::holdCasts(const Player &me, ClientInputPacket &input) const {
 bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
                       float &y) {
   Hero *hero = heroFor(me);
+  const bool wasDodging = hero->dodging;
   hero->dodging = false;
   if (!me.isAlive()) return false;
+  if (hero->barredTicks > 0) hero->barredTicks--;
+  // Stuck: last tick walked toward the spot, and stood where it was. A
+  // healer pushed into a Bleeder's body for four seconds in its blood
+  // pool, the spot behind it clear on the map (seed 27).
+  if (wasDodging && hero->hasDodge && me.castSlot < 0 &&
+      me.speedMult > 0.01f && dist(me.x, me.y, hero->lastX, hero->lastY) < 0.5f) {
+    if (++hero->stuckTicks >= 15) {
+      const float bx = hero->dodgeX - me.x, by = hero->dodgeY - me.y;
+      const float bl = std::max(1.0f, std::hypot(bx, by));
+      hero->barredX = bx / bl;
+      hero->barredY = by / bl;
+      hero->barredTicks = 60;
+      hero->hasDodge = false;
+      hero->stuckTicks = 0;
+    }
+  } else {
+    hero->stuckTicks = 0;
+  }
+  hero->lastX = me.x;
+  hero->lastY = me.y;
+  auto barred = [&](float cx, float cy) {
+    if (hero->barredTicks <= 0) return false;
+    const float vx = cx - me.x, vy = cy - me.y;
+    const float vl = std::hypot(vx, vy);
+    return vl > 1.0f && (vx * hero->barredX + vy * hero->barredY) / vl > 0.7f;
+  };
   std::vector<Harm> harms = harmsAround(enemies, combat);
+  // Branded by the Altar Fiend: a Flaying Sweep is the cure, not a harm.
+  if (const Enemy *boss = activeBoss(enemies)) {
+    if (boss->boss.brandStacks(me.id) > 0) {
+      harms.erase(std::remove_if(harms.begin(), harms.end(),
+                                 [](const Harm &h) { return h.bossKind == 31; }),
+                  harms.end());
+    }
+  }
   // A harm nobody here could leave within a step (Blood Toll's 900) is
   // taken, not dodged: leave it out, or nowhere would ever be clear.
   harms.erase(std::remove_if(
@@ -944,7 +1151,14 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
     else
       soonest = std::min(soonest, h.landsMs);
   }
-  const float speed = std::max(1.0f, me.moveSpeed * me.speedMult);
+  // A cast plants the hero (speed 0) until a move cancels it: cost the
+  // walk at walking pace, plus the tick or two the cancel takes. Read as
+  // 0, it made every telegraph look too late to leave, and a healer stood
+  // in Rivet Spray finishing a 2.5 s heal at 41% health.
+  const bool planted = me.castSlot >= 0 && me.speedMult <= 0.01f;
+  const float speed =
+      std::max(1.0f, me.moveSpeed * (planted ? 1.0f : me.speedMult));
+  const float cancelMs = planted ? 50.0f : 0.0f;
   // A spot clear of everything, walkable, as near as can be; toward the
   // fight spot when two are about as near.
   // Where the navmesh reaches, it must agree; it is baked around the ship,
@@ -970,12 +1184,56 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
     }
     return true;
   };
+  // Death Coil (the Brood Overlord): a tether on you hurts until it snaps
+  // at OVL_COIL_SNAP_RANGE. That reach is past any dodge step, so it is
+  // dropped from the harms above; walk straight out of it instead, as a
+  // player would, a little to the side when a wall is in the way.
+  if (const Enemy *boss = activeBoss(enemies)) {
+    const Enemy::Boss &b = boss->boss;
+    bool tethered = false;
+    for (const Enemy::Boss::Tether &t : b.tethers) {
+      tethered |= b.phase == Enemy::BossPhase::Coil && t.live &&
+                  t.playerId == me.id;
+    }
+    if (tethered) {
+      const float out = Arena::Tuning::Inst::OVL_COIL_SNAP_RANGE + 60.0f;
+      float ax = me.x - boss->x, ay = me.y - boss->y;
+      const float al = std::hypot(ax, ay);
+      const float a0 = al > 1.0f ? std::atan2(ay, ax) : 0.0f;
+      // Straight out first; then round the ring, all the way to the far
+      // side past the boss when a wall is behind (a striker backed against
+      // the pit wall stood in her tether for the whole 8 s, seed 10).
+      static const float TURNS[] = {0.0f,  0.35f,  -0.35f, 0.7f,  -0.7f,
+                                    1.05f, -1.05f, 1.57f,  -1.57f, 2.09f,
+                                    -2.09f, 2.62f, -2.62f, 3.14f};
+      for (float turn : TURNS) {
+        const float cx = boss->x + std::cos(a0 + turn) * out;
+        const float cy = boss->y + std::sin(a0 + turn) * out;
+        if (!standable(cx, cy) || barred(cx, cy)) continue;
+        x = cx;
+        y = cy;
+        hero->dodging = true;
+        hero->hasDodge = true;
+        hero->dodgeX = cx;
+        hero->dodgeY = cy;
+        trace[me.id].why = "dodge: snapping a Death Coil tether";
+        return true;
+      }
+    }
+  }
   if (!inAny) {
     // Out of it: do not walk back in while it is up. Wait at the dodge
     // spot (or here) for it to land; fighting from there is fine.
+    // Nor walk back through it: the straight way to the goal counts too.
+    // A healer stepped out of Rivet Spray's cone, was let go toward his
+    // spot on the far side, and walked back in as it landed.
     bool goalHarmed = false;
     for (const Harm &h : harms) {
-      if (inHarm(h, x, y, 0.0f)) goalHarmed = true;
+      for (int k = 1; k <= 8 && !goalHarmed; k++) {
+        const float f = k / 8.0f;
+        if (inHarm(h, me.x + (x - me.x) * f, me.y + (y - me.y) * f, 0.0f))
+          goalHarmed = true;
+      }
     }
     if (!goalHarmed) {
       hero->hasDodge = false;
@@ -996,7 +1254,8 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
   if (hero->hasDodge) {
     // Keep last tick's spot while it is still safe (no zig-zag).
     const float d = dist(me.x, me.y, hero->dodgeX, hero->dodgeY);
-    if (d <= DODGE_MAX_STEP && safe(hero->dodgeX, hero->dodgeY)) {
+    if (d <= DODGE_MAX_STEP && safe(hero->dodgeX, hero->dodgeY) &&
+        !barred(hero->dodgeX, hero->dodgeY)) {
       bestX = hero->dodgeX;
       bestY = hero->dodgeY;
       bestD = d;
@@ -1010,7 +1269,7 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
         const float ang = 6.2831853f * k / 16;
         const float cx = me.x + std::cos(ang) * ring;
         const float cy = me.y + std::sin(ang) * ring;
-        if (!safe(cx, cy)) continue;
+        if (!safe(cx, cy) || barred(cx, cy)) continue;
         const float toward =
             hero->hasSpot ? dist(cx, cy, hero->spotX, hero->spotY) : 0.0f;
         const float cost = ring + 0.25f * toward;
@@ -1027,7 +1286,7 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
   }
   hero->hasDodge = false;
   if (best >= 1e9f) return false;  // nowhere clear within reach: take it
-  const float walkMs = 1000.0f * bestD / speed;
+  const float walkMs = 1000.0f * bestD / speed + cancelMs;
   // A telegraph we cannot get out of in time: keep fighting (unless a
   // zone is hurting us too).
   if (!inZone && walkMs > soonest) return false;
@@ -1080,7 +1339,7 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     for (const auto &[id, e] : enemies) {
       if (e.state == EnemyState::Dead || e.targetPlayerId == 0 ||
           e.targetPlayerId == me.id || Arena::isCivilian(e.type) ||
-          Arena::isPrisoner(e.type))
+          e.isPrisoner())
         continue;
       auto victim = players.find(e.targetPlayerId);
       if (victim == players.end() || !crewHero(victim->second))
@@ -1185,7 +1444,24 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     const Enemy::Boss &b = boss->boss;
     // Refit: everyone soaks an Overload Cell, one each (by id order, the
     // nearest cell nobody earlier in the order took).
-    if (b.phase == Enemy::BossPhase::Refit && !b.cells.empty()) {
+    const bool rite = boss->mob == Arena::InstanceMob::AltarFiend;
+    // The Altar Fiend's Flaying Sweep: a branded hero steps into it.
+    if (rite && b.brandStacks(me.id) > 0) {
+      for (const Enemy::Boss::Tell &t : b.tells) {
+        if (t.kind != 31)
+          continue;
+        x = t.shape.x + t.shape.dirX * t.shape.radius * 0.45f;
+        y = t.shape.y + t.shape.dirY * t.shape.radius * 0.45f;
+        hero->spotX = x;
+        hero->spotY = y;
+        hero->hasSpot = true;
+        hero->spotTicks = 3;
+        trace[me.id].why = "boss: take the Flaying Sweep (clears Hellbrand)";
+        return true;
+      }
+    }
+    // Refit's Overload Cells and the Altar Rite's beams: soak one each.
+    if ((b.phase == Enemy::BossPhase::Refit || rite) && !b.cells.empty()) {
       std::vector<const Player *> order;
       for (const auto &[id, p] : players) {
         if (crewHero(p))
@@ -1214,7 +1490,8 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
           hero->spotY = y;
           hero->hasSpot = true;
           hero->spotTicks = 3;
-          trace[me.id].why = "boss: soak an Overload Cell";
+          trace[me.id].why =
+              rite ? "boss: block an Altar Rite beam" : "boss: soak an Overload Cell";
           return true;
         }
       }
@@ -1275,8 +1552,14 @@ void CrewBrain::steer(const Player &me, bool go, float x, float y,
   input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   input.moveX = input.moveY = 0;
   const float d = dist(me.x, me.y, x, y);
-  // Arrive, and only set off again once the spot has moved away.
-  if (hero->arrived ? d > 48.0f : d > 16.0f)
+  // Arrive, and only set off again once the spot has moved away. A hero
+  // still in harm sets off at once and goes all the way: the dodge spot is
+  // often a 40 step with 10 to spare, and a healer stood in a ground zone
+  // to his death for the 48 (seed 45), and in Rivet Spray for the 16
+  // (seed 20). Waiting a telegraph out, out of harm, keeps the 16: closer,
+  // heroes jittered round the spot and every step cancelled a cast.
+  const bool escaping = direct && hero->dodging;
+  if (escaping ? d > 3.0f : hero->arrived ? d > 48.0f : d > 16.0f)
     hero->arrived = false;
   else
     hero->arrived = true;
@@ -1371,6 +1654,25 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   bb.set("tUnengaged",
          target && target->targetPlayerId == 0 && !target->targetShip);
   bb.set("pulling", target && order.pullId == target->id);
+  // A leap to the target (Volgore's Reaver's Cleave) would land in harm:
+  // an enemy's ground zone or a telegraph. A player waits for the target
+  // to step out, or walks; the leap put the tank back in Acid Splash
+  // puddles he had just walked out of (seed 1).
+  bool landHarmed = false;
+  if (target) {
+    float lx = me.x - target->x, ly = me.y - target->y;
+    const float l = std::max(1.0f, std::hypot(lx, ly));
+    const float back = target->radius + Arena::Tuning::PLAYER_RADIUS + 4.0f;
+    lx = target->x + lx / l * back;
+    ly = target->y + ly / l * back;
+    for (const Harm &h : harmsAround(enemies, combat)) {
+      if (inHarm(h, lx, ly, 0.0f)) {
+        landHarmed = true;
+        break;
+      }
+    }
+  }
+  bb.set("landHarmed", landHarmed);
   hero->aims["self"] = {me.x, me.y};
   hero->aimAlly.clear();
   hero->aimAlly["self"] = me.id;
@@ -1381,7 +1683,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
 
   if (me.characterId == Arena::CharacterId::Volgore) {
     const float reach = Arena::volgoreReach(me.resource);
-    int near = 0, casters = 0, looseCount = 0, outer = 0;
+    int near = 0, casters = 0, looseCount = 0, outer = 0, hookable = 0;
     float ox = 0.0f, oy = 0.0f;
     const Enemy *loose = nullptr;
     const Enemy *crush = nullptr;
@@ -1389,7 +1691,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     std::unordered_map<uint32_t, int> onAlly;
     for (const auto &[id, e] : enemies) {
       if (e.state == EnemyState::Dead || Arena::isCivilian(e.type) ||
-          Arena::isPrisoner(e.type)) {
+          e.isPrisoner()) {
         continue;
       }
       const float d = dist(me.x, me.y, e.x, e.y) - e.radius;
@@ -1413,6 +1715,13 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       auto victim = players.find(e.targetPlayerId);
       if (victim != players.end() && victim->first != me.id) {
         onAlly[victim->first]++;
+        // Taunt only what hitting will not take back: out of his swing,
+        // or on an ally who cannot wait for it (a human, 2026-12-14).
+        if (d <= 2.0f * reach &&
+            (d > reach || victim->second.health <
+                              0.5f * victim->second.maxHealth)) {
+          hookable++;
+        }
         if (d <= 2.0f * reach) {
           if (!loose || d < dist(me.x, me.y, loose->x, loose->y))
             loose = &e;
@@ -1434,6 +1743,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("near", static_cast<double>(near));
     bb.set("casters", static_cast<double>(casters));
     bb.set("loose", static_cast<double>(looseCount));
+    bb.set("hookable", static_cast<double>(hookable));
     bb.set("outer", static_cast<double>(outer));
     if (outer > 0)
       hero->aims["outerCenter"] = {ox / outer, oy / outer};
@@ -1690,8 +2000,50 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
               dist(p.x, p.y, e.x, e.y) <= Inst::TOLL_RANGE)
             book(pid, Inst::TOLL_DAMAGE * mult);
         }
+      } else if (e.special == 3) {
+        // Unstable Pulse: everyone within its reach.
+        for (const auto &[pid, p] : players) {
+          if (!p.isDead() && p.characterId != 0 &&
+              dist(p.x, p.y, e.x, e.y) <= Inst::PULSE_RADIUS)
+            book(pid, Inst::PULSE_DAMAGE);
+        }
       } else if (e.targetPlayerId != 0) {
         book(e.targetPlayerId, e.damage * (e.heavyBlow ? 2.0f : 1.0f));
+      }
+    }
+    // A boss's telegraphs that have not landed: Piston Stomp (everyone),
+    // Rivet Spray and Oil Slick (whoever is in the cone). The healer reads
+    // them too (instance 0 tuning, 2026-12-13: Isaac used to die first to a
+    // Stomp and a Spray together, having seen neither coming).
+    for (const auto &[eid, e] : enemies) {
+      if (!e.isBoss() || e.state == EnemyState::Dead)
+        continue;
+      const float rate = (e.boss.overclocked ? Inst::JUG_OVERCLOCK_DAMAGE : 1.0f) *
+                         (e.boss.overdrive ? Inst::JUG_OVERDRIVE_DAMAGE : 1.0f);
+      for (const Enemy::Boss::Tell &t : e.boss.tells) {
+        if (t.windupMs <= 0.0f)
+          continue;
+        const float dmg = (t.kind == 3   ? Inst::JUG_STOMP_DAMAGE
+                           : t.kind == 1 ? Inst::JUG_SPRAY_DAMAGE
+                                         : Inst::JUG_SLICK_DAMAGE) *
+                          rate;
+        const float cosHalf =
+            std::cos(t.shape.halfAngleDeg * 3.14159f / 180.0f);
+        for (const auto &[pid, p] : players) {
+          if (p.isDead() || p.characterId == 0)
+            continue;
+          if (t.kind != 3) {
+            const float dx = p.x - t.shape.x, dy = p.y - t.shape.y;
+            const float d = std::hypot(dx, dy);
+            if (d > t.shape.radius ||
+                (d >= 1.0f &&
+                 (dx * t.shape.dirX + dy * t.shape.dirY) / d < cosHalf))
+              continue;
+          }
+          incoming[pid] += dmg;
+          auto l = landIn.find(pid);
+          landIn[pid] = l == landIn.end() ? t.windupMs : std::min(l->second, t.windupMs);
+        }
       }
     }
     const Player *spike = nullptr;
@@ -1994,6 +2346,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("ttd", static_cast<double>(std::min(dangerTtd, 99.0f)));
     bb.set("dangerTank", danger && danger->id == tank);
     bb.set("dangerOther", danger && danger->id != me.id);
+    bb.set("dangerSelf", danger && danger->id == me.id);
     bb.set("dangerHp", static_cast<double>(danger ? frac(*danger) : 1.0f));
     bb.set("dangerSaved", danger && hero->savedMs[danger->id] > 0.0f);
     // The heal he is casting is on the ally in danger (Answered Prayer
@@ -2034,6 +2387,16 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("spikePct", static_cast<double>(spikePct));
     bb.set("spikeOfMax", static_cast<double>(
         spike ? incoming[spike->id] / std::max(1.0f, spike->maxHealth) : 0.0f));
+    // Could Isaac stand the hit himself? Intercession makes the blow his: not
+    // when it, with whatever else is on him, would put him down (instance 0
+    // tuning, 2026-12-13: he used to leap into a Sweeping Breath and die
+    // first in every crew that lost anyone).
+    {
+      const float onMe = incoming.count(me.id) ? incoming[me.id] : 0.0f;
+      const float onThem = spike ? incoming[spike->id] : 0.0f;
+      bb.set("spikeSurvivable",
+             spike && (me.health + me.shield) - onMe > 2.0f * onThem);
+    }
     bb.set("spikeIn", static_cast<double>(spike ? landIn[spike->id] / 1000.0f : 99.0f));
     bb.set("spikeTank", spike && spike->id == tank);
     bb.set("spikeSelf", spike && spike->id == me.id);
@@ -2149,7 +2512,8 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       if (dist(p.x, p.y, hero->aims["spike"].first, hero->aims["spike"].second) < 1.0f)
         hero->savedMs[pid] = 4000.0f;
     }
-    hero->savedMs[hero->dangerId] = 4000.0f;
+    // Only the one it went on: whoever is in danger now may be someone
+    // else, and still needs a save of their own.
   }
   return true;
 }

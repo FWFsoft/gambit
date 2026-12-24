@@ -7,6 +7,7 @@
 
 #include "Effect.h"
 #include "Logger.h"
+#include "Prompts.h"
 #include "Text.h"
 
 namespace {
@@ -103,6 +104,13 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
     case PacketType::PlayerLeft: {
       PlayerLeftPacket packet = deserializePlayerLeft(e.data, e.size);
       playerViews.erase(packet.playerId);
+      cursors.erase(packet.playerId);
+      break;
+    }
+    case PacketType::LobbyCursor: {
+      if (e.size != LOBBY_CURSOR_SIZE) break;
+      const LobbyCursorPacket packet = deserializeLobbyCursor(e.data, e.size);
+      cursors[packet.playerId] = packet;
       break;
     }
     case PacketType::HelpPing: {
@@ -120,6 +128,50 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
       pings.push_back(ping);
       break;
     }
+    case PacketType::CombatLog: {
+      const CombatLogPacket packet = deserializeCombatLog(e.data, e.size);
+      LogLine line;
+      line.kind = packet.kind;
+      line.heroId = packet.heroId;
+      line.otherId = packet.sourceId;
+      line.amount = packet.amount;
+      line.healthAfter = packet.healthAfter;
+      line.who = packet.who;
+      line.what = packet.what;
+      addLogLine(line);
+      // Damage taken, by what dealt it, for the meters.
+      std::string source;
+      switch (packet.kind) {
+        case CombatLogKind::Hit:
+          source = line.what.empty() ? line.who : line.who + ": " + line.what;
+          break;
+        case CombatLogKind::Dot:
+          source = Text::fmt(Text::Id::MeterTakenDot, {{"effect", line.what}});
+          break;
+        case CombatLogKind::Shared:
+          source = Text::cstr(Text::Id::MeterTakenShared);
+          break;
+        default:
+          source = Text::cstr(Text::Id::MeterTakenOther);
+          break;
+      }
+      meterNumbers.addTaken(packet.heroId, source, packet.amount, nowSeconds());
+      if (packet.healthAfter <= 0.0f) {
+        // The hit that downed them: the recap's headline, and what they
+        // still had ready (the last state the server sent).
+        line.kind = LOG_DOWN;
+        addLogLine(line);
+        auto hero = playerViews.find(packet.heroId);
+        downCooldowns[packet.heroId] = hero == playerViews.end()
+                                           ? std::vector<CooldownAtDown>{}
+                                           : longCooldowns(hero->second.state);
+      }
+      break;
+    }
+    case PacketType::MeterLedger:
+      meterNumbers.setLedger(deserializeMeterLedger(e.data, e.size),
+                             nowSeconds());
+      break;
     case PacketType::GameEvent:
       eventCount++;
       onGameEvent(deserializeGameEvent(e.data, e.size));
@@ -209,6 +261,14 @@ void ArenaClient::meterAdd(uint32_t by, float damage, float healing) {
 
 void ArenaClient::onGameEvent(const GameEventPacket& p) {
   VfxTheme theme = static_cast<VfxTheme>(p.param2);
+  // An enemy's warning marker: the one-time prompts may want to say so. Only
+  // the red ones: heroes mark their own leaps with other colours.
+  if ((p.kind == GameEventKind::TelegraphCircle ||
+       p.kind == GameEventKind::TelegraphCone) &&
+      theme == VfxTheme::Danger) {
+    EventBus::instance().publish(
+        Prompts::PromptTriggerEvent{Prompts::Trigger::FirstTelegraph});
+  }
 
   switch (p.kind) {
     case GameEventKind::AbilityCast: {
@@ -256,6 +316,57 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       text.color = 0xFF60D8FF;
       text.size = 22.0f;
       text.lifeMs = 1600.0f;
+      texts.push_back(text);
+      break;
+    }
+
+    case GameEventKind::RoleMoment: {
+      // Each role's best moment, for everyone: they are rare (an opening
+      // burst and a clean pull at most once a fight, saves seldom), and
+      // seeing a crewmate's is the point ("when I win, we win").
+      auto nameOf = [&](uint32_t id) -> std::string {
+        auto it = playerViews.find(id);
+        const Arena::KitInfo* kit =
+            it != playerViews.end() ? Arena::kitInfo(it->second.state.characterId)
+                                    : nullptr;
+        return kit ? kit->name : "";
+      };
+      Text::Id title = Text::Id::BannerRoleBurstTitle, sub = Text::Id::BannerRoleBurstSub,
+               floatText = Text::Id::FloatRoleBurst;
+      uint32_t colour = 0xFF4A6CFF;  // the Striker's warm red-orange (ABGR)
+      if (p.param == RoleMoment::Save) {
+        title = Text::Id::BannerRoleSaveTitle;
+        sub = Text::Id::BannerRoleSaveSub;
+        floatText = Text::Id::FloatRoleSave;
+        colour = 0xFFA8F070;  // the heal's mint
+      } else if (p.param == RoleMoment::Pull) {
+        title = Text::Id::BannerRolePullTitle;
+        sub = Text::Id::BannerRolePullSub;
+        floatText = Text::Id::FloatRolePull;
+        colour = 0xFFF0D8B0;  // steel blue
+      } else if (p.param != RoleMoment::Burst) {
+        break;
+      }
+      std::string line;
+      if (p.param == RoleMoment::Burst) {
+        line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
+                               {"damage", Text::num(p.value, 0)}});
+      } else if (p.param == RoleMoment::Save) {
+        line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
+                               {"ally", nameOf(p.extraId)}});
+      } else {
+        line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
+                               {"count", static_cast<int>(p.value)},
+                               {"seconds", Text::num(p.value2, 1)}});
+      }
+      pushBanner(Text::get(title), line, colour, 2200.0f);
+      FloatText text;
+      text.x = p.x;
+      text.y = p.y - 110.0f;
+      text.text = Text::get(floatText);
+      text.color = colour;
+      text.size = 26.0f;
+      text.lifeMs = 1800.0f;
       texts.push_back(text);
       break;
     }
@@ -477,6 +588,14 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
 
     case GameEventKind::Heal: {
       auto healed = playerViews.find(p.sourceId);
+      if (healed != playerViews.end() && !p.sourceIsEnemy) {
+        LogLine line;
+        line.kind = LOG_HEAL;
+        line.heroId = p.sourceId;
+        line.otherId = p.extraId;
+        line.amount = p.value;
+        addLogLine(line);
+      }
       if (healed != playerViews.end()) {
         healed->second.rollHealed += p.value;
         healed->second.rollHealedQuietMs = 0.0f;
@@ -895,4 +1014,123 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
                                      return b.ageMs >= b.lifeMs;
                                    }),
                     bannerQueue.end());
+}
+
+void ArenaClient::addLogLine(LogLine line) {
+  line.atMs = timeMs;
+  logLines.push_back(std::move(line));
+  while (logLines.size() > LOG_MAX) logLines.pop_front();
+}
+
+std::vector<ArenaClient::CooldownAtDown>
+ArenaClient::longCooldowns(const PlayerState &state) {
+  std::vector<CooldownAtDown> out;
+  const Arena::KitInfo *kit = Arena::kitInfo(state.characterId);
+  if (!kit)
+    return out;
+  for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
+    const Arena::AbilityInfo *ability = Arena::slotAbility(*kit, slot);
+    if (slot == 0 || !ability || ability->cooldownMs < RECAP_COOLDOWN_MS)
+      continue;
+    out.push_back({ability->name, state.cooldowns[slot] * 10.0f});
+  }
+  std::stable_sort(out.begin(), out.end(),
+                   [](const CooldownAtDown &a, const CooldownAtDown &b) {
+                     return a.leftMs < b.leftMs;
+                   });
+  return out;
+}
+
+std::vector<ArenaClient::CooldownAtDown>
+ArenaClient::cooldownsAtDown(uint32_t heroId) const {
+  auto it = downCooldowns.find(heroId);
+  return it == downCooldowns.end() ? std::vector<CooldownAtDown>{} : it->second;
+}
+
+std::string ArenaClient::recapSource(const LogLine &line) {
+  if (!line.who.empty() && !line.what.empty())
+    return line.who + ": " + line.what;
+  if (!line.who.empty())
+    return line.who;
+  if (!line.what.empty())
+    return line.what;
+  return Text::cstr(line.kind == CombatLogKind::Shared ? Text::Id::LogShared
+                                                       : Text::Id::LogOther);
+}
+
+ArenaClient::Recap ArenaClient::recapOf(uint32_t heroId) const {
+  Recap r;
+  auto down =
+      std::find_if(logLines.rbegin(), logLines.rend(), [&](const LogLine &l) {
+        return l.kind == LOG_DOWN && l.heroId == heroId;
+      });
+  if (down == logLines.rend())
+    return r;
+  r.down = true;
+  r.killingBlow = recapSource(*down);
+  r.killingAmount = down->amount;
+  r.cooldowns = cooldownsAtDown(heroId);
+  float maxHealth = 0.0f;
+  if (auto hero = playerViews.find(heroId); hero != playerViews.end()) {
+    maxHealth = hero->second.state.maxHealth;
+  }
+  // Damage by source and the biggest hit, over the last 5 s.
+  const std::vector<LogLine> hits = deathRecap(heroId, RECAP_WINDOW_MS);
+  std::vector<const LogLine *> taken;
+  for (const LogLine &l : hits) {
+    if (l.kind == LOG_HEAL)
+      continue;
+    taken.push_back(&l);
+    const std::string from = recapSource(l);
+    auto it = std::find_if(r.sources.begin(), r.sources.end(),
+                           [&](const auto &kv) { return kv.first == from; });
+    if (it == r.sources.end()) {
+      r.sources.emplace_back(from, l.amount);
+    } else {
+      it->second += l.amount;
+    }
+    if (l.amount > r.biggest) {
+      r.biggest = l.amount;
+      r.biggestFrom = from;
+    }
+  }
+  std::stable_sort(
+      r.sources.begin(), r.sources.end(),
+      [](const auto &a, const auto &b) { return a.second > b.second; });
+  // Health 5 s .. 0 s before: what each hit left (the log's own numbers);
+  // before the first hit in the window, what that hit found.
+  for (int k = 0; k < 5; k++) {
+    const float at = down->atMs - (5 - k) * 1000.0f;
+    float health = -1.0f;
+    for (const LogLine *l : taken) {
+      if (l->atMs <= at && l->healthAfter >= 0.0f)
+        health = l->healthAfter;
+    }
+    if (health < 0.0f) {
+      health = taken.empty() ? maxHealth
+                             : std::max(0.0f, taken.front()->healthAfter) +
+                                   taken.front()->amount;
+    }
+    r.hpTrail[k] =
+        maxHealth > 0.0f ? std::clamp(health / maxHealth, 0.0f, 1.0f) : 0.0f;
+  }
+  r.hpTrail[5] = 0.0f;
+  return r;
+}
+
+std::vector<ArenaClient::LogLine> ArenaClient::deathRecap(uint32_t heroId,
+                                                          float windowMs) const {
+  std::vector<LogLine> out;
+  auto down = std::find_if(logLines.rbegin(), logLines.rend(),
+                           [&](const LogLine& l) {
+                             return l.kind == LOG_DOWN && l.heroId == heroId;
+                           });
+  if (down == logLines.rend()) return out;
+  const float until = down->atMs;
+  for (const LogLine& l : logLines) {
+    if (l.heroId != heroId || l.kind == LOG_DOWN) continue;
+    if (l.atMs < until - windowMs || l.atMs > until) continue;
+    out.push_back(l);
+  }
+  return out;
 }

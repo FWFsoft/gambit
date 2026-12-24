@@ -16,6 +16,8 @@ using Arena::EnemyTier;
 using Arena::Genus;
 
 namespace {
+// An instance mob (INSTANCE_0.md): it wears a body, not the body's rules.
+bool isInstanceMob(const Enemy& e) { return e.mob != Arena::InstanceMob::None; }
 
 constexpr float DEAD_LINGER_MS = 1200.0f;  // corpse stays for the death anim
 constexpr float ENEMY_TERRAIN_RADIUS = 16.0f;  // body size against terrain
@@ -60,6 +62,8 @@ void EnemySystem::spawnAllEnemies() {
     SpawnOptions options;
     options.campGuard = true;
     options.elite = spawnPoint.elite;
+    // An instance mob on the Warden's body drags no prisoners.
+    if (spawnPoint.mob != Arena::InstanceMob::None) options.prisoners = 0;
     uint32_t id = spawn(spawnPoint.type, spawnPoint.x, spawnPoint.y, options);
     enemies[id].spawnIndex = static_cast<uint32_t>(i);
     if (spawnPoint.mob != Arena::InstanceMob::None) {
@@ -447,10 +451,94 @@ void EnemySystem::resolveBruiser(Enemy& enemy, float damage, float dirX,
                                 T::BRUISER_WEAKENED, selfId);
           combat->applyToPlayer(victim, EffectType::Vulnerable,
                                 T::BRUISER_VULNERABLE, selfId);
+          // The first squishy it catches, it grabs (at most once a while).
+          Enemy* self = find(selfId);
+          if (self && self->grabbedId == 0 && self->grabCooldownMs <= 0.0f &&
+              !victim.isDead()) {
+            self->grabbedId = victim.id;
+            self->grabMs = T::BRUISER_GRAB_MS;
+            self->grabHealth = self->health;
+            self->grabSlamDamage = damage * T::BRUISER_SLAM_MULT;
+            self->bruiserGrabs++;
+            combat->applyToPlayer(victim, EffectType::Stunned, 1, selfId,
+                                  T::BRUISER_GRAB_MS + 100.0f);
+            // The tell: where a Defender must stand to break it, and when
+            // the slam lands.
+            combat->fxTelegraphCircle(
+                self->x, self->y,
+                self->radius + T::PLAYER_RADIUS + T::BRUISER_GRAB_RESCUE_REACH,
+                T::BRUISER_GRAB_MS, VfxTheme::Danger);
+          }
         }
         if (victim.isDead()) downs++;
       });
   if (Enemy* still = find(selfId)) still->bruiserDowns += downs;
+}
+
+void EnemySystem::releaseGrab(Enemy& enemy, Player* victim, bool broken) {
+  namespace T = Arena::Tuning;
+  if (victim && combat) {
+    combat->effects().removeEffect(victim->id, false, EffectType::Stunned);
+  }
+  if (broken) {
+    enemy.bruiserGrabsBroken++;
+    if (combat) combat->fxRing(enemy.x, enemy.y, enemy.radius + 40.0f,
+                               VfxTheme::Steel);
+  }
+  enemy.grabbedId = 0;
+  enemy.grabMs = 0.0f;
+  enemy.grabCooldownMs = T::BRUISER_GRAB_COOLDOWN_MS;
+}
+
+bool EnemySystem::updateBruiserGrab(
+    Enemy& enemy, std::unordered_map<uint32_t, Player>& players, bool canAct,
+    float deltaTime) {
+  namespace T = Arena::Tuning;
+  enemy.grabCooldownMs = std::max(0.0f, enemy.grabCooldownMs - deltaTime);
+  if (enemy.grabbedId == 0) return false;
+  auto it = players.find(enemy.grabbedId);
+  Player* victim = it != players.end() ? &it->second : nullptr;
+  if (!victim || victim->isDead() || !combat ||
+      !combat->isTargetable(*victim)) {
+    releaseGrab(enemy, victim, false);
+    return false;
+  }
+  // What breaks the hold: a stun, enough damage, or a hero who stands firm
+  // shouldering in.
+  bool broken = !canAct ||
+                enemy.grabHealth - enemy.health >= T::BRUISER_GRAB_BREAK_DAMAGE;
+  if (!broken) {
+    const float reach = enemy.radius + T::PLAYER_RADIUS + T::BRUISER_GRAB_RESCUE_REACH;
+    for (const auto& [id, p] : players) {
+      if (id == victim->id || p.isDead() || p.characterId == 0) continue;
+      if (!standsFirm(p)) continue;
+      if (distance(enemy.x, enemy.y, p.x, p.y) <= reach) {
+        broken = true;
+        break;
+      }
+    }
+  }
+  if (broken) {
+    releaseGrab(enemy, victim, true);
+    return false;
+  }
+  enemy.vx = enemy.vy = 0.0f;
+  enemy.grabMs -= deltaTime;
+  if (enemy.grabMs > 0.0f) return true;
+  // The slam.
+  const uint32_t selfId = enemy.id;
+  combat->fxBurst(victim->x, victim->y, 90.0f, VfxTheme::Blood);
+  const float dealt = combat->damagePlayer(*victim, enemy.grabSlamDamage, selfId,
+                                           DamageFlag::Melee);
+  if (dealt > 0.0f) {
+    woundPlayer(enemy.type, selfId, *victim, T::BRUISER_SLAM_WOUND);
+  }
+  Enemy* still = find(selfId);
+  if (!still) return false;
+  still->bruiserSlams++;
+  if (victim->isDead()) still->bruiserDowns++;
+  releaseGrab(*still, victim, false);
+  return false;
 }
 
 void EnemySystem::resetCamps() {
@@ -480,7 +568,7 @@ Enemy* EnemySystem::find(uint32_t enemyId) {
 int EnemySystem::livingCount() const {
   int count = 0;
   for (const auto& [id, enemy] : enemies) {
-    if (enemy.state != EnemyState::Dead && !Arena::isPrisoner(enemy.type))
+    if (enemy.state != EnemyState::Dead && !enemy.isPrisoner())
       count++;
   }
   return count;
@@ -496,6 +584,7 @@ void EnemySystem::update(float deltaTime,
                          std::unordered_map<uint32_t, Player>& players,
                          EffectManager* effectManager) {
   accumulatedTime += deltaTime;
+  venomBursts(players);
 
   // Corpses linger briefly so clients can play the death animation.
   for (auto it = enemies.begin(); it != enemies.end();) {
@@ -528,6 +617,7 @@ void EnemySystem::update(float deltaTime,
     updateEnemy(it->second, players, deltaTime, effectManager);
     it = enemies.find(id);
     if (it != enemies.end() && it->second.state != EnemyState::Dead) {
+      creditControl(it->second, players, effectManager, deltaTime);
       blockOnHeroes(it->second, players, effectManager);
     }
     // A cast that left its windup without finishing was interrupted.
@@ -556,7 +646,7 @@ EnemySystem::Target EnemySystem::pickTarget(
     float best = 400.0f;
     for (const auto& [id, other] : enemies) {
       if (id == enemy.id || other.state == EnemyState::Dead ||
-          Arena::isPrisoner(other.type)) {
+          other.isPrisoner()) {
         continue;
       }
       float d = distance(enemy.x, enemy.y, other.x, other.y);
@@ -727,11 +817,13 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     updateDiver(enemy, players, effectManager, deltaTime);
     return;
   }
-  if (enemy.type == EnemyKind::VenoxaridPrisoner) {
+  if (enemy.isPrisoner()) {
     updatePrisoner(enemy, deltaTime);
     return;
   }
-  if (enemy.type == EnemyKind::VenoxaridWarden) {
+  // Instance stand-ins on these bodies (the Chain Warden, the Altar Fiend)
+  // drag no prisoners: they are never exposed.
+  if (enemy.type == EnemyKind::VenoxaridWarden && !isInstanceMob(enemy)) {
     if (std::abs(enemy.vx) + std::abs(enemy.vy) > 5.0f) {
       float v = std::sqrt(enemy.vx * enemy.vx + enemy.vy * enemy.vy);
       enemy.faceX = enemy.vx / v;
@@ -764,8 +856,15 @@ void EnemySystem::updateEnemy(Enemy& enemy,
     }
   }
   // The Burner's fire burns whatever else it is doing (#126).
-  if (enemy.type == EnemyKind::MagnarokBurner) {
+  // The Slag Colossus wears the Burner's body, not its fire (yet).
+  if (enemy.type == EnemyKind::MagnarokBurner && !isInstanceMob(enemy)) {
     updateBurner(enemy, players, deltaTime);
+  }
+  // A Bruiser holding someone does nothing else until it slams or the hold
+  // breaks (#126).
+  if (enemy.type == EnemyKind::VenoxaridBruiser &&
+      updateBruiserGrab(enemy, players, mods.canAct, deltaTime)) {
+    return;
   }
 
   // The Juggernaut closes its wounds whenever nobody keeps hitting it.
@@ -985,7 +1084,7 @@ void EnemySystem::updateEnemy(Enemy& enemy,
       return;
     }
   } else if (enemy.type == EnemyKind::VenoxaridChanneler && !confused &&
-             !silenced &&
+             !silenced && !isInstanceMob(enemy) &&
              updateChanneler(enemy, players, mods.canMove,
                              mods.movementSpeedMultiplier, deltaTime)) {
     return;
@@ -1336,7 +1435,7 @@ void EnemySystem::separate(Enemy& enemy) {
 void EnemySystem::noteTelegraph(Enemy& enemy, const char* mechanic, float x,
                                 float y, float dirX, float dirY, float radius,
                                 float halfAngleDeg, float windupMs,
-                                bool basic) {
+                                bool basic, float lineHalfWidth) {
   enemy.tell.active = true;
   enemy.tell.basic = basic;
   enemy.tell.cone = halfAngleDeg < 180.0f;
@@ -1357,6 +1456,10 @@ void EnemySystem::noteTelegraph(Enemy& enemy, const char* mechanic, float x,
   danger.dirY = dirY;
   danger.radius = radius;
   danger.halfAngleDeg = halfAngleDeg;
+  if (lineHalfWidth > 0.0f) {
+    danger.shape = HealthLedger::Danger::Shape::Line;
+    danger.halfWidth = lineHalfWidth;
+  }
   danger.windupMs = windupMs;
   danger.targetId = enemy.targetPlayerId;
   danger.basic = basic;
@@ -1673,6 +1776,15 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     resolveBruiser(enemy, damage, dirX, dirY);
     return;
   }
+  // Damage prevented (Kite): the hero this telegraphed hit was aimed at got
+  // clear of it. Checked after the hit; casters' shots are not counted.
+  const uint32_t aimedAt = enemy.targetPlayerId;
+  bool aimedHit = false;
+  auto creditDodge = [&]() {
+    if (aimedAt == 0 || aimedHit) return;
+    auto it = players.find(aimedAt);
+    if (it != players.end()) combat->creditDodge(it->second, damage);
+  };
 
   switch (def.tier) {
     case EnemyTier::Swarmer: {
@@ -1683,11 +1795,16 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       combat->playersInCone(
           enemy.x, enemy.y, dirX, dirY, reach, heavy ? 70.0f : 45.0f,
           [&](Player& victim) {
+            if (victim.id == aimedAt) aimedHit = true;
             AbilitySystem::HitScope hit(*combat, note);
             float dealt =
                 combat->damagePlayer(victim, damage, selfId, DamageFlag::Melee);
             if (dealt > 0.0f) afflict(victim, heavy);
             // A Gutter Thug's Leech Bite heals it.
+            // A Bleeder's Bloodletting: a puddle under whoever it hit.
+            if (dealt > 0.0f && enemy.mob == Arena::InstanceMob::Bleeder) {
+              bloodPuddle(enemy, victim);
+            }
             if (dealt > 0.0f && enemy.mob == Arena::InstanceMob::Thug) {
               enemy.health = std::min(
                   enemy.maxHealth,
@@ -1701,6 +1818,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
               }
             }
           });
+      creditDodge();
       break;
     }
     case EnemyTier::Caster: {
@@ -1757,6 +1875,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
       combat->fxRing(enemy.aimX, enemy.aimY, radius + 20.0f, theme);
       combat->playersInCircle(enemy.aimX, enemy.aimY, radius,
                               [&](Player& victim) {
+                                if (victim.id == aimedAt) aimedHit = true;
                                 // Checked before the hit eats the Guard.
                                 if (behemoth && !standsFirm(victim)) {
                                   combat->applyToPlayer(
@@ -1768,6 +1887,7 @@ void EnemySystem::resolveAttack(Enemy& enemy,
                                     victim, damage, selfId, DamageFlag::Melee);
                                 if (dealt > 0.0f) afflict(victim, true);
                               });
+      creditDodge();
       if (genus == Genus::Magnarok || genus == Genus::Venoxarid) {
         AbilitySystem* sys = combat;
         AbilitySystem::Zone pool;
@@ -1903,7 +2023,12 @@ void EnemySystem::damageEnemy(uint32_t enemyId, float damage,
   }
 
   damage = bossTakes(enemy, damage);  // a Refit shield first
+  if (enemy.bound || enemy.egg) damage = 0.0f;     // the Colossus, while a conduit stands
   enemy.health -= damage;
+  // A Coil Spawn's wounds are its Overlord's too.
+  if (enemy.mob == Arena::InstanceMob::CoilSpawn) {
+    mirrorToOverlord(enemy, std::min(damage, damage + enemy.health), attackerId);
+  }
   enemy.sinceHurtMs = 0.0f;
   if (attackerId != 0) {
     enemy.lastHitBy = attackerId;
@@ -2079,6 +2204,15 @@ void EnemySystem::updateDiver(Enemy& enemy,
       enemy.windupMs = std::max(0.0f, T::DIVER_TELEGRAPH_MS - enemy.diveMs);
       enemy.vx = enemy.vy = 0.0f;
       if (enemy.diveMs < T::DIVER_TELEGRAPH_MS) return;
+      // A shut door is a wall to a leap: no jump across it.
+      if (const CollisionSystem* solid = combat ? combat->collisionSystem() : nullptr) {
+        if (solid->closedDoorOnPath(enemy.x, enemy.y, victim->x, victim->y,
+                                    enemy.radius) < 1.0f) {
+          enemy.dive = Enemy::Dive::Stalk;
+          enemy.diveCdMs = 1500.0f;
+          return;
+        }
+      }
       enemy.dive = Enemy::Dive::Leap;
       enemy.diveMs = 0.0f;
       enemy.diveFromX = enemy.x;
@@ -2164,9 +2298,29 @@ void EnemySystem::kill(Enemy& enemy, uint32_t killerId) {
   }
   if (killerId == 0) killerId = enemy.lastHitBy;
   if (enemy.mob == Arena::InstanceMob::Thug) acidSplash(enemy);
+  // A Venomling's Venom Burst goes off on the next update (it needs the
+  // heroes).
+  if (enemy.mob == Arena::InstanceMob::Venomling) {
+    pendingBursts.push_back({enemy.id, enemy.x, enemy.y});
+  }
+  if (enemy.mob == Arena::InstanceMob::Colossus) {
+    enemy.boss.tells.clear();
+    enemy.boss.whirls.clear();
+  }
   if (enemy.isBoss()) {
     enemy.boss.tells.clear();
     enemy.boss.cells.clear();
+    enemy.boss.whirls.clear();   // the Altar Fiend's Cleavers
+    enemy.boss.brands.clear();
+    // Its Coil Spawn go back into the ground with it.
+    for (uint32_t id : enemy.boss.spawn) {
+      auto it = enemies.find(id);
+      if (it == enemies.end() || it->second.state == EnemyState::Dead) continue;
+      it->second.health = 0.0f;
+      it->second.state = EnemyState::Dead;
+      it->second.deathTime = accumulatedTime;
+    }
+    enemy.boss.spawn.clear();
     bossEvent(enemy, "Defeated", "");
   }
   pendingDeaths.push_back({enemy.id, killerId});
@@ -2215,7 +2369,7 @@ std::vector<Enemy*> EnemySystem::channelerPack(const Enemy& channeler) {
   const float r = Arena::Tuning::CHANNELER_PACK_RADIUS;
   for (auto& [id, other] : enemies) {
     if (id == channeler.id || other.state == EnemyState::Dead ||
-        Arena::isCivilian(other.type) || Arena::isPrisoner(other.type) ||
+        Arena::isCivilian(other.type) || other.isPrisoner() ||
         other.type == EnemyKind::Boss ||
         other.type == EnemyKind::VenoxaridChanneler) {
       continue;
@@ -2576,10 +2730,25 @@ bool EnemySystem::updateHexer(
   if (enemy.channelCdMs > 0.0f || enemy.state == EnemyState::Attack) {
     return false;  // bolts and kiting, as any caster
   }
+  // Segments 2 and 3 cast on the same frame: the Brood Hexer's Venom Bolt
+  // and the Altar Chosen's Mass Envenom.
+  namespace Inst = T::Inst;
+  const bool bolt = enemy.mob == Arena::InstanceMob::BroodHexer;
+  const bool envenom = enemy.mob == Arena::InstanceMob::Chosen;
+  const float castMs = bolt      ? Inst::BOLT_CAST_MS
+                       : envenom ? Inst::ENVENOM_CAST_MS
+                                 : T::HEXER_CAST_MS;
+  const float reach = bolt      ? Inst::BOLT_RANGE
+                      : envenom ? Inst::ENVENOM_RANGE
+                                : T::HEXER_VOLLEY_RANGE;
+  const char* name = bolt      ? (enemy.evolved ? "Venom Bolt (evolved)"
+                                                : "Venom Bolt")
+                     : envenom ? "Mass Envenom"
+                               : "Venom Volley";
   enemy.state = EnemyState::Attack;
   enemy.channeling = true;
   enemy.hardCast = true;
-  enemy.windupMs = enemy.windupTotalMs = T::HEXER_CAST_MS;
+  enemy.windupMs = enemy.windupTotalMs = castMs;
   enemy.aimX = hero->x;
   enemy.aimY = hero->y;
   enemy.aimedAtShip = false;
@@ -2592,12 +2761,13 @@ bool EnemySystem::updateHexer(
     // A small tell at its feet: the volley reaches most of the screen, so
     // a full-size circle would only tint it. The framed cast bar says what
     // is coming.
-    combat->fxTelegraphCircle(enemy.x, enemy.y, 90.0f,
-                              T::HEXER_CAST_MS, VfxTheme::Shadow);
+    combat->fxTelegraphCircle(enemy.x, enemy.y, 90.0f, castMs,
+                              VfxTheme::Shadow);
     // What it really hits: every hero in range (and, in an instance, in
-    // sight; cover is not counted here).
-    noteTelegraph(enemy, "Venom Volley", enemy.x, enemy.y, 0, 0,
-                  T::HEXER_VOLLEY_RANGE, 180.0f, T::HEXER_CAST_MS, false);
+    // sight; cover is not counted here). A plain Venom Bolt hits one of
+    // them.
+    noteTelegraph(enemy, name, enemy.x, enemy.y, 0, 0, reach, 180.0f, castMs,
+                  false);
   }
   return true;
 }
@@ -2605,6 +2775,7 @@ bool EnemySystem::updateHexer(
 void EnemySystem::finishVolley(Enemy& enemy,
                                std::unordered_map<uint32_t, Player>& players) {
   namespace T = Arena::Tuning;
+  namespace Inst = T::Inst;
   enemy.channeling = false;
   enemy.hardCast = false;
   enemy.castsCompleted++;
@@ -2613,6 +2784,37 @@ void EnemySystem::finishVolley(Enemy& enemy,
   packTally.volleysLanded++;
   if (!combat) return;
   VfxTheme theme = themeFor(Arena::enemyDef(enemy.type).genus);
+  if (enemy.mob == Arena::InstanceMob::BroodHexer ||
+      enemy.mob == Arena::InstanceMob::Chosen) {
+    const bool bolt = enemy.mob == Arena::InstanceMob::BroodHexer;
+    const bool everyone = !bolt || enemy.evolved;
+    enemy.channelCdMs = bolt ? Inst::BOLT_COOLDOWN_MS : Inst::ENVENOM_COOLDOWN_MS;
+    const float reach = bolt ? Inst::BOLT_RANGE : Inst::ENVENOM_RANGE;
+    const float damage =
+        (bolt ? Inst::BOLT_DAMAGE : Inst::ENVENOM_DAMAGE) * damageMultiplier;
+    const int poison = bolt ? Inst::BOLT_POISON : Inst::ENVENOM_POISON;
+    enemy.evolved = false;
+    auto hit = [&](Player& p) {
+      combat->fxBeam(enemy.x, enemy.y, p.x, p.y, 14.0f, 250.0f, theme);
+      combat->fxBurst(p.x, p.y, 36.0f, theme);
+      combat->damagePlayer(p, damage, enemy.id);
+      combat->applyToPlayer(p, EffectType::Poison, poison, enemy.id);
+    };
+    if (!everyone) {
+      if (Player* victim = randomHeroInSight(enemy, players, reach)) {
+        hit(*victim);
+      }
+      return;
+    }
+    combat->fxRing(enemy.x, enemy.y, reach, theme);
+    for (auto& [id, p] : players) {
+      if (!p.isAlive() || p.characterId == 0) continue;
+      if (distance(p.x, p.y, enemy.x, enemy.y) > reach) continue;
+      if (!lineOfSight(enemy.x, enemy.y, p.x, p.y)) continue;
+      hit(p);
+    }
+    return;
+  }
   combat->fxRing(enemy.x, enemy.y, T::HEXER_VOLLEY_RANGE, theme);
   for (auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
@@ -2630,8 +2832,94 @@ void EnemySystem::finishVolley(Enemy& enemy,
   }
 }
 
+void EnemySystem::creditControl(
+    const Enemy& enemy, const std::unordered_map<uint32_t, Player>& players,
+    EffectManager* effectManager, float deltaTimeMs) {
+  if (!combat || !effectManager || enemy.state == EnemyState::Dead ||
+      enemy.ccImmune || enemy.passive || enemy.trainingDummy != 0 ||
+      enemy.targetShip || Arena::isCivilian(enemy.type) ||
+      Arena::isPrisoner(enemy.type)) {
+    return;
+  }
+  const Arena::EnemyKindDef& def = Arena::enemyDef(enemy.type);
+  const float period = def.windupMs + def.cooldownMs;
+  if (period <= 0.0f || enemy.damage <= 0.0f) return;
+
+  // One control per enemy per tick, the hardest first.
+  const ActiveEffects& fx = effectManager->getEnemyEffects(enemy.id);
+  uint32_t by = 0;
+  AbilitySystem::Prevent kind = AbilitySystem::Prevent::Stun;
+  float factor = 0.0f;
+  bool approach = false;  // counts only on the way in, not in range
+  if (const EffectInstance* e = fx.findEffect(EffectType::Stunned)) {
+    by = e->sourceId;
+    factor = 1.0f;
+  } else if (const EffectInstance* e2 = fx.findEffect(EffectType::Grappled)) {
+    by = e2->sourceId;
+    factor = 1.0f;
+  } else if (enemy.airMs > 0.0f || enemy.knockMs > 0.0f) {
+    by = enemy.movedBy;
+    kind = AbilitySystem::Prevent::Shove;
+    factor = 1.0f;
+  } else if (const EffectInstance* e3 = fx.findEffect(EffectType::Snared)) {
+    by = e3->sourceId;
+    kind = AbilitySystem::Prevent::Root;
+    factor = 1.0f;
+    approach = true;
+  } else if (const EffectInstance* e4 = fx.findEffect(EffectType::Slow)) {
+    by = e4->sourceId;
+    kind = AbilitySystem::Prevent::Slow;
+    factor = 1.0f - effectManager->calculateModifiers(enemy.id, true)
+                        .movementSpeedMultiplier;
+    approach = true;
+  }
+  if (by == 0 || factor <= 0.0f) return;
+  auto source = players.find(by);
+  if (source == players.end() || source->second.characterId == 0) return;
+
+  // The crewmate it threatens: the nearest in reach (or about to be), a
+  // crewmate before the controller themself.
+  const Player* victim = nullptr;
+  float victimDist = 0.0f;
+  for (const auto& [pid, hero] : players) {
+    if (!hero.isAlive() || hero.characterId == 0) continue;
+    const float dx = hero.x - enemy.x, dy = hero.y - enemy.y;
+    const float d = std::sqrt(dx * dx + dy * dy);
+    const float reach = enemy.attackRange + 15.0f;
+    const bool inReach = d <= reach;
+    const bool coming =
+        d > reach && d <= reach + enemy.speed * Arena::Tuning::CONTROL_APPROACH_S;
+    if (approach ? !coming : !inReach) continue;
+    const bool better = !victim ||
+                        (victim->id == by && pid != by) ||
+                        ((victim->id == by) == (pid == by) && d < victimDist);
+    if (better) {
+      victim = &hero;
+      victimDist = d;
+    }
+  }
+  if (!victim) return;
+  const float damage =
+      enemy.damage * (deltaTimeMs / period) * factor * combat->controlShare();
+  combat->creditPrevented(by, *victim, damage, kind);
+}
+
 bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
-  if (!enemy.channeling || enemy.state == EnemyState::Dead) return false;
+  if (enemy.state == EnemyState::Dead) return false;
+  // A Brood Hexer's Evolve is a soft channel: a kick stops it as any
+  // crowd control does.
+  if (enemy.special == 3 || enemy.special == 7) {
+    enemy.special = 0;
+    enemy.state = EnemyState::Chase;
+    enemy.windupMs = 0.0f;
+    enemy.netFlags2 |= EnemyFlags2::Interrupted;
+    packTally.interruptsBy[byPlayerId]++;
+    if (combat) combat->noteInterrupt(byPlayerId, true);
+    return true;
+  }
+  if (!enemy.channeling) return false;
+  if (enemy.boss.atrophyCasting)
+    enemy.boss.atrophyCastStopBy = byPlayerId;
   bool hexer = enemy.packRole == Arena::PackRole::Hexer;
   enemy.state = EnemyState::Chase;
   interruptChannel(enemy);
@@ -2645,7 +2933,30 @@ bool EnemySystem::interrupt(Enemy& enemy, uint32_t byPlayerId) {
         std::max(enemy.channelCdMs, Arena::Tuning::INTERRUPT_SILENCE_MS);
   }
   packTally.interruptsBy[byPlayerId]++;
-  if (combat) combat->noteInterrupt(byPlayerId, true);  // locked out
+  if (combat) {
+    combat->noteInterrupt(byPlayerId, true);  // locked out
+    // The cast it stopped, kept off the nearest crewmate.
+    const float cast = hexer ? Arena::Tuning::HEXER_VOLLEY_DAMAGE *
+                                   damageMultiplier
+                             : enemy.damage;
+    const Player* near = nullptr;
+    float best = 0.0f;
+    for (const auto& [pid, hero] : combat->allPlayers()) {
+      if (!hero.isAlive() || hero.characterId == 0) continue;
+      const float dx = hero.x - enemy.x, dy = hero.y - enemy.y;
+      const float d2 = dx * dx + dy * dy;
+      if (!near || (near->id == byPlayerId && pid != byPlayerId) ||
+          ((near->id == byPlayerId) == (pid == byPlayerId) && d2 < best)) {
+        near = &hero;
+        best = d2;
+      }
+    }
+    if (near) {
+      combat->creditPrevented(byPlayerId, *near,
+                              cast * combat->controlShare(),
+                              AbilitySystem::Prevent::Interrupt);
+    }
+  }
   return true;
 }
 
@@ -2686,7 +2997,7 @@ void EnemySystem::blockOnHeroes(
   // boss is too big to shove.
   if (enemy.type == EnemyKind::VenoxaridBehemoth ||
       enemy.type == EnemyKind::VenoxaridDiver ||
-      enemy.type == EnemyKind::Boss || Arena::isPrisoner(enemy.type) ||
+      enemy.type == EnemyKind::Boss || enemy.isPrisoner() ||
       enemy.airborne() ||
       (enemy.type == EnemyKind::VenoxaridHexTotem && enemy.hexPlanted)) {
     return;

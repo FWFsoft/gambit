@@ -13,6 +13,11 @@
 //   Unlocked: stays where it is. The cursor pans it from the screen edges,
 //             and holding "recentre" (Space) follows the hero again.
 //
+// A scripted moment (CameraMoment.h) takes the camera over for a few
+// seconds: beginScript() remembers the mode and zoom, setScriptPose() places
+// the view, endScript() gives the mode and zoom back. While scripted it never
+// follows the hero and the cursor does not pan it.
+//
 // The world is centred on the origin: x in [-worldWidth/2, worldWidth/2].
 struct Camera {
   enum class Mode { Locked, Unlocked };
@@ -23,6 +28,9 @@ struct Camera {
   float zoom = Config::Screen::WORLD_ZOOM;  // world magnification
   Mode mode = Config::CameraView::START_LOCKED ? Mode::Locked : Mode::Unlocked;
   bool recentreHeld = false;  // Space, while unlocked
+  bool scripted = false;      // a scripted moment holds the camera
+  Mode modeBeforeScript = Mode::Locked;
+  float zoomBeforeScript = Config::Screen::WORLD_ZOOM;
 
   Camera(int screenW, int screenH)
       : x(0),
@@ -34,12 +42,45 @@ struct Camera {
 
   bool isLocked() const { return mode == Mode::Locked; }
   // True when the camera is centred on the hero this frame.
-  bool isFollowing() const { return isLocked() || recentreHeld; }
+  bool isFollowing() const {
+    return !scripted && (isLocked() || recentreHeld);
+  }
   void setMode(Mode newMode) {
+    // Y during a moment changes what comes back, not what is on screen.
+    if (scripted) {
+      modeBeforeScript = newMode;
+      return;
+    }
     mode = newMode;
     recentreHeld = false;
   }
-  void toggleMode() { setMode(isLocked() ? Mode::Unlocked : Mode::Locked); }
+  void beginScript() {
+    if (scripted) return;
+    scripted = true;
+    modeBeforeScript = mode;
+    zoomBeforeScript = zoom;
+    recentreHeld = false;
+  }
+  void setScriptPose(float poseX, float poseY, float poseZoom) {
+    assert(scripted);
+    assert(poseZoom > 0.0f);
+    x = poseX;
+    y = poseY;
+    zoom = poseZoom;
+  }
+  // Hands the camera back with its mode and zoom as they were. Safe to call
+  // when not scripted.
+  void endScript() {
+    if (!scripted) return;
+    scripted = false;
+    mode = modeBeforeScript;
+    zoom = zoomBeforeScript;
+    recentreHeld = false;
+  }
+  void toggleMode() {
+    const Mode current = scripted ? modeBeforeScript : mode;
+    setMode(current == Mode::Locked ? Mode::Unlocked : Mode::Locked);
+  }
 
   void follow(float targetX, float targetY) {
     x = targetX;
@@ -51,7 +92,7 @@ struct Camera {
   void pan(int cursorX, int cursorY, float deltaSeconds) {
     assert(zoom > 0.0f);
     assert(deltaSeconds >= 0.0f);
-    if (isFollowing()) return;
+    if (scripted || isFollowing()) return;
 
     const float margin = Config::CameraView::EDGE_PAN_MARGIN;
     // -1..1 per axis: how hard the cursor pushes on that edge.

@@ -20,6 +20,7 @@ class TestInputReader {
     MOUSE_CLICK,  // Click mouse button at current position
     MOUSE_DOWN,   // Press and hold a mouse button (left/right)
     MOUSE_UP,     // Release a held mouse button
+    TEXT,         // Type text into the focused text field (stringArg)
   };
 
   struct Command {
@@ -46,6 +47,8 @@ class TestInputReader {
 
  private:
   std::string filePath;
+  // Missing (no script given): said once, not every frame.
+  bool reportedMissing = false;
   std::ifstream file;
   int waitFramesRemaining = 0;
   int lineNumber = 0;

@@ -1,0 +1,15 @@
+{
+ "kind": "image-to-image",
+ "task": "01a2921b-63b8-740a-84f4-d95dd507b675",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "One single character, full body, front view, standing in a neutral A-pose, arms held well away from the body, legs apart, nothing touching the legs. Plain pure white background, soft even studio lighting, no cast shadow, no ground, no text, no smoke or particles. Stylized 3D action-game character in the same rendering style as the reference: bold simple shapes, heroic exaggeration, clean colour blocks, crisp readable silhouette at small size. A NEW character, not the one in the reference. A tall, imposing high priest of an alien cult, upright and thin. The face is hidden by a long smooth bone-white mask with narrow glowing green eye slits, with lime-green tentacles hanging out below it. A tall split bone mitre on the head. Long floor-length layered robe in deep crimson and black with bone-white painted bands, wide sleeves, a broad stiff shoulder mantle. Lime-green clawed hands. The right hand holds a short upright iron rod topped with a large round pierced iron censer glowing toxic green, held out to the side away from the body. The left hand is empty and open. No halo, no wheel, no backpack.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridChanneler.preview.png",
+  "VenoxaridHexTotem.preview.png"
+ ]
+}

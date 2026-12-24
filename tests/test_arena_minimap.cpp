@@ -8,6 +8,7 @@
 namespace {
 struct Match {
   float shipX, shipY, zoneRadius;
+  int instance = 0;
 };
 struct Zone {
   int variant;
@@ -52,5 +53,14 @@ int main() {
   assert(near(map.worldY(map.mapY(mirror.y)), mirror.y));
   zones.clear();
   assert(near(arenaMinimap(match, 250, -300, zones).range, 700));
+  // An instance run: the map follows the hero at a fixed range, wherever
+  // the ship is, and clicks map back to the same ground.
+  match.instance = 1;
+  map = arenaMinimap(match, 9000.0f, -7000.0f, zones);
+  assert(near(map.range, INSTANCE_MINIMAP_RANGE));
+  assert(near(map.mapX(9000.0f), ArenaMinimap::X));
+  assert(near(map.mapY(-7000.0f), ArenaMinimap::Y));
+  assert(near(map.worldX(map.mapX(9500.0f)), 9500.0f));
+  assert(near(map.worldY(map.mapY(-6400.0f)), -6400.0f));
   std::cout << "arena minimap: all tests passed\n";
 }

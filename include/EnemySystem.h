@@ -9,6 +9,7 @@
 #include "Enemy.h"
 #include "EnemySpawn.h"
 #include "EventBus.h"
+#include "NetworkProtocol.h"
 #include "Player.h"
 
 class AbilitySystem;
@@ -145,6 +146,11 @@ class EnemySystem {
                  float durationMs);
 
   std::unordered_map<uint32_t, Enemy>& getEnemies() { return enemies; }
+  // Wakes an instance boss that is standing at its post and puts it on a
+  // hero, the way a pull does (it leaves its post, its first attacks keep
+  // their own timers and telegraphs). False if it is not there, already
+  // awake or dead. The Altar Fiend's roar ends with this.
+  bool pullInstanceBoss(Arena::InstanceMob mob, uint32_t heroId);
   const std::unordered_map<uint32_t, Enemy>& getEnemies() const {
     return enemies;
   }
@@ -230,12 +236,55 @@ class EnemySystem {
   void resolveBossTell(Enemy& enemy, const Enemy::Boss::Tell& tell,
                        std::unordered_map<uint32_t, Player>& players);
   void endRefit(Enemy& enemy, bool broken);
+  // Boss 2, the Brood Overlord (EnemyBoss.cpp).
+  bool updateOverlord(Enemy& enemy,
+                      std::unordered_map<uint32_t, Player>& players,
+                      float deltaTime);
+  void overlordTell(Enemy& boss, uint8_t kind, const char* mechanic,
+                    float x, float y, float dirX, float dirY, float range,
+                    float halfDeg, float windupMs, uint32_t targetId);
+  void startDeathCoil(Enemy& boss,
+                      std::unordered_map<uint32_t, Player>& players);
+  void spawnCoilSpawn(Enemy& boss,
+                      std::unordered_map<uint32_t, Player>& players);
+  void recoil(Enemy& boss);
+  // The Slag Colossus, segment 3's mini-boss (EnemyBoss.cpp).
+  bool updateColossus(Enemy& enemy,
+                      std::unordered_map<uint32_t, Player>& players,
+                      float deltaTime, bool canAct);
+  // Boss 3, the Altar Fiend (EnemyBoss.cpp).
+  bool updateAltarFiend(Enemy& enemy,
+                        std::unordered_map<uint32_t, Player>& players,
+                        float deltaTime, bool canAct);
+  // Blades or fire tornadoes that wander a boss's room and hurt on touch.
+  void moveWhirls(Enemy& boss, std::unordered_map<uint32_t, Player>& players,
+                  float deltaTime, const char* mechanic, float speed,
+                  float radius, float damage, float leash, VfxTheme theme);
+  // A Hatchling at (x, y), fixed on a random hero; `owner` keeps its id.
+  uint32_t spawnHatchling(Enemy* owner, float x, float y, int pull,
+                          std::unordered_map<uint32_t, Player>& players);
+  // Damage on a Coil Spawn, mirrored onto its Overlord.
+  void mirrorToOverlord(const Enemy& spawn, float damage, uint32_t attackerId);
+  void logAtrophyChain(const Enemy::Boss &b) const;
   void bossEvent(const Enemy& enemy, const char* what,
                  const std::string& detail);
   // Damage into a Refit shield first; what is left hurts it.
   float bossTakes(Enemy& enemy, float damage);
   // A Thug's Acid Splash where it died.
   void acidSplash(const Enemy& thug);
+  // Segments 2 and 3 (EnemyInstance.cpp).
+  void startSpecial(Enemy& enemy, uint8_t which, float ms);
+  void armSurge(Enemy& enemy);
+  void channelTick(Enemy& enemy, std::unordered_map<uint32_t, Player>& players,
+                   bool last);
+  void bloodPuddle(Enemy& bleeder, const Player& victim);
+  // Venomlings that died since the last update: their Venom Bursts.
+  struct Burst {
+    uint32_t id;
+    float x, y;
+  };
+  std::vector<Burst> pendingBursts;
+  void venomBursts(std::unordered_map<uint32_t, Player>& players);
   // Walk toward (gx, gy) around walls: the next point to head for.
   void steer(Enemy& enemy, float gx, float gy, float deltaTime,
              float& outX, float& outY);
@@ -300,6 +349,12 @@ class EnemySystem {
   // A Defender, or a hero with Guard, Fortified or Berserk: the Behemoth's
   // smash does not flatten them.
   bool standsFirm(const Player& player) const;
+  // The Bruiser's grab (#126): holds its catch, then slams, unless the hold
+  // breaks. True while it holds someone (it does nothing else then).
+  bool updateBruiserGrab(Enemy& enemy,
+                         std::unordered_map<uint32_t, Player>& players,
+                         bool canAct, float deltaTime);
+  void releaseGrab(Enemy& enemy, Player* victim, bool broken);
   // The Channeler (issue #110): walks behind its pack and starts its rally.
   // False when it has nothing to do but fight (the caster AI then runs).
   bool updateChanneler(Enemy& enemy,
@@ -319,6 +374,11 @@ class EnemySystem {
                    float deltaTime);
   void finishVolley(Enemy& enemy, std::unordered_map<uint32_t, Player>& players);
   // Miasma: the pack's rot on heroes standing in it.
+  // Crowd control credit (Tuning::CONTROL_SHARE): one tick of the hits this
+  // enemy would have landed on a crewmate had a hero not held it.
+  void creditControl(const Enemy& enemy,
+                     const std::unordered_map<uint32_t, Player>& players,
+                     EffectManager* effectManager, float deltaTimeMs);
   void updateMiasma(std::unordered_map<uint32_t, Player>& players,
                     EffectManager* effectManager, float deltaTime);
   float miasmaMs = 0.0f;
@@ -355,7 +415,7 @@ class EnemySystem {
   // sim's avoidable damage. Does nothing unless the sim listens.
   void noteTelegraph(Enemy& enemy, const char* mechanic, float x, float y,
                      float dirX, float dirY, float radius, float halfAngleDeg,
-                     float windupMs, bool basic);
+                     float windupMs, bool basic, float lineHalfWidth = 0.0f);
   void resolveAttack(Enemy& enemy,
                      std::unordered_map<uint32_t, Player>& players,
                      EffectManager* effectManager);

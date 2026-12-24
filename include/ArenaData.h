@@ -271,6 +271,11 @@ enum class FaganRelic : uint8_t { None, TimeCrystal, Horn, LivingMetal };
 
 // Active combat role. Lobby slots use KitInfo::archetype.
 Archetype combatArchetype(const KitInfo& kit, uint8_t resource);
+// Par score for a role (Tuning::ROLE_PAR) and a score against it, in
+// percent (100 = par). Unknown characters rate against the mean par.
+float rolePar(Archetype role);
+int ratingPercent(Archetype role, int score);
+int ratingPercent(uint32_t characterId, uint8_t resource, int score);
 bool canAutoAttackAllies(uint32_t characterId, uint8_t resource);
 
 // The enemy questions (F, #91): each asks one archetype to answer it.
@@ -536,28 +541,28 @@ constexpr uint8_t RavagerFull = 1;    // slot 1: the fully charged slam
 constexpr uint8_t RushStab = 1;       // slot 3: the second beat, the thrust
 }  // namespace GravonForm
 
-// Wade's ability forms. The server picks one per cast (Player::castVariant)
-// and sends it with the AbilityCast event; the client maps it to a clip.
-// Boxing numbers: 1 jab, 2 cross, 3 lead hook, 4 rear hook, 5 lead
-// uppercut, 6 rear uppercut. "Body" is the same punch thrown downstairs.
+// Wade's ability forms (docs/design/wade-kit.md). The server picks one per
+// cast (Player::castVariant) and sends it with the AbilityCast event; the
+// client maps it to a clip. Boxing numbers: 1 jab, 2 cross, 3 hook.
 namespace WadeForm {
-// Simple Punches (slot 0)
-constexpr uint8_t Jab = 0;        // 1
-constexpr uint8_t Cross = 1;      // 2
-constexpr uint8_t LeadHook = 2;   // 3
-constexpr uint8_t RearHook = 3;   // 4
-constexpr uint8_t CrossBody = 4;  // 2 to the body
-constexpr uint8_t HookBody = 5;   // 3 to the body
-constexpr uint8_t PunchCount = 6;
-// Uppercuts (slot 1)
-constexpr uint8_t LeadUppercut = 0;  // 5
-constexpr uint8_t RearUppercut = 1;  // 6
-// Slip (slot 2)
-constexpr uint8_t SlipChamber = 0;
-constexpr uint8_t Haymaker = 1;  // the counter
-// Roll (slot 3)
-constexpr uint8_t Roll = 0;
-constexpr uint8_t ResonanceRoll = 1;
+constexpr uint8_t Jab = 0;      // Q, the 1
+constexpr uint8_t Cross = 1;    // W, the 2
+constexpr uint8_t LeadHook = 2; // E, the 3 (hooks alternate hands)
+constexpr uint8_t RearHook = 3;
+constexpr uint8_t BodyJab = 4;       // Shift-Q
+constexpr uint8_t BodyCross = 5;     // Shift-W
+constexpr uint8_t LiverShot = 6;     // Shift-E
+constexpr uint8_t Uppercut = 7;      // F, the Power Shot
+constexpr uint8_t Paw = 8;           // the auto: a pawing jab
+constexpr uint8_t Step = 9;          // D, Footwork
+constexpr uint8_t Slip = 10;         // Shift-D
+constexpr uint8_t Sit = 11;          // Shift-F, onto the stool
+constexpr uint8_t Guard = 12;        // Shift-R held
+constexpr uint8_t GuardRelease = 13; // Shift-R let go: the counter
+constexpr uint8_t FinalRound = 14;   // R
+constexpr uint8_t PickCall = 15;     // Q/W/E on the stool: take a call
+constexpr uint8_t KoNod = 16;        // the knockout flourish
+constexpr uint8_t Rise = 17;         // up off the canvas
 }  // namespace WadeForm
 
 // ---------------------------------------------------------------------------
@@ -1028,6 +1033,19 @@ constexpr int BRUISER_VULNERABLE = 1;
 constexpr int BRUISER_FIRM_WOUND = 1;
 constexpr float BRUISER_FIRM_DAMAGE_TAKEN = 0.6f;
 constexpr float BRUISER_PREY_SCORE = 120.0f;
+// Its grab: a haymaker that lands on someone who cannot stand firm grabs
+// them (at most once per GRAB_COOLDOWN_MS). They are held, stunned, for
+// GRAB_MS under a red ground ring, then slammed for SLAM_MULT times the
+// haymaker plus SLAM_WOUND. The hold breaks if the Bruiser is stunned,
+// takes GRAB_BREAK_DAMAGE, or a hero who stands firm (a Defender, Guard,
+// Fortified, Berserk) gets within GRAB_RESCUE_REACH of it: the Defender's
+// answer is to shoulder in.
+constexpr float BRUISER_GRAB_MS = 1600.0f;
+constexpr float BRUISER_GRAB_COOLDOWN_MS = 7000.0f;
+constexpr float BRUISER_SLAM_MULT = 3.0f;
+constexpr int BRUISER_SLAM_WOUND = 3;
+constexpr float BRUISER_GRAB_BREAK_DAMAGE = 700.0f;
+constexpr float BRUISER_GRAB_RESCUE_REACH = 80.0f;
 
 // The Hex totem (H4, #126). It walks in with its pack and, once a hero (or
 // the hull) is within PLANT_RANGE, plants itself: a PLANT_MS telegraph
@@ -1063,6 +1081,15 @@ constexpr float BURNER_AURA_DAMAGE = 4.0f;
 constexpr float BURNER_QUENCH_REACH = 28.0f;
 constexpr float BURNER_QUENCHED_SPEED = 0.75f;
 constexpr float BURNER_BRITTLE_DAMAGE_TAKEN = 1.75f;
+// CPU Playmakers lead a Burner to water (CrewPilot): how far from the
+// Burner they look for a shore, how far behind it they stand to shove it
+// there, and how close to that spot counts as in place.
+constexpr float BURNER_LURE_SEARCH = 1100.0f;
+// A Burner only joins a pack with open water within this reach of where it
+// arrives (MatchDirector), so the Playmaker always has an answer.
+constexpr float BURNER_WATER_RANGE = 900.0f;
+constexpr float BURNER_LURE_STANDOFF = 220.0f;
+constexpr float BURNER_LURE_SLACK = 70.0f;
 // Threat (issue #106): each enemy keeps a table of threat per hero. Damage
 // adds its amount times the hero's threat multiplier (DEFENDER for a
 // Defender, times Player::threatBonus); healing adds HEAL_RATE of the
@@ -1107,10 +1134,64 @@ constexpr float LET_ME_SEE_THAT_MIN_HEAL = 20.0f;
 
 constexpr float SETUP_WINDOW_MS = 3000.0f;
 constexpr float SETUP_CREDIT_SHARE = 1.5f;
+
+// Damage prevented (#127 follow-up, specs/scoring-and-economy.md). Enemy
+// damage a hero keeps off a crewmate (their Guard or Fortified soaking it,
+// their shield absorbing it, stepping in front of it, taking a share of it,
+// cleansing an enemy's Wound or Poison before it ticks) scores for that hero
+// at PREVENTED_SHARE of what the same amount of healing scores. Keeping it
+// off yourself scores PREVENTED_SELF_SHARE of that (like healing yourself).
+// Damage heroes do to themselves or each other never counts.
+constexpr float PREVENTED_SHARE = 1.5f;
+constexpr float PREVENTED_SELF_SHARE = 0.3f;
+// Crowd control credit: while a hero holds an enemy that is in attack range
+// of a crewmate (or, for a Slow or Root, close enough to arrive within
+// CONTROL_APPROACH_S), the hits it would have landed on them in that time
+// are prevented damage, at CONTROL_SHARE of the usual rate. An interrupt
+// scores the one cast it stopped. Taunt is credited where the hit lands
+// (Prevent::Taunt), never here.
+constexpr float CONTROL_SHARE = 1.0f;
+
+// Rating: a hero's score as a percent of what is par for their role
+// (Archetype order: Defender, Striker, Winger, Playmaker), so a Winger's
+// 15000 and a Playmaker's 30000 can be told apart by how well each did their
+// job. Calibrated on the instance run (ArenaSim, all three segments, the
+// default crew Volgore/Isaac/Mina/Zephyr on the crew brain, 80 seeds, scoring
+// with prevented, crowd control and saves on): par is the role's mean raw
+// score scaled so each of the four tops about a quarter of runs by rating.
+// With one hero per role this is a per-kit par, not a per-role one (see
+// specs/scoring-and-economy.md). Re-measure when scoring or the kits change.
+constexpr float ROLE_PAR[4] = {16600.0f, 25900.0f, 20000.0f, 30500.0f};
+constexpr float CONTROL_APPROACH_S = 1.5f;
+// No one earns more than this from prevention in any PREVENTED_CAP_WINDOW_MS.
+constexpr float PREVENTED_CAP_POINTS = 120.0f;
+constexpr float PREVENTED_CAP_WINDOW_MS = 5000.0f;
+// A save: an enemy hit that would have downed a crewmate without the help
+// they got (prevention on that hit, or another hero's healing in the last
+// SAVE_WINDOW_MS) scores SAVE_SCORE for whoever helped most. One save per
+// crewmate per SAVE_COOLDOWN_MS.
+constexpr int SAVE_SCORE = 100;
+constexpr float SAVE_WINDOW_MS = 3000.0f;
+constexpr float SAVE_COOLDOWN_MS = 10000.0f;
+// ...and only when the hit leaves them under this share of their health.
+constexpr float SAVE_BELOW_FRACTION = 0.4f;
+// A cleanse is credited with at most this long of the debuff's damage: a
+// Wound is usually re-applied before it runs its full 6 s.
+constexpr float CLEANSE_HORIZON_MS = 3000.0f;
 // One ability use that catches PLAY_MIN_CAUGHT or more enemies within
 // PLAY_WINDOW_MS is a play: PLAY MADE, with what the crew did to them.
 constexpr float PLAY_WINDOW_MS = 3500.0f;
 constexpr int PLAY_MIN_CAUGHT = 3;
+// Role moments (GameEventKind::RoleMoment). A fight starts when an enemy
+// engages after ROLE_QUIET_MS with none engaged. Its opening burst is the
+// Striker's, when their damage in the first ROLE_BURST_WINDOW_MS is the
+// crew's most; its clean pull is the Defender's, when every engaged enemy
+// (ROLE_PULL_MIN or more) is on them within ROLE_PULL_WINDOW_MS.
+constexpr float ROLE_QUIET_MS = 3000.0f;
+constexpr float ROLE_BURST_WINDOW_MS = 6000.0f;
+constexpr float ROLE_BURST_MIN = 300.0f;
+constexpr float ROLE_PULL_WINDOW_MS = 6000.0f;
+constexpr int ROLE_PULL_MIN = 3;
 // Time to read and choose; all-ready skips the wait, AFK cannot extend it.
 constexpr float INTERMISSION_SECONDS = 90.0f;  // the night's hard limit
 
@@ -1466,6 +1547,62 @@ constexpr uint8_t MINA_DIVE_BIT = 0x40;
 constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
+// Wade, the Boxer (docs/design/wade-kit.md; numbers in
+// include/config/WadeConfig.h). Replicated: gas in resource (0-100),
+// momentum + 100 in kitMeter (0 back foot ... 200 on top), fatigue (0-1) in
+// kitX, the round in kitY, the corner's calls in propX (wadeCalls), and in
+// propY what the mode is counting (the stool's ticks left, the ref's count,
+// or the punches of the call landed so far). These bits in kitMode:
+constexpr uint8_t WADE_SITTING_BIT = 0x01; // on the stool
+constexpr uint8_t WADE_DOWN_BIT = 0x02;    // knocked down, the ref counting
+constexpr uint8_t WADE_FINAL_BIT = 0x04;   // The Final Round
+constexpr uint8_t WADE_COUNTER_BIT = 0x08; // slipped one: next punch counters
+constexpr uint8_t WADE_GUARD_BIT = 0x10;
+constexpr uint8_t WADE_CLINCH_BIT = 0x20;
+constexpr uint8_t WADE_SPENT_BIT = 0x40; // after The Final Round
+constexpr uint8_t WADE_BELL_BIT = 0x80;  // the speed burst after the bell
+// The corner's calls (Noah's corner combos, Dec 23): each pays its own
+// reward on its last punch (docs/design/wade-kit.md). 1 jab, 2 cross,
+// 3 hook, B to the body, H to the head.
+enum class WadeCall : uint8_t {
+  None = 0,
+  OneOneTwo,    // 1-1-2: a head buff stack (Jab and Cross procs)
+  OneTwoThree,  // 1-2-3: the hook hits harder and wider
+  TwoThreeTwo,  // 2-3-2: an execute on the last cross
+  HeadBodyHead, // 1H-1B-1H: a head and a body buff stack
+  BodyBody,     // 1B-2B: two extra Worn Down
+  OneBodyBody,  // 1-1B-2B: a body buff stack (Body Jab and Body Cross procs)
+  TwoBodyTwo,   // 2-1B-2: Slip's and Guard's cooldowns shorter
+  Count
+};
+static_assert(static_cast<int>(WadeCall::Count) <= 8,
+              "wadePackCalls packs a call in 3 bits");
+// propX packs the three calls offered (3 bits each) and which was taken
+// (1-3 in the next 2 bits, 0 for none yet).
+inline float wadePackCalls(WadeCall a, WadeCall b, WadeCall c, int taken) {
+  return static_cast<float>(static_cast<int>(a) | static_cast<int>(b) << 3 |
+                            static_cast<int>(c) << 6 | taken << 9);
+}
+inline WadeCall wadeOffered(float propX, int i) {
+  return static_cast<WadeCall>((static_cast<int>(propX) >> (3 * i)) & 0x07);
+}
+inline int wadeTaken(float propX) {
+  return (static_cast<int>(propX) >> 9) & 0x03;
+}
+inline WadeCall wadeCall(float propX) {
+  const int t = wadeTaken(propX);
+  return t == 0 ? WadeCall::None : wadeOffered(propX, t - 1);
+}
+// Server side only (the CPU pilot and the sim read them; not replicated):
+// Player::kitCounter[1] and [2] hold the head and body buff stacks, and
+// kitCounter[3] the procs waiting, as these bits.
+constexpr int WADE_PROC_POWER_HARD = 0x01; // Jab: next Power Shot harder
+constexpr int WADE_PROC_POWER_FREE = 0x02; // Cross: next Power Shot free
+constexpr int WADE_PROC_LIVER_HARD = 0x04; // Body Jab: stacks count harder
+constexpr int WADE_PROC_LIVER_HALF = 0x08; // Body Cross: half stays behind
+inline float wadeMomentum(uint8_t kitMeter) {
+  return static_cast<float>(kitMeter) - 100.0f;
+}
 
 // The pack. Brutes: the Venoxarid enforcer, built to be tanked.
 constexpr int PACK_BRUTES = 3;
@@ -1528,9 +1665,10 @@ enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
 
 // ---------------------------------------------------------------------------
 // Instances (docs/design/INSTANCE_0.md, INSTANCE_0_PLAN.md). The mobs of
-// Instance 0's first segment, the yard. Each stands on a checked-in body
-// (an EnemyKind) and carries its own kit; the map names it (spawn property
-// "mob", tools/maps/instance0_layout.py's keys).
+// Instance 0: the yard (segment 1), the brood pens (2) and the altar (3).
+// Each stands on a checked-in body (an EnemyKind) and carries its own kit;
+// the map names it (spawn property "mob", tools/maps/instance0_layout.py's
+// keys).
 // ---------------------------------------------------------------------------
 enum class InstanceMob : uint8_t {
   None = 0,
@@ -1544,8 +1682,22 @@ enum class InstanceMob : uint8_t {
   IronJuggernaut = 7,  // Boss 1 (INSTANCE_0_PLAN.md): Salvage and Refit,
                        // Overload Cells, Breached, Piston Stomp, Rivet
                        // Spray, Oil Slick, Hammer Arm
+  // Segments 2 and 3 (INSTANCE_0_PACKS.md). For now plain stand-ins on
+  // their planned bodies: they walk, swing or cast bolts, nothing more.
+  BroodHexer = 8,      // mid caster: Venom Bolt, Evolve
+  ChainWarden = 9,     // anchor, CC-immune: Corrosive Bite, Rattle Chains
+  Bleeder = 10,        // mid: Bloodletting
+  Hatchling = 11,      // add from the eggs: Hatch, Nascent Hunger
+  CoilSpawn = 12,      // Boss 2's add: Mirror, Toxic Atrophy
+  Cutter = 13,         // mid: Laced Edge
+  Chosen = 14,         // anchor caster: Mass Envenom, Toxic Surge
+  Venomling = 15,      // fodder: Venom Burst
+  Colossus = 16,       // the mini-boss (holds the gate room's exit)
+  Conduit = 17,        // gate: binds the Colossus
+  BroodOverlord = 18,  // Boss 2 (no script yet: fights in melee)
+  AltarFiend = 19,     // Boss 3 (EnemyBoss.cpp)
 };
-constexpr int INSTANCE_MOB_COUNT = 8;
+constexpr int INSTANCE_MOB_COUNT = 20;
 
 struct InstanceMobDef {
   const char* key;        // the layout's key ("thug")
@@ -1560,6 +1712,10 @@ struct InstanceMobDef {
   uint32_t tint;          // 0xRRGGBB multiplied over the body; 0 = none
 };
 const InstanceMobDef& instanceMobDef(InstanceMob mob);
+// A mob drawn with its own forge sheet instead of its body's (the client
+// only; the body's rules still apply), or nullptr. The mob's tint and
+// drawScale still apply on top of the sheet.
+const char* instanceMobActor(InstanceMob mob);
 // The layout key's mob, or None.
 InstanceMob instanceMobFromKey(const char* key);
 
@@ -1575,6 +1731,9 @@ constexpr float LINK_DELAY_MS = 250.0f;
 constexpr float SIGHT_STEP = 20.0f;
 // A hero's death adds this to the run clock (shown; no stakes yet).
 constexpr float DEATH_PENALTY_S = 5.0f;
+// After a run ends (won or wiped), the result stays up this long; then a
+// fresh run starts at the entrance.
+constexpr float RUN_RESTART_MS = 20000.0f;
 // Gutter Thug: Leech Bite heals it for this share of the damage it deals.
 constexpr float LEECH_SHARE = 0.5f;
 // Acid Splash: a puddle where it died.
@@ -1594,7 +1753,7 @@ constexpr float BREATH_EVERY_MS = 15000.0f;
 constexpr float BREATH_WINDUP_MS = 1800.0f;
 constexpr float BREATH_RANGE = 300.0f;
 constexpr float BREATH_HALF_DEG = 45.0f;
-constexpr float BREATH_DAMAGE = 70.0f;
+constexpr float BREATH_DAMAGE = 115.0f;
 // Binding Spit: roots this many random heroes (Snared, dispellable).
 constexpr float BIND_EVERY_MS = 19000.0f;
 constexpr int BIND_TARGETS = 2;
@@ -1605,12 +1764,17 @@ constexpr float BIND_RANGE = 800.0f;
 constexpr float TOLL_EVERY_MS = 16000.0f;
 constexpr float TOLL_CAST_MS = 1500.0f;
 constexpr float TOLL_RANGE = 900.0f;
-constexpr float TOLL_DAMAGE = 30.0f;
-constexpr float TOLL_ABSORB = 60.0f;
-// Hex Pylon: Unstable Pulse on every hero within 12 m.
-constexpr float PULSE_EVERY_MS = 2500.0f;
+constexpr float TOLL_DAMAGE = 45.0f;
+constexpr float TOLL_ABSORB = 80.0f;
+// Hex Pylon: Unstable Pulse on every hero within 12 m. Instance 0 tuning
+// (2026-12-13): it used to tick 9 every 2.5 s with no warning, an invisible
+// damage over time. Now it charges for PULSE_WINDUP_MS (a ring on the
+// ground) and lands PULSE_DAMAGE at once: the same damage per second, as a
+// hit the healer can see coming and the crew can pre-heal (Clarity).
+constexpr float PULSE_EVERY_MS = 8000.0f;
+constexpr float PULSE_WINDUP_MS = 1200.0f;
 constexpr float PULSE_RADIUS = 660.0f;
-constexpr float PULSE_DAMAGE = 9.0f;
+constexpr float PULSE_DAMAGE = 40.0f;
 
 // Boss 1, the Iron Juggernaut (docs/design/INSTANCE_0_PLAN.md, "The
 // bosses"; built as written, 2026-12-10). Target length about 2 minutes,
@@ -1644,25 +1808,233 @@ constexpr float JUG_BREACHED_TAKEN = 1.5f;
 // Piston Stomp: every hero, wherever they stand.
 constexpr float JUG_STOMP_EVERY_MS = 20000.0f;
 constexpr float JUG_STOMP_WINDUP_MS = 1500.0f;
-constexpr float JUG_STOMP_DAMAGE = 45.0f;
+constexpr float JUG_STOMP_DAMAGE = 60.0f;
 // Rivet Spray: a cone at each of three random heroes.
 constexpr float JUG_SPRAY_EVERY_MS = 14000.0f;
 constexpr float JUG_SPRAY_WINDUP_MS = 1300.0f;
 constexpr int JUG_SPRAY_TARGETS = 3;
 constexpr float JUG_SPRAY_RANGE = 1000.0f;
 constexpr float JUG_SPRAY_HALF_DEG = 11.0f;
-constexpr float JUG_SPRAY_DAMAGE = 50.0f;
+constexpr float JUG_SPRAY_DAMAGE = 85.0f;
+// Overdrive (Instance 0 tuning, 2026-12-13): at this share of its health the
+// fight turns up. Rivet Spray, Oil Slick and Piston Stomp come this much
+// sooner and hit this much harder, and a Stomp lands within a few seconds so
+// the change is announced by a hit the crew can see coming. It lengthens
+// nothing: it makes the last third a test, so a crew that has been losing
+// heroes cannot coast.
+constexpr float JUG_OVERDRIVE_AT = 0.4f;
+constexpr float JUG_OVERDRIVE_RATE = 1.5f;
+constexpr float JUG_OVERDRIVE_DAMAGE = 1.15f;
+constexpr float JUG_OVERDRIVE_STOMP_IN_MS = 3000.0f;
 // Oil Slick: a wave rolls along a line at a random hero; a hit leaves
 // Corroded (Poison stacks: a damage over time a Winger dispels).
 constexpr float JUG_SLICK_EVERY_MS = 17000.0f;
 constexpr float JUG_SLICK_WINDUP_MS = 1600.0f;
 constexpr float JUG_SLICK_RANGE = 1200.0f;
 constexpr float JUG_SLICK_HALF_DEG = 7.0f;
-constexpr float JUG_SLICK_DAMAGE = 30.0f;
+constexpr float JUG_SLICK_DAMAGE = 45.0f;
 constexpr int JUG_SLICK_CORRODED = 5;
 // Hammer Arm: every Nth melee swing (Crushing Blow's rule) is a heavy hit
 // on its target: the tank's defensive, the healer's attention.
-constexpr float JUG_MELEE_DAMAGE = 22.0f;
+constexpr float JUG_MELEE_DAMAGE = 36.0f;
+
+// Segments 2 and 3 (INSTANCE_0_PACKS.md, built 2026-12-13). Every number
+// is an agent's first call on the yard's scale, for review; not tuned.
+// Brood Hexer: Venom Bolt, a hard cast (kick it) at a random hero in
+// sight: damage and Poison (dispel it). Evolve, a soft channel (any crowd
+// control or a kick stops it): if it finishes, its next bolt hits every
+// hero in sight.
+constexpr float BOLT_CAST_MS = 2000.0f;
+constexpr float BOLT_COOLDOWN_MS = 7000.0f;
+constexpr float BOLT_RANGE = 750.0f;
+constexpr float BOLT_DAMAGE = 34.0f;
+constexpr int BOLT_POISON = 3;
+constexpr float EVOLVE_EVERY_MS = 18000.0f;
+constexpr float EVOLVE_MS = 3000.0f;
+// Chain Warden (CC-immune): Corrosive Bite, a heavy hit on its target
+// (the tank's defensive), and Rattle Chains, a channel that hits every
+// hero in reach once a second (the healer's cooldown).
+constexpr float BITE_EVERY_MS = 11000.0f;
+constexpr float BITE_WINDUP_MS = 1200.0f;
+constexpr float BITE_RANGE = 170.0f;
+constexpr float BITE_DAMAGE = 70.0f;
+constexpr float RATTLE_EVERY_MS = 21000.0f;
+constexpr float RATTLE_MS = 4000.0f;
+constexpr float RATTLE_RANGE = 900.0f;
+constexpr float RATTLE_DAMAGE = 12.0f;  // each second
+// Bleeder: Bloodletting. A landed hit leaves a blood puddle under its
+// target (at most one per Bleeder this often): the tank walks the pack out.
+constexpr float BLOOD_EVERY_MS = 2500.0f;
+constexpr float BLOOD_RADIUS = 75.0f;
+constexpr float BLOOD_MS = 8000.0f;
+constexpr float BLOOD_DPS = 16.0f;
+// A puddle never lands touching a live one: between two puddles there is
+// always this much clean floor (about a body's width and a half), so the way
+// out of one never runs through the next. A hit that would break this
+// leaves no puddle, and the Bleeder's next hit tries again.
+constexpr float BLOOD_GAP = 70.0f;
+// Cutter: Laced Edge, a cut on a random hero in reach and sight: a hit and
+// a short bleed (Wound stacks: the healer's load).
+constexpr float LACED_EVERY_MS = 6000.0f;
+constexpr float LACED_RANGE = 450.0f;
+constexpr float LACED_DAMAGE = 14.0f;
+constexpr int LACED_WOUND = 2;
+// Altar Chosen: Mass Envenom, a hard cast on every hero in reach (kick
+// every one), and Toxic Surge, a channel nothing stops: every second it
+// pulses every hero in reach and sweeps lines out from itself, telegraphed
+// one second before they land.
+constexpr float ENVENOM_CAST_MS = 2500.0f;
+constexpr float ENVENOM_COOLDOWN_MS = 12000.0f;
+constexpr float ENVENOM_RANGE = 900.0f;
+constexpr float ENVENOM_DAMAGE = 28.0f;
+constexpr int ENVENOM_POISON = 2;
+constexpr float SURGE_EVERY_MS = 24000.0f;
+constexpr float SURGE_MS = 5000.0f;
+constexpr float SURGE_RANGE = 900.0f;
+constexpr float SURGE_PULSE = 8.0f;    // every hero in reach, each second
+constexpr int SURGE_LINES = 3;         // evenly spread, turning each second
+constexpr float SURGE_TURN_DEG = 35.0f;
+constexpr float SURGE_LINE_LENGTH = 750.0f;
+constexpr float SURGE_LINE_HALF_WIDTH = 45.0f;
+constexpr float SURGE_LINE_DAMAGE = 40.0f;
+// Venomling: Venom Burst. Its death hits every hero in reach.
+constexpr float BURST_RANGE = 700.0f;
+constexpr float BURST_DAMAGE = 16.0f;
+
+// Boss 2, the Brood Overlord (INSTANCE_0_PLAN.md, "Boss 2"; built as
+// written, 2026-12-13). Target length about 2.5 minutes, two Death Coils.
+// Every number is an agent's first call, for review.
+// Brood Venom: ticking damage on every hero, all fight but the tethers.
+constexpr float OVL_VENOM_EVERY_MS = 2000.0f;
+constexpr float OVL_VENOM_DAMAGE = 5.0f;
+// Toxic Atrophy: three hard casts back to back (kick each one).
+constexpr float OVL_ATROPHY_EVERY_MS = 32000.0f;
+constexpr int OVL_ATROPHY_CHAIN = 3;
+constexpr float OVL_ATROPHY_CAST_MS = 2000.0f;
+constexpr float OVL_ATROPHY_GAP_MS = 700.0f;
+constexpr float OVL_ATROPHY_DAMAGE = 24.0f;
+constexpr int OVL_ATROPHY_POISON = 2;
+// Vindictive Lunge: a burrowing charge along a line at a random hero, then
+// a venom jet frontal aimed at them from where it surfaces.
+constexpr float OVL_LUNGE_EVERY_MS = 19000.0f;
+constexpr float OVL_LUNGE_WINDUP_MS = 1500.0f;
+constexpr float OVL_LUNGE_RANGE = 750.0f;
+constexpr float OVL_LUNGE_HALF_DEG = 5.0f;
+constexpr float OVL_LUNGE_DAMAGE = 40.0f;
+constexpr float OVL_JET_WINDUP_MS = 1300.0f;
+constexpr float OVL_JET_RANGE = 450.0f;
+constexpr float OVL_JET_HALF_DEG = 30.0f;
+constexpr float OVL_JET_DAMAGE = 45.0f;
+constexpr int OVL_JET_POISON = 2;
+// Death Coil, at these shares of its health: a tether on every hero that
+// hurts until it snaps (stand this far away, or dash), at most this long.
+// Then the Coil Spawn come.
+constexpr float OVL_COIL_AT_1 = 0.66f;
+constexpr float OVL_COIL_AT_2 = 0.33f;
+constexpr float OVL_COIL_SNAP_RANGE = 520.0f;
+constexpr float OVL_COIL_DASH_STEP = 22.0f;  // px in one tick: a dash
+constexpr float OVL_COIL_MAX_MS = 8000.0f;
+constexpr float OVL_COIL_DPS = 14.0f;
+// The tether bites only after this long: time to walk out of the reach.
+// From the boss's feet that walk is up to about 2.2 s (90th percentile
+// over 48 seeds); before the grace the first ticks landed while every
+// hero was still walking out as fast as they could.
+constexpr float OVL_COIL_GRACE_MS = 2500.0f;
+// Coil Spawn: five, each fixed on a random hero; damage to them is
+// mirrored onto the Overlord; three cast Toxic Atrophy (a soft channel:
+// a kick or crowd control stops it). After Recoil's delay the living ones
+// burrow to the centre and send out shockwave lines, then are gone.
+constexpr int OVL_SPAWN_COUNT = 5;
+constexpr int OVL_SPAWN_CASTERS = 3;
+constexpr float OVL_SPAWN_RING = 300.0f;
+constexpr float OVL_MIRROR_SHARE = 0.35f;
+constexpr float OVL_SPAWN_CAST_EVERY_MS = 9000.0f;
+constexpr float OVL_SPAWN_CAST_MS = 2500.0f;
+constexpr float OVL_SPAWN_CAST_DAMAGE = 12.0f;
+constexpr float OVL_RECOIL_AFTER_MS = 25000.0f;
+constexpr int OVL_RECOIL_LINES = 4;  // per Spawn
+constexpr float OVL_RECOIL_WINDUP_MS = 1500.0f;
+constexpr float OVL_RECOIL_RANGE = 800.0f;
+constexpr float OVL_RECOIL_HALF_DEG = 4.0f;
+constexpr float OVL_RECOIL_DAMAGE = 35.0f;
+
+// Eggs (segment 2): a hero this close hatches one (pulling its pack
+// hatches them all).
+constexpr float EGG_STEP_RADIUS = 70.0f;
+
+// The Slag Colossus, segment 3's mini-boss (INSTANCE_0_PACKS.md; built
+// 2026-12-13). First calls, for review.
+// Bound: while any Conduit Pylon stands it cannot be hurt and does not
+// move or attack; the conduits are fixtures to break.
+// Slag Spray: a circle on each of three random heroes; each landing hatches
+// a Hatchling (Brood).
+constexpr float COL_SPRAY_EVERY_MS = 14000.0f;
+constexpr float COL_SPRAY_WINDUP_MS = 1400.0f;
+constexpr int COL_SPRAY_TARGETS = 3;
+constexpr float COL_SPRAY_RADIUS = 110.0f;
+constexpr float COL_SPRAY_DAMAGE = 40.0f;
+// Slag Whirls: three slow fire tornadoes wander the room once it is free.
+constexpr int COL_WHIRLS = 3;
+constexpr float COL_WHIRL_SPEED = 70.0f;      // px a second
+constexpr float COL_WHIRL_RADIUS = 70.0f;
+constexpr float COL_WHIRL_DAMAGE = 10.0f;     // each half second inside
+constexpr float COL_WHIRL_LEASH = 650.0f;     // from where it was bound
+// Searing Breath: a frontal on its target, telegraphed. (The plan's
+// pushback is not built: nothing moves heroes yet.)
+constexpr float COL_BREATH_EVERY_MS = 16000.0f;
+constexpr float COL_BREATH_WINDUP_MS = 1600.0f;
+constexpr float COL_BREATH_RANGE = 320.0f;
+constexpr float COL_BREATH_HALF_DEG = 40.0f;
+constexpr float COL_BREATH_DAMAGE = 65.0f;
+
+// Boss 3, the Altar Fiend (INSTANCE_0_PLAN.md; built 2026-12-13). Soaks, a
+// debuff cleared by taking a hit on purpose, a tank combo and moving
+// hazards. First calls, for review.
+// Altar Rite: four beams run from the court's corners to it; a hero
+// standing in a beam's path takes it (split between whoever is there). A
+// beam nobody blocks Empowers it (more damage, for a while, stacking).
+constexpr float ALT_RITE_EVERY_MS = 30000.0f;  // the Hellbrand cycle's
+constexpr float ALT_RITE_FIRST_MS = 22000.0f;  // after its second Sweep
+constexpr float ALT_RITE_WINDUP_MS = 5000.0f;
+constexpr float ALT_RITE_CORNER = 320.0f;   // corners: this far each way
+constexpr float ALT_RITE_RADIUS = 55.0f;    // where to stand in a beam
+constexpr float ALT_RITE_DAMAGE = 50.0f;    // split between its soakers
+constexpr float ALT_EMPOWER = 0.25f;        // more damage per beam missed
+constexpr float ALT_EMPOWER_MS = 20000.0f;
+// Hellbrand: stacks on every hero that tick; at expiry what is left
+// bursts. Flaying Sweep clears up to ALT_SWEEP_CLEARS of them.
+constexpr float ALT_BRAND_EVERY_MS = 30000.0f;
+constexpr float ALT_BRAND_FIRST_MS = 5000.0f;
+constexpr int ALT_BRAND_STACKS = 4;           // each time
+constexpr int ALT_BRAND_MAX = 12;
+constexpr float ALT_BRAND_TICK = 1.0f;        // a stack, a second
+constexpr float ALT_BRAND_MS = 17000.0f;      // until it bursts
+constexpr float ALT_BRAND_BURST = 10.0f;      // a stack left
+// Flaying Sweep: twice a Hellbrand, a wide arc. Hits hard; clears stacks.
+constexpr float ALT_SWEEP_AT_1_MS = 5000.0f;  // after each Hellbrand
+constexpr float ALT_SWEEP_AT_2_MS = 10500.0f;
+constexpr float ALT_SWEEP_WINDUP_MS = 2000.0f;
+constexpr float ALT_SWEEP_RANGE = 300.0f;
+constexpr float ALT_SWEEP_HALF_DEG = 65.0f;
+constexpr float ALT_SWEEP_DAMAGE = 25.0f;
+constexpr int ALT_SWEEP_CLEARS = 8;
+// Chop Down: three hits on its target; each leaves a puddle under them if
+// they still carry Hellbrand.
+constexpr float ALT_CHOP_EVERY_MS = 18000.0f;
+constexpr float ALT_CHOP_FIRST_MS = 9000.0f;
+constexpr float ALT_CHOP_WINDUP_MS = 1200.0f;
+constexpr float ALT_CHOP_GAP_MS = 600.0f;
+constexpr float ALT_CHOP_DAMAGE = 30.0f;
+constexpr float ALT_CHOP_REACH = 200.0f;
+constexpr float ALT_PUDDLE_RADIUS = 60.0f;
+constexpr float ALT_PUDDLE_MS = 9000.0f;
+constexpr float ALT_PUDDLE_DPS = 16.0f;
+// Whirling Cleavers: three blades bounce around the court all fight.
+constexpr int ALT_CLEAVERS = 3;
+constexpr float ALT_CLEAVER_SPEED = 95.0f;
+constexpr float ALT_CLEAVER_RADIUS = 45.0f;
+constexpr float ALT_CLEAVER_DAMAGE = 10.0f;   // each half second inside
+constexpr float ALT_CLEAVER_LEASH = 600.0f;
 }  // namespace Inst
 }  // namespace Tuning
 

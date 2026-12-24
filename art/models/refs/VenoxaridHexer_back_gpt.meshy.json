@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a291ff-9758-77e7-a025-67914e881c93",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "The exact same character seen directly from behind, back view, turnaround sheet style. Same neutral A-pose, same proportions, same scale and framing, same costume, colours and rendering. The tall empty wooden-and-iron carrying rack strapped to its back is now in front of the body and fully visible, rising high above the head, an open frame with nothing inside, hooks and short chains hanging from the crossbars. Plain pure white background, no ground, no cast shadow, no text.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridHexer_front_gpt.png"
+ ]
+}

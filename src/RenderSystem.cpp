@@ -12,12 +12,19 @@
 #include <filesystem>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <cstdio>
+#include <cstring>
 #include <vector>
+
+#ifndef __EMSCRIPTEN__
+#include <zlib.h>
+#endif
 
 #include "GameStateManager.h"
 #include "Logger.h"
 #include "OpenGLUtils.h"
 #include "PresentationLayer.h"
+#include "RunEndingClient.h"
 #include "Texture.h"
 #include "TextureManager.h"
 #include "config/LookConfig.h"
@@ -88,7 +95,39 @@ RenderSystem::RenderSystem(Window* window, ClientPrediction* clientPrediction,
       [this](const RenderEvent& e) { onRender(e); });
 }
 
+// The overworld arrives (RunEnding::setUpClient) while the crew walks to the
+// exit: build its part of the ground now, so the b-roll's first frame does
+// not. Gone again when the ending is over.
+void RenderSystem::prepareOverworld() {
+  RunEnding::Scene& scene = RunEnding::scene();
+  const TiledMap* planet = scene.overworld.map();
+  if (!planet) {
+    overworldTiles.reset();
+    overworldPrimed = false;
+    return;
+  }
+  if (overworldPrimed) return;
+  overworldPrimed = true;  // one try: a failure leaves the b-roll to the void
+  auto tiles = std::make_unique<TileRenderer>(camera, spriteRenderer.get(),
+                                              whitePixelTexture.get());
+  tiles->setPresentation(presentation.get());
+  if (!tiles->adoptTextures(*tileRenderer)) {
+    Logger::info("Overworld b-roll: the tileset is not up yet, no overworld");
+    return;
+  }
+  const RunEnding::Region region = RunEnding::regionOf("exit_broll");
+  if (region.valid) {
+    tiles->setRegion(region.minX, region.maxX, region.minY, region.maxY);
+  }
+  const Uint32 t0 = SDL_GetTicks();
+  tiles->prime(*planet);
+  Logger::info("Overworld b-roll: ground built in " +
+               std::to_string(SDL_GetTicks() - t0) + " ms");
+  overworldTiles = std::move(tiles);
+}
+
 void RenderSystem::onRender(const RenderEvent& e) {
+  prepareOverworld();
   // Menus never draw the match behind them (it keeps running on the server).
   GameState currentState = GameStateManager::instance().getCurrentState();
   if (!showsMatchWorld(currentState)) {
@@ -125,6 +164,15 @@ void RenderSystem::onRender(const RenderEvent& e) {
   if (!legacyEntities) {
     // Arena mode: ground only. Everything standing on it is drawn by
     // ArenaView during the UI pass.
+    if (RunEnding::scene().showing && overworldTiles) {
+      // The ending's b-roll: the open world, not the dungeon. Nothing else
+      // of the dungeon's ground (debug overlays) is drawn over it.
+      overworldTiles->render(*RunEnding::scene().overworld.map(),
+                             [](float, float) {});
+      glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+      OpenGLUtils::checkGLError("RenderSystem::onRender");
+      return;
+    }
     tileRenderer->render(*tiledMap, [](float, float) {});
     if (musicZoneDebugRenderer) musicZoneDebugRenderer->render();
     if (collisionDebugRenderer) {
@@ -503,6 +551,76 @@ void RenderSystem::drawObjective(const ClientObjective& objective) {
   }
 }
 
+#ifndef __EMSCRIPTEN__
+namespace {
+
+// A PNG of top-down RGBA rows, written as RGB at zlib's fastest level.
+// SDL_image's writer took about 0.45 s for a 1280x720 frame, most of a
+// demo recording's time (tools/demo/); this takes a small part of that.
+bool writeFastPng(const std::string& path, const uint8_t* rgba, int width,
+                  int height, int pitch) {
+  std::vector<uint8_t> raw(static_cast<size_t>(height) * (1 + width * 3));
+  size_t o = 0;
+  // Filter "Up" (each byte less the one above it): the world is mostly
+  // dark and even, so this packs about three times smaller than none.
+  for (int y = 0; y < height; y++) {
+    raw[o++] = 2;  // filter: Up
+    const uint8_t* row = rgba + static_cast<size_t>(y) * pitch;
+    const uint8_t* above =
+        y > 0 ? rgba + static_cast<size_t>(y - 1) * pitch : nullptr;
+    for (int x = 0; x < width; x++) {
+      for (int c = 0; c < 3; c++) {
+        const uint8_t up = above ? above[x * 4 + c] : 0;
+        raw[o++] = static_cast<uint8_t>(row[x * 4 + c] - up);
+      }
+    }
+  }
+  uLongf packedSize = compressBound(static_cast<uLong>(raw.size()));
+  std::vector<uint8_t> packed(packedSize);
+  if (compress2(packed.data(), &packedSize, raw.data(),
+                static_cast<uLong>(raw.size()), Z_BEST_SPEED) != Z_OK) {
+    return false;
+  }
+  FILE* f = std::fopen(path.c_str(), "wb");
+  if (!f) return false;
+  auto be32 = [](uint8_t* p, uint32_t v) {
+    p[0] = static_cast<uint8_t>(v >> 24);
+    p[1] = static_cast<uint8_t>(v >> 16);
+    p[2] = static_cast<uint8_t>(v >> 8);
+    p[3] = static_cast<uint8_t>(v);
+  };
+  auto chunk = [&](const char* type, const uint8_t* data, uint32_t size) {
+    uint8_t head[8];
+    be32(head, size);
+    std::memcpy(head + 4, type, 4);
+    uLong crc = crc32(0L, head + 4, 4);
+    if (size > 0) crc = crc32(crc, data, size);
+    uint8_t tail[4];
+    be32(tail, static_cast<uint32_t>(crc));
+    std::fwrite(head, 1, 8, f);
+    if (size > 0) std::fwrite(data, 1, size, f);
+    std::fwrite(tail, 1, 4, f);
+  };
+  static const uint8_t SIGNATURE[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+  std::fwrite(SIGNATURE, 1, 8, f);
+  uint8_t ihdr[13];
+  be32(ihdr, static_cast<uint32_t>(width));
+  be32(ihdr + 4, static_cast<uint32_t>(height));
+  ihdr[8] = 8;   // bit depth
+  ihdr[9] = 2;   // colour type: RGB
+  ihdr[10] = 0;  // compression
+  ihdr[11] = 0;  // filter method
+  ihdr[12] = 0;  // no interlace
+  chunk("IHDR", ihdr, 13);
+  chunk("IDAT", packed.data(), static_cast<uint32_t>(packedSize));
+  chunk("IEND", nullptr, 0);
+  const bool ok = std::ferror(f) == 0;
+  return std::fclose(f) == 0 && ok;
+}
+
+}  // namespace
+#endif
+
 void RenderSystem::captureScreenshot(const std::string& path) {
   // Ensure output directory exists
   std::filesystem::path filePath(path);
@@ -511,8 +629,19 @@ void RenderSystem::captureScreenshot(const std::string& path) {
   }
 
   // Read pixels from OpenGL framebuffer
+  // The whole framebuffer: on a display with more pixels than points
+  // (Retina) it is larger than the game's 1280x720, and reading only that
+  // much would save the bottom-left corner.
   int width = Config::Screen::WIDTH;
   int height = Config::Screen::HEIGHT;
+  if (SDL_Window* current = SDL_GL_GetCurrentWindow()) {
+    int drawW = 0, drawH = 0;
+    SDL_GL_GetDrawableSize(current, &drawW, &drawH);
+    if (drawW > 0 && drawH > 0) {
+      width = drawW;
+      height = drawH;
+    }
+  }
 
   std::vector<uint8_t> pixels(width * height * 4);
   glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
@@ -556,7 +685,13 @@ void RenderSystem::captureScreenshot(const std::string& path) {
   // Save to PNG using atomic write (write to temp file, then rename)
   // This prevents race conditions where readers get partial/corrupt files
   std::string tempPath = path + ".tmp";
-  if (IMG_SavePNG(flipped, tempPath.c_str()) != 0) {
+#ifndef __EMSCRIPTEN__
+  const bool saved = writeFastPng(tempPath, dstPixels, width, height,
+                                  flipped->pitch);
+#else
+  const bool saved = IMG_SavePNG(flipped, tempPath.c_str()) == 0;
+#endif
+  if (!saved) {
     Logger::error("Failed to save screenshot to " + path + ": " +
                   std::string(IMG_GetError()));
   } else {

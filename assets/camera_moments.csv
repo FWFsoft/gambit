@@ -1,0 +1,64 @@
+# Scripted camera moments (include/CameraMoment.h): the game takes the camera,
+# shows a place or an enemy, and hands it back. One row a point:
+#
+#   moment,target,ref,x,y,zoom,travel,hold,ease
+#
+#   moment   the name (lowercase, digits, underscores); rows of one moment
+#            sit together. The moment plays its rows top to bottom.
+#   target   pos     the map position (x, y)
+#            marker  a named map object (ref), plus an offset (x, y)
+#            boss    the boss, plus an offset (x, y); stays put if none
+#            hero    the local player's hero, plus an offset: every moment
+#                    ends on one, the camera's way back
+#            bars    not a point: travel / hold are the seconds the letterbox
+#                    bars take to come in / go out (default 0.4 each)
+#   zoom     world magnification (0.25 to 4); blank keeps the starting zoom
+#   travel   seconds to swing there      hold   seconds to stay there
+#   ease     linear, in, out or smooth (default smooth)
+#
+# The shots are first guesses for review, not tuned.
+moment,target,ref,x,y,zoom,travel,hold,ease
+# sample: the debug flag's moment (--moment sample), placed for Instance 0's
+# crash site (the ship at -8992,-8800): closes in on the wreck, pulls back for a
+# wide look east over the yard, and returns to the hero.
+sample,bars,,,,,0.6,0.6,
+sample,pos,,-8992,-8900,1.1,1.8,1.2,smooth
+sample,pos,,-8000,-8700,0.55,2.0,1.0,smooth
+sample,hero,,,,,1.6,0,smooth
+
+# exit_broll: the dungeon exit's ending (RunEndingClient.h). The shots are in
+# the OPEN WORLD (assets/maps/planet.tmx), not on the dungeon map: from the
+# crash site (the ship at 2268,684) east over the land, then up and away. The
+# client draws the planet's ground for it and, over the last 3 s, brings the
+# title's picture up over it (RunEnding::look), so the last shot is the title.
+# Bars stay shut at the end (the title has its own). About ten seconds.
+exit_broll,bars,,,,,0.6,0,
+exit_broll,pos,,2268,500,1.0,0,1.6,smooth
+exit_broll,pos,,5200,350,0.7,3.0,0.2,smooth
+exit_broll,pos,,8200,-200,0.5,2.8,0,smooth
+exit_broll,pos,,8200,-200,0.25,3.0,0.3,smooth
+exit_broll,hero,,,,,0,0,smooth
+
+# boss1_reveal: the door into Boss 1 (BossReveal.h). Played once a run, when the
+# first living hero steps through the open den door (the marker boss1_reveal,
+# 5 m past it): the camera swings east along the corridor to the Iron
+# Juggernaut, holds on it, and returns to the hero. About 4.5 seconds. The
+# boss is a marker (B1_iron_juggernaut, where it stands asleep) because an
+# instance boss has no match boss id; the offset lifts the shot to its chest.
+boss1_reveal,bars,,,,,0.5,0.5,
+boss1_reveal,marker,B1_iron_juggernaut,0,-70,0.9,1.7,1.6,smooth
+boss1_reveal,hero,,,,,1.2,0,smooth
+
+# altar_roar: the Altar Fiend (BossReveal.h), the last boss. Played once a run,
+# when the first living hero is past the point boss3_reveal, just inside his room
+# (21 m from him, outside his 18 m aggro), out of a fight. 5.2 s: the camera
+# swings in to him, pushes in close (zoom 1.05, aimed high enough that his claws
+# stay in shot at full stretch) and holds while he roars. The cue "roar" lands at
+# 2.4 s as the push-in settles: the client rears him up, rings the floor with
+# light, shakes the screen lightly and plays the roar. When the moment ends he is
+# awake and pulled. The hero point brings the camera home.
+altar_roar,bars,,,,,0.5,0.5,
+altar_roar,marker,B3_altar_fiend,0,-150,0.8,1.5,0.3,smooth
+altar_roar,marker,B3_altar_fiend,0,-190,1.05,0.7,1.6,smooth
+altar_roar,hero,,,,,1.1,0,smooth
+altar_roar,cue,roar,,,,2.4,,

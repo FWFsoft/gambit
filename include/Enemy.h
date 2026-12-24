@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "Animatable.h"
@@ -128,7 +129,14 @@ struct Enemy : public Animatable {
   float specialMs = 0.0f;   // until its next special (spit, breath, toll,
                             // pulse)
   float special2Ms = 0.0f;  // a second clock (the Hulk's Binding Spit)
-  uint8_t special = 0;      // 1 Sweeping Breath, 2 Blood Toll: winding up
+  // Winding up or channelling: 1 Sweeping Breath, 2 Blood Toll, 3 Evolve,
+  // 4 Corrosive Bite, 5 Rattle Chains, 6 Toxic Surge.
+  uint8_t special = 0;
+  bool evolved = false;     // a Brood Hexer: its next bolt hits every hero
+  float surgeAngle = 0.0f;  // Toxic Surge: where its armed lines point
+  bool surgeArmed = false;  // ...and they land on the next second
+  float surgeX = 0.0f, surgeY = 0.0f;  // ...from where they were drawn
+  uint32_t surgeDangers[3] = {};  // each armed line's Danger (the ledger's)
   float specialWindMs = 0.0f;
   float faceAngle = 0.0f;   // a special's aim (radians)
   // Walking around walls and pillars: the next corner, re-planned often.
@@ -140,7 +148,9 @@ struct Enemy : public Animatable {
 
   // Instance bosses (EnemyBoss.cpp). The Iron Juggernaut's fight state; the
   // crew's pilots read it (CrewBrain: soak a cell, drag it to the dull heap).
-  enum class BossPhase : uint8_t { Fight, Salvage, Climb, Refit };
+  // The Juggernaut: Fight, Salvage, Climb, Refit. The Overlord: Fight and
+  // Coil (its tethers).
+  enum class BossPhase : uint8_t { Fight, Salvage, Climb, Refit, Coil };
   struct Boss {
     BossPhase phase = BossPhase::Fight;
     float energy = 0.0f;  // 0..1: Salvage at JUG_SALVAGE_AT, Refit at 1
@@ -151,6 +161,8 @@ struct Enemy : public Animatable {
     float climbFromX = 0.0f, climbFromY = 0.0f;
     float shield = 0.0f, shieldMax = 0.0f;
     bool overclocked = false;
+    bool overdrive = false;  // below JUG_OVERDRIVE_AT of its health
+    int overdrives = 0;
     float breachedMs = 0.0f;
     float stompMs = 0.0f, sprayMs = 0.0f, slickMs = 0.0f;
     int refits = 0;
@@ -164,10 +176,75 @@ struct Enemy : public Animatable {
     struct Tell {
       Telegraph shape;
       float windupMs = 0.0f, totalMs = 0.0f;
-      uint8_t kind = 0;  // 1 Rivet Spray, 2 Oil Slick, 3 Piston Stomp
+      // 1 Rivet Spray, 2 Oil Slick, 3 Piston Stomp; the Overlord's 11
+      // Vindictive Lunge, 12 Venom Jet, 13 Recoil, 14 Death Coil (the
+      // reach to leave; its tethers do the damage). The Colossus's 21 Slag
+      // Spray, 22 Searing Breath. The Altar Fiend's 31 Flaying Sweep (a
+      // branded hero steps in), 32 Chop Down.
+      uint8_t kind = 0;
+      uint32_t targetId = 0;  // a Lunge: who the jet then aims at
       uint32_t dangerId = 0;
     };
     std::vector<Tell> tells;
+    // The Brood Overlord.
+    float venomMs = 0.0f, atrophyMs = 0.0f, lungeMs = 0.0f;
+    int atrophyLeft = 0;        // casts left in the chain
+    bool atrophyCasting = false;
+    float atrophyGapMs = 0.0f;  // until the next cast of the chain
+    // Who stopped this cast (EnemySystem::interrupt), and the chain's tally:
+    // how many casts were stopped, and by whom if every one was one hero's.
+    uint32_t atrophyCastStopBy = 0, atrophyChainBy = 0;
+    int atrophyChainStops = 0;
+    bool atrophyChainShared = false;
+    std::string atrophyChainLog; // each cast: who stopped it, or landed
+    int coils = 0;              // Death Coils begun
+    struct Tether {
+      uint32_t playerId = 0;
+      float lastX = 0.0f, lastY = 0.0f;
+      bool live = true;
+    };
+    std::vector<Tether> tethers;
+    float tetherTickMs = 0.0f;
+    std::vector<uint32_t> spawn;  // its living Coil Spawn (Hatchlings, for
+                                  // the Colossus)
+    // The Slag Colossus.
+    float colSprayMs = 0.0f, breathMs = 0.0f, whirlTickMs = 0.0f;
+    struct Whirl {
+      float x = 0.0f, y = 0.0f, dirX = 1.0f, dirY = 0.0f;
+    };
+    std::vector<Whirl> whirls;
+    bool freed = false;
+    // The Altar Fiend (the Rite's beams are `cells`; its Cleavers are
+    // `whirls`).
+    float riteMs = 0.0f, brandMs = 0.0f, sinceBrandMs = 1e9f, chopMs = 0.0f;
+    int sweepsThisBrand = 0;
+    int chopLeft = 0;           // hits of a Chop Down still to land
+    float chopGapMs = 0.0f;
+    uint32_t chopOn = 0;
+    float empoweredMs = 0.0f;
+    int empower = 0;            // beams missed while it is Empowered
+    float brandTickMs = 0.0f;
+    struct Brand {
+      uint32_t playerId = 0;
+      int stacks = 0;
+      float ms = 0.0f;          // until it bursts
+    };
+    std::vector<Brand> brands;
+    int brandStacks(uint32_t playerId) const {
+      for (const Brand& br : brands) {
+        if (br.playerId == playerId) return br.stacks;
+      }
+      return 0;
+    }
+    int rites = 0, beams = 0, beamsSoaked = 0, brandsDealt = 0,
+        stacksCleared = 0, bursts = 0, burstStacks = 0, sweeps = 0,
+        sweepHits = 0, chops = 0, puddles = 0, cleaverTicks = 0;
+    float recoilMs = 0.0f;        // until they Recoil (0: none out)
+    int venomTicks = 0, atrophyCasts = 0, atrophyKicked = 0, lunges = 0,
+        lungeHits = 0, jets = 0, jetHits = 0, tethersMade = 0,
+        tethersSnapped = 0, spawnsMade = 0, spawnsKilled = 0, recoilLines = 0,
+        recoilHits = 0;
+    float tetherDamage = 0.0f, mirrored = 0.0f;
     // Sim tallies (ArenaSim's boss report).
     int stomps = 0, sprays = 0, sprayCones = 0, sprayHits = 0,
         sprayExtra = 0, slicks = 0, slickHits = 0,
@@ -176,7 +253,27 @@ struct Enemy : public Animatable {
     float shieldDamage = 0.0f;  // the crew's damage that went into shields
   };
   Boss boss;
-  bool isBoss() const { return mob == Arena::InstanceMob::IronJuggernaut; }
+  // An instance boss: it ends a segment. Each has a script (EnemyBoss.cpp).
+  bool isBoss() const {
+    return mob == Arena::InstanceMob::IronJuggernaut ||
+           mob == Arena::InstanceMob::BroodOverlord ||
+           mob == Arena::InstanceMob::AltarFiend;
+  }
+  bool scriptedBoss() const {
+    return mob == Arena::InstanceMob::IronJuggernaut ||
+           mob == Arena::InstanceMob::BroodOverlord ||
+           mob == Arena::InstanceMob::AltarFiend;
+  }
+  // A Coil Spawn: the hero it is fixed on, and whether it casts.
+  uint32_t fixateId = 0;
+  bool spawnCaster = false;
+  bool bound = false;  // the Slag Colossus while a Conduit stands: unhurt
+  bool egg = false;    // a Hatchling from the map, not hatched yet
+  // A Warden's chained prisoner: not an enemy, nothing targets or hits it
+  // (#108). An instance mob on the Prisoner's body (the Venomling) is a foe.
+  bool isPrisoner() const {
+    return Arena::isPrisoner(type) && mob == Arena::InstanceMob::None;
+  }
 
   // Poise (docs/design/ZEPHYR_KIT.md): 0 up to its bar (Arena::poiseMax).
   // Winded from POISE_WINDED; full breaks it (AbilitySystem::addPoise).
@@ -243,6 +340,17 @@ struct Enemy : public Animatable {
   float burned = 0.0f;  // its fire's damage to heroes (ArenaSim)
   // The Bruiser (#126): heroes it has put down (ArenaSim).
   int bruiserDowns = 0;
+  // Its grab: the hero it holds (0: nobody), how long until the slam, its
+  // health when it grabbed (enough damage since breaks the hold), the
+  // slam's damage, and the wait before it can grab again.
+  uint32_t grabbedId = 0;
+  float grabMs = 0.0f;
+  float grabHealth = 0.0f;
+  float grabSlamDamage = 0.0f;
+  float grabCooldownMs = 0.0f;
+  int bruiserGrabs = 0;        // ArenaSim tallies
+  int bruiserGrabsBroken = 0;
+  int bruiserSlams = 0;
 
   // Threat (issue #106): who it wants to fight. `threat` drives targeting;
   // `hitBy` is the same damage with no multipliers, heals or taunts (what

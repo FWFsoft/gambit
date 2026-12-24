@@ -17,8 +17,8 @@ do not edit by hand. Design notes and boss designs: `INSTANCE_0_PLAN.md`.
 | Chain Warden | 2 | anchor | 25 | VenoxaridWarden | immune | **Corrosive Bite**: a heavy hit on the tank (*tank defensive*); **Rattle Chains**: a 4 s channel that hits every hero each second (*healer cooldown*) | Rattling Writhe (CC-immune, tank-buster, channelled group damage) |
 | Bleeder | 2 | mid | 5 | VenoxaridGrunt (blood red) | yes | **Bloodletting**: its hits leave a blood puddle under its target for 8 s (*the tank keeps the pack moving out of puddles*) | Bloodletter (puddles on melee) |
 | Hatchling | 2 | add | 0 | VenoxaridDiver | yes | **Hatch**: eggs hatch when stepped on, or when the pack beside them is pulled (*walk around the eggs*); **Nascent Hunger**: fixates a random hero (*crowd control and slows; kill them*) | Hatchling (eggs, fixate, CC and slows) |
-| Cutter | 3 | mid | 5 | VenoxaridElite (white ritual paint) | yes | **Laced Edge**: every few seconds cuts a random hero: a short bleed (*healer load*) | Blade of the Altar (random-target extra damage) |
-| Altar Chosen | 3 | anchor | 25 | VenoxaridChanneler (ritual paint, drawn larger) | yes | **Mass Envenom**: a cast that hits every hero (*interrupt every cast*); **Toxic Surge**: a 5 s channel: line attacks sweep out from it, and every hero takes pulsing damage (*dodge the lines; healer cooldown*) | Ula'tek's Chosen (must-kick group cast, line-attack channel) |
+| Cutter | 3 | mid | 5 | VenoxaridCutter | yes | **Laced Edge**: every few seconds cuts a random hero: a short bleed (*healer load*) | Blade of the Altar (random-target extra damage) |
+| Altar Chosen | 3 | anchor | 25 | VenoxaridChosen (drawn larger) | yes | **Mass Envenom**: a cast that hits every hero (*interrupt every cast*); **Toxic Surge**: a 5 s channel: line attacks sweep out from it, and every hero takes pulsing damage (*dodge the lines; healer cooldown*) | Ula'tek's Chosen (must-kick group cast, line-attack channel) |
 | Venomling | 3 | fodder | 1 | VenoxaridPrisoner (green glow) | yes | **Venom Burst**: bursts on death, hitting every hero (*stagger the kills so the healer can top up between bursts*) | Living Venom (bursts on death, stagger kills) |
 | Slag Colossus (mini-boss) | 3 | miniboss | 30 | MagnarokBurner | immune | **Bound**: held by four conduit pylons; break them to free it (*clear the room, break the conduits*); **Slag Spray**: spits on 3 random heroes: a cleave around each (*spread loosely*); **Brood**: each Slag Spray hatches small adds where it lands (*group up for cleave*); **Slag Whirls**: three slow fire tornadoes wander the room (*dodge*); **Searing Breath**: a frontal cone with pushback (*tank faces it away and uses a defensive*); **Quench (built)**: kite it into the coolant pool: the fire goes out and it turns Brittle (*an optional, rewarded play*) | Ascendant Serpent (mini-boss: spread, adds, tornadoes, frontal + pushback) |
 | Conduit Pylon | 3 | gate | 0 | VenoxaridHexTotem (orange) | immune | **Binding**: while any conduit stands, the Colossus cannot be hit (*break all four*) | Infusion Totem (frees the mini-boss) |
@@ -41,7 +41,7 @@ Answers = what the crew must manage in that pack.
 | 1-08 | 3 | 2 Hexer, 2 Enforcer (guards a Hex Pylon) | 24 | any crowd control resets it; healer load; interrupt every cast |
 | 1-09 | 4 | 2 Yard Hulk, 1 Hexer (guards a Hex Pylon) | 57 | dispel; healer load; interrupt every cast; tank defensive; tank faces it away; others dodge |
 | 1-10 | 4 | 1 Ringleader, 1 Hexer, 2 Enforcer | 42 | any crowd control resets it; healer cooldown; healer load; interrupt every cast; tank defensive |
-| 1-11 | 5 | 2 Enforcer, 3 Gutter Thug | 13 | any crowd control resets it; kill it early, cleave; step out |
+| 1-11 | 5 | 1 Yard Hulk, 1 Hexer, 2 Enforcer, 3 Gutter Thug | 45 | any crowd control resets it; dispel; healer load; interrupt every cast; kill it early, cleave; step out; tank defensive; tank faces it away; others dodge |
 | 1-12 | skip | 2 Hexer, 1 Enforcer | 19 | any crowd control resets it; healer load; interrupt every cast |
 | 1-13 | skip | 1 Yard Hulk, 1 Gutter Thug | 26 | dispel; kill it early, cleave; step out; tank defensive; tank faces it away; others dodge |
 | 1-14 | skip | 3 Gutter Thug, 1 Enforcer | 8 | any crowd control resets it; kill it early, cleave; step out |
@@ -74,7 +74,7 @@ Answers = what the crew must manage in that pack.
 
 ## Numbers
 
-Forces on the map 1032, required 820: 79% needed (reference 81%)
+Forces on the map 1064, required 820: 77% needed (reference 81%)
 
 | Pull | Packs | Mobs | Forces | Running | Reference | Walk from last |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -82,19 +82,19 @@ Forces on the map 1032, required 820: 79% needed (reference 81%)
 | 2 | 1-04 + 1-05 | 9 | 57 (7.0%) | 21.5% | 7.2% | 45 m (10 s) |
 | 3 | 1-06 + 1-07 + 1-08 | 11 | 63 (7.7%) | 29.1% | 7.7% | 39 m (8 s) |
 | 4 | 1-09 + 1-10 | 7 | 99 (12.1%) | 41.2% | 12.1% | 70 m (15 s) |
-| 5 | Iron Juggernaut + trash | 5 | 13 (1.6%) | 42.8% | 1.6% | 88 m (19 s) |
-| 6 | 2-01 + 2-02 + 2-03 + 2-04 | 11 | 81 (9.9%) | 52.7% | 9.9% | 252 m (54 s) |
-| 7 | 2-05 | 6 | 54 (6.6%) | 59.3% | 6.6% | 72 m (16 s) |
-| 8 | Brood Overlord + trash | 2 | 10 (1.2%) | 60.5% | 1.2% | 109 m (24 s) |
-| 9 | 3-01 + 3-02 + 3-03 | 11 | 43 (5.2%) | 65.7% | 5.3% | 258 m (56 s) |
-| 10 | 3-04 + 3-05 | 3 | 40 (4.9%) | 70.6% | 4.9% | 30 m (6 s) |
-| 11 | 3-06 + 3-07 | 9 | 41 (5.0%) | 75.6% | 5.0% | 85 m (18 s) |
-| 12 | 3-08 + 3-09 | 9 | 41 (5.0%) | 80.6% | 5.0% | 44 m (9 s) |
-| 13 | 3-10 + 3-11 | 8 | 64 (7.8%) | 88.4% | 7.2% | 48 m (10 s) |
-| 14 | 3-12 | 5 | 85 (10.4%) | 98.8% | 10.4% | 39 m (8 s) |
-| 15 | The Altar Fiend + trash | 2 | 10 (1.2%) | 100.0% | 1.2% | 54 m (12 s) |
+| 5 | Iron Juggernaut + trash | 7 | 45 (5.5%) | 46.7% | 1.6% | 88 m (19 s) |
+| 6 | 2-01 + 2-02 + 2-03 + 2-04 | 11 | 81 (9.9%) | 56.6% | 9.9% | 252 m (54 s) |
+| 7 | 2-05 | 6 | 54 (6.6%) | 63.2% | 6.6% | 72 m (16 s) |
+| 8 | Brood Overlord + trash | 2 | 10 (1.2%) | 64.4% | 1.2% | 109 m (24 s) |
+| 9 | 3-01 + 3-02 + 3-03 | 11 | 43 (5.2%) | 69.6% | 5.3% | 258 m (56 s) |
+| 10 | 3-04 + 3-05 | 3 | 40 (4.9%) | 74.5% | 4.9% | 30 m (6 s) |
+| 11 | 3-06 + 3-07 | 9 | 41 (5.0%) | 79.5% | 5.0% | 85 m (18 s) |
+| 12 | 3-08 + 3-09 | 9 | 41 (5.0%) | 84.5% | 5.0% | 44 m (9 s) |
+| 13 | 3-10 + 3-11 | 8 | 64 (7.8%) | 92.3% | 7.2% | 48 m (10 s) |
+| 14 | 3-12 | 5 | 85 (10.4%) | 102.7% | 10.4% | 39 m (8 s) |
+| 15 | The Altar Fiend + trash | 2 | 10 (1.2%) | 103.9% | 1.2% | 54 m (12 s) |
 
-Planned forces by segment: 1: 43%, 2: 18%, 3: 40% (reference 42%, 17%, 38%)
+Planned forces by segment: 1: 47%, 2: 18%, 3: 40% (reference 42%, 17%, 38%)
 Skippable packs: 10, 212 forces
 Packs 40 (reference 46); size median 3, range 1-8 (reference median 3, 1-9)
 Nearest pack: median 22 m, min 12 m (aggro 18 m; target about 25 m)

@@ -165,6 +165,7 @@ class SudsKit : public Kit {
                           sys.damageEnemy(selfId, enemy, 8.0f);
                         });
       auto refresh = [&](Player& ally) {
+        sys.creditCleanse(selfId, ally.id, EffectType::Wound);
         sys.effects().removeEffect(ally.id, false, EffectType::Wound);
         sys.effects().removeEffect(ally.id, false, EffectType::Guard);
         sys.applyToPlayer(ally, EffectType::Berserk, 1, selfId);
@@ -1648,7 +1649,7 @@ class IsaacKit : public Kit {
       s.interAlly = 0;
       sys.fxTether(self.x, self.y, target->x, target->y, 300.0f,
                    VfxTheme::Holy);
-      sys.damagePlayer(self, damage, 0);
+      sys.damagePlayer(self, damage, 0, DamageFlag::Shared);
       sys.noteGuardSlot(SF);
       addMana(sys, self.id, s, damage * PAIN_TO_MANA, "intercession");
       return 0.0f;
@@ -1656,7 +1657,7 @@ class IsaacKit : public Kit {
     // Martyr's Vow: he takes a share.
     if (s.vowMs > 0.0f && s.vowAlly == targetId) {
       const float share = damage * VOW_SHARE;
-      sys.damagePlayer(self, share, 0);
+      sys.damagePlayer(self, share, 0, DamageFlag::Shared);
       sys.noteGuardSlot(SE);  // after: his own hit resets the note
       addMana(sys, self.id, s, share * PAIN_TO_MANA, "vow");
       damage -= share;
@@ -2987,7 +2988,7 @@ class ZephyrKit : public Kit {
 
   static bool foe(const Enemy& e) {
     return e.state != EnemyState::Dead && !Arena::isCivilian(e.type) &&
-           !Arena::isPrisoner(e.type);
+           !e.isPrisoner();
   }
   static bool immovable(const Enemy& e) {
     return e.type == Arena::EnemyKind::VenoxaridBehemoth ||
@@ -3538,6 +3539,13 @@ class ZephyrKit : public Kit {
         float d = std::sqrt(dx * dx + dy * dy);
         if (d <= 50.0f + enemy.radius) return;
         float step = std::min(HURRICANE_PULL * dt, d - 50.0f - enemy.radius);
+        // The pull never drags a pack through a shut door.
+        if (const CollisionSystem* solid = sys.collisionSystem()) {
+          if (solid->closedDoorOnPath(enemy.x, enemy.y, enemy.x + dx / d * step,
+                                      enemy.y + dy / d * step, enemy.radius) < 1.0f) {
+            return;
+          }
+        }
         enemy.x += dx / d * step;
         enemy.y += dy / d * step;
         sys.clampToWorld(enemy.x, enemy.y);
@@ -5424,7 +5432,7 @@ class VolgoreKit : public Kit {
     float bestD = 1e9f;
     for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
       if (enemy.state == EnemyState::Dead || Arena::isCivilian(enemy.type) ||
-          Arena::isPrisoner(enemy.type)) {
+          enemy.isPrisoner()) {
         continue;
       }
       if (dist(self.x, self.y, enemy.x, enemy.y) > r + enemy.radius) continue;
@@ -5675,232 +5683,6 @@ class NolanKit : public Kit {
     sys.fxDashTrail(self.x, self.y, lx, ly, VfxTheme::Wind);
     sys.blinkPlayer(self, lx, ly);
     sys.applyToEnemy(*target, EffectType::Expose, 1, self.id);
-  }
-};
-
-// ===========================================================================
-// Wade, the Old Head (Striker)
-//   kitCounter[0]  punches thrown in the current combination (0-2); the
-//                  third grants Haste
-//   kitCounter[1]  alternates the uppercut hand
-//   kitCounter[2]  which combination he is throwing, plus 1 (0 = none yet)
-//   kitTimer[0]    Slip window: struck while it runs, he counters
-// Every cast sets Player::castVariant (Arena::WadeForm) so clients play the
-// punch the server threw.
-// ===========================================================================
-class WadeKit : public Kit {
-public:
-  // Three-punch boxing combinations. Hands alternate, or the lead hand
-  // doubles up (1-1-2, body hook into head hook); the rear hand never
-  // throws twice in a row. The third punch is the one that grants Haste.
-  static constexpr int COMBO_LENGTH = 3;
-  static constexpr int COMBO_COUNT = 10;
-  static constexpr uint8_t COMBOS[COMBO_COUNT][COMBO_LENGTH] = {
-      {Arena::WadeForm::Jab, Arena::WadeForm::Cross,
-       Arena::WadeForm::LeadHook}, // 1-2-3
-      {Arena::WadeForm::Jab, Arena::WadeForm::Jab,
-       Arena::WadeForm::Cross}, // 1-1-2
-      {Arena::WadeForm::Jab, Arena::WadeForm::Cross,
-       Arena::WadeForm::HookBody}, // 1-2-3b
-      {Arena::WadeForm::Jab, Arena::WadeForm::CrossBody,
-       Arena::WadeForm::LeadHook}, // 1-2b-3
-      {Arena::WadeForm::Jab, Arena::WadeForm::LeadHook,
-       Arena::WadeForm::Cross}, // 1-3-2
-      {Arena::WadeForm::Jab, Arena::WadeForm::RearHook,
-       Arena::WadeForm::LeadHook}, // 1-4-3
-      {Arena::WadeForm::Cross, Arena::WadeForm::LeadHook,
-       Arena::WadeForm::Cross}, // 2-3-2
-      {Arena::WadeForm::Cross, Arena::WadeForm::LeadHook,
-       Arena::WadeForm::RearHook}, // 2-3-4
-      {Arena::WadeForm::LeadHook, Arena::WadeForm::Cross,
-       Arena::WadeForm::LeadHook}, // 3-2-3
-      {Arena::WadeForm::HookBody, Arena::WadeForm::LeadHook,
-       Arena::WadeForm::Cross}, // 3b-3-2
-  };
-
-  static constexpr float SLIP_MS = 500.0f;
-  // The haymaker lands this long after the slipped hit: long enough to
-  // see him load it, short enough that it is still the answer to that hit.
-  // Matches the impact frame of the forge's "haymaker" clip.
-  static constexpr float HAYMAKER_WINDUP_MS = 210.0f;
-  static constexpr float HAYMAKER_RANGE = 270.0f;
-  static constexpr float ROLL_DISTANCE = 190.0f;
-  static constexpr float ROLL_MS = 200.0f;
-  static constexpr float RESONANCE_ROLL_DISTANCE = 430.0f;
-  static constexpr float RESONANCE_ROLL_MS = 300.0f;
-
-  void cast(AbilityContext &ctx, int slot) override {
-    AbilitySystem &sys = ctx.sys;
-    Player &self = ctx.self;
-    uint32_t selfId = self.id;
-
-    if (slot == 0) {
-      // Simple Punches: the next punch of a combination picked at random.
-      int step = self.kitCounter[0];
-      assert(step >= 0 && step < COMBO_LENGTH);
-      if (step == 0) {
-        // Never the same combination twice in a row.
-        int last = self.kitCounter[2] - 1; // -1 before his first punch
-        int pick = static_cast<int>(sys.random01() * COMBO_COUNT);
-        pick = std::max(0, std::min(COMBO_COUNT - 1, pick));
-        if (pick == last)
-          pick = (pick + 1) % COMBO_COUNT;
-        self.kitCounter[2] = pick + 1;
-      }
-      int combo = self.kitCounter[2] - 1;
-      assert(combo >= 0 && combo < COMBO_COUNT);
-      uint8_t punch = COMBOS[combo][step];
-      self.castVariant = punch;
-
-      // Every punch hits the same; only the picture differs. Straights
-      // draw a tight thrust, hooks a wide arc from that hand's side.
-      const float range = 88.0f;
-      bool hook = punch == Arena::WadeForm::LeadHook ||
-                  punch == Arena::WadeForm::RearHook ||
-                  punch == Arena::WadeForm::HookBody;
-      float side = 0.0f;
-      if (hook)
-        side = punch == Arena::WadeForm::RearHook ? 0.35f : -0.35f;
-      float dx = ctx.dirX - ctx.dirY * side;
-      float dy = ctx.dirY + ctx.dirX * side;
-      float d = std::sqrt(dx * dx + dy * dy);
-      sys.fxSlash(self.x, self.y, dx / d, dy / d, range, hook ? 110.0f : 50.0f,
-                  VfxTheme::Steel, self.id,
-                  punch == Arena::WadeForm::RearHook);
-      sys.enemiesInCone(
-          self.x, self.y, ctx.dirX, ctx.dirY, range, 45.0f, [&](Enemy &enemy) {
-            sys.damageEnemy(selfId, enemy, 15.0f,
-                            DamageFlag::Basic | DamageFlag::Melee);
-          });
-      if (++self.kitCounter[0] >= COMBO_LENGTH) {
-        self.kitCounter[0] = 0;
-        sys.applyToPlayer(self, EffectType::Haste, 1, selfId);
-        self.cooldownMs[3] = 0.0f;
-      }
-    } else if (slot == 1) {
-      // Uppercuts (channel): 5, 6, 5, 6... The lead hand opens.
-      const float range = 92.0f;
-      bool rear = self.kitCounter[1] != 0;
-      self.kitCounter[1] ^= 1;
-      self.castVariant =
-          rear ? Arena::WadeForm::RearUppercut : Arena::WadeForm::LeadUppercut;
-      // Nudge the swing to the side of the hand that threw it.
-      float side = rear ? 0.25f : -0.25f;
-      float dx = ctx.dirX - ctx.dirY * side;
-      float dy = ctx.dirY + ctx.dirX * side;
-      float d = std::sqrt(dx * dx + dy * dy);
-      sys.fxSlash(self.x, self.y, dx / d, dy / d, range, 60.0f,
-                  VfxTheme::Steel, self.id);
-      sys.enemiesInCone(
-          self.x, self.y, ctx.dirX, ctx.dirY, range, 42.0f, [&](Enemy &enemy) {
-            sys.damageEnemy(selfId, enemy, 13.0f, DamageFlag::Melee);
-          });
-    } else if (slot == 2) {
-      // Slip: off the line with the rear hand chambered.
-      self.castVariant = Arena::WadeForm::SlipChamber;
-      self.kitTimer[0] = SLIP_MS;
-      self.intangibleMs = std::max(self.intangibleMs, SLIP_MS);
-      sys.fxRing(self.x, self.y, 46.0f, VfxTheme::Steel);
-    } else if (slot == 3) {
-      // Roll
-      sys.effects().removeEffect(selfId, false, EffectType::Slow);
-      sys.effects().removeEffect(selfId, false, EffectType::Snared);
-      sys.effects().removeEffect(selfId, false, EffectType::Stunned);
-      float distance = ROLL_DISTANCE;
-      float durationMs = ROLL_MS;
-      if (sys.effects().getPlayerEffects(selfId).hasEffect(
-              EffectType::Resonance)) {
-        // Discharge Resonance into the roll.
-        sys.effects().removeEffect(selfId, false, EffectType::Resonance);
-        distance = RESONANCE_ROLL_DISTANCE;
-        durationMs = RESONANCE_ROLL_MS;
-        self.castVariant = Arena::WadeForm::ResonanceRoll;
-        sys.fxBurst(self.x, self.y, 70.0f, VfxTheme::Steel);
-      }
-      sys.fxDashTrail(self.x, self.y, self.x + ctx.dirX * distance,
-                      self.y + ctx.dirY * distance, VfxTheme::Steel);
-      sys.dashPlayer(self, ctx.dirX, ctx.dirY, distance, durationMs, true);
-    }
-  }
-
-  // Uppercuts: a new hold always opens with the lead hand.
-  void channelEnd(AbilitySystem &, Player &self, int slot) override {
-    if (slot == 1)
-      self.kitCounter[1] = 0;
-  }
-
-  // "Plants his feet": no walking while the uppercuts are going.
-  float speedMultiplier(const Player &self) const override {
-    return self.chargeSlot == 1 ? 0.0f : 1.0f;
-  }
-
-  void tick(AbilitySystem &, Player &self, float dtMs) override {
-    self.kitTimer[0] = std::max(0.0f, self.kitTimer[0] - dtMs);
-    self.resource = static_cast<uint8_t>(self.kitCounter[0] * 85);
-  }
-
-  // Slip: struck during the window, he slips it and answers with a haymaker
-  // toward whoever threw it. The punch takes a beat to land; he stays
-  // planted and untouchable until it does.
-  float onTakeDamage(AbilitySystem &sys, Player &self, float damage,
-                     uint32_t sourceEnemyId) override {
-    if (self.kitTimer[0] <= 0.0f)
-      return damage;
-    self.kitTimer[0] = 0.0f;
-    self.cooldownMs[2] = 0.0f;
-
-    float dirX = 1.0f, dirY = 0.0f;
-    if (Enemy *attacker = sys.findEnemy(sourceEnemyId)) {
-      float d = dist(self.x, self.y, attacker->x, attacker->y);
-      if (d > 0.001f) {
-        dirX = (attacker->x - self.x) / d;
-        dirY = (attacker->y - self.y) / d;
-      }
-    } else {
-      float d = dist(self.x, self.y, self.aimX, self.aimY);
-      if (d > 0.001f) {
-        dirX = (self.aimX - self.x) / d;
-        dirY = (self.aimY - self.y) / d;
-      }
-    }
-
-    self.intangibleMs = std::max(self.intangibleMs, HAYMAKER_WINDUP_MS + 60.0f);
-    self.chargeSlot = -1;
-    self.forcedVx = self.forcedVy = 0.0f;
-    self.forcedGhost = false;
-    self.forcedMs = HAYMAKER_WINDUP_MS;
-
-    // Tell clients: the slip landed, here comes the haymaker, that way.
-    sys.fxRing(self.x, self.y, 30.0f, VfxTheme::Steel);
-    GameEventPacket cast;
-    cast.kind = GameEventKind::AbilityCast;
-    cast.sourceId = self.id;
-    cast.x = self.x;
-    cast.y = self.y;
-    cast.x2 = self.x + dirX * 100.0f;
-    cast.y2 = self.y + dirY * 100.0f;
-    cast.value = HAYMAKER_WINDUP_MS + 200.0f;
-    cast.param = 2;
-    cast.extraId = Arena::WadeForm::Haymaker;
-    sys.emit(cast);
-
-    uint32_t selfId = self.id;
-    AbilitySystem *s = &sys;
-    s->schedule(HAYMAKER_WINDUP_MS, [s, selfId, dirX, dirY]() {
-      Player *wade = s->findPlayer(selfId);
-      if (!wade || !wade->isAlive())
-        return;
-      float x = wade->x, y = wade->y;
-      s->fxCone(x, y, dirX, dirY, HAYMAKER_RANGE, 60.0f, VfxTheme::Steel);
-      s->fxBeam(x, y, x + dirX * HAYMAKER_RANGE, y + dirY * HAYMAKER_RANGE,
-                26.0f, 220.0f, VfxTheme::Steel);
-      s->enemiesInCone(
-          x, y, dirX, dirY, HAYMAKER_RANGE, 30.0f, [&](Enemy &enemy) {
-            s->knockbackEnemy(enemy, x, y, 120.0f);
-            s->damageEnemy(selfId, enemy, 70.0f, DamageFlag::Melee);
-          });
-    });
-    return 0.0f;
   }
 };
 
@@ -7965,6 +7747,7 @@ class StitchesKit : public Kit {
           if (moved > 0) {
             sys.applyToPlayer(self, Effect::Wound, moved, self.id,
                               copied.remainingDuration);
+            sys.creditCleanse(self.id, ally->id, Effect::Wound, moved);
             sys.effects().removeEffect(ally->id, false, Effect::Wound);
             const int rest = copied.stacks - moved;
             if (rest > 0)
@@ -8212,8 +7995,10 @@ class MilesKit : public Kit {
           return EffectRegistry::getCategory(effect.type) ==
                  EffectCategory::Debuff;
         });
-    if (debuff != effects.end())
+    if (debuff != effects.end()) {
+      sys.creditCleanse(self.id, ally->id, debuff->type);
       sys.effects().removeEffect(ally->id, false, debuff->type);
+    }
   }
 
   void cast(AbilityContext& ctx, int slot) override {
@@ -8295,7 +8080,7 @@ std::unique_ptr<Kit> makeKit(uint32_t characterId) {
     case Nyx:
       return std::make_unique<NyxKit>();
     case Wade:
-      return std::make_unique<WadeKit>();
+      return makeWadeKit(); // src/WadeKit.cpp
     case Presidente:
       return std::make_unique<PresidenteKit>();
     case Arena::CharacterId::Fagan:

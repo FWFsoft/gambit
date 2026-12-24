@@ -15,6 +15,7 @@
 #include "Enemy.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "RunRecap.h"
 
 class AbilitySystem;
 class CollisionSystem;
@@ -273,6 +274,8 @@ class Kit {
 
 // Defined in CharacterKits.cpp. nullptr for characters without a kit.
 std::unique_ptr<Kit> makeKit(uint32_t characterId);
+// Wade, the Boxer (src/WadeKit.cpp, docs/design/wade-kit.md).
+std::unique_ptr<Kit> makeWadeKit();
 
 // Server-side combat: turns player input into abilities and owns the damage
 // pipeline, projectiles, ground zones and timed callbacks. Kits, enemies and
@@ -332,6 +335,15 @@ class AbilitySystem {
   // When false, players cannot use abilities (lobby / intermission / end).
   // ArenaSim can isolate the contribution of player-sourced healing.
   void setPlayerHealingEnabled(bool enabled) { playerHealingEnabled = enabled; }
+  // Damage prevented scoring (Arena::Tuning::PREVENTED_SHARE, SAVE_SCORE);
+  // ArenaSim overrides them to compare weights.
+  void setPreventedScoring(float share, int saveScore,
+                           float controlShare = Arena::Tuning::CONTROL_SHARE) {
+    preventedShare = share;
+    savePoints = saveScore;
+    controlShare_ = controlShare;
+  }
+  float controlShare() const { return controlShare_; }
   void setCombatEnabled(bool enabled) { combatEnabled = enabled; }
   // Night: the crew is camped and nobody walks (speedMult 0, which client
   // prediction also uses).
@@ -367,6 +379,37 @@ class AbilitySystem {
                      uint32_t sourceId, float durationMs = -1.0f,
                      bool refresh = true);
   void grantShield(Player& player, float amount, float durationMs);
+  // How a hero kept enemy damage off a crewmate (ArenaSim breaks it down).
+  enum class Prevent : uint8_t {
+    Guard,      // their Guard stack soaked it
+    Fortified,  // their Fortified took the edge off
+    Shield,     // their shield absorbed it
+    Intercept,  // they stepped in or redirected it (onAllyAttacked)
+    Share,      // they took a share of it (onCreatureDamaged)
+    Cleanse,    // they removed an enemy's Wound or Poison before it ticked
+    Taunt,      // it hit them instead: the enemy was held by their taunt
+    Kite,       // the crewmate outran a telegraphed hit on their Haste
+    // Crowd control (EnemySystem::creditControl): hits an enemy would have
+    // landed on a crewmate while the hero held it.
+    Stun,       // Stunned or Grappled
+    Root,       // Snared, about to reach a crewmate
+    Slow,       // Slowed on the way to a crewmate (the share it lost)
+    Shove,      // knocked back, pulled or up in the air
+    Interrupt,  // a cast that was stopped
+    Count
+  };
+  // Score `amount` of enemy damage kept off `target` for hero `preventerId`
+  // (ignored unless that is a hero). Returns the points given.
+  float creditPrevented(uint32_t preventerId, const Player& target,
+                        float amount, Prevent kind);
+  // Call before removing `type` from player `targetId`: if it is an
+  // enemy's Wound or Poison, the damage it had left scores for healerId.
+  // stacks < 0: all of them.
+  // An enemy's telegraphed hit aimed at `target` landed on nothing of
+  // theirs: if they carry another hero's Haste, that hero gets the dodge.
+  void creditDodge(const Player& target, float damage);
+  void creditCleanse(uint32_t healerId, uint32_t targetId, EffectType type,
+                     int stacks = -1);
   // Hitstop length for a melee hit of `power` damage by an attacker with
   // `hasteStacks` Haste (Arena::Tuning::HITSTOP_*).
   static float hitStopMsFor(float power, int hasteStacks);
@@ -450,11 +493,20 @@ class AbilitySystem {
   };
   // A new move order mid-cast (ServerGameState): the cast stops.
   void cancelCastByMove(Player& player);
+  // A cast in progress ends without landing, moved by the game (the kit
+  // hears of it, as for any stop). Nothing if the player is not casting.
+  void cancelCastForced(Player& player);
   // Every cast that ended without landing, for the metrics: the hero, the
   // slot, why, and who did it (the enemy or hero whose control or push
   // stopped it; 0 if none).
   std::function<void(uint32_t playerId, int slot, int reason, uint32_t by)>
       castStopSink;
+  // Every hit on an enemy the ledger books, for the sim's hit log: the
+  // hero, the ledger bucket it went to, the enemy, the damage booked (never
+  // past its last health) and the hit's full size.
+  std::function<void(uint32_t playerId, int bucket, uint32_t enemyId,
+                     float applied, float full)>
+      hitSink;
   // A kit's state with an outcome, for the sim's timeline: opened when it
   // starts (Answered Prayer armed), closed with how it ended ("saved",
   // "not needed: the heal landed", "cast stopped"). Only while someone
@@ -575,6 +627,11 @@ class AbilitySystem {
 
   // ---- VFX (broadcast to clients) ----------------------------------------
   void emit(const GameEventPacket& packet);
+  // The combat log (hits on heroes, for the log and the death recap).
+  using CombatLogFn = std::function<void(const CombatLogPacket&)>;
+  void setCombatLogFn(CombatLogFn fn) { combatLogFn = std::move(fn); }
+  void logHeroDamage(const Player& player, float total, uint32_t sourceEnemyId,
+                     uint32_t flags);
   // ownerId: the player swinging, so the trail holds with their hitstop.
   // reverse: the trail sweeps from the swinger's right to their left.
   // chain: Volgore's thrown chain (clients draw the hook at the trail's
@@ -657,10 +714,21 @@ class AbilitySystem {
     float setupDamage = 0.0f;   // crew damage credited to you (#120)
     int plays = 0;              // plays made (#120)
     int playCaught = 0;         // enemies caught across those plays
+    // Enemy damage kept off crewmates / off yourself, by how, the points it
+    // earned (after the cap), and saves.
+    float prevented[static_cast<int>(Prevent::Count)] = {};
+    float preventedSelf = 0.0f;
+    float preventedPoints = 0.0f;
+    float preventedCapped = 0.0f;  // points the window cap held back
+    int saves = 0;
   };
   const std::unordered_map<uint32_t, Tally>& tallies() const {
     return tally;
   }
+  // Each role's moment this run, for the run recap. Cleared when a run
+  // starts (the tallies above are not).
+  const RunRecap::Moments& roleMoments() const { return roleLog; }
+  void clearRoleMoments() { roleLog.reset(); }
 
   // What a hero's damage gained from someone's multiplier, for the ledger.
   enum AmpKind {
@@ -822,6 +890,7 @@ class AbilitySystem {
   const CollisionSystem* collision;
   float worldWidth, worldHeight;
   EmitFn emitFn;
+  CombatLogFn combatLogFn;
   bool playerHealingEnabled = true;
   bool combatEnabled = true;
   bool movementLocked = false;
@@ -855,6 +924,21 @@ class AbilitySystem {
   };
   std::vector<Play> plays;
   void updatePlays();
+  // Role moments (Arena::Tuning::ROLE_*): the fight under way, and what
+  // each hero had dealt when it started.
+  struct Fight {
+    bool on = false;
+    float quietMs = 0.0f;
+    float startMs = 0.0f;
+    bool burstDone = false, pullDone = false;
+    std::unordered_map<uint32_t, float> dealtAtStart;
+  };
+  Fight fight;
+  RunRecap::Moments roleLog;
+  void updateRoleMoments(float dtMs);
+  void emitRoleMoment(uint8_t kind, const Player& hero, uint32_t allyId,
+                      float value, float value2);
+  float dealtTotal(uint32_t playerId) const;
   // Crew damage `applied` to `enemy` by `attacker`: setup credit to its
   // Playmaker, and to any play it was caught in.
   void creditSetup(const Player& attacker, const Enemy& enemy, float applied);
@@ -900,5 +984,16 @@ class AbilitySystem {
   std::vector<uint32_t> enemyIdsNear(float x, float y, float radius) const;
   // Let every kit in play take its share of damage aimed at a creature.
   float shareDamage(bool isEnemy, uint32_t targetId, float damage);
+  // Who took how much of the last shareDamage for a hero (for credit).
+  std::vector<std::pair<uint32_t, float>> lastShares;
+  float preventedShare = Arena::Tuning::PREVENTED_SHARE;
+  float controlShare_ = Arena::Tuning::CONTROL_SHARE;
+  int savePoints = Arena::Tuning::SAVE_SCORE;
   bool sharingDamage = false;  // no share of a share
+  // Cleanse credit already given, per target and debuff (see creditCleanse).
+  struct CleanseCredit {
+    float untilMs = 0.0f;
+    int stacks = 0;
+  };
+  std::unordered_map<uint64_t, CleanseCredit> cleanseCredited;
 };

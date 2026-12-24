@@ -61,6 +61,96 @@ jobs:
     - name: Run tests
       run: cd build && ctest --output-on-failure
 
+  # The Windows tester zip (docs/windows/README.txt): Client and Server
+  # built with MSVC, the DLLs, assets and the one-page guide. Then a real
+  # launch on the runner: Server.exe, and Client.exe joining it with
+  # --connect, driven to the lobby; the screenshot is uploaded beside the
+  # zip. The runner has no GPU, so only that test copy gets Mesa's
+  # software OpenGL; the zip itself uses the tester's graphics driver.
+  windows-build:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup vcpkg
+      uses: lukka/run-vcpkg@v11
+      with:
+        vcpkgGitCommitId: '93ad765c7b66ab9ce97469ec23a90b15c3a14ee5'
+
+    - name: Configure CMake
+      shell: pwsh
+      run: >
+        cmake -B build-win -A x64
+        -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+        -DVCPKG_TARGET_TRIPLET=x64-windows
+        -DGAMBIT_WITH_GROOT=OFF
+
+    # Builds Client and Server, then dist/AlienArena-windows-<sha>.zip and its
+    # name in ZIP_NAME (cmake/WindowsZip.cmake, cmake/MakeWindowsZip.cmake).
+    # The same one command makes the zip on a developer's Windows PC.
+    - name: Build and package the zip
+      run: cmake --build build-win --config Release --target windows-zip --parallel
+
+    - name: Launch test (Server.exe, Client.exe --connect, lobby)
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # A test copy, unzipped from the zip itself.
+        Expand-Archive "dist/$env:ZIP_NAME.zip" -DestinationPath launch
+        $game = "launch/$env:ZIP_NAME"
+        # Mesa's software OpenGL (llvmpipe) next to Client.exe, test copy only.
+        gh release download --repo pal1000/mesa-dist-win --pattern "*release-msvc.7z" --dir mesa
+        7z x (Get-ChildItem mesa/*.7z).FullName -omesa/x | Out-Null
+        Copy-Item mesa/x/x64/*.dll $game
+        $env:GALLIUM_DRIVER = "llvmpipe"
+        $env:SDL_AUDIODRIVER = "dummy"
+        Push-Location $game
+        New-Item -ItemType Directory -Force test_output | Out-Null
+        "WAIT 300`nKEY_DOWN Enter`nWAIT 5`nKEY_UP Enter`nWAIT 90`nKEY_DOWN Enter`nWAIT 5`nKEY_UP Enter`nWAIT 90`nKEY_DOWN Enter`nWAIT 5`nKEY_UP Enter" | Set-Content test_input.txt
+        $server = Start-Process ./Server.exe -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err
+        Start-Sleep 5
+        $client = Start-Process ./Client.exe -ArgumentList "--connect 127.0.0.1 --test-mode --window-size 1280 720" -PassThru -RedirectStandardOutput client.log -RedirectStandardError client.err
+        Start-Sleep 40
+        Copy-Item test_output/frame_latest.png ../../windows-lobby.png -ErrorAction SilentlyContinue
+        Stop-Process -Id $client.Id -ErrorAction SilentlyContinue
+        Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
+        Start-Sleep 2
+        Get-Content client.log, client.err | Select-Object -Last 40
+        Get-Content server.log | Select-Object -Last 15
+        $log = Get-Content client.log -Raw
+        # Title, the home screen (Play is focused), the lobby (Direct is
+        # focused when a server answered), then hero select.
+        Pop-Location
+        if ($log -notmatch "Connected to 127.0.0.1") { throw "the client did not connect" }
+        if ($log -notmatch "MainMenu -> CharacterSelect") { throw "the client did not reach the lobby" }
+        if (-not (Test-Path windows-lobby.png)) { throw "no screenshot" }
+        Write-Host "Client.exe connected and reached the lobby"
+        # The screenshot also goes into the log, for readers (and agents)
+        # who can read job logs but not download artifacts.
+        Write-Host "::group::windows-lobby.png (base64)"
+        Write-Host "LOBBY_PNG_BEGIN"
+        Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/windows-lobby.png")))
+        Write-Host "LOBBY_PNG_END"
+        Write-Host "::endgroup::"
+
+    - name: Upload the zip
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ env.ZIP_NAME }}
+        path: dist/${{ env.ZIP_NAME }}.zip
+
+    - name: Upload the lobby screenshot
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: windows-lobby-screenshot
+        path: |
+          windows-lobby.png
+          launch/*/client.log
+          launch/*/server.log
+        if-no-files-found: warn
+
   wasm-build:
     runs-on: ubuntu-latest
     steps:

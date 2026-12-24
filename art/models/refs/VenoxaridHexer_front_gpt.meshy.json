@@ -1,0 +1,14 @@
+{
+ "kind": "image-to-image",
+ "task": "01a291fd-2895-74da-882c-5dc94482420b",
+ "settings": {
+  "ai_model": "gpt-image-2",
+  "prompt": "One single character, full body, front view, standing in a neutral A-pose, arms held away from the body, legs apart. Plain pure white background, soft even studio lighting, no cast shadow, no ground, no text. Stylized 3D action-game character with the same species, rendering style and palette family as the reference: bold simple shapes, heroic exaggeration, clean colour blocks, crisp readable silhouette. A NEW character, not the one in the reference: a small, skinny, hunched alien cultist. Octopus-like alien head with a beard of short lime-green tentacles, long thin arms with empty clawed hands, thin legs, bare clawed feet. Lime-green skin with purple spots. Ragged crimson-maroon robes with riveted copper-pink metal bands on the arms and shins, and a hanging cloth banner on the front with a glowing yellow sigil. No round wheel or halo. Strapped to its back with leather harness straps is an EMPTY tall wooden-and-iron A-frame carrying rack that rises high above its head, nearly doubling its height, with hooks and short hanging chains, nothing inside the frame, open air visible through it. Nothing in the hands.",
+  "aspect_ratio": "1:1",
+  "remove_background": false
+ },
+ "credits": 12,
+ "inputs": [
+  "VenoxaridChanneler.preview.png"
+ ]
+}

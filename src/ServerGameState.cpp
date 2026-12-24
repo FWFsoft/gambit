@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <utility>
 
@@ -15,6 +16,7 @@
 #include "ItemRegistry.h"
 #include "Logger.h"
 #include "NetworkServer.h"
+#include "RunRecap.h"
 #include "TiledMap.h"
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
@@ -66,6 +68,28 @@ ServerGameState::ServerGameState(NetworkServer* server,
     hasShip = true;
     Logger::info("Ship position loaded: (" + std::to_string(shipX) + ", " +
                  std::to_string(shipY) + ")");
+  }
+
+  // A developer's shortcut, to look at one part of an instance without
+  // playing up to it: GAMBIT_START_AT=<spawn name> (e.g. P2-02_egg_1)
+  // starts the crew beside that spawn (GAMBIT_START_OFFSET: how far). Not for play: the doors behind are
+  // still shut.
+  if (MatchDirector::instanceMode && world.tiledMap != nullptr) {
+    if (const char* at = std::getenv("GAMBIT_START_AT")) {
+      for (const EnemySpawn& s : world.tiledMap->getEnemySpawns()) {
+        if (s.name != at) continue;
+        // GAMBIT_START_OFFSET="dx,dy": where from it (default 0,-260).
+        float dx = 0.0f, dy = -260.0f;
+        if (const char* off = std::getenv("GAMBIT_START_OFFSET")) {
+          char* rest = nullptr;
+          dx = std::strtof(off, &rest);
+          if (rest && *rest == ',') dy = std::strtof(rest + 1, nullptr);
+        }
+        shipX = s.x + dx;
+        shipY = s.y + dy;
+        Logger::info(std::string("GAMBIT_START_AT: the crew starts by ") + at);
+      }
+    }
   }
 
   // Isaac's Lifeline bonds to the map's trees, cacti and ruins too, though
@@ -124,6 +148,8 @@ ServerGameState::ServerGameState(NetworkServer* server,
     cpuBuilds.erase(id);
     this->server->broadcastPacket(serialize(PlayerLeftPacket{PacketType::PlayerLeft, id}));
   };
+  hooks.runStarted = [this]() { startMeterRun(); };
+  hooks.recapFill = [this](RunRecapPacket& recap) { fillRecap(recap); };
   director = std::make_unique<MatchDirector>(
       players, enemySystem.get(), abilitySystem.get(), shipX, shipY,
       worldWidth, worldHeight, hooks, managedCrew);
@@ -138,6 +164,43 @@ ServerGameState::ServerGameState(NetworkServer* server,
                                map.getMapFloat("finish_x", 0.0f),
                                map.getMapFloat("finish_y", 0.0f),
                                map.getMapFloat("finish_r", 0.0f));
+      // The way out: a map object named run_exit. --autoplay heroes never
+      // walk to it, so the demo and soak runs keep their restart loop.
+      float exitX = 0.0f, exitY = 0.0f;
+      if (map.findMarker("run_exit", exitX, exitY)) {
+        director->setInstanceExit(exitX, exitY);
+        // (--exit-now keeps it: that run is meant to reach the ending.)
+        director->setExitEnabled(!autopilotHumans || debugExitNowSec >= 0.0f);
+      }
+      // Boss 1's reveal: the den door and the point just past it. A map
+      // without both (a trimmed instance) never plays it.
+      Reveal& first = reveals[0];
+      first.momentName = BOSS1_MOMENT;
+      first.label = "Boss 1 reveal";
+      first.mob = Arena::InstanceMob::IronJuggernaut;
+      BossReveal::Facts& reveal = first.map;
+      reveal.enabled =
+          map.findMarker("Den door", reveal.doorX, reveal.doorY) &&
+          map.findMarker("boss1_reveal", reveal.thresholdX, reveal.thresholdY);
+      // The Altar Fiend's: the point at the mouth of his room and his own
+      // spot. There is no door, so "from" is the point on the far side of the
+      // threshold from him (only the direction counts), and he is awake only
+      // when pulled. A map without both never plays it.
+      Reveal& last = reveals[1];
+      last.momentName = ALTAR_MOMENT;
+      last.label = "Altar Fiend reveal";
+      last.mob = Arena::InstanceMob::AltarFiend;
+      last.pullsAtEnd = true;
+      BossReveal::Facts& altar = last.map;
+      float fiendX = 0.0f, fiendY = 0.0f;
+      altar.enabled =
+          map.findMarker("boss3_reveal", altar.thresholdX, altar.thresholdY) &&
+          map.findMarker("B3_altar_fiend", fiendX, fiendY);
+      if (altar.enabled) {
+        altar.doorX = 2.0f * altar.thresholdX - fiendX;
+        altar.doorY = 2.0f * altar.thresholdY - fiendY;
+        altar.doorOpen = true;
+      }
     }
   }
 
@@ -147,6 +210,11 @@ ServerGameState::ServerGameState(NetworkServer* server,
     // made every seeded run the same).
     abilitySystem->reseed(*seed);
   }
+
+  // Every hit on a hero, named, for the combat log and the death recap.
+  abilitySystem->setCombatLogFn([this](const CombatLogPacket& log) {
+    this->server->broadcastPacket(serialize(log));
+  });
 
   // Damage-over-time ticks show numbers and count toward the source's score.
   effectManager->setDotCallback([this](const EffectManager::DotTick& tick) {
@@ -360,8 +428,27 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
 
   players[playerId] = player;
   director->onPlayerJoined(players[playerId]);
+  meterSent.clear();  // the newcomer gets every hero's meters next send
 
   Logger::info("Player " + std::to_string(playerId) + " joined");
+
+  welcomeNewcomer(e.clientId, playerId);
+}
+
+// What a newcomer is told, in order: the map, who they are, who else is
+// here, then the world. A rejoined client hears it again as its hero.
+void ServerGameState::welcomeNewcomer(uint32_t conn, uint32_t playerId) {
+  const Player& player = players.at(playerId);
+  // The map first, before anything the client draws on it.
+  if (!hostedMap.empty()) {
+    MapInfoPacket mapInfo;
+    mapInfo.path = hostedMap;
+    mapInfo.mode = MatchDirector::instanceMode   ? MapMode::Instance
+                   : MatchDirector::trainingMode ? MapMode::Training
+                   : MatchDirector::packTrialMode ? MapMode::PackTrial
+                                                  : MapMode::Arena;
+    server->send(conn, serialize(mapInfo));
+  }
 
   // Send new player's own PlayerJoined packet to them FIRST
   // (so they recognize it as their local player before receiving existing
@@ -371,7 +458,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
   newPlayerPacket.r = player.r;
   newPlayerPacket.g = player.g;
   newPlayerPacket.b = player.b;
-  server->send(e.clientId, serialize(newPlayerPacket));
+  server->send(conn, serialize(newPlayerPacket));
 
   // Then send existing players to new client
   for (const auto& [existingId, existingPlayer] : players) {
@@ -381,7 +468,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
       existingPacket.r = existingPlayer.r;
       existingPacket.g = existingPlayer.g;
       existingPacket.b = existingPlayer.b;
-      server->send(e.clientId, serialize(existingPacket));
+      server->send(conn, serialize(existingPacket));
       Logger::info("Sent existing player " + std::to_string(existingId) +
                    " to new player " + std::to_string(playerId));
     }
@@ -392,7 +479,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
 
   // Send all objectives to the new client
   if (objectiveSystem) {
-    broadcastAllObjectives(e.clientId);
+    broadcastAllObjectives(conn);
   }
 
   for (const auto& [id, item] : worldItems) {
@@ -402,7 +489,7 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
     packet.itemId = item.itemId;
     packet.x = item.x;
     packet.y = item.y;
-    server->send(e.clientId, serialize(packet));
+    server->send(conn, serialize(packet));
   }
 
   // Send ship position to new client
@@ -410,15 +497,53 @@ void ServerGameState::onClientConnected(const ClientConnectedEvent& e) {
     ShipLocationPacket shipPacket;
     shipPacket.x = shipX;
     shipPacket.y = shipY;
-    server->send(e.clientId, serialize(shipPacket));
+    server->send(conn, serialize(shipPacket));
+  }
+
+  // A moment in progress: the newcomer joins it where the others are.
+  if (moment.running()) sendCameraMoment(conn);
+
+  // The ending is up: the run's recap is theirs too.
+  if (director && director->exitState().active()) {
+    if (const RunRecapPacket* recap = director->runRecap()) {
+      server->send(conn, serialize(*recap));
+    }
+  }
+
+  // Who is hovering and holding which hero, if a hero select is under way.
+  for (const auto& [id, cursor] : lobbyCursors) {
+    server->send(conn, serialize(cursor));
   }
 }
 
 void ServerGameState::onClientDisconnected(const ClientDisconnectedEvent& e) {
-  uint32_t playerId = e.clientId;
+  const uint32_t playerId = heroOf(e.clientId);
+  heroOfConn.erase(e.clientId);
+  connOfHero.erase(playerId);
+  auto it = players.find(playerId);
+  // A hero in a run is held for its player's rejoin, if they can say who
+  // they are (a token); the CPU flies it meanwhile so the crew is not a
+  // hero short.
+  const bool inRun = director->phase() != Arena::MatchPhase::Lobby;
+  if (it != players.end() && inRun && it->second.characterId != 0 &&
+      !isCpuPlayer(playerId) && rejoinToken.count(playerId) != 0) {
+    heldMs[playerId] = 0.0f;
+    lobbyCursors.erase(playerId);
+    Logger::info("Player " + std::to_string(playerId) +
+                 " dropped: their hero is held for a rejoin");
+    return;
+  }
+  removePlayer(playerId);
+}
 
+// The player is gone for good: their hero leaves the match.
+void ServerGameState::removePlayer(uint32_t playerId) {
   players.erase(playerId);
   lastHelpPingTick.erase(playerId);
+  lobbyCursors.erase(playerId);
+  rejoinToken.erase(playerId);
+  heldMs.erase(playerId);
+  cpuPilots.erase(playerId);
   director->onPlayerLeft(playerId);
   effectManager->clearEntity(playerId, false);
 
@@ -431,15 +556,99 @@ void ServerGameState::onClientDisconnected(const ClientDisconnectedEvent& e) {
   server->broadcastPacket(serialize(packet));
 }
 
+uint32_t ServerGameState::heroOf(uint32_t conn) const {
+  auto it = heroOfConn.find(conn);
+  return it == heroOfConn.end() ? conn : it->second;
+}
+
+uint32_t ServerGameState::connOf(uint32_t hero) const {
+  auto it = connOfHero.find(hero);
+  return it == connOfHero.end() ? hero : it->second;
+}
+
+void ServerGameState::onHello(uint32_t conn, const HelloPacket& hello) {
+  // Only a fresh connection says hello, and only once.
+  if (heroOfConn.count(conn) != 0 || players.count(conn) == 0) return;
+  if (hello.token != 0) {
+    for (const auto& [hero, ms] : heldMs) {
+      auto t = rejoinToken.find(hero);
+      if (t == rejoinToken.end() || t->second != hello.token) continue;
+      // Back on their hero: the placeholder made on connect goes, the
+      // connection speaks for the hero, and the client hears the welcome
+      // again as that hero.
+      const uint32_t heroId = hero;
+      heldMs.erase(heroId);
+      players.erase(conn);
+      lobbyCursors.erase(conn);
+      director->onPlayerLeft(conn);
+      PlayerLeftPacket gone;
+      gone.playerId = conn;
+      server->broadcastPacket(serialize(gone));
+      heroOfConn[conn] = heroId;
+      connOfHero[heroId] = conn;
+      Player& back = players.at(heroId);
+      back.lastInputSequence = 0;  // a fresh client counts from zero
+      RejoinedPacket rejoined;
+      rejoined.playerId = heroId;
+      rejoined.characterId = static_cast<uint8_t>(back.characterId);
+      rejoined.token = hello.token;
+      server->send(conn, serialize(rejoined));
+      welcomeNewcomer(conn, heroId);
+      meterSent.clear();
+      if (abilitySystem) broadcastInventoryUpdate(heroId);
+      Logger::info("Player " + std::to_string(heroId) +
+                   " rejoined on connection " + std::to_string(conn));
+      return;
+    }
+  }
+  // A fresh join: keep their token, unless another player here has it (two
+  // clients from one folder) or they have none; then deal a new one.
+  uint64_t token = hello.token;
+  for (const auto& [hero, t] : rejoinToken) {
+    if (t == token) token = 0;
+  }
+  while (token == 0) token = tokenRng();
+  rejoinToken[conn] = token;
+  WelcomePacket welcome;
+  welcome.token = token;
+  server->send(conn, serialize(welcome));
+}
+
+void ServerGameState::releaseHeldHeroes(float dtMs) {
+  std::vector<uint32_t> expired;
+  for (auto& [hero, ms] : heldMs) {
+    ms += dtMs;
+    // Held past the wait, or the run is over: let it go.
+    if (ms >= REJOIN_HOLD_MS ||
+        director->phase() == Arena::MatchPhase::Lobby) {
+      expired.push_back(hero);
+    }
+  }
+  for (uint32_t hero : expired) {
+    Logger::info("Player " + std::to_string(hero) +
+                 " did not rejoin: their hero leaves");
+    removePlayer(hero);
+  }
+}
+
 void ServerGameState::onNetworkPacketReceived(
-    const NetworkPacketReceivedEvent& e) {
-  if (e.size == 0) return;
+    const NetworkPacketReceivedEvent& raw) {
+  if (raw.size == 0) return;
 
   // In embedded mode, server and client share the same EventBus.
   // Skip client-side events (clientId == 0) — only process real client messages.
-  if (e.clientId == 0) return;
+  if (raw.clientId == 0) return;
 
-  PacketType type = static_cast<PacketType>(e.data[0]);
+  PacketType type = static_cast<PacketType>(raw.data[0]);
+  if (type == PacketType::Hello) {
+    if (raw.size == HELLO_SIZE) {
+      onHello(raw.clientId, deserializeHello(raw.data, raw.size));
+    }
+    return;
+  }
+  // From here on the sender is their hero (a rejoined connection speaks
+  // for the hero it took back).
+  const NetworkPacketReceivedEvent e{heroOf(raw.clientId), raw.data, raw.size};
 
   switch (type) {
     case PacketType::ClientInput:
@@ -474,7 +683,7 @@ void ServerGameState::onNetworkPacketReceived(
         if (charPacket.characterId != 0 && playerIt->second.characterId == 0) {
           CharacterSelectedPacket rejected;
           rejected.characterId = 0;
-          server->send(e.clientId, serialize(rejected));
+          server->send(connOf(e.clientId), serialize(rejected));
         }
       }
       break;
@@ -557,18 +766,50 @@ void ServerGameState::onNetworkPacketReceived(
       break;
     }
 
+    case PacketType::RestartRun: {
+      // The host starts the instance run over, from the entrance.
+      auto playerIt = players.find(e.clientId);
+      if (playerIt != players.end() && MatchDirector::instanceMode &&
+          director->phase() != Arena::MatchPhase::Lobby &&
+          director->hostId() == e.clientId) {
+        Logger::info("Player " + std::to_string(e.clientId) +
+                     " restarted the run");
+        director->restartInstanceRun();
+      }
+      break;
+    }
+
+    case PacketType::LobbyCursor: {
+      if (e.size != LOBBY_CURSOR_SIZE || players.count(e.clientId) == 0) break;
+      LobbyCursorPacket cursor = deserializeLobbyCursor(e.data, e.size);
+      cursor.playerId = e.clientId;  // only ever your own
+      lobbyCursors[e.clientId] = cursor;
+      server->broadcastPacket(serialize(cursor));
+      break;
+    }
+
     case PacketType::PlayerReady: {
-      if (e.size < 2) break;
+      if (e.size < PLAYER_READY_BYTES) break;
       PlayerReadyPacket packet = deserializePlayerReady(e.data, e.size);
       auto playerIt = players.find(e.clientId);
       if (playerIt != players.end()) {
-        director->onReady(playerIt->second, packet.ready != 0);
+        director->onReady(playerIt->second, packet.ready != 0,
+                          packet.admin != 0);
       }
       break;
     }
 
     case PacketType::DebugCommand: {
       if (e.size < 3) break;
+      if (!debugCommandsAllowed) {
+        // A hosted server without --allow-debug: say so once per player.
+        if (debugRefusedLogged.insert(e.clientId).second) {
+          Logger::info("Player " + std::to_string(e.clientId) +
+                       " sent a debug command; refused (start the server "
+                       "with --allow-debug to allow them)");
+        }
+        break;
+      }
       DebugCommandPacket packet = deserializeDebugCommand(e.data, e.size);
       auto playerIt = players.find(e.clientId);
       if (playerIt != players.end() &&
@@ -601,10 +842,38 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
   auto playerIt = players.find(clientId);
   if (playerIt == players.end() || isCpuPlayer(clientId)) return;
   if (autopilotHumans && director && director->inCombat()) return;
-  applyClientInput(playerIt->second, deserializeClientInput(data, size));
+  ClientInputPacket input = deserializeClientInput(data, size);
+  // The aim comes off the network: a number that is not real (NaN,
+  // infinity) keeps the last good aim, and one far outside the map is held
+  // to its edge, before anything (targeting, casts, broadcasts) reads it.
+  {
+    const float bound = std::max(worldWidth, worldHeight);
+    auto sane = [bound](float v, float last) {
+      if (!std::isfinite(v)) return last;
+      return bound > 0.0f ? std::max(-bound, std::min(bound, v)) : v;
+    };
+    input.aimX = sane(input.aimX, playerIt->second.aimX);
+    input.aimY = sane(input.aimY, playerIt->second.aimY);
+  }
+  if (moment.running()) {
+    // A camera moment holds the crew: nothing pressed counts, and the
+    // sequence still advances so prediction stays in step.
+    input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+    input.moveX = input.moveY = 0;
+    input.buttons = 0;
+    input.attackTargetId = 0;
+    input.controlFlags &= ControlFlags::Modern;
+    input.hoverAllyId = 0;
+  }
+  applyClientInput(playerIt->second, input);
 }
 
 bool ServerGameState::autopilotHumans = false;
+bool ServerGameState::debugCommandsAllowed = true;
+float ServerGameState::debugExitNowSec = -1.0f;
+std::string ServerGameState::debugMoment;
+float ServerGameState::debugMomentDelaySec = 8.0f;
+std::string ServerGameState::hostedMap;
 bool ServerGameState::useCrewBrain = true;
 
 void ServerGameState::spaceCrew(float dtMs) {
@@ -754,8 +1023,217 @@ void ServerGameState::applyClientInput(Player& player,
   applyInput(player, movementInput, modifiers);
 }
 
+// Every player's held buttons and orders drop to nothing: what they were
+// pressing when a moment began (or ended) must not fire on its own.
+void ServerGameState::freezeInputs() {
+  for (auto& [id, player] : players) {
+    abilitySystem->setInput(player, 0, player.aimX, player.aimY);
+    abilitySystem->setAttackOrder(player, 0, 0);
+    player.moveHeld = false;
+  }
+}
+
+bool ServerGameState::startCameraMoment(const std::string& name) {
+  const int index = CameraMoments::table().indexOf(name);
+  if (index != 0 && !CameraMoments::table().byIndex(index)->onThisMap) {
+    Logger::error("Camera moment '" + name + "' is for another map");
+    return false;
+  }
+  if (index == 0 || !moment.start(CameraMoments::table(), index)) {
+    Logger::error("Camera moment '" + name + "' does not exist");
+    return false;
+  }
+  momentEndPackets = 0;
+  freezeInputs();
+  Logger::info("Camera moment '" + name + "' starts: the fight waits (" +
+               std::to_string(
+                   CameraMoments::table().byIndex(index)->duration()) +
+               " s)");
+  sendCameraMoment(0);
+  return true;
+}
+
+// conn 0: everyone. The moment is state, not an event: it is sent every tick
+// while it runs, so a client that joins late or misses a packet is caught up
+// by the next one.
+void ServerGameState::sendCameraMoment(uint32_t conn) {
+  CameraMomentPacket packet;
+  packet.index = static_cast<uint8_t>(moment.running() ? moment.index() : 0);
+  packet.elapsed = moment.running() ? moment.elapsed() : 0.0f;
+  if (conn == 0) {
+    server->broadcastPacket(serialize(packet));
+  } else {
+    server->send(conn, serialize(packet));
+  }
+}
+
+bool ServerGameState::updateCameraMoment(float dtMs) {
+  // The debug flag: once, after a human has been in a fight a while.
+  if (!debugMoment.empty() && !debugMomentFired && !moment.running() &&
+      director && director->inCombat()) {
+    bool humanPlaying = false;
+    for (const auto& [id, player] : players) {
+      if (!isCpuPlayer(id) && player.characterId != 0) humanPlaying = true;
+    }
+    if (humanPlaying) {
+      debugMomentClock += dtMs / 1000.0f;
+      if (debugMomentClock >= debugMomentDelaySec) {
+        debugMomentFired = true;
+        startCameraMoment(debugMoment);
+      }
+    }
+  }
+  if (moment.running()) {
+    const bool still = moment.tick(dtMs / 1000.0f);
+    if (still) {
+      sendCameraMoment(0);
+      return true;
+    }
+    // It ran out this tick. The crew wakes with nothing held, and the
+    // clients are told it is over a few times in case one is lost.
+    freezeInputs();
+    momentEndPackets = 3;
+    Logger::info("Camera moment ends: the fight resumes");
+    revealMomentEnded();
+  }
+  if (momentEndPackets > 0) {
+    momentEndPackets--;
+    sendCameraMoment(0);
+  }
+  return false;
+}
+
+void ServerGameState::updateRunEnding(float dtMs) {
+  if (!director || !MatchDirector::instanceMode) return;
+  // The debug flag: win the run a few seconds in.
+  // (Back in the lobby it arms again: a second run is won the same way.)
+  if (!director->inCombat()) {
+    debugExitFired = false;
+    debugExitClock = 0.0f;
+  }
+  if (debugExitNowSec >= 0.0f && !debugExitFired && director->inCombat()) {
+    bool humanPlaying = false;
+    for (const auto& [id, player] : players) {
+      if (!isCpuPlayer(id) && player.characterId != 0) humanPlaying = true;
+    }
+    if (humanPlaying) {
+      debugExitClock += dtMs / 1000.0f;
+      if (debugExitClock >= debugExitNowSec) {
+        debugExitFired = true;
+        director->debugFinishRun();
+      }
+    }
+  }
+  const RunExit::Stage stage = director->exitState().stage();
+  if (stage == RunExit::Stage::Broll && !brollRunning && !moment.running()) {
+    // The countdown ran out: the b-roll, on every screen at once. If the
+    // moment is missing, go straight to the title picture.
+    brollRunning = startCameraMoment(EXIT_MOMENT);
+    if (!brollRunning) director->onExitBrollEnded();
+  } else if (brollRunning && !moment.running()) {
+    brollRunning = false;
+    director->onExitBrollEnded();
+  } else if (stage == RunExit::Stage::None) {
+    brollRunning = false;
+  }
+}
+
+// The bosses' reveals (BossReveal.h, DECISIONS.md "A door into Boss 1" and
+// "The Altar Fiend's roar"). The rule is BossReveal::decide, one rule for both
+// bosses; this gathers each one's facts. It lives in the instance map (its
+// markers), not in the real run's mode, so any run on that map has it (the
+// tutorials will). Nothing here touches a cooldown, health or the boss: the
+// moment holds the whole fight still, like any other.
+void ServerGameState::updateBossReveal() {
+  if (!director || !MatchDirector::instanceMode) return;
+  const MatchDirector::InstanceRun& run = director->instanceRun();
+  if (!director->inCombat() || run.finished) return;
+  for (Reveal& reveal : reveals) {
+    if (!reveal.map.enabled) continue;
+    const bool altar = reveal.mob == Arena::InstanceMob::AltarFiend;
+    BossReveal::Facts facts = reveal.map;
+    if (!altar) facts.doorOpen = (run.doorsOpen & 1u) != 0;  // the den door
+    facts.seen = altar ? run.altarSeen : run.bossSeen;
+    facts.momentRunning = moment.running();
+    for (const auto& [id, e] : enemySystem->getEnemies()) {
+      if (e.state == EnemyState::Dead) continue;
+      if (e.mob == reveal.mob) {
+        // The Juggernaut stands idle until pulled; the Fiend stands at his
+        // post (campGuard) until pulled or hurt.
+        facts.bossAsleep = altar ? e.campGuard : e.state == EnemyState::Idle;
+      } else if (e.state == EnemyState::Chase ||
+                 e.state == EnemyState::Attack) {
+        facts.fightOn = true;
+      }
+    }
+    for (const auto& [id, player] : players) {
+      if (player.characterId == 0) continue;
+      facts.heroes.push_back({player.x, player.y, !player.isDead()});
+    }
+    const BossReveal::Verdict verdict = BossReveal::decide(facts);
+    if (verdict == BossReveal::Verdict::Wait) continue;
+    if (altar) {
+      director->markAltarSeen();
+    } else {
+      director->markBossSeen();
+    }
+    if (verdict == BossReveal::Verdict::Skip) {
+      Logger::info(std::string(reveal.label) + ": he is awake, no reveal");
+      continue;
+    }
+    Logger::info(std::string(reveal.label) +
+                 ": a hero is through, the moment starts");
+    if (startCameraMoment(reveal.momentName)) momentReveal = &reveal;
+    return;  // one moment at a time
+  }
+}
+
+// The moment ran out. A reveal that ends in a pull (the Altar Fiend's roar)
+// wakes him now and puts him on the nearest living hero: the same pull a
+// tank's first hit makes, with every attack still on its own timer and
+// telegraph. This is the one place the tutorial run will change: it will end
+// the run here (a closing line, the fade home) instead of pulling.
+void ServerGameState::revealMomentEnded() {
+  Reveal* reveal = momentReveal;
+  momentReveal = nullptr;
+  if (!reveal || !reveal->pullsAtEnd) return;
+  float bossX = 0.0f, bossY = 0.0f;
+  bool found = false;
+  for (const auto& [id, e] : enemySystem->getEnemies()) {
+    if (e.mob == reveal->mob && e.state != EnemyState::Dead && e.campGuard) {
+      bossX = e.x;
+      bossY = e.y;
+      found = true;
+    }
+  }
+  if (!found) return;
+  uint32_t nearest = 0;
+  float best = 1e18f;
+  for (const auto& [id, player] : players) {
+    if (player.characterId == 0 || player.isDead()) continue;
+    const float d = std::hypot(player.x - bossX, player.y - bossY);
+    if (d < best) {
+      best = d;
+      nearest = id;
+    }
+  }
+  if (nearest == 0) return;  // nobody left standing: he stays at his post
+  enemySystem->pullInstanceBoss(reveal->mob, nearest);
+  Logger::info(std::string(reveal->label) + ": the roar ends, he is pulled");
+}
+
 void ServerGameState::onUpdate(const UpdateEvent& e) {
   serverTick++;
+  updateRunEnding(e.deltaTime);
+  updateBossReveal();
+
+  // A scripted camera moment holds the fight still: no enemy acts, no
+  // cooldown, effect, projectile, ground zone or damage over time advances,
+  // and the run's clocks wait with them.
+  if (updateCameraMoment(e.deltaTime)) {
+    broadcastStateUpdate();
+    return;
+  }
 
   // React to everything that died since the last tick: score, loot, kit
   // hooks, objectives, and telling the clients.
@@ -768,16 +1246,31 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Match flow: phases, spawns, the zone, the ship, revives.
   director->update(e.deltaTime);
+  sendRecap();  // the tick a run is won
   // Instance doors follow the run (clients follow MatchState).
   if (MatchDirector::instanceMode && collisionSystem) {
     collisionSystem->setDoorsOpen(director->instanceRun().doorsOpen);
   }
   if (MatchDirector::trainingMode) updateHealerDrill(e.deltaTime);
-  if (director->inCombat() && (director->hasCpuCrew() || autopilotHumans)) {
+  releaseHeldHeroes(e.deltaTime);
+  // (--autopilot stops flying once the run is won: the crew near the exit
+  // would bake a navmesh over the whole level on this thread and stall the
+  // server for seconds, dropping the clients the ending is meant to show.)
+  const bool debugEndingStill = autopilotHumans && director->instanceRun().finished;
+  if (director->inCombat() && !debugEndingStill &&
+      (director->hasCpuCrew() || autopilotHumans || !heldMs.empty())) {
     const auto match = director->buildState();
     if (useCrewBrain && !crewBrain) {
       crewBrain = std::make_unique<CrewBrain>(collisionSystem, worldWidth,
                                               worldHeight);
+      // --autoplay: the pilot drives the humans' heroes too, so the brain
+      // leads them as its own (else it waits on a "human" tank to pull).
+      crewBrain->setInstance(MatchDirector::instanceMode);
+      // The brain leads CPU heroes, and humans' too under --autoplay or
+      // while their player is away (held for a rejoin).
+      crewBrain->setCpuCheck([this](uint32_t id) {
+        return autopilotHumans || isCpuPlayer(id) || isHeldForRejoin(id);
+      });
     }
     if (crewBrain) {
       crewBrain->setObjectives(objectiveSystem.get());
@@ -789,7 +1282,10 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
     for (auto& [id, player] : players) {
       cpuPilots[id].setBrain(crewBrain.get());
       if (!isCpuPlayer(id)) {
-        if (!autopilotHumans || player.characterId == 0) continue;
+        // Humans fly themselves, unless --autoplay, or they dropped and
+        // their hero waits for them (the pilot keeps its place meanwhile).
+        const bool piloted = autopilotHumans || isHeldForRejoin(id);
+        if (!piloted || player.characterId == 0) continue;
         player.lastInputSequence = 0;  // the pilot keeps its own count
       }
       auto input = cpuPilots[id].drive(
@@ -856,6 +1352,110 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
 
   // Broadcast state update every frame
   broadcastStateUpdate();
+  broadcastMeters(e.deltaTime);
+}
+
+MeterLedgerPacket ServerGameState::meterTotals(uint32_t heroId) const {
+  static_assert(AbilitySystem::Ledger::N == METER_SOURCES,
+                "the meter packet carries every ledger bucket");
+  MeterLedgerPacket out;
+  out.heroId = heroId;
+  out.run = meterRun;
+  const auto& ledgers = abilitySystem->ledgers();
+  auto it = ledgers.find(heroId);
+  if (it == ledgers.end()) return out;
+  const AbilitySystem::Ledger& l = it->second;
+  auto whole = [](float v) {
+    return static_cast<uint32_t>(std::max(0.0f, std::round(v)));
+  };
+  for (int i = 0; i < METER_SOURCES; i++) {
+    out.damage[i] = whole(l.damage[i]);
+    out.healing[i] = whole(l.heal[i]);
+    out.threat[i] = whole(l.threat[i]);
+    out.interrupts[i] = static_cast<uint16_t>(
+        std::min(65535, std::max(0, l.kicksHard[i] + l.kicksSoft[i])));
+  }
+  return out;
+}
+
+// The numbers of a won run: the same count the live meters show (the
+// ledger now, less the ledger when the run began), summed over every button,
+// plus the roles' moments. Taken once, as the run is won.
+void ServerGameState::fillRecap(RunRecapPacket& recap) const {
+  recap.run = meterRun;
+  recap.epoch = recapEpoch;
+  for (RunRecapRow& row : recap.rows) {
+    const MeterLedgerPacket now = meterTotals(row.playerId);
+    const auto base = meterBase.find(row.playerId);
+    uint64_t damage = 0, healing = 0;
+    for (int i = 0; i < METER_SOURCES; i++) {
+      const uint32_t d0 = base != meterBase.end() ? base->second.damage[i] : 0;
+      const uint32_t h0 = base != meterBase.end() ? base->second.healing[i] : 0;
+      damage += RunRecap::since(now.damage[i], d0);
+      healing += RunRecap::since(now.healing[i], h0);
+    }
+    row.damage = static_cast<uint32_t>(std::min<uint64_t>(damage, UINT32_MAX));
+    row.healing = static_cast<uint32_t>(std::min<uint64_t>(healing, UINT32_MAX));
+  }
+  recap.moments = abilitySystem->roleMoments().best();
+}
+
+// The recap goes out once, reliably, the tick the run is won; a client that
+// joins or rejoins while the ending is up is sent it as it arrives.
+void ServerGameState::sendRecap() {
+  if (!director) return;
+  const uint32_t serial = director->recapSerial();
+  if (serial == recapSent) return;
+  recapSent = serial;
+  if (const RunRecapPacket* recap = director->runRecap()) {
+    server->broadcastPacket(serialize(*recap));
+  }
+}
+
+void ServerGameState::startMeterRun() {
+  // The ledger is never reset (ArenaSim reads it across runs): the meters
+  // count from what it held when the run began.
+  meterRun++;
+  abilitySystem->clearRoleMoments();
+  meterBase.clear();
+  meterSent.clear();
+  for (const auto& [id, ledger] : abilitySystem->ledgers()) {
+    meterBase[id] = meterTotals(id);
+  }
+  meterClockMs = METER_SEND_MS;  // send the zeros straight away
+}
+
+void ServerGameState::broadcastMeters(float dtMs) {
+  meterClockMs += dtMs;
+  if (meterClockMs < METER_SEND_MS) return;
+  meterClockMs = 0.0f;
+  for (const auto& [id, player] : players) {
+    if (player.characterId == 0) continue;
+    MeterLedgerPacket now = meterTotals(id);
+    auto base = meterBase.find(id);
+    if (base != meterBase.end()) {
+      for (int i = 0; i < METER_SOURCES; i++) {
+        auto less = [](auto v, auto b) { return v > b ? v - b : 0; };
+        now.damage[i] = less(now.damage[i], base->second.damage[i]);
+        now.healing[i] = less(now.healing[i], base->second.healing[i]);
+        now.threat[i] = less(now.threat[i], base->second.threat[i]);
+        now.interrupts[i] = static_cast<uint16_t>(
+            less(now.interrupts[i], base->second.interrupts[i]));
+      }
+    }
+    auto sent = meterSent.find(id);
+    auto same = [](const MeterLedgerPacket& a, const MeterLedgerPacket& b) {
+      return a.run == b.run &&
+             std::equal(a.damage, a.damage + METER_SOURCES, b.damage) &&
+             std::equal(a.healing, a.healing + METER_SOURCES, b.healing) &&
+             std::equal(a.threat, a.threat + METER_SOURCES, b.threat) &&
+             std::equal(a.interrupts, a.interrupts + METER_SOURCES,
+                        b.interrupts);
+    };
+    if (sent != meterSent.end() && same(sent->second, now)) continue;
+    meterSent[id] = now;
+    server->broadcastPacket(serialize(now));
+  }
 }
 
 void ServerGameState::handleEnemyDeaths() {
@@ -992,6 +1592,14 @@ void ServerGameState::broadcastStateUpdate() {
     ps.kitMode = player.kitMode;
     ps.kitMeter = player.kitMeter;
     ps.linkId = player.linkId;
+    for (const auto& [enemyId, enemy] : enemySystem->getEnemies()) {
+      for (const Enemy::Boss::Brand& br : enemy.boss.brands) {
+        if (br.playerId != player.id || br.stacks <= 0) continue;
+        ps.hellbrand = static_cast<uint8_t>(std::min(br.stacks, 255));
+        ps.hellbrandSecs = static_cast<uint8_t>(
+            std::clamp(std::ceil(br.ms / 1000.0f), 0.0f, 255.0f));
+      }
+    }
     packet.players.push_back(ps);
   }
 
@@ -1032,6 +1640,7 @@ void ServerGameState::broadcastStateUpdate() {
       if (enemy.offBalanceMs > 0.0f) state.flags3 |= EnemyFlags3::OffBalance;
       if (enemy.heavyPoise()) state.flags3 |= EnemyFlags3::HeavyPoise;
       if (enemy.stormCellBy != 0) state.flags3 |= EnemyFlags3::StormCell;
+      if (enemy.egg) state.flags3 |= EnemyFlags3::Egg;
       state.mob = static_cast<uint8_t>(enemy.mob);
       state.storm = static_cast<uint8_t>(
           std::min(255.0f, std::round(enemy.stormStored)));
@@ -2029,7 +2638,7 @@ void ServerGameState::resetWorld() {
   objectiveSystem->initialize(siteObjectives());
   initializeLittleJohnGuardians();
   for (const auto& [id, player] : players) {
-    if (!isCpuPlayer(id)) broadcastAllObjectives(id);
+    if (!isCpuPlayer(id) && !isHeldForRejoin(id)) broadcastAllObjectives(connOf(id));
   }
 }
 

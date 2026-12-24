@@ -231,8 +231,10 @@ std::vector<Orders::Foe> ClientPrediction::visibleFoes() const {
     }
     // Held by someone (El Presidente's grapple): not a target of its own.
     if ((view.state.flags & EnemyFlags::Grappled) != 0) continue;
-    // A Warden's prisoner is not an enemy (issue #108).
-    if (Arena::isPrisoner(static_cast<Arena::EnemyKind>(view.state.type))) {
+    // A Warden's prisoner is not an enemy (issue #108); an instance mob on
+    // its body (the Venomling) is.
+    if (Arena::isPrisoner(static_cast<Arena::EnemyKind>(view.state.type)) &&
+        view.state.mob == 0) {
       continue;
     }
     float radius =
@@ -568,6 +570,25 @@ void ClientPrediction::resetCharacterSelection() {
   CharacterSelectedPacket leave;
   leave.characterId = 0;
   client->send(serialize(leave));
+}
+
+void ClientPrediction::resetForReconnect() {
+  worldItems.clear();
+  objectives.clear();
+  hasShip = false;
+  inputHistory.clear();
+  // The server counts a returning client's inputs from zero again.
+  localInputSequence = 0;
+  receivedLocalPlayerId = false;
+  sentCharacterSelection = false;
+  selection = Selection{};
+  order = Orders::Order{};
+  attackTarget = 0;
+  armed = false;
+  castPrimary = false;
+  castHolding = false;
+  padPrimaryHeld = false;
+  hoverFoe = hoverAlly = hoverMirror = frameHover = 0;
 }
 
 void ClientPrediction::onNetworkPacketReceived(

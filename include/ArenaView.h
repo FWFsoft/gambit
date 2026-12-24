@@ -11,6 +11,7 @@
 #include "Camera.h"
 #include "EffectVisuals.h"
 #include "FogOfWar.h"
+#include "MeterLayout.h"
 #include "PresentationLayer.h"
 #include "TerrainGrid.h"
 #include "ArenaDraw.h"
@@ -166,6 +167,14 @@ class ArenaView {
     bool seen = false;
   };
   std::unordered_map<uint32_t, GravonView> gravonViews;
+  // Wade: which held state (on the canvas, on the stool, in the guard) the
+  // server says he is in, and since when, to play its clip through once and
+  // hold the last frame.
+  struct WadeView {
+    uint8_t held = 0;  // one of the WADE_*_BIT held bits, or 0
+    float since = -100.0f;
+  };
+  std::unordered_map<uint32_t, WadeView> wadeViews;
   void updateGravonView(const PlayerState& state);
   // The blade alone: stuck in the floor (direction < 0) or on a carrier's
   // back facing `direction`.
@@ -187,6 +196,8 @@ class ArenaView {
   // The local player's hitstop last frame: a rise means a hit just landed.
   float lastLocalHitStopMs = 0.0f;
   std::unordered_map<uint32_t, AnimState> enemyAnim;
+  // When each enemy's current taunt began (ImGui time), for the word's pop.
+  std::unordered_map<uint32_t, double> tauntSince;
   // Where each carrier's hands were last drawn, so a grappled foe can be
   // pinned to them (and drawn in front of or behind the carrier).
   struct CarryPoint {
@@ -248,6 +259,11 @@ class ArenaView {
   bool introSkipSent = false;
   unsigned int introGlowTexture = 0;
   bool renderIntro(float dt);  // true while the intro owns the frame
+  // The dungeon exit (ArenaEnding.cpp): the b-roll that owns the frame after
+  // a won run, the ring where the crew leaves, and its minimap marker.
+  bool renderEnding();
+  void drawExit(ImDrawList* dl);
+  void drawExitOnMinimap(ImDrawList* dl);
   void drawIntroSpace(ImDrawList* dl, float elapsed);
   void drawIntroSkip(ImDrawList* dl, float elapsed, float dt);
   unsigned int introGlow();
@@ -268,6 +284,16 @@ class ArenaView {
   Arena::Genus ascendFlashGenus = Arena::Genus::None;
   void trackAscensions();
   bool suitScreenOpen = false;  // toggled with B outside intermission
+  // The combat log (L): every hit on a hero, heal and down, scrollable.
+  bool combatLogOpen = false;
+  bool logOnlyMe = true;
+  bool logHeals = false;
+  void drawCombatLog();
+  void drawDeathRecap(float top);
+  // A crewmate's death recap, opened from their dead crew frame.
+  uint32_t recapHeroId = 0;
+  void drawRecapPanel();
+  std::string logLineText(const ArenaClient::LogLine& line) const;
   bool suitShownThisFrame = false;
   // The ship's tier last frame, and until when the suit screen stands aside
   // to show a freshly upgraded ship.
@@ -361,8 +387,20 @@ class ArenaView {
   // stands behind it, else 1. Heroes must never vanish (Clarity).
   float ghostAlpha(float left, float right, float top, float bottom, float frontY) const;
   void drawLandmark(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  // Instance 0's set pieces (docs/design/INSTANCE0_NARRATIVE.md): burn
+  // barrels, hull plates, scrap heaps... False if `prop` is none of them.
+  bool drawSetPiece(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  // The light a place casts on what the crew can see: the map's "ambient"
+  // props (Instance 0's segments) blended at (x, y). Writes the colour and
+  // a strength scale; false where no ambient prop reaches (the planet).
+  bool ambientAt(float x, float y, ArenaDraw::Rgb& colour,
+                 float& strength) const;
   void drawObjectiveSite(ImDrawList* dl, const ClientObjective& objective,
                          uint32_t id);
+  // A shut instance door (CollisionSystem "door<n>"): slate posts, a barred
+  // field of light between them, and, for the pylon door, one pip a pylon
+  // still standing (what opens it).
+  void drawDoor(ImDrawList* dl, const CollisionShape& door, int index);
   void drawDistant(ImDrawList* dl);
   void sceneryLights(const std::function<void(float, float, float,
                                               ArenaDraw::Rgb, float)>& add) const;
@@ -373,6 +411,7 @@ class ArenaView {
 
   // HUD
   void renderHud();
+  void drawMomentBars();
   void drawAbilityBar();
   // Twelve-slot heroes: the compact, centre-gathered HUD.
   void drawCompactHud();
@@ -392,6 +431,52 @@ class ArenaView {
   void drawStatusBar();
   void drawInstanceBar();  // an instance run (INSTANCE_0.md)
   void drawScoreboard(bool expanded);
+  // Live meters under the scoreboard (MeterBook.h). Each window shows one
+  // stat for one segment; its header switches both, and hovering a hero's
+  // bar lists the sources behind the number.
+  void drawMeters();
+  struct MeterWindow {
+    uint32_t id = 0;  // stable across closes (ImGui ids, popups)
+    Meters::Stat stat = Meters::Stat::Damage;
+    Meters::Segment segment = Meters::Segment::Current;
+    bool collapsed = false;  // header only
+    bool locked = true;      // unlocked: drag to move, grip to resize
+    bool docked = true;      // stacked under the scoreboard (never moved)
+    bool place = false;      // put it at x, y, w, h next frame
+    float x = 0.0f, y = 0.0f;
+    float w = 220.0f;
+    float h = 0.0f;  // 0: as tall as its rows
+  };
+  std::vector<MeterWindow> meterWindows = {
+      {1, Meters::Stat::Damage, Meters::Segment::Current},
+      {2, Meters::Stat::Healing, Meters::Segment::Current}};
+  uint32_t nextMeterWindowId = 3;
+  // Keeping the layout between launches (MeterLayout.h). An empty path
+  // keeps nothing (the browser, test and demo runs).
+ public:
+  // Reads the saved layout from `path` (the default stays if there is none
+  // or it is damaged) and keeps it up to date from now on.
+  void useMeterLayoutFile(const std::string& path);
+  // Writes a layout change that has not been written yet.
+  void flushMeterLayout();
+  ~ArenaView();
+
+ private:
+  std::string meterLayoutPath;
+  std::string meterLayoutSeen;   // last frame's layout text
+  std::string meterLayoutSaved;  // what the file holds
+  double meterLayoutChangedAt = 0.0;
+  void keepMeterLayout();
+  std::vector<Meters::LayoutWindow> meterLayout() const;
+  // What a window asked for this frame (applied after all are drawn).
+  struct MeterAsk {
+    float bottom = 0.0f;  // where the next docked window goes
+    bool duplicate = false;
+    bool close = false;
+  };
+  // Draws one window; a docked one goes at (right edge, stackY).
+  MeterAsk drawMeterWindow(size_t index, float stackY);
+  std::string meterSourceName(uint32_t heroId, const Meters::Source& s) const;
   void drawBanners();
   void drawMinimap();
   void drawSuitScreen(bool intermission);

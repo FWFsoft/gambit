@@ -14,6 +14,7 @@ const std::unordered_map<std::string, SDL_Scancode> TestInputReader::keyMap = {
     {"Escape", SDL_SCANCODE_ESCAPE}, {"E", SDL_SCANCODE_E},
     {"I", SDL_SCANCODE_I},           {"Tab", SDL_SCANCODE_TAB},
     {"F1", SDL_SCANCODE_F1},         {"Q", SDL_SCANCODE_Q},
+    {"PageUp", SDL_SCANCODE_PAGEUP}, {"PageDown", SDL_SCANCODE_PAGEDOWN},
     {"F", SDL_SCANCODE_F},           {"R", SDL_SCANCODE_R},
     {"B", SDL_SCANCODE_B},           {"Shift", SDL_SCANCODE_LSHIFT},
     {"F5", SDL_SCANCODE_F5},         {"F6", SDL_SCANCODE_F6},
@@ -43,8 +44,17 @@ void TestInputReader::reopenFile() {
   }
   file.open(filePath);
   if (!file.is_open()) {
-    Logger::error("Could not open test input file: " + filePath);
+    // The file is reopened every frame (live editing), so a run without a
+    // script would log this ~60 times a second: say it once, and again
+    // only after the file has come and gone.
+    if (!reportedMissing) {
+      Logger::info("No test input file (" + filePath +
+                   "): no scripted input until one appears");
+      reportedMissing = true;
+    }
+    return;
   }
+  reportedMissing = false;
   // Don't reset lineNumber - we need to continue from where we left off
 }
 
@@ -138,6 +148,13 @@ std::optional<TestInputReader::Command> TestInputReader::parseLine(
       cmd.stringArg = "screenshot";
     }
     Logger::info("TestInput: SCREENSHOT " + cmd.stringArg);
+    return cmd;
+  } else if (commandStr == "TEXT") {
+    // Everything after "TEXT ": a field's text may hold any character but a
+    // line break.
+    cmd.type = CommandType::TEXT;
+    std::getline(iss >> std::ws, cmd.stringArg);
+    Logger::info("TestInput: TEXT " + cmd.stringArg);
     return cmd;
   } else if (commandStr == "MOUSE_MOVE") {
     cmd.type = CommandType::MOUSE_MOVE;

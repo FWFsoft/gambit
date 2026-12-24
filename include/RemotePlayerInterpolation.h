@@ -27,6 +27,10 @@ class RemotePlayerInterpolation {
   bool getInterpolatedState(uint32_t playerId, float interpolation,
                             Player& outPlayer) const;
 
+  // The connection was lost and made again: drop every remote player and
+  // wait to be told who we are and who is here.
+  void resetForReconnect();
+
   // Get all remote player IDs
   std::vector<uint32_t> getRemotePlayerIds() const;
 

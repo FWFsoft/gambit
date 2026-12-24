@@ -36,6 +36,7 @@ bool TiledMap::load(const std::string& filepath) {
   extractObjectives();
   extractTerrain();
   extractProps();
+  extractMarkers();
 
   // Calculate map centering offset for music zones
   float centerTileX = (mapWidth - 1) / 2.0f;
@@ -699,4 +700,38 @@ float TiledMap::getMapFloat(const std::string& name, float fallback) const {
     }
   }
   return fallback;
+}
+
+void TiledMap::extractMarkers() {
+  markers.clear();
+  const float centerTileX = (tmxMap.getTileCount().x - 1) / 2.0f;
+  const float centerTileY = (tmxMap.getTileCount().y - 1) / 2.0f;
+  const float centerWorldX =
+      (centerTileX - centerTileY) * tmxMap.getTileSize().x / 2.0f;
+  const float centerWorldY =
+      (centerTileX + centerTileY) * tmxMap.getTileSize().y / 4.0f;
+  for (const auto& layer : tmxMap.getLayers()) {
+    if (layer->getType() != tmx::Layer::Type::Object) continue;
+    for (const auto& object : layer->getLayerAs<tmx::ObjectGroup>().getObjects()) {
+      if (object.getName().empty()) continue;
+      float x = object.getPosition().x;
+      float y = object.getPosition().y;
+      if (object.getShape() == tmx::Object::Shape::Rectangle) {
+        x += object.getAABB().width / 2.0f;
+        y += object.getAABB().height / 2.0f;
+      }
+      markers.push_back({object.getName(), x - centerWorldX, y - centerWorldY});
+    }
+  }
+}
+
+bool TiledMap::findMarker(const std::string& name, float& x, float& y) const {
+  for (const Marker& m : markers) {
+    if (m.name == name) {
+      x = m.x;
+      y = m.y;
+      return true;
+    }
+  }
+  return false;
 }

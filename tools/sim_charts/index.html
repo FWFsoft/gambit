@@ -158,6 +158,7 @@ svg.drag { cursor: crosshair; user-select: none; }
 .av-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .av-row .nm small { color: var(--ink-2); }
 .av-row .r { text-align: right; }
+td.r, th.r { text-align: right; }
 .av-bar { display: flex; height: 14px; background: var(--grid); border-radius: 3px; overflow: hidden; }
 .av-bar i { display: block; height: 100%; }
 .av-key { color: var(--ink-2); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0 14px; }
@@ -216,7 +217,7 @@ const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
 // kind "level": a state sampled each second (fraction or count), smoothed.
 // raw: drawn as recorded, never smoothed (so a one-second dip or spike shows).
 const HERO_CHARTS = [
-  { key: "damage", title: "Damage per second", note: "Damage dealt to enemies", kind: "rate" },
+  { key: "damage", title: "Damage per second", note: "Damage dealt to enemies. Shaded, with a dashed start line and R: an ultimate window (Wade's The Final Round), in its hero's colour. Untick the other heroes to read one hero's spike", kind: "rate" },
   { key: "heal", title: "Healing per second", note: "Effective healing (overheal excluded)", kind: "rate" },
   { key: "threat", title: "Threat per second", note: "Threat generated", kind: "rate" },
   { key: "poise", title: "Poise damage per second", note: "Poise taken off enemies", kind: "rate" },
@@ -425,8 +426,98 @@ function render() {
   healthProfile(grid);
   for (const b of run.bosses || []) bossCard(grid, b);
   avoidance(grid);
+  kitCounters(grid);
   timeline(grid);
   abilityTimeline(grid);
+}
+
+// A kit's own counters (kitNote) and the pilot rules behind its presses,
+// for the whole run, with the batch's totals when the bundle carries the
+// per-seed files (bundle.py --kit-seeds). Grouped where the keys say how:
+// proc.<punch> / proc.spent.<punch>, combo.offered|picked|completed.<combo>,
+// and finisher presses by their rule ("finisher: <reason>").
+function kitCounters(grid) {
+  const ks = run.kitSeeds;
+  for (const hero of run.heroes || []) {
+    if (state.hidden.has(hero.name)) continue;
+    const kit = hero.kit || {};
+    const seeds = ks && ks.heroes[hero.name];
+    const keys = new Set([...Object.keys(kit), ...Object.keys(seeds ? seeds.kit : {})]);
+    if (!keys.size) continue;
+    const n = ks ? ks.files.length : 0;
+    const total = (vs) => vs ? vs.reduce((a, b) => a + b, 0) : 0;
+    const one = (k) => kit[k] || 0;
+    const all = (k) => seeds ? total(seeds.kit[k]) : null;
+    const cols = (here, sum) => `<td class="r">${fmt(here, here % 1 ? 1 : 0)}</td>` +
+      (ks ? `<td class="r">${fmt(sum, sum % 1 ? 1 : 0)}</td><td class="r">${fmt(sum / n, 1)}</td>` : "");
+    const head = (first, extra = "") => `<tr><th>${first}</th>${extra}<th class="r">This run</th>` +
+      (ks ? `<th class="r">${n} seeds, total</th><th class="r">Per run</th>` : "") + `</tr>`;
+    const used = new Set();
+    const card = document.createElement("div");
+    card.className = "card wide";
+    grid.appendChild(card);
+    let html = `<h2>${esc(hero.name)}'s kit counters</h2><p class="note">Whole run (a time selection does not scope this card)` +
+      (ks ? `; batch columns add up the ${n} per-seed runs (${esc(ks.files[0])} to ${esc(ks.files[n - 1])})` : "") + `.</p>`;
+    // Procs: fired and cashed in.
+    const procs = [...keys].filter((k) => /^proc\.(?!spent\.)/.test(k)).map((k) => k.slice(5)).sort();
+    if (procs.length) {
+      html += `<div class="av-sub">Procs fired, and spent on a finisher</div><div class="scroll"><table>` +
+        `<tr><th>Proc</th><th class="r">Fired</th>${ks ? `<th class="r">Fired, ${n} seeds</th>` : ""}` +
+        `<th class="r">Spent</th>${ks ? `<th class="r">Spent, ${n} seeds</th>` : ""}</tr>`;
+      for (const p of procs) {
+        const f = "proc." + p, sp = "proc.spent." + p;
+        used.add(f); used.add(sp);
+        html += `<tr><td>${esc(p)}</td><td class="r">${fmt(one(f))}</td>${ks ? `<td class="r">${fmt(all(f))}</td>` : ""}` +
+          `<td class="r">${fmt(one(sp))}</td>${ks ? `<td class="r">${fmt(all(sp))}</td>` : ""}</tr>`;
+      }
+      html += `</table></div>`;
+    }
+    // Finishers by the rule that fired them.
+    const ruleCount = {};
+    for (const e of run.events || []) {
+      if (e.hero !== hero.name || e.kind !== "press" || !e.rule || !e.rule.startsWith("finisher:")) continue;
+      const k = `${e.slot}|${e.rule}`;
+      ruleCount[k] = (ruleCount[k] || 0) + 1;
+    }
+    const finKeys = new Set([...Object.keys(ruleCount),
+      ...Object.keys(seeds ? seeds.rules : {}).filter((k) => k.split("|")[1].startsWith("finisher:"))]);
+    if (finKeys.size) {
+      const name = (slot) => (hero.kitButtons || []).find((b) => b.slot === +slot)?.name || "slot " + slot;
+      html += `<div class="av-sub">Finishers, by the rule that fired them</div><div class="scroll"><table>` +
+        head("Button", "<th>Rule</th>");
+      for (const k of [...finKeys].sort()) {
+        const [slot, rule] = k.split("|");
+        html += `<tr><td>${esc(name(slot))}</td><td>${esc(rule.slice(10))}</td>` +
+          cols(ruleCount[k] || 0, seeds ? total(seeds.rules[k]) : 0) + `</tr>`;
+      }
+      html += `</table></div>`;
+    }
+    // Corner combos: offered, picked, completed.
+    const combos = [...new Set([...keys].map((k) => k.match(/^combo\.(offered|picked|completed)\.(.+)$/))
+      .filter(Boolean).map((m) => m[2]))];
+    if (combos.length) {
+      const stages = ["offered", "picked", "completed"];
+      html += `<div class="av-sub">Corner combos</div><div class="scroll"><table><tr><th>Combo</th>` +
+        stages.map((st) => `<th class="r">${st[0].toUpperCase() + st.slice(1)}</th>` +
+          (ks ? `<th class="r">${st[0].toUpperCase() + st.slice(1)}, ${n} seeds</th>` : "")).join("") + `</tr>`;
+      for (const c of combos) {
+        html += `<tr><td>${esc(c)}</td>` + stages.map((st) => {
+          const k = `combo.${st}.${c}`;
+          used.add(k);
+          return `<td class="r">${fmt(one(k))}</td>` + (ks ? `<td class="r">${fmt(all(k))}</td>` : "");
+        }).join("") + `</tr>`;
+      }
+      html += `</table></div>`;
+    }
+    // Everything else the kit counts.
+    const rest = [...keys].filter((k) => !used.has(k)).sort();
+    if (rest.length) {
+      html += `<div class="av-sub">Other counters</div><div class="scroll"><table>` + head("Counter");
+      for (const k of rest) html += `<tr><td>${esc(k)}</td>` + cols(one(k), all(k)) + `</tr>`;
+      html += `</table></div>`;
+    }
+    card.innerHTML = html;
+  }
 }
 
 function frame(card, height) {
@@ -478,6 +569,25 @@ function lineChart(grid, def, lines, wide) {
     el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--grid)" }, svg);
     const tx = el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }, svg);
     tx.textContent = def.pct ? Math.round(v * 100) + "%" : fmt(v);
+  }
+  // On the damage chart: each ultimate window the kit reports as a span
+  // (slot 8: Wade's The Final Round), shaded in its hero's colour, so a
+  // damage spike can be read against the press.
+  if (def.key === "damage") {
+    const t0 = s.t[i0] - s.dt[i0], t1 = s.t[i1];
+    for (const e of run.events || []) {
+      if (e.kind !== "span" || e.slot !== 8 || state.hidden.has(e.hero)) continue;
+      const a = Math.max(e.t, t0), b = Math.min(e.t + e.dur, t1);
+      if (b <= a) continue;
+      el("rect", { x: x(a), y: m.t, width: Math.max(2, x(b) - x(a)), height: H - m.t - m.b,
+        fill: `var(${run.color[e.hero]})`, "fill-opacity": 0.16 }, svg);
+      el("line", { x1: x(a), x2: x(a), y1: m.t, y2: H - m.b, stroke: `var(${run.color[e.hero]})`,
+        "stroke-width": 1.5, "stroke-dasharray": "3 2" }, svg);
+      // The full name where the band has room for it (one pull), else "R".
+      const wide = x(b) - x(a) >= 130;
+      const lab = el("text", { x: x(a) + 3, y: m.t + 11, style: `fill:var(${run.color[e.hero]});font-size:11px;font-weight:600` }, svg);
+      lab.textContent = wide ? `${e.hero}: ${e.what}` : "R";
+    }
   }
   for (const ln of lines) {
     let d = "";

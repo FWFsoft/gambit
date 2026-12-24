@@ -81,7 +81,7 @@ void testStepsOutOfAMechanic() {
 void testWaitsAReaction() {
   World w;
   w.windingUp(100.0f, 1800.0f, 1800.0f - 100.0f, false);  // shown 100 ms
-  float x, y;
+  float x = 0.0f, y = 0.0f;  // the goal: where it stands
   assert(!w.brain.dodge(w.me(), w.enemies, x, y));
   std::cout << "  ok: not before a reaction's time\n";
 }
@@ -89,7 +89,7 @@ void testWaitsAReaction() {
 void testBasicSwingsAndHopelessOnesAreTaken() {
   World w;
   w.windingUp(100.0f, 900.0f, 500.0f, true);
-  float x, y;
+  float x = 0.0f, y = 0.0f;  // the goal: where it stands
   assert(!w.brain.dodge(w.me(), w.enemies, x, y));
   // Too little warning left to walk 116 px.
   w.windingUp(100.0f, 1800.0f, 120.0f, false);
@@ -106,7 +106,7 @@ void testFinishesACastWhenThereIsTime() {
   w.me().castSlot = 2;
   w.me().castTotalMs = 1000.0f;
   w.me().castMs = 900.0f;  // 100 ms left: finish, then walk
-  float x, y;
+  float x = 0.0f, y = 0.0f;  // the goal: where it stands
   assert(!w.brain.dodge(w.me(), w.enemies, x, y));
   assert(w.brain.dodging(ME));  // but start nothing new
   w.me().castMs = 0.0f;         // a whole second left: walk now (it cancels)
@@ -118,7 +118,7 @@ void testNothingToDodge() {
   World w;
   w.windingUp(100.0f, 1800.0f, 1200.0f, false);
   w.enemies[FOE].tell.x += 600.0f;  // it lands somewhere else
-  float x, y;
+  float x = 0.0f, y = 0.0f;  // the goal: where it stands
   assert(!w.brain.dodge(w.me(), w.enemies, x, y));
   assert(!w.brain.dodging(ME));
   std::cout << "  ok: nothing to step out of\n";

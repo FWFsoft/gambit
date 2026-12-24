@@ -249,9 +249,10 @@ void Window::pollEvents() {
       open = false;
     } else if (event.type == SDL_KEYDOWN && !event.key.repeat) {
       // Ignore key repeat events (held keys) — InputSystem tracks key state
-      // Always allow ESC and I for menu navigation
+      // Always allow ESC and I for menu navigation, except that an I typed
+      // into a text field (the Settings host address) is a letter.
       bool isMenuKey = (event.key.keysym.sym == SDLK_ESCAPE ||
-                        event.key.keysym.sym == SDLK_i);
+                        (event.key.keysym.sym == SDLK_i && !io.WantTextInput));
 
       if (isMenuKey || !imguiWantsKeyboard) {
         EventBus::instance().publish(KeyDownEvent{event.key.keysym.sym});

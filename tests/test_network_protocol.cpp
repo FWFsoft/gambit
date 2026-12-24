@@ -1,3 +1,5 @@
+#include <string>
+
 #include "Logger.h"
 #include "NetworkProtocol.h"
 #include "test_utils.h"
@@ -68,6 +70,8 @@ TEST(ArenaPlayerStateRoundTrip) {
   p.kitMode = 0x43;
   p.kitMeter = 77;
   p.linkId = 900001;
+  p.hellbrand = 7;
+  p.hellbrandSecs = 13;
   original.players.push_back(p);
 
   auto serialized = serialize(original);
@@ -88,6 +92,102 @@ TEST(ArenaPlayerStateRoundTrip) {
   assert(q.kitMode == 0x43);
   assert(q.kitMeter == 77);
   assert(q.linkId == 900001);
+  assert(q.hellbrand == 7 && q.hellbrandSecs == 13);
+}
+
+TEST(MapInfoRoundTrip) {
+  // The map a server hosts reaches the joining client whole.
+  MapInfoPacket info;
+  info.mode = MapMode::Instance;
+  info.path = "assets/maps/instance0.tmx";
+  auto bytes = serialize(info);
+  assert(bytes.size() == 3 + info.path.size());
+  assert(bytes[0] == static_cast<uint8_t>(PacketType::MapInfo));
+  MapInfoPacket out = deserializeMapInfo(bytes.data(), bytes.size());
+  assert(out.mode == MapMode::Instance);
+  assert(out.path == "assets/maps/instance0.tmx");
+}
+
+TEST(LobbyCursorRoundTrip) {
+  // What a player hovers and holds in a co-op hero select reaches the crew.
+  LobbyCursorPacket cursor;
+  cursor.playerId = 3;
+  cursor.hoverId = 7;
+  cursor.pickId = 12;
+  auto bytes = serialize(cursor);
+  assert(bytes.size() == LOBBY_CURSOR_SIZE);
+  assert(bytes[0] == static_cast<uint8_t>(PacketType::LobbyCursor));
+  LobbyCursorPacket out = deserializeLobbyCursor(bytes.data(), bytes.size());
+  assert(out.playerId == 3);
+  assert(out.hoverId == 7);
+  assert(out.pickId == 12);
+}
+
+TEST(MeterLedgerRoundTrip) {
+  // Only the buttons that did something go on the wire, and come back
+  // where they were.
+  MeterLedgerPacket ledger;
+  ledger.heroId = 0x40000002u;
+  ledger.run = 3;
+  ledger.damage[0] = 1200;
+  ledger.threat[0] = 2400;
+  ledger.healing[4] = 75000;
+  ledger.interrupts[METER_SOURCE_BREAK] = 2;
+  auto bytes = serialize(ledger);
+  assert(bytes.size() == METER_LEDGER_HEAD + 3 * METER_LEDGER_ENTRY);
+  MeterLedgerPacket out = deserializeMeterLedger(bytes.data(), bytes.size());
+  assert(out.heroId == 0x40000002u && out.run == 3);
+  assert(out.damage[0] == 1200 && out.threat[0] == 2400);
+  assert(out.healing[4] == 75000 && out.damage[4] == 0);
+  assert(out.interrupts[METER_SOURCE_BREAK] == 2);
+  assert(out.damage[1] == 0 && out.healing[0] == 0);
+  MeterLedgerPacket empty;
+  bytes = serialize(empty);
+  assert(bytes.size() == METER_LEDGER_HEAD);
+}
+
+TEST(RejoinPacketsRoundTrip) {
+  // The rejoin handshake keeps all 64 bits of a token.
+  HelloPacket hello;
+  hello.token = 0xfedcba9876543210ull;
+  auto bytes = serialize(hello);
+  assert(bytes.size() == HELLO_SIZE);
+  assert(deserializeHello(bytes.data(), bytes.size()).token == hello.token);
+  WelcomePacket welcome;
+  welcome.token = 0x0123456789abcdefull;
+  bytes = serialize(welcome);
+  assert(deserializeWelcome(bytes.data(), bytes.size()).token == welcome.token);
+  RejoinedPacket back;
+  back.playerId = 5;
+  back.characterId = 3;
+  back.token = 0x8000000000000001ull;
+  bytes = serialize(back);
+  assert(bytes.size() == REJOINED_SIZE);
+  RejoinedPacket out = deserializeRejoined(bytes.data(), bytes.size());
+  assert(out.playerId == 5 && out.characterId == 3 && out.token == back.token);
+}
+
+TEST(CombatLogRoundTrip) {
+  CombatLogPacket log;
+  log.kind = CombatLogKind::Dot;
+  log.heroId = 7;
+  log.sourceId = 900123;
+  log.amount = 98.5f;
+  log.healthAfter = 0.0f;
+  setCombatLogName(log.who, "Iron Juggernaut");
+  // Longer than the field: cut to fit, still terminated.
+  setCombatLogName(log.what, "A mechanic with a very long name indeed");
+  auto bytes = serialize(log);
+  assert(bytes.size() == COMBAT_LOG_BYTES);
+  assert(bytes[0] == static_cast<uint8_t>(PacketType::CombatLog));
+  CombatLogPacket out = deserializeCombatLog(bytes.data(), bytes.size());
+  assert(out.kind == CombatLogKind::Dot && out.heroId == 7);
+  assert(out.sourceId == 900123 && out.amount == 98.5f);
+  assert(out.healthAfter == 0.0f);
+  assert(std::string(out.who) == "Iron Juggernaut");
+  assert(std::string(out.what) == "A mechanic with a very ");
+  setCombatLogName(log.what, nullptr);
+  assert(log.what[0] == 0);
 }
 
 TEST(HelpPingRoundTrip) {
@@ -172,6 +272,9 @@ TEST(ArenaPacketsRoundTrip) {
     a.reviveProgress = 0.5f;
     a.setupScore = 1234;
     a.plays = 7;
+    a.preventedScore = 567;
+    a.saves = 3;
+    a.rating = 137;
     m.players.push_back(a);
     m.players.push_back(MatchPlayerState());
     auto bytes = serialize(m);
@@ -204,6 +307,9 @@ TEST(ArenaPacketsRoundTrip) {
     assert(out.players[0].reviveProgress == 0.5f);
     assert(out.players[0].setupScore == 1234);
     assert(out.players[0].plays == 7);
+    assert(out.players[0].preventedScore == 567);
+    assert(out.players[0].saves == 3);
+    assert(out.players[0].rating == 137);
   }
   {
     InfusionSlotPacket slot;
@@ -271,20 +377,48 @@ TEST(ArenaPacketsRoundTrip) {
     run.runClock = 431.5f;
     run.doorsOpen = 0x5;
     run.deaths = 3;
-    run.finished = 1;
+    run.finished = 2;
+    run.restartIn = 17;
+    run.hostId = 3;
+    run.exitStage = 2;
+    run.exitCountdown = 6;
+    run.exitHere = 1;
+    run.exitCounted = 3;
+    run.exitX = 7947.5f;
+    run.exitY = 8690.0f;
     auto runBytes = serialize(run);
     MatchStatePacket runOut =
         deserializeMatchState(runBytes.data(), runBytes.size());
     assert(runOut.instance == 1 && runOut.forces == 412 &&
            runOut.forcesRequired == 820 && runOut.runClock == 431.5f &&
            runOut.doorsOpen == 0x5 && runOut.deaths == 3 &&
-           runOut.finished == 1);
+           runOut.finished == 2 && runOut.restartIn == 17 &&
+           runOut.hostId == 3);
+    // The dungeon exit's block (RunExit.h) round-trips.
+    assert(runOut.exitStage == 2 && runOut.exitCountdown == 6 &&
+           runOut.exitHere == 1 && runOut.exitCounted == 3 &&
+           runOut.exitX == 7947.5f && runOut.exitY == 8690.0f);
 
     AbandonMatchPacket abandon;
     auto abandonBytes = serialize(abandon);
     assert(abandonBytes.size() == 1);
     assert(deserializeAbandonMatch(abandonBytes.data(), abandonBytes.size())
                .type == PacketType::AbandonMatch);
+
+    auto restartBytes = serialize(RestartRunPacket());
+    assert(restartBytes.size() == 1);
+    assert(deserializeRestartRun(restartBytes.data(), restartBytes.size())
+               .type == PacketType::RestartRun);
+
+    CameraMomentPacket moment;
+    moment.index = 3;
+    moment.elapsed = 2.75f;
+    auto momentBytes = serialize(moment);
+    assert(momentBytes.size() == CAMERA_MOMENT_BYTES);
+    assert(momentBytes[0] == static_cast<uint8_t>(PacketType::CameraMoment));
+    auto momentOut =
+        deserializeCameraMoment(momentBytes.data(), momentBytes.size());
+    assert(momentOut.index == 3 && momentOut.elapsed == 2.75f);
 
     DebugCommandPacket debug;
     debug.command = static_cast<uint8_t>(DebugCommandKind::SpawnWave);
@@ -774,12 +908,78 @@ TEST(NetworkProtocol_BoundaryValues) {
   }
 }
 
+// The run recap: every field survives, the biggest one is the size the
+// protocol says, and an empty one is the header alone.
+void test_RunRecapRoundTrip() {
+  RunRecapPacket p;
+  p.run = 513;
+  p.epoch = 0xDEADBEEFu;
+  p.clock = 1234.5f;
+  p.deaths = 11;
+  p.crewDamage = 0xFFFFFFF0u;
+  p.crewHealing = 0xFFFFFFF1u;
+  p.more = 200;
+  for (int i = 0; i < RUN_RECAP_MAX_ROWS; i++) {
+    RunRecapRow r;
+    r.playerId = 1000u + i;
+    r.characterId = static_cast<uint8_t>(i + 1);
+    r.cpu = i % 2;
+    r.deaths = static_cast<uint8_t>(i);
+    r.damage = 4000000000u + i;  // the biggest numbers a count can be
+    r.healing = 0xFFFFFFFFu - i;
+    p.rows.push_back(r);
+  }
+  for (int i = 0; i < RUN_RECAP_MAX_MOMENTS; i++) {
+    RunRecapMoment m;
+    m.kind = static_cast<uint8_t>(i + 1);
+    m.heroId = 1000u + i;
+    m.count = static_cast<uint16_t>(65535 - i);
+    m.value = static_cast<uint16_t>(40000 + i);
+    m.tenths = static_cast<uint16_t>(123 + i);
+    p.moments.push_back(m);
+  }
+  const std::vector<uint8_t> bytes = serialize(p);
+  assert(bytes.size() == RUN_RECAP_MAX_BYTES);
+  assert(RUN_RECAP_MAX_BYTES == 188);  // bounded: one packet, never fragmented
+  const RunRecapPacket q = deserializeRunRecap(bytes.data(), bytes.size());
+  assert(q.run == 513 && q.clock == 1234.5f && q.deaths == 11);
+  assert(q.epoch == 0xDEADBEEFu && q.more == 200);
+  assert(q.crewDamage == 0xFFFFFFF0u && q.crewHealing == 0xFFFFFFF1u);
+  assert(q.rows.size() == p.rows.size() && q.moments.size() == p.moments.size());
+  for (size_t i = 0; i < p.rows.size(); i++) {
+    assert(q.rows[i].playerId == p.rows[i].playerId);
+    assert(q.rows[i].characterId == p.rows[i].characterId);
+    assert(q.rows[i].cpu == p.rows[i].cpu);
+    assert(q.rows[i].deaths == p.rows[i].deaths);
+    assert(q.rows[i].damage == p.rows[i].damage);
+    assert(q.rows[i].healing == p.rows[i].healing);
+  }
+  for (size_t i = 0; i < p.moments.size(); i++) {
+    assert(q.moments[i].kind == p.moments[i].kind);
+    assert(q.moments[i].heroId == p.moments[i].heroId);
+    assert(q.moments[i].count == p.moments[i].count);
+    assert(q.moments[i].value == p.moments[i].value);
+    assert(q.moments[i].tenths == p.moments[i].tenths);
+  }
+  RunRecapPacket empty;
+  const std::vector<uint8_t> small = serialize(empty);
+  assert(small.size() == RUN_RECAP_HEAD);
+  const RunRecapPacket e = deserializeRunRecap(small.data(), small.size());
+  assert(e.rows.empty() && e.moments.empty() && e.clock == 0.0f);
+}
+
 int main() {
   Logger::init();
+  test_RunRecapRoundTrip();
 
   test_ClientInputSerialization();
   test_ArenaPlayerStateRoundTrip();
   test_HelpPingRoundTrip();
+  test_MapInfoRoundTrip();
+  test_LobbyCursorRoundTrip();
+  test_MeterLedgerRoundTrip();
+  test_RejoinPacketsRoundTrip();
+  test_CombatLogRoundTrip();
   test_ArenaPacketsRoundTrip();
   test_StateUpdateSerialization();
   test_PlayerJoinedSerialization();

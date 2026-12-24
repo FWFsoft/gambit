@@ -1,7 +1,8 @@
 # Reading the sim's metrics
 
-`ArenaSim --instance --brain --seed N [--metrics out.json]` runs the
-instance's pulls with the CPU crew and reports what every hero's every
+`ArenaSim --seed N [--metrics out.json]` (the instance run with the crew
+brain is the default; `--instance --brain` still works, and the old arena
+match is `--legacy-arena`) runs the instance's pulls with the CPU crew and reports what every hero's every
 button did. Use it to answer two questions before changing any tuning:
 
 1. **Are the bots playing their heroes properly?** If they aren't, the sim
@@ -258,10 +259,21 @@ does not count: a new move order stops it and spends nothing. A hit from it is j
 | walked in | yes | outside it when it started, hit anyway |
 | time to walk out | yes | reaction + locked time + the walk fit in the warning |
 | stood in it | yes | a ground zone that had been down long enough to walk out of from its centre |
-| locked (CC) | no | the walk fit, but control held them too long |
+| locked (CC) | no | the walk fit, but control held them too long; for a ground zone, control (stunned, snared, grappled, confused) caught them in it before they could have walked out, and still held them when it ticked |
 | too far in | no | even free to move, the warning was too short |
 | landed under them | no | a ground zone too fresh to have left yet |
 | no warning | no | no telegraph (the Hex Pylon's always-on pulse) |
+| taken on purpose | no | the mechanic's answer is to take it: a hero carrying Hellbrand when a Flaying Sweep starts (the sweep clears it) |
+| not counted (design call) | no | the line 8 decision (2026-12-16): count only hits a player could dodge. Unstable Pulse, Blood Toll and Rattle Chains (healed through, not walked out of); Crushing Blow and Corrosive Bite on the tank (a defensive answers them). Death Coil ticks all count: since 2026-12-17 the tether bites only after a 2.5 s grace to walk out in |
+
+A ground zone is judged at each tick: a hero who had time to leave
+before control caught them stood in it; one caught before they could
+have left, and still held, was locked in. Volgore snared in three Acid
+Splash puddles for four seconds (seed 3) was all "stood in it" before.
+
+A hit passed on from a crewmate (Isaac's Intercession and Martyr's Vow, the
+Share the Load talent) is not judged at all: where the hero who took the
+share stood had nothing to do with it. It still counts toward health lost.
 
 The reaction allowed is 300 ms (`SimMetrics::REACTION_MS`); the report
 also gives the headline at 0 and 600 ms. Only walking counts: breaking
@@ -330,7 +342,7 @@ Runs are chaotic: a tiny change moves a pull by 30 to 40 s and deaths
 range from 0 to 7 across seeds. **One run is one sample; never tune on
 one.** Use a batch:
 
-`ArenaSim --instance --brain --seed S --seeds N [--metrics out.json]`
+`ArenaSim --seed S --seeds N [--metrics out.json]` (about 30 s of CPU per seed)
 
 runs seeds S..S+N−1 (S defaults to 7) and prints, for every headline number, the mean, a 95%
 confidence interval (Student's t), the standard deviation, min and max.
@@ -338,6 +350,29 @@ With `--metrics` it writes the batch summary to `out.json` and each run
 to `out.seedK.json`. Compare two versions by whether their intervals
 overlap; with 6 seeds a hero's DPS interval is about ±20%, so a smaller
 change needs more seeds.
+
+### The batch headline
+
+A `--seeds` batch prints a headline before the table. **A run is won** when
+the last boss of the route is down and nobody wiped (`run won`); `pulls
+cleared` counts the route's steps (trash pulls and bosses, 18 on Instance
+0 with all three segments); `wiped at step k` says where a wipe ended a run; `battle rezzes
+used` counts spent souls (Rekindle, once per hero); `dead time %` is the
+share of fight time with no live mob of the pull within 600 px of any
+living hero (the crew is set down 12 m short of each pull, so a little is
+built in). `health lost: <mob>: <mechanic>` and `<mob> (<cause>)` split
+every point of health lost in pulls by source; "world (kit health costs)"
+is Volgore's bleed, spent on purpose, and is reported apart from damage
+taken. `kill s <mob>` is the mean seconds from the pull's start to that
+kind's deaths (a pack that chains in later reads longer). Per hero: DPS,
+HPS, `damage total`, `healing total` (effective), `damage prevented total`
+(shields and guards given) and `score` (the match score the hero ends with).
+Keys for causes and mobs that did not occur in a seed count as 0 there.
+
+Known limits: the harness sets the crew down short of every pull and heals
+them between pulls, so walking time between pulls and the CPUs' follow
+behaviour are not measured; `regroups` counts the times the harness had to
+put a crew that lost its fight back on it.
 
 ## Time series and charts
 
@@ -361,6 +396,10 @@ Every run's JSON (`metricsVersion` 5) has:
   ever nonzero. Each slot's column sums to that ability's total.
 - `events`: pull start and end, every press, cast stop, poise break,
   kick (hard or soft) and death, with time, hero and detail.
+- `hits`: every hit a hero landed, column by column: `tick`, `pull`,
+  `hero` (a player id; `hits.heroes` maps ids to names), `slot`, `enemy`, `boss`, `applied`
+  (health removed) and `full` (before overkill). Use it to count the
+  targets one cast hit. `bundle.py` leaves it out of the viewer page.
 - `balance`: the ledger check above, per hero.
 - `events` also holds a `cast` for every cast (start `t`, `dur`, and
   `detail`: `landed`, or why it stopped) and a `channel` for every held
@@ -398,6 +437,19 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `big.offPressed`, `big.offByItself`, `big.heatAtOff`, `big.golazo` | how it went off, and its Heat |
 | `ball.feet`, `.out`, `.back`, `.gone`, `.ground`, `.stuck` | seconds the ball spent in each state |
 | `stepover.pickup`, `recall.count`, `mark.paid` | Step-over took the ball; Call for It; a bounty paid |
+
+Wade's procs, finishers and corner combos (Dec 23):
+
+| Key | What |
+| --- | --- |
+| `proc.jab`, `proc.cross`, `proc.bodyJab`, `proc.bodyCross` | Procs fired, by the punch that rolled them |
+| `proc.spent.jab`, `proc.spent.cross`, `proc.spent.bodyJab`, `proc.spent.bodyCross` | Procs cashed in by the finisher they feed |
+| `combo.offered.<combo>`, `combo.picked.<combo>`, `combo.completed.<combo>` | Corner combos drawn, taken on the stool, and landed (the reward paid); `<combo>` is `1-1-2`, `1-2-3`, `2-3-2`, `1H-1B-1H`, `1B-2B`, `1-1B-2B` or `2-1B-2` |
+| `buff.headStacks`, `buff.bodyStacks` | Buff stacks gained (the gauges `head buff stacks` and `body buff stacks` show them over time) |
+| `combo.123.hookTargets`, `combo.232.execute` | Targets the 1-2-3's last Hook hit; damage the 2-3-2's execute added |
+| `liver.stacksCashed`, `liver.stacksLeft` | Worn Down stacks a Liver Shot cashed, and the stacks the Body Cross proc left behind |
+
+His pilot names a rule on every press; the finisher rules start with `finisher:` (`proc`, `max damage (...)`, `overcap (...)`).
 
 Poise breaks and Shatter, booked to the breaker (Zephyr, mostly):
 
@@ -452,7 +504,9 @@ drop and its set-off) and the average per cast. Hover a button's name or icon fo
 across any chart** to select a time range: every chart, the events, the
 ability timeline and the by-ability bars narrow to it. The pinned header
 shows the range; Clear selection (or Esc) gives back the whole view. `python3 tools/sim_charts/bundle.py run.json
-out.html` makes one file with the run inside, to share.
+out.html` makes one file with the run inside, to share. Add `--kit-seeds name.seed1.json ... name.seedN.json` to give the
+kit-counter card (each hero's `kit` counts, with procs, finishers by rule and
+corner combos laid out as tables) the batch's totals beside the run's own.
 
 ## JSON
 

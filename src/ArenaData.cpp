@@ -11,6 +11,7 @@
 
 #include "TalentTuning.h"
 #include "Text.h"
+#include "config/WadeConfig.h"
 
 namespace Arena {
 
@@ -189,7 +190,7 @@ static std::string enemyKey(EnemyKind kind) {
 
 const char* enemyName(EnemyKind kind) { return Text::cstr(enemyKey(kind)); }
 
-// Instance 0's segment 1 mobs (docs/design/INSTANCE_0_PACKS.md). Health is
+// Instance 0's mobs (docs/design/INSTANCE_0_PACKS.md). Health is
 // a first guess: the target is that every hero goes through their whole
 // rotation two or three times before anything in a pull dies (a human,
 // 2026-12-07), measured with ArenaSim --instance, not a kill time.
@@ -198,14 +199,14 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       {"none", "", EnemyKind::VenoxaridGrunt, false, 0, 0, 1.0f, false, false, 0},
       {"thug", "Gutter Thug", EnemyKind::VenoxaridGrunt, false, 2000.0f, 8.0f,
        1.0f, false, false, 0},
-      {"enforcer", "Enforcer", EnemyKind::VenoxaridGrunt, true, 2800.0f, 10.0f,
+      {"enforcer", "Enforcer", EnemyKind::VenoxaridGrunt, true, 2800.0f, 12.0f,
        1.0f, false, false, 0},
       {"hexer", "Hexer", EnemyKind::VenoxaridChanneler, false, 2200.0f, 10.0f,
        1.0f, false, true, 0},
       {"hulk", "Yard Hulk", EnemyKind::VenoxaridBehemoth, false, 6000.0f,
-       24.0f, 0.85f, true, false, 0},
+       38.0f, 0.85f, true, false, 0},
       {"ringleader", "Ringleader", EnemyKind::VenoxaridGrunt, true, 5000.0f,
-       20.0f, 1.35f, true, false, 0xFFC850},
+       32.0f, 1.35f, true, false, 0xFFC850},
       {"pylon", "Hex Pylon", EnemyKind::VenoxaridHexTotem, false, 2500.0f, 0.0f,
        1.2f, true, false, 0},
       // Boss 1. Health: about 2 minutes at the crew's measured single-target
@@ -214,10 +215,73 @@ const InstanceMobDef& instanceMobDef(InstanceMob mob) {
       // survival.
       {"iron_juggernaut", "Iron Juggernaut", EnemyKind::VenoxaridJuggernaut,
        true, 20000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0},
+      // Segments 2 and 3: stand-ins with no mechanics yet, health on the
+      // yard's scale (mid 2,200-2,800, anchor 5,000-6,000, mini-boss and
+      // bosses near the Juggernaut). Bodies and tints from
+      // INSTANCE_0_PACKS.md; the client does not draw mob tints yet.
+      {"brood_hexer", "Brood Hexer", EnemyKind::VenoxaridChanneler, false,
+       2200.0f, 10.0f, 1.0f, false, true, 0x9CD25A},
+      {"chain_warden", "Chain Warden", EnemyKind::VenoxaridWarden, false,
+       5500.0f, 22.0f, 1.0f, true, false, 0},
+      {"bleeder", "Bleeder", EnemyKind::VenoxaridGrunt, false, 2600.0f, 10.0f,
+       1.0f, false, false, 0xC83232},
+      // Hatchlings hatch from eggs in the Brood Pens (stepped on, or their
+      // pack pulled) and from the Colossus's Slag Spray. Coil Spawn come from Boss 2's Death Coil (EnemyBoss.cpp).
+      // A small killable body: the Diver's (its first plan) is never hurt.
+      {"hatchling", "Hatchling", EnemyKind::VenoxaridGrunt, false, 1200.0f,
+       8.0f, 0.6f, false, false, 0x80C040},
+      {"coil_spawn", "Coil Spawn", EnemyKind::VenoxaridGrunt, false, 2400.0f,
+       10.0f, 1.0f, false, false, 0xA070FF},
+      {"cutter", "Cutter", EnemyKind::VenoxaridGrunt, true, 2800.0f, 10.0f,
+       1.0f, false, false, 0},
+      {"chosen", "Altar Chosen", EnemyKind::VenoxaridChanneler, false, 5000.0f,
+       12.0f, 1.3f, false, true, 0},
+      // The Prisoner body, made a foe (Enemy::isPrisoner() is false for an
+      // instance mob): it can be targeted and hit.
+      {"venomling", "Venomling", EnemyKind::VenoxaridPrisoner, false, 2000.0f,
+       8.0f, 1.0f, false, false, 0x80FF80},
+      // The Colossus: its four conduits first (1,500 each), then it.
+      {"colossus", "Slag Colossus", EnemyKind::MagnarokBurner, false, 15000.0f,
+       24.0f, 1.6f, true, false, 0},
+      {"conduit", "Conduit Pylon", EnemyKind::VenoxaridHexTotem, false, 1500.0f,
+       0.0f, 1.2f, true, false, 0xFF9040},
+      // Bosses 2 and 3 borrow a kind's rules but wear their own sheets
+      // (instanceMobActor), drawn larger.
+      // Boss 2: more health than the Juggernaut, as its Coil Spawn feed it
+      // mirrored damage (about 2.5 minutes is the plan's target).
+      // Drawn with its own Overlord sheet (instanceMobActor), 1.6x so it
+      // stands over the Yard Hulks, in its own colours (no tint).
+      {"brood_overlord", "Brood Overlord", EnemyKind::VenoxaridBehemoth, false,
+       26000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.6f, true, false, 0},
+      {"altar_fiend", "The Altar Fiend", EnemyKind::VenoxaridWarden, false,
+       25000.0f, Tuning::Inst::JUG_MELEE_DAMAGE, 1.5f, true, false, 0},
   };
   const int i = static_cast<int>(mob);
   assert(i >= 0 && i < INSTANCE_MOB_COUNT);
   return DEFS[i];
+}
+
+const char* instanceMobActor(InstanceMob mob) {
+  switch (mob) {
+    // Boss 2 on its own body, not a violet Yard Hulk
+    // (INSTANCE0_MODEL_AUDIT.md, free win 1).
+    case InstanceMob::BroodOverlord:
+      return "VenoxaridOverlord";
+    // Hatchlings on the Diver's sheet: a small, fast Venoxarid, not a
+    // shrunken Thug (free win 2), still tinted the brood's green. They
+    // keep the Grunt's rules.
+    case InstanceMob::Hatchling:
+      return "VenoxaridDiver";
+    // Segment 3's own bodies, in their own colours.
+    case InstanceMob::Cutter:
+      return "VenoxaridCutter";
+    case InstanceMob::Chosen:
+      return "VenoxaridChosen";
+    case InstanceMob::AltarFiend:
+      return "AltarFiend";
+    default:
+      return nullptr;
+  }
 }
 
 InstanceMob instanceMobFromKey(const char* key) {
@@ -253,12 +317,11 @@ const char* enemyActorName(EnemyKind kind, bool elite) {
       return "VenoxaridWarden";
     case EnemyKind::VenoxaridPrisoner:
       return "VenoxaridPrisoner";
-    // The H4 questions (#126). The Bruiser has no model yet: it borrows
-    // the elite thug's body (the client tints it). The totem is carried
-    // in on a Channeler's body (ArenaView), then planted as its own prop;
+    // The H4 questions (#126, bodies #179). The totem is carried in by a
+    // hexer with its own sheet (ArenaView), then planted as its own prop;
     // a quenched Burner has its own sheet too (ArenaView).
     case EnemyKind::VenoxaridBruiser:
-      return "VenoxaridElite";
+      return "VenoxaridBruiser";
     case EnemyKind::VenoxaridHexTotem:
       return "VenoxaridHexTotem";
     case EnemyKind::MagnarokBurner:
@@ -346,11 +409,11 @@ static const KitInfo KITS[] = {
           "assets/ui/abilities/isaac_w_mending.png", 1200.0f},
          {"kit.isaac.ability3.name", "kit.isaac.ability3.desc", 0.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/isaac_e_hallowing.png"},  // instant, 2 charges
+          "assets/ui/abilities/isaac_e_hallowing.png"}, // instant, 2 charges
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          // Rekindle, his battle rez (replaced Ray of Benevolence).
          {"kit.isaac.ability5.name", "kit.isaac.ability5.desc", 60000.0f,
           AbilityMode::Tap, 0.0f, "kit.isaac.ability5.short", true,
@@ -364,7 +427,7 @@ static const KitInfo KITS[] = {
          {"kit.isaac.ability8.name", "kit.isaac.ability8.desc", 120000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_r_dawn.png"},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.isaac.ability10.name", "kit.isaac.ability10.desc", 2500.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/isaac_d_kindle.png"},
@@ -425,7 +488,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.zephyr.ability5.name", "kit.zephyr.ability5.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, "kit.zephyr.ability5.short", false,
           "assets/ui/abilities/zephyr_sq_stolen_breath.png"},
@@ -438,7 +501,7 @@ static const KitInfo KITS[] = {
          {"kit.zephyr.ability8.name", "kit.zephyr.ability8.desc", 90000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/zephyr_r_hurricane.png", 1000.0f},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.zephyr.ability10.name", "kit.zephyr.ability10.desc", 6000.0f,
           AbilityMode::Tap, 0.0f, "kit.zephyr.ability10.short", false,
           "assets/ui/abilities/zephyr_d_tempest_dash.png"},
@@ -502,7 +565,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.mina.ability5.name", "kit.mina.ability5.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/mina_sq_penalty.png", 600.0f},
@@ -515,7 +578,7 @@ static const KitInfo KITS[] = {
          {"kit.mina.ability8.name", "kit.mina.ability8.desc", 60000.0f,
           AbilityMode::Tap, 0.0f, "kit.mina.ability8.short", true,
           "assets/ui/abilities/mina_r_big_one.png"},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.mina.ability10.name", "kit.mina.ability10.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/mina_d_step_over.png"},
@@ -577,7 +640,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.volgore.ability5.name", "kit.volgore.ability5.desc", 12000.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/volgore_sq_chain_drag.png"},
@@ -590,7 +653,7 @@ static const KitInfo KITS[] = {
          {"kit.volgore.ability8.name", "kit.volgore.ability8.desc", 90000.0f,
           AbilityMode::Tap, 0.0f, "kit.volgore.ability8.short", true,
           "assets/ui/abilities/volgore_r_into_the_red.png"},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.volgore.ability10.name", "kit.volgore.ability10.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/volgore_d_gore.png"},
@@ -644,6 +707,9 @@ static const KitInfo KITS[] = {
          {"kit.nyx.ability3.name", "kit.nyx.ability3.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, "kit.nyx.ability3.short"},
      }},
+    // Twelve-slot (docs/design/wade-kit.md): the Boxer. Numbers in
+    // include/config/WadeConfig.h. Punches on Q W E, the same punch to the
+    // body with Shift; the head and body forms share a cooldown (the kit).
     {CharacterId::Wade,
      "Wade",
      "kit.wade.title",
@@ -653,15 +719,55 @@ static const KitInfo KITS[] = {
      "kit.wade.passive.name",
      "kit.wade.passive.desc",
      {
-         {"kit.wade.ability0.name", "kit.wade.ability0.desc", 380.0f,
-          AbilityMode::Tap, 0.0f},
-         {"kit.wade.ability1.name", "kit.wade.ability1.desc", 1500.0f,
-          AbilityMode::Channel, 260.0f},
-         {"kit.wade.ability2.name", "kit.wade.ability2.desc", 7000.0f,
-          AbilityMode::Tap, 0.0f},
-         {"kit.wade.ability3.name", "kit.wade.ability3.desc", 5000.0f,
-          AbilityMode::Tap, 0.0f},
-     }},
+         {"kit.wade.ability0.name", "kit.wade.ability0.desc",
+          Config::Wade::PAW_SWING_MS, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/wade_auto_pawing_jab.png"},
+         {"kit.wade.ability1.name", "kit.wade.ability1.desc",
+          Config::Wade::JAB_LOCKOUT_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_q_jab.png"},
+         {"kit.wade.ability2.name", "kit.wade.ability2.desc",
+          Config::Wade::CROSS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_w_cross.png"},
+         {"kit.wade.ability3.name", "kit.wade.ability3.desc",
+          Config::Wade::HOOK_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_e_hook.png"},
+     },
+     true,
+     {
+         {}, // 4: the infusion core (not keyed on this layout yet)
+         {"kit.wade.ability5.name", "kit.wade.ability5.desc",
+          Config::Wade::JAB_LOCKOUT_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_sq_body_jab.png"},
+         {"kit.wade.ability6.name", "kit.wade.ability6.desc",
+          Config::Wade::BODY_CROSS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_sw_body_cross.png"},
+         {"kit.wade.ability7.name", "kit.wade.ability7.desc",
+          Config::Wade::HOOK_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_se_liver_shot.png"},
+         {"kit.wade.ability8.name", "kit.wade.ability8.desc",
+          Config::Wade::FINAL_ROUND_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.wade.ability8.short", true,
+          "assets/ui/abilities/wade_r_final_round.png"},
+         {}, // 9: Flash (not keyed on this layout yet)
+         {"kit.wade.ability10.name", "kit.wade.ability10.desc", 0.0f,
+          AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_d_footwork.png"},
+         {"kit.wade.ability11.name", "kit.wade.ability11.desc",
+          Config::Wade::POWER_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_f_power_shot.png"},
+         {"kit.wade.ability12.name", "kit.wade.ability12.desc",
+          Config::Wade::GUARD_COOLDOWN_MS, AbilityMode::Charge,
+          Config::Wade::GUARD_MAX_MS, nullptr, true,
+          "assets/ui/abilities/wade_sr_guard.png"},
+         {"kit.wade.ability13.name", "kit.wade.ability13.desc",
+          Config::Wade::SLIP_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
+          "assets/ui/abilities/wade_sd_slip.png"},
+         {"kit.wade.ability14.name", "kit.wade.ability14.desc",
+          Config::Wade::CORNER_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.wade.ability14.short", true,
+          "assets/ui/abilities/wade_sf_go_to_the_corner.png"},
+     },
+     "assets/ui/abilities/wade_passive.png"},
     {CharacterId::Fagan,
      "Fagan",
      "kit.fagan.title",
@@ -944,6 +1050,29 @@ Archetype combatArchetype(const KitInfo& kit, uint8_t resource) {
   return kit.archetype;
 }
 
+float rolePar(Archetype role) {
+  const size_t index = static_cast<size_t>(role);
+  assert(index < 4 && "an archetype has a par score");
+  const float par = Tuning::ROLE_PAR[index];
+  assert(par > 0.0f && "par scores are positive");
+  return par;
+}
+
+int ratingPercent(Archetype role, int score) {
+  return static_cast<int>(
+      std::lround(100.0f * static_cast<float>(score) / rolePar(role)));
+}
+
+int ratingPercent(uint32_t characterId, uint8_t resource, int score) {
+  const KitInfo* kit = kitInfo(characterId);
+  if (!kit) {
+    float mean = 0.0f;
+    for (float par : Tuning::ROLE_PAR) mean += par / 4.0f;
+    return static_cast<int>(std::lround(100.0f * score / mean));
+  }
+  return ratingPercent(combatArchetype(*kit, resource), score);
+}
+
 bool canAutoAttackAllies(uint32_t characterId, uint8_t resource) {
   const KitInfo* kit = kitInfo(characterId);
   return kit && combatArchetype(*kit, resource) == Archetype::Winger;
@@ -980,7 +1109,7 @@ float attackRange(uint32_t characterId, uint8_t resource) {
     case CharacterId::Nolan:
       return 100.0f;  // Lower Limb Devastation, 120
     case CharacterId::Wade:
-      return 72.0f;  // Simple Punches, 88
+      return Config::Wade::PAW_REACH - 10.0f; // the Pawing Jab
     case CharacterId::Presidente:
       // Lucha Libre grabs at arm's length; Látigo throws from range.
       return resource >= 200 ? 360.0f : 60.0f;

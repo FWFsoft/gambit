@@ -27,6 +27,7 @@
 #include "EnemySystem.h"
 #include "HealthLedger.h"
 #include "Player.h"
+#include "config/WadeConfig.h"
 
 namespace SimMetrics {
 
@@ -97,6 +98,8 @@ struct Avoidance {
     NoWarning,    // no telegraph (an always-on pulse)
     LandedUnder,  // a ground zone, too fresh to have left yet
     Unknown,      // no snapshot of the hero when it started
+    Wanted,       // the answer is to take it (branded, in a Flaying Sweep)
+    ByDesign,     // left out of the count by a design call (Line 8)
     COUNT
   };
   static const char* verdictName(Verdict v) {
@@ -117,6 +120,10 @@ struct Avoidance {
         return "landed under them";
       case Verdict::Unknown:
         return "unknown";
+      case Verdict::Wanted:
+        return "taken on purpose";
+      case Verdict::ByDesign:
+        return "not counted (design call)";
       case Verdict::COUNT:
         break;
     }
@@ -131,6 +138,7 @@ struct Avoidance {
   // move, and ms of walking to get clear.
   struct At {
     bool inside = false;
+    bool wanted = false;  // the mechanic's answer for this hero is to take it
     float lockedMs = 0.0f, walkMs = 0.0f;
   };
   struct Seen {
@@ -147,15 +155,26 @@ struct Avoidance {
     bool basic = false, ground = false, isTarget = false, known = false;
     At at;
     float windupMs = 0.0f, ageMs = 0.0f, groundWalkMs = 0.0f;
+    bool byDesign = false;  // left out of the count (designCall)
+    // A ground tick: how long control (stun, snare, grapple, confusion)
+    // had held the hero when it hurt; -1 when they were free to walk.
+    float heldMs = -1.0f;
   };
 
   static Verdict judge(const Taken& t, float reactionMs) {
+    if (t.byDesign) return Verdict::ByDesign;
     if (t.ground) {
-      return t.ageMs >= reactionMs + t.groundWalkMs ? Verdict::StayedIn
-                                                    : Verdict::LandedUnder;
+      if (t.ageMs < reactionMs + t.groundWalkMs) return Verdict::LandedUnder;
+      // Held since before they could have walked out: control kept them in.
+      if (t.heldMs >= 0.0f &&
+          t.ageMs - t.heldMs < reactionMs + t.groundWalkMs) {
+        return Verdict::Locked;
+      }
+      return Verdict::StayedIn;
     }
     if (t.windupMs <= 0.0f) return Verdict::NoWarning;
     if (!t.known) return Verdict::Unknown;
+    if (t.at.wanted) return Verdict::Wanted;
     if (!t.at.inside) return Verdict::WalkedIn;
     if (reactionMs + t.at.lockedMs + t.at.walkMs <= t.windupMs) {
       return Verdict::WalkOut;
@@ -172,6 +191,14 @@ struct Avoidance {
     const float dist = std::hypot(dx, dy);
     if (d.shape == HealthLedger::Danger::Shape::Circle) {
       return std::max(0.0f, d.radius + R - dist);
+    }
+    if (d.shape == HealthLedger::Danger::Shape::Line) {
+      // A band (Toxic Surge's lines): judged on the hero's centre.
+      const float along = dx * d.dirX + dy * d.dirY;
+      const float across = std::fabs(dx * d.dirY - dy * d.dirX);
+      if (along < 0.0f || along > d.radius || across > d.halfWidth)
+        return 0.0f;
+      return std::min(d.halfWidth - across + 1.0f, d.radius - along + 1.0f);
     }
     // A cone (AbilitySystem::playersInCone): out the far end, or sideways
     // past its nearer edge.
@@ -191,6 +218,51 @@ struct Avoidance {
   static float speedOf(const Player& p) {
     return std::max(1.0f,
                     p.moveSpeed * (p.speedMult > 0.0f ? p.speedMult : 1.0f));
+  }
+
+  // The line 8 decision (DECISIONS.md, 2026-12-16): count only hits a
+  // player could dodge. Not counted: Unstable Pulse, Blood Toll and Rattle
+  // Chains (answered with healing, not feet); Crushing Blow and Corrosive
+  // Bite on the tank (a defensive answers them). A Death Coil tether is
+  // counted from its first tick: it has a grace (OVL_COIL_GRACE_MS) to
+  // walk out in, so every tick lands on a hero who had time to leave.
+  // nth: this hit's number for this hero from this danger, from 1.
+  static bool designCall(const std::string& mechanic, bool onTank, int nth) {
+    if (mechanic == "Unstable Pulse" || mechanic == "Blood Toll" ||
+        mechanic == "Rattle Chains") {
+      return true;
+    }
+    if (mechanic == "Crushing Blow" || mechanic == "Corrosive Bite") {
+      return onTank;
+    }
+    (void)nth;
+    return false;
+  }
+  // Hits so far from each danger, per hero.
+  std::map<std::pair<uint32_t, uint32_t>, int> hitsFrom;
+
+  // Whether control holds the hero where they are: stunned, grappled,
+  // snared (rooted) or confused. Not a swing's lock: that is their choice.
+  static bool heldByControl(uint32_t id, const EffectManager& effects) {
+    for (const EffectInstance& e : effects.getPlayerEffects(id).effects) {
+      if (e.type == EffectType::Stunned || e.type == EffectType::Grappled ||
+          e.type == EffectType::Snared || e.type == EffectType::Confused) {
+        return true;
+      }
+    }
+    return false;
+  }
+  // The tick each held hero's control began (watchHolds, every tick).
+  std::map<uint32_t, int> heldSince;
+  void watchHolds(int tick, const std::unordered_map<uint32_t, Player>& players,
+                  const EffectManager& effects) {
+    for (const auto& [id, p] : players) {
+      if (p.isAlive() && heldByControl(id, effects)) {
+        heldSince.emplace(id, tick);
+      } else {
+        heldSince.erase(id);
+      }
+    }
   }
 
   // How long the hero cannot walk from now: a modern swing's lock, stun,
@@ -214,9 +286,11 @@ struct Avoidance {
   // time ranges).
   std::map<uint32_t, std::map<int, float>> lostBySecond;
 
+  // wanted: whether a hero should take this danger on purpose, by id.
   void note(const HealthLedger::Danger& d, int tick,
             const std::unordered_map<uint32_t, Player>& players,
-            const EffectManager& effects) {
+            const EffectManager& effects,
+            const std::function<bool(uint32_t)>& wanted = nullptr) {
     Seen& s = seen[d.id];
     s.d = d;
     s.tick = tick;
@@ -226,6 +300,7 @@ struct Avoidance {
       At at;
       const float out = escape(d, p.x, p.y);
       at.inside = out > 0.0f;
+      at.wanted = wanted && wanted(id);
       at.lockedMs = lockedMs(p, effects);
       at.walkMs = 1000.0f * out / speedOf(p);
       s.heroes[id] = at;
@@ -247,6 +322,10 @@ struct Avoidance {
     lostBy[e.playerId] += e.amount;
     lostBySecond[e.playerId][tick / HZ] += e.amount;
     if (e.dangerId == 0) return false;
+    // Taken for a crewmate (Isaac's Intercession and Martyr's Vow): where
+    // the sharer stood had nothing to do with it. Counted as his walk-ins,
+    // these were most of Isaac's Crushing Blow and Corrosive Bite hits.
+    if (e.cause == HealthLedger::Cause::Shared) return false;
     auto it = seen.find(e.dangerId);
     if (it == seen.end()) return false;
     const Seen& s = it->second;
@@ -263,12 +342,28 @@ struct Avoidance {
     auto at = s.heroes.find(e.playerId);
     t.known = at != s.heroes.end();
     if (t.known) t.at = at->second;
+    {
+      auto p = players.find(e.playerId);
+      bool onTank = false;
+      if (p != players.end()) {
+        if (const Arena::KitInfo* kit = Arena::kitInfo(p->second.characterId)) {
+          onTank = Arena::combatArchetype(*kit, p->second.resource) ==
+                   Arena::Archetype::Defender;
+        }
+      }
+      const int nth = ++hitsFrom[{e.dangerId, e.playerId}];
+      t.byDesign = designCall(t.mechanic, onTank, nth);
+    }
     if (t.ground) {
       auto p = players.find(e.playerId);
       const float speed =
           p != players.end() ? speedOf(p->second) : Config::Player::SPEED;
       t.groundWalkMs =
           1000.0f * (s.d.radius + Arena::Tuning::PLAYER_RADIUS * 0.5f) / speed;
+      auto held = heldSince.find(e.playerId);
+      if (held != heldSince.end()) {
+        t.heldMs = 1000.0f * (tick - held->second) / HZ;
+      }
     }
     taken.push_back(t);
     return !t.basic && avoidable(judge(t, REACTION_MS));
@@ -446,7 +541,8 @@ struct Series {
 
 // A kit's resources, sampled each second for the charts: name, the most it
 // holds, and where it is read from on the Player. Only kits whose resources
-// shape the pilot's choices so far (Isaac: mana, Devotion, Light).
+// shape the pilot's choices so far (Isaac: mana, Devotion, Light; Wade: the
+// corner combos' head and body buff stacks).
 struct Gauge {
   const char* name;
   float max;
@@ -461,6 +557,13 @@ inline std::vector<Gauge> gaugesOf(uint32_t characterId) {
              [](const Player& p) { return p.propY; }},
             {"light", ISAAC_LIGHT_MAX,
              [](const Player& p) { return p.propX; }}};
+  }
+  if (characterId == Arena::CharacterId::Wade) {
+    // Server-side mirrors (WadeKit's mirror): kitCounter[1] and [2].
+    return {{"head buff stacks", static_cast<float>(Config::Wade::BUFF_MAX_STACKS),
+             [](const Player& p) { return static_cast<float>(p.kitCounter[1]); }},
+            {"body buff stacks", static_cast<float>(Config::Wade::BUFF_MAX_STACKS),
+             [](const Player& p) { return static_cast<float>(p.kitCounter[2]); }}};
   }
   return {};
 }
@@ -496,6 +599,9 @@ class Run {
  public:
   // With --brain: the pilot rule a hero's brain last fired, and its slot.
   std::function<std::pair<std::string, int>(uint32_t)> ruleOf;
+  // Health the crew lost in pulls, by "<mob>: <mechanic>" or
+  // "<mob> (<cause>)" (the same labels as the death recaps).
+  std::map<std::string, double> lostBySource;
   Run(AbilitySystem& abilities, EnemySystem& enemies,
       std::unordered_map<uint32_t, Player>& players)
       : abilities(abilities), enemies(enemies), players(players) {
@@ -513,7 +619,10 @@ class Run {
       h.source = e.dangerId != 0 && named != dangerNames.end()
                      ? who + ": " + named->second
                      : who + " (" + HealthLedger::causeName(e.cause) + ")";
-      if (inPull) h.avoidable = avoid.hit(e, tick, this->players);
+      if (inPull) {
+        h.avoidable = avoid.hit(e, tick, this->players);
+        lostBySource[h.source] += e.amount;
+      }
       hits.push_back(h);
       for (SaveWatch& w : watching) {
         if (w.target == e.playerId) w.takenAfter += e.amount;
@@ -522,7 +631,18 @@ class Run {
     HealthLedger::dangerSink() = [this](const HealthLedger::Danger& d) {
       dangerNames[d.id] = d.mechanic;
       if (dangerNames.size() > 4096) dangerNames.erase(dangerNames.begin());
-      avoid.note(d, tick, this->players, this->abilities.effects());
+      // The Altar Fiend's Flaying Sweep clears Hellbrand: a branded hero is
+      // meant to stand in it (INSTANCE_0_PLAN.md), so that hit is not
+      // avoidable damage.
+      std::function<bool(uint32_t)> wanted;
+      if (std::string(d.mechanic) == "Flaying Sweep") {
+        if (const Enemy* boss = this->enemies.find(d.enemyId)) {
+          wanted = [boss](uint32_t id) {
+            return boss->boss.brandStacks(id) > 0;
+          };
+        }
+      }
+      avoid.note(d, tick, this->players, this->abilities.effects(), wanted);
     };
     // Casts that did not land, from the engine: why, and whose doing.
     abilities.castStopSink = [this](uint32_t playerId, int slot, int reason,
@@ -544,6 +664,13 @@ class Run {
       h.castStops[slotLabel(h, slot) + ": " + why]++;
       event("castStop", h.name, slotLabel(h, slot), why, slot);
       h.castWhy = why;
+    };
+    abilities.hitSink = [this](uint32_t playerId, int bucket, uint32_t enemyId,
+                               float applied, float full) {
+      if (!inPull || !heroes.count(playerId)) return;
+      const Enemy* e = this->enemies.find(enemyId);
+      hitLog.push_back({tick, pull, playerId, bucket, enemyId, e && e->isBoss(),
+                        applied, full});
     };
     // A kit's state with an outcome (Answered Prayer): a "span" event from
     // when it opened to how it ended.
@@ -567,6 +694,7 @@ class Run {
     HealthLedger::sink() = nullptr;
     HealthLedger::dangerSink() = nullptr;
     abilities.castStopSink = nullptr;
+    abilities.hitSink = nullptr;
     abilities.kitSpanSink = nullptr;
   }
   Run(const Run&) = delete;
@@ -735,6 +863,7 @@ class Run {
   // After every sim.step() of a pull.
   void step() {
     tick++;
+    avoid.watchHolds(tick, players, abilities.effects());
     pullTick++;
     pullTicksTotal++;
     for (uint32_t id : order) {
@@ -1063,6 +1192,10 @@ class Run {
           r.result == "cleared";
     }
     out["deaths"] = static_cast<double>(recaps.size());
+    out["health lost"] = avoid.lostInPulls;
+    for (const auto& [source, amount] : lostBySource) {
+      out["health lost: " + source] = amount;
+    }
     {
       const Avoidance::Totals all = avoid.totals(0);
       const double minutes = std::max(1.0, pullTicksTotal / (60.0 * HZ));
@@ -1403,6 +1536,8 @@ class Run {
     writeSeries(f);
     std::fprintf(f, ",\n");
     writeEvents(f);
+    std::fprintf(f, ",\n");
+    writeHits(f);
     std::fprintf(f, ",\n\"balance\": [");
     {
       const auto bs = balances();
@@ -1797,6 +1932,48 @@ class Run {
     std::fprintf(f, "}}");
   }
 
+  // The hit log, columnar. "slot" is keyed as in "abilities" (-1 passive,
+  // -2 poise break); "tick" is on the events' clock (t = tick / 60).
+  void writeHits(FILE* f) const {
+    auto column = [&](const char* name, auto get, const char* fmt) {
+      std::fprintf(f, "\"%s\": [", name);
+      for (size_t i = 0; i < hitLog.size(); i++) {
+        if (i) std::fprintf(f, ",");
+        std::fprintf(f, fmt, get(hitLog[i]));
+      }
+      std::fprintf(f, "]");
+    };
+    std::fprintf(f, "\"hits\": {\"heroes\": {");
+    for (size_t i = 0; i < order.size(); i++) {
+      std::fprintf(f, "%s\"%u\": \"%s\"", i ? ", " : "", order[i],
+                   jsonEscape(heroes.at(order[i]).name).c_str());
+    }
+    std::fprintf(f, "}, ");
+    column("tick", [](const HeroHit& h) { return h.tick; }, "%d");
+    std::fprintf(f, ", ");
+    column("pull", [](const HeroHit& h) { return h.pull; }, "%d");
+    std::fprintf(f, ", ");
+    column("hero", [](const HeroHit& h) { return h.playerId; }, "%u");
+    std::fprintf(f, ", ");
+    column(
+        "slot",
+        [](const HeroHit& h) {
+          return h.bucket == Ledger::BREAK
+                     ? -2
+                     : (h.bucket >= SLOTS ? -1 : h.bucket);
+        },
+        "%d");
+    std::fprintf(f, ", ");
+    column("enemy", [](const HeroHit& h) { return h.enemyId; }, "%u");
+    std::fprintf(f, ", ");
+    column("boss", [](const HeroHit& h) { return h.boss ? 1 : 0; }, "%d");
+    std::fprintf(f, ", ");
+    column("applied", [](const HeroHit& h) { return h.applied; }, "%.1f");
+    std::fprintf(f, ", ");
+    column("full", [](const HeroHit& h) { return h.full; }, "%.1f");
+    std::fprintf(f, "}");
+  }
+
   void writeEvents(FILE* f) const {
     std::fprintf(f, "\"events\": [");
     for (size_t i = 0; i < events.size(); i++) {
@@ -1917,7 +2094,8 @@ class Run {
           t.amount, t.basic ? "true" : "false", t.ground ? "true" : "false",
           t.isTarget ? "true" : "false", Avoidance::verdictName(v),
           Avoidance::avoidable(v) && !t.basic ? "true" : "false", t.windupMs,
-          t.at.lockedMs, t.at.walkMs, t.ageMs);
+          t.ground ? std::max(0.0f, t.heldMs) : t.at.lockedMs, t.at.walkMs,
+          t.ageMs);
     }
     std::fprintf(f, "], \"lostBySecond\": {");
     bool firstHero = true;
@@ -2013,6 +2191,16 @@ class Run {
   int iEngaged = 0, iHardCc = 0, iSilenced = 0;  // enemy-ticks this sample
   Series series;
   std::vector<Event> events;
+  // Every hit on an enemy in a pull (AbilitySystem::hitSink).
+  struct HeroHit {
+    int tick, pull;
+    uint32_t playerId;
+    int bucket;
+    uint32_t enemyId;
+    bool boss;
+    float applied, full;
+  };
+  std::vector<HeroHit> hitLog;
   std::map<uint32_t, std::string> dangerNames;  // danger id -> mechanic
 
   void event(const char* kind, const std::string& hero, const std::string& what,

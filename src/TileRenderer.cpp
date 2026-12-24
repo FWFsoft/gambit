@@ -154,7 +154,30 @@ TileRenderer::~TileRenderer() {
   glDeleteVertexArrays(1, &VAO);
   glDeleteBuffers(1, &VBO);
   glDeleteProgram(shaderProgram);
-  if (detailTexture != 0) glDeleteTextures(1, &detailTexture);
+  if (detailTexture != 0 && ownsDetail) glDeleteTextures(1, &detailTexture);
+}
+
+bool TileRenderer::adoptTextures(const TileRenderer& from) {
+  if (!from.tilesetTexture) return false;
+  tilesetTexture = from.tilesetTexture;
+  detailTexture = from.detailTexture;
+  ownsDetail = false;
+  return true;
+}
+
+void TileRenderer::setRegion(float minX, float maxX, float minY, float maxY) {
+  assert(minX < maxX && minY < maxY);
+  hasRegion = true;
+  regionMinX = minX;
+  regionMaxX = maxX;
+  regionMinY = minY;
+  regionMaxY = maxY;
+}
+
+void TileRenderer::prime(const TiledMap& map) {
+  if (batchBuilt || !tilesetTexture) return;
+  buildTileBatch(map);
+  batchBuilt = true;
 }
 
 void TileRenderer::initBatchRenderer() {
@@ -304,6 +327,10 @@ void TileRenderer::buildTileBatch(const TiledMap& map) {
 
       float worldX, worldY;
       gridToWorld(map, tileX, tileY, worldX, worldY);
+      if (hasRegion && (worldX < regionMinX || worldX > regionMaxX ||
+                        worldY < regionMinY || worldY > regionMaxY)) {
+        continue;
+      }
 
       // Use world coordinates instead of screen coordinates
       // Camera transformation will be applied in shader

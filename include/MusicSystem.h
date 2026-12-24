@@ -5,6 +5,7 @@
 #include <random>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "MusicDirector.h"
@@ -53,6 +54,9 @@ class MusicSystem {
   const TiledMap* tiledMap;
 
   const ArenaClient* arenaClient = nullptr;
+  // Dungeon bosses that have joined a fight and are still alive (their
+  // music holds through phases where they step out).
+  mutable std::unordered_set<uint32_t> engagedBosses;
 
   std::unordered_map<std::string, Mix_Music*> loadedTracks;
   std::string currentTrack;
@@ -66,6 +70,7 @@ class MusicSystem {
   MusicDirector director;
   std::string currentPlaylist;  // what our music is playing ("" = none)
   std::string pendingPlaylist;  // waiting for a fade out to finish
+  bool menuLoop = false;        // the title's track, looping until we leave
   std::mt19937 shuffle{std::random_device{}()};
   // The radio (isRadioPlaylist): each channel's track and when it started,
   // on the match clock.
@@ -84,6 +89,8 @@ class MusicSystem {
   void checkZoneTransition();
   void loadPlaylists();
   void followMatch(float dtSeconds);
+  // The title and home screens (MusicDirector::menu).
+  void followMenu(bool title);
   MusicDirector::Inputs readMatch() const;
   void startPlaylist(const std::string& key);
   Mix_Music* loadMusic(const std::string& filename);

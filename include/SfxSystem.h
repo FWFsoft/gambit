@@ -41,6 +41,11 @@ class SfxSystem {
       shapes;
   std::array<SoundBank, 256> tints;  // by VfxTheme
   SoundBank helpPing;  // a crewmate called for help (HelpPingPacket)
+  // The Altar Fiend's roar (the camera moment's "roar" cue, CameraMoment.h),
+  // heard once as the beat lands, centred and at full volume on every screen.
+  // A placeholder: tools/sfx/make_roar.sh.
+  SoundBank roar;
+  float lastRoarAge = -1.0f;
   AbilitySounds::CastGrouper grouper;
   float timeMs = 0.0f;
   // The player's master x sound effects setting (AudioSettingsChangedEvent).

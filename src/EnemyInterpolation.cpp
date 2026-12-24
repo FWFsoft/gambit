@@ -114,6 +114,14 @@ void EnemyInterpolation::updateEnemyState(const NetworkEnemyState& state) {
   }
 }
 
+void EnemyInterpolation::resetForReconnect() {
+  for (auto& [id, enemy] : enemies) {
+    animationSystem->unregisterEntity(&enemy);
+  }
+  enemies.clear();
+  snapshots.clear();
+}
+
 void EnemyInterpolation::removeEnemy(uint32_t enemyId) {
   auto it = enemies.find(enemyId);
   if (it != enemies.end()) {

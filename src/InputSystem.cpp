@@ -1,6 +1,9 @@
 #include "InputSystem.h"
+#include "TitleScreen.h"
+#include "RunRecapStore.h"
 
 #include "Camera.h"
+#include "CameraMoment.h"
 #include "ClickOrders.h"
 #include "ClientPrediction.h"
 #include "GameStateManager.h"
@@ -42,6 +45,9 @@ constexpr float PAD_MENU_FLICK = 0.60f;      // left stick as a menu D-pad
 // (PadState::aimReach); aiming by moving uses a fixed distance.
 constexpr float PAD_AIM_MIN = 110.0f;
 constexpr float PAD_AIM_MOVING = 200.0f;
+// Twelve-slot kits: Back held this long is the scoreboard, a shorter tap is
+// the suit screen.
+constexpr float PAD_BACK_HOLD_MS = 250.0f;
 // sin(22.5 deg): splits the stick circle into eight equal move sectors.
 constexpr float PAD_SECTOR = 0.3827f;
 
@@ -119,6 +125,9 @@ InputSystem::InputSystem(ClientPrediction* clientPrediction,
         padMenuX = padMenuY = 0;
         PadState::holding = false;
         PadState::scoreboardHeld = false;
+        PadState::ltHeld = false;
+        padBackPending = false;
+        padBackHeldMs = 0.0f;
       });
 
   // Subscribe to update events to publish input state
@@ -164,16 +173,41 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
     return;
   }
 
-  // TitleScreen: any key advances to character select
+  // TitleScreen: any key (or pad button, which arrives as Enter) moves on.
+  // Not a modifier on its own, and not in the first moments: a key still
+  // down from launching the game.
   if (currentState == GameState::TitleScreen) {
-    gsm.transitionTo(GameState::CharacterSelect);
+    if (!titleGate.accepts(e.key)) return;
+    switch (Title::pressDestination(Title::firstBoot())) {
+      case Title::Destination::HomeScreen:
+        // The ending's title goes to the run recap first, if this client
+        // has one; everything else goes home.
+        gsm.transitionTo(RunRecap::recapNext() ? GameState::RunRecap
+                                               : GameState::MainMenu);
+        break;
+      case Title::Destination::CrashIntro:
+        // The first-boot roll into the crash intro is the card "Press any
+        // button: crash intro into Wade waking up". Until it lands, home.
+        Logger::info("Title: first boot has no crash-intro path yet");
+        gsm.transitionTo(GameState::MainMenu);
+        break;
+    }
     return;
   }
 
-  // CharacterSelect: ESC returns to title screen
+  // RunRecap: any button goes home, after the guard. The server has been told
+  // already (the press on the title); this screen only reads.
+  if (currentState == GameState::RunRecap) {
+    if (!recapGate.accepts(e.key)) return;
+    RunRecap::shown();
+    gsm.transitionTo(GameState::MainMenu);
+    return;
+  }
+
+  // CharacterSelect: ESC returns to the home screen
   if (currentState == GameState::CharacterSelect) {
     if (e.key == SDLK_ESCAPE) {
-      gsm.transitionTo(GameState::TitleScreen);
+      gsm.transitionTo(GameState::MainMenu);
     }
     return;  // All other input handled by ImGui clicks
   }
@@ -284,7 +318,10 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
   if (e.key == SDLK_f) {
     if (!interactHeld) {
       interactHeld = true;
-      EventBus::instance().publish(InteractInputEvent{});
+      // A camera moment holds the crew: this press is not kept for later.
+      if (!CameraMoments::Viewer::inputHeld()) {
+        EventBus::instance().publish(InteractInputEvent{});
+      }
     }
   }
 
@@ -410,6 +447,12 @@ void InputSystem::onControllerButton(const ControllerButtonEvent& e) {
     // Always take releases so a held button can never get stuck.
     padHeld &= ~bit;
     padStale &= ~bit;
+    if (bit == PadBit::Back && padBackPending) {
+      padBackPending = false;
+      if (padBackHeldMs < PAD_BACK_HOLD_MS) {
+        PadState::toggleSuitRequested = true;
+      }
+    }
     return;
   }
   padHeld |= bit;
@@ -489,9 +532,21 @@ void InputSystem::padPress(uint32_t bit) {
     padStale |= bit;
   }
 
+  // The lost-connection panel owns the pad: A tries again, B goes to the
+  // menu, nothing reaches the hero, the pause menu or the suit screen.
+  if (PadState::reconnectPanel != 0 && showsMatchWorld(state)) {
+    PadState::active = true;  // the panel shows the pad's buttons
+    if (PadState::reconnectPanel == 2) {
+      if (bit == PadBit::A) PadState::reconnectChoice = 1;
+      if (bit == PadBit::B) PadState::reconnectChoice = 2;
+    }
+    return;
+  }
+
   switch (state) {
     case GameState::TitleScreen:
-      padMenuKey(SDLK_RETURN);  // any button starts
+    case GameState::RunRecap:
+      padMenuKey(SDLK_RETURN);  // any button starts, or goes home
       return;
 
     case GameState::CharacterSelect:
@@ -516,6 +571,9 @@ void InputSystem::padPress(uint32_t bit) {
       return;
 
     case GameState::MainMenu:
+      // The tiles are ImGui gamepad navigation (UISystem); B closes a panel
+      // opened from one.
+      if (bit == PadBit::B) padMenuKey(SDLK_ESCAPE);
       return;
 
     case GameState::Playing:
@@ -536,11 +594,23 @@ void InputSystem::padPress(uint32_t bit) {
   }
 
   PadState::active = true;
-  if (bit == PadBit::Back) PadState::toggleSuitRequested = true;
+  if (bit == PadBit::Back) {
+    if (PadState::twelveSlot) {
+      // Decided on release: a tap is the suit, a hold is the scoreboard.
+      padBackPending = true;
+      padBackHeldMs = 0.0f;
+    } else {
+      PadState::toggleSuitRequested = true;
+    }
+  }
   // Inventory is on a stick click, out of the way: it stops your hero, so
   // it must not be easy to hit by accident in a fight.
   if (bit == PadBit::R3) padMenuKey(SDLK_i);
-  if (bit == PadBit::X) EventBus::instance().publish(InteractInputEvent{});
+  // Twelve-slot kits spend X on Q; interact is the D-pad's down.
+  if (bit == (PadState::twelveSlot ? PadBit::Down : PadBit::X) &&
+      !CameraMoments::Viewer::inputHeld()) {
+    EventBus::instance().publish(InteractInputEvent{});
+  }
 }
 
 // Where the controller wants to walk: D-pad first, then the left stick.
@@ -552,7 +622,8 @@ void InputSystem::padMoveDirection(float& x, float& y) const {
   if (held & PadBit::Left) x -= 1.0f;
   if (held & PadBit::Right) x += 1.0f;
   if (held & PadBit::Up) y -= 1.0f;
-  if (held & PadBit::Down) y += 1.0f;
+  // On a twelve-slot kit D-pad down interacts instead of walking south.
+  if ((held & PadBit::Down) && !PadState::twelveSlot) y += 1.0f;
   if (x == 0.0f && y == 0.0f &&
       std::hypot(padLeftX, padLeftY) > PAD_MOVE_DEADZONE) {
     x = padLeftX;
@@ -566,11 +637,33 @@ void InputSystem::padMoveDirection(float& x, float& y) const {
 }
 
 void InputSystem::onUpdate(const UpdateEvent& e) {
+  if (GameStateManager::instance().getCurrentState() ==
+      GameState::TitleScreen) {
+    titleGate.tick(e.deltaTime);
+  } else {
+    titleGate.reset();
+  }
+  if (GameStateManager::instance().getCurrentState() == GameState::RunRecap) {
+    recapGate.tick(e.deltaTime);
+  } else {
+    recapGate.reset();
+  }
   // Buttons held through a menu do nothing until they are released.
   if (!padGameplayActive()) padStale |= padHeld;
   PadState::holding = padHeld != 0 ||
                       std::hypot(padLeftX, padLeftY) > PAD_MOVE_DEADZONE;
-  PadState::scoreboardHeld = (padHeld & PadBit::Y) != 0;
+  if (padBackPending) {
+    if ((padHeld & PadBit::Back) != 0 && padGameplayActive()) {
+      padBackHeldMs += e.deltaTime;
+    } else {
+      padBackPending = false;  // a menu opened over it: not a tap
+    }
+  }
+  PadState::scoreboardHeld =
+      PadState::twelveSlot
+          ? (padBackPending && padBackHeldMs >= PAD_BACK_HOLD_MS)
+          : (padHeld & PadBit::Y) != 0;
+  PadState::ltHeld = false;
 
   // Only publish input during Playing state
   if (GameStateManager::instance().getCurrentState() != GameState::Playing) {
@@ -605,10 +698,24 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
   if (padGameplayActive()) {
     const uint32_t held = padHeld & ~padStale;
     if (held & PadBit::RT) input.buttons |= InputButtons::Primary;
-    if (held & PadBit::LT) input.buttons |= InputButtons::Secondary;
-    if (held & PadBit::RB) input.buttons |= InputButtons::Special;
-    if (held & PadBit::LB) input.buttons |= InputButtons::Core;
-    if (held & PadBit::A) input.buttons |= InputButtons::Mobility;
+    if (PadState::twelveSlot) {
+      // Q W E / D / R / F on the face buttons and shoulders; LT is Shift.
+      if (held & PadBit::LT) {
+        input.buttons |= InputButtons::Mobility;
+        PadState::ltHeld = true;
+      }
+      if (held & PadBit::X) input.buttons |= InputButtons::Special;
+      if (held & PadBit::Y) input.buttons |= InputButtons::Secondary;
+      if (held & PadBit::B) input.buttons |= InputButtons::Core;
+      if (held & PadBit::A) input.buttons |= InputButtons::Flash;
+      if (held & PadBit::RB) input.buttons |= InputButtons::Ultimate;
+      if (held & PadBit::LB) input.buttons |= InputButtons::CoreF;
+    } else {
+      if (held & PadBit::LT) input.buttons |= InputButtons::Secondary;
+      if (held & PadBit::RB) input.buttons |= InputButtons::Special;
+      if (held & PadBit::LB) input.buttons |= InputButtons::Core;
+      if (held & PadBit::A) input.buttons |= InputButtons::Mobility;
+    }
 
     // Movement is 8-way on the wire: snap the stick to the nearest sector.
     float moveX, moveY;
@@ -647,6 +754,17 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
     if (input.order == static_cast<uint8_t>(Orders::Click::MoveHold)) {
       input.order = 0;
     }
+  }
+
+  // A scripted camera moment (CameraMoment.h) holds the crew's input: keys,
+  // mouse and pad alike are neutral while it runs, and what was held when it
+  // ends stays dead until let go.
+  if (CameraMoments::Viewer* moment = CameraMoments::Viewer::installed) {
+    if (moment->holdingInput()) {
+      pendingOrder = 0;
+      attackMoveArmed = false;
+    }
+    moment->filterInput(input);
   }
 
   EventBus::instance().publish(input);

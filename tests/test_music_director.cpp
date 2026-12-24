@@ -35,10 +35,14 @@ const std::set<std::string> PLAYLISTS = {"lobby",
                                          "tidal.weakened",
                                          "tidal.alone",
                                          "boss"};
+// The dungeon's (Instance 0): two segments' trash and two bosses scored.
+const std::set<std::string> DUNGEON = {"yard.trash", "brood_pens.trash",
+                                       "juggernaut.boss", "overlord.boss"};
 
 MusicDirector director() {
-  return MusicDirector(
-      [](const std::string& key) { return PLAYLISTS.count(key) > 0; });
+  return MusicDirector([](const std::string& key) {
+    return PLAYLISTS.count(key) > 0 || DUNGEON.count(key) > 0;
+  });
 }
 
 MusicDirector::Inputs round1(int party = 4, int alive = 4,
@@ -242,6 +246,55 @@ void testBoss() {
   assert(d.update(in, 0.016f).empty());  // fade to silence
 }
 
+// The dungeon: First Contact, then each segment's trash music, and a boss
+// cuts in (over First Contact too) while it fights.
+void testInstance() {
+  MusicDirector d = director();
+  MusicDirector::Inputs in = round1(4, 4, 3000.0f, "city");
+  in.instance = true;
+  in.segment = 1;
+  pastFirstContact(d, in);
+  assert(d.update(in, 0.016f) == "yard.trash");
+  in.segment = 2;
+  assert(d.update(in, 0.016f) == "brood_pens.trash");
+  in.bossFight = "overlord";
+  assert(d.update(in, 0.016f) == "overlord.boss");
+  // A boss that steps out of the fight (a phase change) keeps its music
+  // for a while, then the segment's trash music comes back.
+  in.bossFight.clear();
+  assert(run(d, in, MusicDirector::BOSS_LINGER_S - 1.0f) == "overlord.boss");
+  in.bossFight = "overlord";
+  assert(d.update(in, 0.016f) == "overlord.boss");
+  in.bossFight.clear();
+  assert(run(d, in, MusicDirector::BOSS_LINGER_S + 0.5f) == "brood_pens.trash");
+  in.bossFight = "colossus";  // no track of its own: the shared boss list
+  assert(d.update(in, 0.016f) == "boss");
+  in.bossFight.clear();
+  run(d, in, MusicDirector::BOSS_LINGER_S + 0.5f);
+  in.segment = 3;  // no altar.trash: back to the place rules
+  assert(d.update(in, 0.016f) == "city.confident");
+
+  // A boss pulled before First Contact ends still cuts in.
+  MusicDirector d2 = director();
+  MusicDirector::Inputs in2 = round1();
+  in2.instance = true;
+  in2.segment = 1;
+  assert(d2.update(in2, 0.016f) == "first_contact");
+  in2.bossFight = "juggernaut";
+  assert(d2.update(in2, 0.016f) == "juggernaut.boss");
+  in2.bossFight.clear();
+  run(d2, in2, MusicDirector::BOSS_LINGER_S + 0.5f);
+  assert(d2.update(in2, 0.016f) == "yard.trash");
+
+  // Outside the dungeon the keys are ignored.
+  MusicDirector d3 = director();
+  MusicDirector::Inputs in3 = round1(4, 4, 3000.0f, "city");
+  in3.segment = 1;
+  in3.bossFight = "juggernaut";
+  pastFirstContact(d3, in3);
+  assert(d3.update(in3, 0.016f) == "city.confident");
+}
+
 void testRunEndAndRestart() {
   for (MatchPhase end : {MatchPhase::Defeat, MatchPhase::Victory}) {
     for (bool firstContactFinished : {false, true}) {
@@ -298,6 +351,88 @@ void testLeaveAndRejoin() {
   assert(d.update(intro, 0.016f) == "first_contact");
 }
 
+// The menus before a match: the title (and the recap) play First Contact; the
+// home screen, however reached, plays the lobby song, which carries on into
+// the lobby and character select without a restart.
+void testMenus() {
+  using Menu = MusicDirector::Menu;
+  MusicDirector d = director();
+  assert(d.menu(Menu::Title, "") == "first_contact");
+  assert(d.menu(Menu::Title, "first_contact") == "first_contact");
+  assert(d.menu(Menu::Title, "desert.confident") == "first_contact");
+  // Pressed through the title: crossfade to the lobby song.
+  assert(d.menu(Menu::Home, "first_contact") == "lobby");
+  // Home after a match, after the ending (the recap's First Contact is
+  // playing), or with nothing playing: the lobby song.
+  assert(d.menu(Menu::Home, "") == "lobby");
+  assert(d.menu(Menu::Home, "desert.confident") == "lobby");
+  assert(d.menu(Menu::Home, "lobby") == "lobby");
+  // No such playlists in a build without the music: silence.
+  MusicDirector none([](const std::string&) { return false; });
+  assert(none.menu(Menu::Title, "") == "");
+  assert(none.menu(Menu::Home, "first_contact") == "");
+  // Menu music does not use up the crash's First Contact.
+  MusicDirector::Inputs intro = round1();
+  intro.phase = MatchPhase::Intro;
+  assert(d.update(intro, 0.016f) == "first_contact");
+}
+
+// Home, then the lobby and character select, and back: one song, never
+// restarted; a run starting moves on (MusicSystem fades the loop out).
+void testHomeToLobbyCarriesOn() {
+  using Menu = MusicDirector::Menu;
+  MusicDirector d = director();
+  std::string playing = d.menu(Menu::Title, "");
+  assert(playing == "first_contact");
+  playing = d.menu(Menu::Home, playing);
+  assert(playing == "lobby");
+  // Character select: the director wants the lobby song, which is already on.
+  MusicDirector::Inputs pick;
+  pick.characterSelect = true;
+  std::string want = d.update(pick, 0.016f);
+  assert(want == "lobby");
+  assert(MusicDirector::carriesMenuSong(playing, want));
+  // The server's lobby (a match not started) is the same song.
+  MusicDirector::Inputs lobby;
+  lobby.hasMatch = true;
+  lobby.phase = MatchPhase::Lobby;
+  want = d.update(lobby, 0.016f);
+  assert(want == "lobby" && MusicDirector::carriesMenuSong(playing, want));
+  // Esc back home: still the lobby song.
+  assert(d.menu(Menu::Home, playing) == "lobby");
+  // The run starts: the crash intro wants First Contact, not the carried
+  // song, so the loop fades out and the new music follows.
+  MusicDirector::Inputs intro = round1();
+  intro.phase = MatchPhase::Intro;
+  want = d.update(intro, 0.016f);
+  assert(want == "first_contact");
+  assert(!MusicDirector::carriesMenuSong(playing, want));
+  // Not the lobby song playing: nothing to carry.
+  assert(!MusicDirector::carriesMenuSong("first_contact", "lobby"));
+  assert(!MusicDirector::carriesMenuSong("", "lobby"));
+}
+
+// After a won run: the ending's title and the recap keep First Contact (the
+// title's moment), then home plays the lobby song. A lost or left run goes
+// straight home, silent no longer.
+void testHomeAfterRun() {
+  using Menu = MusicDirector::Menu;
+  MusicDirector d = director();
+  // A match's song is on when the ending's title comes up.
+  assert(d.menu(Menu::Title, "landing.confident") == "first_contact");
+  assert(d.menu(Menu::Title, "first_contact") == "first_contact");
+  assert(d.menu(Menu::Home, "first_contact") == "lobby");
+  // Leaving a match for home (and a later rejoin) still gets the song.
+  d.leaveMatch();
+  assert(d.menu(Menu::Home, "desert.confident") == "lobby");
+  // Settings, the Heroes page, the connection panels and the pause menu are
+  // panels over the same screen, not screens: asking again while the song
+  // plays gives the same song, so nothing restarts or stops.
+  for (int frame = 0; frame < 3; ++frame) {
+    assert(d.menu(Menu::Home, "lobby") == "lobby");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -310,8 +445,12 @@ int main() {
   testDeaths();
   testSolo();
   testBoss();
+  testInstance();
   testRunEndAndRestart();
   testLeaveAndRejoin();
+  testMenus();
+  testHomeToLobbyCarriesOn();
+  testHomeAfterRun();
   std::cout << "MusicDirector: all rules hold\n";
   return 0;
 }

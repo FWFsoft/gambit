@@ -32,6 +32,8 @@ class DamageNumberSystem {
   DamageNumberSystem(Camera* camera, SpriteRenderer* spriteRenderer);
 
   void render();
+  // The connection was lost and made again: drop the numbers in the air.
+  void resetForReconnect() { activeNumbers.clear(); }
 
  private:
   struct DamageNumber {

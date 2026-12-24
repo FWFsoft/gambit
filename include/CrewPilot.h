@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <random>
@@ -9,6 +10,7 @@
 #include "Enemy.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "WadePilot.h"
 #include "WalkBlocker.h"
 
 class CrewBrain;
@@ -50,9 +52,17 @@ class CrewPilot {
   float chargeHeldMs = 0.0f;
   float wanderAngle = 0.0f;
   float wanderTimerMs = 0.0f;
+  // Leading a Magnarok Burner to water (#126): the shore found for it, kept
+  // until it moves away or a second passes (the search walks many tiles).
+  uint32_t lureBurnerId = 0;
+  bool lureHasShore = false;
+  float lureShoreX = 0.0f, lureShoreY = 0.0f;
+  float lureBurnerX = 0.0f, lureBurnerY = 0.0f;
+  float lureRecheckMs = 0.0f;
   Orders::Order order;
   std::unique_ptr<WalkBlocker> walkBlocker;
   CrewBrain* brain = nullptr;
+  WadePilot wade;  // Wade's presses (WadePilot.h); the walking stays here
   uint32_t interactWanted = 0;
   float interactCooldownMs = 0.0f;  // between interact presses
   std::function<bool(uint32_t)> isCpu = isCpuPlayer;

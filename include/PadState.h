@@ -21,6 +21,13 @@ inline bool active = false;
 // end screen). Set by the HUD every frame.
 inline bool overlayOpen = false;
 
+// The lost-connection panel (UISystem::renderReconnectOverlay): 0 not up,
+// 1 trying again, 2 gave up and waiting for a choice. While it is up the
+// pad's A picks "Try again" and B "Main menu" (reconnectChoice 1 / 2,
+// consumed by the panel); nothing else on the pad acts.
+inline uint8_t reconnectPanel = 0;
+inline uint8_t reconnectChoice = 0;
+
 // The controller asked to open / close the suit screen (Back button).
 // Consumed by the HUD.
 inline bool toggleSuitRequested = false;
@@ -30,8 +37,19 @@ inline bool toggleSuitRequested = false;
 // firing when the round ended does not press a menu button.
 inline bool holding = false;
 
-// Y is held: show the scoreboard (Tab on the keyboard).
+// The scoreboard is up (Tab on the keyboard). A twelve-slot hero holds Back
+// for it; every other hero holds Y.
 inline bool scoreboardHeld = false;
+
+// The local hero has a twelve-slot kit (Arena::KitInfo::twelveSlot). Set by
+// the HUD every frame. The pad then plays the twelve-slot layout
+// (MPLUS_SPIKE.md): X Y B A RB LB are Q W E D R F, LT held is Shift, and
+// D-pad down interacts.
+inline bool twelveSlot = false;
+
+// LT is held on a twelve-slot kit, so the pad is sending Shift: the Shift
+// row of the bar lights up, as it does for the keyboard's Shift.
+inline bool ltHeld = false;
 
 // How far the reticle reaches at full tilt, world px. Set from the local
 // hero's kit (PadAim::reach), so the reticle can go as far as their
