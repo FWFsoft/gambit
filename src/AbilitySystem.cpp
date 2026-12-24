@@ -1221,6 +1221,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     Ledger& l = ledger[attacker->id];
     const int at = ledgerSlot(attacker->id);
     l.damage[at] += applied;
+    if (hitSink) hitSink(attacker->id, at, enemy.id, applied, damage);
     l.hits[at]++;
     if (l.lastHitMs[at] != timeMs + 1.0f) {
       l.lastHitMs[at] = timeMs + 1.0f;
