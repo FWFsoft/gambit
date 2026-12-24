@@ -27,6 +27,7 @@
 #include "EffectTracker.h"
 #include "Infusions.h"
 #include "Logger.h"
+#include "LookStudy.h"
 #include "MeterLayout.h"
 #include "PresentationLayer.h"
 #include "Texture.h"
@@ -1230,6 +1231,33 @@ void ArenaView::renderWorld(ImDrawList* dl) {
   drawAir(dl);
   drawFog(dl);
   drawDistant(dl);
+  static const bool airOn = LookStudy::on("air");
+  if (airOn && look.layer) {
+    Rgb place{0.62f, 0.72f, 1.0f};
+    float strength = 1.0f, px = camera->x, py = camera->y;
+    localPosition(px, py);
+    ambientAt(px, py, place, strength);
+    look.layer->setAir(place.r, place.g, place.b, timeSeconds);
+    // Ash and dust in the air: small, slow, dim, blown one way.
+    const float spanX = Config::Screen::WIDTH / camera->zoom + 200.0f;
+    const float spanY = Config::Screen::HEIGHT / camera->zoom + 200.0f;
+    beginMatte(dl);
+    for (uint32_t i = 0; i < 90; i++) {
+      const float depth = 0.5f + LookStudy::hash(i * 5u);
+      const float bx = LookStudy::hash(i * 5u + 1u) * spanX + timeSeconds * 26.0f * depth +
+                       std::sin(timeSeconds * 0.7f + i) * 14.0f - camera->x * depth;
+      const float by = LookStudy::hash(i * 5u + 2u) * spanY + timeSeconds * 9.0f * depth -
+                       camera->y * depth;
+      const float x = bx - std::floor(bx / spanX) * spanX, y = by - std::floor(by / spanY) * spanY;
+      const float k = 0.10f + 0.22f * LookStudy::hash(i * 5u + 3u);
+      dl->AddCircleFilled(ImVec2(x + Config::Screen::WIDTH * 0.5f - spanX * 0.5f,
+                                 y + Config::Screen::HEIGHT * 0.5f - spanY * 0.5f),
+                          1.2f + 1.3f * depth,
+                          IM_COL32(int(150 + 80 * place.r), int(150 + 60 * place.g),
+                                   int(140 + 70 * place.b), int(255 * k)), 8);
+    }
+    endMatte(dl);
+  }
   const float zoom = camera->zoom;
   if (zoom != 1.0f) {
     const float cx = Config::Screen::WIDTH / 2.0f;
@@ -1644,6 +1672,15 @@ void ArenaView::collectLights(
         L::PLAYER_POOL_STRENGTH * (hidden ? L::HIDDEN_POOL_SCALE : 1.0f));
   }
 
+  // LookStudy "air": the wreck's fires light the ground she lies on.
+  if (LookStudy::on("air") && !LookStudy::hideShip() && arena->hasMatch()) {
+    const float t = timeSeconds;
+    const float flick = 0.82f + 0.12f * std::sin(t * 9.0f) + 0.06f * std::sin(t * 23.0f);
+    const float sx = arena->match().shipX, sy = arena->match().shipY;
+    add(sx + 150.0f, sy - 40.0f, 520.0f, {1.0f, 0.40f, 0.12f}, 6.5f * flick);
+    add(sx - 90.0f, sy + 40.0f, 400.0f, {1.0f, 0.42f, 0.14f}, 5.0f * (1.6f - flick));
+  }
+
   // What the crew can see is lifted out of the dark (fog of war): a wide,
   // faint, cool light over each source of sight.
   if (fogEnabled) {
@@ -1832,7 +1869,8 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
     return ImVec2(wx - camera->x + W * 0.5f, wy - camera->y + H * 0.5f);
   };
   const ImU32 shadow = IM_COL32(0, 0, 0, 150);
-  const ImU32 rock = IM_COL32(205, 196, 180, 190);
+  static const bool calm = LookStudy::on("floor");
+  const ImU32 rock = calm ? IM_COL32(150, 142, 132, 62) : IM_COL32(205, 196, 180, 190);
   const ImU32 foam = IM_COL32(140, 205, 235, 170);
   // Neighbour offsets and the corners of the shared edge, from TerrainGrid's
   // corner layout: top (tx,ty), right (tx+1,ty), bottom (tx+1,ty+1), left
@@ -2270,6 +2308,7 @@ void drawWreckFire(ImDrawList* dl, ImVec2 at, float t, float heat, float size,
 }  // namespace
 
 void ArenaView::drawShip(ImDrawList* dl) {
+  if (LookStudy::hideShip()) return;
   if (trainingRoom) return;
   if (!arena->hasMatch()) return;
   const MatchStatePacket& match = arena->match();

@@ -36,6 +36,7 @@
 #include "HomeScreen.h"
 #include "HostAddress.h"
 #include "Logger.h"
+#include "LookStudy.h"
 #include "RunRecapStore.h"
 #include "MatchDirector.h"
 #include "ServerGameState.h"
@@ -563,7 +564,11 @@ int main(int argc, char* argv[]) {
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });
   // The look: dark world, light pools, cast shadows, bloom and grade.
   arenaView.setPresentation(renderSystem.getPresentation());
-  arenaView.setProps(&map.getProps());
+  // LookStudy "dress": extra set dressing, looks only.
+  const std::vector<MapProp> studyProps =
+      LookStudy::on("dress") || LookStudy::on("air") ? LookStudy::dress(map.getProps(), map.terrain())
+                             : std::vector<MapProp>();
+  arenaView.setProps(studyProps.empty() ? &map.getProps() : &studyProps);
   uiSystem.setPresentation(renderSystem.getPresentation());
   renderSystem.setLegacyEntityRendering(false);
 

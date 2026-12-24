@@ -82,4 +82,6 @@ class TileRenderer {
   static float slopeShade(const TerrainGrid& terrain, int cx, int cy);
   void gridToWorld(const TiledMap& map, int tileX, int tileY, float& worldX,
                    float& worldY);
+  void buildStudy(const TiledMap& map);  // LookStudy
+  GLuint studyTextures[3] = {0, 0, 0};
 };

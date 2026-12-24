@@ -21,6 +21,21 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Instance 0 look study (branch only, not for merge)
+- **Decision:** four rough look ideas behind `GAMBIT_LOOK=floor,story,dress,air`:
+  blended ground, marks that tell the story, wreck debris and wall rock from
+  sprites already baked, and dust plus firelight. Unset, the crash site
+  draws the same pixels as before.
+- **Pillars:** Clarity decided the strengths: marks are dark or dull bone,
+  never red, green or glowing; loose debris stays out of the lane out of the
+  crash; mist thins over anything bright. It also trades against Clarity:
+  the oil stains and the boss floor's crest sit where telegraphs land.
+- **Why:** so Noah can judge each idea by eye before anyone builds it well.
+  Looks only: no collision, spawn or map change. The gang's crest shape is a
+  placeholder for Noah's own drawing.
+- **Status:** Proposed
+- **Where:** `include/LookStudy.h`, branch `instance0-look-study`
+
 ## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
 - **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2
   can land their second Cross inside the 1.2 s combo window. It stays on

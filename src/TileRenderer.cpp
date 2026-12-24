@@ -9,6 +9,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "Logger.h"
+#include "LookStudy.h"
 #include "OpenGLUtils.h"
 #include "ShaderCompat.h"
 #include "PresentationLayer.h"
@@ -89,6 +90,130 @@ vec3 groundDetail() {
     return mix(vec3(1.0), d, detailParams.z);
 }
 
+// --- LookStudy (GAMBIT_LOOK): blended ground and marks on it. Study only.
+uniform vec3 study;            // floor on, story on, wall (cliff) layer
+uniform sampler2D materialMap; // one texel per tile: its material layer
+uniform sampler2D wallMap;     // one texel per tile: distance to a wall
+uniform sampler2D meanColour;  // one texel per material: its mean colour
+uniform vec2 gridSize;
+uniform float gridCentreY;
+uniform int markCount;
+uniform vec4 markA[40];        // world xy, kind, seed
+uniform vec4 markB[40];        // direction, half length, half width
+
+float hash21(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x),
+               mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+    return vnoise(p) * 0.5 + vnoise(p * 2.03 + 7.1) * 0.3 + vnoise(p * 4.1 + 3.7) * 0.2;
+}
+float materialAt(vec2 cell, float own) {
+    float m = floor(texelFetch(materialMap, ivec2(clamp(cell, vec2(0.0), gridSize - 1.0)), 0).r * 255.0 + 0.5);
+    return (m > 200.0 || m == study.z) ? own : m;
+}
+// Ground colour with materials that grade into each other along a ragged
+// line instead of stepping tile by tile. Wall tiles never bleed in.
+vec3 blendedGround(out vec3 det) {
+    float own = floor(Ground.z + 0.5);
+    vec2 g = Ground.xy;
+    vec2 w = vec2(fbm(g * 0.42), fbm(g * 0.42 + 31.7)) - 0.5;
+    vec2 p = g + w * 5.0 - 0.5;
+    vec2 i = floor(p), f = smoothstep(0.0, 1.0, fract(p));
+    vec3 col = vec3(0.0);
+    det = vec3(0.0);
+    vec2 uvA = g / (detailParams.y * 1.7);
+    vec2 uvB = mat2(0.8, -0.6, 0.6, 0.8) * uvA * 0.31 + 0.31;
+    for (int k = 0; k < 4; k++) {
+        vec2 o = vec2(float(k & 1), float(k >> 1));
+        float wt = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);
+        float m = materialAt(i + o, own);
+        col += wt * texelFetch(meanColour, ivec2(int(m), 0), 0).rgb;
+        det += wt * (texture(detail, vec3(uvA, m)).rgb * 1.1 + texture(detail, vec3(uvB, m)).rgb * 0.9);
+    }
+    det = mix(vec3(1.0), det, 0.62);
+    // Broad worn and dusty patches, so a yard is not one even carpet.
+    float broad = fbm(g * 0.055 + 3.0);
+    float mid = fbm(g * 0.21 + 11.0);
+    col *= mix(0.62, 1.42, smoothstep(0.28, 0.72, broad)) * mix(0.84, 1.16, mid);
+    // Ground darkens into the foot of a wall.
+    float wall = texture(wallMap, g / gridSize).r * 8.0;
+    col *= mix(0.42, 1.0, smoothstep(0.3, 4.5, wall + (mid - 0.5) * 1.5));
+    return col;
+}
+// Marks on the ground: rgb multiplies the ground, a adds pale paint/ash.
+vec4 groundMarks() {
+    vec2 wp = vec2((Ground.x - Ground.y) * 32.0,
+                   (Ground.x + Ground.y) * 16.0 - 16.0 - gridCentreY);
+    vec3 mul = vec3(1.0);
+    float pale = 0.0;
+    for (int i = 0; i < markCount; i++) {
+        vec4 a = markA[i], b = markB[i];
+        vec2 d = (wp - a.xy) * vec2(1.0, 2.0);
+        float reach = b.z + b.w * 2.0;
+        if (dot(d, d) > reach * reach * 1.6) continue;
+        vec2 q = vec2(dot(d, b.xy), dot(d, vec2(-b.y, b.x)));
+        float n = fbm(d * 0.012 + a.w);
+        float fine = fbm(d * 0.05 + a.w * 1.7);
+        if (a.z < 1.5) {            // scorch
+            float r = length(d) / b.z + (n - 0.5) * 0.9;
+            float k = 1.0 - smoothstep(0.25, 1.0, r);
+            mul *= mix(vec3(1.0), vec3(0.30, 0.27, 0.27), k);
+            pale += 0.05 * smoothstep(0.75, 0.95, r) * (1.0 - smoothstep(0.95, 1.2, r)) * fine;
+        } else if (a.z < 2.5) {     // trench: dug centre, thrown-up banks
+            float along = q.x / b.z;
+            float width = b.w * mix(0.55, 1.15, along * 0.5 + 0.5);
+            float s = (q.y + (n - 0.5) * 60.0) / width;
+            float ends = smoothstep(-1.05, -0.7, along) * (1.0 - smoothstep(0.92, 1.05, along));
+            float cut = (1.0 - smoothstep(0.55, 0.95, abs(s))) * ends;
+            float bank = smoothstep(0.75, 1.05, abs(s)) * (1.0 - smoothstep(1.1, 1.75, abs(s))) * ends;
+            float streak = vnoise(vec2(q.x * 0.006, q.y * 0.09));
+            mul *= mix(vec3(1.0), vec3(0.34, 0.31, 0.31) * (0.7 + 0.7 * streak), cut);
+            mul *= 1.0 + bank * (s > 0.0 ? 0.75 : -0.30) * (0.5 + fine);
+        } else if (a.z < 3.5 || a.z > 5.5) {  // drag marks, or claw gouges
+            float grooves = a.z < 3.5 ? 2.0 : 4.0;
+            float along = q.x / b.z;
+            float s = (q.y + (vnoise(vec2(q.x * 0.004 + a.w, 1.0)) - 0.5) * 50.0) / b.w;
+            float ends = 1.0 - smoothstep(0.9, 1.0, abs(along));
+            float lane = abs(fract((s * 0.5 + 0.5) * grooves) - 0.5) * 2.0;
+            float inside = 1.0 - smoothstep(0.98, 1.02, abs(s));
+            float line = (1.0 - smoothstep(0.18, 0.5, lane)) * inside * ends;
+            line *= 0.45 + 0.55 * smoothstep(0.3, 0.6, fbm(vec2(q.x * 0.012, s * 2.0) + a.w));
+            float lipLight = smoothstep(0.5, 0.65, lane) * (1.0 - smoothstep(0.65, 0.95, lane)) * inside * ends;
+            mul *= mix(vec3(1.0), vec3(0.36, 0.34, 0.35), line);
+            mul *= 1.0 + 0.28 * lipLight * fine;
+        } else if (a.z < 4.5) {     // oil
+            float r = length(d) / b.z + (n - 0.5) * 1.3;
+            float k = 1.0 - smoothstep(0.62, 0.72, r);
+            mul *= mix(vec3(1.0), vec3(0.26, 0.28, 0.33), k);
+        } else {                    // the gang's crest, in worn bone paint
+            vec2 u = d / b.z;
+            float ang = atan(u.x, -u.y), rad = length(u);
+            float ring = 1.0 - smoothstep(0.035, 0.06, abs(rad - 0.86));
+            ring *= step(0.35, abs(abs(ang) - 2.2));
+            float claws = 0.0;
+            for (int c = -1; c <= 1; c++) {
+                float t = float(c) * 0.62;
+                vec2 e = mat2(cos(t), -sin(t), sin(t), cos(t)) * (u - vec2(0.0, 0.52));
+                float up = clamp(-e.y / (c == 0 ? 1.22 : 1.0), 0.0, 1.0);
+                float bow = e.x - float(c) * 0.16 * sin(up * 3.1416);
+                claws = max(claws, (1.0 - smoothstep(0.0, 0.025, abs(bow) - 0.12 * (1.0 - up) * smoothstep(0.0, 0.12, up)))
+                                   * step(0.001, up) * step(up, 0.999));
+            }
+            float paint = max(ring, claws) * smoothstep(0.30, 0.52, fine * 0.6 + n * 0.5);
+            pale += 0.075 * paint;
+        }
+    }
+    return vec4(mul, pale);
+}
+
 // Water (layers with alpha 0 in the detail array): two samples of a
 // pattern drift against each other, so the surface moves; where both are
 // bright a glint catches the light. Returns the ripple (mean ~1) in x and
@@ -121,7 +246,18 @@ void main() {
     }
     float lum = dot(tile.rgb, vec3(0.299, 0.587, 0.114));
     vec3 base = mix(vec3(lum), tile.rgb, floorValue.z);
+    vec4 marks = vec4(1.0, 1.0, 1.0, 0.0);
+    bool wallTile = floor(Ground.z + 0.5) == study.z;
+    if (study.x > 0.5 && !wallTile && glint == 0.0) {
+        vec3 det;
+        vec3 ground = blendedGround(det);
+        lum = dot(ground, vec3(0.299, 0.587, 0.114));
+        base = mix(vec3(lum), ground, floorValue.z);
+        detailMul = det;
+    }
+    if (study.y > 0.5 && !wallTile) marks = groundMarks();
     base = (floorValue.x + base * floorValue.y) * floorTint * Shade * detailMul;
+    base = base * marks.rgb + marks.a * vec3(0.62, 0.58, 0.50);
 
     vec2 screenUv = gl_FragCoord.xy / viewportSize;
     vec3 light = texture(lightMap, screenUv).rgb * floorLight.x;
@@ -212,6 +348,9 @@ void TileRenderer::initBatchRenderer() {
   glUniform3f(glGetUniformLocation(shaderProgram, "floorVignette"),
               Look::FLOOR_VIGNETTE, Look::FLOOR_VIGNETTE_START,
               Look::FLOOR_VIGNETTE_POWER);
+  glUniform1i(glGetUniformLocation(shaderProgram, "materialMap"), 3);
+  glUniform1i(glGetUniformLocation(shaderProgram, "wallMap"), 4);
+  glUniform1i(glGetUniformLocation(shaderProgram, "meanColour"), 5);
   glUseProgram(0);
 
   // Create VAO/VBO for dynamic batched rendering
@@ -283,6 +422,7 @@ void TileRenderer::render(const TiledMap& map,
   // Build all tile vertices into a single batch (only once - tiles are static)
   if (!batchBuilt) {
     buildTileBatch(map);
+    buildStudy(map);
     batchBuilt = true;
   }
 
@@ -486,6 +626,10 @@ void TileRenderer::renderBatch() {
                 static_cast<float>(camera->screenHeight));
   }
 
+  for (int i = 0; i < 3; i++) {
+    glActiveTexture(GL_TEXTURE3 + i);
+    glBindTexture(GL_TEXTURE_2D, studyTextures[i]);
+  }
   // Bind texture
   glActiveTexture(GL_TEXTURE0);
   tilesetTexture->bind();
@@ -525,6 +669,96 @@ void TileRenderer::renderBatch() {
   glBindVertexArray(0);
 
   OpenGLUtils::checkGLError("TileRenderer::renderBatch");
+}
+
+void TileRenderer::buildStudy(const TiledMap& map) {
+  // LookStudy: what the blended ground needs, once per map.
+  const bool floorOn = LookStudy::on("floor"), storyOn = LookStudy::on("story");
+  const TerrainGrid& grid = map.terrain();
+  if ((!floorOn && !storyOn) || !grid.active()) return;
+  const int w = map.getWidth(), h = map.getHeight();
+  const int columns = std::max(1, map.getTilesetColumns());
+  const auto& tiles = map.getTileLayers()[0]->getTiles();
+  std::vector<uint8_t> material(static_cast<size_t>(w * h), 255);
+  std::vector<uint8_t> wall(static_cast<size_t>(w * h), 255);
+  for (int i = 0; i < w * h; i++) {
+    if (tiles[i].ID != 0) material[i] = static_cast<uint8_t>((tiles[i].ID - 1) / columns);
+    if (grid.blockedTile(i % w, i / w)) wall[i] = 0;
+  }
+  // Distance to the nearest wall in tiles, up to 8, spread one ring a pass.
+  for (int ring = 1; ring <= 8; ring++) {
+    std::vector<uint8_t> next = wall;
+    for (int y = 1; y < h - 1; y++) {
+      for (int x = 1; x < w - 1; x++) {
+        const int i = y * w + x;
+        if (wall[i] != 255) continue;
+        for (int n : {i - 1, i + 1, i - w, i + w, i - w - 1, i + w + 1, i - w + 1, i + w - 1}) {
+          if (wall[n] != 255) {
+            next[i] = static_cast<uint8_t>(std::min(254, ring * 255 / 8));
+            break;
+          }
+        }
+      }
+    }
+    wall.swap(next);
+  }
+  // The mean colour of each material's tiles.
+  SDL_Surface* raw = IMG_Load(map.getTilesetImagePath().c_str());
+  assert(raw && "look study: tileset image");
+  SDL_Surface* rgba = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ABGR8888, 0);
+  SDL_FreeSurface(raw);
+  const int rowH = map.getTileHeight(), rows = rgba->h / rowH;
+  std::vector<uint8_t> mean(static_cast<size_t>(rows * 4), 255);
+  for (int r = 0; r < rows; r++) {
+    uint64_t sum[3] = {0, 0, 0}, n = 1;
+    for (int y = r * rowH; y < (r + 1) * rowH; y++) {
+      const uint8_t* px = static_cast<const uint8_t*>(rgba->pixels) + y * rgba->pitch;
+      for (int x = 0; x < rgba->w; x++, px += 4) {
+        if (px[3] < 200) continue;
+        for (int c = 0; c < 3; c++) sum[c] += px[c];
+        n++;
+      }
+    }
+    for (int c = 0; c < 3; c++) mean[r * 4 + c] = static_cast<uint8_t>(sum[c] / n);
+  }
+  SDL_FreeSurface(rgba);
+  auto upload = [](GLuint& id, int tw, int th, GLint inner, GLenum format,
+                   const uint8_t* data, GLint filter) {
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, inner, tw, th, 0, format, GL_UNSIGNED_BYTE, data);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+  };
+  upload(studyTextures[0], w, h, GL_R8, GL_RED, material.data(), GL_NEAREST);
+  upload(studyTextures[1], w, h, GL_R8, GL_RED, wall.data(), GL_LINEAR);
+  upload(studyTextures[2], rows, 1, GL_RGBA8, GL_RGBA, mean.data(), GL_NEAREST);
+
+  constexpr float CLIFF_LAYER = 27.0f;  // generate_planet.py MATERIALS
+  const std::vector<LookStudy::Decal> marks = LookStudy::decals();
+  assert(marks.size() <= LookStudy::MAX_DECALS);
+  glUseProgram(shaderProgram);
+  glUniform3f(glGetUniformLocation(shaderProgram, "study"), floorOn ? 1.0f : 0.0f,
+              storyOn ? 1.0f : 0.0f, CLIFF_LAYER);
+  glUniform2f(glGetUniformLocation(shaderProgram, "gridSize"),
+              static_cast<float>(w), static_cast<float>(h));
+  float zeroX = 0.0f, zeroY = 0.0f;
+  grid.cornerToWorld(0.0f, 0.0f, zeroX, zeroY);
+  glUniform1f(glGetUniformLocation(shaderProgram, "gridCentreY"), -zeroY - 16.0f);
+  glUniform1i(glGetUniformLocation(shaderProgram, "markCount"),
+              static_cast<int>(marks.size()));
+  for (size_t i = 0; i < marks.size(); i++) {
+    const std::string at = "[" + std::to_string(i) + "]";
+    glUniform4fv(glGetUniformLocation(shaderProgram, ("markA" + at).c_str()), 1, marks[i].a);
+    glUniform4fv(glGetUniformLocation(shaderProgram, ("markB" + at).c_str()), 1, marks[i].b);
+  }
+  glUseProgram(0);
+  Logger::info("LookStudy: blended ground, " + std::to_string(marks.size()) + " marks");
 }
 
 void TileRenderer::gridToWorld(const TiledMap& map, int tileX, int tileY,

@@ -24,6 +24,8 @@
 
 #include "ArenaDraw.h"
 #include "ArenaView.h"
+
+#include "LookStudy.h"
 #include "ClientPrediction.h"
 #include "CollisionSystem.h"
 #include "Enemy.h"
@@ -1010,6 +1012,25 @@ bool ArenaView::drawSetPiece(ImDrawList* dl, const MapProp& p, uint32_t seed) {
     // One of the Juggernaut's three heaps: a mound of hull, drums and plate
     // it climbs to refit. 3.5 m across, a little over head high.
     groundShadow(dl, feet, 2.2f * M, 0.5f);
+    static const bool dressed = LookStudy::on("dress");
+    if (dressed) {
+      // The same pile from the wreck's own baked debris, back to front.
+      constexpr int PIECES = 26;
+      for (int i = 0; i < PIECES; i++) {
+        const float row = static_cast<float>(i) / PIECES;  // 0 back, 1 front
+        const float across = hash01(seed + 400u + i) * 2.0f - 1.0f;
+        const float x = p.x + across * (0.9f + 0.9f * row) * M;
+        const float up = (1.0f - std::fabs(across)) * (1.0f - row) * 1.9f * M;
+        drawSlotArt(dl, "Prop_debris", x, p.y + (row - 0.5f) * 1.5f * M - up,
+                    static_cast<int>(hash01(seed + 500u + i) * 4.0f),
+                    1.0f + 0.35f * hash01(seed + 600u + i));
+      }
+      const float cut = sparkAt(t, placeSeed(p));
+      if (cut > 0.0f) {
+        glow(dl, ImVec2(feet.x + 0.4f * M, feet.y - 1.4f * M), 0.6f * M, SPARK, cut);
+      }
+      return true;
+    }
     footprintRound(p.x, p.y, 1.75f * M, 10, pts, 0.35f, seed);
     const float tall = 2.1f * M;
     prism(dl, pts, 10, tall, 0.30f, RUST);
