@@ -21,6 +21,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Loading a run no longer drops players from the host
+- **Decision:** while a client reads a run's art (about 7 s on a fast PC, on
+  its main thread) it answers the server after each sheet, so the server
+  keeps its place. Nothing the game hears is acted on until loading is done.
+- **Pillars:** Comradery in Competition: friends stay in the run they started
+  together. Clarity: no "Connection lost" at the start of a run.
+- **Why:** a server drops a client that is silent for 5 s or more. In the
+  first two-client test on one PC both players were dropped as the run began.
+  Rejected: a longer server timeout, which would leave a hero whose player
+  really is gone standing idle for longer before a CPU takes over. The screen
+  still stands still while it loads; loading in the background is a bigger
+  change.
+- **Status:** Built, needs review
+- **Where:** `INetworkTransport::keepAlive`, `TextureManager::onLoaded`,
+  `src/client_main.cpp`, `tests/test_loading_keepalive.cpp`
+
 ## 2026-12-24: Wade's The Final Round is his rotation at double speed (Noah's design)
 - **Decision:** The Final Round (R) is now 12 s of halved cooldowns and a
   halved GCD (0.6 s to 0.3 s), and nothing else. Every cooldown that starts
