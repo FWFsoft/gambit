@@ -65,37 +65,40 @@ constexpr float WORN_MS = 8000.0f;       // refreshed by each body shot
 constexpr float WORN_HEAD_BONUS = 0.04f; // a stack, on head shots
 
 // ---- The punches -----------------------------------------------------------
+// Damage here, on the Power Shot, Guard and the combo rewards is a first pass
+// (Dec 24) sized to Mina's total per run: docs/design/wade-kit.md. The Cross
+// stays above the Hook on one target.
 // Pawing Jab (auto): free, never part of a combination. It lands at once.
-constexpr float PAW_DAMAGE = 8.0f;
+constexpr float PAW_DAMAGE = 20.0f;
 constexpr float PAW_SWING_MS = 800.0f;
 constexpr float PAW_REACH = 90.0f;
 // Q Jab (1).
-constexpr float JAB_DAMAGE = 14.0f;
+constexpr float JAB_DAMAGE = 60.0f;
 constexpr float JAB_GAS = 8.0f;
 constexpr float JAB_LOCKOUT_MS = 350.0f;
 constexpr float JAB_REACH = 110.0f;
 // W Cross (2).
-constexpr float CROSS_DAMAGE = 30.0f;
+constexpr float CROSS_DAMAGE = 185.0f;
 constexpr float CROSS_GAS = 15.0f;
 // No cooldown (Noah, Dec 23): the GCD paces it, so 2-3-2 and 2-1B-2 can
 // land their second Cross inside the combo window.
 constexpr float CROSS_COOLDOWN_MS = 0.0f;
 constexpr float CROSS_REACH = 95.0f;
 // E Hook (3): a wide arc that hits the pack.
-constexpr float HOOK_DAMAGE = 22.0f;
+constexpr float HOOK_DAMAGE = 175.0f;
 constexpr float HOOK_GAS = 20.0f;
 constexpr float HOOK_COOLDOWN_MS = 1500.0f;
 constexpr float HOOK_REACH = 90.0f;
 constexpr float HOOK_ARC_DEGREES = 140.0f;
 constexpr int HOOK_MAX_TARGETS = 5;
 // Shift-Q Body Jab.
-constexpr float BODY_JAB_DAMAGE = 10.0f;
+constexpr float BODY_JAB_DAMAGE = 45.0f;
 constexpr float BODY_JAB_GAS = 8.0f;
 constexpr float BODY_JAB_REACH = 100.0f;
 constexpr int BODY_JAB_WORN = 1;
 // Shift-W Body Cross. The dossier's 30% slow: Slow comes in 20% stacks, so
 // one stack (20%), below the Liver Shot's two (40%).
-constexpr float BODY_CROSS_DAMAGE = 22.0f;
+constexpr float BODY_CROSS_DAMAGE = 110.0f;
 constexpr float BODY_CROSS_GAS = 15.0f;
 // Its own cooldown, unchanged; it no longer shares one with the Cross.
 constexpr float BODY_CROSS_COOLDOWN_MS = 2000.0f;
@@ -104,8 +107,8 @@ constexpr int BODY_CROSS_WORN = 2;
 constexpr int BODY_CROSS_SLOW_STACKS = 1;
 constexpr float BODY_CROSS_SLOW_MS = 2000.0f;
 // Shift-E Liver Shot: cashes in every Worn Down stack.
-constexpr float LIVER_DAMAGE = 25.0f;
-constexpr float LIVER_PER_STACK = 15.0f;
+constexpr float LIVER_DAMAGE = 125.0f;
+constexpr float LIVER_PER_STACK = 75.0f;
 constexpr float LIVER_GAS = 22.0f;
 constexpr float LIVER_REACH = 90.0f;
 constexpr int LIVER_SLOW_STACKS = 2; // 40%
@@ -131,7 +134,7 @@ constexpr float COUNTER_DAMAGE = 1.75f;
 // ---- F Power Shot (the uppercut) --------------------------------------------
 constexpr float POWER_MOMENTUM = 40.0f; // spent
 constexpr float POWER_WINDUP_MS = 250.0f;
-constexpr float POWER_DAMAGE = 90.0f;
+constexpr float POWER_DAMAGE = 430.0f;
 constexpr float POWER_REACH = 90.0f;
 constexpr float POWER_KNOCKBACK = 90.0f;
 constexpr float POWER_GAS = 25.0f;
@@ -169,14 +172,14 @@ constexpr float PROC_LIVER_STACK = 1.20f;  // the Body Jab proc: a stack
 constexpr float BUFF_PROC_PER_STACK = 0.03f;
 constexpr int BUFF_MAX_STACKS = 5;
 // 1-2-3: the final Hook.
-constexpr float COMBO_123_HOOK_DAMAGE = 1.20f;
+constexpr float COMBO_123_HOOK_DAMAGE = 1.50f;
 constexpr int COMBO_123_HOOK_TARGETS = 10;
 // 2-3-2: the final Cross adds a share of the target's max health and of
 // its missing health, each capped.
 constexpr float COMBO_232_MAX_SHARE = 0.03f;
-constexpr float COMBO_232_MAX_CAP = 90.0f;
+constexpr float COMBO_232_MAX_CAP = 390.0f;
 constexpr float COMBO_232_MISSING_SHARE = 0.08f;
-constexpr float COMBO_232_MISSING_CAP = 150.0f;
+constexpr float COMBO_232_MISSING_CAP = 650.0f;
 // 1B-2B: extra Worn Down on the final Body Cross.
 constexpr int COMBO_1B2B_WORN = 2;
 // 2-1B-2: off Slip's and Guard's cooldowns.
@@ -193,9 +196,9 @@ constexpr float GUARD_BLOCK_BACK_FOOT = 0.75f;
 constexpr float GUARD_SPEED = 0.5f;
 constexpr float GUARD_GAS_PER_S = 5.0f;
 constexpr float GUARD_COOLDOWN_MS = 10000.0f; // from when he lets go
-constexpr float GUARD_RELEASE_BASE = 30.0f;
-constexpr float GUARD_RELEASE_SHARE = 0.60f; // of the damage soaked
-constexpr float GUARD_RELEASE_CAP = 120.0f;
+constexpr float GUARD_RELEASE_BASE = 130.0f;
+constexpr float GUARD_RELEASE_SHARE = 2.60f; // of the damage soaked
+constexpr float GUARD_RELEASE_CAP = 520.0f;
 constexpr float GUARD_RELEASE_REACH = 110.0f;
 constexpr float GUARD_RELEASE_CONE_DEGREES = 60.0f;
 constexpr float CLINCH_REACH = 60.0f; // to the enemy's edge

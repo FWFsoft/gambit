@@ -21,6 +21,49 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Wade's damage raised to about Mina's (first pass)
+- **Decision:** Wade's damage numbers go up so a run's total comes close to
+  Mina's. Old to new: Pawing Jab 8 to 20, Jab 14 to 60, Cross 30 to 185,
+  Hook 22 to 175 an enemy, Body Jab 10 to 45, Body Cross 22 to 110, Liver
+  Shot 25 + 15 a stack to 125 + 75, Power Shot 90 to 430, 1-2-3's last Hook
+  +20% to +50%, 2-3-2's caps 90 and 150 to 390 and 650, Guard's release
+  30 + 60% (cap 120) to 130 + 260% (cap 520). Nothing else moved: not gas,
+  cooldowns, procs or momentum, and no other hero.
+- **Pillars:** Creative Builds & Dynamic Play serves: Wade becomes a real
+  pick next to Mina, with no button over 36% of his damage. Strategic Crunch
+  serves: Hook for the pack or Cross and finishers for the priority target is
+  now a choice with weight. Comradery trades a little: he takes a bigger
+  share of a fixed pool of enemy health, so the other three heroes' totals
+  drop. Clarity: neutral, but his numbers on screen are 2.5 to 8 times
+  bigger.
+- **Why:** Noah's call (Dec 24): "make Wade deal similar DPS/damage to
+  Mina". Instance sim, seeds 1 to 8, with Volgore, Isaac and Zephyr:
+  - Total a run: Mina 206,941; Wade 71,026 before, 198,967 after (4% under).
+  - Trash damage a second: Mina 342; Wade 58 before, 250 after.
+  - Boss-fight damage a second: Mina 111; Wade 57 before, 231 after.
+  - Boss kills (Juggernaut, Brood Overlord, Altar Fiend): Mina's crew 99,
+    90, 121 s; Wade's 106, 137, 131 s before, 59, 86, 67 s after.
+  - Runs won: 8 of 8 in all three, no deaths. Over 104 seeds (1 to 104):
+    Mina 2 wipes, Wade before 5, Wade after 6; nearly all start with Isaac
+    dying.
+  Calls made here, for review:
+  - Matching her total while she stays ahead on packs means he is about
+    twice her damage in boss fights, and the last boss falls in about half
+    the time. If that is too fast, lower Liver Shot and Power Shot first.
+  - A Hook of 200 with a Cross of 135 also matched her total. Rejected: it
+    made the Hook his best punch on one target too, against Noah's "the
+    Cross is his biggest single-target hit".
+  - Guard and 2-3-2 were scaled with the rest, but the CPU almost never uses
+    one and has not taken the other, so they are untested.
+  - The CPU plays both heroes; a player's Wade or Mina may land elsewhere.
+- **Status:** Built, needs review (requested by Noah; the values are not
+  Noah's)
+- **Where:** `include/config/WadeConfig.h`, `docs/design/wade-kit.md`,
+  `assets/text/en.txt`; the per-hit log behind the target counts is in
+  `tests/sim_metrics.h`
+
+---
+
 ## 2026-12-24: Loading a run no longer drops players from the host
 - **Decision:** while a client reads a run's art (about 7 s on a fast PC, on
   its main thread) it answers the server after each sheet, so the server

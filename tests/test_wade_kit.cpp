@@ -377,7 +377,7 @@ void test_CalledCombo() {
   std::cout << "  CalledCombo ok\n";
 }
 
-// Worn Down: body shots stack it, the Liver Shot cashes it in (25 + 15 a
+// Worn Down: body shots stack it, the Liver Shot cashes it in (125 + 75 a
 // stack), and it falls off 8 s after the last body shot.
 void test_LiverShotCashesWornDown() {
   for (int stacks : {0, 3, 5}) {
@@ -665,7 +665,7 @@ void test_ComboRewards() {
     w.throwNow(Wb, 2);
     assert(w.note("combo.completed.2-3-2") == 1.0f);
     const float execute = w.note("combo.232.execute");
-    // 3% of 2000 = 60, plus 8% of (1400 + the two punches) capped at 150.
+    // 3% of 2000 = 60, plus 8% of (1400 + the two punches), under both caps.
     assert(execute >= 60.0f + 112.0f - 1.0f &&
            execute <= 60.0f + W::COMBO_232_MISSING_CAP + 0.01f);
   }
