@@ -207,7 +207,7 @@ public:
       punch(ctx, s, L);
       break;
     case F:
-      powerShot(sys, self, s, ctx.dirX, ctx.dirY, false);
+      powerShot(sys, self, s, ctx.dirX, ctx.dirY);
       break;
     case D:
       step(ctx, s);
@@ -235,6 +235,12 @@ public:
     // The head and body forms of a punch share a cooldown, except the
     // Cross, which has none (Noah, Dec 23): the Body Cross keeps its own
     // and neither one touches the other's.
+    // The Final Round (Noah, Dec 24): his cooldowns and GCD are halved.
+    if (s.finalMs > 0.0f) {
+      if (slot != ULT && slot != 0)
+        self.cooldownMs[slot] *= W::FINAL_ROUND_COOLDOWN_SCALE;
+      self.gcdMs *= W::FINAL_ROUND_GCD_SCALE;
+    }
     const int pair = partner(slot);
     if (pair >= 0)
       self.cooldownMs[pair] = self.cooldownMs[slot];
@@ -266,9 +272,9 @@ public:
       return s.gas >= gasFor(s, L);
     case F:
       // The Cross's proc makes it free: no momentum to pay, so no gate.
-      return (s.finalMs > 0.0f || s.momentum >= W::ON_TOP ||
+      return (s.momentum >= W::ON_TOP ||
               (s.procs & Arena::Tuning::WADE_PROC_POWER_FREE)) &&
-             s.gas >= cost(s, W::POWER_GAS);
+             s.gas >= W::POWER_GAS;
     case D:
       return s.stepCharges > 0 && s.gas >= W::STEP_GAS;
     default:
@@ -325,7 +331,9 @@ public:
     // Up to 3 s, or until the gas runs out: then he lets go.
     if (self.chargeMs >= W::GUARD_MAX_MS || s.gas <= 0.0f) {
       self.chargeSlot = -1;
-      self.cooldownMs[SR] = W::GUARD_COOLDOWN_MS;
+      self.cooldownMs[SR] = W::GUARD_COOLDOWN_MS *
+                            (s.finalMs > 0.0f ? W::FINAL_ROUND_COOLDOWN_SCALE
+                                              : 1.0f);
       releaseGuard(sys, self, s, ctx.dirX, ctx.dirY);
     }
   }
@@ -364,7 +372,7 @@ public:
       }
     }
     // Every 5% of his health a hit takes swings the momentum back.
-    if (s.finalMs <= 0.0f && taken > 0.0f) {
+    if (taken > 0.0f) {
       const float share = taken / std::max(1.0f, self.maxHealth);
       addMomentum(s, -W::MOMENTUM_HIT_PER_5PCT * (share / 0.05f));
     }
@@ -399,6 +407,8 @@ public:
     s.countCooldownMs = W::COUNT_COOLDOWN_MS;
     s.sitting = false;
     s.guarding = false;
+    if (s.finalMs > 0.0f)
+      sys.kitSpan(self.id, ULT, false, "knocked down");
     s.finalMs = 0.0f;
     self.chargeSlot = -1;
     self.intangibleMs = std::max(self.intangibleMs, W::COUNT_MS + 500.0f);
@@ -445,10 +455,12 @@ public:
 
     // The round clock counts combat time only.
     const bool inCombat = now - s.lastCombatMs <= W::COMBAT_MS;
-    if (inCombat && s.finalMs <= 0.0f && !s.sitting) {
+    if (inCombat && !s.sitting) {
       s.roundClockMs += dtMs;
       sys.kitNote(self.id, "round.combatSeconds", secs);
     }
+    if (s.finalMs > 0.0f && s.finalMs <= dtMs)
+      sys.kitSpan(self.id, ULT, false, "ran out");
     s.finalMs = std::max(0.0f, s.finalMs - dtMs);
     s.bellMs = std::max(0.0f, s.bellMs - dtMs);
     s.slipMs = std::max(0.0f, s.slipMs - dtMs);
@@ -462,9 +474,7 @@ public:
     }
     // Momentum drifts to the back foot as he tires.
     const float f = fatigue(s);
-    if (s.finalMs > 0.0f) {
-      s.momentum = std::max(s.momentum, W::ON_TOP);
-    } else if (f > 0.0f && inCombat) {
+    if (f > 0.0f && inCombat) {
       const float drift =
           W::MOMENTUM_DRIFT_START +
           (W::MOMENTUM_DRIFT_FULL - W::MOMENTUM_DRIFT_START) * f;
@@ -534,9 +544,7 @@ private:
 
   // ---- the systems ------------------------------------------------------
   static float fatigue(const State &s) {
-    if (s.finalMs > 0.0f)
-      return 0.0f; // The Final Round: he does not tire
-    if (s.spent)
+    if (s.spent && s.finalMs <= 0.0f)
       return 1.0f;
     return std::clamp((s.roundClockMs - W::FATIGUE_START_MS) /
                           (W::FATIGUE_FULL_MS - W::FATIGUE_START_MS),
@@ -550,11 +558,6 @@ private:
   static void addMomentum(State &s, float amount) {
     s.momentum =
         std::clamp(s.momentum + amount, -W::MOMENTUM_MAX, W::MOMENTUM_MAX);
-    if (s.finalMs > 0.0f)
-      s.momentum = std::max(s.momentum, W::ON_TOP);
-  }
-  static float cost(const State &s, float gas) {
-    return s.finalMs > 0.0f ? gas * W::FINAL_ROUND_GAS_COST : gas;
   }
   static float gasFor(const State &s, Punch p) {
     float g = 0.0f;
@@ -582,7 +585,7 @@ private:
     default:
       break;
     }
-    return cost(s, g);
+    return g;
   }
   static bool inFront(const Player &self, float x, float y) {
     const float ax = self.aimX - self.x, ay = self.aimY - self.y;
@@ -829,9 +832,6 @@ private:
       }
     }
     rollProc(sys, self, s, p);
-    if (called && s.finalMs > 0.0f) {
-      powerShot(sys, self, s, ctx.dirX, ctx.dirY, true);
-    }
   }
 
   void hook(AbilityContext &ctx, State &s) {
@@ -885,46 +885,25 @@ private:
                       punchDamage(s, H, id, W::HOOK_DAMAGE) * mult,
                       DamageFlag::Melee);
     }
-    if (called && s.finalMs > 0.0f) {
-      powerShot(sys, self, s, ctx.dirX, ctx.dirY, true);
-    }
   }
 
   void powerShot(AbilitySystem &sys, Player &self, State &s, float dirX,
-                 float dirY, bool free) {
+                 float dirY) {
     using namespace Arena::Tuning;
-    // `free`: the one The Final Round's called combination ends in. It
-    // leaves the procs alone.
     bool harder = false;
-    if (!free) {
-      if (s.procs & WADE_PROC_POWER_FREE) {
-        s.procs &= ~WADE_PROC_POWER_FREE; // no momentum spent
-        sys.kitNote(self.id, "proc.spent.cross");
-      } else if (s.finalMs <= 0.0f) {
-        addMomentum(s, -W::POWER_MOMENTUM);
-      }
-      if (s.procs & WADE_PROC_POWER_HARD) {
-        s.procs &= ~WADE_PROC_POWER_HARD;
-        harder = true;
-        sys.kitNote(self.id, "proc.spent.jab");
-      }
-      s.gas = std::max(0.0f, s.gas - cost(s, W::POWER_GAS));
+    if (s.procs & WADE_PROC_POWER_FREE) {
+      s.procs &= ~WADE_PROC_POWER_FREE; // no momentum spent
+      sys.kitNote(self.id, "proc.spent.cross");
+    } else {
+      addMomentum(s, -W::POWER_MOMENTUM);
     }
+    if (s.procs & WADE_PROC_POWER_HARD) {
+      s.procs &= ~WADE_PROC_POWER_HARD;
+      harder = true;
+      sys.kitNote(self.id, "proc.spent.jab");
+    }
+    s.gas = std::max(0.0f, s.gas - W::POWER_GAS);
     self.castVariant = Arena::WadeForm::Uppercut;
-    if (free) {
-      // A called combination in The Final Round ends in one: tell clients.
-      GameEventPacket cast;
-      cast.kind = GameEventKind::AbilityCast;
-      cast.sourceId = self.id;
-      cast.x = self.x;
-      cast.y = self.y;
-      cast.x2 = self.x + dirX * 100.0f;
-      cast.y2 = self.y + dirY * 100.0f;
-      cast.value = W::POWER_WINDUP_MS + 200.0f;
-      cast.param = static_cast<uint8_t>(F);
-      cast.extraId = Arena::WadeForm::Uppercut;
-      sys.emit(cast);
-    }
     // Planted for the wind-up.
     self.forcedVx = self.forcedVy = 0.0f;
     self.forcedGhost = false;
@@ -1174,9 +1153,9 @@ private:
     self.castVariant = Arena::WadeForm::FinalRound;
     s.finalMs = W::FINAL_ROUND_MS;
     s.spent = true; // when it ends: fully tired until the corner
-    s.momentum = std::max(s.momentum, W::ON_TOP);
     sys.fxBurst(self.x, self.y, 120.0f, VfxTheme::Holy);
     sys.kitNote(self.id, "finalRound.casts");
+    sys.kitSpan(self.id, ULT, true, "The Final Round");
   }
 
   void knockout(AbilitySystem &sys, Player &self, State &s) {
