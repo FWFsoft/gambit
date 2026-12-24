@@ -236,6 +236,11 @@ a message. Download the zip CI built for the latest main instead (needs the
 gh run download "$(gh run list --repo FWFsoft/gambit --workflow build.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')" --repo FWFsoft/gambit --pattern 'AlienArena-windows-*'
 ```
 
+To host a co-op run from your own Linux PC, and play on it too, run
+`tools/host/coop.sh`, then `tools/host/coop.sh --play`. It needs no root: it
+builds main, starts the server and prints the address and the matching Windows
+zip. See `tools/host/README.md`.
+
 To host from a Linux box (Debian/Ubuntu) that should always be up for
 testers, run `tools/host/setup.sh` once: it builds the server, installs it
 as a systemd service that starts on boot and restarts on a crash (running

@@ -42,7 +42,7 @@ check_platform() {
   . /etc/os-release
   case " ${ID:-} ${ID_LIKE:-} " in
     *" debian "* | *" ubuntu "*) ;;
-    *) die "Unsupported distro '${ID:-unknown}'. Debian and Ubuntu (and derivatives) are supported. On another distro, install the build dependencies by hand and follow PLAYTEST.md to run ./build/Server --instance." ;;
+    *) die "Unsupported distro '${ID:-unknown}'. Debian and Ubuntu (and derivatives) are supported. On another distro, host from your own account with tools/host/coop.sh." ;;
   esac
   [ -d /run/systemd/system ] || die "systemd is not running as init on this machine, so a service cannot be set up. (In a container, start it with systemd as PID 1.)"
   command -v systemctl >/dev/null || die "systemctl not found."
@@ -74,10 +74,22 @@ check_port() {
 }
 
 # --- address ----------------------------------------------------------------
+# This machine's full Tailscale name (my-pc.my-net.ts.net), or nothing when
+# Tailscale is not connected or its network has no MagicDNS.
+tailscale_name() {
+  tailscale status --json 2>/dev/null | python3 -c '
+import json, sys
+s = json.load(sys.stdin)
+if s.get("BackendState") == "Running" and (s.get("CurrentTailnet") or {}).get("MagicDNSEnabled"):
+    print((s.get("Self") or {}).get("DNSName", "").rstrip("."))
+' 2>/dev/null || true
+}
+
 print_address() {
-  local ts_ip="" lan_ip=""
+  local ts_ip="" ts_name="" lan_ip=""
   if command -v tailscale >/dev/null 2>&1; then
     ts_ip="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+    ts_name="$(tailscale_name)"
   fi
   if [ -z "$ts_ip" ] && command -v ip >/dev/null 2>&1; then
     lan_ip="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"
@@ -85,8 +97,9 @@ print_address() {
   echo
   echo "Testers join with this address:"
   if [ -n "$ts_ip" ]; then
-    echo "    ${ts_ip}        (Tailscale)"
-    echo "    Windows: Client.exe, Settings, Host address: ${ts_ip}, then Play, Direct"
+    [ -z "$ts_name" ] || echo "    ${ts_name}        (Tailscale name)"
+    echo "    ${ts_ip}        (Tailscale address: use it if the name is not found)"
+    echo "    Windows: Client.exe, Settings, Host address: ${ts_name:-$ts_ip}, then Play, Direct"
     echo "    Linux/Mac: ./build/Client --connect ${ts_ip}"
   elif [ -n "$lan_ip" ]; then
     echo "    ${lan_ip}        (LAN address)"
@@ -143,20 +156,26 @@ setup_vcpkg() {
   fi
 }
 
-build_server() {
-  BUILD_DIR="${CACHE_DIR}/build"
-  say "Building the server (this takes a while the first time; later updates reuse the cache)"
-  local jobs mem_gb
+# compile <source dir> <build dir> <target>...
+compile() {
+  local src="$1" build="$2" jobs mem_gb
+  shift 2
   jobs="$(nproc)"
   mem_gb="$(awk '/MemAvailable/ {printf "%d", $2/1048576}' /proc/meminfo)"
   # About 1.5 GB per compile job keeps small machines from running out of memory.
   if [ "$mem_gb" -lt $((jobs * 3 / 2)) ]; then jobs=$(( mem_gb * 2 / 3 )); fi
   if [ "$jobs" -lt 1 ]; then jobs=1; fi
   # No Groot2 publisher on a host: it needs ZeroMQ and the server does not.
-  cmake -S "${REPO_DIR}" -B "${BUILD_DIR}" \
+  cmake -S "${src}" -B "${build}" \
     -DCMAKE_TOOLCHAIN_FILE="${VCPKG_DIR}/scripts/buildsystems/vcpkg.cmake" \
     -DGAMBIT_WITH_GROOT=OFF
-  cmake --build "${BUILD_DIR}" --target Server --parallel "${jobs}"
+  cmake --build "${build}" --target "$@" --parallel "${jobs}"
+}
+
+build_server() {
+  BUILD_DIR="${CACHE_DIR}/build"
+  say "Building the server (this takes a while the first time; later updates reuse the cache)"
+  compile "${REPO_DIR}" "${BUILD_DIR}" Server
   [ -x "${BUILD_DIR}/Server" ] || die "Build finished but ${BUILD_DIR}/Server is missing."
 }
 
@@ -281,6 +300,9 @@ do_status() {
   print_address
   print_firewall_hint
 }
+
+# tools/host/coop.sh sources this file for the functions above.
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then return 0; fi
 
 case "${1:-install}" in
   install | --install) do_install ;;

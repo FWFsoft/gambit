@@ -1348,6 +1348,17 @@ target_include_directories(test_direct_join PRIVATE include tests)
 target_link_libraries(test_direct_join PRIVATE spdlog::spdlog ${ENET_LIBRARY})
 add_test(NAME DirectJoin COMMAND test_direct_join)
 
+add_executable(test_loading_keepalive
+    tests/test_loading_keepalive.cpp
+    src/transport/ENetTransport.cpp
+    src/transport/ENetServerTransport.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_loading_keepalive SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_loading_keepalive PRIVATE include tests)
+target_link_libraries(test_loading_keepalive PRIVATE spdlog::spdlog ${ENET_LIBRARY})
+add_test(NAME LoadingKeepAlive COMMAND test_loading_keepalive)
+
 # The first instance (docs/design/INSTANCE_0.md) as the engine loads it
 add_executable(test_instance_map
     tests/test_instance_map.cpp

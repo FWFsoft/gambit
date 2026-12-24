@@ -35,7 +35,7 @@ jobs:
         fetch-depth: 0
 
     - name: shellcheck
-      run: shellcheck tools/host/setup.sh
+      run: shellcheck -x tools/host/setup.sh tools/host/coop.sh
 
     - name: Restore the vcpkg binary cache
       uses: actions/cache@v4
@@ -122,6 +122,21 @@ jobs:
 
     - name: Uninstall again is a no-op
       run: tools/host/setup.sh --uninstall
+
+    # coop.sh runs the server as the user, with no root, from main.
+    - name: Co-op script starts a server, and a second run leaves it alone
+      run: |
+        sudo loginctl enable-linger "$USER"
+        export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+        timeout 20 bash -c 'until systemctl --user show-environment >/dev/null 2>&1; do sleep 1; done'
+        tools/host/coop.sh
+        ss -lun | grep ':1234 '
+        old="$(systemctl --user show -p MainPID --value gambit-coop)"
+        tools/host/coop.sh | tee again.log
+        grep 'already running' again.log
+        test "$old" = "$(systemctl --user show -p MainPID --value gambit-coop)"
+        tools/host/coop.sh --stop
+        if ss -lun | grep ':1234 '; then echo "port still bound"; exit 1; fi
 
     - name: Logs on failure
       if: failure()

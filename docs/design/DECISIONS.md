@@ -64,6 +64,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Loading a run no longer drops players from the host
+- **Decision:** while a client reads a run's art (about 7 s on a fast PC, on
+  its main thread) it answers the server after each sheet, so the server
+  keeps its place. Nothing the game hears is acted on until loading is done.
+- **Pillars:** Comradery in Competition: friends stay in the run they started
+  together. Clarity: no "Connection lost" at the start of a run.
+- **Why:** a server drops a client that is silent for 5 s or more. In the
+  first two-client test on one PC both players were dropped as the run began.
+  Rejected: a longer server timeout, which would leave a hero whose player
+  really is gone standing idle for longer before a CPU takes over. The screen
+  still stands still while it loads; loading in the background is a bigger
+  change.
+- **Status:** Built, needs review
+- **Where:** `INetworkTransport::keepAlive`, `TextureManager::onLoaded`,
+  `src/client_main.cpp`, `tests/test_loading_keepalive.cpp`
+
 ## 2026-12-24: Wade's The Final Round is his rotation at double speed (Noah's design)
 - **Decision:** The Final Round (R) is now 12 s of halved cooldowns and a
   halved GCD (0.6 s to 0.3 s), and nothing else. Every cooldown that starts
@@ -105,6 +121,24 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   viewer's damage chart (`tools/sim_charts/index.html`)
 
 ---
+
+## 2026-12-24: Host a co-op run from your own Linux PC, without root
+- **Decision:** `tools/host/coop.sh` builds main in its own clone, runs
+  `./Server --instance` on UDP 1234 as a user service, and prints the
+  Tailscale name (or address) to give the others and which Windows zip matches
+  the build. `--play` opens the host's own game in admin mode, so two people
+  can start and CPU heroes take the other seats. Running it again never
+  restarts a server that is up; `--update` does. `setup.sh` prints the
+  Tailscale name too.
+- **Pillars:** Tooling only. Supports Comradery in Competition: two friends
+  can get into a run together without anyone typing a server command.
+- **Why:** `setup.sh` is for an always-on Debian box: it needs root and apt,
+  and the first host's PC runs Arch. The server never moves to a newer main by
+  itself, because every player needs the same build and main moves daily. It
+  does not start on a PC with a public internet address.
+- **Status:** Built, needs review
+- **Where:** `tools/host/coop.sh`, `tools/host/setup.sh`,
+  `tools/host/README.md`, `.github/workflows/host-setup.yml`
 
 ## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
 - **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2
