@@ -217,7 +217,7 @@ const charts = [];       // { svg, x2px, px2x, cursor, tipRows(i) }
 // kind "level": a state sampled each second (fraction or count), smoothed.
 // raw: drawn as recorded, never smoothed (so a one-second dip or spike shows).
 const HERO_CHARTS = [
-  { key: "damage", title: "Damage per second", note: "Damage dealt to enemies. Shaded, with a dashed start line: an ultimate window (Wade's The Final Round), in its hero's colour", kind: "rate" },
+  { key: "damage", title: "Damage per second", note: "Damage dealt to enemies. Shaded, with a dashed start line and R: an ultimate window (Wade's The Final Round), in its hero's colour. Untick the other heroes to read one hero's spike", kind: "rate" },
   { key: "heal", title: "Healing per second", note: "Effective healing (overheal excluded)", kind: "rate" },
   { key: "threat", title: "Threat per second", note: "Threat generated", kind: "rate" },
   { key: "poise", title: "Poise damage per second", note: "Poise taken off enemies", kind: "rate" },
@@ -583,8 +583,10 @@ function lineChart(grid, def, lines, wide) {
         fill: `var(${run.color[e.hero]})`, "fill-opacity": 0.16 }, svg);
       el("line", { x1: x(a), x2: x(a), y1: m.t, y2: H - m.b, stroke: `var(${run.color[e.hero]})`,
         "stroke-width": 1.5, "stroke-dasharray": "3 2" }, svg);
+      // The full name where the band has room for it (one pull), else "R".
+      const wide = x(b) - x(a) >= 130;
       const lab = el("text", { x: x(a) + 3, y: m.t + 11, style: `fill:var(${run.color[e.hero]});font-size:11px;font-weight:600` }, svg);
-      lab.textContent = `${e.hero}: ${e.what}`;
+      lab.textContent = wide ? `${e.hero}: ${e.what}` : "R";
     }
   }
   for (const ln of lines) {
