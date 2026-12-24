@@ -1324,8 +1324,9 @@ void ArenaView::drawScrapTracker() {
                   1.5f);
   dl->AddLine(ImVec2(cx - 4.0f, cy - 2.0f), ImVec2(cx + 5.0f, cy - 1.0f),
               IM_COL32(255, 220, 160, 200), 1.5f);
-  const std::string count = Text::fmt(
-      Text::Id::HudScrapCarried, {{"scrap", static_cast<int>(mp->scrapCarried)}});
+  const std::string count =
+      Text::fmt(Text::Id::HudScrapCarried,
+                {{"scrap", static_cast<int>(mp->scrapCarried)}});
   text(dl, ImVec2(a.x + 36.0f, a.y + 5.0f), IM_COL32(255, 200, 110, 255), 16.0f,
        count.c_str(), false);
 }
