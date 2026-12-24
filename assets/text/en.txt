@@ -864,6 +864,7 @@ hud.bar.infusions_in_pack = Infusions in pack: {count}
 hud.bar.suit_scores_pad = [BACK] suit   [Y] scores
 hud.bar.suit_scores_pad_twelve = [BACK] tap: suit   [BACK] hold: scores
 hud.bar.suit_scores = [B] suit   [O] scores
+hud.scrap_carried = {scrap}
 hud.top.crash_site = CRASH SITE
 hud.top.round = ROUND {round} / {rounds}     {time}
 hud.top.night = NIGHT {night}     {time}
@@ -1327,7 +1328,6 @@ world.hellbrand_cure = stand in the Flaying Sweep
 world.cast.volley = VOLLEY - INTERRUPT
 world.cast.rally = RALLY
 world.cast.atrophy = TOXIC ATROPHY - INTERRUPT
-world.scrap_carried = SCRAP {scrap}
 
 # The run recap, after a won run's ending title.
 run_recap.title = RUN COMPLETE

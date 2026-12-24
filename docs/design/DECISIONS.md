@@ -84,6 +84,29 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Scrap count moves to a corner tracker
+- **Decision:** the scrap you carry is shown as a small tracker (a scrap
+  icon and a number) in the top left corner, at (10, 10) in the 1280x720
+  layout, above the crew frames. It is hidden at zero. The count no longer
+  floats over heroes. The carried bundle over a hero at 10 or more scrap
+  stays, without a number, because it still shows who is slowed. Nothing
+  about what scrap does, drop sizes, the heavy-load slow or banking changed.
+- **Pillars:** Clarity: Noah's full playthrough (2026-12-24) found the
+  floating count added to the clutter; a resource you track belongs in one
+  fixed place, as in a strategy game. The slowed state is still readable at
+  a glance from the bundle.
+- **Why:** top left as the first guess (Noah's suggestion). The crew frames
+  start at y=92 and the status bar is centred, so the corner is free. The
+  tracker shows your own count only; before, you could read a crewmate's
+  count over their head. That is a small loss of information about others,
+  taken to cut clutter; the bundle still tells you they are heavy.
+- **Status:** Built, needs review
+- **Where:** src/ArenaHud.cpp (drawScrapTracker), src/ArenaView.cpp
+  (drawOverhead), include/TextKeys.def and assets/text/en.txt
+  (`hud.scrap_carried` replaces `world.scrap_carried`)
+
+---
+
 ## 2026-12-24: Wade's damage raised to about Mina's (first pass)
 - **Decision:** Wade's damage numbers go up so a run's total comes close to
   Mina's. Old to new: Pawing Jab 8 to 20, Jab 14 to 60, Cross 30 to 185,
