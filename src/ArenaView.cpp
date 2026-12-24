@@ -5434,13 +5434,6 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                           IM_COL32(20, 14, 10, 255), 3.0f);
         dl->AddRectFilled(a, b, IM_COL32(176, 112, 54, 255), 2.0f);
       }
-      char load[24];
-      std::snprintf(load, sizeof load, "%s",
-                    Text::fmt(Text::Id::WorldScrapCarried,
-                              {{"scrap", static_cast<int>(mp->scrapCarried)}})
-                        .c_str());
-      text(dl, ImVec2(c.x, c.y - 34.0f), IM_COL32(255, 200, 110, 255), 11.0f,
-           load);
     }
   }
 

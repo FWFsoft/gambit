@@ -438,6 +438,7 @@ class ArenaView {
   bool plateTargetIsEnemy = true;
   std::unordered_map<uint8_t, float> plateEffectMs;
   void drawStatusBar();
+  void drawScrapTracker();
   void drawInstanceBar();  // an instance run (INSTANCE_0.md)
   void drawScoreboard(bool expanded);
   // Live meters under the scoreboard (MeterBook.h). Each window shows one
