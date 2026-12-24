@@ -21,6 +21,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Instance 0 is an underground Venoxarid cult (Noah's call)
+- **Decision:** the ship crashes through the ceiling of a Venoxarid cult. They
+  take it as a sign and carry the warp drive to their altar while the crew is
+  out for a few hours. Their god is real. Prisoners wear tatters, are kept
+  vague, and may include other genera. This replaces the street gang in a
+  sealed Coalition station. The setting now lives in `SETTING.md`, and
+  `CLAUDE.md` points to it.
+- **Pillars:** Clarity: the first enemies are plainly evil, and the way down
+  has one plain goal. No gameplay changes.
+- **Why:** the old story was written without the "On Setting" doc and missed
+  its tone. Meeting truly evil aliens first sets up the crew's misreadings in
+  the city. Rejected: a gang chop shop, where the crew would misread the
+  very first enemies. The map in the game still shows the old story.
+- **Status:** Direction accepted (Noah); the written docs need review
+- **Where:** `SETTING.md`, `INSTANCE0_NARRATIVE.md`, `CLAUDE.md`
+
 ## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
 - **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2
   can land their second Cross inside the 1.2 s combo window. It stays on

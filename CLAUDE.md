@@ -40,6 +40,21 @@ Rules for agents:
 - **Self-check.** Before finishing gameplay work, run the `/design-review`
   skill on your change.
 
+## Setting and Tone (read before any story, copy, map or art work)
+
+Read `docs/design/SETTING.md` before you write or design anything a player
+sees. The short version:
+
+- **Tone:** an 80s action movie in a cyberpunk-adjacent galaxy. Cocky,
+  optimistic heroes; personal stakes; street-brawl combat; dark humour from a
+  crew that misreads who the bad guys are.
+- **Premise:** ex-Vultures of the Talon Assembly defy orders, enter a Blue
+  Zone (Sector 9) and crash on the Umbra Coalition's home planet.
+- **Instance 0:** the ship crashes into an underground Venoxarid cult. Story:
+  `docs/design/INSTANCE0_NARRATIVE.md`.
+- **Don't invent canon.** Mark new names and plot points *(proposed)* until a
+  human accepts them.
+
 ## In-Game Art (read before making or changing any sprite)
 
 The look and the rules are in `docs/design/ART_DIRECTION.md`. The short
