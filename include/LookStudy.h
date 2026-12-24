@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -25,6 +26,28 @@ inline bool on(const char* name) {
 inline bool hideShip() {
   static const bool hide = std::getenv("GAMBIT_HIDE_SHIP") != nullptr;
   return hide;
+}
+
+// "value": the floor steps back and the bodies step forward, so the crew is
+// brighter than the ground beside it (ART_DIRECTION.md). GAMBIT_VALUE=
+// "floor,pool,sight,hero,enemy" overrides the numbers while tuning.
+struct Value {
+  float floor = 0.55f;  // times the floor's base values
+  float pool = 0.35f;   // times the light each hero carries
+  float sight = 0.60f;  // times the wide light over what the crew can see
+  float hero = 0.55f;   // light added to a hero's own colours (ink stays black)
+  float enemy = 0.25f;
+};
+inline const Value& value() {
+  static const Value v = [] {
+    Value r;
+    if (!on("value")) return Value{1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
+    if (const char* e = std::getenv("GAMBIT_VALUE")) {
+      std::sscanf(e, "%f,%f,%f,%f,%f", &r.floor, &r.pool, &r.sight, &r.hero, &r.enemy);
+    }
+    return r;
+  }();
+  return v;
 }
 
 inline float hash(uint32_t n) {
@@ -72,7 +95,7 @@ inline std::vector<Decal> decals() {
   spot(Oil, 5.5f, 3.2f, 2.4f);
   spot(Oil, -5, 4.0f, 1.6f);
   spot(Scorch, 13, -7, 2.6f);
-  // What the gang cut off her, dragged out through the gap to the yard.
+  // What the cult cut off her, dragged out through the gap to the yard.
   line(Drag, 5, 1.5f, 24, 0.5f, 0.8f);
   line(Drag, 23, 0.5f, 47, -0.8f, 0.8f);
   line(Drag, 46, -0.8f, 66, -5, 0.8f);
@@ -81,6 +104,8 @@ inline std::vector<Decal> decals() {
   line(Drag, 65, -5, 104, 2, 0.8f);
   line(Drag, 103, 2, 160, -5, 0.8f);
   line(Drag, 159, -5, 200, -5, 0.8f);
+  // The shrine floor she came down on: their mark, under her.
+  spot(Crest, 1.0f, 3.4f, 6.5f);
   // The yard: whose ground this is, and what they do on it.
   spot(Crest, 52, -1, 3.0f);
   spot(Crest, 74, 9, 3.4f);

@@ -70,6 +70,7 @@ ImTextureID textureId(const Texture* texture) {
 struct LookState {
   PresentationLayer* layer = nullptr;  // null: the look is off this frame
   bool shadowChannel = false;  // entity pass: shadows have a channel of their own
+  float bodyLift = 0.0f;  // LookStudy "value": light added to a body's colours
 };
 LookState look;
 
@@ -88,6 +89,11 @@ constexpr ImU32 SELECTED_RIM = IM_COL32(240, 246, 255, 235);
 
 void addCallback(const ImDrawList*, const ImDrawCmd*) {
   PresentationLayer::blendAdd();
+}
+// LookStudy "value": the same, but it leaves the emissive mask alone, so a lit
+// body does not bloom.
+void addMatteCallback(const ImDrawList*, const ImDrawCmd*) {
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
 }
 // Light added over what was just drawn, then back to the scene's blend.
 void beginAdd(ImDrawList* dl) { dl->AddCallback(addCallback, nullptr); }
@@ -125,6 +131,13 @@ struct ShadowScope {
   }
   ShadowScope(const ShadowScope&) = delete;
   ShadowScope& operator=(const ShadowScope&) = delete;
+};
+
+// LookStudy "value": sprites drawn inside this scope are lit by `amount`.
+ImU32 multiplyColor(ImU32 a, ImU32 b);
+struct BodyLift {
+  explicit BodyLift(float amount) { look.bodyLift = look.layer ? amount : 0.0f; }
+  ~BodyLift() { look.bodyLift = 0.0f; }
 };
 
 // Draw a sprite cell standing on `feet`. The quad is scaled and rotated
@@ -166,6 +179,15 @@ void drawSprite(ImDrawList* dl, const Texture* texture, int srcX, int srcY,
                    bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0), ImVec2(u1, v1),
                    ImVec2(u0, v1), color);
   endMatte(dl);
+  if (look.bodyLift > 0.0f && (color >> IM_COL32_A_SHIFT) == 255) {
+    const int k = static_cast<int>(255 * std::min(1.0f, look.bodyLift));
+    dl->AddCallback(addMatteCallback, nullptr);
+    dl->AddImageQuad(textureId(texture), topLeft, topRight, bottomRight,
+                     bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0),
+                     ImVec2(u1, v1), ImVec2(u0, v1),
+                     multiplyColor(color, IM_COL32(k, k, k, 255)));
+    endAdd(dl);
+  }
   if (light != 0) {
     beginAdd(dl);
     dl->AddImageQuad(textureId(texture), topLeft, topRight, bottomRight,
@@ -1669,7 +1691,7 @@ void ArenaView::collectLights(
     bool hidden = (state.flags & PlayerFlags::Hidden) != 0;
     add(id == me ? local.x : view.x, id == me ? local.y : view.y,
         L::PLAYER_POOL_RADIUS, warm,
-        L::PLAYER_POOL_STRENGTH * (hidden ? L::HIDDEN_POOL_SCALE : 1.0f));
+        L::PLAYER_POOL_STRENGTH * LookStudy::value().pool * (hidden ? L::HIDDEN_POOL_SCALE : 1.0f));
   }
 
   // LookStudy "air": the wreck's fires light the ground she lies on.
@@ -1701,7 +1723,7 @@ void ArenaView::collectLights(
       ambientAt(source.x, source.y, tint, scale);
       out.push_back({source.x, source.y - liftAt(source.x, source.y), radius,
                      tint.r, tint.g, tint.b,
-                     C::SIGHT_LIGHT_STRENGTH * scale, 1.0f});
+                     C::SIGHT_LIGHT_STRENGTH * LookStudy::value().sight * scale, 1.0f});
     }
   }
 
@@ -2670,6 +2692,7 @@ static void drawFuryOoze(ImDrawList* dl, ImVec2 feet, float t, uint32_t seed,
 
 void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
                            float worldX, float worldY, bool isLocal) {
+  BodyLift lift(LookStudy::value().hero);
   const PlayerState& state = view.state;
   if (state.characterId == 0) return;  // still choosing a character
   const CharacterSprite* sprite = characterSprite(state.characterId);
@@ -3520,6 +3543,7 @@ void ArenaView::drawTrainingDummy(ImDrawList* dl,
 }
 
 void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
+  BodyLift lift(LookStudy::value().enemy);
   Arena::EnemyKind kind = static_cast<Arena::EnemyKind>(view.state.type);
   if (static_cast<int>(kind) >= static_cast<int>(Arena::EnemyKind::Count)) {
     return;

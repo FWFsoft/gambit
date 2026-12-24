@@ -95,6 +95,7 @@ uniform vec3 study;            // floor on, story on, wall (cliff) layer
 uniform sampler2D materialMap; // one texel per tile: its material layer
 uniform sampler2D wallMap;     // one texel per tile: distance to a wall
 uniform sampler2D meanColour;  // one texel per material: its mean colour
+uniform sampler2D cultMark;    // the cult's mark: paint coverage
 uniform vec2 gridSize;
 uniform float gridCentreY;
 uniform int markCount;
@@ -149,7 +150,8 @@ vec3 blendedGround(out vec3 det) {
     return col;
 }
 // Marks on the ground: rgb multiplies the ground, a adds pale paint/ash.
-vec4 groundMarks() {
+vec4 groundMarks(out float paint) {
+    paint = 0.0;
     vec2 wp = vec2((Ground.x - Ground.y) * 32.0,
                    (Ground.x + Ground.y) * 16.0 - 16.0 - gridCentreY);
     vec3 mul = vec3(1.0);
@@ -193,22 +195,12 @@ vec4 groundMarks() {
             float r = length(d) / b.z + (n - 0.5) * 1.3;
             float k = 1.0 - smoothstep(0.62, 0.72, r);
             mul *= mix(vec3(1.0), vec3(0.26, 0.28, 0.33), k);
-        } else {                    // the gang's crest, in worn bone paint
-            vec2 u = d / b.z;
-            float ang = atan(u.x, -u.y), rad = length(u);
-            float ring = 1.0 - smoothstep(0.035, 0.06, abs(rad - 0.86));
-            ring *= step(0.35, abs(abs(ang) - 2.2));
-            float claws = 0.0;
-            for (int c = -1; c <= 1; c++) {
-                float t = float(c) * 0.62;
-                vec2 e = mat2(cos(t), -sin(t), sin(t), cos(t)) * (u - vec2(0.0, 0.52));
-                float up = clamp(-e.y / (c == 0 ? 1.22 : 1.0), 0.0, 1.0);
-                float bow = e.x - float(c) * 0.16 * sin(up * 3.1416);
-                claws = max(claws, (1.0 - smoothstep(0.0, 0.025, abs(bow) - 0.12 * (1.0 - up) * smoothstep(0.0, 0.12, up)))
-                                   * step(0.001, up) * step(up, 0.999));
+        } else {                    // the cult's mark (Noah's drawing), worn paint
+            vec2 u = d / b.z * 0.5 + 0.5;
+            if (all(greaterThan(u, vec2(0.0))) && all(lessThan(u, vec2(1.0)))) {
+                float worn = smoothstep(0.24, 0.46, fine * 0.55 + n * 0.5);
+                paint = max(paint, texture(cultMark, u).r * mix(0.25, 1.0, worn));
             }
-            float paint = max(ring, claws) * smoothstep(0.30, 0.52, fine * 0.6 + n * 0.5);
-            pale += 0.075 * paint;
         }
     }
     return vec4(mul, pale);
@@ -255,8 +247,11 @@ void main() {
         base = mix(vec3(lum), ground, floorValue.z);
         detailMul = det;
     }
-    if (study.y > 0.5 && !wallTile) marks = groundMarks();
+    float paint = 0.0;
+    if (study.y > 0.5 && !wallTile) marks = groundMarks(paint);
     base = (floorValue.x + base * floorValue.y) * floorTint * Shade * detailMul;
+    // Dried paint: dark, matte and never glowing, so it is not a telegraph.
+    base = mix(base, vec3(0.085, 0.010, 0.013) * (0.6 + 0.4 * detailMul), paint * 0.9);
     base = base * marks.rgb + marks.a * vec3(0.62, 0.58, 0.50);
 
     vec2 screenUv = gl_FragCoord.xy / viewportSize;
@@ -341,7 +336,8 @@ void TileRenderer::initBatchRenderer() {
   glUniform3f(glGetUniformLocation(shaderProgram, "floorTint"),
               Look::FLOOR_TINT_R, Look::FLOOR_TINT_G, Look::FLOOR_TINT_B);
   glUniform3f(glGetUniformLocation(shaderProgram, "floorValue"),
-              Look::FLOOR_VALUE_MIN, Look::FLOOR_VALUE_RANGE,
+              Look::FLOOR_VALUE_MIN * LookStudy::value().floor,
+              Look::FLOOR_VALUE_RANGE * LookStudy::value().floor,
               Look::FLOOR_SATURATION);
   glUniform3f(glGetUniformLocation(shaderProgram, "floorLight"),
               Look::LIGHT_RANGE, Look::LIGHT_KNEE, Look::LIGHT_ADD);
@@ -351,6 +347,7 @@ void TileRenderer::initBatchRenderer() {
   glUniform1i(glGetUniformLocation(shaderProgram, "materialMap"), 3);
   glUniform1i(glGetUniformLocation(shaderProgram, "wallMap"), 4);
   glUniform1i(glGetUniformLocation(shaderProgram, "meanColour"), 5);
+  glUniform1i(glGetUniformLocation(shaderProgram, "cultMark"), 6);
   glUseProgram(0);
 
   // Create VAO/VBO for dynamic batched rendering
@@ -626,7 +623,7 @@ void TileRenderer::renderBatch() {
                 static_cast<float>(camera->screenHeight));
   }
 
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     glActiveTexture(GL_TEXTURE3 + i);
     glBindTexture(GL_TEXTURE_2D, studyTextures[i]);
   }
@@ -738,6 +735,18 @@ void TileRenderer::buildStudy(const TiledMap& map) {
   upload(studyTextures[0], w, h, GL_R8, GL_RED, material.data(), GL_NEAREST);
   upload(studyTextures[1], w, h, GL_R8, GL_RED, wall.data(), GL_LINEAR);
   upload(studyTextures[2], rows, 1, GL_RGBA8, GL_RGBA, mean.data(), GL_NEAREST);
+
+  SDL_Surface* rawMark = IMG_Load("assets/look_study/cult_mark.png");
+  assert(rawMark && "look study: the cult's mark");
+  SDL_Surface* mark = SDL_ConvertSurfaceFormat(rawMark, SDL_PIXELFORMAT_ABGR8888, 0);
+  SDL_FreeSurface(rawMark);
+  upload(studyTextures[3], mark->w, mark->h, GL_RGBA8, GL_RGBA,
+         static_cast<const uint8_t*>(mark->pixels), GL_LINEAR);
+  SDL_FreeSurface(mark);
+  glBindTexture(GL_TEXTURE_2D, studyTextures[3]);
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glBindTexture(GL_TEXTURE_2D, 0);
 
   constexpr float CLIFF_LAYER = 27.0f;  // generate_planet.py MATERIALS
   const std::vector<LookStudy::Decal> marks = LookStudy::decals();
