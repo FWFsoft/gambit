@@ -1857,6 +1857,15 @@ void ArenaView::collectLights(
 // Ground layer: zone, hazards, telegraphs, objectives
 // ---------------------------------------------------------------------------
 
+// Study: lays everything drawn since `from` flat on the ground around centreY.
+static void layOnGround(ImDrawList* dl, int from, float centreY) {
+  if (!LookStudy::ground()) return;
+  for (int i = from; i < dl->VtxBuffer.Size; i++) {
+    float& y = dl->VtxBuffer[i].pos.y;
+    y = centreY + (y - centreY) * LookStudy::GROUND_SQUASH;
+  }
+}
+
 void ArenaView::drawBlockedEdges(ImDrawList* dl) {
   const TerrainGrid* grid = terrain();
   if (!grid || !grid->active()) return;
@@ -1920,7 +1929,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
           if (grid->levelOf(tx, ty) - grid->levelOf(nx, ny) >= LEDGE_LEVELS) {
             ImVec2 a = corner(tx + side.ax, ty + side.ay);
             ImVec2 b = corner(tx + side.bx, ty + side.by);
-            dl->AddLine(a, b, lip, 1.5f);
+            if (!LookStudy::ground()) dl->AddLine(a, b, lip, 1.5f);
           }
           continue;
         }
@@ -1930,7 +1939,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
         // is a wall: a cliff, a sealed pocket, a building, a landmark.
         bool water = grid->levelOf(nx, ny) <= TerrainGrid::WATER_MAX_LEVEL;
         dl->AddLine(a, b, shadow, 4.0f);
-        dl->AddLine(a, b, water ? foam : rock, 1.75f);
+        if (water || !LookStudy::ground()) dl->AddLine(a, b, water ? foam : rock, 1.75f);
       }
     }
   }
@@ -2087,6 +2096,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
                                 : themeColor(zone.theme, 0.7f * alpha);
     const ImU32 inkEdge = IM_COL32(8, 4, 6, static_cast<int>(190 * alpha));
 
+    const int zoneFrom = dl->VtxBuffer.Size;
     if (zone.variant == Arena::JeffMode::BiomassZone) {
       // Remains of a slain enemy: a glowing heap that pulses brighter as it
       // rots away, so a Jeff can tell what is still worth vacuuming.
@@ -2153,6 +2163,12 @@ void ArenaView::drawGround(ImDrawList* dl) {
       dl->AddCircleFilled(centre, zone.radius * shrink,
                           themeColor(zone.theme, 0.10f * alpha), 40);
     }
+    // The variants above that already draw ovals stay as they are.
+    const bool oval = zone.variant == Arena::JeffMode::BiomassZone ||
+                      zone.variant == Arena::KadeMode::MirrorZone ||
+                      (zone.variant == 2 && !zone.fromEnemy &&
+                       (zone.theme == VfxTheme::Heal || zone.theme == VfxTheme::Steel));
+    if (!oval) layOnGround(dl, zoneFrom, centre.y);
   }
 
   // Telegraphs: where an attack is about to land
@@ -2160,6 +2176,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
   for (const ArenaClient::Fx& f : arena->effects()) {
     if (!inSight(f.x, f.y, f.value)) continue;
     float t = f.ageMs / f.lifeMs;
+    const int warnFrom = dl->VtxBuffer.Size;
     if (f.kind == GameEventKind::TelegraphCircle) {
       ImVec2 centre = toScreen(f.x, f.y);
       dl->AddCircleFilled(centre, f.value, themeColor(f.theme, 0.14f), 40);
@@ -2169,7 +2186,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       dl->AddCircle(centre, f.value, themeRim(f.theme, 1.0f), 40, 3.0f);
     } else if (f.kind == GameEventKind::TelegraphCone) {
       ImVec2 origin = toScreen(f.x, f.y);
-      float angle = std::atan2(f.y2, f.x2);
+      float angle = LookStudy::groundAngle(std::atan2(f.y2, f.x2));
       float half = f.param * PI / 180.0f;
       sector(dl, origin, f.value, angle, half, themeColor(f.theme, 0.14f),
              IM_COL32(8, 4, 6, 200), 7.0f);
@@ -2178,6 +2195,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       sector(dl, origin, f.value * t, angle, half, themeColor(f.theme, 0.28f),
              0);
     }
+    layOnGround(dl, warnFrom, toScreen(f.x, f.y).y);
   }
 
   drawCoreAim(dl);
@@ -4676,8 +4694,10 @@ void ArenaView::drawAir(ImDrawList* dl) {
         break;
       }
       case GameEventKind::Cone: {
-        ImVec2 origin = toScreen(f.x, f.y - PROJECTILE_HEIGHT * 0.6f);
-        float angle = std::atan2(f.y2, f.x2);
+        const int coneFrom = dl->VtxBuffer.Size;
+        ImVec2 origin = toScreen(
+            f.x, f.y - (LookStudy::ground() ? 0.0f : PROJECTILE_HEIGHT * 0.6f));
+        float angle = LookStudy::groundAngle(std::atan2(f.y2, f.x2));
         float half = f.value2 * 0.5f * PI / 180.0f;
         float reach = f.value * (0.35f + 0.65f * ease(t * 2.2f));
         sector(dl, origin, reach, angle, half, themeColor(f.theme, 0.38f * fade),
@@ -4691,6 +4711,7 @@ void ArenaView::drawAir(ImDrawList* dl) {
                              origin.y + std::sin(a) * reach * 0.95f),
                       themeHot(f.theme, 0.5f * fade), 2.0f);
         }
+        layOnGround(dl, coneFrom, origin.y);
         break;
       }
       case GameEventKind::Burst: {
@@ -4729,12 +4750,14 @@ void ArenaView::drawAir(ImDrawList* dl) {
               static_cast<uint32_t>(f.x * 7.0f + f.y * 13.0f));
           break;
         }
+        const int ringFrom = dl->VtxBuffer.Size;
         ImVec2 centre = toScreen(f.x, f.y);
         float radius = f.value * (0.25f + 0.75f * ease(t));
         dl->AddCircle(centre, radius, themeColor(f.theme, 0.9f * fade), 48,
                       2.0f + 5.0f * fade);
         dl->AddCircle(centre, radius * 0.8f, themeHot(f.theme, 0.4f * fade), 40,
                       2.0f);
+        layOnGround(dl, ringFrom, centre.y);
         break;
       }
       case GameEventKind::Beam: {
