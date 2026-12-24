@@ -66,6 +66,7 @@
 #include "AdminMode.h"
 #include "Settings.h"
 #include "Text.h"
+#include "TextureManager.h"
 
 namespace {
 
@@ -399,6 +400,7 @@ int main(int argc, char* argv[]) {
   }
 
   NetworkClient& client = *clientPtr;
+  TextureManager::instance().onLoaded = [&client] { client.keepAlive(); };
 
   // Start in title screen (or, for --autoplay, straight into play).
   GameStateManager::instance().transitionTo(GameState::TitleScreen);

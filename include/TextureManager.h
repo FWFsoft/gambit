@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -12,6 +13,10 @@ class TextureManager {
 
   // Get texture by path, loading it if not already cached
   Texture* get(const std::string& path);
+
+  // Called after each texture read from disk. A run loads its whole cast in
+  // one go, for many seconds: the client answers the server from here.
+  std::function<void()> onLoaded;
 
   // Clear all cached textures
   void clear();
