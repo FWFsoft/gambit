@@ -165,6 +165,7 @@ void ArenaView::renderHud() {
   if (!trainingRoom) {
     drawStatusBar();
     drawMinimap();
+    if (phase != MatchPhase::Lobby) drawScrapTracker();
   }
   // Held O (Tab cycles targets now, #89 D1); a controller's Y.
   if (!trainingRoom) {
@@ -1302,6 +1303,32 @@ void ArenaView::drawInstanceBar() {
     text(dl, ImVec2(SCREEN_W * 0.5f, b.y + 4.0f), IM_COL32(255, 140, 120, 230),
          13.0f, deaths.c_str());
   }
+}
+
+// The scrap you carry, as a resource tracker in the top left corner (above
+// the crew frames, which start at y=92): an icon and a number, hidden at
+// zero. The count used to float over the hero's head.
+void ArenaView::drawScrapTracker() {
+  const MatchPlayerState* mp = arena->matchPlayer(localId());
+  if (!mp || mp->scrapCarried == 0) return;
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  const ImVec2 a(10.0f, 10.0f), b(104.0f, 38.0f);
+  panel(dl, a, b);
+  // A chunk of scrap: a copper plate with a dark outline and a bright edge.
+  const float cx = a.x + 18.0f, cy = (a.y + b.y) * 0.5f;
+  const ImVec2 hull[5] = {{cx - 9.0f, cy - 3.0f}, {cx - 3.0f, cy - 8.0f},
+                          {cx + 8.0f, cy - 5.0f}, {cx + 9.0f, cy + 5.0f},
+                          {cx - 6.0f, cy + 8.0f}};
+  dl->AddConvexPolyFilled(hull, 5, IM_COL32(176, 112, 54, 255));
+  dl->AddPolyline(hull, 5, IM_COL32(255, 200, 110, 255), ImDrawFlags_Closed,
+                  1.5f);
+  dl->AddLine(ImVec2(cx - 4.0f, cy - 2.0f), ImVec2(cx + 5.0f, cy - 1.0f),
+              IM_COL32(255, 220, 160, 200), 1.5f);
+  const std::string count =
+      Text::fmt(Text::Id::HudScrapCarried,
+                {{"scrap", static_cast<int>(mp->scrapCarried)}});
+  text(dl, ImVec2(a.x + 36.0f, a.y + 5.0f), IM_COL32(255, 200, 110, 255), 16.0f,
+       count.c_str(), false);
 }
 
 void ArenaView::drawStatusBar() {
