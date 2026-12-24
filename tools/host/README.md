@@ -1,4 +1,39 @@
-# Host the game server as a service (Debian / Ubuntu)
+# Host the game server
+
+Two ways, both on UDP 1234 and both `./Server --instance`:
+
+- **A co-op run from your own PC** (any Linux, no root): `coop.sh`, below.
+- **An always-on server** (Debian / Ubuntu, a systemd service): `setup.sh`,
+  the rest of this page.
+
+## Co-op from your own PC
+
+```bash
+tools/host/coop.sh          # build main, start the server, print the address
+tools/host/coop.sh --play   # open the game on this PC, in admin mode
+```
+
+The other players save the printed address in Settings and pick Play, Direct.
+In your own game: Play, Direct, lock in a hero, then **Start run**; CPU heroes
+take the empty roles.
+
+- **Tailscale** is yours to install and connect; the script only prints this
+  PC's Tailscale name. It changes no system setting, opens no firewall port,
+  and will not start on a PC that has a public internet address.
+- **Everyone needs the same build.** The script prints its commit and where
+  CI's Windows zip for it is. `--commit <sha>` hosts the commit in a player's
+  `VERSION.txt`.
+- **Running it again is safe.** A server that is up is left alone, even if
+  main has moved. `--update` moves it to the newest main and ends a run in
+  progress.
+- `--status`, `--stop`, and `journalctl --user -u gambit-coop -f` for the log.
+  The server stops when you log out or reboot; run the script again.
+- It builds main in its own clone (`~/.cache/gambit-host`), so your checkout
+  is never touched. The game and its settings live in
+  `~/.local/share/gambit-coop`. Delete both folders to remove everything.
+- Missing build tools are named, not installed.
+
+# The always-on service (Debian / Ubuntu)
 
 One script builds the server, installs it as a systemd service that starts
 on boot and restarts if it crashes, and prints the address testers use.
@@ -39,7 +74,7 @@ or `firewalld` is active it prints the exact command to allow UDP 1234, for
 you to run. Testers must run the same commit as the server (the Windows zip
 has a `VERSION.txt`; `/opt/gambit-server/current/VERSION` is the server's).
 
-Other distros are not supported yet: the script stops with a message. Debian
+Other distros are not supported by `setup.sh` (use `coop.sh`). Debian
 derivatives (Ubuntu, Mint, Pop!_OS...) work.
 
 ## Starting a run: testers and admins
