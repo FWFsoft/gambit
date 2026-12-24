@@ -21,6 +21,48 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Wade's The Final Round is his rotation at double speed (Noah's design)
+- **Decision:** The Final Round (R) is now 12 s of halved cooldowns and a
+  halved GCD (0.6 s to 0.3 s), and nothing else. Every cooldown that starts
+  in the window is halved (Q W E, Shift-Q W E, Shift-D, F, Shift-F, Shift-R);
+  R's own 100 s, the Pawing Jab's swing and Footwork's charges are not.
+  Removed: no fatigue, momentum held on top, half gas costs, and the free
+  Power Shot at the end of called combos. Kept: when it ends he is fully
+  tired until he next sits in the corner, and the 100 s cooldown. Wade's CPU
+  pilot presses it as a damage window (as before: a boss, a big target or a
+  pack of four or more) and, inside it, throws the Power Shot whenever he is
+  on top, to spend the momentum down. No other number changed.
+- **Pillars:** Strategic Crunch serves: inside the window gas and fatigue
+  still bite, so he must choose what to spend the doubled tempo on, which
+  is Noah's intent ("force him to actually fatigue and spend the momentum
+  down"). Creative Builds & Dynamic Play serves: it doubles whatever
+  rotation the player has built ("take their rotation they have mastered
+  and 2x it") instead of adding its own effects. Clarity: a visible damage
+  window (see the numbers); one risk, flagged below. Comradery: neutral.
+- **Why:** Noah's call (Dec 24): "I don't think he needs those effects with
+  the new design". Numbers (instance sim, 8 seeds, Volgore, Isaac, Wade,
+  Zephyr; main before, this change after): Wade's DPS 58.2 ± 4.2 before,
+  58.1 ± 1.9 after; runs won 8 of 8 both; deaths 0 both. Inside the windows
+  Wade averages about 80 damage a second against 54 outside (×1.49 across
+  the 8 seeds, ×1.32 to ×1.66 per seed); the old Final Round's windows were
+  ×1.69. Power Shot presses 68.5 to 90.8 a run. Calls made here, for review:
+  - "Halved" means a cooldown that starts inside the window is halved; one
+    already running when R is pressed keeps its time. The auto-attack's
+    swing is left alone (it is not a pressed ability).
+  - The pilot's new rule (Power Shot whenever on top in the window) is mine,
+    to make it a damage window; the press rule for R is unchanged.
+  - Clarity risk: the HUD's cooldown sweeps are drawn against the full
+    cooldown, so a halved one starts half done and the GCD sweep starts at
+    half. Not changed here.
+- **Status:** Built, needs review (requested by Noah)
+- **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`,
+  `include/config/WadeConfig.h`, `docs/design/wade-kit.md`,
+  `assets/text/en.txt`, `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`;
+  the windows are kit spans in the sim and are shaded on the chart
+  viewer's damage chart (`tools/sim_charts/index.html`)
+
+---
+
 ## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
 - **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2
   can land their second Cross inside the 1.2 s combo window. It stays on

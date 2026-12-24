@@ -204,7 +204,10 @@ constexpr float CLINCH_GAS_PER_S = 15.0f;
 // ---- R The Final Round (ultimate) ------------------------------------------
 constexpr float FINAL_ROUND_MS = 12000.0f;
 constexpr float FINAL_ROUND_COOLDOWN_MS = 100000.0f;
-constexpr float FINAL_ROUND_GAS_COST = 0.5f;
+// Noah, Dec 24: for the window, every regular ability's cooldown (all but
+// R itself and the auto-attack) and his global cooldown are halved.
+constexpr float FINAL_ROUND_COOLDOWN_SCALE = 0.5f;
+constexpr float FINAL_ROUND_GCD_SCALE = 0.5f;
 
 // ---- Beat the Count (passive) ----------------------------------------------
 constexpr float COUNT_MS = 9000.0f; // the ref counts 1 to 9

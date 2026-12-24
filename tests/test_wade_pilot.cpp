@@ -283,6 +283,26 @@ void test_PowerShotOnlyByItsRules() {
   std::cout << "  ok: Power Shot only by its finisher rules\n";
 }
 
+// In The Final Round (a damage window, Noah, Dec 24) he spends momentum
+// on top rather than banking it; out of it, on top alone is not enough.
+void test_FinalRoundSpendsMomentum() {
+  Rig r;
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
+  r.setMomentum(50.0f);
+  r.me.kitMode |= WADE_FINAL_BIT;
+  r.tick(&t);
+  assert(r.pressedSlot(sF));
+  assert(r.pilot.lastRule() == "finisher: final round, spend the momentum");
+  // Below the top, even in the window: no Power Shot.
+  Rig low;
+  Enemy& t2 = low.foe(10, 70.0f, 0.0f, 1500.0f);
+  low.setMomentum(10.0f);
+  low.me.kitMode |= WADE_FINAL_BIT;
+  low.run(1000.0f, &t2);
+  assert(!low.pressedSlot(sF));
+  std::cout << "  ok: The Final Round spends the momentum down\n";
+}
+
 // The Liver Shot is a finisher too: a proc fires it on any stacks; without
 // one it waits for five, or for the stacks to be wasted.
 void test_LiverShotOnlyByItsRules() {
@@ -622,6 +642,7 @@ int main() {
   test_HookForThePack();
   test_GuardAgainstABarrage();
   test_FinalRoundOnABoss();
+  test_FinalRoundSpendsMomentum();
   test_StepsOutOfDanger();
   std::cout << "All Wade pilot tests passed\n";
   return 0;
