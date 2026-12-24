@@ -771,6 +771,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `hud.bar.suit_scores_pad` | Action bar and own health bar | [BACK] suit   [Y] scores |  |
 | `hud.bar.suit_scores_pad_twelve` | Action bar and own health bar | [BACK] tap: suit   [BACK] hold: scores |  |
 | `hud.bar.suit_scores` | Action bar and own health bar | [B] suit   [O] scores |  |
+| `hud.scrap_carried` | ? | {scrap} |  |
 | `hud.top.crash_site` | Top bar: round, ship, scrap | CRASH SITE |  |
 | `hud.top.round` | Top bar: round, ship, scrap | ROUND {round} / {rounds}     {time} | Spacing done with runs of spaces; a translation must keep them. |
 | `hud.top.night` | Top bar: round, ship, scrap | NIGHT {night}     {time} | Spacing done with runs of spaces; a translation must keep them. |
@@ -1208,7 +1209,6 @@ run `ctest -R Text`. Regenerate this sheet with
 | `world.cast.volley` | Labels in the world | VOLLEY - INTERRUPT |  |
 | `world.cast.rally` | Labels in the world | RALLY |  |
 | `world.cast.atrophy` | Labels in the world | TOXIC ATROPHY - INTERRUPT |  |
-| `world.scrap_carried` | Labels in the world | SCRAP {scrap} |  |
 | `run_recap.title` | ? | RUN COMPLETE |  |
 | `run_recap.time` | ? | Time {time} |  |
 | `run_recap.no_deaths` | ? | No deaths |  |
