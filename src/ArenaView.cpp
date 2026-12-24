@@ -2,6 +2,7 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
+#include "config/WorldScale.h"
 #include "CameraMoment.h"
 #include "RunEndingClient.h"
 
@@ -1272,6 +1273,11 @@ void ArenaView::renderWorld(ImDrawList* dl) {
                        camera->y * depth;
       const float x = bx - std::floor(bx / spanX) * spanX, y = by - std::floor(by / spanY) * spanY;
       const float k = 0.10f + 0.22f * LookStudy::hash(i * 5u + 3u);
+      // Dust over a black void reads as stars: only where there is a room.
+      if (roomsOn() && (!terrain() || !inSight(camera->x + x - spanX * 0.5f, camera->y + y - spanY * 0.5f) ||
+                        terrain()->blockedAt(camera->x + x - spanX * 0.5f, camera->y + y - spanY * 0.5f))) {
+        continue;
+      }
       dl->AddCircleFilled(ImVec2(x + Config::Screen::WIDTH * 0.5f - spanX * 0.5f,
                                  y + Config::Screen::HEIGHT * 0.5f - spanY * 0.5f),
                           1.2f + 1.3f * depth,
@@ -1553,6 +1559,8 @@ void ArenaView::setPresentation(PresentationLayer* layer) {
 // Fog of war: shared crew sight
 // ---------------------------------------------------------------------------
 
+static constexpr float ROOM_SIGHT = 1300.0f;
+
 void ArenaView::collectSight(std::vector<FogOfWar::Source>& out) const {
   namespace C = Config::CameraView;
   uint32_t me = localId();
@@ -1562,7 +1570,9 @@ void ArenaView::collectSight(std::vector<FogOfWar::Source>& out) const {
     if (state.characterId == 0) continue;
     bool down = (state.flags & PlayerFlags::Dead) != 0 || state.health <= 0.0f;
     out.push_back({id == me ? local.x : view.x, id == me ? local.y : view.y,
-                   down ? C::DOWNED_PLAYER_SIGHT : C::PLAYER_SIGHT});
+                   down ? C::DOWNED_PLAYER_SIGHT
+                   : roomsOn() ? ROOM_SIGHT  // walls stop it, so it can reach them
+                               : C::PLAYER_SIGHT});
   }
   if (arena->hasMatch()) {
     out.push_back({arena->match().shipX, arena->match().shipY, C::SHIP_SIGHT});
@@ -1573,7 +1583,7 @@ void ArenaView::collectSight(std::vector<FogOfWar::Source>& out) const {
   // explored, as if the crew had seen it.
   if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
     if (v->active()) {
-      out.push_back({camera->x, camera->y, 900.0f / camera->zoom});
+      out.push_back({camera->x, camera->y, 900.0f / camera->zoom, true});
     }
   }
   if (out.empty()) {
@@ -1585,6 +1595,17 @@ void ArenaView::collectSight(std::vector<FogOfWar::Source>& out) const {
 void ArenaView::updateFog() {
   if (!fog) {
     fog = std::make_unique<FogOfWar>(camera->worldWidth, camera->worldHeight);
+    if (roomsOn()) {
+      const TerrainGrid* grid = terrain();
+      fog->setBlocker(
+          [grid](float x, float y) {
+            if (!grid->blockedAt(x, y)) return false;
+            // Columns, magma and egg banks are looked over, not through walls.
+            const int zone = grid->biomeAt(x, y);
+            return zone < 4 || zone > 6;
+          },
+          4.7f * Config::World::METRE);
+    }
   }
   // A new match starts unexplored.
   bool inLobby = arena->phase() == Arena::MatchPhase::Lobby;
@@ -1636,6 +1657,17 @@ void ArenaView::drawFog(ImDrawList* dl) {
   };
   // Matte: fog also puts out the glow of whatever it covers.
   beginMatte(dl);
+  if (roomsOn()) {
+    // Flat: the hero's floor is the level drawn at zero.
+    auto flat = [this](float x, float y) {
+      return ImVec2(x - camera->x + Config::Screen::WIDTH / 2.0f,
+                    y - camera->y + Config::Screen::HEIGHT / 2.0f);
+    };
+    dl->AddImage((ImTextureID)(intptr_t)fogTexture, flat(x0, y0), flat(x1, y1),
+                 uv(x0, y0), uv(x1, y1));
+    endMatte(dl);
+    return;
+  }
   dl->AddImage((ImTextureID)(intptr_t)fogTexture, toScreen(x0, y0),
                toScreen(x1, y1), uv(x0, y0), uv(x1, y1));
   endMatte(dl);
@@ -1710,7 +1742,8 @@ void ArenaView::collectLights(
     std::vector<FogOfWar::Source> sight;
     collectSight(sight);
     for (const FogOfWar::Source& source : sight) {
-      const float radius = source.radius * C::SIGHT_LIGHT_RADIUS_SCALE;
+      const float radius = (roomsOn() && !source.through ? std::min(source.radius, C::PLAYER_SIGHT)
+                                                         : source.radius) * C::SIGHT_LIGHT_RADIUS_SCALE;
       if (std::abs(source.x - camera->x) > halfW + radius ||
           std::abs(source.y - camera->y) > halfH + radius) {
         continue;
@@ -1868,7 +1901,7 @@ static void layOnGround(ImDrawList* dl, int from, float centreY) {
 
 void ArenaView::drawBlockedEdges(ImDrawList* dl) {
   const TerrainGrid* grid = terrain();
-  if (!grid || !grid->active()) return;
+  if (!grid || !grid->active() || grid->isDeep()) return;
   const float W = Config::Screen::WIDTH, H = Config::Screen::HEIGHT;
   const float zoom = std::max(0.1f, camera->zoom);
   // The visible world, padded for lifted ground drawn from below the screen.
@@ -4396,6 +4429,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
   };
   std::vector<Item> items;
   items.reserve(128);
+  if (roomsOn()) lightRooms();
 
   uint32_t me = localId();
   const Player& local = prediction->getLocalPlayer();
@@ -4447,7 +4481,11 @@ void ArenaView::drawEntities(ImDrawList* dl) {
     }
   }
   for (const auto& [id, view] : arena->enemies()) {
-    if (!inSight(view.x, view.y)) continue;  // fog of war
+    // Fog of war. A wall never hides something that is fighting you.
+    const bool fighting =
+        view.state.state == static_cast<uint8_t>(EnemyState::Attack) ||
+        view.state.state == static_cast<uint8_t>(EnemyState::Chase);
+    if (!inSight(view.x, view.y, roomsOn() && fighting ? 1.0f : 0.0f)) continue;
     // Grappled foes are in their captor's arms: draw them just in front of
     // or behind him, as his animation says.
     const CarryPoint* carrier = (view.state.flags & EnemyFlags::Grappled)
@@ -4482,6 +4520,14 @@ void ArenaView::drawEntities(ImDrawList* dl) {
           continue;
         }
         if (prop.kind == "skyline") continue;  // drawn in the distance
+        if (roomsOn()) {
+          // Several parts, so a hero can stand between an arch's two piers.
+          for (int part = 0; part < roomParts(prop); part++) {
+            items.push_back({roomDepth(prop, part), 20 + part, &prop,
+                             static_cast<uint32_t>(i), prop.x, prop.y});
+          }
+          continue;
+        }
         items.push_back({prop.y, 9, &prop, static_cast<uint32_t>(i), prop.x,
                          prop.y});
       }
@@ -4505,7 +4551,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
     }
     // Instance doors that are shut (they draw nothing once open).
     for (const CollisionShape& shape : solid->getShapes()) {
-      if (!solid->isClosedDoor(shape)) continue;
+      if (roomsOn() || !solid->isClosedDoor(shape)) continue;
       const float cy = shape.aabb.y + shape.aabb.height * 0.5f;
       items.push_back({cy, 11, &shape,
                        static_cast<uint32_t>(CollisionSystem::doorOf(shape)),
@@ -4521,7 +4567,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
     if (const CollisionSystem* solid = prediction->getCollisionSystem()) {
       float shipY = arena->match().shipY;
       for (Item& item : items) {
-        if (item.kind == 3 || item.kind == 7 || item.kind == 9) continue;
+        if (item.kind == 3 || item.kind == 7 || item.kind == 9 || item.kind >= 20) continue;
         for (const CollisionShape& shape : solid->getShapes()) {
           if (!solid->isActiveHull(shape)) continue;
           const AABB& b = shape.aabb;
@@ -4555,6 +4601,13 @@ void ArenaView::drawEntities(ImDrawList* dl) {
   }
 
   for (const Item& item : items) {
+    if (item.kind >= 20) {
+      const MapProp& prop = *static_cast<const MapProp*>(item.ptr);
+      if (!drawRoomPiece(dl, prop, item.id * 7919u + 17u, item.kind - 20)) {
+        drawProp(dl, prop, item.id);
+      }
+      continue;
+    }
     switch (item.kind) {
       case 0:
         drawPlayer(dl, *static_cast<const ArenaClient::PlayerView*>(item.ptr),

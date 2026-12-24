@@ -142,6 +142,11 @@ void RenderSystem::onRender(const RenderEvent& e) {
   // Locked (or Space held): centred on the hero as predicted this frame.
   // Unlocked: the camera stays where InputSystem panned it.
   // On high ground the hero is drawn lifted: centre on where they are drawn.
+  if (tiledMap && tiledMap->terrain().isDeep()) {
+    // LookStudy "rooms": the hero's own floor is the level drawn at zero.
+    const TerrainGrid& ground = tiledMap->terrain();
+    ground.setOrigin(ground.absoluteLiftAt(localPlayer.x, localPlayer.y));
+  }
   if (camera->isFollowing()) {
     float lift = tiledMap ? tiledMap->terrain().liftAt(localPlayer.x,
                                                        localPlayer.y)
@@ -156,8 +161,9 @@ void RenderSystem::onRender(const RenderEvent& e) {
   // Night sky beyond the map. The scene's alpha is its emissive mask (what
   // blooms), so it starts at 0 and the floor must not write to it.
   glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-  glClearColor(Config::Look::VOID_R, Config::Look::VOID_G,
-               Config::Look::VOID_B, lookOn ? 0.0f : 1.0f);
+  const float dark = tiledMap && tiledMap->terrain().isDeep() ? 0.4f : 1.0f;  // LookStudy "rooms"
+  glClearColor(Config::Look::VOID_R * dark, Config::Look::VOID_G * dark,
+               Config::Look::VOID_B * dark, lookOn ? 0.0f : 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
   if (lookOn) glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
 

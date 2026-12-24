@@ -101,6 +101,10 @@ uniform float gridCentreY;
 uniform int markCount;
 uniform vec4 markA[40];        // world xy, kind, seed
 uniform vec4 markB[40];        // direction, half length, half width
+uniform float rooms;           // the rooms study: paving, steps, magma
+float zoneOf(vec2 g) {         // the map's Biome code for this tile
+    return floor(texelFetch(materialMap, ivec2(clamp(floor(g), vec2(0.0), gridSize - 1.0)), 0).g * 255.0 + 0.5);
+}
 
 float hash21(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -149,9 +153,63 @@ vec3 blendedGround(out vec3 det) {
     col *= mix(0.42, 1.0, smoothstep(0.3, 4.5, wall + (mid - 0.5) * 1.5));
     return col;
 }
+// Laid stone: slabs along the walls' own two directions, some cracked, some
+// sunk, worn smooth down the middle of the ways. rgb multiplies the ground.
+vec3 paving(vec2 g, float zone) {
+    bool vaulted = zone == 2.0 || zone >= 12.0;
+    vec2 size = vaulted ? vec2(4.2, 3.4) : vec2(3.1, 2.0);
+    vec2 p = g + (vec2(fbm(g * 0.9), fbm(g * 0.9 + 9.0)) - 0.5) * (vaulted ? 0.5 : 0.22);
+    float row = floor(p.y / size.y);
+    p.x += hash21(vec2(row, 3.0)) * size.x;
+    vec2 cell = vec2(floor(p.x / size.x), row);
+    vec2 f = fract(p / size) * size;
+    float gap = min(min(f.x, size.x - f.x), min(f.y, size.y - f.y));
+    float h = hash21(cell), h2 = hash21(cell + 17.0);
+    float tone = mix(0.70, 1.24, h);
+    if (h2 > 0.93) tone *= 0.5;                       // a slab gone: bare earth
+    float joint = smoothstep(0.03, 0.13, gap);
+    float lit = (1.0 - smoothstep(0.10, 0.30, min(f.x, f.y))) * joint;
+    float dim = (1.0 - smoothstep(0.10, 0.34, min(size.x - f.x, size.y - f.y))) * joint;
+    float crack = abs(fbm(g * 0.55 + h * 30.0) - 0.5);
+    float cracked = h2 < 0.35 ? smoothstep(0.004, 0.014, crack) : 1.0;
+    return vec3(tone * mix(0.22, 1.0, joint) * (1.0 + 0.30 * lit - 0.26 * dim) * mix(0.35, 1.0, cracked));
+}
+// A flight cut across the way: one tread a tile. `way` says which side is up.
+float treads(vec2 g, float way) {
+    float s = way < 2.0 ? g.x : g.y;
+    float f = fract(s);
+    float worn = 0.90 + 0.2 * vnoise(vec2(way < 2.0 ? g.y : g.x, floor(s)) * 1.7);
+    // u down and v up drop toward the camera: their risers face us.
+    if (way == 1.0 || way == 2.0) {
+        float riser = smoothstep(0.60, 0.64, f);
+        float nose = smoothstep(0.44, 0.52, f) * (1.0 - riser);
+        return worn * mix(1.18 + 0.75 * nose, 0.24, riser);
+    }
+    float shade = 1.0 - smoothstep(0.0, 0.22, f);
+    return worn * (1.12 - 0.62 * shade + 0.45 * smoothstep(0.86, 0.97, f));
+}
+vec3 magma(vec2 g) {
+    float t = waterParams.x * 0.09;
+    vec2 q = g * 0.32 + vec2(fbm(g * 0.25 + t), fbm(g * 0.25 - t + 4.0)) * 1.8;
+    float crust = fbm(q + vec2(t, -t * 0.6));
+    float seam = 1.0 - smoothstep(0.0, 0.085, abs(crust - 0.5));
+    vec3 hot = mix(vec3(0.85, 0.16, 0.02), vec3(1.0, 0.72, 0.24), seam);
+    return mix(vec3(0.17, 0.035, 0.02), hot, max(seam, smoothstep(0.50, 0.68, crust)));
+}
+// The lair's floor: ropes of dried slime, wet along their backs.
+vec3 slime(vec2 g, out float wet) {
+    vec2 q = g * 0.34 + (vec2(fbm(g * 0.3), fbm(g * 0.3 + 5.0)) - 0.5) * 3.2;
+    float rope = 1.0 - abs(fbm(q) - 0.5) * 7.0;
+    float fine = 1.0 - abs(fbm(q * 2.6 + 3.0) - 0.5) * 7.0;
+    float r = max(rope, fine * 0.72);
+    wet = smoothstep(0.80, 0.98, r) * smoothstep(0.42, 0.62, fbm(g * 0.8 + 2.0));
+    return vec3(mix(0.62, 1.32, smoothstep(0.1, 0.9, r)));
+}
+
 // Marks on the ground: rgb multiplies the ground, a adds pale paint/ash.
-vec4 groundMarks(out float paint) {
+vec4 groundMarks(out float paint, out float ember) {
     paint = 0.0;
+    ember = 0.0;
     vec2 wp = vec2((Ground.x - Ground.y) * 32.0,
                    (Ground.x + Ground.y) * 16.0 - 16.0 - gridCentreY);
     vec3 mul = vec3(1.0);
@@ -179,6 +237,14 @@ vec4 groundMarks(out float paint) {
             float streak = vnoise(vec2(q.x * 0.006, q.y * 0.09));
             mul *= mix(vec3(1.0), vec3(0.34, 0.31, 0.31) * (0.7 + 0.7 * streak), cut);
             mul *= 1.0 + bank * (s > 0.0 ? 0.75 : -0.30) * (0.5 + fine);
+        } else if (a.z > 6.5) {     // a channel of fire under a stone grate
+            float s = abs(q.y) / b.w;
+            float ends = 1.0 - smoothstep(0.985, 1.0, abs(q.x / b.z));
+            float bar = smoothstep(0.43, 0.46, abs(fract(q.x / 96.0) - 0.5)) * 0.85;
+            s *= 0.80 + 0.75 * fbm(q * 0.021);    // broken, never a ruled line
+            float slot = (1.0 - smoothstep(0.42, 0.60, s)) * ends;
+            mul *= mix(vec3(1.0), vec3(0.42), (1.0 - smoothstep(1.35, 1.6, s)) * ends);
+            ember = max(ember, slot * (1.0 - bar) * (0.66 + 0.25 * sin(q.x * 0.02 - waterParams.x * 1.3)));
         } else if (a.z < 3.5 || a.z > 5.5) {  // drag marks, or claw gouges
             float grooves = a.z < 3.5 ? 2.0 : 4.0;
             float along = q.x / b.z;
@@ -243,12 +309,25 @@ void main() {
     if (study.x > 0.5 && !wallTile && glint == 0.0) {
         vec3 det;
         vec3 ground = blendedGround(det);
+        if (rooms > 0.5) {
+            float z = zoneOf(Ground.xy);
+            if (z == 3.0 || z == 6.0) {
+                float wet;
+                ground *= slime(Ground.xy, wet) * (z == 6.0 ? 0.5 : 1.0);
+                ground += wet * vec3(0.10, 0.17, 0.13);
+            } else if (z >= 8.0) {
+                ground *= treads(Ground.xy, mod(z, 4.0));
+            } else if (z > 0.0) {
+                ground *= paving(Ground.xy, z);
+            }
+        }
         lum = dot(ground, vec3(0.299, 0.587, 0.114));
         base = mix(vec3(lum), ground, floorValue.z);
         detailMul = det;
     }
     float paint = 0.0;
-    if (study.y > 0.5 && !wallTile) marks = groundMarks(paint);
+    float ember = 0.0;
+    if (study.y > 0.5 && !wallTile) marks = groundMarks(paint, ember);
     base = (floorValue.x + base * floorValue.y) * floorTint * Shade * detailMul;
     // Dried paint: dark, matte and never glowing, so it is not a telegraph.
     base = mix(base, vec3(0.085, 0.010, 0.013) * (0.6 + 0.4 * detailMul), paint * 0.9);
@@ -265,6 +344,12 @@ void main() {
     lit *= 1.0 - floorVignette.x *
            pow(clamp(edge - floorVignette.y, 0.0, 1.0), floorVignette.z);
 
+    if (rooms > 0.5) {
+        float here = zoneOf(Ground.xy);
+        if (here == 5.0) lit = magma(Ground.xy);
+        if (here == 0.0) lit = mix(vec3(dot(lit, vec3(0.33))), lit, 0.6) * vec3(0.56, 0.52, 0.50);
+        lit = mix(lit, magma(Ground.xy * 1.6) * 1.1 + vec3(0.18, 0.04, 0.0), ember);
+    }
     FragColor = vec4(mix(tile.rgb * Shade * detailMul, lit, look), tile.a);
 }
 )";
@@ -423,6 +508,7 @@ void TileRenderer::render(const TiledMap& map,
     batchBuilt = true;
   }
 
+  liftOrigin = map.terrain().active() ? map.terrain().getOrigin() : 0.0f;
   // Render all tiles in one draw call
   renderBatch();
 
@@ -572,7 +658,7 @@ float TileRenderer::slopeShade(const TerrainGrid& terrain, int cx, int cy) {
   using namespace Config::Look;
   // High ground is a little lighter, low ground darker: plateaus separate
   // into value bands even under the look's dark floor.
-  float height = TERRAIN_HEIGHT_SHADE * lift(cx, cy);
+  float height = terrain.isDeep() ? 0.0f : TERRAIN_HEIGHT_SHADE * lift(cx, cy);
   float shade = 1.0f + height + TERRAIN_FACE_SHADE * std::min(0.0f, down) +
                 TERRAIN_BACK_SHADE * std::max(0.0f, down) +
                 TERRAIN_SIDE_SHADE * right;
@@ -598,7 +684,7 @@ void TileRenderer::renderBatch() {
   glUniformMatrix4fv(uniformProjection, 1, GL_FALSE, &projection[0][0]);
 
   // Update camera uniforms every frame
-  glUniform2f(uniformCameraPos, camera->x, camera->y);
+  glUniform2f(uniformCameraPos, camera->x, camera->y - liftOrigin);
   glUniform1f(uniformZoom, camera->zoom);
   glUniform2f(uniformScreenCenter, camera->screenWidth / 2.0f,
               camera->screenHeight / 2.0f);
@@ -676,10 +762,11 @@ void TileRenderer::buildStudy(const TiledMap& map) {
   const int w = map.getWidth(), h = map.getHeight();
   const int columns = std::max(1, map.getTilesetColumns());
   const auto& tiles = map.getTileLayers()[0]->getTiles();
-  std::vector<uint8_t> material(static_cast<size_t>(w * h), 255);
+  std::vector<uint8_t> material(static_cast<size_t>(w * h * 2), 255);
   std::vector<uint8_t> wall(static_cast<size_t>(w * h), 255);
   for (int i = 0; i < w * h; i++) {
-    if (tiles[i].ID != 0) material[i] = static_cast<uint8_t>((tiles[i].ID - 1) / columns);
+    if (tiles[i].ID != 0) material[i * 2] = static_cast<uint8_t>((tiles[i].ID - 1) / columns);
+    material[i * 2 + 1] = static_cast<uint8_t>(grid.biomeOf(i % w, i / w));
     if (grid.blockedTile(i % w, i / w)) wall[i] = 0;
   }
   // Distance to the nearest wall in tiles, up to 8, spread one ring a pass.
@@ -732,7 +819,7 @@ void TileRenderer::buildStudy(const TiledMap& map) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
   };
-  upload(studyTextures[0], w, h, GL_R8, GL_RED, material.data(), GL_NEAREST);
+  upload(studyTextures[0], w, h, GL_RG8, GL_RG, material.data(), GL_NEAREST);
   upload(studyTextures[1], w, h, GL_R8, GL_RED, wall.data(), GL_LINEAR);
   upload(studyTextures[2], rows, 1, GL_RGBA8, GL_RGBA, mean.data(), GL_NEAREST);
 
@@ -754,6 +841,7 @@ void TileRenderer::buildStudy(const TiledMap& map) {
   glUseProgram(shaderProgram);
   glUniform3f(glGetUniformLocation(shaderProgram, "study"), floorOn ? 1.0f : 0.0f,
               storyOn ? 1.0f : 0.0f, CLIFF_LAYER);
+  glUniform1f(glGetUniformLocation(shaderProgram, "rooms"), LookStudy::on("rooms") ? 1.0f : 0.0f);
   glUniform2f(glGetUniformLocation(shaderProgram, "gridSize"),
               static_cast<float>(w), static_cast<float>(h));
   float zeroX = 0.0f, zeroY = 0.0f;

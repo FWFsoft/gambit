@@ -21,6 +21,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Instance 0 as built rooms (study map, branch only)
+- **Decision:** a second map, `instance0_rooms.tmx`, builds the approved
+  floor sketch: temple, queen's lair, sealed vault. Packs, bosses and gates
+  stand where they do today. What changes in play:
+  - Sight stops at walls and reaches 1,300 px (was 640), so a doorway hides
+    and reveals a room. Telegraphs, and enemies already fighting, still show
+    within normal sight range.
+  - Columns, egg clutches and magma pools block movement. The clutches stand
+    about 11 m from the Overlord.
+  - The floor falls 25 m from temple to vault (drawing only).
+- **Pillars:** Clarity decided the limits: near walls are cut low, arches and
+  columns fade when a hero is behind them, live eggs glow and old ones do
+  not, and nothing on open floor looks like a pool to step out of. It trades
+  against Clarity in two places: seeing further shows packs earlier, and the
+  fire channel in the vault is a bright line on a fighting floor. Strategic
+  Crunch: route length is about the same (1,306 m against 1,294 m). Comradery
+  and Creative Builds: neutral.
+- **Why:** Noah's playthrough: "it doesn't feel like I'm in a real place".
+  Not tuned. CPU crews, 24 seeds each: 21 wins on this map, 22 on today's.
+  Deaths per run rose from 0.33 to 1.38 and health lost by about 13%.
+- **Status:** Built, needs review
+- **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`, branch
+  `instance0-look-study`
+
 ## 2026-12-24: Instance 0 look study (branch only, not for merge)
 - **Decision:** four rough look ideas behind `GAMBIT_LOOK=floor,story,dress,air`:
   blended ground, marks that tell the story, wreck debris and wall rock from

@@ -390,6 +390,15 @@ class ArenaView {
   // Instance 0's set pieces (docs/design/INSTANCE0_NARRATIVE.md): burn
   // barrels, hull plates, scrap heaps... False if `prop` is none of them.
   bool drawSetPiece(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  // LookStudy "rooms" (RoomsStudy.cpp): walls, arches, steps and dressing.
+  static bool roomsOn();
+  struct RoomLight { float x, y, radius; ArenaDraw::Rgb colour; float strength; };
+  std::vector<RoomLight> roomLights;
+  void lightRooms();
+  ArenaDraw::Rgb roomLight(float x, float y) const;
+  int roomParts(const MapProp& prop) const;
+  float roomDepth(const MapProp& prop, int part) const;
+  bool drawRoomPiece(ImDrawList* dl, const MapProp& prop, uint32_t seed, int part);
   // The light a place casts on what the crew can see: the map's "ambient"
   // props (Instance 0's segments) blended at (x, y). Writes the colour and
   // a strength scale; false where no ambient prop reaches (the planet).

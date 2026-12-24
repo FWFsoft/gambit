@@ -82,7 +82,7 @@ inline float wy(float m) { return CRASH_Y + m * METRE; }
 
 // Marks on the ground, drawn by the floor shader. Sizes are in metres on the
 // ground, which the camera squashes 2:1.
-enum Mark { Scorch = 1, Trench = 2, Drag = 3, Oil = 4, Crest = 5, Gouge = 6 };
+enum Mark { Scorch = 1, Trench = 2, Drag = 3, Oil = 4, Crest = 5, Gouge = 6, Channel = 7 };
 struct Decal {
   float a[4];  // world x, world y, mark, seed
   float b[4];  // direction on the ground (unit), half length, half width
@@ -102,6 +102,42 @@ inline std::vector<Decal> decals() {
                     float(out.size()) * 7.3f},
                    {dx / len, dy / len, len * 0.5f * METRE, half * METRE}});
   };
+  if (on("rooms")) {
+    auto at = [](float u, float v, float& x, float& y) { x = u + v; y = (u - v) / 2; };
+    auto run = [&](Mark m, float u0, float v0, float u1, float v1, float half) {
+      float a, b, c, d;
+      at(u0, v0, a, b);
+      at(u1, v1, c, d);
+      line(m, a, b, c, d, half);
+    };
+    auto put = [&](Mark m, float u, float v, float r) {
+      float a, b;
+      at(u, v, a, b);
+      spot(m, a, b, r);
+    };
+    spot(Scorch, 0, 0, 12.0f);
+    spot(Oil, 6, 3, 2.4f);
+    // What they cut off the ship: across the hall, to the altar room.
+    run(Drag, 14, 14, 16, 30, 0.8f);
+    run(Drag, 16, 29, 66, 50, 0.8f);
+    run(Drag, 65, 49, 80, 90, 0.8f);
+    run(Drag, 80, 89, 88, 108, 0.8f);
+    run(Drag, 60, 48, 84, 28, 0.6f);
+    put(Crest, 52, 12, 3.4f);
+    put(Crest, -12, 70, 3.4f);
+    put(Crest, -4, 104, 3.0f);
+    put(Crest, 36, 112, 3.0f);
+    put(Crest, 50, 58, 7.0f);
+    spot(Crest, 212, -5, 6.0f);
+    spot(Gouge, 205, -2, 3.0f);
+    run(Gouge, 116, 128, 113, 116, 1.5f);
+    run(Gouge, 118, 126, 108, 110, 1.2f);
+    // The vault: one straight line of fire, down the way to the god.
+    run(Channel, 484, -256, 484, -146, 0.42f);
+    put(Crest, 484, -152, 9.0f);
+    put(Crest, 387, -272, 9.0f);
+    return out;
+  }
   // The crash: she came in from the north-east, nose first, and ploughed to
   // a stop. Her engines still point back along the trench.
   line(Trench, 23, -9.5f, -4, 0.8f, 2.6f);
@@ -158,6 +194,7 @@ inline std::vector<MapProp> dress(const std::vector<MapProp>& from,
     p.variant = static_cast<int>(hash(s) * 4.0f);
     out.push_back(p);
   };
+  if (on("rooms")) return out;  // the map brings its own
   if (on("dress"))
   // Broken rock along the foot of every wall, standing on the wall's own
   // tiles: the walkable floor stays clear.

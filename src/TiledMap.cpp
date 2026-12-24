@@ -608,6 +608,7 @@ void TiledMap::extractTerrain() {
     if (tileset.getName() == "terrain_data") dataGid = tileset.getFirstGID();
   }
   const tmx::TileLayer* heightLayer = nullptr;
+  const tmx::TileLayer* deepLayer = nullptr;
   const tmx::TileLayer* regionLayer = nullptr;
   const tmx::TileLayer* blockedLayer = nullptr;
   const tmx::TileLayer* biomeLayer = nullptr;
@@ -618,8 +619,10 @@ void TiledMap::extractTerrain() {
     if (layer->getName() == "Region") regionLayer = tiles;
     if (layer->getName() == "Blocked") blockedLayer = tiles;
     if (layer->getName() == "Biome") biomeLayer = tiles;
+    if (layer->getName() == "Deep") deepLayer = tiles;  // LookStudy "rooms"
   }
   if (dataGid == 0 || !heightLayer) return;  // an old, flat map
+  if (deepLayer) terrainGrid.setDeep();
 
   const size_t cells = static_cast<size_t>(mapWidth * mapHeight);
   assert(heightLayer->getTiles().size() == cells);
@@ -642,6 +645,7 @@ void TiledMap::extractTerrain() {
       size_t i = static_cast<size_t>(ty * mapWidth + tx);
       int level = value(heightLayer, i, 0, TerrainGrid::BASE_LEVEL,
                         TerrainGrid::LEVEL_COUNT);
+      if (deepLayer) level += 16 - 16 * value(deepLayer, i, 0, 1, 16);
       int region = value(regionLayer, i, 1, 0, TerrainGrid::REGION_COUNT);
       bool solid =
           blockedLayer && blockedLayer->getTiles()[i].ID != 0;

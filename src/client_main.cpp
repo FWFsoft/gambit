@@ -299,6 +299,12 @@ int main(int argc, char* argv[]) {
     MapSelectionState::instance().setSelectedMap("assets/maps/instance0.tmx");
   }
 
+  // LookStudy "rooms": the rooms map brings its look with it.
+  if (MapSelectionState::instance().getSelectedMapPath().find("instance0_rooms") !=
+      std::string::npos) {
+    setenv("GAMBIT_LOOK", "rooms,value,floor,story,air", 0);
+  }
+
   // Load item definitions
   if (!ItemRegistry::instance().loadFromCSV("assets/items.csv")) {
     Logger::error("Failed to load items.csv - inventory will be empty");

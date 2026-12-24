@@ -84,4 +84,5 @@ class TileRenderer {
                    float& worldY);
   void buildStudy(const TiledMap& map);  // LookStudy
   GLuint studyTextures[4] = {0, 0, 0, 0};
+  float liftOrigin = 0.0f;  // LookStudy "rooms" (TerrainGrid::setOrigin)
 };

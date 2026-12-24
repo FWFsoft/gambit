@@ -351,6 +351,7 @@ add_executable(Client
     src/RunEndingClient.cpp
     src/OverworldBroll.cpp
     src/ArenaWorld.cpp
+    src/RoomsStudy.cpp
 )
 target_include_directories(Client SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(Client PRIVATE include)
@@ -1813,6 +1814,7 @@ set(WASM_CLIENT_SOURCES
     src/RunEndingClient.cpp
     src/OverworldBroll.cpp
     src/ArenaWorld.cpp
+    src/RoomsStudy.cpp
 )
 
 add_executable(WasmClient ${WASM_CLIENT_SOURCES})
