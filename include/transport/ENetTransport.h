@@ -17,6 +17,7 @@ class ENetTransport : public INetworkTransport {
   void send(const uint8_t* data, size_t length, bool reliable = true) override;
   bool poll(TransportEvent& event) override;
   bool isConnected() const override;
+  void keepAlive() override;
   void setConnectTimeout(int ms) override { connectTimeoutMs = ms; }
   bool beginConnect(const std::string& host, uint16_t port) override;
   ConnectStatus connectStatus() override;

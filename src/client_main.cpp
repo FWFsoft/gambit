@@ -67,6 +67,7 @@
 #include "AdminMode.h"
 #include "Settings.h"
 #include "Text.h"
+#include "TextureManager.h"
 
 namespace {
 
@@ -302,7 +303,12 @@ int main(int argc, char* argv[]) {
   // LookStudy "rooms": the rooms map brings its look with it.
   if (MapSelectionState::instance().getSelectedMapPath().find("instance0_rooms") !=
       std::string::npos) {
-    setenv("GAMBIT_LOOK", "rooms,value,floor,story,air", 0);
+    constexpr const char* ROOMS_LOOK = "rooms,value,floor,story,air";
+#ifdef _WIN32
+    if (!std::getenv("GAMBIT_LOOK")) _putenv_s("GAMBIT_LOOK", ROOMS_LOOK);
+#else
+    setenv("GAMBIT_LOOK", ROOMS_LOOK, 0);
+#endif
   }
 
   // Load item definitions
@@ -406,6 +412,7 @@ int main(int argc, char* argv[]) {
   }
 
   NetworkClient& client = *clientPtr;
+  TextureManager::instance().onLoaded = [&client] { client.keepAlive(); };
 
   // Start in title screen (or, for --autoplay, straight into play).
   GameStateManager::instance().transitionTo(GameState::TitleScreen);

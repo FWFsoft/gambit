@@ -10,8 +10,9 @@
 
 #include "TerrainGrid.h"
 
-// STUDY ONLY, not for main. A rough before/after of look ideas for Instance 0,
-// switched by GAMBIT_LOOK so one build draws both:
+// Look ideas for Instance 0, off by default. The rooms map
+// (assets/maps/instance0_rooms.tmx) turns its own set on; any other map needs
+// GAMBIT_LOOK, so one build draws both:
 //   GAMBIT_LOOK=floor,story,dress,air ./build/Client --embedded --instance
 // Unset, the game draws exactly as before. Looks only: nothing here touches
 // collision, spawns or the map file.

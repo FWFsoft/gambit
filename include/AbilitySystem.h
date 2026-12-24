@@ -501,6 +501,12 @@ class AbilitySystem {
   // stopped it; 0 if none).
   std::function<void(uint32_t playerId, int slot, int reason, uint32_t by)>
       castStopSink;
+  // Every hit on an enemy the ledger books, for the sim's hit log: the
+  // hero, the ledger bucket it went to, the enemy, the damage booked (never
+  // past its last health) and the hit's full size.
+  std::function<void(uint32_t playerId, int bucket, uint32_t enemyId,
+                     float applied, float full)>
+      hitSink;
   // A kit's state with an outcome, for the sim's timeline: opened when it
   // starts (Answered Prayer armed), closed with how it ended ("saved",
   // "not needed: the heal landed", "cast stopped"). Only while someone

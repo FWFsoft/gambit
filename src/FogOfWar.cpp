@@ -58,8 +58,8 @@ float FogOfWar::visibility(float x, float y, float reach) const {
       const float at = (turn - std::floor(turn)) * RAYS;
       const int a = static_cast<int>(at) % RAYS;
       // Arm's reach is always seen, however close the wall beside you.
-      const float far = std::max(90.0f, rays[i][a] + (rays[i][(a + 1) % RAYS] - rays[i][a]) * (at - std::floor(at)));
-      s *= smoothstep((far + 72.0f - std::sqrt(dx * dx + dy * dy)) / 40.0f);
+      const float clear = std::max(90.0f, rays[i][a] + (rays[i][(a + 1) % RAYS] - rays[i][a]) * (at - std::floor(at)));
+      s *= smoothstep((clear + 72.0f - std::sqrt(dx * dx + dy * dy)) / 40.0f);
     }
     best = std::max(best, s);
   }

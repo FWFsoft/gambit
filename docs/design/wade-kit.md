@@ -11,6 +11,8 @@ Wade’s fantasy, core systems, twelve-button layout and every design question f
 - **OPEN:** needs Noah’s call.
 - **REJECTED:** considered and dropped.
 
+**Dec 24 damage pass:** Noah asked for Wade’s damage to come close to Mina’s. Every damage number raised for that is listed in “Damage pass against Mina” below and marked *(first pass, Dec 24)*; the values are not Noah’s.
+
 All numbers are first-pass prototype values, not balance. The current prototype kit in the repo (Simple Punches, Uppercuts, Slip, Roll) is raw material that this dossier replaces.
 
 ## Character brief
@@ -114,7 +116,7 @@ A proc rolls when the punch lands (a whiff rolls nothing). The Hook and the Pawi
 - A proc waits until its finisher is thrown; a second proc of the same kind while one waits does nothing more (no stacking). Procs are not cleared by the corner.
 - The free Power Shot can be thrown off the top: the momentum gate is the cost, and a shot that spends no momentum has nothing to pay. It still costs its gas.
 - Liver Shot shares the Hook’s cooldown, so the Body Jab proc resets both.
-- “Each stack 20% harder”: 15 a stack becomes 18 a stack.
+- “Each stack 20% harder”: 75 a stack becomes 90 a stack *(first pass, Dec 24)*.
 - “Half its stacks behind”: half rounded down (5 leaves 2, 3 leaves 1, 1 leaves none); the stacks left keep their timer.
 - A proc shows as a ring on Wade (a light for the jab and body jab, a flame for the crosses). The HUD has no proc light yet.
 
@@ -125,8 +127,8 @@ Keys: 1 = Jab (Q), 2 = Cross (W), 3 = Hook (E), 1B = Body Jab (Shift-Q), 2B = Bo
 | Combo | Reward on the last punch (numbers first pass, not Noah’s) |
 | --- | --- |
 | 1-1-2 | The final Cross grants a stack of a head buff: +3% to the Jab and Cross proc chances, up to 5 stacks. Stacks last until Go to the Corner. |
-| 1-2-3 | The final Hook hits 20% harder and up to 10 targets instead of 5. |
-| 2-3-2 | The final Cross adds 3% of the target’s max health (capped at 90) plus 8% of its missing health (capped at 150). An execute and priority-target tool. |
+| 1-2-3 | The final Hook hits 50% harder *(first pass, Dec 24; was 20%)* and up to 10 targets instead of 5. |
+| 2-3-2 | The final Cross adds 3% of the target’s max health (capped at 390) plus 8% of its missing health (capped at 650) *(caps first pass, Dec 24; were 90 and 150)*. An execute and priority-target tool. |
 | 1H-1B-1H | Grants both a head buff stack (as 1-1-2) and a body buff stack (as 1-1B-2B). Proc fishing for both, light on gas, less damage. |
 | 1B-2B | The final Body Cross applies two extra Worn Down stacks. |
 | 1-1B-2B | The final Body Cross grants a stack of a body buff: +3% to the Body Jab and Body Cross proc chances, up to 5 stacks, lasting until Go to the Corner. |
@@ -138,7 +140,7 @@ Keys: 1 = Jab (Q), 2 = Cross (W), 3 = Hook (E), 1B = Body Jab (Shift-Q), 2B = Bo
 - The three combos that were calls before keep their old leans unchanged: 1-1-2 keep your hands up (Guard blocks more), 1-2-3 cheap jabs, 2-3-2 a harder Power Shot.
 - The general call reward stays on top of each combo’s own: +12 momentum and the last punch 25% harder. The 2-3-2 execute is added after that, not multiplied by it.
 - Buff stacks clear when he sits on the stool. At 5 stacks a combo adds no more.
-- The 2-3-2 execute works on bosses too; its caps keep it small there.
+- The 2-3-2 execute works on bosses too, up to its caps: 1,040 at most, about two and a half Power Shots. The CPU has not taken 2-3-2 in the sims, so these caps are untested.
 - “Real combinations” that are not the call (+6 momentum) no longer include the liver shot.
 
 ### Corner offer (DECIDED; the weights are first pass, not Noah’s)
@@ -166,6 +168,39 @@ Keys: 1 = Jab (Q), 2 = Cross (W), 3 = Hook (E), 1B = Body Jab (Shift-Q), 2B = Bo
 - **Built as (a call made here, for review):** the Body Cross (Shift-W) keeps its own 2 s cooldown, and the two no longer share one: a Cross does not reset the Body Cross's cooldown, and a Body Cross does not put the Cross on cooldown.
 - The sim counts how often each combo is offered, taken and completed.
 
+## Damage pass against Mina (Dec 24, first pass)
+
+Noah: “make Wade deal similar DPS/damage to Mina”. The goal is DECIDED; **every value below is a first pass, not Noah’s**. Only damage moved: gas, cooldowns, proc chances, momentum and reach are unchanged.
+
+| Number | Was | Now (first pass) |
+| --- | --- | --- |
+| Pawing Jab | 8 | 20 |
+| Jab | 14 | 60 |
+| Cross | 30 | 185 |
+| Hook, each enemy | 22 | 175 |
+| Body Jab | 10 | 45 |
+| Body Cross | 22 | 110 |
+| Liver Shot | 25 + 15 a stack | 125 + 75 a stack |
+| Power Shot | 90 | 430 |
+| 1-2-3’s final Hook | 20% harder | 50% harder |
+| 2-3-2’s caps (max health, missing health) | 90, 150 | 390, 650 |
+| Guard’s release | 30 + 60% soaked, up to 120 | 130 + 260% soaked, up to 520 |
+
+**Why these shapes:**
+
+- **The Hook rose most (about 8 times)**, because it is his only regular answer to a pack. The other punches rose 4 to 6 times.
+- **The Cross stays above the Hook on one target** (185 against 175), so it is still his biggest regular single-target punch.
+- **The Pawing Jab rose least (2.5 times)**, so his damage comes from buttons he presses.
+- **Guard and 2-3-2 rose about as much as the Power Shot** so they keep their worth. The CPU almost never uses Guard and has not taken 2-3-2, so the sims do not test them.
+
+**What it did** (instance sim, seeds 1 to 8, Volgore, Isaac and Zephyr with each):
+
+| Per run | Mina | Wade before | Wade after |
+| --- | --- | --- | --- |
+| Total damage | 206,941 | 71,026 | 198,967 |
+| Damage a second, trash | 342 | 58 | 250 |
+| Damage a second, boss fights | 111 | 57 | 231 |
+
 ## Twelve-button overview
 
 Punches live on Q, W and E, their Shift versions go to the body, and the rest of the board covers footwork, defense, the power shot, the corner and the ultimate. Noah accepted this layout on Dec 18; rows marked “Layout accepted” have their slot and job agreed but their details still proposed.
@@ -184,7 +219,7 @@ Punches live on Q, W and E, their Shift versions go to the body, and the rest of
 | Shift-D | Slip | Head movement. If he slips a hit, his next punch is a counter that swings momentum hard. | Layout accepted |
 | F | Power Shot | A finisher: the uppercut. Only while on top: spends momentum for a big hit. Not part of any combo (Dec 23). | Layout accepted |
 | Shift-F | Go to the Corner | Stool, bucket, bell. Refills gas, clears fatigue, ends the round, speed burst after. | Decided |
-| R | The Final Round | Ultimate. For a while he does not tire, momentum stays on top, and called combos end in a power shot. Spent after. | Layout accepted |
+| R | The Final Round | Ultimate. For 12 s his cooldowns and his GCD are halved: the rotation he has mastered, twice as fast. Spent after. | Decided (Dec 24) |
 | Shift-R | Guard | Hold to shell up, rope-a-dope style. Damage he soaks charges a counter, and letting go unloads it. Up close, it’s a clinch. | Layout accepted |
 
 R as the ultimate follows the game’s convention. Shift-F for the corner keeps the frequent F free for the power shot; the corner is mostly used between pulls.
@@ -202,15 +237,17 @@ Every number here is PROPOSED, a first pass sized against the current prototype 
 
 ### Punches
 
+The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pass against Mina”.
+
 | Key | Punch | Damage | Gas | Cooldown | Reach and shape | Extra |
 | --- | --- | --- | --- | --- | --- | --- |
-| Auto | Pawing Jab | 8 | 0 | 0.8 s swing | 90, one target | Fills gaps; never counts toward a called combo |
-| Q | Jab | 14 | 8 | none (0.35 s lockout) | 110, one target | +1 Footwork charge, up to 2 |
-| W | Cross | 30 | 15 | none (GCD only; Noah, Dec 23) | 95, one target | +4 momentum on hit |
-| E | Hook | 22 each | 20 | 1.5 s | 90, 140° arc, up to 5 | Alternates lead and rear hand |
-| Shift-Q | Body Jab | 10 | 8 | none | 100, one target | +1 Worn Down |
-| Shift-W | Body Cross | 22 | 15 | 2 s | 95, one target | +2 Worn Down, 30% slow for 2 s |
-| Shift-E | Liver Shot | 25 + 15 a stack | 22 | 1.5 s | 90, one target | Spends all Worn Down; 40% slow for 2 s |
+| Auto | Pawing Jab | 20 | 0 | 0.8 s swing | 90, one target | Fills gaps; never counts toward a called combo |
+| Q | Jab | 60 | 8 | none (0.35 s lockout) | 110, one target | +1 Footwork charge, up to 2 |
+| W | Cross | 185 | 15 | none (GCD only; Noah, Dec 23) | 95, one target | +4 momentum on hit |
+| E | Hook | 175 each | 20 | 1.5 s | 90, 140° arc, up to 5 | Alternates lead and rear hand |
+| Shift-Q | Body Jab | 45 | 8 | none | 100, one target | +1 Worn Down |
+| Shift-W | Body Cross | 110 | 15 | 2 s | 95, one target | +2 Worn Down, 30% slow for 2 s |
+| Shift-E | Liver Shot | 125 + 75 a stack | 22 | 1.5 s | 90, one target | Spends all Worn Down; 40% slow for 2 s |
 
 - **PROPOSED:** a head punch and its body version share one cooldown, so Q or Shift-Q, and E or Shift-E, is a choice, not a double. The Cross is the exception: it has no cooldown (Noah, Dec 23), and the Body Cross keeps its own 2 s.
 - Fatigue scales punch damage and speed as Core systems says.
@@ -232,8 +269,7 @@ Every number here is PROPOSED, a first pass sized against the current prototype 
 ### Power Shot (F)
 
 - Usable only while on top (momentum +40 or more). Spends 40 momentum.
-- A 0.25 s wind-up uppercut: 90 damage, 90 reach, a short knockback. 25 gas, 6 s cooldown.
-- During The Final Round it costs no momentum.
+- A 0.25 s wind-up uppercut: 430 damage *(first pass, Dec 24; was 90)*, 90 reach, a short knockback. 25 gas, 6 s cooldown.
 - Dec 23: a finisher. The Jab’s proc resets its cooldown and adds 20% (first pass, not Noah’s) to the next one; the Cross’s proc makes the next one free, usable off the top.
 
 ### Go to the Corner (Shift-F)
@@ -248,13 +284,15 @@ Every number here is PROPOSED, a first pass sized against the current prototype 
 ### Guard (Shift-R)
 
 - Hold to shell up for up to 3 s. Takes 60% less damage from the front (75% on the back foot). Moves at half speed, can’t punch.
-- Damage soaked is stored. Letting go throws a counter haymaker in a 60° cone: 30 + 60% of the stored damage, capped at 120.
+- Damage soaked is stored. Letting go throws a counter haymaker in a 60° cone: 130 + 260% of the stored damage, capped at 520 *(first pass, Dec 24; was 30 + 60%, capped at 120)*.
 - Costs 5 gas a second held. 10 s cooldown, starting when he lets go.
 - **The clinch (DECIDED: folded into Guard):** guarding right up against one enemy ties them up. Neither of them attacks while he holds, and he gets gas back instead of spending it. PROPOSED: within 60 units, +15 gas a second, and bosses can’t be clinched.
 
 ### The Final Round (R, ultimate)
 
-- 12 s. Fatigue stops, momentum is held on top, every called combo ends in a free power shot, and gas costs drop by half.
+- **DECIDED (Noah, Dec 24):** 12 s. Every regular ability's cooldown is halved, and so is his global cooldown (0.6 s to 0.3 s). The same rotation, twice as fast: in his words, "take their rotation they have mastered and 2x it".
+- Nothing else. Fatigue still builds, momentum still moves, gas costs are full and called combos end in no free Power Shot. Noah: "I don't think he needs those effects with the new design"; the intent is to "force him to actually fatigue and spend the momentum down".
+- Halved: any cooldown that starts inside the window, on Q W E, Shift-Q W E, Shift-D, F, Shift-F and Shift-R. Not halved: R's own 100 s, the Pawing Jab's swing, and Footwork's charges, which recharge as before.
 - When it ends he is spent (DECIDED): full fatigue until he next goes to the corner. That makes the corner the natural follow-up.
 - 100 s cooldown.
 
@@ -279,9 +317,9 @@ The corner’s call for this round is “1-1-2, keep your hands up”. Wade star
 
 1. **0 to 2 s:** jab, jab, cross on the lead enemy. The called 1-1-2 lands: +12 momentum and a harder cross. The two jabs also bank two Footwork charges. Gas 100 to 69.
 2. **2 to 4 s:** the pack bunches on the tank. A hook clips three of them. He steps behind the elite and throws a body jab and a body cross: 3 Worn Down stacks and a slow.
-3. **4 to 6 s:** momentum crosses +40, so he’s on top. Power Shot on the elite for 90, spending 40 momentum.
+3. **4 to 6 s:** momentum crosses +40, so he’s on top. Power Shot on the elite for 430, spending 40 momentum.
 4. **6 to 8 s:** gas is low. He paws with the free auto while it recovers. The elite winds up on him; he slips it, and his next cross is a counter at ×1.75 for +25 momentum.
-5. **8 to 10 s:** liver shot cashes in the 3 stacks for 70 and folds the elite.
+5. **8 to 10 s:** liver shot cashes in the 3 stacks for 350 and folds the elite.
 6. **10 to 15 s:** the pack is down. While the tank sets up the next pull, he sits on the stool for 4 s, picks “work the body” for round 2, hears the bell, and the speed burst catches him up.
 
 Every press had a reason: the jabs bought footwork and the call, the hook answered the pack, the body work set up the liver shot, the slip turned defense into momentum, and the corner reset the clock before fatigue began at 30 s.
@@ -342,6 +380,8 @@ The classic styles become his upgrade paths, so a run can shape him into any of 
 
 | When (ET) | Decision | Status |
 | --- | --- | --- |
+| Dec 24 | Wade’s damage per run should come close to Mina’s, strongest on single and priority targets, with the Hook and pack combos for crowds; the values are first pass, not Noah’s | DECIDED |
+| Dec 24 | The Final Round is now halved cooldowns and GCD for 12 s; no fatigue stop, no momentum hold, no free Power Shots, no gas discount | DECIDED |
 | Dec 23 | Liver Shot and Power Shot are finishers, off every combo; pressed on a proc, for max damage, or against overcapping | DECIDED |
 | Dec 23 | Procs on Jab, Cross, Body Jab and Body Cross (none on Hook); chances first pass, not Noah’s | DECIDED |
 | Dec 23 | Seven corner combos (1-1-2, 1-2-3, 2-3-2, 1H-1B-1H, 1B-2B, 1-1B-2B, 2-1B-2), each with its reward on its last punch; numbers first pass, not Noah’s | DECIDED |

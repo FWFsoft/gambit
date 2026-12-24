@@ -168,3 +168,10 @@ bool ENetTransport::poll(TransportEvent& event) {
 }
 
 bool ENetTransport::isConnected() const { return connected; }
+
+void ENetTransport::keepAlive() {
+  if (!client || !connected) return;
+  // No event: ENet sends, receives and acknowledges, and keeps what came in
+  // (a disconnect too) for the next poll().
+  enet_host_service(client, nullptr, 0);
+}

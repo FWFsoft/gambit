@@ -396,6 +396,10 @@ Every run's JSON (`metricsVersion` 5) has:
   ever nonzero. Each slot's column sums to that ability's total.
 - `events`: pull start and end, every press, cast stop, poise break,
   kick (hard or soft) and death, with time, hero and detail.
+- `hits`: every hit a hero landed, column by column: `tick`, `pull`,
+  `hero` (a player id; `hits.heroes` maps ids to names), `slot`, `enemy`, `boss`, `applied`
+  (health removed) and `full` (before overkill). Use it to count the
+  targets one cast hit. `bundle.py` leaves it out of the viewer page.
 - `balance`: the ledger check above, per hero.
 - `events` also holds a `cast` for every cast (start `t`, `dur`, and
   `detail`: `landed`, or why it stopped) and a `channel` for every held

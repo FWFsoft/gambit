@@ -45,6 +45,10 @@ class NetworkClient {
   // out). Set by run(); a new connection clears it.
   bool connectionLost() const { return lost; }
   bool isConnected() const { return transport && transport->isConnected(); }
+  // Call now and then during long work outside run() (INetworkTransport).
+  void keepAlive() {
+    if (transport) transport->keepAlive();
+  }
 
   // Come back after a drop, in two parts so the window stays live: begin
   // starts a fresh connection (false: it failed at once; `waitMs` bounds

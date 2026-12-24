@@ -377,7 +377,7 @@ void test_CalledCombo() {
   std::cout << "  CalledCombo ok\n";
 }
 
-// Worn Down: body shots stack it, the Liver Shot cashes it in (25 + 15 a
+// Worn Down: body shots stack it, the Liver Shot cashes it in (125 + 75 a
 // stack), and it falls off 8 s after the last body shot.
 void test_LiverShotCashesWornDown() {
   for (int stacks : {0, 3, 5}) {
@@ -665,7 +665,7 @@ void test_ComboRewards() {
     w.throwNow(Wb, 2);
     assert(w.note("combo.completed.2-3-2") == 1.0f);
     const float execute = w.note("combo.232.execute");
-    // 3% of 2000 = 60, plus 8% of (1400 + the two punches) capped at 150.
+    // 3% of 2000 = 60, plus 8% of (1400 + the two punches), under both caps.
     assert(execute >= 60.0f + 112.0f - 1.0f &&
            execute <= 60.0f + W::COMBO_232_MISSING_CAP + 0.01f);
   }
@@ -795,19 +795,39 @@ void test_Footwork() {
   std::cout << "  Footwork ok\n";
 }
 
-// The Final Round: no tiring, the momentum held on top; at its end he is
-// spent (fully tired) until the corner clears it.
+// The Final Round (Noah, Dec 24): for 12 s his cooldowns and his GCD are
+// halved, and nothing else: no momentum held, full gas costs, no free
+// Power Shot. R's own cooldown is not halved. At its end he is spent
+// (fully tired) until the corner clears it.
 void test_FinalRoundThenSpent() {
   World w;
   uint32_t foe = w.foe(60.0f, 0.0f);
+  const float momentumBefore = w.momentum();
   w.press(R);
   assert(w.wade().kitMode & WADE_FINAL_BIT);
-  assert(w.momentum() >= W::ON_TOP);
-  assert(w.wade().kitX == 0.0f);
+  assert(w.wade().cooldownMs[8] > W::FINAL_ROUND_COOLDOWN_MS - 1000.0f);
+  assert(w.wade().gcdMs <= Arena::GLOBAL_COOLDOWN_MS * 0.5f);
+  assert(w.momentum() == momentumBefore); // not lifted on top
+  w.gcd();
+  // A hook: half its 1.5 s cooldown, and the Liver Shot it shares with.
+  const float gasBefore = w.gas();
+  w.press(E);
+  assert(w.wade().gcdMs > 0.0f);
+  assert(w.wade().gcdMs <= Arena::GLOBAL_COOLDOWN_MS * 0.5f);
+  assert(w.wade().cooldownMs[3] <= W::HOOK_COOLDOWN_MS * 0.5f);
+  assert(w.wade().cooldownMs[3] > W::HOOK_COOLDOWN_MS * 0.5f - 100.0f);
+  assert(w.wade().cooldownMs[7] == w.wade().cooldownMs[3]);
+  assert(std::abs(gasBefore - w.gas() - W::HOOK_GAS) <= 1.0f); // full cost
   w.run(W::FINAL_ROUND_MS + 200.0f);
   assert(!(w.wade().kitMode & WADE_FINAL_BIT));
   assert(w.wade().kitMode & WADE_SPENT_BIT);
   assert(w.wade().kitX == 1.0f);
+  // Out of it, cooldowns are full again.
+  w.wade().resource = 100;
+  w.wade().cooldownMs[3] = 0.0f;
+  w.press(E);
+  assert(w.wade().cooldownMs[3] > W::HOOK_COOLDOWN_MS * 0.5f);
+  w.gcd();
   (void)foe;
   w.corner(1);
   assert(!(w.wade().kitMode & WADE_SPENT_BIT));

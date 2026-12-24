@@ -21,7 +21,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
-## 2026-12-24: Instance 0 as built rooms (study map, branch only)
+## 2026-12-24: Instance 0 as built rooms (a second map)
 - **Decision:** a second map, `instance0_rooms.tmx`, builds the approved
   floor sketch: temple, queen's lair, sealed vault. Packs, bosses and gates
   stand where they do today. What changes in play:
@@ -41,11 +41,12 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Why:** Noah's playthrough: "it doesn't feel like I'm in a real place".
   Not tuned. CPU crews, 24 seeds each: 21 wins on this map, 22 on today's.
   Deaths per run rose from 0.33 to 1.38 and health lost by about 13%.
-- **Status:** Built, needs review
-- **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`, branch
-  `instance0-look-study`
+- **Status:** Look accepted (Noah, Dec 24, after playing it). Balance is not
+  tuned, and normal runs still load `instance0.tmx`.
+- **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`. Play it:
+  `./build/Client --embedded --instance --map assets/maps/instance0_rooms.tmx`
 
-## 2026-12-24: Instance 0 look study (branch only, not for merge)
+## 2026-12-24: Instance 0 look study (off by default)
 - **Decision:** four rough look ideas behind `GAMBIT_LOOK=floor,story,dress,air`:
   blended ground, marks that tell the story, wreck debris and wall rock from
   sprites already baked, and dust plus firelight. Unset, the crash site
@@ -57,8 +58,127 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Why:** so Noah can judge each idea by eye before anyone builds it well.
   Looks only: no collision, spawn or map change. The gang's crest shape is a
   placeholder for Noah's own drawing.
-- **Status:** Proposed
-- **Where:** `include/LookStudy.h`, branch `instance0-look-study`
+- **Status:** Accepted as part of the rooms map above (Noah, Dec 24)
+- **Where:** `include/LookStudy.h`
+
+## 2026-12-24: Wade's damage raised to about Mina's (first pass)
+- **Decision:** Wade's damage numbers go up so a run's total comes close to
+  Mina's. Old to new: Pawing Jab 8 to 20, Jab 14 to 60, Cross 30 to 185,
+  Hook 22 to 175 an enemy, Body Jab 10 to 45, Body Cross 22 to 110, Liver
+  Shot 25 + 15 a stack to 125 + 75, Power Shot 90 to 430, 1-2-3's last Hook
+  +20% to +50%, 2-3-2's caps 90 and 150 to 390 and 650, Guard's release
+  30 + 60% (cap 120) to 130 + 260% (cap 520). Nothing else moved: not gas,
+  cooldowns, procs or momentum, and no other hero.
+- **Pillars:** Creative Builds & Dynamic Play serves: Wade becomes a real
+  pick next to Mina, with no button over 36% of his damage. Strategic Crunch
+  serves: Hook for the pack or Cross and finishers for the priority target is
+  now a choice with weight. Comradery trades a little: he takes a bigger
+  share of a fixed pool of enemy health, so the other three heroes' totals
+  drop. Clarity: neutral, but his numbers on screen are 2.5 to 8 times
+  bigger.
+- **Why:** Noah's call (Dec 24): "make Wade deal similar DPS/damage to
+  Mina". Instance sim, seeds 1 to 8, with Volgore, Isaac and Zephyr:
+  - Total a run: Mina 206,941; Wade 71,026 before, 198,967 after (4% under).
+  - Trash damage a second: Mina 342; Wade 58 before, 250 after.
+  - Boss-fight damage a second: Mina 111; Wade 57 before, 231 after.
+  - Boss kills (Juggernaut, Brood Overlord, Altar Fiend): Mina's crew 99,
+    90, 121 s; Wade's 106, 137, 131 s before, 59, 86, 67 s after.
+  - Runs won: 8 of 8 in all three, no deaths. Over 104 seeds (1 to 104):
+    Mina 2 wipes, Wade before 5, Wade after 6; nearly all start with Isaac
+    dying.
+  Calls made here, for review:
+  - Matching her total while she stays ahead on packs means he is about
+    twice her damage in boss fights, and the last boss falls in about half
+    the time. If that is too fast, lower Liver Shot and Power Shot first.
+  - A Hook of 200 with a Cross of 135 also matched her total. Rejected: it
+    made the Hook his best punch on one target too, against Noah's "the
+    Cross is his biggest single-target hit".
+  - Guard and 2-3-2 were scaled with the rest, but the CPU almost never uses
+    one and has not taken the other, so they are untested.
+  - The CPU plays both heroes; a player's Wade or Mina may land elsewhere.
+- **Status:** Built, needs review (requested by Noah; the values are not
+  Noah's)
+- **Where:** `include/config/WadeConfig.h`, `docs/design/wade-kit.md`,
+  `assets/text/en.txt`; the per-hit log behind the target counts is in
+  `tests/sim_metrics.h`
+
+---
+
+## 2026-12-24: Loading a run no longer drops players from the host
+- **Decision:** while a client reads a run's art (about 7 s on a fast PC, on
+  its main thread) it answers the server after each sheet, so the server
+  keeps its place. Nothing the game hears is acted on until loading is done.
+- **Pillars:** Comradery in Competition: friends stay in the run they started
+  together. Clarity: no "Connection lost" at the start of a run.
+- **Why:** a server drops a client that is silent for 5 s or more. In the
+  first two-client test on one PC both players were dropped as the run began.
+  Rejected: a longer server timeout, which would leave a hero whose player
+  really is gone standing idle for longer before a CPU takes over. The screen
+  still stands still while it loads; loading in the background is a bigger
+  change.
+- **Status:** Built, needs review
+- **Where:** `INetworkTransport::keepAlive`, `TextureManager::onLoaded`,
+  `src/client_main.cpp`, `tests/test_loading_keepalive.cpp`
+
+## 2026-12-24: Wade's The Final Round is his rotation at double speed (Noah's design)
+- **Decision:** The Final Round (R) is now 12 s of halved cooldowns and a
+  halved GCD (0.6 s to 0.3 s), and nothing else. Every cooldown that starts
+  in the window is halved (Q W E, Shift-Q W E, Shift-D, F, Shift-F, Shift-R);
+  R's own 100 s, the Pawing Jab's swing and Footwork's charges are not.
+  Removed: no fatigue, momentum held on top, half gas costs, and the free
+  Power Shot at the end of called combos. Kept: when it ends he is fully
+  tired until he next sits in the corner, and the 100 s cooldown. Wade's CPU
+  pilot presses it as a damage window (as before: a boss, a big target or a
+  pack of four or more) and, inside it, throws the Power Shot whenever he is
+  on top, to spend the momentum down. No other number changed.
+- **Pillars:** Strategic Crunch serves: inside the window gas and fatigue
+  still bite, so he must choose what to spend the doubled tempo on, which
+  is Noah's intent ("force him to actually fatigue and spend the momentum
+  down"). Creative Builds & Dynamic Play serves: it doubles whatever
+  rotation the player has built ("take their rotation they have mastered
+  and 2x it") instead of adding its own effects. Clarity: a visible damage
+  window (see the numbers); one risk, flagged below. Comradery: neutral.
+- **Why:** Noah's call (Dec 24): "I don't think he needs those effects with
+  the new design". Numbers (instance sim, 8 seeds, Volgore, Isaac, Wade,
+  Zephyr; main before, this change after): Wade's DPS 58.2 ± 4.2 before,
+  58.1 ± 1.9 after; runs won 8 of 8 both; deaths 0 both. Inside the windows
+  Wade averages about 80 damage a second against 54 outside (×1.49 across
+  the 8 seeds, ×1.32 to ×1.66 per seed); the old Final Round's windows were
+  ×1.69. Power Shot presses 68.5 to 90.8 a run. Calls made here, for review:
+  - "Halved" means a cooldown that starts inside the window is halved; one
+    already running when R is pressed keeps its time. The auto-attack's
+    swing is left alone (it is not a pressed ability).
+  - The pilot's new rule (Power Shot whenever on top in the window) is mine,
+    to make it a damage window; the press rule for R is unchanged.
+  - Clarity risk: the HUD's cooldown sweeps are drawn against the full
+    cooldown, so a halved one starts half done and the GCD sweep starts at
+    half. Not changed here.
+- **Status:** Built, needs review (requested by Noah)
+- **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`,
+  `include/config/WadeConfig.h`, `docs/design/wade-kit.md`,
+  `assets/text/en.txt`, `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`;
+  the windows are kit spans in the sim and are shaded on the chart
+  viewer's damage chart (`tools/sim_charts/index.html`)
+
+---
+
+## 2026-12-24: Host a co-op run from your own Linux PC, without root
+- **Decision:** `tools/host/coop.sh` builds main in its own clone, runs
+  `./Server --instance` on UDP 1234 as a user service, and prints the
+  Tailscale name (or address) to give the others and which Windows zip matches
+  the build. `--play` opens the host's own game in admin mode, so two people
+  can start and CPU heroes take the other seats. Running it again never
+  restarts a server that is up; `--update` does. `setup.sh` prints the
+  Tailscale name too.
+- **Pillars:** Tooling only. Supports Comradery in Competition: two friends
+  can get into a run together without anyone typing a server command.
+- **Why:** `setup.sh` is for an always-on Debian box: it needs root and apt,
+  and the first host's PC runs Arch. The server never moves to a newer main by
+  itself, because every player needs the same build and main moves daily. It
+  does not start on a PC with a public internet address.
+- **Status:** Built, needs review
+- **Where:** `tools/host/coop.sh`, `tools/host/setup.sh`,
+  `tools/host/README.md`, `.github/workflows/host-setup.yml`
 
 ## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
 - **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2

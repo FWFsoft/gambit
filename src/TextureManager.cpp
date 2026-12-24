@@ -16,7 +16,9 @@ Texture* TextureManager::get(const std::string& path) {
 
   // Load new texture
   auto texture = std::make_unique<Texture>();
-  if (!texture->loadFromFile(path)) {
+  const bool loaded = texture->loadFromFile(path);
+  if (onLoaded) onLoaded();
+  if (!loaded) {
     Logger::error("TextureManager: Failed to load texture: " + path);
     return nullptr;
   }
