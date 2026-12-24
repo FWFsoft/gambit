@@ -1379,12 +1379,14 @@ add_executable(test_loading_keepalive
     tests/test_loading_keepalive.cpp
     src/transport/ENetTransport.cpp
     src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/Logger.cpp
 )
 target_include_directories(test_loading_keepalive SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_loading_keepalive PRIVATE include tests)
-target_link_libraries(test_loading_keepalive PRIVATE spdlog::spdlog ${ENET_LIBRARY})
+target_link_libraries(test_loading_keepalive PRIVATE ${SODIUM_LIB} spdlog::spdlog ${ENET_LIBRARY})
 add_test(NAME LoadingKeepAlive COMMAND test_loading_keepalive)
+
 # The host password over real ENet connections (tests/test_host_password.cpp).
 add_executable(test_host_password
     tests/test_host_password.cpp

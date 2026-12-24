@@ -7,7 +7,7 @@ string, edit `assets/text/en.txt` (keep every `{placeholder}`), then
 run `ctest -R Text`. Regenerate this sheet with
 `python3 tools/text/review_sheet.py`.
 
-**971 strings, 146 flagged.**
+**1219 strings, 153 flagged.**
 
 | Key | Where it shows | Text | Flag |
 |---|---|---|---|
@@ -343,16 +343,36 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.volgore.ability14.desc` | Character select sheet, action bar tooltips | Spend 25% of your maximum health to gain 50 Fury. Reset the cooldowns of Chain Sweep and Gore. | Number in the text, not filled from the code. |
 | `kit.volgore.ability14.short` | Character select sheet, action bar tooltips | Open Veins |  |
 | `kit.wade.title` | Character select sheet, action bar tooltips | the Old Head |  |
-| `kit.wade.passive.name` | Character select sheet, action bar tooltips | Stuck in His Ways |  |
-| `kit.wade.passive.desc` | Character select sheet, action bar tooltips | Wade told the designers he doesn't need a passive. His punches are good enough. |  |
-| `kit.wade.ability0.name` | Character select sheet, action bar tooltips | Simple Punches |  |
-| `kit.wade.ability0.desc` | Character select sheet, action bar tooltips | A 1, 2, 3 or 4, to the head or the body, in three-punch combinations. The third punch grants +1 Haste and resets Roll. | Number in the text, not filled from the code. |
-| `kit.wade.ability1.name` | Character select sheet, action bar tooltips | Uppercuts |  |
-| `kit.wade.ability1.desc` | Character select sheet, action bar tooltips | Hold: plant your feet and throw alternating 5s and 6s. Faster with Haste. | Number in the text, not filled from the code. |
-| `kit.wade.ability2.name` | Character select sheet, action bar tooltips | Slip |  |
-| `kit.wade.ability2.desc` | Character select sheet, action bar tooltips | Go intangible for 0.5s. If struck, counter with a haymaker shockwave and refresh Slip. | Number in the text, not filled from the code. |
-| `kit.wade.ability3.name` | Character select sheet, action bar tooltips | Roll |  |
-| `kit.wade.ability3.desc` | Character select sheet, action bar tooltips | Cleanse Slow, Snare and Stun, then roll under and toward the cursor. With Resonance: discharge it to roll much farther. |  |
+| `kit.wade.passive.name` | Character select sheet, action bar tooltips | Beat the Count |  |
+| `kit.wade.passive.desc` | Character select sheet, action bar tooltips | A lethal hit knocks you down instead. The ref counts to 9, faster for every ally near you, and you get up with 40% health, full gas and the momentum. Once every 180 sec. Punches spend gas. A long round tires you: after 30 sec of fighting, gas comes back slower, punches lose snap and you take more damage. Landing punches and combinations puts you on top; taking hits and whiffing puts you on the back foot. | Number in the text, not filled from the code. Long tooltip (407 chars). |
+| `kit.wade.ability0.name` | Character select sheet, action bar tooltips | Pawing Jab |  |
+| `kit.wade.ability0.desc` | Character select sheet, action bar tooltips | A light jab that costs no gas, so a tired Wade can still keep them honest. Never part of a combination. |  |
+| `kit.wade.ability1.name` | Character select sheet, action bar tooltips | Jab |  |
+| `kit.wade.ability1.desc` | Character select sheet, action bar tooltips | The 1. Cheap, fast and long. Grants a Footwork charge. On the stool: take the corner's first call. | Number in the text, not filled from the code. |
+| `kit.wade.ability2.name` | Character select sheet, action bar tooltips | Cross |  |
+| `kit.wade.ability2.desc` | Character select sheet, action bar tooltips | The 2. Your biggest single hit, and it swings the momentum most. On the stool: take the second call. | Number in the text, not filled from the code. |
+| `kit.wade.ability3.name` | Character select sheet, action bar tooltips | Hook |  |
+| `kit.wade.ability3.desc` | Character select sheet, action bar tooltips | The 3. A wide arc that hits up to 5 enemies. Alternates hands. On the stool: take the third call. | Number in the text, not filled from the code. |
+| `kit.wade.ability5.name` | Character select sheet, action bar tooltips | Body Jab |  |
+| `kit.wade.ability5.desc` | Character select sheet, action bar tooltips | The 1 to the body. Cheap. +1 Worn Down: each stack makes your head shots hit that enemy 4% harder, for 8 sec. Shares the Jab's cooldown. | Number in the text, not filled from the code. |
+| `kit.wade.ability6.name` | Character select sheet, action bar tooltips | Body Cross |  |
+| `kit.wade.ability6.desc` | Character select sheet, action bar tooltips | The 2 to the body. +2 Worn Down and a Slow: their legs go. Has its own cooldown: the Cross has none. | Number in the text, not filled from the code. |
+| `kit.wade.ability7.name` | Character select sheet, action bar tooltips | Liver Shot |  |
+| `kit.wade.ability7.desc` | Character select sheet, action bar tooltips | A finisher, in no combination. Cashes in every Worn Down stack for a burst, 75 more damage a stack. The enemy doubles over: Slowed, not stunned. Shares the Hook's cooldown. A Body Jab can reset it and make each stack hit harder; a Body Cross can make it leave half the stacks behind. | Number in the text, not filled from the code. Long tooltip (283 chars). |
+| `kit.wade.ability8.name` | Character select sheet, action bar tooltips | The Final Round |  |
+| `kit.wade.ability8.desc` | Character select sheet, action bar tooltips | For 12 sec your cooldowns and global cooldown are halved: your rotation, twice as fast. Then you are spent, fully tired, until you next go to the corner. | Number in the text, not filled from the code. |
+| `kit.wade.ability8.short` | Character select sheet, action bar tooltips | Final Round |  |
+| `kit.wade.ability10.name` | Character select sheet, action bar tooltips | Footwork |  |
+| `kit.wade.ability10.desc` | Character select sheet, action bar tooltips | A short step toward the cursor. Two charges. Stepping between punches keeps a combination alive. |  |
+| `kit.wade.ability11.name` | Character select sheet, action bar tooltips | Power Shot |  |
+| `kit.wade.ability11.desc` | Character select sheet, action bar tooltips | A finisher, in no combination: the uppercut. Only while you are on top: spend momentum for a big hit that knocks them back. A Jab can reset it and make it hit harder; a Cross can make the next one free, on top or not. |  |
+| `kit.wade.ability12.name` | Character select sheet, action bar tooltips | Guard |  |
+| `kit.wade.ability12.desc` | Character select sheet, action bar tooltips | Hold to shell up for up to 3 sec: 60% less damage from the front (75% on the back foot), at half speed. Letting go unloads a counter made from what you soaked. Up against one enemy, it is a clinch: neither of you swings, and you get gas back. | Number in the text, not filled from the code. Long tooltip (242 chars). |
+| `kit.wade.ability13.name` | Character select sheet, action bar tooltips | Slip |  |
+| `kit.wade.ability13.desc` | Character select sheet, action bar tooltips | Head movement. Slip a hit and take no damage, and your next punch is a counter: harder, and it swings the momentum your way. A slip resets the cooldown. |  |
+| `kit.wade.ability14.name` | Character select sheet, action bar tooltips | Go to the Corner |  |
+| `kit.wade.ability14.desc` | Character select sheet, action bar tooltips | Sit on your stool for 4 sec: gas back, fatigue cleared, the round ends and the momentum resets to even. Each hit costs you a tick. The corner offers three calls for the next round: take one with Q, W or E. Then the bell, and a burst of speed. | Number in the text, not filled from the code. Long tooltip (242 chars). |
+| `kit.wade.ability14.short` | Character select sheet, action bar tooltips | Corner |  |
 | `kit.zephyr.title` | Character select sheet, action bar tooltips | the Galewalker |  |
 | `kit.zephyr.passive.name` | Character select sheet, action bar tooltips | Tailwind |  |
 | `kit.zephyr.passive.desc` | Character select sheet, action bar tooltips | Spending Static with Squall gives you and allies near you Tailwind: Haste, a stack per 2 Static spent, up to 5. It fades a stack at a time 10 sec after your last Squall. Each Static you hold also speeds your casts. Breaking an enemy that is still Off Balance Shatters it: a burst around it, and every enemy it hits is open to Strikers for 2 sec. | Number in the text, not filled from the code. Long tooltip (345 chars). |
@@ -677,7 +697,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `banner.victory.title` | Centre-screen banner (title 34 px, subtitle 15 px) | VICTORY |  |
 | `banner.defeat.title` | Centre-screen banner (title 34 px, subtitle 15 px) | DEFEAT |  |
 | `banner.player_down.title` | Centre-screen banner (title 34 px, subtitle 15 px) | PLAYER DOWN |  |
-| `banner.player_down.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | Stand over them to revive |  |
+| `banner.player_down.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | Only Isaac's Rekindle can raise them |  |
 | `banner.revived.title` | Centre-screen banner (title 34 px, subtitle 15 px) | REVIVED |  |
 | `banner.scrap_delivered.title` | Centre-screen banner (title 34 px, subtitle 15 px) | SCRAP DELIVERED |  |
 | `banner.scrap_delivered.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | The hull is patched |  |
@@ -689,6 +709,15 @@ run `ctest -R Text`. Regenerate this sheet with
 | `banner.probe.title` | Centre-screen banner (title 34 px, subtitle 15 px) | PROBE ONLINE |  |
 | `banner.probe.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | Its scan maps the land around it |  |
 | `float.play_made` | Floating text over the world | PLAY MADE |  |
+| `banner.role_burst.title` | Centre-screen banner (title 34 px, subtitle 15 px) | OPENING BURST |  |
+| `banner.role_burst.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | {name}: {damage} damage in the first 6 s |  |
+| `float.role_burst` | Floating text over the world | BURST |  |
+| `banner.role_save.title` | Centre-screen banner (title 34 px, subtitle 15 px) | SAVE |  |
+| `banner.role_save.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | {name} kept {ally} standing |  |
+| `float.role_save` | Floating text over the world | SAVE |  |
+| `banner.role_pull.title` | Centre-screen banner (title 34 px, subtitle 15 px) | CLEAN PULL |  |
+| `banner.role_pull.sub` | Centre-screen banner (title 34 px, subtitle 15 px) | {name} has all {count} in {seconds} s |  |
+| `float.role_pull` | Floating text over the world | PULLED |  |
 | `float.cant_cast` | Floating text over the world | CAN'T CAST |  |
 | `hud.target.elite_name` | Target plate | Elite {name} |  |
 | `hud.target.tank_dummy` | Target plate | Tank Dummy |  |
@@ -698,6 +727,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `hud.aggro.taunted_by_you` | Target plate: who the enemy is on | TAUNTED BY YOU |  |
 | `hud.aggro.on_you` | Target plate: who the enemy is on | ON YOU |  |
 | `hud.aggro.taunted_by` | Target plate: who the enemy is on | TAUNTED BY {hero} |  |
+| `enemy.taunted` | Enemy name on the target plate / boss bar | TAUNTED |  |
 | `hud.aggro.on` | Target plate: who the enemy is on | ON {hero} |  |
 | `hud.aggro.a_crewmate` | Target plate: who the enemy is on | A CREWMATE |  |
 | `hud.aggro.confused` | Target plate: who the enemy is on | CONFUSED |  |
@@ -715,10 +745,31 @@ run `ctest -R Text`. Regenerate this sheet with
 | `hud.bar.no_core` | Action bar and own health bar | no core | Lower case, unlike the other slot labels. |
 | `hud.bar.vent` | Action bar and own health bar | VENT |  |
 | `hud.bar.legs` | Action bar and own health bar | legs | Unclear: lower-case 'legs' on Jeff's slot (it stands him up). |
+| `hud.wade.round` | ? | Round {round} |  |
+| `hud.wade.gas` | ? | Gas {gas} |  |
+| `hud.wade.on_top` | ? | ON TOP |  |
+| `hud.wade.back_foot` | ? | BACK FOOT |  |
+| `hud.wade.tired` | ? | Tired {percent}% |  |
+| `hud.wade.counter` | ? | COUNTER |  |
+| `hud.wade.final_round` | ? | THE FINAL ROUND |  |
+| `hud.wade.spent` | ? | SPENT |  |
+| `hud.wade.clinch` | ? | CLINCH |  |
+| `hud.wade.corner` | ? | In the corner. Take a call: |  |
+| `hud.wade.call_option` | ? | {key}  {call} |  |
+| `hud.wade.call_now` | ? | Call: {call}  {landed}/{total} |  |
+| `hud.wade.call.1` | ? | 1-1-2, keep your hands up |  |
+| `hud.wade.call.2` | ? | 1-2-3, double up the jab |  |
+| `hud.wade.call.3` | ? | 2-3-2, go for the knockout |  |
+| `hud.wade.call.4` | ? | 1H-1B-1H, head, body, head |  |
+| `hud.wade.call.5` | ? | 1B-2B, work the body |  |
+| `hud.wade.call.6` | ? | 1-1B-2B, jab, then the body |  |
+| `hud.wade.call.7` | ? | 2-1B-2, cross, body, cross |  |
+| `hud.wade.count` | ? | {count} |  |
 | `hud.tooltip.cooldown` | Action bar tooltips | Cooldown {seconds}s |  |
 | `hud.bar.passive` | Action bar and own health bar | Passive: {name} |  |
 | `hud.bar.infusions_in_pack` | Action bar and own health bar | Infusions in pack: {count} |  |
 | `hud.bar.suit_scores_pad` | Action bar and own health bar | [BACK] suit   [Y] scores |  |
+| `hud.bar.suit_scores_pad_twelve` | Action bar and own health bar | [BACK] tap: suit   [BACK] hold: scores |  |
 | `hud.bar.suit_scores` | Action bar and own health bar | [B] suit   [O] scores |  |
 | `hud.top.crash_site` | Top bar: round, ship, scrap | CRASH SITE |  |
 | `hud.top.round` | Top bar: round, ship, scrap | ROUND {round} / {rounds}     {time} | Spacing done with runs of spaces; a translation must keep them. |
@@ -727,10 +778,18 @@ run `ctest -R Text`. Regenerate this sheet with
 | `hud.top.victory` | Top bar: round, ship, scrap | VICTORY |  |
 | `hud.top.defeat` | Top bar: round, ship, scrap | DEFEAT |  |
 | `hud.top.ship` | Top bar: round, ship, scrap | SHIP |  |
-| `hud.instance.title` | ? | THE YARD     {time} |  |
+| `hud.instance.title` | ? | {place}     {time} |  |
+| `hud.instance.yard` | ? | THE YARD |  |
+| `hud.instance.brood_pens` | ? | THE BROOD PENS |  |
+| `hud.instance.altar` | ? | THE ALTAR APPROACH |  |
 | `hud.instance.forces` | ? | Enemy forces {forces} / {required}  ({pct}%) |  |
 | `hud.instance.deaths` | ? | Deaths {deaths}  (+{penalty} s) |  |
 | `hud.instance.done` | ? | RUN COMPLETE     {time} |  |
+| `hud.instance.wiped` | ? | THE CREW WIPED     {time} |  |
+| `hud.instance.restart` | ? | A fresh run starts in {seconds} s |  |
+| `hud.exit.open` | ? | The way out is open. Walk to the ring. |  |
+| `hud.exit.leaving` | ? | Leaving in {seconds} s   ({here} of {counted} at the ring) |  |
+| `hud.exit.label` | ? | EXIT |  |
 | `hud.top.scrap_maxed` | Top bar: round, ship, scrap | Scrap {scrap}  FORT | Jargon: 'FORT' for a fully upgraded ship. |
 | `hud.top.scrap_upgrade` | Top bar: round, ship, scrap | Scrap {scrap}/{cost}  [U] UPGRADE |  |
 | `hud.top.scrap` | Top bar: round, ship, scrap | Scrap {scrap}/{cost} |  |
@@ -739,6 +798,37 @@ run `ctest -R Text`. Regenerate this sheet with
 | `hud.top.outside_zone` | Top bar: round, ship, scrap | OUTSIDE THE BLUE ZONE | Inconsistent name: 'Blue Zone' here, 'Shield edge' on the line above. |
 | `hud.top.ship_arrow` | Top bar: round, ship, scrap | SHIP |  |
 | `score.title` | Scoreboard (O) and end screen | SCOREBOARD |  |
+| `meter.damage` | ? | DAMAGE |  |
+| `meter.healing` | ? | HEALING |  |
+| `meter.stat.damage` | ? | Damage done |  |
+| `meter.stat.dps` | ? | DPS |  |
+| `meter.stat.healing` | ? | Healing |  |
+| `meter.stat.hps` | ? | HPS |  |
+| `meter.stat.taken` | ? | Damage taken |  |
+| `meter.stat.threat` | ? | Threat |  |
+| `meter.stat.interrupts` | ? | Interrupts |  |
+| `meter.seg.current` | ? | Current fight |  |
+| `meter.seg.current_short` | ? | Fight |  |
+| `meter.seg.overall` | ? | Overall |  |
+| `meter.seg.tip` | ? | Click: current fight or the whole run |  |
+| `meter.stat.tip` | ? | Click: choose what this meter shows |  |
+| `meter.no_fight` | ? | No numbers yet |  |
+| `meter.source.other` | ? | Passives and other |  |
+| `meter.source.break` | ? | Poise breaks |  |
+| `meter.source.flash` | ? | Flash |  |
+| `meter.source.slot` | ? | Ability {slot} |  |
+| `meter.taken.shared` | ? | Shared from a crewmate |  |
+| `meter.taken.other` | ? | Other (the storm, own costs) |  |
+| `meter.taken.dot` | ? | {effect} (over time) |  |
+| `meter.tip.total` | ? | {hero}: {stat} |  |
+| `meter.collapse` | ? | Collapse to the header |  |
+| `meter.expand` | ? | Show the bars |  |
+| `meter.menu.tip` | ? | Window: duplicate, collapse, lock, close (or right click) |  |
+| `meter.duplicate` | ? | Duplicate |  |
+| `meter.lock` | ? | Lock |  |
+| `meter.unlock` | ? | Unlock (move and resize) |  |
+| `meter.close` | ? | Close |  |
+| `meter.close_last` | ? | The last meter window stays open |  |
 | `score.col.character` | Scoreboard (O) and end screen | Character |  |
 | `score.col.score` | Scoreboard (O) and end screen | Score |  |
 | `score.col.setup` | Scoreboard (O) and end screen | Setup |  |
@@ -847,6 +937,51 @@ run `ctest -R Text`. Regenerate this sheet with
 | `lobby.deploying` | Lobby panel before landing | DEPLOYING IN {seconds} |  |
 | `lobby.waiting` | Lobby panel before landing | WAITING FOR THE CREW |  |
 | `lobby.picked` | Lobby panel before landing | {picked} of {total} players have picked a character |  |
+| `lobby.host_pick` | Lobby panel before landing | PICK A CHARACTER, THEN START |  |
+| `lobby.host_ready` | Lobby panel before landing | YOU'RE THE HOST |  |
+| `lobby.waiting_host` | Lobby panel before landing | WAITING FOR THE HOST |  |
+| `lobby.host_starts` | Lobby panel before landing | {name} (the host) starts the run |  |
+| `lobby.host_starts_plain` | Lobby panel before landing | The host starts the run |  |
+| `lobby.start` | Lobby panel before landing | Start run |  |
+| `lobby.start_hint` | Lobby panel before landing | Everyone's in. Start when the crew is ready (R). |  |
+| `lobby.start_late` | Lobby panel before landing | Anyone still choosing drops in at the ship (R starts). |  |
+| `lobby.crew.locked` | Lobby panel before landing | Locked in: {name} |  |
+| `lobby.crew.holding` | Lobby panel before landing | Holding {name} |  |
+| `lobby.crew.looking` | Lobby panel before landing | Looking at {name} |  |
+| `lobby.crew.choosing` | Lobby panel before landing | Choosing |  |
+| `lobby.crew.host` | Lobby panel before landing | host |  |
+| `lobby.crew.you` | Lobby panel before landing | you |  |
+| `lobby.lock_in` | Lobby panel before landing | Lock in |  |
+| `lobby.change_hero` | Lobby panel before landing | Change hero |  |
+| `lobby.waiting_for` | Lobby panel before landing | Waiting for {slot} (the host) to start the run |  |
+| `lobby.waiting_crew` | Lobby panel before landing | Waiting for players: {locked} of {needed} locked in. The run starts when all {needed} are. |  |
+| `lobby.admin_ready` | Lobby panel before landing | ADMIN: START WHEN READY |  |
+| `lobby.cpu_fill` | Lobby panel before landing | Empty roles are filled by CPU heroes. Anyone still choosing drops in at the ship. |  |
+| `lobby.lock_first` | Lobby panel before landing | Lock in a hero to start |  |
+| `role.brief.title` | ? | {hero}  -  {role} |  |
+| `role.brief.job_heading` | ? | Your job |  |
+| `role.brief.how_heading` | ? | How you do it |  |
+| `role.brief.moment_heading` | ? | Your moment |  |
+| `role.brief.crew_heading` | ? | Your crew |  |
+| `role.brief.crew_line` | ? | {role}: {hero} |  |
+| `role.brief.crew_cpu` | ? | Roles nobody else picked are played by CPU heroes. |  |
+| `role.brief.back` | ? | Back to hero select |  |
+| `role.brief.start` | ? | Into the run |  |
+| `role.defender.job` | ? | Hold every enemy on you, so the rest of the crew can work. |  |
+| `role.defender.how` | ? | Go in first: grab the whole pack before it reaches anyone else.\|Keep enemies off your crewmates: when one is hit, pull its attacker back onto you.\|Stay where your Winger can reach you. You can't run, so pick where the fight happens.\|Your health is the crew's shield. Big hits are telegraphed: step out of them. |  |
+| `role.defender.moment` | ? | CLEAN PULL: every enemy in the fight is on you within 6 seconds. |  |
+| `role.winger.job` | ? | Keep the crew standing. |  |
+| `role.winger.how` | ? | Watch the party frames and heal whoever is about to drop.\|You are fast: get to a crewmate in trouble before the hit lands.\|In a lull, add some damage. You are a healer first.\|A crewmate who falls can be raised once per run with your battle rez. |  |
+| `role.winger.moment` | ? | SAVE: a hit that would have downed a crewmate, and they're still standing because of you. |  |
+| `role.striker.job` | ? | Kill fast once the opening comes. |  |
+| `role.striker.how` | ? | Let the Defender gather the pack and the Playmaker set it up, then burst.\|The first seconds of a fight count most: save your big hits for them.\|Don't pull enemies off the Defender. If they turn on you, back off.\|Kill the dangerous enemy first: casters and healers before the brutes. |  |
+| `role.striker.moment` | ? | OPENING BURST: the crew's most damage in the first 6 seconds of a fight. |  |
+| `role.playmaker.job` | ? | Control the fight. You deal no damage; you make the plays. |  |
+| `role.playmaker.how` | ? | Stop the dangerous casts: interrupt them before they go off.\|Gather and hold enemies where the Striker can hit them all.\|Pull crewmates out of danger and push enemies away from them.\|You are fast: be where the fight needs you next. |  |
+| `role.playmaker.moment` | ? | PLAY MADE: one of your abilities catches 3 or more enemies, and the crew piles in. |  |
+| `menu.pause.change_hero` | Pause menu | Change hero |  |
+| `menu.pause.restart_run` | Pause menu | Restart run |  |
+| `menu.pause.restart_host_only` | Pause menu | Only the host can restart the run |  |
 | `end.victory` | Victory / defeat screen | VICTORY |  |
 | `end.defeat` | Victory / defeat screen | DEFEAT |  |
 | `end.victory_line` | Victory / defeat screen | The Matriarch is dead. You made it off-world. | 'off-world' vs 'off world'. |
@@ -859,7 +994,31 @@ run `ctest -R Text`. Regenerate this sheet with
 | `end.play_again` | Victory / defeat screen | PLAY AGAIN  [R] |  |
 | `down.title` | Downed overlay | YOU ARE DOWN |  |
 | `down.reviving` | Downed overlay | Being revived... |  |
-| `down.how_to_revive` | Downed overlay | A crewmate can revive you by standing over you. Otherwise you are back next round. |  |
+| `down.how_to_revive` | Downed overlay | Only Isaac's Rekindle (his battle rez) can raise you. Otherwise you are out until the next run. |  |
+| `down.no_reviver` | Downed overlay | Rekindle is yours, so no one can raise you. You are out until the next run. |  |
+| `recap.title` | ? | WHAT HIT YOU |  |
+| `recap.hint` | ? | L: combat log |  |
+| `recap.killing_blow` | ? | Killing blow: {source} ({amount}) |  |
+| `recap.health` | ? | Health 5s..0s: {trail} |  |
+| `recap.last5` | ? | Last 5s, by source: |  |
+| `recap.biggest` | ? | Biggest hit: {amount} from {source} |  |
+| `recap.panel_title` | ? | {name}: death recap |  |
+| `recap.open_hint` | ? | Click: death recap |  |
+| `recap.ready` | ? | Own ready: {list} |  |
+| `recap.none_ready` | ? | Own ready: none |  |
+| `recap.cooling` | ? | Still cooling: {list} |  |
+| `recap.more` | ? | +{count} more |  |
+| `log.title` | ? | Combat log (L) |  |
+| `log.only_me` | ? | Only me |  |
+| `log.heals` | ? | Heals |  |
+| `log.empty` | ? | Nothing has happened yet. |  |
+| `log.hit` | ? | hit |  |
+| `log.shared` | ? | shared from a crewmate |  |
+| `log.other` | ? | other |  |
+| `log.down` | ? | DOWN |  |
+| `log.healed_by` | ? | healed by {name} |  |
+| `log.healed` | ? | healed |  |
+| `log.left` | ? | {percent}% left |  |
 | `prompt.outpost` | Prompt line above the action bar (objectives) | Outpost: kill every guard in the camp  ({done}/{need} down) |  |
 | `prompt.med_pod_open` | Prompt line above the action bar (objectives) | [F] Open the med pod: healing for the crew |  |
 | `prompt.med_pod_locked` | Prompt line above the action bar (objectives) | Med pod is locked: kill its guards first  ({done}/{need} down) |  |
@@ -934,9 +1093,60 @@ run `ctest -R Text`. Regenerate this sheet with
 | `menu.main.rejoin` | Main menu | Rejoin |  |
 | `menu.main.play_again` | Main menu | Play again |  |
 | `menu.main.abandon` | Main menu | Abandon |  |
-| `menu.main.start_game` | Main menu | Start Game |  |
 | `menu.main.settings` | Main menu | Settings |  |
 | `menu.main.quit` | Main menu | Quit |  |
+| `menu.home.play` | ? | Play |  |
+| `menu.home.play_hint` | ? | Play with others. |  |
+| `menu.home.solo` | ? | Solo with AI |  |
+| `menu.home.solo_hint` | ? | Run Instance 0 on this machine with CPU heroes. |  |
+| `menu.home.solo_failed` | ? | Could not start a solo run. |  |
+| `menu.home.heroes` | ? | Heroes |  |
+| `menu.home.heroes_hint` | ? | Buttons, suit and story. |  |
+| `menu.home.settings_hint` | ? | Audio, controls and display. |  |
+| `menu.home.shop` | ? | Shop |  |
+| `menu.home.shop_hint` | ? | Coming later. |  |
+| `menu.home.back` | ? | Back |  |
+| `heroes.buttons` | ? | Buttons |  |
+| `heroes.row_plain` | ? | Plain keys |  |
+| `heroes.row_shift_key` | ? | With Shift held |  |
+| `heroes.row_shift_pad` | ? | With LT held |  |
+| `heroes.auto` | ? | Auto-attack |  |
+| `heroes.slot_empty` | ? | Not set |  |
+| `heroes.suit_tree` | ? | Suit tree |  |
+| `heroes.suit_soon` | ? | Coming with the suit rework. |  |
+| `heroes.story` | ? | Story |  |
+| `heroes.story_none` | ? | No story yet. |  |
+| `heroes.none` | ? | No heroes yet. |  |
+| `heroes.scroll` | ? | Scroll: mouse wheel, Page Up and Down, LB and RB. |  |
+| `menu.lobby.title` | ? | Pick a mode |  |
+| `menu.lobby.you` | ? | You |  |
+| `menu.lobby.player` | ? | Player {number} |  |
+| `menu.lobby.open` | ? | Open |  |
+| `menu.lobby.unused` | ? | Not in this mode |  |
+| `menu.lobby.training` | ? | Training |  |
+| `menu.lobby.training_hint` | ? | Practice on dummies. Just you. |  |
+| `menu.lobby.tutorial` | ? | Tutorial |  |
+| `menu.lobby.tutorial_hint` | ? | Coming later. |  |
+| `menu.lobby.direct` | ? | Direct |  |
+| `menu.lobby.direct_hint` | ? | Join a host. |  |
+| `menu.lobby.quick_play` | ? | Quick play |  |
+| `menu.lobby.ranked` | ? | Ranked |  |
+| `menu.lobby.later_hint` | ? | Coming later. |  |
+| `menu.lobby.no_address` | ? | No host address. Set one in Settings. |  |
+| `menu.lobby.direct_trying` | ? | Reaching {host}... |  |
+| `menu.lobby.direct_cancel` | ? | Cancel |  |
+| `menu.lobby.direct_not_found` | ? | Could not find {host}. Check the address in Settings. |  |
+| `menu.lobby.direct_no_answer` | ? | {host} did not answer. Is it running, and is Tailscale on? |  |
+| `menu.lobby.direct_launch_failed` | ? | Could not join the host. Try Direct again. |  |
+| `menu.lobby.direct_host_gone` | ? | {host} stopped answering. Pick Direct to try again. |  |
+| `menu.lobby.password_title` | ? | {host} needs a password. |  |
+| `menu.lobby.password_hint` | ? | Password |  |
+| `menu.lobby.password_join` | ? | Join |  |
+| `menu.lobby.password_wrong` | ? | That password was not accepted. Try again. |  |
+| `menu.lobby.password_wait` | ? | Too many tries. Wait a moment, then try again. |  |
+| `menu.lobby.password_pad` | ? | A password needs a keyboard. Plug one in, or cancel. |  |
+| `menu.lobby.link_lost` | ? | Connection lost. Trying again. |  |
+| `menu.lobby.training_failed` | ? | Could not start Training. |  |
 | `menu.settings.window_title` | Settings window | Settings |  |
 | `menu.settings.audio` | Settings window | Audio |  |
 | `menu.settings.master` | Settings window | Master |  |
@@ -951,11 +1161,25 @@ run `ctest -R Text`. Regenerate this sheet with
 | `menu.settings.display` | Settings window | Display |  |
 | `menu.settings.nameplates` | Settings window | Nameplates (Z) |  |
 | `menu.settings.nameplates_tip` | Settings window | Health bars and names over heads. Casts, warnings and damage numbers always show. |  |
+| `menu.settings.direct` | Settings window | Direct |  |
+| `menu.settings.host` | Settings window | Host address |  |
+| `menu.settings.host_hint` | Settings window | 100.64.0.10 or my-host |  |
+| `menu.settings.host_tip` | Settings window | The host Direct joins in the lobby. An address like 100.64.0.10, or a name like my-host. Add :port if it is not 1234. |  |
+| `menu.settings.host_bad` | Settings window | Not an address. Use 100.64.0.10 or my-host. |  |
+| `menu.settings.host_pad` | Settings window | Type this with a keyboard. |  |
 | `menu.settings.done` | Settings window | Done |  |
 | `menu.pause.window_title` | Pause menu | Paused |  |
 | `menu.pause.heading` | Pause menu | Game Paused |  |
 | `menu.pause.resume` | Pause menu | Resume (ESC) |  |
 | `menu.pause.leave` | Pause menu | Leave to Main Menu |  |
+| `reconnect.title` | ? | Connection lost |  |
+| `reconnect.trying` | ? | Reconnecting: try {n} of {max} |  |
+| `reconnect.next` | ? | Next try in {seconds} s |  |
+| `reconnect.kept` | ? | Your hero is held while you are away. |  |
+| `reconnect.gave_up` | ? | Could not reconnect. |  |
+| `reconnect.now` | ? | Trying now... |  |
+| `reconnect.retry` | ? | Try again ({key}) |  |
+| `reconnect.menu` | ? | Main menu ({key}) |  |
 | `crew.down` | Crew cards (left) and help pings | DOWN |  |
 | `crew.help` | Crew cards (left) and help pings | HELP! |  |
 | `crew.low` | Crew cards (left) and help pings | LOW |  |
@@ -979,6 +1203,30 @@ run `ctest -R Text`. Regenerate this sheet with
 | `world.lifeline` | Labels in the world | LIFELINE |  |
 | `world.no_anchor` | Labels in the world | NO ANCHOR |  |
 | `world.diver_warning` | Labels in the world | ! DIVER ! |  |
+| `world.hellbrand` | Labels in the world | HELLBRAND x{stacks}  {seconds} s |  |
+| `world.hellbrand_cure` | Labels in the world | stand in the Flaying Sweep |  |
 | `world.cast.volley` | Labels in the world | VOLLEY - INTERRUPT |  |
 | `world.cast.rally` | Labels in the world | RALLY |  |
+| `world.cast.atrophy` | Labels in the world | TOXIC ATROPHY - INTERRUPT |  |
 | `world.scrap_carried` | Labels in the world | SCRAP {scrap} |  |
+| `run_recap.title` | ? | RUN COMPLETE |  |
+| `run_recap.time` | ? | Time {time} |  |
+| `run_recap.no_deaths` | ? | No deaths |  |
+| `run_recap.col.damage` | ? | DAMAGE |  |
+| `run_recap.col.healing` | ? | HEALING |  |
+| `run_recap.col.deaths` | ? | DEATHS |  |
+| `run_recap.you` | ? | YOU |  |
+| `run_recap.cpu` | ? | CPU |  |
+| `run_recap.crew` | ? | THE CREW |  |
+| `run_recap.more` | ? | + {count} more |  |
+| `run_recap.moments` | ? | ROLE MOMENTS |  |
+| `run_recap.moment.burst` | ? | OPENING BURST  {name}: {damage} damage in the first 6 s |  |
+| `run_recap.moment.save` | ? | SAVES  {name}: {count} |  |
+| `run_recap.moment.pull` | ? | CLEAN PULL  {name}: all {count} in {seconds} s |  |
+| `run_recap.moment.play` | ? | PLAY MADE  {name}: {count} |  |
+| `prompt.hint` | Prompt line above the action bar (objectives) | {key:dismiss} to close |  |
+| `prompt.first_pull` | Prompt line above the action bar (objectives) | A pack is coming for the crew. Fight it together. |  |
+| `prompt.first_telegraph` | Prompt line above the action bar (objectives) | A red mark on the ground is an attack about to land. Step out of it before it fills. |  |
+| `prompt.first_gear` | Prompt line above the action bar (objectives) | You picked up gear. Press {key:suit} to open your suit and slot it in. |  |
+| `prompt.first_suit_slot` | Prompt line above the action bar (objectives) | Slotted. Gear in your suit changes what your abilities do. |  |
+| `prompt.first_boss` | Prompt line above the action bar (objectives) | The boss is here. Watch for its red marks and keep moving. |  |
