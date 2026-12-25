@@ -17,6 +17,11 @@ User=@SERVICE_USER@
 Group=@SERVICE_USER@
 WorkingDirectory=@INSTALL_DIR@/current
 ExecStart=@INSTALL_DIR@/current/Server --instance
+# The optional host password (tools/host/setup.sh --set-password): a root-owned
+# file, mode 0600, that systemd reads before it drops to the service user.
+# The dash means "no file, no password". Never put the password in ExecStart:
+# a process list shows it.
+EnvironmentFile=-@PASSWORD_FILE@
 # Restart after a crash or a non-zero exit, but not after `systemctl stop`.
 Restart=always
 RestartSec=3

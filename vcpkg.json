@@ -18,6 +18,7 @@
       ]
     },
     "enet",
+    "libsodium",
     "spdlog",
     "tmxlite",
     "glad",

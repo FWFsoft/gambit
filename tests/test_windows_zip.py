@@ -39,7 +39,8 @@ class WindowsZipTests(unittest.TestCase):
         # A fake Release folder and Visual C++ runtime.
         self.rel = self.root / "Release"
         self.rel.mkdir()
-        for n in ("Client.exe", "Server.exe", "SDL2.dll", "enet.dll"):
+        for n in ("Client.exe", "Server.exe", "SDL2.dll", "enet.dll",
+                  "libsodium.dll", "tmxlite.dll"):
             (self.rel / n).write_text(n)
         self.crt = self.root / "crt"
         self.crt.mkdir()
@@ -85,7 +86,8 @@ class WindowsZipTests(unittest.TestCase):
         self.assertEqual(files, sorted(
             f"{name}/{p}" for p in (
                 "Client.exe", "Server.exe", "SDL2.dll", "enet.dll",
-                "vcruntime140.dll", "msvcp140.dll", "README.txt",
+                "libsodium.dll", "tmxlite.dll", "vcruntime140.dll",
+                "msvcp140.dll", "README.txt",
                 "VERSION.txt", "assets/hero.png", "assets/maps/a.tmx")))
         version = zf.read(f"{name}/VERSION.txt").decode()
         self.assertIn(f"commit {self.head()}\r\n", version)
@@ -136,9 +138,19 @@ class WindowsZipTests(unittest.TestCase):
         (self.rel / "Server.exe").unlink()
         self.assert_fails("Server.exe is missing")
 
+    def test_missing_libsodium(self):
+        (self.rel / "libsodium.dll").unlink()
+        self.assert_fails("libsodium.dll did not make it")
+
+    def test_missing_tmxlite(self):
+        (self.rel / "tmxlite.dll").unlink()
+        self.assert_fails("tmxlite.dll did not make it")
+
     def test_no_vcpkg_dlls(self):
         (self.rel / "SDL2.dll").unlink()
         (self.rel / "enet.dll").unlink()
+        (self.rel / "libsodium.dll").unlink()
+        (self.rel / "tmxlite.dll").unlink()
         self.assert_fails("no DLLs")
 
 

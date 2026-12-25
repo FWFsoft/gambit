@@ -68,6 +68,7 @@
 #include "imgui.h"
 #include "transport/ENetTransport.h"
 #include "transport/InMemoryTransport.h"
+#include "transport/PasswordAuth.h"
 
 namespace {
 
@@ -327,6 +328,13 @@ int main(int argc, char* argv[]) {
     // once or not at all. Don't hold up the window for the full timeout.
     if (!connectNamed && !directNamed) transport->setConnectTimeout(700);
     static NetworkClient networkClient(std::move(transport));
+    // A host with a password: the lobby that started this client (Direct)
+    // handed it over in the environment, not on the command line.
+    {
+      std::string joinPassword = PasswordAuth::takeJoinPassword();
+      networkClient.setPassword(joinPassword);
+      PasswordAuth::wipe(joinPassword);
+    }
     Logger::info("Connecting to " + serverAddress + ":" +
                  std::to_string(serverPort));
     if (!networkClient.connect(serverAddress, serverPort)) {
@@ -361,6 +369,26 @@ int main(int argc, char* argv[]) {
       uint8_t hostedMode = MapMode::Arena;
       const bool told =
           networkClient.awaitMapInfo(3000, hostedPath, hostedMode);
+      if (!told && networkClient.authProblem() != PasswordAuth::Problem::None) {
+        // The server turned this client away at the password. Named flags
+        // are an error; with none, run on this machine as if nobody answered.
+        const bool needs =
+            networkClient.authProblem() == PasswordAuth::Problem::NeedsPassword;
+        Logger::error(std::string("The server at ") + serverAddress +
+                      (needs ? " needs a password: join it from Direct in the "
+                               "lobby, or set GAMBIT_JOIN_PASSWORD"
+                             : " did not accept the password"));
+        if (connectNamed) return EXIT_FAILURE;
+        directFailed = directNamed;
+        startAtHeroes = false;
+        embeddedMode = true;
+        gameSession = GameSession::create();
+        if (!gameSession) {
+          Logger::error("Failed to create embedded game session");
+          return EXIT_FAILURE;
+        }
+        clientPtr = gameSession->getClient();
+      }
       // The path comes over the wire: only a map under assets/maps is loaded.
       const bool safe = hostedPath.rfind("assets/maps/", 0) == 0 &&
                         hostedPath.find("..") == std::string::npos;
@@ -381,7 +409,7 @@ int main(int argc, char* argv[]) {
         MatchDirector::trainingMode = hostedMode == MapMode::Training;
         MatchDirector::packTrialMode = hostedMode == MapMode::PackTrial;
         ArenaView::trainingRoom = MatchDirector::trainingMode;
-      } else if (!told) {
+      } else if (!told && !embeddedMode) {
         Logger::info(
             "The server did not say which map it hosts (an older server?); "
             "loading " +
