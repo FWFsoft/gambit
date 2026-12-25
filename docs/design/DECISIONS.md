@@ -83,6 +83,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_cpu_builds.cpp`, `assets/text/en.txt`.
 
 ---
+
 ## 2026-12-24: Instance 0 as built rooms (a second map)
 - **Decision:** a second map, `instance0_rooms.tmx`, builds the approved
   floor sketch: temple, queen's lair, sealed vault. Packs, bosses and gates
@@ -108,8 +109,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`. Play it:
   `./build/Client --embedded --instance --map assets/maps/instance0_rooms.tmx`
 
----
-
 ## 2026-12-24: Instance 0 look study (off by default)
 - **Decision:** four rough look ideas behind `GAMBIT_LOOK=floor,story,dress,air`:
   blended ground, marks that tell the story, wreck debris and wall rock from
@@ -124,8 +123,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   placeholder for Noah's own drawing.
 - **Status:** Accepted as part of the rooms map above (Noah, Dec 24)
 - **Where:** `include/LookStudy.h`
-
----
 
 ## 2026-12-24: Scrap count moves to a corner tracker
 - **Decision:** the scrap you carry is shown as a small tracker (a scrap
@@ -147,8 +144,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** src/ArenaHud.cpp (drawScrapTracker), src/ArenaView.cpp
   (drawOverhead), include/TextKeys.def and assets/text/en.txt
   (`hud.scrap_carried` replaces `world.scrap_carried`)
-
----
 
 ## 2026-12-24: Wade's damage raised to about Mina's (first pass)
 - **Decision:** Wade's damage numbers go up so a run's total comes close to
@@ -208,8 +203,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `INetworkTransport::keepAlive`, `TextureManager::onLoaded`,
   `src/client_main.cpp`, `tests/test_loading_keepalive.cpp`
-
----
 
 ## 2026-12-24: Wade's The Final Round is his rotation at double speed (Noah's design)
 - **Decision:** The Final Round (R) is now 12 s of halved cooldowns and a
@@ -271,8 +264,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/host/coop.sh`, `tools/host/setup.sh`,
   `tools/host/README.md`, `.github/workflows/host-setup.yml`
 
----
-
 ## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
 - **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2
   can land their second Cross inside the 1.2 s combo window. It stays on
@@ -310,8 +301,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/WadeKit.cpp`, `src/WadePilot.cpp`, `assets/text/en.txt`,
   `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`,
   `docs/design/wade-kit.md`
-
----
 
 ## 2026-12-23: Wade's procs, finishers and corner combos (Noah's Dec 23 design)
 - **Decision:** built Noah's Dec 23 design as written; every number in it is
@@ -358,8 +347,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`,
   `tools/sim_charts/` (kit-counter card), `docs/design/wade-kit.md`
 
----
-
 ## 2026-12-22: Wade's ability icons
 - **Decision:** Wade's twelve buttons, the Pawing Jab and his Beat the
   Count passive use the human-made icon sheet (14 tiles, cropped square to
@@ -372,8 +359,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   cropped to a square (a few pixels off the top and bottom), not stretched.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaData.cpp` (Wade's `KitInfo`), `assets/ui/abilities/`
-
----
 
 ## 2026-12-22: Wade's pressed abilities are on the GCD
 - **Decision:** All twelve of Wade's pressed abilities trigger and wait on
@@ -402,8 +387,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `src/ArenaData.cpp` (Wade's `KitInfo`),
   `tests/test_wade_kit.cpp`, `docs/design/wade-kit.md`
-
----
 
 ## 2026-12-20: A CPU pilot for Wade (tutorials, admin mode, the sim)
 - **Decision:** Wade gets a pilot, `WadePilot` (called from `CrewPilot`), so
@@ -457,8 +440,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/WadePilot.h`, `src/WadePilot.cpp`,
   `src/CrewPilot.cpp`, `tests/test_wade_pilot.cpp`; PR #302
 
----
-
 ## 2026-12-19: Segment 3 gets its own bodies: Cutter, Altar Chosen, Altar Fiend
 - **Decision:** the three no longer borrow the Elite's, the Channeler's and
   the Warden's bodies, and their tints are gone. The Cutter is a hooded
@@ -486,8 +467,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`light_faces`, `grade`), `src/ArenaData.cpp` (`instanceMobActor`),
   `src/ArenaView.cpp` (the roar), `assets/camera_moments.csv`;
   in the game: `docs/design/img/segment3-bodies.png`
-
----
 
 ## 2026-12-19: The Bruiser and the Hexer get their own bodies (#179)
 - **Decision:** the Bruiser and the hexer that carries the Hex totem in no
@@ -517,8 +496,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaData.cpp`, `src/ArenaView.cpp`;
   before and after: `docs/design/img/bruiser-hexer.png`
 
----
-
 ## 2026-12-19: Wade idles in a Mixamo boxer's stance
 - **Decision:** Wade's idle is now a Mixamo boxing idle, the whole loop at
   its own speed (20 frames at 9 fps): bladed, knees bent, arms up, with the
@@ -539,8 +516,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/sprite_forge/actors/_wade_mesh.py` (`idle_clip`,
   `from_stance`), `art/models/mocap/Wade_idle.json`,
   `assets/sprites/actors/Wade.png`
-
----
 
 ## 2026-12-19: Wade's kit animations come from Mixamo
 - **Decision:** Wade's 18 kit forms now play 14 Mixamo takes retargeted
@@ -577,8 +552,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `art/models/mocap/Wade_*.json`, `assets/sprites/actors/Wade.png`,
   `src/ArenaView.cpp` (Wade's clip switch and held states),
   `include/ArenaView.h` (WadeView)
-
----
 
 ## 2026-12-19: Wade's kit, the Boxer (part 1: the twelve buttons)
 - **Decision:** Wade's prototype kit (Simple Punches, Uppercuts, Slip, Roll)
@@ -655,8 +628,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaHud.cpp`, `src/ArenaCrewHud.cpp`, `src/ArenaView.cpp`,
   `assets/text/en.txt`, `tests/test_wade_kit.cpp`
 
----
-
 ## 2026-12-19: The server ignores bad messages and locks debug commands
 - **Decision:** A client's aim that is not a real number (NaN, infinity)
   keeps the player's last good aim, and one far outside the map is held to
@@ -677,8 +648,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ServerGameState.cpp`, `src/server_main.cpp`,
   `tests/test_bad_messages.cpp`; PLAYTEST.md, tools/host/README.md
 
----
-
 ## 2026-12-19: Solo-play notes live in one file
 - **Decision:** Notes from anyone playing alone go in
   `docs/playtest/SOLO_NOTES.md`, which has a short template. Testers have no
@@ -688,8 +657,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Why:** Notes were getting lost across chats. A form or tool is out of scope.
 - **Status:** Built, needs review
 - **Where:** `docs/playtest/SOLO_NOTES.md`, `docs/TESTER_GUIDE.md`
-
----
 
 ## 2026-12-19: The game runs at real speed on every machine
 - **Decision:** The game loop follows a fixed schedule of 60 ticks a second
@@ -708,8 +675,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `include/FramePacer.h`, `src/GameLoop.cpp`,
   `tests/test_frame_pacer.cpp`
-
----
 
 ## 2026-12-19: Meter windows remember their layout
 - **Decision:** Each meter window's stat, segment, collapsed, locked and docked
@@ -735,8 +700,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/MeterLayout.h`, `src/MeterLayout.cpp`,
   `tests/test_meter_layout.cpp`, `ArenaView::useMeterLayoutFile`
 
----
-
 ## 2026-12-19: The lobby song plays on the home screen and carries through the lobby
 - **Decision:** Pressing through the title crossfades First Contact to the
   lobby song (the intermission and select track, jazzy), using the existing
@@ -760,8 +723,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `MusicDirector::menu`, `carriesMenuSong`, `MusicSystem::followMatch`,
   docs/design/MUSIC.md
 
----
-
 ## 2026-12-18: One target for the zipped Windows client
 - **Decision:** `cmake --build build-win --config Release --target windows-zip`
   builds Client and Server and writes `dist/AlienArena-windows-<sha>.zip`
@@ -782,8 +743,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `cmake/WindowsZip.cmake`, `cmake/MakeWindowsZip.cmake`,
   `tests/test_windows_zip.py`, `.github/workflows/build.yml`, PLAYTEST.md
 
----
-
 ## 2026-12-19: Tester guide for the demo rounds
 - **Decision:** `docs/TESTER_GUIDE.md` is a one-page guide for a Windows
   tester alone: zip, Tailscale, saving the host in Settings, Direct, hero
@@ -797,8 +756,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** docs/TESTER_GUIDE.md, docs/windows/README.txt; stacked on #280
   and #277.
-
----
 
 ## 2026-12-18: Admin mode starts a hosted run with 1 to 3 humans
 - **Decision:** On a hosted run (the `Server` binary with `--instance`, joined
@@ -835,8 +792,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   server_main.cpp, UISystem.cpp, ArenaHud.cpp; tests/test_admin_start.cpp;
   stacked on PR #277.
 
----
-
 ## 2026-12-18: Direct joins the host saved in Settings
 - **Decision:** Settings has a "Host address" field (IPv4 or host name, optional
   `:port`, saved as `host=` in settings.ini, empty by default). In the lobby,
@@ -863,8 +818,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review (new text is in assets/text/en.txt)
 - **Where:** include/HostAddress.h, DirectJoin.h, LobbyScreen.h, src/DirectJoin.cpp,
   UISystem.cpp, client_main.cpp; PR for the "Direct" card.
-
----
 
 ## 2026-12-19: The Altar Fiend's roar: the camera shows him, he roars, the fight starts
 - **Decision (an Asana card, "Camera moment: the Altar Fiend's roar"):** the
@@ -931,8 +884,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp`, `src/SfxSystem.cpp`, `src/MusicSystem.cpp`,
   `tools/sfx/make_roar.sh`, `tests/test_boss_reveal.cpp`,
   `tests/test_camera_moment.cpp`; PR (stacked on #284, #282 and #278)
-
----
 
 ## 2026-12-19: A door into Boss 1: the camera swings to the Juggernaut
 - **Decision (an Asana card, "Camera moment: a door into Boss 1"):** the party
@@ -1024,8 +975,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaWorld.cpp` (`drawDoor`), `src/ArenaView.cpp`,
   `tests/test_boss_reveal.cpp`, `tests/arena_sim.cpp`; PR (stacked on #282
   and #278)
-
----
 
 ## 2026-12-19: Run recap: the crew's numbers after the ending, before home
 - **Decision:** After the ending's title (a won run), the press goes to one
@@ -1141,8 +1090,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`RunRecap`), `assets/text/en.txt` (`run_recap.*`); stacked on PR #282 and
   #278; debug flag `Server --autopilot`
 
----
-
 ## 2026-12-18: Dungeon exit: a way out, an ending on every screen, home
 - **Decision:** After the Altar Fiend falls (a won Direct run), an exit opens
   in the last room: a green ring with a light column, an "EXIT" label, a dot on
@@ -1207,8 +1154,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `assets/camera_moments.csv`, `assets/maps/instance0.tmx`
   (`run_exit` marker), `tests/test_run_exit.cpp`
 
----
-
 ## 2026-12-18: First boot: the planet title with First Contact
 - **Decision:** The title screen is the crash intro's opening shot, the stars
   and the planet with the intro's letterbox bars, held still, with "Press any
@@ -1267,8 +1212,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`menu.title.press_any_key`: "Press any button to continue"),
   `tests/test_title_screen.cpp`
 
----
-
 ## 2026-12-18: One-time tutorial prompts
 - **Decision:** a system for short on-screen prompts that teach one thing at
   the moment it matters, shown once per player. Prompts are **off by
@@ -1313,8 +1256,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   src/PromptsClient.cpp, assets/prompts.csv, assets/text/en.txt,
   tests/test_prompts.cpp, hooks in src/ArenaHud.cpp, src/ArenaClient.cpp,
   src/client_main.cpp, src/wasm_client_main.cpp
-
----
 
 ## 2026-12-18: Heroes page: buttons, suit tree place and story
 - **Decision:** the Heroes tile on the home screen opens a full-screen page
@@ -1362,8 +1303,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/HeroesPage.h`, `src/HeroesPage.cpp`,
   `include/SlotKeys.h`, `assets/text/stories/en.txt`, `tests/test_heroes_page.cpp`;
   screenshots `docs/design/img/heroes_page_*.jpg`; PR
-
----
 
 ## 2026-12-18: Play opens a lobby with a mode picker
 - **Decision:** Play on the home screen now opens a lobby: four player
@@ -1418,8 +1357,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/LobbyScreen.h`, `src/UISystem.cpp` (`renderLobby`),
   `src/HomeTiles.cpp`, `src/SoloLaunch.cpp`, `tests/test_lobby_screen.cpp`,
   `assets/text/en.txt`, `.github/workflows/build.yml`
-
----
 
 ## 2026-12-18: Scripted camera moments (engine, one sample)
 - **Decision:** The server can take every player's camera for a few seconds,
@@ -1483,8 +1420,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   src/InputSystem.cpp, src/ArenaHud.cpp, include/NetworkProtocol.h
   (CameraMomentPacket), tests/test_camera_moment.cpp
 
----
-
 ## 2026-12-18: Host setup script runs the game server as a service
 - **Decision:** `tools/host/setup.sh` builds the server (CI's pinned vcpkg) and
   installs it as the systemd service `gambit-server`, running
@@ -1499,8 +1434,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   in memory), so updates should happen between sessions; accepted for now.
 - **Status:** Built, needs review
 - **Where:** tools/host/, .github/workflows/host-setup.yml, PLAYTEST.md
-
----
 
 ## 2026-12-18: A dropped connection reconnects inside the running client
 - **Decision:** When a native client loses its connection mid-run it says
@@ -1548,8 +1481,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `UISystem::renderReconnectOverlay`, `src/client_main.cpp`, tests
   `Reconnect` and `RejoinMidPull`.
 
----
-
 ## 2026-12-18: Client home screen with tiles
 - **Decision:** After the title, any key or pad button opens a home screen:
   tiles Play, Solo with AI, Heroes, Settings and a locked Shop ("Coming
@@ -1580,8 +1511,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** include/HomeScreen.h, src/UISystem.cpp, src/InputSystem.cpp,
   src/client_main.cpp, tests/test_home_screen.cpp, assets/text/en.txt
 
----
-
 ## 2026-12-18: Controller gets the full twelve-slot kit
 - **Decision:** A twelve-slot hero on a pad plays RT auto-attack, X Y B =
   Q W E, A = D (Flash), RB = R (Ultimate), LB = F, and LT held is Shift
@@ -1608,8 +1537,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** src/InputSystem.cpp, src/ArenaHud.cpp, include/PadState.h,
   tests/test_inputsystem.cpp, docs/design/MPLUS_SPIKE.md
-
----
 
 ## 2026-12-08: Venoxarid Diver gets a hand-keyed pounce
 - **Decision:** The Diver's `attack` is now data
@@ -1691,8 +1618,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_crew_clarity.cpp`; screenshot of a real death in an instance
   run: `docs/design/img/death_recap.png`
 
----
-
 ## 2026-12-18: The crew kills Coil Spawn before the Overlord
 - **Decision:** In the Brood Overlord fight, the CPU crew turns to a Coil
   Spawn fixed on a crewmate before the boss: those on whoever is lowest
@@ -1711,8 +1636,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   healthy Mina).
 - **Status:** Accepted (requested by a human)
 - **Where:** `src/CrewPilot.cpp` (focus scoring)
-
----
 
 ## 2026-12-17: Death Coil's tether gives 2.5 s to walk out before it bites
 - **Decision:** the Brood Overlord's Death Coil tether no longer hurts
@@ -1741,8 +1664,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** include/ArenaData.h, src/EnemyBoss.cpp, src/CrewBrain.cpp,
   tests/sim_metrics.h, docs/design/SIM_METRICS.md
 
----
-
 ## 2026-12-16: Telegraphs keep their contrast on the new floors
 - **Decision:** enemy telegraphs (circles and cones) and the edges of
   enemy ground hazards get a dark ink stroke under them, and the
@@ -1763,8 +1684,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   telegraphs), src/ArenaWorld.cpp (the pens' light). Before/after:
   `docs/design/img/telegraph_contrast.jpg`
 
----
-
 ## 2026-12-16: Hatchlings are drawn with the Diver's body
 - **Decision:** Hatchlings are drawn with the `VenoxaridDiver` forge
   sheet (a small, fast Venoxarid, the body they were first planned on)
@@ -1781,8 +1700,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** src/ArenaData.cpp, src/ArenaView.cpp, include/ArenaData.h.
   Before/after: `docs/design/img/hatchling_diver_body.jpg`
 
----
-
 ## 2026-12-16: Boss 2 is drawn with its own Overlord body
 - **Decision:** the Brood Overlord is drawn with the `VenoxaridOverlord`
   forge sheet (made for it, never used) instead of a violet-tinted Yard
@@ -1798,8 +1715,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** include/ArenaData.h, src/ArenaData.cpp, src/ArenaView.cpp.
   Before/after: `docs/design/img/boss2_overlord_body.jpg`
-
----
 
 ## 2026-12-16: Instance 0 look pass, segment 3: the way to the altar
 - **Decision:** segment 3 and Boss 3 get their own floor, light, height
@@ -1837,8 +1752,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** tools/maps/instance0_dress.py, src/ArenaWorld.cpp,
   assets/maps/instance0.tmx. Before/after: `docs/design/img/instance0_look_seg3.jpg`
 
----
-
 ## 2026-12-16: Instance 0 look pass, segment 2: the Brood Pens
 - **Decision:** segment 2 gets its own floor, light, height and set
   pieces, from the story in `INSTANCE0_NARRATIVE.md` (same request as
@@ -1869,8 +1782,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   needs review for the look.
 - **Where:** tools/maps/instance0_dress.py, src/ArenaWorld.cpp,
   assets/maps/instance0.tmx. Before/after: `docs/design/img/instance0_look_seg2.jpg`
-
----
 
 ## 2026-12-16: Instance 0 look pass, segment 1: the Crest's yard
 - **Decision:** segment 1 gets its own floor, light, height and set
@@ -1913,8 +1824,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   sceneryLights), src/ArenaView.cpp (sight light tint, ledge lips),
   include/ArenaView.h
 
----
-
 ## 2026-12-16: Bloodletting puddles keep clear floor between them
 - **Decision:** a Bleeder's blood puddle never lands touching a live one:
   every two puddles keep at least 70 px (about a body and a half) of
@@ -1941,8 +1850,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** include/ArenaData.h (`BLOOD_GAP`), src/EnemyInstance.cpp
   (`bloodPuddle`)
 
----
-
 ## 2026-12-16: Toxic Surge's lines land where they were drawn
 - **Decision:** the Altar Chosen's Toxic Surge lines now land from the
   spot the Chosen stood on when they were drawn, the tell, not from where
@@ -1961,8 +1868,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** include/Enemy.h (surgeX, surgeY), src/EnemyInstance.cpp,
   src/CrewBrain.cpp
 
----
-
 ## 2026-12-16: Blood Toll's circle shows its real reach
 - **Decision:** the Ringleader's Blood Toll telegraph is drawn at
   TOLL_RANGE (900), the reach it actually hits, instead of a 120 ring at
@@ -1975,9 +1880,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   through, so it is not counted as avoidable). No numbers changed.
 - **Status:** Accepted (requested by a human)
 - **Where:** src/EnemyInstance.cpp
-
----
-
 ## 2026-12-16: Line 8 counts only hits a player could dodge
 - **Decision:** the instance sim's avoidable-hit count (bar line 8)
   leaves out Unstable Pulse, Blood Toll and Rattle Chains (healed
@@ -1997,8 +1899,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Bloodletting (1.75).
 - **Status:** Accepted (requested by a human)
 - **Where:** tests/sim_metrics.h, docs/design/SIM_METRICS.md
-
----
 
 ## 2026-12-16: A ground-zone tick on a hero held by control is not counted as avoidable
 - **Decision:** the instance sim's avoidable-damage count (bar line 8)
@@ -2020,8 +1920,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (1.75): none of its hits were on a held hero.
 - **Status:** Built, needs review
 - **Where:** tests/sim_metrics.h, docs/design/SIM_METRICS.md
-
----
 
 ## 2026-12-16: Volgore's CPU pilot holds a full-bar leap that would land in a puddle
 - **Decision:** the CPU Volgore no longer spends a full fury bar on
@@ -2046,8 +1944,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   hits but went 77 -> 74 with 25 deaths, so the heal is kept.
 - **Status:** Built, needs review
 - **Where:** src/CrewBrain.cpp, assets/ai/crew/Volgore.xml
-
----
 
 ## 2026-12-16: The crew dodges Toxic Surge's lines where they really land
 - **Decision:** the CPU crew judges the Altar Chosen's Toxic Surge lines
@@ -2075,8 +1971,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** src/CrewBrain.cpp, src/EnemyInstance.cpp,
   src/EnemySystem.cpp, include/HealthLedger.h, tests/sim_metrics.h
 
----
-
 ## 2026-12-16: Isaac's shares of a crewmate's hit are marked shared
 - **Decision:** the health Isaac takes for a crewmate (Intercession takes
   the whole heavy hit, Martyr's Vow a share of every hit) is now dealt as
@@ -2101,8 +1995,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** src/CharacterKits.cpp (Isaac), tests/sim_metrics.h,
   docs/design/SIM_METRICS.md
 
----
-
 ## 2026-12-16: Isaac saves himself before he is low, not after
 - **Decision:** the CPU Isaac casts Sanctuary on himself when he is the
   crewmate in most danger, under 50% health and under 6 s from death at
@@ -2124,8 +2016,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `assets/ai/crew/Isaac.xml` (Sanctuary (himself, falling)),
   `src/CrewBrain.cpp` (`dangerSelf`)
-
----
 
 ## 2026-12-16: The crew walks out of a Death Coil tether
 - **Decision:** A CPU hero tethered by the Brood Overlord's Death Coil now
@@ -2150,8 +2040,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/CrewBrain.cpp` (`CrewBrain::dodge`)
 
----
-
 ## 2026-12-16: The dungeon HUD names the segment, without the arena's prompts
 - **Decision:** In an instance run the header names the segment you are in
   (THE YARD, THE BROOD PENS, THE ALTAR APPROACH, from the doors opened)
@@ -2167,8 +2055,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaHud.cpp`, `src/MatchDirector.cpp`,
   `assets/text/en.txt` (`hud.instance.*`)
-
----
 
 ## 2026-12-16: TAUNTED over a taunted enemy
 - **Decision:** While an enemy is taunted, the word TAUNTED sits over it
@@ -2187,8 +2073,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaView.cpp`, `assets/text/en.txt` (`enemy.taunted`)
 
----
-
 ## 2026-12-16: The down screen says how you come back
 - **Decision:** When a hero goes down, the screen now says "Only Isaac's
   Rekindle (his battle rez) can raise you. Otherwise you are out until the
@@ -2204,8 +2088,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `assets/text/en.txt` (`down.how_to_revive`,
   `banner.player_down.sub`)
-
----
 
 ## 2026-12-16: The dungeon plays trash music per segment and each boss's own
 - **Decision:** In Instance 0, after First Contact, each segment plays its
@@ -2246,8 +2128,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human).
 - **Where:** `src/wasm_client_main.cpp`; PR #240
 
----
-
 ## 2026-12-16: One page on your role, and a way back
 - **Decision:** After Confirm (or Lock in, co-op) on hero select, one page
   tells you your role: your job in one line, four tips on how to do it,
@@ -2268,8 +2148,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`role.*`), easy to change.
 - **Status:** Accepted (requested by a human).
 
----
-
 ## 2026-12-16: Rejoin mid-run keeps your place
 - **Decision:** A player who drops out of a run (crash, closed window, lost
   connection) gets their hero back by launching the client again. The server
@@ -2287,8 +2165,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   the meters wait for them. Clarity (neutral): the CPU flies the held hero
   the way it flies any crew member, so the party frames don't change.
 - **Status:** Accepted (requested by a human).
-
----
 
 ## 2026-12-15: Meter windows you arrange yourself
 - **Decision:** Every meter window has a collapse arrow at the left of its
@@ -2315,8 +2191,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   two things clicked most; collapse keeps its own arrow because it is
   the one used mid-fight.
 - **Status:** Accepted (requested by a human)
-
----
 
 ## 2026-12-15: Meters you can point at any number
 - **Decision:** The meters under the scoreboard become windows. Each
@@ -2352,8 +2226,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   a hero stopped, hard (kick, break) or soft (stun, knock), as the
   ledger does.
 - **Status:** Accepted (requested by a human)
-
----
 
 ## 2026-12-15: Co-op hero select, chosen together
 - **Decision:** With two or more people in the lobby, everyone stays on
@@ -2392,8 +2264,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`lobbyCursors`), `assets/text/en.txt` (`lobby.*`),
   `tests/test_network_protocol.cpp`.
 
----
-
 ## 2026-12-15: The host starts a co-op run
 - **Decision:** With two or more people connected, the lobby no longer
   starts the run when everyone has picked. The host (whoever has been
@@ -2422,8 +2292,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaIntro.cpp` (the hold), `tests/test_character_swap.cpp`,
   `tests/arena_sim.cpp` (managed crew).
 
----
-
 ## 2026-12-15: Death recap and a combat log
 - **Decision:** When your hero goes down, under "YOU ARE DOWN" a box says
   what did it ("Downed by Iron Juggernaut: Rivet Spray") and lists the
@@ -2449,8 +2317,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `include/HealthLedger.h` (names kept), `src/AbilitySystem.cpp`,
   `src/ServerGameState.cpp`, `src/ArenaClient.cpp`, `src/ArenaHud.cpp`,
   `assets/text/en.txt`; PR (combat log)
-
----
 
 ## 2026-12-15: The crew steps out of harm the way a player would
 - **Decision:** Six fixes to how the CPU crew dodges, from the review of
@@ -2481,8 +2347,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/CrewBrain.cpp`, `docs/design/WIPES.md`,
   `tests/arena_sim.cpp` (finer crew trace), PR (wipe review)
-
----
 
 ## 2026-12-14: Each role's moment is called out on screen
 - **Decision:** the server notices three moments, and every client shows
@@ -2520,8 +2384,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   site), `include/ArenaData.h` (ROLE_*), `include/NetworkProtocol.h`
   (GameEventKind::RoleMoment), `src/ArenaClient.cpp`, `assets/text/en.txt`
 
----
-
 ## 2026-12-14: Zephyr stops the Overlord's whole Toxic Atrophy chain himself
 - **Decision:** the CPU Zephyr plays the Brood Overlord's Toxic Atrophy
   chain (three 2 s casts) as one kick and two poise breaks:
@@ -2557,8 +2419,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CrewPilot.cpp` (`zephyrInput`, the Atrophy block);
   `tests/arena_sim.cpp` (GAMBIT_SIM_ATROPHY)
 
----
-
 ## 2026-12-14: The mini-map draws the dungeon
 - **Decision:** in an instance run the mini-map follows the hero (2,400
   px around them) instead of centring on the ship. It draws the instance's
@@ -2579,8 +2439,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `include/ArenaMinimap.h`, `src/ArenaHud.cpp` (drawMinimap),
   `tests/test_arena_minimap.cpp`
-
----
 
 ## 2026-12-14: Live damage and healing meters
 - **Decision:** a meter panel under the scoreboard (top right) shows,
@@ -2605,9 +2463,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaHud.cpp` (drawMeters), `include/NetworkProtocol.h`
   (`MatchPlayerState::damageDone`, `healingDone`), `src/MatchDirector.cpp`
-
----
-
 ## 2026-12-14: Cleanse credit counted once; saves made rare (#198)
 - **Decision:** two scoring fixes on damage prevented. (1) Cleansing a
   Wound or Poison credits at most what it would still have dealt, and each
@@ -2639,8 +2494,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/AbilitySystem.cpp` (`creditCleanse`, saves),
   `include/ArenaData.h`, `tests/test_damage_prevented.cpp`, PR #198
 
----
-
 ## 2026-12-14: Volgore takes back what is on his allies
 - **Decision:** three changes to the CPU tank (Volgore):
   1. The arena duty "stand in the Behemoth's path to the ship" no longer
@@ -2671,8 +2524,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewBrain.cpp` (`hookable` sensor, `GAMBIT_CREW_TRACE`),
   `assets/ai/crew/Volgore.xml`
 
----
-
 ## 2026-12-14: A server-driven hero runs, not slides
 - **Decision:** your own hero's walk animation and facing follow the
   server's velocity when your keys are not moving you but the server
@@ -2686,8 +2537,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   opening walk: the run cycle plays.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaView.cpp` (drawPlayer)
-
----
 
 ## 2026-12-14: Isaac's saves fire on low health, not only on a short time to death
 - **Decision:** the CPU Isaac's Sanctuary on the ally in danger now
@@ -2725,8 +2574,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `assets/ai/crew/Isaac.xml` (Martyr's Vow, Sanctuary, Last
   Light), `src/CrewBrain.cpp` (the saved mark)
 
----
-
 ## 2026-12-14: The Overlord's Toxic Atrophy gets a named cast bar
 - **Decision:** while the Brood Overlord casts Toxic Atrophy, a 180 px
   violet bar in a silver frame shows over it, on a dark plate, with
@@ -2751,8 +2598,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ArenaView.cpp` (drawOverhead), `src/ArenaHud.cpp`
   (target frame), `src/EnemyBoss.cpp` (updateOverlord),
   `world.cast.atrophy` in `assets/text/en.txt`
-
----
 
 ## 2026-12-14: Zephyr keeps Stolen Breath for the Overlord's Toxic Atrophy chain
 - **Decision:** the CPU Zephyr holds Stolen Breath for the Brood
@@ -2805,8 +2650,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `zephyrInput`), `src/CrewBrain.cpp` (`Crew::pressKeys`),
   `tests/arena_sim.cpp` (GAMBIT_SIM_KICK prints the boss's poise)
 
----
-
 ## 2026-12-14: CPU crew no longer waits out a Venom Bolt, and sees every Surge line
 - **Decision:** the CPU crew no longer treats a Brood Hexer's plain Venom
   Bolt as ground to keep off. It hits one hero anywhere in its 750 reach,
@@ -2832,8 +2675,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CrewBrain.cpp` (harmsAround); `tests/arena_sim.cpp`
   (`GAMBIT_SIM_CREW` now prints each hero's reason)
 
----
-
 ## 2026-12-14: The Altar Rite's beams are drawn as beams
 - **Decision:** during the Rite's 5 s windup, each of the four beams is
   drawn as a straight line of light from a ring at its corner of the court
@@ -2853,8 +2694,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   pending art: the corner altars are rings for now, not set pieces.
 - **Status:** Built, needs review
 - **Where:** `src/EnemyBoss.cpp` (updateAltarFiend)
-
----
 
 ## 2026-12-13: Hellbrand shows on the branded hero
 - **Decision:** every hero carrying the Altar Fiend's Hellbrand now shows
@@ -2876,8 +2715,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ArenaView.cpp` (drawOverhead), `include/NetworkProtocol.h`,
   `src/NetworkProtocol.cpp`, `src/ServerGameState.cpp`, text keys
   `world.hellbrand` and `world.hellbrand_cure`
-
----
 
 ## 2026-12-13: Instance mobs wear their own tint and size; eggs look like eggs
 - **Decision:**
@@ -2907,8 +2744,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaView.cpp` (`drawEnemy`), `EnemyFlags3::Egg`,
   `src/ServerGameState.cpp`, PR "Instance mobs wear their own tint and size"
-
----
 
 ## 2026-12-13: The run ends when the last boss falls, then starts over
 - **Decision:**
@@ -2942,8 +2777,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `restartInstanceRun`), the match-state packet (`finished` is now
   1 won / 2 wiped, plus `restartIn`), `src/ArenaHud.cpp`, `tests/arena_sim.cpp`,
   PR "The run ends when the last boss falls"
-
----
 
 ## 2026-12-13: Boss 3, the Altar Fiend
 - **Decision:** The last boss fights with the plan's kit (INSTANCE_0_PLAN.md,
@@ -3006,8 +2839,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewBrain.cpp`, `src/ArenaData.cpp`, `tests/arena_sim.cpp` (its
   boss report), PR "Boss 3, the Altar Fiend"
 
----
-
 ## 2026-12-13: Eggs in the Brood Pens
 - **Decision:** The plan's 14 eggs are on the map: four by pack 2-02, four
   by 2-05 (both on the route) and six by the optional north-west pack
@@ -3040,8 +2871,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/maps/generate_instance.py`, `assets/maps/instance0.tmx`,
   `src/EnemyInstance.cpp` (egg and hatch), `src/CrewBrain.cpp` and
   `src/CrewPilot.cpp` (eggs aren't targets), PR "Eggs in the Brood Pens"
-
----
 
 ## 2026-12-13: The Slag Colossus, bound by its conduits
 - **Decision:** The segment 3 mini-boss fights with the packs doc's kit,
@@ -3108,8 +2937,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   crew sees any mob's extra telegraphs and skips a bound mob),
   `src/ArenaData.cpp` (Hatchling body, health), `tests/test_instance_map.cpp`
 
----
-
 ## 2026-12-13: Boss 2, the Brood Overlord, built as the plan writes it
 - **Decision:** The Overlord fights with the INSTANCE_0_PLAN.md script
   (`EnemyBoss.cpp`, numbers `Tuning::Inst::OVL_*`, all first calls for
@@ -3174,8 +3001,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   and cast), `src/EnemySystem.cpp` (mirror, cleanup), `include/ArenaData.h`
   (`OVL_*`), `tests/arena_sim.cpp` (the Overlord's boss report)
 
----
-
 ## 2026-12-13: Segments 2 and 3 trash get their kits
 - **Decision:** The stand-ins of segments 2 and 3 fight with the kits in
   INSTANCE_0_PACKS.md, built as written. Every number is an agent's first
@@ -3231,8 +3056,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/EnemyInstance.cpp`, `src/EnemySystem.cpp` (Venom Bolt and
   Mass Envenom on the Hexer cast, Bloodletting in the swing, Venom Burst),
   `include/ArenaData.h` (`Tuning::Inst`)
-
----
 
 ## 2026-12-13: Instance 0 difficulty pass: telegraphed threat, a Hulk in pull 5, the boss turns up at 40%
 - **Decision:** the default crew won 90% of the full route (36/40) and
@@ -3347,8 +3170,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   reads), `tools/maps/instance0_layout.py` and `assets/maps/instance0.tmx`
   (pull 5), `tests/test_instance_tuning.cpp` and `tests/test_instance_map.cpp`.
 
----
-
 ## 2026-12-13: The CPU crew walks the instance route; demos with nobody playing
 - **Decision:** in an instance the CPU crew now follows the planned route
   (INSTANCE_0_PACKS.md) pull by pull: the CPU tank opens on the lowest-
@@ -3369,8 +3190,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CrewBrain.cpp`, `include/CrewBrain.h`,
   `src/ServerGameState.cpp`, `src/client_main.cpp` (`--quit-after`, demo
   captions), `tools/demo/`
-
----
 
 ## 2026-12-12: All of Instance 0 on the map, segments 2 and 3 as stand-ins
 - **Decision (an Asana card, "Put segments 2 and 3 on the map with
@@ -3463,9 +3282,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ClientPrediction.cpp`), `tools/maps/generate_instance.py`,
   `assets/maps/instance0.tmx`, `tests/test_instance_map.cpp`,
   `tests/arena_sim.cpp` (`--walk`), `CMakeLists.txt` (`InstanceWalk`)
-
----
-
 ## 2026-12-12: ArenaSim regression traced; the default CPU Isaac heals again
 - **Decision:** the CPU crew in ArenaSim went from 77-79 wins of 80 (Dec 2)
   to 0 of 40. Bisected over main (10 seeds each, default crew):
@@ -3505,8 +3321,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     cannot recover.
 - **Status:** Built, needs review
 - **Where:** `src/CrewPilot.cpp` (`isaacInput`)
-
----
 
 ## 2026-12-13: ArenaSim measures the instance run by default; the old arena match is --legacy-arena
 - **Decision:** tooling only, no gameplay change. `ArenaSim` with no mode
@@ -3585,8 +3399,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tests/arena_sim.cpp`, `tests/sim_metrics.h`, `CLAUDE.md`
   (Balance sim), `docs/design/SIM_METRICS.md` (batch headline)
 
----
-
 ## 2026-12-12: The Bruiser grabs; a Burner only comes where there is water; ArenaSim runs the planet (#126 follow-ups)
 - **Decision:** three follow-ups to the H4 questions (#177):
   - **The Bruiser grabs.** A haymaker that lands on a hero who cannot
@@ -3646,8 +3458,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/MatchDirector.cpp`, `include/QuestionMix.h`, `include/TerrainGrid.h`,
   `src/CrewPilot.cpp`, `src/CollisionSystem.cpp`, `tests/arena_sim.cpp`,
   `tests/test_h4_followups.cpp`, `tests/test_collision.cpp`
-
----
 
 ## 2026-12-12: Damage prevented scores, and saves (G5 follow-up, #127)
 - **Decision:** enemy damage a hero keeps off a crewmate scores for that
@@ -3800,8 +3610,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   crowd control: `EnemySystem::creditControl`, `Tuning::CONTROL_*`; Rating:
   `Tuning::ROLE_PAR`, `Arena::ratingPercent`, `MatchPlayerState::rating`.
 
----
-
 ## 2026-12-12: Volgore's taunt goes on Chain Hook (F)
 - **Decision:** Chain Hook now **taunts** the enemy it hooks for 3 s
   (`DEFENDER_TAUNT_MS`, the same as Suds' and Namora's), on top of its
@@ -3842,8 +3650,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   docs/design/VOLGORE_KIT.md, docs/design/MPLUS_SPIKE.md,
   docs/copy/REVIEW.md
 
----
-
 ## 2026-12-12: City buildings from Kenney's City Kits
 - **Decision (a human asked for a better city):** The city's blocks are
   no longer code-drawn prisms with painted windows. They are buildings
@@ -3879,8 +3685,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaWorld.cpp` (`drawCityArt`), `art/models/scenery/kenney/`,
   PR #193
 
----
-
 ## 2026-12-12: Water ripples, rocks at cliff feet, and the clunky prisms replaced
 - **Decision (a human asked for cliffs, water, and better versions of the
   clunky rocks):** (1) Water materials (river, lakes, sea, tide pools,
@@ -3912,8 +3716,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   assets/maps/planet.tmx, src/ArenaWorld.cpp (drawSlotArt, drawProp),
   tools/sprite_forge/actors/prop_{cliff_rock,ruin,sea_stack,snow_conifer,boulder}.py
 
----
-
 ## 2026-12-12: A brighter floor, so the ground textures show
 - **Decision (a human picked "try a brighter floor" from a preview):** the
   floor's world values go from 0.045 + 0.200 x tile to 0.060 + 0.320 x tile
@@ -3931,8 +3733,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human) for the direction; Built,
   needs review for the numbers.
 - **Where:** include/config/LookConfig.h, PR 193
-
----
 
 ## 2026-12-12: Ground gets CC0 photo textures; grass slot gets Quaternius tufts
 - **Decision (a human picked "ground textures plus grass tufts"):** every
@@ -3964,8 +3764,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   tools/maps/ground_detail.py, assets/maps/planet_tiles_detail.png,
   art/textures/ground/ambientcg/, tools/sprite_forge/actors/prop_grass.py,
   docs/prototype/ground_detail_crash.png
-
----
 
 ## 2026-12-12: Scenery from free CC0 model packs (Quaternius), baked into prop slots
 - **Decision (a human picked this route: "is there a Mixamo for scenery?"):**
@@ -4001,8 +3799,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** tools/sprite_forge/actors/_prop_set.py, prop_conifer.py,
   prop_boulder.py, prop_debris.py; art/models/scenery/quaternius/;
   src/ArenaWorld.cpp (drawSlotArt); docs/prototype/scenery_quaternius_forest.png
-
----
 
 ## 2026-12-10: Shatter: a re-break while Off Balance bursts and opens the pack for the Striker
 - **Decision (a human approved the design: "Yeah I like that design"):**
@@ -4046,8 +3842,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   opening), `include/ArenaData.h` (`SHATTER_*`), `include/Enemy.h`,
   `src/EnemySystem.cpp`, `src/ArenaClient.cpp`, `tests/test_zephyr_kit.cpp`,
   `docs/design/ZEPHYR_KIT.md`, `docs/design/SIM_METRICS.md`
-
----
 
 ## 2026-12-10: Boss 1, the Iron Juggernaut, built as written; the sim runs through it
 - **Decision (a human: "extend the sim up through the first boss and see
@@ -4111,8 +3905,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tools/sim_charts/index.html`, `assets/maps/instance0.tmx`,
   `docs/design/SIM_METRICS.md`
 
----
-
 ## 2026-12-10: The tank goes to get adds; a chased hero brings them to the tank
 - **Decision (a human: "why isn't the tank picking up that add and/or why
   aren't they bringing the add to the tank?"):** two crew pilot changes.
@@ -4139,8 +3931,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   needs review for the ranges.
 - **Where:** src/CrewBrain.cpp (CrewBrain::fightSpot), PR 190
 
----
-
 ## 2026-12-10: Isaac goes to whoever is getting hurt before he casts
 - **Decision (a human: "his priorities were wrong"):** the healer's fight
   post closes in on any crewmate out of heal range who is under 90% health
@@ -4162,8 +3952,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   needs review for the thresholds.
 - **Where:** src/CrewBrain.cpp, include/CrewBrain.h,
   assets/ai/crew/Isaac.xml, PR 190
-
----
 
 ## 2026-12-10: Mending only through Kindle, 10 s, and only for heavy debuffs
 - **Decision (a human's direction):** Mending lasts 10 s (was 6). The kit
@@ -4188,8 +3976,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** src/CharacterKits.cpp, src/CrewBrain.cpp,
   assets/ai/crew/Isaac.xml, assets/text/en.txt, docs/design/ISAAC_KIT.md,
   tests/test_isaac_kit.cpp, PR 190
-
----
 
 ## 2026-12-10: Isaac's mana, Kindle and Light rescaled: Benediction is the filler
 - **Decision (a human's direction; numbers marked * are the agent's calls):**
@@ -4224,8 +4010,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** src/CharacterKits.cpp, src/ArenaData.cpp, include/ArenaData.h,
   src/CrewBrain.cpp, assets/ai/crew/Isaac.xml, assets/text/en.txt,
   docs/design/ISAAC_KIT.md, tests/test_isaac_kit.cpp, PR 190
-
----
 
 ## 2026-12-09: Isaac's lantern rotation: Benediction on the lantern, banked Mending, Dawn to burn
 - **Decision:**
@@ -4290,8 +4074,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   src/CharacterKits.cpp, assets/text/en.txt, docs/design/ISAAC_KIT.md,
   tests/test_isaac_kit.cpp
 
----
-
 ## 2026-12-09: Strategic Crunch redefined; Defenders taunt; no timing or difficulty tuning yet
 - **Decision (a human's rulings, recorded as given):**
   - **Every Defender gets a taunt.** This settles the back and forth
@@ -4336,8 +4118,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   so pacing and difficulty numbers are premature.
 - **Status:** Accepted (by a human, 2026-12-09)
 - **Where:** `docs/design/PILLARS.md` (Strategic Crunch)
-
----
 
 ## 2026-12-09: Permadeath; a Winger's battle rez is the one way back, once per hero
 - **Decision:** a hero at 0 health is dead for the rest of the run. Nobody
@@ -4413,8 +4193,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewPilot.cpp`, `assets/ai/crew/Isaac.xml`, `tests/arena_sim.cpp`,
   `tests/test_isaac_kit.cpp`, `docs/design/ISAAC_KIT.md`
 
----
-
 ## 2026-12-09: Heals go to what is hovered; Hallowing is instant with two charges; lantern 1.5x
 - **Decision:** an ally-targeted heal goes to the crewmate whose body or
   crew frame is under the cursor, else the lantern under the cursor, else
@@ -4439,8 +4217,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** include/NetworkProtocol.h, src/ClientPrediction.cpp,
   src/ArenaCrewHud.cpp, src/ArenaHud.cpp, src/CharacterKits.cpp,
   src/CrewBrain.cpp, assets/ai/crew/Isaac.xml, tests/test_isaac_kit.cpp
-
----
 
 ## 2026-12-09: CPU crew step out of telegraphs and ground zones
 - **Decision:** The crew brain's pilots (`CrewBrain::dodge`) now get out of
@@ -4506,8 +4282,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewPilot.cpp`, `include/Enemy.h` (`Telegraph`),
   `src/EnemySystem.cpp`, `tests/test_crew_dodge.cpp`
 
----
-
 ## 2026-12-09: Isaac moves as himself: his own takes, and a real run
 - **Decision:** Isaac and Zephyr no longer share a single animation. Both
   had been cut from Mixamo's magic pack, and ten of Isaac's moves played the
@@ -4531,8 +4305,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/sprite_forge/actors/isaac.py` (`MOCAP_KIT`, `KEEP`),
   `art/models/mocap/Isaac_*.json`, `assets/sprites/actors/Isaac.png`,
   `docs/design/ISAAC_KIT.md` (Art).
-
----
 
 ## 2026-12-09: Isaac reworked: Benediction heals, Mending cleanses, the lantern fights, pain pays mana
 - **Decision:**
@@ -4581,8 +4353,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   assets/ai/crew/Isaac.xml, docs/design/ARCHETYPES.md, tests/sim_metrics.h,
   tools/sim_charts/index.html
 
----
-
 ## 2026-12-08: Mina plays football: her moves are Mixamo soccer takes
 - **Decision:** her twelve moves use 13 takes from Mixamo's Soccer Game
   Pack, retargeted onto her model (the human approved the download). Soccer
@@ -4608,8 +4378,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `assets/sprites/actors/Mina.png`, manifest, `src/ArenaView.cpp`
   (`actionClip`), `docs/design/MINA_KIT.md`,
   `docs/prototype/mina_soccer_ingame.png`, `mina_bicycle_kick.png`
-
----
 
 ## 2026-12-08: Mina's pilot times Penalty across the execute window
 - **Decision:** Her CPU predicts Penalty's damage ((30 + 12 per Heat) x
@@ -4641,8 +4409,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `assets/ai/crew/Mina.xml`, `src/CrewBrain.cpp` (`execSurvives`,
   `execOverkill`, `penaltyDamage`), `include/ArenaData.h`,
   `src/CharacterKits.cpp` (`penalty.damage`, `penalty.overkill` counters)
-
----
 
 ## 2026-12-08: Mina: Penalty first, then a primed blast executes everyone
 - **Decision:**
@@ -4686,8 +4452,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewBrain.cpp` (execute pick, `tHp`, `tPoise`, `execHp`),
   `assets/text/en.txt`, `tests/test_mina_kit.cpp`
 
----
-
 ## 2026-12-08: Mina's rework: build, cash in without spending, spend
 - **Decision:** Mina's buttons get three jobs (`MINA_KIT.md`).
   - **Build:** Kick costs 25 energy (100 max, 12 a second; a Perfect Kick
@@ -4729,8 +4493,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaHud.cpp`, `assets/text/en.txt`, `tests/test_mina_kit.cpp`,
   `docs/design/MINA_KIT.md`
 
----
-
 ## 2026-12-08: The CPU crew gathers the pack, tank first
 - **Decision:** CPU Volgore uses Chain Drag to gather: when 2+ enemies on
   the crew are inside its grip (twice his Reach) but out of his swing, he
@@ -4757,8 +4519,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `assets/ai/crew/Volgore.xml`, `src/CrewPilot.cpp` (`tankGathering`,
   Zephyr's Vortex)
 
----
-
 ## 2026-12-08: Mina's Boot Shot never takes her ball
 - **Decision:** Mina's auto (Boot Shot) is always a mini ball (10 in 40).
   It used to kick her ball at the target when it sat at her feet (one head,
@@ -4782,8 +4542,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CharacterKits.cpp` (MinaKit case 0),
   `assets/ai/crew/Mina.xml`, `assets/text/en.txt`,
   `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
-
----
 
 ## 2026-12-08: Mina's Big One is a second ball at her feet
 - **Decision:** R drops the Big One at Mina's feet as a second ball with
@@ -4813,8 +4571,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `assets/ai/crew/Mina.xml`, `src/ArenaCrewHud.cpp`, `src/ArenaHud.cpp`,
   `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
 
----
-
 ## 2026-12-08: Mina's pilot holds the ball for a Golazo; bot presses match the server
 - **Decision:** Mina's CPU pilot Detonates in the pack only at 10 Heat
   (a Golazo: allies close by get Empowered), not at 8. Her Mark Your Man,
@@ -4835,8 +4591,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `assets/ai/crew/Mina.xml`, `src/CrewBrain.cpp` and
   `src/CrewPilot.cpp` (`slotReady`)
-
----
 
 ## 2026-12-08: Mina's Detonate is off the global cooldown
 - **Decision:** Detonate no longer triggers or waits on the global
@@ -4860,8 +4614,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ArenaData.cpp` (Mina's ability 3), `assets/ai/crew/Mina.xml`,
   `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
 
----
-
 ## 2026-12-08: A new move order cancels a cast; casting roots you
 - **Decision:** While a hero casts they cannot move (unchanged). A *new*
   move order (a key pressed, a stick pushed or a click) during the cast
@@ -4884,8 +4636,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/AbilitySystem.cpp` (`cancelCastByMove`, `stopCast`),
   `src/CrewPilot.cpp`
 
----
-
 ## 2026-12-08: Combat dice follow the match seed
 - **Decision:** The combat RNG (crits, dodges, procs) is seeded from the
   server's match seed instead of a fixed number.
@@ -4897,8 +4647,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   seed batches (`ArenaSim --seeds N`, mean with 95% interval).
 - **Status:** Built, needs review
 - **Where:** `src/ServerGameState.cpp`, `AbilitySystem::reseed`
-
----
 
 ## 2026-12-08: Match metrics are exact, time-stamped and charted
 - **Decision:** The combat ledger books every reduction and amp exactly,
@@ -4917,8 +4665,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `src/AbilitySystem.cpp`, `src/EnemySystem.cpp`,
   `tests/sim_metrics.h`, `tools/sim_charts/`, `docs/design/SIM_METRICS.md`
-
----
 
 ## 2026-12-07: Wound and Poison are damage; the CPU crew stays together in instances
 - **Decision:**
@@ -4960,8 +4706,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewPilot.cpp`, `src/CrewBrain.cpp`, `assets/ai/crew/Isaac.xml`,
   `src/CharacterKits.cpp`
 
----
-
 ## 2026-12-07: Sims judge play, not just outcomes: a combat ledger per button
 - **Decision:** `ArenaSim --instance` now reports, per hero and per
   button: damage (and how much went into a stunned, airborne, grappled or
@@ -4992,8 +4736,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `tests/sim_metrics.h`, `tests/arena_sim.cpp`,
   `src/AbilitySystem.cpp` (Ledger), `src/EnemySystem.cpp` (interrupts)
-
----
 
 ## 2026-12-07: Instance 0, segment 1 built; trash health, evade, and pilots that play the kits
 - **Decision:** the yard (segment 1) is playable in instance mode: 15
@@ -5030,8 +4772,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CharacterKits.cpp`, `src/CrewPilot.cpp`, `src/CrewBrain.cpp`,
   `assets/ai/crew/Isaac.xml`, `docs/design/ZEPHYR_KIT.md`
 
----
-
 ## 2026-12-07: Instance 0's floor plans, packs and bosses, for review
 - **Decision (proposed):** the concrete Instance 0, written as data
   (`tools/maps/instance0_layout.py`) so the reviewed plan is what gets
@@ -5066,8 +4806,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `docs/design/INSTANCE_0_PLAN.md`, `docs/design/INSTANCE_0_PACKS.md`,
   `tools/maps/instance0_layout.py`, `tools/maps/plan_instance.py`,
   `docs/design/img/instance0_plan*.png`
-
----
 
 ## 2026-12-07: The planet gives way to instances; Instance 0 is an M+ control
 - **Decision:** the open planet, its biomes and its objectives are to be
@@ -5126,8 +4864,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   details need review)
 - **Where:** `docs/design/INSTANCE_0.md`
 
----
-
 ## 2026-12-06: A pull lasts about a minute (enemy health x4)
 - **Decision:** every enemy's health is multiplied by
   `Tuning::ENEMY_HEALTH_SCALE` = **4.0** at spawn. That covers every
@@ -5179,8 +4915,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/EnemySystem.cpp` (`spawn`, Hexer), `tests/arena_sim.cpp` (pack
   trial); branch `crew-ai-libs`.
 
----
-
 ## 2026-12-06: Every creature on the map uses the Mythic+ pack tuning
 - **Decision:** the enemies on the planet and the arena use the numbers the
   twelve-slot kits were tested against (`MPLUS_SPIKE.md`, the test pack):
@@ -5225,8 +4959,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   grunt is a pack Brute), `include/ArenaData.h` (roof turrets),
   `tests/test_roof_turrets.cpp`, `tests/arena_sim.cpp` (time-to-kill
   report); branch `crew-ai-libs`.
-
----
 
 ## 2026-12-06: The tank leads the crew to objectives, over the player
 - **Decision:** the crew brain leads the crew to objectives:
@@ -5278,8 +5010,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewPilot.cpp` (worker), `src/ServerGameState.cpp`
   (`startObjectiveInteraction`), `tests/arena_sim.cpp` (objectives line).
 
----
-
 ## 2026-12-06: CPU crew on a shared brain: tank-led pulls, posts around the pack (spike)
 - **Decision:** CPU heroes run on a crew brain (`CrewBrain.h`) built on two
   libraries: Recast/Detour (navmesh plus DetourCrowd for walking and
@@ -5326,8 +5056,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `assets/ai/crew/`, `tests/arena_sim.cpp` (`--brain`, `--human`, `--camp`,
   `--snapshot`), `docs/design/img/crew_brain_spike.png`.
 
----
-
 ## 2026-12-06: The roster is cut to the four twelve-button heroes
 - **Decision:** only Volgore (Defender), Zephyr (Playmaker), Isaac (Winger)
   and Mina (Striker) can be picked on the select screen or fill a CPU crew
@@ -5345,8 +5073,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `include/ArenaData.h`, `src/ArenaData.cpp` (`isOnRoster`),
   `src/UISystem.cpp` (select screen), `src/MatchDirector.cpp` (`fillCrew`).
-
----
 
 ## 2026-12-05: Mina becomes a twelve-button Striker with a C4 ball
 - **Decision:** Mina's kit is twelve buttons built around **one C4 ball**
@@ -5438,8 +5164,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaHud.cpp` (Heat bar), `src/ArenaView.cpp` (clip map),
   `tests/test_mina_kit.cpp`, `docs/design/MINA_KIT.md`
 
----
-
 ## 2026-12-03: Training gets a healer drill
 - **Decision:** when a Winger is in the training room, three practice allies
   appear (a Gravon tanking the tank dummy, a Mina at the clump, a Zephyr
@@ -5458,8 +5182,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ServerGameState.cpp` (`updateHealerDrill`),
   `include/Player.h`, `src/AbilitySystem.cpp`, `src/MatchDirector.cpp`
-
----
 
 ## 2026-12-03: Isaac becomes a twelve-button lantern healer
 - **Decision:** Isaac's four-button kit (Ray spam, Lifeline, the Blessing,
@@ -5499,8 +5221,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CrewPilot.cpp`, `tests/test_isaac_kit.cpp`, `tests/arena_sim.cpp`,
   `tools/sprite_forge/actors/isaac.py`, `art/models/mocap/Isaac_*.json`
 
----
-
 ## 2026-12-02: Zephyr's ability icons, with Thunderbolt and Storm Front swaps
 - **Decision:** Zephyr's twelve buttons and his Tailwind passive use the
   human-made icon sheet (cropped to 128 px, like Volgore's). Rising Gale's
@@ -5514,8 +5234,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `assets/ui/abilities/zephyr_*.png`, `src/ArenaData.cpp`
   (`zephyrAlternate`), `src/ArenaHud.cpp`
-
----
 
 ## 2026-12-02: Poise: control a Playmaker builds, breaks and times
 - **Decision:** every pack enemy has a poise bar (0-100; 300 for bosses and
@@ -5552,8 +5270,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/EnemySystem.cpp` (drain, Winded attack rate), network (enemy state
   +3 bytes, `PoiseBreak` event), `src/ArenaView.cpp`, `src/ArenaClient.cpp`,
   `tests/test_zephyr_kit.cpp`
-
----
 
 ## 2026-12-02: Zephyr becomes a twelve-button caster: the storm that builds
 - **Decision:** Zephyr's kit is rebuilt to ZEPHYR_KIT.md (copy and numbers
@@ -5615,8 +5331,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `docs/prototype/zephyr_break_in_hurricane.png`,
   `docs/prototype/zephyr_play_made.png`
 
----
-
 ## 2026-12-02: Zephyr animated from Mixamo's magic pack
 - **Decision:** Zephyr's sprite is baked from Mixamo animation (the Pro
   Magic Pack) retargeted onto his fitted skeleton, one clip per button:
@@ -5640,9 +5354,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/sprite_forge/actors/zephyr.py` (`MOCAP_KIT`,
   `joint_table`), `art/models/mocap/Zephyr_*.json`,
   `assets/sprites/actors/Zephyr.png`, manifest
-
----
-
 ## 2026-12-05: Every build beats its bare kit; Chimera is the one to watch; Overkill's dead half fixed (G5, #127)
 - **Decision:**
   - **Build lab (sim only):** `ArenaSim --preset Hero=Build` hands a bot
@@ -5725,9 +5436,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaData.cpp`, `assets/text/en.txt`, `tests/test_cpu_builds.cpp`,
   `tests/test_signature_talents.cpp`, `tools/text/review_sheet.py`,
   `docs/copy/REVIEW.md`.
-
----
-
 ## 2026-12-05: The next questions: Bruiser, Hex totem, Magnarok Burner (H4, #126)
 - **Decision:** three more enemy questions join the mix (QuestionMix:
   archetype first, live cap, no repeats):
@@ -5806,8 +5514,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `BURNER_*`; `QUESTIONS`), `src/EnemySystem.cpp`, `src/AbilitySystem.cpp`,
   `src/Infusions.cpp`, `include/TerrainGrid.h` (water), `src/CrewPilot.cpp`,
   `src/ArenaView.cpp`, `src/ArenaClient.cpp`, `tests/test_h4_questions.cpp`
-
----
 
 ## 2026-12-02: Venoxarid Elite gets a hand-keyed overhand right, like the Grunt
 - **Decision:** The Elite's `attack` is now data
@@ -5894,8 +5600,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `assets/text/en.txt`, `include/TalentTuning.h`, `tests/test_text.cpp`,
   `tools/text/review_sheet.py`, `docs/copy/REVIEW.md`
 
----
-
 ## 2026-12-02: The 16 signature talents, and CPU builds take them (G5, #127)
 - **Decision:** every tree's tier 3 gets a third option that only one
   archetype sees (specs/infusion-builds.md, "Signature talents"), plus the
@@ -5970,9 +5674,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   damage-prevented hooks), `src/ArenaHud.cpp`, `src/CpuBuilds.cpp`,
   `tests/test_signature_talents.cpp`, `tests/test_cpu_builds.cpp`,
   `tests/arena_sim.cpp` (score per build), `specs/infusion-builds.md`
-
----
-
 ## 2026-12-02: Enemy Wound rules are switchable; defaults unchanged until a human picks (H4, #126)
 - **Decision:** every Wound an enemy applies now goes through one place
   (`EnemySystem::woundPlayer`) with three switches, all off by default so
@@ -6060,8 +5761,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/AbilitySystem.cpp` (`refresh` flag), `tests/arena_sim.cpp`,
   `tests/test_enemy_wound.cpp`
 
----
-
 ## 2026-12-02: Volgore's chain is drawn, and his landings send a molten line
 - **Decision:** two visual changes from the second playtest:
   - **Blood Price and Chain Sweep throw the real chain.** The hook head
@@ -6089,8 +5788,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   flag on `fxSlash`), `src/CharacterKits.cpp` (VolgoreKit E and Take the
   Pain), `tools/sprite_forge/actors/volgore_chain.py`,
   `assets/sprites/actors/VolgoreChain.png`
-
----
 
 ## 2026-12-02: Volgore feel pass: Fury bar, fixed auto, real shield, travelling hits, a leaping E
 - **Decision:** from a training-room playtest:
@@ -6139,8 +5836,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp`, `tools/sprite_forge/actors/volgore.py`,
   `tests/test_threat.cpp` (testVolgoreFeel), `docs/design/VOLGORE_KIT.md`
 
----
-
 ## 2026-12-02: Volgore baked with off-the-shelf Mixamo animation (trial)
 - **Decision:** to see the kit with library motion, every Volgore clip
   (idle, run, hit, death and all 13 kit clips) is baked from Mixamo
@@ -6160,8 +5855,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review (a trial the human asked for)
 - **Where:** `art/models/mocap/Volgore_*.json`, `actors/volgore.py`
   (`MOCAP_KIT`), `assets/sprites/actors/Volgore.png`
-
----
 
 ## 2026-12-01: Volgore's sprite: hook and chain, a jaw, a planted stance, one animation per button
 - **Decision:** Volgore's in-game sprite is rebuilt for the twelve-button kit.
@@ -6205,8 +5898,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/sprite_forge/actors/volgore.py`, `tools/sprite_forge/skin.py`,
   `src/ArenaView.cpp` (`actionClip`), `art/models/Volgore*`
 
----
-
 ## 2026-12-01: Training mode: one hero against training dummies
 - **Decision:** `--training` (with `--embedded`) puts you alone by the ship,
   with no crew bots, no clock and no raids, against training dummies 420 px
@@ -6248,8 +5939,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `ArenaClient::Meter`, `ArenaView::drawTrainingMeter` /
   `drawTrainingDummy`, `assets/maps/training.tmx`
 
----
-
 ## 2026-12-01: Enemies cannot stand inside heroes; numbers and status words are personal
 - **Decision:** (1) **Body blocking.** After each move, a ground enemy is
   pushed out of any hero it overlaps (enemy radius + hero radius), so a pack
@@ -6277,8 +5966,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `EnemySystem::blockOnHeroes` (`src/EnemySystem.cpp`),
   `src/ArenaClient.cpp` (FloatText lanes), `src/ArenaView.cpp` (ticker),
   `AbilitySystem::fxEffectText`
-
----
 
 ## 2026-12-01: Volgore becomes a twelve-button, Fellowship-style tank
 - **Decision:** After a human's playtest ("my rotation was always on
@@ -6324,8 +6011,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `ArenaData.cpp` (kit, `slotsFromButtons`), `CharacterKits.cpp`
   (`VolgoreKit`), `ArenaHud.cpp` (two-row bar, icons), `EnemySystem.cpp`
   (Silence), `CrewPilot.cpp`, `assets/ui/abilities/`
-
----
 
 ## 2026-11-30: Mythic+ spike: roles, a nine-button layout, Volgore redesign
 - **Decision:** A spike (docs/design/MPLUS_SPIKE.md) toward WoW Mythic+
@@ -6480,9 +6165,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`setQuestionDamageMultiplier`, the Diver's pounce and maul),
   `include/AbilitySystem.h`, `src/AbilitySystem.cpp` (crew damage by enemy
   kind, a sim tally), `tests/arena_sim.cpp`, `tests/test_diver.cpp`.
-
----
-
 ## 2026-11-30: The Behemoth joins stray and prowler packs (F6 follow-up)
 - **Decision:** The Behemoth, the Defender's only question, is no longer
   raid-only. From round 2 it may join stray packs (dawn ambush, repair
@@ -6526,8 +6208,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_question_mix.cpp`, `tests/test_points_of_interest.cpp`,
   `tests/arena_sim.cpp`
 
----
-
 ## 2026-11-30: Prowlers fill long quiet gaps in a round (H4, #126)
 - **Decision:** When no enemy has been within **600 px** of any living
   crewmate for **8 s** (only while someone is out of the ship's ring), a
@@ -6566,9 +6246,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/MatchDirector.cpp` (`updateProwlers`, `spawnProwlers`),
   `include/MatchDirector.h`, `tests/test_points_of_interest.cpp`,
   `tests/arena_sim.cpp`
-
----
-
 ## 2026-11-30: Rejoining a match does not restart its landing music (#52)
 - **Decision:** Leaving a running match for the main menu and pressing
   **Rejoin** continues the same run's music: First Contact (the landing
@@ -6589,9 +6266,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/MusicDirector.cpp` (`leaveMatch`), `src/MusicSystem.cpp`,
   `include/AbilitySounds.h` (`CastGrouper::clear`), `src/SfxSystem.cpp`
-
----
-
 ## 2026-11-30: Questions rotate the spotlight by archetype (F6, issue #119)
 - **Decision:** When a raid or stray pack picks its enemy question, it
   now picks the **archetype** first (evenly among those with a question
@@ -6621,8 +6295,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/QuestionMix.h`, `MatchDirector::addQuestions`,
   `tests/test_question_mix.cpp`
 
----
-
 ## 2026-11-30: Stitches' Flesh Wound floor; Let Me See That cap and heal
 - **Decision:** (1) **Flesh Wound:** Wound never takes Stitches below
   **1 health**; enemies can still down him. (2) **Let Me See That** moves
@@ -6650,8 +6322,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/CharacterKits.cpp`, `include/ArenaData.h`,
   `tests/test_auto_attack.cpp`
 
----
-
 ## 2026-11-30: Crew personal space; Stitches' Shrug Off Wound cap (playtest)
 - **Decision:** (1) Living heroes closer than **64 px** centre to centre
   are eased apart on the server at up to **150 px/s**, never into a wall;
@@ -6678,8 +6348,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/CrewSpacing.h`, `src/ServerGameState.cpp`,
   `include/ArenaData.h`, `src/CharacterKits.cpp`,
   `tests/test_crew_spacing.cpp`, `tests/test_auto_attack.cpp`
-
----
 
 ## 2026-11-30: CPUs build toward a named end state (H3, issue #123)
 - **Decision:** every CPU teammate (server CPUs and ArenaSim bots) picks
@@ -6730,9 +6398,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/CpuBuilds.h`, `src/CpuBuilds.cpp`,
   `src/ServerGameState.cpp` (`driveCpuSuits`), `tests/arena_sim.cpp`,
   `tests/test_cpu_builds.cpp`
-
----
-
 ## 2026-11-30: The Crown did not raise dead time; ArenaSim now shows the spread (#158)
 - **Decision:** No gameplay change. ArenaSim's batch summary now prints
   the per-run spread of dead time (standard deviation and standard error)
@@ -6762,8 +6427,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   work for H4 (#126), judged over several seed ranges, not one batch.
 - **Status:** Built, needs review
 - **Where:** `tests/arena_sim.cpp`; issue #158
-
----
 
 ## 2026-11-30: The Crown part (G4, issue #125)
 - **Decision:** A fifth infusion part, the **Crown**, per
@@ -6821,9 +6484,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/Infusions.cpp` (`recount`, `crownListen` from `onEnemyDebuffed`,
   `crownThrone` from `tick`), `src/ArenaHud.cpp` (Crown tooltips),
   `tests/test_crown.cpp`
-
----
-
 ## 2026-11-30: The suit away from the ship is look-only, and says so (#82)
 - **Decision:** During a round the suit (B) still opens anywhere, so you
   can read your build, but away from the ship it says **AWAY FROM THE
@@ -6842,9 +6502,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaHud.cpp` (`drawSuitScreen`),
   `docs/prototype/suit_away_from_ship.png`, issue #82
-
----
-
 ## 2026-11-30: Setup credit share 1.0 to 1.5 (follow-up to G2, #120)
 - **Decision:** `SETUP_CREDIT_SHARE` goes from 1.0 to **1.5**: crew damage
   on an enemy a Playmaker controlled or moved in the last 3 s scores 0.18
@@ -6865,8 +6522,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `include/ArenaData.h` (`SETUP_CREDIT_SHARE`),
   `specs/scoring-and-economy.md`
-
----
 
 ## 2026-11-29: Setup credit and PLAY MADE (G2, issue #120)
 - **Decision:** A Playmaker who controls an enemy (stun, snare, confuse,
@@ -6902,8 +6557,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/NetworkProtocol.cpp` (two fields per player),
   `specs/scoring-and-economy.md`, `tests/test_setup_credit.cpp`,
   `tests/arena_sim.cpp` (scoring table)
-
----
 
 ## 2026-11-29: Archetype multipliers on part effects (G3, issue #121)
 - **Decision:** Each infusion part's own effect is scaled by the wearer's
@@ -6945,8 +6598,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`SuitView::partText`), `tests/test_infusions.cpp`
   (`testArchetypeMultipliers`)
 
----
-
 ## 2026-11-29: Verb-core fixes from the #148 review (G1, issue #112)
 - **Decision:** Six fixes the review of the verb cores found:
   - Nyx's swarm repeat of a core no longer heals with Shared Gift a second
@@ -6969,8 +6620,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `include/AbilitySystem.h`, `src/EffectManager.cpp`,
   `tests/test_infusions.cpp`
 
----
-
 ## 2026-11-29: Core aim ring (G1 follow-up, issue #112)
 - **Decision:** While your core (E) is ready, a faint dashed ring in its
   genus colour shows where it would land: radius 200 at the cursor,
@@ -6985,8 +6634,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ArenaView.cpp` (`drawCoreAim`).
   [In-game frame](../prototype/core_aim_ring.png) (the pink dashed ring at
   right).
-
----
 
 ## 2026-11-29: The four cores are genus verbs (G1, issue #112)
 - **Decision:** Built `specs/infusion-builds.md` Part 0, which a human
@@ -7073,8 +6720,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Anchored), `src/AbilitySystem.cpp` (cooldown floors, flip guards),
   `src/ArenaData.cpp` (text), `src/CharacterKits.cpp` (Nyx),
   `tests/test_infusions.cpp` (`testVerbCores` and the Genealogy cases)
-
----
 
 ## 2026-11-29: Proposed kit: Valthor (I1, issue #114)
 - **Decision (the kit):** Valthor, the Sovereign, Defender. 330 health,
@@ -7191,8 +6836,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
 
----
-
 ## 2026-11-29: Proposed kit: Namora (I1, issue #114)
 - **Decision (the kit):** Namora, the Dragon Monk, Defender (spelled
   "Nemora" in the Doc). 320 health, 240 speed. She switches between two
@@ -7285,8 +6928,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
 
----
-
 ## 2026-11-29: Proposed kit: Mordryn (I1, issue #114)
 - **Decision (the kit):** Mordryn, the Shadowguard, Striker. 250 health,
   215 speed (Gravon: 240/205). The Guardian form builds Demonic Rage, and
@@ -7371,8 +7012,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
-
----
 
 ## 2026-11-29: Proposed kit: Fagan (I1, issue #114)
 - **Decision (the kit):** Fagan, Purveyor of Relics, Playmaker (a human's
@@ -7505,8 +7144,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   issue #114; "Fagan is a Playmaker whose relics are short-lived tools"
   (2026-11-29)
 
----
-
 ## 2026-11-29: Proposed kit: Eliana (I1, issue #114)
 - **Decision (the kit):** Eliana, the Witch, Winger. 220 health, 265 speed
   (Isaac: 220/260). She weakens the pack so that the crew's hits on it heal
@@ -7592,8 +7229,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
 
----
-
 ## 2026-11-29: Proposed kit: Stitches (I1, issue #114)
 - **Decision (the kit):** Stan "Stitches" Stanislofsky, the Stowaway,
   Winger. 230 health, 255 speed. A field medic who takes the pain himself.
@@ -7674,8 +7309,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
-
----
 
 ## 2026-11-29: Proposed kit: Lilith (I1, issue #114)
 - **Decision (the kit):** Lilith, Winger. 220 health, 265 speed. A
@@ -7761,8 +7394,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Proposed
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
-
----
 
 ## 2026-11-29: Proposed kit: MILES (I1, issue #114)
 - **Decision (the kit):** MILES (Multifunctional Intelligent Logistical
@@ -7852,8 +7483,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `docs/design/KIT_PROPOSALS.md`, `docs/design/CHARACTER_CONCEPTS.md`,
   issue #114
 
----
-
 ## 2026-11-29: Fagan is a Playmaker whose relics are short-lived tools
 - **Decision:** The concept (`docs/design/CHARACTER_CONCEPTS.md`) has Fagan
   swap between three relic stances, each in a different archetype, and
@@ -7867,8 +7496,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   three-archetype Fagan, which would break "one per archetype" (Comradery).
 - **Status:** Accepted (requested by a human)
 - **Where:** `docs/design/CHARACTER_CONCEPTS.md`, issue #114
-
----
 
 ## 2026-11-29: City civilians carry and drop props (#57)
 - **Decision:** Bake the grandma, kid and businessman GLBs as animated
@@ -7889,8 +7516,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `tools/sprite_forge/actors/_civilian.py`, `EnemySystem.cpp`,
   `ServerGameState.cpp`, `ArenaView.cpp`. [In-game frames](../prototype/civilian_props.png).
-
----
 
 ## 2026-11-29: The Venoxarid Warden and its prisoners: free them (F2, issue #108)
 - **Decision:** Two new kinds, drawn with their baked sheets (no new art
@@ -7937,8 +7562,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `MatchDirector::onPrisonerFreed`, `ArenaView.cpp` (chains, clips,
   labels), `CrewPilot.cpp`, `tests/test_warden.cpp`, `ArenaSim --warden`
 
----
-
 ## 2026-11-29: The Venoxarid Diver: catch it (F1, issue #107)
 - **Decision:** A new enemy kind, the Venoxarid Diver, drawn with its baked
   sheet (`VenoxaridDiver`, from the assassin model; no new art spend). It
@@ -7983,8 +7606,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   effect filter), `ArenaView.cpp` (clips, mark, CAUGHT), `CrewPilot.cpp`,
   `tests/test_diver.cpp`, `ArenaSim --diver`
 
----
-
 ## 2026-11-29: Every Defender has a taunt
 - **Decision:** A human asked that every Defender have a taunt. Each
   Defender's taunt goes on an existing ability that already fits it, not a
@@ -8013,8 +7634,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   taunt"; the choice of abilities and the 3 s are Built, needs review
 - **Where:** `CharacterKits.cpp` (Suds, Volgore), `AbilitySystem::tauntEnemy`,
   `EnemyFlags2::Taunted`, `ArenaView.cpp`, `ArenaHud.cpp`, `tests/test_threat.cpp`
-
----
 
 ## 2026-11-29: Raids bring enemy questions (F6, issue #119)
 - **Decision:** The match director now mixes the built enemy questions
@@ -8054,9 +7673,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `ArenaData.h` (`QUESTIONS`, tuning), `MatchDirector::addQuestions`,
   `ArenaClient.cpp` (banners), `ArenaSim` (the "Enemy questions" report,
   `--no-questions`)
-
----
-
 ## 2026-11-28: Show who holds aggro (E2, issue #118)
 - **Decision:** Each enemy's state now carries the hero it is fighting and
   the top four entries of its threat table (rounded). Three signals:
@@ -8090,8 +7706,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `NetworkEnemyState` (targetId, threat entries),
   `ServerGameState.cpp`, `ArenaView.cpp` (`drawEnemy`, `drawOverhead`),
   `ArenaHud.cpp` (`drawPlateAggro`), `ArenaDraw.h` (`crewRgb`)
-
----
 
 ## 2026-11-28: Threat tables replace nearest-player targeting (E1, issue #106)
 - **Decision:** Each enemy keeps a threat table (up to 8 heroes). Damage
@@ -8138,8 +7752,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/EnemySystem.cpp`, `include/AbilitySystem.h`,
   `src/AbilitySystem.cpp`, `include/Player.h`, `include/ArenaData.h`,
   `tests/test_threat.cpp`, `tests/arena_sim.cpp`
-
----
 
 ## 2026-11-28: The Venoxarid Channeler: interrupt the rally (F4, issue #110)
 - **Decision:** A new enemy kind, the Venoxarid Channeler
@@ -8200,8 +7812,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaHud.cpp`, `src/MatchDirector.cpp`, `include/NetworkProtocol.h`,
   `tests/test_channeler.cpp`, `tests/arena_sim.cpp`, `PLAYTEST.md`
 
----
-
 ## 2026-11-28: The Venoxarid Behemoth: hold it back or lose the hull (F3, issue #109)
 - **Decision:** A new enemy kind, the Venoxarid Behemoth
   (`specs/enemy-roles.md`, on the plan branch), drawn with its baked
@@ -8257,8 +7867,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/MatchDirector.cpp`, `include/NetworkProtocol.h`,
   `tests/arena_sim.cpp`
 
----
-
 ## 2026-11-28: Kade's shot and mirror reach 400 px; mirror rings you can see
 - **Decision** (a human's playtest): Kade's shot range and a mirror's
   reach go from 240 to 400 px (his attack range 390), so ricochets matter:
@@ -8274,8 +7882,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human); built, needs review
 - **Where:** `include/ArenaData.h` (`KADE_SHOT_RANGE`),
   `src/CharacterKits.cpp` (`LEAP_IN_SPEED`), `src/ArenaView.cpp`
-
----
 
 ## 2026-11-28: Kade's mirrors chain his shots automatically
 - **Decision** (a human's idea): an enemy out of Kade's direct reach that
@@ -8299,8 +7905,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/ArenaData.h` (`mirrorChain`), `src/CharacterKits.cpp`
   (`KadeKit::reachesBeyondRange`, the chain shot), `include/ClickOrders.h`
   (`ReachFn`), `src/ArenaView.cpp` (the hover path)
-
----
 
 ## 2026-11-28: Kade's auto-attack: plant, blast, hop; two leaps only to drop a mirror
 - **Decision** (the human's corrections after playing the two-leap build):
@@ -8340,8 +7944,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CharacterKits.cpp` (`KadeKit::autoShot`, `blastMirror`,
   `hop`, `placeHeldMirror`), `include/ArenaData.h` (`CHARGE_MS`,
   `KADE_SHOT_RANGE`)
-
----
 
 ## 2026-11-28: El Presidente and Kade become auto-attackers (issue #101)
 - **Decision** (a human's design notes from playtesting, captured in full in
@@ -8398,8 +8000,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   targets, casts during a channel), `src/ClientPrediction.cpp`,
   `tests/test_auto_attack.cpp`
 
----
-
 ## 2026-11-28: Playtest three: the target is outlined, hover glows, both can show
 - **Decision** (from a human's third playtest):
   - **The selected target has a true outline**: a white line of light
@@ -8420,8 +8020,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/PresentationLayer.cpp` (`outlineCallback`),
   `src/ArenaView.cpp` (`drawSprite`, `SELECTED_RIM`),
   `src/ClientPrediction.cpp` (attacking selects)
-
----
 
 ## 2026-11-28: Playtest two: a bigger click box, a standard cursor, a white rim on the target
 - **Decision** (from a human's second playtest):
@@ -8445,8 +8043,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human); built, needs review
 - **Where:** `include/ClickOrders.h` (`pickFoe`, `PICK_*`),
   `src/ArenaHud.cpp` (cursor), `src/ArenaView.cpp` (`SELECTED_LIGHT`)
-
----
 
 ## 2026-11-28: Click-to-move after the first playtest: paths, minimap, hover, generous picking
 - **Decision** (from a human's playtest of the controls below):
@@ -8488,8 +8084,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `include/ClickOrders.h` (`pickFoe`, `walkTo`), `src/ClientPrediction.cpp`,
   `src/ArenaView.cpp` (rim light), `src/ArenaHud.cpp` (`drawSwordCursor`);
   branch `playtest-controls-clarity`
-
----
 
 ## 2026-11-28: League-style controls: auto-attacks, click to move, attack-move, a selected target
 - **Decision** (builds the human's 2026-11-27 "Core gameplay direction",
@@ -8569,8 +8163,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`drawTargetPlate`), `src/ArenaView.cpp` (`drawOrders`),
   `tests/test_auto_attack.cpp`; branch `click-move-auto-attacks`
 
----
-
 ## 2026-11-28: Crew frames down the left, clickable (issue #103, D2)
 - **Decision:** A frame per crew member down the left of the HUD (x 10,
   from y 92, 214 x 56 px each): select-screen portrait (head crop), name,
@@ -8595,8 +8187,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   aim yet.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaCrewHud.cpp`, `include/EventBus.h`
-
----
 
 ## 2026-11-28: Rolling counters, Blessing column, Lifeline bond (issue #104, D3)
 - **Decision:** Beside each hero's overhead health bar, a red "-n" (damage
@@ -8627,8 +8217,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ArenaCrewHud.cpp`, `src/ArenaClient.cpp`,
   `src/CharacterKits.cpp`, `src/AbilitySystem.cpp`,
   `include/NetworkProtocol.h`
-
----
 
 ## 2026-11-28: Edge arrows to a crewmate in trouble; G calls for help (issue #105, D4)
 - **Decision:** A crewmate off screen who is at 40% health or less, down,
@@ -8662,8 +8250,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/SfxSystem.cpp`, `src/ArenaHud.cpp`, `include/NetworkProtocol.h`,
   `assets/sfx/help_ping_1.ogg`
 
----
-
 ## 2026-11-28: Couch co-op windows split the screen and scale the game
 - **Decision:** `scripts/couch.sh` now opens each client with
   `--couch-slot 0|1`: the window takes half the desktop's usable width at
@@ -8687,8 +8273,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/Window.cpp`, `include/Window.h`, `src/UISystem.cpp`,
   `src/client_main.cpp`, `src/imgui_backends/imgui_impl_sdl2.*`,
   `scripts/couch.sh`
-
----
 
 ## 2026-11-28: The Venoxarid Juggernaut: only a Striker cuts it (F5, issue #111)
 - **Decision:** A new enemy kind, the Venoxarid Juggernaut (`specs/enemy-roles.md`,
@@ -8729,8 +8313,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp`, `src/MatchDirector.cpp`, `src/ArenaHud.cpp`,
   `include/NetworkProtocol.h`, `tests/arena_sim.cpp`
 
----
-
 ## 2026-11-28: The lobby keeps the crew inside the ship's ring
 - **Decision:** While the match is in the lobby (heroes being picked),
   anyone who has picked a hero can walk freely but cannot leave the
@@ -8756,8 +8338,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/MovementInput.h`, `include/Player.h` (`applyInput`),
   `include/ArenaData.h`, `src/ServerGameState.cpp`,
   `src/ClientPrediction.cpp`, `src/ArenaView.cpp`, `tests/test_player.cpp`
-
----
 
 ## 2026-11-28: Venoxarid civilians flee in the city; the boss gets the Overlord body
 - **Decision:** Three new enemy kinds, the city's civilians: Venoxarid
@@ -8799,8 +8379,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/EnemySystem.cpp` (`updateCivilian`), `src/TiledMap.cpp`,
   `src/ServerGameState.cpp`, `src/ArenaView.cpp`,
   `tools/maps/generate_planet.py`, `assets/maps/planet.tmx`
-
----
 
 ## 2026-11-28: Juggernaut, hex totem and Magnarok Burner bodies; the Bruiser is the Elite
 - **Decision:** The Bruiser role uses the existing Venoxarid Elite (the
@@ -9000,8 +8578,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (by a human, as direction); not built
 - **Where:** plan doc "From Prototypes to the Real Game: Plan"
 
----
-
 ## 2026-11-27: Mina, MILES, Stitches, Eliana, Lilith and Valthor get generated bodies
 - **Decision:** Five heroes are now generated models (made on Meshy by a
   human, fitted by a human in the joint editor) with forge actors and
@@ -9122,8 +8698,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_camping.cpp`, `tests/test_network_protocol.cpp`,
   `specs/infusion-grades.md`
 
----
-
 ## 2026-11-25: Snow lies on the fir's ledges, not along its outline
 - **Decision:** Snowy conifers no longer have pale slivers down both
   outer edges of each tier. Each tier now carries a band of snow across
@@ -9142,8 +8716,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Checked in a rendered frame of the arctic coast (N tour).
 - **Status:** Built, needs review
 - **Where:** `src/ArenaWorld.cpp` (`snowOnTier`)
-
----
 
 ## 2026-11-25: Leaving to the main menu leaves the match; Rejoin or Abandon
 - **Decision:** The pause menu's "Main Menu" is now "Leave to Main Menu".
@@ -9179,8 +8751,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/MusicSystem.cpp`, `src/RenderSystem.cpp`, `include/GameState.h`,
   `src/MatchDirector.cpp` (`onAbandon`, `away`), `NetworkProtocol`,
   `tests/test_character_swap.cpp`, `tests/test_network_protocol.cpp`
-
----
 
 ## 2026-11-25: Objectives cover the whole map; the land ends in a coast
 - **Decision:** Two map-generator changes, regenerated into
@@ -9237,8 +8807,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaHud.cpp` (N tour visits the coasts),
   `tests/test_planet_map.cpp`, `docs/design/MAP_PIPELINE.md`
 
----
-
 ## 2026-11-25: Lifeline bonds to the map's trees, cacti and ruins
 - **Decision:** Isaac's Lifeline (RMB) can now bond to decorative props
   from the map's Props layer, not only to solid rocks and the hull. Each
@@ -9270,8 +8838,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`setAnchors`, `anchorForProp`, `terrainNear`), `src/ServerGameState.cpp`,
   `tests/test_lifeline_anchors.cpp`, `tests/test_isaac_kit.cpp`
 
----
-
 ## 2026-11-24: Browser build fills the window, has fullscreen, and no Quit
 - **Decision:** The web page scales the game (still drawn at 1280x720) to
   fit the browser window at 16:9, letterboxed in near-black, with a small
@@ -9290,8 +8856,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   fullscreen); in Firefox and Safari the first Esc leaves fullscreen.
 - **Status:** Accepted (requested by a human)
 - **Where:** `web/shell.html`, `CMakeLists.txt`, `src/UISystem.cpp`
-
----
 
 ## 2026-11-24: The I screen is a quick look at the infusion pack
 - **Decision:** In the arena, I no longer opens the legacy 20-slot
@@ -9334,8 +8898,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`specs/genera-and-infusion-system.md`: hovering infusions in your
   inventory explains what slotting them gives).
 
----
-
 ## 2026-11-24: Hero sprite sheets load when a hero first appears
 - **Decision:** Load each hero's actor sheets (with its extra parts, e.g.
   JeffTreads, KadeMirror) the first time that hero is drawn, not all 20 at
@@ -9354,8 +8916,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human); the first-appearance pause
   needs a look on a slow machine.
 - **Where:** `src/ArenaView.cpp` (`actorFor`, `loadHeroSheets`), PR
-
----
 
 ## 2026-11-24: Lifeline target preview, refusal and solid-prop anchors
 - **Decision:** Share Lifeline selection between its idle preview, cast gate
@@ -9386,8 +8946,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `include/CollisionSystem.h`, `src/CollisionSystem.cpp`,
   `tests/test_isaac_kit.cpp`, `tests/test_lifeline_anchors.cpp`
 
----
-
 ## 2026-11-24: Minimap follows exploration by zooming out; mirrors are targets
 - **Decision:** Keep the ship-centered minimap and existing minimum/zone
   range, expanding it to include the local hero and every active Kade mirror
@@ -9409,8 +8967,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/ArenaMinimap.h`, `src/ArenaHud.cpp`,
   `src/ClientPrediction.cpp`, `include/ClientPrediction.h`, `src/ArenaView.cpp`,
   `tests/test_arena_minimap.cpp`
-
----
 
 ## 2026-11-23: End the run's music at game over
 - **Decision:** Victory and defeat fade the current music out over the existing
@@ -9434,8 +8990,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `include/MusicDirector.h`, `tests/test_music_director.cpp`,
   `docs/design/MUSIC.md`
 
----
-
 ## 2026-11-23: Mirror Step requires a live mirror and preserves its destination
 - **Decision:** Keep Mirror Step gated on an existing live mirror. A refused
   attempt now shows "CAN'T CAST" above Kade without spending cooldown or
@@ -9456,8 +9010,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/CharacterKits.cpp`, `include/NetworkProtocol.h`,
   `src/ArenaClient.cpp`, `tests/test_kade_kit.cpp`
-
----
 
 ## 2026-11-24: Read before readying; a longer but bounded night
 - **Decision:** Raise the intermission hard cap from 40 s to 90 s. Keep the
@@ -9485,8 +9037,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaHud.cpp`, `tests/test_match_readiness.cpp`,
   `tests/test_camping.cpp`, `CMakeLists.txt`
 
----
-
 ## 2026-11-23: Infusion ground labels one step larger
 - **Decision:** Increase dropped infusion part-name text from 13 to 14 px;
   keep its position, colour, outline, bob and all other pickup labels unchanged.
@@ -9502,8 +9052,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   is blocked by no native client or WASM build; no visual result is claimed.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaView.cpp` (`ArenaView::drawPickup`)
-
----
 
 ## 2026-11-16: Controller reticle reaches as far as the hero does; ally abilities snap
 - **Decision:** (both requested by a human after a question from Noah; the
@@ -9539,8 +9087,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/PadAim.h`, `include/PadState.h`, `src/InputSystem.cpp`,
   `src/ClientPrediction.cpp`, `src/ArenaHud.cpp`, `tests/test_inputsystem.cpp`
 
----
-
 ## 2026-11-24: Crash intro shows the planet's pink-cracked side
 - **Decision** (requested by a human, issue #46, playtest 2026-11-22): the
   intro planet is turned so the side with the glowing pink cracks faces the
@@ -9559,8 +9105,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   only.
 - **Status:** Accepted (requested by a human)
 - **Where:** `tools/cutscene/render_intro.py`, `assets/cutscene/planet.png`
-
----
 
 ## 2026-11-23: Infusion grades step 2: the 32 Refined and Exalted effects
 - **Decision** (requested by a human: "move to step 2" of issue #44): every
@@ -9614,8 +9158,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/EnemySystem.cpp` (Puppeteer), `src/ArenaData.cpp` (text),
   `tests/test_infusions.cpp`, `tests/arena_sim.cpp` (`--suits`),
   `specs/infusion-grades.md`
-
----
 
 ## 2026-11-23: Infusion grades: combine to go deep; deeper effects differ and lock you in
 - **Decision** (issue #44; full text in
@@ -9698,8 +9240,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_infusions.cpp`, `tests/test_network_protocol.cpp`,
   `tests/arena_sim.cpp`
 
----
-
 ## 2026-11-22: Scrap is a counted currency; turret repairs cost scrap
 - **Decision:** Scrap is a count, not one heavy piece.
   - Every kill can drop a little: swarmers 35% for 1, casters 50% for 2,
@@ -9737,8 +9277,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/MatchDirector.cpp`, `src/ServerGameState.cpp`, `src/ArenaHud.cpp`,
   `tests/test_points_of_interest.cpp`
 
----
-
 ## 2026-11-22: Derelict turrets are the roof turret, broken; scrap has a model
 - **Decision:**
   - The derelict turret objective draws the roof turret's own sprites,
@@ -9759,8 +9297,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ArenaView.cpp` (`drawDerelictTurret`, `drawPickup`),
   `src/ArenaWorld.cpp`, `assets/sprites/actors/Scrap.png`
 
----
-
 ## 2026-11-22: Esc always closes whatever is on top
 - **Decision:** Esc closes the top-most thing on screen before it does
   anything else, in this order: the settings panel, the suit screen (B),
@@ -9778,8 +9314,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `src/InputSystem.cpp`, `src/UISystem.cpp`, `src/ArenaHud.cpp`,
   `tests/test_inputsystem.cpp`
-
----
 
 ## 2026-11-20: Crash intro between character select and the first round
 - **Decision:** When the whole crew has picked, the match plays a 16.8 s
@@ -9830,8 +9364,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ArenaIntro.cpp`, `MatchDirector::startIntro`,
   `SfxSystem::onMatchState`, `MusicSystem`, `Arena::Intro` in
   `include/ArenaData.h`, `tools/cutscene/`, `assets/cutscene/`
-
----
 
 ## 2026-11-19: Playtest round two: readable ground, drops, pacing, probe, turrets, music
 - **Decision:** The rest of the same playtest's notes.
@@ -9911,8 +9443,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `docs/design/MAP_PIPELINE.md`; tests in `test_infusions`,
   `test_roof_turrets`, `test_music_director`
 
----
-
 ## 2026-11-19: No Blue Zone; the crew camps where night finds it
 - **Decision:** A round has no zone. The planet is open, nothing hurts you
   for being far out, and nobody is teleported home or killed at nightfall.
@@ -9973,8 +9503,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`drawCampPanel`, HUD line, minimap), `src/ArenaView.cpp`,
   `src/ArenaClient.cpp` (banners), `tests/test_camping.cpp`, `PLAYTEST.md`
 
----
-
 ## 2026-11-19: Playtest fixes: stuck objectives say what they want; Jeff stands up to harvest
 - **Decision:** From a playtest where four objectives could not be
   finished:
@@ -10014,8 +9542,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaData.cpp`, `tests/test_points_of_interest.cpp`,
   `tests/test_jeff_kit.cpp`
 
----
-
 ## 2026-11-19: Audio settings in the Esc menu
 - **Decision:** Esc > Settings shows Master, Music and Sound effects
   sliders (percent) and Mute all. Changes apply live while dragging and are
@@ -10042,8 +9568,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/UISystem.cpp` (`renderSettingsPanel`), `include/Settings.h`,
   `src/MusicSystem.cpp`, `src/SfxSystem.cpp`, `include/EventBus.h`,
   `tests/test_settings.cpp`, `docs/design/SFX.md`
-
----
 
 ## 2026-11-19: Every ability sounds like what it draws
 - **Decision:** Ability casts make sounds, built from what the cast draws
@@ -10084,8 +9608,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/SfxSystem.cpp`, `assets/sfx/ability/`,
   `tools/sfx/make_ability_sounds.py`, `docs/design/SFX.md`
 
----
-
 ## 2026-11-19: Placeholder hit sounds
 - **Decision:** Hits make sounds. A short punch when an enemy is hit
   (louder for bigger hits), a heavier impact on a crit, and a grunt when
@@ -10115,8 +9637,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   rules and numbers above are built, need review
 - **Where:** `include/HitSounds.h`, `src/HitSounds.cpp`, `src/SfxSystem.cpp`,
   `assets/sfx/`, `tools/sfx/make_hit_sounds.py`, `docs/design/SFX.md`
-
----
 
 ## 2026-11-18: Every match lands somewhere new; objectives are fixed places
 - **Decision:** The planet has four landing sites; each match lands on a
@@ -10155,8 +9675,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ClientPrediction.cpp`, `tests/arena_sim.cpp` (`--matches`),
   `tests/test_planet_map.cpp`; ctest `PlanetMatches`
 
----
-
 ## 2026-11-18: Music follows the match, the party and the biome
 - **Decision:** The designer's music rules are built (`docs/design/MUSIC.md`,
   `MusicDirector`): the intermission/character select song in the lobby and
@@ -10188,8 +9706,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/MusicSystem.cpp`, `assets/music/`, `tools/music/import_music.py`,
   `tests/test_music_director.cpp`
 
----
-
 ## 2026-11-18: Genus territories actually load; biome dressing is drawn
 - **Decision:** (1) Fixed the map loader reading every land tile as
   region 15: the generator paints regions with row 1 of `terrain_data`
@@ -10218,8 +9734,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/TiledMap.cpp`, `include/TerrainGrid.h`, `include/Biome.h`,
   `src/ArenaWorld.cpp` (`drawVegetation`), `tests/test_planet_map.cpp`
-
----
 
 ## 2026-11-18: The planet is laid out in earth-like biomes
 - **Decision:** The planet is a continent of eight biomes laid out like a
@@ -10266,8 +9780,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `docs/design/MAP_PIPELINE.md` ("Biomes"),
   `docs/prototype/planet_overview_biomes.png`
 
----
-
 ## 2026-11-18: Scenery at real scale against the heroes
 - **Decision:** Everything the planet draws is sized in real metres
   against a 1.8 m hero (1 m = 55 world px, `Config::World::METRE`, same
@@ -10310,8 +9822,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/config/WorldScale.h`, `src/ArenaWorld.cpp`,
   `tools/maps/generate_planet.py`, `assets/maps/planet.tmx`,
   `docs/design/MAP_PIPELINE.md`
-
----
 
 ## 2026-11-18: The planet replaces the arena: a place, not a training room
 - **Decision:** The default map is now a generated planet
@@ -10396,8 +9906,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/MatchDirector.cpp` (region deal, zone scale), `src/CollisionSystem.cpp`
   (blocked cells), `docs/design/MAP_PIPELINE.md`
 
----
-
 ## 2026-11-18: Jeff (G3F-0427, the Recycler Bot), a ranged Striker
 - **Decision:** Jeff is playable, with the kit as the human specified it.
   Prototype numbers: 260 health, 240 speed.
@@ -10454,8 +9962,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp`, `src/ArenaHud.cpp`, `tests/test_jeff_kit.cpp`,
   `tools/sprite_forge/actors/_jeff_body.py`, `jeff.py`, `jeff_treads.py`
 
----
-
 ## 2026-11-18: Isaac's Lifeline anchors to Kade's mirrors
 - **Decision:** Kade's mirrors (anyone's) count as terrain for Lifeline.
   Isaac bonds to whichever rock, hull face or mirror is nearest the
@@ -10475,8 +9981,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `src/CharacterKits.cpp` (IsaacKit), `tests/test_isaac_kit.cpp`
 
----
-
 ## 2026-11-18: Isaac's Lifeline anchors to the ship
 - **Decision:** The ship's hull counts as terrain for Lifeline: aim at
   the ship and Isaac bonds to the nearest face of its current tier's
@@ -10493,8 +9997,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `src/CollisionSystem.cpp` (terrainNear),
   `tests/test_isaac_kit.cpp`
-
----
 
 ## 2026-11-18: Scrap upgrades the ship: dug out, then a fort
 - **Decision:** Scrap delivered to the ship still repairs 180 hull, and
@@ -10545,8 +10047,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tools/sprite_forge/actors/ship_patched.py`, `ship_fort.py`,
   `tests/test_roof_turrets.cpp`
 
----
-
 ## 2026-11-18: The match opens just after the crash, with the hull at 35%
 - **Decision:** The ship starts every match at 35% hull (525 of 1500),
   heavily damaged and burning, instead of at full health. Each scrap
@@ -10566,8 +10066,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human); the 35% needs playtesting
 - **Where:** `include/ArenaData.h` (SHIP_START_HEALTH),
   `src/MatchDirector.cpp` (resetMatch)
-
----
 
 ## 2026-11-18: Repaired Derelict Turrets become roof turrets on the ship
 - **Decision:** Each Derelict Turret objective the crew repairs stands up
@@ -10604,8 +10102,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (drawRoofTurrets), `tools/sprite_forge/actors/ship_turret*.py`,
   `tests/test_roof_turrets.cpp`. Playtest cheat: F2.
 
----
-
 ## 2026-11-18: The crashed ship is solid, and it burns
 - **Decision:** The hull has a collision footprint: 11 stepped boxes
   ("ShipHull_*", Tiled type `hull`) following the lower body of the
@@ -10635,8 +10131,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (drawShipWreckage, depth sort), `src/MatchDirector.cpp`
   (bringPlayersHome)
 
----
-
 ## 2026-11-17: The ship is a crashed RV with rockets, at true scale
 - **Decision:** The ship is now the human's model (`art/models/Ship.glb`, a
   crashed RV-turned-spaceship nose down in rubble). It is baked by the
@@ -10663,8 +10157,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `assets/sprites/actors/Ship.png`, `src/ArenaView.cpp` (drawShip),
   `include/ArenaData.h` (SHIP_* radii), `tools/sprite_forge/forge.py`
   (one-row sheets for big props)
-
----
 
 ## 2026-11-17: Kade's mirrors: held placement, out-of-the-glass reflection, Full Release, Mirror Step
 - **Decision:** The rest of Kade's kit.
@@ -10752,8 +10244,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     `kade_mirror.py` (model `art/models/KadeMirror.glb`);
   - `docs/prototype/kade_kit.gif`.
 
----
-
 ## 2026-11-17: Kade joins the roster with Focused Blast (RMB) only
 - **Decision:** Kade (the Prism) is playable as a **Playmaker** (240 HP,
   255 speed), with the human's kit text on the HUD. Only **Focused Blast**
@@ -10785,8 +10275,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   editor; run, hit and death are code-built stand-ins);
   `docs/prototype/kade_focused_blast.gif`
 
----
-
 ## 2026-11-17: Kade's rig gets collarbones and closing fists (opt-in)
 - **Decision:** The sprite forge's skin can add finger joints (hands that
   close into fists) and collarbones (shoulders that shrug and roll) for an
@@ -10798,8 +10286,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `tools/sprite_forge/skin.py`, `tools/sprite_forge/actors/_rig.py`,
   `tools/sprite_forge/pose_editor.html`
-
----
 
 ## 2026-11-17: Infusions are items; the suit is a core plus four tiered trees
 - **Decision** (requested by a human, from the Genera and Infusion doc):
@@ -10865,8 +10351,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/Infusions.cpp` (rules, talents), `src/ArenaHud.cpp` (suit screen),
   `tests/test_infusions.cpp`
 
----
-
 ## 2026-11-17: Terrain on the arena; Isaac's Lifeline anchors to it
 - **Decision** (requested by Noah, who picked Isaac to force terrain in):
   the arena has terrain: 51 rock outcrops (rectangles of Tiled type
@@ -10918,8 +10402,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`LIFELINE_RANGE`), `tests/test_isaac_kit.cpp`, `tests/arena_sim.cpp`,
   `docs/prototype/isaac_lifeline_rock.png`
 
----
-
 ## 2026-11-17: Isaac's body and motion
 - **Decision:** Isaac's in-game sprite comes from his generated model
   (`art/models/Isaac.glb`, shrunk from 3.2M to 40k triangles for free), on
@@ -10949,8 +10431,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `assets/sprites/actors/Isaac.png`, `src/ArenaView.cpp` (`actionClip`,
   `lifeline_charge`), `tools/sprite_forge/skin.py` (`centre_x`)
 
----
-
 ## 2026-11-17: Isaac's Ray of Benevolence deals no damage; archetype rules checked in
 - **Decision** (requested by Noah): Ray of Benevolence no longer deals 9
   damage per enemy. It still slows (+1) and heals allies per enemy hit, and
@@ -10976,8 +10456,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CharacterKits.cpp` (`IsaacKit`), `src/AbilitySystem.cpp`,
   `include/AbilitySystem.h` (`touchEnemy`), `docs/design/ARCHETYPES.md`
 
----
-
 ## 2026-11-16: Heroes face where they walk, and turn to the cursor to cast
 - **Decision** (requested by Noah): a hero's sprite faces their movement
   direction in 8 ways (W = N, W+A = NW, A = W, ...). While an ability is
@@ -10992,8 +10470,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   body following the cursor while walking the other way read as sliding.
 - **Status:** Accepted (requested by a human)
 - **Where:** `src/ArenaView.cpp` (`drawPlayer`), `include/ArenaView.h`
-
----
 
 ## 2026-11-16: Main menu lets you pick a new character mid-match
 - **Decision:** Pause → Main Menu now takes you out of the fight on the
@@ -11017,8 +10493,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/MatchDirector.cpp` (`leaveToMenu`, `onCharacterSelected`),
   `src/ClientPrediction.cpp` (`resetCharacterSelection`),
   `tests/test_character_swap.cpp`
-
----
 
 ## 2026-11-16: Hitstop on every melee hit, and Titan's Slash sweeps through a crowd
 - **Decision** (requested by Noah; numbers mine):
@@ -11071,8 +10545,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (`hitStop`, `damageEnemy`), `src/EnemySystem.cpp`,
   `src/CharacterKits.cpp` (Gravon sweep), `src/ArenaClient.cpp`,
   `src/ArenaView.cpp`
-
----
 
 ## 2026-11-16: Gravon made heavy: the blade out, a flat half-circle, a slam that throws him
 - **Decision** (requested by Noah; numbers mine):
@@ -11152,8 +10624,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp`, `tests/test_gravon_kit.cpp`,
   `tools/sprite_forge/actors/gravon.py`
 
----
-
 ## 2026-11-16: Gravon rebuilt: the blade is the hero, the host is its body
 - **Decision:** Gravon (id 3, Striker, 240 HP, 255 speed) rebuilt from the
   kit sheet; the earlier prototype is replaced, not extended.
@@ -11220,8 +10690,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (the death hook), `src/ArenaView.cpp`, `tests/test_gravon_kit.cpp`,
   `tools/sprite_forge/actors/gravon.py`, `gravon_blade.py`,
   `tools/sprite_forge/cut.py`, `art/models/Gravon*`
-
----
 
 ## 2026-11-16: Nyx, the Hive Mother: a nanite swarm, a CRT she sets down
 - **Decision:** Nyx (id 13) is playable as a Playmaker, 230 HP, 258 speed,
@@ -11318,8 +10786,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp` (Nyx drawing), `tools/sprite_forge/actors/nyx.py`,
   `nyx_crt.py`, `docs/design/ART_DIRECTION.md`
 
----
-
 ## 2026-11-15: Controller play, and couch co-op as two windows
 - **Decision:** (requested by a human for a playtest; the button layout and
   the numbers are the agent's call.)
@@ -11384,8 +10850,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ClientPrediction.cpp`, `src/ArenaHud.cpp`, `src/UISystem.cpp`,
   `scripts/couch.sh`, `tests/test_inputsystem.cpp`
 
----
-
 ## 2026-11-15: The scrap haul reads, and banking it pays off
 - **Decision:** Salvaging a scrapyard finishes the objective and puts the
   scrap in your hands; you bank it by walking into a ring around the ship.
@@ -11421,8 +10885,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ObjectiveSystem.cpp` (`deliverOnArrival`), `src/ServerGameState.cpp`,
   `src/TiledMap.cpp`, `src/ArenaView.cpp`, `src/ArenaHud.cpp`,
   `src/ArenaClient.cpp`
-
----
 
 ## 2026-11-15: Points of interest replace the horde; the zone holds until late
 - **Decision:** A round is now about choosing where to go, not surviving
@@ -11481,8 +10943,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ServerGameState.cpp`, `src/TiledMap.cpp`, `src/ArenaView.cpp`,
   `src/ArenaHud.cpp`
 
----
-
 ## 2026-11-15: Only Venoxarid thugs spawn until the other genera have models
 - **Decision:** Every pack, in every direction from the ship, is Venoxarid
   grunts and elites. Cerebrian, Frigidariant and Magnarok aliens no longer
@@ -11516,8 +10976,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `fieldedGenus()` in `src/ArenaData.cpp`,
   `src/MatchDirector.cpp` (`spawnPack`, `dropLoot`), `src/EnemySystem.cpp`
-
----
 
 ## 2026-11-15: Venoxarid simplified to street thugs: a grunt and an elite
 - **Decision:** The Venoxarid genus fields one enemy, the **grunt**, a
@@ -11576,8 +11034,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `venoxarid_elite.py`, `art/models/VenoxaridGrunt.glb`,
   `art/models/VenoxaridElite.glb`
 
----
-
 ## 2026-11-15: Enable Nolan for in-game animation playtests
 - **Decision:** Register Nolan as a playable Striker with 250 HP and 262
   movement speed. Add a clearly labeled prototype kit: Sweep (26 damage,
@@ -11594,8 +11050,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `src/ArenaData.cpp`, `src/CharacterKits.cpp`, `src/ArenaView.cpp`,
   `include/ArenaData.h`, `tests/test_nolan_kit.cpp`.
-
----
 
 ## 2026-11-15: Nolan's kit is playable, and enemies can be knocked into the air
 - **Decision:** Nolan's designed kit replaces the placeholder playtest kit.
@@ -11664,8 +11118,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp`, `src/ArenaHud.cpp`, `src/UISystem.cpp`,
   `tests/test_nolan_kit.cpp`, `tests/arena_sim.cpp`
 
----
-
 ## 2026-11-15: Nolan's body and a kick-only starting moveset
 - **Decision:** Nolan's body is the fitted `art/models/Nolan.glb` (Meshy,
   shrunk locally to 40,000 triangles), 1.9 units to the top of his hair, on
@@ -11702,8 +11154,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tools/sprite_forge/actors/nolan.py`, `assets/sprites/actors/Nolan.png`,
   `assets/sprites/actors/manifest.txt`, `docs/design/ART_DIRECTION.md`
 
----
-
 ## 2026-11-15: Ship Wade's generated body
 - **Decision:** Make the fitted `art/models/Wade.glb` actor the default for
   `build.py wade`, and bake it into the sprite sheet the game already loads.
@@ -11722,8 +11172,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `tools/sprite_forge/actors/wade.py`, `_wade_mesh.py`,
   `_wade_boxing.py`, `assets/sprites/actors/Wade.png`.
-
----
 
 ## 2026-11-13: Wade's kit rebuilt on real boxing
 - **Decision:** (requested by a human, with wireframe references for each
@@ -11788,8 +11236,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   form), `src/ArenaView.cpp` (`actionClip`), `tools/sprite_forge/actors/wade.py`,
   `tools/sprite_forge/actors/_rig.py`, `tests/test_wade_kit.cpp`
 
----
-
 ## 2026-11-13: Fog of war with shared crew sight
 - **Decision:** The crew shares sight. Every living hero sees 640 world
   pixels around themselves, a downed hero 260 (enough to see the revive),
@@ -11825,8 +11271,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaHud.cpp`, `include/config/CameraConfig.h`,
   `docs/prototype/camera_fog_of_war.png`
 
----
-
 ## 2026-11-13: Locked and unlocked camera
 - **Decision:** Y switches the camera between locked (centred on your hero,
   the default) and unlocked (it stays where you leave it; the cursor within
@@ -11852,8 +11296,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/Camera.h`, `src/InputSystem.cpp`,
   `src/ClientPrediction.cpp`, `src/ArenaHud.cpp`
 
----
-
 ## 2026-11-13: The camera is pulled back (world zoom 1.5 to 0.75)
 - **Decision:** The world is drawn at 0.75x instead of 1.5x. About 1700x960
   world pixels are in view (four times the area), and a hero is about 8% of
@@ -11872,8 +11314,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   vignette) has not been re-tuned for the new one.
 - **Status:** Accepted (requested by a human); the exact value needs review
 - **Where:** `include/config/ScreenConfig.h`
-
----
 
 ## 2026-11-12: The look: inked heroes on a dark world
 - **Decision:** The in-game look is set as three layers:
@@ -11949,8 +11389,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/PresentationLayer.cpp`, `src/TileRenderer.cpp`,
   `src/ArenaView.cpp`, `src/RenderSystem.cpp`, `src/UISystem.cpp`
 
----
-
 ## 2026-11-12: Character bodies come from generated models; ink style
 - **Decision:**
   - **Bodies:** a character's body is an image-to-3D model made from its
@@ -11984,8 +11422,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `forge.py` (`shade_ink`, albedo pass), `actors/_mesh_template.py`,
   `art/models/README.md`, `.claude/skills/character-art/SKILL.md`
 
----
-
 ## 2026-11-12: Wade's boxer guard and likeness restored
 - **Decision:**
   - **Guard:** a boxer's guard, not Ken's stance. Chin tucked behind high,
@@ -12002,8 +11438,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Built, needs review
 - **Where:** `tools/sprite_forge/actors/wade.py`
 
----
-
 ## 2026-11-12: Proportions retuned to 3rd Strike, not DBZ
 - **Decision:** Wade is retuned from bodybuilder to martial-artist
   proportions, using a 3rd Strike Ken reference from the human:
@@ -12018,8 +11452,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human); the exact values are
   Built, needs review
 - **Where:** `tools/sprite_forge/actors/_body.py`, `tools/sprite_forge/actors/wade.py`
-
----
 
 ## 2026-11-12: Heroic body kit and fighting-game motion; Wade rebuilt
 - **Decision:** Characters build on a shared heroic body kit: a spine
@@ -12041,8 +11473,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   timing are Built, needs review
 - **Where:** `tools/sprite_forge/actors/_body.py`, `tools/sprite_forge/actors/wade.py`,
   `tools/sprite_forge/forge.py` (`clip_frames`)
-
----
 
 ## 2026-11-12: Art style moves from pixel art to toon-shaded 3D
 - **Decision:**
@@ -12074,8 +11504,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/sprite_forge/forge.py`, `tools/sprite_forge/actors/gravon.py`,
   `src/Texture.cpp`, `src/ArenaView.cpp`
 
----
-
 ## 2026-11-12: Poses carry personality; Gravon's silhouette is a sword
 - **Decision:**
   - **Gravon:** the sword runs down his spine at rest (pommel above the
@@ -12096,8 +11524,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Built, needs review
 - **Where:** `tools/sprite_forge/actors/`, `tools/sprite_forge/forge.py`
 
----
-
 ## 2026-11-12: Suds and Gravon get forge art; Toxlith restyled
 - **Decision:**
   - **Suds** is "the barrel and the cooler": a cooler at his hip and a can
@@ -12116,8 +11542,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human); the specific looks are
   Built, needs review
 - **Where:** `tools/sprite_forge/actors/`, `src/ArenaView.cpp` (`actionClip`)
-
----
 
 ## 2026-11-12: Silhouette-first art direction; Presidente and Wade reshaped
 - **Decision:** Every in-game asset must pass the "who's that?" silhouette
@@ -12141,8 +11565,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `tools/sprite_forge/actors/`, `tools/sprite_forge/silhouette.py`,
   `docs/design/ART_DIRECTION.md`
 
----
-
 ## 2026-11-12: Effect visual language and effect verbs
 - **Decision:** Every effect gets its own colour, motion and icon. Stacks
   drive the size of its aura, its particles and the body tint. Six verbs
@@ -12161,8 +11583,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   needs review
 - **Where:** `src/EffectVisuals.cpp`, `src/AbilitySystem.cpp`, `src/MatchDirector.cpp`
 
----
-
 ## 2026-11-12: Poison is its own effect, separate from Wound
 - **Decision:** Venoxarid infusions (Toxic Miasma, Toxic Blade, Acidic
   Shell, Speed Siphon, Venom Infusion) now apply Poison instead of Wound.
@@ -12178,8 +11598,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Built, needs review
 - **Where:** `include/config/EffectConfig.h`, `src/Infusions.cpp`
 
----
-
 ## 2026-11-11: El Presidente's leaps go higher and farther; Bomba is a sit-out powerbomb
 - **Decision:** Leap height up about 60%. Bomba range is 170 to 420 by
   charge (was 120 to 320), Splash range 460 (was 360). Air time is 620ms
@@ -12193,8 +11611,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (requested by a human)
 - **Where:** `src/CharacterKits.cpp`, `tools/sprite_forge/actors/presidente.py`, FWFsoft/gambit#9
 
----
-
 ## 2026-11-11: Grappled foes are pinned to the carrier's hands
 - **Decision:** The sprite tool exports a per-frame hand position, and the
   held foe is drawn there, in front of or behind the carrier.
@@ -12202,8 +11618,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   will land.
 - **Status:** Built, needs review
 - **Where:** `tools/sprite_forge/forge.py`, `src/ArenaView.cpp`
-
----
 
 ## 2026-11-11: El Presidente's kit (grappler Playmaker)
 - **Decision:** 330 hp, speed 238. While holding a foe (up to 3.8s) he
@@ -12216,8 +11630,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   numbers are first guesses and have not been through the bot simulator.
 - **Status:** Built, needs review
 - **Where:** `src/CharacterKits.cpp`, `src/ArenaData.cpp`
-
----
 
 ## 2026-11-11: Prototype match is co-op win/lose, not last player standing
 - **Decision:** The crew wins by killing the boss and loses if everyone is
@@ -12232,8 +11644,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   ending?)
 - **Where:** `src/MatchDirector.cpp`
 
----
-
 ## 2026-11-11: Space is basic attack; the camera is locked to the player
 - **Decision:** Space and LMB both basic attack. The camera follows the
   player.
@@ -12247,8 +11657,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   while it is.
 - **Where:** `src/InputSystem.cpp`, `src/RenderSystem.cpp`
 
----
-
 ## 2026-11-11: Infusions give genus effects only, with no slot talents
 - **Superseded** on 2026-11-17 by "Infusions are items; the suit is a core
   plus four tiered trees".
@@ -12260,8 +11668,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   per-item stat lines; neither is built.
 - **Status:** Built, needs review
 - **Where:** `src/Infusions.cpp`
-
----
 
 ## 2026-11-11: The input latch keeps quick taps
 - **Decision:** A press is remembered until the server reads it, even if
