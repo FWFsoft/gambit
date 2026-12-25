@@ -92,6 +92,46 @@ void slot(Player &player, Genus genus, InfusionPart part, int where,
   }
 }
 
+// Breadth (#127): a suit holds SUIT_TIER3_CAP tier-3 talents. Once it has
+// them, every other tier-3 slot is Capped and refuses an infusion; tier 1-2
+// stay open everywhere, and 0 lifts the limit.
+void testTier3Cap() {
+  static_assert(Arena::SUIT_TIER3_CAP == 2, "the test fills two tier 3s");
+  Player me{};
+  const Genus g = Genus::Venoxarid;
+  slot(me, g, InfusionPart::Talon, Arena::CORE_NODE);
+  // Offense, Defense and Mobility to tier 2.
+  const Talent rows[3][2] = {{Talent::KillerInstinct, Talent::OpeningStrike},
+                             {Talent::Plating, Talent::SecondWind},
+                             {Talent::LightFrame, Talent::QuickRecovery}};
+  for (const auto& row : rows) {
+    slot(me, g, InfusionPart::Talon, node(row[0]));
+    slot(me, g, InfusionPart::Talon, node(row[1]));
+  }
+  CHECK(Arena::filledTier3(me.nodeGenus) == 0);
+  slot(me, g, InfusionPart::Talon, node(Talent::Affliction));
+  CHECK(Arena::nodeState(me.nodeGenus, true, node(Talent::HitAndRun)) ==
+        NodeState::Open);
+  slot(me, g, InfusionPart::Talon, node(Talent::Guardian));
+  CHECK(Arena::filledTier3(me.nodeGenus) == 2);
+  // Full: the third tree's tier 3 is Capped and refuses a Refined.
+  CHECK(Arena::nodeState(me.nodeGenus, true, node(Talent::HitAndRun)) ==
+        NodeState::Capped);
+  CHECK(Infusions::addToInventory(me, g, InfusionPart::Talon, 2));
+  CHECK(!Infusions::slotInfusion(me, g, InfusionPart::Talon, 2,
+                                 node(Talent::HitAndRun)));
+  // A tier-2 slot elsewhere is still open, and a filled tree's tier 4 too.
+  CHECK(Arena::nodeState(me.nodeGenus, true, node(Talent::Bloodline)) ==
+        NodeState::Open);
+  CHECK(Arena::nodeState(me.nodeGenus, true, node(Talent::Bloodlust)) ==
+        NodeState::Open);
+  // No limit: the slot opens again.
+  Arena::setSuitTier3Cap(0);
+  CHECK(Arena::nodeState(me.nodeGenus, true, node(Talent::HitAndRun)) ==
+        NodeState::Open);
+  Arena::setSuitTier3Cap(Arena::SUIT_TIER3_CAP);
+}
+
 // Depth is paced by the match: on the first night a tree stops at tier 2.
 void testTierCapByRound() {
   World w;
@@ -1329,6 +1369,7 @@ int main() {
   std::cout << "Infusions:\n";
   testLayout();
   testSlotRules();
+  testTier3Cap();
   testTierCapByRound();
   testItemStats();
   testArchetypeMultipliers();

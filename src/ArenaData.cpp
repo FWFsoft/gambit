@@ -1517,7 +1517,31 @@ NodeState nodeState(const Genus* nodeGenus, bool coreFilled, int node,
     if (other.tier + 1 == self.tier) parentFilled = true;
   }
   if (!parentFilled) return NodeState::Locked;
+  if (self.tier == 3 && suitTier3Cap() > 0 &&
+      filledTier3(nodeGenus) >= suitTier3Cap()) {
+    return NodeState::Capped;
+  }
   return self.tier > maxTier ? NodeState::Later : NodeState::Open;
+}
+
+namespace {
+int tier3CapInForce = SUIT_TIER3_CAP;
+}
+
+int suitTier3Cap() { return tier3CapInForce; }
+
+void setSuitTier3Cap(int cap) {
+  assert(cap >= 0 && cap <= TREE_COUNT);
+  tier3CapInForce = cap;
+}
+
+int filledTier3(const Genus* nodeGenus) {
+  assert(nodeGenus != nullptr);
+  int filled = 0;
+  for (int i = 0; i < TALENT_COUNT; i++) {
+    if (SUIT_NODES[i].tier == 3 && nodeGenus[i] != Genus::None) filled++;
+  }
+  return filled;
 }
 
 const AbilityInfo& coreAbility(Genus g);
