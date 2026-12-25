@@ -7,7 +7,7 @@ string, edit `assets/text/en.txt` (keep every `{placeholder}`), then
 run `ctest -R Text`. Regenerate this sheet with
 `python3 tools/text/review_sheet.py`.
 
-**1219 strings, 153 flagged.**
+**1221 strings, 153 flagged.**
 
 | Key | Where it shows | Text | Flag |
 |---|---|---|---|
@@ -910,6 +910,8 @@ run `ctest -R Text`. Regenerate this sheet with
 | `suit.node.return_to_slot` | Suit screen: slot tooltips | Return to the ship to slot it here. |  |
 | `suit.node.open` | Suit screen: slot tooltips | Open. Pick an infusion from your pack. |  |
 | `suit.node.closed` | Suit screen: slot tooltips | Closed: another option in this row was taken. |  |
+| `suit.node.capped` | Suit screen: slot tooltips | Full: a suit holds {cap} tier-3 talents, and yours has them. |  |
+| `suit.node.tier3_count` | Suit screen: slot tooltips | Tier-3 talent {n} of the {cap} a suit holds. |  |
 | `suit.node.fill_core` | Suit screen: slot tooltips | Fill the core first. |  |
 | `suit.node.fill_row_above` | Suit screen: slot tooltips | Fill a slot in the row before it first. |  |
 | `suit.summary.title` | Suit screen: right-hand summary | YOUR SUIT |  |

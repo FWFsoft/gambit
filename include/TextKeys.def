@@ -266,6 +266,8 @@ TEXT_KEY(SuitNodeMakesAscendant, "suit.node.makes_ascendant", "genus")
 TEXT_KEY(SuitNodeReturnToSlot, "suit.node.return_to_slot", "")
 TEXT_KEY(SuitNodeOpen, "suit.node.open", "")
 TEXT_KEY(SuitNodeClosed, "suit.node.closed", "")
+TEXT_KEY(SuitNodeCapped, "suit.node.capped", "cap")
+TEXT_KEY(SuitNodeTier3Count, "suit.node.tier3_count", "n,cap")
 TEXT_KEY(SuitNodeFillCore, "suit.node.fill_core", "")
 TEXT_KEY(SuitNodeFillRowAbove, "suit.node.fill_row_above", "")
 

@@ -42,6 +42,13 @@ class PresentationLayer {
     // 2:1; sight (a circle in world space) is not.
     float squash = Config::Look::LIGHT_POOL_SQUASH;
   };
+  // LookStudy "air": the place's colour and the time, set every frame.
+  void setAir(float r, float g, float b, float seconds) {
+    airPlace[0] = r;
+    airPlace[1] = g;
+    airPlace[2] = b;
+    airPlace[3] = seconds;
+  }
   using LightProvider = std::function<void(std::vector<LightPool>&)>;
 
   PresentationLayer();
@@ -133,4 +140,6 @@ class PresentationLayer {
   void createBlobTexture();
   void renderLightMap(const Camera& camera);
   void drawFullscreen(const Target& destination) const;
+  float airCamera[4] = {0, 0, 1, 1};
+  float airPlace[4] = {0.6f, 0.7f, 1.0f, 0.0f};
 };

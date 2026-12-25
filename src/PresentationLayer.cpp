@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "Logger.h"
+#include "LookStudy.h"
 #include "OpenGLUtils.h"
 #include "ShaderCompat.h"
 #include "config/LookConfig.h"
@@ -113,8 +114,46 @@ uniform sampler2D bloomWide;
 uniform vec2 bloomGain;  // near, wide
 uniform vec4 grade;      // shoulder, gain, gamma, saturation
 uniform vec3 vignette;   // amount, start, power
+// LookStudy "air": drifting dust lit by the light pools, and a grade per
+// place. Study only.
+uniform float air;        // 0 off, 1 on
+uniform vec4 airCamera;   // camera x, y, world pixels across, down
+uniform vec4 airPlace;    // the place's colour, seconds
+uniform sampler2D lightMap;
+float hash21(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x),
+               mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+    return vnoise(p) * 0.5 + vnoise(p * 2.03 + 7.1) * 0.3 + vnoise(p * 4.1 + 3.7) * 0.2;
+}
 void main() {
     vec3 c = texture(scene, vUv).rgb;
+    if (air > 0.5) {
+        vec2 wp = airCamera.xy + vec2(vUv.x - 0.5, 0.5 - vUv.y) * airCamera.zw;
+        vec2 p = wp * vec2(0.0022, 0.0044);
+        float t = airPlace.w;
+        vec2 warp = vec2(fbm(p + t * 0.03), fbm(p + 9.2 - t * 0.025));
+        float d = fbm(p * 1.3 + warp * 1.6 + vec2(t * 0.05, 0.0));
+        d = smoothstep(0.38, 0.78, d);
+        vec3 light = texture(lightMap, vUv).rgb;
+        vec3 dust = airPlace.rgb * 0.020 + light * 0.13;
+        // Thin over anything bright: heroes, telegraphs and effects stay clean.
+        float lum = max(c.r, max(c.g, c.b));
+        c += dust * d * (1.0 - smoothstep(0.18, 0.55, lum));
+        // The place's grade: its colour in the lights, its opposite, faintly,
+        // in the darks.
+        vec3 place = airPlace.rgb / max(0.001, max(airPlace.r, max(airPlace.g, airPlace.b)));
+        c *= mix(vec3(1.0), place * 1.18, 0.34 * (1.0 - smoothstep(0.35, 0.8, lum)));
+        c += (vec3(1.0) - place) * vec3(0.016, 0.014, 0.030) + vec3(0.0, 0.002, 0.006);
+    }
     c += texture(bloomNear, vUv).rgb * bloomGain.x;
     c += texture(bloomWide, vUv).rgb * bloomGain.y;
     float edge = length((vUv - 0.5) * 2.0);
@@ -177,6 +216,9 @@ PresentationLayer::PresentationLayer() {
   glUniform3f(glGetUniformLocation(compositeProgram, "vignette"),
               Look::SCENE_VIGNETTE, Look::FLOOR_VIGNETTE_START,
               Look::FLOOR_VIGNETTE_POWER);
+  glUniform1i(glGetUniformLocation(compositeProgram, "lightMap"), 3);
+  glUniform1f(glGetUniformLocation(compositeProgram, "air"),
+              LookStudy::on("air") ? 1.0f : 0.0f);
   glUseProgram(0);
 
   glGenVertexArrays(1, &fullscreenVAO);
@@ -333,6 +375,10 @@ bool PresentationLayer::beginScene(const Camera& camera) {
   if (lightProvider) lightProvider(pools);
   assert(pools.size() <= static_cast<size_t>(Look::MAX_LIGHT_POOLS));
   renderLightMap(camera);
+  airCamera[0] = camera.x;
+  airCamera[1] = camera.y;
+  airCamera[2] = camera.screenWidth / camera.zoom;
+  airCamera[3] = camera.screenHeight / camera.zoom;
 
   glBindFramebuffer(GL_FRAMEBUFFER, scene.fbo);
   glViewport(0, 0, width, height);
@@ -445,6 +491,9 @@ void PresentationLayer::resolve() {
 
   // Scene + glow, vignette and grade, to the screen.
   glUseProgram(compositeProgram);
+  glUniform4fv(glGetUniformLocation(compositeProgram, "airCamera"), 1, airCamera);
+  glUniform4fv(glGetUniformLocation(compositeProgram, "airPlace"), 1, airPlace);
+  bindLightMap(3);
   glActiveTexture(GL_TEXTURE2);
   glBindTexture(GL_TEXTURE_2D, bloomWide.texture);
   glActiveTexture(GL_TEXTURE1);

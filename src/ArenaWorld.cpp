@@ -24,6 +24,8 @@
 
 #include "ArenaDraw.h"
 #include "ArenaView.h"
+
+#include "LookStudy.h"
 #include "ClientPrediction.h"
 #include "CollisionSystem.h"
 #include "Enemy.h"
@@ -209,6 +211,11 @@ bool ArenaView::drawSlotArt(ImDrawList* dl, const std::string& slot, float x,
   float alpha = ghostAlpha(left, left + sheet->cellW * k, feet.y - sheet->pivotY * k,
                            feet.y + 0.5f * M * scale, y);
   ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255.0f * alpha));
+  if (roomsOn()) {
+    const Rgb l = roomLight(x, y);
+    tint = IM_COL32(static_cast<int>(std::min(1.0f, l.r) * 255), static_cast<int>(std::min(1.0f, l.g) * 255),
+                    static_cast<int>(std::min(1.0f, l.b) * 255), static_cast<int>(255.0f * alpha));
+  }
   drawActorFrame(dl, *sheet, *anim, 0, 0.0f, feet, scale, tint, true, frame, 0.0f,
                  alpha > 0.99f);
   return true;
@@ -1010,6 +1017,25 @@ bool ArenaView::drawSetPiece(ImDrawList* dl, const MapProp& p, uint32_t seed) {
     // One of the Juggernaut's three heaps: a mound of hull, drums and plate
     // it climbs to refit. 3.5 m across, a little over head high.
     groundShadow(dl, feet, 2.2f * M, 0.5f);
+    static const bool dressed = LookStudy::on("dress") || roomsOn();
+    if (dressed) {
+      // The same pile from the wreck's own baked debris, back to front.
+      constexpr int PIECES = 26;
+      for (int i = 0; i < PIECES; i++) {
+        const float row = static_cast<float>(i) / PIECES;  // 0 back, 1 front
+        const float across = hash01(seed + 400u + i) * 2.0f - 1.0f;
+        const float x = p.x + across * (0.9f + 0.9f * row) * M;
+        const float up = (1.0f - std::fabs(across)) * (1.0f - row) * 1.9f * M;
+        drawSlotArt(dl, "Prop_debris", x, p.y + (row - 0.5f) * 1.5f * M - up,
+                    static_cast<int>(hash01(seed + 500u + i) * 4.0f),
+                    1.0f + 0.35f * hash01(seed + 600u + i));
+      }
+      const float cut = sparkAt(t, placeSeed(p));
+      if (cut > 0.0f) {
+        glow(dl, ImVec2(feet.x + 0.4f * M, feet.y - 1.4f * M), 0.6f * M, SPARK, cut);
+      }
+      return true;
+    }
     footprintRound(p.x, p.y, 1.75f * M, 10, pts, 0.35f, seed);
     const float tall = 2.1f * M;
     prism(dl, pts, 10, tall, 0.30f, RUST);
@@ -1482,7 +1508,17 @@ void ArenaView::sceneryLights(
     const std::function<void(float, float, float, Rgb, float)>& add) const {
   if (props) {
     for (const MapProp& p : *props) {
-      if (p.kind == "monolith") add(p.x, p.y, 260.0f, {0.4f, 0.95f, 1.0f}, 0.45f);
+      if (p.kind == "light") {
+        // LookStudy "rooms": sky, fire, brood, magma, candle, altar red.
+        static constexpr Rgb TINT[6] = {{0.45f, 0.70f, 1.0f}, {1.0f, 0.46f, 0.14f}, {0.42f, 1.0f, 0.30f},
+                                        {1.0f, 0.34f, 0.06f}, {1.0f, 0.62f, 0.26f}, {1.0f, 0.18f, 0.12f}};
+        const float s = placeSeed(p) * 0.37f, t = timeSeconds;
+        const float live = p.variant == 0   ? 1.0f
+                           : p.variant == 2 ? 0.80f + 0.20f * std::sin(t * 1.1f + s)
+                           : p.variant == 3 ? 0.88f + 0.12f * std::sin(t * 0.8f + s)
+                                            : 0.88f + 0.08f * std::sin(t * 9.0f + s) + 0.04f * std::sin(t * 23.0f + s);
+        add(p.x, p.y, p.scale * M, TINT[std::clamp(p.variant, 0, 5)], p.tall * live);
+      } else if (p.kind == "monolith") add(p.x, p.y, 260.0f, {0.4f, 0.95f, 1.0f}, 0.45f);
       else if (p.kind == "spire") add(p.x, p.y, 320.0f, {0.8f, 0.5f, 1.0f}, 0.5f);
       else if (p.kind == "crater") add(p.x, p.y, 300.0f, {0.4f, 1.0f, 0.6f}, 0.6f);
       else if (p.kind == "lamp" || p.kind == "sign") {
