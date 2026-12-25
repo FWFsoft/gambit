@@ -489,8 +489,6 @@ void test_ProcRates() {
   std::cout << "  ProcRates ok (jab " << jab << ", cross " << cross << ")\n";
 }
 
-// The Jab's proc resets the Power Shot's cooldown and makes the next one
-// harder; the Cross's makes the next one free, even off the top.
 // The procs and buff stacks ride in propX for the HUD, beside the calls.
 void test_HudPacking() {
   const float calls = wadePackCalls(WadeCall::OneOneTwo, WadeCall::BodyBody,
@@ -504,6 +502,8 @@ void test_HudPacking() {
   std::cout << "  HudPacking ok\n";
 }
 
+// The Jab's proc resets the Power Shot's cooldown and makes the next one
+// harder; the Cross's makes the next one free, even off the top.
 void test_PowerShotProcs() {
   {
     World w;

@@ -1611,10 +1611,14 @@ constexpr int WADE_HUD_HEAD_SHIFT = 15;
 constexpr int WADE_HUD_BODY_SHIFT = 18;
 inline float wadePackHud(float propX, int procs, int headStacks,
                          int bodyStacks) {
-  const int low = static_cast<int>(propX) & 0x7FF;
-  return static_cast<float>(low | (procs & 0x0F) << WADE_HUD_PROC_SHIFT |
-                            (headStacks & 0x07) << WADE_HUD_HEAD_SHIFT |
-                            (bodyStacks & 0x07) << WADE_HUD_BODY_SHIFT);
+  const int low = static_cast<int>(propX);
+  assert(low >= 0 && low <= 0x7FF);  // only the calls so far
+  assert(procs >= 0 && procs <= 0x0F);
+  assert(headStacks >= 0 && headStacks <= 0x07);
+  assert(bodyStacks >= 0 && bodyStacks <= 0x07);
+  return static_cast<float>(low | procs << WADE_HUD_PROC_SHIFT |
+                            headStacks << WADE_HUD_HEAD_SHIFT |
+                            bodyStacks << WADE_HUD_BODY_SHIFT);
 }
 inline int wadeHudProcs(float propX) {
   return (static_cast<int>(propX) >> WADE_HUD_PROC_SHIFT) & 0x0F;
