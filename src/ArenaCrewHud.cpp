@@ -24,6 +24,7 @@
 #include "EffectTracker.h"
 #include "EventBus.h"
 #include "Logger.h"
+#include "MilesTerminalUi.h"
 #include "Text.h"
 #include "Texture.h"
 #include "TextureManager.h"
@@ -690,6 +691,14 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
 
 void ArenaView::drawCrewOverhead(ImDrawList* dl) {
   const uint32_t me = localId();
+  for (const auto& [id, view] : arena->enemies()) {
+    if (!view.hasPosition || view.dying || view.state.health <= 0.0f ||
+        !inSight(view.x, view.y)) {
+      continue;
+    }
+    const ImVec2 feet = toZoomedScreen(view.x, view.y);
+    MilesTerminalUi::drawName(dl, ImVec2(feet.x, feet.y + 8.0f), id, true);
+  }
   for (const auto& [id, view] : arena->players()) {
     const PlayerState& state = view.state;
     if (state.characterId == 0) continue;
@@ -748,5 +757,17 @@ void ArenaView::drawCrewOverhead(ImDrawList* dl) {
            Text::cstr(id == me ? Text::Id::CrewHelpCalled : Text::Id::CrewHelp));
     }
 
+    // MILES (docs/design/miles-kit.md): the names he can type while his
+    // terminal is open, a firewall's shell, and the terminal over his head.
+    MilesTerminalUi::drawName(dl, ImVec2(feet.x, feet.y + 8.0f), id, false);
+    if (!dead && MilesTerminalUi::hasFirewall(id)) {
+      const ImVec2 mid(feet.x, feet.y - height * 0.45f);
+      const float r = height * 0.62f;
+      dl->AddNgon(mid, r, IM_COL32(120, 220, 255, 210), 6, 2.5f);
+      dl->AddNgon(mid, r - 4.0f, IM_COL32(120, 220, 255, 90), 6, 1.5f);
+    }
+    if (!dead && state.characterId == Arena::CharacterId::Miles) {
+      MilesTerminalUi::drawPrompt(dl, ImVec2(feet.x, top - 8.0f), id, id == me);
+    }
   }
 }

@@ -4,44 +4,42 @@
 // top of the world, under any window). Screens you click on (the suit /
 // infusion screen, scoreboard) are regular ImGui windows.
 
-#include <bitset>
 #include <imgui.h>
 
-#include "AdminMode.h"
-#include "LobbyStart.h"
-#include "CameraMoment.h"
-#include "PromptsClient.h"
-#include "PadState.h"
-
 #include <algorithm>
+#include <bitset>
 #include <cassert>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
+#include "AdminMode.h"
 #include "ArenaDraw.h"
 #include "ArenaMinimap.h"
 #include "ArenaView.h"
 #include "CameraMoment.h"
 #include "CharacterRegistry.h"
 #include "ClientPrediction.h"
-#include "PadAim.h"
-#include "RunEndingClient.h"
-#include "SlotKeys.h"
 #include "Effect.h"
 #include "EffectTracker.h"
 #include "Enemy.h"
-#include "MatchReadiness.h"
-#include "config/ScreenConfig.h"
-#include "TextureManager.h"
 #include "EventBus.h"
+#include "LobbyStart.h"
+#include "MatchReadiness.h"
+#include "PadAim.h"
+#include "PadState.h"
+#include "PromptsClient.h"
+#include "RunEndingClient.h"
+#include "SlotKeys.h"
 #include "Text.h"
-
-#include <filesystem>
-#include <unordered_map>
+#include "TextureManager.h"
+#include "config/MilesConfig.h"
+#include "config/ScreenConfig.h"
 
 using namespace ArenaDraw;
 using Arena::Genus;
@@ -4612,6 +4610,12 @@ void ArenaView::drawCompactHud() {
       text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.5f - 7.0f),
            IM_COL32(255, 255, 255, 255), size > 40.0f ? 16.0f : 12.0f, secs);
     }
+    if (state.characterId == Arena::CharacterId::Miles && remaining > 0.0f &&
+        slot == 11) {
+      // breach is cooling down: the key runs ddos meanwhile.
+      text(dl, ImVec2(a.x + size * 0.5f, a.y + 1.0f),
+           IM_COL32(150, 245, 215, 255), 9.0f, "ddos");
+    }
     const char* key = slotKey(slot, modern, state.characterId);
     if (key && key[0]) {
       ImVec2 ks = ImGui::GetFont()->CalcTextSizeA(9.0f, 100.0f, 0.0f, key);
@@ -5038,6 +5042,47 @@ void ArenaView::drawCompactHud() {
                             1.5f);
         }
       }
+    }
+    // MILES (docs/design/miles-kit.md): Flow State toward its last step, and
+    // Lock In's or restore's clock beside it.
+    if (state.characterId == Arena::CharacterId::Miles) {
+      namespace M = Config::Miles;
+      const int streak = state.resource;
+      const int step = std::min(M::FLOW_STEPS, streak / M::FLOW_STEP);
+      const float barH = 9.0f;
+      ImVec2 f0(a.x, a.y + under + 3.0f);
+      bar(dl, f0, frameW, barH,
+          std::min(1.0f,
+                   static_cast<float>(streak) / (M::FLOW_STEP * M::FLOW_STEPS)),
+          step == M::FLOW_STEPS ? IM_COL32(255, 206, 92, 255)
+                                : IM_COL32(92, 214, 186, 255),
+          IM_COL32(10, 18, 20, 235));
+      for (int i = 1; i < M::FLOW_STEPS; i++) {
+        const float x = f0.x + frameW * i / M::FLOW_STEPS;
+        dl->AddLine(ImVec2(x, f0.y), ImVec2(x, f0.y + barH),
+                    IM_COL32(0, 0, 0, 150), 1.0f);
+      }
+      const std::string flow = Text::fmt(
+          Text::Id::HudMilesFlow,
+          {{"keys", streak},
+           {"percent",
+            static_cast<int>(std::lround(step * M::FLOW_PER_STEP * 100.0f))}});
+      text(dl, ImVec2(f0.x + frameW * 0.5f, f0.y - 2.0f),
+           IM_COL32(240, 255, 250, 255), 9.0f, flow.c_str());
+      under += 3.0f + barH;
+      const bool lockIn = state.kitX > 0.0f;
+      const std::string line =
+          lockIn ? Text::fmt(Text::Id::HudMilesLockIn,
+                             {{"seconds", Text::num(state.kitX / 1000.0f, 1)}})
+          : state.kitY > 0.0f
+              ? Text::fmt(Text::Id::HudMilesRestoreWait,
+                          {{"seconds",
+                            static_cast<int>(std::ceil(state.kitY / 1000.0f))}})
+              : std::string(Text::cstr(Text::Id::HudMilesRestoreReady));
+      text(dl, ImVec2(a.x, a.y + under + 2.0f),
+           lockIn ? IM_COL32(255, 206, 92, 255) : IM_COL32(200, 225, 220, 255),
+           10.0f, line.c_str(), false);
+      under += 2.0f + 11.0f;
     }
     // Mina (MINA_KIT.md): her ball's Heat as ten pips, and where it is.
     if (state.characterId == Arena::CharacterId::Mina) {

@@ -183,6 +183,16 @@ class ArenaClient {
   const std::unordered_map<uint32_t, PlayerView>& players() const {
     return playerViews;
   }
+  // MILES' terminals (miles-kit.md): what each shows, and the names the
+  // local one can type.
+  const std::unordered_map<uint32_t, TerminalStatePacket>& terminals() const {
+    return terminalStates;
+  }
+  const TerminalStatePacket* terminalOf(uint32_t playerId) const {
+    auto it = terminalStates.find(playerId);
+    return it == terminalStates.end() ? nullptr : &it->second;
+  }
+  const TerminalNamesPacket& terminalNames() const { return namesToType; }
   const std::unordered_map<uint32_t, EnemyView>& enemies() const {
     return enemyViews;
   }
@@ -198,6 +208,8 @@ class ArenaClient {
   // heroes, foes, effects, banners, log and meters. The match state stays
   // until the new one arrives, so no phase banner plays twice.
   void resetForReconnect() {
+    terminalStates.clear();
+    namesToType = TerminalNamesPacket{};
     playerViews.clear();
     enemyViews.clear();
     fx.clear();
@@ -310,6 +322,8 @@ class ArenaClient {
   std::vector<Banner> bannerQueue;
   uint32_t localPlayerId = 0;
   std::vector<HelpPing> pings;
+  std::unordered_map<uint32_t, TerminalStatePacket> terminalStates;
+  TerminalNamesPacket namesToType;
   std::deque<LogLine> logLines;
   std::unordered_map<uint32_t, std::vector<CooldownAtDown>> downCooldowns;
   void addLogLine(LogLine line);

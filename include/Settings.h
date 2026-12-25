@@ -21,6 +21,9 @@ struct Settings {
   // Controls: false = classic (League-style click to move, the default),
   // true = modern (WASD; a swing roots you until it ends).
   bool modernControls = false;
+  // MILES: a right-click cancels the line he is typing (off: it does
+  // nothing until the line is done).
+  bool terminalRightClickCancels = false;
   // Nameplates: health bars and names over heads (Z toggles; off by default).
   bool nameplates = false;
 

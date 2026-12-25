@@ -206,6 +206,58 @@ TEST(HelpPingRoundTrip) {
   assert(bare.playerId == 0);
 }
 
+TEST(TerminalPacketsRoundTrip) {
+  TerminalKeyPacket key;
+  key.key = 0x8b;
+  key.walkKeys = 1;
+  key.sequence = 70001;
+  key.hoverAllyId = 42;
+  auto bytes = serialize(key);
+  assert(bytes.size() == TERMINAL_KEY_BYTES);
+  const TerminalKeyPacket k =
+      deserializeTerminalKey(bytes.data(), bytes.size());
+  assert(k.key == 0x8b && k.walkKeys == 1 && k.sequence == 70001 &&
+         k.hoverAllyId == 42);
+
+  TerminalStatePacket state;
+  state.playerId = 7;
+  state.ackSequence = 70001;
+  state.open = 1;
+  state.channel = 11;
+  state.flags = 0x21;
+  state.validLength = 3;
+  state.streak = 512;
+  state.target = "hulk2";
+  state.body = "bre";
+  state.ghost = "ach";
+  state.goesTo = "mina";
+  state.message = "Permission denied: ready in 4s";
+  state.query = "sa";
+  state.firewalls = {7, 9};
+  bytes = serialize(state);
+  TerminalStatePacket s;
+  assert(deserialize(bytes.data(), bytes.size(), s));
+  assert(serialize(s) == bytes);
+  assert(s.target == "hulk2" && s.streak == 512 && s.firewalls.size() == 2);
+  // Cut short anywhere, it is refused rather than read past its end.
+  for (size_t n = 0; n < bytes.size(); n++) {
+    TerminalStatePacket cut;
+    assert(!deserialize(bytes.data(), n, cut));
+  }
+
+  TerminalNamesPacket names;
+  names.names = {{7, 0, "miles"}, {900, 1, "hulk"}};
+  bytes = serialize(names);
+  TerminalNamesPacket n;
+  assert(deserialize(bytes.data(), bytes.size(), n));
+  assert(n.names.size() == 2 && n.names[1].enemy == 1 &&
+         n.names[1].name == "hulk");
+  for (size_t len = 0; len < bytes.size(); len++) {
+    TerminalNamesPacket cut;
+    assert(!deserialize(bytes.data(), len, cut));
+  }
+}
+
 TEST(ArenaPacketsRoundTrip) {
   {
     GameEventPacket e;
@@ -975,6 +1027,7 @@ int main() {
   test_ClientInputSerialization();
   test_ArenaPlayerStateRoundTrip();
   test_HelpPingRoundTrip();
+  test_TerminalPacketsRoundTrip();
   test_MapInfoRoundTrip();
   test_LobbyCursorRoundTrip();
   test_MeterLedgerRoundTrip();

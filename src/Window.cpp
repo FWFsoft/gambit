@@ -15,6 +15,7 @@
 #include <stdexcept>
 
 #include "EventBus.h"
+#include "KeyCapture.h"
 #include "Letterbox.h"
 #include "Logger.h"
 #include "PadState.h"
@@ -316,6 +317,14 @@ void Window::pollEvents() {
                  event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
         applyMouseConfine();
       }
+    }
+
+    // MILES' terminal takes what is typed into it before the HUD's
+    // shortcuts can see it. Releases always go on.
+    if (event.type == SDL_KEYDOWN &&
+        KeyCapture::key(event.key.keysym.sym, event.key.keysym.mod,
+                        event.key.repeat != 0)) {
+      continue;
     }
 
     // Let ImGui handle events first

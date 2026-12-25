@@ -39,6 +39,7 @@
 #include "MapSelectionState.h"
 #include "MatchDirector.h"
 #include "MeterLayout.h"
+#include "MilesTerminalUi.h"
 #include "MusicSystem.h"
 #include "MusicZoneDebugRenderer.h"
 #include "NetworkClient.h"
@@ -571,6 +572,8 @@ int main(int argc, char* argv[]) {
   // One-time tutorial prompts (PromptsClient.h): off unless --prompts.
   Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,
                        promptsReset);
+  // MILES' keyboard.
+  MilesTerminalUi::setUpClient(arenaClient, clientPrediction);
   if (!ServerGameState::debugMoment.empty() &&
       CameraMoments::table().indexOf(ServerGameState::debugMoment) == 0) {
     Logger::error("--moment: no camera moment named '" +
@@ -663,6 +666,7 @@ int main(int argc, char* argv[]) {
   // scripted events must carry ours.
   const Uint32 testWindowId = SDL_GetWindowID(window.getWindow());
 
+  bool testShift = false;  // held by the script
   // Where scripted test input last put the mouse.
   int testMouseX = Config::Screen::WIDTH / 2;
   int testMouseY = Config::Screen::HEIGHT / 2;
@@ -687,7 +691,10 @@ int main(int argc, char* argv[]) {
               keyEvent.type = SDL_KEYDOWN;
               keyEvent.key.keysym.scancode = scancode;
               keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
-              keyEvent.key.keysym.mod = 0;
+              if (scancode == SDL_SCANCODE_LSHIFT) {
+                testShift = keyEvent.type == SDL_KEYDOWN;
+              }
+              keyEvent.key.keysym.mod = testShift ? KMOD_LSHIFT : KMOD_NONE;
               SDL_PushEvent(&keyEvent);
             }
             break;
@@ -702,7 +709,10 @@ int main(int argc, char* argv[]) {
               keyEvent.type = SDL_KEYUP;
               keyEvent.key.keysym.scancode = scancode;
               keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
-              keyEvent.key.keysym.mod = 0;
+              if (scancode == SDL_SCANCODE_LSHIFT) {
+                testShift = keyEvent.type == SDL_KEYDOWN;
+              }
+              keyEvent.key.keysym.mod = testShift ? KMOD_LSHIFT : KMOD_NONE;
               SDL_PushEvent(&keyEvent);
             }
             break;

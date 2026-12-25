@@ -851,6 +851,7 @@ ClientInputPacket CrewPilot::drive(
   ClientInputPacket input;
   input.inputSequence = inputSequence++;
   interactWanted = 0;
+  typed.clear();
   interactCooldownMs = std::max(0.0f, interactCooldownMs - dtMs);
   input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
   input.aimX = me.x + 50.0f;
@@ -1304,12 +1305,14 @@ ClientInputPacket CrewPilot::drive(
       target = hexTotem;
       targetDist = dist(me.x, me.y, target->x, target->y) - target->radius;
       engaging = true;
-    } else if (winger && me.characterId == Arena::CharacterId::Isaac &&
-               fallen &&
+    } else if (winger && fallen &&
+               (me.characterId == Arena::CharacterId::Isaac ||
+                (me.characterId == Arena::CharacterId::Miles &&
+                 me.kitY <= 0.0f)) &&
                fallenDist > Arena::Tuning::ISAAC_HEAL_RANGE * 0.8f) {
-      // A crewmate dead that his battle rez can still raise (the only
-      // Winger with one so far): walk toward the body (where they last
-      // stood, so on the walkable map) until it is in reach; the cast
+      // A crewmate dead that his battle rez can still raise (Isaac's, or
+      // MILES' restore, both with the same reach): walk toward the body (where
+      // they last stood, so on the walkable map) until it is in reach; the cast
       // waits for a safe moment (CrewBrain).
       goalX = fallen->x;
       goalY = fallen->y;
@@ -1545,6 +1548,22 @@ ClientInputPacket CrewPilot::drive(
       zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Miles) {
+      // MILES types (MilesPilot.h). With no enemy too: a body to raise, or
+      // someone to heal between pulls.
+      MilesPilot::Sense sense;
+      sense.tactics = useTactics;
+      sense.leaving = dodgeNow;
+      sense.effects = crew ? crew->effectsSeen() : nullptr;
+      if (target) {
+        input.aimX = target->x;
+        input.aimY = target->y;
+      }
+      typed = miles.decide(me, players, target, fallen, sense, rng, dtMs);
+      if (!typed.empty()) input.hoverAllyId = typed.back().hoverAllyId;
+      if (crew && miles.startedNow()) {
+        crew->notePress(me.id, miles.line(), miles.slot());
+      }
     } else if (me.characterId == Arena::CharacterId::Wade) {
       // Wade's own pilot (WadePilot): runs with no target too, for the
       // corner between pulls and the count when he is down.
@@ -1660,11 +1679,9 @@ ClientInputPacket CrewPilot::drive(
     }
 
     const bool patcher = me.characterId == Arena::CharacterId::Stitches;
-    const bool overmind = me.characterId == Arena::CharacterId::Miles;
-    if ((patcher || overmind) &&
-        (me.chargeSlot == 1 || ready(me, 1))) {
+    if (patcher && (me.chargeSlot == 1 || ready(me, 1))) {
       const Player* recipient = patient ? patient : &me;
-      const float reach = patcher ? 430.0f : 480.0f;
+      const float reach = 430.0f;
       if (dist(me.x, me.y, recipient->x, recipient->y) <= reach &&
           (me.chargeSlot == 1 || missingHealth(*recipient) >= 18.0f)) {
         input.aimX = recipient->x;
