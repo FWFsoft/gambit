@@ -233,6 +233,7 @@ add_executable(Server
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -333,6 +334,7 @@ add_executable(Client
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -466,6 +468,7 @@ add_executable(ArenaSim
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -515,6 +518,7 @@ add_executable(test_camera_moment
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -561,6 +565,7 @@ add_executable(test_run_exit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -607,6 +612,7 @@ add_executable(test_bad_messages
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -652,6 +658,7 @@ add_executable(test_boss_reveal
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -808,6 +815,7 @@ add_executable(test_h4_followups
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -883,6 +891,7 @@ add_executable(test_auto_attack
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -904,6 +913,7 @@ add_executable(test_wade_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -911,6 +921,28 @@ add_executable(test_wade_kit
 )
 target_include_directories(test_wade_kit PRIVATE include tests)
 target_link_libraries(test_wade_kit PRIVATE spdlog::spdlog SDL2::SDL2)
+
+add_executable(test_judas_kit
+    tests/test_judas_kit.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/WadeKit.cpp
+    src/JudasKit.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_judas_kit PRIVATE include tests)
+target_link_libraries(test_judas_kit PRIVATE spdlog::spdlog SDL2::SDL2)
 
 add_executable(test_infusions
     tests/test_infusions.cpp
@@ -925,6 +957,7 @@ add_executable(test_infusions
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -947,6 +980,7 @@ add_executable(test_signature_talents
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -972,6 +1006,7 @@ add_executable(test_cpu_builds
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -995,6 +1030,7 @@ add_executable(test_health_ledger
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1016,6 +1052,7 @@ add_executable(test_enemy_wound
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1038,6 +1075,7 @@ add_executable(test_instance_tuning
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1059,6 +1097,7 @@ add_executable(test_effect_reentrancy
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1080,6 +1119,7 @@ add_executable(test_damage_prevented
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1101,6 +1141,7 @@ add_executable(test_threat
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1122,6 +1163,7 @@ add_executable(test_setup_credit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1143,6 +1185,7 @@ add_executable(test_zephyr_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1164,6 +1207,7 @@ add_executable(test_character_swap
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1187,6 +1231,7 @@ add_executable(test_admin_start
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1211,6 +1256,7 @@ add_executable(test_isaac_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1232,6 +1278,7 @@ add_executable(test_mina_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1548,6 +1595,7 @@ target_include_directories(test_frame_pacer PRIVATE include tests)
 add_test(NAME FramePacer COMMAND test_frame_pacer)
 add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME WadeKit COMMAND test_wade_kit)
+add_test(NAME JudasKit COMMAND test_judas_kit)
 add_test(NAME Infusions COMMAND test_infusions)
 add_test(NAME SignatureTalents COMMAND test_signature_talents)
 add_test(NAME CpuBuilds COMMAND test_cpu_builds)
@@ -1807,6 +1855,7 @@ set(WASM_CLIENT_SOURCES
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasKit.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp

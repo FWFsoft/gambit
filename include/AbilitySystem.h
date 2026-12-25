@@ -276,6 +276,8 @@ class Kit {
 std::unique_ptr<Kit> makeKit(uint32_t characterId);
 // Wade, the Boxer (src/WadeKit.cpp, docs/design/wade-kit.md).
 std::unique_ptr<Kit> makeWadeKit();
+// Judas, the Fallen Ronin (src/JudasKit.cpp, docs/design/JUDAS_DOSSIER.md).
+std::unique_ptr<Kit> makeJudasKit();
 
 // Server-side combat: turns player input into abilities and owns the damage
 // pipeline, projectiles, ground zones and timed callbacks. Kits, enemies and

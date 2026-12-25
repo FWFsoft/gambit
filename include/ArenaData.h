@@ -371,6 +371,7 @@ constexpr uint32_t Valthor = 17;
 constexpr uint32_t Volgore = 18;
 constexpr uint32_t Wade = 19;
 constexpr uint32_t Zephyr = 20;
+constexpr uint32_t Judas = 21;
 }  // namespace CharacterId
 
 // Nyx's mirrored state (Player::kitMode): the swarm in the low nibble, Nyx
@@ -1547,6 +1548,21 @@ constexpr uint8_t MINA_DIVE_BIT = 0x40;
 constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
+// Judas, the Fallen Ronin (docs/design/JUDAS_DOSSIER.md; numbers in
+// include/config/JudasConfig.h). Replicated: Mastery stacks in resource, how
+// far through the phase he is in kitMeter (0-200), the golden window as
+// shares of the cast in kitX and kitY, the ms until a Mastery stack drops in
+// propX, Passing Cut charges in propY, and in kitMode the phase (low two
+// bits) with the slot being prepared or sheathed above it.
+enum class JudasPhase : uint8_t { Idle, Preparing, Sheathing, Silence };
+constexpr uint8_t judasMode(JudasPhase phase, int slot) {
+  return static_cast<uint8_t>(static_cast<uint8_t>(phase) | (slot << 2));
+}
+constexpr JudasPhase judasPhase(uint8_t kitMode) {
+  return static_cast<JudasPhase>(kitMode & 0x03);
+}
+constexpr int judasSlot(uint8_t kitMode) { return kitMode >> 2; }
+
 // Wade, the Boxer (docs/design/wade-kit.md; numbers in
 // include/config/WadeConfig.h). Replicated: gas in resource (0-100),
 // momentum + 100 in kitMeter (0 back foot ... 200 on top), fatigue (0-1) in
