@@ -46,6 +46,10 @@ class SfxSystem {
   // A placeholder: tools/sfx/make_roar.sh.
   SoundBank roar;
   float lastRoarAge = -1.0f;
+  // The Iron Juggernaut's fists landing in his reveal (the cue "slam").
+  // A placeholder: tools/sfx/make_slam.sh.
+  SoundBank slam;
+  float lastSlamAge = -1.0f;
   AbilitySounds::CastGrouper grouper;
   float timeMs = 0.0f;
   // The player's master x sound effects setting (AudioSettingsChangedEvent).

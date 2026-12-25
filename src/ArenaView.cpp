@@ -3,6 +3,7 @@
 
 #include "ArenaView.h"
 #include "config/WorldScale.h"
+#include "BossReveal.h"
 #include "CameraMoment.h"
 #include "RunEndingClient.h"
 
@@ -264,6 +265,59 @@ ImU32 multiplyColor(ImU32 a, ImU32 b) {
 
 // How long the Altar Fiend's roar shows after its cue lands (camera_moments.csv).
 constexpr float ROAR_SECONDS = 1.5f;
+
+// The floor bursting under the Iron Juggernaut's fists (his reveal): low
+// ragged dust rolling out and hot sparks thrown up. `t` is seconds since the
+// hit. Every puff has its own size, speed and heading, so it is never a ring.
+void drawSlamBurst(ImDrawList* dl, ImTextureID soft, ImVec2 at, float t,
+                   float zoom) {
+  auto noise = [](uint32_t i, uint32_t k) {
+    uint32_t h = i * 2654435761u + k * 40503u + 977u;
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    return (h & 0xFFFFu) / 65535.0f;
+  };
+  auto cloud = [&](ImVec2 p, float rx, float ry, int r, int g, int b, float a) {
+    dl->AddImage(soft, ImVec2(p.x - rx, p.y - ry), ImVec2(p.x + rx, p.y + ry),
+                 ImVec2(0, 0), ImVec2(1, 1),
+                 IM_COL32(r, g, b, static_cast<int>(255.0f * a)));
+  };
+  if (t < 0.22f) {  // the flash where they land
+    const float k = 1.0f - t / 0.22f;
+    cloud(at, 190.0f * zoom, 85.0f * zoom, 255, 170, 90, 0.75f * k);
+  }
+  constexpr float DUST_SECONDS = 0.95f;
+  for (uint32_t i = 0; i < 46; i++) {
+    const float k = t / (DUST_SECONDS * (0.55f + 0.45f * noise(i, 1)));
+    if (k >= 1.0f) continue;
+    const float angle = 6.2832f * (i + 2.0f * noise(i, 2)) / 46.0f;
+    const float eased = 1.0f - (1.0f - k) * (1.0f - k);
+    const float out = (20.0f + (50.0f + 190.0f * noise(i, 3)) * eased) * zoom;
+    const float size = (42.0f + 58.0f * noise(i, 4)) * (0.5f + 0.8f * k) * zoom;
+    const ImVec2 p(at.x + std::cos(angle) * out,
+                   at.y + std::sin(angle) * out * 0.5f -
+                       (8.0f + 34.0f * noise(i, 11)) * k * zoom);
+    const float light = 0.75f + 0.35f * noise(i, 12);
+    cloud(p, size, size * 0.7f, static_cast<int>(168 * light),
+          static_cast<int>(142 * light), static_cast<int>(122 * light),
+          0.7f * (1.0f - k));
+  }
+  for (uint32_t i = 0; i < 26; i++) {
+    const float k = t / (0.35f + 0.4f * noise(i, 5));
+    if (k >= 1.0f) continue;
+    const float angle = 6.2832f * noise(i, 6);
+    auto where = [&](float q) {
+      const float out = (20.0f + 210.0f * noise(i, 7) * q) * zoom;
+      const float lift = 4.0f * q * (1.0f - q) * (30.0f + 90.0f * noise(i, 8)) * zoom;
+      return ImVec2(at.x + std::cos(angle) * out,
+                    at.y + std::sin(angle) * out * 0.5f - lift);
+    };
+    dl->AddLine(where(std::max(0.0f, k - 0.07f)), where(k),
+                IM_COL32(255, 185, 90, static_cast<int>(245 * (1.0f - k))),
+                (1.4f + 1.6f * noise(i, 9)) * zoom);
+  }
+}
 
 // Contact shadow. `alpha` is relative: 0.35 is a body standing on the ground.
 void drawShadow(ImDrawList* dl, ImVec2 feet, float radius, float alpha = 0.35f) {
@@ -1313,6 +1367,11 @@ void ArenaView::renderWorld(ImDrawList* dl) {
     const float roarAge = v->cueAge("roar");
     if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
       effectFx.kick(0.5f + 2.5f * (1.0f - roarAge / ROAR_SECONDS));
+    }
+    // The Iron Juggernaut's fists hit the floor: one jolt that dies fast.
+    const float hitAge = v->cueAge("slam") - BossReveal::SLAM_HIT_SECONDS;
+    if (hitAge >= 0.0f && hitAge < 0.45f) {
+      effectFx.kick(3.5f * (1.0f - hitAge / 0.45f));
     }
   }
   // Big effect moments (detonations, corruptions) shake the world a little.
@@ -3780,6 +3839,18 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       roarAge = v->cueAge("roar");
     }
   }
+  // The Iron Juggernaut's slam (the cue "slam" in his reveal): he turns to
+  // the crew, raises both fists, holds them there and brings them down. Dust
+  // and sparks burst from the floor in front of him. Only drawn: the server
+  // holds the fight still and he stays asleep.
+  float slamAge = -1.0f;
+  if (!view.dying && view.state.mob ==
+                         static_cast<uint8_t>(Arena::InstanceMob::IronJuggernaut)) {
+    if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
+      slamAge = v->cueAge("slam");
+      if (slamAge >= BossReveal::SLAM_SECONDS) slamAge = -1.0f;
+    }
+  }
   if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
     // 0 to 1 rearing (0.35 s), held to 1.2 s, then released.
     const float t = roarAge < 0.35f ? roarAge / 0.35f
@@ -3861,7 +3932,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   float bodyRadius = def.radius * girth;
   effectFx.drawUnder(dl, view.state.id, true, feet, bodyRadius, enemyEffects);
   tint = multiplyColor(tint, effectFx.bodyTint(enemyEffects));
-  if (elite && !view.dying) {
+  // The gold ring marks an elite in play; a cinematic shot goes without it.
+  const CameraMoments::Viewer* shot = CameraMoments::Viewer::installed;
+  if (elite && !view.dying && !(shot && shot->active())) {
     dl->AddCircle(feet, def.radius * girth * 1.5f, IM_COL32(255, 210, 80, 200),
                   28, 2.5f);
   }
@@ -4051,6 +4124,12 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     } else if (speed > 8.0f) {
       faceX = view.state.vx;
       faceY = view.state.vy;
+    } else if (slamAge >= 0.0f) {
+      const Player& me = prediction->getLocalPlayer();
+      faceX = me.x - view.x;
+      faceY = me.y - view.y;
+      // Turned a little to the camera, so both raised fists read.
+      faceY += std::abs(faceX);
     }
     if (std::abs(faceX) + std::abs(faceY) > 0.5f) {
       anim.direction = directionFrame(faceX, faceY);
@@ -4111,6 +4190,19 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
         const float up = roarAge < 1.2f ? std::min(1.0f, roarAge / 0.35f)
                                         : 1.0f - (roarAge - 1.2f) / 0.3f;
         forced = static_cast<int>(std::max(0.0f, up) * clip->frames * 0.45f);
+      }
+    } else if (slamAge >= 0.0f) {
+      // Up over the first 0.45 s (frames 0 to 5), held, then down on the hit
+      // (frame 7) and back to standing.
+      clip = actor->find("attack");
+      if (clip) {
+        const float hit = BossReveal::SLAM_HIT_SECONDS;
+        const float p =
+            slamAge < 0.45f ? 5.0f * slamAge / 0.45f
+            : slamAge < hit - 0.08f ? 5.0f
+            : slamAge < hit ? 6.0f
+            : 7.0f + 5.0f * (slamAge - hit) / (BossReveal::SLAM_SECONDS - hit);
+        forced = std::min(clip->frames - 1, static_cast<int>(p));
       }
     } else if (view.attackMs > 0.0f || view.strikeMs > 0.0f) {
       // Hold the coil for the whole telegraph, then strike when it lands.
@@ -4179,6 +4271,14 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   } else {
     dl->AddCircleFilled(ImVec2(at.x, at.y - def.radius), def.radius,
                         themeColor(genusTheme(def.genus), 1.0f));
+  }
+  if (slamAge >= BossReveal::SLAM_HIT_SECONDS) {
+    // On the floor in front of him, on the side he faces.
+    const float z = camera->zoom;
+    const float side = prediction->getLocalPlayer().x < view.x ? -1.0f : 1.0f;
+    drawSlamBurst(dl, (ImTextureID)(intptr_t)introGlow(),
+                  ImVec2(feet.x + side * 55.0f * z, feet.y + 34.0f * z),
+                  slamAge - BossReveal::SLAM_HIT_SECONDS, z);
   }
   effectFx.drawOver(dl, view.state.id, true, feet,
                     std::max(26.0f, bodyRadius * 3.2f), enemyEffects);
