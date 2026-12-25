@@ -38,9 +38,16 @@ so the last column is empty.
 | 10 | `clean` | R, Moment of Silence: wiping the blade on his sleeve | "wiping" / "brushing" arm | |
 | 11 | `hit` | Taking a hit | "hit reaction" | |
 | 12 | `death` | Falling | "standing death" | |
+| 13 | `parting` | Shift+Q, Parting Heaven: a wide sweep across the front | "great sword slash" (wide, rising) | |
+| 14 | `eight` | Shift+W, Eight Directions: a full turn with the blade out | "sword spin" / "spin attack" | |
+| 15 | `mark` | Shift+E, Inherit: a small gesture at the enemy | "pointing" / "casting" (one hand) | |
+| 16 | `unmoved` | Shift+R, Unmoved: planted, blade up, then one answer | "sword block" + a slash | |
+| 17 | `parry` | Shift+F, Still Water: a short turn of the blade | "sword parry" / "sword block" | |
+
+Shift+D, Drift, needs no take: his cloak carries him and the pose he is in
+carries on.
 
 `clean` is the one least likely to exist as we want it. If nothing fits, it is
 keyed by hand from the end of `draw_cut`.
 
-The auto attack and the six Shift buttons are not designed yet, so they are
-not on this list.
+The auto attack is not designed yet, so it is not on this list.

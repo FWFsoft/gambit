@@ -40,6 +40,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Clarity for now: he has no art, ability icons or wound preview on enemy
   health bars. Unmoved could tread on Defenders; its long cooldown and root
   are there for that.
+- **Sims (8 seeds, CPU crew, instance route):** in Mina's seat 7 of 8 runs
+  won, 1.25 deaths a run, Judas 234 DPS. In Zephyr's seat 4 of 8 won, 3.50
+  deaths a run, Judas 254 DPS. Too few runs to tune from; nothing was tuned.
 - **Status:** Built, needs review. Open for Noah: the auto attack.
 - **Where:** `src/JudasKit.cpp`, `include/config/JudasConfig.h`,
   `src/JudasPilot.cpp`, `tests/test_judas_kit.cpp`

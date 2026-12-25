@@ -99,7 +99,9 @@ def call(method, path, body=None):
     """One API request. Returns (parsed JSON, headers)."""
     key = api_key()
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(API + path, data=data, method=method, headers={
+    # Meshy serves text-to-3d tasks from v2 only; everything else is v1.
+    base = API.replace("/v1", "/v2") if path.startswith("/text-to-3d") else API
+    req = urllib.request.Request(base + path, data=data, method=method, headers={
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
         "User-Agent": "sprite-forge",
@@ -315,7 +317,8 @@ def cmd_generate(args):
     kind = "image-to-3d"
     if args.from_task:
         kind = find_task(args.from_task)[0]
-        assert kind != "remesh", "--from-task needs a generation task"
+        assert kind not in ("remesh", "text-to-3d"), \
+            "--from-task needs an image-to-3d generation task"
         body["input_task_id"] = args.from_task
     elif len(args.images) == 1:
         body["image_url"] = image_input(args.images[0])
