@@ -12,15 +12,15 @@
 
 namespace {
 
-constexpr float STALE_ENEMY_MS = 400.0f;    // not in recent updates: despawned
+constexpr float STALE_ENEMY_MS = 400.0f;  // not in recent updates: despawned
 constexpr float ENEMY_DEATH_ANIM_MS = 700.0f;
 constexpr float STALE_PLAYER_MS = 1500.0f;
-constexpr float SMOOTHING_RATE = 18.0f;     // per second, toward server pos
+constexpr float SMOOTHING_RATE = 18.0f;  // per second, toward server pos
 
 // 0xAABBGGRR
 constexpr uint32_t COLOR_DAMAGE = 0xFFFFFFFF;
 constexpr uint32_t COLOR_CRIT = 0xFF40D8FF;
-constexpr uint32_t COLOR_DOT = 0xA078D878;  // dimmed
+constexpr uint32_t COLOR_DOT = 0xA078D878;     // dimmed
 constexpr uint32_t COLOR_GLANCE = 0xFFC0C0C0;  // grey: bounced off armour
 constexpr uint32_t COLOR_PLAYER_HURT = 0xFF5050FF;
 constexpr uint32_t COLOR_HEAL = 0xFF90FF90;
@@ -64,7 +64,8 @@ ArenaClient::ArenaClient() {
       [this](const UpdateEvent& e) { onUpdate(e); });
 }
 
-const ArenaClient::HelpPing* ArenaClient::helpPingFrom(uint32_t playerId) const {
+const ArenaClient::HelpPing* ArenaClient::helpPingFrom(
+    uint32_t playerId) const {
   for (auto it = pings.rbegin(); it != pings.rend(); ++it) {
     if (it->playerId == playerId) return &*it;
   }
@@ -181,7 +182,8 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
       matchReceived = true;
       if (matchState.phase != lastPhase) {
         // Leaving a fight clears whatever was still on screen.
-        Arena::MatchPhase phase = static_cast<Arena::MatchPhase>(matchState.phase);
+        Arena::MatchPhase phase =
+            static_cast<Arena::MatchPhase>(matchState.phase);
         if (phase != Arena::MatchPhase::Round &&
             phase != Arena::MatchPhase::BossFight) {
           shots.clear();
@@ -327,11 +329,13 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       auto nameOf = [&](uint32_t id) -> std::string {
         auto it = playerViews.find(id);
         const Arena::KitInfo* kit =
-            it != playerViews.end() ? Arena::kitInfo(it->second.state.characterId)
-                                    : nullptr;
+            it != playerViews.end()
+                ? Arena::kitInfo(it->second.state.characterId)
+                : nullptr;
         return kit ? kit->name : "";
       };
-      Text::Id title = Text::Id::BannerRoleBurstTitle, sub = Text::Id::BannerRoleBurstSub,
+      Text::Id title = Text::Id::BannerRoleBurstTitle,
+               sub = Text::Id::BannerRoleBurstSub,
                floatText = Text::Id::FloatRoleBurst;
       uint32_t colour = 0xFF4A6CFF;  // the Striker's warm red-orange (ABGR)
       if (p.param == RoleMoment::Save) {
@@ -352,8 +356,8 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
                                {"damage", Text::num(p.value, 0)}});
       } else if (p.param == RoleMoment::Save) {
-        line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
-                               {"ally", nameOf(p.extraId)}});
+        line = Text::fmt(
+            sub, {{"name", nameOf(p.sourceId)}, {"ally", nameOf(p.extraId)}});
       } else {
         line = Text::fmt(sub, {{"name", nameOf(p.sourceId)},
                                {"count", static_cast<int>(p.value)},
@@ -384,8 +388,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
     case GameEventKind::Reveal: {
       reveals.push_back({p.x, p.y, p.value});
       pushBanner(Text::get(Text::Id::BannerProbeTitle),
-                 Text::get(Text::Id::BannerProbeSub),
-                 0xFFFFD080, 3000.0f);
+                 Text::get(Text::Id::BannerProbeSub), 0xFFFFD080, 3000.0f);
       break;
     }
 
@@ -626,7 +629,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         text.x = p.x;
         text.y = p.y - 120.0f;
         text.text = "SHATTER";
-        text.color = 0xFFFFE070; // bright cyan-white
+        text.color = 0xFFFFE070;  // bright cyan-white
         text.size = 26.0f;
         text.lifeMs = 1300.0f;
         texts.push_back(text);
@@ -646,7 +649,8 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       bool merged = false;
       for (FloatText& t : texts) {
         if (t.text.rfind("BREAK", 0) != 0 || t.ageMs > 400.0f) continue;
-        if (std::fabs(t.x - p.x) > 320.0f || std::fabs(t.y + 96.0f - p.y) > 240.0f) {
+        if (std::fabs(t.x - p.x) > 320.0f ||
+            std::fabs(t.y + 96.0f - p.y) > 240.0f) {
           continue;
         }
         int n = 1;
@@ -726,85 +730,76 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       switch (static_cast<Announcement>(p.param)) {
         case Announcement::RoundStart:
           pushBanner(Text::get(Text::Id::BannerDaybreakTitle),
-                     Text::get(Text::Id::BannerDaybreakSub),
-                     0xFFFFE0A0);
+                     Text::get(Text::Id::BannerDaybreakSub), 0xFFFFE0A0);
           break;
         case Announcement::ZoneShrinking:
           pushBanner(Text::get(Text::Id::BannerZoneClosingTitle),
-                     Text::get(Text::Id::BannerZoneClosingSub),
-                     0xFFFFB060);
+                     Text::get(Text::Id::BannerZoneClosingSub), 0xFFFFB060);
           break;
         case Announcement::ReturnToShip:
           pushBanner(Text::get(Text::Id::BannerNightfallTitle),
-                     Text::get(Text::Id::BannerNightfallSub),
-                     0xFF60C0FF);
+                     Text::get(Text::Id::BannerNightfallSub), 0xFF60C0FF);
           break;
         case Announcement::ShipUnderAttack:
-          pushBanner(Text::get(Text::Id::BannerShipAttackedTitle), "", 0xFF5060FF,
-                     2200.0f);
+          pushBanner(Text::get(Text::Id::BannerShipAttackedTitle), "",
+                     0xFF5060FF, 2200.0f);
           break;
         case Announcement::ShipTurretsOnline:
           break;  // retired
         case Announcement::ShipUpgraded:
           pushBanner(Text::get(Text::Id::BannerShipUpgradedTitle),
-                     Text::get(Text::Id::BannerShipUpgradedSub),
-                     0xFF90FF90, 4000.0f);
+                     Text::get(Text::Id::BannerShipUpgradedSub), 0xFF90FF90,
+                     4000.0f);
           break;
         // Enemy questions (F6, #119): name it, and say how to answer it.
         case Announcement::QuestionBehemoth:
           pushBanner(Text::get(Text::Id::BannerBehemothTitle),
-                     Text::get(Text::Id::BannerBehemothSub),
-                     0xFFFF9E61, 3200.0f);
+                     Text::get(Text::Id::BannerBehemothSub), 0xFFFF9E61,
+                     3200.0f);
           break;
         case Announcement::QuestionChanneler:
           pushBanner(Text::get(Text::Id::BannerChannelerTitle),
-                     Text::get(Text::Id::BannerChannelerSub),
-                     0xFF70D8FF, 3200.0f);
+                     Text::get(Text::Id::BannerChannelerSub), 0xFF70D8FF,
+                     3200.0f);
           break;
         case Announcement::QuestionDiver:
           pushBanner(Text::get(Text::Id::BannerDiverTitle),
-                     Text::get(Text::Id::BannerDiverSub),
-                     0xFFFF80C8, 3200.0f);
+                     Text::get(Text::Id::BannerDiverSub), 0xFFFF80C8, 3200.0f);
           break;
         case Announcement::QuestionWarden:
           pushBanner(Text::get(Text::Id::BannerWardenTitle),
-                     Text::get(Text::Id::BannerWardenSub),
-                     0xFFA0F0B0, 3200.0f);
+                     Text::get(Text::Id::BannerWardenSub), 0xFFA0F0B0, 3200.0f);
           break;
         case Announcement::QuestionJuggernaut:
           pushBanner(Text::get(Text::Id::BannerJuggernautTitle),
-                     Text::get(Text::Id::BannerJuggernautSub),
-                     0xFF5A6CFF, 3200.0f);
+                     Text::get(Text::Id::BannerJuggernautSub), 0xFF5A6CFF,
+                     3200.0f);
           break;
         case Announcement::QuestionBruiser:
           pushBanner(Text::get(Text::Id::BannerBruiserTitle),
-                     Text::get(Text::Id::BannerBruiserSub),
-                     0xFF5050E0, 3200.0f);
+                     Text::get(Text::Id::BannerBruiserSub), 0xFF5050E0,
+                     3200.0f);
           break;
         case Announcement::QuestionHexTotem:
           pushBanner(Text::get(Text::Id::BannerHexTotemTitle),
-                     Text::get(Text::Id::BannerHexTotemSub),
-                     0xFFE070B8, 3200.0f);
+                     Text::get(Text::Id::BannerHexTotemSub), 0xFFE070B8,
+                     3200.0f);
           break;
         case Announcement::QuestionBurner:
           pushBanner(Text::get(Text::Id::BannerBurnerTitle),
-                     Text::get(Text::Id::BannerBurnerSub),
-                     0xFF3A8CFF, 3200.0f);
+                     Text::get(Text::Id::BannerBurnerSub), 0xFF3A8CFF, 3200.0f);
           break;
         case Announcement::RoofTurretOnline:
           pushBanner(Text::get(Text::Id::BannerRoofTurretTitle),
-                     Text::get(Text::Id::BannerRoofTurretSub),
-                     0xFF90FF90);
+                     Text::get(Text::Id::BannerRoofTurretSub), 0xFF90FF90);
           break;
         case Announcement::Intermission:
           pushBanner(Text::get(Text::Id::BannerNightTitle),
-                     Text::get(Text::Id::BannerNightSub),
-                     0xFFFFE0A0);
+                     Text::get(Text::Id::BannerNightSub), 0xFFFFE0A0);
           break;
         case Announcement::BossIncoming:
           pushBanner(Text::get(Text::Id::BannerBossTitle),
-                     Text::get(Text::Id::BannerBossSub),
-                     0xFF6060FF, 4500.0f);
+                     Text::get(Text::Id::BannerBossSub), 0xFF6060FF, 4500.0f);
           break;
         case Announcement::Victory:
           pushBanner(Text::get(Text::Id::BannerVictoryTitle), "", 0xFF90FF90,
@@ -830,8 +825,8 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
           break;
         case Announcement::ScrapSalvaged:
           pushBanner(Text::get(Text::Id::BannerScrapSalvagedTitle),
-                     Text::get(Text::Id::BannerScrapSalvagedSub),
-                     0xFF6EBEFF, 2200.0f);
+                     Text::get(Text::Id::BannerScrapSalvagedSub), 0xFF6EBEFF,
+                     2200.0f);
           break;
         case Announcement::ObjectiveComplete:
           pushBanner(Text::get(Text::Id::BannerObjectiveCompleteTitle), "",
@@ -1001,19 +996,17 @@ void ArenaClient::onUpdate(const UpdateEvent& e) {
                     groundZones.end());
 
   for (auto& text : texts) text.ageMs += dtMs;
-  texts.erase(std::remove_if(texts.begin(), texts.end(),
-                             [](const FloatText& t) {
-                               return t.ageMs >= t.lifeMs;
-                             }),
-              texts.end());
+  texts.erase(
+      std::remove_if(texts.begin(), texts.end(),
+                     [](const FloatText& t) { return t.ageMs >= t.lifeMs; }),
+      texts.end());
   if (texts.size() > 160) texts.erase(texts.begin(), texts.end() - 160);
 
   for (auto& banner : bannerQueue) banner.ageMs += dtMs;
-  bannerQueue.erase(std::remove_if(bannerQueue.begin(), bannerQueue.end(),
-                                   [](const Banner& b) {
-                                     return b.ageMs >= b.lifeMs;
-                                   }),
-                    bannerQueue.end());
+  bannerQueue.erase(
+      std::remove_if(bannerQueue.begin(), bannerQueue.end(),
+                     [](const Banner& b) { return b.ageMs >= b.lifeMs; }),
+      bannerQueue.end());
 }
 
 void ArenaClient::addLogLine(LogLine line) {
@@ -1022,38 +1015,35 @@ void ArenaClient::addLogLine(LogLine line) {
   while (logLines.size() > LOG_MAX) logLines.pop_front();
 }
 
-std::vector<ArenaClient::CooldownAtDown>
-ArenaClient::longCooldowns(const PlayerState &state) {
+std::vector<ArenaClient::CooldownAtDown> ArenaClient::longCooldowns(
+    const PlayerState& state) {
   std::vector<CooldownAtDown> out;
-  const Arena::KitInfo *kit = Arena::kitInfo(state.characterId);
-  if (!kit)
-    return out;
+  const Arena::KitInfo* kit = Arena::kitInfo(state.characterId);
+  if (!kit) return out;
   for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
-    const Arena::AbilityInfo *ability = Arena::slotAbility(*kit, slot);
+    const Arena::AbilityInfo* ability = Arena::slotAbility(*kit, slot);
     if (slot == 0 || !ability || ability->cooldownMs < RECAP_COOLDOWN_MS)
       continue;
     out.push_back({ability->name, state.cooldowns[slot] * 10.0f});
   }
   std::stable_sort(out.begin(), out.end(),
-                   [](const CooldownAtDown &a, const CooldownAtDown &b) {
+                   [](const CooldownAtDown& a, const CooldownAtDown& b) {
                      return a.leftMs < b.leftMs;
                    });
   return out;
 }
 
-std::vector<ArenaClient::CooldownAtDown>
-ArenaClient::cooldownsAtDown(uint32_t heroId) const {
+std::vector<ArenaClient::CooldownAtDown> ArenaClient::cooldownsAtDown(
+    uint32_t heroId) const {
   auto it = downCooldowns.find(heroId);
   return it == downCooldowns.end() ? std::vector<CooldownAtDown>{} : it->second;
 }
 
-std::string ArenaClient::recapSource(const LogLine &line) {
+std::string ArenaClient::recapSource(const LogLine& line) {
   if (!line.who.empty() && !line.what.empty())
     return line.who + ": " + line.what;
-  if (!line.who.empty())
-    return line.who;
-  if (!line.what.empty())
-    return line.what;
+  if (!line.who.empty()) return line.who;
+  if (!line.what.empty()) return line.what;
   return Text::cstr(line.kind == CombatLogKind::Shared ? Text::Id::LogShared
                                                        : Text::Id::LogOther);
 }
@@ -1061,11 +1051,10 @@ std::string ArenaClient::recapSource(const LogLine &line) {
 ArenaClient::Recap ArenaClient::recapOf(uint32_t heroId) const {
   Recap r;
   auto down =
-      std::find_if(logLines.rbegin(), logLines.rend(), [&](const LogLine &l) {
+      std::find_if(logLines.rbegin(), logLines.rend(), [&](const LogLine& l) {
         return l.kind == LOG_DOWN && l.heroId == heroId;
       });
-  if (down == logLines.rend())
-    return r;
+  if (down == logLines.rend()) return r;
   r.down = true;
   r.killingBlow = recapSource(*down);
   r.killingAmount = down->amount;
@@ -1076,14 +1065,13 @@ ArenaClient::Recap ArenaClient::recapOf(uint32_t heroId) const {
   }
   // Damage by source and the biggest hit, over the last 5 s.
   const std::vector<LogLine> hits = deathRecap(heroId, RECAP_WINDOW_MS);
-  std::vector<const LogLine *> taken;
-  for (const LogLine &l : hits) {
-    if (l.kind == LOG_HEAL)
-      continue;
+  std::vector<const LogLine*> taken;
+  for (const LogLine& l : hits) {
+    if (l.kind == LOG_HEAL) continue;
     taken.push_back(&l);
     const std::string from = recapSource(l);
     auto it = std::find_if(r.sources.begin(), r.sources.end(),
-                           [&](const auto &kv) { return kv.first == from; });
+                           [&](const auto& kv) { return kv.first == from; });
     if (it == r.sources.end()) {
       r.sources.emplace_back(from, l.amount);
     } else {
@@ -1096,15 +1084,14 @@ ArenaClient::Recap ArenaClient::recapOf(uint32_t heroId) const {
   }
   std::stable_sort(
       r.sources.begin(), r.sources.end(),
-      [](const auto &a, const auto &b) { return a.second > b.second; });
+      [](const auto& a, const auto& b) { return a.second > b.second; });
   // Health 5 s .. 0 s before: what each hit left (the log's own numbers);
   // before the first hit in the window, what that hit found.
   for (int k = 0; k < 5; k++) {
     const float at = down->atMs - (5 - k) * 1000.0f;
     float health = -1.0f;
-    for (const LogLine *l : taken) {
-      if (l->atMs <= at && l->healthAfter >= 0.0f)
-        health = l->healthAfter;
+    for (const LogLine* l : taken) {
+      if (l->atMs <= at && l->healthAfter >= 0.0f) health = l->healthAfter;
     }
     if (health < 0.0f) {
       health = taken.empty() ? maxHealth
@@ -1118,13 +1105,13 @@ ArenaClient::Recap ArenaClient::recapOf(uint32_t heroId) const {
   return r;
 }
 
-std::vector<ArenaClient::LogLine> ArenaClient::deathRecap(uint32_t heroId,
-                                                          float windowMs) const {
+std::vector<ArenaClient::LogLine> ArenaClient::deathRecap(
+    uint32_t heroId, float windowMs) const {
   std::vector<LogLine> out;
-  auto down = std::find_if(logLines.rbegin(), logLines.rend(),
-                           [&](const LogLine& l) {
-                             return l.kind == LOG_DOWN && l.heroId == heroId;
-                           });
+  auto down =
+      std::find_if(logLines.rbegin(), logLines.rend(), [&](const LogLine& l) {
+        return l.kind == LOG_DOWN && l.heroId == heroId;
+      });
   if (down == logLines.rend()) return out;
   const float until = down->atMs;
   for (const LogLine& l : logLines) {
