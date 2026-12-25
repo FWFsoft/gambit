@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 
+#include "Ground.h"
 #include "Animatable.h"
 #include "AnimationController.h"
 #include "ArenaData.h"
@@ -395,7 +396,7 @@ inline void applyInput(
   if (input.leashRadius > 0.0f) {
     const float lx = player.x - input.leashX;
     const float ly = player.y - input.leashY;
-    const float d = std::sqrt(lx * lx + ly * ly);
+    const float d = Ground::dist(0.0f, 0.0f, lx, ly);  // the ring as drawn
     if (d > input.leashRadius) {
       const float k = input.leashRadius / d;
       player.x = input.leashX + lx * k;

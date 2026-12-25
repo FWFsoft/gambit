@@ -75,7 +75,14 @@ struct World {
       combat.setInput(judas(), buttons, aimX, aimY);
       combat.update(TICK_MS);
       effects.update(TICK_MS, players, enemies.getEnemies(), &enemies);
+      reportDeaths();
     }
+  }
+  // As ServerGameState::handleEnemyDeaths does, at the end of a tick.
+  void reportDeaths() {
+    for (const auto &death : enemies.takeDeaths())
+      if (const Enemy *e = enemies.find(death.enemyId))
+        combat.onEnemyDied(*e, death.killerId);
   }
   void run(float ms) { tick(0, static_cast<int>(std::lround(ms / TICK_MS))); }
   void press(uint8_t buttons) {
@@ -226,12 +233,21 @@ void testRotPaysItsWholeSum() {
   std::cout << "ok: left alone, Rot ticks out to its whole sum" << std::endl;
 }
 
+// What a 4-stack, 8 s wound of the ally's deals when nobody touches it.
+float untouchedWound() {
+  World w;
+  const uint32_t id = w.foe(100.0f, 0.0f);
+  w.combat.applyToEnemy(w.enemy(id), EffectType::Wound, 4, ALLY, 8000.0f);
+  w.run(12000.0f);
+  const float dealt = 50000.0f - w.enemy(id).health;
+  assert(dealt > 0.0f);
+  return dealt;
+}
+
 void testAllyWound() {
   World w;
   const uint32_t hit = w.foe(100.0f, 0.0f);
   const uint32_t missed = w.foe(-300.0f, 200.0f);
-  const float perTick =
-      4.0f * EffectRegistry::get(EffectType::Wound).baseIntensity;
   w.press(Wb);
   w.run(J::CRESCENT_CAST_MS);
   assert(w.phase() == JudasPhase::Sheathing);
@@ -241,9 +257,9 @@ void testAllyWound() {
   w.run(J::SHEATHE_MS);
   assert(!w.effects.getEnemyEffects(hit).hasEffect(EffectType::Wound));
   assert(w.effects.getEnemyEffects(missed).hasEffect(EffectType::Wound));
-  // Seven ticks were left (the eighth falls on the expiry), and the damage
-  // is the ally's; Judas only brought it forward.
-  assert(std::fabs(w.dealt[ALLY] - 7.0f * perTick) < 0.1f);
+  // Exactly what it would have dealt, and the damage is the ally's; Judas
+  // only brought it forward.
+  assert(std::fabs(w.dealt[ALLY] - untouchedWound()) < 0.1f);
   assert(std::fabs(w.note("accelerated.allies") - w.dealt[ALLY]) < 0.1f);
   const float once = w.dealt[ALLY];
   w.run(3000.0f);
@@ -385,6 +401,45 @@ void testInterruptAndDeath() {
             << std::endl;
 }
 
+void testHiltStrike() {
+  World w;
+  const uint32_t id = w.foe(80.0f, 0.0f);
+  w.judas().attackTargetId = id;
+  w.run(50.0f);
+  assert(w.hits[JUDAS] == 1 && about(w.dealt[JUDAS], J::HILT_DAMAGE));
+  assert(w.mastery() == 0 && w.judas().gcdMs <= 0.0f);
+  assert(w.hits[JUDAS] == 1);
+  while (w.hits[JUDAS] < 2) // hit stop makes it a little over the swing time
+    w.tick(0, 1);
+  // The very next tick takes a technique, and preparing it, and the sheathe
+  // after it, hold the hilt still.
+  w.press(F);
+  w.run(J::SEVER_CAST_MS - 100.0f);
+  assert(w.phase() == JudasPhase::Preparing && w.hits[JUDAS] == 2);
+  // Up the screen the ground is half as long: out of reach there.
+  World far;
+  far.judas().attackTargetId = far.foe(0.0f, 115.0f);
+  far.run(100.0f);
+  assert(far.hits[JUDAS] == 0);
+  std::cout << "ok: the hilt strikes between techniques only" << std::endl;
+}
+
+// Every cut lies flat: as long across the screen as twice what it is up it.
+void testCutsLieOnTheGround() {
+  const auto hitAt = [](float x, float y) {
+    World w;
+    w.aimX = x;
+    w.aimY = y;
+    w.foe(x, y);
+    w.press(Q);
+    return w.hits[JUDAS] == 1;
+  };
+  assert(hitAt(J::DRAW_RANGE, 0.0f));
+  assert(hitAt(0.0f, J::DRAW_RANGE * 0.5f));
+  assert(!hitAt(0.0f, J::DRAW_RANGE));
+  std::cout << "ok: a draw up the screen is as long on the ground" << std::endl;
+}
+
 void testPartingHeaven() {
   World w;
   int landed = 0, wentOff = 0;
@@ -449,12 +504,12 @@ void testInherit() {
   const uint32_t heirs[] = {w.foe(150.0f, 60.0f), w.foe(150.0f, -60.0f)};
   const uint32_t far = w.foe(900.0f, 0.0f);
   w.combat.applyToEnemy(w.enemy(dying), EffectType::Wound, 4, ALLY, 8000.0f);
-  const float owed =
-      7.0f * 4.0f * EffectRegistry::get(EffectType::Wound).baseIntensity;
+  const float owed = untouchedWound();
   w.press(SHIFT | E);
   assert(w.phase() == JudasPhase::Idle && w.judas().gcdMs <= 0.0f);
   const float before = w.dealt[ALLY];
   w.combat.damageEnemy(JUDAS, w.enemy(dying), 1e6f);
+  w.reportDeaths();
   assert(std::fabs(w.note("inherit.passed") - owed) < 0.1f);
   w.run(J::ROT_MS + 500.0f);
   // Every point arrives once, in the ally's name, on the two beside it.
@@ -468,7 +523,7 @@ void testInherit() {
   // Dying on the click: what was not yet paid is passed on, not lost.
   World c;
   const uint32_t weak = c.foe(100.0f, 0.0f, 100.0f);
-  const uint32_t heir = c.foe(60.0f, 200.0f); // near it, outside the cut
+  const uint32_t heir = c.foe(60.0f, 120.0f); // near it, outside the cut
   c.press(SHIFT | E);
   c.press(Wb);
   c.run(J::CRESCENT_CAST_MS);
@@ -477,6 +532,17 @@ void testInherit() {
   assert(std::fabs(c.note("inherit.passed") - owed) < 0.1f);
   c.run(J::ROT_MS + 500.0f);
   assert(std::fabs(50000.0f - c.enemy(heir).health - owed) < 0.5f);
+
+  // Killed by a Rot tick, which lands before his own tick that round.
+  World rot;
+  const uint32_t rotting = rot.foe(100.0f, 0.0f, 100.0f);
+  const uint32_t next = rot.foe(60.0f, 120.0f);
+  rot.drawAt(Wb, GOLD + J::WINDOW_MS + 600.0f); // late: all of it is Rot
+  rot.press(SHIFT | E);
+  rot.run(J::INHERIT_MARK_MS - 500.0f);
+  assert(rot.enemy(rotting).health <= 0.0f);
+  assert(rot.note("inherit.passed") > 0.0f);
+  assert(rot.enemy(next).health < 50000.0f);
   std::cout << "ok: Inherit passes wounds on once, none lost or copied"
             << std::endl;
 }
@@ -605,6 +671,8 @@ int main() {
   testPassingCut();
   testSilence();
   testInterruptAndDeath();
+  testHiltStrike();
+  testCutsLieOnTheGround();
   testPartingHeaven();
   testShiftHeldRelease();
   testEightDirections();

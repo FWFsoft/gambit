@@ -8,7 +8,7 @@
 // sheathe, and on the click every wound on the enemies it struck pays out at
 // once, whoever made it.
 //
-// Every button but the auto attack, which is still an open question.
+// Between techniques he strikes with the hilt or the sheathed sword.
 //
 // Kits are shared per character type, so his state lives in `state` by
 // player id and is mirrored into the replicated fields (Arena::Tuning::
@@ -24,6 +24,7 @@
 #include "AbilitySystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "config/JudasConfig.h"
 
 namespace {
@@ -80,6 +81,7 @@ public:
     float soaked = 0.0f;  // Unmoved
     float stillMs = 0.0f; // Still Water's window
     bool parried = false; // caught one this tick
+    bool sheathNext = false; // the auto: hilt first, then the sheath
     float partingMs = 0.0f, partingX = 1.0f, partingY = 0.0f;
   };
 
@@ -87,7 +89,10 @@ public:
     AbilitySystem &sys = ctx.sys;
     Player &self = ctx.self;
     State &s = state[self.id];
-    assert(slot != 0 && "canCast refuses the empty auto-attack slot");
+    if (slot == 0) {
+      hilt(sys, self, s);
+      return;
+    }
     if (slot == INHERIT) {
       const Enemy *enemy = pick(sys, self, slot);
       assert(enemy && "canCast let Inherit through without a target");
@@ -145,6 +150,8 @@ public:
     }
     // Cooldowns and charges are spent by the strike, not the preparation.
     self.cooldownMs[slot] = 0.0f;
+    // No lock either: a Drift or a parry right after the start must go off.
+    self.actionLockMs = 0.0f;
     s.phase = JudasPhase::Preparing;
     s.slot = slot;
     s.elapsedMs = 0.0f;
@@ -161,9 +168,9 @@ public:
   }
 
   bool canCast(AbilitySystem &sys, const Player &self, int slot) override {
-    if (slot == 0)
-      return false; // no auto attack yet: an open question for Noah
     const State &s = state[self.id];
+    if (slot == 0)
+      return s.phase == JudasPhase::Idle; // never over a preparation
     if (slot == DRIFT)
       return self.forcedMs <= 0.0f && s.phase != JudasPhase::Silence &&
              s.phase != JudasPhase::Unmoved;
@@ -248,8 +255,9 @@ public:
 
     if (s.mark != 0) {
       s.markMs -= dtMs;
-      const Enemy *marked = sys.findEnemy(s.mark);
-      if (s.markMs <= 0.0f || !marked || marked->state == EnemyState::Dead)
+      // A dead one keeps its mark: Rot can kill before this runs, and
+      // onEnemyDying, which needs the mark, comes later in the same tick.
+      if (s.markMs <= 0.0f || !sys.findEnemy(s.mark))
         s.mark = 0;
     }
     if (s.partingMs > 0.0f) {
@@ -410,12 +418,29 @@ private:
   }
 
   // ---- strikes --------------------------------------------------------------
+  // The auto attack lands at once on the target it was aimed at. Hilt and
+  // sheathed sword take turns (castVariant 0 and 1); the damage is the same.
+  static void hilt(AbilitySystem &sys, Player &self, State &s) {
+    self.actionLockMs = 0.0f; // it must not swallow the next technique
+    s.sheathNext = !s.sheathNext;
+    self.castVariant = s.sheathNext ? 0 : 1;
+    Enemy *target = sys.findEnemy(self.castTargetId);
+    if (!target || target->state == EnemyState::Dead)
+      return;
+    const float dx = target->x - self.x, dy = target->y - self.y;
+    const float d = std::max(1.0f, std::hypot(dx, dy));
+    sys.fxSlash(self.x, self.y, dx / d, dy / d, J::HILT_REACH, 40.0f,
+                VfxTheme::Steel, self.id, self.castVariant == 1);
+    sys.damageEnemy(self.id, *target, J::HILT_DAMAGE,
+                    DamageFlag::Basic | DamageFlag::Melee);
+  }
+
   void draw(AbilityContext &ctx, State &s) {
     AbilitySystem &sys = ctx.sys;
     Player &self = ctx.self;
     self.gcdMs = J::GCD_MS;
-    const float x1 = self.x + ctx.dirX * J::DRAW_RANGE;
-    const float y1 = self.y + ctx.dirY * J::DRAW_RANGE;
+    const Ground::Vec far = Ground::along(ctx.dirX, ctx.dirY, J::DRAW_RANGE);
+    const float x1 = self.x + far.x, y1 = self.y + far.y;
     sys.fxBeam(self.x, self.y, x1, y1, J::DRAW_HALF_WIDTH, 120.0f,
                VfxTheme::Steel);
     const float damage = J::DRAW_DAMAGE * mastery(s);
@@ -460,8 +485,8 @@ private:
         isDark(how) ? VfxTheme::Blood : VfxTheme::Steel;
     switch (slot) {
     case Wk: {
-      const float x1 = self.x + s.dirX * J::CRESCENT_RANGE;
-      const float y1 = self.y + s.dirY * J::CRESCENT_RANGE;
+      const Ground::Vec far = Ground::along(s.dirX, s.dirY, J::CRESCENT_RANGE);
+      const float x1 = self.x + far.x, y1 = self.y + far.y;
       sys.fxSlash(self.x, self.y, s.dirX, s.dirY, J::CRESCENT_RANGE, 40.0f,
                   theme, self.id);
       strike(sys, self, s, slot, how, line(sys, self.x, self.y, x1, y1,
@@ -482,8 +507,8 @@ private:
     }
     case F: {
       self.cooldownMs[F] = J::SEVER_COOLDOWN_MS;
-      const float x1 = self.x + s.dirX * J::SEVER_RANGE;
-      const float y1 = self.y + s.dirY * J::SEVER_RANGE;
+      const Ground::Vec far = Ground::along(s.dirX, s.dirY, J::SEVER_RANGE);
+      const float x1 = self.x + far.x, y1 = self.y + far.y;
       sys.fxBeam(self.x, self.y, x1, y1, J::SEVER_HALF_WIDTH, 220.0f, theme);
       strike(sys, self, s, slot, how,
              line(sys, self.x, self.y, x1, y1, J::SEVER_HALF_WIDTH),
@@ -516,20 +541,17 @@ private:
     }
     case PARTING: {
       self.cooldownMs[PARTING] = J::PARTING_COOLDOWN_MS;
-      sys.fxSlash(self.x, self.y, s.dirX, s.dirY, J::PARTING_RANGE, 150.0f,
+      sys.fxSlash(self.x, self.y, s.dirX, s.dirY, J::PARTING_RANGE,
+                  2.0f * J::PARTING_HALF_DEG,
                   theme, self.id);
       s.partingMs = J::PARTING_LINGER_MS;
       s.partingX = s.dirX;
       s.partingY = s.dirY;
       cutShots(sys, self, s);
       std::vector<uint32_t> ids;
-      sys.enemiesInCircle(self.x, self.y, J::PARTING_RANGE, [&](Enemy &enemy) {
-        const float dx = enemy.x - self.x, dy = enemy.y - self.y;
-        const float d = std::hypot(dx, dy);
-        if (d <= enemy.radius ||
-            dx * s.dirX + dy * s.dirY >= J::PARTING_COS_HALF * d)
-          ids.push_back(enemy.id);
-      });
+      sys.enemiesInCone(self.x, self.y, s.dirX, s.dirY, J::PARTING_RANGE,
+                        J::PARTING_HALF_DEG,
+                        [&](Enemy &enemy) { ids.push_back(enemy.id); });
       std::sort(ids.begin(), ids.end());
       strike(sys, self, s, slot, how, ids, J::PARTING_DAMAGE * charge, 1.0f);
       break;
@@ -603,7 +625,7 @@ private:
     const int cut =
         sys.destroyEnemyProjectiles(self.x, self.y, J::PARTING_RANGE,
                                     s.partingX, s.partingY,
-                                    J::PARTING_COS_HALF);
+                                    J::PARTING_HALF_DEG);
     if (cut > 0)
       sys.kitNote(self.id, "parting.cut", static_cast<float>(cut));
   }

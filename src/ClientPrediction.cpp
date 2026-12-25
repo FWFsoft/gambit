@@ -536,7 +536,9 @@ void ClientPrediction::steer(const LocalInputEvent& e,
   Orders::Steer steering =
       Orders::step(order, localPlayer.x, localPlayer.y, range,
                    order.kind == Orders::Kind::AttackMove ? foes : targets,
-                   walkBlocker ? &blocked : nullptr, reach ? &reach : nullptr);
+                   walkBlocker ? &blocked : nullptr, reach ? &reach : nullptr,
+                   Arena::swingsOnGround(localPlayer.characterId,
+                                         localPlayer.resource));
   if (arena) {
     auto me = arena->players().find(localPlayerId);
     if (me != arena->players().end() && me->second.swingHoldMs > 0.0f) {

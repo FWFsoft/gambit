@@ -10,6 +10,7 @@
 #include <cstdint>
 
 #include "ArenaData.h"
+#include "Ground.h"
 #include "NetworkProtocol.h"
 
 namespace ArenaDraw {
@@ -208,7 +209,18 @@ inline void text(ImDrawList* dl, ImVec2 pos, ImU32 color, float size,
   dl->AddText(font, size, pos, color, str);
 }
 
-// Filled circular sector (pie slice). Angles in radians, screen space.
+// Lays everything drawn since vertex `from` flat on the ground around
+// centreY. Draw the shape round, with Ground::angle for its direction, then
+// call this; not for something already drawn as an oval.
+inline void layOnGround(ImDrawList* dl, int from, float centreY) {
+  for (int i = from; i < dl->VtxBuffer.Size; i++) {
+    float& y = dl->VtxBuffer[i].pos.y;
+    y = centreY + (y - centreY) * Ground::SQUASH;
+  }
+}
+
+// Filled circular sector (pie slice). Angles in radians. For one on the
+// ground: Ground::angle, then layOnGround.
 inline void sector(ImDrawList* dl, ImVec2 centre, float radius, float angle,
                    float halfArc, ImU32 fill, ImU32 outline,
                    float outlineThickness = 2.0f) {

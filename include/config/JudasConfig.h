@@ -5,7 +5,7 @@ namespace Config {
 // Judas, the Fallen Ronin (docs/design/JUDAS_DOSSIER.md). Every number is a
 // first pass for the prototype: the dossier's own are PROPOSED, and damage,
 // ranges and the extension caps are not in it at all. Distances are world
-// units (55 to a metre), times are ms.
+// units (55 to a metre), measured along the ground (Ground.h); times are ms.
 namespace Judas {
 
 constexpr float GCD_MS = 800.0f;
@@ -33,16 +33,22 @@ constexpr float ROT_MS = 12000.0f;
 constexpr float ROT_TICK_MS = 1000.0f;
 constexpr float EXTEND_CAP_MS = 6000.0f;
 
+// The auto attack: he strikes with the hilt or the sheathed sword (Noah, Dec
+// 24, 2026). Only between techniques; no Mastery, no global cooldown.
+constexpr float HILT_DAMAGE = 16.0f;
+constexpr float HILT_SWING_MS = 1200.0f;
+constexpr float HILT_REACH = 125.0f;
+
 // Q, Draw: an instant line.
 constexpr float DRAW_DAMAGE = 48.0f;
-constexpr float DRAW_RANGE = 170.0f;
-constexpr float DRAW_HALF_WIDTH = 26.0f;
+constexpr float DRAW_RANGE = 195.0f;
+constexpr float DRAW_HALF_WIDTH = 30.0f;
 
 // W, Crescent Moon: a wide line, no cooldown.
 constexpr float CRESCENT_CAST_MS = 1600.0f;
 constexpr float CRESCENT_DAMAGE = 75.0f;
-constexpr float CRESCENT_RANGE = 330.0f;
-constexpr float CRESCENT_HALF_WIDTH = 60.0f;
+constexpr float CRESCENT_RANGE = 380.0f;
+constexpr float CRESCENT_HALF_WIDTH = 70.0f;
 
 // E, Crosscut: one enemy, its wounds extended before the cut lands.
 constexpr float CROSSCUT_CAST_MS = 1800.0f;
@@ -52,12 +58,13 @@ constexpr float CROSSCUT_RANGE = 300.0f;
 constexpr float CROSSCUT_EXTEND_MS = 3000.0f;
 
 // F, Sever: a long thin cut, full on the first enemy. The dossier's 8 s
-// from the release cannot repeat inside its own 8 s cycle; it recommends 6.
+// from the release cannot repeat inside its own 8 s cycle, and the 6 it
+// recommends fits with nothing to spare: one late tick cost a whole cycle.
 constexpr float SEVER_CAST_MS = 2000.0f;
-constexpr float SEVER_COOLDOWN_MS = 6000.0f;
+constexpr float SEVER_COOLDOWN_MS = 5500.0f;
 constexpr float SEVER_DAMAGE = 130.0f;
-constexpr float SEVER_RANGE = 300.0f;
-constexpr float SEVER_HALF_WIDTH = 30.0f;
+constexpr float SEVER_RANGE = 345.0f;
+constexpr float SEVER_HALF_WIDTH = 35.0f;
 constexpr float SEVER_BEHIND = 0.5f; // everyone after the first
 
 // D, Passing Cut: always the same dash, through the target.
@@ -67,7 +74,7 @@ constexpr float PASSING_RECHARGE_MS = 8000.0f;
 constexpr float PASSING_DAMAGE = 80.0f;
 constexpr float PASSING_DISTANCE = 260.0f;
 constexpr float PASSING_RANGE = 190.0f; // shorter than the dash
-constexpr float PASSING_HALF_WIDTH = 34.0f;
+constexpr float PASSING_HALF_WIDTH = 40.0f;
 constexpr float PASSING_DASH_MS = 130.0f;
 
 // A locked target may drift this far past the range before the draw misses.
@@ -80,7 +87,7 @@ constexpr float SILENCE_COOLDOWN_MS = 80000.0f;
 constexpr float SILENCE_MS = 4000.0f;
 constexpr float SILENCE_PULSE_MS = 1000.0f;
 constexpr int SILENCE_PULSES = 4;
-constexpr float SILENCE_RADIUS = 210.0f;
+constexpr float SILENCE_RADIUS = 240.0f;
 constexpr float SILENCE_DAMAGE = 60.0f; // Rot, each cut
 constexpr float SILENCE_EXTEND_MS = 1000.0f;
 
@@ -91,22 +98,22 @@ constexpr float SILENCE_EXTEND_MS = 1000.0f;
 constexpr float PARTING_CAST_MS = 1200.0f;
 constexpr float PARTING_COOLDOWN_MS = 8000.0f;
 constexpr float PARTING_DAMAGE = 55.0f;
-constexpr float PARTING_RANGE = 200.0f;
-constexpr float PARTING_COS_HALF = 0.26f; // 150 degrees across
+constexpr float PARTING_RANGE = 230.0f;
+constexpr float PARTING_HALF_DEG = 75.0f;
 constexpr float PARTING_LINGER_MS = 350.0f;
 
 // Shift+W, Eight Directions: a prepared cut all around him.
 constexpr float EIGHT_CAST_MS = 1600.0f;
 constexpr float EIGHT_COOLDOWN_MS = 8000.0f;
 constexpr float EIGHT_DAMAGE = 85.0f;
-constexpr float EIGHT_RADIUS = 135.0f;
+constexpr float EIGHT_RADIUS = 155.0f;
 
 // Shift+E, Inherit: when the marked enemy dies, what its wounds had left is
 // split among the enemies near it. The total never grows.
 constexpr float INHERIT_COOLDOWN_MS = 12000.0f;
 constexpr float INHERIT_MARK_MS = 12000.0f;
 constexpr float INHERIT_RANGE = 330.0f;
-constexpr float INHERIT_SPREAD = 240.0f;
+constexpr float INHERIT_SPREAD = 275.0f;
 constexpr int INHERIT_MOST = 4;
 
 // Shift+R, Unmoved: he plants his feet, takes far less, and answers with
@@ -117,7 +124,7 @@ constexpr float UNMOVED_TAKEN = 0.4f;
 constexpr float UNMOVED_BASE = 60.0f;
 constexpr float UNMOVED_SHARE = 1.5f; // of the damage he stood through
 constexpr float UNMOVED_CAP = 320.0f;
-constexpr float UNMOVED_RADIUS = 160.0f;
+constexpr float UNMOVED_RADIUS = 185.0f;
 
 // Shift+D, Drift: a small glide that interrupts nothing.
 constexpr float DRIFT_COOLDOWN_MS = 6000.0f;

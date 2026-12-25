@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "ArenaData.h"
+#include "Ground.h"
 #include "config/JudasConfig.h"
 
 namespace {
@@ -111,15 +112,18 @@ void JudasPilot::decide(const Player &me,
 
   const float gap =
       std::hypot(target->x - me.x, target->y - me.y) - target->radius;
+  // The cuts lie on the ground; what picks one enemy measures straight to it.
+  const float ground =
+      Ground::gap(me.x, me.y, target->x, target->y, target->radius);
   const bool boss = bossId != 0 && target->id == bossId;
   int near = 0, close = 0, swings = 0;
   for (const auto &[id, enemy] : enemies) {
     (void)id;
     if (enemy.state != EnemyState::Dead && !enemy.isPrisoner() && !enemy.egg &&
         !enemy.bound &&
-        std::hypot(enemy.x - me.x, enemy.y - me.y) <= J::SILENCE_RADIUS) {
+        Ground::dist(me.x, me.y, enemy.x, enemy.y) <= J::SILENCE_RADIUS) {
       near++;
-      if (std::hypot(enemy.x - me.x, enemy.y - me.y) <= J::EIGHT_RADIUS)
+      if (Ground::dist(me.x, me.y, enemy.x, enemy.y) <= J::EIGHT_RADIUS)
         close++;
       if (swingLanding(me, enemy))
         swings++;
@@ -137,12 +141,12 @@ void JudasPilot::decide(const Player &me,
     press(me, input, sInherit, "inherit: others near it");
     return;
   }
-  if (!leaving && ready(sR) && gap <= J::SILENCE_RADIUS * 0.6f &&
+  if (!leaving && ready(sR) && ground <= J::SILENCE_RADIUS * 0.6f &&
       (boss || target->health >= ULT_HEALTH || near >= ULT_CROWD)) {
     press(me, input, sR, "silence: boss or crowd");
     return;
   }
-  if (target->health <= J::DRAW_DAMAGE * 1.5f && gap <= J::DRAW_RANGE) {
+  if (target->health <= J::DRAW_DAMAGE * 1.5f && ground <= J::DRAW_RANGE) {
     press(me, input, sQ, "draw: finish");
     return;
   }
@@ -151,7 +155,7 @@ void JudasPilot::decide(const Player &me,
     press(me, input, sEight, "eight: cash in the crowd");
     return;
   }
-  if (ready(sF) && gap <= J::SEVER_RANGE * 0.8f &&
+  if (ready(sF) && ground <= J::SEVER_RANGE * 0.8f &&
       (boss || target->health >= TOUGH_HEALTH)) {
     plan = Plan::Full;
     press(me, input, sF, "sever: cash in");
@@ -168,7 +172,7 @@ void JudasPilot::decide(const Player &me,
     press(me, input, sD, "passing cut: gold");
     return;
   }
-  if (gap <= J::CRESCENT_RANGE * 0.8f) {
+  if (ground <= J::CRESCENT_RANGE * 0.8f) {
     plan = lateNext ? Plan::Late : Plan::Gold;
     lateNext = !lateNext;
     press(me, input, sW, plan == Plan::Late ? "crescent: late"

@@ -7,6 +7,7 @@
 #include "AbilitySystem.h"
 #include "CollisionSystem.h"
 #include "EffectManager.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
@@ -293,11 +294,13 @@ void EnemySystem::updateHexField(Enemy& enemy,
   const int cap = type == EffectType::Slow       ? T::HEX_SLOW_STACKS
                   : type == EffectType::Weakened ? T::HEX_WEAKENED_STACKS
                                                  : T::HEX_WOUND_CAP;
-  const float reach = T::HEX_FIELD_RADIUS + T::PLAYER_RADIUS;
   for (auto& [id, player] : players) {
     if (player.isDead() || player.characterId == 0) continue;
     if (!combat->isTargetable(player)) continue;
-    if (distance(enemy.x, enemy.y, player.x, player.y) > reach) continue;
+    if (!Ground::inCircle(enemy.x, enemy.y, T::HEX_FIELD_RADIUS, player.x,
+                          player.y, T::PLAYER_RADIUS)) {
+      continue;
+    }
     enemy.hexedMs += T::HEX_TICK_MS;
     int have = combat->effects().getPlayerEffects(id).getStacks(type);
     if (have < cap) {
@@ -317,14 +320,15 @@ void EnemySystem::updateHexField(Enemy& enemy,
 }
 
 Enemy* EnemySystem::hexFieldAt(float x, float y) {
-  const float reach =
-      Arena::Tuning::HEX_FIELD_RADIUS + Arena::Tuning::PLAYER_RADIUS;
   for (auto& [id, e] : enemies) {
     if (e.type != EnemyKind::VenoxaridHexTotem || !e.hexPlanted ||
         e.state == EnemyState::Dead) {
       continue;
     }
-    if (distance(e.x, e.y, x, y) <= reach) return &e;
+    if (Ground::inCircle(e.x, e.y, Arena::Tuning::HEX_FIELD_RADIUS, x, y,
+                         Arena::Tuning::PLAYER_RADIUS)) {
+      return &e;
+    }
   }
   return nullptr;
 }
@@ -416,11 +420,13 @@ void EnemySystem::updateBurner(Enemy& enemy,
   const float scale =
       enemy.damage / std::max(1.0f, Arena::enemyDef(enemy.type).damage);
   const float burn = T::BURNER_AURA_DAMAGE * scale;
-  const float reach = T::BURNER_AURA_RADIUS + T::PLAYER_RADIUS;
   for (auto& [id, player] : players) {
     if (player.isDead() || player.characterId == 0) continue;
     if (!combat->isTargetable(player)) continue;
-    if (distance(enemy.x, enemy.y, player.x, player.y) > reach) continue;
+    if (!Ground::inCircle(enemy.x, enemy.y, T::BURNER_AURA_RADIUS, player.x,
+                          player.y, T::PLAYER_RADIUS)) {
+      continue;
+    }
     enemy.burned += combat->damagePlayer(player, burn, enemy.id, DamageFlag::Dot);
   }
 }
@@ -1142,6 +1148,14 @@ void EnemySystem::updateEnemy(Enemy& enemy,
   float dx = target.x - enemy.x;
   float dy = target.y - enemy.y;
   float dist = std::sqrt(dx * dx + dy * dy);
+  // A swing is a cone on the ground: judge its reach there too, or they
+  // would swing at heroes above and below them whom it cannot touch.
+  if ((def.tier == EnemyTier::Swarmer ||
+       enemy.type == EnemyKind::VenoxaridBruiser) &&
+      !target.isShip && !target.isEnemy) {
+    dist = target.radius + Ground::gap(enemy.x, enemy.y, target.x, target.y,
+                                       target.radius);
+  }
   float reach = enemy.attackRange + target.radius * 0.5f;
   if (target.isShip) reach = target.radius + enemy.attackRange;
   if (silenced) reach = enemy.radius + target.radius + 10.0f;
@@ -1153,9 +1167,9 @@ void EnemySystem::updateEnemy(Enemy& enemy,
 
   // Movement. Casters hold their range and back off if crowded.
   float moveX = 0.0f, moveY = 0.0f;
-  if (dist > 0.001f) {
-    moveX = dx / dist;
-    moveY = dy / dist;
+  if (const float away = std::sqrt(dx * dx + dy * dy); away > 0.001f) {
+    moveX = dx / away;
+    moveY = dy / away;
   }
   bool hold = false;
   if (def.tier == EnemyTier::Caster && !target.isShip && !silenced && !blind) {
@@ -1736,8 +1750,8 @@ void EnemySystem::resolveAttack(Enemy& enemy,
     std::vector<uint32_t> victims;
     for (auto& [id, other] : enemies) {
       if (id == selfId || other.state == EnemyState::Dead) continue;
-      if (distance(enemy.aimX, enemy.aimY, other.x, other.y) <=
-          60.0f + other.radius) {
+      if (Ground::inCircle(enemy.aimX, enemy.aimY, 60.0f, other.x, other.y,
+                           other.radius)) {
         victims.push_back(id);
       }
     }
@@ -2666,7 +2680,8 @@ void EnemySystem::updateTrainingDummy(
   float best = enemy.attackRange + enemy.radius + T::PLAYER_RADIUS;
   for (const auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
-    float d = std::hypot(p.x - enemy.x, p.y - enemy.y);
+    float d = T::PLAYER_RADIUS + Ground::gap(enemy.x, enemy.y, p.x, p.y,
+                                             T::PLAYER_RADIUS);
     if (d <= best) {
       best = d;
       hero = &p;
@@ -2809,7 +2824,7 @@ void EnemySystem::finishVolley(Enemy& enemy,
     combat->fxRing(enemy.x, enemy.y, reach, theme);
     for (auto& [id, p] : players) {
       if (!p.isAlive() || p.characterId == 0) continue;
-      if (distance(p.x, p.y, enemy.x, enemy.y) > reach) continue;
+      if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > reach) continue;
       if (!lineOfSight(enemy.x, enemy.y, p.x, p.y)) continue;
       hit(p);
     }
@@ -2818,7 +2833,9 @@ void EnemySystem::finishVolley(Enemy& enemy,
   combat->fxRing(enemy.x, enemy.y, T::HEXER_VOLLEY_RANGE, theme);
   for (auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
-    if (distance(p.x, p.y, enemy.x, enemy.y) > T::HEXER_VOLLEY_RANGE) continue;
+    if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > T::HEXER_VOLLEY_RANGE) {
+      continue;
+    }
     // Out of sight, out of the volley (instances: a pillar is cover).
     if (enemy.mob != Arena::InstanceMob::None &&
         !lineOfSight(enemy.x, enemy.y, p.x, p.y)) {
@@ -2883,8 +2900,9 @@ void EnemySystem::creditControl(
   float victimDist = 0.0f;
   for (const auto& [pid, hero] : players) {
     if (!hero.isAlive() || hero.characterId == 0) continue;
-    const float dx = hero.x - enemy.x, dy = hero.y - enemy.y;
-    const float d = std::sqrt(dx * dx + dy * dy);
+    const float d =
+        Arena::Tuning::PLAYER_RADIUS + Ground::gap(enemy.x, enemy.y, hero.x, hero.y,
+                                    Arena::Tuning::PLAYER_RADIUS);
     const float reach = enemy.attackRange + 15.0f;
     const bool inReach = d <= reach;
     const bool coming =

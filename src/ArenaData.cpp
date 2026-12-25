@@ -781,7 +781,8 @@ static const KitInfo KITS[] = {
      "kit.judas.passive.name",
      "kit.judas.passive.desc",
      {
-         {"kit.judas.ability0.name", "kit.judas.ability0.desc", 1000.0f,
+         {"kit.judas.ability0.name", "kit.judas.ability0.desc",
+          Config::Judas::HILT_SWING_MS,
           AbilityMode::Tap, 0.0f},
          {"kit.judas.ability1.name", "kit.judas.ability1.desc",
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true},
@@ -1156,7 +1157,7 @@ float attackRange(uint32_t characterId, uint8_t resource) {
     case CharacterId::Wade:
       return Config::Wade::PAW_REACH - 10.0f; // the Pawing Jab
     case CharacterId::Judas:
-      return 160.0f; // no auto attack: how close to stand for a Draw
+      return Config::Judas::HILT_REACH - 10.0f; // the hilt strike
     case CharacterId::Presidente:
       // Lucha Libre grabs at arm's length; Látigo throws from range.
       return resource >= 200 ? 360.0f : 60.0f;

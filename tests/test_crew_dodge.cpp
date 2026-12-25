@@ -9,8 +9,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include "AbilitySystem.h"
 #include "CollisionSystem.h"
 #include "CrewBrain.h"
+#include "EffectManager.h"
+#include "EnemySystem.h"
+#include "Ground.h"
 #include "Logger.h"
 
 namespace {
@@ -63,8 +67,8 @@ struct World {
 };
 
 bool clearOf(float x, float y, const Enemy& e) {
-  return std::hypot(x - e.tell.x, y - e.tell.y) >
-         e.tell.radius + Arena::Tuning::PLAYER_RADIUS;
+  return !Ground::inCircle(e.tell.x, e.tell.y, e.tell.radius, x, y,
+                           Arena::Tuning::PLAYER_RADIUS);
 }
 
 void testStepsOutOfAMechanic() {
@@ -102,7 +106,7 @@ void testBasicSwingsAndHopelessOnesAreTaken() {
 
 void testFinishesACastWhenThereIsTime() {
   World w;
-  w.windingUp(100.0f, 1800.0f, 1400.0f, false);
+  w.windingUp(100.0f, 1800.0f, 1150.0f, false);
   w.me().castSlot = 2;
   w.me().castTotalMs = 1000.0f;
   w.me().castMs = 900.0f;  // 100 ms left: finish, then walk
@@ -163,6 +167,48 @@ void testBossTellsAreDodged() {
   std::cout << "  ok: a boss's extra telegraphs are dodged, after a reaction\n";
 }
 
+// The crew judges a telegraph exactly as the server's hit test does: at every
+// spot on a grid round it, "I must step out" and "it would hit me" agree.
+void testAgreesWithTheServer() {
+  std::vector<EnemySpawn> none;
+  EnemySystem foes{none};
+  EffectManager effects;
+  int inside = 0, outside = 0;
+  for (int shape = 0; shape < 3; shape++) {  // a circle, a cone right, one up
+    World w;
+    Player& me = w.me();
+    AbilitySystem combat(w.players, &foes, &effects, nullptr, 4000.0f, 4000.0f,
+                         [](const GameEventPacket&) {});
+    for (float x = -170.0f; x <= 170.0f; x += 17.0f) {
+      for (float y = -170.0f; y <= 170.0f; y += 17.0f) {
+        me.x = me.y = 0.0f;
+        Enemy& e = w.windingUp(120.0f, 3000.0f, 2400.0f, false);
+        e.tell.cone = shape > 0;
+        e.tell.dirX = shape == 1 ? 1.0f : 0.0f;
+        e.tell.dirY = shape == 1 ? 0.0f : -1.0f;
+        e.tell.halfAngleDeg = 30.0f;
+        me.x = x;
+        me.y = y;
+        bool hit = false;
+        auto on = [&](Player&) { hit = true; };
+        if (e.tell.cone) {
+          combat.playersInCone(0.0f, 0.0f, e.tell.dirX, e.tell.dirY, 120.0f,
+                               30.0f, on);
+        } else {
+          combat.playersInCircle(0.0f, 0.0f, 120.0f, on);
+        }
+        float gx = x, gy = y;
+        w.brain.dodge(me, w.enemies, gx, gy);
+        assert(w.brain.dodging(ME) == hit);
+        (hit ? inside : outside)++;
+      }
+    }
+  }
+  assert(inside > 100 && outside > 100);
+  std::cout << "  ok: the crew and the server agree on " << inside
+            << " spots inside and " << outside << " outside\n";
+}
+
 int main() {
   Logger::init();
   std::cout << "Crew dodge\n";
@@ -172,6 +218,7 @@ int main() {
   testFinishesACastWhenThereIsTime();
   testNothingToDodge();
   testBossTellsAreDodged();
+  testAgreesWithTheServer();
   std::cout << "All crew dodge tests passed\n";
   return 0;
 }

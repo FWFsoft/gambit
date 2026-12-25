@@ -21,6 +21,32 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Ground shapes hit where they are drawn
+- **Decision:** circles, cones and lines on the ground are drawn lying flat,
+  and they hit exactly that flat shape: a radius of r reaches r left and right
+  and r/2 up and down. It covers hero abilities, enemy and boss attacks,
+  infusions, objectives, field stations and the CPU crew's dodging. The flat
+  shape is tested against the round body, so touching the edge counts.
+  Projectiles, explosions, movement and body collision still use screen
+  distance. **Left round, drawing and check alike:** the ship's own rings
+  (safe ring, scrap drop-off, lobby leash, finale shield).
+- **Pillars:** Clarity: the shape on the floor is the shape that hurts.
+  Trades against nothing on purpose, but it does make the crew weaker (below).
+- **Why:** Noah's playtest: flat circles and cones did not look like they were
+  on the ground, and the targeting should match the drawing. The cost: areas
+  now cover half the height they did, for both sides. Over 80 sim runs on the
+  same seeds, damage per second fell for every hero (Mina 228 to 204, Zephyr
+  102 to 92, Isaac 93 to 87, Volgore 119 to 111). Wins went from 70 to 64 and
+  deaths from 1.0 to 1.15 a run, which could be chance. Nothing was retuned to
+  hide it. The ship's rings stay round because a flat 300 px drop-off reaches
+  150 px down while the wreck's hull reaches about 187, so nobody could hand
+  scrap in from the south; flattening them needs a bigger radius.
+- **Status:** Built, needs review. Open for Noah: whether to widen hero areas
+  to win the damage back, and whether the ship's rings should get a bigger
+  radius and go flat.
+- **Where:** `include/Ground.h`, `layOnGround` in `include/ArenaDraw.h`,
+  `tests/test_ground.cpp`, `tests/test_crew_dodge.cpp`
+
 ## 2026-12-24: Judas, the Fallen Ronin: eleven of his twelve buttons
 - **Decision:** Judas is playable with the Art of the Draw and every button
   but the auto attack, from Noah's dossier and his Shift row. Where the design
