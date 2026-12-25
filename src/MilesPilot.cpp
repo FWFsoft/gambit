@@ -7,57 +7,262 @@
 #include "ArenaData.h"
 #include "EffectManager.h"
 #include "MilesTerminal.h"
+#include "config/EffectConfig.h"
 #include "config/MilesConfig.h"
 
 namespace M = Config::Miles;
 using namespace MilesTerm;
 
 namespace {
-constexpr float REST_MS = 450.0f;  // between two lines
 constexpr int Q = 1, W = 2, E = 3, R = 8, D = 10, F = 11;
+constexpr float REST_MS = 450.0f;         // between two lines
+constexpr float URGENT_REST_MS = 120.0f;  // when someone is dying
+constexpr float AHEAD_S = 3.0f;           // how far ahead he looks
+constexpr float DYING = 0.15f;            // `ahead` below this is an emergency
+// Without him nobody is healed for the rest of the run. In the sim 2 beat
+// both 1.4 (he died first) and 3 (everyone else did).
+constexpr float SELF = 2.0f;
+constexpr float LOSS_MEMORY_MS = 2000.0f;
+// The longest command: the most keystrokes one line can pay for. Typed on E
+// or W and dropped with Escape when the real command is on cooldown.
+const std::string LONG_WORD = "restore";
+// What hurting enemies is worth, against points of health saved.
+constexpr float DDOS_WORTH = 22.0f, BREACH_WORTH = 60.0f;
+// Tools for the whole crew are kept for trouble that is not one hero's: on
+// the Brood Overlord he had spent them on Volgore when all four were
+// poisoned.
+constexpr int LOCK_IN_FOR = 3;    // in trouble, him included
+constexpr int RECURSIVE_FOR = 2;  // others in reach of -r
+constexpr float MASH = 1.6f;      // two keys over and over: quicker than typing
 
-float fraction(const Player& p) {
-  return p.health / std::max(1.0f, p.maxHealth);
-}
-// How badly someone wants a cleanse: their stacks of what eats health, one
-// more for anything else.
-int cleanseWorth(const EffectManager& effects, uint32_t playerId) {
-  int worth = 0;
-  for (const EffectInstance& e : effects.getPlayerEffects(playerId).effects) {
-    if (EffectRegistry::getCategory(e.type) != EffectCategory::Debuff) continue;
-    const bool eats =
-        e.type == EffectType::Wound || e.type == EffectType::Poison;
-    worth += eats ? e.stacks : 1;
-  }
-  return worth;
-}
 float gap(const Player& a, float x, float y) {
   return std::hypot(a.x - x, a.y - y);
 }
+int count(uint8_t flags) {
+  int n = 0;
+  for (; flags; flags &= flags - 1) n++;
+  return n;
+}
 }  // namespace
 
-void MilesPilot::start(int slot, uint32_t ally, uint8_t flags,
-                       const std::string& text, std::mt19937& rng) {
-  assert(keys.empty());
+void MilesPilot::watch(const std::unordered_map<uint32_t, Player>& players,
+                       float dtMs) {
+  for (const auto& [id, p] : players) {
+    if (p.characterId == 0) continue;
+    const float now = p.health + p.shield;
+    const auto [it, fresh] = losses.try_emplace(id, Loss{now, 0.0f});
+    if (fresh || dtMs <= 0.0f) continue;
+    Loss& l = it->second;
+    const float lost = std::max(0.0f, l.health - now) * 1000.0f / dtMs;
+    l.perS += (lost - l.perS) * std::min(1.0f, dtMs / LOSS_MEMORY_MS);
+    l.health = now;
+  }
+}
+
+std::vector<MilesPilot::Patient> MilesPilot::readCrew(
+    const Player& me, const std::unordered_map<uint32_t, Player>& players,
+    const Sense& sense) const {
+  std::vector<Patient> crew;
+  for (const auto& [id, p] : players) {
+    if (p.characterId == 0 || !p.isAlive()) continue;
+    Patient one;
+    one.p = &p;
+    one.near = gap(me, p.x, p.y) <= M::SHORT_RANGE;
+    float soon = 0.0f;
+    if (sense.effects && sense.tactics) {
+      for (const EffectInstance& e :
+           sense.effects->getPlayerEffects(id).effects) {
+        if (EffectRegistry::getCategory(e.type) != EffectCategory::Debuff) {
+          continue;
+        }
+        float tick = 0.0f;
+        if (e.type == EffectType::Wound)
+          tick = Config::Effects::WOUND_INTENSITY;
+        if (e.type == EffectType::Poison) {
+          tick = Config::Effects::POISON_INTENSITY;
+        }
+        tick *= e.stacks;
+        const float left = e.remainingDuration / 1000.0f;
+        soon += tick * std::min(left, AHEAD_S);
+        // Volgore's own bleed is his fuel: it hurts him, but leave it on.
+        if (tick > 0.0f && e.sourceId == id) continue;
+        one.dotPerS += tick;
+        one.dotLeft += tick * left;
+        one.debuffs++;
+      }
+    }
+    const auto lost = losses.find(id);
+    if (lost != losses.end()) {
+      one.hitsPerS = std::max(0.0f, lost->second.perS - soon / AHEAD_S);
+    }
+    const float full = std::max(1.0f, p.maxHealth);
+    one.ahead = (p.health + p.shield - soon - one.hitsPerS * AHEAD_S) / full;
+    // Steeper the nearer they are to dying.
+    const float trouble = std::clamp(0.95f - one.ahead, 0.0f, 1.0f);
+    one.worth = (0.1f + 3.0f * trouble * std::sqrt(trouble)) *
+                (id == me.id ? SELF : 1.0f);
+    crew.push_back(one);
+  }
+  std::sort(crew.begin(), crew.end(), [](const Patient& a, const Patient& b) {
+    return a.p->id < b.p->id;
+  });
+  return crew;
+}
+
+MilesPilot::Plan MilesPilot::choose(const Player& me,
+                                    const std::vector<Patient>& crew,
+                                    const Enemy* target, const Player* fallen,
+                                    const Sense& sense, bool lockIn) const {
+  Plan best;
+  auto ready = [&](int slot) { return lockIn || me.cooldownMs[slot] <= 0.0f; };
+  auto flag = [&](uint8_t f) {
+    return !lockIn && sense.tactics && ready(slotForFlag(f)) ? f : uint8_t{0};
+  };
+  // `worth` points of health for typing this.
+  auto offer = [&](float worth, int slot, uint32_t ally, uint8_t flags,
+                   const std::string& text, bool enter = true) {
+    const float presses = 2.0f + count(flags) + static_cast<float>(text.size());
+    const float seconds =
+        presses / M::CPU_KEYS_PER_S + URGENT_REST_MS / 1000.0f;
+    const float score = worth / seconds;
+    if (score > best.score) best = {score, slot, ally, flags, text, enter};
+  };
+
+  int inTrouble = 0;
+  bool dying = false;
+  for (const Patient& a : crew) {
+    if (a.ahead < 0.45f) inTrouble++;
+    if (a.ahead < DYING) dying = true;
+  }
+  auto othersNear = [&](const Patient& a, auto&& wants) {
+    int n = 0;
+    for (const Patient& b : crew) {
+      n += b.p != a.p && wants(b) &&
+           gap(*a.p, b.p->x, b.p->y) <= M::SPREAD_RADIUS;
+    }
+    return n;
+  };
+
+  for (const Patient& a : crew) {
+    const uint32_t id = a.p->id;
+    const float full = a.p->maxHealth;
+    const float coming = a.dotLeft + a.hitsPerS * AHEAD_S;
+    // Healing past full is wasted, but health lost while he types is not.
+    const float room = full - a.p->health + a.hitsPerS + a.dotPerS;
+    auto heal = [&](float amount) { return a.worth * std::min(amount, room); };
+
+    // save: Lock In's keys already heal everyone, so there it is the payload.
+    const float typed = lockIn ? 0.0f : 4.0f * M::SAVE_KEY_HEAL;
+    if (ready(Q) || (a.ahead < DYING && flag(FLAG_SUDO))) {
+      uint8_t flags = ready(Q) ? 0 : FLAG_SUDO;
+      float share = M::SAVE_HEAL;
+      if (a.ahead < 0.35f && flag(FLAG_FORCE)) {
+        flags |= FLAG_FORCE;
+        share *= M::FORCE;
+      }
+      if (a.ahead < 0.6f) flags |= flag(FLAG_LOOP);
+      float worth = heal((share + typed) * full);
+      if (flag(FLAG_RECURSIVE) && othersNear(a, [](const Patient& b) {
+                                    return b.ahead < 0.5f;
+                                  }) >= RECURSIVE_FOR) {
+        flags |= FLAG_RECURSIVE;
+        worth *= 1.4f;
+      }
+      if (a.ahead < 0.3f && a.near && flag(FLAG_PIPE) && ready(W)) {
+        offer(worth + a.worth * M::FIREWALL * full * 0.7f, Q, id, flags,
+              "save|patch");
+      }
+      offer(worth, Q, id, flags, "save");
+    }
+    if (!a.near) continue;
+
+    // kill: the ticks it stops, and the stacks later hits would pile onto.
+    if (a.debuffs > 0) {
+      const float stops = a.worth * (a.dotLeft * 1.3f + 0.05f * full);
+      if (ready(E)) {
+        uint8_t flags = a.debuffs > 1 && a.dotPerS >= 20.0f && a.ahead < 0.5f
+                            ? flag(FLAG_FORCE)
+                            : 0;
+        float worth = stops + heal(4.0f * M::KILL_KEY_HEAL * full);
+        const int more =
+            othersNear(a, [](const Patient& b) { return b.dotPerS >= 10.0f; });
+        if (more >= RECURSIVE_FOR && flag(FLAG_RECURSIVE)) {
+          flags |= FLAG_RECURSIVE;
+          worth *= 1.0f + 0.5f * static_cast<float>(more);
+        }
+        offer(worth, E, id, flags, "kill");
+      }
+    }
+    if (lockIn) continue;
+    if (sense.tactics) {
+      // On cooldown the keys still work: each takes a second off the worst
+      // debuff and heals a little.
+      const float letters = static_cast<float>(LONG_WORD.size());
+      offer((a.debuffs > 0 ? a.worth * a.dotLeft * 1.1f : 0.0f) +
+                heal(letters * M::KILL_KEY_HEAL * full),
+            E, id, 0, LONG_WORD, false);
+    }
+    // patch: worth what is about to hit them.
+    const bool front = target && id == target->targetPlayerId;
+    const float expect = std::max(coming, front ? 0.35f * full : 0.0f);
+    const float space = std::max(0.0f, M::KEY_SHIELD_MAX * full - a.p->shield);
+    if (ready(W)) {
+      offer(a.worth *
+                std::min(expect,
+                         std::min(space, 5.0f * M::PATCH_KEY_SHIELD * full) +
+                             M::FIREWALL * full * 0.7f),
+            W, id, 0, "patch");
+    } else if (sense.tactics) {
+      offer(a.worth * std::min({expect, space,
+                                static_cast<float>(LONG_WORD.size()) *
+                                    M::PATCH_KEY_SHIELD * full}),
+            W, id, 0, LONG_WORD, false);
+    }
+  }
+  if (lockIn) return best;
+
+  if (sense.tactics && target && me.cooldownMs[R] <= 0.0f &&
+      inTrouble >= std::min(LOCK_IN_FOR, static_cast<int>(crew.size()))) {
+    return {1e6f, R, 0, 0, "", true};
+  }
+  if (fallen && me.kitY <= 0.0f && !dying &&
+      gap(me, fallen->x, fallen->y) <= M::SHORT_RANGE) {
+    return {1e5f, D, fallen->id, 0, "restore", true};
+  }
+  if (target && gap(me, target->x, target->y) <= M::SHORT_RANGE) {
+    const uint8_t bomb = flag(FLAG_BOMB);
+    if (ready(F)) {
+      offer(BREACH_WORTH, F, 0,
+            bomb | (inTrouble == 0 ? flag(FLAG_FORCE) : uint8_t{0}), "breach");
+    } else {
+      offer(DDOS_WORTH, F, 0, bomb, "ddos");
+    }
+  }
+  return best;
+}
+
+void MilesPilot::start(const Plan& plan, std::mt19937& rng) {
+  assert(keys.empty() && plan.slot > 0);
   std::uniform_real_distribution<float> roll(0.0f, 1.0f);
-  keys.push_back(static_cast<uint8_t>(SLOT_KEY + slot));
+  keys.push_back(static_cast<uint8_t>(SLOT_KEY + plan.slot));
   for (uint8_t f :
        {FLAG_SUDO, FLAG_FORCE, FLAG_RECURSIVE, FLAG_LOOP, FLAG_BOMB}) {
-    if (flags & f) {
+    if (plan.flags & f) {
       keys.push_back(static_cast<uint8_t>(SLOT_KEY + slotForFlag(f)));
     }
   }
-  for (char c : text) {
+  for (char c : plan.text) {
     if (roll(rng) < M::CPU_TYPO_CHANCE) {
       keys.push_back('z');  // in no command
       keys.push_back(KEY_BACKSPACE);
     }
     keys.push_back(static_cast<uint8_t>(c));
   }
-  keys.push_back(KEY_ENTER);
-  hover = ally;
-  typing = text;
-  openedWith = slot;
+  if (plan.slot != R) keys.push_back(plan.enter ? KEY_ENTER : KEY_ESCAPE);
+  hover = plan.ally;
+  typing = plan.slot == R ? "lock in"
+                          : plan.text + (plan.enter ? "" : " (keys only)");
+  openedWith = plan.slot;
   started = true;
 }
 
@@ -77,143 +282,74 @@ std::vector<TerminalKeyPacket> MilesPilot::decide(
   const bool open = (me.kitMode & Arena::MilesMode::TypingBit) != 0;
   const bool lockIn = (me.kitMode & Arena::MilesMode::LockInBit) != 0;
   nextKeyMs = std::max(0.0f, nextKeyMs - dtMs);
-  if (!lockIn) lockedIn = false;
+  restMs = std::max(0.0f, restMs - dtMs);
+  if (!lockIn) {
+    lockText.clear();
+    mashing = false;
+  }
+  watch(players, dtMs);
 
-  if (sense.leaving && !lockIn) {
+  const std::vector<Patient> crew = readCrew(me, players, sense);
+  const Patient* self = nullptr;
+  bool dying = false;
+  for (const Patient& a : crew) {
+    if (a.p->id == me.id) self = &a;
+    dying |= a.ahead < DYING;
+  }
+  if (!self) {
     keys.clear();
-    if (open) press(KEY_ESCAPE);
-    restMs = REST_MS;
     return out;
   }
+
+  // Getting out of the way, unless what is already on him will kill him
+  // first: then he stands and types.
+  const bool bleedingOut =
+      sense.tactics && self->dotPerS * AHEAD_S >= me.health + me.shield;
+  if (sense.leaving && !lockIn && !bleedingOut) {
+    keys.clear();
+    if (open) press(KEY_ESCAPE);
+    restMs = URGENT_REST_MS;
+    return out;
+  }
+  // Someone is suddenly dying: drop a line that was not for a life.
+  if (sense.tactics && dying && !urgent && !lockIn && open && keys.size() > 2) {
+    keys.clear();
+  }
+
   if (keys.empty()) {
-    // A line that was refused is still on the screen.
+    // A line that was refused, or dropped, is still on the screen.
     if (open && !lockIn) {
       press(KEY_ESCAPE);
-      restMs = REST_MS;
+      restMs = dying ? URGENT_REST_MS : REST_MS;
       return out;
     }
-    restMs = lockIn ? 0.0f : std::max(0.0f, restMs - dtMs);
-    if (restMs > 0.0f) return out;
-
-    const Player* worst = nullptr;
-    int hurt = 0;
-    std::vector<const Player*> crew;
-    for (const auto& [id, p] : players) {
-      if (p.characterId != 0 && p.isAlive()) crew.push_back(&p);
-    }
-    std::sort(crew.begin(), crew.end(),
-              [](const Player* a, const Player* b) { return a->id < b->id; });
-    for (const Player* p : crew) {
-      if (fraction(*p) < 0.6f) hurt++;
-      // A healer who falls heals nobody: his own trouble counts double.
-      const auto need = [&](const Player& q) {
-        return fraction(q) - (q.id == me.id ? 0.15f : 0.0f);
-      };
-      if (!worst || need(*p) < need(*worst)) worst = p;
-    }
-    if (!worst) return out;
-    const float low = fraction(*worst);
-    auto ready = [&](int slot) { return me.cooldownMs[slot] <= 0.0f; };
-    const bool inReach =
-        target && gap(me, target->x, target->y) <= M::SHORT_RANGE;
-
-    const bool sudo =
-        sense.tactics && low < 0.35f && ready(slotForFlag(FLAG_SUDO));
-
-    if (lockIn) {
-      // One save by hand, then the arrow and Enter for all he is worth.
-      hover = worst->id;
-      if (!lockedIn) {
-        for (char c : std::string("save")) {
-          keys.push_back(static_cast<uint8_t>(c));
-        }
-        lockedIn = true;
-      } else {
-        keys.push_back(KEY_UP);
-        keys.push_back(KEY_ENTER);
-      }
-      typing = "save";
-    } else if (fallen && me.kitY <= 0.0f &&
-               gap(me, fallen->x, fallen->y) <= M::SHORT_RANGE) {
-      start(D, fallen->id, 0, "restore", rng);
-    } else if (sense.tactics && target && ready(R) &&
-               (hurt >= 2 || (low < 0.3f && !ready(Q)))) {
-      hover = worst->id;
-      typing = "lock in";
-      openedWith = R;
-      started = true;
-      keys.push_back(SLOT_KEY + R);
-    } else if (low < 0.7f && (ready(Q) || sudo)) {
-      uint8_t flags = 0;
-      if (sense.tactics) {
-        if (!ready(Q)) flags |= FLAG_SUDO;
-        if (low < 0.5f && ready(slotForFlag(FLAG_FORCE))) flags |= FLAG_FORCE;
-        if (ready(slotForFlag(FLAG_LOOP))) flags |= FLAG_LOOP;
-        if (hurt >= 2 && ready(slotForFlag(FLAG_RECURSIVE))) {
-          flags |= FLAG_RECURSIVE;
-        }
-      }
-      const bool pipe = sense.tactics && low < 0.55f && ready(W) &&
-                        ready(slotForFlag(FLAG_PIPE)) &&
-                        gap(me, worst->x, worst->y) <= M::SHORT_RANGE;
-      start(Q, worst->id, flags, pipe ? "save|patch" : "save", rng);
+    if (!lockIn && restMs > 0.0f) return out;
+    const Plan plan = choose(me, crew, target, fallen, sense, lockIn);
+    if (plan.slot == 0) return out;
+    urgent = dying;
+    if (!lockIn) {
+      start(plan, rng);
+    } else if (plan.text == lockText && plan.ally == lockAlly) {
+      keys.push_back(KEY_UP);
+      keys.push_back(KEY_ENTER);
+      mashing = true;
     } else {
-      // Who in reach wants a cleanse, a shield, a firewall.
-      const Player *ill = nullptr, *weak = nullptr, *front = nullptr;
-      int worth = 1, ills = 0;
-      for (const Player* p : crew) {
-        if (gap(me, p->x, p->y) > M::SHORT_RANGE) continue;
-        if (sense.effects && sense.tactics) {
-          int w = cleanseWorth(*sense.effects, p->id);
-          // Volgore bleeds on purpose: leave him to it while he is well.
-          if (p->characterId == Arena::CharacterId::Volgore &&
-              fraction(*p) > 0.5f) {
-            w = 0;
-          }
-          if (w > 1) ills++;
-          // Whoever is nearest to dying of it first.
-          w = static_cast<int>(std::lround(w * (1.5f - fraction(*p))));
-          if (w > worth) {
-            worth = w;
-            ill = p;
-          }
-        }
-        if (!weak || fraction(*p) < fraction(*weak)) weak = p;
-        if (target && p->id == target->targetPlayerId) front = p;
-      }
-      const uint8_t bomb =
-          sense.tactics && ready(slotForFlag(FLAG_BOMB)) ? FLAG_BOMB : 0;
-      if (ill && (ready(E) || worth >= 4)) {
-        // Every key takes time off the debuff, cooldown or not.
-        const bool all =
-            ills >= 2 && ready(E) && ready(slotForFlag(FLAG_RECURSIVE));
-        start(E, ill->id, all ? FLAG_RECURSIVE : uint8_t{0}, "kill", rng);
-        if (!ready(E)) keys.back() = KEY_ESCAPE;
-      } else if (weak && fraction(*weak) < 0.75f) {
-        // The keys shield whether or not the firewall is ready.
-        start(W, weak->id, 0, "patch", rng);
-        if (!ready(W)) keys.back() = KEY_ESCAPE;
-      } else if (front && ready(W)) {
-        start(W, front->id, 0, "patch", rng);
-      } else if (inReach && ready(F)) {
-        const uint8_t deep =
-            sense.tactics && low > 0.7f && ready(slotForFlag(FLAG_FORCE))
-                ? FLAG_FORCE
-                : 0;
-        start(F, 0, bomb | deep, "breach", rng);
-      } else if (inReach) {
-        start(F, 0, bomb, "ddos", rng);
-      }
+      // Aim again: close, and reopen on whoever needs it. The line runs on
+      // its last letter.
+      start(plan, rng);
+      keys.pop_back();
+      if (open) keys.push_front(KEY_ESCAPE);
+      lockText = plan.text;
+      lockAlly = plan.ally;
+      mashing = false;
     }
   }
-  // Mashing two keys is quicker than typing.
-  const float everyMs =
-      1000.0f / (lockIn ? M::CPU_KEYS_PER_S * 1.6f : M::CPU_KEYS_PER_S);
+  const float everyMs = 1000.0f / (M::CPU_KEYS_PER_S * (mashing ? MASH : 1.0f));
   if (!keys.empty() && nextKeyMs <= 0.0f) {
     press(keys.front());
     keys.pop_front();
     nextKeyMs = everyMs;
-    if (keys.empty()) restMs = lockIn ? 0.0f : REST_MS;
+    if (keys.empty()) restMs = dying ? URGENT_REST_MS : REST_MS;
   }
   return out;
 }

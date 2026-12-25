@@ -97,24 +97,40 @@ A controller cannot pick him; hero select says so.
 
 ## Balance so far
 
-CPU crews on the instance run, MILES in Isaac's place:
+CPU crews on the instance run, 32 seeds the pilot was not tuned on, MILES in
+Isaac's place. MILES' kit numbers are still the first pass.
 
-| | MILES, 16 seeds | Isaac, 8 seeds |
+| | MILES | Isaac |
 |---|---|---|
-| Runs won | 3 (19%) | 6 (75%) |
-| Pulls cleared of 18 | 9.7 | 15.9 |
-| Damage a second | 67, plus 16 he adds to the crew's | 94, plus 2 |
-| Healing a second | 27 | 27 |
+| Runs won | 20 (63%) | 31 (97%) |
+| Pulls cleared of 18 | 14.1 | 17.9 |
+| Damage a second | 72, plus 17 he adds to the crew's | 94, plus 2 |
+| Healing a second | 23 | 28 |
+| Prevented by cleansing, a run | 1,803 | 5,670 |
+| Prevented by shields, a run | 3,042 | 839 |
 
-He is behind, mostly on cleansing and staying alive. The dungeon was tuned
-around Isaac, and his CPU has had far more work. With an earlier set of
-numbers, 9 keys a second cleared 10.7 pulls where 6 cleared 6.4, so typing
-speed matters a lot. The CPU types 7.5. Because of this gap CPU crews are
-never filled with MILES.
+The first pilot won 3 of 16. What changed was how he plays, not the kit:
+
+- **He dodges.** Typing roots him, and the crew brain read that as too slow to
+  get out of any telegraph, so he stood in all of them.
+- **He weighs instead of running down a list.** Every line he could type is
+  scored by the health it saves a second of typing, for a forecast of where
+  each hero's health is going.
+- **He works the keys when the command is on cooldown.** Six E keys end any
+  Wound. The longest command, `restore`, pays the most keys a line, so he
+  types it and presses Esc.
+- **He cleans himself, and weighs his own life double.** When he dies nobody
+  is healed for the rest of the run.
+- **Lock In and `-r` wait for group trouble**, and Lock In re-aims.
+
+What still beats him is poison on the whole crew at once (the Brood
+Overlord). CPU crews are still never filled with MILES. The CPU types 7.5
+keys a second.
 
 ## Watch in testing
 
 - Clarity: the prompt, streak and up to six modifiers over his head, plus a
   name under everybody while he types.
+- Typing a long word only for its keys (`restore` on E or W, then Esc).
 - Slow typists. Opening everything with Q. `ddos` pulling him off healing.
 - Repeating a piped, flagged line all through Lock In.

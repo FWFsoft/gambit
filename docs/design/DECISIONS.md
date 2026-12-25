@@ -63,10 +63,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Why:** Noah's design session. Choices made while building, to review:
   Breached is two stacks of Vulnerable (20%) rather than a new effect, so it
   keeps an icon players already know. CPU crews never fill the Winger slot
-  with MILES: in the sim he won 3 of 16 runs where Isaac won 6 of 8.
+  with MILES: in the sim he won 20 of 32 runs where Isaac won 31.
   Firewalls draw as a hexagon round the hero. He is keyboard only, so
   controller players cannot pick him (Noah's call).
-- **Damage:** about 67 a second in the sim, a regular way to help when the
+- **Damage:** about 72 a second in the sim, a regular way to help when the
   crew is healthy (Noah's ask), within ARCHETYPES.md's "low, never a
   Striker's".
 - **Status:** Built, needs review

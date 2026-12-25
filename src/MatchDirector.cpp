@@ -585,8 +585,8 @@ void MatchDirector::fillCrew() {
     auto candidates = charactersForRole(role);
     candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
                                     [](uint32_t c) {
-                                      // A CPU MILES types too slowly to
-                                      // carry a crew (miles-kit.md): he is
+                                      // A CPU MILES does not yet keep up
+                                      // with Isaac (miles-kit.md): he is
                                       // for players.
                                       return !Arena::isOnRoster(c) ||
                                              c == Arena::CharacterId::Miles;

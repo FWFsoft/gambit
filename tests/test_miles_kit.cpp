@@ -554,7 +554,7 @@ void test_PilotTypes() {
   assert(w.note("cmd.save") >= 1.0f && w.note("cmd.breach") >= 1.0f &&
          w.note("cmd.ddos") >= 1.0f);
   assert(keys < 30 * M::CPU_KEYS_PER_S * 1.7f && keys > 60);
-  // Two in trouble: Lock In, and then he mashes.
+  // The crew in trouble: Lock In, and then he mashes.
   w.hurt(w.ally(), 0.3f);
   w.hurt(w.miles(), 0.3f);
   for (int i = 0; i < 60 * 12; i++) {
@@ -576,6 +576,31 @@ void test_PilotTypes() {
     w.run(TICK_MS);
   }
   assert(!w.shown.open);
+}
+
+// Bleeding to death with kill ready, he used to type for somebody else.
+void test_PilotSavesHimself() {
+  for (const bool cooling : {false, true}) {
+    World w;
+    w.foe(1200.0f, 1000.0f);
+    const uint32_t me = w.miles().id;
+    w.effects.applyEffect(me, EffectType::Wound, 10, 6000.0f, 0, w.players);
+    // On cooldown the keys alone have to do it.
+    if (cooling) w.miles().cooldownMs[3] = 60000.0f;
+    MilesPilot pilot;
+    MilesPilot::Sense sense;
+    sense.effects = &w.effects;
+    std::mt19937 rng(3);
+    const Enemy* target = &w.enemies.getEnemies().begin()->second;
+    for (int i = 0; i < 60 * 2; i++) {
+      for (const TerminalKeyPacket& k : pilot.decide(
+               w.miles(), w.players, target, nullptr, sense, rng, TICK_MS)) {
+        w.combat.terminalKey(w.miles(), k);
+      }
+      w.run(TICK_MS);
+    }
+    assert(!w.effects.getPlayerEffects(me).hasEffect(EffectType::Wound));
+  }
 }
 
 }  // namespace
@@ -613,6 +638,7 @@ int main() {
   RUN(test_BadKeysDoNothing);
   RUN(test_QuietWhenNothingHappens);
   RUN(test_PilotTypes);
+  RUN(test_PilotSavesHimself);
   std::cout << "All MILES kit tests passed\n";
   return 0;
 }
