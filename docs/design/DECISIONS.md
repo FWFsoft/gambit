@@ -8,6 +8,38 @@ need an entry.
 Newest first. Use this format:
 
 ```
+## YYYY-MM-DD: <short title>
+- **Decision:** what was decided (and the numbers, if any)
+- **Pillars:** which pillars it serves, and any it trades against
+- **Why:** the reasoning, including alternatives rejected
+- **Status:** Proposed | Built, needs review | Accepted (by whom) | Reverted
+- **Where:** files, PR
+```
+
+Leave the status at **Built, needs review** until a human accepts it. When a
+decision goes against a pillar or a design doc, say so plainly in **Why**.
+
+---
+
+## 2026-12-25: Combat words never overlap each other or a banner
+- **Decision:** the words drawn in the world (BREAK xN, STAGGERED, SHATTER,
+  IMMUNE, "can't cast", the Diver's warning...) are laid out on screen, oldest
+  first. A word that would land on another word moves up until it is clear,
+  and a word that would land on a banner (PLAY MADE, role moments) moves just
+  below it. Nothing is dropped, so every break and shatter still has its
+  word; only where it sits changed. Follows the one-word-per-enemy rule of
+  the entry below, which did not help words of different enemies in a pack.
+  Draw-only; no gameplay.
+- **Pillars:** Clarity (state readable at a glance, no clutter, every hit
+  keeps its feedback). No pillar traded against.
+- **Why:** in a big pack SHATTER drew over "BREAK x5", two BREAKs sat on
+  each other, and SHATTER drew over the banner. Alternative rejected:
+  dropping the lower-priority word (loses information the crew acts on).
+  The first in a stack keeps its spot; later ones step up, so a crowded pack
+  shows a short column of words instead of a pile.
+- **Status:** Built, needs review
+- **Where:** src/ArenaView.cpp (the world words); PR (this change)
+
 ## 2026-12-24: Fewer combat words in the world
 - **Decision:** in a busy fight only words a player must act on are drawn
   in the world. Kept: the Diver's warning, "can't cast", IMMUNE, SHATTER.
@@ -29,19 +61,6 @@ Newest first. Use this format:
 - **Status:** Built, needs review
 - **Where:** src/ArenaClient.cpp, src/EffectVisuals.cpp,
   include/ArenaClient.h; PR (this change)
-
-## YYYY-MM-DD: <short title>
-- **Decision:** what was decided (and the numbers, if any)
-- **Pillars:** which pillars it serves, and any it trades against
-- **Why:** the reasoning, including alternatives rejected
-- **Status:** Proposed | Built, needs review | Accepted (by whom) | Reverted
-- **Where:** files, PR
-```
-
-Leave the status at **Built, needs review** until a human accepts it. When a
-decision goes against a pillar or a design doc, say so plainly in **Why**.
-
----
 
 ## 2026-12-24: Full screen, and the cursor stays in the window while the camera is unlocked
 - **Decision:** a Full screen switch in Settings (Display) and Alt+Enter, both
