@@ -46,6 +46,11 @@ IMGUI_IMPL_API bool ImGui_ImplOpenGL3_Init(const char* glsl_version = nullptr);
 IMGUI_IMPL_API void ImGui_ImplOpenGL3_Shutdown();
 IMGUI_IMPL_API void ImGui_ImplOpenGL3_NewFrame();
 IMGUI_IMPL_API void ImGui_ImplOpenGL3_RenderDrawData(ImDrawData* draw_data);
+// Gambit: where the UI's framebuffer starts in the window, in pixels (OpenGL
+// origin, bottom left). Non-zero when the picture is centred with bars
+// around it (include/Letterbox.h); the UI's DisplayFramebufferScale then
+// covers the picture only.
+IMGUI_IMPL_API void ImGui_ImplOpenGL3_SetViewportOffset(int x, int y);
 
 // (Optional) Called by Init/NewFrame/Shutdown
 IMGUI_IMPL_API bool ImGui_ImplOpenGL3_CreateFontsTexture();

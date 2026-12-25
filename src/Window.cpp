@@ -10,16 +10,16 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl2.h>
 
-#include "ShaderCompat.h"
-
 #include <algorithm>
 #include <cassert>
 #include <stdexcept>
 
 #include "EventBus.h"
-#include "config/ScreenConfig.h"
+#include "Letterbox.h"
 #include "Logger.h"
 #include "PadState.h"
+#include "ShaderCompat.h"
+#include "config/ScreenConfig.h"
 
 namespace {
 // Stick / trigger travel as -1..1 (triggers 0..1).
@@ -47,6 +47,10 @@ Window::Window(const std::string& title, int width, int height, bool highDpi)
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
 #endif
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+
+  // Full screen is borderless at the desktop's size: Alt+Tab must not
+  // minimise it, and the cursor leaves it like any window's.
+  SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
   sdlWindow = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED,
                                SDL_WINDOWPOS_CENTERED, width, height,
@@ -80,9 +84,12 @@ Window::Window(const std::string& title, int width, int height, bool highDpi)
   // Subscribe to swap buffers event
   EventBus::instance().subscribe<SwapBuffersEvent>(
       [this](const SwapBuffersEvent& e) { SDL_GL_SwapWindow(sdlWindow); });
+  EventBus::instance().subscribe<SetFullscreenEvent>(
+      [this](const SetFullscreenEvent& e) { setFullscreen(e.on); });
 }
 
 Window::~Window() {
+  if (mouseConfined) SDL_SetWindowGrab(sdlWindow, SDL_FALSE);
   shutdownImGui();
   if (controller) {
     SDL_GameControllerClose(controller);
@@ -139,14 +146,65 @@ void Window::updateScale() {
   int w = 0, h = 0;
   SDL_GetWindowSize(sdlWindow, &w, &h);
   assert(w > 0 && h > 0);
-  mouseScaleX = static_cast<float>(Config::Screen::WIDTH) / w;
-  mouseScaleY = static_cast<float>(Config::Screen::HEIGHT) / h;
-  if (imguiReady) ImGui_ImplSDL2_SetMouseScale(mouseScaleX, mouseScaleY);
+  // The picture keeps its 16:9 shape and sits in the middle; the mouse is
+  // mapped to it (and so are ImGui and the world pass).
+  const Letterbox::Fit fit = Letterbox::fit(w, h);
+  mouseScaleX = mouseScaleY = 1.0f / fit.scale;
+  mouseOffsetX = fit.offsetX;
+  mouseOffsetY = fit.offsetY;
+  if (imguiReady) {
+    ImGui_ImplSDL2_SetMouseScale(mouseScaleX, mouseScaleY, mouseOffsetX,
+                                 mouseOffsetY);
+  }
   // The world pass draws into the current viewport before ImGui sets it:
-  // make it the new drawable size straight away.
+  // make it the picture's rectangle straight away.
   int dw = 0, dh = 0;
   SDL_GL_GetDrawableSize(sdlWindow, &dw, &dh);
-  glViewport(0, 0, dw, dh);
+  if (dw <= 0 || dh <= 0) return;  // minimised
+  const Letterbox::Rect box = Letterbox::rectFor(dw, dh);
+  Letterbox::rect() = box;
+  ImGui_ImplOpenGL3_SetViewportOffset(box.x, box.y);
+  glViewport(box.x, box.y, box.w, box.h);
+}
+
+void Window::setFullscreen(bool on) {
+#ifdef __EMSCRIPTEN__
+  (void)on;  // the browser has its own full screen (F11)
+#else
+  if (on == fullscreen) return;
+  if (SDL_SetWindowFullscreen(sdlWindow,
+                              on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+    Logger::error("Full screen change failed: " + std::string(SDL_GetError()));
+    return;
+  }
+  fullscreen = on;
+  updateScale();
+  Logger::info(std::string("Full screen ") + (on ? "on" : "off"));
+  EventBus::instance().publish(FullscreenChangedEvent{on});
+#endif
+}
+
+bool Window::isFullscreen() const { return fullscreen; }
+
+void Window::setMouseConfineWanted(bool wanted) {
+  mouseConfineWanted = wanted;
+  applyMouseConfine();
+}
+
+void Window::applyMouseConfine() {
+#ifndef __EMSCRIPTEN__
+  const bool focused =
+      (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_INPUT_FOCUS) != 0;
+  const bool confine = mouseConfineWanted && focused;
+  if (confine == mouseConfined) return;
+  // The mouse only: a keyboard grab would swallow Alt+Tab on some systems.
+#if SDL_VERSION_ATLEAST(2, 0, 16)
+  SDL_SetWindowMouseGrab(sdlWindow, confine ? SDL_TRUE : SDL_FALSE);
+#else
+  SDL_SetWindowGrab(sdlWindow, confine ? SDL_TRUE : SDL_FALSE);
+#endif
+  mouseConfined = confine;
+#endif
 }
 
 void Window::bindController(int index) {
@@ -225,14 +283,39 @@ void Window::pollEvents() {
     // Mouse positions in the game's layout coordinates, whatever size the
     // window is (ImGui and the game both read them from here).
     if (event.type == SDL_MOUSEMOTION) {
-      event.motion.x = static_cast<Sint32>(event.motion.x * mouseScaleX);
-      event.motion.y = static_cast<Sint32>(event.motion.y * mouseScaleY);
+      event.motion.x =
+          static_cast<Sint32>((event.motion.x - mouseOffsetX) * mouseScaleX);
+      event.motion.y =
+          static_cast<Sint32>((event.motion.y - mouseOffsetY) * mouseScaleY);
       event.motion.xrel = static_cast<Sint32>(event.motion.xrel * mouseScaleX);
       event.motion.yrel = static_cast<Sint32>(event.motion.yrel * mouseScaleY);
     } else if (event.type == SDL_MOUSEBUTTONDOWN ||
                event.type == SDL_MOUSEBUTTONUP) {
-      event.button.x = static_cast<Sint32>(event.button.x * mouseScaleX);
-      event.button.y = static_cast<Sint32>(event.button.y * mouseScaleY);
+      event.button.x =
+          static_cast<Sint32>((event.button.x - mouseOffsetX) * mouseScaleX);
+      event.button.y =
+          static_cast<Sint32>((event.button.y - mouseOffsetY) * mouseScaleY);
+    }
+
+    // Alt+Enter: full screen on or off, wherever the focus is in the game.
+    if (event.type == SDL_KEYDOWN && !event.key.repeat &&
+        (event.key.keysym.sym == SDLK_RETURN ||
+         event.key.keysym.sym == SDLK_KP_ENTER) &&
+        (event.key.keysym.mod & KMOD_ALT) != 0) {
+      setFullscreen(!fullscreen);
+      continue;
+    }
+
+    // A change of size (full screen, a dragged edge) moves the picture and
+    // the mouse with it. Focus decides whether the cursor may be confined.
+    if (event.type == SDL_WINDOWEVENT) {
+      if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+          event.window.event == SDL_WINDOWEVENT_RESIZED) {
+        updateScale();
+      } else if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST ||
+                 event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
+        applyMouseConfine();
+      }
     }
 
     // Let ImGui handle events first
@@ -306,7 +389,8 @@ void Window::initImGui() {
 
   // Setup Platform/Renderer backends
   ImGui_ImplSDL2_InitForOpenGL(sdlWindow, glContext);
-  ImGui_ImplOpenGL3_Init(GAMBIT_GLSL_VERSION_IMGUI);  // Cross-platform GL version
+  ImGui_ImplOpenGL3_Init(
+      GAMBIT_GLSL_VERSION_IMGUI);  // Cross-platform GL version
 
   // Setup Dear ImGui style (dark theme)
   ImGui::StyleColorsDark();

@@ -47,6 +47,16 @@ System dependencies must satisfy **all** native `find_package`/library checks
 in `CMakeLists.txt` (the prerequisite examples above are not an exhaustive
 package list); vcpkg dependencies are listed in `vcpkg.json`.
 
+**Which vcpkg.** The native build needs a vcpkg new enough that
+`behaviortree-cpp` has the `groot` feature (`GAMBIT_WITH_GROOT`, on by
+default). CI pins one: see `vcpkgGitCommitId` in `.github/workflows/build.yml`.
+An older checkout fails at the manifest install with a `groot` feature error.
+Either use a checkout at that commit (a separate worktree keeps your main
+clone untouched, `git -C /path/to/vcpkg worktree add --detach ../vcpkg-gambit
+<commit> && ../vcpkg-gambit/bootstrap-vcpkg.sh`) and
+`VCPKG_ROOT=../vcpkg-gambit make build`, or build without the Groot2
+publisher: `sh scripts/build.sh -DGAMBIT_WITH_GROOT=OFF`.
+
 Changing between toolchains, or between toolchain and system dependencies,
 requires `make clean` first. This removes **all of `build/`**, including its
 cache and reports; review/save artifacts before cleaning. With neither

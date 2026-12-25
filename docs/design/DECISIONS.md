@@ -38,6 +38,33 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/ArenaView.cpp`, `tools/sfx/make_slam.sh`;
   frames in `docs/design/img/boss1_reveal_slam.jpg`
 
+## 2026-12-24: Full screen, and the cursor stays in the window while the camera is unlocked
+- **Decision:** a Full screen switch in Settings (Display) and Alt+Enter, both
+  borderless at the desktop's resolution, saved as `fullscreen=` and restored
+  at the next start. The picture keeps its 16:9 shape: a 16:10 screen gets
+  bars above and below, an ultrawide gets bars at the sides, and clicks and
+  hover are mapped to the picture (not stretched, not offset). While you play
+  with the camera unlocked the cursor is confined to the window (mouse grab,
+  not the keyboard), so the screen edges keep scrolling; it is released in
+  menus, on the title screen, when paused, in a scripted camera moment and the
+  moment the window loses focus (Alt+Tab). Not in the browser build, which
+  has its own F11.
+- **Pillars:** Clarity: edge scroll works to the last pixel of the screen
+  instead of dying when the cursor slips out, and the picture is never
+  distorted. Trade, said plainly: a wider screen gets bars, not a wider view,
+  so an ultrawide player sees no more world than a 16:9 one (fair for a co-op
+  game where players compare screens; a wider view can be a later call).
+  Strategic Crunch, Comradery, Creative Builds: no rule changed.
+- **Why:** stretching distorts the sprites and the telegraphs; showing more
+  world on wide screens changes what a player can see and plan around, which
+  is a balance decision this change should not make. A confined cursor is
+  what the genre does for edge scroll. Confining only while the unlocked
+  camera plays means menus, other windows and Alt+Tab are never fought over.
+- **Status:** Built, needs review
+- **Where:** `include/Letterbox.h`, `src/Window.cpp`, `src/InputSystem.cpp`,
+  `src/UISystem.cpp`, `src/PresentationLayer.cpp`, `src/TileRenderer.cpp`,
+  `src/imgui_backends/` (viewport and mouse offset), `tests/test_letterbox.cpp`
+
 ## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
 - **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the
   browser build, a hosted server and the balance sim. It ships untuned. The
