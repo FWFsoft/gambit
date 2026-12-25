@@ -90,6 +90,20 @@ anim JeffTreads discharge 312 12 20 0
 anim JeffTreads transform 408 10 20 0
 anim JeffTreads hit 488 6 20 0
 anim JeffTreads death 536 12 12 0
+actor Judas assets/sprites/actors/Judas.png 220 190 110 150 29 1 smooth
+anim Judas idle 0 12 6 1
+anim Judas run 96 10 12 1
+anim Judas coil 176 6 8 1
+anim Judas stalk 224 8 10 1
+anim Judas draw 288 8 16 0
+anim Judas sheathe 352 9 15 0
+anim Judas hilt 424 6 18 0
+anim Judas sheath 472 6 18 0
+anim Judas silence 520 24 6 0
+anim Judas unmoved 712 4 6 1
+anim Judas mark 744 6 14 0
+anim Judas hit 792 5 20 0
+anim Judas death 832 12 12 0
 actor Kade assets/sprites/actors/Kade.png 176 156 88 128 28 1 smooth
 anim Kade idle 0 12 8 1
 anim Kade beam_charge 96 14 12 0

@@ -21,6 +21,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-25: Judas has a body in the game
+- **Decision:** his sprite replaces the red capsule, with 13 clips. He holds
+  the loaded stance for as long as he charges, and walks in it. R takes the
+  Dark Blade out, wipes it on his left forearm, raises it, and puts it away as
+  the wounds pay out. The auto drives the hilt in, then swings the sheaths.
+  He faces the way a cut will go from the press to the click, even while he
+  walks another way, and the burst of a release shows for 0.22 s before the
+  next charge covers it. His 14 icons are Noah's.
+- **Pillars:** Clarity: charging, the long sheathe, R and Unmoved each have a
+  pose of their own, and the sheathe and R follow the server's clock, so the
+  click is seen when the damage lands. Creative Builds: neutral.
+- **Why:** the blade is held out from his body in R because it is dark red and
+  vanished against the cape. The fall and the jog's legs are Isaac's takes
+  rather than new ones; the hat, cape and pinned sword make them his. Weakens
+  Clarity a little: he slides if he walks during R, which has no walking clip,
+  and the silhouette check calls him a look-alike of 17 others (Lilith closest,
+  0.80); his red cape and pale hat are what tell him apart.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/judas.py`, `src/ArenaView.cpp`,
+  `assets/ui/abilities/judas_*.png`, `docs/design/judas-mixamo-list.md`
+
 ## 2026-12-25: Judas's blade is a flash; his stance is the wind-up
 - **Decision:** the draw never shows a sword. He charges in a low, wide stance
   with his fist on the hilt, bursts forward over his front knee, and the blade
@@ -36,7 +57,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   dossier agrees that the swords "normally appear only as flashes". It also
   said "no stance poses"; this replaces that. Risk to Clarity: with no swing to
   read, the flash has to match each technique's hit area.
-- **Status:** Direction accepted (Noah). Poses need review; not in the game yet
+- **Status:** Direction accepted (Noah). Stance accepted (Noah)
 - **Where:** `tools/sprite_forge/actors/judas.py`, `art/models/Judas.fit.json`
 
 ## 2026-12-24: Ground shapes hit where they are drawn, all of them

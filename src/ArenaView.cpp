@@ -689,6 +689,9 @@ void ArenaView::drawActorFrame(ImDrawList* dl, const ActorSheet& sheet,
 
 namespace {
 
+// How long a release holds the screen before the next charge may cover it.
+constexpr float JUDAS_BURST_SECONDS = 0.22f;
+
 // Which clip an ability plays. Characters alternate hands on repeat casts.
 std::string actionClip(const std::string& character, int slot,
                        uint32_t castCount, bool alt, uint8_t variant) {
@@ -816,6 +819,16 @@ std::string actionClip(const std::string& character, int slot,
       return "get_up";
     default:
       return "";
+    }
+  }
+  if (character == "Judas") {
+    // Charging, the draw, the long sheathe, R and Unmoved play from his phase
+    // (JUDAS_DOSSIER.md); these are the rest.
+    using S = Arena::AbilitySlot;
+    switch (static_cast<S>(slot)) {
+      case S::Primary: return variant == 1 ? "sheath" : "hilt";
+      case S::ShiftE: return "mark";      // Inherit
+      default: return "";
     }
   }
   if (character == "Suds") {
@@ -2847,6 +2860,42 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     aimDX = view.castDirX;
     aimDY = view.castDirY;
   }
+  // Judas's cut goes where he aimed when he pressed it, so he faces that way
+  // from the press to the click, wherever he walks.
+  if (state.characterId == Arena::CharacterId::Judas) {
+    using Arena::Tuning::JudasPhase;
+    JudasView& jv = judasViews[state.playerId];
+    const JudasPhase was = Arena::Tuning::judasPhase(jv.mode);
+    const JudasPhase now = Arena::Tuning::judasPhase(state.kitMode);
+    using S = Arena::AbilitySlot;
+    if (view.castCount != jv.castCount) {
+      jv.castCount = view.castCount;
+      const auto slot = static_cast<S>(view.castSlot);
+      const bool plainDraw = slot == S::Secondary && was == JudasPhase::Idle;
+      if (plainDraw) jv.drawAt = timeSeconds;
+      if (plainDraw ||
+          (now == JudasPhase::Preparing &&
+           view.castSlot == Arena::Tuning::judasSlot(state.kitMode))) {
+        jv.dirX = view.castDirX;
+        jv.dirY = view.castDirY;
+      }
+    }
+    // Released, by Q or by a parry: the charge ended or a new one began. A
+    // full one goes to the sheathe instead; a stun drops it with no cut.
+    if (was == JudasPhase::Preparing && !stunned &&
+        (now == JudasPhase::Idle ||
+         (now == JudasPhase::Preparing && state.kitMeter < jv.meter))) {
+      jv.drawAt = timeSeconds;
+    }
+    jv.mode = state.kitMode;
+    jv.meter = state.kitMeter;
+    if (!dead && (now == JudasPhase::Preparing || now == JudasPhase::Sheathing ||
+                  timeSeconds - jv.drawAt < JUDAS_BURST_SECONDS)) {
+      acting = true;
+      aimDX = jv.dirX;
+      aimDY = jv.dirY;
+    }
+  }
   if (acting && std::abs(aimDX) + std::abs(aimDY) >= 0.5f) {
     facing.faceX = aimDX;
     facing.faceY = aimDY;
@@ -3117,6 +3166,42 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
           elapsed = timeSeconds - wv.since;
           anim.clip.clear();
         }
+      }
+    }
+    if (!clip && !dead && state.characterId == Arena::CharacterId::Judas) {
+      // How far through the phase he is comes from the server (kitMeter), so
+      // the click is seen when the wounds pay out.
+      using Arena::Tuning::JudasPhase;
+      const float through = state.kitMeter / 200.0f;
+      const auto along = [&](const char* name) {
+        clip = actor->find(name);
+        if (clip)
+          elapsed = through * 0.999f * static_cast<float>(clip->frames) / clip->fps;
+      };
+      switch (Arena::Tuning::judasPhase(state.kitMode)) {
+        case JudasPhase::Preparing:
+          clip = actor->find(moving ? "stalk" : "coil");
+          elapsed = view.animTime;
+          break;
+        case JudasPhase::Sheathing: along("sheathe"); break;
+        case JudasPhase::Silence: along("silence"); break;
+        case JudasPhase::Unmoved:
+          clip = actor->find("unmoved");
+          elapsed = view.animTime;
+          break;
+        case JudasPhase::Idle: break;
+      }
+      // The burst of a release is always seen, even when the next charge or
+      // an auto follows at once; the way back up only if nothing does.
+      const JudasPhase phase = Arena::Tuning::judasPhase(state.kitMode);
+      const float since = timeSeconds - judasViews[state.playerId].drawAt;
+      const ActorAnim* draw = actor->find("draw");
+      if (draw && (phase == JudasPhase::Idle || phase == JudasPhase::Preparing) &&
+          since < (clip || !anim.clip.empty()
+                       ? JUDAS_BURST_SECONDS
+                       : static_cast<float>(draw->frames) / draw->fps)) {
+        clip = draw;
+        elapsed = since;
       }
     }
     const bool gravonDrawn =

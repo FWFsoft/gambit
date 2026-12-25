@@ -273,29 +273,210 @@ def draw_keys(blade=OWL):
     return {"coil": load, "burst": burst, "click": click}
 
 
+# ---- the rest of the kit ----------------------------------------------------
+# Legs and falls come from takes already in the repo (Isaac's: the joint
+# angles mean the same on any fitted body). His hands are set here.
+
+FOOT = 0.169           # ankle height with the foot flat
+
+
 def take(name):
     import json
-    with open(os.path.join(h.REPO, f"art/models/mocap/Judas_{name}.json")) as f:
+    with open(os.path.join(h.REPO, f"art/models/mocap/{name}.json")) as f:
         return json.load(f)["frames"]
 
 
+def from_take(frames, u, drop=None):
+    """The control for the frame `u` (0..1) of a take, in place. `drop` is
+    the height it is lowered by; by default the lower foot is put down."""
+    fr = frames[int(round(u * (len(frames) - 1)))]
+    c = rig().control({j: tuple(v) for j, v in fr["pose"].items()},
+                      (0.0, 0.0, fr["offset"][2]))
+    if drop is None:
+        drop = min(c["foot_L"][2], c["foot_R"][2]) - FOOT
+    c["offset"] = (0.0, 0.0, c["offset"][2] - drop)
+    for part in ("hand", "elbow", "foot", "knee"):
+        for side in "LR":
+            x, y, z = c[f"{part}_{side}"]
+            c[f"{part}_{side}"] = (x, y, z - drop)
+    return c
+
+
+def run_keys(count=10):
+    """A heavy, level jog. The left hand pins the sheaths; the right swings
+    low. Toes point where he is going."""
+    frames, out = take("Isaac_slow_run"), []
+    lows = [min(c["foot_L"][2], c["foot_R"][2]) - FOOT
+            for c in (from_take(frames, i / count, 0.0) for i in range(count))]
+    for i in range(count):
+        c = from_take(frames, i / count, min(lows))
+        for side in "LR":
+            c[f"footrot_{side}"] = (c[f"footrot_{side}"][0], 0.0, 0.0)
+        # His hat stays level: composed, even running.
+        c["neck"], c["head"] = (-2, 0, 0), (-4, 0, 0)
+        c = dict(c, **{"j:belt": (30, 0, -26), "elbow_L": STAND["elbow_L"]},
+                 **curl("R", 0.6))
+        out.append(key(rest_hand(c)))
+    return out
+
+
+def stalk_keys(count=8):
+    """Walking while a technique charges: the loaded stance, carried forward
+    without rising. Each foot slides back flat, then lifts just clear."""
+    out = []
+    for i in range(count):
+        c = {}
+        for side, x, phase in (("R", -0.17, 0.0), ("L", 0.19, 0.5)):
+            p = (i / count + phase) % 1.0
+            if p < 0.6:                      # planted, passing under him
+                y, z, pitch = -0.36 + 0.70 * p / 0.6, 0.0, 18.0 * max(0, p / 0.6 - 0.7)
+            else:                            # swinging through, low
+                q = (p - 0.6) / 0.4
+                y, z = 0.34 - 0.70 * q * q * (3 - 2 * q), 0.085 * np.sin(np.pi * q)
+                pitch = 20.0 * (1 - q) - 10.0 * q
+            c[f"foot_{side}"] = (x, y, FOOT + z + 0.0016 * max(0.0, pitch))
+            c[f"footrot_{side}"] = (pitch, 0, 0)
+            c[f"knee_{side}"] = (x * 4.0, -5, 0.6)
+        bob = 0.012 * np.cos(4 * np.pi * i / count)
+        out.append(key(standing(), grip=OWL, offset=(0.0, -0.02, -0.17 + bob),
+                       hips=(14, 0, 24), abdomen=(12, -2, 8), chest=(8, -4, 8),
+                       neck=(-7, 3, -14), head=(-9, 3, -22),
+                       elbow_L=(3.0, 4.0, 1.6), elbow_R=(-3.6, -3.0, 1.6),
+                       **{"j:belt": (46, 0, -30)}, **c))
+    return out
+
+
+def strike_keys():
+    """The auto: he hits with what is still sheathed. The hilt is driven
+    straight into them; the next swing turns the sheaths round into them."""
+    load = coil(OWL)
+    hilt = key(load, grip=OWL, offset=(0.0, -0.20, -0.17),
+               hips=(14, 0, 6), abdomen=(10, -2, 4), chest=(8, -3, 6),
+               neck=(-10, 0, -6), head=(-12, 0, -8),
+               foot_R=(-0.18, -0.46, FOOT), footrot_R=(0, 0, 0),
+               foot_L=(0.24, 0.36, 0.21), footrot_L=(20, 0, 26), knee_L=(1.5, -5, 0.2),
+               **{"j:belt": (34, 0, -20)})
+    wind = key(load, grip=OWL, offset=(0.0, 0.04, -0.13),
+               hips=(8, 0, 40), abdomen=(8, 0, 8), chest=(6, 0, 8),
+               neck=(-4, 0, -20), head=(-6, 0, -30),
+               foot_L=(0.24, 0.26, 0.18), footrot_L=(4, 0, 40))
+    swing = dict(load, offset=(0.0, -0.10, -0.16),
+                hips=(10, 0, -46), abdomen=(8, 0, -10), chest=(6, 0, -8),
+                neck=(-4, 0, 22), head=(-6, 0, 34),
+                hand_R=(-0.46, 0.16, 1.10), elbow_R=(-3.0, 3.0, 1.0), wrist_R=(0, 0, 0),
+                foot_R=(-0.22, -0.20, FOOT), footrot_R=(0, 0, -30),
+                foot_L=(0.18, 0.12, FOOT), footrot_L=(4, 0, -16), knee_L=(1.0, -5, 0.4),
+                **{"j:belt": (58, 0, 28)}, **curl("R", 0.4))
+    swing = key(rest_hand(swing))
+    return {"load": wind, "hilt": hilt, "swing": swing}
+
+
+def silence_keys():
+    """R: the only time a blade is seen for long. He draws the Dark Blade,
+    lays it on the inside of his left forearm, wipes it once from guard to
+    tip, looks at it, and puts it away. Nothing else moves."""
+    calm = dict(standing(), offset=(0.0, 0.0, -0.02))
+    calm["hips"], calm["head"] = (0, 0, 4), (12, 0, 4)
+    arm = {"hand_L": (0.12, -0.46, 1.34), "elbow_L": (4.0, -1.0, -1.6),
+           "wrist_L": (0, 0, 0)}
+    arm.update(curl("L", 0.35))
+    out_ = key(calm, blade=DARK, point=(-0.75, -0.55, 0.10), edge=(0, 0, -1),
+               hand_R=(-0.42, -0.36, 1.26), elbow_R=(-4.0, 1.0, 0.4))
+    lay = key(calm, blade=DARK, point=(0.90, -0.42, 0.10), edge=(0, -1, 0),
+              hand_R=(-0.16, -0.50, 1.36), elbow_R=(-4.0, 0.5, 0.6), **arm)
+    wipe = key(calm, blade=DARK, point=(0.90, -0.42, 0.10), edge=(0, -1, 0),
+               hand_R=(-0.44, -0.36, 1.33), elbow_R=(-4.0, 1.5, 0.4), **arm)
+    look = key(calm, blade=DARK, point=(-0.50, -0.22, 0.84), edge=(0, -1, 0),
+               hand_R=(-0.50, -0.30, 1.30), elbow_R=(-4.0, 1.0, -0.4),
+               head=(6, 0, -26))
+    grip = key(calm, grip=DARK, elbow_L=(3.0, 4.0, 1.4), elbow_R=(-3.6, -3.0, 1.0),
+               hips=(6, 0, 18), abdomen=(6, 0, 6), chest=(4, 0, 8),
+               head=(12, 0, -14), **{"j:belt": (34, 0, -28)})
+    return {"grip": grip, "out": out_, "lay": lay, "wipe": wipe, "look": look}
+
+
+def still_keys():
+    """Unmoved: square, upright, both hands on the sword. Let them come."""
+    a = key(standing(), grip=OWL, offset=(0.0, 0.0, -0.09),
+            hips=(4, 0, 12), abdomen=(5, 0, 6), chest=(4, 0, 6),
+            neck=(0, 0, -8), head=(2, 0, -14),
+            foot_L=(0.31, -0.02, FOOT), footrot_L=(0, 0, 24), knee_L=(2.4, -5, 0.6),
+            foot_R=(-0.31, -0.02, FOOT), footrot_R=(0, 0, -20), knee_R=(-2.4, -5, 0.6),
+            elbow_L=(3.0, 4.0, 1.4), elbow_R=(-3.6, -3.0, 1.0),
+            **{"j:belt": (38, 0, -30)})
+    b = key(a, grip=OWL, offset=(0.0, 0.0, -0.098), chest=(3, 0, 6))
+    return a, b
+
+
+def mark_key():
+    """Inherit: one hand lifted toward the one he has chosen."""
+    return key(standing(), hand_R=(-0.16, -0.62, 1.44), elbow_R=(-3.0, 0.5, -1.5),
+               hips=(2, 0, 16), chest=(3, 0, 4), head=(4, 0, -14),
+               **curl("R", 0.1))
+
+
 def animation():
-    """The starting point: every key placed by hand (draw_keys), as data the
-    pose editor can open."""
+    """The starting point: every key placed by hand, as data the pose editor
+    can open."""
     b = anim.Builder()
     still = (0, 0, 0)
+
+    def clip(name, frames, fps, loop, *keys):
+        b.clip(name, frames, fps, loop, 0.0,
+               [(k[0], k[1], k[2] if len(k) > 2 else "smooth", still) for k in keys])
+
     rest = key(standing())
     b.control(rest, "standing")
     breath = key(rest_hand(dict(rest, offset=(0.0, 0.0, -0.004), abdomen=(1, 0, -3),
                                 chest=(-1, 0, -4), head=(4, 0, -3))))
-    b.clip("idle", 12, 6, True, 0.0, [
-        (0, rest, "smooth", still), (6, breath, "smooth", still),
-        (12, rest, "smooth", still)])
+    clip("idle", 12, 6, True, (0, rest), (6, breath), (12, rest))
+    run = run_keys()
+    clip("run", 10, 12, True, *[(i, k, "linear") for i, k in enumerate(run + run[:1])])
+
     k = draw_keys(OWL)
-    b.clip("draw", 8, 16, False, 0.0, [
-        (0, k["coil"], "smooth", still), (1, k["burst"], "linear", still),
-        (3, k["burst"], "linear", still), (5, k["click"], "smooth", still),
-        (7, k["click"], "smooth", still)])
+    tense = key(k["coil"], grip=OWL, offset=(0.02, 0.108, -0.262))
+    clip("coil", 6, 8, True, (0, k["coil"]), (3, tense), (6, k["coil"]))
+    walk = stalk_keys()
+    clip("stalk", 8, 10, True, *[(i, c, "linear") for i, c in enumerate(walk + walk[:1])])
+    clip("draw", 8, 16, False, (0, k["coil"]), (1, k["burst"], "linear"),
+         (3, k["burst"], "linear"), (5, k["click"]), (7, k["click"]))
+    # The long sheathe after a full cast, 0.6 s: he does not hurry it.
+    clip("sheathe", 9, 15, False, (0, k["burst"]), (3, k["burst"], "linear"),
+         (7, k["click"]), (8, k["click"]))
+
+    hit = strike_keys()
+    clip("hilt", 6, 18, False, (0, k["coil"]), (1, hit["hilt"], "linear"),
+         (3, hit["hilt"], "linear"), (5, rest))
+    clip("sheath", 6, 18, False, (0, hit["load"]), (2, hit["swing"], "linear"),
+         (3, hit["swing"], "linear"), (5, rest))
+
+    q = silence_keys()
+    clip("silence", 24, 6, False, (0, q["grip"]), (1, q["out"], "linear"),
+         (3, q["lay"]), (5, q["lay"], "linear"), (12, q["wipe"]), (14, q["look"]),
+         (19, q["look"], "linear"), (21, q["grip"], "linear"), (23, q["grip"]))
+    a, c = still_keys()
+    clip("unmoved", 4, 6, True, (0, a), (2, c), (4, a))
+    mark = mark_key()
+    clip("mark", 6, 14, False, (0, rest), (2, mark, "out"), (4, mark), (5, rest))
+
+    # Knocked back on his heel, hat and all; the left hand never leaves.
+    knock = key(rest_hand(dict(rest, offset=(0.0, 0.07, -0.05), hips=(-8, 0, -4),
+                               abdomen=(-10, 0, -4), chest=(-8, 0, -6),
+                               neck=(12, 0, 4), head=(14, 0, 6),
+                               hand_R=(-0.42, -0.16, 1.20), elbow_R=(-3.0, 2.0, 0.6),
+                               foot_R=(-0.20, 0.20, FOOT))))
+    clip("hit", 5, 20, False, (0, rest), (1, knock, "linear"), (2, knock, "linear"),
+         (4, rest))
+    fall = take("Isaac_death")
+    low = min(from_take(fall, 0.0, 0.0)[f"foot_{s}"][2] for s in "LR") - FOOT
+    # The take starts side-on: turn it so he falls away from what he faced.
+    turn = (0, 0, STAND["hips"][2] - fall[8]["pose"]["hips"][2])
+    keys = [(0, rest, "smooth", still)]
+    for i in range(1, 12):
+        c = from_take(fall, 0.08 + 0.92 * i / 11, low)
+        keys.append((i, key(dict(c, **{"j:belt": STAND["j:belt"]}, **curl("L", 0.4),
+                                 **curl("R", 0.4))), "linear", turn))
+    b.clip("death", 12, 12, False, 0.0, keys)
     return b.data()
 
 

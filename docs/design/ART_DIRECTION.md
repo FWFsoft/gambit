@@ -341,6 +341,11 @@ palm forward, fist chambered.
 war paint over orange skin, a short mohawk, camo cargo pants and boots.
 Hunched forward, arms hanging wide, mouth open in a roar.
 
+**Judas: the hat and the cape.** A wide straw hat over a long ragged
+red-lined cape, white armour under it, two samurai swords on the left hip
+with a hand always on them. Upright and still at rest; low, wide and loaded
+while he charges. A blade is seen only in R, held clear of the cape.
+
 **Zephyr: the speaker pack.** A white-haired wind monk in goggles, a
 high-collared navy vest, turbine gauntlets and a long ragged violet robe.
 The pack of six orange turbine speakers on his back is a square block
