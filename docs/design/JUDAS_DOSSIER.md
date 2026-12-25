@@ -19,9 +19,11 @@ These replace the "candidate" rows in 4 and 4.2. Noah's words, lightly trimmed:
   interrupting preparation or sheathing recovery.
 - **Shift+F, Still Water:** parry an incoming attack, automatically executing
   his currently prepared technique as a Perfect Draw and granting Mastery.
+- **Auto:** he strikes with the hilt or the sheathed sword. Built as one strike
+  every 1.2 s between techniques, taking turns, with no Mastery and no global
+  cooldown.
 
-Still open: the auto attack. The numbers in `include/config/JudasConfig.h`
-are placeholders, not Noah's.
+The numbers in `include/config/JudasConfig.h` are placeholders, not Noah's.
 
 
 Judas — The Fallen Ronin

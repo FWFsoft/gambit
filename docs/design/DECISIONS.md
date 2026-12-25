@@ -52,29 +52,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `SHIP_*` in `include/ArenaData.h`, `tests/test_ground.cpp`,
   `tests/test_crew_dodge.cpp`
 
-## 2026-12-24: Judas, the Fallen Ronin: eleven of his twelve buttons
-- **Decision:** Judas is playable with the Art of the Draw and every button
-  but the auto attack, from Noah's dossier and his Shift row. Where the design
-  gives no rule, the prototype picks one: Shift+Q also draws, so Shift can
-  stay held; Still Water only works while preparing, and is worth at least a
-  golden draw; Unmoved roots him for 1.5 s, takes 60% off, and a stun or dash
-  ends it with no answer; Drift is refused during Moment of Silence and
-  Unmoved; Parting Heaven has no reflection; Inherit splits what is owed among
-  up to 4 enemies, keeps each owner's name on the damage and never copies it.
+## 2026-12-24: Judas, the Fallen Ronin: all twelve buttons and his auto
+- **Decision:** Judas is playable with the Art of the Draw, every button in
+  Noah's dossier and Shift row, and an auto attack: he strikes with the hilt
+  or the sheathed sword, taking turns, only between techniques, with no
+  Mastery and no global cooldown. Where the design gives no rule, the
+  prototype picks one: Shift+Q also draws, so Shift can stay held; Still Water
+  only works while preparing, and is worth at least a golden draw; Unmoved
+  roots him for 1.5 s, takes 60% off, and a stun or dash ends it with no
+  answer; Drift is refused during Moment of Silence and Unmoved; Parting
+  Heaven has no reflection; Inherit splits what is owed among up to 4 enemies,
+  keeps each owner's name on the damage and never copies it. All his areas lie
+  flat on the ground and are about 15% wider, like the instance crew's.
 - **Pillars:** Comradery: he cashes in allies' wounds and the damage stays
   theirs, and Parting Heaven covers whoever stands beside him. Creative
   Builds: any kit that wounds or poisons feeds him. Strategic Crunch: early,
   golden, late or full is a choice on every cast. Clarity: a draw bar over his
   head with the golden window marked.
 - **Why:** all damage, ranges and most cooldowns are placeholders; the
-  dossier has none. F uses the 6 s cooldown it recommends. Works against
-  Clarity for now: he has no art, ability icons or wound preview on enemy
-  health bars. Unmoved could tread on Defenders; its long cooldown and root
-  are there for that.
-- **Sims (8 seeds, CPU crew, instance route):** in Mina's seat 7 of 8 runs
-  won, 1.25 deaths a run, Judas 234 DPS. In Zephyr's seat 4 of 8 won, 3.50
-  deaths a run, Judas 254 DPS. Too few runs to tune from; nothing was tuned.
-- **Status:** Built, needs review. Open for Noah: the auto attack.
+  dossier has none. F's cooldown is 5.5 s, not the 6 s the dossier recommends:
+  6 fits its 8 s cycle with nothing to spare, so one late tick lost a whole
+  Sever. Works against Clarity for now: he has no art, ability icons or wound
+  preview on enemy health bars. Unmoved could tread on Defenders; its long
+  cooldown and root are there for that.
+- **Sims (40 runs a seat, CPU crew, instance route):** in Mina's seat 34 of 40
+  won, 0.98 deaths a run, Judas 273 damage per second. In Zephyr's seat 30 of
+  40 won, 1.50 deaths, 189 damage per second. The usual crew on the same
+  branch wins 73 of 80 with 0.46 deaths, and Mina does 218. So he hits hardest
+  of anyone in her seat and the crew still dies more. Nothing was tuned.
+- **Status:** Built, needs review. The auto is Noah's idea; its numbers are
+  not.
 - **Where:** `src/JudasKit.cpp`, `include/config/JudasConfig.h`,
   `src/JudasPilot.cpp`, `tests/test_judas_kit.cpp`
 
