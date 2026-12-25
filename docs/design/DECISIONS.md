@@ -21,6 +21,23 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-25: Training runs offline (checked, nothing to build)
+- **Decision:** no code change. Training from the lobby already runs with no
+  server and no network: a client that finds no server on this machine runs
+  the server in-process, and Training relaunches it as `--embedded --training`.
+  Checked end to end with nothing on port 1234. Tutorial is still locked
+  (`LobbyScreen::tutorialReady` is false; no tutorial exists), so only
+  Training is covered. PLAYTEST.md now says so. Direct still uses the real host.
+- **Pillars:** Strategic Crunch and Creative Builds: a tester can practice
+  kits between sessions without finding a host. Clarity: the lobby says what
+  is locked.
+- **Why:** the ask was to build offline Training; reading the code showed it
+  was built. Alternative rejected: a second code path for "offline", which
+  would only duplicate `--embedded`.
+- **Status:** Built, needs review
+- **Where:** PLAYTEST.md, this entry; behaviour is in src/client_main.cpp,
+  include/LobbyScreen.h, src/SoloLaunch.cpp
+
 ## 2026-12-25: Combat words never overlap each other or a banner
 - **Decision:** the words drawn in the world (BREAK xN, STAGGERED, SHATTER,
   IMMUNE, "can't cast", the Diver's warning...) are laid out on screen, oldest
