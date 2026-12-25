@@ -2937,20 +2937,20 @@ class ZephyrKit : public Kit {
   static constexpr float SPELL_RANGE = 400.0f;
   static constexpr float SNAP = 150.0f;           // cursor slack for a target
   static constexpr float SQUALL_SPEED = 450.0f;
-  static constexpr float TAILWIND_RADIUS = 500.0f;
+  static constexpr float TAILWIND_RADIUS = 575.0f;
   static constexpr float TAILWIND_HOLD_MS = 10000.0f;
   static constexpr float TAILWIND_STEP_MS = 2000.0f;
   static constexpr float HURRICANE_MS = Arena::Tuning::ZEPHYR_HURRICANE_MS;
-  static constexpr float HURRICANE_RADIUS = 450.0f;
+  static constexpr float HURRICANE_RADIUS = 520.0f;
   static constexpr float HURRICANE_PULL = 40.0f;  // px per second
   static constexpr float CELL_MS = Arena::Tuning::ZEPHYR_CELL_MS;
-  static constexpr float CELL_RADIUS = 300.0f;
+  static constexpr float CELL_RADIUS = 345.0f;
   static constexpr float CELL_STORE = 0.5f;       // of the poise it takes
   static constexpr float CALM_MS = Arena::Tuning::ZEPHYR_CALM_MS;
   static constexpr float FRONT_MS = 8000.0f;
   static constexpr float FRONT_MULT = 1.3f;
-  static constexpr float THUNDERCLAP_RADIUS = 260.0f;
-  static constexpr float UPDRAFT_RADIUS = 120.0f;
+  static constexpr float THUNDERCLAP_RADIUS = 300.0f;
+  static constexpr float UPDRAFT_RADIUS = 140.0f;
   static constexpr float BREATH_RANGE = 560.0f;
   static constexpr float BREATH_SNAP = 170.0f;
 
@@ -3259,7 +3259,7 @@ class ZephyrKit : public Kit {
         spend(self, W);
         float x, y;
         aimPoint(ctx, 460.0f, x, y);
-        const float radius = 140.0f + 100.0f * ctx.charge;
+        const float radius = 160.0f + 115.0f * ctx.charge;
         AbilitySystem::Zone swirl;
         swirl.ownerId = selfId;
         swirl.x = x;
@@ -3315,7 +3315,7 @@ class ZephyrKit : public Kit {
                         targetId](AbilitySystem::Projectile& p) {
           Player* z = me(*s, selfId, epoch);
           if (!z) return;
-          const float radius = 100.0f + 20.0f * static_cast<float>(st);
+          const float radius = 115.0f + 23.0f * static_cast<float>(st);
           s->fxBurst(p.x, p.y, radius * 0.7f, VfxTheme::Wind);
           s->fxRing(p.x, p.y, radius, VfxTheme::Wind);
           s->enemiesInCircle(p.x, p.y, radius, [&](Enemy& enemy) {
@@ -3349,7 +3349,7 @@ class ZephyrKit : public Kit {
         float endY = self.y + ctx.dirY * distance;
         sys.clampToWorld(endX, endY);
         sys.fxDashTrail(self.x, self.y, endX, endY, VfxTheme::Wind);
-        sys.enemiesInLine(self.x, self.y, endX, endY, 30.0f, [&](Enemy& enemy) {
+        sys.enemiesInLine(self.x, self.y, endX, endY, 35.0f, [&](Enemy& enemy) {
           hurt(sys, selfId, enemy, 10.0f);
         });
         sys.dashPlayer(self, ctx.dirX, ctx.dirY, distance, 180.0f, true);
@@ -3434,8 +3434,8 @@ class ZephyrKit : public Kit {
         sys.dashPlayer(self, dx / dd, dy / dd, go, 200.0f, true);
         sys.applyToPlayer(*ally, EffectType::Haste, 2, selfId, 4000.0f);
         const float ax = ally->x, ay = ally->y;
-        sys.fxRing(ax, ay, 120.0f, VfxTheme::Wind);
-        sys.enemiesInCircle(ax, ay, 120.0f, [&](Enemy& enemy) {
+        sys.fxRing(ax, ay, 140.0f, VfxTheme::Wind);
+        sys.enemiesInCircle(ax, ay, 140.0f, [&](Enemy& enemy) {
           if (!immovable(enemy)) sys.knockbackEnemy(enemy, ax, ay, 100.0f);
         });
         break;
@@ -3636,12 +3636,12 @@ class MinaKit : public Kit {
   static constexpr float PERFECT_EARLY_MS = 150.0f;  // before it lands
   static constexpr float PERFECT_LATE_MS = 200.0f;   // after
   static constexpr float BOOT_SPEED = 560.0f;     // the auto's mini ball
-  static constexpr float MINI_AUTO_DAMAGE = 10.0f, MINI_AUTO_RADIUS = 40.0f;
-  static constexpr float MINI_KICK_DAMAGE = 14.0f, MINI_KICK_RADIUS = 60.0f;
+  static constexpr float MINI_AUTO_DAMAGE = 10.0f, MINI_AUTO_RADIUS = 46.0f;
+  static constexpr float MINI_KICK_DAMAGE = 14.0f, MINI_KICK_RADIUS = 70.0f;
   // Cashing in.
   static constexpr float BLAST_DAMAGE = 20.0f;    // + BLAST_PER_HEAT x Heat
   static constexpr float BLAST_PER_HEAT = 10.0f;
-  static constexpr float GOLAZO_REACH = 300.0f;   // allies Empowered at 10
+  static constexpr float GOLAZO_REACH = 345.0f;   // allies Empowered at 10
   static constexpr float REFORM_MS = 1200.0f;     // a new ball, cold
   static constexpr float PENALTY_RANGE = 560.0f;
   // Penalty: an execute. Reads the ball's Heat, never spends it.
@@ -3658,17 +3658,17 @@ class MinaKit : public Kit {
   static constexpr int SCATTER_BALLS = 5, SCATTER_MINIS = 3;
   static constexpr float SCATTER_DAMAGE = 10.0f;  // + SCATTER_PER_HEAT each
   static constexpr float SCATTER_PER_HEAT = 6.0f;
-  static constexpr float SCATTER_RADIUS = 60.0f;
+  static constexpr float SCATTER_RADIUS = 70.0f;
   static constexpr float SCATTER_REACH = 450.0f;
   // Stick, Bicycle Kick, Call for It.
   static constexpr float STICK_RANGE = 560.0f;
-  static constexpr float MINI_STICKY_DAMAGE = 30.0f, MINI_STICKY_RADIUS = 70.0f;
+  static constexpr float MINI_STICKY_DAMAGE = 30.0f, MINI_STICKY_RADIUS = 80.0f;
   static constexpr float MINI_STICKY_MS = 1000.0f;
   static constexpr float BICYCLE_BACK = 160.0f;
-  static constexpr float MINE_DAMAGE = 30.0f, MINE_RADIUS = 80.0f;
-  static constexpr float MINE_TRIGGER = 50.0f, MINE_MS = 6000.0f;
+  static constexpr float MINE_DAMAGE = 30.0f, MINE_RADIUS = 92.0f;
+  static constexpr float MINE_TRIGGER = 58.0f, MINE_MS = 6000.0f;
   static constexpr float RECALL_DAMAGE = 15.0f;   // + 2 x Heat, on the way
-  static constexpr float RECALL_HALF_WIDTH = 30.0f;
+  static constexpr float RECALL_HALF_WIDTH = 35.0f;
   // A ball stuck on by Stick: +1 Heat every STICK_HEAT_MS, and its blast
   // +STICK_RAMP a second, up to STICK_RAMP_MAX.
   static constexpr float STICK_HEAT_MS = 1500.0f;
@@ -4558,7 +4558,7 @@ class MinaKit : public Kit {
         const int n = with ? SCATTER_BALLS : SCATTER_MINIS;
         const float damage = with ? SCATTER_DAMAGE + SCATTER_PER_HEAT * s.heat
                                   : MINI_KICK_DAMAGE;
-        const float radius = with ? SCATTER_RADIUS : 45.0f;
+        const float radius = with ? SCATTER_RADIUS : 52.0f;
         const float base = std::atan2(ctx.dirY, ctx.dirX);
         const float spread = 0.9f;  // the fan, radians
         for (int i = 0; i < n; i++) {
@@ -4817,7 +4817,7 @@ class VolgoreKit : public Kit {
   // The landing's shockwave: a straight strip rolling forward from him, the
   // way he leapt, out to his Reach plus this, this wide each side.
   static constexpr float E_WAVE_EXTRA = 60.0f;
-  static constexpr float E_WAVE_HALF_WIDTH = 50.0f;
+  static constexpr float E_WAVE_HALF_WIDTH = 58.0f;
   static constexpr float E_FRONT_HEAL = 0.05f;   // of max health, on cast
   static constexpr float E_HEAL_PER_HIT = 0.02f; // + E_HEAL_PER_HIT_FURY * f
   static constexpr float E_HEAL_PER_HIT_FURY = 0.04f;

@@ -949,7 +949,7 @@ constexpr float ROUND_SECONDS[ROUND_COUNT] = {150.0f, 165.0f, 180.0f};
 constexpr float ZONE_START_RADIUS[ROUND_COUNT] = {2000.0f, 2500.0f, 2900.0f};
 // The finale only: the boss arena's shield, deadly outside.
 constexpr float ZONE_DAMAGE_PER_SECOND = 0.05f;  // fraction of max health
-constexpr float BOSS_ZONE_RADIUS = 950.0f;
+constexpr float BOSS_ZONE_RADIUS = 1425.0f;  // on the ground
 // Juggernaut (issue #111): a Striker's hits cut its hide in full; anyone
 // else's glance off for this share of the damage unless it is staggered
 // (stunned, grappled or in the air). Once nobody has hit it for
@@ -1312,8 +1312,10 @@ constexpr int SHIP_TIER_COST[SHIP_TIER_COUNT] = {0, 30, 50};
 constexpr float SHIP_TIER_MAX_HEALTH[SHIP_TIER_COUNT] = {1500.0f, 2000.0f,
                                                          2600.0f};
 // "Inside for the night", and where standing heals you.
-constexpr float SHIP_TIER_SAFE_RADIUS[SHIP_TIER_COUNT] = {420.0f, 480.0f,
-                                                          560.0f};
+// Ground lengths (Ground.h), like every ring round the ship: half of it up
+// and down the screen, so they are 1.5x what they were when drawn round.
+constexpr float SHIP_TIER_SAFE_RADIUS[SHIP_TIER_COUNT] = {630.0f, 720.0f,
+                                                          840.0f};
 // Standing by the ship patches you up (fraction of max health a second),
 // at the cost of time on the clock.
 // In the lobby the crew waits at the wreck: nobody walks out of the
@@ -1328,7 +1330,8 @@ constexpr float SHIP_START_HEALTH = SHIP_TIER_MAX_HEALTH[0] * 0.35f;
 // side of its centre): these reach just past its hull.
 constexpr float SHIP_RADIUS = 240.0f;  // enemies attack inside this
 // Walk anything you are hauling (scrap, a probe) inside this to deliver it.
-constexpr float SHIP_DROP_RADIUS = 300.0f;
+// 225 px down the screen: past the hull (about 187) with room to stand.
+constexpr float SHIP_DROP_RADIUS = 450.0f;
 constexpr float SHIP_REPAIR_PER_SCRAP = 18.0f;
 
 // Roof turrets. Each Derelict Turret objective the crew repairs stands one
@@ -1423,9 +1426,9 @@ constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
 constexpr float DEFENDER_PLATE = 0.5f;
 // Volgore (MPLUS_SPIKE.md). Pain p: missing health (0..1); in the red,
 // 1 + how full the red bar is (up to 2).
-constexpr float VOLGORE_REACH_MIN = 110.0f;  // at full health
-constexpr float VOLGORE_REACH_MAX = 250.0f;  // near death and in the red
-constexpr float VOLGORE_AUTO_RANGE = 110.0f;  // the auto: fixed, not Reach
+constexpr float VOLGORE_REACH_MIN = 125.0f;  // at full health
+constexpr float VOLGORE_REACH_MAX = 290.0f;  // near death and in the red
+constexpr float VOLGORE_AUTO_RANGE = 125.0f;  // the auto: fixed, not Reach
 constexpr int VOLGORE_AUTO_FURY = 5;          // Fury per auto that lands
 constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;    // +120% at p = 1
 constexpr float VOLGORE_SPEED_PER_PAIN = 0.5f;     // +50% attack speed at p = 1
@@ -1465,7 +1468,7 @@ constexpr float OFF_BALANCE_HEAVY_MS = 5000.0f;
 // The Playmaker sets the pack up; the Striker cashes it.
 constexpr float SHATTER_DAMAGE = 25.0f;        // the broken enemy
 constexpr float SHATTER_SPLASH_DAMAGE = 10.0f; // each mob around it
-constexpr float SHATTER_RADIUS = 160.0f;
+constexpr float SHATTER_RADIUS = 185.0f;
 constexpr float SHATTER_OPENING_MS = 2000.0f;
 constexpr float WINDED_DAMAGE = 0.85f;     // its hits
 constexpr float WINDED_ATTACK_RATE = 0.8f;  // its windups and recovery
@@ -1507,7 +1510,8 @@ constexpr float ISAAC_COMBAT_MS = 5000.0f;
 constexpr float ISAAC_DEVOTION_MAX = 5.0f;
 constexpr float ISAAC_LIGHT_MAX = 225.0f;  // was 150 (a human, 2026-12-10)
 // 330: 1.5x the first 220 (a human, 2026-12-09: "a bit too tiny").
-constexpr float ISAAC_LANTERN_RADIUS = 330.0f;
+// 380: +15% when it went flat on the ground (a human, 2026-12-24).
+constexpr float ISAAC_LANTERN_RADIUS = 380.0f;
 constexpr float ISAAC_LANTERN_REACH = 520.0f;   // how far he throws it
 // Kindle burns each enemy in the light for this share of its Light.
 constexpr float ISAAC_KINDLE_SMITE_SHARE = 0.2f;
@@ -1537,10 +1541,10 @@ constexpr float MINA_PENALTY_DAMAGE = 30.0f;
 constexpr float MINA_PENALTY_PER_HEAT = 12.0f;
 constexpr float MINA_EXECUTE_BELOW = 0.4f;
 constexpr float MINA_EXECUTE_MULT = 2.5f;
-constexpr float MINA_BLAST_RADIUS = 70.0f;
-constexpr float MINA_BLAST_RADIUS_PER_HEAT = 9.0f;
-constexpr float MINA_BIG_RADIUS = 140.0f;  // the Big One
-constexpr float MINA_BIG_RADIUS_PER_HEAT = 10.0f;
+constexpr float MINA_BLAST_RADIUS = 80.0f;
+constexpr float MINA_BLAST_RADIUS_PER_HEAT = 10.5f;
+constexpr float MINA_BIG_RADIUS = 160.0f;  // the Big One
+constexpr float MINA_BIG_RADIUS_PER_HEAT = 11.5f;
 constexpr uint8_t MINA_BALL_MASK = 0x07;
 constexpr uint8_t MINA_BALL_FEET = 0;       // at her feet: hers to kick
 constexpr uint8_t MINA_BALL_FLYING = 1;     // out, bouncing head to head

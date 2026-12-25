@@ -94,11 +94,8 @@ struct Objective {
   // Helper to check if a point is within deposit range
   bool isInDepositRange(float px, float py) const {
     if (!hasDepositPoint) return false;
-    // The ship's own rings are round to the screen; a pond's lies flat.
-    if (depositRadius > 0.0f) {
-      return std::hypot(px - depositX, py - depositY) <= depositRadius;
-    }
-    return Ground::dist(px, py, depositX, depositY) <= radius;
+    return Ground::dist(px, py, depositX, depositY) <=
+           (depositRadius > 0.0f ? depositRadius : radius);
   }
 
   // Get progress as a percentage (0.0 - 1.0)

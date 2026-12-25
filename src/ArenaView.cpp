@@ -1986,18 +1986,18 @@ void ArenaView::drawGround(ImDrawList* dl) {
   if (arena->hasMatch() && !trainingRoom) {
     ImVec2 ship = toScreen(match.shipX, match.shipY);
 
-    // (The ship's own rings stay round to the screen, as their checks are:
-    // the hull is solid, and a flat drop-off ring would lie inside it.)
     // Around the ship: where you need to be when the round ends, and in
     // the lobby the edge you can't walk past.
     if (phase == Arena::MatchPhase::Round ||
         phase == Arena::MatchPhase::Lobby) {
       float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 2.0f);
+      const int from = dl->VtxBuffer.Size;
       dl->AddCircle(ship,
                     Arena::Tuning::SHIP_TIER_SAFE_RADIUS[std::min<int>(
                         match.shipTier, Arena::Tuning::SHIP_TIER_COUNT - 1)],
                     IM_COL32(120, 255, 170, static_cast<int>(40 + 30 * pulse)),
                     72, 2.0f);
+      layOnGround(dl, from, ship.y);
     }
 
     // Field stations tonight (issue #45): the reach that opens the suit, in
@@ -2018,7 +2018,8 @@ void ArenaView::drawGround(ImDrawList* dl) {
     // has no zone (the crew roams and camps where night finds it).
     if (phase == Arena::MatchPhase::BossFight) {
       float radius = match.zoneRadius;
-      const float band = 2400.0f;
+      const float band = 4800.0f;  // off the screen, lying flat
+      const int from = dl->VtxBuffer.Size;
       dl->AddCircle(ship, radius + band * 0.5f, IM_COL32(20, 40, 120, 95), 96,
                     band);
       float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 3.0f);
@@ -2026,6 +2027,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       dl->AddCircle(ship, radius - 7.0f,
                     IM_COL32(160, 220, 255, static_cast<int>(60 + 60 * pulse)),
                     128, 2.0f);
+      layOnGround(dl, from, ship.y);
     }
   }
 
@@ -2046,6 +2048,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       ImVec2 ship = toScreen(match.shipX, match.shipY);
       float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 4.0f);
       float r = Arena::Tuning::SHIP_DROP_RADIUS;
+      const int from = dl->VtxBuffer.Size;
       dl->AddCircleFilled(ship, r, IM_COL32(255, 180, 70, 22 + 18 * pulse), 64);
       dl->AddCircle(ship, r, IM_COL32(255, 190, 90, 150 + 90 * pulse), 64,
                     4.0f);
@@ -2059,11 +2062,13 @@ void ArenaView::drawGround(ImDrawList* dl) {
             ImVec2(ship.x + std::cos(a) * in, ship.y + std::sin(a) * in),
             IM_COL32(255, 200, 110, 200), 3.0f);
       }
+      layOnGround(dl, from, ship.y);
       float px, py;
       localPosition(px, py);
       float dx = match.shipX - px, dy = match.shipY - py;
       float d = std::sqrt(dx * dx + dy * dy);
-      if (heavyLoad && d > r) {
+      if (heavyLoad &&
+          Ground::dist(px, py, match.shipX, match.shipY) > r) {
         // A chevron at the feet, leaning toward home.
         ImVec2 feet = toScreen(px, py);
         float ux = dx / d, uy = dy / d;

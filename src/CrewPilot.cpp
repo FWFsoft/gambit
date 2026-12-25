@@ -865,6 +865,8 @@ ClientInputPacket CrewPilot::drive(
   if (fighting) {
     float shipX = match.shipX, shipY = match.shipY;
     float shipDist = dist(me.x, me.y, shipX, shipY);
+    // The shield lies on the ground (Ground.h).
+    const float shieldDist = Ground::dist(me.x, me.y, shipX, shipY);
 
     const auto* myKit = Arena::kitInfo(me.characterId);
     if (!myKit) return input;
@@ -1240,7 +1242,7 @@ ClientInputPacket CrewPilot::drive(
                        (me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD &&
                         !working));
     if (!inInstance && phase == Arena::MatchPhase::BossFight &&
-        shipDist > match.zoneRadius - 110.0f) {
+        shieldDist > match.zoneRadius - 110.0f) {
       mustReturn = true;
     }
 
