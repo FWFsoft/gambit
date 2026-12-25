@@ -36,6 +36,7 @@
 #include "HomeScreen.h"
 #include "HostAddress.h"
 #include "Logger.h"
+#include "LookStudy.h"
 #include "RunRecapStore.h"
 #include "MatchDirector.h"
 #include "ServerGameState.h"
@@ -297,6 +298,17 @@ int main(int argc, char* argv[]) {
   }
   if (MatchDirector::instanceMode && !mapNamed) {
     MapSelectionState::instance().setSelectedMap("assets/maps/instance0.tmx");
+  }
+
+  // LookStudy "rooms": the rooms map brings its look with it.
+  if (MapSelectionState::instance().getSelectedMapPath().find("instance0_rooms") !=
+      std::string::npos) {
+    constexpr const char* ROOMS_LOOK = "rooms,value,floor,story,air";
+#ifdef _WIN32
+    if (!std::getenv("GAMBIT_LOOK")) _putenv_s("GAMBIT_LOOK", ROOMS_LOOK);
+#else
+    setenv("GAMBIT_LOOK", ROOMS_LOOK, 0);
+#endif
   }
 
   // Load item definitions
@@ -565,7 +577,11 @@ int main(int argc, char* argv[]) {
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });
   // The look: dark world, light pools, cast shadows, bloom and grade.
   arenaView.setPresentation(renderSystem.getPresentation());
-  arenaView.setProps(&map.getProps());
+  // LookStudy "dress": extra set dressing, looks only.
+  const std::vector<MapProp> studyProps =
+      LookStudy::on("dress") || LookStudy::on("air") ? LookStudy::dress(map.getProps(), map.terrain())
+                             : std::vector<MapProp>();
+  arenaView.setProps(studyProps.empty() ? &map.getProps() : &studyProps);
   uiSystem.setPresentation(renderSystem.getPresentation());
   renderSystem.setLegacyEntityRendering(false);
 
