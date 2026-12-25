@@ -4183,8 +4183,8 @@ void ArenaView::drawPrompts() {
   const ImU32 todo = IM_COL32(255, 190, 110, 255);
   const ImU32 working = IM_COL32(150, 220, 255, 255);
   for (const auto& [id, objective] : prediction->getObjectives()) {
-    float dx = px - objective.x, dy = py - objective.y;
-    bool inRange = dx * dx + dy * dy <= objective.radius * objective.radius;
+    bool inRange = Ground::dist(px, py, objective.x, objective.y) <=
+                   objective.radius;
     const ObjectiveState state = objective.state;
     const int done = objective.enemiesKilled, need = objective.enemiesRequired;
     if (state == ObjectiveState::Completed) continue;
@@ -4220,8 +4220,8 @@ void ArenaView::drawPrompts() {
         continue;
       case ObjectiveType::SaveTheFrogs:
         if (state == ObjectiveState::ReadyToDeposit) {
-          float sx = px - objective.depositX, sy = py - objective.depositY;
-          if (sx * sx + sy * sy <= objective.radius * objective.radius) {
+          if (Ground::dist(px, py, objective.depositX, objective.depositY) <=
+              objective.radius) {
             std::snprintf(line, sizeof line, "%s",
                           Text::fmt(Text::Id::PromptFrogRelease,
                                     {{"done", done}, {"need", need}})

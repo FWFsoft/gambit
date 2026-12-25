@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "Ground.h"
 #include "Effect.h"
 
 // Shared (client + server) game data for the playable prototype: genera,
@@ -337,6 +338,18 @@ float volgoreReach(uint8_t resource);
 inline bool hasAutoAttack(uint32_t characterId) {
   return attackRange(characterId) > 0.0f;
 }
+// A swing reaches along the ground, like the shape it hits with (Ground.h).
+// A thrown or fired auto flies as far up the screen as across it.
+inline bool swingsOnGround(uint32_t characterId, uint8_t resource = 0) {
+  return attackRange(characterId, resource) < 200.0f;
+}
+// From (x, y) to the near side of a body, as this hero's auto measures it.
+inline float attackGap(uint32_t characterId, uint8_t resource, float x,
+                       float y, float bodyX, float bodyY, float body) {
+  return swingsOnGround(characterId, resource)
+             ? Ground::gap(x, y, bodyX, bodyY, body)
+             : std::hypot(bodyX - x, bodyY - y) - body;
+}
 // Attack-move is a cast for this hero right now (its LMB press goes to
 // Kit::primaryPress with the clicked point as the aim) instead of a walk:
 // Kade sets a mirror there; El Presidente, holding a foe, throws it there.
@@ -454,7 +467,8 @@ struct ChainPoint {
 // Kade's shots ricochet through his mirrors on their own. The fewest-hop
 // chain from (sx, sy) through `mirrors` to a target at (tx, ty) of radius
 // `targetRadius`, every hop at most `reach` long (the last one to the
-// target's edge). Fills `path` with mirror indices, in order. False if no
+// target's edge). From a mirror the reach lies on the ground, as its ring is
+// drawn. Fills `path` with mirror indices, in order. False if no
 // chain gets there. The server (range and the shot) and the client (when to
 // stop walking, the hover preview) both use this, so they agree.
 inline bool mirrorChain(float sx, float sy, float tx, float ty,
@@ -462,30 +476,27 @@ inline bool mirrorChain(float sx, float sy, float tx, float ty,
                         float reach, std::vector<int>& path) {
   path.clear();
   const int n = static_cast<int>(mirrors.size());
-  auto within = [](float x0, float y0, float x1, float y1, float r) {
-    float dx = x1 - x0, dy = y1 - y0;
-    return dx * dx + dy * dy <= r * r;
-  };
   // Breadth first: from him to the mirrors he reaches, mirror to mirror.
   std::vector<int> from(n, -2);  // -2 unseen, -1 reached from him
   std::vector<int> queue;
   for (int i = 0; i < n; i++) {
-    if (within(sx, sy, mirrors[i].x, mirrors[i].y, reach)) {
+    if (std::hypot(mirrors[i].x - sx, mirrors[i].y - sy) <= reach) {
       from[i] = -1;
       queue.push_back(i);
     }
   }
   for (size_t q = 0; q < queue.size(); q++) {
     int i = queue[q];
-    if (within(mirrors[i].x, mirrors[i].y, tx, ty, reach + targetRadius)) {
+    if (Ground::inCircle(mirrors[i].x, mirrors[i].y, reach, tx, ty,
+                         targetRadius)) {
       for (int at = i; at >= 0; at = from[at]) path.push_back(at);
       std::reverse(path.begin(), path.end());
       return true;
     }
     for (int j = 0; j < n; j++) {
       if (from[j] != -2) continue;
-      if (within(mirrors[i].x, mirrors[i].y, mirrors[j].x, mirrors[j].y,
-                 reach)) {
+      if (Ground::dist(mirrors[i].x, mirrors[i].y, mirrors[j].x,
+                       mirrors[j].y) <= reach) {
         from[j] = i;
         queue.push_back(j);
       }

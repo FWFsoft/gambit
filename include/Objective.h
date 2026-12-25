@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <string>
+
+#include "Ground.h"
 
 // Types of objectives available in the game
 enum class ObjectiveType : uint8_t {
@@ -85,18 +88,17 @@ struct Objective {
 
   // Helper to check if a point is within the objective's radius
   bool isInRange(float px, float py) const {
-    float dx = px - x;
-    float dy = py - y;
-    return (dx * dx + dy * dy) <= (radius * radius);
+    return Ground::dist(px, py, x, y) <= radius;  // the ring on the ground
   }
 
   // Helper to check if a point is within deposit range
   bool isInDepositRange(float px, float py) const {
     if (!hasDepositPoint) return false;
-    float dx = px - depositX;
-    float dy = py - depositY;
-    float reach = depositRadius > 0.0f ? depositRadius : radius;
-    return (dx * dx + dy * dy) <= (reach * reach);
+    // The ship's own rings are round to the screen; a pond's lies flat.
+    if (depositRadius > 0.0f) {
+      return std::hypot(px - depositX, py - depositY) <= depositRadius;
+    }
+    return Ground::dist(px, py, depositX, depositY) <= radius;
   }
 
   // Get progress as a percentage (0.0 - 1.0)

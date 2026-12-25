@@ -554,6 +554,10 @@ class AbilitySystem {
   // Callbacks may damage or kill; iteration is over a snapshot of ids.
   void enemiesInCircle(float x, float y, float radius,
                        const std::function<void(Enemy&)>& fn);
+  // By distance on the screen, for picking a target or touching a body:
+  // nothing is drawn on the ground for it.
+  void enemiesNear(float x, float y, float radius,
+                   const std::function<void(Enemy&)>& fn);
   void enemiesInCone(float x, float y, float dirX, float dirY, float range,
                      float halfAngleDeg,
                      const std::function<void(Enemy&)>& fn);
@@ -981,7 +985,10 @@ class AbilitySystem {
   AbilityContext makeContext(Player& player, float charge);
   void notifyGuardLost(bool targetIsEnemy, uint32_t targetId, float x,
                        float y, float prevented);
-  std::vector<uint32_t> enemyIdsNear(float x, float y, float radius) const;
+  // Touching the circle on the ground (Ground.h), or, for a shot in the
+  // air, a round one as wide up and down as across.
+  std::vector<uint32_t> enemyIdsNear(float x, float y, float radius,
+                                     bool inAir = false) const;
   // Let every kit in play take its share of damage aimed at a creature.
   float shareDamage(bool isEnemy, uint32_t targetId, float damage);
   // Who took how much of the last shareDamage for a hero (for credit).

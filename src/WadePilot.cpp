@@ -1,3 +1,4 @@
+#include "Ground.h"
 #include "WadePilot.h"
 
 #include <algorithm>
@@ -443,7 +444,8 @@ void WadePilot::decide(const Player& me,
   if (!threats.empty()) lastThreatMs = nowMs;
   if (target && tough(*target)) toughSeenMs = nowMs;
   const float tEdge =
-      target ? dist(me.x, me.y, target->x, target->y) - target->radius : 1e9f;
+      target ? Ground::gap(me.x, me.y, target->x, target->y, target->radius)
+             : 1e9f;
   const bool pending = pendingSlot >= 0;
 
   // ---- Guard: held while a barrage lands; letting go unloads it ----------
@@ -567,8 +569,8 @@ void WadePilot::decide(const Player& me,
     if (tactics && tEdge > 150.0f && tEdge < 450.0f && steps >= 2 &&
         gas >= 30.0f && nowMs >= stepLockUntilMs && slotReady(me, sD) &&
         t.targetPlayerId != 0 && !sense.leaving) {
-      const float reach = std::min(110.0f, tEdge - 40.0f);
       const float d = std::max(1.0f, dist(me.x, me.y, t.x, t.y));
+      const float reach = std::clamp(d - t.radius - 40.0f, 0.0f, 110.0f);
       aimAt(me.x + (t.x - me.x) / d * reach, me.y + (t.y - me.y) / d * reach);
       if (press(sD, "footwork: close the gap")) stepLockUntilMs = nowMs + 450.0f;
     }
@@ -595,17 +597,16 @@ void WadePilot::decide(const Player& me,
   int hookCount = 0;
   float hookX = t.x, hookY = t.y;
   for (const Enemy* f : foes) {
-    const float fd = std::max(1.0f, dist(me.x, me.y, f->x, f->y));
-    if (fd - f->radius > W::HOOK_REACH - 6.0f) continue;
-    const float dx = (f->x - me.x) / fd, dy = (f->y - me.y) / fd;
+    if (!Ground::inCircle(me.x, me.y, W::HOOK_REACH - 6.0f, f->x, f->y,
+                          f->radius))
+      continue;
     int count = 0;
     for (const Enemy* g : foes) {
-      const float gd = std::max(1.0f, dist(me.x, me.y, g->x, g->y));
-      if (gd - g->radius > W::HOOK_REACH - 6.0f) continue;
-      const float cosA = ((g->x - me.x) * dx + (g->y - me.y) * dy) / gd;
-      const float angle =
-          std::acos(std::clamp(cosA, -1.0f, 1.0f)) - std::atan2(g->radius, gd);
-      if (angle <= W::HOOK_ARC_DEGREES * 0.5f * 3.14159265f / 180.0f) count++;
+      if (Ground::inCone(me.x, me.y, f->x - me.x, f->y - me.y,
+                         W::HOOK_REACH - 6.0f,
+                         W::HOOK_ARC_DEGREES * 0.5f * Ground::PI / 180.0f, g->x,
+                         g->y, g->radius, 14.0f))
+        count++;
     }
     if (count > hookCount) {
       hookCount = count;

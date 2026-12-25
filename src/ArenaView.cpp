@@ -1075,6 +1075,7 @@ void drawJeffGauges(ImDrawList* dl, const PlayerState& state, ImVec2 feet,
                     float t) {
   if (state.chargeSlot == 1) {
     float radius = Arena::JeffMode::harvestRadius(state.charge / 255.0f);
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircleFilled(feet, radius, themeColor(VfxTheme::Biomass, 0.07f), 48);
     dl->AddCircle(feet, radius, themeColor(VfxTheme::Biomass, 0.85f), 48, 2.5f);
     for (int i = 0; i < 12; i++) {
@@ -1084,6 +1085,7 @@ void drawJeffGauges(ImDrawList* dl, const PlayerState& state, ImVec2 feet,
       ImVec2 p(feet.x + std::cos(a) * r, feet.y + std::sin(a) * r);
       dl->AddCircleFilled(p, 2.5f, themeHot(VfxTheme::Biomass, 0.8f * (1.0f - u * 0.5f)), 6);
     }
+    layOnGround(dl, from, feet.y);
   }
   const float heat = state.resource / 255.0f;
   const bool venting = Arena::JeffMode::overheated(state.kitMode);
@@ -1387,6 +1389,7 @@ void ArenaView::drawOrders(ImDrawList* dl) {
     ImVec2 c = toScreen(view.x, view.y);
     const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * (2.0f + 4.0f * pain));
     const int alpha = static_cast<int>(40 + 70 * pain + 25 * pulse);
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircle(c, reach, IM_COL32(200, 30, 30, alpha), 72, 1.5f + pain);
     // Bubbles: blood beads drifting around the rim, more as he bleeds.
     const int beads = 6 + static_cast<int>(14 * pain);
@@ -1398,6 +1401,7 @@ void ArenaView::drawOrders(ImDrawList* dl) {
       float size = 1.5f + 1.5f * (0.5f + 0.5f * std::sin(timeSeconds * 5.0f + i));
       dl->AddCircleFilled(b, size, IM_COL32(230, 40, 40, alpha + 40));
     }
+    layOnGround(dl, from, c.y);
   }
   // Zephyr's Hurricane (ZEPHYR_KIT.md): a wall of wind spinning around him
   // at its pull radius, for everyone to see where the pack is going, and
@@ -1413,6 +1417,7 @@ void ArenaView::drawOrders(ImDrawList* dl) {
     const float radius = 450.0f * camera->zoom;
     ImVec2 c = toScreen(view.x, view.y);
     const int alpha = static_cast<int>(150 * fade);
+    const int from = dl->VtxBuffer.Size;
     // The wall: broken arcs spinning one way.
     for (int seg = 0; seg < 12; seg++) {
       const float a0 = seg * 0.5236f + timeSeconds * 1.6f;
@@ -1431,6 +1436,7 @@ void ArenaView::drawOrders(ImDrawList* dl) {
                   IM_COL32(200, 240, 255, static_cast<int>(alpha * (1.0f - phase))),
                   2.0f);
     }
+    layOnGround(dl, from, c.y);
   }
   // Kade: how far a shot carries on from each of his mirrors (the same
   // reach the server uses), so he can see who a mirror would let him hit.
@@ -1516,10 +1522,10 @@ void ArenaView::drawOrders(ImDrawList* dl) {
                    0.0f, 64, 1.5f);
     float gx = prediction->getGroundX(), gy = prediction->getGroundY();
     float dx = gx - me.x, dy = gy - me.y;
-    float d = std::sqrt(dx * dx + dy * dy);
-    if (d > reach && d > 0.001f) {
-      gx = me.x + dx / d * reach;
-      gy = me.y + dy / d * reach;
+    if (Ground::dist(me.x, me.y, gx, gy) > reach) {
+      const Ground::Vec edge = Ground::along(dx, dy, reach);
+      gx = me.x + edge.x;
+      gy = me.y + edge.y;
     }
     ImVec2 m = toScreen(gx, gy);
     dl->AddEllipse(m, ImVec2(26.0f, 11.0f), withAlpha(optic, 0.6f), 0.0f, 24,
@@ -1890,15 +1896,6 @@ void ArenaView::collectLights(
 // Ground layer: zone, hazards, telegraphs, objectives
 // ---------------------------------------------------------------------------
 
-// Study: lays everything drawn since `from` flat on the ground around centreY.
-static void layOnGround(ImDrawList* dl, int from, float centreY) {
-  if (!LookStudy::ground()) return;
-  for (int i = from; i < dl->VtxBuffer.Size; i++) {
-    float& y = dl->VtxBuffer[i].pos.y;
-    y = centreY + (y - centreY) * LookStudy::GROUND_SQUASH;
-  }
-}
-
 void ArenaView::drawBlockedEdges(ImDrawList* dl) {
   const TerrainGrid* grid = terrain();
   if (!grid || !grid->active() || grid->isDeep()) return;
@@ -1962,7 +1959,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
           if (grid->levelOf(tx, ty) - grid->levelOf(nx, ny) >= LEDGE_LEVELS) {
             ImVec2 a = corner(tx + side.ax, ty + side.ay);
             ImVec2 b = corner(tx + side.bx, ty + side.by);
-            if (!LookStudy::ground()) dl->AddLine(a, b, lip, 1.5f);
+            if (!LookStudy::plainEdges()) dl->AddLine(a, b, lip, 1.5f);
           }
           continue;
         }
@@ -1972,7 +1969,7 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
         // is a wall: a cliff, a sealed pocket, a building, a landmark.
         bool water = grid->levelOf(nx, ny) <= TerrainGrid::WATER_MAX_LEVEL;
         dl->AddLine(a, b, shadow, 4.0f);
-        if (water || !LookStudy::ground()) dl->AddLine(a, b, water ? foam : rock, 1.75f);
+        if (water || !LookStudy::plainEdges()) dl->AddLine(a, b, water ? foam : rock, 1.75f);
       }
     }
   }
@@ -2092,7 +2089,9 @@ void ArenaView::drawGround(ImDrawList* dl) {
       ImU32 faint = objective.state == ObjectiveState::Completed
                         ? IM_COL32(110, 230, 130, 40)
                         : IM_COL32(255, 220, 90, 55);
+      const int from = dl->VtxBuffer.Size;
       dl->AddCircle(centre, objective.radius, faint, 48, 1.5f);
+      layOnGround(dl, from, centre.y);
       continue;
     }
     ImU32 colour = IM_COL32(255, 220, 90, 150);
@@ -2104,6 +2103,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       colour = IM_COL32(110, 230, 130, 90);
     }
     float spin = timeSeconds * 0.6f;
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircle(centre, objective.radius, colour, 48, 2.0f);
     // Four rotating ticks make it read as "interactive" rather than a hazard.
     for (int i = 0; i < 4; i++) {
@@ -2114,6 +2114,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
                          centre.y + std::sin(a) * (objective.radius + 8)),
                   colour, 3.0f);
     }
+    layOnGround(dl, from, centre.y);
   }
 
   // Ground zones: clouds, pools, vortex
@@ -2219,7 +2220,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       dl->AddCircle(centre, f.value, themeRim(f.theme, 1.0f), 40, 3.0f);
     } else if (f.kind == GameEventKind::TelegraphCone) {
       ImVec2 origin = toScreen(f.x, f.y);
-      float angle = LookStudy::groundAngle(std::atan2(f.y2, f.x2));
+      float angle = Ground::angle(f.x2, f.y2);
       float half = f.param * PI / 180.0f;
       sector(dl, origin, f.value, angle, half, themeColor(f.theme, 0.14f),
              IM_COL32(8, 4, 6, 200), 7.0f);
@@ -2256,6 +2257,7 @@ void ArenaView::drawCoreAim(ImDrawList* dl) {
   ImVec2 centre = toScreen(x, y);
   const float r = Infusions::CORE_RADIUS;
   VfxTheme theme = genusTheme(genus);
+  const int from = dl->VtxBuffer.Size;
   dl->AddCircleFilled(centre, r, themeColor(theme, 0.05f), 48);
   constexpr int DASHES = 24;
   for (int i = 0; i < DASHES; i++) {
@@ -2264,6 +2266,7 @@ void ArenaView::drawCoreAim(ImDrawList* dl) {
     dl->PathArcTo(centre, r, a0, a1, 4);
     dl->PathStroke(themeColor(theme, 0.45f), 0, 1.5f);
   }
+  layOnGround(dl, from, centre.y);
 }
 
 // ---------------------------------------------------------------------------
@@ -3257,8 +3260,10 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 18.0f);
     dl->AddCircleFilled(ImVec2(feet.x, feet.y - 40.0f), 30.0f + 6.0f * pulse,
                         themeColor(VfxTheme::Blood, 0.16f + 0.10f * pulse), 24);
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircle(feet, 34.0f + 4.0f * pulse, themeHot(VfxTheme::Blood, 0.9f), 32,
                   3.0f);
+    layOnGround(dl, from, feet.y);
   }
 
   effectFx.drawOver(dl, state.playerId, false, feet, 64.0f, playerEffects);
@@ -3862,8 +3867,10 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   effectFx.drawUnder(dl, view.state.id, true, feet, bodyRadius, enemyEffects);
   tint = multiplyColor(tint, effectFx.bodyTint(enemyEffects));
   if (elite && !view.dying) {
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircle(feet, def.radius * girth * 1.5f, IM_COL32(255, 210, 80, 200),
                   28, 2.5f);
+    layOnGround(dl, from, feet.y);
   }
   if (regenerating) {
     // Healing: a pulsing Venoxarid-green glow, so the crew sees it closing
@@ -3877,9 +3884,11 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     dl->AddCircleFilled(chest, r * (1.2f + 0.2f * pulse),
                         IM_COL32(170, 255, 190, static_cast<int>(50 + 40 * pulse)),
                         24);
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircle(feet, r * (1.45f + 0.15f * pulse),
                   IM_COL32(110, 255, 140, static_cast<int>(150 + 100 * pulse)),
                   32, 3.5f);
+    layOnGround(dl, from, feet.y);
     // Motes rising off the wounds as they close.
     for (int i = 0; i < 6; i++) {
       float t = std::fmod(view.animTime * 0.9f + i / 6.0f, 1.0f);
@@ -3896,12 +3905,14 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     // back, so the crew knows this is the moment to burn it down.
     float pulse = 0.5f + 0.5f * std::sin(view.animTime * 8.0f);
     float r = def.radius * girth;
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircleFilled(feet, r * 1.6f,
                         IM_COL32(255, 150, 40, static_cast<int>(45 + 35 * pulse)),
                         36);
     dl->AddCircle(feet, r * (1.6f + 0.12f * pulse),
                   IM_COL32(255, 180, 60, static_cast<int>(200 + 55 * pulse)),
                   36, 6.0f);
+    layOnGround(dl, from, feet.y);
     // Steam off its back: from the top of the body, so the body (drawn
     // after this) does not cover it.
     for (int i = 0; i < 7; i++) {
@@ -3922,8 +3933,10 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       (view.state.state == static_cast<uint8_t>(EnemyState::Chase) ||
        view.state.state == static_cast<uint8_t>(EnemyState::Attack))) {
     float r = def.radius * girth * 1.35f;
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircleFilled(feet, r, IM_COL32(255, 70, 50, 38), 28);
     dl->AddCircle(feet, r, IM_COL32(255, 80, 60, 210), 28, 2.0f);
+    layOnGround(dl, from, feet.y);
   }
 
   if (channeling) {
@@ -3932,11 +3945,13 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     float p = view.state.windup / 255.0f;
     float pulse = 0.5f + 0.5f * std::sin(view.animTime * 10.0f);
     float r = def.radius * girth;
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircleFilled(feet, r * 1.8f,
                         IM_COL32(255, 210, 90, static_cast<int>(40 + 50 * p)), 32);
     dl->AddCircle(feet, r * (3.2f - 1.4f * p),
                   IM_COL32(255, 220, 110, static_cast<int>(150 + 90 * pulse)), 40,
                   3.0f + 2.0f * p);
+    layOnGround(dl, from, feet.y);
     tint = multiplyColor(tint, IM_COL32(255, 245, 210, 255));
   }
 
@@ -4256,8 +4271,10 @@ void ArenaView::drawMoltenShockwave(ImDrawList* dl, ImVec2 origin, float dirX,
   const float fade = 1.0f - t;
   const float heat = std::max(0.0f, 1.0f - t * 1.6f);  // the front cools first
   const float reach = length * ease(std::min(1.0f, t * 2.2f));
-  // Across the strip: his right as he faces along it.
-  const float sideX = -dirY, sideY = dirX;
+  // Across the strip: his right as he faces along it, square on the ground.
+  const float facing = Ground::angle(dirX, dirY);
+  const float sideX = -std::sin(facing);
+  const float sideY = std::cos(facing) * Ground::SQUASH;
   auto at = [&](float along, float across) {
     return ImVec2(origin.x + dirX * along + sideX * across,
                   origin.y + dirY * along + sideY * across);
@@ -4708,7 +4725,10 @@ void ArenaView::drawAir(ImDrawList* dl) {
         // A blade trail: a bright leading edge sweeping across the arc with
         // softer echoes trailing behind it.
         ImVec2 origin = toScreen(f.x, f.y - PROJECTILE_HEIGHT);
-        float angle = std::atan2(f.y2, f.x2);
+        // A swing sweeps level with the ground, at chest height, so it covers
+        // what it hits.
+        const int swingFrom = dl->VtxBuffer.Size;
+        float angle = Ground::angle(f.x2, f.y2);
         float half = f.value2 * 0.5f * PI / 180.0f;
         float sweep = ease(t * 1.7f);
         // param 1: from the swinger's right to their left.
@@ -4741,16 +4761,19 @@ void ArenaView::drawAir(ImDrawList* dl) {
                    origin.y + std::sin(head) * radius);
         dl->AddCircleFilled(tip, radius * 0.07f * fade + 1.0f,
                             themeHot(f.theme, fade));
+        layOnGround(dl, swingFrom, origin.y);
         if ((f.param & 2) && chainHead[f.ownerId] == &f) {
-          drawThrownChain(dl, origin, head, radius, fade);
+          const ImVec2 out(std::cos(head) * radius,
+                           std::sin(head) * radius * Ground::SQUASH);
+          drawThrownChain(dl, origin, std::atan2(out.y, out.x),
+                          std::hypot(out.x, out.y), fade);
         }
         break;
       }
       case GameEventKind::Cone: {
         const int coneFrom = dl->VtxBuffer.Size;
-        ImVec2 origin = toScreen(
-            f.x, f.y - (LookStudy::ground() ? 0.0f : PROJECTILE_HEIGHT * 0.6f));
-        float angle = LookStudy::groundAngle(std::atan2(f.y2, f.x2));
+        ImVec2 origin = toScreen(f.x, f.y);
+        float angle = Ground::angle(f.x2, f.y2);
         float half = f.value2 * 0.5f * PI / 180.0f;
         float reach = f.value * (0.35f + 0.65f * ease(t * 2.2f));
         sector(dl, origin, reach, angle, half, themeColor(f.theme, 0.38f * fade),
@@ -5024,7 +5047,9 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     if (objective.state != ObjectiveState::ReadyToDeposit) continue;
     ImVec2 pond = toZoomedScreen(objective.depositX, objective.depositY);
     float r = objective.radius * camera->zoom;
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircle(pond, r, IM_COL32(120, 220, 255, 200), 40, 2.5f);
+    layOnGround(dl, from, pond.y);
     text(dl, ImVec2(pond.x, pond.y - 10.0f), IM_COL32(150, 230, 255, 255),
          15.0f, "POND");
   }
@@ -5061,9 +5086,11 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 18.0f);
     // A ring that closes on them as the leap nears, and a warning over them.
     float r = (70.0f - 36.0f * p) * camera->zoom;
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircleFilled(feet, r, IM_COL32(255, 40, 40, static_cast<int>(40 + 60 * p)), 32);
     dl->AddCircle(feet, r, IM_COL32(255, 60, 50, static_cast<int>(170 + 85 * pulse)),
                   32, 3.0f);
+    layOnGround(dl, from, feet.y);
     // Above their name and effect badges (as the hero overlay places them).
     const CharacterDefinition* heroDef =
         CharacterRegistry::instance().getCharacter(victim->second.state.characterId);
@@ -5093,9 +5120,11 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                                           static_cast<float>(Arena::Tuning::Inst::ALT_BRAND_MAX));
     const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * (6.0f + 10.0f * (1.0f - left)));
     const float r = (34.0f + 30.0f * left) * camera->zoom;
+    const int from = dl->VtxBuffer.Size;
     dl->AddCircleFilled(feet, r, IM_COL32(200, 30, 20, static_cast<int>(30 + 50 * heat)), 32);
     dl->AddCircle(feet, r, IM_COL32(255, 110, 40, static_cast<int>(150 + 105 * pulse)),
                   32, 2.0f + 2.0f * heat);
+    layOnGround(dl, from, feet.y);
     // The brand itself: an inked, inverted triangle with a bar.
     const CharacterDefinition* heroDef =
         CharacterRegistry::instance().getCharacter(state.characterId);

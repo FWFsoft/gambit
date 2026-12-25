@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "Ground.h"
 #include "AbilitySystem.h"
 #include "CollisionSystem.h"
 #include "EffectManager.h"
@@ -548,8 +549,8 @@ class GravonKit : public Kit {
       Enemy* enemy = s->findEnemy(t.enemyId);
       // It may have stepped out of reach while the blade was held up.
       if (enemy && enemy->state != EnemyState::Dead &&
-          dist(me->x, me->y, enemy->x, enemy->y) <=
-              SLASH_RANGE + enemy->radius) {
+          Ground::inCircle(me->x, me->y, SLASH_RANGE, enemy->x, enemy->y,
+                           enemy->radius)) {
         float x = me->x, y = me->y;
         s->damageEnemy(sweep->selfId, *enemy, sweep->damage,
                        DamageFlag::Basic | DamageFlag::Melee);
@@ -1104,7 +1105,8 @@ class IsaacKit : public Kit {
     State& s = of(self);
     float lx, ly;
     lanternAt(sys, s, lx, ly);
-    return dist(lx, ly, p.x, p.y) <= Arena::Tuning::ISAAC_LANTERN_RADIUS &&
+    return Ground::dist(lx, ly, p.x, p.y) <=
+               Arena::Tuning::ISAAC_LANTERN_RADIUS &&
            dist(self.x, self.y, lx, ly) <=
                Arena::Tuning::ISAAC_LANTERN_REACH +
                    Arena::Tuning::ISAAC_LANTERN_RADIUS;
@@ -2027,7 +2029,9 @@ class KadeKit : public Kit {
       sys.emit(denied);
       return;
     }
-    aimPoint(ctx, MIRROR_RANGE, self.kitX, self.kitY);
+    // Inside the ring drawn round him: his reach lies on the ground.
+    const Ground::Vec edge = Ground::along(ctx.dirX, ctx.dirY, MIRROR_RANGE);
+    aimPoint(ctx, std::hypot(edge.x, edge.y), self.kitX, self.kitY);
     self.chargeSlot = 0;
     self.chargeMs = 0.0f;
   }
@@ -2150,8 +2154,8 @@ class KadeKit : public Kit {
 
     bool reached = false;
     for (const Mirror& m : mirrors(sys, self)) {
-      if (dist(m.x, m.y, target->x, target->y) <=
-          MIRROR_REACH + target->radius) {
+      if (Ground::inCircle(m.x, m.y, MIRROR_REACH, target->x, target->y,
+                           target->radius)) {
         reached = true;
         break;
       }
@@ -2229,15 +2233,15 @@ class KadeKit : public Kit {
     Enemy* best = nullptr;
     if (Enemy* preferred = preferId ? sys.findEnemy(preferId) : nullptr) {
       if (preferred->state != EnemyState::Dead &&
-          dist(m.x, m.y, preferred->x, preferred->y) <=
-              MIRROR_REACH + preferred->radius) {
+          Ground::inCircle(m.x, m.y, MIRROR_REACH, preferred->x, preferred->y,
+                           preferred->radius)) {
         best = preferred;
       }
     }
     if (!best) {
       float bestD = MIRROR_REACH;
       sys.enemiesInCircle(m.x, m.y, MIRROR_REACH, [&](Enemy& enemy) {
-        float d = dist(m.x, m.y, enemy.x, enemy.y) - enemy.radius;
+        float d = Ground::gap(m.x, m.y, enemy.x, enemy.y, enemy.radius);
         if (d < bestD) {
           bestD = d;
           best = &enemy;
@@ -2803,7 +2807,9 @@ class JeffKit : public Kit {
       if (zone.variant != Arena::JeffMode::BiomassZone || zone.lifeMs <= 0.0f) {
         continue;
       }
-      if (dist(zone.x, zone.y, self.x, self.y) > radius + zone.radius) continue;
+      if (Ground::dist(zone.x, zone.y, self.x, self.y) > radius + zone.radius) {
+        continue;
+      }
       piles.push_back(zone.id);
       sys.fxTether(zone.x, zone.y, self.x, self.y, 260.0f, VfxTheme::Biomass);
       sys.fxBurst(zone.x, zone.y, 20.0f, VfxTheme::Biomass);
@@ -3397,7 +3403,7 @@ class ZephyrKit : public Kit {
         const float x = self.x, y = self.y;
         sys.enemiesInCircle(x, y, THUNDERCLAP_RADIUS, [&](Enemy& enemy) {
           const float k =
-              1.0f - std::clamp(dist(x, y, enemy.x, enemy.y) /
+              1.0f - std::clamp(Ground::dist(x, y, enemy.x, enemy.y) /
                                     THUNDERCLAP_RADIUS, 0.0f, 1.0f);
           const uint32_t id = enemy.id;
           hurt(sys, selfId, enemy, 5.0f + 15.0f * k);
@@ -3813,7 +3819,7 @@ class MinaKit : public Kit {
     if (!mina) return 0;
     float gx, gy;
     ballPos(*mina, s.bigBall, gx, gy);
-    if (dist(x, y, gx, gy) > radius + BIG_HEAD_RADIUS) return 0;
+    if (!Ground::inCircle(x, y, radius, gx, gy, BIG_HEAD_RADIUS)) return 0;
     const int before = s.bigBall.heat;
     s.bigBall.heat = std::min(HEAT_MAX, s.bigBall.heat + amount);
     return s.bigBall.heat - before;
@@ -4007,7 +4013,7 @@ class MinaKit : public Kit {
                         float y, float range, float nearCursor) {
     Enemy* best = nullptr;
     float bestD = nearCursor;
-    sys.enemiesInCircle(self.x, self.y, range, [&](Enemy& e) {
+    sys.enemiesNear(self.x, self.y, range, [&](Enemy& e) {
       const float d = dist(x, y, e.x, e.y) - e.radius;
       if (d < bestD) {
         bestD = d;
@@ -4070,7 +4076,7 @@ class MinaKit : public Kit {
       }
     }
     float bestD = BOUNCE_REACH;
-    sys.enemiesInCircle(b.bx, b.by, BOUNCE_REACH + 40.0f, [&](Enemy& e) {
+    sys.enemiesNear(b.bx, b.by, BOUNCE_REACH + 40.0f, [&](Enemy& e) {
       if (!fresh(e.id)) return;
       const float d = dist(b.bx, b.by, e.x, e.y) - e.radius;
       if (d < bestD) {
@@ -4211,7 +4217,7 @@ class MinaKit : public Kit {
     }
     Enemy* best = nullptr;
     float bestD = 1e9f;
-    sys.enemiesInCircle(self.x, self.y, PENALTY_RANGE, [&](Enemy& e) {
+    sys.enemiesNear(self.x, self.y, PENALTY_RANGE, [&](Enemy& e) {
       const float d = dist(x, y, e.x, e.y);
       if (d < bestD) {
         bestD = d;
@@ -4927,9 +4933,12 @@ class VolgoreKit : public Kit {
     const float cx = st.fromSelf ? me.x : st.ox;
     const float cy = st.fromSelf ? me.y : st.oy;
     // It may have stepped out of reach while the chain was held up.
-    if (dist(cx, cy, enemy->x, enemy->y) > st.range + enemy->radius) {
-      return 0.0f;
-    }
+    // (The shockwave's length is as drawn, up the screen as across it.)
+    const float gap =
+        st.fromSelf
+            ? Ground::gap(cx, cy, enemy->x, enemy->y, enemy->radius)
+            : dist(cx, cy, enemy->x, enemy->y) - enemy->radius;
+    if (gap > st.range) return 0.0f;
     sys.damageEnemy(st.selfId, *enemy, st.damage, DamageFlag::Melee);
     st.hits++;
     if (st.slot == W) {
@@ -5509,7 +5518,7 @@ class NolanKit : public Kit {
                                float reach) {
     Enemy* best = nullptr;
     float bestD = 1e9f;
-    sys.enemiesInCircle(self.x, self.y, reach, [&](Enemy& enemy) {
+    sys.enemiesNear(self.x, self.y, reach, [&](Enemy& enemy) {
       if (!enemy.airborne()) return;
       float d = dist(enemy.x, enemy.y, self.aimX, self.aimY);
       if (d < bestD) {
@@ -5871,7 +5880,7 @@ class PresidenteKit : public Kit {
     if (!foe || foe->state == EnemyState::Dead) return;
     Enemy* hit = nullptr;
     float best = 1e9f;
-    sys->enemiesInCircle(foe->x, foe->y, foe->radius + 6.0f, [&](Enemy& other) {
+    sys->enemiesNear(foe->x, foe->y, foe->radius + 6.0f, [&](Enemy& other) {
       if (other.id == foeId) return;
       float d = dist(foe->x, foe->y, other.x, other.y);
       if (d < best) {
@@ -5953,7 +5962,7 @@ class PresidenteKit : public Kit {
   static Enemy* chopTarget(AbilitySystem& sys, const Player& self) {
     Enemy* best = nullptr;
     float bestD = CHOP_PICK;
-    sys.enemiesInCircle(self.aimX, self.aimY, CHOP_PICK, [&](Enemy& enemy) {
+    sys.enemiesNear(self.aimX, self.aimY, CHOP_PICK, [&](Enemy& enemy) {
       float d = dist(enemy.x, enemy.y, self.aimX, self.aimY) - enemy.radius;
       if (d < bestD && enemy.id != self.kitTarget) {
         bestD = d;
@@ -6262,8 +6271,8 @@ class PresidenteKit : public Kit {
     const uint32_t heldId = self.kitTarget;
     Enemy* first = nullptr;
     float firstD = 1e9f;
-    sys.enemiesInCircle(self.x + hx * 12.0f, self.y + hy * 12.0f,
-                        Arena::Tuning::PLAYER_RADIUS + 6.0f, [&](Enemy& e) {
+    sys.enemiesNear(self.x + hx * 12.0f, self.y + hy * 12.0f,
+                    Arena::Tuning::PLAYER_RADIUS + 6.0f, [&](Enemy& e) {
       if (e.id == heldId) return;
       float d = dist(self.x, self.y, e.x, e.y);
       if (d < firstD) {
@@ -6282,8 +6291,8 @@ class PresidenteKit : public Kit {
       return;
     }
     // Carrying: everyone in the way is knocked up, each once in a while.
-    sys.enemiesInCircle(self.x + hx * 12.0f, self.y + hy * 12.0f,
-                        Arena::Tuning::PLAYER_RADIUS + 6.0f, [&](Enemy& e) {
+    sys.enemiesNear(self.x + hx * 12.0f, self.y + hy * 12.0f,
+                    Arena::Tuning::PLAYER_RADIUS + 6.0f, [&](Enemy& e) {
       if (e.id == heldId) return;
       uint64_t key = (static_cast<uint64_t>(self.id) << 32) | e.id;
       auto it = lastRunHit.find(key);
@@ -6523,7 +6532,7 @@ class NyxKit : public Kit {
                              float y, float reach, bool& isEnemy) {
     uint32_t best = 0;
     float bestD = 1e9f;
-    sys.enemiesInCircle(x, y, SWARM_PICK + 80.0f, [&](Enemy& enemy) {
+    sys.enemiesNear(x, y, SWARM_PICK + 80.0f, [&](Enemy& enemy) {
       float d = dist(enemy.x, enemy.y, x, y) - enemy.radius;
       if (d > SWARM_PICK || d >= bestD) return;
       if (dist(enemy.x, enemy.y, self.x, self.y) > reach + enemy.radius) return;
@@ -7196,7 +7205,8 @@ class ValthorKit : public Kit {
                        Enemy& attacker, float damage) override {
     const auto* domain = sys.findZone(self.kitTarget);
     if (domain &&
-        dist(domain->x, domain->y, ally.x, ally.y) <= domain->radius) {
+        Ground::dist(domain->x, domain->y, ally.x, ally.y) <=
+            domain->radius) {
       sys.applyToEnemy(attacker, Effect::Vulnerable, 1, self.id);
     }
 
@@ -7296,7 +7306,8 @@ class ValthorKit : public Kit {
       const auto* domain = sys.findZone(self.kitTarget);
       for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
         if ((domain &&
-             dist(domain->x, domain->y, enemy.x, enemy.y) <= domain->radius) ||
+             Ground::dist(domain->x, domain->y, enemy.x, enemy.y) <=
+                 domain->radius) ||
             sys.effects().getEnemyEffects(id).hasEffect(Effect::Vulnerable)) {
           sys.applyToEnemy(enemy, Effect::Stunned, 1, self.id, 1300.0f);
         }

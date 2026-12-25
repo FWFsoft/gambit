@@ -381,6 +381,36 @@ void testRekindleThroughTheLantern() {
   std::cout << "  ok: the lantern's light carries Rekindle past his reach\n";
 }
 
+// The lantern on the ground heals who stands on the oval it draws (330
+// across, 165 up and down), measured to the near side of their body.
+void testLanternHealsItsOval() {
+  const float r = T::ISAAC_LANTERN_RADIUS, body = T::PLAYER_RADIUS;
+  struct Spot {
+    float x, y;
+    bool healed;
+  } spots[] = {{r + body - 4.0f, 0.0f, true},
+               {-(r + body + 4.0f), 0.0f, false},
+               {0.0f, r * 0.5f + body - 4.0f, true},
+               {0.0f, -(r * 0.5f + body + 4.0f), false},
+               {0.0f, r * 0.9f, false},  // inside the old round reach
+               {r * 0.68f, r * 0.34f, true},
+               {r * 0.8f, -r * 0.4f, false}};
+  for (const Spot& s : spots) {
+    World w;
+    w.isaac().propX = 60.0f;  // Light to give
+    w.press(F, 0.0f, 0.0f);   // the lantern goes down where he stands
+    w.run(800.0f);
+    const float lx = w.isaac().kitX, ly = w.isaac().kitY;
+    w.ally().x = lx + s.x;
+    w.ally().y = ly + s.y;
+    w.ally().health = 50.0f;
+    w.press(D, 0.0f, 0.0f);  // Kindle
+    w.run(200.0f);
+    assert((w.ally().health > 51.0f) == s.healed);
+  }
+  std::cout << "  ok: the lantern heals exactly the oval it draws\n";
+}
+
 }  // namespace
 
 int main() {
@@ -397,6 +427,7 @@ int main() {
   testHallowingCharges();
   testRekindle();
   testRekindleThroughTheLantern();
+  testLanternHealsItsOval();
   std::cout << "All Isaac kit tests passed\n";
   return 0;
 }
