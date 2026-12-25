@@ -21,6 +21,47 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-25: Combat words never overlap each other or a banner
+- **Decision:** the words drawn in the world (BREAK xN, STAGGERED, SHATTER,
+  IMMUNE, "can't cast", the Diver's warning...) are laid out on screen, oldest
+  first. A word that would land on another word moves up until it is clear,
+  and a word that would land on a banner (PLAY MADE, role moments) moves just
+  below it. Nothing is dropped, so every break and shatter still has its
+  word; only where it sits changed. Follows the one-word-per-enemy rule of
+  the entry below, which did not help words of different enemies in a pack.
+  Draw-only; no gameplay.
+- **Pillars:** Clarity (state readable at a glance, no clutter, every hit
+  keeps its feedback). No pillar traded against.
+- **Why:** in a big pack SHATTER drew over "BREAK x5", two BREAKs sat on
+  each other, and SHATTER drew over the banner. Alternative rejected:
+  dropping the lower-priority word (loses information the crew acts on).
+  The first in a stack keeps its spot; later ones step up, so a crowded pack
+  shows a short column of words instead of a pile.
+- **Status:** Built, needs review
+- **Where:** src/ArenaView.cpp (the world words); PR (this change)
+
+## 2026-12-24: Fewer combat words in the world
+- **Decision:** in a busy fight only words a player must act on are drawn
+  in the world. Kept: the Diver's warning, "can't cast", IMMUNE, SHATTER.
+  BREAK, STAGGERED and SHATTER are one word at a time per enemy, the
+  strongest wins (BREAK < STAGGERED < SHATTER), so they no longer draw on
+  top of each other; the burst still plays for every break. Dropped from the
+  world: effect names (EffectText, and the CORRUPTED / PURIFIED callouts;
+  the unit-frame icons already show effects), and the second floating copy
+  of PLAY MADE and the role moments (the banner stays). SPREAD xN and
+  amplify counts stay for now. Only what is drawn changed; no gameplay.
+- **Pillars:** Clarity (Noah's playthrough: "way too many words on the
+  screen"; the words that remain are the ones to act on). Touches Creative
+  Builds lightly: the per-effect callouts were feedback for build
+  interactions, so the burst and the shake carry them now.
+- **Why:** the Striker still sees a Shatter: the SHATTER word was added on
+  purpose as that cue, so it is the word that wins over BREAK and STAGGERED
+  on the same enemy. Alternative rejected: removing the break words
+  entirely (a lone BREAK is the cue for the crew to hit it now).
+- **Status:** Built, needs review
+- **Where:** src/ArenaClient.cpp, src/EffectVisuals.cpp,
+  include/ArenaClient.h; PR (this change)
+
 ## 2026-12-24: Wade's waiting procs and buff stacks on the action bar
 - **Decision:** on Wade's bar, the Power Shot (F) and the Liver Shot
   (Shift+E) get a gold glow and border while a proc for them waits (Jab or
@@ -39,7 +80,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (more screen to read than lighting the button the proc affects).
 - **Status:** Built, needs review
 - **Where:** `include/ArenaData.h` (wadePackHud), `src/WadeKit.cpp` (mirror),
-  `src/ArenaHud.cpp` (drawAbilityBar), `tests/test_wade_kit.cpp`
+  `src/ArenaHud.cpp` (drawCompactHud), `tests/test_wade_kit.cpp`
 
 ## 2026-12-24: Full screen, and the cursor stays in the window while the camera is unlocked
 - **Decision:** a Full screen switch in Settings (Display) and Alt+Enter, both
