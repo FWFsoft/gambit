@@ -1,10 +1,5 @@
 #include "UISystem.h"
 
-#include "AdminMode.h"
-#include "LobbyStart.h"
-
-#include "PadState.h"
-
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl2.h>
@@ -12,14 +7,16 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
 
-#include "CharacterRegistry.h"
+#include "AdminMode.h"
 #include "ArenaClient.h"
 #include "ArenaData.h"
 #include "ArenaView.h"
+#include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
 #include "ClientReconnect.h"
@@ -27,31 +24,32 @@
 #include "Effect.h"
 #include "EffectTracker.h"
 #include "GameStateManager.h"
+#include "HomeScreen.h"
+#include "HomeTiles.h"
+#include "HostAddress.h"
+#include "IntroShot.h"
 #include "ItemRegistry.h"
+#include "Letterbox.h"
+#include "LobbyScreen.h"
+#include "LobbyStart.h"
 #include "Logger.h"
 #include "MapSelectionState.h"
 #include "MatchDirector.h"
 #include "NetworkClient.h"
+#include "PadState.h"
 #include "Player.h"
+#include "RunEndingClient.h"
+#include "RunRecapScreen.h"
+#include "RunRecapStore.h"
+#include "SlotKeys.h"
+#include "Text.h"
 #include "Texture.h"
 #include "TextureManager.h"
+#include "TitleScreen.h"
 #include "Window.h"
 #include "config/GameplayConfig.h"
 #include "config/PlayerConfig.h"
 #include "config/ScreenConfig.h"
-#include "IntroShot.h"
-#include "RunEndingClient.h"
-#include "RunRecapScreen.h"
-#include "RunRecapStore.h"
-#include "TitleScreen.h"
-#include "Text.h"
-#include "HomeScreen.h"
-#include <filesystem>
-
-#include "HomeTiles.h"
-#include "SlotKeys.h"
-#include "LobbyScreen.h"
-#include "HostAddress.h"
 #ifndef __EMSCRIPTEN__
 #include "SoloLaunch.h"
 #ifndef __EMSCRIPTEN__
@@ -91,6 +89,13 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   EventBus::instance().subscribe<NameplatesToggledEvent>(
       [this](const NameplatesToggledEvent& e) {
         settings.nameplates = e.on;
+        settings.save(Settings::path());
+      });
+  // Full screen changed (the switch below, or Alt+Enter in the window): save
+  // it so the next start opens the same way.
+  EventBus::instance().subscribe<FullscreenChangedEvent>(
+      [this](const FullscreenChangedEvent& e) {
+        settings.fullscreen = e.on;
         settings.save(Settings::path());
       });
   // M / F2 (InputSystem): the same mute as the Settings checkbox, saved.
@@ -187,7 +192,8 @@ void UISystem::render() {
     } else {
       io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
     }
-    const bool navOn = (io.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0;
+    const bool navOn =
+        (io.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0;
     if (!PadState::bound || !menuUp) {
       io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
     } else if (!navOn && !PadState::holding) {
@@ -207,12 +213,15 @@ void UISystem::render() {
     int drawW = 0, drawH = 0;
     SDL_GL_GetDrawableSize(sdlWindow, &drawW, &drawH);
     if (drawW > 0 && drawH > 0) {
+      // The picture's rectangle, not the whole window: a window of another
+      // shape has bars around it (Letterbox.h).
+      const Letterbox::Rect box = Letterbox::rectFor(drawW, drawH);
       ImGuiIO& frameIo = ImGui::GetIO();
       frameIo.DisplaySize = ImVec2(static_cast<float>(Config::Screen::WIDTH),
                                    static_cast<float>(Config::Screen::HEIGHT));
       frameIo.DisplayFramebufferScale =
-          ImVec2(drawW / static_cast<float>(Config::Screen::WIDTH),
-                 drawH / static_cast<float>(Config::Screen::HEIGHT));
+          ImVec2(box.w / static_cast<float>(Config::Screen::WIDTH),
+                 box.h / static_cast<float>(Config::Screen::HEIGHT));
     }
   }
   ImGui::NewFrame();
@@ -303,8 +312,9 @@ void UISystem::render() {
                    reconnect->phase() != ClientReconnect::Phase::Online &&
                    showsMatchWorld(currentState);
   PadState::reconnectPanel =
-      !reconnectShown ? 0
-                      : (reconnect->phase() == ClientReconnect::Phase::GaveUp ? 2 : 1);
+      !reconnectShown
+          ? 0
+          : (reconnect->phase() == ClientReconnect::Phase::GaveUp ? 2 : 1);
   if (reconnectShown) {
     renderReconnectOverlay();
     PadState::overlayOpen = true;
@@ -341,17 +351,16 @@ void UISystem::renderRunRecap() {
   const ImVec2 windowSize = ImGui::GetIO().DisplaySize;
   const auto& recap = RunRecap::store().packet;
   if (recap) {
-    RunRecapScreen::draw(*recap,
-                         clientPrediction ? clientPrediction->getLocalPlayerId() : 0,
-                         std::max(0.0f, currentTime - recapShownAt), windowSize,
-                         ImGui::GetIO().DisplayFramebufferScale);
+    RunRecapScreen::draw(
+        *recap, clientPrediction ? clientPrediction->getLocalPlayerId() : 0,
+        std::max(0.0f, currentTime - recapShownAt), windowSize,
+        ImGui::GetIO().DisplayFramebufferScale);
   }
   titleFocusedS = SDL_GetKeyboardFocus() != nullptr
                       ? titleFocusedS + ImGui::GetIO().DeltaTime
                       : 0.0f;
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-      !ImGui::GetIO().WantCaptureMouse &&
-      Title::clickCounts(titleFocusedS)) {
+      !ImGui::GetIO().WantCaptureMouse && Title::clickCounts(titleFocusedS)) {
     EventBus::instance().publish(KeyDownEvent{SDLK_RETURN});
   }
 }
@@ -453,8 +462,7 @@ void UISystem::renderTitleScreen() {
   // The click that gives the window focus arrives here as well (ImGui's SDL
   // backend turns that on), so the window must have had focus for a moment.
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-      !ImGui::GetIO().WantCaptureMouse &&
-      Title::clickCounts(titleFocusedS)) {
+      !ImGui::GetIO().WantCaptureMouse && Title::clickCounts(titleFocusedS)) {
     EventBus::instance().publish(KeyDownEvent{SDLK_RETURN});
   }
 }
@@ -615,16 +623,19 @@ void UISystem::renderCharacterSelect() {
   const float gridWidth = std::min(760.0f, windowSize.x - previewWidth - 85.0f);
   // The crew row sits under the grid in a co-op lobby.
   const float crewRowHeight = coop ? 62.0f : 0.0f;
-  const float gridHeight =
-      std::max(100.0f, windowSize.y - 185.0f - (coop ? crewRowHeight + 8.0f : 0.0f));
+  const float gridHeight = std::max(
+      100.0f, windowSize.y - 185.0f - (coop ? crewRowHeight + 8.0f : 0.0f));
   const auto& style = ImGui::GetStyle();
-  const float portraitSize = std::max(30.0f, std::min({
-      112.0f,
-      (gridWidth - 2 * style.WindowPadding.x -
-       (CHARACTER_COLUMNS - 1) * style.ItemSpacing.x) / CHARACTER_COLUMNS,
-      (gridHeight - 2 * style.WindowPadding.y -
-       5 * (ImGui::GetTextLineHeightWithSpacing() + style.ItemSpacing.y) -
-       rows.size() * style.ItemSpacing.y) / static_cast<float>(rows.size())}));
+  const float portraitSize = std::max(
+      30.0f, std::min({112.0f,
+                       (gridWidth - 2 * style.WindowPadding.x -
+                        (CHARACTER_COLUMNS - 1) * style.ItemSpacing.x) /
+                           CHARACTER_COLUMNS,
+                       (gridHeight - 2 * style.WindowPadding.y -
+                        5 * (ImGui::GetTextLineHeightWithSpacing() +
+                             style.ItemSpacing.y) -
+                        rows.size() * style.ItemSpacing.y) /
+                           static_cast<float>(rows.size())}));
 
   ImGui::SetNextWindowPos(ImVec2(30, 96), ImGuiCond_Always);
   ImGui::SetNextWindowSize(ImVec2(gridWidth, gridHeight), ImGuiCond_Always);
@@ -641,16 +652,16 @@ void UISystem::renderCharacterSelect() {
   for (size_t rowIndex = 0; rowIndex < rows.size(); ++rowIndex) {
     const auto& row = rows[rowIndex];
     const bool hasRole = rowIndex < std::size(Arena::CREW_ROLES);
-    const auto role = hasRole ? Arena::CREW_ROLES[rowIndex]
-                              : Arena::Archetype::Defender;
+    const auto role =
+        hasRole ? Arena::CREW_ROLES[rowIndex] : Arena::Archetype::Defender;
     const bool taken = hasRole && roleTaken(arena, localId, role);
     if (hasRole) {
       const char* occupant =
           Text::cstr(taken ? Text::Id::CharSelRoleTaken
                      : selectedKit && selectedKit->archetype == role
                          ? Text::Id::CharSelRoleYourPick
-                         : startView.mentionCpu ? Text::Id::CharSelRoleCpu
-                                                : Text::Id::LobbyOpen);
+                     : startView.mentionCpu ? Text::Id::CharSelRoleCpu
+                                            : Text::Id::LobbyOpen);
       ImGui::TextUnformatted(Text::fmt(Text::Id::CharSelRoleRow,
                                        {{"role", row.label}, {"who", occupant}})
                                  .c_str());
@@ -702,9 +713,11 @@ void UISystem::renderCharacterSelect() {
 
         // Characters without a kit yet are concept-only: dim them.
         if (!playable) {
-          drawList->AddRectFilled(topLeft, bottomRight, IM_COL32(8, 8, 14, 175));
+          drawList->AddRectFilled(topLeft, bottomRight,
+                                  IM_COL32(8, 8, 14, 175));
           drawList->AddText(ImVec2(topLeft.x + 6.0f, bottomRight.y - 18.0f),
-                            IM_COL32(200, 200, 215, 255), character.name.c_str());
+                            IM_COL32(200, 200, 215, 255),
+                            character.name.c_str());
         } else {
           drawList->AddRect(topLeft, bottomRight, IM_COL32(120, 255, 170, 200),
                             0.0f, 0, 2.0f);
@@ -778,8 +791,9 @@ void UISystem::renderCharacterSelect() {
           marks->AddRect(ImVec2(ra.x + inset, ra.y + inset),
                          ImVec2(rb.x - inset, rb.y - inset), colour, 0.0f, 0,
                          isLocked || holding ? 3.0f : 1.5f);
-          const std::string label =
-              slotName(id) + (isLocked ? " IN" : holding ? "" : "?");
+          const std::string label = slotName(id) + (isLocked  ? " IN"
+                                                    : holding ? ""
+                                                              : "?");
           const ImVec2 size = ImGui::CalcTextSize(label.c_str());
           const ImVec2 ta(ra.x + 4.0f, ra.y + 4.0f + 18.0f * tag);
           const ImVec2 tb(ta.x + size.x + 8.0f, ta.y + size.y + 2.0f);
@@ -818,7 +832,8 @@ void UISystem::renderCharacterSelect() {
 
   // The crew, under the grid: who each player is and what they are doing.
   if (coop) {
-    ImGui::SetNextWindowPos(ImVec2(30, 96 + gridHeight + 8.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowPos(ImVec2(30, 96 + gridHeight + 8.0f),
+                            ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(windowSize.x - 60.0f, crewRowHeight),
                              ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.85f);
@@ -827,7 +842,8 @@ void UISystem::renderCharacterSelect() {
                      ImGuiWindowFlags_NoBringToFrontOnFocus |
                      ImGuiWindowFlags_NoSavedSettings);
     ImDrawList* crewDl = ImGui::GetWindowDrawList();
-    const float columns = static_cast<float>(std::max<size_t>(4, humans.size()));
+    const float columns =
+        static_cast<float>(std::max<size_t>(4, humans.size()));
     const float columnWidth =
         (ImGui::GetContentRegionAvail().x + style.ItemSpacing.x) / columns;
     const ImVec2 origin = ImGui::GetCursorPos();
@@ -867,12 +883,16 @@ void UISystem::renderCharacterSelect() {
         }
       }
       const std::string status =
-          locked != 0   ? Text::fmt(Text::Id::LobbyCrewLocked, {{"name", nameOf(locked)}})
-          : holding != 0 ? Text::fmt(Text::Id::LobbyCrewHolding, {{"name", nameOf(holding)}})
-          : looking != 0 ? Text::fmt(Text::Id::LobbyCrewLooking, {{"name", nameOf(looking)}})
+          locked != 0
+              ? Text::fmt(Text::Id::LobbyCrewLocked, {{"name", nameOf(locked)}})
+          : holding != 0 ? Text::fmt(Text::Id::LobbyCrewHolding,
+                                     {{"name", nameOf(holding)}})
+          : looking != 0 ? Text::fmt(Text::Id::LobbyCrewLooking,
+                                     {{"name", nameOf(looking)}})
                          : Text::get(Text::Id::LobbyCrewChoosing);
       if (locked != 0) {
-        ImGui::TextColored(ImVec4(0.6f, 1.0f, 0.7f, 1.0f), "%s", status.c_str());
+        ImGui::TextColored(ImVec4(0.6f, 1.0f, 0.7f, 1.0f), "%s",
+                           status.c_str());
       } else {
         ImGui::TextDisabled("%s", status.c_str());
       }
@@ -900,7 +920,8 @@ void UISystem::renderCharacterSelect() {
     const Arena::KitInfo* kit = Arena::kitInfo(shown->id);
 
     // Art on the left, identity on the right
-    Texture* art = TextureManager::instance().get(shown->getCharacterPreviewPath());
+    Texture* art =
+        TextureManager::instance().get(shown->getCharacterPreviewPath());
     const float artW = std::min(150.0f, previewWidth * 0.34f);
     const float artH = artW * 1.5f;
     ImVec2 artPos = ImGui::GetCursorPos();
@@ -927,7 +948,8 @@ void UISystem::renderCharacterSelect() {
       ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
       ImGui::TextColored(
           ImVec4(1.0f, 0.86f, 0.5f, 1.0f), "%s",
-          Text::fmt(Text::Id::HudPassive, {{"name", kit->passiveName}}).c_str());
+          Text::fmt(Text::Id::HudPassive, {{"name", kit->passiveName}})
+              .c_str());
       ImGui::TextUnformatted(kit->passiveDescription);
       ImGui::PopTextWrapPos();
     } else {
@@ -956,7 +978,8 @@ void UISystem::renderCharacterSelect() {
           ImGui::SameLine();
           ImGui::TextDisabled(
               "%s", Text::fmt(Text::Id::CharSelCooldown,
-                              {{"seconds", Text::num(ability.cooldownMs / 1000.0f, 0)}})
+                              {{"seconds",
+                                Text::num(ability.cooldownMs / 1000.0f, 0)}})
                         .c_str());
         }
         ImGui::PushTextWrapPos(previewWidth - style.WindowPadding.x);
@@ -1003,9 +1026,9 @@ void UISystem::renderCharacterSelect() {
     ImGui::Button(Text::cstr(Text::Id::CharSelArchetypeTaken), ImVec2(300, 50));
     ImGui::EndDisabled();
   } else if (selectedKit) {
-    if (ImGui::Button(Text::cstr(coop ? Text::Id::LobbyLockIn
-                                      : Text::Id::CharSelConfirm),
-                      ImVec2(coop ? 200 : 300, 50))) {
+    if (ImGui::Button(
+            Text::cstr(coop ? Text::Id::LobbyLockIn : Text::Id::CharSelConfirm),
+            ImVec2(coop ? 200 : 300, 50))) {
       // First the role page; it commits the pick (renderRoleBrief).
       roleBriefFor = selectedCharacterId;
     }
@@ -1031,8 +1054,9 @@ void UISystem::renderCharacterSelect() {
       }
       ImGui::PopStyleColor(2);
       ImGui::EndDisabled();
-      ImGui::TextDisabled("%s", Text::cstr(canStart ? Text::Id::LobbyCpuFill
-                                                    : Text::Id::LobbyLockFirst));
+      ImGui::TextDisabled("%s",
+                          Text::cstr(canStart ? Text::Id::LobbyCpuFill
+                                              : Text::Id::LobbyLockFirst));
     } else if (startView.waitingForCrew) {
       // Not an admin: the run starts by itself at a full crew. Say what it
       // is waiting for.
@@ -1044,10 +1068,10 @@ void UISystem::renderCharacterSelect() {
               .c_str());
     } else {
       ImGui::AlignTextToFramePadding();
-      ImGui::TextColored(
-          ImVec4(1.0f, 0.9f, 0.6f, 1.0f), "%s",
-          Text::fmt(Text::Id::LobbyWaitingFor, {{"slot", slotName(match->hostId)}})
-              .c_str());
+      ImGui::TextColored(ImVec4(1.0f, 0.9f, 0.6f, 1.0f), "%s",
+                         Text::fmt(Text::Id::LobbyWaitingFor,
+                                   {{"slot", slotName(match->hostId)}})
+                             .c_str());
     }
   }
 
@@ -1123,10 +1147,12 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
                    ImGuiWindowFlags_AlwaysAutoResize);
 
   // Art on the left, the role on the right.
-  Texture* art = TextureManager::instance().get(hero->getCharacterPreviewPath());
+  Texture* art =
+      TextureManager::instance().get(hero->getCharacterPreviewPath());
   const float artW = 220.0f;
   if (art && art->isLoaded()) {
-    ImGui::Image((ImTextureID)(intptr_t)art->getID(), ImVec2(artW, artW * 1.5f));
+    ImGui::Image((ImTextureID)(intptr_t)art->getID(),
+                 ImVec2(artW, artW * 1.5f));
     ImGui::SameLine(0.0f, 24.0f);
   }
   ImGui::BeginGroup();
@@ -1149,8 +1175,8 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   size_t from = 0;
   while (from <= how.size()) {
     const size_t bar = how.find('|', from);
-    const std::string tip =
-        how.substr(from, bar == std::string::npos ? std::string::npos : bar - from);
+    const std::string tip = how.substr(
+        from, bar == std::string::npos ? std::string::npos : bar - from);
     ImGui::Bullet();
     ImGui::TextWrapped("%s", tip.c_str());
     if (bar == std::string::npos) break;
@@ -1162,7 +1188,8 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   ImGui::Spacing();
   ImGui::TextColored(gold, "%s", Text::cstr(Text::Id::RoleBriefCrewHeading));
   // A tester on a hosted run is never told about CPU heroes (admin mode off).
-  const bool noCpuTalk = match && match->crewNeeded > 0 && !AdminMode::enabled();
+  const bool noCpuTalk =
+      match && match->crewNeeded > 0 && !AdminMode::enabled();
   for (auto role : Arena::CREW_ROLES) {
     if (role == kit->archetype) continue;
     std::string who;
@@ -1214,10 +1241,11 @@ void UISystem::renderRoleBrief(bool coop, const MatchStatePacket* match) {
   }
   ImGui::SameLine();
   ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.55f, 0.3f, 1.0f));
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.68f, 0.38f, 1.0f));
-  if (ImGui::Button(Text::cstr(coop ? Text::Id::LobbyLockIn
-                                    : Text::Id::RoleBriefStart),
-                    ImVec2(260, 50))) {
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                        ImVec4(0.28f, 0.68f, 0.38f, 1.0f));
+  if (ImGui::Button(
+          Text::cstr(coop ? Text::Id::LobbyLockIn : Text::Id::RoleBriefStart),
+          ImVec2(260, 50))) {
     // Save the pick (the server hears of it on the next update). Alone:
     // straight in. Co-op: back on the lobby, locked in, until the host
     // starts.
@@ -1244,7 +1272,8 @@ void UISystem::renderHomeScreen() {
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground |
-                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
+                     ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_NoFocusOnAppearing);
     ImGui::GetWindowDrawList()->AddImage(
         (ImTextureID)(intptr_t)titleScreenBackground->getID(), ImVec2(0, 0),
         display, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(170, 170, 180, 255));
@@ -1266,8 +1295,8 @@ void UISystem::renderHomeScreen() {
   // One slim row below the heroes' faces, above the logo.
   const float gap = 12.0f * scale;
   const float count = static_cast<float>(tiles.size());
-  const float tileW = std::min((display.x - 100.0f * scale) / count - gap,
-                               display.y * 0.30f);
+  const float tileW =
+      std::min((display.x - 100.0f * scale) / count - gap, display.y * 0.30f);
   const float tileH = std::clamp(display.y * 0.19f, 110.0f, 220.0f);
   const float rowW = tileW * count + gap * (count - 1.0f);
 
@@ -1290,13 +1319,17 @@ void UISystem::renderHomeScreen() {
   const bool panelOpen = showHeroes || showSettings;
   ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.50f),
                           ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-  ImGui::SetNextWindowSize(ImVec2(rowW + 8.0f, tileH + 8.0f + (HomeScreen::hasQuit(platform) ? 44.0f * scale : 0.0f)),
+  ImGui::SetNextWindowSize(
+      ImVec2(rowW + 8.0f,
+             tileH + 8.0f +
+                 (HomeScreen::hasQuit(platform) ? 44.0f * scale : 0.0f)),
       ImGuiCond_Always);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
   ImGui::Begin("###HomeTiles", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+                   ImGuiWindowFlags_NoScrollbar |
+                   ImGuiWindowFlags_NoBackground);
   const HomeScreen::TilesResult result = HomeScreen::drawTiles(
       tiles, tileW, tileH, gap, scale, panelOpen ? std::nullopt : focusRequest);
   // Quit under the row, in the same window so the keyboard and pad reach it
@@ -1386,8 +1419,8 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
   const std::vector<LobbyScreen::ModeInfo> modes = LobbyScreen::modes();
   const float gap = 12.0f * scale;
   const float count = static_cast<float>(modes.size());
-  const float tileW = std::min((display.x - 100.0f * scale) / count - gap,
-                               display.y * 0.24f);
+  const float tileW =
+      std::min((display.x - 100.0f * scale) / count - gap, display.y * 0.24f);
   const float tileH = std::clamp(display.y * 0.17f, 100.0f, 200.0f);
   const float rowW = tileW * count + gap * (count - 1.0f);
 
@@ -1400,8 +1433,9 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
           isCpuPlayer(player.playerId)) {
         continue;
       }
-      others.push_back(Text::fmt(Text::Id::LobbyPlayer,
-                                 {{"number", std::to_string(player.playerId)}}));
+      others.push_back(
+          Text::fmt(Text::Id::LobbyPlayer,
+                    {{"number", std::to_string(player.playerId)}}));
     }
   }
   const std::vector<LobbyScreen::Slot> slots =
@@ -1412,12 +1446,14 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
 
   ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.40f),
                           ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-  ImGui::SetNextWindowSize(ImVec2(rowW + 8.0f, display.y * 0.50f), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(rowW + 8.0f, display.y * 0.50f),
+                           ImGuiCond_Always);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
   ImGui::Begin("###HomeLobby", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+                   ImGuiWindowFlags_NoScrollbar |
+                   ImGuiWindowFlags_NoBackground);
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const ImU32 accent = IM_COL32(70, 200, 255, 255);
 
@@ -1428,7 +1464,8 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   for (size_t i = 0; i < slots.size(); i++) {
     const LobbyScreen::Slot& slot = slots[i];
-    const ImVec2 lo(origin.x + (boxW + boxGap) * static_cast<float>(i), origin.y);
+    const ImVec2 lo(origin.x + (boxW + boxGap) * static_cast<float>(i),
+                    origin.y);
     const ImVec2 hi(lo.x + boxW, lo.y + boxH);
     const bool filled = !slot.name.empty();
     dl->AddRectFilled(lo, hi,
@@ -1437,28 +1474,27 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
                                   : IM_COL32(8, 12, 20, 170),
                       3.0f);
     dl->AddRect(lo, hi,
-                slot.you ? accent
+                slot.you      ? accent
                 : slot.unused ? IM_COL32(70, 74, 86, 100)
                               : IM_COL32(70, 200, 255, 90),
                 3.0f, 0, slot.you ? 2.0f : 1.0f);
-    const char* text =
-        filled ? slot.name.c_str()
-               : Text::cstr(slot.unused ? Text::Id::LobbyUnused
-                                        : Text::Id::LobbyOpen);
-    const ImU32 col = filled ? IM_COL32(245, 248, 255, 255)
-                             : IM_COL32(120, 124, 136, 255);
+    const char* text = filled ? slot.name.c_str()
+                              : Text::cstr(slot.unused ? Text::Id::LobbyUnused
+                                                       : Text::Id::LobbyOpen);
+    const ImU32 col =
+        filled ? IM_COL32(245, 248, 255, 255) : IM_COL32(120, 124, 136, 255);
     const float size = ImGui::GetFontSize() * (filled ? 1.3f : 1.0f) * scale;
     dl->AddText(ImGui::GetFont(), size,
-                ImVec2(lo.x + 12.0f * scale,
-                       lo.y + (boxH - size) * 0.5f),
-                col, text);
+                ImVec2(lo.x + 12.0f * scale, lo.y + (boxH - size) * 0.5f), col,
+                text);
   }
   ImGui::Dummy(ImVec2(rowW, boxH + 14.0f * scale));
 
   const ImVec2 titleAt = ImGui::GetCursorScreenPos();
   dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.1f * scale, titleAt,
               IM_COL32(170, 184, 205, 255), Text::cstr(Text::Id::LobbyTitle));
-  ImGui::Dummy(ImVec2(rowW, ImGui::GetFontSize() * 1.1f * scale + 8.0f * scale));
+  ImGui::Dummy(
+      ImVec2(rowW, ImGui::GetFontSize() * 1.1f * scale + 8.0f * scale));
 
   const HomeScreen::LobbyModesResult result =
       HomeScreen::drawModeTiles(modes, tileW, tileH, gap, scale, focusRequest);
@@ -1490,11 +1526,11 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
     dl->AddRectFilled(ImVec2(at.x - pad, at.y - pad * 0.5f),
                       ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
                       IM_COL32(8, 12, 20, 225), 3.0f);
-    dl->AddRect(ImVec2(at.x - pad, at.y - pad * 0.5f),
-                ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
-                joining ? IM_COL32(70, 200, 255, 140)
-                        : IM_COL32(255, 128, 100, 140),
-                3.0f);
+    dl->AddRect(
+        ImVec2(at.x - pad, at.y - pad * 0.5f),
+        ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
+        joining ? IM_COL32(70, 200, 255, 140) : IM_COL32(255, 128, 100, 140),
+        3.0f);
     ImGui::PushStyleColor(ImGuiCol_Text, joining
                                              ? ImVec4(0.8f, 0.95f, 1.0f, 1.0f)
                                              : ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
@@ -1544,10 +1580,10 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
     case DirectJoin::State::WrongPassword:
     case DirectJoin::State::TooManyTries:
       // Ask (again): the host wants a password, or did not take that one.
-      passwordNote =
-          directJoin.state() == DirectJoin::State::WrongPassword    ? 1
-          : directJoin.state() == DirectJoin::State::TooManyTries ? 2
-                                                                    : 0;
+      passwordNote = directJoin.state() == DirectJoin::State::WrongPassword ? 1
+                     : directJoin.state() == DirectJoin::State::TooManyTries
+                         ? 2
+                         : 0;
       directJoin.cancel();
       PasswordAuth::wipe(directPassword);
       passwordPrompt = true;
@@ -1555,11 +1591,10 @@ void UISystem::renderLobby(float displayW, float displayH, float scale) {
       break;
     case DirectJoin::State::NotFound:
     case DirectJoin::State::NoAnswer:
-      lobbyNote = Text::fmt(
-          directJoin.state() == DirectJoin::State::NotFound
-              ? Text::Id::LobbyDirectNotFound
-              : Text::Id::LobbyDirectNoAnswer,
-          {{"host", directAddress}});
+      lobbyNote = Text::fmt(directJoin.state() == DirectJoin::State::NotFound
+                                ? Text::Id::LobbyDirectNotFound
+                                : Text::Id::LobbyDirectNoAnswer,
+                            {{"host", directAddress}});
       lobbyNoteShown = true;
       directJoin.cancel();
       break;
@@ -1646,10 +1681,9 @@ void UISystem::drawPasswordPanel(float scale) {
   ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.45f),
                           ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(440.0f * scale, 0.0f));
-  const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar |
-                                 ImGuiWindowFlags_NoResize |
-                                 ImGuiWindowFlags_NoMove |
-                                 ImGuiWindowFlags_NoSavedSettings;
+  const ImGuiWindowFlags flags =
+      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
                       ImVec2(16.0f * scale, 14.0f * scale));
   const bool shown = ImGui::BeginPopupModal("##DirectPassword", nullptr, flags);
@@ -1660,15 +1694,14 @@ void UISystem::drawPasswordPanel(float scale) {
     ImGui::EndPopup();
     return;
   }
-  ImGui::TextWrapped("%s",
-                     Text::fmt(Text::Id::LobbyPasswordTitle,
-                               {{"host", directAddress}}).c_str());
+  ImGui::TextWrapped(
+      "%s", Text::fmt(Text::Id::LobbyPasswordTitle, {{"host", directAddress}})
+                .c_str());
   if (passwordNote != 0) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.5f, 1.0f));
-    ImGui::TextWrapped("%s",
-                       Text::cstr(passwordNote == 1
-                                      ? Text::Id::LobbyPasswordWrong
-                                      : Text::Id::LobbyPasswordWait));
+    ImGui::TextWrapped(
+        "%s", Text::cstr(passwordNote == 1 ? Text::Id::LobbyPasswordWrong
+                                           : Text::Id::LobbyPasswordWait));
     ImGui::PopStyleColor();
   }
   ImGui::Spacing();
@@ -1740,8 +1773,8 @@ void UISystem::renderMainMenu() {
   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
   ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   const bool away = awayCharacterId != 0;
-  ImGui::SetNextWindowSize(ImVec2(away ? 380.0f : 300.0f, away ? 300.0f : 200.0f),
-                           ImGuiCond_Always);
+  ImGui::SetNextWindowSize(
+      ImVec2(away ? 380.0f : 300.0f, away ? 300.0f : 200.0f), ImGuiCond_Always);
 
   ImGui::Begin((Text::get(Text::Id::MenuWindowTitle) + "###MainMenu").c_str(),
                nullptr,
@@ -1855,19 +1888,22 @@ void UISystem::renderSettingsPanel() {
   bool open = true;
   ImGui::Begin(
       (Text::get(Text::Id::SettingsWindowTitle) + "###Settings").c_str(), &open,
-               ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                   ImGuiWindowFlags_NoCollapse);
+      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+          ImGuiWindowFlags_NoCollapse);
 
   // Changes apply as you drag, so you hear them, and are saved when you let
   // go: there is no Save button to forget.
   ImGui::SeparatorText(Text::cstr(Text::Id::SettingsAudio));
   bool changed = false;
   bool finished = false;
-  changed |= volumeSlider(Text::cstr(Text::Id::SettingsMaster), &settings.masterVolume);
+  changed |= volumeSlider(Text::cstr(Text::Id::SettingsMaster),
+                          &settings.masterVolume);
   finished |= ImGui::IsItemDeactivatedAfterEdit();
-  changed |= volumeSlider(Text::cstr(Text::Id::SettingsMusic), &settings.musicVolume);
+  changed |=
+      volumeSlider(Text::cstr(Text::Id::SettingsMusic), &settings.musicVolume);
   finished |= ImGui::IsItemDeactivatedAfterEdit();
-  changed |= volumeSlider(Text::cstr(Text::Id::SettingsSfx), &settings.sfxVolume);
+  changed |=
+      volumeSlider(Text::cstr(Text::Id::SettingsSfx), &settings.sfxVolume);
   finished |= ImGui::IsItemDeactivatedAfterEdit();
   if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsMute), &settings.muted)) {
     changed = true;
@@ -1892,7 +1928,20 @@ void UISystem::renderSettingsPanel() {
   }
 
   ImGui::SeparatorText(Text::cstr(Text::Id::SettingsDisplay));
-  if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsNameplates), &settings.nameplates)) {
+#ifndef __EMSCRIPTEN__  // the browser has its own full screen (F11)
+  {
+    // The window does the change and says so (FullscreenChangedEvent), which
+    // saves the choice: Alt+Enter keeps this box right too.
+    bool wantFullscreen = settings.fullscreen;
+    if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsFullscreen),
+                        &wantFullscreen)) {
+      EventBus::instance().publish(SetFullscreenEvent{wantFullscreen});
+    }
+    ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsFullscreenTip));
+  }
+#endif
+  if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsNameplates),
+                      &settings.nameplates)) {
     if (arenaView) arenaView->setNameplates(settings.nameplates);
     settings.save(Settings::path());
   }
@@ -1945,7 +1994,8 @@ void UISystem::renderSettingsPanel() {
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Spacing();
-  if (ImGui::Button(Text::cstr(Text::Id::SettingsDone), ImVec2(-1, 36))) open = false;
+  if (ImGui::Button(Text::cstr(Text::Id::SettingsDone), ImVec2(-1, 36)))
+    open = false;
 
   ImGui::End();
   if (!open) showSettings = false;
@@ -2084,26 +2134,30 @@ void UISystem::renderPauseMenu() {
     }
     ImGui::Spacing();
     const auto* arena = arenaView ? arenaView->arenaClient() : nullptr;
-    const bool host = arena && arena->hasMatch() &&
-                      arena->match().hostId == clientPrediction->getLocalPlayerId();
+    const bool host =
+        arena && arena->hasMatch() &&
+        arena->match().hostId == clientPrediction->getLocalPlayerId();
     ImGui::BeginDisabled(!host);
     if (ImGui::Button(Text::cstr(Text::Id::PauseRestartRun), ImVec2(-1, 40))) {
       clientPrediction->sendToServer(serialize(RestartRunPacket()));
       GameStateManager::instance().transitionTo(GameState::Playing);
     }
     ImGui::EndDisabled();
-    if (!host) ImGui::TextDisabled("%s", Text::cstr(Text::Id::PauseRestartHostOnly));
+    if (!host)
+      ImGui::TextDisabled("%s", Text::cstr(Text::Id::PauseRestartHostOnly));
     ImGui::Spacing();
   }
 
   // Leave to the main menu. The match keeps running for the crew; this
   // client stops showing and playing it, and can Rejoin or Abandon there.
   if (ImGui::Button(Text::cstr(Text::Id::PauseLeave), ImVec2(-1, 40))) {
-    awayCharacterId = CharacterSelectionState::instance().getSelectedCharacterId();
+    awayCharacterId =
+        CharacterSelectionState::instance().getSelectedCharacterId();
     CharacterSelectionState::instance().reset();
     clientPrediction->resetCharacterSelection();  // out of the fight
-    GameStateManager::instance().transitionTo(
-        awayCharacterId != 0 ? GameState::MainMenu : GameState::CharacterSelect);
+    GameStateManager::instance().transitionTo(awayCharacterId != 0
+                                                  ? GameState::MainMenu
+                                                  : GameState::CharacterSelect);
   }
 
 #ifndef __EMSCRIPTEN__
@@ -2159,10 +2213,12 @@ void UISystem::renderReconnectOverlay() {
             .c_str());
     const int64_t wait = reconnect->msUntilNext(now);
     ImGui::TextDisabled(
-        "%s", (wait > 0 ? Text::fmt(Text::Id::ReconnectNext,
-                                    {{"seconds", std::to_string((wait + 999) / 1000)}})
-                        : Text::get(Text::Id::ReconnectNow))
-                  .c_str());
+        "%s",
+        (wait > 0
+             ? Text::fmt(Text::Id::ReconnectNext,
+                         {{"seconds", std::to_string((wait + 999) / 1000)}})
+             : Text::get(Text::Id::ReconnectNow))
+            .c_str());
     ImGui::Spacing();
     ImGui::TextWrapped("%s", Text::cstr(Text::Id::ReconnectKept));
     ImGui::End();
@@ -2879,8 +2935,8 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
   int rowStart = 0;
   keyboardFocusedIndex = std::max(0, keyboardFocusedIndex);
   while (rowIndex + 1 < static_cast<int>(rows.size()) &&
-         keyboardFocusedIndex >= rowStart +
-             static_cast<int>(rows[rowIndex].characters.size())) {
+         keyboardFocusedIndex >=
+             rowStart + static_cast<int>(rows[rowIndex].characters.size())) {
     rowStart += rows[rowIndex++].characters.size();
   }
   const int rowSize = static_cast<int>(rows[rowIndex].characters.size());
@@ -2914,8 +2970,10 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
                               ? selectedCharacterId
                               : rows[rowIndex].characters[col]->id;
       const auto* kit = Arena::kitInfo(id);
-      if (!kit || !Arena::isOnRoster(id) || roleTaken(arena, clientPrediction->getLocalPlayerId(),
-                            kit->archetype)) break;
+      if (!kit || !Arena::isOnRoster(id) ||
+          roleTaken(arena, clientPrediction->getLocalPlayerId(),
+                    kit->archetype))
+        break;
       selectedCharacterId = id;
       if (e.key == SDLK_RETURN) {
         CharacterSelectionState::instance().setSelectedCharacter(id);

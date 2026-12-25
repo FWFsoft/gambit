@@ -46,6 +46,13 @@ class InputSystem {
   void setMouseOverHud(std::function<bool()> overHud) {
     mouseOverHud = std::move(overHud);
   }
+  // Called every update with whether the cursor should be kept inside the
+  // window: playing with the camera unlocked (the screen edges scroll it),
+  // not in a menu, not paused. The window applies it only while focused.
+  // Optional (tests and headless have no window).
+  void setMouseConfine(std::function<void(bool)> confine) {
+    mouseConfine = std::move(confine);
+  }
   bool modernControls() const { return modern; }
 
  private:
@@ -73,6 +80,7 @@ class InputSystem {
   Camera* camera = nullptr;
   OverlayCloser overlayCloser;
   std::function<bool()> mouseOverHud;
+  std::function<void(bool)> mouseConfine;
 
   void onKeyDown(const KeyDownEvent& e);
   void onKeyUp(const KeyUpEvent& e);
@@ -102,15 +110,15 @@ class InputSystem {
   // In menus the controller navigates instead (D-pad / stick, A, B).
   Title::RecapGate recapGate;  // ... and the recap after an ending
   Title::PressGate titleGate;  // when the title may be pressed through
-  uint32_t padHeld = 0;   // PadBit mask of buttons / triggers held now
-  uint32_t padStale = 0;  // held since a menu: ignored until released
+  uint32_t padHeld = 0;        // PadBit mask of buttons / triggers held now
+  uint32_t padStale = 0;       // held since a menu: ignored until released
   float padLeftX = 0.0f, padLeftY = 0.0f;
   float padRightX = 0.0f, padRightY = 0.0f;
   int padMenuX = 0, padMenuY = 0;  // left stick as a D-pad, for menus
   // Twelve-slot kits: Back is a tap (suit screen) or a hold (scoreboard).
   bool padBackPending = false;
   float padBackHeldMs = 0.0f;
-  float padAimX = 0.0f;            // aim offset from the hero, world px
+  float padAimX = 0.0f;  // aim offset from the hero, world px
   float padAimY = 0.0f;
 
   void onControllerButton(const ControllerButtonEvent& e);

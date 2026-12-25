@@ -69,7 +69,7 @@ jobs:
         timeout 10 bash -c "until sudo ss -lunp | grep ':1234 '; do sleep 0.5; done"
         ps -o user= -p "$(systemctl show -p MainPID --value gambit-server)" | grep -x gambit
         sudo systemctl show gambit-server -p ExecStart | grep -- '--instance'
-        journalctl -u gambit-server --no-pager | grep 'Hosting map assets/maps/instance0.tmx'
+        journalctl -u gambit-server --no-pager | grep 'Hosting map assets/maps/instance0_rooms.tmx'
 
     - name: A client joins
       run: |

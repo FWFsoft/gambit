@@ -38,23 +38,23 @@ class ArenaClient {
   ArenaClient();
 
   struct PlayerView {
-    PlayerState state;      // latest from the server
-    float x = 0, y = 0;     // smoothed render position
+    PlayerState state;   // latest from the server
+    float x = 0, y = 0;  // smoothed render position
     bool hasPosition = false;
-    float castMs = 0;       // time left in the cast animation
+    float castMs = 0;  // time left in the cast animation
     float castTotalMs = 0;
     // Auto-attack wind-up left (until the hit lands). Classic orders hold
     // still and keep the target through it, as the server commits to it.
     float swingHoldMs = 0;
     float castDirX = 1, castDirY = 0;
     int castSlot = 0;
-    uint32_t castCount = 0;  // increments on every cast (alternating anims)
+    uint32_t castCount = 0;   // increments on every cast (alternating anims)
     uint8_t castVariant = 0;  // which form the server threw (Wade's punches)
-    bool castAlt = false;    // cast while holding (resource maxed): alt form
-    float deadMs = 0;        // time spent down (death animation)
-    float hitMs = 1e9f;      // time since the last hit taken (hit animation)
+    bool castAlt = false;     // cast while holding (resource maxed): alt form
+    float deadMs = 0;         // time spent down (death animation)
+    float hitMs = 1e9f;       // time since the last hit taken (hit animation)
     float hitFlashMs = 0;
-    float animTime = 0;     // seconds, drives bob / walk cycle
+    float animTime = 0;  // seconds, drives bob / walk cycle
     // Hitstop: the swing holds on a melee hit. actionSeconds is the clock
     // attack clips run on; it stands still while hitStopMs runs.
     float hitStopMs = 0;
@@ -104,7 +104,7 @@ class ArenaClient {
     float hitFlashMs = 0;
     float hitMs = 1e9f;  // time since the last hit taken
     bool dying = false;
-    float deathMs = 0;   // time since death started
+    float deathMs = 0;  // time since death started
     float animTime = 0;
     float hitStopMs = 0;  // held by a melee hit: frozen, shaking
     float lastSeenMs = 0;
@@ -160,6 +160,10 @@ class ArenaClient {
     uint32_t by = 0, on = 0;
     // A world word (lane 0) only for `by` and `on` ("Stunned").
     bool personal = false;
+    // A poise word (BREAK 1, STAGGERED 2, SHATTER 3) for enemy `poiseOn`:
+    // one at a time per enemy, the strongest wins. 0: not a poise word.
+    uint8_t poiseRank = 0;
+    uint32_t poiseOn = 0;
   };
 
   struct Banner {
@@ -216,7 +220,9 @@ class ArenaClient {
   struct Meter {
     float damage = 0, healing = 0;
     float startMs = 0, lastMs = -1e9f;
-    float seconds() const { return std::max(1.0f, (lastMs - startMs) / 1000.0f); }
+    float seconds() const {
+      return std::max(1.0f, (lastMs - startMs) / 1000.0f);
+    }
   };
   static constexpr float METER_IDLE_MS = 5000.0f;
   const Meter* meterFor(uint32_t playerId) const {
@@ -229,9 +235,9 @@ class ArenaClient {
   // recap read it.
   struct LogLine {
     float atMs = 0;
-    uint8_t kind = 0;       // CombatLogKind, or LOG_HEAL / LOG_DOWN
-    uint32_t heroId = 0;    // who it happened to
-    uint32_t otherId = 0;   // the enemy, or the healer
+    uint8_t kind = 0;      // CombatLogKind, or LOG_HEAL / LOG_DOWN
+    uint32_t heroId = 0;   // who it happened to
+    uint32_t otherId = 0;  // the enemy, or the healer
     float amount = 0;
     float healthAfter = -1;  // -1: not known (heals)
     std::string who, what;   // the enemy's name and its mechanic
@@ -250,27 +256,27 @@ class ArenaClient {
   // ready ones first, then the rest by time left.
   struct CooldownAtDown {
     std::string name;
-    float leftMs = 0; // 0: it was ready
+    float leftMs = 0;  // 0: it was ready
   };
   static constexpr float RECAP_COOLDOWN_MS = 3000.0f;
   // A death recap, the fields and labels of the sim's (tests/sim_metrics.h,
   // SIM_METRICS.md "Death recaps"), built from the combat log only.
   struct Recap {
-    bool down = false;       // false: they have not gone down
-    std::string killingBlow; // "Iron Juggernaut: Rivet Spray"
+    bool down = false;        // false: they have not gone down
+    std::string killingBlow;  // "Iron Juggernaut: Rivet Spray"
     float killingAmount = 0;
-    std::vector<std::pair<std::string, float>> sources; // last 5 s, most first
+    std::vector<std::pair<std::string, float>> sources;  // last 5 s, most first
     float biggest = 0;
     std::string biggestFrom;
-    float hpTrail[6] = {}; // health share 5, 4, ... 0 s before
+    float hpTrail[6] = {};  // health share 5, 4, ... 0 s before
     std::vector<CooldownAtDown> cooldowns;
   };
   static constexpr float RECAP_WINDOW_MS = 5000.0f;
   Recap recapOf(uint32_t heroId) const;
   // What a hit is called in the recap: "<enemy>: <mechanic>", or whichever
   // of the two it has (the sim's "<mob>: <mechanic>").
-  static std::string recapSource(const LogLine &line);
-  static std::vector<CooldownAtDown> longCooldowns(const PlayerState &state);
+  static std::string recapSource(const LogLine& line);
+  static std::vector<CooldownAtDown> longCooldowns(const PlayerState& state);
   // Those cooldowns at `heroId`'s last down (empty if they have not gone
   // down, or their kit has none).
   std::vector<CooldownAtDown> cooldownsAtDown(uint32_t heroId) const;
@@ -317,4 +323,6 @@ class ArenaClient {
   void onStateUpdate(const StateUpdatePacket& packet);
   void onEnemyUpdate(const EnemyStateUpdatePacket& packet);
   void onGameEvent(const GameEventPacket& packet);
+  bool hasPoiseWord(uint32_t enemyId) const;
+  void showPoiseWord(uint32_t enemyId, uint8_t rank, FloatText word);
 };

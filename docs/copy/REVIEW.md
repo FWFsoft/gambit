@@ -7,7 +7,7 @@ string, edit `assets/text/en.txt` (keep every `{placeholder}`), then
 run `ctest -R Text`. Regenerate this sheet with
 `python3 tools/text/review_sheet.py`.
 
-**1221 strings, 153 flagged.**
+**1223 strings, 153 flagged.**
 
 | Key | Where it shows | Text | Flag |
 |---|---|---|---|
@@ -1162,6 +1162,8 @@ run `ctest -R Text`. Regenerate this sheet with
 | `menu.settings.modern` | Settings window | Modern: WASD |  |
 | `menu.settings.modern_tip` | Settings window | WASD moves. LMB auto-attacks the enemy under the cursor, or the nearest. RMB casts your second ability. A swing roots you until it ends. | Long tooltip; check it fits. |
 | `menu.settings.display` | Settings window | Display |  |
+| `menu.settings.fullscreen` | Settings window | Full screen (Alt+Enter) |  |
+| `menu.settings.fullscreen_tip` | Settings window | Borderless, at your desktop's size. The picture keeps its shape: a wider screen gets bars at the sides, not a wider view. While you play with the camera unlocked the cursor stays in the window so the edges can scroll it; Alt+Tab or a menu lets it go. |  |
 | `menu.settings.nameplates` | Settings window | Nameplates (Z) |  |
 | `menu.settings.nameplates_tip` | Settings window | Health bars and names over heads. Casts, warnings and damage numbers always show. |  |
 | `menu.settings.direct` | Settings window | Direct |  |

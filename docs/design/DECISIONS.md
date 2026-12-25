@@ -8,6 +8,68 @@ need an entry.
 Newest first. Use this format:
 
 ```
+## 2026-12-19: Optional password for a hosted server
+- **Decision:** A host may set a password (`GAMBIT_SERVER_PASSWORD`, or
+  `--password-file <path>`; never a command-line value, and an empty one or
+  an unreadable file stops the server). With none set, joining is exactly as
+  before. A locked server hands each new connection a challenge (a random
+  salt per server start, a fresh nonce per connection) and reports the
+  connection to the game only after it answers right, so no player, seat,
+  host role or broadcast exists for anyone who has not. The answer is
+  `crypto_auth(context || salt || nonce)` under an Argon2id key (libsodium),
+  so the password is never sent. A wrong answer is refused and disconnected,
+  a connection that never answers is dropped after 5 s, and after 3 misses an
+  address is refused for 1 s, 2 s, 4 s ... up to 60 s. Direct asks for the
+  password in a small panel when the host needs one, says when it was wrong
+  or tries were too many, and asks again without a restart. A controller
+  cannot type: the panel says to use a keyboard (as the host address field
+  does). The joining client gets the password in its environment
+  (`GAMBIT_JOIN_PASSWORD`), not its command line, and keeps it in memory so a
+  dropped link rejoins without asking. Linux hosts:
+  `tools/host/setup.sh --set-password` (a root-only file read by the unit).
+- **Pillars:** Clarity (the panel names the problem: needs a password, wrong,
+  wait); Comradery in Competition (a host can keep a session to the people
+  they invited). Trades nothing against Strategic Crunch or Creative Builds.
+  Does not touch play.
+- **Why:** The card asked for a password people can use today; Tailscale
+  stays the recommended way to host. Rejected: sending the password (or a
+  hash of it) as text; our own cryptography; hashing on every attempt on the
+  server (an attacker could use it to burn CPU: the key is derived once).
+  **Known limits, plainly:** someone who records a join can guess the
+  password offline (Argon2 makes each guess slow, a weak password still
+  falls); the server does not prove itself to the client; the game traffic
+  after the join is not encrypted; the limiter keys on the address, so
+  players behind one NAT share a wait; the password is in the joining
+  client's environment while it runs (readable by the same user and root),
+  and in the lobby window's memory until wiped.
+- **Status:** Built, needs review
+- **Where:** `include/transport/PasswordAuth.h`, `TryLimiter.h`,
+  `src/transport/ENetServerTransport.cpp` (the gate), `ENetTransport.cpp`,
+  `src/DirectJoin.cpp`, `UISystem::drawPasswordPanel`, `SoloLaunch.cpp`,
+  `tools/host/`, `tests/test_host_password.cpp`; PR (draft)
+
+## 2026-12-24: Fewer combat words in the world
+- **Decision:** in a busy fight only words a player must act on are drawn
+  in the world. Kept: the Diver's warning, "can't cast", IMMUNE, SHATTER.
+  BREAK, STAGGERED and SHATTER are one word at a time per enemy, the
+  strongest wins (BREAK < STAGGERED < SHATTER), so they no longer draw on
+  top of each other; the burst still plays for every break. Dropped from the
+  world: effect names (EffectText, and the CORRUPTED / PURIFIED callouts;
+  the unit-frame icons already show effects), and the second floating copy
+  of PLAY MADE and the role moments (the banner stays). SPREAD xN and
+  amplify counts stay for now. Only what is drawn changed; no gameplay.
+- **Pillars:** Clarity (Noah's playthrough: "way too many words on the
+  screen"; the words that remain are the ones to act on). Touches Creative
+  Builds lightly: the per-effect callouts were feedback for build
+  interactions, so the burst and the shake carry them now.
+- **Why:** the Striker still sees a Shatter: the SHATTER word was added on
+  purpose as that cue, so it is the word that wins over BREAK and STAGGERED
+  on the same enemy. Alternative rejected: removing the break words
+  entirely (a lone BREAK is the cue for the crew to hit it now).
+- **Status:** Built, needs review
+- **Where:** src/ArenaClient.cpp, src/EffectVisuals.cpp,
+  include/ArenaClient.h; PR (this change)
+
 ## YYYY-MM-DD: <short title>
 - **Decision:** what was decided (and the numbers, if any)
 - **Pillars:** which pillars it serves, and any it trades against
@@ -20,6 +82,48 @@ Leave the status at **Built, needs review** until a human accepts it. When a
 decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
+
+## 2026-12-24: Full screen, and the cursor stays in the window while the camera is unlocked
+- **Decision:** a Full screen switch in Settings (Display) and Alt+Enter, both
+  borderless at the desktop's resolution, saved as `fullscreen=` and restored
+  at the next start. The picture keeps its 16:9 shape: a 16:10 screen gets
+  bars above and below, an ultrawide gets bars at the sides, and clicks and
+  hover are mapped to the picture (not stretched, not offset). While you play
+  with the camera unlocked the cursor is confined to the window (mouse grab,
+  not the keyboard), so the screen edges keep scrolling; it is released in
+  menus, on the title screen, when paused, in a scripted camera moment and the
+  moment the window loses focus (Alt+Tab). Not in the browser build, which
+  has its own F11.
+- **Pillars:** Clarity: edge scroll works to the last pixel of the screen
+  instead of dying when the cursor slips out, and the picture is never
+  distorted. Trade, said plainly: a wider screen gets bars, not a wider view,
+  so an ultrawide player sees no more world than a 16:9 one (fair for a co-op
+  game where players compare screens; a wider view can be a later call).
+  Strategic Crunch, Comradery, Creative Builds: no rule changed.
+- **Why:** stretching distorts the sprites and the telegraphs; showing more
+  world on wide screens changes what a player can see and plan around, which
+  is a balance decision this change should not make. A confined cursor is
+  what the genre does for edge scroll. Confining only while the unlocked
+  camera plays means menus, other windows and Alt+Tab are never fought over.
+- **Status:** Built, needs review
+- **Where:** `include/Letterbox.h`, `src/Window.cpp`, `src/InputSystem.cpp`,
+  `src/UISystem.cpp`, `src/PresentationLayer.cpp`, `src/TileRenderer.cpp`,
+  `src/imgui_backends/` (viewport and mouse offset), `tests/test_letterbox.cpp`
+
+## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
+- **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the
+  browser build, a hosted server and the balance sim. It ships untuned. The
+  first map stays in the repo and loads with `--map`.
+- **Pillars:** Clarity: the look now follows the map that loads, so a player
+  who joins a hosted run sees the walls that block them. The Juggernaut's
+  reveal plays again (the new map lacked its door marker). Strategic Crunch,
+  Comradery and Creative Builds: no rule changed.
+- **Why:** Noah played it and asked for it as is. The cost, said plainly: the
+  run is harder. Before Wade's damage went up, CPU crews won 21 of 24 on this
+  map against 22 of 24, with 1.38 deaths a run against 0.33. Sim baselines
+  taken on the old map do not compare with new ones.
+- **Status:** Accepted (Noah, Dec 24)
+- **Where:** `INSTANCE_MAP` in `include/MapSelectionState.h`, `LookStudy::useMap`
 
 ## 2026-12-12: A suit holds two tier-3 talents (breadth, G5 #127)
 - **Decision:** a suit can hold at most **2 tier-3 talents**
@@ -105,9 +209,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Not tuned. CPU crews, 24 seeds each: 21 wins on this map, 22 on today's.
   Deaths per run rose from 0.33 to 1.38 and health lost by about 13%.
 - **Status:** Look accepted (Noah, Dec 24, after playing it). Balance is not
-  tuned, and normal runs still load `instance0.tmx`.
-- **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`. Play it:
-  `./build/Client --embedded --instance --map assets/maps/instance0_rooms.tmx`
+  tuned. Live since the entry above.
+- **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`
 
 ## 2026-12-24: Instance 0 look study (off by default)
 - **Decision:** four rough look ideas behind `GAMBIT_LOOK=floor,story,dress,air`:
@@ -552,45 +655,6 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `art/models/mocap/Wade_*.json`, `assets/sprites/actors/Wade.png`,
   `src/ArenaView.cpp` (Wade's clip switch and held states),
   `include/ArenaView.h` (WadeView)
-## 2026-12-19: Optional password for a hosted server
-- **Decision:** A host may set a password (`GAMBIT_SERVER_PASSWORD`, or
-  `--password-file <path>`; never a command-line value, and an empty one or
-  an unreadable file stops the server). With none set, joining is exactly as
-  before. A locked server hands each new connection a challenge (a random
-  salt per server start, a fresh nonce per connection) and reports the
-  connection to the game only after it answers right, so no player, seat,
-  host role or broadcast exists for anyone who has not. The answer is
-  `crypto_auth(context || salt || nonce)` under an Argon2id key (libsodium),
-  so the password is never sent. A wrong answer is refused and disconnected,
-  a connection that never answers is dropped after 5 s, and after 3 misses an
-  address is refused for 1 s, 2 s, 4 s ... up to 60 s. Direct asks for the
-  password in a small panel when the host needs one, says when it was wrong
-  or tries were too many, and asks again without a restart. A controller
-  cannot type: the panel says to use a keyboard (as the host address field
-  does). The joining client gets the password in its environment
-  (`GAMBIT_JOIN_PASSWORD`), not its command line, and keeps it in memory so a
-  dropped link rejoins without asking. Linux hosts:
-  `tools/host/setup.sh --set-password` (a root-only file read by the unit).
-- **Pillars:** Clarity (the panel names the problem: needs a password, wrong,
-  wait); Comradery in Competition (a host can keep a session to the people
-  they invited). Trades nothing against Strategic Crunch or Creative Builds.
-  Does not touch play.
-- **Why:** The card asked for a password people can use today; Tailscale
-  stays the recommended way to host. Rejected: sending the password (or a
-  hash of it) as text; our own cryptography; hashing on every attempt on the
-  server (an attacker could use it to burn CPU: the key is derived once).
-  **Known limits, plainly:** someone who records a join can guess the
-  password offline (Argon2 makes each guess slow, a weak password still
-  falls); the server does not prove itself to the client; the game traffic
-  after the join is not encrypted; the limiter keys on the address, so
-  players behind one NAT share a wait; the password is in the joining
-  client's environment while it runs (readable by the same user and root),
-  and in the lobby window's memory until wiped.
-- **Status:** Built, needs review
-- **Where:** `include/transport/PasswordAuth.h`, `TryLimiter.h`,
-  `src/transport/ENetServerTransport.cpp` (the gate), `ENetTransport.cpp`,
-  `src/DirectJoin.cpp`, `UISystem::drawPasswordPanel`, `SoloLaunch.cpp`,
-  `tools/host/`, `tests/test_host_password.cpp`; PR (draft)
 
 ## 2026-12-19: Wade's kit, the Boxer (part 1: the twelve buttons)
 - **Decision:** Wade's prototype kit (Simple Punches, Uppercuts, Slip, Roll)

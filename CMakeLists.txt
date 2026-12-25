@@ -1358,6 +1358,12 @@ target_include_directories(test_settings PRIVATE include tests)
 target_link_libraries(test_settings PRIVATE spdlog::spdlog)
 
 # The Direct host address: what parses, what is turned away (no network).
+# Full screen: the picture is centred, never stretched, and the mouse maps
+# back to it (include/Letterbox.h). No window needed.
+add_executable(test_letterbox tests/test_letterbox.cpp)
+target_include_directories(test_letterbox PRIVATE include tests)
+add_test(NAME Letterbox COMMAND test_letterbox)
+
 add_executable(test_host_address tests/test_host_address.cpp)
 target_include_directories(test_host_address PRIVATE include tests)
 add_test(NAME HostAddress COMMAND test_host_address)

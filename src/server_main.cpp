@@ -1,17 +1,18 @@
-#include <cstdlib>
 #include <cassert>
 #include <csignal>
+#include <cstdlib>
 #include <memory>
 #include <string>
 
+#include "CameraMoment.h"
 #include "CollisionSystem.h"
 #include "EventBus.h"
 #include "GameLoop.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
+#include "MapSelectionState.h"
 #include "MatchDirector.h"
 #include "NetworkServer.h"
-#include "CameraMoment.h"
 #include "ServerGameState.h"
 #include "TiledMap.h"
 #include "WorldConfig.h"
@@ -27,7 +28,7 @@ int main(int argc, char* argv[]) {
   Logger::init();
 
   //   --map <path.tmx>    map to host (clients must load the same one)
-  //   --instance          a dungeon run (default map instance0.tmx)
+  //   --instance          a dungeon run (default map INSTANCE_MAP)
   //   --allow-debug       obey debug commands from clients (off when hosted)
   //   --password-file <p> file holding the host password (one line). The
   //                       password may instead be in GAMBIT_SERVER_PASSWORD;
@@ -101,19 +102,21 @@ int main(int argc, char* argv[]) {
     mapPath = "assets/maps/training.tmx";
   }
   if (MatchDirector::instanceMode && !mapNamed) {
-    mapPath = "assets/maps/instance0.tmx";  // INSTANCE_0.md
+    mapPath = INSTANCE_MAP;  // INSTANCE_0.md
   }
   // A hosted instance run (the testers' Direct): four humans lock in and it
   // starts; fewer only when an admin client starts it (MatchDirector.h).
   if (MatchDirector::instanceMode && !MatchDirector::trainingMode) {
-    MatchDirector::fullCrewHumans = static_cast<int>(std::size(Arena::CREW_ROLES));
+    MatchDirector::fullCrewHumans =
+        static_cast<int>(std::size(Arena::CREW_ROLES));
     Logger::info("Hosted run: starts at " +
                  std::to_string(MatchDirector::fullCrewHumans) +
                  " humans locked in, or when an admin client starts it");
   }
-  Logger::info(ServerGameState::debugCommandsAllowed
-                   ? "Debug commands: allowed (--allow-debug)"
-                   : "Debug commands: refused (start with --allow-debug to allow)");
+  Logger::info(
+      ServerGameState::debugCommandsAllowed
+          ? "Debug commands: allowed (--allow-debug)"
+          : "Debug commands: refused (start with --allow-debug to allow)");
   signal(SIGINT, signalHandler);
 
   // Load item definitions
@@ -142,8 +145,7 @@ int main(int argc, char* argv[]) {
     Logger::info("Password: none (anyone who can reach this port may join)");
   }
   NetworkServer server(std::move(transport));
-  if (!server.initialize(Config::Network::SERVER_BIND_ADDRESS,
-                         port)) {
+  if (!server.initialize(Config::Network::SERVER_BIND_ADDRESS, port)) {
     return EXIT_FAILURE;
   }
 
@@ -166,7 +168,8 @@ int main(int argc, char* argv[]) {
   }
   if (!ServerGameState::debugMoment.empty() &&
       !CameraMoments::table()
-           .byIndex(CameraMoments::table().indexOf(ServerGameState::debugMoment))
+           .byIndex(
+               CameraMoments::table().indexOf(ServerGameState::debugMoment))
            ->onThisMap) {
     Logger::error("--moment: '" + ServerGameState::debugMoment +
                   "' looks at something this map does not have");
