@@ -1,6 +1,7 @@
 #include "WadePilot.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 #include "ArenaData.h"
@@ -661,11 +662,14 @@ void WadePilot::decide(const Player& me,
   // stacks.
   int nextAdds = 0;
   {
-    const std::vector<Punch>& seq =
-        midPlan ? planSeq
-                : std::vector<Punch>(
-                      callDef(call).seq.begin(),
-                      callDef(call).seq.begin() + callDef(call).length);
+    // One CallDef: each callDef() call returns its own array, so taking
+    // begin() from one and begin() + length from another made a garbage
+    // range (std::length_error from the vector constructor).
+    const CallDef def = callDef(call);
+    assert(def.length >= 0 && def.length <= static_cast<int>(def.seq.size()));
+    const std::vector<Punch> callSeq(def.seq.begin(),
+                                     def.seq.begin() + def.length);
+    const std::vector<Punch>& seq = midPlan ? planSeq : callSeq;
     const size_t at = midPlan ? planIdx : 0;
     if (at < seq.size()) {
       if (seq[at] == BJ) nextAdds = W::BODY_JAB_WORN;
