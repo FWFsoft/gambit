@@ -2,9 +2,6 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
-#include "config/WorldScale.h"
-#include "CameraMoment.h"
-#include "RunEndingClient.h"
 
 #include <imgui.h>
 
@@ -19,30 +16,33 @@
 #include <vector>
 
 #include "ArenaDraw.h"
+#include "CameraMoment.h"
 #include "CharacterRegistry.h"
-#include "CollisionSystem.h"
 #include "ClientPrediction.h"
+#include "CollisionSystem.h"
 #include "Effect.h"
+#include "EffectTracker.h"
 #include "Enemy.h"
 #include "EventBus.h"
-#include "EffectTracker.h"
 #include "Infusions.h"
 #include "Logger.h"
 #include "LookStudy.h"
 #include "MeterLayout.h"
 #include "PresentationLayer.h"
+#include "RunEndingClient.h"
+#include "Text.h"
 #include "Texture.h"
 #include "TextureManager.h"
 #include "config/LookConfig.h"
 #include "config/ScreenConfig.h"
-#include "Text.h"
+#include "config/WorldScale.h"
 
 using namespace ArenaDraw;
 
 namespace {
 
 constexpr float PROJECTILE_HEIGHT = 24.0f;  // drawn this far above the ground
-constexpr float SHIP_DRAW_SIZE = 192.0f;  // the old flat sprite (fallback)
+constexpr float SHIP_DRAW_SIZE = 192.0f;    // the old flat sprite (fallback)
 // How each ship tier (Arena::Tuning::SHIP_TIER_*) is drawn: its forge sheet,
 // the sheet column (direction) that matches the crash (cab lower left,
 // rockets upper right), and where its ground centre stands relative to the
@@ -70,7 +70,8 @@ ImTextureID textureId(const Texture* texture) {
 // and hides the glow behind it. See PresentationLayer.h.
 struct LookState {
   PresentationLayer* layer = nullptr;  // null: the look is off this frame
-  bool shadowChannel = false;  // entity pass: shadows have a channel of their own
+  bool shadowChannel =
+      false;              // entity pass: shadows have a channel of their own
   float bodyLift = 0.0f;  // LookStudy "value": light added to a body's colours
 };
 LookState look;
@@ -137,7 +138,9 @@ struct ShadowScope {
 // LookStudy "value": sprites drawn inside this scope are lit by `amount`.
 ImU32 multiplyColor(ImU32 a, ImU32 b);
 struct BodyLift {
-  explicit BodyLift(float amount) { look.bodyLift = look.layer ? amount : 0.0f; }
+  explicit BodyLift(float amount) {
+    look.bodyLift = look.layer ? amount : 0.0f;
+  }
   ~BodyLift() { look.bodyLift = 0.0f; }
 };
 
@@ -184,16 +187,16 @@ void drawSprite(ImDrawList* dl, const Texture* texture, int srcX, int srcY,
     const int k = static_cast<int>(255 * std::min(1.0f, look.bodyLift));
     dl->AddCallback(addMatteCallback, nullptr);
     dl->AddImageQuad(textureId(texture), topLeft, topRight, bottomRight,
-                     bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0),
-                     ImVec2(u1, v1), ImVec2(u0, v1),
+                     bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0), ImVec2(u1, v1),
+                     ImVec2(u0, v1),
                      multiplyColor(color, IM_COL32(k, k, k, 255)));
     endAdd(dl);
   }
   if (light != 0) {
     beginAdd(dl);
     dl->AddImageQuad(textureId(texture), topLeft, topRight, bottomRight,
-                     bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0),
-                     ImVec2(u1, v1), ImVec2(u0, v1), light);
+                     bottomLeft, ImVec2(u0, v0), ImVec2(u1, v0), ImVec2(u1, v1),
+                     ImVec2(u0, v1), light);
     endAdd(dl);
   }
   if (outline != 0 && w > 1.0f && h > 1.0f) {
@@ -262,11 +265,13 @@ ImU32 multiplyColor(ImU32 a, ImU32 b) {
                   ch(a, IM_COL32_A_SHIFT) * ch(b, IM_COL32_A_SHIFT) / 255);
 }
 
-// How long the Altar Fiend's roar shows after its cue lands (camera_moments.csv).
+// How long the Altar Fiend's roar shows after its cue lands
+// (camera_moments.csv).
 constexpr float ROAR_SECONDS = 1.5f;
 
 // Contact shadow. `alpha` is relative: 0.35 is a body standing on the ground.
-void drawShadow(ImDrawList* dl, ImVec2 feet, float radius, float alpha = 0.35f) {
+void drawShadow(ImDrawList* dl, ImVec2 feet, float radius,
+                float alpha = 0.35f) {
   if (!look.layer) {
     dl->AddEllipseFilled(feet, ImVec2(radius, radius * 0.38f),
                          IM_COL32(0, 0, 0, static_cast<int>(255 * alpha)), 0.0f,
@@ -409,7 +414,8 @@ void ArenaView::useMeterLayoutFile(const std::string& path) {
     Logger::info("Meters: layout restored from " + path);
   } else if (error != "no file") {
     // One line, and the default layout stays (the next change replaces it).
-    Logger::info("Meters: ignoring " + path + " (" + error + "); default layout");
+    Logger::info("Meters: ignoring " + path + " (" + error +
+                 "); default layout");
   }
   meterLayoutSeen = meterLayoutSaved = Meters::serializeLayout(meterLayout());
 }
@@ -445,15 +451,14 @@ void ArenaView::onLocalPickup(uint32_t itemId) {
   Arena::Genus genus = Arena::PickupId::infusionGenus(itemId);
   const Arena::InfusionPartInfo& part =
       Arena::partInfo(Arena::PickupId::infusionPart(itemId));
-  std::string title = Text::fmt(Text::Id::BannerPickupTitle,
-                                {{"genus", Arena::genusName(genus)},
-                                 {"part", part.name}});
+  std::string title =
+      Text::fmt(Text::Id::BannerPickupTitle,
+                {{"genus", Arena::genusName(genus)}, {"part", part.name}});
   for (char& ch : title) ch = static_cast<char>(std::toupper(ch));
   // A handful at once is one banner, not a stack of them; each still
   // flashes.
   if (timeSeconds - lastPickupBanner > 2.0f) {
-    arena->pushBanner(title,
-                      Text::get(Text::Id::BannerPickupSub),
+    arena->pushBanner(title, Text::get(Text::Id::BannerPickupSub),
                       themeHot(genusTheme(genus), 1.0f), 2600.0f);
     lastPickupBanner = timeSeconds;
   }
@@ -488,8 +493,9 @@ void ArenaView::loadManifest() {
 
   std::ifstream file("assets/sprites/manifest.txt");
   if (!file.is_open()) {
-    Logger::error("ArenaView: assets/sprites/manifest.txt not found. Run "
-                  "tools/sprite_pipeline/build_sprites.py");
+    Logger::error(
+        "ArenaView: assets/sprites/manifest.txt not found. Run "
+        "tools/sprite_pipeline/build_sprites.py");
     return;
   }
   std::string line;
@@ -526,8 +532,8 @@ void ArenaView::loadManifest() {
     if (kind == "actor") {
       ActorSheet sheet;
       std::string path;
-      in >> path >> sheet.cellW >> sheet.cellH >> sheet.pivotX >> sheet.pivotY >>
-          sheet.columns;
+      in >> path >> sheet.cellW >> sheet.cellH >> sheet.pivotX >>
+          sheet.pivotY >> sheet.columns;
       if (!(in >> sheet.scale)) sheet.scale = 1.0f;
       std::string filter;
       sheet.smooth = (in >> filter) && filter == "smooth";
@@ -604,7 +610,8 @@ const ArenaView::CharacterSprite* ArenaView::characterSprite(
   return it == characterSprites.end() ? nullptr : &it->second;
 }
 
-const ArenaView::ActorSheet* ArenaView::actorFor(const std::string& name) const {
+const ArenaView::ActorSheet* ArenaView::actorFor(
+    const std::string& name) const {
   auto it = actorSheets.find(name);
   if (it == actorSheets.end()) return nullptr;
   if (!it->second.texture && !it->second.failed) {
@@ -636,8 +643,8 @@ void ArenaView::loadHeroSheets(const std::string& hero) const {
 
 int ArenaView::actorFrameIndex(const ActorAnim& anim, float elapsed, bool hold,
                                int forcedFrame) {
-  int frame = forcedFrame >= 0 ? forcedFrame
-                               : static_cast<int>(elapsed * anim.fps);
+  int frame =
+      forcedFrame >= 0 ? forcedFrame : static_cast<int>(elapsed * anim.fps);
   if (anim.loop && !hold) {
     frame %= anim.frames;
   } else if (anim.loop) {
@@ -737,20 +744,34 @@ std::string actionClip(const std::string& character, int slot,
     // (or "benediction_cast") while it runs; these are the releases.
     using S = Arena::AbilitySlot;
     switch (static_cast<S>(slot)) {
-      case S::Primary: return "palm";
-      case S::Secondary: return "benediction";  // Q
-      case S::Special: return "mending";        // W
-      case S::Mobility: return "hallowing";     // E
-      case S::ShiftQ: return "ray";
-      case S::ShiftW: return "sanctuary";
-      case S::ShiftE: return "vow";
-      case S::Ultimate: return "dawn";
-      case S::KitD: return "kindle";
-      case S::KitF: return "lantern";
-      case S::ShiftR: return "last_light";
-      case S::ShiftD: return "prayer";
-      case S::ShiftF: return "intercession";
-      default: return "palm";
+      case S::Primary:
+        return "palm";
+      case S::Secondary:
+        return "benediction";  // Q
+      case S::Special:
+        return "mending";  // W
+      case S::Mobility:
+        return "hallowing";  // E
+      case S::ShiftQ:
+        return "ray";
+      case S::ShiftW:
+        return "sanctuary";
+      case S::ShiftE:
+        return "vow";
+      case S::Ultimate:
+        return "dawn";
+      case S::KitD:
+        return "kindle";
+      case S::KitF:
+        return "lantern";
+      case S::ShiftR:
+        return "last_light";
+      case S::ShiftD:
+        return "prayer";
+      case S::ShiftF:
+        return "intercession";
+      default:
+        return "palm";
     }
   }
   if (character == "Mina") {
@@ -760,20 +781,33 @@ std::string actionClip(const std::string& character, int slot,
     // differs).
     using S = Arena::AbilitySlot;
     switch (static_cast<S>(slot)) {
-      case S::Primary: return "pass";        // Boot Shot
-      case S::Secondary:                     // Q: Kick
-      case S::ShiftE: return "strike";       // Scatter Shot
-      case S::Special: return "chip";        // W: Stick
-      case S::Mobility: return "special";    // E: Detonate, fists up
-      case S::ShiftQ: return "penalty";
-      case S::ShiftW: return "bicycle";
-      case S::Ultimate: return "throw_in";   // the Big One, lobbed
-      case S::KitD: return "step_over";
-      case S::KitF: return "pass";           // Mark Your Man
-      case S::ShiftR: return "zone";         // In the Zone
-      case S::ShiftD: return "dive";
-      case S::ShiftF: return "call";         // Call for It
-      default: return "pass";
+      case S::Primary:
+        return "pass";    // Boot Shot
+      case S::Secondary:  // Q: Kick
+      case S::ShiftE:
+        return "strike";  // Scatter Shot
+      case S::Special:
+        return "chip";  // W: Stick
+      case S::Mobility:
+        return "special";  // E: Detonate, fists up
+      case S::ShiftQ:
+        return "penalty";
+      case S::ShiftW:
+        return "bicycle";
+      case S::Ultimate:
+        return "throw_in";  // the Big One, lobbed
+      case S::KitD:
+        return "step_over";
+      case S::KitF:
+        return "pass";  // Mark Your Man
+      case S::ShiftR:
+        return "zone";  // In the Zone
+      case S::ShiftD:
+        return "dive";
+      case S::ShiftF:
+        return "call";  // Call for It
+      default:
+        return "pass";
     }
   }
   if (character == "Wade") {
@@ -783,51 +817,51 @@ std::string actionClip(const std::string& character, int slot,
     // the stool, in the guard) are played from his kit bits instead; see
     // wadeHeldClip.
     switch (variant) {
-    case Arena::WadeForm::Jab:
-    case Arena::WadeForm::Paw:
-      return "jab";
-    case Arena::WadeForm::Cross:
-    case Arena::WadeForm::GuardRelease: // the counter out of the guard
-      return "cross";
-    case Arena::WadeForm::LeadHook:
-      return "hook_L";
-    case Arena::WadeForm::RearHook:
-      return "hook_R";
-    case Arena::WadeForm::BodyJab:
-    case Arena::WadeForm::BodyCross:
-      return "body";
-    case Arena::WadeForm::LiverShot:
-      return "liver";
-    case Arena::WadeForm::Uppercut:
-    case Arena::WadeForm::FinalRound:
-      return "uppercut";
-    case Arena::WadeForm::Step:
-      return "step";
-    case Arena::WadeForm::Slip:
-      return "slip";
-    case Arena::WadeForm::Guard:
-      return "guard";
-    case Arena::WadeForm::Sit:
-    case Arena::WadeForm::PickCall:
-      return "sit";
-    case Arena::WadeForm::KoNod:
-      return "ko_nod";
-    case Arena::WadeForm::Rise:
-      return "get_up";
-    default:
-      return "";
+      case Arena::WadeForm::Jab:
+      case Arena::WadeForm::Paw:
+        return "jab";
+      case Arena::WadeForm::Cross:
+      case Arena::WadeForm::GuardRelease:  // the counter out of the guard
+        return "cross";
+      case Arena::WadeForm::LeadHook:
+        return "hook_L";
+      case Arena::WadeForm::RearHook:
+        return "hook_R";
+      case Arena::WadeForm::BodyJab:
+      case Arena::WadeForm::BodyCross:
+        return "body";
+      case Arena::WadeForm::LiverShot:
+        return "liver";
+      case Arena::WadeForm::Uppercut:
+      case Arena::WadeForm::FinalRound:
+        return "uppercut";
+      case Arena::WadeForm::Step:
+        return "step";
+      case Arena::WadeForm::Slip:
+        return "slip";
+      case Arena::WadeForm::Guard:
+        return "guard";
+      case Arena::WadeForm::Sit:
+      case Arena::WadeForm::PickCall:
+        return "sit";
+      case Arena::WadeForm::KoNod:
+        return "ko_nod";
+      case Arena::WadeForm::Rise:
+        return "get_up";
+      default:
+        return "";
     }
   }
   if (character == "Suds") {
     switch (slot) {
       case 0:
-        return "toss";     // Brew Toss
+        return "toss";  // Brew Toss
       case 1:
-        return "belch";    // Frothy Cleanse
+        return "belch";  // Frothy Cleanse
       case 2:
-        return "rounds";   // Round's On Me!
+        return "rounds";  // Round's On Me!
       case 3:
-        return "chug";     // What's In This Stuff?
+        return "chug";  // What's In This Stuff?
       default:
         return "toss";
     }
@@ -861,21 +895,35 @@ std::string actionClip(const std::string& character, int slot,
     // tools/sprite_forge/actors/volgore.py kit_clips).
     using S = Arena::AbilitySlot;
     switch (static_cast<S>(slot)) {
-      case S::Primary: return "lash";         // Chain Lash
+      case S::Primary:
+        return "lash";  // Chain Lash
       // On a twelve-slot kit slots 1-3 are Q W E (ArenaData.h).
-      case S::Secondary: return "blood_price";  // Q, Blood Price
-      case S::Special: return "sweep";          // W, Chain Sweep
-      case S::Mobility: return "leap";          // E, Reaver's Cleave: the leap
-      case S::ShiftQ: return "drag";          // Chain Drag
-      case S::ShiftW: return "scar";          // Scar Tissue
-      case S::ShiftE: return "grit";          // Grit Your Teeth
-      case S::Ultimate: return "into_red";    // R, Into the Red
-      case S::KitD: return "gore";            // D, Gore
-      case S::KitF: return "hook_throw";      // F, Chain Hook
-      case S::ShiftR: return "howl";          // Berserker's Howl
-      case S::ShiftD: return "leap";          // Take the Pain
-      case S::ShiftF: return "veins";         // Open the Veins
-      default: return "lash";
+      case S::Secondary:
+        return "blood_price";  // Q, Blood Price
+      case S::Special:
+        return "sweep";  // W, Chain Sweep
+      case S::Mobility:
+        return "leap";  // E, Reaver's Cleave: the leap
+      case S::ShiftQ:
+        return "drag";  // Chain Drag
+      case S::ShiftW:
+        return "scar";  // Scar Tissue
+      case S::ShiftE:
+        return "grit";  // Grit Your Teeth
+      case S::Ultimate:
+        return "into_red";  // R, Into the Red
+      case S::KitD:
+        return "gore";  // D, Gore
+      case S::KitF:
+        return "hook_throw";  // F, Chain Hook
+      case S::ShiftR:
+        return "howl";  // Berserker's Howl
+      case S::ShiftD:
+        return "leap";  // Take the Pain
+      case S::ShiftF:
+        return "veins";  // Open the Veins
+      default:
+        return "lash";
     }
   }
   if (character == "Zephyr") {
@@ -884,24 +932,38 @@ std::string actionClip(const std::string& character, int slot,
     // (or "hurricane_cast") while it runs; these are the releases.
     using S = Arena::AbilitySlot;
     switch (static_cast<S>(slot)) {
-      case S::Primary: return "gust";
-      case S::Secondary: return variant == 1 ? "thunderbolt" : "gale";  // Q
-      case S::Special: return "vortex";                                 // W
-      case S::Mobility: return "squall";                                // E
-      case S::ShiftQ: return "breath";
-      case S::ShiftW: return "pressure";
-      case S::ShiftE: return "thunderclap";
-      case S::Ultimate: return "hurricane";
-      case S::KitD: return "dash";
-      case S::KitF: return "storm_cell";
-      case S::ShiftR: return "calm";
-      case S::ShiftD: return "dash";
-      case S::ShiftF: return "updraft";
-      default: return "gust";
+      case S::Primary:
+        return "gust";
+      case S::Secondary:
+        return variant == 1 ? "thunderbolt" : "gale";  // Q
+      case S::Special:
+        return "vortex";  // W
+      case S::Mobility:
+        return "squall";  // E
+      case S::ShiftQ:
+        return "breath";
+      case S::ShiftW:
+        return "pressure";
+      case S::ShiftE:
+        return "thunderclap";
+      case S::Ultimate:
+        return "hurricane";
+      case S::KitD:
+        return "dash";
+      case S::KitF:
+        return "storm_cell";
+      case S::ShiftR:
+        return "calm";
+      case S::ShiftD:
+        return "dash";
+      case S::ShiftF:
+        return "updraft";
+      default:
+        return "gust";
     }
   }
-  static const char* GENERIC[5] = {"attack", "secondary", "special",
-                                   "mobility", "special"};
+  static const char* GENERIC[5] = {"attack", "secondary", "special", "mobility",
+                                   "special"};
   return GENERIC[std::max(0, std::min(4, slot))];
 }
 
@@ -941,7 +1003,8 @@ void naniteSquare(ImDrawList* dl, float x, float y, float size, ImU32 col) {
   float half = std::max(1.0f, std::round(size)) * 0.5f;
   x = std::round(x);
   y = std::round(y);
-  dl->AddRectFilled(ImVec2(x - half, y - half), ImVec2(x + half, y + half), col);
+  dl->AddRectFilled(ImVec2(x - half, y - half), ImVec2(x + half, y + half),
+                    col);
 }
 
 // Her body fraying into pixels: they leave the coat's edges and hem and
@@ -957,14 +1020,16 @@ void drawNaniteDissolve(ImDrawList* dl, ImVec2 feet, float t, float amount,
     float side = nanoHash(seed + 2) < 0.5f ? -1.0f : 1.0f;
     // Most leave the coat (the lower two thirds), a few the shoulders.
     float h = nanoHash(seed + 3);
-    float up = h < 0.75f ? 8.0f + 52.0f * (h / 0.75f) : 62.0f + 30.0f * nanoHash(seed + 4);
+    float up = h < 0.75f ? 8.0f + 52.0f * (h / 0.75f)
+                         : 62.0f + 30.0f * nanoHash(seed + 4);
     float edge = (up < 60.0f ? 10.0f + 0.12f * (60.0f - up) : 9.0f) +
                  5.0f * nanoHash(seed + 5);
     float drift = (6.0f + 18.0f * nanoHash(seed + 6)) * phase;
     float x = feet.x + side * (edge + drift);
     float y = feet.y - up - (3.0f + 12.0f * nanoHash(seed + 7)) * phase;
     float size = (2.0f + 2.5f * nanoHash(seed + 8)) * (1.0f - 0.45f * phase);
-    float a = alpha * (1.0f - phase) * (fract(t * 9.0f + nanoHash(seed + 9)) > 0.12f ? 1.0f : 0.25f);
+    float a = alpha * (1.0f - phase) *
+              (fract(t * 9.0f + nanoHash(seed + 9)) > 0.12f ? 1.0f : 0.25f);
     naniteSquare(dl, x, y, size, naniteColour(nanoHash(seed + 10), 0.2f, a));
   }
 }
@@ -988,23 +1053,27 @@ void drawKadeCharge(ImDrawList* dl, ImVec2 feet, float progress, float t) {
   // Visor glow: a soft halo that grows with the charge.
   for (int i = 3; i >= 1; --i) {
     float r = (6.0f + 10.0f * p) * static_cast<float>(i) * 0.6f;
-    dl->AddCircleFilled(visor, r, themeColor(VfxTheme::Optic, 0.10f + 0.12f * p), 20);
+    dl->AddCircleFilled(visor, r,
+                        themeColor(VfxTheme::Optic, 0.10f + 0.12f * p), 20);
   }
-  dl->AddCircleFilled(visor, 3.0f + 3.0f * p, themeHot(VfxTheme::Optic, 0.5f + 0.5f * p), 12);
+  dl->AddCircleFilled(visor, 3.0f + 3.0f * p,
+                      themeHot(VfxTheme::Optic, 0.5f + 0.5f * p), 12);
 
   // Dashed ring around the head, closing as the charge builds.
   const int dashes = 12;
   float radius = 18.0f + 10.0f * p;
   float spin = t * (1.5f + 3.0f * p);
-  float gap = 0.55f * (1.0f - p) + 0.12f;          // dashes join up at full charge
+  float gap = 0.55f * (1.0f - p) + 0.12f;  // dashes join up at full charge
   for (int i = 0; i < dashes; ++i) {
-    if (static_cast<float>(i) > p * dashes + 0.5f && !full) break;   // builds round
+    if (static_cast<float>(i) > p * dashes + 0.5f && !full)
+      break;  // builds round
     float a0 = spin + (2.0f * PI / dashes) * i;
     float a1 = a0 + (2.0f * PI / dashes) * (1.0f - gap);
     dl->PathArcTo(visor, radius, a0, a1, 6);
-    dl->PathStroke(full ? themeHot(VfxTheme::Optic, 0.6f + 0.4f * std::sin(t * 30.0f))
-                        : themeColor(VfxTheme::Optic, 0.45f + 0.5f * p),
-                   0, 2.0f + 1.5f * p);
+    dl->PathStroke(
+        full ? themeHot(VfxTheme::Optic, 0.6f + 0.4f * std::sin(t * 30.0f))
+             : themeColor(VfxTheme::Optic, 0.45f + 0.5f * p),
+        0, 2.0f + 1.5f * p);
   }
 
   // Energy arcs on the body: short jagged sparks from a third of the charge.
@@ -1013,7 +1082,8 @@ void drawKadeCharge(ImDrawList* dl, ImVec2 feet, float progress, float t) {
     for (int k = 0; k < arcs; ++k) {
       float seed = std::floor(t * 14.0f) * 1.37f + k * 2.11f;
       float ox = std::sin(seed * 3.1f) * 16.0f;
-      float oy = -KADE_VISOR_HEIGHT * (0.25f + 0.5f * (0.5f + 0.5f * std::sin(seed * 1.7f)));
+      float oy = -KADE_VISOR_HEIGHT *
+                 (0.25f + 0.5f * (0.5f + 0.5f * std::sin(seed * 1.7f)));
       ImVec2 a(feet.x + ox, feet.y + oy);
       ImVec2 pts[4];
       pts[0] = a;
@@ -1082,28 +1152,34 @@ void drawJeffGauges(ImDrawList* dl, const PlayerState& state, ImVec2 feet,
       float u = fract(t * 1.4f + i * 0.37f);  // 0 at the rim .. 1 at him
       float r = radius * (1.0f - u);
       ImVec2 p(feet.x + std::cos(a) * r, feet.y + std::sin(a) * r);
-      dl->AddCircleFilled(p, 2.5f, themeHot(VfxTheme::Biomass, 0.8f * (1.0f - u * 0.5f)), 6);
+      dl->AddCircleFilled(
+          p, 2.5f, themeHot(VfxTheme::Biomass, 0.8f * (1.0f - u * 0.5f)), 6);
     }
   }
   const float heat = state.resource / 255.0f;
   const bool venting = Arena::JeffMode::overheated(state.kitMode);
   if (heat <= 0.01f && !venting) return;
-  const ImVec2 a(feet.x + 24.0f, feet.y - 58.0f), b(feet.x + 30.0f, feet.y - 10.0f);
+  const ImVec2 a(feet.x + 24.0f, feet.y - 58.0f),
+      b(feet.x + 30.0f, feet.y - 10.0f);
   dl->AddRectFilled(a, b, IM_COL32(12, 12, 20, 200), 2.0f);
   float top = b.y - (b.y - a.y) * heat;
-  ImU32 fill = venting ? (std::sin(t * 20.0f) > 0.0f ? IM_COL32(255, 60, 40, 255)
-                                                     : IM_COL32(150, 30, 20, 255))
-                       : rgba({1.0f, 0.75f - 0.45f * heat, 0.2f - 0.15f * heat}, 0.95f);
-  dl->AddRectFilled(ImVec2(a.x + 1.0f, top), ImVec2(b.x - 1.0f, b.y - 1.0f), fill, 1.5f);
+  ImU32 fill =
+      venting ? (std::sin(t * 20.0f) > 0.0f ? IM_COL32(255, 60, 40, 255)
+                                            : IM_COL32(150, 30, 20, 255))
+              : rgba({1.0f, 0.75f - 0.45f * heat, 0.2f - 0.15f * heat}, 0.95f);
+  dl->AddRectFilled(ImVec2(a.x + 1.0f, top), ImVec2(b.x - 1.0f, b.y - 1.0f),
+                    fill, 1.5f);
   dl->AddRect(a, b, IM_COL32(220, 214, 200, 200), 2.0f, 0, 1.0f);
   if (venting) {
     // Steam off the vents.
     for (int i = 0; i < 8; i++) {
-      float h0 = nanoHash(state.playerId * 17u + i), h1 = nanoHash(state.playerId * 17u + i + 99u);
+      float h0 = nanoHash(state.playerId * 17u + i),
+            h1 = nanoHash(state.playerId * 17u + i + 99u);
       float u = fract(t * (1.2f + h0) + h1);
       ImVec2 p(feet.x + (h0 - 0.5f) * 30.0f, feet.y - 50.0f - 40.0f * u);
-      dl->AddCircleFilled(p, 4.0f + 9.0f * u,
-                          IM_COL32(220, 225, 230, static_cast<int>(110 * (1.0f - u))), 12);
+      dl->AddCircleFilled(
+          p, 4.0f + 9.0f * u,
+          IM_COL32(220, 225, 230, static_cast<int>(110 * (1.0f - u))), 12);
     }
   }
 }
@@ -1124,10 +1200,11 @@ void drawKadeSmoke(ImDrawList* dl, ImVec2 feet, float t, uint32_t salt) {
     float a = (u < 0.12f ? u / 0.12f : 1.0f - (u - 0.12f) / 0.88f);
     // Violet near him, ash grey as it rises; a lighter core so it reads on
     // the dark floor.
-    int red = static_cast<int>(175 - 25 * u), green = static_cast<int>(130 + 30 * u);
+    int red = static_cast<int>(175 - 25 * u),
+        green = static_cast<int>(130 + 30 * u);
     int blue = static_cast<int>(220 - 50 * u);
-    dl->AddCircleFilled(p, r, IM_COL32(red, green, blue, static_cast<int>(120 * a)),
-                        14);
+    dl->AddCircleFilled(
+        p, r, IM_COL32(red, green, blue, static_cast<int>(120 * a)), 14);
     dl->AddCircleFilled(ImVec2(p.x - r * 0.2f, p.y - r * 0.2f), r * 0.5f,
                         IM_COL32(230, 215, 245, static_cast<int>(90 * a)), 10);
   }
@@ -1140,7 +1217,8 @@ void drawNaniteCloud(ImDrawList* dl, ImVec2 at, float t, int count,
                       themeColor(VfxTheme::Nanite, 0.10f), 24);
   for (int i = 0; i < count; i++) {
     uint32_t seed = static_cast<uint32_t>(i) * 104729u + salt * 31u;
-    float speed = (0.9f + 1.6f * nanoHash(seed)) * (nanoHash(seed + 1) < 0.5f ? -1.0f : 1.0f);
+    float speed = (0.9f + 1.6f * nanoHash(seed)) *
+                  (nanoHash(seed + 1) < 0.5f ? -1.0f : 1.0f);
     float angle = t * speed + nanoHash(seed + 2) * 6.2832f;
     float r = radius * (0.25f + 0.75f * nanoHash(seed + 3));
     float bob = std::sin(t * 3.0f + nanoHash(seed + 4) * 6.0f) * radius * 0.25f;
@@ -1267,22 +1345,29 @@ void ArenaView::renderWorld(ImDrawList* dl) {
     beginMatte(dl);
     for (uint32_t i = 0; i < 90; i++) {
       const float depth = 0.5f + LookStudy::hash(i * 5u);
-      const float bx = LookStudy::hash(i * 5u + 1u) * spanX + timeSeconds * 26.0f * depth +
-                       std::sin(timeSeconds * 0.7f + i) * 14.0f - camera->x * depth;
-      const float by = LookStudy::hash(i * 5u + 2u) * spanY + timeSeconds * 9.0f * depth -
-                       camera->y * depth;
-      const float x = bx - std::floor(bx / spanX) * spanX, y = by - std::floor(by / spanY) * spanY;
+      const float bx =
+          LookStudy::hash(i * 5u + 1u) * spanX + timeSeconds * 26.0f * depth +
+          std::sin(timeSeconds * 0.7f + i) * 14.0f - camera->x * depth;
+      const float by = LookStudy::hash(i * 5u + 2u) * spanY +
+                       timeSeconds * 9.0f * depth - camera->y * depth;
+      const float x = bx - std::floor(bx / spanX) * spanX,
+                  y = by - std::floor(by / spanY) * spanY;
       const float k = 0.10f + 0.22f * LookStudy::hash(i * 5u + 3u);
       // Dust over a black void reads as stars: only where there is a room.
-      if (roomsOn() && (!terrain() || !inSight(camera->x + x - spanX * 0.5f, camera->y + y - spanY * 0.5f) ||
-                        terrain()->blockedAt(camera->x + x - spanX * 0.5f, camera->y + y - spanY * 0.5f))) {
+      if (roomsOn() && (!terrain() ||
+                        !inSight(camera->x + x - spanX * 0.5f,
+                                 camera->y + y - spanY * 0.5f) ||
+                        terrain()->blockedAt(camera->x + x - spanX * 0.5f,
+                                             camera->y + y - spanY * 0.5f))) {
         continue;
       }
-      dl->AddCircleFilled(ImVec2(x + Config::Screen::WIDTH * 0.5f - spanX * 0.5f,
-                                 y + Config::Screen::HEIGHT * 0.5f - spanY * 0.5f),
-                          1.2f + 1.3f * depth,
-                          IM_COL32(int(150 + 80 * place.r), int(150 + 60 * place.g),
-                                   int(140 + 70 * place.b), int(255 * k)), 8);
+      dl->AddCircleFilled(
+          ImVec2(x + Config::Screen::WIDTH * 0.5f - spanX * 0.5f,
+                 y + Config::Screen::HEIGHT * 0.5f - spanY * 0.5f),
+          1.2f + 1.3f * depth,
+          IM_COL32(int(150 + 80 * place.r), int(150 + 60 * place.g),
+                   int(140 + 70 * place.b), int(255 * k)),
+          8);
     }
     endMatte(dl);
   }
@@ -1299,8 +1384,8 @@ void ArenaView::renderWorld(ImDrawList* dl) {
   // Your own melee hit landing kicks the camera, harder for heavier hits.
   {
     auto local = arena->players().find(localId());
-    float held = local != arena->players().end() ? local->second.hitStopMs
-                                                 : 0.0f;
+    float held =
+        local != arena->players().end() ? local->second.hitStopMs : 0.0f;
     if (held > lastLocalHitStopMs + 1.0f) {
       effectFx.kick(std::min(5.0f, 0.8f + held / 70.0f));
     }
@@ -1365,8 +1450,8 @@ void ArenaView::drawOrders(ImDrawList* dl) {
     bool attack = order.kind == Orders::Kind::AttackMove;
     ImVec2 at = toScreen(order.x, order.y);
     dl->AddEllipse(at, ImVec2(7.0f, 3.2f),
-                   withAlpha(attack ? attackColor : moveColor, 0.55f), 0.0f,
-                   16, 1.5f);
+                   withAlpha(attack ? attackColor : moveColor, 0.55f), 0.0f, 16,
+                   1.5f);
   }
 
   // The selected target and the enemy being attacked are shown on the
@@ -1382,10 +1467,10 @@ void ArenaView::drawOrders(ImDrawList* dl) {
       continue;
     }
     const float pain = view.state.resource / 255.0f;
-    const float reach =
-        Arena::volgoreReach(view.state.resource) * camera->zoom;
+    const float reach = Arena::volgoreReach(view.state.resource) * camera->zoom;
     ImVec2 c = toScreen(view.x, view.y);
-    const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * (2.0f + 4.0f * pain));
+    const float pulse =
+        0.5f + 0.5f * std::sin(timeSeconds * (2.0f + 4.0f * pain));
     const int alpha = static_cast<int>(40 + 70 * pain + 25 * pulse);
     dl->AddCircle(c, reach, IM_COL32(200, 30, 30, alpha), 72, 1.5f + pain);
     // Bubbles: blood beads drifting around the rim, more as he bleeds.
@@ -1395,7 +1480,8 @@ void ArenaView::drawOrders(ImDrawList* dl) {
       float wobble = std::sin(timeSeconds * 3.0f + i * 1.7f) * 4.0f;
       ImVec2 b(c.x + std::cos(a) * (reach + wobble),
                c.y + std::sin(a) * (reach + wobble));
-      float size = 1.5f + 1.5f * (0.5f + 0.5f * std::sin(timeSeconds * 5.0f + i));
+      float size =
+          1.5f + 1.5f * (0.5f + 0.5f * std::sin(timeSeconds * 5.0f + i));
       dl->AddCircleFilled(b, size, IM_COL32(230, 40, 40, alpha + 40));
     }
   }
@@ -1427,9 +1513,10 @@ void ArenaView::drawOrders(ImDrawList* dl) {
       ImVec2 p0(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
       ImVec2 p1(c.x + std::cos(a + 0.18f) * (r * 0.96f),
                 c.y + std::sin(a + 0.18f) * (r * 0.96f));
-      dl->AddLine(p0, p1,
-                  IM_COL32(200, 240, 255, static_cast<int>(alpha * (1.0f - phase))),
-                  2.0f);
+      dl->AddLine(
+          p0, p1,
+          IM_COL32(200, 240, 255, static_cast<int>(alpha * (1.0f - phase))),
+          2.0f);
     }
   }
   // Kade: how far a shot carries on from each of his mirrors (the same
@@ -1465,9 +1552,9 @@ void ArenaView::drawOrders(ImDrawList* dl) {
       const ArenaClient::EnemyView& v = foe->second;
       float radius =
           Arena::enemyDef(static_cast<Arena::EnemyKind>(v.state.type)).radius;
-      float gap = std::sqrt((v.x - me.x) * (v.x - me.x) +
-                            (v.y - me.y) * (v.y - me.y)) -
-                  radius;
+      float gap =
+          std::sqrt((v.x - me.x) * (v.x - me.x) + (v.y - me.y) * (v.y - me.y)) -
+          radius;
       std::vector<Arena::KadeMode::ChainPoint> points =
           prediction->ownMirrorPoints();
       std::vector<int> path;
@@ -1525,8 +1612,8 @@ void ArenaView::drawOrders(ImDrawList* dl) {
     dl->AddEllipse(m, ImVec2(26.0f, 11.0f), withAlpha(optic, 0.6f), 0.0f, 24,
                    2.0f);
     // The glass: a pane standing up out of the floor.
-    dl->AddRectFilled(ImVec2(m.x - 14.0f, m.y - 46.0f), ImVec2(m.x + 14.0f, m.y),
-                      withAlpha(optic, 0.22f), 2.0f);
+    dl->AddRectFilled(ImVec2(m.x - 14.0f, m.y - 46.0f),
+                      ImVec2(m.x + 14.0f, m.y), withAlpha(optic, 0.22f), 2.0f);
     dl->AddRect(ImVec2(m.x - 14.0f, m.y - 46.0f), ImVec2(m.x + 14.0f, m.y),
                 withAlpha(optic, 0.8f), 2.0f, 0, 1.5f);
   }
@@ -1571,8 +1658,9 @@ void ArenaView::collectSight(std::vector<FogOfWar::Source>& out) const {
     bool down = (state.flags & PlayerFlags::Dead) != 0 || state.health <= 0.0f;
     out.push_back({id == me ? local.x : view.x, id == me ? local.y : view.y,
                    down ? C::DOWNED_PLAYER_SIGHT
-                   : roomsOn() ? ROOM_SIGHT  // walls stop it, so it can reach them
-                               : C::PLAYER_SIGHT});
+                   : roomsOn()
+                       ? ROOM_SIGHT  // walls stop it, so it can reach them
+                       : C::PLAYER_SIGHT});
   }
   if (arena->hasMatch()) {
     out.push_back({arena->match().shipX, arena->match().shipY, C::SHIP_SIGHT});
@@ -1635,9 +1723,8 @@ void ArenaView::updateFog() {
                  fog->texels().data());
   } else {
     glBindTexture(GL_TEXTURE_2D, fogTexture);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, fog->gridWidth(),
-                    fog->gridHeight(), GL_RGBA, GL_UNSIGNED_BYTE,
-                    fog->texels().data());
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, fog->gridWidth(), fog->gridHeight(),
+                    GL_RGBA, GL_UNSIGNED_BYTE, fog->texels().data());
   }
   glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
 }
@@ -1719,20 +1806,24 @@ void ArenaView::collectLights(
   for (const auto& [id, view] : arena->players()) {
     const PlayerState& state = view.state;
     if (state.characterId == 0) continue;
-    if ((state.flags & PlayerFlags::Dead) != 0 || state.health <= 0.0f) continue;
+    if ((state.flags & PlayerFlags::Dead) != 0 || state.health <= 0.0f)
+      continue;
     bool hidden = (state.flags & PlayerFlags::Hidden) != 0;
     add(id == me ? local.x : view.x, id == me ? local.y : view.y,
         L::PLAYER_POOL_RADIUS, warm,
-        L::PLAYER_POOL_STRENGTH * LookStudy::value().pool * (hidden ? L::HIDDEN_POOL_SCALE : 1.0f));
+        L::PLAYER_POOL_STRENGTH * LookStudy::value().pool *
+            (hidden ? L::HIDDEN_POOL_SCALE : 1.0f));
   }
 
   // LookStudy "air": the wreck's fires light the ground she lies on.
   if (LookStudy::on("air") && !LookStudy::hideShip() && arena->hasMatch()) {
     const float t = timeSeconds;
-    const float flick = 0.82f + 0.12f * std::sin(t * 9.0f) + 0.06f * std::sin(t * 23.0f);
+    const float flick =
+        0.82f + 0.12f * std::sin(t * 9.0f) + 0.06f * std::sin(t * 23.0f);
     const float sx = arena->match().shipX, sy = arena->match().shipY;
     add(sx + 150.0f, sy - 40.0f, 520.0f, {1.0f, 0.40f, 0.12f}, 6.5f * flick);
-    add(sx - 90.0f, sy + 40.0f, 400.0f, {1.0f, 0.42f, 0.14f}, 5.0f * (1.6f - flick));
+    add(sx - 90.0f, sy + 40.0f, 400.0f, {1.0f, 0.42f, 0.14f},
+        5.0f * (1.6f - flick));
   }
 
   // What the crew can see is lifted out of the dark (fog of war): a wide,
@@ -1742,8 +1833,10 @@ void ArenaView::collectLights(
     std::vector<FogOfWar::Source> sight;
     collectSight(sight);
     for (const FogOfWar::Source& source : sight) {
-      const float radius = (roomsOn() && !source.through ? std::min(source.radius, C::PLAYER_SIGHT)
-                                                         : source.radius) * C::SIGHT_LIGHT_RADIUS_SCALE;
+      const float radius = (roomsOn() && !source.through
+                                ? std::min(source.radius, C::PLAYER_SIGHT)
+                                : source.radius) *
+                           C::SIGHT_LIGHT_RADIUS_SCALE;
       if (std::abs(source.x - camera->x) > halfW + radius ||
           std::abs(source.y - camera->y) > halfH + radius) {
         continue;
@@ -1756,7 +1849,8 @@ void ArenaView::collectLights(
       ambientAt(source.x, source.y, tint, scale);
       out.push_back({source.x, source.y - liftAt(source.x, source.y), radius,
                      tint.r, tint.g, tint.b,
-                     C::SIGHT_LIGHT_STRENGTH * LookStudy::value().sight * scale, 1.0f});
+                     C::SIGHT_LIGHT_STRENGTH * LookStudy::value().sight * scale,
+                     1.0f});
     }
   }
 
@@ -1775,14 +1869,16 @@ void ArenaView::collectLights(
         add(f.x, f.y, f.value * L::TELEGRAPH_POOL_RADIUS_SCALE, c,
             L::TELEGRAPH_POOL_STRENGTH_START +
                 (L::TELEGRAPH_POOL_STRENGTH_END -
-                 L::TELEGRAPH_POOL_STRENGTH_START) * t);
+                 L::TELEGRAPH_POOL_STRENGTH_START) *
+                    t);
         break;
       case GameEventKind::TelegraphCone:
         add(f.x + dirX * f.value * 0.55f, f.y + dirY * f.value * 0.55f,
             f.value * 0.8f, c,
             L::TELEGRAPH_POOL_STRENGTH_START +
                 (L::TELEGRAPH_POOL_STRENGTH_END -
-                 L::TELEGRAPH_POOL_STRENGTH_START) * t);
+                 L::TELEGRAPH_POOL_STRENGTH_START) *
+                    t);
         break;
       case GameEventKind::Slash:
       case GameEventKind::Cone:
@@ -1806,8 +1902,8 @@ void ArenaView::collectLights(
         break;
       }
       case GameEventKind::Lob:
-        add(f.x + (f.x2 - f.x) * t, f.y + (f.y2 - f.y) * t,
-            L::FX_TRAIL_RADIUS, c, L::FX_TRAIL_STRENGTH);
+        add(f.x + (f.x2 - f.x) * t, f.y + (f.y2 - f.y) * t, L::FX_TRAIL_RADIUS,
+            c, L::FX_TRAIL_STRENGTH);
         break;
       case GameEventKind::DashTrail:
         add(f.x, f.y, L::FX_TRAIL_RADIUS, c, L::FX_TRAIL_STRENGTH * fade);
@@ -1873,8 +1969,9 @@ void ArenaView::collectLights(
     if (boss) radius *= L::BOSS_POOL_RADIUS_SCALE;
     add(view.x, view.y, radius,
         themeRgb(boss ? VfxTheme::Shadow : genusTheme(def.genus)),
-        boss ? L::BOSS_POOL_STRENGTH
-             : elite ? L::ELITE_POOL_STRENGTH : L::ENEMY_POOL_STRENGTH);
+        boss    ? L::BOSS_POOL_STRENGTH
+        : elite ? L::ELITE_POOL_STRENGTH
+                : L::ENEMY_POOL_STRENGTH);
     if (view.attackMs > 0.0f && view.attackTotalMs > 0.0f) {
       float windup = 1.0f - view.attackMs / view.attackTotalMs;
       add(view.x, view.y, radius, themeRgb(VfxTheme::Danger),
@@ -1907,9 +2004,8 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
   // The visible world, padded for lifted ground drawn from below the screen.
   const float halfW = W * 0.5f / zoom + 64.0f;
   const float halfH = H * 0.5f / zoom + 64.0f;
-  const float maxLift =
-      (TerrainGrid::LEVEL_COUNT - TerrainGrid::BASE_LEVEL) *
-      TerrainGrid::LEVEL_PIXELS;
+  const float maxLift = (TerrainGrid::LEVEL_COUNT - TerrainGrid::BASE_LEVEL) *
+                        TerrainGrid::LEVEL_PIXELS;
   float minCx = 1e9f, minCy = 1e9f, maxCx = -1e9f, maxCy = -1e9f;
   for (float sx : {-halfW, halfW}) {
     for (float sy : {-halfH, halfH + maxLift}) {
@@ -1934,7 +2030,8 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
   };
   const ImU32 shadow = IM_COL32(0, 0, 0, 150);
   static const bool calm = LookStudy::on("floor");
-  const ImU32 rock = calm ? IM_COL32(150, 142, 132, 62) : IM_COL32(205, 196, 180, 190);
+  const ImU32 rock =
+      calm ? IM_COL32(150, 142, 132, 62) : IM_COL32(205, 196, 180, 190);
   const ImU32 foam = IM_COL32(140, 205, 235, 170);
   // Neighbour offsets and the corners of the shared edge, from TerrainGrid's
   // corner layout: top (tx,ty), right (tx+1,ty), bottom (tx+1,ty+1), left
@@ -1972,7 +2069,8 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
         // is a wall: a cliff, a sealed pocket, a building, a landmark.
         bool water = grid->levelOf(nx, ny) <= TerrainGrid::WATER_MAX_LEVEL;
         dl->AddLine(a, b, shadow, 4.0f);
-        if (water || !LookStudy::ground()) dl->AddLine(a, b, water ? foam : rock, 1.75f);
+        if (water || !LookStudy::ground())
+          dl->AddLine(a, b, water ? foam : rock, 1.75f);
       }
     }
   }
@@ -2134,17 +2232,21 @@ void ArenaView::drawGround(ImDrawList* dl) {
       // Remains of a slain enemy: a glowing heap that pulses brighter as it
       // rots away, so a Jeff can tell what is still worth vacuuming.
       float left = std::max(0.0f, zone.lifeMs - zone.ageMs);
-      float hurry = left < 3000.0f ? 0.5f + 0.5f * std::sin(timeSeconds * 14.0f) : 1.0f;
+      float hurry =
+          left < 3000.0f ? 0.5f + 0.5f * std::sin(timeSeconds * 14.0f) : 1.0f;
       dl->AddEllipseFilled(centre, ImVec2(zone.radius, zone.radius * 0.5f),
-                           themeColor(zone.theme, 0.30f * alpha * hurry), 0.0f, 18);
+                           themeColor(zone.theme, 0.30f * alpha * hurry), 0.0f,
+                           18);
       for (int i = 0; i < 4; i++) {
         float a = zone.id * 1.7f + i * 1.57f + timeSeconds * 0.6f;
         ImVec2 p(centre.x + std::cos(a) * zone.radius * 0.45f,
                  centre.y + std::sin(a) * zone.radius * 0.22f - 2.0f);
-        dl->AddCircleFilled(p, 3.0f + (i % 2), themeHot(zone.theme, 0.75f * alpha * hurry), 8);
+        dl->AddCircleFilled(p, 3.0f + (i % 2),
+                            themeHot(zone.theme, 0.75f * alpha * hurry), 8);
       }
-      dl->AddEllipse(centre, ImVec2(zone.radius + 3.0f, (zone.radius + 3.0f) * 0.5f),
-                     themeColor(zone.theme, 0.6f * alpha * hurry), 0.0f, 18, 1.5f);
+      dl->AddEllipse(
+          centre, ImVec2(zone.radius + 3.0f, (zone.radius + 3.0f) * 0.5f),
+          themeColor(zone.theme, 0.6f * alpha * hurry), 0.0f, 18, 1.5f);
     } else if (zone.variant == Arena::KadeMode::MirrorZone) {
       // Kade's mirror stands in the world (drawEntities); on the floor only
       // a faint blue footprint.
@@ -2168,7 +2270,8 @@ void ArenaView::drawGround(ImDrawList* dl) {
         float a = i * 0.9f + timeSeconds * (0.3f + 0.05f * i);
         float r = zone.radius * (0.25f + 0.1f * (i % 3));
         float orbit = zone.radius * (i == 0 ? 0.0f : 0.5f);
-        ImVec2 p(centre.x + std::cos(a) * orbit, centre.y + std::sin(a) * orbit);
+        ImVec2 p(centre.x + std::cos(a) * orbit,
+                 centre.y + std::sin(a) * orbit);
         dl->AddCircleFilled(p, r + zone.radius * 0.25f,
                             themeColor(zone.theme, 0.10f * alpha), 24);
       }
@@ -2197,10 +2300,11 @@ void ArenaView::drawGround(ImDrawList* dl) {
                           themeColor(zone.theme, 0.10f * alpha), 40);
     }
     // The variants above that already draw ovals stay as they are.
-    const bool oval = zone.variant == Arena::JeffMode::BiomassZone ||
-                      zone.variant == Arena::KadeMode::MirrorZone ||
-                      (zone.variant == 2 && !zone.fromEnemy &&
-                       (zone.theme == VfxTheme::Heal || zone.theme == VfxTheme::Steel));
+    const bool oval =
+        zone.variant == Arena::JeffMode::BiomassZone ||
+        zone.variant == Arena::KadeMode::MirrorZone ||
+        (zone.variant == 2 && !zone.fromEnemy &&
+         (zone.theme == VfxTheme::Heal || zone.theme == VfxTheme::Steel));
     if (!oval) layOnGround(dl, zoneFrom, centre.y);
   }
 
@@ -2601,11 +2705,11 @@ void ArenaView::drawPickup(ImDrawList* dl, uint32_t itemId, float worldX,
         "BusinessmanPhone"};
     const ActorSheet* sheet = actorFor("CivilianProps");
     if (sheet) {
-      const ActorAnim* clip = sheet->find(names[itemId - Arena::PickupId::GrandmaBagA]);
+      const ActorAnim* clip =
+          sheet->find(names[itemId - Arena::PickupId::GrandmaBagA]);
       if (clip) {
         drawShadow(dl, feet, 9.0f, 0.3f);
-        drawActorFrame(dl, *sheet, *clip, 0, 0.0f, feet, 1.0f,
-                       IM_COL32_WHITE);
+        drawActorFrame(dl, *sheet, *clip, 0, 0.0f, feet, 1.0f, IM_COL32_WHITE);
       }
     }
     return;
@@ -2624,15 +2728,16 @@ void ArenaView::drawPickup(ImDrawList* dl, uint32_t itemId, float worldX,
     VfxTheme theme = genusTheme(genus);
     float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 5.0f + worldY * 0.03f);
     const float pillar = 90.0f + 10.0f * pulse;
-    dl->AddRectFilledMultiColor(ImVec2(centre.x - 5, centre.y - pillar),
-                                ImVec2(centre.x + 5, centre.y),
-                                themeColor(theme, 0.0f), themeColor(theme, 0.0f),
-                                themeColor(theme, 0.45f), themeColor(theme, 0.45f));
+    dl->AddRectFilledMultiColor(
+        ImVec2(centre.x - 5, centre.y - pillar), ImVec2(centre.x + 5, centre.y),
+        themeColor(theme, 0.0f), themeColor(theme, 0.0f),
+        themeColor(theme, 0.45f), themeColor(theme, 0.45f));
     dl->AddRectFilledMultiColor(ImVec2(centre.x - 1.5f, centre.y - pillar),
                                 ImVec2(centre.x + 1.5f, centre.y),
                                 themeHot(theme, 0.0f), themeHot(theme, 0.0f),
                                 themeHot(theme, 0.9f), themeHot(theme, 0.9f));
-    dl->AddCircleFilled(centre, 18.0f + 4.0f * pulse, themeColor(theme, 0.22f), 24);
+    dl->AddCircleFilled(centre, 18.0f + 4.0f * pulse, themeColor(theme, 0.22f),
+                        24);
     dl->AddCircleFilled(centre, 13.0f, IM_COL32(14, 10, 18, 255), 24);
     dl->AddCircle(centre, 13.0f, themeColor(theme, 1.0f), 24, 2.5f);
     drawGenusGlyph(dl, centre, 8.5f, genus, themeHot(theme, 1.0f),
@@ -2656,8 +2761,9 @@ void ArenaView::drawPickup(ImDrawList* dl, uint32_t itemId, float worldX,
     drawActorFrame(dl, *sheet, *idle, amount % 8, 0.0f, feet, scale,
                    IM_COL32_WHITE, true, -1, 0.0f, true);
     char label[24];
-    std::snprintf(label, sizeof label, "%s",
-                  Text::fmt(Text::Id::WorldScrapPile, {{"amount", amount}}).c_str());
+    std::snprintf(
+        label, sizeof label, "%s",
+        Text::fmt(Text::Id::WorldScrapPile, {{"amount", amount}}).c_str());
     text(dl, ImVec2(feet.x, feet.y - 52.0f * scale - 12.0f),
          IM_COL32(255, 215, 150, 255), 12.0f, label);
   } else if (Arena::PickupId::isScrap(itemId)) {
@@ -2675,8 +2781,9 @@ void ArenaView::drawPickup(ImDrawList* dl, uint32_t itemId, float worldX,
                 ImVec2(centre.x + w * 0.55f, centre.y + h * 0.4f),
                 IM_COL32(90, 90, 105, 255), 2.0f);
     char label[24];
-    std::snprintf(label, sizeof label, "%s",
-                  Text::fmt(Text::Id::WorldScrapPile, {{"amount", amount}}).c_str());
+    std::snprintf(
+        label, sizeof label, "%s",
+        Text::fmt(Text::Id::WorldScrapPile, {{"amount", amount}}).c_str());
     text(dl, ImVec2(centre.x, centre.y - h - 17.0f),
          IM_COL32(220, 220, 235, 255), 11.0f, label);
   } else if (itemId == Arena::PickupId::Medkit) {
@@ -2696,12 +2803,13 @@ void ArenaView::drawPickup(ImDrawList* dl, uint32_t itemId, float worldX,
   }
 }
 
-// ---- Gravon's fury -----------------------------------------------------------
-// Fury of the Blade: the same dark violet that fills the host's face oozes
-// out of him. Thick drops well up on his shoulders and arms, run down and
-// fall; a few wisps lift off his back. Stateless, like the nanites.
+// ---- Gravon's fury
+// ----------------------------------------------------------- Fury of the
+// Blade: the same dark violet that fills the host's face oozes out of him.
+// Thick drops well up on his shoulders and arms, run down and fall; a few wisps
+// lift off his back. Stateless, like the nanites.
 static void drawFuryOoze(ImDrawList* dl, ImVec2 feet, float t, uint32_t seed,
-                  float alpha) {
+                         float alpha) {
   const ImU32 core = IM_COL32(28, 6, 44, static_cast<int>(235 * alpha));
   for (int i = 0; i < 26; i++) {
     float h0 = nanoHash(seed + i * 7u);
@@ -2720,8 +2828,8 @@ static void drawFuryOoze(ImDrawList* dl, ImVec2 feet, float t, uint32_t seed,
     // The drip stretches as it runs.
     float stretch = 1.0f + 6.0f * std::max(0.0f, u - 0.3f);
     dl->AddCircleFilled(ImVec2(x, y - r * stretch * 0.5f), r * 1.9f, glow, 10);
-    dl->AddRectFilled(ImVec2(x - r * 0.7f, y - r * stretch), ImVec2(x + r * 0.7f, y),
-                      withAlpha(core, a), r);
+    dl->AddRectFilled(ImVec2(x - r * 0.7f, y - r * stretch),
+                      ImVec2(x + r * 0.7f, y), withAlpha(core, a), r);
     dl->AddCircleFilled(ImVec2(x, y), r, withAlpha(core, a), 10);
     dl->AddCircleFilled(ImVec2(x - r * 0.3f, y - r * 0.3f), r * 0.35f,
                         themeHot(VfxTheme::Shadow, 0.8f * a), 6);
@@ -2733,12 +2841,14 @@ static void drawFuryOoze(ImDrawList* dl, ImVec2 feet, float t, uint32_t seed,
     float u = fract(t * 0.6f + h0);
     float x = feet.x + (h1 - 0.5f) * 26.0f + std::sin(t * 2.0f + i) * 5.0f * u;
     float y = feet.y - 60.0f - 46.0f * u;
-    dl->AddCircleFilled(ImVec2(x, y), 3.0f + 7.0f * u,
-                        themeColor(VfxTheme::Shadow, 0.28f * alpha * (1.0f - u)), 12);
+    dl->AddCircleFilled(
+        ImVec2(x, y), 3.0f + 7.0f * u,
+        themeColor(VfxTheme::Shadow, 0.28f * alpha * (1.0f - u)), 12);
   }
   // A dark pool where it lands.
   dl->AddEllipseFilled(feet, ImVec2(24.0f, 9.0f),
-                       IM_COL32(24, 4, 38, static_cast<int>(120 * alpha)), 0.0f, 20);
+                       IM_COL32(24, 4, 38, static_cast<int>(120 * alpha)), 0.0f,
+                       20);
 }
 
 void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
@@ -2818,8 +2928,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
   // you to the cursor for the cast; standing still keeps the last facing.
   AnimState& facing = playerAnim[state.playerId];
   bool acting = !dead && (view.castMs > 0.0f || charging ||
-                         (state.characterId == Arena::CharacterId::Kade &&
-                          state.kitMode == Arena::KadeMode::Releasing));
+                          (state.characterId == Arena::CharacterId::Kade &&
+                           state.kitMode == Arena::KadeMode::Releasing));
   float aimDX = aimX - worldX;
   float aimDY = aimY - worldY;
   // Refraction Wall faces the pinned mirror (its cursor turns the glass),
@@ -2857,8 +2967,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       // Walk: a little hop and a lean into the direction of travel.
       float cycle = view.animTime * (7.0f + speed * 0.012f);
       offsetY -= std::abs(std::sin(cycle)) * 3.5f;
-      rotation += (vx / std::max(speed, 1.0f)) * 0.07f +
-                  std::sin(cycle) * 0.035f;
+      rotation +=
+          (vx / std::max(speed, 1.0f)) * 0.07f + std::sin(cycle) * 0.035f;
     } else {
       // Idle: breathe.
       float breathe = std::sin(view.animTime * 2.4f);
@@ -2903,14 +3013,14 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
 
   // Ring under the local player so you never lose yourself in a brawl.
   if (isLocal && !dead) {
-    dl->AddEllipse(feet, ImVec2(20.0f, 8.5f), IM_COL32(255, 255, 255, 110), 0.0f,
-                   24, 1.5f);
+    dl->AddEllipse(feet, ImVec2(20.0f, 8.5f), IM_COL32(255, 255, 255, 110),
+                   0.0f, 24, 1.5f);
   }
 
   // Kade holding Refraction Wall is aiming a mirror, not charging: the
   // hologram shows it (drawKadeHologram).
-  const bool kadePlacing = state.characterId == Arena::CharacterId::Kade &&
-                           state.chargeSlot == 0;
+  const bool kadePlacing =
+      state.characterId == Arena::CharacterId::Kade && state.chargeSlot == 0;
   // Charge ring
   if (charging && !dead && !kadePlacing) {
     float progress = state.charge / 255.0f;
@@ -2968,10 +3078,11 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     using namespace Arena::NyxMode;
     const NyxView& nv = nyxViews[state.playerId];
     nyxFormSeconds = timeSeconds - nv.formSince;
-    bool cloud = nyxForm == Flying || nyxForm == OnEnemy ||
-                 nyxForm == OnAlly || nyxForm == Homing;
+    bool cloud = nyxForm == Flying || nyxForm == OnEnemy || nyxForm == OnAlly ||
+                 nyxForm == Homing;
     if (cloud && !dead) {
-      float bias = nyxForm == OnAlly ? 0.85f : (nyxForm == OnEnemy ? 0.0f : 0.4f);
+      float bias =
+          nyxForm == OnAlly ? 0.85f : (nyxForm == OnEnemy ? 0.0f : 0.4f);
       drawNaniteCloud(dl, feet, timeSeconds, 64, 26.0f, 40.0f, bias,
                       state.playerId);
       effectFx.drawOver(dl, state.playerId, false, feet, 64.0f, playerEffects);
@@ -2984,7 +3095,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     } else if (nyxForm == Reforming) {
       bodyAlpha = 0.25f + 0.75f * std::min(1.0f, nyxFormSeconds / 0.18f);
     }
-    tint = withAlpha(tint, bodyAlpha * ((tint >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f);
+    tint = withAlpha(tint,
+                     bodyAlpha * ((tint >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f);
   }
 
   if (actor) {
@@ -3052,8 +3164,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
         state.chargeSlot != 255) {
       // Isaac: a heal winding up (ISAAC_KIT.md). The release clip plays
       // when the AbilityCast arrives.
-      clip = actor->find(state.chargeSlot ==
-                                 static_cast<uint8_t>(Arena::AbilitySlot::Secondary)
+      clip = actor->find(state.chargeSlot == static_cast<uint8_t>(
+                                                 Arena::AbilitySlot::Secondary)
                              ? "benediction_cast"
                              : "cast");
       elapsed = view.animTime;
@@ -3063,8 +3175,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       // Zephyr: holding Vortex, or a cast winding up (ZEPHYR_KIT.md). The
       // release clip plays when the AbilityCast arrives.
       clip = actor->find(charging ? "vortex_hold"
-                         : state.chargeSlot ==
-                                 static_cast<uint8_t>(Arena::AbilitySlot::Ultimate)
+                         : state.chargeSlot == static_cast<uint8_t>(
+                                                   Arena::AbilitySlot::Ultimate)
                              ? "hurricane_cast"
                              : "cast");
       elapsed = view.animTime;
@@ -3077,7 +3189,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
         clip = actor->find("ravager_charge");
         elapsed = view.animTime;
         anim.clip.clear();
-      } else if (rise && sinceRise < static_cast<float>(rise->frames) / rise->fps) {
+      } else if (rise &&
+                 sinceRise < static_cast<float>(rise->frames) / rise->fps) {
         clip = rise;
         elapsed = sinceRise;
         anim.clip.clear();
@@ -3117,10 +3230,10 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       } else if (charging) {
         clip = actor->find("plague_charge");
       }
-      elapsed = charging && !clip ? elapsed
-                                  : (nyxForm == Arena::NyxMode::Body
-                                         ? view.animTime
-                                         : nyxFormSeconds);
+      elapsed = charging && !clip
+                    ? elapsed
+                    : (nyxForm == Arena::NyxMode::Body ? view.animTime
+                                                       : nyxFormSeconds);
       if (clip && nyxForm != Arena::NyxMode::Body) anim.clip.clear();
     }
     if (!clip && !anim.clip.empty()) {
@@ -3137,7 +3250,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       // Not attacking for a while: he puts it away (an attack cuts it off).
       float since = timeSeconds - gravonViews[state.playerId].sheatheAt;
       const ActorAnim* sheathe = actor->find("sheathe");
-      if (sheathe && since < static_cast<float>(sheathe->frames) / sheathe->fps) {
+      if (sheathe &&
+          since < static_cast<float>(sheathe->frames) / sheathe->fps) {
         clip = sheathe;
         elapsed = since;
       }
@@ -3176,7 +3290,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       // Carriers (Presidente) publish where their hands are this frame.
       if (!clip->sockets.empty() && state.resource >= 200 && !dead) {
         int frame = actorFrameIndex(*clip, elapsed, true, -1);
-        size_t index = static_cast<size_t>(anim.direction * clip->frames + frame);
+        size_t index =
+            static_cast<size_t>(anim.direction * clip->frames + frame);
         if (index < clip->sockets.size()) {
           const ActorSocket& socket = clip->sockets[index];
           CarryPoint& point = carryPoints[state.playerId];
@@ -3231,7 +3346,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       (state.kitMode & Arena::GravonMode::DrawnBit)) {
     // The point scraping along the floor behind him: grit and sparks.
     float inv = 1.0f / std::max(speed, 1.0f);
-    ImVec2 back = toScreen(worldX - vx * inv * 70.0f, worldY - vy * inv * 70.0f);
+    ImVec2 back =
+        toScreen(worldX - vx * inv * 70.0f, worldY - vy * inv * 70.0f);
     ImVec2 tip(back.x, back.y);
     for (int i = 0; i < 9; i++) {
       float h0 = nanoHash(state.playerId * 31u + i * 5u);
@@ -3240,11 +3356,13 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       float sx = tip.x + (h0 - 0.5f) * 10.0f - vx * inv * 18.0f * u;
       float sy = tip.y - 3.0f - 10.0f * u * (1.0f - u) * 4.0f * h1;
       if (i < 4) {
-        dl->AddCircleFilled(ImVec2(sx, sy), 1.4f,
-                            IM_COL32(255, 210, 170, static_cast<int>(230 * (1.0f - u))), 6);
+        dl->AddCircleFilled(
+            ImVec2(sx, sy), 1.4f,
+            IM_COL32(255, 210, 170, static_cast<int>(230 * (1.0f - u))), 6);
       } else {
-        dl->AddCircleFilled(ImVec2(sx, sy + 2.0f), 2.5f + 5.0f * u,
-                            IM_COL32(120, 110, 120, static_cast<int>(70 * (1.0f - u))), 10);
+        dl->AddCircleFilled(
+            ImVec2(sx, sy + 2.0f), 2.5f + 5.0f * u,
+            IM_COL32(120, 110, 120, static_cast<int>(70 * (1.0f - u))), 10);
       }
     }
   }
@@ -3257,8 +3375,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 18.0f);
     dl->AddCircleFilled(ImVec2(feet.x, feet.y - 40.0f), 30.0f + 6.0f * pulse,
                         themeColor(VfxTheme::Blood, 0.16f + 0.10f * pulse), 24);
-    dl->AddCircle(feet, 34.0f + 4.0f * pulse, themeHot(VfxTheme::Blood, 0.9f), 32,
-                  3.0f);
+    dl->AddCircle(feet, 34.0f + 4.0f * pulse, themeHot(VfxTheme::Blood, 0.9f),
+                  32, 3.0f);
   }
 
   effectFx.drawOver(dl, state.playerId, false, feet, 64.0f, playerEffects);
@@ -3269,7 +3387,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
                                       : VfxTheme::Wind;
     float pulse = 0.5f + 0.5f * std::sin(view.animTime * 6.0f);
     ImVec2 centre(feet.x, feet.y - 36.0f);
-    dl->AddCircleFilled(centre, 44.0f, themeColor(theme, 0.10f + 0.05f * pulse));
+    dl->AddCircleFilled(centre, 44.0f,
+                        themeColor(theme, 0.10f + 0.05f * pulse));
     dl->AddCircle(centre, 44.0f, themeHot(theme, 0.75f), 40, 2.5f);
   }
 }
@@ -3308,7 +3427,8 @@ void ArenaView::drawNyxSwarm(ImDrawList* dl, const PlayerState& state) {
   if (!inView(at, 80, 120, 80, 80)) return;
   uint8_t mode = swarm(state.kitMode);
   bool riding = mode == SwarmOnEnemy || mode == SwarmOnAlly;
-  float bias = mode == SwarmOnAlly ? 0.85f : (mode == SwarmOnEnemy ? 0.0f : 0.4f);
+  float bias =
+      mode == SwarmOnAlly ? 0.85f : (mode == SwarmOnEnemy ? 0.0f : 0.4f);
   drawNaniteCloud(dl, at, timeSeconds, riding ? 40 : 30, riding ? 24.0f : 18.0f,
                   riding ? 34.0f : 20.0f, bias, state.playerId + 7u);
   // A thread of pixels back to Nyx, so you can always tell whose it is.
@@ -3317,7 +3437,8 @@ void ArenaView::drawNyxSwarm(ImDrawList* dl, const PlayerState& state) {
   for (int i = 0; i < 6; i++) {
     float u = fract(timeSeconds * 0.8f + i / 6.0f);
     naniteSquare(dl, home.x + (to.x - home.x) * u, home.y + (to.y - home.y) * u,
-                 2.0f, naniteColour(nanoHash(i + 300u), bias, 0.55f * (1.0f - u)));
+                 2.0f,
+                 naniteColour(nanoHash(i + 300u), bias, 0.55f * (1.0f - u)));
   }
 }
 
@@ -3329,9 +3450,11 @@ void ArenaView::drawNyxCrt(ImDrawList* dl, const PlayerState& state) {
   const ActorAnim* still = sheet ? sheet->find("idle") : nullptr;
   if (!sheet || !still) {
     // Unbaked: a plain box so the spot still reads.
-    dl->AddRectFilled(ImVec2(feet.x - 12, feet.y - 22), ImVec2(feet.x + 12, feet.y),
-                      IM_COL32(205, 198, 176, 255), 2.0f);
-    dl->AddRectFilled(ImVec2(feet.x - 8, feet.y - 18), ImVec2(feet.x + 6, feet.y - 6),
+    dl->AddRectFilled(ImVec2(feet.x - 12, feet.y - 22),
+                      ImVec2(feet.x + 12, feet.y), IM_COL32(205, 198, 176, 255),
+                      2.0f);
+    dl->AddRectFilled(ImVec2(feet.x - 8, feet.y - 18),
+                      ImVec2(feet.x + 6, feet.y - 6),
                       IM_COL32(80, 210, 245, 255));
     return;
   }
@@ -3367,7 +3490,8 @@ std::vector<const ArenaClient::Zone*> kadeMirrorsOf(
     const std::vector<ArenaClient::Zone>& zones, uint32_t ownerId) {
   std::vector<const ArenaClient::Zone*> out;
   for (const ArenaClient::Zone& zone : zones) {
-    if (zone.variant == Arena::KadeMode::MirrorZone && zone.ownerId == ownerId) {
+    if (zone.variant == Arena::KadeMode::MirrorZone &&
+        zone.ownerId == ownerId) {
       out.push_back(&zone);
     }
   }
@@ -3411,11 +3535,12 @@ void ArenaView::drawKadeMirror(ImDrawList* dl, const ArenaClient::Zone& zone) {
   float fadeIn = std::min(1.0f, zone.ageMs / 120.0f);
   if (!sheet || !still) {
     // Unbaked: a tall pane so the spot still reads.
-    dl->AddRectFilled(ImVec2(feet.x - 10, feet.y - 74), ImVec2(feet.x + 10, feet.y),
+    dl->AddRectFilled(ImVec2(feet.x - 10, feet.y - 74),
+                      ImVec2(feet.x + 10, feet.y),
                       themeColor(VfxTheme::Optic, 0.55f * fadeIn), 3.0f);
     dl->AddRect(ImVec2(feet.x - 10, feet.y - 74), ImVec2(feet.x + 10, feet.y),
-                IM_COL32(220, 214, 200, static_cast<int>(255 * fadeIn)), 3.0f, 0,
-                2.0f);
+                IM_COL32(220, 214, 200, static_cast<int>(255 * fadeIn)), 3.0f,
+                0, 2.0f);
     return;
   }
   drawShadow(dl, feet, 14.0f);
@@ -3423,8 +3548,8 @@ void ArenaView::drawKadeMirror(ImDrawList* dl, const ArenaClient::Zone& zone) {
       deploy && age < static_cast<float>(deploy->frames) / deploy->fps;
   drawActorFrame(dl, *sheet, dropping ? *deploy : *still, direction,
                  dropping ? age : 0.0f, feet, 1.0f,
-                 withAlpha(IM_COL32(255, 255, 255, 255), fadeIn * going), true, -1,
-                 0.0f, true);
+                 withAlpha(IM_COL32(255, 255, 255, 255), fadeIn * going), true,
+                 -1, 0.0f, true);
   drawMirrorFacing(dl, feet, zone.dirX, zone.dirY, 0.35f * fadeIn);
   // The glass holds a little light, breathing.
   float glow = 0.75f + 0.25f * std::sin(timeSeconds * 2.4f + zone.id * 1.3f);
@@ -3448,7 +3573,8 @@ void ArenaView::drawKadeHolograms(ImDrawList* dl) {
       ay = prediction->getAimY();
     }
     float fx, fy;
-    Arena::KadeMode::mirrorFacing(state.kitX, state.kitY, ax, ay, kx, ky, fx, fy);
+    Arena::KadeMode::mirrorFacing(state.kitX, state.kitY, ax, ay, kx, ky, fx,
+                                  fy);
     ImVec2 feet = toScreen(state.kitX, state.kitY);
     float pulse = 0.8f + 0.2f * std::sin(timeSeconds * 6.0f);
     // The barrier it will join: a faint line to his newest mirror.
@@ -3461,22 +3587,25 @@ void ArenaView::drawKadeHolograms(ImDrawList* dl) {
       const int dashes = 14;
       for (int i = 0; i < dashes; i += 2) {
         float u0 = static_cast<float>(i) / dashes, u1 = (i + 1.0f) / dashes;
-        dl->AddLine(ImVec2(from.x + (to.x - from.x) * u0, from.y + (to.y - from.y) * u0),
-                    ImVec2(from.x + (to.x - from.x) * u1, from.y + (to.y - from.y) * u1),
+        dl->AddLine(ImVec2(from.x + (to.x - from.x) * u0,
+                           from.y + (to.y - from.y) * u0),
+                    ImVec2(from.x + (to.x - from.x) * u1,
+                           from.y + (to.y - from.y) * u1),
                     themeColor(VfxTheme::Optic, 0.45f * pulse), 2.0f);
       }
     }
     // Its footprint and the way out of the glass.
-    dl->AddEllipse(feet, ImVec2(26.0f, 11.0f), themeColor(VfxTheme::Optic, 0.6f * pulse),
-                   0.0f, 24, 1.5f);
+    dl->AddEllipse(feet, ImVec2(26.0f, 11.0f),
+                   themeColor(VfxTheme::Optic, 0.6f * pulse), 0.0f, 24, 1.5f);
     drawMirrorFacing(dl, feet, fx, fy, 0.9f * pulse);
     const ActorSheet* sheet = actorFor("KadeMirror");
     const ActorAnim* still = sheet ? sheet->find("idle") : nullptr;
     if (sheet && still) {
       // The mirror itself, as blue light.
-      drawActorFrame(dl, *sheet, *still, directionFrame(fx, fy), 0.0f, feet, 1.0f,
-                     IM_COL32(110, 170, 255, static_cast<int>(120 * pulse)), true,
-                     -1, 0.0f, false);
+      drawActorFrame(dl, *sheet, *still, directionFrame(fx, fy), 0.0f, feet,
+                     1.0f,
+                     IM_COL32(110, 170, 255, static_cast<int>(120 * pulse)),
+                     true, -1, 0.0f, false);
       // Scan lines across it, rising.
       for (int i = 0; i < 4; i++) {
         float u = fract(timeSeconds * 0.8f + i * 0.25f);
@@ -3485,7 +3614,8 @@ void ArenaView::drawKadeHolograms(ImDrawList* dl) {
                     themeHot(VfxTheme::Optic, 0.35f * (1.0f - u)), 1.0f);
       }
     } else {
-      dl->AddRectFilled(ImVec2(feet.x - 10, feet.y - 74), ImVec2(feet.x + 10, feet.y),
+      dl->AddRectFilled(ImVec2(feet.x - 10, feet.y - 74),
+                        ImVec2(feet.x + 10, feet.y),
                         themeColor(VfxTheme::Optic, 0.30f * pulse), 3.0f);
     }
   }
@@ -3504,10 +3634,10 @@ void ArenaView::drawKadeBarriers(ImDrawList* dl) {
       float on = std::min(1.0f, std::max(0.0f, (b.ageMs - 150.0f) / 200.0f));
       if (on <= 0.0f) continue;
       float shimmer = 0.75f + 0.25f * std::sin(timeSeconds * 9.0f + a.id);
-      drawOpticBeam(dl, [&](float x, float y) { return toScreen(x, y); }, a.x,
-                    a.y, b.x, b.y, 9.0f, timeSeconds * 0.35f + 1.0f,
-                    0.55f * on * shimmer, KADE_MIRROR_BEAM_LIFT,
-                    KADE_MIRROR_BEAM_LIFT);
+      drawOpticBeam(
+          dl, [&](float x, float y) { return toScreen(x, y); }, a.x, a.y, b.x,
+          b.y, 9.0f, timeSeconds * 0.35f + 1.0f, 0.55f * on * shimmer,
+          KADE_MIRROR_BEAM_LIFT, KADE_MIRROR_BEAM_LIFT);
     }
   }
 }
@@ -3547,15 +3677,16 @@ void ArenaView::drawTrainingDummy(ImDrawList* dl,
   }
   // Base and post (the post leans with the sway).
   dl->AddRectFilled(ImVec2(feet.x - 14.0f, feet.y - 6.0f),
-                    ImVec2(feet.x + 14.0f, feet.y + 2.0f),
-                    lit(70, 60, 52), 2.0f);
+                    ImVec2(feet.x + 14.0f, feet.y + 2.0f), lit(70, 60, 52),
+                    2.0f);
   dl->AddRect(ImVec2(feet.x - 14.0f, feet.y - 6.0f),
               ImVec2(feet.x + 14.0f, feet.y + 2.0f), ink, 2.0f, 0, 2.0f);
   ImVec2 top(feet.x + sway, feet.y - 104.0f);
   dl->AddLine(feet, top, ink, 9.0f);
   dl->AddLine(feet, top, lit(122, 94, 64), 5.0f);
   // Arms: a crossbar.
-  ImVec2 armL(top.x - 30.0f, feet.y - 74.0f), armR(top.x + 30.0f, feet.y - 74.0f);
+  ImVec2 armL(top.x - 30.0f, feet.y - 74.0f),
+      armR(top.x + 30.0f, feet.y - 74.0f);
   dl->AddLine(armL, armR, ink, 9.0f);
   dl->AddLine(armL, armR, lit(122, 94, 64), 5.0f);
   // Body: a sack, straw canvas or iron.
@@ -3569,8 +3700,7 @@ void ArenaView::drawTrainingDummy(ImDrawList* dl,
   dl->AddEllipse(body, ImVec2(22.0f, 28.0f), ink, 0, 0, 2.5f);
   if (tank) {
     dl->AddRectFilled(ImVec2(body.x - 21.0f, body.y - 4.0f),
-                      ImVec2(body.x + 21.0f, body.y + 5.0f),
-                      lit(170, 40, 36));
+                      ImVec2(body.x + 21.0f, body.y + 5.0f), lit(170, 40, 36));
     dl->AddRect(ImVec2(body.x - 21.0f, body.y - 4.0f),
                 ImVec2(body.x + 21.0f, body.y + 5.0f), ink, 0.0f, 0, 1.5f);
   } else {
@@ -3588,8 +3718,8 @@ void ArenaView::drawTrainingDummy(ImDrawList* dl,
     dl->AddCircle(head, 15.0f, targetRim, 0, 2.0f);
   }
   if (heavy) {
-    text(dl, ImVec2(feet.x, feet.y - 140.0f), IM_COL32(255, 90, 70, 255),
-         16.0f, "CRUSH!");
+    text(dl, ImVec2(feet.x, feet.y - 140.0f), IM_COL32(255, 90, 70, 255), 16.0f,
+         "CRUSH!");
   }
 }
 
@@ -3640,9 +3770,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     dl->AddEllipseFilled(ImVec2(c.x + 4.0f * z, c.y + 6.0f * z),
                          ImVec2(14.0f * z, 18.0f * z),
                          IM_COL32(112, 102, 80, 255));
-    dl->AddEllipseFilled(ImVec2(c.x, c.y + 4.0f * z),
-                         ImVec2(9.0f * z, 13.0f * z),
-                         IM_COL32(110, 210, 60, static_cast<int>(110 + 110 * pulse)));
+    dl->AddEllipseFilled(
+        ImVec2(c.x, c.y + 4.0f * z), ImVec2(9.0f * z, 13.0f * z),
+        IM_COL32(110, 210, 60, static_cast<int>(110 + 110 * pulse)));
     dl->AddEllipse(c, r, IM_COL32(20, 16, 14, 255), 0.0f, 0, 3.0f);
     if (hoverLight != 0) dl->AddEllipse(c, r, hoverLight, 0.0f, 0, 3.0f);
     return;
@@ -3657,15 +3787,14 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       ((view.state.flags & (EnemyFlags::Stunned | EnemyFlags::Grappled |
                             EnemyFlags::Airborne)) != 0 ||
        (view.state.flags2 & EnemyFlags2::JuggernautBreached) != 0);
-  bool regenerating =
-      juggernaut && !view.dying &&
-      (view.state.flags & EnemyFlags::Regenerating) != 0;
+  bool regenerating = juggernaut && !view.dying &&
+                      (view.state.flags & EnemyFlags::Regenerating) != 0;
   // The Behemoth (issue #109): standing still on its march means something
   // is holding it (or it is at the hull), so it digs in; held long enough it
   // is winded (Braced) and open to damage.
   bool behemoth = kind == Arena::EnemyKind::VenoxaridBehemoth;
-  bool braced = behemoth && !view.dying &&
-                (view.state.flags & EnemyFlags::Braced) != 0;
+  bool braced =
+      behemoth && !view.dying && (view.state.flags & EnemyFlags::Braced) != 0;
   // The Channeler (issue #110): its rally cast, the stagger when it is
   // interrupted, and the rally going off.
   bool channeler = kind == Arena::EnemyKind::VenoxaridChanneler && !view.dying;
@@ -3679,7 +3808,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       kind == Arena::EnemyKind::VenoxaridPrisoner && view.state.mob == 0;
   bool prisonerFreed =
       prisoner && (view.state.flags2 & EnemyFlags2::PrisonerFreed) != 0;
-  bool wardenExposed = kind == Arena::EnemyKind::VenoxaridWarden && !view.dying &&
+  bool wardenExposed = kind == Arena::EnemyKind::VenoxaridWarden &&
+                       !view.dying &&
                        (view.state.flags2 & EnemyFlags2::WardenExposed) != 0;
   if (prisoner && !prisonerFreed && view.state.targetId != 0) {
     // The chain: from the Warden's hip to the prisoner's collar, in links.
@@ -3696,21 +3826,25 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
         // A little slack: the chain sags in the middle.
         float sag = 14.0f * camera->zoom * 4.0f * t * (1.0f - t);
         ImVec2 c(a.x + dx * t, a.y + dy * t + sag);
-        dl->AddCircle(c, 3.2f * camera->zoom, IM_COL32(18, 16, 20, 255), 8, 2.6f);
-        dl->AddCircle(c, 3.2f * camera->zoom, IM_COL32(150, 150, 160, 255), 8, 1.2f);
+        dl->AddCircle(c, 3.2f * camera->zoom, IM_COL32(18, 16, 20, 255), 8,
+                      2.6f);
+        dl->AddCircle(c, 3.2f * camera->zoom, IM_COL32(150, 150, 160, 255), 8,
+                      1.2f);
       }
     }
   }
   // The Diver (issue #107): marking its victim (crouched), leaping,
   // mauling on their back, or caught.
   bool diver = kind == Arena::EnemyKind::VenoxaridDiver;
-  bool diverCaught = diver && (view.state.flags2 & EnemyFlags2::DiverCaught) != 0;
-  bool diverLatched =
-      diver && !view.dying && (view.state.flags2 & EnemyFlags2::DiverLatched) != 0;
-  bool diverLeaping =
-      diver && !view.dying && (view.state.flags2 & EnemyFlags2::DiverLeaping) != 0;
-  bool diverMarking = diver && !view.dying && !diverLatched &&
-                      view.state.state == static_cast<uint8_t>(EnemyState::Attack);
+  bool diverCaught =
+      diver && (view.state.flags2 & EnemyFlags2::DiverCaught) != 0;
+  bool diverLatched = diver && !view.dying &&
+                      (view.state.flags2 & EnemyFlags2::DiverLatched) != 0;
+  bool diverLeaping = diver && !view.dying &&
+                      (view.state.flags2 & EnemyFlags2::DiverLeaping) != 0;
+  bool diverMarking =
+      diver && !view.dying && !diverLatched &&
+      view.state.state == static_cast<uint8_t>(EnemyState::Attack);
   // The H4 questions (#126).
   const bool hexTotemKind = kind == Arena::EnemyKind::VenoxaridHexTotem;
   const bool burnerKind = kind == Arena::EnemyKind::MagnarokBurner;
@@ -3718,7 +3852,7 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
                           (view.state.flags2 & EnemyFlags2::HexPlanted) != 0;
   const bool burnerQuenched =
       burnerKind && (view.state.flags2 & EnemyFlags2::BurnerQuenched) != 0;
-  const char* actorName = breached ? "VenoxaridJuggernautBreached"
+  const char* actorName = breached         ? "VenoxaridJuggernautBreached"
                           : burnerQuenched ? "MagnarokBurnerQuenched"
                           // A Hex totem is carried in by a hexer until it is
                           // planted.
@@ -3727,11 +3861,13 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
                               : Arena::enemyActorName(kind, elite);
   // An instance mob with a sheet of its own (Boss 2's Overlord).
   const char* ownMobActor =
-      view.state.mob != 0
-          ? Arena::instanceMobActor(static_cast<Arena::InstanceMob>(view.state.mob))
-          : nullptr;
-  if (ownMobActor && actorFor(ownMobActor)) actorName = ownMobActor;
-  else ownMobActor = nullptr;
+      view.state.mob != 0 ? Arena::instanceMobActor(
+                                static_cast<Arena::InstanceMob>(view.state.mob))
+                          : nullptr;
+  if (ownMobActor && actorFor(ownMobActor))
+    actorName = ownMobActor;
+  else
+    ownMobActor = nullptr;
   const ActorSheet* actor = actorFor(actorName);
   if (breached && !actor) actor = actorFor(Arena::enemyActorName(kind, elite));
   // An elite with its own sheet is already drawn at elite size, and a forge
@@ -3740,10 +3876,10 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   float baseScale = actor ? 1.0f : def.drawScale;
   float scale = baseScale * (elite && !ownEliteArt ? 1.22f : 1.0f);
   // How much wider the body is on the ground than the kind's radius.
-  float girth = (ownEliteArt ? Arena::eliteTuning(kind).size : 1.0f) * scale /
-                baseScale;
-  float speed = std::sqrt(view.state.vx * view.state.vx +
-                          view.state.vy * view.state.vy);
+  float girth =
+      (ownEliteArt ? Arena::eliteTuning(kind).size : 1.0f) * scale / baseScale;
+  float speed =
+      std::sqrt(view.state.vx * view.state.vx + view.state.vy * view.state.vy);
 
   float scaleX = scale, scaleY = scale, rotation = 0.0f;
   float offsetX = 0.0f, offsetY = 0.0f;
@@ -3759,7 +3895,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       row = 2;
       float t = std::min(0.999f, view.deathMs / 600.0f);
       frame = static_cast<int>(t * sprite->dieFrames);
-      tint = withAlpha(tint, 1.0f - std::max(0.0f, (view.deathMs - 450.0f) / 250.0f));
+      tint = withAlpha(tint,
+                       1.0f - std::max(0.0f, (view.deathMs - 450.0f) / 250.0f));
     } else if (speed > 8.0f && !stunned) {
       row = 1;
       frame = static_cast<int>(view.animTime * 11.0f) % sprite->runFrames;
@@ -3774,15 +3911,15 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   // forward as the sound ends; rings of light run out over the floor. The
   // server holds his fight still meanwhile, so this is all the client's.
   float roarAge = -1.0f;
-  if (!view.dying && view.state.mob ==
-                         static_cast<uint8_t>(Arena::InstanceMob::AltarFiend)) {
+  if (!view.dying &&
+      view.state.mob == static_cast<uint8_t>(Arena::InstanceMob::AltarFiend)) {
     if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
       roarAge = v->cueAge("roar");
     }
   }
   if (roarAge >= 0.0f && roarAge < ROAR_SECONDS) {
     // 0 to 1 rearing (0.35 s), held to 1.2 s, then released.
-    const float t = roarAge < 0.35f ? roarAge / 0.35f
+    const float t = roarAge < 0.35f  ? roarAge / 0.35f
                     : roarAge < 1.2f ? 1.0f
                                      : 1.0f - (roarAge - 1.2f) / 0.3f;
     const float dir = view.faceLeft ? 1.0f : -1.0f;
@@ -3801,8 +3938,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       if (k <= 0.0f || k >= 1.0f) continue;
       const float r = (60.0f + 640.0f * k) * z;
       const int alpha = static_cast<int>(230.0f * (1.0f - k) * (1.0f - k));
-      dl->AddEllipse(feet, ImVec2(r, r * 0.5f),
-                     IM_COL32(255, 205, 140, alpha), 0.0f, 48, 5.0f * z);
+      dl->AddEllipse(feet, ImVec2(r, r * 0.5f), IM_COL32(255, 205, 140, alpha),
+                     0.0f, 48, 5.0f * z);
       dl->AddEllipse(feet, ImVec2(r * 0.97f, r * 0.485f),
                      IM_COL32(255, 120, 60, alpha / 2), 0.0f, 48, 9.0f * z);
     }
@@ -3839,16 +3976,16 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   // An instance mob (INSTANCE_0.md) on a borrowed body: its own tint and
   // size, so a Hatchling, a Coil Spawn or a boss reads as itself.
   if (view.state.mob != 0) {
-    const Arena::InstanceMobDef& md = Arena::instanceMobDef(
-        static_cast<Arena::InstanceMob>(view.state.mob));
+    const Arena::InstanceMobDef& md =
+        Arena::instanceMobDef(static_cast<Arena::InstanceMob>(view.state.mob));
     scale *= md.drawScale;  // a forge sheet's size
     scaleX *= md.drawScale;
     scaleY *= md.drawScale;
     girth *= md.drawScale;
     if (md.tint != 0) {
-      tint = multiplyColor(tint, IM_COL32((md.tint >> 16) & 255,
-                                          (md.tint >> 8) & 255, md.tint & 255,
-                                          255));
+      tint = multiplyColor(tint,
+                           IM_COL32((md.tint >> 16) & 255, (md.tint >> 8) & 255,
+                                    md.tint & 255, 255));
     }
   }
 
@@ -3871,12 +4008,12 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     float pulse = 0.5f + 0.5f * std::sin(view.animTime * 6.0f);
     float r = def.radius * girth;
     ImVec2 chest(feet.x, feet.y - r * 2.2f);
-    dl->AddCircleFilled(chest, r * (2.1f + 0.3f * pulse),
-                        IM_COL32(110, 255, 140, static_cast<int>(55 + 45 * pulse)),
-                        32);
-    dl->AddCircleFilled(chest, r * (1.2f + 0.2f * pulse),
-                        IM_COL32(170, 255, 190, static_cast<int>(50 + 40 * pulse)),
-                        24);
+    dl->AddCircleFilled(
+        chest, r * (2.1f + 0.3f * pulse),
+        IM_COL32(110, 255, 140, static_cast<int>(55 + 45 * pulse)), 32);
+    dl->AddCircleFilled(
+        chest, r * (1.2f + 0.2f * pulse),
+        IM_COL32(170, 255, 190, static_cast<int>(50 + 40 * pulse)), 24);
     dl->AddCircle(feet, r * (1.45f + 0.15f * pulse),
                   IM_COL32(110, 255, 140, static_cast<int>(150 + 100 * pulse)),
                   32, 3.5f);
@@ -3885,9 +4022,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       float t = std::fmod(view.animTime * 0.9f + i / 6.0f, 1.0f);
       float side = std::sin(i * 2.4f) * r * 1.1f;
       ImVec2 mote(feet.x + side, feet.y - r * (0.6f + 3.4f * t));
-      dl->AddCircleFilled(mote, 3.0f * (1.0f - t) + 1.0f,
-                          IM_COL32(150, 255, 170, static_cast<int>(230 * (1.0f - t))),
-                          8);
+      dl->AddCircleFilled(
+          mote, 3.0f * (1.0f - t) + 1.0f,
+          IM_COL32(150, 255, 170, static_cast<int>(230 * (1.0f - t))), 8);
     }
     tint = multiplyColor(tint, IM_COL32(200, 255, 210, 255));
   }
@@ -3896,9 +4033,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     // back, so the crew knows this is the moment to burn it down.
     float pulse = 0.5f + 0.5f * std::sin(view.animTime * 8.0f);
     float r = def.radius * girth;
-    dl->AddCircleFilled(feet, r * 1.6f,
-                        IM_COL32(255, 150, 40, static_cast<int>(45 + 35 * pulse)),
-                        36);
+    dl->AddCircleFilled(
+        feet, r * 1.6f,
+        IM_COL32(255, 150, 40, static_cast<int>(45 + 35 * pulse)), 36);
     dl->AddCircle(feet, r * (1.6f + 0.12f * pulse),
                   IM_COL32(255, 180, 60, static_cast<int>(200 + 55 * pulse)),
                   36, 6.0f);
@@ -3906,11 +4043,12 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     // after this) does not cover it.
     for (int i = 0; i < 7; i++) {
       float t = std::fmod(view.animTime * 0.7f + i / 7.0f, 1.0f);
-      float side = std::sin(i * 2.1f) * r * 0.8f + std::sin(t * 6.0f + i) * 6.0f;
+      float side =
+          std::sin(i * 2.1f) * r * 0.8f + std::sin(t * 6.0f + i) * 6.0f;
       ImVec2 puff(feet.x + side, feet.y - r * (3.6f + 2.4f * t));
-      dl->AddCircleFilled(puff, 5.0f + 9.0f * t,
-                          IM_COL32(235, 235, 235, static_cast<int>(120 * (1.0f - t))),
-                          12);
+      dl->AddCircleFilled(
+          puff, 5.0f + 9.0f * t,
+          IM_COL32(235, 235, 235, static_cast<int>(120 * (1.0f - t))), 12);
     }
     tint = multiplyColor(tint, IM_COL32(255, 225, 190, 255));
   }
@@ -3933,10 +4071,11 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     float pulse = 0.5f + 0.5f * std::sin(view.animTime * 10.0f);
     float r = def.radius * girth;
     dl->AddCircleFilled(feet, r * 1.8f,
-                        IM_COL32(255, 210, 90, static_cast<int>(40 + 50 * p)), 32);
+                        IM_COL32(255, 210, 90, static_cast<int>(40 + 50 * p)),
+                        32);
     dl->AddCircle(feet, r * (3.2f - 1.4f * p),
-                  IM_COL32(255, 220, 110, static_cast<int>(150 + 90 * pulse)), 40,
-                  3.0f + 2.0f * p);
+                  IM_COL32(255, 220, 110, static_cast<int>(150 + 90 * pulse)),
+                  40, 3.0f + 2.0f * p);
     tint = multiplyColor(tint, IM_COL32(255, 245, 210, 255));
   }
 
@@ -3971,27 +4110,29 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
         float t = std::fmod(view.animTime * 0.6f + i / 5.0f, 1.0f);
         float side = std::sin(i * 2.3f) * r * 0.7f;
         ImVec2 puff(feet.x + side, feet.y - r * (3.2f + 2.2f * t));
-        dl->AddCircleFilled(puff, 4.0f + 8.0f * t,
-                            IM_COL32(225, 230, 240, static_cast<int>(110 * (1.0f - t))),
-                            12);
+        dl->AddCircleFilled(
+            puff, 4.0f + 8.0f * t,
+            IM_COL32(225, 230, 240, static_cast<int>(110 * (1.0f - t))), 12);
       }
     } else {
       // On fire: its burn radius as a flickering ring, embers rising.
       const float flicker = 0.5f + 0.5f * std::sin(view.animTime * 11.0f);
       const float a = Arena::Tuning::BURNER_AURA_RADIUS;
-      dl->AddEllipseFilled(feet, ImVec2(a, a * 0.5f),
-                           IM_COL32(255, 110, 30, static_cast<int>(30 + 25 * flicker)),
-                           0.0f, 48);
-      dl->AddEllipse(feet, ImVec2(a, a * 0.5f),
-                     IM_COL32(255, 150, 50, static_cast<int>(170 + 60 * flicker)),
-                     0.0f, 48, 2.5f);
+      dl->AddEllipseFilled(
+          feet, ImVec2(a, a * 0.5f),
+          IM_COL32(255, 110, 30, static_cast<int>(30 + 25 * flicker)), 0.0f,
+          48);
+      dl->AddEllipse(
+          feet, ImVec2(a, a * 0.5f),
+          IM_COL32(255, 150, 50, static_cast<int>(170 + 60 * flicker)), 0.0f,
+          48, 2.5f);
       for (int i = 0; i < 7; i++) {
         float t = std::fmod(view.animTime * 1.3f + i / 7.0f, 1.0f);
         float side = std::sin(i * 2.7f) * r * 1.2f;
         ImVec2 ember(feet.x + side, feet.y - r * (0.5f + 3.6f * t));
-        dl->AddCircleFilled(ember, 3.5f * (1.0f - t) + 1.0f,
-                            IM_COL32(255, 170, 60, static_cast<int>(230 * (1.0f - t))),
-                            8);
+        dl->AddCircleFilled(
+            ember, 3.5f * (1.0f - t) + 1.0f,
+            IM_COL32(255, 170, 60, static_cast<int>(230 * (1.0f - t))), 8);
       }
     }
   }
@@ -4014,7 +4155,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
                    (carrier->faceLeft ? -1.0f : 1.0f);
     // Put the foe's middle on his hands. Sprites rotate about the bottom
     // of their cell, which sits `drop` pixels below their feet.
-    float drop = actor ? (actor->cellH - actor->pivotY) * scale * actor->scale : 0.0f;
+    float drop =
+        actor ? (actor->cellH - actor->pivotY) * scale * actor->scale : 0.0f;
     float half = actor ? actor->pivotY * 0.3f * scale * actor->scale
                        : (sprite ? sprite->cellH * 0.3f * scale : 16.0f);
     float reach = drop + half;
@@ -4083,10 +4225,13 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
           // Crouch through the first 55% while marking, then the leap
           // (55-75%) over the leap's 0.45 s, landing at the end.
           float frames = static_cast<float>(clip->frames);
-          float p = diverLeaping
-                        ? 0.55f + 0.45f * std::min(1.0f, elapsed /
-                                         (Arena::Tuning::DIVER_LEAP_MS / 1000.0f))
-                        : 0.55f * (view.state.windup / 255.0f);
+          float p =
+              diverLeaping
+                  ? 0.55f + 0.45f * std::min(1.0f,
+                                             elapsed /
+                                                 (Arena::Tuning::DIVER_LEAP_MS /
+                                                  1000.0f))
+                  : 0.55f * (view.state.windup / 255.0f);
           forced = std::min(clip->frames - 1, static_cast<int>(p * frames));
         }
       }
@@ -4134,8 +4279,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       clip = actor->find("braced");
     } else if (channeler && (channeling || interrupted || rallying)) {
       // One-shots play from their start: the plant, the stagger, the rally.
-      const char* name = interrupted ? "interrupted"
-                         : rallying  ? "rally"
+      const char* name = interrupted              ? "interrupted"
+                         : rallying               ? "rally"
                          : view.state.windup < 42 ? "plant"
                                                   : "channel";
       if (anim.clip != name) {
@@ -4169,8 +4314,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   } else if (sprite && sprite->texture) {
     if (!view.dying && !lifted && !airborne) {
       drawCastShadow(dl, sprite->texture, frame * sprite->cellW,
-                     row * sprite->cellH, sprite->cellW, sprite->cellH, at, 0.0f,
-                     scaleX, scaleY, view.faceLeft);
+                     row * sprite->cellH, sprite->cellW, sprite->cellH, at,
+                     0.0f, scaleX, scaleY, view.faceLeft);
     }
     drawSprite(dl, sprite->texture, frame * sprite->cellW, row * sprite->cellH,
                sprite->cellW, sprite->cellH, at, scaleX, scaleY,
@@ -4225,7 +4370,8 @@ void ArenaView::drawGravonFallen(ImDrawList* dl, const PlayerState& state) {
   const ActorSheet* sheet = actorFor("Gravon");
   const ActorAnim* death = sheet ? sheet->find("death") : nullptr;
   if (!sheet || !death) return;
-  float alpha = t < FADE_FROM ? 1.0f : 1.0f - (t - FADE_FROM) / (GONE - FADE_FROM);
+  float alpha =
+      t < FADE_FROM ? 1.0f : 1.0f - (t - FADE_FROM) / (GONE - FADE_FROM);
   drawActorFrame(dl, *sheet, *death, gv.fallDirection, t, at, 1.0f,
                  IM_COL32(255, 255, 255, static_cast<int>(255 * alpha)), true);
   // The body goes to violet smoke: what is left of the host leaves him.
@@ -4290,7 +4436,8 @@ void ArenaView::drawMoltenShockwave(ImDrawList* dl, ImVec2 origin, float dirX,
   ImVec2 l = at(reach, -half), r = at(reach, half);
   dl->AddLine(l, r, col(150, 10, 12, 0.85f * fade), band * 1.7f);
   dl->AddLine(l, r, col(255, 90, 30, 0.95f * fade), band);
-  dl->AddLine(l, r, col(255, 225, 140, 0.9f * heat), std::max(1.5f, band * 0.3f));
+  dl->AddLine(l, r, col(255, 225, 140, 0.9f * heat),
+              std::max(1.5f, band * 0.3f));
   // Lumps riding the front, each its own size and lag, so it flows.
   const int lumps = 14;
   for (int i = 0; i < lumps; i++) {
@@ -4329,10 +4476,11 @@ void ArenaView::drawThrownChain(ImDrawList* dl, ImVec2 origin, float angle,
   if (!hook || !linkA || !linkB) return;
   const float dx = std::cos(angle), dy = std::sin(angle);
   const int direction = directionFrame(dx, dy);
-  const ImU32 tint = IM_COL32(255, 255, 255, static_cast<int>(255 * std::min(1.0f, fade * 2.0f)));
-  constexpr float FIST = 14.0f;      // the chain leaves his fist this far out
-  constexpr float HOOK_HALF = 20.0f; // centre of the hook from its eye
-  constexpr float LINK_STEP = 11.0f; // links interlock
+  const ImU32 tint = IM_COL32(
+      255, 255, 255, static_cast<int>(255 * std::min(1.0f, fade * 2.0f)));
+  constexpr float FIST = 14.0f;       // the chain leaves his fist this far out
+  constexpr float HOOK_HALF = 20.0f;  // centre of the hook from its eye
+  constexpr float LINK_STEP = 11.0f;  // links interlock
   const float hookAt = std::max(FIST + HOOK_HALF, radius - HOOK_HALF * 0.6f);
   const float eye = hookAt - HOOK_HALF;
   int i = 0;
@@ -4361,14 +4509,14 @@ void ArenaView::drawMinaBomb(ImDrawList* dl, ImVec2 centre, float radius,
     dl->AddCircle(centre, radius, IM_COL32(230, 230, 240, 255), 16, 2.0f);
     return;
   }
-  const int direction =
-      (dx == 0.0f && dy == 0.0f) ? 0 : directionFrame(dx, dy);
-  drawActorFrame(dl, *sheet, *anim, direction, std::max(0.0f, elapsed),
-                 centre, 2.0f * radius / (big ? BIG_PX : BALL_PX),
+  const int direction = (dx == 0.0f && dy == 0.0f) ? 0 : directionFrame(dx, dy);
+  drawActorFrame(dl, *sheet, *anim, direction, std::max(0.0f, elapsed), centre,
+                 2.0f * radius / (big ? BIG_PX : BALL_PX),
                  IM_COL32(255, 255, 255, 255), true, elapsed < 0.0f ? 0 : -1);
 }
 
-void ArenaView::drawGravonBlade(ImDrawList* dl, const ArenaClient::PlayerView& view,
+void ArenaView::drawGravonBlade(ImDrawList* dl,
+                                const ArenaClient::PlayerView& view,
                                 ImVec2 feet, int direction) {
   const PlayerState& state = view.state;
   if (!inView(feet, 120, 200, 120, 60)) return;
@@ -4382,32 +4530,36 @@ void ArenaView::drawGravonBlade(ImDrawList* dl, const ArenaClient::PlayerView& v
     float progress = state.resource / 255.0f;
     float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 4.0f);
     dl->AddEllipseFilled(feet, ImVec2(30.0f, 12.0f),
-                         themeColor(VfxTheme::Shadow, 0.14f + 0.08f * pulse), 0.0f, 24);
-    dl->AddEllipse(feet, ImVec2(34.0f, 13.5f), themeColor(VfxTheme::Shadow, 0.35f),
-                   0.0f, 32, 2.0f);
+                         themeColor(VfxTheme::Shadow, 0.14f + 0.08f * pulse),
+                         0.0f, 24);
+    dl->AddEllipse(feet, ImVec2(34.0f, 13.5f),
+                   themeColor(VfxTheme::Shadow, 0.35f), 0.0f, 32, 2.0f);
     const int segments = 40;
     for (int i = 0; i < segments; i++) {
       float a0 = -PI * 0.5f + 2.0f * PI * i / segments;
       float a1 = -PI * 0.5f + 2.0f * PI * (i + 1) / segments;
       if (static_cast<float>(i) / segments >= progress) break;
-      dl->AddLine(ImVec2(feet.x + std::cos(a0) * 34.0f, feet.y + std::sin(a0) * 13.5f),
-                  ImVec2(feet.x + std::cos(a1) * 34.0f, feet.y + std::sin(a1) * 13.5f),
-                  themeHot(VfxTheme::Shadow, 0.95f), 3.0f);
+      dl->AddLine(
+          ImVec2(feet.x + std::cos(a0) * 34.0f, feet.y + std::sin(a0) * 13.5f),
+          ImVec2(feet.x + std::cos(a1) * 34.0f, feet.y + std::sin(a1) * 13.5f),
+          themeHot(VfxTheme::Shadow, 0.95f), 3.0f);
     }
   }
 
   const ActorSheet* sheet = actorFor("GravonBlade");
-  const ActorAnim* clip = sheet ? sheet->find(onBack ? "back" : "floor") : nullptr;
+  const ActorAnim* clip =
+      sheet ? sheet->find(onBack ? "back" : "floor") : nullptr;
   if (!sheet || !clip) {
     // Unbaked: a plain slab so the spot still reads.
     float top = onBack ? 90.0f : 110.0f;
     dl->AddLine(ImVec2(feet.x - 6, feet.y - (onBack ? 20.0f : 0.0f)),
-                ImVec2(feet.x + 10, feet.y - top), IM_COL32(150, 40, 110, 255), 9.0f);
+                ImVec2(feet.x + 10, feet.y - top), IM_COL32(150, 40, 110, 255),
+                9.0f);
     return;
   }
   if (!onBack) drawShadow(dl, feet, 10.0f);
-  drawActorFrame(dl, *sheet, *clip, onBack ? direction : 0, 0.0f, feet, 1.0f, tint,
-                 true, -1, 0.0f, !onBack);
+  drawActorFrame(dl, *sheet, *clip, onBack ? direction : 0, 0.0f, feet, 1.0f,
+                 tint, true, -1, 0.0f, !onBack);
   if (!onBack) {
     // The red eye in the crossguard watches.
     float glow = 0.6f + 0.4f * std::sin(timeSeconds * 3.0f);
@@ -4453,12 +4605,14 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       // Her swarm, drawn over whoever it rides.
       if (swarm(view.state.kitMode) != SwarmHome) {
         const NyxView& nv = nyxViews[id];
-        items.push_back({nv.swarmY + 30.0f, 5, &view, id, nv.swarmX, nv.swarmY});
+        items.push_back(
+            {nv.swarmY + 30.0f, 5, &view, id, nv.swarmX, nv.swarmY});
       }
     }
     if (view.state.characterId == Arena::CharacterId::Gravon) {
       updateGravonView(view.state);
-      if (Arena::GravonMode::form(view.state.kitMode) == Arena::GravonMode::Carried) {
+      if (Arena::GravonMode::form(view.state.kitMode) ==
+          Arena::GravonMode::Carried) {
         // On the carrier's back: in front of them when they face away.
         uint32_t carrierId = static_cast<uint32_t>(view.state.kitX);
         auto anim = playerAnim.find(carrierId);
@@ -4475,8 +4629,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
             cy = carrier->second.y;
           }
         }
-        items.push_back({cy + (facingAway ? 0.5f : -0.5f), 6, &view, carrierId,
-                         cx, cy});
+        items.push_back(
+            {cy + (facingAway ? 0.5f : -0.5f), 6, &view, carrierId, cx, cy});
       }
     }
   }
@@ -4493,7 +4647,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
                                     : nullptr;
     float depth = carrier ? carrier->worldY + (carrier->front ? 0.5f : -0.5f)
                   : (view.state.flags & EnemyFlags::Grappled) ? view.y + 80.0f
-                                                             : view.y;
+                                                              : view.y;
     items.push_back({depth, 1, &view, id, view.x, view.y});
   }
   for (const ArenaClient::Zone& zone : arena->zones()) {
@@ -4528,8 +4682,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
           }
           continue;
         }
-        items.push_back({prop.y, 9, &prop, static_cast<uint32_t>(i), prop.x,
-                         prop.y});
+        items.push_back(
+            {prop.y, 9, &prop, static_cast<uint32_t>(i), prop.x, prop.y});
       }
     }
     for (const auto& [id, objective] : prediction->getObjectives()) {
@@ -4537,8 +4691,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
           std::abs(objective.y - camera->y) > reachY) {
         continue;
       }
-      items.push_back({objective.y, 10, &objective, id, objective.x,
-                       objective.y});
+      items.push_back(
+          {objective.y, 10, &objective, id, objective.x, objective.y});
     }
   }
   // Terrain stands in the world like anything else: what is south of a rock
@@ -4567,7 +4721,9 @@ void ArenaView::drawEntities(ImDrawList* dl) {
     if (const CollisionSystem* solid = prediction->getCollisionSystem()) {
       float shipY = arena->match().shipY;
       for (Item& item : items) {
-        if (item.kind == 3 || item.kind == 7 || item.kind == 9 || item.kind >= 20) continue;
+        if (item.kind == 3 || item.kind == 7 || item.kind == 9 ||
+            item.kind >= 20)
+          continue;
         for (const CollisionShape& shape : solid->getShapes()) {
           if (!solid->isActiveHull(shape)) continue;
           const AABB& b = shape.aabb;
@@ -4623,10 +4779,12 @@ void ArenaView::drawEntities(ImDrawList* dl) {
         drawShip(dl);
         break;
       case 4:
-        drawNyxCrt(dl, static_cast<const ArenaClient::PlayerView*>(item.ptr)->state);
+        drawNyxCrt(
+            dl, static_cast<const ArenaClient::PlayerView*>(item.ptr)->state);
         break;
       case 5:
-        drawNyxSwarm(dl, static_cast<const ArenaClient::PlayerView*>(item.ptr)->state);
+        drawNyxSwarm(
+            dl, static_cast<const ArenaClient::PlayerView*>(item.ptr)->state);
         break;
       case 8:
         drawKadeMirror(dl, *static_cast<const ArenaClient::Zone*>(item.ptr));
@@ -4652,7 +4810,8 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       case 6: {
         auto anim = playerAnim.find(item.id);
         int dir = anim == playerAnim.end() ? 0 : anim->second.direction;
-        drawGravonBlade(dl, *static_cast<const ArenaClient::PlayerView*>(item.ptr),
+        drawGravonBlade(dl,
+                        *static_cast<const ArenaClient::PlayerView*>(item.ptr),
                         toScreen(item.x, item.y), dir);
         break;
       }
@@ -4753,7 +4912,8 @@ void ArenaView::drawAir(ImDrawList* dl) {
         float angle = LookStudy::groundAngle(std::atan2(f.y2, f.x2));
         float half = f.value2 * 0.5f * PI / 180.0f;
         float reach = f.value * (0.35f + 0.65f * ease(t * 2.2f));
-        sector(dl, origin, reach, angle, half, themeColor(f.theme, 0.38f * fade),
+        sector(dl, origin, reach, angle, half,
+               themeColor(f.theme, 0.38f * fade),
                themeHot(f.theme, 0.85f * fade), 2.5f);
         // Streaks radiating outward sell the direction.
         for (int i = -2; i <= 2; i++) {
@@ -4776,18 +4936,20 @@ void ArenaView::drawAir(ImDrawList* dl) {
         if (f.theme == VfxTheme::Fire && sheet != fxSprites.end() &&
             f.value >= 40.0f) {
           const FxSprite& sprite = sheet->second;
-          int frame = std::min(sprite.frames - 1,
-                               static_cast<int>(t * sprite.frames));
+          int frame =
+              std::min(sprite.frames - 1, static_cast<int>(t * sprite.frames));
           float size = f.value * 2.5f;
           float texW = static_cast<float>(sprite.texture->getWidth());
-          dl->AddImage(textureId(sprite.texture),
-                       ImVec2(centre.x - size * 0.5f, centre.y - size * 0.62f),
-                       ImVec2(centre.x + size * 0.5f, centre.y + size * 0.38f),
-                       ImVec2(frame * sprite.cellW / texW, 0.0f),
-                       ImVec2((frame + 1) * sprite.cellW / texW, 1.0f),
-                       IM_COL32(255, 255, 255, static_cast<int>(255 * (1.0f - t * t))));
+          dl->AddImage(
+              textureId(sprite.texture),
+              ImVec2(centre.x - size * 0.5f, centre.y - size * 0.62f),
+              ImVec2(centre.x + size * 0.5f, centre.y + size * 0.38f),
+              ImVec2(frame * sprite.cellW / texW, 0.0f),
+              ImVec2((frame + 1) * sprite.cellW / texW, 1.0f),
+              IM_COL32(255, 255, 255, static_cast<int>(255 * (1.0f - t * t))));
         }
-        dl->AddCircleFilled(centre, radius, themeColor(f.theme, 0.34f * fade), 36);
+        dl->AddCircleFilled(centre, radius, themeColor(f.theme, 0.34f * fade),
+                            36);
         dl->AddCircleFilled(centre, radius * 0.55f,
                             themeHot(f.theme, 0.40f * fade * fade), 28);
         dl->AddCircle(centre, radius, themeHot(f.theme, 0.9f * fade), 36, 3.0f);
@@ -4797,10 +4959,10 @@ void ArenaView::drawAir(ImDrawList* dl) {
         if (f.param == 1) {
           // x2, y2: the direction scaled by the half width.
           const float halfWidth = std::max(1.0f, std::hypot(f.x2, f.y2));
-          drawMoltenShockwave(
-              dl, toScreen(f.x, f.y), f.x2 / halfWidth, f.y2 / halfWidth,
-              f.value * camera->zoom, halfWidth * camera->zoom, t,
-              static_cast<uint32_t>(f.x * 7.0f + f.y * 13.0f));
+          drawMoltenShockwave(dl, toScreen(f.x, f.y), f.x2 / halfWidth,
+                              f.y2 / halfWidth, f.value * camera->zoom,
+                              halfWidth * camera->zoom, t,
+                              static_cast<uint32_t>(f.x * 7.0f + f.y * 13.0f));
           break;
         }
         const int ringFrom = dl->VtxBuffer.Size;
@@ -4815,12 +4977,12 @@ void ArenaView::drawAir(ImDrawList* dl) {
       }
       case GameEventKind::Beam: {
         if (f.theme == VfxTheme::Optic) {
-          drawOpticBeam(dl, [&](float x, float y) { return toScreen(x, y); },
-                        f.x, f.y, f.x2, f.y2, f.value, t, fade,
-                        isKadeMirrorAt(f.x, f.y) ? KADE_MIRROR_BEAM_LIFT
-                                                 : KADE_BEAM_LIFT,
-                        isKadeMirrorAt(f.x2, f.y2) ? KADE_MIRROR_BEAM_LIFT
-                                                   : KADE_BEAM_LIFT);
+          drawOpticBeam(
+              dl, [&](float x, float y) { return toScreen(x, y); }, f.x, f.y,
+              f.x2, f.y2, f.value, t, fade,
+              isKadeMirrorAt(f.x, f.y) ? KADE_MIRROR_BEAM_LIFT : KADE_BEAM_LIFT,
+              isKadeMirrorAt(f.x2, f.y2) ? KADE_MIRROR_BEAM_LIFT
+                                         : KADE_BEAM_LIFT);
           break;
         }
         ImVec2 a = toScreen(f.x, f.y - PROJECTILE_HEIGHT);
@@ -4846,7 +5008,8 @@ void ArenaView::drawAir(ImDrawList* dl) {
           int frame = static_cast<int>(f.ageMs / 45.0f) % sprite.frames;
           float texW = static_cast<float>(sprite.texture->getWidth());
           dl->AddImage(textureId(sprite.texture),
-                       ImVec2(pos.x - 20, pos.y - 20), ImVec2(pos.x + 20, pos.y + 20),
+                       ImVec2(pos.x - 20, pos.y - 20),
+                       ImVec2(pos.x + 20, pos.y + 20),
                        ImVec2(frame * sprite.cellW / texW, 0.0f),
                        ImVec2((frame + 1) * sprite.cellW / texW, 1.0f));
         } else {
@@ -4902,17 +5065,21 @@ void ArenaView::drawAir(ImDrawList* dl) {
         for (int i = 0; i < 4; i++) {
           float a = spin + i * PI * 0.5f;
           float len = size * (i % 2 == 0 ? 1.0f : 0.6f);
-          ImVec2 tip(centre.x + std::cos(a) * len, centre.y + std::sin(a) * len);
-          ImVec2 back(centre.x - std::cos(a) * len, centre.y - std::sin(a) * len);
+          ImVec2 tip(centre.x + std::cos(a) * len,
+                     centre.y + std::sin(a) * len);
+          ImVec2 back(centre.x - std::cos(a) * len,
+                      centre.y - std::sin(a) * len);
           dl->AddLine(back, tip, themeHot(f.theme, fade), 3.0f * fade + 1.0f);
         }
-        dl->AddCircleFilled(centre, size * 0.32f, themeHot(f.theme, 0.9f * fade));
+        dl->AddCircleFilled(centre, size * 0.32f,
+                            themeHot(f.theme, 0.9f * fade));
         break;
       }
       case GameEventKind::SpawnPuff: {
         ImVec2 centre = toScreen(f.x, f.y);
         float radius = 10.0f + 26.0f * ease(t);
-        dl->AddCircle(centre, radius, themeColor(f.theme, 0.8f * fade), 20, 3.0f);
+        dl->AddCircle(centre, radius, themeColor(f.theme, 0.8f * fade), 20,
+                      3.0f);
         for (int i = 0; i < 5; i++) {
           float a = i * 1.26f + f.x * 0.01f;
           dl->AddCircleFilled(
@@ -4950,7 +5117,8 @@ void ArenaView::drawAir(ImDrawList* dl) {
       dl->PathStroke(themeHot(shot.theme, 0.95f), 0, 4.0f);
     } else if (shot.sprite == 3) {
       // Mina's mini ball: her C4 ball, smaller, rolling, with a lit fuse.
-      dl->AddCircleFilled(pos, shot.radius + 3.0f, themeColor(shot.theme, 0.3f));
+      dl->AddCircleFilled(pos, shot.radius + 3.0f,
+                          themeColor(shot.theme, 0.3f));
       drawMinaBomb(dl, pos, shot.radius * 0.75f, false, shot.vx, shot.vy,
                    shot.ageMs / 1000.0f);
       float flicker = 0.5f + 0.5f * std::sin(timeSeconds * 40.0f);
@@ -4961,7 +5129,8 @@ void ArenaView::drawAir(ImDrawList* dl) {
       ImVec2 tail(pos.x - std::cos(angle) * shot.radius * 2.6f,
                   pos.y - std::sin(angle) * shot.radius * 2.6f);
       dl->AddLine(tail, pos, themeColor(shot.theme, 0.5f), shot.radius * 1.2f);
-      dl->AddCircleFilled(pos, shot.radius + 5.0f, themeColor(shot.theme, 0.28f));
+      dl->AddCircleFilled(pos, shot.radius + 5.0f,
+                          themeColor(shot.theme, 0.28f));
       dl->AddCircleFilled(pos, shot.radius, themeColor(shot.theme, 1.0f));
       dl->AddCircleFilled(pos, shot.radius * 0.5f, themeHot(shot.theme, 1.0f));
       dl->AddCircle(pos, shot.radius, rim, 16, 2.0f);
@@ -4996,7 +5165,6 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                    themeHot(theme, 1.0f - t * 0.6f),
                    IM_COL32(14, 10, 18, static_cast<int>(255 * (1.0f - t))));
   }
-
 
   // Objectives: name and progress
   for (const auto& [id, objective] : prediction->getObjectives()) {
@@ -5033,7 +5201,8 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
   // mark on the hero it is about to leap on, and "CAUGHT!" when control
   // kills it.
   for (const auto& [id, view] : arena->enemies()) {
-    if (view.state.type != static_cast<uint8_t>(Arena::EnemyKind::VenoxaridDiver)) {
+    if (view.state.type !=
+        static_cast<uint8_t>(Arena::EnemyKind::VenoxaridDiver)) {
       continue;
     }
     if ((view.state.flags2 & EnemyFlags2::DiverCaught) != 0 && view.dying) {
@@ -5045,8 +5214,9 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       continue;
     }
     if (view.dying || view.state.targetId == 0) continue;
-    bool marking = view.state.state == static_cast<uint8_t>(EnemyState::Attack) &&
-                   (view.state.flags2 & EnemyFlags2::DiverLatched) == 0;
+    bool marking =
+        view.state.state == static_cast<uint8_t>(EnemyState::Attack) &&
+        (view.state.flags2 & EnemyFlags2::DiverLatched) == 0;
     bool leaping = (view.state.flags2 & EnemyFlags2::DiverLeaping) != 0;
     if (!marking && !leaping) continue;
     auto victim = arena->players().find(view.state.targetId);
@@ -5061,16 +5231,21 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 18.0f);
     // A ring that closes on them as the leap nears, and a warning over them.
     float r = (70.0f - 36.0f * p) * camera->zoom;
-    dl->AddCircleFilled(feet, r, IM_COL32(255, 40, 40, static_cast<int>(40 + 60 * p)), 32);
-    dl->AddCircle(feet, r, IM_COL32(255, 60, 50, static_cast<int>(170 + 85 * pulse)),
-                  32, 3.0f);
+    dl->AddCircleFilled(
+        feet, r, IM_COL32(255, 40, 40, static_cast<int>(40 + 60 * p)), 32);
+    dl->AddCircle(feet, r,
+                  IM_COL32(255, 60, 50, static_cast<int>(170 + 85 * pulse)), 32,
+                  3.0f);
     // Above their name and effect badges (as the hero overlay places them).
     const CharacterDefinition* heroDef =
-        CharacterRegistry::instance().getCharacter(victim->second.state.characterId);
+        CharacterRegistry::instance().getCharacter(
+            victim->second.state.characterId);
     const ActorSheet* heroActor = heroDef ? actorFor(heroDef->name) : nullptr;
-    float height = (heroActor ? heroActor->pivotY * 0.82f : 60.0f) * camera->zoom;
+    float height =
+        (heroActor ? heroActor->pivotY * 0.82f : 60.0f) * camera->zoom;
     text(dl, ImVec2(feet.x, feet.y - height - 12.0f - 46.0f),
-         IM_COL32(255, 70, 60, 255), 17.0f, Text::cstr(Text::Id::WorldDiverWarning));
+         IM_COL32(255, 70, 60, 255), 17.0f,
+         Text::cstr(Text::Id::WorldDiverWarning));
   }
 
   // Hellbrand (the Altar Fiend): a burning sigil on every branded hero, the
@@ -5087,33 +5262,41 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       vy = local.y;
     }
     ImVec2 feet = toZoomedScreen(vx, vy);
-    const float left = std::min(1.0f, state.hellbrandSecs /
-                                          (Arena::Tuning::Inst::ALT_BRAND_MS / 1000.0f));
-    const float heat = std::min(1.0f, state.hellbrand /
-                                          static_cast<float>(Arena::Tuning::Inst::ALT_BRAND_MAX));
-    const float pulse = 0.5f + 0.5f * std::sin(timeSeconds * (6.0f + 10.0f * (1.0f - left)));
+    const float left =
+        std::min(1.0f, state.hellbrandSecs /
+                           (Arena::Tuning::Inst::ALT_BRAND_MS / 1000.0f));
+    const float heat = std::min(
+        1.0f, state.hellbrand /
+                  static_cast<float>(Arena::Tuning::Inst::ALT_BRAND_MAX));
+    const float pulse =
+        0.5f + 0.5f * std::sin(timeSeconds * (6.0f + 10.0f * (1.0f - left)));
     const float r = (34.0f + 30.0f * left) * camera->zoom;
-    dl->AddCircleFilled(feet, r, IM_COL32(200, 30, 20, static_cast<int>(30 + 50 * heat)), 32);
-    dl->AddCircle(feet, r, IM_COL32(255, 110, 40, static_cast<int>(150 + 105 * pulse)),
+    dl->AddCircleFilled(
+        feet, r, IM_COL32(200, 30, 20, static_cast<int>(30 + 50 * heat)), 32);
+    dl->AddCircle(feet, r,
+                  IM_COL32(255, 110, 40, static_cast<int>(150 + 105 * pulse)),
                   32, 2.0f + 2.0f * heat);
     // The brand itself: an inked, inverted triangle with a bar.
     const CharacterDefinition* heroDef =
         CharacterRegistry::instance().getCharacter(state.characterId);
     const ActorSheet* heroActor = heroDef ? actorFor(heroDef->name) : nullptr;
-    float height = (heroActor ? heroActor->pivotY * 0.82f : 60.0f) * camera->zoom;
+    float height =
+        (heroActor ? heroActor->pivotY * 0.82f : 60.0f) * camera->zoom;
     ImVec2 sigil(feet.x, feet.y - height - 30.0f);
     const float s = 11.0f;
     const ImU32 ink = IM_COL32(14, 6, 8, 255);
-    const ImU32 fire = IM_COL32(255, static_cast<int>(150 - 90 * heat), 40, 255);
-    ImVec2 a(sigil.x - s, sigil.y - s * 0.7f), b(sigil.x + s, sigil.y - s * 0.7f),
-        c(sigil.x, sigil.y + s);
+    const ImU32 fire =
+        IM_COL32(255, static_cast<int>(150 - 90 * heat), 40, 255);
+    ImVec2 a(sigil.x - s, sigil.y - s * 0.7f),
+        b(sigil.x + s, sigil.y - s * 0.7f), c(sigil.x, sigil.y + s);
     dl->AddTriangleFilled(a, b, c, ink);
     dl->AddTriangle(a, b, c, fire, 2.5f);
     dl->AddLine(ImVec2(sigil.x - s * 0.5f, sigil.y - s * 0.15f),
                 ImVec2(sigil.x + s * 0.5f, sigil.y - s * 0.15f), fire, 2.0f);
-    const std::string label = Text::fmt(
-        Text::Id::WorldHellbrand, {{"stacks", static_cast<int>(state.hellbrand)},
-                                   {"seconds", static_cast<int>(state.hellbrandSecs)}});
+    const std::string label =
+        Text::fmt(Text::Id::WorldHellbrand,
+                  {{"stacks", static_cast<int>(state.hellbrand)},
+                   {"seconds", static_cast<int>(state.hellbrandSecs)}});
     text(dl, ImVec2(sigil.x, sigil.y - s - 20.0f), fire, 15.0f, label.c_str());
     if (id == me) {
       text(dl, ImVec2(sigil.x, sigil.y - s - 38.0f),
@@ -5140,13 +5323,15 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     bool elite = (view.state.flags & EnemyFlags::Elite) != 0;
     const char* mobActor =
         view.state.mob != 0
-            ? Arena::instanceMobActor(static_cast<Arena::InstanceMob>(view.state.mob))
+            ? Arena::instanceMobActor(
+                  static_cast<Arena::InstanceMob>(view.state.mob))
             : nullptr;
     const ActorSheet* enemyActor = mobActor ? actorFor(mobActor) : nullptr;
     if (!enemyActor) enemyActor = actorFor(Arena::enemyActorName(kind, elite));
     bool ownEliteArt = elite && Arena::eliteHasOwnActor(kind);
-    float spriteHeight = enemyActor ? enemyActor->pivotY * enemyActor->scale * 0.72f
-                                    : (sprite ? sprite->cellH : 40);
+    float spriteHeight = enemyActor
+                             ? enemyActor->pivotY * enemyActor->scale * 0.72f
+                             : (sprite ? sprite->cellH : 40);
     // An egg shows nothing over it: it is not a fight yet.
     if ((view.state.flags3 & EnemyFlags3::Egg) != 0) continue;
     const float mobScale =
@@ -5177,8 +5362,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
            exposed ? IM_COL32(255, 150, 70, 255) : IM_COL32(175, 175, 190, 255),
            exposed ? 14.0f : 11.0f, exposed ? "EXPOSED" : "CHAINED");
     }
-    const bool detail =
-        overheadDetail || (chosen.isEnemy && chosen.id == id);
+    const bool detail = overheadDetail || (chosen.isEnemy && chosen.id == id);
     if ((hurt || elite || juggernaut) && detail) {
       float width = std::max(26.0f, def.radius * 2.2f);
       bar(dl, ImVec2(feet.x - width * 0.5f, top), width, 4.0f,
@@ -5194,10 +5378,9 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       if (view.state.poise > 0 || offBalance) {
         const float width = std::max(26.0f, def.radius * 2.2f);
         const bool winded = (view.state.flags3 & EnemyFlags3::Winded) != 0;
-        const float flash =
-            0.5f + 0.5f * std::sin(timeSeconds * 18.0f);
-        ImU32 fill = winded ? IM_COL32(255, 190, 70, 255)
-                            : IM_COL32(150, 215, 255, 235);
+        const float flash = 0.5f + 0.5f * std::sin(timeSeconds * 18.0f);
+        ImU32 fill =
+            winded ? IM_COL32(255, 190, 70, 255) : IM_COL32(150, 215, 255, 235);
         float amount = view.state.poise / 255.0f;
         if (offBalance) {
           fill = withAlpha(IM_COL32(255, 255, 255, 255), 0.55f + 0.45f * flash);
@@ -5217,7 +5400,8 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
         const float a0 = spin + arm * 2.0944f;
         for (int k = 0; k < 10; k++) {
           const float u0 = k / 10.0f, u1 = (k + 1) / 10.0f;
-          const float ra = r * (0.35f + 0.65f * u0), rb = r * (0.35f + 0.65f * u1);
+          const float ra = r * (0.35f + 0.65f * u0),
+                      rb = r * (0.35f + 0.65f * u1);
           const float t0 = a0 + u0 * 2.4f, t1 = a0 + u1 * 2.4f;
           dl->AddLine(ImVec2(feet.x + std::cos(t0) * ra,
                              feet.y + std::sin(t0) * ra * 0.5f),
@@ -5229,13 +5413,14 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       }
       char store[8];
       std::snprintf(store, sizeof(store), "%d", static_cast<int>(stored));
-      text(dl, ImVec2(feet.x, top - 24.0f), IM_COL32(190, 240, 255, 255),
-           12.0f, store);
+      text(dl, ImVec2(feet.x, top - 24.0f), IM_COL32(190, 240, 255, 255), 12.0f,
+           store);
     }
     // Who it is on (#118 E2): a small diamond in that hero's crew colour,
     // left of the health bar's row. Enemies on no hero have none.
-    bool fighting = view.state.state == static_cast<uint8_t>(EnemyState::Chase) ||
-                    view.state.state == static_cast<uint8_t>(EnemyState::Attack);
+    bool fighting =
+        view.state.state == static_cast<uint8_t>(EnemyState::Chase) ||
+        view.state.state == static_cast<uint8_t>(EnemyState::Attack);
     // Taunted: "TAUNTED" over it, popping in when the taunt lands, so the
     // Defender's moment reads in the fight. White: for a tick after the
     // taunt its target can still be the hero it was on.
@@ -5245,8 +5430,8 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       const float age = static_cast<float>(now - since->second);
       const float pop = std::max(0.0f, 1.0f - age / 0.35f);
       text(dl, ImVec2(feet.x, top - 28.0f - 6.0f * pop),
-           IM_COL32(255, 255, 255, 255),
-           14.0f + 10.0f * pop, Text::cstr(Text::Id::EnemyTaunted));
+           IM_COL32(255, 255, 255, 255), 14.0f + 10.0f * pop,
+           Text::cstr(Text::Id::EnemyTaunted));
     } else {
       tauntSince.erase(id);
     }
@@ -5260,10 +5445,10 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
         // Taunted: a white edge, so a Defender sees what their taunt holds.
         bool taunted = (view.state.flags2 & EnemyFlags2::Taunted) != 0;
         float edge = taunted ? 2.5f : 1.5f;
-        dl->AddQuadFilled(ImVec2(c.x, c.y - s - edge), ImVec2(c.x + s + edge, c.y),
-                          ImVec2(c.x, c.y + s + edge), ImVec2(c.x - s - edge, c.y),
-                          taunted ? IM_COL32(255, 255, 255, 240)
-                                  : IM_COL32(10, 8, 14, 230));
+        dl->AddQuadFilled(
+            ImVec2(c.x, c.y - s - edge), ImVec2(c.x + s + edge, c.y),
+            ImVec2(c.x, c.y + s + edge), ImVec2(c.x - s - edge, c.y),
+            taunted ? IM_COL32(255, 255, 255, 240) : IM_COL32(10, 8, 14, 230));
         dl->AddQuadFilled(ImVec2(c.x, c.y - s), ImVec2(c.x + s, c.y),
                           ImVec2(c.x, c.y + s), ImVec2(c.x - s, c.y), colour);
       }
@@ -5290,10 +5475,12 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
                           IM_COL32(20, 14, 6, 220), 2.0f);
         bar(dl, ImVec2(head.x - w * 0.5f, head.y), w, 7.0f, p,
             hexer ? IM_COL32(190, 110, 255, 255) : IM_COL32(255, 205, 70, 255));
-        text(dl, ImVec2(head.x, head.y - 11.0f),
-             hexer ? IM_COL32(225, 200, 255, 255) : IM_COL32(255, 225, 130, 255),
-             11.0f, Text::cstr(hexer ? Text::Id::WorldCastVolley
-                                     : Text::Id::WorldCastRally));
+        text(
+            dl, ImVec2(head.x, head.y - 11.0f),
+            hexer ? IM_COL32(225, 200, 255, 255) : IM_COL32(255, 225, 130, 255),
+            11.0f,
+            Text::cstr(hexer ? Text::Id::WorldCastVolley
+                             : Text::Id::WorldCastRally));
       } else if ((view.state.flags2 & EnemyFlags2::Interrupted) != 0) {
         text(dl, ImVec2(head.x, head.y - 2.0f), IM_COL32(255, 255, 255, 255),
              15.0f, "INTERRUPTED");
@@ -5399,8 +5586,8 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
 
     const float width = 46.0f;
     float fraction = view.state.health / std::max(1.0f, view.state.maxHealth);
-    ImU32 fill = id == me ? IM_COL32(90, 230, 110, 255)
-                          : IM_COL32(90, 190, 255, 255);
+    ImU32 fill =
+        id == me ? IM_COL32(90, 230, 110, 255) : IM_COL32(90, 190, 255, 255);
     const bool heroDetail =
         overheadDetail || (!chosen.isEnemy && chosen.id == id);
     if (heroDetail) {
@@ -5459,11 +5646,11 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       // slides up from below into the centre, the one before moves to the
       // top line, the one before that fades off the top. Never more than
       // three at once; the whole ticker fades when you stop hitting.
-      std::sort(mine.begin(), mine.end(),
-                [](const ArenaClient::FloatText* a,
-                   const ArenaClient::FloatText* b) {
-                  return a->ageMs < b->ageMs;
-                });
+      std::sort(
+          mine.begin(), mine.end(),
+          [](const ArenaClient::FloatText* a, const ArenaClient::FloatText* b) {
+            return a->ageMs < b->ageMs;
+          });
       if (!mine.empty()) {
         const float line = 22.0f;
         const float slideMs = 140.0f;
@@ -5475,7 +5662,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
           float y = centre.y - slot * line;
           // Centre: full. Top line: dimmer. Beyond the top or below the
           // centre: fading in or out.
-          float alpha = slot <= 0.0f ? 1.0f + slot
+          float alpha = slot <= 0.0f   ? 1.0f + slot
                         : slot <= 1.0f ? 1.0f - 0.45f * slot
                                        : 0.55f * (2.0f - slot);
           float u = t->ageMs / t->lifeMs;
