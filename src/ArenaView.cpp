@@ -5675,16 +5675,72 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
       }
     }
   }
-  for (const ArenaClient::FloatText& t : arena->floatTexts()) {
-    if (t.lane != 0) continue;  // numbers: drawn above, yours only
-    if (t.personal && (me == 0 || (t.by != me && t.on != me))) continue;
-    if (!inSight(t.x, t.y)) continue;
-    float u = t.ageMs / t.lifeMs;
-    ImVec2 pos = toZoomedScreen(t.x + t.driftX * u, t.y - 34.0f * ease(u));
-    float alpha = u < 0.7f ? 1.0f : (1.0f - u) / 0.3f;
-    // Pop in slightly larger, then settle.
-    float size = t.size * (1.0f + 0.35f * std::max(0.0f, 1.0f - u * 6.0f));
-    text(dl, pos, withAlpha(t.color, alpha), size, t.text.c_str());
+  // World words are laid out on screen, oldest first, so words for different
+  // enemies never draw on top of each other or on a banner: a word that would
+  // overlap is nudged up (or below a banner), never dropped (Clarity: no
+  // two words overlap). Oldest first keeps the layout stable
+  // from frame to frame.
+  {
+    struct Box {
+      float x0, y0, x1, y1;
+    };
+    auto hits = [](const Box& a, const Box& b) {
+      return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    };
+    std::vector<Box> keepOut;
+    float bannerY = 150.0f;
+    for (const ArenaClient::Banner& banner : arena->banners()) {
+      float in = std::min(1.0f, banner.ageMs / 180.0f);
+      float size = 34.0f + 8.0f * (1.0f - ease(in));
+      ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(size, 2000.0f, 0.0f,
+                                                      banner.title.c_str());
+      float half = std::max(extent.x * 0.5f + 40.0f, 220.0f);
+      const float mid = static_cast<float>(Config::Screen::WIDTH) * 0.5f;
+      keepOut.push_back(
+          {mid - half, bannerY - 6.0f, mid + half, bannerY + 62.0f});
+      bannerY += 76.0f;
+    }
+    const size_t banners = keepOut.size();
+    for (const ArenaClient::FloatText& t : arena->floatTexts()) {
+      if (t.lane != 0) continue;  // numbers: drawn above, yours only
+      if (t.personal && (me == 0 || (t.by != me && t.on != me))) continue;
+      if (!inSight(t.x, t.y)) continue;
+      float u = t.ageMs / t.lifeMs;
+      ImVec2 pos = toZoomedScreen(t.x + t.driftX * u, t.y - 34.0f * ease(u));
+      float alpha = u < 0.7f ? 1.0f : (1.0f - u) / 0.3f;
+      // Pop in slightly larger, then settle.
+      float size = t.size * (1.0f + 0.35f * std::max(0.0f, 1.0f - u * 6.0f));
+      ImVec2 extent =
+          ImGui::GetFont()->CalcTextSizeA(size, 10000.0f, 0.0f, t.text.c_str());
+      Box box{pos.x - extent.x * 0.5f - 2.0f, pos.y - 2.0f,
+              pos.x + extent.x * 0.5f + 2.0f, pos.y + extent.y + 2.0f};
+      // Step clear of what it hits: up past another word, below a banner.
+      // If stepping up runs into a banner (a word just under it), step down
+      // instead, so it never ends up on the banner.
+      const Box start = box;
+      for (int dir = 0; dir < 2; dir++) {
+        box = start;
+        bool clear = false;
+        for (int pass = 0; pass < 16 && !clear; pass++) {
+          clear = true;
+          for (size_t i = 0; i < keepOut.size(); i++) {
+            if (!hits(box, keepOut[i])) continue;
+            float h = box.y1 - box.y0;
+            if (i < banners || dir == 1) {
+              box.y0 = keepOut[i].y1 + 2.0f;  // below it
+            } else {
+              box.y0 = keepOut[i].y0 - h - 2.0f;  // above it
+            }
+            box.y1 = box.y0 + h;
+            clear = false;
+          }
+        }
+        if (clear) break;
+      }
+      keepOut.push_back(box);
+      text(dl, ImVec2(pos.x, box.y0 + 2.0f), withAlpha(t.color, alpha), size,
+           t.text.c_str());
+    }
   }
 
   // Effect callouts ("SPREAD x23", "CORRUPTED") over everything else.
