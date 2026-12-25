@@ -38,6 +38,9 @@ class TileRenderer {
   // Call both before the first render. False if `from` has not drawn yet.
   bool adoptTextures(const TileRenderer& from);
   void setRegion(float minX, float maxX, float minY, float maxY);
+  // Open country: grounds grade into each other, water at its banks too, and
+  // none of the dungeon's look is drawn on it. Call before prime().
+  void setOpenGround(bool on) { openGround = on; }
   // Builds the vertices now, so the first frame that shows the map does not.
   void prime(const TiledMap& map);
 
@@ -62,6 +65,7 @@ class TileRenderer {
   GLuint detailTexture = 0;  // ground detail array, 0 if the map has none
   bool ownsDetail = true;    // false: borrowed from another renderer
   bool hasRegion = false;
+  bool openGround = false;
   float regionMinX = 0.0f, regionMaxX = 0.0f, regionMinY = 0.0f,
         regionMaxY = 0.0f;
   // x, y, u, v, shade, ground x, ground y, material layer

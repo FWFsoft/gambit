@@ -115,6 +115,7 @@ void RenderSystem::prepareOverworld() {
     Logger::info("Overworld b-roll: the tileset is not up yet, no overworld");
     return;
   }
+  tiles->setOpenGround(true);
   const RunEnding::Region region = RunEnding::regionOf("exit_broll");
   if (region.valid) {
     tiles->setRegion(region.minX, region.maxX, region.minY, region.maxY);
