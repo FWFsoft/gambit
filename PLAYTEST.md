@@ -229,6 +229,14 @@ unzip, run `Client.exe`, save the host's address once in Settings, then
 Play, Direct in the lobby).
 Everyone must run the same build.
 
+**Offline.** With no server running and no network, start `Client` with no
+flags: it looks for a server on this machine for under a second, finds none,
+and runs the server inside its own process (an in-memory transport, no port
+opened). Play, then Training in the lobby starts a second such client
+(`--embedded --training --start-at-heroes`) and closes the first; closing the
+window ends the server with the process. Only Direct goes to a real host.
+The Tutorial tile stays locked until a tutorial exists.
+
 To make that zip yourself, on a Windows PC with Visual Studio, after
 configuring once (`cmake -B build-win -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows -DGAMBIT_WITH_GROOT=OFF`),
 one line builds the game and writes `dist/AlienArena-windows-<sha>.zip` (client,
