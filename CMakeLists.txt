@@ -213,6 +213,7 @@ add_executable(Server
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -321,6 +322,7 @@ add_executable(Client
     src/ServerGameState.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -448,6 +450,7 @@ add_executable(ArenaSim
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -498,6 +501,7 @@ add_executable(test_camera_moment
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -545,6 +549,7 @@ add_executable(test_run_exit
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -592,6 +597,7 @@ add_executable(test_bad_messages
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -638,6 +644,7 @@ add_executable(test_boss_reveal
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -1496,6 +1503,7 @@ add_test(NAME CrewDodge COMMAND test_crew_dodge
 add_executable(test_wade_pilot
     tests/test_wade_pilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewBrain.cpp
     src/CrewNav.cpp
     src/CollisionSystem.cpp
@@ -1842,6 +1850,7 @@ set(WASM_CLIENT_SOURCES
     src/ServerGameState.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/JudasPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp

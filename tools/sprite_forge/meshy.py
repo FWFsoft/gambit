@@ -47,7 +47,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 MODELS = os.path.join(REPO, "art", "models")
 API = "https://api.meshy.ai/openapi/v1"
-KINDS = ("image-to-3d", "multi-image-to-3d", "remesh")
+# text-to-3d comes first: it finds any of the account's tasks and its links
+# last, while the other endpoints' stop working about 3 days after the task.
+KINDS = ("text-to-3d", "image-to-3d", "multi-image-to-3d", "remesh")
 
 # What the forge wants (art/models/README.md).
 TRIANGLES = (20_000, 60_000)

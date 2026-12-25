@@ -2256,7 +2256,7 @@ bool checkManagedCrew() {
       ++kits;
     }
   }
-  if (kits != 20) return fail("playable roster count");
+  if (kits != 21) return fail("playable roster count");
 
   EventBus::instance().publish(ClientConnectedEvent{1});
   EventBus::instance().publish(ClientConnectedEvent{2});

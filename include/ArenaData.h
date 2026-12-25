@@ -1552,16 +1552,22 @@ inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
 // include/config/JudasConfig.h). Replicated: Mastery stacks in resource, how
 // far through the phase he is in kitMeter (0-200), the golden window as
 // shares of the cast in kitX and kitY, the ms until a Mastery stack drops in
-// propX, Passing Cut charges in propY, and in kitMode the phase (low two
+// propX, Passing Cut charges in propY, and in kitMode the phase (low three
 // bits) with the slot being prepared or sheathed above it.
-enum class JudasPhase : uint8_t { Idle, Preparing, Sheathing, Silence };
+enum class JudasPhase : uint8_t {
+  Idle,
+  Preparing,
+  Sheathing,
+  Silence,
+  Unmoved
+};
 constexpr uint8_t judasMode(JudasPhase phase, int slot) {
-  return static_cast<uint8_t>(static_cast<uint8_t>(phase) | (slot << 2));
+  return static_cast<uint8_t>(static_cast<uint8_t>(phase) | (slot << 3));
 }
 constexpr JudasPhase judasPhase(uint8_t kitMode) {
-  return static_cast<JudasPhase>(kitMode & 0x03);
+  return static_cast<JudasPhase>(kitMode & 0x07);
 }
-constexpr int judasSlot(uint8_t kitMode) { return kitMode >> 2; }
+constexpr int judasSlot(uint8_t kitMode) { return kitMode >> 3; }
 
 // Wade, the Boxer (docs/design/wade-kit.md; numbers in
 // include/config/WadeConfig.h). Replicated: gas in resource (0-100),

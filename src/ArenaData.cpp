@@ -771,7 +771,7 @@ static const KitInfo KITS[] = {
      "assets/ui/abilities/wade_passive.png"},
     // Twelve-slot (docs/design/JUDAS_DOSSIER.md): the Fallen Ronin. Numbers
     // in include/config/JudasConfig.h. The kit runs its own preparations, so
-    // none of these has a cast time here. The Shift row is not designed yet.
+    // none of these has a cast time here.
     {CharacterId::Judas,
      "Judas",
      "kit.judas.title",
@@ -793,9 +793,12 @@ static const KitInfo KITS[] = {
      true,
      {
          {}, // 4: the infusion core (not keyed on this layout yet)
-         {}, // 5-7: Shift Q W E, open
-         {},
-         {},
+         {"kit.judas.ability5.name", "kit.judas.ability5.desc",
+          Config::Judas::PARTING_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.judas.ability6.name", "kit.judas.ability6.desc",
+          Config::Judas::EIGHT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.judas.ability7.name", "kit.judas.ability7.desc",
+          Config::Judas::INHERIT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false},
          {"kit.judas.ability8.name", "kit.judas.ability8.desc",
           Config::Judas::SILENCE_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
          {}, // 9: Flash (not keyed on this layout yet)
@@ -803,9 +806,12 @@ static const KitInfo KITS[] = {
           0.0f, AbilityMode::Tap, 0.0f, nullptr, true},
          {"kit.judas.ability11.name", "kit.judas.ability11.desc",
           Config::Judas::SEVER_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
-         {}, // 12-14: Shift R D F, open
-         {},
-         {},
+         {"kit.judas.ability12.name", "kit.judas.ability12.desc",
+          Config::Judas::UNMOVED_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false},
+         {"kit.judas.ability13.name", "kit.judas.ability13.desc",
+          Config::Judas::DRIFT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false},
+         {"kit.judas.ability14.name", "kit.judas.ability14.desc",
+          Config::Judas::STILL_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false},
      }},
     {CharacterId::Fagan,
      "Fagan",

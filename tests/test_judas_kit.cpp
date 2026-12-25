@@ -30,6 +30,7 @@ constexpr uint8_t E = InputButtons::Core;
 constexpr uint8_t R = InputButtons::Ultimate;
 constexpr uint8_t D = InputButtons::Flash;
 constexpr uint8_t F = InputButtons::CoreF;
+constexpr uint8_t SHIFT = InputButtons::Mobility;
 
 struct World {
   std::unordered_map<uint32_t, Player> players;
@@ -384,6 +385,171 @@ void testInterruptAndDeath() {
             << std::endl;
 }
 
+void testPartingHeaven() {
+  World w;
+  int landed = 0, wentOff = 0;
+  const auto shot = [&](float x, float y, bool fromEnemy) {
+    AbilitySystem::Projectile p;
+    p.fromEnemy = fromEnemy;
+    p.ownerId = fromEnemy ? 0 : ALLY;
+    p.x = x;
+    p.y = y;
+    p.vx = fromEnemy ? -40.0f : 0.0f;
+    p.lifeMs = 60000.0f;
+    p.onHitPlayer = [&](AbilitySystem::Projectile &, Player &) { landed++; };
+    p.onEnd = [&](AbilitySystem::Projectile &) { wentOff++; };
+    w.combat.spawnProjectile(p);
+  };
+  shot(120.0f, 0.0f, true);   // coming at him
+  shot(90.0f, 60.0f, true);   // at whoever stands beside him
+  shot(-150.0f, 0.0f, true);  // behind: not in the sweep
+  shot(120.0f, -20.0f, false); // an ally's own
+  w.press(SHIFT | Q);
+  assert(w.phase() == JudasPhase::Preparing);
+  w.press(SHIFT | Q); // Shift still down: it draws all the same
+  assert(w.phase() == JudasPhase::Idle);
+  assert(w.note("parting.cut") == 2.0f);
+  assert(landed == 0 && wentOff == 0); // cut, not set off
+  assert(w.judas().cooldownMs[5] > J::PARTING_COOLDOWN_MS - 200.0f);
+  std::cout << "ok: Parting Heaven cuts the shots in front, no others"
+            << std::endl;
+}
+
+void testShiftHeldRelease() {
+  World w;
+  w.foe(100.0f, 0.0f);
+  w.press(SHIFT | Wb);
+  assert(w.phase() == JudasPhase::Preparing);
+  w.press(SHIFT | Q);
+  assert(w.phase() == JudasPhase::Idle && w.hits[JUDAS] == 1);
+  assert(w.judas().cooldownMs[5] == 0.0f); // Parting Heaven was not used
+  std::cout << "ok: Shift+Q releases what Shift started" << std::endl;
+}
+
+void testEightDirections() {
+  World w;
+  const uint32_t ids[] = {w.foe(90.0f, 0.0f), w.foe(-90.0f, 0.0f),
+                          w.foe(0.0f, 90.0f), w.foe(0.0f, -90.0f)};
+  const uint32_t far = w.foe(400.0f, 0.0f);
+  w.combat.applyToEnemy(w.enemy(ids[1]), EffectType::Wound, 3, ALLY);
+  w.press(SHIFT | Wb);
+  w.run(J::EIGHT_CAST_MS + J::SHEATHE_MS + 50.0f);
+  const float whole = J::EIGHT_DAMAGE * (J::CHARGE_MIN + J::CHARGE_GAIN);
+  for (uint32_t id : ids)
+    assert(50000.0f - w.enemy(id).health > whole - 1.0f);
+  assert(w.enemy(far).health == 50000.0f);
+  assert(!w.effects.getEnemyEffects(ids[1]).hasEffect(EffectType::Wound));
+  assert(w.note("accelerated.allies") > 0.0f);
+  std::cout << "ok: Eight Directions cuts all round and cashes in" << std::endl;
+}
+
+void testInherit() {
+  World w;
+  const uint32_t dying = w.foe(100.0f, 0.0f);
+  const uint32_t heirs[] = {w.foe(150.0f, 60.0f), w.foe(150.0f, -60.0f)};
+  const uint32_t far = w.foe(900.0f, 0.0f);
+  w.combat.applyToEnemy(w.enemy(dying), EffectType::Wound, 4, ALLY, 8000.0f);
+  const float owed =
+      7.0f * 4.0f * EffectRegistry::get(EffectType::Wound).baseIntensity;
+  w.press(SHIFT | E);
+  assert(w.phase() == JudasPhase::Idle && w.judas().gcdMs <= 0.0f);
+  const float before = w.dealt[ALLY];
+  w.combat.damageEnemy(JUDAS, w.enemy(dying), 1e6f);
+  assert(std::fabs(w.note("inherit.passed") - owed) < 0.1f);
+  w.run(J::ROT_MS + 500.0f);
+  // Every point arrives once, in the ally's name, on the two beside it.
+  assert(std::fabs(w.dealt[ALLY] - before - owed) < 0.5f);
+  float lost = 0.0f;
+  for (uint32_t id : heirs)
+    lost += 50000.0f - w.enemy(id).health;
+  assert(std::fabs(lost - owed) < 0.5f);
+  assert(w.enemy(far).health == 50000.0f);
+
+  // Dying on the click: what was not yet paid is passed on, not lost.
+  World c;
+  const uint32_t weak = c.foe(100.0f, 0.0f, 100.0f);
+  const uint32_t heir = c.foe(60.0f, 200.0f); // near it, outside the cut
+  c.press(SHIFT | E);
+  c.press(Wb);
+  c.run(J::CRESCENT_CAST_MS);
+  c.combat.applyToEnemy(c.enemy(weak), EffectType::Wound, 4, ALLY, 8000.0f);
+  c.run(J::SHEATHE_MS);
+  assert(std::fabs(c.note("inherit.passed") - owed) < 0.1f);
+  c.run(J::ROT_MS + 500.0f);
+  assert(std::fabs(50000.0f - c.enemy(heir).health - owed) < 0.5f);
+  std::cout << "ok: Inherit passes wounds on once, none lost or copied"
+            << std::endl;
+}
+
+void testUnmoved() {
+  World w;
+  const uint32_t id = w.foe(60.0f, 0.0f);
+  w.press(SHIFT | R);
+  assert(w.phase() == JudasPhase::Unmoved);
+  const float health = w.judas().health;
+  w.combat.damagePlayer(w.judas(), 50.0f, id);
+  const float took = health - w.judas().health;
+  assert(took > 0.0f && took <= 50.0f * J::UNMOVED_TAKEN + 0.1f);
+  w.press(Wb);
+  assert(w.phase() == JudasPhase::Unmoved); // he stands
+  w.run(J::UNMOVED_MS);
+  assert(w.phase() == JudasPhase::Idle);
+  assert(about(w.dealt[JUDAS], J::UNMOVED_BASE + J::UNMOVED_SHARE * 50.0f));
+  assert(w.mastery() == 0);
+  std::cout << "ok: Unmoved takes less and answers with it" << std::endl;
+}
+
+void testDrift() {
+  World w;
+  w.aimX = 0.0f;
+  w.aimY = 300.0f;
+  w.press(Wb);
+  w.press(SHIFT | D);
+  w.run(400.0f);
+  assert(w.phase() == JudasPhase::Preparing);
+  assert(std::fabs(w.judas().y - J::DRIFT_DISTANCE) < 20.0f);
+  w.run(J::CRESCENT_CAST_MS - 400.0f);
+  assert(w.phase() == JudasPhase::Sheathing);
+  w.judas().cooldownMs[13] = 0.0f;
+  w.press(SHIFT | D);
+  assert(w.phase() == JudasPhase::Sheathing);
+  w.run(J::SHEATHE_MS);
+  assert(w.note("accelerated.clicks") == 1.0f);
+  std::cout << "ok: Drift interrupts neither preparing nor sheathing"
+            << std::endl;
+}
+
+void testStillWater() {
+  World w;
+  const uint32_t id = w.foe(80.0f, 0.0f);
+  w.press(SHIFT | F); // nothing in hand to answer with
+  assert(w.judas().cooldownMs[14] == 0.0f);
+  w.press(Wb);
+  w.press(SHIFT | F);
+  assert(w.phase() == JudasPhase::Preparing);
+  const float health = w.judas().health;
+  w.combat.damagePlayer(w.judas(), 60.0f, id);
+  assert(w.judas().health == health);
+  w.tick(0, 1);
+  assert(w.phase() == JudasPhase::Idle);
+  assert(w.note("draw.parried") == 1.0f && w.hits[JUDAS] == 1);
+  assert(w.mastery() == 1); // one stack, not one for each
+  assert(about(w.dealt[JUDAS],
+               J::CRESCENT_DAMAGE *
+                   (J::CHARGE_MIN + J::CHARGE_GAIN * J::WINDOW_START)));
+  // Too early: the window closes, and the next hit lands.
+  World late;
+  const uint32_t other = late.foe(80.0f, 0.0f);
+  late.press(Wb);
+  late.press(SHIFT | F);
+  late.run(J::STILL_WINDOW_MS + 50.0f);
+  const float full = late.judas().health;
+  late.combat.damagePlayer(late.judas(), 60.0f, other);
+  assert(late.judas().health < full && late.mastery() == 0);
+  std::cout << "ok: Still Water parries once and draws the technique"
+            << std::endl;
+}
+
 // The dossier's 8 s cycle, three times over, by its own timeline.
 void testCycle() {
   World w;
@@ -439,6 +605,13 @@ int main() {
   testPassingCut();
   testSilence();
   testInterruptAndDeath();
+  testPartingHeaven();
+  testShiftHeldRelease();
+  testEightDirections();
+  testInherit();
+  testUnmoved();
+  testDrift();
+  testStillWater();
   testCycle();
   std::cout << "All Judas kit tests passed" << std::endl;
   return 0;

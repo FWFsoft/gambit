@@ -3,6 +3,27 @@
 Noah's design handoff for Judas, as pasted on 2026-12-24 (tables came through
 as plain lines). DECIDED, PROPOSED and OPEN mean what the status line says.
 
+## Decided since (Noah, 2026-12-24)
+
+These replace the "candidate" rows in 4 and 4.2. Noah's words, lightly trimmed:
+
+- **Shift+Q, Parting Heaven:** a sweeping sword slash that destroys hostile
+  projectiles, allowing Judas to protect himself and allies.
+- **Shift+W, Eight Directions:** a 360-degree sword strike around Judas. A
+  close-range AoE wound cash-in when fully channeled.
+- **Shift+E, Inherit:** marks an enemy so that its outstanding wounds transfer
+  to nearby enemies upon death.
+- **Shift+R, Unmoved:** a powerful defensive counterattack that rewards
+  standing his ground against incoming attacks.
+- **Shift+D, Drift:** subtle, off-GCD wing-assisted repositioning without
+  interrupting preparation or sheathing recovery.
+- **Shift+F, Still Water:** parry an incoming attack, automatically executing
+  his currently prepared technique as a Perfect Draw and granting Mastery.
+
+Still open: the auto attack. The numbers in `include/config/JudasConfig.h`
+are placeholders, not Noah's.
+
+
 Judas — The Fallen Ronin
 Dossier v0.1 | Engineering prototype handoff | 2026-12-14
 Status: The fantasy and central input/damage system are well established; individual technique details, numbers, key mapping and several interaction rules remain prototype proposals. This is sufficient to build a core sandbox, not a release-ready twelve-button specification. DECIDED = directly established in design discussion; PROPOSED = suggested implementation/default to enable testing; OPEN = needs designer approval; REJECTED = superseded. Where a proposal is necessary to implement a test, implement it as data/configuration and flag it for review.

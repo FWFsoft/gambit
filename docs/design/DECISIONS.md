@@ -21,6 +21,29 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Judas, the Fallen Ronin: eleven of his twelve buttons
+- **Decision:** Judas is playable with the Art of the Draw and every button
+  but the auto attack, from Noah's dossier and his Shift row. Where the design
+  gives no rule, the prototype picks one: Shift+Q also draws, so Shift can
+  stay held; Still Water only works while preparing, and is worth at least a
+  golden draw; Unmoved roots him for 1.5 s, takes 60% off, and a stun or dash
+  ends it with no answer; Drift is refused during Moment of Silence and
+  Unmoved; Parting Heaven has no reflection; Inherit splits what is owed among
+  up to 4 enemies, keeps each owner's name on the damage and never copies it.
+- **Pillars:** Comradery: he cashes in allies' wounds and the damage stays
+  theirs, and Parting Heaven covers whoever stands beside him. Creative
+  Builds: any kit that wounds or poisons feeds him. Strategic Crunch: early,
+  golden, late or full is a choice on every cast. Clarity: a draw bar over his
+  head with the golden window marked.
+- **Why:** all damage, ranges and most cooldowns are placeholders; the
+  dossier has none. F uses the 6 s cooldown it recommends. Works against
+  Clarity for now: he has no art, ability icons or wound preview on enemy
+  health bars. Unmoved could tread on Defenders; its long cooldown and root
+  are there for that.
+- **Status:** Built, needs review. Open for Noah: the auto attack.
+- **Where:** `src/JudasKit.cpp`, `include/config/JudasConfig.h`,
+  `src/JudasPilot.cpp`, `tests/test_judas_kit.cpp`
+
 ## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
 - **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the
   browser build, a hosted server and the balance sim. It ships untuned. The

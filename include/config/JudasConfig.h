@@ -84,5 +84,50 @@ constexpr float SILENCE_RADIUS = 210.0f;
 constexpr float SILENCE_DAMAGE = 60.0f; // Rot, each cut
 constexpr float SILENCE_EXTEND_MS = 1000.0f;
 
+// The Shift row. Noah set what each one does (Dec 24, 2026); every number is
+// a first pass.
+// Shift+Q, Parting Heaven: a prepared sweep that cuts shots out of the air.
+// The arc keeps cutting for a moment after the draw.
+constexpr float PARTING_CAST_MS = 1200.0f;
+constexpr float PARTING_COOLDOWN_MS = 8000.0f;
+constexpr float PARTING_DAMAGE = 55.0f;
+constexpr float PARTING_RANGE = 200.0f;
+constexpr float PARTING_COS_HALF = 0.26f; // 150 degrees across
+constexpr float PARTING_LINGER_MS = 350.0f;
+
+// Shift+W, Eight Directions: a prepared cut all around him.
+constexpr float EIGHT_CAST_MS = 1600.0f;
+constexpr float EIGHT_COOLDOWN_MS = 8000.0f;
+constexpr float EIGHT_DAMAGE = 85.0f;
+constexpr float EIGHT_RADIUS = 135.0f;
+
+// Shift+E, Inherit: when the marked enemy dies, what its wounds had left is
+// split among the enemies near it. The total never grows.
+constexpr float INHERIT_COOLDOWN_MS = 12000.0f;
+constexpr float INHERIT_MARK_MS = 12000.0f;
+constexpr float INHERIT_RANGE = 330.0f;
+constexpr float INHERIT_SPREAD = 240.0f;
+constexpr int INHERIT_MOST = 4;
+
+// Shift+R, Unmoved: he plants his feet, takes far less, and answers with
+// what was thrown at him. A dash or a stun ends it with no answer.
+constexpr float UNMOVED_COOLDOWN_MS = 45000.0f;
+constexpr float UNMOVED_MS = 1500.0f;
+constexpr float UNMOVED_TAKEN = 0.4f;
+constexpr float UNMOVED_BASE = 60.0f;
+constexpr float UNMOVED_SHARE = 1.5f; // of the damage he stood through
+constexpr float UNMOVED_CAP = 320.0f;
+constexpr float UNMOVED_RADIUS = 160.0f;
+
+// Shift+D, Drift: a small glide that interrupts nothing.
+constexpr float DRIFT_COOLDOWN_MS = 6000.0f;
+constexpr float DRIFT_DISTANCE = 120.0f;
+constexpr float DRIFT_MS = 180.0f;
+
+// Shift+F, Still Water: a parry while preparing. It answers with the
+// technique in hand as a perfect draw.
+constexpr float STILL_COOLDOWN_MS = 12000.0f;
+constexpr float STILL_WINDOW_MS = 400.0f;
+
 } // namespace Judas
 } // namespace Config

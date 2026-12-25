@@ -35,6 +35,7 @@
 #include "EffectTracker.h"
 #include "Enemy.h"
 #include "MatchReadiness.h"
+#include "config/JudasConfig.h"
 #include "config/ScreenConfig.h"
 #include "TextureManager.h"
 #include "EventBus.h"
@@ -4912,6 +4913,26 @@ void ArenaView::drawCompactHud() {
       text(dl, ImVec2(p0.x + pips * (pip + gap) + 2.0f, p0.y - 3.0f),
            IM_COL32(255, 215, 130, 255), 9.0f, lightText, false);
       under += 3.0f + 6.0f;
+    }
+    // Judas (docs/design/JUDAS_DOSSIER.md): Mastery stacks in gold, then the
+    // Passing Cut charges in red. The draw bar is over his head
+    // (ArenaCrewHud), where the eyes are.
+    if (state.characterId == Arena::CharacterId::Judas) {
+      const float pip = 14.0f, gap = 4.0f, h = 7.0f;
+      const ImVec2 p0(a.x, a.y + frameH + 4.0f);
+      float x = p0.x;
+      const auto pips = [&](int have, int most, ImU32 lit) {
+        for (int i = 0; i < most; i++, x += pip + gap) {
+          dl->AddRectFilled(ImVec2(x, p0.y), ImVec2(x + pip, p0.y + h),
+                            i < have ? lit : IM_COL32(25, 20, 22, 225), 1.5f);
+        }
+      };
+      pips(state.resource, Config::Judas::MASTERY_MAX,
+           IM_COL32(255, 200, 80, 255));
+      x += 10.0f;
+      pips(static_cast<int>(state.propY), Config::Judas::PASSING_CHARGES,
+           IM_COL32(225, 60, 60, 255));
+      under += 4.0f + h;
     }
     // Wade (docs/design/wade-kit.md): gas under his health, the momentum
     // as a tug-of-war bar (back foot left, on top right), and the round,

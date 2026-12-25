@@ -8,8 +8,7 @@
 // sheathe, and on the click every wound on the enemies it struck pays out at
 // once, whoever made it.
 //
-// This is the core: Q W E F D R. The auto attack and the six Shift buttons
-// are open design questions, so those slots are empty.
+// Every button but the auto attack, which is still an open question.
 //
 // Kits are shared per character type, so his state lives in `state` by
 // player id and is mirrored into the replicated fields (Arena::Tuning::
@@ -37,9 +36,11 @@ constexpr uint32_t WOUND_FLAGS =
 
 class JudasKit : public Kit {
 public:
-  static constexpr int Q = 1, Wk = 2, E = 3, ULT = 8, D = 10, F = 11;
+  static constexpr int Q = 1, Wk = 2, E = 3, PARTING = 5, EIGHT = 6,
+                       INHERIT = 7, ULT = 8, D = 10, F = 11, UNMOVED = 12,
+                       DRIFT = 13, STILL = 14;
 
-  enum class Draw : uint8_t { Early, Perfect, Late, Full };
+  enum class Draw : uint8_t { Early, Perfect, Late, Full, Parried };
 
   // One application of Rot. Each tick pays `perTick`; what it has left is
   // perTick * ticksLeft, so nothing is ever paid twice.
@@ -48,6 +49,14 @@ public:
     int ticksLeft = 0;
     float nextMs = J::ROT_TICK_MS;
     int slot = -1;
+    uint32_t owner = 0; // an ally's, for a wound Inherit passed on
+  };
+
+  // Damage a wound still owes, and to whose name.
+  struct Due {
+    uint32_t enemyId, ownerId;
+    int slot;
+    float amount;
   };
 
   struct State {
@@ -66,6 +75,12 @@ public:
     float rechargeMs = 0.0f;
     std::unordered_map<uint32_t, std::vector<Rot>> rot; // by enemy
     float pumpedMs = -1e9f; // the last time the Rot clock ran
+    uint32_t mark = 0;      // Inherit
+    float markMs = 0.0f;
+    float soaked = 0.0f;  // Unmoved
+    float stillMs = 0.0f; // Still Water's window
+    bool parried = false; // caught one this tick
+    float partingMs = 0.0f, partingX = 1.0f, partingY = 0.0f;
   };
 
   void cast(AbilityContext &ctx, int slot) override {
@@ -73,6 +88,39 @@ public:
     Player &self = ctx.self;
     State &s = state[self.id];
     assert(slot != 0 && "canCast refuses the empty auto-attack slot");
+    if (slot == INHERIT) {
+      const Enemy *enemy = pick(sys, self, slot);
+      assert(enemy && "canCast let Inherit through without a target");
+      s.mark = enemy->id;
+      s.markMs = J::INHERIT_MARK_MS;
+      sys.fxRing(enemy->x, enemy->y, 34.0f, VfxTheme::Blood);
+      return;
+    }
+    if (slot == UNMOVED) {
+      s.phase = JudasPhase::Unmoved;
+      s.slot = UNMOVED;
+      s.elapsedMs = 0.0f;
+      s.soaked = 0.0f;
+      sys.fxRing(self.x, self.y, 44.0f, VfxTheme::Steel);
+      return;
+    }
+    if (slot == DRIFT) {
+      const float d = std::hypot(self.aimX - self.x, self.aimY - self.y);
+      sys.dashPlayer(self, ctx.dirX, ctx.dirY, std::min(d, J::DRIFT_DISTANCE),
+                     J::DRIFT_MS, true);
+      return;
+    }
+    if (slot == STILL) {
+      s.stillMs = J::STILL_WINDOW_MS;
+      sys.fxRing(self.x, self.y, 38.0f, VfxTheme::Ice);
+      return;
+    }
+    // Shift may still be down from the technique: Shift+Q releases too.
+    if (slot == PARTING && s.phase == JudasPhase::Preparing) {
+      if (self.cooldownMs[PARTING] >= J::PARTING_COOLDOWN_MS)
+        self.cooldownMs[PARTING] = 0.0f; // it was ready, and still is
+      slot = Q;
+    }
     if (slot == Q) {
       if (s.phase == JudasPhase::Preparing) {
         // The release has no cooldown of its own: the preparation's runs on.
@@ -116,8 +164,16 @@ public:
     if (slot == 0)
       return false; // no auto attack yet: an open question for Noah
     const State &s = state[self.id];
+    if (slot == DRIFT)
+      return self.forcedMs <= 0.0f && s.phase != JudasPhase::Silence &&
+             s.phase != JudasPhase::Unmoved;
+    if (slot == INHERIT)
+      return s.phase != JudasPhase::Unmoved &&
+             pick(sys, self, slot) != nullptr;
+    if (slot == STILL)
+      return s.phase == JudasPhase::Preparing;
     if (s.phase == JudasPhase::Preparing)
-      return slot == Q;
+      return slot == Q || slot == PARTING;
     if (s.phase != JudasPhase::Idle)
       return false;
     if (slot == D && s.charges <= 0)
@@ -128,15 +184,48 @@ public:
   // Q releases whatever the global cooldown says.
   bool canRecast(const Player &self, int slot) const override {
     auto it = state.find(self.id);
-    return slot == Q && it != state.end() &&
+    return (slot == Q || slot == PARTING) && it != state.end() &&
            it->second.phase == JudasPhase::Preparing;
   }
 
   float speedMultiplier(const Player &self) const override {
     auto it = state.find(self.id);
-    return it == state.end() || it->second.phase == JudasPhase::Idle
-               ? 1.0f
-               : J::PREP_MOVE;
+    if (it == state.end() || it->second.phase == JudasPhase::Idle)
+      return 1.0f;
+    return it->second.phase == JudasPhase::Unmoved ? 0.0f : J::PREP_MOVE;
+  }
+
+  float onTakeDamage(AbilitySystem &sys, Player &self, float damage,
+                     uint32_t sourceEnemyId) override {
+    State &s = state[self.id];
+    if (damage <= 0.0f || sourceEnemyId == 0)
+      return damage;
+    if (s.phase == JudasPhase::Preparing && s.stillMs > 0.0f) {
+      // The answer waits for his next tick: this may be the middle of an
+      // enemy's swing. Whatever else lands before then is parried with it.
+      s.parried = true;
+      sys.noteGuardSlot(STILL);
+      return 0.0f;
+    }
+    if (s.phase == JudasPhase::Unmoved) {
+      s.soaked += damage;
+      sys.noteGuardSlot(UNMOVED);
+      return damage * J::UNMOVED_TAKEN;
+    }
+    return damage;
+  }
+
+  // The marked enemy's wounds go to those around it. It is called while the
+  // wounds are still on it, and they go with it right after.
+  void onEnemyDying(AbilitySystem &sys, Player &self,
+                    const Enemy &enemy) override {
+    State &s = state[self.id];
+    if (s.mark != enemy.id)
+      return;
+    s.mark = 0;
+    std::vector<Due> left;
+    collect(sys, s, enemy.id, left);
+    inherit(sys, self, s, enemy.id, enemy.x, enemy.y, left);
   }
 
   void tick(AbilitySystem &sys, Player &self, float dtMs) override {
@@ -157,6 +246,17 @@ public:
       }
     }
 
+    if (s.mark != 0) {
+      s.markMs -= dtMs;
+      const Enemy *marked = sys.findEnemy(s.mark);
+      if (s.markMs <= 0.0f || !marked || marked->state == EnemyState::Dead)
+        s.mark = 0;
+    }
+    if (s.partingMs > 0.0f) {
+      s.partingMs -= dtMs;
+      cutShots(sys, self, s);
+    }
+
     // Hard control drops a preparation, and stops R for good. The sheathe
     // after a full cast goes on: that strike has landed.
     const auto mods = sys.effects().calculateModifiers(self.id, false);
@@ -167,8 +267,24 @@ public:
       } else if (s.phase == JudasPhase::Silence) {
         sys.kitSpan(self.id, ULT, false, "interrupted");
         toIdle(s);
+      } else if (s.phase == JudasPhase::Unmoved) {
+        toIdle(s);
       }
     }
+    if (s.parried) {
+      s.parried = false;
+      if (s.phase == JudasPhase::Preparing) {
+        sys.kitNote(self.id, "still.parried");
+        sys.fxRing(self.x, self.y, 60.0f, VfxTheme::Ice);
+        // At least what a golden draw is worth, however early it came.
+        s.elapsedMs = std::max(s.elapsedMs, J::WINDOW_START * s.castMs);
+        release(sys, self, s, Draw::Parried);
+        gainMastery(sys, self, s);
+      }
+    }
+    s.stillMs = s.phase == JudasPhase::Preparing
+                    ? std::max(0.0f, s.stillMs - dtMs)
+                    : 0.0f;
 
     s.elapsedMs += dtMs;
     switch (s.phase) {
@@ -181,6 +297,13 @@ public:
     case JudasPhase::Sheathing:
       if (s.elapsedMs >= J::SHEATHE_MS)
         click(sys, self, s);
+      break;
+    case JudasPhase::Unmoved:
+      if (self.forcedMs > 0.0f) {
+        toIdle(s); // moved after all
+      } else if (s.elapsedMs >= J::UNMOVED_MS) {
+        answer(sys, self, s);
+      }
       break;
     case JudasPhase::Silence:
       while (s.pulses < J::SILENCE_PULSES &&
@@ -214,7 +337,9 @@ public:
 private:
   std::unordered_map<uint32_t, State> state;
 
-  static bool needsTarget(int slot) { return slot == E || slot == D; }
+  static bool needsTarget(int slot) {
+    return slot == E || slot == D || slot == INHERIT;
+  }
 
   static float castTime(int slot) {
     switch (slot) {
@@ -226,6 +351,10 @@ private:
       return J::SEVER_CAST_MS;
     case D:
       return J::PASSING_CAST_MS;
+    case PARTING:
+      return J::PARTING_CAST_MS;
+    case EIGHT:
+      return J::EIGHT_CAST_MS;
     default:
       assert(false && "not a prepared technique");
       return 1.0f;
@@ -254,7 +383,9 @@ private:
   }
 
   static float reach(int slot) {
-    return slot == D ? J::PASSING_RANGE : J::CROSSCUT_RANGE;
+    return slot == D         ? J::PASSING_RANGE
+           : slot == INHERIT ? J::INHERIT_RANGE
+                             : J::CROSSCUT_RANGE;
   }
 
   // The enemy nearest the cursor that the technique can reach.
@@ -319,15 +450,14 @@ private:
     }
 
     static const char *const notes[] = {"draw.early", "draw.perfect",
-                                        "draw.late", "draw.full"};
+                                        "draw.late", "draw.full", "draw.parried"};
     sys.kitNote(self.id, notes[static_cast<int>(how)]);
     s.struck.clear();
     s.elapsedMs = 0.0f;
     s.phase = how == Draw::Full ? JudasPhase::Sheathing : JudasPhase::Idle;
 
     const VfxTheme theme =
-        how == Draw::Early || how == Draw::Perfect ? VfxTheme::Steel
-                                                   : VfxTheme::Blood;
+        isDark(how) ? VfxTheme::Blood : VfxTheme::Steel;
     switch (slot) {
     case Wk: {
       const float x1 = self.x + s.dirX * J::CRESCENT_RANGE;
@@ -384,6 +514,37 @@ private:
       });
       break;
     }
+    case PARTING: {
+      self.cooldownMs[PARTING] = J::PARTING_COOLDOWN_MS;
+      sys.fxSlash(self.x, self.y, s.dirX, s.dirY, J::PARTING_RANGE, 150.0f,
+                  theme, self.id);
+      s.partingMs = J::PARTING_LINGER_MS;
+      s.partingX = s.dirX;
+      s.partingY = s.dirY;
+      cutShots(sys, self, s);
+      std::vector<uint32_t> ids;
+      sys.enemiesInCircle(self.x, self.y, J::PARTING_RANGE, [&](Enemy &enemy) {
+        const float dx = enemy.x - self.x, dy = enemy.y - self.y;
+        const float d = std::hypot(dx, dy);
+        if (d <= enemy.radius ||
+            dx * s.dirX + dy * s.dirY >= J::PARTING_COS_HALF * d)
+          ids.push_back(enemy.id);
+      });
+      std::sort(ids.begin(), ids.end());
+      strike(sys, self, s, slot, how, ids, J::PARTING_DAMAGE * charge, 1.0f);
+      break;
+    }
+    case EIGHT: {
+      self.cooldownMs[EIGHT] = J::EIGHT_COOLDOWN_MS;
+      sys.fxSlash(self.x, self.y, s.dirX, s.dirY, J::EIGHT_RADIUS, 360.0f,
+                  theme, self.id);
+      std::vector<uint32_t> ids;
+      sys.enemiesInCircle(self.x, self.y, J::EIGHT_RADIUS,
+                          [&](Enemy &enemy) { ids.push_back(enemy.id); });
+      std::sort(ids.begin(), ids.end());
+      strike(sys, self, s, slot, how, ids, J::EIGHT_DAMAGE * charge, 1.0f);
+      break;
+    }
     default:
       assert(false && "released something that is not a technique");
     }
@@ -415,20 +576,51 @@ private:
         continue;
       hit = true;
       const float amount = i == 0 ? full : full * behind;
-      if (how == Draw::Early || how == Draw::Perfect) {
-        sys.damageEnemy(self.id, *enemy, amount);
-      } else {
+      if (isDark(how))
         addRot(sys, self, s, *enemy, amount, slot);
-      }
+      else
+        sys.damageEnemy(self.id, *enemy, amount);
       if (how == Draw::Full)
         s.struck.push_back(ids[i]);
     }
     if (hit && how == Draw::Perfect) {
       // One stack for the technique, however many it cut.
-      s.mastery = std::min(s.mastery + 1, J::MASTERY_MAX);
-      s.masteryMs = J::MASTERY_DECAY_MS;
-      sys.fxRing(self.x, self.y, 40.0f, VfxTheme::Holy);
+      gainMastery(sys, self, s);
     }
+  }
+
+  static bool isDark(Draw how) {
+    return how == Draw::Late || how == Draw::Full;
+  }
+
+  static void gainMastery(AbilitySystem &sys, Player &self, State &s) {
+    s.mastery = std::min(s.mastery + 1, J::MASTERY_MAX);
+    s.masteryMs = J::MASTERY_DECAY_MS;
+    sys.fxRing(self.x, self.y, 40.0f, VfxTheme::Holy);
+  }
+
+  static void cutShots(AbilitySystem &sys, Player &self, State &s) {
+    const int cut =
+        sys.destroyEnemyProjectiles(self.x, self.y, J::PARTING_RANGE,
+                                    s.partingX, s.partingY,
+                                    J::PARTING_COS_HALF);
+    if (cut > 0)
+      sys.kitNote(self.id, "parting.cut", static_cast<float>(cut));
+  }
+
+  // Unmoved is over: he gives it back, with the Owl blade.
+  void answer(AbilitySystem &sys, Player &self, State &s) {
+    AbilitySystem::CreditSlot credit(sys, self.id, UNMOVED);
+    const float damage =
+        std::min(J::UNMOVED_CAP,
+                 J::UNMOVED_BASE + J::UNMOVED_SHARE * s.soaked) *
+        mastery(s);
+    sys.kitNote(self.id, "unmoved.soaked", s.soaked);
+    toIdle(s);
+    sys.fxRing(self.x, self.y, J::UNMOVED_RADIUS, VfxTheme::Steel);
+    sys.enemiesInCircle(self.x, self.y, J::UNMOVED_RADIUS, [&](Enemy &enemy) {
+      sys.damageEnemy(self.id, enemy, damage);
+    });
   }
 
   void pulse(AbilitySystem &sys, Player &self, State &s) {
@@ -453,12 +645,18 @@ private:
     rot.ticksLeft = static_cast<int>(J::ROT_MS / J::ROT_TICK_MS);
     rot.perTick = total / static_cast<float>(rot.ticksLeft);
     rot.slot = slot;
-    s.rot[enemy.id].push_back(rot);
+    rot.owner = self.id;
+    hold(sys, self.id, s, enemy.id, rot);
+  }
+
+  void hold(AbilitySystem &sys, uint32_t selfId, State &s, uint32_t enemyId,
+            const Rot &rot) {
+    s.rot[enemyId].push_back(rot);
     // Its clock is a timer, not tick(): Rot outlives him. A new round drops
     // timers, so a clock that has gone quiet is started again.
     if (sys.nowMs() - s.pumpedMs > 500.0f) {
       s.pumpedMs = sys.nowMs();
-      pumpLater(sys, self.id);
+      pumpLater(sys, selfId);
     }
   }
 
@@ -484,14 +682,14 @@ private:
         s.rot.erase(enemyId);
         continue;
       }
-      std::vector<std::pair<int, float>> due; // slot, amount
+      std::vector<Due> due;
       auto &rots = s.rot[enemyId];
       for (Rot &rot : rots) {
         rot.nextMs -= dtMs;
         while (rot.nextMs <= 0.0f && rot.ticksLeft > 0) {
           rot.nextMs += J::ROT_TICK_MS;
           rot.ticksLeft--;
-          due.push_back({rot.slot, rot.perTick});
+          due.push_back({enemyId, rot.owner, rot.slot, rot.perTick});
         }
       }
       rots.erase(std::remove_if(rots.begin(), rots.end(),
@@ -499,8 +697,8 @@ private:
                  rots.end());
       if (rots.empty())
         s.rot.erase(enemyId);
-      for (const auto &tick : due)
-        pay(sys, id, enemyId, tick.first, tick.second);
+      for (const Due &tick : due)
+        pay(sys, tick.ownerId, enemyId, tick.slot, tick.amount);
     }
     if (s.rot.empty()) {
       s.pumpedMs = -1e9f;
@@ -554,14 +752,66 @@ private:
            EffectRegistry::get(e.type).baseIntensity * e.stacks;
   }
 
+  // Takes every wound off an enemy and says what each still owed.
+  static void collect(AbilitySystem &sys, State &s, uint32_t enemyId,
+                      std::vector<Due> &due) {
+    auto it = s.rot.find(enemyId);
+    if (it != s.rot.end()) {
+      for (const Rot &rot : it->second)
+        due.push_back({enemyId, rot.owner, rot.slot,
+                       rot.perTick * static_cast<float>(rot.ticksLeft)});
+      s.rot.erase(it);
+    }
+    ActiveEffects &fx = sys.effects().mutableEffects(enemyId, true);
+    for (EffectType type : {EffectType::Wound, EffectType::Poison}) {
+      const EffectInstance *e = fx.findEffect(type);
+      if (!e)
+        continue;
+      due.push_back({enemyId, e->sourceId, e->creditSlot, left(*e)});
+      fx.removeEffect(type);
+    }
+  }
+
+  // Splits what is owed among the nearest enemies to (x, y), as wounds that
+  // tick for their old owners. The sum stays the same, and it is not marked
+  // again, so it cannot spread twice.
+  void inherit(AbilitySystem &sys, Player &self, State &s, uint32_t fromId,
+               float x, float y, const std::vector<Due> &due) {
+    if (due.empty())
+      return;
+    std::vector<std::pair<float, uint32_t>> heirs;
+    sys.enemiesInCircle(x, y, J::INHERIT_SPREAD, [&](Enemy &enemy) {
+      if (enemy.id != fromId && !enemy.isPrisoner())
+        heirs.push_back({std::hypot(enemy.x - x, enemy.y - y), enemy.id});
+    });
+    if (heirs.empty())
+      return;
+    std::sort(heirs.begin(), heirs.end());
+    if (heirs.size() > static_cast<size_t>(J::INHERIT_MOST))
+      heirs.resize(J::INHERIT_MOST);
+    float passed = 0.0f;
+    for (const Due &d : due) {
+      if (d.amount <= 0.0f)
+        continue;
+      Rot rot;
+      rot.ticksLeft = static_cast<int>(J::ROT_MS / J::ROT_TICK_MS);
+      rot.perTick = d.amount / static_cast<float>(rot.ticksLeft * heirs.size());
+      rot.slot = d.slot;
+      rot.owner = d.ownerId;
+      for (const auto &heir : heirs)
+        hold(sys, self.id, s, heir.second, rot);
+      passed += d.amount;
+    }
+    for (const auto &heir : heirs) {
+      if (const Enemy *enemy = sys.findEnemy(heir.second))
+        sys.fxBeam(x, y, enemy->x, enemy->y, 6.0f, 260.0f, VfxTheme::Blood);
+    }
+    sys.kitNote(self.id, "inherit.passed", passed);
+  }
+
   // The blade is home: every wound on the enemies it struck pays what it
   // had left, once, to whoever made it.
   void click(AbilitySystem &sys, Player &self, State &s) {
-    struct Due {
-      uint32_t enemyId, ownerId;
-      int slot;
-      float amount;
-    };
     std::vector<Due> due;
     const std::vector<uint32_t> struck = s.struck;
     toIdle(s);
@@ -569,27 +819,27 @@ private:
     // cannot pay one twice, and a wound made by the payout stays.
     for (uint32_t enemyId : struck) {
       const Enemy *enemy = sys.findEnemy(enemyId);
-      if (!enemy || enemy->state == EnemyState::Dead)
-        continue;
-      auto it = s.rot.find(enemyId);
-      if (it != s.rot.end()) {
-        for (const Rot &rot : it->second)
-          due.push_back({enemyId, self.id, rot.slot,
-                         rot.perTick * static_cast<float>(rot.ticksLeft)});
-        s.rot.erase(it);
-      }
-      ActiveEffects &fx = sys.effects().mutableEffects(enemyId, true);
-      for (EffectType type : {EffectType::Wound, EffectType::Poison}) {
-        const EffectInstance *e = fx.findEffect(type);
-        if (!e)
-          continue;
-        due.push_back({enemyId, e->sourceId, e->creditSlot, left(*e)});
-        fx.removeEffect(type);
-      }
+      if (enemy && enemy->state != EnemyState::Dead)
+        collect(sys, s, enemyId, due);
     }
     sys.fxRing(self.x, self.y, 60.0f, VfxTheme::Steel);
     float own = 0.0f, allies = 0.0f;
+    // The marked enemy can die on its first wound: the rest are passed on.
+    const uint32_t marked = s.mark;
+    float markX = 0.0f, markY = 0.0f;
+    if (const Enemy *enemy = marked ? sys.findEnemy(marked) : nullptr) {
+      markX = enemy->x;
+      markY = enemy->y;
+    }
+    std::vector<Due> unpaid;
     for (const Due &d : due) {
+      if (marked != 0 && d.enemyId == marked) {
+        const Enemy *enemy = sys.findEnemy(marked);
+        if (!enemy || enemy->state == EnemyState::Dead) {
+          unpaid.push_back(d);
+          continue;
+        }
+      }
       const float dealt = pay(sys, d.ownerId, d.enemyId, d.slot, d.amount);
       (d.ownerId == self.id ? own : allies) += dealt;
       if (dealt > 0.0f) {
@@ -597,6 +847,7 @@ private:
           sys.fxBurst(enemy->x, enemy->y, 50.0f, VfxTheme::Blood);
       }
     }
+    inherit(sys, self, s, marked, markX, markY, unpaid);
     // Brought forward, not dealt by him: the owners' damage counts it.
     sys.kitNote(self.id, "accelerated.own", own);
     sys.kitNote(self.id, "accelerated.allies", allies);
@@ -613,6 +864,8 @@ private:
       whole = J::SHEATHE_MS;
     else if (s.phase == JudasPhase::Silence)
       whole = J::SILENCE_MS;
+    else if (s.phase == JudasPhase::Unmoved)
+      whole = J::UNMOVED_MS;
     self.kitMeter = whole <= 0.0f
                         ? 0
                         : static_cast<uint8_t>(std::lround(

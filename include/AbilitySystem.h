@@ -139,6 +139,14 @@ class Kit {
     (void)targetId;
     (void)prevented;
   }
+  // An enemy is dying and its effects are still on it (Judas's Inherit reads
+  // what wounds it carried). Called for every hero, before the hooks below.
+  virtual void onEnemyDying(AbilitySystem& sys, Player& self,
+                            const Enemy& enemy) {
+    (void)sys;
+    (void)self;
+    (void)enemy;
+  }
   // Any enemy died, anywhere on the map (onEnemyDiedNearby is only for
   // players close by). Called once per living or dead player with this kit.
   virtual void onEnemyDiedAnywhere(AbilitySystem& sys, Player& self,
@@ -619,6 +627,11 @@ class AbilitySystem {
   };
 
   uint32_t spawnProjectile(Projectile spec);
+  // Cuts enemy shots out of the air: every one within `radius` of (x, y) and
+  // inside the arc (`cosHalf` of its half angle around the direction). They
+  // do not go off. Returns how many. Not from inside a projectile's callback.
+  int destroyEnemyProjectiles(float x, float y, float radius, float dirX,
+                              float dirY, float cosHalf);
   uint32_t spawnZone(Zone spec);
   // A live zone by id (null once it has ended or is ending).
   const Zone* findZone(uint32_t zoneId) const;

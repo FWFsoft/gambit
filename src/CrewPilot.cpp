@@ -20,6 +20,8 @@ float preferredRange(uint32_t characterId) {
       return 85.0f;
     case Arena::CharacterId::Wade:
       return 60.0f;
+    case Arena::CharacterId::Judas:
+      return 110.0f;
     case Arena::CharacterId::Nolan:
       return 70.0f;
     case Arena::CharacterId::Presidente:
@@ -1545,6 +1547,11 @@ ClientInputPacket CrewPilot::drive(
       zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Judas) {
+      judas.decide(me, enemies, target, dodgeNow, match.bossId, input);
+      if (crew && judas.pressedNow()) {
+        crew->notePress(me.id, judas.lastRule(), judas.lastSlot());
+      }
     } else if (me.characterId == Arena::CharacterId::Wade) {
       // Wade's own pilot (WadePilot): runs with no target too, for the
       // corner between pulls and the count when he is down.
