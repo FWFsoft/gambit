@@ -21,6 +21,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-25: Judas's blade is a flash; his stance is the wind-up
+- **Decision:** the draw never shows a sword. He charges in a low, wide stance
+  with his fist on the hilt, bursts forward over his front knee, and the blade
+  is already back in the sheath; the game draws the cut as light. Only R,
+  Moment of Silence, shows a blade for longer.
+- **Pillars:** Clarity: the crouch tells allies he is charging, and the flash
+  marks the moment and shape of the hit. Creative Builds: no other hero attacks
+  from a sheathed weapon.
+- **Why:** Noah's review of the first draw: it needed more of an action stance,
+  and being lightning fast is more of the fantasy than a visible slash. The
+  dossier agrees that the swords "normally appear only as flashes". It also
+  said "no stance poses"; this replaces that. Risk to Clarity: with no swing to
+  read, the flash has to match each technique's hit area.
+- **Status:** Direction accepted (Noah). Poses need review; not in the game yet
+- **Where:** `tools/sprite_forge/actors/judas.py`, `art/models/Judas.fit.json`
+
 ## 2026-12-24: Ground shapes hit where they are drawn, all of them
 - **Decision:** circles, cones and lines on the ground are drawn lying flat,
   and they hit exactly that flat shape: a radius of r reaches r left and right

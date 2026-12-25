@@ -23,6 +23,11 @@ These replace the "candidate" rows in 4 and 4.2. Noah's words, lightly trimmed:
   every 1.2 s between techniques, taking turns, with no Mastery and no global
   cooldown.
 
+- **The draw (Noah, 2026-12-25):** the blade is never seen, only a flash; it is
+  drawn and sheathed again before anyone can follow it. His stance carries the
+  power: low, wide and loaded. This replaces "no stance poses" in section 1.
+  Only R shows a blade for longer than a flash.
+
 The numbers in `include/config/JudasConfig.h` are placeholders, not Noah's.
 
 

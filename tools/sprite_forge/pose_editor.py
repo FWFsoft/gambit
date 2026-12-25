@@ -17,7 +17,8 @@ art/models/<Name>.anim.json. The steps are in
 .claude/skills/character-art/SKILL.md, step 4.
 
 The actor module needs: build(), rig(), current() returning the animation
-dictionary, MODEL, FIT, NAME. Add --check to embed the rig's own answers so
+dictionary, MODEL, FIT, NAME. EDIT_PROPS = True shows the rigid parts it
+carries too (swords), not only the body. Add --check to embed the rig's own answers so
 the page's solver can be compared with it (window.__pose.verify()).
 
 Reference poses: --ref "<clip>:<frame>=<model file>[=<label>]" (repeatable)
@@ -110,6 +111,55 @@ def texture_uri(s):
     return None
 
 
+def with_props(skins):
+    """One mesh and one texture for a body and the rigid parts it carries
+    (Judas's swords), so the page shows a hand landing on a hilt. The parts'
+    textures sit in a strip of tiles under the body's."""
+    tile, wide = TEXTURE // 4, TEXTURE
+    pictures, where = [], []
+    for s in skins:
+        uri = texture_uri(s)
+        assert uri, "a part has no texture"
+        if uri not in pictures:
+            pictures.append(uri)
+        where.append(pictures.index(uri))
+    high = wide + tile * math.ceil((len(pictures) - 1) / 4)
+    sheet, boxes = Image.new("RGB", (wide, high)), []
+    for i, uri in enumerate(pictures):
+        size = wide if i == 0 else tile
+        at = (0, 0) if i == 0 else ((i - 1) % 4 * tile, wide + (i - 1) // 4 * tile)
+        img = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1])))
+        sheet.paste(img.resize((size, size), Image.LANCZOS), at)
+        boxes.append((at, size))
+    raw = {"position": (np.float32, 3), "uv": (np.float32, 2), "index": (np.uint32, 1)}
+    out = {k: [] for k in list(raw) + ["skin_index", "skin_weight"]}
+    joints, rests, count = [], [], 0
+    for s, pic in zip(skins, where):
+        part = mesh_payload(s)
+        got = {k: np.frombuffer(base64.b64decode(part[k]), dtype=t).reshape(-1, n).copy()
+               for k, (t, n) in raw.items()}
+        (x, y), size = boxes[pic]
+        uv = got["uv"] % 1.0
+        got["uv"] = np.stack([(x + uv[:, 0] * size) / wide,
+                              1 - (y + (1 - uv[:, 1]) * size) / high], 1).astype(np.float32)
+        got["index"] = got["index"] + np.uint32(count)
+        for k in ("skin_index", "skin_weight"):
+            a = np.frombuffer(base64.b64decode(part[k]), dtype=np.uint8)
+            a = a.reshape(part["count"], -1)
+            a = np.pad(a, ((0, 0), (0, 4 - a.shape[1])))
+            got[k] = a + np.uint8(len(joints)) if k == "skin_index" else a
+        for k in out:
+            out[k].append(got[k])
+        joints += part["skin_joints"]
+        rests += part["skin_rest"]
+        count += part["count"]
+    buf = io.BytesIO()
+    sheet.save(buf, "JPEG", quality=88)
+    mesh = {k: b64(np.concatenate(v)) for k, v in out.items()}
+    mesh.update(count=count, skin_joints=joints, skin_rest=rests)
+    return mesh, "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
 def tips(model, fit):
     """Bone ends that are not joints (top of head, fingertips, toes), in the
     forge rest pose, so the head, hands and feet can be turned by dragging."""
@@ -186,6 +236,10 @@ def main():
     st = np.empty(len(sm.loop_triangles) * 3, dtype=np.int32)
     sm.loop_triangles.foreach_get("vertices", st)
     rig_area = surface_area(np.asarray(s.rest, dtype=np.float64), st)
+    if getattr(mod, "EDIT_PROPS", False):
+        mesh, texture = with_props(model.skins)
+    else:
+        mesh, texture = mesh_payload(s), texture_uri(s)
     payload = {
         "name": mod.NAME, "model_id": model_id, "height": mod.HEIGHT,
         "elevation": forge.CAMERA_ELEVATION_DEG,
@@ -194,8 +248,8 @@ def main():
                     "rest": [round(float(c), 5) for c in model.rest_world(n)]}
                    for n in model.joints],
         "tips": tips(model, mod.FIT),
-        "mesh": mesh_payload(s),
-        "texture": texture_uri(s),
+        "mesh": mesh,
+        "texture": texture,
         "anim": data,
         "refs": [ref_payload(r, rig_area) for r in refs],
         "ref_scale": ref_scale,
