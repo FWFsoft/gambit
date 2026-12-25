@@ -1175,8 +1175,9 @@ class WadeKit : public Kit {
         std::lround(std::clamp(s.momentum + 100.0f, 0.0f, 200.0f)));
     self.kitX = fatigue(s);
     self.kitY = static_cast<float>(s.round);
-    self.propX =
-        wadePackCalls(s.offered[0], s.offered[1], s.offered[2], s.taken);
+    self.propX = wadePackHud(
+        wadePackCalls(s.offered[0], s.offered[1], s.offered[2], s.taken),
+        s.procs, s.headStacks, s.bodyStacks);
     if (s.down) {
       self.propY = s.countMs / W::COUNT_MS * 9.0f;
     } else if (s.sitting) {

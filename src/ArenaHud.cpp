@@ -4691,8 +4691,41 @@ void ArenaView::drawCompactHud() {
       text(dl, ImVec2(b.x - 5.0f, a.y), IM_COL32(255, 255, 255, 255), 11.0f,
            charges);
     }
+    // Wade: Power Shot (F) and Liver Shot (Shift+E) light up while a proc
+    // for them waits, and each shows its buff stacks (head on the Power
+    // Shot, body on the Liver Shot) until the corner.
+    bool procLit = false;
+    if (state.characterId == Arena::CharacterId::Wade &&
+        (slot == 11 || slot == 7)) {
+      using namespace Arena::Tuning;
+      const int procs = wadeHudProcs(state.propX);
+      const int stacks = slot == 11 ? wadeHudHeadStacks(state.propX)
+                                    : wadeHudBodyStacks(state.propX);
+      procLit =
+          (procs &
+           (slot == 11 ? (WADE_PROC_POWER_HARD | WADE_PROC_POWER_FREE)
+                       : (WADE_PROC_LIVER_HARD | WADE_PROC_LIVER_HALF))) != 0;
+      if (procLit) {
+        dl->AddRectFilled(a, b, IM_COL32(255, 200, 60, 60), 2.0f);
+        dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f),
+                    ImVec2(b.x + 1.0f, b.y + 1.0f), IM_COL32(255, 215, 80, 255),
+                    2.0f, 0, 2.5f);
+      }
+      if (stacks > 0) {
+        char count[8];
+        std::snprintf(count, sizeof(count), "x%d", stacks);
+        const ImVec2 ts =
+            ImGui::GetFont()->CalcTextSizeA(11.0f, 100.0f, 0.0f, count);
+        dl->AddRectFilled(ImVec2(b.x - ts.x - 5.0f, a.y),
+                          ImVec2(b.x, a.y + 13.0f), IM_COL32(40, 30, 6, 235),
+                          2.0f);
+        text(dl, ImVec2(b.x - ts.x - 3.0f, a.y), IM_COL32(255, 225, 120, 255),
+             11.0f, count, false);
+      }
+    }
     dl->AddRect(a, b,
                 state.chargeSlot == slot ? IM_COL32(255, 210, 90, 255)
+                : procLit                ? IM_COL32(255, 215, 80, 255)
                                          : IM_COL32(70, 72, 88, 255),
                 2.0f, 0, 1.0f);
     if (inside(a, b)) {

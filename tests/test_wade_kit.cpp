@@ -491,6 +491,19 @@ void test_ProcRates() {
 
 // The Jab's proc resets the Power Shot's cooldown and makes the next one
 // harder; the Cross's makes the next one free, even off the top.
+// The procs and buff stacks ride in propX for the HUD, beside the calls.
+void test_HudPacking() {
+  const float calls = wadePackCalls(WadeCall::OneOneTwo, WadeCall::BodyBody,
+                                    WadeCall::TwoBodyTwo, 2);
+  const float p =
+      wadePackHud(calls, WADE_PROC_POWER_FREE | WADE_PROC_LIVER_HALF, 5, 3);
+  assert(wadeHudProcs(p) == (WADE_PROC_POWER_FREE | WADE_PROC_LIVER_HALF));
+  assert(wadeHudHeadStacks(p) == 5 && wadeHudBodyStacks(p) == 3);
+  assert(wadeTaken(p) == 2 && wadeOffered(p, 1) == WadeCall::BodyBody);
+  assert(wadeCall(p) == WadeCall::BodyBody);
+  std::cout << "  HudPacking ok\n";
+}
+
 void test_PowerShotProcs() {
   {
     World w;
@@ -500,6 +513,8 @@ void test_PowerShotProcs() {
       w.throwNow(Q, 1);
     assert(w.procs() & WADE_PROC_POWER_HARD);
     assert(w.wade().cooldownMs[11] == 0.0f);
+    // The HUD reads the proc from the replicated propX.
+    assert(wadeHudProcs(w.wade().propX) & WADE_PROC_POWER_HARD);
   }
   {
     World w;
@@ -880,6 +895,7 @@ int main() {
   test_MomentumDrifts();
   test_PowerShotNeedsMomentum();
   test_ProcRates();
+  test_HudPacking();
   test_PowerShotProcs();
   test_LiverShotProcs();
   test_FinishersAreInNoCombo();

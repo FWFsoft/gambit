@@ -1602,9 +1602,32 @@ inline WadeCall wadeCall(float propX) {
   const int t = wadeTaken(propX);
   return t == 0 ? WadeCall::None : wadeOffered(propX, t - 1);
 }
-// Server side only (the CPU pilot and the sim read them; not replicated):
-// Player::kitCounter[1] and [2] hold the head and body buff stacks, and
-// kitCounter[3] the procs waiting, as these bits.
+// The procs waiting (4 bits, the WADE_PROC_* below), the head buff stacks
+// and the body buff stacks (3 bits each, up to 5) ride in propX above the
+// calls, so the HUD can light the finishers and count the stacks: bits
+// 11-14, 15-17 and 18-20. A float holds them exactly.
+constexpr int WADE_HUD_PROC_SHIFT = 11;
+constexpr int WADE_HUD_HEAD_SHIFT = 15;
+constexpr int WADE_HUD_BODY_SHIFT = 18;
+inline float wadePackHud(float propX, int procs, int headStacks,
+                         int bodyStacks) {
+  const int low = static_cast<int>(propX) & 0x7FF;
+  return static_cast<float>(low | (procs & 0x0F) << WADE_HUD_PROC_SHIFT |
+                            (headStacks & 0x07) << WADE_HUD_HEAD_SHIFT |
+                            (bodyStacks & 0x07) << WADE_HUD_BODY_SHIFT);
+}
+inline int wadeHudProcs(float propX) {
+  return (static_cast<int>(propX) >> WADE_HUD_PROC_SHIFT) & 0x0F;
+}
+inline int wadeHudHeadStacks(float propX) {
+  return (static_cast<int>(propX) >> WADE_HUD_HEAD_SHIFT) & 0x07;
+}
+inline int wadeHudBodyStacks(float propX) {
+  return (static_cast<int>(propX) >> WADE_HUD_BODY_SHIFT) & 0x07;
+}
+// Server side (the CPU pilot and the sim read them; the HUD gets them packed
+// in propX, wadePackHud): Player::kitCounter[1] and [2] hold the head and body
+// buff stacks, and kitCounter[3] the procs waiting, as these bits.
 constexpr int WADE_PROC_POWER_HARD = 0x01;  // Jab: next Power Shot harder
 constexpr int WADE_PROC_POWER_FREE = 0x02;  // Cross: next Power Shot free
 constexpr int WADE_PROC_LIVER_HARD = 0x04;  // Body Jab: stacks count harder
