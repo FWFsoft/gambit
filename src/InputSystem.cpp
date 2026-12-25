@@ -1,6 +1,7 @@
 #include "InputSystem.h"
-#include "TitleScreen.h"
-#include "RunRecapStore.h"
+
+#include <algorithm>
+#include <cmath>
 
 #include "Camera.h"
 #include "CameraMoment.h"
@@ -11,9 +12,8 @@
 #include "NetworkProtocol.h"
 #include "PadState.h"
 #include "Player.h"
-
-#include <algorithm>
-#include <cmath>
+#include "RunRecapStore.h"
+#include "TitleScreen.h"
 
 namespace {
 
@@ -36,10 +36,10 @@ constexpr uint32_t Right = 1u << 13;
 constexpr uint32_t R3 = 1u << 14;  // right stick click
 }  // namespace PadBit
 
-constexpr float PAD_MOVE_DEADZONE = 0.40f;   // left stick, to start moving
-constexpr float PAD_AIM_DEADZONE = 0.30f;    // right stick, to take the aim
-constexpr float PAD_TRIGGER_PRESSED = 0.50f; // trigger travel that counts
-constexpr float PAD_MENU_FLICK = 0.60f;      // left stick as a menu D-pad
+constexpr float PAD_MOVE_DEADZONE = 0.40f;    // left stick, to start moving
+constexpr float PAD_AIM_DEADZONE = 0.30f;     // right stick, to take the aim
+constexpr float PAD_TRIGGER_PRESSED = 0.50f;  // trigger travel that counts
+constexpr float PAD_MENU_FLICK = 0.60f;       // left stick as a menu D-pad
 // How far from the hero the aim point sits (world pixels): the right stick
 // reaches from MIN at the deadzone to the hero's own reach at full tilt
 // (PadState::aimReach); aiming by moving uses a fixed distance.
@@ -650,8 +650,8 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
   }
   // Buttons held through a menu do nothing until they are released.
   if (!padGameplayActive()) padStale |= padHeld;
-  PadState::holding = padHeld != 0 ||
-                      std::hypot(padLeftX, padLeftY) > PAD_MOVE_DEADZONE;
+  PadState::holding =
+      padHeld != 0 || std::hypot(padLeftX, padLeftY) > PAD_MOVE_DEADZONE;
   if (padBackPending) {
     if ((padHeld & PadBit::Back) != 0 && padGameplayActive()) {
       padBackHeldMs += e.deltaTime;
@@ -664,6 +664,14 @@ void InputSystem::onUpdate(const UpdateEvent& e) {
           ? (padBackPending && padBackHeldMs >= PAD_BACK_HOLD_MS)
           : (padHeld & PadBit::Y) != 0;
   PadState::ltHeld = false;
+
+  // Keep the cursor in the window while the unlocked camera is scrolled by
+  // it. Menus, pause and the title screen are not that: the cursor is free.
+  if (mouseConfine) {
+    mouseConfine(GameStateManager::instance().getCurrentState() ==
+                     GameState::Playing &&
+                 camera && !camera->scripted && !camera->isLocked());
+  }
 
   // Only publish input during Playing state
   if (GameStateManager::instance().getCurrentState() != GameState::Playing) {

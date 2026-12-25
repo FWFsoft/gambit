@@ -881,9 +881,14 @@ void ImGui_ImplSDL2_Shutdown() {
 // Gambit: see ImGui_ImplSDL2_SetMouseScale in the header.
 static float g_MouseScaleX = 1.0f;
 static float g_MouseScaleY = 1.0f;
-void ImGui_ImplSDL2_SetMouseScale(float x, float y) {
+static float g_MouseOffsetX = 0.0f;
+static float g_MouseOffsetY = 0.0f;
+void ImGui_ImplSDL2_SetMouseScale(float x, float y, float offsetX,
+                                  float offsetY) {
   g_MouseScaleX = x;
   g_MouseScaleY = y;
+  g_MouseOffsetX = offsetX;
+  g_MouseOffsetY = offsetY;
 }
 
 static void ImGui_ImplSDL2_UpdateMouseData() {
@@ -929,8 +934,10 @@ static void ImGui_ImplSDL2_UpdateMouseData() {
       int window_x, window_y, mouse_x_global, mouse_y_global;
       SDL_GetGlobalMouseState(&mouse_x_global, &mouse_y_global);
       SDL_GetWindowPosition(bd->Window, &window_x, &window_y);
-      io.AddMousePosEvent((float)(mouse_x_global - window_x) * g_MouseScaleX,
-                          (float)(mouse_y_global - window_y) * g_MouseScaleY);
+      io.AddMousePosEvent(
+          ((float)(mouse_x_global - window_x) - g_MouseOffsetX) * g_MouseScaleX,
+          ((float)(mouse_y_global - window_y) - g_MouseOffsetY) *
+              g_MouseScaleY);
     }
   }
 }

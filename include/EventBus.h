@@ -41,6 +41,16 @@ struct MouseButtonEvent {
   int x, y;
 };
 
+// Full screen: SetFullscreenEvent asks the window to change (the Settings
+// switch); FullscreenChangedEvent says it has, however it came about
+// (Alt+Enter too), so Settings can save the choice and show it.
+struct SetFullscreenEvent {
+  bool on;
+};
+struct FullscreenChangedEvent {
+  bool on;
+};
+
 // Game controller input, already filtered to the one controller this client
 // is bound to (Window::bindController).
 struct ControllerButtonEvent {
