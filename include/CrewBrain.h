@@ -149,6 +149,8 @@ public:
   // job. False: nothing to step out of. x, y come in as the hero's goal
   // (it is not walked back to through a telegraph) and go out as the spot.
   bool dodge(const Player &me, const Enemies &enemies, float &x, float &y);
+  // The nearest enemy shot in flight within `range` of `me` and closing in.
+  bool shotComing(const Player &me, float range, float &x, float &y) const;
   // Stepping out of something this tick (no new casts: one would root).
   bool dodging(uint32_t id) const;
   // While dodging, drops a new press of a button with a cast time from

@@ -1072,6 +1072,24 @@ bool CrewBrain::dodging(uint32_t id) const {
   return it != heroes.end() && it->second->dodging;
 }
 
+bool CrewBrain::shotComing(const Player &me, float range, float &x,
+                           float &y) const {
+  if (!combat) return false;
+  float best = range;
+  bool found = false;
+  for (const AbilitySystem::Projectile &p : combat->allProjectiles()) {
+    if (!p.fromEnemy) continue;
+    const float dx = me.x - p.x, dy = me.y - p.y;
+    const float d = Ground::dist(me.x, me.y, p.x, p.y);
+    if (d > best || p.vx * dx + p.vy * dy <= 0.0f) continue;
+    best = d;
+    x = p.x;
+    y = p.y;
+    found = true;
+  }
+  return found;
+}
+
 void CrewBrain::holdCasts(const Player &me, ClientInputPacket &input) const {
   if (!dodging(me.id) || input.buttons == 0) return;
   const Arena::KitInfo *kit = Arena::kitInfo(me.characterId);

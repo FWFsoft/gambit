@@ -942,6 +942,7 @@ add_executable(test_judas_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/JudasPilot.cpp
     src/JudasKit.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp

@@ -1554,7 +1554,14 @@ ClientInputPacket CrewPilot::drive(
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Judas) {
-      judas.decide(me, enemies, target, dodgeNow, match.bossId, input);
+      JudasPilot::Sense sense;
+      sense.leaving = dodgeNow;
+      sense.leaveX = goalX;
+      sense.leaveY = goalY;
+      sense.bossId = match.bossId;
+      sense.shot = crew && crew->shotComing(me, JudasPilot::SHOT_SIGHT,
+                                            sense.shotX, sense.shotY);
+      judas.decide(me, enemies, target, sense, input);
       if (crew && judas.pressedNow()) {
         crew->notePress(me.id, judas.lastRule(), judas.lastSlot());
       }

@@ -13,6 +13,7 @@
 #include "ArenaData.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "JudasPilot.h"
 #include "NetworkProtocol.h"
 #include "config/JudasConfig.h"
 
@@ -655,9 +656,76 @@ void testCycle() {
             << " damage a second on one enemy)" << std::endl;
 }
 
+// The CPU pilot has a use for each Shift button that answers something.
+void testPilotShiftRow() {
+  JudasPilot pilot;
+  ClientInputPacket input;
+  const auto decide = [&](World &w, uint32_t target,
+                          const JudasPilot::Sense &sense) {
+    input = ClientInputPacket{};
+    pilot.decide(w.judas(), w.enemies.getEnemies(), &w.enemy(target), sense,
+                 input);
+    return input.buttons;
+  };
+  {
+    // A shot on its way: Parting Heaven, aimed at it, let go once it is near.
+    World w;
+    const uint32_t foe = w.foe(150.0f, 0.0f);
+    JudasPilot::Sense sense;
+    sense.shot = true;
+    sense.shotX = 0.0f;
+    sense.shotY = 400.0f;
+    assert(decide(w, foe, sense) == (SHIFT | Q));
+    assert(input.aimX == 0.0f && input.aimY == 400.0f);
+    w.press(SHIFT | Q);
+    assert(w.phase() == JudasPhase::Preparing);
+    assert(decide(w, foe, sense) == 0); // still too far
+    sense.shotY = 60.0f;
+    assert(decide(w, foe, sense) == Q);
+  }
+  {
+    // Three in front: the same sweep. Two are left to the other cuts.
+    World w;
+    w.judas().cooldownMs[7] = 1000.0f; // Inherit would come first
+    const uint32_t foe = w.foe(200.0f, 0.0f);
+    w.foe(200.0f, 30.0f);
+    assert(decide(w, foe, {}) != (SHIFT | Q));
+    w.foe(200.0f, -30.0f);
+    assert(decide(w, foe, {}) == (SHIFT | Q));
+  }
+  {
+    // Ground to leave mid-technique: Drift, and the technique goes on.
+    World w;
+    const uint32_t foe = w.foe(100.0f, 0.0f);
+    JudasPilot::Sense sense;
+    sense.leaving = true;
+    sense.leaveX = -200.0f;
+    w.press(Wb);
+    assert(decide(w, foe, sense) == (SHIFT | D));
+    assert(input.aimX == -200.0f);
+    sense.leaveX = -30.0f; // a step he can walk
+    assert(decide(w, foe, sense) != (SHIFT | D));
+  }
+  {
+    // A blow winding up at him: Unmoved, unless he is walking out of it.
+    World w;
+    const uint32_t foe = w.foe(100.0f, 0.0f);
+    w.enemy(foe).state = EnemyState::Attack;
+    w.enemy(foe).targetPlayerId = JUDAS;
+    w.enemy(foe).windupMs = 600.0f;
+    assert(decide(w, foe, {}) == (SHIFT | R));
+    JudasPilot::Sense leaving;
+    leaving.leaving = true;
+    assert(decide(w, foe, leaving) != (SHIFT | R));
+  }
+  std::cout << "ok: the pilot answers shots, crowds, blows and bad ground"
+            << std::endl;
+}
+
 } // namespace
 
 int main() {
+  testPilotShiftRow();
   testIdleDraw();
   testReleaseIsNotASecondHit();
   testWindow();

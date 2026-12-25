@@ -21,6 +21,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-25: Judas's CPU pilot uses all of his buttons
+- **Decision:** no numbers changed, only when the pilot presses. Parting Heaven
+  when an enemy shot is coming at him (let go once it is in reach) or three
+  enemies stand in front. Drift to leave danger in the middle of a technique,
+  if the step is 60 px or more. Unmoved when a blow aimed at him lands within
+  1.35 s; it used to wait for two at once, or one below half health.
+- **Pillars:** Creative Builds: the sim now measures the whole kit. Comradery:
+  cutting shots down protects whoever stands behind him. Crunch and Clarity:
+  neutral.
+- **Why:** over 40 runs the old pilot never chose Parting Heaven or Drift, and
+  rarely Unmoved. Every button is now pressed in every run. His damage did not
+  move beyond noise (279 +-11 to 271 +-4 a second), and neither did deaths.
+  Against Mina in the same seat and crew (215 +-6), he does about a quarter
+  more damage, takes about twice as much, and gives his crew far less: 0.9
+  damage a second added to allies against her 36. Not tuned: that is a call
+  for a human.
+- **Status:** Built, needs review
+- **Where:** `src/JudasPilot.cpp`, `src/CrewBrain.cpp` (`shotComing`),
+  `tests/test_judas_kit.cpp`
+
 ## 2026-12-25: Judas has a body in the game
 - **Decision:** his sprite replaces the red capsule, with 13 clips. He holds
   the loaded stance for as long as he charges, and walks in it. R takes the

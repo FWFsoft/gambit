@@ -640,6 +640,7 @@ class AbilitySystem {
   // A live zone by id (null once it has ended or is ending).
   const Zone* findZone(uint32_t zoneId) const;
   const std::vector<Zone>& allZones() const { return zones; }
+  const std::vector<Projectile>& allProjectiles() const { return projectiles; }
   // End a zone on the next tick (its onEnd runs and clients are told).
   void endZone(uint32_t zoneId);
   void schedule(float delayMs, std::function<void()> fn);
