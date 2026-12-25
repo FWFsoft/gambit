@@ -21,6 +21,23 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: The Iron Juggernaut slams the floor in his reveal
+- **Decision:** when the camera reaches him he turns to the crew, raises both
+  fists, holds them, and brings them down: dust, sparks, one light jolt and a
+  heavy thud. The shot is 5.0 s (was 4.5) and frames all of him; before, the
+  letterbox bars cut off his head. The gold elite ring is hidden while any
+  camera moment plays. He is not pulled, and he stays outside his aggro range.
+- **Pillars:** Clarity: the shot now says who he is and shows the windup the
+  crew will have to read. Neutral on the other three: no fight rule changed.
+- **Why:** Noah's Dec 24 playthrough: the boss pan did little because he only
+  stood there. The pose is his own attack clip, so no new art was needed. A
+  roar was rejected: that is the Altar Fiend's. The final boss keeps the
+  closest shot. The sound is a placeholder; the final one is Noah's.
+- **Status:** Built, needs review
+- **Where:** `assets/camera_moments.csv` (cue `slam`), `include/BossReveal.h`,
+  `src/ArenaView.cpp`, `tools/sfx/make_slam.sh`;
+  frames in `docs/design/img/boss1_reveal_slam.jpg`
+
 ## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
 - **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the
   browser build, a hosted server and the balance sim. It ships untuned. The

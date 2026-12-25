@@ -18,6 +18,12 @@
 // the open world, every map but instance0).
 namespace BossReveal {
 
+// The Iron Juggernaut's slam, the beat in his shot (the cue "slam" in
+// assets/camera_moments.csv): seconds from the cue to his fists landing (the
+// dust, the shake and the sound), and to the end of it.
+constexpr float SLAM_HIT_SECONDS = 0.95f;
+constexpr float SLAM_SECONDS = 1.9f;
+
 struct Hero {
   float x = 0.0f, y = 0.0f;
   bool alive = true;  // a dead or downed hero never starts it
