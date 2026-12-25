@@ -381,8 +381,9 @@ void testRekindleThroughTheLantern() {
   std::cout << "  ok: the lantern's light carries Rekindle past his reach\n";
 }
 
-// The lantern on the ground heals who stands on the oval it draws (330
-// across, 165 up and down), measured to the near side of their body.
+// The lantern on the ground heals who stands on the oval it draws (its
+// radius left and right, half of it up and down), measured to the near side
+// of their body.
 void testLanternHealsItsOval() {
   const float r = T::ISAAC_LANTERN_RADIUS, body = T::PLAYER_RADIUS;
   struct Spot {
@@ -397,7 +398,11 @@ void testLanternHealsItsOval() {
                {r * 0.8f, -r * 0.4f, false}};
   for (const Spot& s : spots) {
     World w;
-    w.isaac().propX = 60.0f;  // Light to give
+    // Light to give: a Benediction on an ally at full spills into it.
+    w.pressAt(Q, w.ally());
+    w.run(2600.0f);
+    assert(w.light() > 100.0f);
+    w.settle();
     w.press(F, 0.0f, 0.0f);   // the lantern goes down where he stands
     w.run(800.0f);
     const float lx = w.isaac().kitX, ly = w.isaac().kitY;

@@ -21,31 +21,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
-## 2026-12-24: Ground shapes hit where they are drawn
+## 2026-12-24: Ground shapes hit where they are drawn, all of them
 - **Decision:** circles, cones and lines on the ground are drawn lying flat,
   and they hit exactly that flat shape: a radius of r reaches r left and right
   and r/2 up and down. It covers hero abilities, enemy and boss attacks,
-  infusions, objectives, field stations and the CPU crew's dodging. The flat
-  shape is tested against the round body, so touching the edge counts.
-  Projectiles, explosions, movement and body collision still use screen
-  distance. **Left round, drawing and check alike:** the ship's own rings
-  (safe ring, scrap drop-off, lobby leash, finale shield).
-- **Pillars:** Clarity: the shape on the floor is the shape that hurts.
-  Trades against nothing on purpose, but it does make the crew weaker (below).
+  infusions, objectives, field stations, the roof turrets, the ship's own
+  rings and the CPU crew's dodging. The flat shape is tested against the round
+  body, so touching the edge counts. Projectiles, explosions, movement and
+  body collision still use screen distance. **Ship rings, 1.5x longer so they
+  clear the hull:** safe ring 630 / 720 / 840 by tier (was 420 / 480 / 560),
+  scrap drop-off 450 (was 300), finale shield 1425 (was 950). The lobby leash
+  is the first safe ring, as before. **Hero areas, about 15% longer:** the
+  instance crew's (Volgore, Isaac, Mina, Zephyr) and the frost shatter.
+- **Pillars:** Clarity: the shape on the floor is the shape that hurts, with
+  no exceptions to learn.
 - **Why:** Noah's playtest: flat circles and cones did not look like they were
-  on the ground, and the targeting should match the drawing. The cost: areas
-  now cover half the height they did, for both sides. Over 80 sim runs on the
-  same seeds, damage per second fell for every hero (Mina 228 to 204, Zephyr
-  102 to 92, Isaac 93 to 87, Volgore 119 to 111). Wins went from 70 to 64 and
-  deaths from 1.0 to 1.15 a run, which could be chance. Nothing was retuned to
-  hide it. The ship's rings stay round because a flat 300 px drop-off reaches
-  150 px down while the wreck's hull reaches about 187, so nobody could hand
-  scrap in from the south; flattening them needs a bigger radius.
-- **Status:** Built, needs review. Open for Noah: whether to widen hero areas
-  to win the damage back, and whether the ship's rings should get a bigger
-  radius and go flat.
+  on the ground, and the targeting should match the drawing. Then: "everything
+  should project onto the real ground of the game", and "sure, can widen their
+  areas a bit", since a flat area covers half the height it did. Over 80 sim
+  runs on the same seeds, round / flat / flat and wider: wins 70 / 64 / 73,
+  deaths a run 1.00 / 1.15 / 0.46, damage per second Mina 228 / 204 / 218,
+  Volgore 119 / 111 / 108, Zephyr 102 / 92 / 96, Isaac 93 / 87 / 91. The
+  difference in wins could be chance. Fewer deaths probably come from Isaac's
+  wider lantern; that was not tested on its own. The ship's rings hold about
+  as much ground as before, but 1.5x wider and three quarters as tall.
+- **Status:** Accepted (requested by a human). The 15% and the ring sizes are
+  mine and need review. Other heroes' areas are flat but not widened yet:
+  they are not in the crew the sims measure.
 - **Where:** `include/Ground.h`, `layOnGround` in `include/ArenaDraw.h`,
-  `tests/test_ground.cpp`, `tests/test_crew_dodge.cpp`
+  `SHIP_*` in `include/ArenaData.h`, `tests/test_ground.cpp`,
+  `tests/test_crew_dodge.cpp`
 
 ## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
 - **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the

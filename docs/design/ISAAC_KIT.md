@@ -61,7 +61,7 @@ stands on the ground), else the selected crewmate, else himself. Never "the
 ally nearest the cursor". Rekindle targets a dead crewmate the same way.
 The lantern holds one stored cooldown at a time.
 
-**Lantern light:** 330 around it (was 220; widened 2026-12-09). Its Light cap (225, was 150 until 2026-12-10) is about two thirds of a Defender's
+**Lantern light:** 380 around it, lying flat, so 190 up and down (330 until 2026-12-24). Its Light cap (225, was 150 until 2026-12-10) is about two thirds of a Defender's
 bar, given to everyone in the light.
 
 ## A fight with him
