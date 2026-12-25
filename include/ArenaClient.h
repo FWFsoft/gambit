@@ -160,6 +160,10 @@ class ArenaClient {
     uint32_t by = 0, on = 0;
     // A world word (lane 0) only for `by` and `on` ("Stunned").
     bool personal = false;
+    // A poise word (BREAK 1, STAGGERED 2, SHATTER 3) for enemy `poiseOn`:
+    // one at a time per enemy, the strongest wins. 0: not a poise word.
+    uint8_t poiseRank = 0;
+    uint32_t poiseOn = 0;
   };
 
   struct Banner {
@@ -319,4 +323,6 @@ class ArenaClient {
   void onStateUpdate(const StateUpdatePacket& packet);
   void onEnemyUpdate(const EnemyStateUpdatePacket& packet);
   void onGameEvent(const GameEventPacket& packet);
+  bool hasPoiseWord(uint32_t enemyId) const;
+  void showPoiseWord(uint32_t enemyId, uint8_t rank, FloatText word);
 };

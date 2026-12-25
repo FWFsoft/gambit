@@ -261,6 +261,29 @@ void ArenaClient::meterAdd(uint32_t by, float damage, float healing) {
   m.lastMs = timeMs;
 }
 
+bool ArenaClient::hasPoiseWord(uint32_t enemyId) const {
+  for (const FloatText& t : texts) {
+    if (t.poiseRank != 0 && t.poiseOn == enemyId && t.ageMs < t.lifeMs) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void ArenaClient::showPoiseWord(uint32_t enemyId, uint8_t rank,
+                                FloatText word) {
+  word.poiseOn = enemyId;
+  word.poiseRank = rank;
+  for (FloatText& t : texts) {
+    if (t.poiseRank == 0 || t.poiseOn != enemyId || t.ageMs >= t.lifeMs) {
+      continue;
+    }
+    if (t.poiseRank < rank) t = word;  // the stronger word replaces it
+    return;
+  }
+  texts.push_back(word);
+}
+
 void ArenaClient::onGameEvent(const GameEventPacket& p) {
   VfxTheme theme = static_cast<VfxTheme>(p.param2);
   // An enemy's warning marker: the one-time prompts may want to say so. Only
@@ -311,14 +334,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         pushBanner(Text::get(Text::Id::BannerPlayMadeTitle), line, 0xFF60D8FF,
                    2600.0f);
       }
-      FloatText text;
-      text.x = p.x;
-      text.y = p.y - 90.0f;
-      text.text = Text::get(Text::Id::FloatPlayMade);
-      text.color = 0xFF60D8FF;
-      text.size = 22.0f;
-      text.lifeMs = 1600.0f;
-      texts.push_back(text);
+      // No second copy in the world: the banner carries it (#words).
       break;
     }
 
@@ -335,18 +351,15 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         return kit ? kit->name : "";
       };
       Text::Id title = Text::Id::BannerRoleBurstTitle,
-               sub = Text::Id::BannerRoleBurstSub,
-               floatText = Text::Id::FloatRoleBurst;
+               sub = Text::Id::BannerRoleBurstSub;
       uint32_t colour = 0xFF4A6CFF;  // the Striker's warm red-orange (ABGR)
       if (p.param == RoleMoment::Save) {
         title = Text::Id::BannerRoleSaveTitle;
         sub = Text::Id::BannerRoleSaveSub;
-        floatText = Text::Id::FloatRoleSave;
         colour = 0xFFA8F070;  // the heal's mint
       } else if (p.param == RoleMoment::Pull) {
         title = Text::Id::BannerRolePullTitle;
         sub = Text::Id::BannerRolePullSub;
-        floatText = Text::Id::FloatRolePull;
         colour = 0xFFF0D8B0;  // steel blue
       } else if (p.param != RoleMoment::Burst) {
         break;
@@ -364,14 +377,6 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
                                {"seconds", Text::num(p.value2, 1)}});
       }
       pushBanner(Text::get(title), line, colour, 2200.0f);
-      FloatText text;
-      text.x = p.x;
-      text.y = p.y - 110.0f;
-      text.text = Text::get(floatText);
-      text.color = colour;
-      text.size = 26.0f;
-      text.lifeMs = 1800.0f;
-      texts.push_back(text);
       break;
     }
 
@@ -632,7 +637,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         text.color = 0xFFFFE070;  // bright cyan-white
         text.size = 26.0f;
         text.lifeMs = 1300.0f;
-        texts.push_back(text);
+        showPoiseWord(p.sourceId, 3, text);
         GameEventPacket burst;
         burst.kind = GameEventKind::Burst;
         burst.x = p.x;
@@ -647,7 +652,23 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       // A mass break (a Storm Cell erupting) would stack a pile of words:
       // breaks close together in time and place become one "BREAK xN".
       bool merged = false;
+      // One word at a time per enemy, the strongest wins (BREAK < STAGGERED
+      // < SHATTER): the break and its shatter fire together and used to
+      // draw on top of each other.
+      const int rank = p.param == 1 ? 2 : 1;
+      FloatText word;
+      word.x = p.x;
+      word.y = p.y - 96.0f;
+      word.text = p.param == 1 ? "STAGGERED" : "BREAK";
+      word.color = 0xFFFFF0A0;  // pale cyan-white
+      word.size = p.param == 1 ? 24.0f : 20.0f;
+      word.lifeMs = 1100.0f;
+      if (hasPoiseWord(p.sourceId)) {
+        showPoiseWord(p.sourceId, rank, word);
+        merged = true;  // burst only
+      }
       for (FloatText& t : texts) {
+        if (merged) break;
         if (t.text.rfind("BREAK", 0) != 0 || t.ageMs > 400.0f) continue;
         if (std::fabs(t.x - p.x) > 320.0f ||
             std::fabs(t.y + 96.0f - p.y) > 240.0f) {
@@ -674,14 +695,7 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
         onGameEvent(burst);
         break;
       }
-      FloatText text;
-      text.x = p.x;
-      text.y = p.y - 96.0f;
-      text.text = p.param == 1 ? "STAGGERED" : "BREAK";
-      text.color = 0xFFFFF0A0;  // pale cyan-white
-      text.size = p.param == 1 ? 24.0f : 20.0f;
-      text.lifeMs = 1100.0f;
-      texts.push_back(text);
+      showPoiseWord(p.sourceId, rank, word);
       onGameEvent(burst);
       break;
     }
@@ -698,24 +712,9 @@ void ArenaClient::onGameEvent(const GameEventPacket& p) {
       break;
     }
 
-    case GameEventKind::EffectText: {
-      EffectType type = static_cast<EffectType>(p.param);
-      FloatText text;
-      text.x = p.x;
-      text.y = p.y;
-      text.text = EffectRegistry::getName(type);
-      // Personal, like the numbers: only who applied it and who has it.
-      text.personal = true;
-      text.by = p.extraId;
-      text.on = p.sourceId;
-      text.color = EffectRegistry::getCategory(type) == EffectCategory::Buff
-                       ? COLOR_BUFF
-                       : COLOR_DEBUFF;
-      text.size = 15.0f;
-      text.lifeMs = 1000.0f;
-      texts.push_back(text);
+    case GameEventKind::EffectText:
+      // No effect names in the world: the unit-frame icons name them.
       break;
-    }
 
     case GameEventKind::ShieldBubble: {
       auto it = playerViews.find(p.sourceId);

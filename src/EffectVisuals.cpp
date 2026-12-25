@@ -321,7 +321,10 @@ void EffectVisuals::addVerb(const GameEventPacket& p) {
       Callout& c = callout(
           (static_cast<uint64_t>(v.target) << 9) ^ (corrupt ? 0xC0u : 0xD0u),
           v.x, v.y);
-      c.title = corrupt ? "CORRUPTED" : "PURIFIED";
+      // No effect names in the world: the unit-frame icons name them. The
+      // callout stays (empty, so nothing is drawn); the shake and the verb
+      // visual carry the moment.
+      c.title.clear();
       c.color = lk.hot;
       std::snprintf(line, sizeof(line), "%s%s x%d > %s",
                     c.detail.empty() ? "" : "\n", shortName(v.was),
