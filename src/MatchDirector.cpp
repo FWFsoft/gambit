@@ -10,6 +10,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
@@ -1845,7 +1846,8 @@ bool MatchDirector::atFieldStation(const Player& player) const {
   if (currentPhase != MatchPhase::Intermission) return false;
   if (!isParticipant(player) || player.isDead()) return false;
   for (const FieldStationState& s : stations) {
-    if (dist(player.x, player.y, s.x, s.y) <= Tuning::FIELD_STATION_RADIUS) {
+    if (Ground::dist(player.x, player.y, s.x, s.y) <=
+        Tuning::FIELD_STATION_RADIUS) {
       return true;
     }
   }

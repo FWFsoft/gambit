@@ -4360,8 +4360,7 @@ bool ArenaView::localAtFieldStation() const {
   const Player& local = prediction->getLocalPlayer();
   const float r = Arena::Tuning::FIELD_STATION_RADIUS;  // same as the server
   for (const FieldStationState& s : match.stations) {
-    float dx = local.x - s.x, dy = local.y - s.y;
-    if (dx * dx + dy * dy <= r * r) return true;
+    if (Ground::dist(local.x, local.y, s.x, s.y) <= r) return true;
   }
   return false;
 }

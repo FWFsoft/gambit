@@ -1986,6 +1986,8 @@ void ArenaView::drawGround(ImDrawList* dl) {
   if (arena->hasMatch() && !trainingRoom) {
     ImVec2 ship = toScreen(match.shipX, match.shipY);
 
+    // (The ship's own rings stay round to the screen, as their checks are:
+    // the hull is solid, and a flat drop-off ring would lie inside it.)
     // Around the ship: where you need to be when the round ends, and in
     // the lobby the edge you can't walk past.
     if (phase == Arena::MatchPhase::Round ||
@@ -2002,8 +2004,10 @@ void ArenaView::drawGround(ImDrawList* dl) {
     // the ship's own green, and a small marker where it stands.
     for (const FieldStationState& s : match.stations) {
       ImVec2 c = toScreen(s.x, s.y);
+      const int from = dl->VtxBuffer.Size;
       dl->AddCircle(c, Arena::Tuning::FIELD_STATION_RADIUS,
                     IM_COL32(120, 255, 170, 55), 72, 2.0f);
+      layOnGround(dl, from, c.y);
       ImVec2 d[4] = {ImVec2(c.x, c.y - 14.0f), ImVec2(c.x + 10.0f, c.y),
                      ImVec2(c.x, c.y + 6.0f), ImVec2(c.x - 10.0f, c.y)};
       dl->AddConvexPolyFilled(d, 4, IM_COL32(120, 255, 170, 170));
