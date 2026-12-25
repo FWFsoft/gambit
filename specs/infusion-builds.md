@@ -503,6 +503,10 @@ play differently through their talents and parts. Avalanche (Frigidariant
 - **Why it must exist:** if deep always beats wide, Ascension is the one
   dominant build. It also makes a late drop of any genus worth having.
 - **Weak to:** no capstone moment. Reliable, with a lower ceiling.
+- **Breadth limit (G5 follow-up, #127):** a suit holds at most two tier-3
+  talents (`SUIT_TIER3_CAP`), so a wide suit takes two trees past tier 2,
+  not four. Without it, 17 infusions bought Chimera four tier-3 talents
+  and it topped or tied every hero in the build lab.
 
 ## The builds as a team
 

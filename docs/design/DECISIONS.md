@@ -36,6 +36,69 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Status:** Accepted (Noah, Dec 24)
 - **Where:** `INSTANCE_MAP` in `include/MapSelectionState.h`, `LookStudy::useMap`
 
+## 2026-12-12: A suit holds two tier-3 talents (breadth, G5 #127)
+- **Decision:** a suit can hold at most **2 tier-3 talents**
+  (`SUIT_TIER3_CAP` in `include/ArenaData.h`). Once two are filled, every
+  other tier-3 slot shows as **Full** and refuses an infusion; tiers 1, 2
+  and 4 are untouched. A deep build already takes exactly two (its deep
+  tree's and its shallow tree's), so only a wide suit feels it. The suit
+  screen says so: a Full slot's tooltip reads "Full: a suit holds 2 tier-3
+  talents, and yours has them", and slotting a tier 3 shows "Tier-3 talent
+  N of the 2 a suit holds". The CPU Chimera now takes Hybrid Vigor, its
+  engine in the spec, instead of whichever tier-2 node came first.
+  `HYBRID_VIGOR_MAX_COUNT` (genera and buffs counted together) is added
+  as a knob but left at 10, which is no limit.
+- **Pillars:** serves **Creative Builds** (no single dominant build:
+  Chimera was top or within 1-2% of top for every hero; now it is a
+  middle pick for most and ties the top only on Isaac) and **Crunch**
+  (infusions never come back out, so which two trees get a tier 3 is a
+  real commitment). **Clarity**: one number, stated where you slot. It
+  trades a little Creative Builds away too: a wide suit now has a lower
+  ceiling, which is what the spec says Chimera should be ("reliable, with
+  a lower ceiling").
+- **Why:** #176's build lab showed 17 infusions bought Chimera four tier-3
+  talents, against one tier 3, one tier 4 and a capstone for a deep build,
+  and its tier-3 count, not Hybrid Vigor, drove it. Tried in ArenaSim
+  (`--tier3-cap N`, `--hv-max N`; each hero given its build's whole end
+  state, 80 seeds: 20 each from 1, 101, 201, 301):
+
+  Default crew (Suds, Gravon, Isaac, Zephyr), before #178. Chimera's score,
+  and the hero's best other build:
+
+  | Option | Zephyr | Isaac | Suds | Gravon |
+  |---|---|---|---|---|
+  | No limit (Chimera takes Hybrid Vigor) | **9023** / 8819 | **6654** / 4308 | 6685 / **7146** | **9238** / 9215 |
+  | Tier-3 cap 3 | **8912** / 8822 | **6792** / 4306 | 6748 / **7134** | 8956 / **9215** |
+  | Hybrid Vigor counts at most 5 | 8688 / **8781** | **6744** / 4339 | 6744 / **7182** | 9031 / **9215** |
+  | **Tier-3 cap 2** | 8277 / **8864** | **4517** / 4312 | 5594 / **7152** | 7494 / **9215** |
+  | Cap 2 + Hybrid Vigor at most 5 | | 4372 / 4312 | | |
+
+  Roster crew (Volgore, Zephyr, Isaac, Mina) on current main (after #178
+  and #194), no limit -> cap 2:
+
+  | Hero | Chimera | Best other build | Chimera's rank |
+  |---|---|---|---|
+  | Volgore | 39552 -> 34860 | Thornwall 36730 | 1st -> 2nd of 5 |
+  | Mina | 41027 -> 37232 | Glacier Turret 49406 | 4th -> 6th of 9 |
+  | Isaac | 7692 -> 7066 | Plague Doctor 6972 | 1st -> tie (within 1%) |
+  | Zephyr | 30609 -> 26451 | Puppet Master 32290 | 2nd -> 4th of 7 |
+
+  Every build, Chimera included, still beats its bare kit by 100% or more
+  on the roster crew. A cap of 3 and a Hybrid Vigor limit each moved
+  Chimera by noise only. Rejected: a depth bonus for finished trees (it
+  raises every deep build instead of fixing the one outlier) and a higher
+  cost per extra tree (harder to read on the suit screen than one number).
+- **Status:** Accepted (requested by a human) for the direction, weaken
+  breadth; the cap of 2 needs review in a playtest.
+- **Where:** `include/ArenaData.h` (`SUIT_TIER3_CAP`, `NodeState::Capped`),
+  `src/ArenaData.cpp` (`nodeState`, `filledTier3`), `src/ArenaHud.cpp`,
+  `src/CpuBuilds.cpp` (wide builds), `include/TalentTuning.h`,
+  `src/Infusions.cpp` (`HYBRID_VIGOR_MAX_COUNT`), `tests/arena_sim.cpp`
+  (`--tier3-cap`, `--hv-max`), `tests/test_infusions.cpp`,
+  `tests/test_cpu_builds.cpp`, `assets/text/en.txt`.
+
+---
+
 ## 2026-12-24: Instance 0 as built rooms (a second map)
 - **Decision:** a second map, `instance0_rooms.tmx`, builds the approved
   floor sketch: temple, queen's lair, sealed vault. Packs, bosses and gates
