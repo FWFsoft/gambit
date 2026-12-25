@@ -25,7 +25,9 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Decision:** the draw never shows a sword. He charges in a low, wide stance
   with his fist on the hilt, bursts forward over his front knee, and the blade
   is already back in the sheath; the game draws the cut as light. Only R,
-  Moment of Silence, shows a blade for longer.
+  Moment of Silence, shows a blade for longer. Both hands close on the outer
+  sword, the Owl Blade: right on the hilt, left around the top of the sheath.
+  The sheaths sit at his belt, where both hands can reach.
 - **Pillars:** Clarity: the crouch tells allies he is charging, and the flash
   marks the moment and shape of the hit. Creative Builds: no other hero attacks
   from a sheathed weapon.
