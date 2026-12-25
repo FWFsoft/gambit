@@ -8,6 +8,28 @@ need an entry.
 Newest first. Use this format:
 
 ```
+## 2026-12-24: Fewer combat words in the world
+- **Decision:** in a busy fight only words a player must act on are drawn
+  in the world. Kept: the Diver's warning, "can't cast", IMMUNE, SHATTER.
+  BREAK, STAGGERED and SHATTER are one word at a time per enemy, the
+  strongest wins (BREAK < STAGGERED < SHATTER), so they no longer draw on
+  top of each other; the burst still plays for every break. Dropped from the
+  world: effect names (EffectText, and the CORRUPTED / PURIFIED callouts;
+  the unit-frame icons already show effects), and the second floating copy
+  of PLAY MADE and the role moments (the banner stays). SPREAD xN and
+  amplify counts stay for now. Only what is drawn changed; no gameplay.
+- **Pillars:** Clarity (Noah's playthrough: "way too many words on the
+  screen"; the words that remain are the ones to act on). Touches Creative
+  Builds lightly: the per-effect callouts were feedback for build
+  interactions, so the burst and the shake carry them now.
+- **Why:** the Striker still sees a Shatter: the SHATTER word was added on
+  purpose as that cue, so it is the word that wins over BREAK and STAGGERED
+  on the same enemy. Alternative rejected: removing the break words
+  entirely (a lone BREAK is the cue for the crew to hit it now).
+- **Status:** Built, needs review
+- **Where:** src/ArenaClient.cpp, src/EffectVisuals.cpp,
+  include/ArenaClient.h; PR (this change)
+
 ## YYYY-MM-DD: <short title>
 - **Decision:** what was decided (and the numbers, if any)
 - **Pillars:** which pillars it serves, and any it trades against
