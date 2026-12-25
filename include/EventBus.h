@@ -97,6 +97,9 @@ struct AttackInputEvent {};
 
 struct ToggleMuteEvent {};
 
+// Alt+Enter (Window): full screen on or off. UISystem applies and saves it.
+struct ToggleFullscreenEvent {};
+
 // Z (ArenaView): nameplates were toggled; UISystem saves the setting.
 struct NameplatesToggledEvent {
   bool on;

@@ -4,6 +4,8 @@
 
 #include <string>
 
+#include "PictureFit.h"
+
 class Window {
  public:
   // highDpi: draw at the display's full pixel density (Retina). Used for
@@ -38,22 +40,38 @@ class Window {
   void setPosition(int x, int y);
 
   // Resize the window. The game keeps drawing and reading the mouse at
-  // Config::Screen::WIDTH x HEIGHT; the picture is scaled to fit.
+  // Config::Screen::WIDTH x HEIGHT; the picture is scaled to fit, and keeps
+  // its shape (PictureFit.h).
   void setSize(int width, int height);
 
   // Couch co-op: size this window to one of `count` 16:9 tiles side by
   // side across the desktop's usable area, and put it in tile `slot`.
   void tileSideBySide(int slot, int count);
 
+  // Borderless, at the desktop's resolution. Alt+Enter does the same, and
+  // publishes ToggleFullscreenEvent instead so the choice is saved.
+  void setFullscreen(bool on);
+  bool isFullscreen() const;
+
+  // Keep the cursor inside the window (PictureFit.h, holdsCursor). Cheap to
+  // call every frame.
+  void holdCursor(bool on);
+  bool hasFocus() const;
+
  private:
   SDL_Window* sdlWindow;
   SDL_GLContext glContext;
   bool open;
   bool imguiReady = false;
-  // Window coordinates to the game's layout coordinates.
-  float mouseScaleX = 1.0f;
-  float mouseScaleY = 1.0f;
+  bool cursorHeld = false;
+  // Where the picture is in the window, for the mouse.
+  PictureFit picture;
+  // The same in framebuffer pixels, for drawing.
+  PictureFit pixels;
+  int pixelsBottom = 0;
+  bool bars = false;  // the picture does not fill the window
   void updateScale();
+  void applyImGuiFit();
   int controllerIndex = -1;
   bool controllerEverBound = false;
   SDL_GameController* controller = nullptr;

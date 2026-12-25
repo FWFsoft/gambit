@@ -11,6 +11,7 @@ const std::unordered_map<std::string, SDL_Scancode> TestInputReader::keyMap = {
     {"Up", SDL_SCANCODE_UP},         {"Down", SDL_SCANCODE_DOWN},
     {"Left", SDL_SCANCODE_LEFT},     {"Right", SDL_SCANCODE_RIGHT},
     {"Space", SDL_SCANCODE_SPACE},   {"Enter", SDL_SCANCODE_RETURN},
+    {"AltEnter", SDL_SCANCODE_RETURN},
     {"Escape", SDL_SCANCODE_ESCAPE}, {"E", SDL_SCANCODE_E},
     {"I", SDL_SCANCODE_I},           {"Tab", SDL_SCANCODE_TAB},
     {"F1", SDL_SCANCODE_F1},         {"Q", SDL_SCANCODE_Q},

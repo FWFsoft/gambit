@@ -47,6 +47,11 @@ IMGUI_IMPL_API void ImGui_ImplOpenGL3_Shutdown();
 IMGUI_IMPL_API void ImGui_ImplOpenGL3_NewFrame();
 IMGUI_IMPL_API void ImGui_ImplOpenGL3_RenderDrawData(ImDrawData* draw_data);
 
+// Gambit: where the picture's bottom left corner is on the window, in
+// framebuffer pixels (PictureFit.h). Used only while drawing to the window
+// itself, not to one of the game's own targets.
+IMGUI_IMPL_API void ImGui_ImplOpenGL3_SetPictureOrigin(int x, int y);
+
 // (Optional) Called by Init/NewFrame/Shutdown
 IMGUI_IMPL_API bool ImGui_ImplOpenGL3_CreateFontsTexture();
 IMGUI_IMPL_API void ImGui_ImplOpenGL3_DestroyFontsTexture();

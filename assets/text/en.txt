@@ -1271,6 +1271,7 @@ menu.settings.classic_tip = RMB moves, or attacks the enemy under the cursor. A 
 menu.settings.modern = Modern: WASD
 menu.settings.modern_tip = WASD moves. LMB auto-attacks the enemy under the cursor, or the nearest. RMB casts your second ability. A swing roots you until it ends.
 menu.settings.display = Display
+menu.settings.fullscreen = Full screen (Alt+Enter)
 menu.settings.nameplates = Nameplates (Z)
 menu.settings.nameplates_tip = Health bars and names over heads. Casts, warnings and damage numbers always show.
 menu.settings.direct = Direct

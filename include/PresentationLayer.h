@@ -122,6 +122,7 @@ class PresentationLayer {
   bool open = false;
   bool queued = false;
   int width = 0, height = 0;
+  int originX = 0, originY = 0;  // the picture's corner on the window
   LightProvider lightProvider;
   std::vector<LightPool> pools;
   std::vector<float> poolVertices;

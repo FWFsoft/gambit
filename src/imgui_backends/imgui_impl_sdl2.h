@@ -61,8 +61,11 @@ enum ImGui_ImplSDL2_GamepadMode {
 // Gambit: mouse positions are reported to ImGui multiplied by this. Set
 // when the window is drawn smaller than the UI's layout size; SDL events
 // are scaled by Window::pollEvents before they get here, and this covers
-// the backend's own polling of the mouse.
-IMGUI_IMPL_API void ImGui_ImplSDL2_SetMouseScale(float x, float y);
+// the backend's own polling of the mouse. The offset is the picture's corner
+// in the window (PictureFit.h), taken off first.
+IMGUI_IMPL_API void ImGui_ImplSDL2_SetMouseScale(float x, float y,
+                                                 float offset_x = 0.0f,
+                                                 float offset_y = 0.0f);
 
 IMGUI_IMPL_API void ImGui_ImplSDL2_SetGamepadMode(
     ImGui_ImplSDL2_GamepadMode mode,

@@ -65,6 +65,8 @@
 #include "transport/InMemoryTransport.h"
 #include "GameSession.h"
 #include "AdminMode.h"
+#include "PadState.h"
+#include "PictureFit.h"
 #include "Settings.h"
 #include "Text.h"
 #include "TextureManager.h"
@@ -436,8 +438,8 @@ int main(int argc, char* argv[]) {
   // A resized window draws at full pixel density, so the scaled picture
   // stays sharp on Retina displays.
   const bool resized = couchSlot >= 0 || windowW > 0;
-  Window window("Gambit Client", Config::Screen::WIDTH, Config::Screen::HEIGHT,
-                resized);
+  Window window("Gambit Client", windowW > 0 ? windowW : Config::Screen::WIDTH,
+                windowW > 0 ? windowH : Config::Screen::HEIGHT, resized);
   window.bindController(controllerIndex);
   window.initImGui();
   if (couchSlot >= 0) {
@@ -446,6 +448,15 @@ int main(int argc, char* argv[]) {
     window.setSize(windowW, windowH);
   }
   if (hasWindowPos) window.setPosition(windowX, windowY);
+#ifndef __EMSCRIPTEN__
+  // The player's own window only: a size or a couch tile that was asked for,
+  // and scripted runs, stay windowed (Alt+Enter still works there).
+  if (!resized && !hasWindowPos && !Config::TestMode::testConfig.enabled) {
+    Settings saved;
+    saved.load(Settings::path());
+    window.setFullscreen(saved.fullscreen);
+  }
+#endif
   GameLoop gameLoop;
 
   TiledMap map;
@@ -663,7 +674,8 @@ int main(int argc, char* argv[]) {
               keyEvent.type = SDL_KEYDOWN;
               keyEvent.key.keysym.scancode = scancode;
               keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
-              keyEvent.key.keysym.mod = 0;
+              keyEvent.key.keysym.mod =
+                  command->stringArg == "AltEnter" ? KMOD_LALT : KMOD_NONE;
               SDL_PushEvent(&keyEvent);
             }
             break;
@@ -806,6 +818,12 @@ int main(int argc, char* argv[]) {
     }
     // Poll window events
     window.pollEvents();
+    window.holdCursor(
+        !Config::TestMode::testConfig.enabled &&
+        holdsCursor(GameStateManager::instance().getCurrentState() ==
+                        GameState::Playing,
+                    arenaClient.phase() == Arena::MatchPhase::Lobby,
+                    camera.isLocked(), PadState::active, window.hasFocus()));
 
     // Process network events (embedded mode ticks both server and client)
     if (gameSession) {

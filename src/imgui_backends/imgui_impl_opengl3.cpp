@@ -528,6 +528,23 @@ void ImGui_ImplOpenGL3_NewFrame() {
   if (!bd->FontTexture) ImGui_ImplOpenGL3_CreateFontsTexture();
 }
 
+// Gambit: see ImGui_ImplOpenGL3_SetPictureOrigin in the header.
+static int g_PictureX = 0, g_PictureY = 0;  // on the window
+static int g_OriginX = 0, g_OriginY = 0;    // on what is being drawn to now
+void ImGui_ImplOpenGL3_SetPictureOrigin(int x, int y) {
+  g_PictureX = x;
+  g_PictureY = y;
+}
+static void ImGui_ImplOpenGL3_FindOrigin() {
+  g_OriginX = g_OriginY = 0;
+  if (g_PictureX == 0 && g_PictureY == 0) return;
+  GLint target = 0;
+  glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &target);
+  if (target != 0) return;
+  g_OriginX = g_PictureX;
+  g_OriginY = g_PictureY;
+}
+
 static void ImGui_ImplOpenGL3_SetupRenderState(ImDrawData* draw_data,
                                                int fb_width, int fb_height,
                                                GLuint vertex_array_object) {
@@ -564,7 +581,9 @@ static void ImGui_ImplOpenGL3_SetupRenderState(ImDrawData* draw_data,
   // Our visible imgui space lies from draw_data->DisplayPos (top left) to
   // draw_data->DisplayPos+data_data->DisplaySize (bottom right). DisplayPos is
   // (0,0) for single viewport apps.
-  GL_CALL(glViewport(0, 0, (GLsizei)fb_width, (GLsizei)fb_height));
+  ImGui_ImplOpenGL3_FindOrigin();
+  GL_CALL(glViewport(g_OriginX, g_OriginY, (GLsizei)fb_width,
+                     (GLsizei)fb_height));
   float L = draw_data->DisplayPos.x;
   float R = draw_data->DisplayPos.x + draw_data->DisplaySize.x;
   float T = draw_data->DisplayPos.y;
@@ -783,7 +802,8 @@ void ImGui_ImplOpenGL3_RenderDrawData(ImDrawData* draw_data) {
         if (clip_max.x <= clip_min.x || clip_max.y <= clip_min.y) continue;
 
         // Apply scissor/clipping rectangle (Y is inverted in OpenGL)
-        GL_CALL(glScissor((int)clip_min.x, (int)((float)fb_height - clip_max.y),
+        GL_CALL(glScissor(g_OriginX + (int)clip_min.x,
+                          g_OriginY + (int)((float)fb_height - clip_max.y),
                           (int)(clip_max.x - clip_min.x),
                           (int)(clip_max.y - clip_min.y)));
 

@@ -370,6 +370,8 @@ bool PresentationLayer::beginScene(const Camera& camera) {
   GLint viewport[4] = {0, 0, 0, 0};
   glGetIntegerv(GL_VIEWPORT, viewport);
   ensureTargets(viewport[2], viewport[3]);
+  originX = viewport[0];
+  originY = viewport[1];
 
   pools.clear();
   if (lightProvider) lightProvider(pools);
@@ -501,7 +503,7 @@ void PresentationLayer::resolve() {
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, scene.texture);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glViewport(0, 0, width, height);
+  glViewport(originX, originY, width, height);
   glDrawArrays(GL_TRIANGLES, 0, 3);
 
   glBindTexture(GL_TEXTURE_2D, 0);

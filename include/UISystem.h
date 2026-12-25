@@ -83,6 +83,8 @@ class UISystem {
   void renderHeroesPage();
   void renderLobby(float displayW, float displayH, float scale);
   void renderSettingsPanel();
+  // Full screen on or off, and saved.
+  void setFullscreen(bool on);
   // Tell the music and sound systems the current audio settings.
   void publishAudio();
 

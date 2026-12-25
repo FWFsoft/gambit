@@ -21,6 +21,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Full screen, and the cursor stays in for edge scroll
+- **Decision:** a Full screen switch in Settings and Alt+Enter, borderless at
+  the desktop's resolution, saved. The picture is always 16:9: other shapes get
+  black bars, so nobody sees more of the fight than anyone else. In play, with
+  the camera unlocked, the cursor is held inside the window. Menus, the pause,
+  the lobby, a locked camera, a controller and Alt+Tab all let it go.
+- **Pillars:** Clarity: no stretched picture, and the camera no longer stops
+  scrolling because the cursor slid out. Comradery in Competition: a wider
+  screen is no advantage. Neutral on the other two.
+- **Why:** Noah's Dec 24 playthrough: the cursor left the window and broke edge
+  scroll. Filling an ultrawide screen would mean a second layout for the whole
+  interface and a wider view for some players, so bars for now.
+- **Status:** Built, needs review
+- **Where:** `include/PictureFit.h`, `src/Window.cpp`, `src/UISystem.cpp`;
+  `docs/design/img/full_screen_shapes.jpg`
+
 ## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
 - **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the
   browser build, a hosted server and the balance sim. It ships untuned. The

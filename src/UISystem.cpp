@@ -98,6 +98,12 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
         settings.save(Settings::path());
       });
 
+  // Alt+Enter (Window): the same switch as the Settings checkbox, saved.
+  EventBus::instance().subscribe<ToggleFullscreenEvent>(
+      [this](const ToggleFullscreenEvent&) {
+        setFullscreen(!this->window->isFullscreen());
+      });
+
   // Subscribe to keyboard events for navigation
   EventBus::instance().subscribe<KeyDownEvent>(
       [this](const KeyDownEvent& e) { onKeyDown(e); });
@@ -207,9 +213,10 @@ void UISystem::render() {
       ImGuiIO& frameIo = ImGui::GetIO();
       frameIo.DisplaySize = ImVec2(static_cast<float>(Config::Screen::WIDTH),
                                    static_cast<float>(Config::Screen::HEIGHT));
+      const PictureFit fit = PictureFit::of(drawW, drawH);
       frameIo.DisplayFramebufferScale =
-          ImVec2(drawW / static_cast<float>(Config::Screen::WIDTH),
-                 drawH / static_cast<float>(Config::Screen::HEIGHT));
+          ImVec2(fit.w / static_cast<float>(Config::Screen::WIDTH),
+                 fit.h / static_cast<float>(Config::Screen::HEIGHT));
     }
   }
   ImGui::NewFrame();
@@ -1736,6 +1743,12 @@ bool volumeSlider(const char* label, float* value) {
 
 }  // namespace
 
+void UISystem::setFullscreen(bool on) {
+  window->setFullscreen(on);
+  settings.fullscreen = window->isFullscreen();
+  settings.save(Settings::path());
+}
+
 void UISystem::publishAudio() {
   EventBus::instance().publish(
       AudioSettingsChangedEvent{settings.musicGain(), settings.sfxGain()});
@@ -1786,6 +1799,12 @@ void UISystem::renderSettingsPanel() {
   }
 
   ImGui::SeparatorText(Text::cstr(Text::Id::SettingsDisplay));
+#ifndef __EMSCRIPTEN__  // in a browser that is the browser's own key
+  bool fullscreen = window->isFullscreen();
+  if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsFullscreen), &fullscreen)) {
+    setFullscreen(fullscreen);
+  }
+#endif
   if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsNameplates), &settings.nameplates)) {
     if (arenaView) arenaView->setNameplates(settings.nameplates);
     settings.save(Settings::path());

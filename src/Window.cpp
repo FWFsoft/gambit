@@ -77,6 +77,17 @@ Window::Window(const std::string& title, int width, int height, bool highDpi)
 
   updateScale();
 
+  // First of the frame's drawing (the renderers subscribe later): the
+  // picture's place, and the bars. Every frame, because ImGui puts back the
+  // viewport of the game's own target, which starts at the corner.
+  EventBus::instance().subscribe<RenderEvent>([this](const RenderEvent&) {
+    glViewport(pixels.x, pixelsBottom, pixels.w, pixels.h);
+    if (!bars) return;
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+  });
   // Subscribe to swap buffers event
   EventBus::instance().subscribe<SwapBuffersEvent>(
       [this](const SwapBuffersEvent& e) { SDL_GL_SwapWindow(sdlWindow); });
@@ -138,15 +149,56 @@ void Window::tileSideBySide(int slot, int count) {
 void Window::updateScale() {
   int w = 0, h = 0;
   SDL_GetWindowSize(sdlWindow, &w, &h);
-  assert(w > 0 && h > 0);
-  mouseScaleX = static_cast<float>(Config::Screen::WIDTH) / w;
-  mouseScaleY = static_cast<float>(Config::Screen::HEIGHT) / h;
-  if (imguiReady) ImGui_ImplSDL2_SetMouseScale(mouseScaleX, mouseScaleY);
-  // The world pass draws into the current viewport before ImGui sets it:
-  // make it the new drawable size straight away.
   int dw = 0, dh = 0;
   SDL_GL_GetDrawableSize(sdlWindow, &dw, &dh);
-  glViewport(0, 0, dw, dh);
+  if (w <= 0 || h <= 0 || dw <= 0 || dh <= 0) return;  // minimized
+  picture = PictureFit::of(w, h);
+  if (imguiReady) applyImGuiFit();
+  // The world pass draws into the current viewport before ImGui sets it:
+  // make it the picture's place in the new drawable size straight away.
+  pixels = PictureFit::of(dw, dh);
+  bars = pixels.barred(dw, dh);
+  pixelsBottom = dh - pixels.y - pixels.h;  // GL counts from below
+  glViewport(pixels.x, pixelsBottom, pixels.w, pixels.h);
+  ImGui_ImplOpenGL3_SetPictureOrigin(pixels.x, pixelsBottom);
+}
+
+void Window::applyImGuiFit() {
+  ImGui_ImplSDL2_SetMouseScale(
+      static_cast<float>(Config::Screen::WIDTH) / picture.w,
+      static_cast<float>(Config::Screen::HEIGHT) / picture.h,
+      static_cast<float>(picture.x), static_cast<float>(picture.y));
+}
+
+void Window::setFullscreen(bool on) {
+  if (on == isFullscreen()) return;
+  if (SDL_SetWindowFullscreen(sdlWindow,
+                              on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+    Logger::error("Could not change full screen: " +
+                  std::string(SDL_GetError()));
+    return;
+  }
+  // Some systems resize later and say so with a window event (pollEvents).
+  updateScale();
+  Logger::info(std::string("Full screen ") + (on ? "on" : "off"));
+}
+
+bool Window::isFullscreen() const {
+  return (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+void Window::holdCursor(bool on) {
+#ifndef __EMSCRIPTEN__  // a page cannot hold the cursor without hiding it
+  if (on == cursorHeld) return;
+  cursorHeld = on;
+  SDL_SetWindowMouseGrab(sdlWindow, on ? SDL_TRUE : SDL_FALSE);
+#else
+  (void)on;
+#endif
+}
+
+bool Window::hasFocus() const {
+  return (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }
 
 void Window::bindController(int index) {
@@ -225,14 +277,25 @@ void Window::pollEvents() {
     // Mouse positions in the game's layout coordinates, whatever size the
     // window is (ImGui and the game both read them from here).
     if (event.type == SDL_MOUSEMOTION) {
-      event.motion.x = static_cast<Sint32>(event.motion.x * mouseScaleX);
-      event.motion.y = static_cast<Sint32>(event.motion.y * mouseScaleY);
-      event.motion.xrel = static_cast<Sint32>(event.motion.xrel * mouseScaleX);
-      event.motion.yrel = static_cast<Sint32>(event.motion.yrel * mouseScaleY);
+      event.motion.x = picture.layoutX(event.motion.x);
+      event.motion.y = picture.layoutY(event.motion.y);
+      event.motion.xrel = event.motion.xrel * Config::Screen::WIDTH / picture.w;
+      event.motion.yrel = event.motion.yrel * Config::Screen::HEIGHT / picture.h;
     } else if (event.type == SDL_MOUSEBUTTONDOWN ||
                event.type == SDL_MOUSEBUTTONUP) {
-      event.button.x = static_cast<Sint32>(event.button.x * mouseScaleX);
-      event.button.y = static_cast<Sint32>(event.button.y * mouseScaleY);
+      event.button.x = picture.layoutX(event.button.x);
+      event.button.y = picture.layoutY(event.button.y);
+    } else if (event.type == SDL_WINDOWEVENT &&
+               event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+      updateScale();
+    } else if (event.type == SDL_KEYDOWN &&
+               event.key.keysym.sym == SDLK_RETURN &&
+               (event.key.keysym.mod & KMOD_ALT) != 0) {
+      // Not an Enter for the menu or the game behind it.
+      if (!event.key.repeat) {
+        EventBus::instance().publish(ToggleFullscreenEvent{});
+      }
+      continue;
     }
 
     // Let ImGui handle events first
@@ -312,7 +375,7 @@ void Window::initImGui() {
   ImGui::StyleColorsDark();
 
   imguiReady = true;
-  ImGui_ImplSDL2_SetMouseScale(mouseScaleX, mouseScaleY);
+  applyImGuiFit();
   refreshController();
 
   Logger::info("ImGui initialized");
