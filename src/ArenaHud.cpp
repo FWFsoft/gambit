@@ -35,6 +35,7 @@
 #include "EffectTracker.h"
 #include "Enemy.h"
 #include "MatchReadiness.h"
+#include "config/JudasConfig.h"
 #include "config/ScreenConfig.h"
 #include "TextureManager.h"
 #include "EventBus.h"
@@ -1418,6 +1419,7 @@ void ArenaView::drawStatusBar() {
   localPosition(px, py);
   float dx = match.shipX - px, dy = match.shipY - py;
   float shipDistance = std::sqrt(dx * dx + dy * dy);
+  const float shieldDistance = Ground::dist(px, py, match.shipX, match.shipY);
   bool fighting = phase == MatchPhase::Round || phase == MatchPhase::BossFight;
   if (fighting) {
     const bool finale = phase == MatchPhase::BossFight;
@@ -1428,7 +1430,7 @@ void ArenaView::drawStatusBar() {
           Text::fmt(Text::Id::HudShipAndShield,
                     {{"ship", Text::num(shipDistance / 10.0f, 0)},
                      {"edge", Text::num(std::max(0.0f, match.zoneRadius -
-                                                           shipDistance) /
+                                                           shieldDistance) /
                                             10.0f,
                                         0)}})
               .c_str());
@@ -1441,7 +1443,7 @@ void ArenaView::drawStatusBar() {
     text(dl, ImVec2(SCREEN_W * 0.5f, a.y + 48.0f), IM_COL32(190, 200, 220, 255),
          12.0f, line);
 
-    if (finale && shipDistance > match.zoneRadius) {
+    if (finale && shieldDistance > match.zoneRadius) {
       float pulse = 0.5f + 0.5f * std::sin(timeSeconds * 8.0f);
       text(dl, ImVec2(SCREEN_W * 0.5f, 120.0f),
            IM_COL32(255, 90, 80, static_cast<int>(170 + 85 * pulse)), 24.0f,
@@ -2217,8 +2219,9 @@ void ArenaView::drawMinimap() {
   // Zone: the finale's shield only (a round has none).
   MatchPhase phase = arena->phase();
   if (phase == MatchPhase::BossFight) {
-    dl->AddCircle(centre, std::min(radius, match.zoneRadius * scale),
-                  IM_COL32(90, 170, 255, 255), 48, 2.0f);
+    const float r = std::min(radius, match.zoneRadius * scale);
+    dl->AddEllipse(centre, ImVec2(r, r * Ground::SQUASH),
+                   IM_COL32(90, 170, 255, 255), 0.0f, 48, 2.0f);
   }
   dl->AddCircle(centre, radius, IM_COL32(255, 255, 255, 70), 48, 2.0f);
 
@@ -4183,8 +4186,8 @@ void ArenaView::drawPrompts() {
   const ImU32 todo = IM_COL32(255, 190, 110, 255);
   const ImU32 working = IM_COL32(150, 220, 255, 255);
   for (const auto& [id, objective] : prediction->getObjectives()) {
-    float dx = px - objective.x, dy = py - objective.y;
-    bool inRange = dx * dx + dy * dy <= objective.radius * objective.radius;
+    bool inRange = Ground::dist(px, py, objective.x, objective.y) <=
+                   objective.radius;
     const ObjectiveState state = objective.state;
     const int done = objective.enemiesKilled, need = objective.enemiesRequired;
     if (state == ObjectiveState::Completed) continue;
@@ -4220,8 +4223,8 @@ void ArenaView::drawPrompts() {
         continue;
       case ObjectiveType::SaveTheFrogs:
         if (state == ObjectiveState::ReadyToDeposit) {
-          float sx = px - objective.depositX, sy = py - objective.depositY;
-          if (sx * sx + sy * sy <= objective.radius * objective.radius) {
+          if (Ground::dist(px, py, objective.depositX, objective.depositY) <=
+              objective.radius) {
             std::snprintf(line, sizeof line, "%s",
                           Text::fmt(Text::Id::PromptFrogRelease,
                                     {{"done", done}, {"need", need}})
@@ -4337,9 +4340,8 @@ void ArenaView::drawPrompts() {
         for (uint8_t n : partRow) unslotted += n;
       }
     }
-    float dx = px - match.shipX, dy = py - match.shipY;
     if (unslotted > 0 &&
-        dx * dx + dy * dy <= shipSafeRadius() * shipSafeRadius()) {
+        Ground::dist(px, py, match.shipX, match.shipY) <= shipSafeRadius()) {
       prompt = Text::cstr(Text::Id::PromptOpenSuit);
       colour = IM_COL32(150, 255, 190, 255);
     }
@@ -4360,8 +4362,7 @@ bool ArenaView::localAtFieldStation() const {
   const Player& local = prediction->getLocalPlayer();
   const float r = Arena::Tuning::FIELD_STATION_RADIUS;  // same as the server
   for (const FieldStationState& s : match.stations) {
-    float dx = local.x - s.x, dy = local.y - s.y;
-    if (dx * dx + dy * dy <= r * r) return true;
+    if (Ground::dist(local.x, local.y, s.x, s.y) <= r) return true;
   }
   return false;
 }
@@ -4374,9 +4375,7 @@ bool ArenaView::localAtShip() const {
   const Player& local = prediction->getLocalPlayer();
   px = local.x;
   py = local.y;
-  float dx = px - match.shipX, dy = py - match.shipY;
-  float r = shipSafeRadius();
-  return dx * dx + dy * dy <= r * r;
+  return Ground::dist(px, py, match.shipX, match.shipY) <= shipSafeRadius();
 }
 
 void ArenaView::drawCampPanel() {
@@ -4912,6 +4911,26 @@ void ArenaView::drawCompactHud() {
       text(dl, ImVec2(p0.x + pips * (pip + gap) + 2.0f, p0.y - 3.0f),
            IM_COL32(255, 215, 130, 255), 9.0f, lightText, false);
       under += 3.0f + 6.0f;
+    }
+    // Judas (docs/design/JUDAS_DOSSIER.md): Mastery stacks in gold, then the
+    // Passing Cut charges in red. The draw bar is over his head
+    // (ArenaCrewHud), where the eyes are.
+    if (state.characterId == Arena::CharacterId::Judas) {
+      const float pip = 14.0f, gap = 4.0f, h = 7.0f;
+      const ImVec2 p0(a.x, a.y + frameH + 4.0f);
+      float x = p0.x;
+      const auto pips = [&](int have, int most, ImU32 lit) {
+        for (int i = 0; i < most; i++, x += pip + gap) {
+          dl->AddRectFilled(ImVec2(x, p0.y), ImVec2(x + pip, p0.y + h),
+                            i < have ? lit : IM_COL32(25, 20, 22, 225), 1.5f);
+        }
+      };
+      pips(state.resource, Config::Judas::MASTERY_MAX,
+           IM_COL32(255, 200, 80, 255));
+      x += 10.0f;
+      pips(static_cast<int>(state.propY), Config::Judas::PASSING_CHARGES,
+           IM_COL32(225, 60, 60, 255));
+      under += 4.0f + h;
     }
     // Wade (docs/design/wade-kit.md): gas under his health, the momentum
     // as a tug-of-war bar (back foot left, on top right), and the round,

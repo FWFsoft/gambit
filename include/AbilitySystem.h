@@ -139,6 +139,14 @@ class Kit {
     (void)targetId;
     (void)prevented;
   }
+  // An enemy is dying and its effects are still on it (Judas's Inherit reads
+  // what wounds it carried). Called for every hero, before the hooks below.
+  virtual void onEnemyDying(AbilitySystem& sys, Player& self,
+                            const Enemy& enemy) {
+    (void)sys;
+    (void)self;
+    (void)enemy;
+  }
   // Any enemy died, anywhere on the map (onEnemyDiedNearby is only for
   // players close by). Called once per living or dead player with this kit.
   virtual void onEnemyDiedAnywhere(AbilitySystem& sys, Player& self,
@@ -276,6 +284,8 @@ class Kit {
 std::unique_ptr<Kit> makeKit(uint32_t characterId);
 // Wade, the Boxer (src/WadeKit.cpp, docs/design/wade-kit.md).
 std::unique_ptr<Kit> makeWadeKit();
+// Judas, the Fallen Ronin (src/JudasKit.cpp, docs/design/JUDAS_DOSSIER.md).
+std::unique_ptr<Kit> makeJudasKit();
 
 // Server-side combat: turns player input into abilities and owns the damage
 // pipeline, projectiles, ground zones and timed callbacks. Kits, enemies and
@@ -554,6 +564,10 @@ class AbilitySystem {
   // Callbacks may damage or kill; iteration is over a snapshot of ids.
   void enemiesInCircle(float x, float y, float radius,
                        const std::function<void(Enemy&)>& fn);
+  // By distance on the screen, for picking a target or touching a body:
+  // nothing is drawn on the ground for it.
+  void enemiesNear(float x, float y, float radius,
+                   const std::function<void(Enemy&)>& fn);
   void enemiesInCone(float x, float y, float dirX, float dirY, float range,
                      float halfAngleDeg,
                      const std::function<void(Enemy&)>& fn);
@@ -617,6 +631,11 @@ class AbilitySystem {
   };
 
   uint32_t spawnProjectile(Projectile spec);
+  // Cuts enemy shots out of the air: every one within `radius` of (x, y) and
+  // inside the arc on the ground (Ground::inCone). They
+  // do not go off. Returns how many. Not from inside a projectile's callback.
+  int destroyEnemyProjectiles(float x, float y, float radius, float dirX,
+                              float dirY, float halfAngleDeg);
   uint32_t spawnZone(Zone spec);
   // A live zone by id (null once it has ended or is ending).
   const Zone* findZone(uint32_t zoneId) const;
@@ -981,7 +1000,10 @@ class AbilitySystem {
   AbilityContext makeContext(Player& player, float charge);
   void notifyGuardLost(bool targetIsEnemy, uint32_t targetId, float x,
                        float y, float prevented);
-  std::vector<uint32_t> enemyIdsNear(float x, float y, float radius) const;
+  // Touching the circle on the ground (Ground.h), or, for a shot in the
+  // air, a round one as wide up and down as across.
+  std::vector<uint32_t> enemyIdsNear(float x, float y, float radius,
+                                     bool inAir = false) const;
   // Let every kit in play take its share of damage aimed at a creature.
   float shareDamage(bool isEnemy, uint32_t targetId, float damage);
   // Who took how much of the last shareDamage for a hero (for credit).

@@ -9,6 +9,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
@@ -254,9 +255,12 @@ bool AbilitySystem::attackableTarget(const Player& player, AttackTarget& out) {
     out = AttackTarget{enemy->x, enemy->y, enemy->vx, enemy->vy, enemy->radius,
                        enemy->id};
   }
-  float reach = Arena::attackRange(player.characterId, player.resource) +
-                out.radius + Arena::Tuning::ATTACK_RANGE_SLACK;
-  if (length(out.x - player.x, out.y - player.y) <= reach) return true;
+  if (Arena::attackGap(player.characterId, player.resource, player.x, player.y,
+                       out.x, out.y, out.radius) <=
+      Arena::attackRange(player.characterId, player.resource) +
+          Arena::Tuning::ATTACK_RANGE_SLACK) {
+    return true;
+  }
   // Out of direct range: the kit may still reach it (Kade's mirror chains).
   Kit* kit = kitFor(player);
   return (player.controlFlags & ControlFlags::TargetMirror) == 0 && kit &&
@@ -413,6 +417,10 @@ void AbilitySystem::onEnemyDied(const Enemy& enemy, uint32_t killerId) {
   }
   // Before its effects go: some infusions read what it carried.
   Infusions::onEnemyDied(*this, enemy, killerId);
+  for (auto& [id, player] : players) {
+    if (player.characterId == 0) continue;
+    if (Kit* kit = kitFor(player)) kit->onEnemyDying(*this, player, enemy);
+  }
   effectManager->clearEntity(enemy.id, true);
   for (auto& [id, player] : players) {
     if (player.characterId == 0) continue;
@@ -2733,15 +2741,16 @@ void AbilitySystem::clampToWorld(float& x, float& y) const {
 // ---------------------------------------------------------------------------
 
 std::vector<uint32_t> AbilitySystem::enemyIdsNear(float x, float y,
-                                                  float radius) const {
+                                                  float radius,
+                                                  bool inAir) const {
   std::vector<uint32_t> ids;
   for (const auto& [id, enemy] : enemies->getEnemies()) {
     if (enemy.state == EnemyState::Dead) continue;
     if (enemy.isPrisoner()) continue;  // not an enemy (#108)
-    float reach = radius + enemy.radius;
-    float dx = enemy.x - x;
-    float dy = enemy.y - y;
-    if (dx * dx + dy * dy <= reach * reach) ids.push_back(id);
+    const bool in =
+        inAir ? length(enemy.x - x, enemy.y - y) <= radius + enemy.radius
+              : Ground::inCircle(x, y, radius, enemy.x, enemy.y, enemy.radius);
+    if (in) ids.push_back(id);
   }
   return ids;
 }
@@ -2754,51 +2763,39 @@ void AbilitySystem::enemiesInCircle(float x, float y, float radius,
   }
 }
 
+void AbilitySystem::enemiesNear(float x, float y, float radius,
+                                const std::function<void(Enemy&)>& fn) {
+  for (uint32_t id : enemyIdsNear(x, y, radius, true)) {
+    Enemy* enemy = findEnemy(id);
+    if (enemy && enemy->state != EnemyState::Dead) fn(*enemy);
+  }
+}
+
 void AbilitySystem::enemiesInCone(float x, float y, float dirX, float dirY,
                                   float range, float halfAngleDeg,
                                   const std::function<void(Enemy&)>& fn) {
-  float cosLimit = std::cos(halfAngleDeg * DEG_TO_RAD);
   for (uint32_t id : enemyIdsNear(x, y, range)) {
     Enemy* enemy = findEnemy(id);
     if (!enemy || enemy->state == EnemyState::Dead) continue;
-    float dx = enemy->x - x;
-    float dy = enemy->y - y;
-    float d = length(dx, dy);
-    // Anything overlapping the caster is always in the cone.
-    bool inside = d <= enemy->radius + 14.0f;
-    if (!inside) {
-      // Widen the cone by the enemy's angular size so edges feel fair.
-      float slack = std::atan2(enemy->radius, d);
-      float cosAngle = (dx * dirX + dy * dirY) / d;
-      float angle = std::acos(std::max(-1.0f, std::min(1.0f, cosAngle)));
-      inside = angle - slack <= halfAngleDeg * DEG_TO_RAD;
-      (void)cosLimit;
+    if (Ground::inCone(x, y, dirX, dirY, range, halfAngleDeg * DEG_TO_RAD,
+                       enemy->x, enemy->y, enemy->radius, 14.0f)) {
+      fn(*enemy);
     }
-    if (inside) fn(*enemy);
   }
 }
 
 void AbilitySystem::enemiesInLine(float x0, float y0, float x1, float y1,
                                   float halfWidth,
                                   const std::function<void(Enemy&)>& fn) {
-  float sx = x1 - x0;
-  float sy = y1 - y0;
-  float segLen2 = sx * sx + sy * sy;
-  float midX = (x0 + x1) / 2.0f;
-  float midY = (y0 + y1) / 2.0f;
-  float reach = std::sqrt(segLen2) / 2.0f + halfWidth;
-  for (uint32_t id : enemyIdsNear(midX, midY, reach)) {
+  const float reach = Ground::dist(x0, y0, x1, y1) / 2.0f + halfWidth;
+  for (uint32_t id :
+       enemyIdsNear((x0 + x1) / 2.0f, (y0 + y1) / 2.0f, reach)) {
     Enemy* enemy = findEnemy(id);
     if (!enemy || enemy->state == EnemyState::Dead) continue;
-    float t = 0.0f;
-    if (segLen2 > 0.001f) {
-      t = ((enemy->x - x0) * sx + (enemy->y - y0) * sy) / segLen2;
-      t = std::max(0.0f, std::min(1.0f, t));
+    if (Ground::inLine(x0, y0, x1, y1, halfWidth, enemy->x, enemy->y,
+                       enemy->radius)) {
+      fn(*enemy);
     }
-    float px = x0 + sx * t;
-    float py = y0 + sy * t;
-    float d = length(enemy->x - px, enemy->y - py);
-    if (d <= halfWidth + enemy->radius) fn(*enemy);
   }
 }
 
@@ -2806,10 +2803,10 @@ void AbilitySystem::playersInCircle(float x, float y, float radius,
                                     const std::function<void(Player&)>& fn) {
   for (auto& [id, player] : players) {
     if (player.isDead() || player.characterId == 0) continue;
-    float reach = radius + Arena::Tuning::PLAYER_RADIUS;
-    float dx = player.x - x;
-    float dy = player.y - y;
-    if (dx * dx + dy * dy <= reach * reach) fn(player);
+    if (Ground::inCircle(x, y, radius, player.x, player.y,
+                         Arena::Tuning::PLAYER_RADIUS)) {
+      fn(player);
+    }
   }
 }
 
@@ -2818,18 +2815,11 @@ void AbilitySystem::playersInCone(float x, float y, float dirX, float dirY,
                                   const std::function<void(Player&)>& fn) {
   for (auto& [id, player] : players) {
     if (player.isDead() || player.characterId == 0) continue;
-    float dx = player.x - x;
-    float dy = player.y - y;
-    float d = length(dx, dy);
-    if (d > range + Arena::Tuning::PLAYER_RADIUS) continue;
-    bool inside = d <= Arena::Tuning::PLAYER_RADIUS + 10.0f;
-    if (!inside) {
-      float slack = std::atan2(Arena::Tuning::PLAYER_RADIUS, d);
-      float cosAngle = (dx * dirX + dy * dirY) / d;
-      float angle = std::acos(std::max(-1.0f, std::min(1.0f, cosAngle)));
-      inside = angle - slack <= halfAngleDeg * DEG_TO_RAD;
+    if (Ground::inCone(x, y, dirX, dirY, range, halfAngleDeg * DEG_TO_RAD,
+                       player.x, player.y, Arena::Tuning::PLAYER_RADIUS,
+                       10.0f)) {
+      fn(player);
     }
-    if (inside) fn(player);
   }
 }
 
@@ -2854,7 +2844,7 @@ Enemy* AbilitySystem::nearestEnemy(float x, float y, float maxDistance) {
   float bestDist = maxDistance;
   for (auto& [id, enemy] : enemies->getEnemies()) {
     if (enemy.state == EnemyState::Dead) continue;
-    float d = length(enemy.x - x, enemy.y - y) - enemy.radius;
+    float d = Ground::gap(x, y, enemy.x, enemy.y, enemy.radius);
     if (d <= bestDist) {
       bestDist = d;
       best = &enemy;
@@ -2995,6 +2985,31 @@ void AbilitySystem::runTimers() {
   }
 }
 
+int AbilitySystem::destroyEnemyProjectiles(float x, float y, float radius,
+                                           float dirX, float dirY,
+                                           float halfAngleDeg) {
+  int cut = 0;
+  for (size_t i = 0; i < projectiles.size();) {
+    const Projectile& p = projectiles[i];
+    if (!p.fromEnemy ||
+        !Ground::inCone(x, y, dirX, dirY, radius, halfAngleDeg * DEG_TO_RAD,
+                        p.x, p.y, p.radius, 0.0f)) {
+      i++;
+      continue;
+    }
+    GameEventPacket end;
+    end.kind = GameEventKind::ProjectileEnd;
+    end.extraId = p.id;
+    end.x = p.x;
+    end.y = p.y;
+    emit(end);
+    fxBurst(p.x, p.y, 24.0f, VfxTheme::Steel);
+    projectiles.erase(projectiles.begin() + static_cast<std::ptrdiff_t>(i));
+    cut++;
+  }
+  return cut;
+}
+
 void AbilitySystem::updateProjectiles(float dtMs) {
   if (projectiles.empty()) return;
   float dt = dtMs / 1000.0f;
@@ -3068,7 +3083,7 @@ void AbilitySystem::updateProjectiles(float dtMs) {
           emit(turn);
           break;
         }
-        for (uint32_t id : enemyIdsNear(p.x, p.y, p.radius)) {
+        for (uint32_t id : enemyIdsNear(p.x, p.y, p.radius, true)) {
           if (std::find(p.alreadyHit.begin(), p.alreadyHit.end(), id) !=
               p.alreadyHit.end()) {
             continue;
@@ -3129,10 +3144,8 @@ void AbilitySystem::updateZones(float dtMs) {
       if (zone.onPlayerTick) {
         for (auto& [id, player] : players) {
           if (player.isDead()) continue;
-          float reach = zone.radius + Arena::Tuning::PLAYER_RADIUS * 0.5f;
-          float dx = player.x - zone.x;
-          float dy = player.y - zone.y;
-          if (dx * dx + dy * dy <= reach * reach) {
+          if (Ground::inCircle(zone.x, zone.y, zone.radius, player.x, player.y,
+                               Arena::Tuning::PLAYER_RADIUS * 0.5f)) {
             HealthLedger::DangerScope danger(zone.dangerId);
             zone.onPlayerTick(zone, player);
           }

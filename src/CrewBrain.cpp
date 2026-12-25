@@ -14,6 +14,7 @@
 #include "AbilitySystem.h"
 #include "ArenaData.h"
 #include "EffectManager.h"
+#include "Ground.h"
 #include "Logger.h"
 #include "MovementInput.h"
 #include "ObjectiveSystem.h"
@@ -28,6 +29,12 @@ namespace {
 
 float dist(float x0, float y0, float x1, float y1) {
   return std::hypot(x1 - x0, y1 - y0);
+}
+
+// In the light of a lantern at (x, y), as the server judges it.
+bool lit(float x, float y, float bodyX, float bodyY, float body) {
+  return Ground::inCircle(x, y, Arena::Tuning::ISAAC_LANTERN_RADIUS, bodyX,
+                          bodyY, body);
 }
 
 bool hostile(const Enemy &enemy) {
@@ -850,6 +857,7 @@ struct Harm {
   float halfWidth = 0.0f;
   float x = 0.0f, y = 0.0f, dirX = 1.0f, dirY = 0.0f;
   float radius = 0.0f, halfAngleDeg = 180.0f;
+  float body = Arena::Tuning::PLAYER_RADIUS;  // how much of the hero it judges
   float landsMs = 0.0f;
   uint8_t bossKind = 0;  // a boss tell's kind (31: a Flaying Sweep)
 };
@@ -857,22 +865,18 @@ struct Harm {
 // As the game's hit tests (AbilitySystem::playersInCircle, playersInCone,
 // a zone's tick) judge a hero at (px, py), with `margin` to spare.
 bool inHarm(const Harm &h, float px, float py, float margin) {
-  const float R = Arena::Tuning::PLAYER_RADIUS + margin;
-  const float dx = px - h.x, dy = py - h.y;
+  const float R = h.body + margin;
   if (h.line) {
-    const float along = dx * h.dirX + dy * h.dirY;
-    const float across = std::fabs(dx * h.dirY - dy * h.dirX);
-    return along >= -margin && along <= h.radius + margin &&
-           across <= h.halfWidth + margin + 4.0f;
+    // Started `margin` behind the tip, so it is as wide all round.
+    const Ground::Vec back = Ground::along(h.dirX, h.dirY, margin);
+    const float a = Ground::angle(h.dirX, h.dirY);
+    return Ground::inBand(
+        h.x - back.x, h.y - back.y, h.dirX, h.dirY, h.radius + 2.0f * margin,
+        h.halfWidth + Ground::extent(margin, -std::sin(a), std::cos(a)), px, py);
   }
-  const float d = std::hypot(dx, dy);
-  if (!h.cone) return d <= h.radius + R;
-  if (d > h.radius + R) return false;
-  if (d <= R + 10.0f) return true;
-  const float slack = std::atan2(R, d);
-  const float c = (dx * h.dirX + dy * h.dirY) / d;
-  const float angle = std::acos(std::max(-1.0f, std::min(1.0f, c)));
-  return angle - slack <= h.halfAngleDeg * 3.14159265f / 180.0f;
+  if (!h.cone) return Ground::inCircle(h.x, h.y, h.radius, px, py, R);
+  return Ground::inCone(h.x, h.y, h.dirX, h.dirY, h.radius,
+                        h.halfAngleDeg * Ground::PI / 180.0f, px, py, R, 10.0f);
 }
 
 // What the crew can see coming: mechanics winding up (not basic swings)
@@ -953,7 +957,8 @@ std::vector<Harm> harmsAround(const CrewBrain::Enemies &enemies,
       // A zone ticks on radius + half a hero (AbilitySystem::update).
       h.x = z.x;
       h.y = z.y;
-      h.radius = z.radius + Arena::Tuning::PLAYER_RADIUS * 0.5f;
+      h.radius = z.radius;
+      h.body = Arena::Tuning::PLAYER_RADIUS * 0.5f;
       out.push_back(h);
     }
   }
@@ -1007,12 +1012,15 @@ float CrewBrain::scoreSpot(const Player &me, Crew::Post post, float x, float y,
   // Spray): spread loosely around it, so no two heroes share a bearing
   // from it and a cone at one finds only that one.
   if (const Enemy *boss = activeBoss(enemies)) {
-    const float bx = x - boss->x, by = y - boss->y;
+    // Bearings on the ground, as the cone lies.
+    const Ground::Vec b = Ground::unfold(x - boss->x, y - boss->y);
+    const float bx = b.x, by = b.y;
     const float bl = std::hypot(bx, by);
     for (const auto &[id, p] : players) {
       if (id == me.id || !crewHero(p) || bl < 1.0f)
         continue;
-      const float ox = p.x - boss->x, oy = p.y - boss->y;
+      const Ground::Vec o = Ground::unfold(p.x - boss->x, p.y - boss->y);
+      const float ox = o.x, oy = o.y;
       const float ol = std::hypot(ox, oy);
       if (ol < 1.0f)
         continue;
@@ -1365,7 +1373,14 @@ bool CrewBrain::fightSpot(const Player &me, const Enemy &target, float range,
     break;
   }
   case Crew::Post::Melee: {
-    const float back = target.radius + std::min(range, 60.0f);
+    // 60 of ground from its edge, which is nearer above and below it.
+    const Ground::Vec on = Ground::unfold(axisX, axisY);
+    const float stretch = std::max(0.001f, std::hypot(on.x, on.y));
+    const float back = std::max(
+        target.radius + Arena::Tuning::PLAYER_RADIUS + 2.0f,
+        (Ground::extent(target.radius, on.x / stretch, on.y / stretch) +
+         std::min(range, 60.0f)) /
+            stretch);
     ix = target.x - axisX * back + px * side * 25.0f;
     iy = target.y - axisY * back + py * side * 25.0f;
     break;
@@ -1637,7 +1652,9 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
   }
   bb.set("hasTarget", target != nullptr);
   const float tDist =
-      target ? dist(me.x, me.y, target->x, target->y) - target->radius : 1e9f;
+      target ? Arena::attackGap(me.characterId, me.resource, me.x, me.y,
+                                target->x, target->y, target->radius)
+             : 1e9f;
   bb.set("tDist", static_cast<double>(tDist));
   bb.set("tCasting", target && target->channeling);
   bb.set("tBig", target && target->maxHealth >= 800.0f);
@@ -1694,7 +1711,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
           e.isPrisoner()) {
         continue;
       }
-      const float d = dist(me.x, me.y, e.x, e.y) - e.radius;
+      const float d = Ground::gap(me.x, me.y, e.x, e.y, e.radius);
       if (d <= reach)
         near++;
       // On the crew, in Chain Drag's grip but out of his swing: the pack
@@ -1751,7 +1768,9 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       hero->aims["outerCenter"] = hero->aims["target"];
     bb.set("crush", crush != nullptr);
     bb.set("allyMobbed", pained != nullptr);
-    bb.set("tInHookReach", tDist <= 2.0f * reach);
+    bb.set("tInHookReach",
+           target && dist(me.x, me.y, target->x, target->y) - target->radius <=
+                         2.0f * reach);
     if (loose)
       hero->aims["loose"] = {loose->x, loose->y};
     else
@@ -1783,9 +1802,9 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
         spread++;
       if (d <= 150.0f + e.radius)
         close++;
-      if (dist(e.x, e.y, bx, by) <= 120.0f + e.radius)
+      if (Ground::inCircle(bx, by, 120.0f, e.x, e.y, e.radius))
         nearBall++;
-      if (big && dist(e.x, e.y, me.propX, me.propY) <= bigR)
+      if (big && Ground::dist(e.x, e.y, me.propX, me.propY) <= bigR)
         nearBig++;
       if (e.targetPlayerId == me.id && d <= 260.0f) {
         onMe++;
@@ -1886,10 +1905,10 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       const Enemy &p = primedIt->second;
       primedInBlast =
           ball != MINA_BALL_GONE &&
-          dist(p.x, p.y, bx, by) <= MINA_BLAST_RADIUS +
+          Ground::dist(p.x, p.y, bx, by) <= MINA_BLAST_RADIUS +
                                         MINA_BLAST_RADIUS_PER_HEAT * heat +
                                         p.radius * 0.5f;
-      primedInBig = bigAway && dist(p.x, p.y, me.propX, me.propY) <=
+      primedInBig = bigAway && Ground::dist(p.x, p.y, me.propX, me.propY) <=
                                    bigR + p.radius * 0.5f;
     }
     bb.set("primed", primed);
@@ -1925,7 +1944,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       if (frac(p) < 0.8f) {
         if (d <= ISAAC_HEAL_RANGE)
           hurtNear++;
-        if (dist(p.x, p.y, lx, ly) <= ISAAC_LANTERN_RADIUS)
+        if (lit(lx, ly, p.x, p.y, Arena::Tuning::PLAYER_RADIUS))
           hurtInLight++;
       }
       if (d <= ISAAC_HEAL_RANGE && (!patient || frac(p) < frac(*patient)))
@@ -1985,26 +2004,25 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       };
       if (e.special == 1) {
         const float fx = std::cos(e.faceAngle), fy = std::sin(e.faceAngle);
-        const float cosHalf = std::cos(Inst::BREATH_HALF_DEG * 3.14159f / 180.0f);
         for (const auto &[pid, p] : players) {
           if (p.isDead() || p.characterId == 0)
             continue;
-          const float dx = p.x - e.x, dy = p.y - e.y;
-          const float d = std::hypot(dx, dy);
-          if (d <= Inst::BREATH_RANGE && (d < 1.0f || (dx * fx + dy * fy) / d >= cosHalf))
+          if (Ground::inCone(e.x, e.y, fx, fy, Inst::BREATH_RANGE,
+                             Inst::BREATH_HALF_DEG * Ground::PI / 180.0f, p.x,
+                             p.y, PLAYER_RADIUS, 10.0f))
             book(pid, Inst::BREATH_DAMAGE * mult);
         }
       } else if (e.special == 2) {
         for (const auto &[pid, p] : players) {
           if (!p.isDead() && p.characterId != 0 &&
-              dist(p.x, p.y, e.x, e.y) <= Inst::TOLL_RANGE)
+              Ground::inCircle(e.x, e.y, Inst::TOLL_RANGE, p.x, p.y, PLAYER_RADIUS))
             book(pid, Inst::TOLL_DAMAGE * mult);
         }
       } else if (e.special == 3) {
         // Unstable Pulse: everyone within its reach.
         for (const auto &[pid, p] : players) {
           if (!p.isDead() && p.characterId != 0 &&
-              dist(p.x, p.y, e.x, e.y) <= Inst::PULSE_RADIUS)
+              Ground::inCircle(e.x, e.y, Inst::PULSE_RADIUS, p.x, p.y, PLAYER_RADIUS))
             book(pid, Inst::PULSE_DAMAGE);
         }
       } else if (e.targetPlayerId != 0) {
@@ -2027,19 +2045,15 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
                            : t.kind == 1 ? Inst::JUG_SPRAY_DAMAGE
                                          : Inst::JUG_SLICK_DAMAGE) *
                           rate;
-        const float cosHalf =
-            std::cos(t.shape.halfAngleDeg * 3.14159f / 180.0f);
         for (const auto &[pid, p] : players) {
           if (p.isDead() || p.characterId == 0)
             continue;
-          if (t.kind != 3) {
-            const float dx = p.x - t.shape.x, dy = p.y - t.shape.y;
-            const float d = std::hypot(dx, dy);
-            if (d > t.shape.radius ||
-                (d >= 1.0f &&
-                 (dx * t.shape.dirX + dy * t.shape.dirY) / d < cosHalf))
-              continue;
-          }
+          if (t.kind != 3 &&
+              !Ground::inCone(t.shape.x, t.shape.y, t.shape.dirX, t.shape.dirY,
+                              t.shape.radius,
+                              t.shape.halfAngleDeg * Ground::PI / 180.0f, p.x,
+                              p.y, PLAYER_RADIUS, 10.0f))
+            continue;
           incoming[pid] += dmg;
           auto l = landIn.find(pid);
           landIn[pid] = l == landIn.end() ? t.windupMs : std::min(l->second, t.windupMs);
@@ -2057,7 +2071,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       if (amount < 0.2f * p.maxHealth)
         continue;
       spikeCount++;
-      if (me.linkId == 0 && dist(p.x, p.y, me.kitX, me.kitY) <= ISAAC_LANTERN_RADIUS)
+      if (me.linkId == 0 && lit(me.kitX, me.kitY, p.x, p.y, Arena::Tuning::PLAYER_RADIUS))
         spikeInLight++;
       if (dist(me.x, me.y, p.x, p.y) > ISAAC_HEAL_RANGE)
         continue;
@@ -2120,7 +2134,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
         continue;
       // In the light, a cleanse worth a Kindle: 8% of a bar or more.
       if (d >= 0.08f && me.linkId == 0 &&
-          dist(p.x, p.y, me.kitX, me.kitY) <= ISAAC_LANTERN_RADIUS)
+          lit(me.kitX, me.kitY, p.x, p.y, Arena::Tuning::PLAYER_RADIUS))
         dirtyInLight++;
       if (dist(me.x, me.y, p.x, p.y) <= ISAAC_HEAL_RANGE && d > dirtiest) {
         dirtiest = d;
@@ -2132,14 +2146,14 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     int enemiesInLight = 0;
     if (me.linkId == 0) {
       for (const auto &[eid, e] : enemies) {
-        if (hostile(e) && dist(e.x, e.y, me.kitX, me.kitY) <= ISAAC_LANTERN_RADIUS)
+        if (hostile(e) && lit(me.kitX, me.kitY, e.x, e.y, e.radius))
           enemiesInLight++;
       }
     }
     float kindleHeal = 0.0f;
     for (const auto &[pid, p] : players) {
       if (p.isDead() || p.characterId == 0 ||
-          dist(p.x, p.y, me.kitX, me.kitY) > ISAAC_LANTERN_RADIUS)
+          !lit(me.kitX, me.kitY, p.x, p.y, Arena::Tuning::PLAYER_RADIUS))
         continue;
       kindleHeal += std::min(me.propX, std::max(0.0f, p.maxHealth - p.health));
     }
@@ -2163,7 +2177,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     auto kindleAt = [&](float x, float y) {
       float v = 0.0f;
       for (const auto &[pid, p] : players) {
-        if (p.isDead() || p.characterId == 0 || dist(p.x, p.y, x, y) > ISAAC_LANTERN_RADIUS)
+        if (p.isDead() || p.characterId == 0 || !lit(x, y, p.x, p.y, Arena::Tuning::PLAYER_RADIUS))
           continue;
         v += std::min(me.propX, std::max(0.0f, p.maxHealth - p.health));
         if (storedSave && frac(p) < 0.8f)
@@ -2172,7 +2186,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
           v += 0.2f * p.maxHealth;
       }
       for (const auto &[eid, e] : enemies) {
-        if (hostile(e) && dist(e.x, e.y, x, y) <= ISAAC_LANTERN_RADIUS)
+        if (hostile(e) && lit(x, y, e.x, e.y, e.radius))
           v += ISAAC_KINDLE_SMITE_SHARE * me.propX / 3.0f;
       }
       return v;
@@ -2180,12 +2194,12 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     auto restAt = [&](float x, float y) {
       float v = 0.0f;
       for (const auto &[eid, e] : enemies) {
-        if (hostile(e) && dist(e.x, e.y, x, y) <= ISAAC_LANTERN_RADIUS)
+        if (hostile(e) && lit(x, y, e.x, e.y, e.radius))
           v += 1.0f;
       }
       for (const auto &[pid, p] : players) {
         if (!p.isDead() && p.characterId != 0 &&
-            dist(p.x, p.y, x, y) <= ISAAC_LANTERN_RADIUS)
+            lit(x, y, p.x, p.y, Arena::Tuning::PLAYER_RADIUS))
           v += 0.5f + 2.0f * (1.0f - frac(p));
       }
       return v;
@@ -2245,7 +2259,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       int n = 0;
       for (const auto &[pid, p] : players) {
         if (!p.isDead() && p.characterId != 0 &&
-            dist(p.x, p.y, x, y) <= ISAAC_LANTERN_RADIUS && heavy(pid))
+            lit(x, y, p.x, p.y, Arena::Tuning::PLAYER_RADIUS) && heavy(pid))
           n++;
       }
       return n;
@@ -2364,7 +2378,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
         continue;
       const bool reach =
           dist(me.x, me.y, p.x, p.y) <= ISAAC_HEAL_RANGE - 20.0f ||
-          dist(lx, ly, p.x, p.y) <= ISAAC_LANTERN_RADIUS - 20.0f;
+          Ground::dist(lx, ly, p.x, p.y) <= ISAAC_LANTERN_RADIUS - 20.0f;
       const bool better = !fallen || (reach && !fallenReach) ||
                           (reach == fallenReach && pid == tank);
       if (better) {
@@ -2416,7 +2430,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
     bb.set("lanternHolds",
            (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT | ISAAC_STORED_LAST_LIGHT_BIT)) != 0);
     bb.set("dangerInLight", danger && me.linkId == 0 &&
-                                dist(danger->x, danger->y, lx, ly) <= ISAAC_LANTERN_RADIUS);
+                                lit(lx, ly, danger->x, danger->y, Arena::Tuning::PLAYER_RADIUS));
     bb.set("hurtInLight", static_cast<double>(hurtInLight));
     bb.set("stored", (me.kitMode & (ISAAC_STORED_SANCTUARY_BIT |
                                     ISAAC_STORED_LAST_LIGHT_BIT)) != 0);
@@ -2499,7 +2513,7 @@ bool CrewBrain::rotate(const Player &me, const Players &players,
       (me.kitMode & Arena::Tuning::ISAAC_STORED_CLEANSE_BIT) != 0) {
     for (const auto &[pid, p] : players) {
       if (!p.isDead() && p.characterId != 0 &&
-          dist(p.x, p.y, me.kitX, me.kitY) <= Arena::Tuning::ISAAC_LANTERN_RADIUS)
+          lit(me.kitX, me.kitY, p.x, p.y, Arena::Tuning::PLAYER_RADIUS))
         hero->cleansedMs[pid] = 10000.0f;
     }
   }

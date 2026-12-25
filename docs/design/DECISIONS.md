@@ -21,6 +21,70 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: Ground shapes hit where they are drawn, all of them
+- **Decision:** circles, cones and lines on the ground are drawn lying flat,
+  and they hit exactly that flat shape: a radius of r reaches r left and right
+  and r/2 up and down. It covers hero abilities, enemy and boss attacks,
+  infusions, objectives, field stations, the roof turrets, the ship's own
+  rings and the CPU crew's dodging. The flat shape is tested against the round
+  body, so touching the edge counts. Projectiles, explosions, movement and
+  body collision still use screen distance. **Ship rings, 1.5x longer so they
+  clear the hull:** safe ring 630 / 720 / 840 by tier (was 420 / 480 / 560),
+  scrap drop-off 450 (was 300), finale shield 1425 (was 950). The lobby leash
+  is the first safe ring, as before. **Hero areas, about 15% longer:** the
+  instance crew's (Volgore, Isaac, Mina, Zephyr) and the frost shatter.
+- **Pillars:** Clarity: the shape on the floor is the shape that hurts, with
+  no exceptions to learn.
+- **Why:** Noah's playtest: flat circles and cones did not look like they were
+  on the ground, and the targeting should match the drawing. Then: "everything
+  should project onto the real ground of the game", and "sure, can widen their
+  areas a bit", since a flat area covers half the height it did. Over 80 sim
+  runs on the same seeds, round / flat / flat and wider: wins 70 / 64 / 73,
+  deaths a run 1.00 / 1.15 / 0.46, damage per second Mina 228 / 204 / 218,
+  Volgore 119 / 111 / 108, Zephyr 102 / 92 / 96, Isaac 93 / 87 / 91. The
+  difference in wins could be chance. Fewer deaths probably come from Isaac's
+  wider lantern; that was not tested on its own. The ship's rings hold about
+  as much ground as before, but 1.5x wider and three quarters as tall.
+- **Status:** Accepted (requested by a human). The 15% and the ring sizes are
+  mine and need review. Other heroes' areas are flat but not widened yet:
+  they are not in the crew the sims measure.
+- **Where:** `include/Ground.h`, `layOnGround` in `include/ArenaDraw.h`,
+  `SHIP_*` in `include/ArenaData.h`, `tests/test_ground.cpp`,
+  `tests/test_crew_dodge.cpp`
+
+## 2026-12-24: Judas, the Fallen Ronin: all twelve buttons and his auto
+- **Decision:** Judas is playable with the Art of the Draw, every button in
+  Noah's dossier and Shift row, and an auto attack: he strikes with the hilt
+  or the sheathed sword, taking turns, only between techniques, with no
+  Mastery and no global cooldown. Where the design gives no rule, the
+  prototype picks one: Shift+Q also draws, so Shift can stay held; Still Water
+  only works while preparing, and is worth at least a golden draw; Unmoved
+  roots him for 1.5 s, takes 60% off, and a stun or dash ends it with no
+  answer; Drift is refused during Moment of Silence and Unmoved; Parting
+  Heaven has no reflection; Inherit splits what is owed among up to 4 enemies,
+  keeps each owner's name on the damage and never copies it. All his areas lie
+  flat on the ground and are about 15% wider, like the instance crew's.
+- **Pillars:** Comradery: he cashes in allies' wounds and the damage stays
+  theirs, and Parting Heaven covers whoever stands beside him. Creative
+  Builds: any kit that wounds or poisons feeds him. Strategic Crunch: early,
+  golden, late or full is a choice on every cast. Clarity: a draw bar over his
+  head with the golden window marked.
+- **Why:** all damage, ranges and most cooldowns are placeholders; the
+  dossier has none. F's cooldown is 5.5 s, not the 6 s the dossier recommends:
+  6 fits its 8 s cycle with nothing to spare, so one late tick lost a whole
+  Sever. Works against Clarity for now: he has no art, ability icons or wound
+  preview on enemy health bars. Unmoved could tread on Defenders; its long
+  cooldown and root are there for that.
+- **Sims (40 runs a seat, CPU crew, instance route):** in Mina's seat 34 of 40
+  won, 0.98 deaths a run, Judas 273 damage per second. In Zephyr's seat 30 of
+  40 won, 1.50 deaths, 189 damage per second. The usual crew on the same
+  branch wins 73 of 80 with 0.46 deaths, and Mina does 218. So he hits hardest
+  of anyone in her seat and the crew still dies more. Nothing was tuned.
+- **Status:** Built, needs review. The auto is Noah's idea; its numbers are
+  not.
+- **Where:** `src/JudasKit.cpp`, `include/config/JudasConfig.h`,
+  `src/JudasPilot.cpp`, `tests/test_judas_kit.cpp`
+
 ## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
 - **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the
   browser build, a hosted server and the balance sim. It ships untuned. The

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "Ground.h"
 #include "Effect.h"
 
 // Shared (client + server) game data for the playable prototype: genera,
@@ -337,6 +338,18 @@ float volgoreReach(uint8_t resource);
 inline bool hasAutoAttack(uint32_t characterId) {
   return attackRange(characterId) > 0.0f;
 }
+// A swing reaches along the ground, like the shape it hits with (Ground.h).
+// A thrown or fired auto flies as far up the screen as across it.
+inline bool swingsOnGround(uint32_t characterId, uint8_t resource = 0) {
+  return attackRange(characterId, resource) < 200.0f;
+}
+// From (x, y) to the near side of a body, as this hero's auto measures it.
+inline float attackGap(uint32_t characterId, uint8_t resource, float x,
+                       float y, float bodyX, float bodyY, float body) {
+  return swingsOnGround(characterId, resource)
+             ? Ground::gap(x, y, bodyX, bodyY, body)
+             : std::hypot(bodyX - x, bodyY - y) - body;
+}
 // Attack-move is a cast for this hero right now (its LMB press goes to
 // Kit::primaryPress with the clicked point as the aim) instead of a walk:
 // Kade sets a mirror there; El Presidente, holding a foe, throws it there.
@@ -371,6 +384,7 @@ constexpr uint32_t Valthor = 17;
 constexpr uint32_t Volgore = 18;
 constexpr uint32_t Wade = 19;
 constexpr uint32_t Zephyr = 20;
+constexpr uint32_t Judas = 21;
 }  // namespace CharacterId
 
 // Nyx's mirrored state (Player::kitMode): the swarm in the low nibble, Nyx
@@ -454,7 +468,8 @@ struct ChainPoint {
 // Kade's shots ricochet through his mirrors on their own. The fewest-hop
 // chain from (sx, sy) through `mirrors` to a target at (tx, ty) of radius
 // `targetRadius`, every hop at most `reach` long (the last one to the
-// target's edge). Fills `path` with mirror indices, in order. False if no
+// target's edge). From a mirror the reach lies on the ground, as its ring is
+// drawn. Fills `path` with mirror indices, in order. False if no
 // chain gets there. The server (range and the shot) and the client (when to
 // stop walking, the hover preview) both use this, so they agree.
 inline bool mirrorChain(float sx, float sy, float tx, float ty,
@@ -462,30 +477,27 @@ inline bool mirrorChain(float sx, float sy, float tx, float ty,
                         float reach, std::vector<int>& path) {
   path.clear();
   const int n = static_cast<int>(mirrors.size());
-  auto within = [](float x0, float y0, float x1, float y1, float r) {
-    float dx = x1 - x0, dy = y1 - y0;
-    return dx * dx + dy * dy <= r * r;
-  };
   // Breadth first: from him to the mirrors he reaches, mirror to mirror.
   std::vector<int> from(n, -2);  // -2 unseen, -1 reached from him
   std::vector<int> queue;
   for (int i = 0; i < n; i++) {
-    if (within(sx, sy, mirrors[i].x, mirrors[i].y, reach)) {
+    if (std::hypot(mirrors[i].x - sx, mirrors[i].y - sy) <= reach) {
       from[i] = -1;
       queue.push_back(i);
     }
   }
   for (size_t q = 0; q < queue.size(); q++) {
     int i = queue[q];
-    if (within(mirrors[i].x, mirrors[i].y, tx, ty, reach + targetRadius)) {
+    if (Ground::inCircle(mirrors[i].x, mirrors[i].y, reach, tx, ty,
+                         targetRadius)) {
       for (int at = i; at >= 0; at = from[at]) path.push_back(at);
       std::reverse(path.begin(), path.end());
       return true;
     }
     for (int j = 0; j < n; j++) {
       if (from[j] != -2) continue;
-      if (within(mirrors[i].x, mirrors[i].y, mirrors[j].x, mirrors[j].y,
-                 reach)) {
+      if (Ground::dist(mirrors[i].x, mirrors[i].y, mirrors[j].x,
+                       mirrors[j].y) <= reach) {
         from[j] = i;
         queue.push_back(j);
       }
@@ -938,7 +950,7 @@ constexpr float ROUND_SECONDS[ROUND_COUNT] = {150.0f, 165.0f, 180.0f};
 constexpr float ZONE_START_RADIUS[ROUND_COUNT] = {2000.0f, 2500.0f, 2900.0f};
 // The finale only: the boss arena's shield, deadly outside.
 constexpr float ZONE_DAMAGE_PER_SECOND = 0.05f;  // fraction of max health
-constexpr float BOSS_ZONE_RADIUS = 950.0f;
+constexpr float BOSS_ZONE_RADIUS = 1425.0f;  // on the ground
 // Juggernaut (issue #111): a Striker's hits cut its hide in full; anyone
 // else's glance off for this share of the damage unless it is staggered
 // (stunned, grappled or in the air). Once nobody has hit it for
@@ -1301,8 +1313,10 @@ constexpr int SHIP_TIER_COST[SHIP_TIER_COUNT] = {0, 30, 50};
 constexpr float SHIP_TIER_MAX_HEALTH[SHIP_TIER_COUNT] = {1500.0f, 2000.0f,
                                                          2600.0f};
 // "Inside for the night", and where standing heals you.
-constexpr float SHIP_TIER_SAFE_RADIUS[SHIP_TIER_COUNT] = {420.0f, 480.0f,
-                                                          560.0f};
+// Ground lengths (Ground.h), like every ring round the ship: half of it up
+// and down the screen, so they are 1.5x what they were when drawn round.
+constexpr float SHIP_TIER_SAFE_RADIUS[SHIP_TIER_COUNT] = {630.0f, 720.0f,
+                                                          840.0f};
 // Standing by the ship patches you up (fraction of max health a second),
 // at the cost of time on the clock.
 // In the lobby the crew waits at the wreck: nobody walks out of the
@@ -1317,7 +1331,8 @@ constexpr float SHIP_START_HEALTH = SHIP_TIER_MAX_HEALTH[0] * 0.35f;
 // side of its centre): these reach just past its hull.
 constexpr float SHIP_RADIUS = 240.0f;  // enemies attack inside this
 // Walk anything you are hauling (scrap, a probe) inside this to deliver it.
-constexpr float SHIP_DROP_RADIUS = 300.0f;
+// 225 px down the screen: past the hull (about 187) with room to stand.
+constexpr float SHIP_DROP_RADIUS = 450.0f;
 constexpr float SHIP_REPAIR_PER_SCRAP = 18.0f;
 
 // Roof turrets. Each Derelict Turret objective the crew repairs stands one
@@ -1412,9 +1427,9 @@ constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
 constexpr float DEFENDER_PLATE = 0.5f;
 // Volgore (MPLUS_SPIKE.md). Pain p: missing health (0..1); in the red,
 // 1 + how full the red bar is (up to 2).
-constexpr float VOLGORE_REACH_MIN = 110.0f;  // at full health
-constexpr float VOLGORE_REACH_MAX = 250.0f;  // near death and in the red
-constexpr float VOLGORE_AUTO_RANGE = 110.0f;  // the auto: fixed, not Reach
+constexpr float VOLGORE_REACH_MIN = 125.0f;  // at full health
+constexpr float VOLGORE_REACH_MAX = 290.0f;  // near death and in the red
+constexpr float VOLGORE_AUTO_RANGE = 125.0f;  // the auto: fixed, not Reach
 constexpr int VOLGORE_AUTO_FURY = 5;          // Fury per auto that lands
 constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;    // +120% at p = 1
 constexpr float VOLGORE_SPEED_PER_PAIN = 0.5f;     // +50% attack speed at p = 1
@@ -1454,7 +1469,7 @@ constexpr float OFF_BALANCE_HEAVY_MS = 5000.0f;
 // The Playmaker sets the pack up; the Striker cashes it.
 constexpr float SHATTER_DAMAGE = 25.0f;        // the broken enemy
 constexpr float SHATTER_SPLASH_DAMAGE = 10.0f; // each mob around it
-constexpr float SHATTER_RADIUS = 160.0f;
+constexpr float SHATTER_RADIUS = 185.0f;
 constexpr float SHATTER_OPENING_MS = 2000.0f;
 constexpr float WINDED_DAMAGE = 0.85f;     // its hits
 constexpr float WINDED_ATTACK_RATE = 0.8f;  // its windups and recovery
@@ -1496,7 +1511,8 @@ constexpr float ISAAC_COMBAT_MS = 5000.0f;
 constexpr float ISAAC_DEVOTION_MAX = 5.0f;
 constexpr float ISAAC_LIGHT_MAX = 225.0f;  // was 150 (a human, 2026-12-10)
 // 330: 1.5x the first 220 (a human, 2026-12-09: "a bit too tiny").
-constexpr float ISAAC_LANTERN_RADIUS = 330.0f;
+// 380: +15% when it went flat on the ground (a human, 2026-12-24).
+constexpr float ISAAC_LANTERN_RADIUS = 380.0f;
 constexpr float ISAAC_LANTERN_REACH = 520.0f;   // how far he throws it
 // Kindle burns each enemy in the light for this share of its Light.
 constexpr float ISAAC_KINDLE_SMITE_SHARE = 0.2f;
@@ -1526,10 +1542,10 @@ constexpr float MINA_PENALTY_DAMAGE = 30.0f;
 constexpr float MINA_PENALTY_PER_HEAT = 12.0f;
 constexpr float MINA_EXECUTE_BELOW = 0.4f;
 constexpr float MINA_EXECUTE_MULT = 2.5f;
-constexpr float MINA_BLAST_RADIUS = 70.0f;
-constexpr float MINA_BLAST_RADIUS_PER_HEAT = 9.0f;
-constexpr float MINA_BIG_RADIUS = 140.0f;  // the Big One
-constexpr float MINA_BIG_RADIUS_PER_HEAT = 10.0f;
+constexpr float MINA_BLAST_RADIUS = 80.0f;
+constexpr float MINA_BLAST_RADIUS_PER_HEAT = 10.5f;
+constexpr float MINA_BIG_RADIUS = 160.0f;  // the Big One
+constexpr float MINA_BIG_RADIUS_PER_HEAT = 11.5f;
 constexpr uint8_t MINA_BALL_MASK = 0x07;
 constexpr uint8_t MINA_BALL_FEET = 0;       // at her feet: hers to kick
 constexpr uint8_t MINA_BALL_FLYING = 1;     // out, bouncing head to head
@@ -1547,6 +1563,27 @@ constexpr uint8_t MINA_DIVE_BIT = 0x40;
 constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
+// Judas, the Fallen Ronin (docs/design/JUDAS_DOSSIER.md; numbers in
+// include/config/JudasConfig.h). Replicated: Mastery stacks in resource, how
+// far through the phase he is in kitMeter (0-200), the golden window as
+// shares of the cast in kitX and kitY, the ms until a Mastery stack drops in
+// propX, Passing Cut charges in propY, and in kitMode the phase (low three
+// bits) with the slot being prepared or sheathed above it.
+enum class JudasPhase : uint8_t {
+  Idle,
+  Preparing,
+  Sheathing,
+  Silence,
+  Unmoved
+};
+constexpr uint8_t judasMode(JudasPhase phase, int slot) {
+  return static_cast<uint8_t>(static_cast<uint8_t>(phase) | (slot << 3));
+}
+constexpr JudasPhase judasPhase(uint8_t kitMode) {
+  return static_cast<JudasPhase>(kitMode & 0x07);
+}
+constexpr int judasSlot(uint8_t kitMode) { return kitMode >> 3; }
+
 // Wade, the Boxer (docs/design/wade-kit.md; numbers in
 // include/config/WadeConfig.h). Replicated: gas in resource (0-100),
 // momentum + 100 in kitMeter (0 back foot ... 200 on top), fatigue (0-1) in

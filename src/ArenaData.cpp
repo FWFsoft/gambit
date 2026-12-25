@@ -11,6 +11,7 @@
 
 #include "TalentTuning.h"
 #include "Text.h"
+#include "config/JudasConfig.h"
 #include "config/WadeConfig.h"
 
 namespace Arena {
@@ -768,6 +769,51 @@ static const KitInfo KITS[] = {
           "assets/ui/abilities/wade_sf_go_to_the_corner.png"},
      },
      "assets/ui/abilities/wade_passive.png"},
+    // Twelve-slot (docs/design/JUDAS_DOSSIER.md): the Fallen Ronin. Numbers
+    // in include/config/JudasConfig.h. The kit runs its own preparations, so
+    // none of these has a cast time here.
+    {CharacterId::Judas,
+     "Judas",
+     "kit.judas.title",
+     Archetype::Striker,
+     215.0f,
+     262.0f,
+     "kit.judas.passive.name",
+     "kit.judas.passive.desc",
+     {
+         {"kit.judas.ability0.name", "kit.judas.ability0.desc",
+          Config::Judas::HILT_SWING_MS,
+          AbilityMode::Tap, 0.0f},
+         {"kit.judas.ability1.name", "kit.judas.ability1.desc",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.judas.ability2.name", "kit.judas.ability2.desc",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.judas.ability3.name", "kit.judas.ability3.desc",
+          Config::Judas::CROSSCUT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
+     },
+     true,
+     {
+         {}, // 4: the infusion core (not keyed on this layout yet)
+         {"kit.judas.ability5.name", "kit.judas.ability5.desc",
+          Config::Judas::PARTING_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.judas.ability6.name", "kit.judas.ability6.desc",
+          Config::Judas::EIGHT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.judas.ability7.name", "kit.judas.ability7.desc",
+          Config::Judas::INHERIT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false},
+         {"kit.judas.ability8.name", "kit.judas.ability8.desc",
+          Config::Judas::SILENCE_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
+         {}, // 9: Flash (not keyed on this layout yet)
+         {"kit.judas.ability10.name", "kit.judas.ability10.desc",
+          0.0f, AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.judas.ability11.name", "kit.judas.ability11.desc",
+          Config::Judas::SEVER_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.judas.ability12.name", "kit.judas.ability12.desc",
+          Config::Judas::UNMOVED_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false},
+         {"kit.judas.ability13.name", "kit.judas.ability13.desc",
+          Config::Judas::DRIFT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false},
+         {"kit.judas.ability14.name", "kit.judas.ability14.desc",
+          Config::Judas::STILL_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false},
+     }},
     {CharacterId::Fagan,
      "Fagan",
      "kit.fagan.title",
@@ -1110,6 +1156,8 @@ float attackRange(uint32_t characterId, uint8_t resource) {
       return 100.0f;  // Lower Limb Devastation, 120
     case CharacterId::Wade:
       return Config::Wade::PAW_REACH - 10.0f; // the Pawing Jab
+    case CharacterId::Judas:
+      return Config::Judas::HILT_REACH - 10.0f; // the hilt strike
     case CharacterId::Presidente:
       // Lucha Libre grabs at arm's length; Látigo throws from range.
       return resource >= 200 ? 360.0f : 60.0f;
