@@ -528,6 +528,14 @@ void ImGui_ImplOpenGL3_NewFrame() {
   if (!bd->FontTexture) ImGui_ImplOpenGL3_CreateFontsTexture();
 }
 
+// Gambit: see ImGui_ImplOpenGL3_SetViewportOffset in the header.
+static int g_ViewportOffsetX = 0;
+static int g_ViewportOffsetY = 0;
+void ImGui_ImplOpenGL3_SetViewportOffset(int x, int y) {
+  g_ViewportOffsetX = x;
+  g_ViewportOffsetY = y;
+}
+
 static void ImGui_ImplOpenGL3_SetupRenderState(ImDrawData* draw_data,
                                                int fb_width, int fb_height,
                                                GLuint vertex_array_object) {
@@ -564,7 +572,8 @@ static void ImGui_ImplOpenGL3_SetupRenderState(ImDrawData* draw_data,
   // Our visible imgui space lies from draw_data->DisplayPos (top left) to
   // draw_data->DisplayPos+data_data->DisplaySize (bottom right). DisplayPos is
   // (0,0) for single viewport apps.
-  GL_CALL(glViewport(0, 0, (GLsizei)fb_width, (GLsizei)fb_height));
+  GL_CALL(glViewport(g_ViewportOffsetX, g_ViewportOffsetY, (GLsizei)fb_width,
+                     (GLsizei)fb_height));
   float L = draw_data->DisplayPos.x;
   float R = draw_data->DisplayPos.x + draw_data->DisplaySize.x;
   float T = draw_data->DisplayPos.y;
@@ -783,9 +792,10 @@ void ImGui_ImplOpenGL3_RenderDrawData(ImDrawData* draw_data) {
         if (clip_max.x <= clip_min.x || clip_max.y <= clip_min.y) continue;
 
         // Apply scissor/clipping rectangle (Y is inverted in OpenGL)
-        GL_CALL(glScissor((int)clip_min.x, (int)((float)fb_height - clip_max.y),
-                          (int)(clip_max.x - clip_min.x),
-                          (int)(clip_max.y - clip_min.y)));
+        GL_CALL(glScissor(
+            g_ViewportOffsetX + (int)clip_min.x,
+            g_ViewportOffsetY + (int)((float)fb_height - clip_max.y),
+            (int)(clip_max.x - clip_min.x), (int)(clip_max.y - clip_min.y)));
 
         // Bind texture, Draw
         GL_CALL(

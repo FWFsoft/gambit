@@ -9,11 +9,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include <cstdio>
-#include <cstring>
 #include <vector>
 
 #ifndef __EMSCRIPTEN__
@@ -21,6 +21,7 @@
 #endif
 
 #include "GameStateManager.h"
+#include "Letterbox.h"
 #include "Logger.h"
 #include "OpenGLUtils.h"
 #include "PresentationLayer.h"
@@ -149,9 +150,9 @@ void RenderSystem::onRender(const RenderEvent& e) {
     ground.setOrigin(ground.absoluteLiftAt(localPlayer.x, localPlayer.y));
   }
   if (camera->isFollowing()) {
-    float lift = tiledMap ? tiledMap->terrain().liftAt(localPlayer.x,
-                                                       localPlayer.y)
-                          : 0.0f;
+    float lift = tiledMap
+                     ? tiledMap->terrain().liftAt(localPlayer.x, localPlayer.y)
+                     : 0.0f;
     camera->follow(localPlayer.x, localPlayer.y - lift);
   }
 
@@ -162,7 +163,9 @@ void RenderSystem::onRender(const RenderEvent& e) {
   // Night sky beyond the map. The scene's alpha is its emissive mask (what
   // blooms), so it starts at 0 and the floor must not write to it.
   glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-  const float dark = tiledMap && tiledMap->terrain().isDeep() ? 0.4f : 1.0f;  // LookStudy "rooms"
+  const float dark = tiledMap && tiledMap->terrain().isDeep()
+                         ? 0.4f
+                         : 1.0f;  // LookStudy "rooms"
   glClearColor(Config::Look::VOID_R * dark, Config::Look::VOID_G * dark,
                Config::Look::VOID_B * dark, lookOn ? 0.0f : 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
@@ -440,8 +443,8 @@ void RenderSystem::drawShip(float worldX, float worldY) {
   constexpr float SHIP_H = 96.0f;
 
   spriteRenderer->draw(*shipTexture, static_cast<float>(screenX) - SHIP_W / 2,
-                       static_cast<float>(screenY) - SHIP_H / 2, SHIP_W,
-                       SHIP_H, 1.0f, 1.0f, 1.0f, 1.0f);
+                       static_cast<float>(screenY) - SHIP_H / 2, SHIP_W, SHIP_H,
+                       1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 void RenderSystem::drawHealthBar(int x, int y, float health, float maxHealth) {
@@ -608,7 +611,8 @@ bool writeFastPng(const std::string& path, const uint8_t* rgba, int width,
     if (size > 0) std::fwrite(data, 1, size, f);
     std::fwrite(tail, 1, 4, f);
   };
-  static const uint8_t SIGNATURE[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+  static const uint8_t SIGNATURE[8] = {0x89, 'P',  'N',  'G',
+                                       '\r', '\n', 0x1A, '\n'};
   std::fwrite(SIGNATURE, 1, 8, f);
   uint8_t ihdr[13];
   be32(ihdr, static_cast<uint32_t>(width));
@@ -649,9 +653,20 @@ void RenderSystem::captureScreenshot(const std::string& path) {
       height = drawH;
     }
   }
+  // Just the picture: full screen on another shape has bars around it.
+  int readX = 0, readY = 0;
+  const Letterbox::Rect box = Letterbox::rect();
+  if (box.w > 0 && box.h > 0 && box.x + box.w <= width &&
+      box.y + box.h <= height) {
+    readX = box.x;
+    readY = box.y;
+    width = box.w;
+    height = box.h;
+  }
 
   std::vector<uint8_t> pixels(width * height * 4);
-  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+  glReadPixels(readX, readY, width, height, GL_RGBA, GL_UNSIGNED_BYTE,
+               pixels.data());
 
   // Create SDL surface from pixel data
   SDL_Surface* surface =
@@ -693,8 +708,8 @@ void RenderSystem::captureScreenshot(const std::string& path) {
   // This prevents race conditions where readers get partial/corrupt files
   std::string tempPath = path + ".tmp";
 #ifndef __EMSCRIPTEN__
-  const bool saved = writeFastPng(tempPath, dstPixels, width, height,
-                                  flipped->pitch);
+  const bool saved =
+      writeFastPng(tempPath, dstPixels, width, height, flipped->pitch);
 #else
   const bool saved = IMG_SavePNG(flipped, tempPath.c_str()) == 0;
 #endif
