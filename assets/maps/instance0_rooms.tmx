@@ -38518,5 +38518,8 @@ eNrs3cty40YSQFH+tEVA8/OzsSM8Pd0igHplZp3FWdktiSiQEbyRVfh6vV5fAAAAAAAAAAAAAAAAAAAA
     <object id="4710" name="boss3_reveal" x="8002.5" y="27490.0">
       <point />
     </object>
+    <object id="4711" name="Den door" x="797.5" y="9560.0">
+      <point />
+    </object>
   </objectgroup>
 </map>

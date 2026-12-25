@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "TerrainGrid.h"
@@ -18,9 +19,17 @@
 // collision, spawns or the map file.
 namespace LookStudy {
 
+// What the loaded map asks for. Call once the map is known and before
+// anything draws: the answers below are read once and kept.
+inline std::string mapLook;
+inline void useMap(const std::string& path) {
+  mapLook = path.find("instance0_rooms") != std::string::npos
+                ? "rooms,value,floor,story,air"
+                : "";
+}
 inline bool on(const char* name) {
   const char* v = std::getenv("GAMBIT_LOOK");
-  return v && std::strstr(v, name) != nullptr;
+  return std::strstr(v ? v : mapLook.c_str(), name) != nullptr;
 }
 // Screenshots only: GAMBIT_START_AT moves the ship with the crew, so a yard
 // shot would show a wreck that is not there in play.

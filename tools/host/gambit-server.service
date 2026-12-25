@@ -1,6 +1,6 @@
 # Installed to /etc/systemd/system/gambit-server.service by tools/host/setup.sh.
 # Runs the game server exactly as an Instance 0 playtest host starts it:
-#   ./Server --instance        (map assets/maps/instance0.tmx, UDP port 1234)
+#   ./Server --instance        (map assets/maps/instance0_rooms.tmx, UDP port 1234)
 # The server loads assets/ relative to its working directory, so the working
 # directory is the release folder that holds both Server and assets/.
 [Unit]

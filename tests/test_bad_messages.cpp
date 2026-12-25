@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "MapSelectionState.h"
 #include "CollisionSystem.h"
 #include "EventBus.h"
 #include "InMemoryChannel.h"
@@ -51,7 +52,7 @@ struct Harness {
     server = std::make_unique<NetworkServer>(
         std::make_unique<InMemoryServerTransport>(channel));
     server->initialize("test", 0);
-    const bool loaded = map.load("assets/maps/instance0.tmx");
+    const bool loaded = map.load(INSTANCE_MAP);
     assert(loaded);
     collision = std::make_unique<CollisionSystem>(map.getCollisionShapes(),
                                                   &map.terrain());

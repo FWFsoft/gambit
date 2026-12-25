@@ -549,6 +549,9 @@ def main():
     for m in L.MARKERS:
         if m["name"] == "boss1_reveal":
             m["x"], m["y"] = S.xy(81, 102)
+    # The server judges "through the door" from this point toward boss1_reveal.
+    _n, p, q = GATES[0]
+    L.MARKERS.append(dict(name="Den door", x=(p[0] + q[0]) / 2, y=(p[1] + q[1]) / 2, segment=1))
     D.set_pieces = dressing
     G.write(w, OUT)
     text = OUT.read_text()

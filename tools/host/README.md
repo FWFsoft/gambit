@@ -54,7 +54,7 @@ a long wait; later runs reuse the cache in `~/.cache/gambit-host`.
 What you get:
 
 - The server runs as `./Server --instance` (an Instance 0 run, map
-  `assets/maps/instance0.tmx`, UDP port 1234), the same way PLAYTEST.md
+  `assets/maps/instance0_rooms.tmx`, UDP port 1234), the same way PLAYTEST.md
   starts it by hand.
 - It runs as a dedicated system user `gambit` (no login, no home, no sudo).
   A separate user keeps a network-facing process away from your files, and

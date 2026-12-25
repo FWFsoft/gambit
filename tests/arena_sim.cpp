@@ -11,7 +11,7 @@
 // What it measures (default): the instance run, the mode the team plays.
 // The crew (Volgore, Isaac, Mina, Zephyr, the roster of four) runs the
 // planned pulls of Instance 0 (all three segments, 18 steps with the
-// bosses) on assets/maps/instance0.tmx,
+// bosses) on assets/maps/instance0_rooms.tmx,
 // each CPU on the crew brain (assets/ai/crew/*.xml), with permadeath (only
 // Isaac's Rekindle brings a hero back, once each; a wipe ends the run).
 // A run is WON when the boss falls and nobody wiped. `--seeds N` plays N
@@ -103,6 +103,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "MapSelectionState.h"
 #include "CameraMoment.h"
 #include "ArenaData.h"
 #include "CpuBuilds.h"
@@ -2390,7 +2391,7 @@ bool checkManagedCrew() {
 // and no second hero appears. A stranger's token claims nothing.
 bool checkRejoinMidPull() {
   MatchDirector::instanceMode = true;
-  Simulation sim("assets/maps/instance0.tmx", 11, true);
+  Simulation sim(INSTANCE_MAP, 11, true);
   auto& game = sim.game();
   auto& players = game.getPlayers();
   auto& enemies = game.getEnemySystem()->getEnemies();
@@ -4974,7 +4975,7 @@ int main(int argc, char** argv) {
     if (!opts.botsSet) opts.botList = "Volgore,Isaac,Mina,Zephyr";
     if (!opts.brainSet) opts.brain = true;
     if (opts.mapPath == "assets/maps/arena.tmx") {
-      opts.mapPath = "assets/maps/instance0.tmx";
+      opts.mapPath = INSTANCE_MAP;
     }
     if (seeds == 0) return runInstanceRoute(opts, seed);
     return runRouteBatch(opts, seed, seeds);
