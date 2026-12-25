@@ -9,6 +9,7 @@
 #include "GameLoop.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
+#include "MapSelectionState.h"
 #include "MatchDirector.h"
 #include "NetworkServer.h"
 #include "CameraMoment.h"
@@ -26,7 +27,7 @@ int main(int argc, char* argv[]) {
   Logger::init();
 
   //   --map <path.tmx>    map to host (clients must load the same one)
-  //   --instance          a dungeon run (default map instance0.tmx)
+  //   --instance          a dungeon run (default map INSTANCE_MAP)
   //   --allow-debug       obey debug commands from clients (off when hosted)
   //   --port <n>          UDP port to listen on (default 1234), for a second
   //                       server on one machine or a test
@@ -80,7 +81,7 @@ int main(int argc, char* argv[]) {
     mapPath = "assets/maps/training.tmx";
   }
   if (MatchDirector::instanceMode && !mapNamed) {
-    mapPath = "assets/maps/instance0.tmx";  // INSTANCE_0.md
+    mapPath = INSTANCE_MAP;  // INSTANCE_0.md
   }
   // A hosted instance run (the testers' Direct): four humans lock in and it
   // starts; fewer only when an admin client starts it (MatchDirector.h).

@@ -297,18 +297,7 @@ int main(int argc, char* argv[]) {
     MapSelectionState::instance().setSelectedMap("assets/maps/training.tmx");
   }
   if (MatchDirector::instanceMode && !mapNamed) {
-    MapSelectionState::instance().setSelectedMap("assets/maps/instance0.tmx");
-  }
-
-  // LookStudy "rooms": the rooms map brings its look with it.
-  if (MapSelectionState::instance().getSelectedMapPath().find("instance0_rooms") !=
-      std::string::npos) {
-    constexpr const char* ROOMS_LOOK = "rooms,value,floor,story,air";
-#ifdef _WIN32
-    if (!std::getenv("GAMBIT_LOOK")) _putenv_s("GAMBIT_LOOK", ROOMS_LOOK);
-#else
-    setenv("GAMBIT_LOOK", ROOMS_LOOK, 0);
-#endif
+    MapSelectionState::instance().setSelectedMap(INSTANCE_MAP);
   }
 
   // Load item definitions
@@ -461,6 +450,8 @@ int main(int argc, char* argv[]) {
 
   TiledMap map;
   std::string mapPath = MapSelectionState::instance().getSelectedMapPath();
+  // After the host has named its map, so a joining player sees it right.
+  LookStudy::useMap(mapPath);
   // Not inside assert(): Release builds compile asserts out, which skipped
   // the load and left the client with no ground to draw.
   if (!map.load(mapPath)) {

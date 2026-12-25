@@ -1,5 +1,5 @@
 #undef NDEBUG
-// The first instance as the engine loads it (assets/maps/instance0.tmx, from
+// The first instance as the engine loads it (assets/maps/instance0_rooms.tmx, from
 // tools/maps/generate_instance.py; design in docs/design/INSTANCE_0.md and
 // INSTANCE_0_PACKS.md): all three segments, the 15 planned pulls and three
 // bosses; packs stand together, the pylons hold the den door shut, each
@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "ArenaData.h"
+#include "MapSelectionState.h"
 #include "CollisionSystem.h"
 #include "Logger.h"
 #include "TiledMap.h"
@@ -26,7 +27,7 @@ using Arena::InstanceMob;
 int main() {
   Logger::init();
   TiledMap map;
-  const bool loaded = map.load("assets/maps/instance0.tmx");
+  const bool loaded = map.load(INSTANCE_MAP);
   std::cout << "loaded " << loaded << ", " << map.getEnemySpawns().size()
             << " spawns\n";
   assert(loaded);
@@ -150,7 +151,8 @@ int main() {
     assert(solid.isPositionValid(cx, cy, 16.0f) ||
            map.terrain().blockedAt(cx, cy));
   }
-  for (int n = 0; n < 4; n++) assert(doors[n] == 1);
+  // A door across a slanted doorway is several boxes with one number.
+  for (int n = 0; n < 4; n++) assert(doors[n] >= 1);
 
   // Nothing stands in a wall: every spawn is on open floor a hero could
   // stand on (a pylon never moves, so one in a wall could never be broken).

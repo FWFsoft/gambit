@@ -21,6 +21,21 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
+- **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the
+  browser build, a hosted server and the balance sim. It ships untuned. The
+  first map stays in the repo and loads with `--map`.
+- **Pillars:** Clarity: the look now follows the map that loads, so a player
+  who joins a hosted run sees the walls that block them. The Juggernaut's
+  reveal plays again (the new map lacked its door marker). Strategic Crunch,
+  Comradery and Creative Builds: no rule changed.
+- **Why:** Noah played it and asked for it as is. The cost, said plainly: the
+  run is harder. Before Wade's damage went up, CPU crews won 21 of 24 on this
+  map against 22 of 24, with 1.38 deaths a run against 0.33. Sim baselines
+  taken on the old map do not compare with new ones.
+- **Status:** Accepted (Noah, Dec 24)
+- **Where:** `INSTANCE_MAP` in `include/MapSelectionState.h`, `LookStudy::useMap`
+
 ## 2026-12-12: A suit holds two tier-3 talents (breadth, G5 #127)
 - **Decision:** a suit can hold at most **2 tier-3 talents**
   (`SUIT_TIER3_CAP` in `include/ArenaData.h`). Once two are filled, every
@@ -105,9 +120,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Not tuned. CPU crews, 24 seeds each: 21 wins on this map, 22 on today's.
   Deaths per run rose from 0.33 to 1.38 and health lost by about 13%.
 - **Status:** Look accepted (Noah, Dec 24, after playing it). Balance is not
-  tuned, and normal runs still load `instance0.tmx`.
-- **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`. Play it:
-  `./build/Client --embedded --instance --map assets/maps/instance0_rooms.tmx`
+  tuned. Live since the entry above.
+- **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`
 
 ## 2026-12-24: Instance 0 look study (off by default)
 - **Decision:** four rough look ideas behind `GAMBIT_LOOK=floor,story,dress,air`:
