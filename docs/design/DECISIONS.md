@@ -62,6 +62,26 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** src/ArenaClient.cpp, src/EffectVisuals.cpp,
   include/ArenaClient.h; PR (this change)
 
+## 2026-12-24: Wade's waiting procs and buff stacks on the action bar
+- **Decision:** on Wade's bar, the Power Shot (F) and the Liver Shot
+  (Shift+E) get a gold glow and border while a proc for them waits (Jab or
+  Cross proc for the Power Shot, Body Jab or Body Cross proc for the Liver
+  Shot). Each also shows an `xN` badge with the buff stacks that raise its
+  proc chances: head stacks on the Power Shot, body stacks on the Liver Shot
+  (0-5, gone at Go to the Corner, as in the kit). No kit or balance numbers
+  changed. The procs and stacks ride in the replicated `propX` above the
+  corner calls (bits 11-20), so the wire format is unchanged.
+- **Pillars:** Clarity (feedback and recognition): holding a finisher for a
+  proc was guesswork when the proc showed only as a ring on his body. Also
+  serves Strategic Crunch, since "spend the finisher now or wait for the
+  proc" is now an informed choice. No pillar traded against.
+- **Why:** the numbers were server-side only. Alternatives rejected: a new
+  protocol field (a wire change for one hero), or a separate proc meter
+  (more screen to read than lighting the button the proc affects).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h` (wadePackHud), `src/WadeKit.cpp` (mirror),
+  `src/ArenaHud.cpp` (drawCompactHud), `tests/test_wade_kit.cpp`
+
 ## 2026-12-24: Full screen, and the cursor stays in the window while the camera is unlocked
 - **Decision:** a Full screen switch in Settings (Display) and Alt+Enter, both
   borderless at the desktop's resolution, saved as `fullscreen=` and restored
