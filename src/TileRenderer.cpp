@@ -101,6 +101,7 @@ uniform int markCount;
 uniform vec4 markA[40];        // world xy, kind, seed
 uniform vec4 markB[40];        // direction, half length, half width
 uniform float rooms;           // the rooms study: paving, steps, magma
+uniform float openGround;      // the overworld b-roll: banks of water blend too
 float zoneOf(vec2 g) {         // the map's Biome code for this tile
     return floor(texelFetch(materialMap, ivec2(clamp(floor(g), vec2(0.0), gridSize - 1.0)), 0).g * 255.0 + 0.5);
 }
@@ -125,7 +126,9 @@ float materialAt(vec2 cell, float own) {
 }
 // Ground colour with materials that grade into each other along a ragged
 // line instead of stepping tile by tile. Wall tiles never bleed in.
-vec3 blendedGround(out vec3 det) {
+// `wet` is how much of it is water (detail layers with alpha 0).
+vec3 blendedGround(out vec3 det, out float wet) {
+    wet = 0.0;
     float own = floor(Ground.z + 0.5);
     vec2 g = Ground.xy;
     vec2 w = vec2(fbm(g * 0.42), fbm(g * 0.42 + 31.7)) - 0.5;
@@ -140,7 +143,9 @@ vec3 blendedGround(out vec3 det) {
         float wt = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);
         float m = materialAt(i + o, own);
         col += wt * texelFetch(meanColour, ivec2(int(m), 0), 0).rgb;
-        det += wt * (texture(detail, vec3(uvA, m)).rgb * 1.1 + texture(detail, vec3(uvB, m)).rgb * 0.9);
+        vec4 near = texture(detail, vec3(uvA, m));
+        det += wt * (near.rgb * 1.1 + texture(detail, vec3(uvB, m)).rgb * 0.9);
+        wet += wt * step(near.a, 0.5);
     }
     det = mix(vec3(1.0), det, 0.62);
     // Broad worn and dusty patches, so a yard is not one even carpet.
@@ -277,7 +282,9 @@ vec4 groundMarks(out float paint, out float ember) {
 // the glint (0..1) in y.
 vec2 waterSurface() {
     float t = waterParams.x;
-    float layer = floor(Ground.z + 0.5);
+    // Every water layer holds the same pattern (tools/maps/ground_detail.py);
+    // on a bank the tile's own layer may be dry, so take the river's.
+    float layer = openGround > 0.5 ? 9.0 : floor(Ground.z + 0.5);
     vec2 g = Ground.xy / (detailParams.y * 2.8);
     float a = texture(detail, vec3(g + vec2(0.031, 0.017) * t, layer)).r;
     float b = texture(detail, vec3(g * 1.37 + vec2(-0.023, 0.029) * t + 0.5, layer)).r;
@@ -305,15 +312,21 @@ void main() {
     vec3 base = mix(vec3(lum), tile.rgb, floorValue.z);
     vec4 marks = vec4(1.0, 1.0, 1.0, 0.0);
     bool wallTile = floor(Ground.z + 0.5) == study.z;
-    if (study.x > 0.5 && !wallTile && glint == 0.0) {
+    if (study.x > 0.5 && !wallTile && (glint == 0.0 || openGround > 0.5)) {
         vec3 det;
-        vec3 ground = blendedGround(det);
+        float wet;
+        vec3 ground = blendedGround(det, wet);
+        if (openGround > 0.5) {
+            vec2 w = waterSurface();
+            det = mix(det, vec3(w.x), wet);
+            glint = w.y * wet;
+        }
         if (rooms > 0.5) {
             float z = zoneOf(Ground.xy);
             if (z == 3.0 || z == 6.0) {
-                float wet;
-                ground *= slime(Ground.xy, wet) * (z == 6.0 ? 0.5 : 1.0);
-                ground += wet * vec3(0.10, 0.17, 0.13);
+                float shine;
+                ground *= slime(Ground.xy, shine) * (z == 6.0 ? 0.5 : 1.0);
+                ground += shine * vec3(0.10, 0.17, 0.13);
             } else if (z >= 8.0) {
                 ground *= treads(Ground.xy, mod(z, 4.0));
             } else if (z > 0.0) {
@@ -392,6 +405,9 @@ void TileRenderer::setRegion(float minX, float maxX, float minY, float maxY) {
 void TileRenderer::prime(const TiledMap& map) {
   if (batchBuilt || !tilesetTexture) return;
   buildTileBatch(map);
+  // Without this the ground is drawn tile by tile, and every border between
+  // two grounds is a zigzag of tile edges.
+  buildStudy(map);
   batchBuilt = true;
 }
 
@@ -767,7 +783,11 @@ void TileRenderer::renderBatch() {
 
 void TileRenderer::buildStudy(const TiledMap& map) {
   // LookStudy: what the blended ground needs, once per map.
-  const bool floorOn = LookStudy::on("floor"), storyOn = LookStudy::on("story");
+  // The overworld takes the blend whatever the dungeon's look is, and none
+  // of the dungeon's own marks, paving or walls.
+  const bool floorOn = openGround || LookStudy::on("floor");
+  const bool storyOn = !openGround && LookStudy::on("story");
+  const bool roomsOn = !openGround && LookStudy::on("rooms");
   const TerrainGrid& grid = map.terrain();
   if ((!floorOn && !storyOn) || !grid.active()) return;
   const int w = map.getWidth(), h = map.getHeight();
@@ -779,10 +799,10 @@ void TileRenderer::buildStudy(const TiledMap& map) {
     if (tiles[i].ID != 0)
       material[i * 2] = static_cast<uint8_t>((tiles[i].ID - 1) / columns);
     material[i * 2 + 1] = static_cast<uint8_t>(grid.biomeOf(i % w, i / w));
-    if (grid.blockedTile(i % w, i / w)) wall[i] = 0;
+    if (!openGround && grid.blockedTile(i % w, i / w)) wall[i] = 0;
   }
   // Distance to the nearest wall in tiles, up to 8, spread one ring a pass.
-  for (int ring = 1; ring <= 8; ring++) {
+  for (int ring = 1; ring <= 8 && !openGround; ring++) {
     std::vector<uint8_t> next = wall;
     for (int y = 1; y < h - 1; y++) {
       for (int x = 1; x < w - 1; x++) {
@@ -855,13 +875,17 @@ void TileRenderer::buildStudy(const TiledMap& map) {
   glBindTexture(GL_TEXTURE_2D, 0);
 
   constexpr float CLIFF_LAYER = 27.0f;  // generate_planet.py MATERIALS
-  const std::vector<LookStudy::Decal> marks = LookStudy::decals();
+  const std::vector<LookStudy::Decal> marks =
+      openGround ? std::vector<LookStudy::Decal>() : LookStudy::decals();
   assert(marks.size() <= LookStudy::MAX_DECALS);
   glUseProgram(shaderProgram);
   glUniform3f(glGetUniformLocation(shaderProgram, "study"),
-              floorOn ? 1.0f : 0.0f, storyOn ? 1.0f : 0.0f, CLIFF_LAYER);
+              floorOn ? 1.0f : 0.0f, storyOn ? 1.0f : 0.0f,
+              openGround ? -1.0f : CLIFF_LAYER);
   glUniform1f(glGetUniformLocation(shaderProgram, "rooms"),
-              LookStudy::on("rooms") ? 1.0f : 0.0f);
+              roomsOn ? 1.0f : 0.0f);
+  glUniform1f(glGetUniformLocation(shaderProgram, "openGround"),
+              openGround ? 1.0f : 0.0f);
   glUniform2f(glGetUniformLocation(shaderProgram, "gridSize"),
               static_cast<float>(w), static_cast<float>(h));
   float zeroX = 0.0f, zeroY = 0.0f;

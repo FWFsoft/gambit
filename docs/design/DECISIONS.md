@@ -21,6 +21,21 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-24: The ending flies over blended ground, not tiles
+- **Decision:** in the flyover after a won run, grounds grade into each other
+  along ragged lines, riverbanks too. The camera path, its length and the title
+  picture are unchanged, and so is the dungeon.
+- **Pillars:** Clarity: the last picture of a run reads as a planet, not as a
+  grid. Neutral on the other three: nothing is played here.
+- **Why:** Noah's Dec 24 playthrough: the ending ground looked jagged. The
+  cause was a shortcut that builds the planet's ground early and skipped the
+  blend the dungeon floor already had. Roads now wander a little, because the
+  blend bends every border.
+- **Status:** Built, needs review
+- **Where:** `src/TileRenderer.cpp` (`prime`, `setOpenGround`),
+  `src/RenderSystem.cpp`; before and after in
+  `docs/design/img/ending_ground_before_after.jpg`
+
 ## 2026-12-24: Full screen, and the cursor stays in the window while the camera is unlocked
 - **Decision:** a Full screen switch in Settings (Display) and Alt+Enter, both
   borderless at the desktop's resolution, saved as `fullscreen=` and restored
