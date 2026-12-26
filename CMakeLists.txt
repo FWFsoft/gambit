@@ -1582,6 +1582,11 @@ target_include_directories(test_crew_spacing PRIVATE include tests)
 target_link_libraries(test_crew_spacing PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME CrewSpacing COMMAND test_crew_spacing)
 
+# What is drawn on the ground is what hits (Ground.h).
+add_executable(test_ground tests/test_ground.cpp)
+target_include_directories(test_ground PRIVATE include)
+add_test(NAME Ground COMMAND test_ground)
+
 # The crew steps out of telegraphs (CrewBrain::dodge).
 add_executable(test_crew_dodge
     tests/test_crew_dodge.cpp
@@ -1595,6 +1600,17 @@ add_executable(test_crew_dodge
     src/Text.cpp
     src/AnimationController.cpp
     src/Logger.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
+    src/NetworkProtocol.cpp
+    src/Infusions.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/ItemRegistry.cpp
 )
 target_include_directories(test_crew_dodge PRIVATE include tests)
 target_link_libraries(test_crew_dodge PRIVATE spdlog::spdlog SDL2::SDL2 ${CREW_AI_LIBS})

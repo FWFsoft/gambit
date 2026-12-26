@@ -27,6 +27,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "MilesTerminal.h"
 #include "config/MilesConfig.h"
 
@@ -761,7 +762,8 @@ class MilesKit : public Kit {
       if (wide) {
         for (uint32_t id : crewIds(sys)) {
           const Player* p = sys.findPlayer(id);
-          if (id != run.target && dist(p->x, p->y, x, y) <= M::SPREAD_RADIUS &&
+          if (id != run.target &&
+              Ground::dist(p->x, p->y, x, y) <= M::SPREAD_RADIUS &&
               p->isDead() == (run.cmd == Cmd::Restore)) {
             to.emplace_back(id, power * M::SPREAD);
           }
@@ -874,7 +876,7 @@ class MilesKit : public Kit {
       for (uint32_t id : crewIds(sys)) {
         Player* p = sys.findPlayer(id);
         if (p->isAlive() &&
-            dist(p->x, p->y, self.x, self.y) <= M::SPREAD_RADIUS) {
+            Ground::dist(p->x, p->y, self.x, self.y) <= M::SPREAD_RADIUS) {
           sys.boostSpeed(*p, M::SPREAD_SSH_SPEED, M::SPREAD_SSH_SPEED,
                          M::SSH_SPEED_MS);
         }

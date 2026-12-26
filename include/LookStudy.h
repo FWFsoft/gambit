@@ -60,19 +60,10 @@ inline const Value& value() {
   return v;
 }
 
-// "ground": zones and cones lie on the floor in the camera's 2:1 perspective.
-// DRAWING ONLY: the server still hits a circle flat to the screen, so the
-// warning is shorter up and down than the real hit. Never ship it without
-// changing the hit tests with it.
-inline bool ground() {
-  static const bool g = on("ground");
-  return g;
-}
-constexpr float GROUND_SQUASH = 0.5f;
-// A direction on screen, as an angle on the ground before the squash.
-inline float groundAngle(float screenAngle) {
-  if (!ground()) return screenAngle;
-  return std::atan2(std::sin(screenAngle) / GROUND_SQUASH, std::cos(screenAngle));
+// "edges": no light line along a wall's foot or a ledge.
+inline bool plainEdges() {
+  static const bool plain = on("edges");
+  return plain;
 }
 
 inline float hash(uint32_t n) {

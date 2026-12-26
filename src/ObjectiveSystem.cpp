@@ -3,6 +3,7 @@
 #include <cassert>
 #include <limits>
 
+#include "Ground.h"
 #include "Logger.h"
 
 ObjectiveSystem::ObjectiveSystem() = default;
@@ -161,6 +162,10 @@ bool ObjectiveSystem::tryInteract(uint32_t playerId, float playerX,
       dx = playerX - obj.x;
       dy = playerY - obj.y;
     }
+    // The ring lies on the ground; the ship's is round to the screen.
+    const bool atShip = obj.state == ObjectiveState::ReadyToDeposit &&
+                        obj.hasDepositPoint && obj.depositRadius > 0.0f;
+    if (!atShip) dy /= Ground::SQUASH;
     float distSq = dx * dx + dy * dy;
     float radiusSq = obj.radius * obj.radius;
 
