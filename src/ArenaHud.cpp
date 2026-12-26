@@ -4643,6 +4643,14 @@ void ArenaView::drawCompactHud() {
     }
     if (dim) dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 110), 2.0f);
     const float remaining = state.cooldowns[slot] * 10.0f;
+    // Wade's buff-stack badge (top-right corner) on this slot, 0 for none;
+    // the cooldown number below steps aside for it.
+    int badgeStacks = 0;
+    if (state.characterId == Arena::CharacterId::Wade &&
+        (slot == 11 || slot == 7)) {
+      badgeStacks = slot == 11 ? Arena::Tuning::wadeHudHeadStacks(state.propX)
+                               : Arena::Tuning::wadeHudBodyStacks(state.propX);
+    }
     // The global cooldown: a clock sweep over every spell that waits on it
     // (unless its own cooldown is longer and already shown).
     const float gcdLeft = state.gcd / 255.0f * Arena::GLOBAL_COOLDOWN_MS;
@@ -4673,8 +4681,18 @@ void ArenaView::drawCompactHud() {
       } else {
         std::snprintf(secs, sizeof(secs), "%.1f", remaining / 1000.0f);
       }
-      text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.5f - 7.0f),
-           IM_COL32(255, 255, 255, 255), size > 40.0f ? 16.0f : 12.0f, secs);
+      const float secsSize = size > 40.0f ? 16.0f : 12.0f;
+      if (badgeStacks > 0) {
+        // Under the badge, right-aligned: clear of the badge above and the
+        // key label at the bottom-left.
+        const ImVec2 ss =
+            ImGui::GetFont()->CalcTextSizeA(secsSize, 100.0f, 0.0f, secs);
+        text(dl, ImVec2(b.x - ss.x * 0.5f - 2.0f, a.y + 14.0f),
+             IM_COL32(255, 255, 255, 255), secsSize, secs);
+      } else {
+        text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.5f - 7.0f),
+             IM_COL32(255, 255, 255, 255), secsSize, secs);
+      }
     }
     if (state.characterId == Arena::CharacterId::Miles && remaining > 0.0f &&
         slot == 11) {
@@ -4706,8 +4724,7 @@ void ArenaView::drawCompactHud() {
         (slot == 11 || slot == 7)) {
       using namespace Arena::Tuning;
       const int procs = wadeHudProcs(state.propX);
-      const int stacks = slot == 11 ? wadeHudHeadStacks(state.propX)
-                                    : wadeHudBodyStacks(state.propX);
+      const int stacks = badgeStacks;
       procLit =
           (procs &
            (slot == 11 ? (WADE_PROC_POWER_HARD | WADE_PROC_POWER_FREE)

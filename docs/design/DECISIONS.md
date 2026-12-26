@@ -21,6 +21,19 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-25: Wade's stack badge and cooldown number no longer collide
+- **Decision:** on Wade's Power Shot (F) and Liver Shot (Shift+E) slots, when
+  the `xN` stack badge (top-right) is showing and the slot is on cooldown,
+  the cooldown number moves under the badge, right-aligned. With no badge it
+  stays centred as before. Nothing about procs, stacks or timing changes.
+- **Pillars:** Clarity (feedback and recognition): both the stacks and the
+  seconds left read at a glance. No trade against another pillar.
+- **Why:** the centred number overlapped the badge on a 30 px slot (seen at
+  x3 with 4.6 s left). Alternatives: moving the badge (the corner is where
+  the other kit counters live) or shrinking the number (harder to read).
+- **Status:** Built, needs review
+- **Where:** `src/ArenaHud.cpp` (`ArenaView::drawCompactHud`)
+
 ## 2026-12-25: Training runs offline (checked, nothing to build)
 - **Decision:** no code change. Training from the lobby already runs with no
   server and no network: a client that finds no server on this machine runs
