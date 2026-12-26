@@ -47,7 +47,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 MODELS = os.path.join(REPO, "art", "models")
 API = "https://api.meshy.ai/openapi/v1"
-KINDS = ("image-to-3d", "multi-image-to-3d", "remesh")
+# text-to-3d comes first: it finds any of the account's tasks and its links
+# last, while the other endpoints' stop working about 3 days after the task.
+KINDS = ("text-to-3d", "image-to-3d", "multi-image-to-3d", "remesh")
 
 # What the forge wants (art/models/README.md).
 TRIANGLES = (20_000, 60_000)
@@ -97,7 +99,9 @@ def call(method, path, body=None):
     """One API request. Returns (parsed JSON, headers)."""
     key = api_key()
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(API + path, data=data, method=method, headers={
+    # Meshy serves text-to-3d tasks from v2 only; everything else is v1.
+    base = API.replace("/v1", "/v2") if path.startswith("/text-to-3d") else API
+    req = urllib.request.Request(base + path, data=data, method=method, headers={
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
         "User-Agent": "sprite-forge",
@@ -313,7 +317,8 @@ def cmd_generate(args):
     kind = "image-to-3d"
     if args.from_task:
         kind = find_task(args.from_task)[0]
-        assert kind != "remesh", "--from-task needs a generation task"
+        assert kind not in ("remesh", "text-to-3d"), \
+            "--from-task needs an image-to-3d generation task"
         body["input_task_id"] = args.from_task
     elif len(args.images) == 1:
         body["image_url"] = image_input(args.images[0])

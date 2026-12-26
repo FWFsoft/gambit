@@ -11,6 +11,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "PathFinder.h"
 
@@ -340,7 +341,7 @@ bool EnemySystem::updateInstanceMob(
     float nearest = Inst::PULSE_RADIUS;
     for (const auto& [id, p] : players) {
       if (!p.isAlive() || p.characterId == 0) continue;
-      const float d = distance(p.x, p.y, enemy.x, enemy.y);
+      const float d = Ground::dist(p.x, p.y, enemy.x, enemy.y);
       if (d < nearest) {
         nearest = d;
         enemy.targetPlayerId = id;
@@ -352,7 +353,7 @@ bool EnemySystem::updateInstanceMob(
       int n = 0;
       for (const auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
-        if (distance(p.x, p.y, enemy.x, enemy.y) <= Inst::PULSE_RADIUS) n++;
+        if (Ground::dist(p.x, p.y, enemy.x, enemy.y) <= Inst::PULSE_RADIUS) n++;
       }
       return n;
     };
@@ -370,7 +371,7 @@ bool EnemySystem::updateInstanceMob(
       bool anyone = false;
       for (auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
-        if (distance(p.x, p.y, enemy.x, enemy.y) > Inst::PULSE_RADIUS) continue;
+        if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::PULSE_RADIUS) continue;
         anyone = true;
         if (combat) {
           combat->damagePlayer(p, Inst::PULSE_DAMAGE * damageMultiplier,
@@ -550,7 +551,7 @@ bool EnemySystem::updateInstanceMob(
       }
     } else if (which == 4) {
       // Corrosive Bite: on whoever it bit at, if they stayed in reach.
-      if (target && distance(target->x, target->y, enemy.x, enemy.y) <=
+      if (target && Ground::dist(target->x, target->y, enemy.x, enemy.y) <=
                         Inst::BITE_RANGE + 40.0f) {
         combat->fxBurst(target->x, target->y, 60.0f, VfxTheme::Poison);
         combat->damagePlayer(*target, Inst::BITE_DAMAGE * damageMultiplier,
@@ -563,7 +564,7 @@ bool EnemySystem::updateInstanceMob(
       combat->fxRing(enemy.x, enemy.y, Inst::TOLL_RANGE, VfxTheme::Blood);
       for (auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
-        if (distance(p.x, p.y, enemy.x, enemy.y) > Inst::TOLL_RANGE) continue;
+        if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::TOLL_RANGE) continue;
         combat->fxBurst(p.x, p.y, 40.0f, VfxTheme::Blood);
         const float dealt = combat->damagePlayer(
             p, Inst::TOLL_DAMAGE * damageMultiplier, enemy.id);
@@ -626,7 +627,7 @@ bool EnemySystem::updateInstanceMob(
         if (!hit.empty()) enemy.specialsLanded++;
       }
       if (enemy.specialMs <= 0.0f && target &&
-          distance(target->x, target->y, enemy.x, enemy.y) <=
+          Ground::dist(target->x, target->y, enemy.x, enemy.y) <=
               Inst::BREATH_RANGE + 60.0f) {
         // Sweeping Breath: a wide cone where it faces its target.
         enemy.specialMs = Inst::BREATH_EVERY_MS;
@@ -655,7 +656,7 @@ bool EnemySystem::updateInstanceMob(
       bool anyone = false;
       for (const auto& [id, p] : players) {
         if (p.isAlive() && p.characterId != 0 &&
-            distance(p.x, p.y, enemy.x, enemy.y) <= Inst::TOLL_RANGE) {
+            Ground::dist(p.x, p.y, enemy.x, enemy.y) <= Inst::TOLL_RANGE) {
           anyone = true;
         }
       }
@@ -711,7 +712,7 @@ bool EnemySystem::updateInstanceMob(
         bool anyone = false;
         for (const auto& [id, p] : players) {
           if (p.isAlive() && p.characterId != 0 &&
-              distance(p.x, p.y, enemy.x, enemy.y) <= Inst::RATTLE_RANGE) {
+              Ground::dist(p.x, p.y, enemy.x, enemy.y) <= Inst::RATTLE_RANGE) {
             anyone = true;
           }
         }
@@ -729,7 +730,7 @@ bool EnemySystem::updateInstanceMob(
         }
       }
       if (enemy.specialMs <= 0.0f && target &&
-          distance(target->x, target->y, enemy.x, enemy.y) <=
+          Ground::dist(target->x, target->y, enemy.x, enemy.y) <=
               Inst::BITE_RANGE) {
         // Corrosive Bite: a heavy hit on its target, wound up.
         enemy.specialMs = Inst::BITE_EVERY_MS;
@@ -835,7 +836,7 @@ void EnemySystem::channelTick(Enemy& enemy,
     combat->fxRing(enemy.x, enemy.y, Inst::RATTLE_RANGE, VfxTheme::Shadow);
     for (auto& [id, p] : players) {
       if (!p.isAlive() || p.characterId == 0) continue;
-      if (distance(p.x, p.y, enemy.x, enemy.y) > Inst::RATTLE_RANGE) continue;
+      if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::RATTLE_RANGE) continue;
       combat->damagePlayer(p, Inst::RATTLE_DAMAGE * damageMultiplier, enemy.id,
                            DamageFlag::Dot);
     }
@@ -850,7 +851,7 @@ void EnemySystem::channelTick(Enemy& enemy,
   combat->fxRing(enemy.x, enemy.y, Inst::SURGE_RANGE, VfxTheme::Poison);
   for (auto& [id, p] : players) {
     if (!p.isAlive() || p.characterId == 0) continue;
-    if (distance(p.x, p.y, enemy.x, enemy.y) > Inst::SURGE_RANGE) continue;
+    if (Ground::dist(p.x, p.y, enemy.x, enemy.y) > Inst::SURGE_RANGE) continue;
     combat->damagePlayer(p, Inst::SURGE_PULSE * damageMultiplier, enemy.id,
                          DamageFlag::Dot);
   }
@@ -862,18 +863,16 @@ void EnemySystem::channelTick(Enemy& enemy,
       HealthLedger::DangerScope danger(enemy.surgeDangers[i]);
       const float a = enemy.surgeAngle + i * 2.0f * PI / Inst::SURGE_LINES;
       const float dx = std::cos(a), dy = std::sin(a);
-      const float ex = enemy.surgeX + dx * Inst::SURGE_LINE_LENGTH;
-      const float ey = enemy.surgeY + dy * Inst::SURGE_LINE_LENGTH;
+      const Ground::Vec far = Ground::along(dx, dy, Inst::SURGE_LINE_LENGTH);
+      const float ex = enemy.surgeX + far.x, ey = enemy.surgeY + far.y;
       combat->fxBeam(enemy.surgeX, enemy.surgeY, ex, ey,
                      Inst::SURGE_LINE_HALF_WIDTH * 2.0f, 300.0f,
                      VfxTheme::Poison);
       for (auto& [id, p] : players) {
         if (!p.isAlive() || p.characterId == 0) continue;
-        const float rx = p.x - enemy.surgeX, ry = p.y - enemy.surgeY;
-        const float along = rx * dx + ry * dy;
-        const float across = std::fabs(rx * dy - ry * dx);
-        if (along < 0.0f || along > Inst::SURGE_LINE_LENGTH ||
-            across > Inst::SURGE_LINE_HALF_WIDTH) {
+        if (!Ground::inBand(enemy.surgeX, enemy.surgeY, dx, dy,
+                            Inst::SURGE_LINE_LENGTH,
+                            Inst::SURGE_LINE_HALF_WIDTH, p.x, p.y)) {
           continue;
         }
         combat->damagePlayer(p, Inst::SURGE_LINE_DAMAGE * damageMultiplier,
@@ -893,7 +892,7 @@ void EnemySystem::venomBursts(std::unordered_map<uint32_t, Player>& players) {
     combat->fxRing(b.x, b.y, Inst::BURST_RANGE, VfxTheme::Poison);
     for (auto& [id, p] : players) {
       if (!p.isAlive() || p.characterId == 0) continue;
-      if (distance(p.x, p.y, b.x, b.y) > Inst::BURST_RANGE) continue;
+      if (Ground::dist(p.x, p.y, b.x, b.y) > Inst::BURST_RANGE) continue;
       combat->damagePlayer(p, Inst::BURST_DAMAGE * damageMultiplier, b.id,
                            DamageFlag::Dot);
     }

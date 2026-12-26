@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "Ground.h"
 #include "ArenaData.h"
 #include "PathFinder.h"
 
@@ -293,9 +294,11 @@ inline bool walkTo(Order &order, Steer &steer, float selfX, float selfY,
 // not an auto-attack yet): follow it to arm's length instead.
 inline Steer engage(Order &order, const Foe &foe, float selfX, float selfY,
                     float attackRange, const Path::BlockedFn *blocked,
-                    const ReachFn *reach) {
+                    const ReachFn *reach, bool onGround) {
   Steer steer;
-  float gap = distance(selfX, selfY, foe.x, foe.y) - foe.radius;
+  float gap = onGround && attackRange > 0.0f
+                  ? Ground::gap(selfX, selfY, foe.x, foe.y, foe.radius)
+                  : distance(selfX, selfY, foe.x, foe.y) - foe.radius;
   if (attackRange <= 0.0f) {
     if (gap > Arena::Tuning::PLAYER_RADIUS) {
       walkTo(order, steer, selfX, selfY, foe.x, foe.y, blocked, true);
@@ -328,10 +331,11 @@ inline Steer engage(Order &order, const Foe &foe, float selfX, float selfY,
 // None) when it is done: arrived (or as close as the ground allows), target
 // gone (an attack on an enemy that died stops right there), or stuck. With
 // `blocked`, walks go around solid things (PathFinder.h); without, straight.
+// `onGround`: the attack is a swing (Arena::swingsOnGround).
 inline Steer step(Order &order, float selfX, float selfY, float attackRange,
                   const std::vector<Foe> &foes,
                   const Path::BlockedFn *blocked = nullptr,
-                  const ReachFn *reach = nullptr) {
+                  const ReachFn *reach = nullptr, bool onGround = false) {
   Steer steer;
   switch (order.kind) {
   case Kind::None:
@@ -344,7 +348,7 @@ inline Steer step(Order &order, float selfX, float selfY, float attackRange,
       return steer;
     }
     return detail::engage(order, *foe, selfX, selfY, attackRange, blocked,
-                          reach);
+                          reach, onGround);
   }
 
   case Kind::AttackMove: {
@@ -369,7 +373,7 @@ inline Steer step(Order &order, float selfX, float selfY, float attackRange,
         order.bestDist = 1e9f;
         order.stalledTicks = 0;
         return detail::engage(order, *foe, selfX, selfY, attackRange, blocked,
-                          reach);
+                          reach, onGround);
       }
       if (order.planned &&
           distance(order.pathGoalX, order.pathGoalY, order.x, order.y) > 0.5f) {

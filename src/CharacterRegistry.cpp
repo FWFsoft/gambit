@@ -49,6 +49,8 @@ void CharacterRegistry::initializeCharacters() {
   characters.push_back(CharacterDefinition(19, "Wade", 30, 50, 120));  // Navy
   characters.push_back(
       CharacterDefinition(20, "Zephyr", 120, 230, 255));  // Storm cyan
+  characters.push_back(
+      CharacterDefinition(21, "Judas", 235, 230, 220));  // Bone white
 
   // Build ID lookup
   for (size_t i = 0; i < characters.size(); i++) {

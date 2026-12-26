@@ -303,8 +303,8 @@ class WadeKit : public Kit {
     s.clinchOn = 0;
     Enemy* close = nullptr;
     int near = 0;
-    sys.enemiesInCircle(
-        self.x, self.y, W::CLINCH_REACH + 30.0f, [&](Enemy& enemy) {
+    sys.enemiesNear(
+        self.x, self.y, W::CLINCH_REACH + 30.0f, [&](Enemy &enemy) {
           if (dist(self.x, self.y, enemy.x, enemy.y) - enemy.radius <=
               W::CLINCH_REACH) {
             near++;
