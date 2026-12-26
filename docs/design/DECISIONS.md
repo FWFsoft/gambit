@@ -21,6 +21,27 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-26: Wade can be picked
+- **Decision:** Wade (Striker, the Boxer) is on the roster: hero select and
+  the Heroes page. He is added to `Arena::isOnRoster`; no kit number or pilot
+  rule changes. As with Judas, an empty Striker seat is still filled by a CPU
+  Mina: he is kept out of `MatchDirector::fillCrew`.
+- **Pillars:** Creative Builds & Dynamic Play serves: a third way to play
+  the Striker, close-range punching on a gas and momentum economy. Clarity
+  holds: he plays on the same twelve-button layout as the rest of the
+  roster, and the role screen's "Mina (CPU)" stays true.
+- **Why:** requested by a human once his kit had its damage pass (about
+  Mina's, `7c653a5`) and his CPU pilot was in. A CPU Wade could fill seats
+  later: instance sim, seeds 1 to 8, with Volgore, Isaac and Zephyr, Wade
+  217 DPS (±19) against Mina's 229 (±25), inside the noise; runs won 8/8
+  with Wade, 6/8 with Mina. That waits on the role screen saying which
+  Striker is coming (the Judas entry below).
+- **Status:** Accepted (requested by a human); the CPU seat staying Mina:
+  Built, needs review
+- **Where:** `src/ArenaData.cpp` (`isOnRoster`), `src/MatchDirector.cpp`
+  (`fillCrew`), `assets/text/stories/en.txt` (his empty story line),
+  `tests/test_heroes_page.cpp`
+
 ## 2026-12-26: Judas can be picked
 - **Decision:** Judas is on the roster as the second Striker, on hero select
   and the Heroes page. His portrait is Noah's; the full-body picture is cut out
