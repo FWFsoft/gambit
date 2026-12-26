@@ -1052,6 +1052,7 @@ bool isOnRoster(uint32_t characterId) {
     case CharacterId::Isaac:
     case CharacterId::Mina:
     case CharacterId::Miles:
+    case CharacterId::Wade:
       return true;
     default:
       return false;

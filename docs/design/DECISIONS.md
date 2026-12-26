@@ -21,6 +21,29 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-26: Wade joins the roster
+- **Decision:** Wade (Striker, the Boxer) can be picked on hero select, is
+  listed on the Heroes page, and can fill a CPU crew's Striker slot. He is
+  added to `Arena::isOnRoster`; no kit number or pilot rule changes. Unlike
+  MILES, he is not kept out of CPU fills: an empty Striker slot now draws
+  Mina or Wade at random.
+- **Pillars:** Creative Builds & Dynamic Play serves: the Striker role has
+  a real choice, and CPU crews are not always the same four. Clarity holds:
+  he plays on the same twelve-button layout as the rest of the roster.
+  Comradery holds: a CPU Wade keeps up. Instance sim, seeds 1 to 8, with
+  Volgore, Isaac and Zephyr: Wade 217 DPS (±19) against Mina's 229 (±25),
+  inside the noise; runs won 8/8 with Wade, 6/8 with Mina; deaths per run
+  0.25 against 1.75.
+- **Why:** requested by a human once his kit had its damage pass (about
+  Mina's, `7c653a5`) and his CPU pilot was in. Letting him fill CPU slots
+  was a call made here, not asked for, because the sim above shows he keeps
+  up; his sim logging (PR #303) is there to keep checking. If a CPU Wade
+  falls behind, exclude him in `MatchDirector::fillCrew` as MILES is.
+- **Status:** Accepted (requested by a human); the CPU-fill part is Built,
+  needs review
+- **Where:** `src/ArenaData.cpp` (`isOnRoster`), `assets/text/stories/en.txt`
+  (his empty story line for the Heroes page), `tests/test_heroes_page.cpp`
+
 ## 2026-12-25: Training runs offline (checked, nothing to build)
 - **Decision:** no code change. Training from the lobby already runs with no
   server and no network: a client that finds no server on this machine runs
