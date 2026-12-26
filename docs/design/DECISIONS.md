@@ -35,9 +35,10 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   move beyond noise (279 +-11 to 271 +-4 a second), and neither did deaths.
   Against Mina in the same seat and crew (215 +-6), he does about a quarter
   more damage, takes about twice as much, and gives his crew far less: 0.9
-  damage a second added to allies against her 36. Not tuned: that is a call
-  for a human.
-- **Status:** Built, needs review
+  damage a second added to allies against her 36. Noah
+  kept his numbers as they are: a Striker should out-damage the others.
+- **Status:** His damage: accepted (Noah, 2026-12-26). The pilot's rules: Built,
+  needs review
 - **Where:** `src/JudasPilot.cpp`, `src/CrewBrain.cpp` (`shotComing`),
   `tests/test_judas_kit.cpp`
 
