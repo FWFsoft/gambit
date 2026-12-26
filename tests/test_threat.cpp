@@ -281,7 +281,7 @@ void testVolgoreIntoTheRed() {
 // single-target Chain Hook (F).
 void testVolgoreSweepHoldsByThreat() {
   World w;
-  w.add(D, C::Volgore, 0.0f, 100.0f);
+  w.add(D, C::Volgore, 0.0f, 60.0f);  // the sweep is half as tall as wide
   uint32_t e = w.grunt();
   w.enemies.addThreat(e, A, 100.0f, 100.0f);
   w.run(50.0f);
@@ -400,7 +400,7 @@ void testTrainingDummies() {
 void testVolgoreFeel() {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
   auto volgore = [](World& w, float health) -> Player& {
-    w.add(D, C::Volgore, 0.0f, 100.0f);
+    w.add(D, C::Volgore, 0.0f, 60.0f);  // in his reach, which lies flat
     Player& v = w.players[D];
     v.godMode = false;
     v.maxHealth = 255.0f;

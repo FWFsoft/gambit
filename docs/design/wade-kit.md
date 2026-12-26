@@ -6,7 +6,7 @@ Dec 18, 2026 · Noah Denier
 
 Wade’s fantasy, core systems, twelve-button layout and every design question from the first draft are settled as of Dec 19; the numbers and the build paths are still proposals. Noah’s Dec 23 design (procs, finishers off the combos, seven corner combos) is in “Procs, finishers and corner combos” below; every number in it is marked first pass, not Noah’s. This is enough to build a first playable sandbox and the tutorial’s teaching order, not a balanced release kit.
 
-He is on the roster since Dec 26: pickable on hero select, and a CPU crew fill for the Striker slot (DECISIONS.md).
+He is on the roster since Dec 26: pickable on hero select. An empty Striker seat is still a CPU Mina (DECISIONS.md).
 
 - **DECIDED:** Noah set it in the session, in his words or by his pick.
 - **PROPOSED:** a default suggested to make testing possible. Build it as data or config and flag it for review.

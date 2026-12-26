@@ -983,7 +983,9 @@ void UISystem::renderCharacterSelect() {
     }
     ImGui::EndGroup();
 
-    ImGui::SetCursorPos(ImVec2(artPos.x, artPos.y + artH + 10.0f));
+    // Below the art, or below the passive when its text runs longer.
+    ImGui::SetCursorPos(ImVec2(
+        artPos.x, std::max(artPos.y + artH + 10.0f, ImGui::GetCursorPosY())));
     ImGui::Separator();
     if (kit) {
       const char* keys[4] = {Text::cstr(Text::Id::CharSelKeyLmb),

@@ -1,4 +1,5 @@
 #include "CrewPilot.h"
+#include "Ground.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,8 @@ float preferredRange(uint32_t characterId) {
       return 85.0f;
     case Arena::CharacterId::Wade:
       return 60.0f;
+    case Arena::CharacterId::Judas:
+      return 110.0f;
     case Arena::CharacterId::Nolan:
       return 70.0f;
     case Arena::CharacterId::Presidente:
@@ -755,7 +758,8 @@ void isaacInput(const Player& me,
   for (const auto& [id, p] : players) {
     if (p.isDead() || p.characterId == 0) continue;
     if (frac(p) < 0.8f) {
-      if (dist(p.x, p.y, lx, ly) <= ISAAC_LANTERN_RADIUS) hurtInLight++;
+      if (Ground::inCircle(lx, ly, ISAAC_LANTERN_RADIUS, p.x, p.y, PLAYER_RADIUS))
+        hurtInLight++;
       if (dist(p.x, p.y, me.x, me.y) <= ISAAC_HEAL_RANGE) hurtNear++;
     }
     const Arena::KitInfo* kit = Arena::kitInfo(p.characterId);
@@ -864,6 +868,8 @@ ClientInputPacket CrewPilot::drive(
   if (fighting) {
     float shipX = match.shipX, shipY = match.shipY;
     float shipDist = dist(me.x, me.y, shipX, shipY);
+    // The shield lies on the ground (Ground.h).
+    const float shieldDist = Ground::dist(me.x, me.y, shipX, shipY);
 
     const auto* myKit = Arena::kitInfo(me.characterId);
     if (!myKit) return input;
@@ -1239,7 +1245,7 @@ ClientInputPacket CrewPilot::drive(
                        (me.scrapCarried >= Arena::Tuning::SCRAP_HEAVY_LOAD &&
                         !working));
     if (!inInstance && phase == Arena::MatchPhase::BossFight &&
-        shipDist > match.zoneRadius - 110.0f) {
+        shieldDist > match.zoneRadius - 110.0f) {
       mustReturn = true;
     }
 
@@ -1500,14 +1506,16 @@ ClientInputPacket CrewPilot::drive(
                                        ? Orders::findFoe(foes, order.targetId)
                                        : nullptr;
       bool keep = current && !urgentTarget && !striker &&
-                  Orders::distance(me.x, me.y, current->x, current->y) -
-                          current->radius <=
+                  Arena::attackGap(me.characterId, me.resource, me.x, me.y,
+                                   current->x, current->y, current->radius) <=
                       range + Arena::Tuning::ATTACK_RANGE_SLACK;
       if (!keep && (order.kind != Orders::Kind::Attack ||
                     order.targetId != target->id)) {
         order = Orders::attack(target->id);
       }
-      Orders::Steer steer = Orders::step(order, me.x, me.y, range, foes, path);
+      Orders::Steer steer = Orders::step(
+          order, me.x, me.y, range, foes, path, nullptr,
+          Arena::swingsOnGround(me.characterId, me.resource));
       if (me.swingReleaseMs > 0.0f) Orders::holdForSwing(order, steer);
       input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
       input.moveX = MovementInput::toPacketAxis(steer.dirX);
@@ -1548,6 +1556,18 @@ ClientInputPacket CrewPilot::drive(
       zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Judas) {
+      JudasPilot::Sense sense;
+      sense.leaving = dodgeNow;
+      sense.leaveX = goalX;
+      sense.leaveY = goalY;
+      sense.bossId = match.bossId;
+      sense.shot = crew && crew->shotComing(me, JudasPilot::SHOT_SIGHT,
+                                            sense.shotX, sense.shotY);
+      judas.decide(me, enemies, target, sense, input);
+      if (crew && judas.pressedNow()) {
+        crew->notePress(me.id, judas.lastRule(), judas.lastSlot());
+      }
     } else if (me.characterId == Arena::CharacterId::Miles) {
       // MILES types (MilesPilot.h). With no enemy too: a body to raise, or
       // someone to heal between pulls.

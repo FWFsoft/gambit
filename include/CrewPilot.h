@@ -11,6 +11,7 @@
 #include "MilesPilot.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "JudasPilot.h"
 #include "WadePilot.h"
 #include "WalkBlocker.h"
 
@@ -36,6 +37,8 @@ class CrewPilot {
   void setCpuCheck(std::function<bool(uint32_t)> check) {
     isCpu = std::move(check);
   }
+  // Wade's presses and why he held back, for the sim's metrics.
+  const WadePilot& wadePilot() const { return wade; }
 
   ClientInputPacket drive(const Player& me,
                           const std::unordered_map<uint32_t, Player>& players,
@@ -65,6 +68,7 @@ class CrewPilot {
   Orders::Order order;
   std::unique_ptr<WalkBlocker> walkBlocker;
   CrewBrain* brain = nullptr;
+  JudasPilot judas;  // Judas's presses (JudasPilot.h)
   WadePilot wade;  // Wade's presses (WadePilot.h); the walking stays here
   MilesPilot miles;  // MILES' typing (MilesPilot.h)
   std::vector<TerminalKeyPacket> typed;
