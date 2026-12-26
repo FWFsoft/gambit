@@ -16,6 +16,15 @@ void testDestination() {
   assert(Title::pressDestination(true) == Title::Destination::CrashIntro);
   // The saved first-boot flag does not exist yet: every launch goes home.
   assert(!Title::firstBoot());
+  // So the game opens on the home screen, not on "press any button".
+  assert(Title::launchState() == GameState::MainMenu);
+}
+
+void testHomeAccepts() {
+  // The Enter that launched the game does not also press Play.
+  assert(!Title::homeAccepts(0.0f));
+  assert(!Title::homeAccepts(Title::PressGate::GRACE_MS / 1000.0f - 0.01f));
+  assert(Title::homeAccepts(Title::PressGate::GRACE_MS / 1000.0f + 0.01f));
 }
 
 void testKeys() {
@@ -88,6 +97,7 @@ void testClicks() {
 int main() {
   testClicks();
   testDestination();
+  testHomeAccepts();
   testKeys();
   testGate();
   testPulse();

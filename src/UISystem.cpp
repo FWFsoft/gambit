@@ -1380,7 +1380,7 @@ void UISystem::renderHomeScreen() {
     ImGui::SetTooltip("%s", Text::cstr(Text::Id::HomeShopHint));
   }
 
-  if (!panelOpen && result.activated) {
+  if (!panelOpen && result.activated && Title::homeAccepts(currentTime)) {
     soloFailed = false;
     switch (*result.activated) {
       case HomeScreen::Tile::Play:
@@ -2213,7 +2213,9 @@ void UISystem::renderPauseMenu() {
 // quietly, so a hero held for it is waiting when it picks one again.
 void UISystem::reconnectToMenu() {
   reconnect->retry(steadyMs());
-  GameStateManager::instance().transitionTo(GameState::TitleScreen);
+  // Home, as if just launched: no hero is remembered as "away".
+  awayCharacterId = 0;
+  GameStateManager::instance().transitionTo(GameState::MainMenu);
 }
 
 void UISystem::renderReconnectOverlay() {

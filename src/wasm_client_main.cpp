@@ -49,6 +49,7 @@
 #include "Text.h"
 #include "TileRenderer.h"
 #include "TiledMap.h"
+#include "TitleScreen.h"
 #include "UISystem.h"
 #include "Window.h"
 #include "WorldConfig.h"
@@ -86,8 +87,8 @@ int main(int argc, char* argv[]) {
 
   NetworkClient& client = *gameSession->getClient();
 
-  // Start in title screen (same as native client)
-  GameStateManager::instance().transitionTo(GameState::TitleScreen);
+  // Start at the home screen (same as native client)
+  GameStateManager::instance().transitionTo(Title::launchState());
 
   Window window("Gambit WASM", Config::Screen::WIDTH, Config::Screen::HEIGHT);
   window.initImGui();

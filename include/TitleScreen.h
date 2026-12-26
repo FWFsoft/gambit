@@ -7,6 +7,8 @@
 
 #include <SDL.h>
 
+#include "GameState.h"
+
 namespace Title {
 
 // Where a press on the title screen goes.
@@ -25,6 +27,11 @@ Destination pressDestination(bool firstBoot);
 // Whether this is the player's first launch. Always false until the saved
 // flag lands (the card above).
 bool firstBoot();
+
+// The screen the game opens on: the home screen. Only the first boot opens
+// on the title, which rolls on into the crash intro; a run's ending also
+// lands on it (RunEndingClient.h).
+GameState launchState();
 
 // Keys that are not "any key": a modifier or lock pressed on its own
 // (Shift to type, Caps Lock, a held Cmd) must not skip the title.
@@ -63,6 +70,12 @@ class RecapGate {
  private:
   float sinceShown = 0.0f;
 };
+
+// Buttons on the home screen do nothing for the first moments after launch:
+// the Enter that started the game must not also press Play.
+inline bool homeAccepts(float secondsSinceLaunch) {
+  return secondsSinceLaunch * 1000.0f >= PressGate::GRACE_MS;
+}
 
 // Whether a mouse click on the title is a press, `focusedSeconds` after the
 // window got focus: the click that focused it is not one.

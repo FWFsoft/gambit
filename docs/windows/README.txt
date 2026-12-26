@@ -25,7 +25,7 @@ invite to their Tailscale network and the address of their server.
    Double-click "Client.exe". If Windows says "Windows protected your PC":
    click "More info", then "Run anyway". The build is not signed.
 
-   Press any key at the title screen. On the home screen open "Settings".
+   The game opens on the home screen. Open "Settings".
    Under "Direct", click the "Host address" box and type the address the
    host gave you (for example 100.101.102.103, or the host's machine name,
    like my-host), then press Enter. It is saved: you do not type it again,

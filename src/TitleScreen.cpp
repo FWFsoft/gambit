@@ -13,6 +13,10 @@ Destination pressDestination(bool firstBoot) {
 
 bool firstBoot() { return false; }
 
+GameState launchState() {
+  return firstBoot() ? GameState::TitleScreen : GameState::MainMenu;
+}
+
 bool isModifierKey(SDL_Keycode key) {
   switch (key) {
     case SDLK_LSHIFT:

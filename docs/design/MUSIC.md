@@ -8,8 +8,8 @@ Which music plays when. The rules are the designer's; the code is
 
 | When | Plays |
 | --- | --- |
-| The title screen | **First Contact**, looping for as long as the player waits |
-| The home screen | the **lobby song**, looping. Pressing through the title crossfades to it (the existing 1.5 s fades); a home screen reached from a match or after the ending plays it too. It carries on, not restarted, into the lobby and character select and back. Settings, the Heroes page, the connection panels and the pause menu are panels over a screen and never touch it |
+| The title screen (the first boot, and after an ending) | **First Contact**, looping for as long as the player waits |
+| The home screen (where the game opens) | the **lobby song**, looping. Pressing through the title crossfades to it (the existing 1.5 s fades); a home screen reached from a match or after the ending plays it too. It carries on, not restarted, into the lobby and character select and back. Settings, the Heroes page, the connection panels and the pause menu are panels over a screen and never touch it |
 | After a won run | the ending's title and the run recap keep **First Contact** (one moment, as before); home then fades to the lobby song |
 | Character select, the lobby, intermission between rounds | the lobby song, looping |
 | The crash (the intro, then round 1) | **First Contact**, once, until it ends, wherever the crew goes: it starts with the crash intro and plays on into round 1 unbroken |

@@ -31,10 +31,19 @@ float normalizeAxis(Sint16 raw) {
 
 Window::Window(const std::string& title, int width, int height, bool highDpi)
     : open(true) {
-  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) !=
-      0) {
+  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
     throw std::runtime_error("Failed to initialize SDL: " +
                              std::string(SDL_GetError()));
+  }
+  // No speakers or headphones plugged in is not a reason to refuse to start:
+  // play into SDL's silent device instead.
+  if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+    Logger::error("No audio device (" + std::string(SDL_GetError()) +
+                  "): the game runs without sound");
+    SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+      Logger::error("SDL audio: " + std::string(SDL_GetError()));
+    }
   }
 
   // Set OpenGL attributes before creating the window

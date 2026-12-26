@@ -59,6 +59,7 @@
 #include "TextureManager.h"
 #include "TileRenderer.h"
 #include "TiledMap.h"
+#include "TitleScreen.h"
 #include "UISystem.h"
 #include "Window.h"
 #include "WorldConfig.h"
@@ -441,8 +442,8 @@ int main(int argc, char* argv[]) {
   NetworkClient& client = *clientPtr;
   TextureManager::instance().onLoaded = [&client] { client.keepAlive(); };
 
-  // Start in title screen (or, for --autoplay, straight into play).
-  GameStateManager::instance().transitionTo(GameState::TitleScreen);
+  // Start at the home screen (or, for --autoplay, straight into play).
+  GameStateManager::instance().transitionTo(Title::launchState());
   // A Direct client whose hero was held goes back into it, as a relaunch
   // after a lost connection does; otherwise Direct lands on hero select.
   if (startAtHeroes && !(directNamed && rejoinedCharacter != 0)) {
