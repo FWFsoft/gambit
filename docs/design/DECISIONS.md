@@ -99,6 +99,37 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/ArenaData.h` (wadePackHud), `src/WadeKit.cpp` (mirror),
   `src/ArenaHud.cpp` (drawCompactHud), `tests/test_wade_kit.cpp`
 
+## 2026-12-25: MILES types his kit (the terminal)
+- **Decision:** MILES is rebuilt as a hacker at a keyboard and joins the
+  roster as the second Winger. Ability keys open a command line over his
+  head. Every correct keystroke does a little, Enter runs the command, the
+  Shift row adds flags, a pipe and `sudo`, and clean typing builds Flow
+  State. Lock In (R) heals the whole crew on every key. The full kit is in
+  `miles-kit.md`. Numbers are a first pass. Replaces the possession kit
+  ("Proposed kit: MILES", 2026-11-29).
+- **Pillars:** Creative Builds: any command on any key, stacked flags and
+  piped lines; `kill -b` throws a crewmate's debuff at the enemy, and
+  Breached is Vulnerable, so infusions and the crew's hits work with it.
+  Strategic Crunch: typing roots him, and each line is time not spent on
+  another. Comradery: his typing skill shows (the streak is visible to
+  everyone) and pays out as healing, shields and openings for the crew.
+  **Trades against Clarity:** a prompt, a streak and up to six modifiers
+  over one head, and names under everybody while he types. Kept down by
+  showing names only to him and only while the prompt is open.
+- **Why:** Noah's design session. Choices made while building, to review:
+  Breached is two stacks of Vulnerable (20%) rather than a new effect, so it
+  keeps an icon players already know. CPU crews never fill the Winger slot
+  with MILES: in the sim he won 20 of 32 runs where Isaac won 31.
+  Firewalls draw as a hexagon round the hero. He is keyboard only, so
+  controller players cannot pick him (Noah's call).
+- **Damage:** about 72 a second in the sim, a regular way to help when the
+  crew is healthy (Noah's ask), within ARCHETYPES.md's "low, never a
+  Striker's".
+- **Status:** Built, needs review
+- **Where:** src/MilesKit.cpp, src/MilesTerminal.cpp, src/TerminalClient.cpp,
+  src/MilesTerminalUi.cpp, src/MilesPilot.cpp, include/config/MilesConfig.h;
+  PR (this change)
+
 ## 2026-12-24: Full screen, and the cursor stays in the window while the camera is unlocked
 - **Decision:** a Full screen switch in Settings (Display) and Alt+Enter, both
   borderless at the desktop's resolution, saved as `fullscreen=` and restored
@@ -7555,6 +7586,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   issue #114
 
 ## 2026-11-29: Proposed kit: MILES (I1, issue #114)
+- **Superseded** by "MILES types his kit" (2026-12-25).
 - **Decision (the kit):** MILES (Multifunctional Intelligent Logistical
   Entity for Security), the Overmind, Winger. 210 health, 260 speed. A
   network intelligence that pings enemies to bank Mend, then uploads

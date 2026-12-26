@@ -532,6 +532,14 @@ constexpr uint8_t DrawnBit = 0x40;    // the blade is out (else on his back)
 inline uint8_t form(uint8_t mode) { return mode & 0x0F; }
 }  // namespace GravonMode
 
+// MILES' kitMode bits (docs/design/miles-kit.md). Also mirrored: Flow State
+// in resource, ms left of Lock In in kitX, ms until restore is back in kitY.
+namespace MilesMode {
+constexpr uint8_t TypingBit = 0x01;  // the terminal is open
+constexpr uint8_t LockInBit = 0x02;
+constexpr uint8_t FizzledBit = 0x04;  // this line has a typo behind it
+}  // namespace MilesMode
+
 // Gravon's ability forms (Player::castVariant, sent with AbilityCast).
 namespace GravonForm {
 // slot 0, Titan's Slash

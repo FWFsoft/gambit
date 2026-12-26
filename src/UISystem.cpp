@@ -35,6 +35,7 @@
 #include "Logger.h"
 #include "MapSelectionState.h"
 #include "MatchDirector.h"
+#include "MilesTerminalUi.h"
 #include "NetworkClient.h"
 #include "PadState.h"
 #include "Player.h"
@@ -85,6 +86,7 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
   publishAudio();
   EventBus::instance().publish(
       ControlSchemeChangedEvent{settings.modernControls});
+  MilesTerminalUi::setRightClickCancels(settings.terminalRightClickCancels);
   // Z (ArenaView): nameplates on or off, saved.
   EventBus::instance().subscribe<NameplatesToggledEvent>(
       [this](const NameplatesToggledEvent& e) {
@@ -503,6 +505,15 @@ const std::vector<CharacterRow>& characterRows() {
   return rows;
 }
 
+// MILES types his kit, so a controller cannot play him
+// (docs/design/miles-kit.md).
+bool needsKeyboard(uint32_t characterId) {
+  return characterId == Arena::CharacterId::Miles;
+}
+bool padLockedOut(uint32_t characterId) {
+  return needsKeyboard(characterId) && PadState::active;
+}
+
 bool roleTaken(const ArenaClient* arena, uint32_t localId,
                Arena::Archetype role) {
   if (!arena || !arena->hasMatch()) return false;
@@ -670,7 +681,7 @@ void UISystem::renderCharacterSelect() {
     }
     for (size_t col = 0; col < row.characters.size(); ++col, ++index) {
       const CharacterDefinition& character = *row.characters[col];
-      const bool playable = hasRole && !taken;
+      const bool playable = hasRole && !taken && !padLockedOut(character.id);
 
       if (col > 0) {
         ImGui::SameLine();
@@ -726,6 +737,16 @@ void UISystem::renderCharacterSelect() {
           drawList->AddText(ImVec2(topLeft.x + 6.0f, bottomRight.y - 16.0f),
                             IM_COL32(150, 255, 190, 255),
                             character.name.c_str());
+        }
+        if (hasRole && needsKeyboard(character.id)) {
+          drawList->AddRectFilled(topLeft,
+                                  ImVec2(bottomRight.x, topLeft.y + 18.0f),
+                                  IM_COL32(0, 0, 0, 170));
+          drawList->AddText(
+              ImVec2(topLeft.x + 3.0f, topLeft.y + 2.0f),
+              IM_COL32(255, 206, 92, 255),
+              Text::cstr(displaySize < 100.0f ? Text::Id::CharSelKeyboardShort
+                                              : Text::Id::CharSelKeyboardOnly));
         }
         if (isSelected) {
           drawList->AddRect(topLeft, bottomRight, IM_COL32(255, 255, 255, 255),
@@ -817,6 +838,8 @@ void UISystem::renderCharacterSelect() {
         ImGui::Text("%s", character.name.c_str());
         if (taken) {
           ImGui::TextUnformatted(Text::cstr(Text::Id::CharSelArchetypeTaken));
+        } else if (hasRole && needsKeyboard(character.id)) {
+          ImGui::TextUnformatted(Text::cstr(Text::Id::CharSelKeyboardOnly));
         } else if (!playable) {
           ImGui::TextUnformatted(Text::cstr(Text::Id::CharSelKitInDevelopment));
         }
@@ -1024,6 +1047,10 @@ void UISystem::renderCharacterSelect() {
   } else if (selectedKit && roleTaken(arena, localId, selectedKit->archetype)) {
     ImGui::BeginDisabled();
     ImGui::Button(Text::cstr(Text::Id::CharSelArchetypeTaken), ImVec2(300, 50));
+    ImGui::EndDisabled();
+  } else if (selectedKit && padLockedOut(selectedCharacterId)) {
+    ImGui::BeginDisabled();
+    ImGui::Button(Text::cstr(Text::Id::CharSelKeyboardOnly), ImVec2(300, 50));
     ImGui::EndDisabled();
   } else if (selectedKit) {
     if (ImGui::Button(
@@ -1926,6 +1953,13 @@ void UISystem::renderSettingsPanel() {
         ControlSchemeChangedEvent{settings.modernControls});
     settings.save(Settings::path());
   }
+
+  if (ImGui::Checkbox(Text::cstr(Text::Id::SettingsTerminalCancel),
+                      &settings.terminalRightClickCancels)) {
+    MilesTerminalUi::setRightClickCancels(settings.terminalRightClickCancels);
+    settings.save(Settings::path());
+  }
+  ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsTerminalCancelTip));
 
   ImGui::SeparatorText(Text::cstr(Text::Id::SettingsDisplay));
 #ifndef __EMSCRIPTEN__  // the browser has its own full screen (F11)
@@ -2970,7 +3004,7 @@ void UISystem::onKeyDown(const KeyDownEvent& e) {
                               ? selectedCharacterId
                               : rows[rowIndex].characters[col]->id;
       const auto* kit = Arena::kitInfo(id);
-      if (!kit || !Arena::isOnRoster(id) ||
+      if (!kit || !Arena::isOnRoster(id) || padLockedOut(id) ||
           roleTaken(arena, clientPrediction->getLocalPlayerId(),
                     kit->archetype))
         break;

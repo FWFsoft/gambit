@@ -11,6 +11,7 @@
 
 #include "TalentTuning.h"
 #include "Text.h"
+#include "config/MilesConfig.h"
 #include "config/WadeConfig.h"
 
 namespace Arena {
@@ -409,11 +410,11 @@ static const KitInfo KITS[] = {
           "assets/ui/abilities/isaac_w_mending.png", 1200.0f},
          {"kit.isaac.ability3.name", "kit.isaac.ability3.desc", 0.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/isaac_e_hallowing.png"}, // instant, 2 charges
+          "assets/ui/abilities/isaac_e_hallowing.png"},  // instant, 2 charges
      },
      true,
      {
-         {}, // 4: the infusion core (not keyed on this layout yet)
+         {},  // 4: the infusion core (not keyed on this layout yet)
          // Rekindle, his battle rez (replaced Ray of Benevolence).
          {"kit.isaac.ability5.name", "kit.isaac.ability5.desc", 60000.0f,
           AbilityMode::Tap, 0.0f, "kit.isaac.ability5.short", true,
@@ -427,7 +428,7 @@ static const KitInfo KITS[] = {
          {"kit.isaac.ability8.name", "kit.isaac.ability8.desc", 120000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_r_dawn.png"},
-         {}, // 9: Flash (not keyed on this layout yet)
+         {},  // 9: Flash (not keyed on this layout yet)
          {"kit.isaac.ability10.name", "kit.isaac.ability10.desc", 2500.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/isaac_d_kindle.png"},
@@ -488,7 +489,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {}, // 4: the infusion core (not keyed on this layout yet)
+         {},  // 4: the infusion core (not keyed on this layout yet)
          {"kit.zephyr.ability5.name", "kit.zephyr.ability5.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, "kit.zephyr.ability5.short", false,
           "assets/ui/abilities/zephyr_sq_stolen_breath.png"},
@@ -501,7 +502,7 @@ static const KitInfo KITS[] = {
          {"kit.zephyr.ability8.name", "kit.zephyr.ability8.desc", 90000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/zephyr_r_hurricane.png", 1000.0f},
-         {}, // 9: Flash (not keyed on this layout yet)
+         {},  // 9: Flash (not keyed on this layout yet)
          {"kit.zephyr.ability10.name", "kit.zephyr.ability10.desc", 6000.0f,
           AbilityMode::Tap, 0.0f, "kit.zephyr.ability10.short", false,
           "assets/ui/abilities/zephyr_d_tempest_dash.png"},
@@ -565,7 +566,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {}, // 4: the infusion core (not keyed on this layout yet)
+         {},  // 4: the infusion core (not keyed on this layout yet)
          {"kit.mina.ability5.name", "kit.mina.ability5.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/mina_sq_penalty.png", 600.0f},
@@ -578,7 +579,7 @@ static const KitInfo KITS[] = {
          {"kit.mina.ability8.name", "kit.mina.ability8.desc", 60000.0f,
           AbilityMode::Tap, 0.0f, "kit.mina.ability8.short", true,
           "assets/ui/abilities/mina_r_big_one.png"},
-         {}, // 9: Flash (not keyed on this layout yet)
+         {},  // 9: Flash (not keyed on this layout yet)
          {"kit.mina.ability10.name", "kit.mina.ability10.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/mina_d_step_over.png"},
@@ -640,7 +641,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {}, // 4: the infusion core (not keyed on this layout yet)
+         {},  // 4: the infusion core (not keyed on this layout yet)
          {"kit.volgore.ability5.name", "kit.volgore.ability5.desc", 12000.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/volgore_sq_chain_drag.png"},
@@ -653,7 +654,7 @@ static const KitInfo KITS[] = {
          {"kit.volgore.ability8.name", "kit.volgore.ability8.desc", 90000.0f,
           AbilityMode::Tap, 0.0f, "kit.volgore.ability8.short", true,
           "assets/ui/abilities/volgore_r_into_the_red.png"},
-         {}, // 9: Flash (not keyed on this layout yet)
+         {},  // 9: Flash (not keyed on this layout yet)
          {"kit.volgore.ability10.name", "kit.volgore.ability10.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/volgore_d_gore.png"},
@@ -726,21 +727,21 @@ static const KitInfo KITS[] = {
           Config::Wade::JAB_LOCKOUT_MS, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_q_jab.png"},
          {"kit.wade.ability2.name", "kit.wade.ability2.desc",
-          Config::Wade::CROSS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/wade_w_cross.png"},
+          Config::Wade::CROSS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true, "assets/ui/abilities/wade_w_cross.png"},
          {"kit.wade.ability3.name", "kit.wade.ability3.desc",
           Config::Wade::HOOK_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_e_hook.png"},
      },
      true,
      {
-         {}, // 4: the infusion core (not keyed on this layout yet)
+         {},  // 4: the infusion core (not keyed on this layout yet)
          {"kit.wade.ability5.name", "kit.wade.ability5.desc",
           Config::Wade::JAB_LOCKOUT_MS, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_sq_body_jab.png"},
          {"kit.wade.ability6.name", "kit.wade.ability6.desc",
-          Config::Wade::BODY_CROSS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/wade_sw_body_cross.png"},
+          Config::Wade::BODY_CROSS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true, "assets/ui/abilities/wade_sw_body_cross.png"},
          {"kit.wade.ability7.name", "kit.wade.ability7.desc",
           Config::Wade::HOOK_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_se_liver_shot.png"},
@@ -748,13 +749,13 @@ static const KitInfo KITS[] = {
           Config::Wade::FINAL_ROUND_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
           "kit.wade.ability8.short", true,
           "assets/ui/abilities/wade_r_final_round.png"},
-         {}, // 9: Flash (not keyed on this layout yet)
+         {},  // 9: Flash (not keyed on this layout yet)
          {"kit.wade.ability10.name", "kit.wade.ability10.desc", 0.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_d_footwork.png"},
          {"kit.wade.ability11.name", "kit.wade.ability11.desc",
-          Config::Wade::POWER_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/wade_f_power_shot.png"},
+          Config::Wade::POWER_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true, "assets/ui/abilities/wade_f_power_shot.png"},
          {"kit.wade.ability12.name", "kit.wade.ability12.desc",
           Config::Wade::GUARD_COOLDOWN_MS, AbilityMode::Charge,
           Config::Wade::GUARD_MAX_MS, nullptr, true,
@@ -894,6 +895,8 @@ static const KitInfo KITS[] = {
          {"kit.lilith.ability3.name", "kit.lilith.ability3.desc", 10500.0f,
           AbilityMode::Tap, 0.0f},
      }},
+    // MILES types his abilities (docs/design/miles-kit.md): the keys open a
+    // command line, and these cooldowns belong to its commands and flags.
     {CharacterId::Miles,
      "MILES",
      "kit.miles.title",
@@ -903,14 +906,42 @@ static const KitInfo KITS[] = {
      "kit.miles.passive.name",
      "kit.miles.passive.desc",
      {
-         {"kit.miles.ability0.name", "kit.miles.ability0.desc", 1250.0f,
-          AbilityMode::Tap, 0.0f},
-         {"kit.miles.ability1.name", "kit.miles.ability1.desc", 5200.0f,
-          AbilityMode::Charge, 1200.0f},
-         {"kit.miles.ability2.name", "kit.miles.ability2.desc", 7800.0f,
-          AbilityMode::Tap, 0.0f},
-         {"kit.miles.ability3.name", "kit.miles.ability3.desc", 11500.0f,
-          AbilityMode::Tap, 0.0f},
+         {"kit.miles.ability0.name", "kit.miles.ability0.desc",
+          Config::Miles::PING_MS, AbilityMode::Tap, 0.0f},
+         {"kit.miles.ability1.name", "kit.miles.ability1.desc",
+          Config::Miles::SAVE_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+         {"kit.miles.ability2.name", "kit.miles.ability2.desc",
+          Config::Miles::PATCH_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+         {"kit.miles.ability3.name", "kit.miles.ability3.desc",
+          Config::Miles::KILL_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
+         {"kit.miles.ability5.name", "kit.miles.ability5.desc",
+          Config::Miles::FORCE_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.miles.ability5.short"},
+         {"kit.miles.ability6.name", "kit.miles.ability6.desc",
+          Config::Miles::RECURSIVE_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.miles.ability6.short"},
+         {"kit.miles.ability7.name", "kit.miles.ability7.desc",
+          Config::Miles::LOOP_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.miles.ability7.short"},
+         {"kit.miles.ability8.name", "kit.miles.ability8.desc",
+          Config::Miles::LOCK_IN_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+         {},  // 9: Flash (not keyed on this layout yet)
+         {"kit.miles.ability10.name", "kit.miles.ability10.desc",
+          Config::Miles::SSH_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+         {"kit.miles.ability11.name", "kit.miles.ability11.desc",
+          Config::Miles::BREACH_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+         {"kit.miles.ability12.name", "kit.miles.ability12.desc",
+          Config::Miles::SUDO_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+         {"kit.miles.ability13.name", "kit.miles.ability13.desc",
+          Config::Miles::BOMB_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.miles.ability13.short"},
+         {"kit.miles.ability14.name", "kit.miles.ability14.desc",
+          Config::Miles::PIPE_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.miles.ability14.short"},
      }},
 };
 
@@ -1020,6 +1051,7 @@ bool isOnRoster(uint32_t characterId) {
     case CharacterId::Zephyr:
     case CharacterId::Isaac:
     case CharacterId::Mina:
+    case CharacterId::Miles:
       return true;
     default:
       return false;
@@ -1131,7 +1163,7 @@ float attackRange(uint32_t characterId, uint8_t resource) {
     case CharacterId::Lilith:
       return 240.0f;
     case CharacterId::Miles:
-      return 255.0f;
+      return Config::Miles::PING_RANGE;
     default:
       return 0.0f;  // Nyx: issue #101
   }

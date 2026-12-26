@@ -1155,7 +1155,10 @@ bool CrewBrain::dodge(const Player &me, const Enemies &enemies, float &x,
   // walk at walking pace, plus the tick or two the cancel takes. Read as
   // 0, it made every telegraph look too late to leave, and a healer stood
   // in Rivet Spray finishing a 2.5 s heal at 41% health.
-  const bool planted = me.castSlot >= 0 && me.speedMult <= 0.01f;
+  // MILES' open terminal plants him the same way until he presses Escape.
+  const bool typing = me.characterId == Arena::CharacterId::Miles &&
+                      (me.kitMode & Arena::MilesMode::TypingBit) != 0;
+  const bool planted = (me.castSlot >= 0 || typing) && me.speedMult <= 0.01f;
   const float speed =
       std::max(1.0f, me.moveSpeed * (planted ? 1.0f : me.speedMult));
   const float cancelMs = planted ? 50.0f : 0.0f;

@@ -14,8 +14,6 @@
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
-#include "RunEndingClient.h"
-#include "PromptsClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -27,6 +25,7 @@
 #include "EnemyInterpolation.h"
 #include "EventBus.h"
 #include "GameLoop.h"
+#include "GameSession.h"
 #include "GameStateManager.h"
 #include "InputSystem.h"
 #include "ItemRegistry.h"
@@ -34,15 +33,20 @@
 #include "LookStudy.h"
 #include "MapSelectionState.h"
 #include "MatchDirector.h"
+#include "MilesTerminalUi.h"
 #include "MusicSystem.h"
-#include "SfxSystem.h"
 #include "MusicZoneDebugRenderer.h"
 #include "NetworkClient.h"
 #include "NetworkProtocol.h"
 #include "Objective.h"
 #include "ObjectiveDebugRenderer.h"
+#include "PromptsClient.h"
 #include "RemotePlayerInterpolation.h"
 #include "RenderSystem.h"
+#include "RunEndingClient.h"
+#include "Settings.h"
+#include "SfxSystem.h"
+#include "Text.h"
 #include "TileRenderer.h"
 #include "TiledMap.h"
 #include "UISystem.h"
@@ -50,9 +54,6 @@
 #include "WorldConfig.h"
 #include "config/ScreenConfig.h"
 #include "config/TimingConfig.h"
-#include "GameSession.h"
-#include "Settings.h"
-#include "Text.h"
 
 int main(int argc, char* argv[]) {
   Logger::init();
@@ -161,6 +162,8 @@ int main(int argc, char* argv[]) {
   // One-time tutorial prompts: off here (no tutorial run in the browser yet);
   // the seen file may not save, which is harmless.
   Prompts::setUpClient(arenaClient, clientPrediction, -1, false, false);
+  // MILES' keyboard.
+  MilesTerminalUi::setUpClient(arenaClient, clientPrediction);
   // Esc closes the settings panel or suit screen before it pauses.
   inputSystem.setOverlayCloser(
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });

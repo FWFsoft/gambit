@@ -11,6 +11,7 @@
 #include "DamageNumberSystem.h"
 #include "GameStateManager.h"
 #include "ItemRegistry.h"
+#include "KeyCapture.h"
 #include "Logger.h"
 #include "NetworkClient.h"
 #include "PadAim.h"
@@ -146,6 +147,15 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   packet.moveUp = e.moveUp;
   packet.moveDown = e.moveDown;
   steer(e, packet);
+  heldHoverAlly = packet.hoverAllyId;
+  if (KeyCapture::holdsHero) {
+    // Typing at a terminal: he stands still, and does not walk off to an old
+    // click when the line is done.
+    packet.moveLeft = packet.moveRight = packet.moveUp = packet.moveDown =
+        false;
+    packet.moveX = packet.moveY = 0;
+    if (order.kind != Orders::Kind::Attack) order = Orders::Order{};
+  }
 
   LocalInputEvent inputCopy = e;
   inputCopy.inputSequence = localInputSequence++;
@@ -402,17 +412,10 @@ void ClientPrediction::steer(const LocalInputEvent& e,
       localPlayer.characterId == Arena::CharacterId::Fagan &&
       (e.buttons & InputButtons::Secondary) &&
       (clicked == Click::Primary || clicked == Click::AttackMove);
-  const bool leaveHost = localPlayer.characterId == Arena::CharacterId::Miles &&
-                         localPlayer.kitMode && clicked == Click::Primary;
-  if (relicChord || leaveHost) {
+  if (relicChord) {
     castPrimary = true;
     castAimX = groundX;
     castAimY = groundY;
-  }
-  if (leaveHost) {
-    order = Orders::Order{};
-    attackTarget = 0;
-    return;
   }
   if (modern) {
     // WASD walks. LMB attacks the enemy under the cursor, else the selected

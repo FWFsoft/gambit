@@ -44,22 +44,26 @@ enum class PacketType : uint8_t {
   HelpPing = 33,           // Both ways: "I need help" (server stamps who/where)
   CombatLog = 34,          // Server → Client: a hero lost health (who, what)
   MapInfo = 35,            // Server → Client, first on join: the map it hosts
-  LobbyCursor = 36,   // Both ways: a player's hover and pick in hero select
-  MeterLedger = 37,   // Server → Client: a hero's meter numbers by ability
-  Hello = 38,         // Client → Server, first: the client's rejoin token
-  Welcome = 39,       // Server → Client: the token to keep (a fresh join)
-  Rejoined = 40,      // Server → Client: you are back on your hero
-  RestartRun = 41,    // Client → Server: the host starts the run over
-  CameraMoment = 42,  // Server → Client: the scripted camera moment running
-  RunRecap = 43       // Server → Client: the won run's numbers, once
+  LobbyCursor = 36,    // Both ways: a player's hover and pick in hero select
+  MeterLedger = 37,    // Server → Client: a hero's meter numbers by ability
+  Hello = 38,          // Client → Server, first: the client's rejoin token
+  Welcome = 39,        // Server → Client: the token to keep (a fresh join)
+  Rejoined = 40,       // Server → Client: you are back on your hero
+  RestartRun = 41,     // Client → Server: the host starts the run over
+  CameraMoment = 42,   // Server → Client: the scripted camera moment running
+  RunRecap = 43,       // Server → Client: the won run's numbers, once
+  TerminalKey = 44,    // Client → Server: a key typed into MILES' terminal
+  TerminalState = 45,  // Server → Client: what a MILES' terminal shows
+  TerminalNames = 46   // Server → that MILES: who can be named on it
 };
 
 // Game packets and the password handshake (PasswordAuth, 0xA0-0xA4) share
 // channel 0 and are told apart by the first byte. A PacketType at or above
 // the first auth byte would be read as an auth packet (this once broke CI),
-// so the newest packet type, RunRecap, must stay below it. When you add a
+// so the newest packet type, TerminalNames, must stay below it. When you add a
 // packet type, make it the new last one here.
-static_assert(static_cast<uint8_t>(PacketType::RunRecap) < PasswordAuth::OPEN,
+static_assert(static_cast<uint8_t>(PacketType::TerminalNames) <
+                  PasswordAuth::OPEN,
               "PacketType reached the first byte reserved for auth packets "
               "(PasswordAuth::OPEN, 0xA0): a game packet would be mistaken "
               "for a password handshake packet");
@@ -851,6 +855,54 @@ constexpr size_t HELP_PING_BYTES = 13;
 // One call per player per this long; more is noise, not information.
 constexpr float HELP_PING_COOLDOWN_MS = 3000.0f;
 
+// MILES' terminal (MilesTerminal.h, docs/design/miles-kit.md). The server
+// runs it; the client sends every key and draws what comes back, showing the
+// letters it has typed since at once.
+struct TerminalKeyPacket {
+  PacketType type = PacketType::TerminalKey;
+  uint8_t key = 0;       // a MilesTerm key code
+  uint8_t walkKeys = 0;  // 1: W and D walk (modern controls), so they never
+                         // open the terminal
+  uint32_t sequence = 0;
+  uint32_t hoverAllyId = 0;  // as in ClientInputPacket, at this key
+};
+constexpr size_t TERMINAL_KEY_BYTES = 1 + 1 + 1 + 4 + 4;
+
+struct TerminalStatePacket {
+  PacketType type = PacketType::TerminalState;
+  uint32_t playerId = 0;
+  uint32_t ackSequence = 0;  // the last key this includes
+  uint8_t open = 0;
+  uint8_t channel = 0;  // the ability slot that opened it
+  uint8_t flags = 0;    // MilesTerm::FLAG_*, armed with the Shift keys
+  uint8_t searching = 0;
+  uint8_t fizzled = 0;      // a typo: no more keystroke effects on this line
+  uint8_t offGhost = 0;     // Q used for something else: Flow State held at 0
+  uint8_t validLength = 0;  // of body; the rest is a typo
+  uint8_t outOfRange = 0;   // the keys reach nobody
+  uint16_t streak = 0;      // Flow State
+  std::string target;       // the name before the prompt
+  std::string body;
+  std::string ghost;
+  std::string goesTo;   // who the command goes to, if that is not `target`
+  std::string message;  // what the terminal answered
+  std::string query;    // reverse search
+  std::vector<uint32_t> firewalls;  // heroes with one up
+};
+constexpr size_t TERMINAL_TEXT_MAX = 80;
+constexpr size_t TERMINAL_FIREWALLS_MAX = 16;
+
+struct TerminalNamesPacket {
+  PacketType type = PacketType::TerminalNames;
+  struct Name {
+    uint32_t id = 0;
+    uint8_t enemy = 0;
+    std::string name;
+  };
+  std::vector<Name> names;
+};
+constexpr size_t TERMINAL_NAMES_MAX = 32;
+
 // A hero lost health: who did it and with what, for the combat log and the
 // death recap. Names travel as text (what a player reads), cut to fit.
 namespace CombatLogKind {
@@ -1038,6 +1090,13 @@ BuildFieldStationPacket deserializeBuildFieldStation(const uint8_t* data,
                                                      size_t size);
 std::vector<uint8_t> serialize(const HelpPingPacket& packet);
 HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const TerminalKeyPacket& packet);
+TerminalKeyPacket deserializeTerminalKey(const uint8_t* data, size_t size);
+std::vector<uint8_t> serialize(const TerminalStatePacket& packet);
+std::vector<uint8_t> serialize(const TerminalNamesPacket& packet);
+// These two hold text: false for a message that is cut short or too long.
+bool deserialize(const uint8_t* data, size_t size, TerminalStatePacket& out);
+bool deserialize(const uint8_t* data, size_t size, TerminalNamesPacket& out);
 std::vector<uint8_t> serialize(const CombatLogPacket& packet);
 CombatLogPacket deserializeCombatLog(const uint8_t* data, size_t size);
 std::vector<uint8_t> serialize(const MapInfoPacket& packet);

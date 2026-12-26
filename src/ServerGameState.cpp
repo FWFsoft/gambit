@@ -216,6 +216,17 @@ ServerGameState::ServerGameState(NetworkServer* server,
     this->server->broadcastPacket(serialize(log));
   });
 
+  // What a MILES' terminal shows: the prompt to everyone, the names on it to
+  // him.
+  abilitySystem->setTerminalFn(
+      [this](uint32_t to, const std::vector<uint8_t>& packet) {
+        if (to == 0) {
+          this->server->broadcastPacket(packet);
+        } else if (!isCpuPlayer(to)) {
+          this->server->send(connOf(to), packet);
+        }
+      });
+
   // Damage-over-time ticks show numbers and count toward the source's score.
   effectManager->setDotCallback([this](const EffectManager::DotTick& tick) {
     GameEventPacket number;
@@ -734,6 +745,20 @@ void ServerGameState::onNetworkPacketReceived(
       if (playerIt != players.end()) {
         director->onBuildFieldStation(playerIt->second);
       }
+      break;
+    }
+
+    case PacketType::TerminalKey: {
+      if (e.size != TERMINAL_KEY_BYTES) break;
+      auto playerIt = players.find(e.clientId);
+      if (playerIt == players.end() || playerIt->second.characterId == 0) {
+        break;
+      }
+      TerminalKeyPacket key = deserializeTerminalKey(e.data, e.size);
+      // A camera moment holds the crew: the key is answered but does
+      // nothing, so the client's prompt stays in step.
+      if (moment.running()) key.key = 0;
+      abilitySystem->terminalKey(playerIt->second, key);
       break;
     }
 
@@ -1292,6 +1317,9 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
           player, players, enemySystem->getEnemies(), match, collisionSystem,
           cpuRng, e.deltaTime, serverTick + id);
       applyClientInput(player, input);
+      for (const TerminalKeyPacket& key : cpuPilots[id].terminalKeys()) {
+        abilitySystem->terminalKey(player, key);
+      }
       // The crew brain sent it to work an objective and it is in reach:
       // the same start a player's ObjectiveInteract gets.
       if (cpuPilots[id].interactRequest() != 0) {

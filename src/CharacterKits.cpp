@@ -6302,17 +6302,6 @@ class PresidenteKit : public Kit {
   }
 };
 
-bool milesPossesses(AbilitySystem& sys, uint32_t targetId, bool isEnemy) {
-  for (const auto& [id, hero] : sys.allPlayers()) {
-    if (hero.characterId == Arena::CharacterId::Miles && hero.isAlive() &&
-        hero.kitAnchored &&
-        (isEnemy ? hero.kitTarget : hero.linkId) == targetId) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // ===========================================================================
 // Nyx, the Hive Mother (Playmaker)
 // A woman made of nanites who carries an old CRT on her shoulder. She sends
@@ -6837,29 +6826,18 @@ class NyxKit : public Kit {
 
     // Contaminate: the swarms' hosts pass their worst debuffs to every
     // enemy the wave hit. A foe keeps its own; an ally is rid of them.
-    if (swarmAttached(s) &&
-        !milesPossesses(sys, s.swarmTarget, s.swarmOnEnemy)) {
+    if (swarmAttached(s)) {
       contaminate(sys, self, s.swarmTarget, s.swarmOnEnemy, foes);
     }
-    if (riding(s) && !milesPossesses(sys, s.rideTarget, s.rideOnEnemy) &&
-        !(swarmAttached(s) && s.swarmTarget == s.rideTarget &&
-          s.swarmOnEnemy == s.rideOnEnemy)) {
+    if (riding(s) && !(swarmAttached(s) && s.swarmTarget == s.rideTarget &&
+                       s.swarmOnEnemy == s.rideOnEnemy)) {
       contaminate(sys, self, s.rideTarget, s.rideOnEnemy, foes);
-    }
-
-    for (uint32_t id : foes) {
-      if (milesPossesses(sys, id, true))
-        contaminate(sys, self, id, true, foes, true);
-    }
-    for (uint32_t id : friends) {
-      if (milesPossesses(sys, id, false))
-        contaminate(sys, self, id, false, foes, true);
     }
   }
 
   static void contaminate(AbilitySystem& sys, const Player& self,
                           uint32_t hostId, bool hostIsEnemy,
-                          const std::vector<uint32_t>& foes, bool all = false) {
+                          const std::vector<uint32_t>& foes) {
     float hx, hy;
     if (!bodyAt(sys, hostId, hostIsEnemy, hx, hy)) return;
     std::vector<EffectInstance> debuffs;
@@ -6873,8 +6851,7 @@ class NyxKit : public Kit {
                      [](const EffectInstance& a, const EffectInstance& b) {
                        return a.stacks > b.stacks;
                      });
-    if (!all && debuffs.size() > CONTAMINATE_COUNT)
-      debuffs.resize(CONTAMINATE_COUNT);
+    if (debuffs.size() > CONTAMINATE_COUNT) debuffs.resize(CONTAMINATE_COUNT);
 
     for (const EffectInstance& debuff : debuffs) {
       for (uint32_t id : foes) {
@@ -6902,9 +6879,6 @@ class NyxKit : public Kit {
       if (isEnemy) {
         if (Enemy* enemy = sys.findEnemy(id)) {
           sys.applyToEnemy(*enemy, EffectType::Marked, 1, self.id);
-          if (milesPossesses(sys, id, true)) {
-            sys.applyToEnemy(*enemy, EffectType::Stunned, 1, self.id, 1000.0f);
-          }
           sys.fxBurst(enemy->x, enemy->y, 55.0f, VfxTheme::Nanite);
         }
       } else if (Player* ally = sys.findPlayer(id)) {
@@ -7915,146 +7889,6 @@ class LilithKit : public Kit {
   }
 };
 
-class MilesKit : public Kit {
-  static void copyEffects(AbilitySystem& sys, Player& self, Player& from,
-                          Player& to) {
-    bool resonant =
-        sys.effects().getPlayerEffects(self.id).hasEffect(Effect::Resonance);
-    auto effects = sys.effects().getPlayerEffects(from.id).effects;
-    for (const auto& effect : effects) {
-      if (effect.type == Effect::Mend ||
-          (resonant && effect.type != Effect::Resonance)) {
-        sys.applyToPlayer(to, effect.type, effect.stacks, self.id,
-                          effect.remainingDuration);
-      }
-    }
-    if (resonant) sys.effects().removeEffect(self.id, false, Effect::Resonance);
-  }
-
-  static void exitHost(AbilitySystem& sys, Player& self) {
-    if (self.linkId) {
-      if (auto* ally = sys.findPlayer(self.linkId); ally && ally->isAlive()) {
-        copyEffects(sys, self, *ally, self);
-      }
-    }
-    const auto* collision = sys.collisionSystem();
-    if (collision && !collision->isPositionValid(
-                         self.x, self.y, Arena::Tuning::PLAYER_RADIUS)) {
-      sys.blinkPlayer(self, self.propX, self.propY);
-    }
-    self.kitAnchored = false;
-    self.hiddenMs = 0.0f;
-    self.kitTarget = self.linkId = 0;
-    self.kitMode = 0;
-    self.cooldownMs[0] = 1250.0f;
-  }
-
-  static void enterHost(AbilitySystem& sys, Player& self, float x, float y) {
-    self.propX = self.x;
-    self.propY = self.y;
-    self.kitMode = 1;
-    self.kitTimer[1] = 0.0f;
-    self.kitAnchored = true;
-    self.hiddenMs = 100.0f;
-    sys.fxTether(self.x, self.y, x, y, 280.0f, VfxTheme::Nanite);
-  }
-
- public:
-  bool canCast(AbilitySystem&, const Player& self, int slot) override {
-    return slot != 0 || self.kitMode == 0;
-  }
-
-  void primaryPress(AbilityContext& ctx) override {
-    if (ctx.self.kitMode != 0) exitHost(ctx.sys, ctx.self);
-  }
-
-  void tick(AbilitySystem& sys, Player& self, float dtMs) override {
-    if (self.kitMode == 0) return;
-    self.hiddenMs = 100.0f;
-    auto* ally = sys.findPlayer(self.linkId);
-    auto* enemy = sys.findEnemy(self.kitTarget);
-    if (!(ally && ally->isAlive() && ally->characterId) &&
-        !(enemy && enemy->state != EnemyState::Dead)) {
-      exitHost(sys, self);
-      return;
-    }
-    self.x = ally ? ally->x : enemy->x;
-    self.y = ally ? ally->y : enemy->y;
-    self.kitTimer[1] -= dtMs;
-    if (self.kitTimer[1] > 0.0f) return;
-    self.kitTimer[1] = 1000.0f;
-    if (enemy) {
-      sys.applyToEnemy(*enemy, Effect::Confused, 1, self.id, 1100.0f);
-      return;
-    }
-    sys.healPlayer(self.id, *ally, 6.0f);
-    sys.applyToPlayer(*ally, Effect::Mend, 1, self.id);
-    auto effects = sys.effects().getPlayerEffects(ally->id).effects;
-    auto debuff = std::find_if(
-        effects.begin(), effects.end(), [](const EffectInstance& effect) {
-          return EffectRegistry::getCategory(effect.type) ==
-                 EffectCategory::Debuff;
-        });
-    if (debuff != effects.end()) {
-      sys.creditCleanse(self.id, ally->id, debuff->type);
-      sys.effects().removeEffect(ally->id, false, debuff->type);
-    }
-  }
-
-  void cast(AbilityContext& ctx, int slot) override {
-    AbilitySystem& sys = ctx.sys;
-    Player& self = ctx.self;
-    const float charge = ctx.charge;
-    if (slot == 0) {
-      if (auto* ally = autoAttackAlly(sys, self)) {
-        if (ally->id == self.id || ally->kitAnchored) return;
-        copyEffects(sys, self, self, *ally);
-        self.linkId = ally->id;
-        enterHost(sys, self, ally->x, ally->y);
-      } else if (auto* enemy = sys.findEnemy(self.castTargetId)) {
-        self.kitTarget = enemy->id;
-        enterHost(sys, self, enemy->x, enemy->y);
-        sys.applyToEnemy(*enemy, Effect::Confused, 1, self.id, 1800.0f);
-        sys.touchEnemy(self.id, *enemy, DamageFlag::Basic);
-      }
-    } else if (slot == 1) {
-      auto* ally = aimedAlly(ctx, 480.0f, true);
-      int stacks = 1 + static_cast<int>(charge * 4.0f);
-      sys.applyFrom(self, *ally, Effect::Haste, stacks);
-      sys.applyFrom(self, *ally, Effect::Mend, stacks);
-      sys.healPlayer(self.id, *ally, 4.0f * stacks);
-    } else if (slot == 2) {
-      auto* ally = aimedAlly(ctx, 480.0f, true);
-      sys.applyToPlayer(self, Effect::Resonance, 1, self.id);
-      doubleStacks(sys, ally->id, false, Effect::Mend);
-      doubleStacks(sys, ally->id, false, Effect::Haste);
-      sys.fxTether(self.x, self.y, ally->x, ally->y, 400.0f, VfxTheme::Nanite);
-    } else if (auto* ally = sys.nearestAlly(
-                   self, ctx.aimX, ctx.aimY,
-                   std::numeric_limits<float>::infinity(), false)) {
-      if (self.kitMode != 0) exitHost(sys, self);
-      constexpr float gap = 2.0f * Arena::Tuning::PLAYER_RADIUS + 4.0f;
-      const float angle = std::atan2(self.y - ally->y, self.x - ally->x);
-      const auto* collision = sys.collisionSystem();
-      for (float turn : {0.0f, 90.0f, -90.0f, 180.0f}) {
-        float x = ally->x + gap * std::cos(angle + turn * 0.01745329252f);
-        float y = ally->y + gap * std::sin(angle + turn * 0.01745329252f);
-        sys.clampToWorld(x, y);
-        if (!collision ||
-            collision->isPositionValid(x, y, Arena::Tuning::PLAYER_RADIUS)) {
-          sys.blinkPlayer(self, x, y);
-          break;
-        }
-      }
-    }
-  }
-
-  bool onLethal(AbilitySystem& sys, Player& self) override {
-    if (self.kitMode != 0) exitHost(sys, self);
-    return false;
-  }
-};
-
 }  // namespace
 
 std::unique_ptr<Kit> makeKit(uint32_t characterId) {
@@ -8098,7 +7932,7 @@ std::unique_ptr<Kit> makeKit(uint32_t characterId) {
     case Arena::CharacterId::Lilith:
       return std::make_unique<LilithKit>();
     case Arena::CharacterId::Miles:
-      return std::make_unique<MilesKit>();
+      return makeMilesKit();  // src/MilesKit.cpp
     default:
       return nullptr;
   }
