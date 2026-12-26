@@ -24,6 +24,7 @@
 #include "EffectTracker.h"
 #include "EventBus.h"
 #include "Logger.h"
+#include "MilesTerminalUi.h"
 #include "Text.h"
 #include "Texture.h"
 #include "TextureManager.h"
@@ -628,6 +629,55 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
              (mina.kitY - fy) * away, moving);
   }
 
+  // Judas's draw bar (docs/design/JUDAS_DOSSIER.md), for everyone: white
+  // while the Owl blade would cut, a gold window, red once it is the Dark
+  // blade. The sheathe and Moment of Silence count down to the click.
+  for (const auto &[id, view] : arena->players()) {
+    const PlayerState &judas = view.state;
+    if (judas.characterId != Arena::CharacterId::Judas ||
+        judas.health <= 0.0f)
+      continue;
+    using Arena::Tuning::JudasPhase;
+    const JudasPhase phase = Arena::Tuning::judasPhase(judas.kitMode);
+    if (phase == JudasPhase::Idle)
+      continue;
+    float fx = judas.x, fy = judas.y;
+    positionOf(id, fx, fy);
+    if (!inSight(fx, fy))
+      continue;
+    const ImVec2 feet = toScreen(fx, fy);
+    const float w = 84.0f, h = 9.0f;
+    const ImVec2 p(feet.x - w * 0.5f,
+                   feet.y - heightOf(judas.characterId) - 24.0f);
+    const float at = judas.kitMeter / 200.0f;
+    dl->AddRectFilled(ImVec2(p.x - 2.0f, p.y - 2.0f),
+                      ImVec2(p.x + w + 2.0f, p.y + h + 2.0f),
+                      IM_COL32(8, 6, 10, 235), 2.0f);
+    ImU32 fill = IM_COL32(215, 45, 50, 255);
+    if (phase == JudasPhase::Preparing) {
+      const float x0 = p.x + w * judas.kitX, x1 = p.x + w * judas.kitY;
+      const bool golden = at >= judas.kitX && at < judas.kitY;
+      dl->AddRectFilled(ImVec2(x0, p.y), ImVec2(x1, p.y + h),
+                        IM_COL32(150, 110, 30, 255));
+      dl->AddRectFilled(ImVec2(x1, p.y), ImVec2(p.x + w, p.y + h),
+                        IM_COL32(60, 14, 18, 255));
+      fill = golden             ? IM_COL32(255, 215, 90, 255)
+             : at < judas.kitX ? IM_COL32(235, 235, 240, 255)
+                                : fill;
+      dl->AddRectFilled(p, ImVec2(p.x + w * at, p.y + h), fill);
+      // The window stays marked after the fill has passed it.
+      for (float x : {x0, x1})
+        dl->AddLine(ImVec2(x, p.y - 3.0f), ImVec2(x, p.y + h + 3.0f),
+                    IM_COL32(255, 215, 90, 255), 1.5f);
+      if (golden)
+        dl->AddRect(ImVec2(p.x - 3.0f, p.y - 3.0f),
+                    ImVec2(p.x + w + 3.0f, p.y + h + 3.0f),
+                    IM_COL32(255, 225, 120, 255), 2.0f, 0, 2.0f);
+    } else {
+      dl->AddRectFilled(p, ImVec2(p.x + w * (1.0f - at), p.y + h), fill);
+    }
+  }
+
   // Wade (docs/design/wade-kit.md), for everyone: down and counting (the
   // ref's number over him, big, so the crew comes to shout him up), on the
   // stool (the bucket's ring), and on top (a gold ring at his feet).
@@ -690,6 +740,14 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
 
 void ArenaView::drawCrewOverhead(ImDrawList* dl) {
   const uint32_t me = localId();
+  for (const auto& [id, view] : arena->enemies()) {
+    if (!view.hasPosition || view.dying || view.state.health <= 0.0f ||
+        !inSight(view.x, view.y)) {
+      continue;
+    }
+    const ImVec2 feet = toZoomedScreen(view.x, view.y);
+    MilesTerminalUi::drawName(dl, ImVec2(feet.x, feet.y + 8.0f), id, true);
+  }
   for (const auto& [id, view] : arena->players()) {
     const PlayerState& state = view.state;
     if (state.characterId == 0) continue;
@@ -748,5 +806,17 @@ void ArenaView::drawCrewOverhead(ImDrawList* dl) {
            Text::cstr(id == me ? Text::Id::CrewHelpCalled : Text::Id::CrewHelp));
     }
 
+    // MILES (docs/design/miles-kit.md): the names he can type while his
+    // terminal is open, a firewall's shell, and the terminal over his head.
+    MilesTerminalUi::drawName(dl, ImVec2(feet.x, feet.y + 8.0f), id, false);
+    if (!dead && MilesTerminalUi::hasFirewall(id)) {
+      const ImVec2 mid(feet.x, feet.y - height * 0.45f);
+      const float r = height * 0.62f;
+      dl->AddNgon(mid, r, IM_COL32(120, 220, 255, 210), 6, 2.5f);
+      dl->AddNgon(mid, r - 4.0f, IM_COL32(120, 220, 255, 90), 6, 1.5f);
+    }
+    if (!dead && state.characterId == Arena::CharacterId::Miles) {
+      MilesTerminalUi::drawPrompt(dl, ImVec2(feet.x, top - 8.0f), id, id == me);
+    }
   }
 }

@@ -8,6 +8,7 @@
 #include "ClickOrders.h"
 #include "ClientPrediction.h"
 #include "GameStateManager.h"
+#include "KeyCapture.h"
 #include "Logger.h"
 #include "NetworkProtocol.h"
 #include "PadState.h"
@@ -386,6 +387,11 @@ void InputSystem::onMouseButton(const MouseButtonEvent& e) {
   // A press on the HUD (a crew frame, a menu) is the HUD's, not an order.
   // Releases always go through, so nothing stays held.
   if (e.down && mouseOverHud && mouseOverHud()) return;
+  if (right && e.down && playing && KeyCapture::onRightClick &&
+      KeyCapture::onRightClick()) {
+    rmbHeld = false;
+    return;
+  }
   if (left) lmbHeld = e.down && playing;
   // Any click while playing hands the aim back to the mouse (controller).
   if (e.down && playing) PadState::active = false;

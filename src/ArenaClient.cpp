@@ -106,12 +106,24 @@ void ArenaClient::onPacket(const NetworkPacketReceivedEvent& e) {
       PlayerLeftPacket packet = deserializePlayerLeft(e.data, e.size);
       playerViews.erase(packet.playerId);
       cursors.erase(packet.playerId);
+      terminalStates.erase(packet.playerId);
       break;
     }
     case PacketType::LobbyCursor: {
       if (e.size != LOBBY_CURSOR_SIZE) break;
       const LobbyCursorPacket packet = deserializeLobbyCursor(e.data, e.size);
       cursors[packet.playerId] = packet;
+      break;
+    }
+    case PacketType::TerminalState: {
+      TerminalStatePacket packet;
+      if (!deserialize(e.data, e.size, packet)) break;
+      terminalStates[packet.playerId] = packet;
+      break;
+    }
+    case PacketType::TerminalNames: {
+      TerminalNamesPacket packet;
+      if (deserialize(e.data, e.size, packet)) namesToType = packet;
       break;
     }
     case PacketType::HelpPing: {

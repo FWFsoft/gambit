@@ -139,6 +139,14 @@ class Kit {
     (void)targetId;
     (void)prevented;
   }
+  // An enemy is dying and its effects are still on it (Judas's Inherit reads
+  // what wounds it carried). Called for every hero, before the hooks below.
+  virtual void onEnemyDying(AbilitySystem& sys, Player& self,
+                            const Enemy& enemy) {
+    (void)sys;
+    (void)self;
+    (void)enemy;
+  }
   // Any enemy died, anywhere on the map (onEnemyDiedNearby is only for
   // players close by). Called once per living or dead player with this kit.
   virtual void onEnemyDiedAnywhere(AbilitySystem& sys, Player& self,
@@ -260,6 +268,13 @@ class Kit {
   // one only for attack-move casts, Arena::attackMoveCasts, and modern
   // controls' LMB on open ground). ctx aims at the clicked point.
   virtual void primaryPress(AbilityContext& ctx) { (void)ctx; }
+  // A key typed into this hero's terminal (MILES only).
+  virtual void onTerminalKey(AbilitySystem& sys, Player& self,
+                             const TerminalKeyPacket& key) {
+    (void)sys;
+    (void)self;
+    (void)key;
+  }
   // While `channelSlot` is being channelled, may `slot` (0 = the
   // auto-attack, or the LMB press) still be used? Casting it is then up to
   // the kit, which ends the channel if it should.
@@ -276,6 +291,10 @@ class Kit {
 std::unique_ptr<Kit> makeKit(uint32_t characterId);
 // Wade, the Boxer (src/WadeKit.cpp, docs/design/wade-kit.md).
 std::unique_ptr<Kit> makeWadeKit();
+// Judas, the Fallen Ronin (src/JudasKit.cpp, docs/design/JUDAS_DOSSIER.md).
+std::unique_ptr<Kit> makeJudasKit();
+// MILES, the Hacker (src/MilesKit.cpp, docs/design/miles-kit.md).
+std::unique_ptr<Kit> makeMilesKit();
 
 // Server-side combat: turns player input into abilities and owns the damage
 // pipeline, projectiles, ground zones and timed callbacks. Kits, enemies and
@@ -321,6 +340,24 @@ class AbilitySystem {
   // the swing took it as its direction (the hero must not move), false if
   // it cancelled the swing (or there was none).
   bool steerOrCancelSwing(Player& player, float dirX, float dirY);
+  // A key typed into a hero's terminal (MILES).
+  void terminalKey(Player& player, const TerminalKeyPacket& key);
+  // A kit casts one of its slots itself (a command MILES submitted): the
+  // same cast a button press makes, cooldown and event included. The kit
+  // has checked that it may.
+  void castFromKit(Player& player, int slot) { fire(player, slot, 0.0f); }
+  // What terminals show. `to` 0: everyone, else that player only.
+  using TerminalFn =
+      std::function<void(uint32_t to, const std::vector<uint8_t>& packet)>;
+  void setTerminalFn(TerminalFn fn) { terminalFn = std::move(fn); }
+  void sendTerminal(uint32_t to, const std::vector<uint8_t>& packet) {
+    if (terminalFn) terminalFn(to, packet);
+  }
+  // Can this hero use abilities now (not stunned, silenced or thrown, and
+  // combat is on)?
+  bool canUseAbilities(const Player& player) const;
+  // `amount` more speed for a while (0.04 = 4%). Boosts add up to `cap`.
+  void boostSpeed(Player& player, float amount, float cap, float durationMs);
   // Apply kit stats (health, speed) after a character is chosen.
   void applyKitStats(Player& player);
   // Clear cooldowns / transient state at the start of a round.
@@ -554,6 +591,10 @@ class AbilitySystem {
   // Callbacks may damage or kill; iteration is over a snapshot of ids.
   void enemiesInCircle(float x, float y, float radius,
                        const std::function<void(Enemy&)>& fn);
+  // By distance on the screen, for picking a target or touching a body:
+  // nothing is drawn on the ground for it.
+  void enemiesNear(float x, float y, float radius,
+                   const std::function<void(Enemy&)>& fn);
   void enemiesInCone(float x, float y, float dirX, float dirY, float range,
                      float halfAngleDeg,
                      const std::function<void(Enemy&)>& fn);
@@ -617,10 +658,16 @@ class AbilitySystem {
   };
 
   uint32_t spawnProjectile(Projectile spec);
+  // Cuts enemy shots out of the air: every one within `radius` of (x, y) and
+  // inside the arc on the ground (Ground::inCone). They
+  // do not go off. Returns how many. Not from inside a projectile's callback.
+  int destroyEnemyProjectiles(float x, float y, float radius, float dirX,
+                              float dirY, float halfAngleDeg);
   uint32_t spawnZone(Zone spec);
   // A live zone by id (null once it has ended or is ending).
   const Zone* findZone(uint32_t zoneId) const;
   const std::vector<Zone>& allZones() const { return zones; }
+  const std::vector<Projectile>& allProjectiles() const { return projectiles; }
   // End a zone on the next tick (its onEnd runs and clients are told).
   void endZone(uint32_t zoneId);
   void schedule(float delayMs, std::function<void()> fn);
@@ -891,6 +938,7 @@ class AbilitySystem {
   float worldWidth, worldHeight;
   EmitFn emitFn;
   CombatLogFn combatLogFn;
+  TerminalFn terminalFn;
   bool playerHealingEnabled = true;
   bool combatEnabled = true;
   bool movementLocked = false;
@@ -981,7 +1029,10 @@ class AbilitySystem {
   AbilityContext makeContext(Player& player, float charge);
   void notifyGuardLost(bool targetIsEnemy, uint32_t targetId, float x,
                        float y, float prevented);
-  std::vector<uint32_t> enemyIdsNear(float x, float y, float radius) const;
+  // Touching the circle on the ground (Ground.h), or, for a shot in the
+  // air, a round one as wide up and down as across.
+  std::vector<uint32_t> enemyIdsNear(float x, float y, float radius,
+                                     bool inAir = false) const;
   // Let every kit in play take its share of damage aimed at a creature.
   float shareDamage(bool isEnemy, uint32_t targetId, float damage);
   // Who took how much of the last shareDamage for a hero (for credit).

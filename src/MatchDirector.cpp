@@ -10,6 +10,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
@@ -155,7 +156,7 @@ void MatchDirector::bringPlayersHome(bool reviveAndHeal) {
 }
 
 bool MatchDirector::atShip(const Player& player) const {
-  return dist(player.x, player.y, shipX, shipY) <= safeRadius();
+  return Ground::dist(player.x, player.y, shipX, shipY) <= safeRadius();
 }
 
 void MatchDirector::makeCamp() {
@@ -584,7 +585,17 @@ void MatchDirector::fillCrew() {
 
     auto candidates = charactersForRole(role);
     candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
-                                    [](uint32_t c) { return !Arena::isOnRoster(c); }),
+                                    [](uint32_t c) {
+                                      // A CPU MILES does not yet keep up
+                                      // with Isaac (miles-kit.md): he is
+                                      // for players. So are Judas and
+                                      // Wade: the role screen promises Mina
+                                      // for an empty Striker seat.
+                                      return !Arena::isOnRoster(c) ||
+                                             c == Arena::CharacterId::Miles ||
+                                             c == Arena::CharacterId::Judas ||
+                                             c == Arena::CharacterId::Wade;
+                                    }),
                      candidates.end());
     if (candidates.empty()) continue;
     const auto index =
@@ -1215,7 +1226,7 @@ bool MatchDirector::spawnProwlers() {
     float x = target.x + std::cos(angle) * radius;
     float y = target.y + std::sin(angle) * radius;
     if (!insideWorld(x, y)) continue;
-    if (dist(x, y, shipX, shipY) < safeRadius() + 100.0f) continue;
+    if (Ground::dist(x, y, shipX, shipY) < safeRadius() + 100.0f) continue;
     bool crowded = false;
     for (const Player* p : living) {
       crowded = crowded || dist(x, y, p->x, p->y) < MIN_SPAWN_DISTANCE;
@@ -1410,7 +1421,8 @@ void MatchDirector::updateZoneDamage(float dtMs) {
 
   for (auto& [id, player] : players) {
     if (!isParticipant(player) || player.isDead()) continue;
-    float shipDistance = dist(player.x, player.y, shipX, shipY);
+    const float shipDistance =
+        Ground::dist(player.x, player.y, shipX, shipY);
     if (shipDistance <= safeRadius() && currentPhase == MatchPhase::Round &&
         player.health < player.maxHealth) {
       abilities->healPlayer(
@@ -1502,7 +1514,7 @@ void MatchDirector::updateRoofTurrets(float dtMs) {
     Enemy* target =
         turret.targetId ? abilities->findEnemy(turret.targetId) : nullptr;
     if (target && (target->state == EnemyState::Dead ||
-                   dist(mx, my, target->x, target->y) - target->radius >
+                   Ground::gap(mx, my, target->x, target->y, target->radius) >
                        Tuning::ROOF_TURRET_RANGE[tier])) {
       target = nullptr;
     }
@@ -1616,7 +1628,8 @@ void MatchDirector::bankScrap(Player& player) {
 void MatchDirector::updateScrapDelivery() {
   for (auto& [id, player] : players) {
     if (player.scrapCarried <= 0 || player.isDead()) continue;
-    if (dist(player.x, player.y, shipX, shipY) <= Tuning::SHIP_DROP_RADIUS) {
+    if (Ground::dist(player.x, player.y, shipX, shipY) <=
+        Tuning::SHIP_DROP_RADIUS) {
       bankScrap(player);
     }
   }
@@ -1845,7 +1858,8 @@ bool MatchDirector::atFieldStation(const Player& player) const {
   if (currentPhase != MatchPhase::Intermission) return false;
   if (!isParticipant(player) || player.isDead()) return false;
   for (const FieldStationState& s : stations) {
-    if (dist(player.x, player.y, s.x, s.y) <= Tuning::FIELD_STATION_RADIUS) {
+    if (Ground::dist(player.x, player.y, s.x, s.y) <=
+        Tuning::FIELD_STATION_RADIUS) {
       return true;
     }
   }

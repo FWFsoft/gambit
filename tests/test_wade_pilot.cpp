@@ -30,7 +30,7 @@ struct Rig {
   WadePilot::Sense sense;
   Player me;
   std::unordered_map<uint32_t, Enemy> enemies;
-  std::vector<int> pressed;  // the slots pressed, in order
+  std::vector<int> pressed;        // the slots pressed, in order
   std::vector<std::string> rules;  // the rule the pilot named for each
   std::vector<float> pressedAt;
   float nowMs = 0.0f;
@@ -101,8 +101,8 @@ struct Rig {
       case sSW:
         // The Cross has no cooldown; the Body Cross keeps its own, and
         // neither touches the other's.
-        setCd(slot, slot == sW ? W::CROSS_COOLDOWN_MS
-                               : W::BODY_CROSS_COOLDOWN_MS);
+        setCd(slot,
+              slot == sW ? W::CROSS_COOLDOWN_MS : W::BODY_CROSS_COOLDOWN_MS);
         gasCost(W::CROSS_GAS);
         break;
       case sE:
@@ -625,6 +625,39 @@ void test_StepsOutOfDanger() {
   std::cout << "  ok: Footwork out of danger, toward the way out\n";
 }
 
+// The log: every tick has one reason, and every press is answered.
+void test_LogAddsUp() {
+  using Why = WadePilot::Why;
+  auto ms = [](const Rig& r, Why why) {
+    return r.pilot.log().whyMs[static_cast<size_t>(why)];
+  };
+  Rig r;
+  r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo, 1);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
+  r.run(6000.0f, &t);
+  const WadePilot::Log& log = r.pilot.log();
+  float total = 0.0f;
+  for (float v : log.whyMs) total += v;
+  assert(std::abs(total - r.nowMs) < 1.0f);
+  assert(ms(r, Why::Punching) > 0.0f && ms(r, Why::OutOfRange) == 0.0f);
+  assert(log.presses > 0 && log.refused == 0 && log.miscounted == 0);
+  assert(log.presses - log.thrown <= 1);  // the last may be unanswered
+  assert(log.callsTried >= 1 && log.callsDone >= 1);
+  assert(log.callsDone <= log.callsTried);
+  // Too far away, on the stool: each has its own reason.
+  Rig far;
+  Enemy& away = far.foe(10, 600.0f, 0.0f, 1500.0f);
+  far.me.kitCounter[0] = 0;
+  far.run(1000.0f, &away);
+  assert(ms(far, Why::OutOfRange) > 900.0f);
+  Rig stool;
+  Enemy& near = stool.foe(10, 70.0f, 0.0f, 1500.0f);
+  stool.me.kitMode |= WADE_SITTING_BIT;
+  stool.run(1000.0f, &near);
+  assert(ms(stool, Why::Stool) > 900.0f);
+  std::cout << "  ok: the log adds up\n";
+}
+
 }  // namespace
 
 int main() {
@@ -644,6 +677,7 @@ int main() {
   test_FinalRoundOnABoss();
   test_FinalRoundSpendsMomentum();
   test_StepsOutOfDanger();
+  test_LogAddsUp();
   std::cout << "All Wade pilot tests passed\n";
   return 0;
 }

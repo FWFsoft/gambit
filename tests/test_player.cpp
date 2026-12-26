@@ -289,7 +289,8 @@ TEST(Player_LeashHoldsInsideRadius) {
   applyInput(inside, step);
   assert(inside.x > 0.0f && inside.x < 400.0f);
 
-  // Around an offset centre, diagonally: lands on the circle.
+  // Around an offset centre, diagonally: lands on the ring as it is drawn,
+  // lying on the ground (half as tall as it is wide).
   Player far;
   far.x = 1000.0f;
   far.y = 1000.0f;
@@ -301,8 +302,8 @@ TEST(Player_LeashHoldsInsideRadius) {
   far.y = 1400.0f;
   applyInput(far, none);
   const float dx = far.x - 1000.0f, dy = far.y - 1000.0f;
-  assert(floatEqual(std::sqrt(dx * dx + dy * dy), 100.0f));
-  assert(floatEqual(dx, 60.0f) && floatEqual(dy, 80.0f));
+  assert(std::fabs(std::hypot(dx, dy / 0.5f) - 100.0f) < 0.01f);
+  assert(std::fabs(dx * 400.0f - dy * 300.0f) < 1.0f);  // same direction
 }
 
 int main() {

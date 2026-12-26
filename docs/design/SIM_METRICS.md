@@ -451,6 +451,33 @@ Wade's procs, finishers and corner combos (Dec 23):
 
 His pilot names a rule on every press; the finisher rules start with `finisher:` (`proc`, `max damage (...)`, `overcap (...)`).
 
+Wade's (punches: `paw`, `jab`, `cross`, `hook`, `bodyJab`, `bodyCross`,
+`liver`, `power`):
+
+| Key | What |
+| --- | --- |
+| `hit.<punch>`, `whiff.<punch>` | punches that hit at least one enemy, and that hit nobody |
+| `hook.enemiesHit` | enemies hit by hooks, summed |
+| `liver.empty` | Liver Shots with no Worn Down to cash |
+| `gas.spent`, `gas.fullSeconds` | gas paid, and seconds at full gas (regen wasted) |
+| `corner.stoolSeconds`, `count.downSeconds` | seconds on the stool, and on the canvas |
+| `round.secondsAtSit`, `round.fatigueAtSit` | the round's combat seconds and his tiredness when he sat, summed over sits |
+| `round.fatigueSeconds` | tiredness (0 to 1) summed over the fight's seconds |
+
+What his CPU pilot was thinking is in the same `kit` table (`WadePilot::Log`;
+absent when a person plays):
+
+| Key | What |
+| --- | --- |
+| `pilot.why.<reason>` | seconds by the reason he pressed no punch that tick: `recovering`, `defending`, `moving`, `outOfRange`, `noTarget`, `cooldown`, `gasEmpty` (cannot pay the next punch), `gasSaving` (can pay it, but not the whole combination), `stool`, `canvas`; `punching` is the ticks he pressed one |
+| `pilot.callsTried`, `.callsDone`, `.combosTried`, `.combosDone` | called combinations and his own, started and finished by his count (`combo.called` is the kit's) |
+| `pilot.callDropped.<reason>`, `pilot.comboDropped.<reason>` | why he gave one up (`counter`, `power` and `liver` stay 0 since the Dec 23 finishers: a finisher breaks no combination) |
+| `pilot.presses`, `.thrown`, `.refused` | punches pressed, and how he booked them |
+| `pilot.miscounted` | of `thrown`, the ones that started neither their cooldown nor the GCD (only the free jab's action lock): the server had refused them |
+
+`python3 tools/sim_charts/wade_report.py wade/s*.json --vs mina/s*.json`
+prints all of it, one column a seed.
+
 Poise breaks and Shatter, booked to the breaker (Zephyr, mostly):
 
 | Key | What |
@@ -512,7 +539,9 @@ corner combos laid out as tables) the batch's totals beside the run's own.
 
 `--metrics FILE` writes the run: `pulls` (result, time, deaths, volleys),
 `pullHeroes` (each attempt's per-hero DPS, HPS, TPS, PPS, mitigation and
-amp per second alive), `enemyControl` (engaged, immune, hard CC and
+amp per second alive; `firstDamage`, the second of the pull his first
+damage landed, -1 for never; Wade's `stool` seconds and `stoolAtOpen`,
+whether he sat when the crew's first damage landed), `enemyControl` (engaged, immune, hard CC and
 silence seconds, debuff seconds), `heroes` (totals, `mitigatedOnMe`,
 `ampByKind`, `ccTakenBy`, `castStops`, `buffUptime`, `gaveHeroes`,
 `gaveEnemies`, `signals`, and `abilities` with every ledger field per

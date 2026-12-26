@@ -282,7 +282,7 @@ void testShatter() {
   World w;
   uint32_t e = w.grunt(200.0f, 0.0f);
   uint32_t n1 = w.grunt(300.0f, 0.0f);   // within SHATTER_RADIUS
-  uint32_t n2 = w.grunt(200.0f, 120.0f); // within SHATTER_RADIUS
+  uint32_t n2 = w.grunt(200.0f, 80.0f);  // within it: half as far up and down
   uint32_t far = w.grunt(200.0f, 600.0f);
   // Smaller bars than grunt()'s, so a float still shows a 0.25.
   const float full = 1e5f;
