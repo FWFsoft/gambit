@@ -8,6 +8,7 @@
 
 #include "ClickOrders.h"
 #include "Enemy.h"
+#include "MilesPilot.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
 #include "WadePilot.h"
@@ -17,6 +18,8 @@ class CrewBrain;
 
 class CrewPilot {
  public:
+  // What a CPU MILES typed in the last drive(), for his terminal.
+  const std::vector<TerminalKeyPacket>& terminalKeys() const { return typed; }
   // 0 is a slow novice, 100 is the default live pilot.
   void setSkill(int value) { skill = std::clamp(value, 0, 100); }
   // The crew's shared brain (CrewBrain.h): when set and it drives this
@@ -63,6 +66,8 @@ class CrewPilot {
   std::unique_ptr<WalkBlocker> walkBlocker;
   CrewBrain* brain = nullptr;
   WadePilot wade;  // Wade's presses (WadePilot.h); the walking stays here
+  MilesPilot miles;  // MILES' typing (MilesPilot.h)
+  std::vector<TerminalKeyPacket> typed;
   uint32_t interactWanted = 0;
   float interactCooldownMs = 0.0f;  // between interact presses
   std::function<bool(uint32_t)> isCpu = isCpuPlayer;

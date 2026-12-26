@@ -260,6 +260,13 @@ class Kit {
   // one only for attack-move casts, Arena::attackMoveCasts, and modern
   // controls' LMB on open ground). ctx aims at the clicked point.
   virtual void primaryPress(AbilityContext& ctx) { (void)ctx; }
+  // A key typed into this hero's terminal (MILES only).
+  virtual void onTerminalKey(AbilitySystem& sys, Player& self,
+                             const TerminalKeyPacket& key) {
+    (void)sys;
+    (void)self;
+    (void)key;
+  }
   // While `channelSlot` is being channelled, may `slot` (0 = the
   // auto-attack, or the LMB press) still be used? Casting it is then up to
   // the kit, which ends the channel if it should.
@@ -276,6 +283,8 @@ class Kit {
 std::unique_ptr<Kit> makeKit(uint32_t characterId);
 // Wade, the Boxer (src/WadeKit.cpp, docs/design/wade-kit.md).
 std::unique_ptr<Kit> makeWadeKit();
+// MILES, the Hacker (src/MilesKit.cpp, docs/design/miles-kit.md).
+std::unique_ptr<Kit> makeMilesKit();
 
 // Server-side combat: turns player input into abilities and owns the damage
 // pipeline, projectiles, ground zones and timed callbacks. Kits, enemies and
@@ -321,6 +330,24 @@ class AbilitySystem {
   // the swing took it as its direction (the hero must not move), false if
   // it cancelled the swing (or there was none).
   bool steerOrCancelSwing(Player& player, float dirX, float dirY);
+  // A key typed into a hero's terminal (MILES).
+  void terminalKey(Player& player, const TerminalKeyPacket& key);
+  // A kit casts one of its slots itself (a command MILES submitted): the
+  // same cast a button press makes, cooldown and event included. The kit
+  // has checked that it may.
+  void castFromKit(Player& player, int slot) { fire(player, slot, 0.0f); }
+  // What terminals show. `to` 0: everyone, else that player only.
+  using TerminalFn =
+      std::function<void(uint32_t to, const std::vector<uint8_t>& packet)>;
+  void setTerminalFn(TerminalFn fn) { terminalFn = std::move(fn); }
+  void sendTerminal(uint32_t to, const std::vector<uint8_t>& packet) {
+    if (terminalFn) terminalFn(to, packet);
+  }
+  // Can this hero use abilities now (not stunned, silenced or thrown, and
+  // combat is on)?
+  bool canUseAbilities(const Player& player) const;
+  // `amount` more speed for a while (0.04 = 4%). Boosts add up to `cap`.
+  void boostSpeed(Player& player, float amount, float cap, float durationMs);
   // Apply kit stats (health, speed) after a character is chosen.
   void applyKitStats(Player& player);
   // Clear cooldowns / transient state at the start of a round.
@@ -891,6 +918,7 @@ class AbilitySystem {
   float worldWidth, worldHeight;
   EmitFn emitFn;
   CombatLogFn combatLogFn;
+  TerminalFn terminalFn;
   bool playerHealingEnabled = true;
   bool combatEnabled = true;
   bool movementLocked = false;

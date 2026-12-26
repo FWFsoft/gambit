@@ -114,6 +114,7 @@ public:
   void setObjectives(const ObjectiveSystem *value) { objectiveSystem = value; }
   // The heroes' effects, read only (Isaac's pilot sees what Mending can
   // cleanse, as a player sees the debuff icons). Not owned; null: none.
+  const EffectManager *effectsSeen() const { return effects; }
   void setEffects(const EffectManager *value) { effects = value; }
   // The combat system, read only: the enemies' ground zones the crew steps
   // out of, as a player sees the pools on the floor. Null: none.

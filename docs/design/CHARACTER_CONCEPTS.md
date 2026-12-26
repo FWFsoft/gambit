@@ -119,6 +119,8 @@ LSHIFT: Veil of Night Lilith dissolves into shadow, becoming untargetable and ga
 
 ## (Multifunctional Intelligent Logistical Entity for Security) Miles, the Overmind
 
+**Replaced (December 2026):** MILES is now a human hacker who types his kit. See `miles-kit.md`. The concept below is history.
+
 **Archetype:** Winger
 
 **Passive: Overclock Mend** has its durations reduced (healing faster) when Miles is nearby
