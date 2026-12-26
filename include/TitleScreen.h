@@ -28,10 +28,10 @@ Destination pressDestination(bool firstBoot);
 // flag lands (the card above).
 bool firstBoot();
 
-// The screen the game opens on: the home screen. Only the first boot opens
-// on the title, which rolls on into the crash intro; a run's ending also
-// lands on it (RunEndingClient.h).
-GameState launchState();
+// The screen the game opens on: the title until the player has finished the
+// tutorial (Settings::tutorialDone), the home screen on every launch after.
+// A run's ending also lands on the title (RunEndingClient.h).
+GameState launchState(bool tutorialDone);
 
 // Keys that are not "any key": a modifier or lock pressed on its own
 // (Shift to type, Caps Lock, a held Cmd) must not skip the title.

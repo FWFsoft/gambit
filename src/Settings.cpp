@@ -67,6 +67,8 @@ bool Settings::load(const std::string& filename) {
     // Direct
     else if (key == "host") {
       hostAddress = value;
+    } else if (key == "tutorial_done") {
+      tutorialDone = (value == "true" || value == "1");
     } else if (key == "admin") {
       admin = (value == "true" || value == "1");
     }
@@ -114,6 +116,9 @@ bool Settings::save(const std::string& filename) const {
 
   file << "# Direct: the host to join from the lobby (address or name[:port])\n";
   file << "host=" << hostAddress << "\n\n";
+
+  file << "# true: open on the home screen, not the title\n";
+  file << "tutorial_done=" << (tutorialDone ? "true" : "false") << "\n\n";
 
   if (admin) file << "# Admin mode: start a hosted run with 1 to 3 players\nadmin=true\n\n";
 

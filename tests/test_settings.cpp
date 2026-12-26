@@ -114,7 +114,21 @@ void pathHonoursTheEnvironment() {
 
 }  // namespace
 
+// Finishing the tutorial is remembered, and nobody has at first: it decides
+// which screen the game opens on (Title::launchState).
+void tutorialDoneIsSaved() {
+  const char* path = "test_settings_tutorial.ini";
+  Settings s;
+  assert(!s.tutorialDone);
+  s.tutorialDone = true;
+  assert(s.save(path));
+  Settings back;
+  assert(back.load(path) && back.tutorialDone);
+  std::remove(path);
+}
+
 int main() {
+  tutorialDoneIsSaved();
   fullByDefault();
   slidersFollowAPerceptualCurve();
   masterScalesBothChannels();

@@ -442,8 +442,14 @@ int main(int argc, char* argv[]) {
   NetworkClient& client = *clientPtr;
   TextureManager::instance().onLoaded = [&client] { client.keepAlive(); };
 
-  // Start at the home screen (or, for --autoplay, straight into play).
-  GameStateManager::instance().transitionTo(Title::launchState());
+  // The title until the tutorial is finished, the home screen after
+  // (or, for --autoplay, straight into play).
+  {
+    Settings saved;
+    saved.load(Settings::path());
+    GameStateManager::instance().transitionTo(
+        Title::launchState(saved.tutorialDone));
+  }
   // A Direct client whose hero was held goes back into it, as a relaunch
   // after a lost connection does; otherwise Direct lands on hero select.
   if (startAtHeroes && !(directNamed && rejoinedCharacter != 0)) {

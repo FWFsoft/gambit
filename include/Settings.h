@@ -36,6 +36,11 @@ struct Settings {
   // Empty until the player sets one. Saved as host=.
   std::string hostAddress;
 
+  // The player has finished the tutorial: launches open on the home screen
+  // instead of the title (Title::launchState). The tutorial sets it when it
+  // lands; until then only a hand edit does. Saved as tutorial_done=.
+  bool tutorialDone = false;
+
   // Admin mode (include/AdminMode.h): start a hosted run with fewer than four
   // humans. Hand-edited only, no menu; written back only when on, so a
   // tester's file never mentions it. Saved as admin=.

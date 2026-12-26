@@ -16,8 +16,9 @@ void testDestination() {
   assert(Title::pressDestination(true) == Title::Destination::CrashIntro);
   // The saved first-boot flag does not exist yet: every launch goes home.
   assert(!Title::firstBoot());
-  // So the game opens on the home screen, not on "press any button".
-  assert(Title::launchState() == GameState::MainMenu);
+  // The game opens on the title until the tutorial is finished, then home.
+  assert(Title::launchState(false) == GameState::TitleScreen);
+  assert(Title::launchState(true) == GameState::MainMenu);
 }
 
 void testHomeAccepts() {

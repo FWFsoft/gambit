@@ -87,8 +87,14 @@ int main(int argc, char* argv[]) {
 
   NetworkClient& client = *gameSession->getClient();
 
-  // Start at the home screen (same as native client)
-  GameStateManager::instance().transitionTo(Title::launchState());
+  // The title until the tutorial is finished, the home screen after (same as
+  // the native client).
+  {
+    Settings saved;
+    saved.load(Settings::path());
+    GameStateManager::instance().transitionTo(
+        Title::launchState(saved.tutorialDone));
+  }
 
   Window window("Gambit WASM", Config::Screen::WIDTH, Config::Screen::HEIGHT);
   window.initImGui();

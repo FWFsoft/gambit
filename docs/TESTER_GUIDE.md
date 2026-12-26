@@ -44,7 +44,7 @@ pointer.
 1. Double-click `Client.exe`. If Windows says **Windows protected your PC**,
    click **More info**, then **Run anyway**. The build is not signed. A black
    console window opens behind the game. Leave it open.
-2. The game opens on the home screen, with the
+2. At the title screen, press any key. You should see the home screen with the
    tiles **Play**, **Solo with AI**, **Heroes**, **Settings** and **Shop**.
 3. Click **Settings**. Find **Direct** and the box **Host address**.
 4. Click the box, type **[HOST ADDRESS]** (for example `100.64.0.10`), and

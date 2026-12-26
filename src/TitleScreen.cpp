@@ -13,8 +13,8 @@ Destination pressDestination(bool firstBoot) {
 
 bool firstBoot() { return false; }
 
-GameState launchState() {
-  return firstBoot() ? GameState::TitleScreen : GameState::MainMenu;
+GameState launchState(bool tutorialDone) {
+  return tutorialDone ? GameState::MainMenu : GameState::TitleScreen;
 }
 
 bool isModifierKey(SDL_Keycode key) {

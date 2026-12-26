@@ -21,27 +21,25 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
-## 2026-12-26: The game opens on the home screen
-- **Decision:** Launching the game lands on the home screen with Play
-  focused; there is no "Press any button to continue" first. The planet
-  title stays for the two moments that roll out of it: a run's ending, and
-  the first boot's crash intro once that card lands
-  (`Title::launchState()`). "Menu" on the lost-connection panel goes to the
-  home screen too. Buttons on the home screen ignore the first 0.35 s after
-  launch, so the Enter that started the game does not also press Play. The
-  lobby song plays from launch; First Contact is heard at the ending.
-- **Pillars:** Clarity serves: the first screen says what you can do.
-  Crunch, Comradery and Creative Builds are neutral.
-- **Why:** requested by a human ("fix the initial launch of the game
-  through landing in the OOG"). It replaces the every-launch part of "First
-  boot: the planet title with First Contact" (2026-12-18), so that shot is
-  now seen only at an ending until the first-boot flag exists. Rejected:
-  showing the planet as a timed splash, which is a wait with nothing to do.
-  The home screen's own look is unchanged here; its redesign is separate.
+## 2026-12-26: After the tutorial, the game opens on the home screen
+- **Decision:** Until a player has finished the tutorial, every launch opens
+  on the planet title ("Press any button to continue"), as before. Once they
+  have, launches open on the home screen with Play focused. The setting is
+  `tutorial_done` in `settings.ini` (`Title::launchState`). The tutorial is
+  not built yet, so nothing sets it: today every player still sees the
+  title, and a developer can set it by hand. The tutorial card must set it
+  when the player finishes. "Menu" on the lost-connection panel goes to the
+  home screen. Buttons on the home screen ignore the first 0.35 s after
+  launch, so the Enter that started the game does not also press Play.
+- **Pillars:** Clarity serves: a returning player's first screen says what
+  they can do. Crunch, Comradery and Creative Builds are neutral.
+- **Why:** requested by a human: the title is the intended first screen until
+  the tutorial is finished, and launches after it go to the home screen.
 - **Status:** Accepted (requested by a human); the 0.35 s guard and the
   lost-connection route: Built, needs review
-- **Where:** `include/TitleScreen.h`, `src/client_main.cpp`,
-  `src/wasm_client_main.cpp`, `src/UISystem.cpp`, `src/Window.cpp`
+- **Where:** `include/TitleScreen.h`, `include/Settings.h`,
+  `src/client_main.cpp`, `src/wasm_client_main.cpp`, `src/UISystem.cpp`,
+  `src/Window.cpp`, PR 333
 
 ## 2026-12-26: Wade can be picked
 - **Decision:** Wade (Striker, the Boxer) is on the roster: hero select and

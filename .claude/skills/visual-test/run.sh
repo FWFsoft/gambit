@@ -19,7 +19,7 @@ if [ ! -f "test_input.txt" ]; then
 # Wait for game to settle after load
 WAIT 2000
 
-# The home screen: Play is focused
+# Get past title screen
 KEY_PRESS Enter
 WAIT 1000
 
