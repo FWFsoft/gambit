@@ -147,12 +147,12 @@ gambit/
 
 **macOS (via Homebrew)**:
 ```bash
-brew install cmake sdl2 enet spdlog
+brew install cmake sdl2 enet spdlog libsodium
 ```
 
 **Linux (Ubuntu/Debian)**:
 ```bash
-sudo apt-get install cmake libsdl2-dev libenet-dev libspdlog-dev
+sudo apt-get install cmake libsdl2-dev libenet-dev libspdlog-dev libsodium-dev
 ```
 
 ## Building the Project

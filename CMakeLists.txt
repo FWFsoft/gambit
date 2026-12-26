@@ -126,13 +126,29 @@ else()
         message(FATAL_ERROR "ENet library not found")
     endif()
 
+    # libsodium: the host password (transport/PasswordAuth.h). vcpkg gives a
+    # CMake config; Homebrew and apt give pkg-config.
+    find_package(unofficial-sodium CONFIG QUIET)
+    if(TARGET unofficial-sodium::sodium)
+        set(SODIUM_LIB unofficial-sodium::sodium)
+    else()
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
+        set(SODIUM_LIB PkgConfig::SODIUM)
+    endif()
+    message(STATUS "Found libsodium: ${SODIUM_LIB}")
+
     # Find tmxlite library
     # Try CMake config first (for vcpkg), then pkg-config, then manual search
     find_package(tmxlite CONFIG QUIET)
 
     if(NOT tmxlite_FOUND)
-        # Try pkg-config (for system installations)
-        find_package(PkgConfig QUIET)
+        # Try pkg-config (for system installations). Not on Windows: vcpkg's
+        # pkg-config finds it there too (libsodium brings one along), but then
+        # tmxlite.dll is not copied next to the exes and they do not start.
+        if(NOT WIN32)
+            find_package(PkgConfig QUIET)
+        endif()
         if(PkgConfig_FOUND)
             pkg_check_modules(TMXLITE IMPORTED_TARGET tmxlite)
         endif()
@@ -206,6 +222,7 @@ add_executable(Server
     src/Logger.cpp
     src/NetworkServer.cpp
     src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/FileSystem.cpp
     src/NetworkProtocol.cpp
     src/GameLoop.cpp
@@ -243,6 +260,7 @@ add_executable(Server
 target_include_directories(Server SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(Server PRIVATE include)
 target_link_libraries(Server PRIVATE
+    ${SODIUM_LIB}
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
@@ -264,6 +282,7 @@ add_executable(Client
     src/NetworkClient.cpp
     src/ClientReconnect.cpp
     src/transport/ENetTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/FileSystem.cpp
     src/Window.cpp
     src/GameLoop.cpp
@@ -367,6 +386,7 @@ target_include_directories(Client SYSTEM PRIVATE src/imgui_backends)
 # std::async (the overworld b-roll loads on a worker thread)
 find_package(Threads REQUIRED)
 target_link_libraries(Client PRIVATE
+    ${SODIUM_LIB}
     Threads::Threads
     ${ENET_LIBRARY}
     SDL2::SDL2
@@ -394,6 +414,7 @@ add_executable(HeadlessClient
     src/Logger.cpp
     src/NetworkClient.cpp
     src/transport/ENetTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/FileSystem.cpp
     src/MockWindow.cpp
     src/GameLoop.cpp
@@ -428,6 +449,7 @@ add_executable(HeadlessClient
 target_include_directories(HeadlessClient SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(HeadlessClient PRIVATE include tests)
 target_link_libraries(HeadlessClient PRIVATE
+    ${SODIUM_LIB}
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
@@ -785,6 +807,7 @@ add_executable(test_client_prediction
     src/Text.cpp
     src/NetworkClient.cpp
     src/transport/ENetTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/CollisionSystem.cpp
     src/AnimationController.cpp
     src/AnimationSystem.cpp
@@ -797,6 +820,7 @@ add_executable(test_client_prediction
 target_include_directories(test_client_prediction SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_client_prediction PRIVATE include tests)
 target_link_libraries(test_client_prediction PRIVATE
+    ${SODIUM_LIB}
     ${ENET_LIBRARY}
     spdlog::spdlog
     SDL2::SDL2
@@ -1354,6 +1378,7 @@ add_executable(test_headless_movement
     src/Logger.cpp
     src/NetworkClient.cpp
     src/transport/ENetTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/FileSystem.cpp
     src/MockWindow.cpp
     src/GameLoop.cpp
@@ -1388,6 +1413,7 @@ add_executable(test_headless_movement
 target_include_directories(test_headless_movement SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_headless_movement PRIVATE include tests)
 target_link_libraries(test_headless_movement PRIVATE
+    ${SODIUM_LIB}
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
@@ -1457,23 +1483,39 @@ add_executable(test_direct_join
     src/DirectJoin.cpp
     src/transport/ENetTransport.cpp
     src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/Logger.cpp
 )
 target_include_directories(test_direct_join SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_direct_join PRIVATE include tests)
-target_link_libraries(test_direct_join PRIVATE spdlog::spdlog ${ENET_LIBRARY})
+target_link_libraries(test_direct_join PRIVATE ${SODIUM_LIB} spdlog::spdlog ${ENET_LIBRARY})
 add_test(NAME DirectJoin COMMAND test_direct_join)
 
 add_executable(test_loading_keepalive
     tests/test_loading_keepalive.cpp
     src/transport/ENetTransport.cpp
     src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/Logger.cpp
 )
 target_include_directories(test_loading_keepalive SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_loading_keepalive PRIVATE include tests)
-target_link_libraries(test_loading_keepalive PRIVATE spdlog::spdlog ${ENET_LIBRARY})
+target_link_libraries(test_loading_keepalive PRIVATE ${SODIUM_LIB} spdlog::spdlog ${ENET_LIBRARY})
 add_test(NAME LoadingKeepAlive COMMAND test_loading_keepalive)
+
+# The host password over real ENet connections (tests/test_host_password.cpp).
+add_executable(test_host_password
+    tests/test_host_password.cpp
+    src/DirectJoin.cpp
+    src/Logger.cpp
+    src/transport/ENetTransport.cpp
+    src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
+)
+target_include_directories(test_host_password SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_host_password PRIVATE include tests)
+target_link_libraries(test_host_password PRIVATE ${SODIUM_LIB} spdlog::spdlog ${ENET_LIBRARY} Threads::Threads)
+add_test(NAME HostPassword COMMAND test_host_password)
 
 # The first instance (docs/design/INSTANCE_0.md) as the engine loads it
 add_executable(test_instance_map

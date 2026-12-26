@@ -7,7 +7,7 @@ string, edit `assets/text/en.txt` (keep every `{placeholder}`), then
 run `ctest -R Text`. Regenerate this sheet with
 `python3 tools/text/review_sheet.py`.
 
-**1215 strings, 153 flagged.**
+**1223 strings, 153 flagged.**
 
 | Key | Where it shows | Text | Flag |
 |---|---|---|---|
@@ -1142,6 +1142,12 @@ run `ctest -R Text`. Regenerate this sheet with
 | `menu.lobby.direct_no_answer` | ? | {host} did not answer. Is it running, and is Tailscale on? |  |
 | `menu.lobby.direct_launch_failed` | ? | Could not join the host. Try Direct again. |  |
 | `menu.lobby.direct_host_gone` | ? | {host} stopped answering. Pick Direct to try again. |  |
+| `menu.lobby.password_title` | ? | {host} needs a password. |  |
+| `menu.lobby.password_hint` | ? | Password |  |
+| `menu.lobby.password_join` | ? | Join |  |
+| `menu.lobby.password_wrong` | ? | That password was not accepted. Try again. |  |
+| `menu.lobby.password_wait` | ? | Too many tries. Wait a moment, then try again. |  |
+| `menu.lobby.password_pad` | ? | A password needs a keyboard. Plug one in, or cancel. |  |
 | `menu.lobby.link_lost` | ? | Connection lost. Trying again. |  |
 | `menu.lobby.training_failed` | ? | Could not start Training. |  |
 | `menu.settings.window_title` | Settings window | Settings |  |
@@ -1156,6 +1162,8 @@ run `ctest -R Text`. Regenerate this sheet with
 | `menu.settings.modern` | Settings window | Modern: WASD |  |
 | `menu.settings.modern_tip` | Settings window | WASD moves. LMB auto-attacks the enemy under the cursor, or the nearest. RMB casts your second ability. A swing roots you until it ends. | Long tooltip; check it fits. |
 | `menu.settings.display` | Settings window | Display |  |
+| `menu.settings.fullscreen` | Settings window | Full screen (Alt+Enter) |  |
+| `menu.settings.fullscreen_tip` | Settings window | Borderless, at your desktop's size. The picture keeps its shape: a wider screen gets bars at the sides, not a wider view. While you play with the camera unlocked the cursor stays in the window so the edges can scroll it; Alt+Tab or a menu lets it go. |  |
 | `menu.settings.nameplates` | Settings window | Nameplates (Z) |  |
 | `menu.settings.nameplates_tip` | Settings window | Health bars and names over heads. Casts, warnings and damage numbers always show. |  |
 | `menu.settings.direct` | Settings window | Direct |  |

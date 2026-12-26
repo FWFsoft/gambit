@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "ArenaData.h"
+#include "transport/PasswordAuth.h"
 
 enum class PacketType : uint8_t {
   ClientInput = 1,
@@ -56,6 +57,17 @@ enum class PacketType : uint8_t {
   TerminalNames = 46   // Server → that MILES: who can be named on it
 };
 
+// Game packets and the password handshake (PasswordAuth, 0xA0-0xA4) share
+// channel 0 and are told apart by the first byte. A PacketType at or above
+// the first auth byte would be read as an auth packet (this once broke CI),
+// so the newest packet type, TerminalNames, must stay below it. When you add a
+// packet type, make it the new last one here.
+static_assert(static_cast<uint8_t>(PacketType::TerminalNames) <
+                  PasswordAuth::OPEN,
+              "PacketType reached the first byte reserved for auth packets "
+              "(PasswordAuth::OPEN, 0xA0): a game packet would be mistaken "
+              "for a password handshake packet");
+
 // Ability buttons carried in ClientInputPacket::buttons (held state).
 namespace InputButtons {
 constexpr uint8_t Primary = 0x01;    // LMB
@@ -64,9 +76,9 @@ constexpr uint8_t Special = 0x04;    // Q
 constexpr uint8_t Mobility = 0x08;   // LSHIFT
 constexpr uint8_t Core = 0x10;       // E
 // MPLUS_SPIKE.md: the server maps keys to slots per kit layout.
-constexpr uint8_t Ultimate = 0x20;   // R
-constexpr uint8_t Flash = 0x40;      // D
-constexpr uint8_t CoreF = 0x80;      // F (a nine-slot kit's core)
+constexpr uint8_t Ultimate = 0x20;  // R
+constexpr uint8_t Flash = 0x40;     // D
+constexpr uint8_t CoreF = 0x80;     // F (a nine-slot kit's core)
 }  // namespace InputButtons
 
 // ClientInputPacket::controlFlags
@@ -88,7 +100,7 @@ constexpr uint8_t Rooted = 0x04;      // stunned / snared: input moves nothing
 constexpr uint8_t Charging = 0x08;    // holding a charge or channel
 constexpr uint8_t Hidden = 0x10;      // stealth / intangible / blade form
 constexpr uint8_t Stunned = 0x20;
-constexpr uint8_t SoulSpent = 0x40; // battle-rezzed once: no second rez
+constexpr uint8_t SoulSpent = 0x40;  // battle-rezzed once: no second rez
 }  // namespace PlayerFlags
 
 // NetworkEnemyState::flags
@@ -200,15 +212,15 @@ struct PlayerState {
   float maxHealth = 0.0f;
   float shield = 0.0f;
   uint8_t characterId = 0;
-  uint8_t flags = 0;        // PlayerFlags bitmask
-  float speedMult = 1.0f;   // movement multiplier the client must predict with
-  float aimX = 0.0f;        // cursor world position (drives facing)
+  uint8_t flags = 0;       // PlayerFlags bitmask
+  float speedMult = 1.0f;  // movement multiplier the client must predict with
+  float aimX = 0.0f;       // cursor world position (drives facing)
   float aimY = 0.0f;
-  uint8_t charge = 0;       // 0-255 charge progress
+  uint8_t charge = 0;        // 0-255 charge progress
   uint8_t chargeSlot = 255;  // slot being charged/channelled (255 = none)
   uint8_t gcd = 0;  // global cooldown left, 0-255 of Arena::GLOBAL_COOLDOWN_MS
   uint16_t cooldowns[15] = {};  // remaining, in 10ms units (Arena::SLOT_COUNT)
-  uint8_t resource = 0;     // kit-specific meter, 0-255
+  uint8_t resource = 0;         // kit-specific meter, 0-255
   // A point the kit owns in the world and a prop it has set down (Nyx: her
   // nanite swarm and her CRT), with a kit-specific mode byte (NyxMode).
   float kitX = 0.0f, kitY = 0.0f;
@@ -603,7 +615,7 @@ enum class Announcement : uint8_t {
   QuestionJuggernaut = 19,
   QuestionDiver = 20,
   QuestionWarden = 21,
-  QuestionBruiser = 22,   // H4 (#126)
+  QuestionBruiser = 22,  // H4 (#126)
   QuestionHexTotem = 23,
   QuestionBurner = 24
 };
@@ -665,8 +677,8 @@ struct MatchPlayerState {
   }
   uint8_t scrapCarried = 0;     // Arena::Tuning::SCRAP_CARRY_MAX at most
   float reviveProgress = 0.0f;  // 0-1 while being revived
-  int32_t setupScore = 0;  // of `score`, earned as setup credit (#120)
-  uint16_t plays = 0;      // plays made (#120)
+  int32_t setupScore = 0;       // of `score`, earned as setup credit (#120)
+  uint16_t plays = 0;           // plays made (#120)
   // Run totals for the live meters (whole points): damage to enemies, and
   // healing applied (to others and to self).
   uint32_t damageDone = 0;
@@ -800,11 +812,11 @@ struct RunRecapRow {
   uint32_t healing = 0;     // health restored to anyone (the meters' number)
 };
 struct RunRecapMoment {
-  uint8_t kind = 0;      // RoleMoment::Burst / Save / Pull / Play
-  uint32_t heroId = 0;   // who (a playerId in the rows)
-  uint16_t count = 0;    // how many times this hero did it this run
-  uint16_t value = 0;    // Burst: damage; Pull: enemies held
-  uint16_t tenths = 0;   // Pull: seconds, in tenths
+  uint8_t kind = 0;     // RoleMoment::Burst / Save / Pull / Play
+  uint32_t heroId = 0;  // who (a playerId in the rows)
+  uint16_t count = 0;   // how many times this hero did it this run
+  uint16_t value = 0;   // Burst: damage; Pull: enemies held
+  uint16_t tenths = 0;  // Pull: seconds, in tenths
 };
 struct RunRecapPacket {
   PacketType type = PacketType::RunRecap;
@@ -813,13 +825,13 @@ struct RunRecapPacket {
   // paired with a per-process random epoch.
   uint16_t run = 0;
   uint32_t epoch = 0;
-  float clock = 0.0f;    // the run's time as the HUD shows it, penalties in
-  uint16_t deaths = 0;   // the whole crew's total, listed or not
+  float clock = 0.0f;   // the run's time as the HUD shows it, penalties in
+  uint16_t deaths = 0;  // the whole crew's total, listed or not
   // The whole crew's totals, from every hero that took part, so the crew row
   // is honest when more heroes took part than there are rows.
   uint32_t crewDamage = 0;
   uint32_t crewHealing = 0;
-  uint8_t more = 0;      // heroes that took part but have no row
+  uint8_t more = 0;  // heroes that took part but have no row
   std::vector<RunRecapRow> rows;
   std::vector<RunRecapMoment> moments;
 };
@@ -827,9 +839,9 @@ struct RunRecapPacket {
 constexpr size_t RUN_RECAP_HEAD = 24;
 constexpr size_t RUN_RECAP_ROW = 15;
 constexpr size_t RUN_RECAP_MOMENT = 11;
-constexpr size_t RUN_RECAP_MAX_BYTES =
-    RUN_RECAP_HEAD + RUN_RECAP_MAX_ROWS * RUN_RECAP_ROW +
-    RUN_RECAP_MAX_MOMENTS * RUN_RECAP_MOMENT;
+constexpr size_t RUN_RECAP_MAX_BYTES = RUN_RECAP_HEAD +
+                                       RUN_RECAP_MAX_ROWS * RUN_RECAP_ROW +
+                                       RUN_RECAP_MAX_MOMENTS * RUN_RECAP_MOMENT;
 
 // "I need help" (one key). The client sends it bare; the server stamps the
 // sender and where they stand, rate-limits it, and sends it to everyone,
@@ -986,7 +998,8 @@ constexpr size_t METER_LEDGER_ENTRY = 15;
 // Copies a name into a packet's field, cut to fit and always terminated.
 inline void setCombatLogName(char (&field)[COMBAT_LOG_NAME], const char* name) {
   size_t i = 0;
-  for (; name && name[i] != 0 && i + 1 < COMBAT_LOG_NAME; i++) field[i] = name[i];
+  for (; name && name[i] != 0 && i + 1 < COMBAT_LOG_NAME; i++)
+    field[i] = name[i];
   for (; i < COMBAT_LOG_NAME; i++) field[i] = 0;
 }
 
@@ -1012,8 +1025,8 @@ enum class DebugCommandKind : uint8_t {
   ToggleGodMode = 4,
   SpawnBoss = 5,
   KillAll = 6,
-  EffectLab = 7,   // arg = EffectLabAction
-  RoofTurrets = 8,  // stand up both roof turrets and knock 60% off the hull
+  EffectLab = 7,        // arg = EffectLabAction
+  RoofTurrets = 8,      // stand up both roof turrets and knock 60% off the hull
   SpawnJuggernaut = 9,  // a Juggernaut where the player is aiming
   SpawnBehemoth = 10,   // a Behemoth where the player is aiming
   SpawnChanneler = 11,  // a Channeler and its pack where the player aims

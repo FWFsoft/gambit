@@ -5,6 +5,7 @@
 #include <cassert>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <set>
 #include <thread>
@@ -68,7 +69,11 @@ int main() {
   int64_t nextSheet = start;
   while (nowMs() - start < LOADING_MS) {
     serve();
-    server.broadcast(reinterpret_cast<const uint8_t*>(&sent), sizeof(sent));
+    // [game packet type 1][counter]: the first byte is a game's, never one
+    // of the password exchange's (0xA0 to 0xA4), as a bare counter's would be.
+    uint8_t message[1 + sizeof(sent)] = {1};
+    std::memcpy(message + 1, &sent, sizeof(sent));
+    server.broadcast(message, sizeof(message));
     sent++;
     if (nowMs() >= nextSheet) {
       loading.keepAlive();
@@ -87,8 +92,10 @@ int main() {
     TransportEvent ev;
     while (loading.poll(ev)) {
       assert(ev.type == TransportEventType::RECEIVE);
-      assert(ev.data.size() == sizeof(uint32_t));
-      assert(*reinterpret_cast<const uint32_t*>(ev.data.data()) == heard);
+      assert(ev.data.size() == 1 + sizeof(uint32_t));
+      uint32_t got = 0;
+      std::memcpy(&got, ev.data.data() + 1, sizeof(got));
+      assert(got == heard);
       heard++;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
