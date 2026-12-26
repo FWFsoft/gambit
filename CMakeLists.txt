@@ -1603,6 +1603,9 @@ add_executable(test_crew_dodge
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
+    src/NetworkProtocol.cpp
     src/Infusions.cpp
     src/EnemySystem.cpp
     src/EnemyInstance.cpp
