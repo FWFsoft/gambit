@@ -1,26 +1,25 @@
 #include "TileRenderer.h"
 
-#include <algorithm>
-#include <cassert>
-#include <string>
-
 #include <SDL2/SDL_image.h>
 
+#include <algorithm>
+#include <cassert>
 #include <glm/gtc/matrix_transform.hpp>
+#include <string>
 
+#include "Letterbox.h"
 #include "Logger.h"
 #include "LookStudy.h"
 #include "OpenGLUtils.h"
-#include "ShaderCompat.h"
 #include "PresentationLayer.h"
+#include "ShaderCompat.h"
 #include "TextureManager.h"
 #include "config/LookConfig.h"
 #include "config/ScreenConfig.h"
 #include "config/TileConfig.h"
 
 // Batch tile vertex shader
-const char* batchTileVertexShader =
-    GAMBIT_GLSL_VERSION
+const char* batchTileVertexShader = GAMBIT_GLSL_VERSION
     R"(
 layout (location = 0) in vec2 aPos;
 layout (location = 1) in vec2 aTexCoord;
@@ -55,8 +54,7 @@ void main() {
 // pushed dark, cool and low in contrast here, so every tileset is covered,
 // then lit by the light map. Strengths: include/config/LookConfig.h.
 const char* batchTileFragmentShader =
-    GAMBIT_GLSL_VERSION
-    GAMBIT_GLSL_PRECISION_HIGH
+    GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 TexCoord;
 in float Shade;  // the terrain's slope light: < 1 on faces turned away
@@ -70,6 +68,7 @@ uniform vec3 waterParams;   // seconds, ripple strength, glint strength
 uniform sampler2D lightMap;
 uniform float look;         // 0 = tiles as painted, 1 = the look
 uniform vec2 viewportSize;  // framebuffer pixels
+uniform vec2 viewportOrigin;  // where the picture starts in the window
 uniform vec3 floorTint;
 uniform vec3 floorValue;    // min, range, saturation
 uniform vec3 floorLight;    // range, knee, add
@@ -333,7 +332,7 @@ void main() {
     base = mix(base, vec3(0.085, 0.010, 0.013) * (0.6 + 0.4 * detailMul), paint * 0.9);
     base = base * marks.rgb + marks.a * vec3(0.62, 0.58, 0.50);
 
-    vec2 screenUv = gl_FragCoord.xy / viewportSize;
+    vec2 screenUv = (gl_FragCoord.xy - viewportOrigin) / viewportSize;
     vec3 light = texture(lightMap, screenUv).rgb * floorLight.x;
     light = light / (1.0 + light * floorLight.y);
     vec3 lit = base * (1.0 + light) + light * floorLight.z;
@@ -408,6 +407,7 @@ void TileRenderer::initBatchRenderer() {
   uniformZoom = glGetUniformLocation(shaderProgram, "zoom");
   uniformLook = glGetUniformLocation(shaderProgram, "look");
   uniformViewportSize = glGetUniformLocation(shaderProgram, "viewportSize");
+  uniformViewportOrigin = glGetUniformLocation(shaderProgram, "viewportOrigin");
   uniformDetailParams = glGetUniformLocation(shaderProgram, "detailParams");
   uniformWaterParams = glGetUniformLocation(shaderProgram, "waterParams");
 
@@ -448,8 +448,8 @@ void TileRenderer::initBatchRenderer() {
 
   // Position attribute
   glEnableVertexAttribArray(0);
-  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, FLOATS_PER_VERTEX * sizeof(float),
-                        (void*)0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
+                        FLOATS_PER_VERTEX * sizeof(float), (void*)0);
 
   // Texture coord attribute
   glEnableVertexAttribArray(1);
@@ -590,7 +590,8 @@ void TileRenderer::buildTileBatch(const TiledMap& map) {
       }
 
       // Build 6 vertices (2 triangles) for this tile
-      const float gx = static_cast<float>(tileX), gy = static_cast<float>(tileY);
+      const float gx = static_cast<float>(tileX),
+                  gy = static_cast<float>(tileY);
       auto push = [&](float px, float py, float pu, float pv) {
         batchVertices.insert(batchVertices.end(),
                              {px, py, pu, pv, 1.0f, gx, gy, layer});
@@ -622,16 +623,17 @@ void TileRenderer::addTerrainTile(const TerrainGrid& terrain, int tileX,
     int cx, cy;
   };
   const Corner corners[4] = {
-      {worldX, worldY - qh, um, vm - vq, tileX, tileY},              // top
-      {worldX + hw, worldY, u2, vm, tileX + 1, tileY},               // right
-      {worldX, worldY + qh, um, vm + vq, tileX + 1, tileY + 1},      // bottom
-      {worldX - hw, worldY, u1, vm, tileX, tileY + 1},               // left
+      {worldX, worldY - qh, um, vm - vq, tileX, tileY},          // top
+      {worldX + hw, worldY, u2, vm, tileX + 1, tileY},           // right
+      {worldX, worldY + qh, um, vm + vq, tileX + 1, tileY + 1},  // bottom
+      {worldX - hw, worldY, u1, vm, tileX, tileY + 1},           // left
   };
   auto push = [&](const Corner& c) {
     float lift = terrain.cornerLift(c.cx, c.cy);
-    batchVertices.insert(batchVertices.end(),
-                         {c.x, c.y - lift, c.u, c.v, slopeShade(terrain, c.cx, c.cy),
-                          static_cast<float>(c.cx), static_cast<float>(c.cy), layer});
+    batchVertices.insert(
+        batchVertices.end(),
+        {c.x, c.y - lift, c.u, c.v, slopeShade(terrain, c.cx, c.cy),
+         static_cast<float>(c.cx), static_cast<float>(c.cy), layer});
   };
   push(corners[0]);
   push(corners[1]);
@@ -703,10 +705,19 @@ void TileRenderer::renderBatch() {
   if (presentation) {
     glUniform2f(uniformViewportSize, presentation->targetWidth(),
                 presentation->targetHeight());
+    glUniform2f(uniformViewportOrigin, 0.0f, 0.0f);  // its own framebuffer
     presentation->bindLightMap(1);
   } else {
-    glUniform2f(uniformViewportSize, static_cast<float>(camera->screenWidth),
-                static_cast<float>(camera->screenHeight));
+    // Straight to the window: the picture may sit inside bars.
+    const Letterbox::Rect box = Letterbox::rect();
+    const bool known = box.w > 0 && box.h > 0;
+    glUniform2f(uniformViewportSize,
+                known ? static_cast<float>(box.w)
+                      : static_cast<float>(camera->screenWidth),
+                known ? static_cast<float>(box.h)
+                      : static_cast<float>(camera->screenHeight));
+    glUniform2f(uniformViewportOrigin, known ? static_cast<float>(box.x) : 0.0f,
+                known ? static_cast<float>(box.y) : 0.0f);
   }
 
   for (int i = 0; i < 4; i++) {
@@ -765,7 +776,8 @@ void TileRenderer::buildStudy(const TiledMap& map) {
   std::vector<uint8_t> material(static_cast<size_t>(w * h * 2), 255);
   std::vector<uint8_t> wall(static_cast<size_t>(w * h), 255);
   for (int i = 0; i < w * h; i++) {
-    if (tiles[i].ID != 0) material[i * 2] = static_cast<uint8_t>((tiles[i].ID - 1) / columns);
+    if (tiles[i].ID != 0)
+      material[i * 2] = static_cast<uint8_t>((tiles[i].ID - 1) / columns);
     material[i * 2 + 1] = static_cast<uint8_t>(grid.biomeOf(i % w, i / w));
     if (grid.blockedTile(i % w, i / w)) wall[i] = 0;
   }
@@ -776,7 +788,8 @@ void TileRenderer::buildStudy(const TiledMap& map) {
       for (int x = 1; x < w - 1; x++) {
         const int i = y * w + x;
         if (wall[i] != 255) continue;
-        for (int n : {i - 1, i + 1, i - w, i + w, i - w - 1, i + w + 1, i - w + 1, i + w - 1}) {
+        for (int n : {i - 1, i + 1, i - w, i + w, i - w - 1, i + w + 1,
+                      i - w + 1, i + w - 1}) {
           if (wall[n] != 255) {
             next[i] = static_cast<uint8_t>(std::min(254, ring * 255 / 8));
             break;
@@ -789,21 +802,24 @@ void TileRenderer::buildStudy(const TiledMap& map) {
   // The mean colour of each material's tiles.
   SDL_Surface* raw = IMG_Load(map.getTilesetImagePath().c_str());
   assert(raw && "look study: tileset image");
-  SDL_Surface* rgba = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ABGR8888, 0);
+  SDL_Surface* rgba =
+      SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ABGR8888, 0);
   SDL_FreeSurface(raw);
   const int rowH = map.getTileHeight(), rows = rgba->h / rowH;
   std::vector<uint8_t> mean(static_cast<size_t>(rows * 4), 255);
   for (int r = 0; r < rows; r++) {
     uint64_t sum[3] = {0, 0, 0}, n = 1;
     for (int y = r * rowH; y < (r + 1) * rowH; y++) {
-      const uint8_t* px = static_cast<const uint8_t*>(rgba->pixels) + y * rgba->pitch;
+      const uint8_t* px =
+          static_cast<const uint8_t*>(rgba->pixels) + y * rgba->pitch;
       for (int x = 0; x < rgba->w; x++, px += 4) {
         if (px[3] < 200) continue;
         for (int c = 0; c < 3; c++) sum[c] += px[c];
         n++;
       }
     }
-    for (int c = 0; c < 3; c++) mean[r * 4 + c] = static_cast<uint8_t>(sum[c] / n);
+    for (int c = 0; c < 3; c++)
+      mean[r * 4 + c] = static_cast<uint8_t>(sum[c] / n);
   }
   SDL_FreeSurface(rgba);
   auto upload = [](GLuint& id, int tw, int th, GLint inner, GLenum format,
@@ -811,7 +827,8 @@ void TileRenderer::buildStudy(const TiledMap& map) {
     glGenTextures(1, &id);
     glBindTexture(GL_TEXTURE_2D, id);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, inner, tw, th, 0, format, GL_UNSIGNED_BYTE, data);
+    glTexImage2D(GL_TEXTURE_2D, 0, inner, tw, th, 0, format, GL_UNSIGNED_BYTE,
+                 data);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
@@ -825,37 +842,44 @@ void TileRenderer::buildStudy(const TiledMap& map) {
 
   SDL_Surface* rawMark = IMG_Load("assets/look_study/cult_mark.png");
   assert(rawMark && "look study: the cult's mark");
-  SDL_Surface* mark = SDL_ConvertSurfaceFormat(rawMark, SDL_PIXELFORMAT_ABGR8888, 0);
+  SDL_Surface* mark =
+      SDL_ConvertSurfaceFormat(rawMark, SDL_PIXELFORMAT_ABGR8888, 0);
   SDL_FreeSurface(rawMark);
   upload(studyTextures[3], mark->w, mark->h, GL_RGBA8, GL_RGBA,
          static_cast<const uint8_t*>(mark->pixels), GL_LINEAR);
   SDL_FreeSurface(mark);
   glBindTexture(GL_TEXTURE_2D, studyTextures[3]);
   glGenerateMipmap(GL_TEXTURE_2D);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                  GL_LINEAR_MIPMAP_LINEAR);
   glBindTexture(GL_TEXTURE_2D, 0);
 
   constexpr float CLIFF_LAYER = 27.0f;  // generate_planet.py MATERIALS
   const std::vector<LookStudy::Decal> marks = LookStudy::decals();
   assert(marks.size() <= LookStudy::MAX_DECALS);
   glUseProgram(shaderProgram);
-  glUniform3f(glGetUniformLocation(shaderProgram, "study"), floorOn ? 1.0f : 0.0f,
-              storyOn ? 1.0f : 0.0f, CLIFF_LAYER);
-  glUniform1f(glGetUniformLocation(shaderProgram, "rooms"), LookStudy::on("rooms") ? 1.0f : 0.0f);
+  glUniform3f(glGetUniformLocation(shaderProgram, "study"),
+              floorOn ? 1.0f : 0.0f, storyOn ? 1.0f : 0.0f, CLIFF_LAYER);
+  glUniform1f(glGetUniformLocation(shaderProgram, "rooms"),
+              LookStudy::on("rooms") ? 1.0f : 0.0f);
   glUniform2f(glGetUniformLocation(shaderProgram, "gridSize"),
               static_cast<float>(w), static_cast<float>(h));
   float zeroX = 0.0f, zeroY = 0.0f;
   grid.cornerToWorld(0.0f, 0.0f, zeroX, zeroY);
-  glUniform1f(glGetUniformLocation(shaderProgram, "gridCentreY"), -zeroY - 16.0f);
+  glUniform1f(glGetUniformLocation(shaderProgram, "gridCentreY"),
+              -zeroY - 16.0f);
   glUniform1i(glGetUniformLocation(shaderProgram, "markCount"),
               static_cast<int>(marks.size()));
   for (size_t i = 0; i < marks.size(); i++) {
     const std::string at = "[" + std::to_string(i) + "]";
-    glUniform4fv(glGetUniformLocation(shaderProgram, ("markA" + at).c_str()), 1, marks[i].a);
-    glUniform4fv(glGetUniformLocation(shaderProgram, ("markB" + at).c_str()), 1, marks[i].b);
+    glUniform4fv(glGetUniformLocation(shaderProgram, ("markA" + at).c_str()), 1,
+                 marks[i].a);
+    glUniform4fv(glGetUniformLocation(shaderProgram, ("markB" + at).c_str()), 1,
+                 marks[i].b);
   }
   glUseProgram(0);
-  Logger::info("LookStudy: blended ground, " + std::to_string(marks.size()) + " marks");
+  Logger::info("LookStudy: blended ground, " + std::to_string(marks.size()) +
+               " marks");
 }
 
 void TileRenderer::gridToWorld(const TiledMap& map, int tileX, int tileY,
@@ -897,7 +921,8 @@ void TileRenderer::loadDetail(const std::string& tilesetPath) {
       tilesetPath.substr(0, tilesetPath.size() - 4) + "_detail.png";
   SDL_Surface* raw = IMG_Load(path.c_str());
   if (!raw) return;
-  SDL_Surface* rgba = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ABGR8888, 0);
+  SDL_Surface* rgba =
+      SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ABGR8888, 0);
   SDL_FreeSurface(raw);
   assert(rgba && "ground detail: could not convert to RGBA");
   const int size = rgba->w;

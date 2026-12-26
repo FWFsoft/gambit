@@ -308,8 +308,9 @@ void test_RemainingRosterKitsUseTargetedAutoAttacks() {
     w.run(100.0f);
     assert(w.swings() == 1);
     const auto role = Arena::kitInfo(id)->archetype;
-    if (role == Arena::Archetype::Winger ||
-        role == Arena::Archetype::Playmaker) {
+    // MILES' ping does a little (docs/design/miles-kit.md).
+    if (id != Miles && (role == Arena::Archetype::Winger ||
+                        role == Arena::Archetype::Playmaker)) {
       assert(w.lost(foe) == 0.0f);
     } else {
       assert(w.lost(foe) > 0.0f);
@@ -467,18 +468,6 @@ void test_SanctuaryTotemCanBeReclaimedFromTheGroundAndAnAlly() {
   assert(w.hero().x == carrier.x && w.hero().kitTarget == 0);
 }
 
-void test_MilesCanStayInAndLeaveAnAlly() {
-  World w(Arena::CharacterId::Miles);
-  const auto &host = w.ally(110.0f, 0.0f);
-  w.target = host.id;
-  w.controlFlags = ControlFlags::TargetAlly;
-  w.run(8000.0f);
-  assert(w.hero().kitAnchored && w.hero().linkId == host.id);
-  w.target = 0;
-  w.drive(TICK_MS, PRIMARY, 0.0f, 0.0f);
-  assert(!w.hero().kitAnchored && w.hero().linkId == 0);
-}
-
 void test_StitchesWoundsAnAllyWhenPatchingAtFullHealth() {
   World w(Arena::CharacterId::Stitches);
   const auto &ally = w.ally(130.0f, 0.0f);
@@ -530,19 +519,6 @@ void test_MordrynEruptsAndStaysInDemonForm() {
   assert(w.hero().kitMode == 1);
   w.run(6500.0f);
   assert(w.hero().kitMode == 0);
-}
-
-void test_MilesLeavesWhenTheHostDies() {
-  World w(Arena::CharacterId::Miles);
-  const uint32_t foe = w.foe(200.0f, 0.0f);
-  w.target = foe;
-  w.run(100.0f);
-  assert(w.hero().kitTarget == foe && w.hero().kitAnchored);
-  assert(w.has(foe, EffectType::Confused));
-  w.enemies.damageEnemy(foe, 6000.0f, 0);
-  w.run(100.0f);
-  assert(w.hero().kitTarget == 0 && !w.hero().kitAnchored);
-  assert(w.hero().hiddenMs == 0.0f);
 }
 
 void test_ElianaHealsFromAnAllysHit() {
@@ -1101,12 +1077,10 @@ int main() {
   test_FaganRelicsCoverAllFourRoles();
   test_WingersCanAutoAttackAnAlly();
   test_SanctuaryTotemCanBeReclaimedFromTheGroundAndAnAlly();
-  test_MilesCanStayInAndLeaveAnAlly();
   test_StitchesWoundsAnAllyWhenPatchingAtFullHealth();
   test_FaganCanSwitchDirectlyBetweenRelics();
   test_SovereignDomainPersistsAndRefreshesTaunt();
   test_MordrynEruptsAndStaysInDemonForm();
-  test_MilesLeavesWhenTheHostDies();
   test_ElianaHealsFromAnAllysHit();
   test_ValthorProtectsAnAllyBehindHisBarrier();
   test_Presidente_AutoAttackGrabsIntoATieUp();

@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string>
 
+#include "BossReveal.h"
 #include "CameraMoment.h"
 #include "ClientPrediction.h"
 #include "EventBus.h"
@@ -49,6 +50,7 @@ SfxSystem::SfxSystem(const ClientPrediction* prediction)
   }
   load(helpPing, "assets/sfx/help_ping");
   load(roar, "assets/sfx/roar");
+  load(slam, "assets/sfx/slam");
   ready = true;
 
   EventBus::instance().subscribe<NetworkPacketReceivedEvent>(
@@ -84,6 +86,7 @@ SfxSystem::~SfxSystem() {
   freeAll(shapes);
   freeAll(tints);
   for (Mix_Chunk* chunk : roar.variants) Mix_FreeChunk(chunk);
+  for (Mix_Chunk* chunk : slam.variants) Mix_FreeChunk(chunk);
   for (Mix_Chunk* chunk : helpPing.variants) Mix_FreeChunk(chunk);
 }
 
@@ -189,6 +192,12 @@ void SfxSystem::onUpdate(const UpdateEvent& e) {
     play(roar, 0.0f, 1, 1.0f, 0.0f);
   }
   lastRoarAge = roarAge;
+  const float slamAge =
+      viewer ? viewer->cueAge("slam") - BossReveal::SLAM_HIT_SECONDS : -1.0f;
+  if (slamAge >= 0.0f && slamAge < 0.4f && lastSlamAge < 0.0f) {
+    play(slam, 0.0f, 1, 1.0f, 0.0f);
+  }
+  lastSlamAge = slamAge;
   const Player& local = clientPrediction->getLocalPlayer();
   for (const AbilitySounds::Cue& cue : grouper.onTick(
            timeMs, clientPrediction->getLocalPlayerId(), local.x, local.y)) {

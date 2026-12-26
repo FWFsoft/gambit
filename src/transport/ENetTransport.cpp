@@ -1,6 +1,7 @@
 #include "transport/ENetTransport.h"
 
 #include <chrono>
+#include <cstring>
 
 #include "Logger.h"
 
@@ -8,6 +9,9 @@ ENetTransport::ENetTransport()
     : client(nullptr), peer(nullptr), connected(false) {}
 
 ENetTransport::~ENetTransport() {
+  if (answering.valid()) answering.wait();  // the worker reads our copy only
+  PasswordAuth::wipe(password);
+  PasswordAuth::wipe(key, sizeof(key));
   if (client) {
     enet_host_destroy(client);
     enet_deinitialize();
@@ -33,6 +37,9 @@ bool ENetTransport::open(const std::string& host, uint16_t port) {
     connecting = false;
     enet_deinitialize();
   }
+  problem = PasswordAuth::Problem::None;
+  if (answering.valid()) answering.wait();
+  answering = std::future<Answer>();
   if (enet_initialize() != 0) {
     Logger::error("An error occurred while initializing ENet.");
     return false;
@@ -97,6 +104,7 @@ INetworkTransport::ConnectStatus ENetTransport::connectStatus() {
       return ConnectStatus::Connected;
     }
     if (event.type == ENET_EVENT_TYPE_RECEIVE) {
+      handleAuthPacket(event.packet->data, event.packet->dataLength);
       enet_packet_destroy(event.packet);
     } else if (event.type == ENET_EVENT_TYPE_DISCONNECT) {
       connecting = false;
@@ -141,17 +149,89 @@ void ENetTransport::send(const uint8_t* data, size_t length, bool reliable) {
   enet_host_flush(client);
 }
 
+void ENetTransport::setPassword(const std::string& p) {
+  PasswordAuth::wipe(password);
+  password = p;
+  haveKey = false;  // the key was for the old one
+}
+
+// The server's side of the password exchange. True: the packet was one of
+// ours and is not for the game.
+bool ENetTransport::handleAuthPacket(const uint8_t* data, size_t length) {
+  if (length == 0 || data[0] < PasswordAuth::OPEN ||
+      data[0] > PasswordAuth::REFUSED) {
+    return false;
+  }
+  using Problem = PasswordAuth::Problem;
+  if (data[0] == PasswordAuth::CHALLENGE) {
+    PasswordAuth::Challenge c;
+    if (!PasswordAuth::parseChallenge(data, length, c)) return true;
+    if (password.empty()) {
+      Logger::info("The server needs a password");
+      problem = Problem::NeedsPassword;
+      if (peer) enet_peer_disconnect(peer, 0);
+      return true;
+    }
+    // Derive on a worker thread: Argon2 takes a moment. A copy of what it
+    // needs goes along, so nothing is shared.
+    Answer start;
+    start.ok = false;
+    std::memcpy(start.salt, keySalt, sizeof(keySalt));
+    std::memcpy(start.key, key, sizeof(key));
+    const bool have = haveKey;
+    const std::string pw = password;
+    answering = std::async(std::launch::async, [c, have, pw, start]() mutable {
+      bool cached = have;
+      start.ok = PasswordAuth::respond(pw, c, start.salt, cached, start.key,
+                                       start.response);
+      return start;
+    });
+  } else if (data[0] == PasswordAuth::REFUSED) {
+    const bool tooMany =
+        length >= 2 &&
+        data[1] == static_cast<uint8_t>(PasswordAuth::Refusal::TooManyTries);
+    problem = tooMany ? Problem::TooManyTries : Problem::WrongPassword;
+    Logger::info(tooMany ? "The server says: too many tries"
+                         : "The server did not accept the password");
+  }
+  return true;
+}
+
+void ENetTransport::sendAnswerWhenReady() {
+  if (!answering.valid() ||
+      answering.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+    return;
+  }
+  Answer a = answering.get();
+  if (!a.ok || !peer) return;
+  std::memcpy(keySalt, a.salt, sizeof(keySalt));
+  std::memcpy(key, a.key, sizeof(key));
+  haveKey = true;
+  enet_peer_send(peer, 0,
+                 enet_packet_create(a.response.data(), a.response.size(),
+                                    ENET_PACKET_FLAG_RELIABLE));
+  enet_host_flush(client);
+}
+
 bool ENetTransport::poll(TransportEvent& event) {
   if (!client) return false;
+  sendAnswerWhenReady();
 
   ENetEvent enetEvent;
-  if (enet_host_service(client, &enetEvent, 0) > 0) {
+  while (enet_host_service(client, &enetEvent, 0) > 0) {
     if (enetEvent.type == ENET_EVENT_TYPE_RECEIVE) {
-      event.type = TransportEventType::RECEIVE;
-      event.data.assign(enetEvent.packet->data,
-                        enetEvent.packet->data + enetEvent.packet->dataLength);
+      const bool ours = handleAuthPacket(enetEvent.packet->data,
+                                         enetEvent.packet->dataLength);
+      if (!ours) {
+        event.type = TransportEventType::RECEIVE;
+        event.data.assign(
+            enetEvent.packet->data,
+            enetEvent.packet->data + enetEvent.packet->dataLength);
+      }
       enet_packet_destroy(enetEvent.packet);
-      return true;
+      if (!ours) return true;
+      sendAnswerWhenReady();
+      continue;
     }
     if (enetEvent.type == ENET_EVENT_TYPE_DISCONNECT) {
       // The server went away (or timed us out): say so, so the client can
