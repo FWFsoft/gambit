@@ -48,6 +48,8 @@ class TerrainGrid {
     biomes.assign(static_cast<size_t>(w * h), 0);
     blocked.assign(static_cast<size_t>(w * h), 0);
     corners.clear();
+    deep = false;
+    origin = 0.0f;
     loaded = false;
   }
 
@@ -63,8 +65,20 @@ class TerrainGrid {
           for (int dx = -1; dx <= 0; dx++) {
             int tx = cx + dx, ty = cy + dy;
             if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+            // Study: a floor keeps its own height right up to its walls.
+            if (deep && blocked[ty * w + tx]) continue;
             sum += levels[ty * w + tx];
             n++;
+          }
+        }
+        if (n == 0) {
+          for (int dy = -1; dy <= 0; dy++) {
+            for (int dx = -1; dx <= 0; dx++) {
+              int tx = cx + dx, ty = cy + dy;
+              if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+              sum += levels[ty * w + tx];
+              n++;
+            }
           }
         }
         float level = n > 0 ? sum / n : 0.0f;
@@ -75,17 +89,26 @@ class TerrainGrid {
   }
 
   bool active() const { return loaded; }
+  // LookStudy "rooms": a map with a "Deep" layer has floors far below the
+  // base level. Everything is then drawn relative to the height the hero
+  // stands at (the origin), so the camera, fog and lights stay level.
+  void setDeep() { deep = true; }
+  bool isDeep() const { return deep; }
+  void setOrigin(float lift) const { origin = lift; }
+  float getOrigin() const { return origin; }
+  float absoluteLiftAt(float wx, float wy) const { return liftAt(wx, wy) + origin; }
   int width() const { return w; }
   int height() const { return h; }
 
   void setCell(int tx, int ty, int level, int region, bool isBlocked,
                int biome = 0) {
     assert(inBounds(tx, ty));
-    assert(level >= 0 && level < LEVEL_COUNT);
+    assert((deep && level > -400) || level >= 0);
+    assert(level < (deep ? 400 : LEVEL_COUNT));
     assert(region >= 0 && region < REGION_COUNT);
     assert(biome >= 0 && biome < BIOME_COUNT);
     size_t i = static_cast<size_t>(ty * w + tx);
-    levels[i] = static_cast<uint8_t>(level);
+    levels[i] = static_cast<int16_t>(level);
     regions[i] = static_cast<uint8_t>(region);
     biomes[i] = static_cast<uint8_t>(biome);
     blocked[i] = isBlocked ? 1 : 0;
@@ -128,7 +151,7 @@ class TerrainGrid {
     float fx = cx - x0, fy = cy - y0;
     float a = cornerLift(x0, y0), b = cornerLift(x0 + 1, y0);
     float c = cornerLift(x0, y0 + 1), d = cornerLift(x0 + 1, y0 + 1);
-    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy - origin;
   }
   float cornerLift(int cx, int cy) const {
     assert(loaded);
@@ -151,7 +174,7 @@ class TerrainGrid {
     int tx, ty;
     if (!tileAt(wx, wy, tx, ty)) return false;
     const size_t i = static_cast<size_t>(ty * w + tx);
-    return blocked[i] != 0 && levels[i] <= WATER_MAX_LEVEL;
+    return !deep && blocked[i] != 0 && levels[i] <= WATER_MAX_LEVEL;
   }
   // Water within `reach` of (x, y): the point itself, or one of eight
   // around it (the ground is drawn squashed, so north-south is halved).
@@ -191,7 +214,7 @@ class TerrainGrid {
         for (const auto& n : N) {
           const int nx = tx + n[0], ny = ty + n[1];
           if (inBounds(nx, ny) && blocked[ny * w + nx] != 0 &&
-              levels[ny * w + nx] <= WATER_MAX_LEVEL) {
+              !deep && levels[ny * w + nx] <= WATER_MAX_LEVEL) {
             shore = true;
             break;
           }
@@ -269,12 +292,14 @@ class TerrainGrid {
  private:
   int w = 0, h = 0;
   float halfTileW = 32.0f, quarterTileH = 16.0f, centreY = 0.0f;
-  std::vector<uint8_t> levels;
+  std::vector<int16_t> levels;
   std::vector<uint8_t> regions;
   std::vector<uint8_t> biomes;
   std::vector<uint8_t> blocked;
   std::vector<float> corners;
   bool loaded = false;
+  bool deep = false;
+  mutable float origin = 0.0f;  // drawing only
 };
 
 // Set dressing placed by the map generator (Tiled object layer "Props",

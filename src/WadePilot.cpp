@@ -36,8 +36,13 @@ constexpr float FINAL_ROUND_HEALTH = 5000.0f;
 constexpr float SLIP_MIN_WINDUP_MS = 70.0f;
 constexpr float SLIP_MAX_WINDUP_MS = 320.0f;
 constexpr float GUARD_HOLD_MS = 2600.0f;
-// Gas kept back for a Power Shot while he is on top.
+// Gas kept back for a Power Shot he means to throw (a proc waiting, or the
+// momentum about to overcap).
 constexpr float POWER_RESERVE = 25.0f;
+// The finishers' overcap rules (first pass, not Noah's): momentum this near
+// the top, Worn Down stacks with this little time left.
+constexpr float OVERCAP_MOMENTUM = 90.0f;
+constexpr float WORN_EXPIRING_MS = 1500.0f;
 // The combination window, a little short of the kit's (1.2 s) so a press
 // that arrives late still counts.
 constexpr float COMBO_WINDOW_MS = 1100.0f;
@@ -152,21 +157,23 @@ CallDef callDef(WadeCall call) {
       return {{WadePilot::J, WadePilot::J, WadePilot::C}, 3};
     case WadeCall::OneTwoThree:
       return {{WadePilot::J, WadePilot::C, WadePilot::H}, 3};
-    case WadeCall::WorkTheBody:
-      return {{WadePilot::BJ, WadePilot::BC, WadePilot::L}, 3};
-    case WadeCall::Knockout:
+    case WadeCall::TwoThreeTwo:
       return {{WadePilot::C, WadePilot::H, WadePilot::C}, 3};
-    case WadeCall::BodyThenHead:
-      return {{WadePilot::BJ, WadePilot::BC, WadePilot::H}, 3};
-    case WadeCall::StickAndMove:
-      return {{WadePilot::J, WadePilot::C, WadePilot::None}, 2};
+    case WadeCall::HeadBodyHead:
+      return {{WadePilot::J, WadePilot::BJ, WadePilot::J}, 3};
+    case WadeCall::BodyBody:
+      return {{WadePilot::BJ, WadePilot::BC, WadePilot::None}, 2};
+    case WadeCall::OneBodyBody:
+      return {{WadePilot::J, WadePilot::BJ, WadePilot::BC}, 3};
+    case WadeCall::TwoBodyTwo:
+      return {{WadePilot::C, WadePilot::BJ, WadePilot::C}, 3};
     default:
       return {{WadePilot::None, WadePilot::None, WadePilot::None}, 0};
   }
 }
 
-// Gas a punch costs him now (the lean of the call, The Final Round).
-float gasCost(Punch p, WadeCall call, bool final) {
+// Gas a punch costs him now (the lean of the call).
+float gasCost(Punch p, WadeCall call) {
   float g = 0.0f;
   switch (p) {
     case WadePilot::J:
@@ -190,30 +197,84 @@ float gasCost(Punch p, WadeCall call, bool final) {
     default:
       break;
   }
-  if (isBody(p) && call == WadeCall::WorkTheBody) g *= W::LEAN_BODY_GAS;
-  return final ? g * W::FINAL_ROUND_GAS_COST : g;
+  return g;
 }
 
-// Which call he takes on the stool. 1-2-3 (cheap jabs) and 1-1-2 fit any
-// fight; the body calls fit a tough target; the knockout call needs a step
-// between punches (the cross is on a 2 s cooldown), so it comes last.
+// Which call he takes on the stool (calls made here, for review). 1-2-3
+// (cheap jabs, a wide hook) and 1-1-2 fit any fight; the body calls fit a
+// tough target; 1H-1B-1H fishes for both buffs. 2-3-2 and 2-1B-2 still
+// come last: that ranking was set while the Cross had a 2 s cooldown and
+// they could not finish. The Cross has none now (Noah, Dec 23); the
+// ranking is unchanged and left for review.
 int callScore(WadeCall call, bool toughSeen) {
   switch (call) {
     case WadeCall::OneTwoThree:
       return 6;
     case WadeCall::OneOneTwo:
       return 5;
-    case WadeCall::WorkTheBody:
-      return toughSeen ? 8 : 4;
-    case WadeCall::BodyThenHead:
-      return toughSeen ? 7 : 3;
-    case WadeCall::StickAndMove:
-      return 3;
-    case WadeCall::Knockout:
-      return 2;
+    case WadeCall::HeadBodyHead:
+      return 4;
+    case WadeCall::OneBodyBody:
+      return toughSeen ? 7 : 4;
+    case WadeCall::BodyBody:
+      return toughSeen ? 8 : 3;
+    case WadeCall::TwoThreeTwo:
+      return 1;
+    case WadeCall::TwoBodyTwo:
+      return 0;
     default:
       return 0;
   }
+}
+
+const char* callName(WadeCall call) {
+  switch (call) {
+    case WadeCall::OneOneTwo:
+      return "1-1-2";
+    case WadeCall::OneTwoThree:
+      return "1-2-3";
+    case WadeCall::TwoThreeTwo:
+      return "2-3-2";
+    case WadeCall::HeadBodyHead:
+      return "1H-1B-1H";
+    case WadeCall::BodyBody:
+      return "1B-2B";
+    case WadeCall::OneBodyBody:
+      return "1-1B-2B";
+    case WadeCall::TwoBodyTwo:
+      return "2-1B-2";
+    default:
+      return "none";
+  }
+}
+
+// A combination as Noah writes it: 1 2 3, B for the body.
+std::string seqName(const std::vector<Punch>& seq) {
+  std::string out;
+  for (Punch p : seq) {
+    if (!out.empty()) out += "-";
+    switch (p) {
+      case WadePilot::J:
+        out += "1";
+        break;
+      case WadePilot::C:
+        out += "2";
+        break;
+      case WadePilot::H:
+        out += "3";
+        break;
+      case WadePilot::BJ:
+        out += "1B";
+        break;
+      case WadePilot::BC:
+        out += "2B";
+        break;
+      default:
+        out += "?";
+        break;
+    }
+  }
+  return out;
 }
 
 bool tough(const Enemy& e) { return e.maxHealth >= TOUGH_HEALTH || e.isBoss(); }
@@ -234,17 +295,16 @@ void WadePilot::clearPlan() {
 
 void WadePilot::dropPlan(Drop drop) {
   if (planIdx > 0) {
-    (planIsCall ? counts.callDrops : counts.comboDrops)[static_cast<size_t>(
-        drop)]++;
+    (planIsCall ? counts.callDrops
+                : counts.comboDrops)[static_cast<size_t>(drop)]++;
   }
   clearPlan();
 }
 
 const char* WadePilot::whyName(Why why) {
   static const char* names[] = {
-      "punching",   "recovering", "defending", "moving",
-      "outOfRange", "noTarget",   "cooldown",  "gasEmpty",
-      "gasSaving",  "stool",      "canvas",    "other"};
+      "punching", "recovering", "defending", "moving", "outOfRange", "noTarget",
+      "cooldown", "gasEmpty",   "gasSaving", "stool",  "canvas",     "other"};
   static_assert(std::size(names) == static_cast<size_t>(Why::Count));
   assert(why < Why::Count);
   return names[static_cast<size_t>(why)];
@@ -263,8 +323,11 @@ const char* WadePilot::dropName(Drop drop) {
 void WadePilot::resolvePending(
     const Player& me, const std::unordered_map<uint32_t, Enemy>& enemies) {
   if (pendingSlot < 0) return;
-  const bool started =
-      me.cooldownMs[pendingSlot] > 0.0f || me.actionLockMs > 0.0f;
+  // A punch went if its key started cooling, the action lock took hold, or
+  // the GCD started (he presses only with the GCD clear). The Cross has no
+  // cooldown of its own, so only the GCD shows it went.
+  const bool started = me.cooldownMs[pendingSlot] > 0.0f ||
+                       me.actionLockMs > 0.0f || me.gcdMs > 0.0f;
   if (!started) {
     if (nowMs - pendingMs > PENDING_MS) {
       pendingSlot = -1;  // refused
@@ -275,19 +338,39 @@ void WadePilot::resolvePending(
   }
   const Punch p = pendingPunch;
   counts.thrown++;
-  if (me.cooldownMs[pendingSlot] <= 0.0f) counts.miscounted++;
-  const WadeCall call = Arena::Tuning::wadeCall(me.propX);
+  // He presses only with the GCD clear, so a GCD running means the server
+  // took it; with no cooldown and no GCD only the action lock (the free
+  // jab's) can have started.
+  if (me.cooldownMs[pendingSlot] <= 0.0f && me.gcdMs <= 0.0f)
+    counts.miscounted++;
   history.push_back(p);
   if (history.size() > 64) history.erase(history.begin());
   if (p == L) {
-    worn.erase(pendingTarget);
-  } else if ((p == BJ || p == BC) && enemies.count(pendingTarget)) {
+    // A finisher: in no combination, so the plan carries on. With the Body
+    // Cross's proc, half the stacks stay behind.
+    auto it = worn.find(pendingTarget);
+    if (it != worn.end()) {
+      if (pendingProcs & Arena::Tuning::WADE_PROC_LIVER_HALF)
+        it->second.stacks /= 2;
+      else
+        it->second.stacks = 0;
+      if (it->second.stacks == 0) worn.erase(it);
+    }
+    pendingSlot = -1;
+    return;
+  }
+  // The last punch of a called 1B-2B: two more stacks.
+  const bool lastOfCall = planIsCall && planIdx + 1 == planSeq.size() &&
+                          planIdx < planSeq.size() && planSeq[planIdx] == p;
+  if ((p == BJ || p == BC) && enemies.count(pendingTarget)) {
     Worn& w = worn[pendingTarget];
     if (w.untilMs <= nowMs) w.stacks = 0;
-    w.stacks = std::min(W::WORN_MAX, w.stacks + (p == BJ ? W::BODY_JAB_WORN
-                                                         : W::BODY_CROSS_WORN));
-    w.untilMs = nowMs + W::WORN_MS +
-                (call == WadeCall::BodyThenHead ? W::LEAN_WORN_EXTRA_MS : 0.0f);
+    int add = p == BJ ? W::BODY_JAB_WORN : W::BODY_CROSS_WORN;
+    if (p == BC && lastOfCall &&
+        Arena::Tuning::wadeCall(me.propX) == WadeCall::BodyBody)
+      add += W::COMBO_1B2B_WORN;
+    w.stacks = std::min(W::WORN_MAX, w.stacks + add);
+    w.untilMs = nowMs + W::WORN_MS;
   }
   if (!planSeq.empty() && planIdx < planSeq.size() && planSeq[planIdx] == p) {
     if (planIdx == 0) (planIsCall ? counts.callsTried : counts.combosTried)++;
@@ -299,7 +382,8 @@ void WadePilot::resolvePending(
       clearPlan();
     }
   } else if (!planSeq.empty()) {
-    dropPlan(Drop::Broken);  // something else was thrown: the combination is broken
+    dropPlan(
+        Drop::Broken);  // something else was thrown: the combination is broken
   }
   pendingSlot = -1;
 }
@@ -309,6 +393,7 @@ void WadePilot::decide(const Player& me,
                        const Enemy* target, const Sense& sense, float dtMs,
                        ClientInputPacket& input) {
   nowMs += dtMs;
+  pressedThisTick = false;
   resolvePending(me, enemies);
   why = Why::Other;
   choose(me, enemies, target, sense, input);
@@ -334,14 +419,20 @@ void WadePilot::choose(const Player& me,
   const float fatigue = me.kitX;
   const int steps = me.kitCounter[0];
   const WadeCall call = wadeCall(me.propX);
-  const bool onTop = final || momentum >= W::ON_TOP;
+  const bool onTop = momentum >= W::ON_TOP;
   const float hp = me.health / std::max(1.0f, me.maxHealth);
   const bool tactics = sense.tactics;
 
-  auto press = [&](int slot) {
+  const int procs = me.kitCounter[3];
+  // Every press names its rule, for the sim's timeline.
+  auto press = [&](int slot, const std::string& rule) {
     const uint8_t keys = Crew::pressKeys(me, keysFor(slot));
     input.buttons = keys;
-    if (keys != 0) lastSlotPressed = slot;
+    if (keys != 0) {
+      lastSlotPressed = slot;
+      lastRuleName = rule;
+      pressedThisTick = true;
+    }
     return keys != 0;
   };
   auto aimAt = [&](float x, float y) {
@@ -374,7 +465,11 @@ void WadePilot::choose(const Player& me,
           best = i;
         }
       }
-      press(best == 0 ? sQ : best == 1 ? sW : sE);
+      press(
+          best == 0   ? sQ
+          : best == 1 ? sW
+                      : sE,
+          std::string("stool: take ") + callName(wadeOffered(me.propX, best)));
     }
     return;
   }
@@ -428,7 +523,7 @@ void WadePilot::choose(const Player& me,
         dist(me.x, me.y, sense.leaveX, sense.leaveY) > 50.0f) {
       why = Why::Moving;
       aimAt(sense.leaveX, sense.leaveY);
-      if (press(sD)) {
+      if (press(sD, "footwork: out of a telegraph")) {
         stepLockUntilMs = nowMs + 450.0f;
         extendWindow();
       }
@@ -453,7 +548,7 @@ void WadePilot::choose(const Player& me,
          (!slipReady && (hp < 0.6f || bigThreat)))) {
       why = Why::Defending;
       aimAt(threats.front()->x, threats.front()->y);
-      if (press(sGuard)) {
+      if (press(sGuard, "guard: a barrage or a big hit")) {
         guardHold = true;
         guardStartMs = nowMs;
         dropPlan(Drop::Guard);
@@ -466,7 +561,8 @@ void WadePilot::choose(const Player& me,
         if (t->windupMs >= SLIP_MIN_WINDUP_MS &&
             t->windupMs <= SLIP_MAX_WINDUP_MS) {
           why = Why::Defending;
-          if (press(sSlip)) slipLockUntilMs = nowMs + 500.0f;
+          if (press(sSlip, "slip: a swing about to land"))
+            slipLockUntilMs = nowMs + 500.0f;
           return;
         }
       }
@@ -477,6 +573,7 @@ void WadePilot::choose(const Player& me,
   if (tactics && !pending && slotReady(me, sCorner) &&
       nowMs >= pressLockUntilMs) {
     bool sit = false;
+    const char* rule = "";
     const bool engaged =
         aggroNear > 0 || (target && target->targetPlayerId != 0);
     if (!engaged) {
@@ -485,15 +582,17 @@ void WadePilot::choose(const Player& me,
       const bool worth =
           wadeTaken(me.propX) == 0 || fatigue >= 0.25f || gas < 50.0f || spent;
       sit = sense.lull && worth;
+      rule = "corner: between pulls";
     } else {
       // In a fight: only when he is spent or empty and nothing is on him.
       const bool bad = spent || (fatigue >= 0.7f && gas < 30.0f) ||
                        (fatigue >= 0.4f && gas < 12.0f);
       sit = bad && !chasedOrHit && threats.empty() && !sense.leaving;
+      rule = "corner: spent or empty, nothing on him";
     }
     if (sit) {
       why = Why::Stool;
-      if (press(sCorner)) pressLockUntilMs = nowMs + 400.0f;
+      if (press(sCorner, rule)) pressLockUntilMs = nowMs + 400.0f;
       dropPlan(Drop::Corner);
       return;
     }
@@ -510,26 +609,27 @@ void WadePilot::choose(const Player& me,
   const bool bossy = t.isBoss() || t.id == sense.bossId;
   auto reachOK = [&](Punch p) { return tEdge <= reachOf(p) - 6.0f; };
   auto canThrow = [&](Punch p) {
-    return slotReady(me, slotOf(p)) && gas >= gasCost(p, call, final);
+    return slotReady(me, slotOf(p)) && gas >= gasCost(p, call);
   };
   // In reach with nothing pressed: short of `need` gas (can he pay for even
   // the punch `next`?), locked, or waiting on a cooldown.
   auto idleWhy = [&](Punch next, float need) {
-    if (gas < gasCost(next, call, final)) return Why::GasEmpty;
+    if (gas < gasCost(next, call)) return Why::GasEmpty;
     if (gas < need) return Why::GasSaving;
     if (me.actionLockMs > 0.0f) return Why::Recovering;
     if (!reachOK(next)) return Why::OutOfRange;
     return Why::Cooldown;
   };
-  auto throwAt = [&](Punch p, float ax, float ay) {
+  auto throwAt = [&](Punch p, float ax, float ay, const std::string& rule) {
     aimAt(ax, ay);
-    if (!press(slotOf(p))) return false;
+    if (!press(slotOf(p), rule)) return false;
     why = Why::Punching;
     counts.presses++;
     pendingSlot = slotOf(p);
     pendingPunch = p;
     pendingTarget = t.id;
     pendingMs = nowMs;
+    pendingProcs = procs;
     return true;
   };
 
@@ -543,12 +643,15 @@ void WadePilot::choose(const Player& me,
       const float reach = std::min(110.0f, tEdge - 40.0f);
       const float d = std::max(1.0f, dist(me.x, me.y, t.x, t.y));
       aimAt(me.x + (t.x - me.x) / d * reach, me.y + (t.y - me.y) / d * reach);
-      if (press(sD)) stepLockUntilMs = nowMs + 450.0f;
+      if (press(sD, "footwork: close the gap"))
+        stepLockUntilMs = nowMs + 450.0f;
     }
     return;
   }
 
-  // The Final Round: a boss, or a pack of four or more on the crew.
+  // The Final Round, a damage window (Noah, Dec 24: halved cooldowns and
+  // GCD, so the same rotation twice as fast): on a boss, a big target, or a
+  // pack of four or more on the crew, never while spent.
   int packNear = 0;
   for (const Enemy* e : foes) {
     if (e->targetPlayerId != 0 && dist(me.x, me.y, e->x, e->y) <= 350.0f)
@@ -557,7 +660,9 @@ void WadePilot::choose(const Player& me,
   if (tactics && !final && !spent && slotReady(me, sR) &&
       nowMs >= pressLockUntilMs && tEdge <= 100.0f &&
       (bossy || packNear >= 4 || t.maxHealth >= FINAL_ROUND_HEALTH)) {
-    if (press(sR)) pressLockUntilMs = nowMs + 400.0f;
+    if (press(sR,
+              "final round: a damage window (boss, big pack or big target)"))
+      pressLockUntilMs = nowMs + 400.0f;
     return;
   }
 
@@ -585,71 +690,95 @@ void WadePilot::choose(const Player& me,
   }
 
   const int worn_ = wornOn(t.id);
-  const bool powerOK = onTop && slotReady(me, sF) &&
-                       (final || gas >= W::POWER_GAS) &&
-                       tEdge <= W::POWER_REACH - 6.0f;
-  const bool liverOK = canThrow(L) && reachOK(L) && worn_ > 0;
+  const bool midPlan = !planSeq.empty() && planIdx > 0 && nowMs <= planWindowMs;
+  const std::string planName = seqName(planSeq);
 
-  // A slipped hit: the next punch is a counter (x1.75, +25 momentum), so it
-  // is the strongest one he has.
-  if (counter) {
-    dropPlan(Drop::Counter);
-    why = idleWhy(J, 0.0f);
-    if (powerOK) {
+  // ---- The finishers: only on a proc, for max damage, or against
+  // overcapping (Noah, Dec 23). In the middle of a combination only the
+  // overcap rules for stacks fire; the rest wait for it to finish.
+  using Arena::Tuning::WADE_PROC_LIVER_HALF;
+  using Arena::Tuning::WADE_PROC_LIVER_HARD;
+  using Arena::Tuning::WADE_PROC_POWER_FREE;
+  using Arena::Tuning::WADE_PROC_POWER_HARD;
+  const bool freeShot = (procs & WADE_PROC_POWER_FREE) != 0;
+  const bool powerProc =
+      (procs & (WADE_PROC_POWER_HARD | WADE_PROC_POWER_FREE)) != 0;
+  const bool powerOK = (onTop || freeShot) && slotReady(me, sF) &&
+                       gas >= W::POWER_GAS && tEdge <= W::POWER_REACH - 6.0f;
+  if (powerOK && !midPlan) {
+    const char* rule = nullptr;
+    if (powerProc && (onTop || freeShot))
+      rule = "finisher: proc";
+    else if (counter && onTop)
+      rule = "finisher: max damage (counter loaded)";
+    else if (momentum >= OVERCAP_MOMENTUM)
+      rule = "finisher: overcap (momentum)";
+    else if (final && onTop)
+      // In the window the Power Shot is back in 3 s: spend the momentum
+      // down rather than bank it.
+      rule = "finisher: final round, spend the momentum";
+    if (rule) {
       aimAt(t.x, t.y);
-      why = Why::Punching;
-      if (press(sF)) pressLockUntilMs = nowMs + 300.0f;
+      if (press(sF, rule)) {
+        why = Why::Punching;
+        counts.presses++;
+        pressLockUntilMs = nowMs + 300.0f;
+      }
       return;
     }
-    if (liverOK && worn_ >= 2) {
-      throwAt(L, t.x, t.y);
-      return;
-    }
-    if (canThrow(C) && reachOK(C)) {
-      throwAt(C, t.x, t.y);
-      return;
-    }
-    if (hookCount >= 2 && canThrow(H)) {
-      throwAt(H, hookX, hookY);
-      return;
-    }
-    if (canThrow(J) && reachOK(J)) {
-      throwAt(J, t.x, t.y);
-      return;
-    }
-    return;
   }
-
-  // The Power Shot: on top, and on something worth 90.
-  if (powerOK && (final || bossy || isTough || t.health > 150.0f)) {
-    aimAt(t.x, t.y);
-    why = Why::Punching;
-    if (press(sF)) pressLockUntilMs = nowMs + 300.0f;
-    dropPlan(Drop::Power);
-    return;
-  }
-  auto planEndsOn = [&](Punch p) {
-    return planIdx > 0 && planIdx + 1 == planSeq.size() &&
-           planSeq[planIdx] == p;
-  };
-  // Cash the body work in: three stacks or more, or about to lapse.
   float wornLeft = 0.0f;
   {
     auto it = worn.find(t.id);
     if (it != worn.end()) wornLeft = it->second.untilMs - nowMs;
   }
-  if (liverOK && (worn_ >= 3 || (worn_ >= 1 && wornLeft < 1500.0f))) {
-    // The liver shot may be the punch the combination ends on: then this is
-    // the combination, not a break from it.
-    if (!planEndsOn(L)) dropPlan(Drop::Liver);
-    if (!throwAt(L, t.x, t.y)) clearPlan();
-    return;
+  // What the call's next body shot would put on: more than the cap wastes
+  // stacks.
+  int nextAdds = 0;
+  {
+    // One CallDef: each callDef() call returns its own array, so taking
+    // begin() from one and begin() + length from another made a garbage
+    // range (std::length_error from the vector constructor).
+    const CallDef def = callDef(call);
+    assert(def.length >= 0 && def.length <= static_cast<int>(def.seq.size()));
+    const std::vector<Punch> callSeq(def.seq.begin(),
+                                     def.seq.begin() + def.length);
+    const std::vector<Punch>& seq = midPlan ? planSeq : callSeq;
+    const size_t at = midPlan ? planIdx : 0;
+    if (at < seq.size()) {
+      if (seq[at] == BJ) nextAdds = W::BODY_JAB_WORN;
+      if (seq[at] == BC) {
+        nextAdds = W::BODY_CROSS_WORN;
+        if (call == WadeCall::BodyBody && at + 1 == seq.size())
+          nextAdds += W::COMBO_1B2B_WORN;
+      }
+    }
+  }
+  if (canThrow(L) && reachOK(L) && worn_ > 0) {
+    const bool liverProc =
+        (procs & (WADE_PROC_LIVER_HARD | WADE_PROC_LIVER_HALF)) != 0;
+    const char* rule = nullptr;
+    if (wornLeft < WORN_EXPIRING_MS)
+      rule = "finisher: overcap (stacks expiring)";
+    else if (nextAdds > 0 && worn_ + nextAdds > W::WORN_MAX)
+      rule = "finisher: overcap (stacks piling up)";
+    else if (!midPlan && liverProc)
+      rule = "finisher: proc";
+    else if (!midPlan && worn_ >= W::WORN_MAX)
+      rule = "finisher: max damage (5 stacks)";
+    if (rule) {
+      throwAt(L, t.x, t.y, rule);
+      return;
+    }
   }
   // The pack is in the arc: a hook.
   if (hookCount >= 3 || (hookCount >= 2 && gas >= 70.0f)) {
     if (canThrow(H) && !(planIdx > 0 && planIsCall && planSeq[planIdx] != H)) {
-      if (!planEndsOn(H)) dropPlan(Drop::Hook);
-      if (!throwAt(H, hookX, hookY)) clearPlan();
+      const bool next =
+          planIdx > 0 && planIdx < planSeq.size() && planSeq[planIdx] == H;
+      if (!next) dropPlan(Drop::Hook);
+      throwAt(H, hookX, hookY,
+              next ? "combo: " + planName : "hook: the pack in the arc");
       return;
     }
   }
@@ -659,9 +788,9 @@ void WadePilot::choose(const Player& me,
     // A novice: the odd jab or cross when he can, no plan.
     why = idleWhy(J, 60.0f);
     if (canThrow(C) && reachOK(C) && gas >= 40.0f)
-      throwAt(C, t.x, t.y);
+      throwAt(C, t.x, t.y, "novice: a cross");
     else if (canThrow(J) && reachOK(J) && gas >= 60.0f)
-      throwAt(J, t.x, t.y);
+      throwAt(J, t.x, t.y, "novice: a jab");
     return;
   }
   if (planIdx > 0 && nowMs > planWindowMs) dropPlan(Drop::TooSlow);
@@ -672,49 +801,46 @@ void WadePilot::choose(const Player& me,
     const float cd = me.cooldownMs[slot];
     const float windowLeft = planWindowMs - nowMs;
     why = idleWhy(next, 0.0f);
+    const std::string rule =
+        "combo: " + planName + (planIsCall ? " (the call)" : " (no call yet)");
     if (canThrow(next) && reachOK(next)) {
       if (next == H)
-        throwAt(H, hookCount > 0 ? hookX : t.x, hookCount > 0 ? hookY : t.y);
+        throwAt(H, hookCount > 0 ? hookX : t.x, hookCount > 0 ? hookY : t.y,
+                rule);
       else
-        throwAt(next, t.x, t.y);
-    } else if (gas >= gasCost(next, call, final) && cd > 0.0f &&
+        throwAt(next, t.x, t.y, rule);
+    } else if (gas >= gasCost(next, call) && cd > 0.0f &&
                cd <= windowLeft - 50.0f) {
       // Cooling, and it will be ready inside the window: wait for it.
-    } else if (gas >= gasCost(next, call, final) && cd > 0.0f && steps > 0 &&
+    } else if (gas >= gasCost(next, call) && cd > 0.0f && steps > 0 &&
                nowMs >= stepLockUntilMs && windowLeft <= 300.0f &&
                cd <= windowLeft + 450.0f && slotReady(me, sD)) {
       // Footwork between punches keeps the combination alive.
       const float d = std::max(1.0f, dist(me.x, me.y, t.x, t.y));
       aimAt(me.x + (t.x - me.x) / d * 35.0f, me.y + (t.y - me.y) / d * 35.0f);
-      if (press(sD)) {
+      if (press(sD, "footwork: keep the combo alive")) {
         stepLockUntilMs = nowMs + 450.0f;
         extendWindow();
       }
     } else if (windowLeft <= 0.0f || cd > windowLeft + 450.0f ||
-               gas < gasCost(next, call, final)) {
-      dropPlan(gas < gasCost(next, call, final) ? Drop::Gas : Drop::TooSlow);
+               gas < gasCost(next, call)) {
+      dropPlan(gas < gasCost(next, call) ? Drop::Gas : Drop::TooSlow);
     }
     return;
   }
 
-  // Start one. The corner's call when it fits; else a real combination.
+  // Start one. The corner's call is the filler; before the first corner (no
+  // call yet), a real combination. Neither has a finisher in it.
   std::vector<Punch> seq;
   bool isCall = false;
   const CallDef def = callDef(call);
   if (def.length > 0) {
-    const bool fits =
-        (call == WadeCall::WorkTheBody || call == WadeCall::BodyThenHead)
-            ? isTough
-        : call == WadeCall::Knockout ? (isTough && steps > 0)
-                                     : true;
-    if (fits) {
-      seq.assign(def.seq.begin(), def.seq.begin() + def.length);
-      isCall = true;
-    }
+    seq.assign(def.seq.begin(), def.seq.begin() + def.length);
+    isCall = true;
   }
   if (seq.empty()) {
     if (isTough)
-      seq = {BJ, BC, L};
+      seq = {BJ, BC};
     else if (packOnMe >= 2)
       seq = {J, C, H};
     else
@@ -726,20 +852,20 @@ void WadePilot::choose(const Player& me,
   // gets to them.
   float need = 0.0f;
   bool ok = true;
-  int crossFamily = 0;
   for (size_t i = 0; i < seq.size(); i++) {
-    need += gasCost(seq[i], call, final);
+    need += gasCost(seq[i], call);
     const int slot = slotOf(seq[i]);
     const float cd = me.cooldownMs[slot];
     if (i == 0 ? !(canThrow(seq[i]) && reachOK(seq[i]))
                : cd > static_cast<float>(i) * 450.0f + 150.0f) {
       ok = false;
     }
-    if (seq[i] == C || seq[i] == BC) crossFamily++;
   }
-  if (crossFamily >= 2 && steps == 0) ok = false;
+  // Gas kept back for a Power Shot he means to throw soon.
+  const bool powerSoon = (powerProc && (onTop || freeShot)) ||
+                         (final && onTop) || momentum >= OVERCAP_MOMENTUM;
   const float reserve =
-      (onTop && !final && me.cooldownMs[sF] < 2500.0f) ? POWER_RESERVE : 0.0f;
+      (powerSoon && me.cooldownMs[sF] < 2500.0f) ? POWER_RESERVE : 0.0f;
   if (!ok || gas < need + reserve) {  // the free jab does the work
     why = idleWhy(seq[0], need + reserve);
     return;
@@ -751,9 +877,11 @@ void WadePilot::choose(const Player& me,
   planIsCall = isCall;
   planWindowMs = nowMs + COMBO_WINDOW_MS;
   const Punch first = seq[0];
+  const std::string rule =
+      "combo: " + seqName(seq) + (isCall ? " (the call)" : " (no call yet)");
   const bool sent = first == H ? throwAt(H, hookCount > 0 ? hookX : t.x,
-                                         hookCount > 0 ? hookY : t.y)
-                               : throwAt(first, t.x, t.y);
+                                         hookCount > 0 ? hookY : t.y, rule)
+                               : throwAt(first, t.x, t.y, rule);
   if (!sent) clearPlan();
 }
 

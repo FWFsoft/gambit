@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 // Fog of war: what the crew can see right now, and what it has seen before.
@@ -24,10 +25,17 @@ class FogOfWar {
   struct Source {
     float x, y;
     float radius;  // full sight reaches this far, minus the soft edge
+    bool through = false;  // sees past walls (a scripted camera)
   };
 
   // The world is centred on the origin (as TiledMap lays it out).
   FogOfWar(float worldWidth, float worldHeight);
+
+  // LookStudy "rooms": what sight stops at. A wall's own face is still seen
+  // from in front (`faceHeight`: how far up the screen it is drawn). Things
+  // asked about with a reach (telegraphs) are shown through walls: a warning
+  // is never hidden.
+  void setBlocker(std::function<bool(float, float)> solid, float faceHeight);
 
   // Forget everything explored (a new match).
   void reset();
@@ -72,6 +80,12 @@ class FogOfWar {
   // reset() or reveal() changed `seen` elsewhere.
   bool allDirty = true;
 
+  static constexpr int RAYS = 360;
+  std::function<bool(float, float)> solidAt;
+  float faceTall = 0.0f;
+  std::vector<std::vector<float>> rays;  // per source: how far sight gets
+  std::vector<std::vector<float>> castRays(const std::vector<Source>& from) const;
+  float cellSight(float x, float y) const;
   static float sight(const Source& source, float x, float y, float reach);
   void refreshCells(int column0, int row0, int column1, int row1);
   void refreshAround(const Source& source);

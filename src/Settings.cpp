@@ -59,14 +59,15 @@ bool Settings::load(const std::string& filename) {
     // Controls
     else if (key == "controls") {
       modernControls = (value == "modern");
+    } else if (key == "terminal_rmb_cancels") {
+      terminalRightClickCancels = (value == "true" || value == "1");
     } else if (key == "nameplates") {
       nameplates = (value == "true" || value == "1");
     }
     // Direct
     else if (key == "host") {
       hostAddress = value;
-    }
-    else if (key == "admin") {
+    } else if (key == "admin") {
       admin = (value == "true" || value == "1");
     }
     // Text
@@ -107,6 +108,8 @@ bool Settings::save(const std::string& filename) const {
 
   file << "# Controls: classic (click to move) or modern (WASD)\n";
   file << "controls=" << (modernControls ? "modern" : "classic") << "\n";
+  file << "terminal_rmb_cancels="
+       << (terminalRightClickCancels ? "true" : "false") << "\n";
   file << "nameplates=" << (nameplates ? "true" : "false") << "\n\n";
 
   file << "# Direct: the host to join from the lobby (address or name[:port])\n";

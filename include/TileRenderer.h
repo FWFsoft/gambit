@@ -57,6 +57,7 @@ class TileRenderer {
   GLint uniformZoom;
   GLint uniformLook;
   GLint uniformViewportSize;
+  GLint uniformViewportOrigin;
   GLint uniformDetailParams;
   GLint uniformWaterParams;
   GLuint detailTexture = 0;  // ground detail array, 0 if the map has none
@@ -75,11 +76,13 @@ class TileRenderer {
   void buildTileBatch(const TiledMap& map);
   void renderBatch();
   void addTerrainTile(const TerrainGrid& terrain, int tileX, int tileY,
-                      float worldX, float worldY, int tileWidth,
-                      int tileHeight, float u1, float v1, float u2, float v2,
-                      float layer);
+                      float worldX, float worldY, int tileWidth, int tileHeight,
+                      float u1, float v1, float u2, float v2, float layer);
   void loadDetail(const std::string& tilesetPath);
   static float slopeShade(const TerrainGrid& terrain, int cx, int cy);
   void gridToWorld(const TiledMap& map, int tileX, int tileY, float& worldX,
                    float& worldY);
+  void buildStudy(const TiledMap& map);  // LookStudy
+  GLuint studyTextures[4] = {0, 0, 0, 0};
+  float liftOrigin = 0.0f;  // LookStudy "rooms" (TerrainGrid::setOrigin)
 };

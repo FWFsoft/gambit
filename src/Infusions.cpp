@@ -208,6 +208,15 @@ int distinctBuffs(AbilitySystem& sys, const Player& player) {
 }
 using TT::HYBRID_VIGOR_MAX_BUFFS;
 
+// Hybrid Vigor's count: genera in the suit plus buffs on you (up to
+// HYBRID_VIGOR_MAX_BUFFS), at most the limit in force (--hv-max in ArenaSim).
+int hybridVigorMaxCount = TT::HYBRID_VIGOR_MAX_COUNT;
+int hybridVigorCount(AbilitySystem& sys, const Player& player) {
+  return std::min(hybridVigorMaxCount,
+                  distinctGenera(player) +
+                      std::min(HYBRID_VIGOR_MAX_BUFFS, distinctBuffs(sys, player)));
+}
+
 // Hold `type` at `stacks` or more for `durationMs`: tops it up without
 // stacking past it, and refreshes it (a pulse every tick must not climb).
 void holdAtLeast(AbilitySystem& sys, Player& player, EffectType type,
@@ -922,6 +931,11 @@ void crownThrone(AbilitySystem& sys, Player& wearer, float dtMs) {
 
 namespace Infusions {
 
+void setHybridVigorMaxCount(int count) {
+  assert(count >= 1);
+  hybridVigorMaxCount = count;
+}
+
 // ---------------------------------------------------------------------------
 // Loadout
 // ---------------------------------------------------------------------------
@@ -1172,8 +1186,7 @@ float damageMultiplier(AbilitySystem& sys, const Player& player,
     mult += TT::PUREBRED_PER_INFUSION * slottedOfGenus(player, player.coreGenus);
   }
   if (player.hasTalent(Talent::HybridVigor)) {
-    mult += TT::HYBRID_VIGOR_PER_GENUS * (distinctGenera(player) +
-                     std::min(HYBRID_VIGOR_MAX_BUFFS, distinctBuffs(sys, player)));
+    mult += TT::HYBRID_VIGOR_PER_GENUS * hybridVigorCount(sys, player);
   }
   if (player.hasTalent(Talent::Momentum)) {
     // Momentum: speed above base is damage. Read from what moves you now:
@@ -1335,9 +1348,7 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
   float reduction = 0.0f;
   if (player.hasTalent(Talent::Plating)) reduction += TT::PLATING_REDUCTION;
   if (player.hasTalent(Talent::HybridVigor)) {
-    reduction += TT::HYBRID_VIGOR_PER_GENUS * (distinctGenera(player) +
-                          std::min(HYBRID_VIGOR_MAX_BUFFS,
-                                   distinctBuffs(sys, player)));
+    reduction += TT::HYBRID_VIGOR_PER_GENUS * hybridVigorCount(sys, player);
   }
   bool guarded = false;
   forAllies(sys, player, TT::GUARDIAN_RADIUS, [&](Player& ally) {

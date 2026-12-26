@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "MapSelectionState.h"
 #include "BossReveal.h"
 #include "CameraMoment.h"
 #include "CollisionSystem.h"
@@ -124,7 +125,7 @@ struct Harness {
     server = std::make_unique<NetworkServer>(
         std::make_unique<InMemoryServerTransport>(channel));
     server->initialize("test", 0);
-    const bool loaded = map.load("assets/maps/instance0.tmx");
+    const bool loaded = map.load(INSTANCE_MAP);
     assert(loaded);
     collision = std::make_unique<CollisionSystem>(map.getCollisionShapes(),
                                                   &map.terrain());
@@ -632,41 +633,71 @@ void testFlashAndDoors(Harness& h) {
   h.join(GRAV, Arena::CharacterId::Gravon);
   h.tick(3);
   assert(h.player(GRAV).characterId == Arena::CharacterId::Gravon);
-  const char* names[4] = {"Den door", "Boss 1 exit", "Boss 2 exit", "Gate room exit"};
-  for (int door = 0; door < 4; door++) {
-    float dx = 0, dy = 0;
-    const bool found = h.map.findMarker(names[door], dx, dy);
-    assert(found);
-    int tried = 0;
-    for (float side : {-1.0f, 1.0f}) {
-      // 40 px from the door's face (the box is 132 px thick), aiming straight across.
-      const float sx = dx + side * (66.0f + 40.0f);
-      if (!h.collision->isPositionValid(sx, dy, 16.0f)) continue;
-      tried++;
-      float ex = 0, ey = 0;
-      flashFrom(h, GRAV, sx, dy, sx - side * 300.0f, dy, ex, ey);
-      float cx = 0, cy = 0;
-      flashFrom(h, GRAV, sx, dy, sx + side * 120.0f, dy, cx, cy);
-      std::cout << "  control away: " << sx << " -> " << cx << "\n";
-      assert(std::fabs(cx - sx) > 50.0f && "Flash works in open ground");
-      flashFrom(h, GRAV, sx, dy, sx - side * 300.0f, dy, ex, ey);
-      std::cout << names[door] << " side " << side << ": " << sx << " -> " << ex << "\n";
-      // Still on the side it started: the door is a wall.
-      assert((ex - dx) * side > 0.0f);
-      // A diagonal that clips the door's corner does not slip through either.
-      flashFrom(h, GRAV, sx, dy + 300.0f, sx - side * 220.0f, dy - 60.0f, ex, ey);
-      assert((ex - dx) * side > 0.0f || std::fabs(ey - dy) > 385.0f);
+  // A door is a line of boxes across a doorway, at any angle: its two ends and
+  // its half thickness come from the boxes themselves.
+  struct Line {
+    float ax = 0, ay = 0, bx = 0, by = 0, half = 0;
+  };
+  auto doorLine = [&h](int door) {
+    std::vector<std::pair<float, float>> at;
+    Line l;
+    for (const CollisionShape& shape : h.map.getCollisionShapes()) {
+      if (CollisionSystem::doorOf(shape) != door) continue;
+      at.push_back({shape.aabb.x + shape.aabb.width * 0.5f,
+                    shape.aabb.y + shape.aabb.height * 0.5f});
+      l.half = std::max(l.half, std::hypot(shape.aabb.width, shape.aabb.height) * 0.5f);
     }
-    assert(tried > 0 && "a hero can stand beside every door");
+    assert(at.size() >= 2);
+    l.ax = at.front().first, l.ay = at.front().second;
+    l.bx = at.back().first, l.by = at.back().second;
+    return l;
+  };
+  for (int door = 0; door < 4; door++) {
+    const Line l = doorLine(door);
+    const float len = std::hypot(l.bx - l.ax, l.by - l.ay);
+    const float nx = -(l.by - l.ay) / len, ny = (l.bx - l.ax) / len;
+    int tried[2] = {0, 0};
+    // Along the door, off its middle too: a seam between boxes is no gap.
+    for (float along : {0.3f, 0.42f, 0.5f, 0.58f, 0.7f}) {
+      const float mx = l.ax + (l.bx - l.ax) * along, my = l.ay + (l.by - l.ay) * along;
+      for (int s = 0; s < 2; s++) {
+        const float side = s == 0 ? -1.0f : 1.0f;
+        const float out = l.half + 24.0f;
+        const float sx = mx + nx * side * out, sy = my + ny * side * out;
+        if (!h.collision->isPositionValid(sx, sy, 16.0f)) continue;
+        tried[s]++;
+        // Straight across, and slanted both ways along the door.
+        for (float lean : {0.0f, 160.0f, -160.0f}) {
+          const float tx = mx - nx * side * 300.0f + (l.bx - l.ax) / len * lean;
+          const float ty = my - ny * side * 300.0f + (l.by - l.ay) / len * lean;
+          float ex = 0, ey = 0;
+          flashFrom(h, GRAV, sx, sy, tx, ty, ex, ey);
+          // Still on the side it started: the door is a wall.
+          assert(((ex - mx) * nx + (ey - my) * ny) * side > 0.0f);
+        }
+        float cx = 0, cy = 0;
+        flashFrom(h, GRAV, sx, sy, sx + nx * side * 120.0f, sy + ny * side * 120.0f, cx, cy);
+        // The control: away from the door, with floor to land on, it works.
+        if (h.collision->isPositionValid(sx + nx * side * 120.0f, sy + ny * side * 120.0f, 16.0f)) {
+          assert(std::hypot(cx - sx, cy - sy) > 50.0f && "Flash works in open ground");
+        }
+      }
+    }
+    std::cout << "door " << door << ": Flash tried from " << tried[0] << " and "
+              << tried[1] << " spots, never through\n";
+    assert(tried[0] > 0 && tried[1] > 0 && "a hero can stand beside every door");
   }
   // The den door open: Flash crosses it as it always did.
   breakPylons(h);
   h.tick(3);
-  float dx = 0, dy = 0;
-  h.map.findMarker("Den door", dx, dy);
+  const Line l = doorLine(0);
+  const float len = std::hypot(l.bx - l.ax, l.by - l.ay);
+  const float nx = -(l.by - l.ay) / len, ny = (l.bx - l.ax) / len;
+  const float mx = (l.ax + l.bx) * 0.5f, my = (l.ay + l.by) * 0.5f;
+  const float out = l.half + 24.0f;
   float ex = 0, ey = 0;
-  flashFrom(h, GRAV, dx - 106.0f, dy, dx + 400.0f, dy, ex, ey);
-  assert(ex > dx + 66.0f);
+  flashFrom(h, GRAV, mx - nx * out, my - ny * out, mx + nx * 400.0f, my + ny * 400.0f, ex, ey);
+  assert((ex - mx) * nx + (ey - my) * ny > 0.0f);
   std::cout << "flash and doors ok\n";
 }
 

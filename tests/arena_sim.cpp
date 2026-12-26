@@ -11,7 +11,7 @@
 // What it measures (default): the instance run, the mode the team plays.
 // The crew (Volgore, Isaac, Mina, Zephyr, the roster of four) runs the
 // planned pulls of Instance 0 (all three segments, 18 steps with the
-// bosses) on assets/maps/instance0.tmx,
+// bosses) on assets/maps/instance0_rooms.tmx,
 // each CPU on the crew brain (assets/ai/crew/*.xml), with permadeath (only
 // Isaac's Rekindle brings a hero back, once each; a wipe ends the run).
 // A run is WON when the boss falls and nobody wiped. `--seeds N` plays N
@@ -74,6 +74,9 @@
 //                            whole end state as round 1 starts, by name or
 //                            spec number 1..18, and never slots again)
 //            [--bare Name]  (that bot keeps an empty suit: its bare kit)
+//            [--tier3-cap N] [--hv-max N] (breadth rules, G5 #127: tier-3
+//                            talents a suit holds, 0 = no limit; genera and
+//                            buffs Hybrid Vigor counts in all, 10 = no limit)
 //            [--seeds N]    (balance table, issue #113: play one match on
 //                            each of N seeds, starting at --seed, and print
 //                            per-hero averages; implies --quiet)
@@ -103,6 +106,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "MapSelectionState.h"
 #include "CameraMoment.h"
 #include "ArenaData.h"
 #include "CpuBuilds.h"
@@ -531,6 +535,9 @@ class Simulation {
       bot.lastAttackCooldownMs = me.cooldownMs[0];
     }
     sendPacket(bot.id, serialize(input));
+    for (const TerminalKeyPacket& key : bot.pilot.terminalKeys()) {
+      sendPacket(bot.id, serialize(key));
+    }
     if (bot.pilot.interactRequest() != 0) {
       ObjectiveInteractPacket interact;
       interact.objectiveId = bot.pilot.interactRequest();
@@ -1442,6 +1449,8 @@ void printTable(const Options& opts, unsigned firstSeed,
   for (const std::string& name : opts.bare) {
     std::printf("Bare: %s keeps an empty suit\n", name.c_str());
   }
+  std::printf("Breadth: tier-3 talents per suit %d (0 = no limit)\n",
+              Arena::suitTier3Cap());
   std::printf("Per hero, mean per match:\n\n");
   std::printf("%-11s %-9s %10s %6s %9s %9s %8s %9s %9s\n", "hero", "role",
               "<half hp s", "downs", "hp lost", "heal out", "heal %",
@@ -2390,7 +2399,7 @@ bool checkManagedCrew() {
 // and no second hero appears. A stranger's token claims nothing.
 bool checkRejoinMidPull() {
   MatchDirector::instanceMode = true;
-  Simulation sim("assets/maps/instance0.tmx", 11, true);
+  Simulation sim(INSTANCE_MAP, 11, true);
   auto& game = sim.game();
   auto& players = game.getPlayers();
   auto& enemies = game.getEnemySystem()->getEnemies();
@@ -4962,6 +4971,8 @@ int main(int argc, char** argv) {
       }
       opts.presets[name] = build;
     } else if (arg == "--bare") opts.bare.insert(next());
+    else if (arg == "--tier3-cap") Arena::setSuitTier3Cap(std::stoi(next()));
+    else if (arg == "--hv-max") Infusions::setHybridVigorMaxCount(std::stoi(next()));
     else if (arg == "--pack") packPulls = std::max(1, std::stoi(next()));
     else if (arg == "--brain") {
       opts.brain = true;
@@ -5002,7 +5013,7 @@ int main(int argc, char** argv) {
     if (!opts.botsSet) opts.botList = "Volgore,Isaac,Mina,Zephyr";
     if (!opts.brainSet) opts.brain = true;
     if (opts.mapPath == "assets/maps/arena.tmx") {
-      opts.mapPath = "assets/maps/instance0.tmx";
+      opts.mapPath = INSTANCE_MAP;
     }
     if (seeds == 0) return runInstanceRoute(opts, seed);
     return runRouteBatch(opts, seed, seeds);

@@ -30,7 +30,8 @@ struct Rig {
   WadePilot::Sense sense;
   Player me;
   std::unordered_map<uint32_t, Enemy> enemies;
-  std::vector<int> pressed;  // the slots pressed, in order
+  std::vector<int> pressed;        // the slots pressed, in order
+  std::vector<std::string> rules;  // the rule the pilot named for each
   std::vector<float> pressedAt;
   float nowMs = 0.0f;
   ClientInputPacket last;
@@ -77,6 +78,10 @@ struct Rig {
   void fire(int slot) {
     auto setCd = [&](int s, float ms) { me.cooldownMs[s] = ms; };
     auto gasCost = [&](float g) { setGas(std::max(0.0f, gasF - g)); };
+    // The rig holds the GCD for one tick only: enough for the pilot to see
+    // the press went (the Cross has no cooldown to show it), short enough
+    // to keep these tests' timings. The kit tests run the real GCD.
+    if (slot != 0) me.gcdMs = 1.5f * TICK_MS;
     if ((me.kitMode & WADE_SITTING_BIT) &&
         (slot == sQ || slot == sW || slot == sE)) {
       // On the stool a punch key takes that call.
@@ -94,8 +99,10 @@ struct Rig {
         break;
       case sW:
       case sSW:
-        setCd(sW, W::CROSS_COOLDOWN_MS);
-        setCd(sSW, W::CROSS_COOLDOWN_MS);
+        // The Cross has no cooldown; the Body Cross keeps its own, and
+        // neither touches the other's.
+        setCd(slot,
+              slot == sW ? W::CROSS_COOLDOWN_MS : W::BODY_CROSS_COOLDOWN_MS);
         gasCost(W::CROSS_GAS);
         break;
       case sE:
@@ -107,7 +114,9 @@ struct Rig {
       case sF:
         setCd(sF, W::POWER_COOLDOWN_MS);
         gasCost(W::POWER_GAS);
-        setMomentum(momentum() - W::POWER_MOMENTUM);
+        if (!(me.kitCounter[3] & WADE_PROC_POWER_FREE))
+          setMomentum(momentum() - W::POWER_MOMENTUM);
+        me.kitCounter[3] &= ~(WADE_PROC_POWER_FREE | WADE_PROC_POWER_HARD);
         break;
       case sD:
         me.kitCounter[0]--;
@@ -127,8 +136,8 @@ struct Rig {
       case sCorner:
         setCd(sCorner, W::CORNER_COOLDOWN_MS);
         me.kitMode |= WADE_SITTING_BIT;
-        me.propX = wadePackCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody,
-                                 WadeCall::Knockout, 0);
+        me.propX = wadePackCalls(WadeCall::OneOneTwo, WadeCall::BodyBody,
+                                 WadeCall::TwoThreeTwo, 0);
         break;
       default:
         break;
@@ -138,6 +147,7 @@ struct Rig {
   void tick(const Enemy* target) {
     // Time passes: cooldowns run down, gas comes back.
     for (float& cd : me.cooldownMs) cd = std::max(0.0f, cd - TICK_MS);
+    me.gcdMs = std::max(0.0f, me.gcdMs - TICK_MS);
     if (!(me.kitMode & (WADE_GUARD_BIT | WADE_SITTING_BIT))) {
       setGas(std::min(100.0f, gasF + W::GAS_REGEN * TICK_MS / 1000.0f));
     }
@@ -153,6 +163,8 @@ struct Rig {
       const int slot = pilot.lastSlot();
       pressed.push_back(slot);
       pressedAt.push_back(nowMs);
+      assert(pilot.pressedNow());
+      rules.push_back(pilot.lastRule());
       fire(slot);
     }
     // Guard is held: release when the pilot stops sending it.
@@ -209,7 +221,7 @@ void test_ComboNotMash() {
 // With a call on the card he throws it, in order.
 void test_ThrowsTheCall() {
   Rig r;
-  r.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
+  r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo, 1);
   Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
   r.run(4000.0f, &t);
   std::vector<int> punches;
@@ -228,20 +240,154 @@ void test_ThrowsTheCall() {
   std::cout << "  ok: throws the corner's call, 1-1-2, in order\n";
 }
 
-// The Power Shot only when he is on top.
-void test_PowerShotOnlyOnTop() {
+// The Power Shot is a finisher: only on a proc, with a counter loaded, or
+// against overcapping the momentum, and each press names its rule.
+void test_PowerShotOnlyByItsRules() {
+  // On top, nothing to cash in: no Power Shot, only the call.
+  Rig r;
+  r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo, 1);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
+  r.setMomentum(60.0f);
+  r.run(2000.0f, &t);
+  assert(!r.pressedSlot(sF));
+  // Near the top: cash it in before it overcaps.
+  Rig over;
+  Enemy& t2 = over.foe(10, 70.0f, 0.0f, 1500.0f);
+  over.setMomentum(95.0f);
+  over.tick(&t2);
+  assert(over.pressedSlot(sF));
+  assert(over.pilot.lastRule() == "finisher: overcap (momentum)");
+  // The Jab's proc, on top: fire it.
+  Rig proc;
+  Enemy& t3 = proc.foe(10, 70.0f, 0.0f, 1500.0f);
+  proc.setMomentum(50.0f);
+  proc.me.kitCounter[3] = WADE_PROC_POWER_HARD;
+  proc.tick(&t3);
+  assert(proc.pressedSlot(sF));
+  assert(proc.pilot.lastRule() == "finisher: proc");
+  // The Cross's proc: free, so even off the top.
+  Rig free;
+  Enemy& t4 = free.foe(10, 70.0f, 0.0f, 1500.0f);
+  free.setMomentum(0.0f);
+  free.me.kitCounter[3] = WADE_PROC_POWER_FREE;
+  free.tick(&t4);
+  assert(free.pressedSlot(sF));
+  assert(free.momentum() == 0.0f);
+  // The Jab's proc off the top: it waits.
+  Rig wait;
+  Enemy& t5 = wait.foe(10, 70.0f, 0.0f, 1500.0f);
+  wait.setMomentum(10.0f);
+  wait.me.kitCounter[3] = WADE_PROC_POWER_HARD;
+  wait.run(1000.0f, &t5);
+  assert(!wait.pressedSlot(sF));
+  std::cout << "  ok: Power Shot only by its finisher rules\n";
+}
+
+// In The Final Round (a damage window, Noah, Dec 24) he spends momentum
+// on top rather than banking it; out of it, on top alone is not enough.
+void test_FinalRoundSpendsMomentum() {
   Rig r;
   Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
-  r.setMomentum(10.0f);
-  r.run(3000.0f, &t);
-  assert(!r.pressedSlot(sF));
-  Rig on;
-  Enemy& t2 = on.foe(10, 70.0f, 0.0f, 1500.0f);
-  on.setMomentum(60.0f);
-  on.run(1000.0f, &t2);
-  assert(on.pressedSlot(sF));
-  assert(on.count(sF) == 1);  // 60 - 40 = 20: not on top any more
-  std::cout << "  ok: Power Shot only when on top\n";
+  r.setMomentum(50.0f);
+  r.me.kitMode |= WADE_FINAL_BIT;
+  r.tick(&t);
+  assert(r.pressedSlot(sF));
+  assert(r.pilot.lastRule() == "finisher: final round, spend the momentum");
+  // Below the top, even in the window: no Power Shot.
+  Rig low;
+  Enemy& t2 = low.foe(10, 70.0f, 0.0f, 1500.0f);
+  low.setMomentum(10.0f);
+  low.me.kitMode |= WADE_FINAL_BIT;
+  low.run(1000.0f, &t2);
+  assert(!low.pressedSlot(sF));
+  std::cout << "  ok: The Final Round spends the momentum down\n";
+}
+
+// The Liver Shot is a finisher too: a proc fires it on any stacks; without
+// one it waits for five, or for the stacks to be wasted.
+void test_LiverShotOnlyByItsRules() {
+  // 1-1B-2B leaves three stacks: no overcap, so only the proc can fire it.
+  Rig r;
+  r.setCalls(WadeCall::OneBodyBody, WadeCall::OneOneTwo, WadeCall::OneTwoThree,
+             1);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 3000.0f);
+  r.tick(&t);  // the jab
+  assert(r.count(sQ) == 1 && r.count(sSE) == 0);
+  assert(r.rules.back() == "combo: 1-1B-2B (the call)");
+  // The Body Cross's proc comes up mid-call: it waits for the call to finish
+  // (a finisher is in no combination), then cashes the stacks in.
+  r.me.kitCounter[3] = WADE_PROC_LIVER_HALF;
+  r.run(1500.0f, &r.enemies[10]);
+  int liver = -1;
+  for (size_t i = 0; i < r.pressed.size(); i++) {
+    if (r.pressed[i] == sSE) {
+      liver = static_cast<int>(i);
+      break;
+    }
+  }
+  assert(liver == 3 && r.pressed[1] == sSQ && r.pressed[2] == sSW);
+  assert(r.rules[liver] == "finisher: proc");
+  for (const std::string& rule : r.rules) assert(!rule.empty());
+
+  // 1B-2B ends on five stacks: the next body jab would waste one, so the
+  // overcap rule fires first.
+  Rig o;
+  o.setCalls(WadeCall::BodyBody, WadeCall::OneOneTwo, WadeCall::OneTwoThree, 1);
+  Enemy& t2 = o.foe(10, 70.0f, 0.0f, 3000.0f);
+  o.run(1500.0f, &t2);
+  bool piled = false;
+  for (size_t i = 0; i < o.pressed.size(); i++) {
+    if (o.pressed[i] == sSE) {
+      assert(o.rules[i] == "finisher: overcap (stacks piling up)");
+      piled = true;
+    }
+  }
+  assert(piled);
+  std::cout << "  ok: Liver Shot only by its finisher rules\n";
+}
+
+// On the stool he still ranks 2-3-2 and 2-1B-2 last (a ranking set while
+// the Cross had a cooldown; left as it was, for review).
+void test_StoolAvoidsTwoCrosses() {
+  Rig r;
+  r.me.kitMode = WADE_SITTING_BIT;
+  r.setCalls(WadeCall::TwoThreeTwo, WadeCall::TwoBodyTwo, WadeCall::OneTwoThree,
+             0);
+  r.tick(nullptr);
+  assert(r.pressedSlot(sE));
+  assert(r.pilot.lastRule() == "stool: take 1-2-3");
+  std::cout << "  ok: takes a call he can land\n";
+}
+
+// With 2-3-2 or 2-1B-2 as the call he throws all of it, and with no
+// Footwork charges to stretch the window: the Cross has no cooldown.
+void test_ThrowsTheTwoCrossCalls() {
+  struct Case {
+    WadeCall call;
+    int seq[3];
+  };
+  const Case cases[] = {{WadeCall::TwoThreeTwo, {sW, sE, sW}},
+                        {WadeCall::TwoBodyTwo, {sW, sSQ, sW}}};
+  for (const Case& c : cases) {
+    Rig r;
+    r.me.kitCounter[0] = 0;  // no steps
+    r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, c.call, 3);
+    Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
+    r.run(3000.0f, &t);
+    std::vector<int> punches;
+    std::vector<float> at;
+    for (size_t i = 0; i < r.pressed.size(); i++)
+      if (isPunch(r.pressed[i])) {
+        punches.push_back(r.pressed[i]);
+        at.push_back(r.pressedAt[i]);
+      }
+    assert(punches.size() >= 3);
+    for (int i = 0; i < 3; i++) assert(punches[i] == c.seq[i]);
+    // Each inside the combo window of the last.
+    assert(at[1] - at[0] <= W::COMBO_WINDOW_MS);
+    assert(at[2] - at[1] <= W::COMBO_WINDOW_MS);
+  }
+  std::cout << "  ok: throws 2-3-2 and 2-1B-2 through, no step needed\n";
 }
 
 // The corner: between pulls when the party waits, never with something on him.
@@ -254,7 +400,7 @@ void test_CornerOnlyWhenSafe() {
   // Fresh, with a call and a full tank: not worth it.
   Rig fresh;
   fresh.sense.lull = true;
-  fresh.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout,
+  fresh.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo,
                  1);
   fresh.run(500.0f, nullptr);
   assert(!fresh.pressedSlot(sCorner));
@@ -264,7 +410,7 @@ void test_CornerOnlyWhenSafe() {
   busy.sense.lull = true;
   busy.me.kitX = 0.9f;
   busy.setGas(5.0f);
-  busy.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout,
+  busy.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo,
                 1);
   Enemy& g = busy.foe(10, 60.0f, 0.0f);
   g.targetPlayerId = ME;
@@ -275,7 +421,7 @@ void test_CornerOnlyWhenSafe() {
   Rig tired;
   tired.sense.lull = true;
   tired.me.kitX = 0.5f;
-  tired.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout,
+  tired.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo,
                  1);
   tired.run(500.0f, nullptr);
   assert(tired.pressedSlot(sCorner));
@@ -323,7 +469,7 @@ void test_StoolAndCanvas() {
 // Slips a telegraphed swing, then counters with the strong punch.
 void test_SlipThenCounter() {
   Rig r;
-  r.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
+  r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo, 1);
   Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
   t.targetPlayerId = ME;
   t.state = EnemyState::Attack;
@@ -333,18 +479,27 @@ void test_SlipThenCounter() {
   t.windupMs = 600.0f;
   r.tick(&t);
   assert(!r.pressedSlot(sSlip));
-  // Close to landing: slip.
+  // Close to landing: slip (the GCD of whatever he threw is up by then).
   r.enemies[10].windupMs = 250.0f;
+  r.me.gcdMs = 0.0f;
   r.tick(&r.enemies[10]);
   assert(r.pressedSlot(sSlip));
-  // Slipped: the counter is loaded. The next punch is the cross (or the
-  // power shot on top), not a jab.
+  // Slipped: the counter is loaded. On top, it goes on a Power Shot (max
+  // damage), once the combination in hand is done (a finisher is in none).
   r.me.kitMode |= WADE_COUNTER_BIT;
   r.enemies[10].state = EnemyState::Chase;
   r.enemies[10].windupMs = 0.0f;
+  r.setMomentum(50.0f);
   r.pressed.clear();
-  r.run(300.0f, &r.enemies[10]);
-  assert(!r.pressed.empty() && r.pressed.front() == sW);
+  r.rules.clear();
+  r.run(1500.0f, &r.enemies[10]);
+  bool countered = false;
+  for (size_t i = 0; i < r.pressed.size() && !countered; i++) {
+    if (r.pressed[i] != sF) continue;
+    assert(r.rules[i] == "finisher: max damage (counter loaded)");
+    countered = true;
+  }
+  assert(countered);
 
   // With the slip cooling he does not press it.
   Rig cooling;
@@ -477,7 +632,7 @@ void test_LogAddsUp() {
     return r.pilot.log().whyMs[static_cast<size_t>(why)];
   };
   Rig r;
-  r.setCalls(WadeCall::OneOneTwo, WadeCall::WorkTheBody, WadeCall::Knockout, 1);
+  r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo, 1);
   Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
   r.run(6000.0f, &t);
   const WadePilot::Log& log = r.pilot.log();
@@ -509,7 +664,10 @@ int main() {
   std::cout << "Wade pilot tests\n";
   test_ComboNotMash();
   test_ThrowsTheCall();
-  test_PowerShotOnlyOnTop();
+  test_PowerShotOnlyByItsRules();
+  test_LiverShotOnlyByItsRules();
+  test_StoolAvoidsTwoCrosses();
+  test_ThrowsTheTwoCrossCalls();
   test_CornerOnlyWhenSafe();
   test_StoolAndCanvas();
   test_SlipThenCounter();
@@ -517,6 +675,7 @@ int main() {
   test_HookForThePack();
   test_GuardAgainstABarrage();
   test_FinalRoundOnABoss();
+  test_FinalRoundSpendsMomentum();
   test_StepsOutOfDanger();
   test_LogAddsUp();
   std::cout << "All Wade pilot tests passed\n";

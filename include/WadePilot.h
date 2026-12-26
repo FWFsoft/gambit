@@ -9,9 +9,15 @@
 // It is a class rather than a tree because a combination is a plan over
 // several presses (what was thrown, when, which stacks of Worn Down he has
 // put on whom), and a behaviour tree here has no memory between ticks.
+//
+// Noah's Dec 23 design: the corner's call is the filler, and the finishers
+// (Liver Shot, Power Shot) go only by their rules: on a proc, for max
+// damage, or against overcapping. Every press names the rule that made it
+// (lastRule), which the sim logs as it does the trees' presses.
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -66,16 +72,16 @@ class WadePilot {
   };
   // Why a combination he had started was given up.
   enum class Drop : uint8_t {
-    Refused,   // the server turned a press down
-    Broken,    // a different punch than the plan's was booked
+    Refused,  // the server turned a press down
+    Broken,   // a different punch than the plan's was booked
     Gas,
-    TooSlow,   // the next punch was not ready or in reach in time
-    Counter,   // for a counter
-    Power,     // for the Power Shot
-    Liver,     // to cash Worn Down in
-    Hook,      // for a pack in the hook's arc
+    TooSlow,  // the next punch was not ready or in reach in time
+    Counter,  // for a counter
+    Power,    // for the Power Shot
+    Liver,    // to cash Worn Down in
+    Hook,     // for a pack in the hook's arc
     Guard,
-    Corner,    // the stool, or the canvas
+    Corner,  // the stool, or the canvas
     Count
   };
   struct Log {
@@ -84,9 +90,9 @@ class WadePilot {
     std::array<int, static_cast<size_t>(Drop::Count)> comboDrops{};
     int callsTried = 0, callsDone = 0;    // the corner's call, by his count
     int combosTried = 0, combosDone = 0;  // his own combinations
-    int presses = 0;    // punches pressed
-    int thrown = 0;     // of them, booked as thrown
-    int refused = 0;    // booked as refused
+    int presses = 0;                      // punches pressed
+    int thrown = 0;                       // of them, booked as thrown
+    int refused = 0;                      // booked as refused
     // Booked as thrown, but the punch's cooldown never started: the server
     // refused it (its action lock was the free jab's).
     int miscounted = 0;
@@ -98,6 +104,10 @@ class WadePilot {
   // For tests and debugging: the kit slot of the last press this pilot
   // sent (-1 before any), and what it thinks it has put on an enemy.
   int lastSlot() const { return lastSlotPressed; }
+  // The rule behind the last press ("finisher: proc", "combo: 1-1-2"...),
+  // and whether this tick's decide() pressed something.
+  const std::string& lastRule() const { return lastRuleName; }
+  bool pressedNow() const { return pressedThisTick; }
   int wornOn(uint32_t enemyId) const;
   const std::vector<Punch>& plan() const { return planSeq; }
   // Punches thrown (seen to start their cooldown), oldest first.
@@ -111,12 +121,15 @@ class WadePilot {
 
   float nowMs = 0.0f;
   int lastSlotPressed = -1;
+  std::string lastRuleName;
+  bool pressedThisTick = false;
 
   // A punch pressed and not yet seen to start its cooldown.
   int pendingSlot = -1;
   Punch pendingPunch = None;
   uint32_t pendingTarget = 0;
   float pendingMs = 0.0f;
+  int pendingProcs = 0;  // the procs waiting when it was pressed
 
   std::vector<Punch> history;
   std::unordered_map<uint32_t, Worn> worn;

@@ -396,6 +396,10 @@ Every run's JSON (`metricsVersion` 5) has:
   ever nonzero. Each slot's column sums to that ability's total.
 - `events`: pull start and end, every press, cast stop, poise break,
   kick (hard or soft) and death, with time, hero and detail.
+- `hits`: every hit a hero landed, column by column: `tick`, `pull`,
+  `hero` (a player id; `hits.heroes` maps ids to names), `slot`, `enemy`, `boss`, `applied`
+  (health removed) and `full` (before overkill). Use it to count the
+  targets one cast hit. `bundle.py` leaves it out of the viewer page.
 - `balance`: the ledger check above, per hero.
 - `events` also holds a `cast` for every cast (start `t`, `dur`, and
   `detail`: `landed`, or why it stopped) and a `channel` for every held
@@ -434,6 +438,19 @@ booked to the hero's ledger by name, summed over pulls. Mina's:
 | `ball.feet`, `.out`, `.back`, `.gone`, `.ground`, `.stuck` | seconds the ball spent in each state |
 | `stepover.pickup`, `recall.count`, `mark.paid` | Step-over took the ball; Call for It; a bounty paid |
 
+Wade's procs, finishers and corner combos (Dec 23):
+
+| Key | What |
+| --- | --- |
+| `proc.jab`, `proc.cross`, `proc.bodyJab`, `proc.bodyCross` | Procs fired, by the punch that rolled them |
+| `proc.spent.jab`, `proc.spent.cross`, `proc.spent.bodyJab`, `proc.spent.bodyCross` | Procs cashed in by the finisher they feed |
+| `combo.offered.<combo>`, `combo.picked.<combo>`, `combo.completed.<combo>` | Corner combos drawn, taken on the stool, and landed (the reward paid); `<combo>` is `1-1-2`, `1-2-3`, `2-3-2`, `1H-1B-1H`, `1B-2B`, `1-1B-2B` or `2-1B-2` |
+| `buff.headStacks`, `buff.bodyStacks` | Buff stacks gained (the gauges `head buff stacks` and `body buff stacks` show them over time) |
+| `combo.123.hookTargets`, `combo.232.execute` | Targets the 1-2-3's last Hook hit; damage the 2-3-2's execute added |
+| `liver.stacksCashed`, `liver.stacksLeft` | Worn Down stacks a Liver Shot cashed, and the stacks the Body Cross proc left behind |
+
+His pilot names a rule on every press; the finisher rules start with `finisher:` (`proc`, `max damage (...)`, `overcap (...)`).
+
 Wade's (punches: `paw`, `jab`, `cross`, `hook`, `bodyJab`, `bodyCross`,
 `liver`, `power`):
 
@@ -454,9 +471,9 @@ absent when a person plays):
 | --- | --- |
 | `pilot.why.<reason>` | seconds by the reason he pressed no punch that tick: `recovering`, `defending`, `moving`, `outOfRange`, `noTarget`, `cooldown`, `gasEmpty` (cannot pay the next punch), `gasSaving` (can pay it, but not the whole combination), `stool`, `canvas`; `punching` is the ticks he pressed one |
 | `pilot.callsTried`, `.callsDone`, `.combosTried`, `.combosDone` | called combinations and his own, started and finished by his count (`combo.called` is the kit's) |
-| `pilot.callDropped.<reason>`, `pilot.comboDropped.<reason>` | why he gave one up |
+| `pilot.callDropped.<reason>`, `pilot.comboDropped.<reason>` | why he gave one up (`counter`, `power` and `liver` stay 0 since the Dec 23 finishers: a finisher breaks no combination) |
 | `pilot.presses`, `.thrown`, `.refused` | punches pressed, and how he booked them |
-| `pilot.miscounted` | of `thrown`, the ones the server had refused |
+| `pilot.miscounted` | of `thrown`, the ones that started neither their cooldown nor the GCD (only the free jab's action lock): the server had refused them |
 
 `python3 tools/sim_charts/wade_report.py wade/s*.json --vs mina/s*.json`
 prints all of it, one column a seed.
@@ -514,7 +531,9 @@ drop and its set-off) and the average per cast. Hover a button's name or icon fo
 across any chart** to select a time range: every chart, the events, the
 ability timeline and the by-ability bars narrow to it. The pinned header
 shows the range; Clear selection (or Esc) gives back the whole view. `python3 tools/sim_charts/bundle.py run.json
-out.html` makes one file with the run inside, to share.
+out.html` makes one file with the run inside, to share. Add `--kit-seeds name.seed1.json ... name.seedN.json` to give the
+kit-counter card (each hero's `kit` counts, with procs, finishers by rule and
+corner combos laid out as tables) the batch's totals beside the run's own.
 
 ## JSON
 

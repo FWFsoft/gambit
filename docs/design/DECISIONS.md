@@ -21,6 +21,563 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-25: Training runs offline (checked, nothing to build)
+- **Decision:** no code change. Training from the lobby already runs with no
+  server and no network: a client that finds no server on this machine runs
+  the server in-process, and Training relaunches it as `--embedded --training`.
+  Checked end to end with nothing on port 1234. Tutorial is still locked
+  (`LobbyScreen::tutorialReady` is false; no tutorial exists), so only
+  Training is covered. PLAYTEST.md now says so. Direct still uses the real host.
+- **Pillars:** Strategic Crunch and Creative Builds: a tester can practice
+  kits between sessions without finding a host. Clarity: the lobby says what
+  is locked.
+- **Why:** the ask was to build offline Training; reading the code showed it
+  was built. Alternative rejected: a second code path for "offline", which
+  would only duplicate `--embedded`.
+- **Status:** Built, needs review
+- **Where:** PLAYTEST.md, this entry; behaviour is in src/client_main.cpp,
+  include/LobbyScreen.h, src/SoloLaunch.cpp
+
+## 2026-12-25: Combat words never overlap each other or a banner
+- **Decision:** the words drawn in the world (BREAK xN, STAGGERED, SHATTER,
+  IMMUNE, "can't cast", the Diver's warning...) are laid out on screen, oldest
+  first. A word that would land on another word moves up until it is clear,
+  and a word that would land on a banner (PLAY MADE, role moments) moves just
+  below it. Nothing is dropped, so every break and shatter still has its
+  word; only where it sits changed. Follows the one-word-per-enemy rule of
+  the entry below, which did not help words of different enemies in a pack.
+  Draw-only; no gameplay.
+- **Pillars:** Clarity (state readable at a glance, no clutter, every hit
+  keeps its feedback). No pillar traded against.
+- **Why:** in a big pack SHATTER drew over "BREAK x5", two BREAKs sat on
+  each other, and SHATTER drew over the banner. Alternative rejected:
+  dropping the lower-priority word (loses information the crew acts on).
+  The first in a stack keeps its spot; later ones step up, so a crowded pack
+  shows a short column of words instead of a pile.
+- **Status:** Built, needs review
+- **Where:** src/ArenaView.cpp (the world words); PR (this change)
+
+## 2026-12-24: Fewer combat words in the world
+- **Decision:** in a busy fight only words a player must act on are drawn
+  in the world. Kept: the Diver's warning, "can't cast", IMMUNE, SHATTER.
+  BREAK, STAGGERED and SHATTER are one word at a time per enemy, the
+  strongest wins (BREAK < STAGGERED < SHATTER), so they no longer draw on
+  top of each other; the burst still plays for every break. Dropped from the
+  world: effect names (EffectText, and the CORRUPTED / PURIFIED callouts;
+  the unit-frame icons already show effects), and the second floating copy
+  of PLAY MADE and the role moments (the banner stays). SPREAD xN and
+  amplify counts stay for now. Only what is drawn changed; no gameplay.
+- **Pillars:** Clarity (Noah's playthrough: "way too many words on the
+  screen"; the words that remain are the ones to act on). Touches Creative
+  Builds lightly: the per-effect callouts were feedback for build
+  interactions, so the burst and the shake carry them now.
+- **Why:** the Striker still sees a Shatter: the SHATTER word was added on
+  purpose as that cue, so it is the word that wins over BREAK and STAGGERED
+  on the same enemy. Alternative rejected: removing the break words
+  entirely (a lone BREAK is the cue for the crew to hit it now).
+- **Status:** Built, needs review
+- **Where:** src/ArenaClient.cpp, src/EffectVisuals.cpp,
+  include/ArenaClient.h; PR (this change)
+
+## 2026-12-24: Wade's waiting procs and buff stacks on the action bar
+- **Decision:** on Wade's bar, the Power Shot (F) and the Liver Shot
+  (Shift+E) get a gold glow and border while a proc for them waits (Jab or
+  Cross proc for the Power Shot, Body Jab or Body Cross proc for the Liver
+  Shot). Each also shows an `xN` badge with the buff stacks that raise its
+  proc chances: head stacks on the Power Shot, body stacks on the Liver Shot
+  (0-5, gone at Go to the Corner, as in the kit). No kit or balance numbers
+  changed. The procs and stacks ride in the replicated `propX` above the
+  corner calls (bits 11-20), so the wire format is unchanged.
+- **Pillars:** Clarity (feedback and recognition): holding a finisher for a
+  proc was guesswork when the proc showed only as a ring on his body. Also
+  serves Strategic Crunch, since "spend the finisher now or wait for the
+  proc" is now an informed choice. No pillar traded against.
+- **Why:** the numbers were server-side only. Alternatives rejected: a new
+  protocol field (a wire change for one hero), or a separate proc meter
+  (more screen to read than lighting the button the proc affects).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h` (wadePackHud), `src/WadeKit.cpp` (mirror),
+  `src/ArenaHud.cpp` (drawCompactHud), `tests/test_wade_kit.cpp`
+
+## 2026-12-25: MILES types his kit (the terminal)
+- **Decision:** MILES is rebuilt as a hacker at a keyboard and joins the
+  roster as the second Winger. Ability keys open a command line over his
+  head. Every correct keystroke does a little, Enter runs the command, the
+  Shift row adds flags, a pipe and `sudo`, and clean typing builds Flow
+  State. Lock In (R) heals the whole crew on every key. The full kit is in
+  `miles-kit.md`. Numbers are a first pass. Replaces the possession kit
+  ("Proposed kit: MILES", 2026-11-29).
+- **Pillars:** Creative Builds: any command on any key, stacked flags and
+  piped lines; `kill -b` throws a crewmate's debuff at the enemy, and
+  Breached is Vulnerable, so infusions and the crew's hits work with it.
+  Strategic Crunch: typing roots him, and each line is time not spent on
+  another. Comradery: his typing skill shows (the streak is visible to
+  everyone) and pays out as healing, shields and openings for the crew.
+  **Trades against Clarity:** a prompt, a streak and up to six modifiers
+  over one head, and names under everybody while he types. Kept down by
+  showing names only to him and only while the prompt is open.
+- **Why:** Noah's design session. Choices made while building, to review:
+  Breached is two stacks of Vulnerable (20%) rather than a new effect, so it
+  keeps an icon players already know. CPU crews never fill the Winger slot
+  with MILES: in the sim he won 20 of 32 runs where Isaac won 31.
+  Firewalls draw as a hexagon round the hero. He is keyboard only, so
+  controller players cannot pick him (Noah's call).
+- **Damage:** about 72 a second in the sim, a regular way to help when the
+  crew is healthy (Noah's ask), within ARCHETYPES.md's "low, never a
+  Striker's".
+- **Status:** Built, needs review
+- **Where:** src/MilesKit.cpp, src/MilesTerminal.cpp, src/TerminalClient.cpp,
+  src/MilesTerminalUi.cpp, src/MilesPilot.cpp, include/config/MilesConfig.h;
+  PR (this change)
+
+## 2026-12-24: Full screen, and the cursor stays in the window while the camera is unlocked
+- **Decision:** a Full screen switch in Settings (Display) and Alt+Enter, both
+  borderless at the desktop's resolution, saved as `fullscreen=` and restored
+  at the next start. The picture keeps its 16:9 shape: a 16:10 screen gets
+  bars above and below, an ultrawide gets bars at the sides, and clicks and
+  hover are mapped to the picture (not stretched, not offset). While you play
+  with the camera unlocked the cursor is confined to the window (mouse grab,
+  not the keyboard), so the screen edges keep scrolling; it is released in
+  menus, on the title screen, when paused, in a scripted camera moment and the
+  moment the window loses focus (Alt+Tab). Not in the browser build, which
+  has its own F11.
+- **Pillars:** Clarity: edge scroll works to the last pixel of the screen
+  instead of dying when the cursor slips out, and the picture is never
+  distorted. Trade, said plainly: a wider screen gets bars, not a wider view,
+  so an ultrawide player sees no more world than a 16:9 one (fair for a co-op
+  game where players compare screens; a wider view can be a later call).
+  Strategic Crunch, Comradery, Creative Builds: no rule changed.
+- **Why:** stretching distorts the sprites and the telegraphs; showing more
+  world on wide screens changes what a player can see and plan around, which
+  is a balance decision this change should not make. A confined cursor is
+  what the genre does for edge scroll. Confining only while the unlocked
+  camera plays means menus, other windows and Alt+Tab are never fought over.
+- **Status:** Built, needs review
+- **Where:** `include/Letterbox.h`, `src/Window.cpp`, `src/InputSystem.cpp`,
+  `src/UISystem.cpp`, `src/PresentationLayer.cpp`, `src/TileRenderer.cpp`,
+  `src/imgui_backends/` (viewport and mouse offset), `tests/test_letterbox.cpp`
+
+## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
+- **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the
+  browser build, a hosted server and the balance sim. It ships untuned. The
+  first map stays in the repo and loads with `--map`.
+- **Pillars:** Clarity: the look now follows the map that loads, so a player
+  who joins a hosted run sees the walls that block them. The Juggernaut's
+  reveal plays again (the new map lacked its door marker). Strategic Crunch,
+  Comradery and Creative Builds: no rule changed.
+- **Why:** Noah played it and asked for it as is. The cost, said plainly: the
+  run is harder. Before Wade's damage went up, CPU crews won 21 of 24 on this
+  map against 22 of 24, with 1.38 deaths a run against 0.33. Sim baselines
+  taken on the old map do not compare with new ones.
+- **Status:** Accepted (Noah, Dec 24)
+- **Where:** `INSTANCE_MAP` in `include/MapSelectionState.h`, `LookStudy::useMap`
+
+## 2026-12-19: Optional password for a hosted server
+- **Decision:** A host may set a password (`GAMBIT_SERVER_PASSWORD`, or
+  `--password-file <path>`; never a command-line value, and an empty one or
+  an unreadable file stops the server). With none set, joining is exactly as
+  before. A locked server hands each new connection a challenge (a random
+  salt per server start, a fresh nonce per connection) and reports the
+  connection to the game only after it answers right, so no player, seat,
+  host role or broadcast exists for anyone who has not. The answer is
+  `crypto_auth(context || salt || nonce)` under an Argon2id key (libsodium),
+  so the password is never sent. A wrong answer is refused and disconnected,
+  a connection that never answers is dropped after 5 s, and after 3 misses an
+  address is refused for 1 s, 2 s, 4 s ... up to 60 s. Direct asks for the
+  password in a small panel when the host needs one, says when it was wrong
+  or tries were too many, and asks again without a restart. A controller
+  cannot type: the panel says to use a keyboard (as the host address field
+  does). The joining client gets the password in its environment
+  (`GAMBIT_JOIN_PASSWORD`), not its command line, and keeps it in memory so a
+  dropped link rejoins without asking. Linux hosts:
+  `tools/host/setup.sh --set-password` (a root-only file read by the unit).
+- **Pillars:** Clarity (the panel names the problem: needs a password, wrong,
+  wait); Comradery in Competition (a host can keep a session to the people
+  they invited). Trades nothing against Strategic Crunch or Creative Builds.
+  Does not touch play.
+- **Why:** The card asked for a password people can use today; Tailscale
+  stays the recommended way to host. Rejected: sending the password (or a
+  hash of it) as text; our own cryptography; hashing on every attempt on the
+  server (an attacker could use it to burn CPU: the key is derived once).
+  **Known limits, plainly:** someone who records a join can guess the
+  password offline (Argon2 makes each guess slow, a weak password still
+  falls); the server does not prove itself to the client; the game traffic
+  after the join is not encrypted; the limiter keys on the address, so
+  players behind one NAT share a wait; the password is in the joining
+  client's environment while it runs (readable by the same user and root),
+  and in the lobby window's memory until wiped.
+- **Status:** Built, needs review
+- **Where:** `include/transport/PasswordAuth.h`, `TryLimiter.h`,
+  `src/transport/ENetServerTransport.cpp` (the gate), `ENetTransport.cpp`,
+  `src/DirectJoin.cpp`, `UISystem::drawPasswordPanel`, `SoloLaunch.cpp`,
+  `tools/host/`, `tests/test_host_password.cpp`; PR (draft)
+
+## 2026-12-12: A suit holds two tier-3 talents (breadth, G5 #127)
+- **Decision:** a suit can hold at most **2 tier-3 talents**
+  (`SUIT_TIER3_CAP` in `include/ArenaData.h`). Once two are filled, every
+  other tier-3 slot shows as **Full** and refuses an infusion; tiers 1, 2
+  and 4 are untouched. A deep build already takes exactly two (its deep
+  tree's and its shallow tree's), so only a wide suit feels it. The suit
+  screen says so: a Full slot's tooltip reads "Full: a suit holds 2 tier-3
+  talents, and yours has them", and slotting a tier 3 shows "Tier-3 talent
+  N of the 2 a suit holds". The CPU Chimera now takes Hybrid Vigor, its
+  engine in the spec, instead of whichever tier-2 node came first.
+  `HYBRID_VIGOR_MAX_COUNT` (genera and buffs counted together) is added
+  as a knob but left at 10, which is no limit.
+- **Pillars:** serves **Creative Builds** (no single dominant build:
+  Chimera was top or within 1-2% of top for every hero; now it is a
+  middle pick for most and ties the top only on Isaac) and **Crunch**
+  (infusions never come back out, so which two trees get a tier 3 is a
+  real commitment). **Clarity**: one number, stated where you slot. It
+  trades a little Creative Builds away too: a wide suit now has a lower
+  ceiling, which is what the spec says Chimera should be ("reliable, with
+  a lower ceiling").
+- **Why:** #176's build lab showed 17 infusions bought Chimera four tier-3
+  talents, against one tier 3, one tier 4 and a capstone for a deep build,
+  and its tier-3 count, not Hybrid Vigor, drove it. Tried in ArenaSim
+  (`--tier3-cap N`, `--hv-max N`; each hero given its build's whole end
+  state, 80 seeds: 20 each from 1, 101, 201, 301):
+
+  Default crew (Suds, Gravon, Isaac, Zephyr), before #178. Chimera's score,
+  and the hero's best other build:
+
+  | Option | Zephyr | Isaac | Suds | Gravon |
+  |---|---|---|---|---|
+  | No limit (Chimera takes Hybrid Vigor) | **9023** / 8819 | **6654** / 4308 | 6685 / **7146** | **9238** / 9215 |
+  | Tier-3 cap 3 | **8912** / 8822 | **6792** / 4306 | 6748 / **7134** | 8956 / **9215** |
+  | Hybrid Vigor counts at most 5 | 8688 / **8781** | **6744** / 4339 | 6744 / **7182** | 9031 / **9215** |
+  | **Tier-3 cap 2** | 8277 / **8864** | **4517** / 4312 | 5594 / **7152** | 7494 / **9215** |
+  | Cap 2 + Hybrid Vigor at most 5 | | 4372 / 4312 | | |
+
+  Roster crew (Volgore, Zephyr, Isaac, Mina) on current main (after #178
+  and #194), no limit -> cap 2:
+
+  | Hero | Chimera | Best other build | Chimera's rank |
+  |---|---|---|---|
+  | Volgore | 39552 -> 34860 | Thornwall 36730 | 1st -> 2nd of 5 |
+  | Mina | 41027 -> 37232 | Glacier Turret 49406 | 4th -> 6th of 9 |
+  | Isaac | 7692 -> 7066 | Plague Doctor 6972 | 1st -> tie (within 1%) |
+  | Zephyr | 30609 -> 26451 | Puppet Master 32290 | 2nd -> 4th of 7 |
+
+  Every build, Chimera included, still beats its bare kit by 100% or more
+  on the roster crew. A cap of 3 and a Hybrid Vigor limit each moved
+  Chimera by noise only. Rejected: a depth bonus for finished trees (it
+  raises every deep build instead of fixing the one outlier) and a higher
+  cost per extra tree (harder to read on the suit screen than one number).
+- **Status:** Accepted (requested by a human) for the direction, weaken
+  breadth; the cap of 2 needs review in a playtest.
+- **Where:** `include/ArenaData.h` (`SUIT_TIER3_CAP`, `NodeState::Capped`),
+  `src/ArenaData.cpp` (`nodeState`, `filledTier3`), `src/ArenaHud.cpp`,
+  `src/CpuBuilds.cpp` (wide builds), `include/TalentTuning.h`,
+  `src/Infusions.cpp` (`HYBRID_VIGOR_MAX_COUNT`), `tests/arena_sim.cpp`
+  (`--tier3-cap`, `--hv-max`), `tests/test_infusions.cpp`,
+  `tests/test_cpu_builds.cpp`, `assets/text/en.txt`.
+
+---
+
+## 2026-12-24: Instance 0 as built rooms (a second map)
+- **Decision:** a second map, `instance0_rooms.tmx`, builds the approved
+  floor sketch: temple, queen's lair, sealed vault. Packs, bosses and gates
+  stand where they do today. What changes in play:
+  - Sight stops at walls and reaches 1,300 px (was 640), so a doorway hides
+    and reveals a room. Telegraphs, and enemies already fighting, still show
+    within normal sight range.
+  - Columns, egg clutches and magma pools block movement. The clutches stand
+    about 11 m from the Overlord.
+  - The floor falls 25 m from temple to vault (drawing only).
+- **Pillars:** Clarity decided the limits: near walls are cut low, arches and
+  columns fade when a hero is behind them, live eggs glow and old ones do
+  not, and nothing on open floor looks like a pool to step out of. It trades
+  against Clarity in two places: seeing further shows packs earlier, and the
+  fire channel in the vault is a bright line on a fighting floor. Strategic
+  Crunch: route length is about the same (1,306 m against 1,294 m). Comradery
+  and Creative Builds: neutral.
+- **Why:** Noah's playthrough: "it doesn't feel like I'm in a real place".
+  Not tuned. CPU crews, 24 seeds each: 21 wins on this map, 22 on today's.
+  Deaths per run rose from 0.33 to 1.38 and health lost by about 13%.
+- **Status:** Look accepted (Noah, Dec 24, after playing it). Balance is not
+  tuned. Live since the entry above.
+- **Where:** `tools/maps/build_rooms_study.py`, `src/RoomsStudy.cpp`
+
+## 2026-12-24: Instance 0 look study (off by default)
+- **Decision:** four rough look ideas behind `GAMBIT_LOOK=floor,story,dress,air`:
+  blended ground, marks that tell the story, wreck debris and wall rock from
+  sprites already baked, and dust plus firelight. Unset, the crash site
+  draws the same pixels as before.
+- **Pillars:** Clarity decided the strengths: marks are dark or dull bone,
+  never red, green or glowing; loose debris stays out of the lane out of the
+  crash; mist thins over anything bright. It also trades against Clarity:
+  the oil stains and the boss floor's crest sit where telegraphs land.
+- **Why:** so Noah can judge each idea by eye before anyone builds it well.
+  Looks only: no collision, spawn or map change. The gang's crest shape is a
+  placeholder for Noah's own drawing.
+- **Status:** Accepted as part of the rooms map above (Noah, Dec 24)
+- **Where:** `include/LookStudy.h`
+
+## 2026-12-24: Scrap count moves to a corner tracker
+- **Decision:** the scrap you carry is shown as a small tracker (a scrap
+  icon and a number) in the top left corner, at (10, 10) in the 1280x720
+  layout, above the crew frames. It is hidden at zero. The count no longer
+  floats over heroes. The carried bundle over a hero at 10 or more scrap
+  stays, without a number, because it still shows who is slowed. Nothing
+  about what scrap does, drop sizes, the heavy-load slow or banking changed.
+- **Pillars:** Clarity: Noah's full playthrough (2026-12-24) found the
+  floating count added to the clutter; a resource you track belongs in one
+  fixed place, as in a strategy game. The slowed state is still readable at
+  a glance from the bundle.
+- **Why:** top left as the first guess (Noah's suggestion). The crew frames
+  start at y=92 and the status bar is centred, so the corner is free. The
+  tracker shows your own count only; before, you could read a crewmate's
+  count over their head. That is a small loss of information about others,
+  taken to cut clutter; the bundle still tells you they are heavy.
+- **Status:** Built, needs review
+- **Where:** src/ArenaHud.cpp (drawScrapTracker), src/ArenaView.cpp
+  (drawOverhead), include/TextKeys.def and assets/text/en.txt
+  (`hud.scrap_carried` replaces `world.scrap_carried`)
+
+## 2026-12-24: Wade's damage raised to about Mina's (first pass)
+- **Decision:** Wade's damage numbers go up so a run's total comes close to
+  Mina's. Old to new: Pawing Jab 8 to 20, Jab 14 to 60, Cross 30 to 185,
+  Hook 22 to 175 an enemy, Body Jab 10 to 45, Body Cross 22 to 110, Liver
+  Shot 25 + 15 a stack to 125 + 75, Power Shot 90 to 430, 1-2-3's last Hook
+  +20% to +50%, 2-3-2's caps 90 and 150 to 390 and 650, Guard's release
+  30 + 60% (cap 120) to 130 + 260% (cap 520). Nothing else moved: not gas,
+  cooldowns, procs or momentum, and no other hero.
+- **Pillars:** Creative Builds & Dynamic Play serves: Wade becomes a real
+  pick next to Mina, with no button over 36% of his damage. Strategic Crunch
+  serves: Hook for the pack or Cross and finishers for the priority target is
+  now a choice with weight. Comradery trades a little: he takes a bigger
+  share of a fixed pool of enemy health, so the other three heroes' totals
+  drop. Clarity: neutral, but his numbers on screen are 2.5 to 8 times
+  bigger.
+- **Why:** Noah's call (Dec 24): "make Wade deal similar DPS/damage to
+  Mina". Instance sim, seeds 1 to 8, with Volgore, Isaac and Zephyr:
+  - Total a run: Mina 206,941; Wade 71,026 before, 198,967 after (4% under).
+  - Trash damage a second: Mina 342; Wade 58 before, 250 after.
+  - Boss-fight damage a second: Mina 111; Wade 57 before, 231 after.
+  - Boss kills (Juggernaut, Brood Overlord, Altar Fiend): Mina's crew 99,
+    90, 121 s; Wade's 106, 137, 131 s before, 59, 86, 67 s after.
+  - Runs won: 8 of 8 in all three, no deaths. Over 104 seeds (1 to 104):
+    Mina 2 wipes, Wade before 5, Wade after 6; nearly all start with Isaac
+    dying.
+  Calls made here, for review:
+  - Matching her total while she stays ahead on packs means he is about
+    twice her damage in boss fights, and the last boss falls in about half
+    the time. If that is too fast, lower Liver Shot and Power Shot first.
+  - A Hook of 200 with a Cross of 135 also matched her total. Rejected: it
+    made the Hook his best punch on one target too, against Noah's "the
+    Cross is his biggest single-target hit".
+  - Guard and 2-3-2 were scaled with the rest, but the CPU almost never uses
+    one and has not taken the other, so they are untested.
+  - The CPU plays both heroes; a player's Wade or Mina may land elsewhere.
+- **Status:** Built, needs review (requested by Noah; the values are not
+  Noah's)
+- **Where:** `include/config/WadeConfig.h`, `docs/design/wade-kit.md`,
+  `assets/text/en.txt`; the per-hit log behind the target counts is in
+  `tests/sim_metrics.h`
+
+---
+
+## 2026-12-24: Loading a run no longer drops players from the host
+- **Decision:** while a client reads a run's art (about 7 s on a fast PC, on
+  its main thread) it answers the server after each sheet, so the server
+  keeps its place. Nothing the game hears is acted on until loading is done.
+- **Pillars:** Comradery in Competition: friends stay in the run they started
+  together. Clarity: no "Connection lost" at the start of a run.
+- **Why:** a server drops a client that is silent for 5 s or more. In the
+  first two-client test on one PC both players were dropped as the run began.
+  Rejected: a longer server timeout, which would leave a hero whose player
+  really is gone standing idle for longer before a CPU takes over. The screen
+  still stands still while it loads; loading in the background is a bigger
+  change.
+- **Status:** Built, needs review
+- **Where:** `INetworkTransport::keepAlive`, `TextureManager::onLoaded`,
+  `src/client_main.cpp`, `tests/test_loading_keepalive.cpp`
+
+## 2026-12-24: Wade's The Final Round is his rotation at double speed (Noah's design)
+- **Decision:** The Final Round (R) is now 12 s of halved cooldowns and a
+  halved GCD (0.6 s to 0.3 s), and nothing else. Every cooldown that starts
+  in the window is halved (Q W E, Shift-Q W E, Shift-D, F, Shift-F, Shift-R);
+  R's own 100 s, the Pawing Jab's swing and Footwork's charges are not.
+  Removed: no fatigue, momentum held on top, half gas costs, and the free
+  Power Shot at the end of called combos. Kept: when it ends he is fully
+  tired until he next sits in the corner, and the 100 s cooldown. Wade's CPU
+  pilot presses it as a damage window (as before: a boss, a big target or a
+  pack of four or more) and, inside it, throws the Power Shot whenever he is
+  on top, to spend the momentum down. No other number changed.
+- **Pillars:** Strategic Crunch serves: inside the window gas and fatigue
+  still bite, so he must choose what to spend the doubled tempo on, which
+  is Noah's intent ("force him to actually fatigue and spend the momentum
+  down"). Creative Builds & Dynamic Play serves: it doubles whatever
+  rotation the player has built ("take their rotation they have mastered
+  and 2x it") instead of adding its own effects. Clarity: a visible damage
+  window (see the numbers); one risk, flagged below. Comradery: neutral.
+- **Why:** Noah's call (Dec 24): "I don't think he needs those effects with
+  the new design". Numbers (instance sim, 8 seeds, Volgore, Isaac, Wade,
+  Zephyr; main before, this change after): Wade's DPS 58.2 ± 4.2 before,
+  58.1 ± 1.9 after; runs won 8 of 8 both; deaths 0 both. Inside the windows
+  Wade averages about 80 damage a second against 54 outside (×1.49 across
+  the 8 seeds, ×1.32 to ×1.66 per seed); the old Final Round's windows were
+  ×1.69. Power Shot presses 68.5 to 90.8 a run. Calls made here, for review:
+  - "Halved" means a cooldown that starts inside the window is halved; one
+    already running when R is pressed keeps its time. The auto-attack's
+    swing is left alone (it is not a pressed ability).
+  - The pilot's new rule (Power Shot whenever on top in the window) is mine,
+    to make it a damage window; the press rule for R is unchanged.
+  - Clarity risk: the HUD's cooldown sweeps are drawn against the full
+    cooldown, so a halved one starts half done and the GCD sweep starts at
+    half. Not changed here.
+- **Status:** Built, needs review (requested by Noah)
+- **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`,
+  `include/config/WadeConfig.h`, `docs/design/wade-kit.md`,
+  `assets/text/en.txt`, `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`;
+  the windows are kit spans in the sim and are shaded on the chart
+  viewer's damage chart (`tools/sim_charts/index.html`)
+
+---
+
+## 2026-12-24: Host a co-op run from your own Linux PC, without root
+- **Decision:** `tools/host/coop.sh` builds main in its own clone, runs
+  `./Server --instance` on UDP 1234 as a user service, and prints the
+  Tailscale name (or address) to give the others and which Windows zip matches
+  the build. `--play` opens the host's own game in admin mode, so two people
+  can start and CPU heroes take the other seats. Running it again never
+  restarts a server that is up; `--update` does. `setup.sh` prints the
+  Tailscale name too.
+- **Pillars:** Tooling only. Supports Comradery in Competition: two friends
+  can get into a run together without anyone typing a server command.
+- **Why:** `setup.sh` is for an always-on Debian box: it needs root and apt,
+  and the first host's PC runs Arch. The server never moves to a newer main by
+  itself, because every player needs the same build and main moves daily. It
+  does not start on a PC with a public internet address.
+- **Status:** Built, needs review
+- **Where:** `tools/host/coop.sh`, `tools/host/setup.sh`,
+  `tools/host/README.md`, `.github/workflows/host-setup.yml`
+
+## 2026-12-23: Wade's Cross has no cooldown (Noah's call)
+- **Decision:** the Cross (W) loses its 2 s cooldown so 2-3-2 and 2-1B-2
+  can land their second Cross inside the 1.2 s combo window. It stays on
+  the GCD (0.6 s) and keeps its 15 gas. No other number changed.
+- **Pillars:** Creative Builds & Dynamic Play serves: two of the seven
+  corner combos could not finish without a Footwork step, so an offer
+  holding them was a dead pick; now every combo can pay its reward.
+  Strategic Crunch: gas and the GCD now pace the Cross instead of a
+  cooldown, so spamming it costs gas that the rest of the call needs; the
+  cooldown no longer forces the W-or-something-else choice (a trade).
+  Comradery in Competition: neutral. Clarity: neutral (the Cross icon
+  shows only the GCD sweep, which is the truth).
+- **Why:** Noah's call (Dec 23), resolving the conflict logged in the entry
+  below. Calls made here, for review:
+  - The Body Cross (Shift-W) keeps its own 2 s cooldown (a new constant,
+    `BODY_CROSS_COOLDOWN_MS`, same value), and the two no longer share a
+    cooldown: sharing one that is zero would have wiped the Body Cross's.
+    The Jab and Hook pairs still share theirs.
+  - The CPU pilot used to drop a plan with two Crosses unless it held a
+    Footwork charge; that guard existed only for the old cooldown and is
+    gone. The pilot saw a punch go out by its key's cooldown rising; it now
+    also counts the GCD starting, since a Cross starts no cooldown.
+  - The pilot's stool ranking is unchanged: it still takes 2-3-2 and
+    2-1B-2 only when nothing else is offered. That ranking was set when
+    they could not finish; it is left for review.
+- **Sim:** 8 seeds (`--seed 1 --seeds 8 --bots Volgore,Isaac,Wade,Zephyr`),
+  main then this change: all 8 runs won both times, no wipes or deaths.
+  Wade DPS 58.8 ±1.5 then 58.2 ±4.2 (noise); Cross presses a run 83 then
+  69, its damage share 5.3% then 4.2%. 2-3-2 and 2-1B-2 were offered about
+  13-14 times a run and picked 0 times in both batches (the pilot's stool
+  ranking), so the sim does not exercise them finishing; the kit and pilot
+  tests do.
+- **Status:** Accepted (requested by a human); calls above need review
+- **Where:** `include/config/WadeConfig.h`, `src/ArenaData.cpp`,
+  `src/WadeKit.cpp`, `src/WadePilot.cpp`, `assets/text/en.txt`,
+  `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`,
+  `docs/design/wade-kit.md`
+
+## 2026-12-23: Wade's procs, finishers and corner combos (Noah's Dec 23 design)
+- **Decision:** built Noah's Dec 23 design as written; every number in it is
+  a first pass, not Noah's, and lives in `include/config/WadeConfig.h`.
+  - Liver Shot and Power Shot are finishers: in no combination, pressed
+    only on a proc, for max damage, or against overcapping.
+  - Procs (Hook has none): Jab 15% resets Power Shot and makes it 20%
+    harder; Cross 20% makes the next Power Shot free (no momentum); Body
+    Jab 15% resets Liver Shot and counts each stack 20% harder; Body Cross
+    20% makes the next Liver Shot leave half its stacks.
+  - Seven corner combos, rewards on the last punch: 1-1-2 (head buff
+    stack, +3% Jab/Cross proc chance, max 5, until the corner), 1-2-3
+    (Hook 20% harder, 10 targets), 2-3-2 (3% max health capped 90 plus 8%
+    missing capped 150), 1H-1B-1H (a head and a body buff stack), 1B-2B
+    (+2 Worn Down), 1-1B-2B (body buff stack, +3% Body Jab/Body Cross proc
+    chance), 2-1B-2 (3 s off Slip and Guard).
+  - The corner offers three, weight 1 each; once one of 1-1-2, 1H-1B-1H,
+    1-1B-2B is drawn the other two drop to a quarter for that offer.
+  - The CPU pilot takes the called combo as filler, fires finishers only
+    by those rules and names the rule on each press.
+- **Pillars:** Creative Builds & Dynamic Play (procs and buff families make
+  each corner offer change how he plays, and no fixed combo is always
+  right); Strategic Crunch (each offer is a choice between damage now,
+  proc fishing and utility); Clarity is traded against: procs show only
+  as a ring on Wade, and the HUD shows neither waiting procs nor buff
+  stacks yet.
+- **Why:** Noah's design, requested by a human as written. Calls made here
+  for review (also in `docs/design/wade-kit.md`): a finisher neither
+  extends nor breaks a combination; procs do not stack and survive the
+  corner; the free Power Shot can be thrown off the top; half the stacks
+  rounds down and keeps their timer; the 2-3-2 execute is added after the
+  general call reward (+12 momentum, last punch 25% harder, kept); buff
+  stacks clear on the stool; the old calls "work the body", "body, body,
+  then the hook" and "1-2, then move" are gone with their leans, the three
+  surviving calls keep theirs; pilot thresholds +90 momentum, under 1.5 s
+  of stacks left, stacks piling past 5. **Conflict:** 2-3-2 and 2-1B-2
+  throw the Cross twice in three punches, but the Cross cools 2 s and the
+  window after the middle punch is 1.2 s, so only a Footwork step lands
+  the second Cross. Built as written, no number changed; the pilot ranks
+  both last. (Resolved Dec 23: the Cross has no cooldown, entry above.)
+- **Status:** Accepted (requested by a human; numbers first pass, calls above need review)
+- **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`, `include/config/WadeConfig.h`,
+  `include/ArenaData.h`, `src/ArenaHud.cpp`, `assets/text/en.txt`,
+  `tests/test_wade_kit.cpp`, `tests/test_wade_pilot.cpp`,
+  `tools/sim_charts/` (kit-counter card), `docs/design/wade-kit.md`
+
+## 2026-12-22: Wade's ability icons
+- **Decision:** Wade's twelve buttons, the Pawing Jab and his Beat the
+  Count passive use the human-made icon sheet (14 tiles, cropped square to
+  128 px like Volgore's, Zephyr's and Isaac's): `assets/ui/abilities/wade_*.png`.
+  No number, pilot rule or text changed.
+- **Pillars:** Clarity: the HUD and the sim timeline show what each button
+  is at a glance instead of a text tile.
+- **Why:** a human supplied the sheet and asked for it to be wired in. The
+  tiles on the sheet were a few pixels taller than wide, so each is centre
+  cropped to a square (a few pixels off the top and bottom), not stretched.
+- **Status:** Built, needs review
+- **Where:** `src/ArenaData.cpp` (Wade's `KitInfo`), `assets/ui/abilities/`
+
+## 2026-12-22: Wade's pressed abilities are on the GCD
+- **Decision:** All twelve of Wade's pressed abilities trigger and wait on
+  the global cooldown, the same 0.6 s (`Arena::GLOBAL_COOLDOWN_MS`) the
+  other twelve-slot heroes use: Jab, Cross, Hook, Body Jab, Body Cross,
+  Liver Shot, Footwork, Slip, Power Shot, Go to the Corner, The Final Round
+  and Guard. The Pawing Jab, his auto-attack, stays off it. No damage, gas
+  or cooldown number changed.
+- **Pillars:** Clarity: one press at a time reads on the timeline and on
+  screen; before this, several punches could land in the same tick.
+  Strategic Crunch: each 0.6 s is now a choice of one button, not all the
+  ready ones. Comradery: neutral. Creative Builds: no button goes over half
+  his damage (Hook is the top at 22%). It
+  trades against Dynamic Play for this kit: Slip and Footwork were
+  reactions (off the GCD, no action lock) and now cost a GCD and wait on
+  one, so a slip right after a punch is gone. Footwork's step stretches the
+  combination to 0.55 s after it (0.15 s step + 0.4 s grace), less than the
+  GCD, so that stretch can no longer be used: a punch after a step counts
+  only if the combination's own 1.2 s window is still open.
+- **Why:** Asked for by Noah ("ensure his moves are all on the GCD"). The
+  8-seed instance sim (seeds 1-8, Volgore, Isaac, Wade, Zephyr, with the PR
+  #303 logging) moves Wade from 73.6 ± 3.6 to 57.5 ± 1.6 DPS; every run is
+  still won, with no deaths. Gaps under 0.6 s between his presses fall from
+  5561 to 198, and those 198 are all calls taken on the stool. No numbers
+  were re-tuned for the change.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/ArenaData.cpp` (Wade's `KitInfo`),
+  `tests/test_wade_kit.cpp`, `docs/design/wade-kit.md`
+
 ## 2026-12-20: A CPU pilot for Wade (tutorials, admin mode, the sim)
 - **Decision:** Wade gets a pilot, `WadePilot` (called from `CrewPilot`), so
   a CPU can play him. It sends only the keys a person has: it reads his gas,
@@ -7029,6 +7586,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   issue #114
 
 ## 2026-11-29: Proposed kit: MILES (I1, issue #114)
+- **Superseded** by "MILES types his kit" (2026-12-25).
 - **Decision (the kit):** MILES (Multifunctional Intelligent Logistical
   Entity for Security), the Overmind, Winger. 210 health, 260 speed. A
   network intelligence that pings enemies to bank Mend, then uploads

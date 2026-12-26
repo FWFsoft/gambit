@@ -114,6 +114,7 @@ public:
   void setObjectives(const ObjectiveSystem *value) { objectiveSystem = value; }
   // The heroes' effects, read only (Isaac's pilot sees what Mending can
   // cleanse, as a player sees the debuff icons). Not owned; null: none.
+  const EffectManager *effectsSeen() const { return effects; }
   void setEffects(const EffectManager *value) { effects = value; }
   // The combat system, read only: the enemies' ground zones the crew steps
   // out of, as a player sees the pools on the floor. Null: none.
@@ -175,6 +176,12 @@ public:
   CrewNav &navigation() { return nav; }
   const std::unordered_map<uint32_t, Crew::Trace> &traces() const {
     return trace;
+  }
+  // A pilot with its own code instead of a tree (WadePilot) names the rule
+  // behind a press, as the trees' Cast node does: the sim logs it.
+  void notePress(uint32_t playerId, const std::string &rule, int slot) {
+    trace[playerId].lastCast = rule;
+    trace[playerId].lastSlot = slot;
   }
   float fightAxisX() const { return axisX; }
   float fightAxisY() const { return axisY; }

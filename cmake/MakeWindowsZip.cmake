@@ -122,7 +122,8 @@ file(WRITE "${dist}/VERSION.txt"
     "Alien Arena Windows test build\r\ncommit ${commit}${dirty}\r\nbuilt ${built}\r\n")
 
 # A last look at the result, so a zip never ships without its core files.
-foreach(must Client.exe Server.exe README.txt VERSION.txt vcruntime140.dll)
+foreach(must Client.exe Server.exe README.txt VERSION.txt vcruntime140.dll libsodium.dll
+        tmxlite.dll)
     if(NOT EXISTS "${dist}/${must}")
         fail("${dist}/${must} did not make it into the folder")
     endif()

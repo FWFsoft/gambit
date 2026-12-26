@@ -35,7 +35,7 @@ jobs:
         fetch-depth: 0
 
     - name: shellcheck
-      run: shellcheck tools/host/setup.sh
+      run: shellcheck -x tools/host/setup.sh tools/host/coop.sh
 
     - name: Restore the vcpkg binary cache
       uses: actions/cache@v4
@@ -69,7 +69,7 @@ jobs:
         timeout 10 bash -c "until sudo ss -lunp | grep ':1234 '; do sleep 0.5; done"
         ps -o user= -p "$(systemctl show -p MainPID --value gambit-server)" | grep -x gambit
         sudo systemctl show gambit-server -p ExecStart | grep -- '--instance'
-        journalctl -u gambit-server --no-pager | grep 'Hosting map assets/maps/instance0.tmx'
+        journalctl -u gambit-server --no-pager | grep 'Hosting map assets/maps/instance0_rooms.tmx'
 
     - name: A client joins
       run: |
@@ -111,17 +111,60 @@ jobs:
     - name: Status command
       run: tools/host/setup.sh --status
 
+    - name: Set a host password
+      # A placeholder, with a quote in it to check the file's quoting.
+      run: |
+        printf '%s\n' 'placeholder "pass"' | tools/host/setup.sh --set-password
+        test "$(sudo stat -c '%a %U' /etc/gambit-server/password.env)" = "600 root"
+        journalctl -u gambit-server --no-pager | grep 'Password: required to join'
+        pid="$(systemctl show -p MainPID --value gambit-server)"
+        if tr '\0' ' ' < "/proc/$pid/cmdline" | grep -q placeholder; then echo "password on the command line"; exit 1; fi
+        if systemctl show gambit-server | grep -q placeholder; then echo "password in the unit"; exit 1; fi
+        tools/host/setup.sh --status | grep 'Password: set'
+
+    - name: An update keeps the password
+      run: |
+        tools/host/setup.sh
+        sudo test -e /etc/gambit-server/password.env
+        # This start's log only: the one before it said something too.
+        pid="$(systemctl show -p MainPID --value gambit-server)"
+        journalctl _PID="$pid" --no-pager | grep 'Password: required to join'
+
+    - name: Remove the password
+      run: |
+        tools/host/setup.sh --remove-password
+        sudo test ! -e /etc/gambit-server/password.env
+        # This start's log only: the one before it said something too.
+        pid="$(systemctl show -p MainPID --value gambit-server)"
+        journalctl _PID="$pid" --no-pager | grep 'Password: none'
+
     - name: Uninstall
       run: |
         tools/host/setup.sh --uninstall
         if systemctl is-active --quiet gambit-server; then echo "still active"; exit 1; fi
         test ! -e /etc/systemd/system/gambit-server.service
+        sudo test ! -e /etc/gambit-server
         test ! -e /opt/gambit-server
         if getent passwd gambit; then echo "user still there"; exit 1; fi
         if sudo ss -lunp | grep ':1234 '; then echo "port still bound"; exit 1; fi
 
     - name: Uninstall again is a no-op
       run: tools/host/setup.sh --uninstall
+
+    # coop.sh runs the server as the user, with no root, from main.
+    - name: Co-op script starts a server, and a second run leaves it alone
+      run: |
+        sudo loginctl enable-linger "$USER"
+        export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+        timeout 20 bash -c 'until systemctl --user show-environment >/dev/null 2>&1; do sleep 1; done'
+        tools/host/coop.sh
+        ss -lun | grep ':1234 '
+        old="$(systemctl --user show -p MainPID --value gambit-coop)"
+        tools/host/coop.sh | tee again.log
+        grep 'already running' again.log
+        test "$old" = "$(systemctl --user show -p MainPID --value gambit-coop)"
+        tools/host/coop.sh --stop
+        if ss -lun | grep ':1234 '; then echo "port still bound"; exit 1; fi
 
     - name: Logs on failure
       if: failure()

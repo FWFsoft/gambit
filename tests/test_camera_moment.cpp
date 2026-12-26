@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "MapSelectionState.h"
 #include "Camera.h"
 #include "CameraMoment.h"
 #include "CollisionSystem.h"
@@ -680,7 +681,7 @@ void testServerHoldsTheFight() {
 // least one map, or its marker is misspelt.
 void testEveryMapLoadsTheShippedMoments() {
   const char* maps[] = {"assets/maps/planet.tmx", "assets/maps/training.tmx",
-                        "assets/maps/instance0.tmx"};
+                        INSTANCE_MAP};
   const Table before = table();
   std::vector<bool> fits;
   int reveal = 0;
@@ -700,7 +701,7 @@ void testEveryMapLoadsTheShippedMoments() {
     }
     reveal = t.indexOf("boss1_reveal");
     assert(reveal != 0);  // the same index everywhere: it goes on the wire
-    const bool dungeon = std::string(path) == "assets/maps/instance0.tmx";
+    const bool dungeon = std::string(path) == INSTANCE_MAP;
     assert(t.byIndex(reveal)->onThisMap == dungeon);
     const int roar = t.indexOf("altar_roar");
     assert(roar != 0);

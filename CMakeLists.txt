@@ -126,13 +126,29 @@ else()
         message(FATAL_ERROR "ENet library not found")
     endif()
 
+    # libsodium: the host password (transport/PasswordAuth.h). vcpkg gives a
+    # CMake config; Homebrew and apt give pkg-config.
+    find_package(unofficial-sodium CONFIG QUIET)
+    if(TARGET unofficial-sodium::sodium)
+        set(SODIUM_LIB unofficial-sodium::sodium)
+    else()
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
+        set(SODIUM_LIB PkgConfig::SODIUM)
+    endif()
+    message(STATUS "Found libsodium: ${SODIUM_LIB}")
+
     # Find tmxlite library
     # Try CMake config first (for vcpkg), then pkg-config, then manual search
     find_package(tmxlite CONFIG QUIET)
 
     if(NOT tmxlite_FOUND)
-        # Try pkg-config (for system installations)
-        find_package(PkgConfig QUIET)
+        # Try pkg-config (for system installations). Not on Windows: vcpkg's
+        # pkg-config finds it there too (libsodium brings one along), but then
+        # tmxlite.dll is not copied next to the exes and they do not start.
+        if(NOT WIN32)
+            find_package(PkgConfig QUIET)
+        endif()
         if(PkgConfig_FOUND)
             pkg_check_modules(TMXLITE IMPORTED_TARGET tmxlite)
         endif()
@@ -206,6 +222,7 @@ add_executable(Server
     src/Logger.cpp
     src/NetworkServer.cpp
     src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/FileSystem.cpp
     src/NetworkProtocol.cpp
     src/GameLoop.cpp
@@ -213,6 +230,7 @@ add_executable(Server
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -233,6 +251,8 @@ add_executable(Server
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -240,6 +260,7 @@ add_executable(Server
 target_include_directories(Server SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(Server PRIVATE include)
 target_link_libraries(Server PRIVATE
+    ${SODIUM_LIB}
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
@@ -261,6 +282,7 @@ add_executable(Client
     src/NetworkClient.cpp
     src/ClientReconnect.cpp
     src/transport/ENetTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/FileSystem.cpp
     src/Window.cpp
     src/GameLoop.cpp
@@ -320,6 +342,7 @@ add_executable(Client
     src/ServerGameState.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -333,6 +356,8 @@ add_executable(Client
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -346,11 +371,14 @@ add_executable(Client
     src/Prompts.cpp
     src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
+    src/MilesTerminalUi.cpp
+    src/TerminalClient.cpp
     src/ArenaIntro.cpp
     src/ArenaEnding.cpp
     src/RunEndingClient.cpp
     src/OverworldBroll.cpp
     src/ArenaWorld.cpp
+    src/RoomsStudy.cpp
 )
 target_include_directories(Client SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(Client PRIVATE include)
@@ -358,6 +386,7 @@ target_include_directories(Client SYSTEM PRIVATE src/imgui_backends)
 # std::async (the overworld b-roll loads on a worker thread)
 find_package(Threads REQUIRED)
 target_link_libraries(Client PRIVATE
+    ${SODIUM_LIB}
     Threads::Threads
     ${ENET_LIBRARY}
     SDL2::SDL2
@@ -385,6 +414,7 @@ add_executable(HeadlessClient
     src/Logger.cpp
     src/NetworkClient.cpp
     src/transport/ENetTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/FileSystem.cpp
     src/MockWindow.cpp
     src/GameLoop.cpp
@@ -419,6 +449,7 @@ add_executable(HeadlessClient
 target_include_directories(HeadlessClient SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(HeadlessClient PRIVATE include tests)
 target_link_libraries(HeadlessClient PRIVATE
+    ${SODIUM_LIB}
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
@@ -445,6 +476,7 @@ add_executable(ArenaSim
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -465,6 +497,8 @@ add_executable(ArenaSim
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -494,6 +528,7 @@ add_executable(test_camera_moment
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -514,6 +549,8 @@ add_executable(test_camera_moment
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -540,6 +577,7 @@ add_executable(test_run_exit
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -560,6 +598,8 @@ add_executable(test_run_exit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -586,6 +626,7 @@ add_executable(test_bad_messages
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -606,6 +647,8 @@ add_executable(test_bad_messages
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -631,6 +674,7 @@ add_executable(test_boss_reveal
     src/CameraMoment.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -651,6 +695,8 @@ add_executable(test_boss_reveal
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -761,6 +807,7 @@ add_executable(test_client_prediction
     src/Text.cpp
     src/NetworkClient.cpp
     src/transport/ENetTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/CollisionSystem.cpp
     src/AnimationController.cpp
     src/AnimationSystem.cpp
@@ -773,6 +820,7 @@ add_executable(test_client_prediction
 target_include_directories(test_client_prediction SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_client_prediction PRIVATE include tests)
 target_link_libraries(test_client_prediction PRIVATE
+    ${SODIUM_LIB}
     ${ENET_LIBRARY}
     spdlog::spdlog
     SDL2::SDL2
@@ -807,6 +855,9 @@ add_executable(test_h4_followups
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -882,6 +933,9 @@ add_executable(test_auto_attack
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -903,6 +957,9 @@ add_executable(test_wade_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -910,6 +967,41 @@ add_executable(test_wade_kit
 )
 target_include_directories(test_wade_kit PRIVATE include tests)
 target_link_libraries(test_wade_kit PRIVATE spdlog::spdlog SDL2::SDL2)
+
+add_executable(test_miles_kit
+    tests/test_miles_kit.cpp
+    src/Logger.cpp
+    src/EnemySystem.cpp
+    src/EnemyInstance.cpp
+    src/EnemyBoss.cpp
+    src/Effect.cpp
+    src/EffectManager.cpp
+    src/ArenaData.cpp
+    src/Text.cpp
+    src/AbilitySystem.cpp
+    src/CharacterKits.cpp
+    src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesPilot.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
+    src/Infusions.cpp
+    src/CollisionSystem.cpp
+    src/ItemRegistry.cpp
+    src/AnimationController.cpp
+)
+target_include_directories(test_miles_kit PRIVATE include tests)
+target_link_libraries(test_miles_kit PRIVATE spdlog::spdlog SDL2::SDL2)
+
+add_executable(test_miles_terminal
+    tests/test_miles_terminal.cpp
+    src/Logger.cpp
+    src/MilesTerminal.cpp
+    src/NetworkProtocol.cpp
+    src/TerminalClient.cpp
+)
+target_include_directories(test_miles_terminal PRIVATE include tests)
+target_link_libraries(test_miles_terminal PRIVATE spdlog::spdlog SDL2::SDL2)
 
 add_executable(test_infusions
     tests/test_infusions.cpp
@@ -924,6 +1016,9 @@ add_executable(test_infusions
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -946,6 +1041,8 @@ add_executable(test_signature_talents
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -971,6 +1068,8 @@ add_executable(test_cpu_builds
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -994,6 +1093,9 @@ add_executable(test_health_ledger
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1015,6 +1117,9 @@ add_executable(test_enemy_wound
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1037,6 +1142,9 @@ add_executable(test_instance_tuning
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1058,6 +1166,9 @@ add_executable(test_effect_reentrancy
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1079,6 +1190,9 @@ add_executable(test_damage_prevented
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1100,6 +1214,9 @@ add_executable(test_threat
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1121,6 +1238,9 @@ add_executable(test_setup_credit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1142,6 +1262,9 @@ add_executable(test_zephyr_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1163,6 +1286,9 @@ add_executable(test_character_swap
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1186,6 +1312,8 @@ add_executable(test_admin_start
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1210,6 +1338,9 @@ add_executable(test_isaac_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1231,6 +1362,9 @@ add_executable(test_mina_kit
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/NetworkProtocol.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/CollisionSystem.cpp
     src/ItemRegistry.cpp
@@ -1244,6 +1378,7 @@ add_executable(test_headless_movement
     src/Logger.cpp
     src/NetworkClient.cpp
     src/transport/ENetTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/FileSystem.cpp
     src/MockWindow.cpp
     src/GameLoop.cpp
@@ -1278,6 +1413,7 @@ add_executable(test_headless_movement
 target_include_directories(test_headless_movement SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_headless_movement PRIVATE include tests)
 target_link_libraries(test_headless_movement PRIVATE
+    ${SODIUM_LIB}
     ${ENET_LIBRARY}
     SDL2::SDL2
     spdlog::spdlog
@@ -1331,6 +1467,12 @@ target_include_directories(test_settings PRIVATE include tests)
 target_link_libraries(test_settings PRIVATE spdlog::spdlog)
 
 # The Direct host address: what parses, what is turned away (no network).
+# Full screen: the picture is centred, never stretched, and the mouse maps
+# back to it (include/Letterbox.h). No window needed.
+add_executable(test_letterbox tests/test_letterbox.cpp)
+target_include_directories(test_letterbox PRIVATE include tests)
+add_test(NAME Letterbox COMMAND test_letterbox)
+
 add_executable(test_host_address tests/test_host_address.cpp)
 target_include_directories(test_host_address PRIVATE include tests)
 add_test(NAME HostAddress COMMAND test_host_address)
@@ -1341,12 +1483,39 @@ add_executable(test_direct_join
     src/DirectJoin.cpp
     src/transport/ENetTransport.cpp
     src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
     src/Logger.cpp
 )
 target_include_directories(test_direct_join SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_direct_join PRIVATE include tests)
-target_link_libraries(test_direct_join PRIVATE spdlog::spdlog ${ENET_LIBRARY})
+target_link_libraries(test_direct_join PRIVATE ${SODIUM_LIB} spdlog::spdlog ${ENET_LIBRARY})
 add_test(NAME DirectJoin COMMAND test_direct_join)
+
+add_executable(test_loading_keepalive
+    tests/test_loading_keepalive.cpp
+    src/transport/ENetTransport.cpp
+    src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_loading_keepalive SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_loading_keepalive PRIVATE include tests)
+target_link_libraries(test_loading_keepalive PRIVATE ${SODIUM_LIB} spdlog::spdlog ${ENET_LIBRARY})
+add_test(NAME LoadingKeepAlive COMMAND test_loading_keepalive)
+
+# The host password over real ENet connections (tests/test_host_password.cpp).
+add_executable(test_host_password
+    tests/test_host_password.cpp
+    src/DirectJoin.cpp
+    src/Logger.cpp
+    src/transport/ENetTransport.cpp
+    src/transport/ENetServerTransport.cpp
+    src/transport/PasswordAuth.cpp
+)
+target_include_directories(test_host_password SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_host_password PRIVATE include tests)
+target_link_libraries(test_host_password PRIVATE ${SODIUM_LIB} spdlog::spdlog ${ENET_LIBRARY} Threads::Threads)
+add_test(NAME HostPassword COMMAND test_host_password)
 
 # The first instance (docs/design/INSTANCE_0.md) as the engine loads it
 add_executable(test_instance_map
@@ -1437,6 +1606,8 @@ add_test(NAME CrewDodge COMMAND test_crew_dodge
 add_executable(test_wade_pilot
     tests/test_wade_pilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
+    src/MilesTerminal.cpp
     src/CrewBrain.cpp
     src/CrewNav.cpp
     src/CollisionSystem.cpp
@@ -1536,6 +1707,8 @@ target_include_directories(test_frame_pacer PRIVATE include tests)
 add_test(NAME FramePacer COMMAND test_frame_pacer)
 add_test(NAME AutoAttack COMMAND test_auto_attack)
 add_test(NAME WadeKit COMMAND test_wade_kit)
+add_test(NAME MilesKit COMMAND test_miles_kit)
+add_test(NAME MilesTerminal COMMAND test_miles_terminal)
 add_test(NAME Infusions COMMAND test_infusions)
 add_test(NAME SignatureTalents COMMAND test_signature_talents)
 add_test(NAME CpuBuilds COMMAND test_cpu_builds)
@@ -1782,6 +1955,7 @@ set(WASM_CLIENT_SOURCES
     src/ServerGameState.cpp
     src/CrewPilot.cpp
     src/WadePilot.cpp
+    src/MilesPilot.cpp
     src/CrewNav.cpp
     src/CrewBrain.cpp
     src/CpuBuilds.cpp
@@ -1795,6 +1969,8 @@ set(WASM_CLIENT_SOURCES
     src/AbilitySystem.cpp
     src/CharacterKits.cpp
     src/WadeKit.cpp
+    src/MilesKit.cpp
+    src/MilesTerminal.cpp
     src/Infusions.cpp
     src/MatchDirector.cpp
     src/RunExit.cpp
@@ -1808,11 +1984,14 @@ set(WASM_CLIENT_SOURCES
     src/Prompts.cpp
     src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
+    src/MilesTerminalUi.cpp
+    src/TerminalClient.cpp
     src/ArenaIntro.cpp
     src/ArenaEnding.cpp
     src/RunEndingClient.cpp
     src/OverworldBroll.cpp
     src/ArenaWorld.cpp
+    src/RoomsStudy.cpp
 )
 
 add_executable(WasmClient ${WASM_CLIENT_SOURCES})

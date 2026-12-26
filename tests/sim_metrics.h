@@ -27,6 +27,7 @@
 #include "EnemySystem.h"
 #include "HealthLedger.h"
 #include "Player.h"
+#include "config/WadeConfig.h"
 
 namespace SimMetrics {
 
@@ -544,7 +545,8 @@ struct Series {
 
 // A kit's resources, sampled each second for the charts: name, the most it
 // holds, and where it is read from on the Player. Only kits whose resources
-// shape the pilot's choices so far (Isaac: mana, Devotion, Light).
+// shape the pilot's choices so far (Isaac: mana, Devotion, Light; Wade: the
+// corner combos' head and body buff stacks).
 struct Gauge {
   const char* name;
   float max;
@@ -559,6 +561,13 @@ inline std::vector<Gauge> gaugesOf(uint32_t characterId) {
              [](const Player& p) { return p.propY; }},
             {"light", ISAAC_LIGHT_MAX,
              [](const Player& p) { return p.propX; }}};
+  }
+  if (characterId == Arena::CharacterId::Wade) {
+    // Server-side mirrors (WadeKit's mirror): kitCounter[1] and [2].
+    return {{"head buff stacks", static_cast<float>(Config::Wade::BUFF_MAX_STACKS),
+             [](const Player& p) { return static_cast<float>(p.kitCounter[1]); }},
+            {"body buff stacks", static_cast<float>(Config::Wade::BUFF_MAX_STACKS),
+             [](const Player& p) { return static_cast<float>(p.kitCounter[2]); }}};
   }
   return {};
 }
@@ -669,6 +678,13 @@ class Run {
       event("castStop", h.name, slotLabel(h, slot), why, slot);
       h.castWhy = why;
     };
+    abilities.hitSink = [this](uint32_t playerId, int bucket, uint32_t enemyId,
+                               float applied, float full) {
+      if (!inPull || !heroes.count(playerId)) return;
+      const Enemy* e = this->enemies.find(enemyId);
+      hitLog.push_back({tick, pull, playerId, bucket, enemyId, e && e->isBoss(),
+                        applied, full});
+    };
     // A kit's state with an outcome (Answered Prayer): a "span" event from
     // when it opened to how it ended.
     abilities.kitSpanSink = [this](uint32_t playerId, int slot, bool open,
@@ -691,6 +707,7 @@ class Run {
     HealthLedger::sink() = nullptr;
     HealthLedger::dangerSink() = nullptr;
     abilities.castStopSink = nullptr;
+    abilities.hitSink = nullptr;
     abilities.kitSpanSink = nullptr;
   }
   Run(const Run&) = delete;
@@ -1547,6 +1564,8 @@ class Run {
     writeSeries(f);
     std::fprintf(f, ",\n");
     writeEvents(f);
+    std::fprintf(f, ",\n");
+    writeHits(f);
     std::fprintf(f, ",\n\"balance\": [");
     {
       const auto bs = balances();
@@ -1944,6 +1963,48 @@ class Run {
     std::fprintf(f, "}}");
   }
 
+  // The hit log, columnar. "slot" is keyed as in "abilities" (-1 passive,
+  // -2 poise break); "tick" is on the events' clock (t = tick / 60).
+  void writeHits(FILE* f) const {
+    auto column = [&](const char* name, auto get, const char* fmt) {
+      std::fprintf(f, "\"%s\": [", name);
+      for (size_t i = 0; i < hitLog.size(); i++) {
+        if (i) std::fprintf(f, ",");
+        std::fprintf(f, fmt, get(hitLog[i]));
+      }
+      std::fprintf(f, "]");
+    };
+    std::fprintf(f, "\"hits\": {\"heroes\": {");
+    for (size_t i = 0; i < order.size(); i++) {
+      std::fprintf(f, "%s\"%u\": \"%s\"", i ? ", " : "", order[i],
+                   jsonEscape(heroes.at(order[i]).name).c_str());
+    }
+    std::fprintf(f, "}, ");
+    column("tick", [](const HeroHit& h) { return h.tick; }, "%d");
+    std::fprintf(f, ", ");
+    column("pull", [](const HeroHit& h) { return h.pull; }, "%d");
+    std::fprintf(f, ", ");
+    column("hero", [](const HeroHit& h) { return h.playerId; }, "%u");
+    std::fprintf(f, ", ");
+    column(
+        "slot",
+        [](const HeroHit& h) {
+          return h.bucket == Ledger::BREAK
+                     ? -2
+                     : (h.bucket >= SLOTS ? -1 : h.bucket);
+        },
+        "%d");
+    std::fprintf(f, ", ");
+    column("enemy", [](const HeroHit& h) { return h.enemyId; }, "%u");
+    std::fprintf(f, ", ");
+    column("boss", [](const HeroHit& h) { return h.boss ? 1 : 0; }, "%d");
+    std::fprintf(f, ", ");
+    column("applied", [](const HeroHit& h) { return h.applied; }, "%.1f");
+    std::fprintf(f, ", ");
+    column("full", [](const HeroHit& h) { return h.full; }, "%.1f");
+    std::fprintf(f, "}");
+  }
+
   void writeEvents(FILE* f) const {
     std::fprintf(f, "\"events\": [");
     for (size_t i = 0; i < events.size(); i++) {
@@ -2162,6 +2223,16 @@ class Run {
   int iEngaged = 0, iHardCc = 0, iSilenced = 0;  // enemy-ticks this sample
   Series series;
   std::vector<Event> events;
+  // Every hit on an enemy in a pull (AbilitySystem::hitSink).
+  struct HeroHit {
+    int tick, pull;
+    uint32_t playerId;
+    int bucket;
+    uint32_t enemyId;
+    bool boss;
+    float applied, full;
+  };
+  std::vector<HeroHit> hitLog;
   std::map<uint32_t, std::string> dangerNames;  // danger id -> mechanic
 
   void event(const char* kind, const std::string& hero, const std::string& what,

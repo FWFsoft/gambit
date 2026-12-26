@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "AbilitySystem.h"
+#include "MapSelectionState.h"
 #include "CollisionSystem.h"
 #include "EventBus.h"
 #include "InMemoryChannel.h"
@@ -51,7 +52,7 @@ struct Harness {
     server = std::make_unique<NetworkServer>(
         std::make_unique<InMemoryServerTransport>(channel));
     server->initialize("test", 0);
-    const bool loaded = map.load("assets/maps/instance0.tmx");
+    const bool loaded = map.load(INSTANCE_MAP);
     assert(loaded);
     collision = std::make_unique<CollisionSystem>(map.getCollisionShapes(),
                                                   &map.terrain());
@@ -127,7 +128,8 @@ const PacketType CLIENT_TYPES[] = {
     PacketType::ShipUpgrade,       PacketType::InfusionCombine,
     PacketType::AbandonMatch,      PacketType::BuildFieldStation,
     PacketType::HelpPing,          PacketType::LobbyCursor,
-    PacketType::Hello,             PacketType::RestartRun};
+    PacketType::TerminalKey,       PacketType::Hello,
+    PacketType::RestartRun};
 
 void putFloat(std::vector<uint8_t>& bytes, size_t at, float v) {
   if (at + 4 <= bytes.size()) std::memcpy(&bytes[at], &v, 4);
@@ -284,6 +286,9 @@ void testFuzz(Harness& h, uint32_t seed, int count) {
             break;
           case PacketType::LobbyCursor:
             full = serialize(LobbyCursorPacket{});
+            break;
+          case PacketType::TerminalKey:
+            full = serialize(TerminalKeyPacket{});
             break;
           case PacketType::HelpPing:
             full = serialize(HelpPingPacket{});

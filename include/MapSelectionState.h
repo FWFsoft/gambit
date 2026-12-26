@@ -2,6 +2,10 @@
 
 #include <string>
 
+// The map an instance run plays unless --map names another. The first
+// version, assets/maps/instance0.tmx, still loads by name.
+inline constexpr const char* INSTANCE_MAP = "assets/maps/instance0_rooms.tmx";
+
 // Client-side state for map selection
 // Stores the selected map path for use when starting the game
 class MapSelectionState {

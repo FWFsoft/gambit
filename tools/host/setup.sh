@@ -4,6 +4,8 @@
 #   tools/host/setup.sh               install, or update if already installed
 #   tools/host/setup.sh --uninstall   remove what this script installed
 #   tools/host/setup.sh --status      show the service and the join address
+#   tools/host/setup.sh --set-password     ask for a host password and restart
+#   tools/host/setup.sh --remove-password  go back to a server anyone can join
 #   tools/host/setup.sh --help
 #
 # Run it as your normal user from a checkout of the repo (it uses sudo only
@@ -17,6 +19,11 @@ SERVICE_NAME="gambit-server"
 SERVICE_USER="gambit"
 INSTALL_DIR="/opt/gambit-server"
 UNIT_PATH="/etc/systemd/system/${SERVICE_NAME}.service"
+# The optional host password, read by the unit (EnvironmentFile). Root-owned,
+# mode 0600. Updates and reinstalls leave it alone; only --uninstall and
+# --remove-password delete it.
+PASSWORD_DIR="/etc/gambit-server"
+PASSWORD_FILE="${PASSWORD_DIR}/password.env"
 PORT=1234
 KEEP_RELEASES=3
 CACHE_DIR="${GAMBIT_HOST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/gambit-host}"
@@ -32,7 +39,7 @@ SUDO=()
 if [ "$(id -u)" -ne 0 ]; then SUDO=(sudo); fi
 as_root() { "${SUDO[@]}" "$@"; }
 
-usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # --- checks -----------------------------------------------------------------
 check_platform() {
@@ -42,7 +49,7 @@ check_platform() {
   . /etc/os-release
   case " ${ID:-} ${ID_LIKE:-} " in
     *" debian "* | *" ubuntu "*) ;;
-    *) die "Unsupported distro '${ID:-unknown}'. Debian and Ubuntu (and derivatives) are supported. On another distro, install the build dependencies by hand and follow PLAYTEST.md to run ./build/Server --instance." ;;
+    *) die "Unsupported distro '${ID:-unknown}'. Debian and Ubuntu (and derivatives) are supported. On another distro, host from your own account with tools/host/coop.sh." ;;
   esac
   [ -d /run/systemd/system ] || die "systemd is not running as init on this machine, so a service cannot be set up. (In a container, start it with systemd as PID 1.)"
   command -v systemctl >/dev/null || die "systemctl not found."
@@ -74,10 +81,22 @@ check_port() {
 }
 
 # --- address ----------------------------------------------------------------
+# This machine's full Tailscale name (my-pc.my-net.ts.net), or nothing when
+# Tailscale is not connected or its network has no MagicDNS.
+tailscale_name() {
+  tailscale status --json 2>/dev/null | python3 -c '
+import json, sys
+s = json.load(sys.stdin)
+if s.get("BackendState") == "Running" and (s.get("CurrentTailnet") or {}).get("MagicDNSEnabled"):
+    print((s.get("Self") or {}).get("DNSName", "").rstrip("."))
+' 2>/dev/null || true
+}
+
 print_address() {
-  local ts_ip="" lan_ip=""
+  local ts_ip="" ts_name="" lan_ip=""
   if command -v tailscale >/dev/null 2>&1; then
     ts_ip="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+    ts_name="$(tailscale_name)"
   fi
   if [ -z "$ts_ip" ] && command -v ip >/dev/null 2>&1; then
     lan_ip="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"
@@ -85,8 +104,9 @@ print_address() {
   echo
   echo "Testers join with this address:"
   if [ -n "$ts_ip" ]; then
-    echo "    ${ts_ip}        (Tailscale)"
-    echo "    Windows: Client.exe, Settings, Host address: ${ts_ip}, then Play, Direct"
+    [ -z "$ts_name" ] || echo "    ${ts_name}        (Tailscale name)"
+    echo "    ${ts_ip}        (Tailscale address: use it if the name is not found)"
+    echo "    Windows: Client.exe, Settings, Host address: ${ts_name:-$ts_ip}, then Play, Direct"
     echo "    Linux/Mac: ./build/Client --connect ${ts_ip}"
   elif [ -n "$lan_ip" ]; then
     echo "    ${lan_ip}        (LAN address)"
@@ -143,20 +163,26 @@ setup_vcpkg() {
   fi
 }
 
-build_server() {
-  BUILD_DIR="${CACHE_DIR}/build"
-  say "Building the server (this takes a while the first time; later updates reuse the cache)"
-  local jobs mem_gb
+# compile <source dir> <build dir> <target>...
+compile() {
+  local src="$1" build="$2" jobs mem_gb
+  shift 2
   jobs="$(nproc)"
   mem_gb="$(awk '/MemAvailable/ {printf "%d", $2/1048576}' /proc/meminfo)"
   # About 1.5 GB per compile job keeps small machines from running out of memory.
   if [ "$mem_gb" -lt $((jobs * 3 / 2)) ]; then jobs=$(( mem_gb * 2 / 3 )); fi
   if [ "$jobs" -lt 1 ]; then jobs=1; fi
   # No Groot2 publisher on a host: it needs ZeroMQ and the server does not.
-  cmake -S "${REPO_DIR}" -B "${BUILD_DIR}" \
+  cmake -S "${src}" -B "${build}" \
     -DCMAKE_TOOLCHAIN_FILE="${VCPKG_DIR}/scripts/buildsystems/vcpkg.cmake" \
     -DGAMBIT_WITH_GROOT=OFF
-  cmake --build "${BUILD_DIR}" --target Server --parallel "${jobs}"
+  cmake --build "${build}" --target "$@" --parallel "${jobs}"
+}
+
+build_server() {
+  BUILD_DIR="${CACHE_DIR}/build"
+  say "Building the server (this takes a while the first time; later updates reuse the cache)"
+  compile "${REPO_DIR}" "${BUILD_DIR}" Server
   [ -x "${BUILD_DIR}/Server" ] || die "Build finished but ${BUILD_DIR}/Server is missing."
 }
 
@@ -167,6 +193,7 @@ commit_id() {
 
 render_unit() {
   sed -e "s|@INSTALL_DIR@|${INSTALL_DIR}|g" -e "s|@SERVICE_USER@|${SERVICE_USER}|g" \
+    -e "s|@PASSWORD_FILE@|${PASSWORD_FILE}|g" \
     "${SCRIPT_DIR}/gambit-server.service"
 }
 
@@ -261,6 +288,7 @@ do_uninstall() {
   say "Removing the ${SERVICE_NAME} service, ${INSTALL_DIR} and the unit file (sudo)"
   as_root systemctl disable --now "${SERVICE_NAME}.service" 2>/dev/null || true
   as_root rm -f "${UNIT_PATH}"
+  as_root rm -rf -- "${PASSWORD_DIR}"
   as_root systemctl daemon-reload
   as_root systemctl reset-failed "${SERVICE_NAME}.service" 2>/dev/null || true
   local created_user=""
@@ -274,18 +302,61 @@ do_uninstall() {
   note "Left alone: apt packages, and the build cache in ${CACHE_DIR} (safe to delete: rm -rf '${CACHE_DIR}')."
 }
 
+# Asks for the password (not shown, not kept in the shell history or a
+# process list) and writes it where the unit reads it. From a pipe it reads
+# one line, for scripts. Then restarts: a run in progress ends.
+do_set_password() {
+  check_platform
+  [ -e "${UNIT_PATH}" ] || die "The server is not installed yet. Run tools/host/setup.sh first."
+  local pw="" file_text
+  if [ -t 0 ]; then
+    read -r -s -p "New host password: " pw
+    echo
+  else
+    IFS= read -r pw || true
+  fi
+  [ -n "$pw" ] || die "No password given, nothing changed."
+  [ "${#pw}" -le 128 ] || die "That password is longer than 128 characters."
+  # systemd's EnvironmentFile: in double quotes the value is kept as typed,
+  # but a backslash and a double quote need a backslash.
+  pw="${pw//\\/\\\\}"
+  pw="${pw//\"/\\\"}"
+  file_text="GAMBIT_SERVER_PASSWORD=\"${pw}\""
+  as_root install -d -m 0700 -o root -g root "${PASSWORD_DIR}"
+  printf '%s\n' "${file_text}" | as_root install -m 0600 -o root -g root /dev/stdin "${PASSWORD_FILE}"
+  say "Saved to ${PASSWORD_FILE} (root only). Restarting the server (a run in progress ends)."
+  as_root systemctl restart "${SERVICE_NAME}.service"
+  verify_running
+  note "Players are asked for the password when they pick Direct."
+  note "Tailscale is still the safer way to host: this password is not a substitute for it."
+}
+
+do_remove_password() {
+  check_platform
+  as_root rm -f "${PASSWORD_FILE}"
+  say "Password removed. Restarting the server: anyone who can reach it may join."
+  as_root systemctl restart "${SERVICE_NAME}.service"
+  verify_running
+}
+
 do_status() {
   check_platform
   systemctl status "${SERVICE_NAME}.service" --no-pager || true
   [ -r "${INSTALL_DIR}/current/VERSION" ] && echo "Installed commit: $(cat "${INSTALL_DIR}/current/VERSION")"
+  if as_root test -e "${PASSWORD_FILE}"; then echo "Password: set (${PASSWORD_FILE})"; else echo "Password: none (anyone who can reach the port may join)"; fi
   print_address
   print_firewall_hint
 }
+
+# tools/host/coop.sh sources this file for the functions above.
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then return 0; fi
 
 case "${1:-install}" in
   install | --install) do_install ;;
   --uninstall | uninstall) do_uninstall ;;
   --status | status) do_status ;;
+  --set-password) do_set_password ;;
+  --remove-password) do_remove_password ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
 esac
