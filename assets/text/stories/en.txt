@@ -3,7 +3,7 @@
 # Format (the same as assets/text/en.txt):
 #   hero.<name>.story = text
 # <name> is the hero's name in lower case: hero.volgore.story,
-# hero.isaac.story, hero.mina.story, hero.zephyr.story. A new hero's line
+# hero.isaac.story, hero.miles.story, hero.mina.story, hero.zephyr.story. A new hero's line
 # is hero.<their name>.story.
 #   - One line per hero. Write \n inside the text for a line break (a blank
 #     line between paragraphs is two: \n\n). The page wraps long lines.
@@ -19,5 +19,6 @@
 
 hero.volgore.story =
 hero.isaac.story =
+hero.miles.story =
 hero.mina.story =
 hero.zephyr.story =

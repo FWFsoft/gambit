@@ -114,6 +114,19 @@ void testFinishesACastWhenThereIsTime() {
   std::cout << "  ok: a cast is finished only when there is time\n";
 }
 
+// MILES' open terminal roots him (speed 0): it closes on one key, so it is
+// not a reason to stand in it.
+void testTypingIsNoReasonToStay() {
+  World w;
+  w.windingUp(100.0f, 1300.0f, 1000.0f, false);
+  w.me().characterId = Arena::CharacterId::Miles;
+  w.me().kitMode = Arena::MilesMode::TypingBit;
+  w.me().speedMult = 0.0f;
+  float x = 0.0f, y = 0.0f;
+  assert(w.brain.dodge(w.me(), w.enemies, x, y));
+  std::cout << "  ok: typing is no reason to stand in it\n";
+}
+
 void testNothingToDodge() {
   World w;
   w.windingUp(100.0f, 1800.0f, 1200.0f, false);
@@ -170,6 +183,7 @@ int main() {
   testWaitsAReaction();
   testBasicSwingsAndHopelessOnesAreTaken();
   testFinishesACastWhenThereIsTime();
+  testTypingIsNoReasonToStay();
   testNothingToDodge();
   testBossTellsAreDodged();
   std::cout << "All crew dodge tests passed\n";

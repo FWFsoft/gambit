@@ -53,12 +53,13 @@ void testGrouping() {
   listed.insert(order.begin(), order.end());
   assert(listed.size() == order.size());
   assert(listed == expected);
-  assert(expected.size() == 4);  // Volgore, Isaac, Mina, Zephyr
-  // One hero per crew role today.
+  assert(expected.size() == 5);  // Volgore, Isaac, MILES, Mina, Zephyr
+  // Every crew role has a hero; Isaac and MILES are both Wingers.
   assert(g.size() == 4);
   std::set<std::string> names;
   for (uint32_t id : order) names.insert(nameOf(id));
-  assert((names == std::set<std::string>{"Volgore", "Isaac", "Mina", "Zephyr"}));
+  assert((names == std::set<std::string>{"Volgore", "Isaac", "MILES", "Mina",
+                                         "Zephyr"}));
 }
 
 void testButtons() {

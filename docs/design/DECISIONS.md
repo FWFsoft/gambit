@@ -21,6 +21,115 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-25: Training runs offline (checked, nothing to build)
+- **Decision:** no code change. Training from the lobby already runs with no
+  server and no network: a client that finds no server on this machine runs
+  the server in-process, and Training relaunches it as `--embedded --training`.
+  Checked end to end with nothing on port 1234. Tutorial is still locked
+  (`LobbyScreen::tutorialReady` is false; no tutorial exists), so only
+  Training is covered. PLAYTEST.md now says so. Direct still uses the real host.
+- **Pillars:** Strategic Crunch and Creative Builds: a tester can practice
+  kits between sessions without finding a host. Clarity: the lobby says what
+  is locked.
+- **Why:** the ask was to build offline Training; reading the code showed it
+  was built. Alternative rejected: a second code path for "offline", which
+  would only duplicate `--embedded`.
+- **Status:** Built, needs review
+- **Where:** PLAYTEST.md, this entry; behaviour is in src/client_main.cpp,
+  include/LobbyScreen.h, src/SoloLaunch.cpp
+
+## 2026-12-25: Combat words never overlap each other or a banner
+- **Decision:** the words drawn in the world (BREAK xN, STAGGERED, SHATTER,
+  IMMUNE, "can't cast", the Diver's warning...) are laid out on screen, oldest
+  first. A word that would land on another word moves up until it is clear,
+  and a word that would land on a banner (PLAY MADE, role moments) moves just
+  below it. Nothing is dropped, so every break and shatter still has its
+  word; only where it sits changed. Follows the one-word-per-enemy rule of
+  the entry below, which did not help words of different enemies in a pack.
+  Draw-only; no gameplay.
+- **Pillars:** Clarity (state readable at a glance, no clutter, every hit
+  keeps its feedback). No pillar traded against.
+- **Why:** in a big pack SHATTER drew over "BREAK x5", two BREAKs sat on
+  each other, and SHATTER drew over the banner. Alternative rejected:
+  dropping the lower-priority word (loses information the crew acts on).
+  The first in a stack keeps its spot; later ones step up, so a crowded pack
+  shows a short column of words instead of a pile.
+- **Status:** Built, needs review
+- **Where:** src/ArenaView.cpp (the world words); PR (this change)
+
+## 2026-12-24: Fewer combat words in the world
+- **Decision:** in a busy fight only words a player must act on are drawn
+  in the world. Kept: the Diver's warning, "can't cast", IMMUNE, SHATTER.
+  BREAK, STAGGERED and SHATTER are one word at a time per enemy, the
+  strongest wins (BREAK < STAGGERED < SHATTER), so they no longer draw on
+  top of each other; the burst still plays for every break. Dropped from the
+  world: effect names (EffectText, and the CORRUPTED / PURIFIED callouts;
+  the unit-frame icons already show effects), and the second floating copy
+  of PLAY MADE and the role moments (the banner stays). SPREAD xN and
+  amplify counts stay for now. Only what is drawn changed; no gameplay.
+- **Pillars:** Clarity (Noah's playthrough: "way too many words on the
+  screen"; the words that remain are the ones to act on). Touches Creative
+  Builds lightly: the per-effect callouts were feedback for build
+  interactions, so the burst and the shake carry them now.
+- **Why:** the Striker still sees a Shatter: the SHATTER word was added on
+  purpose as that cue, so it is the word that wins over BREAK and STAGGERED
+  on the same enemy. Alternative rejected: removing the break words
+  entirely (a lone BREAK is the cue for the crew to hit it now).
+- **Status:** Built, needs review
+- **Where:** src/ArenaClient.cpp, src/EffectVisuals.cpp,
+  include/ArenaClient.h; PR (this change)
+
+## 2026-12-24: Wade's waiting procs and buff stacks on the action bar
+- **Decision:** on Wade's bar, the Power Shot (F) and the Liver Shot
+  (Shift+E) get a gold glow and border while a proc for them waits (Jab or
+  Cross proc for the Power Shot, Body Jab or Body Cross proc for the Liver
+  Shot). Each also shows an `xN` badge with the buff stacks that raise its
+  proc chances: head stacks on the Power Shot, body stacks on the Liver Shot
+  (0-5, gone at Go to the Corner, as in the kit). No kit or balance numbers
+  changed. The procs and stacks ride in the replicated `propX` above the
+  corner calls (bits 11-20), so the wire format is unchanged.
+- **Pillars:** Clarity (feedback and recognition): holding a finisher for a
+  proc was guesswork when the proc showed only as a ring on his body. Also
+  serves Strategic Crunch, since "spend the finisher now or wait for the
+  proc" is now an informed choice. No pillar traded against.
+- **Why:** the numbers were server-side only. Alternatives rejected: a new
+  protocol field (a wire change for one hero), or a separate proc meter
+  (more screen to read than lighting the button the proc affects).
+- **Status:** Built, needs review
+- **Where:** `include/ArenaData.h` (wadePackHud), `src/WadeKit.cpp` (mirror),
+  `src/ArenaHud.cpp` (drawCompactHud), `tests/test_wade_kit.cpp`
+
+## 2026-12-25: MILES types his kit (the terminal)
+- **Decision:** MILES is rebuilt as a hacker at a keyboard and joins the
+  roster as the second Winger. Ability keys open a command line over his
+  head. Every correct keystroke does a little, Enter runs the command, the
+  Shift row adds flags, a pipe and `sudo`, and clean typing builds Flow
+  State. Lock In (R) heals the whole crew on every key. The full kit is in
+  `miles-kit.md`. Numbers are a first pass. Replaces the possession kit
+  ("Proposed kit: MILES", 2026-11-29).
+- **Pillars:** Creative Builds: any command on any key, stacked flags and
+  piped lines; `kill -b` throws a crewmate's debuff at the enemy, and
+  Breached is Vulnerable, so infusions and the crew's hits work with it.
+  Strategic Crunch: typing roots him, and each line is time not spent on
+  another. Comradery: his typing skill shows (the streak is visible to
+  everyone) and pays out as healing, shields and openings for the crew.
+  **Trades against Clarity:** a prompt, a streak and up to six modifiers
+  over one head, and names under everybody while he types. Kept down by
+  showing names only to him and only while the prompt is open.
+- **Why:** Noah's design session. Choices made while building, to review:
+  Breached is two stacks of Vulnerable (20%) rather than a new effect, so it
+  keeps an icon players already know. CPU crews never fill the Winger slot
+  with MILES: in the sim he won 20 of 32 runs where Isaac won 31.
+  Firewalls draw as a hexagon round the hero. He is keyboard only, so
+  controller players cannot pick him (Noah's call).
+- **Damage:** about 72 a second in the sim, a regular way to help when the
+  crew is healthy (Noah's ask), within ARCHETYPES.md's "low, never a
+  Striker's".
+- **Status:** Built, needs review
+- **Where:** src/MilesKit.cpp, src/MilesTerminal.cpp, src/TerminalClient.cpp,
+  src/MilesTerminalUi.cpp, src/MilesPilot.cpp, include/config/MilesConfig.h;
+  PR (this change)
+
 ## 2026-12-24: The Iron Juggernaut slams the floor in his reveal
 - **Decision:** when the camera reaches him he turns to the crew, raises both
   fists, holds them, and brings them down: dust, sparks, one light jolt and a
@@ -79,6 +188,46 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   taken on the old map do not compare with new ones.
 - **Status:** Accepted (Noah, Dec 24)
 - **Where:** `INSTANCE_MAP` in `include/MapSelectionState.h`, `LookStudy::useMap`
+
+## 2026-12-19: Optional password for a hosted server
+- **Decision:** A host may set a password (`GAMBIT_SERVER_PASSWORD`, or
+  `--password-file <path>`; never a command-line value, and an empty one or
+  an unreadable file stops the server). With none set, joining is exactly as
+  before. A locked server hands each new connection a challenge (a random
+  salt per server start, a fresh nonce per connection) and reports the
+  connection to the game only after it answers right, so no player, seat,
+  host role or broadcast exists for anyone who has not. The answer is
+  `crypto_auth(context || salt || nonce)` under an Argon2id key (libsodium),
+  so the password is never sent. A wrong answer is refused and disconnected,
+  a connection that never answers is dropped after 5 s, and after 3 misses an
+  address is refused for 1 s, 2 s, 4 s ... up to 60 s. Direct asks for the
+  password in a small panel when the host needs one, says when it was wrong
+  or tries were too many, and asks again without a restart. A controller
+  cannot type: the panel says to use a keyboard (as the host address field
+  does). The joining client gets the password in its environment
+  (`GAMBIT_JOIN_PASSWORD`), not its command line, and keeps it in memory so a
+  dropped link rejoins without asking. Linux hosts:
+  `tools/host/setup.sh --set-password` (a root-only file read by the unit).
+- **Pillars:** Clarity (the panel names the problem: needs a password, wrong,
+  wait); Comradery in Competition (a host can keep a session to the people
+  they invited). Trades nothing against Strategic Crunch or Creative Builds.
+  Does not touch play.
+- **Why:** The card asked for a password people can use today; Tailscale
+  stays the recommended way to host. Rejected: sending the password (or a
+  hash of it) as text; our own cryptography; hashing on every attempt on the
+  server (an attacker could use it to burn CPU: the key is derived once).
+  **Known limits, plainly:** someone who records a join can guess the
+  password offline (Argon2 makes each guess slow, a weak password still
+  falls); the server does not prove itself to the client; the game traffic
+  after the join is not encrypted; the limiter keys on the address, so
+  players behind one NAT share a wait; the password is in the joining
+  client's environment while it runs (readable by the same user and root),
+  and in the lobby window's memory until wiped.
+- **Status:** Built, needs review
+- **Where:** `include/transport/PasswordAuth.h`, `TryLimiter.h`,
+  `src/transport/ENetServerTransport.cpp` (the gate), `ENetTransport.cpp`,
+  `src/DirectJoin.cpp`, `UISystem::drawPasswordPanel`, `SoloLaunch.cpp`,
+  `tools/host/`, `tests/test_host_password.cpp`; PR (draft)
 
 ## 2026-12-12: A suit holds two tier-3 talents (breadth, G5 #127)
 - **Decision:** a suit can hold at most **2 tier-3 talents**
@@ -7454,6 +7603,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   issue #114
 
 ## 2026-11-29: Proposed kit: MILES (I1, issue #114)
+- **Superseded** by "MILES types his kit" (2026-12-25).
 - **Decision (the kit):** MILES (Multifunctional Intelligent Logistical
   Entity for Security), the Overmind, Winger. 210 health, 260 speed. A
   network intelligence that pings enemies to bank Mend, then uploads

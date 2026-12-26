@@ -89,6 +89,9 @@ class ClientPrediction {
   // target in the last input (0 = none), in either scheme.
   const Orders::Order& currentOrder() const { return order; }
   uint32_t attackTargetId() const { return attackTarget; }
+  // The ally under the cursor, as the last input named them
+  // (ClientInputPacket::hoverAllyId).
+  uint32_t hoverAllyId() const { return heldHoverAlly; }
   bool attackMoveArmed() const { return armed; }
   bool modernControls() const { return modern; }
   struct ClickMarker {
@@ -171,6 +174,7 @@ class ClientPrediction {
   Selection selection;
   uint32_t hoverFoe = 0;
   uint32_t hoverAlly = 0;
+  uint32_t heldHoverAlly = 0;
   uint32_t frameHover = 0;   // noteFrameHover, valid briefly after
   double frameHoverAt = -1.0;
   // Kade's mirror under the cursor (zone id | MIRROR_TARGET), or 0.

@@ -31,6 +31,12 @@ const std::unordered_map<std::string, SDL_Scancode> TestInputReader::keyMap = {
     {"F3", SDL_SCANCODE_F3},         {"N", SDL_SCANCODE_N},
     {"Y", SDL_SCANCODE_Y},           {"C", SDL_SCANCODE_C},
     {"G", SDL_SCANCODE_G},           {"Backspace", SDL_SCANCODE_BACKSPACE},
+    {"H", SDL_SCANCODE_H},           {"J", SDL_SCANCODE_J},
+    {"K", SDL_SCANCODE_K},           {"L", SDL_SCANCODE_L},
+    {"M", SDL_SCANCODE_M},           {"O", SDL_SCANCODE_O},
+    {"P", SDL_SCANCODE_P},           {"T", SDL_SCANCODE_T},
+    {"V", SDL_SCANCODE_V},           {"X", SDL_SCANCODE_X},
+    {"Z", SDL_SCANCODE_Z},           {"Slash", SDL_SCANCODE_SLASH},
 };
 
 TestInputReader::TestInputReader(const std::string& commandFilePath)

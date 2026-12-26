@@ -212,12 +212,30 @@ The server listens on UDP port 1234. Players connect with:
 For friends outside your network, forward UDP 1234 to the host or use a
 virtual LAN tool (Tailscale, ZeroTier) and connect to that address.
 
+A host can ask for a password. Set `GAMBIT_SERVER_PASSWORD` in the server's
+environment, or point `--password-file <path>` at a file with the password on
+one line (never a command-line value: process lists show those). A set but
+empty password, or a file that cannot be read, stops the server at start. On a
+Linux host from `tools/host/setup.sh`, run `tools/host/setup.sh
+--set-password`. Players then pick Direct and are asked for it. The password is
+never sent or logged, but it only keeps casual visitors out: someone who
+records the exchange can guess it offline (slowly), and the game traffic is
+not encrypted. Tailscale stays the way to host.
+
 Testers on Windows don't need to build: CI's `windows-build` job makes a
 zip of Client.exe and Server.exe with everything they need, and a
 one-page guide (`docs/windows/README.txt`: join the Tailscale network,
 unzip, run `Client.exe`, save the host's address once in Settings, then
 Play, Direct in the lobby).
 Everyone must run the same build.
+
+**Offline.** With no server running and no network, start `Client` with no
+flags: it looks for a server on this machine for under a second, finds none,
+and runs the server inside its own process (an in-memory transport, no port
+opened). Play, then Training in the lobby starts a second such client
+(`--embedded --training --start-at-heroes`) and closes the first; closing the
+window ends the server with the process. Only Direct goes to a real host.
+The Tutorial tile stays locked until a tutorial exists.
 
 To make that zip yourself, on a Windows PC with Visual Studio, after
 configuring once (`cmake -B build-win -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows -DGAMBIT_WITH_GROOT=OFF`),

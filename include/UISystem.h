@@ -160,6 +160,19 @@ class UISystem {
   DirectJoin directJoin;       // the attempt on the saved host
 #endif
   std::string directAddress;   // what Direct is reaching, for the lines
+#ifndef __EMSCRIPTEN__
+  // Direct's password panel, for a host that has one. The typed text lives
+  // in passwordBuf and is wiped once it is handed on; directPassword is the
+  // copy an attempt is checking, until the new client starts.
+  static constexpr size_t PASSWORD_BUF = 129;  // PasswordAuth::MAX_PASSWORD + 1
+  bool passwordPrompt = false;
+  bool passwordOpen = false;      // OpenPopup is due
+  int passwordNote = 0;           // 0 none, 1 wrong, 2 too many tries
+  char passwordBuf[PASSWORD_BUF] = {0};
+  std::string directPassword;
+  void drawPasswordPanel(float scale);
+  void closePasswordPrompt();
+#endif
   // The Settings host field's text while it is being edited.
   char hostBuf[HOST_BUF] = {0};
   bool hostBufLoaded = false;

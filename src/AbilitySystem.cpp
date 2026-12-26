@@ -186,6 +186,30 @@ void AbilitySystem::setAttackOrder(Player& player, uint32_t targetId,
   player.controlFlags = controlFlags;
 }
 
+void AbilitySystem::terminalKey(Player& player, const TerminalKeyPacket& key) {
+  Kit* kit = kitFor(player);
+  if (!kit) return;
+  // What the key does is this hero's; the kit names the slot (CreditSlot).
+  ActingAs as(acting, Actor{player.id, player.playCast});
+  kit->onTerminalKey(*this, player, key);
+}
+
+bool AbilitySystem::canUseAbilities(const Player& player) const {
+  const auto mods = effectManager->calculateModifiers(player.id, false);
+  return player.isAlive() && combatEnabled && mods.canAct &&
+         mods.canUseAbilities && player.forcedMs <= 0.0f;
+}
+
+void AbilitySystem::boostSpeed(Player& player, float amount, float cap,
+                               float durationMs) {
+  assert(amount > 0.0f && durationMs > 0.0f);
+  if (player.speedBoostMs <= 0.0f) player.speedBoost = 0.0f;
+  // A smaller boost never cuts a bigger one short.
+  player.speedBoost =
+      std::max(player.speedBoost, std::min(cap, player.speedBoost + amount));
+  player.speedBoostMs = std::max(player.speedBoostMs, durationMs);
+}
+
 bool AbilitySystem::cancelSwing(Player& player) {
   if (player.swingReleaseMs <= 0.0f) return false;
   assert(player.swingId != 0);
@@ -358,6 +382,7 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.forcedBy = 0;
   player.intangibleMs = 0.0f;
   player.hiddenMs = 0.0f;
+  player.speedBoost = player.speedBoostMs = 0.0f;
   player.shield = 0.0f;
   player.shieldParts.clear();
   player.shieldMs = 0.0f;
@@ -552,6 +577,8 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   float speed = mods.movementSpeedMultiplier;
   if (kit) speed *= kit->speedMultiplier(player);
   speed *= Infusions::speedMultiplier(player);
+  player.speedBoostMs = std::max(0.0f, player.speedBoostMs - dtMs);
+  if (player.speedBoostMs > 0.0f) speed *= 1.0f + player.speedBoost;
   if (player.chargeSlot >= 0) speed *= CHARGE_MOVE_MULT;
   // Casting (ZEPHYR_KIT.md): he stands still until the cast completes.
   if (player.castSlot >= 0) speed = 0.0f;

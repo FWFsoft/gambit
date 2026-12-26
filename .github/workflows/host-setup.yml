@@ -111,11 +111,39 @@ jobs:
     - name: Status command
       run: tools/host/setup.sh --status
 
+    - name: Set a host password
+      # A placeholder, with a quote in it to check the file's quoting.
+      run: |
+        printf '%s\n' 'placeholder "pass"' | tools/host/setup.sh --set-password
+        test "$(sudo stat -c '%a %U' /etc/gambit-server/password.env)" = "600 root"
+        journalctl -u gambit-server --no-pager | grep 'Password: required to join'
+        pid="$(systemctl show -p MainPID --value gambit-server)"
+        if tr '\0' ' ' < "/proc/$pid/cmdline" | grep -q placeholder; then echo "password on the command line"; exit 1; fi
+        if systemctl show gambit-server | grep -q placeholder; then echo "password in the unit"; exit 1; fi
+        tools/host/setup.sh --status | grep 'Password: set'
+
+    - name: An update keeps the password
+      run: |
+        tools/host/setup.sh
+        sudo test -e /etc/gambit-server/password.env
+        # This start's log only: the one before it said something too.
+        pid="$(systemctl show -p MainPID --value gambit-server)"
+        journalctl _PID="$pid" --no-pager | grep 'Password: required to join'
+
+    - name: Remove the password
+      run: |
+        tools/host/setup.sh --remove-password
+        sudo test ! -e /etc/gambit-server/password.env
+        # This start's log only: the one before it said something too.
+        pid="$(systemctl show -p MainPID --value gambit-server)"
+        journalctl _PID="$pid" --no-pager | grep 'Password: none'
+
     - name: Uninstall
       run: |
         tools/host/setup.sh --uninstall
         if systemctl is-active --quiet gambit-server; then echo "still active"; exit 1; fi
         test ! -e /etc/systemd/system/gambit-server.service
+        sudo test ! -e /etc/gambit-server
         test ! -e /opt/gambit-server
         if getent passwd gambit; then echo "user still there"; exit 1; fi
         if sudo ss -lunp | grep ':1234 '; then echo "port still bound"; exit 1; fi

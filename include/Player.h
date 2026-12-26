@@ -119,6 +119,8 @@ struct Player : public Animatable {
   float intangibleMs = 0.0f;   // cannot be hit
   float hiddenMs = 0.0f;       // enemies cannot target
   float speedMult = 1.0f;      // mirrored so prediction matches the server
+  // A crewmate's speed-up outside Haste (MILES' ssh keys), while it lasts.
+  float speedBoost = 0.0f, speedBoostMs = 0.0f;
   uint8_t stateFlags = 0;      // PlayerFlags, mirrored
   uint8_t resource = 0;        // kit meter (0-255)
   // Scratch state for the active kit (meaning is per character).
