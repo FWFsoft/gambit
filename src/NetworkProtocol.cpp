@@ -1426,6 +1426,138 @@ HelpPingPacket deserializeHelpPing(const uint8_t* data, size_t size) {
   return packet;
 }
 
+std::vector<uint8_t> serialize(const TerminalKeyPacket& packet) {
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint8(buffer, packet.key);
+  writeUint8(buffer, packet.walkKeys);
+  writeUint32(buffer, packet.sequence);
+  writeUint32(buffer, packet.hoverAllyId);
+  assert(buffer.size() == TERMINAL_KEY_BYTES);
+  return buffer;
+}
+
+TerminalKeyPacket deserializeTerminalKey(const uint8_t* data, size_t size) {
+  assert(size >= TERMINAL_KEY_BYTES);
+  assert(data[0] == static_cast<uint8_t>(PacketType::TerminalKey));
+  (void)size;
+  TerminalKeyPacket packet;
+  packet.key = data[1];
+  packet.walkKeys = data[2];
+  packet.sequence = readUint32(data + 3);
+  packet.hoverAllyId = readUint32(data + 7);
+  return packet;
+}
+
+namespace {
+void writeText(std::vector<uint8_t>& buffer, const std::string& text) {
+  assert(text.size() <= TERMINAL_TEXT_MAX);
+  writeUint8(buffer, static_cast<uint8_t>(text.size()));
+  buffer.insert(buffer.end(), text.begin(), text.end());
+}
+// Reads forward through a message; `ok` goes false at the first thing that
+// is not there, and stays false.
+struct TextReader {
+  const uint8_t* data;
+  size_t size;
+  size_t at = 1;
+  bool ok = true;
+  bool has(size_t n) { return ok = ok && at + n <= size; }
+  uint8_t u8() { return has(1) ? data[at++] : 0; }
+  uint32_t u32() {
+    if (!has(4)) return 0;
+    at += 4;
+    return readUint32(data + at - 4);
+  }
+  std::string text() {
+    const size_t n = u8();
+    if (n > TERMINAL_TEXT_MAX) ok = false;
+    if (!has(n)) return "";
+    at += n;
+    return std::string(reinterpret_cast<const char*>(data + at - n), n);
+  }
+};
+}  // namespace
+
+std::vector<uint8_t> serialize(const TerminalStatePacket& packet) {
+  assert(packet.firewalls.size() <= TERMINAL_FIREWALLS_MAX);
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint32(buffer, packet.playerId);
+  writeUint32(buffer, packet.ackSequence);
+  for (uint8_t v : {packet.open, packet.channel, packet.flags, packet.searching,
+                    packet.fizzled, packet.offGhost, packet.validLength,
+                    packet.outOfRange}) {
+    writeUint8(buffer, v);
+  }
+  writeUint8(buffer, static_cast<uint8_t>(packet.streak & 0xFF));
+  writeUint8(buffer, static_cast<uint8_t>(packet.streak >> 8));
+  for (const std::string* text :
+       {&packet.target, &packet.body, &packet.ghost, &packet.goesTo,
+        &packet.message, &packet.query}) {
+    writeText(buffer, *text);
+  }
+  writeUint8(buffer, static_cast<uint8_t>(packet.firewalls.size()));
+  for (uint32_t id : packet.firewalls) writeUint32(buffer, id);
+  return buffer;
+}
+
+bool deserialize(const uint8_t* data, size_t size, TerminalStatePacket& out) {
+  if (size < 1 || data[0] != static_cast<uint8_t>(PacketType::TerminalState)) {
+    return false;
+  }
+  TextReader in{data, size};
+  out.playerId = in.u32();
+  out.ackSequence = in.u32();
+  for (uint8_t* v :
+       {&out.open, &out.channel, &out.flags, &out.searching, &out.fizzled,
+        &out.offGhost, &out.validLength, &out.outOfRange}) {
+    *v = in.u8();
+  }
+  out.streak = in.u8();
+  out.streak = static_cast<uint16_t>(out.streak | in.u8() << 8);
+  for (std::string* text : {&out.target, &out.body, &out.ghost, &out.goesTo,
+                            &out.message, &out.query}) {
+    *text = in.text();
+  }
+  const size_t count = in.u8();
+  out.firewalls.clear();
+  for (size_t i = 0; in.ok && i < count; i++) out.firewalls.push_back(in.u32());
+  return in.ok && in.at == size && count <= TERMINAL_FIREWALLS_MAX &&
+         out.validLength <= out.body.size();
+}
+
+std::vector<uint8_t> serialize(const TerminalNamesPacket& packet) {
+  assert(packet.names.size() <= TERMINAL_NAMES_MAX);
+  std::vector<uint8_t> buffer;
+  writeUint8(buffer, static_cast<uint8_t>(packet.type));
+  writeUint8(buffer, static_cast<uint8_t>(packet.names.size()));
+  for (const auto& n : packet.names) {
+    writeUint32(buffer, n.id);
+    writeUint8(buffer, n.enemy);
+    writeText(buffer, n.name);
+  }
+  return buffer;
+}
+
+bool deserialize(const uint8_t* data, size_t size, TerminalNamesPacket& out) {
+  if (size < 1 || data[0] != static_cast<uint8_t>(PacketType::TerminalNames)) {
+    return false;
+  }
+  TextReader in{data, size};
+  const size_t count = in.u8();
+  if (count > TERMINAL_NAMES_MAX) return false;
+  out.names.clear();
+  for (size_t i = 0; in.ok && i < count; i++) {
+    TerminalNamesPacket::Name n;
+    n.id = in.u32();
+    n.enemy = in.u8();
+    n.name = in.text();
+    out.names.push_back(std::move(n));
+  }
+  return in.ok && in.at == size;
+}
+
 std::vector<uint8_t> serialize(const CombatLogPacket& packet) {
   std::vector<uint8_t> buffer;
   writeUint8(buffer, static_cast<uint8_t>(packet.type));

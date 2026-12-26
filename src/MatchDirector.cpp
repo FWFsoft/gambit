@@ -585,7 +585,16 @@ void MatchDirector::fillCrew() {
 
     auto candidates = charactersForRole(role);
     candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
-                                    [](uint32_t c) { return !Arena::isOnRoster(c); }),
+                                    [](uint32_t c) {
+                                      // A CPU MILES does not yet keep up
+                                      // with Isaac (miles-kit.md): he is
+                                      // for players. So is Judas: the role
+                                      // screen promises Mina for an empty
+                                      // Striker seat.
+                                      return !Arena::isOnRoster(c) ||
+                                             c == Arena::CharacterId::Miles ||
+                                             c == Arena::CharacterId::Judas;
+                                    }),
                      candidates.end());
     if (candidates.empty()) continue;
     const auto index =

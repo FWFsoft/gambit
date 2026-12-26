@@ -44,6 +44,10 @@ invite to their Tailscale network and the address of their server.
    starts by itself when four players have locked in; until then the screen
    says how many are still needed.
 
+   If the host has a password, a box asks for it. Type it and press Enter.
+   If it is wrong the box comes back; you do not have to restart the game.
+   A password needs a keyboard: a controller cannot type it.
+
    If the host does not answer, a line under the modes says so: check the
    address in Settings, start the host, then pick Direct again. You do not
    have to restart the game.

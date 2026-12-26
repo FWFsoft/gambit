@@ -535,6 +535,9 @@ class Simulation {
       bot.lastAttackCooldownMs = me.cooldownMs[0];
     }
     sendPacket(bot.id, serialize(input));
+    for (const TerminalKeyPacket& key : bot.pilot.terminalKeys()) {
+      sendPacket(bot.id, serialize(key));
+    }
     if (bot.pilot.interactRequest() != 0) {
       ObjectiveInteractPacket interact;
       interact.objectiveId = bot.pilot.interactRequest();

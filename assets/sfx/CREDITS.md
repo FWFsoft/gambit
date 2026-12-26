@@ -12,3 +12,7 @@ own sound design.
 `help_ping_1.ogg` (the crew's "I need help" call) is synthesised by
 `tools/sfx/make_help_ping.sh` from sine tones; it is original to this
 project and owes no credit.
+
+`slam_1.ogg` (the Iron Juggernaut's fists in his reveal) is built by
+`tools/sfx/make_slam.sh` from tones, noise and one Kenney clip already listed
+above (CC0). A placeholder.

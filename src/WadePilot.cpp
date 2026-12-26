@@ -2,6 +2,7 @@
 #include "WadePilot.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 #include "ArenaData.h"
@@ -415,9 +416,11 @@ void WadePilot::decide(const Player& me,
           best = i;
         }
       }
-      press(best == 0 ? sQ : best == 1 ? sW : sE,
-            std::string("stool: take ") +
-                callName(wadeOffered(me.propX, best)));
+      press(
+          best == 0   ? sQ
+          : best == 1 ? sW
+                      : sE,
+          std::string("stool: take ") + callName(wadeOffered(me.propX, best)));
     }
     return;
   }
@@ -572,7 +575,8 @@ void WadePilot::decide(const Player& me,
       const float d = std::max(1.0f, dist(me.x, me.y, t.x, t.y));
       const float reach = std::clamp(d - t.radius - 40.0f, 0.0f, 110.0f);
       aimAt(me.x + (t.x - me.x) / d * reach, me.y + (t.y - me.y) / d * reach);
-      if (press(sD, "footwork: close the gap")) stepLockUntilMs = nowMs + 450.0f;
+      if (press(sD, "footwork: close the gap"))
+        stepLockUntilMs = nowMs + 450.0f;
     }
     return;
   }
@@ -588,7 +592,8 @@ void WadePilot::decide(const Player& me,
   if (tactics && !final && !spent && slotReady(me, sR) &&
       nowMs >= pressLockUntilMs && tEdge <= 100.0f &&
       (bossy || packNear >= 4 || t.maxHealth >= FINAL_ROUND_HEALTH)) {
-    if (press(sR, "final round: a damage window (boss, big pack or big target)"))
+    if (press(sR,
+              "final round: a damage window (boss, big pack or big target)"))
       pressLockUntilMs = nowMs + 400.0f;
     return;
   }
@@ -630,8 +635,7 @@ void WadePilot::decide(const Player& me,
   const bool powerProc =
       (procs & (WADE_PROC_POWER_HARD | WADE_PROC_POWER_FREE)) != 0;
   const bool powerOK = (onTop || freeShot) && slotReady(me, sF) &&
-                       gas >= W::POWER_GAS &&
-                       tEdge <= W::POWER_REACH - 6.0f;
+                       gas >= W::POWER_GAS && tEdge <= W::POWER_REACH - 6.0f;
   if (powerOK && !midPlan) {
     const char* why = nullptr;
     if (powerProc && (onTop || freeShot))
@@ -659,10 +663,14 @@ void WadePilot::decide(const Player& me,
   // stacks.
   int nextAdds = 0;
   {
-    const std::vector<Punch>& seq =
-        midPlan ? planSeq : std::vector<Punch>(callDef(call).seq.begin(),
-                                               callDef(call).seq.begin() +
-                                                   callDef(call).length);
+    // One CallDef: each callDef() call returns its own array, so taking
+    // begin() from one and begin() + length from another made a garbage
+    // range (std::length_error from the vector constructor).
+    const CallDef def = callDef(call);
+    assert(def.length >= 0 && def.length <= static_cast<int>(def.seq.size()));
+    const std::vector<Punch> callSeq(def.seq.begin(),
+                                     def.seq.begin() + def.length);
+    const std::vector<Punch>& seq = midPlan ? planSeq : callSeq;
     const size_t at = midPlan ? planIdx : 0;
     if (at < seq.size()) {
       if (seq[at] == BJ) nextAdds = W::BODY_JAB_WORN;
@@ -693,8 +701,8 @@ void WadePilot::decide(const Player& me,
   // The pack is in the arc: a hook.
   if (hookCount >= 3 || (hookCount >= 2 && gas >= 70.0f)) {
     if (canThrow(H) && !(planIdx > 0 && planIsCall && planSeq[planIdx] != H)) {
-      const bool next = planIdx > 0 && planIdx < planSeq.size() &&
-                        planSeq[planIdx] == H;
+      const bool next =
+          planIdx > 0 && planIdx < planSeq.size() && planSeq[planIdx] == H;
       if (!next) clearPlan();
       throwAt(H, hookX, hookY,
               next ? "combo: " + planName : "hook: the pack in the arc");
@@ -791,8 +799,8 @@ void WadePilot::decide(const Player& me,
   planIsCall = isCall;
   planWindowMs = nowMs + COMBO_WINDOW_MS;
   const Punch first = seq[0];
-  const std::string rule = "combo: " + seqName(seq) +
-                           (isCall ? " (the call)" : " (no call yet)");
+  const std::string rule =
+      "combo: " + seqName(seq) + (isCall ? " (the call)" : " (no call yet)");
   const bool sent = first == H ? throwAt(H, hookCount > 0 ? hookX : t.x,
                                          hookCount > 0 ? hookY : t.y, rule)
                                : throwAt(first, t.x, t.y, rule);

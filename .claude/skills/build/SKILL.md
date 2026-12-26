@@ -27,6 +27,11 @@ If CMake fails:
 - On macOS: `brew install cmake sdl2 enet spdlog`
 - On Linux: `sudo apt-get install cmake libsdl2-dev libenet-dev libspdlog-dev`
 
+If the vcpkg install fails on a `groot` feature (an old vcpkg checkout): use a
+vcpkg at the commit CI pins (`vcpkgGitCommitId` in `.github/workflows/build.yml`)
+via `VCPKG_ROOT`, or build with `sh scripts/build.sh -DGAMBIT_WITH_GROOT=OFF`.
+See "Which vcpkg" in README.md.
+
 If make fails:
 - Check for compilation errors in the output
 - Ensure C++17 compiler is available

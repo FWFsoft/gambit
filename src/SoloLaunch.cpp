@@ -1,5 +1,6 @@
 #include "SoloLaunch.h"
 
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -7,6 +8,7 @@
 #include "HomeScreen.h"
 #include "Logger.h"
 #include "LobbyScreen.h"
+#include "transport/PasswordAuth.h"
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -19,8 +21,12 @@ extern char** environ;
 
 namespace {
 
+// `password`: handed to the new client in its environment as
+// GAMBIT_JOIN_PASSWORD (PasswordAuth::takeJoinPassword reads and removes it).
+// Never in the arguments: a process list shows those.
 bool startClientWith(const std::vector<std::string>& given,
-                     const std::string& what) {
+                     const std::string& what,
+                     const std::string& password = std::string()) {
   // Admin mode set with --admin (not in settings.ini) follows the relaunch.
   std::vector<std::string> arguments = given;
   if (AdminMode::enabled()) arguments.push_back("--admin");
@@ -49,12 +55,28 @@ bool startClientWith(const std::vector<std::string>& given,
                      L'\0');
   MultiByteToWideChar(CP_UTF8, 0, line.c_str(), -1, wline.data(),
                       static_cast<int>(wline.size()));
+  // The child inherits our environment: the password is in it only for the
+  // moment CreateProcessW takes its copy.
+  if (!password.empty()) {
+    std::wstring wpw(static_cast<size_t>(MultiByteToWideChar(
+                         CP_UTF8, 0, password.c_str(), -1, nullptr, 0)),
+                     L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, password.c_str(), -1, wpw.data(),
+                        static_cast<int>(wpw.size()));
+    SetEnvironmentVariableW(L"GAMBIT_JOIN_PASSWORD", wpw.c_str());
+    SecureZeroMemory(wpw.data(), wpw.size() * sizeof(wchar_t));
+  }
   // CreateProcessW may write to the command line: a mutable buffer.
   STARTUPINFOW si{};
   si.cb = sizeof(si);
   PROCESS_INFORMATION pi{};
-  if (!CreateProcessW(exe.c_str(), wline.data(), nullptr, nullptr, FALSE, 0,
-                      nullptr, nullptr, &si, &pi)) {
+  const BOOL created = CreateProcessW(exe.c_str(), wline.data(), nullptr,
+                                      nullptr, FALSE, 0, nullptr, nullptr,
+                                      &si, &pi);
+  if (!password.empty()) {
+    SetEnvironmentVariableW(L"GAMBIT_JOIN_PASSWORD", nullptr);
+  }
+  if (!created) {
     Logger::error(what + ": CreateProcessW failed, error " +
                   std::to_string(GetLastError()));
     return false;
@@ -70,9 +92,23 @@ bool startClientWith(const std::vector<std::string>& given,
   std::vector<char*> argv;
   for (std::string& a : args) argv.push_back(a.data());
   argv.push_back(nullptr);
+  // Our environment, with the password added for the new client only.
+  std::vector<std::string> envStrings;
+  std::vector<char*> envp;
+  if (!password.empty()) {
+    for (char** e = environ; e && *e; ++e) {
+      if (std::strncmp(*e, "GAMBIT_JOIN_PASSWORD=", 21) != 0) {
+        envStrings.push_back(*e);
+      }
+    }
+    envStrings.push_back("GAMBIT_JOIN_PASSWORD=" + password);
+    for (std::string& e : envStrings) envp.push_back(e.data());
+    envp.push_back(nullptr);
+  }
   pid_t pid = 0;
-  const int rc =
-      posix_spawn(&pid, argv[0], nullptr, nullptr, argv.data(), environ);
+  const int rc = posix_spawn(&pid, argv[0], nullptr, nullptr, argv.data(),
+                             password.empty() ? environ : envp.data());
+  for (std::string& e : envStrings) PasswordAuth::wipe(e.data(), e.size());
   if (rc != 0) {
     Logger::error(what + ": could not start " + HomeScreen::selfPath);
     return false;
@@ -92,6 +128,8 @@ bool startTrainingClient() {
   return startClientWith(LobbyScreen::trainingArguments(), "Training");
 }
 
-bool startDirectClient(const std::string& address) {
-  return startClientWith(LobbyScreen::directArguments(address), "Direct");
+bool startDirectClient(const std::string& address,
+                       const std::string& password) {
+  return startClientWith(LobbyScreen::directArguments(address), "Direct",
+                         password);
 }

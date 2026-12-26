@@ -12,13 +12,17 @@ Install required dependencies:
 
 **macOS (Homebrew)**:
 ```bash
-brew install cmake sdl2 enet spdlog
+brew install cmake sdl2 enet spdlog libsodium
 ```
 
 **Linux (Ubuntu/Debian)**:
 ```bash
-sudo apt-get install cmake libsdl2-dev libenet-dev libspdlog-dev
+sudo apt-get install cmake libsdl2-dev libenet-dev libspdlog-dev libsodium-dev
 ```
+
+The vcpkg build (the default in CI and the skills) compiles libsodium from
+source; on macOS that needs `brew install autoconf autoconf-archive automake
+libtool`. Without vcpkg, CMake finds the system libsodium with pkg-config.
 
 ### Building and Running
 
@@ -46,6 +50,16 @@ No developer-specific vcpkg location is assumed and nothing is auto-installed.
 System dependencies must satisfy **all** native `find_package`/library checks
 in `CMakeLists.txt` (the prerequisite examples above are not an exhaustive
 package list); vcpkg dependencies are listed in `vcpkg.json`.
+
+**Which vcpkg.** The native build needs a vcpkg new enough that
+`behaviortree-cpp` has the `groot` feature (`GAMBIT_WITH_GROOT`, on by
+default). CI pins one: see `vcpkgGitCommitId` in `.github/workflows/build.yml`.
+An older checkout fails at the manifest install with a `groot` feature error.
+Either use a checkout at that commit (a separate worktree keeps your main
+clone untouched, `git -C /path/to/vcpkg worktree add --detach ../vcpkg-gambit
+<commit> && ../vcpkg-gambit/bootstrap-vcpkg.sh`) and
+`VCPKG_ROOT=../vcpkg-gambit make build`, or build without the Groot2
+publisher: `sh scripts/build.sh -DGAMBIT_WITH_GROOT=OFF`.
 
 Changing between toolchains, or between toolchain and system dependencies,
 requires `make clean` first. This removes **all of `build/`**, including its
@@ -481,6 +495,7 @@ When adding features:
 
 - **Tiger Style**: https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md
 - **ENet**: http://enet.bespin.org/
+- **libsodium** (host password): https://doc.libsodium.org/
 - **SDL2**: https://www.libsdl.org/
 - **Tiled**: https://www.mapeditor.org/
 - **Aseprite**: https://www.aseprite.org/
