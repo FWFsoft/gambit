@@ -273,6 +273,13 @@ void test_WhiffCostsMomentum() {
   assert(w.gas() < 100.0f);
   assert(w.momentum() <= -W::MOMENTUM_WHIFF + 0.5f);
   assert(w.note("punch.whiffs") == 1.0f);
+  // Each punch is booked by name, as a hit or a whiff.
+  assert(w.note("whiff.jab") == 1.0f && w.note("hit.jab") == 0.0f);
+  w.foe(60.0f, 0.0f);
+  w.run(1000.0f);  // the jab's GCD and lock
+  w.press(Wb);
+  assert(w.note("hit.cross") == 1.0f && w.note("whiff.cross") == 0.0f);
+  assert(std::abs(w.note("gas.spent") - (W::JAB_GAS + W::CROSS_GAS)) < 0.01f);
   std::cout << "  WhiffCostsMomentum ok\n";
 }
 
@@ -398,6 +405,7 @@ void test_LiverShotCashesWornDown() {
     // Crits and armour aside, the stacks show in the hit.
     assert(dealt >= expect * 0.6f && dealt <= expect * 2.5f);
     assert(w.note("liver.stacksCashed") == static_cast<float>(stacks));
+    assert(w.note("liver.empty") == (stacks == 0 ? 1.0f : 0.0f));
   }
   // Fall-off: lay 2, wait past 8 s, cash 0.
   World w;

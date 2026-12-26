@@ -45,6 +45,26 @@ enum Punch : uint8_t { None = 0, J, C, H, BJ, BC, L };
 
 bool isHead(Punch p) { return p == J || p == C || p == H; }
 
+// A punch's name in the sim's kit counts (None: the Power Shot).
+const char* punchKey(Punch p) {
+  switch (p) {
+    case J:
+      return "jab";
+    case C:
+      return "cross";
+    case H:
+      return "hook";
+    case BJ:
+      return "bodyJab";
+    case BC:
+      return "bodyCross";
+    case L:
+      return "liver";
+    default:
+      return "power";
+  }
+}
+
 // The corner's calls (Arena::Tuning::WadeCall), as punch sequences.
 struct CallDef {
   std::array<Punch, 3> seq;
@@ -430,6 +450,7 @@ class WadeKit : public Kit {
     }
     s.countCooldownMs = std::max(0.0f, s.countCooldownMs - dtMs);
     if (s.down) {
+      sys.kitNote(self.id, "count.downSeconds", secs);
       countTick(sys, self, s, dtMs);
       mirror(self, s);
       return;
@@ -441,6 +462,7 @@ class WadeKit : public Kit {
     if (inCombat && !s.sitting) {
       s.roundClockMs += dtMs;
       sys.kitNote(self.id, "round.combatSeconds", secs);
+      sys.kitNote(self.id, "round.fatigueSeconds", fatigue(s) * secs);
     }
     if (s.finalMs > 0.0f && s.finalMs <= dtMs)
       sys.kitSpan(self.id, ULT, false, "ran out");
@@ -450,6 +472,8 @@ class WadeKit : public Kit {
     s.counterMs = std::max(0.0f, s.counterMs - dtMs);
 
     // Gas.
+    if (s.sitting) sys.kitNote(self.id, "corner.stoolSeconds", secs);
+    if (s.gas >= W::GAS_MAX) sys.kitNote(self.id, "gas.fullSeconds", secs);
     if (!s.guarding && !s.sitting) {
       const float regen =
           W::GAS_REGEN * (1.0f - W::FATIGUE_GAS_REGEN_CUT * fatigue(s));
@@ -608,6 +632,7 @@ class WadeKit : public Kit {
   float land(AbilitySystem& sys, Player& self, State& s, Punch p,
              const Enemy& on, bool& calledDone, bool finisher = false) {
     calledDone = false;
+    sys.kitNote(self.id, std::string("hit.") + punchKey(p));
     const float now = sys.nowMs();
     float mult = 1.0f;
     if (finisher) {
@@ -678,8 +703,9 @@ class WadeKit : public Kit {
   }
 
   // A finisher that misses still breaks no combination.
-  void whiff(AbilitySystem& sys, Player& self, State& s,
+  void whiff(AbilitySystem& sys, Player& self, State& s, Punch p,
              bool finisher = false) {
+    sys.kitNote(self.id, std::string("whiff.") + punchKey(p));
     if (!finisher) s.seq.clear();
     addMomentum(s, -W::MOMENTUM_WHIFF);
     sys.kitNote(self.id, "punch.whiffs");
@@ -689,7 +715,11 @@ class WadeKit : public Kit {
   void paw(AbilitySystem& sys, Player& self, State& s) {
     self.castVariant = Arena::WadeForm::Paw;
     Enemy* target = sys.findEnemy(self.castTargetId);
-    if (!target || target->state == EnemyState::Dead) return;
+    if (!target || target->state == EnemyState::Dead) {
+      sys.kitNote(self.id, "whiff.paw");
+      return;
+    }
+    sys.kitNote(self.id, "hit.paw");
     const float d = dist(self.x, self.y, target->x, target->y);
     const float dx = (target->x - self.x) / std::max(1.0f, d);
     const float dy = (target->y - self.y) / std::max(1.0f, d);
@@ -731,6 +761,7 @@ class WadeKit : public Kit {
         return;
     }
     self.castVariant = form;
+    sys.kitNote(self.id, "gas.spent", std::min(s.gas, gasFor(s, p)));
     s.gas = std::max(0.0f, s.gas - gasFor(s, p));
     if (p == J) s.stepCharges = std::min(W::STEP_CHARGES, s.stepCharges + 1);
     sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, reach,
@@ -738,7 +769,7 @@ class WadeKit : public Kit {
                 p == C || p == BC);
     Enemy* target = punchTarget(sys, self, ctx.dirX, ctx.dirY, reach);
     if (!target) {
-      whiff(sys, self, s, p == L);
+      whiff(sys, self, s, p, p == L);
       return;
     }
     using namespace Arena::Tuning;
@@ -769,6 +800,7 @@ class WadeKit : public Kit {
           s.worn.erase(it);
       }
       sys.kitNote(self.id, "liver.stacksCashed", static_cast<float>(stacks));
+      if (stacks == 0) sys.kitNote(self.id, "liver.empty");
       if (left > 0)
         sys.kitNote(self.id, "liver.stacksLeft", static_cast<float>(left));
       sys.applyToEnemy(*target, EffectType::Slow, W::LIVER_SLOW_STACKS, self.id,
@@ -808,6 +840,7 @@ class WadeKit : public Kit {
     s.rearHook = !s.rearHook;
     self.castVariant =
         s.rearHook ? Arena::WadeForm::RearHook : Arena::WadeForm::LeadHook;
+    sys.kitNote(self.id, "gas.spent", std::min(s.gas, gasFor(s, H)));
     s.gas = std::max(0.0f, s.gas - gasFor(s, H));
     sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
                 W::HOOK_ARC_DEGREES, VfxTheme::Steel, self.id, s.rearHook);
@@ -821,7 +854,7 @@ class WadeKit : public Kit {
           hit.push_back(enemy.id);
         });
     if (hit.empty()) {
-      whiff(sys, self, s);
+      whiff(sys, self, s, H);
       return;
     }
     // The nearest first, up to five (ten on the 1-2-3's last hook).
@@ -840,6 +873,7 @@ class WadeKit : public Kit {
     }
     bool called = false;
     float mult = land(sys, self, s, H, *sys.findEnemy(hit[0]), called);
+    sys.kitNote(self.id, "hook.enemiesHit", static_cast<float>(hit.size()));
     if (called && oneTwoThree) {
       mult *= W::COMBO_123_HOOK_DAMAGE;
       sys.kitNote(self.id, "combo.123.hookTargets",
@@ -869,6 +903,7 @@ class WadeKit : public Kit {
       harder = true;
       sys.kitNote(self.id, "proc.spent.jab");
     }
+    sys.kitNote(self.id, "gas.spent", std::min(s.gas, W::POWER_GAS));
     s.gas = std::max(0.0f, s.gas - W::POWER_GAS);
     self.castVariant = Arena::WadeForm::Uppercut;
     // Planted for the wind-up.
@@ -890,7 +925,7 @@ class WadeKit : public Kit {
           sp->fxSlash(me->x, me->y, dirX, dirY, W::POWER_REACH, 40.0f,
                       VfxTheme::Fire, me->id);
           if (!target) {
-            whiff(*sp, *me, st, /*finisher=*/true);
+            whiff(*sp, *me, st, None, /*finisher=*/true);
             return;
           }
           bool called = false;
@@ -955,6 +990,9 @@ class WadeKit : public Kit {
 
   void sit(AbilitySystem& sys, Player& self, State& s) {
     self.castVariant = Arena::WadeForm::Sit;
+    // The round he is ending: how long it ran, and how tired it left him.
+    sys.kitNote(self.id, "round.secondsAtSit", s.roundClockMs / 1000.0f);
+    sys.kitNote(self.id, "round.fatigueAtSit", fatigue(s));
     s.sitting = true;
     s.ticksLeft = W::CORNER_TICKS;
     s.ticksLanded = 0;
