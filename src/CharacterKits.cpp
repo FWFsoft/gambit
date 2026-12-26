@@ -37,6 +37,7 @@ using Arena::CharacterId::Nyx;
 using Arena::CharacterId::Presidente;
 using Arena::CharacterId::Suds;
 using Arena::CharacterId::Volgore;
+using Arena::CharacterId::Judas;
 using Arena::CharacterId::Wade;
 using Arena::CharacterId::Zephyr;
 
@@ -7926,6 +7927,8 @@ std::unique_ptr<Kit> makeKit(uint32_t characterId) {
       return std::make_unique<NyxKit>();
     case Wade:
       return makeWadeKit(); // src/WadeKit.cpp
+    case Judas:
+      return makeJudasKit(); // src/JudasKit.cpp
     case Presidente:
       return std::make_unique<PresidenteKit>();
     case Arena::CharacterId::Fagan:

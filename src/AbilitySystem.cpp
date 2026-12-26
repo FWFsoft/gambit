@@ -442,6 +442,10 @@ void AbilitySystem::onEnemyDied(const Enemy& enemy, uint32_t killerId) {
   }
   // Before its effects go: some infusions read what it carried.
   Infusions::onEnemyDied(*this, enemy, killerId);
+  for (auto& [id, player] : players) {
+    if (player.characterId == 0) continue;
+    if (Kit* kit = kitFor(player)) kit->onEnemyDying(*this, player, enemy);
+  }
   effectManager->clearEntity(enemy.id, true);
   for (auto& [id, player] : players) {
     if (player.characterId == 0) continue;
@@ -3006,6 +3010,31 @@ void AbilitySystem::runTimers() {
     ActingAs as(acting, timer.actor);
     timer.fn();
   }
+}
+
+int AbilitySystem::destroyEnemyProjectiles(float x, float y, float radius,
+                                           float dirX, float dirY,
+                                           float halfAngleDeg) {
+  int cut = 0;
+  for (size_t i = 0; i < projectiles.size();) {
+    const Projectile& p = projectiles[i];
+    if (!p.fromEnemy ||
+        !Ground::inCone(x, y, dirX, dirY, radius, halfAngleDeg * DEG_TO_RAD,
+                        p.x, p.y, p.radius, 0.0f)) {
+      i++;
+      continue;
+    }
+    GameEventPacket end;
+    end.kind = GameEventKind::ProjectileEnd;
+    end.extraId = p.id;
+    end.x = p.x;
+    end.y = p.y;
+    emit(end);
+    fxBurst(p.x, p.y, 24.0f, VfxTheme::Steel);
+    projectiles.erase(projectiles.begin() + static_cast<std::ptrdiff_t>(i));
+    cut++;
+  }
+  return cut;
 }
 
 void AbilitySystem::updateProjectiles(float dtMs) {

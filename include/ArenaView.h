@@ -175,6 +175,15 @@ class ArenaView {
     float since = -100.0f;
   };
   std::unordered_map<uint32_t, WadeView> wadeViews;
+  // Judas: which way the cut in hand will go, and when he last released one.
+  struct JudasView {
+    uint32_t castCount = 0;
+    uint8_t mode = 0;  // last frame's kitMode and kitMeter
+    uint8_t meter = 0;
+    float dirX = 0.0f, dirY = 0.0f;
+    float drawAt = -100.0f;
+  };
+  std::unordered_map<uint32_t, JudasView> judasViews;
   void updateGravonView(const PlayerState& state);
   // The blade alone: stuck in the floor (direction < 0) or on a carrier's
   // back facing `direction`.

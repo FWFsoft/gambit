@@ -21,6 +21,25 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-26: Judas can be picked
+- **Decision:** Judas is on the roster as the second Striker, on hero select
+  and the Heroes page. His portrait is Noah's; the full-body picture is cut out
+  of Noah's splash art until there is a finished one. An empty Striker seat is
+  still filled by a CPU Mina. A long passive now pushes the divider on the
+  select sheet down instead of printing over it.
+- **Pillars:** Creative Builds: a second way to play the Striker, built on
+  timing and stored wounds instead of a bouncing ball. Clarity: the role screen
+  says "Mina (CPU)" for an empty seat, so the server must not send Judas.
+- **Why:** Noah asked for him to be selectable. His CPU pilot won as often as
+  Mina (38 of 40 runs each), so CPU crews could use him later; the role screen
+  would have to say which of the two is coming. The hero's story is left for
+  Noah to write.
+- **Status:** Selectable: accepted (requested by a human). The CPU seat staying
+  Mina: Built, needs review
+- **Where:** `src/ArenaData.cpp` (`isOnRoster`), `src/MatchDirector.cpp`
+  (`fillCrew`), `src/UISystem.cpp`, `assets/portraits/Judas.png`,
+  `assets/previews/Judas.png`
+
 ## 2026-12-25: Training runs offline (checked, nothing to build)
 - **Decision:** no code change. Training from the lobby already runs with no
   server and no network: a client that finds no server on this machine runs
@@ -174,6 +193,66 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `src/UISystem.cpp`, `src/PresentationLayer.cpp`, `src/TileRenderer.cpp`,
   `src/imgui_backends/` (viewport and mouse offset), `tests/test_letterbox.cpp`
 
+## 2026-12-25: Judas's CPU pilot uses all of his buttons
+- **Decision:** no numbers changed, only when the pilot presses. Parting Heaven
+  when an enemy shot is coming at him (let go once it is in reach) or three
+  enemies stand in front. Drift to leave danger in the middle of a technique,
+  if the step is 60 px or more. Unmoved when a blow aimed at him lands within
+  1.35 s; it used to wait for two at once, or one below half health.
+- **Pillars:** Creative Builds: the sim now measures the whole kit. Comradery:
+  cutting shots down protects whoever stands behind him. Crunch and Clarity:
+  neutral.
+- **Why:** over 40 runs the old pilot never chose Parting Heaven or Drift, and
+  rarely Unmoved. Every button is now pressed in every run. His damage did not
+  move beyond noise (279 +-11 to 271 +-4 a second), and neither did deaths.
+  Against Mina in the same seat and crew (215 +-6), he does about a quarter
+  more damage, takes about twice as much, and gives his crew far less: 0.9
+  damage a second added to allies against her 36. Noah
+  kept his numbers as they are: a Striker should out-damage the others.
+- **Status:** His damage: accepted (Noah, 2026-12-26). The pilot's rules: Built,
+  needs review
+- **Where:** `src/JudasPilot.cpp`, `src/CrewBrain.cpp` (`shotComing`),
+  `tests/test_judas_kit.cpp`
+
+## 2026-12-25: Judas has a body in the game
+- **Decision:** his sprite replaces the red capsule, with 13 clips. He holds
+  the loaded stance for as long as he charges, and walks in it. R takes the
+  Dark Blade out, wipes it on his left forearm, raises it, and puts it away as
+  the wounds pay out. The auto drives the hilt in, then swings the sheaths.
+  He faces the way a cut will go from the press to the click, even while he
+  walks another way, and the burst of a release shows for 0.22 s before the
+  next charge covers it. His 14 icons are Noah's.
+- **Pillars:** Clarity: charging, the long sheathe, R and Unmoved each have a
+  pose of their own, and the sheathe and R follow the server's clock, so the
+  click is seen when the damage lands. Creative Builds: neutral.
+- **Why:** the blade is held out from his body in R because it is dark red and
+  vanished against the cape. The fall and the jog's legs are Isaac's takes
+  rather than new ones; the hat, cape and pinned sword make them his. Weakens
+  Clarity a little: he slides if he walks during R, which has no walking clip,
+  and the silhouette check calls him a look-alike of 17 others (Lilith closest,
+  0.80); his red cape and pale hat are what tell him apart.
+- **Status:** Built, needs review
+- **Where:** `tools/sprite_forge/actors/judas.py`, `src/ArenaView.cpp`,
+  `assets/ui/abilities/judas_*.png`, `docs/design/judas-mixamo-list.md`
+
+## 2026-12-25: Judas's blade is a flash; his stance is the wind-up
+- **Decision:** the draw never shows a sword. He charges in a low, wide stance
+  with his fist on the hilt, bursts forward over his front knee, and the blade
+  is already back in the sheath; the game draws the cut as light. Only R,
+  Moment of Silence, shows a blade for longer. Both hands close on the outer
+  sword, the Owl Blade: right on the hilt, left around the top of the sheath.
+  The sheaths sit at his belt, where both hands can reach.
+- **Pillars:** Clarity: the crouch tells allies he is charging, and the flash
+  marks the moment and shape of the hit. Creative Builds: no other hero attacks
+  from a sheathed weapon.
+- **Why:** Noah's review of the first draw: it needed more of an action stance,
+  and being lightning fast is more of the fantasy than a visible slash. The
+  dossier agrees that the swords "normally appear only as flashes". It also
+  said "no stance poses"; this replaces that. Risk to Clarity: with no swing to
+  read, the flash has to match each technique's hit area.
+- **Status:** Direction accepted (Noah). Stance accepted (Noah)
+- **Where:** `tools/sprite_forge/actors/judas.py`, `art/models/Judas.fit.json`
+
 ## 2026-12-24: Ground shapes hit where they are drawn, all of them
 - **Decision:** circles, cones and lines on the ground are drawn lying flat,
   and they hit exactly that flat shape: a radius of r reaches r left and right
@@ -204,6 +283,39 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `include/Ground.h`, `layOnGround` in `include/ArenaDraw.h`,
   `SHIP_*` in `include/ArenaData.h`, `tests/test_ground.cpp`,
   `tests/test_crew_dodge.cpp`
+
+## 2026-12-24: Judas, the Fallen Ronin: all twelve buttons and his auto
+- **Decision:** Judas is playable with the Art of the Draw, every button in
+  Noah's dossier and Shift row, and an auto attack: he strikes with the hilt
+  or the sheathed sword, taking turns, only between techniques, with no
+  Mastery and no global cooldown. Where the design gives no rule, the
+  prototype picks one: Shift+Q also draws, so Shift can stay held; Still Water
+  only works while preparing, and is worth at least a golden draw; Unmoved
+  roots him for 1.5 s, takes 60% off, and a stun or dash ends it with no
+  answer; Drift is refused during Moment of Silence and Unmoved; Parting
+  Heaven has no reflection; Inherit splits what is owed among up to 4 enemies,
+  keeps each owner's name on the damage and never copies it. All his areas lie
+  flat on the ground and are about 15% wider, like the instance crew's.
+- **Pillars:** Comradery: he cashes in allies' wounds and the damage stays
+  theirs, and Parting Heaven covers whoever stands beside him. Creative
+  Builds: any kit that wounds or poisons feeds him. Strategic Crunch: early,
+  golden, late or full is a choice on every cast. Clarity: a draw bar over his
+  head with the golden window marked.
+- **Why:** all damage, ranges and most cooldowns are placeholders; the
+  dossier has none. F's cooldown is 5.5 s, not the 6 s the dossier recommends:
+  6 fits its 8 s cycle with nothing to spare, so one late tick lost a whole
+  Sever. Works against Clarity for now: he has no art, ability icons or wound
+  preview on enemy health bars. Unmoved could tread on Defenders; its long
+  cooldown and root are there for that.
+- **Sims (40 runs a seat, CPU crew, instance route):** in Mina's seat 34 of 40
+  won, 0.98 deaths a run, Judas 273 damage per second. In Zephyr's seat 30 of
+  40 won, 1.50 deaths, 189 damage per second. The usual crew on the same
+  branch wins 73 of 80 with 0.46 deaths, and Mina does 218. So he hits hardest
+  of anyone in her seat and the crew still dies more. Nothing was tuned.
+- **Status:** Built, needs review. The auto is Noah's idea; its numbers are
+  not.
+- **Where:** `src/JudasKit.cpp`, `include/config/JudasConfig.h`,
+  `src/JudasPilot.cpp`, `tests/test_judas_kit.cpp`
 
 ## 2026-12-24: The built rooms are Instance 0 now (Noah's call)
 - **Decision:** every instance run plays `instance0_rooms.tmx`: the game, the

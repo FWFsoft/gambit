@@ -588,9 +588,12 @@ void MatchDirector::fillCrew() {
                                     [](uint32_t c) {
                                       // A CPU MILES does not yet keep up
                                       // with Isaac (miles-kit.md): he is
-                                      // for players.
+                                      // for players. So is Judas: the role
+                                      // screen promises Mina for an empty
+                                      // Striker seat.
                                       return !Arena::isOnRoster(c) ||
-                                             c == Arena::CharacterId::Miles;
+                                             c == Arena::CharacterId::Miles ||
+                                             c == Arena::CharacterId::Judas;
                                     }),
                      candidates.end());
     if (candidates.empty()) continue;

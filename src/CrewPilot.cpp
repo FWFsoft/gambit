@@ -21,6 +21,8 @@ float preferredRange(uint32_t characterId) {
       return 85.0f;
     case Arena::CharacterId::Wade:
       return 60.0f;
+    case Arena::CharacterId::Judas:
+      return 110.0f;
     case Arena::CharacterId::Nolan:
       return 70.0f;
     case Arena::CharacterId::Presidente:
@@ -1554,6 +1556,18 @@ ClientInputPacket CrewPilot::drive(
       zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Judas) {
+      JudasPilot::Sense sense;
+      sense.leaving = dodgeNow;
+      sense.leaveX = goalX;
+      sense.leaveY = goalY;
+      sense.bossId = match.bossId;
+      sense.shot = crew && crew->shotComing(me, JudasPilot::SHOT_SIGHT,
+                                            sense.shotX, sense.shotY);
+      judas.decide(me, enemies, target, sense, input);
+      if (crew && judas.pressedNow()) {
+        crew->notePress(me.id, judas.lastRule(), judas.lastSlot());
+      }
     } else if (me.characterId == Arena::CharacterId::Miles) {
       // MILES types (MilesPilot.h). With no enemy too: a body to raise, or
       // someone to heal between pulls.

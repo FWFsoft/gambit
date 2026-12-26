@@ -11,6 +11,7 @@
 #include "MilesPilot.h"
 #include "NetworkProtocol.h"
 #include "Player.h"
+#include "JudasPilot.h"
 #include "WadePilot.h"
 #include "WalkBlocker.h"
 
@@ -67,6 +68,7 @@ class CrewPilot {
   Orders::Order order;
   std::unique_ptr<WalkBlocker> walkBlocker;
   CrewBrain* brain = nullptr;
+  JudasPilot judas;  // Judas's presses (JudasPilot.h)
   WadePilot wade;  // Wade's presses (WadePilot.h); the walking stays here
   MilesPilot miles;  // MILES' typing (MilesPilot.h)
   std::vector<TerminalKeyPacket> typed;

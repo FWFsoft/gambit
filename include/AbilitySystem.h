@@ -139,6 +139,14 @@ class Kit {
     (void)targetId;
     (void)prevented;
   }
+  // An enemy is dying and its effects are still on it (Judas's Inherit reads
+  // what wounds it carried). Called for every hero, before the hooks below.
+  virtual void onEnemyDying(AbilitySystem& sys, Player& self,
+                            const Enemy& enemy) {
+    (void)sys;
+    (void)self;
+    (void)enemy;
+  }
   // Any enemy died, anywhere on the map (onEnemyDiedNearby is only for
   // players close by). Called once per living or dead player with this kit.
   virtual void onEnemyDiedAnywhere(AbilitySystem& sys, Player& self,
@@ -283,6 +291,8 @@ class Kit {
 std::unique_ptr<Kit> makeKit(uint32_t characterId);
 // Wade, the Boxer (src/WadeKit.cpp, docs/design/wade-kit.md).
 std::unique_ptr<Kit> makeWadeKit();
+// Judas, the Fallen Ronin (src/JudasKit.cpp, docs/design/JUDAS_DOSSIER.md).
+std::unique_ptr<Kit> makeJudasKit();
 // MILES, the Hacker (src/MilesKit.cpp, docs/design/miles-kit.md).
 std::unique_ptr<Kit> makeMilesKit();
 
@@ -648,10 +658,16 @@ class AbilitySystem {
   };
 
   uint32_t spawnProjectile(Projectile spec);
+  // Cuts enemy shots out of the air: every one within `radius` of (x, y) and
+  // inside the arc on the ground (Ground::inCone). They
+  // do not go off. Returns how many. Not from inside a projectile's callback.
+  int destroyEnemyProjectiles(float x, float y, float radius, float dirX,
+                              float dirY, float halfAngleDeg);
   uint32_t spawnZone(Zone spec);
   // A live zone by id (null once it has ended or is ending).
   const Zone* findZone(uint32_t zoneId) const;
   const std::vector<Zone>& allZones() const { return zones; }
+  const std::vector<Projectile>& allProjectiles() const { return projectiles; }
   // End a zone on the next tick (its onEnd runs and clients are told).
   void endZone(uint32_t zoneId);
   void schedule(float delayMs, std::function<void()> fn);
