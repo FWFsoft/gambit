@@ -368,6 +368,15 @@ void testMap(Harness& h) {
       },
       error);
   assert(ok);
+  // The Juggernaut's one beat, his slam: it starts as the camera reaches him
+  // and is over before the camera leaves.
+  const CameraMoments::Moment* shot = table.byIndex(table.indexOf("boss1_reveal"));
+  assert(shot && shot->duration() >= 4.0f && shot->duration() <= 6.0f);
+  assert(shot->cues.size() == 1 && shot->cues[0].name == "slam");
+  const float settles = shot->points[0].travel;
+  const float leaves = settles + shot->points[0].hold;
+  assert(shot->cues[0].at >= settles - 0.2f);
+  assert(shot->cues[0].at + BossReveal::SLAM_SECONDS <= leaves + 0.1f);
   std::cout << "map and moment agree ok\n";
 }
 
