@@ -878,22 +878,18 @@ void ArenaView::drawAbilityBar() {
   struct Tile {
     int slot;
     float x, y, size;
-    bool dim;
   };
   std::vector<Tile> tiles;
-  const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
-                         ImGui::IsKeyDown(ImGuiKey_RightShift) ||
-                         PadState::ltHeld;
   for (int i = 0; i < barCount; i++) {
     const float x = left + i * (slotBox + gap);
     if (!twelve) {
-      tiles.push_back({CLASSIC_BAR[i], x, top, slotBox, false});
+      tiles.push_back({CLASSIC_BAR[i], x, top, slotBox});
       continue;
     }
-    tiles.push_back({TWELVE_BOTTOM[i], x, top, slotBox, false});
+    tiles.push_back({TWELVE_BOTTOM[i], x, top, slotBox});
     if (TWELVE_TOP[i] >= 0) {
       tiles.push_back({TWELVE_TOP[i], x + (slotBox - shiftBox) * 0.5f,
-                       top - shiftBox - 8.0f, shiftBox, !shiftHeld});
+                       top - shiftBox - 8.0f, shiftBox});
     }
   }
 
@@ -1007,13 +1003,13 @@ void ArenaView::drawAbilityBar() {
     dl->AddRectFilled(a, b, IM_COL32(18, 20, 32, 230), 6.0f);
 
     // The icon, if it has one; otherwise its name inside the box, wrapped
-    // to two short lines. The Shift row is dimmed until Shift is held.
+    // to two short lines. Both rows are equally bright: a dark tile
+    // means the ability is not ready.
     Texture* icon = available ? abilityIcon(ability.icon) : nullptr;
     if (icon) {
-      dl->AddImageRounded(
-          (ImTextureID)(intptr_t)icon->getID(), a, b, ImVec2(0.0f, 0.0f),
-          ImVec2(1.0f, 1.0f),
-          tile.dim ? IM_COL32(150, 150, 150, 200) : IM_COL32_WHITE, 6.0f);
+      dl->AddImageRounded((ImTextureID)(intptr_t)icon->getID(), a, b,
+                          ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
+                          IM_COL32_WHITE, 6.0f);
     } else if (available) {
       std::string name = ability.shortName ? ability.shortName : ability.name;
       size_t split = name.find(' ', name.size() / 3);
@@ -4621,11 +4617,8 @@ void ArenaView::drawCompactHud() {
   const float rowT = rowB - tile - gap;
   static const int TOP[cols] = {5, 6, 7, 12, 13, 14};     // Shift+Q W E R D F
   static const int BOTTOM[cols] = {1, 2, 3, -1, 10, 11};  // Q W E (R) D F
-  const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
-                         ImGui::IsKeyDown(ImGuiKey_RightShift) ||
-                         PadState::ltHeld;
 
-  auto drawTile = [&](int slot, ImVec2 a, float size, bool dim) {
+  auto drawTile = [&](int slot, ImVec2 a, float size) {
     ImVec2 b(a.x + size, a.y + size);
     const Arena::AbilityInfo* ability =
         slot >= 0 ? Arena::slotAbility(*kit, slot) : nullptr;
@@ -4647,7 +4640,6 @@ void ArenaView::drawCompactHud() {
            IM_COL32(230, 230, 240, 255), 9.0f,
            ability->shortName ? ability->shortName : ability->name);
     }
-    if (dim) dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 110), 2.0f);
     // Wade's buff-stack badge (top-right corner) on this slot, 0 for none;
     // the cooldown number below steps aside for it.
     int badgeStacks = 0;
@@ -4769,14 +4761,14 @@ void ArenaView::drawCompactHud() {
   };
   for (int i = 0; i < cols; i++) {
     const float x = barX + i * (tile + gap);
-    drawTile(TOP[i], ImVec2(x, rowT), tile, !shiftHeld);
-    drawTile(BOTTOM[i], ImVec2(x, rowB), tile, false);
+    drawTile(TOP[i], ImVec2(x, rowT), tile);
+    drawTile(BOTTOM[i], ImVec2(x, rowB), tile);
   }
   // The ultimate, big, on the bar's left.
   const float big = 48.0f;
   const float bigY = rowT + (2.0f * tile + gap - big) * 0.5f;
   const ImVec2 ultA(barX - 8.0f - big, bigY);
-  drawTile(static_cast<int>(Arena::AbilitySlot::Ultimate), ultA, big, false);
+  drawTile(static_cast<int>(Arena::AbilitySlot::Ultimate), ultA, big);
   // The passive on its right.
   {
     ImVec2 a(barX + barW + 8.0f, bigY), b(a.x + big, a.y + big);

@@ -93,6 +93,20 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/WadeKit.cpp`, `src/AbilitySystem.cpp`,
   `include/config/WadeConfig.h`, `docs/design/wade-kit.md`
 
+## 2026-12-27: The Shift row is as bright as the plain row
+- **Decision:** The top row of the ability bar (Shift with Q W E R D F, or LT
+  on a pad) is drawn at full brightness all the time, for every twelve-slot
+  hero. It no longer dims until Shift is held. A dark tile now means one
+  thing on both rows: the ability is on its own cooldown or waiting on the
+  global cooldown. Replaces "the Shift row dims until Shift is held"
+  (2026-12-01) and "the Shift row lights while LT is held" (2026-12-18).
+- **Pillars:** Clarity serves: ready abilities look ready at a glance.
+  Trades against Clarity: the bar no longer reacts to Shift or LT being
+  held; the key label on each tile still says which row needs it.
+- **Why:** a human's playtest: the dimmed top row looked unusable.
+- **Status:** Accepted (Noah)
+- **Where:** `src/ArenaHud.cpp`
+
 ## 2026-12-27: MILES' ability icons, with ddos on F while breach cools down
 - **Decision:** MILES' twelve buttons, ping and his Flow State passive use the
   human-made icon sheet (15 tiles, cropped square to 128 px like the other
