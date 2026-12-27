@@ -192,7 +192,7 @@ make build
 Then, in separate terminals (one per player):
 
 ```bash
-./build/Client
+./build/Client --connect 127.0.0.1
 ```
 
 Or the dev script, which starts a server and N clients:
@@ -229,8 +229,17 @@ unzip, run `Client.exe`, save the host's address once in Settings, then
 Play, Direct in the lobby).
 Everyone must run the same build.
 
-**Offline.** With no server running and no network, start `Client` with no
-flags: it looks for a server on this machine for under a second, finds none,
+**First launch.** Until `settings.ini` says `tutorial_done=true`, `Client`
+with no flags opens on the title and any press plays the crash and drops you
+into Instance 0 as Wade with a CPU crew, on a server of its own (it does not
+look for one on this machine). Winning that run sets the line, and launches
+open on the home screen from then on. To get home sooner: Esc, Leave to Main
+Menu. Any flag that says where to go (`--connect`, `--embedded`, `--map`...)
+skips all this; the dev scripts pass `--connect 127.0.0.1`. To see it again,
+delete the `tutorial_done` line.
+
+**Offline.** With no server running and no network, after the tutorial, start
+`Client` with no flags: it looks for a server on this machine for under a second, finds none,
 and runs the server inside its own process (an in-memory transport, no port
 opened). Play, then Training in the lobby starts a second such client
 (`--embedded --training --start-at-heroes`) and closes the first; closing the

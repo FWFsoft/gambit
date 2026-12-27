@@ -78,6 +78,17 @@ int main(int argc, char* argv[]) {
   MatchDirector::instanceMode = true;
   MapSelectionState::instance().setSelectedMap(INSTANCE_MAP);
 
+  // First boot: the press on the title rolls into the crash and the tutorial
+  // (same as the native client).
+  {
+    Settings saved;
+    saved.load(Settings::path());
+    if (Title::opensOnTutorial(saved.tutorialDone, false)) {
+      Title::setFirstBoot(true);
+      MatchDirector::openingCrash = true;
+    }
+  }
+
   // Create embedded game session (client + server in same process)
   auto gameSession = GameSession::create();
   if (!gameSession) {
@@ -166,9 +177,10 @@ int main(int argc, char* argv[]) {
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
   // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
   RunEnding::setUpClient(clientPrediction, arenaClient);
-  // One-time tutorial prompts: off here (no tutorial run in the browser yet);
-  // the seen file may not save, which is harmless.
-  Prompts::setUpClient(arenaClient, clientPrediction, -1, false, false);
+  // One-time tutorial prompts: on for a first boot; the seen file may not
+  // save, which is harmless.
+  Prompts::setUpClient(arenaClient, clientPrediction, -1, Title::firstBoot(),
+                       false);
   // MILES' keyboard.
   MilesTerminalUi::setUpClient(arenaClient, clientPrediction);
   // Esc closes the settings panel or suit screen before it pauses.

@@ -32,6 +32,7 @@
 #include "TextureManager.h"
 #include "config/ScreenConfig.h"
 #include "Text.h"
+#include "TitleScreen.h"
 
 namespace {
 
@@ -213,8 +214,16 @@ bool ArenaView::renderIntro(float dt) {
       TextureManager::instance().get("assets/cutscene/planet.png");
       TextureManager::instance().get("assets/cutscene/ship.png");
       introGlow();
-      ImGui::GetBackgroundDrawList()->AddRectFilled(
-          ImVec2(0, 0), ImVec2(SCREEN_W, SCREEN_H), IM_COL32(0, 0, 0, 255));
+      ImDrawList* waiting = ImGui::GetBackgroundDrawList();
+      if (Title::tutorialRunning()) {
+        // Straight from the title: its picture holds until the clock starts.
+        resolveSceneFirst(waiting);
+        I::drawOpeningShot(waiting, 0.0f);
+        I::drawLetterbox(waiting);
+      } else {
+        waiting->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, SCREEN_H),
+                               IM_COL32(0, 0, 0, 255));
+      }
       return true;
     }
   }
@@ -256,7 +265,10 @@ bool ArenaView::renderIntro(float dt) {
                         rgba(0, 0, 0, black));
     }
   }
-  drawIntroSkip(ImGui::GetForegroundDrawList(), e, dt);
+  // The opening tutorial's crash plays through (MatchDirector::openingCrash).
+  if (!Title::tutorialRunning()) {
+    drawIntroSkip(ImGui::GetForegroundDrawList(), e, dt);
+  }
   return true;
 }
 
@@ -350,9 +362,9 @@ void Arena::Intro::drawLetterbox(ImDrawList* dl) {
                     ImVec2(SCREEN_W, SCREEN_H), IM_COL32(0, 0, 0, 255));
 }
 
-void ArenaView::drawIntroSpace(ImDrawList* dl, float e) {
-  // The shot is finished art: put the (empty) world scene on screen first,
-  // so the bloom and grade made for the world do not wash the shot out.
+// The shot is finished art: put the (empty) world scene on screen first,
+// so the bloom and grade made for the world do not wash the shot out.
+void ArenaView::resolveSceneFirst(ImDrawList* dl) {
   if (presentation && presentation->sceneOpen() &&
       !presentation->resolveQueued()) {
     dl->AddCallback(
@@ -363,6 +375,10 @@ void ArenaView::drawIntroSpace(ImDrawList* dl, float e) {
     dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
     presentation->markResolveQueued();
   }
+}
+
+void ArenaView::drawIntroSpace(ImDrawList* dl, float e) {
+  resolveSceneFirst(dl);
   const int firstVertex = dl->VtxBuffer.Size;
   Texture* ship = TextureManager::instance().get("assets/cutscene/ship.png");
   const unsigned int glow = introGlow();
@@ -518,8 +534,9 @@ void ArenaView::drawIntroSpace(ImDrawList* dl, float e) {
     normalBlend(dl);
   }
 
-  // Fade up from black at the start.
-  float black = 1.0f - smoothstep(0.0f, I::FADE_UP, e);
+  // Fade up from black at the start; from the title the shot is already up.
+  float black =
+      Title::tutorialRunning() ? 0.0f : 1.0f - smoothstep(0.0f, I::FADE_UP, e);
   if (black > 0.0f) {
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, SCREEN_H),
                       rgba(0, 0, 0, black));

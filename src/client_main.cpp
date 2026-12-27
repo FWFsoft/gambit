@@ -304,6 +304,28 @@ int main(int argc, char* argv[]) {
   for (int i = 1; i < argc; i++) {
     if (std::string(argv[i]) == "--map") mapNamed = true;
   }
+
+  // First boot (TitleScreen.h): until the tutorial is finished, a client
+  // that was not told where to go opens on the title and plays the crash and
+  // the tutorial, the instance run as Wade, on a server of its own, even if
+  // one is running on this machine.
+  {
+    Settings saved;
+    saved.load(Settings::path());
+    const bool toldWhereToGo =
+        embeddedMode || connectNamed || directNamed || startAtHeroes ||
+        startPlaying || mapNamed || couchSlot >= 0 || !autoplayName.empty() ||
+        MatchDirector::trainingMode || MatchDirector::instanceMode ||
+        MatchDirector::packTrialMode;
+    if (Title::opensOnTutorial(saved.tutorialDone, toldWhereToGo)) {
+      Title::setFirstBoot(true);
+      embeddedMode = true;
+      MatchDirector::instanceMode = true;
+      MatchDirector::openingCrash = true;
+      promptsOn = true;
+      Logger::info("First boot: title, crash, then the tutorial as Wade");
+    }
+  }
   if (MatchDirector::trainingMode && !mapNamed) {
     MapSelectionState::instance().setSelectedMap("assets/maps/training.tmx");
   }
@@ -614,7 +636,8 @@ int main(int argc, char* argv[]) {
       arenaView.useMeterLayoutFile(Meters::layoutFilePath(couchSlot));
     }
   }
-  // One-time tutorial prompts (PromptsClient.h): off unless --prompts.
+  // One-time tutorial prompts (PromptsClient.h): off unless this is a first
+  // boot (the tutorial) or --prompts.
   Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,
                        promptsReset);
   // MILES' keyboard.
@@ -1056,6 +1079,7 @@ int main(int argc, char* argv[]) {
 
   // Run the game loop
   gameLoop.run();
+  TextureManager::instance().cancelPrefetch();
 
   client.send("Window closed, disconnecting from Gambit Server!");
   client.disconnect();

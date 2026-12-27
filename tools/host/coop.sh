@@ -177,7 +177,8 @@ do_start() {  # do_start <keep|replace> [sha]
 }
 
 # The host's own client, in admin mode so it can start with fewer than four
-# people. It finds the server on this PC by itself; Play, Direct joins it.
+# people. It joins the server on this PC, whether or not this player has
+# finished the tutorial.
 do_play() {
   local release settings="${PLAY_DIR}/settings.ini"
   release="$(readlink -f "${DATA_DIR}/current" || true)"
@@ -188,7 +189,7 @@ do_play() {
   [ -f "$settings" ] || printf 'host=127.0.0.1\n' > "$settings"
   grep -q '^admin=true$' "$settings" || printf '\nadmin=true\n' >> "$settings"
   cd "${PLAY_DIR}"
-  exec "${release}/Client"
+  exec "${release}/Client" --connect "127.0.0.1:${PORT}"
 }
 
 do_coop_status() {
