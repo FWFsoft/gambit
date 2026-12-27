@@ -21,6 +21,25 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-27: MILES' ability icons, with ddos on F while breach cools down
+- **Decision:** MILES' twelve buttons, ping and his Flow State passive use the
+  human-made icon sheet (15 tiles, cropped square to 128 px like the other
+  heroes'). While breach cools down, F shows the ddos icon instead, unshaded,
+  with breach's seconds small in the corner; the "ddos" word on the button is
+  gone. During Lock In, F shows breach, because that is what it runs. No
+  number, pilot rule or text changed. `restore` has no icon: it has no button
+  of its own.
+- **Pillars:** Clarity: the button shows the command F will run now. The usual
+  cooldown shade would have darkened the ddos icon and made a ready command
+  look unavailable. Trades slightly against Clarity: breach's return is a
+  small number here, not the large one the other buttons use.
+- **Why:** a human supplied the sheet and asked for ddos to have its own icon
+  so that F visibly changes during breach's cooldown.
+- **Status:** Icons and the F swap: Accepted (requested by a human); no shade
+  and the small corner clock: Built, needs review
+- **Where:** `assets/ui/abilities/miles_*.png`, `src/ArenaData.cpp`
+  (`milesSlotIcon`), `src/ArenaHud.cpp`, `tests/test_miles_kit.cpp`
+
 ## 2026-12-27: You choose your hero at the camp, role first
 - **Decision:** "Change hero" under your own name at the fire (or a click on
   your hero) opens the pick screen in the same scene. First the role: its

@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <map>
 #include <random>
@@ -345,6 +346,30 @@ void test_RangeIsTheKeys() {
   assert(w.share(w.ally()) > 0.55f);
 }
 
+// The F button shows ddos exactly while F suggests ddos, and every icon the
+// kit names is on disk.
+void test_Icons() {
+  const uint8_t lockIn = Arena::MilesMode::LockInBit;
+  assert(!Arena::milesSlotIcon(11, 0.0f, 0));
+  assert(Arena::milesSlotIcon(11, 10.0f, 0));
+  assert(!Arena::milesSlotIcon(11, 10.0f, lockIn));
+  assert(!Arena::milesSlotIcon(10, 10.0f, 0));
+
+  auto onDisk = [](const char* path) {
+    return path && std::filesystem::exists(std::string(GAMBIT_SOURCE_DIR) +
+                                           "/" + path);
+  };
+  const Arena::KitInfo* kit = Arena::kitInfo(Arena::CharacterId::Miles);
+  assert(kit && onDisk(kit->passiveIcon));
+  assert(onDisk(Arena::milesSlotIcon(11, 10.0f, 0)));
+  for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
+    const Arena::AbilityInfo* ability = Arena::slotAbility(*kit, slot);
+    // The core and Flash are not on this layout.
+    if (!ability || slot == 4 || slot == 9) continue;
+    assert(onDisk(ability->icon));
+  }
+}
+
 void test_BreachCracksAndDdosNeedsNoCooldown() {
   World w;
   const uint32_t foe = w.foe(1200.0f, 1000.0f);
@@ -626,6 +651,7 @@ int main() {
   RUN(test_KillRemovesADebuff);
   RUN(test_SshGoesThere);
   RUN(test_RangeIsTheKeys);
+  RUN(test_Icons);
   RUN(test_BreachCracksAndDdosNeedsNoCooldown);
   RUN(test_RestoreRaisesTheDead);
   RUN(test_ForceRecursiveLoop);
