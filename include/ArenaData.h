@@ -361,6 +361,9 @@ const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
 // Zephyr's forms, read from his kitMode: Rising Gale is Thunderbolt at full
 // Static, and Calm shows Storm Front while the window is open.
 const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode);
+// The icon MILES' slot shows instead of its own, or nullptr: F runs ddos
+// while breach cools down, except during Lock In, which has no cooldowns.
+const char* milesSlotIcon(int slot, float cooldownMs, uint8_t kitMode);
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
@@ -1631,6 +1634,63 @@ enum class WadeCall : uint8_t {
 };
 static_assert(static_cast<int>(WadeCall::Count) <= 8,
               "wadePackCalls packs a call in 3 bits");
+// The punches a combination is made of (3 bits each, wadePackCombo).
+enum class WadePunch : uint8_t {
+  None = 0,
+  Jab,
+  Cross,
+  Hook,
+  BodyJab,
+  BodyCross,
+};
+// The punches of each call, in order. The kit checks them and the client
+// draws them, from this one table.
+constexpr int WADE_COMBO_MAX = 3;
+struct WadeCallDef {
+  WadePunch seq[WADE_COMBO_MAX];
+  int length;
+};
+constexpr WadeCallDef wadeCallDef(WadeCall call) {
+  using P = WadePunch;
+  switch (call) {
+    case WadeCall::OneOneTwo:
+      return {{P::Jab, P::Jab, P::Cross}, 3};
+    case WadeCall::OneTwoThree:
+      return {{P::Jab, P::Cross, P::Hook}, 3};
+    case WadeCall::TwoThreeTwo:
+      return {{P::Cross, P::Hook, P::Cross}, 3};
+    case WadeCall::HeadBodyHead:
+      return {{P::Jab, P::BodyJab, P::Jab}, 3};
+    case WadeCall::BodyBody:
+      return {{P::BodyJab, P::BodyCross, P::None}, 2};
+    case WadeCall::OneBodyBody:
+      return {{P::Jab, P::BodyJab, P::BodyCross}, 3};
+    case WadeCall::TwoBodyTwo:
+      return {{P::Cross, P::BodyJab, P::Cross}, 3};
+    default:
+      return {{P::None, P::None, P::None}, 0};
+  }
+}
+// The combination in progress, in PlayerState::kitDetail: the last three
+// punches landed (3 bits each, oldest first), and whether the call was just
+// completed.
+constexpr uint16_t WADE_COMBO_DONE_BIT = 1 << 9;
+inline WadePunch wadeComboPunch(uint16_t detail, int i) {
+  return static_cast<WadePunch>((detail >> (3 * i)) & 0x07);
+}
+// Worn Down on an enemy, in NetworkEnemyState::worn: the stacks (3 bits, up
+// to 5) and the time left in quarter seconds (5 bits). 0 for none.
+constexpr float WADE_WORN_STEP_MS = 250.0f;
+inline uint8_t wadePackWorn(int stacks, float leftMs) {
+  assert(stacks >= 0 && stacks <= 0x07);
+  if (stacks == 0 || leftMs <= 0.0f) return 0;
+  const int steps = static_cast<int>(leftMs / WADE_WORN_STEP_MS);
+  return static_cast<uint8_t>(stacks | (steps > 31 ? 31 : steps) << 3);
+}
+inline int wadeWornStacks(uint8_t worn) { return worn & 0x07; }
+inline float wadeWornLeftMs(uint8_t worn) {
+  return (worn >> 3) * WADE_WORN_STEP_MS;
+}
 // propX packs the three calls offered (3 bits each) and which was taken
 // (1-3 in the next 2 bits, 0 for none yet).
 inline float wadePackCalls(WadeCall a, WadeCall b, WadeCall c, int taken) {

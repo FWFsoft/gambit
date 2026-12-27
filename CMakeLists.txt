@@ -380,6 +380,7 @@ add_executable(Client
     src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
     src/MilesTerminalUi.cpp
+    src/WadeTrackerUi.cpp
     src/TerminalClient.cpp
     src/ArenaIntro.cpp
     src/ArenaEnding.cpp
@@ -2089,6 +2090,7 @@ set(WASM_CLIENT_SOURCES
     src/PromptsClient.cpp
     src/ArenaCrewHud.cpp
     src/MilesTerminalUi.cpp
+    src/WadeTrackerUi.cpp
     src/TerminalClient.cpp
     src/ArenaIntro.cpp
     src/ArenaEnding.cpp

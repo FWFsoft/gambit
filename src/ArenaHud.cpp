@@ -38,6 +38,7 @@
 #include "SlotKeys.h"
 #include "Text.h"
 #include "TextureManager.h"
+#include "WadeTrackerUi.h"
 #include "config/JudasConfig.h"
 #include "config/MilesConfig.h"
 #include "config/ScreenConfig.h"
@@ -877,22 +878,18 @@ void ArenaView::drawAbilityBar() {
   struct Tile {
     int slot;
     float x, y, size;
-    bool dim;
   };
   std::vector<Tile> tiles;
-  const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
-                         ImGui::IsKeyDown(ImGuiKey_RightShift) ||
-                         PadState::ltHeld;
   for (int i = 0; i < barCount; i++) {
     const float x = left + i * (slotBox + gap);
     if (!twelve) {
-      tiles.push_back({CLASSIC_BAR[i], x, top, slotBox, false});
+      tiles.push_back({CLASSIC_BAR[i], x, top, slotBox});
       continue;
     }
-    tiles.push_back({TWELVE_BOTTOM[i], x, top, slotBox, false});
+    tiles.push_back({TWELVE_BOTTOM[i], x, top, slotBox});
     if (TWELVE_TOP[i] >= 0) {
       tiles.push_back({TWELVE_TOP[i], x + (slotBox - shiftBox) * 0.5f,
-                       top - shiftBox - 8.0f, shiftBox, !shiftHeld});
+                       top - shiftBox - 8.0f, shiftBox});
     }
   }
 
@@ -1006,13 +1003,13 @@ void ArenaView::drawAbilityBar() {
     dl->AddRectFilled(a, b, IM_COL32(18, 20, 32, 230), 6.0f);
 
     // The icon, if it has one; otherwise its name inside the box, wrapped
-    // to two short lines. The Shift row is dimmed until Shift is held.
+    // to two short lines. Both rows are equally bright: a dark tile
+    // means the ability is not ready.
     Texture* icon = available ? abilityIcon(ability.icon) : nullptr;
     if (icon) {
-      dl->AddImageRounded(
-          (ImTextureID)(intptr_t)icon->getID(), a, b, ImVec2(0.0f, 0.0f),
-          ImVec2(1.0f, 1.0f),
-          tile.dim ? IM_COL32(150, 150, 150, 200) : IM_COL32_WHITE, 6.0f);
+      dl->AddImageRounded((ImTextureID)(intptr_t)icon->getID(), a, b,
+                          ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
+                          IM_COL32_WHITE, 6.0f);
     } else if (available) {
       std::string name = ability.shortName ? ability.shortName : ability.name;
       size_t split = name.find(' ', name.size() / 3);
@@ -4620,11 +4617,8 @@ void ArenaView::drawCompactHud() {
   const float rowT = rowB - tile - gap;
   static const int TOP[cols] = {5, 6, 7, 12, 13, 14};     // Shift+Q W E R D F
   static const int BOTTOM[cols] = {1, 2, 3, -1, 10, 11};  // Q W E (R) D F
-  const bool shiftHeld = ImGui::IsKeyDown(ImGuiKey_LeftShift) ||
-                         ImGui::IsKeyDown(ImGuiKey_RightShift) ||
-                         PadState::ltHeld;
 
-  auto drawTile = [&](int slot, ImVec2 a, float size, bool dim) {
+  auto drawTile = [&](int slot, ImVec2 a, float size) {
     ImVec2 b(a.x + size, a.y + size);
     const Arena::AbilityInfo* ability =
         slot >= 0 ? Arena::slotAbility(*kit, slot) : nullptr;
@@ -4633,15 +4627,19 @@ void ArenaView::drawCompactHud() {
       dl->AddRect(a, b, IM_COL32(60, 62, 75, 200), 2.0f);
       return;
     }
-    if (Texture* icon = abilityIcon(ability->icon)) {
+    const float remaining = state.cooldowns[slot] * 10.0f;
+    // MILES' F while breach cools down: the key runs ddos, which is ready.
+    const char* swapIcon =
+        state.characterId == Arena::CharacterId::Miles
+            ? Arena::milesSlotIcon(slot, remaining, state.kitMode)
+            : nullptr;
+    if (Texture* icon = abilityIcon(swapIcon ? swapIcon : ability->icon)) {
       dl->AddImage((ImTextureID)(intptr_t)icon->getID(), a, b);
     } else {
       text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.3f),
            IM_COL32(230, 230, 240, 255), 9.0f,
            ability->shortName ? ability->shortName : ability->name);
     }
-    if (dim) dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 110), 2.0f);
-    const float remaining = state.cooldowns[slot] * 10.0f;
     // Wade's buff-stack badge (top-right corner) on this slot, 0 for none;
     // the cooldown number below steps aside for it.
     int badgeStacks = 0;
@@ -4670,7 +4668,19 @@ void ArenaView::drawCompactHud() {
       }
       dl->PopClipRect();
     }
-    if (remaining > 0.0f && ability->cooldownMs > 0.0f) {
+    if (swapIcon) {
+      // No shade: what the key runs is ready. Breach's clock goes small in
+      // the corner, so the icon stays readable.
+      char secs[8];
+      std::snprintf(secs, sizeof(secs), "%.0f", std::ceil(remaining / 1000.0f));
+      const ImVec2 ss =
+          ImGui::GetFont()->CalcTextSizeA(11.0f, 100.0f, 0.0f, secs);
+      dl->AddRectFilled(ImVec2(b.x - ss.x - 4.0f, a.y),
+                        ImVec2(b.x, a.y + 12.0f), IM_COL32(6, 7, 12, 210),
+                        2.0f);
+      text(dl, ImVec2(b.x - ss.x - 2.0f, a.y), IM_COL32(200, 205, 220, 255),
+           11.0f, secs, false);
+    } else if (remaining > 0.0f && ability->cooldownMs > 0.0f) {
       float fraction = std::min(1.0f, remaining / ability->cooldownMs);
       dl->AddRectFilled(a, ImVec2(b.x, a.y + size * fraction),
                         IM_COL32(0, 0, 0, 165), 2.0f);
@@ -4692,12 +4702,6 @@ void ArenaView::drawCompactHud() {
         text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.5f - 7.0f),
              IM_COL32(255, 255, 255, 255), secsSize, secs);
       }
-    }
-    if (state.characterId == Arena::CharacterId::Miles && remaining > 0.0f &&
-        slot == 11) {
-      // breach is cooling down: the key runs ddos meanwhile.
-      text(dl, ImVec2(a.x + size * 0.5f, a.y + 1.0f),
-           IM_COL32(150, 245, 215, 255), 9.0f, "ddos");
     }
     const char* key = slotKey(slot, modern, state.characterId);
     if (key && key[0]) {
@@ -4757,14 +4761,14 @@ void ArenaView::drawCompactHud() {
   };
   for (int i = 0; i < cols; i++) {
     const float x = barX + i * (tile + gap);
-    drawTile(TOP[i], ImVec2(x, rowT), tile, !shiftHeld);
-    drawTile(BOTTOM[i], ImVec2(x, rowB), tile, false);
+    drawTile(TOP[i], ImVec2(x, rowT), tile);
+    drawTile(BOTTOM[i], ImVec2(x, rowB), tile);
   }
   // The ultimate, big, on the bar's left.
   const float big = 48.0f;
   const float bigY = rowT + (2.0f * tile + gap - big) * 0.5f;
   const ImVec2 ultA(barX - 8.0f - big, bigY);
-  drawTile(static_cast<int>(Arena::AbilitySlot::Ultimate), ultA, big, false);
+  drawTile(static_cast<int>(Arena::AbilitySlot::Ultimate), ultA, big);
   // The passive on its right.
   {
     ImVec2 a(barX + barW + 8.0f, bigY), b(a.x + big, a.y + big);
@@ -5350,6 +5354,15 @@ void ArenaView::drawCompactHud() {
                   IM_COL32(235, 235, 245, 200), 2.0f);
       text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(255, 255, 255, 255),
            11.0f, name, false);
+      if (foe && foe->worn != 0 &&
+          state.characterId == Arena::CharacterId::Wade) {
+        // Wade's Worn Down on it, under its frame and its cast bar.
+        const float y = a.y + frameH + 18.0f;
+        text(dl, ImVec2(a.x + 3.0f, y), IM_COL32(245, 190, 225, 255), 11.0f,
+             Text::cstr(Text::Id::HudTargetWorn), false);
+        WadeTrackerUi::drawWorn(dl, ImVec2(a.x + frameW - 12.0f, y + 6.0f),
+                                8.0f, foe->worn, timeSeconds);
+      }
       if (foe) {
         // Target of target: who it is on, as a small bar in their colour.
         if (foe->targetId != 0) {
