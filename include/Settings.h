@@ -36,11 +36,6 @@ struct Settings {
   // Empty until the player sets one. Saved as host=.
   std::string hostAddress;
 
-  // The player has finished the tutorial: launches open on the home screen
-  // instead of the title (Title::launchState). Set when the
-  // opening tutorial's run is won (UISystem). Saved as tutorial_done=.
-  bool tutorialDone = false;
-
   // The hero you chose or last played (a CharacterRegistry id, 0 for none): who
   // you are at the camp's fire. Saved as last_hero=.
   int lastHero = 0;

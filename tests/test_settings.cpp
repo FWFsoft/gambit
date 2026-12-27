@@ -114,23 +114,22 @@ void pathHonoursTheEnvironment() {
 
 }  // namespace
 
-// Finishing the tutorial is remembered, and nobody has at first: it decides
-// which screen the game opens on (Title::launchState).
-void tutorialDoneIsSaved() {
-  const char* path = "test_settings_tutorial.ini";
+// The hero you last chose is remembered. (Finishing the tutorial is in the
+// player profile now, test_player_profile.cpp; an old tutorial_done= line is
+// ignored.)
+void lastHeroIsSaved() {
+  const char* path = "test_settings_hero.ini";
   Settings s;
-  assert(!s.tutorialDone);
   assert(s.lastHero == 0);
-  s.tutorialDone = true;
   s.lastHero = 8;
   assert(s.save(path));
   Settings back;
-  assert(back.load(path) && back.tutorialDone && back.lastHero == 8);
+  assert(back.load(path) && back.lastHero == 8);
   std::remove(path);
 }
 
 int main() {
-  tutorialDoneIsSaved();
+  lastHeroIsSaved();
   fullByDefault();
   slidersFollowAPerceptualCurve();
   masterScalesBothChannels();

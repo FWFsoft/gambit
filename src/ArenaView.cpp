@@ -314,7 +314,8 @@ void drawSlamBurst(ImDrawList* dl, ImTextureID soft, ImVec2 at, float t,
     const float angle = 6.2832f * noise(i, 6);
     auto where = [&](float q) {
       const float out = (20.0f + 210.0f * noise(i, 7) * q) * zoom;
-      const float lift = 4.0f * q * (1.0f - q) * (30.0f + 90.0f * noise(i, 8)) * zoom;
+      const float lift =
+          4.0f * q * (1.0f - q) * (30.0f + 90.0f * noise(i, 8)) * zoom;
       return ImVec2(at.x + std::cos(angle) * out,
                     at.y + std::sin(angle) * out * 0.5f - lift);
     };
@@ -441,14 +442,23 @@ std::vector<Meters::LayoutWindow> ArenaView::meterLayout() const {
 
 ArenaView::~ArenaView() { flushMeterLayout(); }
 
-void ArenaView::useMeterLayoutFile(const std::string& path) {
-  meterLayoutPath = path;
-  if (path.empty()) return;
-  std::vector<Meters::LayoutWindow> loaded;
-  std::string error;
-  if (Meters::loadLayout(path, static_cast<float>(Config::Screen::WIDTH),
-                         static_cast<float>(Config::Screen::HEIGHT), loaded,
-                         error)) {
+void ArenaView::useMeterLayout(PlayerProfile::Store* store,
+                               const std::string& legacyPath) {
+  profileStore = store;
+  if (!store) return;
+  std::vector<Meters::LayoutWindow> loaded = store->get().meterLayout;
+  if (loaded.empty() && store->isNew() && !legacyPath.empty()) {
+    // The first launch after the player save: bring the old file along.
+    std::string error;
+    if (Meters::loadLayout(
+            legacyPath, static_cast<float>(Config::Screen::WIDTH),
+            static_cast<float>(Config::Screen::HEIGHT), loaded, error)) {
+      store->get().meterLayout = loaded;
+      store->save();
+      Logger::info("Meters: imported the old layout file " + legacyPath);
+    }
+  }
+  if (!loaded.empty()) {
     meterWindows.clear();
     nextMeterWindowId = 1;
     for (const auto& l : loaded) {
@@ -466,31 +476,24 @@ void ArenaView::useMeterLayoutFile(const std::string& path) {
       w.place = !l.docked;  // a docked one is placed by the stack
       meterWindows.push_back(w);
     }
-    Logger::info("Meters: layout restored from " + path);
-  } else if (error != "no file") {
-    // One line, and the default layout stays (the next change replaces it).
-    Logger::info("Meters: ignoring " + path + " (" + error +
-                 "); default layout");
+    Logger::info("Meters: layout restored from the player profile");
   }
   meterLayoutSeen = meterLayoutSaved = Meters::serializeLayout(meterLayout());
 }
 
 void ArenaView::flushMeterLayout() {
-  if (meterLayoutPath.empty()) return;
+  if (!profileStore) return;
   const std::string now = Meters::serializeLayout(meterLayout());
   if (now == meterLayoutSaved) return;
-  if (Meters::saveLayout(meterLayoutPath, meterLayout())) {
-    meterLayoutSaved = now;
-  } else {
-    Logger::error("Meters: could not save " + meterLayoutPath);
-    meterLayoutSaved = now;  // do not retry every frame
-  }
+  profileStore->get().meterLayout = meterLayout();
+  profileStore->save();    // logs its own failure
+  meterLayoutSaved = now;  // do not retry every frame
 }
 
 // Called every frame the meters draw: writes once the layout has stayed
 // the same for a moment, so a drag is one write, not sixty a second.
 void ArenaView::keepMeterLayout() {
-  if (meterLayoutPath.empty()) return;
+  if (!profileStore) return;
   const std::string now = Meters::serializeLayout(meterLayout());
   const double t = ImGui::GetTime();
   if (now != meterLayoutSeen) {
@@ -957,9 +960,12 @@ std::string actionClip(const std::string& character, int slot,
     // (JUDAS_DOSSIER.md); these are the rest.
     using S = Arena::AbilitySlot;
     switch (static_cast<S>(slot)) {
-      case S::Primary: return variant == 1 ? "sheath" : "hilt";
-      case S::ShiftE: return "mark";      // Inherit
-      default: return "";
+      case S::Primary:
+        return variant == 1 ? "sheath" : "hilt";
+      case S::ShiftE:
+        return "mark";  // Inherit
+      default:
+        return "";
     }
   }
   if (character == "Suds") {
@@ -2194,7 +2200,8 @@ void ArenaView::drawBlockedEdges(ImDrawList* dl) {
         // is a wall: a cliff, a sealed pocket, a building, a landmark.
         bool water = grid->levelOf(nx, ny) <= TerrainGrid::WATER_MAX_LEVEL;
         dl->AddLine(a, b, shadow, 4.0f);
-        if (water || !LookStudy::plainEdges()) dl->AddLine(a, b, water ? foam : rock, 1.75f);
+        if (water || !LookStudy::plainEdges())
+          dl->AddLine(a, b, water ? foam : rock, 1.75f);
       }
     }
   }
@@ -2292,8 +2299,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       localPosition(px, py);
       float dx = match.shipX - px, dy = match.shipY - py;
       float d = std::sqrt(dx * dx + dy * dy);
-      if (heavyLoad &&
-          Ground::dist(px, py, match.shipX, match.shipY) > r) {
+      if (heavyLoad && Ground::dist(px, py, match.shipX, match.shipY) > r) {
         // A chevron at the feet, leaning toward home.
         ImVec2 feet = toScreen(px, py);
         float ux = dx / d, uy = dy / d;
@@ -3113,8 +3119,9 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     }
     jv.mode = state.kitMode;
     jv.meter = state.kitMeter;
-    if (!dead && (now == JudasPhase::Preparing || now == JudasPhase::Sheathing ||
-                  timeSeconds - jv.drawAt < JUDAS_BURST_SECONDS)) {
+    if (!dead &&
+        (now == JudasPhase::Preparing || now == JudasPhase::Sheathing ||
+         timeSeconds - jv.drawAt < JUDAS_BURST_SECONDS)) {
       acting = true;
       aimDX = jv.dirX;
       aimDY = jv.dirY;
@@ -3403,27 +3410,34 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       const auto along = [&](const char* name) {
         clip = actor->find(name);
         if (clip)
-          elapsed = through * 0.999f * static_cast<float>(clip->frames) / clip->fps;
+          elapsed =
+              through * 0.999f * static_cast<float>(clip->frames) / clip->fps;
       };
       switch (Arena::Tuning::judasPhase(state.kitMode)) {
         case JudasPhase::Preparing:
           clip = actor->find(moving ? "stalk" : "coil");
           elapsed = view.animTime;
           break;
-        case JudasPhase::Sheathing: along("sheathe"); break;
-        case JudasPhase::Silence: along("silence"); break;
+        case JudasPhase::Sheathing:
+          along("sheathe");
+          break;
+        case JudasPhase::Silence:
+          along("silence");
+          break;
         case JudasPhase::Unmoved:
           clip = actor->find("unmoved");
           elapsed = view.animTime;
           break;
-        case JudasPhase::Idle: break;
+        case JudasPhase::Idle:
+          break;
       }
       // The burst of a release is always seen, even when the next charge or
       // an auto follows at once; the way back up only if nothing does.
       const JudasPhase phase = Arena::Tuning::judasPhase(state.kitMode);
       const float since = timeSeconds - judasViews[state.playerId].drawAt;
       const ActorAnim* draw = actor->find("draw");
-      if (draw && (phase == JudasPhase::Idle || phase == JudasPhase::Preparing) &&
+      if (draw &&
+          (phase == JudasPhase::Idle || phase == JudasPhase::Preparing) &&
           since < (clip || !anim.clip.empty()
                        ? JUDAS_BURST_SECONDS
                        : static_cast<float>(draw->frames) / draw->fps)) {
@@ -3587,8 +3601,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
     dl->AddCircleFilled(ImVec2(feet.x, feet.y - 40.0f), 30.0f + 6.0f * pulse,
                         themeColor(VfxTheme::Blood, 0.16f + 0.10f * pulse), 24);
     const int from = dl->VtxBuffer.Size;
-    dl->AddCircle(feet, 34.0f + 4.0f * pulse, themeHot(VfxTheme::Blood, 0.9f), 32,
-                  3.0f);
+    dl->AddCircle(feet, 34.0f + 4.0f * pulse, themeHot(VfxTheme::Blood, 0.9f),
+                  32, 3.0f);
     layOnGround(dl, from, feet.y);
   }
 
@@ -4135,8 +4149,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
   // and sparks burst from the floor in front of him. Only drawn: the server
   // holds the fight still and he stays asleep.
   float slamAge = -1.0f;
-  if (!view.dying && view.state.mob ==
-                         static_cast<uint8_t>(Arena::InstanceMob::IronJuggernaut)) {
+  if (!view.dying &&
+      view.state.mob ==
+          static_cast<uint8_t>(Arena::InstanceMob::IronJuggernaut)) {
     if (const CameraMoments::Viewer* v = CameraMoments::Viewer::installed) {
       slamAge = v->cueAge("slam");
       if (slamAge >= BossReveal::SLAM_SECONDS) slamAge = -1.0f;
@@ -4237,12 +4252,12 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     float pulse = 0.5f + 0.5f * std::sin(view.animTime * 6.0f);
     float r = def.radius * girth;
     ImVec2 chest(feet.x, feet.y - r * 2.2f);
-    dl->AddCircleFilled(chest, r * (2.1f + 0.3f * pulse),
-                        IM_COL32(110, 255, 140, static_cast<int>(55 + 45 * pulse)),
-                        32);
-    dl->AddCircleFilled(chest, r * (1.2f + 0.2f * pulse),
-                        IM_COL32(170, 255, 190, static_cast<int>(50 + 40 * pulse)),
-                        24);
+    dl->AddCircleFilled(
+        chest, r * (2.1f + 0.3f * pulse),
+        IM_COL32(110, 255, 140, static_cast<int>(55 + 45 * pulse)), 32);
+    dl->AddCircleFilled(
+        chest, r * (1.2f + 0.2f * pulse),
+        IM_COL32(170, 255, 190, static_cast<int>(50 + 40 * pulse)), 24);
     const int from = dl->VtxBuffer.Size;
     dl->AddCircle(feet, r * (1.45f + 0.15f * pulse),
                   IM_COL32(110, 255, 140, static_cast<int>(150 + 100 * pulse)),
@@ -4265,9 +4280,9 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
     float pulse = 0.5f + 0.5f * std::sin(view.animTime * 8.0f);
     float r = def.radius * girth;
     const int from = dl->VtxBuffer.Size;
-    dl->AddCircleFilled(feet, r * 1.6f,
-                        IM_COL32(255, 150, 40, static_cast<int>(45 + 35 * pulse)),
-                        36);
+    dl->AddCircleFilled(
+        feet, r * 1.6f,
+        IM_COL32(255, 150, 40, static_cast<int>(45 + 35 * pulse)), 36);
     dl->AddCircle(feet, r * (1.6f + 0.12f * pulse),
                   IM_COL32(255, 180, 60, static_cast<int>(200 + 55 * pulse)),
                   36, 6.0f);
@@ -4310,8 +4325,8 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
                         IM_COL32(255, 210, 90, static_cast<int>(40 + 50 * p)),
                         32);
     dl->AddCircle(feet, r * (3.2f - 1.4f * p),
-                  IM_COL32(255, 220, 110, static_cast<int>(150 + 90 * pulse)), 40,
-                  3.0f + 2.0f * p);
+                  IM_COL32(255, 220, 110, static_cast<int>(150 + 90 * pulse)),
+                  40, 3.0f + 2.0f * p);
     layOnGround(dl, from, feet.y);
     tint = multiplyColor(tint, IM_COL32(255, 245, 210, 255));
   }
@@ -4506,11 +4521,12 @@ void ArenaView::drawEnemy(ImDrawList* dl, const ArenaClient::EnemyView& view) {
       clip = actor->find("attack");
       if (clip) {
         const float hit = BossReveal::SLAM_HIT_SECONDS;
-        const float p =
-            slamAge < 0.45f ? 5.0f * slamAge / 0.45f
-            : slamAge < hit - 0.08f ? 5.0f
-            : slamAge < hit ? 6.0f
-            : 7.0f + 5.0f * (slamAge - hit) / (BossReveal::SLAM_SECONDS - hit);
+        const float p = slamAge < 0.45f         ? 5.0f * slamAge / 0.45f
+                        : slamAge < hit - 0.08f ? 5.0f
+                        : slamAge < hit
+                            ? 6.0f
+                            : 7.0f + 5.0f * (slamAge - hit) /
+                                         (BossReveal::SLAM_SECONDS - hit);
         forced = std::min(clip->frames - 1, static_cast<int>(p));
       }
     } else if (view.attackMs > 0.0f || view.strikeMs > 0.0f) {
@@ -5506,9 +5522,11 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     // A ring that closes on them as the leap nears, and a warning over them.
     float r = (70.0f - 36.0f * p) * camera->zoom;
     const int from = dl->VtxBuffer.Size;
-    dl->AddCircleFilled(feet, r, IM_COL32(255, 40, 40, static_cast<int>(40 + 60 * p)), 32);
-    dl->AddCircle(feet, r, IM_COL32(255, 60, 50, static_cast<int>(170 + 85 * pulse)),
-                  32, 3.0f);
+    dl->AddCircleFilled(
+        feet, r, IM_COL32(255, 40, 40, static_cast<int>(40 + 60 * p)), 32);
+    dl->AddCircle(feet, r,
+                  IM_COL32(255, 60, 50, static_cast<int>(170 + 85 * pulse)), 32,
+                  3.0f);
     layOnGround(dl, from, feet.y);
     // Above their name and effect badges (as the hero overlay places them).
     const CharacterDefinition* heroDef =
@@ -5546,8 +5564,10 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
         0.5f + 0.5f * std::sin(timeSeconds * (6.0f + 10.0f * (1.0f - left)));
     const float r = (34.0f + 30.0f * left) * camera->zoom;
     const int from = dl->VtxBuffer.Size;
-    dl->AddCircleFilled(feet, r, IM_COL32(200, 30, 20, static_cast<int>(30 + 50 * heat)), 32);
-    dl->AddCircle(feet, r, IM_COL32(255, 110, 40, static_cast<int>(150 + 105 * pulse)),
+    dl->AddCircleFilled(
+        feet, r, IM_COL32(200, 30, 20, static_cast<int>(30 + 50 * heat)), 32);
+    dl->AddCircle(feet, r,
+                  IM_COL32(255, 110, 40, static_cast<int>(150 + 105 * pulse)),
                   32, 2.0f + 2.0f * heat);
     layOnGround(dl, from, feet.y);
     // The brand itself: an inked, inverted triangle with a bar.
@@ -5667,8 +5687,7 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
     // Wade's Worn Down, over the health bar's place, for the Wade player:
     // the stacks his head shots and Liver Shot are waiting on. Shown with
     // nameplates off too.
-    if (view.state.worn != 0 &&
-        local.characterId == Arena::CharacterId::Wade) {
+    if (view.state.worn != 0 && local.characterId == Arena::CharacterId::Wade) {
       WadeTrackerUi::drawWorn(dl, ImVec2(feet.x, top - 9.0f), 8.0f,
                               view.state.worn, timeSeconds);
     }

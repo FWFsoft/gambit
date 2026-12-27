@@ -35,13 +35,13 @@ bool firstBoot();
 void startTutorial();
 // This session is playing the opening tutorial (from the press on).
 bool tutorialRunning();
-// The tutorial's end. Returns true once, if it was running: the caller saves
-// Settings::tutorialDone.
+// The tutorial's end. Returns true once, if it was running: the caller marks
+// the profile's tutorialCompleted.
 bool finishTutorial();
 
 // The screen the game opens on: the title until the player has finished the
-// tutorial (Settings::tutorialDone), the home screen on every launch after.
-// A run's ending also lands on the title (RunEndingClient.h).
+// tutorial (the player profile's tutorialCompleted), the home screen on every
+// launch after. A run's ending also lands on the title (RunEndingClient.h).
 GameState launchState(bool tutorialDone);
 
 // Keys that are not "any key": a modifier or lock pressed on its own

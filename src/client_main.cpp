@@ -47,6 +47,7 @@
 #include "NetworkProtocol.h"
 #include "Objective.h"
 #include "ObjectiveDebugRenderer.h"
+#include "PlayerProfile.h"
 #include "PromptsClient.h"
 #include "RemotePlayerInterpolation.h"
 #include "RenderSystem.h"
@@ -161,6 +162,7 @@ int main(int argc, char* argv[]) {
   int windowW = 0, windowH = 0;
   int couchSlot = -1;
   bool promptsOn = false, promptsReset = false;
+  bool profileReset = false;  // --reset-profile
   std::string serverAddress = Config::Network::SERVER_ADDRESS;
   uint16_t serverPort = Config::Network::PORT;
   bool directNamed = false;   // --direct given
@@ -191,6 +193,10 @@ int main(int argc, char* argv[]) {
       // One-time tutorial prompts, normally off (the tutorial run turns
       // them on): try them in any run.
       promptsOn = true;
+    } else if (arg == "--reset-profile") {
+      // Debug: forget this player's whole save (tutorial, prompts, meter
+      // layout) and start fresh. settings.ini is not touched.
+      profileReset = true;
     } else if (arg == "--prompts-reset") {
       // Forget which prompts this player has seen (with --prompts).
       promptsReset = true;
@@ -305,19 +311,32 @@ int main(int argc, char* argv[]) {
     if (std::string(argv[i]) == "--map") mapNamed = true;
   }
 
+  // The player's own save (PlayerProfile.h): the tutorial, the prompts seen,
+  // the meter layout. A test or demo run (--test-mode, --autoplay) neither
+  // reads nor writes a player's file unless GAMBIT_PROFILE_FILE names one.
+  {
+    const bool scripted =
+        Config::TestMode::testConfig.enabled || !autoplayName.empty();
+    const bool named = std::getenv("GAMBIT_PROFILE_FILE") != nullptr;
+    PlayerProfile::store().open(
+        scripted && !named ? "" : PlayerProfile::defaultPath(couchSlot),
+        static_cast<float>(Config::Screen::WIDTH),
+        static_cast<float>(Config::Screen::HEIGHT));
+    if (profileReset) PlayerProfile::store().reset();
+  }
+
   // First boot (TitleScreen.h): until the tutorial is finished, a client
   // that was not told where to go opens on the title and plays the crash and
   // the tutorial, the instance run as Wade, on a server of its own, even if
   // one is running on this machine.
   {
-    Settings saved;
-    saved.load(Settings::path());
     const bool toldWhereToGo =
         embeddedMode || connectNamed || directNamed || startAtHeroes ||
         startPlaying || mapNamed || couchSlot >= 0 || !autoplayName.empty() ||
         MatchDirector::trainingMode || MatchDirector::instanceMode ||
         MatchDirector::packTrialMode;
-    if (Title::opensOnTutorial(saved.tutorialDone, toldWhereToGo)) {
+    if (Title::opensOnTutorial(PlayerProfile::store().get().tutorialCompleted,
+                               toldWhereToGo)) {
       Title::setFirstBoot(true);
       embeddedMode = true;
       MatchDirector::instanceMode = true;
@@ -475,7 +494,7 @@ int main(int argc, char* argv[]) {
     Settings saved;
     saved.load(Settings::path());
     GameStateManager::instance().transitionTo(
-        Title::launchState(saved.tutorialDone));
+        Title::launchState(PlayerProfile::store().get().tutorialCompleted));
     if (startPlaying && embeddedMode) {
       CharacterSelectionState::instance().setSelectedCharacter(
           CampHome::yourHero(static_cast<uint32_t>(saved.lastHero)));
@@ -626,16 +645,9 @@ int main(int argc, char* argv[]) {
   // The dungeon exit's ending: the overworld b-roll and the title
   // (RunEndingClient.h).
   RunEnding::setUpClient(clientPrediction, arenaClient);
-  // The meter windows keep their layout between launches, one file per
-  // couch slot. A test or demo run (--test-mode, --autoplay) neither reads
-  // nor writes a player's file unless GAMBIT_METER_LAYOUT_FILE names one.
-  {
-    const bool scripted =
-        Config::TestMode::testConfig.enabled || !autoplayName.empty();
-    if (!scripted || std::getenv("GAMBIT_METER_LAYOUT_FILE")) {
-      arenaView.useMeterLayoutFile(Meters::layoutFilePath(couchSlot));
-    }
-  }
+  // The meter windows keep their layout in the player profile (opened above).
+  arenaView.useMeterLayout(&PlayerProfile::store(),
+                           Meters::layoutFilePath(couchSlot));
   // One-time tutorial prompts (PromptsClient.h): off unless this is a first
   // boot (the tutorial) or --prompts.
   Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,

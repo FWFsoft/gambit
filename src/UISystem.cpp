@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <optional>
 #include <set>
@@ -40,6 +41,7 @@
 #include "NetworkClient.h"
 #include "PadState.h"
 #include "Player.h"
+#include "PlayerProfile.h"
 #include "RunEndingClient.h"
 #include "RunRecapScreen.h"
 #include "RunRecapStore.h"
@@ -138,8 +140,8 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
             // The opening tutorial played to its end: launches open on the
             // home screen from now on.
             if (Title::finishTutorial()) {
-              settings.tutorialDone = true;
-              settings.save(Settings::path());
+              PlayerProfile::store().markTutorialCompleted(
+                  static_cast<int64_t>(std::time(nullptr)));
               Logger::info("Tutorial: finished");
             }
             titleShownAt = currentTime - Title::FADE_IN_S;
@@ -2000,6 +2002,19 @@ void UISystem::renderSettingsPanel() {
     settings.save(Settings::path());
   }
   ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsNameplatesTip));
+
+  // Debug aid: the intro (title, tutorial) plays again next launch. Only the
+  // tutorial flag in the player profile is cleared.
+  {
+    PlayerProfile::Store& profile = PlayerProfile::store();
+    const bool nothingToReplay = !profile.get().tutorialCompleted;
+    ImGui::BeginDisabled(nothingToReplay);
+    if (ImGui::Button(Text::cstr(Text::Id::SettingsReplayIntro))) {
+      profile.clearTutorialCompleted();
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", Text::cstr(Text::Id::SettingsReplayIntroTip));
+  }
 
 #ifndef __EMSCRIPTEN__  // the browser build has no Direct
   // Direct: the host the lobby joins. Typed text goes to the field and not

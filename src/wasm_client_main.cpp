@@ -40,6 +40,7 @@
 #include "NetworkProtocol.h"
 #include "Objective.h"
 #include "ObjectiveDebugRenderer.h"
+#include "PlayerProfile.h"
 #include "PromptsClient.h"
 #include "RemotePlayerInterpolation.h"
 #include "RenderSystem.h"
@@ -80,10 +81,13 @@ int main(int argc, char* argv[]) {
 
   // First boot: the press on the title rolls into the crash and the tutorial
   // (same as the native client).
+  // The player's save lives on the IDBFS mount (web/idbfs_pre.js).
+  PlayerProfile::store().open(PlayerProfile::defaultPath(-1),
+                              static_cast<float>(Config::Screen::WIDTH),
+                              static_cast<float>(Config::Screen::HEIGHT));
   {
-    Settings saved;
-    saved.load(Settings::path());
-    if (Title::opensOnTutorial(saved.tutorialDone, false)) {
+    if (Title::opensOnTutorial(PlayerProfile::store().get().tutorialCompleted,
+                               false)) {
       Title::setFirstBoot(true);
       MatchDirector::openingCrash = true;
     }
@@ -100,12 +104,8 @@ int main(int argc, char* argv[]) {
 
   // The title until the tutorial is finished, the home screen after (same as
   // the native client).
-  {
-    Settings saved;
-    saved.load(Settings::path());
-    GameStateManager::instance().transitionTo(
-        Title::launchState(saved.tutorialDone));
-  }
+  GameStateManager::instance().transitionTo(
+      Title::launchState(PlayerProfile::store().get().tutorialCompleted));
 
   Window window("Gambit WASM", Config::Screen::WIDTH, Config::Screen::HEIGHT);
   window.initImGui();
@@ -172,10 +172,12 @@ int main(int argc, char* argv[]) {
   static ArenaView arenaView(&arenaClient, &clientPrediction, &effectTracker,
                              &camera);
   uiSystem.setArenaView(&arenaView);
+  arenaView.useMeterLayout(&PlayerProfile::store());
   // Scripted camera moments: the in-page server can start one, so this
   // client must play it (shared with the native client).
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
-  // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
+  // The dungeon exit's ending: the overworld b-roll and the title
+  // (RunEndingClient.h).
   RunEnding::setUpClient(clientPrediction, arenaClient);
   // One-time tutorial prompts: on for a first boot; the seen file may not
   // save, which is harmless.

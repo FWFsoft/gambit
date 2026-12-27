@@ -46,7 +46,8 @@ bool failsWith(const std::string& csv, const std::string& needle) {
 void run(Director& d, float seconds, bool held = false) {
   Context ctx;
   ctx.held = held;
-  for (float t = 0.0f; t < seconds; t += 1.0f / 60.0f) d.update(1.0f / 60.0f, ctx);
+  for (float t = 0.0f; t < seconds; t += 1.0f / 60.0f)
+    d.update(1.0f / 60.0f, ctx);
 }
 
 const std::string tmpFile(const char* name) {
@@ -56,14 +57,16 @@ const std::string tmpFile(const char* name) {
 void test_Parsing() {
   Table t = goodTable();
   assert(t.prompts.size() == 4);
-  assert(t.byId("gear")->hasEnd && t.byId("gear")->endsOn == Trigger::FirstSuitSlot);
+  assert(t.byId("gear")->hasEnd &&
+         t.byId("gear")->endsOn == Trigger::FirstSuitSlot);
   assert(!t.byId("pull")->hasEnd);
   assert(t.byId("tele")->priority == 70 && t.byId("tele")->seconds == 9.0f);
 
   // Bad data stops with a message that names the line.
   assert(failsWith("a,nonsense,prompt.first_pull,8,50,\n", "unknown trigger"));
   assert(failsWith("a,nonsense,prompt.first_pull,8,50,\n", "test line 1"));
-  assert(failsWith("a,first_pull,k,8,50,\na,first_gear,k,8,50,\n", "duplicate id"));
+  assert(failsWith("a,first_pull,k,8,50,\na,first_gear,k,8,50,\n",
+                   "duplicate id"));
   assert(failsWith("a,first_pull,,8,50,\n", "no text key"));
   assert(failsWith("a,first_pull,k,0,50,\n", "seconds"));
   assert(failsWith("a,first_pull,k,99,50,\n", "seconds"));
@@ -127,7 +130,10 @@ void test_OncePerPlayer() {
   // A new run with the saved file: still seen.
   const std::string path = tmpFile("gambit_prompts_test_seen");
   std::remove(path.c_str());
-  assert(seen.save(path));
+  {
+    std::ofstream out(path, std::ios::trunc);
+    for (const std::string& id : seen.all()) out << id << "\n";
+  }
   Seen again;
   assert(again.load(path));
   Director d2(&t, &again);
@@ -187,19 +193,19 @@ void test_QueueOrder() {
 void test_StaleDropped() {
   Table t;
   std::string error;
-  assert(parse("long,first_telegraph,k,30,90,\nlate,first_pull,k,5,10,\n", "t", t,
-               error));
+  assert(parse("long,first_telegraph,k,30,90,\nlate,first_pull,k,5,10,\n", "t",
+               t, error));
   Seen seen;
   Director d(&t, &seen);
   d.setEnabled(true);
   d.raise(Trigger::FirstTelegraph);  // shows, and stays 30 s
   run(d, 0.1f);
-  d.raise(Trigger::FirstPull);       // waits behind it
+  d.raise(Trigger::FirstPull);  // waits behind it
   run(d, Director::MAX_WAIT - 1.0f);
-  assert(d.waiting() == 1);          // not yet stale
+  assert(d.waiting() == 1);  // not yet stale
   run(d, 2.0f);
-  assert(d.waiting() == 0);          // its moment has passed
-  assert(!seen.has("late"));         // dropped, not seen: it may come again
+  assert(d.waiting() == 0);   // its moment has passed
+  assert(!seen.has("late"));  // dropped, not seen: it may come again
   d.raise(Trigger::FirstPull);
   assert(d.waiting() == 1);
   std::cout << "  stale prompts are dropped, not marked seen: ok\n";
@@ -276,10 +282,10 @@ void test_SeenFile() {
   missing.add("old");
   assert(!missing.load(path) && missing.size() == 0);  // missing: nothing seen
 
-  Seen a;
-  a.add("first_pull");
-  a.add("first_boss");
-  assert(a.save(path));
+  {
+    std::ofstream out(path, std::ios::trunc);
+    out << "# the old file\nfirst_pull\nfirst_boss\n";
+  }
   Seen b;
   assert(b.load(path) && b.has("first_pull") && b.has("first_boss") &&
          b.size() == 2);
@@ -298,18 +304,16 @@ void test_SeenFile() {
   assert(e.load(path) && e.size() == 0);  // empty is fine
   assert(!Seen().parse("Not An Id\n"));
 
-  // A place that cannot be written: false, no crash.
-  Seen f;
-  f.add("x");
-  assert(!f.save("/proc/definitely/not/writable/seen"));
+  // The profile hands its ids in and out.
+  Seen g;
+  g.assign({"a", "b"});
+  assert(g.size() == 2 && g.all().count("a") == 1);
   std::remove(path.c_str());
-
-  // One file per couch window (the client's path rule).
-  std::cout << "  seen file: save, load, missing, damaged, unwritable: ok\n";
+  std::cout << "  old seen file: load, missing, damaged, assign: ok\n";
 }
 
 void test_Keys() {
-  Scheme kb;                 // classic keyboard
+  Scheme kb;  // classic keyboard
   Scheme modern;
   modern.modern = true;
   Scheme pad;
@@ -332,7 +336,8 @@ void test_Keys() {
 
   bool ok = false;
   assert(expand("Press {key:interact} or {key:suit}.", kb, &ok) ==
-             "Press F or B." && ok);
+             "Press F or B." &&
+         ok);
   assert(expand("Press {key:interact}.", pad, &ok) == "Press X." && ok);
   assert(expand("no keys here", kb, &ok) == "no keys here" && ok);
   assert(expand("{key:interact}{key:interact}", kb, &ok) == "FF" && ok);
