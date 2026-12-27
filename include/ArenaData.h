@@ -361,6 +361,9 @@ const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
 // Zephyr's forms, read from his kitMode: Rising Gale is Thunderbolt at full
 // Static, and Calm shows Storm Front while the window is open.
 const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode);
+// The icon MILES' slot shows instead of its own, or nullptr: F runs ddos
+// while breach cools down, except during Lock In, which has no cooldowns.
+const char* milesSlotIcon(int slot, float cooldownMs, uint8_t kitMode);
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {

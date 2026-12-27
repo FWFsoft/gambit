@@ -615,6 +615,7 @@ void test_TrackerMirror() {
   w.gcd();
   w.press(Wb);
   assert(wadeComboPunch(w.wade().kitDetail, 1) == WadePunch::Cross);
+  w.gcd();
 
   // Worn Down reaches the enemy, and runs out there too.
   assert(w.enemy(foe).wornStacks == 0);
