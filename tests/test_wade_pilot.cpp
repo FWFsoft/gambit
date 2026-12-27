@@ -398,6 +398,12 @@ void test_WalksInForTheNextPunch() {
     if (isPunch(slot)) punches.push_back(slot);
   assert(punches.size() >= 3);
   assert(punches[0] == sQ && punches[1] == sW && punches[2] == sE);
+  // Above it on the screen, out of reach of every punch: he still walks in.
+  Rig above;
+  Enemy& low = above.foe(10, 0.0f, 85.0f, 1500.0f);
+  above.me.kitCounter[0] = 0;  // no steps
+  above.tick(&low);
+  assert(above.last.moveY > 0 && above.pressed.empty());
   // Not while he is walking out of something.
   Rig out;
   out.setCalls(WadeCall::TwoThreeTwo, WadeCall::BodyBody, WadeCall::TwoBodyTwo,
