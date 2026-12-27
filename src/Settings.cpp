@@ -1,6 +1,7 @@
 #include "Settings.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -67,6 +68,10 @@ bool Settings::load(const std::string& filename) {
     // Direct
     else if (key == "host") {
       hostAddress = value;
+    } else if (key == "tutorial_done") {
+      tutorialDone = (value == "true" || value == "1");
+    } else if (key == "last_hero") {
+      lastHero = std::atoi(value.c_str());  // 0 for anything else
     } else if (key == "admin") {
       admin = (value == "true" || value == "1");
     }
@@ -112,10 +117,19 @@ bool Settings::save(const std::string& filename) const {
        << (terminalRightClickCancels ? "true" : "false") << "\n";
   file << "nameplates=" << (nameplates ? "true" : "false") << "\n\n";
 
-  file << "# Direct: the host to join from the lobby (address or name[:port])\n";
+  file
+      << "# Direct: the host to join from the lobby (address or name[:port])\n";
   file << "host=" << hostAddress << "\n\n";
 
-  if (admin) file << "# Admin mode: start a hosted run with 1 to 3 players\nadmin=true\n\n";
+  file << "# true: open on the home screen, not the title\n";
+  file << "tutorial_done=" << (tutorialDone ? "true" : "false") << "\n\n";
+
+  file << "# The hero you play, at the fire on the home screen\n";
+  file << "last_hero=" << lastHero << "\n\n";
+
+  if (admin)
+    file << "# Admin mode: start a hosted run with 1 to 3 "
+            "players\nadmin=true\n\n";
 
   file << "# Text: assets/text/<language>.txt (en is always the fallback)\n";
   file << "language=" << language << "\n";

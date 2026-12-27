@@ -49,6 +49,7 @@
 #include "Text.h"
 #include "TileRenderer.h"
 #include "TiledMap.h"
+#include "TitleScreen.h"
 #include "UISystem.h"
 #include "Window.h"
 #include "WorldConfig.h"
@@ -86,8 +87,14 @@ int main(int argc, char* argv[]) {
 
   NetworkClient& client = *gameSession->getClient();
 
-  // Start in title screen (same as native client)
-  GameStateManager::instance().transitionTo(GameState::TitleScreen);
+  // The title until the tutorial is finished, the home screen after (same as
+  // the native client).
+  {
+    Settings saved;
+    saved.load(Settings::path());
+    GameStateManager::instance().transitionTo(
+        Title::launchState(saved.tutorialDone));
+  }
 
   Window window("Gambit WASM", Config::Screen::WIDTH, Config::Screen::HEIGHT);
   window.initImGui();

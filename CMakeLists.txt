@@ -326,7 +326,11 @@ add_executable(Client
     src/EffectTracker.cpp
     src/UISystem.cpp
     src/RunRecapScreen.cpp
-    src/HomeTiles.cpp
+    src/CampLayout.cpp
+    src/CampMenu.cpp
+    src/CampPick.cpp
+    src/CampScene.cpp
+    src/UiFonts.cpp
     src/HeroesPage.cpp
     src/SoloLaunch.cpp
     src/DirectJoin.cpp
@@ -1737,7 +1741,6 @@ add_executable(test_home_screen
     tests/test_home_screen.cpp
     src/ArenaData.cpp
     src/Text.cpp
-    src/HomeTiles.cpp
     src/Logger.cpp
 )
 target_include_directories(test_home_screen PRIVATE include tests)
@@ -1745,12 +1748,28 @@ target_link_libraries(test_home_screen PRIVATE spdlog::spdlog SDL2::SDL2 imgui::
 add_test(NAME HomeScreen COMMAND test_home_screen
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
+# The camp home screen: its files, who sits where, the menu (no window).
+add_executable(test_camp_home
+    tests/test_camp_home.cpp
+    src/ArenaData.cpp
+    src/CampLayout.cpp
+    src/CampMenu.cpp
+    src/CampPick.cpp
+    src/CharacterRegistry.cpp
+    src/Text.cpp
+    src/UiFonts.cpp
+    src/Logger.cpp
+)
+target_include_directories(test_camp_home PRIVATE include tests)
+target_link_libraries(test_camp_home PRIVATE spdlog::spdlog SDL2::SDL2 imgui::imgui)
+add_test(NAME CampHome COMMAND test_camp_home
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 # The lobby's mode list, locks, actions, boxes and navigation (no window).
 add_executable(test_lobby_screen
     tests/test_lobby_screen.cpp
     src/ArenaData.cpp
     src/Text.cpp
-    src/HomeTiles.cpp
     src/Logger.cpp
 )
 target_include_directories(test_lobby_screen PRIVATE include tests)
@@ -2018,7 +2037,11 @@ set(WASM_CLIENT_SOURCES
     src/EffectTracker.cpp
     src/UISystem.cpp
     src/RunRecapScreen.cpp
-    src/HomeTiles.cpp
+    src/CampLayout.cpp
+    src/CampMenu.cpp
+    src/CampPick.cpp
+    src/CampScene.cpp
+    src/UiFonts.cpp
     src/HeroesPage.cpp
     src/GameStateManager.cpp
     src/Settings.cpp

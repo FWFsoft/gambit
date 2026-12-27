@@ -1,0 +1,11 @@
+# The heroes at the camp's fire: heroes/<Name>.png, one line each.
+# Places are in a 1920 x 1080 picture (tools/home/camp/README.md).
+#
+# name    middle  feet  height   shadow: middle x, y, half width, half height
+MILES     700     915   352      700  905  140  15
+Volgore   966     862   340      966  853  150  15
+Mina      1482    862   290      1497 855  122  13
+Zephyr    1744    905   368      1744 895  145  16
+Isaac     705     917   372      715  905  145  15
+Wade      1478    862   325      1490 853  135  14
+Judas     1460    862   302      1470 853  128  14

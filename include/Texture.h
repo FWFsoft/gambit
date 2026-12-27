@@ -25,6 +25,9 @@ class Texture {
   // Linear filtering for smooth (non-pixel) art; nearest is the default.
   void setSmooth(bool smooth);
 
+  // Smooth art often drawn smaller than it is: linear, with mipmaps.
+  void setMipmapped();
+
   // Unbind texture
   static void unbind();
 

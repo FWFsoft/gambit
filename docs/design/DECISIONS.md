@@ -21,6 +21,83 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-27: You choose your hero at the camp, role first
+- **Decision:** "Change hero" under your own name at the fire (or a click on
+  your hero) opens the pick screen in the same scene. First the role: its
+  seat gets a faint glow in the role's colour, with the role's job and
+  "moment". Then the hero: one centred row of that role's icons, and the hero
+  you are on sits down at once. Choose goes back to the plain camp. The row
+  holds ten icons at full size, then shrinks, so it stays balanced. Heroes
+  whose kits are not finished are hidden until you can play them. Icons have a plain
+  dark frame with the Play button's cut corner, orange for your pick,
+  instead of the neon blue broken edge. Play then goes straight into Solo
+  and Training: hero select and the role page after it no longer come up
+  there. With other humans in the lobby (Direct), hero select still does,
+  starting on your hero.
+- **Pillars:** Clarity serves: role, seat and hero are one picture, and Play
+  starts what you see. Creative Builds serves: trying another hero is two
+  presses. Comradery serves: you see who you sit down with. Trades against
+  Clarity: the role page's four tips on how to play a role no longer show
+  before a solo run.
+- **Why:** requested by a human: role first, a faint glow on the seat, the
+  plain view once chosen, balance with five or more heroes per role, and no
+  heroes on show that you cannot play. The
+  neon frame fought the firelight, and blue already means Defender.
+- **Status:** Flow, glow, icon frame and hidden unfinished heroes: Accepted
+  (requested by a human); skipping the role page and the one-line hero
+  texts: Built, needs review
+- **Where:** `include/CampPick.h`, `src/CampPick.cpp`, `src/UISystem.cpp`,
+  `src/CampScene.cpp`, `assets/home/icons/`
+
+## 2026-12-27: The home screen is the camp
+- **Decision:** The home screen is a painted night camp: the four heroes of
+  the crew round a fire by the RV, one seat per role (Winger, Defender,
+  Striker, Playmaker). The fire is animated, its light flickers over the
+  scene, and each hero casts a shadow. A plain menu lies over it: Solo with
+  AI, Training, Direct (and Dungeon where it applies), then Play. The seats
+  show who plays: you and the CPU crew for Solo, only you for Training, you
+  and open seats for Direct. You sit as the hero you chose
+  (`last_hero` in `settings.ini`; Volgore at first). Replaces the lobby with
+  mode tiles and the Blue Zone title art, which is deleted. Modes that do
+  not exist yet are one line of text; Shop is in the top bar, marked "coming
+  later".
+- **Pillars:** Clarity serves: one glance says what Play starts and who comes
+  along. Comradery in Competition serves: the crew is the screen. Crunch and
+  Creative Builds are neutral.
+- **Why:** requested by a human, who chose the camp from three mock-ups and
+  approved its look: a place to hang out between games. Shadows lean away
+  from the viewer more than a real fire's would, so they never cross a hero
+  or a name. The menu stays on Dear ImGui with its own fonts; a UI library
+  (RmlUi) was not needed for one screen and can still come with the store
+  and hero pages. Against `ART_DIRECTION.md`'s dark, quiet world: the RV is
+  brighter than a map would be, because nothing has to be read against it.
+  The Heroes and Settings pages still have the old look. All seven heroes have
+  their own seated picture, drawn by a human.
+- **Status:** Look and seats: Accepted (requested by a human); menu, labels,
+  last-hero rule and shadow angle: Built, needs review
+- **Where:** `src/CampScene.cpp`, `src/CampMenu.cpp`, `src/CampLayout.cpp`,
+  `include/CampHome.h`, `assets/home/`, `tools/home/camp/README.md`
+
+## 2026-12-26: After the tutorial, the game opens on the home screen
+- **Decision:** Until a player has finished the tutorial, every launch opens
+  on the planet title ("Press any button to continue"), as before. Once they
+  have, launches open on the home screen with Play focused. The setting is
+  `tutorial_done` in `settings.ini` (`Title::launchState`). The tutorial is
+  not built yet, so nothing sets it: today every player still sees the
+  title, and a developer can set it by hand. The tutorial card must set it
+  when the player finishes. "Menu" on the lost-connection panel goes to the
+  home screen. Buttons on the home screen ignore the first 0.35 s after
+  launch, so the Enter that started the game does not also press Play.
+- **Pillars:** Clarity serves: a returning player's first screen says what
+  they can do. Crunch, Comradery and Creative Builds are neutral.
+- **Why:** requested by a human: the title is the intended first screen until
+  the tutorial is finished, and launches after it go to the home screen.
+- **Status:** Accepted (requested by a human); the 0.35 s guard and the
+  lost-connection route: Built, needs review
+- **Where:** `include/TitleScreen.h`, `include/Settings.h`,
+  `src/client_main.cpp`, `src/wasm_client_main.cpp`, `src/UISystem.cpp`,
+  `src/Window.cpp`, PR 333
+
 ## 2026-12-26: Wade can be picked
 - **Decision:** Wade (Striker, the Boxer) is on the roster: hero select and
   the Heroes page. He is added to `Arena::isOnRoster`; no kit number or pilot

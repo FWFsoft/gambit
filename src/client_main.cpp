@@ -15,6 +15,7 @@
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
+#include "CampHome.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -59,6 +60,7 @@
 #include "TextureManager.h"
 #include "TileRenderer.h"
 #include "TiledMap.h"
+#include "TitleScreen.h"
 #include "UISystem.h"
 #include "Window.h"
 #include "WorldConfig.h"
@@ -148,6 +150,7 @@ int main(int argc, char* argv[]) {
   bool embeddedMode = false;
   bool connectNamed = false;   // --connect given: never fall back to solo
   bool startAtHeroes = false;  // --start-at-heroes: past title and home
+  bool startPlaying = false;   // --start-playing: as the hero last chosen
   HomeScreen::selfPath = argv[0];
   std::string autoplayName;
   int quitAfterFrames = 0;  // --quit-after: 0 = never
@@ -255,8 +258,11 @@ int main(int argc, char* argv[]) {
       // Admin mode (AdminMode.h): Start a hosted run with 1 to 3 humans.
       AdminMode::enable();
     } else if (arg == "--start-at-heroes") {
-      // Solo with AI relaunches the client with this (see HomeScreen.h).
+      // Direct relaunches the client with this (see LobbyScreen.h).
       startAtHeroes = true;
+    } else if (arg == "--start-playing") {
+      // Solo with AI and Training do with this (see HomeScreen.h).
+      startPlaying = true;
     } else if ((arg == "--connect" || arg == "--direct") && i + 1 < argc) {
       serverAddress = argv[++i];
       // "host:port" is read as such; anything else is tried as given.
@@ -441,8 +447,19 @@ int main(int argc, char* argv[]) {
   NetworkClient& client = *clientPtr;
   TextureManager::instance().onLoaded = [&client] { client.keepAlive(); };
 
-  // Start in title screen (or, for --autoplay, straight into play).
-  GameStateManager::instance().transitionTo(GameState::TitleScreen);
+  // The title until the tutorial is finished, the home screen after
+  // (or, for --autoplay, straight into play).
+  {
+    Settings saved;
+    saved.load(Settings::path());
+    GameStateManager::instance().transitionTo(
+        Title::launchState(saved.tutorialDone));
+    if (startPlaying && embeddedMode) {
+      CharacterSelectionState::instance().setSelectedCharacter(
+          CampHome::yourHero(static_cast<uint32_t>(saved.lastHero)));
+      GameStateManager::instance().transitionTo(GameState::Playing);
+    }
+  }
   // A Direct client whose hero was held goes back into it, as a relaunch
   // after a lost connection does; otherwise Direct lands on hero select.
   if (startAtHeroes && !(directNamed && rejoinedCharacter != 0)) {
@@ -572,8 +589,8 @@ int main(int argc, char* argv[]) {
     HostAddress::Parsed gone;
     gone.host = serverAddress;
     gone.port = serverPort;
-    uiSystem.openLobby(Text::fmt(Text::Id::LobbyDirectHostGone,
-                                 {{"host", HostAddress::display(gone)}}));
+    uiSystem.openOnDirect(Text::fmt(Text::Id::LobbyDirectHostGone,
+                                    {{"host", HostAddress::display(gone)}}));
   }
 
   // The match as the client sees it, and the view that draws it.
