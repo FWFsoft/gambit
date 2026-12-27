@@ -19,6 +19,7 @@ TEST(ClientInputSerialization) {
   original.attackTargetId = 0xDEADBEEF;
   original.controlFlags = ControlFlags::Modern;
   original.hoverAllyId = 0x01020304;
+  original.selectedEnemyId = 0x0A0B0C0D;
 
   auto serialized = serialize(original);
   assert(serialized.size() == CLIENT_INPUT_BYTES);
@@ -38,6 +39,7 @@ TEST(ClientInputSerialization) {
   assert(deserialized.attackTargetId == 0xDEADBEEF);
   assert(deserialized.controlFlags == ControlFlags::Modern);
   assert(deserialized.hoverAllyId == 0x01020304);
+  assert(deserialized.selectedEnemyId == 0x0A0B0C0D);
 }
 
 TEST(ArenaPlayerStateRoundTrip) {

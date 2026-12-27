@@ -344,15 +344,15 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.volgore.ability14.short` | Character select sheet, action bar tooltips | Open Veins |  |
 | `kit.wade.title` | Character select sheet, action bar tooltips | the Old Head |  |
 | `kit.wade.passive.name` | Character select sheet, action bar tooltips | Beat the Count |  |
-| `kit.wade.passive.desc` | Character select sheet, action bar tooltips | A lethal hit knocks you down instead. The ref counts to 9, faster for every ally near you, and you get up with 40% health, full gas and the momentum. Once every 180 sec. Punches spend gas. A long round tires you: after 30 sec of fighting, gas comes back slower, punches lose snap and you take more damage. Landing punches and combinations puts you on top; taking hits and whiffing puts you on the back foot. | Number in the text, not filled from the code. Long tooltip (407 chars). |
+| `kit.wade.passive.desc` | Character select sheet, action bar tooltips | A lethal hit knocks you down instead. The ref counts to 9, faster for every ally near you, and you get up with 40% health, full gas and the momentum. Once every 180 sec. Punches spend gas. A long round tires you: after 30 sec of fighting, gas comes back slower, punches lose snap and you take more damage. Every punch needs a target. Landing punches and combinations puts you on top; taking hits puts you on the back foot. | Number in the text, not filled from the code. Long tooltip (407 chars). |
 | `kit.wade.ability0.name` | Character select sheet, action bar tooltips | Pawing Jab |  |
-| `kit.wade.ability0.desc` | Character select sheet, action bar tooltips | A light jab that costs no gas, so a tired Wade can still keep them honest. Never part of a combination. |  |
+| `kit.wade.ability0.desc` | Character select sheet, action bar tooltips | A light jab that costs no gas, so a tired Wade can still keep them honest. Never part of a combination, and never breaks one. |  |
 | `kit.wade.ability1.name` | Character select sheet, action bar tooltips | Jab |  |
 | `kit.wade.ability1.desc` | Character select sheet, action bar tooltips | The 1. Cheap, fast and long. Grants a Footwork charge. On the stool: take the corner's first call. | Number in the text, not filled from the code. |
 | `kit.wade.ability2.name` | Character select sheet, action bar tooltips | Cross |  |
 | `kit.wade.ability2.desc` | Character select sheet, action bar tooltips | The 2. Your biggest single hit, and it swings the momentum most. On the stool: take the second call. | Number in the text, not filled from the code. |
 | `kit.wade.ability3.name` | Character select sheet, action bar tooltips | Hook |  |
-| `kit.wade.ability3.desc` | Character select sheet, action bar tooltips | The 3. A wide arc that hits up to 5 enemies. Alternates hands. On the stool: take the third call. | Number in the text, not filled from the code. |
+| `kit.wade.ability3.desc` | Character select sheet, action bar tooltips | The 3. Hits your target, then up to 4 more enemies near it in front of you. Alternates hands. On the stool: take the third call. | Number in the text, not filled from the code. |
 | `kit.wade.ability5.name` | Character select sheet, action bar tooltips | Body Jab |  |
 | `kit.wade.ability5.desc` | Character select sheet, action bar tooltips | The 1 to the body. Cheap. +1 Worn Down: each stack makes your head shots hit that enemy 4% harder, for 8 sec. Shares the Jab's cooldown. | Number in the text, not filled from the code. |
 | `kit.wade.ability6.name` | Character select sheet, action bar tooltips | Body Cross |  |

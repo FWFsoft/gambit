@@ -889,6 +889,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
     input.attackTargetId = 0;
     input.controlFlags &= ControlFlags::Modern;
     input.hoverAllyId = 0;
+    input.selectedEnemyId = 0;
   }
   applyClientInput(playerIt->second, input);
 }
@@ -973,6 +974,7 @@ void ServerGameState::applyClientInput(Player& player,
   // Aim and ability buttons are consumed by AbilitySystem on the next tick.
   abilitySystem->setInput(player, input.buttons, input.aimX, input.aimY);
   player.hoverAllyId = input.hoverAllyId;
+  player.selectedEnemyId = input.selectedEnemyId;
   abilitySystem->setAttackOrder(player, input.attackTargetId,
                                 input.controlFlags);
 

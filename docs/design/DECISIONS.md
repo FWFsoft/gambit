@@ -21,6 +21,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-27: Wade's punches are targeted, and his auto leaves combos alone
+- **Decision:** Every Wade punch (Jab, Cross, Hook, both body punches, Liver
+  Shot, Power Shot) needs a target and hits it. The Hook hits its target, then
+  cleaves the enemies in front of him nearest to it (5 in all, 10 on the
+  1-2-3). Footwork, Slip, Guard, the corner and The Final Round stay
+  untargeted; Slip still loads the next punch as the counter. A press with no
+  target is refused for free, so whiffs and their -3 momentum are gone. The
+  target is the enemy under the cursor, else the selected one (refused if out
+  of reach), else the one nearest the cursor within 150, else the last one
+  punched. Only pressed punches count toward a combo, and the auto no longer
+  locks his keys for 80 ms or freezes him when it hits. A key pressed up to 0.6 s early is kept and
+  thrown when it can be (Wade only).
+- **Pillars:** Clarity serves: a punch goes where you point it, faces its
+  target, and a key press is never silently lost. Creative Builds serves: the
+  corner combos can be finished. Trades against Crunch slightly: a badly
+  placed punch no longer costs gas or momentum.
+- **Why:** Noah's playtest: the auto broke his combos and everything hit an
+  area. The combo code never counted the auto. But each landed hit freezes him
+  (hitstop), which stretched the 0.6 s GCD to 0.8 to 0.9 s, and keys pressed
+  meanwhile were dropped while the 1.2 s combo window ran on. Autos added
+  their own freeze and key lock. An
+  untargeted fallback was rejected: Noah wants no punch without a target.
+- **Status:** Targeting, cleave and the auto rule: Accepted (requested by a
+  human); how the target is picked, the early-press window and dropping the
+  whiff penalty: Built, needs review
+- **Where:** `src/WadeKit.cpp`, `src/AbilitySystem.cpp`,
+  `include/config/WadeConfig.h`, `docs/design/wade-kit.md`
+
 ## 2026-12-27: You choose your hero at the camp, role first
 - **Decision:** "Change hero" under your own name at the fire (or a click on
   your hero) opens the pick screen in the same scene. First the role: its
