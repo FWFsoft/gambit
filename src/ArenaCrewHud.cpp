@@ -741,12 +741,15 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
 }
 
 int ArenaView::wadeTargetStacks(float x, float y) const {
+  // As the kit picks (WadeKit punchTarget): under the cursor, else selected.
   const ClientPrediction::Selection& chosen = prediction->selected();
+  uint32_t aimed = prediction->hoveredFoe();
+  if (aimed == 0 && chosen.isEnemy) aimed = chosen.id;
   int most = 0;
   for (const auto& [id, view] : arena->enemies()) {
     if (view.dying || view.state.health <= 0.0f) continue;
     const int stacks = Arena::Tuning::wadeWornStacks(view.state.worn);
-    if (chosen.isEnemy && chosen.id == id) return stacks;
+    if (aimed == id) return stacks;
     if (std::hypot(view.x - x, view.y - y) <= 2.0f * Config::Wade::LIVER_REACH)
       most = std::max(most, stacks);
   }

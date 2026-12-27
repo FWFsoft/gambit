@@ -18,6 +18,9 @@ namespace {
 
 constexpr float DEG_TO_RAD = 3.14159265f / 180.0f;
 constexpr float CHARGE_MOVE_MULT = 0.55f;
+// A queued press (Kit::pressBufferMs) outlives the wait it was made for by
+// this much, so a hitstop does not eat it.
+constexpr float QUEUE_SLACK_MS = 200.0f;
 constexpr float SCORE_PER_DAMAGE = 0.12f;
 constexpr float SCORE_PER_HEAL = 0.25f;
 constexpr float KIT_HOOK_RANGE = 450.0f;  // "nearby" for passive hooks
@@ -371,6 +374,8 @@ void AbilitySystem::applyKitStats(Player& player) {
 
 void AbilitySystem::resetPlayerForRound(Player& player) {
   for (float& cooldown : player.cooldownMs) cooldown = 0.0f;
+  player.queuedSlot = -1;
+  player.queuedMs = 0.0f;
   player.chargeSlot = -1;
   player.chargeMs = 0.0f;
   player.channelTimerMs = 0.0f;
@@ -523,6 +528,7 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
     stopCast(player, STOP_DIED);
     player.swingLockMs = 0.0f;
     player.chargeSlot = -1;
+    player.queuedSlot = -1;
     player.forcedMs = 0.0f;
     player.forcedBy = 0;
     player.stateFlags = PlayerFlags::Dead;
@@ -618,7 +624,9 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
       player.chargeMs = 0.0f;
     }
   }
-  // Presses made while stunned or mid-dash are dropped, not queued.
+  // Presses made while stunned or mid-dash are dropped, not queued. Nor does
+  // one queued before a stun outlive it.
+  if (!mods.canAct || !combatEnabled) player.queuedSlot = -1;
   player.pressedLatch = 0;
   player.prevButtons = player.buttons;
 
@@ -674,6 +682,15 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
   uint16_t held = nowSlots | latched;
   player.pressedLatch = 0;
 
+  // An early press waits its turn (Kit::pressBufferMs); a newer press of
+  // anything but the basic attack replaces it.
+  const float bufferMs = kit->pressBufferMs();
+  if (player.queuedSlot >= 0) {
+    player.queuedMs -= dtMs;
+    if (player.queuedMs <= 0.0f || (pressed & ~1u) != 0 || silenced)
+      player.queuedSlot = -1;
+  }
+
   for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
     uint16_t bit = static_cast<uint16_t>(1u << slot);
     bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
@@ -708,6 +725,11 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
           break;
         }
         bool wants = (pressed & bit) != 0;
+        const bool queued = player.queuedSlot == slot && ready;
+        if (queued) {
+          wants = true;
+          player.queuedSlot = -1;
+        }
         // The basic attack repeats while the button is held.
         if (slot == 0 && (held & bit) != 0) wants = true;
         if (!wants) break;
@@ -729,6 +751,13 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
           } else {
             fire(player, slot, 0.0f);
           }
+        } else if (!ready && !recast && bufferMs > 0.0f && ability.onGcd &&
+                   std::max({player.gcdMs, player.actionLockMs,
+                             player.cooldownMs[slot]}) <= bufferMs) {
+          player.queuedSlot = slot;
+          // The clocks it waits on can be held (hitstop) or slowed: a little
+          // more than the wait itself.
+          player.queuedMs = bufferMs + QUEUE_SLACK_MS;
         }
         break;
       }
@@ -962,6 +991,11 @@ void AbilitySystem::fire(Player& player, int slot, float charge,
   player.actionLockMs =
       slot == 0 ? 80.0f : (reaction || fromCast ? 0.0f : 160.0f);
 
+  // A targeted ability faces its target; the cursor comes back after it.
+  const float cursorX = player.aimX, cursorY = player.aimY;
+  const bool aimed = !isCore && kit->aimAtTarget(*this, player, slot,
+                                                 player.aimX, player.aimY);
+
   GameEventPacket cast;
   cast.kind = GameEventKind::AbilityCast;
   cast.sourceId = player.id;
@@ -992,6 +1026,10 @@ void AbilitySystem::fire(Player& player, int slot, float charge,
     kit->onCoreCast(ctx);
   } else {
     kit->cast(ctx, slot);
+  }
+  if (aimed) {
+    player.aimX = cursorX;
+    player.aimY = cursorY;
   }
   Infusions::onAbilityUsed(*this, player, slot);
   slotUses[player.id][slot]++;

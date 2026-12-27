@@ -28,6 +28,7 @@
 #include "AbilitySystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "config/WadeConfig.h"
 
@@ -150,10 +151,9 @@ class WadeKit : public Kit {
     bool spent = false;    // after The Final Round, until the corner
     float finalMs = 0.0f;  // The Final Round left
     float bellMs = 0.0f;   // the speed burst after the bell
-    // The combination in progress: punches landed, and until when the
-    // next one still counts.
+    // The combination in progress: the punches landed, in order. It has no
+    // timer; it ends when it completes or he goes to the corner.
     std::vector<Punch> seq;
-    float comboUntilMs = 0.0f;
     // The corner's calls: three offered, one taken (0 none, 1-3).
     std::array<WadeCall, 3> offered{WadeCall::None, WadeCall::None,
                                     WadeCall::None};
@@ -163,6 +163,7 @@ class WadeKit : public Kit {
     std::vector<uint32_t> wornShown;
     // Counts down after the call lands, so the client can flash it.
     float callDoneMs = 0.0f;
+    uint32_t lastTarget = 0;  // the enemy he last punched
     // Procs waiting for their finisher (Arena::Tuning::WADE_PROC_* bits),
     // and the corner combos' buff stacks, until the corner.
     int procs = 0;
@@ -262,10 +263,41 @@ class WadeKit : public Kit {
     if (pair >= 0) self.cooldownMs[pair] = self.cooldownMs[slot];
   }
 
-  bool canCast(AbilitySystem&, const Player& self, int slot) override {
-    const State* sp = peek(self);
-    if (!sp) return true;
-    const State& s = *sp;
+  float pressBufferMs() const override { return W::PRESS_BUFFER_MS; }
+
+  // A punch faces its target, not the cursor.
+  bool aimAtTarget(AbilitySystem& sys, const Player& self, int slot, float& x,
+                   float& y) override {
+    const State& s = of(self);
+    const float reach = targetReach(slot);
+    if (s.sitting || reach <= 0.0f) return false;
+    const Enemy* target = punchTarget(sys, self, s, reach);
+    if (!target) return false;
+    x = target->x;
+    y = target->y;
+    return true;
+  }
+
+  bool canCast(AbilitySystem& sys, const Player& self, int slot) override {
+    const State& s = of(self);
+    if (!canPay(s, slot)) return false;
+    const float reach = targetReach(slot);
+    if (s.sitting || reach <= 0.0f || punchTarget(sys, self, s, reach))
+      return true;
+    // Nobody to punch: say so, and spend nothing. The combination stands.
+    GameEventPacket denied;
+    denied.kind = GameEventKind::CannotCast;
+    denied.sourceId = self.id;
+    denied.x = self.x;
+    denied.y = self.y;
+    denied.param = static_cast<uint8_t>(slot);
+    sys.emit(denied);
+    sys.kitNote(self.id, "punch.noTarget");
+    return false;
+  }
+
+  // Is he free to, and has he the gas, momentum or charge for it?
+  static bool canPay(const State& s, int slot) {
     if (s.down) return false;
     if (s.sitting) return slot == Q || slot == Wk || slot == E;
     if (s.guarding && slot != D && slot != SR) return false;
@@ -322,14 +354,13 @@ class WadeKit : public Kit {
     s.clinchOn = 0;
     Enemy* close = nullptr;
     int near = 0;
-    sys.enemiesNear(
-        self.x, self.y, W::CLINCH_REACH + 30.0f, [&](Enemy &enemy) {
-          if (dist(self.x, self.y, enemy.x, enemy.y) - enemy.radius <=
-              W::CLINCH_REACH) {
-            near++;
-            close = &enemy;
-          }
-        });
+    sys.enemiesNear(self.x, self.y, W::CLINCH_REACH + 30.0f, [&](Enemy& enemy) {
+      if (dist(self.x, self.y, enemy.x, enemy.y) - enemy.radius <=
+          W::CLINCH_REACH) {
+        near++;
+        close = &enemy;
+      }
+    });
     if (near == 1 && close && !close->isBoss() &&
         close->type != Arena::EnemyKind::Boss) {
       s.clinchOn = close->id;
@@ -504,7 +535,6 @@ class WadeKit : public Kit {
         ++it;
       }
     }
-    if (now > s.comboUntilMs) s.seq.clear();
     if (s.sitting) stoolTick(sys, self, s, dtMs);
 
     for (int i = 0; i < 3; i++) s.punchCooldown[i] = self.cooldownMs[Q + i];
@@ -598,33 +628,75 @@ class WadeKit : public Kit {
     return ax * bx + ay * by >= 0.0f;
   }
 
-  // The enemy a punch aimed at the cursor lands on: the one nearest the
-  // cursor within reach, in the cone toward it; else the nearest in reach.
-  static Enemy* punchTarget(AbilitySystem& sys, const Player& self, float dirX,
-                            float dirY, float reach) {
+  // The reach of a targeted attack; 0 for what needs no target (Footwork,
+  // Slip, Guard, the corner, The Final Round) and for the auto, which has its
+  // own.
+  static float targetReach(int slot) {
+    switch (slot) {
+      case Q:
+        return W::JAB_REACH;
+      case Wk:
+        return W::CROSS_REACH;
+      case E:
+        return W::HOOK_REACH;
+      case SQ:
+        return W::BODY_JAB_REACH;
+      case SW:
+        return W::BODY_CROSS_REACH;
+      case SE:
+        return W::LIVER_REACH;
+      case F:
+        return W::POWER_REACH;
+      default:
+        return 0.0f;
+    }
+  }
+
+  static bool punchable(const Enemy& enemy) {
+    return enemy.state != EnemyState::Dead && enemy.health > 0.0f &&
+           !Arena::isCivilian(enemy.type) && !enemy.isPrisoner();
+  }
+
+  // Who a punch goes to: the enemy under the cursor if he can reach it, else
+  // the one he has selected (or is auto-attacking). With nobody selected: the
+  // one nearest the cursor, else the last one he punched. Null when that
+  // leaves nobody in reach; a selected enemy out of reach is never swapped
+  // for another.
+  static Enemy* punchTarget(AbilitySystem& sys, const Player& self,
+                            const State& s, float reach) {
+    auto reaches = [&](const Enemy& e) {
+      return Ground::inCircle(self.x, self.y, reach, e.x, e.y, e.radius);
+    };
     Enemy* best = nullptr;
-    float bestD = 1e9f;
-    sys.enemiesInCone(
-        self.x, self.y, dirX, dirY, reach, W::PUNCH_CONE_DEGREES,
-        [&](Enemy& enemy) {
-          if (Arena::isCivilian(enemy.type) || enemy.isPrisoner()) {
-            return;
-          }
-          const float d = dist(self.aimX, self.aimY, enemy.x, enemy.y);
-          if (d < bestD) {
-            bestD = d;
-            best = &enemy;
-          }
-        });
-    return best;
+    float bestD = W::TARGET_SNAP;
+    for (auto& [id, enemy] : sys.enemySystem().getEnemies()) {
+      if (!punchable(enemy) || !reaches(enemy)) continue;
+      const float d =
+          dist(self.aimX, self.aimY, enemy.x, enemy.y) - enemy.radius;
+      if (d < bestD || (d == bestD && best && id < best->id)) {
+        bestD = d;
+        best = &enemy;
+      }
+    }
+    if (best && bestD <= W::TARGET_HOVER) return best;
+    const bool attacksEnemy =
+        (self.controlFlags &
+         (ControlFlags::TargetMirror | ControlFlags::TargetAlly)) == 0;
+    for (uint32_t named :
+         {self.selectedEnemyId, attacksEnemy ? self.attackTargetId : 0u}) {
+      Enemy* enemy = named != 0 ? sys.findEnemy(named) : nullptr;
+      if (enemy && punchable(*enemy)) return reaches(*enemy) ? enemy : nullptr;
+    }
+    if (best) return best;
+    Enemy* last = s.lastTarget != 0 ? sys.findEnemy(s.lastTarget) : nullptr;
+    return last && punchable(*last) && reaches(*last) ? last : nullptr;
   }
 
   // Would this punch, landing now, complete the corner's call?
-  static bool completesCall(const State& s, Punch p, float now) {
+  static bool completesCall(const State& s, Punch p) {
     const CallDef def = callDef(call(s));
     if (def.length == 0) return false;
-    std::vector<Punch> seq =
-        now > s.comboUntilMs ? std::vector<Punch>{} : s.seq;
+    std::vector<Punch> seq = s.seq;
     seq.push_back(p);
     return endsWith(seq, def.seq.data(), def.length);
   }
@@ -638,7 +710,6 @@ class WadeKit : public Kit {
              const Enemy& on, bool& calledDone, bool finisher = false) {
     calledDone = false;
     sys.kitNote(self.id, std::string("hit.") + punchKey(p));
-    const float now = sys.nowMs();
     float mult = 1.0f;
     if (finisher) {
       const float swing =
@@ -653,10 +724,8 @@ class WadeKit : public Kit {
       }
       return mult;
     }
-    if (now > s.comboUntilMs) s.seq.clear();
     s.seq.push_back(p);
     if (s.seq.size() > 6) s.seq.erase(s.seq.begin());
-    s.comboUntilMs = now + W::COMBO_WINDOW_MS;
     const float swing =
         on.offBalanceMs > 0.0f ? W::MOMENTUM_OFF_BALANCE_MULT : 1.0f;
     addMomentum(s, (p == C ? W::MOMENTUM_CROSS : W::MOMENTUM_PUNCH) * swing);
@@ -707,18 +776,12 @@ class WadeKit : public Kit {
     sys.kitNote(self.id, "worn.applied", static_cast<float>(stacks));
   }
 
-  // A finisher that misses still breaks no combination.
-  void whiff(AbilitySystem& sys, Player& self, State& s, Punch p,
-             bool finisher = false) {
-    sys.kitNote(self.id, std::string("whiff.") + punchKey(p));
-    if (!finisher) s.seq.clear();
-    addMomentum(s, -W::MOMENTUM_WHIFF);
-    sys.kitNote(self.id, "punch.whiffs");
-  }
-
   // The Pawing Jab lands at once, on the target the auto named.
   void paw(AbilitySystem& sys, Player& self, State& s) {
     self.castVariant = Arena::WadeForm::Paw;
+    // The auto is free and in no combination: it must not lock out the next
+    // punch either (Noah, Dec 27).
+    self.actionLockMs = 0.0f;
     Enemy* target = sys.findEnemy(self.castTargetId);
     if (!target || target->state == EnemyState::Dead) {
       sys.kitNote(self.id, "whiff.paw");
@@ -730,9 +793,13 @@ class WadeKit : public Kit {
     const float dy = (target->y - self.y) / std::max(1.0f, d);
     sys.fxSlash(self.x, self.y, dx, dy, W::PAW_REACH, 40.0f, VfxTheme::Steel,
                 self.id);
+    // Nor may its hitstop hold the global cooldown: that delays his next punch
+    // past the one pressed after it.
+    const float held = self.hitStopMs;
     sys.damageEnemy(self.id, *target,
                     punchDamage(s, None, target->id, W::PAW_DAMAGE),
                     DamageFlag::Basic | DamageFlag::Melee);
+    self.hitStopMs = held;
   }
 
   void punch(AbilityContext& ctx, State& s, Punch p) {
@@ -765,6 +832,9 @@ class WadeKit : public Kit {
         assert(false && "punch() throws the single-target punches");
         return;
     }
+    Enemy* target = punchTarget(sys, self, s, reach);
+    assert(target && "canCast let a punch through without a target");
+    s.lastTarget = target->id;
     self.castVariant = form;
     sys.kitNote(self.id, "gas.spent", std::min(s.gas, gasFor(s, p)));
     s.gas = std::max(0.0f, s.gas - gasFor(s, p));
@@ -772,11 +842,6 @@ class WadeKit : public Kit {
     sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, reach,
                 p == C || p == BC ? 36.0f : 50.0f, VfxTheme::Steel, self.id,
                 p == C || p == BC);
-    Enemy* target = punchTarget(sys, self, ctx.dirX, ctx.dirY, reach);
-    if (!target) {
-      whiff(sys, self, s, p, p == L);
-      return;
-    }
     using namespace Arena::Tuning;
     bool called = false;
     const WadeCall theCall = call(s);
@@ -842,6 +907,11 @@ class WadeKit : public Kit {
   void hook(AbilityContext& ctx, State& s) {
     AbilitySystem& sys = ctx.sys;
     Player& self = ctx.self;
+    const Enemy* target = punchTarget(sys, self, s, W::HOOK_REACH);
+    assert(target && "canCast let a hook through without a target");
+    const uint32_t targetId = target->id;
+    const float targetX = target->x, targetY = target->y;
+    s.lastTarget = targetId;
     s.rearHook = !s.rearHook;
     self.castVariant =
         s.rearHook ? Arena::WadeForm::RearHook : Arena::WadeForm::LeadHook;
@@ -849,28 +919,24 @@ class WadeKit : public Kit {
     s.gas = std::max(0.0f, s.gas - gasFor(s, H));
     sys.fxSlash(self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
                 W::HOOK_ARC_DEGREES, VfxTheme::Steel, self.id, s.rearHook);
+    // The target first, then the arc in front of him toward it, the ones
+    // nearest the target first: up to five (ten on the 1-2-3's last hook).
     std::vector<uint32_t> hit;
-    sys.enemiesInCone(
-        self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
-        W::HOOK_ARC_DEGREES * 0.5f, [&](Enemy& enemy) {
-          if (Arena::isCivilian(enemy.type) || enemy.isPrisoner()) {
-            return;
-          }
-          hit.push_back(enemy.id);
-        });
-    if (hit.empty()) {
-      whiff(sys, self, s, H);
-      return;
-    }
-    // The nearest first, up to five (ten on the 1-2-3's last hook).
+    sys.enemiesInCone(self.x, self.y, ctx.dirX, ctx.dirY, W::HOOK_REACH,
+                      W::HOOK_ARC_DEGREES * 0.5f, [&](Enemy& enemy) {
+                        if (enemy.id != targetId && punchable(enemy))
+                          hit.push_back(enemy.id);
+                      });
     std::sort(hit.begin(), hit.end(), [&](uint32_t a, uint32_t b) {
-      Enemy* ea = sys.findEnemy(a);
-      Enemy* eb = sys.findEnemy(b);
-      return dist(self.x, self.y, ea->x, ea->y) <
-             dist(self.x, self.y, eb->x, eb->y);
+      const Enemy* ea = sys.findEnemy(a);
+      const Enemy* eb = sys.findEnemy(b);
+      const float da = dist(targetX, targetY, ea->x, ea->y);
+      const float db = dist(targetX, targetY, eb->x, eb->y);
+      return da != db ? da < db : a < b;
     });
+    hit.insert(hit.begin(), targetId);
     const bool oneTwoThree =
-        call(s) == WadeCall::OneTwoThree && completesCall(s, H, sys.nowMs());
+        call(s) == WadeCall::OneTwoThree && completesCall(s, H);
     const int most =
         oneTwoThree ? W::COMBO_123_HOOK_TARGETS : W::HOOK_MAX_TARGETS;
     if (static_cast<int>(hit.size()) > most) {
@@ -896,6 +962,10 @@ class WadeKit : public Kit {
   void powerShot(AbilitySystem& sys, Player& self, State& s, float dirX,
                  float dirY) {
     using namespace Arena::Tuning;
+    const Enemy* aimed = punchTarget(sys, self, s, W::POWER_REACH);
+    assert(aimed && "canCast let a Power Shot through without a target");
+    const uint32_t targetId = aimed->id;
+    s.lastTarget = targetId;
     bool harder = false;
     if (s.procs & WADE_PROC_POWER_FREE) {
       s.procs &= ~WADE_PROC_POWER_FREE;  // no momentum spent
@@ -920,30 +990,32 @@ class WadeKit : public Kit {
     const uint32_t selfId = self.id;
     AbilitySystem* sp = &sys;
     const bool knockout = call(s) == WadeCall::TwoThreeTwo;
-    sys.schedule(
-        W::POWER_WINDUP_MS, [this, sp, selfId, dirX, dirY, knockout, harder]() {
-          Player* me = sp->findPlayer(selfId);
-          if (!me || !me->isAlive()) return;
-          State& st = of(*me);
-          if (st.down) return;
-          Enemy* target = punchTarget(*sp, *me, dirX, dirY, W::POWER_REACH);
-          sp->fxSlash(me->x, me->y, dirX, dirY, W::POWER_REACH, 40.0f,
-                      VfxTheme::Fire, me->id);
-          if (!target) {
-            whiff(*sp, *me, st, None, /*finisher=*/true);
-            return;
-          }
-          bool called = false;
-          const float mult =
-              land(*sp, *me, st, None, *target, called, /*finisher=*/true);
-          float dmg = punchDamage(st, None, target->id, W::POWER_DAMAGE) * mult;
-          if (knockout) dmg *= W::LEAN_KNOCKOUT_POWER;
-          if (harder) dmg *= W::PROC_POWER_DAMAGE;
-          sp->fxBurst(target->x, target->y, 50.0f, VfxTheme::Fire);
-          sp->knockbackEnemy(*target, me->x, me->y, W::POWER_KNOCKBACK);
-          sp->damageEnemy(selfId, *target, dmg, DamageFlag::Melee);
-          sp->kitNote(selfId, "power.landed");
-        });
+    sys.schedule(W::POWER_WINDUP_MS, [this, sp, selfId, targetId, dirX, dirY,
+                                      knockout, harder]() {
+      Player* me = sp->findPlayer(selfId);
+      if (!me || !me->isAlive()) return;
+      State& st = of(*me);
+      if (st.down) return;
+      // It lands on the enemy it was thrown at, unless that one died
+      // during the wind-up.
+      Enemy* target = sp->findEnemy(targetId);
+      sp->fxSlash(me->x, me->y, dirX, dirY, W::POWER_REACH, 40.0f,
+                  VfxTheme::Fire, me->id);
+      if (!target || !punchable(*target)) {
+        sp->kitNote(selfId, "whiff.power");
+        return;
+      }
+      bool called = false;
+      const float mult =
+          land(*sp, *me, st, None, *target, called, /*finisher=*/true);
+      float dmg = punchDamage(st, None, target->id, W::POWER_DAMAGE) * mult;
+      if (knockout) dmg *= W::LEAN_KNOCKOUT_POWER;
+      if (harder) dmg *= W::PROC_POWER_DAMAGE;
+      sp->fxBurst(target->x, target->y, 50.0f, VfxTheme::Fire);
+      sp->knockbackEnemy(*target, me->x, me->y, W::POWER_KNOCKBACK);
+      sp->damageEnemy(selfId, *target, dmg, DamageFlag::Melee);
+      sp->kitNote(selfId, "power.landed");
+    });
   }
 
   void step(AbilityContext& ctx, State& s) {
@@ -957,11 +1029,6 @@ class WadeKit : public Kit {
     const float d = dist(self.x, self.y, self.aimX, self.aimY);
     const float reach = std::min(W::STEP_DISTANCE, std::max(30.0f, d));
     sys.dashPlayer(self, ctx.dirX, ctx.dirY, reach, W::STEP_MS, false);
-    // Stepping between punches keeps the combination alive.
-    if (!s.seq.empty() && sys.nowMs() <= s.comboUntilMs) {
-      s.comboUntilMs = std::max(
-          s.comboUntilMs, sys.nowMs() + W::STEP_MS + W::COMBO_STEP_GRACE_MS);
-    }
   }
 
   void slip(AbilitySystem& sys, Player& self, State& s) {

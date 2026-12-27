@@ -193,12 +193,15 @@ struct ClientInputPacket {
   // body or crew frame is under the cursor, else the selected crewmate; 0
   // for none. See Player::hoverAllyId.
   uint32_t hoverAllyId = 0;
+  // The enemy on the target plate (0 = none), whether or not the hero is
+  // auto-attacking it. See Player::selectedEnemyId.
+  uint32_t selectedEnemyId = 0;
 };
 // hoverAllyId with this bit: the crewmate is only selected, not under the
 // cursor (something under the cursor, such as Isaac's lantern, comes first).
 constexpr uint32_t HOVER_ALLY_SELECTED = 0x80000000u;
-// Size: 26 bytes (1 + 4 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1 + 4)
-constexpr size_t CLIENT_INPUT_BYTES = 26;
+// Size: 30 bytes (1 + 4 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1 + 4 + 4)
+constexpr size_t CLIENT_INPUT_BYTES = 30;
 
 struct PlayerState {
   uint32_t playerId;

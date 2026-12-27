@@ -359,8 +359,8 @@ void test_StoolAvoidsTwoCrosses() {
   std::cout << "  ok: takes a call he can land\n";
 }
 
-// With 2-3-2 or 2-1B-2 as the call he throws all of it, and with no
-// Footwork charges to stretch the window: the Cross has no cooldown.
+// With 2-3-2 or 2-1B-2 as the call he throws all of it: the Cross has no
+// cooldown.
 void test_ThrowsTheTwoCrossCalls() {
   struct Case {
     WadeCall call;
@@ -370,24 +370,16 @@ void test_ThrowsTheTwoCrossCalls() {
                         {WadeCall::TwoBodyTwo, {sW, sSQ, sW}}};
   for (const Case& c : cases) {
     Rig r;
-    r.me.kitCounter[0] = 0;  // no steps
     r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, c.call, 3);
     Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
     r.run(3000.0f, &t);
     std::vector<int> punches;
-    std::vector<float> at;
     for (size_t i = 0; i < r.pressed.size(); i++)
-      if (isPunch(r.pressed[i])) {
-        punches.push_back(r.pressed[i]);
-        at.push_back(r.pressedAt[i]);
-      }
+      if (isPunch(r.pressed[i])) punches.push_back(r.pressed[i]);
     assert(punches.size() >= 3);
     for (int i = 0; i < 3; i++) assert(punches[i] == c.seq[i]);
-    // Each inside the combo window of the last.
-    assert(at[1] - at[0] <= W::COMBO_WINDOW_MS);
-    assert(at[2] - at[1] <= W::COMBO_WINDOW_MS);
   }
-  std::cout << "  ok: throws 2-3-2 and 2-1B-2 through, no step needed\n";
+  std::cout << "  ok: throws 2-3-2 and 2-1B-2 through\n";
 }
 
 // The corner: between pulls when the party waits, never with something on him.

@@ -41,7 +41,6 @@ constexpr float MOMENTUM_COMBO = 6.0f;
 constexpr float MOMENTUM_COUNTER = 25.0f;
 // Hit taken: this much per 5% of his max health.
 constexpr float MOMENTUM_HIT_PER_5PCT = 5.0f;
-constexpr float MOMENTUM_WHIFF = 3.0f;
 // Drift toward the back foot once fatigue starts, rising to the second at
 // full fatigue (a second).
 constexpr float MOMENTUM_DRIFT_START = 1.0f;
@@ -52,10 +51,8 @@ constexpr float MOMENTUM_KO = 8.0f; // the knockout flourish
 constexpr float MOMENTUM_OFF_BALANCE_MULT = 2.0f;
 
 // ---- Called combos ---------------------------------------------------------
-// A combination counts if each punch lands within this of the last.
-constexpr float COMBO_WINDOW_MS = 1200.0f;
-// A Footwork step keeps it alive: a punch this soon after the step counts.
-constexpr float COMBO_STEP_GRACE_MS = 400.0f;
+// No timer (Noah, Dec 27): the punches in order are the combination, however
+// long he takes between them.
 // Landing the corner's call: its last punch hits this much harder.
 constexpr float CALLED_COMBO_DAMAGE = 1.25f;
 
@@ -84,7 +81,8 @@ constexpr float CROSS_GAS = 15.0f;
 // land their second Cross inside the combo window.
 constexpr float CROSS_COOLDOWN_MS = 0.0f;
 constexpr float CROSS_REACH = 95.0f;
-// E Hook (3): a wide arc that hits the pack.
+// E Hook (3): hits its target, then cleaves the arc in front of him toward it,
+// the enemies nearest the target first.
 constexpr float HOOK_DAMAGE = 175.0f;
 constexpr float HOOK_GAS = 20.0f;
 constexpr float HOOK_COOLDOWN_MS = 1500.0f;
@@ -113,9 +111,15 @@ constexpr float LIVER_GAS = 22.0f;
 constexpr float LIVER_REACH = 90.0f;
 constexpr int LIVER_SLOW_STACKS = 2; // 40%
 constexpr float LIVER_SLOW_MS = 2000.0f;
-// A punch aimed at the cursor takes the enemy nearest the cursor within its
-// reach, in this cone toward the cursor.
-constexpr float PUNCH_CONE_DEGREES = 70.0f;
+// Every punch needs a target (Noah, Dec 27). An enemy counts as under the
+// cursor this close to its body...
+constexpr float TARGET_HOVER = 22.0f;
+// ...and with nobody under the cursor and nobody selected, the punch takes
+// the enemy nearest the cursor within this.
+constexpr float TARGET_SNAP = 150.0f;
+// A key pressed this early (a whole GCD) is kept and thrown as soon as it can
+// be: a quick 1-2-3 must not lose its 2.
+constexpr float PRESS_BUFFER_MS = 600.0f;
 
 // ---- D Footwork ------------------------------------------------------------
 constexpr float STEP_DISTANCE = 120.0f;

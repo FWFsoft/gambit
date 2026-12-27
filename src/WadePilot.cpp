@@ -1,4 +1,3 @@
-#include "Ground.h"
 #include "WadePilot.h"
 
 #include <algorithm>
@@ -8,6 +7,7 @@
 
 #include "ArenaData.h"
 #include "CrewBrain.h"
+#include "Ground.h"
 #include "config/WadeConfig.h"
 
 namespace {
@@ -44,9 +44,6 @@ constexpr float POWER_RESERVE = 25.0f;
 // the top, Worn Down stacks with this little time left.
 constexpr float OVERCAP_MOMENTUM = 90.0f;
 constexpr float WORN_EXPIRING_MS = 1500.0f;
-// The combination window, a little short of the kit's (1.2 s) so a press
-// that arrives late still counts.
-constexpr float COMBO_WINDOW_MS = 1100.0f;
 
 float dist(float x0, float y0, float x1, float y1) {
   return std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
@@ -312,9 +309,8 @@ const char* WadePilot::whyName(Why why) {
 }
 
 const char* WadePilot::dropName(Drop drop) {
-  static const char* names[] = {"refused", "broken", "gas",   "tooSlow",
-                                "counter", "power",  "liver", "hook",
-                                "guard",   "corner"};
+  static const char* names[] = {"refused", "broken", "counter", "power",
+                                "liver",   "hook",   "guard",   "corner"};
   static_assert(std::size(names) == static_cast<size_t>(Drop::Count));
   assert(drop < Drop::Count);
   return names[static_cast<size_t>(drop)];
@@ -376,8 +372,6 @@ void WadePilot::resolvePending(
   if (!planSeq.empty() && planIdx < planSeq.size() && planSeq[planIdx] == p) {
     if (planIdx == 0) (planIsCall ? counts.callsTried : counts.combosTried)++;
     planIdx++;
-    planLastMs = nowMs;
-    planWindowMs = nowMs + COMBO_WINDOW_MS;
     if (planIdx >= planSeq.size()) {
       (planIsCall ? counts.callsDone : counts.combosDone)++;
       clearPlan();
@@ -525,10 +519,8 @@ void WadePilot::choose(const Player& me,
         dist(me.x, me.y, sense.leaveX, sense.leaveY) > 50.0f) {
       why = Why::Moving;
       aimAt(sense.leaveX, sense.leaveY);
-      if (press(sD, "footwork: out of a telegraph")) {
+      if (press(sD, "footwork: out of a telegraph"))
         stepLockUntilMs = nowMs + 450.0f;
-        extendWindow();
-      }
       return;
     }
     // A barrage (several on him) or a heavy blow with the slip cooling:
@@ -691,7 +683,7 @@ void WadePilot::choose(const Player& me,
   }
 
   const int worn_ = wornOn(t.id);
-  const bool midPlan = !planSeq.empty() && planIdx > 0 && nowMs <= planWindowMs;
+  const bool midPlan = !planSeq.empty() && planIdx > 0;
   const std::string planName = seqName(planSeq);
 
   // ---- The finishers: only on a proc, for max damage, or against
@@ -794,13 +786,10 @@ void WadePilot::choose(const Player& me,
       throwAt(J, t.x, t.y, "novice: a jab");
     return;
   }
-  if (planIdx > 0 && nowMs > planWindowMs) dropPlan(Drop::TooSlow);
   if (!planSeq.empty() && planIdx > 0) {
-    // In the middle of one: the next punch, or a step to keep it alive.
+    // In the middle of one: the next punch, as soon as he can throw it. There
+    // is no timer, so he waits out a cooldown, the gas or the reach.
     const Punch next = planSeq[planIdx];
-    const int slot = slotOf(next);
-    const float cd = me.cooldownMs[slot];
-    const float windowLeft = planWindowMs - nowMs;
     why = idleWhy(next, 0.0f);
     const std::string rule =
         "combo: " + planName + (planIsCall ? " (the call)" : " (no call yet)");
@@ -810,22 +799,6 @@ void WadePilot::choose(const Player& me,
                 rule);
       else
         throwAt(next, t.x, t.y, rule);
-    } else if (gas >= gasCost(next, call) && cd > 0.0f &&
-               cd <= windowLeft - 50.0f) {
-      // Cooling, and it will be ready inside the window: wait for it.
-    } else if (gas >= gasCost(next, call) && cd > 0.0f && steps > 0 &&
-               nowMs >= stepLockUntilMs && windowLeft <= 300.0f &&
-               cd <= windowLeft + 450.0f && slotReady(me, sD)) {
-      // Footwork between punches keeps the combination alive.
-      const float d = std::max(1.0f, dist(me.x, me.y, t.x, t.y));
-      aimAt(me.x + (t.x - me.x) / d * 35.0f, me.y + (t.y - me.y) / d * 35.0f);
-      if (press(sD, "footwork: keep the combo alive")) {
-        stepLockUntilMs = nowMs + 450.0f;
-        extendWindow();
-      }
-    } else if (windowLeft <= 0.0f || cd > windowLeft + 450.0f ||
-               gas < gasCost(next, call)) {
-      dropPlan(gas < gasCost(next, call) ? Drop::Gas : Drop::TooSlow);
     }
     return;
   }
@@ -876,7 +849,6 @@ void WadePilot::choose(const Player& me,
   planSeq = seq;
   planIdx = 0;
   planIsCall = isCall;
-  planWindowMs = nowMs + COMBO_WINDOW_MS;
   const Punch first = seq[0];
   const std::string rule =
       "combo: " + seqName(seq) + (isCall ? " (the call)" : " (no call yet)");
@@ -884,10 +856,4 @@ void WadePilot::choose(const Player& me,
                                          hookCount > 0 ? hookY : t.y, rule)
                                : throwAt(first, t.x, t.y, rule);
   if (!sent) clearPlan();
-}
-
-void WadePilot::extendWindow() {
-  // A step keeps the combination alive: a punch within 0.4 s of it counts.
-  planWindowMs = std::max(planWindowMs,
-                          nowMs + W::STEP_MS + W::COMBO_STEP_GRACE_MS - 50.0f);
 }
