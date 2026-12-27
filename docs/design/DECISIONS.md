@@ -28,7 +28,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   "moment". Then the hero: one centred row of that role's icons, and the hero
   you are on sits down at once. Choose goes back to the plain camp. The row
   holds ten icons at full size, then shrinks, so it stays balanced. Heroes
-  whose kits are not finished show as empty named frames. Icons have a plain
+  whose kits are not finished are hidden until you can play them. Icons have a plain
   dark frame with the Play button's cut corner, orange for your pick,
   instead of the neon blue broken edge. Play then goes straight into Solo
   and Training: hero select and the role page after it no longer come up
@@ -40,11 +40,12 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   Clarity: the role page's four tips on how to play a role no longer show
   before a solo run.
 - **Why:** requested by a human: role first, a faint glow on the seat, the
-  plain view once chosen, and balance with five or more heroes per role. The
+  plain view once chosen, balance with five or more heroes per role, and no
+  heroes on show that you cannot play. The
   neon frame fought the firelight, and blue already means Defender.
-- **Status:** Flow, glow and icon frame: Accepted (requested by a human);
-  skipping the role page, the one-line hero texts and the empty frames:
-  Built, needs review
+- **Status:** Flow, glow, icon frame and hidden unfinished heroes: Accepted
+  (requested by a human); skipping the role page and the one-line hero
+  texts: Built, needs review
 - **Where:** `include/CampPick.h`, `src/CampPick.cpp`, `src/UISystem.cpp`,
   `src/CampScene.cpp`, `assets/home/icons/`
 

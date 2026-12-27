@@ -176,22 +176,18 @@ bool heroRow(ImDrawList* dl, State& state, const Context& context,
   for (const Hero& hero : heroes) {
     const bool on = hero.id == before;
     ImGui::PushID(static_cast<int>(hero.id));
-    ImGui::BeginDisabled(!hero.ready);
     const Touch t = place("##hero", ImVec2(x, ROW_Y),
                           ImVec2(row.icon, row.icon), state.takeFocus && on);
-    ImGui::EndDisabled();
     ImGui::PopID();
     if (t.focused) result.focusedHero = hero.id;
-    if (hero.ready) {
-      // Keyboard and pad show a hero by reaching it; the mouse by a click.
-      // A click brings focus with it, and is a press of its own.
-      const bool clicking = ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
-                            ImGui::IsMouseReleased(ImGuiMouseButton_Left);
-      const bool came = t.focused && state.focusWas != hero.id && !clicking;
-      if (t.focused) state.focusWas = hero.id;
-      if (!on && (t.pressed || came)) state.hero = hero.id;
-      if (on && t.pressed) go = true;
-    }
+    // Keyboard and pad show a hero by reaching it; the mouse by a click.
+    // A click brings focus with it, and is a press of its own.
+    const bool clicking = ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
+                          ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    const bool came = t.focused && state.focusWas != hero.id && !clicking;
+    if (t.focused) state.focusWas = hero.id;
+    if (!on && (t.pressed || came)) state.hero = hero.id;
+    if (on && t.pressed) go = true;
     const float grow = on ? 4.0f : 0.0f, edge = on ? 3.0f : 2.0f;
     const ImVec2 a(x - grow, ROW_Y - grow);
     const ImVec2 b(x + row.icon + grow, ROW_Y + row.icon + grow);
@@ -199,18 +195,12 @@ bool heroRow(ImDrawList* dl, State& state, const Context& context,
     cutRect(dl, a, b, cut, on ? EMBER_LIT : t.lit ? CREAM : IM_COL32_BLACK);
     const ImVec2 ia(a.x + edge, a.y + edge), ib(b.x - edge, b.y - edge);
     cutRect(dl, ia, ib, cut - edge * 0.4f,
-            on           ? IM_COL32(128, 62, 36, 255)
-            : hero.ready ? IM_COL32(74, 52, 44, 255)
-                         : IM_COL32(34, 27, 32, 255));
-    const ImTextureID icon =
-        hero.ready && context.icon ? context.icon(hero.name) : 0;
+            on ? IM_COL32(128, 62, 36, 255) : IM_COL32(74, 52, 44, 255));
+    const ImTextureID icon = context.icon ? context.icon(hero.name) : 0;
     if (icon) dl->AddImage(icon, ia, ib);
     UiFonts::text(dl, Face::Body, 12.5f,
                   ImVec2(x + row.icon * 0.5f, ROW_Y + row.icon + 5.0f),
-                  on           ? WHITE
-                  : hero.ready ? SAND
-                               : withAlpha(SAND, 120),
-                  hero.name.c_str(), 0.5f);
+                  on ? WHITE : SAND, hero.name.c_str(), 0.5f);
     x += row.icon + row.gap;
   }
   return go;
@@ -219,17 +209,15 @@ bool heroRow(ImDrawList* dl, State& state, const Context& context,
 }  // namespace
 
 std::vector<Hero> heroesFor(Arena::Archetype role) {
-  std::vector<Hero> ready, making;
+  std::vector<Hero> heroes;
   for (const CharacterDefinition& c :
        CharacterRegistry::instance().getAllCharacters()) {
     const Arena::KitInfo* kit = Arena::kitInfo(c.id);
-    if (!kit || kit->archetype != role) continue;
-    const bool playable = Arena::isOnRoster(c.id);
-    (playable ? ready : making).push_back({c.id, c.name, playable});
+    if (!kit || kit->archetype != role || !Arena::isOnRoster(c.id)) continue;
+    heroes.push_back({c.id, c.name});
   }
-  assert(!ready.empty() && "every role has someone to play");
-  ready.insert(ready.end(), making.begin(), making.end());
-  return ready;
+  assert(!heroes.empty() && "every role has someone to play");
+  return heroes;
 }
 
 uint32_t startOn(int seat, uint32_t mine) {
@@ -260,7 +248,7 @@ Text::Id lineFor(uint32_t hero) {
       return Text::Id::PickZephyr;
     default:
       assert(false && "a hero on the roster has a line on the pick screen");
-      return Text::Id::PickMaking;
+      return Text::Id::PickVolgore;
   }
 }
 

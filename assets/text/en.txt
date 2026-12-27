@@ -1290,7 +1290,6 @@ menu.pick.role = Choose your role
 menu.pick.hero = Choose your hero
 menu.pick.choose = Choose
 menu.pick.abilities = See all abilities
-menu.pick.making = Still being made
 menu.pick.isaac = Healing past full fills your lantern, and Kindle spends it.
 menu.pick.miles = You type your abilities. Every clean streak makes them stronger.
 menu.pick.volgore = The more you are hurt, the harder and faster your blows land.

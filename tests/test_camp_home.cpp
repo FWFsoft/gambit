@@ -309,12 +309,10 @@ void testChangeHero() {
 void testPickRules() {
   for (int seat = 0; seat < Camp::SEATS; seat++) {
     const auto heroes = CampPick::heroesFor(Camp::SEAT_ROLES[seat]);
-    // Those you can play come first, and each has its line and its icon.
-    assert(heroes.front().ready);
-    assert(std::is_partitioned(heroes.begin(), heroes.end(),
-                               [](const auto& hero) { return hero.ready; }));
+    // Only those you can play, and each has its line and its icon.
+    assert(!heroes.empty());
     for (const auto& hero : heroes) {
-      if (!hero.ready) continue;
+      assert(Arena::isOnRoster(hero.id));
       assert(!Text::get(CampPick::lineFor(hero.id)).empty());
       assert(
           std::filesystem::exists("assets/home/icons/" + hero.name + ".png"));
@@ -422,10 +420,6 @@ void testPickByMouse() {
            static_cast<float>(i) * (row.icon + row.gap);
   };
   h.click(middleOf(2), 655);
-  assert(h.state.hero == heroes[2].id && !h.chosen);
-  // One still being made cannot be shown or taken.
-  assert(!heroes[count - 1].ready);
-  h.click(middleOf(count - 1), 655);
   assert(h.state.hero == heroes[2].id && !h.chosen);
   h.click(150, 595);  // Choose
   assert(h.chosen == heroes[2].id);

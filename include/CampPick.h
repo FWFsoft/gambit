@@ -36,10 +36,9 @@ struct State {
 struct Hero {
   uint32_t id = 0;
   std::string name;
-  bool ready = true;  // false: its kit is not finished, so it only shows
 };
 
-// A role's heroes: those you can play, then those still being made.
+// A role's heroes you can play. One whose kit is not finished stays hidden.
 std::vector<Hero> heroesFor(Arena::Archetype role);
 
 // The seat's hero to start on: `mine` in its own role, else the role's first.
