@@ -128,6 +128,7 @@ std::vector<uint8_t> serialize(const StateUpdatePacket& packet) {
     writeUint32(buffer, player.linkId);
     writeUint8(buffer, player.hellbrand);
     writeUint8(buffer, player.hellbrandSecs);
+    writeUint16(buffer, player.kitDetail);
   }
 
   assert(buffer.size() == 7 + packet.players.size() * PLAYER_STATE_BYTES);
@@ -282,6 +283,8 @@ StateUpdatePacket deserializeStateUpdate(const uint8_t* data, size_t size) {
     offset += 1;
     player.hellbrandSecs = readUint8(data + offset);
     offset += 1;
+    player.kitDetail = readUint16(data + offset);
+    offset += 2;
 
     packet.players.push_back(player);
   }
@@ -362,6 +365,7 @@ std::vector<uint8_t> serialize(const EnemyStateUpdatePacket& packet) {
     writeUint8(buffer, enemy.flags3);
     writeUint8(buffer, enemy.storm);
     writeUint8(buffer, enemy.mob);
+    writeUint8(buffer, enemy.worn);
     writeUint32(buffer, enemy.targetId);
     assert(enemy.threatCount <= NetworkEnemyState::NET_THREAT_SLOTS);
     writeUint8(buffer, enemy.threatCount);
@@ -462,6 +466,8 @@ EnemyStateUpdatePacket deserializeEnemyStateUpdate(const uint8_t* data,
     enemy.storm = readUint8(data + offset);
     offset += 1;
     enemy.mob = readUint8(data + offset);
+    offset += 1;
+    enemy.worn = readUint8(data + offset);
     offset += 1;
     enemy.targetId = readUint32(data + offset);
     offset += 4;

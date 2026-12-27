@@ -25,9 +25,11 @@
 #include "EventBus.h"
 #include "Logger.h"
 #include "MilesTerminalUi.h"
+#include "PadState.h"
 #include "Text.h"
 #include "Texture.h"
 #include "TextureManager.h"
+#include "WadeTrackerUi.h"
 #include "config/ScreenConfig.h"
 #include "config/WadeConfig.h"
 
@@ -738,6 +740,19 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
   }
 }
 
+int ArenaView::wadeTargetStacks(float x, float y) const {
+  const ClientPrediction::Selection& chosen = prediction->selected();
+  int most = 0;
+  for (const auto& [id, view] : arena->enemies()) {
+    if (view.dying || view.state.health <= 0.0f) continue;
+    const int stacks = Arena::Tuning::wadeWornStacks(view.state.worn);
+    if (chosen.isEnemy && chosen.id == id) return stacks;
+    if (std::hypot(view.x - x, view.y - y) <= 2.0f * Config::Wade::LIVER_REACH)
+      most = std::max(most, stacks);
+  }
+  return most;
+}
+
 void ArenaView::drawCrewOverhead(ImDrawList* dl) {
   const uint32_t me = localId();
   for (const auto& [id, view] : arena->enemies()) {
@@ -817,6 +832,15 @@ void ArenaView::drawCrewOverhead(ImDrawList* dl) {
     }
     if (!dead && state.characterId == Arena::CharacterId::Miles) {
       MilesTerminalUi::drawPrompt(dl, ImVec2(feet.x, top - 8.0f), id, id == me);
+    }
+    // Wade: his combination and finishers round him, for the one playing him.
+    if (id == me && state.characterId == Arena::CharacterId::Wade) {
+      const SlotKeys::Scheme scheme =
+          PadState::active               ? SlotKeys::Scheme::Controller
+          : prediction->modernControls() ? SlotKeys::Scheme::Modern
+                                         : SlotKeys::Scheme::Classic;
+      WadeTrackerUi::drawAround(dl, feet, height, state, scheme,
+                                wadeTargetStacks(x, y), timeSeconds);
     }
   }
 }

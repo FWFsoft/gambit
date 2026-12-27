@@ -65,30 +65,22 @@ const char* punchKey(Punch p) {
   }
 }
 
-// The corner's calls (Arena::Tuning::WadeCall), as punch sequences.
+// The corner's calls as punch sequences (Arena::Tuning::wadeCallDef, the
+// table the client draws from). Punch and WadePunch share their values.
+static_assert(J == static_cast<int>(Arena::Tuning::WadePunch::Jab) &&
+              C == static_cast<int>(Arena::Tuning::WadePunch::Cross) &&
+              H == static_cast<int>(Arena::Tuning::WadePunch::Hook) &&
+              BJ == static_cast<int>(Arena::Tuning::WadePunch::BodyJab) &&
+              BC == static_cast<int>(Arena::Tuning::WadePunch::BodyCross));
 struct CallDef {
   std::array<Punch, 3> seq;
   int length;
 };
 CallDef callDef(WadeCall call) {
-  switch (call) {
-    case WadeCall::OneOneTwo:
-      return {{J, J, C}, 3};
-    case WadeCall::OneTwoThree:
-      return {{J, C, H}, 3};
-    case WadeCall::TwoThreeTwo:
-      return {{C, H, C}, 3};
-    case WadeCall::HeadBodyHead:
-      return {{J, BJ, J}, 3};
-    case WadeCall::BodyBody:
-      return {{BJ, BC, None}, 2};
-    case WadeCall::OneBodyBody:
-      return {{J, BJ, BC}, 3};
-    case WadeCall::TwoBodyTwo:
-      return {{C, BJ, C}, 3};
-    default:
-      return {{None, None, None}, 0};
-  }
+  const Arena::Tuning::WadeCallDef def = Arena::Tuning::wadeCallDef(call);
+  CallDef out{{None, None, None}, def.length};
+  for (int i = 0; i < 3; i++) out.seq[i] = static_cast<Punch>(def.seq[i]);
+  return out;
 }
 
 // The name the sim's counters use for a call ("combo.completed.1-1-2").
@@ -141,6 +133,9 @@ class WadeKit : public Kit {
   static constexpr int Q = 1, Wk = 2, E = 3, SQ = 5, SW = 6, SE = 7;
   static constexpr int ULT = 8, D = 10, F = 11, SR = 12, SD = 13, SF = 14;
 
+  // How long the client is told that the call has just landed.
+  static constexpr float CALL_DONE_SHOWN_MS = 500.0f;
+
   struct Worn {
     int stacks = 0;
     float untilMs = 0.0f;
@@ -164,6 +159,10 @@ class WadeKit : public Kit {
                                     WadeCall::None};
     int taken = 0;
     std::unordered_map<uint32_t, Worn> worn;
+    // Which enemies carry the mirror of it (showWorn).
+    std::vector<uint32_t> wornShown;
+    // Counts down after the call lands, so the client can flash it.
+    float callDoneMs = 0.0f;
     // Procs waiting for their finisher (Arena::Tuning::WADE_PROC_* bits),
     // and the corner combos' buff stacks, until the corner.
     int procs = 0;
@@ -445,14 +444,14 @@ class WadeKit : public Kit {
     const float secs = dtMs / 1000.0f;
     if (self.isDead()) {
       s.down = s.sitting = s.guarding = false;
-      mirror(self, s);
+      mirror(sys, self, s);
       return;
     }
     s.countCooldownMs = std::max(0.0f, s.countCooldownMs - dtMs);
     if (s.down) {
       sys.kitNote(self.id, "count.downSeconds", secs);
       countTick(sys, self, s, dtMs);
-      mirror(self, s);
+      mirror(sys, self, s);
       return;
     }
     if (self.chargeSlot != SR && s.guarding) s.guarding = false;
@@ -512,10 +511,16 @@ class WadeKit : public Kit {
     sys.kitNote(self.id, "gas.seconds", s.gas * secs);
     if (onTop(s)) sys.kitNote(self.id, "momentum.onTopSeconds", secs);
     if (backFoot(s)) sys.kitNote(self.id, "momentum.backFootSeconds", secs);
-    mirror(self, s);
+    s.callDoneMs = std::max(0.0f, s.callDoneMs - dtMs);
+    mirror(sys, self, s);
   }
 
-  void onRoundStart(Player& self) override { state[self.id] = State{}; }
+  void onRoundStart(Player& self) override {
+    State fresh;
+    // The next tick clears what the last round left on enemies.
+    fresh.wornShown = std::move(of(self).wornShown);
+    of(self) = std::move(fresh);
+  }
 
  private:
   std::unordered_map<uint32_t, State> state;
@@ -1082,6 +1087,7 @@ class WadeKit : public Kit {
   // on what it hit; punch() and hook() add the rest).
   void comboReward(AbilitySystem& sys, Player& self, State& s) {
     const WadeCall c = call(s);
+    s.callDoneMs = CALL_DONE_SHOWN_MS;
     sys.kitNote(self.id, std::string("combo.completed.") + callKey(c));
     if (c == WadeCall::OneOneTwo || c == WadeCall::HeadBodyHead) {
       if (s.headStacks < W::BUFF_MAX_STACKS) {
@@ -1205,7 +1211,41 @@ class WadeKit : public Kit {
     sys.kitSpan(self.id, -1, false, "beat the count");
   }
 
-  void mirror(Player& self, const State& s) {
+  // The combination in progress, for the tracker under his feet.
+  static uint16_t packCombo(const State& s) {
+    using namespace Arena::Tuning;
+    uint16_t bits = s.callDoneMs > 0.0f ? WADE_COMBO_DONE_BIT : 0;
+    const int n = std::min<int>(WADE_COMBO_MAX, static_cast<int>(s.seq.size()));
+    for (int i = 0; i < n; i++)
+      bits |= static_cast<uint16_t>(s.seq[s.seq.size() - n + i] << (3 * i));
+    return bits;
+  }
+
+  // Worn Down onto the enemies that carry it, so the client can show it.
+  // With two Wades, an enemy shows the one with more stacks.
+  static void showWorn(AbilitySystem& sys, const Player& self, State& s) {
+    for (uint32_t id : s.wornShown) {
+      Enemy* e = sys.findEnemy(id);
+      if (!e || e->wornBy != self.id) continue;
+      e->wornBy = 0;
+      e->wornStacks = 0;
+      e->wornLeftMs = 0.0f;
+    }
+    s.wornShown.clear();
+    for (const auto& [id, w] : s.worn) {
+      Enemy* e = sys.findEnemy(id);
+      const float left = w.untilMs - sys.nowMs();
+      if (!e || left <= 0.0f || w.stacks <= e->wornStacks) continue;
+      e->wornBy = self.id;
+      e->wornStacks = w.stacks;
+      e->wornLeftMs = left;
+      s.wornShown.push_back(id);
+    }
+  }
+
+  void mirror(AbilitySystem& sys, Player& self, State& s) {
+    self.kitDetail = packCombo(s);
+    showWorn(sys, self, s);
     using namespace Arena::Tuning;
     self.resource =
         static_cast<uint8_t>(std::lround(std::clamp(s.gas, 0.0f, 100.0f)));

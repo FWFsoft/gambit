@@ -865,6 +865,7 @@ float.cant_cast = CAN'T CAST
 # ---- HUD: target plate, action bar, top bar (src/ArenaHud.cpp)
 hud.target.elite_name = Elite {name}
 hud.target.tank_dummy = Tank Dummy
+hud.target.worn_down = Worn Down
 hud.target.training_dummy = Training Dummy
 hud.target.crewmate = Crewmate
 hud.aggro.idle = IDLE

@@ -529,6 +529,9 @@ class ArenaView {
   // Overhead layer: rolling damage / heal counters by each hero, and
   // Lifeline's channel bar on the bond.
   void drawCrewOverhead(ImDrawList* dl);
+  // The Worn Down on the enemy a Wade at (x, y) is fighting: the one
+  // selected, else the most on any enemy close by.
+  int wadeTargetStacks(float x, float y) const;
   // Where the crew frames were drawn this frame (top-left, bottom-right) so
   // other HUD pieces can stay clear; empty when none were drawn.
   float crewFramesBottom = 0.0f;

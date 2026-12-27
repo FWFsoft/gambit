@@ -602,6 +602,57 @@ void test_FinishersAreInNoCombo() {
   std::cout << "  FinishersAreInNoCombo ok\n";
 }
 
+// What the client is told for the tracker round him: the last punches
+// landed, the call landing, and Worn Down on the enemy.
+void test_TrackerMirror() {
+  // Before any call: the punches as they land, the oldest dropped.
+  World w;
+  const uint32_t foe = w.foe(60.0f, 0.0f);
+  assert(w.wade().kitDetail == 0);
+  w.press(Q);
+  assert(wadeComboPunch(w.wade().kitDetail, 0) == WadePunch::Jab);
+  assert(wadeComboPunch(w.wade().kitDetail, 1) == WadePunch::None);
+  w.gcd();
+  w.press(Wb);
+  assert(wadeComboPunch(w.wade().kitDetail, 1) == WadePunch::Cross);
+
+  // Worn Down reaches the enemy, and runs out there too.
+  assert(w.enemy(foe).wornStacks == 0);
+  w.press(SHIFT | Q);
+  assert(w.enemy(foe).wornStacks == 1 && w.enemy(foe).wornBy == WADE);
+  w.gcd();
+  w.press(SHIFT | Wb);
+  assert(w.enemy(foe).wornStacks == 3);
+  const uint8_t net =
+      wadePackWorn(w.enemy(foe).wornStacks, w.enemy(foe).wornLeftMs);
+  assert(wadeWornStacks(net) == 3);
+  assert(wadeWornLeftMs(net) > W::WORN_MS - 600.0f);
+  w.run(W::WORN_MS + 50.0f);
+  assert(w.enemy(foe).wornStacks == 0 && w.enemy(foe).wornBy == 0);
+  // The Liver Shot takes it off at once.
+  w.press(SHIFT | Q);
+  w.gcd();
+  assert(w.enemy(foe).wornStacks == 1);
+  w.press(SHIFT | E);
+  assert(w.enemy(foe).wornStacks <= 1);  // a proc may leave some behind
+  assert(wadePackWorn(0, 5000.0f) == 0 && wadePackWorn(3, 0.0f) == 0);
+
+  // The call landing is flagged, then cleared.
+  World c;
+  c.foe(60.0f, 0.0f);
+  assert(c.takeCall(WadeCall::OneOneTwo));
+  c.press(Q);
+  c.gcd();
+  c.press(Q);
+  c.gcd();
+  assert((c.wade().kitDetail & WADE_COMBO_DONE_BIT) == 0);
+  c.press(Wb);
+  assert(c.wade().kitDetail & WADE_COMBO_DONE_BIT);
+  c.run(600.0f);
+  assert((c.wade().kitDetail & WADE_COMBO_DONE_BIT) == 0);
+  std::cout << "  TrackerMirror ok\n";
+}
+
 // Each corner combo pays its own reward on its last punch.
 void test_ComboRewards() {
   // 1-1-2: a head buff stack, until the corner.
@@ -907,6 +958,7 @@ int main() {
   test_PowerShotProcs();
   test_LiverShotProcs();
   test_FinishersAreInNoCombo();
+  test_TrackerMirror();
   test_ComboRewards();
   test_OfferDampsTheFamily();
   test_SlipCounters();

@@ -134,6 +134,7 @@ struct Player : public Animatable {
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
   uint8_t kitMeter = 0;  // a second kit meter, mirrored (Mina: energy)
+  uint16_t kitDetail = 0;  // more kit bits, mirrored (Wade: his combination)
   // Effect lab: a training ally wounded on purpose keeps its health (until
   // healed full) instead of being topped up every tick.
   bool labWounded = false;

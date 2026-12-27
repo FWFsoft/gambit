@@ -120,7 +120,7 @@ A proc rolls when the punch lands (a whiff rolls nothing). The Hook and the Pawi
 - Liver Shot shares the Hook’s cooldown, so the Body Jab proc resets both.
 - “Each stack 20% harder”: 75 a stack becomes 90 a stack *(first pass, Dec 24)*.
 - “Half its stacks behind”: half rounded down (5 leaves 2, 3 leaves 1, 1 leaves none); the stacks left keep their timer.
-- A proc shows as a ring on Wade (a light for the jab and body jab, a flame for the crosses). The HUD has no proc light yet.
+- A proc shows as a ring on Wade (a light for the jab and body jab, a flame for the crosses). The arcs round him and the action bar show it too (“What he tracks, around him”).
 
 ### Corner combos (DECIDED; the numbers are first pass, not Noah’s)
 
@@ -150,6 +150,17 @@ Keys: 1 = Jab (Q), 2 = Cross (W), 3 = Hook (E), 1B = Body Jab (Shift-Q), 2B = Bo
 - Each sit draws three of the seven combos, no two alike, loosely random: each starts at weight 1 (first pass).
 - 1-1-2, 1H-1B-1H and 1-1B-2B are one family. Once one of them is drawn, the other two get a quarter of their usual weight for the rest of that offer.
 - The rest are plain random.
+
+### What he tracks, around him (Noah, Dec 27)
+
+Noah asked, after playing him, for the combo, the Power Shot and Worn Down to be readable around the character, without looking down at the bars. That is his; the layout is a first pass, for review. Only the player who is Wade sees it.
+
+- **Under his feet, the combination.** With a corner call: its punches as keys, filled as each lands, the next one outlined, and a white frame when the call completes. Before the first corner there is no call, so it shows the last three punches landed. It shows no countdown: Noah wants no timer on the combo (Dec 27). His gas is below that once he has spent some.
+- **On his left, the Power Shot.** A gold arc fills with momentum toward +40. It lights, with its key, only when F would go off now (momentum or a free proc, gas and cooldown). A second arc beats outside it while a proc waits.
+- **On his right, the Liver Shot.** The same in violet-pink, filling with the target's Worn Down. Lit at five stacks, or on a proc with at least one stack.
+- **Over each enemy, Worn Down:** five pips, blinking in the last 2 s, shown even with nameplates off, and under the target frame.
+- Gold is the head and the Power Shot; violet-pink is the body, Worn Down and the Liver Shot.
+- Tiredness and the back foot are not in it: Noah is fine with those being learned.
 
 ### The CPU pilot (DECIDED)
 

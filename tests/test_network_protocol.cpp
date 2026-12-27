@@ -72,6 +72,7 @@ TEST(ArenaPlayerStateRoundTrip) {
   p.linkId = 900001;
   p.hellbrand = 7;
   p.hellbrandSecs = 13;
+  p.kitDetail = 0x2A51;
   original.players.push_back(p);
 
   auto serialized = serialize(original);
@@ -93,6 +94,7 @@ TEST(ArenaPlayerStateRoundTrip) {
   assert(q.kitMeter == 77);
   assert(q.linkId == 900001);
   assert(q.hellbrand == 7 && q.hellbrandSecs == 13);
+  assert(q.kitDetail == 0x2A51);
 }
 
 TEST(MapInfoRoundTrip) {
@@ -820,6 +822,7 @@ TEST(NetworkProtocol_AllPacketTypes_RoundTrip) {
       // Aggro: enemy i is on hero 7 with i threat entries.
       enemy.targetId = 7;
       enemy.mob = static_cast<uint8_t>(i + 1);  // instance mob kind
+      enemy.worn = static_cast<uint8_t>(0x48 + i);
       enemy.threatCount = static_cast<uint8_t>(i);
       for (int t = 0; t < i; t++) {
         enemy.threatPlayer[t] = 7 + t;
@@ -840,6 +843,7 @@ TEST(NetworkProtocol_AllPacketTypes_RoundTrip) {
     assert(floatEqual(deserialized.enemies[2].health, 50.0f));
     assert(deserialized.enemies[0].threatCount == 0);
     assert(deserialized.enemies[2].targetId == 7);
+    assert(deserialized.enemies[1].worn == 0x49);
     assert(deserialized.enemies[2].threatCount == 2);
     assert(deserialized.enemies[2].threatPlayer[1] == 8);
     assert(deserialized.enemies[2].threat[1] == 200);

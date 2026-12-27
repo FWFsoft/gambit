@@ -234,8 +234,11 @@ struct PlayerState {
   // Fiend's Hellbrand stacks and the seconds until they burst.
   uint8_t hellbrand = 0;
   uint8_t hellbrandSecs = 0;
+  // More kit-specific bits (Wade: the combination in progress,
+  // Arena::Tuning::wadeComboPunch).
+  uint16_t kitDetail = 0;
 };
-constexpr size_t PLAYER_STATE_BYTES = 111;
+constexpr size_t PLAYER_STATE_BYTES = 113;
 
 struct StateUpdatePacket {
   PacketType type = PacketType::StateUpdate;
@@ -289,6 +292,8 @@ struct NetworkEnemyState {
   // Instances (INSTANCE_0.md): what the enemy is there (Arena::InstanceMob,
   // 0 = not an instance mob). The client draws its body, tint and size.
   uint8_t mob = 0;
+  // Wade's Worn Down on it (Arena::Tuning::wadePackWorn), 0 for none.
+  uint8_t worn = 0;
   // Aggro (#118 E2): the hero it is fighting (0 = none, or the ship) and
   // the top of its threat table, biggest first. Threat is rounded.
   uint32_t targetId = 0;
@@ -304,7 +309,7 @@ struct NetworkEnemyState {
   }
 };
 // Fixed bytes per enemy; each threat entry adds ENEMY_THREAT_BYTES.
-constexpr size_t ENEMY_STATE_BYTES = 43;
+constexpr size_t ENEMY_STATE_BYTES = 44;
 constexpr size_t ENEMY_THREAT_BYTES = 6;
 
 struct EnemyStateUpdatePacket {

@@ -21,6 +21,34 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-27: Wade's combo, Power Shot and Worn Down are drawn around him
+- **Decision:** the player on Wade sees his combination under his feet (the
+  call's keys filling as punches land, with no countdown, and his gas), a
+  gold arc on his left that fills with momentum and lights with its key only
+  when the Power Shot would go off now, and a violet-pink arc on his right for
+  the Liver Shot (filled by the target's Worn Down, lit at 5 stacks or on a
+  proc). Worn Down shows as five pips over every enemy that carries it, with
+  nameplates off too, and under the target frame. No kit numbers changed.
+- **Pillars:** Clarity decided it: his state was on small bars at the bottom,
+  and Worn Down was shown nowhere at all (the server never sent it). Serves
+  Strategic Crunch too: spend the finisher now or keep building is a choice
+  you can only make if you see both. Trades against Clarity in a crowded
+  fight, since it adds marks at the centre of the screen; so the arcs and gas
+  are hidden when nothing is building, and only the player on Wade sees them.
+- **Why:** requested by a human (Noah's playtest: "it would be nice to have
+  like the combo displayed underneath my character", like WoW's proc
+  graphics). Claude's calls, for review: keys rather than punch numbers;
+  before the first corner, when there is no call, the last three punches; the
+  Liver Shot arc; the colours. Tiredness and the back foot are left out (Noah:
+  fine to learn). Rejected: showing Worn Down with the debuff icons (it is
+  Wade's own resource, not a crew debuff), and showing it to the whole crew
+  (clutter). Wade only for now; other heroes would need their own version.
+- **Status:** Tracking it around him: Accepted (requested by a human); the
+  layout and the calls above: Built, needs review
+- **Where:** `src/WadeTrackerUi.cpp`, `src/ArenaCrewHud.cpp`,
+  `src/ArenaView.cpp`, `src/ArenaHud.cpp`, `src/WadeKit.cpp` (mirror),
+  `include/NetworkProtocol.h`, `tests/test_wade_kit.cpp`
+
 ## 2026-12-27: You choose your hero at the camp, role first
 - **Decision:** "Change hero" under your own name at the fire (or a click on
   your hero) opens the pick screen in the same scene. First the role: its

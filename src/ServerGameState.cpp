@@ -1619,6 +1619,7 @@ void ServerGameState::broadcastStateUpdate() {
     ps.propY = player.propY;
     ps.kitMode = player.kitMode;
     ps.kitMeter = player.kitMeter;
+    ps.kitDetail = player.kitDetail;
     ps.linkId = player.linkId;
     for (const auto& [enemyId, enemy] : enemySystem->getEnemies()) {
       for (const Enemy::Boss::Brand& br : enemy.boss.brands) {
@@ -1672,6 +1673,11 @@ void ServerGameState::broadcastStateUpdate() {
       state.mob = static_cast<uint8_t>(enemy.mob);
       state.storm = static_cast<uint8_t>(
           std::min(255.0f, std::round(enemy.stormStored)));
+      // Gone with the Wade who put it there.
+      state.worn = players.count(enemy.wornBy) != 0
+                       ? Arena::Tuning::wadePackWorn(enemy.wornStacks,
+                                                     enemy.wornLeftMs)
+                       : 0;
       // Aggro (#118): who it is on, and the top of its threat table.
       bool fighting = enemy.state == EnemyState::Chase ||
                       enemy.state == EnemyState::Attack;
@@ -1713,6 +1719,7 @@ void ServerGameState::broadcastStateUpdate() {
           sent->second.poise == state.poise &&
           sent->second.flags3 == state.flags3 &&
           sent->second.storm == state.storm &&
+          sent->second.worn == state.worn &&
           sent->second.windup == state.windup &&
           sent->second.type == state.type &&
           sent->second.targetId == state.targetId &&
