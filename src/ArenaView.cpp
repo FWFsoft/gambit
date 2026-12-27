@@ -34,6 +34,7 @@
 #include "Text.h"
 #include "Texture.h"
 #include "TextureManager.h"
+#include "WadeTrackerUi.h"
 #include "config/LookConfig.h"
 #include "config/ScreenConfig.h"
 #include "config/WorldScale.h"
@@ -5627,6 +5628,13 @@ void ArenaView::drawOverhead(ImDrawList* dl) {
         bar(dl, ImVec2(feet.x - width * 0.5f, top + 5.0f), width, 3.0f, amount,
             fill);
       }
+    }
+    // Wade's Worn Down, over the health bar's place, for the Wade player:
+    // the stacks his head shots and Liver Shot are waiting on. Shown with
+    // nameplates off too.
+    if (view.state.worn != 0 && local.characterId == Arena::CharacterId::Wade) {
+      WadeTrackerUi::drawWorn(dl, ImVec2(feet.x, top - 9.0f), 8.0f,
+                              view.state.worn, timeSeconds);
     }
     // Zephyr's Storm Cell on it: a swirl at its feet that grows and spins
     // faster as it stores poise, so the crew sees how big the burst will be.

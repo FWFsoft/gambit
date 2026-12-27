@@ -81,6 +81,21 @@ class Kit {
     (void)slot;
     return true;
   }
+  // A press made up to this long before the ability is ready is kept and
+  // goes off the moment it can (0: it is dropped). Tap abilities on the
+  // global cooldown only.
+  virtual float pressBufferMs() const { return 0.0f; }
+  // Where a targeted ability is aimed: the kit sets the point (its target)
+  // and returns true, and the cast faces it instead of the cursor.
+  virtual bool aimAtTarget(AbilitySystem& sys, const Player& self, int slot,
+                           float& x, float& y) {
+    (void)sys;
+    (void)self;
+    (void)slot;
+    (void)x;
+    (void)y;
+    return false;
+  }
   // Lets an ability be pressed again while on cooldown (recasts/toggles).
   virtual bool canRecast(const Player& self, int slot) const {
     (void)self;

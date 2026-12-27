@@ -290,6 +290,11 @@ struct Enemy : public Animatable {
   float stormStored = 0.0f;
   float stormCellMs = 0.0f;
   bool stormWaitsOnHurricane = false;
+  // Wade's Worn Down on it, mirrored from his kit for the client: whose, how
+  // many stacks and the time left (the kit holds the real count).
+  uint32_t wornBy = 0;
+  int wornStacks = 0;
+  float wornLeftMs = 0.0f;
   // Bosses and the Behemoth carry a bigger bar, and a break never stuns them.
   bool heavyPoise() const {
     return type == Arena::EnemyKind::Boss ||

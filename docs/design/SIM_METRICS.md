@@ -456,7 +456,9 @@ Wade's (punches: `paw`, `jab`, `cross`, `hook`, `bodyJab`, `bodyCross`,
 
 | Key | What |
 | --- | --- |
-| `hit.<punch>`, `whiff.<punch>` | punches that hit at least one enemy, and that hit nobody |
+| `hit.<punch>` | punches that hit (every punch needs a target) |
+| `whiff.power`, `whiff.paw` | Power Shots whose target died in the wind-up, and autos whose target was gone |
+| `punch.noTarget` | punch presses refused for want of a target in reach |
 | `hook.enemiesHit` | enemies hit by hooks, summed |
 | `liver.empty` | Liver Shots with no Worn Down to cash |
 | `gas.spent`, `gas.fullSeconds` | gas paid, and seconds at full gas (regen wasted) |

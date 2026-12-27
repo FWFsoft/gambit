@@ -51,6 +51,78 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_player_profile.cpp`, `web/idbfs_pre.js`, `src/client_main.cpp`,
   `src/UISystem.cpp`, `src/ArenaView.cpp`, `src/PromptsClient.cpp`
 
+## 2026-12-27: Wade's combo, Power Shot and Worn Down are drawn around him
+- **Decision:** the player on Wade sees his combination under his feet (the
+  call's keys filling as punches land, with no countdown, and his gas), a
+  gold arc on his left that fills with momentum and lights with its key only
+  when the Power Shot would go off now, and a violet-pink arc on his right for
+  the Liver Shot (filled by the target's Worn Down, lit at 5 stacks or on a
+  proc). Worn Down shows as five pips over every enemy that carries it, with
+  nameplates off too, and under the target frame. No kit numbers changed.
+- **Pillars:** Clarity decided it: his state was on small bars at the bottom,
+  and Worn Down was shown nowhere at all (the server never sent it). Serves
+  Strategic Crunch too: spend the finisher now or keep building is a choice
+  you can only make if you see both. Trades against Clarity in a crowded
+  fight, since it adds marks at the centre of the screen; so the arcs and gas
+  are hidden when nothing is building, and only the player on Wade sees them.
+- **Why:** requested by a human (Noah's playtest: "it would be nice to have
+  like the combo displayed underneath my character", like WoW's proc
+  graphics). Claude's calls, for review: keys rather than punch numbers;
+  before the first corner, when there is no call, the last three punches; the
+  Liver Shot arc; the colours. Tiredness and the back foot are left out (Noah:
+  fine to learn). Rejected: showing Worn Down with the debuff icons (it is
+  Wade's own resource, not a crew debuff), and showing it to the whole crew
+  (clutter). Wade only for now; other heroes would need their own version.
+- **Status:** Tracking it around him: Accepted (requested by a human); the
+  layout and the calls above: Built, needs review
+- **Where:** `src/WadeTrackerUi.cpp`, `src/ArenaCrewHud.cpp`,
+  `src/ArenaView.cpp`, `src/ArenaHud.cpp`, `src/WadeKit.cpp` (mirror),
+  `include/NetworkProtocol.h`, `tests/test_wade_kit.cpp`
+
+## 2026-12-27: Wade's combos have no timer
+- **Decision:** A combination no longer needs each punch within 1.2 s of the
+  last. The punches in order are the combination, however long he takes. It
+  ends when it completes or he goes to the corner. Footwork's 0.4 s grace,
+  which only stretched the timer, is gone.
+- **Pillars:** Creative Builds serves: every corner combo can be finished in a
+  real fight, with a step, a slip or a finisher in the middle. Clarity
+  serves: no hidden clock to lose to. Trades against Crunch slightly: he can
+  hold a combo open until its last punch is worth the most.
+- **Why:** Noah, playtesting: "as long as you press those 3 buttons in that
+  order, you get the combo reward." The 1.2 s was our own first-pass number;
+  loosen a limit like that before building around it.
+- **Status:** Accepted (requested by a human)
+- **Where:** `src/WadeKit.cpp`, `src/WadePilot.cpp`,
+  `include/config/WadeConfig.h`
+
+## 2026-12-27: Wade's punches are targeted, and his auto leaves combos alone
+- **Decision:** Every Wade punch (Jab, Cross, Hook, both body punches, Liver
+  Shot, Power Shot) needs a target and hits it. The Hook hits its target, then
+  cleaves the enemies in front of him nearest to it (5 in all, 10 on the
+  1-2-3). Footwork, Slip, Guard, the corner and The Final Round stay
+  untargeted; Slip still loads the next punch as the counter. A press with no
+  target is refused for free, so whiffs and their -3 momentum are gone. The
+  target is the enemy under the cursor, else the selected one (refused if out
+  of reach), else the one nearest the cursor within 150, else the last one
+  punched. Only pressed punches count toward a combo, and the auto no longer
+  locks his keys for 80 ms or freezes him when it hits. A key pressed up to
+  0.6 s early is kept and thrown when it can be (Wade only).
+- **Pillars:** Clarity serves: a punch goes where you point it, faces its
+  target, and a key press is never silently lost. Creative Builds serves: the
+  corner combos can be finished. Trades against Crunch slightly: a badly
+  placed punch no longer costs gas or momentum.
+- **Why:** Noah's playtest: the auto broke his combos and everything hit an
+  area. The combo code never counted the auto. But each landed hit freezes him
+  (hitstop), which stretched the 0.6 s GCD to 0.8 to 0.9 s, and keys pressed
+  meanwhile were dropped, so a punch went missing from the order. Autos added
+  their own freeze and key lock. An untargeted fallback was rejected: Noah
+  wants no punch without a target.
+- **Status:** Targeting, cleave and the auto rule: Accepted (requested by a
+  human); how the target is picked, the early-press window and dropping the
+  whiff penalty: Built, needs review
+- **Where:** `src/WadeKit.cpp`, `src/AbilitySystem.cpp`,
+  `include/config/WadeConfig.h`, `docs/design/wade-kit.md`
+
 ## 2026-12-27: The Shift row is as bright as the plain row
 - **Decision:** The top row of the ability bar (Shift with Q W E R D F, or LT
   on a pad) is drawn at full brightness all the time, for every twelve-slot

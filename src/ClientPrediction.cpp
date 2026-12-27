@@ -148,6 +148,7 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   packet.moveDown = e.moveDown;
   steer(e, packet);
   heldHoverAlly = packet.hoverAllyId;
+  packet.selectedEnemyId = selection.isEnemy ? selection.id : 0;
   if (KeyCapture::holdsHero) {
     // Typing at a terminal: he stands still, and does not walk off to an old
     // click when the line is done.

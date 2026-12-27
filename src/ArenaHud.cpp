@@ -38,6 +38,7 @@
 #include "SlotKeys.h"
 #include "Text.h"
 #include "TextureManager.h"
+#include "WadeTrackerUi.h"
 #include "config/JudasConfig.h"
 #include "config/MilesConfig.h"
 #include "config/ScreenConfig.h"
@@ -5353,6 +5354,15 @@ void ArenaView::drawCompactHud() {
                   IM_COL32(235, 235, 245, 200), 2.0f);
       text(dl, ImVec2(a.x + 3.0f, a.y + 4.0f), IM_COL32(255, 255, 255, 255),
            11.0f, name, false);
+      if (foe && foe->worn != 0 &&
+          state.characterId == Arena::CharacterId::Wade) {
+        // Wade's Worn Down on it, under its frame and its cast bar.
+        const float y = a.y + frameH + 18.0f;
+        text(dl, ImVec2(a.x + 3.0f, y), IM_COL32(245, 190, 225, 255), 11.0f,
+             Text::cstr(Text::Id::HudTargetWorn), false);
+        WadeTrackerUi::drawWorn(dl, ImVec2(a.x + frameW - 12.0f, y + 6.0f),
+                                8.0f, foe->worn, timeSeconds);
+      }
       if (foe) {
         // Target of target: who it is on, as a small bar in their colour.
         if (foe->targetId != 0) {
