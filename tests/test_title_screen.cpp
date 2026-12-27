@@ -14,8 +14,31 @@ void testDestination() {
   // Later boots go home; first boot goes into the crash intro.
   assert(Title::pressDestination(false) == Title::Destination::HomeScreen);
   assert(Title::pressDestination(true) == Title::Destination::CrashIntro);
-  // The saved first-boot flag does not exist yet: every launch goes home.
-  assert(!Title::firstBoot());
+  // Only a client that was not told where to go, before the tutorial is done.
+  assert(Title::opensOnTutorial(false, false));
+  assert(!Title::opensOnTutorial(false, true));
+  assert(!Title::opensOnTutorial(true, false));
+  assert(!Title::opensOnTutorial(true, true));
+  // One press starts the tutorial; the title after its ending goes home, and
+  // its end is reported once.
+  assert(!Title::firstBoot() && !Title::tutorialRunning());
+  assert(!Title::finishTutorial());
+  Title::setFirstBoot(true);
+  assert(Title::firstBoot() && !Title::tutorialRunning());
+  Title::startTutorial();
+  assert(!Title::firstBoot() && Title::tutorialRunning());
+  assert(Title::finishTutorial());
+  assert(!Title::tutorialRunning() && !Title::finishTutorial());
+  // The game opens on the title until the tutorial is finished, then home.
+  assert(Title::launchState(false) == GameState::TitleScreen);
+  assert(Title::launchState(true) == GameState::MainMenu);
+}
+
+void testHomeAccepts() {
+  // The Enter that launched the game does not also press Play.
+  assert(!Title::homeAccepts(0.0f));
+  assert(!Title::homeAccepts(Title::PressGate::GRACE_MS / 1000.0f - 0.01f));
+  assert(Title::homeAccepts(Title::PressGate::GRACE_MS / 1000.0f + 0.01f));
 }
 
 void testKeys() {
@@ -88,6 +111,7 @@ void testClicks() {
 int main() {
   testClicks();
   testDestination();
+  testHomeAccepts();
   testKeys();
   testGate();
   testPulse();

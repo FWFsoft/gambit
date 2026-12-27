@@ -25,7 +25,10 @@ bool Texture::loadFromFile(const std::string& path) {
                   std::string(IMG_GetError()));
     return false;
   }
+  return loadFromSurface(surface, path);
+}
 
+bool Texture::loadFromSurface(SDL_Surface* surface, const std::string& path) {
   // Determine format
   GLenum format = GL_RGB;
   if (surface->format->BytesPerPixel == 4) {
@@ -93,6 +96,16 @@ void Texture::setSmooth(bool smooth) {
   glBindTexture(GL_TEXTURE_2D, textureID);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+  glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void Texture::setMipmapped() {
+  if (textureID == 0) return;
+  glBindTexture(GL_TEXTURE_2D, textureID);
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                  GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 

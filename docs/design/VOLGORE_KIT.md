@@ -24,8 +24,8 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 - **Tooltip (working):** The lower your health, the harder you hit, the
   faster you swing and the farther your chain reaches.
 - **Mechanics:** missing health raises damage (up to +120%), attack speed
-  (up to +50%) and **Reach**, the length of his chain (110 px at full health
-  to 250 px near death). A bubbling red ring at his feet shows his Reach to
+  (up to +50%) and **Reach**, the length of his chain (125 px at full health
+  to 290 px near death). A bubbling red ring at his feet shows his Reach to
   everyone. No lifesteal.
 - **Icon file:** `volgore_passive.png`
 - **Icon idea:** a chained hook dripping blood, or a cracked heart on fire.
@@ -40,7 +40,7 @@ PNG, 64x64 or larger, in `assets/ui/abilities/`.
 
 - **Tooltip (working):** Strike your target with the hook. Builds Fury.
 - **Mechanics:** hits only its target, from a fixed range
-  (`VOLGORE_AUTO_RANGE`, 110): Reach does not grow it, so when he auto-kites
+  (`VOLGORE_AUTO_RANGE`, 125): Reach does not grow it, so when he auto-kites
   at max range his Q, W and D still land past where he strikes from. Swings
   faster the lower he is. +5 Fury per hit. No hitstop: it is the steady
   rhythm under the rotation.

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "Ground.h"
 #include "Effect.h"
 
 // Shared (client + server) game data for the playable prototype: genera,
@@ -283,7 +284,7 @@ bool canAutoAttackAllies(uint32_t characterId, uint8_t resource);
 struct QuestionDef {
   EnemyKind kind;
   Archetype answeredBy;
-  bool inStrays;  // false: ship raids only
+  bool inStrays;   // false: ship raids only
   int firstRound;  // not before this round
   // It only ever walks on the ship, so it has no place in the boss fight,
   // where the ship cannot be attacked (it would stand still).
@@ -316,9 +317,9 @@ inline const QuestionDef* questionFor(EnemyKind kind) {
   return nullptr;
 }
 bool isPlayable(uint32_t characterId);
-// On the current roster: the heroes rebuilt as twelve-button kits (one
-// per crew role). Only these can be picked on the select screen or fill a
-// CPU crew slot; the rest keep their kits for tests and the sim, and come
+// On the current roster: the heroes rebuilt as twelve-button kits. Only
+// these can be picked on the select screen or fill a CPU crew slot
+// (MatchDirector::fillCrew leaves MILES and Judas to players); the rest keep their kits for tests and the sim, and come
 // back as they are redesigned (DECISIONS.md, 2026-12-06).
 bool isOnRoster(uint32_t characterId);
 std::vector<uint32_t> charactersForRole(Archetype role);
@@ -337,6 +338,18 @@ float volgoreReach(uint8_t resource);
 inline bool hasAutoAttack(uint32_t characterId) {
   return attackRange(characterId) > 0.0f;
 }
+// A swing reaches along the ground, like the shape it hits with (Ground.h).
+// A thrown or fired auto flies as far up the screen as across it.
+inline bool swingsOnGround(uint32_t characterId, uint8_t resource = 0) {
+  return attackRange(characterId, resource) < 200.0f;
+}
+// From (x, y) to the near side of a body, as this hero's auto measures it.
+inline float attackGap(uint32_t characterId, uint8_t resource, float x,
+                       float y, float bodyX, float bodyY, float body) {
+  return swingsOnGround(characterId, resource)
+             ? Ground::gap(x, y, bodyX, bodyY, body)
+             : std::hypot(bodyX - x, bodyY - y) - body;
+}
 // Attack-move is a cast for this hero right now (its LMB press goes to
 // Kit::primaryPress with the clicked point as the aim) instead of a walk:
 // Kade sets a mirror there; El Presidente, holding a foe, throws it there.
@@ -348,6 +361,9 @@ const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
 // Zephyr's forms, read from his kitMode: Rising Gale is Thunderbolt at full
 // Static, and Calm shows Storm Front while the window is open.
 const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode);
+// The icon MILES' slot shows instead of its own, or nullptr: F runs ddos
+// while breach cools down, except during Lock In, which has no cooldowns.
+const char* milesSlotIcon(int slot, float cooldownMs, uint8_t kitMode);
 
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
@@ -371,17 +387,18 @@ constexpr uint32_t Valthor = 17;
 constexpr uint32_t Volgore = 18;
 constexpr uint32_t Wade = 19;
 constexpr uint32_t Zephyr = 20;
+constexpr uint32_t Judas = 21;
 }  // namespace CharacterId
 
 // Nyx's mirrored state (Player::kitMode): the swarm in the low nibble, Nyx
 // herself in the high nibble. kitX/kitY is the swarm, propX/propY the CRT.
 namespace NyxMode {
 // Swarm (kitMode & 0x0F)
-constexpr uint8_t SwarmHome = 0;      // with Nyx, around her body
-constexpr uint8_t SwarmFlying = 1;    // on its way somewhere
-constexpr uint8_t SwarmParked = 2;    // hanging at a point
-constexpr uint8_t SwarmOnEnemy = 3;   // attached: the foe is Silenced
-constexpr uint8_t SwarmOnAlly = 4;    // attached: the ally is Focused
+constexpr uint8_t SwarmHome = 0;     // with Nyx, around her body
+constexpr uint8_t SwarmFlying = 1;   // on its way somewhere
+constexpr uint8_t SwarmParked = 2;   // hanging at a point
+constexpr uint8_t SwarmOnEnemy = 3;  // attached: the foe is Silenced
+constexpr uint8_t SwarmOnAlly = 4;   // attached: the ally is Focused
 constexpr uint8_t SwarmReturning = 5;
 // Nyx (kitMode >> 4)
 constexpr uint8_t Body = 0;       // walking, the CRT on her shoulder
@@ -412,8 +429,8 @@ namespace KadeMode {
 // Player::castVariant of an auto-attack that leaps (clients: the leap clip).
 constexpr uint8_t LeapShot = 1;
 constexpr uint8_t Ready = 0;
-constexpr uint8_t Releasing = 1;  // Full Release: the beam is running
-constexpr uint8_t Spent = 2;      // after it: hunched, recovering
+constexpr uint8_t Releasing = 1;   // Full Release: the beam is running
+constexpr uint8_t Spent = 2;       // after it: hunched, recovering
 constexpr uint8_t MirrorZone = 3;  // Zone variant for a mirror
 constexpr int MAX_MIRRORS = 3;
 // Refraction Wall is charge based: one charge per mirror, MAX_MIRRORS of
@@ -454,38 +471,37 @@ struct ChainPoint {
 // Kade's shots ricochet through his mirrors on their own. The fewest-hop
 // chain from (sx, sy) through `mirrors` to a target at (tx, ty) of radius
 // `targetRadius`, every hop at most `reach` long (the last one to the
-// target's edge). Fills `path` with mirror indices, in order. False if no
+// target's edge). From a mirror the reach lies on the ground, as its ring is
+// drawn. Fills `path` with mirror indices, in order. False if no
 // chain gets there. The server (range and the shot) and the client (when to
 // stop walking, the hover preview) both use this, so they agree.
 inline bool mirrorChain(float sx, float sy, float tx, float ty,
-                        float targetRadius, const std::vector<ChainPoint>& mirrors,
-                        float reach, std::vector<int>& path) {
+                        float targetRadius,
+                        const std::vector<ChainPoint>& mirrors, float reach,
+                        std::vector<int>& path) {
   path.clear();
   const int n = static_cast<int>(mirrors.size());
-  auto within = [](float x0, float y0, float x1, float y1, float r) {
-    float dx = x1 - x0, dy = y1 - y0;
-    return dx * dx + dy * dy <= r * r;
-  };
   // Breadth first: from him to the mirrors he reaches, mirror to mirror.
   std::vector<int> from(n, -2);  // -2 unseen, -1 reached from him
   std::vector<int> queue;
   for (int i = 0; i < n; i++) {
-    if (within(sx, sy, mirrors[i].x, mirrors[i].y, reach)) {
+    if (std::hypot(mirrors[i].x - sx, mirrors[i].y - sy) <= reach) {
       from[i] = -1;
       queue.push_back(i);
     }
   }
   for (size_t q = 0; q < queue.size(); q++) {
     int i = queue[q];
-    if (within(mirrors[i].x, mirrors[i].y, tx, ty, reach + targetRadius)) {
+    if (Ground::inCircle(mirrors[i].x, mirrors[i].y, reach, tx, ty,
+                         targetRadius)) {
       for (int at = i; at >= 0; at = from[at]) path.push_back(at);
       std::reverse(path.begin(), path.end());
       return true;
     }
     for (int j = 0; j < n; j++) {
       if (from[j] != -2) continue;
-      if (within(mirrors[i].x, mirrors[i].y, mirrors[j].x, mirrors[j].y,
-                 reach)) {
+      if (Ground::dist(mirrors[i].x, mirrors[i].y, mirrors[j].x,
+                       mirrors[j].y) <= reach) {
         from[j] = i;
         queue.push_back(j);
       }
@@ -509,7 +525,8 @@ constexpr float HARVEST_RADIUS_MIN = 90.0f;
 constexpr float HARVEST_RADIUS_MAX = 280.0f;
 inline float harvestRadius(float charge) {
   charge = charge < 0.0f ? 0.0f : (charge > 1.0f ? 1.0f : charge);
-  return HARVEST_RADIUS_MIN + (HARVEST_RADIUS_MAX - HARVEST_RADIUS_MIN) * charge;
+  return HARVEST_RADIUS_MIN +
+         (HARVEST_RADIUS_MAX - HARVEST_RADIUS_MIN) * charge;
 }
 inline bool treads(uint8_t mode) { return (mode & TreadsBit) != 0; }
 inline bool overheated(uint8_t mode) { return (mode & OverheatBit) != 0; }
@@ -521,14 +538,22 @@ inline bool overheated(uint8_t mode) { return (mode & OverheatBit) != 0; }
 // kitX holds the carrier's player id.
 namespace GravonMode {
 // Form (kitMode & 0x0F)
-constexpr uint8_t Host = 0;     // the man, blade in hand
-constexpr uint8_t Exposed = 1;  // the blade alone on the floor: can be hit
-constexpr uint8_t Carried = 2;  // the blade on an ally's back: safe
-constexpr uint8_t FuryBit = 0x10;     // Fury of the Blade is running
+constexpr uint8_t Host = 0;        // the man, blade in hand
+constexpr uint8_t Exposed = 1;     // the blade alone on the floor: can be hit
+constexpr uint8_t Carried = 2;     // the blade on an ally's back: safe
+constexpr uint8_t FuryBit = 0x10;  // Fury of the Blade is running
 constexpr uint8_t ChargedBit = 0x20;  // Ravager's Edge is at full charge
 constexpr uint8_t DrawnBit = 0x40;    // the blade is out (else on his back)
 inline uint8_t form(uint8_t mode) { return mode & 0x0F; }
 }  // namespace GravonMode
+
+// MILES' kitMode bits (docs/design/miles-kit.md). Also mirrored: Flow State
+// in resource, ms left of Lock In in kitX, ms until restore is back in kitY.
+namespace MilesMode {
+constexpr uint8_t TypingBit = 0x01;  // the terminal is open
+constexpr uint8_t LockInBit = 0x02;
+constexpr uint8_t FizzledBit = 0x04;  // this line has a typo behind it
+}  // namespace MilesMode
 
 // Gravon's ability forms (Player::castVariant, sent with AbilityCast).
 namespace GravonForm {
@@ -545,24 +570,24 @@ constexpr uint8_t RushStab = 1;       // slot 3: the second beat, the thrust
 // cast (Player::castVariant) and sends it with the AbilityCast event; the
 // client maps it to a clip. Boxing numbers: 1 jab, 2 cross, 3 hook.
 namespace WadeForm {
-constexpr uint8_t Jab = 0;      // Q, the 1
-constexpr uint8_t Cross = 1;    // W, the 2
-constexpr uint8_t LeadHook = 2; // E, the 3 (hooks alternate hands)
+constexpr uint8_t Jab = 0;       // Q, the 1
+constexpr uint8_t Cross = 1;     // W, the 2
+constexpr uint8_t LeadHook = 2;  // E, the 3 (hooks alternate hands)
 constexpr uint8_t RearHook = 3;
-constexpr uint8_t BodyJab = 4;       // Shift-Q
-constexpr uint8_t BodyCross = 5;     // Shift-W
-constexpr uint8_t LiverShot = 6;     // Shift-E
-constexpr uint8_t Uppercut = 7;      // F, the Power Shot
-constexpr uint8_t Paw = 8;           // the auto: a pawing jab
-constexpr uint8_t Step = 9;          // D, Footwork
-constexpr uint8_t Slip = 10;         // Shift-D
-constexpr uint8_t Sit = 11;          // Shift-F, onto the stool
-constexpr uint8_t Guard = 12;        // Shift-R held
-constexpr uint8_t GuardRelease = 13; // Shift-R let go: the counter
-constexpr uint8_t FinalRound = 14;   // R
-constexpr uint8_t PickCall = 15;     // Q/W/E on the stool: take a call
-constexpr uint8_t KoNod = 16;        // the knockout flourish
-constexpr uint8_t Rise = 17;         // up off the canvas
+constexpr uint8_t BodyJab = 4;        // Shift-Q
+constexpr uint8_t BodyCross = 5;      // Shift-W
+constexpr uint8_t LiverShot = 6;      // Shift-E
+constexpr uint8_t Uppercut = 7;       // F, the Power Shot
+constexpr uint8_t Paw = 8;            // the auto: a pawing jab
+constexpr uint8_t Step = 9;           // D, Footwork
+constexpr uint8_t Slip = 10;          // Shift-D
+constexpr uint8_t Sit = 11;           // Shift-F, onto the stool
+constexpr uint8_t Guard = 12;         // Shift-R held
+constexpr uint8_t GuardRelease = 13;  // Shift-R let go: the counter
+constexpr uint8_t FinalRound = 14;    // R
+constexpr uint8_t PickCall = 15;      // Q/W/E on the stool: take a call
+constexpr uint8_t KoNod = 16;         // the knockout flourish
+constexpr uint8_t Rise = 17;          // up off the canvas
 }  // namespace WadeForm
 
 // ---------------------------------------------------------------------------
@@ -644,7 +669,8 @@ EffectType crownBuff(Genus genus);    // Haste, Sharpened, Fortified, Empowered
 // within 300 gets Poison from anyone, you gain Haste. ..."
 std::string crownText(Genus genus, int grade);
 constexpr float CROWN_RADIUS = 300.0f;
-constexpr int CROWN_STACKS_PER_FIRE = 3;  // one per Crown of that genus, up to 3
+constexpr int CROWN_STACKS_PER_FIRE =
+    3;  // one per Crown of that genus, up to 3
 // One firing per genus per gate: an area status landing on a pack is one
 // event, not one per enemy (the 0.25 s visual budget).
 constexpr float CROWN_GATE_MS = 250.0f;
@@ -654,8 +680,14 @@ constexpr float CROWN_THRONE_PULSE_MS = 2000.0f;
 // What an infusion output is for. Each archetype scales each trait by its
 // maximum for it (specs/infusion-builds.md, "Trait multipliers", #121).
 // None: not scaled.
-enum class Trait : uint8_t { Damage, Healing, Control, Resilience, Mobility,
-                             None };
+enum class Trait : uint8_t {
+  Damage,
+  Healing,
+  Control,
+  Resilience,
+  Mobility,
+  None
+};
 constexpr int TRAIT_COUNT = 5;
 float traitMultiplier(Archetype archetype, Trait trait);
 
@@ -784,7 +816,8 @@ enum class NodeState : uint8_t {
   Open,    // can take an infusion now
   Filled,
   Closed,  // another option in this tier was chosen
-  Later    // its tier opens in a later round (suitTierCap)
+  Later,   // its tier opens in a later round (suitTierCap)
+  Capped   // tier 3, but the suit already holds suitTier3Cap() of them
 };
 // The deepest tree tier that can be filled this far into the match: two
 // tiers on the first night, a third from the second, all four from the
@@ -795,6 +828,19 @@ inline int suitTierCap(int round) {
   if (round <= 0) return SUIT_TIER_CAP[0];
   return SUIT_TIER_CAP[round >= 3 ? 3 : round];
 }
+// Breadth (G5 follow-up, #127): a suit holds at most this many tier-3
+// talents (0 = no limit). A deep build takes two, its deep tree's and its
+// shallow tree's, so the limit only bites a suit that goes wide: four
+// trees to tier 3 bought four tier-3 talents for the infusions a deep build
+// spends on one tier 3, one tier 4 and its capstone. Infusions never come
+// back out, so choosing which trees get a tier 3 is a real commitment.
+constexpr int SUIT_TIER3_CAP = 2;
+// The limit in force: SUIT_TIER3_CAP, unless ArenaSim's --tier3-cap set
+// another for a comparison run.
+int suitTier3Cap();
+void setSuitTier3Cap(int cap);  // ArenaSim only
+// Tier-3 nodes filled in a suit whose nodes hold `nodeGenus`.
+int filledTier3(const Genus* nodeGenus);
 NodeState nodeState(const Genus* nodeGenus, bool coreFilled, int node,
                     int maxTier = 4);
 
@@ -898,15 +944,15 @@ enum class MatchPhase : uint8_t {
 // The crash intro's timeline, seconds from the start of MatchPhase::Intro.
 // The soundtrack (tools/cutscene/make_intro_audio.py) is cut to these times.
 namespace Intro {
-constexpr float LENGTH = 16.8f;      // control at the end; no count-in
-constexpr float FADE_UP = 3.5f;      // the planet fades up out of black
-constexpr float SHIP_ENTER = 7.0f;   // the ship bursts past the camera
-constexpr float SHIP_PASS = 7.1f;    // loudest, the Doppler drop
-constexpr float SHIP_IMPACT = 12.5f; // it reaches the planet
-constexpr float CRASH = 12.7f;       // cut to black, the crash
-constexpr float FADE_START = 13.3f;  // the world fades in
+constexpr float LENGTH = 16.8f;       // control at the end; no count-in
+constexpr float FADE_UP = 3.5f;       // the planet fades up out of black
+constexpr float SHIP_ENTER = 7.0f;    // the ship bursts past the camera
+constexpr float SHIP_PASS = 7.1f;     // loudest, the Doppler drop
+constexpr float SHIP_IMPACT = 12.5f;  // it reaches the planet
+constexpr float CRASH = 12.7f;        // cut to black, the crash
+constexpr float FADE_START = 13.3f;   // the world fades in
 constexpr float FADE_END = 16.0f;
-constexpr float GETUP_START = 13.9f; // the crew stands up from the wreck
+constexpr float GETUP_START = 13.9f;  // the crew stands up from the wreck
 constexpr float GETUP_END = 16.0f;
 // Skipping jumps here (the fade-in): nobody misses getting up.
 constexpr float SKIP_TO = FADE_START;
@@ -924,7 +970,7 @@ constexpr float ROUND_SECONDS[ROUND_COUNT] = {150.0f, 165.0f, 180.0f};
 constexpr float ZONE_START_RADIUS[ROUND_COUNT] = {2000.0f, 2500.0f, 2900.0f};
 // The finale only: the boss arena's shield, deadly outside.
 constexpr float ZONE_DAMAGE_PER_SECOND = 0.05f;  // fraction of max health
-constexpr float BOSS_ZONE_RADIUS = 950.0f;
+constexpr float BOSS_ZONE_RADIUS = 1425.0f;  // on the ground
 // Juggernaut (issue #111): a Striker's hits cut its hide in full; anyone
 // else's glance off for this share of the damage unless it is staggered
 // (stunned, grappled or in the air). Once nobody has hit it for
@@ -1287,8 +1333,10 @@ constexpr int SHIP_TIER_COST[SHIP_TIER_COUNT] = {0, 30, 50};
 constexpr float SHIP_TIER_MAX_HEALTH[SHIP_TIER_COUNT] = {1500.0f, 2000.0f,
                                                          2600.0f};
 // "Inside for the night", and where standing heals you.
-constexpr float SHIP_TIER_SAFE_RADIUS[SHIP_TIER_COUNT] = {420.0f, 480.0f,
-                                                          560.0f};
+// Ground lengths (Ground.h), like every ring round the ship: half of it up
+// and down the screen, so they are 1.5x what they were when drawn round.
+constexpr float SHIP_TIER_SAFE_RADIUS[SHIP_TIER_COUNT] = {630.0f, 720.0f,
+                                                          840.0f};
 // Standing by the ship patches you up (fraction of max health a second),
 // at the cost of time on the clock.
 // In the lobby the crew waits at the wreck: nobody walks out of the
@@ -1303,7 +1351,8 @@ constexpr float SHIP_START_HEALTH = SHIP_TIER_MAX_HEALTH[0] * 0.35f;
 // side of its centre): these reach just past its hull.
 constexpr float SHIP_RADIUS = 240.0f;  // enemies attack inside this
 // Walk anything you are hauling (scrap, a probe) inside this to deliver it.
-constexpr float SHIP_DROP_RADIUS = 300.0f;
+// 225 px down the screen: past the hull (about 187) with room to stand.
+constexpr float SHIP_DROP_RADIUS = 450.0f;
 constexpr float SHIP_REPAIR_PER_SCRAP = 18.0f;
 
 // Roof turrets. Each Derelict Turret objective the crew repairs stands one
@@ -1398,17 +1447,17 @@ constexpr float PRESIDENTE_THROW_RANGE = 420.0f;
 constexpr float DEFENDER_PLATE = 0.5f;
 // Volgore (MPLUS_SPIKE.md). Pain p: missing health (0..1); in the red,
 // 1 + how full the red bar is (up to 2).
-constexpr float VOLGORE_REACH_MIN = 110.0f;  // at full health
-constexpr float VOLGORE_REACH_MAX = 250.0f;  // near death and in the red
-constexpr float VOLGORE_AUTO_RANGE = 110.0f;  // the auto: fixed, not Reach
+constexpr float VOLGORE_REACH_MIN = 125.0f;  // at full health
+constexpr float VOLGORE_REACH_MAX = 290.0f;  // near death and in the red
+constexpr float VOLGORE_AUTO_RANGE = 125.0f;  // the auto: fixed, not Reach
 constexpr int VOLGORE_AUTO_FURY = 5;          // Fury per auto that lands
 constexpr float VOLGORE_DAMAGE_PER_PAIN = 1.2f;    // +120% at p = 1
 constexpr float VOLGORE_SPEED_PER_PAIN = 0.5f;     // +50% attack speed at p = 1
 constexpr float VOLGORE_INTO_RED_MULT = 4.0f;      // R: the passive x4
 constexpr float VOLGORE_INTO_RED_MS = 6000.0f;
 constexpr float VOLGORE_INTO_RED_LIFESTEAL = 0.25f;
-constexpr float VOLGORE_RED_MS = 6000.0f;          // time to fill the red bar
-constexpr float VOLGORE_RED_DEPTH = 0.5f;          // of max health
+constexpr float VOLGORE_RED_MS = 6000.0f;  // time to fill the red bar
+constexpr float VOLGORE_RED_DEPTH = 0.5f;  // of max health
 constexpr int VOLGORE_FURY_MAX = 100;
 // Kit state replicated in kitMode: Fury in the low 7 bits, Into the Red
 // active in the top bit.
@@ -1427,7 +1476,7 @@ constexpr float POISE_MAX_HEAVY = 300.0f;  // bosses and the Behemoth
 constexpr float POISE_WINDED = 60.0f;      // of POISE_MAX (scaled for heavies)
 constexpr float POISE_DRAIN_DELAY_MS = 3000.0f;
 constexpr float POISE_DRAIN_PER_S = 15.0f;
-constexpr float POISE_PER_HIT = 2.0f;      // any hero's hit, but Zephyr's own
+constexpr float POISE_PER_HIT = 2.0f;  // any hero's hit, but Zephyr's own
 constexpr float POISE_BREAK_STUN_MS = 2000.0f;
 constexpr float POISE_BREAK_SILENCE_MS = 3000.0f;  // after the Stun
 constexpr float OFF_BALANCE_TAKEN = 1.25f;
@@ -1440,9 +1489,9 @@ constexpr float OFF_BALANCE_HEAVY_MS = 5000.0f;
 // The Playmaker sets the pack up; the Striker cashes it.
 constexpr float SHATTER_DAMAGE = 25.0f;        // the broken enemy
 constexpr float SHATTER_SPLASH_DAMAGE = 10.0f; // each mob around it
-constexpr float SHATTER_RADIUS = 160.0f;
+constexpr float SHATTER_RADIUS = 185.0f;
 constexpr float SHATTER_OPENING_MS = 2000.0f;
-constexpr float WINDED_DAMAGE = 0.85f;     // its hits
+constexpr float WINDED_DAMAGE = 0.85f;      // its hits
 constexpr float WINDED_ATTACK_RATE = 0.8f;  // its windups and recovery
 // Zephyr's twelve-slot kit (docs/design/ZEPHYR_KIT.md).
 constexpr float ZEPHYR_MANA_MAX = 100.0f;
@@ -1482,7 +1531,8 @@ constexpr float ISAAC_COMBAT_MS = 5000.0f;
 constexpr float ISAAC_DEVOTION_MAX = 5.0f;
 constexpr float ISAAC_LIGHT_MAX = 225.0f;  // was 150 (a human, 2026-12-10)
 // 330: 1.5x the first 220 (a human, 2026-12-09: "a bit too tiny").
-constexpr float ISAAC_LANTERN_RADIUS = 330.0f;
+// 380: +15% when it went flat on the ground (a human, 2026-12-24).
+constexpr float ISAAC_LANTERN_RADIUS = 380.0f;
 constexpr float ISAAC_LANTERN_REACH = 520.0f;   // how far he throws it
 // Kindle burns each enemy in the light for this share of its Light.
 constexpr float ISAAC_KINDLE_SMITE_SHARE = 0.2f;
@@ -1512,10 +1562,10 @@ constexpr float MINA_PENALTY_DAMAGE = 30.0f;
 constexpr float MINA_PENALTY_PER_HEAT = 12.0f;
 constexpr float MINA_EXECUTE_BELOW = 0.4f;
 constexpr float MINA_EXECUTE_MULT = 2.5f;
-constexpr float MINA_BLAST_RADIUS = 70.0f;
-constexpr float MINA_BLAST_RADIUS_PER_HEAT = 9.0f;
-constexpr float MINA_BIG_RADIUS = 140.0f;  // the Big One
-constexpr float MINA_BIG_RADIUS_PER_HEAT = 10.0f;
+constexpr float MINA_BLAST_RADIUS = 80.0f;
+constexpr float MINA_BLAST_RADIUS_PER_HEAT = 10.5f;
+constexpr float MINA_BIG_RADIUS = 160.0f;  // the Big One
+constexpr float MINA_BIG_RADIUS_PER_HEAT = 11.5f;
 constexpr uint8_t MINA_BALL_MASK = 0x07;
 constexpr uint8_t MINA_BALL_FEET = 0;       // at her feet: hers to kick
 constexpr uint8_t MINA_BALL_FLYING = 1;     // out, bouncing head to head
@@ -1533,36 +1583,114 @@ constexpr uint8_t MINA_DIVE_BIT = 0x40;
 constexpr uint8_t MINA_BIG_PERFECT_BIT = 0x80;
 inline int minaHeat(uint8_t resource) { return resource & 0x0F; }
 inline int minaBigHeat(uint8_t resource) { return resource >> 4; }
+// Judas, the Fallen Ronin (docs/design/JUDAS_DOSSIER.md; numbers in
+// include/config/JudasConfig.h). Replicated: Mastery stacks in resource, how
+// far through the phase he is in kitMeter (0-200), the golden window as
+// shares of the cast in kitX and kitY, the ms until a Mastery stack drops in
+// propX, Passing Cut charges in propY, and in kitMode the phase (low three
+// bits) with the slot being prepared or sheathed above it.
+enum class JudasPhase : uint8_t {
+  Idle,
+  Preparing,
+  Sheathing,
+  Silence,
+  Unmoved
+};
+constexpr uint8_t judasMode(JudasPhase phase, int slot) {
+  return static_cast<uint8_t>(static_cast<uint8_t>(phase) | (slot << 3));
+}
+constexpr JudasPhase judasPhase(uint8_t kitMode) {
+  return static_cast<JudasPhase>(kitMode & 0x07);
+}
+constexpr int judasSlot(uint8_t kitMode) { return kitMode >> 3; }
+
 // Wade, the Boxer (docs/design/wade-kit.md; numbers in
 // include/config/WadeConfig.h). Replicated: gas in resource (0-100),
 // momentum + 100 in kitMeter (0 back foot ... 200 on top), fatigue (0-1) in
 // kitX, the round in kitY, the corner's calls in propX (wadeCalls), and in
 // propY what the mode is counting (the stool's ticks left, the ref's count,
 // or the punches of the call landed so far). These bits in kitMode:
-constexpr uint8_t WADE_SITTING_BIT = 0x01; // on the stool
-constexpr uint8_t WADE_DOWN_BIT = 0x02;    // knocked down, the ref counting
-constexpr uint8_t WADE_FINAL_BIT = 0x04;   // The Final Round
-constexpr uint8_t WADE_COUNTER_BIT = 0x08; // slipped one: next punch counters
+constexpr uint8_t WADE_SITTING_BIT = 0x01;  // on the stool
+constexpr uint8_t WADE_DOWN_BIT = 0x02;     // knocked down, the ref counting
+constexpr uint8_t WADE_FINAL_BIT = 0x04;    // The Final Round
+constexpr uint8_t WADE_COUNTER_BIT = 0x08;  // slipped one: next punch counters
 constexpr uint8_t WADE_GUARD_BIT = 0x10;
 constexpr uint8_t WADE_CLINCH_BIT = 0x20;
-constexpr uint8_t WADE_SPENT_BIT = 0x40; // after The Final Round
-constexpr uint8_t WADE_BELL_BIT = 0x80;  // the speed burst after the bell
+constexpr uint8_t WADE_SPENT_BIT = 0x40;  // after The Final Round
+constexpr uint8_t WADE_BELL_BIT = 0x80;   // the speed burst after the bell
 // The corner's calls (Noah's corner combos, Dec 23): each pays its own
 // reward on its last punch (docs/design/wade-kit.md). 1 jab, 2 cross,
 // 3 hook, B to the body, H to the head.
 enum class WadeCall : uint8_t {
   None = 0,
-  OneOneTwo,    // 1-1-2: a head buff stack (Jab and Cross procs)
-  OneTwoThree,  // 1-2-3: the hook hits harder and wider
-  TwoThreeTwo,  // 2-3-2: an execute on the last cross
-  HeadBodyHead, // 1H-1B-1H: a head and a body buff stack
-  BodyBody,     // 1B-2B: two extra Worn Down
-  OneBodyBody,  // 1-1B-2B: a body buff stack (Body Jab and Body Cross procs)
-  TwoBodyTwo,   // 2-1B-2: Slip's and Guard's cooldowns shorter
+  OneOneTwo,     // 1-1-2: a head buff stack (Jab and Cross procs)
+  OneTwoThree,   // 1-2-3: the hook hits harder and wider
+  TwoThreeTwo,   // 2-3-2: an execute on the last cross
+  HeadBodyHead,  // 1H-1B-1H: a head and a body buff stack
+  BodyBody,      // 1B-2B: two extra Worn Down
+  OneBodyBody,   // 1-1B-2B: a body buff stack (Body Jab and Body Cross procs)
+  TwoBodyTwo,    // 2-1B-2: Slip's and Guard's cooldowns shorter
   Count
 };
 static_assert(static_cast<int>(WadeCall::Count) <= 8,
               "wadePackCalls packs a call in 3 bits");
+// The punches a combination is made of (3 bits each, wadePackCombo).
+enum class WadePunch : uint8_t {
+  None = 0,
+  Jab,
+  Cross,
+  Hook,
+  BodyJab,
+  BodyCross,
+};
+// The punches of each call, in order. The kit checks them and the client
+// draws them, from this one table.
+constexpr int WADE_COMBO_MAX = 3;
+struct WadeCallDef {
+  WadePunch seq[WADE_COMBO_MAX];
+  int length;
+};
+constexpr WadeCallDef wadeCallDef(WadeCall call) {
+  using P = WadePunch;
+  switch (call) {
+    case WadeCall::OneOneTwo:
+      return {{P::Jab, P::Jab, P::Cross}, 3};
+    case WadeCall::OneTwoThree:
+      return {{P::Jab, P::Cross, P::Hook}, 3};
+    case WadeCall::TwoThreeTwo:
+      return {{P::Cross, P::Hook, P::Cross}, 3};
+    case WadeCall::HeadBodyHead:
+      return {{P::Jab, P::BodyJab, P::Jab}, 3};
+    case WadeCall::BodyBody:
+      return {{P::BodyJab, P::BodyCross, P::None}, 2};
+    case WadeCall::OneBodyBody:
+      return {{P::Jab, P::BodyJab, P::BodyCross}, 3};
+    case WadeCall::TwoBodyTwo:
+      return {{P::Cross, P::BodyJab, P::Cross}, 3};
+    default:
+      return {{P::None, P::None, P::None}, 0};
+  }
+}
+// The combination in progress, in PlayerState::kitDetail: the last three
+// punches landed (3 bits each, oldest first), and whether the call was just
+// completed.
+constexpr uint16_t WADE_COMBO_DONE_BIT = 1 << 9;
+inline WadePunch wadeComboPunch(uint16_t detail, int i) {
+  return static_cast<WadePunch>((detail >> (3 * i)) & 0x07);
+}
+// Worn Down on an enemy, in NetworkEnemyState::worn: the stacks (3 bits, up
+// to 5) and the time left in quarter seconds (5 bits). 0 for none.
+constexpr float WADE_WORN_STEP_MS = 250.0f;
+inline uint8_t wadePackWorn(int stacks, float leftMs) {
+  assert(stacks >= 0 && stacks <= 0x07);
+  if (stacks == 0 || leftMs <= 0.0f) return 0;
+  const int steps = static_cast<int>(leftMs / WADE_WORN_STEP_MS);
+  return static_cast<uint8_t>(stacks | (steps > 31 ? 31 : steps) << 3);
+}
+inline int wadeWornStacks(uint8_t worn) { return worn & 0x07; }
+inline float wadeWornLeftMs(uint8_t worn) {
+  return (worn >> 3) * WADE_WORN_STEP_MS;
+}
 // propX packs the three calls offered (3 bits each) and which was taken
 // (1-3 in the next 2 bits, 0 for none yet).
 inline float wadePackCalls(WadeCall a, WadeCall b, WadeCall c, int taken) {
@@ -1579,13 +1707,40 @@ inline WadeCall wadeCall(float propX) {
   const int t = wadeTaken(propX);
   return t == 0 ? WadeCall::None : wadeOffered(propX, t - 1);
 }
-// Server side only (the CPU pilot and the sim read them; not replicated):
-// Player::kitCounter[1] and [2] hold the head and body buff stacks, and
-// kitCounter[3] the procs waiting, as these bits.
-constexpr int WADE_PROC_POWER_HARD = 0x01; // Jab: next Power Shot harder
-constexpr int WADE_PROC_POWER_FREE = 0x02; // Cross: next Power Shot free
-constexpr int WADE_PROC_LIVER_HARD = 0x04; // Body Jab: stacks count harder
-constexpr int WADE_PROC_LIVER_HALF = 0x08; // Body Cross: half stays behind
+// The procs waiting (4 bits, the WADE_PROC_* below), the head buff stacks
+// and the body buff stacks (3 bits each, up to 5) ride in propX above the
+// calls, so the HUD can light the finishers and count the stacks: bits
+// 11-14, 15-17 and 18-20. A float holds them exactly.
+constexpr int WADE_HUD_PROC_SHIFT = 11;
+constexpr int WADE_HUD_HEAD_SHIFT = 15;
+constexpr int WADE_HUD_BODY_SHIFT = 18;
+inline float wadePackHud(float propX, int procs, int headStacks,
+                         int bodyStacks) {
+  const int low = static_cast<int>(propX);
+  assert(low >= 0 && low <= 0x7FF);  // only the calls so far
+  assert(procs >= 0 && procs <= 0x0F);
+  assert(headStacks >= 0 && headStacks <= 0x07);
+  assert(bodyStacks >= 0 && bodyStacks <= 0x07);
+  return static_cast<float>(low | procs << WADE_HUD_PROC_SHIFT |
+                            headStacks << WADE_HUD_HEAD_SHIFT |
+                            bodyStacks << WADE_HUD_BODY_SHIFT);
+}
+inline int wadeHudProcs(float propX) {
+  return (static_cast<int>(propX) >> WADE_HUD_PROC_SHIFT) & 0x0F;
+}
+inline int wadeHudHeadStacks(float propX) {
+  return (static_cast<int>(propX) >> WADE_HUD_HEAD_SHIFT) & 0x07;
+}
+inline int wadeHudBodyStacks(float propX) {
+  return (static_cast<int>(propX) >> WADE_HUD_BODY_SHIFT) & 0x07;
+}
+// Server side (the CPU pilot and the sim read them; the HUD gets them packed
+// in propX, wadePackHud): Player::kitCounter[1] and [2] hold the head and body
+// buff stacks, and kitCounter[3] the procs waiting, as these bits.
+constexpr int WADE_PROC_POWER_HARD = 0x01;  // Jab: next Power Shot harder
+constexpr int WADE_PROC_POWER_FREE = 0x02;  // Cross: next Power Shot free
+constexpr int WADE_PROC_LIVER_HARD = 0x04;  // Body Jab: stacks count harder
+constexpr int WADE_PROC_LIVER_HALF = 0x08;  // Body Cross: half stays behind
 inline float wadeMomentum(uint8_t kitMeter) {
   return static_cast<float>(kitMeter) - 100.0f;
 }
@@ -1634,8 +1789,8 @@ constexpr float HEXER_ENGAGE_RANGE = 700.0f;
 constexpr float HEXER_FIRST_CAST_MS = 2500.0f;  // the second Hexer adds the gap
 constexpr float HEXER_CAST_GAP_MS = 4500.0f;    // between the two Hexers
 constexpr float HEXER_CAST_MS = 2500.0f;
-constexpr float HEXER_COOLDOWN_MS = 11000.0f;   // after a volley goes off
-constexpr float HEXER_RETRY_MS = 9000.0f;       // after it is interrupted
+constexpr float HEXER_COOLDOWN_MS = 11000.0f;  // after a volley goes off
+constexpr float HEXER_RETRY_MS = 9000.0f;      // after it is interrupted
 constexpr float HEXER_VOLLEY_RANGE = 650.0f;
 constexpr float HEXER_VOLLEY_DAMAGE = 22.0f;
 constexpr int HEXER_VOLLEY_POISON = 3;
@@ -1658,13 +1813,13 @@ enum class PackRole : uint8_t { None = 0, Brute = 1, Hexer = 2 };
 // ---------------------------------------------------------------------------
 enum class InstanceMob : uint8_t {
   None = 0,
-  Thug = 1,        // fodder: Leech Bite, Acid Splash
-  Enforcer = 2,    // mid: Frenzy (crowd control resets it)
-  Hexer = 3,       // mid caster: Venom Volley (kick), Spit
-  Hulk = 4,        // anchor, CC-immune: Crushing Blow, Sweeping Breath,
-                   // Binding Spit
-  Ringleader = 5,  // anchor, CC-immune: Blood Toll, Gut Hook
-  Pylon = 6,       // gate: Unstable Pulse; holds a door shut
+  Thug = 1,            // fodder: Leech Bite, Acid Splash
+  Enforcer = 2,        // mid: Frenzy (crowd control resets it)
+  Hexer = 3,           // mid caster: Venom Volley (kick), Spit
+  Hulk = 4,            // anchor, CC-immune: Crushing Blow, Sweeping Breath,
+                       // Binding Spit
+  Ringleader = 5,      // anchor, CC-immune: Blood Toll, Gut Hook
+  Pylon = 6,           // gate: Unstable Pulse; holds a door shut
   IronJuggernaut = 7,  // Boss 1 (INSTANCE_0_PLAN.md): Salvage and Refit,
                        // Overload Cells, Breached, Piston Stomp, Rivet
                        // Spray, Oil Slick, Hammer Arm
@@ -1686,16 +1841,16 @@ enum class InstanceMob : uint8_t {
 constexpr int INSTANCE_MOB_COUNT = 20;
 
 struct InstanceMobDef {
-  const char* key;        // the layout's key ("thug")
-  const char* name;       // what a player reads
-  EnemyKind body;         // the checked-in body it is drawn with
-  bool elite;             // drawn as the body's elite
-  float health;           // final health (no ENEMY_HEALTH_SCALE on top)
-  float damage;           // per swing / bolt
-  float drawScale;        // on top of the body's own scale
-  bool ccImmune;          // stuns, roots, knock-ups do nothing
-  bool caster;            // needs line of sight to cast
-  uint32_t tint;          // 0xRRGGBB multiplied over the body; 0 = none
+  const char* key;   // the layout's key ("thug")
+  const char* name;  // what a player reads
+  EnemyKind body;    // the checked-in body it is drawn with
+  bool elite;        // drawn as the body's elite
+  float health;      // final health (no ENEMY_HEALTH_SCALE on top)
+  float damage;      // per swing / bolt
+  float drawScale;   // on top of the body's own scale
+  bool ccImmune;     // stuns, roots, knock-ups do nothing
+  bool caster;       // needs line of sight to cast
+  uint32_t tint;     // 0xRRGGBB multiplied over the body; 0 = none
 };
 const InstanceMobDef& instanceMobDef(InstanceMob mob);
 // A mob drawn with its own forge sheet instead of its body's (the client
@@ -1877,8 +2032,8 @@ constexpr int ENVENOM_POISON = 2;
 constexpr float SURGE_EVERY_MS = 24000.0f;
 constexpr float SURGE_MS = 5000.0f;
 constexpr float SURGE_RANGE = 900.0f;
-constexpr float SURGE_PULSE = 8.0f;    // every hero in reach, each second
-constexpr int SURGE_LINES = 3;         // evenly spread, turning each second
+constexpr float SURGE_PULSE = 8.0f;  // every hero in reach, each second
+constexpr int SURGE_LINES = 3;       // evenly spread, turning each second
 constexpr float SURGE_TURN_DEG = 35.0f;
 constexpr float SURGE_LINE_LENGTH = 750.0f;
 constexpr float SURGE_LINE_HALF_WIDTH = 45.0f;
@@ -1961,10 +2116,10 @@ constexpr float COL_SPRAY_RADIUS = 110.0f;
 constexpr float COL_SPRAY_DAMAGE = 40.0f;
 // Slag Whirls: three slow fire tornadoes wander the room once it is free.
 constexpr int COL_WHIRLS = 3;
-constexpr float COL_WHIRL_SPEED = 70.0f;      // px a second
+constexpr float COL_WHIRL_SPEED = 70.0f;  // px a second
 constexpr float COL_WHIRL_RADIUS = 70.0f;
-constexpr float COL_WHIRL_DAMAGE = 10.0f;     // each half second inside
-constexpr float COL_WHIRL_LEASH = 650.0f;     // from where it was bound
+constexpr float COL_WHIRL_DAMAGE = 10.0f;  // each half second inside
+constexpr float COL_WHIRL_LEASH = 650.0f;  // from where it was bound
 // Searing Breath: a frontal on its target, telegraphed. (The plan's
 // pushback is not built: nothing moves heroes yet.)
 constexpr float COL_BREATH_EVERY_MS = 16000.0f;
@@ -1982,20 +2137,20 @@ constexpr float COL_BREATH_DAMAGE = 65.0f;
 constexpr float ALT_RITE_EVERY_MS = 30000.0f;  // the Hellbrand cycle's
 constexpr float ALT_RITE_FIRST_MS = 22000.0f;  // after its second Sweep
 constexpr float ALT_RITE_WINDUP_MS = 5000.0f;
-constexpr float ALT_RITE_CORNER = 320.0f;   // corners: this far each way
-constexpr float ALT_RITE_RADIUS = 55.0f;    // where to stand in a beam
-constexpr float ALT_RITE_DAMAGE = 50.0f;    // split between its soakers
-constexpr float ALT_EMPOWER = 0.25f;        // more damage per beam missed
+constexpr float ALT_RITE_CORNER = 320.0f;  // corners: this far each way
+constexpr float ALT_RITE_RADIUS = 55.0f;   // where to stand in a beam
+constexpr float ALT_RITE_DAMAGE = 50.0f;   // split between its soakers
+constexpr float ALT_EMPOWER = 0.25f;       // more damage per beam missed
 constexpr float ALT_EMPOWER_MS = 20000.0f;
 // Hellbrand: stacks on every hero that tick; at expiry what is left
 // bursts. Flaying Sweep clears up to ALT_SWEEP_CLEARS of them.
 constexpr float ALT_BRAND_EVERY_MS = 30000.0f;
 constexpr float ALT_BRAND_FIRST_MS = 5000.0f;
-constexpr int ALT_BRAND_STACKS = 4;           // each time
+constexpr int ALT_BRAND_STACKS = 4;  // each time
 constexpr int ALT_BRAND_MAX = 12;
-constexpr float ALT_BRAND_TICK = 1.0f;        // a stack, a second
-constexpr float ALT_BRAND_MS = 17000.0f;      // until it bursts
-constexpr float ALT_BRAND_BURST = 10.0f;      // a stack left
+constexpr float ALT_BRAND_TICK = 1.0f;    // a stack, a second
+constexpr float ALT_BRAND_MS = 17000.0f;  // until it bursts
+constexpr float ALT_BRAND_BURST = 10.0f;  // a stack left
 // Flaying Sweep: twice a Hellbrand, a wide arc. Hits hard; clears stacks.
 constexpr float ALT_SWEEP_AT_1_MS = 5000.0f;  // after each Hellbrand
 constexpr float ALT_SWEEP_AT_2_MS = 10500.0f;
@@ -2019,7 +2174,7 @@ constexpr float ALT_PUDDLE_DPS = 16.0f;
 constexpr int ALT_CLEAVERS = 3;
 constexpr float ALT_CLEAVER_SPEED = 95.0f;
 constexpr float ALT_CLEAVER_RADIUS = 45.0f;
-constexpr float ALT_CLEAVER_DAMAGE = 10.0f;   // each half second inside
+constexpr float ALT_CLEAVER_DAMAGE = 10.0f;  // each half second inside
 constexpr float ALT_CLEAVER_LEASH = 600.0f;
 }  // namespace Inst
 }  // namespace Tuning

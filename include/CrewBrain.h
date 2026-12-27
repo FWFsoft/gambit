@@ -114,6 +114,7 @@ public:
   void setObjectives(const ObjectiveSystem *value) { objectiveSystem = value; }
   // The heroes' effects, read only (Isaac's pilot sees what Mending can
   // cleanse, as a player sees the debuff icons). Not owned; null: none.
+  const EffectManager *effectsSeen() const { return effects; }
   void setEffects(const EffectManager *value) { effects = value; }
   // The combat system, read only: the enemies' ground zones the crew steps
   // out of, as a player sees the pools on the floor. Null: none.
@@ -149,6 +150,8 @@ public:
   // job. False: nothing to step out of. x, y come in as the hero's goal
   // (it is not walked back to through a telegraph) and go out as the spot.
   bool dodge(const Player &me, const Enemies &enemies, float &x, float &y);
+  // The nearest enemy shot in flight within `range` of `me` and closing in.
+  bool shotComing(const Player &me, float range, float &x, float &y) const;
   // Stepping out of something this tick (no new casts: one would root).
   bool dodging(uint32_t id) const;
   // While dodging, drops a new press of a button with a cast time from

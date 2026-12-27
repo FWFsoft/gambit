@@ -5,13 +5,39 @@
 
 namespace Title {
 
+namespace {
+bool g_firstBoot = false;
+bool g_tutorialRunning = false;
+}  // namespace
+
 Destination pressDestination(bool firstBoot) {
-  // First boot goes into the crash intro; the card that builds that fills
-  // the CrashIntro case in InputSystem. Everyone else goes home.
   return firstBoot ? Destination::CrashIntro : Destination::HomeScreen;
 }
 
-bool firstBoot() { return false; }
+bool opensOnTutorial(bool tutorialDone, bool toldWhereToGo) {
+  return !tutorialDone && !toldWhereToGo;
+}
+
+void setFirstBoot(bool first) { g_firstBoot = first; }
+bool firstBoot() { return g_firstBoot; }
+
+void startTutorial() {
+  assert(g_firstBoot && !g_tutorialRunning);
+  g_firstBoot = false;
+  g_tutorialRunning = true;
+}
+
+bool tutorialRunning() { return g_tutorialRunning; }
+
+bool finishTutorial() {
+  const bool was = g_tutorialRunning;
+  g_tutorialRunning = false;
+  return was;
+}
+
+GameState launchState(bool tutorialDone) {
+  return tutorialDone ? GameState::MainMenu : GameState::TitleScreen;
+}
 
 bool isModifierKey(SDL_Keycode key) {
   switch (key) {

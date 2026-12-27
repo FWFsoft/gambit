@@ -20,7 +20,8 @@ const float SW = 1280.0f, SH = 720.0f;
 
 std::filesystem::path tempDir() {
   static std::filesystem::path dir = [] {
-    auto d = std::filesystem::temp_directory_path() / "gambit_meter_layout_test";
+    auto d =
+        std::filesystem::temp_directory_path() / "gambit_meter_layout_test";
     std::filesystem::remove_all(d);
     std::filesystem::create_directories(d);
     return d;
@@ -39,7 +40,8 @@ bool parses(const std::string& text, std::vector<LayoutWindow>* out = nullptr) {
 
 const std::string HEAD = "version 1\n";
 const std::string GOOD_LINE =
-    "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=220 h=0\n";
+    "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=220 "
+    "h=0\n";
 
 }  // namespace
 
@@ -67,7 +69,8 @@ TEST(MeterLayoutRoundTrip) {
   assert(out.size() == 3);
   for (size_t i = 0; i < 3; i++) {
     assert(out[i].stat == in[i].stat && out[i].segment == in[i].segment);
-    assert(out[i].collapsed == in[i].collapsed && out[i].locked == in[i].locked);
+    assert(out[i].collapsed == in[i].collapsed &&
+           out[i].locked == in[i].locked);
     assert(out[i].docked == in[i].docked);
     assert(out[i].w == in[i].w && out[i].h == in[i].h);
   }
@@ -105,32 +108,48 @@ TEST(MeterLayoutMissingAndUnreadable) {
 
 TEST(MeterLayoutBrokenFilesGiveNothing) {
   assert(parses(HEAD + GOOD_LINE));
-  assert(!parses(""));                             // empty
-  assert(!parses(HEAD));                           // zero windows
+  assert(!parses(""));    // empty
+  assert(!parses(HEAD));  // zero windows
   assert(!parses("# only a comment\n"));
   assert(!parses(std::string("\x01\xff\xfe garbage \0\x80", 18)));
-  assert(!parses(HEAD + "window stat=dam"));       // truncated
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1"));
-  assert(!parses(GOOD_LINE));                      // no version
-  assert(!parses("version 2\n" + GOOD_LINE));      // newer format
+  assert(!parses(HEAD + "window stat=dam"));  // truncated
+  assert(!parses(HEAD +
+                 "window stat=damage segment=current collapsed=0 locked=1"));
+  assert(!parses(GOOD_LINE));                  // no version
+  assert(!parses("version 2\n" + GOOD_LINE));  // newer format
   assert(!parses("version 0\n" + GOOD_LINE));
   assert(!parses("version 1\nversion 1\n" + GOOD_LINE));
-  assert(!parses(HEAD + "window stat=bogus segment=current collapsed=0 locked=1 docked=1 w=220 h=0\n"));
-  assert(!parses(HEAD + "window stat=3 segment=current collapsed=0 locked=1 docked=1 w=220 h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=fight7 collapsed=0 locked=1 docked=1 w=220 h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=2 locked=1 docked=1 w=220 h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=nan h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=inf h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=1e30 h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=-5 h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=0 h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=220 h=-1\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=220x h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=0 w=220 h=0\n"));  // no x, y
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=0 docked=0 x=nan y=0 w=220 h=0\n"));
-  assert(!parses(HEAD + "window stat=damage stat=dps segment=current collapsed=0 locked=1 docked=1 w=220 h=0\n"));
-  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 locked=1 docked=1 w=220 h=0 colour=red\n"));
-  assert(!parses(HEAD + GOOD_LINE + "oops\n"));    // one bad line spoils all
+  assert(!parses(HEAD + "window stat=bogus segment=current collapsed=0 "
+                        "locked=1 docked=1 w=220 h=0\n"));
+  assert(!parses(HEAD + "window stat=3 segment=current collapsed=0 locked=1 "
+                        "docked=1 w=220 h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=fight7 collapsed=0 "
+                        "locked=1 docked=1 w=220 h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=2 "
+                        "locked=1 docked=1 w=220 h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=1 w=nan h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=1 w=inf h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=1 w=1e30 h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=1 w=-5 h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=1 w=0 h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=1 w=220 h=-1\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=1 w=220x h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=0 w=220 h=0\n"));  // no x, y
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=0 docked=0 x=nan y=0 w=220 h=0\n"));
+  assert(!parses(HEAD + "window stat=damage stat=dps segment=current "
+                        "collapsed=0 locked=1 docked=1 w=220 h=0\n"));
+  assert(!parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                        "locked=1 docked=1 w=220 h=0 colour=red\n"));
+  assert(!parses(HEAD + GOOD_LINE + "oops\n"));  // one bad line spoils all
   // Too many windows, and a huge file.
   std::string many = HEAD;
   for (size_t i = 0; i <= LAYOUT_MAX_WINDOWS; i++) many += GOOD_LINE;
@@ -183,29 +202,32 @@ TEST(MeterLayoutKeepsWindowsOnScreen) {
   assert(out[0].x >= 0 && out[0].y >= 0);
   assert(out[1].x == 0 && out[1].y == 0);
   // Sizes come back inside what the window code allows.
-  assert(parses(HEAD + "window stat=damage segment=current collapsed=0 locked=0 docked=0 x=0 y=0 w=5 h=4000\n", &out));
+  assert(parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                       "locked=0 docked=0 x=0 y=0 w=5 h=4000\n",
+                &out));
   assert(out[0].w == LAYOUT_MIN_W && out[0].h == LAYOUT_MAX_H);
-  assert(parses(HEAD + "window stat=damage segment=current collapsed=0 locked=0 docked=0 x=0 y=0 w=99999 h=3\n", &out));
+  assert(parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                       "locked=0 docked=0 x=0 y=0 w=99999 h=3\n",
+                &out));
   assert(out[0].w == LAYOUT_MAX_W && out[0].h > 0);
   // A docked window is always locked.
-  assert(parses(HEAD + "window stat=damage segment=current collapsed=0 locked=0 docked=1 w=220 h=0\n", &out));
+  assert(parses(HEAD + "window stat=damage segment=current collapsed=0 "
+                       "locked=0 docked=1 w=220 h=0\n",
+                &out));
   assert(out[0].locked);
   // A small screen: still reachable.
   std::string error;
-  assert(parseLayout(HEAD + "window stat=damage segment=current collapsed=0 locked=0 docked=0 x=900 y=600 w=300 h=90\n",
+  assert(parseLayout(HEAD + "window stat=damage segment=current collapsed=0 "
+                            "locked=0 docked=0 x=900 y=600 w=300 h=90\n",
                      640.0f, 360.0f, out, error));
   assert(out[0].x + out[0].w <= 640.0f && out[0].y + LAYOUT_HEADER_H <= 360.0f);
 }
 
 TEST(MeterLayoutPathPerSlot) {
-  unsetenv("GAMBIT_METER_LAYOUT_FILE");
   setenv("HOME", "/h", 1);
   assert(layoutFilePath(-1) == "/h/.gambit/meter_layout");
   assert(layoutFilePath(0) == "/h/.gambit/meter_layout_slot0");
   assert(layoutFilePath(1) == "/h/.gambit/meter_layout_slot1");
-  setenv("GAMBIT_METER_LAYOUT_FILE", "/x/y", 1);
-  assert(layoutFilePath(1) == "/x/y");
-  unsetenv("GAMBIT_METER_LAYOUT_FILE");
 }
 
 TEST(MeterLayoutSaveFailsQuietly) {

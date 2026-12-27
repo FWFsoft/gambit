@@ -216,6 +216,17 @@ ServerGameState::ServerGameState(NetworkServer* server,
     this->server->broadcastPacket(serialize(log));
   });
 
+  // What a MILES' terminal shows: the prompt to everyone, the names on it to
+  // him.
+  abilitySystem->setTerminalFn(
+      [this](uint32_t to, const std::vector<uint8_t>& packet) {
+        if (to == 0) {
+          this->server->broadcastPacket(packet);
+        } else if (!isCpuPlayer(to)) {
+          this->server->send(connOf(to), packet);
+        }
+      });
+
   // Damage-over-time ticks show numbers and count toward the source's score.
   effectManager->setDotCallback([this](const EffectManager::DotTick& tick) {
     GameEventPacket number;
@@ -737,6 +748,20 @@ void ServerGameState::onNetworkPacketReceived(
       break;
     }
 
+    case PacketType::TerminalKey: {
+      if (e.size != TERMINAL_KEY_BYTES) break;
+      auto playerIt = players.find(e.clientId);
+      if (playerIt == players.end() || playerIt->second.characterId == 0) {
+        break;
+      }
+      TerminalKeyPacket key = deserializeTerminalKey(e.data, e.size);
+      // A camera moment holds the crew: the key is answered but does
+      // nothing, so the client's prompt stays in step.
+      if (moment.running()) key.key = 0;
+      abilitySystem->terminalKey(playerIt->second, key);
+      break;
+    }
+
     case PacketType::HelpPing: {
       // The sender and where they stand come from the server, never from
       // the packet; a player calling again too soon is ignored.
@@ -864,6 +889,7 @@ void ServerGameState::processClientInput(uint32_t clientId, const uint8_t* data,
     input.attackTargetId = 0;
     input.controlFlags &= ControlFlags::Modern;
     input.hoverAllyId = 0;
+    input.selectedEnemyId = 0;
   }
   applyClientInput(playerIt->second, input);
 }
@@ -948,6 +974,7 @@ void ServerGameState::applyClientInput(Player& player,
   // Aim and ability buttons are consumed by AbilitySystem on the next tick.
   abilitySystem->setInput(player, input.buttons, input.aimX, input.aimY);
   player.hoverAllyId = input.hoverAllyId;
+  player.selectedEnemyId = input.selectedEnemyId;
   abilitySystem->setAttackOrder(player, input.attackTargetId,
                                 input.controlFlags);
 
@@ -1292,6 +1319,9 @@ void ServerGameState::onUpdate(const UpdateEvent& e) {
           player, players, enemySystem->getEnemies(), match, collisionSystem,
           cpuRng, e.deltaTime, serverTick + id);
       applyClientInput(player, input);
+      for (const TerminalKeyPacket& key : cpuPilots[id].terminalKeys()) {
+        abilitySystem->terminalKey(player, key);
+      }
       // The crew brain sent it to work an objective and it is in reach:
       // the same start a player's ObjectiveInteract gets.
       if (cpuPilots[id].interactRequest() != 0) {
@@ -1591,6 +1621,7 @@ void ServerGameState::broadcastStateUpdate() {
     ps.propY = player.propY;
     ps.kitMode = player.kitMode;
     ps.kitMeter = player.kitMeter;
+    ps.kitDetail = player.kitDetail;
     ps.linkId = player.linkId;
     for (const auto& [enemyId, enemy] : enemySystem->getEnemies()) {
       for (const Enemy::Boss::Brand& br : enemy.boss.brands) {
@@ -1644,6 +1675,11 @@ void ServerGameState::broadcastStateUpdate() {
       state.mob = static_cast<uint8_t>(enemy.mob);
       state.storm = static_cast<uint8_t>(
           std::min(255.0f, std::round(enemy.stormStored)));
+      // Gone with the Wade who put it there.
+      state.worn = players.count(enemy.wornBy) != 0
+                       ? Arena::Tuning::wadePackWorn(enemy.wornStacks,
+                                                     enemy.wornLeftMs)
+                       : 0;
       // Aggro (#118): who it is on, and the top of its threat table.
       bool fighting = enemy.state == EnemyState::Chase ||
                       enemy.state == EnemyState::Attack;
@@ -1685,6 +1721,7 @@ void ServerGameState::broadcastStateUpdate() {
           sent->second.poise == state.poise &&
           sent->second.flags3 == state.flags3 &&
           sent->second.storm == state.storm &&
+          sent->second.worn == state.worn &&
           sent->second.windup == state.windup &&
           sent->second.type == state.type &&
           sent->second.targetId == state.targetId &&

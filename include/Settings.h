@@ -21,6 +21,9 @@ struct Settings {
   // Controls: false = classic (League-style click to move, the default),
   // true = modern (WASD; a swing roots you until it ends).
   bool modernControls = false;
+  // MILES: a right-click cancels the line he is typing (off: it does
+  // nothing until the line is done).
+  bool terminalRightClickCancels = false;
   // Nameplates: health bars and names over heads (Z toggles; off by default).
   bool nameplates = false;
 
@@ -32,6 +35,10 @@ struct Settings {
   // address or host name, with an optional :port (include/HostAddress.h).
   // Empty until the player sets one. Saved as host=.
   std::string hostAddress;
+
+  // The hero you chose or last played (a CharacterRegistry id, 0 for none): who
+  // you are at the camp's fire. Saved as last_hero=.
+  int lastHero = 0;
 
   // Admin mode (include/AdminMode.h): start a hosted run with fewer than four
   // humans. Hand-edited only, no menu; written back only when on, so a

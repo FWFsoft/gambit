@@ -162,12 +162,12 @@ gambit/
 
 **macOS (via Homebrew)**:
 ```bash
-brew install cmake sdl2 enet spdlog
+brew install cmake sdl2 enet spdlog libsodium
 ```
 
 **Linux (Ubuntu/Debian)**:
 ```bash
-sudo apt-get install cmake libsdl2-dev libenet-dev libspdlog-dev
+sudo apt-get install cmake libsdl2-dev libenet-dev libspdlog-dev libsodium-dev
 ```
 
 ## Building the Project
@@ -331,7 +331,7 @@ This runs 12 unit tests covering:
 
 `ArenaSim` (tests/arena_sim.cpp) runs the real server with CPU crews at many
 times real time. **By default it measures the mode the team plays**: the
-instance run (Instance 0, `assets/maps/instance0.tmx`) with the roster of
+instance run (Instance 0, `assets/maps/instance0_rooms.tmx`) with the roster of
 four (Volgore, Isaac, Mina, Zephyr) on the crew brain (`assets/ai/crew/*.xml`),
 with permadeath. A run is won when the boss falls and nobody wiped.
 

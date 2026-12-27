@@ -14,8 +14,6 @@
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
-#include "RunEndingClient.h"
-#include "PromptsClient.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -27,31 +25,37 @@
 #include "EnemyInterpolation.h"
 #include "EventBus.h"
 #include "GameLoop.h"
+#include "GameSession.h"
 #include "GameStateManager.h"
 #include "InputSystem.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
+#include "LookStudy.h"
 #include "MapSelectionState.h"
 #include "MatchDirector.h"
+#include "MilesTerminalUi.h"
 #include "MusicSystem.h"
-#include "SfxSystem.h"
 #include "MusicZoneDebugRenderer.h"
 #include "NetworkClient.h"
 #include "NetworkProtocol.h"
 #include "Objective.h"
 #include "ObjectiveDebugRenderer.h"
+#include "PlayerProfile.h"
+#include "PromptsClient.h"
 #include "RemotePlayerInterpolation.h"
 #include "RenderSystem.h"
+#include "RunEndingClient.h"
+#include "Settings.h"
+#include "SfxSystem.h"
+#include "Text.h"
 #include "TileRenderer.h"
 #include "TiledMap.h"
+#include "TitleScreen.h"
 #include "UISystem.h"
 #include "Window.h"
 #include "WorldConfig.h"
 #include "config/ScreenConfig.h"
 #include "config/TimingConfig.h"
-#include "GameSession.h"
-#include "Settings.h"
-#include "Text.h"
 
 int main(int argc, char* argv[]) {
   Logger::init();
@@ -73,7 +77,21 @@ int main(int argc, char* argv[]) {
   // plays, the Instance 0 dungeon run (the native client's --embedded
   // --instance), not the old planet arena.
   MatchDirector::instanceMode = true;
-  MapSelectionState::instance().setSelectedMap("assets/maps/instance0.tmx");
+  MapSelectionState::instance().setSelectedMap(INSTANCE_MAP);
+
+  // First boot: the press on the title rolls into the crash and the tutorial
+  // (same as the native client).
+  // The player's save lives on the IDBFS mount (web/idbfs_pre.js).
+  PlayerProfile::store().open(PlayerProfile::defaultPath(-1),
+                              static_cast<float>(Config::Screen::WIDTH),
+                              static_cast<float>(Config::Screen::HEIGHT));
+  {
+    if (Title::opensOnTutorial(PlayerProfile::store().get().tutorialCompleted,
+                               false)) {
+      Title::setFirstBoot(true);
+      MatchDirector::openingCrash = true;
+    }
+  }
 
   // Create embedded game session (client + server in same process)
   auto gameSession = GameSession::create();
@@ -84,8 +102,10 @@ int main(int argc, char* argv[]) {
 
   NetworkClient& client = *gameSession->getClient();
 
-  // Start in title screen (same as native client)
-  GameStateManager::instance().transitionTo(GameState::TitleScreen);
+  // The title until the tutorial is finished, the home screen after (same as
+  // the native client).
+  GameStateManager::instance().transitionTo(
+      Title::launchState(PlayerProfile::store().get().tutorialCompleted));
 
   Window window("Gambit WASM", Config::Screen::WIDTH, Config::Screen::HEIGHT);
   window.initImGui();
@@ -94,6 +114,7 @@ int main(int argc, char* argv[]) {
   // Map is already loaded by GameSession, but we need a reference for rendering
   TiledMap map;
   std::string mapPath = MapSelectionState::instance().getSelectedMapPath();
+  LookStudy::useMap(mapPath);
   if (!map.load(mapPath)) {
     Logger::error("Failed to load map: " + mapPath);
     return EXIT_FAILURE;
@@ -151,14 +172,19 @@ int main(int argc, char* argv[]) {
   static ArenaView arenaView(&arenaClient, &clientPrediction, &effectTracker,
                              &camera);
   uiSystem.setArenaView(&arenaView);
+  arenaView.useMeterLayout(&PlayerProfile::store());
   // Scripted camera moments: the in-page server can start one, so this
   // client must play it (shared with the native client).
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
-  // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
+  // The dungeon exit's ending: the overworld b-roll and the title
+  // (RunEndingClient.h).
   RunEnding::setUpClient(clientPrediction, arenaClient);
-  // One-time tutorial prompts: off here (no tutorial run in the browser yet);
-  // the seen file may not save, which is harmless.
-  Prompts::setUpClient(arenaClient, clientPrediction, -1, false, false);
+  // One-time tutorial prompts: on for a first boot; the seen file may not
+  // save, which is harmless.
+  Prompts::setUpClient(arenaClient, clientPrediction, -1, Title::firstBoot(),
+                       false);
+  // MILES' keyboard.
+  MilesTerminalUi::setUpClient(arenaClient, clientPrediction);
   // Esc closes the settings panel or suit screen before it pauses.
   inputSystem.setOverlayCloser(
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });

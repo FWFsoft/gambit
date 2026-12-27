@@ -38,6 +38,9 @@ class TileRenderer {
   // Call both before the first render. False if `from` has not drawn yet.
   bool adoptTextures(const TileRenderer& from);
   void setRegion(float minX, float maxX, float minY, float maxY);
+  // Open country: grounds grade into each other, water at its banks too, and
+  // none of the dungeon's look is drawn on it. Call before prime().
+  void setOpenGround(bool on) { openGround = on; }
   // Builds the vertices now, so the first frame that shows the map does not.
   void prime(const TiledMap& map);
 
@@ -57,11 +60,13 @@ class TileRenderer {
   GLint uniformZoom;
   GLint uniformLook;
   GLint uniformViewportSize;
+  GLint uniformViewportOrigin;
   GLint uniformDetailParams;
   GLint uniformWaterParams;
   GLuint detailTexture = 0;  // ground detail array, 0 if the map has none
   bool ownsDetail = true;    // false: borrowed from another renderer
   bool hasRegion = false;
+  bool openGround = false;
   float regionMinX = 0.0f, regionMaxX = 0.0f, regionMinY = 0.0f,
         regionMaxY = 0.0f;
   // x, y, u, v, shade, ground x, ground y, material layer
@@ -75,11 +80,13 @@ class TileRenderer {
   void buildTileBatch(const TiledMap& map);
   void renderBatch();
   void addTerrainTile(const TerrainGrid& terrain, int tileX, int tileY,
-                      float worldX, float worldY, int tileWidth,
-                      int tileHeight, float u1, float v1, float u2, float v2,
-                      float layer);
+                      float worldX, float worldY, int tileWidth, int tileHeight,
+                      float u1, float v1, float u2, float v2, float layer);
   void loadDetail(const std::string& tilesetPath);
   static float slopeShade(const TerrainGrid& terrain, int cx, int cy);
   void gridToWorld(const TiledMap& map, int tileX, int tileY, float& worldX,
                    float& worldY);
+  void buildStudy(const TiledMap& map);  // LookStudy
+  GLuint studyTextures[4] = {0, 0, 0, 0};
+  float liftOrigin = 0.0f;  // LookStudy "rooms" (TerrainGrid::setOrigin)
 };

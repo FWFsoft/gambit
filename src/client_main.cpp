@@ -8,51 +8,60 @@
 #include <string>
 #include <unordered_map>
 
+#include "AdminMode.h"
 #include "AnimationAssetLoader.h"
 #include "AnimationSystem.h"
 #include "ArenaClient.h"
 #include "ArenaView.h"
 #include "Camera.h"
 #include "CameraMomentClient.h"
-#include "RunEndingClient.h"
-#include "MeterLayout.h"
-#include "PromptsClient.h"
+#include "CampHome.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
+#include "ClientReconnect.h"
 #include "CollisionDebugRenderer.h"
 #include "CollisionSystem.h"
 #include "CombatSystem.h"
 #include "DamageNumberSystem.h"
 #include "EffectTracker.h"
 #include "EnemyInterpolation.h"
+#include "EnemySystem.h"
 #include "EventBus.h"
 #include "GameLoop.h"
-#include "EnemySystem.h"
+#include "GameSession.h"
 #include "GameStateManager.h"
-#include "InputSystem.h"
-#include "imgui.h"
-#include "ItemRegistry.h"
 #include "HomeScreen.h"
 #include "HostAddress.h"
+#include "InputSystem.h"
+#include "ItemRegistry.h"
 #include "Logger.h"
-#include "RunRecapStore.h"
-#include "MatchDirector.h"
-#include "ServerGameState.h"
+#include "LookStudy.h"
 #include "MapSelectionState.h"
+#include "MatchDirector.h"
+#include "MeterLayout.h"
+#include "MilesTerminalUi.h"
 #include "MusicSystem.h"
-#include "SfxSystem.h"
 #include "MusicZoneDebugRenderer.h"
-#include "ClientReconnect.h"
 #include "NetworkClient.h"
 #include "NetworkProtocol.h"
 #include "Objective.h"
 #include "ObjectiveDebugRenderer.h"
+#include "PlayerProfile.h"
+#include "PromptsClient.h"
 #include "RemotePlayerInterpolation.h"
 #include "RenderSystem.h"
+#include "RunEndingClient.h"
+#include "RunRecapStore.h"
+#include "ServerGameState.h"
+#include "Settings.h"
+#include "SfxSystem.h"
 #include "TestInputReader.h"
+#include "Text.h"
+#include "TextureManager.h"
 #include "TileRenderer.h"
 #include "TiledMap.h"
+#include "TitleScreen.h"
 #include "UISystem.h"
 #include "Window.h"
 #include "WorldConfig.h"
@@ -60,12 +69,10 @@
 #include "config/ScreenConfig.h"
 #include "config/TestMode.h"
 #include "config/TimingConfig.h"
+#include "imgui.h"
 #include "transport/ENetTransport.h"
 #include "transport/InMemoryTransport.h"
-#include "GameSession.h"
-#include "AdminMode.h"
-#include "Settings.h"
-#include "Text.h"
+#include "transport/PasswordAuth.h"
 
 namespace {
 
@@ -79,7 +86,8 @@ std::string rejoinTokenPath(int couchSlot) {
   }
   const char* home = std::getenv("HOME");
   const std::string dir = std::string(home ? home : ".") + "/.gambit";
-  const std::string slot = couchSlot >= 0 ? "_slot" + std::to_string(couchSlot) : "";
+  const std::string slot =
+      couchSlot >= 0 ? "_slot" + std::to_string(couchSlot) : "";
   return dir + "/rejoin_token" + slot;
 }
 
@@ -94,10 +102,12 @@ uint64_t loadRejoinToken(const std::string& path) {
 
 void saveRejoinToken(const std::string& path, uint64_t token) {
   std::error_code ec;
-  std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
+  std::filesystem::create_directories(std::filesystem::path(path).parent_path(),
+                                      ec);
   std::ofstream out(path, std::ios::trunc);
   char hex[17];
-  std::snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(token));
+  std::snprintf(hex, sizeof(hex), "%016llx",
+                static_cast<unsigned long long>(token));
   out << hex << "\n";
 }
 
@@ -139,8 +149,9 @@ int main(int argc, char* argv[]) {
   //                       (0 = left, 1 = right) of two side by side across
   //                       the screen (see scripts/couch.sh)
   bool embeddedMode = false;
-  bool connectNamed = false;    // --connect given: never fall back to solo
-  bool startAtHeroes = false;   // --start-at-heroes: past title and home
+  bool connectNamed = false;   // --connect given: never fall back to solo
+  bool startAtHeroes = false;  // --start-at-heroes: past title and home
+  bool startPlaying = false;   // --start-playing: as the hero last chosen
   HomeScreen::selfPath = argv[0];
   std::string autoplayName;
   int quitAfterFrames = 0;  // --quit-after: 0 = never
@@ -151,9 +162,10 @@ int main(int argc, char* argv[]) {
   int windowW = 0, windowH = 0;
   int couchSlot = -1;
   bool promptsOn = false, promptsReset = false;
+  bool profileReset = false;  // --reset-profile
   std::string serverAddress = Config::Network::SERVER_ADDRESS;
   uint16_t serverPort = Config::Network::PORT;
-  bool directNamed = false;  // --direct given
+  bool directNamed = false;   // --direct given
   bool directFailed = false;  // --direct, and nobody answered
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
@@ -181,6 +193,10 @@ int main(int argc, char* argv[]) {
       // One-time tutorial prompts, normally off (the tutorial run turns
       // them on): try them in any run.
       promptsOn = true;
+    } else if (arg == "--reset-profile") {
+      // Debug: forget this player's whole save (tutorial, prompts, meter
+      // layout) and start fresh. settings.ini is not touched.
+      profileReset = true;
     } else if (arg == "--prompts-reset") {
       // Forget which prompts this player has seen (with --prompts).
       promptsReset = true;
@@ -248,8 +264,11 @@ int main(int argc, char* argv[]) {
       // Admin mode (AdminMode.h): Start a hosted run with 1 to 3 humans.
       AdminMode::enable();
     } else if (arg == "--start-at-heroes") {
-      // Solo with AI relaunches the client with this (see HomeScreen.h).
+      // Direct relaunches the client with this (see LobbyScreen.h).
       startAtHeroes = true;
+    } else if (arg == "--start-playing") {
+      // Solo with AI and Training do with this (see HomeScreen.h).
+      startPlaying = true;
     } else if ((arg == "--connect" || arg == "--direct") && i + 1 < argc) {
       serverAddress = argv[++i];
       // "host:port" is read as such; anything else is tried as given.
@@ -291,11 +310,46 @@ int main(int argc, char* argv[]) {
   for (int i = 1; i < argc; i++) {
     if (std::string(argv[i]) == "--map") mapNamed = true;
   }
+
+  // The player's own save (PlayerProfile.h): the tutorial, the prompts seen,
+  // the meter layout. A test or demo run (--test-mode, --autoplay) neither
+  // reads nor writes a player's file unless GAMBIT_PROFILE_FILE names one.
+  {
+    const bool scripted =
+        Config::TestMode::testConfig.enabled || !autoplayName.empty();
+    const bool named = std::getenv("GAMBIT_PROFILE_FILE") != nullptr;
+    PlayerProfile::store().open(
+        scripted && !named ? "" : PlayerProfile::defaultPath(couchSlot),
+        static_cast<float>(Config::Screen::WIDTH),
+        static_cast<float>(Config::Screen::HEIGHT));
+    if (profileReset) PlayerProfile::store().reset();
+  }
+
+  // First boot (TitleScreen.h): until the tutorial is finished, a client
+  // that was not told where to go opens on the title and plays the crash and
+  // the tutorial, the instance run as Wade, on a server of its own, even if
+  // one is running on this machine.
+  {
+    const bool toldWhereToGo =
+        embeddedMode || connectNamed || directNamed || startAtHeroes ||
+        startPlaying || mapNamed || couchSlot >= 0 || !autoplayName.empty() ||
+        MatchDirector::trainingMode || MatchDirector::instanceMode ||
+        MatchDirector::packTrialMode;
+    if (Title::opensOnTutorial(PlayerProfile::store().get().tutorialCompleted,
+                               toldWhereToGo)) {
+      Title::setFirstBoot(true);
+      embeddedMode = true;
+      MatchDirector::instanceMode = true;
+      MatchDirector::openingCrash = true;
+      promptsOn = true;
+      Logger::info("First boot: title, crash, then the tutorial as Wade");
+    }
+  }
   if (MatchDirector::trainingMode && !mapNamed) {
     MapSelectionState::instance().setSelectedMap("assets/maps/training.tmx");
   }
   if (MatchDirector::instanceMode && !mapNamed) {
-    MapSelectionState::instance().setSelectedMap("assets/maps/instance0.tmx");
+    MapSelectionState::instance().setSelectedMap(INSTANCE_MAP);
   }
 
   // Load item definitions
@@ -322,6 +376,13 @@ int main(int argc, char* argv[]) {
     // once or not at all. Don't hold up the window for the full timeout.
     if (!connectNamed && !directNamed) transport->setConnectTimeout(700);
     static NetworkClient networkClient(std::move(transport));
+    // A host with a password: the lobby that started this client (Direct)
+    // handed it over in the environment, not on the command line.
+    {
+      std::string joinPassword = PasswordAuth::takeJoinPassword();
+      networkClient.setPassword(joinPassword);
+      PasswordAuth::wipe(joinPassword);
+    }
     Logger::info("Connecting to " + serverAddress + ":" +
                  std::to_string(serverPort));
     if (!networkClient.connect(serverAddress, serverPort)) {
@@ -332,9 +393,10 @@ int main(int argc, char* argv[]) {
       }
       // No flags and no server running: start on this machine, so the home
       // screen still opens, and Solo with AI and Training work. The lobby's
-      // Direct then tries the host saved in Settings (HomeScreen::embeddedServer).
-      // A --direct client whose host answered a moment ago and has gone
-      // since lands here too, in the lobby, with a note (directFailed).
+      // Direct then tries the host saved in Settings
+      // (HomeScreen::embeddedServer). A --direct client whose host answered a
+      // moment ago and has gone since lands here too, in the lobby, with a note
+      // (directFailed).
       directFailed = directNamed;
       startAtHeroes = false;
       Logger::info("No server at " + serverAddress +
@@ -347,35 +409,60 @@ int main(int argc, char* argv[]) {
       }
       clientPtr = gameSession->getClient();
     } else {
-    clientPtr = &networkClient;
-    // The server says which map it hosts; load that one, whatever flags
-    // this client was started with. A tester who left off --instance
-    // still lands in Instance 0 (PLAYTEST.md).
-    std::string hostedPath;
-    uint8_t hostedMode = MapMode::Arena;
-    const bool told = networkClient.awaitMapInfo(3000, hostedPath, hostedMode);
-    // The path comes over the wire: only a map under assets/maps is loaded.
-    const bool safe = hostedPath.rfind("assets/maps/", 0) == 0 &&
-                      hostedPath.find("..") == std::string::npos;
-    if (told && !safe) {
-      Logger::info("The server named a map outside assets/maps (" + hostedPath +
-                   "): ignored");
-    }
-    if (told && safe) {
-      const std::string mine = MapSelectionState::instance().getSelectedMapPath();
-      if (hostedPath != mine) {
-        Logger::info("The server hosts " + hostedPath + " (this client was set for " +
-                     mine + "): loading the server's map");
+      clientPtr = &networkClient;
+      // The server says which map it hosts; load that one, whatever flags
+      // this client was started with. A tester who left off --instance
+      // still lands in Instance 0 (PLAYTEST.md).
+      std::string hostedPath;
+      uint8_t hostedMode = MapMode::Arena;
+      const bool told =
+          networkClient.awaitMapInfo(3000, hostedPath, hostedMode);
+      if (!told && networkClient.authProblem() != PasswordAuth::Problem::None) {
+        // The server turned this client away at the password. Named flags
+        // are an error; with none, run on this machine as if nobody answered.
+        const bool needs =
+            networkClient.authProblem() == PasswordAuth::Problem::NeedsPassword;
+        Logger::error(std::string("The server at ") + serverAddress +
+                      (needs ? " needs a password: join it from Direct in the "
+                               "lobby, or set GAMBIT_JOIN_PASSWORD"
+                             : " did not accept the password"));
+        if (connectNamed) return EXIT_FAILURE;
+        directFailed = directNamed;
+        startAtHeroes = false;
+        embeddedMode = true;
+        gameSession = GameSession::create();
+        if (!gameSession) {
+          Logger::error("Failed to create embedded game session");
+          return EXIT_FAILURE;
+        }
+        clientPtr = gameSession->getClient();
       }
-      MapSelectionState::instance().setSelectedMap(hostedPath);
-      MatchDirector::instanceMode = hostedMode == MapMode::Instance;
-      MatchDirector::trainingMode = hostedMode == MapMode::Training;
-      MatchDirector::packTrialMode = hostedMode == MapMode::PackTrial;
-      ArenaView::trainingRoom = MatchDirector::trainingMode;
-    } else if (!told) {
-      Logger::info("The server did not say which map it hosts (an older server?); "
-                   "loading " + MapSelectionState::instance().getSelectedMapPath());
-    }
+      // The path comes over the wire: only a map under assets/maps is loaded.
+      const bool safe = hostedPath.rfind("assets/maps/", 0) == 0 &&
+                        hostedPath.find("..") == std::string::npos;
+      if (told && !safe) {
+        Logger::info("The server named a map outside assets/maps (" +
+                     hostedPath + "): ignored");
+      }
+      if (told && safe) {
+        const std::string mine =
+            MapSelectionState::instance().getSelectedMapPath();
+        if (hostedPath != mine) {
+          Logger::info("The server hosts " + hostedPath +
+                       " (this client was set for " + mine +
+                       "): loading the server's map");
+        }
+        MapSelectionState::instance().setSelectedMap(hostedPath);
+        MatchDirector::instanceMode = hostedMode == MapMode::Instance;
+        MatchDirector::trainingMode = hostedMode == MapMode::Training;
+        MatchDirector::packTrialMode = hostedMode == MapMode::PackTrial;
+        ArenaView::trainingRoom = MatchDirector::trainingMode;
+      } else if (!told && !embeddedMode) {
+        Logger::info(
+            "The server did not say which map it hosts (an older server?); "
+            "loading " +
+            MapSelectionState::instance().getSelectedMapPath());
+      }
     }
   }
   HomeScreen::embeddedServer = embeddedMode;
@@ -399,9 +486,21 @@ int main(int argc, char* argv[]) {
   }
 
   NetworkClient& client = *clientPtr;
+  TextureManager::instance().onLoaded = [&client] { client.keepAlive(); };
 
-  // Start in title screen (or, for --autoplay, straight into play).
-  GameStateManager::instance().transitionTo(GameState::TitleScreen);
+  // The title until the tutorial is finished, the home screen after
+  // (or, for --autoplay, straight into play).
+  {
+    Settings saved;
+    saved.load(Settings::path());
+    GameStateManager::instance().transitionTo(
+        Title::launchState(PlayerProfile::store().get().tutorialCompleted));
+    if (startPlaying && embeddedMode) {
+      CharacterSelectionState::instance().setSelectedCharacter(
+          CampHome::yourHero(static_cast<uint32_t>(saved.lastHero)));
+      GameStateManager::instance().transitionTo(GameState::Playing);
+    }
+  }
   // A Direct client whose hero was held goes back into it, as a relaunch
   // after a lost connection does; otherwise Direct lands on hero select.
   if (startAtHeroes && !(directNamed && rejoinedCharacter != 0)) {
@@ -432,7 +531,14 @@ int main(int argc, char* argv[]) {
 
   // A resized window draws at full pixel density, so the scaled picture
   // stays sharp on Retina displays.
-  const bool resized = couchSlot >= 0 || windowW > 0;
+  // Full screen is remembered (Settings: fullscreen=). A couch co-op tile or
+  // an explicit --window size is a deliberate layout and stays a window.
+  Settings savedSettings;
+  savedSettings.load(Settings::path());
+  const bool startFullscreen =
+      savedSettings.fullscreen && couchSlot < 0 && windowW <= 0;
+  // High DPI so full screen on a Retina display stays sharp.
+  const bool resized = couchSlot >= 0 || windowW > 0 || startFullscreen;
   Window window("Gambit Client", Config::Screen::WIDTH, Config::Screen::HEIGHT,
                 resized);
   window.bindController(controllerIndex);
@@ -443,10 +549,13 @@ int main(int argc, char* argv[]) {
     window.setSize(windowW, windowH);
   }
   if (hasWindowPos) window.setPosition(windowX, windowY);
+  if (startFullscreen) window.setFullscreen(true);
   GameLoop gameLoop;
 
   TiledMap map;
   std::string mapPath = MapSelectionState::instance().getSelectedMapPath();
+  // After the host has named its map, so a joining player sees it right.
+  LookStudy::useMap(mapPath);
   // Not inside assert(): Release builds compile asserts out, which skipped
   // the load and left the client with no ground to draw.
   if (!map.load(mapPath)) {
@@ -463,7 +572,6 @@ int main(int argc, char* argv[]) {
   CollisionDebugRenderer collisionDebugRenderer(&camera, &collisionSystem);
   MusicZoneDebugRenderer musicZoneDebugRenderer(&camera, &map);
 
-
   uint32_t localPlayerId = (uint32_t)(uintptr_t)&client;
   WorldConfig world(map.getWorldWidth(), map.getWorldHeight(),
                     &collisionSystem);
@@ -474,8 +582,13 @@ int main(int argc, char* argv[]) {
   InputSystem inputSystem(&clientPrediction, &collisionDebugRenderer,
                           &musicZoneDebugRenderer, &objectiveDebugRenderer);
   inputSystem.setCamera(&camera);
-  inputSystem.setMouseOverHud(
-      [] { return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse; });
+  inputSystem.setMouseOverHud([] {
+    return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
+  });
+  // The unlocked camera scrolls from the screen edges, so the cursor must
+  // not leave the window while it plays (the window lets go on focus loss).
+  inputSystem.setMouseConfine(
+      [&window](bool wanted) { window.setMouseConfineWanted(wanted); });
   clientPrediction.setCamera(&camera);
 
   // Initialize animation system first
@@ -517,8 +630,8 @@ int main(int argc, char* argv[]) {
     HostAddress::Parsed gone;
     gone.host = serverAddress;
     gone.port = serverPort;
-    uiSystem.openLobby(Text::fmt(Text::Id::LobbyDirectHostGone,
-                                 {{"host", HostAddress::display(gone)}}));
+    uiSystem.openOnDirect(Text::fmt(Text::Id::LobbyDirectHostGone,
+                                    {{"host", HostAddress::display(gone)}}));
   }
 
   // The match as the client sees it, and the view that draws it.
@@ -529,21 +642,18 @@ int main(int argc, char* argv[]) {
   uiSystem.setArenaView(&arenaView);
   // Scripted camera moments (CameraMomentClient.h): shared with the browser.
   CameraMoments::setUpClient(camera, map, clientPrediction, arenaClient);
-  // The dungeon exit's ending: the overworld b-roll and the title (RunEndingClient.h).
+  // The dungeon exit's ending: the overworld b-roll and the title
+  // (RunEndingClient.h).
   RunEnding::setUpClient(clientPrediction, arenaClient);
-  // The meter windows keep their layout between launches, one file per
-  // couch slot. A test or demo run (--test-mode, --autoplay) neither reads
-  // nor writes a player's file unless GAMBIT_METER_LAYOUT_FILE names one.
-  {
-    const bool scripted =
-        Config::TestMode::testConfig.enabled || !autoplayName.empty();
-    if (!scripted || std::getenv("GAMBIT_METER_LAYOUT_FILE")) {
-      arenaView.useMeterLayoutFile(Meters::layoutFilePath(couchSlot));
-    }
-  }
-  // One-time tutorial prompts (PromptsClient.h): off unless --prompts.
+  // The meter windows keep their layout in the player profile (opened above).
+  arenaView.useMeterLayout(&PlayerProfile::store(),
+                           Meters::layoutFilePath(couchSlot));
+  // One-time tutorial prompts (PromptsClient.h): off unless this is a first
+  // boot (the tutorial) or --prompts.
   Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,
                        promptsReset);
+  // MILES' keyboard.
+  MilesTerminalUi::setUpClient(arenaClient, clientPrediction);
   if (!ServerGameState::debugMoment.empty() &&
       CameraMoments::table().indexOf(ServerGameState::debugMoment) == 0) {
     Logger::error("--moment: no camera moment named '" +
@@ -552,7 +662,8 @@ int main(int argc, char* argv[]) {
   }
   if (!ServerGameState::debugMoment.empty() &&
       !CameraMoments::table()
-           .byIndex(CameraMoments::table().indexOf(ServerGameState::debugMoment))
+           .byIndex(
+               CameraMoments::table().indexOf(ServerGameState::debugMoment))
            ->onThisMap) {
     Logger::error("--moment: '" + ServerGameState::debugMoment +
                   "' looks at something this map does not have");
@@ -563,7 +674,12 @@ int main(int argc, char* argv[]) {
       [&uiSystem](GameState state) { return uiSystem.closeTopOverlay(state); });
   // The look: dark world, light pools, cast shadows, bloom and grade.
   arenaView.setPresentation(renderSystem.getPresentation());
-  arenaView.setProps(&map.getProps());
+  // LookStudy "dress": extra set dressing, looks only.
+  const std::vector<MapProp> studyProps =
+      LookStudy::on("dress") || LookStudy::on("air")
+          ? LookStudy::dress(map.getProps(), map.terrain())
+          : std::vector<MapProp>();
+  arenaView.setProps(studyProps.empty() ? &map.getProps() : &studyProps);
   uiSystem.setPresentation(renderSystem.getPresentation());
   renderSystem.setLegacyEntityRendering(false);
 
@@ -630,6 +746,7 @@ int main(int argc, char* argv[]) {
   // scripted events must carry ours.
   const Uint32 testWindowId = SDL_GetWindowID(window.getWindow());
 
+  bool testShift = false;  // held by the script
   // Where scripted test input last put the mouse.
   int testMouseX = Config::Screen::WIDTH / 2;
   int testMouseY = Config::Screen::HEIGHT / 2;
@@ -654,7 +771,10 @@ int main(int argc, char* argv[]) {
               keyEvent.type = SDL_KEYDOWN;
               keyEvent.key.keysym.scancode = scancode;
               keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
-              keyEvent.key.keysym.mod = 0;
+              if (scancode == SDL_SCANCODE_LSHIFT) {
+                testShift = keyEvent.type == SDL_KEYDOWN;
+              }
+              keyEvent.key.keysym.mod = testShift ? KMOD_LSHIFT : KMOD_NONE;
               SDL_PushEvent(&keyEvent);
             }
             break;
@@ -669,7 +789,10 @@ int main(int argc, char* argv[]) {
               keyEvent.type = SDL_KEYUP;
               keyEvent.key.keysym.scancode = scancode;
               keyEvent.key.keysym.sym = SDL_GetKeyFromScancode(scancode);
-              keyEvent.key.keysym.mod = 0;
+              if (scancode == SDL_SCANCODE_LSHIFT) {
+                testShift = keyEvent.type == SDL_KEYDOWN;
+              }
+              keyEvent.key.keysym.mod = testShift ? KMOD_LSHIFT : KMOD_NONE;
               SDL_PushEvent(&keyEvent);
             }
             break;
@@ -759,9 +882,9 @@ int main(int argc, char* argv[]) {
             SDL_zero(buttonEvent);
             buttonEvent.button.windowID = testWindowId;
             buttonEvent.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
-            buttonEvent.button.button =
-                command->stringArg == "right" ? SDL_BUTTON_RIGHT
-                                              : SDL_BUTTON_LEFT;
+            buttonEvent.button.button = command->stringArg == "right"
+                                            ? SDL_BUTTON_RIGHT
+                                            : SDL_BUTTON_LEFT;
             buttonEvent.button.clicks = 1;
             buttonEvent.button.x = testMouseX;
             buttonEvent.button.y = testMouseY;
@@ -968,6 +1091,7 @@ int main(int argc, char* argv[]) {
 
   // Run the game loop
   gameLoop.run();
+  TextureManager::instance().cancelPrefetch();
 
   client.send("Window closed, disconnecting from Gambit Server!");
   client.disconnect();

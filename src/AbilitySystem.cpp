@@ -9,6 +9,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
@@ -17,6 +18,9 @@ namespace {
 
 constexpr float DEG_TO_RAD = 3.14159265f / 180.0f;
 constexpr float CHARGE_MOVE_MULT = 0.55f;
+// A queued press (Kit::pressBufferMs) outlives the wait it was made for by
+// this much, so a hitstop does not eat it.
+constexpr float QUEUE_SLACK_MS = 200.0f;
 constexpr float SCORE_PER_DAMAGE = 0.12f;
 constexpr float SCORE_PER_HEAL = 0.25f;
 constexpr float KIT_HOOK_RANGE = 450.0f;  // "nearby" for passive hooks
@@ -186,6 +190,30 @@ void AbilitySystem::setAttackOrder(Player& player, uint32_t targetId,
   player.controlFlags = controlFlags;
 }
 
+void AbilitySystem::terminalKey(Player& player, const TerminalKeyPacket& key) {
+  Kit* kit = kitFor(player);
+  if (!kit) return;
+  // What the key does is this hero's; the kit names the slot (CreditSlot).
+  ActingAs as(acting, Actor{player.id, player.playCast});
+  kit->onTerminalKey(*this, player, key);
+}
+
+bool AbilitySystem::canUseAbilities(const Player& player) const {
+  const auto mods = effectManager->calculateModifiers(player.id, false);
+  return player.isAlive() && combatEnabled && mods.canAct &&
+         mods.canUseAbilities && player.forcedMs <= 0.0f;
+}
+
+void AbilitySystem::boostSpeed(Player& player, float amount, float cap,
+                               float durationMs) {
+  assert(amount > 0.0f && durationMs > 0.0f);
+  if (player.speedBoostMs <= 0.0f) player.speedBoost = 0.0f;
+  // A smaller boost never cuts a bigger one short.
+  player.speedBoost =
+      std::max(player.speedBoost, std::min(cap, player.speedBoost + amount));
+  player.speedBoostMs = std::max(player.speedBoostMs, durationMs);
+}
+
 bool AbilitySystem::cancelSwing(Player& player) {
   if (player.swingReleaseMs <= 0.0f) return false;
   assert(player.swingId != 0);
@@ -254,9 +282,12 @@ bool AbilitySystem::attackableTarget(const Player& player, AttackTarget& out) {
     out = AttackTarget{enemy->x, enemy->y, enemy->vx, enemy->vy, enemy->radius,
                        enemy->id};
   }
-  float reach = Arena::attackRange(player.characterId, player.resource) +
-                out.radius + Arena::Tuning::ATTACK_RANGE_SLACK;
-  if (length(out.x - player.x, out.y - player.y) <= reach) return true;
+  if (Arena::attackGap(player.characterId, player.resource, player.x, player.y,
+                       out.x, out.y, out.radius) <=
+      Arena::attackRange(player.characterId, player.resource) +
+          Arena::Tuning::ATTACK_RANGE_SLACK) {
+    return true;
+  }
   // Out of direct range: the kit may still reach it (Kade's mirror chains).
   Kit* kit = kitFor(player);
   return (player.controlFlags & ControlFlags::TargetMirror) == 0 && kit &&
@@ -343,6 +374,8 @@ void AbilitySystem::applyKitStats(Player& player) {
 
 void AbilitySystem::resetPlayerForRound(Player& player) {
   for (float& cooldown : player.cooldownMs) cooldown = 0.0f;
+  player.queuedSlot = -1;
+  player.queuedMs = 0.0f;
   player.chargeSlot = -1;
   player.chargeMs = 0.0f;
   player.channelTimerMs = 0.0f;
@@ -358,6 +391,7 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.forcedBy = 0;
   player.intangibleMs = 0.0f;
   player.hiddenMs = 0.0f;
+  player.speedBoost = player.speedBoostMs = 0.0f;
   player.shield = 0.0f;
   player.shieldParts.clear();
   player.shieldMs = 0.0f;
@@ -375,6 +409,7 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.propX = player.propY = 0.0f;
   player.kitMode = 0;
   player.kitMeter = 0;
+  player.kitDetail = 0;
   player.linkId = 0;
   player.kitAnchored = false;
   Infusions::resetForRound(player);
@@ -413,6 +448,10 @@ void AbilitySystem::onEnemyDied(const Enemy& enemy, uint32_t killerId) {
   }
   // Before its effects go: some infusions read what it carried.
   Infusions::onEnemyDied(*this, enemy, killerId);
+  for (auto& [id, player] : players) {
+    if (player.characterId == 0) continue;
+    if (Kit* kit = kitFor(player)) kit->onEnemyDying(*this, player, enemy);
+  }
   effectManager->clearEntity(enemy.id, true);
   for (auto& [id, player] : players) {
     if (player.characterId == 0) continue;
@@ -489,6 +528,7 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
     stopCast(player, STOP_DIED);
     player.swingLockMs = 0.0f;
     player.chargeSlot = -1;
+    player.queuedSlot = -1;
     player.forcedMs = 0.0f;
     player.forcedBy = 0;
     player.stateFlags = PlayerFlags::Dead;
@@ -552,6 +592,8 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   float speed = mods.movementSpeedMultiplier;
   if (kit) speed *= kit->speedMultiplier(player);
   speed *= Infusions::speedMultiplier(player);
+  player.speedBoostMs = std::max(0.0f, player.speedBoostMs - dtMs);
+  if (player.speedBoostMs > 0.0f) speed *= 1.0f + player.speedBoost;
   if (player.chargeSlot >= 0) speed *= CHARGE_MOVE_MULT;
   // Casting (ZEPHYR_KIT.md): he stands still until the cast completes.
   if (player.castSlot >= 0) speed = 0.0f;
@@ -582,7 +624,9 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
       player.chargeMs = 0.0f;
     }
   }
-  // Presses made while stunned or mid-dash are dropped, not queued.
+  // Presses made while stunned or mid-dash are dropped, not queued. Nor does
+  // one queued before a stun outlive it.
+  if (!mods.canAct || !combatEnabled) player.queuedSlot = -1;
   player.pressedLatch = 0;
   player.prevButtons = player.buttons;
 
@@ -638,6 +682,15 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
   uint16_t held = nowSlots | latched;
   player.pressedLatch = 0;
 
+  // An early press waits its turn (Kit::pressBufferMs); a newer press of
+  // anything but the basic attack replaces it.
+  const float bufferMs = kit->pressBufferMs();
+  if (player.queuedSlot >= 0) {
+    player.queuedMs -= dtMs;
+    if (player.queuedMs <= 0.0f || (pressed & ~1u) != 0 || silenced)
+      player.queuedSlot = -1;
+  }
+
   for (int slot = 0; slot < Arena::SLOT_COUNT; slot++) {
     uint16_t bit = static_cast<uint16_t>(1u << slot);
     bool isCore = slot == static_cast<int>(Arena::AbilitySlot::Core);
@@ -672,6 +725,11 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
           break;
         }
         bool wants = (pressed & bit) != 0;
+        const bool queued = player.queuedSlot == slot && ready;
+        if (queued) {
+          wants = true;
+          player.queuedSlot = -1;
+        }
         // The basic attack repeats while the button is held.
         if (slot == 0 && (held & bit) != 0) wants = true;
         if (!wants) break;
@@ -693,6 +751,13 @@ void AbilitySystem::updateAbilityInput(Player& player, float dtMs,
           } else {
             fire(player, slot, 0.0f);
           }
+        } else if (!ready && !recast && bufferMs > 0.0f && ability.onGcd &&
+                   std::max({player.gcdMs, player.actionLockMs,
+                             player.cooldownMs[slot]}) <= bufferMs) {
+          player.queuedSlot = slot;
+          // The clocks it waits on can be held (hitstop) or slowed: a little
+          // more than the wait itself.
+          player.queuedMs = bufferMs + QUEUE_SLACK_MS;
         }
         break;
       }
@@ -926,6 +991,11 @@ void AbilitySystem::fire(Player& player, int slot, float charge,
   player.actionLockMs =
       slot == 0 ? 80.0f : (reaction || fromCast ? 0.0f : 160.0f);
 
+  // A targeted ability faces its target; the cursor comes back after it.
+  const float cursorX = player.aimX, cursorY = player.aimY;
+  const bool aimed = !isCore && kit->aimAtTarget(*this, player, slot,
+                                                 player.aimX, player.aimY);
+
   GameEventPacket cast;
   cast.kind = GameEventKind::AbilityCast;
   cast.sourceId = player.id;
@@ -956,6 +1026,10 @@ void AbilitySystem::fire(Player& player, int slot, float charge,
     kit->onCoreCast(ctx);
   } else {
     kit->cast(ctx, slot);
+  }
+  if (aimed) {
+    player.aimX = cursorX;
+    player.aimY = cursorY;
   }
   Infusions::onAbilityUsed(*this, player, slot);
   slotUses[player.id][slot]++;
@@ -1221,6 +1295,7 @@ float AbilitySystem::damageEnemy(uint32_t attackerId, Enemy& enemy,
     Ledger& l = ledger[attacker->id];
     const int at = ledgerSlot(attacker->id);
     l.damage[at] += applied;
+    if (hitSink) hitSink(attacker->id, at, enemy.id, applied, damage);
     l.hits[at]++;
     if (l.lastHitMs[at] != timeMs + 1.0f) {
       l.lastHitMs[at] = timeMs + 1.0f;
@@ -2732,15 +2807,16 @@ void AbilitySystem::clampToWorld(float& x, float& y) const {
 // ---------------------------------------------------------------------------
 
 std::vector<uint32_t> AbilitySystem::enemyIdsNear(float x, float y,
-                                                  float radius) const {
+                                                  float radius,
+                                                  bool inAir) const {
   std::vector<uint32_t> ids;
   for (const auto& [id, enemy] : enemies->getEnemies()) {
     if (enemy.state == EnemyState::Dead) continue;
     if (enemy.isPrisoner()) continue;  // not an enemy (#108)
-    float reach = radius + enemy.radius;
-    float dx = enemy.x - x;
-    float dy = enemy.y - y;
-    if (dx * dx + dy * dy <= reach * reach) ids.push_back(id);
+    const bool in =
+        inAir ? length(enemy.x - x, enemy.y - y) <= radius + enemy.radius
+              : Ground::inCircle(x, y, radius, enemy.x, enemy.y, enemy.radius);
+    if (in) ids.push_back(id);
   }
   return ids;
 }
@@ -2753,51 +2829,39 @@ void AbilitySystem::enemiesInCircle(float x, float y, float radius,
   }
 }
 
+void AbilitySystem::enemiesNear(float x, float y, float radius,
+                                const std::function<void(Enemy&)>& fn) {
+  for (uint32_t id : enemyIdsNear(x, y, radius, true)) {
+    Enemy* enemy = findEnemy(id);
+    if (enemy && enemy->state != EnemyState::Dead) fn(*enemy);
+  }
+}
+
 void AbilitySystem::enemiesInCone(float x, float y, float dirX, float dirY,
                                   float range, float halfAngleDeg,
                                   const std::function<void(Enemy&)>& fn) {
-  float cosLimit = std::cos(halfAngleDeg * DEG_TO_RAD);
   for (uint32_t id : enemyIdsNear(x, y, range)) {
     Enemy* enemy = findEnemy(id);
     if (!enemy || enemy->state == EnemyState::Dead) continue;
-    float dx = enemy->x - x;
-    float dy = enemy->y - y;
-    float d = length(dx, dy);
-    // Anything overlapping the caster is always in the cone.
-    bool inside = d <= enemy->radius + 14.0f;
-    if (!inside) {
-      // Widen the cone by the enemy's angular size so edges feel fair.
-      float slack = std::atan2(enemy->radius, d);
-      float cosAngle = (dx * dirX + dy * dirY) / d;
-      float angle = std::acos(std::max(-1.0f, std::min(1.0f, cosAngle)));
-      inside = angle - slack <= halfAngleDeg * DEG_TO_RAD;
-      (void)cosLimit;
+    if (Ground::inCone(x, y, dirX, dirY, range, halfAngleDeg * DEG_TO_RAD,
+                       enemy->x, enemy->y, enemy->radius, 14.0f)) {
+      fn(*enemy);
     }
-    if (inside) fn(*enemy);
   }
 }
 
 void AbilitySystem::enemiesInLine(float x0, float y0, float x1, float y1,
                                   float halfWidth,
                                   const std::function<void(Enemy&)>& fn) {
-  float sx = x1 - x0;
-  float sy = y1 - y0;
-  float segLen2 = sx * sx + sy * sy;
-  float midX = (x0 + x1) / 2.0f;
-  float midY = (y0 + y1) / 2.0f;
-  float reach = std::sqrt(segLen2) / 2.0f + halfWidth;
-  for (uint32_t id : enemyIdsNear(midX, midY, reach)) {
+  const float reach = Ground::dist(x0, y0, x1, y1) / 2.0f + halfWidth;
+  for (uint32_t id :
+       enemyIdsNear((x0 + x1) / 2.0f, (y0 + y1) / 2.0f, reach)) {
     Enemy* enemy = findEnemy(id);
     if (!enemy || enemy->state == EnemyState::Dead) continue;
-    float t = 0.0f;
-    if (segLen2 > 0.001f) {
-      t = ((enemy->x - x0) * sx + (enemy->y - y0) * sy) / segLen2;
-      t = std::max(0.0f, std::min(1.0f, t));
+    if (Ground::inLine(x0, y0, x1, y1, halfWidth, enemy->x, enemy->y,
+                       enemy->radius)) {
+      fn(*enemy);
     }
-    float px = x0 + sx * t;
-    float py = y0 + sy * t;
-    float d = length(enemy->x - px, enemy->y - py);
-    if (d <= halfWidth + enemy->radius) fn(*enemy);
   }
 }
 
@@ -2805,10 +2869,10 @@ void AbilitySystem::playersInCircle(float x, float y, float radius,
                                     const std::function<void(Player&)>& fn) {
   for (auto& [id, player] : players) {
     if (player.isDead() || player.characterId == 0) continue;
-    float reach = radius + Arena::Tuning::PLAYER_RADIUS;
-    float dx = player.x - x;
-    float dy = player.y - y;
-    if (dx * dx + dy * dy <= reach * reach) fn(player);
+    if (Ground::inCircle(x, y, radius, player.x, player.y,
+                         Arena::Tuning::PLAYER_RADIUS)) {
+      fn(player);
+    }
   }
 }
 
@@ -2817,18 +2881,11 @@ void AbilitySystem::playersInCone(float x, float y, float dirX, float dirY,
                                   const std::function<void(Player&)>& fn) {
   for (auto& [id, player] : players) {
     if (player.isDead() || player.characterId == 0) continue;
-    float dx = player.x - x;
-    float dy = player.y - y;
-    float d = length(dx, dy);
-    if (d > range + Arena::Tuning::PLAYER_RADIUS) continue;
-    bool inside = d <= Arena::Tuning::PLAYER_RADIUS + 10.0f;
-    if (!inside) {
-      float slack = std::atan2(Arena::Tuning::PLAYER_RADIUS, d);
-      float cosAngle = (dx * dirX + dy * dirY) / d;
-      float angle = std::acos(std::max(-1.0f, std::min(1.0f, cosAngle)));
-      inside = angle - slack <= halfAngleDeg * DEG_TO_RAD;
+    if (Ground::inCone(x, y, dirX, dirY, range, halfAngleDeg * DEG_TO_RAD,
+                       player.x, player.y, Arena::Tuning::PLAYER_RADIUS,
+                       10.0f)) {
+      fn(player);
     }
-    if (inside) fn(player);
   }
 }
 
@@ -2853,7 +2910,7 @@ Enemy* AbilitySystem::nearestEnemy(float x, float y, float maxDistance) {
   float bestDist = maxDistance;
   for (auto& [id, enemy] : enemies->getEnemies()) {
     if (enemy.state == EnemyState::Dead) continue;
-    float d = length(enemy.x - x, enemy.y - y) - enemy.radius;
+    float d = Ground::gap(x, y, enemy.x, enemy.y, enemy.radius);
     if (d <= bestDist) {
       bestDist = d;
       best = &enemy;
@@ -2994,6 +3051,31 @@ void AbilitySystem::runTimers() {
   }
 }
 
+int AbilitySystem::destroyEnemyProjectiles(float x, float y, float radius,
+                                           float dirX, float dirY,
+                                           float halfAngleDeg) {
+  int cut = 0;
+  for (size_t i = 0; i < projectiles.size();) {
+    const Projectile& p = projectiles[i];
+    if (!p.fromEnemy ||
+        !Ground::inCone(x, y, dirX, dirY, radius, halfAngleDeg * DEG_TO_RAD,
+                        p.x, p.y, p.radius, 0.0f)) {
+      i++;
+      continue;
+    }
+    GameEventPacket end;
+    end.kind = GameEventKind::ProjectileEnd;
+    end.extraId = p.id;
+    end.x = p.x;
+    end.y = p.y;
+    emit(end);
+    fxBurst(p.x, p.y, 24.0f, VfxTheme::Steel);
+    projectiles.erase(projectiles.begin() + static_cast<std::ptrdiff_t>(i));
+    cut++;
+  }
+  return cut;
+}
+
 void AbilitySystem::updateProjectiles(float dtMs) {
   if (projectiles.empty()) return;
   float dt = dtMs / 1000.0f;
@@ -3067,7 +3149,7 @@ void AbilitySystem::updateProjectiles(float dtMs) {
           emit(turn);
           break;
         }
-        for (uint32_t id : enemyIdsNear(p.x, p.y, p.radius)) {
+        for (uint32_t id : enemyIdsNear(p.x, p.y, p.radius, true)) {
           if (std::find(p.alreadyHit.begin(), p.alreadyHit.end(), id) !=
               p.alreadyHit.end()) {
             continue;
@@ -3128,10 +3210,8 @@ void AbilitySystem::updateZones(float dtMs) {
       if (zone.onPlayerTick) {
         for (auto& [id, player] : players) {
           if (player.isDead()) continue;
-          float reach = zone.radius + Arena::Tuning::PLAYER_RADIUS * 0.5f;
-          float dx = player.x - zone.x;
-          float dy = player.y - zone.y;
-          if (dx * dx + dy * dy <= reach * reach) {
+          if (Ground::inCircle(zone.x, zone.y, zone.radius, player.x, player.y,
+                               Arena::Tuning::PLAYER_RADIUS * 0.5f)) {
             HealthLedger::DangerScope danger(zone.dangerId);
             zone.onPlayerTick(zone, player);
           }

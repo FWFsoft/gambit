@@ -191,6 +191,23 @@ int nodeOf(Talent talent) {
   return talent == Talent::Count ? -1 : static_cast<int>(talent);
 }
 
+// The node a non-deep tree's `tier` prefers (-1 = none): the shallow
+// tree's tier-3 pick, and for a wide build Hybrid Vigor, its engine
+// (specs/infusion-builds.md, build 18).
+int shallowPreference(const Build& plan, int tree, int tier) {
+  if (tier == 3 && tree == plan.shallowTree) return nodeOf(plan.shallowPick);
+  if (plan.deepTree == NO_TREE && tree == GEN && tier == 2) {
+    return nodeOf(Talent::HybridVigor);
+  }
+  return -1;
+}
+
+// Tier-3 talents a wide build can hold (all four trees, unless capped).
+int wideTier3s() {
+  const int cap = Arena::suitTier3Cap();
+  return cap > 0 && cap < Arena::TREE_COUNT ? cap : Arena::TREE_COUNT;
+}
+
 Action slot(Genus g, int part, int grade, int node) {
   Action a;
   a.kind = Action::Kind::Slot;
@@ -254,9 +271,13 @@ Action fillShallow(const Player& p, const Build& plan, int tree, int capTier,
   partOrder(plan, order);
   for (int tier = 1; tier <= capTier && tier <= maxTier; tier++) {
     if (filledNode(p, tree, tier) >= 0) continue;
+    // The suit holds its tier-3 talents already: nothing to make a Refined for.
+    if (tier == 3 && Arena::suitTier3Cap() > 0 &&
+        Arena::filledTier3(p.nodeGenus) >= Arena::suitTier3Cap()) {
+      break;
+    }
     const int need = Arena::tierMinGrade(tier);
-    const int pick =
-        tier == 3 && tree == plan.shallowTree ? nodeOf(plan.shallowPick) : -1;
+    const int pick = shallowPreference(plan, tree, tier);
     for (int node : tierNodes(tree, tier, pick)) {
       for (int grade = need; grade <= Arena::GRADE_REFINED; grade++) {
         for (int g = 1; g <= Arena::GENUS_COUNT; g++) {
@@ -425,7 +446,9 @@ float completion(const Player& p, const Build& plan) {
         if (filledNode(p, tree, tier) >= 0) filled++;
       }
     }
-    return static_cast<float>(filled) / (1.0f + 3.0f * Arena::TREE_COUNT);
+    // Every tree to tier 2, and as many to tier 3 as the suit can hold.
+    return static_cast<float>(filled) /
+           (1.0f + 2.0f * Arena::TREE_COUNT + static_cast<float>(wideTier3s()));
   }
   int done = p.coreGenus == plan.core ? 1 : 0;
   for (int tier = 1; tier <= 4; tier++) {
@@ -475,14 +498,15 @@ bool presetEndState(Player& p, const Build& plan) {
   }
   for (int tree = 0; tree < Arena::TREE_COUNT; tree++) {
     if (tree == plan.deepTree) continue;
-    const int cap = wide || tree == plan.shallowTree ? 3 : 2;
+    int cap = wide || tree == plan.shallowTree ? 3 : 2;
+    // Wide: the first trees take the tier-3 talents the suit can hold.
+    if (wide && Arena::filledTier3(p.nodeGenus) >= wideTier3s()) cap = 2;
     // Wide: one genus per tree, so Hybrid Vigor sees them all.
     const Genus genus = wide ? static_cast<Genus>(tree % Arena::GENUS_COUNT + 1)
                              : plan.core;
     for (int tier = 1; tier <= cap; tier++) {
       const int grade = Arena::tierMinGrade(tier);
-      const int want =
-          tier == 3 && tree == plan.shallowTree ? nodeOf(plan.shallowPick) : -1;
+      const int want = shallowPreference(plan, tree, tier);
       const int node = openNode(p, tree, tier, want, -1, genus, grade);
       if (!place(p, genus, plan.parts[(tree + tier) % 2], grade, node)) {
         return false;

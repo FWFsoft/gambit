@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 
+#include "Ground.h"
 #include "Animatable.h"
 #include "AnimationController.h"
 #include "ArenaData.h"
@@ -74,6 +75,10 @@ struct Player : public Animatable {
   float chargeMs = 0.0f;      // time held so far
   float channelTimerMs = 0.0f;
   float actionLockMs = 0.0f;  // brief lock after a cast
+  // A press made a little early (Kit::pressBufferMs): it goes off as soon as
+  // it can. The newest press replaces it.
+  int queuedSlot = -1;
+  float queuedMs = 0.0f;
   // A cast in progress (AbilityInfo::castMs): its slot (-1 none), time so
   // far and length (Haste applied when it started).
   int castSlot = -1;
@@ -101,6 +106,9 @@ struct Player : public Animatable {
   // crewmate under the cursor (body or crew frame), else the selected one;
   // 0 for none (ClientInputPacket::hoverAllyId). Server only.
   uint32_t hoverAllyId = 0;
+  // The enemy the player has selected (the target plate), from the input; 0
+  // for none. Set without auto-attacking it too. Server only.
+  uint32_t selectedEnemyId = 0;
   // A move order during a steerable swing's wind-up (Kit::
   // swingSteeredByMoves): which way it points.
   bool swingSteered = false;
@@ -119,6 +127,8 @@ struct Player : public Animatable {
   float intangibleMs = 0.0f;   // cannot be hit
   float hiddenMs = 0.0f;       // enemies cannot target
   float speedMult = 1.0f;      // mirrored so prediction matches the server
+  // A crewmate's speed-up outside Haste (MILES' ssh keys), while it lasts.
+  float speedBoost = 0.0f, speedBoostMs = 0.0f;
   uint8_t stateFlags = 0;      // PlayerFlags, mirrored
   uint8_t resource = 0;        // kit meter (0-255)
   // Scratch state for the active kit (meaning is per character).
@@ -131,6 +141,7 @@ struct Player : public Animatable {
   float propX = 0.0f, propY = 0.0f;
   uint8_t kitMode = 0;
   uint8_t kitMeter = 0;  // a second kit meter, mirrored (Mina: energy)
+  uint16_t kitDetail = 0;  // more kit bits, mirrored (Wade: his combination)
   // Effect lab: a training ally wounded on purpose keeps its health (until
   // healed full) instead of being topped up every tick.
   bool labWounded = false;
@@ -395,7 +406,7 @@ inline void applyInput(
   if (input.leashRadius > 0.0f) {
     const float lx = player.x - input.leashX;
     const float ly = player.y - input.leashY;
-    const float d = std::sqrt(lx * lx + ly * ly);
+    const float d = Ground::dist(0.0f, 0.0f, lx, ly);  // the ring as drawn
     if (d > input.leashRadius) {
       const float k = input.leashRadius / d;
       player.x = input.leashX + lx * k;

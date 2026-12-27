@@ -19,6 +19,7 @@ TEST(ClientInputSerialization) {
   original.attackTargetId = 0xDEADBEEF;
   original.controlFlags = ControlFlags::Modern;
   original.hoverAllyId = 0x01020304;
+  original.selectedEnemyId = 0x0A0B0C0D;
 
   auto serialized = serialize(original);
   assert(serialized.size() == CLIENT_INPUT_BYTES);
@@ -38,6 +39,7 @@ TEST(ClientInputSerialization) {
   assert(deserialized.attackTargetId == 0xDEADBEEF);
   assert(deserialized.controlFlags == ControlFlags::Modern);
   assert(deserialized.hoverAllyId == 0x01020304);
+  assert(deserialized.selectedEnemyId == 0x0A0B0C0D);
 }
 
 TEST(ArenaPlayerStateRoundTrip) {
@@ -72,6 +74,7 @@ TEST(ArenaPlayerStateRoundTrip) {
   p.linkId = 900001;
   p.hellbrand = 7;
   p.hellbrandSecs = 13;
+  p.kitDetail = 0x2A51;
   original.players.push_back(p);
 
   auto serialized = serialize(original);
@@ -93,6 +96,7 @@ TEST(ArenaPlayerStateRoundTrip) {
   assert(q.kitMeter == 77);
   assert(q.linkId == 900001);
   assert(q.hellbrand == 7 && q.hellbrandSecs == 13);
+  assert(q.kitDetail == 0x2A51);
 }
 
 TEST(MapInfoRoundTrip) {
@@ -204,6 +208,58 @@ TEST(HelpPingRoundTrip) {
   HelpPingPacket bare = deserializeHelpPing(serialize(HelpPingPacket()).data(),
                                             HELP_PING_BYTES);
   assert(bare.playerId == 0);
+}
+
+TEST(TerminalPacketsRoundTrip) {
+  TerminalKeyPacket key;
+  key.key = 0x8b;
+  key.walkKeys = 1;
+  key.sequence = 70001;
+  key.hoverAllyId = 42;
+  auto bytes = serialize(key);
+  assert(bytes.size() == TERMINAL_KEY_BYTES);
+  const TerminalKeyPacket k =
+      deserializeTerminalKey(bytes.data(), bytes.size());
+  assert(k.key == 0x8b && k.walkKeys == 1 && k.sequence == 70001 &&
+         k.hoverAllyId == 42);
+
+  TerminalStatePacket state;
+  state.playerId = 7;
+  state.ackSequence = 70001;
+  state.open = 1;
+  state.channel = 11;
+  state.flags = 0x21;
+  state.validLength = 3;
+  state.streak = 512;
+  state.target = "hulk2";
+  state.body = "bre";
+  state.ghost = "ach";
+  state.goesTo = "mina";
+  state.message = "Permission denied: ready in 4s";
+  state.query = "sa";
+  state.firewalls = {7, 9};
+  bytes = serialize(state);
+  TerminalStatePacket s;
+  assert(deserialize(bytes.data(), bytes.size(), s));
+  assert(serialize(s) == bytes);
+  assert(s.target == "hulk2" && s.streak == 512 && s.firewalls.size() == 2);
+  // Cut short anywhere, it is refused rather than read past its end.
+  for (size_t n = 0; n < bytes.size(); n++) {
+    TerminalStatePacket cut;
+    assert(!deserialize(bytes.data(), n, cut));
+  }
+
+  TerminalNamesPacket names;
+  names.names = {{7, 0, "miles"}, {900, 1, "hulk"}};
+  bytes = serialize(names);
+  TerminalNamesPacket n;
+  assert(deserialize(bytes.data(), bytes.size(), n));
+  assert(n.names.size() == 2 && n.names[1].enemy == 1 &&
+         n.names[1].name == "hulk");
+  for (size_t len = 0; len < bytes.size(); len++) {
+    TerminalNamesPacket cut;
+    assert(!deserialize(bytes.data(), len, cut));
+  }
 }
 
 TEST(ArenaPacketsRoundTrip) {
@@ -768,6 +824,7 @@ TEST(NetworkProtocol_AllPacketTypes_RoundTrip) {
       // Aggro: enemy i is on hero 7 with i threat entries.
       enemy.targetId = 7;
       enemy.mob = static_cast<uint8_t>(i + 1);  // instance mob kind
+      enemy.worn = static_cast<uint8_t>(0x48 + i);
       enemy.threatCount = static_cast<uint8_t>(i);
       for (int t = 0; t < i; t++) {
         enemy.threatPlayer[t] = 7 + t;
@@ -788,6 +845,7 @@ TEST(NetworkProtocol_AllPacketTypes_RoundTrip) {
     assert(floatEqual(deserialized.enemies[2].health, 50.0f));
     assert(deserialized.enemies[0].threatCount == 0);
     assert(deserialized.enemies[2].targetId == 7);
+    assert(deserialized.enemies[1].worn == 0x49);
     assert(deserialized.enemies[2].threatCount == 2);
     assert(deserialized.enemies[2].threatPlayer[1] == 8);
     assert(deserialized.enemies[2].threat[1] == 200);
@@ -975,6 +1033,7 @@ int main() {
   test_ClientInputSerialization();
   test_ArenaPlayerStateRoundTrip();
   test_HelpPingRoundTrip();
+  test_TerminalPacketsRoundTrip();
   test_MapInfoRoundTrip();
   test_LobbyCursorRoundTrip();
   test_MeterLedgerRoundTrip();

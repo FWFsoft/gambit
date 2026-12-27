@@ -118,6 +118,10 @@ class MusicDirector {
   // same run, not a new landing. Character select still starts a new one.
   void leaveMatch();
 
+  // The title rolled straight into the crash (first boot): First Contact is
+  // already on and counts as this run's own, so it is asked for unbroken.
+  void carryFirstContact();
+
   // The playlist that should play now, or "" to keep whatever plays.
   // runEnded() instead means silence: the audio owner must fade out.
   std::string update(const Inputs& in, float dtSeconds);
@@ -130,9 +134,9 @@ class MusicDirector {
   enum class Menu { Title, Home };
   std::string menu(Menu screen, const std::string& playing) const;
 
-  // Character select and the lobby keep the song the home screen started:
-  // true when `playing` (looping from the home screen) is what update()
-  // `want`s, so the song is not restarted.
+  // Character select and the lobby keep the song the home screen started,
+  // and the crash keeps the title's: true when `playing` (looping from a
+  // menu) is what update() `want`s, so the song is not restarted.
   static bool carriesMenuSong(const std::string& playing,
                               const std::string& want);
 

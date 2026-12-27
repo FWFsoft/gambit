@@ -18,11 +18,17 @@
       ]
     },
     "enet",
+    "libsodium",
     "spdlog",
     "tmxlite",
     "glad",
     "glm",
-    "sdl2-image",
+    {
+      "name": "sdl2-image",
+      "features": [
+        "libjpeg-turbo"
+      ]
+    },
     "sdl2-mixer",
     "imgui",
     "recastnavigation",

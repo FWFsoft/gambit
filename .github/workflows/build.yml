@@ -77,13 +77,48 @@ jobs:
       with:
         vcpkgGitCommitId: '93ad765c7b66ab9ce97469ec23a90b15c3a14ee5'
 
+    # vcpkg's built ports, kept between runs. run-vcpkg@v11 points vcpkg at
+    # the 'x-gha' cache backend, which vcpkg has removed, so without this
+    # every run rebuilds all ~33 ports from source and one failed download
+    # (a 503 from raw.githubusercontent.com killed main at 6a8c7d1) fails
+    # the job. The key changes when the vcpkg commit or vcpkg.json does.
+    - name: Restore vcpkg binary cache
+      id: vcpkg-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ github.workspace }}/vcpkg-bincache
+        key: vcpkg-bin-x64-windows-93ad765-${{ hashFiles('vcpkg.json') }}
+        restore-keys: |
+          vcpkg-bin-x64-windows-93ad765-
+
+    # Retries because a cold cache downloads every port's sources; ports
+    # already built are in the cache, so a retry picks up where it stopped.
     - name: Configure CMake
+      id: configure
       shell: pwsh
-      run: >
-        cmake -B build-win -A x64
-        -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-        -DVCPKG_TARGET_TRIPLET=x64-windows
-        -DGAMBIT_WITH_GROOT=OFF
+      env:
+        VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-bincache,readwrite
+      run: |
+        New-Item -ItemType Directory -Force "${{ github.workspace }}/vcpkg-bincache" | Out-Null
+        for ($try = 1; $try -le 3; $try++) {
+          cmake -B build-win -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DGAMBIT_WITH_GROOT=OFF
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          Write-Host "::warning::CMake configure failed (try $try of 3)"
+          Start-Sleep 30
+        }
+        exit 1
+
+    # Saved straight after configure so a later failure (build, launch test)
+    # still keeps the ports.
+    - name: Save vcpkg binary cache
+      if: steps.configure.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ github.workspace }}/vcpkg-bincache
+        key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
     # Builds Client and Server, then dist/AlienArena-windows-<sha>.zip and its
     # name in ZIP_NAME (cmake/WindowsZip.cmake, cmake/MakeWindowsZip.cmake).

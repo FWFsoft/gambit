@@ -9,6 +9,7 @@ Which music plays when. The rules are the designer's; the code is
 | When | Plays |
 | --- | --- |
 | The title screen | **First Contact**, looping for as long as the player waits |
+| A first boot: the press on the title rolls into the crash | the title's **First Contact** plays on, not restarted, through the crash and into the run until the track ends (a dungeon boss cuts in, as in any run) |
 | The home screen | the **lobby song**, looping. Pressing through the title crossfades to it (the existing 1.5 s fades); a home screen reached from a match or after the ending plays it too. It carries on, not restarted, into the lobby and character select and back. Settings, the Heroes page, the connection panels and the pause menu are panels over a screen and never touch it |
 | After a won run | the ending's title and the run recap keep **First Contact** (one moment, as before); home then fades to the lobby song |
 | Character select, the lobby, intermission between rounds | the lobby song, looping |

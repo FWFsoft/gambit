@@ -330,9 +330,14 @@ void testPresetEndState() {
       for (int n = 0; n < Arena::suitNodeCount(); n++) {
         filled += p.nodeGenus[n] != Genus::None;
       }
+      // Every build fits the suit's tier-3 limit (#127 breadth).
+      CHECK(Arena::filledTier3(p.nodeGenus) <= Arena::suitTier3Cap());
       if (plan.deepTree == CpuBuilds::NO_TREE) {
+        // Wide: every tree to tier 2, tier 3 as far as the limit allows,
+        // and Hybrid Vigor, its engine.
         CHECK(p.ascendedGenus == Genus::None);
-        CHECK(filled == 3 * Arena::TREE_COUNT);
+        CHECK(filled == 2 * Arena::TREE_COUNT + Arena::SUIT_TIER3_CAP);
+        CHECK(p.hasTalent(Talent::HybridVigor));
         continue;
       }
       CHECK(p.ascendedGenus == plan.deepGenus);

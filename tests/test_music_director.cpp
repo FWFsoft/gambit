@@ -412,6 +412,28 @@ void testHomeToLobbyCarriesOn() {
   assert(!MusicDirector::carriesMenuSong("", "lobby"));
 }
 
+// First boot: the title's First Contact plays on through the crash and into
+// the run without being asked to start again, then the dungeon's music.
+void testTitleIntoCrash() {
+  MusicDirector d = director();
+  const std::string playing = d.menu(MusicDirector::Menu::Title, "");
+  assert(playing == "first_contact");
+  d.leaveMatch();  // MusicSystem does this on every menu frame
+  d.carryFirstContact();
+  MusicDirector::Inputs in = round1();
+  in.instance = true;
+  in.segment = 1;
+  in.phase = MatchPhase::Intro;
+  std::string want = run(d, in, 16.8f);
+  assert(want == "first_contact" &&
+         MusicDirector::carriesMenuSong(playing, want));
+  in.phase = MatchPhase::Round;
+  want = run(d, in, 60.0f);
+  assert(MusicDirector::carriesMenuSong(playing, want));
+  in.trackEnded = true;
+  assert(d.update(in, 0.016f) == "yard.trash");
+}
+
 // After a won run: the ending's title and the recap keep First Contact (the
 // title's moment), then home plays the lobby song. A lost or left run goes
 // straight home, silent no longer.
@@ -450,6 +472,7 @@ int main() {
   testLeaveAndRejoin();
   testMenus();
   testHomeToLobbyCarriesOn();
+  testTitleIntoCrash();
   testHomeAfterRun();
   std::cout << "MusicDirector: all rules hold\n";
   return 0;

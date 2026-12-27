@@ -50,6 +50,9 @@ constexpr float BLOODLINE_RECHARGE = 0.15f;
 constexpr float PUREBRED_PER_INFUSION = 0.03f;
 constexpr float HYBRID_VIGOR_PER_GENUS = 0.04f;  // damage, and damage taken
 constexpr int HYBRID_VIGOR_MAX_BUFFS = 6;  // distinct buffs that count
+// Genera and buffs counted together, at most (breadth, G5 follow-up #127;
+// 4 genera + 6 buffs = 10 is no limit). ArenaSim --hv-max compares others.
+constexpr int HYBRID_VIGOR_MAX_COUNT = 10;
 constexpr float OVERCHARGE_BONUS = 0.30f;
 constexpr float SHARED_GIFT_RADIUS = 300.0f;
 constexpr float SHARED_GIFT_HEAL = 0.08f;  // of the ally's max health

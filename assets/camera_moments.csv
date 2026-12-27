@@ -42,12 +42,17 @@ exit_broll,hero,,,,,0,0,smooth
 # boss1_reveal: the door into Boss 1 (BossReveal.h). Played once a run, when the
 # first living hero steps through the open den door (the marker boss1_reveal,
 # 5 m past it): the camera swings east along the corridor to the Iron
-# Juggernaut, holds on it, and returns to the hero. About 4.5 seconds. The
+# Juggernaut, holds on it, and returns to the hero. About 5 seconds. The
 # boss is a marker (B1_iron_juggernaut, where it stands asleep) because an
-# instance boss has no match boss id; the offset lifts the shot to its chest.
+# instance boss has no match boss id; the offset lifts the shot so
+# his raised fists clear the letterbox bars.
+# The cue "slam" starts as the camera settles: the client turns him to the
+# crew, raises both fists and brings them down 0.95 s later (BossReveal.h), with
+# dust, a jolt and a thud. He is not pulled: only the picture moves.
 boss1_reveal,bars,,,,,0.5,0.5,
-boss1_reveal,marker,B1_iron_juggernaut,0,-70,0.9,1.7,1.6,smooth
+boss1_reveal,marker,B1_iron_juggernaut,0,-240,1.0,1.7,2.1,smooth
 boss1_reveal,hero,,,,,1.2,0,smooth
+boss1_reveal,cue,slam,,,,1.6,,
 
 # altar_roar: the Altar Fiend (BossReveal.h), the last boss. Played once a run,
 # when the first living hero is past the point boss3_reveal, just inside his room

@@ -1,22 +1,24 @@
-#include <cstdlib>
 #include <cassert>
 #include <csignal>
+#include <cstdlib>
 #include <memory>
 #include <string>
 
+#include "CameraMoment.h"
 #include "CollisionSystem.h"
 #include "EventBus.h"
 #include "GameLoop.h"
 #include "ItemRegistry.h"
 #include "Logger.h"
+#include "MapSelectionState.h"
 #include "MatchDirector.h"
 #include "NetworkServer.h"
-#include "CameraMoment.h"
 #include "ServerGameState.h"
 #include "TiledMap.h"
 #include "WorldConfig.h"
 #include "config/NetworkConfig.h"
 #include "transport/ENetServerTransport.h"
+#include "transport/PasswordAuth.h"
 
 volatile bool serverRunning = true;
 
@@ -26,11 +28,15 @@ int main(int argc, char* argv[]) {
   Logger::init();
 
   //   --map <path.tmx>    map to host (clients must load the same one)
-  //   --instance          a dungeon run (default map instance0.tmx)
+  //   --instance          a dungeon run (default map INSTANCE_MAP)
   //   --allow-debug       obey debug commands from clients (off when hosted)
+  //   --password-file <p> file holding the host password (one line). The
+  //                       password may instead be in GAMBIT_SERVER_PASSWORD;
+  //                       never a command-line value (process lists show it)
   //   --port <n>          UDP port to listen on (default 1234), for a second
   //                       server on one machine or a test
   std::string mapPath = "assets/maps/planet.tmx";
+  std::string passwordFile;
   uint16_t port = Config::Network::PORT;
   // A hosted server refuses debug commands (skip phase, god mode, spawns,
   // free infusions) unless started with --allow-debug.
@@ -39,6 +45,22 @@ int main(int argc, char* argv[]) {
     std::string arg = argv[i];
     if (arg == "--allow-debug") ServerGameState::debugCommandsAllowed = true;
     if (arg == "--map" && i + 1 < argc) mapPath = argv[++i];
+    // Refuse the mistakes that would leave the server open or show the
+    // password in a process list. An empty name is one: a script whose
+    // variable was not set.
+    if (arg == "--password-file") {
+      if (i + 1 < argc) passwordFile = argv[++i];
+      if (passwordFile.empty()) {
+        Logger::error("--password-file needs a file name");
+        return EXIT_FAILURE;
+      }
+    }
+    if (arg == "--password" || arg.rfind("--password=", 0) == 0) {
+      Logger::error(
+          "The password is not taken on the command line (a process list "
+          "shows it). Set GAMBIT_SERVER_PASSWORD or use --password-file");
+      return EXIT_FAILURE;
+    }
     if (arg == "--port" && i + 1 < argc) {
       const int p = std::atoi(argv[++i]);
       if (p < 1 || p > 65535) {
@@ -80,19 +102,21 @@ int main(int argc, char* argv[]) {
     mapPath = "assets/maps/training.tmx";
   }
   if (MatchDirector::instanceMode && !mapNamed) {
-    mapPath = "assets/maps/instance0.tmx";  // INSTANCE_0.md
+    mapPath = INSTANCE_MAP;  // INSTANCE_0.md
   }
   // A hosted instance run (the testers' Direct): four humans lock in and it
   // starts; fewer only when an admin client starts it (MatchDirector.h).
   if (MatchDirector::instanceMode && !MatchDirector::trainingMode) {
-    MatchDirector::fullCrewHumans = static_cast<int>(std::size(Arena::CREW_ROLES));
+    MatchDirector::fullCrewHumans =
+        static_cast<int>(std::size(Arena::CREW_ROLES));
     Logger::info("Hosted run: starts at " +
                  std::to_string(MatchDirector::fullCrewHumans) +
                  " humans locked in, or when an admin client starts it");
   }
-  Logger::info(ServerGameState::debugCommandsAllowed
-                   ? "Debug commands: allowed (--allow-debug)"
-                   : "Debug commands: refused (start with --allow-debug to allow)");
+  Logger::info(
+      ServerGameState::debugCommandsAllowed
+          ? "Debug commands: allowed (--allow-debug)"
+          : "Debug commands: refused (start with --allow-debug to allow)");
   signal(SIGINT, signalHandler);
 
   // Load item definitions
@@ -101,9 +125,27 @@ int main(int argc, char* argv[]) {
   }
 
   auto transport = std::make_unique<ENetServerTransport>();
+  // Optional host password: a set-but-empty one or an unreadable file stops
+  // the server, so a mistake never leaves it open by accident.
+  PasswordAuth::HostPassword hostPassword =
+      PasswordAuth::readHostPassword(passwordFile);
+  if (!hostPassword.ok) {
+    Logger::error("Password: " + hostPassword.error);
+    return EXIT_FAILURE;
+  }
+  if (hostPassword.locked) {
+    const bool set = transport->setPassword(hostPassword.password);
+    PasswordAuth::wipe(hostPassword.password);
+    if (!set) {
+      Logger::error("Password: could not set it up (libsodium)");
+      return EXIT_FAILURE;
+    }
+    Logger::info("Password: required to join");
+  } else {
+    Logger::info("Password: none (anyone who can reach this port may join)");
+  }
   NetworkServer server(std::move(transport));
-  if (!server.initialize(Config::Network::SERVER_BIND_ADDRESS,
-                         port)) {
+  if (!server.initialize(Config::Network::SERVER_BIND_ADDRESS, port)) {
     return EXIT_FAILURE;
   }
 
@@ -126,7 +168,8 @@ int main(int argc, char* argv[]) {
   }
   if (!ServerGameState::debugMoment.empty() &&
       !CameraMoments::table()
-           .byIndex(CameraMoments::table().indexOf(ServerGameState::debugMoment))
+           .byIndex(
+               CameraMoments::table().indexOf(ServerGameState::debugMoment))
            ->onThisMap) {
     Logger::error("--moment: '" + ServerGameState::debugMoment +
                   "' looks at something this map does not have");

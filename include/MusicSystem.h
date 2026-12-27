@@ -70,6 +70,7 @@ class MusicSystem {
   MusicDirector director;
   std::string currentPlaylist;  // what our music is playing ("" = none)
   std::string pendingPlaylist;  // waiting for a fade out to finish
+  bool titleCarried = false;    // the title's song went on into the crash
   bool menuLoop = false;        // the title's track, looping until we leave
   std::mt19937 shuffle{std::random_device{}()};
   // The radio (isRadioPlaylist): each channel's track and when it started,
@@ -96,4 +97,6 @@ class MusicSystem {
   Mix_Music* loadMusic(const std::string& filename);
   // Seconds, or 0 if SDL_mixer cannot tell (then the radio cannot seek).
   static double musicDuration(Mix_Music* music);
+  // Seconds until the current track ends (or loops); -1 if not known.
+  double musicSecondsLeft();
 };

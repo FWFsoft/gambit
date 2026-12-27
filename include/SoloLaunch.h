@@ -12,4 +12,7 @@ bool startTrainingClient();
 
 // And for Direct, once the saved host has answered: a client that joins it
 // (--direct <address>, address as "host" or "host:port").
-bool startDirectClient(const std::string& address);
+// `password`: for a host that has one. It reaches the new client through its
+// environment, not its arguments.
+bool startDirectClient(const std::string& address,
+                       const std::string& password = std::string());

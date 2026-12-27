@@ -25,7 +25,10 @@ invite to their Tailscale network and the address of their server.
    Double-click "Client.exe". If Windows says "Windows protected your PC":
    click "More info", then "Run anyway". The build is not signed.
 
-   Press any key at the title screen. On the home screen open "Settings".
+   Press any key at the title screen. The first time, the opening plays and
+   you start the tutorial as Wade. Play it, or press Esc and click "Leave to
+   Main Menu". (Every launch opens this way until you win that run.)
+   On the home screen open "Settings".
    Under "Direct", click the "Host address" box and type the address the
    host gave you (for example 100.101.102.103, or the host's machine name,
    like my-host), then press Enter. It is saved: you do not type it again,
@@ -43,6 +46,10 @@ invite to their Tailscale network and the address of their server.
    one lobby. Pick a character with a green frame and lock in. The run
    starts by itself when four players have locked in; until then the screen
    says how many are still needed.
+
+   If the host has a password, a box asks for it. Type it and press Enter.
+   If it is wrong the box comes back; you do not have to restart the game.
+   A password needs a keyboard: a controller cannot type it.
 
    If the host does not answer, a line under the modes says so: check the
    address in Settings, start the host, then pick Direct again. You do not

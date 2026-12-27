@@ -30,7 +30,7 @@ struct Rig {
   WadePilot::Sense sense;
   Player me;
   std::unordered_map<uint32_t, Enemy> enemies;
-  std::vector<int> pressed;  // the slots pressed, in order
+  std::vector<int> pressed;        // the slots pressed, in order
   std::vector<std::string> rules;  // the rule the pilot named for each
   std::vector<float> pressedAt;
   float nowMs = 0.0f;
@@ -101,8 +101,8 @@ struct Rig {
       case sSW:
         // The Cross has no cooldown; the Body Cross keeps its own, and
         // neither touches the other's.
-        setCd(slot, slot == sW ? W::CROSS_COOLDOWN_MS
-                               : W::BODY_CROSS_COOLDOWN_MS);
+        setCd(slot,
+              slot == sW ? W::CROSS_COOLDOWN_MS : W::BODY_CROSS_COOLDOWN_MS);
         gasCost(W::CROSS_GAS);
         break;
       case sE:
@@ -359,8 +359,8 @@ void test_StoolAvoidsTwoCrosses() {
   std::cout << "  ok: takes a call he can land\n";
 }
 
-// With 2-3-2 or 2-1B-2 as the call he throws all of it, and with no
-// Footwork charges to stretch the window: the Cross has no cooldown.
+// With 2-3-2 or 2-1B-2 as the call he throws all of it: the Cross has no
+// cooldown.
 void test_ThrowsTheTwoCrossCalls() {
   struct Case {
     WadeCall call;
@@ -370,24 +370,49 @@ void test_ThrowsTheTwoCrossCalls() {
                         {WadeCall::TwoBodyTwo, {sW, sSQ, sW}}};
   for (const Case& c : cases) {
     Rig r;
-    r.me.kitCounter[0] = 0;  // no steps
     r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, c.call, 3);
     Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
     r.run(3000.0f, &t);
     std::vector<int> punches;
-    std::vector<float> at;
     for (size_t i = 0; i < r.pressed.size(); i++)
-      if (isPunch(r.pressed[i])) {
-        punches.push_back(r.pressed[i]);
-        at.push_back(r.pressedAt[i]);
-      }
+      if (isPunch(r.pressed[i])) punches.push_back(r.pressed[i]);
     assert(punches.size() >= 3);
     for (int i = 0; i < 3; i++) assert(punches[i] == c.seq[i]);
-    // Each inside the combo window of the last.
-    assert(at[1] - at[0] <= W::COMBO_WINDOW_MS);
-    assert(at[2] - at[1] <= W::COMBO_WINDOW_MS);
   }
-  std::cout << "  ok: throws 2-3-2 and 2-1B-2 through, no step needed\n";
+  std::cout << "  ok: throws 2-3-2 and 2-1B-2 through\n";
+}
+
+// Parked where the Jab reaches and the Cross does not: he walks in for it and
+// finishes, instead of standing there with the combination half thrown.
+void test_WalksInForTheNextPunch() {
+  Rig r;
+  r.setCalls(WadeCall::OneTwoThree, WadeCall::BodyBody, WadeCall::TwoBodyTwo,
+             1);
+  Enemy& t = r.foe(10, 14.0f + 98.0f, 0.0f, 1500.0f);
+  for (int i = 0; i < 180; i++) {
+    r.tick(&t);
+    r.me.x += r.last.moveX / 127.0f * 4.0f;  // his walk
+  }
+  std::vector<int> punches;
+  for (int slot : r.pressed)
+    if (isPunch(slot)) punches.push_back(slot);
+  assert(punches.size() >= 3);
+  assert(punches[0] == sQ && punches[1] == sW && punches[2] == sE);
+  // Above it on the screen, out of reach of every punch: he still walks in.
+  Rig above;
+  Enemy& low = above.foe(10, 0.0f, 85.0f, 1500.0f);
+  above.me.kitCounter[0] = 0;  // no steps
+  above.tick(&low);
+  assert(above.last.moveY > 0 && above.pressed.empty());
+  // Not while he is walking out of something.
+  Rig out;
+  out.setCalls(WadeCall::TwoThreeTwo, WadeCall::BodyBody, WadeCall::TwoBodyTwo,
+               1);
+  Enemy& far = out.foe(10, 14.0f + 98.0f, 0.0f, 1500.0f);
+  out.sense.leaving = true;
+  out.tick(&far);
+  assert(out.last.moveX == 0);
+  std::cout << "  ok: walks in for the next punch\n";
 }
 
 // The corner: between pulls when the party waits, never with something on him.
@@ -625,6 +650,39 @@ void test_StepsOutOfDanger() {
   std::cout << "  ok: Footwork out of danger, toward the way out\n";
 }
 
+// The log: every tick has one reason, and every press is answered.
+void test_LogAddsUp() {
+  using Why = WadePilot::Why;
+  auto ms = [](const Rig& r, Why why) {
+    return r.pilot.log().whyMs[static_cast<size_t>(why)];
+  };
+  Rig r;
+  r.setCalls(WadeCall::OneOneTwo, WadeCall::BodyBody, WadeCall::TwoThreeTwo, 1);
+  Enemy& t = r.foe(10, 70.0f, 0.0f, 1500.0f);
+  r.run(6000.0f, &t);
+  const WadePilot::Log& log = r.pilot.log();
+  float total = 0.0f;
+  for (float v : log.whyMs) total += v;
+  assert(std::abs(total - r.nowMs) < 1.0f);
+  assert(ms(r, Why::Punching) > 0.0f && ms(r, Why::OutOfRange) == 0.0f);
+  assert(log.presses > 0 && log.refused == 0 && log.miscounted == 0);
+  assert(log.presses - log.thrown <= 1);  // the last may be unanswered
+  assert(log.callsTried >= 1 && log.callsDone >= 1);
+  assert(log.callsDone <= log.callsTried);
+  // Too far away, on the stool: each has its own reason.
+  Rig far;
+  Enemy& away = far.foe(10, 600.0f, 0.0f, 1500.0f);
+  far.me.kitCounter[0] = 0;
+  far.run(1000.0f, &away);
+  assert(ms(far, Why::OutOfRange) > 900.0f);
+  Rig stool;
+  Enemy& near = stool.foe(10, 70.0f, 0.0f, 1500.0f);
+  stool.me.kitMode |= WADE_SITTING_BIT;
+  stool.run(1000.0f, &near);
+  assert(ms(stool, Why::Stool) > 900.0f);
+  std::cout << "  ok: the log adds up\n";
+}
+
 }  // namespace
 
 int main() {
@@ -635,6 +693,7 @@ int main() {
   test_LiverShotOnlyByItsRules();
   test_StoolAvoidsTwoCrosses();
   test_ThrowsTheTwoCrossCalls();
+  test_WalksInForTheNextPunch();
   test_CornerOnlyWhenSafe();
   test_StoolAndCanvas();
   test_SlipThenCounter();
@@ -644,6 +703,7 @@ int main() {
   test_FinalRoundOnABoss();
   test_FinalRoundSpendsMomentum();
   test_StepsOutOfDanger();
+  test_LogAddsUp();
   std::cout << "All Wade pilot tests passed\n";
   return 0;
 }

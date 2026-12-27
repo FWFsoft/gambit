@@ -42,6 +42,7 @@
 #include "AbilitySystem.h"
 #include "CollisionSystem.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "Logger.h"
 
@@ -451,7 +452,7 @@ bool EnemySystem::updateColossus(Enemy& e,
   bool breathing = false;
   for (const Enemy::Boss::Tell& t : b.tells) breathing |= t.kind == 22;
   if (b.breathMs <= 0.0f && target && !breathing &&
-      std::hypot(target->x - e.x, target->y - e.y) <=
+      Ground::dist(e.x, e.y, target->x, target->y) <=
           Inst::COL_BREATH_RANGE + 60.0f) {
     b.breathMs = Inst::COL_BREATH_EVERY_MS;
     const float dx = target->x - e.x, dy = target->y - e.y;
@@ -482,7 +483,10 @@ void EnemySystem::moveWhirls(Enemy& e,
   const bool tick = b.whirlTickMs <= 0.0f;
   if (tick) b.whirlTickMs = 500.0f;
   std::uniform_real_distribution<float> spin(0.0f, TAU);
-  const float reach = radius + Arena::Tuning::PLAYER_RADIUS * 0.5f;
+  auto caught = [&](const Enemy::Boss::Whirl& w, const Player& p) {
+    return alive(p) && Ground::inCircle(w.x, w.y, radius, p.x, p.y,
+                                        Arena::Tuning::PLAYER_RADIUS * 0.5f);
+  };
   for (Enemy::Boss::Whirl& w : b.whirls) {
     const float step = speed * deltaTime / 1000.0f;
     const float nx = w.x + w.dirX * step, ny = w.y + w.dirY * step;
@@ -507,13 +511,13 @@ void EnemySystem::moveWhirls(Enemy& e,
     shape.radius = radius;
     bool anyone = false;
     for (auto& [id, p] : players) {
-      if (alive(p) && std::hypot(p.x - w.x, p.y - w.y) <= reach) anyone = true;
+      if (caught(w, p)) anyone = true;
     }
     if (!anyone) continue;
     HealthLedger::DangerScope danger(
         noteBossDanger(e, mechanic, shape, 0.0f, 0, false));
     for (auto& [id, p] : players) {
-      if (!alive(p) || std::hypot(p.x - w.x, p.y - w.y) > reach) continue;
+      if (!caught(w, p)) continue;
       combat->damagePlayer(p, damage * damageMultiplier, e.id, DamageFlag::Dot);
       b.cleaverTicks++;
     }
@@ -584,9 +588,9 @@ bool EnemySystem::updateAltarFiend(
       landed = true;
       std::vector<Player*> in;
       for (auto& [id, p] : players) {
-        if (alive(p) && std::hypot(p.x - c.x, p.y - c.y) <=
-                            Inst::ALT_RITE_RADIUS +
-                                Arena::Tuning::PLAYER_RADIUS * 0.5f) {
+        if (alive(p) &&
+            Ground::inCircle(c.x, c.y, Inst::ALT_RITE_RADIUS, p.x, p.y,
+                             Arena::Tuning::PLAYER_RADIUS * 0.5f)) {
           in.push_back(&p);
         }
       }
@@ -634,9 +638,9 @@ bool EnemySystem::updateAltarFiend(
             1.0f - std::max(0.0f, c.lifeMs) / Inst::ALT_RITE_WINDUP_MS;
         const Player* blocker = nullptr;
         for (const auto& [id, p] : players) {
-          if (alive(p) && std::hypot(p.x - c.x, p.y - c.y) <=
-                              Inst::ALT_RITE_RADIUS +
-                                  Arena::Tuning::PLAYER_RADIUS * 0.5f) {
+          if (alive(p) &&
+              Ground::inCircle(c.x, c.y, Inst::ALT_RITE_RADIUS, p.x, p.y,
+                               Arena::Tuning::PLAYER_RADIUS * 0.5f)) {
             blocker = &p;
             break;
           }
@@ -1312,8 +1316,8 @@ bool EnemySystem::updateJuggernaut(Enemy& e,
     Player* soaker = nullptr;
     for (auto& [id, p] : players) {
       if (!alive(p)) continue;
-      if (std::hypot(p.x - c.x, p.y - c.y) <=
-          Inst::JUG_CELL_RADIUS + Arena::Tuning::PLAYER_RADIUS * 0.5f) {
+      if (Ground::inCircle(c.x, c.y, Inst::JUG_CELL_RADIUS, p.x, p.y,
+                           Arena::Tuning::PLAYER_RADIUS * 0.5f)) {
         soaker = &p;
         break;
       }

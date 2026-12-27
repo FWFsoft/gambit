@@ -44,7 +44,19 @@ class NetworkClient {
   // The connection dropped under us (the server went away or timed us
   // out). Set by run(); a new connection clears it.
   bool connectionLost() const { return lost; }
+  // The host password (PasswordAuth.h): set before connect, kept for the
+  // reconnects. authProblem says why a host turned this client away.
+  void setPassword(const std::string& password) {
+    if (transport) transport->setPassword(password);
+  }
+  PasswordAuth::Problem authProblem() const {
+    return transport ? transport->authProblem() : PasswordAuth::Problem::None;
+  }
   bool isConnected() const { return transport && transport->isConnected(); }
+  // Call now and then during long work outside run() (INetworkTransport).
+  void keepAlive() {
+    if (transport) transport->keepAlive();
+  }
 
   // Come back after a drop, in two parts so the window stays live: begin
   // starts a fresh connection (false: it failed at once; `waitMs` bounds

@@ -15,7 +15,7 @@ open questions. The source is `docs/design/CHARACTER_CONCEPTS.md`.
 | [Eliana](DECISIONS.md#2026-11-29-proposed-kit-eliana-i1-issue-114) | Winger | Weakens the pack so the crew's hits heal her; a totem she gives away, then follows | Warden (the totem's heal pulse) | M | Is a teleport of up to 1400 px to the totem too much mobility for a Winger? |
 | [Stitches](DECISIONS.md#2026-11-29-proposed-kit-stitches-i1-issue-114) | Winger | A field medic who takes the crew's Wound on himself as fuel | Warden (heals on every hit); the future Bruiser | S | Is putting Wound on allies acceptable when every heal is a net gain? |
 | [Lilith](DECISIONS.md#2026-11-29-proposed-kit-lilith-i1-issue-114) | Winger | Allies heal by hurting debuffed enemies; healed enemies are Cursed; snapping her bond Corrupts a pack | Warden; backup for Channeler | M | Is dropping Wound on enemies (a Winger may deal no damage) acceptable? |
-| [MILES](DECISIONS.md#2026-11-29-proposed-kit-miles-i1-issue-114) | Winger | Pings enemies to bank Mend, then uploads into an ally anywhere to deliver it, doubled | Channeler (backup); Warden only if Mend frees prisoners | L | Is a global jump acceptable for a Winger, given the mobility limits? |
+| [MILES](DECISIONS.md#2026-11-29-proposed-kit-miles-i1-issue-114) | Winger | *Replaced by [miles-kit.md](miles-kit.md).* Pings enemies to bank Mend, then uploads into an ally anywhere to deliver it, doubled | Channeler (backup); Warden only if Mend frees prisoners | L | Is a global jump acceptable for a Winger, given the mobility limits? |
 
 ## Answers from a human (2026-11-29)
 

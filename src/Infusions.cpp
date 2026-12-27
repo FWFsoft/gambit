@@ -1,3 +1,4 @@
+#include "Ground.h"
 #include "Infusions.h"
 
 #include <algorithm>
@@ -107,7 +108,7 @@ bool inOwnZone(AbilitySystem& sys, const Player& player, VfxTheme theme,
         zone.variant != variant || zone.fromEnemy) {
       continue;
     }
-    if (std::hypot(zone.x - player.x, zone.y - player.y) <= zone.radius) {
+    if (Ground::dist(zone.x, zone.y, player.x, player.y) <= zone.radius) {
       return true;
     }
   }
@@ -207,6 +208,15 @@ int distinctBuffs(AbilitySystem& sys, const Player& player) {
   return count;
 }
 using TT::HYBRID_VIGOR_MAX_BUFFS;
+
+// Hybrid Vigor's count: genera in the suit plus buffs on you (up to
+// HYBRID_VIGOR_MAX_BUFFS), at most the limit in force (--hv-max in ArenaSim).
+int hybridVigorMaxCount = TT::HYBRID_VIGOR_MAX_COUNT;
+int hybridVigorCount(AbilitySystem& sys, const Player& player) {
+  return std::min(hybridVigorMaxCount,
+                  distinctGenera(player) +
+                      std::min(HYBRID_VIGOR_MAX_BUFFS, distinctBuffs(sys, player)));
+}
 
 // Hold `type` at `stacks` or more for `durationMs`: tops it up without
 // stacking past it, and refreshes it (a pulse every tick must not climb).
@@ -561,7 +571,7 @@ void carrier(AbilitySystem& sys, const std::vector<uint32_t>& ids, float x,
     float fromX = from->x, fromY = from->y;
     uint32_t nearest = 0;
     float best = CARRIER_REACH;
-    sys.enemiesInCircle(fromX, fromY, CARRIER_REACH, [&](Enemy& other) {
+    sys.enemiesNear(fromX, fromY, CARRIER_REACH, [&](Enemy& other) {
       if (std::hypot(other.x - x, other.y - y) <= radius) return;  // inside
       float d = std::hypot(other.x - fromX, other.y - fromY);
       if (d < best) {
@@ -922,6 +932,11 @@ void crownThrone(AbilitySystem& sys, Player& wearer, float dtMs) {
 
 namespace Infusions {
 
+void setHybridVigorMaxCount(int count) {
+  assert(count >= 1);
+  hybridVigorMaxCount = count;
+}
+
 // ---------------------------------------------------------------------------
 // Loadout
 // ---------------------------------------------------------------------------
@@ -1144,7 +1159,7 @@ void onEnemyDebuffed(AbilitySystem& sys, Enemy& enemy, EffectType type,
   uint32_t enemyId = enemy.id;
   float ex = enemy.x, ey = enemy.y;
   std::vector<uint32_t> linked;
-  sys.enemiesInCircle(ex, ey, OVERMIND_REACH, [&](Enemy& other) {
+  sys.enemiesNear(ex, ey, OVERMIND_REACH, [&](Enemy& other) {
     if (other.id != enemyId && other.overmindGroup == group &&
         sys.nowMs() < other.overmindUntilMs &&
         static_cast<int>(linked.size()) < OVERMIND_MAX_LINKED) {
@@ -1172,8 +1187,7 @@ float damageMultiplier(AbilitySystem& sys, const Player& player,
     mult += TT::PUREBRED_PER_INFUSION * slottedOfGenus(player, player.coreGenus);
   }
   if (player.hasTalent(Talent::HybridVigor)) {
-    mult += TT::HYBRID_VIGOR_PER_GENUS * (distinctGenera(player) +
-                     std::min(HYBRID_VIGOR_MAX_BUFFS, distinctBuffs(sys, player)));
+    mult += TT::HYBRID_VIGOR_PER_GENUS * hybridVigorCount(sys, player);
   }
   if (player.hasTalent(Talent::Momentum)) {
     // Momentum: speed above base is damage. Read from what moves you now:
@@ -1284,7 +1298,7 @@ void onHitEnemy(AbilitySystem& sys, Player& player, Enemy& enemy, float damage,
     uint32_t group = still->overmindGroup;
     uint32_t playerId = player.id;
     std::vector<uint32_t> linked;
-    sys.enemiesInCircle(sx, sy, OVERMIND_REACH, [&](Enemy& other) {
+    sys.enemiesNear(sx, sy, OVERMIND_REACH, [&](Enemy& other) {
       if (other.id != enemyId && other.overmindGroup == group &&
           sys.nowMs() < other.overmindUntilMs &&
           static_cast<int>(linked.size()) < OVERMIND_MAX_LINKED) {
@@ -1335,9 +1349,7 @@ float onPlayerDamaged(AbilitySystem& sys, Player& player, float damage,
   float reduction = 0.0f;
   if (player.hasTalent(Talent::Plating)) reduction += TT::PLATING_REDUCTION;
   if (player.hasTalent(Talent::HybridVigor)) {
-    reduction += TT::HYBRID_VIGOR_PER_GENUS * (distinctGenera(player) +
-                          std::min(HYBRID_VIGOR_MAX_BUFFS,
-                                   distinctBuffs(sys, player)));
+    reduction += TT::HYBRID_VIGOR_PER_GENUS * hybridVigorCount(sys, player);
   }
   bool guarded = false;
   forAllies(sys, player, TT::GUARDIAN_RADIUS, [&](Player& ally) {
@@ -1569,7 +1581,7 @@ void onEnemyDied(AbilitySystem& sys, const Enemy& enemy, uint32_t killerId) {
       for (int jump = 0; jump < 2; jump++) {
         Enemy* next = nullptr;
         float best = 250.0f;
-        sys.enemiesInCircle(ex, ey, 250.0f, [&](Enemy& other) {
+        sys.enemiesNear(ex, ey, 250.0f, [&](Enemy& other) {
           if (other.id == deadId) return;
           if (sys.effects().getEnemyEffects(other.id).getStacks(
                   EffectType::Poison) >= stacks) {
@@ -1926,7 +1938,7 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
     pulse -= dtMs;
     if (moving && pulse <= 0.0f) {
       int touched = 0;
-      sys.enemiesInCircle(player.x, player.y, 60.0f, [&](Enemy& enemy) {
+      sys.enemiesNear(player.x, player.y, 60.0f, [&](Enemy& enemy) {
         sys.applyToEnemy(enemy, EffectType::Poison, 1, playerId);
         touched++;
       });
@@ -1942,7 +1954,7 @@ void tick(AbilitySystem& sys, Player& player, float dtMs) {
     pulse -= dtMs;
     if (pulse <= 0.0f) {
       pulse = 500.0f;
-      sys.enemiesInCircle(
+      sys.enemiesNear(
           player.x, player.y, Arena::Tuning::PLAYER_RADIUS + 12.0f,
           [&](Enemy& enemy) {
             sys.fxRing(enemy.x, enemy.y, 28.0f, VfxTheme::Psychic);
@@ -2122,7 +2134,7 @@ void onDisplaced(AbilitySystem& sys, Player& player, Enemy& enemy) {
         if (!carrier) return;
         float cx = carrier->x, cy = carrier->y;
         std::vector<uint32_t> touched;
-        s->enemiesInCircle(cx, cy, carrier->radius + GATHER_REACH,
+        s->enemiesNear(cx, cy, carrier->radius + GATHER_REACH,
                            [&](Enemy& other) {
                              if (other.id == enemyId) return;
                              if (std::find(swept->begin(), swept->end(),

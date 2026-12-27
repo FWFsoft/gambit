@@ -396,6 +396,10 @@ Every run's JSON (`metricsVersion` 5) has:
   ever nonzero. Each slot's column sums to that ability's total.
 - `events`: pull start and end, every press, cast stop, poise break,
   kick (hard or soft) and death, with time, hero and detail.
+- `hits`: every hit a hero landed, column by column: `tick`, `pull`,
+  `hero` (a player id; `hits.heroes` maps ids to names), `slot`, `enemy`, `boss`, `applied`
+  (health removed) and `full` (before overkill). Use it to count the
+  targets one cast hit. `bundle.py` leaves it out of the viewer page.
 - `balance`: the ledger check above, per hero.
 - `events` also holds a `cast` for every cast (start `t`, `dur`, and
   `detail`: `landed`, or why it stopped) and a `channel` for every held
@@ -446,6 +450,35 @@ Wade's procs, finishers and corner combos (Dec 23):
 | `liver.stacksCashed`, `liver.stacksLeft` | Worn Down stacks a Liver Shot cashed, and the stacks the Body Cross proc left behind |
 
 His pilot names a rule on every press; the finisher rules start with `finisher:` (`proc`, `max damage (...)`, `overcap (...)`).
+
+Wade's (punches: `paw`, `jab`, `cross`, `hook`, `bodyJab`, `bodyCross`,
+`liver`, `power`):
+
+| Key | What |
+| --- | --- |
+| `hit.<punch>` | punches that hit (every punch needs a target) |
+| `whiff.power`, `whiff.paw` | Power Shots whose target died in the wind-up, and autos whose target was gone |
+| `punch.noTarget` | punch presses refused for want of a target in reach |
+| `hook.enemiesHit` | enemies hit by hooks, summed |
+| `liver.empty` | Liver Shots with no Worn Down to cash |
+| `gas.spent`, `gas.fullSeconds` | gas paid, and seconds at full gas (regen wasted) |
+| `corner.stoolSeconds`, `count.downSeconds` | seconds on the stool, and on the canvas |
+| `round.secondsAtSit`, `round.fatigueAtSit` | the round's combat seconds and his tiredness when he sat, summed over sits |
+| `round.fatigueSeconds` | tiredness (0 to 1) summed over the fight's seconds |
+
+What his CPU pilot was thinking is in the same `kit` table (`WadePilot::Log`;
+absent when a person plays):
+
+| Key | What |
+| --- | --- |
+| `pilot.why.<reason>` | seconds by the reason he pressed no punch that tick: `recovering`, `defending`, `moving`, `outOfRange`, `noTarget`, `cooldown`, `gasEmpty` (cannot pay the next punch), `gasSaving` (can pay it, but not the whole combination), `stool`, `canvas`; `punching` is the ticks he pressed one |
+| `pilot.callsTried`, `.callsDone`, `.combosTried`, `.combosDone` | called combinations and his own, started and finished by his count (`combo.called` is the kit's) |
+| `pilot.callDropped.<reason>`, `pilot.comboDropped.<reason>` | why he gave one up (`counter`, `power` and `liver` stay 0 since the Dec 23 finishers: a finisher breaks no combination) |
+| `pilot.presses`, `.thrown`, `.refused` | punches pressed, and how he booked them |
+| `pilot.miscounted` | of `thrown`, the ones that started neither their cooldown nor the GCD (only the free jab's action lock): the server had refused them |
+
+`python3 tools/sim_charts/wade_report.py wade/s*.json --vs mina/s*.json`
+prints all of it, one column a seed.
 
 Poise breaks and Shatter, booked to the breaker (Zephyr, mostly):
 
@@ -508,7 +541,9 @@ corner combos laid out as tables) the batch's totals beside the run's own.
 
 `--metrics FILE` writes the run: `pulls` (result, time, deaths, volleys),
 `pullHeroes` (each attempt's per-hero DPS, HPS, TPS, PPS, mitigation and
-amp per second alive), `enemyControl` (engaged, immune, hard CC and
+amp per second alive; `firstDamage`, the second of the pull his first
+damage landed, -1 for never; Wade's `stool` seconds and `stoolAtOpen`,
+whether he sat when the crew's first damage landed), `enemyControl` (engaged, immune, hard CC and
 silence seconds, debuff seconds), `heroes` (totals, `mitigatedOnMe`,
 `ampByKind`, `ccTakenBy`, `castStops`, `buffUptime`, `gaveHeroes`,
 `gaveEnemies`, `signals`, and `abilities` with every ledger field per

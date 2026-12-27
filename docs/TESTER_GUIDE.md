@@ -44,7 +44,10 @@ pointer.
 1. Double-click `Client.exe`. If Windows says **Windows protected your PC**,
    click **More info**, then **Run anyway**. The build is not signed. A black
    console window opens behind the game. Leave it open.
-2. At the title screen, press any key. You should see the home screen with the
+2. At the title screen, press any key. The first time, the opening plays and
+   you start the tutorial as Wade: play it, or press Esc and click **Leave to
+   Main Menu**. (Every launch opens this way until you win that run.) You
+   should see the home screen with the
    tiles **Play**, **Solo with AI**, **Heroes**, **Settings** and **Shop**.
 3. Click **Settings**. Find **Direct** and the box **Host address**.
 4. Click the box, type **[HOST ADDRESS]** (for example `100.64.0.10`), and

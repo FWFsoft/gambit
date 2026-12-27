@@ -8,13 +8,14 @@
 #include <vector>
 
 #include "ArenaClient.h"
+#include "ArenaDraw.h"
 #include "Camera.h"
 #include "EffectVisuals.h"
 #include "FogOfWar.h"
 #include "MeterLayout.h"
+#include "PlayerProfile.h"
 #include "PresentationLayer.h"
 #include "TerrainGrid.h"
-#include "ArenaDraw.h"
 
 struct CollisionShape;
 struct ClientObjective;
@@ -175,6 +176,15 @@ class ArenaView {
     float since = -100.0f;
   };
   std::unordered_map<uint32_t, WadeView> wadeViews;
+  // Judas: which way the cut in hand will go, and when he last released one.
+  struct JudasView {
+    uint32_t castCount = 0;
+    uint8_t mode = 0;  // last frame's kitMode and kitMeter
+    uint8_t meter = 0;
+    float dirX = 0.0f, dirY = 0.0f;
+    float drawAt = -100.0f;
+  };
+  std::unordered_map<uint32_t, JudasView> judasViews;
   void updateGravonView(const PlayerState& state);
   // The blade alone: stuck in the floor (direction < 0) or on a carrier's
   // back facing `direction`.
@@ -216,23 +226,23 @@ class ArenaView {
   // along (dx, dy) by `elapsed` seconds, or sits still when elapsed < 0.
   void drawMinaBomb(ImDrawList* dl, ImVec2 centre, float radius, bool big,
                     float dx, float dy, float elapsed);
-  void drawThrownChain(ImDrawList* dl, ImVec2 origin, float angle,
-                       float radius, float fade);
+  void drawThrownChain(ImDrawList* dl, ImVec2 origin, float angle, float radius,
+                       float fade);
   void drawMoltenShockwave(ImDrawList* dl, ImVec2 origin, float dirX,
                            float dirY, float length, float halfWidth, float t,
                            uint32_t seed);
   void drawActorFrame(ImDrawList* dl, const ActorSheet& sheet,
                       const ActorAnim& anim, int direction, float elapsed,
-                      ImVec2 feet, float scale, unsigned int tint, bool hold = true,
-                      int forcedFrame = -1, float rotation = 0.0f,
-                      bool castShadow = false, unsigned int light = 0,
-                      unsigned int outline = 0);
+                      ImVec2 feet, float scale, unsigned int tint,
+                      bool hold = true, int forcedFrame = -1,
+                      float rotation = 0.0f, bool castShadow = false,
+                      unsigned int light = 0, unsigned int outline = 0);
 
   // Fog of war (FogOfWar.h): shared crew sight. The model is rebuilt each
   // frame; drawFog lays it over the finished world.
   std::unique_ptr<FogOfWar> fog;
   unsigned int fogTexture = 0;
-  bool fogEnabled = true;    // F3 turns it off, for comparisons
+  bool fogEnabled = true;  // F3 turns it off, for comparisons
   bool fogWasInLobby = false;
   void collectSight(std::vector<FogOfWar::Source>& out) const;
   void updateFog();
@@ -264,14 +274,15 @@ class ArenaView {
   bool renderEnding();
   void drawExit(ImDrawList* dl);
   void drawExitOnMinimap(ImDrawList* dl);
+  void resolveSceneFirst(ImDrawList* dl);
   void drawIntroSpace(ImDrawList* dl, float elapsed);
   void drawIntroSkip(ImDrawList* dl, float elapsed, float dt);
   unsigned int introGlow();
 
   // HUD state
-  int selectedGenus = 0;        // infusion item picked in the suit screen
-  int selectedPart = 0;         // (genus 0 = none)
-  int selectedGrade = 1;        // Arena::GRADE_*
+  int selectedGenus = 0;  // infusion item picked in the suit screen
+  int selectedPart = 0;   // (genus 0 = none)
+  int selectedGrade = 1;  // Arena::GRADE_*
   // An Exalted slot waiting for the player to confirm Ascension: the node
   // (Arena::CORE_NODE for the core; -1 = none) and the item.
   int pendingAscendNode = -1;
@@ -304,7 +315,7 @@ class ArenaView {
   float lastPickupBanner = -100.0f;
   Arena::Genus pickupFlashGenus = Arena::Genus::None;
   void onLocalPickup(uint32_t itemId);
-  bool effectLab = false;       // F12: number keys drive effect verbs
+  bool effectLab = false;  // F12: number keys drive effect verbs
   void drawEffectLabPanel();
   void drawTrainingMeter();
   void drawTrainingDummy(ImDrawList* dl, const ArenaClient::EnemyView& view,
@@ -316,10 +327,17 @@ class ArenaView {
   // minimap do not.
   static bool trainingRoom;
 
+ public:
+  // Call every frame of the title; after the press, render() carries on.
+  void preload();
+
  private:
   float timeSeconds = 0.0f;
 
   void loadManifest();
+  // First boot: the title loads the match's sprites while it is up, so the
+  // press rolls into the crash, and the crash into play, without a stop.
+  bool preloading = false;
   const EnemySprite* enemySprite(Arena::EnemyKind kind);
 
   // World
@@ -385,11 +403,26 @@ class ArenaView {
   // Alpha for a tall thing covering the screen box (left..right, top..bottom)
   // whose front edge is at world y `frontY`: 0.28 (a ghost) if any hero
   // stands behind it, else 1. Heroes must never vanish (Clarity).
-  float ghostAlpha(float left, float right, float top, float bottom, float frontY) const;
+  float ghostAlpha(float left, float right, float top, float bottom,
+                   float frontY) const;
   void drawLandmark(ImDrawList* dl, const MapProp& prop, uint32_t seed);
   // Instance 0's set pieces (docs/design/INSTANCE0_NARRATIVE.md): burn
   // barrels, hull plates, scrap heaps... False if `prop` is none of them.
   bool drawSetPiece(ImDrawList* dl, const MapProp& prop, uint32_t seed);
+  // LookStudy "rooms" (RoomsStudy.cpp): walls, arches, steps and dressing.
+  static bool roomsOn();
+  struct RoomLight {
+    float x, y, radius;
+    ArenaDraw::Rgb colour;
+    float strength;
+  };
+  std::vector<RoomLight> roomLights;
+  void lightRooms();
+  ArenaDraw::Rgb roomLight(float x, float y) const;
+  int roomParts(const MapProp& prop) const;
+  float roomDepth(const MapProp& prop, int part) const;
+  bool drawRoomPiece(ImDrawList* dl, const MapProp& prop, uint32_t seed,
+                     int part);
   // The light a place casts on what the crew can see: the map's "ambient"
   // props (Instance 0's segments) blended at (x, y). Writes the colour and
   // a strength scale; false where no ambient prop reaches (the planet).
@@ -402,8 +435,9 @@ class ArenaView {
   // still standing (what opens it).
   void drawDoor(ImDrawList* dl, const CollisionShape& door, int index);
   void drawDistant(ImDrawList* dl);
-  void sceneryLights(const std::function<void(float, float, float,
-                                              ArenaDraw::Rgb, float)>& add) const;
+  void sceneryLights(
+      const std::function<void(float, float, float, ArenaDraw::Rgb, float)>&
+          add) const;
 
   // A terrain rock: an inked block standing on its footprint.
   void drawRock(ImDrawList* dl, const CollisionShape& rock, bool inReach,
@@ -429,6 +463,7 @@ class ArenaView {
   bool plateTargetIsEnemy = true;
   std::unordered_map<uint8_t, float> plateEffectMs;
   void drawStatusBar();
+  void drawScrapTracker();
   void drawInstanceBar();  // an instance run (INSTANCE_0.md)
   void drawScoreboard(bool expanded);
   // Live meters under the scoreboard (MeterBook.h). Each window shows one
@@ -451,18 +486,21 @@ class ArenaView {
       {1, Meters::Stat::Damage, Meters::Segment::Current},
       {2, Meters::Stat::Healing, Meters::Segment::Current}};
   uint32_t nextMeterWindowId = 3;
-  // Keeping the layout between launches (MeterLayout.h). An empty path
-  // keeps nothing (the browser, test and demo runs).
+  // Keeping the layout between launches, in the player profile
+  // (PlayerProfile.h). A store with no path keeps nothing on disk (test and
+  // demo runs).
  public:
-  // Reads the saved layout from `path` (the default stays if there is none
-  // or it is damaged) and keeps it up to date from now on.
-  void useMeterLayoutFile(const std::string& path);
+  // Takes the saved layout from the profile (the default stays if it has
+  // none) and keeps the profile up to date from now on. `legacyPath`, if
+  // given and the profile is new, is the old meter_layout file, imported once.
+  void useMeterLayout(PlayerProfile::Store* store,
+                      const std::string& legacyPath = "");
   // Writes a layout change that has not been written yet.
   void flushMeterLayout();
   ~ArenaView();
 
  private:
-  std::string meterLayoutPath;
+  PlayerProfile::Store* profileStore = nullptr;
   std::string meterLayoutSeen;   // last frame's layout text
   std::string meterLayoutSaved;  // what the file holds
   double meterLayoutChangedAt = 0.0;
@@ -510,6 +548,9 @@ class ArenaView {
   // Overhead layer: rolling damage / heal counters by each hero, and
   // Lifeline's channel bar on the bond.
   void drawCrewOverhead(ImDrawList* dl);
+  // The Worn Down on the enemy a Wade at (x, y) is fighting: the one under
+  // the cursor, else the one selected, else the most on any close by.
+  int wadeTargetStacks(float x, float y) const;
   // Where the crew frames were drawn this frame (top-left, bottom-right) so
   // other HUD pieces can stay clear; empty when none were drawn.
   float crewFramesBottom = 0.0f;

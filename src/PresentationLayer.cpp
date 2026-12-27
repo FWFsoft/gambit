@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstdint>
 
+#include "Letterbox.h"
 #include "Logger.h"
+#include "LookStudy.h"
 #include "OpenGLUtils.h"
 #include "ShaderCompat.h"
 #include "config/LookConfig.h"
@@ -16,8 +18,7 @@ namespace Look = Config::Look;
 namespace {
 
 // One triangle that covers the screen; no vertex buffer needed.
-const char* fullscreenVertexShader =
-    GAMBIT_GLSL_VERSION
+const char* fullscreenVertexShader = GAMBIT_GLSL_VERSION
     R"(
 out vec2 vUv;
 void main() {
@@ -28,8 +29,7 @@ void main() {
 )";
 
 // Light pools: additive radial falloff, (1 - d)^2 as in the style frame.
-const char* poolVertexShader =
-    GAMBIT_GLSL_VERSION
+const char* poolVertexShader = GAMBIT_GLSL_VERSION
     R"(
 layout (location = 0) in vec2 aPos;
 layout (location = 1) in vec2 aUv;
@@ -43,9 +43,7 @@ void main() {
 }
 )";
 
-const char* poolFragmentShader =
-    GAMBIT_GLSL_VERSION
-    GAMBIT_GLSL_PRECISION_HIGH
+const char* poolFragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 vUv;
 in vec3 vColor;
@@ -59,8 +57,7 @@ void main() {
 // Bloom source: what was drawn as light (scene alpha is the emissive mask),
 // box-filtered down, with a soft threshold.
 const char* brightFragmentShader =
-    GAMBIT_GLSL_VERSION
-    GAMBIT_GLSL_PRECISION_HIGH
+    GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 vUv;
 out vec4 FragColor;
@@ -82,9 +79,7 @@ void main() {
 )";
 
 // Separable 9-tap gaussian in 5 bilinear samples.
-const char* blurFragmentShader =
-    GAMBIT_GLSL_VERSION
-    GAMBIT_GLSL_PRECISION_HIGH
+const char* blurFragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 vUv;
 out vec4 FragColor;
@@ -102,8 +97,7 @@ void main() {
 
 // Scene + bloom, vignette, grade (styleframe.py: grade()).
 const char* compositeFragmentShader =
-    GAMBIT_GLSL_VERSION
-    GAMBIT_GLSL_PRECISION_HIGH
+    GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
     R"(
 in vec2 vUv;
 out vec4 FragColor;
@@ -113,8 +107,46 @@ uniform sampler2D bloomWide;
 uniform vec2 bloomGain;  // near, wide
 uniform vec4 grade;      // shoulder, gain, gamma, saturation
 uniform vec3 vignette;   // amount, start, power
+// LookStudy "air": drifting dust lit by the light pools, and a grade per
+// place. Study only.
+uniform float air;        // 0 off, 1 on
+uniform vec4 airCamera;   // camera x, y, world pixels across, down
+uniform vec4 airPlace;    // the place's colour, seconds
+uniform sampler2D lightMap;
+float hash21(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x),
+               mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+    return vnoise(p) * 0.5 + vnoise(p * 2.03 + 7.1) * 0.3 + vnoise(p * 4.1 + 3.7) * 0.2;
+}
 void main() {
     vec3 c = texture(scene, vUv).rgb;
+    if (air > 0.5) {
+        vec2 wp = airCamera.xy + vec2(vUv.x - 0.5, 0.5 - vUv.y) * airCamera.zw;
+        vec2 p = wp * vec2(0.0022, 0.0044);
+        float t = airPlace.w;
+        vec2 warp = vec2(fbm(p + t * 0.03), fbm(p + 9.2 - t * 0.025));
+        float d = fbm(p * 1.3 + warp * 1.6 + vec2(t * 0.05, 0.0));
+        d = smoothstep(0.38, 0.78, d);
+        vec3 light = texture(lightMap, vUv).rgb;
+        vec3 dust = airPlace.rgb * 0.020 + light * 0.13;
+        // Thin over anything bright: heroes, telegraphs and effects stay clean.
+        float lum = max(c.r, max(c.g, c.b));
+        c += dust * d * (1.0 - smoothstep(0.18, 0.55, lum));
+        // The place's grade: its colour in the lights, its opposite, faintly,
+        // in the darks.
+        vec3 place = airPlace.rgb / max(0.001, max(airPlace.r, max(airPlace.g, airPlace.b)));
+        c *= mix(vec3(1.0), place * 1.18, 0.34 * (1.0 - smoothstep(0.35, 0.8, lum)));
+        c += (vec3(1.0) - place) * vec3(0.016, 0.014, 0.030) + vec3(0.0, 0.002, 0.006);
+    }
     c += texture(bloomNear, vUv).rgb * bloomGain.x;
     c += texture(bloomWide, vUv).rgb * bloomGain.y;
     float edge = length((vUv - 0.5) * 2.0);
@@ -177,6 +209,9 @@ PresentationLayer::PresentationLayer() {
   glUniform3f(glGetUniformLocation(compositeProgram, "vignette"),
               Look::SCENE_VIGNETTE, Look::FLOOR_VIGNETTE_START,
               Look::FLOOR_VIGNETTE_POWER);
+  glUniform1i(glGetUniformLocation(compositeProgram, "lightMap"), 3);
+  glUniform1f(glGetUniformLocation(compositeProgram, "air"),
+              LookStudy::on("air") ? 1.0f : 0.0f);
   glUseProgram(0);
 
   glGenVertexArrays(1, &fullscreenVAO);
@@ -214,8 +249,8 @@ PresentationLayer::PresentationLayer() {
   ensureTargets(viewport[2], viewport[3]);
 
   OpenGLUtils::checkGLError("PresentationLayer::PresentationLayer");
-  Logger::info("PresentationLayer initialized (" + std::to_string(width) +
-               "x" + std::to_string(height) + ")");
+  Logger::info("PresentationLayer initialized (" + std::to_string(width) + "x" +
+               std::to_string(height) + ")");
 }
 
 PresentationLayer::~PresentationLayer() {
@@ -333,6 +368,10 @@ bool PresentationLayer::beginScene(const Camera& camera) {
   if (lightProvider) lightProvider(pools);
   assert(pools.size() <= static_cast<size_t>(Look::MAX_LIGHT_POOLS));
   renderLightMap(camera);
+  airCamera[0] = camera.x;
+  airCamera[1] = camera.y;
+  airCamera[2] = camera.screenWidth / camera.zoom;
+  airCamera[3] = camera.screenHeight / camera.zoom;
 
   glBindFramebuffer(GL_FRAMEBUFFER, scene.fbo);
   glViewport(0, 0, width, height);
@@ -369,7 +408,8 @@ void PresentationLayer::renderLightMap(const Camera& camera) {
         {x0, y0, -1.0f, -1.0f}, {x1, y0, 1.0f, -1.0f}, {x1, y1, 1.0f, 1.0f},
         {x0, y0, -1.0f, -1.0f}, {x1, y1, 1.0f, 1.0f},  {x0, y1, -1.0f, 1.0f}};
     for (const auto& v : quad) {
-      poolVertices.insert(poolVertices.end(), {v[0], v[1], v[2], v[3], r, g, b});
+      poolVertices.insert(poolVertices.end(),
+                          {v[0], v[1], v[2], v[3], r, g, b});
     }
   }
 
@@ -388,8 +428,9 @@ void PresentationLayer::renderLightMap(const Camera& camera) {
     glBufferSubData(GL_ARRAY_BUFFER, 0, poolVertices.size() * sizeof(float),
                     poolVertices.data());
     glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glDrawArrays(GL_TRIANGLES, 0,
-                 static_cast<GLsizei>(poolVertices.size() / POOL_VERTEX_FLOATS));
+    glDrawArrays(
+        GL_TRIANGLES, 0,
+        static_cast<GLsizei>(poolVertices.size() / POOL_VERTEX_FLOATS));
     glBindVertexArray(0);
     glUseProgram(0);
   }
@@ -445,6 +486,10 @@ void PresentationLayer::resolve() {
 
   // Scene + glow, vignette and grade, to the screen.
   glUseProgram(compositeProgram);
+  glUniform4fv(glGetUniformLocation(compositeProgram, "airCamera"), 1,
+               airCamera);
+  glUniform4fv(glGetUniformLocation(compositeProgram, "airPlace"), 1, airPlace);
+  bindLightMap(3);
   glActiveTexture(GL_TEXTURE2);
   glBindTexture(GL_TEXTURE_2D, bloomWide.texture);
   glActiveTexture(GL_TEXTURE1);
@@ -452,7 +497,9 @@ void PresentationLayer::resolve() {
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, scene.texture);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glViewport(0, 0, width, height);
+  // Onto the picture's place in the window (bars around it when the window
+  // is not 16:9).
+  glViewport(Letterbox::rect().x, Letterbox::rect().y, width, height);
   glDrawArrays(GL_TRIANGLES, 0, 3);
 
   glBindTexture(GL_TEXTURE_2D, 0);
@@ -478,8 +525,7 @@ namespace {
 // The rim shader. Same inputs as ImGui's own (Position, UV, Color, ProjMtx,
 // Texture); bound to the same attribute slots as ImGui's program, so the
 // draw list's vertex layout feeds it unchanged.
-const char* outlineVertexShader =
-    GAMBIT_GLSL_VERSION
+const char* outlineVertexShader = GAMBIT_GLSL_VERSION
     "uniform mat4 ProjMtx;\n"
     "in vec2 Position;\n"
     "in vec2 UV;\n"
@@ -593,7 +639,8 @@ void PresentationLayer::outlineCallback(const ImDrawList*,
   glUniformMatrix4fv(outlineProgram.projMtx, 1, GL_FALSE, proj);
   glUniform1i(outlineProgram.texture, 0);
   glUniform4f(outlineProgram.rect, std::min(params->u0, params->u1),
-              std::min(params->v0, params->v1), std::max(params->u0, params->u1),
+              std::min(params->v0, params->v1),
+              std::max(params->u0, params->u1),
               std::max(params->v0, params->v1));
   glUniform1f(outlineProgram.radius, params->radiusTexels);
   if (params->glow) {

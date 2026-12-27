@@ -10,6 +10,7 @@
 #include "CollisionSystem.h"
 #include "EffectManager.h"
 #include "EnemySystem.h"
+#include "Ground.h"
 #include "HealthLedger.h"
 #include "Infusions.h"
 #include "Logger.h"
@@ -155,7 +156,7 @@ void MatchDirector::bringPlayersHome(bool reviveAndHeal) {
 }
 
 bool MatchDirector::atShip(const Player& player) const {
-  return dist(player.x, player.y, shipX, shipY) <= safeRadius();
+  return Ground::dist(player.x, player.y, shipX, shipY) <= safeRadius();
 }
 
 void MatchDirector::makeCamp() {
@@ -438,6 +439,7 @@ void MatchDirector::resetMatch() {
   roster.clear();  // the lobby holds no recap
   hasRecap = false;
   currentPhase = MatchPhase::Lobby;
+  openingCrash = false;
   away.clear();  // a new match: nobody is away from it
   leftForMenu.clear();
   currentRound = 0;
@@ -584,7 +586,17 @@ void MatchDirector::fillCrew() {
 
     auto candidates = charactersForRole(role);
     candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
-                                    [](uint32_t c) { return !Arena::isOnRoster(c); }),
+                                    [](uint32_t c) {
+                                      // A CPU MILES does not yet keep up
+                                      // with Isaac (miles-kit.md): he is
+                                      // for players. So are Judas and
+                                      // Wade: the role screen promises Mina
+                                      // for an empty Striker seat.
+                                      return !Arena::isOnRoster(c) ||
+                                             c == Arena::CharacterId::Miles ||
+                                             c == Arena::CharacterId::Judas ||
+                                             c == Arena::CharacterId::Wade;
+                                    }),
                      candidates.end());
     if (candidates.empty()) continue;
     const auto index =
@@ -623,8 +635,9 @@ void MatchDirector::startIntro() {
 }
 
 void MatchDirector::updateIntro(float dtMs) {
-  // Straight in: to the dummies, or into the instance.
-  if (trainingMode || instanceMode) phaseTimeLeft = 0.0f;
+  // Straight in: to the dummies, or into the instance (but a first boot
+  // sees the crash).
+  if (trainingMode || (instanceMode && !openingCrash)) phaseTimeLeft = 0.0f;
   phaseTimeLeft -= dtMs / 1000.0f;
   phaseElapsed += dtMs / 1000.0f;
   if (phaseTimeLeft <= 0.0f) startRound(1);
@@ -633,6 +646,7 @@ void MatchDirector::updateIntro(float dtMs) {
 bool MatchDirector::packTrialMode = false;
 bool MatchDirector::trainingMode = false;
 bool MatchDirector::instanceMode = false;
+bool MatchDirector::openingCrash = false;
 int MatchDirector::fullCrewHumans = 0;
 
 void MatchDirector::setInstanceMap(int forcesRequired, float finishX,
@@ -645,6 +659,7 @@ void MatchDirector::setInstanceMap(int forcesRequired, float finishX,
 }
 
 void MatchDirector::startInstanceRun() {
+  openingCrash = false;  // it has played
   InstanceRun fresh;
   fresh.forcesRequired = run.forcesRequired;
   fresh.finishX = run.finishX;
@@ -1215,7 +1230,7 @@ bool MatchDirector::spawnProwlers() {
     float x = target.x + std::cos(angle) * radius;
     float y = target.y + std::sin(angle) * radius;
     if (!insideWorld(x, y)) continue;
-    if (dist(x, y, shipX, shipY) < safeRadius() + 100.0f) continue;
+    if (Ground::dist(x, y, shipX, shipY) < safeRadius() + 100.0f) continue;
     bool crowded = false;
     for (const Player* p : living) {
       crowded = crowded || dist(x, y, p->x, p->y) < MIN_SPAWN_DISTANCE;
@@ -1410,7 +1425,8 @@ void MatchDirector::updateZoneDamage(float dtMs) {
 
   for (auto& [id, player] : players) {
     if (!isParticipant(player) || player.isDead()) continue;
-    float shipDistance = dist(player.x, player.y, shipX, shipY);
+    const float shipDistance =
+        Ground::dist(player.x, player.y, shipX, shipY);
     if (shipDistance <= safeRadius() && currentPhase == MatchPhase::Round &&
         player.health < player.maxHealth) {
       abilities->healPlayer(
@@ -1502,7 +1518,7 @@ void MatchDirector::updateRoofTurrets(float dtMs) {
     Enemy* target =
         turret.targetId ? abilities->findEnemy(turret.targetId) : nullptr;
     if (target && (target->state == EnemyState::Dead ||
-                   dist(mx, my, target->x, target->y) - target->radius >
+                   Ground::gap(mx, my, target->x, target->y, target->radius) >
                        Tuning::ROOF_TURRET_RANGE[tier])) {
       target = nullptr;
     }
@@ -1616,7 +1632,8 @@ void MatchDirector::bankScrap(Player& player) {
 void MatchDirector::updateScrapDelivery() {
   for (auto& [id, player] : players) {
     if (player.scrapCarried <= 0 || player.isDead()) continue;
-    if (dist(player.x, player.y, shipX, shipY) <= Tuning::SHIP_DROP_RADIUS) {
+    if (Ground::dist(player.x, player.y, shipX, shipY) <=
+        Tuning::SHIP_DROP_RADIUS) {
       bankScrap(player);
     }
   }
@@ -1818,7 +1835,9 @@ void MatchDirector::onReady(Player& player, bool ready, bool admin) {
   }
   // During the intro, ready is "skip": anyone skipping skips it for the
   // whole crew, straight to the fade-in (everyone still gets up).
-  if (currentPhase == MatchPhase::Intro && ready && isParticipant(player)) {
+  // Not the opening tutorial's: that one always plays through.
+  if (currentPhase == MatchPhase::Intro && ready && !openingCrash &&
+      isParticipant(player)) {
     float skipLeft = Arena::Intro::LENGTH - Arena::Intro::SKIP_TO;
     if (phaseTimeLeft > skipLeft) {
       phaseTimeLeft = skipLeft;
@@ -1845,7 +1864,8 @@ bool MatchDirector::atFieldStation(const Player& player) const {
   if (currentPhase != MatchPhase::Intermission) return false;
   if (!isParticipant(player) || player.isDead()) return false;
   for (const FieldStationState& s : stations) {
-    if (dist(player.x, player.y, s.x, s.y) <= Tuning::FIELD_STATION_RADIUS) {
+    if (Ground::dist(player.x, player.y, s.x, s.y) <=
+        Tuning::FIELD_STATION_RADIUS) {
       return true;
     }
   }

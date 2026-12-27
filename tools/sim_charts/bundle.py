@@ -41,6 +41,7 @@ page = (here / "index.html").read_text()
 data = json.loads(pathlib.Path(sys.argv[1]).read_text())
 if "series" not in data:
     sys.exit("no 'series' in that file: use a single-run file (name.seedN.json for batches)")
+data.pop("hits", None)  # the hit log is for scripts; the viewer never reads it
 # The ability icons, inlined so the file works anywhere.
 root = here.parent.parent
 icons = {}

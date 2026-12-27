@@ -1,13 +1,15 @@
 #pragma once
 
 // The meter windows' layout, kept between launches (ArenaView::drawMeters).
-// One small text file per player (per couch slot), like the prompts' seen
-// file. Pure data and file code here; the view owns when to read and write.
+// Now stored in the player profile (PlayerProfile.h); this file's text
+// format survives only as the legacy import. Pure data here; the view owns
+// when to read and write.
 //
 //   # Blue Zone meter layout
 //   version 1
 //   window stat=damage segment=current collapsed=0 locked=1 docked=1 w=220 h=0
-//   window stat=hps segment=overall collapsed=0 locked=0 docked=0 x=40 y=300 w=220 h=90
+//   window stat=hps segment=overall collapsed=0 locked=0 docked=0 x=40 y=300
+//   w=220 h=90
 //
 // Stat and segment are written by name, never by number. Player data is not
 // a programming error: a missing or damaged file is reported and the caller
@@ -41,6 +43,13 @@ constexpr float LAYOUT_HEADER_H = 23.0f;
 
 const char* statKey(Stat s);
 const char* segmentKey(Segment s);
+// The stat with this saved name; false for an unknown name.
+bool statByKey(const std::string& key, Stat& out);
+
+// Back into what the window code allows, and on screen. A docked window is
+// always locked and has no place of its own. Used by the layout file and by
+// the player profile (PlayerProfile.h) alike.
+void clampWindow(LayoutWindow& w, float screenW, float screenH);
 
 // The file's text for these windows (at most LAYOUT_MAX_WINDOWS).
 std::string serializeLayout(const std::vector<LayoutWindow>& windows);
@@ -59,9 +68,12 @@ bool loadLayout(const std::string& path, float screenW, float screenH,
 
 // Writes a temporary file beside `path`, then renames it over: a crash
 // never leaves half a file.
-bool saveLayout(const std::string& path, const std::vector<LayoutWindow>& windows);
+bool saveLayout(const std::string& path,
+                const std::vector<LayoutWindow>& windows);
 
-// ~/.gambit/meter_layout[_slotN]; GAMBIT_METER_LAYOUT_FILE overrides.
+// The OLD place (~/.gambit/meter_layout[_slotN]), kept only so the first
+// launch after the player save can import it once. New saves go to the
+// player profile (PlayerProfile.h), not here.
 std::string layoutFilePath(int couchSlot);
 
 }  // namespace Meters
