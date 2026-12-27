@@ -356,8 +356,8 @@ void test_Icons() {
   assert(!Arena::milesSlotIcon(10, 10.0f, 0));
 
   auto onDisk = [](const char* path) {
-    return path && std::filesystem::exists(std::string(GAMBIT_SOURCE_DIR) +
-                                           "/" + path);
+    return path &&
+           std::filesystem::exists(std::string(GAMBIT_SOURCE_DIR) + "/" + path);
   };
   const Arena::KitInfo* kit = Arena::kitInfo(Arena::CharacterId::Miles);
   assert(kit && onDisk(kit->passiveIcon));
