@@ -7,6 +7,7 @@
 
 #include "ArenaData.h"
 #include "CrewBrain.h"
+#include "MovementInput.h"
 #include "Ground.h"
 #include "config/WadeConfig.h"
 
@@ -627,6 +628,16 @@ void WadePilot::choose(const Player& me,
     return true;
   };
 
+  // The crew's walk may park him at the Jab's reach, short of the Cross's and
+  // the Hook's: walk the rest of the way for the punch he wants next.
+  auto closeIn = [&](Punch next) {
+    if (sense.leaving || reachOK(next)) return;
+    const float d = std::max(1.0f, dist(me.x, me.y, t.x, t.y));
+    input.moveLeft = input.moveRight = input.moveUp = input.moveDown = false;
+    input.moveX = MovementInput::toPacketAxis((t.x - me.x) / d);
+    input.moveY = MovementInput::toPacketAxis((t.y - me.y) / d);
+  };
+
   // Too far to punch: step in if the gap is wide and he has charges, else
   // let the walk close it (the free jab keeps going meanwhile).
   if (tEdge > 112.0f) {
@@ -799,6 +810,8 @@ void WadePilot::choose(const Player& me,
                 rule);
       else
         throwAt(next, t.x, t.y, rule);
+    } else {
+      closeIn(next);
     }
     return;
   }
@@ -842,6 +855,7 @@ void WadePilot::choose(const Player& me,
       (powerSoon && me.cooldownMs[sF] < 2500.0f) ? POWER_RESERVE : 0.0f;
   if (!ok || gas < need + reserve) {  // the free jab does the work
     why = idleWhy(seq[0], need + reserve);
+    if (gas >= need + reserve) closeIn(seq[0]);
     return;
   }
   // The plan counts from the first punch seen thrown (resolvePending); if
