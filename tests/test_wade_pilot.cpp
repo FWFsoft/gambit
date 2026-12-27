@@ -382,6 +382,33 @@ void test_ThrowsTheTwoCrossCalls() {
   std::cout << "  ok: throws 2-3-2 and 2-1B-2 through\n";
 }
 
+// Parked where the Jab reaches and the Cross does not: he walks in for it and
+// finishes, instead of standing there with the combination half thrown.
+void test_WalksInForTheNextPunch() {
+  Rig r;
+  r.setCalls(WadeCall::OneTwoThree, WadeCall::BodyBody, WadeCall::TwoBodyTwo,
+             1);
+  Enemy& t = r.foe(10, 14.0f + 98.0f, 0.0f, 1500.0f);
+  for (int i = 0; i < 180; i++) {
+    r.tick(&t);
+    r.me.x += r.last.moveX / 127.0f * 4.0f;  // his walk
+  }
+  std::vector<int> punches;
+  for (int slot : r.pressed)
+    if (isPunch(slot)) punches.push_back(slot);
+  assert(punches.size() >= 3);
+  assert(punches[0] == sQ && punches[1] == sW && punches[2] == sE);
+  // Not while he is walking out of something.
+  Rig out;
+  out.setCalls(WadeCall::TwoThreeTwo, WadeCall::BodyBody, WadeCall::TwoBodyTwo,
+               1);
+  Enemy& far = out.foe(10, 14.0f + 98.0f, 0.0f, 1500.0f);
+  out.sense.leaving = true;
+  out.tick(&far);
+  assert(out.last.moveX == 0);
+  std::cout << "  ok: walks in for the next punch\n";
+}
+
 // The corner: between pulls when the party waits, never with something on him.
 void test_CornerOnlyWhenSafe() {
   Rig lull;
@@ -660,6 +687,7 @@ int main() {
   test_LiverShotOnlyByItsRules();
   test_StoolAvoidsTwoCrosses();
   test_ThrowsTheTwoCrossCalls();
+  test_WalksInForTheNextPunch();
   test_CornerOnlyWhenSafe();
   test_StoolAndCanvas();
   test_SlipThenCounter();
