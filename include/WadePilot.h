@@ -74,8 +74,6 @@ class WadePilot {
   enum class Drop : uint8_t {
     Refused,  // the server turned a press down
     Broken,   // a different punch than the plan's was booked
-    Gas,
-    TooSlow,  // the next punch was not ready or in reach in time
     Counter,  // for a counter
     Power,    // for the Power Shot
     Liver,    // to cash Worn Down in
@@ -138,8 +136,6 @@ class WadePilot {
   std::vector<Punch> planSeq;
   size_t planIdx = 0;
   bool planIsCall = false;
-  float planLastMs = -1e9f;   // when the last punch of it was thrown
-  float planWindowMs = 0.0f;  // when the combination lapses unless extended
 
   float slipLockUntilMs = 0.0f;
   float stepLockUntilMs = 0.0f;
@@ -162,5 +158,4 @@ class WadePilot {
   void clearPlan();
   // Clears the plan, and books why if punches of it were already thrown.
   void dropPlan(Drop drop);
-  void extendWindow();
 };

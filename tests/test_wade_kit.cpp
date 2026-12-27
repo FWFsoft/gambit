@@ -186,11 +186,14 @@ void test_PressedAbilitiesShareTheGcd() {
   w.press(Q);
   assert(w.wade().gcdMs > 0.0f);
   const float gasAfterJab = w.gas();
-  // A cross and a hook pressed inside the jab's GCD: neither goes.
+  // A cross and a liver shot pressed inside the jab's GCD: neither goes yet.
   w.press(Wb);
   w.press(SHIFT | E);
   assert(w.wade().cooldownMs[3] == 0.0f);
   assert(w.gas() >= gasAfterJab);
+  // The newest press waits for the GCD (test_EarlyPressesAreKept): let it go.
+  w.run(700.0f);
+  assert(w.wade().cooldownMs[3] > 0.0f);
   // Once it is up, the cross goes (it has no cooldown of its own: the GCD
   // is all that paces it).
   w.gcd();
@@ -266,21 +269,185 @@ void test_TwoCrossCombosFinish() {
   std::cout << "  TwoCrossCombosFinish ok\n";
 }
 
-// A whiff costs the gas and the momentum.
-void test_WhiffCostsMomentum() {
+// Every punch needs a target (Noah, Dec 27): with nobody in reach the press is
+// refused, free, and the combination stands. What is not a punch still goes.
+void test_PunchesNeedATarget() {
   World w;
-  w.press(Q);  // nobody there
-  assert(w.gas() < 100.0f);
-  assert(w.momentum() <= -W::MOMENTUM_WHIFF + 0.5f);
-  assert(w.note("punch.whiffs") == 1.0f);
-  // Each punch is booked by name, as a hit or a whiff.
-  assert(w.note("whiff.jab") == 1.0f && w.note("hit.jab") == 0.0f);
-  w.foe(60.0f, 0.0f);
-  w.run(1000.0f);  // the jab's GCD and lock
+  w.foe(400.0f, 0.0f);  // there, but far out of reach
+  w.aimX = 400.0f;
+  const float momentum = w.momentum();
+  for (uint8_t keys :
+       {Q, Wb, E, static_cast<uint8_t>(SHIFT | Q),
+        static_cast<uint8_t>(SHIFT | Wb), static_cast<uint8_t>(SHIFT | E)}) {
+    w.press(keys);
+    assert(w.gas() == 100.0f && w.momentum() == momentum);
+    assert(w.wade().gcdMs == 0.0f);
+  }
+  assert(w.note("punch.noTarget") == 6.0f);
+  // Power Shot: on top, and still nothing to hit.
+  {
+    World p;
+    p.foe(60.0f, 0.0f);
+    for (int i = 0; i < 40 && p.momentum() < W::ON_TOP; i++) p.throwNow(Wb, 2);
+    p.aimX = 400.0f;
+    p.wade().x -= 400.0f;
+    const float before = p.momentum();
+    p.press(F);
+    assert(p.momentum() == before && p.wade().gcdMs == 0.0f);
+    // Slip, Footwork, the ultimate and the corner go without one.
+    for (uint8_t keys : {static_cast<uint8_t>(SHIFT | D), D, R,
+                         static_cast<uint8_t>(SHIFT | F)}) {
+      p.press(keys);
+      assert(p.wade().gcdMs > 0.0f);
+      p.run(700.0f);
+    }
+    assert(p.wade().kitMode & WADE_SITTING_BIT);
+  }
+  // Guard too.
+  World g;
+  g.tick(SHIFT | R, 3);
+  assert(g.wade().kitMode & WADE_GUARD_BIT);
+  std::cout << "  PunchesNeedATarget ok\n";
+}
+
+// Which enemy: the one under the cursor, else the selected one wherever the
+// cursor is; a selected one out of reach is not swapped for another.
+void test_PunchPicksItsTarget() {
+  auto hurt = [](World& w, uint32_t id) {
+    return w.enemy(id).health < w.enemy(id).maxHealth;
+  };
+  {
+    World w;
+    const uint32_t right = w.foe(60.0f, 0.0f), left = w.foe(-60.0f, 0.0f);
+    w.wade().selectedEnemyId = left;
+    w.aimX = 500.0f;  // the cursor points the other way, at nobody
+    w.press(Q);
+    assert(hurt(w, left) && !hurt(w, right));
+    assert(w.wade().aimX == 500.0f);  // the cursor is given back
+    w.gcd();
+    w.aimX = 60.0f;  // on a body: that one, over the selected one
+    w.press(Wb);
+    assert(hurt(w, right));
+  }
+  {
+    World w;
+    const uint32_t near = w.foe(60.0f, 0.0f), far = w.foe(400.0f, 0.0f);
+    w.wade().selectedEnemyId = far;
+    w.aimX = 0.0f;
+    w.aimY = 300.0f;
+    w.press(Q);
+    assert(!hurt(w, near) && !hurt(w, far));
+    assert(w.note("punch.noTarget") == 1.0f);
+  }
+  std::cout << "  PunchPicksItsTarget ok\n";
+}
+
+// The Hook hits its target, then cleaves in front of him toward it: not
+// behind him, and not where the cursor happens to point.
+void test_HookHitsItsTargetThenCleaves() {
+  World w;
+  const uint32_t target = w.foe(-60.0f, 0.0f);
+  const uint32_t beside = w.foe(-55.0f, 20.0f);
+  const uint32_t behind = w.foe(60.0f, 0.0f);
+  w.wade().selectedEnemyId = target;
+  w.aimX = 0.0f;
+  w.aimY = 400.0f;
+  w.press(E);
+  assert(w.enemy(target).health < w.enemy(target).maxHealth);
+  assert(w.enemy(beside).health < w.enemy(beside).maxHealth);
+  assert(w.enemy(behind).health == w.enemy(behind).maxHealth);
+  assert(w.note("hook.enemiesHit") == 2.0f);
+  // More than five in the arc: the target is always one of the five.
+  World p;
+  const uint32_t last = p.foe(80.0f, 0.0f);
+  for (int i = 0; i < 7; i++) p.foe(30.0f + i, 0.0f);
+  p.wade().selectedEnemyId = last;
+  p.aimX = -500.0f;
+  p.press(E);
+  assert(p.enemy(last).health < p.enemy(last).maxHealth);
+  assert(p.note("hook.enemiesHit") == static_cast<float>(W::HOOK_MAX_TARGETS));
+  std::cout << "  HookHitsItsTargetThenCleaves ok\n";
+}
+
+// Only pressed punches count toward a combination (Noah, Dec 27): the auto
+// runs all the way through 1-2-3 and it still completes, whatever moment of
+// the auto's swing each key is pressed at. 1-1-2 and 1-2-1 do not complete it.
+void test_AutosNeverTouchACombo() {
+  int autos = 0;
+  // Presses 0.5 s to 1.1 s apart.
+  for (int gap : {28, 40, 64})
+    for (int offset = 0; offset < 50; offset++) {
+      World w;
+      const uint32_t foe = w.foe(60.0f, 0.0f, 1.0e6f);
+      assert(w.takeCall(WadeCall::OneTwoThree));
+      w.target = foe;  // the auto is on from here
+      w.tick(0, 1 + offset);
+      const float from = w.note("hit.paw");
+      for (uint8_t key : {Q, Wb, E}) {
+        w.press(key);
+        w.tick(0, gap);  // one press each
+      }
+      w.tick(0, 80);  // the last one may still be waiting for the GCD
+      if (w.note("hit.paw") > from) autos++;
+      assert(w.note("combo.completed.1-2-3") == 1.0f);
+    }
+  assert(autos == 150);
+  for (int wrong = 0; wrong < 2; wrong++) {
+    World w;
+    w.target = w.foe(60.0f, 0.0f, 1.0e6f);
+    assert(w.takeCall(WadeCall::OneTwoThree));
+    for (uint8_t key : {Q, wrong == 0 ? Q : Wb, wrong == 0 ? Wb : Q}) {
+      w.press(key);
+      w.tick(0, 40);
+    }
+    assert(w.note("combo.called") == 0.0f);
+  }
+  std::cout << "  AutosNeverTouchACombo ok\n";
+}
+
+// A combination has no timer (Noah, Dec 27): the punches in order are enough,
+// however long he takes. Out of order is still not one.
+void test_ACombinationHasNoTimer() {
+  for (int order = 0; order < 3; order++) {
+    World w;
+    w.target = w.foe(60.0f, 0.0f, 1.0e6f);
+    assert(w.takeCall(WadeCall::OneTwoThree));
+    const uint8_t keys[3][3] = {{Q, Wb, E}, {Q, Q, Wb}, {Q, Wb, Q}};
+    for (int i = 0; i < 3; i++) {
+      w.press(keys[order][i]);
+      w.run(10000.0f);
+    }
+    assert(w.note("combo.completed.1-2-3") == (order == 0 ? 1.0f : 0.0f));
+  }
+  std::cout << "  ACombinationHasNoTimer ok\n";
+}
+
+// A key pressed before the GCD is up is kept and thrown when it can be, so a
+// quick rhythm does not lose a punch out of the middle. The newest press wins.
+void test_EarlyPressesAreKept() {
+  for (int gap : {10, 20, 30, 36}) {  // ticks between presses: 0.2 to 0.6 s
+    World w;
+    w.foe(60.0f, 0.0f, 1.0e6f);
+    assert(w.takeCall(WadeCall::OneTwoThree));
+    w.press(Q);
+    w.tick(0, gap);
+    w.press(Wb);
+    while (w.note("hit.cross") == 0.0f) w.tick(0, 1);
+    w.tick(0, gap);
+    w.press(E);
+    w.gcd();
+    w.gcd();
+    w.tick(0, 5);
+    assert(w.note("combo.completed.1-2-3") == 1.0f);
+  }
+  World w;
+  w.foe(60.0f, 0.0f, 1.0e6f);
+  w.press(Q);
   w.press(Wb);
-  assert(w.note("hit.cross") == 1.0f && w.note("whiff.cross") == 0.0f);
-  assert(std::abs(w.note("gas.spent") - (W::JAB_GAS + W::CROSS_GAS)) < 0.01f);
-  std::cout << "  WhiffCostsMomentum ok\n";
+  w.press(E);  // the newest press wins
+  w.run(1500.0f);
+  assert(w.note("hit.cross") == 0.0f && w.note("hit.hook") == 1.0f);
+  std::cout << "  EarlyPressesAreKept ok\n";
 }
 
 // The corner: three calls, one taken with Q/W/E; the bell ends the round,
@@ -602,6 +769,58 @@ void test_FinishersAreInNoCombo() {
   std::cout << "  FinishersAreInNoCombo ok\n";
 }
 
+// What the client is told for the tracker round him: the last punches
+// landed, the call landing, and Worn Down on the enemy.
+void test_TrackerMirror() {
+  // Before any call: the punches as they land, the oldest dropped.
+  World w;
+  const uint32_t foe = w.foe(60.0f, 0.0f);
+  assert(w.wade().kitDetail == 0);
+  w.press(Q);
+  assert(wadeComboPunch(w.wade().kitDetail, 0) == WadePunch::Jab);
+  assert(wadeComboPunch(w.wade().kitDetail, 1) == WadePunch::None);
+  w.gcd();
+  w.press(Wb);
+  assert(wadeComboPunch(w.wade().kitDetail, 1) == WadePunch::Cross);
+  w.gcd();
+
+  // Worn Down reaches the enemy, and runs out there too.
+  assert(w.enemy(foe).wornStacks == 0);
+  w.press(SHIFT | Q);
+  assert(w.enemy(foe).wornStacks == 1 && w.enemy(foe).wornBy == WADE);
+  w.gcd();
+  w.press(SHIFT | Wb);
+  assert(w.enemy(foe).wornStacks == 3);
+  const uint8_t net =
+      wadePackWorn(w.enemy(foe).wornStacks, w.enemy(foe).wornLeftMs);
+  assert(wadeWornStacks(net) == 3);
+  assert(wadeWornLeftMs(net) > W::WORN_MS - 600.0f);
+  w.run(W::WORN_MS + 50.0f);
+  assert(w.enemy(foe).wornStacks == 0 && w.enemy(foe).wornBy == 0);
+  // The Liver Shot takes it off at once.
+  w.press(SHIFT | Q);
+  w.gcd();
+  assert(w.enemy(foe).wornStacks == 1);
+  w.press(SHIFT | E);
+  assert(w.enemy(foe).wornStacks <= 1);  // a proc may leave some behind
+  assert(wadePackWorn(0, 5000.0f) == 0 && wadePackWorn(3, 0.0f) == 0);
+
+  // The call landing is flagged, then cleared.
+  World c;
+  c.foe(60.0f, 0.0f);
+  assert(c.takeCall(WadeCall::OneOneTwo));
+  c.press(Q);
+  c.gcd();
+  c.press(Q);
+  c.gcd();
+  assert((c.wade().kitDetail & WADE_COMBO_DONE_BIT) == 0);
+  c.press(Wb);
+  assert(c.wade().kitDetail & WADE_COMBO_DONE_BIT);
+  c.run(600.0f);
+  assert((c.wade().kitDetail & WADE_COMBO_DONE_BIT) == 0);
+  std::cout << "  TrackerMirror ok\n";
+}
+
 // Each corner combo pays its own reward on its last punch.
 void test_ComboRewards() {
   // 1-1-2: a head buff stack, until the corner.
@@ -789,7 +1008,7 @@ void test_Clinch() {
 // Footwork: two charges; a jab gives one back.
 void test_Footwork() {
   World w;
-  w.foe(60.0f, 0.0f);
+  w.foe(300.0f, 0.0f);
   w.aimX = 300.0f;
   w.press(D);
   w.gcd();
@@ -800,9 +1019,8 @@ void test_Footwork() {
   w.press(D);  // none left
   w.gcd();
   assert(w.wade().x == x);
-  w.aimX = x + 60.0f;
   w.press(Q);
-  assert(w.wade().kitCounter[0] == 1 || w.note("punch.whiffs") == 1.0f);
+  assert(w.wade().kitCounter[0] == 1);
   std::cout << "  Footwork ok\n";
 }
 
@@ -895,7 +1113,12 @@ int main() {
   test_PressedAbilitiesShareTheGcd();
   test_HeadAndBodyShareACooldown();
   test_TwoCrossCombosFinish();
-  test_WhiffCostsMomentum();
+  test_PunchesNeedATarget();
+  test_PunchPicksItsTarget();
+  test_HookHitsItsTargetThenCleaves();
+  test_AutosNeverTouchACombo();
+  test_ACombinationHasNoTimer();
+  test_EarlyPressesAreKept();
   test_CornerEndsTheRound();
   test_HitsCostTicks();
   test_CalledCombo();
@@ -907,6 +1130,7 @@ int main() {
   test_PowerShotProcs();
   test_LiverShotProcs();
   test_FinishersAreInNoCombo();
+  test_TrackerMirror();
   test_ComboRewards();
   test_OfferDampsTheFamily();
   test_SlipCounters();

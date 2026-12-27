@@ -193,12 +193,15 @@ struct ClientInputPacket {
   // body or crew frame is under the cursor, else the selected crewmate; 0
   // for none. See Player::hoverAllyId.
   uint32_t hoverAllyId = 0;
+  // The enemy on the target plate (0 = none), whether or not the hero is
+  // auto-attacking it. See Player::selectedEnemyId.
+  uint32_t selectedEnemyId = 0;
 };
 // hoverAllyId with this bit: the crewmate is only selected, not under the
 // cursor (something under the cursor, such as Isaac's lantern, comes first).
 constexpr uint32_t HOVER_ALLY_SELECTED = 0x80000000u;
-// Size: 26 bytes (1 + 4 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1 + 4)
-constexpr size_t CLIENT_INPUT_BYTES = 26;
+// Size: 30 bytes (1 + 4 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1 + 4 + 4)
+constexpr size_t CLIENT_INPUT_BYTES = 30;
 
 struct PlayerState {
   uint32_t playerId;
@@ -234,8 +237,11 @@ struct PlayerState {
   // Fiend's Hellbrand stacks and the seconds until they burst.
   uint8_t hellbrand = 0;
   uint8_t hellbrandSecs = 0;
+  // More kit-specific bits (Wade: the combination in progress,
+  // Arena::Tuning::wadeComboPunch).
+  uint16_t kitDetail = 0;
 };
-constexpr size_t PLAYER_STATE_BYTES = 111;
+constexpr size_t PLAYER_STATE_BYTES = 113;
 
 struct StateUpdatePacket {
   PacketType type = PacketType::StateUpdate;
@@ -289,6 +295,8 @@ struct NetworkEnemyState {
   // Instances (INSTANCE_0.md): what the enemy is there (Arena::InstanceMob,
   // 0 = not an instance mob). The client draws its body, tint and size.
   uint8_t mob = 0;
+  // Wade's Worn Down on it (Arena::Tuning::wadePackWorn), 0 for none.
+  uint8_t worn = 0;
   // Aggro (#118 E2): the hero it is fighting (0 = none, or the ship) and
   // the top of its threat table, biggest first. Threat is rounded.
   uint32_t targetId = 0;
@@ -304,7 +312,7 @@ struct NetworkEnemyState {
   }
 };
 // Fixed bytes per enemy; each threat entry adds ENEMY_THREAT_BYTES.
-constexpr size_t ENEMY_STATE_BYTES = 43;
+constexpr size_t ENEMY_STATE_BYTES = 44;
 constexpr size_t ENEMY_THREAT_BYTES = 6;
 
 struct EnemyStateUpdatePacket {
