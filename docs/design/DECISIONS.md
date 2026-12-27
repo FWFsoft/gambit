@@ -43,9 +43,8 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   (RmlUi) was not needed for one screen and can still come with the store
   and hero pages. Against `ART_DIRECTION.md`'s dark, quiet world: the RV is
   brighter than a map would be, because nothing has to be read against it.
-  The Heroes and Settings pages still have the old look. Isaac and Wade
-  are placeholder cut-outs and Judas has none yet (an empty seat with the
-  name under it).
+  The Heroes and Settings pages still have the old look. All seven heroes have
+  their own seated picture, drawn by a human.
 - **Status:** Look and seats: Accepted (requested by a human); menu, labels,
   last-hero rule and shadow angle: Built, needs review
 - **Where:** `src/CampScene.cpp`, `src/CampMenu.cpp`, `src/CampLayout.cpp`,
