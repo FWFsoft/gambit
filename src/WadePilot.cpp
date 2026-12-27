@@ -642,6 +642,9 @@ void WadePilot::choose(const Player& me,
   // let the walk close it (the free jab keeps going meanwhile).
   if (tEdge > 112.0f) {
     why = sense.leaving ? Why::Moving : Why::OutOfRange;
+    // Parked just outside every punch (a spot above or below the enemy is
+    // twice as far on the ground as it looks): walk in, once it is a fight.
+    if (tactics && tEdge <= 200.0f && t.targetPlayerId != 0) closeIn(J);
     if (tactics && tEdge > 150.0f && tEdge < 450.0f && steps >= 2 &&
         gas >= 30.0f && nowMs >= stepLockUntilMs && slotReady(me, sD) &&
         t.targetPlayerId != 0 && !sense.leaving) {
