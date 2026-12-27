@@ -967,42 +967,56 @@ static const KitInfo KITS[] = {
      "kit.miles.passive.desc",
      {
          {"kit.miles.ability0.name", "kit.miles.ability0.desc",
-          Config::Miles::PING_MS, AbilityMode::Tap, 0.0f},
+          Config::Miles::PING_MS, AbilityMode::Tap, 0.0f, nullptr, false,
+          "assets/ui/abilities/miles_auto_ping.png"},
          {"kit.miles.ability1.name", "kit.miles.ability1.desc",
-          Config::Miles::SAVE_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+          Config::Miles::SAVE_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/miles_q_save.png"},
          {"kit.miles.ability2.name", "kit.miles.ability2.desc",
-          Config::Miles::PATCH_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+          Config::Miles::PATCH_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/miles_w_patch.png"},
          {"kit.miles.ability3.name", "kit.miles.ability3.desc",
-          Config::Miles::KILL_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+          Config::Miles::KILL_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/miles_e_kill.png"},
      },
      true,
      {
          {},  // 4: the infusion core (not keyed on this layout yet)
          {"kit.miles.ability5.name", "kit.miles.ability5.desc",
           Config::Miles::FORCE_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
-          "kit.miles.ability5.short"},
+          "kit.miles.ability5.short", false,
+          "assets/ui/abilities/miles_sq_force.png"},
          {"kit.miles.ability6.name", "kit.miles.ability6.desc",
           Config::Miles::RECURSIVE_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
-          "kit.miles.ability6.short"},
+          "kit.miles.ability6.short", false,
+          "assets/ui/abilities/miles_sw_recursive.png"},
          {"kit.miles.ability7.name", "kit.miles.ability7.desc",
           Config::Miles::LOOP_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
-          "kit.miles.ability7.short"},
+          "kit.miles.ability7.short", false,
+          "assets/ui/abilities/miles_se_loop.png"},
          {"kit.miles.ability8.name", "kit.miles.ability8.desc",
-          Config::Miles::LOCK_IN_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+          Config::Miles::LOCK_IN_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/miles_r_lock_in.png"},
          {},  // 9: Flash (not keyed on this layout yet)
          {"kit.miles.ability10.name", "kit.miles.ability10.desc",
-          Config::Miles::SSH_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+          Config::Miles::SSH_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/miles_d_ssh.png"},
          {"kit.miles.ability11.name", "kit.miles.ability11.desc",
-          Config::Miles::BREACH_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+          Config::Miles::BREACH_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/miles_f_breach.png"},
          {"kit.miles.ability12.name", "kit.miles.ability12.desc",
-          Config::Miles::SUDO_COOLDOWN_MS, AbilityMode::Tap, 0.0f},
+          Config::Miles::SUDO_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/miles_sr_sudo.png"},
          {"kit.miles.ability13.name", "kit.miles.ability13.desc",
           Config::Miles::BOMB_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
-          "kit.miles.ability13.short"},
+          "kit.miles.ability13.short", false,
+          "assets/ui/abilities/miles_sd_logic_bomb.png"},
          {"kit.miles.ability14.name", "kit.miles.ability14.desc",
           Config::Miles::PIPE_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
-          "kit.miles.ability14.short"},
-     }},
+          "kit.miles.ability14.short", false,
+          "assets/ui/abilities/miles_sf_pipe.png"},
+     },
+     "assets/ui/abilities/miles_passive.png"},
 };
 
 static const AbilityInfo FLASH = {"ability.flash.name", "ability.flash.desc",
@@ -1258,6 +1272,13 @@ const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode) {
     return &STORM_FRONT;
   }
   return nullptr;
+}
+
+const char* milesSlotIcon(int slot, float cooldownMs, uint8_t kitMode) {
+  if (slot != 11 || cooldownMs <= 0.0f || (kitMode & MilesMode::LockInBit)) {
+    return nullptr;
+  }
+  return "assets/ui/abilities/miles_f_ddos.png";
 }
 
 const AbilityInfo* alternateAbility(uint32_t characterId, int slot,
