@@ -84,9 +84,9 @@ He can sit any time, but sitting early wastes a fresh round, and sitting late me
 - Q is the 1 (jab), W the 2 (cross), E the 3 (hook). Shift on a punch key throws the same punch to the body.
 - Real boxing combos pay off: 1-2, 1-2-3, 1-1-2, 2-3-2, and body-then-head. Mashing one key does not.
 - **DECIDED (Noah, Dec 23):** Liver Shot and Power Shot are finishers, not part of any combo.
-- **PROPOSED:** a combo counts if each punch lands within 1.2 s of the last. Stepping with Footwork between punches keeps it alive.
+- **DECIDED (Noah, Dec 27):** a combo has no timer. Press the punches in order and it pays, however long he takes. It used to need each punch within 1.2 s of the last; Noah: "I don't think we need to be too tough on it." It ends when it completes or when he goes to the corner.
 - **DECIDED (Noah, Dec 27):** a combo counts only the abilities he presses. The Pawing Jab neither counts nor breaks one: 1, 2, auto, 3 is a 1-2-3. A wrong order (1-1-2 or 1-2-1 on a 1-2-3 call) does not complete it.
-- **Built as (Dec 27, a call made here, for review):** the auto no longer locks his keys for 80 ms, and a key pressed up to one GCD (0.6 s) early is kept and thrown as soon as it can be; the newest press wins. The auto's hit no longer freezes him either. Before this, each landed punch's hitstop stretched his 0.6 s GCD to 0.8 to 0.9 s, the autos' hitstop stretched it further, and any key pressed meanwhile was dropped, while the 1.2 s window kept running. One press each on Q, W, E finished a 1-2-3 only when they were about 0.9 to 1.2 s apart.
+- **Built as (Dec 27, a call made here, for review):** the auto no longer locks his keys for 80 ms, and a key pressed up to one GCD (0.6 s) early is kept and thrown as soon as it can be; the newest press wins. The auto's hit no longer freezes him either. Before this, each landed punch's hitstop stretched his 0.6 s GCD to 0.8 to 0.9 s, the autos' hitstop stretched it further, and any key pressed meanwhile was dropped. A dropped key takes a punch out of the order, so this still matters without a timer.
 
 ### Worn Down (PROPOSED)
 
@@ -102,7 +102,7 @@ Noah’s Dec 23 design. The structure is DECIDED. **Every number in this section
 
 - Liver Shot (Shift-E) and Power Shot (F) are no longer part of any combo.
 - They are pressed only: on a proc, to cash in for max damage, or to avoid overcapping (momentum near the top, Worn Down stacks about to expire or piling up).
-- **Built as:** a finisher neither extends, breaks nor completes a combination: 1-1, Liver Shot, 2 still lands 1-1-2 if the window holds. A finisher still uses up a loaded counter and still moves momentum as a landed punch does.
+- **Built as:** a finisher neither extends, breaks nor completes a combination: 1-1, Liver Shot, 2 still lands 1-1-2. A finisher still uses up a loaded counter and still moves momentum as a landed punch does.
 
 ### Procs (DECIDED; the chances are first pass, not Noah’s)
 
@@ -166,7 +166,7 @@ Keys: 1 = Jab (Q), 2 = Cross (W), 3 = Hook (E), 1B = Body Jab (Shift-Q), 2B = Bo
 
 ### Two crosses in three punches (DECIDED: the Cross has no cooldown)
 
-2-3-2 and 2-1B-2 throw the Cross twice in three punches. With its old 2 s cooldown the second Cross was still cooling when the 1.2 s combo window closed, so only a Footwork step could land them.
+2-3-2 and 2-1B-2 throw the Cross twice in three punches. With its old 2 s cooldown the second Cross was still cooling when the combo's 1.2 s timer ran out, so only a Footwork step could land them. That timer is gone too (Dec 27).
 
 - **DECIDED (Noah, Dec 23):** the Cross (W) has no cooldown. It stays on the GCD and keeps its 15 gas, so the GCD and gas are what pace it. No other number changed.
 - **Built as (a call made here, for review):** the Body Cross (Shift-W) keeps its own 2 s cooldown, and the two no longer share one: a Cross does not reset the Body Cross's cooldown, and a Body Cross does not put the Cross on cooldown.
@@ -219,7 +219,7 @@ Punches live on Q, W and E, their Shift versions go to the body, and the rest of
 | Shift-Q | Body Jab | Cheap. One stack of Worn Down. | Decided |
 | Shift-W | Body Cross | Two stacks of Worn Down and a slow, because their legs go. | Decided |
 | Shift-E | Liver Shot | A finisher: cashes in all Worn Down stacks for a burst. The enemy doubles over and slows, not a stun. Not part of any combo (Dec 23). | Decided |
-| D | Footwork | A short step in, out or around. Two charges. Stepping between punches keeps a combo alive. | Layout accepted |
+| D | Footwork | A short step in, out or around. Two charges. | Layout accepted |
 | Shift-D | Slip | Head movement. If he slips a hit, his next punch is a counter that swings momentum hard. | Layout accepted |
 | F | Power Shot | A finisher: the uppercut. Only while on top: spends momentum for a big hit. Not part of any combo (Dec 23). | Layout accepted |
 | Shift-F | Go to the Corner | Stool, bucket, bell. Refills gas, clears fatigue, ends the round, speed burst after. | Decided |
@@ -263,7 +263,6 @@ The Damage column is *(first pass, Dec 24)*; the old values are in “Damage pas
 ### Footwork (D)
 
 - A 120-unit step toward the cursor in 0.15 s. Two charges, 6 s each to come back, 3 gas.
-- A punch thrown within 0.4 s after a step counts as part of the current combo.
 - Usable during Guard to reposition the shell.
 
 ### Slip (Shift-D)

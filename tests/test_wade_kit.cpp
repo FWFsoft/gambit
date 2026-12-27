@@ -405,6 +405,23 @@ void test_AutosNeverTouchACombo() {
   std::cout << "  AutosNeverTouchACombo ok\n";
 }
 
+// A combination has no timer (Noah, Dec 27): the punches in order are enough,
+// however long he takes. Out of order is still not one.
+void test_ACombinationHasNoTimer() {
+  for (int order = 0; order < 3; order++) {
+    World w;
+    w.target = w.foe(60.0f, 0.0f, 1.0e6f);
+    assert(w.takeCall(WadeCall::OneTwoThree));
+    const uint8_t keys[3][3] = {{Q, Wb, E}, {Q, Q, Wb}, {Q, Wb, Q}};
+    for (int i = 0; i < 3; i++) {
+      w.press(keys[order][i]);
+      w.run(10000.0f);
+    }
+    assert(w.note("combo.completed.1-2-3") == (order == 0 ? 1.0f : 0.0f));
+  }
+  std::cout << "  ACombinationHasNoTimer ok\n";
+}
+
 // A key pressed before the GCD is up is kept and thrown when it can be, so a
 // quick rhythm does not lose a punch out of the middle. The newest press wins.
 void test_EarlyPressesAreKept() {
@@ -1048,6 +1065,7 @@ int main() {
   test_PunchPicksItsTarget();
   test_HookHitsItsTargetThenCleaves();
   test_AutosNeverTouchACombo();
+  test_ACombinationHasNoTimer();
   test_EarlyPressesAreKept();
   test_CornerEndsTheRound();
   test_HitsCostTicks();

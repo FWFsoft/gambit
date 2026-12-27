@@ -51,10 +51,8 @@ constexpr float MOMENTUM_KO = 8.0f; // the knockout flourish
 constexpr float MOMENTUM_OFF_BALANCE_MULT = 2.0f;
 
 // ---- Called combos ---------------------------------------------------------
-// A combination counts if each punch lands within this of the last.
-constexpr float COMBO_WINDOW_MS = 1200.0f;
-// A Footwork step keeps it alive: a punch this soon after the step counts.
-constexpr float COMBO_STEP_GRACE_MS = 400.0f;
+// No timer (Noah, Dec 27): the punches in order are the combination, however
+// long he takes between them.
 // Landing the corner's call: its last punch hits this much harder.
 constexpr float CALLED_COMBO_DAMAGE = 1.25f;
 

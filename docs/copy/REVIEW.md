@@ -363,7 +363,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.wade.ability8.desc` | Character select sheet, action bar tooltips | For 12 sec your cooldowns and global cooldown are halved: your rotation, twice as fast. Then you are spent, fully tired, until you next go to the corner. | Number in the text, not filled from the code. |
 | `kit.wade.ability8.short` | Character select sheet, action bar tooltips | Final Round |  |
 | `kit.wade.ability10.name` | Character select sheet, action bar tooltips | Footwork |  |
-| `kit.wade.ability10.desc` | Character select sheet, action bar tooltips | A short step toward the cursor. Two charges. Stepping between punches keeps a combination alive. |  |
+| `kit.wade.ability10.desc` | Character select sheet, action bar tooltips | A short step toward the cursor. Two charges. A Jab gives one back. |  |
 | `kit.wade.ability11.name` | Character select sheet, action bar tooltips | Power Shot |  |
 | `kit.wade.ability11.desc` | Character select sheet, action bar tooltips | A finisher, in no combination: the uppercut. Only while you are on top: spend momentum for a big hit that knocks them back. A Jab can reset it and make it hit harder; a Cross can make the next one free, on top or not. |  |
 | `kit.wade.ability12.name` | Character select sheet, action bar tooltips | Guard |  |
