@@ -96,4 +96,14 @@ void Texture::setSmooth(bool smooth) {
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+void Texture::setMipmapped() {
+  if (textureID == 0) return;
+  glBindTexture(GL_TEXTURE_2D, textureID);
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                  GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void Texture::unbind() { glBindTexture(GL_TEXTURE_2D, 0); }

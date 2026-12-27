@@ -120,10 +120,12 @@ void tutorialDoneIsSaved() {
   const char* path = "test_settings_tutorial.ini";
   Settings s;
   assert(!s.tutorialDone);
+  assert(s.lastHero == 0);
   s.tutorialDone = true;
+  s.lastHero = 8;
   assert(s.save(path));
   Settings back;
-  assert(back.load(path) && back.tutorialDone);
+  assert(back.load(path) && back.tutorialDone && back.lastHero == 8);
   std::remove(path);
 }
 

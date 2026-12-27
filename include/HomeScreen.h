@@ -1,25 +1,13 @@
 #pragma once
 
-// The home screen: the tiles a player lands on after the title (and, later,
-// after the first-boot crash and tutorial). This header is the part that
-// can be tested without a window: which tiles exist, which are live on this
-// platform, and how Solo with AI starts. UISystem::renderHomeScreen draws it.
+// What the home screen's Play needs to know about this client: the platform,
+// and how Solo with AI starts. No window needed, so it is tested. The screen
+// itself is include/CampHome.h.
 
 #include <string>
 #include <vector>
 
-#include "Text.h"
-
 namespace HomeScreen {
-
-enum class Tile { Play, Solo, Heroes, Settings, Shop };
-
-struct TileInfo {
-  Tile tile;
-  Text::Id label;
-  Text::Id hint;
-  bool live;  // false: shown locked, "coming later"
-};
 
 // What this build can do. The browser has no second process to start and
 // no window of its own to close.
@@ -35,27 +23,7 @@ inline Platform thisPlatform() {
   return p;
 }
 
-// The tiles in the order they are laid out left to right (and the order a
-// controller or the arrow keys walk them). Solo needs a second process
-// (below), so the browser build hides it. The Shop is always shown, locked.
-inline std::vector<TileInfo> tiles(const Platform& platform) {
-  std::vector<TileInfo> out;
-  out.push_back({Tile::Play, Text::Id::HomePlay, Text::Id::HomePlayHint, true});
-  if (!platform.browser) {
-    out.push_back(
-        {Tile::Solo, Text::Id::HomeSolo, Text::Id::HomeSoloHint, true});
-  }
-  out.push_back(
-      {Tile::Heroes, Text::Id::HomeHeroes, Text::Id::HomeHeroesHint, true});
-  out.push_back({Tile::Settings, Text::Id::MenuSettings,
-                 Text::Id::HomeSettingsHint, true});
-  out.push_back(
-      {Tile::Shop, Text::Id::HomeShop, Text::Id::HomeShopHint, false});
-  return out;
-}
-
-// Quit is a button apart from the tiles, and not in the browser (a tab
-// cannot close itself).
+// No Quit in the browser (a tab cannot close itself).
 inline bool hasQuit(const Platform& platform) { return !platform.browser; }
 
 // What Solo with AI does. The server that runs a client's game is chosen

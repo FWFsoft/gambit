@@ -20,6 +20,7 @@
 #include "Logger.h"
 #include "PadState.h"
 #include "ShaderCompat.h"
+#include "UiFonts.h"
 #include "config/ScreenConfig.h"
 
 namespace {
@@ -404,6 +405,8 @@ void Window::initImGui() {
 
   // Disable imgui.ini file (we'll handle settings ourselves)
   io.IniFilename = nullptr;
+
+  UiFonts::load();
 
   // Setup Platform/Renderer backends
   ImGui_ImplSDL2_InitForOpenGL(sdlWindow, glContext);

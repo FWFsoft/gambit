@@ -1,0 +1,304 @@
+// The camp home screen (include/CampHome.h, CampLayout.h, CampMenu.h): its
+// files, who sits where, the fire's flicker, and keyboard / pad / mouse on the
+// menu with a bare ImGui context and no window.
+#undef NDEBUG
+#include <imgui.h>
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+
+#include "CampHome.h"
+#include "CampLayout.h"
+#include "CampMenu.h"
+#include "CharacterRegistry.h"
+
+using namespace CampHome;
+using CampMenu::Item;
+namespace Id = Arena::CharacterId;
+
+namespace {
+
+constexpr int WINGER = 0, DEFENDER = 1, STRIKER = 2, PLAYMAKER = 3;
+
+std::string readFile(const std::string& path) {
+  std::ifstream in(path);
+  assert(in.good());
+  std::stringstream all;
+  all << in.rdbuf();
+  return all.str();
+}
+
+Camp::Layout shipped() {
+  Camp::Layout layout;
+  std::string error;
+  const bool ok =
+      Camp::parse(readFile("assets/home/camp.txt"),
+                  readFile("assets/home/heroes.txt"), layout, error);
+  if (!ok) std::cerr << error << "\n";
+  assert(ok);
+  return layout;
+}
+
+void testShippedLayout() {
+  const Camp::Layout layout = shipped();
+  assert(!layout.bulbs.empty());
+  // Seats run left to right, with the fire between the middle two.
+  assert(std::is_sorted(layout.seatX.begin(), layout.seatX.end()));
+  const float fire = layout.fire.x + layout.fire.w * 0.5f;
+  assert(layout.seatX[DEFENDER] < fire && fire < layout.seatX[STRIKER]);
+
+  for (const Camp::HeroPicture& h : layout.heroes) {
+    assert(std::filesystem::exists("assets/home/heroes/" + h.name + ".png"));
+    // Each picture belongs to a hero, and stands at that hero's own seat.
+    const auto& all = CharacterRegistry::instance().getAllCharacters();
+    const auto hero = std::find_if(all.begin(), all.end(), [&](const auto& c) {
+      return h.name == c.name;
+    });
+    assert(hero != all.end());
+    const Arena::KitInfo* kit = Arena::kitInfo(hero->id);
+    assert(kit);
+    const int seat = Camp::seatOf(kit->archetype);
+    assert(std::abs(h.x - layout.seatX[seat]) < 100.0f);
+    // Its shadow falls away from the fire, and never toward the camera: the
+    // fire is in front of every seat.
+    const Camp::Lean lean = Camp::shadowLean(layout, h);
+    assert((lean.x > 0) == (h.x > fire));
+    assert(lean.y < 0);
+  }
+  // The CPU crew that fills empty roles all have one.
+  for (uint32_t id : CPU_HEROES) {
+    assert(layout.hero(CharacterRegistry::instance().getCharacter(id)->name));
+  }
+}
+
+void testBadLayouts() {
+  const std::string camp = readFile("assets/home/camp.txt");
+  Camp::Layout out;
+  std::string error;
+  assert(!Camp::parse("", "", out, error) && !error.empty());
+  assert(!Camp::parse(camp + "\nmoon 1 2\n", "", out, error));
+  assert(!Camp::parse(camp, "Mina 1 2\n", out, error));  // numbers missing
+  const std::string line = "Mina 1 2 3 4 5 6 7\n";
+  assert(Camp::parse(camp, "# note\n\n" + line, out, error));
+  assert(out.heroes.size() == 1 && out.hero("Mina") && !out.hero("Wade"));
+  assert(!Camp::parse(camp, line + line, out, error));  // twice
+  assert(out.heroes.size() == 1);  // a bad file leaves the last good one
+}
+
+void testChoices() {
+  HomeScreen::Platform desktop, browser;
+  browser.browser = true;
+  const auto list = choices(desktop);
+  assert(list.size() == 3 && list[0].choice == Choice::Solo &&
+         list[1].choice == Choice::Training &&
+         list[2].choice == Choice::Direct);
+  // The browser has only the dungeon on its in-page server.
+  assert(choices(browser).size() == 1 &&
+         choices(browser)[0].choice == Choice::Dungeon);
+  assert(startingChoice(browser, true, true) == Choice::Dungeon);
+  assert(startingChoice(desktop, true, false) == Choice::Solo);
+  assert(startingChoice(desktop, true, true) == Choice::Direct);
+  assert(startingChoice(desktop, false, false) == Choice::Direct);
+}
+
+void testCrew() {
+  // Solo: you in your role, CPU heroes in the rest.
+  auto s = crew(Id::Wade, Choice::Solo, {});
+  assert(s[STRIKER].who == Who::You && s[STRIKER].hero == Id::Wade);
+  assert(s[WINGER].who == Who::Cpu && s[WINGER].hero == Id::Isaac);
+  assert(s[DEFENDER].hero == Id::Volgore && s[PLAYMAKER].hero == Id::Zephyr);
+  // Other humans are not part of a run on your own machine.
+  s = crew(Id::Wade, Choice::Solo, {{"Player 2", Id::Zephyr}});
+  assert(s[PLAYMAKER].who == Who::Cpu);
+
+  // Training: you alone.
+  s = crew(Id::Volgore, Choice::Training, {{"Player 2", Id::Zephyr}});
+  assert(s[DEFENDER].who == Who::You);
+  for (int i : {WINGER, STRIKER, PLAYMAKER}) assert(s[i].who == Who::Nobody);
+
+  // Direct: the others in their hero's seat, open ones after.
+  s = crew(Id::Volgore, Choice::Direct, {{"Player 2", Id::Zephyr}});
+  assert(s[PLAYMAKER].who == Who::Player && s[PLAYMAKER].name == "Player 2" &&
+         s[PLAYMAKER].hero == Id::Zephyr);
+  assert(s[WINGER].who == Who::Open && s[STRIKER].who == Who::Open);
+  // Not picked yet, or your role: the first free seat, no hero shown.
+  s = crew(Id::Volgore, Choice::Direct,
+           {{"Player 2", 0}, {"Player 3", Id::Volgore}});
+  assert(s[WINGER].name == "Player 2" && s[WINGER].hero == 0);
+  assert(s[STRIKER].name == "Player 3" && s[STRIKER].hero == 0);
+  // More than there are seats: dropped.
+  s = crew(Id::Volgore, Choice::Direct,
+           {{"a", 0}, {"b", 0}, {"c", 0}, {"d", 0}});
+  assert(s[WINGER].name == "a" && s[STRIKER].name == "b" &&
+         s[PLAYMAKER].name == "c");
+}
+
+void testYourHero() {
+  assert(yourHero(Id::Mina) == Id::Mina);
+  // No last run, a made-up id, or a hero not on the roster: the default.
+  assert(yourHero(0) == DEFAULT_HERO && yourHero(9999) == DEFAULT_HERO);
+  assert(yourHero(static_cast<uint32_t>(-1)) == DEFAULT_HERO);
+  assert(Arena::isOnRoster(DEFAULT_HERO));
+}
+
+void testFlicker() {
+  // Always a mix of the two paintings, it moves, and it never strobes: count
+  // the swings across the middle that are large enough to read as a flash.
+  float low = 1, high = 0;
+  int swings = 0;
+  bool up = false;
+  const float seconds = 120.0f;
+  for (float t = 0; t < seconds; t += 1.0f / 60.0f) {
+    const float f = flicker(t);
+    assert(f >= 0.0f && f <= 1.0f);
+    low = std::min(low, f);
+    high = std::max(high, f);
+    if ((up && f < 0.4f) || (!up && f > 0.6f)) {
+      up = !up;
+      swings++;
+    }
+  }
+  assert(high - low > 0.3f);
+  assert(static_cast<float>(swings) / 2.0f / seconds < FLICKER_RATE);
+}
+
+// ---- The menu ----------------------------------------------------------
+
+struct Harness {
+  ImGuiContext* ctx;
+  CampMenu::Input input;
+  CampMenu::Result last;
+  std::optional<Item> pressed;
+
+  Harness() {
+    ctx = ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1280, 720);
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    io.ConfigFlags |=
+        ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    unsigned char* px;
+    int w, h;
+    io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
+    input.choices = choices(HomeScreen::Platform{});
+    focus(Item::Play);
+  }
+  ~Harness() { ImGui::DestroyContext(ctx); }
+
+  void frames(int n) {
+    for (int i = 0; i < n; i++) {
+      ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+      ImGui::NewFrame();
+      last = CampMenu::draw(input);
+      input.focus.reset();
+      if (last.pressed) pressed = last.pressed;
+      ImGui::Render();
+    }
+  }
+  void focus(Item item) {
+    input.focus = item;
+    frames(4);
+  }
+  std::optional<Item> press(ImGuiKey key) {
+    pressed.reset();
+    ImGui::GetIO().AddKeyEvent(key, true);
+    frames(3);
+    ImGui::GetIO().AddKeyEvent(key, false);
+    frames(3);
+    return pressed;
+  }
+  std::optional<Item> click(float x, float y) {
+    pressed.reset();
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(x, y);
+    frames(2);
+    io.AddMouseButtonEvent(0, true);
+    frames(2);
+    io.AddMouseButtonEvent(0, false);
+    frames(2);
+    return pressed;
+  }
+};
+
+void testKeyboard() {
+  Harness h;
+  assert(h.last.focused && *h.last.focused == Item::Play);
+  assert(h.press(ImGuiKey_Enter) == Item::Play);
+  // Up from Play walks the choices, bottom to top, then the top bar.
+  h.press(ImGuiKey_UpArrow);
+  assert(*h.last.focused == Item::Direct);
+  assert(h.press(ImGuiKey_Enter) == Item::Direct);
+  h.press(ImGuiKey_UpArrow);
+  assert(*h.last.focused == Item::Training);
+  h.press(ImGuiKey_UpArrow);
+  assert(*h.last.focused == Item::Solo);
+  h.press(ImGuiKey_UpArrow);
+  assert(*h.last.focused == Item::Heroes);
+  h.press(ImGuiKey_RightArrow);
+  assert(*h.last.focused == Item::Settings);
+  h.press(ImGuiKey_RightArrow);
+  assert(*h.last.focused == Item::Quit);
+  h.focus(Item::Settings);
+  assert(*h.last.focused == Item::Settings);
+}
+
+void testPad() {
+  Harness h;
+  h.press(ImGuiKey_GamepadDpadUp);
+  assert(*h.last.focused == Item::Direct);
+  h.press(ImGuiKey_GamepadDpadDown);
+  assert(*h.last.focused == Item::Play);
+  assert(h.press(ImGuiKey_GamepadFaceDown) == Item::Play);
+}
+
+void testMouseAndCancel() {
+  Harness h;
+  // The Play slab, wherever the list above it ends.
+  assert(h.click(150, 590) == Item::Play);
+  // An empty part of the picture is not a button.
+  assert(!h.click(900, 400));
+  // While an attempt is out there is a Cancel, reached from Play.
+  h.input.line = "Reaching my-host...";
+  h.input.cancel = true;
+  h.focus(Item::Play);
+  h.press(ImGuiKey_DownArrow);
+  assert(*h.last.focused == Item::Cancel);
+  assert(h.press(ImGuiKey_Enter) == Item::Cancel);
+}
+
+void testBrowserMenu() {
+  Harness h;
+  HomeScreen::Platform browser;
+  browser.browser = true;
+  h.input.choices = choices(browser);
+  h.input.chosen = Choice::Dungeon;
+  h.input.hasQuit = false;
+  h.focus(Item::Settings);
+  h.press(ImGuiKey_RightArrow);
+  assert(*h.last.focused == Item::Settings);  // no Quit to go to
+  h.focus(Item::Play);
+  assert(h.press(ImGuiKey_Enter) == Item::Play);
+}
+
+}  // namespace
+
+int main() {
+  testShippedLayout();
+  testBadLayouts();
+  testChoices();
+  testCrew();
+  testYourHero();
+  testFlicker();
+  testKeyboard();
+  testPad();
+  testMouseAndCancel();
+  testBrowserMenu();
+  std::cout << "CampHome tests passed\n";
+  return 0;
+}

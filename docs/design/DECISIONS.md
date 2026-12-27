@@ -21,6 +21,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-27: The home screen is the camp
+- **Decision:** The home screen is a painted night camp: the four heroes of
+  the crew round a fire by the RV, one seat per role (Winger, Defender,
+  Striker, Playmaker). The fire is animated, its light flickers over the
+  scene, and each hero casts a shadow. A plain menu lies over it: Solo with
+  AI, Training, Direct (and Dungeon where it applies), then Play. The seats
+  show who plays: you and the CPU crew for Solo, only you for Training, you
+  and open seats for Direct. You sit as the hero you last played
+  (`last_hero` in `settings.ini`; Volgore at first). Replaces the lobby with
+  mode tiles and the Blue Zone title art, which is deleted. Modes that do
+  not exist yet are one line of text; Shop is in the top bar, marked "coming
+  later".
+- **Pillars:** Clarity serves: one glance says what Play starts and who comes
+  along. Comradery in Competition serves: the crew is the screen. Crunch and
+  Creative Builds are neutral.
+- **Why:** requested by a human, who chose the camp from three mock-ups and
+  approved its look: a place to hang out between games. Shadows lean away
+  from the viewer more than a real fire's would, so they never cross a hero
+  or a name. The menu stays on Dear ImGui with its own fonts; a UI library
+  (RmlUi) was not needed for one screen and can still come with the store
+  and hero pages. Against `ART_DIRECTION.md`'s dark, quiet world: the RV is
+  brighter than a map would be, because nothing has to be read against it.
+  The Heroes and Settings pages still have the old look. Isaac and Wade
+  are placeholder cut-outs and Judas has none yet (an empty seat with the
+  name under it).
+- **Status:** Look and seats: Accepted (requested by a human); menu, labels,
+  last-hero rule and shadow angle: Built, needs review
+- **Where:** `src/CampScene.cpp`, `src/CampMenu.cpp`, `src/CampLayout.cpp`,
+  `include/CampHome.h`, `assets/home/`, `tools/home/camp/README.md`
+
 ## 2026-12-26: After the tutorial, the game opens on the home screen
 - **Decision:** Until a player has finished the tutorial, every launch opens
   on the planet title ("Press any button to continue"), as before. Once they

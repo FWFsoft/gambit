@@ -579,8 +579,8 @@ int main(int argc, char* argv[]) {
     HostAddress::Parsed gone;
     gone.host = serverAddress;
     gone.port = serverPort;
-    uiSystem.openLobby(Text::fmt(Text::Id::LobbyDirectHostGone,
-                                 {{"host", HostAddress::display(gone)}}));
+    uiSystem.openOnDirect(Text::fmt(Text::Id::LobbyDirectHostGone,
+                                    {{"host", HostAddress::display(gone)}}));
   }
 
   // The match as the client sees it, and the view that draws it.
