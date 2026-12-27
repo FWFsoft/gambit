@@ -7,7 +7,8 @@
 //   # Blue Zone meter layout
 //   version 1
 //   window stat=damage segment=current collapsed=0 locked=1 docked=1 w=220 h=0
-//   window stat=hps segment=overall collapsed=0 locked=0 docked=0 x=40 y=300 w=220 h=90
+//   window stat=hps segment=overall collapsed=0 locked=0 docked=0 x=40 y=300
+//   w=220 h=90
 //
 // Stat and segment are written by name, never by number. Player data is not
 // a programming error: a missing or damaged file is reported and the caller
@@ -59,7 +60,8 @@ bool loadLayout(const std::string& path, float screenW, float screenH,
 
 // Writes a temporary file beside `path`, then renames it over: a crash
 // never leaves half a file.
-bool saveLayout(const std::string& path, const std::vector<LayoutWindow>& windows);
+bool saveLayout(const std::string& path,
+                const std::vector<LayoutWindow>& windows);
 
 // ~/.gambit/meter_layout[_slotN]; GAMBIT_METER_LAYOUT_FILE overrides.
 std::string layoutFilePath(int couchSlot);

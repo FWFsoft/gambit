@@ -35,16 +35,16 @@
 namespace Prompts {
 
 // X(EnumName, "name in the csv")
-#define PROMPT_TRIGGERS(X)                                                    \
-  /* a foe comes for the crew: the first enemy that gives chase */            \
-  X(FirstPull, "first_pull")                                                  \
-  /* an enemy's red warning marker appears on the ground */                   \
-  X(FirstTelegraph, "first_telegraph")                                        \
-  /* you pick up an infusion (gear) */                                        \
-  X(FirstGear, "first_gear")                                                  \
-  /* an infusion goes into your suit */                                       \
-  X(FirstSuitSlot, "first_suit_slot")                                         \
-  /* the boss fight begins */                                                 \
+#define PROMPT_TRIGGERS(X)                                         \
+  /* a foe comes for the crew: the first enemy that gives chase */ \
+  X(FirstPull, "first_pull")                                       \
+  /* an enemy's red warning marker appears on the ground */        \
+  X(FirstTelegraph, "first_telegraph")                             \
+  /* you pick up an infusion (gear) */                             \
+  X(FirstGear, "first_gear")                                       \
+  /* an infusion goes into your suit */                            \
+  X(FirstSuitSlot, "first_suit_slot")                              \
+  /* the boss fight begins */                                      \
   X(FirstBoss, "first_boss")
 
 enum class Trigger : uint8_t {

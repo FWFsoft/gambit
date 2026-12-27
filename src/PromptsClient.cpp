@@ -179,9 +179,10 @@ void draw(const Director::Shown& shown) {
   dl->AddText(font, bodySize, ImVec2(a0.x + pad, a0.y + pad),
               alphaOf(IM_COL32(255, 255, 255, 255), a), body.c_str(), nullptr,
               maxW);
-  dl->AddText(font, hintSize,
-              ImVec2(a1.x - pad - hintExtent.x, a0.y + pad + bodyExtent.y + 3.0f),
-              alphaOf(IM_COL32(190, 195, 210, 255), a), hint.c_str());
+  dl->AddText(
+      font, hintSize,
+      ImVec2(a1.x - pad - hintExtent.x, a0.y + pad + bodyExtent.y + 3.0f),
+      alphaOf(IM_COL32(190, 195, 210, 255), a), hint.c_str());
   (void)s;
 }
 

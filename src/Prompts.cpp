@@ -104,8 +104,10 @@ bool parse(const std::string& text, const std::string& source, Table& out,
 
     const std::vector<std::string> f = splitCsv(line);
     if (f.size() != 6) {
-      error = where + "expected 6 columns (id,trigger,text,seconds,priority,"
-                      "ends_on), found " + std::to_string(f.size());
+      error = where +
+              "expected 6 columns (id,trigger,text,seconds,priority,"
+              "ends_on), found " +
+              std::to_string(f.size());
       return false;
     }
     Def d;
@@ -125,7 +127,8 @@ bool parse(const std::string& text, const std::string& source, Table& out,
     }
     if (!triggerByName(f[1], d.trigger)) {
       std::string known;
-      for (const char* n : TRIGGER_NAMES) known += std::string(known.empty() ? "" : ", ") + n;
+      for (const char* n : TRIGGER_NAMES)
+        known += std::string(known.empty() ? "" : ", ") + n;
       error = where + "unknown trigger '" + f[1] + "' (use " + known + ")";
       return false;
     }
@@ -178,8 +181,10 @@ bool checkText(const Table& table, std::string& error) {
             "' is not in assets/text/en.txt";
     return false;
   }
-  const Scheme schemes[] = {{false, false, false}, {false, true, false},
-                            {true, false, false},  {true, false, true}};
+  const Scheme schemes[] = {{false, false, false},
+                            {false, true, false},
+                            {true, false, false},
+                            {true, false, true}};
   for (const Def& d : table.prompts) {
     if (!Text::has(d.textKey)) {
       error = "prompt '" + d.id + "': text key '" + d.textKey +
@@ -308,7 +313,8 @@ bool Seen::load(const std::string& path) {
 bool Seen::save(const std::string& path) const {
   std::error_code ec;
   const std::filesystem::path p(path);
-  if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
+  if (p.has_parent_path())
+    std::filesystem::create_directories(p.parent_path(), ec);
   const std::string tmp = path + ".tmp";
   {
     std::ofstream out(tmp, std::ios::trunc);
@@ -403,7 +409,8 @@ void Director::update(float dt, const Context& ctx) {
     auto best = queue.begin();
     for (auto it = queue.begin(); it != queue.end(); ++it) {
       if (it->def->priority > best->def->priority ||
-          (it->def->priority == best->def->priority && it->order < best->order)) {
+          (it->def->priority == best->def->priority &&
+           it->order < best->order)) {
         best = it;
       }
     }
@@ -413,7 +420,8 @@ void Director::update(float dt, const Context& ctx) {
     queue.erase(best);
   }
   const float inA = std::min(shown.shownFor / FADE, 1.0f);
-  const float outA = std::min((shown.def->seconds - shown.shownFor) / FADE, 1.0f);
+  const float outA =
+      std::min((shown.def->seconds - shown.shownFor) / FADE, 1.0f);
   shown.alpha = std::max(0.0f, std::min(inA, outA));
 }
 

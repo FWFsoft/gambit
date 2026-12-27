@@ -13,18 +13,20 @@ namespace Meters {
 
 namespace {
 
-constexpr const char* STAT_KEYS[] = {"damage", "dps",    "healing",
-                                     "hps",    "taken",  "threat",
-                                     "interrupts"};
+constexpr const char* STAT_KEYS[] = {"damage", "dps",    "healing",   "hps",
+                                     "taken",  "threat", "interrupts"};
 static_assert(sizeof(STAT_KEYS) / sizeof(STAT_KEYS[0]) == STAT_COUNT,
               "name every meter stat in STAT_KEYS");
 
 constexpr float HUGE_NUMBER = 100000.0f;
 
 bool parseBool(const std::string& v, bool& out) {
-  if (v == "0") out = false;
-  else if (v == "1") out = true;
-  else return false;
+  if (v == "0")
+    out = false;
+  else if (v == "1")
+    out = true;
+  else
+    return false;
   return true;
 }
 
@@ -70,11 +72,11 @@ std::string serializeLayout(const std::vector<LayoutWindow>& windows) {
     out << "window stat=" << statKey(w.stat)
         << " segment=" << segmentKey(w.segment)
         << " collapsed=" << (w.collapsed ? 1 : 0)
-        << " locked=" << (w.locked ? 1 : 0)
-        << " docked=" << (w.docked ? 1 : 0);
+        << " locked=" << (w.locked ? 1 : 0) << " docked=" << (w.docked ? 1 : 0);
     // A docked window's place comes from the stack, so it is not saved (and
     // does not make a save of its own when the crew's size moves it).
-    if (!w.docked) out << " x=" << std::lround(w.x) << " y=" << std::lround(w.y);
+    if (!w.docked)
+      out << " x=" << std::lround(w.x) << " y=" << std::lround(w.y);
     out << " w=" << std::lround(w.w) << " h=" << std::lround(w.h) << "\n";
   }
   return out.str();
@@ -100,13 +102,15 @@ bool parseLayout(const std::string& text, float screenW, float screenH,
         return fail(error, "bad version line");
       }
       if (v != std::to_string(LAYOUT_VERSION)) {
-        return fail(error, "version " + v.substr(0, 12) + " is not one this game reads");
+        return fail(error, "version " + v.substr(0, 12) +
+                               " is not one this game reads");
       }
       sawVersion = true;
       continue;
     }
     if (head != "window" || !sawVersion) return fail(error, "unexpected line");
-    if (windows.size() >= LAYOUT_MAX_WINDOWS) return fail(error, "too many windows");
+    if (windows.size() >= LAYOUT_MAX_WINDOWS)
+      return fail(error, "too many windows");
 
     LayoutWindow w;
     std::unordered_map<std::string, std::string> kv;
@@ -161,7 +165,8 @@ bool parseLayout(const std::string& text, float screenW, float screenH,
     // Back into what the window code allows, and on screen: its header (the
     // only way to move it again) stays within the game's screen.
     w.w = std::clamp(w.w, LAYOUT_MIN_W, std::min(LAYOUT_MAX_W, screenW));
-    if (w.h > 0.0f) w.h = std::clamp(w.h, LAYOUT_HEADER_H + 20.0f, LAYOUT_MAX_H);
+    if (w.h > 0.0f)
+      w.h = std::clamp(w.h, LAYOUT_HEADER_H + 20.0f, LAYOUT_MAX_H);
     if (!w.docked) {
       w.x = std::clamp(w.x, 0.0f, std::max(0.0f, screenW - w.w));
       w.y = std::clamp(w.y, 0.0f, std::max(0.0f, screenH - LAYOUT_HEADER_H));
@@ -193,11 +198,13 @@ bool loadLayout(const std::string& path, float screenW, float screenH,
   return parseLayout(ss.str(), screenW, screenH, out, error);
 }
 
-bool saveLayout(const std::string& path, const std::vector<LayoutWindow>& windows) {
+bool saveLayout(const std::string& path,
+                const std::vector<LayoutWindow>& windows) {
   if (path.empty()) return false;
   std::error_code ec;
   const std::filesystem::path p(path);
-  if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
+  if (p.has_parent_path())
+    std::filesystem::create_directories(p.parent_path(), ec);
   const std::string tmp = path + ".tmp";
   {
     std::ofstream out(tmp, std::ios::trunc | std::ios::binary);
