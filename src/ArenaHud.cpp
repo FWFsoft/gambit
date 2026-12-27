@@ -4633,7 +4633,13 @@ void ArenaView::drawCompactHud() {
       dl->AddRect(a, b, IM_COL32(60, 62, 75, 200), 2.0f);
       return;
     }
-    if (Texture* icon = abilityIcon(ability->icon)) {
+    const float remaining = state.cooldowns[slot] * 10.0f;
+    // MILES' F while breach cools down: the key runs ddos, which is ready.
+    const char* swapIcon =
+        state.characterId == Arena::CharacterId::Miles
+            ? Arena::milesSlotIcon(slot, remaining, state.kitMode)
+            : nullptr;
+    if (Texture* icon = abilityIcon(swapIcon ? swapIcon : ability->icon)) {
       dl->AddImage((ImTextureID)(intptr_t)icon->getID(), a, b);
     } else {
       text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.3f),
@@ -4641,7 +4647,6 @@ void ArenaView::drawCompactHud() {
            ability->shortName ? ability->shortName : ability->name);
     }
     if (dim) dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 110), 2.0f);
-    const float remaining = state.cooldowns[slot] * 10.0f;
     // Wade's buff-stack badge (top-right corner) on this slot, 0 for none;
     // the cooldown number below steps aside for it.
     int badgeStacks = 0;
@@ -4670,7 +4675,19 @@ void ArenaView::drawCompactHud() {
       }
       dl->PopClipRect();
     }
-    if (remaining > 0.0f && ability->cooldownMs > 0.0f) {
+    if (swapIcon) {
+      // No shade: what the key runs is ready. Breach's clock goes small in
+      // the corner, so the icon stays readable.
+      char secs[8];
+      std::snprintf(secs, sizeof(secs), "%.0f", std::ceil(remaining / 1000.0f));
+      const ImVec2 ss =
+          ImGui::GetFont()->CalcTextSizeA(11.0f, 100.0f, 0.0f, secs);
+      dl->AddRectFilled(ImVec2(b.x - ss.x - 4.0f, a.y),
+                        ImVec2(b.x, a.y + 12.0f), IM_COL32(6, 7, 12, 210),
+                        2.0f);
+      text(dl, ImVec2(b.x - ss.x - 2.0f, a.y), IM_COL32(200, 205, 220, 255),
+           11.0f, secs, false);
+    } else if (remaining > 0.0f && ability->cooldownMs > 0.0f) {
       float fraction = std::min(1.0f, remaining / ability->cooldownMs);
       dl->AddRectFilled(a, ImVec2(b.x, a.y + size * fraction),
                         IM_COL32(0, 0, 0, 165), 2.0f);
@@ -4692,12 +4709,6 @@ void ArenaView::drawCompactHud() {
         text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.5f - 7.0f),
              IM_COL32(255, 255, 255, 255), secsSize, secs);
       }
-    }
-    if (state.characterId == Arena::CharacterId::Miles && remaining > 0.0f &&
-        slot == 11) {
-      // breach is cooling down: the key runs ddos meanwhile.
-      text(dl, ImVec2(a.x + size * 0.5f, a.y + 1.0f),
-           IM_COL32(150, 245, 215, 255), 9.0f, "ddos");
     }
     const char* key = slotKey(slot, modern, state.characterId);
     if (key && key[0]) {

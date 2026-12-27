@@ -434,7 +434,7 @@ bool saveFile(const std::string& path, const Profile& p) {
   // The mount lives in memory; push it to IndexedDB so a reload finds it.
   // (Untested: see the PR.)
   EM_ASM({
-    if (typeof FS != = 'undefined' && FS.syncfs) {
+    if (typeof FS == 'object' && FS.syncfs) {
       FS.syncfs(
           false, function(err) {
             if (err) console.error('profile sync failed', err);
