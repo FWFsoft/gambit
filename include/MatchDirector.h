@@ -169,6 +169,10 @@ class MatchDirector {
   // packs, a forces bar, doors held by gate groups, a run clock with no
   // stakes yet, and a wipe resets the packs and sends the crew home.
   static bool instanceMode;
+  // The opening tutorial (first boot): the instance run opens with the whole
+  // crash intro, which nobody can skip. For one run: the lobby after it goes
+  // back to starting runs straight in.
+  static bool openingCrash;
   // A hosted run (the Server binary with --instance; testers join it over the
   // network): the lobby waits for this many humans to lock in a hero (0 = off,
   // the rule is not used: Solo, Training, --embedded, the sim and the tests

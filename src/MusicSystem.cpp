@@ -18,6 +18,7 @@
 #include "NetworkProtocol.h"
 #include "Player.h"
 #include "TiledMap.h"
+#include "TitleScreen.h"
 
 MusicSystem::MusicSystem(const ClientPrediction* prediction,
                          const TiledMap* map)
@@ -184,6 +185,24 @@ void MusicSystem::followMatch(float dtSeconds) {
     return;
   }
   MusicDirector::Inputs in = readMatch();
+  if (menuLoop && currentPlaylist == "first_contact" &&
+      Title::tutorialRunning() &&
+      (!in.hasMatch || in.phase == Arena::MatchPhase::Lobby)) {
+    // First boot: the press on the title is on its way to the server. The
+    // song plays on; the crash and the run take it over as it is.
+    director.carryFirstContact();
+    titleCarried = true;
+    return;
+  }
+  if (titleCarried && menuLoop && in.phase == Arena::MatchPhase::Round) {
+    // The title loops its song; a run plays it once. Let go of it at the
+    // end of this pass, and the dungeon's own music follows.
+    const double left = musicSecondsLeft();
+    if (left >= 0.0 && left * 1000.0 <= PLAYLIST_FADE_MS) {
+      titleCarried = menuLoop = false;
+      if (Mix_PlayingMusic()) Mix_FadeOutMusic(PLAYLIST_FADE_MS);
+    }
+  }
   in.characterSelect = state == GameState::CharacterSelect;
   // Our track finished (each plays once; the playlist moves on). A menu
   // loop never "ends": SDL_mixer seeks it back itself.
@@ -270,6 +289,7 @@ void MusicSystem::followMenu(bool title) {
   // rejoining returns to the same run (no second First Contact).
   channels.clear();
   radioClock = 0.0;
+  titleCarried = false;
   director.leaveMatch();
 
   const std::string want = director.menu(
@@ -474,6 +494,18 @@ void MusicSystem::applyVolume() {
   float gain = volume * settingsGain;
   assert(gain >= 0.0f && gain <= 1.0f);
   Mix_VolumeMusic(static_cast<int>(gain * SDL_MIXER_MAX_VOLUME));
+}
+
+double MusicSystem::musicSecondsLeft() {
+#if SDL_MIXER_VERSION_ATLEAST(2, 6, 0)
+  auto it = loadedTracks.find(currentTrack);
+  if (it == loadedTracks.end() || !it->second) return -1.0;
+  const double length = Mix_MusicDuration(it->second);
+  const double at = Mix_GetMusicPosition(it->second);
+  return length > 0.0 && at >= 0.0 ? length - at : -1.0;
+#else
+  return -1.0;
+#endif
 }
 
 double MusicSystem::musicDuration(Mix_Music* music) {

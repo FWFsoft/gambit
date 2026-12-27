@@ -790,6 +790,7 @@ add_executable(test_inputsystem
     tests/test_inputsystem.cpp
     src/Logger.cpp
     src/InputSystem.cpp
+    src/CharacterSelectionState.cpp
     src/TitleScreen.cpp
     src/CameraMoment.cpp
     src/GameLoop.cpp

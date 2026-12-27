@@ -273,6 +273,7 @@ class ArenaView {
   bool renderEnding();
   void drawExit(ImDrawList* dl);
   void drawExitOnMinimap(ImDrawList* dl);
+  void resolveSceneFirst(ImDrawList* dl);
   void drawIntroSpace(ImDrawList* dl, float elapsed);
   void drawIntroSkip(ImDrawList* dl, float elapsed, float dt);
   unsigned int introGlow();
@@ -325,10 +326,17 @@ class ArenaView {
   // minimap do not.
   static bool trainingRoom;
 
+ public:
+  // Call every frame of the title; after the press, render() carries on.
+  void preload();
+
  private:
   float timeSeconds = 0.0f;
 
   void loadManifest();
+  // First boot: the title loads the match's sprites while it is up, so the
+  // press rolls into the crash, and the crash into play, without a stop.
+  bool preloading = false;
   const EnemySprite* enemySprite(Arena::EnemyKind kind);
 
   // World

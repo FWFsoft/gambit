@@ -152,7 +152,7 @@ uv run python generate_map.py \
 
 ```bash
 cd ../..
-./build/Client  # or /dev to run full environment
+./build/Client --connect 127.0.0.1  # or /dev to run full environment
 ```
 
 Load the map in your game code:

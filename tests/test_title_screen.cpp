@@ -14,8 +14,21 @@ void testDestination() {
   // Later boots go home; first boot goes into the crash intro.
   assert(Title::pressDestination(false) == Title::Destination::HomeScreen);
   assert(Title::pressDestination(true) == Title::Destination::CrashIntro);
-  // The saved first-boot flag does not exist yet: every launch goes home.
-  assert(!Title::firstBoot());
+  // Only a client that was not told where to go, before the tutorial is done.
+  assert(Title::opensOnTutorial(false, false));
+  assert(!Title::opensOnTutorial(false, true));
+  assert(!Title::opensOnTutorial(true, false));
+  assert(!Title::opensOnTutorial(true, true));
+  // One press starts the tutorial; the title after its ending goes home, and
+  // its end is reported once.
+  assert(!Title::firstBoot() && !Title::tutorialRunning());
+  assert(!Title::finishTutorial());
+  Title::setFirstBoot(true);
+  assert(Title::firstBoot() && !Title::tutorialRunning());
+  Title::startTutorial();
+  assert(!Title::firstBoot() && Title::tutorialRunning());
+  assert(Title::finishTutorial());
+  assert(!Title::tutorialRunning() && !Title::finishTutorial());
   // The game opens on the title until the tutorial is finished, then home.
   assert(Title::launchState(false) == GameState::TitleScreen);
   assert(Title::launchState(true) == GameState::MainMenu);

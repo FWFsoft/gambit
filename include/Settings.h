@@ -37,8 +37,8 @@ struct Settings {
   std::string hostAddress;
 
   // The player has finished the tutorial: launches open on the home screen
-  // instead of the title (Title::launchState). The tutorial sets it when it
-  // lands; until then only a hand edit does. Saved as tutorial_done=.
+  // instead of the title (Title::launchState). Set when the
+  // opening tutorial's run is won (UISystem). Saved as tutorial_done=.
   bool tutorialDone = false;
 
   // The hero you chose or last played (a CharacterRegistry id, 0 for none): who
