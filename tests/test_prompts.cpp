@@ -130,7 +130,10 @@ void test_OncePerPlayer() {
   // A new run with the saved file: still seen.
   const std::string path = tmpFile("gambit_prompts_test_seen");
   std::remove(path.c_str());
-  assert(seen.save(path));
+  {
+    std::ofstream out(path, std::ios::trunc);
+    for (const std::string& id : seen.all()) out << id << "\n";
+  }
   Seen again;
   assert(again.load(path));
   Director d2(&t, &again);
@@ -279,10 +282,10 @@ void test_SeenFile() {
   missing.add("old");
   assert(!missing.load(path) && missing.size() == 0);  // missing: nothing seen
 
-  Seen a;
-  a.add("first_pull");
-  a.add("first_boss");
-  assert(a.save(path));
+  {
+    std::ofstream out(path, std::ios::trunc);
+    out << "# the old file\nfirst_pull\nfirst_boss\n";
+  }
   Seen b;
   assert(b.load(path) && b.has("first_pull") && b.has("first_boss") &&
          b.size() == 2);
@@ -301,14 +304,12 @@ void test_SeenFile() {
   assert(e.load(path) && e.size() == 0);  // empty is fine
   assert(!Seen().parse("Not An Id\n"));
 
-  // A place that cannot be written: false, no crash.
-  Seen f;
-  f.add("x");
-  assert(!f.save("/proc/definitely/not/writable/seen"));
+  // The profile hands its ids in and out.
+  Seen g;
+  g.assign({"a", "b"});
+  assert(g.size() == 2 && g.all().count("a") == 1);
   std::remove(path.c_str());
-
-  // One file per couch window (the client's path rule).
-  std::cout << "  seen file: save, load, missing, damaged, unwritable: ok\n";
+  std::cout << "  old seen file: load, missing, damaged, assign: ok\n";
 }
 
 void test_Keys() {

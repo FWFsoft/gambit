@@ -69,6 +69,9 @@ if(EMSCRIPTEN)
         # The page around the game: fit-to-window canvas, fullscreen
         # button, loading bar. Logs go to the browser console only.
         "--shell-file" "${CMAKE_SOURCE_DIR}/web/shell.html"
+        # The player's save: IDBFS mounted at /persist before main runs.
+        "-lidbfs.js"
+        "--pre-js" "${CMAKE_SOURCE_DIR}/web/idbfs_pre.js"
     )
     # add_compile_options(-O2) above only reaches the compile step. emcc's
     # own -O level is taken at link: without it the link is -O0, so the
@@ -372,6 +375,7 @@ add_executable(Client
     src/ArenaClient.cpp
     src/ArenaView.cpp
     src/MeterLayout.cpp
+    src/PlayerProfile.cpp
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
@@ -1612,6 +1616,19 @@ target_include_directories(test_meter_layout SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
 target_include_directories(test_meter_layout PRIVATE include tests)
 target_link_libraries(test_meter_layout PRIVATE spdlog::spdlog SDL2::SDL2)
 add_test(NAME MeterLayout COMMAND test_meter_layout)
+
+# The player's save: round trip, missing, corrupt, version (no window).
+add_executable(test_player_profile
+    tests/test_player_profile.cpp
+    src/PlayerProfile.cpp
+    src/MeterLayout.cpp
+    src/Logger.cpp
+    src/NetworkProtocol.cpp
+)
+target_include_directories(test_player_profile SYSTEM PRIVATE ${ENET_INCLUDE_DIR})
+target_include_directories(test_player_profile PRIVATE include tests)
+target_link_libraries(test_player_profile PRIVATE spdlog::spdlog SDL2::SDL2)
+add_test(NAME PlayerProfile COMMAND test_player_profile)
 add_test(NAME EventBus COMMAND test_eventbus)
 add_test(NAME InputSystem COMMAND test_inputsystem)
 add_test(NAME RemotePlayerInterpolation COMMAND test_remote_player_interpolation)
@@ -2080,6 +2097,7 @@ set(WASM_CLIENT_SOURCES
     src/ArenaClient.cpp
     src/ArenaView.cpp
     src/MeterLayout.cpp
+    src/PlayerProfile.cpp
     src/FogOfWar.cpp
     src/EffectVisuals.cpp
     src/ArenaHud.cpp
@@ -2112,7 +2130,8 @@ target_compile_options(WasmClient PRIVATE ${EM_COMPILE_FLAGS})
 target_link_options(WasmClient PRIVATE ${EM_LINK_FLAGS})
 # Relink when the page shell changes.
 set_property(TARGET WasmClient APPEND PROPERTY LINK_DEPENDS
-             "${CMAKE_SOURCE_DIR}/web/shell.html")
+             "${CMAKE_SOURCE_DIR}/web/shell.html"
+             "${CMAKE_SOURCE_DIR}/web/idbfs_pre.js")
 
 message(STATUS "WasmClient target configured for Emscripten")
 message(STATUS "  Output: WasmClient.html, WasmClient.js, WasmClient.wasm, WasmClient.data")

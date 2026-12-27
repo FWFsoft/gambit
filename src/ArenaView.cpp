@@ -441,14 +441,23 @@ std::vector<Meters::LayoutWindow> ArenaView::meterLayout() const {
 
 ArenaView::~ArenaView() { flushMeterLayout(); }
 
-void ArenaView::useMeterLayoutFile(const std::string& path) {
-  meterLayoutPath = path;
-  if (path.empty()) return;
-  std::vector<Meters::LayoutWindow> loaded;
-  std::string error;
-  if (Meters::loadLayout(path, static_cast<float>(Config::Screen::WIDTH),
-                         static_cast<float>(Config::Screen::HEIGHT), loaded,
-                         error)) {
+void ArenaView::useMeterLayout(PlayerProfile::Store* store,
+                               const std::string& legacyPath) {
+  profileStore = store;
+  if (!store) return;
+  std::vector<Meters::LayoutWindow> loaded = store->get().meterLayout;
+  if (loaded.empty() && store->isNew() && !legacyPath.empty()) {
+    // The first launch after the player save: bring the old file along.
+    std::string error;
+    if (Meters::loadLayout(
+            legacyPath, static_cast<float>(Config::Screen::WIDTH),
+            static_cast<float>(Config::Screen::HEIGHT), loaded, error)) {
+      store->get().meterLayout = loaded;
+      store->save();
+      Logger::info("Meters: imported the old layout file " + legacyPath);
+    }
+  }
+  if (!loaded.empty()) {
     meterWindows.clear();
     nextMeterWindowId = 1;
     for (const auto& l : loaded) {
@@ -466,31 +475,24 @@ void ArenaView::useMeterLayoutFile(const std::string& path) {
       w.place = !l.docked;  // a docked one is placed by the stack
       meterWindows.push_back(w);
     }
-    Logger::info("Meters: layout restored from " + path);
-  } else if (error != "no file") {
-    // One line, and the default layout stays (the next change replaces it).
-    Logger::info("Meters: ignoring " + path + " (" + error +
-                 "); default layout");
+    Logger::info("Meters: layout restored from the player profile");
   }
   meterLayoutSeen = meterLayoutSaved = Meters::serializeLayout(meterLayout());
 }
 
 void ArenaView::flushMeterLayout() {
-  if (meterLayoutPath.empty()) return;
+  if (!profileStore) return;
   const std::string now = Meters::serializeLayout(meterLayout());
   if (now == meterLayoutSaved) return;
-  if (Meters::saveLayout(meterLayoutPath, meterLayout())) {
-    meterLayoutSaved = now;
-  } else {
-    Logger::error("Meters: could not save " + meterLayoutPath);
-    meterLayoutSaved = now;  // do not retry every frame
-  }
+  profileStore->get().meterLayout = meterLayout();
+  profileStore->save();    // logs its own failure
+  meterLayoutSaved = now;  // do not retry every frame
 }
 
 // Called every frame the meters draw: writes once the layout has stayed
 // the same for a moment, so a drag is one write, not sixty a second.
 void ArenaView::keepMeterLayout() {
-  if (meterLayoutPath.empty()) return;
+  if (!profileStore) return;
   const std::string now = Meters::serializeLayout(meterLayout());
   const double t = ImGui::GetTime();
   if (now != meterLayoutSeen) {

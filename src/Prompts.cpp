@@ -310,28 +310,6 @@ bool Seen::load(const std::string& path) {
   return parse(ss.str());
 }
 
-bool Seen::save(const std::string& path) const {
-  std::error_code ec;
-  const std::filesystem::path p(path);
-  if (p.has_parent_path())
-    std::filesystem::create_directories(p.parent_path(), ec);
-  const std::string tmp = path + ".tmp";
-  {
-    std::ofstream out(tmp, std::ios::trunc);
-    if (!out) return false;
-    out << "# one-time prompts this player has seen\n";
-    for (const std::string& id : ids) out << id << "\n";
-    out.flush();
-    if (!out) return false;
-  }
-  std::filesystem::rename(tmp, p, ec);
-  if (ec) {
-    std::filesystem::remove(tmp, ec);
-    return false;
-  }
-  return true;
-}
-
 // ---- the director -----------------------------------------------------------
 
 Director::Director(const Table* t, Seen* s) : table(t), seen(s) {

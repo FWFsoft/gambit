@@ -16,6 +16,7 @@
 #include "GameStateManager.h"
 #include "Logger.h"
 #include "PadState.h"
+#include "PlayerProfile.h"
 #include "Text.h"
 #include "config/ScreenConfig.h"
 
@@ -29,7 +30,6 @@ struct State {
   Table table;
   Seen seen;
   Director* director = nullptr;
-  std::string seenPath;
   bool padDismiss = false;
   // The last look at the match, so a trigger fires on a change and not
   // because the run was joined part way through.
@@ -67,9 +67,9 @@ void save() {
   if (!s.director || !s.director->dirty()) return;
   // A browser or a locked disk may refuse: the prompt may come again, and
   // that is all.
-  if (!s.seen.save(s.seenPath)) {
-    Logger::error("Prompts: could not save " + s.seenPath);
-  }
+  PlayerProfile::Profile& profile = PlayerProfile::store().get();
+  profile.promptsSeen = s.seen.all();
+  PlayerProfile::store().save();  // logs its own failure
   s.director->saved();
 }
 
@@ -189,9 +189,6 @@ void draw(const Director::Shown& shown) {
 }  // namespace
 
 std::string seenFilePath(int couchSlot) {
-  if (const char* forced = std::getenv("GAMBIT_PROMPTS_SEEN_FILE")) {
-    return forced;
-  }
   const char* home = std::getenv("HOME");
   const std::string dir = std::string(home ? home : ".") + "/.gambit";
   const std::string slot =
@@ -211,11 +208,19 @@ void setUpClient(ArenaClient& arena, ClientPrediction& prediction,
   s.arena = &arena;
   s.prediction = &prediction;
   s.table = table();
-  s.seenPath = seenFilePath(couchSlot);
-  if (!reset && !s.seen.load(s.seenPath)) {
-    // Missing or damaged: nothing has been seen.
-    Logger::info("Prompts: no usable seen file at " + s.seenPath);
+  PlayerProfile::Store& store = PlayerProfile::store();
+  s.seen.assign(store.get().promptsSeen);
+#ifndef __EMSCRIPTEN__
+  if (!reset && store.isNew() && s.seen.size() == 0) {
+    // The first launch after the player save: bring the old file along.
+    const std::string legacy = seenFilePath(couchSlot);
+    if (s.seen.load(legacy)) {
+      store.get().promptsSeen = s.seen.all();
+      store.save();
+      Logger::info("Prompts: imported the old seen file " + legacy);
+    }
   }
+#endif
   static Director director(&s.table, &s.seen);
   s.director = &director;
   director.setEnabled(enabled);

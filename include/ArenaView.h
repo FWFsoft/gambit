@@ -13,6 +13,7 @@
 #include "EffectVisuals.h"
 #include "FogOfWar.h"
 #include "MeterLayout.h"
+#include "PlayerProfile.h"
 #include "PresentationLayer.h"
 #include "TerrainGrid.h"
 
@@ -477,18 +478,21 @@ class ArenaView {
       {1, Meters::Stat::Damage, Meters::Segment::Current},
       {2, Meters::Stat::Healing, Meters::Segment::Current}};
   uint32_t nextMeterWindowId = 3;
-  // Keeping the layout between launches (MeterLayout.h). An empty path
-  // keeps nothing (the browser, test and demo runs).
+  // Keeping the layout between launches, in the player profile
+  // (PlayerProfile.h). A store with no path keeps nothing on disk (test and
+  // demo runs).
  public:
-  // Reads the saved layout from `path` (the default stays if there is none
-  // or it is damaged) and keeps it up to date from now on.
-  void useMeterLayoutFile(const std::string& path);
+  // Takes the saved layout from the profile (the default stays if it has
+  // none) and keeps the profile up to date from now on. `legacyPath`, if
+  // given and the profile is new, is the old meter_layout file, imported once.
+  void useMeterLayout(PlayerProfile::Store* store,
+                      const std::string& legacyPath = "");
   // Writes a layout change that has not been written yet.
   void flushMeterLayout();
   ~ArenaView();
 
  private:
-  std::string meterLayoutPath;
+  PlayerProfile::Store* profileStore = nullptr;
   std::string meterLayoutSeen;   // last frame's layout text
   std::string meterLayoutSaved;  // what the file holds
   double meterLayoutChangedAt = 0.0;

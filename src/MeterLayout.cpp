@@ -63,6 +63,31 @@ const char* segmentKey(Segment s) {
   return s == Segment::Overall ? "overall" : "current";
 }
 
+bool statByKey(const std::string& key, Stat& out) {
+  for (int i = 0; i < STAT_COUNT; i++) {
+    if (key == STAT_KEYS[i]) {
+      out = static_cast<Stat>(i);
+      return true;
+    }
+  }
+  return false;
+}
+
+void clampWindow(LayoutWindow& w, float screenW, float screenH) {
+  // A docked window is always locked (the stack places it).
+  if (w.docked) w.locked = true;
+  // Back into what the window code allows, and on screen: its header (the
+  // only way to move it again) stays within the game's screen.
+  w.w = std::clamp(w.w, LAYOUT_MIN_W, std::min(LAYOUT_MAX_W, screenW));
+  if (w.h > 0.0f) w.h = std::clamp(w.h, LAYOUT_HEADER_H + 20.0f, LAYOUT_MAX_H);
+  if (!w.docked) {
+    w.x = std::clamp(w.x, 0.0f, std::max(0.0f, screenW - w.w));
+    w.y = std::clamp(w.y, 0.0f, std::max(0.0f, screenH - LAYOUT_HEADER_H));
+  } else {
+    w.x = w.y = 0.0f;
+  }
+}
+
 std::string serializeLayout(const std::vector<LayoutWindow>& windows) {
   std::ostringstream out;
   out << "# Blue Zone meter layout\nversion " << LAYOUT_VERSION << "\n";
@@ -160,19 +185,7 @@ bool parseLayout(const std::string& text, float screenW, float screenH,
         !kv.count("h") || (!w.docked && (!kv.count("x") || !kv.count("y")))) {
       return fail(error, "missing field");
     }
-    // A docked window is always locked (the stack places it).
-    if (w.docked) w.locked = true;
-    // Back into what the window code allows, and on screen: its header (the
-    // only way to move it again) stays within the game's screen.
-    w.w = std::clamp(w.w, LAYOUT_MIN_W, std::min(LAYOUT_MAX_W, screenW));
-    if (w.h > 0.0f)
-      w.h = std::clamp(w.h, LAYOUT_HEADER_H + 20.0f, LAYOUT_MAX_H);
-    if (!w.docked) {
-      w.x = std::clamp(w.x, 0.0f, std::max(0.0f, screenW - w.w));
-      w.y = std::clamp(w.y, 0.0f, std::max(0.0f, screenH - LAYOUT_HEADER_H));
-    } else {
-      w.x = w.y = 0.0f;
-    }
+    clampWindow(w, screenW, screenH);
     windows.push_back(w);
   }
   if (!sawVersion) return fail(error, "no version line");
@@ -226,9 +239,6 @@ bool saveLayout(const std::string& path,
 }
 
 std::string layoutFilePath(int couchSlot) {
-  if (const char* forced = std::getenv("GAMBIT_METER_LAYOUT_FILE")) {
-    return forced;
-  }
   const char* home = std::getenv("HOME");
   const std::string dir = std::string(home ? home : ".") + "/.gambit";
   const std::string slot =

@@ -224,14 +224,10 @@ TEST(MeterLayoutKeepsWindowsOnScreen) {
 }
 
 TEST(MeterLayoutPathPerSlot) {
-  unsetenv("GAMBIT_METER_LAYOUT_FILE");
   setenv("HOME", "/h", 1);
   assert(layoutFilePath(-1) == "/h/.gambit/meter_layout");
   assert(layoutFilePath(0) == "/h/.gambit/meter_layout_slot0");
   assert(layoutFilePath(1) == "/h/.gambit/meter_layout_slot1");
-  setenv("GAMBIT_METER_LAYOUT_FILE", "/x/y", 1);
-  assert(layoutFilePath(1) == "/x/y");
-  unsetenv("GAMBIT_METER_LAYOUT_FILE");
 }
 
 TEST(MeterLayoutSaveFailsQuietly) {

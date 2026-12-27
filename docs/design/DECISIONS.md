@@ -21,6 +21,36 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-27: One player save (profile.json) on desktop and in the browser
+- **Decision:** The client keeps the player's own progress in one versioned
+  JSON file (`PlayerProfile`): whether they finished the opening tutorial
+  (and when), the one-time prompts they have seen, and the meter window
+  layout. It replaces three separate things: `~/.gambit/prompts_seen`,
+  `~/.gambit/meter_layout` (both imported once, then left alone) and the
+  never-written `tutorial_done` line in settings.ini. Settings (volume,
+  controls, host) stay in settings.ini: that belongs to the machine. Desktop:
+  the per-user app-data folder (`SDL_GetPrefPath`), written atomically. Browser:
+  IDBFS at `/persist`, synced after each write (written, not yet run). A
+  missing, damaged or too-new file is a fresh player, never a crash. A
+  `--reset-profile` flag and a Settings button "Replay the intro next launch"
+  (clears only the tutorial flag).
+- **Pillars:** None directly: this is infrastructure. It indirectly serves
+  Clarity (a player is not shown a lesson they have already had, and their
+  window layout is where they left it). It changes nothing about play, art
+  or tuning.
+- **Why:** The next card (boot routing) needs one trustworthy answer to "has
+  this player done the tutorial?", and the two existing remember-things-locally
+  features each had their own file format and path rules. A new JSON library
+  was not added (none is in the repo): the format is small and a 150-line
+  reader beats a dependency. Not a cookie: IDBFS survives reloads and is not
+  sent to a server. Trade-off: clearing site data in the browser resets
+  progress, and there is no cross-device save (out of scope). Nothing yet marks
+  the tutorial finished; that arrives with the tutorial and the boot routing.
+- **Status:** Built, needs review
+- **Where:** `include/PlayerProfile.h`, `src/PlayerProfile.cpp`,
+  `tests/test_player_profile.cpp`, `web/idbfs_pre.js`, `src/client_main.cpp`,
+  `src/UISystem.cpp`, `src/ArenaView.cpp`, `src/PromptsClient.cpp`
+
 ## 2026-12-27: You choose your hero at the camp, role first
 - **Decision:** "Change hero" under your own name at the fire (or a click on
   your hero) opens the pick screen in the same scene. First the role: its

@@ -1,8 +1,9 @@
 #pragma once
 
 // The meter windows' layout, kept between launches (ArenaView::drawMeters).
-// One small text file per player (per couch slot), like the prompts' seen
-// file. Pure data and file code here; the view owns when to read and write.
+// Now stored in the player profile (PlayerProfile.h); this file's text
+// format survives only as the legacy import. Pure data here; the view owns
+// when to read and write.
 //
 //   # Blue Zone meter layout
 //   version 1
@@ -42,6 +43,13 @@ constexpr float LAYOUT_HEADER_H = 23.0f;
 
 const char* statKey(Stat s);
 const char* segmentKey(Segment s);
+// The stat with this saved name; false for an unknown name.
+bool statByKey(const std::string& key, Stat& out);
+
+// Back into what the window code allows, and on screen. A docked window is
+// always locked and has no place of its own. Used by the layout file and by
+// the player profile (PlayerProfile.h) alike.
+void clampWindow(LayoutWindow& w, float screenW, float screenH);
 
 // The file's text for these windows (at most LAYOUT_MAX_WINDOWS).
 std::string serializeLayout(const std::vector<LayoutWindow>& windows);
@@ -63,7 +71,9 @@ bool loadLayout(const std::string& path, float screenW, float screenH,
 bool saveLayout(const std::string& path,
                 const std::vector<LayoutWindow>& windows);
 
-// ~/.gambit/meter_layout[_slotN]; GAMBIT_METER_LAYOUT_FILE overrides.
+// The OLD place (~/.gambit/meter_layout[_slotN]), kept only so the first
+// launch after the player save can import it once. New saves go to the
+// player profile (PlayerProfile.h), not here.
 std::string layoutFilePath(int couchSlot);
 
 }  // namespace Meters

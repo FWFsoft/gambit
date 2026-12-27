@@ -118,10 +118,11 @@ std::string expand(const std::string& text, const Scheme& scheme, bool* ok);
 
 // ---- what has been seen -----------------------------------------------------
 
-// The ids this player has seen, kept in a small file of their own (one id a
-// line) next to the rejoin token, never in settings.ini. A missing or
-// damaged file means nothing has been seen. Saving may fail (a browser, a
-// read-only disk): the game goes on, and the prompt may show again next run.
+// The ids this player has seen. They are kept in the player profile
+// (PlayerProfile.h, "promptsSeen"); the client copies them in and out. Saving
+// may fail (a read-only disk): the game goes on, and the prompt may show
+// again next run. load() and parse() read the OLD one-id-a-line file, which
+// the first launch after the player save imports once.
 class Seen {
  public:
   bool has(const std::string& id) const { return ids.count(id) != 0; }
@@ -130,7 +131,8 @@ class Seen {
   size_t size() const { return ids.size(); }
   // Missing or damaged: empty, false.
   bool load(const std::string& path);
-  bool save(const std::string& path) const;
+  const std::set<std::string>& all() const { return ids; }
+  void assign(const std::set<std::string>& from) { ids = from; }
   // Parses file contents; false (and empty) if damaged.
   bool parse(const std::string& contents);
 
