@@ -25,7 +25,10 @@ bool Texture::loadFromFile(const std::string& path) {
                   std::string(IMG_GetError()));
     return false;
   }
+  return loadFromSurface(surface, path);
+}
 
+bool Texture::loadFromSurface(SDL_Surface* surface, const std::string& path) {
   // Determine format
   GLenum format = GL_RGB;
   if (surface->format->BytesPerPixel == 4) {

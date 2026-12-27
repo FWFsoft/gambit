@@ -439,6 +439,7 @@ void MatchDirector::resetMatch() {
   roster.clear();  // the lobby holds no recap
   hasRecap = false;
   currentPhase = MatchPhase::Lobby;
+  openingCrash = false;
   away.clear();  // a new match: nobody is away from it
   leftForMenu.clear();
   currentRound = 0;
@@ -634,8 +635,9 @@ void MatchDirector::startIntro() {
 }
 
 void MatchDirector::updateIntro(float dtMs) {
-  // Straight in: to the dummies, or into the instance.
-  if (trainingMode || instanceMode) phaseTimeLeft = 0.0f;
+  // Straight in: to the dummies, or into the instance (but a first boot
+  // sees the crash).
+  if (trainingMode || (instanceMode && !openingCrash)) phaseTimeLeft = 0.0f;
   phaseTimeLeft -= dtMs / 1000.0f;
   phaseElapsed += dtMs / 1000.0f;
   if (phaseTimeLeft <= 0.0f) startRound(1);
@@ -644,6 +646,7 @@ void MatchDirector::updateIntro(float dtMs) {
 bool MatchDirector::packTrialMode = false;
 bool MatchDirector::trainingMode = false;
 bool MatchDirector::instanceMode = false;
+bool MatchDirector::openingCrash = false;
 int MatchDirector::fullCrewHumans = 0;
 
 void MatchDirector::setInstanceMap(int forcesRequired, float finishX,
@@ -656,6 +659,7 @@ void MatchDirector::setInstanceMap(int forcesRequired, float finishX,
 }
 
 void MatchDirector::startInstanceRun() {
+  openingCrash = false;  // it has played
   InstanceRun fresh;
   fresh.forcesRequired = run.forcesRequired;
   fresh.finishX = run.finishX;
@@ -1831,7 +1835,9 @@ void MatchDirector::onReady(Player& player, bool ready, bool admin) {
   }
   // During the intro, ready is "skip": anyone skipping skips it for the
   // whole crew, straight to the fade-in (everyone still gets up).
-  if (currentPhase == MatchPhase::Intro && ready && isParticipant(player)) {
+  // Not the opening tutorial's: that one always plays through.
+  if (currentPhase == MatchPhase::Intro && ready && !openingCrash &&
+      isParticipant(player)) {
     float skipLeft = Arena::Intro::LENGTH - Arena::Intro::SKIP_TO;
     if (phaseTimeLeft > skipLeft) {
       phaseTimeLeft = skipLeft;

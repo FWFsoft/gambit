@@ -60,7 +60,7 @@ run-client: build  ## Start a single Gambit client
 		exit 1; \
 	fi
 	@echo "Starting Gambit Client (connecting to 127.0.0.1:1234)..."
-	./build/Client
+	./build/Client --connect 127.0.0.1
 
 dev: build  ## Full dev environment: 1 server + N clients
 	@./scripts/dev.sh $(NUM_CLIENTS)

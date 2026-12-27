@@ -310,6 +310,41 @@ int main(int argc, char* argv[]) {
   for (int i = 1; i < argc; i++) {
     if (std::string(argv[i]) == "--map") mapNamed = true;
   }
+
+  // The player's own save (PlayerProfile.h): the tutorial, the prompts seen,
+  // the meter layout. A test or demo run (--test-mode, --autoplay) neither
+  // reads nor writes a player's file unless GAMBIT_PROFILE_FILE names one.
+  {
+    const bool scripted =
+        Config::TestMode::testConfig.enabled || !autoplayName.empty();
+    const bool named = std::getenv("GAMBIT_PROFILE_FILE") != nullptr;
+    PlayerProfile::store().open(
+        scripted && !named ? "" : PlayerProfile::defaultPath(couchSlot),
+        static_cast<float>(Config::Screen::WIDTH),
+        static_cast<float>(Config::Screen::HEIGHT));
+    if (profileReset) PlayerProfile::store().reset();
+  }
+
+  // First boot (TitleScreen.h): until the tutorial is finished, a client
+  // that was not told where to go opens on the title and plays the crash and
+  // the tutorial, the instance run as Wade, on a server of its own, even if
+  // one is running on this machine.
+  {
+    const bool toldWhereToGo =
+        embeddedMode || connectNamed || directNamed || startAtHeroes ||
+        startPlaying || mapNamed || couchSlot >= 0 || !autoplayName.empty() ||
+        MatchDirector::trainingMode || MatchDirector::instanceMode ||
+        MatchDirector::packTrialMode;
+    if (Title::opensOnTutorial(PlayerProfile::store().get().tutorialCompleted,
+                               toldWhereToGo)) {
+      Title::setFirstBoot(true);
+      embeddedMode = true;
+      MatchDirector::instanceMode = true;
+      MatchDirector::openingCrash = true;
+      promptsOn = true;
+      Logger::info("First boot: title, crash, then the tutorial as Wade");
+    }
+  }
   if (MatchDirector::trainingMode && !mapNamed) {
     MapSelectionState::instance().setSelectedMap("assets/maps/training.tmx");
   }
@@ -452,20 +487,6 @@ int main(int argc, char* argv[]) {
 
   NetworkClient& client = *clientPtr;
   TextureManager::instance().onLoaded = [&client] { client.keepAlive(); };
-
-  // The player's own save (PlayerProfile.h): the tutorial, the prompts seen,
-  // the meter layout. A test or demo run (--test-mode, --autoplay) neither
-  // reads nor writes a player's file unless GAMBIT_PROFILE_FILE names one.
-  {
-    const bool scripted =
-        Config::TestMode::testConfig.enabled || !autoplayName.empty();
-    const bool named = std::getenv("GAMBIT_PROFILE_FILE") != nullptr;
-    PlayerProfile::store().open(
-        scripted && !named ? "" : PlayerProfile::defaultPath(couchSlot),
-        static_cast<float>(Config::Screen::WIDTH),
-        static_cast<float>(Config::Screen::HEIGHT));
-    if (profileReset) PlayerProfile::store().reset();
-  }
 
   // The title until the tutorial is finished, the home screen after
   // (or, for --autoplay, straight into play).
@@ -627,7 +648,8 @@ int main(int argc, char* argv[]) {
   // The meter windows keep their layout in the player profile (opened above).
   arenaView.useMeterLayout(&PlayerProfile::store(),
                            Meters::layoutFilePath(couchSlot));
-  // One-time tutorial prompts (PromptsClient.h): off unless --prompts.
+  // One-time tutorial prompts (PromptsClient.h): off unless this is a first
+  // boot (the tutorial) or --prompts.
   Prompts::setUpClient(arenaClient, clientPrediction, couchSlot, promptsOn,
                        promptsReset);
   // MILES' keyboard.
@@ -1069,6 +1091,7 @@ int main(int argc, char* argv[]) {
 
   // Run the game loop
   gameLoop.run();
+  TextureManager::instance().cancelPrefetch();
 
   client.send("Window closed, disconnecting from Gambit Server!");
   client.disconnect();

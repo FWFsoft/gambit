@@ -51,6 +51,35 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   `tests/test_player_profile.cpp`, `web/idbfs_pre.js`, `src/client_main.cpp`,
   `src/UISystem.cpp`, `src/ArenaView.cpp`, `src/PromptsClient.cpp`
 
+## 2026-12-27: A first launch goes title, crash, tutorial as Wade
+- **Decision:** Until the tutorial is finished, any press on the title rolls
+  into the crash cutscene and fades into Instance 0 as Wade, with three CPU
+  crewmates and the one-time prompts on. No menu, no hero pick. The title's
+  picture becomes the cutscene's first shot with no cut or black, and First
+  Contact plays on unbroken from the title through the crash into the run.
+  This crash cannot be skipped. Sprites load while the title is up, so
+  neither the press nor the fade-in stalls. Winning the run as Wade finishes
+  the tutorial (`tutorial_done`); later launches open on the home screen.
+  Esc, Leave to Main Menu still works, and does not finish it.
+- **Pillars:** Clarity serves: a new player gets one path, not a menu of
+  modes and heroes they know nothing about. Trades against Clarity for now:
+  there is no authored tutorial yet, so a beginner is taught only by the
+  prompts in a full-strength dungeon. Creative Builds: neutral, the hero
+  choice comes after the first run. Crunch and Comradery: neutral.
+- **Why:** requested by a human. A first launch no longer looks for a server
+  on this machine: joining one would need a hero pick and cut the music. The
+  dev scripts now pass `--connect 127.0.0.1`. "Finished" is a win, so a
+  player who keeps wiping sees the opening on every launch; whether a wipe
+  should count is open. The hand-off from First Contact to an action track
+  is not chosen: it plays to its end.
+- **Status:** Flow and unbroken music: Accepted (requested by a human).
+  Unskippable crash, win-to-finish, CPU crew and prompts: Built, needs
+  review
+- **Where:** `src/TitleScreen.cpp`, `src/InputSystem.cpp`,
+  `src/MatchDirector.cpp` (`openingCrash`), `src/ArenaIntro.cpp`,
+  `src/ArenaView.cpp` (`preload`), `src/TextureManager.cpp`,
+  `src/MusicSystem.cpp`, `src/client_main.cpp`, `src/wasm_client_main.cpp`
+
 ## 2026-12-27: Wade's combo, Power Shot and Worn Down are drawn around him
 - **Decision:** the player on Wade sees his combination under his feet (the
   call's keys filling as punches land, with no countdown, and his gas), a

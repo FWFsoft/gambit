@@ -545,6 +545,48 @@ std::string heroOwning(const std::string& actor) {
 }
 }  // namespace
 
+void ArenaView::preload() {
+  if (manifestLoaded) return;
+  if (!preloading) {
+    preloading = true;
+    // What loadManifest() reads, then the sheets of the crew that gets up
+    // from the wreck: Wade and the three CPUs (MatchDirector::fillCrew).
+    // Another hero there would only load when first drawn, as always.
+    std::vector<std::string> paths = {"assets/cutscene/ship.png"};
+    std::vector<std::string> crew;
+    std::string line;
+    std::ifstream sprites("assets/sprites/manifest.txt");
+    while (std::getline(sprites, line)) {
+      std::istringstream in(line);
+      std::string word;
+      while (in >> word) {
+        if (word.rfind("assets/", 0) == 0) paths.push_back(word);
+      }
+    }
+    std::ifstream actors("assets/sprites/actors/manifest.txt");
+    while (std::getline(actors, line)) {
+      std::istringstream in(line);
+      std::string kind, name, path;
+      in >> kind >> name >> path;
+      if (kind != "actor") continue;
+      const std::string hero = heroOwning(name);
+      if (hero.empty()) {
+        paths.push_back(path);
+      } else if (hero == "Wade" || hero == "Isaac" || hero == "Zephyr" ||
+                 hero == "Volgore") {
+        crew.push_back(path);
+      }
+    }
+    paths.insert(paths.end(), crew.begin(), crew.end());
+    paths.push_back("assets/ship.png");
+    TextureManager::instance().prefetch(std::move(paths));
+  }
+  if (!TextureManager::instance().uploadPrefetched()) {
+    preloading = false;
+    loadManifest();  // everything it asks for is in
+  }
+}
+
 void ArenaView::loadManifest() {
   if (manifestLoaded) return;
   manifestLoaded = true;
@@ -1378,7 +1420,20 @@ bool ArenaView::localPosition(float& x, float& y) const {
 
 void ArenaView::render() {
   arena->setLocalPlayer(localId());
-  loadManifest();
+  // Pressed early on a first boot: the crash's space shot needs none of the
+  // sprites, so it plays while the rest arrives.
+  const bool inSpace = arena->phase() == Arena::MatchPhase::Lobby ||
+                       (arena->phase() == Arena::MatchPhase::Intro &&
+                        introClock < Arena::Intro::FADE_START);
+  if (preloading && inSpace) {
+    preload();
+  } else {
+    if (preloading) {  // a slow disk: the world is due, load the rest now
+      preloading = false;
+      TextureManager::instance().cancelPrefetch();
+    }
+    loadManifest();
+  }
   float now = arena->nowMs() / 1000.0f;
   float dt = std::clamp(now - timeSeconds, 0.0f, 0.1f);
   timeSeconds = now;

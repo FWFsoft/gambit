@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <optional>
 #include <set>
@@ -121,6 +122,11 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
         if (e.newState == GameState::RunRecap) recapShownAt = currentTime;
         // The hero you play sits at the camp's fire next time.
         const auto& picked = CharacterSelectionState::instance();
+        // The tutorial is Wade's: a run as someone else does not finish it.
+        if (e.newState == GameState::Playing && picked.hasSelection() &&
+            picked.getSelectedCharacterId() != Arena::CharacterId::Wade) {
+          Title::finishTutorial();
+        }
         if (e.newState == GameState::Playing && picked.hasSelection() &&
             settings.lastHero !=
                 static_cast<int>(picked.getSelectedCharacterId())) {
@@ -131,6 +137,13 @@ UISystem::UISystem(Window* window, ClientPrediction* clientPrediction,
           titleShownAt = currentTime;
           titlePromptFrom = -1.0f;
           if (RunEnding::takeTitleFromEnding()) {
+            // The opening tutorial played to its end: launches open on the
+            // home screen from now on.
+            if (Title::finishTutorial()) {
+              PlayerProfile::store().markTutorialCompleted(
+                  static_cast<int64_t>(std::time(nullptr)));
+              Logger::info("Tutorial: finished");
+            }
             titleShownAt = currentTime - Title::FADE_IN_S;
             titlePromptFrom = currentTime;
           }
@@ -370,6 +383,7 @@ void UISystem::renderRunRecap() {
 }
 
 void UISystem::renderTitleScreen() {
+  if (Title::firstBoot() && arenaView) arenaView->preload();
   ImVec2 windowSize = ImGui::GetIO().DisplaySize;
   const float shown = std::max(0.0f, currentTime - titleShownAt);
 

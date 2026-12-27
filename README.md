@@ -88,7 +88,7 @@ python3 -m unittest discover -s tests -p test_portable_build.py -v
 **Manual Run**:
 ```bash
 ./build/Server  # Start server
-./build/Client  # Start client
+./build/Client --connect 127.0.0.1  # Start client
 ```
 
 ## Lightweight Logic Tests

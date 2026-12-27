@@ -44,11 +44,11 @@ echo ""
 PIDS+=($!)
 sleep 1
 
-./build/Client --controller 0 --couch-slot 0 &
+./build/Client --connect 127.0.0.1 --controller 0 --couch-slot 0 &
 PIDS+=($!)
 sleep 1
 
-SDL_AUDIODRIVER=dummy ./build/Client --controller 1 --couch-slot 1 &
+SDL_AUDIODRIVER=dummy ./build/Client --connect 127.0.0.1 --controller 1 --couch-slot 1 &
 PIDS+=($!)
 
 echo ""

@@ -17,20 +17,31 @@ enum class Destination {
   CrashIntro,  // first boot: the shot rolls on into the crash
 };
 
-// The one place that decides where a press goes. The first-boot branch is
-// the card "Press any button: crash intro into Wade waking up": the intro is
-// driven by the server at match start (MatchDirector), and the saved
-// first-boot flag does not exist yet, so firstBoot() is false and every
-// press goes to the home screen today.
+// The one place that decides where a press goes.
 Destination pressDestination(bool firstBoot);
 
-// Whether this is the player's first launch. Always false until the saved
-// flag lands (the card above).
+// A first boot: the player has not finished the tutorial, and was started
+// with nothing that says where to go (no --connect, --embedded, --map...).
+// The client then runs the tutorial's server itself from the start, so the
+// press rolls into the crash in this window, with the song still playing.
+bool opensOnTutorial(bool tutorialDone, bool toldWhereToGo);
+
+// Set once at startup when opensOnTutorial() says so. True until the press
+// that starts the crash: a title shown later (a run's ending) goes home.
+void setFirstBoot(bool first);
 bool firstBoot();
 
+// The press on a first boot: the crash and the tutorial run start.
+void startTutorial();
+// This session is playing the opening tutorial (from the press on).
+bool tutorialRunning();
+// The tutorial's end. Returns true once, if it was running: the caller marks
+// the profile's tutorialCompleted.
+bool finishTutorial();
+
 // The screen the game opens on: the title until the player has finished the
-// tutorial (Settings::tutorialDone), the home screen on every launch after.
-// A run's ending also lands on the title (RunEndingClient.h).
+// tutorial (the player profile's tutorialCompleted), the home screen on every
+// launch after. A run's ending also lands on the title (RunEndingClient.h).
 GameState launchState(bool tutorialDone);
 
 // Keys that are not "any key": a modifier or lock pressed on its own

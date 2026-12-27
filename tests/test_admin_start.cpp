@@ -232,6 +232,36 @@ void packets() {
   std::cout << "  the ready and match packets carry admin and crewNeeded\n";
 }
 
+// First boot (TitleScreen.h): the pick starts the instance run with the whole
+// crash, which nobody can skip, on a crew filled around Wade. Other instance
+// runs still go straight in.
+void openingCrashPlaysThrough() {
+  MatchDirector::instanceMode = true;
+  MatchDirector::openingCrash = true;
+  {
+    World w(0);
+    w.join(1);
+    w.director.onCharacterSelected(w.players[1], Arena::CharacterId::Wade);
+    assert(w.players[1].characterId == Arena::CharacterId::Wade);
+    w.run(1000.0f);
+    assert(w.director.phase() == Arena::MatchPhase::Intro);
+    assert(w.cpus() == 3);
+    w.director.onReady(w.players[1], true, false);  // skip: refused
+    w.run((Arena::Intro::LENGTH - 2.0f) * 1000.0f);
+    assert(w.director.phase() == Arena::MatchPhase::Intro);
+    w.run(1500.0f);
+    assert(w.director.phase() == Arena::MatchPhase::Round);
+    // Given up: the lobby after it starts runs as usual.
+    w.director.onAbandon(w.players[1]);
+    assert(w.inLobby() && !MatchDirector::openingCrash);
+    w.director.onCharacterSelected(w.players[1], Arena::CharacterId::Wade);
+    w.run(100.0f);
+    assert(w.director.phase() == Arena::MatchPhase::Round);
+  }
+  MatchDirector::instanceMode = false;
+  std::cout << "  first boot: the crash plays through, then the run\n";
+}
+
 }  // namespace
 
 int main() {
@@ -246,6 +276,7 @@ int main() {
   offKeepsTheOldStart();
   clientView();
   packets();
+  openingCrashPlaysThrough();
   std::cout << "All admin-start tests passed\n";
   return 0;
 }

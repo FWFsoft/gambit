@@ -5,6 +5,7 @@
 
 #include "Camera.h"
 #include "CameraMoment.h"
+#include "CharacterSelectionState.h"
 #include "ClickOrders.h"
 #include "ClientPrediction.h"
 #include "GameStateManager.h"
@@ -187,10 +188,12 @@ void InputSystem::onKeyDown(const KeyDownEvent& e) {
                                                : GameState::MainMenu);
         break;
       case Title::Destination::CrashIntro:
-        // The first-boot roll into the crash intro is the card "Press any
-        // button: crash intro into Wade waking up". Until it lands, home.
-        Logger::info("Title: first boot has no crash-intro path yet");
-        gsm.transitionTo(GameState::MainMenu);
+        // First boot: no menus. The pick starts the match on the server in
+        // this process, which opens with the crash (MatchDirector).
+        Title::startTutorial();
+        CharacterSelectionState::instance().setSelectedCharacter(
+            Arena::CharacterId::Wade);
+        gsm.transitionTo(GameState::Playing);
         break;
     }
     return;
