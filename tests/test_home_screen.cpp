@@ -30,7 +30,7 @@ void testSoloAction() {
     return std::find(args.begin(), args.end(), a) != args.end();
   };
   assert(hasArg("--embedded") && hasArg("--instance") &&
-         hasArg("--start-at-heroes"));
+         hasArg("--start-playing"));
   // The new client never talks to a server on the network.
   assert(!hasArg("--connect"));
 }

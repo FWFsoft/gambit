@@ -9,6 +9,7 @@
 #include "Camera.h"
 #include "CampHome.h"
 #include "CampMenu.h"
+#include "CampPick.h"
 #include "CampScene.h"
 #include "EnemyInterpolation.h"
 #include "EventBus.h"
@@ -84,6 +85,12 @@ class UISystem {
   // is away from a running match.
   void renderHomeScreen();
   void drawCamp();
+  // Choosing your hero at the camp (include/CampPick.h).
+  void openPick();
+  void renderPick();
+  uint32_t yourHero() const;
+  // Into the run as your hero, or to hero select when others are here too.
+  void startRun();
   void choosePlay(CampHome::Choice choice, bool focusPlay);
   void play(CampHome::Choice choice);
   bool pollDirectJoin(float scale);
@@ -156,6 +163,9 @@ class UISystem {
   // The home screen: the picture, what Play is on, where focus goes next
   // frame, and the line under Play (why something did not start).
   CampScene camp;
+  std::optional<CampPick::State> pick;  // choosing a hero
+  float pickShown = 0;  // 0..1, how far the picture has moved for it
+  int pickSeat = 0;     // the seat that glows, kept while it fades
   std::optional<CampHome::Choice> homeChoice;
   std::optional<CampMenu::Item> homeFocus;
   std::string homeLine;

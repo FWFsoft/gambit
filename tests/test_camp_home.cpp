@@ -15,6 +15,7 @@
 #include "CampHome.h"
 #include "CampLayout.h"
 #include "CampMenu.h"
+#include "CampPick.h"
 #include "CharacterRegistry.h"
 
 using namespace CampHome;
@@ -196,7 +197,7 @@ struct Harness {
       ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
       ImGui::NewFrame();
       last = CampMenu::draw(input);
-      input.focus.reset();
+      input.focus = last.moveFocus;
       if (last.pressed) pressed = last.pressed;
       ImGui::Render();
     }
@@ -286,6 +287,158 @@ void testBrowserMenu() {
   assert(h.press(ImGuiKey_Enter) == Item::Play);
 }
 
+void testChangeHero() {
+  Harness h;
+  const Camp::Layout layout = shipped();
+  h.input.you = CampMenu::yourSeat(layout, STRIKER, "Wade");
+  h.focus(Item::Play);
+  // Right of Play, under your own name; and your hero is a button for it.
+  h.press(ImGuiKey_RightArrow);
+  assert(*h.last.focused == Item::ChangeHero);
+  assert(h.press(ImGuiKey_Enter) == Item::ChangeHero);
+  h.press(ImGuiKey_LeftArrow);
+  assert(*h.last.focused == Item::Play);
+  const CampMenu::YourSeat& you = *h.input.you;
+  assert(h.click((you.pictureMin.x + you.pictureMax.x) * 0.5f,
+                 (you.pictureMin.y + you.pictureMax.y) * 0.5f) ==
+         Item::ChangeHero);
+}
+
+// ---- Choosing a hero ---------------------------------------------------
+
+void testPickRules() {
+  for (int seat = 0; seat < Camp::SEATS; seat++) {
+    const auto heroes = CampPick::heroesFor(Camp::SEAT_ROLES[seat]);
+    // Those you can play come first, and each has its line and its icon.
+    assert(heroes.front().ready);
+    assert(std::is_partitioned(heroes.begin(), heroes.end(),
+                               [](const auto& hero) { return hero.ready; }));
+    for (const auto& hero : heroes) {
+      if (!hero.ready) continue;
+      assert(!Text::get(CampPick::lineFor(hero.id)).empty());
+      assert(
+          std::filesystem::exists("assets/home/icons/" + hero.name + ".png"));
+    }
+  }
+  assert(CampPick::startOn(STRIKER, Id::Wade) == Id::Wade);
+  assert(Arena::kitInfo(CampPick::startOn(WINGER, Id::Wade))->archetype ==
+         Arena::Archetype::Winger);
+
+  // One row whatever the roster grows to: full size to ten, then it shrinks.
+  assert(CampPick::rowFor(1).icon == CampPick::ICON);
+  assert(CampPick::rowFor(10).icon == CampPick::ICON);
+  for (int count : {11, 16, 24}) {
+    const CampPick::Row row = CampPick::rowFor(count);
+    assert(row.icon < CampPick::ICON);
+    assert(row.width(count) <= CampPick::ROW_ROOM + 0.1f);
+  }
+
+  // Back goes a step at a time.
+  CampPick::State state = CampPick::open(Id::Zephyr);
+  assert(state.seat == PLAYMAKER && state.step == CampPick::Step::Role);
+  state.step = CampPick::Step::Hero;
+  assert(!CampPick::back(state) && state.step == CampPick::Step::Role);
+  assert(CampPick::back(state));
+}
+
+struct PickHarness {
+  Harness base;  // the ImGui context
+  CampPick::State state;
+  CampPick::Context context;
+  CampPick::Result last;
+  uint32_t chosen = 0;
+  bool left = false;
+
+  explicit PickHarness(uint32_t mine) : state(CampPick::open(mine)) {
+    const Camp::Layout layout = shipped();
+    for (int i = 0; i < Camp::SEATS; i++) {
+      context.seatX[i] = layout.seatX[i] / Camp::PICTURE_W;
+    }
+    frames(4);
+  }
+  void frames(int n) {
+    for (int i = 0; i < n; i++) {
+      ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+      ImGui::NewFrame();
+      last = CampPick::draw(state, context);
+      if (last.chosen) chosen = last.chosen;
+      left = left || last.leave;
+      ImGui::Render();
+    }
+  }
+  void press(ImGuiKey key) {
+    ImGui::GetIO().AddKeyEvent(key, true);
+    frames(3);
+    ImGui::GetIO().AddKeyEvent(key, false);
+    frames(3);
+  }
+  void click(float x, float y) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(x, y);
+    frames(2);
+    io.AddMouseButtonEvent(0, true);
+    frames(2);
+    io.AddMouseButtonEvent(0, false);
+    frames(2);
+  }
+};
+
+void testPickByKeysAndPad() {
+  for (const bool pad : {false, true}) {
+    const ImGuiKey left = pad ? ImGuiKey_GamepadDpadLeft : ImGuiKey_LeftArrow;
+    const ImGuiKey right =
+        pad ? ImGuiKey_GamepadDpadRight : ImGuiKey_RightArrow;
+    const ImGuiKey yes = pad ? ImGuiKey_GamepadFaceDown : ImGuiKey_Enter;
+    PickHarness h(Id::Volgore);
+    assert(h.last.focusedSeat == DEFENDER);
+    h.press(right);
+    assert(h.state.seat == STRIKER && h.state.step == CampPick::Step::Role);
+    assert(!h.chosen);
+    h.press(yes);
+    assert(h.state.step == CampPick::Step::Hero);
+    assert(h.last.focusedHero == h.state.hero);
+    const uint32_t first = h.state.hero;
+    h.press(right);
+    assert(h.state.hero != first && h.state.hero == h.last.focusedHero);
+    const uint32_t second = h.state.hero;
+    h.press(left);
+    assert(h.state.hero == first);
+    h.press(right);
+    h.press(yes);
+    assert(h.chosen == second);
+  }
+}
+
+void testPickByMouse() {
+  PickHarness h(Id::Volgore);
+  // Pressing a role goes to its heroes, and pressing a hero shows them.
+  h.click(h.context.seatX[STRIKER] * 1280.0f, 590);
+  assert(h.state.step == CampPick::Step::Hero && h.state.seat == STRIKER);
+  const auto heroes = CampPick::heroesFor(Arena::Archetype::Striker);
+  const int count = static_cast<int>(heroes.size());
+  const CampPick::Row row = CampPick::rowFor(count);
+  auto middleOf = [&](int i) {
+    return 820.0f - row.width(count) * 0.5f + row.icon * 0.5f +
+           static_cast<float>(i) * (row.icon + row.gap);
+  };
+  h.click(middleOf(2), 655);
+  assert(h.state.hero == heroes[2].id && !h.chosen);
+  // One still being made cannot be shown or taken.
+  assert(!heroes[count - 1].ready);
+  h.click(middleOf(count - 1), 655);
+  assert(h.state.hero == heroes[2].id && !h.chosen);
+  h.click(150, 595);  // Choose
+  assert(h.chosen == heroes[2].id);
+
+  // Another player's role can be looked at, not taken.
+  PickHarness taken(Id::Volgore);
+  taken.context.taken[WINGER] = true;
+  taken.click(taken.context.seatX[WINGER] * 1280.0f, 590);
+  assert(taken.state.step == CampPick::Step::Role);
+  taken.click(150, 595);
+  assert(taken.state.step == CampPick::Step::Role && !taken.chosen);
+}
+
 }  // namespace
 
 int main() {
@@ -298,6 +451,10 @@ int main() {
   testKeyboard();
   testPad();
   testMouseAndCancel();
+  testChangeHero();
+  testPickRules();
+  testPickByKeysAndPad();
+  testPickByMouse();
   testBrowserMenu();
   std::cout << "CampHome tests passed\n";
   return 0;

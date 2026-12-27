@@ -21,6 +21,33 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-27: You choose your hero at the camp, role first
+- **Decision:** "Change hero" under your own name at the fire (or a click on
+  your hero) opens the pick screen in the same scene. First the role: its
+  seat gets a faint glow in the role's colour, with the role's job and
+  "moment". Then the hero: one centred row of that role's icons, and the hero
+  you are on sits down at once. Choose goes back to the plain camp. The row
+  holds ten icons at full size, then shrinks, so it stays balanced. Heroes
+  whose kits are not finished show as empty named frames. Icons have a plain
+  dark frame with the Play button's cut corner, orange for your pick,
+  instead of the neon blue broken edge. Play then goes straight into Solo
+  and Training: hero select and the role page after it no longer come up
+  there. With other humans in the lobby (Direct), hero select still does,
+  starting on your hero.
+- **Pillars:** Clarity serves: role, seat and hero are one picture, and Play
+  starts what you see. Creative Builds serves: trying another hero is two
+  presses. Comradery serves: you see who you sit down with. Trades against
+  Clarity: the role page's four tips on how to play a role no longer show
+  before a solo run.
+- **Why:** requested by a human: role first, a faint glow on the seat, the
+  plain view once chosen, and balance with five or more heroes per role. The
+  neon frame fought the firelight, and blue already means Defender.
+- **Status:** Flow, glow and icon frame: Accepted (requested by a human);
+  skipping the role page, the one-line hero texts and the empty frames:
+  Built, needs review
+- **Where:** `include/CampPick.h`, `src/CampPick.cpp`, `src/UISystem.cpp`,
+  `src/CampScene.cpp`, `assets/home/icons/`
+
 ## 2026-12-27: The home screen is the camp
 - **Decision:** The home screen is a painted night camp: the four heroes of
   the crew round a fire by the RV, one seat per role (Winger, Defender,
@@ -28,7 +55,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
   scene, and each hero casts a shadow. A plain menu lies over it: Solo with
   AI, Training, Direct (and Dungeon where it applies), then Play. The seats
   show who plays: you and the CPU crew for Solo, only you for Training, you
-  and open seats for Direct. You sit as the hero you last played
+  and open seats for Direct. You sit as the hero you chose
   (`last_hero` in `settings.ini`; Volgore at first). Replaces the lobby with
   mode tiles and the Blue Zone title art, which is deleted. Modes that do
   not exist yet are one line of text; Shop is in the top bar, marked "coming

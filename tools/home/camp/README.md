@@ -21,10 +21,23 @@ background, no ground, no shadow, any pose.
    (needs numpy, scipy, pillow).
 2. Give the hero a line in `assets/home/heroes.txt`: middle, feet and height
    in a 1920 x 1080 picture, then the dark patch under them.
-3. Start the game. No C++ changes. A hero without a picture leaves the camp's
+3. Start the game. A hero without a picture leaves the camp's
    own empty seat, with their name under it.
 
 `<Name>` is the hero's name as the game shows it.
+
+## Add or change a hero's icon
+
+The icon is for the row on the pick screen. Draw it as a square PNG (1024 x
+1024) with a transparent background: head and shoulders, eyes about 40% of
+the way down, warm light from the left and a blue edge on the right. No frame
+or background: the game draws those.
+
+`python3 tools/home/camp/add_icon.py <Name> <picture.png>`
+
+A new hero also needs one line on how they play: `menu.pick.<name>` in
+`assets/text/en.txt`, `Pick<Name>` in `include/TextKeys.def`, and a case in
+`CampPick::lineFor`.
 
 ## Change the camp itself
 

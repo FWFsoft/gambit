@@ -112,7 +112,7 @@ void testActions() {
     return std::find(args.begin(), args.end(), a) != args.end();
   };
   assert(hasArg("--embedded") && hasArg("--training") &&
-         hasArg("--start-at-heroes"));
+         hasArg("--start-playing"));
   // Training needs no server or network.
   assert(!hasArg("--connect"));
 }

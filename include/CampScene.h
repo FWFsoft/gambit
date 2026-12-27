@@ -30,7 +30,14 @@ class CampScene {
     float lookX = 0, lookY = 0;
     // Each seat's hero by name; empty shows the camp's own seat.
     std::array<std::string, Camp::SEATS> heroes;
+    // Choosing a hero: how far into it the picture is, 0..1 (it moves up and
+    // dims), and the seat that glows, in its role's colour.
+    float picking = 0;
+    int glowSeat = 0;
+    float glow[3] = {1, 1, 1};
   };
+  // How far the picture moves up while choosing, in the 1920 x 1080 picture.
+  static constexpr float PICK_LIFT = 78.0f;
 
   CampScene() = default;
   ~CampScene();
@@ -68,6 +75,9 @@ class CampScene {
   // A soft oval: hard 0 fades from the middle, 1 only at the edge.
   void drawOval(const Camp::Rect& at, float r, float g, float b, float a,
                 float hard);
+  // The seat being chosen for: a faint light round whoever sits there.
+  void drawSeatGlow(const Camp::HeroPicture& hero);
+  void drawPick();
   void drawSparks();
 
   State state = State::Unloaded;
@@ -84,6 +94,6 @@ class CampScene {
   Texture* flame = nullptr;
 
   GLuint plateProgram = 0, pictureProgram = 0, shadowProgram = 0,
-         ovalProgram = 0;
+         ovalProgram = 0, haloProgram = 0, duskProgram = 0;
   GLuint vao = 0, vbo = 0;
 };

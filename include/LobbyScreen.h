@@ -98,7 +98,7 @@ inline Action modeAction(Mode mode, bool embeddedServer, bool trainingMode,
 // The arguments of the new client for Training. --start-at-heroes skips the
 // title, home screen and lobby: the player already chose.
 inline std::vector<std::string> trainingArguments() {
-  return {"--embedded", "--training", "--start-at-heroes"};
+  return {"--embedded", "--training", "--start-playing"};
 }
 
 // The arguments of the new client for Direct: --direct joins that host (like

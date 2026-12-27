@@ -9,6 +9,7 @@
 #include <cmath>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include "ArenaClient.h"
 #include "ArenaData.h"
 #include "ArenaView.h"
+#include "CampStyle.h"
 #include "CharacterRegistry.h"
 #include "CharacterSelectionState.h"
 #include "ClientPrediction.h"
@@ -528,6 +530,11 @@ bool roleTaken(const ArenaClient* arena, uint32_t localId,
 void UISystem::renderCharacterSelect() {
   // Update animation time
   selectionAnimationTime = currentTime;
+  // It opens on the hero at your seat by the fire.
+  if (lastRenderedState != GameState::CharacterSelect &&
+      selectedCharacterId == 0 && settings.lastHero != 0) {
+    selectedCharacterId = yourHero();
+  }
 
   ImVec2 windowSize = ImGui::GetIO().DisplaySize;
   ImVec2 center = ImGui::GetMainViewport()->GetCenter();
@@ -1321,6 +1328,10 @@ void UISystem::renderHomeScreen() {
     renderHeroesPage();
     return;
   }
+  if (pick) {
+    renderPick();
+    return;
+  }
 
   CampMenu::Input menu;
   menu.choices = CampHome::choices(platform);
@@ -1349,7 +1360,14 @@ void UISystem::renderHomeScreen() {
     menu.focus = homeFocus;
     homeFocus.reset();
   }
+  if (camp.ready() && !joining) {
+    const uint32_t hero = yourHero();
+    menu.you = CampMenu::yourSeat(
+        camp.layout(), Camp::seatOf(Arena::kitInfo(hero)->archetype),
+        CharacterRegistry::instance().getCharacter(hero)->name);
+  }
   const CampMenu::Result result = CampMenu::draw(menu);
+  if (result.moveFocus && !showSettings) homeFocus = result.moveFocus;
 
   if (!pollDirectJoin(scale)) return;  // this window is closing
   if (showSettings || !result.pressed || !Title::homeAccepts(currentTime)) {
@@ -1370,6 +1388,9 @@ void UISystem::renderHomeScreen() {
       break;
     case CampMenu::Item::Play:
       play(*homeChoice);
+      break;
+    case CampMenu::Item::ChangeHero:
+      openPick();
       break;
     case CampMenu::Item::Cancel:
 #ifndef __EMSCRIPTEN__
@@ -1408,12 +1429,24 @@ void UISystem::drawCamp() {
            player.characterId});
     }
   }
-  const auto crew = CampHome::crew(
-      CampHome::yourHero(static_cast<uint32_t>(settings.lastHero)), *homeChoice,
-      others);
+  // The hero being tried sits down at once.
+  const bool trying = pick && pick->step == CampPick::Step::Hero;
+  const auto crew =
+      CampHome::crew(trying ? pick->hero : yourHero(), *homeChoice, others);
 
   CampScene::Frame frame;
   frame.seconds = currentTime;
+  // In and out of the pick screen in a quarter of a second.
+  const float step = ImGui::GetIO().DeltaTime / 0.25f;
+  pickShown = std::clamp(pickShown + (pick ? step : -step), 0.0f, 1.0f);
+  if (pick) pickSeat = pick->seat;
+  frame.picking = pickShown * pickShown * (3.0f - 2.0f * pickShown);
+  frame.glowSeat = pickSeat;
+  const ImVec4 glow = ImGui::ColorConvertU32ToFloat4(
+      CampStyle::roleColour(Camp::SEAT_ROLES[pickSeat]));
+  frame.glow[0] = glow.x;
+  frame.glow[1] = glow.y;
+  frame.glow[2] = glow.z;
   const ImGuiIO& io = ImGui::GetIO();
   if (ImGui::IsMousePosValid()) {
     frame.lookX = io.MousePos.x / io.DisplaySize.x * 2.0f - 1.0f;
@@ -1448,7 +1481,85 @@ void UISystem::drawCamp() {
     }
   }
   camp.draw(ImGui::GetBackgroundDrawList(), frame);
-  if (camp.ready()) CampMenu::drawCrew(camp.layout(), labels);
+  if (camp.ready() && pickShown <= 0.0f) {
+    CampMenu::drawCrew(camp.layout(), labels);
+  }
+}
+
+uint32_t UISystem::yourHero() const {
+  return CampHome::yourHero(static_cast<uint32_t>(settings.lastHero));
+}
+
+void UISystem::openPick() {
+  pick = CampPick::open(yourHero());
+  homeLine.clear();
+}
+
+void UISystem::renderPick() {
+  CampPick::Context context;
+  const Camp::Layout& layout = camp.layout();
+  const ArenaClient* arena = arenaView ? arenaView->arenaClient() : nullptr;
+  for (int i = 0; i < Camp::SEATS; i++) {
+    const Camp::HeroPicture* usual =
+        layout.hero(CharacterRegistry::instance()
+                        .getCharacter(CampHome::CPU_HEROES[i])
+                        ->name);
+    context.seatX[i] = (usual ? usual->x : layout.seatX[i]) / Camp::PICTURE_W;
+    context.taken[i] = roleTaken(arena, clientPrediction->getLocalPlayerId(),
+                                 Camp::SEAT_ROLES[i]);
+  }
+  context.locked = [](uint32_t hero) {
+    return padLockedOut(hero) ? Text::cstr(Text::Id::CharSelKeyboardOnly)
+                              : nullptr;
+  };
+  context.icon = [](const std::string& name) -> ImTextureID {
+    const std::string path = "assets/home/icons/" + name + ".png";
+    if (!std::filesystem::exists(path)) return 0;
+    Texture* t = TextureManager::instance().get(path);
+    if (!t || !t->isLoaded()) return 0;
+    static std::set<std::string> smoothed;  // each icon once
+    if (smoothed.insert(name).second) t->setMipmapped();
+    return (ImTextureID)(intptr_t)t->getID();
+  };
+  const CampPick::Result result = CampPick::draw(*pick, context);
+  if (result.abilities) {
+    heroesPage = HeroesPage::State{};
+    heroesPage.selected = pick->hero;
+    showHeroes = true;
+  } else if (result.chosen != 0) {
+    if (settings.lastHero != static_cast<int>(result.chosen)) {
+      settings.lastHero = static_cast<int>(result.chosen);
+      settings.save(Settings::path());
+    }
+    pick.reset();
+    homeFocus = CampMenu::Item::Play;
+  } else if (result.leave) {
+    pick.reset();
+    homeFocus = CampMenu::Item::ChangeHero;
+  }
+}
+
+void UISystem::startRun() {
+  const uint32_t hero = yourHero();
+  const ArenaClient* arena = arenaView ? arenaView->arenaClient() : nullptr;
+  if (arena && arena->hasMatch()) {
+    for (const auto& player : arena->match().players) {
+      if (player.playerId == clientPrediction->getLocalPlayerId() ||
+          isCpuPlayer(player.playerId)) {
+        continue;
+      }
+      GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+      return;
+    }
+  }
+  if (padLockedOut(hero)) {
+    homeLine = Text::fmt(
+        Text::Id::HomeNeedsKeyboard,
+        {{"hero", CharacterRegistry::instance().getCharacter(hero)->name}});
+    return;
+  }
+  CharacterSelectionState::instance().setSelectedCharacter(hero);
+  GameStateManager::instance().transitionTo(GameState::Playing);
 }
 
 // Start what Play is on.
@@ -1457,13 +1568,13 @@ void UISystem::play(CampHome::Choice choice) {
   LobbyScreen::Mode mode = LobbyScreen::Mode::Direct;
   switch (choice) {
     case CampHome::Choice::Dungeon:
-      GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+      startRun();
       return;
     case CampHome::Choice::Solo:
       if (HomeScreen::soloAction(HomeScreen::embeddedServer,
                                  MatchDirector::instanceMode) ==
           HomeScreen::SoloAction::GoToHeroSelect) {
-        GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+        startRun();
         return;
       }
 #ifndef __EMSCRIPTEN__
@@ -1510,7 +1621,12 @@ void UISystem::play(CampHome::Choice choice) {
       homeLine = Text::get(Text::Id::LobbyTrainingFailed);
       break;
     case LobbyScreen::Action::GoToHeroSelect:
-      GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+      if (mode == LobbyScreen::Mode::Training) {
+        startRun();
+      } else {
+        // A lobby with others in it: everyone locks in there.
+        GameStateManager::instance().transitionTo(GameState::CharacterSelect);
+      }
       break;
     case LobbyScreen::Action::RetryLink:
       reconnect->retry(steadyMs());  // the line shows while it tries
@@ -2815,6 +2931,14 @@ bool UISystem::closeTopOverlay(GameState state) {
 #endif
   if (showHeroes) {
     showHeroes = false;
+    if (pick) pick->takeFocus = true;
+    return true;
+  }
+  if (pick && state == GameState::MainMenu) {
+    if (CampPick::back(*pick)) {
+      pick.reset();
+      homeFocus = CampMenu::Item::ChangeHero;
+    }
     return true;
   }
   if (showSettings) {

@@ -41,8 +41,8 @@ struct Settings {
   // lands; until then only a hand edit does. Saved as tutorial_done=.
   bool tutorialDone = false;
 
-  // The hero of your last run (a CharacterRegistry id, 0 for none): who you
-  // are at the camp's fire. Saved as last_hero=.
+  // The hero you chose or last played (a CharacterRegistry id, 0 for none): who
+  // you are at the camp's fire. Saved as last_hero=.
   int lastHero = 0;
 
   // Admin mode (include/AdminMode.h): start a hosted run with fewer than four

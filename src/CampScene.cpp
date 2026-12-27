@@ -135,6 +135,48 @@ void main() {
 }
 )";
 
+// A light just outside a picture's outline. The quad is larger than the
+// picture; uPart is where the picture lies in it.
+const char* haloFragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
+    R"(
+in vec2 vAt;
+out vec4 oColor;
+uniform sampler2D uPicture;
+uniform vec4 uPart;
+uniform vec4 uColor;
+float cover(vec2 at, float blur) {
+  vec2 edge = smoothstep(vec2(-0.02), vec2(0.02), at) *
+              smoothstep(vec2(-0.02), vec2(0.02), 1.0 - at);
+  return textureLod(uPicture, clamp(at, 0.0, 1.0), blur).a * edge.x * edge.y;
+}
+void main() {
+  float near = 0.0, wide = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float turn = float(i) * 0.3926991;
+    vec2 way = vec2(cos(turn), sin(turn));
+    near += cover((vAt + way * 0.012 - uPart.xy) / uPart.zw, 2.0);
+    wide += cover((vAt + way * (0.03 + 0.03 * mod(float(i), 2.0)) - uPart.xy) /
+                      uPart.zw, 4.0);
+  }
+  float light = clamp(near / 10.0, 0.0, 1.0) * 0.55 + wide / 16.0 * 0.5;
+  oColor = vec4(uColor.rgb, uColor.a * light);
+}
+)";
+
+// Everything away from one place goes darker.
+const char* duskFragmentShader = GAMBIT_GLSL_VERSION GAMBIT_GLSL_PRECISION_HIGH
+    R"(
+in vec2 vPicture;
+out vec4 oColor;
+uniform vec2 uKeep;   // the place, in the 1920 x 1080 picture
+uniform float uDark;
+void main() {
+  vec2 off = (vPicture * vec2(1920.0, 1080.0) - uKeep) / vec2(620.0, 470.0);
+  float a = clamp(length(off) - 0.45, 0.0, 1.0);
+  oColor = vec4(0.02, 0.02, 0.04, a * uDark);
+}
+)";
+
 std::string readFile(const std::string& path) {
   std::ifstream in(path);
   std::stringstream all;
@@ -168,7 +210,8 @@ float fraction(float v) { return v - std::floor(v); }
 CampScene::~CampScene() {
   if (vao) glDeleteVertexArrays(1, &vao);
   if (vbo) glDeleteBuffers(1, &vbo);
-  for (GLuint p : {plateProgram, pictureProgram, shadowProgram, ovalProgram}) {
+  for (GLuint p : {plateProgram, pictureProgram, shadowProgram, ovalProgram,
+                   haloProgram, duskProgram}) {
     if (p) glDeleteProgram(p);
   }
 }
@@ -216,6 +259,10 @@ bool CampScene::buildShaders() {
                                                      shadowFragmentShader);
     ovalProgram =
         OpenGLUtils::createShaderProgram(quadVertexShader, ovalFragmentShader);
+    haloProgram =
+        OpenGLUtils::createShaderProgram(quadVertexShader, haloFragmentShader);
+    duskProgram =
+        OpenGLUtils::createShaderProgram(quadVertexShader, duskFragmentShader);
   } catch (const std::exception& e) {
     Logger::error(std::string("Home screen shaders: ") + e.what());
     return false;
@@ -248,7 +295,17 @@ void CampScene::draw(ImDrawList* list, const Frame& frame) {
 }
 
 void CampScene::render() {
-  glDisable(GL_SCISSOR_TEST);
+  assert(now.glowSeat >= 0 && now.glowSeat < Camp::SEATS);
+  // The picture moves up to make room for the icons, inside its own frame.
+  GLint frame[4];
+  glGetIntegerv(GL_VIEWPORT, frame);
+  glEnable(GL_SCISSOR_TEST);
+  glScissor(frame[0], frame[1], frame[2], frame[3]);
+  glViewport(frame[0],
+             frame[1] + static_cast<GLint>(std::lround(
+                            now.picking * PICK_LIFT / Camp::PICTURE_H *
+                            static_cast<float>(frame[3]))),
+             frame[2], frame[3]);
   glEnable(GL_BLEND);
   blendOver();
   glActiveTexture(GL_TEXTURE0);
@@ -267,13 +324,17 @@ void CampScene::render() {
     if (h) drawShadow(*h, fire);
   }
   // The two behind the fire, its stones over them, then the two beside it.
-  for (int i : {1, 2}) {
-    if (seated[i]) drawHero(*seated[i], fire);
-  }
+  drawPick();
+  auto seat = [&](int i) {
+    if (!seated[i]) return;
+    if (i == now.glowSeat) drawSeatGlow(*seated[i]);
+    drawHero(*seated[i], fire);
+  };
+  seat(1);
+  seat(2);
   drawPlate(fire, true);
-  for (int i : {0, 3}) {
-    if (seated[i]) drawHero(*seated[i], fire);
-  }
+  seat(0);
+  seat(3);
 
   const int drawings = places.fireCols * places.fireRows;
   const int drawing =
@@ -303,8 +364,50 @@ void CampScene::render() {
     drawOval({b.x - r, b.y - r, r * 2, r * 2}, 1.0f, 0.62f, 0.25f, glow, 0.0f);
   }
   drawSparks();
+  if (now.picking > 0.0f) {
+    blendOver();
+    glUseProgram(duskProgram);
+    setRect(duskProgram, "uRect", {0, 0, Camp::PICTURE_W, Camp::PICTURE_H});
+    glUniform2f(glGetUniformLocation(duskProgram, "uKeep"),
+                places.seatX[now.glowSeat], places.seatY[now.glowSeat] - 150);
+    glUniform1f(glGetUniformLocation(duskProgram, "uDark"),
+                0.45f * now.picking);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  }
+  glViewport(frame[0], frame[1], frame[2], frame[3]);
+}
 
-  glEnable(GL_SCISSOR_TEST);
+// The light on the ground at the seat being chosen for.
+void CampScene::drawPick() {
+  if (now.picking <= 0.0f) return;
+  const Camp::HeroPicture* hero = places.hero(now.heroes[now.glowSeat]);
+  const float x = hero ? hero->x : places.seatX[now.glowSeat];
+  const float y = hero ? hero->y : places.seatY[now.glowSeat];
+  blendLight();
+  drawOval({x - 230, y - 56, 460, 112}, now.glow[0], now.glow[1], now.glow[2],
+           0.62f * now.picking, 0.0f);
+  blendOver();
+}
+
+void CampScene::drawSeatGlow(const Camp::HeroPicture& hero) {
+  if (now.picking <= 0.0f) return;
+  const Texture& t = heroTexture(hero);
+  const float w = hero.height * static_cast<float>(t.getWidth()) /
+                  static_cast<float>(t.getHeight());
+  const float m = 60.0f;  // room round the picture for the light
+  const Camp::Rect at{hero.x - w * 0.5f - m, hero.y - hero.height - m,
+                      w + 2 * m, hero.height + 2 * m};
+  blendLight();
+  glUseProgram(haloProgram);
+  t.bind();
+  glUniform1i(glGetUniformLocation(haloProgram, "uPicture"), 0);
+  setRect(haloProgram, "uRect", at);
+  setRect(haloProgram, "uPart",
+          {m / at.w, m / at.h, w / at.w, hero.height / at.h});
+  glUniform4f(glGetUniformLocation(haloProgram, "uColor"), now.glow[0],
+              now.glow[1], now.glow[2], 0.85f * now.picking);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  blendOver();
 }
 
 const Texture& CampScene::heroTexture(const Camp::HeroPicture& hero) const {

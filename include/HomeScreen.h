@@ -40,10 +40,10 @@ inline SoloAction soloAction(bool embeddedServer, bool instanceMode) {
                                         : SoloAction::RelaunchSolo;
 }
 
-// The arguments of the new client. --start-at-heroes skips the title and
-// home screens: the player already pressed Solo.
+// The arguments of the new client. --start-playing goes straight into the run
+// as the hero at the player's seat: they already pressed Play.
 inline std::vector<std::string> soloArguments() {
-  return {"--embedded", "--instance", "--start-at-heroes"};
+  return {"--embedded", "--instance", "--start-playing"};
 }
 
 // One argument as the Windows C runtime reads it back (CommandLineToArgvW

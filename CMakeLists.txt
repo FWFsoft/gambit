@@ -328,6 +328,7 @@ add_executable(Client
     src/RunRecapScreen.cpp
     src/CampLayout.cpp
     src/CampMenu.cpp
+    src/CampPick.cpp
     src/CampScene.cpp
     src/UiFonts.cpp
     src/HeroesPage.cpp
@@ -1753,6 +1754,7 @@ add_executable(test_camp_home
     src/ArenaData.cpp
     src/CampLayout.cpp
     src/CampMenu.cpp
+    src/CampPick.cpp
     src/CharacterRegistry.cpp
     src/Text.cpp
     src/UiFonts.cpp
@@ -2037,6 +2039,7 @@ set(WASM_CLIENT_SOURCES
     src/RunRecapScreen.cpp
     src/CampLayout.cpp
     src/CampMenu.cpp
+    src/CampPick.cpp
     src/CampScene.cpp
     src/UiFonts.cpp
     src/HeroesPage.cpp

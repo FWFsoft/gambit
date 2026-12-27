@@ -124,7 +124,7 @@ bool Settings::save(const std::string& filename) const {
   file << "# true: open on the home screen, not the title\n";
   file << "tutorial_done=" << (tutorialDone ? "true" : "false") << "\n\n";
 
-  file << "# The hero of your last run\n";
+  file << "# The hero you play, at the fire on the home screen\n";
   file << "last_hero=" << lastHero << "\n\n";
 
   if (admin)

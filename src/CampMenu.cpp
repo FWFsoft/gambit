@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cassert>
 
+#include "CampStyle.h"
 #include "LobbyScreen.h"
 #include "Text.h"
 #include "UiFonts.h"
@@ -15,37 +16,15 @@ namespace {
 
 using UiFonts::Face;
 
-// The camp's own colours: firelight on cream, ember orange for the one thing
-// to press.
-constexpr ImU32 CREAM = IM_COL32(246, 231, 204, 255);
-constexpr ImU32 WHITE = IM_COL32(255, 255, 255, 255);
-constexpr ImU32 SAND = IM_COL32(217, 198, 172, 255);
-constexpr ImU32 FADED = IM_COL32(217, 198, 172, 190);
-constexpr ImU32 EMBER = IM_COL32(242, 118, 46, 255);
-constexpr ImU32 EMBER_LIT = IM_COL32(255, 152, 74, 255);
-constexpr ImU32 INK = IM_COL32(27, 11, 5, 255);
-constexpr ImU32 WARNING = IM_COL32(255, 170, 140, 255);
+using namespace CampStyle;
 
-constexpr float LEFT = 58.0f, RIGHT = 48.0f, BAR_Y = 27.0f, BAR_H = 40.0f;
-constexpr float LIST_W = 300.0f, PLAY_W = 206.0f, PLAY_H = 68.0f;
+constexpr float BAR_Y = 27.0f, BAR_H = 40.0f;
+constexpr float LIST_W = 300.0f;
 constexpr float CHOICE = 26.0f, CHOSEN = 41.0f;
 // How far under a seat its name starts, in the 1920 x 1080 picture.
 constexpr float LABEL_DROP = 38.0f;
-constexpr float LABEL_HALF = 40.0f;  // half the width of a role under a seat
-
-ImU32 roleColour(Arena::Archetype role) {
-  switch (role) {
-    case Arena::Archetype::Winger:
-      return IM_COL32(111, 240, 214, 255);
-    case Arena::Archetype::Defender:
-      return IM_COL32(141, 182, 255, 255);
-    case Arena::Archetype::Striker:
-      return IM_COL32(255, 138, 112, 255);
-    case Arena::Archetype::Playmaker:
-      return IM_COL32(207, 160, 255, 255);
-  }
-  return CREAM;
-}
+constexpr float CHANGE_DROP = 57.0f;  // from a name to the button under it
+constexpr float LABEL_HALF = 40.0f;   // half the width of a role under a seat
 
 struct Touch {
   bool lit = false;  // the mouse is on it, or keyboard / pad focus is
@@ -144,7 +123,7 @@ void playColumn(ImDrawList* dl, const Input& input, float height,
   const float lineY = bottom - 34.0f;
   bottom = lineY - 8.0f;
 
-  const ImVec2 playAt(LEFT, bottom - PLAY_H);
+  const ImVec2 playAt(LEFT, bottom - SLAB_H);
   float y = playAt.y - 20.0f;
   for (const CampHome::ChoiceInfo& c : input.choices) {
     if (c.choice != input.chosen) continue;
@@ -182,29 +161,10 @@ void playColumn(ImDrawList* dl, const Input& input, float height,
 
   // Play: a slab with a corner cut off.
   const Touch t =
-      place(Item::Play, playAt, ImVec2(PLAY_W, PLAY_H), input, result);
-  const float x0 = playAt.x, y0 = playAt.y, x1 = x0 + PLAY_W, y1 = y0 + PLAY_H;
-  const float cut = 14.0f;
-  const ImVec2 slab[] = {
-      {x0, y0}, {x1, y0}, {x1, y1 - cut}, {x1 - cut, y1}, {x0, y1}};
-  dl->AddConvexPolyFilled(slab, 5, t.lit ? EMBER_LIT : EMBER);
-  if (t.focused && ImGui::GetIO().NavVisible) {
-    const float o = 4.0f;
-    const ImVec2 ring[] = {{x0 - o, y0 - o},
-                           {x1 + o, y0 - o},
-                           {x1 + o, y1 - cut + 2.0f},
-                           {x1 - cut + 2.0f, y1 + o},
-                           {x0 - o, y1 + o}};
-    dl->AddPolyline(ring, 5, CREAM, ImDrawFlags_Closed, 2.0f);
-  }
-  const float letters = 45.0f;
-  const char* play = Text::cstr(Text::Id::HomePlay);
-  ImFont* font = UiFonts::pick(Face::Heading, letters);
-  const ImVec2 room = font->CalcTextSizeA(letters, FLT_MAX, 0.0f, play);
-  dl->AddText(
-      font, letters,
-      ImVec2(x0 + (PLAY_W - room.x) * 0.5f, y0 + (PLAY_H - room.y) * 0.5f), INK,
-      play);
+      place(Item::Play, playAt, ImVec2(SLAB_W, SLAB_H), input, result);
+  slab(dl, playAt, ImVec2(SLAB_W, SLAB_H), 45.0f,
+       Text::cstr(Text::Id::HomePlay), t.lit,
+       t.focused && ImGui::GetIO().NavVisible);
 
   if (!input.line.empty()) {
     const ImVec2 said =
@@ -220,6 +180,58 @@ void playColumn(ImDrawList* dl, const Input& input, float height,
                     c.lit ? WHITE : SAND, words);
       underline(dl, at, lineY + 25.0f, w, c.lit ? WHITE : FADED);
     }
+  }
+}
+
+// Under the hero, who may sit a little off the seat's middle.
+ImVec2 labelAt(const Camp::Layout& layout, int seat, const std::string& hero) {
+  const Camp::HeroPicture* picture = layout.hero(hero);
+  float middle = picture ? picture->x : layout.seatX[seat];
+  // Clear of the fire's stones, which the empty log's middle is behind.
+  const float stonesEnd = layout.stones.x + layout.stones.w + LABEL_HALF;
+  if (middle > layout.stones.x + layout.stones.w / 2 && middle < stonesEnd) {
+    middle = stonesEnd;
+  }
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  return ImVec2(
+      middle * display.x / Camp::PICTURE_W,
+      (layout.seatY[seat] + LABEL_DROP) * display.y / Camp::PICTURE_H);
+}
+
+// "Change hero" under your own name; your hero is a button for it too.
+void changeHero(ImDrawList* dl, const Input& input, Result& result) {
+  const YourSeat& you = *input.you;
+  const ImVec2 size(108.0f, 27.0f);
+  const ImVec2 at(you.label.x - size.x * 0.5f, you.label.y + CHANGE_DROP);
+  const Touch t = place(Item::ChangeHero, at, size, input, result);
+  // Mouse only: the button above is the keyboard's and pad's way.
+  ImGui::SetCursorScreenPos(you.pictureMin);
+  ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+  if (ImGui::InvisibleButton("##yourHero",
+                             ImVec2(you.pictureMax.x - you.pictureMin.x,
+                                    you.pictureMax.y - you.pictureMin.y))) {
+    result.pressed = Item::ChangeHero;
+  }
+  const bool over = ImGui::IsItemHovered();
+  ImGui::PopItemFlag();
+  slab(dl, at, size, 18.0f, Text::cstr(Text::Id::HomeChangeHero), t.lit || over,
+       t.focused && ImGui::GetIO().NavVisible);
+
+  auto pressed = [](ImGuiKey arrow, ImGuiKey dpad, ImGuiKey stick) {
+    return ImGui::IsKeyPressed(arrow, false) ||
+           ImGui::IsKeyPressed(dpad, false) ||
+           ImGui::IsKeyPressed(stick, false);
+  };
+  const bool onTopBar = result.focused == Item::Heroes ||
+                        result.focused == Item::Settings ||
+                        result.focused == Item::Quit;
+  if (t.focused && pressed(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft,
+                           ImGuiKey_GamepadLStickLeft)) {
+    result.moveFocus = Item::Play;
+  } else if (result.focused && !t.focused && !onTopBar &&
+             pressed(ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight,
+                     ImGuiKey_GamepadLStickRight)) {
+    result.moveFocus = Item::ChangeHero;
   }
 }
 
@@ -273,6 +285,7 @@ Result draw(const Input& input) {
 
   topBar(dl, input, display.x, result);
   playColumn(dl, input, display.y, result);
+  if (input.you) changeHero(dl, input, result);
 
   ImGui::End();
   ImGui::PopStyleColor();
@@ -282,28 +295,15 @@ Result draw(const Input& input) {
 
 void drawCrew(const Camp::Layout& layout,
               const std::array<SeatLabel, Camp::SEATS>& labels) {
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  const float sx = display.x / Camp::PICTURE_W,
-              sy = display.y / Camp::PICTURE_H;
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
   for (int i = 0; i < Camp::SEATS; i++) {
     const SeatLabel& label = labels[i];
     if (label.name.empty()) continue;
-    // Under the hero, who may sit a little off the seat's middle.
-    const Camp::HeroPicture* hero = layout.hero(label.hero);
-    float middle = hero ? hero->x : layout.seatX[i];
-    // Clear of the fire's stones, which the empty log's middle is behind.
-    const float stonesEnd = layout.stones.x + layout.stones.w + LABEL_HALF;
-    if (middle > layout.stones.x + layout.stones.w / 2 && middle < stonesEnd) {
-      middle = stonesEnd;
-    }
-    const float x = middle * sx;
-    float y = (layout.seatY[i] + LABEL_DROP) * sy;
+    const ImVec2 at = labelAt(layout, i, label.hero);
+    const float x = at.x;
+    float y = at.y;
     const int a = label.dim ? 215 : 255;
-    auto faded = [a](ImU32 c) {
-      return (c & ~IM_COL32_A_MASK) |
-             (static_cast<ImU32>(a) << IM_COL32_A_SHIFT);
-    };
+    auto faded = [a](ImU32 c) { return withAlpha(c, a); };
     UiFonts::text(dl, Face::Heading, 20.0f, ImVec2(x, y), faded(CREAM),
                   label.name.c_str(), 0.5f);
     y += 22.0f;
@@ -316,6 +316,22 @@ void drawCrew(const Camp::Layout& layout,
                   faded(roleColour(Camp::SEAT_ROLES[i])),
                   Arena::archetypeName(Camp::SEAT_ROLES[i]), 0.5f);
   }
+}
+
+YourSeat yourSeat(const Camp::Layout& layout, int seat,
+                  const std::string& hero) {
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  const float sx = display.x / Camp::PICTURE_W,
+              sy = display.y / Camp::PICTURE_H;
+  YourSeat you;
+  you.label = labelAt(layout, seat, hero);
+  const Camp::HeroPicture* picture = layout.hero(hero);
+  const float x = picture ? picture->x : layout.seatX[seat];
+  const float foot = picture ? picture->y : layout.seatY[seat];
+  const float tall = picture ? picture->height : 200.0f;
+  you.pictureMin = ImVec2((x - tall * 0.33f) * sx, (foot - tall) * sy);
+  you.pictureMax = ImVec2((x + tall * 0.33f) * sx, foot * sy);
+  return you;
 }
 
 }  // namespace CampMenu
