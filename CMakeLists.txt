@@ -334,6 +334,8 @@ add_executable(Client
     src/CampMenu.cpp
     src/CampPick.cpp
     src/CampScene.cpp
+    src/HeroArt.cpp
+    src/ImageResize.cpp
     src/UiFonts.cpp
     src/HeroesPage.cpp
     src/SoloLaunch.cpp
@@ -1838,6 +1840,15 @@ target_link_libraries(test_camp_home PRIVATE spdlog::spdlog SDL2::SDL2 imgui::im
 add_test(NAME CampHome COMMAND test_camp_home
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
+# Shrinking art without losing its lines (no window).
+add_executable(test_image_resize
+    tests/test_image_resize.cpp
+    src/ImageResize.cpp
+)
+target_include_directories(test_image_resize PRIVATE include tests)
+add_test(NAME ImageResize COMMAND test_image_resize
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
 # The lobby's mode list, locks, actions, boxes and navigation (no window).
 add_executable(test_lobby_screen
     tests/test_lobby_screen.cpp
@@ -2118,6 +2129,8 @@ set(WASM_CLIENT_SOURCES
     src/CampMenu.cpp
     src/CampPick.cpp
     src/CampScene.cpp
+    src/HeroArt.cpp
+    src/ImageResize.cpp
     src/UiFonts.cpp
     src/HeroesPage.cpp
     src/GameStateManager.cpp

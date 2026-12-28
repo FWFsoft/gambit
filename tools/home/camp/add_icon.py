@@ -1,41 +1,47 @@
-"""Puts a hero's icon into the pick screen's frame.
+"""Makes a hero's icon, the face shown everywhere outside the arena.
 
-    add_icon.py <Name> <picture.png>
+    add_icon.py <Name> <picture.png> <Winger|Defender|Striker|Playmaker>
 
-The picture is square with a transparent background: head and shoulders, no
-frame (the game draws it). Writes assets/home/icons/<Name>.png with the
-frame's lower right corner cut off.
+The picture is square, head and shoulders; where it is transparent it gets
+the role's colour behind it. Writes assets/home/icons/<Name>.jpg at 512 x 512.
+The game makes the exact size each screen needs from that (src/HeroArt.cpp),
+so an icon is never shrunk by the graphics card.
 """
 
+import os
 import sys
 
+import cv2
 import numpy as np
-from PIL import Image, ImageDraw
 
-from places import OUT
+import art
 
-SIDE = 384    # shown 75 units wide: enough for a 4K screen
-CUT = 0.2     # CampStyle::cutRect's corner, as a part of the side
+SIDE = 512
+# Behind the drawing, by role (blue, green, red).
+BACK = {"Winger": (76, 83, 38),
+        "Defender": (94, 64, 47),
+        "Striker": (39, 47, 98),
+        "Playmaker": (96, 54, 71)}
 
 
 def main():
-    name, path = sys.argv[1:3]
-    art = Image.open(path).convert("RGBA")
-    if art.width != art.height:
-        sys.exit(f"{path} is {art.width} x {art.height}: icons are square")
-    if np.array(art)[..., 3].min() > 0:
-        sys.exit(f"{path} has no transparent background")
-    art = art.resize((SIDE, SIDE), Image.LANCZOS)
-    big, cut = SIDE * 4, SIDE * 4 * CUT
-    shape = Image.new("L", (big, big), 0)
-    ImageDraw.Draw(shape).polygon(
-        [(0, 0), (big, 0), (big, big - cut), (big - cut, big), (0, big)],
-        fill=255)
-    shape = np.array(shape.resize((SIDE, SIDE), Image.LANCZOS)) / 255
-    pixels = np.array(art)
-    pixels[..., 3] = (pixels[..., 3] * shape).astype("u1")
-    Image.fromarray(pixels).save(f"{OUT}/icons/{name}.png")
-    print(f"{name}: assets/home/icons/{name}.png")
+    name, path, role = sys.argv[1:4]
+    i = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+    if i is None or i.shape[0] != i.shape[1]:
+        sys.exit(f"{path}: icons are square pictures")
+    c = i[..., :3].astype(np.float32)
+    if i.shape[2] == 4:
+        a = i[..., 3:].astype(np.float32) / 255
+        c = c * a + np.float32(BACK[role]) * (1 - a)
+    # Averaged as light, not as screen values, so thin ink keeps its weight.
+    light = cv2.resize((c / 255) ** 2.2, (SIDE, SIDE),
+                       interpolation=cv2.INTER_AREA)
+    out = os.path.join(art.HOME, "icons", f"{name}.jpg")
+    cv2.imwrite(out, (light ** (1 / 2.2) * 255).round().astype(np.uint8),
+                [cv2.IMWRITE_JPEG_QUALITY, 93,
+                 cv2.IMWRITE_JPEG_SAMPLING_FACTOR,
+                 cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
+    print(f"{name}: {os.path.normpath(out)}")
 
 
 if __name__ == "__main__":

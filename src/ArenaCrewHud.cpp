@@ -23,6 +23,7 @@
 #include "ClientPrediction.h"
 #include "EffectTracker.h"
 #include "EventBus.h"
+#include "HeroArt.h"
 #include "Logger.h"
 #include "MilesTerminalUi.h"
 #include "PadState.h"
@@ -72,15 +73,6 @@ ImU32 healthColour(float fraction) {
 
 const CharacterDefinition* heroDef(uint32_t characterId) {
   return CharacterRegistry::instance().getCharacter(characterId);
-}
-
-// The head and shoulders of a hero's select-screen portrait, or null.
-Texture* portraitOf(uint32_t characterId) {
-  const CharacterDefinition* def = heroDef(characterId);
-  if (!def) return nullptr;
-  Texture* tex =
-      TextureManager::instance().get(def->getCharacterPortraitPath());
-  return tex && tex->isLoaded() ? tex : nullptr;
 }
 
 // A four-pointed sparkle.
@@ -187,16 +179,12 @@ void ArenaView::drawCrewFrames() {
                       rgba(role, dead ? 0.4f : 1.0f), 5.0f,
                       ImDrawFlags_RoundCornersLeft);
 
-    // Portrait: head and shoulders from the select screen's card.
-    ImVec2 pa(a.x + 9.0f, a.y + 4.0f);
+    // The hero's face.
+    const ImVec2 pa = HeroArt::snap(ImVec2(a.x + 9.0f, a.y + 4.0f));
     ImVec2 pb(pa.x + PORTRAIT, pa.y + PORTRAIT);
     dl->AddRectFilled(pa, pb, IM_COL32(6, 7, 12, 255), 4.0f);
-    if (Texture* tex = portraitOf(state.characterId)) {
-      ImU32 tint = dead ? IM_COL32(95, 95, 105, 255) : IM_COL32_WHITE;
-      dl->AddImageRounded((ImTextureID)(intptr_t)tex->getID(), pa, pb,
-                          ImVec2(0.22f, 0.02f), ImVec2(0.78f, 0.50f), tint,
-                          4.0f);
-    } else if (def) {
+    const ImU32 tint = dead ? IM_COL32(95, 95, 105, 255) : IM_COL32_WHITE;
+    if (def && !HeroArt::drawFace(dl, def->name, pa, PORTRAIT, tint, 4.0f)) {
       text(dl, ImVec2(pa.x + PORTRAIT * 0.5f, pa.y + 16.0f), rgba(role, 1.0f),
            18.0f, def->name.substr(0, 1).c_str());
     }

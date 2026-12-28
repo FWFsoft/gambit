@@ -8,6 +8,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 #include "CampLayout.h"
 
@@ -15,11 +16,15 @@ class Texture;
 struct ImDrawList;
 struct ImDrawCmd;
 
-// The picture behind the home screen: the crew round a fire at night. The
-// scene is painted ahead of time (tools/home/camp) as layers, and this puts
-// them together: the sky, the camp mixed from a low-fire and a high-fire
-// painting (so the inked shadows move with the flame), the heroes, the flame,
-// its sparks and the string lights.
+// The picture behind the home screen: the crew round a fire at night, in front
+// of the camper. The drawings have no light painted on them. This lights them
+// from two places, the moon behind and the fire in front, lays each one's
+// shadows on the ground from where it touches it, and puts one worn-film
+// finish over the whole picture at the end. The menu is drawn over that.
+//
+// What does not move is drawn once: every shadow is kept in two pictures (the
+// fire at its lowest and at its highest) until someone changes seats, so a
+// frame is about 45 shapes, however many shadows there are.
 //
 //   scene.draw(ImGui::GetBackgroundDrawList(), frame);
 class CampScene {
@@ -28,7 +33,7 @@ class CampScene {
     float seconds = 0;
     // The mouse from the middle of the screen, -1..1: the sky drifts a little.
     float lookX = 0, lookY = 0;
-    // Each seat's hero by name; empty shows the camp's own seat.
+    // Each seat's hero by name; empty shows the empty seat.
     std::array<std::string, Camp::SEATS> heroes;
     // Choosing a hero: how far into it the picture is, 0..1 (it moves up and
     // dims), and the seat that glows, in its role's colour.
@@ -41,59 +46,109 @@ class CampScene {
 
   CampScene() = default;
   ~CampScene();
-  CampScene(const CampScene&) = delete;
-  CampScene& operator=(const CampScene&) = delete;
+  CampScene(const CampScene &) = delete;
+  CampScene &operator=(const CampScene &) = delete;
 
   // Queues the scene into the draw list, filling the screen. Loads its files
   // the first time. Nothing is drawn if they cannot be read (logged once).
-  void draw(ImDrawList* list, const Frame& frame);
+  void draw(ImDrawList *list, const Frame &frame);
 
-  const Camp::Layout& layout() const { return places; }
+  const Camp::Layout &layout() const { return places; }
   // Whether a hero has a picture here.
-  bool hasPicture(const std::string& hero) const;
+  bool hasPicture(const std::string &hero) const;
   bool ready();
 
  private:
   enum class State { Unloaded, Ready, Failed };
 
+  // The shaders' inputs, by their place in CampScene.cpp's list of names.
+  static constexpr int INPUTS = 24;
+  struct Program {
+    GLuint id = 0;
+    std::array<GLint, INPUTS> at{};
+  };
+  // Somewhere to draw other than the screen.
+  struct Target {
+    GLuint texture = 0, buffer = 0;
+    int w = 0, h = 0;
+  };
+  // A soft oval: glow, spark, bulb, or a stone's shadow. Many go in one draw.
+  struct Oval {
+    float x, y, w, h;
+    float r, g, b, a;
+    float hard;  // 0 fades from the middle, 1 only at the edge
+  };
+  struct Rgba {
+    float r = 0, g = 0, b = 0, a = 0;
+  };
+
   bool load();
   bool buildShaders();
+  void buildShapes();
+  void buildGrain();
+  static bool makeTarget(Target &target, int w, int h);
+
   void render();
-  // The painted camp: all of it, or (stonesOnly) the fire's ring over what is
-  // behind it.
-  void drawPlate(float fire, bool stonesOnly);
-  const Texture& heroTexture(const Camp::HeroPicture& hero) const;
-  void drawHero(const Camp::HeroPicture& hero, float fire);
-  // On the camper behind them, for the two behind the fire.
-  void drawWallShadow(const Camp::HeroPicture& hero, float fire);
-  // The hero's own outline laid along the ground, away from the fire.
-  void drawShadow(const Camp::HeroPicture& hero, float fire);
-  // A picture's part (u, v from 0 to 1) over the scene. `warm` brightens its
-  // firelit colours.
-  void drawPicture(const Texture& texture, const Camp::Rect& at,
-                   const Camp::Rect& part, float warm);
-  // A soft oval: hard 0 fades from the middle, 1 only at the edge.
-  void drawOval(const Camp::Rect& at, float r, float g, float b, float a,
-                float hard);
+  // The fire and the crew this frame.
+  void update();
+  // Every shadow, once for this crew.
+  void drawShadows();
+  void drawShadowsOf(const Camp::Figure &figure, bool fireLow);
+  void drawPostShadows();
+  void addRockShadows(bool fireLow);
+  void drawPicture();
+  void drawFigure(const Camp::Figure &figure);
+  void drawCrew();
+  void drawFire();
+  void drawLights();
   // The seat being chosen for: a faint light round whoever sits there.
-  void drawSeatGlow(const Camp::HeroPicture& hero);
   void drawPick();
-  void drawSparks();
+  void drawSeatGlow(const Camp::Figure &figure);
+  void drawFilm(const GLint *frame, GLuint screen);
+
+  // One shape at `at`; the shader's other inputs are set by the caller
+  // between use() and quad().
+  void use(const Program &program);
+  void set(int input, float v) const;
+  void set(int input, float x, float y) const;
+  void set(int input, float x, float y, float z) const;
+  void set(int input, const Rgba &v) const;
+  void set(int input, const Camp::Rect &v) const;
+  void sampler(int input, GLuint texture) const;
+  void quad(const Camp::Rect &at) const;
+  // A plain picture: `part` of it (0..1), times a colour.
+  void flat(const Texture &texture, const Camp::Rect &at,
+            const Camp::Rect &part, const Rgba &times);
+  void flushOvals(bool shadows);
 
   State state = State::Unloaded;
   Camp::Layout places;
   Frame now;
 
-  Texture* sky = nullptr;
-  Texture* nearLow = nullptr;
-  Texture* nearHigh = nullptr;
-  Texture* nearAlpha = nullptr;
-  Texture* seatsLow = nullptr;
-  Texture* seatsHigh = nullptr;
-  Texture* stones = nullptr;
-  Texture* flame = nullptr;
+  // This frame: how high the fire burns 0..1, how bright it is, where the
+  // flame's middle is, and who is there (seats first, then the props).
+  float height = 0, bright = 0, fireX = 0, fireY = 0;
+  std::array<Camp::Figure, Camp::SEATS> seated{};
+  std::array<bool, Camp::SEATS> shown{};
+  std::array<std::string, Camp::SEATS> shadowsFor;
+  bool shadowsDrawn = false;
 
-  GLuint plateProgram = 0, pictureProgram = 0, shadowProgram = 0,
-         ovalProgram = 0, haloProgram = 0, duskProgram = 0;
-  GLuint vao = 0, vbo = 0;
+  Texture *sky = nullptr, *mountains = nullptr, *ground = nullptr,
+          *rv = nullptr, *rvNormals = nullptr, *rvParts = nullptr,
+          *wires = nullptr, *pit = nullptr, *pitNormals = nullptr,
+          *pitFront = nullptr, *flame = nullptr;
+
+  Program flatProgram, ovalProgram, outlineProgram, castProgram, barProgram,
+      figureProgram, rvProgram, groundProgram, haloProgram, duskProgram,
+      filmProgram;
+  const Program *current = nullptr;
+  Target picture;   // the scene before its finish
+  Target finished;  // and after, on a window larger than that
+  Target shadowsLow, shadowsHigh;
+  bool canShadow = false, canFilm = false;
+  GLuint noShadow = 0, grain = 0;
+  GLuint quadVao = 0, quadVbo = 0;
+  GLuint outlineVao = 0, outlineVbo = 0;
+  GLuint ovalVao = 0, ovalVbo = 0;
+  std::vector<Oval> ovals;
 };

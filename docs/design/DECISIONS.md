@@ -21,6 +21,47 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-28: The camp is lit by the game: moon, fire, real shadows, film finish
+- **Decision:** The home screen's painted camp is replaced by the scene Noah
+  approved in the browser mock-up, ported to the engine:
+  - Unlit drawings with normal maps, one moon and one flickering fire. Each
+    hero, prop, stone, the post and its wire cast a shadow from both lights,
+    starting where they touch the ground. A new RV, two crash-site props, and
+    mountains in layers that fade into haze.
+  - One film finish over the picture (soft line, colour bleed, glow, tinted
+    blacks, grain). It covers the scene, never the menu text.
+  - Heroes are data: two files and an entry in `assets/home/heroes.txt` each.
+  - Claude's calls, not in the mock-up: the shade behind the menu text is
+    lighter than before so the moon still shines; a little shade under the
+    crew's names; the sky and mountains follow the mouse by up to 8 and 3
+    pixels; an empty seat is a crate **as a stand-in**, because no empty
+    seats were drawn in the new style.
+- **Pillars:** Clarity: the crew is the brightest thing in the picture and
+  everyone sits on the ground they are drawn on. It decided the lighter shade
+  and the shade under the names. No effect on the other three.
+- **Why:** Light painted into each picture could not agree between heroes, or
+  with a fire that moves. This differs from `ART_DIRECTION.md` ("heavy black
+  shadow shapes"): the newer art guide asks for tinted darks and a softer
+  finish, and Noah approved this look. That document still needs his update.
+  The mock-up draws every shadow again each frame; here they are drawn once
+  for each crew, so the fire's shadows breathe in length but no longer shift
+  sideways by a pixel or two.
+- **Status:** Built, needs review
+- **Where:** `src/CampScene.cpp`, `src/CampLayout.cpp`, `src/CampMenu.cpp`,
+  `assets/home/`, `tools/home/camp/README.md`
+
+## 2026-12-28: New hero icons, made at the size they are shown
+- **Decision:** The eight new icons replace the old faces on the pick screen,
+  hero select, the crew frames, the run recap and the Heroes page. Each is
+  made from a 512 px master at exactly the pixels it covers, averaged as light
+  and sharpened a touch. Heroes without a new icon keep their portrait card.
+- **Pillars:** Clarity: who is who at a glance, at 48 units in a fight.
+- **Why:** Noah: the icons looked pixelated. A 740 px card was squeezed to
+  about 50 px in one step with no filtering, which drops lines.
+- **Status:** Built, needs review
+- **Where:** `src/HeroArt.cpp`, `src/ImageResize.cpp`, `assets/home/icons/`,
+  `tools/home/camp/add_icon.py`
+
 ## 2026-12-28: Meshy draft props baked into the map's prop slots
 - **Decision:** The 14 Meshy draft props Noah reviewed (all usable) are
   baked as `Prop_*` sheets, no code change: `Prop_lamp` (CampLamp,

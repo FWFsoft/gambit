@@ -1,9 +1,9 @@
 #pragma once
 
 // Where everything stands in the camp behind the home screen, read from two
-// text files: assets/home/camp.txt (written by tools/home/camp/bake.py) and
-// assets/home/heroes.txt (written by hand, one line per hero's picture).
-// Places are in a 1920 x 1080 picture. No window needed, so it is tested
+// text files written by hand and by tools/home/camp: assets/home/camp.txt (the
+// place) and assets/home/heroes.txt (one entry per hero). Places are in a
+// 1920 x 1080 picture. No window needed, so it is tested
 // (tests/test_camp_home.cpp).
 
 #include <array>
@@ -29,47 +29,65 @@ struct Rect {
   float x = 0, y = 0, w = 0, h = 0;
 };
 
-struct Bulb {
-  float x, y, size;
+struct Colour {
+  float r = 0, g = 0, b = 0;
 };
 
-// A hero's picture at the fire: assets/home/heroes/<name>.png, its middle at
-// x and its lowest point at y, `height` tall.
-struct HeroPicture {
+struct Bulb {
+  float x, y;
+};
+
+// A stone painted into the ground: its middle, foot and size.
+struct Rock {
+  float x, y, w, h;
+};
+
+constexpr int GROUND_POINTS = 49;
+
+// A drawing standing in the camp, lit by the game: assets/home/<file>.png and
+// <file>_n.jpg, its middle at x and its lowest point at y.
+struct Figure {
   std::string name;
-  float x = 0, y = 0, height = 0;
-  // The dark where they touch the ground: middle, half its width and height.
-  float shadowX = 0, shadowY = 0, shadowW = 0, shadowH = 0;
+  std::string file;
+  float x = 0, y = 0, width = 0, height = 0;
+  // How deep it is on the ground, front to back: how thick its shadows are.
+  float thick = 0;
+  // How far down the picture it touches the ground, 0..1, evenly spaced from
+  // its left edge to its right. Shadows start on this line.
+  std::array<float, GROUND_POINTS> ground{};
+  // Against the camper: in its shade, with a shadow right behind.
+  bool leaning = false;
+  // How much of the fire's light reaches it.
+  float firelight = 1;
+  // A lamp of its own in the picture: middle and size (0..1 across it), how
+  // much wider than tall, and its colour. size 0: none.
+  float glowX = 0, glowY = 0, glowSize = 0, glowWide = 1;
+  Colour glow;
+  // The light that lamp throws on the ground.
+  float floorX = 0, floorY = 0;
+  Colour floor;
 };
 
 struct Layout {
-  Rect fire;  // the flame's picture
+  float fireX = 0, fireY = 0;  // the foot of the flame
+  float fireGround = 0;        // how far down the picture the fire lies
   int fireCols = 0, fireRows = 0;
-  Rect seats;                        // the part of the camp seats_*.jpg covers
-  Rect stones;                       // the ring round the fire (stones.png)
+  Rect pit;                          // the ring of stones
+  Rect rv;                           // the camper
   std::array<float, SEATS> seatX{};  // ground point of each seat
   std::array<float, SEATS> seatY{};
+  std::vector<Figure> props;
+  std::vector<Figure> emptySeat;  // one, or none: nothing is drawn there
   std::vector<Bulb> bulbs;
-  std::vector<HeroPicture> heroes;
+  std::vector<Rock> rocks;
+  std::vector<Figure> heroes;
 
-  const HeroPicture* hero(const std::string& name) const;
+  const Figure *hero(const std::string &name) const;
 };
-
-// Where the top of a hero's shadow falls, from its feet: away from the fire
-// along the ground, longer than the hero because the fire is low.
-struct Lean {
-  float x = 0, y = 0;
-};
-Lean shadowLean(const Layout& layout, const HeroPicture& hero);
-
-// The shadow of someone behind the fire on the side of the camper: their
-// picture, larger and further out from the fire.
-Rect wallShadow(const Layout& layout, const HeroPicture& hero, float width);
-constexpr float WALL_FOOT = 800.0f;  // below this the camper's side has ended
 
 // Reads the two files' text into `out`. False, with the reason in `error`,
-// for a malformed or missing line.
-bool parse(const std::string& camp, const std::string& heroes, Layout& out,
-           std::string& error);
+// for a malformed or missing line; `out` is then unchanged.
+bool parse(const std::string &camp, const std::string &heroes, Layout &out,
+           std::string &error);
 
 }  // namespace Camp

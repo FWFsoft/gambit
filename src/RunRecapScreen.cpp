@@ -7,11 +7,10 @@
 #include "ArenaData.h"
 #include "ArenaDraw.h"
 #include "CharacterRegistry.h"
+#include "HeroArt.h"
 #include "IntroShot.h"
 #include "MatchDirector.h"
 #include "Text.h"
-#include "Texture.h"
-#include "TextureManager.h"
 #include "TitleScreen.h"
 
 using namespace ArenaDraw;
@@ -46,14 +45,6 @@ std::string clockText(float seconds) {
   char buffer[16];
   std::snprintf(buffer, sizeof(buffer), "%d:%02d", total / 60, total % 60);
   return buffer;
-}
-
-Texture* portraitOf(uint32_t characterId) {
-  const CharacterDefinition* def =
-      CharacterRegistry::instance().getCharacter(characterId);
-  if (!def) return nullptr;
-  Texture* tex = TextureManager::instance().get(def->getCharacterPortraitPath());
-  return tex && tex->isLoaded() ? tex : nullptr;
 }
 
 std::string heroName(uint32_t characterId) {
@@ -150,14 +141,15 @@ void draw(const RunRecapPacket& recap, uint32_t localId, float shownS,
       dl->AddRect(ImVec2(left + 10.0f, y), ImVec2(right - 10.0f, y + rowH - 6.0f),
                   alpha(GOLD), 5.0f, 0, 1.5f);
     }
-    // Portrait: head and shoulders, as on the crew frames.
-    const ImVec2 pa(left + 24.0f, y + (rowH - 6.0f - portrait) * 0.5f);
+    // The hero's face, as on the crew frames.
+    const ImVec2 pa = HeroArt::snap(
+        ImVec2(left + 24.0f, y + (rowH - 6.0f - portrait) * 0.5f));
     const ImVec2 pb(pa.x + portrait, pa.y + portrait);
     dl->AddRectFilled(pa, pb, IM_COL32(6, 7, 12, 255), 4.0f);
-    if (Texture* tex = portraitOf(r.characterId)) {
-      dl->AddImageRounded((ImTextureID)(intptr_t)tex->getID(), pa, pb,
-                          ImVec2(0.22f, 0.02f), ImVec2(0.78f, 0.50f),
-                          alpha(IM_COL32_WHITE), 4.0f);
+    if (const CharacterDefinition* def =
+            CharacterRegistry::instance().getCharacter(r.characterId)) {
+      HeroArt::drawFace(dl, def->name, pa, portrait, alpha(IM_COL32_WHITE),
+                        4.0f);
     }
     dl->AddRect(pa, pb, rgba(role, a), 4.0f, 0, 1.5f);
 

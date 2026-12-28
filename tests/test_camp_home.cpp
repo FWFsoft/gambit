@@ -26,7 +26,7 @@ namespace {
 
 constexpr int WINGER = 0, DEFENDER = 1, STRIKER = 2, PLAYMAKER = 3;
 
-std::string readFile(const std::string& path) {
+std::string readFile(const std::string &path) {
   std::ifstream in(path);
   assert(in.good());
   std::stringstream all;
@@ -47,31 +47,37 @@ Camp::Layout shipped() {
 
 void testShippedLayout() {
   const Camp::Layout layout = shipped();
-  assert(!layout.bulbs.empty());
+  assert(!layout.bulbs.empty() && !layout.rocks.empty());
   // Seats run left to right, with the fire between the middle two.
   assert(std::is_sorted(layout.seatX.begin(), layout.seatX.end()));
-  const float fire = layout.fire.x + layout.fire.w * 0.5f;
-  assert(layout.seatX[DEFENDER] < fire && fire < layout.seatX[STRIKER]);
+  assert(layout.seatX[DEFENDER] < layout.fireX &&
+         layout.fireX < layout.seatX[STRIKER]);
 
-  for (const Camp::HeroPicture& h : layout.heroes) {
-    assert(std::filesystem::exists("assets/home/heroes/" + h.name + ".png"));
+  std::vector<Camp::Figure> all = layout.heroes;
+  all.insert(all.end(), layout.props.begin(), layout.props.end());
+  all.insert(all.end(), layout.emptySeat.begin(), layout.emptySeat.end());
+  for (const Camp::Figure &f : all) {
+    assert(std::filesystem::exists("assets/home/" + f.file + ".png"));
+    assert(std::filesystem::exists("assets/home/" + f.file + "_n.jpg"));
+    // It touches the ground near its lowest point, not halfway up.
+    for (float g : f.ground) assert(g > 0.6f && g <= 1.0f);
+  }
+  for (const Camp::Figure &h : layout.heroes) {
     // Each picture belongs to a hero, and stands at that hero's own seat.
-    const auto& all = CharacterRegistry::instance().getAllCharacters();
-    const auto hero = std::find_if(all.begin(), all.end(), [&](const auto& c) {
+    const auto &all = CharacterRegistry::instance().getAllCharacters();
+    const auto hero = std::find_if(all.begin(), all.end(), [&](const auto &c) {
       return h.name == c.name;
     });
     assert(hero != all.end());
-    const Arena::KitInfo* kit = Arena::kitInfo(hero->id);
+    const Arena::KitInfo *kit = Arena::kitInfo(hero->id);
     assert(kit);
     const int seat = Camp::seatOf(kit->archetype);
     assert(std::abs(h.x - layout.seatX[seat]) < 100.0f);
-    // Its shadow falls away from the fire, and never toward the camera: the
-    // fire is in front of every seat.
-    const Camp::Lean lean = Camp::shadowLean(layout, h);
-    assert((lean.x > 0) == (h.x > fire));
-    assert(lean.y < 0);
   }
-  // The CPU crew that fills empty roles all have one.
+  // Everyone who can be played has a picture there, and so do the CPU crew.
+  for (const auto &c : CharacterRegistry::instance().getAllCharacters()) {
+    if (Arena::isOnRoster(c.id)) assert(layout.hero(c.name));
+  }
   for (uint32_t id : CPU_HEROES) {
     assert(layout.hero(CharacterRegistry::instance().getCharacter(id)->name));
   }
@@ -83,11 +89,19 @@ void testBadLayouts() {
   std::string error;
   assert(!Camp::parse("", "", out, error) && !error.empty());
   assert(!Camp::parse(camp + "\nmoon 1 2\n", "", out, error));
-  assert(!Camp::parse(camp, "Mina 1 2\n", out, error));  // numbers missing
-  const std::string line = "Mina 1 2 3 4 5 6 7\n";
-  assert(Camp::parse(camp, "# note\n\n" + line, out, error));
+  assert(!Camp::parse(camp + "\nbulb 1 2 3\n", "", out, error));  // too many
+  std::string line = "  ground";
+  for (int i = 0; i < Camp::GROUND_POINTS; i++) line += " 0.95";
+  const std::string body = "  at 1 2\n  size 3 4\n  thick 5\n";
+  const std::string mina = "hero Mina\n" + body + line + "\n";
+  assert(Camp::parse(camp, "# note\n\n" + mina, out, error));
   assert(out.heroes.size() == 1 && out.hero("Mina") && !out.hero("Wade"));
-  assert(!Camp::parse(camp, line + line, out, error));  // twice
+  assert(out.hero("Mina")->file == "heroes/Mina");
+  assert(!Camp::parse(camp, mina + mina, out, error));              // twice
+  assert(!Camp::parse(camp, body, out, error));                     // nobody's
+  assert(!Camp::parse(camp, "hero Wade\n" + body, out, error));     // no ground
+  assert(!Camp::parse(camp, mina + "  ground 0.9\n", out, error));  // too few
+  assert(!Camp::parse(camp, mina + "  hat 1\n", out, error));
   assert(out.heroes.size() == 1);  // a bad file leaves the last good one
 }
 
@@ -148,43 +162,38 @@ void testYourHero() {
 }
 
 void testFlicker() {
-  // Always a mix of the two paintings, it moves, and it never strobes: count
-  // the swings across the middle that are large enough to read as a flash.
-  float low = 1, high = 0;
-  int swings = 0;
-  bool up = false;
-  const float seconds = 120.0f;
-  for (float t = 0; t < seconds; t += 1.0f / 60.0f) {
-    const float f = flicker(t);
+  // The fire moves the whole time, and its light trembles without flashing:
+  // it never swings by more than a fifth, whatever the moment.
+  float low = 1, high = 0, dim = 10, bright = 0;
+  for (float t = 0; t < 120.0f; t += 1.0f / 60.0f) {
+    const float f = fireHeight(t);
     assert(f >= 0.0f && f <= 1.0f);
     low = std::min(low, f);
     high = std::max(high, f);
-    if ((up && f < 0.4f) || (!up && f > 0.6f)) {
-      up = !up;
-      swings++;
-    }
+    dim = std::min(dim, firelight(t));
+    bright = std::max(bright, firelight(t));
   }
-  assert(high - low > 0.3f);
-  assert(static_cast<float>(swings) / 2.0f / seconds < FLICKER_RATE);
+  assert(high - low > 0.8f);
+  assert(bright > dim && bright / dim < 1.2f);
 }
 
 // ---- The menu ----------------------------------------------------------
 
 struct Harness {
-  ImGuiContext* ctx;
+  ImGuiContext *ctx;
   CampMenu::Input input;
   CampMenu::Result last;
   std::optional<Item> pressed;
 
   Harness() {
     ctx = ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.DisplaySize = ImVec2(1280, 720);
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     io.ConfigFlags |=
         ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-    unsigned char* px;
+    unsigned char *px;
     int w, h;
     io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
     input.choices = choices(HomeScreen::Platform{});
@@ -216,7 +225,7 @@ struct Harness {
   }
   std::optional<Item> click(float x, float y) {
     pressed.reset();
-    ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO &io = ImGui::GetIO();
     io.AddMousePosEvent(x, y);
     frames(2);
     io.AddMouseButtonEvent(0, true);
@@ -298,7 +307,7 @@ void testChangeHero() {
   assert(h.press(ImGuiKey_Enter) == Item::ChangeHero);
   h.press(ImGuiKey_LeftArrow);
   assert(*h.last.focused == Item::Play);
-  const CampMenu::YourSeat& you = *h.input.you;
+  const CampMenu::YourSeat &you = *h.input.you;
   assert(h.click((you.pictureMin.x + you.pictureMax.x) * 0.5f,
                  (you.pictureMin.y + you.pictureMax.y) * 0.5f) ==
          Item::ChangeHero);
@@ -311,11 +320,11 @@ void testPickRules() {
     const auto heroes = CampPick::heroesFor(Camp::SEAT_ROLES[seat]);
     // Only those you can play, and each has its line and its icon.
     assert(!heroes.empty());
-    for (const auto& hero : heroes) {
+    for (const auto &hero : heroes) {
       assert(Arena::isOnRoster(hero.id));
       assert(!Text::get(CampPick::lineFor(hero.id)).empty());
       assert(
-          std::filesystem::exists("assets/home/icons/" + hero.name + ".png"));
+          std::filesystem::exists("assets/home/icons/" + hero.name + ".jpg"));
     }
   }
   assert(CampPick::startOn(STRIKER, Id::Wade) == Id::Wade);
@@ -371,7 +380,7 @@ struct PickHarness {
     frames(3);
   }
   void click(float x, float y) {
-    ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO &io = ImGui::GetIO();
     io.AddMousePosEvent(x, y);
     frames(2);
     io.AddMouseButtonEvent(0, true);

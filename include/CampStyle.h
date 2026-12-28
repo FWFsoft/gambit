@@ -4,6 +4,7 @@
 // corner that is the one thing to press (CampMenu, CampPick).
 
 #include <imgui.h>
+#include <imgui_internal.h>  // ShadeVertsLinearUV
 
 #include "ArenaData.h"
 #include "UiFonts.h"
@@ -43,15 +44,26 @@ inline ImU32 withAlpha(ImU32 colour, int alpha) {
 }
 
 // A rectangle with its lower right corner cut off.
-inline void cutRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float cut,
+inline void cutRect(ImDrawList *dl, ImVec2 a, ImVec2 b, float cut,
                     ImU32 colour) {
   const ImVec2 shape[] = {
       a, {b.x, a.y}, {b.x, b.y - cut}, {b.x - cut, b.y}, {a.x, b.y}};
   dl->AddConvexPolyFilled(shape, 5, colour);
 }
 
-inline void slab(ImDrawList* dl, ImVec2 at, ImVec2 size, float letters,
-                 const char* words, bool lit, bool ringed) {
+// The same shape cut out of a picture.
+inline void cutImage(ImDrawList *dl, ImTextureID picture, ImVec2 a, ImVec2 b,
+                     float cut) {
+  dl->PushTextureID(picture);
+  const int from = dl->VtxBuffer.Size;
+  cutRect(dl, a, b, cut, IM_COL32_WHITE);
+  ImGui::ShadeVertsLinearUV(dl, from, dl->VtxBuffer.Size, a, b, ImVec2(0, 0),
+                            ImVec2(1, 1), true);
+  dl->PopTextureID();
+}
+
+inline void slab(ImDrawList *dl, ImVec2 at, ImVec2 size, float letters,
+                 const char *words, bool lit, bool ringed) {
   const ImVec2 end(at.x + size.x, at.y + size.y);
   const float cut = size.y * 0.2f;
   cutRect(dl, at, end, cut, lit ? EMBER_LIT : EMBER);
@@ -64,7 +76,7 @@ inline void slab(ImDrawList* dl, ImVec2 at, ImVec2 size, float letters,
                            {at.x - o, end.y + o}};
     dl->AddPolyline(ring, 5, CREAM, ImDrawFlags_Closed, 2.0f);
   }
-  ImFont* font = UiFonts::pick(UiFonts::Face::Heading, letters);
+  ImFont *font = UiFonts::pick(UiFonts::Face::Heading, letters);
   const ImVec2 room = font->CalcTextSizeA(letters, FLT_MAX, 0.0f, words);
   dl->AddText(
       font, letters,

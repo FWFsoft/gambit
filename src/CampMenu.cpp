@@ -32,8 +32,8 @@ struct Touch {
 };
 
 // A place to press at `at`; what it looks like is drawn by the caller.
-Touch place(Item item, ImVec2 at, ImVec2 size, const Input& input,
-            Result& result) {
+Touch place(Item item, ImVec2 at, ImVec2 size, const Input &input,
+            Result &result) {
   ImGui::SetCursorScreenPos(at);
   ImGui::PushID(static_cast<int>(item));
   const bool wantsFocus = input.focus && *input.focus == item;
@@ -50,15 +50,15 @@ Touch place(Item item, ImVec2 at, ImVec2 size, const Input& input,
   return t;
 }
 
-void underline(ImDrawList* dl, float x, float y, float w, ImU32 colour) {
+void underline(ImDrawList *dl, float x, float y, float w, ImU32 colour) {
   dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + 3.0f), colour);
 }
 
-void topBar(ImDrawList* dl, const Input& input, float width, Result& result) {
+void topBar(ImDrawList *dl, const Input &input, float width, Result &result) {
   const float middle = BAR_Y + BAR_H * 0.5f;
   float x = LEFT;
   // One word, `pressable` or not; returns where the next one starts.
-  auto word = [&](const char* words, float size, ImU32 colour, float gap) {
+  auto word = [&](const char *words, float size, ImU32 colour, float gap) {
     const ImVec2 room =
         UiFonts::text(dl, Face::Heading, size, ImVec2(x, middle - size * 0.5f),
                       colour, words);
@@ -66,7 +66,7 @@ void topBar(ImDrawList* dl, const Input& input, float width, Result& result) {
     x += room.x + gap;
     return std::make_pair(at, room.x);
   };
-  auto link = [&](Item item, const char* words, float at) {
+  auto link = [&](Item item, const char *words, float at) {
     const float size = 20.0f;
     const float w = UiFonts::measure(Face::Heading, size, words).x;
     const Touch t = place(item, ImVec2(at - 8.0f, BAR_Y),
@@ -99,7 +99,7 @@ void topBar(ImDrawList* dl, const Input& input, float width, Result& result) {
 // "Tutorial, Quick play, Ranked: coming later."
 std::string laterLine() {
   std::string names;
-  for (const LobbyScreen::ModeInfo& m : LobbyScreen::modes()) {
+  for (const LobbyScreen::ModeInfo &m : LobbyScreen::modes()) {
     if (m.live) continue;
     if (!names.empty()) names += ", ";
     names += Text::get(m.label);
@@ -108,8 +108,8 @@ std::string laterLine() {
                        : Text::fmt(Text::Id::HomeLater, {{"modes", names}});
 }
 
-void playColumn(ImDrawList* dl, const Input& input, float height,
-                Result& result) {
+void playColumn(ImDrawList *dl, const Input &input, float height,
+                Result &result) {
   // Laid out upward from the bottom, so the list can grow.
   const bool browser = input.choices.size() == 1;
   float bottom = height - 30.0f;
@@ -125,16 +125,16 @@ void playColumn(ImDrawList* dl, const Input& input, float height,
 
   const ImVec2 playAt(LEFT, bottom - SLAB_H);
   float y = playAt.y - 20.0f;
-  for (const CampHome::ChoiceInfo& c : input.choices) {
+  for (const CampHome::ChoiceInfo &c : input.choices) {
     if (c.choice != input.chosen) continue;
     y -= UiFonts::measure(Face::Body, 16.0f, Text::cstr(c.hint), LIST_W).y;
     y -= 8.0f;
   }
-  for (const CampHome::ChoiceInfo& c : input.choices) {
+  for (const CampHome::ChoiceInfo &c : input.choices) {
     y -= c.choice == input.chosen ? CHOSEN + 6.0f : CHOICE + 10.0f;
   }
 
-  for (const CampHome::ChoiceInfo& c : input.choices) {
+  for (const CampHome::ChoiceInfo &c : input.choices) {
     const bool chosen = c.choice == input.chosen;
     const float size = chosen ? CHOSEN : CHOICE;
     const float row = size + (chosen ? 6.0f : 10.0f);
@@ -171,7 +171,7 @@ void playColumn(ImDrawList* dl, const Input& input, float height,
         UiFonts::text(dl, Face::Body, 16.0f, ImVec2(LEFT, lineY + 6.0f),
                       input.problem ? WARNING : CREAM, input.line.c_str());
     if (input.cancel) {
-      const char* words = Text::cstr(Text::Id::LobbyDirectCancel);
+      const char *words = Text::cstr(Text::Id::LobbyDirectCancel);
       const float at = LEFT + said.x + 20.0f;
       const float w = UiFonts::measure(Face::Heading, 18.0f, words).x;
       const Touch c = place(Item::Cancel, ImVec2(at - 8.0f, lineY),
@@ -184,12 +184,12 @@ void playColumn(ImDrawList* dl, const Input& input, float height,
 }
 
 // Under the hero, who may sit a little off the seat's middle.
-ImVec2 labelAt(const Camp::Layout& layout, int seat, const std::string& hero) {
-  const Camp::HeroPicture* picture = layout.hero(hero);
+ImVec2 labelAt(const Camp::Layout &layout, int seat, const std::string &hero) {
+  const Camp::Figure *picture = layout.hero(hero);
   float middle = picture ? picture->x : layout.seatX[seat];
   // Clear of the fire's stones, which the empty log's middle is behind.
-  const float stonesEnd = layout.stones.x + layout.stones.w + LABEL_HALF;
-  if (middle > layout.stones.x + layout.stones.w / 2 && middle < stonesEnd) {
+  const float stonesEnd = layout.pit.x + layout.pit.w + LABEL_HALF;
+  if (middle > layout.pit.x + layout.pit.w / 2 && middle < stonesEnd) {
     middle = stonesEnd;
   }
   const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -199,8 +199,8 @@ ImVec2 labelAt(const Camp::Layout& layout, int seat, const std::string& hero) {
 }
 
 // "Change hero" under your own name; your hero is a button for it too.
-void changeHero(ImDrawList* dl, const Input& input, Result& result) {
-  const YourSeat& you = *input.you;
+void changeHero(ImDrawList *dl, const Input &input, Result &result) {
+  const YourSeat &you = *input.you;
   const ImVec2 size(108.0f, 27.0f);
   const ImVec2 at(you.label.x - size.x * 0.5f, you.label.y + CHANGE_DROP);
   const Touch t = place(Item::ChangeHero, at, size, input, result);
@@ -252,7 +252,7 @@ Item itemFor(CampHome::Choice choice) {
   return Item::Play;
 }
 
-Result draw(const Input& input) {
+Result draw(const Input &input) {
   assert(!input.choices.empty());
   Result result;
   const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -261,6 +261,8 @@ Result draw(const Input& input) {
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(display);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  // A border would keep the shade off the outermost pixels.
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
   // The menu shows its own focus marks.
   ImGui::PushStyleColor(ImGuiCol_NavCursor, IM_COL32(0, 0, 0, 0));
   ImGui::Begin(
@@ -270,18 +272,19 @@ Result draw(const Input& input) {
           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground |
           ImGuiWindowFlags_NoBringToFrontOnFocus);
-  ImDrawList* dl = ImGui::GetWindowDrawList();
+  ImDrawList *dl = ImGui::GetWindowDrawList();
 
-  // Shade behind the words; the crew's side of the picture stays clear.
-  const ImU32 none = IM_COL32(14, 8, 14, 0);
-  const ImU32 side = IM_COL32(14, 8, 14, 205), mid = IM_COL32(14, 8, 14, 120);
+  // Shade behind the words, thin enough that the moon still shines through;
+  // the crew's side of the picture stays clear.
+  const ImU32 none = IM_COL32(8, 8, 18, 0);
+  const ImU32 side = IM_COL32(8, 8, 18, 165), mid = IM_COL32(8, 8, 18, 70);
+  const ImU32 top = IM_COL32(8, 8, 18, 130);
   dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(260, display.y), side, mid,
                               mid, side);
   dl->AddRectFilledMultiColor(ImVec2(260, 0), ImVec2(500, display.y), mid, none,
                               none, mid);
-  dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(display.x, 115),
-                              IM_COL32(14, 8, 14, 185),
-                              IM_COL32(14, 8, 14, 185), none, none);
+  dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(display.x, 90), top, top,
+                              none, none);
 
   topBar(dl, input, display.x, result);
   playColumn(dl, input, display.y, result);
@@ -289,15 +292,20 @@ Result draw(const Input& input) {
 
   ImGui::End();
   ImGui::PopStyleColor();
-  ImGui::PopStyleVar();
+  ImGui::PopStyleVar(2);
   return result;
 }
 
-void drawCrew(const Camp::Layout& layout,
-              const std::array<SeatLabel, Camp::SEATS>& labels) {
-  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+void drawCrew(const Camp::Layout &layout,
+              const std::array<SeatLabel, Camp::SEATS> &labels) {
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  // The names stand on firelit ground: a little shade under them.
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  const ImU32 none = IM_COL32(8, 8, 18, 0), low = IM_COL32(8, 8, 18, 120);
+  dl->AddRectFilledMultiColor(ImVec2(0, display.y * 0.80f), display, none, none,
+                              low, low);
   for (int i = 0; i < Camp::SEATS; i++) {
-    const SeatLabel& label = labels[i];
+    const SeatLabel &label = labels[i];
     if (label.name.empty()) continue;
     const ImVec2 at = labelAt(layout, i, label.hero);
     const float x = at.x;
@@ -318,19 +326,20 @@ void drawCrew(const Camp::Layout& layout,
   }
 }
 
-YourSeat yourSeat(const Camp::Layout& layout, int seat,
-                  const std::string& hero) {
+YourSeat yourSeat(const Camp::Layout &layout, int seat,
+                  const std::string &hero) {
   const ImVec2 display = ImGui::GetIO().DisplaySize;
   const float sx = display.x / Camp::PICTURE_W,
               sy = display.y / Camp::PICTURE_H;
   YourSeat you;
   you.label = labelAt(layout, seat, hero);
-  const Camp::HeroPicture* picture = layout.hero(hero);
+  const Camp::Figure *picture = layout.hero(hero);
   const float x = picture ? picture->x : layout.seatX[seat];
   const float foot = picture ? picture->y : layout.seatY[seat];
   const float tall = picture ? picture->height : 200.0f;
-  you.pictureMin = ImVec2((x - tall * 0.33f) * sx, (foot - tall) * sy);
-  you.pictureMax = ImVec2((x + tall * 0.33f) * sx, foot * sy);
+  const float half = (picture ? picture->width : 130.0f) * 0.45f;
+  you.pictureMin = ImVec2((x - half) * sx, (foot - tall) * sy);
+  you.pictureMax = ImVec2((x + half) * sx, foot * sy);
   return you;
 }
 

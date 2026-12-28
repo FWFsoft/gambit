@@ -9,8 +9,10 @@
 #include <cmath>
 #include <ctime>
 #include <filesystem>
+#include <cstdlib>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,7 @@
 #include "Effect.h"
 #include "EffectTracker.h"
 #include "GameStateManager.h"
+#include "HeroArt.h"
 #include "HomeScreen.h"
 #include "HostAddress.h"
 #include "IntroShot.h"
@@ -721,12 +724,21 @@ void UISystem::renderCharacterSelect() {
         displaySize = portraitSize * 1.1f * pulse;
       }
 
-      // Try to load portrait texture
-      Texture* portrait =
-          TextureManager::instance().get(character.getCharacterPortraitPath());
+      // The new icon where there is one, else the portrait card. The size is
+      // the most it grows to, so choosing a hero does not make one per frame.
+      ImTextureID portrait =
+          HeroArt::icon(character.name,
+                        isSelected ? portraitSize * 1.155f : portraitSize);
+      if (!portrait) {
+        const Texture* card = TextureManager::instance().get(
+            character.getCharacterPortraitPath());
+        if (card && card->isLoaded()) {
+          portrait = (ImTextureID)(intptr_t)card->getID();
+        }
+      }
 
       // If portrait exists, use it as image button
-      if (portrait && portrait->isLoaded()) {
+      if (portrait) {
         // Create invisible button for click detection (fixed size for layout)
         ImVec2 cursorPos = ImGui::GetCursorScreenPos();
         bool clicked = ImGui::InvisibleButton(
@@ -734,14 +746,14 @@ void UISystem::renderCharacterSelect() {
 
         // Calculate centered position for scaled portrait
         float offset = (displaySize - portraitSize) / 2.0f;
-        ImVec2 topLeft = ImVec2(cursorPos.x - offset, cursorPos.y - offset);
+        ImVec2 topLeft = HeroArt::snap(
+            ImVec2(cursorPos.x - offset, cursorPos.y - offset));
         ImVec2 bottomRight =
             ImVec2(topLeft.x + displaySize, topLeft.y + displaySize);
 
         // Draw texture centered and scaled (doesn't affect layout)
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        drawList->AddImage((ImTextureID)(intptr_t)portrait->getID(), topLeft,
-                           bottomRight);
+        drawList->AddImage(portrait, topLeft, bottomRight);
 
         // Characters without a kit yet are concept-only: dim them.
         if (!playable) {
@@ -1313,6 +1325,35 @@ void UISystem::choosePlay(CampHome::Choice choice, bool focusPlay) {
   if (focusPlay) homeFocus = CampMenu::Item::Play;
 }
 
+namespace {
+
+// GAMBIT_CAMP="Isaac,Volgore,Judas,Zephyr@2.4": hold the home screen's
+// picture on this crew at this second, with no menu, to look at the art
+// (tools/home/camp/README.md). A test hook; an empty name is an empty seat.
+struct CampStill {
+  std::array<std::string, Camp::SEATS> heroes;
+  float seconds = 0;
+};
+const std::optional<CampStill>& campStill() {
+  static const std::optional<CampStill> still = [] {
+    std::optional<CampStill> made;
+    const char* asked = std::getenv("GAMBIT_CAMP");
+    if (!asked) return made;
+    made.emplace();
+    const std::string text = asked;
+    const size_t at = text.find('@');
+    std::istringstream names(text.substr(0, at));
+    for (std::string& hero : made->heroes) std::getline(names, hero, ',');
+    if (at != std::string::npos) {
+      made->seconds = static_cast<float>(std::atof(text.c_str() + at + 1));
+    }
+    return made;
+  }();
+  return still;
+}
+
+}  // namespace
+
 // The camp (include/CampHome.h): the crew round the fire, what to play and
 // Play, over the painted scene.
 void UISystem::renderHomeScreen() {
@@ -1338,6 +1379,7 @@ void UISystem::renderHomeScreen() {
   homeHadSettings = showSettings;
 
   drawCamp();
+  if (campStill()) return;
   // The Heroes page covers the screen, so the menu under it takes no focus.
   if (showHeroes) {
     renderHeroesPage();
@@ -1430,6 +1472,13 @@ void UISystem::renderHomeScreen() {
 
 // The scene and the names under the seats, behind every window.
 void UISystem::drawCamp() {
+  if (const auto& still = campStill()) {
+    CampScene::Frame frame;
+    frame.seconds = still->seconds;
+    frame.heroes = still->heroes;
+    camp.draw(ImGui::GetBackgroundDrawList(), frame);
+    return;
+  }
   std::vector<CampHome::Other> others;
   const ArenaClient* arena = arenaView ? arenaView->arenaClient() : nullptr;
   if (arena && arena->hasMatch() && clientPrediction) {
@@ -1515,7 +1564,7 @@ void UISystem::renderPick() {
   const Camp::Layout& layout = camp.layout();
   const ArenaClient* arena = arenaView ? arenaView->arenaClient() : nullptr;
   for (int i = 0; i < Camp::SEATS; i++) {
-    const Camp::HeroPicture* usual =
+    const Camp::Figure* usual =
         layout.hero(CharacterRegistry::instance()
                         .getCharacter(CampHome::CPU_HEROES[i])
                         ->name);
@@ -1527,15 +1576,8 @@ void UISystem::renderPick() {
     return padLockedOut(hero) ? Text::cstr(Text::Id::CharSelKeyboardOnly)
                               : nullptr;
   };
-  context.icon = [](const std::string& name) -> ImTextureID {
-    const std::string path = "assets/home/icons/" + name + ".png";
-    if (!std::filesystem::exists(path)) return 0;
-    Texture* t = TextureManager::instance().get(path);
-    if (!t || !t->isLoaded()) return 0;
-    static std::set<std::string> smoothed;  // each icon once
-    if (smoothed.insert(name).second) t->setMipmapped();
-    return (ImTextureID)(intptr_t)t->getID();
-  };
+  context.icon = HeroArt::icon;
+  context.snap = HeroArt::snap;
   const CampPick::Result result = CampPick::draw(*pick, context);
   if (result.abilities) {
     heroesPage = HeroesPage::State{};
@@ -2089,12 +2131,10 @@ void UISystem::renderHUD() {
         CharacterRegistry::instance().getCharacter(selectedId);
 
     if (character) {
-      Texture* portrait =
-          TextureManager::instance().get(character->getCharacterPortraitPath());
-
-      if (portrait && portrait->isLoaded()) {
-        // Draw portrait on the left (60x60)
-        ImGui::Image((ImTextureID)(intptr_t)portrait->getID(), ImVec2(60, 60));
+      // The face on the left (60x60)
+      if (HeroArt::drawFace(ImGui::GetWindowDrawList(), character->name,
+                            ImGui::GetCursorScreenPos(), 60.0f)) {
+        ImGui::Dummy(ImVec2(60, 60));
         ImGui::SameLine();
       }
     }

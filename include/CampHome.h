@@ -32,7 +32,7 @@ struct ChoiceInfo {
   Text::Id hint;
 };
 
-inline std::vector<ChoiceInfo> choices(const HomeScreen::Platform& platform) {
+inline std::vector<ChoiceInfo> choices(const HomeScreen::Platform &platform) {
   // The browser has no second process to start and no host to reach.
   if (platform.browser) {
     return {{Choice::Dungeon, Text::Id::HomeDungeon, Text::Id::HomeSoloHint}};
@@ -46,7 +46,7 @@ inline std::vector<ChoiceInfo> choices(const HomeScreen::Platform& platform) {
 
 // The choice Play is on when the screen first shows: Direct when this client
 // is already talking to a host or has one saved, else a run with CPU heroes.
-inline Choice startingChoice(const HomeScreen::Platform& platform,
+inline Choice startingChoice(const HomeScreen::Platform &platform,
                              bool embeddedServer, bool hostSaved) {
   if (platform.browser) return Choice::Dungeon;
   return !embeddedServer || hostSaved ? Choice::Direct : Choice::Solo;
@@ -90,15 +90,15 @@ inline uint32_t yourHero(uint32_t last) {
 // Other humans take their hero's seat, or the first free one while they have
 // not picked (or you hold their role); those with no seat left are dropped.
 inline std::array<Seat, Camp::SEATS> crew(uint32_t you, Choice choice,
-                                          const std::vector<Other>& others) {
+                                          const std::vector<Other> &others) {
   std::array<Seat, Camp::SEATS> seats;
-  const Arena::KitInfo* kit = Arena::kitInfo(you);
+  const Arena::KitInfo *kit = Arena::kitInfo(you);
   assert(kit && "your hero has a kit");
   seats[Camp::seatOf(kit->archetype)] = {Who::You, you, ""};
   if (choice == Choice::Training) return seats;
   if (choice != Choice::Solo) {
-    for (const Other& other : others) {
-      const Arena::KitInfo* theirs = Arena::kitInfo(other.hero);
+    for (const Other &other : others) {
+      const Arena::KitInfo *theirs = Arena::kitInfo(other.hero);
       int at = theirs ? Camp::seatOf(theirs->archetype) : 0;
       const bool own = theirs && seats[at].who == Who::Nobody;
       for (at = own ? at : 0; at < Camp::SEATS; at++) {
@@ -124,13 +124,18 @@ inline std::array<Seat, Camp::SEATS> crew(uint32_t you, Choice choice,
 // Drawings of the flame per second: on twos, like the cel anime it copies.
 constexpr float FIRE_FPS = 12.0f;
 
-// How high the fire burns, 0..1, `t` seconds in: slow swells with a quicker
-// tremble on top. Never a hard flash (no more than FLICKER_RATE a second).
-constexpr float FLICKER_RATE = 3.0f;
-inline float flicker(float t) {
-  const float swell = std::sin(t * 1.7f) + std::sin(t * 2.9f + 1.3f);
-  const float tremble = std::sin(t * 7.1f + 0.6f) * std::sin(t * 4.3f);
-  return 0.5f + 0.13f * swell + 0.16f * tremble;
+// How high the fire burns, 0..1, `t` seconds in.
+inline float fireHeight(float t) {
+  return 0.5f +
+         0.5f * (0.5f * std::sin(t * 9.1f) + 0.3f * std::sin(t * 14.7f + 2.0f) +
+                 0.2f * std::sin(t * 23.3f + 4.0f));
 }
+// Its light on everything: a tremble, never a flash (the swing is small).
+constexpr float DIMMEST = 0.90f, BRIGHTEST = 1.06f;
+inline float firelight(float t) {
+  return DIMMEST + (BRIGHTEST - DIMMEST) * fireHeight(t);
+}
+// How far the flame's middle moves, in the scene's pixels.
+inline float fireSway(float t) { return 3.0f * std::sin(t * 7.3f + 1.0f); }
 
 }  // namespace CampHome
