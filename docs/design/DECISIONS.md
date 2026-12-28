@@ -21,6 +21,22 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-28: Valthor's buttons get their own moves, from Mixamo takes
+- **Decision:** Q, W, E, Shift+Q, W, D, R and R each have a clip, cut from
+  the magic pack takes already in the repo. His feet stay planted, and on
+  Q, W and E his left fist stays on his hip; only the portal, the domain and
+  The Spare bend his knees. Regent throws his arms wide as the relic leaves.
+  The auto, idle, run, hit and death are still his keyed ones.
+- **Pillars:** Clarity (seven of these shared three clips, so a press told
+  the crew nothing).
+- **Why:** Zephyr plays most of the same takes whole, and two heroes cut from
+  this pack read as one caster before. A ruler who does not move his feet
+  reads as Valthor. New takes made for him would still be better; the ten
+  spells will need some.
+- **Where:** `tools/sprite_forge/actors/valthor.py` (`KIT`),
+  `src/ArenaView.cpp` (`actionClip`)
+- **Status:** Built, needs review
+
 ## 2026-12-28: Valthor's relic is worn by his Regent
 - **Decision (Noah):** for the length of Regent the relic sits on the ally's
   shoulders, then snaps back to Valthor, who wears it the rest of the time.

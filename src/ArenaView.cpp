@@ -957,21 +957,27 @@ std::string actionClip(const std::string& character, int slot,
     }
   }
   if (character == "Valthor") {
-    // The clips his sheet has, until his body is made again with the relic.
+    // tools/sprite_forge/actors/valthor.py, KIT.
     using S = Arena::AbilitySlot;
     switch (static_cast<S>(slot)) {
-      case S::Primary:
-      case S::Secondary:  // Q, Iron
+      case S::Secondary:  // Q
+        return "iron";
+      case S::Special:  // W
+        return "blood";
+      case S::Mobility:  // E
+        return "abyss";
+      case S::ShiftQ:
+        return "portal";
+      case S::ShiftW:
+        return "aegis";
+      case S::ShiftD:
+        return "domain";
+      case S::ShiftR:
+        return "spare";
+      case S::Ultimate:
+        return "regent";
+      default:
         return "attack";
-      case S::Special:  // W, Blood
-      case S::ShiftW:   // Aegis
-        return "secondary";
-      case S::Mobility:  // E, Abyss
-      case S::ShiftD:    // the domain
-      case S::ShiftR:    // The Spare
-        return "special";
-      default:  // the portal, Regent
-        return "mobility";
     }
   }
   if (character == "Judas") {

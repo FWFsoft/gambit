@@ -304,15 +304,20 @@ anim Toxlith run 48 6 14 1
 anim Toxlith attack 96 7 14 0
 anim Toxlith hit 152 3 16 0
 anim Toxlith death 176 7 12 0
-actor Valthor assets/sprites/actors/Valthor.png 188 172 94 136 22 1 smooth
+actor Valthor assets/sprites/actors/Valthor.png 188 172 94 136 28 1 smooth
 anim Valthor idle 0 8 8 1
 anim Valthor run 64 8 11 1
 anim Valthor attack 128 7 14 0
-anim Valthor secondary 184 10 12 0
-anim Valthor special 264 8 12 0
-anim Valthor mobility 328 10 12 0
-anim Valthor hit 408 4 16 0
-anim Valthor death 440 9 12 0
+anim Valthor iron 184 7 16 0
+anim Valthor blood 240 7 16 0
+anim Valthor abyss 296 7 16 0
+anim Valthor aegis 352 7 16 0
+anim Valthor portal 408 10 14 0
+anim Valthor domain 488 9 14 0
+anim Valthor regent 560 9 14 0
+anim Valthor spare 632 10 12 0
+anim Valthor hit 712 4 16 0
+anim Valthor death 744 9 12 0
 actor ValthorRelic assets/sprites/actors/ValthorRelic.png 112 112 56 61 16 0.75 smooth
 anim ValthorRelic worn 0 1 1 1
 anim ValthorRelic worn_half 8 1 1 1
