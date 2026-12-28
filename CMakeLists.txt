@@ -1968,9 +1968,12 @@ set(RECASTNAVIGATION_DEMO OFF CACHE BOOL "" FORCE)
 set(RECASTNAVIGATION_TESTS OFF CACHE BOOL "" FORCE)
 set(RECASTNAVIGATION_EXAMPLES OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(recastnavigation)
+# Keep this the same version as vcpkg's behaviortree-cpp (native): 4.7.0
+# rejected Isaac.xml's "kindleHere * 1.05 >= kindleBest" (arithmetic mixed
+# with a comparison), the CrewBrain constructor threw, and the browser froze.
 FetchContent_Declare(
     behaviortree_cpp
-    URL https://github.com/BehaviorTree/BehaviorTree.CPP/archive/refs/tags/4.7.0.tar.gz
+    URL https://github.com/BehaviorTree/BehaviorTree.CPP/archive/refs/tags/4.11.1.tar.gz
 )
 set(BTCPP_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(BTCPP_GROOT_INTERFACE OFF CACHE BOOL "" FORCE)
