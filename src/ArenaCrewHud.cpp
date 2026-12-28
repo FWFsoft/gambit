@@ -729,6 +729,9 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
         }
       }
     }
+    // The Regent wears the relic itself once its sheet is baked (ArenaView::
+    // drawWornRelic); until then this emblem marks them.
+    if (actorFor("ValthorRelic")) continue;
     const auto regent = arena->players().find(lord.linkId);
     if (lord.linkId == 0 || regent == arena->players().end()) continue;
     float rx = regent->second.state.x, ry = regent->second.state.y;

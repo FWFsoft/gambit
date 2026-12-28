@@ -683,6 +683,7 @@ void ArenaView::loadManifest() {
       }
     }
   }
+  loadShoulders();
   for (auto it = actorSheets.begin(); it != actorSheets.end();) {
     // Anim lines without a usable actor line, or an eager sheet that failed.
     if (it->second.path.empty() || it->second.failed) {
@@ -3552,6 +3553,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       drawActorFrame(dl, *actor, *clip, anim.direction, elapsed, feet, 1.0f,
                      tint, true, -1, 0.0f, !dead && !hidden, allyLight,
                      allyRim);
+      drawWornRelic(dl, state.playerId, *actor, *clip, anim.direction, elapsed,
+                    feet, tint, allyLight);
       // Carriers (Presidente) publish where their hands are this frame.
       if (!clip->sockets.empty() && state.resource >= 200 && !dead) {
         int frame = actorFrameIndex(*clip, elapsed, true, -1);
@@ -4890,6 +4893,182 @@ void ArenaView::drawGravonBlade(ImDrawList* dl,
   }
 }
 
+// ---------------------------------------------------------------------------
+// Valthor's relic: the epaulettes, worn (docs/design/valthor-kit.md)
+// ---------------------------------------------------------------------------
+
+namespace {
+constexpr int RELIC_TURNS = 16;             // facings on the ValthorRelic sheet
+constexpr float RELIC_THROW_SECONDS = 0.35f;  // onto the Regent
+constexpr float RELIC_SNAP_SECONDS = 0.22f;   // back onto him
+constexpr float RELIC_LANDED_SECONDS = 0.25f;
+}  // namespace
+
+void ArenaView::loadShoulders() {
+  std::ifstream file("assets/sprites/actors/shoulders.txt");
+  std::string line;
+  while (file.is_open() && std::getline(file, line)) {
+    std::istringstream in(line);
+    std::string kind, name;
+    in >> kind >> name;
+    auto sheet = actorSheets.find(name);
+    if (sheet == actorSheets.end()) continue;
+    if (kind == "shoulders") {
+      in >> sheet->second.shoulderWidth;
+      continue;
+    }
+    std::string clip, entry;
+    in >> clip;
+    auto anim = sheet->second.anims.find(clip);
+    if (kind != "worn" || anim == sheet->second.anims.end()) continue;
+    std::vector<ShoulderPoint>& points = anim->second.shoulders;
+    while (in >> entry) {
+      ShoulderPoint point;
+      float rollDeg = 0.0f;
+      if (std::sscanf(entry.c_str(), "%f,%f,%d,%f", &point.x, &point.y,
+                      &point.turn, &rollDeg) == 4) {
+        point.roll = rollDeg * PI / 180.0f;
+        points.push_back(point);
+      }
+    }
+    assert(points.size() == static_cast<size_t>(anim->second.frames) * 8 &&
+           "rebaked without tools/sprite_forge/shoulders.py");
+  }
+}
+
+void ArenaView::updateRelics() {
+  const auto& players = arena->players();
+  for (const auto& [id, view] : players) {
+    if (view.state.characterId != Arena::CharacterId::Valthor) {
+      relicViews.erase(id);
+      continue;
+    }
+    const uint32_t regent = view.state.linkId;
+    const uint32_t wearer = regent != 0 && players.count(regent) ? regent : id;
+    auto [it, fresh] = relicViews.try_emplace(id);
+    RelicView& relic = it->second;
+    if (fresh) relic.wearer = wearer;  // already on when we first see him
+    if (relic.wearer == wearer) continue;
+    relic.from = relic.wearer;
+    relic.wearer = wearer;
+    relic.since = timeSeconds;
+  }
+  for (auto it = relicViews.begin(); it != relicViews.end();) {
+    it = players.count(it->first) ? std::next(it) : relicViews.erase(it);
+  }
+}
+
+float ArenaView::relicFlight(const RelicView& relic) const {
+  // Nobody to fly from (they left the match): it is simply on.
+  if (!arena->players().count(relic.from)) return 1.0f;
+  auto lord = relicViews.find(relic.wearer);
+  const bool home = lord != relicViews.end() && &lord->second == &relic;
+  const float length = home ? RELIC_SNAP_SECONDS : RELIC_THROW_SECONDS;
+  return std::clamp((timeSeconds - relic.since) / length, 0.0f, 1.0f);
+}
+
+void ArenaView::drawRelic(ImDrawList* dl, ImVec2 at, int turn, float roll,
+                          float scale, ImU32 tint, ImU32 light) {
+  const ActorSheet* sheet = actorFor("ValthorRelic");
+  if (!sheet) return;
+  // Eight facings to a clip, like every sheet; the second clip holds the
+  // ones halfway between.
+  turn = ((turn % RELIC_TURNS) + RELIC_TURNS) % RELIC_TURNS;
+  const ActorAnim* clip = sheet->find(turn % 2 == 0 ? "worn" : "worn_half");
+  if (!clip) return;
+  // The sheet's pivot is the middle of the shoulders. A sprite turns about
+  // the bottom of its cell, so stand it where that lands the pivot on `at`.
+  const float below = (sheet->cellH - sheet->pivotY) * sheet->scale * scale;
+  const ImVec2 stand(at.x - std::sin(roll) * below,
+                     at.y + std::cos(roll) * below - below);
+  drawActorFrame(dl, *sheet, *clip, turn / 2, 0.0f, stand, scale, tint, true, 0,
+                 roll, false, light);
+}
+
+void ArenaView::drawWornRelic(ImDrawList* dl, uint32_t playerId,
+                              const ActorSheet& body, const ActorAnim& clip,
+                              int direction, float elapsed, ImVec2 feet,
+                              ImU32 tint, ImU32 light) {
+  if (relicViews.empty()) return;
+  // Without measured shoulders (a hero not in shoulders.txt): a middling
+  // hero's, facing the way the body does.
+  ShoulderPoint point;
+  point.y = -58.0f / body.scale;
+  point.turn = direction * 2;
+  if (!clip.shoulders.empty()) {
+    const int frame = actorFrameIndex(clip, elapsed, true, -1);
+    point = clip.shoulders[direction * clip.frames + frame];
+  }
+  // It was made for Valthor's shoulders; on others it grows or shrinks some
+  // of the way, so it still reads as the same heavy thing.
+  const auto lord = actorSheets.find("Valthor");
+  float scale = 1.0f;
+  if (body.shoulderWidth > 0.0f && lord != actorSheets.end() &&
+      lord->second.shoulderWidth > 0.0f) {
+    const float ratio = body.shoulderWidth / lord->second.shoulderWidth;
+    scale = std::clamp(0.5f + 0.5f * ratio, 0.8f, 1.3f);
+  }
+  ShoulderSpot& spot = shoulderSpots[playerId];
+  spot.x = point.x * body.scale;
+  spot.y = point.y * body.scale;
+  spot.scale = scale;
+
+  const ImVec2 at(feet.x + spot.x, feet.y + spot.y);
+  for (const auto& [id, relic] : relicViews) {
+    if (relic.wearer != playerId || relicFlight(relic) < 1.0f) continue;
+    drawRelic(dl, at, point.turn, point.roll, scale, tint, light);
+    // It lands with a jolt: a ring off the shoulders, gone in a blink.
+    const bool flew = arena->players().count(relic.from) != 0;
+    const float length =
+        relic.wearer == id ? RELIC_SNAP_SECONDS : RELIC_THROW_SECONDS;
+    const float landed =
+        (timeSeconds - relic.since - length) / RELIC_LANDED_SECONDS;
+    if (flew && landed < 1.0f) {
+      dl->AddEllipse(at, ImVec2(22.0f + 34.0f * landed, 9.0f + 14.0f * landed),
+                     themeHot(VfxTheme::Shadow, 0.9f * (1.0f - landed)), 0.0f,
+                     32, 3.0f);
+    }
+    break;  // two Valthors, one Regent: one set is enough to look at
+  }
+}
+
+void ArenaView::drawRelicsInFlight(ImDrawList* dl) {
+  for (const auto& [id, relic] : relicViews) {
+    const float t = relicFlight(relic);
+    if (t >= 1.0f) continue;
+    auto shouldersOf = [&](uint32_t who, ImVec2& at) {
+      const auto it = arena->players().find(who);
+      if (it == arena->players().end()) return false;
+      float x = it->second.x, y = it->second.y;
+      if (who == localId()) localPosition(x, y);
+      if (!inSight(x, y)) return false;
+      const ShoulderSpot& spot = shoulderSpots[who];
+      const ImVec2 feet = toScreen(x, y);
+      at = ImVec2(feet.x + spot.x, feet.y + spot.y);
+      return true;
+    };
+    ImVec2 a, b;
+    if (!shouldersOf(relic.from, a) || !shouldersOf(relic.wearer, b)) continue;
+    const float from = shoulderSpots[relic.from].scale;
+    const float to = shoulderSpots[relic.wearer].scale;
+    // Thrown out it slows into place; coming home it is yanked, faster and
+    // faster. Its own echoes trail behind it.
+    const bool home = relic.wearer == id;
+    const float arc = home ? 14.0f : 46.0f;
+    for (int echo = 3; echo >= 0; echo--) {
+      const float u = t - echo * 0.09f;
+      if (u < 0.0f) continue;
+      const float k = home ? u * u : 1.0f - (1.0f - u) * (1.0f - u);
+      const ImVec2 at(a.x + (b.x - a.x) * k,
+                      a.y + (b.y - a.y) * k - arc * 4.0f * k * (1.0f - k));
+      const ImU32 tint = echo == 0
+                             ? IM_COL32(255, 255, 255, 255)
+                             : IM_COL32(120, 140, 220, 130 - 35 * echo);
+      drawRelic(dl, at, 0, 0.0f, from + (to - from) * k, tint, 0);
+    }
+  }
+}
+
 void ArenaView::drawEntities(ImDrawList* dl) {
   struct Item {
     float depth;
@@ -4904,6 +5083,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
   std::vector<Item> items;
   items.reserve(128);
   if (roomsOn()) lightRooms();
+  updateRelics();
 
   uint32_t me = localId();
   const Player& local = prediction->getLocalPlayer();
@@ -5153,6 +5333,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
 void ArenaView::drawAir(ImDrawList* dl) {
   drawKadeBarriers(dl);
   drawKadeHolograms(dl);
+  drawRelicsInFlight(dl);
   drawCrewWorld(dl);  // Blessing, Lifeline, help calls (ArenaCrewHud.cpp)
   effectFx.drawVerbs(
       dl, [this](float x, float y) { return toScreen(x, y); },

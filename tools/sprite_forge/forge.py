@@ -120,6 +120,9 @@ class Material:
     # A skinned mesh that brings its own texture (see skin.py): its colour
     # comes from the albedo pass, not from `base`.
     textured: bool = False
+    # Ink style: hides what is behind it and leaves a hole in the picture (a
+    # stand-in for whoever will wear the piece).
+    holdout: bool = False
 
 
 class Model:
@@ -861,6 +864,10 @@ def shade_ink(model: Model, idp, nrm, dep, alb, ss=2, rim_rgb=None) -> Image.Ima
     alpha = idp[..., 3] > 0.5
     mat_index = np.rint(idp[..., 0] * 255).astype(int)
     normal = nrm[..., :3] * 2.0 - 1.0
+    # What stands in for a wearer hides what is behind it, and is not drawn.
+    for m in model.materials.values():
+        if m.holdout:
+            alpha &= mat_index != m.index
     depth = dep[..., 0] * 40.0
     depth[~alpha] = 1e9
 

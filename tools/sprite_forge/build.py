@@ -28,6 +28,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "actors"))
 
 import forge  # noqa: E402
+import shoulders  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 OUT_DIR = os.path.join(REPO, "assets", "sprites", "actors")
@@ -78,6 +79,12 @@ def main():
         for name in sorted(kept):
             out.write("\n".join(kept[name]) + "\n")
     print(f"wrote {MANIFEST}")
+    # Heroes who can wear Valthor's relic: their shoulders moved with the bake.
+    fitted = shoulders.read()
+    worn = [mod for mod in map(importlib.import_module, wanted)
+            if getattr(mod, "NAME", mod.__name__.capitalize()) in fitted]
+    if worn:
+        shoulders.update(worn)
 
 
 if __name__ == "__main__":

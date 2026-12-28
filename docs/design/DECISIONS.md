@@ -21,6 +21,18 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-28: Valthor's relic is worn by his Regent
+- **Decision (Noah):** for the length of Regent the relic sits on the ally's
+  shoulders, then snaps back to Valthor, who wears it the rest of the time.
+  The flight times (0.35 s out, 0.22 s back) are Claude's call.
+- **Pillars:** Clarity (who the tank is reads off the body) and Comradery in
+  Competition (he hands the ally his own armor).
+- **Not yet visible:** the model is not in the repo. Until its sheet
+  (`ValthorRelic`) is baked, the floating emblem still marks the Regent.
+- **Where:** `src/ArenaView.cpp` (`drawWornRelic`, `drawRelicsInFlight`),
+  `tools/sprite_forge/shoulders.py`, `assets/sprites/actors/shoulders.txt`
+- **Status:** Built, needs review
+
 ## 2026-12-28: Valthor's new art, and the decided half of his twelve-button kit
 - **Decision:** Noah's new splash art, pick icon and camp picture are in. At
   the camp he stands on the relic, seen from behind, 470 units tall where the
