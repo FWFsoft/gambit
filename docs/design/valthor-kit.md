@@ -15,9 +15,17 @@ Dec 27, 2026 · from the design thread with Noah
 
 ## What is in the game (2026-12-28)
 
-**Built:** the auto, Q W E with their sigils, You Will Come to Me, Aegis, Regent, both halves of The Spare, and Sovereign Domain. The kit is `src/ValthorKit.cpp`, its numbers `include/config/ValthorConfig.h` (first guesses: nothing is tuned or playtested), its tests `tests/test_valthor_kit.cpp`.
+**Built:** all twelve buttons and The Whisper. The kit is `src/ValthorKit.cpp`, its numbers `include/config/ValthorConfig.h` (first guesses: simmed, not tuned or playtested), its tests `tests/test_valthor_kit.cpp`.
 
-**Not built:** Invoke (F) and its ten spells, Beacon (D), Scheme (Shift+E), Contingency (Shift+F) and The Whisper. They all need the spell list. Until then he is not on the roster (`Arena::isOnRoster`). Also left out as PROPOSED: the bonuses for holding a sigil, Q W E shortening other buttons, the portal's taunt, Aegis carrying a genus, ending Regent early, and The Spare on someone already dead.
+**The ten spells are built as proposed below so they can be judged in play. Noah has not approved the list.** He stays off the roster (`Arena::isOnRoster`) until he does. To swap a spell: its row in `Arena::Tuning::valthorSpell`, its case in `ValthorKit::perform`, its numbers in the config, and its `kit.valthor.spellN` text.
+
+**How rituals and Regent work (built):** a ritual lasts 12 s. It needs 10 s untouched to reach full size, and each hit he takes undoes 3.5 s of that. While a Regent is active it grows 2.5 times as fast, so it is full in 4 s. At full size The Hand Below strikes for 600 every 1.2 s, about what the rest of the crew does together; at half size it does a third of that. Noah's direction (2026-12-28): a Regent should let him channel a ritual to full, and a full one should be extremely powerful. The faster growth is Claude's way of getting there.
+
+**Rules added to make the spells work:** Invoke has one 6 s cooldown for all ten. Aegis and Usurp can at most double the next spell. Dark Bargain stops costing health at 30%. Whoever joins the fight during a Regent is taunted too. Spells from a Beacon pick the nearest enemy to it.
+
+**Not built (PROPOSED):** the bonuses for holding a sigil, Q W E shortening other buttons, the portal's taunt, Aegis carrying a genus, ending Regent early, and The Spare on someone already dead.
+
+**Stand-in looks:** the Hand is drawn in code until it has a model. The Beacon is a ring on the ground. Invoke, Beacon, Scheme and Contingency borrow the moves of other buttons, and no button has an icon yet: they show the spell's name.
 
 **PROPOSED parts built because a DECIDED part could not work without them:** the three-sigil limit, sigils with no enemy around, the domain walking with him between fights, the domain following the Regent, one ally promise a run, and the mixed return for one of each.
 

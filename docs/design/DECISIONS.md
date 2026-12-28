@@ -21,6 +21,42 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-28: Valthor's ten spells, and rituals that a Regent lets him finish
+- **Decision:** Invoke, Beacon, Scheme, Contingency, The Whisper and the ten
+  spells of `docs/design/valthor-kit.md` are built as proposed. Noah has NOT
+  approved the list: it is in so it can be judged in play, and he stays off
+  the roster. Noah's direction is that a Regent should let him channel a
+  ritual to full and that a full one is extremely powerful. Claude's calls:
+  - A ritual lasts 12 s, needs 10 s untouched to fill, loses 35% to each hit,
+    and grows 2.5 times as fast while a Regent has the danger.
+  - Strength goes with the square of its size. A full Hand Below hits for 600
+    every 1.2 s, a full Dark Bargain gives the crew 5 Empowered (+75%).
+  - One 6 s cooldown on Invoke for all ten spells; none was proposed.
+  - A Beacon's copy of a ritual cannot be hit but has 35% of the strength.
+  - Dark Bargain takes 1 health a hit and stops at 30%.
+- **Pillars:** Comradery in Competition (his biggest moment needs a crewmate
+  to take the danger, and Dark Bargain, Tribute and Bloodline pay out through
+  the crew's own hits), Creative Builds (ten spells that feed each other) and
+  Strategic Crunch (three sigils, one spell). **Trades against Clarity:** ten
+  spells behind one key is a lot to read. The bar names the spell he holds,
+  the ritual has a ring at his feet and a bar, but there are no icons yet.
+- **Why:** with the first numbers (a hit cost 12%, 6 s to fill) the sims
+  filled rituals nearly as often without a Regent as with one, so Regent did
+  not matter. Now (16 instance runs,
+  `ArenaSim --bots Valthor,Isaac,Mina,Zephyr --seed 1, 5, 101, 105 --seeds 4`)
+  80% fill with a Regent and 12% when the pilot never uses one, and a blow of
+  the Hand lands for 614 against 226. **Conflict:** rituals take the crew from
+  503 to 694 damage a second and Valthor to 232, level with the Striker
+  (Mina, 245) and twice the Playmaker (Zephyr, 109). Noah leans toward
+  Defenders level with Playmakers. Left strong on purpose: fantasy first,
+  and Noah asked for extremely powerful. Dark Bargain and the Hand carry it;
+  Bloodline is the strongest spell that is not a ritual.
+- **Where:** `src/ValthorKit.cpp`, `include/config/ValthorConfig.h`,
+  `include/ArenaData.h` (`valthorSpell`), `src/ArenaView.cpp`
+  (`drawVoidHand`), `src/ArenaHud.cpp`, `src/ArenaCrewHud.cpp`,
+  `src/CrewPilot.cpp` (`valthorInput`), `tests/test_valthor_kit.cpp`
+- **Status:** Built, needs review
+
 ## 2026-12-28: Valthor's buttons get their own moves, from Mixamo takes
 - **Decision:** Q, W, E, Shift+Q, W, D, R and R each have a clip, cut from
   the magic pack takes already in the repo. His feet stay planted, and on

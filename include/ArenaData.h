@@ -365,6 +365,15 @@ const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode);
 // while breach cools down, except during Lock In, which has no cooldowns.
 const char* milesSlotIcon(int slot, float cooldownMs, uint8_t kitMode);
 
+// What a player reads about one of Valthor's ten spells (1 to
+// Tuning::VALTHOR_SPELLS, a Tuning::ValthorSpell).
+struct ValthorSpellText {
+  const char *name;
+  const char *shortName;
+  const char *description;
+};
+ValthorSpellText valthorSpellText(int spell);
+
 // Character ids used by code (CharacterRegistry is the source of truth).
 namespace CharacterId {
 constexpr uint32_t Eliana = 1;
@@ -1607,9 +1616,10 @@ constexpr int judasSlot(uint8_t kitMode) { return kitMode >> 3; }
 // Valthor, the Sovereign (docs/design/valthor-kit.md; numbers in
 // include/config/ValthorConfig.h). Replicated: his sigils and the bits below
 // in kitMode, what Aegis has stored in kitMeter, the middle of his domain in
-// kitX and kitY and its radius in propX (0: none yet), the ms Regent has left
-// in propY with the ally who has the domain in linkId, and in kitDetail what
-// is left of The Spare.
+// kitX and kitY, the last spell he cast in propX (valthorLastSpell; 0: no
+// domain yet), the ms Regent has left in propY with the ally who has the
+// domain in linkId, how far his ritual has grown in resource (255: full),
+// and in kitDetail what is left of The Spare and the spells he is holding.
 enum class ValthorSource : uint8_t { None, Iron, Blood, Abyss };
 constexpr int VALTHOR_SIGILS = 3;
 constexpr uint8_t VALTHOR_AEGIS_BIT = 0x40;      // the next hit is swallowed
@@ -1625,6 +1635,107 @@ constexpr uint8_t valthorPackSigils(ValthorSource a, ValthorSource b,
 }
 constexpr ValthorSource valthorSigil(uint8_t kitMode, int i) {
   return static_cast<ValthorSource>((kitMode >> (2 * i)) & 0x03);
+}
+
+// The ten spells Invoke makes of three sigils (their order does not matter).
+// To swap one: its row in valthorSpell, its case in ValthorKit::perform, its
+// numbers in ValthorConfig.h and its kit.valthor.spellN text.
+enum class ValthorSpell : uint8_t {
+  None,
+  AllBlowsAreMine, // QQQ
+  Conscript,       // QQW
+  Summons,         // QQE
+  Exsanguinate,    // WWW, a ritual
+  Tribute,         // WWQ
+  Bloodline,       // WWE
+  HandBelow,       // EEE, a ritual
+  Kneel,           // EEQ
+  Usurp,           // EEW
+  DarkBargain,     // QWE, a ritual
+};
+constexpr int VALTHOR_SPELLS = 10;
+constexpr ValthorSpell valthorSpell(ValthorSource a, ValthorSource b,
+                                    ValthorSource c) {
+  using S = ValthorSource;
+  using Spell = ValthorSpell;
+  if (a == S::None || b == S::None || c == S::None)
+    return Spell::None;
+  const int iron = (a == S::Iron) + (b == S::Iron) + (c == S::Iron);
+  const int blood = (a == S::Blood) + (b == S::Blood) + (c == S::Blood);
+  const int abyss = 3 - iron - blood;
+  if (iron == 3)
+    return Spell::AllBlowsAreMine;
+  if (iron == 2)
+    return blood == 1 ? Spell::Conscript : Spell::Summons;
+  if (blood == 3)
+    return Spell::Exsanguinate;
+  if (blood == 2)
+    return iron == 1 ? Spell::Tribute : Spell::Bloodline;
+  if (abyss == 3)
+    return Spell::HandBelow;
+  if (abyss == 2)
+    return iron == 1 ? Spell::Kneel : Spell::Usurp;
+  return Spell::DarkBargain;
+}
+constexpr ValthorSpell valthorSpell(uint8_t kitMode) {
+  return valthorSpell(valthorSigil(kitMode, 0), valthorSigil(kitMode, 1),
+                      valthorSigil(kitMode, 2));
+}
+constexpr bool valthorIsRitual(ValthorSpell spell) {
+  return spell == ValthorSpell::Exsanguinate ||
+         spell == ValthorSpell::HandBelow || spell == ValthorSpell::DarkBargain;
+}
+// The source a spell is mostly made of; None for one of each.
+constexpr ValthorSource valthorMostly(ValthorSpell spell) {
+  switch (spell) {
+  case ValthorSpell::AllBlowsAreMine:
+  case ValthorSpell::Conscript:
+  case ValthorSpell::Summons:
+    return ValthorSource::Iron;
+  case ValthorSpell::Exsanguinate:
+  case ValthorSpell::Tribute:
+  case ValthorSpell::Bloodline:
+    return ValthorSource::Blood;
+  case ValthorSpell::HandBelow:
+  case ValthorSpell::Kneel:
+  case ValthorSpell::Usurp:
+    return ValthorSource::Abyss;
+  default:
+    return ValthorSource::None;
+  }
+}
+// kitDetail, above The Spare's three bits: the ritual he is performing (2
+// bits), The Whisper (2), and the spells in Scheme and Contingency (4 each).
+constexpr uint16_t valthorPackDetail(ValthorSpell ritual, ValthorSource whisper,
+                                     ValthorSpell scheme,
+                                     ValthorSpell contingency) {
+  const int kind = ritual == ValthorSpell::Exsanguinate  ? 1
+                   : ritual == ValthorSpell::HandBelow   ? 2
+                   : ritual == ValthorSpell::DarkBargain ? 3
+                                                         : 0;
+  return static_cast<uint16_t>(kind << 3 | static_cast<int>(whisper) << 5 |
+                               static_cast<int>(scheme) << 7 |
+                               static_cast<int>(contingency) << 11);
+}
+constexpr ValthorSpell valthorRitual(uint16_t kitDetail) {
+  constexpr ValthorSpell KINDS[4] = {
+      ValthorSpell::None, ValthorSpell::Exsanguinate, ValthorSpell::HandBelow,
+      ValthorSpell::DarkBargain};
+  return KINDS[(kitDetail >> 3) & 0x03];
+}
+constexpr ValthorSource valthorWhisper(uint16_t kitDetail) {
+  return static_cast<ValthorSource>((kitDetail >> 5) & 0x03);
+}
+constexpr ValthorSpell valthorScheme(uint16_t kitDetail) {
+  return static_cast<ValthorSpell>((kitDetail >> 7) & 0x0F);
+}
+constexpr ValthorSpell valthorContingency(uint16_t kitDetail) {
+  return static_cast<ValthorSpell>((kitDetail >> 11) & 0x0F);
+}
+// propX: 0 before he has a domain, else 1 + the last spell he cast.
+constexpr ValthorSpell valthorLastSpell(float propX) {
+  return propX < 1.0f ? ValthorSpell::None
+                      : static_cast<ValthorSpell>(static_cast<int>(propX) - 1);
 }
 
 // Wade, the Boxer (docs/design/wade-kit.md; numbers in

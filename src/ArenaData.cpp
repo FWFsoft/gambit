@@ -412,11 +412,11 @@ static const KitInfo KITS[] = {
           "assets/ui/abilities/isaac_w_mending.png", 1200.0f},
          {"kit.isaac.ability3.name", "kit.isaac.ability3.desc", 0.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/isaac_e_hallowing.png"},  // instant, 2 charges
+          "assets/ui/abilities/isaac_e_hallowing.png"}, // instant, 2 charges
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          // Rekindle, his battle rez (replaced Ray of Benevolence).
          {"kit.isaac.ability5.name", "kit.isaac.ability5.desc", 60000.0f,
           AbilityMode::Tap, 0.0f, "kit.isaac.ability5.short", true,
@@ -430,7 +430,7 @@ static const KitInfo KITS[] = {
          {"kit.isaac.ability8.name", "kit.isaac.ability8.desc", 120000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/isaac_r_dawn.png"},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.isaac.ability10.name", "kit.isaac.ability10.desc", 2500.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/isaac_d_kindle.png"},
@@ -491,7 +491,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.zephyr.ability5.name", "kit.zephyr.ability5.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, "kit.zephyr.ability5.short", false,
           "assets/ui/abilities/zephyr_sq_stolen_breath.png"},
@@ -504,7 +504,7 @@ static const KitInfo KITS[] = {
          {"kit.zephyr.ability8.name", "kit.zephyr.ability8.desc", 90000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/zephyr_r_hurricane.png", 1000.0f},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.zephyr.ability10.name", "kit.zephyr.ability10.desc", 6000.0f,
           AbilityMode::Tap, 0.0f, "kit.zephyr.ability10.short", false,
           "assets/ui/abilities/zephyr_d_tempest_dash.png"},
@@ -568,7 +568,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.mina.ability5.name", "kit.mina.ability5.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/mina_sq_penalty.png", 600.0f},
@@ -581,7 +581,7 @@ static const KitInfo KITS[] = {
          {"kit.mina.ability8.name", "kit.mina.ability8.desc", 60000.0f,
           AbilityMode::Tap, 0.0f, "kit.mina.ability8.short", true,
           "assets/ui/abilities/mina_r_big_one.png"},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.mina.ability10.name", "kit.mina.ability10.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/mina_d_step_over.png"},
@@ -643,7 +643,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.volgore.ability5.name", "kit.volgore.ability5.desc", 12000.0f,
           AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/volgore_sq_chain_drag.png"},
@@ -656,7 +656,7 @@ static const KitInfo KITS[] = {
          {"kit.volgore.ability8.name", "kit.volgore.ability8.desc", 90000.0f,
           AbilityMode::Tap, 0.0f, "kit.volgore.ability8.short", true,
           "assets/ui/abilities/volgore_r_into_the_red.png"},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.volgore.ability10.name", "kit.volgore.ability10.desc", 8000.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/volgore_d_gore.png"},
@@ -737,7 +737,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.wade.ability5.name", "kit.wade.ability5.desc",
           Config::Wade::JAB_LOCKOUT_MS, AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_sq_body_jab.png"},
@@ -751,7 +751,7 @@ static const KitInfo KITS[] = {
           Config::Wade::FINAL_ROUND_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
           "kit.wade.ability8.short", true,
           "assets/ui/abilities/wade_r_final_round.png"},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.wade.ability10.name", "kit.wade.ability10.desc", 0.0f,
           AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/wade_d_footwork.png"},
@@ -784,50 +784,49 @@ static const KitInfo KITS[] = {
      "kit.judas.passive.desc",
      {
          {"kit.judas.ability0.name", "kit.judas.ability0.desc",
-          Config::Judas::HILT_SWING_MS,
-          AbilityMode::Tap, 0.0f, nullptr, false,
+          Config::Judas::HILT_SWING_MS, AbilityMode::Tap, 0.0f, nullptr, false,
           "assets/ui/abilities/judas_auto_hilt.png"},
-         {"kit.judas.ability1.name", "kit.judas.ability1.desc",
-          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+         {"kit.judas.ability1.name", "kit.judas.ability1.desc", 0.0f,
+          AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/judas_q_draw.png"},
-         {"kit.judas.ability2.name", "kit.judas.ability2.desc",
-          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+         {"kit.judas.ability2.name", "kit.judas.ability2.desc", 0.0f,
+          AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/judas_w_crescent_moon.png"},
          {"kit.judas.ability3.name", "kit.judas.ability3.desc",
-          Config::Judas::CROSSCUT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/judas_e_crosscut.png"},
+          Config::Judas::CROSSCUT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true, "assets/ui/abilities/judas_e_crosscut.png"},
      },
      true,
      {
          {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.judas.ability5.name", "kit.judas.ability5.desc",
-          Config::Judas::PARTING_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/judas_sq_parting_heaven.png"},
+          Config::Judas::PARTING_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true, "assets/ui/abilities/judas_sq_parting_heaven.png"},
          {"kit.judas.ability6.name", "kit.judas.ability6.desc",
-          Config::Judas::EIGHT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/judas_sw_eight_directions.png"},
+          Config::Judas::EIGHT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true, "assets/ui/abilities/judas_sw_eight_directions.png"},
          {"kit.judas.ability7.name", "kit.judas.ability7.desc",
-          Config::Judas::INHERIT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false,
-          "assets/ui/abilities/judas_se_inherit.png"},
+          Config::Judas::INHERIT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/judas_se_inherit.png"},
          {"kit.judas.ability8.name", "kit.judas.ability8.desc",
-          Config::Judas::SILENCE_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/judas_r_moment_of_silence.png"},
+          Config::Judas::SILENCE_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true, "assets/ui/abilities/judas_r_moment_of_silence.png"},
          {}, // 9: Flash (not keyed on this layout yet)
-         {"kit.judas.ability10.name", "kit.judas.ability10.desc",
-          0.0f, AbilityMode::Tap, 0.0f, nullptr, true,
+         {"kit.judas.ability10.name", "kit.judas.ability10.desc", 0.0f,
+          AbilityMode::Tap, 0.0f, nullptr, true,
           "assets/ui/abilities/judas_d_passing_cut.png"},
          {"kit.judas.ability11.name", "kit.judas.ability11.desc",
-          Config::Judas::SEVER_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, true,
-          "assets/ui/abilities/judas_f_sever.png"},
+          Config::Judas::SEVER_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true, "assets/ui/abilities/judas_f_sever.png"},
          {"kit.judas.ability12.name", "kit.judas.ability12.desc",
-          Config::Judas::UNMOVED_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false,
-          "assets/ui/abilities/judas_sr_unmoved.png"},
+          Config::Judas::UNMOVED_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/judas_sr_unmoved.png"},
          {"kit.judas.ability13.name", "kit.judas.ability13.desc",
-          Config::Judas::DRIFT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false,
-          "assets/ui/abilities/judas_sd_drift.png"},
+          Config::Judas::DRIFT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/judas_sd_drift.png"},
          {"kit.judas.ability14.name", "kit.judas.ability14.desc",
-          Config::Judas::STILL_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr, false,
-          "assets/ui/abilities/judas_sf_still_water.png"},
+          Config::Judas::STILL_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false, "assets/ui/abilities/judas_sf_still_water.png"},
      },
      "assets/ui/abilities/judas_passive.png"},
     {CharacterId::Fagan,
@@ -849,8 +848,7 @@ static const KitInfo KITS[] = {
           AbilityMode::Tap, 0.0f},
      }},
     // Twelve-slot (docs/design/valthor-kit.md): the Sovereign. Numbers in
-    // include/config/ValthorConfig.h. Invoke (F), Beacon (D), Scheme and
-    // Contingency (Shift+E, Shift+F) wait for the list of ten spells.
+    // include/config/ValthorConfig.h.
     {CharacterId::Valthor,
      "Valthor",
      "kit.valthor.title",
@@ -860,8 +858,9 @@ static const KitInfo KITS[] = {
      "kit.valthor.passive.name",
      "kit.valthor.passive.desc",
      {
-         {"kit.valthor.ability0.name", "kit.valthor.ability0.desc", Config::Valthor::FIST_SWING_MS,
-          AbilityMode::Tap, 0.0f, nullptr, false},
+         {"kit.valthor.ability0.name", "kit.valthor.ability0.desc",
+          Config::Valthor::FIST_SWING_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false},
          {"kit.valthor.ability1.name", "kit.valthor.ability1.desc", 0.0f,
           AbilityMode::Tap, 0.0f, nullptr, true},
          {"kit.valthor.ability2.name", "kit.valthor.ability2.desc", 0.0f,
@@ -871,22 +870,35 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
-         {"kit.valthor.ability5.name", "kit.valthor.ability5.desc", Config::Valthor::PORTAL_COOLDOWN_MS,
-          AbilityMode::Tap, 0.0f, "kit.valthor.ability5.short", true},
-         {"kit.valthor.ability6.name", "kit.valthor.ability6.desc", Config::Valthor::AEGIS_COOLDOWN_MS,
-          AbilityMode::Tap, 0.0f, nullptr, false},
-         {},  // 7: Scheme
-         {"kit.valthor.ability8.name", "kit.valthor.ability8.desc", Config::Valthor::REGENT_COOLDOWN_MS,
-          AbilityMode::Tap, 0.0f, nullptr, true},
-         {},  // 9: Flash (not keyed on this layout yet)
-         {},  // 10: Beacon
-         {},  // 11: Invoke
-         {"kit.valthor.ability12.name", "kit.valthor.ability12.desc", Config::Valthor::PROMISE_COOLDOWN_MS,
-          AbilityMode::Tap, 0.0f, "kit.valthor.ability12.short", true},
-         {"kit.valthor.ability13.name", "kit.valthor.ability13.desc", Config::Valthor::DOMAIN_COOLDOWN_MS,
-          AbilityMode::Tap, 0.0f, "kit.valthor.ability13.short", false},
-         {},  // 14: Contingency
+         {}, // 4: the infusion core (not keyed on this layout yet)
+         {"kit.valthor.ability5.name", "kit.valthor.ability5.desc",
+          Config::Valthor::PORTAL_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.valthor.ability5.short", true},
+         {"kit.valthor.ability6.name", "kit.valthor.ability6.desc",
+          Config::Valthor::AEGIS_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false},
+         {"kit.valthor.ability7.name", "kit.valthor.ability7.desc",
+          Config::Valthor::SCHEME_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          false},
+         {"kit.valthor.ability8.name", "kit.valthor.ability8.desc",
+          Config::Valthor::REGENT_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true},
+         {}, // 9: Flash (not keyed on this layout yet)
+         {"kit.valthor.ability10.name", "kit.valthor.ability10.desc",
+          Config::Valthor::BEACON_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true},
+         {"kit.valthor.ability11.name", "kit.valthor.ability11.desc",
+          Config::Valthor::INVOKE_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
+          true},
+         {"kit.valthor.ability12.name", "kit.valthor.ability12.desc",
+          Config::Valthor::PROMISE_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.valthor.ability12.short", true},
+         {"kit.valthor.ability13.name", "kit.valthor.ability13.desc",
+          Config::Valthor::DOMAIN_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.valthor.ability13.short", false},
+         {"kit.valthor.ability14.name", "kit.valthor.ability14.desc",
+          Config::Valthor::CONTINGENCY_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
+          "kit.valthor.ability14.short", false},
      }},
     {CharacterId::Mordryn,
      "Mordryn",
@@ -1004,7 +1016,7 @@ static const KitInfo KITS[] = {
      },
      true,
      {
-         {},  // 4: the infusion core (not keyed on this layout yet)
+         {}, // 4: the infusion core (not keyed on this layout yet)
          {"kit.miles.ability5.name", "kit.miles.ability5.desc",
           Config::Miles::FORCE_COOLDOWN_MS, AbilityMode::Tap, 0.0f,
           "kit.miles.ability5.short", false,
@@ -1020,7 +1032,7 @@ static const KitInfo KITS[] = {
          {"kit.miles.ability8.name", "kit.miles.ability8.desc",
           Config::Miles::LOCK_IN_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
           false, "assets/ui/abilities/miles_r_lock_in.png"},
-         {},  // 9: Flash (not keyed on this layout yet)
+         {}, // 9: Flash (not keyed on this layout yet)
          {"kit.miles.ability10.name", "kit.miles.ability10.desc",
           Config::Miles::SSH_COOLDOWN_MS, AbilityMode::Tap, 0.0f, nullptr,
           false, "assets/ui/abilities/miles_d_ssh.png"},
@@ -1295,6 +1307,17 @@ const AbilityInfo* zephyrAlternate(int slot, uint8_t kitMode) {
     return &STORM_FRONT;
   }
   return nullptr;
+}
+
+static std::string valthorSpellKey(int spell, const char *part) {
+  assert(spell >= 1 && spell <= Tuning::VALTHOR_SPELLS);
+  return "kit.valthor.spell" + std::to_string(spell) + "." + part;
+}
+
+ValthorSpellText valthorSpellText(int spell) {
+  return {Text::cstr(valthorSpellKey(spell, "name")),
+          Text::cstr(valthorSpellKey(spell, "short")),
+          Text::cstr(valthorSpellKey(spell, "desc"))};
 }
 
 const char* milesSlotIcon(int slot, float cooldownMs, uint8_t kitMode) {
@@ -2160,6 +2183,10 @@ std::vector<std::string> textKeys() {
     add(kit.passiveDescription);
     for (const AbilityInfo& a : kit.abilities) ability(a);
     for (const AbilityInfo& a : kit.extra) ability(a);
+  }
+  for (int spell = 1; spell <= Tuning::VALTHOR_SPELLS; spell++) {
+    for (const char *part : {"name", "short", "desc"})
+      keys.push_back(valthorSpellKey(spell, part));
   }
   ability(FLASH);
   ability(NAMORA_INHALE);

@@ -4628,6 +4628,20 @@ void ArenaView::drawCompactHud() {
       return;
     }
     const float remaining = state.cooldowns[slot] * 10.0f;
+    // Valthor: the spell this button would cast now (0: none, or not one of
+    // his spell buttons).
+    int spell = 0;
+    if (state.characterId == Arena::CharacterId::Valthor) {
+      using namespace Arena::Tuning;
+      using Slot = Arena::AbilitySlot;
+      const Slot s = static_cast<Slot>(slot);
+      spell = static_cast<int>(
+          s == Slot::KitF     ? valthorSpell(state.kitMode)
+          : s == Slot::KitD   ? valthorLastSpell(state.propX)
+          : s == Slot::ShiftE ? valthorScheme(state.kitDetail)
+          : s == Slot::ShiftF ? valthorContingency(state.kitDetail)
+                              : ValthorSpell::None);
+    }
     // MILES' F while breach cools down: the key runs ddos, which is ready.
     const char* swapIcon =
         state.characterId == Arena::CharacterId::Miles
@@ -4638,7 +4652,9 @@ void ArenaView::drawCompactHud() {
     } else {
       text(dl, ImVec2(a.x + size * 0.5f, a.y + size * 0.3f),
            IM_COL32(230, 230, 240, 255), 9.0f,
-           ability->shortName ? ability->shortName : ability->name);
+           spell > 0            ? Arena::valthorSpellText(spell).shortName
+           : ability->shortName ? ability->shortName
+                                : ability->name);
     }
     // Wade's buff-stack badge (top-right corner) on this slot, 0 for none;
     // the cooldown number below steps aside for it.
@@ -4751,12 +4767,19 @@ void ArenaView::drawCompactHud() {
       }
     }
     dl->AddRect(a, b,
-                state.chargeSlot == slot ? IM_COL32(255, 210, 90, 255)
-                : procLit                ? IM_COL32(255, 215, 80, 255)
-                                         : IM_COL32(70, 72, 88, 255),
+                state.chargeSlot == slot || spell > 0
+                    ? IM_COL32(255, 210, 90, 255)
+                : procLit ? IM_COL32(255, 215, 80, 255)
+                          : IM_COL32(70, 72, 88, 255),
                 2.0f, 0, 1.0f);
     if (inside(a, b)) {
-      tooltip(ability->name, key, ability->description, ability->cooldownMs);
+      if (spell > 0) {
+        const auto made = Arena::valthorSpellText(spell);
+        tooltip((std::string(ability->name) + ": " + made.name).c_str(), key,
+                made.description, ability->cooldownMs);
+      } else {
+        tooltip(ability->name, key, ability->description, ability->cooldownMs);
+      }
     }
   };
   for (int i = 0; i < cols; i++) {
@@ -5219,6 +5242,23 @@ void ArenaView::drawCompactHud() {
            lockIn ? IM_COL32(255, 206, 92, 255) : IM_COL32(200, 225, 220, 255),
            10.0f, line.c_str(), false);
       under += 2.0f + 11.0f;
+    }
+    // Valthor (valthor-kit.md): the ritual he is performing and how far it
+    // has grown.
+    if (state.characterId == Arena::CharacterId::Valthor) {
+      const auto ritual = Arena::Tuning::valthorRitual(state.kitDetail);
+      if (ritual != Arena::Tuning::ValthorSpell::None) {
+        const float size = state.resource / 255.0f;
+        ImVec2 r0(a.x, a.y + under + 3.0f);
+        bar(dl, r0, frameW, 9.0f, size,
+            state.resource == 255 ? IM_COL32(255, 206, 92, 255)
+                                  : IM_COL32(112, 146, 235, 255),
+            IM_COL32(10, 12, 24, 235));
+        text(dl, ImVec2(r0.x + frameW * 0.5f, r0.y - 2.0f),
+             IM_COL32(240, 244, 255, 255), 9.0f,
+             Arena::valthorSpellText(static_cast<int>(ritual)).name);
+        under += 12.0f;
+      }
     }
     // Mina (MINA_KIT.md): her ball's Heat as ten pips, and where it is.
     if (state.characterId == Arena::CharacterId::Mina) {

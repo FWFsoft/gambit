@@ -2,6 +2,7 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
+#include "config/ValthorConfig.h"
 
 #include <imgui.h>
 
@@ -971,7 +972,13 @@ std::string actionClip(const std::string& character, int slot,
       case S::ShiftW:
         return "aegis";
       case S::ShiftD:
+      case S::KitD: // Beacon: no move of its own yet, nor have these
         return "domain";
+      case S::KitF:
+        return "portal";
+      case S::ShiftE:
+      case S::ShiftF:
+        return "aegis";
       case S::ShiftR:
         return "spare";
       case S::Ultimate:
@@ -2493,7 +2500,7 @@ void ArenaView::drawGround(ImDrawList* dl) {
       y = regent->second.y;
     }
     const ImVec2 centre = toScreen(x, y);
-    const float r = lord.propX;
+    const float r = Config::Valthor::DOMAIN_RADIUS;
     if (!inView(centre, r, r, r, r)) continue;
     const int from = dl->VtxBuffer.Size;
     dl->AddCircleFilled(centre, r, IM_COL32(14, 20, 48, 62), 64);
@@ -5075,13 +5082,76 @@ void ArenaView::drawRelicsInFlight(ImDrawList* dl) {
   }
 }
 
+namespace {
+// Valthor's Hand Below, a stand-in drawn in code until it has a model
+// (docs/design/valthor-kit.md): blue-black like the relic's mouth, with a
+// pale rim, out of a hole in the floor. It grows with the ritual.
+void drawVoidHand(ImDrawList *dl, ImVec2 at, float size, float time) {
+  const float h = 70.0f + 110.0f * size; // wrist to fingertip
+  const ImU32 rim = IM_COL32(120, 160, 255, 235);
+  const ImU32 dark = IM_COL32(14, 18, 44, 255);
+  dl->AddEllipseFilled(at, ImVec2(h * 0.42f, h * 0.21f),
+                       IM_COL32(4, 5, 14, 240));
+  dl->AddEllipse(at, ImVec2(h * 0.42f, h * 0.21f), rim, 0.0f, 40, 2.5f);
+  // Opens slowly and clenches as each blow falls.
+  const float beat = std::fmod(time, 1.2f) / 1.2f;
+  const float open = beat < 0.75f ? beat / 0.75f : 1.0f - (beat - 0.75f) * 4.0f;
+  const ImVec2 palm(at.x, at.y - h * 0.48f);
+  struct Finger {
+    float rootX, rootY, angle, length;
+  };
+  static const Finger FINGERS[5] = {{-0.17f, 0.10f, -1.15f, 0.30f},
+                                    {-0.13f, -0.10f, -0.34f, 0.40f},
+                                    {-0.04f, -0.13f, -0.10f, 0.45f},
+                                    {0.05f, -0.12f, 0.14f, 0.42f},
+                                    {0.13f, -0.08f, 0.40f, 0.33f}};
+  // The rim first and a little wider, then the dark over it.
+  for (int pass = 0; pass < 2; pass++) {
+    const ImU32 color = pass == 0 ? rim : dark;
+    const float grow = pass == 0 ? 2.5f : 0.0f;
+    const ImVec2 arm[4] = {ImVec2(at.x - h * 0.13f - grow, at.y),
+                           ImVec2(palm.x - h * 0.10f - grow, palm.y),
+                           ImVec2(palm.x + h * 0.10f + grow, palm.y),
+                           ImVec2(at.x + h * 0.13f + grow, at.y)};
+    dl->AddConvexPolyFilled(arm, 4, color);
+    dl->AddEllipseFilled(palm, ImVec2(h * 0.18f + grow, h * 0.17f + grow),
+                         color);
+    for (const Finger &f : FINGERS) {
+      const float wide = h * 0.052f;
+      ImVec2 from(palm.x + f.rootX * h, palm.y + f.rootY * h);
+      float angle = f.angle * (0.55f + 0.45f * open);
+      for (int joint = 0; joint < 3; joint++) {
+        const float len = f.length * h * (0.42f - 0.08f * joint);
+        const ImVec2 to(from.x + std::sin(angle) * len,
+                        from.y - std::cos(angle) * len);
+        const float w = wide * (1.0f - 0.2f * joint) + grow;
+        dl->AddLine(from, to, color, w * 2.0f);
+        dl->AddCircleFilled(from, w, color);
+        dl->AddCircleFilled(to, w * 0.85f, color);
+        from = to;
+        // Clenching folds each joint in toward the palm.
+        angle += (f.angle > 0.0f ? -1.0f : 1.0f) * (1.0f - open) * 0.9f;
+      }
+    }
+  }
+  // Stars in it, as in the relic's mouth.
+  for (int i = 0; i < 7; i++) {
+    const float a = i * 2.4f, d = h * 0.13f * std::sqrt((i + 0.5f) / 7.0f);
+    const float glint = 0.5f + 0.5f * std::sin(time * 3.0f + i * 1.7f);
+    dl->AddCircleFilled(
+        ImVec2(palm.x + std::cos(a) * d, palm.y + std::sin(a) * d),
+        1.0f + glint, IM_COL32(200, 220, 255, 230));
+  }
+}
+} // namespace
+
 void ArenaView::drawEntities(ImDrawList* dl) {
   struct Item {
     float depth;
-    int kind;  // 0 player, 1 enemy, 2 pickup, 3 ship, 4 Nyx's CRT, 5 swarm,
-               // 6 Gravon's blade on a carrier's back, 7 a terrain rock,
-               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece,
-               // 11 a shut instance door
+    int kind; // 0 player, 1 enemy, 2 pickup, 3 ship, 4 Nyx's CRT, 5 swarm,
+              // 6 Gravon's blade on a carrier's back, 7 a terrain rock,
+              // 8 Kade's mirror, 9 a prop, 10 an objective's set piece,
+              // 11 a shut instance door, 12 Valthor's Hand Below
     const void* ptr;
     uint32_t id;
     float x, y;
@@ -5116,6 +5186,12 @@ void ArenaView::drawEntities(ImDrawList* dl) {
         items.push_back(
             {nv.swarmY + 30.0f, 5, &view, id, nv.swarmX, nv.swarmY});
       }
+    }
+    if (view.state.characterId == Arena::CharacterId::Valthor &&
+        Arena::Tuning::valthorRitual(view.state.kitDetail) ==
+            Arena::Tuning::ValthorSpell::HandBelow) {
+      const float handX = x + Config::Valthor::HAND_OFFSET;
+      items.push_back({y + 1.0f, 12, &view, id, handX, y});
     }
     if (view.state.characterId == Arena::CharacterId::Gravon) {
       updateGravonView(view.state);
@@ -5285,6 +5361,13 @@ void ArenaView::drawEntities(ImDrawList* dl) {
         break;
       case 3:
         drawShip(dl);
+        break;
+      case 12:
+        drawVoidHand(dl, toScreen(item.x, item.y),
+                     static_cast<const ArenaClient::PlayerView *>(item.ptr)
+                             ->state.resource /
+                         255.0f,
+                     timeSeconds);
         break;
       case 4:
         drawNyxCrt(
