@@ -1,0 +1,24 @@
+{
+ "name": "VenoxaridSapper",
+ "placed_by": "agent, by eye from fit.py (draft model is asymmetric: the right arm holds a lighter up by the head, so the right side is placed by hand, not mirrored)",
+ "fit": {
+  "hips": [0.0, -0.075, 0.60],
+  "abdomen": [0.0, -0.10, 0.74],
+  "chest": [0.0, -0.08, 0.95],
+  "neck": [0.0, -0.06, 1.20],
+  "head": [0.0, 0.0, 1.29],
+  "head_top": [0.0, 0.028, 1.50],
+  "shoulder_L": [0.28, 0.0, 1.08],
+  "elbow_L": [0.37, 0.0, 0.85],
+  "wrist_L": [0.45, -0.02, 0.68],
+  "hand_L": [0.50, -0.03, 0.56],
+  "shoulder_R": [-0.28, 0.0, 1.08],
+  "elbow_R": [-0.38, 0.0, 0.80],
+  "wrist_R": [-0.40, -0.02, 0.97],
+  "hand_R": [-0.40, -0.03, 1.10],
+  "hip_L": [0.15, -0.075, 0.60],
+  "knee_L": [0.21, 0.02, 0.40],
+  "ankle_L": [0.26, 0.02, 0.08],
+  "toe_L": [0.263, -0.163, 0.0]
+ }
+}
