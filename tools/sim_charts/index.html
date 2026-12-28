@@ -100,7 +100,7 @@ table.hp-prof td, table.hp-prof th { white-space: nowrap; }
 .atl-tabs button i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
 .atl { display: flex; border-top: 1px solid var(--grid); }
 .atl-names { flex: 0 0 210px; }
-.atl-name { height: 36px; display: flex; align-items: center; gap: 8px;
+.atl-name { height: 37px; display: flex; align-items: center; gap: 8px;
   border-bottom: 1px solid var(--grid); padding-right: 8px; }
 .atl-name .ico { width: 26px; height: 26px; border-radius: 4px; flex: 0 0 26px;
   background: var(--grid); display: grid; place-items: center; font-size: 10px;
@@ -110,7 +110,7 @@ table.hp-prof td, table.hp-prof th { white-space: nowrap; }
 .atl-name .nm small { color: var(--ink-2); }
 .atl-name.unused .nm { color: var(--ink-2); }
 .atl-name .ct { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 12px; }
-.atl-axis-pad { height: 28px; border-bottom: 1px solid var(--grid); }
+.atl-axis-pad { height: 29px; border-bottom: 1px solid var(--grid); }
 .atl-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; }
 .atl-scroll svg { width: auto; }
 /* Pinned header: view controls and the selected time range stay on screen. */
@@ -165,6 +165,16 @@ td.r, th.r { text-align: right; }
 .av-key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px;
   vertical-align: -1px; }
 .av-sub { font-size: 12px; font-weight: 600; margin: 14px 0 4px; }
+@media (max-width: 700px) {
+  * { min-width: 0; }
+  body { overflow-x: clip; }
+  .viz-root { padding: 14px 12px 30px; }
+  .viz-root .grid { grid-template-columns: minmax(0, 1fr); }
+  .viz-root .card { overflow-x: auto; }
+  .pin { position: static; margin: 0 -12px 12px; padding: 8px 12px 2px; }
+  .atl-names { flex-basis: 130px; }
+  .ab-row { min-width: 640px; }
+}
 @media (max-width: 600px) { .av-row { grid-template-columns: 116px minmax(0, 1fr) 48px 56px; }
   .av-row > :nth-child(4), .av-row .nm small { display: none; } }
 </style>
@@ -235,6 +245,41 @@ const ENEMY_SERIES = [
   { key: "silenced", name: "Silenced", color: "--s5" },
 ];
 
+// A button that casts many spells (Valthor's Invoke, and the Beacon and Scheme
+// that cast them again) gets a row and a bar per spell: each spell becomes a
+// button of its own, with the casts and the damage of every button that cast it.
+const SPELL_SLOT = 100;  // the first slot number no real button uses
+function splitSpells(hero) {
+  if (!hero.spells || !hero.kitButtons || hero.kitButtons.some((b) => b.slot >= SPELL_SLOT)) return;
+  const slotOf = new Map(hero.spells.map((sp, i) => [sp.name, SPELL_SLOT + i]));
+  const hs = run.series.heroes[hero.name], by = hs && hs.bySlot;
+  for (const [slot, parts] of Object.entries((hs && hs.parts) || {})) {
+    for (const [name, col] of Object.entries(parts)) {
+      const own = by && by[slot] && by[slot].damage;
+      if (!own || !slotOf.has(name)) continue;
+      const into = by[slotOf.get(name)] = by[slotOf.get(name)] || { damage: col.map(() => 0) };
+      col.forEach((v, i) => {
+        into.damage[i] += v;
+        own[i] = own[i] - v < 0.15 ? 0 : own[i] - v;  // the file rounds to 0.1
+      });
+    }
+  }
+  const casts = {};
+  const nameOf = (slot) => (hero.kitButtons.find((b) => b.slot === slot) || {}).name;
+  for (const e of [...(run.events || [])]) {
+    if (e.hero !== hero.name || e.kind !== "press" || !slotOf.has(e.detail)) continue;
+    const slot = slotOf.get(e.detail);
+    casts[slot] = (casts[slot] || 0) + 1;
+    run.events.push({ ...e, slot, what: e.detail, detail: "", from: nameOf(e.slot) });
+  }
+  run.events.sort((a, b) => a.t - b.t);
+  for (const sp of hero.spells) {
+    const slot = slotOf.get(sp.name);
+    hero.kitButtons.push({ slot, name: sp.name, icon: "", castMs: 0, cooldownMs: 0, onGcd: false, spell: true, desc: sp.desc });
+    (hero.abilities || []).push({ slot, name: sp.name, uses: casts[slot] || 0, damage: 0 });
+  }
+}
+
 // ---- Loading --------------------------------------------------------------
 function load(obj) {
   if (!obj || !obj.series || !obj.series.t) {
@@ -254,6 +299,7 @@ function load(obj) {
     hs.hpLow = hs.hpMin || hs.hp;
     if (hs.maxHp) hs.takenPct = hs.taken.map((v, i) => hs.maxHp[i] > 0 ? v / hs.maxHp[i] : null);
   }
+  for (const hero of run.heroes || []) splitSpells(hero);
   // Colour follows the hero: fixed by crew order, never by rank or filter.
   const crew = (run.crew || "").split(",").filter(Boolean);
   const order = crew.length ? crew : run.heroNames;
@@ -666,7 +712,7 @@ function timeline(grid) {
   attachHover(f, (i, t) => {
     const near = evs.filter((e) => e.kind !== "press" && Math.abs(e.t - t) <= Math.max(1.5, state.smooth / 2))
       .slice(0, 8);
-    const presses = evs.filter((e) => e.kind === "press" && Math.abs(e.t - t) <= 1).length;
+    const presses = evs.filter((e) => e.kind === "press" && !e.from && Math.abs(e.t - t) <= 1).length;
     let html = near.map((e) => `<div class="row"><span class="k"><i style="background:var(${e.kind === "death" ? "--critical" : run.color[e.hero]})"></i>${e.hero}</span>` +
       `<b>${e.kind === "span" ? `${e.what} ${spanWorked(e) ? "✓" : "✗"}` : EVENT_STYLE[e.kind]?.name || e.kind}</b></div><div class="h">${[e.what, e.detail].filter(Boolean).join(" · ")} @ ${pullClock(e.t)}</div>` +
       (e.kind === "death" ? deathRecap(e) : "")).join("");
@@ -1156,6 +1202,7 @@ function abilityTip(hero, slot) {
   if (!b) return "";
   const meta = [b.cooldownMs > 0 ? `${fmt(b.cooldownMs / 1000, b.cooldownMs < 10000 ? 1 : 0)} s cooldown` : "no cooldown",
     b.castMs > 0 ? `${(b.castMs / 1000).toFixed(1)} s cast` : "instant", b.onGcd ? "on the GCD" : "off the GCD"];
+  if (b.spell) meta.splice(0, meta.length, "cast by Invoke, Beacon, Scheme or Contingency");
   return `<div class="row"><b>${esc(b.name)}</b></div>` +
     (b.desc ? `<div class="desc">${esc(b.desc)}</div>` : `<div class="meta">No description in this file (re-run the sim for metricsVersion 3).</div>`) +
     `<div class="meta">${meta.join(" · ")}</div>`;
@@ -1317,6 +1364,7 @@ function abilityTimeline(grid) {
   const pressInfo = (p) => {
     if (!p) return "";
     let out = "";
+    if (p.from) out += `<div class="meta">Cast by ${esc(p.from)}</div>`;
     if (p.rule) out += `<div class="meta">Pilot rule: <b style="color:var(--ink)">${esc(p.rule)}</b></div>`;
     if (p.detail) {
       const [did, before] = p.detail.includes(" | ") ? p.detail.split(" | ") : [null, p.detail];

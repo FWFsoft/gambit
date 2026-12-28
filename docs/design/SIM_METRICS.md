@@ -529,7 +529,11 @@ the whole view to 200 px a second, and scroll. Above it, the hero's
 **by ability** bars: damage, healing, overheal, threat, poise,
 mitigation or amp given (pick in the drop-down) per button, with its
 share, rate, casts in view (casts that went off; the Big One counts its
-drop and its set-off) and the average per cast. Hover a button's name or icon for what it does. **Drag
+drop and its set-off) and the average per cast. A button that casts many
+spells (Valthor's Invoke) gets a row and a bar per spell, counting every
+button that cast it (Invoke, Beacon, Scheme, Contingency): the file's
+`spells`, and `parts` in the hero's series (damage by slot and spell, from
+the kit notes `part.<slot>.<spell>`). Hover a button's name or icon for what it does. **Drag
 across any chart** to select a time range: every chart, the events, the
 ability timeline and the by-ability bars narrow to it. The pinned header
 shows the range; Clear selection (or Esc) gives back the whole view. `python3 tools/sim_charts/bundle.py run.json

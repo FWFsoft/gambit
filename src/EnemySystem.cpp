@@ -1394,7 +1394,11 @@ void EnemySystem::updateBehemoth(
 
 bool EnemySystem::standsFirm(const Player& player) const {
   const Arena::KitInfo* kit = Arena::kitInfo(player.characterId);
-  if (kit && kit->archetype == Arena::Archetype::Defender) return true;
+  // Valthor stands firm in his domain only, as does whoever he lends it to.
+  if (player.shelterMs > 0.0f) return true;
+  if (kit && kit->archetype == Arena::Archetype::Defender &&
+      player.characterId != Arena::CharacterId::Valthor)
+    return true;
   if (!combat) return false;
   const ActiveEffects& fx = combat->effects().getPlayerEffects(player.id);
   return fx.hasEffect(EffectType::Guard) ||

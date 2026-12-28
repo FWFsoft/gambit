@@ -6,20 +6,17 @@ He stands like he owns the ground: chest out, chin up, left fist planted
 on his hip with the elbow jutting out, the right gauntlet hanging
 clenched and a little forward.
 
-Kit (Character Concepts doc):
-  attack     Dominion Pulse: a gauntlet thrust forward, palm open.
-  secondary  Aegis of Retribution (hold): feet planted, both gauntlets
-             forward, bracing the barrier; the first 45% is the stance
-             held while charging.
-  special    Sovereign Domain: one arm sweeps out and down, claiming the
-             ground.
-  mobility   Judgment of the Sovereign: a fist raised high and brought
-             down. (His kit has no movement ability; the slot plays this.)
+His auto (`attack`) is a keyed gauntlet thrust. The rest of his buttons are
+Mixamo takes, cut down to his manner: see KIT.
 """
 
+import json
+import math
 import os
 
-from forge import Model
+from mathutils import Euler
+
+from forge import Clip, Key, Model
 import _hero as h
 from _hero import with_
 import skin
@@ -62,6 +59,59 @@ def o(x, y, z):
     return (x * K, y * K, z * K)
 
 
+# ---------------------------------------------------------------------------
+# His twelve buttons (docs/design/valthor-kit.md), from Mixamo's magic pack
+# ---------------------------------------------------------------------------
+# The takes are Isaac's and Zephyr's (art/models/mocap), and Zephyr plays most
+# of them whole. Played the same way he would read as Zephyr in a blue coat,
+# so he takes only what a ruler would lift: his feet stay planted and, for a
+# one-handed gesture, his left fist stays on his hip. The exceptions bend the
+# knee to the ground he is claiming.
+#
+# clip: (take, first and last frame of it, the parts it moves, frames, fps).
+ARM = ("shoulder_R", "elbow_R", "wrist_R")
+BOTH = ARM + ("shoulder_L", "elbow_L", "wrist_L")
+STANDING = -0.11            # the hips of someone just standing, in these takes
+KIT = {
+    "iron": ("Isaac_m1h_02", (11, 28), ARM, 7, 16),          # Q: a hard shove
+    "blood": ("Isaac_m1h_03", (14, 36), ARM, 7, 16),         # W: torn up and out
+    "abyss": ("Isaac_cast1h", (14, 34), ARM, 7, 16),         # E: the raised hand
+    "aegis": ("Isaac_block_start", (3, 15), BOTH, 7, 16),    # Shift+W
+    "portal": ("Isaac_m2h_05", (15, 56), None, 10, 14),      # Shift+Q: hauled up
+    "domain": ("Isaac_area_01", (28, 52), None, 9, 14),     # Shift+D: struck down
+    "regent": ("Isaac_area_02", (47, 68), BOTH, 9, 14),     # R: the relic thrown
+    "spare": ("Isaac_cast2h", (26, 52), None, 10, 12),       # Shift+R: raised up
+}
+
+
+def take(name):
+    """One KIT clip: the take's window, then back to his stance."""
+    source, (first, last), moves, frames, fps = KIT[name]
+    with open(os.path.join(h.REPO, f"art/models/mocap/{source}.json")) as f:
+        film = json.load(f)["frames"][first:last + 1]
+    ready = stand()
+    acting = frames - 2                    # the rest is the way back
+    keys = []
+    for i in range(acting):
+        shot = film[round(i * (len(film) - 1) / (acting - 1))]
+        pose = {j: tuple(v) for j, v in shot["pose"].items()}
+        off = (0.0, 0.0, shot["offset"][2] - STANDING)
+        if moves:
+            # The turn his hips made goes into his waist, so the gesture still
+            # points where it did with his feet where they were.
+            waist = turned(pose["hips"]) @ turned(pose["abdomen"])
+            pose = {j: pose[j] for j in ("chest", "neck", "head") + moves}
+            pose["abdomen"] = tuple(math.degrees(a) for a in waist.to_euler("XYZ"))
+            off = o(0, 0, 0)
+        keys.append(Key(i / (frames - 1), {**ready, **pose}, off, ease="linear"))
+    keys.append(Key(1.0, ready, o(0, 0, 0)))
+    return Clip(name, frames, fps, False, keys)
+
+
+def turned(degrees):
+    return Euler([math.radians(a) for a in degrees], "XYZ").to_matrix()
+
+
 def clips():
     s = stand()
     march = h.run_pose(lambda b=0.0: with_(stand(b), shoulder_L=(0, -10, 0),
@@ -76,27 +126,6 @@ def clips():
                    shoulder_L=(10, -24, 0), elbow_L=(-50, 0, 0),
                    hip_L=(-26, -8, 0), knee_L=(24, 0, 0))
 
-    brace = with_(s, hips=(-10, 0, 0), abdomen=(10, 0, 0), chest=(10, 0, 0),
-                  head=(-4, 0, 0),
-                  shoulder_L=(-80, -16, 0), elbow_L=(-20, 0, 0),
-                  shoulder_R=(-80, 16, 0), elbow_R=(-20, 0, 0),
-                  hip_L=(-36, -12, 0), knee_L=(40, 0, 0),
-                  hip_R=(14, 12, 0), knee_R=(24, 0, 0))
-    push = with_(brace, chest=(14, 0, 0), shoulder_L=(-90, -10, 0),
-                 shoulder_R=(-90, 10, 0), elbow_L=(-4, 0, 0), elbow_R=(-4, 0, 0))
-
-    claim_up = with_(s, chest=(-8, 0, 20), shoulder_R=(-120, 50, 0),
-                     elbow_R=(-10, 0, 0))
-    claim = with_(s, chest=(10, 0, -20), shoulder_R=(-40, 70, 0),
-                  elbow_R=(-6, 0, 0), hip_R=(-20, 10, 0), knee_R=(20, 0, 0))
-
-    raise_ = with_(s, chest=(-14, 0, 0), head=(-16, 0, 0),
-                   shoulder_R=(-175, 10, 0), elbow_R=(-20, 0, 0))
-    down = with_(s, hips=(-12, 0, 0), abdomen=(16, 0, 0), chest=(20, 0, 0),
-                 shoulder_R=(-40, 10, 0), elbow_R=(-10, 0, 0),
-                 hip_L=(-50, -10, 0), knee_L=(70, 0, 0),
-                 hip_R=(-30, 10, 0), knee_R=(80, 0, 0))
-
     return [
         h.breathe(stand, K),
         h.stride(march, K, fps=11),
@@ -105,21 +134,4 @@ def clips():
             (0.4, draw, o(0, 0.03, 0)),
             (0.6, thrust, o(0, -0.06, -0.02), "out"),
             (1.0, s, o(0, 0, 0))]),
-        h.shot("secondary", 10, 12, [
-            (0.0, s, o(0, 0, 0)),
-            (0.45, brace, o(0, 0, -0.08)),
-            (0.6, push, o(0, -0.08, -0.08), "out"),
-            (0.85, push, o(0, -0.08, -0.08)),
-            (1.0, s, o(0, 0, 0))]),
-        h.shot("special", 8, 12, [
-            (0.0, s, o(0, 0, 0)),
-            (0.4, claim_up, o(0, 0, 0.02)),
-            (0.65, claim, o(0, -0.03, -0.04), "out"),
-            (1.0, s, o(0, 0, 0))]),
-        h.shot("mobility", 10, 12, [
-            (0.0, s, o(0, 0, 0)),
-            (0.45, raise_, o(0, 0, 0.04)),
-            (0.6, down, o(0, -0.04, -0.20), "in"),
-            (0.85, down, o(0, -0.04, -0.20)),
-            (1.0, s, o(0, 0, 0))]),
-    ] + h.hit_and_death(stand, K)
+    ] + [take(name) for name in KIT] + h.hit_and_death(stand, K)

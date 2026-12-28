@@ -8,6 +8,7 @@
 
 #include "CollisionSystem.h"
 #include "CrewBrain.h"
+#include "config/ValthorConfig.h"
 
 namespace {
 float dist(float x0, float y0, float x1, float y1) {
@@ -23,6 +24,8 @@ float preferredRange(uint32_t characterId) {
       return 60.0f;
     case Arena::CharacterId::Judas:
       return 110.0f;
+    case Arena::CharacterId::Valthor:
+      return 90.0f;
     case Arena::CharacterId::Nolan:
       return 70.0f;
     case Arena::CharacterId::Presidente:
@@ -234,6 +237,226 @@ bool tankGathering(const Player& me,
     if (cd <= 0.0f || cd > drag->cooldownMs - 1000.0f) return true;
   }
   return false;
+}
+
+// The ally Valthor hands something to: the healthiest (to take the hits as
+// Regent) or the one nearest death (to come back by The Spare).
+const Player *valthorAlly(const Player &me,
+                          const std::unordered_map<uint32_t, Player> &players,
+                          bool healthiest) {
+  const Player *best = nullptr;
+  float bestShare = 0.0f;
+  for (const auto &[id, ally] : players) {
+    if (id == me.id || ally.characterId == 0 || !ally.isAlive() ||
+        dist(me.x, me.y, ally.x, ally.y) >
+            Config::Valthor::ALLY_RANGE * 0.95f) {
+      continue;
+    }
+    const float share = ally.health / ally.maxHealth;
+    const bool better = healthiest ? share > bestShare : share < bestShare;
+    if (!best || better || (share == bestShare && id < best->id)) {
+      best = &ally;
+      bestShare = share;
+    }
+  }
+  return best;
+}
+
+// Valthor (twelve-slot, valthor-kit.md), a stand-in pilot until he is on the
+// roster. The heart of it: three sigils of a ritual ready, hand the hits to a
+// Regent, then perform it untouched, with a Beacon's copy beside it. Around
+// that he makes whichever spell the fight asks for, keeps one in Scheme and
+// one in Contingency, stays in the domain and gathers with the portal.
+void valthorInput(const Player &me,
+                  const std::unordered_map<uint32_t, Player> &players,
+                  const std::unordered_map<uint32_t, Enemy> &enemies,
+                  const Enemy &target, ClientInputPacket &input) {
+  using namespace Arena::Tuning;
+  using Spell = ValthorSpell;
+  using Source = ValthorSource;
+  namespace V = Config::Valthor;
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  constexpr int PACK = 3; // this many in the fight is worth his ultimate
+  input.aimX = target.x;
+  input.aimY = target.y;
+
+  // The fight: who is on whom.
+  int near = 0, onMe = 0, loose = 0, packed = 0;
+  const Enemy *caster = nullptr;
+  for (const auto &[id, e] : enemies) {
+    (void)id;
+    if (e.state == EnemyState::Dead || e.health <= 0.0f ||
+        e.targetPlayerId == 0 || Arena::isCivilian(e.type) || e.isPrisoner())
+      continue;
+    if (dist(me.x, me.y, e.x, e.y) > V::REGENT_SIGHT)
+      continue;
+    near++;
+    if (e.targetPlayerId == me.id) {
+      onMe++;
+    } else if (e.targetPlayerId != me.linkId && !e.ccImmune &&
+               Ground::dist(me.kitX, me.kitY, e.x, e.y) < V::DOMAIN_RADIUS) {
+      loose++;
+    }
+    if (dist(target.x, target.y, e.x, e.y) <= V::BLOODLINE_RADIUS)
+      packed++;
+    if (e.channeling && !caster &&
+        dist(me.x, me.y, e.x, e.y) <= V::SPELL_RANGE * 0.95f)
+      caster = &e;
+  }
+  const Player *weakest = valthorAlly(me, players, false);
+  const Player *healthiest = valthorAlly(me, players, true);
+  float crew = 0.0f;
+  int heroes = 0;
+  for (const auto &[id, p] : players) {
+    if (id == me.id || p.characterId == 0 || !p.isAlive())
+      continue;
+    crew += p.health / p.maxHealth;
+    heroes++;
+  }
+  crew = heroes > 0 ? crew / heroes : 1.0f;
+
+  const bool home =
+      Ground::dist(me.kitX, me.kitY, me.x, me.y) <= V::DOMAIN_RADIUS * 0.8f;
+  const bool crowned = me.linkId != 0; // the domain is with his Regent
+  const bool fighting = target.targetPlayerId != 0;
+  const bool boss = target.isBoss();
+  const Spell made = valthorSpell(me.kitMode);
+  const Spell ritual = valthorRitual(me.kitDetail);
+  const Spell scheme = valthorScheme(me.kitDetail);
+  const Spell plan = valthorContingency(me.kitDetail);
+  const Spell last = valthorLastSpell(me.propX);
+  const float left = target.health / target.maxHealth;
+  const bool regentSoon = me.cooldownMs[8] <= 4000.0f && !crowned &&
+                          healthiest &&
+                          healthiest->health > healthiest->maxHealth * 0.6f &&
+                          (boss || near >= PACK);
+
+  // The ritual that suits the fight: Exsanguinate for a boss that is nearly
+  // dead, the Bargain while the crew has a pack to spend everything on, else
+  // the Hand.
+  const Spell rite = boss && left < 0.4f ? Spell::Exsanguinate
+                     : near >= 5 || boss ? Spell::DarkBargain
+                                         : Spell::HandBelow;
+  const bool empowered = target.frenzy > 0 || target.evolved;
+  Spell want = Spell::HandBelow;
+  if (caster && caster->id == target.id) {
+    want = Spell::Summons;
+  } else if (weakest && weakest->health < weakest->maxHealth * 0.4f) {
+    want = Spell::Conscript;
+  } else if (crowned && ritual == Spell::None) {
+    want = rite;
+  } else if (regentSoon && ritual == Spell::None) {
+    want = rite;
+  } else if (plan == Spell::None && slotReady(me, 14)) {
+    want = Spell::Conscript;
+  } else if (loose >= 2) {
+    want = Spell::Kneel;
+  } else if (crew < 0.55f && near >= PACK) {
+    want = Spell::AllBlowsAreMine;
+  } else if (crew < 0.75f) {
+    want = Spell::Tribute;
+  } else if (empowered) {
+    want = Spell::Usurp;
+  } else if (packed >= 3) {
+    want = Spell::Bloodline;
+  } else if (ritual == Spell::None) {
+    want = rite;
+  } else {
+    want = Spell::Tribute;
+  }
+
+  // The source to press next for `want`: with the last two sigils kept if
+  // they are part of it.
+  const auto nextSource = [&](Spell spell) {
+    static const Source ALL[3] = {Source::Iron, Source::Blood, Source::Abyss};
+    const Source b = valthorSigil(me.kitMode, 1);
+    const Source c = valthorSigil(me.kitMode, 2);
+    for (Source s : ALL) {
+      if (valthorSpell(b, c, s) == spell)
+        return s;
+    }
+    for (Source s : ALL) {
+      for (Source t : ALL) {
+        if (valthorSpell(c, s, t) == spell)
+          return s;
+      }
+    }
+    for (Source s : ALL) {
+      for (Source t : ALL) {
+        for (Source u : ALL) {
+          if (valthorSpell(s, t, u) == spell)
+            return s;
+        }
+      }
+    }
+    return Source::Iron;
+  };
+  const auto keyOf = [&](Source s) -> uint8_t {
+    return s == Source::Iron    ? InputButtons::Special
+           : s == Source::Blood ? InputButtons::Secondary
+                                : InputButtons::Core;
+  };
+  const auto onAlly = [&](Spell spell) {
+    if (spell == Spell::Conscript && weakest)
+      input.hoverAllyId = weakest->id;
+  };
+
+  const bool canPromise =
+      (me.kitDetail & VALTHOR_PROMISE_USED_BIT) == 0 && made != Spell::None;
+  uint8_t press = 0;
+  if (fighting && canPromise && slotReady(me, 12) && weakest &&
+      weakest->health < weakest->maxHealth * 0.35f) {
+    input.hoverAllyId = weakest->id;
+    press = SHIFT | InputButtons::Ultimate;
+  } else if (fighting && regentSoon && slotReady(me, 8) &&
+             (ritual != Spell::None ||
+              (valthorIsRitual(made) && me.cooldownMs[11] <= 700.0f))) {
+    // The danger goes first, so the ritual never feels a hit.
+    input.hoverAllyId = healthiest->id;
+    press = InputButtons::Ultimate;
+  } else if (fighting && slotReady(me, 11) && made != Spell::None &&
+             (made == want ||
+              (crowned && ritual == Spell::None && valthorIsRitual(made))) &&
+             !(valthorIsRitual(made) &&
+               (ritual != Spell::None || (regentSoon && !crowned)))) {
+    onAlly(made);
+    press = InputButtons::CoreF;
+  } else if (fighting && slotReady(me, 10) && valthorIsRitual(last) &&
+             ritual != Spell::None && near > 0) {
+    press = InputButtons::Flash; // the same ritual again, out of reach
+  } else if (made == Spell::Conscript && plan == Spell::None &&
+             slotReady(me, 14)) {
+    press = SHIFT | InputButtons::CoreF;
+  } else if (fighting && scheme != Spell::None && slotReady(me, 7) &&
+             me.cooldownMs[11] > 1500.0f &&
+             (scheme == want || scheme == Spell::Bloodline)) {
+    onAlly(scheme);
+    press = SHIFT | InputButtons::Core;
+  } else if (scheme == Spell::None && slotReady(me, 7) &&
+             (made == Spell::Bloodline || made == Spell::Tribute ||
+              made == Spell::Kneel) &&
+             me.cooldownMs[11] > 1500.0f) {
+    press = SHIFT | InputButtons::Core;
+  } else if (fighting && !crowned && !home && slotReady(me, 13)) {
+    input.aimX = me.x;
+    input.aimY = me.y;
+    press = SHIFT | InputButtons::Flash;
+  } else if (onMe > 0 && slotReady(me, 6) &&
+             (ritual != Spell::None || me.health < me.maxHealth * 0.7f)) {
+    press = SHIFT | InputButtons::Secondary;
+  } else if (fighting && slotReady(me, 5) &&
+             Ground::dist(me.kitX, me.kitY, target.x, target.y) >
+                 V::DOMAIN_RADIUS) {
+    press = SHIFT | InputButtons::Special;
+  } else if (slotReady(me, 1)) {
+    // Holding the right three: the oldest again keeps them.
+    press =
+        keyOf(made == want ? valthorSigil(me.kitMode, 0) : nextSource(want));
+  }
+  // A press is an edge: let the keys up for a tick between two.
+  if ((me.buttons & ~(SHIFT | InputButtons::Primary)) == 0) {
+    input.buttons |= press;
+  }
 }
 
 // Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
@@ -1554,6 +1777,8 @@ ClientInputPacket CrewPilot::drive(
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
       zephyrInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Valthor && target) {
+      valthorInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Judas) {

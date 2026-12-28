@@ -104,16 +104,26 @@ class ArenaView {
     float x = 0.0f, y = 0.0f, rollDeg = 0.0f;
     bool front = true;
   };
+  // Where a hero's shoulders are in one frame (shoulders.txt, written by
+  // tools/sprite_forge/shoulders.py): sheet pixels from the feet, which way
+  // the chest faces in 16ths of a turn, and its lean in radians.
+  struct ShoulderPoint {
+    float x = 0.0f, y = 0.0f;
+    int turn = 0;
+    float roll = 0.0f;
+  };
   struct ActorAnim {
     int start = 0, frames = 1, fps = 10;
     bool loop = true;
     std::vector<ActorSocket> sockets;  // direction * frames + frame, or empty
+    std::vector<ShoulderPoint> shoulders;  // the same, for worn pieces
   };
   struct ActorSheet {
     Texture* texture = nullptr;
     int cellW = 0, cellH = 0, pivotX = 0, pivotY = 0, columns = 1;
     float scale = 1.0f;  // drawn this much larger (chunkier art pixels)
     std::unordered_map<std::string, ActorAnim> anims;
+    float shoulderWidth = 0.0f;  // world units, 0 if not in shoulders.txt
     // Hero sheets load on first use (loadHeroSheets): most of the ~1 GB of
     // actor art belongs to heroes, and a match uses at most four of them.
     std::string path;
@@ -130,6 +140,29 @@ class ArenaView {
   const ActorSheet* actorFor(const std::string& name) const;
   void loadHeroSheets(const std::string& hero) const;
   static bool loadSheetTexture(ActorSheet& sheet);
+  // Valthor's relic: worn by him, thrown onto the ally he makes Regent, and
+  // back on him the moment that ends. One per Valthor, by his player id.
+  struct RelicView {
+    uint32_t wearer = 0;    // whose shoulders it is on, or flying to
+    uint32_t from = 0;      // whose it left
+    float since = -10.0f;   // when it left them
+  };
+  std::unordered_map<uint32_t, RelicView> relicViews;
+  // Each hero's shoulders as last drawn, in screen pixels from the feet.
+  struct ShoulderSpot {
+    float x = 0.0f, y = -58.0f;
+    float scale = 1.0f;
+  };
+  std::unordered_map<uint32_t, ShoulderSpot> shoulderSpots;
+  void loadShoulders();
+  void updateRelics();
+  float relicFlight(const RelicView& relic) const;  // 0..1, 1 once it is on
+  void drawRelic(ImDrawList* dl, ImVec2 at, int turn, float roll, float scale,
+                 ImU32 tint, ImU32 light);
+  void drawWornRelic(ImDrawList* dl, uint32_t playerId, const ActorSheet& body,
+                     const ActorAnim& clip, int direction, float elapsed,
+                     ImVec2 feet, ImU32 tint, ImU32 light);
+  void drawRelicsInFlight(ImDrawList* dl);
   // Nyx: when each Nyx last changed form (to time her drop and lift), which
   // way she faced when she set the CRT down, and where her swarm is drawn
   // (eased toward the server's position between state updates).

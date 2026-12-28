@@ -18,6 +18,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -442,6 +443,7 @@ struct Hero {
   std::array<std::string, SLOTS> ruleBySlot;
   // The same per button (Series::SLOT_AMOUNTS), for per-ability series.
   std::array<std::array<float, 7>, BUCKETS> lastSlot{};
+  std::map<std::string, float> lastParts;  // Series::HeroSample::parts
   std::deque<float> hp;  // health fraction per tick, last 5 s
   // At the last tick alive (death recaps): cleansable debuff stacks and
   // what they were, the most stacks in the last 5 s, and whether Isaac's
@@ -533,6 +535,9 @@ struct Series {
     float below50 = 0.0f, below25 = 0.0f;  // seconds alive under 50%, 25%
     float maxHp = 0.0f;   // max health at the end of the sample
     std::vector<float> gauge;  // the kit's resources at the end (gaugesOf)
+    // Damage by what a button cast (kit notes "part.<slot>.<spell>"), for a
+    // button that casts many spells (Valthor's Invoke).
+    std::map<std::string, float> parts;
   };
   struct Sample {
     float t = 0.0f, dt = 0.0f;  // seconds of pull time, from the run start
@@ -795,6 +800,7 @@ class Run {
       h.pullAliveTicks = 0;
       cumulative(id, h.lastSample.data());
       cumulativeSlots(id, h.lastSlot);
+      h.lastParts = cumulativeParts(id);
       h.iAlive = h.iCc = h.iCast = 0;
       h.iHpMin = 2.0f;
       h.iBelow50 = h.iBelow25 = 0;
@@ -1691,7 +1697,19 @@ class Run {
       writeTicks(f, h.givenEnemies);
       std::fprintf(f, ",\n   \"signals\": {");
       writeSignals(f, h);
-      std::fprintf(f, "},\n   \"kitButtons\": [");
+      // The spells one button chooses between: name and text, for the viewer.
+      if (h.characterId == Arena::CharacterId::Valthor) {
+        std::fprintf(f, "},\n   \"spells\": [");
+        for (int s = 1; s <= Arena::Tuning::VALTHOR_SPELLS; s++) {
+          const Arena::ValthorSpellText text = Arena::valthorSpellText(s);
+          std::fprintf(f, "%s{\"name\": \"%s\", \"desc\": \"%s\"}",
+                       s > 1 ? ", " : "", jsonEscape(text.name).c_str(),
+                       jsonEscape(text.description).c_str());
+        }
+        std::fprintf(f, "],\n   \"kitButtons\": [");
+      } else {
+        std::fprintf(f, "},\n   \"kitButtons\": [");
+      }
       {
         const Arena::KitInfo* kit = Arena::kitInfo(h.characterId);
         bool firstButton = true;
@@ -1930,6 +1948,34 @@ class Run {
           std::fprintf(f, "]}");
         }
         std::fprintf(f, "}");
+      }
+      // {"11": {"The Hand Below": [...]}}: damage by slot, then by spell.
+      std::set<std::string> partKeys;
+      for (const auto& x : v) {
+        for (const auto& [key, dealt] : x.heroes[h].parts) partKeys.insert(key);
+      }
+      if (!partKeys.empty()) {
+        std::fprintf(f, ", \"parts\": {");
+        std::string slotOpen;
+        for (const std::string& key : partKeys) {
+          const size_t dot = key.find('.');
+          const std::string slot = key.substr(0, dot);
+          if (slot != slotOpen) {
+            std::fprintf(f, "%s\"%s\": {", slotOpen.empty() ? "" : "}, ",
+                         slot.c_str());
+          } else {
+            std::fprintf(f, ", ");
+          }
+          slotOpen = slot;
+          column(
+              jsonEscape(key.substr(dot + 1)).c_str(),
+              [h, &key](const Series::Sample& x) {
+                const auto it = x.heroes[h].parts.find(key);
+                return it == x.heroes[h].parts.end() ? 0.0f : it->second;
+              },
+              "%.1f");
+        }
+        std::fprintf(f, "}}");
       }
       // Per button, keyed by the slot as in "abilities" (-1 passive, -2
       // poise break); only amounts that are ever nonzero.
@@ -2252,6 +2298,17 @@ class Run {
     events.push_back(std::move(e));
   }
 
+  // The kit's running "part.<slot>.<spell>" damage, without the "part.".
+  std::map<std::string, float> cumulativeParts(uint32_t id) const {
+    static const std::string PREFIX = "part.";
+    std::map<std::string, float> out;
+    for (const auto& [key, total] : ledgerOf(id).kit) {
+      if (key.compare(0, PREFIX.size(), PREFIX) == 0) {
+        out[key.substr(PREFIX.size())] = total;
+      }
+    }
+    return out;
+  }
   // The ledger's running totals per button behind Series::SLOT_AMOUNTS.
   void cumulativeSlots(
       uint32_t id,
@@ -2335,6 +2392,11 @@ class Run {
         }
       }
       h.lastSlot = nowSlot;
+      const std::map<std::string, float> nowParts = cumulativeParts(id);
+      for (const auto& [key, total] : nowParts) {
+        hs.parts[key] = total - h.lastParts[key];
+      }
+      h.lastParts = nowParts;
       hs.hp = p.isDead() ? 0.0f : p.health / std::max(1.0f, p.maxHealth);
       hs.shield = p.shield;
       hs.alive = h.iAlive / static_cast<float>(HZ);

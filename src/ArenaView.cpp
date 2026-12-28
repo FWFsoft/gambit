@@ -2,6 +2,7 @@
 // effects and floating text. The HUD lives in ArenaHud.cpp.
 
 #include "ArenaView.h"
+#include "config/ValthorConfig.h"
 
 #include <imgui.h>
 
@@ -683,6 +684,7 @@ void ArenaView::loadManifest() {
       }
     }
   }
+  loadShoulders();
   for (auto it = actorSheets.begin(); it != actorSheets.end();) {
     // Anim lines without a usable actor line, or an eager sheet that failed.
     if (it->second.path.empty() || it->second.failed) {
@@ -953,6 +955,36 @@ std::string actionClip(const std::string& character, int slot,
         return "get_up";
       default:
         return "";
+    }
+  }
+  if (character == "Valthor") {
+    // tools/sprite_forge/actors/valthor.py, KIT.
+    using S = Arena::AbilitySlot;
+    switch (static_cast<S>(slot)) {
+      case S::Secondary:  // Q
+        return "iron";
+      case S::Special:  // W
+        return "blood";
+      case S::Mobility:  // E
+        return "abyss";
+      case S::ShiftQ:
+        return "portal";
+      case S::ShiftW:
+        return "aegis";
+      case S::ShiftD:
+      case S::KitD: // Beacon: no move of its own yet, nor have these
+        return "domain";
+      case S::KitF:
+        return "portal";
+      case S::ShiftE:
+      case S::ShiftF:
+        return "aegis";
+      case S::ShiftR:
+        return "spare";
+      case S::Ultimate:
+        return "regent";
+      default:
+        return "attack";
     }
   }
   if (character == "Judas") {
@@ -2451,6 +2483,43 @@ void ArenaView::drawGround(ImDrawList* dl) {
     if (!oval) layOnGround(dl, zoneFrom, centre.y);
   }
 
+  // Valthor's Sovereign Domain: an iron rim with teeth pointing in, over a
+  // blue-black floor. It is where he is a tank, so it is drawn for everyone,
+  // and it goes with whoever he made Regent.
+  for (const auto& [id, view] : arena->players()) {
+    (void)id;
+    const PlayerState& lord = view.state;
+    if (lord.characterId != Arena::CharacterId::Valthor ||
+        lord.health <= 0.0f || lord.propX <= 0.0f)
+      continue;
+    float x = lord.kitX, y = lord.kitY;
+    const auto regent = arena->players().find(lord.linkId);
+    if (lord.linkId != 0 && regent != arena->players().end() &&
+        regent->second.hasPosition) {
+      x = regent->second.x;
+      y = regent->second.y;
+    }
+    const ImVec2 centre = toScreen(x, y);
+    const float r = Config::Valthor::DOMAIN_RADIUS;
+    if (!inView(centre, r, r, r, r)) continue;
+    const int from = dl->VtxBuffer.Size;
+    dl->AddCircleFilled(centre, r, IM_COL32(14, 20, 48, 62), 64);
+    dl->AddCircle(centre, r, IM_COL32(8, 6, 12, 210), 64, 7.0f);
+    dl->AddCircle(centre, r, IM_COL32(150, 134, 122, 215), 64, 2.5f);
+    constexpr int TEETH = 24;
+    for (int i = 0; i < TEETH; i++) {
+      const float a = i * 2.0f * PI / TEETH, half = 0.045f;
+      const float len = i % 3 == 0 ? 26.0f : 14.0f;
+      const auto at = [&](float angle, float reach) {
+        return ImVec2(centre.x + std::cos(angle) * reach,
+                      centre.y + std::sin(angle) * reach);
+      };
+      dl->AddTriangleFilled(at(a - half, r), at(a + half, r), at(a, r - len),
+                            IM_COL32(112, 98, 90, 205));
+    }
+    layOnGround(dl, from, centre.y);
+  }
+
   // Telegraphs: where an attack is about to land
   // (Fog of war: shown as soon as any part of the attack reaches into sight.)
   for (const ArenaClient::Fx& f : arena->effects()) {
@@ -3028,21 +3097,6 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       dl->AddCircleFilled(orb, 5.0f, IM_COL32(195, 255, 226, 240));
     }
   }
-  if (state.characterId == Arena::CharacterId::Valthor && state.kitMode &&
-      state.health > 0.0f) {
-    const float half = state.resource * 0.5f;
-    ImVec2 left = toScreen(state.propX - state.kitY * half,
-                           state.propY + state.kitX * half);
-    ImVec2 right = toScreen(state.propX + state.kitY * half,
-                            state.propY - state.kitX * half);
-    const ImVec2 topLeft(left.x, left.y - 52.0f);
-    const ImVec2 topRight(right.x, right.y - 52.0f);
-    dl->AddQuadFilled(left, right, topRight, topLeft,
-                      IM_COL32(136, 188, 255, 92));
-    dl->AddQuad(left, right, topRight, topLeft, IM_COL32(213, 235, 255, 215),
-                2.0f);
-  }
-
   bool dead = (state.flags & PlayerFlags::Dead) != 0 || state.health <= 0.0f;
   bool hidden = (state.flags & PlayerFlags::Hidden) != 0;
   // El Presidente's Pesado is a W hold, but it is a run, not a charge.
@@ -3512,6 +3566,8 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       drawActorFrame(dl, *actor, *clip, anim.direction, elapsed, feet, 1.0f,
                      tint, true, -1, 0.0f, !dead && !hidden, allyLight,
                      allyRim);
+      drawWornRelic(dl, state.playerId, *actor, *clip, anim.direction, elapsed,
+                    feet, tint, allyLight);
       // Carriers (Presidente) publish where their hands are this frame.
       if (!clip->sockets.empty() && state.resource >= 200 && !dead) {
         int frame = actorFrameIndex(*clip, elapsed, true, -1);
@@ -4850,13 +4906,252 @@ void ArenaView::drawGravonBlade(ImDrawList* dl,
   }
 }
 
+// ---------------------------------------------------------------------------
+// Valthor's relic: the epaulettes, worn (docs/design/valthor-kit.md)
+// ---------------------------------------------------------------------------
+
+namespace {
+constexpr int RELIC_TURNS = 16;             // facings on the ValthorRelic sheet
+constexpr float RELIC_THROW_SECONDS = 0.35f;  // onto the Regent
+constexpr float RELIC_SNAP_SECONDS = 0.22f;   // back onto him
+constexpr float RELIC_LANDED_SECONDS = 0.25f;
+}  // namespace
+
+void ArenaView::loadShoulders() {
+  std::ifstream file("assets/sprites/actors/shoulders.txt");
+  std::string line;
+  while (file.is_open() && std::getline(file, line)) {
+    std::istringstream in(line);
+    std::string kind, name;
+    in >> kind >> name;
+    auto sheet = actorSheets.find(name);
+    if (sheet == actorSheets.end()) continue;
+    if (kind == "shoulders") {
+      in >> sheet->second.shoulderWidth;
+      continue;
+    }
+    std::string clip, entry;
+    in >> clip;
+    auto anim = sheet->second.anims.find(clip);
+    if (kind != "worn" || anim == sheet->second.anims.end()) continue;
+    std::vector<ShoulderPoint>& points = anim->second.shoulders;
+    while (in >> entry) {
+      ShoulderPoint point;
+      float rollDeg = 0.0f;
+      if (std::sscanf(entry.c_str(), "%f,%f,%d,%f", &point.x, &point.y,
+                      &point.turn, &rollDeg) == 4) {
+        point.roll = rollDeg * PI / 180.0f;
+        points.push_back(point);
+      }
+    }
+    assert(points.size() == static_cast<size_t>(anim->second.frames) * 8 &&
+           "rebaked without tools/sprite_forge/shoulders.py");
+  }
+}
+
+void ArenaView::updateRelics() {
+  const auto& players = arena->players();
+  for (const auto& [id, view] : players) {
+    if (view.state.characterId != Arena::CharacterId::Valthor) {
+      relicViews.erase(id);
+      continue;
+    }
+    const uint32_t regent = view.state.linkId;
+    const uint32_t wearer = regent != 0 && players.count(regent) ? regent : id;
+    auto [it, fresh] = relicViews.try_emplace(id);
+    RelicView& relic = it->second;
+    if (fresh) relic.wearer = wearer;  // already on when we first see him
+    if (relic.wearer == wearer) continue;
+    relic.from = relic.wearer;
+    relic.wearer = wearer;
+    relic.since = timeSeconds;
+  }
+  for (auto it = relicViews.begin(); it != relicViews.end();) {
+    it = players.count(it->first) ? std::next(it) : relicViews.erase(it);
+  }
+}
+
+float ArenaView::relicFlight(const RelicView& relic) const {
+  // Nobody to fly from (they left the match): it is simply on.
+  if (!arena->players().count(relic.from)) return 1.0f;
+  auto lord = relicViews.find(relic.wearer);
+  const bool home = lord != relicViews.end() && &lord->second == &relic;
+  const float length = home ? RELIC_SNAP_SECONDS : RELIC_THROW_SECONDS;
+  return std::clamp((timeSeconds - relic.since) / length, 0.0f, 1.0f);
+}
+
+void ArenaView::drawRelic(ImDrawList* dl, ImVec2 at, int turn, float roll,
+                          float scale, ImU32 tint, ImU32 light) {
+  const ActorSheet* sheet = actorFor("ValthorRelic");
+  if (!sheet) return;
+  // Eight facings to a clip, like every sheet; the second clip holds the
+  // ones halfway between.
+  turn = ((turn % RELIC_TURNS) + RELIC_TURNS) % RELIC_TURNS;
+  const ActorAnim* clip = sheet->find(turn % 2 == 0 ? "worn" : "worn_half");
+  if (!clip) return;
+  // The sheet's pivot is the middle of the shoulders. A sprite turns about
+  // the bottom of its cell, so stand it where that lands the pivot on `at`.
+  const float below = (sheet->cellH - sheet->pivotY) * sheet->scale * scale;
+  const ImVec2 stand(at.x - std::sin(roll) * below,
+                     at.y + std::cos(roll) * below - below);
+  drawActorFrame(dl, *sheet, *clip, turn / 2, 0.0f, stand, scale, tint, true, 0,
+                 roll, false, light);
+}
+
+void ArenaView::drawWornRelic(ImDrawList* dl, uint32_t playerId,
+                              const ActorSheet& body, const ActorAnim& clip,
+                              int direction, float elapsed, ImVec2 feet,
+                              ImU32 tint, ImU32 light) {
+  if (relicViews.empty()) return;
+  // Without measured shoulders (a hero not in shoulders.txt): a middling
+  // hero's, facing the way the body does.
+  ShoulderPoint point;
+  point.y = -58.0f / body.scale;
+  point.turn = direction * 2;
+  if (!clip.shoulders.empty()) {
+    const int frame = actorFrameIndex(clip, elapsed, true, -1);
+    point = clip.shoulders[direction * clip.frames + frame];
+  }
+  // It was made for Valthor's shoulders; on others it grows or shrinks some
+  // of the way, so it still reads as the same heavy thing.
+  const auto lord = actorSheets.find("Valthor");
+  float scale = 1.0f;
+  if (body.shoulderWidth > 0.0f && lord != actorSheets.end() &&
+      lord->second.shoulderWidth > 0.0f) {
+    const float ratio = body.shoulderWidth / lord->second.shoulderWidth;
+    scale = std::clamp(0.5f + 0.5f * ratio, 0.8f, 1.3f);
+  }
+  ShoulderSpot& spot = shoulderSpots[playerId];
+  spot.x = point.x * body.scale;
+  spot.y = point.y * body.scale;
+  spot.scale = scale;
+
+  const ImVec2 at(feet.x + spot.x, feet.y + spot.y);
+  for (const auto& [id, relic] : relicViews) {
+    if (relic.wearer != playerId || relicFlight(relic) < 1.0f) continue;
+    drawRelic(dl, at, point.turn, point.roll, scale, tint, light);
+    // It lands with a jolt: a ring off the shoulders, gone in a blink.
+    const bool flew = arena->players().count(relic.from) != 0;
+    const float length =
+        relic.wearer == id ? RELIC_SNAP_SECONDS : RELIC_THROW_SECONDS;
+    const float landed =
+        (timeSeconds - relic.since - length) / RELIC_LANDED_SECONDS;
+    if (flew && landed < 1.0f) {
+      dl->AddEllipse(at, ImVec2(22.0f + 34.0f * landed, 9.0f + 14.0f * landed),
+                     themeHot(VfxTheme::Shadow, 0.9f * (1.0f - landed)), 0.0f,
+                     32, 3.0f);
+    }
+    break;  // two Valthors, one Regent: one set is enough to look at
+  }
+}
+
+void ArenaView::drawRelicsInFlight(ImDrawList* dl) {
+  for (const auto& [id, relic] : relicViews) {
+    const float t = relicFlight(relic);
+    if (t >= 1.0f) continue;
+    auto shouldersOf = [&](uint32_t who, ImVec2& at) {
+      const auto it = arena->players().find(who);
+      if (it == arena->players().end()) return false;
+      float x = it->second.x, y = it->second.y;
+      if (who == localId()) localPosition(x, y);
+      if (!inSight(x, y)) return false;
+      const ShoulderSpot& spot = shoulderSpots[who];
+      const ImVec2 feet = toScreen(x, y);
+      at = ImVec2(feet.x + spot.x, feet.y + spot.y);
+      return true;
+    };
+    ImVec2 a, b;
+    if (!shouldersOf(relic.from, a) || !shouldersOf(relic.wearer, b)) continue;
+    const float from = shoulderSpots[relic.from].scale;
+    const float to = shoulderSpots[relic.wearer].scale;
+    // Thrown out it slows into place; coming home it is yanked, faster and
+    // faster. Its own echoes trail behind it.
+    const bool home = relic.wearer == id;
+    const float arc = home ? 14.0f : 46.0f;
+    for (int echo = 3; echo >= 0; echo--) {
+      const float u = t - echo * 0.09f;
+      if (u < 0.0f) continue;
+      const float k = home ? u * u : 1.0f - (1.0f - u) * (1.0f - u);
+      const ImVec2 at(a.x + (b.x - a.x) * k,
+                      a.y + (b.y - a.y) * k - arc * 4.0f * k * (1.0f - k));
+      const ImU32 tint = echo == 0
+                             ? IM_COL32(255, 255, 255, 255)
+                             : IM_COL32(120, 140, 220, 130 - 35 * echo);
+      drawRelic(dl, at, 0, 0.0f, from + (to - from) * k, tint, 0);
+    }
+  }
+}
+
+namespace {
+// Valthor's Hand Below, a stand-in drawn in code until it has a model
+// (docs/design/valthor-kit.md): blue-black like the relic's mouth, with a
+// pale rim, out of a hole in the floor. It grows with the ritual.
+void drawVoidHand(ImDrawList *dl, ImVec2 at, float size, float time) {
+  const float h = 70.0f + 110.0f * size; // wrist to fingertip
+  const ImU32 rim = IM_COL32(120, 160, 255, 235);
+  const ImU32 dark = IM_COL32(14, 18, 44, 255);
+  dl->AddEllipseFilled(at, ImVec2(h * 0.42f, h * 0.21f),
+                       IM_COL32(4, 5, 14, 240));
+  dl->AddEllipse(at, ImVec2(h * 0.42f, h * 0.21f), rim, 0.0f, 40, 2.5f);
+  // Opens slowly and clenches as each blow falls.
+  const float beat = std::fmod(time, 1.2f) / 1.2f;
+  const float open = beat < 0.75f ? beat / 0.75f : 1.0f - (beat - 0.75f) * 4.0f;
+  const ImVec2 palm(at.x, at.y - h * 0.48f);
+  struct Finger {
+    float rootX, rootY, angle, length;
+  };
+  static const Finger FINGERS[5] = {{-0.17f, 0.10f, -1.15f, 0.30f},
+                                    {-0.13f, -0.10f, -0.34f, 0.40f},
+                                    {-0.04f, -0.13f, -0.10f, 0.45f},
+                                    {0.05f, -0.12f, 0.14f, 0.42f},
+                                    {0.13f, -0.08f, 0.40f, 0.33f}};
+  // The rim first and a little wider, then the dark over it.
+  for (int pass = 0; pass < 2; pass++) {
+    const ImU32 color = pass == 0 ? rim : dark;
+    const float grow = pass == 0 ? 2.5f : 0.0f;
+    const ImVec2 arm[4] = {ImVec2(at.x - h * 0.13f - grow, at.y),
+                           ImVec2(palm.x - h * 0.10f - grow, palm.y),
+                           ImVec2(palm.x + h * 0.10f + grow, palm.y),
+                           ImVec2(at.x + h * 0.13f + grow, at.y)};
+    dl->AddConvexPolyFilled(arm, 4, color);
+    dl->AddEllipseFilled(palm, ImVec2(h * 0.18f + grow, h * 0.17f + grow),
+                         color);
+    for (const Finger &f : FINGERS) {
+      const float wide = h * 0.052f;
+      ImVec2 from(palm.x + f.rootX * h, palm.y + f.rootY * h);
+      float angle = f.angle * (0.55f + 0.45f * open);
+      for (int joint = 0; joint < 3; joint++) {
+        const float len = f.length * h * (0.42f - 0.08f * joint);
+        const ImVec2 to(from.x + std::sin(angle) * len,
+                        from.y - std::cos(angle) * len);
+        const float w = wide * (1.0f - 0.2f * joint) + grow;
+        dl->AddLine(from, to, color, w * 2.0f);
+        dl->AddCircleFilled(from, w, color);
+        dl->AddCircleFilled(to, w * 0.85f, color);
+        from = to;
+        // Clenching folds each joint in toward the palm.
+        angle += (f.angle > 0.0f ? -1.0f : 1.0f) * (1.0f - open) * 0.9f;
+      }
+    }
+  }
+  // Stars in it, as in the relic's mouth.
+  for (int i = 0; i < 7; i++) {
+    const float a = i * 2.4f, d = h * 0.13f * std::sqrt((i + 0.5f) / 7.0f);
+    const float glint = 0.5f + 0.5f * std::sin(time * 3.0f + i * 1.7f);
+    dl->AddCircleFilled(
+        ImVec2(palm.x + std::cos(a) * d, palm.y + std::sin(a) * d),
+        1.0f + glint, IM_COL32(200, 220, 255, 230));
+  }
+}
+} // namespace
+
 void ArenaView::drawEntities(ImDrawList* dl) {
   struct Item {
     float depth;
-    int kind;  // 0 player, 1 enemy, 2 pickup, 3 ship, 4 Nyx's CRT, 5 swarm,
-               // 6 Gravon's blade on a carrier's back, 7 a terrain rock,
-               // 8 Kade's mirror, 9 a prop, 10 an objective's set piece,
-               // 11 a shut instance door
+    int kind; // 0 player, 1 enemy, 2 pickup, 3 ship, 4 Nyx's CRT, 5 swarm,
+              // 6 Gravon's blade on a carrier's back, 7 a terrain rock,
+              // 8 Kade's mirror, 9 a prop, 10 an objective's set piece,
+              // 11 a shut instance door, 12 Valthor's Hand Below
     const void* ptr;
     uint32_t id;
     float x, y;
@@ -4864,6 +5159,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
   std::vector<Item> items;
   items.reserve(128);
   if (roomsOn()) lightRooms();
+  updateRelics();
 
   uint32_t me = localId();
   const Player& local = prediction->getLocalPlayer();
@@ -4890,6 +5186,12 @@ void ArenaView::drawEntities(ImDrawList* dl) {
         items.push_back(
             {nv.swarmY + 30.0f, 5, &view, id, nv.swarmX, nv.swarmY});
       }
+    }
+    if (view.state.characterId == Arena::CharacterId::Valthor &&
+        Arena::Tuning::valthorRitual(view.state.kitDetail) ==
+            Arena::Tuning::ValthorSpell::HandBelow) {
+      const float handX = x + Config::Valthor::HAND_OFFSET;
+      items.push_back({y + 1.0f, 12, &view, id, handX, y});
     }
     if (view.state.characterId == Arena::CharacterId::Gravon) {
       updateGravonView(view.state);
@@ -5060,6 +5362,13 @@ void ArenaView::drawEntities(ImDrawList* dl) {
       case 3:
         drawShip(dl);
         break;
+      case 12:
+        drawVoidHand(dl, toScreen(item.x, item.y),
+                     static_cast<const ArenaClient::PlayerView *>(item.ptr)
+                             ->state.resource /
+                         255.0f,
+                     timeSeconds);
+        break;
       case 4:
         drawNyxCrt(
             dl, static_cast<const ArenaClient::PlayerView*>(item.ptr)->state);
@@ -5113,6 +5422,7 @@ void ArenaView::drawEntities(ImDrawList* dl) {
 void ArenaView::drawAir(ImDrawList* dl) {
   drawKadeBarriers(dl);
   drawKadeHolograms(dl);
+  drawRelicsInFlight(dl);
   drawCrewWorld(dl);  // Blessing, Lifeline, help calls (ArenaCrewHud.cpp)
   effectFx.drawVerbs(
       dl, [this](float x, float y) { return toScreen(x, y); },

@@ -203,8 +203,9 @@ void ClientPrediction::onLocalInput(const LocalInputEvent& e) {
   packet.aimY = aimY;
   if (!e.padAim && ((localPlayer.characterId == Arena::CharacterId::Eliana &&
                      (e.buttons & InputButtons::Mobility)) ||
+                    // The portal and the domain (Shift+Q, Shift+D) go on the ground.
                     (localPlayer.characterId == Arena::CharacterId::Valthor &&
-                     (e.buttons & InputButtons::Special)))) {
+                     (e.buttons & InputButtons::Mobility)))) {
     packet.aimX = groundX;
     packet.aimY = groundY;
   }

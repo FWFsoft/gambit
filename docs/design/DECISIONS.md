@@ -21,6 +21,114 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-28: Valthor's ten spells, and rituals that a Regent lets him finish
+- **Decision:** Invoke, Beacon, Scheme, Contingency, The Whisper and the ten
+  spells of `docs/design/valthor-kit.md` are built as proposed. Noah has NOT
+  approved the list: it is in so it can be judged in play, and he stays off
+  the roster. Noah's direction is that a Regent should let him channel a
+  ritual to full and that a full one is extremely powerful. Claude's calls:
+  - A ritual lasts 12 s, needs 10 s untouched to fill, loses 35% to each hit,
+    and grows 2.5 times as fast while a Regent has the danger.
+  - Strength goes with the square of its size. A full Hand Below hits for 600
+    every 1.2 s, a full Dark Bargain gives the crew 5 Empowered (+75%).
+  - One 6 s cooldown on Invoke for all ten spells; none was proposed.
+  - A Beacon's copy of a ritual cannot be hit but has 35% of the strength.
+  - Dark Bargain takes 1 health a hit and stops at 30%.
+- **Pillars:** Comradery in Competition (his biggest moment needs a crewmate
+  to take the danger, and Dark Bargain, Tribute and Bloodline pay out through
+  the crew's own hits), Creative Builds (ten spells that feed each other) and
+  Strategic Crunch (three sigils, one spell). **Trades against Clarity:** ten
+  spells behind one key is a lot to read. The bar names the spell he holds,
+  the ritual has a ring at his feet and a bar, but there are no icons yet.
+- **Why:** with the first numbers (a hit cost 12%, 6 s to fill) the sims
+  filled rituals nearly as often without a Regent as with one, so Regent did
+  not matter. Now (16 instance runs,
+  `ArenaSim --bots Valthor,Isaac,Mina,Zephyr --seed 1, 5, 101, 105 --seeds 4`)
+  80% fill with a Regent and 12% when the pilot never uses one, and a blow of
+  the Hand lands for 614 against 226. **Conflict:** rituals take the crew from
+  503 to 694 damage a second and Valthor to 232, level with the Striker
+  (Mina, 245) and twice the Playmaker (Zephyr, 109). Noah leans toward
+  Defenders level with Playmakers. Left strong on purpose: fantasy first,
+  and Noah asked for extremely powerful. Dark Bargain and the Hand carry it;
+  Bloodline is the strongest spell that is not a ritual.
+- **Where:** `src/ValthorKit.cpp`, `include/config/ValthorConfig.h`,
+  `include/ArenaData.h` (`valthorSpell`), `src/ArenaView.cpp`
+  (`drawVoidHand`), `src/ArenaHud.cpp`, `src/ArenaCrewHud.cpp`,
+  `src/CrewPilot.cpp` (`valthorInput`), `tests/test_valthor_kit.cpp`
+- **Status:** Built, needs review
+
+## 2026-12-28: Valthor's buttons get their own moves, from Mixamo takes
+- **Decision:** Q, W, E, Shift+Q, W, D, R and R each have a clip, cut from
+  the magic pack takes already in the repo. His feet stay planted, and on
+  Q, W and E his left fist stays on his hip; only the portal, the domain and
+  The Spare bend his knees. Regent throws his arms wide as the relic leaves.
+  The auto, idle, run, hit and death are still his keyed ones.
+- **Pillars:** Clarity (seven of these shared three clips, so a press told
+  the crew nothing).
+- **Why:** Zephyr plays most of the same takes whole, and two heroes cut from
+  this pack read as one caster before. A ruler who does not move his feet
+  reads as Valthor. New takes made for him would still be better; the ten
+  spells will need some.
+- **Where:** `tools/sprite_forge/actors/valthor.py` (`KIT`),
+  `src/ArenaView.cpp` (`actionClip`)
+- **Status:** Built, needs review
+
+## 2026-12-28: Valthor's relic is worn by his Regent
+- **Decision (Noah):** for the length of Regent the relic sits on the ally's
+  shoulders, then snaps back to Valthor, who wears it the rest of the time.
+  The model is Noah's. Claude's calls: the flight times (0.35 s out, 0.22 s
+  back), drawing it about a third larger than the splash does, and lighting
+  the blue eyes and mouth, because at game size the face was lost.
+- **Pillars:** Clarity (who the tank is reads off the body) and Comradery in
+  Competition (he hands the ally his own armor). One trade against Clarity:
+  it is drawn over the wearer, so an arm or weapon held in front of the chest
+  passes behind it.
+- **Why:** measured shoulders and one small sheet fit any hero. Baking the
+  relic into every hero's sheet would draw arms in front of it, but double
+  those sheets. It replaces the emblem that floated over the Regent.
+- **Where:** `src/ArenaView.cpp` (`drawWornRelic`, `drawRelicsInFlight`),
+  `tools/sprite_forge/shoulders.py`, `assets/sprites/actors/shoulders.txt`,
+  `tools/sprite_forge/actors/valthor_relic.py`, `art/models/ValthorRelic.glb`
+- **Status:** Built, needs review
+
+## 2026-12-28: Valthor's new art, and the decided half of his twelve-button kit
+- **Decision:** Noah's new splash art, pick icon and camp picture are in. At
+  the camp he stands on the relic, seen from behind, 470 units tall where the
+  seated heroes are 290 to 372. His four-button kit is gone; in its place are
+  the parts of the new one Noah has decided (`docs/design/valthor-kit.md`):
+  - **Q Iron, W Blood, E Abyss:** hits on his one target (30, 22 plus 12
+    healing, 34). Each leaves a sigil orbiting him, and he holds three.
+  - **Sovereign Domain (Shift+D):** in it he takes 35% of every hit and cannot
+    be controlled. Outside it he has 240 health and no Defender plate. It
+    walks with him between fights and stays put during one.
+  - **You Will Come to Me (Shift+Q):** a portal on the ground; every enemy on
+    it but a boss falls into the domain.
+  - **Aegis (Shift+W):** swallows the next hit whole and keeps its strength.
+  - **Regent (R):** an ally gets the domain and its protection for 10 s, and
+    every enemy in the fight on his screen is taunted to them.
+  - **The Spare:** his own second life, once a run, in the domain; and
+    (Shift+R) one for an ally for three sigils, returning them by what he
+    spent.
+  Invoke, Beacon, Scheme, Contingency and The Whisper are not built: they need
+  the list of ten spells, which Noah has not confirmed. So he is not on the
+  roster yet.
+- **Pillars:** Serves Comradery (Regent and The Spare make a crewmate the
+  hero), Creative Builds (what he spends decides how an ally returns) and
+  Clarity (sigils differ in shape as well as colour, the domain is drawn for
+  everyone).
+- **Why:** Noah's direction: a Doctor Doom who is a tank only where he rules.
+  Q W E hit one target, by the twelve-button targeting rule; only the portal
+  and the domain are areas. Regent leaves sleeping packs alone, although "all
+  on screen" was asked for: waking the next pull would punish the ally. With
+  no taunt but Regent's he may struggle to hold a pack. That is an open
+  question for Noah, not tuned around. All numbers are first guesses, and no
+  balance sim was run on half a kit.
+- **Status:** Built, needs review
+- **Where:** `src/ValthorKit.cpp`, `include/config/ValthorConfig.h`,
+  `tests/test_valthor_kit.cpp`, `src/AbilitySystem.cpp` (shelter,
+  `onAllyLethal`), `src/ArenaView.cpp`, `src/ArenaCrewHud.cpp`,
+  `assets/previews/Valthor.png`, `assets/home/`
+
 ## 2026-12-27: One player save (profile.json) on desktop and in the browser
 - **Decision:** The client keeps the player's own progress in one versioned
   JSON file (`PlayerProfile`): whether they finished the opening tutorial

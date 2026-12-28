@@ -412,6 +412,7 @@ void AbilitySystem::resetPlayerForRound(Player& player) {
   player.kitDetail = 0;
   player.linkId = 0;
   player.kitAnchored = false;
+  player.shelterMs = 0.0f;
   Infusions::resetForRound(player);
   player.reviveProgress = 0.0f;
   effectManager->clearEntity(player.id, false);
@@ -478,6 +479,15 @@ bool AbilitySystem::isTargetable(const Player& player) const {
 // Per-player update
 // ---------------------------------------------------------------------------
 
+bool AbilitySystem::savedByCrew(Player& player) {
+  for (auto& [id, other] : players) {
+    if (id == player.id) continue;
+    Kit* kit = kitFor(other);
+    if (kit && kit->onAllyLethal(*this, other, player)) return true;
+  }
+  return false;
+}
+
 void AbilitySystem::settleDeath(Player& player) {
   if (player.characterId == 0) return;
   if (player.isDead() && !player.deathSeen) {
@@ -485,7 +495,8 @@ void AbilitySystem::settleDeath(Player& player) {
     // still gets its say (Gravon's host falling leaves the blade).
     player.deathSeen = true;
     Kit* dying = kitFor(player);
-    if (dying && dying->onLethal(*this, player)) {
+    if ((dying && dying->onLethal(*this, player)) ||
+        savedByCrew(player)) {
       player.health = std::max(player.health, 1.0f);
     } else {
       player.health = 0.0f;
@@ -578,6 +589,7 @@ void AbilitySystem::updatePlayer(Player& player, float dtMs) {
   player.swingLockMs = std::max(0.0f, player.swingLockMs - dtMs);
   player.intangibleMs = std::max(0.0f, player.intangibleMs - dtMs);
   player.hiddenMs = std::max(0.0f, player.hiddenMs - dtMs);
+  player.shelterMs = std::max(0.0f, player.shelterMs - dtMs);
   if (player.shieldMs > 0.0f) {
     player.shieldMs -= dtMs;
     if (player.shieldMs <= 0.0f) {
@@ -1608,8 +1620,19 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
     book(before, damage, player.id, guardNote >= 0 ? guardNote : Ledger::OTHER,
          MIT_KIT);
   }
+  // Valthor's domain, his or handed to a Regent.
+  float sheltered = 0.0f;
+  if (player.shelterMs > 0.0f) {
+    const float before = damage;
+    damage *= player.shelterTaken;
+    sheltered = before - damage;
+    if (player.shelterBy == player.id) victim.selfPrevented += sheltered;
+    book(before, damage, player.shelterBy, player.shelterSlot, MIT_KIT);
+  }
   // Defender plate (MPLUS_SPIKE.md): only a Defender can stand in a pack.
+  // Valthor has none: his domain is what protects him.
   if ((flags & DamageFlag::Melee) &&
+      player.characterId != Arena::CharacterId::Valthor &&
       isArchetype(player, Arena::Archetype::Defender)) {
     victim.selfPrevented += damage * (1.0f - Arena::Tuning::DEFENDER_PLATE);
     const float before = damage;
@@ -1637,6 +1660,8 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
       helper = by;
     }
   };
+  if (player.shelterBy != player.id)
+    credit(player.shelterBy, sheltered, Prevent::Intercept);
 
   if (auto* enemy = findEnemy(sourceEnemyId);
       enemy && !(flags & DamageFlag::Dot)) {
@@ -1831,7 +1856,7 @@ float AbilitySystem::damagePlayer(Player& player, float amount,
   logHeroDamage(player, total, sourceEnemyId, flags);
 
   if (player.health <= 0.0f) {
-    if (kit && kit->onLethal(*this, player)) {
+    if ((kit && kit->onLethal(*this, player)) || savedByCrew(player)) {
       player.health = std::max(player.health, 1.0f);
     } else {
       player.health = 0.0f;
@@ -2063,6 +2088,7 @@ void AbilitySystem::applyToPlayer(Player& player, EffectType type, int stacks,
   if (def.category == EffectCategory::Debuff) {
     if (player.godMode || player.intangibleMs > 0.0f) return;
     if (isControlEffect(type) && Infusions::blocksCrowdControl(player)) return;
+    if (isControlEffect(type) && player.shelterMs > 0.0f) return;
   }
   float duration = durationMs >= 0.0f ? durationMs : def.baseDuration;
 

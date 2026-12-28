@@ -492,20 +492,6 @@ void test_FaganCanSwitchDirectlyBetweenRelics() {
   assert(w.hero().resource == 2 && w.hero().kitTimer[2] > 0.0f);
 }
 
-void test_SovereignDomainPersistsAndRefreshesTaunt() {
-  World w(Arena::CharacterId::Valthor);
-  const auto foe = w.foe(710.0f, 0.0f);
-  w.drive(TICK_MS, Q_KEY, 550.0f, 0.0f);
-  const auto first = w.hero().kitTarget;
-  assert(w.combat.findZone(first)->x == 550.0f);
-  w.run(11000.0f);
-  assert(w.combat.findZone(first));
-  assert(w.enemy(foe).tauntedBy == HERO_ID);
-  w.drive(TICK_MS, Q_KEY, -550.0f, 0.0f);
-  assert(!w.combat.findZone(first));
-  assert(w.combat.findZone(w.hero().kitTarget)->x == -550.0f);
-}
-
 void test_MordrynEruptsAndStaysInDemonForm() {
   World w(Arena::CharacterId::Mordryn);
   const auto foe = w.foe(90.0f, 0.0f);
@@ -541,24 +527,6 @@ void test_ElianaHealsFromAnAllysHit() {
   w.combat.damageEnemy(ally.id, w.enemy(foe), 40.0f);
   assert(w.hero().health == w.hero().maxHealth);
   assert(striker.health > healthBefore);
-}
-
-void test_ValthorProtectsAnAllyBehindHisBarrier() {
-  World w(Arena::CharacterId::Valthor);
-  Player ally;
-  ally.id = 2;
-  ally.characterId = Arena::CharacterId::Stitches;
-  ally.x = -25.0f;
-  w.players.emplace(ally.id, ally);
-  w.combat.applyKitStats(w.players.at(ally.id));
-  const uint32_t foe = w.foe(140.0f, 0.0f);
-  w.drive(350.0f, W_KEY, 140.0f, 0.0f);
-  w.drive(TICK_MS, 0, 140.0f, 0.0f);
-  Player &patient = w.players.at(ally.id);
-  assert(w.combat.damagePlayer(patient, 20.0f, foe) == 0.0f);
-  assert(w.lost(foe) > 0.0f);
-  patient.y = 300.0f;
-  assert(w.combat.damagePlayer(patient, 20.0f, foe) > 0.0f);
 }
 
 // RMB on an enemy: he grabs it into a tie-up. Both slow down, it stands
@@ -1079,10 +1047,8 @@ int main() {
   test_SanctuaryTotemCanBeReclaimedFromTheGroundAndAnAlly();
   test_StitchesWoundsAnAllyWhenPatchingAtFullHealth();
   test_FaganCanSwitchDirectlyBetweenRelics();
-  test_SovereignDomainPersistsAndRefreshesTaunt();
   test_MordrynEruptsAndStaysInDemonForm();
   test_ElianaHealsFromAnAllysHit();
-  test_ValthorProtectsAnAllyBehindHisBarrier();
   test_Presidente_AutoAttackGrabsIntoATieUp();
   test_Presidente_LatigoWhipsIntoTheTarget();
   test_Presidente_AttackMoveThrowsAtTheSpot();

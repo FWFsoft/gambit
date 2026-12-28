@@ -9,3 +9,5 @@ Zephyr    1744    905   368      1744 895  145  16
 Isaac     705     917   372      715  905  145  15
 Wade      1478    862   325      1490 853  135  14
 Judas     1460    862   302      1470 853  128  14
+# Valthor stands on the relic, seen from behind, so he is taller than the rest.
+Valthor   966     872   470      966  862  165  17
