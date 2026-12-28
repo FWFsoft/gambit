@@ -8,6 +8,7 @@
 
 #include "CollisionSystem.h"
 #include "CrewBrain.h"
+#include "config/ValthorConfig.h"
 
 namespace {
 float dist(float x0, float y0, float x1, float y1) {
@@ -238,22 +239,75 @@ bool tankGathering(const Player& me,
   return false;
 }
 
+// The ally Valthor hands something to: the healthiest (to take the hits as
+// Regent) or the one nearest death (to come back by The Spare).
+const Player *valthorAlly(const Player &me,
+                          const std::unordered_map<uint32_t, Player> &players,
+                          bool healthiest) {
+  const Player *best = nullptr;
+  float bestShare = 0.0f;
+  for (const auto &[id, ally] : players) {
+    if (id == me.id || ally.characterId == 0 || !ally.isAlive() ||
+        dist(me.x, me.y, ally.x, ally.y) >
+            Config::Valthor::ALLY_RANGE * 0.95f) {
+      continue;
+    }
+    const float share = ally.health / ally.maxHealth;
+    const bool better = healthiest ? share > bestShare : share < bestShare;
+    if (!best || better || (share == bestShare && id < best->id)) {
+      best = &ally;
+      bestShare = share;
+    }
+  }
+  return best;
+}
+
 // Valthor (twelve-slot, valthor-kit.md), a stand-in pilot until he is on the
-// roster: stay in the domain, turn Q W E, gather with the portal.
-void valthorInput(const Player& me, const Enemy& target,
-                  ClientInputPacket& input) {
+// roster: stay in the domain, turn Q W E, gather with the portal, promise The
+// Spare to whoever is about to die, and hand over the hits when they hurt.
+void valthorInput(const Player &me,
+                  const std::unordered_map<uint32_t, Player> &players,
+                  const std::unordered_map<uint32_t, Enemy> &enemies,
+                  const Enemy &target, ClientInputPacket &input) {
   constexpr uint8_t SHIFT = InputButtons::Mobility;
+  constexpr int PACK = 3; // this many on him is worth his ultimate
   input.aimX = target.x;
   input.aimY = target.y;
+  int onMe = 0;
+  for (const auto &[id, enemy] : enemies) {
+    (void)id;
+    if (enemy.targetPlayerId == me.id && enemy.health > 0.0f)
+      onMe++;
+  }
   const bool home =
       Ground::dist(me.kitX, me.kitY, me.x, me.y) <= me.propX * 0.8f;
+  const bool crowned = me.linkId != 0; // the domain is with his Regent
+  const bool fighting = target.targetPlayerId != 0;
+  const bool canPromise =
+      (me.kitDetail & Arena::Tuning::VALTHOR_PROMISE_USED_BIT) == 0 &&
+      Arena::Tuning::valthorSigil(me.kitMode, 0) !=
+          Arena::Tuning::ValthorSource::None;
+  const Player *dying = fighting && canPromise && slotReady(me, 12)
+                            ? valthorAlly(me, players, false)
+                            : nullptr;
+  const Player *heir =
+      fighting && !crowned && slotReady(me, 8) &&
+              (onMe >= PACK || (onMe > 0 && me.health < me.maxHealth * 0.6f))
+          ? valthorAlly(me, players, true)
+          : nullptr;
   uint8_t press = 0;
-  if (target.targetPlayerId != 0 && !home && slotReady(me, 13)) {
+  if (dying && dying->health < dying->maxHealth * 0.45f) {
+    input.hoverAllyId = dying->id;
+    press = SHIFT | InputButtons::Ultimate;
+  } else if (heir && heir->health > heir->maxHealth * 0.7f) {
+    input.hoverAllyId = heir->id;
+    press = InputButtons::Ultimate;
+  } else if (fighting && !crowned && !home && slotReady(me, 13)) {
     input.aimX = me.x;
     input.aimY = me.y;
     press = SHIFT | InputButtons::Flash;
-  } else if (target.targetPlayerId == me.id && me.health < me.maxHealth * 0.7f &&
-             slotReady(me, 6)) {
+  } else if (target.targetPlayerId == me.id &&
+             me.health < me.maxHealth * 0.7f && slotReady(me, 6)) {
     press = SHIFT | InputButtons::Secondary;
   } else if (target.targetPlayerId != 0 && slotReady(me, 5) &&
              Ground::dist(me.kitX, me.kitY, target.x, target.y) > me.propX) {
@@ -1590,7 +1644,7 @@ ClientInputPacket CrewPilot::drive(
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
       zephyrInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Valthor && target) {
-      valthorInput(me, *target, input);
+      valthorInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Judas) {
