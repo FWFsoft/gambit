@@ -13,6 +13,9 @@ of the collar passes behind the wearer's head.
 
 import os
 
+import numpy as np
+from PIL import Image
+
 from forge import Clip, Key, Model
 import _hero as h
 from nyx import attach_prop
@@ -61,3 +64,15 @@ def clips():
         pose = {"mount": (0, 0, turn)}
         return Clip(name, 1, 1, True, [Key(0.0, pose), Key(1.0, pose)])
     return [still("worn", 0.0), still("worn_half", 22.5)]
+
+
+IRON = (0.80, 0.68, 0.60)   # the game lifts characters off the dark floor, which
+                            # turned the model's grey to silver
+
+
+def GRADE(path):
+    """Dark, warm iron like the splash's; the blue lights stay as they are."""
+    art = np.array(Image.open(path).convert("RGBA")).astype(np.float32)
+    lit = art[..., 2] > art[..., 0] * 1.35 + 20
+    art[..., :3] = np.where(lit[..., None], art[..., :3], art[..., :3] * IRON)
+    Image.fromarray(art.round().astype(np.uint8), "RGBA").save(path)
