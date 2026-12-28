@@ -770,11 +770,26 @@ private:
     return NAMES[static_cast<int>(spell)];
   }
 
+  // His spell as the player reads it, for the sim's ability timeline.
+  static const char *spellName(ValthorSpell spell) {
+    return Arena::valthorSpellText(static_cast<int>(spell)).name;
+  }
+
+  // The spells that deal damage note it under the button that cast them, so
+  // the sim's charts can split Invoke's bar by spell. `dealt` includes
+  // overkill; the charts count what the enemy had left, as the ledger does.
+  static void notePart(AbilitySystem &sys, const Player &self, int slot,
+                       ValthorSpell spell, float dealt, float healthBefore) {
+    sys.kitNote(self.id,
+                "part." + std::to_string(slot) + "." + spellName(spell),
+                std::min(dealt, healthBefore));
+  }
+
   void perform(AbilitySystem &sys, Player &self, State &s,
                const Casting &cast) {
     const std::string name = noteName(cast.spell);
     sys.kitNote(self.id, "cast." + name);
-    sys.pressNote(self.id, cast.slot, name);
+    sys.pressNote(self.id, cast.slot, spellName(cast.spell));
     switch (cast.spell) {
     case ValthorSpell::AllBlowsAreMine:
       s.blowsMs = std::max(s.blowsMs, V::BLOWS_MS * cast.scale);
@@ -1053,7 +1068,8 @@ private:
       end(sys, self, r);
       return;
     }
-    const float missing = 1.0f - enemy->health / enemy->maxHealth;
+    const float before = enemy->health;
+    const float missing = 1.0f - before / enemy->maxHealth;
     sys.fxTether(enemy->x, enemy->y, r.x, r.y, V::RITUAL_TICK_MS + 60.0f,
                  VfxTheme::Blood);
     const float dealt = sys.damageEnemy(
@@ -1061,6 +1077,7 @@ private:
         (V::EXSANGUINATE_DAMAGE + V::EXSANGUINATE_DYING * missing) *
             r.strength(),
         DamageFlag::Dot | DamageFlag::Proc | DamageFlag::NoPoise);
+    notePart(sys, self, r.slot, r.spell, dealt, before);
     sys.kitNote(self.id, "damage.exsanguinate", dealt);
     sys.kitNote(self.id, kindOf(r) + "damage", dealt);
     const float life = dealt * V::EXSANGUINATE_HEAL;
@@ -1087,8 +1104,10 @@ private:
     sys.fxTether(r.x, r.y, x, y, 220.0f, VfxTheme::Shadow);
     sys.fxBurst(x, y, 40.0f + 80.0f * r.size, VfxTheme::Shadow);
     sys.fxRing(x, y, 40.0f + 80.0f * r.size, VfxTheme::Steel);
+    const float before = enemy->health;
     const float dealt =
         sys.damageEnemy(self.id, *enemy, V::HAND_DAMAGE * r.strength());
+    notePart(sys, self, r.slot, r.spell, dealt, before);
     sys.kitNote(self.id, kindOf(r) + "blows");
     sys.kitNote(self.id, "damage.hand", dealt);
     sys.kitNote(self.id, kindOf(r) + "damage", dealt);
@@ -1184,11 +1203,14 @@ private:
     }
     for (const auto &[id, amount] : blood) {
       Enemy *enemy = sys.findEnemy(id);
-      if (enemy && alive(*enemy) && amount > 0.0f)
-        sys.kitNote(self.id, "damage.bloodline",
-                    sys.damageEnemy(self.id, *enemy, amount,
-                                    DamageFlag::Dot | DamageFlag::Proc |
-                                        DamageFlag::NoPoise));
+      if (!enemy || !alive(*enemy) || amount <= 0.0f)
+        continue;
+      const float before = enemy->health;
+      const float dealt = sys.damageEnemy(
+          self.id, *enemy, amount,
+          DamageFlag::Dot | DamageFlag::Proc | DamageFlag::NoPoise);
+      notePart(sys, self, INVOKE, ValthorSpell::Bloodline, dealt, before);
+      sys.kitNote(self.id, "damage.bloodline", dealt);
     }
     // Who is branded and who is tied, for everyone to see.
     for (const auto &[id, left] : s.branded) {
