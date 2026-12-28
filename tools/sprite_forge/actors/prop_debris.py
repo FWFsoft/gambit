@@ -17,6 +17,10 @@ SET = [
     ("scenery/quaternius/space/Pickup_Crate.glb", 0.8, 35),
     ("scenery/quaternius/space/Roof_Antenna.glb", 1.4, 120, 80),
     ("scenery/quaternius/space/Solar_Panel_Structure.glb", 1.2, 200),
+    # Meshy draft props (art/models/scenery/meshy/), added as variants.
+    ("scenery/meshy/Crates.glb", 1.1, 20),
+    ("scenery/meshy/Barricade.glb", 1.3, 0),
+    ("scenery/meshy/WreckedHull.glb", 1.5, 150, 6),
 ]
 
 

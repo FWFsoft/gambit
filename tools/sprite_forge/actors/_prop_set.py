@@ -6,7 +6,8 @@ So a prop set is one model per frame: every model hangs on its own joint
 and each frame shows one of them (scale 1) with the rest hidden (scale 0).
 
 Each entry is (model file under art/models/, height in metres, yaw in
-degrees[, tilt in degrees, to knock a piece over]). Heights are real sizes from MAP_PIPELINE.md, "Biomes" and
+degrees[, tilt in degrees, to knock a piece over[, width scale, which
+replaces the set's `width` for that entry]]). Heights are real sizes from MAP_PIPELINE.md, "Biomes" and
 "Scale"; the map scales each placed prop again by 0.75 to 1.3.
 """
 
@@ -35,8 +36,9 @@ def _show(entries, i, shown, width=1.0):
     in MAP_PIPELINE.md) without changing its height."""
     yaw = entries[i][2]
     tilt = entries[i][3] if len(entries[i]) > 3 else 0
+    w = entries[i][4] if len(entries[i]) > 4 else width
     k = 1 if i == shown else 0
-    return (tilt, 0, yaw, k * width, k * width, k)
+    return (tilt, 0, yaw, k * w, k * w, k)
 
 
 def idle(entries, width=1.0):
