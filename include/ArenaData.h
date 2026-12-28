@@ -1604,6 +1604,29 @@ constexpr JudasPhase judasPhase(uint8_t kitMode) {
 }
 constexpr int judasSlot(uint8_t kitMode) { return kitMode >> 3; }
 
+// Valthor, the Sovereign (docs/design/valthor-kit.md; numbers in
+// include/config/ValthorConfig.h). Replicated: his sigils and the bits below
+// in kitMode, what Aegis has stored in kitMeter, the middle of his domain in
+// kitX and kitY and its radius in propX (0: none yet), the ms Regent has left
+// in propY with the ally who has the domain in linkId, and in kitDetail what
+// is left of The Spare.
+enum class ValthorSource : uint8_t { None, Iron, Blood, Abyss };
+constexpr int VALTHOR_SIGILS = 3;
+constexpr uint8_t VALTHOR_AEGIS_BIT = 0x40;      // the next hit is swallowed
+constexpr uint8_t VALTHOR_RETURNING_BIT = 0x80;  // his armor lies empty
+constexpr uint16_t VALTHOR_SPARE_USED_BIT = 0x01;    // his own second life
+constexpr uint16_t VALTHOR_PROMISE_USED_BIT = 0x02;  // an ally's
+constexpr uint16_t VALTHOR_PROMISED_BIT = 0x04;      // promised, not yet used
+// Two bits a sigil, oldest first.
+constexpr uint8_t valthorPackSigils(ValthorSource a, ValthorSource b,
+                                    ValthorSource c) {
+  return static_cast<uint8_t>(static_cast<int>(a) | static_cast<int>(b) << 2 |
+                              static_cast<int>(c) << 4);
+}
+constexpr ValthorSource valthorSigil(uint8_t kitMode, int i) {
+  return static_cast<ValthorSource>((kitMode >> (2 * i)) & 0x03);
+}
+
 // Wade, the Boxer (docs/design/wade-kit.md; numbers in
 // include/config/WadeConfig.h). Replicated: gas in resource (0-100),
 // momentum + 100 in kitMeter (0 back foot ... 200 on top), fatigue (0-1) in

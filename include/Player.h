@@ -158,6 +158,13 @@ struct Player : public Animatable {
   // from damage over time gets the same chance as one from a hit, once.
   bool deathSeen = false;
   bool godMode = false;
+  // Valthor's domain: while shelterMs runs this hero takes only shelterTaken
+  // of every hit, and nothing controls or moves them. His kit renews it every
+  // tick, for himself or for the ally he made Regent. Server only.
+  float shelterMs = 0.0f;
+  float shelterTaken = 1.0f;
+  uint32_t shelterBy = 0;
+  int shelterSlot = -1;
   // Times the threat this hero makes (issue #106): infusions and kits
   // raise it. The archetype's own multiplier comes on top.
   float threatBonus = 1.0f;

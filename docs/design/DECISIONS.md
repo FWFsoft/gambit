@@ -21,6 +21,47 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-28: Valthor's new art, and the decided half of his twelve-button kit
+- **Decision:** Noah's new splash art, pick icon and camp picture are in. At
+  the camp he stands on the relic, seen from behind, 470 units tall where the
+  seated heroes are 290 to 372. His four-button kit is gone; in its place are
+  the parts of the new one Noah has decided (`docs/design/valthor-kit.md`):
+  - **Q Iron, W Blood, E Abyss:** hits on his one target (30, 22 plus 12
+    healing, 34). Each leaves a sigil orbiting him, and he holds three.
+  - **Sovereign Domain (Shift+D):** in it he takes 35% of every hit and cannot
+    be controlled. Outside it he has 240 health and no Defender plate. It
+    walks with him between fights and stays put during one.
+  - **You Will Come to Me (Shift+Q):** a portal on the ground; every enemy on
+    it but a boss falls into the domain.
+  - **Aegis (Shift+W):** swallows the next hit whole and keeps its strength.
+  - **Regent (R):** an ally gets the domain and its protection for 10 s, and
+    every enemy in the fight on his screen is taunted to them. The relic's
+    face hangs over whoever has it.
+  - **The Spare:** his own second life, once a run, in the domain; and
+    (Shift+R) one for an ally for three sigils, returning them by what he
+    spent.
+  Invoke, Beacon, Scheme, Contingency and The Whisper are not built: they need
+  the list of ten spells, which Noah has not confirmed. So he is not on the
+  roster yet.
+- **Pillars:** Serves Comradery (Regent and The Spare make a crewmate the
+  hero), Creative Builds (what he spends decides how an ally returns) and
+  Clarity (sigils differ in shape as well as colour, the domain is drawn for
+  everyone). Trades against Clarity in one place: the relic is a floating mark
+  over the Regent, not worn on their shoulders as Noah wants. That needs its
+  own model, and Meshy credits.
+- **Why:** Noah's direction: a Doctor Doom who is a tank only where he rules.
+  Q W E hit one target, by the twelve-button targeting rule; only the portal
+  and the domain are areas. Regent leaves sleeping packs alone, although "all
+  on screen" was asked for: waking the next pull would punish the ally. With
+  no taunt but Regent's he may struggle to hold a pack. That is an open
+  question for Noah, not tuned around. All numbers are first guesses, and no
+  balance sim was run on half a kit.
+- **Status:** Built, needs review
+- **Where:** `src/ValthorKit.cpp`, `include/config/ValthorConfig.h`,
+  `tests/test_valthor_kit.cpp`, `src/AbilitySystem.cpp` (shelter,
+  `onAllyLethal`), `src/ArenaView.cpp`, `src/ArenaCrewHud.cpp`,
+  `assets/previews/Valthor.png`, `assets/home/`, `assets/ui/valthor_relic.png`
+
 ## 2026-12-27: One player save (profile.json) on desktop and in the browser
 - **Decision:** The client keeps the player's own progress in one versioned
   JSON file (`PlayerProfile`): whether they finished the opening tutorial

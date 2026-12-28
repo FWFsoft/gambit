@@ -955,6 +955,24 @@ std::string actionClip(const std::string& character, int slot,
         return "";
     }
   }
+  if (character == "Valthor") {
+    // The clips his sheet has, until his body is made again with the relic.
+    using S = Arena::AbilitySlot;
+    switch (static_cast<S>(slot)) {
+      case S::Primary:
+      case S::Secondary:  // Q, Iron
+        return "attack";
+      case S::Special:  // W, Blood
+      case S::ShiftW:   // Aegis
+        return "secondary";
+      case S::Mobility:  // E, Abyss
+      case S::ShiftD:    // the domain
+      case S::ShiftR:    // The Spare
+        return "special";
+      default:  // the portal, Regent
+        return "mobility";
+    }
+  }
   if (character == "Judas") {
     // Charging, the draw, the long sheathe, R and Unmoved play from his phase
     // (JUDAS_DOSSIER.md); these are the rest.
@@ -2451,6 +2469,43 @@ void ArenaView::drawGround(ImDrawList* dl) {
     if (!oval) layOnGround(dl, zoneFrom, centre.y);
   }
 
+  // Valthor's Sovereign Domain: an iron rim with teeth pointing in, over a
+  // blue-black floor. It is where he is a tank, so it is drawn for everyone,
+  // and it goes with whoever he made Regent.
+  for (const auto& [id, view] : arena->players()) {
+    (void)id;
+    const PlayerState& lord = view.state;
+    if (lord.characterId != Arena::CharacterId::Valthor ||
+        lord.health <= 0.0f || lord.propX <= 0.0f)
+      continue;
+    float x = lord.kitX, y = lord.kitY;
+    const auto regent = arena->players().find(lord.linkId);
+    if (lord.linkId != 0 && regent != arena->players().end() &&
+        regent->second.hasPosition) {
+      x = regent->second.x;
+      y = regent->second.y;
+    }
+    const ImVec2 centre = toScreen(x, y);
+    const float r = lord.propX;
+    if (!inView(centre, r, r, r, r)) continue;
+    const int from = dl->VtxBuffer.Size;
+    dl->AddCircleFilled(centre, r, IM_COL32(14, 20, 48, 62), 64);
+    dl->AddCircle(centre, r, IM_COL32(8, 6, 12, 210), 64, 7.0f);
+    dl->AddCircle(centre, r, IM_COL32(150, 134, 122, 215), 64, 2.5f);
+    constexpr int TEETH = 24;
+    for (int i = 0; i < TEETH; i++) {
+      const float a = i * 2.0f * PI / TEETH, half = 0.045f;
+      const float len = i % 3 == 0 ? 26.0f : 14.0f;
+      const auto at = [&](float angle, float reach) {
+        return ImVec2(centre.x + std::cos(angle) * reach,
+                      centre.y + std::sin(angle) * reach);
+      };
+      dl->AddTriangleFilled(at(a - half, r), at(a + half, r), at(a, r - len),
+                            IM_COL32(112, 98, 90, 205));
+    }
+    layOnGround(dl, from, centre.y);
+  }
+
   // Telegraphs: where an attack is about to land
   // (Fog of war: shown as soon as any part of the attack reaches into sight.)
   for (const ArenaClient::Fx& f : arena->effects()) {
@@ -3028,21 +3083,6 @@ void ArenaView::drawPlayer(ImDrawList* dl, const ArenaClient::PlayerView& view,
       dl->AddCircleFilled(orb, 5.0f, IM_COL32(195, 255, 226, 240));
     }
   }
-  if (state.characterId == Arena::CharacterId::Valthor && state.kitMode &&
-      state.health > 0.0f) {
-    const float half = state.resource * 0.5f;
-    ImVec2 left = toScreen(state.propX - state.kitY * half,
-                           state.propY + state.kitX * half);
-    ImVec2 right = toScreen(state.propX + state.kitY * half,
-                            state.propY - state.kitX * half);
-    const ImVec2 topLeft(left.x, left.y - 52.0f);
-    const ImVec2 topRight(right.x, right.y - 52.0f);
-    dl->AddQuadFilled(left, right, topRight, topLeft,
-                      IM_COL32(136, 188, 255, 92));
-    dl->AddQuad(left, right, topRight, topLeft, IM_COL32(213, 235, 255, 215),
-                2.0f);
-  }
-
   bool dead = (state.flags & PlayerFlags::Dead) != 0 || state.health <= 0.0f;
   bool hidden = (state.flags & PlayerFlags::Hidden) != 0;
   // El Presidente's Pesado is a W hold, but it is a run, not a charge.

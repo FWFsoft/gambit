@@ -131,6 +131,15 @@ class Kit {
     (void)self;
     return false;
   }
+  // A crewmate is about to die and their own kit did not stop it. Return
+  // true (with their health set) if this kit did: Valthor's Spare. Asked of
+  // every hero, alive or not.
+  virtual bool onAllyLethal(AbilitySystem& sys, Player& self, Player& ally) {
+    (void)sys;
+    (void)self;
+    (void)ally;
+    return false;
+  }
   virtual void onEnemyDiedNearby(AbilitySystem& sys, Player& self,
                                  const Enemy& enemy) {
     (void)sys;
@@ -308,6 +317,8 @@ std::unique_ptr<Kit> makeKit(uint32_t characterId);
 std::unique_ptr<Kit> makeWadeKit();
 // Judas, the Fallen Ronin (src/JudasKit.cpp, docs/design/JUDAS_DOSSIER.md).
 std::unique_ptr<Kit> makeJudasKit();
+// Valthor, the Sovereign (src/ValthorKit.cpp, docs/design/valthor-kit.md).
+std::unique_ptr<Kit> makeValthorKit();
 // MILES, the Hacker (src/MilesKit.cpp, docs/design/miles-kit.md).
 std::unique_ptr<Kit> makeMilesKit();
 
@@ -1010,6 +1021,8 @@ class AbilitySystem {
 
   void updatePlayer(Player& player, float dtMs);
   void settleDeath(Player& player);
+  // Another hero's kit stops this death (Kit::onAllyLethal).
+  bool savedByCrew(Player& player);
   // actionDtMs is dtMs less any hitstop: channels keep that rhythm.
   void updateAbilityInput(Player& player, float dtMs, float actionDtMs);
   // fromCast: the end of a cast (AbilityInfo::castMs), whose start already

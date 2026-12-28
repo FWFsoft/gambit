@@ -23,6 +23,8 @@ float preferredRange(uint32_t characterId) {
       return 60.0f;
     case Arena::CharacterId::Judas:
       return 110.0f;
+    case Arena::CharacterId::Valthor:
+      return 90.0f;
     case Arena::CharacterId::Nolan:
       return 70.0f;
     case Arena::CharacterId::Presidente:
@@ -234,6 +236,39 @@ bool tankGathering(const Player& me,
     if (cd <= 0.0f || cd > drag->cooldownMs - 1000.0f) return true;
   }
   return false;
+}
+
+// Valthor (twelve-slot, valthor-kit.md), a stand-in pilot until he is on the
+// roster: stay in the domain, turn Q W E, gather with the portal.
+void valthorInput(const Player& me, const Enemy& target,
+                  ClientInputPacket& input) {
+  constexpr uint8_t SHIFT = InputButtons::Mobility;
+  input.aimX = target.x;
+  input.aimY = target.y;
+  const bool home =
+      Ground::dist(me.kitX, me.kitY, me.x, me.y) <= me.propX * 0.8f;
+  uint8_t press = 0;
+  if (target.targetPlayerId != 0 && !home && slotReady(me, 13)) {
+    input.aimX = me.x;
+    input.aimY = me.y;
+    press = SHIFT | InputButtons::Flash;
+  } else if (target.targetPlayerId == me.id && me.health < me.maxHealth * 0.7f &&
+             slotReady(me, 6)) {
+    press = SHIFT | InputButtons::Secondary;
+  } else if (target.targetPlayerId != 0 && slotReady(me, 5) &&
+             Ground::dist(me.kitX, me.kitY, target.x, target.y) > me.propX) {
+    press = SHIFT | InputButtons::Special;
+  } else if (slotReady(me, 1)) {
+    using namespace Arena::Tuning;
+    const ValthorSource last = valthorSigil(me.kitMode, VALTHOR_SIGILS - 1);
+    press = last == ValthorSource::Iron    ? InputButtons::Secondary
+            : last == ValthorSource::Blood ? InputButtons::Core
+                                           : InputButtons::Special;
+  }
+  // A press is an edge: let the keys up for a tick between two.
+  if ((me.buttons & ~(SHIFT | InputButtons::Primary)) == 0) {
+    input.buttons |= press;
+  }
 }
 
 // Zephyr (twelve-slot, ZEPHYR_KIT.md): kick the hard casts, break the Brute
@@ -1554,6 +1589,8 @@ ClientInputPacket CrewPilot::drive(
       volgoreInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Zephyr && target) {
       zephyrInput(me, players, enemies, *target, input);
+    } else if (me.characterId == Arena::CharacterId::Valthor && target) {
+      valthorInput(me, *target, input);
     } else if (me.characterId == Arena::CharacterId::Mina && target) {
       minaInput(me, players, enemies, *target, input);
     } else if (me.characterId == Arena::CharacterId::Judas) {

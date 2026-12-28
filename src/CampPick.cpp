@@ -242,6 +242,8 @@ Text::Id lineFor(uint32_t hero) {
       return Text::Id::PickMina;
     case Arena::CharacterId::Wade:
       return Text::Id::PickWade;
+    case Arena::CharacterId::Valthor:
+      return Text::Id::PickValthor;
     case Arena::CharacterId::Judas:
       return Text::Id::PickJudas;
     case Arena::CharacterId::Zephyr:

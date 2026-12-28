@@ -7,7 +7,7 @@ string, edit `assets/text/en.txt` (keep every `{placeholder}`), then
 run `ctest -R Text`. Regenerate this sheet with
 `python3 tools/text/review_sheet.py`.
 
-**1223 strings, 153 flagged.**
+**1313 strings, 163 flagged.**
 
 | Key | Where it shows | Text | Flag |
 |---|---|---|---|
@@ -169,17 +169,40 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.lilith.ability2.desc` | Character select sheet, action bar tooltips | Bond to an ally to share received healing. Recast to Corrupt foes along the bond and break it. |  |
 | `kit.lilith.ability3.name` | Character select sheet, action bar tooltips | Veil of Night |  |
 | `kit.lilith.ability3.desc` | Character select sheet, action bar tooltips | Move unseen and untargetable, leaving a trail that hides allies and Slows foes. Grant Mend when you reappear. |  |
-| `kit.miles.title` | Character select sheet, action bar tooltips | the Overmind |  |
-| `kit.miles.passive.name` | Character select sheet, action bar tooltips | Overclock |  |
-| `kit.miles.passive.desc` | Character select sheet, action bar tooltips | Mend heals faster near MILES. |  |
-| `kit.miles.ability0.name` | Character select sheet, action bar tooltips | White Hat / Black Hat |  |
-| `kit.miles.ability0.desc` | Character select sheet, action bar tooltips | Inhabit an enemy to Confuse it, or an ally to heal and cleanse them. Press primary again to leave. |  |
-| `kit.miles.ability1.name` | Character select sheet, action bar tooltips | Exploit |  |
-| `kit.miles.ability1.desc` | Character select sheet, action bar tooltips | Heal an ally or yourself and grant Haste and Mend. Hold for more. |  |
-| `kit.miles.ability2.name` | Character select sheet, action bar tooltips | Man-in-the-Middle |  |
-| `kit.miles.ability2.desc` | Character select sheet, action bar tooltips | Gain Resonance and double an ally's Mend and Haste. Resonance broadens the next effect copy. |  |
-| `kit.miles.ability3.name` | Character select sheet, action bar tooltips | XSS |  |
-| `kit.miles.ability3.desc` | Character select sheet, action bar tooltips | Teleport to the ally nearest your cursor, anywhere on the map. |  |
+| `kit.miles.title` | Character select sheet, action bar tooltips | the Hacker |  |
+| `kit.miles.passive.name` | Character select sheet, action bar tooltips | Flow State |  |
+| `kit.miles.passive.desc` | Character select sheet, action bar tooltips | Type without mistakes to build a streak. Every 10 clean keys make each keystroke 5% stronger, up to 25%. A typo resets it, and so does pressing Q and typing something else. | Number in the text, not filled from the code. |
+| `kit.miles.ability0.name` | Character select sheet, action bar tooltips | ping |  |
+| `kit.miles.ability0.desc` | Character select sheet, action bar tooltips | Right-click an enemy for a little damage, or an ally for a small heal. Keeps Flow State from fading. The last enemy you pinged is ready on F. |  |
+| `kit.miles.ability1.name` | Character select sheet, action bar tooltips | save |  |
+| `kit.miles.ability1.desc` | Character select sheet, action bar tooltips | Every correct key heals an ally a little, anywhere. Enter: a big heal. |  |
+| `kit.miles.ability2.name` | Character select sheet, action bar tooltips | patch |  |
+| `kit.miles.ability2.desc` | Character select sheet, action bar tooltips | Every correct key shields a nearby ally. Enter: a firewall that eats their next big hit. |  |
+| `kit.miles.ability3.name` | Character select sheet, action bar tooltips | kill |  |
+| `kit.miles.ability3.desc` | Character select sheet, action bar tooltips | Every correct key runs an ally's debuff down and heals a little. Enter: removes a debuff. |  |
+| `kit.miles.ability5.name` | Character select sheet, action bar tooltips | -f force |  |
+| `kit.miles.ability5.desc` | Character select sheet, action bar tooltips | Your next command does more. |  |
+| `kit.miles.ability5.short` | Character select sheet, action bar tooltips | -f |  |
+| `kit.miles.ability6.name` | Character select sheet, action bar tooltips | -r recursive |  |
+| `kit.miles.ability6.desc` | Character select sheet, action bar tooltips | Your next command also reaches others near its target. |  |
+| `kit.miles.ability6.short` | Character select sheet, action bar tooltips | -r |  |
+| `kit.miles.ability7.name` | Character select sheet, action bar tooltips | -l loop |  |
+| `kit.miles.ability7.desc` | Character select sheet, action bar tooltips | Your next command runs again 4 seconds later. | Number in the text, not filled from the code. |
+| `kit.miles.ability7.short` | Character select sheet, action bar tooltips | -l |  |
+| `kit.miles.ability8.name` | Character select sheet, action bar tooltips | Lock In |  |
+| `kit.miles.ability8.desc` | Character select sheet, action bar tooltips | For 8 seconds every key you press heals every ally. Commands run the moment they are typed and have no cooldowns. Up brings back your last line, / searches older ones. | Number in the text, not filled from the code. |
+| `kit.miles.ability10.name` | Character select sheet, action bar tooltips | ssh |  |
+| `kit.miles.ability10.desc` | Character select sheet, action bar tooltips | Every correct key speeds up you and a nearby ally. Enter: teleport to them. |  |
+| `kit.miles.ability11.name` | Character select sheet, action bar tooltips | breach |  |
+| `kit.miles.ability11.desc` | Character select sheet, action bar tooltips | Every correct key damages a nearby enemy and cracks its defenses. Enter: the crew deals much more damage to it. While it cools down, ddos is a burst of damage with no cooldown. |  |
+| `kit.miles.ability12.name` | Character select sheet, action bar tooltips | sudo |  |
+| `kit.miles.ability12.desc` | Character select sheet, action bar tooltips | Your next command runs even if it is on cooldown. |  |
+| `kit.miles.ability13.name` | Character select sheet, action bar tooltips | -b logic bomb |  |
+| `kit.miles.ability13.desc` | Character select sheet, action bar tooltips | Your next command also blasts the enemies around its target. |  |
+| `kit.miles.ability13.short` | Character select sheet, action bar tooltips | -b |  |
+| `kit.miles.ability14.name` | Character select sheet, action bar tooltips | \| pipe |  |
+| `kit.miles.ability14.desc` | Character select sheet, action bar tooltips | Run a second command with the same Enter. |  |
+| `kit.miles.ability14.short` | Character select sheet, action bar tooltips | \| |  |
 | `kit.mina.title` | Character select sheet, action bar tooltips | the Professional |  |
 | `kit.mina.passive.name` | Character select sheet, action bar tooltips | Not the Goalie |  |
 | `kit.mina.passive.desc` | Character select sheet, action bar tooltips | Explosions going off near Mina grant her +1 Fortified. | Number in the text, not filled from the code. |
@@ -298,16 +321,29 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.suds.ability3.name` | Character select sheet, action bar tooltips | What's In This Stuff? |  |
 | `kit.suds.ability3.desc` | Character select sheet, action bar tooltips | Double Guard and Wound stacks nearby. Allies gain Fortified, enemies gain Weakened. |  |
 | `kit.valthor.title` | Character select sheet, action bar tooltips | the Sovereign |  |
-| `kit.valthor.passive.name` | Character select sheet, action bar tooltips | Dreadnaught |  |
-| `kit.valthor.passive.desc` | Character select sheet, action bar tooltips | Automatically purify Vulnerable. |  |
-| `kit.valthor.ability0.name` | Character select sheet, action bar tooltips | Dominion Pulse |  |
-| `kit.valthor.ability0.desc` | Character select sheet, action bar tooltips | Pulse beneath the target's feet, damaging foes and shielding allies. |  |
-| `kit.valthor.ability1.name` | Character select sheet, action bar tooltips | Aegis of Retribution |  |
-| `kit.valthor.ability1.desc` | Character select sheet, action bar tooltips | Hold for a wider, stronger barrier. It advances, reflects absorbed damage, and travels to the edge of your domain when cast inside. |  |
-| `kit.valthor.ability2.name` | Character select sheet, action bar tooltips | Sovereign Domain |  |
-| `kit.valthor.ability2.desc` | Character select sheet, action bar tooltips | Place a lasting domain at the cursor. It taunts foes, fortifies and heals you, and marks attackers with Vulnerable. |  |
-| `kit.valthor.ability3.name` | Character select sheet, action bar tooltips | Judgment of the Sovereign |  |
-| `kit.valthor.ability3.desc` | Character select sheet, action bar tooltips | Stun foes in your domain or affected by Vulnerable anywhere. |  |
+| `kit.valthor.passive.name` | Character select sheet, action bar tooltips | The Spare |  |
+| `kit.valthor.passive.desc` | Character select sheet, action bar tooltips | Once a run, a killing blow only empties your armor. You step out of a portal in your domain. |  |
+| `kit.valthor.ability0.name` | Character select sheet, action bar tooltips | Iron Fist |  |
+| `kit.valthor.ability0.desc` | Character select sheet, action bar tooltips | A slow, crushing blow. |  |
+| `kit.valthor.ability1.name` | Character select sheet, action bar tooltips | Iron |  |
+| `kit.valthor.ability1.desc` | Character select sheet, action bar tooltips | A crushing gauntlet blast at your target. Leaves an Iron sigil orbiting you. You hold three. |  |
+| `kit.valthor.ability2.name` | Character select sheet, action bar tooltips | Blood |  |
+| `kit.valthor.ability2.desc` | Character select sheet, action bar tooltips | Drain life from your target. Leaves a Blood sigil orbiting you. |  |
+| `kit.valthor.ability3.name` | Character select sheet, action bar tooltips | Abyss |  |
+| `kit.valthor.ability3.desc` | Character select sheet, action bar tooltips | Lash your target from the void. Leaves an Abyss sigil orbiting you. |  |
+| `kit.valthor.ability5.name` | Character select sheet, action bar tooltips | You Will Come to Me |  |
+| `kit.valthor.ability5.short` | Character select sheet, action bar tooltips | Portal |  |
+| `kit.valthor.ability5.desc` | Character select sheet, action bar tooltips | Open a portal on the ground. Every enemy standing on it falls out of the air into your domain. |  |
+| `kit.valthor.ability6.name` | Character select sheet, action bar tooltips | Aegis |  |
+| `kit.valthor.ability6.desc` | Character select sheet, action bar tooltips | Swallow the next hit whole. Its strength is kept for your next spell. |  |
+| `kit.valthor.ability8.name` | Character select sheet, action bar tooltips | Regent |  |
+| `kit.valthor.ability8.desc` | Character select sheet, action bar tooltips | Make an ally the tank. Your domain and all its protection go to them, and every enemy in the fight turns on them. |  |
+| `kit.valthor.ability12.name` | Character select sheet, action bar tooltips | The Spare |  |
+| `kit.valthor.ability12.short` | Character select sheet, action bar tooltips | Spare |  |
+| `kit.valthor.ability12.desc` | Character select sheet, action bar tooltips | Spend three sigils to promise an ally a second life, once a run. Mostly Iron: a huge, brief shield. Mostly Blood: full health that drains away. Mostly Abyss: a quarter of their health and more damage. |  |
+| `kit.valthor.ability13.name` | Character select sheet, action bar tooltips | Sovereign Domain |  |
+| `kit.valthor.ability13.short` | Character select sheet, action bar tooltips | Domain |  |
+| `kit.valthor.ability13.desc` | Character select sheet, action bar tooltips | Send your domain to a new spot. Inside it you take far less damage and nothing can stop you. Outside it you take hits like anyone else. |  |
 | `kit.volgore.title` | Character select sheet, action bar tooltips | the Berserker |  |
 | `kit.volgore.passive.name` | Character select sheet, action bar tooltips | Pain into Fury |  |
 | `kit.volgore.passive.desc` | Character select sheet, action bar tooltips | As your health falls, your damage increases by up to 120%, your attack speed increases by up to 50% (your hits hold for less), and your abilities' Reach extends. | Number in the text, not filled from the code. |
@@ -344,7 +380,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.volgore.ability14.short` | Character select sheet, action bar tooltips | Open Veins |  |
 | `kit.wade.title` | Character select sheet, action bar tooltips | the Old Head |  |
 | `kit.wade.passive.name` | Character select sheet, action bar tooltips | Beat the Count |  |
-| `kit.wade.passive.desc` | Character select sheet, action bar tooltips | A lethal hit knocks you down instead. The ref counts to 9, faster for every ally near you, and you get up with 40% health, full gas and the momentum. Once every 180 sec. Punches spend gas. A long round tires you: after 30 sec of fighting, gas comes back slower, punches lose snap and you take more damage. Every punch needs a target. Landing punches and combinations puts you on top; taking hits puts you on the back foot. | Number in the text, not filled from the code. Long tooltip (407 chars). |
+| `kit.wade.passive.desc` | Character select sheet, action bar tooltips | A lethal hit knocks you down instead. The ref counts to 9, faster for every ally near you, and you get up with 40% health, full gas and the momentum. Once every 180 sec. Punches spend gas. A long round tires you: after 30 sec of fighting, gas comes back slower, punches lose snap and you take more damage. Every punch needs a target. Landing punches and combinations puts you on top; taking hits puts you on the back foot. | Number in the text, not filled from the code. Long tooltip (422 chars). |
 | `kit.wade.ability0.name` | Character select sheet, action bar tooltips | Pawing Jab |  |
 | `kit.wade.ability0.desc` | Character select sheet, action bar tooltips | A light jab that costs no gas, so a tired Wade can still keep them honest. Never part of a combination, and never breaks one. |  |
 | `kit.wade.ability1.name` | Character select sheet, action bar tooltips | Jab |  |
@@ -373,6 +409,35 @@ run `ctest -R Text`. Regenerate this sheet with
 | `kit.wade.ability14.name` | Character select sheet, action bar tooltips | Go to the Corner |  |
 | `kit.wade.ability14.desc` | Character select sheet, action bar tooltips | Sit on your stool for 4 sec: gas back, fatigue cleared, the round ends and the momentum resets to even. Each hit costs you a tick. The corner offers three calls for the next round: take one with Q, W or E. Then the bell, and a burst of speed. | Number in the text, not filled from the code. Long tooltip (242 chars). |
 | `kit.wade.ability14.short` | Character select sheet, action bar tooltips | Corner |  |
+| `kit.judas.title` | Character select sheet, action bar tooltips | the Fallen Ronin |  |
+| `kit.judas.passive.name` | Character select sheet, action bar tooltips | Art of the Draw |  |
+| `kit.judas.passive.desc` | Character select sheet, action bar tooltips | Press a technique to prepare it, then Q to draw. Early or in the golden window you cut with the Owl blade: direct damage, and a golden draw gives Mastery (6% sword damage, up to 5). After the window the Dark blade leaves Rot. Let it finish for the most Rot and a long sheathe: on the click, every wound on the enemies you struck pays out at once, your allies' too. | Number in the text, not filled from the code. Long tooltip (364 chars). |
+| `kit.judas.ability0.name` | Character select sheet, action bar tooltips | Hilt Strike |  |
+| `kit.judas.ability0.desc` | Character select sheet, action bar tooltips | Between techniques, strike with the hilt or the sheathed sword. |  |
+| `kit.judas.ability1.name` | Character select sheet, action bar tooltips | Draw |  |
+| `kit.judas.ability1.desc` | Character select sheet, action bar tooltips | Slash in a line with the Owl blade. While preparing a technique, release it instead. |  |
+| `kit.judas.ability2.name` | Character select sheet, action bar tooltips | Crescent |  |
+| `kit.judas.ability2.desc` | Character select sheet, action bar tooltips | Prepare a wide crescent that cuts every enemy in its path. Q draws early. |  |
+| `kit.judas.ability3.name` | Character select sheet, action bar tooltips | Crosscut |  |
+| `kit.judas.ability3.desc` | Character select sheet, action bar tooltips | Prepare a cut through one enemy's wounds: they last 3 sec longer, then the cut lands. Q draws early. | Number in the text, not filled from the code. |
+| `kit.judas.ability5.name` | Character select sheet, action bar tooltips | Parting Heaven |  |
+| `kit.judas.ability5.desc` | Character select sheet, action bar tooltips | Prepare a wide sweep that destroys enemy projectiles in front of you, for you and your allies. Q draws early. |  |
+| `kit.judas.ability6.name` | Character select sheet, action bar tooltips | Eight Ways |  |
+| `kit.judas.ability6.desc` | Character select sheet, action bar tooltips | Eight Directions: prepare a cut all around you. Fully prepared, it cashes in the wounds of everyone it hits. Q draws early. |  |
+| `kit.judas.ability7.name` | Character select sheet, action bar tooltips | Inherit |  |
+| `kit.judas.ability7.desc` | Character select sheet, action bar tooltips | Mark an enemy for 12 sec. When it dies, the damage its wounds had left passes to up to 4 enemies near it. | Number in the text, not filled from the code. |
+| `kit.judas.ability8.name` | Character select sheet, action bar tooltips | Silence |  |
+| `kit.judas.ability8.desc` | Character select sheet, action bar tooltips | Draw the Dark blade and clean it. For 4 sec enemies near you gather Rot and their wounds last longer. When you sheathe it, every wound on them pays out at once. | Number in the text, not filled from the code. |
+| `kit.judas.ability10.name` | Character select sheet, action bar tooltips | Passing Cut |  |
+| `kit.judas.ability10.desc` | Character select sheet, action bar tooltips | Prepare a dash through an enemy, always the same distance, cutting everyone on the way. Q draws early. 3 charges. | Number in the text, not filled from the code. |
+| `kit.judas.ability11.name` | Character select sheet, action bar tooltips | Sever |  |
+| `kit.judas.ability11.desc` | Character select sheet, action bar tooltips | Prepare a heavy narrow cut: full damage to the first enemy, half to those behind. Q draws early. |  |
+| `kit.judas.ability12.name` | Character select sheet, action bar tooltips | Unmoved |  |
+| `kit.judas.ability12.desc` | Character select sheet, action bar tooltips | Stand your ground for 1.5 sec: you cannot walk and take 60% less damage. Then strike everyone around you, harder for every hit you stood through. | Number in the text, not filled from the code. |
+| `kit.judas.ability13.name` | Character select sheet, action bar tooltips | Drift |  |
+| `kit.judas.ability13.desc` | Character select sheet, action bar tooltips | Glide a short way toward the cursor. It does not interrupt a preparation or a sheathe. |  |
+| `kit.judas.ability14.name` | Character select sheet, action bar tooltips | Still Water |  |
+| `kit.judas.ability14.desc` | Character select sheet, action bar tooltips | Only while preparing. Parry the next hit within 0.4 sec: you take no damage, your technique is drawn as if golden, and you gain Mastery. | Number in the text, not filled from the code. |
 | `kit.zephyr.title` | Character select sheet, action bar tooltips | the Galewalker |  |
 | `kit.zephyr.passive.name` | Character select sheet, action bar tooltips | Tailwind |  |
 | `kit.zephyr.passive.desc` | Character select sheet, action bar tooltips | Spending Static with Squall gives you and allies near you Tailwind: Haste, a stack per 2 Static spent, up to 5. It fades a stack at a time 10 sec after your last Squall. Each Static you hold also speeds your casts. Breaking an enemy that is still Off Balance Shatters it: a burst around it, and every enemy it hits is open to Strikers for 2 sec. | Number in the text, not filled from the code. Long tooltip (345 chars). |
@@ -721,6 +786,7 @@ run `ctest -R Text`. Regenerate this sheet with
 | `float.cant_cast` | Floating text over the world | CAN'T CAST |  |
 | `hud.target.elite_name` | Target plate | Elite {name} |  |
 | `hud.target.tank_dummy` | Target plate | Tank Dummy |  |
+| `hud.target.worn_down` | Target plate | Worn Down |  |
 | `hud.target.training_dummy` | Target plate | Training Dummy |  |
 | `hud.target.crewmate` | Target plate | Crewmate |  |
 | `hud.aggro.idle` | Target plate: who the enemy is on | IDLE |  |
@@ -745,6 +811,10 @@ run `ctest -R Text`. Regenerate this sheet with
 | `hud.bar.no_core` | Action bar and own health bar | no core | Lower case, unlike the other slot labels. |
 | `hud.bar.vent` | Action bar and own health bar | VENT |  |
 | `hud.bar.legs` | Action bar and own health bar | legs | Unclear: lower-case 'legs' on Jeff's slot (it stands him up). |
+| `hud.miles.flow` | ? | Flow {keys}  +{percent}% |  |
+| `hud.miles.lock_in` | ? | LOCKED IN {seconds}s |  |
+| `hud.miles.restore_wait` | ? | restore in {seconds}s |  |
+| `hud.miles.restore_ready` | ? | restore ready |  |
 | `hud.wade.round` | ? | Round {round} |  |
 | `hud.wade.gas` | ? | Gas {gas} |  |
 | `hud.wade.on_top` | ? | ON TOP |  |
@@ -1069,6 +1139,8 @@ run `ctest -R Text`. Regenerate this sheet with
 | `menu.charsel.role_your_pick` | Character select | Your pick |  |
 | `menu.charsel.role_cpu` | Character select | CPU |  |
 | `menu.charsel.role_row` | Character select | {role}  \|  {who} |  |
+| `menu.charsel.keyboard_short` | Character select | Keys |  |
+| `menu.charsel.keyboard_only` | Character select | Keyboard only |  |
 | `menu.charsel.archetype_taken` | Character select | Archetype taken |  |
 | `menu.charsel.kit_in_development` | Character select | Kit in development |  |
 | `menu.charsel.stats` | Character select | Health {health}   Speed {speed} |  |
@@ -1098,17 +1170,33 @@ run `ctest -R Text`. Regenerate this sheet with
 | `menu.main.abandon` | Main menu | Abandon |  |
 | `menu.main.settings` | Main menu | Settings |  |
 | `menu.main.quit` | Main menu | Quit |  |
+| `menu.home.game_name` | ? | BLUE ZONE |  |
+| `menu.home.here` | ? | Home |  |
+| `menu.home.dungeon` | ? | Instance 0 |  |
+| `menu.home.change_hero` | ? | Change hero |  |
+| `menu.home.needs_keyboard` | ? | {hero} needs a keyboard. Change hero to play with a controller. |  |
+| `menu.home.cpu` | ? | CPU |  |
+| `menu.home.later` | ? | {modes}: coming later. |  |
 | `menu.home.play` | ? | Play |  |
-| `menu.home.play_hint` | ? | Play with others. |  |
 | `menu.home.solo` | ? | Solo with AI |  |
-| `menu.home.solo_hint` | ? | Run Instance 0 on this machine with CPU heroes. |  |
+| `menu.home.solo_hint` | ? | Fight down through Instance 0 with a CPU crew. |  |
 | `menu.home.solo_failed` | ? | Could not start a solo run. |  |
 | `menu.home.heroes` | ? | Heroes |  |
-| `menu.home.heroes_hint` | ? | Buttons, suit and story. |  |
-| `menu.home.settings_hint` | ? | Audio, controls and display. |  |
 | `menu.home.shop` | ? | Shop |  |
-| `menu.home.shop_hint` | ? | Coming later. |  |
+| `menu.home.shop_hint` | ? | coming later |  |
 | `menu.home.back` | ? | Back |  |
+| `menu.pick.role` | ? | Choose your role |  |
+| `menu.pick.hero` | ? | Choose your hero |  |
+| `menu.pick.choose` | ? | Choose |  |
+| `menu.pick.abilities` | ? | See all abilities |  |
+| `menu.pick.isaac` | ? | Healing past full fills your lantern, and Kindle spends it. |  |
+| `menu.pick.miles` | ? | You type your abilities. Every clean streak makes them stronger. |  |
+| `menu.pick.valthor` | ? | Hold your domain and nothing moves you. Then hand the danger to a friend. |  |
+| `menu.pick.volgore` | ? | The more you are hurt, the harder and faster your blows land. |  |
+| `menu.pick.mina` | ? | Explosions near you make you tougher, so stay close to the blast. |  |
+| `menu.pick.wade` | ? | A lethal hit only knocks you down. Beat the count and get back up. |  |
+| `menu.pick.judas` | ? | Prepare a technique, then draw. Strike in the golden window for Mastery. |  |
+| `menu.pick.zephyr` | ? | Spend Static with Squall to speed up the crew around you. |  |
 | `heroes.buttons` | ? | Buttons |  |
 | `heroes.row_plain` | ? | Plain keys |  |
 | `heroes.row_shift_key` | ? | With Shift held |  |
@@ -1121,11 +1209,9 @@ run `ctest -R Text`. Regenerate this sheet with
 | `heroes.story_none` | ? | No story yet. |  |
 | `heroes.none` | ? | No heroes yet. |  |
 | `heroes.scroll` | ? | Scroll: mouse wheel, Page Up and Down, LB and RB. |  |
-| `menu.lobby.title` | ? | Pick a mode |  |
 | `menu.lobby.you` | ? | You |  |
 | `menu.lobby.player` | ? | Player {number} |  |
 | `menu.lobby.open` | ? | Open |  |
-| `menu.lobby.unused` | ? | Not in this mode |  |
 | `menu.lobby.training` | ? | Training |  |
 | `menu.lobby.training_hint` | ? | Practice on dummies. Just you. |  |
 | `menu.lobby.tutorial` | ? | Tutorial |  |
@@ -1165,11 +1251,15 @@ run `ctest -R Text`. Regenerate this sheet with
 | `menu.settings.fullscreen` | Settings window | Full screen (Alt+Enter) |  |
 | `menu.settings.fullscreen_tip` | Settings window | Borderless, at your desktop's size. The picture keeps its shape: a wider screen gets bars at the sides, not a wider view. While you play with the camera unlocked the cursor stays in the window so the edges can scroll it; Alt+Tab or a menu lets it go. |  |
 | `menu.settings.nameplates` | Settings window | Nameplates (Z) |  |
+| `menu.settings.terminal_cancel` | Settings window | MILES: right-click cancels the line |  |
+| `menu.settings.terminal_cancel_tip` | Settings window | Off: a right-click does nothing while MILES is typing. Esc always cancels. |  |
 | `menu.settings.nameplates_tip` | Settings window | Health bars and names over heads. Casts, warnings and damage numbers always show. |  |
+| `menu.settings.replay_intro` | Settings window | Replay the intro next launch |  |
+| `menu.settings.replay_intro_tip` | Settings window | Forgets that you finished the tutorial, so the game opens on the title next time. Nothing else is reset. (Greyed out until you have finished it.) |  |
 | `menu.settings.direct` | Settings window | Direct |  |
 | `menu.settings.host` | Settings window | Host address |  |
 | `menu.settings.host_hint` | Settings window | 100.64.0.10 or my-host |  |
-| `menu.settings.host_tip` | Settings window | The host Direct joins in the lobby. An address like 100.64.0.10, or a name like my-host. Add :port if it is not 1234. |  |
+| `menu.settings.host_tip` | Settings window | The host Direct joins. An address like 100.64.0.10, or a name like my-host. Add :port if it is not 1234. |  |
 | `menu.settings.host_bad` | Settings window | Not an address. Use 100.64.0.10 or my-host. |  |
 | `menu.settings.host_pad` | Settings window | Type this with a keyboard. |  |
 | `menu.settings.done` | Settings window | Done |  |

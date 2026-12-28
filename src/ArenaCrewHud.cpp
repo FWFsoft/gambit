@@ -680,6 +680,70 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
     }
   }
 
+  // Valthor (docs/design/valthor-kit.md), for everyone: his sigils turning
+  // around him, Aegis up, and the relic over the ally he made Regent. A shape
+  // for each source, so they do not rest on colour: a block, a drop, a star.
+  for (const auto& [id, view] : arena->players()) {
+    const PlayerState& lord = view.state;
+    if (lord.characterId != Arena::CharacterId::Valthor || lord.health <= 0.0f)
+      continue;
+    using namespace Arena::Tuning;
+    float fx = lord.x, fy = lord.y;
+    positionOf(id, fx, fy);
+    if (inSight(fx, fy) && !(lord.kitMode & VALTHOR_RETURNING_BIT)) {
+      const ImVec2 feet = toScreen(fx, fy);
+      const ImVec2 mid(feet.x, feet.y - heightOf(lord.characterId) * 0.55f);
+      if (lord.kitMode & VALTHOR_AEGIS_BIT) {
+        const ImVec2 r(34.0f, heightOf(lord.characterId) * 0.62f);
+        dl->AddEllipse(mid, r, IM_COL32(8, 6, 12, 200), 0.0f, 32, 5.0f);
+        dl->AddEllipse(mid, r, IM_COL32(214, 206, 196, 235), 0.0f, 32, 2.0f);
+      }
+      for (int i = 0; i < VALTHOR_SIGILS; i++) {
+        const ValthorSource source = valthorSigil(lord.kitMode, i);
+        if (source == ValthorSource::None) continue;
+        const float a = timeSeconds * 1.3f + i * 2.0944f;
+        const ImVec2 c(mid.x + std::cos(a) * 46.0f,
+                       mid.y + std::sin(a) * 15.0f);
+        dl->AddCircleFilled(c, 12.0f, IM_COL32(8, 6, 12, 225));
+        if (source == ValthorSource::Iron) {
+          dl->AddCircle(c, 11.0f, IM_COL32(176, 170, 166, 255), 0, 2.0f);
+          dl->AddRectFilled(ImVec2(c.x - 5.0f, c.y - 5.0f),
+                            ImVec2(c.x + 5.0f, c.y + 5.0f),
+                            IM_COL32(204, 198, 192, 255), 1.0f);
+        } else if (source == ValthorSource::Blood) {
+          const ImU32 red = IM_COL32(178, 26, 44, 255);
+          dl->AddCircle(c, 11.0f, red, 0, 2.0f);
+          dl->AddCircleFilled(ImVec2(c.x, c.y + 2.0f), 4.5f, red);
+          dl->AddTriangleFilled(ImVec2(c.x, c.y - 8.0f),
+                                ImVec2(c.x + 4.0f, c.y + 0.5f),
+                                ImVec2(c.x - 4.0f, c.y + 0.5f), red);
+        } else {
+          const ImU32 star = IM_COL32(150, 186, 255, 255);
+          dl->AddCircle(c, 11.0f, IM_COL32(64, 92, 190, 255), 0, 2.0f);
+          dl->AddQuadFilled(ImVec2(c.x, c.y - 8.0f), ImVec2(c.x + 2.0f, c.y),
+                            ImVec2(c.x, c.y + 8.0f), ImVec2(c.x - 2.0f, c.y),
+                            star);
+          dl->AddQuadFilled(ImVec2(c.x - 8.0f, c.y), ImVec2(c.x, c.y - 2.0f),
+                            ImVec2(c.x + 8.0f, c.y), ImVec2(c.x, c.y + 2.0f),
+                            star);
+        }
+      }
+    }
+    const auto regent = arena->players().find(lord.linkId);
+    if (lord.linkId == 0 || regent == arena->players().end()) continue;
+    float rx = regent->second.state.x, ry = regent->second.state.y;
+    positionOf(regent->first, rx, ry);
+    const Texture* relic =
+        TextureManager::instance().get("assets/ui/valthor_relic.png");
+    if (!relic || !inSight(rx, ry)) continue;
+    const ImVec2 feet = toScreen(rx, ry);
+    const ImVec2 c(feet.x, feet.y - heightOf(regent->second.state.characterId) -
+                               44.0f + 2.0f * std::sin(timeSeconds * 2.0f));
+    dl->AddImage(static_cast<ImTextureID>(relic->getID()),
+                 ImVec2(c.x - 34.0f, c.y - 25.0f),
+                 ImVec2(c.x + 34.0f, c.y + 25.0f));
+  }
+
   // Wade (docs/design/wade-kit.md), for everyone: down and counting (the
   // ref's number over him, big, so the crew comes to shout him up), on the
   // stool (the bucket's ring), and on top (a gold ring at his feet).

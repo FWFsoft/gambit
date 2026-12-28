@@ -12,6 +12,7 @@
 #include "TalentTuning.h"
 #include "Text.h"
 #include "config/JudasConfig.h"
+#include "config/ValthorConfig.h"
 #include "config/MilesConfig.h"
 #include "config/WadeConfig.h"
 
@@ -847,23 +848,45 @@ static const KitInfo KITS[] = {
          {"kit.fagan.ability3.name", "kit.fagan.ability3.desc", 6000.0f,
           AbilityMode::Tap, 0.0f},
      }},
+    // Twelve-slot (docs/design/valthor-kit.md): the Sovereign. Numbers in
+    // include/config/ValthorConfig.h. Invoke (F), Beacon (D), Scheme and
+    // Contingency (Shift+E, Shift+F) wait for the list of ten spells.
     {CharacterId::Valthor,
      "Valthor",
      "kit.valthor.title",
      Archetype::Defender,
-     340.0f,
+     Config::Valthor::MAX_HEALTH,
      218.0f,
      "kit.valthor.passive.name",
      "kit.valthor.passive.desc",
      {
-         {"kit.valthor.ability0.name", "kit.valthor.ability0.desc", 850.0f,
-          AbilityMode::Tap, 0.0f},
-         {"kit.valthor.ability1.name", "kit.valthor.ability1.desc", 7000.0f,
-          AbilityMode::Charge, 1300.0f},
-         {"kit.valthor.ability2.name", "kit.valthor.ability2.desc", 10000.0f,
-          AbilityMode::Tap, 0.0f},
-         {"kit.valthor.ability3.name", "kit.valthor.ability3.desc", 13500.0f,
-          AbilityMode::Tap, 0.0f},
+         {"kit.valthor.ability0.name", "kit.valthor.ability0.desc", Config::Valthor::FIST_SWING_MS,
+          AbilityMode::Tap, 0.0f, nullptr, false},
+         {"kit.valthor.ability1.name", "kit.valthor.ability1.desc", 0.0f,
+          AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.valthor.ability2.name", "kit.valthor.ability2.desc", 0.0f,
+          AbilityMode::Tap, 0.0f, nullptr, true},
+         {"kit.valthor.ability3.name", "kit.valthor.ability3.desc", 0.0f,
+          AbilityMode::Tap, 0.0f, nullptr, true},
+     },
+     true,
+     {
+         {},  // 4: the infusion core (not keyed on this layout yet)
+         {"kit.valthor.ability5.name", "kit.valthor.ability5.desc", Config::Valthor::PORTAL_COOLDOWN_MS,
+          AbilityMode::Tap, 0.0f, "kit.valthor.ability5.short", true},
+         {"kit.valthor.ability6.name", "kit.valthor.ability6.desc", Config::Valthor::AEGIS_COOLDOWN_MS,
+          AbilityMode::Tap, 0.0f, nullptr, false},
+         {},  // 7: Scheme
+         {"kit.valthor.ability8.name", "kit.valthor.ability8.desc", Config::Valthor::REGENT_COOLDOWN_MS,
+          AbilityMode::Tap, 0.0f, nullptr, true},
+         {},  // 9: Flash (not keyed on this layout yet)
+         {},  // 10: Beacon
+         {},  // 11: Invoke
+         {"kit.valthor.ability12.name", "kit.valthor.ability12.desc", Config::Valthor::PROMISE_COOLDOWN_MS,
+          AbilityMode::Tap, 0.0f, "kit.valthor.ability12.short", true},
+         {"kit.valthor.ability13.name", "kit.valthor.ability13.desc", Config::Valthor::DOMAIN_COOLDOWN_MS,
+          AbilityMode::Tap, 0.0f, "kit.valthor.ability13.short", false},
+         {},  // 14: Contingency
      }},
     {CharacterId::Mordryn,
      "Mordryn",
@@ -1229,7 +1252,7 @@ float attackRange(uint32_t characterId, uint8_t resource) {
       return resource == static_cast<uint8_t>(FaganRelic::LivingMetal) ? 185.0f
                                                                        : 125.0f;
     case CharacterId::Valthor:
-      return 495.0f;
+      return Config::Valthor::FIST_REACH - 10.0f;  // Iron Fist
     case CharacterId::Mordryn:
       return resource == 255 ? 145.0f : 105.0f;
     case CharacterId::Eliana:
