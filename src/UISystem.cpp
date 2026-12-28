@@ -1836,21 +1836,42 @@ void UISystem::drawPasswordPanel(float scale) {
 }
 #endif
 
-// The Heroes page (HeroesPage.cpp): every playable hero by role. Esc and the
-// pad's B close it (closeTopOverlay), as does its Back button.
+// The Heroes page (HeroesPage.cpp). Esc and the pad's B close it
+// (closeTopOverlay), as does its Back button.
 void UISystem::renderHeroesPage() {
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
   HeroesPage::Context ctx;
-  ctx.scale = std::clamp(display.y / 720.0f, 1.0f, 2.0f);
   ctx.scheme = PadState::active          ? SlotKeys::Scheme::Controller
                : settings.modernControls ? SlotKeys::Scheme::Modern
                                          : SlotKeys::Scheme::Classic;
-  ctx.texture = [](const std::string& path) -> ImTextureID {
-    if (!std::filesystem::exists(path)) return 0;
-    Texture* tex = TextureManager::instance().get(path);
-    return tex && tex->isLoaded() ? (ImTextureID)(intptr_t)tex->getID() : 0;
+  ctx.splash = HeroArt::splash;
+  ctx.icon = HeroArt::icon;
+  ctx.picture = HeroArt::picture;
+  ctx.snap = HeroArt::snap;
+  ctx.practiceLocked = [](uint32_t hero) -> const char* {
+    // Training runs in a process of its own, which a browser cannot start.
+    if (HomeScreen::thisPlatform().browser) {
+      return Text::cstr(Text::Id::HeroesPracticeDesktop);
+    }
+    return padLockedOut(hero) ? Text::cstr(Text::Id::CharSelKeyboardOnly)
+                              : nullptr;
   };
-  if (HeroesPage::draw(heroesPage, ctx, display).back) showHeroes = false;
+  const HeroesPage::Result result =
+      HeroesPage::draw(heroesPage, ctx, ImGui::GetIO().DisplaySize);
+  if (result.back) {
+    showHeroes = false;
+    if (pick) pick->takeFocus = true;
+  }
+  if (result.practice != 0) {
+    // Training as them: they are your hero from now on, as when you choose
+    // one at the camp.
+    if (settings.lastHero != static_cast<int>(result.practice)) {
+      settings.lastHero = static_cast<int>(result.practice);
+      settings.save(Settings::path());
+    }
+    showHeroes = false;
+    pick.reset();
+    play(CampHome::Choice::Training);
+  }
 }
 
 void UISystem::renderMainMenu() {

@@ -310,6 +310,13 @@ void drawCrew(const Camp::Layout &layout,
     const ImVec2 at = labelAt(layout, i, label.hero);
     const float x = at.x;
     float y = at.y;
+    // The ground here is as bright and warm as some of the roles' colours.
+    for (int k = 0; k < 6; k++) {
+      const float out = 5.0f * static_cast<float>(k);
+      dl->AddRectFilled(ImVec2(x - 26.0f - out, y + 6.0f - out * 0.6f),
+                        ImVec2(x + 26.0f + out, y + 50.0f + out * 0.6f),
+                        IM_COL32(8, 8, 18, 24), 14.0f + out);
+    }
     const int a = label.dim ? 215 : 255;
     auto faded = [a](ImU32 c) { return withAlpha(c, a); };
     UiFonts::text(dl, Face::Heading, 20.0f, ImVec2(x, y), faded(CREAM),

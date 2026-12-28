@@ -1865,6 +1865,7 @@ add_test(NAME LobbyScreen COMMAND test_lobby_screen
 add_executable(test_heroes_page
     tests/test_heroes_page.cpp
     src/HeroesPage.cpp
+    src/UiFonts.cpp
     src/ArenaData.cpp
     src/CharacterRegistry.cpp
     src/Text.cpp

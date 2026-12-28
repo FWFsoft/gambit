@@ -50,6 +50,30 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/CampScene.cpp`, `src/CampLayout.cpp`, `src/CampMenu.cpp`,
   `assets/home/`, `tools/home/camp/README.md`
 
+## 2026-12-28: Heroes page: a splash, and one hero at a time
+- **Decision:** The Heroes page follows the layout Noah approved: the splash
+  fills the left half; on the right are four role buttons, that role's icons,
+  name and title, a Lore / Abilities switch, and Tutorial and Practice.
+  - Abilities are read from the real kits: passive and auto, then each button
+    over the same one with Shift. Pointing at one describes it.
+  - Practice starts Training as that hero, who also becomes your hero at the
+    camp. Tutorial is greyed out ("Coming later"): the game has none.
+  - Valthor can be read about but not practised, since his kit is not approved
+    and he is off the roster. He has no ability icons yet, so his tiles show
+    letters.
+  - Hero titles are the game's, not the mock-up's.
+  - The stories are drafts, marked NEEDS REVIEW in the story file.
+  - Gone from the page: health and speed, and the empty suit tree place.
+- **Pillars:** Clarity: one hero and one ability at a time instead of a wall
+  of text. It costs a little: you can no longer read two abilities side by
+  side. Creative Builds: Practice is one press from reading a kit.
+- **Why:** Noah's approved design. This replaces "Heroes page: buttons, suit
+  tree place and story" (2026-12-18). The ability icons still show the heroes'
+  older designs (Wade's hand wraps, for one).
+- **Status:** Built, needs review
+- **Where:** `src/HeroesPage.cpp`, `include/HeroesPage.h`,
+  `assets/text/stories/en.txt`, `assets/home/splash/`
+
 ## 2026-12-28: New hero icons, made at the size they are shown
 - **Decision:** The eight new icons replace the old faces on the pick screen,
   hero select, the crew frames, the run recap and the Heroes page. Each is
