@@ -24,13 +24,19 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 ## 2026-12-28: Valthor's relic is worn by his Regent
 - **Decision (Noah):** for the length of Regent the relic sits on the ally's
   shoulders, then snaps back to Valthor, who wears it the rest of the time.
-  The flight times (0.35 s out, 0.22 s back) are Claude's call.
+  The model is Noah's. Claude's calls: the flight times (0.35 s out, 0.22 s
+  back), drawing it about a third larger than the splash does, and lighting
+  the blue eyes and mouth, because at game size the face was lost.
 - **Pillars:** Clarity (who the tank is reads off the body) and Comradery in
-  Competition (he hands the ally his own armor).
-- **Not yet visible:** the model is not in the repo. Until its sheet
-  (`ValthorRelic`) is baked, the floating emblem still marks the Regent.
+  Competition (he hands the ally his own armor). One trade against Clarity:
+  it is drawn over the wearer, so an arm or weapon held in front of the chest
+  passes behind it.
+- **Why:** measured shoulders and one small sheet fit any hero. Baking the
+  relic into every hero's sheet would draw arms in front of it, but double
+  those sheets. It replaces the emblem that floated over the Regent.
 - **Where:** `src/ArenaView.cpp` (`drawWornRelic`, `drawRelicsInFlight`),
-  `tools/sprite_forge/shoulders.py`, `assets/sprites/actors/shoulders.txt`
+  `tools/sprite_forge/shoulders.py`, `assets/sprites/actors/shoulders.txt`,
+  `tools/sprite_forge/actors/valthor_relic.py`, `art/models/ValthorRelic.glb`
 - **Status:** Built, needs review
 
 ## 2026-12-28: Valthor's new art, and the decided half of his twelve-button kit
@@ -47,8 +53,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
     it but a boss falls into the domain.
   - **Aegis (Shift+W):** swallows the next hit whole and keeps its strength.
   - **Regent (R):** an ally gets the domain and its protection for 10 s, and
-    every enemy in the fight on his screen is taunted to them. The relic's
-    face hangs over whoever has it.
+    every enemy in the fight on his screen is taunted to them.
   - **The Spare:** his own second life, once a run, in the domain; and
     (Shift+R) one for an ally for three sigils, returning them by what he
     spent.
@@ -58,9 +63,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Pillars:** Serves Comradery (Regent and The Spare make a crewmate the
   hero), Creative Builds (what he spends decides how an ally returns) and
   Clarity (sigils differ in shape as well as colour, the domain is drawn for
-  everyone). Trades against Clarity in one place: the relic is a floating mark
-  over the Regent, not worn on their shoulders as Noah wants. That needs its
-  own model, and Meshy credits.
+  everyone).
 - **Why:** Noah's direction: a Doctor Doom who is a tank only where he rules.
   Q W E hit one target, by the twelve-button targeting rule; only the portal
   and the domain are areas. Regent leaves sleeping packs alone, although "all
@@ -72,7 +75,7 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 - **Where:** `src/ValthorKit.cpp`, `include/config/ValthorConfig.h`,
   `tests/test_valthor_kit.cpp`, `src/AbilitySystem.cpp` (shelter,
   `onAllyLethal`), `src/ArenaView.cpp`, `src/ArenaCrewHud.cpp`,
-  `assets/previews/Valthor.png`, `assets/home/`, `assets/ui/valthor_relic.png`
+  `assets/previews/Valthor.png`, `assets/home/`
 
 ## 2026-12-27: One player save (profile.json) on desktop and in the browser
 - **Decision:** The client keeps the player's own progress in one versioned

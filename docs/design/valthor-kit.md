@@ -116,7 +116,7 @@ DECIDED: the proc adds an effect to the next spell of one type, and he can hold 
 ## Regent, the ultimate
 
 - **DECIDED:** he makes an ally the tank. They get the domain and its tank stats, and everything on screen is taunted to them. Noah wants the relic to be the thing that visibly moves to them.
-- **PROPOSED, *new*, to match the splash:** the whole relic leaves his shoulders and locks onto the ally over their own outfit. Valthor is left in the plain blue coat. This replaces the draft's version, where his whole armor flew off and an ooze creature was left behind.
+- **DECIDED (Noah, 2026-12-28), and built:** the whole relic leaves his shoulders and locks onto the ally over their own outfit. Valthor is left in the plain blue coat. This replaces the draft's version, where his whole armor flew off and an ooze creature was left behind.
 - **PROPOSED:** the domain follows the ally, who keeps their own buttons. Valthor has normal health and nobody hitting him, so his rituals reach full size. It ends after a short time, when he presses R again, or if the ally falls, and the relic returns to him.
 
 ## The Spare
@@ -151,5 +151,5 @@ Abilities hit his current target by default. The deliberate areas are the portal
 - Defenders take half damage from melee all the time (the Defender plate). Valthor does not: his reduction comes from the domain (`Player::shelterMs`).
 - Nothing marks abilities as builders or spenders yet (checked at a806b6c). Noah wants talents to tell them apart. The Type column is a proposal for that.
 - Red marks enemy attacks and enemies wear purple, so Blood effects should stay dark and close to him.
-- The in-game body (`art/models/Valthor.glb`) has the old look without the relic. For Regent, the relic probably needs to be its own model so it can sit on any hero. Generating models with Meshy costs credits: ask Noah before each paid run.
+- The in-game body (`art/models/Valthor.glb`) is the old one, without the relic. The relic is its own model (`art/models/ValthorRelic.glb`), worn over it: by Valthor, and by the Regent for the length of the ultimate. It is fitted to the roster by `tools/sprite_forge/shoulders.py`; a hero who joins the roster needs one run of it.
 - Log the kit in `docs/design/DECISIONS.md` as "Built, needs review", and run `/design-review`.

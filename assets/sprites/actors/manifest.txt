@@ -313,6 +313,9 @@ anim Valthor special 264 8 12 0
 anim Valthor mobility 328 10 12 0
 anim Valthor hit 408 4 16 0
 anim Valthor death 440 9 12 0
+actor ValthorRelic assets/sprites/actors/ValthorRelic.png 112 112 56 61 16 0.75 smooth
+anim ValthorRelic worn 0 1 1 1
+anim ValthorRelic worn_half 8 1 1 1
 actor VenoxaridBehemoth assets/sprites/actors/VenoxaridBehemoth.png 280 260 140 180 22 2 smooth
 anim VenoxaridBehemoth idle 0 8 6 1
 anim VenoxaridBehemoth run 64 8 8 1

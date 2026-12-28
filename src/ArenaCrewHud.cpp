@@ -681,8 +681,8 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
   }
 
   // Valthor (docs/design/valthor-kit.md), for everyone: his sigils turning
-  // around him, Aegis up, and the relic over the ally he made Regent. A shape
-  // for each source, so they do not rest on colour: a block, a drop, a star.
+  // around him, and Aegis up. A shape for each source, so they do not rest on
+  // colour: a block, a drop, a star. (His relic is worn: ArenaView.)
   for (const auto& [id, view] : arena->players()) {
     const PlayerState& lord = view.state;
     if (lord.characterId != Arena::CharacterId::Valthor || lord.health <= 0.0f)
@@ -729,22 +729,6 @@ void ArenaView::drawCrewWorld(ImDrawList* dl) {
         }
       }
     }
-    // The Regent wears the relic itself once its sheet is baked (ArenaView::
-    // drawWornRelic); until then this emblem marks them.
-    if (actorFor("ValthorRelic")) continue;
-    const auto regent = arena->players().find(lord.linkId);
-    if (lord.linkId == 0 || regent == arena->players().end()) continue;
-    float rx = regent->second.state.x, ry = regent->second.state.y;
-    positionOf(regent->first, rx, ry);
-    const Texture* relic =
-        TextureManager::instance().get("assets/ui/valthor_relic.png");
-    if (!relic || !inSight(rx, ry)) continue;
-    const ImVec2 feet = toScreen(rx, ry);
-    const ImVec2 c(feet.x, feet.y - heightOf(regent->second.state.characterId) -
-                               44.0f + 2.0f * std::sin(timeSeconds * 2.0f));
-    dl->AddImage(static_cast<ImTextureID>(relic->getID()),
-                 ImVec2(c.x - 34.0f, c.y - 25.0f),
-                 ImVec2(c.x + 34.0f, c.y + 25.0f));
   }
 
   // Wade (docs/design/wade-kit.md), for everyone: down and counting (the
