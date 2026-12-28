@@ -21,6 +21,31 @@ decision goes against a pillar or a design doc, say so plainly in **Why**.
 
 ---
 
+## 2026-12-28: Meshy draft props baked into the map's prop slots
+- **Decision:** The 14 Meshy draft props Noah reviewed (all usable) are
+  baked as `Prop_*` sheets, no code change: `Prop_lamp` (CampLamp,
+  Brazier), `Prop_sign` (Terminal), `Prop_bones` (BoneArch),
+  `Prop_flora_none` (DeadTree, Fungus), `Prop_flora_venoxarid` (VenomPod),
+  and as extra variants on slots that already had Quaternius art:
+  `Prop_debris` (Crates, Barricade, WreckedHull; 6 to 9 frames) and
+  `Prop_ruin` (Obelisk, Shrine, Altar, CrystalPylon; 6 to 10 frames).
+  Landmark slots (monolith 14 m, spire 24 m, ribcage 24 m, freighter 28 m)
+  are not filled: these models are prop-sized and would blow up to
+  soft, huge sprites. No new slot kinds. Same world grade as the other
+  props.
+- **Pillars:** Clarity decided the slot choices: set dressing goes to
+  slots that are never objectives or enemies, and everything is graded
+  darker than heroes. Risks: Altar and VenomPod carry bright lime glow and
+  a banner/egg look that can read as an objective or an enemy pod, and
+  CrystalPylon glows violet in a ruin slot. Watch them in play; drop the
+  frame (one line in the actor file) if they confuse. Creative Builds /
+  Strategic Crunch: not affected, no gameplay change.
+- **Why:** Props are the low-commitment place to try the Meshy look (Noah):
+  easy to remove if the scene aesthetic changes. Models were shrunk free
+  (`shrink.py`, 20k triangles, 1K texture, under 1 MB each).
+- **Status:** Built, needs review (not yet checked in a running client)
+- **Where:** `art/models/scenery/meshy/`, `tools/sprite_forge/actors/prop_{lamp,sign,bones,flora_none,flora_venoxarid,debris,ruin}.py`, `_prop_set.py` (optional per-entry width), `assets/sprites/actors/`
+
 ## 2026-12-28: Valthor's ten spells, and rituals that a Regent lets him finish
 - **Decision:** Invoke, Beacon, Scheme, Contingency, The Whisper and the ten
   spells of `docs/design/valthor-kit.md` are built as proposed. Noah has NOT
